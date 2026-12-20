@@ -177,7 +177,7 @@ func TestInsertedWhenAnotherTapeIsWanted(t *testing.T) {
 			says        string
 			wrong, name string
 		}{
-			{other, "was “Photos Vol. 1”, and not T001", "T002", "Photos Vol. 1"},
+			{other, "was “Photos Vol. 1” with the barcode T00002L5, and not T001", "T002", "Photos Vol. 1"},
 			{s.blank(), "and not T001", "", ""},
 			{s.someoneElses(), "BACKUP", "", "BACKUP"},
 			{s.tape(fake.TapeOptions{Content: tape.ContentOther}), "", "", ""},

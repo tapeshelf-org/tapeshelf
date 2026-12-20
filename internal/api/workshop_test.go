@@ -159,6 +159,7 @@ func openWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, drive ...tape.Ge
 		})
 		engine.Register(archiving.Name, writes)
 		engine.Register(archiving.SnapshotName, writes.Snapshots())
+		engine.Register(archiving.SnapshotCopyName, writes.SnapshotCopies())
 	}
 	for name, kind := range kinds {
 		engine.Register(name, kind)

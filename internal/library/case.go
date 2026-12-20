@@ -19,6 +19,9 @@ type Case struct {
 	// Belongs is where the tape should be, or "" if nobody has an opinion.
 	Belongs string
 	Reason  Reason
+	// Keep is the place that the settings have for a copy like this one, whatever may still keep
+	// the tape elsewhere. It is "" for a first copy, and if there is none.
+	Keep    string
 	Trip    *Trip // the one on which the tape is now
 	Job     int64 // the unfinished job that needs the tape, or 0
 	InDrive bool  // as far as anybody knows
@@ -68,6 +71,9 @@ func (t *Tx) Case(of string) (Case, error) {
 	}
 	result.Tape, result.Places, result.InDrive, result.Job = t.view(row), t.Places(), t.inDrive(row), t.facts.inUse[of].Job
 	result.Belongs, result.Reason = t.belongs(row, t.now)
+	if row.Copy > 1 {
+		result.Keep = t.keptAt(row)
+	}
 	result.Original = t.Original(result.Tape)
 	files, err := catalog.In(t.ctx, t.q).FilesOnTapes()
 	if err != nil {

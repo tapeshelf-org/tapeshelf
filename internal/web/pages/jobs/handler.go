@@ -47,6 +47,7 @@ type App interface {
 	NotQueuedYet(ctx context.Context) (app.NotQueuedYet, error)
 	CheckTape(ctx context.Context, id string) (*job.Job, error)
 	CopyTape(ctx context.Context, r copying.Request) (*job.Job, error)
+	WriteSnapshotCopy(ctx context.Context, collection string, copy int) (*job.Job, error)
 
 	PauseJob(ctx context.Context, id int64) (*job.Job, error)
 	ResumeJob(ctx context.Context, id int64) (*job.Job, error)
@@ -100,7 +101,7 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 	live.Add(runningCardID, access.Read, h.runningCard, events.JobUpdated{}, events.JobProgress{}, events.DriveUpdated{})
 	live.Add(queueID, access.Read, h.queue, events.QueueChanged{}, events.JobUpdated{}, events.JobProgress{}, events.DriveUpdated{}, events.TapeUpdated{}, events.TripUpdated{})
 	live.Add(notQueuedID, access.Read, h.notQueued, events.JobUpdated{}, events.QueueChanged{}, events.CollectionUpdated{}, events.ScanDone{},
-		events.TapeUpdated{}, events.DriveUpdated{}, events.BlankTapesChanged{})
+		events.TapeUpdated{}, events.DriveUpdated{}, events.BlankTapesChanged{}, events.SnapshotTaken{}, events.TripUpdated{})
 	live.Add(doneID, access.Read, h.done, events.JobUpdated{})
 	live.Add(drivesID, access.Read, h.drives, events.DriveUpdated{}, events.JobUpdated{}, events.TapeUpdated{})
 	live.Add(problemNoteID, access.Read, h.problemNote, events.JobUpdated{}, events.DriveUpdated{}, events.ScanDone{}, events.ProblemOpened{}, events.ProblemResolved{})
@@ -292,6 +293,12 @@ func (h *Handler) Copy(w http.ResponseWriter, r *http.Request) {
 		number = -1 // there is no such copy, and app says so
 	}
 	_, err = h.app.CopyTape(r.Context(), copying.Request{Tape: r.PathValue("id"), Copy: number, Place: r.FormValue("place")})
+	h.answer(w, r, notQueuedID, err)
+}
+
+// SnapshotCopy adds the job that writes the newest snapshot of a collection to another chain.
+func (h *Handler) SnapshotCopy(w http.ResponseWriter, r *http.Request) {
+	_, err := h.app.WriteSnapshotCopy(r.Context(), r.PathValue("id"), int(number(r.FormValue("copy"))))
 	h.answer(w, r, notQueuedID, err)
 }
 

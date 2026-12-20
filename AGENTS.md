@@ -214,7 +214,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/collection` | the rules for collections: settings of each kind, ids, which folder belongs to whom, what is not possible any more when there is a tape; which files are an item, and what goes into a pack; what to suggest for folders without a collection. It has no tables. See "Who a folder belongs to" and "Items and packs" |
 | `internal/collection/restoring` | the job kind `restore`, which brings files back from the tapes. Its package comment has from which tape a file is read, and what an interruption leaves. See "Restore files" |
 | `internal/collection/describing` | asks the exporters of collections, for a write job or on request, and has the answers stored. Whatever an exporter does, the last good answer stays. Afterwards it has small pictures made. See "Summaries" |
-| `internal/collection/archiving` | the job kind `write`, which puts what waits on one tape after the other, the kind `snapshot`, which is the same one with another plan (see "Snapshots"), and `Automatic`, which adds write jobs. Its package comment has what is true on the tape and in the catalog at every moment |
+| `internal/collection/archiving` | the job kind `write`, which puts what waits on one tape after the other, the kind `snapshot`, which is the same one with another plan (see "Snapshots"), the kind `snapshot_copy`, which writes a snapshot to the chain of copy 2 or 3, and `Automatic`, which adds write jobs. Its package comment has what is true on the tape and in the catalog at every moment |
 | `internal/collection/snapshotting` | keeps the job for the next snapshot of each collection in the queue. `Collections.SnapshotTimes` says when that is. See "Snapshots" |
 | `internal/collection/copying` | the job kind `copy`, which makes another copy of a full tape through the staging folder, and which copies are missing. Its package comment has the way of the files and what is true after an interruption. See "Copy tapes" |
 | `internal/collection/rebuilding` | the job kind `rebuild`, which makes a new tape for a lost or damaged one out of everything that still has its files, and adds later what was missing then. Its package comment has the order of the sources and what is true after an interruption. See "Rebuild tapes" |
@@ -450,6 +450,7 @@ A kind is a type with the five methods of `job.Kind`, in the package of its doma
 | `job.EndWithWarning(…)` | the step is over and could not do what it should, but the job goes on. The text becomes the detail of the step |
 | `job.End()` | the step is over. `job.End("format", "write")` also replaces the steps that are still pending, for example with those for the next tape |
 | `job.WaitFor(job.Wait{Reason: …})` | the user or the NAS must do something first. The job keeps the drive until the user skips it |
+| `WaitFor` with `.Aside()` | the same for a tape, but other jobs get the drive at once, as if the user had skipped the job. It goes on when its tape is inserted and no job runs. The user is asked for the tape all the same |
 | `job.Pause()` | the answer to `run.PauseRequested()`, which a step asks after every file |
 | `job.Stop(message, problem)` | the user must decide. The drive is free meanwhile |
 | `job.TryAgain(job.Retry{…})` | something outside is gone that comes back by itself, such as a share. The job waits and calls `Step` again every few minutes, also after a restart, and stops after some hours. The problem stays the same one, until the step ends in another way or calls `run.Solved()` |
@@ -667,7 +668,7 @@ If a merge conflicts in `internal/store/gen`, take either side and run `make gen
 
 ## Catalog
 
-The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_collection_color`, `add_scan_results`, `add_item_rules`, `add_gone_totals`, `add_search`, `add_item_choice`, `add_accepted_suggestions`, `add_file_metadata`, `add_write_holds`, `add_summaries`, `add_summary_groups`, `add_snapshots`, `add_snapshot_skips` and, for `first_order`, `add_first_archive`, which have a comment for each. `internal/catalog` is the only package that uses them. `internal/collection` decides what may be stored in the first two rows of this table; it works in one `store.WriteTx` with `catalog.In(ctx, q)`, and asks `job.OfCollection(ctx, q, slug)` about jobs. So a rule and the change that depends on it are never apart, and each table still has one owner.
+The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_collection_color`, `add_scan_results`, `add_item_rules`, `add_gone_totals`, `add_search`, `add_item_choice`, `add_accepted_suggestions`, `add_file_metadata`, `add_write_holds`, `add_summaries`, `add_summary_groups`, `add_snapshots`, `add_snapshot_skips`, `add_snapshot_copies` and, for `first_order`, `add_first_archive`, which have a comment for each. `internal/catalog` is the only package that uses them. `internal/collection` decides what may be stored in the first two rows of this table; it works in one `store.WriteTx` with `catalog.In(ctx, q)`, and asks `job.OfCollection(ctx, q, slug)` about jobs. So a rule and the change that depends on it are never apart, and each table still has one owner.
 
 | Table | One row for |
 | --- | --- |
@@ -690,6 +691,7 @@ The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_
 | `snapshot_skips` | when a collection of snapshots has missed its turn the last time, because the job was cancelled, has failed or was taken out of the queue |
 | `write_holds` | a collection whose last write job has ended without its work, or was finished without files that could not be reached, so that no other one is added by itself |
 | `snapshots`, `snapshot_changes` | a snapshot of a collection, and a file in which it differs from the one before. See "Snapshots" |
+| `snapshot_copies`, `snapshot_holds` | a snapshot on a tape of copy 2 or 3, and one that gets no such copy by itself, because the job was cancelled or has failed. See "Snapshots" |
 | `unreadable_files` | a file on a tape, or in a pack there, that the last check could not read. See "Check tapes" |
 | `tape_readings` | up to where the last check has read a tape, and when it began. See "Check tapes" |
 | `restore_files`, `restore_reads` | what an unfinished job still has to bring back, see "Restore files" |
@@ -866,6 +868,9 @@ err = folder.Check(ctx)
 - **A snapshot counts when its `job_id` is NULL.** `SnapshotDone` sets that in the transaction that closes the tape. Show and restore only those that `Collections.Snapshots` returns.
 - **`Collections.Plan` needs `Tapes.Snapshot`** for such a collection. The plan has the whole snapshot as one item, because an item is never divided. So there is no second rule for the room on a tape.
 - On the tape, the column `snapshots` of the manifest says it all; see "Tapes with snapshots" in `docs/tape-format.md`. `TestReadmeOfSnapshots` rebuilds each one with the README alone.
+- **Copy 2 and 3 are chains of their own.** `docs/product.md`, "The second copy of snapshots", has the rules. The kind `snapshot_copy` writes the newest snapshot again from the same frozen list, and never changes `snapshots` or `snapshot_changes`: what a tape lacks is only in `snapshot_copies.lacks`. `Collections.ChainsDue` is the only place that says which are missing and why, and `archiving.AddSnapshotCopies` adds their jobs.
+- **A volume of such a collection is only a number in one chain.** `Volume.Copies` has the tapes with that number, which can have other snapshots than each other, and it can lack copy 1. What protects a tape is in `Volume.Holders`: the tapes that have its newest snapshot. `internal/library/chains.go` has that rule for places, trips and the data in one place.
+- **The view `snapshot_tapes` has each complete snapshot on each tape**, the first chain too. Use it for a question about tapes. `snapshots.volume_id` is only the first chain.
 - The command before a snapshot and the log of these jobs are in `notOnTapes`.
 - **`internal/collection/snapshot_schedule.go` is the only place that knows when the next one is.** It computes the date from the last snapshot and the table `snapshot_skips`, so nothing is stored that can be wrong after a restart. `Collection.NextSnapshot` is the same for the pages and the API. The scheduled job only follows it: `snapshotting.Schedule` compares the two after an event of the bus.
 - A kind that is scheduled gets `job.Record.Scheduled` in `Ended` when a job leaves the queue before its time. `Engine.Reschedule` is for whoever has scheduled it.

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/archiving"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
@@ -58,7 +59,7 @@ func TestSnapshotsInJSON(t *testing.T) {
 
 		w.snapshot(true)
 		at := time.Now()
-		first := `{"id":1,"collection":"docs","tape":"T001","taken_at":"` + at.UTC().Format(time.RFC3339) + `","kind":"full","size_bytes":1000,"files":0,"new":0,"changed":0,"deleted":0,"left_out":2}`
+		first := `{"id":1,"collection":"docs","tape":"T001","taken_at":"` + at.UTC().Format(time.RFC3339) + `","kind":"full","size_bytes":1000,"files":0,"new":0,"changed":0,"deleted":0,"left_out":2,"copies":[]}`
 		if e := stream.until("snapshot.taken"); e.data != first {
 			t.Errorf("the event has %s, want %s", e.data, first)
 		}
@@ -123,6 +124,43 @@ func TestTakeASnapshot(t *testing.T) {
 		w.emptyGames()
 		w.wantError(409, "conflict", "POST", gamesURL+"/snapshot", "")
 		w.wantError(404, "not_found", "POST", "/api/v1/collections/nothing/snapshot", "")
+	})
+}
+
+// The second copy of the newest snapshot: what waits, the job, and what is wrong with a request.
+func TestCopyASnapshot(t *testing.T) {
+	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
+		const waiting = jobsURL + "/not-queued"
+		w.docs()
+		body := `{"kind":"snapshot_copy","collection":"docs","copy":2}`
+		w.wantError(409, "conflict", "POST", jobsURL, body) // it keeps one copy
+		w.call("PATCH", docsURL, `{"version":1,"copies":2}`)
+		w.wantError(409, "conflict", "POST", jobsURL, body) // it has no snapshot
+		w.snapshot(true)
+		w.must(w.library.SetBlankTapes(t.Context(), 0))
+		row := func(reason, job string, force bool) string {
+			return fmt.Sprintf(`[{"kind":"snapshot_copy","collection":"docs","tape":"T001","copy":2,"reason":"%s","waiting_bytes":0,"missing_bytes":0,"later":{"items":0,"bytes":0},"job":%s,"can_force":%t}]`, reason, job, force)
+		}
+		w.want(200, row("blank_tape", "null", true), "GET", waiting, "")
+		w.must(w.library.SetBlankTapes(t.Context(), 2))
+		w.want(200, row("soon", "null", true), "GET", waiting, "")
+
+		w.wantError(409, "conflict", "POST", jobsURL, `{"kind":"snapshot_copy","collection":"docs","copy":3}`)
+		w.wantError(400, "bad_request", "POST", jobsURL, `{"kind":"snapshot_copy","collection":"docs","copy":1}`)
+		w.wantError(400, "bad_request", "POST", jobsURL, `{"kind":"snapshot_copy","collection":"nothing","copy":2}`)
+		w.caller = withScope(access.Read)
+		w.wantError(403, "forbidden_scope", "POST", jobsURL, body)
+		w.caller = withScope(access.Queue)
+		j := w.job("POST", jobsURL, body)
+		if j.Kind != "snapshot_copy" || fmt.Sprint(j.Tapes) != "[T101]" || j.Title != "docs: snapshot → Vol. 1, copy 2" {
+			t.Errorf("the job is %+v", j)
+		}
+		w.want(200, `[]`, "GET", waiting, "")
+		if details := w.wantError(409, "conflict", "POST", jobsURL, body); details["job"] != float64(j.ID) {
+			t.Errorf("a second one: %v", details)
+		}
+		w.call("POST", jobURL(j.ID, "/cancel"), "")
+		w.want(200, row("cancelled", fmt.Sprint(j.ID), true), "GET", waiting, "")
 	})
 }
 

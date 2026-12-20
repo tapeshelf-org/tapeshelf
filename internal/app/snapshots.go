@@ -12,6 +12,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/archiving"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 )
 
@@ -33,6 +34,10 @@ type Snapshots struct {
 	// First says why no job takes the first snapshot yet. It is nil if there is one, if the
 	// collection has a snapshot, or if it cannot get one; see collection.Collections.ToQueue.
 	First *collection.NotQueued
+	// Copies is why other chains do not have the newest snapshot, and CopyJob is the job that
+	// writes it there, or nil.
+	Copies  []ChainDue
+	CopyJob *job.Job
 }
 
 // Snapshot is the folders of a collection at one time. The snapshots on one tape are a
@@ -51,6 +56,20 @@ type Snapshot struct {
 	// LeftOut are files that changed or could not be read while the snapshot was written. It
 	// does not have them.
 	LeftOut int64
+	// Copies are the tapes of the other chains that have it, also those that do not count any
+	// more. Tape is the one of the first chain, which decides what the snapshot is.
+	Copies []SnapshotCopy
+}
+
+// SnapshotCopy is a snapshot on copy 2 or 3 of its collection, a chain of its own.
+type SnapshotCopy struct {
+	Copy      int
+	Tape      string
+	Full      bool
+	SizeBytes int64
+	// Lacks is how many files of the snapshot this tape does not have, because they had changed
+	// before they were written there.
+	Lacks int64
 }
 
 // NextSnapshot is the one that is scheduled, with the size that it would have now.
@@ -75,7 +94,12 @@ func (a *App) Snapshots(ctx context.Context, id string) (Snapshots, error) {
 	}
 	tapes := map[int]string{}
 	for _, v := range c.Volumes {
-		tapes[v.Number] = v.Copies[0].Tape
+		for _, one := range v.Copies {
+			if one.Number == 1 {
+				tapes[v.Number] = one.Tape
+			}
+		}
+		tapes[v.Number] += "" // also a volume without copy 1
 	}
 	if err := a.oldTapes(ctx, id, tapes); err != nil {
 		return Snapshots{}, err
@@ -84,9 +108,14 @@ func (a *App) Snapshots(ctx context.Context, id string) (Snapshots, error) {
 	if err := a.whyNoSnapshot(ctx, c, len(taken) > 0, &all); err != nil {
 		return Snapshots{}, err
 	}
+	known, err := a.library.Tapes(ctx)
+	if err != nil {
+		return Snapshots{}, err
+	}
 	for _, s := range taken {
 		all.Taken = append(all.Taken, Snapshot{
-			ID: s.ID, Tape: tapes[s.Volume], TakenAt: s.TakenAt, Full: s.Full, SizeBytes: s.Bytes, Files: s.Files,
+			Copies: otherCopies(s, known),
+			ID:     s.ID, Tape: tapes[s.Volume], TakenAt: s.TakenAt, Full: s.Full, SizeBytes: s.Bytes, Files: s.Files,
 			Changed: s.Changed, New: s.New, Deleted: s.Deleted, LeftOut: s.LeftOut,
 		})
 	}
@@ -112,6 +141,19 @@ func (a *App) Snapshots(ctx context.Context, id string) (Snapshots, error) {
 	return all, nil
 }
 
+// otherCopies returns on which tapes of the other chains a snapshot is.
+func otherCopies(s catalog.Snapshot, tapes []library.Tape) (all []SnapshotCopy) {
+	for _, on := range s.Tapes {
+		i := slices.IndexFunc(tapes, func(t library.Tape) bool { return t.Row == on.Tape })
+		if i < 0 || tapes[i].Copy < 2 {
+			continue
+		}
+		all = append(all, SnapshotCopy{tapes[i].Copy, tapes[i].ID, on.Full, on.Bytes, on.Lacks})
+	}
+	slices.SortStableFunc(all, func(a, b SnapshotCopy) int { return a.Copy - b.Copy })
+	return all
+}
+
 // oldTapes adds the tape to each volume that has none in use any more, such as one that was
 // retired. What is on it is still history.
 func (a *App) oldTapes(ctx context.Context, id string, tapes map[int]string) error {
@@ -134,6 +176,15 @@ func (a *App) whyNoSnapshot(ctx context.Context, c *collection.Collection, has b
 		return err
 	}
 	all.Job = snapshotJob(page.Items, c.ID)
+	if i := slices.IndexFunc(page.Items, func(j job.Job) bool { return j.Kind == collection.SnapshotCopyJob && j.Collection == c.ID }); i >= 0 {
+		all.CopyJob = &page.Items[i]
+	}
+	if c.Copies > 1 {
+		if all.Copies, err = a.ChainsNotQueued(ctx); err != nil {
+			return err
+		}
+		all.Copies = slices.DeleteFunc(all.Copies, func(d ChainDue) bool { return d.Collection != c.ID })
+	}
 	if all.Skipped, err = a.collections.SkippedSnapshot(ctx, c.ID); err != nil {
 		return err
 	}

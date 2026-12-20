@@ -578,6 +578,9 @@ func (t *writing) look(ctx context.Context, u *unit, i int, why error, source pi
 	} else if n == maxTold {
 		reason += " There are more such files"
 	}
+	if t.p.Copy > 1 {
+		return t.log("“%s” of the snapshot is not on %s. %s.", shown(f.Path), t.c.Tape, reason)
+	}
 	if t.p.snapshot {
 		return t.log("“%s” is not in the snapshot. %s.", shown(f.Path), reason)
 	}

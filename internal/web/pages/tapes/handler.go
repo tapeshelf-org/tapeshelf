@@ -39,6 +39,7 @@ type App interface {
 	TapeContents(ctx context.Context) (map[string]app.TapeContents, error)
 	BlankShelf(ctx context.Context) (library.Blank, error)
 	CopiesNotQueued(ctx context.Context) ([]app.CopyDue, error)
+	ChainsNotQueued(ctx context.Context) ([]app.ChainDue, error)
 	SecondCopies(ctx context.Context, collection string) (app.SecondCopies, error)
 	Collections(ctx context.Context) ([]collection.Collection, error)
 	Places(ctx context.Context) ([]library.Place, error)
@@ -139,6 +140,9 @@ func (h *Handler) load(ctx context.Context) (d data, err error) {
 		return d, err
 	}
 	if d.due, err = h.app.CopiesNotQueued(ctx); err != nil {
+		return d, err
+	}
+	if d.chains, err = h.app.ChainsNotQueued(ctx); err != nil {
 		return d, err
 	}
 	d.drives = h.app.Drives()

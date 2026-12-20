@@ -303,10 +303,16 @@ func TapeCopyLaterNote(collection, copies string) string {
 	return collection + " keeps " + copies + ". A tape is copied as a whole, when nothing is added to it any more."
 }
 
-func TapeCopyChain(copy string) string { return "Copy " + copy + " has not begun" }
+// TapeCopyChain is about the newest snapshot on a tape, which copy 2 or 3 does not have.
+func TapeCopyChain(copy string) string { return "Copy " + copy + " lacks the last snapshot here" }
 
-func TapeCopyChainNote(collection, copies string) string {
-	return collection + " keeps " + copies + ". The second one is a chain of its own, which is written from the NAS."
+// TapeCopyChainNote has why no job writes it, or "" if one does or if it is too late for it.
+func TapeCopyChainNote(collection, copies, why string) string {
+	text := collection + " keeps " + copies + ". Each is a chain of its own, which is written from the NAS after the first one"
+	if why != "" {
+		return text + ": " + why + "."
+	}
+	return text + ", and only the newest snapshot of the collection still goes there."
 }
 
 // TapeNext is the volume after the one on the tape.
@@ -553,7 +559,7 @@ func CopyOpenNote(copies string) string {
 
 func CopyChainTitle(collection string) string { return collection + " has a chain of snapshots" }
 
-const CopyChainNote = "Snapshot collections are different: they keep their second copy as a separate chain written from the NAS. Set the collection to 2 copies to get one."
+const CopyChainNote = "Snapshot collections are different: their tapes are never copied. With 2 copies in the settings of the collection, each new snapshot is also written from the NAS to a second chain, on a tape of its own."
 
 func CopySuspectTitle(tape string) string { return "Check " + tape + " first" }
 

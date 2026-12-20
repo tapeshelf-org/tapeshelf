@@ -81,6 +81,9 @@ func (a *App) BlankShelf(context.Context) (library.Blank, error) {
 // CopiesNotQueued returns the copies that are missing.
 func (a *App) CopiesNotQueued(context.Context) ([]app.CopyDue, error) { return a.home.copiesDue(), nil }
 
+// ChainsNotQueued returns nothing, because the household keeps one copy of its snapshots.
+func (a *App) ChainsNotQueued(context.Context) ([]app.ChainDue, error) { return nil, nil }
+
 // TapesReady says when the jobs in the queue are done with their tapes.
 func (a *App) TapesReady(context.Context) (map[string]time.Duration, error) {
 	_, ready := a.home.tapeTimes()

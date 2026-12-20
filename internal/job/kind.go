@@ -190,6 +190,14 @@ func Continue() Outcome { return Outcome{how: goesOn} }
 // for ReasonDrive the engine does, see there.
 func WaitFor(w Wait) Outcome { return Outcome{how: waits, wait: w, problem: w.Problem} }
 
+// Aside changes WaitFor for a job that must not keep others from running while nobody comes with
+// the tape. They get the drive, and the job goes on when its tape is inserted and no other one
+// runs. A question about the tape in the drive still keeps it, because then somebody is there.
+func (o Outcome) Aside() Outcome {
+	o.wait.Aside = o.how == waits && o.wait.Reason.forTape()
+	return o
+}
+
 // Pause answers Run.PauseRequested. Use it only after that has returned true.
 func Pause() Outcome { return Outcome{how: paused} }
 
@@ -275,6 +283,9 @@ type Wait struct {
 	// reason that takes its place when the user skips the job, because the tape is the
 	// matter of the next job then.
 	Otherwise Reason `json:"otherwise,omitempty"`
+	// Aside means that the job waits without keeping the drive, like one that the user has
+	// skipped. See Outcome.Aside.
+	Aside bool `json:"aside,omitempty"`
 
 	// The engine sets the rest.
 

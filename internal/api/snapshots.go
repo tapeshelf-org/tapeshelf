@@ -20,16 +20,33 @@ type Snapshot struct {
 	Changed    int64     `json:"changed"`
 	Deleted    int64     `json:"deleted"`
 	LeftOut    int64     `json:"left_out"`
+	// Copies are the same snapshot on the other chains of the collection.
+	Copies []SnapshotCopy `json:"copies"`
+}
+
+// SnapshotCopy is a snapshot on copy 2 or 3 of its collection, in JSON.
+type SnapshotCopy struct {
+	Copy      int    `json:"copy"`
+	Tape      string `json:"tape"`
+	Kind      string `json:"kind"` // full or changes
+	SizeBytes int64  `json:"size_bytes"`
+	Lacks     int64  `json:"lacks"`
+}
+
+func kindOf(full bool) string {
+	if full {
+		return "full"
+	}
+	return "changes"
 }
 
 func toSnapshot(collection string, s app.Snapshot) Snapshot {
-	kind := "changes"
-	if s.Full {
-		kind = "full"
-	}
 	return Snapshot{
-		ID: s.ID, Collection: collection, Tape: s.Tape, TakenAt: s.TakenAt.UTC(), Kind: kind, SizeBytes: s.SizeBytes,
+		ID: s.ID, Collection: collection, Tape: s.Tape, TakenAt: s.TakenAt.UTC(), Kind: kindOf(s.Full), SizeBytes: s.SizeBytes,
 		Files: s.Files, New: s.New, Changed: s.Changed, Deleted: s.Deleted, LeftOut: s.LeftOut,
+		Copies: each(s.Copies, func(c app.SnapshotCopy) SnapshotCopy {
+			return SnapshotCopy{c.Copy, c.Tape, kindOf(c.Full), c.SizeBytes, c.Lacks}
+		}),
 	}
 }
 

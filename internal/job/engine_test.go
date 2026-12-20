@@ -484,6 +484,33 @@ func TestSkip(t *testing.T) {
 	})
 }
 
+// A job can wait without the drive. Others run meanwhile, and it goes on with its tape.
+func TestWaitAside(t *testing.T) {
+	bubble(t, func(t *testing.T, shelf *fake.Shelf, drive *fake.Drive) {
+		tp, err := shelf.AddTape(fake.TapeOptions{Generation: 5})
+		if err != nil {
+			t.Fatal(err)
+		}
+		serial := cartridge(t, shelf, drive, tp)
+		aside := waitsFor(&serial)
+		step := aside.OnStep
+		aside.OnStep = func(ctx context.Context, run *job.Run) (job.Outcome, error) {
+			out, err := step(ctx, run)
+			return out.Aside(), err
+		}
+		r := start(t, storetest.New(t), map[string]job.Kind{"aside": aside, "short": &jobtest.Kind{}}, drive)
+		waiting, first := r.queue("aside"), r.queue("short")
+		r.wantState(first, job.Done)
+		if j := r.wantState(waiting, job.Waiting); j.HoldsDrive || !j.Wait.Aside || j.Wait.Reason != job.ReasonTape {
+			t.Errorf("the job waits for %+v, with the drive: %t", j.Wait, j.HoldsDrive)
+		}
+		r.wantState(r.queue("short"), job.Done)
+		insert(t, drive, tp)
+		time.Sleep(5 * time.Minute)
+		r.wantState(waiting, job.Done) // the same as without Aside, when it does not wait
+	})
+}
+
 func TestASkippedJobStartsWhenTheDriveIsFree(t *testing.T) {
 	bubble(t, func(t *testing.T, _ *fake.Shelf, drive *fake.Drive) {
 		var reachable atomic.Bool

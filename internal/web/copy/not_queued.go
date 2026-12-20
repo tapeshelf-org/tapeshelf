@@ -84,6 +84,22 @@ func NotQueuedCopySuspect(tape string) string {
 func NotQueuedStagingNote(needed, free string) string {
 	return "the staging folder needs " + needed + " free and has " + free
 }
+
+// NotQueuedChain is the copy of the newest snapshot that is missing. day is when it was taken.
+func NotQueuedChain(collection, copy, day string) string {
+	return collection + ": copy " + copy + " of the snapshot of " + day
+}
+
+// The reasons that only such a copy has, or that mean something else for it.
+const (
+	NotQueuedChainSoon = "the first copy is on tape, so its job is about to be added"
+	NotQueuedChainSize = "the snapshot has more than a new tape has room for"
+	NotQueuedAwayPill  = "tape is away"
+)
+
+func NotQueuedChainAway(tape, place string, travels bool) string {
+	return tape + " is " + ChainAway(place, travels) + ", and the job is added when it is back"
+}
 func NotQueuedFor(place string) string { return "for " + place }
 
 // The checks of tapes. tapeshelf never adds one by itself, because somebody has to insert the

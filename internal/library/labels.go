@@ -32,10 +32,11 @@ func (t *Tx) SetPrinted(number string, kind label.Kind) error {
 
 // Original returns the number of the tape of which this one is a copy, as its
 // label says it. That is the first copy of the volume, also if it is lost or only
-// going to be made. It is empty for a first copy, and when there is none.
+// going to be made. It is empty for a first copy, when there is none, and for a chain of
+// snapshots, which is not made from another tape.
 func (t *Tx) Original(of Tape) string {
 	for _, v := range t.volumes {
-		if of.Copy > 1 && int(v.Number) == of.Volume && t.slug(v.CollectionID) == of.Collection {
+		if of.Copy > 1 && int(v.Number) == of.Volume && t.slug(v.CollectionID) == of.Collection && !t.isChain(v) {
 			return t.volumeView(v).Copies[0].Tape
 		}
 	}

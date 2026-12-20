@@ -48,7 +48,11 @@ func (o *Own) Foreign(t *tape.Tape) string {
 	case t.Content == tape.ContentVolume && t.Volume.UUID == "":
 		return "The drive cannot say which volume is on the tape."
 	case t.Content != tape.ContentVolume || t.Volume.UUID != o.UUID || o.UUID == "":
-		return fmt.Sprintf("The tape in the drive was “%s”, and not %s.", t.KnownAs(), o.Tape)
+		name := "“" + t.KnownAs() + "”"
+		if b := t.Volume.Barcode; b != "" && b != t.KnownAs() {
+			name += " with the barcode " + b // copies of a volume have the same name
+		}
+		return fmt.Sprintf("The tape in the drive was %s, and not %s.", name, o.Tape)
 	case t.Cartridge != o.Cartridge:
 		return "This tape has the same volume as " + o.Tape + ", but it is another cartridge."
 	}

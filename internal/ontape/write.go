@@ -137,6 +137,8 @@ func (w *Writer) write(ctx context.Context, v tape.Volume, row int64, info *Info
 		return nil, err
 	}
 	for i, s := range snapshots {
+		// Whoever has nothing but this tape wants to know what is on it, and not on another one.
+		s.Files, s.LeftOut = s.Files-s.Lacks, s.LeftOut+s.Lacks
 		info.Snapshots = append(info.Snapshots, Snapshot{
 			Number: i + 1, TakenAt: s.TakenAt.UTC(), Full: s.Full, Files: s.Files, Bytes: s.Bytes, New: s.New, Changed: s.Changed, Deleted: s.Deleted, LeftOut: s.LeftOut,
 		})

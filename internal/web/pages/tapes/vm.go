@@ -159,6 +159,7 @@ type data struct {
 	contents    map[string]app.TapeContents
 	blank       library.Blank
 	due         []app.CopyDue     // the copies that no job makes
+	chains      []app.ChainDue    // the same for the newest snapshots
 	second      *app.SecondCopies // what follows if the collection of the open tape keeps two copies, or nil
 	summary     bool              // the summary of the collection has an entry for the tape of the panel
 }
@@ -224,6 +225,9 @@ func counts(t library.Tape) bool { return t.Condition == library.OK }
 
 // original returns the number of the tape with the first copy, or "".
 func (d data) original(t library.Tape) string {
+	if d.collection(t.Collection).Kind == collection.Snapshot {
+		return "" // it is a chain of its own
+	}
 	for _, v := range d.collection(t.Collection).Volumes {
 		if v.Number != t.Volume {
 			continue
@@ -250,7 +254,7 @@ const (
 	firstRest missing = "first rest" // the job for them does not run now
 	firstNone missing = "first none" // and no job goes on with them
 	whenFull  missing = "when full"  // the volume is still open
-	ownChain  missing = "own chain"  // of a snapshot collection
+	ownChain  missing = "own chain"  // which does not have the newest snapshot of the tape
 	noJob     missing = "no job"     // for a reason that the user can do something about, or not
 	soon      missing = "soon"       // the job is about to be added
 	noneBlank missing = "none blank" // there is no tape for it
@@ -289,6 +293,10 @@ func (d data) copies(t library.Tape) copies {
 			}
 			continue
 		}
+		if v.Chains {
+			d.chain(v, &result)
+			continue
+		}
 		for _, one := range v.Copies {
 			if one.State == library.CopyWritten && (!one.Incomplete || one.Number == 1) {
 				result.made = append(result.made, one)
@@ -301,8 +309,6 @@ func (d data) copies(t library.Tape) copies {
 			switch result.next = one; {
 			case one.State == library.CopyQueued && !one.Incomplete:
 				result.missing = queued
-			case c.Kind == collection.Snapshot:
-				result.missing = ownChain
 			case one.Works:
 				result.missing = making
 			case one.Job != 0:
@@ -326,6 +332,26 @@ func (d data) copies(t library.Tape) copies {
 		}
 	}
 	return result
+}
+
+// chain is copies for a volume with snapshots. What counts is how many tapes have its newest one.
+func (d data) chain(v library.Volume, result *copies) {
+	result.made = v.Holders
+	if result.have == 0 || result.have >= result.wanted {
+		return
+	}
+	for number := 2; number <= result.wanted && result.next.Number == 0; number++ {
+		if !slices.ContainsFunc(v.Holders, func(one library.Copy) bool { return one.Number == number }) {
+			result.next = library.Copy{Number: number}
+		}
+	}
+	result.missing = ownChain
+	i := slices.IndexFunc(d.chains, func(due app.ChainDue) bool {
+		return due.Collection == v.Collection && due.Copy == result.next.Number && slices.ContainsFunc(v.Holders, func(one library.Copy) bool { return one.Tape == due.From.ID })
+	})
+	if i >= 0 {
+		result.why = jobs.WhyNoChain(d.chains[i]).Note
+	}
 }
 
 // dueCopy returns a copy that no job makes, or nil if one does or it is not missing.
@@ -585,6 +611,10 @@ func newRow(d data, t library.Tape, v routes.TapesView, now time.Time) RowVM {
 	}
 	if t.Copy > 1 {
 		row.Copy = copy.TapesCopyNumber(strconv.Itoa(t.Copy))
+		if contents.Snapshots > 0 {
+			row.About = format.CountOf(contents.Snapshots, "snapshot", "snapshots")
+			return row
+		}
 		if original := d.original(t); original != "" {
 			row.About = copy.TapesCopyOf(original)
 		}
@@ -780,7 +810,7 @@ func newCopiesNotice(d data, t library.Tape) NoticeVM {
 	case whenFull:
 		n.Title, n.Text = copy.TapeCopyLater(next), copy.TapeCopyLaterNote(c.Name, keeps)
 	case ownChain:
-		n.Title, n.Text = copy.TapeCopyChain(next), copy.TapeCopyChainNote(c.Name, keeps)
+		n.Title, n.Text = copy.TapeCopyChain(next), copy.TapeCopyChainNote(c.Name, keeps, has.why)
 	case making:
 		n.Title, n.Text = copy.TapeCopyUnderWay(next), copy.TapeCopyUnderWayNote(has.next.Tape)
 		copyOf(copy.TapeCopyDetails)

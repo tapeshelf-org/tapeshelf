@@ -35,7 +35,8 @@ var inCopies = map[string]string{
 	"volumes": "the tape registry", "tapes": "the tape registry; without it, a number could be used twice",
 	"items": "the catalog", "contents": "the catalog", "files": "the catalog", "past_versions": "the catalog",
 	"snapshots": "the catalog", "snapshot_changes": "the catalog; without it, nobody knows which files a snapshot has",
-	"packs": "the catalog", "pack_members": "the catalog", "tape_files": "the catalog", "dir_tapes": "the catalog",
+	"snapshot_copies": "the catalog; without it, nobody knows the second chain of a collection",
+	"packs":           "the catalog", "pack_members": "the catalog", "tape_files": "the catalog", "dir_tapes": "the catalog",
 	"owners": "they belong to the files", "content_types": "they belong to the contents",
 	"attribute_sets":       "they belong to the files; whoever does not want them anywhere else switches them off, and then they are deleted",
 	"exclusions":           "a recovered catalog must not archive folders that the user has left out on purpose",
@@ -67,6 +68,7 @@ var inCopies = map[string]string{
 	"write_holds":    "a recovered instance must not repeat a job that the user has cancelled",
 	"snapshot_skips": "a recovered instance must not take the snapshot that the user has skipped",
 	"copy_holds":     "the same for the jobs that copy a tape",
+	"snapshot_holds": "the same for the jobs that write a snapshot to another chain",
 	"blank_tapes":    "the user has counted them, and does not count them again only because the NAS has burned",
 	"setup_state":    "a recovered instance must not ask again for what was done or closed",
 

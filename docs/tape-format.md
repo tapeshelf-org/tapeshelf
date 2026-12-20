@@ -134,12 +134,12 @@ A JSON object. Times are in UTC, as in RFC 3339. A reader looks at `format` and 
 | `snapshots[].number` | Its number on this tape, from 1 on. The column `snapshots` of the manifest has these numbers |
 | `snapshots[].taken_at` | When the folders were as the snapshot has them |
 | `snapshots[].full` | `true` if every file was written for it. The first one on a tape always has `true` |
-| `snapshots[].files` | How many files it has |
+| `snapshots[].files` | How many files it has on this tape |
 | `snapshots[].bytes` | How many bytes were written for it |
 | `snapshots[].new` | How many of its files were not in the snapshot before, which can be on another tape |
 | `snapshots[].changed` | How many files were there with another content or another time |
 | `snapshots[].deleted` | How many files of the snapshot before it does not have, because they were deleted |
-| `snapshots[].left_out` | How many files were there and are not in the snapshot, because they could not be read or were changed at that moment |
+| `snapshots[].left_out` | How many files were there and are not in the snapshot, because they could not be read or were changed at that moment. On a tape of copy 2 or 3, also those that had changed before they were written to it |
 | `files` | The other files of the folder, without those in `versions` |
 | `files[].name` | The name in the folder. It has no folder itself, except for `photos/` and `summary/`, below which there can be more folders |
 | `files[].size` | The size in bytes |
@@ -204,6 +204,8 @@ Tapes are kept by other people at other places, so this is not in it: API tokens
 ## Tapes with snapshots
 
 A tape of a collection of the kind `snapshot` has one or more snapshots: the folders of the collection as they were at different times. Together they are a chain, which is never on two tapes. The first snapshot is a full copy. For a later one, the tape gets only the files whose content it does not have, or everything again if the user wants that. So every snapshot can be put together from its own tape alone.
+
+If the collection keeps two copies, the second one is another chain, which was written from the NAS after the first one, and not a copy of the tape. Both have the same snapshots with the same `taken_at`, but their tapes may begin with different ones, so one snapshot can have another number on each. A file that had changed between the two writes is only on the tape of the first copy, and `left_out` of the second one counts it. Everything in this section is true for each of the two tapes alone.
 
 There is no other layout for them. The files have the names that they have on every tape: the first version of a file is at its path, and later ones are in `_tapeshelf/versions`. What belongs together is only in the manifest:
 

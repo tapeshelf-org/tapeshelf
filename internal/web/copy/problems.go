@@ -33,6 +33,24 @@ const (
 
 func InsertFor(title string) string { return "For “" + title + "”." }
 
+// InsertForCopy is InsertFor for a new tape that becomes copy 2 or 3 of a volume.
+func InsertForCopy(volume, copy, place string) string {
+	return "For copy " + copy + " of “" + volume + "”" + belongsAt(place)
+}
+
+// InsertIsCopy comes after InsertFor. Copies of a volume have the same name, so it tells them
+// apart.
+func InsertIsCopy(tape, copy, place string) string {
+	return " " + tape + " is copy " + copy + belongsAt(place)
+}
+
+func belongsAt(place string) string {
+	if place == "" {
+		return "."
+	}
+	return ", which belongs at " + place + "."
+}
+
 // InsertOrErase has what the job needs: "insert a blank LTO-5 tape".
 func InsertOrErase(instead string) string {
 	return "The job needs a blank tape. Eject this one and " + instead + ", or erase this one."
@@ -95,6 +113,7 @@ const (
 	JobOpenInsert = "Insert the tape"
 
 	InsertSnoozeNote = "Remind me: the job goes on waiting, and the reminder comes in an hour. You can insert the tape at any time."
+	InsertAside      = "This job does not keep the drive while it waits, so that the next snapshot needs nobody. It goes on by itself when you insert its tape while no job is running in the drive. If another tape is in the drive, eject that one first."
 	InsertSkipped    = "You have skipped this job, so others may use the drive. It goes on by itself when you insert its tape while no job is running in the drive."
 )
 

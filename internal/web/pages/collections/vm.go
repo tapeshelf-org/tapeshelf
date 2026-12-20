@@ -280,7 +280,7 @@ func queuePlace(id int64, jobs []job.Job) int {
 }
 
 func queueNote(c collection.Collection, j job.Job, place int, all []collection.Collection, jobs []job.Job) string {
-	if c.Statistics.WaitingBytes == 0 || j.Kind == "copy" {
+	if c.Statistics.WaitingBytes == 0 || j.Kind == "copy" || j.Kind == collection.SnapshotCopyJob {
 		return j.Title
 	}
 	if a := c.Settings.Archive; j.Automatic && a != nil && a.StartVolumeAt > 0 && c.Statistics.WaitingBytes >= a.StartVolumeAt {
@@ -400,6 +400,9 @@ func copiesBadge(c collection.Collection, v library.Volume) (string, ui.Tone) {
 				missing = &v.Copies[i]
 			}
 		case library.CopyLost:
+			if v.Chains && written > 0 {
+				continue // no copy replaces this tape; the next snapshot begins another one
+			}
 			return copy.CollectionVolumeCopyLost(number), ui.Bad
 		default: // library.CopyQueued, library.CopyPlanned
 			if missing == nil {

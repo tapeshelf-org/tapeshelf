@@ -170,7 +170,8 @@ type Config struct {
 	Boot string
 }
 
-// Kind implements job.Kind, job.Ender and job.Follower. Snapshots is the same for the other name.
+// Kind implements job.Kind, job.Ender and job.Follower. Snapshots and SnapshotCopies are the same
+// for the other names.
 type Kind struct {
 	Config
 	// source returns the content of a file on the NAS, or of a part of one.
@@ -193,7 +194,8 @@ var (
 	_ job.Follower = (*Kind)(nil)
 )
 
-// New returns the kind. Register it as Name, and the result of Snapshots as SnapshotName.
+// New returns the kind. Register it as Name, the result of Snapshots as SnapshotName, and that of
+// SnapshotCopies as SnapshotCopyName.
 func New(c Config) *Kind {
 	if c.Boot == "" {
 		c.Boot = "process " + rand.Text() // the next process has another one
@@ -230,13 +232,15 @@ type params struct {
 	Collection string `json:"collection"` // slug
 	// Force begins every volume that the job needs, however little waits: "Start now anyway".
 	Force bool `json:"force,omitempty"`
+	// Copy is 2 or 3 for a job that writes a snapshot to another chain; see chains.go.
+	Copy int `json:"copy,omitempty"`
 
 	snapshot bool // the name of the kind says so
 }
 
 func paramsOf(r *job.Record) (p params, err error) {
 	err = r.Params(&p)
-	p.snapshot = r.Kind() == SnapshotName
+	p.snapshot = r.Kind() == SnapshotName || r.Kind() == SnapshotCopyName
 	return p, err
 }
 
@@ -252,7 +256,10 @@ func Spec(slug string, force bool) job.Spec {
 // Describe implements job.Kind. What it says comes from the plan of this moment; the step
 // plan looks again.
 func (k *Kind) Describe(ctx context.Context, raw json.RawMessage) (job.Description, error) {
-	var p params
+	var p struct {
+		Collection string `json:"collection"`
+		Force      bool   `json:"force"`
+	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&p); err != nil {
@@ -261,7 +268,7 @@ func (k *Kind) Describe(ctx context.Context, raw json.RawMessage) (job.Descripti
 	if p.Collection == "" {
 		return job.Description{}, fault.Invalid("collection", "must be the id of a collection.")
 	}
-	return k.describeNow(ctx, p)
+	return k.describeNow(ctx, params{Collection: p.Collection, Force: p.Force})
 }
 
 func (k *Kind) describeNow(ctx context.Context, p params) (job.Description, error) {
@@ -269,6 +276,12 @@ func (k *Kind) describeNow(ctx context.Context, p params) (job.Description, erro
 	tapes := k.tapes()
 	if p.snapshot {
 		tapes.Snapshot = &collection.SnapshotWork{}
+	}
+	if p.Copy > 1 {
+		var err error
+		if tapes.Snapshot, err = k.workOnCopy(ctx, p); err != nil {
+			return job.Description{}, err
+		}
 	}
 	planned, err := k.Collections.Plan(ctx, p.Collection, tapes, p.Force)
 	if f, ok := errors.AsType[*fault.Error](err); ok && f.Code == fault.NotFound {
@@ -281,7 +294,7 @@ func (k *Kind) describeNow(ctx context.Context, p params) (job.Description, erro
 	if v == nil || (planned.Snapshot != nil) != p.snapshot {
 		return job.Description{}, whyNot(planned, p)
 	}
-	d := k.describe(planned, v, c, p.Force)
+	d := k.describe(planned, v, c, p)
 	d.Details = &Details{planned, v}
 	return d, nil
 }
@@ -294,31 +307,40 @@ type Details struct {
 }
 
 // describe says what a job is that writes a volume, after what it has done.
-func (k *Kind) describe(planned *collection.Planned, v *plan.Volume, c checkpoint, force bool) job.Description {
+func (k *Kind) describe(planned *collection.Planned, v *plan.Volume, c checkpoint, p params) job.Description {
 	slug := planned.Collection.ID
+	var snapshot int64 // for another chain
+	if planned.Snapshot != nil {
+		snapshot = planned.Snapshot.ID
+	}
 	d := job.Description{
-		Title: title(planned, v), Collection: slug, Access: job.AppendToTape,
+		Title: title(planned, v, p), Collection: slug, Access: job.AppendToTape,
 		Steps:  append([]string{job.StepPlan}, steps(v.New)...),
 		Total:  job.Amount{Bytes: v.Bytes},
 		Items:  itemsOf(planned, v),
-		Refuse: func(unfinished []job.Job) error { return refuse(&planned.Collection, unfinished) },
+		Refuse: func(unfinished []job.Job) error { return refuse(&planned.Collection, p, unfinished) },
 	}
-	if planned.Snapshot != nil {
+	if planned.Snapshot != nil && p.Copy < 2 {
 		d.Steps = append([]string{job.StepPrepare}, d.Steps...)
 	}
-	if planned.Collection.Settings.Exporter != nil && k.Summaries != nil {
+	if planned.Collection.Settings.Exporter != nil && k.Summaries != nil && !p.snapshot {
 		d.Steps = append([]string{job.StepSummary}, d.Steps...)
 	}
 	c.Volume = v.Number
-	d.TapeIndex, d.TapeCount = c.tapes(&planned.Plan, force)
+	d.TapeIndex, d.TapeCount = c.tapes(&planned.Plan, p.Force)
 	if v.New {
 		d.Access = job.WriteNewTape
 	} else {
-		d.Tapes = append(c.written(), tapeOf(planned, v.Number))
+		d.Tapes = append(c.written(), tapeOf(planned, v.Number, p.chain()))
 	}
 	d.Added = func(ctx context.Context, q *gen.Queries, id int64) (tapes []string, committed func(), err error) {
 		// The collection may have gone since the plan was made.
-		started, err := k.Collections.Started(ctx, q, slug)
+		var started func()
+		if p.Copy < 2 {
+			started, err = k.Collections.Started(ctx, q, slug)
+		} else if err = k.Collections.Writable(ctx, q, slug); err == nil {
+			err = catalog.In(ctx, q).HoldSnapshotCopy(catalog.SnapshotCopy{Snapshot: snapshot, Copy: p.Copy}, nil)
+		}
 		if err != nil {
 			return nil, nil, err
 		}
@@ -334,7 +356,7 @@ func (k *Kind) describe(planned *collection.Planned, v *plan.Volume, c checkpoin
 				return c.written(), started, err
 			}
 		}
-		number, committed, err := k.reserve(ctx, q, id, slug)
+		number, committed, err := k.reserve(ctx, q, id, target(slug, v, p))
 		return append(c.written(), number.ID), both(started, committed), err
 	}
 	return d
@@ -367,7 +389,7 @@ func (k *Kind) Follow(ctx context.Context, r job.Record) (job.Description, error
 	case v == nil:
 		return job.Description{}, job.ErrNothingLeft
 	}
-	return k.describe(planned, v, c, p.Force), nil
+	return k.describe(planned, v, c, p), nil
 }
 
 // whyNot says why there is nothing to write.
@@ -416,10 +438,20 @@ func size(bytes int64) string {
 	return strings.Replace(fmt.Sprintf("%.1f %s", float64(bytes)/float64(unit), name), ".0 ", " ", 1)
 }
 
-// refuse allows one job for a collection: two would put the same items on two tapes.
-func refuse(c *collection.Collection, unfinished []job.Job) error {
+// refuse allows one job for a collection: two would put the same items on two tapes. One for the
+// other chains of a collection of snapshots can be there besides. It must not keep the next
+// snapshot away while it waits for its tape.
+func refuse(c *collection.Collection, p params, unfinished []job.Job) error {
 	for _, j := range unfinished {
-		if (j.Kind == Name || j.Kind == SnapshotName) && j.Collection == c.ID {
+		if j.Collection != c.ID {
+			continue
+		}
+		if p.Copy > 1 && j.Kind == SnapshotCopyName {
+			f := fault.New(fault.Conflict, "Job %d writes a snapshot of %s to another copy already and is not done yet.", j.ID, c.Name)
+			f.Details = map[string]any{"job": j.ID}
+			return f
+		}
+		if p.Copy < 2 && (j.Kind == Name || j.Kind == SnapshotName) {
 			f := fault.New(fault.Conflict, "Job %d writes %s already and is not done yet.", j.ID, c.Name)
 			f.Details = map[string]any{"job": j.ID}
 			return f
@@ -428,14 +460,26 @@ func refuse(c *collection.Collection, unfinished []job.Job) error {
 	return nil
 }
 
-// tapeOf returns the number of the first copy of a volume.
-func tapeOf(p *collection.Planned, volume int) string {
+// tapeOf returns the number of a copy of a volume.
+func tapeOf(p *collection.Planned, volume, copy int) string {
 	for _, v := range p.Volumes {
-		if v.Number == volume {
-			return v.Copies[0].Tape
+		for _, one := range v.Copies {
+			if v.Number == volume && one.Number == copy {
+				return one.Tape
+			}
 		}
 	}
 	return ""
+}
+
+// target says what a new volume is for. Every chain of snapshots counts its volumes by itself, and
+// all others simply get the next number.
+func target(slug string, v *plan.Volume, p params) library.Target {
+	t := library.Target{Collection: slug, Copy: p.chain()}
+	if p.snapshot {
+		t.Volume = v.Number
+	}
+	return t
 }
 
 // in changes the registry inside a transaction. committed publishes it afterwards.
@@ -447,11 +491,10 @@ func (k *Kind) in(ctx context.Context, q *gen.Queries, f func(*library.Tx) error
 	return func() { k.Library.Publish(tx) }, f(tx)
 }
 
-// reserve gives a job the number for the first copy of the next volume. If it has one
-// already, that is the one.
-func (k *Kind) reserve(ctx context.Context, q *gen.Queries, id int64, slug string) (t library.Tape, committed func(), err error) {
+// reserve gives a job the number for a new volume. If it has one already, that is the one.
+func (k *Kind) reserve(ctx context.Context, q *gen.Queries, id int64, of library.Target) (t library.Tape, committed func(), err error) {
 	committed, err = k.in(ctx, q, func(tx *library.Tx) (err error) {
-		t, err = tx.Reserve(id, library.Target{Collection: slug, Copy: 1})
+		t, err = tx.Reserve(id, of)
 		return err
 	})
 	return t, committed, err
@@ -464,6 +507,15 @@ func (k *Kind) Ended(ctx context.Context, q *gen.Queries, ended job.Record) (fun
 	p, err := paramsOf(&ended)
 	if err := errors.Join(err, ended.Load(&c)); err != nil {
 		return nil, err
+	}
+	if p.Copy > 1 {
+		if err := catalog.In(ctx, q).ForgetSnapshotCopyOf(ended.ID); err != nil {
+			return nil, err
+		}
+		if err := k.Collections.SnapshotCopyEnded(ctx, q, p.Collection, p.Copy, ended.ID, ended.State, c.Snapshot.Done); err != nil {
+			return nil, err
+		}
+		return k.in(ctx, q, func(tx *library.Tx) error { return tx.Release(ended.ID) })
 	}
 	if p.snapshot {
 		if err := catalog.In(ctx, q).ForgetSnapshotOf(ended.ID); err != nil {
@@ -656,7 +708,13 @@ func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 		job.StepSummary: w.ask, job.StepPrepare: w.prepare,
 		job.StepPlan: w.plan, job.StepFormat: w.format, job.StepWrite: w.write, job.StepVerify: w.verify, job.StepFinalize: w.finalize,
 	}[run.Step()]
-	out, err := step(ctx)
+	out, left, err := w.leavesFirstChain(ctx)
+	if !left && err == nil {
+		out, err = step(ctx)
+	}
+	if w.p.Copy > 1 {
+		out = out.Aside()
+	}
 	if err == nil && run.Step() != job.StepFinalize {
 		// After a cancel at the last moment, the user learns what stays on the tape.
 		err = ctx.Err()

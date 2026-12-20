@@ -51,6 +51,14 @@ func (c *Collections) TapesForWaiting(ctx context.Context, tapes Tapes) (needed 
 				continue
 			}
 			w := waiting{row: row}
+			if Kind(row.Kind) == Snapshot {
+				tapes, err := l.tapesForSnapshot(row, tapes)
+				if err != nil {
+					return err
+				}
+				needed += tapes
+				continue
+			}
 			for _, v := range s.volumes {
 				if v.Collection == row.Slug && v.State == library.VolumePlanned {
 					w.promised++
@@ -63,11 +71,7 @@ func (c *Collections) TapesForWaiting(ctx context.Context, tapes Tapes) (needed 
 			if w.in, w.open, err = s.planInput(row, tapes); err != nil {
 				return err
 			}
-			switch {
-			case Kind(row.Kind) == Snapshot:
-				needed += max(0, s.tapesForSnapshot(row, w.in)-w.promised)
-				continue
-			case row.Statistics.WaitingBytes < cmp.Or(settings.Archive, defaults(Archive).Archive).StartVolumeAt:
+			if row.Statistics.WaitingBytes < cmp.Or(settings.Archive, defaults(Archive).Archive).StartVolumeAt {
 				continue
 			}
 			w.rules = settings.Items()
@@ -117,16 +121,43 @@ func (l *looking) waitingKey(row catalog.Collection, in plan.Input) (string, err
 }
 
 // tapesForSnapshot is for what a collection of snapshots has that no tape has. It has no items
-// and waits for no threshold. Its changes go to the tape that it has, if there is room.
-func (s *state) tapesForSnapshot(row catalog.Collection, in plan.Input) int {
-	bytes := row.Statistics.WaitingBytes
-	for _, v := range s.volumes {
-		if v.Collection == row.Slug && v.State == library.VolumeOpen && bytes <= v.Usage.Free {
-			return 0
+// and waits for no threshold. Its changes go to the last tape of each chain, if there is room, and
+// otherwise a chain needs a new one. What copy 2 and 3 lack of the newest snapshot is not in it:
+// see ChainsDue.
+func (l *looking) tapesForSnapshot(row catalog.Collection, tapes Tapes) (needed int, err error) {
+	in, _, err := l.planInput(row, tapes)
+	if err != nil || in.Capacity == 0 || in.TapesFor(row.Statistics.WaitingBytes) == 0 {
+		return 0, err
+	}
+	jobs, err := job.OfCollection(l.ctx, l.q, row.Slug)
+	if err != nil {
+		return 0, err
+	}
+	due, err := l.chainsOf(row)
+	if err != nil {
+		return 0, err
+	}
+	for n := 1; n <= row.Copies; n++ {
+		if n > 1 && (slices.ContainsFunc(due, func(d ChainDue) bool { return d.Copy == n }) ||
+			slices.ContainsFunc(jobs, func(j job.Unfinished) bool { return j.Kind == SnapshotCopyJob })) {
+			continue
+		}
+		chain, err := l.chain(row, n)
+		if err != nil {
+			return 0, err
+		}
+		if len(chain) > 0 {
+			last := chain[len(chain)-1]
+			if last.Condition == library.OK && !last.Full && row.Statistics.WaitingBytes <= last.Usage.Free {
+				continue
+			}
+		}
+		promised := slices.ContainsFunc(l.volumes, func(v library.Volume) bool {
+			return v.Collection == row.Slug && slices.ContainsFunc(v.Copies, func(one library.Copy) bool { return one.Number == n && one.State == library.CopyQueued })
+		})
+		if !promised {
+			needed++ // a snapshot never goes on two
 		}
 	}
-	if in.Capacity == 0 {
-		return 0
-	}
-	return int(min(in.TapesFor(bytes), 1)) // a snapshot never goes on two
+	return needed, nil
 }

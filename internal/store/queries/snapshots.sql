@@ -16,11 +16,13 @@ WHERE d.collection_id = @collection
 
 -- What has to be written for a snapshot, by items: what tape does not have. With a job, only
 -- what that one has written counts as there, for a full copy next to an older one. A file that
--- is not on the NAS any more cannot be written.
+-- is not on the NAS any more cannot be written, and neither can one that has changed since, as far
+-- as the last scan knows; see Catalog.InSnapshot.
 -- name: ListSnapshotItems :many
 SELECT CAST(f.item_id AS INTEGER) AS item, i.name <> '' AS single, count(*) AS files, CAST(sum(s.size) AS INTEGER) AS bytes
 FROM snapshot_files s CROSS JOIN files f ON f.id = s.file_id CROSS JOIN items i ON i.id = f.item_id
 WHERE s.snapshot_id = @snapshot AND s.state = 0 AND f.nas = 0
+    AND iif(s.content_id IS NULL, f.size = s.size AND f.mtime = s.mtime, f.content_id = s.content_id)
     AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = s.content_id AND t.tape_id = @tape
         AND (t.readable = 1 OR t.verified_at IS NULL) AND (CAST(@job AS INTEGER) = 0 OR t.job_id = @job))
     AND NOT EXISTS (SELECT 1 FROM pack_members m CROSS JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = s.content_id AND t.tape_id = @tape
@@ -72,7 +74,7 @@ FROM (SELECT c.state, coalesce((SELECT p.state FROM snapshot_changes p
 -- The first snapshot on a volume is a full copy, whatever the settings say.
 -- name: PutSnapshotOnTape :exec
 UPDATE snapshots SET volume_id = (SELECT t.volume_id FROM tapes t WHERE t.id = @tape), full = @full, bytes = @bytes,
-    files = @files, new = @new, changed = @changed, deleted = @deleted, left_out = @left_out
+    copies = (SELECT c.copies FROM collections c WHERE c.id = snapshots.collection_id), files = @files, new = @new, changed = @changed, deleted = @deleted, left_out = @left_out
 WHERE snapshots.id = @id;
 
 -- name: FinishSnapshot :exec
@@ -93,9 +95,51 @@ DELETE FROM snapshots WHERE job_id = ?;
 SELECT sqlc.embed(s), CAST(v.number AS INTEGER) AS volume FROM snapshots s JOIN volumes v ON v.id = s.volume_id
 WHERE s.collection_id = ? AND s.job_id IS NULL ORDER BY s.id DESC;
 
--- Those of the volume on a tape, the oldest first, with the one that its job is about to finish.
+-- Those on a tape, the oldest first, with the one that its job is about to finish.
 -- name: ListSnapshotsOnTape :many
-SELECT s.* FROM tapes t JOIN snapshots s ON s.volume_id = t.volume_id WHERE t.id = ? ORDER BY s.id;
+SELECT sqlc.embed(snapshots), snapshot_tapes.full, snapshot_tapes.bytes, snapshot_tapes.lacks
+FROM snapshot_tapes JOIN snapshots ON snapshots.id = snapshot_tapes.snapshot_id
+WHERE snapshot_tapes.tape_id = ? ORDER BY snapshots.id;
+
+-- The tapes of all complete snapshots of a collection, or of all collections for 0.
+-- name: ListSnapshotTapes :many
+SELECT snapshots.collection_id, snapshots.copies, snapshot_tapes.snapshot_id, snapshot_tapes.tape_id, snapshot_tapes.full,
+    snapshot_tapes.bytes, snapshot_tapes.lacks
+FROM snapshot_tapes JOIN snapshots ON snapshots.id = snapshot_tapes.snapshot_id
+WHERE (CAST(@collection AS INTEGER) = 0 OR snapshots.collection_id = @collection) AND snapshot_tapes.job_id IS NULL AND snapshots.job_id IS NULL
+ORDER BY snapshot_tapes.snapshot_id, snapshot_tapes.tape_id;
+
+-- The snapshot is on the tape of another chain, or a part of it.
+-- name: PutSnapshotCopy :exec
+INSERT OR REPLACE INTO snapshot_copies (snapshot_id, tape_id, job_id, full, bytes, lacks) VALUES (?, ?, ?, ?, ?, 0);
+
+-- How many files of a snapshot a tape lacks, for those on it of which that is not certain: the one
+-- that a job has just written, and older ones that lack some. A file can have its old content
+-- again, or another one can have it now.
+-- name: CountLacking :many
+SELECT c.snapshot_id, (SELECT count(*) FROM snapshot_files s WHERE s.snapshot_id = c.snapshot_id AND s.state = 0
+    AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = s.content_id AND t.tape_id = c.tape_id AND t.readable = 1)
+    AND NOT EXISTS (SELECT 1 FROM pack_members m CROSS JOIN tape_files t ON t.pack_id = m.pack_id
+        WHERE m.content_id = s.content_id AND t.tape_id = c.tape_id AND t.readable = 1)) AS lacks
+FROM snapshot_copies c WHERE c.tape_id = ? AND (c.lacks > 0 OR c.job_id IS NOT NULL);
+
+-- name: SetLacking :exec
+UPDATE snapshot_copies SET lacks = ? WHERE snapshot_id = ? AND tape_id = ?;
+
+-- name: FinishSnapshotCopy :exec
+UPDATE snapshot_copies SET job_id = NULL WHERE job_id = ?;
+
+-- name: DeleteUnfinishedSnapshotCopy :exec
+DELETE FROM snapshot_copies WHERE job_id = ?;
+
+-- name: ListSnapshotHolds :many
+SELECT * FROM snapshot_holds;
+
+-- name: SetSnapshotHold :exec
+INSERT OR REPLACE INTO snapshot_holds (snapshot_id, copy, job, reason) VALUES (?, ?, ?, ?);
+
+-- name: DeleteSnapshotHold :exec
+DELETE FROM snapshot_holds WHERE snapshot_id = ? AND copy = ?;
 
 -- The last complete snapshot of each collection up to a time, and the last turn without one.
 -- name: ListLastSnapshots :many
@@ -110,7 +154,7 @@ INSERT OR REPLACE INTO snapshot_skips (collection_id, skipped_at) VALUES (?, ?);
 
 -- How many snapshots are on each tape, without the one in the making.
 -- name: CountSnapshotsOnTapes :many
-SELECT tapes.id, (SELECT count(*) FROM snapshots s WHERE s.volume_id = tapes.volume_id AND s.job_id IS NULL) AS snapshots FROM tapes;
+SELECT tape_id AS id, count(*) AS snapshots FROM snapshot_tapes WHERE job_id IS NULL GROUP BY tape_id;
 
 -- What a snapshot has of a directory and everything below it, by the tapes that have it: one
 -- row for each different set of tapes. With an item, only the files of that one. tapes has the

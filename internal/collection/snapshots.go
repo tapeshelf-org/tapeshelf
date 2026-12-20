@@ -1,8 +1,8 @@
 package collection
 
 import (
-	"cmp"
 	"context"
+	"maps"
 	"math"
 	"slices"
 
@@ -21,6 +21,8 @@ const SnapshotFull = "full"
 
 // SnapshotWork is what a job that takes a snapshot asks Plan for.
 type SnapshotWork struct {
+	// Copy is the chain that gets the snapshot. 0 is the first one, like 1.
+	Copy int
 	// ID is the snapshot once its files are frozen. Before that, the plan is an estimate from
 	// what waits in the collection.
 	ID int64
@@ -35,6 +37,7 @@ type SnapshotWork struct {
 
 // PlannedSnapshot is what a snapshot needs on its volume.
 type PlannedSnapshot struct {
+	ID int64 // SnapshotWork.ID
 	// Items are those with files that have to be written. It is nil in an estimate.
 	Items []int64
 	catalog.Amount
@@ -42,7 +45,7 @@ type PlannedSnapshot struct {
 	First bool
 }
 
-// planSnapshot says where a snapshot goes: on the newest volume if everything that this one
+// planSnapshot says where a snapshot goes: on the newest volume of its chain if everything that this one
 // lacks fits there, and otherwise as a full copy on a new one. So a chain never spans two tapes.
 // For the plan, all that has to be written is one item, because only that is never divided. So
 // the room on a tape is judged as for every other collection.
@@ -52,12 +55,12 @@ func (c *Collections) planSnapshot(ctx context.Context, all catalog.Statistics, 
 	spaces := in.Open
 	in.Open = nil
 	for tape, number := range open {
-		if number == slices.Max(in.Taken) && number != work.Not {
+		if number != work.Not {
 			chain = tape
 			in.Open = []plan.Open{spaces[slices.IndexFunc(spaces, func(o plan.Open) bool { return o.Number == number })]}
 		}
 	}
-	s := &PlannedSnapshot{}
+	s := &PlannedSnapshot{ID: work.ID}
 	if chain != 0 {
 		taken, err := catalog.In(ctx, c.store.Read()).SnapshotsOnTape(chain)
 		if err != nil {
@@ -193,6 +196,7 @@ func (c *Collections) UnseenFolder(ctx context.Context, id string) (folder strin
 // library knows about the tape.
 func (c *Collections) RoomForSnapshots(ctx context.Context, id string, each catalog.Amount) (int, error) {
 	var in plan.Input
+	var open map[int64]int
 	var rules ItemRules
 	err := c.store.ReadTx(ctx, func(q *gen.Queries) error {
 		s, row, err := c.one(ctx, q, id)
@@ -204,17 +208,14 @@ func (c *Collections) RoomForSnapshots(ctx context.Context, id string, each cata
 			return err
 		}
 		rules = settings.Items()
-		in, _, err = s.planInput(row, Tapes{Append: func(tape.Generation) bool { return true }})
+		in, open, err = s.planInput(row, Tapes{Append: func(tape.Generation) bool { return true }})
 		return err
 	})
+	in.Open = slices.DeleteFunc(in.Open, func(o plan.Open) bool { return !slices.Contains(slices.Collect(maps.Values(open)), o.Number) })
 	if err != nil || len(in.Open) == 0 {
 		return 0, err
 	}
-	newest := slices.MaxFunc(in.Open, func(a, b plan.Open) int { return cmp.Compare(a.Number, b.Number) })
-	if newest.Number != slices.Max(in.Taken) {
-		return 0, nil
-	}
-	in.Open, in.Rules, in.Items = []plan.Open{newest}, plan.Rules{FillGaps: true}, []plan.Item{rules.asOne(each)}
+	in.Rules, in.Items = plan.Rules{FillGaps: true}, []plan.Item{rules.asOne(each)}
 	v := plan.Make(in).Volumes[0]
 	if !v.Used() {
 		return 0, nil

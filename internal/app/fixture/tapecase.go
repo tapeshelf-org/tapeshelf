@@ -12,10 +12,17 @@ import (
 func (a *App) TapeCase(_ context.Context, number string) (library.Case, error) {
 	h := a.home
 	result := library.Case{Number: number, Kind: library.CaseUnknown}
+	keep := func(t library.Tape) {
+		if places := h.collection(t.Collection).CopyPlaces; t.Copy > 1 && t.Copy-2 < len(places) {
+			result.Keep = places[t.Copy-2]
+		}
+	}
 	for _, p := range h.promised {
 		if p.tape == number {
 			result.Kind = library.CaseReserved
 			result.Tape = library.Tape{ID: number, Collection: p.collection, Volume: p.volume, Copy: p.copy, Name: h.volumeName(p.collection, p.volume)}
+			result.Places = slices.Clone(h.places)
+			keep(result.Tape)
 			return result, nil
 		}
 	}
@@ -25,6 +32,7 @@ func (a *App) TapeCase(_ context.Context, number string) (library.Case, error) {
 	}
 	t := h.tapes[i]
 	result.Kind, result.Tape, result.Places = library.CaseTape, t, slices.Clone(h.places)
+	keep(t)
 	first := number
 	if t.Copy > 1 {
 		first = h.copyOf(t.Collection, t.Volume, 1).Tape

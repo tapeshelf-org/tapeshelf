@@ -12,7 +12,7 @@ import (
 // Only tapes that count are copies, and one that is not complete protects nothing. A
 // tape on the way counts in both places, where it was and where it goes, because
 // nobody knows in which one it is. So packing a tape never makes anything look safer,
-// and only a confirmed arrival does.
+// and only a confirmed arrival does. For snapshots, chains.go says what protects what.
 type Exposure struct {
 	Amount        // what has every copy in one place
 	Of     Amount // everything that is on tape
@@ -57,6 +57,9 @@ func (t *Tx) Exposure() (Exposure, error) {
 		if first == nil || first.WrittenAt == nil {
 			continue // all of it is lost, or nothing was written yet
 		}
+		if _, elsewhere := t.protects(v.ID); elsewhere {
+			continue // it would count twice
+		}
 		result.Of.add(first.UsedBytes)
 		if place := t.onlyPlace(v.ID, nil); place != "" {
 			result.add(first.UsedBytes)
@@ -81,8 +84,12 @@ func (t *Tx) Exposure() (Exposure, error) {
 // With after, it answers for the time when that trip and all others have arrived.
 func (t *Tx) onlyPlace(volume int64, after *trip) string {
 	var complete, rest [][]string
-	for _, row := range t.tapes {
-		if row.VolumeID == nil || *row.VolumeID != volume || Condition(row.Condition) != OK {
+	rows, _ := t.protects(volume)
+	if rows == nil {
+		rows = slices.DeleteFunc(slices.Clone(t.tapes), func(row *gen.Tape) bool { return row.VolumeID == nil || *row.VolumeID != volume })
+	}
+	for _, row := range rows {
+		if Condition(row.Condition) != OK {
 			continue
 		}
 		places := []string{t.at(row)}

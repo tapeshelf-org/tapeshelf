@@ -55,6 +55,7 @@ var notOnTapes = []string{
 	// catalog from that tape has the snapshot, whatever comes of the job.
 	"UPDATE snapshots SET job_id = NULL WHERE volume_id IS NOT NULL",
 	"DELETE FROM snapshots WHERE volume_id IS NULL",
+	"UPDATE snapshot_copies SET job_id = NULL",
 	// Where photos were taken says where somebody lives, also on a tape with games. The
 	// photos themselves still say it, and after a recovery it is read from them again.
 	"UPDATE photo_details SET latitude = NULL, longitude = NULL, with_gps = 0 WHERE with_gps = 1",

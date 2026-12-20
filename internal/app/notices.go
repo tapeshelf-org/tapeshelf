@@ -101,7 +101,8 @@ func (a *App) tapeNotices(ctx context.Context, m notices.Moment) (all []notices.
 	}
 	for _, j := range page.Items {
 		// One that was skipped waits without a drive. Others go first, because the user said so.
-		if !waitsForTape(j) || !j.HoldsDrive || j.Cancelling {
+		// One that has stepped aside by itself needs its tape all the same.
+		if !waitsForTape(j) || !j.HoldsDrive && !j.Wait.Aside || j.Cancelling {
 			continue
 		}
 		want, err := a.wantedTape(ctx, j)
@@ -118,6 +119,10 @@ func (a *App) tapeNotices(ctx context.Context, m notices.Moment) (all []notices.
 		// job that somebody has run before its time has that time still ahead.
 		if at := j.ScheduledAt; j.Automatic && at != nil && !at.After(m.Now) {
 			n.NotBefore = m.Morning.Due(*at, *at)
+		}
+		// The same goes for what follows from it.
+		if morning := m.Morning.Due(j.CreatedAt, j.CreatedAt); j.Kind == collection.SnapshotCopyJob && j.Automatic && morning.Sub(j.CreatedAt) < 12*time.Hour {
+			n.NotBefore = morning
 		}
 		title, text := copy.NoticeInsertTape(cmp.Or(w.Tape, want.Number)), []string{}
 		if w.WrongTape != "" {
@@ -363,6 +368,19 @@ func (a *App) dueNotices(ctx context.Context, m notices.Moment) (all []notices.N
 			n.Message = notices.Text(copy.NoticeCheck(t.ID), copy.NoticeSuspect)
 		}
 		all = append(all, n)
+	}
+	chains, err := a.ChainsNotQueued(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, d := range chains {
+		switch d.Reason {
+		case collection.NotBlank, collection.NotDrivable, collection.NotTapeSized, collection.NotHere:
+			all = append(all, notices.Notice{
+				Key: fmt.Sprintf("snapshot/%s/%d/%s", d.Collection, d.Copy, d.Reason), Page: routes.Jobs(),
+				Message: notices.Text(copy.NoticeChain(d.Name, format.Count(d.Copy)), copy.NoticeChainNeeds(string(d.Reason), d.Tape, d.Now, d.Travels)),
+			})
+		}
 	}
 	copies, err := a.CopiesNotQueued(ctx)
 	if err != nil {

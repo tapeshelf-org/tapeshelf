@@ -170,7 +170,7 @@ func (w *work) formatted(ctx context.Context) (out job.Outcome, err error) {
 		return job.Outcome{}, err
 	}
 	if len(w.c.Closing) > 0 {
-		if err := w.log("Nothing more is written to %s, because %s begins.", strings.Join(w.c.Closing, " and "), made.Name); err != nil {
+		if err := w.log("Nothing more is written to %s, because %s begins.", strings.Join(w.c.Closing, " and "), made.Name+w.p.onCopy()); err != nil {
 			return job.Outcome{}, err
 		}
 	}

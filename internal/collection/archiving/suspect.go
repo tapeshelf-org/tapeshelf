@@ -195,7 +195,7 @@ func (w *work) unformatted(ctx context.Context, cause error) (job.Outcome, error
 // that could not be reached.
 func (w *work) finishWithout() (job.Outcome, error) {
 	if w.p.snapshot {
-		return job.End(), w.log("%s", noSnapshot)
+		return job.End(), w.log("%s", w.noSnapshot())
 	}
 	if w.c.Rewrite == toRewrite {
 		return job.End(), nil // the files that were wrong stay off the tape

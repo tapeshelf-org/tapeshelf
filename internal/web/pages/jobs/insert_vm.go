@@ -153,6 +153,17 @@ func describe(r app.TapeRequest, now time.Time) RequestVM {
 		}
 		vm.Where, vm.Links = whereIs(r)
 	}
+	if n := r.Want.Tape.Copy; n > 1 {
+		place := ""
+		if i := slices.IndexFunc(r.Want.Places, func(p library.Place) bool { return p.ID == r.Want.Keep }); i >= 0 {
+			place = r.Want.Places[i].Name
+		}
+		if name := r.Want.Tape.Name; blank && name != "" {
+			vm.For = copy.InsertForCopy(name, strconv.Itoa(n), place)
+		} else {
+			vm.For += copy.InsertIsCopy(r.Want.Number, strconv.Itoa(n), place)
+		}
+	}
 	if erase != nil {
 		// It is about the tape in the drive now, and not about the one to insert.
 		vm.Where = []string{copy.InsertOrErase(strings.ToLower(vm.Title[:1]) + vm.Title[1:])}
@@ -174,7 +185,9 @@ func describe(r app.TapeRequest, now time.Time) RequestVM {
 	vm.Wrong = newWrong(r, erase)
 	vm.Actions, vm.ActionNotes = waitingActions(r, vm.ID)
 	vm.Note = strings.TrimSuffix(waitNote(j, now), driveNote(j))
-	if !j.HoldsDrive {
+	if j.Wait != nil && j.Wait.Aside {
+		vm.Note += copy.InsertAside
+	} else if !j.HoldsDrive {
 		vm.Note += copy.InsertSkipped
 	}
 	vm.Kinds = tapeKinds(r, blank)

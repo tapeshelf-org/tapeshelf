@@ -11,4 +11,5 @@ var snapshotsBuilders = map[string]builder{
 	"SnapshotsRestoreOf": {"GET", routes.SnapshotsRestoreOf("a b/c", "2026-09-30T00:00:00Z", "/storage/a b"), "GET /collections/{id}/snapshots/restore"},
 
 	"CollectionSnapshot": {"POST", routes.CollectionSnapshot("a b/c"), "POST /collections/{id}/snapshot"},
+	"SnapshotCopy":       {"POST", routes.SnapshotCopy("a b/c"), "POST /collections/{id}/snapshot/copy"},
 }

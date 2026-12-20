@@ -19,6 +19,11 @@ import (
 //
 // The tables have for each snapshot only what is not as in the one before. The snapshots on one
 // volume are a chain: the first one is a full copy, and the tape has all that the others need.
+//
+// A collection that keeps two or three copies has as many chains, each on tapes of its own. The
+// first one decides what a snapshot has and when it counts. The others get the same list of files
+// later, see PutSnapshotCopy. What has changed on the NAS before that, they lack: nobody can read
+// it any more as it was. SnapshotTape.Lacks says how much that is.
 
 // Snapshot is the folders of a collection at one time.
 type Snapshot struct {
@@ -32,6 +37,22 @@ type Snapshot struct {
 	New, Changed, Deleted int64
 	// LeftOut are the files that were there, but could not be read as they were.
 	LeftOut int64
+	// Copies is how many copies the collection kept when the snapshot was taken.
+	Copies int
+	// Tapes are those that have the snapshot, also those that do not count any more. The one of the
+	// first chain is always among them. Only Tx.Snapshots sets it.
+	Tapes []SnapshotTape
+	// Lacks is SnapshotTape.Lacks of the tape that SnapshotsOnTape was asked for.
+	Lacks int64
+}
+
+// SnapshotTape is a tape with a snapshot.
+type SnapshotTape struct {
+	Tape  int64 // by its number in the catalog
+	Full  bool  // everything was written for it there
+	Bytes int64 // that were written
+	// Lacks is how many files of the snapshot are not on this tape. It is 0 in the first chain.
+	Lacks int64
 }
 
 // The states of a file in a snapshot, as in the table. 1 is a deleted one.
@@ -190,31 +211,123 @@ func (t Tx) TakeSnapshotOffTape(snapshot int64) error {
 // ForgetSnapshotOf deletes the snapshot that a job has not completed, if there is one.
 func (t Tx) ForgetSnapshotOf(job int64) error { return t.q.DeleteUnfinishedSnapshot(t.ctx, &job) }
 
+// PutSnapshotCopy says that the tape of another chain has a snapshot now, as far as the files could
+// still be read: everything that it needs was written and read back. bytes is what was written
+// for it there. It returns how many files the tape lacks. From now on the tape describes the
+// snapshot, but it only counts there after SnapshotCopyDone.
+func (t Tx) PutSnapshotCopy(snapshot, tape, job, bytes int64, full bool) (lacks int64, err error) {
+	p := gen.PutSnapshotCopyParams{SnapshotID: snapshot, TapeID: tape, JobID: &job, Bytes: bytes}
+	if full {
+		p.Full = 1
+	}
+	if err := t.q.PutSnapshotCopy(t.ctx, p); err != nil {
+		return 0, err
+	}
+	// What was written now can be what an older snapshot lacked.
+	rows, err := t.q.CountLacking(t.ctx, tape)
+	if err != nil {
+		return 0, err
+	}
+	for _, r := range rows {
+		if r.SnapshotID == snapshot {
+			lacks = r.Lacks
+		}
+		if err := t.q.SetLacking(t.ctx, gen.SetLackingParams{Lacks: r.Lacks, SnapshotID: r.SnapshotID, TapeID: tape}); err != nil {
+			return 0, err
+		}
+	}
+	return lacks, nil
+}
+
+// SnapshotCopyDone says that the tape to which a job has written describes the snapshot.
+func (t Tx) SnapshotCopyDone(job int64) error { return t.q.FinishSnapshotCopy(t.ctx, &job) }
+
+// ForgetSnapshotCopyOf undoes PutSnapshotCopy for a job that has not come to SnapshotCopyDone.
+func (t Tx) ForgetSnapshotCopyOf(job int64) error {
+	return t.q.DeleteUnfinishedSnapshotCopy(t.ctx, &job)
+}
+
+// SnapshotCopy is one copy of a snapshot, which may not exist.
+type SnapshotCopy struct {
+	Snapshot int64
+	Copy     int
+}
+
+// SnapshotHold says why no job is added by itself for a copy of a snapshot.
+type SnapshotHold struct {
+	Job    int64 // that did not make it. It can be gone
+	Failed bool  // otherwise somebody has cancelled it
+}
+
+const (
+	snapshotHoldFailed    = "failed"
+	snapshotHoldCancelled = "cancelled"
+)
+
+// SnapshotHolds returns the copies that are made only if somebody asks for them.
+func (t Tx) SnapshotHolds() (map[SnapshotCopy]SnapshotHold, error) {
+	rows, err := t.q.ListSnapshotHolds(t.ctx)
+	holds := make(map[SnapshotCopy]SnapshotHold, len(rows))
+	for _, r := range rows {
+		holds[SnapshotCopy{r.SnapshotID, int(r.Copy)}] = SnapshotHold{r.Job, r.Reason == snapshotHoldFailed}
+	}
+	return holds, err
+}
+
+// HoldSnapshotCopy remembers that a job has ended without a copy, so that no other one is added by
+// itself. nil forgets that.
+func (t Tx) HoldSnapshotCopy(c SnapshotCopy, hold *SnapshotHold) error {
+	if hold == nil {
+		return t.q.DeleteSnapshotHold(t.ctx, gen.DeleteSnapshotHoldParams{SnapshotID: c.Snapshot, Copy: int64(c.Copy)})
+	}
+	p := gen.SetSnapshotHoldParams{SnapshotID: c.Snapshot, Copy: int64(c.Copy), Job: hold.Job, Reason: snapshotHoldCancelled}
+	if hold.Failed {
+		p.Reason = snapshotHoldFailed
+	}
+	return t.q.SetSnapshotHold(t.ctx, p)
+}
+
 // Snapshots returns the complete snapshots of a collection, the newest first.
 func (t Tx) Snapshots(collection int64) ([]Snapshot, error) {
 	rows, err := t.q.ListSnapshots(t.ctx, collection)
+	if err != nil {
+		return nil, err
+	}
+	on, err := t.SnapshotTapes(collection)
 	all := make([]Snapshot, len(rows))
 	for i, r := range rows {
 		all[i] = toSnapshot(r.Snapshot)
-		all[i].Volume = int(r.Volume)
+		all[i].Volume, all[i].Tapes = int(r.Volume), on[r.Snapshot.ID]
 	}
 	return all, err
+}
+
+// SnapshotTapes returns the tapes of each complete snapshot of a collection, or of all collections
+// for 0.
+func (t Tx) SnapshotTapes(collection int64) (map[int64][]SnapshotTape, error) {
+	rows, err := t.q.ListSnapshotTapes(t.ctx, collection)
+	on := map[int64][]SnapshotTape{}
+	for _, r := range rows {
+		on[r.SnapshotID] = append(on[r.SnapshotID], SnapshotTape{Tape: r.TapeID, Full: r.Full == 1, Bytes: r.Bytes, Lacks: r.Lacks})
+	}
+	return on, err
 }
 
 func toSnapshot(r gen.Snapshot) Snapshot {
 	return Snapshot{
 		ID: r.ID, TakenAt: time.Unix(r.TakenAt, 0), Full: r.Full == 1, Bytes: r.Bytes, Files: r.Files,
-		New: r.New, Changed: r.Changed, Deleted: r.Deleted, LeftOut: r.LeftOut,
+		New: r.New, Changed: r.Changed, Deleted: r.Deleted, LeftOut: r.LeftOut, Copies: int(r.Copies),
 	}
 }
 
 // SnapshotsOnTape returns the snapshots that a tape has, the oldest first, without their
-// Volume. The tape numbers them in this order, from 1 on.
+// Volume. Full, Bytes and Lacks are those of this tape. It numbers them in this order, from 1 on.
 func (t Tx) SnapshotsOnTape(tape int64) ([]Snapshot, error) {
 	rows, err := t.q.ListSnapshotsOnTape(t.ctx, tape)
 	all := make([]Snapshot, len(rows))
 	for i, r := range rows {
-		all[i] = toSnapshot(r)
+		all[i] = toSnapshot(r.Snapshot)
+		all[i].Full, all[i].Bytes, all[i].Lacks = r.Full == 1, r.Bytes, r.Lacks
 	}
 	return all, err
 }
@@ -225,7 +338,7 @@ func (c *Catalog) SnapshotsOnTape(ctx context.Context, tape int64) ([]Snapshot, 
 }
 
 // markSnapshots sets in which of the snapshots on a tape each path has the version.
-func markSnapshots(ctx context.Context, q *gen.Queries, onTape []gen.Snapshot, paths []TapePath) error {
+func markSnapshots(ctx context.Context, q *gen.Queries, onTape []gen.ListSnapshotsOnTapeRow, paths []TapePath) error {
 	if len(onTape) == 0 || len(paths) == 0 {
 		return nil
 	}
@@ -233,7 +346,7 @@ func markSnapshots(ctx context.Context, q *gen.Queries, onTape []gen.Snapshot, p
 	for i, p := range paths {
 		ids[i] = p.File.ID
 	}
-	rows, err := q.ListSnapshotChanges(ctx, gen.ListSnapshotChangesParams{Files: distinct(ids), Snapshot: onTape[len(onTape)-1].ID})
+	rows, err := q.ListSnapshotChanges(ctx, gen.ListSnapshotChangesParams{Files: distinct(ids), Snapshot: onTape[len(onTape)-1].Snapshot.ID})
 	if err != nil {
 		return err
 	}
@@ -247,7 +360,7 @@ func markSnapshots(ctx context.Context, q *gen.Queries, onTape []gen.Snapshot, p
 		next, has := 0, false
 		of := changes[paths[i].File.ID]
 		for n, s := range onTape {
-			for ; next < len(of) && of[next].SnapshotID <= s.ID; next++ {
+			for ; next < len(of) && of[next].SnapshotID <= s.Snapshot.ID; next++ {
 				hash := hashOf(of[next].Sha256)
 				has = of[next].State == inSnapshot && hash != nil && content != nil && *hash == *content
 			}

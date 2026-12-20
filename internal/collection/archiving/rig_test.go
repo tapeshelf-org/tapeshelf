@@ -420,6 +420,7 @@ func (r *rig) start(st *store.Store) {
 	s.engine = job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: s.drives, Explain: explain})
 	s.engine.Register(Name, s.kind)
 	s.engine.Register(SnapshotName, s.kind.Snapshots())
+	s.engine.Register(SnapshotCopyName, s.kind.SnapshotCopies())
 	s.stop = cancel
 	r.server = s
 	scanned := make(chan struct{})
@@ -429,7 +430,7 @@ func (r *rig) start(st *store.Store) {
 	go func() {
 		defer close(added)
 		if r.automatic {
-			a := Automatic{Log: log, Bus: bus, Collections: s.collections, Drives: s.drives, Jobs: s.engine}
+			a := Automatic{Log: log, Bus: bus, Collections: s.collections, Drives: s.drives, Jobs: s.engine, Also: []func(context.Context, *job.Engine) error{s.kind.AddSnapshotCopies}}
 			a.Run(ctx)
 		}
 	}()

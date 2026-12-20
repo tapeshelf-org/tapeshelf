@@ -128,16 +128,24 @@ type Volume struct {
 	// Row and Generation are those of the tape of that copy. They are 0 if no copy counts.
 	Row        int64
 	Generation tape.Generation
-	// Copies has every copy that the collection wants, and every one that exists.
+	// Copies has every copy that the collection wants, and every one that exists. With Chains, it has
+	// only those that have or had a tape, so the first one need not be copy 1.
 	Copies []Copy
+	// Chains means that the tapes have snapshots. Then each copy is a chain of its own, which is
+	// written from the NAS, and not a copy of copy 1. See chains.go.
+	Chains bool
+	// Holders are the tapes that count and have the newest snapshot of a volume with Chains, also
+	// those that are copies of other volumes.
+	Holders []Copy
 }
 
 // MissingCopies returns the copies that somebody has to make and that no job makes yet:
 // those that were lost, and those that a full volume does not have so far. A volume without
 // a single copy has none, because there is nothing to copy. Its files wait again and go on
-// another volume.
+// another volume. With Chains there is none either: what is missing there is a snapshot on a chain;
+// see collection.Collections.ChainsDue.
 func (v Volume) MissingCopies() []Copy {
-	if !slices.ContainsFunc(v.Copies, func(c Copy) bool { return c.State == CopyWritten }) || v.State == VolumeReplaced {
+	if v.Chains || !slices.ContainsFunc(v.Copies, func(c Copy) bool { return c.State == CopyWritten }) || v.State == VolumeReplaced {
 		return nil
 	}
 	var missing []Copy
@@ -182,8 +190,12 @@ func (v Volume) Empty() *Copy {
 
 // GoodCopies returns how many copies protect the volume. A copy that is not complete protects
 // nothing, except that the only one is better than none. Without a tape that counts, it is 0, and
-// also while the first files are written.
+// also while the first files are written. With Chains, it is the number of
+// Holders, if there are any.
 func (v Volume) GoodCopies() int {
+	if len(v.Holders) > 0 {
+		return len(v.Holders)
+	}
 	good, written := 0, 0
 	for _, c := range v.Copies {
 		if c.State == CopyWritten && !c.Empty {

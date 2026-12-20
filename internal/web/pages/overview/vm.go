@@ -339,7 +339,7 @@ func newRow(c collection.Collection, d rowData) RowVM {
 		default:
 			written++
 		}
-		row.Volumes = append(row.Volumes, newVolume(v, d.drives))
+		row.Volumes = append(row.Volumes, newVolume(v, c.Copies, d.drives))
 	}
 	if next, ok := nextVolume(c); ok {
 		row.Volumes = append(row.Volumes, next)
@@ -359,7 +359,8 @@ func newRow(c collection.Collection, d rowData) RowVM {
 	return row
 }
 
-func newVolume(v library.Volume, connected []drives.Drive) ui.VolumeProps {
+// newVolume has how many copies there are. keeps is how many the collection keeps.
+func newVolume(v library.Volume, keeps int, connected []drives.Drive) ui.VolumeProps {
 	p := ui.VolumeProps{Title: copy.OverviewVolume(format.Count(v.Number))}
 	have, lost, making, queued := v.GoodCopies(), false, false, ""
 	for _, c := range v.Copies {
@@ -382,6 +383,9 @@ func newVolume(v library.Volume, connected []drives.Drive) ui.VolumeProps {
 	}
 
 	want := len(v.Copies)
+	if v.Chains {
+		want = max(have, keeps)
+	}
 	p.Badge = copy.OverviewCopiesShort(format.Count(have), format.Count(want))
 	p.BadgeMeaning = copy.OverviewCopiesOf(format.Count(have), countCopies(want))
 	closed := v.State == library.VolumeClosed
@@ -399,6 +403,11 @@ func newVolume(v library.Volume, connected []drives.Drive) ui.VolumeProps {
 	case have >= want:
 		if want > 1 {
 			p.BadgeTone = ui.Ok
+		}
+	case v.Chains && have > 0:
+		p.BadgeTone = ui.Muted // nothing is copied, and only the newest snapshot still goes on another tape
+		if queued != "" {
+			p.BadgeMeaning += ", " + copy.OverviewCopyQueued
 		}
 	case !lost && !closed:
 		p.BadgeMeaning += ", " + copy.OverviewCopyWhenFull
@@ -445,8 +454,8 @@ func nextVolume(c collection.Collection) (ui.VolumeProps, bool) {
 	}, true
 }
 
-// copyJob is the kind of a job that makes another copy of a tape. docs/api.md has it.
-const copyJob = "copy"
+// copyJobs are the kinds of the jobs for copies 2 and 3. docs/api.md has them.
+var copyJobs = []string{"copy", "snapshot_copy"}
 
 // newState looks for the first of these: a job that has begun, the decision not to
 // write, a job in the queue, what waits.
@@ -457,7 +466,7 @@ func newState(c collection.Collection, d rowData) StateVM {
 		own := j.Collection == c.ID
 		switch j.State {
 		case job.Queued:
-			if own && queued == nil && j.Kind != copyJob {
+			if own && queued == nil && !slices.Contains(copyJobs, j.Kind) {
 				queued = &d.jobs[i]
 			}
 		case job.Scheduled:

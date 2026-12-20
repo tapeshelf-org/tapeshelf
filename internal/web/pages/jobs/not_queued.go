@@ -37,7 +37,8 @@ func (h *Handler) notQueued(ctx context.Context) (templ.Component, error) {
 		return nil, err
 	}
 	vm := newNotQueued(all, h.now())
-	if slices.ContainsFunc(all.Copies, func(c app.CopyDue) bool { return c.Reason == collection.NotBlank }) {
+	if slices.ContainsFunc(all.Copies, func(c app.CopyDue) bool { return c.Reason == collection.NotBlank }) ||
+		slices.ContainsFunc(all.Chains, func(d app.ChainDue) bool { return d.Reason == collection.NotBlank }) {
 		o, err := h.app.Overview(ctx)
 		if err != nil {
 			return nil, err
@@ -68,6 +69,9 @@ func newNotQueued(all app.NotQueuedYet, now time.Time) NotQueuedVM {
 		}
 		vm.Rows = append(vm.Rows, row)
 	}
+	for _, d := range all.Chains {
+		vm.Rows = append(vm.Rows, newChainRow(d, now))
+	}
 	for _, c := range all.Copies {
 		vm.Rows = append(vm.Rows, newCopyRow(c))
 	}
@@ -97,6 +101,45 @@ func newCopyRow(c app.CopyDue) NotQueuedRowVM {
 		row.Actions = []ui.Action{{Label: copy.NotQueuedAdd, Of: row.Title, URL: routes.TapeCopy(c.From.ID), Name: "copy", Value: number, Target: "#" + notQueuedID}}
 	}
 	return row
+}
+
+// newChainRow is like newCopyRow, for a snapshot on another chain.
+func newChainRow(d app.ChainDue, now time.Time) NotQueuedRowVM {
+	number := strconv.Itoa(d.Copy)
+	why := WhyNoChain(d)
+	row := NotQueuedRowVM{
+		ID: notQueuedID + "-snapshot-" + d.Collection + "-" + number, Title: copy.NotQueuedChain(d.Name, number, format.Date(d.Snapshot.TakenAt, now)),
+		Pill: why.Short, Tone: why.Tone, Caption: copy.NotQueuedKeeps(d.Name, format.CountOf(d.Keeps, "copy", "copies")) + " · " + why.Note,
+	}
+	if d.Tape != "" {
+		row.Title = copy.NotQueuedBecomes(row.Title, d.Tape)
+	}
+	if d.At != "" {
+		row.Caption += " · " + copy.NotQueuedFor(d.At)
+	}
+	if d.Reason == collection.NotBlank {
+		row.Link = ui.Link{Href: "#" + blankID}
+	}
+	if d.CanQueue() {
+		row.Actions = []ui.Action{{Label: copy.NotQueuedAdd, Of: row.Title, URL: routes.SnapshotCopy(d.Collection), Name: "copy", Value: number, Target: "#" + notQueuedID}}
+	}
+	return row
+}
+
+// WhyNoChain puts into words why no job writes a snapshot to another chain.
+func WhyNoChain(d app.ChainDue) Why {
+	why := WhyNot(collection.NotQueued{Reason: d.Reason, Waiting: 1, Job: d.Job})
+	switch d.Reason {
+	case collection.NotYet:
+		why.Note = copy.NotQueuedChainSoon
+	case collection.NotStopped:
+		why.Note = copy.NotQueuedCopyStopped
+	case collection.NotTapeSized:
+		why.Note = copy.NotQueuedChainSize
+	case collection.NotHere:
+		why = Why{copy.NotQueuedAwayPill, copy.NotQueuedChainAway(d.Tape, d.Now, d.Travels), ui.Warn}
+	}
+	return why
 }
 
 // WhyNoCopy puts into words why no job makes a copy.

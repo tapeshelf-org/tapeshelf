@@ -290,9 +290,12 @@ func (h *household) load(id string, jobID int64) {
 func (h *household) volumes(id string) []library.Volume {
 	var all []library.Volume
 	for number := 1; h.copyOf(id, number, 1).State != library.CopyPlanned; number++ {
-		v := library.Volume{Collection: id, Number: number, State: library.VolumePlanned}
+		v := library.Volume{Collection: id, Number: number, State: library.VolumePlanned, Chains: h.collection(id).Kind == collection.Snapshot}
 		for c := 1; c <= h.collection(id).Copies || h.copyOf(id, number, c).State != library.CopyPlanned; c++ {
 			v.Copies = append(v.Copies, h.copyOf(id, number, c))
+		}
+		if v.Chains {
+			v.Holders = slices.DeleteFunc(slices.Clone(v.Copies), func(one library.Copy) bool { return one.State != library.CopyWritten || one.Empty })
 		}
 		if first := v.Copies[0]; first.State == library.CopyWritten {
 			t := h.tape(first.Tape)

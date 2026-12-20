@@ -97,6 +97,10 @@ func (a *recorder) CopyTape(_ context.Context, r copying.Request) (*job.Job, err
 	a.did = append(a.did, fmt.Sprintf("copy %d of %s for %s", r.Copy, r.Tape, r.Place))
 	return &job.Job{ID: 70}, a.err
 }
+func (a *recorder) WriteSnapshotCopy(_ context.Context, id string, copy int) (*job.Job, error) {
+	a.did = append(a.did, fmt.Sprintf("copy %d of the snapshot of %s", copy, id))
+	return &job.Job{ID: 70}, a.err
+}
 func (a *recorder) EjectDrive(_ context.Context, serial, stay string) error {
 	a.did = append(a.did, strings.TrimSpace("eject "+serial+" "+stay))
 	return a.err
@@ -189,6 +193,7 @@ func TestActions(t *testing.T) {
 		{h.Keep, "POST", "/drives/{id}/keep", "/drives/HU%201/keep?stay=abc", "keep HU 1 abc", drivesID},
 		{h.Check, "POST", "/tapes/{id}/check", "/tapes/T001/check", "check T001", notQueuedID},
 		{h.Copy, "POST", "/tapes/{id}/copy", "/tapes/T001/copy?copy=3", "copy 3 of T001 for ", notQueuedID},
+		{h.SnapshotCopy, "POST", "/collections/{id}/snapshot/copy", "/collections/docs/snapshot/copy?copy=2", "copy 2 of the snapshot of docs", notQueuedID},
 		{h.Copy, "POST", "/tapes/{id}/copy", "/tapes/T001/copy?place=family-house", "copy 0 of T001 for family-house", notQueuedID},
 		{h.Copy, "POST", "/tapes/{id}/copy", "/tapes/T001/copy?copy=two", "copy -1 of T001 for ", notQueuedID},
 		{h.ConfirmDeleted, "POST", "/scan/confirm-deleted", "/scan/confirm-deleted?path=/storage/a+b&version=v1", "deleted /storage/a b v1", problemsID},

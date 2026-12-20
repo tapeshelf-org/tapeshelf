@@ -164,7 +164,11 @@ func (a *App) Overview(ctx context.Context) (Overview, error) {
 		return Overview{}, err
 	}
 	o := Overview{Collections: len(all), Totals: totalsOf(all), MakesCopies: a.copies != nil}
-	o.MissingCopies = missingCopies(all)
+	chains, err := a.ChainsNotQueued(ctx)
+	if err != nil {
+		return Overview{}, err
+	}
+	o.MissingCopies = append(missingCopies(all), newChains(chains, all)...)
 	if o.BlankTapes, err = a.blankTapes(ctx, len(o.MissingCopies)); err != nil {
 		return Overview{}, err
 	}
@@ -302,11 +306,24 @@ func totalsOf(all []collection.Collection) (t Totals) {
 			case v.State == library.VolumeReplaced || good == 0:
 				continue // its files are in another volume, or wait again
 			}
-			t.Volumes++
-			t.Copies += good - 1
+			if v.Chains { // every tape has a chain of its own, and some volumes have no copy 1
+				for _, one := range v.Copies {
+					switch {
+					case one.State != library.CopyWritten:
+					case one.Number == 1:
+						t.Volumes++
+					default:
+						t.Copies++
+					}
+				}
+			} else {
+				t.Volumes++
+				t.Copies += good - 1
+			}
 			if good == 1 {
 				t.OneCopy++
-				if c.Copies > 1 {
+				// What an old chain has goes to no other tape any more.
+				if c.Copies > 1 && !v.Chains {
 					t.ShouldHaveMore++
 				}
 			}

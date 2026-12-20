@@ -31,7 +31,7 @@ type Recovery struct {
 	// Others are the other tapes that count, with the files in OnTapes.
 	Others []OtherTape
 	// Copies are the other complete tapes of the same volume, also if the NAS has every
-	// file.
+	// file. For a tape with snapshots, they are the tapes that have all of these without a gap.
 	Copies []Tape
 	// CopiesAway are those of Copies that somebody has to bring, by their numbers.
 	CopiesAway []string
@@ -151,7 +151,10 @@ func (t *Tx) Recovery(id string) (r Recovery, err error) {
 	}
 
 	for _, other := range t.tapes {
-		if other != row && other.VolumeID != nil && *other.VolumeID == *row.VolumeID && t.complete(other) {
+		if other == row || other.VolumeID == nil || !t.complete(other) {
+			continue
+		}
+		if t.isChain(t.volume(row.VolumeID)) && t.covers(other, row) || !t.isChain(t.volume(row.VolumeID)) && *other.VolumeID == *row.VolumeID {
 			r.Copies = append(r.Copies, t.view(other))
 			if t.away(other) {
 				r.CopiesAway = append(r.CopiesAway, number(other))

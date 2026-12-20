@@ -449,6 +449,9 @@ func (w *worker) settleIn(c *change, j *gen.Job, run *Run, resuming bool, how en
 	if state == Waiting {
 		wait := out.wait
 		wait.Since, wait.SnoozedUntil = c.now, nil
+		if wait.Aside {
+			j.HoldsDrive = 0
+		}
 		if out.retry != nil {
 			wait.RetryAt = new(c.now.Add(out.retry.Every))
 			if run.skipped {

@@ -2,6 +2,7 @@ package snapshots
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -44,15 +45,21 @@ type PageVM struct {
 	Take        ui.Action
 	// Status is what keeps the next snapshot away, or that a job takes one. Its title is empty if
 	// there is nothing to say.
-	Status   StatusVM
+	Status StatusVM
+	// Others say the same about the other chains, which follow the first one.
+	Others   []StatusVM
 	Empty    string    // if there is no chain and the status does not say why
 	Chains   []ChainVM // the newest volume first
 	Restore  *RestoreVM
 	Settings SettingsVM
-	Risk     string // "" if a chain has a copy
+	Risk     RiskVM
 }
 
+// RiskVM says what would be lost with one tape. Its text is "" if every snapshot is on two.
+type RiskVM struct{ Title, Text string }
+
 type StatusVM struct {
+	ID          string
 	Kind        ui.BoxKind
 	Title, Text string
 	Pill        string
@@ -64,6 +71,7 @@ type StatusVM struct {
 type ChainVM struct {
 	ID         string
 	Name       string // of the volume
+	Copy       string // such as "copy 2", or "" for the first one
 	Tape, URL  string
 	Used       string
 	Pill, Note string // what is wrong with the tape, or ""
@@ -74,6 +82,14 @@ type ChainVM struct {
 	Pace       string // only of the tape that the next one goes to
 	NextVolume string // after Pace
 	Rows       []RowVM
+}
+
+// Label tells the chains of one volume apart.
+func (vm ChainVM) Label() string {
+	if vm.Copy == "" {
+		return vm.Name
+	}
+	return vm.Name + ", " + vm.Copy
 }
 
 // PartKind is the colour of a part of the bar.
@@ -190,12 +206,59 @@ func newPage(d pageData) PageVM {
 	}
 	vm.Chains = newChains(d, set.EveryMonths)
 	vm.Restore = newRestore(d)
-	newest := all.Taken[0].Tape
-	if t := tapeOf(d.tapes, newest); t.Condition == library.OK && !hasCopy(d) {
-		n := len(chain(all.Taken, newest))
-		vm.Risk = copy.SnapshotsIfLost(newest, format.Count(n), n == 1)
-	}
+	vm.Others, vm.Risk = newOthers(d), newRisk(d)
 	return vm
+}
+
+// newOthers says why other chains do not have the newest snapshot.
+func newOthers(d pageData) (all []StatusVM) {
+	if j := d.all.CopyJob; j != nil {
+		vm := StatusVM{ID: "snapshots-copy-job", Kind: ui.BoxInfo, Title: copy.SnapshotsCopyJob, Text: copy.SnapshotsCopyJobNote, Pill: copy.SnapshotsJobQueued, PillTone: ui.Muted}
+		if j.State != job.Queued {
+			vm.Pill, vm.PillTone = jobs.StateOf(*j)
+		}
+		if w := j.Wait; j.State == job.Waiting && w != nil && (w.Reason == job.ReasonTape || w.Reason == job.ReasonBlankTape) {
+			vm.Kind, vm.Links = ui.BoxWarn, []ui.Link{{Label: copy.SnapshotsInsert, Href: routes.JobInsertTape(j.ID)}}
+		}
+		vm.Links = append(vm.Links, ui.Link{Label: copy.SnapshotsJobs, Href: routes.Jobs()})
+		return []StatusVM{vm}
+	}
+	for _, due := range d.all.Copies {
+		why, number := jobs.WhyNoChain(due), format.Count(due.Copy)
+		all = append(all, StatusVM{
+			ID: "snapshots-copy-" + number, Kind: ui.BoxWarn, Title: copy.SnapshotsCopyMissing(number), Text: copy.SnapshotsCopyMissingNote(why.Note),
+			Pill: why.Short, PillTone: why.Tone, Links: []ui.Link{{Label: copy.SnapshotsJobs, Href: routes.Jobs()}},
+		})
+	}
+	return all
+}
+
+// newRisk counts the snapshots that are on one tape only.
+func newRisk(d pageData) RiskVM {
+	taken, only, on := d.all.Taken, 0, map[string]bool{}
+	for _, s := range taken {
+		var usable []string
+		for _, tape := range tapesWith(s) {
+			if tapeOf(d.tapes, tape).Condition == library.OK {
+				usable = append(usable, tape)
+			}
+		}
+		if len(usable) == 1 {
+			only++
+			on[usable[0]] = true
+		}
+	}
+	switch newest := taken[0].Tape; {
+	case only == 0:
+		return RiskVM{}
+	case d.collection.Copies < 2 && !hasCopy(d):
+		if tapeOf(d.tapes, newest).Condition != library.OK {
+			return RiskVM{} // the chain says so
+		}
+		n := len(chain(taken, newest))
+		return RiskVM{copy.SnapshotsOneTape, copy.SnapshotsIfLost(newest, format.Count(n), n == 1)}
+	}
+	return RiskVM{copy.SnapshotsSomeOneTape, copy.SnapshotsOnlyOn(strings.Join(slices.Sorted(maps.Keys(on)), ", "), format.CountOf(only, "snapshot", "snapshots"))}
 }
 
 // newStatus looks for the first of these: a job that takes a snapshot, what the user has decided,
@@ -251,7 +314,16 @@ func tapeOf(tapes []library.Tape, id string) library.Tape {
 
 // hasCopy says whether one of the chains is a second copy.
 func hasCopy(d pageData) bool {
-	return slices.ContainsFunc(d.all.Taken, func(s app.Snapshot) bool { return tapeOf(d.tapes, s.Tape).Copy > 1 })
+	return slices.ContainsFunc(d.all.Taken, func(s app.Snapshot) bool { return len(s.Copies) > 0 })
+}
+
+// tapesWith returns the tapes that have a snapshot, that of the first chain first.
+func tapesWith(s app.Snapshot) []string {
+	tapes := []string{s.Tape}
+	for _, c := range s.Copies {
+		tapes = append(tapes, c.Tape)
+	}
+	return tapes
 }
 
 // newCopies says how many chains there are, and where.
@@ -268,7 +340,7 @@ func newCopies(d pageData) string {
 		return copy.SnapshotsOneCopy(home)
 	}
 	if !hasCopy(d) {
-		return copy.SnapshotsOnlyOne(format.Count(c.Copies))
+		return copy.SnapshotsOnlyOne(format.Count(c.Copies), d.all.CopyJob != nil || len(d.all.Copies) > 0)
 	}
 	var where []string
 	for _, id := range c.CopyPlaces {
@@ -280,9 +352,28 @@ func newCopies(d pageData) string {
 	return copy.SnapshotsMoreCopies(format.Count(c.Copies), strings.Join(where, ", "))
 }
 
+// onTape is a snapshot as one tape has it.
+type onTape struct {
+	app.Snapshot
+	copy  int
+	lacks int64
+}
+
 // chain returns the snapshots on one tape, the newest first.
-func chain(all []app.Snapshot, tape string) []app.Snapshot {
-	return slices.DeleteFunc(slices.Clone(all), func(s app.Snapshot) bool { return s.Tape != tape })
+func chain(all []app.Snapshot, tape string) (found []onTape) {
+	for _, s := range all {
+		if s.Tape == tape {
+			found = append(found, onTape{Snapshot: s, copy: 1})
+			continue
+		}
+		for _, c := range s.Copies {
+			if c.Tape == tape {
+				s.Full, s.SizeBytes = c.Full, c.SizeBytes
+				found = append(found, onTape{Snapshot: s, copy: c.Copy, lacks: c.Lacks})
+			}
+		}
+	}
+	return found
 }
 
 // newChains puts the snapshots of each tape together. A second copy is a chain of its
@@ -299,6 +390,9 @@ func newChains(d pageData, months int) []ChainVM {
 		vm := ChainVM{
 			ID: "snapshots-" + tape.ID, Name: tape.Name, Tape: tape.ID, URL: routes.Tape(tape.ID),
 			Used: format.BytesOf(tape.Usage.Used(), tape.Usage.Capacity),
+		}
+		if tape.Copy > 1 {
+			vm.Copy = copy.SnapshotsCopy(format.Count(tape.Copy))
 		}
 		vm.Pill, vm.PillTone, vm.Note = conditionOf(tape)
 		usable := tape.Condition == library.OK
@@ -384,11 +478,17 @@ func pace(room, months int) string {
 	return copy.SnapshotsNoRoom
 }
 
-func newRow(collection string, s app.Snapshot, label string, first bool) RowVM {
+func newRow(collection string, s onTape, label string, first bool) RowVM {
 	row := RowVM{
 		ID: fmt.Sprintf("snapshots-row-%d", s.ID), Day: label, Full: s.Full, Written: format.Bytes(s.SizeBytes),
 		Changed: copy.SnapshotsEverything, Deleted: copy.SnapshotsNothing, Files: format.CountOf(s.Files, "file", "files"),
 		Restore: routes.SnapshotsAsOf(collection, stamp(s.TakenAt)) + "#snapshots-restore",
+	}
+	if s.copy > 1 {
+		row.ID += "-" + s.Tape + "-" + strconv.Itoa(s.copy)
+	}
+	if s.lacks > 0 {
+		row.Files = format.CountOf(s.Files-s.lacks, "file", "files") + copy.SnapshotsLacks(format.Count(s.lacks))
 	}
 	if s.LeftOut > 0 {
 		row.Files += copy.SnapshotsLeftOut(format.Count(s.LeftOut))
@@ -403,7 +503,7 @@ func newRow(collection string, s app.Snapshot, label string, first bool) RowVM {
 }
 
 // newLegend has one entry for the full copies and one for the changes.
-func newLegend(taken []app.Snapshot, now time.Time) []LegendVM {
+func newLegend(taken []onTape, now time.Time) []LegendVM {
 	var legend []LegendVM
 	for _, kind := range []PartKind{PartFull, PartChanges} {
 		var days []string
@@ -466,12 +566,12 @@ func newRestore(d pageData) *RestoreVM {
 			vm.Note = copy.SnapshotsNearest(when)
 		}
 	}
-	several := len(chain(taken, taken[0].Tape)) < len(taken)
+	several := hasCopy(d) || len(chain(taken, taken[0].Tape)) < len(taken)
 	labels := labelsOf(taken, d.now)
 	for i, s := range taken {
 		one := OptionVM{ID: fmt.Sprintf("snapshots-as-of-%d", s.ID), Value: stamp(s.TakenAt), Label: labels[s.ID], Selected: i == chosen}
 		if several {
-			one.Label = copy.SnapshotsOnTape(one.Label, s.Tape)
+			one.Label = copy.SnapshotsOnTape(one.Label, strings.Join(tapesWith(s), ", "))
 		}
 		vm.AsOf = append(vm.AsOf, one)
 	}

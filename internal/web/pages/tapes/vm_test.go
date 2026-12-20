@@ -213,7 +213,7 @@ func TestMissingCopies(t *testing.T) {
 	if got := row(t, newList(d, routes.TapesView{}, now), "T009").Copies; got != (PillVM{"1/2", ui.Warn}) {
 		t.Errorf("a snapshot collection: %+v", got)
 	}
-	if got := newPanel(d, "T009", now).Notices[0]; got.Title != "Copy 2 has not begun" || len(got.Links) != 0 {
+	if got := newPanel(d, "T009", now).Notices[0]; got.Title != "Copy 2 lacks the last snapshot here" || len(got.Links) != 0 {
 		t.Errorf("a snapshot collection: %+v", got)
 	}
 }
@@ -237,6 +237,7 @@ func TestAnEmptyTape(t *testing.T) {
 			if d.collections[i].ID == "projects-docs" {
 				one := &d.collections[i].Volumes[0].Copies[0]
 				one.Incomplete, one.Empty, one.Job, one.Works = true, true, tt.job, tt.works
+				d.collections[i].Volumes[0].Holders = nil
 			}
 		}
 		r, got := row(t, newList(d, routes.TapesView{}, now), "T009"), newPanel(d, "T009", now).Notices[0]

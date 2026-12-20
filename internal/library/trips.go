@@ -201,8 +201,8 @@ func (t *Tx) wanted(from, to string, day time.Time) []tripTape {
 // will belong. It is not ready before it is complete.
 func (t *Tx) goesTo(row *gen.Tape, day time.Time) string {
 	if Condition(row.Condition) == OK && !t.complete(row) && t.at(row) == t.home() {
-		// The copy of a volume that still gets files grows with it.
-		if first := t.current(*row.VolumeID, 1); first != nil && first.FullAt == nil {
+		// The copy of a volume that still gets files grows with it, except for a chain of snapshots.
+		if first := t.current(*row.VolumeID, 1); first != nil && first.FullAt == nil && !t.isChain(t.volume(row.VolumeID)) {
 			return ""
 		}
 		return t.keptAt(row)

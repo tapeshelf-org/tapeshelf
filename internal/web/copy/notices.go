@@ -89,6 +89,38 @@ func NoticeCopyNeeds(tape, reason, needed, free string) string {
 	return ""
 }
 
+// NoticeChain is about the newest snapshot of a collection, which another chain does not have.
+func NoticeChain(collection, copy string) string {
+	return "The last snapshot of " + collection + " has no copy " + copy + " yet"
+}
+
+// NoticeChainNeeds says what that waits for. tape is where it goes, and place where this tape is,
+// or is going.
+func NoticeChainNeeds(reason, tape, place string, travels bool) string {
+	switch reason {
+	case "blank_tape":
+		return "The job that writes it is added as soon as there is a blank tape that isn't planned for something else."
+	case "no_drive":
+		return "No drive here can write a tape for it."
+	case "too_large":
+		return "A new tape for the drive has no room for a whole snapshot, and a snapshot is always on one tape."
+	case "away":
+		return "It goes on " + tape + ", which is " + ChainAway(place, travels) + ". Bring this tape to the drive, and the job is added. Until then only one tape has this snapshot."
+	}
+	return ""
+}
+
+// ChainAway says where the tape of a chain is: "at Family house".
+func ChainAway(place string, travels bool) string {
+	switch {
+	case place == "":
+		return "not at the drive"
+	case travels:
+		return "on the way to " + place
+	}
+	return "at " + place
+}
+
 // An exporter that did not answer a job. The text begins with the reason.
 
 func NoticeExporters(n string) string         { return n + " failed" }

@@ -585,6 +585,7 @@ type Snapshot struct {
 	Changed      int64
 	Deleted      int64
 	LeftOut      int64
+	Copies       int64
 }
 
 type SnapshotChange struct {
@@ -594,6 +595,15 @@ type SnapshotChange struct {
 	ContentID  *int64
 	Size       int64
 	Mtime      int64
+}
+
+type SnapshotCopy struct {
+	SnapshotID int64
+	TapeID     int64
+	JobID      *int64
+	Full       int64
+	Bytes      int64
+	Lacks      int64
 }
 
 type SnapshotFile struct {
@@ -606,9 +616,25 @@ type SnapshotFile struct {
 	Mtime      int64
 }
 
+type SnapshotHold struct {
+	SnapshotID int64
+	Copy       int64
+	Job        int64
+	Reason     string
+}
+
 type SnapshotSkip struct {
 	CollectionID int64
 	SkippedAt    int64
+}
+
+type SnapshotTape struct {
+	SnapshotID int64
+	TapeID     int64
+	JobID      *int64
+	Full       int64
+	Bytes      int64
+	Lacks      int64
 }
 
 type Summary struct {

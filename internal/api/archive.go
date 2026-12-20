@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"slices"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
@@ -81,6 +82,17 @@ func toNotQueued(n collection.NotQueued) NotQueued {
 	return result
 }
 
+// toDueChain is about the newest snapshot, which copy 2 or 3 does not have.
+func toDueChain(d app.ChainDue) NotQueued {
+	result := NotQueued{
+		Kind: collection.SnapshotCopyJob, Collection: d.Collection, Tape: d.From.ID, Copy: &d.Copy, Reason: d.Reason, CanForce: d.CanQueue(),
+	}
+	if d.Job != 0 {
+		result.Job = &d.Job
+	}
+	return result
+}
+
 // The reasons of a check.
 const (
 	checkDue collection.WhyNot = "check_due"
@@ -128,5 +140,6 @@ func (a *API) listNotQueued(r *http.Request) (*response, error) {
 	if err != nil {
 		return nil, err
 	}
-	return ok(append(append(each(all.Collections, toNotQueued), each(all.Copies, toDueCopy)...), each(all.Checks, toDueCheck)...))
+	list := append(each(all.Collections, toNotQueued), each(all.Chains, toDueChain)...)
+	return ok(append(list, slices.Concat(each(all.Copies, toDueCopy), each(all.Checks, toDueCheck))...))
 }

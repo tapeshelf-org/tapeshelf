@@ -246,6 +246,14 @@ func secondCopies(c collection.Collection) (string, ui.Tone) {
 			continue
 		}
 		volumes++
+		if v.Chains {
+			// Only the newest snapshot still goes on another tape, so older volumes stay as they are.
+			missing = nil
+			if v.GoodCopies() < c.Copies {
+				missing = []string{copy.CollectionVolumeName(strconv.Itoa(v.Number))}
+			}
+			continue
+		}
 		i := slices.IndexFunc(v.Copies, func(one library.Copy) bool { return one.Number == 2 })
 		if i < 0 {
 			continue

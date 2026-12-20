@@ -332,6 +332,8 @@ type facts struct {
 	loaded     bool
 	unverified map[int64]bool     // the tapes with something that was not read back
 	inUse      map[string]job.Use // the unfinished job that needs a tape, by its number
+	chains     map[int64][]chained
+	heldCopies map[[2]int64]bool // the copies of snapshots that nobody makes by himself
 }
 
 func (t *Tx) prepare() error {
@@ -346,7 +348,9 @@ func (t *Tx) prepare() error {
 	for _, id := range ids {
 		t.facts.unverified[id] = true
 	}
-	t.facts.inUse, err = job.TapesInUse(t.ctx, t.q)
+	if t.facts.inUse, err = job.TapesInUse(t.ctx, t.q); err == nil {
+		err = t.loadChains()
+	}
 	t.facts.loaded = err == nil
 	return err
 }
@@ -356,6 +360,9 @@ func (t *Tx) prepare() error {
 func (t *Tx) complete(row *gen.Tape) bool {
 	if row.VolumeUuid == nil || Condition(row.Condition) != OK || row.Replaces != nil || row.WrittenAt == nil || t.facts.unverified[row.ID] {
 		return false
+	}
+	if row.Copy > 1 && t.isChain(t.volume(row.VolumeID)) {
+		return t.hasSnapshot(row) // each of them is whole by itself
 	}
 	// A copy of a full tape is full too. While somebody writes it, or if its job was
 	// cancelled, it has only a part.
@@ -398,8 +405,11 @@ func (t *Tx) belongs(row *gen.Tape, day time.Time) (string, Reason) {
 	if row.VolumeUuid == nil || Condition(row.Condition) != OK {
 		return "", ""
 	}
+	// A tape of copy 2 or 3 with snapshots goes on its way after each of them, or it would be next
+	// to the first chain for years.
+	chain := row.Copy > 1 && t.isChain(t.volume(row.VolumeID))
 	switch {
-	case !t.complete(row), row.FullAt == nil && row.Place == t.home():
+	case !t.complete(row), chain && t.awaits(row), !chain && row.FullAt == nil && row.Place == t.home():
 		return t.home(), ForMore
 	case t.nextCheck(row).Before(day.Add(t.checkAhead())):
 		return t.home(), ForCheck

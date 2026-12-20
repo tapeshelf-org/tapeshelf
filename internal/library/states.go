@@ -435,12 +435,13 @@ type collection struct {
 	ID              int64
 	Slug, LabelName string
 	Copies          int64
+	Chains          bool // each copy has a chain of snapshots of its own; see chains.go
 }
 
 func (t *Tx) loadCollections() error {
 	all, err := catalog.In(t.ctx, t.q).Collections()
 	for _, c := range all {
-		t.collections = append(t.collections, collection{c.ID, c.Slug, c.LabelName, int64(c.Copies)})
+		t.collections = append(t.collections, collection{c.ID, c.Slug, c.LabelName, int64(c.Copies), c.Kind == "snapshot"})
 	}
 	return err
 }
@@ -463,8 +464,12 @@ func (t *Tx) slug(collection int64) string {
 	return ""
 }
 
-// ensureVolume returns a volume, and adds it if it is the next one.
+// ensureVolume returns a volume, and adds it if it is the next one. Every chain of snapshots
+// counts its volumes by itself, so there the caller knows the next one.
 func (t *Tx) ensureVolume(c collection, number int64) (gen.Volume, error) {
+	if c.Chains && number != 0 {
+		return t.volumeNumber(c, number)
+	}
 	used := map[int64]bool{}
 	for _, v := range t.volumes {
 		if v.CollectionID == c.ID {
@@ -502,7 +507,7 @@ func (t *Tx) volumesOf(collection int64) []Volume {
 }
 
 func (t *Tx) volumeView(v gen.Volume) Volume {
-	result := Volume{Collection: t.slug(v.CollectionID), Number: int(v.Number)}
+	result := Volume{Collection: t.slug(v.CollectionID), Number: int(v.Number), Chains: t.isChain(v)}
 	copies := int64(1)
 	for _, c := range t.collections {
 		if c.ID == v.CollectionID {
@@ -525,6 +530,13 @@ func (t *Tx) volumeView(v gen.Volume) Volume {
 			copies = max(copies, row.Copy)
 		}
 	}
+	if result.Chains {
+		copies = MaxCopies // and only those with a tape are there
+		rows, _ := t.protects(v.ID)
+		for _, row := range rows {
+			result.Holders = append(result.Holders, Copy{Number: int(row.Copy), Tape: id(row.Prefix, row.Number, row.Digits), Place: t.at(row), State: CopyWritten})
+		}
+	}
 	for n := int64(1); n <= copies; n++ {
 		one := Copy{Number: int(n), State: CopyPlanned}
 		row := t.current(v.ID, n)
@@ -539,6 +551,9 @@ func (t *Tx) volumeView(v gen.Volume) Volume {
 		case t.missing(v.ID, n) != nil:
 			row, one.State = t.missing(v.ID, n), CopyLost
 		}
+		if row == nil && result.Chains {
+			continue // no tape of this volume is ever made for it later
+		}
 		if row != nil {
 			one.Tape, one.Place = id(row.Prefix, row.Number, row.Digits), t.at(row)
 		}
@@ -547,6 +562,9 @@ func (t *Tx) volumeView(v gen.Volume) Volume {
 			one.Incomplete, one.Empty, one.Job, one.Works = true, row.WrittenAt == nil, use.Job, use.Works
 		}
 		result.Copies = append(result.Copies, one)
+	}
+	if len(result.Copies) == 0 { // every volume has one, whatever has become of its tape
+		result.Copies = []Copy{{Number: 1, State: CopyPlanned}}
 	}
 	switch {
 	case !formatted:

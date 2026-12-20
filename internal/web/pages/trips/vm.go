@@ -170,8 +170,8 @@ func missingCopies(all []collection.Collection, tapes map[string]library.Tape) [
 	var found []missing
 	for _, c := range all {
 		for _, v := range c.Volumes {
-			if v.State != library.VolumeClosed {
-				continue // it still grows, or nothing of it exists
+			if v.State != library.VolumeClosed || v.Chains {
+				continue // it still grows, nothing of it exists, or no tape of it is copied
 			}
 			var original library.Tape
 			places := map[string]bool{}

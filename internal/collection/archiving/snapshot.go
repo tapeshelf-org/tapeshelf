@@ -43,6 +43,14 @@ const SnapshotName = collection.SnapshotJob
 
 const noSnapshot = "Finished without the files that could not be reached, so there is no snapshot. The next one uses what is on the tape already."
 
+// noSnapshot says what it means that the user has finished the job without the rest.
+func (w *work) noSnapshot() string {
+	if w.p.Copy > 1 {
+		return fmt.Sprintf("Finished without the files that could not be reached, so the snapshot is not on copy %d. What copy 1 has is as it was.", w.p.Copy)
+	}
+	return noSnapshot
+}
+
 // Snapshots returns the kind under its other name. Register it as SnapshotName.
 func (k *Kind) Snapshots() job.Kind { return snapshots{k} }
 
@@ -237,7 +245,11 @@ func (w *work) listSnapshot(ctx context.Context, v *mounted) (again bool, err er
 	if err != nil {
 		return false, err
 	}
-	if current {
+	if w.p.Copy > 1 {
+		if _, err := w.attach(ctx); err != nil {
+			return false, err
+		}
+	} else if current {
 		if err := w.freeze(ctx); err != nil {
 			return false, err
 		}
@@ -288,7 +300,7 @@ func (w *work) stillNeeded(ctx context.Context, q *gen.Queries) (items []int64, 
 
 // recordWritten records what is on the tape, and what that means for the snapshot.
 func (w *work) recordWritten(tx catalog.Tx, written []catalog.Written) error {
-	if _, err := tx.RecordWritten(w.c.Row, w.run.ID, time.Now(), written); err != nil || !w.p.snapshot {
+	if _, err := tx.RecordWritten(w.c.Row, w.run.ID, time.Now(), written); err != nil || !w.p.snapshot || w.p.Copy > 1 {
 		return err
 	}
 	return tx.WrittenForSnapshot(w.c.Snapshot.ID, written)
@@ -340,7 +352,12 @@ func (w *work) putOnTape() error {
 			return nil, err
 		}
 		first := !slices.ContainsFunc(before, func(s catalog.Snapshot) bool { return s.ID != w.c.Snapshot.ID })
-		taken, err := tx.PutSnapshotOnTape(w.c.Snapshot.ID, w.c.Row, w.c.Read.Bytes, first || w.c.Snapshot.Full)
+		var taken catalog.Snapshot
+		if full := first || w.c.Snapshot.Full; w.p.Copy > 1 {
+			taken, err = w.putCopyOnTape(tx, full)
+		} else {
+			taken, err = tx.PutSnapshotOnTape(w.c.Snapshot.ID, w.c.Row, w.c.Read.Bytes, full)
+		}
 		w.c.Taken = &taken
 		return nil, err
 	})
@@ -350,9 +367,15 @@ func (w *work) putOnTape() error {
 func (w *work) taken(tx catalog.Tx) error {
 	if w.c.Taken == nil || w.c.End != "" {
 		w.c.Taken = nil
+		if w.p.Copy > 1 {
+			return tx.ForgetSnapshotCopyOf(w.run.ID)
+		}
 		return tx.TakeSnapshotOffTape(w.c.Snapshot.ID)
 	}
 	w.c.Snapshot.Done = true
+	if w.p.Copy > 1 {
+		return tx.SnapshotCopyDone(w.run.ID)
+	}
 	return tx.SnapshotDone(w.c.Snapshot.ID)
 }
 
@@ -370,10 +393,16 @@ func (w *work) takesAgain() (bool, error) {
 
 // tooLarge is for a new tape that has no room for a whole snapshot. Another one would not help.
 func (w *work) tooLarge(name string) error {
+	if w.p.Copy > 1 {
+		return failure(nil, "%s is new and has no room for a whole snapshot of %s, so copy %d does not have it. A snapshot never goes on two tapes. Use a larger tape, or take folders out of the collection.", w.c.Tape, name, w.p.Copy)
+	}
 	return failure(nil, "%s is new and has no room for a whole snapshot of %s, so there is none. A snapshot never goes on two tapes. Use a larger tape, or take folders out of the collection.", w.c.Tape, name)
 }
 
 func (w *work) summaryOfSnapshot() string {
+	if w.p.Copy > 1 {
+		return w.summaryOfCopy()
+	}
 	s := w.c.Taken
 	if s == nil {
 		return "There is no snapshot on " + w.c.Tape + " from this job. The ones before it are as they were."

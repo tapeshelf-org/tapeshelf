@@ -135,7 +135,8 @@ func (c *Collections) Plan(ctx context.Context, id string, tapes Tapes, force bo
 }
 
 // planInput returns everything for a plan except the items. open has the numbers of the
-// volumes that can get something, by their tapes.
+// volumes that can get something, by their tapes. For snapshots, it is about one chain; see
+// chainInput.
 func (s *state) planInput(row catalog.Collection, tapes Tapes) (in plan.Input, open map[int64]int, err error) {
 	settings, err := decode(Kind(row.Kind), row.Settings)
 	if err != nil {
@@ -170,6 +171,9 @@ func (s *state) planInput(row catalog.Collection, tapes Tapes) (in plan.Input, o
 		return in, nil, err
 	}
 	open = map[int64]int{}
+	if Kind(row.Kind) == Snapshot {
+		return in, open, s.chainInput(row, tapes, files, &in, open)
+	}
 	for _, v := range s.volumes {
 		if v.Collection != row.Slug || v.State == library.VolumePlanned {
 			continue
@@ -190,6 +194,48 @@ func (s *state) planInput(row catalog.Collection, tapes Tapes) (in plan.Input, o
 		}
 	}
 	return in, open, nil
+}
+
+// chainInput is the part of planInput about the volumes for one chain of snapshots. Only its last
+// volume is in open, and only that one gets something; the others in in.Open are there so that
+// they are closed. The chains count their volumes by themselves. But copy 2 and 3 never begin one
+// before the last one of the first chain, so that both have the same number if they can.
+func (s *state) chainInput(row catalog.Collection, tapes Tapes, files map[int64]int64, in *plan.Input, open map[int64]int) error {
+	copy := 1
+	if tapes.Snapshot != nil {
+		copy = max(1, tapes.Snapshot.Copy)
+	}
+	first, err := s.chain(row, 1)
+	if err != nil {
+		return err
+	}
+	own, err := s.chain(row, copy)
+	if err != nil {
+		return err
+	}
+	next := newest(own) + 1
+	if copy > 1 {
+		next = max(next, newest(first))
+	}
+	for number := 1; number < next; number++ {
+		in.Taken = append(in.Taken, number)
+	}
+	for _, t := range own {
+		if t.Condition != library.OK || t.Full || tapes.Append == nil || !tapes.Append(t.Generation) {
+			continue
+		}
+		usage := t.Usage
+		if mounted, ok := tapes.Usage[t.Volume]; ok {
+			usage = mounted
+		}
+		in.Open = append(in.Open, plan.Open{
+			Number: t.Volume, Capacity: usage.Capacity, Free: usage.Free, Files: files[t.Row], Empty: plan.Empty(usage.Capacity, usage.Free, files[t.Row]),
+		})
+		if t.Volume == newest(own) {
+			open[t.Row] = t.Volume
+		}
+	}
+	return nil
 }
 
 // previewBytes is about how large a preview is, by its size in pixels. It is from "Photos

@@ -26,5 +26,8 @@ func SnapshotsRestoreOf(id, time, path string) string {
 	return SnapshotsRestore(id) + "?" + url.Values{"as_of": {time}, "path": {path}}.Encode()
 }
 
+// SnapshotCopy writes the newest snapshot to another copy now.
+func SnapshotCopy(id string) string { return collection(id) + "/snapshot/copy" }
+
 // CollectionSnapshot takes a snapshot now.
 func CollectionSnapshot(id string) string { return collection(id) + "/snapshot" }

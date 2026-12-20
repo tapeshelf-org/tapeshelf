@@ -166,7 +166,11 @@ func (a *App) SecondCopies(ctx context.Context, id string) (SecondCopies, error)
 		return SecondCopies{}, fault.New(fault.NotFound, "There is no collection %s.", id)
 	}
 	s := SecondCopiesOf(all[i])
-	if s.Blank, err = a.blankTapes(ctx, len(missingCopies(all))+s.Full); err != nil {
+	chains, err := a.ChainsNotQueued(ctx)
+	if err != nil {
+		return s, err
+	}
+	if s.Blank, err = a.blankTapes(ctx, len(missingCopies(all))+len(newChains(chains, all))+s.Full); err != nil {
 		return s, err
 	}
 	speed, err := a.speeds(ctx, a.drives.List())

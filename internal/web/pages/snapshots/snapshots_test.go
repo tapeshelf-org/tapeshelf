@@ -171,18 +171,18 @@ func TestChains(t *testing.T) {
 	c.Copies, c.CopyPlaces = 2, []string{"office"}
 	all := app.Snapshots{
 		Taken: []app.Snapshot{
-			snapshot(7, "T003", time.December, 400, true),
-			snapshot(6, "T102", time.November, 10, false), snapshot(5, "T001", time.November, 20, false),
+			snapshot(7, "T003", time.December, 400, true), snapshot(5, "T001", time.November, 20, false),
 			snapshot(4, "T001", time.October, 30, false), snapshot(3, "T001", time.September, 10, false),
-			snapshot(2, "T102", time.August, 300, true), snapshot(1, "T001", time.August, 300, true),
+			snapshot(1, "T001", time.August, 300, true),
 		},
 		Next: &app.NextSnapshot{At: time.Date(2027, time.January, 1, 2, 0, 0, 0, golden.Now.Location()), SizeBytes: 100e9}, EachBytes: 100e9, Room: 6,
 	}
 	tapes := []library.Tape{tapeWith("T001", 1, 360, "home"), tapeWith("T003", 2, 400, "home"), tapeWith("T009", 1, 400, "home"), tapeWith("T102", 1, 310, "office")}
 	tapes[3].Copy = 2
-	for _, i := range []int{1, 5} { // the second chain is written a day before
-		all.Taken[i].TakenAt = all.Taken[i].TakenAt.AddDate(0, 0, -1)
-	}
+	// The second chain began in October, and had room for December.
+	all.Taken[0].Copies = []app.SnapshotCopy{{Copy: 2, Tape: "T102", SizeBytes: 100e9}}
+	all.Taken[1].Copies = []app.SnapshotCopy{{Copy: 2, Tape: "T102", SizeBytes: 20e9, Lacks: 3}}
+	all.Taken[2].Copies = []app.SnapshotCopy{{Copy: 2, Tape: "T102", Full: true, SizeBytes: 320e9}}
 	vm := page(c, all, tapes, "")
 	var got []string
 	for _, chain := range vm.Chains {
@@ -191,23 +191,53 @@ func TestChains(t *testing.T) {
 			t.Errorf("%s says %q about the next one", chain.Tape, chain.Pace)
 		}
 	}
-	if strings.Join(got, " ") != "T003 T001 T102" {
+	if strings.Join(got, " ") != "T003 T102 T001" {
 		t.Errorf("the chains are %v", got)
 	}
 	if vm.Chains[0].NextVolume != "Docs Vol. 3" || !strings.Contains(vm.Chains[0].Pace, "6 more snapshots, roughly 6 months") {
 		t.Errorf("the pace is %q %q", vm.Chains[0].Pace, vm.Chains[0].NextVolume)
 	}
-	first := vm.Chains[1]
+	if second := vm.Chains[1]; second.Copy != "copy 2" || second.Rows[1].Files != "997 files, without 3 that had changed by then" || !second.Rows[2].Full {
+		t.Errorf("the second chain is %+v", second)
+	}
+	first := vm.Chains[2]
 	if want := (PartVM{PartChanges, "31.00%", "3.00%", "Changes, Oct 1 · 30 GB"}); len(first.Parts) != 4 || first.Parts[2] != want {
 		t.Errorf("the parts are %+v", first.Parts)
 	}
 	if len(first.Legend) != 2 || first.Legend[1].Text != "Changes, 3 from Sep 1 to Nov 1 · about 20 GB each" {
 		t.Errorf("the legend is %+v", first.Legend)
 	}
-	if vm.Risk != "" || vm.Settings.Copies != "2 · also at Office" || vm.Restore.AsOf[1].Label != "Oct 31, 2026 · T102" {
+	if !strings.HasPrefix(vm.Risk.Text, "This is true for 2 snapshots, on T001.") || vm.Settings.Copies != "2 · also at Office" || vm.Restore.AsOf[1].Label != "Nov 1, 2026 · T001, T102" {
 		t.Errorf("with two copies: %q, %q, %+v", vm.Risk, vm.Settings.Copies, vm.Restore)
 	}
 	golden.Check(t, "content-three-chains", Content(vm))
+
+	// The older snapshots of a lost tape are still on the other one.
+	tapes[0].Condition = library.Lost
+	if vm := page(c, all, tapes, ""); !strings.HasPrefix(vm.Risk.Text, "This is true for 2 snapshots, on T102.") {
+		t.Errorf("with a lost tape: %+v", vm.Risk)
+	}
+}
+
+// Why another chain does not have the newest snapshot, or what writes it there.
+func TestOtherChains(t *testing.T) {
+	c := docs(collection.SnapshotSettings{EveryMonths: 1})
+	c.Copies = 2
+	tapes := []library.Tape{tapeWith("T001", 1, 310, "home")}
+	all := app.Snapshots{Taken: []app.Snapshot{snapshot(1, "T001", time.August, 300, true)}}
+	if vm := page(c, all, tapes, ""); len(vm.Others) != 0 {
+		t.Errorf("nothing is due: %+v", vm.Others)
+	}
+	all.Copies = []app.ChainDue{{ChainDue: collection.ChainDue{Collection: "docs", Copy: 2, Reason: collection.NotBlank}}}
+	vm := page(c, all, tapes, "")
+	if len(vm.Others) != 1 || vm.Others[0].Title != "The last snapshot has no copy 2 yet" || !strings.Contains(vm.Others[0].Text, "blank tape") || vm.Settings.Copies != "2 · the second one is not on tape yet" {
+		t.Errorf("without a blank tape: %+v, %q", vm.Others, vm.Settings.Copies)
+	}
+	all.CopyJob = &job.Job{ID: 58, State: job.Waiting, Wait: &job.Wait{Reason: job.ReasonBlankTape}}
+	if vm = page(c, all, tapes, ""); len(vm.Others) != 1 || vm.Others[0].Title != "The last snapshot goes on a second tape" || vm.Others[0].Links[0].Href != "/jobs/58/insert-tape" {
+		t.Errorf("a job that waits for a tape: %+v", vm.Others)
+	}
+	golden.Check(t, "content-copy-waits", Content(vm))
 }
 
 func TestOneChain(t *testing.T) {
@@ -222,13 +252,13 @@ func TestOneChain(t *testing.T) {
 	if len(chain.Parts) != 2 || !strings.HasPrefix(chain.Pace, "The next snapshot does not fit") || chain.Legend[0].Text != "Full copies, Jan 1 and Jul 1 · about 400 GB each" {
 		t.Errorf("a tape without room: %+v", chain)
 	}
-	if vm.Settings.Write != "a full copy every time" || vm.Settings.Every != "every 6 months" || !strings.HasSuffix(vm.Risk, "second chain for another place yet.") || !strings.Contains(vm.Risk, "all 2 snapshots") {
+	if vm.Settings.Write != "a full copy every time" || vm.Settings.Every != "every 6 months" || !strings.HasSuffix(vm.Risk.Text, "on a second tape for another place.") || !strings.Contains(vm.Risk.Text, "all 2 snapshots") {
 		t.Errorf("the settings are %+v, the risk is %q", vm.Settings, vm.Risk)
 	}
 
 	all = app.Snapshots{Taken: all.Taken[1:]}
 	vm = page(c, all, tapes, "")
-	if vm.Chains[0].Pace != "" || !strings.Contains(vm.Risk, "its snapshot goes with it") || vm.Chains[0].Legend[0].Text != "Full copy, Jan 1 · 400 GB" {
+	if vm.Chains[0].Pace != "" || !strings.Contains(vm.Risk.Text, "its snapshot goes with it") || vm.Chains[0].Legend[0].Text != "Full copy, Jan 1 · 400 GB" {
 		t.Errorf("one snapshot and nothing scheduled: %+v, %q", vm.Chains[0], vm.Risk)
 	}
 
@@ -255,7 +285,7 @@ func TestOneChain(t *testing.T) {
 	}
 
 	c.Volumes = nil
-	if vm := page(c, app.Snapshots{}, nil, ""); vm.Empty == "" || vm.Restore != nil || len(vm.Chains) > 0 || vm.Risk != "" {
+	if vm := page(c, app.Snapshots{}, nil, ""); vm.Empty == "" || vm.Restore != nil || len(vm.Chains) > 0 || vm.Risk.Text != "" {
 		t.Errorf("a collection whose first snapshot has not begun: %+v", vm)
 	}
 }
@@ -344,14 +374,14 @@ func TestTapeOfAChain(t *testing.T) {
 		vm := newPage(pageData{collection: c, all: all, tapes: []library.Tape{tape}, places: places, trips: []library.Trip{{ID: 4, To: "office"}}, root: "/storage", now: golden.Now})
 		chain := vm.Chains[0]
 		_, used, _ := strings.Cut(chain.Used, " · ")
-		if chain.Pill != tt.pill || chain.Note != tt.note || used != tt.used || chain.Pace != tt.pace || (vm.Risk != "") != tt.risk || len(chain.Rows) != 2 || vm.Restore == nil {
+		if chain.Pill != tt.pill || chain.Note != tt.note || used != tt.used || chain.Pace != tt.pace || (vm.Risk.Text != "") != tt.risk || len(chain.Rows) != 2 || vm.Restore == nil {
 			t.Errorf("%s: %+v, risk %q", name, chain, vm.Risk)
 		}
 	}
 	// A second copy that nobody has written does not protect anything.
 	c := docs(collection.SnapshotSettings{EveryMonths: 1})
 	c.Copies = 2
-	if vm := page(c, all, []library.Tape{tapeWith("T001", 1, 310, "home")}, ""); vm.Risk == "" || vm.Settings.Copies != "2 wanted · only one is written so far" {
+	if vm := page(c, all, []library.Tape{tapeWith("T001", 1, 310, "home")}, ""); vm.Risk.Text == "" || vm.Settings.Copies != "2 · the second one begins with the next snapshot" {
 		t.Errorf("with a second copy that is missing: %q, %q", vm.Risk, vm.Settings.Copies)
 	}
 	// The full copy of the second tape is compared with the snapshot before. The very first one is not.

@@ -47,7 +47,10 @@ templ Content(vm PageVM) {
 		@ui.Two(ui.Ratio31) {
 			<div>
 				if vm.Status.Title != "" {
-					@status(vm.Status)
+					@status("snapshots-status", vm.Status)
+				}
+				for _, other := range vm.Others {
+					@status(other.ID, other)
 				}
 				if vm.Empty != "" {
 					@ui.Box(ui.BoxProps{}) {
@@ -64,10 +67,10 @@ templ Content(vm PageVM) {
 			</div>
 			<aside>
 				@settings(vm.Settings)
-				if vm.Risk != "" {
+				if vm.Risk.Text != "" {
 					@ui.Box(ui.BoxProps{Kind: ui.BoxWarn}) {
-						@ui.H2(copy.SnapshotsOneTape, "")
-						<p>{ vm.Risk }</p>
+						@ui.H2(vm.Risk.Title, "")
+						<p>{ vm.Risk.Text }</p>
 					}
 				}
 				@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
@@ -80,8 +83,8 @@ templ Content(vm PageVM) {
 }
 
 // status says what keeps the next snapshot away, or that a job takes one.
-templ status(vm StatusVM) {
-	<section id="snapshots-status" aria-label={ vm.Title }>
+templ status(id string, vm StatusVM) {
+	<section id={ id } aria-label={ vm.Title }>
 		@ui.Box(ui.BoxProps{Kind: vm.Kind}) {
 			<div class="row">
 				<h2>{ vm.Title }</h2>
@@ -103,11 +106,14 @@ templ status(vm StatusVM) {
 
 // Chain is the snapshots on one tape: how much of it each one takes, and what it has.
 templ Chain(vm ChainVM) {
-	<section id={ vm.ID } class="stack" aria-label={ vm.Name }>
+	<section id={ vm.ID } class="stack" aria-label={ vm.Label() }>
 		@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
 			<div class="row snapshots-head">
 				<h2>{ vm.Name }</h2>
 				<a href={ vm.URL }><code>{ vm.Tape }</code></a>
+				if vm.Copy != "" {
+					@ui.PillSmall(vm.Copy, ui.Muted)
+				}
 				if vm.Pill != "" {
 					@ui.PillSmall(vm.Pill, vm.PillTone)
 				}

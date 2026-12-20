@@ -25,8 +25,12 @@ import (
 // later or deleted it since. But what is left after a volume has to be enough by itself.
 func (k *Kind) next(ctx context.Context, p params, c *checkpoint, tapes collection.Tapes) (planned *collection.Planned, v *plan.Volume, err error) {
 	tapes.Leave = c.Leave
-	if p.snapshot {
-		tapes.Snapshot = &collection.SnapshotWork{ID: c.Snapshot.ID, Full: c.Snapshot.Full, Job: c.Snapshot.Job, Not: c.Dropped}
+	if p.Copy > 1 && c.Snapshot.ID == 0 {
+		if tapes.Snapshot, err = k.workOnCopy(ctx, p); err != nil {
+			return nil, nil, err
+		}
+	} else if p.snapshot {
+		tapes.Snapshot = &collection.SnapshotWork{Copy: p.Copy, ID: c.Snapshot.ID, Full: c.Snapshot.Full, Job: c.Snapshot.Job, Not: c.Dropped}
 	}
 	for _, force := range []bool{p.Force, true} {
 		planned, err = k.Collections.Plan(ctx, p.Collection, tapes, force)
@@ -105,8 +109,8 @@ func steps(format bool) []string {
 }
 
 // title is such as "PS5: 2 new items → Vol. 3".
-func title(p *collection.Planned, v *plan.Volume) string {
-	return fmt.Sprintf("%s: %s → Vol. %d", p.Collection.Name, what(p, v), v.Number)
+func title(p *collection.Planned, v *plan.Volume, of params) string {
+	return fmt.Sprintf("%s: %s → Vol. %d%s", p.Collection.Name, what(p, v), v.Number, of.onCopy())
 }
 
 func what(p *collection.Planned, v *plan.Volume) string {
@@ -127,7 +131,7 @@ func (w *work) plan(ctx context.Context) (job.Outcome, error) {
 	if err != nil {
 		return job.Outcome{}, err
 	}
-	if !current {
+	if !current && w.p.Copy < 2 {
 		return job.Stop("Another job works on this collection. Resume this one when that is done.", 0), nil
 	}
 	if w.c.Without {
@@ -136,7 +140,18 @@ func (w *work) plan(ctx context.Context) (job.Outcome, error) {
 	if none, err := w.missing(ctx); none.is() || err != nil {
 		return w.orUnreachable(ctx, none, err)
 	}
-	if w.p.snapshot {
+	if w.p.Copy > 1 {
+		// Files that are only away must not look like files that have changed.
+		if none, err := w.incomplete(ctx); none.is() || err != nil {
+			return w.orUnreachable(ctx, none, err)
+		}
+		if on, err := w.attach(ctx); on != "" || err != nil {
+			if err != nil {
+				return job.Outcome{}, err
+			}
+			return w.ends(on + " has the newest snapshot already.")
+		}
+	} else if w.p.snapshot {
 		if err := w.freeze(ctx); err != nil {
 			return job.Outcome{}, err
 		}
@@ -155,6 +170,9 @@ func (w *work) plan(ctx context.Context) (job.Outcome, error) {
 			return w.nothing(planned)
 		}
 		if s := planned.Snapshot; s != nil && s.First && s.Files == 0 {
+			if w.p.Copy > 1 {
+				return w.ends("No file is any more as it was in the snapshot, so there is nothing to write.")
+			}
 			return w.ends(planned.Collection.Name + " has no files, so there is no snapshot.")
 		}
 		var out *job.Outcome
@@ -162,7 +180,7 @@ func (w *work) plan(ctx context.Context) (job.Outcome, error) {
 			return orNone(out), err
 		}
 	}
-	if err := w.run.SetTitle(title(planned, v)); err != nil {
+	if err := w.run.SetTitle(title(planned, v, w.p)); err != nil {
 		return job.Outcome{}, err
 	}
 	if err := w.choose(ctx, planned, v); err != nil {
@@ -187,7 +205,7 @@ func (w *work) choose(ctx context.Context, planned *collection.Planned, v *plan.
 	_, c.Count = c.tapes(&planned.Plan, w.p.Force)
 	c.New = v.New
 	if !v.New {
-		t, err := w.Library.Tape(ctx, tapeOf(planned, v.Number))
+		t, err := w.Library.Tape(ctx, tapeOf(planned, v.Number, w.p.chain()))
 		if err != nil {
 			return err
 		}
@@ -203,7 +221,7 @@ func (w *work) choose(ctx context.Context, planned *collection.Planned, v *plan.
 				// It may have been meant for a new volume when it was queued.
 				return tx.Release(w.run.ID)
 			}
-			t, err := tx.Reserve(w.run.ID, library.Target{Collection: w.p.Collection, Copy: 1})
+			t, err := tx.Reserve(w.run.ID, target(w.p.Collection, v, w.p))
 			w.c.Volume, w.c.Tape = t.Volume, t.ID
 			return err
 		})
@@ -240,7 +258,7 @@ func (w *work) closing(ctx context.Context, planned *collection.Planned) (tapes 
 		if v.New || !v.Closes || v.Used() {
 			continue
 		}
-		t, err := w.Library.Tape(ctx, tapeOf(planned, v.Number))
+		t, err := w.Library.Tape(ctx, tapeOf(planned, v.Number, w.p.chain()))
 		if err != nil {
 			return nil, err
 		}
@@ -295,7 +313,7 @@ func (w *work) nothing(planned *collection.Planned) (job.Outcome, error) {
 // without ends a job that has no volume and shall not read any more.
 func (w *work) without() (job.Outcome, error) {
 	if w.p.snapshot {
-		return w.ends(noSnapshot)
+		return w.ends(w.noSnapshot())
 	}
 	return w.ends("Finished without the files that could not be reached. They go on waiting.")
 }

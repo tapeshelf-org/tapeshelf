@@ -227,7 +227,7 @@ func TestStateOfACollection(t *testing.T) {
 		{"a volume is open", waits("ps5", gb, nil), nil, collection.NotQueued{Reason: collection.NotEnough, Waiting: gb, Missing: 49 * gb}, "1.0 GB to add / waits for 50 GB · 49 GB to go · Vol. 2 copy queued / Start now anyway"},
 		{"queued by hand", waits("retro-games", 50*gb, nil), queued("write", 3, false), collection.NotQueued{}, "50 GB to add / waits for its turn / Queued · 3rd"},
 		{"queued by the threshold", waits("retro-games", 630*gb, nil), queued("write", 1, true), collection.NotQueued{}, "630 GB to add / over the 200 GB threshold, so queued / Queued · next"},
-		{"only a copy is queued", waits("retro-games", 50*gb, nil), queued(copyJob, 1, true), collection.NotQueued{Reason: collection.NotEnough, Waiting: 50 * gb, Missing: 150 * gb}, "50 GB to add / waits for 200 GB · 150 GB to go / Start now anyway"},
+		{"only a copy is queued", waits("retro-games", 50*gb, nil), queued("copy", 1, true), collection.NotQueued{Reason: collection.NotEnough, Waiting: 50 * gb, Missing: 150 * gb}, "50 GB to add / waits for 200 GB · 150 GB to go / Start now anyway"},
 		{"later", waits("retro-games", 50*gb, func(c *collection.Collection) { c.State = collection.Later }), nil, collection.NotQueued{Reason: collection.NotLater, Waiting: 50 * gb}, "Later / no tape is planned until you start it / Add to queue"},
 		{"stopped", waits("retro-games", 50*gb, func(c *collection.Collection) { c.State = collection.Stopped }), nil, collection.NotQueued{Reason: collection.NotStopped, Waiting: 50 * gb}, "Stopped / nothing more is written; the tapes stay / "},
 		{"a snapshot without a date", waits("projects-docs", 0, nil), nil, collection.NotQueued{}, "Nothing changed / no snapshot is scheduled / Snapshot now"},
@@ -294,7 +294,7 @@ func TestVolumes(t *testing.T) {
 		{"all are lost", library.VolumeClosed, []library.Copy{lost}, nil, " / 0/1 / bad / 0 of 1 copy"},
 		{"the second is in the drive", library.VolumeClosed, []library.Copy{written, second}, inDrive, "T101 / 2/2 / ok / 2 of 2 copies"},
 	} {
-		p := newVolume(library.Volume{Number: 1, State: tt.state, Copies: tt.copies}, tt.drives)
+		p := newVolume(library.Volume{Number: 1, State: tt.state, Copies: tt.copies}, 2, tt.drives)
 		if got := strings.Join([]string{p.Code, p.Badge, string(p.BadgeTone), p.BadgeMeaning}, " / "); got != tt.want {
 			t.Errorf("%s:\ngot  %s\nwant %s", tt.name, got, tt.want)
 		}
@@ -310,7 +310,7 @@ func TestVolumes(t *testing.T) {
 		want  string
 	}{{true, "T001", "being written · in drive"}, {true, "", "being written"}, {false, "", "nothing on it yet"}} {
 		empty := library.Copy{Number: 1, State: library.CopyWritten, Tape: "T001", Incomplete: true, Empty: true, Works: tt.works}
-		p := newVolume(library.Volume{Number: 1, State: library.VolumeOpen, Copies: []library.Copy{empty, missing}}, []drives.Drive{{Loaded: &drives.Loaded{Tape: tt.tape}}})
+		p := newVolume(library.Volume{Number: 1, State: library.VolumeOpen, Copies: []library.Copy{empty, missing}}, 2, []drives.Drive{{Loaded: &drives.Loaded{Tape: tt.tape}}})
 		if got := p.Note + p.NoteStrong; got != tt.want || p.Code != "T001" || p.BadgeMeaning != "0 of 2 copies" || p.BadgeTone != "" || p.Fill == ui.FillRed {
 			t.Errorf("an empty tape: %+v, want %q", p, tt.want)
 		}

@@ -102,6 +102,38 @@ func TestNewMissingCopies(t *testing.T) {
 	}
 }
 
+// Copy 2 of a snapshot is a chain of its own, so the rows name the snapshot and not a tape.
+func TestWhyChainsAreNotQueued(t *testing.T) {
+	reasons := map[collection.WhyNot]string{
+		collection.NotYet:       "the first copy is on tape, so its job is about to be added|in a moment",
+		collection.NotStopped:   "no copy of it is made by itself until it is active again|stopped",
+		collection.NotCancelled: "job #57 was cancelled|job cancelled",
+		collection.NotFailed:    "job #57 failed|job failed",
+		collection.NotBegun:     "you start the first job yourself|ready to start",
+		collection.NotSeen:      "the catalog came back from the tapes|waits for the NAS",
+		collection.NotBlank:     "waits until you have a blank tape|needs a blank tape",
+		collection.NotDrivable:  "no drive here can write a new tape for it|needs a drive",
+		collection.NotTapeSized: "the snapshot has more than a new tape has room for|too large",
+		collection.NotHere:      "T109 is at Office, and the job is added when it is back|tape is away",
+	}
+	if len(reasons) != len(collection.ChainWhyNots) {
+		t.Errorf("there are %d reasons", len(collection.ChainWhyNots))
+	}
+	for _, reason := range collection.ChainWhyNots {
+		d := app.ChainDue{Tape: "T109", At: "Office", Now: "Office", ChainDue: collection.ChainDue{
+			Collection: "docs", Name: "Docs", Copy: 2, Keeps: 2, Reason: reason, Job: 57, Snapshot: catalog.Snapshot{TakenAt: golden.Now},
+		}}
+		row := newNotQueued(app.NotQueuedYet{Chains: []app.ChainDue{d}}, golden.Now).Rows[0]
+		note, pill, _ := strings.Cut(reasons[reason], "|")
+		if row.Title != "Docs: copy 2 of the snapshot of Dec 18 → T109" || !strings.HasPrefix(row.Caption, "Docs keeps 2 copies · "+note) || !strings.HasSuffix(row.Caption, " · for Office") || row.Pill != pill {
+			t.Errorf("%s: %+v", reason, row)
+		}
+		if d.CanQueue() != (len(row.Actions) == 1) || d.CanQueue() && (row.Actions[0].URL != "/collections/docs/snapshot/copy" || row.Actions[0].Value != "2") {
+			t.Errorf("%s: the buttons are %+v", reason, row.Actions)
+		}
+	}
+}
+
 func TestNotQueuedFragment(t *testing.T) {
 	all, err := fixture.Open(fixture.Everyday).NotQueuedYet(t.Context())
 	if err != nil {

@@ -288,7 +288,7 @@ type MonthBucket struct { // the photos of one month that are on the same tape, 
 }
 
 type Job struct {
-    ID int; Kind string // write|snapshot|copy|check|restore|rebuild|migrate|load_previews|catalog_rebuild|drive_test|clean
+    ID int; Kind string // write|snapshot|snapshot_copy|copy|check|restore|rebuild|migrate|load_previews|catalog_rebuild|drive_test|clean
     Title string; Collection string; Tapes []string; Drive string
     TapeIndex, TapeCount int // at which of how many tapes the job is, from 1 on; 0 if it does not count them
     State string // scheduled|queued|waiting|running|pausing|paused|stopped|done|cancelled|failed
@@ -616,11 +616,11 @@ What `docs/product.md`, "Collections", does not say:
 
 - **`next_at`** of a snapshot collection is when the next snapshot begins by itself. `docs/product.md`, "The schedule of the snapshots", has the rule. It cannot be sent. It is `null` before the first snapshot, while a job takes one, and while the collection is stopped, kept for later or without files.
 - **`POST /collections/{id}/snapshot`** is `POST /jobs` with `kind: "snapshot"`. If the next snapshot is scheduled, the answer is that job, which begins now, before the rest of the queue. Otherwise it is a new job at the end of the queue. `409 conflict` with `details.job` if one has joined the queue or runs already.
-- **`GET /collections/{id}/snapshots`** has the complete ones, the newest first. Those with the same `tape` are a chain. It is `404 not_found` for another kind.
+- **`GET /collections/{id}/snapshots`** has the complete ones, the newest first. Those with the same `tape` are a chain. `copies` has the tapes of the other chains that have the same snapshot; `lacks` is how many of its files such a tape does not have. It is `404 not_found` for another kind.
 
 ```json
-[{"id":2,"collection":"projects-docs","tape":"T009","taken_at":"2026-09-30T00:00:00Z","kind":"changes","size_bytes":31000000000,"files":22240,"new":312,"changed":1204,"deleted":88,"left_out":0},
- {"id":1,"collection":"projects-docs","tape":"T009","taken_at":"2026-06-30T00:00:00Z","kind":"full","size_bytes":322000000000,"files":22016,"new":22016,"changed":0,"deleted":0,"left_out":0}]
+[{"id":2,"collection":"projects-docs","tape":"T009","taken_at":"2026-09-30T00:00:00Z","kind":"changes","size_bytes":31000000000,"files":22240,"new":312,"changed":1204,"deleted":88,"left_out":0,"copies":[{"copy":2,"tape":"T109","kind":"full","size_bytes":340000000000,"lacks":2}]},
+ {"id":1,"collection":"projects-docs","tape":"T009","taken_at":"2026-06-30T00:00:00Z","kind":"full","size_bytes":322000000000,"files":22016,"new":22016,"changed":0,"deleted":0,"left_out":0,"copies":[]}]
 ```
 
 - **Preview.** Send `collection` with what changes, or `kind` and `folders` for a collection that does not exist. `folders` replaces all folders. The numbers count everything on the NAS, also what is on tape, except `waiting_bytes`, `later_bytes` and `tapes_needed`. `later_bytes` is what is kept for later; files that would be new in the collection follow `archive.new_items`. `marked_items` is a part of `items`. The numbers are exact if `estimated` is `false`, which needs a complete scan of every folder. `known` says for each folder what there is instead: `totals` from the first three levels of the storage folder, the `part` that a scan has found so far, or `nothing`. A number that cannot be told is `null`: with `totals`, that is always `marked_items`, `items` when they begin below the third level, and `packs` when the limit for small files is none of 0, 64 KiB, 1 MiB and 16 MiB. `tapes_needed` follows the rules of "Filling tapes" in `docs/product.md` for everything that waits, whether enough waits or not, and counts only new tapes. With `estimated` it goes by size. `too_large_items` are the items that fit on no tape.
@@ -936,6 +936,15 @@ How a snapshot works (`POST /collections/{id}/snapshot`, or `POST /jobs` with `k
 - If the tape turns out to have no room for the whole snapshot, what the job has written there is taken off, the tape is closed, and `plan` comes again for a new one, with a full copy. If a new tape is too small as well, the job is `failed`.
 - The snapshot exists as soon as `finalize` has described the tape. A job that is cancelled, fails or is finished without the files leaves no snapshot.
 
+How the second copy of a snapshot works (`POST /jobs` with `kind: "snapshot_copy"`, `collection` and `copy`, which is 2 or 3):
+
+- It is a write job for a chain of its own, and writes the newest snapshot of the collection from the NAS. "The second copy of snapshots" in `docs/product.md` has the rules. tapeshelf adds such jobs by itself, with `automatic: true`, after each snapshot.
+- The answer is `conflict` if there is no snapshot yet, if the collection does not keep that copy, if a tape of it that counts has the snapshot, or if another such job of the collection is not done. A job of the kind `snapshot` can be there besides.
+- The steps are those of `snapshot` without `prepare`: no command runs, and nothing is scanned or frozen. If there is a newer snapshot when the job begins to write, it writes that one.
+- A file that is not any more as it was in the snapshot is not written. The snapshot stays as it is, and `lacks` in its `copies` counts it.
+- While the job waits for its tape, it does not keep the drive, like a job after `POST /jobs/{id}/skip`. A tape of the first chain stays in the drive; `detail` says so.
+- If the job is cancelled or fails, no other one comes by itself for this snapshot. The next snapshot begins with both copies again.
+
 How a restore works (`POST /jobs` with `kind: "restore"`; see "Worked examples"):
 
 - **What:** `files` are files, each with an optional `version`; without it, it is the current one. `items` and `folders` come back with everything that is or was in them, each file in the last version that a tape has. `photos` are the photos of whole months that a tape has, `{"collection", "first_month", "last_month", "tape", "except"}`, as the buckets of "Photos and previews" count them; everything but `collection` can be left out, and `except` has the ids of photos that stay out. There are at most 10,000 entries together with these ids, and a folder or a range of months counts as one. What is selected twice comes back once.
@@ -984,10 +993,10 @@ What is not queued (`GET /jobs/not-queued`):
 
 ```go
 type NotQueued struct {
-    Kind, Collection string // the kind of the job that is missing: "write", "copy" or "check"
-    Tape string   // for a copy or a check; for a copy, the original
+    Kind, Collection string // the kind of the job that is missing: "write", "snapshot_copy", "copy" or "check"
+    Tape string   // for a copy or a check; for a copy, the original, and for a snapshot_copy the tape of copy 1
     Copy *int     // for a copy, its number
-    Reason string // soon|stopped|later|too_little|cancelled|failed|nothing_written|unreachable|first_tape|scan|not_seen|blank_tape|no_drive|too_large, for a copy also staging|suspect, and for a check check_due|suspect
+    Reason string // soon|stopped|later|too_little|cancelled|failed|nothing_written|unreachable|first_tape|scan|not_seen|blank_tape|no_drive|too_large, for a copy also staging|suspect, for a snapshot_copy also away, and for a check check_due|suspect
     WaitingBytes, MissingBytes int64 // MissingBytes is how much more has to wait for too_little, cancelled, failed, nothing_written and unreachable
     Later ItemAmount
     Job *int64    // the one that has ended, if that is the reason
@@ -996,9 +1005,10 @@ type NotQueued struct {
 ```
 
 - It has every collection with something that no tape has, unless a write job of it is not done. "When something starts by itself" in `docs/product.md` explains the reasons. `soon` means that the job is there in a moment.
+- Then come the newest snapshots that copy 2 or 3 of their collection does not have. `can_force` means that `POST /jobs` with the kind `snapshot_copy` adds the job now.
 - Then come the copies that are missing. `WaitingBytes` is what is on the original, and `can_force` means that `POST /tapes/{tape}/copy` with `copy` adds the job now.
 - After them come the tapes to check that have no job for that, the suspect ones first: `POST /tapes/{tape}/check` adds it. tapeshelf never does that by itself. The numbers of bytes are 0, and `can_force` is false.
-- The order is that in which jobs are added. Load it again after `scan.done`, `collection.updated`, `job.updated`, `queue.changed`, `tape.updated`, `drive.updated` and `blank_tapes.changed`.
+- The order is that in which jobs are added. Load it again after `scan.done`, `collection.updated`, `job.updated`, `queue.changed`, `tape.updated`, `trip.updated`, `drive.updated` and `blank_tapes.changed`.
 
 ### Problems
 

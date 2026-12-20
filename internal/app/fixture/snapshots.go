@@ -50,3 +50,7 @@ func (a *App) Snapshots(_ context.Context, id string) (app.Snapshots, error) {
 }
 
 func (a *App) TakeSnapshot(context.Context, string) (*job.Job, error) { return nil, Refused() }
+
+func (a *App) WriteSnapshotCopy(context.Context, string, int) (*job.Job, error) {
+	return nil, Refused()
+}

@@ -93,7 +93,7 @@ func (a *App) TapeRequest(ctx context.Context, id int64) (TapeRequest, error) {
 			if r.Next == nil && !other.HoldsDrive && (other.OnlyDrive == "" || other.OnlyDrive == j.Drive) {
 				r.Next = &other
 			}
-		case other.HoldsDrive && (waitsForTape(other) || asksToErase(other)):
+		case (other.HoldsDrive || other.Wait != nil && other.Wait.Aside) && (waitsForTape(other) || asksToErase(other)):
 			r.Others = append(r.Others, other)
 		}
 	}

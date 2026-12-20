@@ -234,6 +234,7 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 	})
 	jobs.Register(archiving.Name, writes)
 	jobs.Register(archiving.SnapshotName, writes.Snapshots())
+	jobs.Register(archiving.SnapshotCopyName, writes.SnapshotCopies())
 	jobs.Register(restoring.Name, restoring.New(restoring.Config{
 		Log: log, Store: st, Collections: collections, Catalog: files, Library: tapes, Drives: registry, Folders: folders, Settings: current.Get,
 		StorageDir: cfg.StorageDir.Value,
@@ -299,7 +300,7 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 	defer runUntilReturn(ctx, func(ctx context.Context) { a.WatchSetup(ctx, log) })()
 	a.UseScanner(scanner)
 	schedule := snapshotting.Schedule{Log: log, Collections: collections, Drives: registry}
-	automatic := archiving.Automatic{Log: log, Bus: bus, Collections: collections, Drives: registry, Jobs: jobs, Also: []func(context.Context, *job.Engine) error{copies.Add, rebuilds.Add, schedule.Keep}}
+	automatic := archiving.Automatic{Log: log, Bus: bus, Collections: collections, Drives: registry, Jobs: jobs, Also: []func(context.Context, *job.Engine) error{writes.AddSnapshotCopies, copies.Add, rebuilds.Add, schedule.Keep}}
 	defer runUntilReturn(ctx, automatic.Run)()
 	// After the jobs have started, which can end a job of the last process.
 	defer runUntilReturn(ctx, ejector.Run)()

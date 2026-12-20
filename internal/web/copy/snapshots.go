@@ -208,8 +208,40 @@ func SnapshotsMoreCopies(copies, places string) string {
 }
 
 // SnapshotsOnlyOne is for a collection that wants more copies than it has.
-func SnapshotsOnlyOne(copies string) string {
-	return copies + " wanted · only one is written so far"
+// due means that the newest snapshot is still to be written there.
+func SnapshotsOnlyOne(copies string, due bool) string {
+	if due {
+		return copies + " · the second one is not on tape yet"
+	}
+	return copies + " · the second one begins with the next snapshot"
+}
+
+// The other chains of a collection that keeps 2 or 3 copies.
+const (
+	SnapshotsCopyJob     = "The last snapshot goes on a second tape"
+	SnapshotsCopyJobNote = "The snapshot counts already. The second copy is written from the NAS too, so a file that has changed since is missing in it."
+)
+
+func SnapshotsCopy(copy string) string { return "copy " + copy }
+
+func SnapshotsCopyMissing(copy string) string {
+	return "The last snapshot has no copy " + copy + " yet"
+}
+
+// SnapshotsCopyMissingNote has the same reason as the page Jobs.
+func SnapshotsCopyMissingNote(why string) string {
+	return "The snapshot counts all the same. Why there is no job for the copy: " + why + "."
+}
+
+// SnapshotsLacks comes after the number of files that another chain has of a snapshot.
+func SnapshotsLacks(files string) string {
+	return ", without " + files + " that had changed by then"
+}
+
+const SnapshotsSomeOneTape = "Some snapshots are on one tape only"
+
+func SnapshotsOnlyOn(tapes, snapshots string) string {
+	return "This is true for " + snapshots + ", on " + tapes + ". Another copy gets only the newest snapshot at the time, so older ones never go there. Your NAS still has today's files."
 }
 
 // SnapshotsIfLost warns about a chain without a copy.
@@ -219,5 +251,5 @@ func SnapshotsIfLost(tape, snapshots string, one bool) string {
 		lost = "its snapshot goes with it"
 	}
 	return "If " + tape + " breaks, " + lost + ". Your NAS still has today's files, so you'd lose history, not your work. " +
-		"tapeshelf cannot write a second chain for another place yet."
+		"With 2 copies in the settings, each new snapshot also goes on a second tape for another place."
 }

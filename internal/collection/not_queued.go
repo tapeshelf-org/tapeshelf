@@ -381,6 +381,7 @@ type duePlan struct {
 	missing  int64
 	newTape  bool // the next job needs a blank one
 	newTapes int  // that all volumes together need that start now; see TapesForWaiting
+	volume   int  // only for ChainsDue: the one that gets the snapshot
 }
 
 func toDue(p plan.Plan) duePlan {

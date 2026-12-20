@@ -99,9 +99,10 @@ type Collections struct {
 	arranging chan struct{} // has a value while the items are arranged
 	wake      chan struct{} // for Run
 
-	first firstPlans // for FirstArchive
-	due   duePlans   // for NotQueued
-	free  unassignedMade
+	first  firstPlans // for FirstArchive
+	due    duePlans   // for NotQueued
+	chains duePlans   // for ChainsDue, by the collection and the copy
+	free   unassignedMade
 }
 
 // New returns the collections of st. folders is where theirs are. Run keeps their items

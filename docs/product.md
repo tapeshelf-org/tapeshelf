@@ -188,7 +188,7 @@ Everything in a collection goes on tape. For an Archive or Photos collection, th
   - as much again as the threshold has piled up on top of what waited then.
 - **By hand**, everything goes except what is impossible: a stopped collection, no drive that can write, or items that fit on no tape. "Start now anyway" for a collection that is "Later" also takes it back: what is new in it is written by itself from then on.
 - **The order.** Jobs are added in the order of the plan for the first archive, and then the oldest collection first. Jobs that somebody adds go to the end of the queue. A change of the plan does not move jobs that are in the queue, because each of them has its tape number already; the page Jobs changes their order.
-- **What is not queued yet** has a list of its own on the page Jobs, below the queue. Each collection in it has its reason: how much is missing, "needs a blank tape", "later" and so on. Collections and What changed say the same about a collection. Copies that are missing are there too, see "Copying a tape". Snapshots have a schedule instead and are not in the list; see "The schedule of the snapshots".
+- **What is not queued yet** has a list of its own on the page Jobs, below the queue. Each collection in it has its reason: how much is missing, "needs a blank tape", "later" and so on. Collections and What changed say the same about a collection. Copies that are missing are there too, see "Copying a tape". Snapshots have a schedule instead and are not in the list; see "The schedule of the snapshots". Only the second copy of the last one is there while nothing writes it.
 - **A dry run** (only in the API) says what "Add to queue" would do at this moment: the volume with its tape, size and time, the volumes after it, and what is kept for later or too large. It is the same calculation as that of the job. It also refuses for the same reasons.
 
 **What is larger than a tape**
@@ -255,15 +255,49 @@ A snapshot is the state of all folders of the collection at one moment. Each one
 - It shows each tape with its chain: what every snapshot has added, how full the tape is, and how many more snapshots like the last ones fit. The newest chain comes first. The chain on a tape that was retired or replaced stays in the list, because it is history.
 - A chain on a tape that is lost, damaged, suspect or not at home says so, and what that means for a restore. Nothing more is written to such a tape, so the page does not say how many more fit.
 - Above the chains stands why there is no next snapshot, if there is a reason: a job takes one now or waits for a tape, the collection is stopped or kept for later, no file was found yet, the NAS has not been seen since the catalog came back from the tapes, or the last one was skipped.
+- The second chain has its own place in the list, with "copy 2" beside its tape. It says for each snapshot how many files are missing there. What it waits for stands above the chains, after the state of the first one. If some snapshots are on one tape only, the page says how many, and on which tapes.
 - "Take a snapshot now" rests while a job for a snapshot is in the queue. "Snapshot now" on Overview does the same.
 - A page that stays open shows each new snapshot by itself. What somebody has chosen in the form for a restore stays.
 
 `docs/tape-format.md`, "Tapes with snapshots", says how each one can be put together from its tape without tapeshelf.
 
+### The second copy of snapshots
+
+With 2 copies in the settings, each snapshot goes on two tapes, and each of them belongs to a chain of its own. No tape is copied to the other one: both are written from the NAS, one after the other.
+
+**What a snapshot is**
+
+- **The first chain decides.** A snapshot is frozen once, and counts as soon as the first chain has it, whatever becomes of the second one. The next date of the schedule comes from that moment too.
+- **The second chain gets the same snapshot**, with the same time and the same list of files. The command does not run again, nothing is scanned, and nothing that is new since then gets in. So what the command has written must stay on the NAS until the second copy is done.
+- **A file that has changed or was deleted on the NAS since the first write is missing on the second tape.** tapeshelf cannot write its old content any more, and does not write the new one under the date of the snapshot. The snapshot itself stays whole on the first tape. The log names the first 20 of these files, and the page Snapshots, the API and the second tape have their number. The sooner somebody comes with the second tape, the fewer these are.
+- If a later snapshot brings such a content to the second tape after all, it is not missing there any more.
+
+**When it is written**
+
+- Its job is added by itself as soon as the snapshot is complete. It waits for its tape without holding up anything: other jobs use the drive meanwhile. The tape of the first chain stays in the drive, so the next snapshot still begins at night without anybody. Whoever has the second tape ejects the first one.
+- **Only the newest snapshot goes on the second chain.** If nobody has come before the next one is taken, the job writes that one, and the older one stays on one tape. If the job had begun to write, it first completes the one that it has begun.
+- **It begins when there is a next snapshot.** Whoever changes a collection to 2 copies later gets nothing at once: the second chain begins with a full copy of the next snapshot, and what was before stays on one tape. "Take a snapshot now" does not wait for the date. With 1 copy again, the second tape keeps what it has and gets no more.
+- Why there is no job for the second copy of the last snapshot is under "Not queued yet" on the page Jobs: no blank tape that is not planned, a tape that is at another place, no drive that can write it, and so on. The user gets one message for each of these reasons. As soon as the reason is gone, the job is added.
+- A job that was cancelled or has failed does not come back by itself for this snapshot. "Add to queue" starts it again, and the next snapshot begins with both copies anyway.
+- With the first chain at night, the message that asks for the second tape waits for the morning, as the one for the first tape does.
+
+**Two chains, not two copies of a tape**
+
+- **Each chain goes from tape to tape by itself.** If the tape of one is full, smaller, lost, damaged or retired, this chain begins a new tape with a full copy at the next snapshot, and the other one goes on with the changes. So the two tapes of "Vol. 2" may not have the same snapshots, and a chain can have a volume that the other one does not have.
+- Every snapshot on a tape needs nothing but that tape. So either chain is enough for each snapshot that it has, except for the files that are missing there.
+- If the tape of the second chain is lost, nothing is written at once: the snapshots before the next one stay on one tape.
+- The tape numbers follow the same rule as for every other copy, so copy 2 of T009 is T109.
+- **The second tape belongs at its place between two snapshots**, although its chain goes on there. It is on the next trip as soon as it has the newest snapshot, and it belongs at home again as soon as there is a newer one. Whoever wants to spare the way keeps no place for copy 2.
+- A tape is protected if another tape that counts has its newest snapshot. "Copies" on the page Tapes and "Data with every copy in one place" count that.
+- **A restore takes either chain**, with the rule for all tapes: the one with the most of what is selected, then the one in the drive, then one at home, and a suspect one last. The plan names the tape before anything begins. If that tape cannot be read, or if somebody marks it as lost while the job waits for it, the job goes on with the other chain.
+- A check is for one tape, as always. If it finds files on one chain that cannot be read, the other chain still has them.
+- Each tape has the catalog with both chains on it, so a recovery can begin with either.
+- **What does not work:** "Copy just this tape" and "Rebuild now" for a tape with snapshots. Both say so. Instead, a chain begins anew with the next snapshot.
+
 ### Copies, places, trips
 
 - Each collection keeps 1 or 2 copies. The pages offer no more; 3 are possible only through the API, and then the pages show them. Copy 2 lives at another place (e.g. "Family house").
-- Full volumes are copied tape to tape; an open volume is copied when it closes. "Copying a tape" has the rules. Snapshot collections keep their second copy as a separate chain written from the NAS. This follows from the kind, so there is no setting for it.
+- Full volumes are copied tape to tape; an open volume is copied when it closes. "Copying a tape" has the rules. Snapshot collections keep their second copy as a separate chain written from the NAS; see "The second copy of snapshots". This follows from the kind, so there is no setting for it.
 - Places are names only, no addresses. Trips move tapes between places: plan, "Mark as packed", "Confirm arrival" (also by scanning the QR on the case). See "Where a tape is and where it belongs" and "Trips".
 - Copy numbering: original + 100 (T106 is copy 2 of T006, T206 copy 3) or "next free" — set in Settings › Catalog. "Tape numbers" has the exact rule.
 - Overview and Places & trips show how much data has every copy in one place. See "Data with every copy in one place".
@@ -300,7 +334,7 @@ A snapshot is the state of all folders of the collection at one moment. Each one
 - A change of the place by hand is an arrival too. A tape on the way has arrived if the new place is where its trip goes; otherwise it is off the trip. A tape in the drive can only be where the drive is. A lost tape must be found first, and a destroyed one is nowhere. A tape that a job needs may be moved: the job waits for it.
 - Where a tape belongs is the first of these that fits:
   1. Where the drive is, if an unfinished job needs it. A job with a date in the future does not count.
-  2. Where the drive is, if something on it is missing or was not read back yet, or if it is there and still gets files.
+  2. Where the drive is, if something on it is missing or was not read back yet, or if it is there and still gets files. A tape of copy 2 or 3 with snapshots still gets files only as long as it does not have the newest one.
   3. Where the drive is, if its check is due within 30 days, or within a quarter of the interval if tapes are checked more often than every 4 months. So it can come back with a trip that somebody makes anyway.
   4. The place that somebody has chosen for this one copy, or else the one that the collection has for it, for copies 2 and 3.
   5. Otherwise, where it is. That is so for a full first copy, and for a copy that has no place in the settings. Nobody is told to move them.
@@ -324,6 +358,7 @@ A snapshot is the state of all folders of the collection at one moment. Each one
 - A volume counts here if one place has every complete copy of it. Damaged, lost and replaced tapes are no copies, and neither is one that was not read back completely. A volume without any tape that counts is not in the sum; it is a problem of another kind.
 - **A tape on the way counts in both places**, where it was and where it goes, because nobody knows in which one it is. So packing a copy does not make anything look safer; only its arrival does. With a copy at home, the volume still has every copy in one place until then.
 - The size is that of the first copy, so every volume counts once.
+- For a tape with snapshots, the tapes that have the newest snapshot of it are its copies.
 - "After the next trip" is what stays when everything on the way and everything on the next trip has arrived, also the copies that are still being made.
 - **"Keep 2 copies" of a collection** is a button on Tapes and on Places & trips. It asks first, and says what follows: which place the second copies get, how many full volumes are copied at once, how many blank tapes that takes, how many to buy, and how long the drive is busy with it. It leaves out what nobody knows. The place is the one in the settings of the collection, or else the first one without the drive. Snapshot collections have no such button.
 
@@ -424,7 +459,7 @@ Its numbers are those of the other pages. What those do not explain:
 - If the new tape turns out to be bad, the job asks for the next blank one. It does not need the sources again.
 - A rebuilt tape gets no more files of the collection, also if the old one was open. New files go on the next volume.
 - **Copies 2 and 3 are rebuilt in the same way.** If one is lost or damaged while another copy is complete, tapeshelf makes a new one from that copy by itself, so there is usually nothing to rebuild; see "Copying a tape". If that job is cancelled, "Rebuild now" is the other way.
-- **A tape with snapshots cannot be rebuilt yet**, and its page says what there is instead: the next snapshot has everything that is on the NAS then, as a full copy on a new tape if the newest ones are gone. Older versions come back only from that tape, or from another one that has them.
+- **A tape with snapshots cannot be rebuilt yet**, and its page says what there is instead: the next snapshot begins a new tape for this chain, with everything that is on the NAS then. Older versions come back only from that tape, or from the tapes of the other chain.
 - A tape that was never completed is not rebuilt either, because nothing was ever only there. Its page leads to the tape in whose place it was made.
 
 ### Checking a tape
@@ -533,6 +568,8 @@ The page "Insert a tape" of a job (`/jobs/{id}/insert-tape`) is for somebody who
 
 - It says which tape the job needs, where that tape is, which drive to use if there are several, and what happens with every other tape. If the tape is at another place or on the way to one, it says so and proposes to skip the job.
 - For another tape in the drive it says what that tape is, and what happens with it. One from the catalog is never offered for erasing. For a tape with data that nobody here counts on, somebody types ERASE; a click is not enough. The field and the button name the tape that is erased. The page shows how many files are on it and the first folders, so that people recognise their own tape.
+- The second copy of a snapshot waits without the drive from the beginning, as if somebody had skipped it. The user is asked for its tape all the same.
+- For copy 2 or 3, the page says which copy the tape is or becomes, and where it belongs afterwards.
 - **Skip, run the next job** gives the drive to the next job in the queue. The skipped one is not lost: it goes on when its tape is inserted while no job runs in the drive. If it has asked about the tape in the drive, the question is gone, and it does not ask about that tape again: it goes on with a blank one.
 - **Remind me in 1 h** changes nothing for the job. It goes on as soon as it has its tape, and a question stays open.
 - **Eject now** works while no job uses the tape. It takes a question about the tape back. tapeshelf can also eject a tape that no job needs by itself; see "A tape that no job needs".
@@ -919,7 +956,7 @@ tapeshelf knows the names of files, but not what they are. A collection of the k
 - Events: tape needs changing, a problem (repeated every morning while open), job finished (only if it ran longer than N min), check or copy due, an exporter has failed, a tape came out by itself (only if that is switched on), weekly summary. Quiet hours: problems are sent anyway, and everything else waits for the morning.
 - **Quiet hours** may go over midnight. The same time twice means no quiet hours, and that is how they are switched off. They go by the clock on the wall, also in the nights when it changes. Only problems are sent in them, and a reminder, because the user has chosen its time ("Remind me in 1 h").
 - **The morning** is the end of the quiet hours, whatever time that is, and 07:00 without quiet hours. What has waited is sent then, if it is still so: nobody hears of a tape that was changed during the night.
-- **A tape needs changing:** one message for every tape that a job asks for, and another one when somebody has inserted a wrong tape. A job that was skipped asks for nothing. The text names the tape, or the generation of the blank one, with the number that it gets and the job. A snapshot begins at night because of its schedule, so its message waits for the next morning even without quiet hours.
+- **A tape needs changing:** one message for every tape that a job asks for, and another one when somebody has inserted a wrong tape. A job that was skipped asks for nothing. The text names the tape, or the generation of the blank one, with the number that it gets and the job. A snapshot begins at night because of its schedule, so its message waits for the next morning even without quiet hours. The same goes for the second copy of that snapshot.
 - **A problem** is everything on the page Problems. A job that waits for its drive or for a cleaning cartridge counts after five minutes. Two more are only in the messages: a job that has failed, which is told once and not repeated, because nothing about it can be decided, and a catalog without a new backup for two days while the tries fail. In the morning, all open problems are in one message. One that was told less than an hour before waits for the next morning.
 - **A job finished** is told when it ran longer than the limit of the rule, from its start to its end, with the time that it waited for tapes. Nothing is said about a cancelled job, as somebody was there, or about one that ended more than a day ago.
 - **A check is due:** at most one message a day, with all tapes that have become due since the last one. Each tape is told once; the weekly summary names it until it is checked. **A missing copy** is told once for each reason that only you can change: no blank tape, no drive for it, no room in `/staging`, or a tape that is too large.

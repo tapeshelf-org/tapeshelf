@@ -59,6 +59,8 @@ var accepted = exceptions{
 
 		"POST /collections/{id}/items": "it changes nothing: the page Choose items sends what is ticked and gets its numbers, as from ?dry_run=true of the choice",
 
+		"POST /collections/{id}/snapshot/copy": "it is POST /api/v1/jobs with the kind snapshot_copy",
+
 		"POST /dev/ui/{id}/{verb}": demoOnly,
 		"DELETE /dev/ui/{id}":      demoOnly,
 		"PUT /dev/ui/queue":        demoOnly,

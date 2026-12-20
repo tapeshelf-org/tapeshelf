@@ -210,7 +210,9 @@ func (a *arrangement) allowed(ctx context.Context, q *gen.Queries) error {
 	}
 	jobs, err := job.OfCollection(ctx, q, a.row.Slug)
 	for _, j := range jobs {
-		if j.Started && j.ID != a.asking {
+		// One that writes a snapshot to another chain can wait for a tape for weeks, and has no
+		// list before it has that. The next snapshot must not wait for it.
+		if j.Started && j.ID != a.asking && (j.Kind != SnapshotCopyJob || j.ItemsFixed) {
 			return errJobInTheWay
 		}
 	}
