@@ -1,6 +1,7 @@
 package copying
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -101,7 +102,7 @@ func (r *rig) both(id int64, original *fake.Tape, held <-chan struct{}) *job.Job
 				r.insert(r.blank())
 			}
 		case w.Reason == job.ReasonTape || w.Reason == job.ReasonBlankTape:
-			bring(j, w.Reason, w.Tape, w.Drive)
+			bring(j, w.Reason, w.Tape, cmp.Or(w.Drive, j.Drive))
 			if w.Also != nil {
 				bring(j, w.Also.Reason, w.Also.Tape, w.Also.Drive)
 			}

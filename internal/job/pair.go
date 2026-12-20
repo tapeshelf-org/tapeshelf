@@ -113,10 +113,24 @@ type decision struct {
 // Otherwise the job is like any other one.
 func (f *fleet) pair(j *gen.Job) *Pair {
 	p := pairOf(j)
-	if p == nil || f.apart(p, func(*drives.Drive) bool { return true }) {
+	if p == nil || !slices.ContainsFunc(f.drives, func(w drives.Drive) bool {
+		return f.fits(&w, j) && slices.ContainsFunc(f.drives, func(r drives.Drive) bool { return f.couple(p, &w, &r) })
+	}) {
 		return nil
 	}
 	return p
+}
+
+// writer returns the serial number of the newest drive that could write for two if its role allowed
+// that, or "".
+func (f *fleet) writer(p *Pair) (serial string) {
+	newest := p.Least
+	for _, d := range f.drives {
+		if d.Generation >= newest {
+			serial, newest = d.Serial, d.Generation
+		}
+	}
+	return serial
 }
 
 func (f *fleet) couple(p *Pair, writes, reads *drives.Drive) bool {

@@ -155,7 +155,7 @@ func (w *worker) look(ctx context.Context, drive drives.Drive, all []drives.Driv
 		return decision{}, nil, err
 	}
 	w.rest = restFor(jobs)
-	fleet, err := fleetOf(ctx, w.store.Read(), all)
+	fleet, err := w.fleet(ctx, w.store.Read(), all)
 	if err != nil {
 		return decision{}, nil, err
 	}
@@ -277,7 +277,7 @@ func (w *worker) claim(ctx context.Context, drive tape.Drive, second *held, next
 		if !ok {
 			return nil
 		}
-		fleet, err := fleetOf(ctx, c.q, all)
+		fleet, err := w.fleet(ctx, c.q, all)
 		if err != nil {
 			return err
 		}
@@ -524,13 +524,21 @@ func (w *worker) settleIn(c *change, j *gen.Job, run *Run, resuming bool, how en
 	if out.instead && stepState == StepDone {
 		stepState = StepRunning // it is another one, and only begins
 	}
+	nobody := false
 	if how == ended && state == Running || state == Waiting && out.wait.Reason.forTape() && out.opens == nil {
-		fleet, err := fleetOf(c.ctx, c.q, w.drives.List())
+		fleet, err := w.fleet(c.ctx, c.q, w.drives.List())
 		if err != nil {
 			return "", nil, err
 		}
-		if fleet.mustLeave(j) {
+		leaves := false
+		if own := fleet.find(w.serial); own != nil && !own.Role.Allows(drives.Copies) && j.SecondDrive == "" {
+			if leaves, _, err = c.chooseAgain(fleet, j); err != nil {
+				return "", nil, err
+			}
+		}
+		if leaves || fleet.mustLeave(j) {
 			state = Queued // at its old place, and the step asks for the tape in the other drive
+			nobody = fleet.nobody(j)
 		}
 	}
 
@@ -561,6 +569,9 @@ func (w *worker) settleIn(c *change, j *gen.Job, run *Run, resuming bool, how en
 		}
 	case Queued:
 		line = fmt.Sprintf("Drive %s cannot do what comes next, so another one goes on.", w.serial)
+		if nobody {
+			line = fmt.Sprintf("Drive %s may not do what comes next, and no other one can. The job waits until the roles change.", w.serial)
+		}
 		if how == waits {
 			step.Detail = ""
 		}

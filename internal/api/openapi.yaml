@@ -5648,7 +5648,7 @@ components:
     Job:
       type: object
       required:
-        [id, kind, title, collection, tapes, tape_index, tape_count, drive, second_drive, drives, state, wait, position, added_by,
+        [id, kind, title, collection, tapes, tape_index, tape_count, drive, second_drive, drives, blocked, state, wait, position, added_by,
          automatic, steps, progress, problem, created_at, started_at, finished_at, scheduled_at]
       properties:
         id: { type: integer }
@@ -5674,6 +5674,12 @@ components:
             The serial numbers of the drives that may run the job next, by their roles and by the
             generation of the tape that it needs. If the list is empty, the job waits until
             somebody changes a role. Null for a job that has ended.
+        blocked:
+          type: string
+          description: |
+            In a sentence, why no drive can run the job now and what would help: no role allows it, or
+            the only drive for it is not connected. Otherwise empty, also while the job only waits for
+            its turn.
         state: { $ref: "#/components/schemas/JobState" }
         wait: { anyOf: [{ $ref: "#/components/schemas/JobWait" }, { type: "null" }] }
         position:

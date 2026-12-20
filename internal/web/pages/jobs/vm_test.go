@@ -317,6 +317,14 @@ func TestQueue(t *testing.T) {
 	if r := newQueue([]job.Job{unknown}, due, golden.Now).Rows[0]; r.Caption != "insert a blank tape, which becomes T012" {
 		t.Errorf("a tape that is due now, or at a time that nobody knows: %q", r.Caption)
 	}
+	const why = "Only the drive HU1 can do this job."
+	unknown.Blocked = why
+	if r := newQueue([]job.Job{unknown}, coming{}, golden.Now).Rows[0]; r.Caption != why {
+		t.Errorf("a job that no drive may run: %q", r.Caption)
+	}
+	if note := waitNote(job.Job{Blocked: why}, golden.Now); !strings.HasSuffix(note, " "+why) {
+		t.Errorf("such a job that waits without a drive: %q", note)
+	}
 	only := newQueue(jobs[:1], coming{}, golden.Now).Rows[0].Moves
 	if !only[0].Disabled || !only[1].Disabled {
 		t.Error("the only job can be moved")

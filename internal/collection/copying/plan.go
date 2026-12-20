@@ -3,6 +3,8 @@ package copying
 import (
 	"cmp"
 	"context"
+	"errors"
+	"slices"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
@@ -218,7 +220,7 @@ func (k *Kind) drive(p *Plan) {
 		// No drive has to have the whole job then: its parts go to different ones.
 		chosen := drives.ChosenOf(k.Drives.List())
 		for i, d := range chosen {
-			if d.Role.Allows(drives.NewVolumes) && d.Refusal() == "" && (best == nil || d.Generation > best.Generation) {
+			if d.Role.Allows(drives.NewVolumes) && (best == nil || d.Generation > best.Generation) {
 				best = &chosen[i]
 			}
 		}
@@ -231,6 +233,58 @@ func (k *Kind) drive(p *Plan) {
 	}
 	p.writes = best.Generation
 	p.Room = k.RoomOn(best.Generation)
+}
+
+// Fits implements job.Chooser.
+func (k *Kind) Fits(role drives.Role) bool { return role.Allows(drives.Copies) }
+
+// Choose implements job.Chooser. The job looks at the room in the staging folder itself when it begins.
+func (k *Kind) Choose(ctx context.Context, q *gen.Queries, j job.Record) (*job.Choice, error) {
+	var r Request
+	var c checkpoint
+	if err := errors.Join(j.Params(&r), j.Load(&c)); err != nil {
+		return nil, err
+	}
+	if c.Cartridge != "" {
+		return nil, nil
+	}
+	tx, err := k.Library.In(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	from, err := tx.Tape(r.Tape)
+	if err != nil {
+		return nil, nil // its collection is gone
+	}
+	p := &Plan{From: from, Copy: r.Copy, HasRoom: true}
+	k.drive(p)
+	begun, err := tx.Begun(p.of())
+	if err != nil {
+		return nil, err
+	}
+	if p.GoesOn = begun != nil && begun.UUID != ""; p.GoesOn {
+		p.NoDrive = p.NoDrive || !p.writes.Writes(begun.Generation) // an earlier job has begun the tape
+	}
+	p.TooSmall = !p.NoDrive && !p.GoesOn && from.Usage.Used() > p.Room
+	if c.Tape == "" || c.Both { // otherwise it has begun on the way with one drive
+		k.pair(p, begun)
+	}
+	if p.NoDrive || p.TooSmall {
+		return nil, job.ErrNoDrive
+	}
+	return &job.Choice{Drive: p.Drive, Pair: p.Pair, Steps: p.steps()}, nil
+}
+
+// steps are those of a job that has not begun.
+func (p *Plan) steps() []string {
+	steps := []string{job.StepRead, job.StepFormat, job.StepWrite, job.StepVerify, job.StepFinalize}
+	if p.GoesOn {
+		steps = slices.Delete(steps, 1, 2)
+	}
+	if p.Pair != nil {
+		steps = steps[1:] // what is read is written at the same time
+	}
+	return steps
 }
 
 // Refused returns why there can be no job for the plan, or nil. The room in the staging folder is

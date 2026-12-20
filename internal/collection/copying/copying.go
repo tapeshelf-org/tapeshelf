@@ -74,16 +74,17 @@ func (r Request) Spec() job.Spec {
 	return job.Spec{Kind: Name, Params: content}
 }
 
-// Kind implements job.Kind and job.Ender.
+// Kind implements job.Kind, job.Ender, job.Pairer and job.Chooser.
 type Kind struct {
 	*relay.Base
 	swept atomic.Bool // what earlier processes have left is deleted
 }
 
 var (
-	_ job.Kind   = (*Kind)(nil)
-	_ job.Ender  = (*Kind)(nil)
-	_ job.Pairer = (*Kind)(nil)
+	_ job.Kind    = (*Kind)(nil)
+	_ job.Ender   = (*Kind)(nil)
+	_ job.Pairer  = (*Kind)(nil)
+	_ job.Chooser = (*Kind)(nil)
 )
 
 // New returns the kind. Register it as Name.
@@ -121,17 +122,10 @@ func (k *Kind) Describe(ctx context.Context, raw json.RawMessage) (job.Descripti
 	if err != nil {
 		return job.Description{}, err
 	}
-	steps := []string{job.StepRead, job.StepFormat, job.StepWrite, job.StepVerify, job.StepFinalize}
-	if p.GoesOn {
-		steps = slices.Delete(steps, 1, 2)
-	}
-	if p.Pair != nil {
-		steps = steps[1:] // what is read is written at the same time
-	}
 	d := job.Description{
 		Title: fmt.Sprintf("Copy %d of %s", r.Copy, p.From.Name), Collection: p.From.Collection, Drive: p.Drive,
 		Tapes: []string{p.From.ID, p.To}, Access: job.ReadTape, Next: []string{p.From.ID},
-		Steps:   steps,
+		Steps:   p.steps(),
 		Pair:    p.Pair,
 		Total:   job.Amount{Bytes: sum.Bytes, Files: sum.Files},
 		Details: p,

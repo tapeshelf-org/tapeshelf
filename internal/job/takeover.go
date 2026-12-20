@@ -1,7 +1,9 @@
 package job
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -21,7 +23,8 @@ import (
 //     step is called again: the tape is in another drive, and the new one can need another one.
 //   - A question about a tape in the old drive is over, like after Skip.
 //   - One that has stopped because the old drive was gone too often goes on.
-//   - One for the old drive only, such as its test, is cancelled.
+//   - One that is about the old drive, such as its test, is cancelled. One that had only chosen it for a
+//     copy does not depend on it any more.
 //   - One that uses two drives gives back both if one of them is the old one.
 //   - Everything else stays: what is paused, a problem that has nothing to do with the drive,
 //     and a source that is tried again.
@@ -57,20 +60,42 @@ func (e *Engine) TakeOver(ctx context.Context, c drives.Change, also func(contex
 // more. It goes back to its place in the queue, and asks for its tape in the drive that gets it. Also
 // one that waits without a drive does that. Everything else stays: a job that has begun ends as it was
 // planned.
+//
+// A job that has chosen a drive for its copies chooses again, in every state: see Chooser. If it keeps
+// the drive although it is paused, it gives that back too. One that runs does it when its step ends.
 func (e *Engine) ChangeRoles(ctx context.Context, also func(context.Context, *gen.Queries) (committed func(), err error)) error {
 	err := e.change(ctx, func(c *change) error {
+		before := e.drives.List()
 		committed, err := also(ctx, c.q)
 		if err != nil {
 			return err
 		}
 		c.after(committed)
-		fleet, err := fleetOf(ctx, c.q, e.drives.List())
+		now := e.drives.List()
+		fleet, err := e.fleet(ctx, c.q, now)
 		if err != nil {
 			return err
 		}
 		for _, j := range c.jobs {
+			leaves, stays := false, false
+			if fleet.choiceChanged(j, before, now) {
+				var begun bool
+				if leaves, begun, err = c.chooseAgain(fleet, j); err != nil {
+					return err
+				}
+				stays = begun && j.Pair == nil
+			}
 			w := waitOf(j)
-			if State(j.State) != Waiting || !w.Reason.forTape() && !w.Otherwise.forTape() && w.Reason != ReasonDrive || fleet.stays(j) {
+			switch {
+			case State(j.State) != Waiting:
+				if leaves && j.HoldsDrive == 1 {
+					j.HoldsDrive = 0
+					if err := c.save(j); err != nil {
+						return err
+					}
+				}
+				continue
+			case !w.Reason.forTape() && !w.Otherwise.forTape() && w.Reason != ReasonDrive, !leaves && (stays || fleet.stays(j)):
 				continue
 			}
 			if err := c.log(j.ID, "The drives have other roles now, so the job looks for one that does what it needs."); err != nil {
@@ -87,6 +112,68 @@ func (e *Engine) ChangeRoles(ctx context.Context, also func(context.Context, *ge
 		e.Wake()
 	}
 	return err
+}
+
+// choiceChanged reports whether a job of a Chooser has to choose again after a change of roles: the
+// drive that it has chosen has another role now or may only read, the job can use two, or no drive may
+// run it. A job that runs does that when its step ends.
+func (f *fleet) choiceChanged(j *gen.Job, before, now []drives.Drive) bool {
+	if s := State(j.State); !f.chooses(j) || s == Running || s == Pausing {
+		return false
+	}
+	role := func(all []drives.Drive) drives.Role {
+		i := slices.IndexFunc(all, func(d drives.Drive) bool { return d.Serial == j.OnlyDrive })
+		if i < 0 {
+			return ""
+		}
+		return all[i].Role
+	}
+	return j.Pair != nil || j.OnlyDrive != "" && role(before) != role(now) || f.nobody(j)
+}
+
+// chooseAgain asks the kind of a job which drive it would choose now, and stores that. leaves means that
+// the drive which the job has is not the right one any more. If none is, the job keeps its choice, and
+// Job.Blocked says what would help. begun means that the job has begun to write, so nothing changes.
+func (c *change) chooseAgain(f *fleet, j *gen.Job) (leaves, begun bool, err error) {
+	kind, ok := c.kinds[j.Kind].(Chooser)
+	if !ok {
+		return false, false, nil
+	}
+	choice, err := kind.Choose(c.ctx, c.q, recordOf(j))
+	switch {
+	case errors.Is(err, ErrNoDrive):
+		if p := pairOf(j); p != nil && j.OnlyDrive == "" && f.pair(j) == nil {
+			j.OnlyDrive = cmp.Or(p.AloneIn, f.writer(p)) // nobody reads what nobody can write
+		}
+	case err != nil:
+		return false, false, fmt.Errorf("choose a drive for job %d: %w", j.ID, err)
+	case choice == nil:
+		return false, true, nil
+	default:
+		leaves = j.Pair != nil && choice.Pair == nil
+		j.OnlyDrive, j.Pair = choice.Drive, nil
+		if choice.Pair != nil {
+			j.Pair = new(encode(choice.Pair))
+		}
+		if j.StartedAt == nil && choice.Title != "" {
+			if err := c.q.SetJobTitle(c.ctx, gen.SetJobTitleParams{Title: choice.Title, ID: j.ID}); err != nil {
+				return false, false, fmt.Errorf("store the title of job %d: %w", j.ID, err)
+			}
+		}
+		if j.StartedAt == nil && choice.Steps != nil {
+			if err := c.addSteps(j.ID, 0, choice.Steps); err != nil {
+				return false, false, err
+			}
+		}
+	}
+	if own := f.find(j.Drive); own != nil {
+		if p := f.pair(j); p == nil {
+			leaves = leaves || !f.keeps(own, j)
+		} else if second := f.find(j.SecondDrive); second != nil {
+			leaves = !f.couple(p, own, second)
+		}
+	}
+	return leaves, false, c.save(j)
 }
 
 // MayTakeOver returns the error that TakeOver would return now.
@@ -118,6 +205,12 @@ func isFrom(c drives.Change, serial string) bool {
 }
 
 func (c *change) takeOver(j *gen.Job, to drives.Change, held *bool) error {
+	if _, ok := c.kinds[j.Kind].(Chooser); ok && isFrom(to, j.OnlyDrive) {
+		j.OnlyDrive = "" // the new one is the only one now
+		if err := c.save(j); err != nil {
+			return err
+		}
+	}
 	if isFrom(to, j.OnlyDrive) {
 		if err := c.log(j.ID, "Cancelled, because the drive %s gets no jobs any more.", j.OnlyDrive); err != nil {
 			return err

@@ -11,6 +11,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
 // Kind is one kind of job, such as writing a collection to tape. The engine
@@ -114,6 +115,31 @@ type Follower interface {
 	// Refuse is not called. If the job has nothing left to do, the error is ErrNothingLeft.
 	Follow(ctx context.Context, job Record) (Description, error)
 }
+
+// Chooser is an optional part of a Kind, for one that writes what is on other tapes and chooses a drive
+// for that when the job is added. Every job of such a kind needs a drive for copies, also while it
+// only reads: nothing is read that nobody could write.
+type Chooser interface {
+	// Choose chooses again, because the roles have changed. The result is nil if the job has begun to
+	// write: then it stays as it was planned. ErrNoDrive means that no drive can do it now. It is called
+	// in the transaction that changes the roles, so it reads only with q.
+	Choose(ctx context.Context, q *gen.Queries, job Record) (*Choice, error)
+	// Fits says whether a drive with a role can begin such a job alone, or write in it. It allows
+	// drives.Copies at least. A job that has begun goes on in every drive for copies.
+	Fits(role drives.Role) bool
+}
+
+// Choice is what Description says about the drives.
+type Choice struct {
+	Drive string
+	Pair  *Pair
+	// Title and Steps are for a job that has never started. Without them, it keeps its own.
+	Title string
+	Steps []string
+}
+
+// ErrNoDrive says that no drive can do a job. See Chooser.
+var ErrNoDrive = errors.New("no drive can do the job")
 
 // ErrNothingLeft says that a job has nothing left to do. See Follower.
 var ErrNothingLeft = errors.New("the job has nothing left to do")

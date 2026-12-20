@@ -59,13 +59,14 @@ func (r MoveRequest) Spec() job.Spec {
 	return job.Spec{Kind: MoveName, Params: content}
 }
 
-// Mover implements job.Kind, job.Ender and job.Pairer.
+// Mover implements job.Kind, job.Ender, job.Pairer and job.Chooser.
 type Mover struct{ *Kind }
 
 var (
-	_ job.Kind   = (*Mover)(nil)
-	_ job.Ender  = (*Mover)(nil)
-	_ job.Pairer = (*Mover)(nil)
+	_ job.Kind    = (*Mover)(nil)
+	_ job.Ender   = (*Mover)(nil)
+	_ job.Pairer  = (*Mover)(nil)
+	_ job.Chooser = (*Mover)(nil)
 )
 
 // NewMover returns the kind. Register it as MoveName.

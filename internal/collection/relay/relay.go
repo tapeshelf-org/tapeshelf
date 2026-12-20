@@ -472,14 +472,15 @@ func Needs(used int64) int64 { return used + min(used/10, 100e9) + 1e9 }
 
 // ChooseDrive returns the best drive that writes copies and can do what a job needs besides, or nil.
 // One that only finishes old tapes comes first, so that a copy stays on the same generation and the
-// other drive is free. One that is switched off counts only if there is no other. only means that some of the drives
-// cannot do it, or not as well, so that the job has to have this one.
+// other drive is free. One that is switched off counts only if there is no other. What is in a drive
+// at the moment does not matter, because the job can have it ejected. only means that some of the
+// drives cannot do it, or not as well, so that the job has to have this one.
 func (b *Base) ChooseDrive(can func(tape.Generation) bool) (best *drives.Drive, only bool) {
 	var able []drives.Drive
 	writers := 0
 	for _, gone := range []bool{false, true} {
 		for _, d := range b.Drives.List() {
-			if !d.Role.Allows(drives.Copies) || d.Refusal() != "" || (d.State == drives.StateGone) != gone {
+			if !d.Role.Allows(drives.Copies) || (d.State == drives.StateGone) != gone {
 				continue
 			}
 			if writers++; can(d.Generation) {
@@ -505,7 +506,8 @@ func (b *Base) ChooseDrive(can func(tape.Generation) bool) (best *drives.Drive, 
 	other := slices.ContainsFunc(able, func(d drives.Drive) bool {
 		return d.Generation != found.Generation || found.Role == drives.RoleFinishVolumes && d.Role != found.Role
 	})
-	return &found, len(able) < writers || other
+	// Without a word from the kind, a drive that begins no volumes gets no new tape.
+	return &found, len(able) < writers || other || found.Role == drives.RoleFinishVolumes
 }
 
 // writer returns the drive that a new tape would be for, if not that of the job: one that can write

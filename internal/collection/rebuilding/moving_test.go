@@ -2,6 +2,7 @@ package rebuilding
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -282,7 +283,7 @@ func (m *moving) serve(id int64, until func(*job.Job) bool) *job.Job {
 		case j.State == job.Waiting && w != nil && w.Reason == job.ReasonDecision && w.Otherwise == job.ReasonBlankTape:
 			m.bring(w.Otherwise, "", w.Drive)
 		case j.State == job.Waiting && w != nil:
-			m.bring(w.Reason, w.Tape, w.Drive)
+			m.bring(w.Reason, w.Tape, cmp.Or(w.Drive, j.Drive))
 			if w.Also != nil {
 				m.bring(w.Also.Reason, w.Also.Tape, w.Also.Drive)
 			}

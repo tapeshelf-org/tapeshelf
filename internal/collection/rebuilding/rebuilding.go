@@ -111,8 +111,9 @@ type Kind struct {
 }
 
 var (
-	_ job.Kind  = (*Kind)(nil)
-	_ job.Ender = (*Kind)(nil)
+	_ job.Kind    = (*Kind)(nil)
+	_ job.Ender   = (*Kind)(nil)
+	_ job.Chooser = (*Kind)(nil)
 )
 
 // New returns the kind. Register it as Name.

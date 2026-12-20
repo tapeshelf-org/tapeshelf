@@ -22,6 +22,7 @@ type fleet struct {
 	// tapes has the generation of every tape that was formatted, by its number. It is nil with
 	// one drive, because then there is nothing to choose.
 	tapes map[string]tape.Generation
+	kinds map[string]Kind // may be nil, if it does not matter which ones are a Chooser
 }
 
 // fleetOf reads what it needs in the transaction of the caller. Pass all drives.
@@ -39,6 +40,29 @@ func fleetOf(ctx context.Context, q *gen.Queries, all []drives.Drive) (*fleet, e
 		f.tapes[fmt.Sprintf("%s%0*d", r.Prefix, int(r.Digits), r.Number)] = tape.Generation(r.Generation)
 	}
 	return f, nil
+}
+
+// fleet is fleetOf with the kinds.
+func (e *Engine) fleet(ctx context.Context, q *gen.Queries, all []drives.Drive) (*fleet, error) {
+	f, err := fleetOf(ctx, q, all)
+	if err == nil {
+		f.kinds = e.kinds
+	}
+	return f, err
+}
+
+// chooses reports whether the kind of a job is a Chooser.
+func (f *fleet) chooses(j *gen.Job) bool {
+	_, ok := f.kinds[j.Kind].(Chooser)
+	return ok
+}
+
+// fits reports whether a drive can write what a job of a Chooser makes, as far as the role goes.
+func (f *fleet) fits(d *drives.Drive, j *gen.Job) bool {
+	if kind, ok := f.kinds[j.Kind].(Chooser); ok && j.StartedAt == nil {
+		return kind.Fits(d.Role)
+	}
+	return d.Role.Allows(drives.Copies)
 }
 
 // find returns a drive that gets jobs, or nil.
@@ -340,11 +364,11 @@ func (f *fleet) someAble(j *gen.Job) bool {
 func (f *fleet) allows(d *drives.Drive, j *gen.Job) bool {
 	if j.OnlyDrive != "" {
 		// The kind has chosen this drive for what it does, such as a copy in an old one.
-		return j.OnlyDrive == d.Serial && (Access(j.Access) == ReadTape || d.Role.Allows(drives.Copies))
+		return j.OnlyDrive == d.Serial && (Access(j.Access) == ReadTape && !f.chooses(j) || f.fits(d, j))
 	}
 	switch Access(j.Access) {
 	case ReadTape:
-		return d.Role.Allows(drives.Reading)
+		return d.Role.Allows(drives.Reading) && (!f.chooses(j) || slices.ContainsFunc(f.drives, func(d drives.Drive) bool { return f.fits(&d, j) }))
 	case WriteCopy:
 		return d.Role.Allows(drives.Copies)
 	case AppendToTape:
@@ -378,17 +402,50 @@ func (f *fleet) able(d *drives.Drive, j *gen.Job) bool {
 // is always among them.
 func (f *fleet) candidates(j *gen.Job) []string {
 	serials := []string{}
-	holds := func(d *drives.Drive) bool { return j.HoldsDrive == 1 && j.Drive == d.Serial }
-	p := f.pair(j)
-	if p != nil {
-		j = p.alone(j)
-	}
 	for i := range f.drives {
-		if d := &f.drives[i]; holds(d) || f.mayRun(d, j) || f.pairs(p, d) {
+		if d := &f.drives[i]; j.HoldsDrive == 1 && j.Drive == d.Serial || f.mayNext(d, j) {
 			serials = append(serials, d.Serial)
 		}
 	}
 	return serials
+}
+
+// mayNext reports whether a drive may run a job next, alone or with another one.
+func (f *fleet) mayNext(d *drives.Drive, j *gen.Job) bool {
+	p := f.pair(j)
+	if p != nil {
+		j = p.alone(j)
+	}
+	return f.mayRun(d, j) || f.pairs(p, d)
+}
+
+// nobody reports whether no drive may run a job next, whatever it has now.
+func (f *fleet) nobody(j *gen.Job) bool {
+	return !slices.ContainsFunc(f.drives, func(d drives.Drive) bool { return f.mayNext(&d, j) })
+}
+
+// blocked says why no drive runs a job that has none, and what would help. It is "" if one can, and for
+// a job that only waits for its turn.
+func (f *fleet) blocked(j *gen.Job) string {
+	if j.HoldsDrive == 1 {
+		return ""
+	}
+	only, nobody := f.find(j.OnlyDrive), f.nobody(j)
+	switch {
+	case !nobody && only != nil && only.State == drives.StateGone && f.chooses(j):
+		return fmt.Sprintf("This job is for the drive %s, which is not connected. Switch it on. If it does not come back, give it the role Read only in Settings › Drives, or use another drive instead.", only.Serial)
+	case !nobody:
+		return ""
+	case len(f.drives) == 0:
+		return "No drive gets jobs. Choose one in Settings › Drives."
+	case f.chooses(j) && !slices.ContainsFunc(f.drives, func(d drives.Drive) bool { return f.fits(&d, j) }):
+		return "No drive may write the new tape of this job. Give one another role in Settings › Drives."
+	case only != nil:
+		return fmt.Sprintf("Only the drive %s can do this job, and its role does not allow that. Give it another role in Settings › Drives.", only.Serial)
+	case Access(j.Access) == AppendToTape:
+		return "No drive may add to open volumes. Give one another role in Settings › Drives."
+	}
+	return "No drive may begin new volumes. Give one another role in Settings › Drives."
 }
 
 // pairs reports whether a drive is one of two that can do the job together. p may be nil.
@@ -452,7 +509,7 @@ func (f *fleet) asked(p *Pair, j *gen.Job) bool {
 // drive, or the one of now if the job has not begun to write.
 func (f *fleet) mustLeave(j *gen.Job) bool {
 	own := f.find(j.Drive)
-	if own == nil || len(f.drives) < 2 || j.OnlyDrive != "" || j.SecondDrive != "" {
+	if own == nil || len(f.drives) < 2 || j.OnlyDrive == own.Serial || j.SecondDrive != "" {
 		return false
 	}
 	before := *own

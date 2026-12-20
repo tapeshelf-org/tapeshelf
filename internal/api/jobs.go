@@ -24,7 +24,9 @@ type Job struct {
 	// SecondDrive only reads for the job, while Drive writes.
 	SecondDrive string `json:"second_drive"`
 	// Drives may run it next. It is null once the job has ended.
-	Drives      []string   `json:"drives"`
+	Drives []string `json:"drives"`
+	// Blocked says why no drive can run it now, or is empty.
+	Blocked     string     `json:"blocked"`
 	State       job.State  `json:"state"`
 	Wait        *JobWait   `json:"wait"`
 	Position    int        `json:"position"`
@@ -91,7 +93,7 @@ type JobLogLine struct {
 
 func toJob(j job.Job) Job {
 	result := Job{
-		ID: j.ID, Kind: j.Kind, Title: j.Title, Collection: j.Collection, Tapes: each(j.Tapes, same[string]), Drives: j.Drives, TapeIndex: j.TapeIndex, TapeCount: j.TapeCount,
+		ID: j.ID, Kind: j.Kind, Title: j.Title, Collection: j.Collection, Tapes: each(j.Tapes, same[string]), Drives: j.Drives, Blocked: j.Blocked, TapeIndex: j.TapeIndex, TapeCount: j.TapeCount,
 		Drive: j.Drive, SecondDrive: j.SecondDrive, State: j.State, Position: j.Position, AddedBy: j.AddedBy, Automatic: j.Automatic,
 		Steps: each(j.Steps, toJobStep), Problem: j.Problem, CreatedAt: j.CreatedAt.UTC(),
 		StartedAt: utc(j.StartedAt), FinishedAt: utc(j.FinishedAt), ScheduledAt: utc(j.ScheduledAt),

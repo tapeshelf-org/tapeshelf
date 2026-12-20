@@ -1245,7 +1245,9 @@ A job that waits for a tape and has written nothing follows the new roles at onc
 - If its drive still may do it, it keeps the drive and what it asks for. But if an open volume can get what it wanted a blank tape for, it asks for the tape of that volume.
 - The same goes for a job that was skipped or that waits without a drive, and for a copy that waits for tapes in two drives, if the two cannot do it together any more.
 - A copy or a rebuild stays in a drive that makes copies, also if that begins no new volumes. So a copy that waits for a blank LTO-5 tape goes on in the old drive, and moves only if that may only read from now on.
+- A copy, a rebuild and a move to a newer generation choose a drive when they are added, if only one can do them or does it better. When roles change, they choose again: another drive, or two together. Nothing is read for a new tape that no drive may write, so such a job waits in the queue until a role allows it.
 - A paused job follows when somebody resumes it, and one that is at work when its step ends, if it has not begun to write by then.
+- If no role allows a job, or if the only drive that it has chosen is not connected, the page Jobs says so next to the job, and what would help. A drive that is not connected changes nothing by itself, because tapeshelf cannot know whether it comes back. The role "Read only" for it, if another drive can make the copy, or "Use this drive instead" for another one is the answer.
 
 **Where somebody chooses.** Overview has a banner for a new drive, with the way to the plan of its generation, or to Settings › Drives if it is of no newer generation than the tapes. "It replaces the old drive" and "Later" are there too. Settings › Drives offers both choices, and says before the click which tapes the drive can write, read or not read. The menu with the roles is there as soon as a second drive has jobs, or if the only one has another role than "Write everything". Below the drives is what each role means, and each drive says which jobs in the queue it can run. Nothing stays unwritten without a word: the page warns if no drive begins new volumes, if an open tape gets nothing more although a drive here could write it, and if no drive may run a job in the queue.
 
@@ -1337,7 +1339,7 @@ What happens to a job, by its state at the click:
 | Has stopped for another reason, such as a power cut, a full tape or a failed write | The question stays. The answer is carried out with the new drive. |
 | Paused | Stays paused, and goes on with the new drive. |
 | Waits for files on the NAS | Goes on waiting and is tried again as before. |
-| Tests or cleans the old drive | Is cancelled. |
+| Tests or cleans the old drive, or checks tapes in it | Is cancelled. |
 
 **A tape that does not come out of the old drive.** Mark it as damaged or lost on its page. The job that waits for it goes on with another tape by itself, and writes there what is not on any other tape that counts. A restore reads the files from another copy, or says that there is none. If the tape comes out later, "lost" can be undone, and "damaged" by a check.
 

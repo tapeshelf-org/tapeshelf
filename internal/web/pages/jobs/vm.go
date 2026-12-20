@@ -385,7 +385,7 @@ func driveNote(j job.Job) string {
 		}
 		return copy.JobHoldsDrive
 	}
-	return copy.JobLeftDrive
+	return strings.TrimSpace(copy.JobLeftDrive + " " + j.Blocked)
 }
 
 func newStep(s job.Step, j job.Job) StepVM {
@@ -554,6 +554,9 @@ func newQueueRow(j job.Job, next coming, now time.Time) QueueRowVM {
 		}
 	default:
 		row.Actions = []ui.Action{remove}
+	}
+	if j.Blocked != "" {
+		caption = append(caption, j.Blocked)
 	}
 	row.Caption = strings.Join(caption, " · ")
 	return row

@@ -58,6 +58,9 @@ type Job struct {
 	// Drives are the serial numbers of the drives that may run the job next, for one that has
 	// not ended. It is empty if none may, so the job waits until somebody changes a role.
 	Drives []string
+	// Blocked says in a sentence why no drive can run the job now, and what would help. It is "" if one
+	// can, also when that one has other work.
+	Blocked string
 
 	// These five are not in the API.
 
@@ -377,7 +380,7 @@ func (e *Engine) toJobs(ctx context.Context, q *gen.Queries, all []drives.Drive,
 		})
 	}
 
-	fleet, err := fleetOf(ctx, q, all)
+	fleet, err := e.fleet(ctx, q, all)
 	if err != nil {
 		return nil, err
 	}
@@ -393,7 +396,7 @@ func (e *Engine) toJobs(ctx context.Context, q *gen.Queries, all []drives.Drive,
 		}
 		mustDecode(r.Tapes, &j.Tapes)
 		if !j.State.Finished() {
-			j.Drives = fleet.candidates(r)
+			j.Drives, j.Blocked = fleet.candidates(r), fleet.blocked(r)
 		}
 		done, total := Amount{r.DoneBytes, r.DoneFiles}, Amount{r.TotalBytes, r.TotalFiles}
 		if done != (Amount{}) || total != (Amount{}) {

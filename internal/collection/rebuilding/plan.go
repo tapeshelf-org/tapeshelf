@@ -2,6 +2,7 @@ package rebuilding
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
@@ -12,6 +13,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
 // Plan is what a rebuild would be at this moment.
@@ -90,28 +92,14 @@ func (k *Kind) plan(ctx context.Context, q *gen.Queries, number string) (*Plan, 
 		return refuse(p, "%s counts, and nothing is missing on it, so there is nothing to rebuild. Check it if you do not trust it.", t.ID)
 	}
 
-	// The job can do without the old tape, but not without one that gets files.
-	best, only := k.ChooseDrive(func(g tape.Generation) bool {
-		return g.Reads(t.Generation) && (!p.Adds || g.Writes(t.Generation))
-	})
-	if best == nil && !p.Adds {
-		best, only = k.ChooseDrive(func(tape.Generation) bool { return true })
+	best, drive, err := k.driveFor(ctx, q, tx, t, p.Adds)
+	if err != nil {
+		return nil, err
 	}
 	if best == nil {
 		return refuse(p, "No drive here can write the tape.")
 	}
-	if only {
-		p.Drive = best.Serial
-	}
-	if p.Adds {
-		by, err := k.givers(ctx, q, tx, t)
-		if err != nil {
-			return nil, err
-		}
-		if len(by) > 0 {
-			p.Drive = by[0].drive.Serial // nobody has to move that tape to another drive
-		}
-	}
+	p.Drive = drive
 	used := t.Usage.Used()
 	if p.Adds {
 		sum, err := files.SumMissing(t.Row, catalog.MissingWanted)
@@ -141,6 +129,65 @@ func (k *Kind) plan(ctx context.Context, q *gen.Queries, number string) (*Plan, 
 	}
 	p.HasRoom = p.Free >= p.Needed
 	return p, nil
+}
+
+// driveFor chooses the drive for a job about a tape. best is nil if none can do it, and only is the
+// serial number if it has to be that one.
+func (k *Kind) driveFor(ctx context.Context, q *gen.Queries, tx *library.Tx, t library.Tape, adds bool) (best *drives.Drive, only string, err error) {
+	// The job can do without the old tape, but not without one that gets files.
+	best, must := k.ChooseDrive(func(g tape.Generation) bool {
+		return g.Reads(t.Generation) && (!adds || g.Writes(t.Generation))
+	})
+	if best == nil && !adds {
+		best, must = k.ChooseDrive(func(tape.Generation) bool { return true })
+	}
+	if best == nil {
+		return nil, "", nil
+	}
+	if must {
+		only = best.Serial
+	}
+	if adds {
+		by, err := k.givers(ctx, q, tx, t)
+		if err != nil {
+			return nil, "", err
+		}
+		if len(by) > 0 {
+			only = by[0].drive.Serial // nobody has to move that tape to another drive
+		}
+	}
+	return best, only, nil
+}
+
+// Fits implements job.Chooser.
+func (k *Kind) Fits(role drives.Role) bool { return role.Allows(drives.Copies) }
+
+// Choose implements job.Chooser.
+func (k *Kind) Choose(ctx context.Context, q *gen.Queries, j job.Record) (*job.Choice, error) {
+	var r Request
+	var c checkpoint
+	if err := errors.Join(j.Params(&r), j.Load(&c)); err != nil {
+		return nil, err
+	}
+	if r.Adds && c.Session != nil || !r.Adds && c.Cartridge != "" {
+		return nil, nil
+	}
+	tx, err := k.Library.In(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	t, err := tx.Tape(r.Tape)
+	if err != nil {
+		return nil, nil // its collection is gone
+	}
+	best, only, err := k.driveFor(ctx, q, tx, t, r.Adds)
+	if err != nil {
+		return nil, err
+	}
+	if best == nil || !r.Adds && t.Usage.Used() > k.RoomOn(best.Generation) {
+		return nil, job.ErrNoDrive
+	}
+	return &job.Choice{Drive: only}, nil
 }
 
 // NoRoom returns why the staging folder cannot take the files, or nil. Another job can have files

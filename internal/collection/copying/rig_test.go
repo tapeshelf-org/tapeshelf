@@ -145,6 +145,8 @@ type rig struct {
 	second *guard
 	other  *fake.Drive // in it
 	inside *fake.Tape
+	// sees means that the server knows what is in a drive that is alone. It always does with two.
+	sees bool
 	// generation is that of the drive and of the blank tapes.
 	generation tape.Generation
 	originals  []*fake.Tape
@@ -171,6 +173,7 @@ type server struct {
 		job.Drives
 		blanktape.Drives
 		Set(...tape.Drive)
+		SetRole(string, drives.Role)
 	}
 	stop func()
 }
@@ -229,7 +232,7 @@ func (r *rig) start(st *store.Store) {
 	current, err := settings.Open(ctx, cfg, st)
 	r.must(err)
 	s := &server{store: st, bus: bus, catalog: catalog.New(st), library: library.New(st, bus, current), drives: &jobtest.Drives{}}
-	if r.second != nil {
+	if r.second != nil || r.sees {
 		s.drives = seeing{&jobtest.Drives{}, s.library}
 	}
 	setuptest.Done(r.t, st, bus)

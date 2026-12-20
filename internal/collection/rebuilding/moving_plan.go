@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -194,7 +195,7 @@ func isComplete(tx *library.Tx, t library.Tape) (bool, error) {
 // moves says whether a drive can write the tapes to which a collection moves. A role that only finishes
 // old volumes does not. What is inside now does not matter, because the job can have it ejected.
 func moves(d drives.Drive) bool {
-	return d.State != drives.StateGone && d.Role.Allows(drives.Copies) && d.Role.Allows(drives.NewVolumes)
+	return d.State != drives.StateGone && (*Mover)(nil).Fits(d.Role)
 }
 
 // newest is the generation to which a collection moves: that of the newest connected drive which begins
@@ -281,10 +282,11 @@ func (k *Mover) Describe(ctx context.Context, raw json.RawMessage) (job.Descript
 	for i, t := range to.Tapes {
 		old[i] = t.ID
 	}
-	d := job.Description{
-		Title: fmt.Sprintf("Move %s to %s", p.Collection, p.Generation.Printed()), Collection: r.Collection, Drive: p.alone,
-		Tapes: append(old, p.first), Access: job.ReadTape, Next: []string{old[0]}, Pair: p.Pair, Total: p.Total, Details: p,
-		Steps: []string{job.StepRead, job.StepFormat, job.StepWrite, job.StepVerify, job.StepFinalize},
+	choice := p.choice()
+	return job.Description{
+		Title: choice.Title, Collection: r.Collection, Drive: choice.Drive,
+		Tapes: append(old, p.first), Access: job.ReadTape, Next: []string{old[0]}, Pair: choice.Pair, Total: p.Total, Details: p,
+		Steps: choice.Steps,
 		Refuse: func(unfinished []job.Job) error {
 			for _, j := range unfinished {
 				if relay.HasFiles(j) {
@@ -311,11 +313,71 @@ func (k *Mover) Describe(ctx context.Context, raw json.RawMessage) (job.Descript
 			})
 			return tapes, committed, err
 		},
+	}, nil
+}
+
+// choice is the part of Describe that depends on the drives.
+func (p *MovePlan) choice() *job.Choice {
+	c := &job.Choice{
+		Title: fmt.Sprintf("Move %s to %s", p.Collection, p.Generation.Printed()), Drive: p.alone, Pair: p.Pair,
+		Steps: []string{job.StepRead, job.StepFormat, job.StepWrite, job.StepVerify, job.StepFinalize},
 	}
 	if p.Pair != nil {
-		d.Drive, d.Steps = "", d.Steps[1:] // what is read is written at the same time
+		c.Drive, c.Steps = "", c.Steps[1:] // what is read is written at the same time
 	}
-	return d, nil
+	return c
+}
+
+// Fits implements job.Chooser.
+func (k *Mover) Fits(role drives.Role) bool {
+	return role.Allows(drives.Copies) && role.Allows(drives.NewVolumes)
+}
+
+// Choose implements job.Chooser. Before the job has begun, it can also be another generation to which
+// the collection moves, because the job plans everything again then.
+func (k *Mover) Choose(ctx context.Context, q *gen.Queries, j job.Record) (*job.Choice, error) {
+	var r MoveRequest
+	var c checkpoint
+	if err := errors.Join(j.Params(&r), j.Load(&c)); err != nil {
+		return nil, err
+	}
+	if c.Move == nil {
+		p, err := k.planMove(ctx, q, r.Collection)
+		if err != nil {
+			return nil, err
+		}
+		if p.refused != nil {
+			return nil, job.ErrNoDrive
+		}
+		return p.choice(), nil
+	}
+	if c.Cartridge != "" || c.Move.At > 0 {
+		return nil, nil
+	}
+	tx, err := k.Library.In(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	m := c.Move
+	p := &job.Pair{Reads: m.now().from().Tape, Least: m.Generation}
+	alone, both := true, m.Both
+	for _, to := range m.Tapes {
+		for _, f := range to.From {
+			old, err := tx.Tape(f.Tape)
+			if err != nil {
+				return nil, err
+			}
+			p.AloneIn = k.aloneFor(m.Generation, old.Generation)
+			alone, both = alone && p.AloneIn != "", both && k.coupled(m.Generation, old.Generation)
+		}
+	}
+	switch {
+	case both:
+		return &job.Choice{Pair: p}, nil
+	case alone:
+		return &job.Choice{Drive: p.AloneIn}, nil
+	}
+	return nil, job.ErrNoDrive
 }
 
 func alreadyMoves(id int64) error {

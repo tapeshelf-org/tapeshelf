@@ -480,7 +480,7 @@ A kind whose jobs do what there is to do when they begin, and not what there was
 | `job.WriteNewTape`, for jobs that write only to tapes that they format | `all`, `new_volumes` |
 | `job.AppendToTape` | `all`, `finish_volumes`, and `new_volumes` for a tape that no drive with the other two can write |
 
-With several drives, the generation of the tapes counts too: `Description.Tapes`, or `Description.Next` if the job begins with only some of them. A job with a `Description.Drive` gets that one, whatever its tapes are, and a drive that only reads never gets one that writes.
+With several drives, the generation of the tapes counts too: `Description.Tapes`, or `Description.Next` if the job begins with only some of them. A job with a `Description.Drive` gets that one, whatever its tapes are, and a drive that only reads never gets one that writes. If the job is not about that drive, but has only chosen it, the kind implements `job.Chooser`, as `copying` and `rebuilding` do. Then the engine asks again when the roles change, and another drive can take over the job. `Job.Blocked` says why no drive can run a job.
 
 **A job can use two drives at once**, one that writes (`run.Drive()`) and one that only reads (`run.Second()`). `docs/product.md`, "A copy with two drives", has the rules, and `internal/job/pair.go` how they are kept. The kind implements `job.Pairer` and says with `run.SetPair` what the two are for, before it ends the step after which it needs them.
 
