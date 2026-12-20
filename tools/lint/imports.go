@@ -50,6 +50,7 @@ var groups = map[string]string{
 	"internal/web/demo":         "demo",
 	"internal/lab":              "lab",
 	"internal/server":           "server",
+	"internal/buffer":           "domain",
 	"internal/catalog":          "domain",
 	"internal/collection":       "domain",
 	"internal/filemeta":         "domain",

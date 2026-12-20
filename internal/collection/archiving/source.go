@@ -6,9 +6,11 @@ import (
 	"io/fs"
 	"math"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/buffer"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
@@ -127,18 +129,41 @@ func (w *work) missing(ctx context.Context) (gone, error) {
 	return empty, nil
 }
 
+// placeOf returns where a file or a folder is, or nil.
+func placeOf(places []storage.Place, file string) (at *storage.Place) {
+	for i, p := range places {
+		if within(file, p.Path) && (at == nil || len(p.Path) > len(at.Path)) {
+			at = &places[i]
+		}
+	}
+	return at
+}
+
+// origins returns a function that says for a file which mount it comes from, as the user knows
+// it, and whether it goes through the staging folder whatever its speed is. always has the
+// folders for which that is so.
+func (w *work) origins(ctx context.Context, always []string) (func(file string) (from string, stage bool), error) {
+	places, none := w.places(ctx)
+	if err := ctx.Err(); none.is() && err != nil {
+		return nil, err
+	}
+	return func(file string) (string, bool) {
+		from := w.StorageDir
+		if at := placeOf(places, file); at != nil {
+			from = path.Join(from, at.Path)
+		}
+		full := path.Join(w.StorageDir, file)
+		return from, slices.ContainsFunc(always, func(folder string) bool { return buffer.Within(full, folder) })
+	}, nil
+}
+
 // emptied says that a folder has nothing in it any more.
 func (w *work) emptied(ctx context.Context, folder string) (gone, error) {
 	places, none := w.places(ctx)
 	if none.is() {
 		return none, ctx.Err()
 	}
-	var at *storage.Place
-	for i, p := range places {
-		if within(folder, p.Path) && (at == nil || len(p.Path) > len(at.Path)) {
-			at = &places[i]
-		}
-	}
+	at := placeOf(places, folder)
 	shown := path.Join(w.StorageDir, folder)
 	if at == nil {
 		return gone{shown, "The folder " + shown + " is not there. Look whether its share is mounted."}, nil

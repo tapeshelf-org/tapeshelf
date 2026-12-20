@@ -46,8 +46,6 @@ type flow struct {
 	// reader any more.
 	left bool
 
-	pauses int
-
 	unwatch                func() bool // stops to wait for the context
 	readerGone, hasherGone chan struct{}
 }
@@ -217,7 +215,7 @@ func (f *flow) wake() {
 func (f *flow) stats() Stats {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return Stats{Buffer: int64(f.max) * int64(f.o.Block), Pauses: f.pauses}
+	return Stats{Buffer: int64(f.max) * int64(f.o.Block)}
 }
 
 // The methods below are for the reader.
@@ -517,12 +515,6 @@ func (f *flow) refuse(i *item) {
 	defer f.mu.Unlock()
 	f.drop(i)
 	f.changed.Broadcast()
-}
-
-func (f *flow) paused() {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.pauses++
 }
 
 // toStaging returns the file that is copied to staging now, or "".

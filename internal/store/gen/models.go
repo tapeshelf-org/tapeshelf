@@ -21,6 +21,12 @@ type BlankTape struct {
 	Count int64
 }
 
+type BufferAnswer struct {
+	Source string
+	Answer string
+	At     int64
+}
+
 type CatalogBackup struct {
 	ID       int64
 	Owner    string
@@ -284,6 +290,30 @@ type Job struct {
 	ItemsFixed  int64
 	TapeIndex   int64
 	TapeCount   int64
+}
+
+type JobFlow struct {
+	Job        int64
+	Source     string
+	At         int64
+	Generation int64
+	Capacity   int64
+	Disk       string
+	Bytes      int64
+	Staged     int64
+	Refused    int64
+	Obstacle   string
+	Largest    int64
+	Took       int64
+	Stops      int64
+	Idle       int64
+	Refills    int64
+	Cramped    int64
+	Filling    int64
+	Read       int64
+	ReadTime   int64
+	Spooled    int64
+	SpoolTime  int64
 }
 
 type JobItem struct {

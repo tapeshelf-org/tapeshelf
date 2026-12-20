@@ -207,6 +207,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/tape/selftest` | the job kind `drive_test`; its package comment says when it may erase a tape |
 | `internal/tape/tapetest` | the conformance suite that every implementation of `Drive` must pass |
 | `internal/lab` | `tapeshelf lab`: the measurements on real hardware of `docs/hardware-runs.md`. A prototype that will be deleted; nothing else uses it |
+| `internal/buffer` | whether the tape keeps running while files are written, kept for each job and source, and what a buffer in the staging folder would change. `advice.go` is the only place that decides when the tape stops too often. See "Write files to a tape" |
 | `internal/catalog` | collections, folders, items, files with their versions, and where each is on tape; the lists of files and the search. `catalogtest/` fills a catalog with realistic files. See "Catalog" and "Lists and search" |
 | `internal/catalog/backup` | the backups of the catalog, every night and on request, and the same export for a tape. Its package comment says what is in one and how it deals with a share that is gone. See "Backups of the catalog" |
 | `internal/schedule` | runs something every day at the same time, also after a night when the server was off, and the date that is some months after another one |
@@ -396,6 +397,7 @@ stats, err := p.Write(ctx, volume, files, o, func(r pipeline.Result) error {
 - `files` is an `iter.Seq[pipeline.File]`. It is read ahead on another goroutine, so it must not depend on results. `pipeline.Disk` is a file under `/storage` or a part of one, and `pack.Pack` is a pack; see "Packs".
 - A file is on the volume only if it has a `Result` without an error, never in part. Its name is free otherwise, so pass it to `Write` again.
 - `Write` also ends with `pipeline.ErrStopped`, with the error of the context, or with a `*pipeline.TapeError`, in which `errors.Is` finds `tape.ErrNoSpace` or `tape.ErrDriveGone`.
+- **Whoever writes a tape counts how steadily the files come.** Set `Options.Meter` and `File.From`, and give `Meter.Take()` to `buffer.Records.Keep` after each sync and at the end, also after an error. `pipeline.Flow` says what each number means; a wait that is meant, such as a sync, is no stop. An error there never fails a job.
 - `Read` is `Verify` with a writer for each file, for a restore. What the writer got counts only when `done` has no error. A slow disk stops the tape seldom: it goes on when half of the buffer is free.
 - `Verify` compares files with `r.Expected()`. Call `Sync` and `Unmount` and mount the volume again before it. Otherwise the content can come from a buffer instead of the tape.
 

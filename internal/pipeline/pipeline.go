@@ -133,6 +133,14 @@ type Options struct {
 	// may exceed it. Default: 100 GB.
 	StagingLimit int64
 
+	// Slowest is the speed below which the drive cannot write the tape, in bytes per
+	// second, and DriveMemory how much the drive itself can hold. With them, Flow.Stops
+	// has the stops for a source that is always too slow, and the staging folder is too
+	// slow only if it is slower than that. 0 means that they are not known.
+	Slowest, DriveMemory int64
+	// Meter is told how steadily the data came. It may be nil.
+	Meter *Meter
+
 	// Stop is asked between two files and while the tape waits for data. When it
 	// returns true, Write ends. A job passes run.PauseRequested.
 	Stop func() bool
@@ -155,7 +163,8 @@ func Configured(s config.WritingSettings, staging string, g tape.Generation) Opt
 	return Options{
 		Buffer:     int64(s.BufferMB.Value) * 1e6,
 		StageBelow: s.StageBelow(g.Slowest()),
-		Staging:    staging,
+		Staging:    staging, StagingLimit: int64(s.StagingGB.Value) * 1e9,
+		Slowest: g.Slowest(), DriveMemory: g.Memory(),
 	}
 }
 
@@ -175,7 +184,7 @@ func (o Options) withDefaults() (Options, error) {
 	if o.Block < 0 || o.Buffer < 2*int64(o.Block) {
 		return o, fmt.Errorf("a buffer of %d bytes must have at least two blocks of %d bytes", o.Buffer, o.Block)
 	}
-	if o.StallAfter < 0 || o.StageBelow < 0 || o.StagingLimit < 0 {
+	if min(int64(o.StallAfter), o.StageBelow, o.StagingLimit, o.Slowest, o.DriveMemory) < 0 {
 		return o, errors.New("a limit of the pipeline is negative")
 	}
 	return o, nil
@@ -206,15 +215,19 @@ const (
 type Stats struct {
 	// Buffer is the limit for the memory that was in effect.
 	Buffer int64
-	// Pauses is how often the tape had no data for longer than a second after the
-	// first file began. Copying to staging counts too.
-	Pauses int
+	// Stops and Refills are those of Flow, for all sources together.
+	Stops, Refills int
 }
 
 // File is a file to write.
 type File struct {
 	Name   string // path on the volume
 	Source Source
+	// From is the name of the source for Options.Meter, such as the path of a mount.
+	From string
+	// Stage sends the file through the staging folder however fast its source is, for one that
+	// is fast enough but has gaps.
+	Stage bool
 }
 
 // Result is what came of one file. Without an error the file is on the volume,
@@ -231,7 +244,8 @@ type Result struct {
 	Lost int64
 	// Staged says that the file went through the staging folder.
 	Staged bool
-	// NotStaged is the reason why a file from a slow source did not.
+	// NotStaged is the reason why a file from a slow source did not. Flow.Obstacle has it
+	// in one word.
 	NotStaged error
 }
 
@@ -283,9 +297,12 @@ func (p *Pipeline) Write(ctx context.Context, v tape.Volume, files iter.Seq[File
 	f.start(ctx, func() { newReader(f).run(files) })
 	defer f.stop(patience)
 	w := &writer{f: f, ctx: ctx, volume: v, done: done}
+	w.supply = supply{slowest: float64(f.o.Slowest), memory: float64(f.o.DriveMemory)}
 	w.prime = true
 	err = w.run()
-	return f.stats(), err
+	stats := f.stats()
+	stats.Stops, stats.Refills = w.stops, w.refills
+	return stats, err
 }
 
 // patience is how long Write waits for a read when it ends early. Most return

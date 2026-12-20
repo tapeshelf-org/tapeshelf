@@ -60,6 +60,22 @@ func (g Generation) Native() (capacity, bytesPerSecond int64) {
 // that it is enough for every drive.
 func (g Generation) Slowest() int64 { return native[g].slowest }
 
+// Memory returns how much a drive can hold before it is on the tape, in bytes, or 0 for a
+// generation that is not known here. It covers a short time without data: two seconds at full
+// speed with LTO-5. Full-height drives of some makers have twice as much. Provisional until the
+// hardware runs; see the issue tapeshelf-ebk.6.
+func (g Generation) Memory() int64 {
+	switch {
+	case native[g].capacity == 0:
+		return 0
+	case g == 5:
+		return 256e6
+	case g == 6:
+		return 512e6
+	}
+	return 1e9
+}
+
 // native is from these data sheets:
 //
 //	[HPE]     HPE StoreEver LTO Ultrium Tape Drives, QuickSpecs, 2020: LTO-5 to LTO-8, half

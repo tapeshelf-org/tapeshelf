@@ -22,8 +22,8 @@ type spool struct {
 
 const (
 	spoolPattern = "tapeshelf-write-*.tmp"
-	// stagingReserve stays free, for the other programs that use the disk.
-	stagingReserve = 1e9
+	// StagingReserve stays free, for the other programs that use the disk.
+	StagingReserve = 1e9
 )
 
 func (p *Pipeline) newSpool(dir string) (*spool, error) {
@@ -88,5 +88,5 @@ func freeSpace(f *os.File) (int64, error) {
 	if err := unix.Fstatfs(int(f.Fd()), &s); err != nil {
 		return 0, err
 	}
-	return max(0, int64(s.Bavail)*int64(s.Bsize)-stagingReserve), nil
+	return max(0, int64(s.Bavail)*int64(s.Bsize)-StagingReserve), nil
 }

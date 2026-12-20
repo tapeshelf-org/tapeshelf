@@ -400,8 +400,8 @@ func TestPriming(t *testing.T) {
 			if d := first - tt.first; d < 0 || d > 2*time.Second+50*time.Millisecond {
 				t.Errorf("the first write was after %v, want %v", first, tt.first)
 			}
-			if stats.Pauses != tt.pauses {
-				t.Errorf("%d pauses, want %d", stats.Pauses, tt.pauses)
+			if stats.Stops != tt.pauses {
+				t.Errorf("%d stops, want %d", stats.Stops, tt.pauses)
 			}
 			if got := r.volume.longest(); got > tt.longest+tt.longest/50 || got < tt.longest*9/10 {
 				t.Errorf("the longest time without data was %v, want %v", got, tt.longest)
@@ -936,7 +936,7 @@ func TestPanicOfASource(t *testing.T) {
 }
 
 func TestOptions(t *testing.T) {
-	for _, o := range []Options{{Buffer: 10, Block: 6}, {Block: -1}, {StallAfter: -1}, {StageBelow: -1}, {StagingLimit: -1}} {
+	for _, o := range []Options{{Buffer: 10, Block: 6}, {Block: -1}, {StallAfter: -1}, {StageBelow: -1}, {StagingLimit: -1}, {Slowest: -1}, {DriveMemory: -1}} {
 		if _, err := New().Write(t.Context(), nil, nil, o, nil); err == nil {
 			t.Errorf("%+v is accepted", o)
 		}

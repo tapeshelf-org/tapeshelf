@@ -77,7 +77,7 @@ func BenchmarkVerify(b *testing.B) {
 	const size = 4e9
 	p := New()
 	var expected Expected
-	_, err := p.Write(b.Context(), nowhere{}, slices.Values([]File{{"a", zeros{size}}}), Options{}, func(r Result) error {
+	_, err := p.Write(b.Context(), nowhere{}, slices.Values([]File{{Name: "a", Source: zeros{size}}}), Options{}, func(r Result) error {
 		expected = r.Expected()
 		return r.Err
 	})
@@ -99,7 +99,7 @@ func BenchmarkVerify(b *testing.B) {
 func TestAllocations(t *testing.T) {
 	p := New()
 	const size = 100e6
-	files := slices.Values([]File{{"a", zeros{size}}, {"b", zeros{size}}})
+	files := slices.Values([]File{{Name: "a", Source: zeros{size}}, {Name: "b", Source: zeros{size}}})
 	allocations := testing.AllocsPerRun(1, func() {
 		if _, err := p.Write(t.Context(), nowhere{}, files, Options{Buffer: 20e6}, func(r Result) error { return r.Err }); err != nil {
 			t.Error(err)

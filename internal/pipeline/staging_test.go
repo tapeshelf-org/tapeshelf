@@ -73,8 +73,8 @@ func TestSlowSourcesGoThroughStaging(t *testing.T) {
 			if tt.staged && r.volume.longest() > time.Millisecond {
 				t.Errorf("the tape waited for %v, but everything was in staging", r.volume.longest())
 			}
-			if tt.staged && stats.Pauses != 0 {
-				t.Errorf("%d pauses", stats.Pauses)
+			if tt.staged && stats.Stops+stats.Refills != 0 {
+				t.Errorf("%+v", stats)
 			}
 			r.check()
 			r.empty(o.Staging)
@@ -152,8 +152,8 @@ func TestStagingBatches(t *testing.T) {
 		r.ok(err)
 		// The batches are 40+40, 40+40, 150 and 10+0. The last one takes only half a
 		// second to copy.
-		if stats.Pauses != 2 {
-			t.Errorf("%d pauses, want 2", stats.Pauses)
+		if stats.Refills != 2 || stats.Stops != 0 {
+			t.Errorf("%+v, want 2 refills", stats)
 		}
 		if most != 150*kB {
 			t.Errorf("%d bytes were in staging, want the largest file", most)

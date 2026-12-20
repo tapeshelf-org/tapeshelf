@@ -101,6 +101,7 @@ The other fields of `POST /jobs` are the parameters of the kind, which checks th
 | `trip.updated` | `Trip` (somebody has changed or packed it, or a tape on it has arrived; not for a proposal, which changes with its tapes) |
 | `catalog.backed_up` | `CatalogStatus` (a backup has ended, also one that failed) |
 | `setup.updated` | `SetupState` (also after a change of the plan) |
+| `buffer.updated` | `Buffer`, as in `GET /storage/buffer` (a tape has waited for data, told with the next sync, or somebody has answered the question about a buffer) |
 
 Two more events are not about a resource. Their data are `{}`:
 
@@ -421,7 +422,7 @@ type Settings struct {
     Checks    struct{ EveryMonths Setting[int] }
     Scan      struct{ At Setting[string] } // "03:00" | "off"
     Drives    struct{ EjectAfterMinutes Setting[int] } // 0: a tape stays in the drive until somebody ejects it; or 5 to 1440
-    Writing   struct{ BufferMB, StageBelowMBps, SyncEveryGB Setting[int] } // buffer_mb, stage_below_mb_s (-1: the lowest speed at which a drive writes the tape), sync_every_gb
+    Writing   struct{ BufferMB, StageBelowMBps, StagingGB, SyncEveryGB Setting[int]; StageAlways Setting[[]string] } // buffer_mb, stage_below_mb_s (-1: the lowest speed at which a drive writes the tape), staging_gb, sync_every_gb, stage_always: ["/storage/movies"]
     Web       struct{ BaseURL Setting[string] } // base_url, "https://tapes.example.org"
 }
 type NotificationSettings struct {
@@ -445,6 +446,30 @@ type PlanPreview struct {
     // Each is null if it is not known.
     Files, Bytes, WaitingBytes, Items, MarkedItems, LargestItemBytes, PackedFiles, Packs, TapesNeeded *int64
     TapeGeneration *string // "lto5"
+}
+type Buffer struct {
+    Folder struct{ Path, State string; OwnMount bool; Kind, Filesystem string; FreeBytes int64 } // State: available|missing|read_only|unreachable
+    SizeBytes, StageBelowBytesPerSecond int64; StageAlways []string                             // from the settings
+    Sources []BufferSource
+}
+type BufferSource struct {
+    Path string; BytesPerSecond *int64
+    State string       // unknown|steady|buffered|stops|expected
+    Reason *string     // no_folder|unusable|too_small|same_disk|slow_disk|switched_off|gaps|found_late
+    Remedies []string  // mount_folder|repair_folder|other_disk|make_room|raise_size|stage_below|stage_source
+    Ask bool; Answer *struct{ Answer string; At time.Time } // not_now|never
+    Proposal *BufferProposal; Last, Before *JobFlow
+}
+type BufferProposal struct {
+    TapeGeneration string; TapeBytes int64; SizeBytes, RoomBytes *int64; DiskBytesPerSecond int64
+    Without, With struct{ Stops int; Seconds *int64 } // for a full tape
+    Measured, Worth bool
+}
+type JobFlow struct {
+    Job int64; Source string; At time.Time; TapeGeneration string; TapeBytes int64
+    Bytes, StagedBytes, NotStagedBytes int64; Obstacle *string // no_folder|no_room|same_disk|slow_disk|unusable|found_late
+    Seconds int64; Stops int; StopsPerHour *float64; IdleSeconds int64; Refills int; RefillSeconds int64
+    BytesPerSecond, DiskBytesPerSecond *int64; NeededBytesPerSecond int64
 }
 type Plan struct {
     Order []PlanRow; Later []string; Suggested bool; Version string
@@ -470,6 +495,8 @@ Scope: R = read, Q = queue, M = manage, A = admin. Of two, the first is for GET 
 | POST `/drives/{id}/test` | drive self-test | → Job | A | SetupDrive · Run test |
 | GET `/storage/mounts` | mounts, kind, speed | → `[]Mount` | R | SetupStorage |
 | POST `/storage/mounts/check` | re-probe mounts | → `202` `[]Mount` | A | SetupStorage · Check again |
+| GET `/storage/buffer` | which sources stop the tape, why, and what a buffer would change | → `Buffer` | R | SetupStorage, JobsSimple |
+| POST `/storage/buffer/answer` | do not ask about a source: `not_now` for 30 days, `never`, or `null` to forget the answer | `{source, answer}` → `Buffer` | M | JobsSimple · Not now, Never ask again |
 | GET `/storage/tree?path=` | browse `/storage` | → `[]TreeNode` | R | SetupAddFolder |
 | GET `/scan`, POST `/scan` | scan status; start a scan | `{include_cloud}` → `202` `ScanStatus` | R / Q | SetupSources · Rescan, Scan now |
 | POST `/scan/cancel` | end the scan that runs | → `202` `ScanStatus` | Q | SetupSources · Stop the scan |
@@ -514,6 +541,14 @@ In `PUT /plan`, `order` and `later` together have every collection of the plan o
 `PUT /plan` without `/api/v1` takes the form of the page. It has `version`, the field `item` for each collection, in the order in which they are shown, and `later` for each one that is ticked. An arrow also sends `move`, such as `up:ps5`. The order is the items that are not ticked, after the move. Every other collection of the plan is for later, because dragging sends only the list of the order.
 
 `POST /storage/mounts/check` answers at once with the mounts as they are, and then measures how fast each one can be read, one after the other. There is no Job, because a job belongs to a drive. Every change sends `setup.updated`; without the event stream, ask for `GET /storage/mounts` again until no `speed.state` is `waiting` or `measuring`. A second request starts nothing twice. While a job other than a drive test runs, the answer is `409 conflict` with `details.job`.
+
+`GET /storage/buffer` is for a script as much as for the pages; `docs/product.md`, "A buffer for slow sources", has the rules:
+
+- **`sources`** has an entry for every mount. Only one with `ask` needs a question. `reason` says why the tape stops, and `remedies` what to do, in this order. `raise_size`, `stage_below` and `stage_source` are settings, so `PATCH /settings` does them. The others need a change on the host.
+- **A source with the state `stops` and no `remedies`** waits for its next job. If the state is then `buffered` or `steady`, `before` has the job in which the tape stopped too often, so both can be compared.
+- **`POST /storage/buffer/answer`** for a source that is not in the list is `not_found`.
+
+`GET /jobs/{id}/flow` has the numbers of one job, for every job that writes files to a tape. They are stored with each sync, so they may be some minutes old while it runs.
 
 A suggestion has the action `create`, `add`, `leave_out` or `none`, and only one that can be accepted has an `id`. The `id` stands for the name, the folders and the settings. If one of them would be another one now, accepting it is `409 conflict`, and nothing is created. Undo is `409 conflict` as soon as the collection has a tape or a job, or somebody has changed it. `docs/product.md`, "Suggestions", has the rules.
 
@@ -795,6 +830,7 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 | GET `/jobs?state=&cursor=` | running, queue, history; `state` is one or more states, separated by commas | → page of `Job` | R | JobsSimple |
 | GET `/jobs/{id}` | detail | → `Job` | R | Details, Open job |
 | GET `/jobs/{id}/log` | the newest 500 log lines, the oldest first | → `[]{at, text}` | R | Details, Open job |
+| GET `/jobs/{id}/flow` | how often the tape has waited for each source | → `[]JobFlow` | R | Details |
 | POST `/jobs` | create any job; `?dry_run=true` for a restore says what it needs | `{kind, …}` → `Job`, or `RestorePlan` | Q | Restore · add to queue; Snapshots · Restore |
 | POST `/jobs/{id}/pause`, POST `/jobs/{id}/resume` | pause after the current file | → Job | Q | Pause after this file |
 | POST `/jobs/{id}/cancel` | cancel a running job | → Job | Q | Cancel job |
@@ -1057,7 +1093,7 @@ A PATCH has the settings to change in their groups, with the plain values, and t
 - All settings have one `version` together. It changes with every PATCH that changes something, and not when a variable changes.
 - A setting is locked while its variable is set. A value from before comes back when the variable is gone.
 
-A new value counts from the next time that tapeshelf needs it, without a restart. Three things do not change afterwards: the number of a tape that has one, the memory and the detour through `/staging` of a file transfer that is under way, and an event stream, which is checked again with its next heartbeat. There is no event for a change of the settings.
+A new value counts from the next time that tapeshelf needs it, without a restart. Three things do not change afterwards: the number of a tape that has one, the memory, the detour through `/staging` and the size of that buffer of a file transfer that is under way, and an event stream, which is checked again with its next heartbeat. There is no event for a change of the settings.
 
 **Nobody can lock themselves out.** A change of `access` is refused with `bad_request` if the same request would not be let in after it. Without this, the owner of a fresh install who opens tapeshelf directly and sets a trusted proxy would get nothing but `401` from then on. There are two ways to turn the sign-in on:
 

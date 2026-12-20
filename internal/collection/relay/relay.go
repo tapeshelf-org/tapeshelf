@@ -36,6 +36,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/buffer"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
@@ -75,6 +76,10 @@ type Config struct {
 	// Previews may be nil.
 	Previews Previews
 	Settings func(context.Context) (config.Settings, error)
+	// Flows is told how steadily the staging folder was read. nil is for tests without it.
+	Flows interface {
+		Keep(ctx context.Context, job int64, t buffer.Tape, flows map[string]pipeline.Flow)
+	}
 	// StagingDir is that of the process, and Free returns how much can still be written to the
 	// disk of a folder.
 	StagingDir string

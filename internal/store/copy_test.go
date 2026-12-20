@@ -56,6 +56,9 @@ var inCopies = map[string]string{
 	"summary_entries": "they say what the files on the tapes are, also those that are nowhere else",
 	"tape_summaries":  "nobody could say of a tape in a cupboard whether it has a summary",
 
+	"job_flows":      "they belong to the jobs, with a row for each mount, and say which sources need a buffer",
+	"buffer_answers": "a recovered instance must not ask again for what the user has answered",
+
 	"places": "they say where the tapes are, which matters most when the catalog of a burned house is recovered",
 	"trips":  "a tape on the way is neither here nor there", "trip_tapes": "a tape on the way is neither here nor there",
 	"copy_places": "they belong to the collections",

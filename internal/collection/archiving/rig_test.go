@@ -23,6 +23,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/buffer"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
@@ -250,6 +251,7 @@ type server struct {
 	drives      *jobtest.Drives
 	finder      *blanktape.Finder
 	kind        *Kind
+	flows       *buffer.Records
 	stop        func()
 }
 
@@ -389,12 +391,14 @@ func (r *rig) start(st *store.Store) {
 		writer.Backups = catalogCopy{backups}
 	}
 	s.finder = blanktape.New(st, s.library, s.drives)
+	s.flows = buffer.New(log, st, bus, func(context.Context) string { return "device sdb" })
 	s.kind = New(Config{
 		Log: log, Collections: s.collections, Catalog: s.catalog, Library: s.library, Drives: s.drives, Folders: nasFolders{folders, r},
 		Blank:    s.finder,
 		Writer:   writer,
 		Previews: r.previews,
 		Scanner:  s.scanner,
+		Flows:    s.flows,
 		Settings: current.Get, StorageDir: r.nas, StagingDir: filepath.Join(data, "staging"), Boot: fmt.Sprint("boot ", r.cuts),
 	})
 	s.kind.tune, s.kind.capacity = r.tune, r.capacity

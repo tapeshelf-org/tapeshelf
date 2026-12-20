@@ -222,7 +222,7 @@ func TestCombine(t *testing.T) {
 func TestEveryEventHasAResource(t *testing.T) {
 	t.Parallel()
 	later := map[events.Event]bool{}
-	now := []events.Event{events.SetupUpdated{}, events.JobUpdated{}, events.JobProgress{}, events.QueueChanged{}, events.DriveUpdated{}, events.CollectionUpdated{}, events.SnapshotTaken{}, events.SummaryUpdated{}, events.ScanProgress{}, events.ScanDone{}, events.PreviewsProgress{}, events.CatalogBackedUp{}, events.TapeUpdated{}, events.TripUpdated{}, events.PlacesChanged{}, events.BlankTapesChanged{}, events.LabelLayoutUpdated{Kind: "case"}, events.ProblemOpened{}, events.ProblemResolved{}}
+	now := []events.Event{events.SetupUpdated{}, events.BufferUpdated{}, events.JobUpdated{}, events.JobProgress{}, events.QueueChanged{}, events.DriveUpdated{}, events.CollectionUpdated{}, events.SnapshotTaken{}, events.SummaryUpdated{}, events.ScanProgress{}, events.ScanDone{}, events.PreviewsProgress{}, events.CatalogBackedUp{}, events.TapeUpdated{}, events.TripUpdated{}, events.PlacesChanged{}, events.BlankTapesChanged{}, events.LabelLayoutUpdated{Kind: "case"}, events.ProblemOpened{}, events.ProblemResolved{}}
 
 	documented := documentedEvents(t)
 	if len(documented) != len(later)+len(now) {

@@ -153,9 +153,9 @@ func TestMounts(t *testing.T) {
 	}
 	unmeasured := Speed{State: NotMeasured}
 	for _, want := range []Mount{
-		{Path: "/storage/home", Kind: Network, Filesystem: "cifs", Source: "//192.168.1.20/homes share", SourcePath: "/", State: Available, Speed: unmeasured},
-		{Path: "/storage/year", Kind: Local, Filesystem: "btrfs", Source: "/dev/nvme0n1p3", SourcePath: "/projects/2026", Subvolume: "/projects", ReadOnly: true, Freeze: "btrfs", State: Available, Speed: unmeasured},
-		{Path: "/storage/cloud", Kind: Cloud, Filesystem: "fuse.rclone", Source: "gdrive:", SourcePath: "/", ReadOnly: true, State: Available, Speed: unmeasured},
+		{Path: "/storage/home", Kind: Network, Filesystem: "cifs", Source: "//192.168.1.20/homes share", SourcePath: "/", Disk: "server 192.168.1.20", State: Available, Speed: unmeasured},
+		{Path: "/storage/year", Kind: Local, Filesystem: "btrfs", Source: "/dev/nvme0n1p3", SourcePath: "/projects/2026", Subvolume: "/projects", ReadOnly: true, Freeze: "btrfs", Disk: "device /dev/nvme0n1p3", State: Available, Speed: unmeasured},
+		{Path: "/storage/cloud", Kind: Cloud, Filesystem: "fuse.rclone", Source: "gdrive:", SourcePath: "/", ReadOnly: true, Disk: "cloud /storage/cloud", State: Available, Speed: unmeasured},
 	} {
 		if got := byPath[want.Path]; !reflect.DeepEqual(got, want) {
 			t.Errorf("%s is %+v\nwant %+v", want.Path, got, want)
@@ -448,8 +448,8 @@ func TestMountsWithoutAClient(t *testing.T) {
 func TestOwnFolders(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		n := newNAS(threeShares)
-		data := OwnFolder{Path: "/data", Use: DataFolder, Kind: Local, Filesystem: "ext4", State: Available, FreeBytes: 210e9}
-		staging := OwnFolder{Path: "/staging", Use: StagingFolder, Kind: Local, Filesystem: "ext4", State: ReadOnly, FreeBytes: 210e9}
+		data := OwnFolder{Path: "/data", Use: DataFolder, Kind: Local, Filesystem: "ext4", Disk: "device /dev/sda2", State: Available, FreeBytes: 210e9}
+		staging := OwnFolder{Path: "/staging", Use: StagingFolder, Kind: Local, Filesystem: "ext4", Disk: "device /dev/sda2", State: ReadOnly, FreeBytes: 210e9}
 		want := func(when string, want ...OwnFolder) {
 			t.Helper()
 			if got, err := n.Own(t.Context()); err != nil || !reflect.DeepEqual(got, want) {

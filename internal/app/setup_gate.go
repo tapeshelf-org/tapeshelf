@@ -41,7 +41,7 @@ var duringSetup = []struct {
 	{"a test asks there whether it may erase a tape, and a scan says there what it could not read", []string{
 		"GET /problems", "POST /problems/{id}/resolve", "POST /scan/confirm-deleted",
 	}},
-	{"Setup storage measures the mounts", []string{"POST /storage/mounts/check"}},
+	{"Setup storage measures the mounts, and says if a source needs a buffer", []string{"POST /storage/mounts/check", "POST /storage/buffer/answer"}},
 	{"Setup data looks for collections, and makes and changes them", []string{
 		"POST /scan", "POST /scan/cancel", "POST /setup/suggestions/{id}/accept", "DELETE /setup/suggestions/{id}/accept",
 		"PUT /storage/exclusions",

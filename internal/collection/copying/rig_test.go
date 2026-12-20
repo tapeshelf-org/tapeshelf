@@ -18,6 +18,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/buffer"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/relay"
@@ -101,6 +102,7 @@ type server struct {
 	catalog *catalog.Catalog
 	library *library.Library
 	kind    *Kind
+	flows   *buffer.Records
 	drives  *jobtest.Drives
 	stop    func()
 }
@@ -161,8 +163,9 @@ func (r *rig) start(st *store.Store) {
 	s := &server{store: st, bus: bus, catalog: catalog.New(st), library: library.New(st, bus, current), drives: &jobtest.Drives{}}
 	setuptest.Done(r.t, st, bus)
 	s.drives.Set(r.drive)
+	s.flows = buffer.New(log, st, bus, func(context.Context) string { return "device sdb" })
 	s.kind = New(relay.Config{
-		Log: log, Store: st, Catalog: s.catalog, Library: s.library, Drives: s.drives, Settings: current.Get,
+		Log: log, Store: st, Catalog: s.catalog, Library: s.library, Drives: s.drives, Settings: current.Get, Flows: s.flows,
 		Checking:   checking.New(checking.Config{Log: log, Store: st, Bus: bus, Catalog: s.catalog, Library: s.library, Drives: s.drives, Settings: current.Get}),
 		Blank:      blanktape.New(st, s.library, s.drives),
 		Writer:     &ontape.Writer{Catalog: s.catalog, Backups: noBackups{}, TempDir: r.t.TempDir(), Program: "tapeshelf test"},

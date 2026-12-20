@@ -110,6 +110,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/buffer"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
@@ -135,6 +136,11 @@ type Drives interface {
 	List() []drives.Drive
 }
 
+// Flows is what the kind needs from *buffer.Records.
+type Flows interface {
+	Keep(ctx context.Context, job int64, t buffer.Tape, flows map[string]pipeline.Flow)
+}
+
 // Config is what the jobs work with.
 type Config struct {
 	Log         *slog.Logger
@@ -154,6 +160,8 @@ type Config struct {
 	// Scanner looks at the folders before a snapshot. nil is for tests without one.
 	Scanner  Scanner
 	Settings func(context.Context) (config.Settings, error)
+	// Flows is told how steadily the files have come. nil is for tests without it.
+	Flows Flows
 	// StorageDir and StagingDir are those of the process.
 	StorageDir, StagingDir string
 	// Boot stands for the time since the computer was switched on. After a power cut it is

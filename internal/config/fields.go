@@ -80,6 +80,8 @@ func (c *Config) settingsFields() []field {
 		// tapeshelf-ebk.9.
 		number("writing.buffer_mb", "TAPESHELF_BUFFER_MB", &s.Writing.BufferMB, 2000, 64, 64000),
 		number("writing.stage_below_mb_s", "TAPESHELF_STAGE_BELOW_MB_S", &s.Writing.StageBelowMBps, StageBelowSlowest, StageBelowSlowest, 1000),
+		number("writing.staging_gb", "TAPESHELF_STAGING_GB", &s.Writing.StagingGB, 100, 1, 20000),
+		folders("writing.stage_always", "TAPESHELF_STAGE_ALWAYS", &s.Writing.StageAlways),
 		number("writing.sync_every_gb", "TAPESHELF_SYNC_EVERY_GB", &s.Writing.SyncEveryGB, 10, 1, 1000),
 
 		text("web.base_url", "TAPESHELF_BASE_URL", &s.Web.BaseURL, "", optional(baseURL)),
@@ -142,6 +144,26 @@ func numberThat(name, envVar string, target *Setting[int], def int, wrong error,
 		return n, nil
 	}
 	return define(name, envVar, target, def, wrong, strconv.Atoi, check)
+}
+
+// folders declares a list of folders, which is empty by default. A variable separates them
+// with commas. Each is there once, and in order.
+func folders(name, envVar string, target *Setting[[]string]) field {
+	wrong := errors.New("must be a list of absolute paths, such as /storage/movies")
+	split := func(s string) ([]string, error) { return strings.Split(s, ","), nil }
+	clean := func(list []string) ([]string, error) {
+		paths := []string{} // not nil, so that the JSON form is a list and not null
+		for _, p := range list {
+			p, err := absolutePath(strings.TrimSpace(p))
+			if err != nil {
+				return nil, wrong
+			}
+			paths = append(paths, p)
+		}
+		slices.Sort(paths)
+		return slices.Compact(paths), nil
+	}
+	return define(name, envVar, target, []string{}, wrong, split, clean)
 }
 
 // define declares a setting with one variable. wrongType is the error for a

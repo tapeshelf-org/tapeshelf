@@ -12,6 +12,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/buffer"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
@@ -353,8 +354,18 @@ func (w *work) newWriting(ctx context.Context, v *mounted) (*writing, error) {
 		w: w, from: from, to: w.c.Items, upto: w.c.Done, rules: c.Settings.Items(), folders: t.sources.folders, keep: filemeta.KeepOf(s.Catalog), names: names,
 		room: usage.Free - w.c.Keeps, seen: map[catalog.SHA256]bool{}, ahead: map[string]itemOnList{},
 	}
-	t.options.Progress = t.progress
+	if t.list.origin, err = w.origins(ctx, s.Writing.StageAlways.Value); err != nil {
+		return nil, err
+	}
+	t.options.Progress, t.options.Meter = t.progress, &pipeline.Meter{}
 	return t, nil
+}
+
+// tell hands over how steadily the files have come since the last time.
+func (t *writing) tell(ctx context.Context) {
+	if flows := t.options.Meter.Take(); t.Flows != nil {
+		t.Flows.Keep(ctx, t.run.ID, buffer.Tape{Generation: t.v.known.Generation, Capacity: t.capacity}, flows)
+	}
 }
 
 // goneError ends the pipeline because the files of the NAS are not there.
@@ -364,6 +375,7 @@ func (e goneError) Error() string { return e.Why }
 
 // all writes everything, and then says what follows.
 func (t *writing) all(ctx context.Context) (job.Outcome, error) {
+	defer t.tell(ctx) // also after an error
 	t.show(0)
 	err := t.pieces(ctx)
 	if err == nil {
@@ -613,7 +625,11 @@ func (t *writing) flush(all bool) error {
 	if all && t.fills() {
 		end = filled
 	}
-	return t.record(all, nil, end)
+	if err := t.record(all, nil, end); err != nil {
+		return err
+	}
+	t.tell(t.ctx)
+	return nil
 }
 
 // record stores what the last sync has put on the tape, and takes other entries out of the

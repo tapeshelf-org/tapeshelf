@@ -51,6 +51,8 @@ type Mount struct {
 	// Freeze is the file system that can keep the files as they are while a tape is
 	// written, btrfs or zfs, or "" if nothing can.
 	Freeze string
+	// Disk is that of Place.
+	Disk   string
 	State  State
 	Speed  Speed
 	Advice []Advice // from Advise
@@ -75,9 +77,13 @@ type OwnFolder struct {
 	Use        Use
 	Kind       Kind
 	Filesystem string
-	State      State
-	FreeBytes  int64
-	Advice     []Advice // from AdviseOwn
+	// Disk is that of Place, or "" for a folder that is missing. InContainer means that nothing is
+	// mounted there, so the folder goes when the container is made anew.
+	Disk        string
+	InContainer bool
+	State       State
+	FreeBytes   int64
+	Advice      []Advice // from AdviseOwn
 }
 
 // Use is what one of tapeshelf's own folders is for.
@@ -268,7 +274,7 @@ func (f *Folders) target(v view, m mountPoint, key string) target {
 	t := target{
 		Mount: Mount{
 			Path: path.Join(f.Root, rest), Kind: kindOf(m.filesystem), Filesystem: m.filesystem, Source: m.source,
-			SourcePath: m.root, Subvolume: m.subvolume, ReadOnly: m.readOnly, Freeze: freezeOf(m.filesystem),
+			SourcePath: m.root, Subvolume: m.subvolume, ReadOnly: m.readOnly, Freeze: freezeOf(m.filesystem), Disk: diskOf(m),
 		},
 		identity: identity{m.path, m.filesystem, m.source, m.root}, key: key, real: m.path,
 	}
@@ -411,6 +417,15 @@ func (f *Folders) Own(ctx context.Context) ([]OwnFolder, error) {
 	return own, nil
 }
 
+// OwnStaging returns only the staging folder of Own.
+func (f *Folders) OwnStaging(ctx context.Context) (OwnFolder, error) {
+	own, err := f.Own(ctx)
+	if err != nil {
+		return OwnFolder{}, err
+	}
+	return own[1], nil
+}
+
 func (f *Folders) lookAt(ctx context.Context, t table, o *OwnFolder) {
 	real, err := f.withoutLinks(ctx, t, o.Path)
 	if err != nil {
@@ -419,7 +434,7 @@ func (f *Folders) lookAt(ctx context.Context, t table, o *OwnFolder) {
 		o.FreeBytes, err = guard.Within(ctx, &f.guard, "own "+real, answerLimit, func(context.Context) (int64, error) { return f.free(real) })
 	}
 	m, _ := t.at(real)
-	o.Kind, o.Filesystem = kindOf(m.filesystem), m.filesystem
+	o.Kind, o.Filesystem, o.Disk, o.InContainer = kindOf(m.filesystem), m.filesystem, diskOf(m), m.filesystem == "overlay"
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		*o = OwnFolder{Path: o.Path, Use: o.Use, Kind: Local, State: Missing}

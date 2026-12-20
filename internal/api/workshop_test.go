@@ -22,6 +22,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/buffer"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/archiving"
@@ -67,7 +68,8 @@ type workshop struct {
 	setup    *setup.Setup
 	settings *settings.Service
 	exporter *summarytest.Exporter
-	data     string             // where the recovery keeps what it has read
+	data     string // where the recovery keeps what it has read
+	flows    *buffer.Records
 	staging  int64              // how much the staging folder has free
 	stop     context.CancelFunc // as a signal does
 }
@@ -139,8 +141,9 @@ func openWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, drive ...tape.Ge
 	blank := blanktape.New(w.store, w.library, w.registry)
 	engine.Register(selftest.Name, selftest.New(w.registry, blank))
 	engine.Register(cleaning.Name, cleaning.New(w.registry))
-	folders := storage.New(storage.Config{Root: w.storage, Log: log, Bus: w.bus})
+	folders := storage.New(storage.Config{Root: w.storage, Staging: "/staging", Log: log, Bus: w.bus})
 	collections := collection.New(w.store, w.bus, folders)
+	w.flows = buffer.New(log, w.store, w.bus, func(context.Context) string { return "" })
 	w.exporter = summarytest.Start(t)
 	summaries := describing.New(describing.Config{
 		Log: log, Collections: collections, Catalog: catalog.New(w.store), Bus: w.bus, Folder: filepath.Join(t.TempDir(), "summaries"),
@@ -150,7 +153,7 @@ func openWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, drive ...tape.Ge
 	go func() { defer close(summariesEnded); summaries.Run(ctx) }()
 	if kinds[archiving.Name] == nil {
 		writes := archiving.New(archiving.Config{
-			Log: log, Collections: collections, Catalog: catalog.New(w.store), Library: w.library, Drives: w.registry, Blank: blank, Folders: folders, Summaries: summaries, Settings: current.Get, StorageDir: w.storage,
+			Log: log, Collections: collections, Catalog: catalog.New(w.store), Library: w.library, Drives: w.registry, Blank: blank, Folders: folders, Summaries: summaries, Settings: current.Get, Flows: w.flows, StorageDir: w.storage,
 		})
 		engine.Register(archiving.Name, writes)
 		engine.Register(archiving.SnapshotName, writes.Snapshots())
@@ -159,7 +162,7 @@ func openWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, drive ...tape.Ge
 		engine.Register(name, kind)
 	}
 	relayed := relay.Config{
-		Log: log, Store: w.store, Catalog: catalog.New(w.store), Library: w.library, Drives: w.registry, Blank: blank, Settings: current.Get, StagingDir: t.TempDir(),
+		Log: log, Store: w.store, Catalog: catalog.New(w.store), Library: w.library, Drives: w.registry, Blank: blank, Settings: current.Get, Flows: w.flows, StagingDir: t.TempDir(),
 		Checking: checking.New(checking.Config{Log: log, Store: w.store, Bus: w.bus, Catalog: catalog.New(w.store), Library: w.library, Drives: w.registry, Settings: current.Get}),
 		Free:     func(string) (int64, error) { return w.staging, nil },
 	}
@@ -193,7 +196,8 @@ func openWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, drive ...tape.Ge
 	w.app.UseBlankTapes(blank)
 	w.app.UseCopies(copies)
 	w.app.UseRebuilds(rebuilds)
-	w.app.UseStorage(folders, nil)
+	w.app.UseStorage(folders, current.Get)
+	w.app.UseFlows(w.flows)
 	w.app.UseLabels(printing.New(w.store, w.bus, w.library, current))
 	w.app.UseSetup(w.setup)
 	w.app.UseRecovery(recovered)

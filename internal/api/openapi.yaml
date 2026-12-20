@@ -2038,6 +2038,24 @@ paths:
                     text: { type: string }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/jobs/{id}/flow:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    get:
+      operationId: getJobFlow
+      security: [{ token: [read] }]
+      summary: How steadily each source has fed the tape in a job.
+      description: |
+        The numbers add up while the job runs, also over a pause or a restart of tapeshelf. The
+        list is empty for a job that has written nothing yet, or that writes no files.
+      responses:
+        "200":
+          description: One entry for each source, in the order of their paths.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/JobFlow" } }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/jobs/{id}/pause:
     parameters:
       - { name: id, in: path, required: true, schema: { type: integer } }
@@ -2539,6 +2557,49 @@ paths:
           content:
             application/json:
               schema: { type: array, items: { $ref: "#/components/schemas/Mount" } }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/storage/buffer:
+    get:
+      operationId: getBuffer
+      security: [{ token: [read] }]
+      summary: The staging folder as a buffer, and which sources need one.
+      responses:
+        "200":
+          description: What is so now, with the newest job that says enough about each source.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Buffer" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/storage/buffer/answer:
+    post:
+      operationId: answerBuffer
+      security: [{ token: [manage] }]
+      summary: Says that nobody should ask for a buffer for a source, or that it may be asked again.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [source, answer]
+              properties:
+                source: { type: string, description: The `path` of the source., examples: [/storage/movies] }
+                answer:
+                  type: [string, "null"]
+                  enum: [not_now, never, null]
+                  description: "`not_now` lasts 30 days. `null` forgets the answer."
+            example: { source: /storage/movies, answer: not_now }
+      responses:
+        "200":
+          description: The same as from `GET`, with the answer.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Buffer" }
         default: { $ref: "#/components/responses/Error" }
 
   /api/v1/scan:
@@ -3904,10 +3965,12 @@ components:
             eject_after_minutes: { $ref: "#/components/schemas/NumberSetting" }
         writing:
           type: object
-          required: [buffer_mb, stage_below_mb_s, sync_every_gb]
+          required: [buffer_mb, stage_below_mb_s, staging_gb, stage_always, sync_every_gb]
           properties:
             buffer_mb: { $ref: "#/components/schemas/NumberSetting" }
             stage_below_mb_s: { $ref: "#/components/schemas/NumberSetting" }
+            staging_gb: { $ref: "#/components/schemas/NumberSetting" }
+            stage_always: { $ref: "#/components/schemas/ListSetting" }
             sync_every_gb: { $ref: "#/components/schemas/NumberSetting" }
         web:
           type: object
@@ -3925,6 +3988,13 @@ components:
         value: { type: string }
         source: { $ref: "#/components/schemas/SettingSource" }
         env_var: { type: string, description: The variable that sets the value or could set it. }
+    ListSetting:
+      type: object
+      required: [value, source, env_var]
+      properties:
+        value: { type: array, items: { type: string } }
+        source: { $ref: "#/components/schemas/SettingSource" }
+        env_var: { type: string }
     NumberSetting:
       type: object
       required: [value, source, env_var]
@@ -4027,6 +4097,20 @@ components:
               description: >-
                 0 means never, and -1 the lowest speed at which a drive can write the tape, which is 47 MB/s with
                 LTO-5 and 177 with LTO-9.
+            staging_gb:
+              type: [integer, "null"]
+              minimum: 1
+              maximum: 20000
+              description: >-
+                How much is collected in the staging folder before it goes to the tape in one go. The tape stops
+                once for each time. If the disk has less room, less is collected.
+            stage_always:
+              type: [array, "null"]
+              items: { type: string }
+              examples: [[/storage/movies]]
+              description: >-
+                Folders whose files go through the staging folder whatever their speed is, for a source that is fast
+                enough but has gaps. Their paths are those in the container.
             sync_every_gb:
               type: [integer, "null"]
               minimum: 1
@@ -4072,6 +4156,132 @@ components:
             the staging folder first. `cannot_freeze`: files can change while they are
             written. `writable`: tapeshelf needs only to read it, so it could be read-only.
           items: { type: string, enum: [slower_than_drive, through_staging, cannot_freeze, writable] }
+    Buffer:
+      type: object
+      required: [folder, size_bytes, stage_below_bytes_per_second, stage_always, sources]
+      properties:
+        folder:
+          type: object
+          description: The staging folder.
+          required: [path, state, own_mount, kind, filesystem, free_bytes]
+          properties:
+            path: { type: string, examples: [/staging] }
+            state:
+              type: string
+              enum: [available, missing, read_only, unreachable]
+              description: "`missing` means that nothing is mounted there. Then slow sources go to the tape directly."
+            own_mount: { type: boolean, description: Whether a disk of the host is mounted there. Otherwise the files are in the container. }
+            kind: { type: string, enum: [network, local, cloud] }
+            filesystem: { type: string }
+            free_bytes: { type: integer }
+        size_bytes: { type: integer, description: How much is collected before it goes to the tape; the setting `writing.staging_gb`. }
+        stage_below_bytes_per_second: { type: integer, description: "Sources that are slower go through the folder. 0 means none, and also that there is no drive." }
+        stage_always: { type: array, items: { type: string }, description: The setting `writing.stage_always`. }
+        sources: { type: array, items: { $ref: "#/components/schemas/BufferSource" }, description: "All mounts, and what else the jobs of the last 180 days have read, in the order of their paths." }
+    BufferSource:
+      type: object
+      required: [path, bytes_per_second, state, reason, remedies, ask, answer, proposal, last, before]
+      properties:
+        path:
+          type: string
+          description: A mount. The staging folder itself stands for the jobs that copy from there to a tape, such as a second copy.
+          examples: [/storage/movies]
+        bytes_per_second: { type: [integer, "null"], description: "How fast it was read in the last job, or else in the test of the mounts." }
+        state:
+          type: string
+          enum: [unknown, steady, buffered, stops, expected]
+          description: |
+            `unknown`: no job has written enough from it, and its speed was not measured.
+            `steady`: it keeps the tape running. `buffered`: its files go through the staging
+            folder, and that works. `stops`: the tape has stopped too often in the last job.
+            `expected`: no job has written from it yet, but the tape will stop too often.
+        reason:
+          type: [string, "null"]
+          enum: [no_folder, unusable, too_small, same_disk, slow_disk, switched_off, gaps, found_late, null]
+          description: |
+            Why, for `stops` and `expected`. `no_folder`: the staging folder does not exist.
+            `unusable`: nothing can be written there. `too_small`: the files do not fit there, or
+            so little that the tape waits for it all the time. `same_disk`: it is on the disk of
+            the source. `slow_disk`: its disk is slower than the drive needs. `switched_off`: the
+            setting `writing.stage_below_mb_s` does not send the source there. `gaps`: the source
+            is fast enough on average, but stops now and then. `found_late`: the file was on the
+            tape already when its source turned out to be slow.
+        remedies:
+          type: array
+          description: |
+            What is still to do, in this order. If it is empty for `stops`, everything is done, and
+            the next job shows whether it helps. `mount_folder`: mount a folder of another disk
+            at `folder.path`. `repair_folder`: tapeshelf must be able to write there. `other_disk`:
+            put the folder on another disk. `make_room`: free `proposal.room_bytes` there.
+            `raise_size`: set `writing.staging_gb` to `proposal.size_bytes`. `stage_below`: set
+            `writing.stage_below_mb_s` to -1. `stage_source`: add the source to
+            `writing.stage_always`.
+          items: { type: string, enum: [mount_folder, repair_folder, other_disk, make_room, raise_size, stage_below, stage_source] }
+        ask: { type: boolean, description: "Whether to ask the user: there is something to do, it is worth it, and the answer was not no." }
+        answer:
+          type: [object, "null"]
+          required: [answer, at]
+          properties:
+            answer: { type: string, enum: [not_now, never] }
+            at: { type: string, format: date-time }
+        proposal:
+          description: null unless the state is `stops` or `expected`.
+          oneOf: [{ $ref: "#/components/schemas/BufferProposal" }, { type: "null" }]
+        last:
+          description: The newest job that has written enough from it, a thirtieth of a tape.
+          oneOf: [{ $ref: "#/components/schemas/JobFlow" }, { type: "null" }]
+        before:
+          description: The last job in which the tape stopped too often, if it is better since then.
+          oneOf: [{ $ref: "#/components/schemas/JobFlow" }, { type: "null" }]
+    BufferProposal:
+      type: object
+      description: What a buffer changes for a full tape. `docs/product.md`, "A buffer for slow sources", explains how it is calculated.
+      required: [tape_generation, tape_bytes, size_bytes, room_bytes, disk_bytes_per_second, without, with, measured, worth]
+      properties:
+        tape_generation: { type: string, examples: [lto5] }
+        tape_bytes: { type: integer }
+        size_bytes: { type: [integer, "null"], description: "null for the staging folder itself, which needs a faster disk and no buffer." }
+        room_bytes: { type: [integer, "null"], description: "How much must be free on the disk, with the largest file and a reserve of 1 GB." }
+        disk_bytes_per_second: { type: integer, description: How fast the disk must be read at least. }
+        without: { $ref: "#/components/schemas/BufferEstimate" }
+        with: { $ref: "#/components/schemas/BufferEstimate" }
+        measured: { type: boolean, description: "Whether `without` comes from the last job. Otherwise it is calculated from the speed of the source." }
+        worth: { type: boolean, description: Whether the tape stops at most half as often. }
+    BufferEstimate:
+      type: object
+      required: [stops, seconds]
+      properties:
+        stops: { type: integer, description: "How often the tape stops, with the stops that are necessary for each filled buffer." }
+        seconds: { type: [integer, "null"], description: "How long writing takes, without reading back. It is longer with a buffer, which is filled and emptied in turn." }
+    JobFlow:
+      type: object
+      required:
+        [job, source, at, tape_generation, tape_bytes, bytes, staged_bytes, not_staged_bytes, obstacle, seconds, stops, stops_per_hour, idle_seconds, refills, refill_seconds, bytes_per_second, disk_bytes_per_second, needed_bytes_per_second]
+      properties:
+        job: { type: integer }
+        source: { type: string, examples: [/storage/movies] }
+        at: { type: string, format: date-time, description: When the numbers last changed. }
+        tape_generation: { type: string, examples: [lto5] }
+        tape_bytes: { type: integer, description: The capacity of the last tape of the job. }
+        bytes: { type: integer, description: What has gone from the source to the tape. }
+        staged_bytes: { type: integer, description: "Of them, through the staging folder." }
+        not_staged_bytes: { type: integer, description: "Of them, what should have gone through it, but could not." }
+        obstacle: { type: [string, "null"], enum: [no_folder, no_room, same_disk, slow_disk, unusable, found_late, null], description: Why not. }
+        seconds: { type: integer, description: "How long that took, with all waiting for the source." }
+        stops:
+          type: integer
+          description: |
+            How often the tape has waited because there were no data. This is calculated from
+            the pauses of the source and the memory of the drive, and not read from the drive. A
+            sync, another tape, a pause by the user, a share that is gone and the one stop for
+            each filled buffer do not count.
+        stops_per_hour: { type: [number, "null"], description: null in the first minute. }
+        idle_seconds: { type: integer, description: How long it has waited in these stops. }
+        refills: { type: integer, description: "How often it has waited until the staging folder was full again, which is meant." }
+        refill_seconds: { type: integer }
+        bytes_per_second: { type: [integer, "null"], description: How fast the source was read. }
+        disk_bytes_per_second: { type: [integer, "null"], description: How fast the staging folder was read. }
+        needed_bytes_per_second: { type: integer, description: The lowest speed at which the drive writes this tape. }
     MountSpeed:
       type: object
       required: [state, bytes_per_second, measured_at]

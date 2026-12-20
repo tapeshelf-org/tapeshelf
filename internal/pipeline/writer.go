@@ -25,6 +25,13 @@ type writer struct {
 	emptySince time.Time
 	starving   bool
 	begun      bool // something was written already
+	// collecting means that files were copied to staging while the tape has waited.
+	collecting bool
+	supply     supply
+	// since is when the file before was done, or when the first one began.
+	since time.Time
+
+	stops, refills int
 
 	file    *item // open on the volume, or nil
 	out     tape.FileWriter
@@ -78,10 +85,8 @@ func (w *writer) next() (piece, error) {
 			return piece{}, err
 		}
 		if ok {
-			if w.starving {
-				w.f.paused()
-			}
-			w.starving, w.prime, w.emptySince = false, false, time.Time{}
+			w.count(p)
+			w.starving, w.prime, w.collecting, w.emptySince = false, false, false, time.Time{}
 			return p, nil
 		}
 		if w.begun && w.emptySince.IsZero() && !w.prime {
@@ -89,6 +94,34 @@ func (w *writer) next() (piece, error) {
 		}
 		w.waiting()
 		w.f.wait(w.ctx, w.prime)
+	}
+}
+
+// count decides what it was when the tape has waited for a piece.
+func (w *writer) count(p piece) {
+	if w.emptySince.IsZero() {
+		return // the tape did not wait, or on purpose for a full buffer
+	}
+	waited := time.Since(w.emptySince)
+	if !w.starving {
+		stopped, still := w.supply.waited(waited)
+		if stopped {
+			w.stops++
+			w.f.o.Meter.add(p.From, Flow{Stops: 1})
+		} else if still {
+			w.f.o.Meter.add(p.From, Flow{Idle: waited})
+		}
+		return
+	}
+	w.supply.full()
+	switch {
+	case w.collecting && p.staged:
+		w.refills++
+		w.f.o.Meter.add(p.From, Flow{Refills: 1, Filling: waited})
+	case p.failed && errors.Is(p.item.err, ErrUnreachable): // the share is gone, and not slow
+	default:
+		w.stops++
+		w.f.o.Meter.add(p.From, Flow{Stops: 1, Idle: waited})
 	}
 }
 
@@ -104,7 +137,9 @@ func (w *writer) handle(p piece) error {
 		}
 		return w.report(p.item, Result{Err: p.item.err, Lost: lost})
 	}
-	w.begun = true
+	if !w.begun {
+		w.begun, w.since = true, time.Now()
+	}
 	if w.file == nil {
 		out, err := w.volume.Create(w.ctx, p.Name, p.info.Stamp.ModTime)
 		if errors.Is(err, tape.ErrInvalidPath) || errors.Is(err, fs.ErrExist) {
@@ -118,8 +153,10 @@ func (w *writer) handle(p piece) error {
 		w.file, w.out = p.item, out
 	}
 	if len(p.data) > 0 {
+		began := time.Now()
 		n, err := w.out.Write(p.data)
 		w.written += int64(n)
+		w.supply.got(n, time.Since(began))
 		if err != nil {
 			return w.tapeError(p.item, err)
 		}
@@ -146,7 +183,26 @@ func (w *writer) close() {
 
 func (w *writer) report(i *item, r Result) error {
 	r.File, r.Source, r.Staged, r.NotStaged = i.File, i.info.Stamp, i.staged, i.notStaged
-	return w.done(r)
+	through := Flow{}
+	if w.begun {
+		through.Took = time.Since(w.since)
+	}
+	if r.Err == nil {
+		through.Bytes = r.Size
+		if r.Staged {
+			through.Staged = r.Size
+		} else if r.NotStaged != nil {
+			through.Refused, through.Obstacle = r.Size, obstacleOf(r.NotStaged)
+		}
+	}
+	w.f.o.Meter.add(i.From, through)
+	began := time.Now()
+	err := w.done(r)
+	if time.Since(began) >= starvedAfter {
+		w.supply.full() // it was a sync, and the buffer was filled meanwhile
+	}
+	w.since = time.Now()
+	return err
 }
 
 // tapeError returns the error of the volume, or that of the context if it is the
@@ -161,6 +217,7 @@ func (w *writer) tapeError(i *item, err error) error {
 // waiting reports progress while the tape has nothing to do.
 func (w *writer) waiting() {
 	if name, copying := w.f.toStaging(); copying {
+		w.collecting = true
 		w.progress(Staging, name)
 		return
 	}

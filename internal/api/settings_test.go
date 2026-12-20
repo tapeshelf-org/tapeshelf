@@ -120,6 +120,8 @@ func TestGetSettings(t *testing.T) {
 		`"drives":{"eject_after_minutes":{"value":0,"source":"default","env_var":"TAPESHELF_EJECT_AFTER_MINUTES"}},`+
 		`"writing":{"buffer_mb":{"value":2000,"source":"default","env_var":"TAPESHELF_BUFFER_MB"},`+
 		`"stage_below_mb_s":{"value":-1,"source":"default","env_var":"TAPESHELF_STAGE_BELOW_MB_S"},`+
+		`"staging_gb":{"value":100,"source":"default","env_var":"TAPESHELF_STAGING_GB"},`+
+		`"stage_always":{"value":[],"source":"default","env_var":"TAPESHELF_STAGE_ALWAYS"},`+
 		`"sync_every_gb":{"value":10,"source":"default","env_var":"TAPESHELF_SYNC_EVERY_GB"}},`+
 		`"web":{"base_url":{"value":"","source":"default","env_var":"TAPESHELF_BASE_URL"}}}`,
 		"GET", settingsURL, "")

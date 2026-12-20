@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/buffer"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
@@ -128,6 +129,7 @@ type writing struct {
 	pending []*File // on the tape since the last sync
 	bytes   int64   // of them
 	meter   *Meter
+	flow    pipeline.Meter // what Flows is told next
 }
 
 // atOnce is how many files a transaction records, and how many are listed at once. One that is
@@ -194,18 +196,20 @@ func (w *Work) Write(ctx context.Context) (out job.Outcome, err error) {
 	t.meter = NewMeter(w.Run, "The files go from the staging folder to "+w.State.Tape, job.Amount{Bytes: w.Files.Bytes, Files: int64(len(w.Files.Files))})
 	t.meter.Start(job.Amount{Bytes: w.Files.Bytes - left, Files: int64(len(w.Files.Files) - len(todo))})
 	o.Progress = func(p pipeline.Progress) { t.meter.Show(p.Bytes); t.alive(ctx) }
+	o.Slowest, o.DriveMemory, o.Meter = v.Known.Generation.Slowest(), v.Known.Generation.Memory(), &t.flow
+	defer t.tell(ctx) // also after an error
 
 	next := 0
 	_, err = w.Pipeline(w.Drive.Info().Serial).Write(ctx, v, func(yield func(pipeline.File) bool) {
 		for _, f := range todo {
-			if !yield(pipeline.File{Name: f.Name, Source: pipeline.Disk{Path: w.Files.path(f.File)}}) {
+			if !yield(pipeline.File{Name: f.Name, Source: pipeline.Disk{Path: w.Files.path(f.File)}, From: w.StagingDir}) {
 				return
 			}
 		}
 	}, o, func(r pipeline.Result) error {
 		f := todo[next]
 		next++
-		return t.written(f, r)
+		return t.written(ctx, f, r)
 	})
 	switch {
 	case errors.Is(err, ErrFolder):
@@ -282,7 +286,7 @@ func (w *Work) compare(ctx context.Context, v *worktape.Mounted) (todo, adopted 
 }
 
 // written is called when the pipeline is done with a file.
-func (t *writing) written(f *File, r pipeline.Result) error {
+func (t *writing) written(ctx context.Context, f *File, r pipeline.Result) error {
 	switch {
 	case errors.Is(r.Err, tape.ErrInvalidPath):
 		return Failure(r.Err, "%s does not take the name “%s”, which is on %s.", t.State.Tape, ontape.Original(f.Name), t.From)
@@ -301,7 +305,18 @@ func (t *writing) written(f *File, r pipeline.Result) error {
 	if t.bytes < t.every {
 		return nil
 	}
-	return t.sync()
+	if err := t.sync(); err != nil {
+		return err
+	}
+	t.tell(ctx)
+	return nil
+}
+
+// tell hands over how steadily the staging folder was read since the last time.
+func (t *writing) tell(ctx context.Context) {
+	if flows := t.flow.Take(); t.Flows != nil {
+		t.Flows.Keep(ctx, t.Run.ID, buffer.Tape{Generation: t.v.Known.Generation, Capacity: t.v.Known.Usage.Capacity}, flows)
+	}
 }
 
 // alive notes once a minute that the job is at work.

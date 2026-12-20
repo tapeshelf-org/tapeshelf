@@ -7,6 +7,8 @@ func (a *API) table() []route {
 	return []route{
 		{on: "GET /api/v1/storage/mounts", scope: access.Read, do: a.listMounts},
 		{on: "POST /api/v1/storage/mounts/check", scope: access.Admin, do: a.checkMounts},
+		{on: "GET /api/v1/storage/buffer", scope: access.Read, do: a.getBuffer},
+		{on: "POST /api/v1/storage/buffer/answer", scope: access.Manage, do: a.answerBuffer},
 		{on: "GET /api/v1/storage/tree", scope: access.Read, do: a.storageTree},
 		{on: "GET /api/v1/scan", scope: access.Read, do: a.getScan},
 		{on: "POST /api/v1/scan", scope: access.Queue, do: a.startScan},
@@ -99,6 +101,7 @@ func (a *API) table() []route {
 		{on: "GET /api/v1/jobs/not-queued", scope: access.Read, do: a.listNotQueued},
 		{on: "GET /api/v1/jobs/{id}", scope: access.Read, do: a.getJob},
 		{on: "GET /api/v1/jobs/{id}/log", scope: access.Read, do: a.getJobLog},
+		{on: "GET /api/v1/jobs/{id}/flow", scope: access.Read, do: a.getJobFlow},
 		{on: "POST /api/v1/jobs", scope: access.Queue, do: a.createJob, dryRun: a.planJob},
 		{on: "POST /api/v1/jobs/{id}/pause", scope: access.Queue, do: a.pauseJob},
 		{on: "POST /api/v1/jobs/{id}/resume", scope: access.Queue, do: a.resumeJob},

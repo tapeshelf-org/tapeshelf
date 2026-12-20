@@ -11,6 +11,7 @@ import (
 	"context"
 	"log/slog"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/buffer"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
@@ -58,6 +59,7 @@ type App struct {
 	recovery    *recovery.Recovery // nil without UseRecovery
 	rebuilds    *rebuilding.Kind   // nil without UseRebuilds
 	ejector     *ejecting.Ejector  // nil without UseEjector
+	flows       *buffer.Records    // nil without UseFlows
 }
 
 // New returns the application on top of st. The caller starts and stops the

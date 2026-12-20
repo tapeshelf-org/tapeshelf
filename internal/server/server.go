@@ -19,6 +19,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/buffer"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
@@ -215,6 +216,10 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 	writer := &ontape.Writer{Catalog: files, Backups: backups, TempDir: cfg.DataDir.Value, Program: "tapeshelf " + o.Versions.Tapeshelf, Keep: keep, Photos: photos,
 		Summaries: &ontape.Summaries{Log: log, Of: summaries.OnTape}}
 	// The jobs need the scanner too, which runs after them.
+	flows := buffer.New(log, st, bus, func(ctx context.Context) string {
+		own, _ := folders.OwnStaging(ctx)
+		return own.Disk
+	})
 	scanner = scan.New(scan.Config{
 		Log: log, Bus: bus, Catalog: files, Layout: collections.Layout, Arrange: collections.Arrange, Files: folders, Root: cfg.StorageDir.Value,
 		Nightly: scanTime(current), Busy: func(ctx context.Context) (int64, error) { return a.JobWithFiles(ctx) }, Keep: keep,
@@ -224,6 +229,7 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 		Writer:     writer,
 		Previews:   previews,
 		Scanner:    scanner,
+		Flows:      flows,
 		StorageDir: cfg.StorageDir.Value, StagingDir: cfg.StagingDir.Value, Boot: o.Boot,
 	})
 	jobs.Register(archiving.Name, writes)
@@ -237,7 +243,7 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 	})
 	jobs.Register(checking.Name, checks)
 	relayed := relay.Config{
-		Log: log, Store: st, Catalog: files, Library: tapes, Drives: registry, Checking: checks, Blank: blank, Writer: writer, Previews: previews, Settings: current.Get,
+		Log: log, Store: st, Catalog: files, Library: tapes, Drives: registry, Checking: checks, Blank: blank, Writer: writer, Previews: previews, Settings: current.Get, Flows: flows,
 		StagingDir: cfg.StagingDir.Value, Free: storage.FreeSpace, Boot: o.Boot,
 	}
 	copies := copying.New(relayed)
@@ -273,6 +279,7 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 	a.UseCatalog(files, backups)
 	a.UseSettings(current)
 	a.UseStorage(folders, current.Get)
+	a.UseFlows(flows)
 	a.UseCollections(collections)
 	a.UseSummaries(summaries)
 	defer runUntilReturn(ctx, func(ctx context.Context) { collections.Run(ctx, log) })()

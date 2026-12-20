@@ -211,6 +211,12 @@ type WritingSettings struct {
 	// source is copied to the staging folder first. 0 means never, and StageBelowSlowest
 	// that the tape decides. See StageBelow.
 	StageBelowMBps Setting[int] `json:"stage_below_mb_s"`
+	// StagingGB is how much is collected in the staging folder before it goes to the tape in
+	// one go, in billions of bytes.
+	StagingGB Setting[int] `json:"staging_gb"`
+	// StageAlways are folders whose files go through the staging folder whatever their speed
+	// is, for a source that is fast enough but has gaps.
+	StageAlways Setting[[]string] `json:"stage_always"`
 	// SyncEveryGB is how much is written, in billions of bytes, until the tape gets an
 	// index that has it. A power cut costs at most that much. See plan.SyncEvery for its
 	// limits on a tape.

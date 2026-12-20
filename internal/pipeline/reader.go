@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"io/fs"
 	"iter"
 	"syscall"
+	"time"
 )
 
 // reader runs on a goroutine of its own and fills the blocks, from the sources or
@@ -119,9 +121,10 @@ func (r *reader) once(i *item, slow bool) (err error) {
 	if err != nil {
 		return r.refuse(i, SourceError(err))
 	}
-	f.p.rates.add(i.info.Device, 0, took)
+	r.measured(i, 0, took)
+	f.o.Meter.add(i.From, Flow{Largest: i.info.Size})
 
-	if slow || r.slow(i) {
+	if slow || i.Stage || r.slow(i) {
 		if i.notStaged == nil {
 			i.notStaged = r.room(i)
 		}
@@ -149,6 +152,12 @@ func (r *reader) refuse(i *item, err error) error {
 	}
 	r.fail(i, err)
 	return nil
+}
+
+// measured notes how long a read of a source took.
+func (r *reader) measured(i *item, n int, took time.Duration) {
+	r.f.p.rates.add(i.info.Device, n, took)
+	r.f.o.Meter.add(i.From, Flow{Read: int64(n), ReadTime: min(took, longestOp)})
 }
 
 func (r *reader) slow(i *item) bool {
@@ -179,7 +188,7 @@ func (r *reader) direct(i *item, c Content) error {
 				if r.f.recall(i) {
 					return errAgain
 				}
-				i.notStaged = errors.New("its source was not known to be slow when the file began")
+				i.notStaged = obstacle{FoundLate, errors.New("its source was not known to be slow when the file began")}
 			}
 		}
 		if !r.push(piece{item: i, data: r.block[:n], first: first, last: left == 0}) {
@@ -201,7 +210,7 @@ func (r *reader) fill(i *item, c Content, p []byte) (int, error) {
 		if gone != nil {
 			return n, gone
 		}
-		r.f.p.rates.add(i.info.Device, m, took)
+		r.measured(i, m, took)
 		n += m
 		switch {
 		case n == len(p):
@@ -241,7 +250,7 @@ func (r *reader) room(i *item) error {
 	s := r.f.spool
 	if s == nil {
 		if r.f.o.Staging == "" {
-			return errors.New("there is no staging folder")
+			return obstacle{NoFolder, errors.New("there is no staging folder")}
 		}
 		r.f.begin(onStaging)
 		s, err := r.f.p.newSpool(r.f.o.Staging)
@@ -252,17 +261,20 @@ func (r *reader) room(i *item) error {
 			return gone // the next step of the reader notices it too
 		}
 		if err != nil {
-			r.broken = fmt.Errorf("the staging folder cannot be used: %w", err)
+			r.broken = obstacle{Unusable, fmt.Errorf("the staging folder cannot be used: %w", err)}
+			if errors.Is(err, fs.ErrNotExist) {
+				r.broken = obstacle{NoFolder, err}
+			}
 			return r.broken
 		}
 		r.f.setSpool(s)
 		return r.room(i)
 	}
 	if s.device != 0 && s.device == i.info.Device {
-		return errors.New("the staging folder is on the same disk as the source")
+		return obstacle{SameDisk, errors.New("the staging folder is on the same disk as the source")}
 	}
-	if r.f.p.rates.below(s.device, r.f.o.StageBelow) {
-		return errors.New("the staging folder is too slow itself")
+	if r.f.p.rates.below(s.device, cmp.Or(r.f.o.Slowest, r.f.o.StageBelow)) {
+		return obstacle{SlowDisk, errors.New("the staging folder is too slow itself")}
 	}
 	r.f.begin(onStaging)
 	free, err := r.f.p.space(s.file)
@@ -274,7 +286,7 @@ func (r *reader) room(i *item) error {
 	}
 	// What is in the spool now will be gone when this file needs the room.
 	if i.info.Size > free+s.size {
-		return fmt.Errorf("the staging folder has no room for %d bytes", i.info.Size)
+		return obstacle{NoRoom, fmt.Errorf("the staging folder has no room for %d bytes", i.info.Size)}
 	}
 	return nil
 }
@@ -289,6 +301,9 @@ func (r *reader) stage(i *item, c Content) error {
 	}
 	if err != nil {
 		free = 0
+	}
+	if s.size > 0 && i.info.Size > free && s.size+i.info.Size <= r.f.o.StagingLimit {
+		r.f.o.Meter.add(i.From, Flow{Cramped: 1})
 	}
 	if len(r.batch) == maxBatch || s.size > 0 && (s.size+i.info.Size > r.f.o.StagingLimit || i.info.Size > free) {
 		if err := r.flush(); err != nil {
@@ -314,11 +329,12 @@ func (r *reader) stage(i *item, c Content) error {
 	}
 	if staging != nil {
 		// The source is fine, so the file can still be written directly.
-		r.broken = fmt.Errorf("the staging folder cannot be used: %w", staging)
+		i.notStaged = obstacle{Unusable, fmt.Errorf("the staging folder cannot be used: %w", staging)}
 		if errors.Is(staging, syscall.ENOSPC) {
-			r.broken = nil // another program has used the room; ask again next time
+			i.notStaged = obstacle{NoRoom, staging} // another program has used the room; ask again next time
+		} else {
+			r.broken = i.notStaged
 		}
-		i.notStaged = cmp.Or(r.broken, staging)
 		return errAgain
 	}
 	if err != nil {
@@ -392,6 +408,7 @@ func (r *reader) replay(e *copied) error {
 			return nil
 		}
 		r.f.p.rates.add(s.device, len(p), took)
+		r.f.o.Meter.add(e.From, Flow{Spooled: int64(len(p)), SpoolTime: min(took, longestOp)})
 		first := done == 0
 		done += int64(len(p))
 		if !r.push(piece{item: e.item, data: p, first: first, last: done == e.size}) || done == e.size {

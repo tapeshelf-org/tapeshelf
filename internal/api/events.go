@@ -112,6 +112,9 @@ func (a *API) resource(ctx context.Context, e events.Event) (any, error) {
 	case events.SetupUpdated:
 		s, err := a.app.SetupState(ctx)
 		return toSetupState(s), err
+	case events.BufferUpdated:
+		b, err := a.app.Buffer(ctx)
+		return toBuffer(b), err
 	case events.PlacesChanged:
 		places, err := a.app.Places(ctx)
 		return each(places, toPlace), err

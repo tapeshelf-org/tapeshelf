@@ -68,6 +68,8 @@ type walk struct {
 	keep     filemeta.Keep
 	names    *ontape.Names
 	room     int64 // how many bytes may still be written
+	// origin is from work.origins.
+	origin func(file string) (from string, stage bool)
 
 	seen map[catalog.SHA256]bool // contents that are on the way
 	upto job.Amount
@@ -165,7 +167,8 @@ func (l *walk) hand(units []*unit, yield func(pipeline.File) bool) (more bool) {
 		l.mu.Lock()
 		l.ahead[name] = u.item
 		l.mu.Unlock()
-		if !yield(pipeline.File{Name: name, Source: u}) {
+		from, stage := l.origin(u.files[0].Path)
+		if !yield(pipeline.File{Name: name, Source: u, From: from, Stage: stage}) {
 			return false
 		}
 	}
