@@ -1457,7 +1457,7 @@ The page compares the NAS, as the last scan saw it, with the tapes. It answers t
 - Tape libraries / changers.
 - Several libraries in one instance.
 - Uploading data through the API; sources are mounts under `/storage`.
-- The drive in another computer than tapeshelf, such as one that is switched on only for backups. It is planned for later; see "Architecture" in `docs/implementation-plan.md`.
+- The drive in another computer than tapeshelf, such as one that is switched on only for backups. It is planned; `docs/drive-agent.md` is the design.
 
 ## About the sample data
 

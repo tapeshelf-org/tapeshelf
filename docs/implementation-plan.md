@@ -67,11 +67,12 @@ One Go process: the HTTP server, the scheduler, the scanner pool and one worker 
 
 **Write pipeline.** Reader (NAS, sha256 on the fly) → bounded RAM buffer of 1–4 GB → writer doing 1 MB writes into the LTFS mount. The tape starts only when the buffer is primed, so slow network shares cannot stop it. The buffer is filled again before the next write only if the tape had no data for more than a second; whether every file needs a full buffer is decided by the hardware runs. Sources below about 47 MB/s go through a buffer in `/staging`, which is filled before the tape starts and again while it runs. The package `internal/pipeline` does this, and its comment says what each failure leaves on the tape.
 
-**After version 1: the drive in another computer.** Some people will want tapeshelf on a NAS that is always on, and the drive in a computer that runs only for backups. Version 1 does not do that, but nothing may block it. The design, in the epic `tapeshelf-63w`:
+**The drive in another computer.** Some people want tapeshelf on a NAS that is always on, and the drive in a computer that runs only for backups. That is planned, in the epic `tapeshelf-63w`, and nothing of it is built. [drive-agent.md](drive-agent.md) is the design. In short:
 
 - A daemon on the other computer, `tapeshelf drive-agent`, is a tape drive for the main program: one more implementation of `tape.Drive` and `tape.Volume`, which the registry gets through `drives.Source`. Catalog, plan and queue stay in the main program. A computer that is off is a drive that is `gone`.
-- The daemon collects files in a folder on its own disk, 200 GB for example, and writes the tape from there while more arrive. "Copy everything first" is the same with another threshold for the start.
-- One thing is missing in `tape.Volume`: `Sync` returns only when everything is on the tape, which would empty that folder every time. Syncs in the background will be an addition for backends with such a folder.
+- The daemon opens one connection to the main program, also through the reverse proxy, and answers HTTP/2 requests on it.
+- The daemon collects files in a folder on its own disk, 200 GB for example, and writes the tape from there while more arrive. "Copy everything first" is the same with another rule for the start.
+- `Volume.Sync` would empty that folder every time. So a volume with such a folder has an optional interface, with which the write job asks for syncs in the background. Other backends stay as they are.
 
 Until then: only `internal/tape`, the lab and the code that starts the program may know that a drive is in the same machine. Everything else uses the registry and the two interfaces, and expects that any call can end with `ErrDriveGone`.
 
@@ -126,6 +127,8 @@ internal/
     ltfs/                      # mkltfs / ltfs / ltfsck subprocess wrappers
     scsi/                      # SG_IO: MAM, TapeAlert, INQUIRY
     fake/                      # directory-backed drive for tests
+    spool/                     # planned: a folder on a disk in front of any drive
+    remote/                    # planned: a drive over a connection, see drive-agent.md
     selftest/                  # the job kind drive_test
     tapetest/                  # conformance suite for every implementation
   preview/                     # exiftool / vipsthumbnail / ffmpeg, previews DB
