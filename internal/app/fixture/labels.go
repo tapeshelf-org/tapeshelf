@@ -27,7 +27,7 @@ func (a *App) LabelLayout(_ context.Context, kind label.Kind) (label.Layout, err
 	if !slices.Contains(printing.Kinds, kind) {
 		return label.Layout{}, fault.New(fault.NotFound, "There are no labels of the kind %q.", kind)
 	}
-	l := kind.Stocks()[0].Layout
+	l := label.Default(kind)
 	l.Version = 1
 	if a.scenario != FreshInstall {
 		l.ShiftX, l.ShiftY, l.Version = 0.3, -0.5, 4

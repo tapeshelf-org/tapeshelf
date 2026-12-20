@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -403,4 +404,97 @@ func TestInsertWithTheRealApplication(t *testing.T) {
 	o.has(page(t, o, ""), "Not printed yet · 0")
 	ask(o, "PUT", "/labels/case-form", url.Values{caseFormField: {"case"}})
 	o.has(page(t, o, ""), `name="case_form" value="case" checked`, "Not printed yet · 0", "2 used on this sheet before")
+}
+
+// replacedOne is the sample data with T001 replaced by T012, so that it gets a sticker. It writes
+// down for which tapes it was asked to lay out labels of each kind.
+type replacedOne struct {
+	*recorder
+	asked map[label.Kind][]string
+}
+
+func newReplacedOne() *replacedOne {
+	return &replacedOne{recorder: &recorder{App: fixture.Open(fixture.Everyday)}, asked: map[label.Kind][]string{}}
+}
+
+func (a *replacedOne) Tapes(ctx context.Context) ([]library.Tape, error) {
+	all, err := a.recorder.Tapes(ctx)
+	for i, t := range all {
+		if t.ID == "T001" {
+			all[i].Condition, all[i].Mark = library.Replaced, &library.Mark{State: library.MarkWaiting, Main: "T012", MainName: "PS5 Vol. 1–3"}
+		}
+	}
+	return all, err
+}
+
+// LabelSheets lays out the stickers, which the sample data does not have, for the old tape.
+func (a *replacedOne) LabelSheets(ctx context.Context, r printing.Request) ([]label.Sheet, error) {
+	if r.Select == printing.Chosen {
+		for _, kind := range r.Kinds {
+			a.asked[kind] = r.Tapes
+		}
+	}
+	if !slices.Equal(r.Kinds, []label.Kind{label.OldTape}) {
+		return a.recorder.LabelSheets(ctx, r)
+	}
+	return layoutWith(label.OldTape, func(l *label.Layout) { l.NextFree = 1 }).Sheets([]label.Label{{Number: "T001", Generation: 5, Main: "T012", MainName: "PS5 Vol. 1–3"}})
+}
+
+// A choice of an old tape and another one has the stickers next to the other labels. Which tape gets
+// which is up to the application.
+func TestOldAndOtherTapes(t *testing.T) {
+	a := newReplacedOne()
+	h := site(a)
+	html := page(t, h, "select=tapes&tapes=T001&tapes=T007")
+	both := []string{"T001", "T007"}
+	if want := map[label.Kind][]string{label.Cartridge: both, label.Insert: both, label.OldTape: both}; !reflect.DeepEqual(a.asked, want) {
+		t.Errorf("the labels are for %v, want %v", a.asked, want)
+	}
+	golden.Check(t, "choice-old-and-other", templ.Raw(part.FindString(html)))
+	for _, text := range []string{"PDF for 1 old tape sticker", `aria-label="Stickers for old tapes"`} {
+		if !strings.Contains(html, text) {
+			t.Errorf("the page does not have %s", text)
+		}
+	}
+	rec := ask(h, "POST", "/labels/pdf", url.Values{"select": {"tapes"}, "tapes": both, "kinds": {"old_tape"}})
+	want := printing.Request{Select: printing.Chosen, Tapes: both, Kinds: []label.Kind{label.OldTape}}
+	if rec.Code != http.StatusOK || len(a.did) != 1 || !reflect.DeepEqual(a.did[0], want) {
+		t.Errorf("the PDF of the stickers is %d, for %+v", rec.Code, a.did)
+	}
+
+	clear(a.asked)
+	page(t, h, "select=tapes&tapes=T001")
+	if want := map[label.Kind][]string{label.OldTape: {"T001"}}; !reflect.DeepEqual(a.asked, want) {
+		t.Errorf("for an old tape alone, the labels are for %v, want %v", a.asked, want)
+	}
+}
+
+// The sheet of the stickers has a form of its own while the library has an old tape.
+func TestTheSheetOfTheStickers(t *testing.T) {
+	if html := page(t, site(fixture.Open(fixture.Everyday)), ""); !strings.Contains(html, `<div id="labels-old-tape" hidden></div>`) || strings.Contains(html, `<form id="labels-old-tape"`) {
+		t.Error("a library without an old tape has the sheet of the stickers")
+	}
+	a := newReplacedOne()
+	h := site(a)
+	if html := page(t, h, ""); !strings.Contains(html, `<form id="labels-old-tape" class="box box--raised" hx-put="/labels/layouts/old_tape"`) {
+		t.Errorf("the page has no sheet of the stickers:\n%s", html)
+	}
+	values := form(layoutWith(label.OldTape, same))
+	values.Set("shift_y_mm", "-1")
+	rec := ask(h, "PUT", "/labels/layouts/old_tape", values)
+	if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Body.String(), `<form id="labels-old-tape"`) || len(a.did) != 1 || a.did[0].(label.Layout).ShiftY != -1 {
+		t.Errorf("a change gives %d %.200s, and did %+v", rec.Code, rec.Body, a.did)
+	}
+	// Other sheets are sheets for stickers too.
+	a.did = nil
+	values.Set("stock", "plain")
+	if rec := ask(h, "PUT", "/labels/layouts/old_tape", values); rec.Code != http.StatusOK || len(a.did) != 1 || a.did[0].(label.Layout).Kind != label.OldTape || a.did[0].(label.Layout).Rows != 16 {
+		t.Errorf("other sheets give %d, and did %+v", rec.Code, a.did)
+	}
+	values.Set("stock", values.Get("stock_before"))
+	values.Set("rows", "many")
+	rec = ask(h, "PUT", "/labels/layouts/old_tape", values)
+	if body := rec.Body.String(); rec.Code != http.StatusBadRequest || !strings.HasPrefix(body, `<form id="labels-old-tape"`) || !strings.Contains(body, `id="labels-old-tape-rows-error"`) || !strings.Contains(body, `value="many"`) {
+		t.Errorf("a wrong field gives %d %.300s", rec.Code, body)
+	}
 }

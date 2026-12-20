@@ -463,6 +463,11 @@ func CaseReplaced(by string) string {
 	return by + " has taken the place of this tape. It does not count any more."
 }
 
+// CaseOlderCopy is about an old tape that still counts, with its role, such as "copy 2 of T012".
+func CaseOlderCopy(by, role string) string {
+	return by + " has taken the place of this tape. It still counts, as " + role + "."
+}
+
 // What a number is that has no tape.
 func CaseReserved(tape, volume string) string {
 	return "The number " + tape + " is kept for a job that will write " + volume + ". Put this label on the blank tape that the job asks for."

@@ -23,9 +23,10 @@ func (k Kind) Stocks() []Stock {
 			{ID: "plain", Plain: true, Layout: Layout{Kind: Case, Width: 90, Height: 60, Columns: 2, Rows: 3, Top: 58.5, Left: 15, NextFree: 1}},
 		}
 	}
+	// The stickers for old tapes have the size of a cartridge label.
 	return []Stock{
-		{ID: "3x17", Layout: Default(Cartridge)},
-		{ID: "plain", Plain: true, Layout: Layout{Kind: Cartridge, Width: 70, Height: 16.9, Columns: 2, Rows: 16, Top: 13.3, Left: 35, NextFree: 1}},
+		{ID: "3x17", Layout: Default(k)},
+		{ID: "plain", Plain: true, Layout: Layout{Kind: k, Width: 70, Height: 16.9, Columns: 2, Rows: 16, Top: 13.3, Left: 35, NextFree: 1}},
 	}
 }
 

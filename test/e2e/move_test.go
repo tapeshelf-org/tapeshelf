@@ -17,17 +17,26 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
 )
 
 // feed brings a job every tape that it asks for, until it is done. The old tapes have the numbers from
-// T001 on, and a blank one becomes the next tape.
-func (s *scenario) feed(id int64, old []*fake.Tape, blank *fake.Tape) api.Job {
+// T001 on, and the blank ones become the next tapes, in their order.
+func (s *scenario) feed(id int64, old []*fake.Tape, blanks ...*fake.Tape) api.Job {
 	s.t.Helper()
 	put := func(serial, number string) {
-		tp := blank
+		var tp *fake.Tape
 		for i, one := range old {
 			if number == s.numbered(i) {
+				tp = one
+			}
+		}
+		for _, one := range blanks {
+			// A barcode such as T00004L7 has the number T004.
+			got := one.State()
+			if barcode := got.Volume.Barcode; tp == nil && (number == "" && got.Content == tape.ContentBlank ||
+				number != "" && len(barcode) > 3 && strings.TrimLeft(barcode[1:len(barcode)-2], "0") == strings.TrimLeft(number[1:], "0")) {
 				tp = one
 			}
 		}
@@ -166,6 +175,43 @@ func TestMoveACollection(t *testing.T) {
 			})
 		})
 	}
+}
+
+// Two volumes move to two new tapes in one job, because the volume between them is lost, and both new
+// tapes take the place of their old ones with one press. Each old tape says which new one has its files.
+func TestMoveToTwoNewTapes(t *testing.T) {
+	play(t, setup{}, func(t *testing.T, s *scenario) {
+		s.nas.games("games", 1)
+		games := s.collectSmall("PS5", collection.Archive, "games")
+		s.change(games, object{"keep_open_above_bytes": tapeSize - 1_000_000}) // full after one job
+		var old []*fake.Tape
+		for i := range 3 {
+			s.nas.games("games", i+2)
+			s.scan()
+			tp := s.blank()
+			s.drive.insert2(tp)
+			s.wait(s.archive(games), "done")
+			old = append(old, tp)
+		}
+		send[api.Tape](s, http.MethodPost, "/api/v1/tapes/T002/lost", object{"reason": library.Lost})
+		s.must(s.drive.PullOut())
+		s.connect("NEW", 7).adopt()
+
+		j := send[api.Job](s, http.MethodPost, "/api/v1/migration/collections/"+games+"/start", nil)
+		s.feed(j.ID, old, s.tape(fake.TapeOptions{Generation: 7}), s.tape(fake.TapeOptions{Generation: 7}))
+		s.want("before", s.states(), "T001 lto5 full", "T002 lto5 lost", "T003 lto5 full", "T004 lto7 standby", "T005 lto7 standby")
+		s.wantPage("/migration/collections/"+games, "T001 PS5 Vol. 1 · LTO-5", "→ T004", "T003 PS5 Vol. 3 · LTO-5", "→ T005")
+
+		send[[]api.Tape](s, http.MethodPost, jobPath(j.ID)+"/replace", object{})
+		s.want("afterwards", s.states(), "T001 lto5 replaced", "T002 lto5 lost", "T003 lto5 replaced", "T004 lto7 full", "T005 lto7 open")
+		kept := send[api.Tape](s, http.MethodPost, "/api/v1/tapes/T003/retire", object{"disposition": "keep"})
+		if kept.CopyNumber != 2 || kept.OlderCopyOf != "T005" {
+			t.Errorf("the kept tape is %+v", kept)
+		}
+		s.wantPage("/tapes/T001", "T004 has taken the place of this tape.")
+		s.wantPage("/tapes/T003", "T005 has taken the place of this tape. It still counts, as copy 2 of T005.")
+		s.wantPage("/labels?select=tapes&tapes=T001&tapes=T003&tapes=T005", "PDF for 1 pair", "PDF for 2 old tape stickers", "Stickers for old tapes")
+	})
 }
 
 // replaced is what comes after the move: the new tape takes the place of the old ones. onlyOnTape is a file

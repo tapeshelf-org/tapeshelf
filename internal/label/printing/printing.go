@@ -70,9 +70,11 @@ const (
 // Request says which labels to print.
 type Request struct {
 	Select Selection
-	Tapes  []string // for Chosen
-	Count  int      // for NextBlank
-	Kinds  []label.Kind
+	// Tapes are for Chosen. If some of them are old tapes and others not, the old ones get only
+	// label.OldTape and the others only the other kinds.
+	Tapes []string
+	Count int // for NextBlank
+	Kinds []label.Kind
 	// StartAt is the first free label on the sheet of a kind. One that is missing
 	// comes from the layout.
 	StartAt map[label.Kind]int
@@ -193,6 +195,17 @@ func gets(t library.Tape, kind label.Kind) bool {
 		return t.Role() != ""
 	}
 	return t.InUse()
+}
+
+// sortedOut leaves out of a choice of old and other tapes those that do not get a kind: an old tape
+// keeps its labels and gets a sticker, and the others get their labels. A choice of only one of the two
+// gets what it asks for, so the labels of an old tape can be printed again.
+func sortedOut(some []chosen, kind label.Kind) []chosen {
+	old := func(c chosen) bool { return c.tape.Role() != "" }
+	if !slices.ContainsFunc(some, old) || !slices.ContainsFunc(some, func(c chosen) bool { return !old(c) }) {
+		return some
+	}
+	return slices.DeleteFunc(some, func(c chosen) bool { return old(c) != (kind == label.OldTape) })
 }
 
 // mainOf returns the tape that has the files of an old one now, or "".
@@ -341,6 +354,9 @@ func (p *Printing) plan(ctx context.Context, q *gen.Queries, tapes *library.Tx, 
 		some := slices.DeleteFunc(slices.Clone(all), func(c chosen) bool {
 			return r.Select != Chosen && r.Select != NextBlank && !gets(c.tape, kind) || r.Select == Unprinted && !tapes.NeedsLabel(c.tape, kind)
 		})
+		if r.Select == Chosen {
+			some = sortedOut(some, kind)
+		}
 		if i := slices.IndexFunc(some, func(c chosen) bool { return kind == label.OldTape && c.tape.Role() == "" }); i >= 0 {
 			return nil, fault.New(fault.Conflict, "No new tape has taken the place of %s, so it needs no such sticker.", some[i].tape.ID)
 		}

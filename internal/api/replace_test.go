@@ -9,6 +9,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/label"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
@@ -104,6 +105,26 @@ func TestReplaceTapesAndRetireThem(t *testing.T) {
 			t.Errorf("the stickers say %s, want %s", got, want)
 		}
 		w.wantError(409, "conflict", "POST", "/api/v1/labels/sheet", `{"select":"tapes","tapes":["T003"],"kinds":["old_tape"]}`)
+		// Of old and other tapes, the old ones get the stickers and the others the labels. Old ones
+		// alone get what is asked for.
+		printed := func(body string) (all []string) {
+			t.Helper()
+			w.must(json.Unmarshal(w.call("POST", "/api/v1/labels/sheet", body).Body.Bytes(), &sheets))
+			for _, s := range sheets {
+				for _, c := range s.Cells {
+					if c.State == label.Now {
+						all = append(all, string(s.Layout.Kind)+" "+c.Tape)
+					}
+				}
+			}
+			return all
+		}
+		if got := printed(`{"select":"tapes","tapes":["T001","T003"],"kinds":["cartridge","old_tape"]}`); fmt.Sprint(got) != "[cartridge T003 old_tape T001]" {
+			t.Errorf("of old and other tapes, the labels are %q", got)
+		}
+		if got := printed(`{"select":"tapes","tapes":["T001"],"kinds":["cartridge","old_tape"]}`); fmt.Sprint(got) != "[cartridge T001 old_tape T001]" {
+			t.Errorf("of an old tape alone, the labels are %q", got)
+		}
 		w.wantError(400, "bad_request", "POST", "/api/v1/labels/sheet", `{"select":"next_blank","count":1,"kinds":["old_tape"]}`)
 	})
 }

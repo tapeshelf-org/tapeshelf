@@ -146,6 +146,10 @@ func notice(t library.Tape) (text string, tone ui.BoxKind) {
 	case library.Standby:
 		return copy.CaseStandby, ui.BoxInfo
 	}
+	if t.Mark != nil && t.Role() != "" {
+		// An old tape that still counts, as a copy of the one that has taken its place.
+		return copy.CaseOlderCopy(t.Mark.Main, t.Role()), ui.BoxInfo
+	}
 	return "", ""
 }
 

@@ -46,7 +46,8 @@ type App interface {
 
 // The fragments. The forms with the sheets change with every print, because it uses
 // labels of them. The one for cases has the sizes of the form that is chosen for them,
-// a sticker or an insert.
+// a sticker or an insert. The one for the stickers of old tapes is only there while the
+// library has such a tape.
 //
 // changedID is an empty element. The choice of tapes and the preview depend on what
 // the caller has chosen, and the QR codes on the address of the page, so the stream
@@ -55,12 +56,13 @@ type App interface {
 const (
 	cartridgeID = "labels-cartridge"
 	caseID      = "labels-case"
+	oldTapeID   = "labels-old-tape"
 
 	caseFormField = "case_form" // not "form", which would hide the property with which htmx finds the form
 	changedID     = "labels-changed"
 )
 
-var layoutIDs = map[label.Kind]string{label.Cartridge: cartridgeID, label.Case: caseID, label.Insert: caseID}
+var layoutIDs = map[label.Kind]string{label.Cartridge: cartridgeID, label.Case: caseID, label.Insert: caseID, label.OldTape: oldTapeID}
 
 type Handler struct {
 	render render.Renderer
@@ -89,6 +91,20 @@ func New(rd render.Renderer, live *sse.Live, a App) *Handler {
 		}
 		return box(newLayoutForm(l)), nil
 	}, events.LabelLayoutUpdated{})
+	live.Add(oldTapeID, access.Read, func(ctx context.Context) (templ.Component, error) {
+		tapes, err := h.app.Tapes(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if len(oldTapes(tapes)) == 0 {
+			return NoOldTapes(), nil
+		}
+		l, err := h.app.LabelLayout(ctx, label.OldTape)
+		if err != nil {
+			return nil, err
+		}
+		return box(newLayoutForm(l)), nil
+	}, events.LabelLayoutUpdated{}, events.TapeUpdated{})
 	live.Add(changedID, access.Read, func(context.Context) (templ.Component, error) { return Changed(), nil },
 		events.LabelLayoutUpdated{}, events.TapeUpdated{}, events.CollectionUpdated{}, events.QueueChanged{})
 	return h
@@ -116,7 +132,7 @@ func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
 
 // complete adds what comes from the event stream.
 func (h *Handler) complete(vm PageVM, live *sse.Page) PageVM {
-	vm.Changed, vm.Cartridge, vm.Case = live.Fragment(changedID), live.Fragment(cartridgeID), live.Fragment(caseID)
+	vm.Changed, vm.Cartridge, vm.Case, vm.OldTape = live.Fragment(changedID), live.Fragment(cartridgeID), live.Fragment(caseID), live.Fragment(oldTapeID)
 	vm.Shell = live.Shell(copy.Labels, layout.Tapes)
 	return vm
 }
@@ -273,10 +289,14 @@ func (h *Handler) load(ctx context.Context, c choice) (PageVM, error) {
 	}
 	var prints []sheets
 	kinds := []label.Kind{label.Cartridge, form}
-	switch old := oldTapes(tapes); {
-	case c.Select == printing.Chosen && len(c.Tapes) > 0 && !slices.ContainsFunc(c.Tapes, func(id string) bool { return !old[id] }):
+	old := oldTapes(tapes)
+	switch chosen := slices.DeleteFunc(slices.Clone(c.Tapes), func(id string) bool { return !old[id] }); {
+	case c.Select == printing.Chosen && len(chosen) > 0 && len(chosen) == len(c.Tapes):
 		// Old tapes keep their labels and get a sticker next to them.
 		kinds = []label.Kind{label.OldTape}
+	case c.Select == printing.Chosen && len(chosen) > 0:
+		// The others get their labels; see printing.Request.Tapes.
+		kinds = append(kinds, label.OldTape)
 	case c.Select == printing.All && len(old) > 0:
 		kinds = append(kinds, label.OldTape)
 	case c.Select == printing.Unprinted && len(old) > 0:

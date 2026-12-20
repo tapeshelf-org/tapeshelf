@@ -8,6 +8,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
 )
 
@@ -120,6 +121,21 @@ func TestReasonsAndNotices(t *testing.T) {
 	if text, _ := notice(library.Tape{Condition: library.OK}); text != "" {
 		t.Errorf("a tape that counts has the notice %s", text)
 	}
+	// An old tape that still counts says so, and a copy that was never replaced does not.
+	older := library.Tape{Condition: library.OK, Copy: 2, PartOf: "T012", Mark: &library.Mark{State: library.MarkDone, Main: "T012"}}
+	if text, tone := notice(older); text != "T012 has taken the place of this tape. It still counts, as copy 2 of T012." || tone != ui.BoxInfo {
+		t.Errorf("an older copy has the notice %q in %q", text, tone)
+	}
+	older.Mark = nil
+	if text, _ := notice(older); text != "" {
+		t.Errorf("a copy without a note has the notice %s", text)
+	}
+}
+
+// olderCopy makes T101 an old tape that is copy 2 of the one that has taken its place.
+func olderCopy(c *library.Case) {
+	c.Tape.PartOf, c.Original = "T012", "T012"
+	c.Tape.Mark = &library.Mark{State: library.MarkWaiting, Main: "T012", MainName: "PS5 Vol. 1–3"}
 }
 
 func TestStatesOfThePage(t *testing.T) {
@@ -130,7 +146,7 @@ func TestStatesOfThePage(t *testing.T) {
 	}
 	for name, change := range map[string]func(*library.Case){
 		"on-the-way": packed, "confirmed": func(c *library.Case) { c.Tape.PlacedAt = &fixture.Now },
-		"lost": func(c *library.Case) { c.Tape.Condition = library.Lost }, "in-drive": func(c *library.Case) { c.InDrive = true }, "replaced": long,
+		"lost": func(c *library.Case) { c.Tape.Condition = library.Lost }, "in-drive": func(c *library.Case) { c.InDrive = true }, "replaced": long, "older-copy": olderCopy,
 	} {
 		golden.Check(t, name, Page(newPage(sample(t, change), "", fixture.Now)))
 	}

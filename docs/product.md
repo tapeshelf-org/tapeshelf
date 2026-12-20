@@ -383,6 +383,7 @@ Its numbers are those of the other pages. What those do not explain:
 - **Opening the page changes nothing**, because a phone or a chat can open the address of a code by itself. Only the button does.
 - It works without scripts and needs no sign-in of its own; the rules for access are those of the other pages. Somebody who may only look sees no button.
 - A label can be older than its tape or belong to none. The page says then what to do: the number was printed in advance, a job is going to use it, its format failed, or nobody knows it.
+- A tape that does not count any more says so, and which tape has taken its place. So does an old tape that still counts, as a copy of the new one: "T012 has taken the place of this tape. It still counts, as copy 2 of T012."
 
 ## Tapes
 
@@ -1109,7 +1110,8 @@ The panel of an entry, the selection of several and the hits in Find and restore
 - A tape in whose place there is another one gets a sticker over its old label, so that nobody mistakes it: "T003 · COPY 2", "T001 · REPLACED" or "T002 · RETIRED". Below are the number and the volumes of the main tape.
 - It is a kind of label of its own, with its own sheet. The default is the sheet of the cartridge labels. It never has a barcode, and it counts by itself as printed. When the tape becomes something else, it is offered again.
 - "Not printed yet" and "All" mean the old tapes here: those that have or need a note, see "Old tapes after the replacement". It cannot be printed for any other tape, and not in advance.
-- The page Print labels offers it when only old tapes are chosen, as the link "Print stickers" on the page of a moved collection does, and with "Not printed yet" and "All" next to the labels of the other tapes, with a button of its own. Its sheet can be changed only with the API.
+- The page Print labels offers it for the old tapes that are chosen, as the link "Print stickers" on the page of a moved collection does, and with "Not printed yet" and "All" next to the labels of the other tapes, with a button of its own. A chosen old tape gets only the sticker and keeps its labels, and the other chosen tapes get their labels, also when both are chosen together.
+- Its sheet has a form of its own on the page, below those of the cartridges and the cases, while the library has an old tape.
 
 **Paper inserts for the cases**
 

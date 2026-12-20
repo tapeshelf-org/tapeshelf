@@ -4,7 +4,7 @@ import "testing"
 
 func TestStocks(t *testing.T) {
 	t.Parallel()
-	for _, kind := range []Kind{Cartridge, Case, Insert} {
+	for _, kind := range []Kind{Cartridge, Case, Insert, OldTape} {
 		ids := map[string]bool{}
 		for i, stock := range kind.Stocks() {
 			l := stock.Layout

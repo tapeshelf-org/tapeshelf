@@ -229,6 +229,7 @@ func TestLayoutForms(t *testing.T) {
 	golden.Check(t, "layout-typed", LayoutForm(typedLayoutForm(label.Cartridge, typed, "width_mm", "width_mm must be a length in millimetres, such as 16.9.")))
 	typed.Set("barcode", "on")
 	golden.Check(t, "layout-barcode-error", LayoutForm(typedLayoutForm(label.Cartridge, typed, "barcode", "barcode needs a label that is at least 68 mm wide.")))
+	golden.Check(t, "layout-old-tape", box(newLayoutForm(layoutWith(label.OldTape, func(l *label.Layout) { l.NextFree = 7 }))))
 }
 
 func TestPreviews(t *testing.T) {

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>T101 · tapeshelf</title>
+    <link rel="icon" type="image/svg+xml" href="/static/VERSION/favicon.svg">
+    <link rel="stylesheet" href="/static/VERSION/tokens.css">
+    <link rel="stylesheet" href="/static/VERSION/app.css">
+  </head>
+  <body class="light">
+    <main class="light-main stack">
+      <div class="brand">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="2" y="6" width="24" height="16" rx="3"></rect>&#32;
+          <circle cx="9" cy="14" r="3"></circle>&#32;
+          <circle cx="19" cy="14" r="3"></circle>&#32;
+          <path d="M9 17h10"></path>
+        </svg>&#32;
+        <span class="brand-name">tapeshelf</span>&#32;
+      </div>
+      <article class="tape-case">
+        <header>
+          <h1>T101</h1>
+          <p>PS5 Vol. 1 · copy 2 of T012</p>
+          <p class="muted">The cartridge in this case must have the label T101 or T00101L5.</p>
+        </header>
+        <div class="box box--info">
+          <p>T012 has taken the place of this tape. It still counts, as copy 2 of T012.</p>
+        </div>
+        <div class="box">
+          <div>
+            <p class="tape-case-place">It was last seen at Family house</p>
+            <p class="muted">Confirmed Oct 12, 17:30.</p>
+          </div>
+          <div>
+            <p>It is where it should be.</p>
+            <p class="muted">The collection keeps this copy there.</p>
+          </div>
+        </div>
+        <form method="post" action="/tapes/T101/arrive">
+          <input type="hidden" name="place" value="family-house">
+          <button class="btn btn--primary btn--48" type="submit">It is here now: Family house</button>
+        </form>&#32;
+        <h2>Is it at another place?</h2>
+        <form method="post" action="/tapes/T101/arrive">
+          <input type="hidden" name="place" value="home">
+          <button class="btn btn--48" type="submit">Home</button>
+        </form>
+        <dl class="kv">
+          <dt>On the tape</dt>
+          <dd>12,903 files, 1.46 TB</dd>
+          <dt>Last written</dt>
+          <dd>Oct 11</dd>
+        </dl>
+      </article>
+    </main>
+  </body>
+</html>

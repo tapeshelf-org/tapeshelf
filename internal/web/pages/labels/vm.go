@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/a-h/templ"
 
@@ -26,7 +27,7 @@ type PageVM struct {
 	Preview PreviewVM
 	Choice  ChoiceVM
 	// The fragments.
-	Changed, Cartridge, Case templ.Component
+	Changed, Cartridge, Case, OldTape templ.Component
 }
 
 // PreviewVM is the print as it will be.
@@ -410,7 +411,7 @@ func newLayoutForm(l label.Layout) LayoutVM {
 // typedLayoutForm returns the form with what somebody has typed, and a message next to
 // one field.
 func typedLayoutForm(kind label.Kind, values url.Values, field, message string) LayoutVM {
-	id := "labels-" + string(kind)
+	id := "labels-" + strings.ReplaceAll(string(kind), "_", "-") // the name of a fragment has no "_"
 	vm := LayoutVM{
 		ID: id, Fragment: layoutIDs[kind], Title: heading(kind), URL: routes.LabelLayout(string(kind)), Version: values.Get("version"), StockLabel: copy.LabelsStock,
 		Stock: cmp.Or(values.Get("stock"), custom), StockBefore: cmp.Or(values.Get("stock_before"), custom), HasBarcode: kind == label.Cartridge, Barcode: values.Has("barcode"),
@@ -421,7 +422,7 @@ func typedLayoutForm(kind label.Kind, values url.Values, field, message string) 
 		vm.StockLabel, vm.HasSpine, vm.SpineUp = copy.LabelsCaseModel, true, values.Has("spine_up")
 		vm.Notes = []string{copy.LabelsMeasure, copy.LabelsOpenTape}
 	}
-	if kind != label.Cartridge {
+	if kind == label.Case || kind == label.Insert {
 		vm.ID += "-sizes"
 		vm.Forms = []Option{
 			{Value: string(label.Case), Title: copy.LabelsSticker, Note: copy.LabelsStickerAbt, Chosen: kind == label.Case},
