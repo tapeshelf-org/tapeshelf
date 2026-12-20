@@ -223,7 +223,7 @@ func newBlank(p app.FirstPlan) BlankVM {
 func move(label, glyph, to string, c collection.Collection, disabled bool) ui.Action {
 	return ui.Action{
 		Label: label, Of: c.Name, Glyph: glyph, URL: routes.Plan(), Method: "PUT", Name: "move", Value: to + ":" + c.ID,
-		Target: "#" + planID, Size: ui.Size32, Disabled: disabled,
+		Target: "#" + planID, Size: ui.Size32, Disabled: disabled, Repeats: true,
 	}
 }
 

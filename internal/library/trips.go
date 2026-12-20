@@ -22,8 +22,9 @@ type Trip struct {
 	ID   int64
 	From string // id of a place, like To
 	To   string // "" if there is only one place
-	// Date is the day at midnight in the time zone of the process. The zero time
-	// means that nobody has chosen one.
+	// Date is the day at midnight in the time zone of the process: the planned one, and
+	// after packing the one on which the trip was packed. The zero time means that nobody
+	// has chosen one.
 	Date  time.Time
 	State TripState
 	Tapes []TripTape
@@ -212,8 +213,12 @@ func (t *Tx) goesTo(row *gen.Tape, day time.Time) string {
 
 const day = "2006-01-02"
 
-// date returns the day of a trip, or the zero time.
+// date is Trip.Date. The row keeps the planned day of a trip that was packed.
 func (p *trip) date() time.Time {
+	if p.PackedAt != nil {
+		y, m, d := time.Unix(*p.PackedAt, 0).Date()
+		return time.Date(y, m, d, 0, 0, 0, 0, time.Local)
+	}
 	d, err := time.ParseInLocation(day, p.Day, time.Local)
 	if err != nil { // it is empty
 		return time.Time{}
@@ -479,9 +484,6 @@ func (t *Tx) Pack(id, version int64, numbers *[]string) (Trip, error) {
 	}
 	if len(p.tapes) == 0 {
 		return Trip{}, fault.New(fault.Conflict, "There is no tape on trip %d that can be packed.", id)
-	}
-	if today := t.now.Format(day); p.Day < today {
-		p.Day = today
 	}
 	p.PackedAt = new(t.now.Unix())
 	if err := t.saveTrip(p); err != nil {

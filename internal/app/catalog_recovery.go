@@ -16,6 +16,14 @@ import (
 // UseRecovery sets what brings the catalog back from the tapes. Call it before anything else.
 func (a *App) UseRecovery(r *recovery.Recovery) { a.recovery = r }
 
+// RecoveryNeeded says whether the setup goes on with the recovery; see recovery.State.
+func (a *App) RecoveryNeeded(ctx context.Context) (bool, error) {
+	if a.recovery == nil {
+		return false, nil
+	}
+	return a.recovery.Needed(ctx)
+}
+
 // CatalogRecovery returns how far the recovery of the catalog is. In an instance that does not
 // need one, Tapes has only those that were left out of it.
 func (a *App) CatalogRecovery(ctx context.Context) (CatalogRecovery, error) {

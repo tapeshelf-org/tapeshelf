@@ -5081,7 +5081,7 @@ components:
               state:
                 type: string
                 enum: [planned, queued, written, lost]
-                description: "`queued` has a job, also one that replaces a lost tape. The tape of `lost` is lost, damaged or destroyed."
+                description: "`queued` has a job, also one that replaces a lost tape. `written` has a tape, also while a job writes the first files; `written_at` of the tape is `null` until they count. The tape of `lost` is lost, damaged or destroyed."
     Tape:
       type: object
       required:
@@ -5262,7 +5262,7 @@ components:
         id: { type: integer, format: int64 }
         from: { type: string, description: The id of a place. }
         to: { type: string, description: The id of a place. Empty if there is only one place. }
-        date: { type: string, description: "A day, or empty if nobody has chosen one.", examples: ["2026-12-24"] }
+        date: { type: string, description: "The planned day, or empty if nobody has chosen one. Of a trip that was packed, the day on which that was.", examples: ["2026-12-24"] }
         state:
           type: string
           enum: [planned, packed, arrived]

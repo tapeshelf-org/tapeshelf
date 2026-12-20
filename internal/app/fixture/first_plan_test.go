@@ -33,7 +33,7 @@ func TestFirstPlan(t *testing.T) {
 		t.Fatalf("there is no first day, %v", err)
 	}
 	d := o.FirstDay
-	if d.Plan.Blank != o.Blank || d.Plan.Begun != 1 || d.Plan.ToBuy() != p.ToBuy() || d.Plan.Bytes() != o.Waiting || d.Plan.Needed() != o.Volumes+o.NewVolumes {
+	if d.Plan.Blank != o.Blank || d.Plan.Begun != 1 || d.Plan.ToBuy() != p.ToBuy() || d.Plan.Bytes() != o.Waiting || d.Plan.Needed() != o.Begun+o.NewVolumes {
 		t.Errorf("Overview has %+v, and the plan %+v", o.Totals, d.Plan)
 	}
 	if d.Tested != notify.Ntfy || d.Hidden || d.LabelsPrinted {

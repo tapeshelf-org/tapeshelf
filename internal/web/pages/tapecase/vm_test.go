@@ -75,6 +75,15 @@ func TestNewPage(t *testing.T) {
 	}
 }
 
+func TestNobodyHasConfirmedThePlace(t *testing.T) {
+	for at, want := range map[*time.Time]string{&fixture.Now: "It was written there", nil: "It was formatted there"} {
+		c := sample(t, func(c *library.Case) { c.Tape.PlacedAt, c.Tape.WrittenAt = nil, at })
+		if vm := newPage(c, "", fixture.Now); !strings.HasPrefix(vm.WhereNote, want) {
+			t.Errorf("the page says %q, want %q", vm.WhereNote, want)
+		}
+	}
+}
+
 func TestTheClickIsConfirmed(t *testing.T) {
 	for age, want := range map[time.Duration]bool{0: true, justNow - time.Second: true, justNow: false} {
 		c := sample(t, func(c *library.Case) { c.Tape.PlacedAt = new(fixture.Now.Add(-age)) })

@@ -16,6 +16,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
 )
 
@@ -274,6 +275,7 @@ func TestVolumes(t *testing.T) {
 	missing, lost := library.Copy{Number: 2, State: library.CopyPlanned}, library.Copy{Number: 1, State: library.CopyLost, Tape: "T001"}
 	second := library.Copy{Number: 2, State: library.CopyWritten, Tape: "T101"}
 	inDrive := []drives.Drive{{Loaded: &drives.Loaded{Tape: "T101"}}}
+	making := library.Copy{Number: 2, State: library.CopyWritten, Tape: "T101", Incomplete: true, Empty: true, Job: 58, Works: true}
 
 	for _, tt := range []struct {
 		name   string
@@ -287,6 +289,7 @@ func TestVolumes(t *testing.T) {
 		{"open", library.VolumeOpen, []library.Copy{written, missing}, nil, "T001 / 1/2 /  / 1 of 2 copies, the others are made from a full tape"},
 		{"a copy is missing", library.VolumeClosed, []library.Copy{written, missing}, nil, "T001 / 1/2 / bad / 1 of 2 copies"},
 		{"a copy is queued", library.VolumeClosed, []library.Copy{written, queued}, nil, "T001 / 1/2 / bad / 1 of 2 copies, the next one is queued"},
+		{"a copy is being made", library.VolumeClosed, []library.Copy{written, making}, nil, "T001 / 1/2 / bad / 1 of 2 copies, the next one is being made"},
 		{"one is lost", library.VolumeOpen, []library.Copy{lost, second}, nil, "T101 / 1/2 / bad / 1 of 2 copies"},
 		{"all are lost", library.VolumeClosed, []library.Copy{lost}, nil, " / 0/1 / bad / 0 of 1 copy"},
 		{"the second is in the drive", library.VolumeClosed, []library.Copy{written, second}, inDrive, "T101 / 2/2 / ok / 2 of 2 copies"},
@@ -297,6 +300,19 @@ func TestVolumes(t *testing.T) {
 		}
 		if (p.NoteStrong != "") != (tt.drives != nil) {
 			t.Errorf("%s: the note in bold is %q", tt.name, p.NoteStrong)
+		}
+	}
+
+	// A tape on which nothing counts yet is no copy, and it is not lost either.
+	for _, tt := range []struct {
+		works bool
+		tape  string // in the drive
+		want  string
+	}{{true, "T001", "being written · in drive"}, {true, "", "being written"}, {false, "", "nothing on it yet"}} {
+		empty := library.Copy{Number: 1, State: library.CopyWritten, Tape: "T001", Incomplete: true, Empty: true, Works: tt.works}
+		p := newVolume(library.Volume{Number: 1, State: library.VolumeOpen, Copies: []library.Copy{empty, missing}}, []drives.Drive{{Loaded: &drives.Loaded{Tape: tt.tape}}})
+		if got := p.Note + p.NoteStrong; got != tt.want || p.Code != "T001" || p.BadgeMeaning != "0 of 2 copies" || p.BadgeTone != "" || p.Fill == ui.FillRed {
+			t.Errorf("an empty tape: %+v, want %q", p, tt.want)
 		}
 	}
 

@@ -69,6 +69,12 @@ document.addEventListener("htmx:before:swap", (e) => {
 
 document.addEventListener("htmx:before:request", (e) => {
 	const ctx = e.detail.ctx;
+	// The turn of a button that waited for the request before its own, such as that of the
+	// arrow of an entry, which has come to the top meanwhile.
+	if (ctx.sourceElement.matches('button[aria-disabled="true"]')) {
+		e.preventDefault();
+		return;
+	}
 	// A form that saves every change at once. Its requests wait for each other, and htmx
 	// has read the fields before that. So the second one would send the version from
 	// before the first one, and the server would refuse it. Read them again.
@@ -77,7 +83,11 @@ document.addEventListener("htmx:before:request", (e) => {
 	if (ctx.sourceElement.matches("form[hx-get]")) {
 		for (const control of ctx.sourceElement.elements) touched.delete(control);
 	}
-	if (form?.isConnected && ctx.request.body && ctx.sourceElement.getAttribute("hx-sync")?.includes("queue")) {
+	if (!ctx.request.body || !ctx.sourceElement.getAttribute("hx-sync")?.includes("queue")) return;
+	if (!form) {
+		// A button by itself, such as the one that counts one more than the page shows.
+		ctx.request.body = new URLSearchParams(JSON.parse(ctx.sourceElement.getAttribute("hx-vals") ?? "{}"));
+	} else if (form.isConnected) {
 		const fields = new FormData(form);
 		for (const name in ctx.vals ?? {}) fields.set(name, ctx.vals[name]);
 		ctx.request.body = new URLSearchParams(fields);
@@ -171,15 +181,24 @@ setInterval(() => {
 
 // After the event "stale", <main> loads the page again. If it does not get the page,
 // the stream would go on as if nothing was missing, so this tries until it works. A part that
-// the stream has brought meanwhile can be newer than the same part in the answer, which has
-// just replaced it. Then the page is loaded once more.
+// the stream has brought meanwhile can be newer than the same part in the answer. Such an
+// answer is not used, and the page is loaded once more. If that happens again and again, as
+// on a slow network during a job, the answer is better than what the page has.
 let retry;
 let overtaken = false;
+let unused = 0; // answers, one after the other
 document.addEventListener("htmx:before:request", (e) => {
 	if (e.detail.ctx.sourceElement.id === "shell-main") overtaken = false;
 });
 document.addEventListener("htmx:sse:before:message", (e) => {
 	if (!e.detail.message.event) overtaken = true;
+});
+document.addEventListener("htmx:before:swap", (e) => {
+	if (e.detail.ctx.sourceElement.id !== "shell-main") return;
+	if (overtaken && unused < 3) {
+		unused++;
+		e.preventDefault();
+	} else unused = 0;
 });
 document.addEventListener("htmx:finally:request", (e) => {
 	const ctx = e.detail.ctx;

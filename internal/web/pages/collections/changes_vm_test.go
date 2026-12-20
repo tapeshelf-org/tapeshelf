@@ -143,6 +143,8 @@ func TestSecondCopies(t *testing.T) {
 	volume := func(number int, state library.VolumeState, second library.CopyState) library.Volume {
 		return library.Volume{Number: number, State: state, Copies: []library.Copy{{Number: 1, State: library.CopyWritten}, {Number: 2, State: second}}}
 	}
+	begun := volume(6, library.VolumeClosed, library.CopyWritten)
+	begun.Copies[1].Incomplete = true
 	var many []library.Volume
 	for i := range 5 {
 		many = append(many, volume(i+1, library.VolumeClosed, library.CopyPlanned))
@@ -161,6 +163,7 @@ func TestSecondCopies(t *testing.T) {
 			volume(4, library.VolumeReplaced, library.CopyPlanned), volume(5, library.VolumeOpen, library.CopyPlanned),
 		}, "warn Vol. 1 lost its copy · Vol. 2 not copied · Vol. 3 copy queued · Vol. 5 when full"},
 		{2, many, "warn 5 volumes not copied"},
+		{2, []library.Volume{begun}, "warn Vol. 6 copy not finished"},
 	} {
 		text, tone := secondCopies(collection.Collection{Copies: tt.copies, Volumes: tt.volumes})
 		if got := string(tone) + " " + text; got != tt.want {

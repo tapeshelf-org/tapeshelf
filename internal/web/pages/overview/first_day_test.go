@@ -60,7 +60,7 @@ func skipped(t *testing.T) firstDay {
 		}
 	}
 	p := &d.o.FirstDay.Plan
-	p.Blank, p.Begun, d.o.Blank, d.o.Volumes = p.Have(), 0, p.Have(), 0
+	p.Blank, p.Begun, d.o.Blank, d.o.Begun = p.Have(), 0, p.Have(), 0
 	d.o.FirstDay.Left = p.Time()
 	d.o.TapeChanges = append([]app.TapeChange{{Job: 1, Tape: "T001", Blank: true, Name: "Projects & docs Vol. 1", Copy: 1}}, d.o.TapeChanges...)
 	return d
@@ -267,7 +267,7 @@ func TestFirstCollections(t *testing.T) {
 	}
 	d := writing(t)
 	want := []string{
-		"Projects & docs: current T0010 B · , Writing now · 38% / Projects & docs · Vol. 1 · about 35 min left, then read-back / Open job",
+		"Projects & docs: current T001being written · , Writing now · 38% / Projects & docs · Vol. 1 · about 35 min left, then read-back / Open job",
 		"Family archive: planned tape 2 · next, 474 GB to write / when you insert the next blank tape / Planned · 2nd",
 		"Photos: planned tape 3, planned tape 4, 3.00 TB to write /  / Planned · 3rd",
 		"PS5: planned tape 5, planned tape 6, planned tape 7, 4.10 TB to write /  / Planned · 4th",
@@ -307,7 +307,7 @@ func TestFirstCollections(t *testing.T) {
 	// The first collection takes two tapes, and T002 was promised to the second one.
 	two := writing(t)
 	two.o.FirstDay.Plan.Order[0].Tapes = 2
-	want2 := []string{"Projects & docs: current T0010 B · , planned tape 12,", "Family archive: planned tape 2 · next,", "Photos: planned tape 3, planned tape 4,"}
+	want2 := []string{"Projects & docs: current T001being written · , planned tape 12,", "Family archive: planned tape 2 · next,", "Photos: planned tape 3, planned tape 4,"}
 	for i, got := range rows(two.list())[:3] {
 		if !strings.HasPrefix(got, want2[i]) {
 			t.Errorf("got  %s\nwant %s", got, want2[i])

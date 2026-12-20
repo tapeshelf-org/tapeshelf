@@ -105,7 +105,8 @@ func TestRestart(t *testing.T) {
 }
 
 // After a restart, the page loads its content again. Something changes after the server has
-// rendered it, and the stream is faster. The page must not stay at the older state.
+// rendered it, and the stream is faster. The page must not show the older state again, not even
+// for a moment.
 func TestRestartWithAChange(t *testing.T) {
 	t.Parallel()
 	s := serveRestartable(t, application(t))
@@ -131,10 +132,16 @@ func TestRestartWithAChange(t *testing.T) {
 	p.run(`document.addEventListener("htmx:sse:after:message", () => window.changed = !!document.querySelector("#dev-job")?.textContent.includes("step 1"))`)
 	act(t, s.URL, step)
 	p.waitUntil("the stream has brought the change", `window.changed`)
+	p.run(`new MutationObserver(() => {
+		if (!document.querySelector("#dev-job")?.textContent.includes("step 1")) window.older = true;
+	}).observe(document.body, {subtree: true, childList: true, characterData: true})`)
 	close(received)
 	p.waitUntil("the notice is gone", `!(`+noConnection+`)`)
 	p.waitUntil("the content was loaded again", shows("#dev-lazy", "48,210 files"))
 	p.waitUntil("the change is still there", shows(card, "step 1"))
+	if value[bool](p, `window.older === true`) {
+		t.Error("the page has shown the older state again")
+	}
 }
 
 // TestLostConnection cuts the connection. The server still knows what the page has

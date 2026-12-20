@@ -125,6 +125,15 @@ func TestReplacedVolumesDoNotCount(t *testing.T) {
 	}
 }
 
+// A tape that a job has only formatted is nothing on tape yet.
+func TestEmptyTapesDoNotCount(t *testing.T) {
+	empty := library.Copy{Number: 1, State: library.CopyWritten, Incomplete: true, Empty: true}
+	got := totalsOf([]collection.Collection{{State: collection.Active, Copies: 2, Volumes: []library.Volume{{Number: 1, State: library.VolumeOpen, Copies: []library.Copy{empty}}}}})
+	if got != (Totals{Begun: 1}) {
+		t.Errorf("%+v", got)
+	}
+}
+
 // A second copy is for what was written and has none, also if the first tape is not the only one.
 func TestSecondCopiesOf(t *testing.T) {
 	first := library.Copy{Number: 1, Tape: "T001", State: library.CopyWritten}

@@ -206,8 +206,6 @@ func TestJobsQueue(t *testing.T) {
 	p.do("focus an arrow", chromedp.Focus(chromedp.CSS(up)))
 	p.press(kb.Enter)
 	wait("1 · Ann, 2 · Cleo, 3 · Bob")
-	// The event can come before the answer, and until then the button ignores the key.
-	p.waitUntil("the button is free again", fmt.Sprintf(`!document.querySelector(%q).matches(".htmx-request")`, up))
 	p.press(kb.Enter)
 	wait("1 · Cleo, 2 · Ann, 3 · Bob")
 	// At the top, the key does nothing, and the focus is still there.

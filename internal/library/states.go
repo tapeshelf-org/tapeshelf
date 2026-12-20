@@ -530,7 +530,7 @@ func (t *Tx) volumeView(v gen.Volume) Volume {
 		row := t.current(v.ID, n)
 		switch {
 		case row != nil:
-			one.State, one.Incomplete = CopyWritten, !t.complete(row)
+			one.State = CopyWritten
 			if first == nil {
 				first = row
 			}
@@ -541,6 +541,10 @@ func (t *Tx) volumeView(v gen.Volume) Volume {
 		}
 		if row != nil {
 			one.Tape, one.Place = id(row.Prefix, row.Number, row.Digits), t.at(row)
+		}
+		if one.State != CopyLost && row != nil && row.VolumeUuid != nil && !t.complete(row) {
+			use := t.facts.inUse[one.Tape]
+			one.Incomplete, one.Empty, one.Job, one.Works = true, row.WrittenAt == nil, use.Job, use.Works
 		}
 		result.Copies = append(result.Copies, one)
 	}

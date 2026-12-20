@@ -186,7 +186,7 @@ type Tape struct {
 }
 type Place struct { ID, Name string; HasDrive bool; DistanceKm *int; Tapes, Version int }
 type Trip struct {
-    ID int; From, To string; Date string // date only, "" for none
+    ID int; From, To string; Date string // date only, "" for none; after packing the day of that
     State string // "planned" | "packed" | "arrived"
     Tapes []TripTape // {tape, ready, arrived_at}
     Proposed bool // nobody has changed or packed it yet
@@ -643,7 +643,7 @@ What `docs/product.md`, "Collections", does not say:
 - **`picture_files`** is how far the small pictures are that tapeshelf makes after an answer. It counts different pictures, while `pictures` counts entries. `ready` are there, and `waiting` will be made soon; if nobody works on them, `trouble` is a sentence that says why. `left_out` cannot be used, and `problems` says why. `missing` were lost and come with the next answer. It is `null` for a moment after an answer and after a start, and if this instance makes none, as the demo.
 
 - **Volumes** are those that a job has begun or is going to write. `GET /collections/{id}` and `GET /collections/{id}/volumes` also have those that are only planned for what waits, without a job. Their state is `planned`, `capacity_bytes` is that of a tape that the drives write, and the copies are `planned`. `planned_bytes` is what a volume gets, also an open one, and `missing_bytes` is how much more has to wait before that happens by itself: "needs 37 GB more". `too_large` lists the first 100 items that fit on no tape. `GET /collections`, the answers to a change and the event `collection.updated` make no plan, because it goes through all items that wait: there `planned_bytes`, `missing_bytes` and `too_large` are `null`. A plan is made for each answer and stored nowhere. Nothing is planned without a drive that writes, for a collection that is stopped or for later, and for snapshots.
-- `stats.volumes` counts only those that have a tape. `used_bytes` and `capacity_bytes` are those of the first copy that counts. A copy is `queued` as soon as a job has a number for its tape, also while the tape that it replaces is lost; `GET /tapes/{id}` still says so. The tape of a `lost` copy is lost, damaged or destroyed.
+- `stats.volumes` counts only those that have a tape. `used_bytes` and `capacity_bytes` are those of the first copy that counts. A copy is `queued` as soon as a job has a number for its tape, also while the tape that it replaces is lost; `GET /tapes/{id}` still says so. It is `written` as soon as its tape is formatted; until the first files on it count, `written_at` of the tape is `null`, and `on_tape` of Overview and the exposure leave the volume out. The tape of a `lost` copy is lost, damaged or destroyed.
 
 - **Archive.** `POST /collections/{id}/archive` is `POST /jobs` with `kind: "write"`; see "How a write works". Two requests at the same time make one job, and the second one is `conflict` with `details.job`. With `?dry_run=true`, nothing is stored, and the answer is what the job would write at this moment, or the same error that the request without it gives:
 

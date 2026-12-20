@@ -100,7 +100,10 @@ const (
 	TapesCopyNoJob    = "not queued"
 	TapesCopySoon     = "soon"
 	TapesCopyMaking   = "being made"
+	TapesCopyRests    = "job waits"
 	TapesCopyBegun    = "not finished"
+	TapesFirstFiles   = "being written"
+	TapesFirstNone    = "nothing yet"
 	TapesNothing      = "–"
 )
 
@@ -255,6 +258,29 @@ func TapeCopyUnderWayNote(tape string) string {
 	return "It is on " + tape + ", and does not count until everything on it was read back."
 }
 
+// TapeCopyRestsNote is for a copy whose job waits, is paused or has stopped.
+func TapeCopyRestsNote(tape, job string) string {
+	return "It is on " + tape + ", and does not count until everything on it was read back. Job #" + job + " does that when it goes on."
+}
+
+// What a tape says that was formatted and on which nothing counts yet.
+const (
+	TapeFirstFiles = "The first files are being written"
+	TapeFirstNone  = "Nothing is on it yet"
+)
+
+func TapeFirstFilesNote(job string) string {
+	return "Job #" + job + " writes them. They count as soon as they are safely on the tape, and then this page says how many copies there are."
+}
+
+func TapeFirstWaitsNote(job string) string {
+	return "Job #" + job + " formatted it and waits now, is paused, has stopped, or has not had its turn. It writes the first files when it goes on."
+}
+
+func TapeFirstNoneNote(collection string) string {
+	return "A job has formatted it and ended before any file was safely on it. The next files of " + collection + " go on it."
+}
+
 func TapeCopyBegun(copy string) string { return "Copy " + copy + " is not finished" }
 
 func TapeCopyBegunNote(tape, why string) string {
@@ -387,7 +413,10 @@ func CaseArrived(tape, place string) string {
 
 func CaseConfirmed(at string) string { return "Confirmed " + at + "." }
 
-const CaseNeverConfirmed = "It was written there, and nobody has confirmed it since."
+const (
+	CaseNeverConfirmed = "It was written there, and nobody has confirmed it since."
+	CaseEmptyThere     = "It was formatted there, and nobody has confirmed it since."
+)
 
 func CaseRoute(from, to string) string { return from + " → " + to }
 

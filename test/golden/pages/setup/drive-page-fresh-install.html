@@ -12,7 +12,7 @@
     <script src="/static/VERSION/app.js" defer></script>
     <script src="/static/VERSION/htmax.min.js" defer></script>
   </head>
-  <body class="setup" hx-sse:connect="/events?show=setup-drive-summary,setup-drive-checks,setup-drive-tests,setup-drive-can" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+  <body class="setup" hx-sse:connect="/events?show=setup-drive-summary,setup-drive-checks,setup-drive-tests,setup-drive-can,setup-recovery" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
     <main id="shell-main" class="setup-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
       <header class="setup-header">
         <div class="brand">
@@ -33,6 +33,8 @@
           <li class="trail-step">5 · First tape</li>
         </ol>
       </header>
+      <div id="setup-recovery" role="status" hidden></div>
+      <div id="setup-recovery-error" class="error action-error" role="alert"></div>&#32;
       <header class="header">
         <div class="header-text">
           <h1>Let&#39;s check your tape drive</h1>

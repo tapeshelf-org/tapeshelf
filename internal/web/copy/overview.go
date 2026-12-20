@@ -156,6 +156,10 @@ const (
 	OverviewIsFull  = "full"
 	OverviewIsOpen  = "open"
 	OverviewIsLost  = "lost"
+
+	// Of a tape on which nothing counts yet.
+	OverviewIsWritten = "being written"
+	OverviewIsEmpty   = "nothing on it yet"
 )
 
 func OverviewVolume(number string) string          { return "Vol. " + number }
@@ -170,6 +174,7 @@ func OverviewCopiesOf(have, want string) string { return have + " of " + want }
 const (
 	OverviewCopyWhenFull = "the others are made from a full tape"
 	OverviewCopyQueued   = "the next one is queued"
+	OverviewCopyMaking   = "the next one is being made"
 )
 
 // What a collection is doing. The first ones are the steps of a job.

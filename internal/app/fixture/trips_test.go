@@ -16,6 +16,12 @@ func TestExposure(t *testing.T) {
 		if err != nil || e.Bytes != totals.OnlyAtHome || e.Volumes != totals.OnlyAtHomeVolumes || e.Of.Volumes != totals.Volumes || e.Of.Bytes != totals.OnTape {
 			t.Errorf("%s: %+v, %v does not fit to %+v", s, e, err, totals)
 		}
+		if s == FreshInstall {
+			if len(e.Places) != 0 { // the first files are still being written
+				t.Errorf("%s: something is at risk: %+v", s, e.Places)
+			}
+			continue
+		}
 		if len(e.Places) != 1 || e.Places[0].Place != home || e.Places[0].Amount != e.Amount {
 			t.Errorf("%s: by place it is %+v, want everything at home", s, e.Places)
 		}

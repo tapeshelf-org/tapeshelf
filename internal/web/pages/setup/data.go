@@ -89,7 +89,7 @@ func (h *DataHandler) page(w http.ResponseWriter, r *http.Request, dialog *Folde
 		Scan:  p.Fragment(scanID), Collections: p.Fragment(collectionsID), Undecided: p.Fragment(dataUndecidedID), Left: p.Fragment(leftID),
 		Dialog: dialog,
 	}
-	vm.Shell = p.Setup(copy.SetupData, layout.StepData)
+	vm.Shell = shell(p, copy.SetupData, layout.StepData)
 	h.render.OK(w, r, DataPage(vm))
 }
 

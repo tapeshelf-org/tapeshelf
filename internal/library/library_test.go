@@ -834,6 +834,86 @@ func TestMissingCopies(t *testing.T) {
 	}
 }
 
+// TestAnEmptyTapeIsNoCopy: a job formats a tape, and only its first sync makes a copy of it.
+// Until then the volume says who is going to make one, also if nobody is.
+func TestAnEmptyTapeIsNoCopy(t *testing.T) {
+	t.Parallel()
+	s := newShelfWithPlaces(t)
+	var formatted bool
+	job := func(state string, tapes ...string) (id int64) {
+		t.Helper()
+		s.must(s.store.WriteTx(t.Context(), func(q *gen.Queries) (err error) {
+			id, err = q.AddJob(t.Context(), gen.AddJobParams{Kind: "write", Tapes: `["` + strings.Join(tapes, `","`) + `"]`, Params: "{}", State: state, Access: "new"})
+			return err
+		}))
+		return id
+	}
+	is := func(when, want string) {
+		t.Helper()
+		all, err := s.Volumes(t.Context(), "ps5")
+		s.must(err)
+		var got []string
+		for _, c := range all[0].Copies {
+			text := string(c.State)
+			for _, has := range []struct {
+				is   bool
+				text string
+			}{{c.Incomplete, "incomplete"}, {c.Empty, "empty"}, {c.Job != 0, fmt.Sprint("job ", c.Job)}, {c.Works, "works"}} {
+				if has.is {
+					text += " " + has.text
+				}
+			}
+			got = append(got, text)
+		}
+		s.want(when, strings.Join(got, ", "), want)
+		if empty := all[0].Empty(); (empty != nil) != formatted {
+			t.Errorf("%s: the copy that gets the first files is %+v", when, empty)
+		}
+	}
+	now := func(id int64, state string) {
+		t.Helper()
+		s.must(s.store.WriteTx(t.Context(), func(q *gen.Queries) error {
+			j := gen.UpdateJobParams{ID: id, State: state, StartedAt: new(int64(1))}
+			if slices.Contains([]string{"cancelled", "failed", "done"}, state) {
+				j.FinishedAt = new(int64(2))
+			}
+			return q.UpdateJob(t.Context(), j)
+		}))
+	}
+
+	reserved, _ := s.reserve(ps5(0, 1))
+	writes := job("running", "T001")
+	is("before the format", "queued, planned")
+	s.formatted(reserved, s.begin(reserved, "c1").Barcode)
+	formatted = true
+	is("formatted", fmt.Sprintf("written incomplete empty job %d works, planned", writes))
+	s.exposed("0/0 after 0")
+	now(writes, "waiting")
+	is("the job waits", fmt.Sprintf("written incomplete empty job %d, planned", writes))
+	now(writes, "cancelled")
+	is("the job was cancelled", "written incomplete empty, planned")
+	again := job("queued", "T001")
+	is("another job is in the queue", fmt.Sprintf("written incomplete empty job %d, planned", again))
+	now(again, "running")
+	s.do(func(tx *library.Tx) error { return tx.Written("T001", tape.Usage{Capacity: 1000, Free: 600}) })
+	formatted = false
+	is("the first files are there", "written, planned")
+	s.exposed("1/1 home=1 after 1")
+	s.do(func(tx *library.Tx) error { return tx.Fill("T001") })
+	now(again, "done")
+
+	second := s.write(ps5(1, 2))
+	copies := job("running", "T001", second)
+	is("the second copy begins", fmt.Sprintf("written, written incomplete empty job %d works", copies))
+	s.do(func(tx *library.Tx) error { return tx.Written(second, empty) })
+	now(copies, "paused")
+	is("it is paused in the middle", fmt.Sprintf("written, written incomplete job %d", copies))
+	now(copies, "failed")
+	is("it has failed", "written, written incomplete")
+	s.do(func(tx *library.Tx) error { return tx.Fill(second) })
+	is("both are there", "written, written")
+}
+
 // A copy counts when everything on it was read back. Until then, the volume has one copy, as
 // long as there is any tape.
 func TestGoodCopies(t *testing.T) {
@@ -850,7 +930,7 @@ func TestGoodCopies(t *testing.T) {
 	job, _ := s.reserve(ps5(0, 1))
 	good("only a job", 0)
 	s.formatted(job, s.begin(job, "c1").Barcode)
-	good("an empty tape", 1)
+	good("an empty tape", 0)
 	s.do(func(tx *library.Tx) error { return errors.Join(tx.Written("T001", empty), tx.Fill("T001")) })
 	good("one full tape", 1)
 	second := s.write(ps5(1, 2))

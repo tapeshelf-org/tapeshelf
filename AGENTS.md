@@ -1350,7 +1350,7 @@ A button that does something. The answer is the fragment `Target`, or a message 
 
 ```go
 @ui.ActionBtn(ui.Action{Label: copy.JobPause, Of: title, URL: routes.JobPause(id), Target: "#jobs-running-card"})
-@ui.ActionBtn(ui.Action{Label: copy.JobMoveUp, Of: title, Glyph: "↑", URL: routes.JobMove(id), Name: "to", Value: "up", Target: "#jobs-queue"})
+@ui.ActionBtn(ui.Action{Label: copy.JobMoveUp, Of: title, Glyph: "↑", URL: routes.JobMove(id), Name: "to", Value: "up", Target: "#jobs-queue", Repeats: true})
 @ui.ActionBtn(ui.Action{Label: copy.JobCancel, Of: title, URL: routes.JobCancel(id), Confirm: copy.JobCancelAsk(title), Target: "#jobs-running-card"})
 @ui.ActionBtn(ui.Action{Label: copy.JobRemove, Of: title, URL: routes.Job(id), Method: "DELETE", Target: "#jobs-queue"})
 ```
@@ -1408,6 +1408,7 @@ An update from the server, in the event stream. Only `internal/web/sse` writes t
 - A message may have any number of `<hx-partial>`. One whose target is not on the page does nothing, and the others still work.
 - Answers with 4xx and 5xx are swapped like any other; only 204 changes nothing. The error of an action changes only the place for messages next to the fragment; see "Answers".
 - A double click sends one request: `hx-sync="drop"` ignores clicks while the request runs, and `app.js` the second click of a double click, also on a button that submits a plain form. Never use the attribute `disabled`, also not during a request: it takes the focus away. `Disabled` and `Busy` of `ActionBtn` write `aria-disabled`, and `app.js` ignores the click.
+- **A button that stays after its action and does one more step with the next press** has `Repeats: true`, such as the arrow of an entry and the "+" of a number. The event stream often shows the step before the request has its answer, and the class `htmx-request` is gone with it. So the user presses again, and any other button ignores that without a word. With `Repeats`, the requests of the fragment wait for each other, and `app.js` takes what the button says when its turn comes.
 - While a `Confirm` question is open, the page stands still. Updates come after the answer, and the action still works.
 - An answer and the events may come in any order. Both name the newest event that they know: the answer in the header `X-Tapeshelf-State`, the message in its id. `app.js` drops the one that is older than what the fragment shows. The stream has every event, so nothing is lost.
 - Without a server, an action does nothing and is not repeated later. `app.js` shows the notice of the shell until the server answers again. It does the same with an answer that does not come from tapeshelf, such as the login page of a proxy: every answer of `internal/web` has the header `X-Tapeshelf`, and one without it never replaces anything.

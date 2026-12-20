@@ -79,6 +79,9 @@ func newPage(c library.Case, problem string, now time.Time) PageVM {
 		likely = c.Trip.To
 	} else {
 		vm.Where, vm.WhereNote = copy.CaseIsAt+" "+name(t.Place), copy.CaseNeverConfirmed
+		if t.WrittenAt == nil {
+			vm.WhereNote = copy.CaseEmptyThere
+		}
 		if t.PlacedAt != nil {
 			vm.WhereNote = copy.CaseConfirmed(format.DateTime(*t.PlacedAt, now))
 			if problem == "" && now.Sub(*t.PlacedAt) < justNow {

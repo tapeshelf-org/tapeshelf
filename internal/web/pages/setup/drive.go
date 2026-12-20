@@ -71,7 +71,7 @@ func (h *DriveHandler) Page(w http.ResponseWriter, r *http.Request) {
 	vm := DrivePageVM{
 		Summary: p.Fragment(driveSummaryID), Checks: p.Fragment(driveChecksID), Tests: p.Fragment(driveTestsID), Can: p.Fragment(driveCanID),
 	}
-	vm.Shell = p.Setup(copy.Setup, layout.StepDrive)
+	vm.Shell = shell(p, copy.Setup, layout.StepDrive)
 	h.render.OK(w, r, DrivePage(vm))
 }
 

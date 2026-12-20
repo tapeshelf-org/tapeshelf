@@ -85,7 +85,7 @@ func NewFirstTape(rd render.Renderer, live *sse.Live, a FirstTapeApp, now func()
 func (h *FirstTapeHandler) Page(w http.ResponseWriter, r *http.Request) {
 	p := h.live.Page(r)
 	vm := FirstTapePageVM{Tape: p.Fragment(firstTapeID), Label: p.Fragment(firstLabelID), Start: p.Fragment(firstStartID)}
-	vm.Shell = p.Setup(copy.SetupFirstTape, layout.StepFirstTape)
+	vm.Shell = shell(p, copy.SetupFirstTape, layout.StepFirstTape)
 	h.render.OK(w, r, FirstTapePage(vm))
 }
 

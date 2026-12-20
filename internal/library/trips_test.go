@@ -198,6 +198,37 @@ func TestATripFromProposalToArrival(t *testing.T) {
 	})
 }
 
+// TestATripKeepsTheDayOfPacking: with the planned day, the pages would say that the tapes have
+// left on a day that is still to come.
+func TestATripKeepsTheDayOfPacking(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		time.Sleep(time.Until(time.Date(2026, 12, 20, 23, 30, 0, 0, time.Local)))
+		s := newShelfWithPlaces(t)
+		defer s.events.Close()
+		s.pairs(3)
+		plan := func(id int64, day string) {
+			t.Helper()
+			trip, err := s.Trip(t.Context(), id)
+			s.must(err)
+			s.edit(trip, library.TripChanges{Date: &day})
+		}
+		plan(1, "2026-12-24")
+		s.trips("1 planned home>family-house 2026-12-24 T101 T102 T103")
+		s.want("packed too early", describe(s.pack(1, "T101")), "1 packed home>family-house 2026-12-20 T101")
+		if c, err := s.Case(t.Context(), "T101"); err != nil || c.Trip.Date.Format(time.DateOnly) != "2026-12-20" {
+			t.Errorf("the page behind the code on the case has %+v, %v", c.Trip, err)
+		}
+
+		plan(2, "2026-12-21")
+		time.Sleep(4 * 24 * time.Hour)
+		s.pack(2, "T102")
+		s.trips("2 packed home>family-house 2026-12-24 T102", "1 packed home>family-house 2026-12-20 T101")
+		_, err := s.ArriveTrip(t.Context(), 1, nil)
+		s.must(err)
+		s.trips("2 packed home>family-house 2026-12-24 T102", "1 arrived home>family-house 2026-12-20 T101(arrived)")
+	})
+}
+
 // places compares how many tapes are at each place.
 func (s *shelf) places(want string) {
 	s.Helper()

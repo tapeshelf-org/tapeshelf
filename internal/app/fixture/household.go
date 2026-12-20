@@ -309,7 +309,16 @@ func (h *household) volumes(id string) []library.Volume {
 func (h *household) copyOf(collection string, volume, number int) library.Copy {
 	for _, t := range h.tapes {
 		if t.Collection == collection && t.Volume == volume && t.Copy == number {
-			return library.Copy{Number: number, Tape: t.ID, Place: t.Place, State: library.CopyWritten}
+			one := library.Copy{Number: number, Tape: t.ID, Place: t.Place, State: library.CopyWritten}
+			if t.WrittenAt == nil { // a job writes the first files
+				one.Incomplete, one.Empty = true, true
+				for _, j := range h.jobs {
+					if slices.Contains(j.Tapes, t.ID) {
+						one.Job, one.Works = j.ID, j.State == job.Running
+					}
+				}
+			}
+			return one
 		}
 	}
 	for _, p := range h.promised {
@@ -343,6 +352,10 @@ func (a *App) Totals() Totals {
 				}
 			}
 			t.ForCopies += len(v.MissingCopies())
+			if v.Empty() != nil {
+				t.Begun++
+				continue
+			}
 			if written == 0 {
 				t.NewVolumes++
 				continue

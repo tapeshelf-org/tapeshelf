@@ -717,11 +717,11 @@ func demoQueue(vm DemoVM) templ.Component {
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
-						templ_7745c5c3_Err = ui.ActionBtn(ui.Action{Label: "Move up", Of: e.Title, Glyph: "↑", URL: routes.DevUIAction(e.ID, "move"), Name: "to", Value: "up", Target: "#" + queueID, Size: ui.Size32, Disabled: e.First}).Render(ctx, templ_7745c5c3_Buffer)
+						templ_7745c5c3_Err = ui.ActionBtn(ui.Action{Label: "Move up", Of: e.Title, Glyph: "↑", URL: routes.DevUIAction(e.ID, "move"), Name: "to", Value: "up", Target: "#" + queueID, Size: ui.Size32, Disabled: e.First, Repeats: true}).Render(ctx, templ_7745c5c3_Buffer)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
-						templ_7745c5c3_Err = ui.ActionBtn(ui.Action{Label: "Move down", Of: e.Title, Glyph: "↓", URL: routes.DevUIAction(e.ID, "move"), Name: "to", Value: "down", Target: "#" + queueID, Size: ui.Size32, Disabled: e.Last}).Render(ctx, templ_7745c5c3_Buffer)
+						templ_7745c5c3_Err = ui.ActionBtn(ui.Action{Label: "Move down", Of: e.Title, Glyph: "↓", URL: routes.DevUIAction(e.ID, "move"), Name: "to", Value: "down", Target: "#" + queueID, Size: ui.Size32, Disabled: e.Last, Repeats: true}).Render(ctx, templ_7745c5c3_Buffer)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}

@@ -27,7 +27,9 @@ func TestMain(m *testing.M) { golden.Main(m) }
 // newLive returns what every step needs.
 func newLive(a *fixture.App) (render.Renderer, *sse.Live) {
 	rd := render.New(slog.New(slog.DiscardHandler))
-	return rd, sse.New(rd, a, eventstream.New(events.New(), a.StillAllowed))
+	live := sse.New(rd, a, eventstream.New(events.New(), a.StillAllowed))
+	AddRecovery(live, a)
+	return rd, live
 }
 
 func ask(h http.HandlerFunc, method, url string) *httptest.ResponseRecorder {

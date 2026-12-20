@@ -53,6 +53,7 @@ type Overview struct {
 // Totals are the numbers that several screens show.
 type Totals struct {
 	Volumes, Copies int   // tapes with the first copy of a volume, and with another one
+	Begun           int   // tapes on which nothing counts yet, and which are in none of the others
 	OnTape          int64 // bytes, every content once
 	// Waiting are the bytes that are going on tape, also what a job is writing now, and
 	// WaitingIn how many collections have them. Later are those that are not: what is kept
@@ -294,6 +295,9 @@ func totalsOf(all []collection.Collection) (t Totals) {
 			switch {
 			case v.State == library.VolumePlanned:
 				t.NewVolumes++
+				continue
+			case v.Empty() != nil:
+				t.Begun++
 				continue
 			case v.State == library.VolumeReplaced || good == 0:
 				continue // its files are in another volume, or wait again

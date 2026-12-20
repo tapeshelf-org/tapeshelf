@@ -225,6 +225,28 @@ func TestVolumes(t *testing.T) {
 		{1, volume(1, library.VolumePlanned, planned), "queued|||planned|"},
 		{1, library.Volume{Number: 1, State: library.VolumePlanned}, "queued|||planned|"},
 	}
+	// What a job has begun, and whether one goes on with it.
+	begun := func(v library.Volume, copy int, empty, works bool) library.Volume {
+		one := &v.Copies[copy-1]
+		one.Incomplete, one.Empty, one.Works = true, empty, works
+		return v
+	}
+	for _, more := range []struct {
+		volume library.Volume
+		want   string
+	}{
+		{begun(volume(1, library.VolumeOpen, written, planned), 1, true, true), "the first files are being written||muted||accent"},
+		{begun(volume(1, library.VolumeOpen, written, planned), 1, true, false), "nothing on it yet||muted||accent"},
+		{begun(volume(1, library.VolumeOpen, written, planned), 1, false, true), "1.46 TB · open|copy 2 when full|muted||accent"},
+		{begun(volume(1, library.VolumeClosed, written, written), 2, true, true), "1.46 TB · full · closed|copy 2 being made|warn||grey"},
+		{begun(volume(1, library.VolumeClosed, written, written), 2, false, false), "1.46 TB · full · closed|copy 2 not finished|warn||grey"},
+	} {
+		tests = append(tests, struct {
+			copies int
+			volume library.Volume
+			want   string
+		}{2, more.volume, more.want})
+	}
 	for _, tt := range tests {
 		v := newVolume(collection.Collection{Copies: tt.copies}, tt.volume, nil)
 		if got := strings.Join([]string{v.Note, v.Badge, string(v.BadgeTone), string(v.State), string(v.Fill)}, "|"); got != tt.want {

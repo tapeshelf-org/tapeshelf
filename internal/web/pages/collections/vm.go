@@ -375,6 +375,12 @@ func newVolume(c collection.Collection, v library.Volume, jobs []job.Job) ui.Vol
 	}
 	chip.Note = copy.CollectionVolumeHas(format.Bytes(v.Usage.Used()), state)
 	chip.Badge, chip.BadgeTone = copiesBadge(c, v)
+	if empty := v.Empty(); empty != nil {
+		chip.Note, chip.Badge = copy.CollectionVolumeEmpty, ""
+		if empty.Works {
+			chip.Note = copy.CollectionVolumeWritten
+		}
+	}
 	return chip
 }
 
@@ -390,6 +396,9 @@ func copiesBadge(c collection.Collection, v library.Volume) (string, ui.Tone) {
 		number := strconv.Itoa(one.Number)
 		switch one.State {
 		case library.CopyWritten:
+			if one.Incomplete && one.Number > 1 && missing == nil {
+				missing = &v.Copies[i]
+			}
 		case library.CopyLost:
 			return copy.CollectionVolumeCopyLost(number), ui.Bad
 		default: // library.CopyQueued, library.CopyPlanned
@@ -407,6 +416,10 @@ func copiesBadge(c collection.Collection, v library.Volume) (string, ui.Tone) {
 	}
 	number := strconv.Itoa(missing.Number)
 	switch {
+	case missing.Works:
+		return copy.CollectionVolumeCopyMaking(number), ui.Warn
+	case missing.Incomplete:
+		return copy.CollectionVolumeCopyBegun(number), ui.Warn
 	case missing.State == library.CopyQueued:
 		return copy.CollectionVolumeCopyQueued(number, missing.Tape), ui.Warn
 	case v.State == library.VolumeOpen:

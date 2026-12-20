@@ -239,7 +239,7 @@ func secondCopies(c collection.Collection) (string, ui.Tone) {
 	if c.Copies == 1 {
 		return copy.ChangesKeepsOne, ui.Muted
 	}
-	var missing, lost, queued, open []string
+	var missing, lost, queued, unfinished, open []string
 	volumes := 0
 	for _, v := range c.Volumes {
 		if v.State == library.VolumePlanned || v.State == library.VolumeReplaced {
@@ -252,6 +252,8 @@ func secondCopies(c collection.Collection) (string, ui.Tone) {
 		}
 		name := copy.CollectionVolumeName(strconv.Itoa(v.Number))
 		switch state := v.Copies[i].State; {
+		case v.Copies[i].Incomplete:
+			unfinished = append(unfinished, name)
 		case state == library.CopyLost:
 			lost = append(lost, name)
 		case state == library.CopyQueued:
@@ -273,6 +275,7 @@ func secondCopies(c collection.Collection) (string, ui.Tone) {
 	add(lost, copy.ChangesCopyLost)
 	add(missing, copy.ChangesCopyMissing)
 	add(queued, copy.ChangesCopyQueued)
+	add(unfinished, copy.ChangesCopyUnfinished)
 	add(open, copy.ChangesCopyWhenFull)
 	switch {
 	case volumes == 0:

@@ -125,8 +125,8 @@ templ demoQueue(vm DemoVM) {
 				for _, e := range vm.Queue {
 					@ui.SortableItem(queueID+"-"+e.ID, e.ID) {
 						<div class="grow"><b>{ e.Title }</b></div>
-						@ui.ActionBtn(ui.Action{Label: "Move up", Of: e.Title, Glyph: "↑", URL: routes.DevUIAction(e.ID, "move"), Name: "to", Value: "up", Target: "#" + queueID, Size: ui.Size32, Disabled: e.First})
-						@ui.ActionBtn(ui.Action{Label: "Move down", Of: e.Title, Glyph: "↓", URL: routes.DevUIAction(e.ID, "move"), Name: "to", Value: "down", Target: "#" + queueID, Size: ui.Size32, Disabled: e.Last})
+						@ui.ActionBtn(ui.Action{Label: "Move up", Of: e.Title, Glyph: "↑", URL: routes.DevUIAction(e.ID, "move"), Name: "to", Value: "up", Target: "#" + queueID, Size: ui.Size32, Disabled: e.First, Repeats: true})
+						@ui.ActionBtn(ui.Action{Label: "Move down", Of: e.Title, Glyph: "↓", URL: routes.DevUIAction(e.ID, "move"), Name: "to", Value: "down", Target: "#" + queueID, Size: ui.Size32, Disabled: e.Last, Repeats: true})
 						@ui.ActionBtn(ui.Action{Label: "Remove", Of: e.Title, URL: routes.DevUIEntry(e.ID), Method: "DELETE", Target: "#" + queueID})
 					}
 				}

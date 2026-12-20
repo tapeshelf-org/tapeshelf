@@ -105,10 +105,8 @@ func (a *App) SetupState(ctx context.Context) (SetupState, error) {
 
 // setupStep returns the step with which the setup goes on.
 func (a *App) setupStep(ctx context.Context) (setup.Step, error) {
-	if a.recovery != nil {
-		if needed, err := a.recovery.Needed(ctx); needed || err != nil {
-			return setup.StepRecovery, err
-		}
+	if needed, err := a.RecoveryNeeded(ctx); needed || err != nil {
+		return setup.StepRecovery, err
 	}
 	var f setup.Facts
 	tests, err := a.DriveTests(ctx)

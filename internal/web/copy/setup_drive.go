@@ -72,6 +72,9 @@ const (
 	SetupDriveCleaning     = "Keep a cleaning tape nearby"
 	SetupDriveCleaningNote = "The drive tells you when it needs cleaning. Don't clean it more often than that: it wears the head."
 
+	SetupRecovery         = "Your catalog can come back from your tapes"
+	SetupRecoveryNote     = "tapeshelf has found a tape from a library that you had before. Rebuild the catalog from it in place of this setup. If you want to begin a new library instead, say so on that page."
+	SetupRecoveryLink     = "Rebuild catalog"
 	SetupDriveRebuild     = "Already have tapes from tapeshelf?"
 	SetupDriveRebuildNote = "If you lost the catalog, rebuild it from the tapes instead of starting over. Each tape carries a copy."
 	SetupDriveRebuildLink = "Rebuild catalog →"

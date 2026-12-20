@@ -177,12 +177,24 @@ func TestTheWholeRecovery(t *testing.T) {
 	if err := os.Rename(filepath.Join(root, "docs"), filepath.Join(root, "not mounted")); err != nil {
 		t.Fatal(err)
 	}
-	p := openSized(t, program(t, root, source, nil)+routes.Setup(), 390, 844)
-	// The first step of the setup does not lead on by itself when the drive has read what the tape is.
-	p.run(`(async () => {
-		while ((await (await fetch("/api/v1/setup")).json()).step !== "recovery") await new Promise((done) => setTimeout(done, 50));
-	})()`)
-	p.run(`location.href = "` + routes.Overview() + `"`)
+	if err := drive.PullOut(); err != nil {
+		t.Fatal(err)
+	}
+	// The setup is open when the tape is inserted, and somebody types. The page says it at once
+	// and takes nothing away. Other pages lead to the recovery by themselves.
+	p := openSized(t, program(t, root, source, nil)+routes.SetupPlan(), 390, 844)
+	p.click(".setup-blank")
+	p.press("12")
+	if err := drive.Insert(blank); err != nil {
+		t.Fatal(err)
+	}
+	const notice = "#setup-recovery a"
+	p.waitUntil("the setup leads to the recovery", shows(notice, "Rebuild catalog"))
+	if got := value[string](p, `location.pathname + " " + document.activeElement.className + " " + document.activeElement.value`); got != routes.SetupPlan()+" setup-blank 12" {
+		t.Errorf("after the tape was found, somebody who types is at %q", got)
+	}
+	p.press(kb.Backspace + kb.Backspace) // nothing is left to save
+	p.click(notice)
 	const read = `[id^="recovery-steps:post:/recovery/read-tape"]`
 	p.waitUntil("the recovery begins with the tape in the drive", at(routes.Recovery(), read)+` && !document.querySelector('`+read+`').ariaDisabled`)
 	p.run(`document.querySelector('` + read + `').focus()`)

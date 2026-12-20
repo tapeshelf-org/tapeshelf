@@ -15,6 +15,9 @@ templ SetupShell(title string, current SetupStep) {
 // LiveSetupShell is SetupShell for a step that changes while somebody looks at it.
 templ LiveSetupShell(vm SetupVM) {
 	@wizard(vm.Title, copy.SetupSuffix, setupSteps(vm.Step), vm.Stream) {
+		if vm.Notice != nil {
+			@vm.Notice
+		}
 		{ children... }
 	}
 }

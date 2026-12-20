@@ -67,7 +67,7 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 func (h *Handler) PlanPage(w http.ResponseWriter, r *http.Request) {
 	p := h.live.Page(r)
 	vm := PlanPageVM{Plan: p.Fragment(planID)}
-	vm.Shell = p.Setup(copy.SetupPlan, layout.StepPlan)
+	vm.Shell = shell(p, copy.SetupPlan, layout.StepPlan)
 	h.render.OK(w, r, PlanPage(vm))
 }
 

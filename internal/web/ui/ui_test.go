@@ -132,6 +132,7 @@ func TestHTMXHelpers(t *testing.T) {
 	golden.Check(t, "action-btn-of", ActionBtn(Action{Label: "Pause", Of: "PS5 Vol. 3", URL: "/jobs/57/pause", Target: "#jobs-running-card"}))
 	golden.Check(t, "action-btn-of-glyph", ActionBtn(Action{Label: "Move up", Of: "PS5 Vol. 3", Glyph: "↑", URL: "/jobs/57/move", Target: "#jobs-queue"}))
 	golden.Check(t, "action-btn-value", ActionBtn(Action{Label: "Move up", URL: "/jobs/57/move", Name: "to", Value: "up", Target: "#jobs-queue"}))
+	golden.Check(t, "action-btn-repeats", ActionBtn(Action{Label: "Move up", URL: "/jobs/57/move", Name: "to", Value: "up", Target: "#jobs-queue", Repeats: true}))
 	golden.Check(t, "action-btn-key", ActionBtn(Action{Label: "One more", Glyph: "+", URL: "/inventory/blank-tapes", Method: "PUT", Name: "count", Value: "4", Key: "more", Target: "#tapes-blank"}))
 	golden.Check(t, "action-btn-icon", ActionBtn(Action{Label: "Refresh", URL: "/x", Target: "#x", Icon: IconRefresh, Size: Size32}))
 	golden.Check(t, "action-btn-disabled", ActionBtn(Action{Label: "Pause", URL: "/x", Target: "#x", Disabled: true}))

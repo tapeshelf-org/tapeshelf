@@ -105,7 +105,7 @@ func TestTrips(t *testing.T) {
 		if details := w.wantError(409, "conflict", "POST", trips+"/1/pack", `{"version":1}`); details["version"] != 2.0 {
 			t.Errorf("the details of a stale version are %v", details)
 		}
-		packed := strings.NewReplacer(`"state":"planned"`, `"state":"packed"`, `"version":2`, `"version":3`).Replace(planned)
+		packed := strings.NewReplacer(`"state":"planned"`, `"state":"packed"`, `"version":2`, `"version":3`, day, time.Now().Format(time.DateOnly)).Replace(planned)
 		w.want(200, packed, "POST", trips+"/1/pack", `{"version":2}`)
 		if body := w.call("GET", tapesURL+"/T101", "").Body.String(); !strings.Contains(body, `"place":"home","trip":1,`) {
 			t.Errorf("the tape on the way is %s", body)

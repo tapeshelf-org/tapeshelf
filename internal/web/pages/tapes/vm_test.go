@@ -182,8 +182,26 @@ func TestMissingCopies(t *testing.T) {
 	}
 	without := d
 	without.due = nil
-	if got := newPanel(without, "T004", now).Notices[0]; row(t, newList(without, routes.TapesView{}, now), "T004").Copies.Text != "1/2 · being made" || got.Title != "Copy 2 is being made" {
-		t.Errorf("a copy that a job writes: %+v", got)
+	for _, tt := range []struct {
+		name              string
+		job               int64
+		works, empty      bool
+		pill, title, text string
+	}{
+		{"a job writes it", 58, true, true, "1/2 · being made", "Copy 2 is being made", "It is on T104"},
+		{"its job is paused", 58, false, false, "1/2 · job waits", "Copy 2 is not finished", "Job #58 does that when it goes on."},
+		{"its job was cancelled a moment ago", 0, false, true, "1/2 · not finished", "Copy 2 is not finished", "or was not read back."},
+	} {
+		for i := range d.collections {
+			if v := d.collections[i].Volumes; d.collections[i].ID == "ps4" {
+				one := &v[1].Copies[1]
+				one.Job, one.Works, one.Empty = tt.job, tt.works, tt.empty
+			}
+		}
+		got := newPanel(without, "T004", now).Notices[0]
+		if pill := row(t, newList(without, routes.TapesView{}, now), "T004").Copies.Text; pill != tt.pill || got.Title != tt.title || !strings.Contains(got.Text, tt.text) {
+			t.Errorf("%s: %q, %+v", tt.name, pill, got)
+		}
 	}
 
 	for i := range d.collections {
@@ -197,6 +215,37 @@ func TestMissingCopies(t *testing.T) {
 	}
 	if got := newPanel(d, "T009", now).Notices[0]; got.Title != "Copy 2 has not begun" || len(got.Links) != 0 {
 		t.Errorf("a snapshot collection: %+v", got)
+	}
+}
+
+// A tape on which nothing counts yet is no copy, and the page says who is going to change that.
+func TestAnEmptyTape(t *testing.T) {
+	for _, tt := range []struct {
+		name              string
+		job               int64
+		works             bool
+		pill, title, text string
+		links             int
+	}{
+		{"a job writes", 57, true, "0/1 · being written", "The first files are being written", "Job #57 writes them.", 0},
+		{"the job waits", 57, false, "0/1 · job waits", "Nothing is on it yet", "Job #57 formatted it and waits now", 1},
+		{"the job was cancelled, or has failed", 0, false, "0/1 · nothing yet", "Nothing is on it yet", "The next files of Projects & docs go on it.", 0},
+	} {
+		d := everyday(t)
+		d.change("T009", func(t *library.Tape) { t.WrittenAt, t.Usage.Free = nil, t.Usage.Capacity })
+		for i := range d.collections {
+			if d.collections[i].ID == "projects-docs" {
+				one := &d.collections[i].Volumes[0].Copies[0]
+				one.Incomplete, one.Empty, one.Job, one.Works = true, true, tt.job, tt.works
+			}
+		}
+		r, got := row(t, newList(d, routes.TapesView{}, now), "T009"), newPanel(d, "T009", now).Notices[0]
+		if r.Copies.Text != tt.pill || r.Used != "0 B" || got.Title != tt.title || !strings.Contains(got.Text, tt.text) || len(got.Links) != tt.links {
+			t.Errorf("%s: %+v, %+v", tt.name, r, got)
+		}
+		if tt.works {
+			golden.Check(t, "panel-first-files", Panel(newPanel(d, "T009", now)))
+		}
 	}
 }
 

@@ -188,8 +188,7 @@ func TestTotals(t *testing.T) {
 			OnlyAtHome: 8_891 * gb, OnlyAtHomeVolumes: 7, Later: 38 * gb,
 		},
 		FreshInstall: {
-			Volumes: 1, Waiting: 12_896 * gb, WaitingIn: 6, NewVolumes: 10, OneCopy: 1, BlankTapes: app.BlankTapes{Blank: 5, Planned: 10, ToBuy: 5},
-			OnlyAtHomeVolumes: 1,
+			Begun: 1, Waiting: 12_896 * gb, WaitingIn: 6, NewVolumes: 10, BlankTapes: app.BlankTapes{Blank: 5, Planned: 10, ToBuy: 5},
 		},
 	}
 	tests[Migration] = tests[Everyday]

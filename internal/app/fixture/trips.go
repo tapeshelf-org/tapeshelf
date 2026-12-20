@@ -55,6 +55,9 @@ func (a *App) Exposure(context.Context) (library.Exposure, error) {
 	}
 	for _, c := range h.collections {
 		for _, v := range h.volumes(c.ID) {
+			if v.Empty() != nil {
+				continue // nothing on it counts yet
+			}
 			var now, after []string
 			for _, one := range v.Copies {
 				leaves := slices.ContainsFunc(next.Tapes, func(t library.TripTape) bool { return t.Tape == one.Tape })

@@ -10,9 +10,14 @@ import (
 var (
 	_ setup.App          = (*app.App)(nil)
 	_ setup.FirstTapeApp = (*app.App)(nil)
+	_ setup.RecoveryApp  = (*app.App)(nil)
 )
 
 func setupScreens(s *site) {
+	if a, ok := appFor[setup.RecoveryApp](s); ok {
+		setup.AddRecovery(s.live, a)
+	}
+
 	if a, ok := appFor[setup.DriveApp](s); ok {
 		h := setup.NewDrive(s.render, s.live, a, s.now)
 		s.mux.HandleFunc("GET /setup", access.Read, h.Page)

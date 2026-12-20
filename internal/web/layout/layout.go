@@ -38,6 +38,7 @@ type SetupVM struct {
 	Title  string
 	Step   SetupStep
 	Stream Stream
+	Notice templ.Component // above the step, or nil
 }
 
 // JobBadgeID is the name of JobBadge as a fragment.

@@ -471,7 +471,7 @@ func newQueue(jobs []job.Job, next coming, now time.Time) QueueVM {
 			move := func(label, glyph string, to job.Direction, end int64) ui.Action {
 				return ui.Action{
 					Label: label, Of: j.Title, Glyph: glyph, URL: routes.JobMove(j.ID), Name: "to", Value: string(to),
-					Target: "#" + queueID, Disabled: j.ID == end,
+					Target: "#" + queueID, Disabled: j.ID == end, Repeats: true,
 				}
 			}
 			row.Moves = []ui.Action{

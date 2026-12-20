@@ -89,18 +89,19 @@ func ChangesLoose(files string) string { return files + " directly in /storage" 
 
 func ChangesAndMore(count string) string { return "and " + count + " more" }
 
-func ChangesAmount(amount, size string) string  { return amount + " · " + size }
-func ChangesWaits(size, how string) string      { return size + " · " + how }
-func ChangesQueuedFor(tape string) string       { return "queued, " + tape }
-func ChangesSnapshotOn(date string) string      { return "snapshot " + date }
-func ChangesWaitsFor(size string) string        { return "waits for " + size }
-func ChangesGoesTo(volume string) string        { return "goes to " + volume }
-func ChangesUnsaved(count string) string        { return count + " of them on no tape in the last version" }
-func ChangesLastSeen(date string) string        { return "All its folders were last seen " + date + "." }
-func ChangesCopyMissing(volumes string) string  { return volumes + " not copied" }
-func ChangesCopyLost(volumes string) string     { return volumes + " lost its copy" }
-func ChangesCopyQueued(volumes string) string   { return volumes + " copy queued" }
-func ChangesCopyWhenFull(volumes string) string { return volumes + " when full" }
+func ChangesAmount(amount, size string) string    { return amount + " · " + size }
+func ChangesWaits(size, how string) string        { return size + " · " + how }
+func ChangesQueuedFor(tape string) string         { return "queued, " + tape }
+func ChangesSnapshotOn(date string) string        { return "snapshot " + date }
+func ChangesWaitsFor(size string) string          { return "waits for " + size }
+func ChangesGoesTo(volume string) string          { return "goes to " + volume }
+func ChangesUnsaved(count string) string          { return count + " of them on no tape in the last version" }
+func ChangesLastSeen(date string) string          { return "All its folders were last seen " + date + "." }
+func ChangesCopyMissing(volumes string) string    { return volumes + " not copied" }
+func ChangesCopyLost(volumes string) string       { return volumes + " lost its copy" }
+func ChangesCopyQueued(volumes string) string     { return volumes + " copy queued" }
+func ChangesCopyUnfinished(volumes string) string { return volumes + " copy not finished" }
+func ChangesCopyWhenFull(volumes string) string   { return volumes + " when full" }
 
 // The list of files.
 const (

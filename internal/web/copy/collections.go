@@ -148,6 +148,8 @@ func CollectionStatus(name, state string) string { return name + ": " + state + 
 const (
 	CollectionVolumeFull       = "full · closed"
 	CollectionVolumeOpen       = "open"
+	CollectionVolumeWritten    = "the first files are being written"
+	CollectionVolumeEmpty      = "nothing on it yet"
 	CollectionVolumeReplaced   = "replaced by another tape"
 	CollectionVolumeQueued     = "queued"
 	CollectionVolumeEnough     = "enough is waiting"
@@ -167,6 +169,8 @@ func CollectionVolumeCopyLost(copy string) string   { return "copy " + copy + " 
 func CollectionVolumeCopyQueued(copy, tape string) string {
 	return "copy " + copy + " queued · " + tape
 }
+func CollectionVolumeCopyMaking(copy string) string  { return "copy " + copy + " being made" }
+func CollectionVolumeCopyBegun(copy string) string   { return "copy " + copy + " not finished" }
 func CollectionVolumeCopyLater(copy string) string   { return "copy " + copy + " when full" }
 func CollectionVolumeCopyMissing(copy string) string { return "copy " + copy + " missing" }
 

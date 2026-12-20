@@ -502,8 +502,6 @@ func TestSortableList(t *testing.T) {
 		for _, tab := range []*page{p, other} {
 			tab.waitUntil("the entry has moved", order+fmt.Sprintf(` === %q`, want))
 		}
-		// The stream can be faster than the answer, and until then the button ignores a key press.
-		p.waitUntil("the button is free again", `!document.querySelector("#dev-queue .htmx-request")`)
 	}
 
 	// At the top, the button does nothing, but a key press later can still come from it.
@@ -536,6 +534,33 @@ func TestSortableList(t *testing.T) {
 	}
 	p.click(button(routes.DevUIEntry("58")))
 	p.waitUntil("the entry is gone", order+` === "59"`)
+}
+
+// TestEveryPressOfAnArrowCounts: the stream often shows the first step before the request has
+// its answer, and somebody presses again. The button must not ignore that, as others do.
+func TestEveryPressOfAnArrowCounts(t *testing.T) {
+	t.Parallel()
+	move := "POST " + routes.DevUIAction("60", "move")
+	app := record(application(t))
+	h := hold(app, move)
+	p := openDemo(t, serve(t, h))
+	const order = `[...document.querySelectorAll("#dev-queue li")].map(e => e.id.slice(-2)).join()`
+
+	p.run(`window.ended = 0; document.addEventListener("htmx:finally:request", (e) => { if (e.target.matches("button")) window.ended++ })`)
+	p.do("focus an arrow", chromedp.Focus(chromedp.CSS(queue+"-60 [aria-label^='Move up']")))
+	p.press(kb.Enter)
+	<-h.ready
+	p.waitUntil("the stream has shown the first step", order+` === "58,60,59"`)
+	p.press(kb.Enter)
+	p.press(kb.Enter) // one too many: the entry is at the top before its turn comes
+	close(h.release)
+	p.waitUntil("the entry has made both steps", order+` === "60,58,59" && window.ended === 3`)
+	if n := len(app.all(move)); n != 2 {
+		t.Errorf("there were %d requests, want 2", n)
+	}
+	if focus := value[string](p, `document.activeElement.ariaLabel + " " + document.activeElement.ariaDisabled`); !strings.HasPrefix(focus, "Move up") || !strings.HasSuffix(focus, " true") {
+		t.Errorf("the focus is on %q", focus)
+	}
 }
 
 // refuseOrder answers the new order of a list with an error.

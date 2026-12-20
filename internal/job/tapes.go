@@ -15,6 +15,9 @@ type Use struct {
 	// waits for somebody, is paused or has stopped. So the tape can be given up. The Look of the
 	// kind notices that, and its Step goes on without the tape.
 	Rests bool
+	// Works means that a job runs now that writes to its tapes. If it has several, it is the
+	// tape that is not finished.
+	Works bool
 }
 
 // TapesInUse returns which unfinished job needs each tape, by the number of the tape.
@@ -32,12 +35,14 @@ func TapesInUse(ctx context.Context, q *gen.Queries) (map[string]Use, error) {
 			continue
 		}
 		rests := state == Waiting || state == Paused || state == Stopped
+		works := (state == Running || state == Pausing) && Access(j.Access) != ReadTape
 		for _, t := range tapesOf(j) {
 			use, again := needed[t]
 			if !again {
-				use = Use{j.ID, true}
+				use = Use{Job: j.ID, Rests: true}
 			}
 			use.Rests = use.Rests && rests
+			use.Works = use.Works || works
 			needed[t] = use
 		}
 	}

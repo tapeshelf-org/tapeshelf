@@ -134,7 +134,7 @@ func newStatus(o app.Overview, last scan.Status, now time.Time) StatusVM {
 		// Not "3 min ago", because the page may be open for hours.
 		synced = copy.OverviewSynced(format.DateTime(*last.FinishedAt, now))
 	}
-	return StatusVM{Text: join(format.CountOf(o.Volumes+o.Copies, "tape", "tapes"), format.CountOf(o.Collections, "collection", "collections"), synced)}
+	return StatusVM{Text: join(format.CountOf(o.Volumes+o.Copies+o.Begun, "tape", "tapes"), format.CountOf(o.Collections, "collection", "collections"), synced)}
 }
 
 // The banner for a new drive.
@@ -193,7 +193,7 @@ func onTape(o app.Overview) ui.TileProps {
 	}
 	if o.OnTape == 0 {
 		t.Value, t.Note = copy.OverviewOnTapeNone, copy.OverviewOnTapeNoTape
-		if o.Volumes > 0 {
+		if o.Volumes+o.Begun > 0 {
 			t.Note = copy.OverviewOnTapeBegun
 		}
 	}
@@ -225,7 +225,7 @@ func oneCopy(o app.Overview) ui.TileProps {
 	switch {
 	case o.OnTape == 0:
 		t.Value, t.Note = copy.OverviewOneCopyEmpty, copy.OverviewOnTapeNoTape
-		if o.Volumes > 0 {
+		if o.Volumes+o.Begun > 0 {
 			t.Note = copy.OverviewOnTapeBegun
 		}
 		return t
@@ -361,11 +361,12 @@ func newRow(c collection.Collection, d rowData) RowVM {
 
 func newVolume(v library.Volume, connected []drives.Drive) ui.VolumeProps {
 	p := ui.VolumeProps{Title: copy.OverviewVolume(format.Count(v.Number))}
-	have, lost, queued := v.GoodCopies(), false, ""
+	have, lost, making, queued := v.GoodCopies(), false, false, ""
 	for _, c := range v.Copies {
 		switch c.State {
 		case library.CopyWritten:
 			p.Code = cmp.Or(p.Code, c.Tape)
+			making = making || c.Number > 1 && c.Works
 			if slices.ContainsFunc(connected, func(d drives.Drive) bool { return d.Loaded != nil && d.Loaded.Tape == c.Tape }) {
 				p.State, p.Code, p.NoteStrong = ui.VolumeCurrent, c.Tape, copy.OverviewInDrive
 			}
@@ -384,6 +385,16 @@ func newVolume(v library.Volume, connected []drives.Drive) ui.VolumeProps {
 	p.Badge = copy.OverviewCopiesShort(format.Count(have), format.Count(want))
 	p.BadgeMeaning = copy.OverviewCopiesOf(format.Count(have), countCopies(want))
 	closed := v.State == library.VolumeClosed
+	if empty := v.Empty(); empty != nil {
+		p.BarLabel, p.Note = copy.OverviewFull("0"), copy.OverviewIsEmpty
+		if empty.Works {
+			p.Note = copy.OverviewIsWritten
+		}
+		if p.NoteStrong != "" {
+			p.Note += " · "
+		}
+		return p
+	}
 	switch {
 	case have >= want:
 		if want > 1 {
@@ -393,7 +404,9 @@ func newVolume(v library.Volume, connected []drives.Drive) ui.VolumeProps {
 		p.BadgeMeaning += ", " + copy.OverviewCopyWhenFull
 	default:
 		p.BadgeTone = ui.Bad
-		if queued != "" {
+		if making {
+			p.BadgeMeaning += ", " + copy.OverviewCopyMaking
+		} else if queued != "" {
 			p.BadgeMeaning += ", " + copy.OverviewCopyQueued
 		}
 	}

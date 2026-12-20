@@ -40,6 +40,9 @@ var goneFrom = map[string][]run{
 	},
 }
 
+// RecoveryNeeded is false, because every scenario has its catalog.
+func (a *App) RecoveryNeeded(context.Context) (bool, error) { return false, nil }
+
 // RecoveryPlan says where the files of a tape still are. As an example, T001 has failed its
 // check, as on the page Problems.
 func (a *App) RecoveryPlan(ctx context.Context, id string) (app.RecoveryPlan, error) {

@@ -44,6 +44,7 @@
 package library
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -154,17 +155,38 @@ type Copy struct {
 	Tape   string // "" for a planned copy
 	Place  string
 	State  CopyState
-	// Incomplete says of a written copy that not everything on it was read back, or that it
-	// does not have everything yet.
-	Incomplete bool
+	// Incomplete says of a tape that a job has formatted that not everything on it was read
+	// back, or that it does not have everything yet. Empty says that nothing on it counts yet.
+	Incomplete, Empty bool
+	// Job is the unfinished job that needs the tape of an incomplete copy, or 0. Works says that
+	// it runs. Else it waits for its turn or for somebody, is paused, or has stopped.
+	Job   int64
+	Works bool
+}
+
+// Empty returns the copy that gets the first files of the volume, as long as nothing on a tape
+// of the volume counts yet. It is nil for any other volume, also for one without a tape.
+func (v Volume) Empty() *Copy {
+	var empty *Copy
+	for i, c := range v.Copies {
+		if c.State != CopyWritten {
+			continue
+		}
+		if !c.Empty {
+			return nil
+		}
+		empty = cmp.Or(empty, &v.Copies[i])
+	}
+	return empty
 }
 
 // GoodCopies returns how many copies protect the volume. A copy that is not complete protects
-// nothing, except that the only one is better than none. Without a tape that counts, it is 0.
+// nothing, except that the only one is better than none. Without a tape that counts, it is 0, and
+// also while the first files are written.
 func (v Volume) GoodCopies() int {
 	good, written := 0, 0
 	for _, c := range v.Copies {
-		if c.State == CopyWritten {
+		if c.State == CopyWritten && !c.Empty {
 			written = 1
 			if !c.Incomplete {
 				good++

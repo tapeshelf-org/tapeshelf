@@ -244,7 +244,11 @@ const (
 	nothing   missing = ""
 	queued    missing = "queued"     // a job is going to write it
 	making    missing = "making"     // a job writes it or reads it back
+	resting   missing = "resting"    // the job has begun it and does not run now
 	begun     missing = "begun"      // and no job goes on with it
+	first     missing = "first"      // there is no copy at all yet: a job writes the first files
+	firstRest missing = "first rest" // the job for them does not run now
+	firstNone missing = "first none" // and no job goes on with them
 	whenFull  missing = "when full"  // the volume is still open
 	ownChain  missing = "own chain"  // of a snapshot collection
 	noJob     missing = "no job"     // for a reason that the user can do something about, or not
@@ -273,6 +277,18 @@ func (d data) copies(t library.Tape) copies {
 			continue
 		}
 		result.have = v.GoodCopies()
+		if empty := v.Empty(); empty != nil {
+			result.next = *empty
+			switch {
+			case empty.Works:
+				result.missing = first
+			case empty.Job != 0:
+				result.missing = firstRest
+			default:
+				result.missing = firstNone
+			}
+			continue
+		}
 		for _, one := range v.Copies {
 			if one.State == library.CopyWritten && (!one.Incomplete || one.Number == 1) {
 				result.made = append(result.made, one)
@@ -283,14 +299,19 @@ func (d data) copies(t library.Tape) copies {
 			}
 			due := d.dueCopy(c.ID, v.Number, one.Number)
 			switch result.next = one; {
-			case one.State == library.CopyQueued:
+			case one.State == library.CopyQueued && !one.Incomplete:
 				result.missing = queued
 			case c.Kind == collection.Snapshot:
 				result.missing = ownChain
-			case one.State == library.CopyWritten && due == nil:
+			case one.Works:
 				result.missing = making
-			case one.State == library.CopyWritten:
-				result.missing, result.why = begun, jobs.WhyNoCopy(*due).Note
+			case one.Job != 0:
+				result.missing = resting
+			case one.Incomplete:
+				result.missing = begun
+				if due != nil {
+					result.why = jobs.WhyNoCopy(*due).Note
+				}
 			case v.State == library.VolumeOpen:
 				result.missing = whenFull
 			case due == nil:
@@ -425,7 +446,7 @@ func newBlank(count *int) BlankVM {
 	button := func(label, glyph, key string, to int) ui.Action {
 		return ui.Action{
 			Label: label, Glyph: glyph, URL: routes.BlankTapes(), Method: "PUT",
-			Name: "count", Value: strconv.Itoa(max(to, 0)), Key: key, Target: "#" + blankID, Size: ui.Size36, Disabled: to < 0,
+			Name: "count", Value: strconv.Itoa(max(to, 0)), Key: key, Target: "#" + blankID, Size: ui.Size36, Disabled: to < 0, Repeats: true,
 		}
 	}
 	return BlankVM{Count: shown, Fewer: button(copy.TapesBlankLess, "−", "fewer", have-1), More: button(copy.TapesBlankMore, "+", "more", have+1)}
@@ -602,8 +623,16 @@ func newCopies(c copies) PillVM {
 		tone, note = ui.Warn, copy.TapesCopySoon
 	case making:
 		tone, note = ui.Warn, copy.TapesCopyMaking
+	case resting:
+		tone, note = ui.Warn, copy.TapesCopyRests
 	case begun:
 		tone, note = ui.Bad, copy.TapesCopyBegun
+	case first:
+		tone, note = ui.Info, copy.TapesFirstFiles
+	case firstRest:
+		tone, note = ui.Warn, copy.TapesCopyRests
+	case firstNone:
+		note = copy.TapesFirstNone
 	case noneBlank:
 		tone, note = ui.Bad, copy.TapesCopyNoTape
 	}
@@ -737,6 +766,7 @@ func newCopiesNotice(d data, t library.Tape) NoticeVM {
 	c, has := d.collection(t.Collection), d.copies(t)
 	keeps, next := countCopies(has.wanted), strconv.Itoa(has.next.Number)
 	n := NoticeVM{Kind: ui.BoxRaised}
+	seeJob := []ui.Link{{Label: copy.TapeSeeJob, Href: routes.Jobs()}}
 	copyOf := func(label string) { n.Links = []ui.Link{{Label: label, Href: routes.TapeCopy(t.ID)}} }
 	switch has.missing {
 	case queued:
@@ -754,6 +784,16 @@ func newCopiesNotice(d data, t library.Tape) NoticeVM {
 	case making:
 		n.Title, n.Text = copy.TapeCopyUnderWay(next), copy.TapeCopyUnderWayNote(has.next.Tape)
 		copyOf(copy.TapeCopyDetails)
+	case first:
+		// The notice about the drive has the link to the job.
+		n.Title, n.Text = copy.TapeFirstFiles, copy.TapeFirstFilesNote(number(has.next.Job))
+	case firstRest:
+		n.Title, n.Text, n.Links = copy.TapeFirstNone, copy.TapeFirstWaitsNote(number(has.next.Job)), seeJob
+	case firstNone:
+		n.Title, n.Text = copy.TapeFirstNone, copy.TapeFirstNoneNote(c.Name)
+	case resting:
+		n.Kind, n.Title, n.Text = ui.BoxWarn, copy.TapeCopyBegun(next), copy.TapeCopyRestsNote(has.next.Tape, number(has.next.Job))
+		n.Links = seeJob
 	case begun:
 		n.Kind, n.Title, n.Text = ui.BoxWarn, copy.TapeCopyBegun(next), copy.TapeCopyBegunNote(has.next.Tape, has.why)
 		copyOf(copy.TapeCopyDetails)

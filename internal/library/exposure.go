@@ -54,8 +54,8 @@ func (t *Tx) Exposure() (Exposure, error) {
 		for n := int64(1); n <= 3 && first == nil; n++ {
 			first = t.current(v.ID, n)
 		}
-		if first == nil {
-			continue // all of it is lost, or nothing was written
+		if first == nil || first.WrittenAt == nil {
+			continue // all of it is lost, or nothing was written yet
 		}
 		result.Of.add(first.UsedBytes)
 		if place := t.onlyPlace(v.ID, nil); place != "" {

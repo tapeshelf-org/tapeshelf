@@ -56,7 +56,7 @@ func NewStorage(rd render.Renderer, live *sse.Live, a StorageApp) *StorageHandle
 func (h *StorageHandler) Page(w http.ResponseWriter, r *http.Request) {
 	p := h.live.Page(r)
 	vm := StoragePageVM{Mounts: p.Fragment(mountsID), Notes: p.Fragment(notesID)}
-	vm.Shell = p.Setup(copy.SetupStorage, layout.StepStorage)
+	vm.Shell = shell(p, copy.SetupStorage, layout.StepStorage)
 	h.render.OK(w, r, StoragePage(vm))
 }
 
