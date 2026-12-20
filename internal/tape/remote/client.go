@@ -31,6 +31,7 @@ type Connection struct {
 	list   driveList
 	drives map[int64]*drive // all that were ever in the list
 	listed bool             // the call /drives runs, until the connection ends
+	lists  chan struct{}    // see Changed
 	// bytes of files went to the Agent in took.
 	bytes int64
 	took  time.Duration
@@ -56,7 +57,7 @@ func Connect(ctx context.Context, conn net.Conn, log *slog.Logger) (*Connection,
 }
 
 func connect(ctx context.Context, conn net.Conn, log *slog.Logger, t timing) (*Connection, error) {
-	c := &Connection{log: log, drives: map[int64]*drive{}}
+	c := &Connection{log: log, drives: map[int64]*drive{}, lists: make(chan struct{}, 1)}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	once := make(chan net.Conn, 1)
 	once <- conn
@@ -134,9 +135,19 @@ func (c *Connection) follow(listed chan<- struct{}) {
 		c.mu.Unlock()
 		if first {
 			close(listed)
+		} else {
+			select {
+			case c.lists <- struct{}{}:
+			default: // the one before has not been taken yet
+			}
 		}
 	}
 }
+
+// Changed gets a value after each list of the drives that comes after the first one, so what the
+// Agent offers can be another thing now, such as a drive that has finished the work of an earlier
+// connection. Several lists can be one value.
+func (c *Connection) Changed() <-chan struct{} { return c.lists }
 
 // Computer says who is on the other side.
 func (c *Connection) Computer() Computer {

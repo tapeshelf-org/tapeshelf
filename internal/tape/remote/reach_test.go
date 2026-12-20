@@ -123,8 +123,9 @@ func TestTheAgentConnectsAgain(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := c.Computer().Name; got != "garage" {
-			t.Errorf("the computer is %q", got)
+		// Only the Agent knows that the connection is not encrypted, and says so for Settings › Drives.
+		if got := c.Computer(); got.Name != "garage" || got.Scheme != "http" {
+			t.Errorf("the computer is %+v", got)
 		}
 		if got := fmt.Sprint(m.since()); got != "[0s 5s 15s 35s]" {
 			t.Errorf("the tries came at %s", got)

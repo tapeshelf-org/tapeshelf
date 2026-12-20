@@ -39,7 +39,19 @@ func NoticeEachInto(tape, drive, serial, also, alsoDrive, alsoSerial string) str
 }
 
 // Several notices of one kind are one message. n is the number with its noun.
-func NoticeTapes(n string) string    { return n + " to insert" }
+func NoticeTapes(n string) string { return n + " to insert" }
+
+// NoticeTapesAnd is the title of several messages about tapes, when some of them ask to switch on
+// computers instead: "2 tapes to insert, and switch on workshop". tapes or computers can be "".
+func NoticeTapesAnd(tapes, computers string) string {
+	switch {
+	case computers == "":
+		return NoticeTapes(tapes)
+	case tapes == "":
+		return ElsewhereNotice(computers)
+	}
+	return NoticeTapes(tapes) + ", and switch on " + computers
+}
 func NoticeProblems(n string) string { return n + " waiting for you" }
 func NoticeFinished(n string) string { return n + " finished" }
 func NoticeDueTapes(n string) string { return n + " due for a check or a copy" }

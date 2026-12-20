@@ -38,7 +38,9 @@ type ComputerVM struct {
 	Tone          ui.Tone
 	Facts         []FactVM
 	Text          []string // of one that is not connected
-	Drives        []OfferVM
+	// Plain warns that it connects without TLS, or is "".
+	Plain  string
+	Drives []OfferVM
 }
 
 // OfferVM is a drive of a connected computer.
@@ -146,6 +148,11 @@ func newComputer(i int, a remote.AgentState, list []drives.Drive, running []job.
 		sent = copy.ElsewhereRate(format.Bytes(a.Sent), format.Rate(speed))
 	}
 	c.Facts = append(c.Facts, FactVM{Label: copy.ElsewhereSent, Value: sent})
+	// Only the computer knows, because TLS can end at a proxy in front of tapeshelf. An older one
+	// does not say, and gets no warning.
+	if a.Computer.Scheme == "http" {
+		c.Plain = copy.ElsewherePlain
+	}
 	if len(a.Drives) == 0 {
 		c.Text = []string{copy.ElsewhereNoDrive}
 	}

@@ -47,6 +47,9 @@ templ computerCard(c ComputerVM) {
 			}
 			if len(c.Facts) > 0 {
 				@facts(c.Facts)
+				if c.Plain != "" {
+					<p class="hint">{ c.Plain }</p>
+				}
 			}
 			for _, d := range c.Drives {
 				@offer(d)

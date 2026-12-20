@@ -23,14 +23,16 @@ type DriveAgents struct {
 // DriveComputer is a computer that is connected.
 type DriveComputer struct {
 	// Name is what the computer says, and Token the name of its token.
-	Name        string       `json:"name"`
-	Token       string       `json:"token"`
-	Address     string       `json:"address"`
-	Program     string       `json:"program"`
-	ConnectedAt time.Time    `json:"connected_at"`
-	Connecting  bool         `json:"connecting"`
-	Version     string       `json:"version"`
-	LTFS        string       `json:"ltfs"`
+	Name        string    `json:"name"`
+	Token       string    `json:"token"`
+	Address     string    `json:"address"`
+	Program     string    `json:"program"`
+	ConnectedAt time.Time `json:"connected_at"`
+	Connecting  bool      `json:"connecting"`
+	Version     string    `json:"version"`
+	LTFS        string    `json:"ltfs"`
+	// Scheme is that of the address through which it reaches tapeshelf, or "" if it does not say.
+	Scheme      string       `json:"scheme"`
 	SentBytes   int64        `json:"sent_bytes"`
 	SentSeconds float64      `json:"sent_seconds"`
 	Drives      []AgentDrive `json:"drives"`
@@ -69,7 +71,7 @@ func (a *API) listDriveAgents(*http.Request) (*response, error) {
 func toDriveComputer(c remote.AgentState) DriveComputer {
 	return DriveComputer{
 		Name: c.Computer.Name, Token: c.Name, Address: c.From, Program: c.Program, ConnectedAt: c.Since.UTC(), Connecting: c.Connecting,
-		Version: c.Computer.Version, LTFS: c.Computer.LTFS, SentBytes: c.Sent, SentSeconds: c.Took.Seconds(),
+		Version: c.Computer.Version, LTFS: c.Computer.LTFS, Scheme: c.Computer.Scheme, SentBytes: c.Sent, SentSeconds: c.Took.Seconds(),
 		Drives: each(c.Drives, func(o remote.OfferState) AgentDrive {
 			d := AgentDrive{
 				ID: o.Info.Serial, Vendor: o.Info.Vendor, Model: o.Info.Model, Generation: generation(o.Info.Generation), Device: o.Info.Device,

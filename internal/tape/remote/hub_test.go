@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -283,8 +284,14 @@ func TestABusyDriveComesLater(t *testing.T) {
 		if d := h.hub.State().Agents[0].Drives; len(d) != 1 || d[0].Work != Erasing || !strings.Contains(d[0].Left, "still finishes") {
 			t.Errorf("the drive is %+v", d)
 		}
+		// Settings › Drives hears at once that it is not busy any more.
+		var told atomic.Int32
+		h.hub.Tell(func() { told.Add(1) })
 		close(slow.release)
-		time.Sleep(10 * time.Second)
+		synctest.Wait()
+		if d := h.hub.State().Agents[0].Drives; told.Load() == 0 || len(d) != 1 || d[0].Work != "" || d[0].Left != "" {
+			t.Errorf("told %d times, and the drive is %+v", told.Load(), d)
+		}
 		if got := serials(t, h.hub.Drives); !slices.Equal(got, []string{"HU1"}) {
 			t.Errorf("the drives are %v after the erase", got)
 		}

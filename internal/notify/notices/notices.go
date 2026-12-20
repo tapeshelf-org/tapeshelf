@@ -59,8 +59,9 @@ type Event struct {
 	OnceADay bool
 	// Find returns everything that is so now, also what was told already.
 	Find func(context.Context, Moment) ([]Notice, error)
-	// Several is the title of one message about n notices, and Page where its link leads.
-	Several func(n int) string
+	// Several is the title of one message about several notices, and Page where its link leads. n
+	// counts those without Notice.Apart, and apart has the Apart of the others.
+	Several func(n int, apart []string) string
 	Page    string
 }
 
@@ -101,6 +102,10 @@ type Notice struct {
 	SnoozedUntil *time.Time
 	// Page is the path of the page about it.
 	Page string
+	// Apart is for a notice that the title of a message about several does not count with the
+	// others, because it is about something else, such as a computer to switch on among tapes to
+	// insert. It is what Event.Several gets of it.
+	Apart string
 	// Message writes the title and the text. It is called right before the message leaves.
 	Message func(context.Context) (title, text string, err error)
 }

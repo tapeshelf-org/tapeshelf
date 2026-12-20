@@ -310,6 +310,9 @@ type Computer struct {
 	// Start is another text after each start of the computer. Two that are equal say that no power
 	// cut was in between.
 	Start string
+	// Scheme is that of the address through which it reaches the main program: "http" without TLS,
+	// which only it can know, because TLS can end at a proxy. A program from before this field sends "".
+	Scheme string
 }
 
 // Work is what still runs in a drive because of an earlier connection, or "".
@@ -331,7 +334,7 @@ func (l *driveList) check() error {
 	if len(l.Drives) > mostDrives {
 		return fmt.Errorf("%w: a list of %d drives", errDamaged, len(l.Drives))
 	}
-	for _, text := range []*string{&l.Computer.Name, &l.Computer.Version, &l.Computer.LTFS, &l.Computer.Start} {
+	for _, text := range []*string{&l.Computer.Name, &l.Computer.Version, &l.Computer.LTFS, &l.Computer.Start, &l.Computer.Scheme} {
 		*text = fit(*text, longestText)
 	}
 	serials := map[string]bool{}

@@ -17,6 +17,7 @@ import (
 
 // AgentOptions are for NewAgent.
 type AgentOptions struct {
+	// Computer is what the Agent says of itself. Run fills in Scheme.
 	Computer Computer
 	// Drives returns the drives that are connected now, as drives.Source says: the same pointer for
 	// the same drive as long as it is attached. A drive with a spool is a spool.Drive. Nobody else may

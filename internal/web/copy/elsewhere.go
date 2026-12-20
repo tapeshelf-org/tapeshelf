@@ -23,6 +23,7 @@ const (
 	ElsewhereNothingSent  = "nothing yet"
 	ElsewhereNoDrive      = "It has no tape drive that tapeshelf can use."
 	ElsewhereSaysDrives   = "It is saying which drives it has."
+	ElsewherePlain        = "Without a TLS address, everybody in your network can read the token and the files. That is all right in a home network."
 
 	ElsewhereSpool        = "Spool"
 	ElsewhereSpoolIs      = "files wait on the disk of the computer for the tape"

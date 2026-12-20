@@ -20,7 +20,7 @@ var (
 	workshopDrive = tape.DriveInfo{Serial: "HU10427XJK", Vendor: "HP", Model: "Ultrium 3000", Firmware: "Z51U", Device: "/dev/nst0", Generation: 5, Computer: "workshop"}
 	workshop      = remote.AgentState{
 		Name: "Workshop drive", From: "192.0.2.40:50112", Program: "tapeshelf/0.9.0", Since: golden.Now.Add(-2*time.Hour - 22*time.Minute),
-		Computer: remote.Computer{Name: "workshop", Version: "0.9.0", LTFS: "2.4.8.1"}, Sent: 1_210e9, Took: 19516 * time.Second,
+		Computer: remote.Computer{Name: "workshop", Version: "0.9.0", LTFS: "2.4.8.1", Scheme: "http"}, Sent: 1_210e9, Took: 19516 * time.Second,
 		Drives: []remote.OfferState{{Info: workshopDrive, Spool: 200e9, Disk: &remote.DiskSpeed{Alone: 231e6, Both: 182e6}}},
 	}
 	writing = job.Job{ID: 57, State: job.Running, Drive: workshopDrive.Serial, Tapes: []string{"T008"}, TapeIndex: 1, Spool: &tape.SpoolState{
@@ -34,6 +34,7 @@ func TestComputers(t *testing.T) {
 	waiting := []job.Job{{ID: 58, State: job.Queued, Drives: []string{workshopDrive.Serial}}, {ID: 59, State: job.Queued, Drives: []string{workshopDrive.Serial}}}
 	ended := &remote.Event{At: golden.Now.Add(2*time.Hour + 16*time.Minute), Name: "Workshop drive", From: "192.0.2.40:50112", Computer: "workshop", Reason: "the other side does not answer"}
 	busy := workshop
+	busy.Computer.Scheme = "https"
 	busy.Drives = []remote.OfferState{
 		{Info: workshopDrive, Spool: 200e9, Work: remote.Writing},
 		{Info: tape.DriveInfo{Serial: "HU2", Vendor: "HP", Model: "Ultrium 3000", Generation: 5}, Without: "The folder /spool/HU2 cannot be written."},
@@ -95,5 +96,19 @@ func TestSpoolOfADrive(t *testing.T) {
 	refused.At = workshop.Since.Add(time.Minute)
 	if vm := newComputers(remote.HubState{Agents: []remote.AgentState{workshop}, Refused: refused}, nil, app.Away{}, nil, config.SpoolInTime, golden.Now); vm.Refused == nil {
 		t.Error("a twin that was refused after the connection is not shown")
+	}
+}
+
+// The warning about http comes only from a computer that says that it uses http. TLS can end at a
+// proxy, so the address that tapeshelf sees says nothing, and an older computer says nothing at all.
+func TestPlainHTTP(t *testing.T) {
+	t.Parallel()
+	for scheme, warns := range map[string]bool{"http": true, "https": false, "": false} {
+		a := workshop
+		a.Computer.Scheme = scheme
+		vm := newComputers(remote.HubState{Agents: []remote.AgentState{a}}, nil, app.Away{}, nil, config.SpoolInTime, golden.Now)
+		if got := vm.Cards[0].Plain != ""; got != warns {
+			t.Errorf("%q: the warning is %q", scheme, vm.Cards[0].Plain)
+		}
 	}
 }

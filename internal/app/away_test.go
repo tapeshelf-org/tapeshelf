@@ -1,10 +1,13 @@
 package app
 
 import (
+	"context"
 	"slices"
 	"testing"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify/notices"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
@@ -36,6 +39,36 @@ func TestAwayFor(t *testing.T) {
 		got, ok := awayFor(c.j, off)
 		if !slices.Equal(got, c.want) || ok != (c.want != nil) {
 			t.Errorf("%s: %v %v, want %v", c.name, got, ok, c.want)
+		}
+	}
+}
+
+// The message that asks to switch on a computer is one of the event tape_needed, because nobody can
+// insert a tape before. Among the tapes, the title of several messages does not count it as one.
+func TestSwitchOnIsNoTape(t *testing.T) {
+	t.Parallel()
+	i := slices.IndexFunc((&App{}).Notices(), func(e notices.Event) bool { return e.Name == config.EventTapeNeeded })
+	several := (&App{}).Notices()[i].Several
+	away := awayNotices(Away{Jobs: []job.Job{{ID: 58}, {ID: 59}}, Computers: []string{"workshop", "garage"}})
+	if len(away) != 1 || away[0].Apart != "workshop and garage" {
+		t.Fatalf("%+v", away)
+	}
+	title, _, err := away[0].Message(context.Background())
+	if err != nil || title != "Switch on workshop and garage" {
+		t.Errorf("the message alone is %q, %v", title, err)
+	}
+	for _, c := range []struct {
+		tapes int
+		apart []string
+		want  string
+	}{
+		{2, nil, "2 tapes to insert"},
+		{1, []string{away[0].Apart}, "1 tape to insert, and switch on workshop and garage"},
+		{3, []string{"workshop"}, "3 tapes to insert, and switch on workshop"},
+		{0, []string{"workshop", "garage"}, "Switch on workshop and garage"}, // after a change of the computers that are off
+	} {
+		if got := several(c.tapes, c.apart); got != c.want {
+			t.Errorf("%d and %v: %q, want %q", c.tapes, c.apart, got, c.want)
 		}
 	}
 }

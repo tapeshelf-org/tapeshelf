@@ -64,7 +64,11 @@ func (h *home) start() {
 		h.t.Fatal(err)
 	}
 	h.bus = events.New()
-	several := func(what string) func(int) string { return func(n int) string { return fmt.Sprint(n, " ", what) } }
+	several := func(what string) func(int, []string) string {
+		return func(n int, apart []string) string {
+			return strings.TrimSpace(fmt.Sprint(n, " ", what, " ", strings.Join(apart, " ")))
+		}
+	}
 	w := Watcher{
 		Log: slog.New(slog.DiscardHandler), Store: h.store, Bus: h.bus, Sender: h.sender, Settings: h.settings.Get,
 		Ready: func(context.Context) (bool, error) {
@@ -254,6 +258,16 @@ func TestOneMessageForSeveral(t *testing.T) {
 			!strings.HasPrefix(got[0].Text, "about p0\ntext of p0\n\nabout p1\n") || !strings.HasSuffix(got[0].Text, "text of p9\n\nAnd 2 more.") {
 			h.t.Errorf("%+v", got)
 		}
+	})
+}
+
+// A notice apart is not counted with the others, but named in the title.
+func TestANoticeApart(t *testing.T) {
+	inHome(t, func(h *home) {
+		away := one("away")
+		away.Apart = "and switch on pc"
+		h.set(&h.others, one("a"), away, one("b"))
+		h.want("at once", "2 tapes and switch on pc"+phone)
 	})
 }
 

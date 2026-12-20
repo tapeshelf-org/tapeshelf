@@ -55,7 +55,7 @@ The agent does fetch the prepared content, as the owner has put it, in the sense
 
 **The reverse proxy.** Requests with `Bearer ts_` pass without sign-in already (`docs/install.md`). Traefik and Caddy pass on an upgrade by themselves. nginx needs `proxy_set_header Upgrade $http_upgrade`, `proxy_set_header Connection $connection_upgrade` and a `map` for the second one. Without them the main program gets a request without `Upgrade`. It answers `426`, and both the log of the agent and Settings › Drives say what is missing in the proxy.
 
-**TLS** is that of the proxy. The agent checks the certificate, and there is no option to switch that off; the certificate of a home CA goes into a folder named by `SSL_CERT_DIR`, as for tapeshelf (`docs/install.md`). The address may also be `http://` for a home network without a proxy. Then the agent logs a warning at each start, because everybody in that network can read the token and the files.
+**TLS** is that of the proxy. The agent checks the certificate, and there is no option to switch that off; the certificate of a home CA goes into a folder named by `SSL_CERT_DIR`, as for tapeshelf (`docs/install.md`). The address may also be `http://` for a home network without a proxy. Then the agent logs a warning at each start, because everybody in that network can read the token and the files. It also says so in its list of drives, and Settings › Drives shows the same warning on its card. Only the agent can know: TLS can end at a proxy in front of tapeshelf, so the main program cannot tell from the request.
 
 **It belongs to the process.** The connection is kept outside of the rounds of `server.Run`, so it survives a recovery, and it is there during the setup, which needs a drive.
 
@@ -83,7 +83,7 @@ In package `internal/tape/remote`, `Connection` turns calls into requests for th
 
 | Method | Request | Remarks |
 | --- | --- | --- |
-| the drives | `/drives` | stays open. Each change sends the whole list, with `DriveInfo`, the size of the spool or why there is none, and what still runs from an earlier connection. Also the name and version of the agent, its LTFS, and the id of the start of its computer |
+| the drives | `/drives` | stays open. Each change sends the whole list, with `DriveInfo`, the size of the spool or why there is none, and what still runs from an earlier connection. Also the name and version of the agent, its LTFS, the id of the start of its computer, and whether its address of tapeshelf is `http` or `https`. An older main program ignores that field, and an older agent leaves it empty, so the protocol keeps its number |
 | `Info` | none | from that list |
 | `Status`, `Load`, `Eject` | `/drives/{d}/status`, `…/load`, `…/eject` | |
 | `Format`, `Erase` | `/drives/{d}/format`, `…/erase` | with the agreement below |
@@ -117,7 +117,7 @@ A request can arrive late: the computer was asleep, and wakes up an hour after t
 
 ### The drive after a broken connection
 
-The agent offers a drive to a new connection **only when nothing from an earlier one runs in it**. Until then, the drive is in its list as occupied, with the reason, and the source for the registry leaves it out. So the rest of the program knows only a drive that is gone and comes back, which every job can deal with already. Settings › Drives shows the reason, such as "The computer is connected. Its drive still finishes an erase."
+The agent offers a drive to a new connection **only when nothing from an earlier one runs in it**. Until then, the drive is in its list as occupied, with the reason, and the source for the registry leaves it out. So the rest of the program knows only a drive that is gone and comes back, which every job can deal with already. Settings › Drives shows the reason, such as "The computer is connected. Its drive still finishes an erase.", and changes with each list that the agent sends, so at once when the drive is done.
 
 ## The spool
 
@@ -286,7 +286,7 @@ The agent has no database and no web page. It needs a few variables; `compose.ag
 | `TAPESHELF_DRIVE_DEVICE` | `auto` | as for tapeshelf |
 | `TAPESHELF_DEV` | `false` | a simulated drive in place of the real ones, for developers |
 
-With `http://`, the agent logs a warning at each start: everybody in the network can read the token and the files. It is allowed for a home network.
+With `http://`, the agent logs a warning at each start: everybody in the network can read the token and the files. Settings › Drives says the same on the card of the computer. It is allowed for a home network.
 
 The agent connects again after a broken connection or a refusal: after 5 seconds, then less often, at most once a minute. A refusal, such as a revoked token, another version or a drive that is already there, is logged once and again only when it changes; the main program keeps the last one for Settings › Drives. When Docker stops the container, the agent finishes what runs, so that LTFS writes its index: `stop_grace_period: 10m`, as for tapeshelf. The health check of the image says whether the agent has a connection or tries to get one; a refusal makes it unhealthy, so the page of the NAS and `docker ps` show it.
 

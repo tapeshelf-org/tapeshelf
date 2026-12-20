@@ -547,7 +547,7 @@ mkdir -p secrets && (umask 077 && printf '%s' 'ts_…' > secrets/drive_token)
 
 Build the image on that computer too, with `make image`, from the same version as on the NAS: a newer program on either side is refused, and Settings › Drives says which side is older. Copy `compose.agent.yml` from the repository and change three things:
 
-- `TAPESHELF_AGENT_SERVER` is the address of tapeshelf, as in the browser. `http://` with the address of the NAS works too, without a proxy, but then everybody in your network can read the token and the files; the agent says so in its log.
+- `TAPESHELF_AGENT_SERVER` is the address of tapeshelf, as in the browser. `http://` with the address of the NAS works too, without a proxy, but then everybody in your network can read the token and the files; the agent says so in its log, and Settings › Drives on the card of the computer.
 - `hostname` is the name that Settings › Drives, Jobs and the messages show for the computer.
 - The volume `/spool` should be on a fast disk with room for `TAPESHELF_AGENT_SPOOL_GB`, 200 GB by default. Files wait there until the tape can run without stopping. Settings › Drives shows how fast that disk is, which part of the way to the tape is the slowest, and whether a larger spool would help.
 

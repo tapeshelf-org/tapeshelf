@@ -627,6 +627,7 @@ A scenario that writes a collection ends with `s.wantArchived(id)`, or at least 
 
 - Its `Key` says which occurrence it is, such as `problem/12`, and must stay the same as long as it is so. That is what keeps the message from being sent twice. Set `Returns` if the same key can be something new later.
 - Ask the source that the page asks, such as `app.Problems`. Never store a second time what is due.
+- Several notices of an event at once are one message, whose title `Event.Several` writes. One that it must not count with the others, such as a computer to switch on among tapes to insert, sets `Apart`.
 - The words come from `internal/web/copy/notices.go`, and the link from `internal/web/routes`.
 - Add a case to `internal/app/notices_test.go`. `internal/notify/notices/notices_test.go` has the rules about time, and `test/e2e/notices_test.go` the whole way.
 

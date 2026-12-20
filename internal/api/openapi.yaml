@@ -6485,7 +6485,7 @@ components:
           description: The last connection that has ended since tapeshelf has started, or null.
     DriveComputer:
       type: object
-      required: [name, token, address, program, connected_at, connecting, version, ltfs, sent_bytes, sent_seconds, drives]
+      required: [name, token, address, program, connected_at, connecting, version, ltfs, scheme, sent_bytes, sent_seconds, drives]
       properties:
         name: { type: string, description: "What the computer calls itself. Empty while it is `connecting`.", examples: [workshop] }
         token: { type: string, description: The name of its token. }
@@ -6495,6 +6495,13 @@ components:
         connecting: { type: boolean, description: It has not said yet which drives it has. }
         version: { type: string, description: The version of tapeshelf there. }
         ltfs: { type: string, description: The version of LTFS there, or empty. }
+        scheme:
+          type: string
+          enum: ["", http, https]
+          description: |
+            That of the address through which it reaches tapeshelf, as it says itself, because TLS can end at a proxy.
+            With `http`, everybody in the network can read its token and the files. Empty while it is `connecting`,
+            and from an agent that does not say.
         sent_bytes: { type: integer, description: How many bytes of files went to it. }
         sent_seconds:
           type: number

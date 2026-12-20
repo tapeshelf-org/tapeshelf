@@ -18,9 +18,10 @@ func TestTheComputerWithTheDriveIsOff(t *testing.T) {
 		workshop := s.realComputerWith("WORKSHOP")
 		s.onlyThere(workshop)
 		s.wantPage("/settings/drives", "workshop The computer with the drive · token WORKSHOP Connected", "tapeshelf e2e",
-			"Spool files wait on the disk of the computer for the tape Size", "Computer workshop")
+			"Spool files wait on the disk of the computer for the tape Size", "Computer workshop",
+			"Without a TLS address, everybody in your network can read the token and the files.") // it reaches tapeshelf with http://
 		if agents := get[api.DriveAgents](s, "/api/v1/drive-agents"); len(agents.Computers) != 1 || agents.Computers[0].Name != "workshop" ||
-			len(agents.Computers[0].Drives) != 1 || agents.Computers[0].Drives[0].SpoolBytes == 0 {
+			agents.Computers[0].Scheme != "http" || len(agents.Computers[0].Drives) != 1 || agents.Computers[0].Drives[0].SpoolBytes == 0 {
 			t.Errorf("GET /drive-agents = %+v", agents)
 		}
 		s.told.Take()

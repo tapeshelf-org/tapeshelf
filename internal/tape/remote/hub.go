@@ -308,7 +308,8 @@ func (h *Hub) serve(c *connected, conn net.Conn) {
 	}
 }
 
-// watch returns when the connection has ended, and ends it when its token was revoked.
+// watch returns when the connection has ended, and ends it when its token was revoked. It tells
+// when the computer offers something else, such as a drive that is not busy any more.
 func (h *Hub) watch(c *connected, conn *Connection) error {
 	tick := time.NewTicker(h.look)
 	defer tick.Stop()
@@ -317,6 +318,8 @@ func (h *Hub) watch(c *connected, conn *Connection) error {
 		select {
 		case <-conn.Done():
 			return conn.Err()
+		case <-conn.Changed():
+			h.changed()
 		case <-stopping:
 			stopping = nil
 			c.end("tapeshelf stops")
@@ -345,8 +348,8 @@ func (h *Hub) Refuse(name, from string, err error) {
 	h.o.Log.Warn("a computer with tape drives was refused", "token", name, "from", from, "code", e.Code, "reason", err)
 }
 
-// Tell sets what is called after State has changed: a computer has connected or has said which
-// drives it has, a connection has ended, or one was refused. f must not wait. The Hub lives longer
+// Tell sets what is called after State has changed: a computer has connected, has said which drives
+// it has or what they do, a connection has ended, or one was refused. f must not wait. The Hub lives longer
 // than a round of the server, so each round tells it its own.
 func (h *Hub) Tell(f func()) {
 	h.mu.Lock()

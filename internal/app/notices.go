@@ -47,8 +47,16 @@ const (
 //
 // To tell something new, return one more notices.Notice from the method of its event.
 func (a *App) Notices() []notices.Event {
-	several := func(title func(string) string, one, many string) func(int) string {
-		return func(n int) string { return title(format.CountOf(n, one, many)) }
+	// No event but tape_needed has notices apart.
+	several := func(title func(string) string, one, many string) func(int, []string) string {
+		return func(n int, _ []string) string { return title(format.CountOf(n, one, many)) }
+	}
+	tapes := func(n int, computers []string) string {
+		count := ""
+		if n > 0 {
+			count = format.CountOf(n, "tape", "tapes")
+		}
+		return copy.NoticeTapesAnd(count, copy.ElsewhereJoin(computers))
 	}
 	return []notices.Event{
 		{
@@ -57,7 +65,7 @@ func (a *App) Notices() []notices.Event {
 		},
 		{
 			Name: config.EventTapeNeeded, Find: a.tapeNotices,
-			Several: several(copy.NoticeTapes, "tape", "tapes"), Page: routes.Jobs(),
+			Several: tapes, Page: routes.Jobs(),
 		},
 		{
 			Name: config.EventJobFinished, Find: a.finishedNotices,
@@ -81,7 +89,7 @@ func (a *App) Notices() []notices.Event {
 		},
 		{
 			Name: config.EventWeeklySummary, Priority: notify.Low, Find: a.weeklyNotices,
-			Several: func(int) string { return copy.NoticeWeekly }, Page: routes.Overview(), // there is never more than one
+			Several: func(int, []string) string { return copy.NoticeWeekly }, Page: routes.Overview(), // there is never more than one
 		},
 	}
 }
@@ -189,8 +197,16 @@ const awayGrace = 10 * time.Minute
 // off, so a job more does not repeat the message.
 func (a *App) awayNotice(ctx context.Context) ([]notices.Notice, error) {
 	away, err := a.Away(ctx)
-	if err != nil || len(away.Jobs) == 0 {
+	if err != nil {
 		return nil, err
+	}
+	return awayNotices(away), nil
+}
+
+// awayNotices is the notice for what Away has found, if anything.
+func awayNotices(away Away) []notices.Notice {
+	if len(away.Jobs) == 0 {
+		return nil
 	}
 	computers := slices.Sorted(slices.Values(away.Computers))
 	n := len(away.Jobs)
@@ -202,7 +218,9 @@ func (a *App) awayNotice(ctx context.Context) ([]notices.Notice, error) {
 	return []notices.Notice{{
 		Key: "away/" + strings.Join(computers, "/"), Returns: true, Grace: awayGrace, Page: routes.Jobs(),
 		Message: notices.Text(copy.ElsewhereNotice(copy.ElsewhereJoin(away.Computers)), text),
-	}}, nil
+		// It is no tape, so the title of several messages names the computers apart.
+		Apart: copy.ElsewhereJoin(away.Computers),
+	}}
 }
 
 func number(j job.Job) string { return strconv.FormatInt(j.ID, 10) }

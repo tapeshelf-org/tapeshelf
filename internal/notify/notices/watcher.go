@@ -278,7 +278,12 @@ func (d *delivery) write(ctx context.Context, baseURL string) (m notify.Message,
 	if len(own) == 1 {
 		m, page = own[0], d.notices[0].notice.Page
 	} else {
-		var parts []string
+		var parts, apart []string
+		for _, r := range d.notices {
+			if r.notice.Apart != "" {
+				apart = append(apart, r.notice.Apart)
+			}
+		}
 		for i, one := range own {
 			if i == mostInOne {
 				parts = append(parts, fmt.Sprintf("And %d more.", len(own)-i))
@@ -286,7 +291,7 @@ func (d *delivery) write(ctx context.Context, baseURL string) (m notify.Message,
 			}
 			parts = append(parts, strings.TrimSpace(one.Title+"\n"+one.Text))
 		}
-		m.Title, m.Text = d.event.Several(len(own)), strings.Join(parts, "\n\n")
+		m.Title, m.Text = d.event.Several(len(own)-len(apart), apart), strings.Join(parts, "\n\n")
 	}
 	m.Priority = d.event.Priority
 	// Nobody can open a path alone in a mail.
