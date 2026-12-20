@@ -120,6 +120,8 @@ func TestRetriesEvery15Minutes(t *testing.T) {
 
 Gating tests run with the race detector, because workers, the scheduler, the scanner and SSE share state, and no assertion finds a data race reliably. It makes tests several times slower and adds one second to every package; the budget counts that. `make test` uses it too, so a failure in `make ci` can be repeated there. Extended tiers run without it, because some of them measure speed.
 
+`go.mod` names a toolchain for the sake of the race detector. With Go 1.26.0 to 1.26.4 on a Mac, some starts of a program hung or crashed (9 of 39,000 in a trial that did nothing else), between the fork and the program itself (go.dev/issue/79804), and a test that runs `curl` then stood still without an output. So do not set `GOTOOLCHAIN=local` with one of those versions.
+
 The engine of SQLite, the package `modernc.org/sqlite/lib`, is compiled without the race detector (`raceFlags` in `tools/testbudget/suite.go`). It is C that was translated to Go, and checking each of its memory accesses took most of the time: `internal/store` needs 22 seconds instead of 73, `internal/catalog` 32 instead of 72. What is lost is a race between our code and the inside of the engine, for example a byte slice that is changed while a query still reads it. All other code is checked as before. `go test -race` without this flag works too and takes longer.
 
 Never extend this to other packages. One that contains generic code of the standard library, such as `modernc.org/libc` or `modernc.org/sqlite`, brings its own copy of it without the detector, and the linker can use that copy for the whole program. Then the detector reports races that do not exist (30 of 30 runs of `test/e2e` with `modernc.org/...`, 0 of 45 with the engine alone) and can miss real ones.
@@ -241,6 +243,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/web/static` | `tokens.css`, `app.css`, `app.js`, `photogrid.js` for the photos by month, which also goes on tapes and so knows nothing of the application, `phototape.js`, which is only on tapes and finds the photos there, `summaryview/` with the page that shows a summary in its frame and on tapes, the fonts, the icon, and the copies of htmx and SortableJS, embedded in the binary |
 | `exporters/kit` | one Python file with which an exporter is a function, and the image that runs one. Python 3.9, only the standard library, because other people copy it |
 | `exporters/sample` | the exporter that reads a table. Tests use it as an exporter that has nothing to do with games |
+| `exporters/romm` | the exporter for the games of a RomM server. Nothing in Go knows RomM, except for the tests. `madeup.py` plays RomM for them: the first part of an address, such as `/endless`, says what it does wrong |
 | `test/browser` | the `browser` tier, and the helpers for its tests in `browser_test.go` |
 | `test/browser/chromium` | starts the browser, opens tabs and records their problems. Only tests and tools import it, and chromedp |
 | `test/browser/screenshots` | the list of screens for `make screenshots`, and the page that compares them with the mockups |

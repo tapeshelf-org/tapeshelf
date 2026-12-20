@@ -9,6 +9,7 @@ tapeshelf asks an exporter before it writes to a tape, keeps the entries in its 
 | You want to | Read |
 | --- | --- |
 | describe files from a table, without programming | [the sample exporter](../exporters/sample/README.md) |
+| describe the games of a RomM server | [the exporter for RomM](../exporters/romm/README.md) |
 | write an exporter in Python | "The kit", then "An entry" |
 | write one in another language | everything up to "Limits" |
 | make a page of your own | "A view" |
@@ -436,3 +437,7 @@ secrets:
 - In the same Docker network, its address is `http://films:8080`. It has no `ports`, so nothing else can reach it.
 - Give it only what it needs: a folder read-only, or none; and a secret as a file and not as a variable, because `docker inspect` shows variables. It runs as the user 65534, who must be able to read the file. The sample exporter needs no secret; a program reads it with `open(os.environ["LIBRARY_TOKEN_FILE"]).read().strip()`.
 - An exporter is a program of somebody. It can be wrong about a title, and a view can show wrong things. Neither can touch a tape, the catalog or the files if you do not give them to it. But a view can open a page of another server when somebody clicks in it, with what it shows in the address. It also could send them away without a click, with WebRTC, which is made for video calls: no browser lets a page forbid that to a frame. So use only a view that you trust with the titles and paths of the collection. Everything else in "What a view can use" is refused by the browser, and tapeshelf tests that.
+
+## RomM
+
+`exporters/romm` describes the games of a [RomM](https://github.com/rommapp/romm) server, with their covers. It is an ordinary exporter on the kit: tapeshelf knows nothing about RomM and never gets its token. [Its README](../exporters/romm/README.md) says which token it needs and how to run it beside tapeshelf. So far it was only tested against a made-up server.

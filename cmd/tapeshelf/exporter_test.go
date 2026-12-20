@@ -366,13 +366,19 @@ func TestTheExamplesOfExporters(t *testing.T) {
 	}
 }
 
-// The example for docker-compose runs an exporter that is in the repository, and closes it in.
-func TestTheExampleOfComposeForExporters(t *testing.T) {
-	text, err := os.ReadFile("../../docs/exporters.md")
+// The examples for docker-compose run an exporter that is in the repository, and close it in.
+func TestTheExamplesOfComposeForExporters(t *testing.T) {
+	wantClosedIn(t, "docs/exporters.md", "films")
+	wantClosedIn(t, "exporters/romm/README.md", "romm-exporter")
+}
+
+func wantClosedIn(t *testing.T, document, service string) {
+	t.Helper()
+	text, err := os.ReadFile(filepath.Join("../..", document))
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, example, _ := strings.Cut(string(text), "\n```yaml\n")
+	_, example, _ := strings.Cut(string(text), "```yaml\n")
 	example, _, _ = strings.Cut(example, "```")
 	var file struct {
 		Services map[string]struct {
@@ -388,12 +394,12 @@ func TestTheExampleOfComposeForExporters(t *testing.T) {
 	if err := yaml.Unmarshal([]byte(example), &file); err != nil {
 		t.Fatal(err)
 	}
-	films := file.Services["films"]
-	if !films.ReadOnly || !slices.Equal(films.CapDrop, []string{"ALL"}) || len(films.Ports) > 0 || len(films.Secrets) != 1 || file.Secrets[films.Secrets[0]].File == "" || len(films.Volumes) != 2 {
-		t.Fatalf("the service is %+v", films)
+	s := file.Services[service]
+	if !s.ReadOnly || !slices.Equal(s.CapDrop, []string{"ALL"}) || len(s.Ports) > 0 || len(s.Secrets) != 1 || file.Secrets[s.Secrets[0]].File == "" || len(s.Volumes) != 2 {
+		t.Fatalf("%s: the service is %+v", document, s)
 	}
-	folder, _, _ := strings.Cut(films.Volumes[0], ":/exporter:ro")
-	for _, path := range []string{filepath.Join(films.Build, "Dockerfile"), filepath.Join(folder, "exporter.py")} {
+	folder, _, _ := strings.Cut(s.Volumes[0], ":/exporter:ro")
+	for _, path := range []string{filepath.Join(s.Build, "Dockerfile"), filepath.Join(folder, "exporter.py")} {
 		if _, err := os.Stat(filepath.Join("../..", path)); err != nil {
 			t.Error(err)
 		}

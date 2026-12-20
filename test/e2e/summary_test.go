@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -532,10 +533,17 @@ func TestTheStepFollowsTheSettings(t *testing.T) {
 	})
 }
 
-// The sample exporter is the one that users copy.
-func TestWithTheSampleExporter(t *testing.T) {
+// The sample exporter is the one that users copy, and the one for RomM is the first that asks
+// another server. A server with invented games plays RomM.
+func TestWithTheExportersOfTheRepository(t *testing.T) {
 	t.Parallel()
 	sample := summarytest.Python(t, "../../exporters/sample/exporter.py")
+	token := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(token, []byte("rmm_madeup\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	romm := summarytest.Python(t, "../../exporters/romm/exporter.py", "ROMM_TOKEN_FILE="+token, "ROMM_LIBRARY_PREFIX=games/retro",
+		"ROMM_URL="+summarytest.Python(t, "../../exporters/romm/madeup.py").Address)
 	playNow(t, setup{}, func(t *testing.T, s *scenario) {
 		for _, name := range []string{"Metropolis (1927)/film.mkv", "Nosferatu (1922).mkv", "Podróż na Księżyc (1902).mkv", "The General (1926).mkv", "Other.mkv"} {
 			s.nas.write("films/"+name, noise(name, 200_000))
@@ -561,6 +569,26 @@ func TestWithTheSampleExporter(t *testing.T) {
 			t.Errorf("the catalog has %q", got)
 		}
 		s.wantArchived(films)
+		s.must(errors.Join(s.drive.Eject(), s.drive.TakeOut()))
+
+		for _, name := range []string{"gba/Lantern Road (Europe).gba", "psx/Tin Orchestra/disc 1.bin", "psx/Tin Orchestra/disc 2.bin", "psx/Other.bin"} {
+			s.nas.write("games/retro/roms/"+name, noise(name, 200_000))
+		}
+		games := s.collect("Retro Games", collection.Archive, "games/retro")
+		s.describe(games, object{"address": romm.Address})
+		s.scan()
+		blank := s.blank()
+		s.insert(blank)
+		id = s.archive(games)
+		s.wait(id, "done")
+		if step := s.asking(id); step.Warning || step.Detail != "2 games from the exporter romm" {
+			t.Errorf("the step is %+v", step)
+		}
+		if last := s.summary(games).Last; last.Entries != 2 || last.Pictures != 2 || last.WithoutPath != 6 || len(last.Problems) > 0 {
+			t.Errorf("the summary is %+v", last)
+		}
+		s.wantArchived(games)
+		s.wantSummary(blank, "Lantern Road", "Tin Orchestra")
 	})
 }
 

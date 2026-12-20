@@ -2,6 +2,10 @@ module github.com/mikolajmikolajczyk/tapeshelf
 
 go 1.26.0
 
+// Before 1.26.5, a program with the race detector could hang on a Mac while it
+// started another one (go.dev/issue/79804). An older Go downloads this one.
+toolchain go1.26.8
+
 require (
 	github.com/a-h/parse v0.0.42
 	github.com/a-h/templ v0.3.1118
