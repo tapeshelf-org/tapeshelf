@@ -105,6 +105,19 @@ func (k *Kind) unusable(ctx context.Context, at storage.Place, file string, plac
 	if !known || within(at.Path, mount) && at.Path != mount {
 		return "", nil // something that no scan has seen is mounted further in
 	}
+	// After the catalog was recovered, the last scan can be one of a NAS that is lost. On another
+	// one, nothing is where it was.
+	if scanned[at.Path] != at.Identity {
+		layout, err := k.Collections.Layout(ctx)
+		if err != nil {
+			return "", err
+		}
+		for _, s := range layout.Sources() {
+			if s.Unseen && (within(s.Path, mount) || within(mount, s.Path)) {
+				return "", nil
+			}
+		}
+	}
 	for _, p := range places {
 		if p.Path == mount && p.Identity == scanned[mount] {
 			return "", nil

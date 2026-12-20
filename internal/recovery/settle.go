@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
@@ -74,6 +75,9 @@ func (r *Recovery) complete(ctx context.Context, dir string, p *prepared) (err e
 	if err := r.carryOver(ctx, st); err != nil {
 		return err
 	}
+	if err := st.WriteTx(ctx, func(q *gen.Queries) error { return q.SetAllFoldersUnseen(ctx) }); err != nil {
+		return err
+	}
 	current, err := settings.Open(ctx, r.Env, st)
 	if err != nil {
 		return err
@@ -109,9 +113,10 @@ func (r *Recovery) complete(ctx context.Context, dir string, p *prepared) (err e
 	return nil
 }
 
-// carryOver keeps what belongs to this instance and not to the catalog: the tokens, which are
-// on no tape, so that a script that recovers the catalog can go on; and which drive gets the
-// jobs, because the one of the lost instance may be gone.
+// carryOver keeps what belongs to this instance and not to the catalog: the tokens and the
+// addresses for notifications, which are on no tape, so that a script that recovers the catalog
+// can go on and nobody sets them twice; and which drive gets the jobs, because the one of the
+// lost instance may be gone.
 func (r *Recovery) carryOver(ctx context.Context, st *store.Store) error {
 	tokens, err := r.Store.Read().ListTokens(ctx)
 	if err != nil {
@@ -121,7 +126,26 @@ func (r *Recovery) carryOver(ctx context.Context, st *store.Store) error {
 	if err != nil {
 		return err
 	}
+	chosen, err := r.Store.Read().ListSettings(ctx)
+	if err != nil {
+		return err
+	}
+	state, err := r.Store.Read().GetSetupState(ctx)
+	if err != nil {
+		return err
+	}
 	return st.WriteTx(ctx, func(q *gen.Queries) error {
+		for _, s := range chosen {
+			if !strings.HasPrefix(s.Key, "notify.") {
+				continue
+			}
+			if err := q.SetSetting(ctx, gen.SetSettingParams(s)); err != nil {
+				return err
+			}
+		}
+		if _, err := q.SetTestedChannel(ctx, state.TestedChannel); err != nil {
+			return err
+		}
 		for _, t := range tokens {
 			if _, err := q.DeleteToken(ctx, t.ID); err != nil {
 				return err

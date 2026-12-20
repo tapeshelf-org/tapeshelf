@@ -1,0 +1,86 @@
+<section id="recovery-steps" aria-label="What happens">
+  <div class="box">
+    <ol class="steps">
+      <li class="step step--done">
+        <span class="step-marker step-marker--number">✓</span>
+        <div class="step-text">
+          <b>Read the catalog from a tape</b>
+          <p>From T008 · PS5 Vol. 3: the catalog of Dec 18 with 11 tapes, 509,871 files and 6 collections. Reading it took 6 s.</p>&#32;
+        </div>
+      </li>
+      <li class="step step--done">
+        <span class="step-marker step-marker--number">✓</span>
+        <div class="step-text">
+          <b>Read tapes written after that copy</b>
+          <p>Every tape that could have more was read.</p>&#32;
+        </div>
+      </li>
+      <li class="step step--warned">
+        <span class="step-marker step-marker--number">!</span>
+        <div class="step-text">
+          <b>Match the catalog with your folders</b>
+          <p>On your NAS and in the catalog: 486,310 files, 11.2 TB.</p>
+          <p>New or changed since the last tape: 12 files, 34 GB. They go on tape in the usual way after Finish.</p>
+          <p>Most files of the catalog are not in /storage/photos. They do not count as deleted, and nothing from there goes on tape by itself before a scan finds them. If the folder is not mounted yet, mount it and compare again. If it is at another path now, add that path to its collection. If the files are lost, finish here and restore it from the tapes.</p>&#32;
+          <div class="row">
+            <a class="small" href="/problems">See what is missing</a>
+          </div>&#32;
+          <div class="row recovery-buttons">
+            <button type="button" id="recovery-steps:post:/scan" class="btn btn--44" hx-action="/scan" hx-method="post" hx-target="#recovery-steps" hx-swap="outerMorph" hx-sync="drop">Compare again</button>
+          </div>
+        </div>
+      </li>
+      <li class="step step--current" aria-current="step">
+        <span class="step-marker step-marker--number">4</span>
+        <div class="step-text">
+          <b>Check the settings</b>
+          <p>Collections, their folders and the names on the labels come back from the catalog.</p>&#32;
+          <div class="recovery-settings">
+            <ul class="rows">
+              <li>
+                <div class="grow">
+                  <b>Drive</b>
+                  <p class="small">No drive here writes new tapes. Choose one.</p>
+                </div>
+                <span class="pill pill--warn">not set</span>
+                <a class="small" href="/settings/drives">Drives</a>
+              </li>
+              <li>
+                <div class="grow">
+                  <b>Notifications</b>
+                  <p class="small">Messages go to Phone via ntfy and Email.</p>
+                </div>
+                <span class="pill pill--ok">set</span>
+                <a class="small" href="/settings/notifications">Notifications</a>
+              </li>
+              <li>
+                <div class="grow">
+                  <b>Command before a snapshot of Projects &amp; docs</b>
+                  <p class="small">A command that runs before the snapshot is on no tape. If there was one, type it again.</p>
+                </div>
+                <span class="pill">check it</span>
+                <a class="small" href="/collections/projects-docs/settings">Settings</a>
+              </li>
+              <li>
+                <div class="grow">
+                  <b>API tokens</b>
+                  <p class="small">1 token of this installation. The old ones do not work any more.</p>
+                </div>
+                <span class="pill pill--ok">set</span>
+                <a class="small" href="/settings/access">Access</a>
+              </li>
+              <li>
+                <div class="grow">
+                  <b>Previews of photos</b>
+                  <p class="small">tapeshelf makes them again from the photos on your NAS, which takes some hours. For photos that are only on a tape, the page Photos of the collection has a button that loads them from that tape, after Finish.</p>
+                </div>
+                <span class="pill pill--info">by itself</span>
+              </li>
+            </ul>
+          </div>&#32;
+          <p>Everything else is as it was on Dec 18, when the copy was made: places of tapes, changes of settings and the history of the jobs.</p>&#32;
+        </div>
+      </li>
+    </ol>
+  </div>
+</section>

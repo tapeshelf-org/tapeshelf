@@ -104,6 +104,39 @@ func TestRestart(t *testing.T) {
 	}
 }
 
+// After a restart, the page loads its content again. Something changes after the server has
+// rendered it, and the stream is faster. The page must not stay at the older state.
+func TestRestartWithAChange(t *testing.T) {
+	t.Parallel()
+	s := serveRestartable(t, application(t))
+	p := openDemo(t, s.URL)
+	p.expectNoServer()
+	s.Stop()
+	p.waitUntil("the page says that the server is gone", noConnection)
+	next, arrived, received := application(t), make(chan struct{}), make(chan struct{})
+	late := sync.OnceFunc(func() { close(arrived); <-received })
+	s.Start(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/dev/ui" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		answer := httptest.NewRecorder()
+		next.ServeHTTP(answer, r)
+		late()
+		maps.Copy(w.Header(), answer.Header())
+		w.WriteHeader(answer.Code)
+		w.Write(answer.Body.Bytes())
+	}))
+	<-arrived
+	p.run(`document.addEventListener("htmx:sse:after:message", () => window.changed = !!document.querySelector("#dev-job")?.textContent.includes("step 1"))`)
+	act(t, s.URL, step)
+	p.waitUntil("the stream has brought the change", `window.changed`)
+	close(received)
+	p.waitUntil("the notice is gone", `!(`+noConnection+`)`)
+	p.waitUntil("the content was loaded again", shows("#dev-lazy", "48,210 files"))
+	p.waitUntil("the change is still there", shows(card, "step 1"))
+}
+
 // TestLostConnection cuts the connection. The server still knows what the page has
 // missed.
 func TestLostConnection(t *testing.T) {

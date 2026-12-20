@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -204,6 +205,13 @@ func TestIDeletedThem(t *testing.T) {
 		if !strings.Contains(last.Confirm, want) {
 			t.Errorf("the question is %q, want %q in it", last.Confirm, want)
 		}
+	}
+	// After a recovery, the words are those of the scan.
+	p := folder("/storage/movies/2025", scan.MostlyGone, deletion(90, 0))
+	vm = newProblem(p, golden.Now)
+	last = vm.Buttons[len(vm.Buttons)-1].Action
+	if vm.Title != copy.ProblemNotFound || !slices.Equal(vm.Text, []string{p.Scan.Message}) || vm.Deletion == nil || !strings.Contains(last.Confirm, "Did you delete 90 files in /storage/movies/2025?") {
+		t.Errorf("%+v, sent by %+v", vm, last)
 	}
 	if newProblem(real(t)[4], golden.Now).Deletion != nil {
 		t.Error("a folder that does not answer can count as deleted")

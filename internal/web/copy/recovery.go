@@ -451,12 +451,32 @@ const (
 	RecoveryNewerTodo   = "tapeshelf compares the tapes and takes the newest copy, whatever the order in which you insert them."
 	RecoveryNewerAll    = "Every tape that could have more was read."
 	RecoveryMatchNote   = "Files that are still on your NAS are matched by size and date, so tapeshelf knows what is already archived. Only what differs is read."
-	RecoveryMatching    = "Comparing the files on your NAS with the catalog. This works in the background."
+	RecoveryMatching    = "Comparing the files on your NAS with the catalog. You do not have to wait for it: after Finish it goes on in the background."
+	RecoveryStopped     = "The comparison did not get to its end. Until it does, nothing goes on tape by itself."
+	RecoveryCompare     = "Compare now"
+	RecoveryCompareMore = "Compare again"
+	RecoveryNoWaiting   = "Nothing new waits for a tape."
+	RecoverySeeProblems = "See what is missing"
+	RecoveryFoldersOf   = "Folders of"
 	RecoveryCheckNote   = "Collections, their folders and the names on the labels come back from the catalog."
-	RecoveryCheckAgain  = "Three things are on no tape, so set them again: the addresses for notifications, the commands before a snapshot, and the API tokens."
-	RecoveryCheckDrive  = "Drives"
-	RecoveryCheckNotify = "Notifications"
-	RecoveryCheckTokens = "Access"
+	RecoveryCheckAgain  = "Some things are on no tape, so set them again: the addresses for notifications, the commands before a snapshot, and the API tokens."
+
+	RecoverySetDrive       = "Drive"
+	RecoverySetDriveLink   = "Drives"
+	RecoverySetNoDrive     = "No drive here writes new tapes. Choose one."
+	RecoverySetNotify      = "Notifications"
+	RecoverySetNoNotify    = "The addresses are on no tape, so nobody gets a message. Set them again and send a test message."
+	RecoverySetCommandNote = "A command that runs before the snapshot is on no tape. If there was one, type it again."
+	RecoverySetTokens      = "API tokens"
+	RecoverySetTokensNote  = "The old tokens do not work any more. Make new ones for your scripts."
+	RecoverySetTokensLink  = "Access"
+	RecoverySetOpen        = "Settings"
+	RecoverySetOK          = "set"
+	RecoverySetMissing     = "not set"
+	RecoverySetLook        = "check it"
+	RecoverySetByItself    = "by itself"
+	RecoverySetPhotos      = "Previews of photos"
+	RecoverySetPhotosNote  = "tapeshelf makes them again from the photos on your NAS, which takes some hours. For photos that are only on a tape, the page Photos of the collection has a button that loads them from that tape, after Finish."
 
 	RecoveryTapes        = "Tapes in the catalog"
 	RecoveryNoTapes      = "The list appears when the first catalog was read."
@@ -508,7 +528,64 @@ const (
 	RecoveryFreshHint   = "in capital letters"
 	RecoveryFreshButton = "Start with an empty catalog"
 	RecoveryFinish      = "Finish"
+	RecoveryFinishNote  = "From then on, tapeshelf works by itself again: scans, jobs for what waits, checks and snapshots."
+	RecoveryToSetup     = "Back to the setup"
 )
+
+// RecoveryCompared is how far the comparison is. of is about how many files there are, or empty.
+func RecoveryCompared(files, of string) string {
+	if of == "" {
+		return files + " so far."
+	}
+	return files + " of about " + of + " so far."
+}
+
+// RecoveryWaiting is what goes on tape after the recovery. files is "12 files".
+func RecoveryWaiting(files, bytes string) string {
+	return "New or changed since the last tape: " + files + ", " + bytes + ". They go on tape in the usual way after Finish."
+}
+
+// RecoveryNotFound is about folders whose files are not there.
+func RecoveryNotFound(folders string, several bool) string {
+	them := "it"
+	if several {
+		them = "them"
+	}
+	return "Most files of the catalog are not in " + folders + ". They do not count as deleted, and nothing from there goes on tape by itself before a scan finds them. " +
+		"If the folder is not mounted yet, mount it and compare again. If it is at another path now, add that path to its collection. If the files are lost, finish here and restore " + them + " from the tapes."
+}
+
+// RecoveryMoreFolders ends a list of folders.
+func RecoveryMoreFolders(n string) string { return n + " more" }
+
+// RecoveryNoFolder is about collections that come from the list of files on a tape alone.
+func RecoveryNoFolder(collections string) string {
+	return "No copy of the catalog has the folders of " + collections + ". Add them, and the files there are recognised."
+}
+
+// RecoveryFromLists is the first step if no tape has a copy that can be read.
+func RecoveryFromLists(tapes string) string {
+	return "No copy of the catalog could be read, so it comes from the lists of files on " + tapes + ". Settings of collections, their folders, snapshots and summaries are not in these lists."
+}
+
+func RecoverySetWriter(drives string, one bool) string {
+	if one {
+		return drives + " writes new tapes."
+	}
+	return drives + " write new tapes."
+}
+func RecoverySetMessages(channels string) string { return "Messages go to " + channels + "." }
+func RecoverySetCommand(collection string) string {
+	return "Command before a snapshot of " + collection
+}
+func RecoverySetTokensMade(n string) string {
+	return n + " of this installation. The old ones do not work any more."
+}
+
+// RecoveryAsOf is about everything else in the catalog. day is the day of the copy.
+func RecoveryAsOf(day string) string {
+	return "Everything else is as it was on " + day + ", when the copy was made: places of tapes, changes of settings and the history of the jobs."
+}
 
 // RecoveryReadFrom is what was read first. at is "Dec 12", and took "6 s".
 func RecoveryReadFrom(tape, at, contents, took string) string {
@@ -547,6 +624,11 @@ func RecoveryInsertedTape(tape string) string { return "I inserted " + tape }
 // RecoveryAnother is about a tape in the drive that is not the one that the page asks for.
 func RecoveryAnother(tape string) string {
 	return tape + " is in the drive and was not read yet. That works too, because the order does not matter."
+}
+
+// RecoveryUnknown is about such a tape when no other one is asked for.
+func RecoveryUnknown(tape string) string {
+	return tape + " is in the drive and was not read yet. Read it too if it may have something new."
 }
 
 func RecoverySkip(tape string) string { return "Skip, " + tape + " is not here" }

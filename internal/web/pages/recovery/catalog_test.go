@@ -14,6 +14,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
@@ -46,7 +47,37 @@ func set(tape string, state app.RecoveredState) func(*progress) {
 }
 
 func matched(p *progress) {
-	p.Match, p.Matched = app.MatchDone, catalog.Amount{Files: 486_310, Bytes: 11_200_000_000_000}
+	p.Ready, p.Match, p.Matched = true, app.MatchDone, catalog.Amount{Files: 486_310, Bytes: 11_200_000_000_000}
+	p.Again.Writers = p.Drives
+}
+
+func inUse(match app.MatchState) func(*progress) {
+	return func(p *progress) {
+		matched(p)
+		p.Match = match
+		p.Scan.Found.Files, p.Scan.Expected = 120_000, 486_310
+	}
+}
+
+// missed has a folder that is not there, and all that can be set again.
+func missed(folders ...string) func(*progress) {
+	return func(p *progress) {
+		matched(p)
+		p.NotFound, p.Waiting = folders, catalog.Amount{Files: 12, Bytes: 34_000_000_000}
+		p.Again = app.SetAgain{
+			Messages: []app.Messages{{Channel: "ntfy"}, {Channel: "email"}}, Tokens: 1,
+			Commands: []collection.Collection{{ID: "projects-docs", Name: "Projects & docs"}}, Photos: []collection.Collection{{ID: "photos", Name: "Photos"}},
+		}
+	}
+}
+
+// onlyLists is a recovery without any copy of the catalog.
+func onlyLists(p *progress) {
+	matched(p)
+	p.Read, p.NoFolder = nil, []collection.Collection{{ID: "films", Name: "Films"}}
+	for i := range p.Tapes {
+		p.Tapes[i].State = app.RecoveredOlder
+	}
 }
 
 func found(kind app.FoundKind) func(*progress) {
@@ -75,6 +106,14 @@ func TestSteps(t *testing.T) {
 		{"skipped", recovered(t, fixture.Everyday, set("T008", app.RecoveredSkipped)), "done current todo todo", "I inserted T009, Skip, T009 is not here", "You go on without T008, so the catalog does not have what was written to it after Dec 12.", "Finish: 3 steps left"},
 		{"away", recovered(t, fixture.Everyday, set("T008", app.RecoveredKnown), set("T009", app.RecoveredKnown), set("T101", app.RecoveredWanted)), "done current todo todo", "I inserted T101, Skip, T101 is not here", "It was last seen at Family house.", "Finish: 3 steps left"},
 		{"damaged", recovered(t, fixture.Everyday, set("T008", app.RecoveredDamaged), set("T009", app.RecoveredSkipped), func(p *progress) { p.Match = app.MatchRunning }), "done done current todo", "", "You go on without T009, T008, so the catalog does not have what was written to them", "Finish: 2 steps left"},
+		{"comparing", recovered(t, fixture.Migration, set("T009", app.RecoveredOlder), inUse(app.MatchRunning)), "done done current todo", "", "120,000 files of about 486,310 so far.", ""},
+		{"stopped", recovered(t, fixture.Migration, set("T009", app.RecoveredOlder), inUse(app.MatchStopped)), "done done current todo", "Compare now", "nothing goes on tape by itself", ""},
+		{"another tape", recovered(t, fixture.Migration, set("T009", app.RecoveredOlder), matched, func(p *progress) {
+			p.Found = &app.FoundCatalog{Kind: app.FoundUnread, Tape: "T010"}
+		}), "done done done current", "Read this tape", "T010 is in the drive and was not read yet.", ""},
+		{"not there", recovered(t, fixture.Migration, set("T009", app.RecoveredOlder), missed("/storage/photos")), "done done warned current", "Compare again", "Most files of the catalog are not in /storage/photos.", ""},
+		{"nothing there", recovered(t, fixture.Migration, set("T009", app.RecoveredOlder), missed("/a", "/b", "/c", "/d", "/e", "/f", "/g")), "done done warned current", "Compare again", "are not in /a, /b, /c, /d, /e and 2 more.", ""},
+		{"lists", recovered(t, fixture.Migration, onlyLists), "done done done current", "", "No copy of the catalog has the folders of Films.", ""},
 		{"all read", recovered(t, fixture.Migration, set("T009", app.RecoveredOlder), matched), "done done done current", "", "On your NAS and in the catalog: 486,310 files, 11.2 TB.", ""},
 	}
 	for _, tt := range tests {
@@ -84,20 +123,27 @@ func TestSteps(t *testing.T) {
 		golden.Check(t, "tapes-"+name, Tapes(newTapes(tt.p, golden.Now)))
 		var states, buttons, texts []string
 		for i, s := range vm.Steps {
-			states = append(states, map[ui.StepState]string{ui.StepDone: "done", ui.StepCurrent: "current", ui.StepTodo: "todo"}[s.State])
+			states = append(states, map[ui.StepState]string{ui.StepDone: "done", ui.StepCurrent: "current", ui.StepTodo: "todo", ui.StepWarned: "warned"}[s.State])
 			texts = append(texts, s.Texts...)
 			for _, a := range s.Actions {
 				buttons = append(buttons, a.Label)
 			}
-			if len(s.Actions) > 0 && s.State != ui.StepCurrent {
-				t.Errorf("%s: step %d has buttons and is not the current one", tt.name, i+1)
+			if len(s.Actions) > 0 && s.State == ui.StepTodo {
+				t.Errorf("%s: step %d has buttons and did not begin", tt.name, i+1)
+			}
+			if i == 3 && (len(s.Settings) > 0) != tt.p.Ready {
+				t.Errorf("%s: the last step has the settings %+v", tt.name, s.Settings)
 			}
 		}
 		if strings.Join(states, " ") != tt.states || strings.Join(buttons, ", ") != tt.buttons || !strings.Contains(strings.Join(texts, " "), tt.has) || finish.Left != tt.left {
 			t.Errorf("%s: %v, buttons %q, %q, texts %q", tt.name, states, buttons, finish.Left, texts)
 		}
 	}
-	golden.Check(t, "finish-done", Finish(newFinish(recovered(t, fixture.Migration, set("T009", app.RecoveredOlder), matched))))
+	vm := newFinish(recovered(t, fixture.Migration, set("T009", app.RecoveredOlder), matched))
+	if vm.Finish.URL != routes.SetupComplete() || vm.Finish.Target != "#"+finishID {
+		t.Errorf("the button is %+v", vm.Finish)
+	}
+	golden.Check(t, "finish-done", Finish(vm))
 }
 
 func TestDrive(t *testing.T) {
@@ -139,6 +185,27 @@ func TestNotNeeded(t *testing.T) {
 	h.app = intact{fixture.Open(fixture.Everyday)}
 	if body := checkPage(t, "page-catalog-not-needed", send(h.Page, "GET", "/recovery", "", "")); strings.Contains(body, "FRESH") || strings.Contains(body, `id="recovery-`) {
 		t.Error("a household with a catalog can start a fresh one")
+	}
+}
+
+// empty is an application without a catalog, and without a tape in the drive.
+type empty struct{ *fixture.App }
+
+func (empty) CatalogRecovery(context.Context) (app.CatalogRecovery, error) {
+	return app.CatalogRecovery{Possible: true, Match: app.MatchWaits}, nil
+}
+
+// Setup drive leads here before any tape is in the drive, and back again.
+func TestNothingInTheDrive(t *testing.T) {
+	h := catalogHandler(fixture.FreshInstall)
+	h.app = empty{fixture.Open(fixture.FreshInstall)}
+	p, err := h.load(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	golden.Check(t, "finish-nothing", Finish(newFinish(p)))
+	if body := send(h.Page, "GET", "/recovery", "", "").Body.String(); !strings.Contains(body, "Insert any tape") || strings.Contains(body, "There is nothing to recover") {
+		t.Errorf("the page does not ask for a tape: %s", body)
 	}
 }
 

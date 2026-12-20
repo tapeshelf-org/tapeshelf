@@ -337,7 +337,7 @@ type ScanStatus struct {
     Changes struct{ New, Changed, Returned, Moved, Deleted int }
     Emptied []struct{ Path string; Files int; Bytes int64 } // folders without a file, and nothing is wrong with that
     Problems []ScanProblem; MoreProblems int // {path, reason, message, deletion}; at most 100
-                                             // reason: unreachable|forbidden|missing|not_mounted|other_mount|empty|changed
+                                             // reason: unreachable|forbidden|missing|not_mounted|other_mount|empty|mostly_gone|changed
                                              // deletion: {files, bytes, not_on_tape: {files, bytes}, version} or null
     Unread Amount     // files in collections that nobody has read yet
     NextAt *time.Time // the next scan by itself; null if it is switched off
@@ -623,7 +623,7 @@ type ArchiveVolume struct {
 - **`POST /scan`** during a scan starts nothing twice and returns the one that runs. If that one waits for a job (`waits_for_job`), the new one takes its place. With `include_cloud`, another scan follows one that runs without it. The answer to a wrong path, a share that is gone or a folder without permission is not an error of the request: `problems` has it.
 - **Progress.** `found` grows while the state is `walking`, and `expected_files` is what the scan before has found, so "about 80%" is possible from the second scan on. `to_read` is exact as soon as the state is `reading`.
 - **`emptied`** has the folders whose last files count as deleted since this scan, because tapes have all of them or because the user has confirmed it. The files are in `changes.deleted` too. The next scan does not repeat it.
-- **`deletion`** of a problem is there if no file is left in a folder and tapes do not have all of them, with the reason `empty`, or `missing` if the folder itself is gone. Nothing counts as deleted then. `POST /scan` looks again. `POST /scan/confirm-deleted` with the `path` of the problem and the `version` of its `deletion` says that the files were deleted on purpose. It begins a scan, which marks them if everything is still the same. Afterwards `GET /changes/files` has them with the `tape_state` `never` or `older_version`, or `lost`.
+- **`deletion`** of a problem is there if no file is left in a folder and tapes do not have all of them, with the reason `empty`, or `missing` if the folder itself is gone. It is also there with `mostly_gone`: the catalog came back from the tapes, and no scan has found at least half of its files in that folder since, whether tapes have them or not. Nothing counts as deleted then. `POST /scan` looks again. `POST /scan/confirm-deleted` with the `path` of the problem and the `version` of its `deletion` says that the files were deleted on purpose. It begins a scan, which marks them if everything is still the same. Afterwards `GET /changes/files` has them with the `tape_state` `never` or `older_version`, or `lost`.
 - **A confirmation that comes too late** is refused with `409 conflict`, and no scan begins: there is a file again, something else is mounted, another tape has a file or one was lost, or the last scan has no such problem. While a scan runs, it is `409 conflict` as well, and `503 source_unreachable` if the share does not answer. If something changes after the answer, the scan marks nothing and has the problem again, with a new `version`. An answer is not kept: after a scan that was cancelled or interrupted, send it again.
 - **`changes.moved`** counts files with a new path. They are also in `new` or `returned`, because the new path is.
 - **`result`.** With `incomplete`, everything that could be judged is recorded, and the rest of the catalog stays as it was. After `cancelled`, no file counts as deleted, except those that were marked in the last moment before it. A scan that the server has interrupted is repeated when it starts again, but only once.
@@ -924,7 +924,7 @@ type NotQueued struct {
     Kind, Collection string // the kind of the job that is missing: "write", "copy" or "check"
     Tape string   // for a copy or a check; for a copy, the original
     Copy *int     // for a copy, its number
-    Reason string // soon|stopped|later|too_little|cancelled|failed|nothing_written|unreachable|first_tape|scan|blank_tape|no_drive|too_large, for a copy also staging|suspect, and for a check check_due|suspect
+    Reason string // soon|stopped|later|too_little|cancelled|failed|nothing_written|unreachable|first_tape|scan|not_seen|blank_tape|no_drive|too_large, for a copy also staging|suspect, and for a check check_due|suspect
     WaitingBytes, MissingBytes int64 // MissingBytes is how much more has to wait for too_little, cancelled, failed, nothing_written and unreachable
     Later ItemAmount
     Job *int64    // the one that has ended, if that is the reason
@@ -986,7 +986,7 @@ A job that waits for something else or has stopped without a problem, and a fold
 | POST `/recovery/skip-tape` | carry on without a tape | `{tape}` → `RecoveryState` | A | Skip, T008 is not here |
 | POST `/recovery/start-fresh` | abandon recovery | `{confirm: "FRESH"}` → `RecoveryState` | A | Start fresh instead |
 
-`RecoveryState` has `needed`, `read`, `found`, `tapes_seen`, `tapes_missing`, `job` and `problem`. `docs/product.md`, "Recovering the catalog", has the rules.
+`RecoveryState` has `needed`, `read`, `found`, `tapes_seen`, `tapes_missing`, `job`, `ready`, `match`, `matched`, `waiting`, `folders_not_found` and `problem`. `docs/product.md`, "Recovering the catalog", has the rules.
 
 - `needed` is true while the catalog comes from tapes, or could: there is none, and a tape that looks like one of tapeshelf is in the drive. Until the setup has ended, `step` in `GET /setup` is then `recovery`.
 - `read` is the newest copy of the catalog that was read: `tape`, `name`, `written_at`, `tapes`, `files` and `collections`, or null.
@@ -994,7 +994,8 @@ A job that waits for something else or has stopped without a problem, and a fold
 - A tape in `tapes_seen` has the `state` `source` or `older`, and one in `tapes_missing` is `wanted`, `skipped` or `damaged`. They appear only after a tape was read.
 - `read-tape` reads whatever tape is in the drive, also if another one is asked for. It is the same as `POST /jobs` with `catalog_rebuild`.
 - **Follow `GET /recovery` and not the job.** When no tape is `wanted` any more, everything stops for a moment and starts again with the recovered catalog. The event stream ends and can be opened again, and the jobs are those of that catalog, so the number of the job may belong to another one, or to none.
-- `POST /setup/complete` ends the recovery too. It is refused with `conflict` while a tape is read or `wanted`.
+- `ready` is true as soon as the recovered catalog is in use. Then a scan begins by itself and compares it with the NAS. `match` says how far that is: `waits`, `running`, `done`, or `stopped` if somebody has cancelled it or it has failed; `POST /scan` begins it again. After `done`, `matched` has the files on the NAS that are on a tape, and `waiting` those that go on one after the setup. `folders_not_found` has the folders in which no scan has found at least half of the files of the catalog: nothing there counts as deleted, and nothing goes on tape by itself. `GET /scan` has the same as problems with the reason `mostly_gone`, or says that a share is missing.
+- `POST /setup/complete` with `{"start_first_tape": false}` ends the recovery, also while `match` is `running`. It is refused with `conflict` while a tape is read or `wanted`. No job for a write, a copy, a snapshot or a check begins by itself before that.
 - After the setup, `read-tape` adds the files of a tape that was left out, or of one that the catalog does not know. `skip-tape` and `start-fresh` are refused with `conflict` then.
 
 `POST /catalog/backup` answers at once, with `running` true. There is no Job, because a job belongs to a drive. `catalog.backed_up` is sent when a backup has ended, **also when it has failed**: then `failed_at` and `problem` say so, and `last_at` stays. Without the event stream, ask for `GET /catalog` until `running` is false. A request during a backup adds one more after it, because the running one may lack the last changes. A backup folder that does not work is never an error of these two requests.

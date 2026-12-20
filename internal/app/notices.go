@@ -228,6 +228,8 @@ func problemNotice(p Problem) notices.Notice {
 		switch title, text = copy.ProblemFolder, p.Scan.Message; p.Scan.Reason {
 		case scan.Empty:
 			title = copy.ProblemEmpty
+		case scan.MostlyGone:
+			title = copy.ProblemNotFound
 		case scan.Missing:
 			if p.Scan.Deletion != nil {
 				title = copy.ProblemMissing

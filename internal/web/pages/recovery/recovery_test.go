@@ -522,9 +522,10 @@ func TestEvents(t *testing.T) {
 		{events.TapeUpdated{Tape: "T101"}, append([]string{lost, rebuild}, wizard...)}, // another tape can have the files
 		{events.DriveUpdated{Drive: "HU1"}, append([]string{lost, rebuild}, wizard...)},
 		{events.JobUpdated{Job: 57}, wizard},
-		{events.ScanDone{}, []string{lost, rebuild}},
+		{events.ScanProgress{}, []string{stepsID}},
+		{events.ScanDone{}, []string{lost, rebuild, stepsID, finishID}},
 		{events.QueueChanged{}, []string{lost, rebuild}},
-		{events.CollectionUpdated{}, []string{lost, rebuild}},
+		{events.CollectionUpdated{}, []string{lost, rebuild, stepsID}},
 		{events.PlacesChanged{}, []string{lost, rebuild}},
 	} {
 		r, err := http.NewRequestWithContext(t.Context(), "GET", server.URL+routes.Events(append([]string{lost, rebuild}, wizard...)...), nil)

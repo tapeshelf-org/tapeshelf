@@ -6,9 +6,11 @@ import (
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
@@ -118,6 +120,11 @@ func (a *App) FindTape(ctx context.Context, id string) (library.Tape, error) {
 type CatalogRecovery struct {
 	// Needed is false if there is a catalog.
 	Needed bool
+	// Possible means that the setup has not ended and nobody has begun with it, so a tape can
+	// give this instance its catalog. It is always true if Needed is.
+	Possible bool
+	// Ready means that the catalog of the tapes is in use, so the user can end the setup.
+	Ready  bool
 	Drives []drives.Drive
 	// Found is what is in a drive, or nil.
 	Found *FoundCatalog
@@ -127,12 +134,31 @@ type CatalogRecovery struct {
 	Tapes []RecoveredTape
 	Job   *job.Job // that reads a tape now, or nil
 	Match MatchState
-	// Matched counts the files on the NAS that are in the catalog.
-	Matched catalog.Amount
+	// Scan compares the catalog with the NAS, or has done it. It says nothing while Match is
+	// MatchWaits.
+	Scan scan.Status
+	// Matched counts the files on the NAS that are on a tape, and Waiting those that go on one
+	// after the setup. Both leave out the folders in NotFound.
+	Matched, Waiting catalog.Amount
+	// NotFound are the folders whose files the last scan has not found, by their path. They wait
+	// until a scan finds them. NoFolder are collections without any folder: their tape had only
+	// its own list, which does not say where the files were.
+	NotFound []string
+	NoFolder []collection.Collection
+	Again    SetAgain
 	// Problem says why the recovered catalog could not be put in place, or is "".
 	Problem string
 	// Example means that this is sample data.
 	Example bool
+}
+
+// SetAgain is what no tape has, with what there is of it by now.
+type SetAgain struct {
+	Writers  []drives.Drive          // the drives that write new tapes
+	Messages []Messages              // the ways on which messages go
+	Tokens   int                     // how many there are
+	Commands []collection.Collection // the snapshots without a command that runs before them
+	Photos   []collection.Collection // whose previews are made again
 }
 
 // CatalogCopy is a copy of the catalog in the folder /_tapeshelf/ of a tape.
@@ -196,7 +222,8 @@ const (
 type MatchState string
 
 const (
-	MatchWaits   MatchState = "waits"
+	MatchWaits   MatchState = "waits" // the catalog is not in use yet
 	MatchRunning MatchState = "running"
 	MatchDone    MatchState = "done"
+	MatchStopped MatchState = "stopped" // the scan was cancelled or has failed
 )

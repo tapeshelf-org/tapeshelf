@@ -126,6 +126,8 @@ func TestCatalogQueryPlans(t *testing.T) {
 		"ListWriteHolds":          {},
 		"DeleteWriteHold":         {"PRIMARY KEY (rowid=?)"},
 		"ListFolders":             {"folders_by_collection (collection_id=?)"},
+		"SetAllFoldersUnseen":     {"SCAN folders"},
+		"SetFolderSeen":           {byID},
 		"SetFolderScan":           {byID},
 		"FinishScan":              {byID},
 		"GetRootDir":              {"dirs_roots (collection_id=?)"},

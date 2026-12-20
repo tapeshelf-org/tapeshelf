@@ -362,7 +362,7 @@ func TestTitlesOfProblems(t *testing.T) {
 	for i, kind := range problem.Kinds() {
 		all = append(all, Problem{ID: int64(i + 1), Kind: ProblemKind(kind), Tape: "T001", Message: "Why.", Job: &job.Job{ID: 57, Title: "PS5"}})
 	}
-	for _, reason := range []scan.Reason{scan.Unreachable, scan.Missing, scan.Empty, scan.Changed, scan.Forbidden} {
+	for _, reason := range []scan.Reason{scan.Unreachable, scan.Missing, scan.Empty, scan.MostlyGone, scan.Changed, scan.Forbidden} {
 		all = append(all, Problem{Kind: ProblemFolder, Path: "/storage/" + string(reason), Scan: &scan.Problem{Reason: reason, Message: "Why.", Deletion: &scan.Deletion{}}})
 	}
 	for _, reason := range []job.Reason{job.ReasonSource, job.ReasonDrive, job.ReasonCleaning, job.ReasonDecision} {

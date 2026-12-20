@@ -206,6 +206,21 @@ func (c *Catalog) SetScanResult(ctx context.Context, scan int64, result string) 
 	})
 }
 
+// SetSeen records that a scan has found the files of some folders; see Source.Unseen.
+func (c *Catalog) SetSeen(ctx context.Context, sources []int64) error {
+	if len(sources) == 0 {
+		return nil
+	}
+	return c.store.WriteTx(ctx, func(q *gen.Queries) error {
+		for _, source := range sources {
+			if err := q.SetFolderSeen(ctx, source); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // ScannedMounts returns what was mounted where, by path, when the files there were
 // seen. The catalog does not look into the identities.
 func (c *Catalog) ScannedMounts(ctx context.Context) (map[string]string, error) {

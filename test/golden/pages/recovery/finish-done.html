@@ -12,6 +12,9 @@
         <button class="btn" type="submit">Start with an empty catalog</button>
       </form>
     </details>&#32;
-    <a class="btn btn--primary btn--48" href="/">Finish</a>
+    <div class="recovery-end">
+      <p class="hint">From then on, tapeshelf works by itself again: scans, jobs for what waits, checks and snapshots.</p>
+      <button type="button" id="recovery-finish:post:/setup/complete" class="btn btn--primary btn--48" hx-action="/setup/complete" hx-method="post" hx-target="#recovery-finish" hx-swap="outerMorph" hx-sync="drop">Finish</button>
+    </div>
   </footer>
 </section>

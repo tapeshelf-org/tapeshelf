@@ -147,15 +147,24 @@ setInterval(() => {
 }, 1000);
 
 // After the event "stale", <main> loads the page again. If it does not get the page,
-// the stream would go on as if nothing was missing, so this tries until it works.
+// the stream would go on as if nothing was missing, so this tries until it works. A part that
+// the stream has brought meanwhile can be newer than the same part in the answer, which has
+// just replaced it. Then the page is loaded once more.
 let retry;
+let overtaken = false;
+document.addEventListener("htmx:before:request", (e) => {
+	if (e.detail.ctx.sourceElement.id === "shell-main") overtaken = false;
+});
+document.addEventListener("htmx:sse:before:message", (e) => {
+	if (!e.detail.message.event) overtaken = true;
+});
 document.addEventListener("htmx:finally:request", (e) => {
 	const ctx = e.detail.ctx;
 	if (ctx.sourceElement.id !== "shell-main") return;
 	const failed = ctx.status !== "swapped" || (ctx.response.status >= 400 && ctx.response.status !== 404);
 	report("reload", failed);
 	clearTimeout(retry);
-	if (failed) retry = setTimeout(() => htmx.trigger(document.body, "stale"), 10000);
+	if (failed || overtaken) retry = setTimeout(() => htmx.trigger(document.body, "stale"), failed ? 10000 : 1000);
 });
 
 // The grid of the page Photos knows nothing of htmx. This element is empty, and comes

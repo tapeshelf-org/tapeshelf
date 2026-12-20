@@ -19,6 +19,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
@@ -314,6 +315,47 @@ func TestShareIsGone(t *testing.T) {
 					t.Errorf("%s, to %q: %v", what, to, err)
 				}
 			}
+		}
+	})
+}
+
+// After the catalog was recovered, the NAS of the last scan may be lost. The files come back to the
+// new one, which is empty.
+func TestToAnotherNASAfterARecovery(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.put("share/g/one/large", 300_000)
+		g := r.collect("share/g")
+		identity := "nas:/share"
+		r.mounts = func(places []storage.Place) []storage.Place {
+			share := places[0]
+			share.ID, share.Path, share.Identity = 99, "share", identity
+			if identity == "" {
+				return places
+			}
+			return append(places, share)
+		}
+		r.scan()
+		before := r.tree()
+		tp, number := r.tape(g, 1, 1, func(h *hand) { h.files("share/g/one/large") })
+		r.must(os.RemoveAll(r.path("share/g")))
+		identity = "new:/share"
+		back := r.spec(object{"files": r.selected("share/g/one/large"), "to": r.nas + "/"})
+		if _, err := r.engine.Queue(t.Context(), back); err == nil || !strings.Contains(err.Error(), "is not there") {
+			t.Errorf("another share: %v", err)
+		}
+		r.must(r.store.WriteTx(t.Context(), func(q *gen.Queries) error { return q.SetAllFoldersUnseen(t.Context()) }))
+		// The old NAS without the share is another matter.
+		identity = ""
+		if _, err := r.engine.Queue(t.Context(), back); err == nil || !strings.Contains(err.Error(), "is not there") {
+			t.Errorf("no share: %v", err)
+		}
+		identity = "new:/share"
+		id := r.queue(object{"files": r.selected("share/g/one/large"), "to": r.nas + "/"})
+		r.asks(id, number)
+		r.insert(tp)
+		r.until(id, job.Done)
+		if now := r.tree(); !maps.Equal(now, before) {
+			t.Errorf("there is %v, want %v", now, before)
 		}
 	})
 }

@@ -3168,6 +3168,17 @@ details > .settings-token { margin-top: var(--space-12); }
 .recovery-fresh { flex: 0 1 520px; }
 .recovery-fresh > form { margin-top: var(--space-14); }
 
+.recovery-settings { margin-top: var(--space-8); }
+.recovery-end {
+	display: flex;
+	flex: 1 1 320px;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--space-10) var(--space-14);
+}
+.recovery-end > .hint { flex: 0 1 320px; }
+
 /* Migration. */
 .migration-choices, .migration-old {
 	display: flex;

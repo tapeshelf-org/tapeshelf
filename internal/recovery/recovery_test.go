@@ -54,6 +54,12 @@ var exceptions = map[string]string{
 // same compares two catalogs table by table.
 func (r *rig) same(want, got map[string][]string) {
 	r.Helper()
+	for i, row := range got["folders"] {
+		if !strings.Contains(row, "unseen=1") {
+			r.Errorf("a scan has seen the folder %s", row)
+		}
+		got["folders"][i] = strings.Replace(row, "unseen=1", "unseen=0", 1)
+	}
 	for _, table := range slices.Sorted(maps.Keys(want)) {
 		if _, ok := exceptions[table]; !ok && !slices.Equal(want[table], got[table]) {
 			r.Errorf("the table %s has\n%s\nwant\n%s", table, strings.Join(got[table], "\n"), strings.Join(want[table], "\n"))

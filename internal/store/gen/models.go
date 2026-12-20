@@ -179,6 +179,7 @@ type Folder struct {
 	Path              string
 	IncludeSubfolders int64
 	ScanID            *int64
+	Unseen            int64
 }
 
 type FolderStat struct {

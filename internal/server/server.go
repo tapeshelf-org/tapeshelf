@@ -235,6 +235,10 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 	jobs.Register(rebuilding.Name, rebuilds)
 	steps := setup.New(st, bus)
 	lost.Bus, lost.Drives = bus, registry.List
+	lost.Compare = func(ctx context.Context) error {
+		_, err := scanner.Start(ctx, scan.Options{})
+		return err
+	}
 	recovered := recovery.New(lost, steps)
 	jobs.Register(recovery.Name, &recovery.Kind{Recovery: recovered, Library: tapes})
 	if err := jobs.Start(ctx); err != nil {

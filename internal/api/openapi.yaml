@@ -3492,15 +3492,16 @@ components:
         copy: { type: [integer, "null"], description: "For the kind `copy`, the number of the copy that is missing. Otherwise null." }
         reason:
           type: string
-          enum: [soon, stopped, later, too_little, cancelled, failed, nothing_written, unreachable, first_tape, scan, blank_tape, no_drive, too_large, staging, check_due, suspect]
+          enum: [soon, stopped, later, too_little, cancelled, failed, nothing_written, unreachable, first_tape, scan, not_seen, blank_tape, no_drive, too_large, staging, check_due, suspect]
           description: |
             `soon`: the job is added in a moment. `stopped`: the collection. `later`: the
             collection, or everything in it that waits. `too_little`: less waits than begins a
             volume; see `missing_bytes`. `cancelled`, `failed` and `nothing_written`: how the last
             job has ended. `unreachable`: it was finished without files that could not be
             reached. `first_tape`: the first job of a library is for somebody to start.
-            `scan`: one runs, or the last one did not come to its end. `blank_tape`: there is
-            none that is not promised to another job. `no_drive`: none can write it. `too_large`:
+            `scan`: one runs, or the last one did not come to its end. `not_seen`: the catalog
+            came back from the tapes, and no scan has found the files of a folder since.
+            `blank_tape`: there is none that is not promised to another job. `no_drive`: none can write it. `too_large`:
             no tape has room for it. `staging`: the staging folder has no room for a copy. For a
             check, `check_due`: the last one, or the writing, is too long ago, see the settings.
             `suspect`: something on the tape could not be written or read. A copy of it waits for
@@ -4027,12 +4028,14 @@ components:
               path: { type: string, examples: [/storage/games] }
               reason:
                 type: string
-                enum: [unreachable, forbidden, missing, not_mounted, other_mount, empty, changed]
+                enum: [unreachable, forbidden, missing, not_mounted, other_mount, empty, mostly_gone, changed]
               message: { type: string, description: A sentence that can be shown. }
               deletion:
                 type: [object, "null"]
                 description: |
-                  Only if no file is left there, and at least one is on no tape. Either scan
+                  Only if no file is left there, and at least one is on no tape, or with
+                  `mostly_gone`: the catalog came back from the tapes, and fewer than half of
+                  its files are there, whether tapes have them or not. Either scan
                   again, or `POST /scan/confirm-deleted` with the `version`, if the files were
                   deleted on purpose. null for every other problem.
                 required: [files, bytes, not_on_tape, version]
@@ -4773,7 +4776,7 @@ components:
 
     RecoveryState:
       type: object
-      required: [needed, read, found, tapes_seen, tapes_missing, job, problem]
+      required: [needed, read, found, tapes_seen, tapes_missing, job, ready, match, matched, waiting, folders_not_found, problem]
       properties:
         needed: { type: boolean, description: "The catalog comes from tapes, or could: there is none, and a tape of tapeshelf is in the drive. False as soon as the setup has ended." }
         read:
@@ -4809,6 +4812,14 @@ components:
         job:
           description: The unfinished job that reads a tape, or null.
           anyOf: [{ $ref: "#/components/schemas/Job" }, { type: "null" }]
+        ready: { type: boolean, description: "The catalog of the tapes is in use, so `POST /setup/complete` can end the recovery, also while `match` is `running`." }
+        match:
+          type: string
+          enum: [waits, running, done, stopped]
+          description: "How far the scan is that compares the catalog with the NAS. It `waits` until the catalog is in use. After a `stopped` one, `POST /scan` compares again. The scan itself is in `GET /scan`."
+        matched: { $ref: "#/components/schemas/Amount", description: "The files on the NAS that are on a tape, without those in `folders_not_found`." }
+        waiting: { $ref: "#/components/schemas/Amount", description: The files on the NAS that go on a tape after the setup. }
+        folders_not_found: { type: array, description: "Folders of collections in which no scan has found at least half of the files of the catalog. Nothing there counts as deleted, and nothing goes on tape by itself.", items: { type: string, examples: [/storage/photos] } }
         problem: { type: string, description: Why the recovered catalog could not be put in place. Usually empty. }
 
     RecoveredTape:

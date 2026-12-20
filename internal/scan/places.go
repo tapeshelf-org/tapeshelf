@@ -63,9 +63,13 @@ type region struct {
 	place   *place
 	files   int64   // that are there now
 	missing []int64 // of those that the catalog has as present
-	broken  bool    // a part of it could not be read
+	// same are the files that are there with the name and the size that the catalog has, and
+	// other those with another size.
+	same, other int
+	broken      bool // a part of it could not be read
 	// emptied is true if everything was read, the catalog has files there, and none of
-	// them is left. Nothing counts as deleted then before decide has looked at it.
+	// them is left, or too few; see lacksMost. Nothing counts as deleted then before decide
+	// has looked at it.
 	emptied bool
 	// absent is true if the folder of the collection does not exist.
 	absent bool
@@ -79,6 +83,12 @@ func (r *region) at() string {
 		return r.place.Path
 	}
 	return r.source.Path
+}
+
+// lacksMost says whether fewer than half of the known files are there in a folder that no scan
+// has seen since the catalog was recovered. Then the NAS may not be complete yet.
+func (r *region) lacksMost() bool {
+	return r.source.Unseen && r.same < r.other+len(r.missing)
 }
 
 type regionKey struct {
@@ -181,6 +191,9 @@ func (r *run) finish(ctx context.Context, at time.Time, report Report) error {
 			}
 		}
 		slices.Sort(complete)
+		if err := r.Catalog.SetSeen(ctx, r.seen()); err != nil {
+			return err
+		}
 		if err := r.storeStats(ctx); err != nil {
 			return err
 		}
@@ -193,6 +206,24 @@ func (r *run) finish(ctx context.Context, at time.Time, report Report) error {
 		return err
 	}
 	return r.Catalog.FinishScan(ctx, r.id, at, complete)
+}
+
+// seen returns the folders whose files were missed since the catalog was recovered, and that
+// this scan has found, or about which the user has said that they were deleted.
+func (r *run) seen() (all []int64) {
+	for _, source := range r.layout.Sources() {
+		if !source.Unseen || !r.visited[source.Path] {
+			continue
+		}
+		missed := false
+		for key, region := range r.regions {
+			missed = missed || key.source == source.ID && (region.place.skip || region.place.dead || region.emptied && region.broken)
+		}
+		if !missed {
+			all = append(all, source.ID)
+		}
+	}
+	return all
 }
 
 // incomplete says whether something of a collection could not be judged.
@@ -297,7 +328,7 @@ func (r *run) findPlaces(ctx context.Context) error {
 		switch {
 		case ok && gone[p.Path]:
 			r.forget = append(r.forget, p.Path)
-		case ok:
+		case ok, !gone[p.Path] && trouble == storage.NoTrouble && r.unseenOn(p):
 			p.remember = true
 		default:
 			p.skip = true
@@ -319,17 +350,40 @@ func (r *run) findPlaces(ctx context.Context) error {
 	return nil
 }
 
+// unseenOn says whether no scan has seen any folder of a collection on a place since the catalog
+// was recovered. Then it is most likely on another NAS, so it does not matter what was mounted
+// there before, and each folder is judged on its own; see region.lacksMost.
+func (r *run) unseenOn(p *place) bool {
+	some := false
+	for _, source := range r.sourcesOn(p, p.Path) {
+		if !source.Unseen {
+			return false
+		}
+		some = true
+	}
+	return some
+}
+
+// sourcesOn returns the folders of collections with a part in a folder on a place.
+func (r *run) sourcesOn(p *place, folder string) (all []catalog.Source) {
+	owner, ok := r.layout.Owner(folder)
+	if ok {
+		all = append(all, owner)
+	}
+	for _, source := range r.layout.Sources() {
+		if (!ok || source.ID != owner.ID) && within(folder, source.Path) && r.placeOf(source.Path) == p {
+			all = append(all, source)
+		}
+	}
+	return all
+}
+
 // breakAll notes for all folders of collections with a part in a folder that this
 // part could not be read. Other places inside it are read on their own.
 func (r *run) breakAll(folder string) {
 	p := r.placeOf(folder)
-	if source, ok := r.layout.Owner(folder); ok {
+	for _, source := range r.sourcesOn(p, folder) {
 		r.regionOf(source, p).broken = true
-	}
-	for _, source := range r.layout.Sources() {
-		if within(folder, source.Path) && r.placeOf(source.Path) == p {
-			r.regionOf(source, p).broken = true
-		}
 	}
 }
 
@@ -496,7 +550,7 @@ func (r *run) judgeSources(ctx context.Context) error {
 		switch {
 		case region.place.dead:
 			region.missing = nil // what was listed before that may be wrong already
-		case region.files > 0 || len(region.missing) == 0:
+		case len(region.missing) == 0 || region.files > 0 && !region.lacksMost():
 		case region.broken:
 			region.missing = nil // the files can be in the part that was not read, and that is reported
 		default:

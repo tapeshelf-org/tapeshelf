@@ -55,7 +55,7 @@ func (r *run) decide(ctx context.Context, region *region, w *writer) error {
 		return err
 	}
 	shown := r.absolute(region.at())
-	if d.NotOnTape.Files > 0 && !slices.Contains(r.options.confirmed, d.Version) {
+	if (d.NotOnTape.Files > 0 || region.source.Unseen) && !slices.Contains(r.options.confirmed, d.Version) {
 		region.broken = true
 		r.problems.addProblem(true, region.problem(shown, d))
 		return nil
@@ -73,6 +73,9 @@ func (r *run) decide(ctx context.Context, region *region, w *writer) error {
 }
 
 func (r *region) problem(shown string, d Deletion) Problem {
+	if r.source.Unseen {
+		return r.unseenProblem(shown, d)
+	}
 	are := "are"
 	if d.NotOnTape.Files == 1 {
 		are = "is"
@@ -87,6 +90,27 @@ func (r *region) problem(shown string, d Deletion) Problem {
 		Path: shown, Reason: reason, Deletion: &d,
 		Message: fmt.Sprintf("%s, and %d of its %d files, with %d bytes, %s on no tape. %s", begin, d.NotOnTape.Files, d.Files, d.NotOnTape.Bytes, are, hint),
 	}
+}
+
+// unseenProblem is problem after the catalog was recovered. Most likely the NAS is not complete
+// yet, or it is lost too.
+func (r *region) unseenProblem(shown string, d Deletion) Problem {
+	p := Problem{Path: shown, Reason: MostlyGone, Deletion: &d}
+	begin := shown + " has no files"
+	switch {
+	case r.absent:
+		begin = "There is no folder " + shown
+	case r.files > 0:
+		begin = "Most of the files are not in " + shown
+	}
+	tapes := "Tapes have all of them."
+	if d.NotOnTape.Files > 0 {
+		tapes = fmt.Sprintf("%d of them, with %d bytes, are on no tape.", d.NotOnTape.Files, d.NotOnTape.Bytes)
+	}
+	p.Message = fmt.Sprintf("%s, and the catalog that came back from the tapes has %d more there. %s Nothing counts as deleted until you say so. "+
+		"If the NAS is not complete yet, or the folder is at another place, correct that and scan again. If the files are lost, you can restore them. If you have deleted them, say so.",
+		begin, d.Files, tapes)
+	return p
 }
 
 // deletion sums up files of a region, in the order of their ids. Files that are kept for
@@ -136,8 +160,11 @@ func (s *Scanner) ConfirmDeleted(ctx context.Context, path, version string) (Sta
 	if at < 0 {
 		return Status{}, errNotTheSame
 	}
-	if err := s.stillEmptied(ctx, path, version); err != nil {
-		return Status{}, err
+	// If some files are left, only the scan itself can say which ones are not.
+	if problems[at].Reason != MostlyGone {
+		if err := s.stillEmptied(ctx, path, version); err != nil {
+			return Status{}, err
+		}
 	}
 	s.mu.Lock()
 	if s.status.State != Idle || s.lastID != last {

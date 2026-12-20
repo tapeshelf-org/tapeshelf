@@ -22,6 +22,8 @@ const (
 	NotQueuedBegunNote  = "you start the first job yourself; later ones are added by themselves"
 	NotQueuedScan       = "waits for a scan"
 	NotQueuedScanNote   = "only a scan that gets to its end tells new files from files that were moved"
+	NotQueuedNAS        = "waits for the NAS"
+	NotQueuedNASNote    = "the catalog came back from the tapes, and no scan has found the files of this collection since"
 	NotQueuedBlank      = "needs a blank tape"
 	NotQueuedBlankNote  = "waits until you have a blank tape that isn't planned"
 	NotQueuedDrive      = "needs a drive"

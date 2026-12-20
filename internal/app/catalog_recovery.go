@@ -4,9 +4,11 @@ import (
 	"context"
 	"slices"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/recovery"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
@@ -24,7 +26,7 @@ func (a *App) CatalogRecovery(ctx context.Context) (CatalogRecovery, error) {
 	if err != nil {
 		return CatalogRecovery{}, err
 	}
-	r := CatalogRecovery{Needed: state.Needed, Problem: state.Problem, Drives: a.drives.List(), Read: copyOf(state.Read), Match: MatchWaits}
+	r := CatalogRecovery{Needed: state.Needed, Possible: state.Possible, Problem: state.Problem, Drives: a.drives.List(), Read: copyOf(state.Read), Match: MatchWaits}
 	for _, t := range state.Tapes {
 		r.Tapes = append(r.Tapes, RecoveredTape{t.Tape, recoveredStates[t.Has]})
 	}
@@ -36,9 +38,69 @@ func (a *App) CatalogRecovery(ctx context.Context) (CatalogRecovery, error) {
 		r.Job = &page.Items[i]
 	}
 	if i := slices.IndexFunc(r.Drives, func(d drives.Drive) bool { return d.Loaded != nil }); i >= 0 {
-		r.Found, err = a.foundCatalog(r, r.Drives[i].Loaded)
+		if r.Found, err = a.foundCatalog(r, r.Drives[i].Loaded); err != nil {
+			return CatalogRecovery{}, err
+		}
 	}
-	return r, err
+	if !state.InUse {
+		return r, nil
+	}
+	r.Ready = r.Job == nil
+	if err := a.compared(ctx, &r, state.Compared); err != nil {
+		return CatalogRecovery{}, err
+	}
+	return r, nil
+}
+
+// compared adds how far the recovered catalog is compared with the NAS, and what no tape has.
+// begun says that a scan has begun since it is in use.
+func (a *App) compared(ctx context.Context, r *CatalogRecovery, begun bool) (err error) {
+	if r.Scan, err = a.scanner.Status(ctx); err != nil {
+		return err
+	}
+	switch {
+	case r.Scan.State != scan.Idle || !begun: // it begins in a moment
+		r.Match = MatchRunning
+	case r.Scan.Result == scan.Complete || r.Scan.Result == scan.Incomplete:
+		r.Match = MatchDone
+	default:
+		r.Match = MatchStopped
+	}
+	all, err := a.collections.List(ctx)
+	if err != nil {
+		return err
+	}
+	for _, c := range all {
+		missed := false
+		for _, f := range c.Folders {
+			if f.Unseen {
+				r.NotFound, missed = append(r.NotFound, f.Path), true
+			}
+		}
+		if len(c.Folders) == 0 {
+			r.NoFolder = append(r.NoFolder, c)
+		}
+		if s := c.Statistics; !missed {
+			r.Matched.Files += s.Files - s.WaitingFiles - s.LaterFiles
+			r.Matched.Bytes += s.Bytes - s.WaitingBytes - s.LaterBytes
+			r.Waiting.Files += s.WaitingFiles
+			r.Waiting.Bytes += s.WaitingBytes
+		}
+		switch {
+		case c.Kind == collection.Photos:
+			r.Again.Photos = append(r.Again.Photos, c)
+		case c.Settings.Snapshot != nil && c.Settings.Snapshot.PreCommand == "":
+			r.Again.Commands = append(r.Again.Commands, c)
+		}
+	}
+	slices.Sort(r.NotFound)
+	r.Again.Writers = a.firstDrives()
+	if r.Again.Messages, err = a.Messages(ctx); err != nil {
+		return err
+	}
+	tokens, err := a.Tokens(ctx)
+	r.Again.Tokens = len(tokens)
+	return err
 }
 
 var recoveredStates = map[recovery.Has]RecoveredState{

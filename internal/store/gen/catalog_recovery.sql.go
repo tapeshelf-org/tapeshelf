@@ -104,10 +104,11 @@ func (q *Queries) ListRecoveryTapes(ctx context.Context) ([]RecoveryTape, error)
 }
 
 const reopenSetup = `-- name: ReopenSetup :exec
-UPDATE setup_state SET ended_at = NULL
+UPDATE setup_state SET ended_at = NULL, tested_channel = ''
 `
 
-// The recovery ends the setup once more, when the user has looked at everything.
+// The user ends the setup once more, after looking at everything. No tape has the addresses for
+// notifications, so a test of them says nothing any more.
 func (q *Queries) ReopenSetup(ctx context.Context) error {
 	_, err := q.db.ExecContext(ctx, reopenSetup)
 	return err

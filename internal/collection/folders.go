@@ -23,6 +23,9 @@ type Folder struct {
 	// complete scan.
 	Size      *int64
 	MountKind storage.Kind
+	// Unseen means that the catalog came back from the tapes, and that no scan has found the
+	// files of the folder since.
+	Unseen bool
 
 	relative string // as the catalog has it
 }
@@ -289,7 +292,7 @@ func (s *state) leave(path string) error {
 }
 
 func (s *state) folder(source catalog.Source) (Folder, error) {
-	folder := Folder{ID: source.ID, Path: s.absolute(source.Path), IncludeSubfolders: source.IncludeSubfolders, relative: source.Path}
+	folder := Folder{ID: source.ID, Path: s.absolute(source.Path), IncludeSubfolders: source.IncludeSubfolders, Unseen: source.Unseen, relative: source.Path}
 	if source.ScannedAt != nil {
 		totals, err := s.tx.FolderTotals(source.Collection, source.Path)
 		if err != nil {

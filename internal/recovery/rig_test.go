@@ -51,6 +51,9 @@ type rig struct {
 	drive *guard
 	room  int64 // that is free, or 0 for a lot
 	env   []string
+	// compares is true if the recovered catalog is compared with the NAS. Otherwise it is the
+	// one of the tapes, to the last row.
+	compares bool
 	*instance
 }
 
@@ -192,6 +195,12 @@ func (r *rig) start() {
 			return nil
 		}
 		return []drives.Drive{d}
+	}
+	if r.compares {
+		c.Compare = func(ctx context.Context) error {
+			_, err := s.scanner.Start(ctx, scan.Options{})
+			return err
+		}
 	}
 	s.recovery = New(c, s.setup)
 	s.engine = job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: list, Explain: func(err error) *fault.Error {

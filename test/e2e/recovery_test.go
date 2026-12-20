@@ -3,13 +3,16 @@ package e2e
 import (
 	"fmt"
 	"net/http"
+	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	wizard "github.com/mikolajmikolajczyk/tapeshelf/internal/setup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
@@ -97,14 +100,25 @@ var notOnTape = map[string]string{
 	"notices_since":  "as notices: that begins again at the end of the setup",
 	"setup_state":    "the user looks at everything before the setup ends once more",
 	"recovery_state": "it says that the catalog was recovered",
+	"scans":          "the catalog was compared with the NAS",
+	"folders":        "as scans: the last one that has seen the folder",
+	"folder_stats":   "as scans",
 }
 
 // The data folder is lost. Three tapes bring the catalog back, the oldest one first, with a
-// power cut meanwhile. Then everything goes on as if nothing had happened.
+// power cut meanwhile. One of the folders is not mounted at that moment, and that collection
+// begins a job for the smallest new file. Nothing begins all the same, and nothing counts as
+// deleted. Then everything goes on as if nothing had happened.
 func TestRecoverTheCatalog(t *testing.T) {
 	play(t, setup{}, func(t *testing.T, s *scenario) {
-		slugs, tapes := s.onTapesOfTheirOwn("films", "games", "music")
+		slugs, tapes := s.onTapesOfTheirOwn("films", "games")
+		for _, slug := range slugs {
+			s.change(slug, object{"start_volume_at_bytes": 0})
+		}
+		slug, tp := s.onTapesOfTheirOwn("music")
+		slugs, tapes = append(slugs, slug...), append(tapes, tp...)
 		want := s.dump()
+		s.must(os.Rename(s.nas.path("games"), s.nas.path("not mounted")))
 		s.loseData()
 		s.wantStep(wizard.StepDrive)
 
@@ -124,6 +138,12 @@ func TestRecoverTheCatalog(t *testing.T) {
 		s.wantRecovery(true, "T001 older, T002 older, T003 source")
 
 		got := s.dump()
+		// T003 was written once more after its copy of the catalog was made, so a second may have
+		// begun between the two. docs/product.md says so.
+		last := regexp.MustCompile(`(written_at|full_at)=\d+`)
+		for _, tapes := range [][]string{want["tapes"], got["tapes"]} {
+			tapes[2] = last.ReplaceAllString(tapes[2], "$1=about then")
+		}
 		for table := range want {
 			if _, ok := notOnTape[table]; !ok && !slices.Equal(want[table], got[table]) {
 				t.Errorf("the table %s has\n%s\nwant\n%s", table, strings.Join(got[table], "\n"), strings.Join(want[table], "\n"))
@@ -132,8 +152,35 @@ func TestRecoverTheCatalog(t *testing.T) {
 		for _, slug := range slugs {
 			s.wantArchived(slug)
 		}
+		state := s.recovery()
+		if !state.Ready || state.Match != app.MatchDone || state.Waiting.Files != 0 || state.Matched.Files == 0 || !slices.Equal(state.NotFound, []string{s.nas.path("games")}) {
+			t.Errorf("the comparison says %+v", state)
+		}
+		if found := get[api.ScanStatus](s, "/api/v1/scan"); found.Read.Files != 0 || found.Changes != (api.ScanChanges{}) {
+			t.Errorf("the comparison has read files, or changed something: %+v", found)
+		}
 
+		blank := s.blank()
+		s.insert(blank)
+		nothing := func(when string) {
+			t.Helper()
+			s.pass(time.Hour)
+			if jobs := s.unfinished(); len(jobs) > 0 {
+				t.Errorf("%s, the job %q begins", when, jobs[0].Title)
+			}
+			for _, slug := range slugs {
+				s.wantArchived(slug)
+			}
+		}
+		nothing("before Finish")
 		send[struct{}](s, http.MethodPost, completeURL, object{"start_first_tape": false})
+		nothing("after Finish")
+		s.scan()
+		nothing("after another scan")
+		s.must(os.Rename(s.nas.path("not mounted"), s.nas.path("games")))
+		s.scan()
+		nothing("with all folders")
+		s.drive.eject()
 		s.wantStep("")
 		s.wantRecovery(false, "")
 		s.restart()
@@ -144,7 +191,11 @@ func TestRecoverTheCatalog(t *testing.T) {
 		s.nas.games("films/more", 1)
 		s.scan()
 		s.insert(tapes[0])
-		s.wait(s.archive(slugs[0]), "done")
+		jobs := s.unfinished()
+		if len(jobs) != 1 || !jobs[0].Automatic {
+			t.Fatalf("for a new game there are the jobs %+v", jobs)
+		}
+		s.wait(jobs[0].ID, "done")
 		s.wantArchived(slugs[0])
 		s.drive.eject()
 		s.onTapesOfTheirOwn("books")

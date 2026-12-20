@@ -1,0 +1,68 @@
+<section id="recovery-steps" aria-label="What happens">
+  <div class="box">
+    <ol class="steps">
+      <li class="step step--done">
+        <span class="step-marker step-marker--number">✓</span>
+        <div class="step-text">
+          <b>Read the catalog from a tape</b>
+          <p>From T008 · PS5 Vol. 3: the catalog of Dec 18 with 11 tapes, 509,871 files and 6 collections. Reading it took 6 s.</p>&#32;
+        </div>
+      </li>
+      <li class="step step--done">
+        <span class="step-marker step-marker--number">✓</span>
+        <div class="step-text">
+          <b>Read tapes written after that copy</b>
+          <p>Every tape that could have more was read.</p>
+          <p>T010 is in the drive and was not read yet. Read it too if it may have something new.</p>&#32;
+          <div class="row recovery-buttons">
+            <button type="button" id="recovery-steps:post:/recovery/read-tape:any" class="btn btn--primary btn--44" hx-action="/recovery/read-tape" hx-method="post" hx-target="#recovery-steps" hx-swap="outerMorph" hx-sync="drop">Read this tape</button>
+          </div>
+        </div>
+      </li>
+      <li class="step step--done">
+        <span class="step-marker step-marker--number">✓</span>
+        <div class="step-text">
+          <b>Match the catalog with your folders</b>
+          <p>On your NAS and in the catalog: 486,310 files, 11.2 TB.</p>
+          <p>Nothing new waits for a tape.</p>&#32;
+        </div>
+      </li>
+      <li class="step step--current" aria-current="step">
+        <span class="step-marker step-marker--number">4</span>
+        <div class="step-text">
+          <b>Check the settings</b>
+          <p>Collections, their folders and the names on the labels come back from the catalog.</p>&#32;
+          <div class="recovery-settings">
+            <ul class="rows">
+              <li>
+                <div class="grow">
+                  <b>Drive</b>
+                  <p class="small">HP Ultrium 3000 writes new tapes.</p>
+                </div>
+                <span class="pill pill--ok">set</span>
+                <a class="small" href="/settings/drives">Drives</a>
+              </li>
+              <li>
+                <div class="grow">
+                  <b>Notifications</b>
+                  <p class="small">The addresses are on no tape, so nobody gets a message. Set them again and send a test message.</p>
+                </div>
+                <span class="pill pill--warn">not set</span>
+                <a class="small" href="/settings/notifications">Notifications</a>
+              </li>
+              <li>
+                <div class="grow">
+                  <b>API tokens</b>
+                  <p class="small">The old tokens do not work any more. Make new ones for your scripts.</p>
+                </div>
+                <span class="pill">check it</span>
+                <a class="small" href="/settings/access">Access</a>
+              </li>
+            </ul>
+          </div>&#32;
+          <p>Everything else is as it was on Dec 18, when the copy was made: places of tapes, changes of settings and the history of the jobs.</p>&#32;
+        </div>
+      </li>
+    </ol>
+  </div>
+</section>

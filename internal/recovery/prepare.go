@@ -29,6 +29,8 @@ type prepared struct {
 	Fresh  bool
 	Source *Copy
 	Tapes  []Tape
+	// Scan is the number of the last scan of which it knows, or 0.
+	Scan int64
 }
 
 // prepared returns the last one that was prepared, or nil.
@@ -182,6 +184,13 @@ func (r *Recovery) make(ctx context.Context, p plan) (_ *prepared, err error) {
 	})
 	if err != nil {
 		return nil, err
+	}
+	scans, err := st.Read().ListLastScans(ctx, 1)
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range scans {
+		made.Scan = s.ID
 	}
 	list, err := tapes.Tapes(ctx)
 	for _, t := range list {

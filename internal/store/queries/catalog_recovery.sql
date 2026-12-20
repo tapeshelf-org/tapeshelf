@@ -18,9 +18,10 @@ ON CONFLICT (volume_uuid) DO UPDATE SET state = excluded.state, since = min(sinc
 -- name: DeleteRecoveryTape :exec
 DELETE FROM recovery_tapes WHERE volume_uuid = ?;
 
--- The recovery ends the setup once more, when the user has looked at everything.
+-- The user ends the setup once more, after looking at everything. No tape has the addresses for
+-- notifications, so a test of them says nothing any more.
 -- name: ReopenSetup :exec
-UPDATE setup_state SET ended_at = NULL;
+UPDATE setup_state SET ended_at = NULL, tested_channel = '';
 
 -- name: CountTapeFiles :one
 SELECT count(*) FROM tape_files WHERE tape_id = ?;

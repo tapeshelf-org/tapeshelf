@@ -371,6 +371,15 @@ const (
 
 const ProblemFilesStay = "The files that tapeshelf knows in this folder stay in the catalog as they are."
 
+// ProblemNotFound is about a folder after the catalog came back from the tapes.
+const ProblemNotFound = "Files of the recovered catalog are not on the NAS"
+
+// ProblemNotFoundAsk is the question before they count as deleted.
+func ProblemNotFoundAsk(path, files, missing string) string {
+	return "Did you delete " + files + " in " + path + "? tapeshelf looks at the folder once more and then counts them as deleted. " +
+		"If you want to restore them, or if the NAS is not complete yet, cancel this. On no tape: " + missing + ". Nothing is deleted from the NAS or from a tape by this."
+}
+
 // ProblemDeletedAsk is the question before files count as deleted.
 func ProblemDeletedAsk(path, files, missing string) string {
 	return "Did you delete everything in " + path + "? tapeshelf looks at the folder once more and then counts " + files +

@@ -56,6 +56,12 @@ DELETE FROM exclusions;
 -- name: SetFolderScan :exec
 UPDATE folders SET scan_id = ? WHERE id = ?;
 
+-- name: SetAllFoldersUnseen :exec
+UPDATE folders SET unseen = 1;
+
+-- name: SetFolderSeen :exec
+UPDATE folders SET unseen = 0 WHERE id = ?;
+
 -- name: AddScan :one
 INSERT INTO scans (started_at) VALUES (?) RETURNING id;
 

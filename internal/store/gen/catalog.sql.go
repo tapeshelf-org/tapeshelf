@@ -1058,7 +1058,7 @@ func (q *Queries) ListAcceptedSuggestions(ctx context.Context) ([]AcceptedSugges
 }
 
 const listAllFolders = `-- name: ListAllFolders :many
-SELECT folders.id, folders.collection_id, folders.path, folders.include_subfolders, folders.scan_id, s.started_at AS scanned_at
+SELECT folders.id, folders.collection_id, folders.path, folders.include_subfolders, folders.scan_id, folders.unseen, s.started_at AS scanned_at
 FROM folders LEFT JOIN scans s ON s.id = folders.scan_id
 ORDER BY folders.id
 `
@@ -1069,6 +1069,7 @@ type ListAllFoldersRow struct {
 	Path              string
 	IncludeSubfolders int64
 	ScanID            *int64
+	Unseen            int64
 	ScannedAt         *int64
 }
 
@@ -1087,6 +1088,7 @@ func (q *Queries) ListAllFolders(ctx context.Context) ([]ListAllFoldersRow, erro
 			&i.Path,
 			&i.IncludeSubfolders,
 			&i.ScanID,
+			&i.Unseen,
 			&i.ScannedAt,
 		); err != nil {
 			return nil, err
@@ -2080,7 +2082,7 @@ func (q *Queries) ListFolderStatsIn(ctx context.Context, parent string) ([]ListF
 }
 
 const listFolders = `-- name: ListFolders :many
-SELECT f.id, f.collection_id, f.path, f.include_subfolders, f.scan_id, s.started_at AS scanned_at
+SELECT f.id, f.collection_id, f.path, f.include_subfolders, f.scan_id, f.unseen, s.started_at AS scanned_at
 FROM folders f LEFT JOIN scans s ON s.id = f.scan_id
 WHERE f.collection_id = ? ORDER BY f.id
 `
@@ -2091,6 +2093,7 @@ type ListFoldersRow struct {
 	Path              string
 	IncludeSubfolders int64
 	ScanID            *int64
+	Unseen            int64
 	ScannedAt         *int64
 }
 
@@ -2109,6 +2112,7 @@ func (q *Queries) ListFolders(ctx context.Context, collectionID int64) ([]ListFo
 			&i.Path,
 			&i.IncludeSubfolders,
 			&i.ScanID,
+			&i.Unseen,
 			&i.ScannedAt,
 		); err != nil {
 			return nil, err
@@ -3304,6 +3308,15 @@ func (q *Queries) NextDir(ctx context.Context, arg NextDirParams) (int64, error)
 	return id, err
 }
 
+const setAllFoldersUnseen = `-- name: SetAllFoldersUnseen :exec
+UPDATE folders SET unseen = 1
+`
+
+func (q *Queries) SetAllFoldersUnseen(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, setAllFoldersUnseen)
+	return err
+}
+
 const setCollection = `-- name: SetCollection :exec
 UPDATE collections SET name = ?, kind = ?, state = ?, label_name = ?, copies = ?, color = ?, settings = ?, version = ? WHERE id = ?
 `
@@ -3411,6 +3424,15 @@ type SetFolderScanParams struct {
 
 func (q *Queries) SetFolderScan(ctx context.Context, arg SetFolderScanParams) error {
 	_, err := q.db.ExecContext(ctx, setFolderScan, arg.ScanID, arg.ID)
+	return err
+}
+
+const setFolderSeen = `-- name: SetFolderSeen :exec
+UPDATE folders SET unseen = 0 WHERE id = ?
+`
+
+func (q *Queries) SetFolderSeen(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, setFolderSeen, id)
 	return err
 }
 

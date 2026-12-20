@@ -19,6 +19,9 @@
 //  4. When no tape is asked for any more, everything in the process stops, the prepared
 //     catalog takes the place of the one in use, and everything starts again with it. That is
 //     store.Replace, one transaction of SQLite. settle.go does this.
+//  5. A scan compares the catalog with the NAS. Nobody knows whether the NAS is complete, so
+//     every folder counts as unseen until a scan has found its files (catalog.Source.Unseen).
+//  6. The user ends the setup. Nothing begins by itself before that.
 //
 // So nothing has to go on in a database that is replaced: the job that has prepared the
 // catalog is done, and that is stored, before anything happens to the catalog in use, where
@@ -74,6 +77,9 @@ type Config struct {
 	Free func(path string) (int64, error)
 	// Drives returns all drives.
 	Drives func() []drives.Drive
+	// Compare begins a scan, which compares the catalog with the NAS. It does not wait, and is
+	// nil if nobody scans.
+	Compare func(context.Context) error
 	// Again stops everything and starts it again, with Settle at first. It does not wait.
 	Again func()
 	// Failed is the error of Settle, if there was one.
@@ -89,6 +95,8 @@ type Recovery struct {
 	// seen is what was found out about the tape in a drive, by drives.Loaded.Stay.
 	seen  map[string]Found
 	asked bool // Again was called
+
+	compared bool // Compare was called. Only for Run
 }
 
 // New returns the recovery. Call Settle before that.
@@ -101,6 +109,12 @@ type State struct {
 	// Needed means that this instance gets its catalog from tapes, or could: it has none, and
 	// a tape of tapeshelf is in the drive.
 	Needed bool
+	// Possible means that a tape can give this instance its catalog. It is also true with an
+	// empty drive, and until the setup has ended.
+	Possible bool
+	// InUse means that the catalog in use is the one of the tapes. Compared means that a scan
+	// has begun with it.
+	InUse, Compared bool
 	// Read is the newest copy of the catalog, or nil. Without one, there can be Tapes all the
 	// same, from their own lists.
 	Read  *Copy
@@ -245,6 +259,11 @@ func (r *Recovery) State(ctx context.Context) (s State, err error) {
 	if s.Needed, err = r.Needed(ctx); err != nil {
 		return s, err
 	}
+	phase, madeOf, err := r.phase(ctx)
+	if err != nil {
+		return s, err
+	}
+	s.Possible = phase != inUse
 	if !s.Needed {
 		s.Tapes, err = r.leftOut(ctx)
 		return s, err
@@ -259,8 +278,21 @@ func (r *Recovery) State(ctx context.Context) (s State, err error) {
 		return s, err
 	}
 	s.Read = p.Source
-	s.Tapes, err = r.tapes(p)
+	if s.Tapes, err = r.tapes(p); err != nil {
+		return s, err
+	}
+	s.InUse = phase == recovered && p.MadeOf == madeOf
+	if s.InUse {
+		s.Compared, err = r.scannedSince(ctx, p)
+	}
 	return s, err
+}
+
+// scannedSince says whether a scan has begun since the prepared catalog is in use. What a tape
+// says about the last scan is about the NAS of that day.
+func (r *Recovery) scannedSince(ctx context.Context, p *prepared) (bool, error) {
+	scans, err := r.Store.Read().ListLastScans(ctx, 1)
+	return len(scans) > 0 && scans[0].ID > p.Scan, err
 }
 
 // leftOut returns the tapes of a catalog in use that can have files which it does not have.
@@ -455,6 +487,9 @@ func (r *Recovery) Run(ctx context.Context) {
 	defer func() { sub.Close() }()
 	for {
 		r.look(ctx)
+		if err := r.compare(ctx); err != nil && ctx.Err() == nil {
+			r.Log.ErrorContext(ctx, "cannot compare the recovered catalog with the NAS", "err", err)
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -494,6 +529,26 @@ func (r *Recovery) look(ctx context.Context) {
 		r.Log.InfoContext(ctx, "everything starts again, with another catalog")
 		r.Again()
 	}
+}
+
+// compare begins the first scan with the recovered catalog. The scanner repeats one that a
+// restart has interrupted.
+func (r *Recovery) compare(ctx context.Context) error {
+	if r.compared || r.Compare == nil {
+		return nil
+	}
+	if p, _, err := r.phase(ctx); err != nil || p != recovered {
+		return err
+	}
+	s, err := r.State(ctx)
+	if err != nil || !s.InUse {
+		return err
+	}
+	r.compared = true
+	if s.Compared {
+		return nil
+	}
+	return r.Compare(ctx)
 }
 
 func (r *Recovery) due(ctx context.Context) (bool, error) {

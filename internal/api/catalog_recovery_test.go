@@ -12,7 +12,9 @@ import (
 
 const recoveryURL = "/api/v1/recovery"
 
-const notNeeded = `{"needed":false,"read":null,"found":null,"tapes_seen":[],"tapes_missing":[],"job":null,"problem":""}`
+const notNeeded = `{"needed":false,"read":null,"found":null,"tapes_seen":[],"tapes_missing":[],"job":null,` + notReady + `,"problem":""}`
+
+const notReady = `"ready":false,"match":"waits","matched":{"files":0,"bytes":0},"waiting":{"files":0,"bytes":0},"folders_not_found":[]`
 
 func TestCatalogRecoveryIsNotNeeded(t *testing.T) {
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
@@ -59,7 +61,7 @@ func TestCatalogRecovery(t *testing.T) {
 		state := func(first string) string {
 			return `{"needed":true,"read":{"tape":"T002","name":"Games Vol. 1","written_at":"` + at + `","tapes":3,"files":7,"collections":1},"found":null,` +
 				`"tapes_seen":[{"tape":"T002","name":"Games Vol. 1","place":"home","written_at":"` + at + `","state":"source"}],` +
-				`"tapes_missing":[{"tape":"T001","name":"Games Vol. 1","place":"home","written_at":"` + at + `","state":"` + first + `"}],"job":null,"problem":""}`
+				`"tapes_missing":[{"tape":"T001","name":"Games Vol. 1","place":"home","written_at":"` + at + `","state":"` + first + `"}],"job":null,` + notReady + `,"problem":""}`
 		}
 		w.want(200, state("wanted"), "GET", recoveryURL, "")
 		w.wantSetup("while the catalog comes back", inStep("recovery"))

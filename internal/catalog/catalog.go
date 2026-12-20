@@ -59,6 +59,9 @@ type Source struct {
 	ScannedAt *time.Time
 	// Scan is the number of that scan, or 0.
 	Scan int64
+	// Unseen means that the catalog came back from the tapes, and that no scan has found the
+	// files of the folder since. Perhaps the NAS is not there yet.
+	Unseen bool
 }
 
 // Sources returns the folders of a collection.
@@ -77,7 +80,7 @@ func (c *Catalog) Sources(ctx context.Context, collection int64) ([]Source, erro
 func toSource(r gen.ListFoldersRow) Source {
 	return Source{
 		ID: r.ID, Collection: r.CollectionID, Path: r.Path, IncludeSubfolders: r.IncludeSubfolders != 0,
-		ScannedAt: unixOrNil(r.ScannedAt), Scan: value(r.ScanID),
+		ScannedAt: unixOrNil(r.ScannedAt), Scan: value(r.ScanID), Unseen: r.Unseen != 0,
 	}
 }
 

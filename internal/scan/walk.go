@@ -282,6 +282,11 @@ func (w *walker) files(ctx context.Context, path string, region *region, known i
 		i++
 		if f != nil && f.Path == e.Name {
 			page = page[1:]
+			if f.Present && e.Type == storage.File && f.Size == e.Size {
+				region.same++
+			} else if f.Present {
+				region.other++
+			}
 		} else {
 			f = nil // a new file
 		}

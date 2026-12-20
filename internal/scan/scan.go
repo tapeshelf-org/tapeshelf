@@ -38,6 +38,10 @@
 //
 // What was moved is found first. So only files that are nowhere else are asked about.
 //
+// After the catalog came back from the tapes, nobody knows whether the NAS is there too. So
+// until a scan has found at least half of the files in a folder of a collection, nothing in
+// it counts as gone without a question, also if tapes have all of it (catalog.Source.Unseen).
+//
 // # Owners, types and extended attributes
 //
 // The user can keep more about files; see the package filemeta. None of it is a change of
@@ -222,8 +226,9 @@ const (
 	Missing     Reason = "missing"     // there is no folder of a collection
 	NotMounted  Reason = "not_mounted" // a share is not there
 	OtherMount  Reason = "other_mount"
-	Empty       Reason = "empty"   // it has lost all files, and not all are on tape
-	Changed     Reason = "changed" // it changed during the scan
+	Empty       Reason = "empty"       // it has lost all files, and not all are on tape
+	MostlyGone  Reason = "mostly_gone" // most or all files that a recovered catalog has are not there
+	Changed     Reason = "changed"     // it changed during the scan
 )
 
 const maxProblems = 100

@@ -1,7 +1,12 @@
 package browser
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -16,6 +21,8 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/demo"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 )
@@ -126,4 +133,111 @@ func TestRecoveryWithAnEmptyCatalog(t *testing.T) {
 	if value[bool](p, `document.querySelector("#recovery-finish-word-form").checkValidity()`) {
 		t.Error("another word than FRESH is enough")
 	}
+}
+
+// The data folder is lost. With one tape and the keyboard, on a phone, everything is back, and
+// nothing begins before Finish. One folder is not mounted at that moment.
+func TestTheWholeRecovery(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	for _, name := range []string{"films/One/film.mkv", "docs/letter.txt"} {
+		path := filepath.Join(root, name)
+		if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o755), os.WriteFile(path, []byte("the content of "+name), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	shelf, err := fake.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	drive, err := shelf.AddDrive(fake.DriveOptions{Serial: "HU1", Generation: 5, Speed: fake.Instant})
+	if err != nil {
+		t.Fatal(err)
+	}
+	blank, err := shelf.AddTape(fake.TapeOptions{Generation: 5, Capacity: 20_000_000})
+	if err := errors.Join(err, drive.Insert(blank)); err != nil {
+		t.Fatal(err)
+	}
+	source := func(context.Context) ([]tape.Drive, error) { return []tape.Drive{drive}, nil }
+	folder := func(name string) string {
+		text, err := json.Marshal(filepath.Join(root, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(text)
+	}
+	if !t.Run("write the tape", func(t *testing.T) { // the instance that is lost ends with it
+		p := open(t, program(t, root, source, nil)+routes.Setup())
+		p.waitUntil("the tape is in the drive", shows("#setup-drive-checks", "HU1"))
+		p.run(`(async () => {
+			const api = async (path, body) => {
+				const answer = await fetch("/api/v1" + path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+				if (!answer.ok) throw new Error(path + ": " + await answer.text());
+			};
+			await api("/setup/complete", {start_first_tape: false});
+			await api("/collections", {name: "Docs", kind: "snapshot", folders: [{path: ` + folder("docs") + `}]});
+			await api("/collections", {name: "Films", kind: "archive", folders: [{path: ` + folder("films") + `}]});
+			const stream = new EventSource("/api/v1/events");
+			await new Promise((done) => stream.addEventListener("open", done, {once: true}));
+			const event = (name, enough) => new Promise((done) => stream.addEventListener(name, (e) => enough(JSON.parse(e.data)) && done()));
+			for (;;) {
+				const ended = event("scan.done", () => true);
+				const scan = await (await fetch("/api/v1/scan")).json();
+				const all = await Promise.all(["films", "docs"].map(async (id) => (await fetch("/api/v1/collections/" + id)).json()));
+				if (scan.state === "idle") {
+					if (scan.result === "complete" && all.every((c) => c.stats.waiting_bytes > 0)) break;
+					await api("/scan", {});
+				}
+				await ended;
+			}
+			const written = event("job.updated", (job) => job.state === "done");
+			await api("/jobs", {kind: "write", collection: "films", force: true});
+			await written;
+			stream.close();
+		})()`)
+	}) {
+		return
+	}
+
+	if err := os.Rename(filepath.Join(root, "docs"), filepath.Join(root, "not mounted")); err != nil {
+		t.Fatal(err)
+	}
+	p := openSized(t, program(t, root, source, nil)+routes.Overview(), 390, 844)
+	const read = `[id^="recovery-steps:post:/recovery/read-tape"]`
+	p.waitUntil("the recovery begins with the tape in the drive", at(routes.Recovery(), read)+` && !document.querySelector('`+read+`').ariaDisabled`)
+	p.run(`document.querySelector('` + read + `').focus()`)
+	p.press(kb.Enter)
+	const finish = `#recovery-finish button[hx-action="/setup/complete"]`
+	p.waitUntil("the catalog was compared with the NAS", shows("#recovery-steps", "Most files of the catalog are not in "+filepath.Join(root, "docs"))+` && document.querySelector('`+finish+`')`)
+	for _, want := range []string{
+		"On your NAS and in the catalog: 1 file,", "Nothing new waits for a tape.", "HP Ultrium", "so nobody gets a message", "Command before a snapshot of Docs", "The old tokens do not work any more.",
+	} {
+		if !value[bool](p, shows("#recovery-steps", want)) {
+			t.Errorf("the page does not say %q:\n%s", want, value[string](p, `document.querySelector("#recovery-steps").innerText`))
+		}
+	}
+	p.resize(390)
+	if wide := value[string](p, tooWide); wide != "" {
+		t.Errorf("the page is too wide: %s", wide)
+	}
+	if small := value[string](p, tooSmall); small != "" {
+		t.Errorf("a thumb misses these: %s", small)
+	}
+
+	// The folder is there again.
+	if err := os.Rename(filepath.Join(root, "not mounted"), filepath.Join(root, "docs")); err != nil {
+		t.Fatal(err)
+	}
+	const again = `#recovery-steps button[hx-action="/scan"]`
+	p.run(`document.querySelector('` + again + `').focus()`)
+	p.press(kb.Enter)
+	p.waitUntil("everything is there", shows("#recovery-steps", "New or changed since the last tape: 1 file,")+` && !document.querySelector('`+again+`') && !document.querySelector('`+finish+`').ariaDisabled`)
+	p.run(`document.querySelector('` + finish + `').focus()`)
+	p.press(kb.Enter)
+	p.waitUntil("Overview is there", `location.pathname === "/" && `+shows("h1", "Overview"))
+	if jobs := value[string](p, `fetch("/api/v1/jobs?state=queued,waiting,running").then(r => r.json()).then(page => page.items.map(j => j.kind).join())`); jobs != "" {
+		t.Errorf("the jobs %q have begun", jobs)
+	}
+	p.run(`location.href = "` + routes.Recovery() + `"`)
+	p.waitUntil("nothing is left to recover", at(routes.Recovery(), "h1")+` && document.body.innerText.includes("There is nothing to recover")`)
 }

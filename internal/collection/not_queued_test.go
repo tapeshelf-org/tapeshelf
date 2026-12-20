@@ -66,6 +66,13 @@ func TestNotQueued(t *testing.T) {
 	want("during a scan", lto5, "films scan | photos scan | ps5 scan")
 	l.finishScan()
 	want("with a tape", lto5, "films soon | photos soon | ps5 soon")
+	l.must(l.store.WriteTx(t.Context(), func(q *gen.Queries) error { return q.SetAllFoldersUnseen(t.Context()) }))
+	want("with a catalog that came back from the tapes", lto5, "films not_seen | photos not_seen | ps5 not_seen")
+	layout, err := l.Layout(t.Context())
+	l.must(err)
+	for _, s := range layout.Sources() {
+		l.must(l.catalog.SetSeen(t.Context(), []int64{s.ID}))
+	}
 	want("without a drive", collection.Tapes{}, "films no_drive | photos no_drive | ps5 no_drive")
 	want("with a drive again", lto5, "films soon | photos soon | ps5 soon")
 	l.must(l.tapes().SetBlankTapes(t.Context(), 1))

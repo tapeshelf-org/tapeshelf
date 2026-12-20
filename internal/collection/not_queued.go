@@ -63,7 +63,10 @@ const (
 	NotBegun WhyNot = "first_tape"
 	// NotSettled means that a scan runs, or that the last one did not get to its end. Only
 	// then it is known which files have only moved.
-	NotSettled   WhyNot = "scan"
+	NotSettled WhyNot = "scan"
+	// NotSeen means that the catalog came back from the tapes, and that no scan has found the
+	// files of a folder since. So what seems to wait may not be there.
+	NotSeen      WhyNot = "not_seen"
 	NotBlank     WhyNot = "blank_tape" // there is none that is not promised to another job
 	NotDrivable  WhyNot = "no_drive"   // writes a tape for it
 	NotTapeSized WhyNot = "too_large"  // for a tape
@@ -71,7 +74,7 @@ const (
 
 // WhyNots has all of them.
 var WhyNots = []WhyNot{
-	NotYet, NotStopped, NotLater, NotEnough, NotCancelled, NotFailed, NotWritten, NotReached, NotBegun, NotSettled, NotBlank, NotDrivable, NotTapeSized,
+	NotYet, NotStopped, NotLater, NotEnough, NotCancelled, NotFailed, NotWritten, NotReached, NotBegun, NotSettled, NotSeen, NotBlank, NotDrivable, NotTapeSized,
 }
 
 // CanForce says whether a job can be started by hand all the same.
@@ -310,6 +313,8 @@ func (l *looking) why(row catalog.Collection) (*NotQueued, error) {
 		n.Reason = NotBegun
 	case !l.settled:
 		n.Reason = NotSettled
+	case slices.ContainsFunc(l.sources, func(s catalog.Source) bool { return s.Collection == row.ID && s.Unseen }):
+		n.Reason = NotSeen
 	default:
 		n.Reason = NotYet
 	}

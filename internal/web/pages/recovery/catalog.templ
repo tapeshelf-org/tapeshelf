@@ -62,6 +62,27 @@ templ Steps(vm StepsVM) {
 						for _, text := range s.Texts {
 							<p>{ text }</p>
 						}
+						if len(s.Settings) > 0 {
+							<div class="recovery-settings">
+								@ui.Rows() {
+									for _, one := range s.Settings {
+										<li>
+											<div class="grow">
+												<b>{ one.Title }</b>
+												<p class="small">{ one.Text }</p>
+											</div>
+											@ui.Pill(one.Pill, one.Tone)
+											if one.Link.Href != "" {
+												<a class="small" href={ one.Link.Href }>{ one.Link.Label }</a>
+											}
+										</li>
+									}
+								}
+							</div>
+						}
+						if s.After != "" {
+							<p>{ s.After }</p>
+						}
 						if len(s.Links) > 0 {
 							<div class="row">
 								for _, l := range s.Links {
@@ -170,7 +191,9 @@ templ Drive(vm DriveVM) {
 templ Finish(vm FinishVM) {
 	<section id={ vm.ID } aria-label={ copy.RecoveryFinish }>
 		@ui.Footer() {
-			if ui.May(ctx, "POST", vm.FreshURL) {
+			if vm.Nothing {
+				@ui.Btn(ui.BtnProps{Label: copy.RecoveryToSetup, Href: routes.Setup(), Size: ui.Size44})
+			} else if ui.May(ctx, "POST", vm.FreshURL) {
 				<details class="recovery-fresh">
 					<summary class="btn btn--44">{ copy.RecoveryFresh }</summary>
 					@fresh(vm)
@@ -181,7 +204,10 @@ templ Finish(vm FinishVM) {
 			if vm.Left != "" {
 				@ui.Btn(ui.BtnProps{Label: vm.Left, Kind: ui.BtnPrimary, Size: ui.Size48, Disabled: true})
 			} else {
-				@ui.Btn(ui.BtnProps{Label: copy.RecoveryFinish, Href: routes.Overview(), Kind: ui.BtnPrimary, Size: ui.Size48})
+				<div class="recovery-end">
+					<p class="hint">{ copy.RecoveryFinishNote }</p>
+					@ui.ActionBtn(vm.Finish)
+				</div>
 			}
 		}
 	</section>

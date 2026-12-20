@@ -197,6 +197,8 @@ func WhyNot(n collection.NotQueued) Why {
 		return Why{copy.NotQueuedBegun, copy.NotQueuedBegunNote, ui.Info}
 	case collection.NotSettled:
 		return Why{copy.NotQueuedScan, copy.NotQueuedScanNote, ui.Muted}
+	case collection.NotSeen:
+		return Why{copy.NotQueuedNAS, copy.NotQueuedNASNote, ui.Warn}
 	case collection.NotBlank:
 		return Why{copy.NotQueuedBlank, copy.NotQueuedBlankNote, ui.Bad}
 	case collection.NotDrivable:

@@ -666,13 +666,11 @@ You need this when the disk with `data` is broken, when tapeshelf says that the 
 
 Every tape has a copy of the catalog from when it was written. Start tapeshelf with an empty `data`, and insert the tape that you wrote last. Open tapeshelf: it finds the tape within a minute, and leads you to the page Recovery. It only reads tapes. `docs/product.md`, "Recovering the catalog", says what comes back and what does not.
 
-When no tape is asked for any more, end the setup. The page has no button for that yet:
+When no tape is asked for any more, tapeshelf compares the catalog with the files in `/storage`. It opens none that has the known size and time. The last step on the page lists what is on no tape, with links: the addresses for notifications, the commands before a snapshot, and the API tokens. Then press Finish. Nothing is written to a tape by itself before that. You do not have to wait for the comparison.
 
-```bash
-curl -d '{"start_first_tape":false}' http://localhost:8420/api/v1/setup/complete
-```
+Mount your folders at the same paths in `/storage` as before. If the NAS was lost too, that is no problem: press Finish with an empty `/storage`, and bring the files back with Find and restore. tapeshelf does not take them for deleted.
 
-Then create new API tokens, and type in the addresses for notifications again.
+For a catalog with a million files, see `docs/product.md`, "Recovering the catalog", for the room in `data`. A script can do the same: `docs/api.md`, "Catalog and recovery".
 
 ## Upgrade, and go back
 

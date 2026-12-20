@@ -58,20 +58,19 @@ type CatalogHandler struct {
 // NewCatalog registers the fragments of the page. now is time.Now, except in tests.
 func NewCatalog(rd render.Renderer, live *sse.Live, a CatalogApp, now func() time.Time) *CatalogHandler {
 	h := &CatalogHandler{render: rd, live: live, app: a, now: now}
-	for id, show := range map[string]func(progress, time.Time) templ.Component{
-		stepsID:  func(p progress, now time.Time) templ.Component { return Steps(newSteps(p, now)) },
-		tapesID:  func(p progress, now time.Time) templ.Component { return Tapes(newTapes(p, now)) },
-		driveID:  func(p progress, now time.Time) templ.Component { return Drive(newDrive(p, now)) },
-		finishID: func(p progress, _ time.Time) templ.Component { return Finish(newFinish(p)) },
-	} {
+	add := func(id string, show func(progress, time.Time) templ.Component, also ...events.Event) {
 		live.Add(id, access.Read, func(ctx context.Context) (templ.Component, error) {
 			p, err := h.load(ctx)
 			if err != nil {
 				return nil, err
 			}
 			return show(p, h.now()), nil
-		}, events.DriveUpdated{}, events.JobUpdated{}, events.TapeUpdated{}, events.SetupUpdated{})
+		}, append(also, events.DriveUpdated{}, events.JobUpdated{}, events.TapeUpdated{}, events.SetupUpdated{})...)
 	}
+	add(stepsID, func(p progress, now time.Time) templ.Component { return Steps(newSteps(p, now)) }, events.ScanProgress{}, events.ScanDone{}, events.CollectionUpdated{})
+	add(tapesID, func(p progress, now time.Time) templ.Component { return Tapes(newTapes(p, now)) })
+	add(driveID, func(p progress, now time.Time) templ.Component { return Drive(newDrive(p, now)) })
+	add(finishID, func(p progress, _ time.Time) templ.Component { return Finish(newFinish(p)) }, events.ScanDone{})
 	return h
 }
 
@@ -91,7 +90,7 @@ func (h *CatalogHandler) Page(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	vm := CatalogVM{Example: p.Example}
-	if p.Needed {
+	if p.Possible {
 		vm.Steps, vm.Tapes, vm.Drive, vm.Finish = live.Fragment(stepsID), live.Fragment(tapesID), live.Fragment(driveID), live.Fragment(finishID)
 	}
 	vm.Shell = live.Recovery(copy.Recovery)
@@ -134,9 +133,18 @@ type StepsVM struct {
 
 type StepVM struct {
 	ui.StepProps
-	Texts   []string
-	Links   []ui.Link
-	Actions []ui.Action
+	Texts    []string
+	Links    []ui.Link
+	Actions  []ui.Action
+	Settings []SettingVM
+	After    string // below the Settings
+}
+
+// SettingVM is something that no tape has.
+type SettingVM struct {
+	Title, Text, Pill string
+	Tone              ui.Tone
+	Link              ui.Link // without an address if there is nothing to set
 }
 
 // TapesVM lists what the newest catalog knows.
@@ -171,6 +179,9 @@ type FactVM struct {
 // FinishVM is the end of the page. Left says how many steps are missing, or is empty.
 type FinishVM struct {
 	ID, Left, FreshURL, Target, InputID string
+	// Nothing means that nothing was read and no tape is there, so there is nothing to give up.
+	Nothing bool
+	Finish  ui.Action
 }
 
 // progress is how far the recovery is.
@@ -210,10 +221,10 @@ func at(t app.RecoveredTape) time.Time {
 }
 
 // done returns how many of the four steps are over. The last one is for the user, who
-// ends it with the button Finish.
+// ends it with the button Finish, also while the third one goes on.
 func (p progress) done() int {
 	switch {
-	case p.Read == nil:
+	case p.Read == nil && len(p.Tapes) == 0:
 		return 0
 	case len(p.with(app.RecoveredWanted)) > 0:
 		return 1
@@ -235,13 +246,7 @@ func numbers(tapes []app.RecoveredTape) string {
 
 func newSteps(p progress, now time.Time) StepsVM {
 	done := p.done()
-	vm := StepsVM{ID: stepsID, Steps: []StepVM{newReadStep(p, now), newNewerStep(p, now), {Texts: []string{copy.RecoveryMatchNote}}, newCheckStep(done == 3)}}
-	if p.Match == app.MatchRunning {
-		vm.Steps[2].Texts = []string{copy.RecoveryMatching}
-	}
-	if p.Match == app.MatchDone {
-		vm.Steps[2].Texts = []string{copy.RecoveryMatched(files(p.Matched.Files), format.Bytes(p.Matched.Bytes))}
-	}
+	vm := StepsVM{ID: stepsID, Steps: []StepVM{newReadStep(p, now), newNewerStep(p, now), newMatchStep(p), newCheckStep(p, now)}}
 	for i, title := range []string{copy.RecoveryStepRead, copy.RecoveryStepNewer, copy.RecoveryStepMatch, copy.RecoveryStepCheck} {
 		s := &vm.Steps[i]
 		s.Title, s.Number, s.State = title, strconv.Itoa(i+1), ui.StepTodo
@@ -251,7 +256,10 @@ func newSteps(p progress, now time.Time) StepsVM {
 		case i == done:
 			s.State = ui.StepCurrent
 		}
-		if i != done {
+		if i == 2 && i < done && len(p.NotFound) > 0 {
+			s.State = ui.StepWarned
+		}
+		if i > done {
 			s.Actions = nil
 		}
 		if i == done && p.Problem != "" {
@@ -289,6 +297,8 @@ func newReadStep(p progress, now time.Time) StepVM {
 		s.Texts = []string{copy.RecoveryReadFrom(p.Read.Tape+" · "+p.Read.Name, format.Date(p.Read.At, now), copy.RecoveryContents(
 			format.CountOf(p.Read.Tapes, "tape", "tapes"), files(p.Read.Files), format.CountOf(p.Read.Collections, "collection", "collections"),
 		), format.Duration(p.Read.Took))}
+	case len(p.Tapes) > 0:
+		s.Texts = []string{copy.RecoveryFromLists(format.CountOf(len(p.Tapes), "tape", "tapes"))}
 	case p.Job != nil:
 		p.work(&s)
 	case p.readable():
@@ -299,10 +309,24 @@ func newReadStep(p progress, now time.Time) StepVM {
 	return s
 }
 
-func newNewerStep(p progress, now time.Time) StepVM {
-	s := StepVM{}
-	if p.Read == nil {
+func newNewerStep(p progress, now time.Time) (s StepVM) {
+	if p.Read == nil && len(p.Tapes) == 0 {
 		s.Texts = []string{copy.RecoveryNewerTodo}
+		return s
+	}
+	if len(p.with(app.RecoveredWanted)) == 0 {
+		// A tape of which the catalog does not know can still come.
+		defer func() {
+			switch {
+			case p.Job != nil:
+				p.work(&s)
+			case p.readable():
+				s.Texts, s.Actions = append(s.Texts, copy.RecoveryUnknown(cmp.Or(p.Found.Tape, copy.RecoveryUnnamed))), []ui.Action{read(copy.RecoveryReadButton, "")}
+			}
+		}()
+	}
+	if p.Read == nil { // nothing is asked for then, because no tape knows about the others
+		s.Texts = []string{copy.RecoveryNewerAll}
 		return s
 	}
 	missing := append(p.with(app.RecoveredSkipped), p.with(app.RecoveredDamaged)...)
@@ -340,13 +364,97 @@ func newNewerStep(p progress, now time.Time) StepVM {
 	return s
 }
 
-func newCheckStep(current bool) StepVM {
-	s := StepVM{Texts: []string{copy.RecoveryCheckNote, copy.RecoveryCheckAgain}}
-	if current {
-		s.Links = []ui.Link{
-			{Label: copy.RecoveryCheckDrive, Href: routes.SettingsDrives()}, {Label: copy.RecoveryCheckNotify, Href: routes.SettingsNotify()},
-			{Label: copy.RecoveryCheckTokens, Href: routes.SettingsAccess()},
+// shownFolders is how many folders a text names.
+const shownFolders = 5
+
+func newMatchStep(p progress) StepVM {
+	s := StepVM{Texts: []string{copy.RecoveryMatchNote}}
+	compare := func(label string) []ui.Action {
+		return []ui.Action{{Label: label, URL: routes.Scan(), Target: "#" + stepsID, Size: ui.Size44}}
+	}
+	switch p.Match {
+	case app.MatchRunning:
+		s.Texts = []string{copy.RecoveryMatching}
+		if found := p.Scan.Found.Files; found > 0 {
+			of := ""
+			if p.Scan.Expected > found {
+				of = format.Count(p.Scan.Expected)
+			}
+			s.Texts = append(s.Texts, copy.RecoveryCompared(files(found), of))
 		}
+	case app.MatchStopped:
+		s.Texts, s.Actions = []string{copy.RecoveryStopped}, compare(copy.RecoveryCompare)
+	case app.MatchDone:
+		s.Texts = []string{copy.RecoveryMatched(files(p.Matched.Files), format.Bytes(p.Matched.Bytes)), copy.RecoveryNoWaiting}
+		if w := p.Waiting; w.Files > 0 {
+			s.Texts[1] = copy.RecoveryWaiting(files(w.Files), format.Bytes(w.Bytes))
+		}
+		if n := len(p.NotFound); n > 0 {
+			names := slices.Clone(p.NotFound[:min(n, shownFolders)])
+			if n > shownFolders {
+				names = append(names, copy.RecoveryMoreFolders(format.Count(n-shownFolders)))
+			}
+			s.Texts = append(s.Texts, copy.RecoveryNotFound(copy.And(names...), n > 1))
+			s.Links = append(s.Links, ui.Link{Label: copy.RecoverySeeProblems, Href: routes.Problems()})
+			s.Actions = compare(copy.RecoveryCompareMore)
+		}
+		if len(p.NoFolder) > 0 {
+			var names []string
+			for _, c := range p.NoFolder {
+				names = append(names, c.Name)
+				s.Links = append(s.Links, ui.Link{Label: copy.RecoveryFoldersOf + " " + c.Name, Href: routes.CollectionSettings(c.ID)})
+			}
+			s.Texts = append(s.Texts, copy.RecoveryNoFolder(copy.And(names...)))
+		}
+	}
+	return s
+}
+
+// newCheckStep lists what no tape has, as soon as the user can set it: before that, another
+// tape can still bring another catalog.
+func newCheckStep(p progress, now time.Time) StepVM {
+	s := StepVM{Texts: []string{copy.RecoveryCheckNote, copy.RecoveryCheckAgain}}
+	if !p.Ready {
+		return s
+	}
+	s.Texts = s.Texts[:1]
+	add := func(v SettingVM) { s.Settings = append(s.Settings, v) }
+
+	drive := SettingVM{copy.RecoverySetDrive, copy.RecoverySetNoDrive, copy.RecoverySetMissing, ui.Warn, ui.Link{Label: copy.RecoverySetDriveLink, Href: routes.SettingsDrives()}}
+	if len(p.Again.Writers) > 0 {
+		var names []string
+		for _, d := range p.Again.Writers {
+			names = append(names, strings.TrimSpace(d.Vendor+" "+d.Model))
+		}
+		drive.Text, drive.Pill, drive.Tone = copy.RecoverySetWriter(copy.And(names...), len(names) == 1), copy.RecoverySetOK, ui.Ok
+	}
+	add(drive)
+
+	messages := SettingVM{copy.RecoverySetNotify, copy.RecoverySetNoNotify, copy.RecoverySetMissing, ui.Warn, ui.Link{Label: copy.RecoverySetNotify, Href: routes.SettingsNotify()}}
+	if len(p.Again.Messages) > 0 {
+		var names []string
+		for _, m := range p.Again.Messages {
+			names = append(names, copy.JobsNotifyChannel(string(m.Channel)))
+		}
+		messages.Text, messages.Pill, messages.Tone = copy.RecoverySetMessages(copy.And(names...)), copy.RecoverySetOK, ui.Ok
+	}
+	add(messages)
+
+	for _, c := range p.Again.Commands {
+		add(SettingVM{copy.RecoverySetCommand(c.Name), copy.RecoverySetCommandNote, copy.RecoverySetLook, ui.Muted, ui.Link{Label: copy.RecoverySetOpen, Href: routes.CollectionSettings(c.ID)}})
+	}
+
+	tokens := SettingVM{copy.RecoverySetTokens, copy.RecoverySetTokensNote, copy.RecoverySetLook, ui.Muted, ui.Link{Label: copy.RecoverySetTokensLink, Href: routes.SettingsAccess()}}
+	if n := p.Again.Tokens; n > 0 {
+		tokens.Text, tokens.Pill, tokens.Tone = copy.RecoverySetTokensMade(format.CountOf(n, "token", "tokens")), copy.RecoverySetOK, ui.Ok
+	}
+	add(tokens)
+
+	if len(p.Again.Photos) > 0 {
+		add(SettingVM{Title: copy.RecoverySetPhotos, Text: copy.RecoverySetPhotosNote, Pill: copy.RecoverySetByItself, Tone: ui.Info})
+	}
+	if p.Read != nil {
+		s.After = copy.RecoveryAsOf(format.Date(p.Read.At, now))
 	}
 	return s
 }
@@ -443,8 +551,11 @@ func newDrive(p progress, now time.Time) DriveVM {
 
 func newFinish(p progress) FinishVM {
 	vm := FinishVM{ID: finishID, FreshURL: routes.RecoveryStartFresh(), Target: "#" + finishID, InputID: finishID + "-word"}
-	if left := 4 - p.done(); left > 1 {
-		vm.Left = copy.RecoveryStepsLeft(format.CountOf(left, "step", "steps"))
+	vm.Nothing = !p.Needed
+	if !p.Ready {
+		vm.Left = copy.RecoveryStepsLeft(format.CountOf(4-min(p.done(), 2), "step", "steps"))
+		return vm
 	}
+	vm.Finish = ui.Action{Label: copy.RecoveryFinish, URL: routes.SetupComplete(), Target: vm.Target, Kind: ui.BtnPrimary, Size: ui.Size48}
 	return vm
 }

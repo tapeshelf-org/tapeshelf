@@ -1,10 +1,12 @@
 package api
 
 import (
+	"cmp"
 	"net/http"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 )
 
 // RecoveryState says in JSON how far the recovery of the catalog from the tapes is.
@@ -16,7 +18,15 @@ type RecoveryState struct {
 	Seen    []RecoveredTape `json:"tapes_seen"`
 	Missing []RecoveredTape `json:"tapes_missing"`
 	Job     *Job            `json:"job"`
-	Problem string          `json:"problem"`
+	// Ready means that the catalog of the tapes is in use, so the setup can end.
+	Ready bool `json:"ready"`
+	// Match is how far the comparison with the NAS is. Matched, Waiting and NotFound are of use
+	// when it is done.
+	Match    app.MatchState `json:"match"`
+	Matched  catalog.Amount `json:"matched"`
+	Waiting  catalog.Amount `json:"waiting"`
+	NotFound []string       `json:"folders_not_found"`
+	Problem  string         `json:"problem"`
 }
 
 // CatalogCopy is a copy of the catalog on a tape, in JSON.
@@ -48,7 +58,10 @@ type RecoveredTape struct {
 }
 
 func toRecoveryState(r app.CatalogRecovery) RecoveryState {
-	s := RecoveryState{Needed: r.Needed, Problem: r.Problem, Seen: []RecoveredTape{}, Missing: []RecoveredTape{}}
+	s := RecoveryState{
+		Needed: r.Needed, Problem: r.Problem, Seen: []RecoveredTape{}, Missing: []RecoveredTape{},
+		Ready: r.Ready, Match: cmp.Or(r.Match, app.MatchWaits), Matched: r.Matched, Waiting: r.Waiting, NotFound: append([]string{}, r.NotFound...),
+	}
 	if c := r.Read; c != nil {
 		s.Read = &CatalogCopy{Tape: c.Tape, Name: c.Name, WrittenAt: c.At, Tapes: c.Tapes, Files: c.Files, Collections: c.Collections}
 	}

@@ -281,15 +281,21 @@ func newFolderProblem(vm *ProblemVM, p app.Problem, scanned string) {
 	if s.Reason == scan.Missing {
 		vm.Title, vm.Text = copy.ProblemMissing, []string{copy.ProblemMissingText(s.Path, onTape, missing)}
 	}
+	if s.Reason == scan.MostlyGone {
+		vm.Title, vm.Text = copy.ProblemNotFound, []string{s.Message}
+	}
 	if p.Collection != "" {
 		vm.addLink(ui.BtnProps{Label: copy.ProblemShowFiles, Href: routes.CollectionFiles(p.Collection)})
 	}
 	form := vm.ID + "-form"
 	vm.Deletion = &DeletionVM{FormID: form, Path: s.Path, Version: d.Version}
+	ask := copy.ProblemDeletedAsk(s.Path, format.CountOf(d.Files, "file", "files"), missing)
+	if s.Reason == scan.MostlyGone {
+		ask = copy.ProblemNotFoundAsk(s.Path, format.CountOf(d.Files, "file", "files"), missing)
+	}
 	// The last one, because it changes the most.
 	vm.addActions(ui.Action{
-		Label: copy.ProblemDeleted, Of: s.Path, URL: routes.ScanConfirmDeleted(), Key: s.Path, Target: "#" + problemsID, Form: form,
-		Confirm: copy.ProblemDeletedAsk(s.Path, format.CountOf(d.Files, "file", "files"), missing),
+		Label: copy.ProblemDeleted, Of: s.Path, URL: routes.ScanConfirmDeleted(), Key: s.Path, Target: "#" + problemsID, Form: form, Confirm: ask,
 	})
 }
 

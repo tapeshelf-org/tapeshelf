@@ -36,6 +36,8 @@ func TestNewNotQueued(t *testing.T) {
 		{collection.NotQueued{Reason: collection.NotBegun, Waiting: 210e9}, "Films · 210 GB|you start the first job yourself; later ones are added by themselves|ready to start|info||Add to queue"},
 		{collection.NotQueued{Reason: collection.NotSettled, Waiting: 210e9},
 			"Films · 210 GB|only a scan that gets to its end tells new files from files that were moved|waits for a scan|muted||Add to queue"},
+		{collection.NotQueued{Reason: collection.NotSeen, Waiting: 210e9},
+			"Films · 210 GB|the catalog came back from the tapes, and no scan has found the files of this collection since|waits for the NAS|warn||Add to queue"},
 		{collection.NotQueued{Reason: collection.NotBlank, Waiting: 210e9}, "Films · 210 GB|waits until you have a blank tape that isn't planned|needs a blank tape|bad||Add to queue"},
 		{collection.NotQueued{Reason: collection.NotDrivable, Waiting: 210e9}, "Films · 210 GB|no drive here can write a new tape for it|needs a drive|bad||"},
 		{collection.NotQueued{Reason: collection.NotTapeSized, Waiting: 210e9}, "Films · 210 GB|its items don't fit on a tape; a larger item depth makes smaller ones|too large|bad||"},
