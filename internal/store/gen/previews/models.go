@@ -4,6 +4,10 @@
 
 package previews
 
+type Dropped struct {
+	ImageID int64
+}
+
 type EntryImage struct {
 	ID   int64
 	Jpeg []byte
@@ -26,6 +30,13 @@ type Image struct {
 	Jpeg []byte
 }
 
+type OnTape struct {
+	Sha256 []byte
+	Tape   int64
+	Zip    int64
+	Good   int64
+}
+
 type Preview struct {
 	Sha256       []byte
 	CollectionID int64
@@ -35,10 +46,22 @@ type Preview struct {
 	Failure      *string
 	ImageID      *int64
 	Bytes        int64
+	LoadedAt     *int64
 }
 
 type SchemaMigration struct {
 	Name      string
 	Checksum  string
 	AppliedAt int64
+}
+
+type Tape struct {
+	ID           int64
+	Uuid         string
+	CollectionID int64
+}
+
+type Usage struct {
+	CollectionID int64
+	Bytes        int64
 }

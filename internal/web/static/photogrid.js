@@ -990,8 +990,8 @@
 			for (const [key, state] of loaded) {
 				const b = now.get(key);
 				if (!b) loaded.delete(key);
-				// A preview that was missing can be there now.
-				else if (state.failed || state.counted !== signature(b) || state.items.some((one) => one.preview?.available === "none")) state.stale = true;
+				// A preview that was missing can be there now, also one that a job loads from a tape.
+				else if (state.failed || state.counted !== signature(b) || state.items.some(({ preview: p }) => p?.available === "none" || (p?.available === "on_tape" && b.previews === "local"))) state.stale = true;
 				state.failed = false;
 			}
 			const changed = new Set([...before.keys()].filter((key) => !now.has(key) || signature(now.get(key)) !== before.get(key)));

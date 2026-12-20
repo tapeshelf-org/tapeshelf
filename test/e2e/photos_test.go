@@ -4,9 +4,12 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"image"
+	"image/jpeg"
 	"io"
 	"maps"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -26,7 +29,14 @@ type camera struct{ damaged string }
 
 const latitude = 49.123456
 
-func thumbnail(of string) string { return "\xff\xd8 the preview of " + of + " \xff\xd9" }
+// thumbnail is the preview of a photo: a small picture, with the name in a comment.
+func thumbnail(of string) string {
+	var out bytes.Buffer
+	if err := jpeg.Encode(&out, image.NewGray(image.Rect(0, 0, 256, 170)), nil); err != nil {
+		panic(err)
+	}
+	return "\xff\xd8\xff\xfe\x00" + string(rune(len(of)+2)) + of + out.String()[2:]
+}
 
 func (c camera) Make(ctx context.Context, f preview.File, w preview.Want) (result preview.Result, err error) {
 	select {
@@ -90,6 +100,115 @@ func TestPreviewsOnTheTape(t *testing.T) {
 				t.Errorf("the tape with games has %s", f.Path)
 			}
 		}
+	})
+}
+
+// Previews that only a tape has come back as they were. Meanwhile nothing happens to the
+// catalog and to the tape, and the preview of a photo that is on no tape stays.
+func TestPruneAndLoadPreviews(t *testing.T) {
+	play(t, setup{maker: camera{damaged: "DSC_0003.NEF"}}, func(t *testing.T, s *scenario) {
+		s.nas.photos("photos", 2)
+		photos := s.collect("Photos", collection.Photos, "photos")
+		s.scan()
+		tp := s.blank()
+		s.insert(tp)
+		s.wait(s.archive(photos), "done")
+		s.nas.write("photos/2024/new.jpg", noise("new", 50_000))
+		s.scan()
+		address := "/api/v1/collections/" + photos
+
+		type one struct {
+			File    struct{ Path string }
+			Preview struct{ Available, URL string }
+		}
+		list := func() []one {
+			t.Helper()
+			return get[struct{ Items []one }](s, address+"/photos?limit=200").Items
+		}
+		// where counts the previews by where they are.
+		where := func() map[string]int {
+			t.Helper()
+			n := map[string]int{}
+			for _, p := range list() {
+				n[p.Preview.Available]++
+			}
+			return n
+		}
+		// previews returns those that are here. Nothing may delete them meanwhile.
+		previews := func() map[string]string {
+			t.Helper()
+			pictures := map[string]string{}
+			for _, p := range list() {
+				if p.Preview.URL != "" {
+					picture, err := s.process.request("GET", p.Preview.URL, nil)
+					s.must(err)
+					pictures[filepath.Base(p.File.Path)] = string(picture)
+				}
+			}
+			return pictures
+		}
+		// becomes waits for the events of the previews, as the page Photos does.
+		becomes := func(want map[string]int) {
+			t.Helper()
+			if err := s.watch(address, []string{"previews.progress"}, func([]byte) (bool, error) {
+				return maps.Equal(where(), want), nil
+			}); err != nil {
+				t.Fatalf("the previews are %v, want %v: %v", where(), want, err)
+			}
+		}
+		content := func() map[string]string {
+			files, err := tp.Files()
+			s.must(err)
+			all := map[string]string{}
+			for _, f := range files {
+				content, err := tp.ReadFile(f.Path)
+				s.must(err)
+				all[f.Path] = string(content)
+			}
+			return all
+		}
+
+		becomes(map[string]int{"local": 16, "none": 1})
+		pictures := previews()
+		onTape, inCatalog := content(), s.files(photos)
+		unchanged := func() {
+			t.Helper()
+			if !maps.Equal(content(), onTape) {
+				t.Error("the tape is another one")
+			}
+			if !reflect.DeepEqual(s.files(photos), inCatalog) {
+				t.Error("the catalog is another one")
+			}
+		}
+
+		pruned := map[string]int{"local": 1, "on_tape": 15, "none": 1}
+		send[struct{}](s, "PATCH", address, object{"version": s.collection(photos).Version, "photos": object{"keep_local": "none"}})
+		becomes(pruned)
+		if left := previews(); left["new.jpg"] != thumbnail("new.jpg") {
+			t.Errorf("the preview that no tape has is %q", left)
+		}
+		unchanged()
+
+		load := func() {
+			t.Helper()
+			id := send[struct{ ID int64 }](s, "POST", address+"/previews/load", object{"tape": "T001"}).ID
+			s.wait(id, "done")
+			s.wantLog(id, "15 previews")
+			if back := previews(); !maps.Equal(back, pictures) {
+				t.Errorf("%d previews are here, want the same %d as before", len(back), len(pictures))
+			}
+			unchanged()
+		}
+		load()
+
+		// Whatever the collection keeps, they are still there after the next scan, until
+		// somebody deletes them.
+		s.scan()
+		becomes(map[string]int{"local": 16, "none": 1})
+		send[struct{}](s, "DELETE", address+"/previews", nil)
+		becomes(pruned)
+		unchanged()
+		load()
 	})
 }
 

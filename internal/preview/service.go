@@ -1,12 +1,14 @@
 package preview
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -14,6 +16,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
@@ -58,6 +61,8 @@ type Config struct {
 	Busy func(ctx context.Context, except int64) (int64, error)
 	// Quiet says whether the scanner needs no disk.
 	Quiet func() bool
+	// Tapes returns all tapes of the library.
+	Tapes func(context.Context) ([]library.Tape, error)
 }
 
 // State says what the Service does.
@@ -76,11 +81,10 @@ type Status struct {
 	Files, Done int64
 	// WaitsForJob is the number of the job that has to end before it goes on, or 0.
 	WaitsForJob int64
-
-	bytes map[int64]int64 // of the previews, by collection
 }
 
-// Service makes the previews in the background. It is safe for concurrent use.
+// Service makes the previews in the background, and deletes those that a collection does not
+// keep. It is safe for concurrent use.
 type Service struct {
 	Config
 	wake chan struct{}
@@ -120,7 +124,14 @@ func (s *Service) Usage(ctx context.Context) ([]Usage, error) {
 	if err != nil {
 		return nil, err
 	}
-	bytes := s.Status().bytes
+	rows, err := s.Previews.Read().ListPreviewUsage(ctx)
+	if err != nil {
+		return nil, err
+	}
+	bytes := make(map[int64]int64, len(rows))
+	for _, r := range rows {
+		bytes[r.CollectionID] = r.Bytes
+	}
 	list := []Usage{}
 	for _, c := range collections {
 		if n := bytes[c.ID]; n > 0 {
@@ -206,9 +217,6 @@ func (s *Service) catchUp(ctx context.Context) error {
 		}
 	}()
 	_, asked = s.hurried()
-	if err := s.count(ctx); err != nil {
-		return err
-	}
 	for {
 		var now hurry
 		now, asked = s.hurried()
@@ -234,8 +242,18 @@ func (s *Service) catchUp(ctx context.Context) error {
 				s.answer(asked)
 			}
 		}
+		tidy := func(made error) error {
+			if made != nil && ctx.Err() != nil {
+				return made
+			}
+			// Nobody has to wait for that.
+			s.answer(asked)
+			return cmp.Or(s.tidy(ctx), made)
+		}
 		if len(w.collections) == 0 {
-			return s.sweep(ctx)
+			if err = tidy(nil); !errors.Is(err, errInterrupted) {
+				return err
+			}
 		}
 		if len(w.todo) > 0 && !began {
 			began = true
@@ -249,7 +267,10 @@ func (s *Service) catchUp(ctx context.Context) error {
 			continue // the scanner may have read more files meanwhile
 		}
 		if len(w.todo) == 0 {
-			return s.sweep(ctx)
+			if err = tidy(nil); !errors.Is(err, errInterrupted) {
+				return err
+			}
+			continue
 		}
 		w.progress = progress
 		err = w.run(ctx)
@@ -259,7 +280,9 @@ func (s *Service) catchUp(ctx context.Context) error {
 			continue
 		}
 		if !errors.Is(err, errInterrupted) {
-			return errors.Join(err, s.sweep(ctx))
+			if err = tidy(err); !errors.Is(err, errInterrupted) {
+				return err
+			}
 		}
 	}
 }
@@ -297,20 +320,6 @@ func (s *Service) wait(ctx context.Context, progress *events.Progress) (waited b
 	}
 }
 
-// count looks up how much room the previews take.
-func (s *Service) count(ctx context.Context) error {
-	rows, err := s.Previews.Read().SumPreviews(ctx)
-	if err != nil {
-		return err
-	}
-	bytes := make(map[int64]int64, len(rows))
-	for _, r := range rows {
-		bytes[r.CollectionID] = r.Bytes
-	}
-	s.update(func(st *Status) { st.bytes = bytes })
-	return nil
-}
-
 // sweep deletes the previews of contents that no collection of the kind Photos has.
 func (s *Service) sweep(ctx context.Context) error {
 	collections, err := s.collections(ctx)
@@ -323,7 +332,6 @@ func (s *Service) sweep(ctx context.Context) error {
 	}
 	var after previews.ListPreviewOwnersRow
 	after.Sha256 = []byte{}
-	deleted := false
 	for {
 		page, err := s.Previews.Read().ListPreviewOwners(ctx, previews.ListPreviewOwnersParams{
 			Sha256: after.Sha256, Collection: after.CollectionID, Count: pageSize,
@@ -349,7 +357,6 @@ func (s *Service) sweep(ctx context.Context) error {
 		if len(page) == 0 {
 			continue
 		}
-		deleted = true
 		if err := s.Previews.WriteTx(ctx, func(q *previews.Queries) error {
 			for _, r := range page {
 				if err := q.DeletePreview(ctx, previews.DeletePreviewParams(r)); err != nil {
@@ -361,12 +368,7 @@ func (s *Service) sweep(ctx context.Context) error {
 			return err
 		}
 	}
-	if deleted {
-		if err := s.count(ctx); err != nil {
-			return err
-		}
-	}
-	return s.Previews.Shrink(ctx)
+	return nil
 }
 
 // todo is a file of which something is missing.
@@ -483,9 +485,27 @@ func (w *work) missing(ctx context.Context, c collection.PhotoCollection, page [
 	if err != nil {
 		return nil, err
 	}
-	current := make(map[catalog.SHA256]bool, len(rows))
+	have := make(map[catalog.SHA256]previews.ListPreviewsRow, len(rows))
 	for _, r := range rows {
-		current[catalog.SHA256(r.Sha256)] = r.Px == int64(c.PreviewPx) && r.Version == Version
+		have[catalog.SHA256(r.Sha256)] = r
+	}
+	current := func(hash catalog.SHA256) bool {
+		r, ok := have[hash]
+		return ok && (r.ImageID != nil || r.Failure != nil) && r.Px == int64(c.PreviewPx) && r.Version == Version
+	}
+	found, err := w.onTapes(ctx, c.ID, slices.DeleteFunc(slices.Clone(hashes), func(hash []byte) bool { return current(catalog.SHA256(hash)) }))
+	if err != nil {
+		return nil, err
+	}
+	unwanted := map[catalog.SHA256]bool{}
+	if len(found) > 0 {
+		list, err := w.unwanted(ctx, c, slices.Collect(maps.Keys(found)))
+		if err != nil {
+			return nil, err
+		}
+		for _, hash := range list {
+			unwanted[hash] = true
+		}
 	}
 	var list []todo
 	for _, f := range page {
@@ -494,7 +514,11 @@ func (w *work) missing(ctx context.Context, c collection.PhotoCollection, page [
 			continue // gone meanwhile
 		}
 		want := Want{GPS: c.SaveGPS, Details: content.Version != Version || c.SaveGPS && !content.WithGPS}
-		if !current[content.SHA256] {
+		// What was deleted here, or goes soon, is loaded from its tape if somebody wants to see
+		// it. Making it again would take the NAS much longer, and it would go again.
+		here := have[content.SHA256].ImageID != nil
+		onlyThere := found[content.SHA256].good && (!here || unwanted[content.SHA256])
+		if !current(content.SHA256) && !onlyThere {
 			want.Px = c.PreviewPx
 		}
 		if want.Px != 0 || want.Details {
@@ -788,7 +812,7 @@ func (w *work) store(ctx context.Context) error {
 		return nil
 	})
 	w.update(func(*Status) { w.left = max(w.left-int64(len(done)), 0) })
-	return errors.Join(err, w.count(ctx))
+	return err
 }
 
 // placeOf returns where a path is. The storage folder itself is the first place.

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -9,8 +10,10 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview/loading"
 )
 
 // What the page Photos shows about a collection of the kind Photos.
@@ -176,6 +179,55 @@ func (a *App) Preview(ctx context.Context, file int64, pixels int) (PreviewImage
 		return PreviewImage{}, noPreview("on_tape", "The preview of this file is only on a tape.")
 	}
 	return PreviewImage{}, noPreview("not_made", "There is no preview of this file yet.")
+}
+
+// LoadPreviews adds a job that loads the previews of a collection that are missing here
+// from one of its tapes.
+func (a *App) LoadPreviews(ctx context.Context, id, tape string) (*job.Job, error) {
+	if a.previews == nil {
+		return nil, noPreviews()
+	}
+	spec, err := loading.Spec(id, tape)
+	if err != nil {
+		return nil, err
+	}
+	return a.QueueJob(ctx, spec)
+}
+
+// DeletePreviews deletes the previews of a collection here, as far as a tape has them. The
+// others stay, because nobody could load them back. Nothing else changes, neither in the
+// catalog nor on the tapes.
+func (a *App) DeletePreviews(ctx context.Context, id string) error {
+	if a.previews == nil {
+		return noPreviews()
+	}
+	c, err := a.collections.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	if c.Kind != collection.Photos {
+		return fault.New(fault.NotFound, "%s is not a collection of photos.", c.Name)
+	}
+	if number, err := loading.Unfinished(ctx, a.store, c.ID); err != nil || number != 0 {
+		return cmp.Or(err, error(fault.New(fault.Conflict, "Job #%d loads previews of this collection. Cancel it first.", number)))
+	}
+	row, err := a.previews.Row(ctx, c.ID)
+	if err != nil {
+		return err
+	}
+	deleted, err := a.previews.Delete(ctx, row)
+	if err != nil || deleted > 0 {
+		return err
+	}
+	usage, err := a.previews.Usage(ctx)
+	if slices.ContainsFunc(usage, func(u preview.Usage) bool { return u.Collection == c.ID }) {
+		return fault.New(fault.Conflict, "No tape that tapeshelf can rely on has these previews, so they all stay.")
+	}
+	return err
+}
+
+func noPreviews() error {
+	return fault.New(fault.Conflict, "This tapeshelf makes no previews.")
 }
 
 // noPreview says in the details why, for programs.

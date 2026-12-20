@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -9,14 +10,18 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview/loading"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen/previews"
@@ -27,17 +32,25 @@ import (
 type gallery struct {
 	*seed
 	previews *store.Previews
+	service  *preview.Service
 }
 
 func withGallery(t *testing.T, test func(g *gallery)) {
-	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
+	// The tests of the package loading have the real job. Its title here are its parameters.
+	load := &jobtest.Kind{OnDescribe: func(params json.RawMessage) (job.Description, error) {
+		return job.Description{Title: string(params), Collection: "photos", Tapes: []string{"T001"}, Access: job.ReadTape, Steps: []string{job.StepRead}}, nil
+	}, OnStep: func(_ context.Context, run *job.Run) (job.Outcome, error) {
+		return job.WaitFor(job.Wait{Reason: job.ReasonTape, Tape: "T001"}), nil
+	}}
+	withWorkshop(t, map[string]*jobtest.Kind{loading.Name: load}, func(t *testing.T, w *workshop) {
 		g := &gallery{seed: &seed{workshop: w, catalog: catalog.New(w.store), files: map[string]int64{}}}
 		var err, replaced error
 		g.previews, replaced, err = store.OpenPreviews(t.Context(), t.TempDir())
 		w.must(replaced)
 		w.must(err)
 		defer g.previews.Close()
-		w.app.UsePreviews(preview.NewService(preview.Config{Log: slog.New(slog.DiscardHandler), Bus: w.bus, Store: w.store, Catalog: g.catalog, Previews: g.previews}))
+		g.service = preview.NewService(preview.Config{Log: slog.New(slog.DiscardHandler), Bus: w.bus, Store: w.store, Catalog: g.catalog, Previews: g.previews, Tapes: w.library.Tapes})
+		w.app.UsePreviews(g.service)
 		w.must(os.MkdirAll(filepath.Join(w.storage, "photos"), 0o755))
 		if rec := w.call("POST", "/api/v1/collections", fmt.Sprintf(`{"name":"Photos","kind":"photos","copies":1,"folders":[{"path":%q}],"photos":{"preview_px":160,"keep_local":"all","save_gps":true}}`, w.storage+"/photos")); rec.Code != 201 {
 			t.Fatal(rec.Body)
@@ -233,6 +246,8 @@ func TestPreviews(t *testing.T) {
 		g.made("one", "<html><script>", "", 5)
 		g.made("broken", "", "no image: exiftool wrote /secret", 5)
 		g.made("old", "", "", 5)
+		g.addTape(1, library.Target{Collection: "photos", Copy: 1}, tape.VolumeInfo{UUID: "u1"})
+		g.must(g.service.OnTape(g.t.Context(), "photos", "u1", 1, []catalog.SHA256{*catalogtest.Hash("old"), *catalogtest.Hash("one")}))
 		g.made("again", "from before", "", 5)
 		g.made("again", "", "now it is broken", 6)
 
@@ -305,5 +320,53 @@ func TestPreviews(t *testing.T) {
 		for _, px := range []string{"", "0", "100", "big"} {
 			g.wantError(400, "bad_request", "GET", address("a.jpg")+"?px="+px, "")
 		}
+	})
+}
+
+func TestLoadAndDeletePreviews(t *testing.T) {
+	withGallery(t, func(g *gallery) {
+		const address, load = "/api/v1/collections/photos/previews", "/api/v1/collections/photos/previews/load"
+		g.scan("photos/a.jpg=one", "photos/b.jpg=two")
+		g.call("POST", "/api/v1/collections", fmt.Sprintf(`{"name":"PS5","kind":"archive","folders":[{"path":%q}]}`, g.storage+"/games"))
+		g.want(204, "", "DELETE", address, "")
+
+		g.made("one", "a picture", "", 5)
+		g.made("two", "another", "", 5)
+		g.wantError(409, "conflict", "DELETE", address, "")
+		g.addTape(1, library.Target{Collection: "photos", Copy: 1}, tape.VolumeInfo{UUID: "u1"})
+		g.must(g.service.OnTape(g.t.Context(), "photos", "u1", 1, []catalog.SHA256{*catalogtest.Hash("one")}))
+
+		j := g.job("POST", load, `{"tape":"T001"}`)
+		if j.Kind != "load_previews" || j.Title != `{"collection":"photos","tape":"T001"}` {
+			t.Errorf("the job is %+v", j)
+		}
+		// Two things that would undo each other do not happen at once.
+		rec := g.call("DELETE", address, "")
+		if want := fmt.Sprintf("Job #%d loads previews of this collection. Cancel it first.", j.ID); rec.Code != 409 || !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("%d %s, want %q", rec.Code, rec.Body, want)
+		}
+		g.job("POST", jobURL(j.ID, "/cancel"), "")
+
+		g.want(204, "", "DELETE", address, "")
+		available := func() string {
+			var page struct{ Items []Photo }
+			g.must(json.Unmarshal(g.call("GET", "/api/v1/collections/photos/photos", "").Body.Bytes(), &page))
+			var all []string
+			for _, p := range page.Items {
+				all = append(all, filepath.Base(p.File.Path)+" "+string(p.Preview.Available))
+			}
+			slices.Sort(all)
+			return strings.Join(all, ", ")
+		}
+		if got := available(); got != "a.jpg on_tape, b.jpg local" {
+			t.Errorf("after deleting, there are %s", got)
+		}
+		// Nothing is left that can go, but something is here.
+		g.wantError(409, "conflict", "DELETE", address, "")
+
+		for _, other := range []string{"nothing", "ps5"} {
+			g.wantError(404, "not_found", "DELETE", strings.Replace(address, "/photos", "/"+other, 1), "")
+		}
+		g.wantError(400, "bad_request", "POST", load, `{"tapes":["T001"]}`)
 	})
 }

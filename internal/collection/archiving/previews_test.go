@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 )
@@ -22,6 +23,9 @@ type makers struct {
 	waits   []int64
 	asked   []string // the collections
 }
+
+// The tests of internal/preview/loading see what is recorded, with the real service.
+func (m *makers) OnTape(context.Context, string, string, int64, []catalog.SHA256) error { return nil }
 
 func (m *makers) set(missing int64, working bool) {
 	m.mu.Lock()

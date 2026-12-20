@@ -364,7 +364,7 @@ func TestPhotosAndEntriesAreApart(t *testing.T) {
 		// The photos go, and every preview that no file needs.
 		must(t, r.collections.Delete(ctx, "photos"))
 		settle()
-		rows, err := r.previews.Read().SumPreviews(ctx)
+		rows, err := r.previews.Read().ListPreviewUsage(ctx)
 		must(t, err)
 		n, _, err := e.Usage(ctx, c.Row)
 		must(t, err)

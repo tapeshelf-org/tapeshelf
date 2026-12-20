@@ -19,6 +19,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/media"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 )
@@ -532,3 +533,9 @@ func mix(a, b color.RGBA, share float64) color.RGBA {
 	of := func(a, b uint8) uint8 { return uint8(float64(a) + (float64(b)-float64(a))*share) }
 	return rgb(of(a.R, b.R), of(a.G, b.G), of(a.B, b.B))
 }
+
+// LoadPreviews is an action.
+func (a *App) LoadPreviews(context.Context, string, string) (*job.Job, error) { return nil, Refused() }
+
+// DeletePreviews is an action.
+func (a *App) DeletePreviews(context.Context, string) error { return Refused() }

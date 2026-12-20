@@ -773,6 +773,60 @@ paths:
           description: The client has this picture already.
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/collections/{id}/previews/load:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string }, example: photos }
+    post:
+      operationId: loadPreviews
+      security: [{ token: [queue] }]
+      summary: Adds a job that loads previews from a tape.
+      description: |
+        This is `POST /jobs` with the kind `load_previews`. The job reads the previews that the
+        tape has and that are not in tapeshelf, and writes nothing to the tape. They stay for 30
+        days at least, also if the collection keeps fewer.
+
+        The answer is `conflict` if all previews of the tape are here already, if a job loads
+        them already, and if the tape is lost or was replaced. `not_found` is for a collection
+        of another kind, and for a tape that does not exist.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tape]
+              properties:
+                tape: { type: string, description: The number of a tape of this collection. }
+            example: { tape: T003 }
+      responses:
+        "202":
+          description: The new job.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/collections/{id}/previews:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string }, example: photos }
+    delete:
+      operationId: deletePreviews
+      security: [{ token: [manage] }]
+      summary: Deletes the previews of a collection from tapeshelf.
+      description: |
+        The photos, the catalog and the tapes stay as they are. A preview that is on no tape
+        stays too: a tape counts if tapeshelf has read the preview back there, and if the tape
+        is not lost and nobody doubts it. The disk gets the room back some moments later.
+
+        The answer is `conflict` if no preview can go, and while a job loads previews of the
+        collection. Without any preview here, there is nothing to do, and the answer is 204.
+      responses:
+        "204":
+          description: The previews are gone.
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/search:
     get:
       operationId: search
@@ -1596,7 +1650,8 @@ paths:
               properties:
                 kind: { $ref: "#/components/schemas/JobKind" }
                 drive: { type: string, description: "For `drive_test` and `clean`: the serial number of the drive." }
-                collection: { type: string, description: "For `write`: the id of the collection." }
+                collection: { type: string, description: "For `write` and `load_previews`: the id of the collection." }
+                tape: { type: string, description: "For `load_previews`: the number of the tape." }
                 force: { type: boolean, description: "For `write`: begin a volume however little waits." }
                 files:
                   type: array

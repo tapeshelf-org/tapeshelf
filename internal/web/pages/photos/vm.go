@@ -102,12 +102,8 @@ func newPage(d data, q url.Values, now time.Time) PageVM {
 		Grid:     GridVM{MonthsURL: routes.PhotosMonths(c.ID), PhotosURL: routes.PhotosFiles(c.ID)},
 		Previews: newPreviews(d),
 	}
-	keep := "all"
-	if c.Settings.Photos != nil {
-		keep = c.Settings.Photos.KeepLocal
-	}
 	vm.Grid.Data.Tapes = []GridTape{}
-	vm.Grid.Data.Texts = GridTexts{OnTape: copy.PhotosOnTape(keep), Waits: waitsFor(c)}
+	vm.Grid.Data.Texts = GridTexts{OnTape: copy.PhotosOnTape, Waits: waitsFor(c)}
 	if len(c.Folders) == 1 {
 		vm.Grid.Data.Root = strings.TrimSuffix(c.Folders[0].Path, "/") + "/"
 	}

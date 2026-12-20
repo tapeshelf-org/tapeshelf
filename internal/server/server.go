@@ -35,6 +35,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify/notices"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview/loading"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/schedule"
@@ -141,8 +142,10 @@ func Run(ctx context.Context, o Options) error {
 			Workers: cfg.PreviewWorkers.Value,
 			Busy:    func(ctx context.Context, except int64) (int64, error) { return a.OtherJobWithFiles(ctx, except) },
 			Quiet:   func() bool { return scanner.Quiet() },
+			Tapes:   tapes.Tapes,
 		})
 		photos.Previews, previews = pictures, pictures
+		jobs.Register(loading.Name, loading.New(loading.Config{Log: log, Bus: bus, Collections: collections, Library: tapes, Previews: pictures, Room: o.Previews.Store.Room}))
 	}
 	if o.Previews != nil && o.Previews.MakeEntry != nil {
 		entryPictures = &describing.Pictures{Store: &preview.Entries{Store: o.Previews.Store}, Check: o.Previews.CheckEntries, Make: o.Previews.MakeEntry}

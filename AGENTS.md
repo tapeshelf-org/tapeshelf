@@ -215,6 +215,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/library/checking` | the job kind `check`, which reads a whole tape and compares it with the catalog. Its package comment has what is compared and what is stored. See "Check tapes" |
 | `internal/library` | the tapes: numbers and barcodes, states, the volumes of a collection and their copies; places, trips, and what has every copy in one place. See "Tape registry" and "Places and trips" |
 | `internal/preview` | previews and details of the photos and videos in Photos collections, through `exiftool`, `vipsthumbnail` and `ffmpeg`; `previewtest/` makes small photos for tests, and programs that misbehave. `entries.go` makes and keeps the pictures of the entries of summaries. See "Previews" and "Summaries" |
+| `internal/preview/loading` | the job kind `load_previews`, which brings previews back from a tape. Its package comment says what it reads, and what a damaged file costs |
 | `internal/setup` | what the setup and the first day have to remember: whether the setup has ended, the list of what is left to do, and whether a test message got through. `StepOf` says where it goes on, from what the user has done. `setuptest` ends it for tests |
 | `internal/slug` | makes the ids of collections and places from their names |
 | `internal/scan` | compares the storage folder with the catalog, every night and on request, and reads new files in between. Its package comment says when a file counts as gone and what uses the disk. See "Scans" |
@@ -609,6 +610,8 @@ The reasons for the connection settings are in `openPool` in `internal/store/sto
 
 - It has nothing that cannot be made or loaded again, except the picture of an entry that only a tape still has. So it is in no backup, a commit is not synced to disk, and a damaged file is replaced. Whoever deletes what something was made from calls `Sync` first.
 - `entry_pictures` and `entry_images` are only for the pictures of entries. The same bytes can be a photo too, and then they are there twice, so nobody can delete what the other one needs.
+- **Never delete a picture from `images` yourself.** Set `previews.image_id` to NULL or replace it: triggers then note the picture in `dropped` and keep the sums in `usage` right. `Previews.Clean` deletes what is noted and gives the room back to the disk, in steps, because SQLite writes every page of a picture that it deletes.
+- Measured on an Apple M-series computer: 300,000 previews of 2 kB go in 3.4 s, and others wait for 53 ms at most. The 1,576 steps of `Clean` take 4.9 s more, and the file shrinks from 617 to 49 MB. 60,000 of 12 kB go in 0.4 s; `Clean` takes 3.6 s, from 696 to 22 MB. One step takes 0.2 s, at most 0.6 s. Deleting the pictures at once held others up for 1.2 s.
 - It knows a photo by its SHA-256 and the id of the collection, and the catalog does not know it at all. No transaction covers both. What the catalog does not have any more is deleted from it after the next scan.
 
 ### Add a migration
@@ -906,6 +909,9 @@ err = folder.Check(ctx)
 - **The disk belongs to others.** The service asks `App.OtherJobWithFiles`, `Scanner.Quiet` and `Folders.Measuring` every two seconds, like the scanner.
 - **A write job waits for the previews of its collection** before it mounts the tape: `waitForPreviews` in `internal/collection/archiving` calls `Service.Hurry` and looks at `Service.Left`. Meanwhile that job does not count as one that needs the disk. It must never wait for what cannot come, nor longer than `previewsTake`.
 - **If previews or details are made in another way, raise `preview.Version`.** Then everything is made again.
+- **What may go is decided in `keep.go` and nowhere else.** A preview goes only if `on_tapes` has it as good, on a tape that counts and that nobody doubts. The archiving job writes that after it has read its zip files back (`Folder.CheckNew`), and the job in `internal/preview/loading` for each zip file that it has read as a whole. Whoever reads or writes previews on a tape in another way calls `Service.OnTape` and `Service.Damaged` too.
+- **What only a tape has is not missing.** `Service.missing` leaves it out, so the service does not make it again and no job waits for it. Pages and API get `on_tape` from `Service.Known`.
+- **Nothing is deleted while somebody else needs the disk.** `tidy` asks `mayGoOn` before every page, and goes on later.
 - `GET /api/v1/catalog` has the progress, and `events.PreviewsProgress` says when it changes. Demo mode runs without this service, and `test/e2e` too, unless the scenario has a `maker`: `Options.Previews` is nil.
 - `Service.Known` and `Service.Picture` are what the pages and the API ask. The tag of a picture is another one for another picture, so a browser can keep it for ever.
 - Tests call `previewtest.Need(t)` before they use the real programs, so a missing one fails with a sentence that says how to install it. `previewtest.Script` writes a program that crashes, hangs or prints garbage.

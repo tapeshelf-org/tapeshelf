@@ -408,7 +408,7 @@ func TestPhotoGridChanges(t *testing.T) {
 				counted++;
 				return [...buckets].sort(([a], [b]) => b.slice(0, 7).localeCompare(a.slice(0, 7)) || a.localeCompare(b)).map(([key, {version, items}]) => {
 					const [month, tape] = key.split("/");
-					return {month, tape, version, files: items.length, size_bytes: items.length * 10, gone_files: 0, previews: "none"};
+					return {month, tape, version, files: items.length, size_bytes: items.length * 10, gone_files: 0, previews: window.state ?? "none"};
 				});
 			},
 			photos: async ({month, tape, cursor, limit}) => {
@@ -479,6 +479,13 @@ func TestPhotoGridChanges(t *testing.T) {
 	// A job writes half of July. The selected photo is now on a tape.
 	p.run(`const all = buckets.get("2020-07/").items; change("2020-07/", () => all.slice(0, 20)); change("2020-07/T007", () => all.slice(20)); grid.refresh()`)
 	p.waitUntil("the selection names the tape", `count() === "1 selected" && document.querySelector("[data-photogrid-facts]").textContent.includes("T007")`)
+
+	// A job loads the previews of a month that had some here already, so nothing that is
+	// counted changes.
+	p.run(`window.state = "local"; change("2021-02/T007", () => many(2, "loaded").map((one) => ({...one, preview: {available: "on_tape"}}))); grid.refresh(); scrollTo(0, 0)`)
+	p.waitUntil("the month is there without pictures", `names("February 2021").length === 2 && !photosOf("February 2021")[0].querySelector("img")`)
+	p.run(`for (const one of buckets.get("2021-02/T007").items) one.preview = {available: "local", url: "` + pixel + `"}; grid.refresh()`)
+	p.waitUntil("the pictures are there", `photosOf("February 2021")[1]?.querySelector("img")`)
 
 	p.run(`buckets.clear(); grid.refresh()`)
 	p.waitUntil("nothing is left", `!document.querySelector(".photogrid-month") && document.querySelector(".photogrid-message").textContent !== ""`)

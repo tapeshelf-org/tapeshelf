@@ -21,6 +21,56 @@ func (q *Queries) AddPreviewImage(ctx context.Context, jpeg []byte) (int64, erro
 	return id, err
 }
 
+const addPreviewTape = `-- name: AddPreviewTape :one
+INSERT INTO tapes (uuid, collection_id) VALUES (?, ?)
+ON CONFLICT (uuid) DO UPDATE SET collection_id = excluded.collection_id RETURNING id
+`
+
+type AddPreviewTapeParams struct {
+	Uuid         string
+	CollectionID int64
+}
+
+func (q *Queries) AddPreviewTape(ctx context.Context, arg AddPreviewTapeParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, addPreviewTape, arg.Uuid, arg.CollectionID)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const countPreviewsOnTape = `-- name: CountPreviewsOnTape :one
+SELECT count(*) AS files, CAST(coalesce(sum(p.image_id IS NULL), 0) AS INTEGER) AS missing
+FROM tapes t CROSS JOIN on_tapes o ON o.tape = t.id LEFT JOIN previews p ON p.sha256 = o.sha256 AND p.collection_id = t.collection_id
+WHERE t.uuid = ?
+`
+
+type CountPreviewsOnTapeRow struct {
+	Files   int64
+	Missing int64
+}
+
+// How many previews a tape has, and how many of them are not here. It reads all rows, and
+// somebody who asks for it is going to fetch a tape.
+func (q *Queries) CountPreviewsOnTape(ctx context.Context, uuid string) (CountPreviewsOnTapeRow, error) {
+	row := q.db.QueryRowContext(ctx, countPreviewsOnTape, uuid)
+	var i CountPreviewsOnTapeRow
+	err := row.Scan(&i.Files, &i.Missing)
+	return i, err
+}
+
+const deleteDroppedImages = `-- name: DeleteDroppedImages :execrows
+DELETE FROM images WHERE id IN (SELECT image_id FROM dropped ORDER BY image_id LIMIT ?)
+`
+
+// The images come first, and then their notes, in one transaction.
+func (q *Queries) DeleteDroppedImages(ctx context.Context, limit int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteDroppedImages, limit)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deletePreview = `-- name: DeletePreview :exec
 DELETE FROM previews WHERE sha256 = ? AND collection_id = ?
 `
@@ -32,6 +82,38 @@ type DeletePreviewParams struct {
 
 func (q *Queries) DeletePreview(ctx context.Context, arg DeletePreviewParams) error {
 	_, err := q.db.ExecContext(ctx, deletePreview, arg.Sha256, arg.CollectionID)
+	return err
+}
+
+const doubtPreviewsOnTape = `-- name: DoubtPreviewsOnTape :exec
+UPDATE on_tapes SET good = 0 WHERE tape = ?1 AND (zip = ?2 OR ?2 = 0)
+`
+
+type DoubtPreviewsOnTapeParams struct {
+	Tape int64
+	Zip  int64
+}
+
+// zip is 0 for all zip files of the tape. It reads all rows, because it is rare that one is
+// damaged.
+func (q *Queries) DoubtPreviewsOnTape(ctx context.Context, arg DoubtPreviewsOnTapeParams) error {
+	_, err := q.db.ExecContext(ctx, doubtPreviewsOnTape, arg.Tape, arg.Zip)
+	return err
+}
+
+const dropPreviewImage = `-- name: DropPreviewImage :exec
+UPDATE previews SET image_id = NULL, bytes = 0, loaded_at = NULL WHERE sha256 = ? AND collection_id = ?
+`
+
+type DropPreviewImageParams struct {
+	Sha256       []byte
+	CollectionID int64
+}
+
+// The row stays, so that nobody makes the picture again. A trigger notes the picture in
+// dropped, and Previews.Clean deletes it.
+func (q *Queries) DropPreviewImage(ctx context.Context, arg DropPreviewImageParams) error {
+	_, err := q.db.ExecContext(ctx, dropPreviewImage, arg.Sha256, arg.CollectionID)
 	return err
 }
 
@@ -52,6 +134,29 @@ func (q *Queries) FindPreviewImage(ctx context.Context, arg FindPreviewImagePara
 	var jpeg []byte
 	err := row.Scan(&jpeg)
 	return jpeg, err
+}
+
+const findPreviewTape = `-- name: FindPreviewTape :one
+SELECT id FROM tapes WHERE uuid = ?
+`
+
+func (q *Queries) FindPreviewTape(ctx context.Context, uuid string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, findPreviewTape, uuid)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const forgetDroppedImages = `-- name: ForgetDroppedImages :execrows
+DELETE FROM dropped WHERE image_id IN (SELECT image_id FROM dropped ORDER BY image_id LIMIT ?)
+`
+
+func (q *Queries) ForgetDroppedImages(ctx context.Context, limit int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, forgetDroppedImages, limit)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const getPreviewImage = `-- name: GetPreviewImage :one
@@ -111,8 +216,35 @@ func (q *Queries) ListPreviewOwners(ctx context.Context, arg ListPreviewOwnersPa
 	return items, nil
 }
 
+const listPreviewUsage = `-- name: ListPreviewUsage :many
+SELECT collection_id, bytes FROM usage WHERE bytes > 0
+`
+
+func (q *Queries) ListPreviewUsage(ctx context.Context) ([]Usage, error) {
+	rows, err := q.db.QueryContext(ctx, listPreviewUsage)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Usage
+	for rows.Next() {
+		var i Usage
+		if err := rows.Scan(&i.CollectionID, &i.Bytes); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPreviews = `-- name: ListPreviews :many
-SELECT sha256, px, version, made_at, failure, image_id, bytes FROM previews
+SELECT sha256, px, version, made_at, failure, image_id, bytes, loaded_at FROM previews
 WHERE collection_id = ? AND sha256 IN (/*SLICE:hashes*/?)
 `
 
@@ -122,13 +254,14 @@ type ListPreviewsParams struct {
 }
 
 type ListPreviewsRow struct {
-	Sha256  []byte
-	Px      int64
-	Version int64
-	MadeAt  int64
-	Failure *string
-	ImageID *int64
-	Bytes   int64
+	Sha256   []byte
+	Px       int64
+	Version  int64
+	MadeAt   int64
+	Failure  *string
+	ImageID  *int64
+	Bytes    int64
+	LoadedAt *int64
 }
 
 func (q *Queries) ListPreviews(ctx context.Context, arg ListPreviewsParams) ([]ListPreviewsRow, error) {
@@ -159,6 +292,7 @@ func (q *Queries) ListPreviews(ctx context.Context, arg ListPreviewsParams) ([]L
 			&i.Failure,
 			&i.ImageID,
 			&i.Bytes,
+			&i.LoadedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -173,11 +307,138 @@ func (q *Queries) ListPreviews(ctx context.Context, arg ListPreviewsParams) ([]L
 	return items, nil
 }
 
+const listPreviewsOnTapes = `-- name: ListPreviewsOnTapes :many
+SELECT o.sha256, o.good, t.uuid FROM on_tapes o CROSS JOIN tapes t ON t.id = o.tape
+WHERE t.collection_id = ?1 AND o.sha256 IN (/*SLICE:hashes*/?)
+`
+
+type ListPreviewsOnTapesParams struct {
+	Collection int64
+	Hashes     [][]byte
+}
+
+type ListPreviewsOnTapesRow struct {
+	Sha256 []byte
+	Good   int64
+	Uuid   string
+}
+
+func (q *Queries) ListPreviewsOnTapes(ctx context.Context, arg ListPreviewsOnTapesParams) ([]ListPreviewsOnTapesRow, error) {
+	query := listPreviewsOnTapes
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.Collection)
+	if len(arg.Hashes) > 0 {
+		for _, v := range arg.Hashes {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:hashes*/?", strings.Repeat(",?", len(arg.Hashes))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:hashes*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPreviewsOnTapesRow
+	for rows.Next() {
+		var i ListPreviewsOnTapesRow
+		if err := rows.Scan(&i.Sha256, &i.Good, &i.Uuid); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPreviewsOnTapesToo = `-- name: ListPreviewsOnTapesToo :many
+SELECT p.sha256 FROM previews p
+WHERE p.sha256 > ?1 AND p.collection_id = ?2 AND p.image_id IS NOT NULL
+    AND coalesce(p.loaded_at, 0) <= CAST(?3 AS INTEGER)
+    AND EXISTS (SELECT 1 FROM on_tapes o WHERE o.sha256 = p.sha256 AND o.good = 1)
+ORDER BY p.sha256 LIMIT ?4
+`
+
+type ListPreviewsOnTapesTooParams struct {
+	After       []byte
+	Collection  int64
+	LoadedUntil int64
+	Count       int64
+}
+
+// The contents whose picture is here and on a tape too. Those that were loaded after a time
+// are left out. It goes on after a content.
+func (q *Queries) ListPreviewsOnTapesToo(ctx context.Context, arg ListPreviewsOnTapesTooParams) ([][]byte, error) {
+	rows, err := q.db.QueryContext(ctx, listPreviewsOnTapesToo,
+		arg.After,
+		arg.Collection,
+		arg.LoadedUntil,
+		arg.Count,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items [][]byte
+	for rows.Next() {
+		var sha256 []byte
+		if err := rows.Scan(&sha256); err != nil {
+			return nil, err
+		}
+		items = append(items, sha256)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const setLoadedPreview = `-- name: SetLoadedPreview :exec
+INSERT INTO previews (sha256, collection_id, px, version, made_at, image_id, bytes, loaded_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?5)
+ON CONFLICT (sha256, collection_id) DO UPDATE SET
+    px = excluded.px, version = excluded.version, made_at = excluded.made_at, failure = NULL,
+    image_id = excluded.image_id, bytes = excluded.bytes, loaded_at = excluded.loaded_at
+`
+
+type SetLoadedPreviewParams struct {
+	Sha256     []byte
+	Collection int64
+	Px         int64
+	Version    int64
+	At         int64
+	Image      *int64
+	Bytes      int64
+}
+
+// A picture from a tape.
+func (q *Queries) SetLoadedPreview(ctx context.Context, arg SetLoadedPreviewParams) error {
+	_, err := q.db.ExecContext(ctx, setLoadedPreview,
+		arg.Sha256,
+		arg.Collection,
+		arg.Px,
+		arg.Version,
+		arg.At,
+		arg.Image,
+		arg.Bytes,
+	)
+	return err
+}
+
 const setPreview = `-- name: SetPreview :exec
 INSERT INTO previews (sha256, collection_id, px, version, made_at, image_id, bytes) VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (sha256, collection_id) DO UPDATE SET
     px = excluded.px, version = excluded.version, made_at = excluded.made_at, failure = NULL,
-    image_id = excluded.image_id, bytes = excluded.bytes
+    image_id = excluded.image_id, bytes = excluded.bytes, loaded_at = NULL
 `
 
 type SetPreviewParams struct {
@@ -231,34 +492,18 @@ func (q *Queries) SetPreviewFailure(ctx context.Context, arg SetPreviewFailurePa
 	return err
 }
 
-const sumPreviews = `-- name: SumPreviews :many
-SELECT collection_id, CAST(sum(bytes) AS INTEGER) AS bytes FROM previews GROUP BY collection_id
+const setPreviewOnTape = `-- name: SetPreviewOnTape :exec
+INSERT INTO on_tapes (sha256, tape, zip, good) VALUES (?, ?, ?, 1)
+ON CONFLICT (sha256, tape) DO UPDATE SET zip = excluded.zip, good = excluded.good
 `
 
-type SumPreviewsRow struct {
-	CollectionID int64
-	Bytes        int64
+type SetPreviewOnTapeParams struct {
+	Sha256 []byte
+	Tape   int64
+	Zip    int64
 }
 
-func (q *Queries) SumPreviews(ctx context.Context) ([]SumPreviewsRow, error) {
-	rows, err := q.db.QueryContext(ctx, sumPreviews)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []SumPreviewsRow
-	for rows.Next() {
-		var i SumPreviewsRow
-		if err := rows.Scan(&i.CollectionID, &i.Bytes); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+func (q *Queries) SetPreviewOnTape(ctx context.Context, arg SetPreviewOnTapeParams) error {
+	_, err := q.db.ExecContext(ctx, setPreviewOnTape, arg.Sha256, arg.Tape, arg.Zip)
+	return err
 }

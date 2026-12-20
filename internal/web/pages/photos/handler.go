@@ -22,6 +22,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
@@ -39,6 +40,9 @@ type App interface {
 	PhotoMonths(ctx context.Context, collection string, filter app.PhotoFilter, cursor string) (paging.Page[app.PhotoMonth], error)
 	Photos(ctx context.Context, collection string, filter app.PhotoFilter, page paging.Request) (paging.Page[app.Photo], error)
 	Preview(ctx context.Context, file int64, pixels int) (app.PreviewImage, error)
+
+	LoadPreviews(ctx context.Context, collection, tape string) (*job.Job, error)
+	DeletePreviews(ctx context.Context, collection string) error
 }
 
 const (
@@ -127,6 +131,19 @@ func (h *Handler) Files(w http.ResponseWriter, r *http.Request) {
 	page := paging.Request{Limit: min(max(cmp.Or(limit, paging.DefaultLimit), 1), paging.MaxLimit), Cursor: q.Get("cursor")}
 	photos, err := h.app.Photos(r.Context(), r.PathValue("id"), filter(q), page)
 	h.render.JSON(w, r, listOf(photos, newPhoto), err)
+}
+
+// The actions. Each has a twin in the API that calls the same method of app.
+
+// Load adds a job that reads previews from a tape. They appear in the grid by themselves.
+func (h *Handler) Load(w http.ResponseWriter, r *http.Request) {
+	_, err := h.app.LoadPreviews(r.Context(), r.PathValue("id"), r.FormValue("tape"))
+	h.live.Answer(w, r, changedID, err)
+}
+
+// Delete deletes the previews that a tape has too.
+func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
+	h.live.Answer(w, r, changedID, h.app.DeletePreviews(r.Context(), r.PathValue("id")))
 }
 
 // Preview answers with a picture.

@@ -515,6 +515,9 @@ type checkpoint struct {
 	// Partly is how much was read back of a file that goes on on the next tape.
 	Partly int64
 
+	// DescribedFrom is when the job began to write the last description. It can have done that
+	// several times since, and what it has read back begins there.
+	DescribedFrom time.Time `json:",omitzero"`
 	// Described means that the registry has the final state of the tape, and the tape a
 	// description with everything. Then the volume is the last one of Before. Undescribed
 	// means that the tape had no room for that.

@@ -1,11 +1,14 @@
 package preview_test
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"image"
+	"image/jpeg"
 	"log/slog"
 	"maps"
 	"os"
@@ -23,6 +26,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
@@ -58,6 +62,9 @@ type rig struct {
 	places []storage.Place // besides the storage folder
 	faults map[string]error
 	opened map[string]bool // the paths
+	tapes  []library.Tape
+	begins int64                // the job that begins as soon as somebody asks for the tapes
+	taken  map[string]time.Time // by the name of the photo
 }
 
 func newRig(t *testing.T) *rig {
@@ -91,6 +98,12 @@ func (r *rig) open() {
 				job = 0
 			}
 			return job, nil
+		},
+		Tapes: func(context.Context) ([]library.Tape, error) {
+			return locked(r, func() []library.Tape {
+				r.job, r.begins = max(r.job, r.begins), 0
+				return slices.Clone(r.tapes)
+			}), nil
 		},
 		Quiet: func() bool { return locked(r, func() bool { return !r.noisy }) },
 	})
@@ -155,7 +168,11 @@ func (f fake) Make(ctx context.Context, file preview.File, w preview.Want) (prev
 		result.Failure = reason
 	}
 	if w.Details {
-		result.Details = &catalog.PhotoDetails{Version: preview.Version, Taken: time.Unix(1, 0), TakenFrom: catalog.TakenFromFile, WithGPS: w.GPS}
+		taken, ok := locked(r, func() map[string]time.Time { return r.taken })[name]
+		if !ok {
+			taken = time.Unix(1, 0)
+		}
+		result.Details = &catalog.PhotoDetails{Version: preview.Version, Taken: taken, TakenFrom: catalog.TakenFromFile, WithGPS: w.GPS}
 		if w.GPS {
 			result.Details.Position = &catalog.Position{Latitude: 1, Longitude: 2}
 		}
@@ -719,7 +736,7 @@ func TestWhatNobodyHasAnyMore(t *testing.T) {
 		r.run()
 		must(t, r.collections.Delete(r.t.Context(), "photos"))
 		settle()
-		if rows, err := r.previews.Read().SumPreviews(r.t.Context()); err != nil || len(rows) != 0 {
+		if rows, err := r.previews.Read().ListPreviewUsage(r.t.Context()); err != nil || len(rows) != 0 {
 			t.Errorf("a deleted collection has %v, %v", rows, err)
 		}
 	})
@@ -897,3 +914,26 @@ func TestPreviewsForATape(t *testing.T) {
 		}
 	})
 }
+
+// picture returns a JPEG whose sides have some pixels, with a comment of so many bytes.
+func picture(t *testing.T, px, comment int) []byte {
+	t.Helper()
+	var out bytes.Buffer
+	must(t, jpeg.Encode(&out, image.NewGray(image.Rect(0, 0, px, px/2)), nil))
+	content := out.Bytes()[2:]
+	for comment > 0 { // each has its length in two bytes
+		n := min(comment, 60_000)
+		content = slices.Concat([]byte{0xff, 0xfe, byte((n + 2) >> 8), byte(n + 2)}, make([]byte, n), content)
+		comment -= n
+	}
+	return append([]byte{0xff, 0xd8}, content...)
+}
+
+func fileSize(t *testing.T, path string) int64 {
+	t.Helper()
+	info, err := os.Stat(path)
+	must(t, err)
+	return info.Size()
+}
+
+func (r *rig) remove(path string) { r.t.Helper(); must(r.t, os.Remove(filepath.Join(r.root, path))) }

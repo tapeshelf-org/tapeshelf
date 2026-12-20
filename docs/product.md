@@ -525,7 +525,7 @@ The pages "By collection" and "By tape" show the catalog, and "Find and restore"
 ## Photos and previews
 
 - Preview size is chosen per collection: 96, 160, 256 or 400 px (about 2, 5, 12 or 30 KB each).
-- How long previews stay in tapeshelf is set per collection: all, last 10/5/1 years, or none. Older previews are read back from tape on demand (about 10 s). The years are whole ones: in 2026, the last 10 years begin with January 2016. A preview stays until a tape has it.
+- How long previews stay in tapeshelf is set per collection: all, last 10/5/1 years, or none. Older previews can be loaded back from their tape. See "Which previews stay here".
 - Previews are stored in a separate `/data/previews.db` and on each tape; they can be deleted from tapeshelf without touching tapes.
 - RAW files (e.g. NEF): use the embedded JPEG. Videos: one frame.
 - Saving GPS location is off by default. When it is switched off later, the positions that are stored are deleted at once.
@@ -538,16 +538,27 @@ The pages "By collection" and "By tape" show the catalog, and "Find and restore"
 - Files on a cloud mount get no previews, because reading them takes long and can cost money.
 - A file that cannot be read costs only its own preview. The reason is noted, and the file is not tried again until it changes, the size of the previews changes, or a new version of tapeshelf makes previews in another way. A share that does not answer is not the fault of the file: the next scan tries again.
 - The same photo twice in a collection is read once. If another Photos collection has it with the same size of previews, its preview is copied.
-- **Another size** makes all previews again, as after a scan. The old one of each photo stays until the new one is there. Photos that are gone from the NAS keep the old size.
-- `previews.db` can be deleted while tapeshelf is stopped. Everything is made again from the files on the NAS. The pictures of summaries come with the next answer of the exporter, except those of entries that only a tape still has. A damaged one is replaced by itself. It is in no backup of the catalog.
+- **Another size** makes the previews again that are in tapeshelf and that the collection keeps. The old one of each photo stays until the new one is there. Photos that are gone from the NAS keep the old size, and so do previews that only a tape has.
+- `previews.db` can be deleted while tapeshelf is stopped. Everything is made again from the files on the NAS. For photos that are gone from there, load the previews from their tapes; as nobody knows then which tape has which preview, the page Photos offers it only for other photos, and `POST /api/v1/collections/{id}/previews/load` works for every tape. The pictures of summaries come with the next answer of the exporter, except those of entries that only a tape still has. A damaged database is replaced by itself. It is in no backup of the catalog.
 
 **Previews on tape.** A tape with photos gets the previews of all photos and videos on it, in `previews.zip` under the hash of each photo, and the page `index.html`. The page shows them by month, also in many years: it needs a browser, and neither tapeshelf nor internet. Somebody who selects a photo there sees where its original is on the tape.
 
 - Before a job writes a volume, it waits for the previews that can still be made. It says how many are missing, and they are made before those of other collections. It waits for an hour at most, and not at all if nothing can be made, because a program is missing or the files are on a cloud mount, for example. Then it writes without them. While the drive writes, none are made.
 - A missing preview never stops a job. The log says how many photos have none, the page says why and lists them, and the next job that adds something to the tape adds what is there by then.
 - The photos, the manifest and the catalog copy matter more. On a tape that is fuller than planned, the newest photos get their previews first, and the page names the others.
-- A preview stays on the tape as it is. If the size of the previews changes, only later ones have the new size. Nothing that a later job writes needs it from tapeshelf again, so tapeshelf can delete its own.
+- A preview stays on the tape as it is. If the size of the previews changes, only later ones have the new size. Nothing that a later job writes needs it from tapeshelf again, so tapeshelf can delete its own. After writing, the job notes which previews it has read back.
 - No position of a photo is in these files, also if the collection keeps positions. The copy of the catalog on the tape has those that the collection keeps.
+
+**Which previews stay here.** The setting "Kept here" of a collection is about the date of the photo, not about when its preview was made. The years are whole ones: in 2026, the last 10 years begin with January 2016, and the last year with January 2025. A photo that nobody has read a date from keeps its preview, unless the setting is "none".
+
+- **A preview goes only if it is safe on a tape.** Safe means that tapeshelf has read the file with the preview back from the tape after writing it, and that the tape is neither lost, damaged, destroyed or replaced, nor under suspicion. All other previews stay, whatever the setting is. Previews on a tape that was written before `previews.db` was lost count as soon as a job has loaded previews from that tape.
+- **When.** After each scan, and soon after the setting was changed. It stops while a job or a scan needs the disk, and goes on afterwards. The file `previews.db` becomes smaller in small steps.
+- **A preview that only a tape has is not made again**, although the photo may still be on the NAS: the setting says that nobody wants it here, and loading it from the tape is faster than reading every photo. No job waits for it.
+- **To keep more again**, change the setting. That alone brings nothing back, because it would need a tape. The page Photos shows the names of such photos and "Load from T003".
+- **"Load from T003"** adds a job that reads what is missing here, and only that, in the order of the tape. The pictures appear in the page while it runs. It never writes to the tape. After an interruption, it goes on with what is still missing. A damaged file costs only the previews in it that cannot be read. It leaves 1 GB free in the data folder, and stops with a message if that is not enough.
+- **What was loaded stays for 30 days at least**, also if the setting would not keep it. Otherwise the next scan would delete what somebody has just fetched a tape for.
+- **"Delete these previews from tapeshelf"** deletes all that are safe on a tape, also those that were just loaded and those that the setting keeps. The catalog and the tapes stay as they are. While a job loads previews of the collection, it is refused.
+- **If the tape is lost later**, is destroyed or replaced, and no other tape has the preview, it is made again after the next scan if the photo is still on the NAS. If not, the preview is gone with the last copy of its photo; it is there again if the tape is found. A tape under suspicion still counts as having its previews, but none is deleted here because of it.
 
 **The date of a photo** decides its month. tapeshelf takes the first of these that can be true:
 

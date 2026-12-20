@@ -46,7 +46,7 @@ const (
 
 	CollectionSettingsPreviews     = "Previews"
 	CollectionSettingsPreviewsNote = "small pictures, so that you can find files by looking at them"
-	CollectionSettingsPreviewsPart = "Each tape also gets the previews of its files. One that is no longer in tapeshelf is read from there when you open it."
+	CollectionSettingsPreviewsPart = "Each tape also gets the previews of its files. One that is no longer in tapeshelf can be loaded from there on the page Photos."
 
 	CollectionSettingsLabels     = "Labels"
 	CollectionSettingsLabelName  = "Name on the labels"

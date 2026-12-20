@@ -3,8 +3,11 @@ package archiving
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
@@ -20,6 +23,9 @@ type Previews interface {
 	Hurry(job int64, collection string) (end func())
 	// Left says how many are left, and whether it works on them.
 	Left() (left int64, working bool)
+	// OnTape records that a zip file with these previews was read back from a tape, which is
+	// known by its volume.
+	OnTape(ctx context.Context, collection, volume string, zip int64, previews []catalog.SHA256) error
 }
 
 const (
@@ -102,4 +108,20 @@ func (w *work) logPreviews(p *ontape.PhotoCount) error {
 		return w.log("The page /_tapeshelf/index.html on %s shows %s.", w.c.Tape, count(p.Files, "photo"))
 	}
 	return w.log("The page /_tapeshelf/index.html on %s shows %s, %d of them without a preview.", w.c.Tape, count(p.Files, "photo"), without)
+}
+
+// recordPreviews lets tapeshelf delete the previews in some zip files, which are on the tape
+// for certain now. Without it they only take room, so an error ends nothing.
+func (w *work) recordPreviews(ctx context.Context, folder *ontape.Folder, zips map[int64][]catalog.SHA256) {
+	if w.Previews == nil {
+		return
+	}
+	for _, zip := range slices.Sorted(maps.Keys(zips)) {
+		if err := w.Previews.OnTape(ctx, folder.Collection.ID, folder.VolumeUUID, zip, zips[zip]); err != nil {
+			if ctx.Err() == nil {
+				w.Log.WarnContext(ctx, "cannot store which previews are on a tape, so they all stay here", "job", w.run.ID, "tape", w.c.Tape, "err", err)
+			}
+			return
+		}
+	}
 }

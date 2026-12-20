@@ -95,7 +95,7 @@ The other fields of `POST /jobs` are the parameters of the kind, which checks th
 | `collection.updated` | `Collection`, as in `GET /collections` |
 | `summary.updated` | `Summary` of a collection (its exporter is being asked, or that has ended, well or not, or some of its pictures were made) |
 | `scan.progress`, `scan.done` | `ScanStatus` |
-| `previews.progress` | `CatalogStatus`, when the work on the previews begins and ends, and at most once a second in between |
+| `previews.progress` | `CatalogStatus`, when the work on the previews begins and ends, and at most once a second in between; also while a job loads some from a tape, and when some were deleted |
 | `problem.opened`, `problem.resolved` | `Problem` (resolved also means that the question went away without an answer; then `action` is empty) |
 | `trip.updated` | `Trip` (somebody has changed or packed it, or a tape on it has arrived; not for a proposal, which changes with its tapes) |
 | `catalog.backed_up` | `CatalogStatus` (a backup has ended, also one that failed) |
@@ -665,8 +665,8 @@ type ArchiveVolume struct {
 | GET `/collections/{id}/photos/months?tape=&q=&cursor=` | month buckets with counts and tape | → page of `MonthBucket` | R | PhotosBrowse · Jump to |
 | GET `/collections/{id}/photos?month=&tape=&q=&cursor=` | photos in a bucket | → page of `Photo` | R | PhotosBrowse · Show all |
 | GET `/previews/{file_id}?px=&v=` | the image itself | → `image/jpeg` | R | grid |
-| POST `/collections/{id}/previews/load` | read older previews from tape | `{tape}` → Job | Q | Load from T003 |
-| DELETE `/collections/{id}/previews` | drop local previews | none | M | Delete this collection's previews |
+| POST `/collections/{id}/previews/load` | read the previews back that only a tape has | `{tape}` → Job | Q | Load from T003 |
+| DELETE `/collections/{id}/previews` | delete the previews that a tape has too | none | M | Delete these previews from tapeshelf |
 
 Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `photos` block).
 
@@ -677,6 +677,9 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 - **The pages of one month** have every photo once. If the photos of this month change in between, because somebody has read a date, or a tape has them now, the next page is `409 conflict`: begin again without a `cursor`. Without `month`, the list goes on after such a change, and a photo that has moved can come twice or not at all.
 - **`meta`** of a photo is that of the version that the list shows. If only an earlier version is on a tape and the file is gone, that is the earlier one.
 - **`GET /previews/{file_id}`** answers with a JPEG, whatever the photo was. It has no metadata, so it never says where a photo was taken. Each collection has one size, so `px` changes nothing; it only has to be 96, 160, 256 or 400. The `url` in a `Preview` has a tag of the picture in `v`. With the current one, a browser may keep the picture for ever (`Cache-Control: private, max-age=31536000, immutable`); otherwise it has to ask each time (`private, no-cache`), and gets `304` if its `If-None-Match` has the `ETag`.
+- **Loading previews** is a job of the kind `load_previews`; `POST /jobs` with `collection` and `tape` adds the same. It is `409 conflict` if all previews of the tape are here, if another job loads them already, or if the tape is lost or was replaced.
+- **`DELETE …/previews`** deletes only what is safe on a tape; `docs/product.md`, "Which previews stay here", says what that means. It answers `204` when the previews are gone, and the disk gets the room back some moments later. It is `409 conflict` if there are previews but none of them can go, and while a job loads previews of the collection.
+- **Both are followed** with `previews.progress`: the buckets and the photos have another `available` then, and `GET /catalog` other numbers.
 - **Without a preview** the answer is `404 not_found`, and `details.reason` says why: `not_made` yet, `not_possible`, only `on_tape`, or `no_photo`. A file that does not exist has no `reason`.
 - **The grid** (`static/photogrid.js`) reads `day` and the preview of a `Photo`, and only `id`, `path`, `size_bytes`, `modified_at`, `nas_status`, `meta.taken_at` and `meta.duration_seconds` of a `File`. The page gets such JSON, with only what the grid needs, from addresses of its own, `/collections/{id}/photos/months` and `/collections/{id}/photos/files`.
 

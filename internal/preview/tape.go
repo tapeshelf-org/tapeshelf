@@ -3,7 +3,6 @@ package preview
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
@@ -15,16 +14,11 @@ import (
 
 // Of returns the previews of a collection by its id. It implements ontape.Previews.
 func (s *Service) Of(ctx context.Context, slug string) (ontape.CollectionPreviews, error) {
-	list, err := s.collections(ctx)
+	row, err := s.Row(ctx, slug)
 	if err != nil {
 		return nil, err
 	}
-	for _, c := range list {
-		if c.Slug == slug {
-			return forTape{s, c.ID}, nil
-		}
-	}
-	return nil, fmt.Errorf("there is no collection of photos %q", slug)
+	return forTape{s, row}, nil
 }
 
 type forTape struct {
@@ -44,15 +38,23 @@ func (p forTape) Known(ctx context.Context, contents []catalog.SHA256) (map[cata
 		if err != nil {
 			return nil, err
 		}
+		// As in Service.Known, what is there comes before what went wrong.
 		for _, r := range rows {
-			one := ontape.Preview{Missing: ontape.Elsewhere}
-			switch {
-			case r.ImageID != nil: // as in Service.Known
-				one = ontape.Preview{Bytes: r.Bytes}
-			case r.Failure != nil:
-				one = ontape.Preview{Missing: ontape.Unreadable}
+			if r.Failure != nil {
+				result[catalog.SHA256(r.Sha256)] = ontape.Preview{Missing: ontape.Unreadable}
 			}
-			result[catalog.SHA256(r.Sha256)] = one
+		}
+		found, err := p.service.onTapes(ctx, p.collection, notHere(hashes, rows))
+		if err != nil {
+			return nil, err
+		}
+		for content := range found {
+			result[content] = ontape.Preview{Missing: ontape.Elsewhere}
+		}
+		for _, r := range rows {
+			if r.ImageID != nil {
+				result[catalog.SHA256(r.Sha256)] = ontape.Preview{Bytes: r.Bytes}
+			}
 		}
 	}
 	return result, nil
@@ -101,14 +103,19 @@ func (s *Service) Hurry(job int64, collection string) (end func()) {
 	}
 	s.hurry = hurry{job, collection}
 	s.asked++
-	select {
-	case s.wake <- struct{}{}:
-	default: // it is awake soon anyway
-	}
+	s.Wake()
 	return func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.hurry = hurry{}
+	}
+}
+
+// Wake lets the service look again whether there is something to do.
+func (s *Service) Wake() {
+	select {
+	case s.wake <- struct{}{}:
+	default: // it is awake soon anyway
 	}
 }
 

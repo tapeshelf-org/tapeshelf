@@ -1,5 +1,5 @@
 -- name: ListPreviews :many
-SELECT sha256, px, version, made_at, failure, image_id, bytes FROM previews
+SELECT sha256, px, version, made_at, failure, image_id, bytes, loaded_at FROM previews
 WHERE collection_id = ? AND sha256 IN (sqlc.slice(hashes));
 
 -- name: GetPreviewImage :one
@@ -17,7 +17,15 @@ INSERT INTO images (jpeg) VALUES (?) RETURNING id;
 INSERT INTO previews (sha256, collection_id, px, version, made_at, image_id, bytes) VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (sha256, collection_id) DO UPDATE SET
     px = excluded.px, version = excluded.version, made_at = excluded.made_at, failure = NULL,
-    image_id = excluded.image_id, bytes = excluded.bytes;
+    image_id = excluded.image_id, bytes = excluded.bytes, loaded_at = NULL;
+
+-- A picture from a tape.
+-- name: SetLoadedPreview :exec
+INSERT INTO previews (sha256, collection_id, px, version, made_at, image_id, bytes, loaded_at)
+VALUES (@sha256, @collection, @px, @version, @at, @image, @bytes, @at)
+ON CONFLICT (sha256, collection_id) DO UPDATE SET
+    px = excluded.px, version = excluded.version, made_at = excluded.made_at, failure = NULL,
+    image_id = excluded.image_id, bytes = excluded.bytes, loaded_at = excluded.loaded_at;
 
 -- It keeps a picture from before.
 -- name: SetPreviewFailure :exec
@@ -25,8 +33,8 @@ INSERT INTO previews (sha256, collection_id, px, version, made_at, failure) VALU
 ON CONFLICT (sha256, collection_id) DO UPDATE SET
     px = excluded.px, version = excluded.version, made_at = excluded.made_at, failure = excluded.failure;
 
--- name: SumPreviews :many
-SELECT collection_id, CAST(sum(bytes) AS INTEGER) AS bytes FROM previews GROUP BY collection_id;
+-- name: ListPreviewUsage :many
+SELECT * FROM usage WHERE bytes > 0;
 
 -- Goes on after a row.
 -- name: ListPreviewOwners :many
@@ -36,3 +44,51 @@ ORDER BY sha256, collection_id LIMIT @count;
 
 -- name: DeletePreview :exec
 DELETE FROM previews WHERE sha256 = ? AND collection_id = ?;
+
+-- The contents whose picture is here and on a tape too. Those that were loaded after a time
+-- are left out. It goes on after a content.
+-- name: ListPreviewsOnTapesToo :many
+SELECT p.sha256 FROM previews p
+WHERE p.sha256 > @after AND p.collection_id = @collection AND p.image_id IS NOT NULL
+    AND coalesce(p.loaded_at, 0) <= CAST(@loaded_until AS INTEGER)
+    AND EXISTS (SELECT 1 FROM on_tapes o WHERE o.sha256 = p.sha256 AND o.good = 1)
+ORDER BY p.sha256 LIMIT @count;
+
+-- The row stays, so that nobody makes the picture again. A trigger notes the picture in
+-- dropped, and Previews.Clean deletes it.
+-- name: DropPreviewImage :exec
+UPDATE previews SET image_id = NULL, bytes = 0, loaded_at = NULL WHERE sha256 = ? AND collection_id = ?;
+
+-- name: FindPreviewTape :one
+SELECT id FROM tapes WHERE uuid = ?;
+
+-- name: AddPreviewTape :one
+INSERT INTO tapes (uuid, collection_id) VALUES (?, ?)
+ON CONFLICT (uuid) DO UPDATE SET collection_id = excluded.collection_id RETURNING id;
+
+-- name: SetPreviewOnTape :exec
+INSERT INTO on_tapes (sha256, tape, zip, good) VALUES (?, ?, ?, 1)
+ON CONFLICT (sha256, tape) DO UPDATE SET zip = excluded.zip, good = excluded.good;
+
+-- zip is 0 for all zip files of the tape. It reads all rows, because it is rare that one is
+-- damaged.
+-- name: DoubtPreviewsOnTape :exec
+UPDATE on_tapes SET good = 0 WHERE tape = @tape AND (zip = @zip OR @zip = 0);
+
+-- name: ListPreviewsOnTapes :many
+SELECT o.sha256, o.good, t.uuid FROM on_tapes o CROSS JOIN tapes t ON t.id = o.tape
+WHERE t.collection_id = @collection AND o.sha256 IN (sqlc.slice(hashes));
+
+-- How many previews a tape has, and how many of them are not here. It reads all rows, and
+-- somebody who asks for it is going to fetch a tape.
+-- name: CountPreviewsOnTape :one
+SELECT count(*) AS files, CAST(coalesce(sum(p.image_id IS NULL), 0) AS INTEGER) AS missing
+FROM tapes t CROSS JOIN on_tapes o ON o.tape = t.id LEFT JOIN previews p ON p.sha256 = o.sha256 AND p.collection_id = t.collection_id
+WHERE t.uuid = ?;
+
+-- The images come first, and then their notes, in one transaction.
+-- name: DeleteDroppedImages :execrows
+DELETE FROM images WHERE id IN (SELECT image_id FROM dropped ORDER BY image_id LIMIT ?);
+
+-- name: ForgetDroppedImages :execrows
+DELETE FROM dropped WHERE image_id IN (SELECT image_id FROM dropped ORDER BY image_id LIMIT ?);

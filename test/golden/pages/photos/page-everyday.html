@@ -75,7 +75,7 @@
       <div id="photos-progress-error" class="error action-error" role="alert"></div>
       <div class="photos-page">
         <div id="photos-grid" class="photogrid" data-photogrid data-months="/collections/photos/photos/months" data-photos="/collections/photos/photos/files" hx-morph-skip>
-          <script id="photos-data" type="application/json">{"tapes":[{"id":"T003","name":"Photos Vol. 1","place":"Home"},{"id":"T005","name":"Photos Vol. 2","place":"Home"}],"texts":{"on_tape":"Previews older than 10 years are only on {tape}. Insert it to see them, about 10 s.","waits":"waits for 200 GB"},"root":"/storage/photos/"}
+          <script id="photos-data" type="application/json">{"tapes":[{"id":"T003","name":"Photos Vol. 1","place":"Home"},{"id":"T005","name":"Photos Vol. 2","place":"Home"}],"texts":{"on_tape":"These previews are only on {tape}. Load them from there, and they stay here for at least 30 days.","waits":"waits for 200 GB"},"root":"/storage/photos/"}
 </script>
         </div>
         <aside class="photos-side">
@@ -128,8 +128,8 @@
                 <dt>GPS location</dt>
                 <dd>not saved</dd>
               </dl>
-              <button type="button" id="photos-changed:delete:/collections/photos/previews" class="btn" hx-action="/collections/photos/previews" hx-method="delete" hx-target="#photos-changed" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Delete the previews of this collection from tapeshelf? The photos and the copies on tape stay. Until you load the previews again, you only see names here.">Delete these previews from tapeshelf</button>&#32;
-              <p class="hint">A new size is made from the NAS right away; tapes already written get it the next time they&#39;re in the drive. Deleting only frees space here; the copies on tape stay. A video shows one frame.</p>
+              <button type="button" id="photos-changed:delete:/collections/photos/previews" class="btn" hx-action="/collections/photos/previews" hx-method="delete" hx-target="#photos-changed" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Delete the previews of this collection from tapeshelf? Those that no tape has stay. The photos and the tapes stay as they are. Until you load the previews from a tape again, you only see names here.">Delete these previews from tapeshelf</button>&#32;
+              <p class="hint">A new size is made from the NAS right away. Tapes already written keep the size they have, also when you load previews from them. Deleting only frees space here; the copies on tape stay. A video shows one frame.</p>
             </div>
           </div>
           <div class="box box--raised">

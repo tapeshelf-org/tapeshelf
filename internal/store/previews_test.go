@@ -39,6 +39,17 @@ func (p *Previews) add(t *testing.T, hash byte, collection int64, picture []byte
 	}
 }
 
+// cleanAll calls Clean until nothing is left.
+func (p *Previews) cleanAll(t *testing.T) {
+	t.Helper()
+	for done := false; !done; {
+		var err error
+		if done, err = p.Clean(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // Pictures that are replaced or deleted leave nothing behind, and the file gets smaller.
 func TestPreviewsGiveRoomBack(t *testing.T) {
 	dir := t.TempDir()
@@ -69,9 +80,7 @@ func TestPreviewsGiveRoomBack(t *testing.T) {
 	if count("images") != 1 {
 		t.Errorf("there are %d pictures", count("images"))
 	}
-	if err := p.Shrink(t.Context()); err != nil {
-		t.Fatal(err)
-	}
+	p.cleanAll(t)
 	if err := p.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -99,16 +108,78 @@ func TestPreviewsThatAreDamagedAreReplaced(t *testing.T) {
 	}
 }
 
-// The table has a row for every photo, so only the sum for each collection may read all.
+// The sums are kept by triggers, and somebody could forget one way in which a row changes.
+func TestPreviewUsage(t *testing.T) {
+	p := mustOpenPreviews(t, t.TempDir())
+	write := func(f func(*previews.Queries) error) {
+		t.Helper()
+		if err := p.WriteTx(t.Context(), f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := func(when string, want ...previews.Usage) {
+		t.Helper()
+		got, err := p.Read().ListPreviewUsage(t.Context())
+		if err != nil || !slices.Equal(got, want) {
+			t.Errorf("%s: %v, want %v, %v", when, got, want, err)
+		}
+		if sum, kept := query[int](t, p.readers, "SELECT coalesce(sum(bytes), 0) FROM previews"), query[int](t, p.readers, "SELECT coalesce(sum(bytes), 0) FROM usage"); sum != kept {
+			t.Errorf("%s: the rows have %d bytes, the sums %d", when, sum, kept)
+		}
+	}
+	want("at first")
+	p.add(t, 1, 1, []byte("1234"))
+	p.add(t, 2, 1, []byte("12"))
+	p.add(t, 1, 2, []byte("123"))
+	want("three pictures", previews.Usage{CollectionID: 1, Bytes: 6}, previews.Usage{CollectionID: 2, Bytes: 3})
+	p.add(t, 2, 1, []byte("1"))
+	want("a smaller one", previews.Usage{CollectionID: 1, Bytes: 5}, previews.Usage{CollectionID: 2, Bytes: 3})
+
+	one, two := bytes.Repeat([]byte{1}, 32), bytes.Repeat([]byte{2}, 32)
+	why := "broken"
+	write(func(q *previews.Queries) error {
+		return errors.Join(
+			q.SetPreviewFailure(t.Context(), previews.SetPreviewFailureParams{Sha256: one, CollectionID: 1, Px: 400, Version: 1, MadeAt: 1, Failure: &why}),
+			q.SetPreviewFailure(t.Context(), previews.SetPreviewFailureParams{Sha256: bytes.Repeat([]byte{3}, 32), CollectionID: 1, Px: 400, Version: 1, MadeAt: 1, Failure: &why}))
+	})
+	want("two failures", previews.Usage{CollectionID: 1, Bytes: 5}, previews.Usage{CollectionID: 2, Bytes: 3})
+	write(func(q *previews.Queries) error {
+		return errors.Join(q.DropPreviewImage(t.Context(), previews.DropPreviewImageParams{Sha256: one, CollectionID: 2}),
+			q.DeletePreview(t.Context(), previews.DeletePreviewParams{Sha256: two, CollectionID: 1}))
+	})
+	want("one goes, and one row", previews.Usage{CollectionID: 1, Bytes: 4})
+	if n := query[int](t, p.readers, "SELECT count(*) FROM images"); n != 2 {
+		t.Errorf("there are %d pictures before somebody cleans up, want 2", n)
+	}
+	p.cleanAll(t)
+	if n := query[int](t, p.readers, "SELECT count(*) FROM images"); n != 1 {
+		t.Errorf("there are %d pictures after that, want 1", n)
+	}
+	write(func(q *previews.Queries) error {
+		id, err := q.AddPreviewImage(t.Context(), []byte("12345"))
+		if err != nil {
+			return err
+		}
+		return q.SetLoadedPreview(t.Context(), previews.SetLoadedPreviewParams{Sha256: one, Collection: 2, Px: 256, Version: 1, At: 9, Image: &id, Bytes: 5})
+	})
+	want("loaded back", previews.Usage{CollectionID: 1, Bytes: 4}, previews.Usage{CollectionID: 2, Bytes: 5})
+}
+
+// The tables have a row for every photo. Only what rarely happens may read all.
 func TestPreviewQueryPlans(t *testing.T) {
 	p := mustOpenPreviews(t, t.TempDir())
 	s := &Store{writer: p.writer}
+	readAll := []string{
+		"CountPreviewsOnTape", "DoubtPreviewsOnTape",
+		"ListPreviewUsage",                           // a row for each collection
+		"DeleteDroppedImages", "ForgetDroppedImages", // they stop after the first ones
+	}
 	for name, text := range generated(t, "previews/previews") {
 		if strings.Contains(text, "\nINSERT ") {
 			continue
 		}
 		steps := plan(t, s, text)
-		if i := slices.IndexFunc(steps, func(s string) bool { return strings.Contains(s, "SCAN") || strings.Contains(s, "TEMP B-TREE") }); i >= 0 && name != "SumPreviews" {
+		if i := slices.IndexFunc(steps, func(s string) bool { return strings.Contains(s, "SCAN") || strings.Contains(s, "TEMP B-TREE") }); i >= 0 && !slices.Contains(readAll, name) {
 			t.Errorf("%s: %s", name, steps[i])
 		}
 	}

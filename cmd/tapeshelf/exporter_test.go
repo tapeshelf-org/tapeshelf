@@ -208,9 +208,7 @@ func TestTheKit(t *testing.T) {
 		t.Errorf("the files are %q, want %q", slices.Sorted(maps.Keys(files)), want)
 	}
 	for _, text := range []string{`left out the picture 'svg': it is not`, `left out the picture 'large': it has more`, `left out the picture 'gone': `, `left out 'left out': `, `left out 'left \udcff out': `, `left out b'left out': `} {
-		if !strings.Contains(kit.Text(), text) {
-			t.Errorf("the log has no %q", text)
-		}
+		kit.WaitFor(regexp.QuoteMeta(text)) // the log can come after the answer
 	}
 
 	if entries, _, err := export(t, kit.Address, "empty"); err != nil || len(entries) != 0 {
@@ -225,9 +223,7 @@ func TestTheKit(t *testing.T) {
 			t.Errorf("%s: %d entries, %v, want %q", id, len(entries), err, want)
 		}
 	}
-	if !strings.Contains(kit.Text(), "secret-token") {
-		t.Error("the log does not say more")
-	}
+	kit.WaitFor("secret-token")
 
 	// One bundle at a time, and GET is answered all the same.
 	e, err := summary.At(kit.Address)

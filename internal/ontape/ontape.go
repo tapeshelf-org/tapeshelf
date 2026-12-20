@@ -38,6 +38,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pack"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
@@ -311,15 +312,39 @@ func (s *source) Read(p []byte) (int, error) {
 
 // Check reads the whole folder and compares it with the hashes. To count as a proof, the
 // volume must have been unmounted after Write, as for pipeline.Verify.
-func (f *Folder) Check(ctx context.Context) error { return f.check(ctx, f.Files) }
+func (f *Folder) Check(ctx context.Context) error {
+	return f.check(ctx, f.Files)
+}
 
-// CheckNew is Check for what the last Write has written. The previews of earlier ones, which
-// can be many gigabytes, were read back then, and nobody has touched them since.
-func (f *Folder) CheckNew(ctx context.Context) error {
-	return f.check(ctx, slices.DeleteFunc(slices.Clone(f.Files), func(file File) bool {
+// CheckNew is Check for what was written from a moment on. The previews from before, which can
+// be many gigabytes, were read back then, and nobody has touched them since. It returns which
+// previews are in the zip files that it has read, by the number of the file.
+func (f *Folder) CheckNew(ctx context.Context, from time.Time) (map[int64][]catalog.SHA256, error) {
+	// A file has the time of the description, which has no fractions of a second.
+	if from = from.Truncate(time.Second); from.IsZero() || from.After(f.WrittenAt) {
+		from = f.WrittenAt
+	}
+	files := slices.DeleteFunc(slices.Clone(f.Files), func(file File) bool {
 		there, err := f.volume.Stat(folder + f.names[file.Name])
-		return err == nil && there.ModTime.Before(f.WrittenAt)
-	}))
+		return err == nil && there.ModTime.Before(from)
+	})
+	if err := f.check(ctx, files); err != nil {
+		return nil, err
+	}
+	read := map[int64][]catalog.SHA256{}
+	for _, zip := range f.PreviewZips() {
+		if slices.ContainsFunc(files, func(file File) bool { return file.Name == zip.Name }) {
+			read[zip.Number] = nil
+		}
+	}
+	if len(read) == 0 {
+		return nil, nil
+	}
+	return read, f.ListPreviews(ctx, func(content catalog.SHA256, zip int64) {
+		if all, ok := read[zip]; ok {
+			read[zip] = append(all, content)
+		}
+	})
 }
 
 func (f *Folder) check(ctx context.Context, files []File) error {

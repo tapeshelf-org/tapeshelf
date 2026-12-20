@@ -133,3 +133,20 @@ func (a *API) getPreview(r *http.Request) (*response, error) {
 	res.Header = map[string]string{"ETag": picture.ETag(), "X-Content-Type-Options": "nosniff", "Cache-Control": picture.CacheControl(query.Get("v"))}
 	return res, nil
 }
+
+func (a *API) loadPreviews(r *http.Request) (*response, error) {
+	var body struct {
+		Tape string `json:"tape"`
+	}
+	if err := readBody(r, &body); err != nil {
+		return nil, err
+	}
+	return acceptedJob(a.app.LoadPreviews(r.Context(), r.PathValue("id"), body.Tape))
+}
+
+func (a *API) deletePreviews(r *http.Request) (*response, error) {
+	if err := a.app.DeletePreviews(r.Context(), r.PathValue("id")); err != nil {
+		return nil, err
+	}
+	return done()
+}

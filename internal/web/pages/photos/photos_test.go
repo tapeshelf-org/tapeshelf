@@ -224,7 +224,7 @@ func TestNewPage(t *testing.T) {
 	if want := (OptionVM{"none", "Not on tape yet", true}); len(vm.Filter.Tapes) != 3 || vm.Filter.Tapes[2] != want || vm.Filter.Tapes[0].Selected {
 		t.Errorf("the tapes in the filter are %+v", vm.Filter.Tapes)
 	}
-	if len(vm.Grid.Load) != 1 || vm.Grid.Load[0].Action.Value != "T002" || !strings.HasPrefix(vm.Grid.Data.Texts.OnTape, "Previews older than 5 years are only on {tape}") {
+	if len(vm.Grid.Load) != 1 || vm.Grid.Load[0].Action.Value != "T002" || !strings.HasPrefix(vm.Grid.Data.Texts.OnTape, "These previews are only on {tape}.") {
 		t.Errorf("the previews on the tape: %+v, %q", vm.Grid.Load, vm.Grid.Data.Texts.OnTape)
 	}
 	if vm.Previews.Here != "2.0 MB · 2026" || vm.Previews.OnTape != "T002" || vm.Previews.Delete.URL == "" {

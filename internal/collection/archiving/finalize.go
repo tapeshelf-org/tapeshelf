@@ -3,6 +3,7 @@ package archiving
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
@@ -106,6 +107,12 @@ func (w *work) describeAll(ctx context.Context) (out job.Outcome, mounted bool, 
 	}
 	if v.known.Full, err = w.closes(ctx, v); err != nil {
 		return job.Outcome{}, true, err
+	}
+	if w.c.DescribedFrom.IsZero() {
+		w.c.DescribedFrom = time.Now()
+		if err := w.save(nil); err != nil {
+			return job.Outcome{}, true, err
+		}
 	}
 	var info ontape.Info
 	for described := false; !described; {
@@ -221,14 +228,19 @@ func (w *work) checkDescription(ctx context.Context) (out job.Outcome, done bool
 		return out, false, err
 	}
 	defer func() { err = errors.Join(err, v.Unmount()) }()
+	var previews map[int64][]catalog.SHA256
 	folder, err := ontape.Open(ctx, v)
 	if err == nil {
-		err = folder.CheckNew(ctx)
+		previews, err = folder.CheckNew(ctx, w.c.DescribedFrom)
 	}
 	if errors.Is(err, ontape.ErrDamaged) || errors.Is(err, ontape.ErrNone) {
 		return job.Outcome{}, false, failure(err, "All files are archived and were read back, but the description of %s in /_tapeshelf/ is damaged. The next job for this tape writes it again.", w.c.Tape)
 	}
-	return job.Outcome{}, true, err
+	if err != nil {
+		return job.Outcome{}, true, err
+	}
+	w.recordPreviews(ctx, folder, previews)
+	return job.Outcome{}, true, nil
 }
 
 // summary is the last line in the log for a volume.

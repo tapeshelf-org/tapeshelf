@@ -11,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen/previews"
 )
 
@@ -24,6 +26,7 @@ var previewMigrations embed.FS
 // nothing that cannot be made or loaded again, so it is in no copy of the catalog.
 type Previews struct {
 	writer, readers *sql.DB
+	dir             string
 }
 
 // OpenPreviews opens the database with the previews in the data directory dir. It creates
@@ -64,7 +67,7 @@ func openPreviews(ctx context.Context, path string) (_ *Previews, err error) {
 	if err := migrateFile(ctx, path, migrations); err != nil {
 		return nil, err
 	}
-	p := &Previews{}
+	p := &Previews{dir: filepath.Dir(path)}
 	// A power cut may take the last previews, because they are made again.
 	if p.writer, err = openPool(path, 1, url.Values{"_txlock": {"immediate"}, "_synchronous": {"NORMAL"}}); err != nil {
 		return nil, err
@@ -100,6 +103,15 @@ func shrinkable(ctx context.Context, path string) (err error) {
 // Close closes the database. Stop everything that uses it first.
 func (p *Previews) Close() error { return errors.Join(p.readers.Close(), p.writer.Close()) }
 
+// Room returns how many bytes are free where the database is. The catalog needs some too.
+func (p *Previews) Room() (int64, error) {
+	var disk unix.Statfs_t
+	if err := unix.Statfs(p.dir, &disk); err != nil {
+		return 0, &fs.PathError{Op: "statfs", Path: p.dir, Err: err}
+	}
+	return int64(disk.Bavail) * int64(disk.Bsize), nil
+}
+
 // Read returns the queries for reading.
 func (p *Previews) Read() *previews.Queries { return previews.New(p.readers) }
 
@@ -109,27 +121,45 @@ func (p *Previews) WriteTx(ctx context.Context, fn func(*previews.Queries) error
 	return inTx(ctx, p.writer, func(tx *sql.Tx) error { return fn(previews.New(prepare(tx, true))) })
 }
 
-// Shrink gives room of deleted pictures back to the disk, some megabytes at a time, so
-// that others can write in between. Without it, new pictures use that room.
-func (p *Previews) Shrink(ctx context.Context) error {
-	for {
-		var free int64
-		if err := p.writer.QueryRowContext(ctx, "PRAGMA freelist_count").Scan(&free); err != nil || free == 0 {
-			return err
+// Clean deletes pictures that were dropped, and gives their room back to the disk. Each call
+// does a part, so that others can write in between, and done says that nothing is left.
+// Without it, the file keeps its size.
+func (p *Previews) Clean(ctx context.Context) (done bool, err error) {
+	var dropped int64
+	err = p.WriteTx(ctx, func(q *previews.Queries) (err error) {
+		if _, err = q.DeleteDroppedImages(ctx, cleanPictures); err == nil {
+			dropped, err = q.ForgetDroppedImages(ctx, cleanPictures)
 		}
-		// It frees one page for each row that is read, so all of them must be.
-		rows, err := p.writer.QueryContext(ctx, "PRAGMA incremental_vacuum(2000)")
-		if err != nil {
-			return err
-		}
-		for rows.Next() {
-		}
-		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
-			return err
-		}
-		var left int64
-		if err := p.writer.QueryRowContext(ctx, "PRAGMA freelist_count").Scan(&left); err != nil || left >= free {
-			return err
-		}
+		return err
+	})
+	if err != nil || dropped > 0 {
+		return false, err
 	}
+	free, err := p.freePages(ctx)
+	if err != nil || free == 0 {
+		return err == nil, err
+	}
+	// It frees one page for each row that is read, so all of them must be.
+	rows, err := p.writer.QueryContext(ctx, fmt.Sprintf("PRAGMA incremental_vacuum(%d)", cleanPages))
+	if err != nil {
+		return false, err
+	}
+	for rows.Next() {
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return false, err
+	}
+	left, err := p.freePages(ctx)
+	return left == 0 || left >= free, err
+}
+
+// One call of Clean deletes at most so many pictures, or moves so many pages, which are 8 MB.
+const (
+	cleanPictures = 200
+	cleanPages    = 2000
+)
+
+func (p *Previews) freePages(ctx context.Context) (n int64, err error) {
+	err = p.writer.QueryRowContext(ctx, "PRAGMA freelist_count").Scan(&n)
+	return n, err
 }

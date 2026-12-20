@@ -19,6 +19,6 @@ func photoScreens(s *site) {
 	s.mux.HandleFunc("GET /collections/{id}/photos/files", access.Read, h.Files)
 	s.mux.HandleFunc("GET /previews/{id}", access.Read, h.Preview)
 
-	s.mux.Later("DELETE /collections/{id}/previews", access.Manage)
-	s.mux.Later("POST /collections/{id}/previews/load", access.Queue)
+	s.mux.HandleFunc("DELETE /collections/{id}/previews", access.Manage, h.Delete)
+	s.mux.HandleFunc("POST /collections/{id}/previews/load", access.Queue, h.Load)
 }

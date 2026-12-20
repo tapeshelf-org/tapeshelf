@@ -2,7 +2,7 @@ package copy
 
 // The page with the photos of a collection. The texts of the grid itself are in
 // static/photogrid.js, because that script is also on every tape with photos. The page
-// gives it only what depends on the collection: PhotosOnTape and the functions after it.
+// gives it only PhotosOnTape and the functions after it.
 const (
 	Photos       = "Photos"
 	PhotosSearch = "find what you need by looking, then insert the tape it's on."
@@ -39,20 +39,9 @@ const (
 
 func PhotosTapeName(tape, name string) string { return tape + " · " + name }
 
-// PhotosOnTape says where the older previews are. keep is the setting, and the script puts
-// the number of the tape in the place of {tape}.
-func PhotosOnTape(keep string) string {
-	which := "These previews are"
-	switch keep {
-	case "10y":
-		which = "Previews older than 10 years are"
-	case "5y":
-		which = "Previews older than 5 years are"
-	case "1y":
-		which = "Previews from before last year are"
-	}
-	return which + " only on {tape}. Insert it to see them, about 10 s."
-}
+// PhotosOnTape is where the previews of some months are. The script puts the number of the
+// tape in the place of {tape}.
+const PhotosOnTape = "These previews are only on {tape}. Load them from there, and they stay here for at least 30 days."
 
 // What the photos that are on no tape wait for.
 func PhotosWaitFor(size string) string { return "waits for " + size }
@@ -99,8 +88,8 @@ const (
 	PhotosPreviewsNoTape = "nothing yet"
 	PhotosPreviewsFile   = "/_tapeshelf/previews.zip"
 	PhotosPreviewsDelete = "Delete these previews from tapeshelf"
-	PhotosPreviewsAsk    = "Delete the previews of this collection from tapeshelf? The photos and the copies on tape stay. Until you load the previews again, you only see names here."
-	PhotosPreviewsHint   = "A new size is made from the NAS right away; tapes already written get it the next time they're in the drive. Deleting only frees space here; the copies on tape stay. A video shows one frame."
+	PhotosPreviewsAsk    = "Delete the previews of this collection from tapeshelf? Those that no tape has stay. The photos and the tapes stay as they are. Until you load the previews from a tape again, you only see names here."
+	PhotosPreviewsHint   = "A new size is made from the NAS right away. Tapes already written keep the size they have, also when you load previews from them. Deleting only frees space here; the copies on tape stay. A video shows one frame."
 
 	PhotosWithout     = "Without tapeshelf"
 	PhotosWithoutHas  = "Each Photos tape has"

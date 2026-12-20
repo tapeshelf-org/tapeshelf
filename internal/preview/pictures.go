@@ -18,7 +18,7 @@ type Place string
 
 const (
 	Local  Place = "local"
-	OnTape Place = "on_tape" // and not here any more
+	OnTape Place = "on_tape" // and not here any more; the tape is not lost
 	None   Place = "none"    // nobody has made one yet, or it cannot be made
 )
 
@@ -46,17 +46,33 @@ func (s *Service) Known(ctx context.Context, collection int64, contents []catalo
 			return nil, err
 		}
 		for _, r := range rows {
-			known := Known{Place: OnTape}
-			switch {
-			case r.ImageID != nil: // also after a failure: then it is the picture from before
-				known = Known{Place: Local, Tag: fmt.Sprintf("%x-%d-%d-%d", r.Sha256[:6], r.Px, r.Version, r.MadeAt)}
-			case r.Failure != nil:
-				known = Known{Place: None, Failed: true}
+			if r.Failure != nil {
+				result[catalog.SHA256(r.Sha256)] = Known{Place: None, Failed: true}
 			}
-			result[catalog.SHA256(r.Sha256)] = known
+		}
+		found, err := s.onTapes(ctx, collection, notHere(hashes, rows))
+		if err != nil {
+			return nil, err
+		}
+		for content := range found {
+			result[content] = Known{Place: OnTape}
+		}
+		for _, r := range rows {
+			if r.ImageID != nil { // also after a failure: then it is the picture from before
+				result[catalog.SHA256(r.Sha256)] = Known{Place: Local, Tag: fmt.Sprintf("%x-%d-%d-%d", r.Sha256[:6], r.Px, r.Version, r.MadeAt)}
+			}
 		}
 	}
 	return result, nil
+}
+
+// notHere returns those of some contents that have no picture here.
+func notHere(hashes [][]byte, rows []previews.ListPreviewsRow) [][]byte {
+	here := make(map[catalog.SHA256]bool, len(rows))
+	for _, r := range rows {
+		here[catalog.SHA256(r.Sha256)] = r.ImageID != nil
+	}
+	return slices.DeleteFunc(slices.Clone(hashes), func(hash []byte) bool { return here[catalog.SHA256(hash)] })
 }
 
 // Picture returns the preview of a content, a JPEG. Without one here, it returns nil, and
