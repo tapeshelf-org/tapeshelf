@@ -131,7 +131,8 @@ func (r *Run) Second() tape.Drive {
 	return r.second.drive
 }
 
-// Role is the role that the drive had when the job got it. A new one counts for the next job.
+// Role is the role that the drive had when the job got it. A new one counts for the next job, and for
+// one that waits and has not begun to write.
 func (r *Run) Role() drives.Role { return r.role }
 
 // PauseRequested reports whether the user wants a pause. Ask after each file or

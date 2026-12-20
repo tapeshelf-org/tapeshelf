@@ -93,6 +93,40 @@ func TestWhichDrivesGetAJobForBoth(t *testing.T) {
 	}
 }
 
+// A job waits for tapes in two drives, and the roles change.
+func TestWhichRolesSuitAJobForBoth(t *testing.T) {
+	original := func(in string) *Wait { return &Wait{Reason: ReasonTape, Tape: "T005", Drive: in} }
+	both := func(writes, reads string) *Wait {
+		return &Wait{Reason: ReasonBlankTape, Drive: writes, Also: &Wanted{Reason: ReasonTape, Tape: "T005", Drive: reads}}
+	}
+	for _, tt := range []struct {
+		name, drives, of string
+		writes           string
+		wait             *Wait
+		holds, want      bool
+	}{
+		{name: "nothing has changed", drives: "A5:all B5:all", of: "both T005", writes: "A", wait: both("A", "B"), want: true},
+		{name: "the writer only reads now", drives: "A5:read_only B5:all", of: "both T005", writes: "A", wait: both("A", "B")},
+		{name: "the reader only reads now", drives: "A5:all B5:read_only", of: "both T005", writes: "A", wait: both("A", "B"), want: true},
+		{name: "only the original is missing", drives: "A5:read_only B5:all", of: "both T005", writes: "A", wait: original("B")},
+		{name: "it has begun and keeps both", drives: "A5:read_only B5:all", of: "both T005,T015", writes: "A", wait: original("B"), holds: true, want: true},
+		{name: "it has begun and has none", drives: "A5:read_only B5:all", of: "both T005,T015", writes: "A", wait: original("B")},
+		{name: "the writer gets no jobs any more", drives: "A5: B5:all", of: "both T005", writes: "A", wait: both("A", "B")},
+	} {
+		jobs := queueOf(t, "1:waiting/tape")
+		withTapes(jobs, tt.of)
+		j := jobs[0]
+		j.Drive = tt.writes
+		setWait(j, tt.wait)
+		if tt.holds {
+			j.HoldsDrive, j.SecondDrive = 1, "B"
+		}
+		if got := drivesOf(t, tt.drives).stays(j); got != tt.want {
+			t.Errorf("%s: %t", tt.name, got)
+		}
+	}
+}
+
 func tookAs(d decision) string {
 	if d.take == nil {
 		return "-"

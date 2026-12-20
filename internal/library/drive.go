@@ -81,17 +81,9 @@ func (l *Library) TakingOver(g, before tape.Generation, store func(context.Conte
 	return l.with(store, func(t *Tx) error { return t.TakeOver(g, before) })
 }
 
-// WritingNow is WritesNow with what store does after it, in one transaction.
-func (l *Library) WritingNow(ctx context.Context, g, before tape.Generation, store func(context.Context, *gen.Queries) error) error {
-	var committed func()
-	err := l.store.WriteTx(ctx, func(q *gen.Queries) (err error) {
-		committed, err = l.with(store, func(t *Tx) error { return t.WritesNow(g, before) })(ctx, q)
-		return err
-	})
-	if err == nil {
-		committed()
-	}
-	return err
+// WritingNow is WritesNow as TakingOver is TakeOver.
+func (l *Library) WritingNow(g, before tape.Generation, store func(context.Context, *gen.Queries) error) func(context.Context, *gen.Queries) (func(), error) {
+	return l.with(store, func(t *Tx) error { return t.WritesNow(g, before) })
 }
 
 func (l *Library) with(store func(context.Context, *gen.Queries) error, f func(*Tx) error) func(context.Context, *gen.Queries) (func(), error) {

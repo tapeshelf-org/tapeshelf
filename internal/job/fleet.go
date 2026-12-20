@@ -65,8 +65,8 @@ func (f *fleet) find(serial string) *drives.Drive {
 //  5. A free drive takes the first job of the queue that is for it; see assign.
 //  6. If there is none, a job that waits for tapes in two drives deals with a wrong one.
 //
-// The role of a drive counts when it gets a job. A job that holds the drive
-// already finishes there, also when the user changes the role meanwhile.
+// The role of a drive counts when it gets a job. A job that holds the drive and has begun to write
+// finishes there, also when the user changes the role meanwhile. See ChangeRoles for the others.
 func (f *fleet) decide(jobs []*gen.Job, serial string, see eyes) decision {
 	drive := f.find(serial)
 	holder := holderOf(jobs, serial)
@@ -374,15 +374,17 @@ func (f *fleet) able(d *drives.Drive, j *gen.Job) bool {
 	return true
 }
 
-// candidates returns the serial numbers of the drives that may run a job next.
+// candidates returns the serial numbers of the drives that may run a job next. One that the job keeps
+// is always among them.
 func (f *fleet) candidates(j *gen.Job) []string {
 	serials := []string{}
+	holds := func(d *drives.Drive) bool { return j.HoldsDrive == 1 && j.Drive == d.Serial }
 	p := f.pair(j)
 	if p != nil {
 		j = p.alone(j)
 	}
 	for i := range f.drives {
-		if d := &f.drives[i]; f.mayRun(d, j) || f.pairs(p, d) {
+		if d := &f.drives[i]; holds(d) || f.mayRun(d, j) || f.pairs(p, d) {
 			serials = append(serials, d.Serial)
 		}
 	}
@@ -394,16 +396,71 @@ func (f *fleet) pairs(p *Pair, d *drives.Drive) bool {
 	return p != nil && slices.ContainsFunc(f.drives, func(other drives.Drive) bool { return f.couple(p, d, &other) || f.couple(p, &other, d) })
 }
 
+// begun reports whether a job has written something, or has a new tape already. It ends with the role
+// that its drive had when it began. A job of which nobody can tell counts as begun: one that names no
+// tape, such as the test of a drive, and one that adds what a tape lacks.
+func (f *fleet) begun(j *gen.Job) bool {
+	switch Access(j.Access) {
+	case ReadTape:
+		return false
+	case WriteCopy:
+		return true
+	case AppendToTape:
+		return j.ItemsFixed == 1 || j.TapeIndex != 1
+	}
+	next := nextTapes(j)
+	return j.ItemsFixed == 1 || j.TapeIndex > 1 || len(next) == 0 || f.tapes[next[len(next)-1]] != 0
+}
+
+// keeps is mayRun for a job that has the drive. A copy or a rebuild, which does not count its tapes,
+// stays in a drive that makes copies, also if that begins no new volumes: otherwise it would ask for
+// a tape of another generation than the one that it copies.
+func (f *fleet) keeps(d *drives.Drive, j *gen.Job) bool {
+	if j.OnlyDrive == "" && Access(j.Access) == WriteNewTape && j.TapeIndex == 0 {
+		return d.Role.Allows(drives.Copies) && (f.able(d, j) || !f.someAble(j))
+	}
+	return f.mayRun(d, j)
+}
+
+// stays reports whether a job that waits for a tape has asked for it in the right drive, also with the
+// roles that the drives have now.
+func (f *fleet) stays(j *gen.Job) bool {
+	if p := pairOf(j); p != nil {
+		return j.HoldsDrive == 1 && p.Writes != "" || f.asked(p, j)
+	}
+	own := f.find(j.Drive)
+	return own == nil || len(f.drives) < 2 || f.begun(j) || f.keeps(own, j)
+}
+
+// asked reports whether the two drives for which a job has asked can still do it together.
+func (f *fleet) asked(p *Pair, j *gen.Job) bool {
+	reads, wait := j.SecondDrive, waitOf(j)
+	switch {
+	case wait.Tape == p.Reads:
+		reads = cmp.Or(wait.Drive, reads)
+	case wait.Also != nil:
+		reads = wait.Also.Drive
+	}
+	w := f.find(j.Drive)
+	return w != nil && slices.ContainsFunc(f.drives, func(r drives.Drive) bool {
+		return (reads == "" || r.Serial == reads) && f.couple(p, w, &r)
+	})
+}
+
 // mustLeave reports whether a job that has just done something in a drive needs another one for
 // what comes next, because its own cannot do that. The role is the one with which it got the
-// drive.
+// drive, or the one of now if the job has not begun to write.
 func (f *fleet) mustLeave(j *gen.Job) bool {
 	own := f.find(j.Drive)
 	if own == nil || len(f.drives) < 2 || j.OnlyDrive != "" || j.SecondDrive != "" {
 		return false
 	}
 	before := *own
-	before.Role = cmp.Or(drives.Role(j.DriveRole), own.Role)
+	if f.begun(j) {
+		before.Role = cmp.Or(drives.Role(j.DriveRole), own.Role)
+	} else if f.keeps(own, j) {
+		return false
+	}
 	if f.allows(&before, j) && f.able(&before, j) {
 		return false
 	}

@@ -184,8 +184,8 @@ func (r *Registry) Add(serial string, commit func(a Addition, store Store) error
 }
 
 // SetRole changes the role of a drive that gets jobs. version is the one that the caller has seen,
-// see fault.CheckVersion. A job that holds the drive goes on as before, so the role counts for the
-// next one. commit is as for Choose.
+// see fault.CheckVersion. What becomes of a job that holds the drive is for commit, which is as for
+// Choose.
 func (r *Registry) SetRole(serial string, version int64, role Role, commit func(store Store) error) (Drive, error) {
 	r.changing <- struct{}{}
 	defer func() { <-r.changing }()

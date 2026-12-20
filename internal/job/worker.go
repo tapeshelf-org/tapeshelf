@@ -317,7 +317,7 @@ func (w *worker) claim(ctx context.Context, drive tape.Drive, second *held, next
 				j.OnlyDrive = p.AloneIn
 			}
 		}
-		if j.HoldsDrive == 0 || j.Drive != w.serial {
+		if j.HoldsDrive == 0 || j.Drive != w.serial || !fleet.begun(j) {
 			j.DriveRole = string(current.Role)
 		}
 		resuming = j.Interrupted == 1

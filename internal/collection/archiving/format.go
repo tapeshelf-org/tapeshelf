@@ -30,7 +30,10 @@ func (w *work) tapesHere(in *tape.Tape) collection.Tapes {
 	if all := drives.ChosenOf(w.Drives.List()); len(all) > 1 {
 		// What this drive cannot do is for another one, and the job goes there.
 		here := collection.TapesFor(all)
-		t.Append = here.Append
+		// A tape that it has begun itself is its own, whatever the roles are now.
+		t.Append = func(g tape.Generation) bool {
+			return here.Append(g) || w.c.New && w.c.UUID != "" && info.Generation.Writes(g)
+		}
 		if begins = role.Allows(drives.NewVolumes); !begins {
 			t.New = here.New
 		}
@@ -89,6 +92,11 @@ func (w *work) format(ctx context.Context) (job.Outcome, error) {
 	}
 	if w.c.Without {
 		return w.without()
+	}
+	if in == nil {
+		if open, err := w.takesOpen(ctx); open || err != nil {
+			return job.End(job.StepPlan), err
+		}
 	}
 	if blanktape.Answered(w.run) {
 		// Nothing is erased for a job that does not need the tape any more.

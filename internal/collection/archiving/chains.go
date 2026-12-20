@@ -148,6 +148,13 @@ func (w *work) leavesFirstChain(ctx context.Context) (out job.Outcome, left bool
 		return out, false, err
 	}
 	// That tape can come out while the job waits, also by itself, and the text must be true then too.
+	again := w.leavesOpen
+	if w.run.Step() == job.StepFormat && w.c.Volume != 0 && w.c.UUID == "" {
+		again = w.takesOpen
+	}
+	if other, err := again(ctx); other || err != nil {
+		return job.End(job.StepPlan), true, err
+	}
 	text := "This job has not ejected " + known.Tape.ID + ", because the next snapshot may go there too. It needs "
 	if w.run.Step() == job.StepFormat {
 		generation := w.drive.Info().Generation

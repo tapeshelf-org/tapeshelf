@@ -201,19 +201,31 @@ func TestAJobLeavesItsDrive(t *testing.T) {
 		name, drives, of string
 		was              drives.Role // when it got the drive A
 		want             bool
+		begun            func(j *gen.Job) // what it has done there already
 	}{
-		{"it goes on with its volume", pair, "append T005", "finish_volumes", false},
-		{"a new volume begins", pair, "new T050", "finish_volumes", true},
-		{"a tape for the other one comes next", pair, "read T009", "finish_volumes", true},
-		{"there is still one that it can read", pair, "read T009,T005", "finish_volumes", false},
-		{"the role is a new one", pair, "new T050", "all", false},
-		{"nobody else can do it either", "A5:finish_volumes B9:read_only", "new T050", "finish_volumes", false},
-		{"there is one drive", "A5:finish_volumes", "new T050", "finish_volumes", false},
-		{"the other one is switched off", "A5:finish_volumes B9:all!gone", "new T050", "finish_volumes", true},
+		{name: "it goes on with its volume", drives: pair, of: "append T005", was: "finish_volumes"},
+		{name: "a new volume begins", drives: pair, of: "new T050", was: "finish_volumes", want: true},
+		{name: "a tape for the other one comes next", drives: pair, of: "read T009", was: "finish_volumes", want: true},
+		{name: "there is still one that it can read", drives: pair, of: "read T009,T005", was: "finish_volumes"},
+		{name: "nobody else can do it either", drives: "A5:finish_volumes B9:read_only", of: "new T050", was: "finish_volumes"},
+		{name: "there is one drive", drives: "A5:finish_volumes", of: "new T050", was: "finish_volumes"},
+		{name: "the other one is switched off", drives: "A5:finish_volumes B9:all!gone", of: "new T050", was: "finish_volumes", want: true},
+
+		{name: "the role is a new one", drives: pair, of: "new T050", was: "all", want: true},
+		{name: "also for an open volume", drives: "A5:read_only B5:all", of: "append T005", was: "all", want: true},
+		{name: "its tape is formatted", drives: pair, of: "new T005", was: "all"},
+		{name: "it has its list", drives: "A5:read_only B5:all", of: "append T005", was: "all", begun: func(j *gen.Job) { j.ItemsFixed = 1 }},
+		{name: "it is the second tape", drives: pair, of: "new T050", was: "all", begun: func(j *gen.Job) { j.TapeIndex = 2 }},
+		{name: "a copy stays with the generation of the original", drives: pair, of: "new T050", was: "all", begun: func(j *gen.Job) { j.TapeIndex = 0 }},
+		{name: "unless the drive only reads", drives: "A5:read_only B9:all", of: "new T050", was: "all", want: true, begun: func(j *gen.Job) { j.TapeIndex = 0 }},
+		{name: "a copy that has begun", drives: "A5:read_only B5:all", of: "copy T005", was: "all", begun: func(j *gen.Job) { j.TapeIndex = 0 }},
 	} {
 		jobs := queueOf(t, "1:running@A")
 		withTapes(jobs, tt.of)
 		jobs[0].DriveRole = string(tt.was)
+		if tt.begun != nil {
+			tt.begun(jobs[0])
+		}
 		if got := drivesOf(t, tt.drives).mustLeave(jobs[0]); got != tt.want {
 			t.Errorf("%s: %t", tt.name, got)
 		}

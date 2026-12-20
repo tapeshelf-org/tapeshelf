@@ -50,6 +50,45 @@ func (e *Engine) TakeOver(ctx context.Context, c drives.Change, also func(contex
 	return nil
 }
 
+// ChangeRoles is for a change after which each drive still gets jobs, or one more does. also stores the
+// new roles, and is called first, in the same transaction; committed is as in TakeOver.
+//
+// A job that waits for a tape and has not begun to write leaves its drive if that may not do it any
+// more. It goes back to its place in the queue, and asks for its tape in the drive that gets it. Also
+// one that waits without a drive does that. Everything else stays: a job that has begun ends as it was
+// planned.
+func (e *Engine) ChangeRoles(ctx context.Context, also func(context.Context, *gen.Queries) (committed func(), err error)) error {
+	err := e.change(ctx, func(c *change) error {
+		committed, err := also(ctx, c.q)
+		if err != nil {
+			return err
+		}
+		c.after(committed)
+		fleet, err := fleetOf(ctx, c.q, e.drives.List())
+		if err != nil {
+			return err
+		}
+		for _, j := range c.jobs {
+			w := waitOf(j)
+			if State(j.State) != Waiting || !w.Reason.forTape() && !w.Otherwise.forTape() && w.Reason != ReasonDrive || fleet.stays(j) {
+				continue
+			}
+			if err := c.log(j.ID, "The drives have other roles now, so the job looks for one that does what it needs."); err != nil {
+				return err
+			}
+			j.HoldsDrive = 0
+			if err := c.to(j, Queued); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err == nil {
+		e.Wake()
+	}
+	return err
+}
+
 // MayTakeOver returns the error that TakeOver would return now.
 func (e *Engine) MayTakeOver(ctx context.Context, c drives.Change) error {
 	jobs, err := unfinishedJobs(ctx, e.store.Read())
@@ -158,8 +197,12 @@ func (c *change) callAgain(j *gen.Job) error {
 // new one. Only the generation of the blank tape that it asks for can be another one.
 func (c *change) skipped(j *gen.Job, to drives.Change) error {
 	w := waitOf(j)
-	if State(j.State) != Waiting || w.Reason != ReasonBlankTape {
+	if State(j.State) != Waiting {
 		return nil
+	}
+	j.Drive = to.To.Serial // where somebody is told to insert the tape
+	if w.Reason != ReasonBlankTape {
+		return c.save(j)
 	}
 	w.Generation, w.WrongTape, w.WrongNumber, w.OutTape, w.OutNumber = to.To.Generation, "", "", "", ""
 	setWait(j, w)

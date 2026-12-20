@@ -1130,7 +1130,7 @@ An insert is one sheet of paper that goes around the case, with a front, a spine
 - Events: tape needs changing, a problem (repeated every morning while open), job finished (only if it ran longer than N min), check or copy due, an exporter has failed, a tape came out by itself (only if that is switched on), a folder makes the tape stop too often, weekly summary. Quiet hours: problems are sent anyway, and everything else waits for the morning.
 - **Quiet hours** may go over midnight. The same time twice means no quiet hours, and that is how they are switched off. They go by the clock on the wall, also in the nights when it changes. Only problems are sent in them, and a reminder, because the user has chosen its time ("Remind me in 1 h").
 - **The morning** is the end of the quiet hours, whatever time that is, and 07:00 without quiet hours. What has waited is sent then, if it is still so: nobody hears of a tape that was changed during the night.
-- **A tape needs changing:** one message for every tape that a job asks for, and another one when somebody has inserted a wrong tape. The tape of the job before is no wrong one; see "Which tape a job takes". A job that was skipped asks for nothing. The text names the tape, or the generation of the blank one, with the number that it gets and the job. If the tape is at another place or on the way to one, the text says where. A snapshot begins at night because of its schedule, so its message waits for the next morning even without quiet hours. The same goes for the second copy of that snapshot.
+- **A tape needs changing:** one message for every tape that a job asks for, and another one when somebody has inserted a wrong tape. The tape of the job before is no wrong one; see "Which tape a job takes". A blank tape of another generation is another tape, so a job that asks for LTO-8 in place of LTO-5 after a change of drives or roles says so. The same tape in another drive is no new message. A job that was skipped asks for nothing. The text names the tape, or the generation of the blank one, with the number that it gets and the job. If the tape is at another place or on the way to one, the text says where. A snapshot begins at night because of its schedule, so its message waits for the next morning even without quiet hours. The same goes for the second copy of that snapshot.
 - **A problem** is everything on the page Problems. A job that waits for its drive or for a cleaning cartridge counts after five minutes. Two more are only in the messages: a job that has failed, which is told once and not repeated, because nothing about it can be decided, and a catalog without a new backup for two days while the tries fail. In the morning, all open problems are in one message. One that was told less than an hour before waits for the next morning.
 - **A job finished** is told when it ran longer than the limit of the rule, from its start to its end, with the time that it waited for tapes. It says what the job has done with each tape, as the history does, so also how many files were left out. Nothing is said about a cancelled job, as somebody was there, or about one that ended more than a day ago.
 - **A check is due:** at most one message a day, with all tapes that have become due since the last one. Each tape is told once; the weekly summary names it until it is checked. A tape whose check has just failed is a problem, and not due for another check. **A missing copy** is told once for each reason that only you can change: no blank tape, no drive for it, no room in `/staging`, or a tape that is too large.
@@ -1235,7 +1235,15 @@ A second drive works next to the first one after somebody has said so ("keep bot
 
 The second row has its exception because otherwise each job would begin a new tape: nobody could add to the one that this drive has begun. Copies of old tapes go to the drive that finishes, because a copy is always one tape, and an old volume would leave most of a newer one empty.
 
-A new role counts for the next job. A job that has a drive keeps it, also while it waits or is paused, and ends by the old role.
+A new role counts for the next job. A job that has begun to write keeps its drive, also while it waits or is paused, and ends by the old role.
+
+A job that waits for a tape and has written nothing follows the new roles at once, so that nobody inserts a tape that is no longer wanted. This goes for every change of them: a role that somebody changes, a drive that is added, and the plan for a newer generation.
+
+- If its drive may not do it any more, the job gives the drive back and goes to its old place in the queue. It asks for its tape in the drive that gets it, with the generation of that drive. If no role allows the job, it stays in the queue.
+- If its drive still may do it, it keeps the drive and what it asks for. But if an open volume can get what it wanted a blank tape for, it asks for the tape of that volume.
+- The same goes for a job that was skipped or that waits without a drive, and for a copy that waits for tapes in two drives, if the two cannot do it together any more.
+- A copy or a rebuild stays in a drive that makes copies, also if that begins no new volumes. So a copy that waits for a blank LTO-5 tape goes on in the old drive, and moves only if that may only read from now on.
+- A paused job follows when somebody resumes it, and one that is at work when its step ends, if it has not begun to write by then.
 
 **Where somebody chooses.** Overview has a banner for a new drive, with the way to the plan of its generation, or to Settings › Drives if it is of no newer generation than the tapes. "It replaces the old drive" and "Later" are there too. Settings › Drives offers both choices, and says before the click which tapes the drive can write, read or not read. The menu with the roles is there as soon as a second drive has jobs, or if the only one has another role than "Write everything". Below the drives is what each role means, and each drive says which jobs in the queue it can run. Nothing stays unwritten without a word: the page warns if no drive begins new volumes, if an open tape gets nothing more although a drive here could write it, and if no drive may run a job in the queue.
 
@@ -1557,7 +1565,7 @@ So there is a choice only where the drives leave one. If no drive that stays can
 | Job | After "Apply plan" |
 | --- | --- |
 | In the queue, or planned for later | Follows the choices, with another tape if needed. |
-| Waits for a tape and has written nothing | Plans again, and may ask for another tape. |
+| Waits for a tape and has written nothing | Plans again, and may ask for another tape, also in the other drive. |
 | Has begun to write | Ends as it was planned, also on a marked tape. The job after it follows the choices. |
 | Copies, checks and restores | Go on. Copies of old tapes go to the drive that finishes volumes. |
 

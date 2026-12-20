@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
@@ -26,6 +28,18 @@ func (r *rig) takeOver(registry *drives.Registry, serial string) error {
 		return r.TakeOver(r.t.Context(), c, func(ctx context.Context, q *gen.Queries) (func(), error) { return nil, store(ctx, q) })
 	})
 	return err
+}
+
+// setRole changes a role as the application does, without the tapes.
+func (r *rig) setRole(registry *drives.Registry, serial string, role drives.Role) {
+	r.t.Helper()
+	d, _ := registry.Get(serial)
+	_, err := registry.SetRole(serial, d.Version, role, func(store drives.Store) error {
+		return r.ChangeRoles(r.t.Context(), func(ctx context.Context, q *gen.Queries) (func(), error) { return nil, store(ctx, q) })
+	})
+	if err != nil {
+		r.t.Fatal(err)
+	}
 }
 
 // scripted is a kind whose first parameter says what happens on the drive HU1. On every other
@@ -174,8 +188,8 @@ func TestAnotherDriveTakesOver(t *testing.T) {
 				if holder == "asks" && r.problem(*problemOf).ResolvedAt == nil {
 					t.Error("somebody can still answer the question about the tape in the old drive")
 				}
-				if j := r.get(skipped); j.Wait.Reason != job.ReasonBlankTape || j.Wait.Generation != 5 || j.Steps[0].Detail != "Insert a blank LTO-5 tape." || j.HoldsDrive {
-					t.Errorf("the skipped job waits for %+v: %s", j.Wait, j.Steps[0].Detail)
+				if j := r.get(skipped); j.Wait.Reason != job.ReasonBlankTape || j.Wait.Generation != 5 || j.Steps[0].Detail != "Insert a blank LTO-5 tape." || j.HoldsDrive || j.Drive != "HU2" {
+					t.Errorf("the skipped job waits on %s for %+v: %s", j.Drive, j.Wait, j.Steps[0].Detail)
 				}
 				if holder == "paused" {
 					if j := r.wantState(holds, job.Paused); j.Drive != "HU2" || !j.HoldsDrive {
@@ -213,6 +227,127 @@ func TestAnotherDriveTakesOver(t *testing.T) {
 					}
 				}
 				s.wantRan(t, "full", "stepped after decision use_blank_tape;")
+			})
+		})
+	}
+}
+
+// Each job does something else in the drive HU1, and then that drive may only read.
+func TestJobsAfterAChangeOfRoles(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name  string
+		waits job.Wait
+		begun bool // whether the job has its list
+		skip  bool
+		want  string // the state, and the drive that it has
+	}{
+		{name: "a blank tape", waits: job.Wait{Reason: job.ReasonBlankTape, Generation: 5}, want: "waiting HU2"},
+		{name: "a question about the tape inside", waits: job.Wait{Reason: job.ReasonDecision, Otherwise: job.ReasonBlankTape, Generation: 5}, want: "waiting HU2"},
+		{name: "it was skipped", waits: job.Wait{Reason: job.ReasonBlankTape, Generation: 5}, skip: true, want: "waiting HU2"},
+		{name: "it has begun", waits: job.Wait{Reason: job.ReasonBlankTape, Generation: 5}, begun: true, want: "waiting HU1"},
+		{name: "it has begun and was skipped", waits: job.Wait{Reason: job.ReasonBlankTape, Generation: 5}, begun: true, skip: true, want: "waiting "},
+		{name: "something else", waits: job.Wait{Reason: job.ReasonDecision}, want: "waiting HU1"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			twoDrives(t, func(t *testing.T, first, second *fake.Drive) {
+				r, registry, _ := startWithRegistry(t, one(&jobtest.Kind{
+					OnDescribe: func(json.RawMessage) (job.Description, error) {
+						return job.Description{Title: "writes", Access: job.WriteNewTape, Tapes: []string{"T050"}, Steps: []string{job.StepWrite}}, nil
+					},
+					OnStep: func(ctx context.Context, run *job.Run) (job.Outcome, error) {
+						if tt.begun {
+							if err := run.SetTapeCount(2, 2); err != nil {
+								return job.Outcome{}, err
+							}
+						}
+						return job.WaitFor(tt.waits), nil
+					},
+				}), real{first}, real{second})
+				r.addAll(t, registry)
+				id := r.queue("test")
+				if j := r.wantState(id, job.Waiting); j.Drive != "HU1" {
+					t.Fatalf("it begins in %s", j.Drive)
+				}
+				if tt.skip {
+					r.must(r.Skip, id)
+				}
+				r.setRole(registry, "HU1", drives.RoleReadOnly)
+				time.Sleep(time.Minute)
+				jobtest.Settle()
+				j := r.get(id)
+				got := string(j.State) + " "
+				if j.HoldsDrive {
+					got += j.Drive
+				}
+				if got != tt.want {
+					t.Errorf("the job: %q, want %q", got, tt.want)
+				}
+			})
+		})
+	}
+}
+
+// A job that was skipped plans again if it would choose another tape now, and else it is left alone.
+func TestLookAgain(t *testing.T) {
+	bubble(t, func(t *testing.T, _ *fake.Shelf, drive *fake.Drive) {
+		chosen := job.Description{Title: "writes", Access: job.AppendToTape, Tapes: []string{"T001"}, Steps: []string{job.StepWrite}}
+		r := start(t, storetest.New(t), one(&jobtest.Kind{
+			OnDescribe: func(json.RawMessage) (job.Description, error) { return chosen, nil },
+			OnStep: func(context.Context, *job.Run) (job.Outcome, error) {
+				return job.WaitFor(job.Wait{Reason: job.ReasonTape, Tape: chosen.Tapes[0]}), nil
+			},
+		}), drive)
+		skipped := r.queue("test")
+		r.wantState(skipped, job.Waiting)
+		r.must(r.Skip, skipped)
+		holds := r.queue("test")
+		r.wantState(holds, job.Waiting)
+		for _, want := range []job.State{job.Waiting, job.Queued} {
+			if err := r.LookAgain(t.Context(), skipped); err != nil {
+				t.Fatal(err)
+			}
+			if j := r.wantState(skipped, want); j.HoldsDrive {
+				t.Error("it has the drive of the other job")
+			}
+			chosen.Access, chosen.Tapes = job.WriteNewTape, []string{"T002"}
+		}
+		if err := r.LookAgain(t.Context(), holds); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Minute)
+		if j := r.wantState(holds, job.Waiting); !j.HoldsDrive || j.Wait.Tape != "T002" {
+			t.Errorf("the job with the drive waits for %+v", j.Wait)
+		}
+	})
+}
+
+// The role counts again for a job that stays in its drive, until it has begun.
+func TestTheRoleOfAJobThatStays(t *testing.T) {
+	t.Parallel()
+	for tapeIndex, want := range map[int]drives.Role{1: drives.RoleFinishVolumes, 2: drives.RoleAll} {
+		t.Run(string(want), func(t *testing.T) {
+			twoDrives(t, func(t *testing.T, first, second *fake.Drive) {
+				var found atomic.Value
+				r, registry, _ := startWithRegistry(t, one(&jobtest.Kind{
+					OnDescribe: func(json.RawMessage) (job.Description, error) {
+						return job.Description{Title: "writes", Access: job.AppendToTape, Tapes: []string{"T001"}, Steps: []string{job.StepWrite}}, nil
+					},
+					OnStep: func(_ context.Context, run *job.Run) (job.Outcome, error) {
+						found.Store(run.Role())
+						return job.WaitFor(job.Wait{Reason: job.ReasonTape, Tape: "T001"}), run.SetTapeCount(tapeIndex, 2)
+					},
+				}), real{first}, real{second})
+				r.addAll(t, registry)
+				id := r.queue("test")
+				r.wantState(id, job.Waiting)
+				r.must(r.Pause, id)
+				r.setRole(registry, "HU1", drives.RoleFinishVolumes)
+				r.must(r.Resume, id)
+				time.Sleep(time.Minute)
+				if j := r.wantState(id, job.Waiting); j.Drive != "HU1" || !j.HoldsDrive || found.Load() != want {
+					t.Errorf("it waits in %s and has found the role %v", j.Drive, found.Load())
+				}
 			})
 		})
 	}

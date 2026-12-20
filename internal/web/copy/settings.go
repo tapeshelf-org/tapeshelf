@@ -108,7 +108,7 @@ const (
 
 	// The roles.
 	SettingsRoles      = "What each role means"
-	SettingsRolesFrom  = "A new role counts from the next job on. A job that has a drive already ends there, and jobs in the queue go to a drive whose role allows them."
+	SettingsRolesFrom  = "A new role counts from the next job on. A job that has begun to write ends in its drive. One that waits for its first tape goes to a drive whose role allows it, like the jobs in the queue."
 	SettingsRolesNoNew = "No drive begins new volumes. What does not fit on the open tapes waits until a drive has the role “Write everything” or “Write new volumes”."
 )
 

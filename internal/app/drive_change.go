@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
@@ -128,7 +129,8 @@ func (a *App) TryAdoptDrive(ctx context.Context, serial string, mode AdoptMode) 
 // one gets nothing any more, also if it comes back, until somebody chooses it again. Doing it
 // twice changes nothing more.
 //
-// With AdoptAdd, both get jobs. No job is touched, so one can be at work meanwhile.
+// With AdoptAdd, both get jobs. No job at work is touched, so there can be one. One that waits for a
+// tape and has written nothing goes to the new drive if it belongs there now.
 //
 // docs/product.md, "Another drive takes over", says what happens to the jobs and to the tapes.
 // All of it is one transaction. It is refused while a job runs on the other drive.
@@ -139,9 +141,12 @@ func (a *App) AdoptDrive(ctx context.Context, serial string, mode AdoptMode) (dr
 	if mode == AdoptAdd {
 		added, err := a.drives.Add(serial, func(c drives.Addition, store drives.Store) error {
 			before, after := writers(append(c.With, c.To), c.Roles)
-			return a.library.WritingNow(ctx, after, before, store)
+			return a.jobs.ChangeRoles(ctx, a.library.WritingNow(after, before, store))
 		})
-		return added.To, err
+		if err != nil {
+			return added.To, err
+		}
+		return added.To, a.followChoices(ctx, job.Waiting)
 	}
 	c, err := a.drives.Choose(serial, func(c drives.Change, store drives.Store) error {
 		return a.jobs.TakeOver(ctx, c, a.library.TakingOver(c.To.Generation, writer(c), store))
@@ -149,13 +154,18 @@ func (a *App) AdoptDrive(ctx context.Context, serial string, mode AdoptMode) (dr
 	return c.To, err
 }
 
-// SetDriveRole says which jobs a drive gets from now on. A job that holds it goes on as before.
+// SetDriveRole says which jobs a drive gets from now on. A job that has begun to write goes on as
+// before, and one that has not goes to another drive if this one may not do it any more.
 // version is the one that the caller has read.
 func (a *App) SetDriveRole(ctx context.Context, serial string, version int64, role drives.Role) (drives.Drive, error) {
-	return a.drives.SetRole(serial, version, role, func(store drives.Store) error {
+	d, err := a.drives.SetRole(serial, version, role, func(store drives.Store) error {
 		before, after := writers(a.drives.List(), []drives.RoleOf{{Serial: serial, Role: role}})
-		return a.library.WritingNow(ctx, after, before, store)
+		return a.jobs.ChangeRoles(ctx, a.library.WritingNow(after, before, store))
 	})
+	if err != nil {
+		return d, err
+	}
+	return d, a.followChoices(ctx, job.Waiting)
 }
 
 // DismissDrive ends the question what to do with a new drive, without giving it any jobs.

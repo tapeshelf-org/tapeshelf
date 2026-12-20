@@ -259,6 +259,18 @@ func (c *change) described(id int64, d Description) error {
 // else its description says. left is false if it has nothing left to do, and then it has
 // left the queue. One that has begun with its items, or is at work, stays as it is.
 func (e *Engine) Follow(ctx context.Context, id int64) (left bool, err error) {
+	return e.follow(ctx, id, false)
+}
+
+// LookAgain is Follow after somebody has decided something about the tapes or the drives. A job that
+// waits for a tape and has written nothing looks anew at which one it needs, if that is another one
+// now. One that has left its drive does that as soon as it gets one.
+func (e *Engine) LookAgain(ctx context.Context, id int64) error {
+	_, err := e.follow(ctx, id, true)
+	return err
+}
+
+func (e *Engine) follow(ctx context.Context, id int64, looks bool) (left bool, err error) {
 	// Two at the same time could store the older description last.
 	e.following.Lock()
 	defer e.following.Unlock()
@@ -301,6 +313,7 @@ func (e *Engine) Follow(ctx context.Context, id int64) (left bool, err error) {
 			return c.cancel(j)
 		}
 		c.updated = append(c.updated, id)
+		looks = looks && needsOther(j, d)
 		if j.StartedAt != nil {
 			d.Access, d.Drive = Access(j.Access), j.OnlyDrive // it has its drive, its tape and its steps
 		}
@@ -311,10 +324,19 @@ func (e *Engine) Follow(ctx context.Context, id int64) (left bool, err error) {
 		if err != nil {
 			return fmt.Errorf("describe job %d: %w", id, err)
 		}
-		if j.StartedAt != nil {
-			return setItems(ctx, c.q, id, d.Items, false)
+		if j.StartedAt == nil {
+			return c.described(id, d)
 		}
-		return c.described(id, d)
+		if err := setItems(ctx, c.q, id, d.Items, false); err != nil || !looks {
+			return err
+		}
+		if err := c.withdraw(j); err != nil {
+			return err
+		}
+		if j.HoldsDrive == 1 {
+			return c.callAgain(j)
+		}
+		return c.to(j, Queued)
 	})
 	if err != nil {
 		return false, err
@@ -323,27 +345,14 @@ func (e *Engine) Follow(ctx context.Context, id int64) (left bool, err error) {
 	return left, nil
 }
 
-// LookAgain lets a job that waits for a tape look anew at which one it needs, because the user has
-// decided something about that. Nothing happens to one that has begun with its items, or that
-// does not wait for a tape.
-func (e *Engine) LookAgain(ctx context.Context, id int64) error {
-	err := e.change(ctx, func(c *change) error {
-		j, err := c.find(id)
-		if err != nil || !follows(j) || State(j.State) != Waiting {
-			return err
-		}
-		if w := waitOf(j); w.Reason != ReasonTape && w.Reason != ReasonBlankTape {
-			return nil
-		}
-		if err := c.withdraw(j); err != nil {
-			return err
-		}
-		return c.callAgain(j)
-	})
-	if err == nil {
-		e.Wake()
+// needsOther reports whether a job that waits for its first tape would choose another one now: a blank
+// one in place of one with files, or the other way round.
+func needsOther(j *gen.Job, d Description) bool {
+	if State(j.State) != Waiting || j.TapeIndex > 1 || !waitOf(j).Reason.forTape() {
+		return false
 	}
-	return err
+	now := nextTapes(j)
+	return Access(j.Access) != d.Access || d.Access == AppendToTape && !slices.Equal(now[max(0, len(now)-1):], d.Tapes[max(0, len(d.Tapes)-1):])
 }
 
 // follows says whether a job can still follow a change.

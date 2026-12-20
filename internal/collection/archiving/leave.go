@@ -60,6 +60,20 @@ func (w *work) leavesOpen(ctx context.Context) (bool, error) {
 	return true, w.save(nil)
 }
 
+// takesOpen says whether an open tape can take what the job has chosen a new one for, because somebody
+// has changed the role of a drive or a choice since. Then the job plans again.
+func (w *work) takesOpen(ctx context.Context) (bool, error) {
+	_, v, err := w.next(ctx, w.p, &w.c, w.tapesHere(nil))
+	if err != nil || v == nil || v.New {
+		return false, err
+	}
+	if err := w.log("Vol. %d can get more now, so the job does not need a blank tape.", v.Number); err != nil {
+		return false, err
+	}
+	w.c = w.c.again()
+	return true, w.save(nil)
+}
+
 // leaveTape lets the job plan again, for another tape. What was read back on this one counts
 // as long as the tape does. The rest never counted and is written again.
 func (w *work) leaveTape(why string) error {

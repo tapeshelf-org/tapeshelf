@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
@@ -164,7 +165,7 @@ func (a *App) ApplyMigration(ctx context.Context, r MigrationRequest, version st
 	case !p.Drive.Chosen():
 		_, err = a.drives.Add(p.Drive.Serial, func(c drives.Addition, store drives.Store) error {
 			before, after := writers(append(c.With, c.To), c.Roles)
-			return a.library.WritingNow(ctx, after, before, write.Before(store))
+			return a.jobs.ChangeRoles(ctx, a.library.WritingNow(after, before, write.Before(store)))
 		})
 	default:
 		err = write.Alone(ctx)
@@ -175,7 +176,7 @@ func (a *App) ApplyMigration(ctx context.Context, r MigrationRequest, version st
 	if !write.Publish() { // somebody else was faster with the same drive
 		return MigrationPlan{}, a.migrationChanged(ctx)
 	}
-	if err := a.followChoices(ctx); err != nil {
+	if err := a.followChoices(ctx, job.Queued, job.Scheduled, job.Waiting); err != nil {
 		return MigrationPlan{}, err
 	}
 	return a.MigrationPlan(ctx, MigrationRequest{Generation: p.Request.Generation, Replace: p.Request.Replace})
@@ -234,21 +235,18 @@ func choicesOf(p MigrationPlan, s MigrationState) collection.GenerationChoices {
 	return set
 }
 
-// followChoices brings the jobs up to date that have not begun. The choices are stored already, and
-// a job looks at them when it begins, so one that cannot follow now is no error.
-func (a *App) followChoices(ctx context.Context) error {
-	page, err := a.jobs.List(ctx, []job.State{job.Queued, job.Scheduled, job.Waiting}, paging.Request{Limit: paging.MaxLimit})
+// followChoices brings the jobs in some states up to date that have not begun. The choices or the roles
+// are stored already, and a job looks at them when it begins, so one that cannot follow now is no error.
+func (a *App) followChoices(ctx context.Context, states ...job.State) error {
+	page, err := a.jobs.List(ctx, states, paging.Request{Limit: paging.MaxLimit})
 	if err != nil {
 		return err
 	}
 	for _, j := range page.Items {
-		if j.ItemsFixed || j.Kind != archiving.Name && j.Kind != archiving.SnapshotName {
+		if j.ItemsFixed || !slices.Contains([]string{archiving.Name, archiving.SnapshotName, archiving.SnapshotCopyName}, j.Kind) {
 			continue
 		}
-		_, err := a.jobs.Follow(ctx, j.ID)
-		if err == nil {
-			err = a.jobs.LookAgain(ctx, j.ID)
-		}
+		err := a.jobs.LookAgain(ctx, j.ID)
 		if _, refused := errors.AsType[*fault.Error](err); err != nil && !refused {
 			return err
 		}

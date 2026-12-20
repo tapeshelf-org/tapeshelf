@@ -117,9 +117,10 @@ func (a *App) tapeNotices(ctx context.Context, m notices.Moment) (all []notices.
 			return nil, err
 		}
 		w := j.Wait
-		// Each tape of a job is a notice of its own, and so is another wrong one.
+		// Each tape of a job is a notice of its own, and so is another wrong one. A blank tape of
+		// another generation is another tape.
 		n := notices.Notice{
-			Key:     fmt.Sprintf("job/%d/tape/%d/%s/not/%s", j.ID, j.TapeIndex, cmp.Or(w.Tape, "blank"), w.WrongTape),
+			Key:     fmt.Sprintf("job/%d/tape/%d/%s/not/%s", j.ID, j.TapeIndex, cmp.Or(w.Tape, "blank "+w.Generation.String()), w.WrongTape),
 			Returns: true, Job: j.ID, SnoozedUntil: w.SnoozedUntil, Page: routes.JobInsertTape(j.ID),
 		}
 		// A snapshot begins at night because of its schedule, and nobody has to get up for it. A
