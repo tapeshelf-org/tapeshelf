@@ -91,7 +91,7 @@ Two collections never have the same name, because their tapes would look the sam
 | Snapshot | every 1, 3 or 6 months; only changes or everything | every 3 months, only changes |
 | Previews, only of the kind Photos | 96, 160, 256 or 400 px; keep all, 10, 5 or 1 years, or none on the NAS | 256 px, all |
 | GPS position of photos | saved or not | not saved |
-| Exporter, not of the kind Snapshot | none, or an address; how long to wait, 1 to 60 minutes; how large its answer may be, only through the API | none; 10 minutes; 2 GiB |
+| Exporter, not of the kind Snapshot | none, or an address; how long to wait, 1 to 60 minutes; how large its answer may be, only through the API | none; 10 minutes; 8 GiB |
 
 - Two collections may have the same colour. When all eight are taken, a new collection gets the one that the fewest collections have, and of several the first in the order of the table. A stopped collection counts too, because its tapes stay on the shelf. The colour of a collection changes only when the user changes it; labels that are printed already keep theirs.
 - "Stop archiving" writes nothing new. A job that is writing comes to its end. It can be undone.

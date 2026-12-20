@@ -75,7 +75,7 @@ const MaxPixels = 50_000_000
 
 // DefaultLimits are those that docs/exporters.md promises.
 func DefaultLimits() Limits {
-	return Limits{Bytes: 2 << 30, Entries: 200_000, Line: 64 << 10, Picture: 8 << 20, ViewFiles: 200, ViewBytes: 20 << 20}
+	return Limits{Bytes: 8 << 30, Entries: 200_000, Line: 64 << 10, Picture: 8 << 20, ViewFiles: 200, ViewBytes: 20 << 20}
 }
 
 // DefaultTime is how long an exporter may take for its whole answer.

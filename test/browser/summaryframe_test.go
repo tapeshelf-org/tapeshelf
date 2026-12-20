@@ -135,7 +135,7 @@ const blocked = () => later((done) => addEventListener("securitypolicyviolation"
 	await attempt("the page around it goes back", () => { top.history.back(); return "done"; });
 	await attempt("question", () => { alert("Your password?"); return prompt("Your password?") ?? "refused"; });
 	await attempt("full screen", () => document.documentElement.requestFullscreen().then(() => "done"));
-	parent.postMessage({ type: "said", said }, "*");
+	parent.postMessage({ type: "said", said, start: location.search }, "*");
 	onmessage = (e) => { if (e.data === "leave") location = "OTHER/leave"; };
 })();
 </script>`
@@ -159,9 +159,10 @@ func TestAHostileView(t *testing.T) {
 	}
 	p.run(`document.addEventListener("click", () => {}); location = "` + routes.CollectionSummary("work") + `"`)
 	p.waitUntil("the page is there", `document.querySelector("iframe") !== null`)
-	p.run(`window.said = null; addEventListener("message", (e) => { if (e.data.type === "said") said = e.data.said })`)
-	// The frame may have been faster than that, so it starts again.
-	p.run(`document.querySelector("iframe").src += ""`)
+	p.run(`window.said = null; addEventListener("message", (e) => { if (e.data.type === "said" && e.data.start === "?again") said = e.data.said })`)
+	// The frame may have been faster than that, so it starts again. What the first start still
+	// says does not count, because the second one is then not ready for the last attempt.
+	p.run(`document.querySelector("iframe").src += "?again"`)
 	p.waitUntil("the view has tried everything", `said !== null`)
 	for name, got := range value[map[string]string](p, `said`) {
 		if want := map[string]string{"form": "nothing", "question": "refused"}[name]; got != want && got != "refused" {

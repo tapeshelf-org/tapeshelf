@@ -594,7 +594,7 @@ What `docs/product.md`, "Collections", does not say:
 - **A summary** is `{collection, exporter, running, last, failure}`. `last` is the last good answer and stays when a run fails; then `failure` is `{at, reason, took_seconds, message}`, until a run is good. `reason` is `write` or `update`.
 
 ```json
-{"collection":"retro-games","exporter":{"address":"http://romm-exporter:8080","time_limit_minutes":10,"max_bundle_bytes":2147483648},
+{"collection":"retro-games","exporter":{"address":"http://romm-exporter:8080","time_limit_minutes":10,"max_bundle_bytes":8589934592},
  "running":null,
  "last":{"at":"2026-12-18T18:00:00Z","reason":"update","took_seconds":48,"exporter":"romm","exporter_version":"0.1",
    "generated_at":"2026-12-18T18:00:00Z","entry_one":"game","entry_many":"games","entries":1790,"kept_entries":0,"pictures":1716,

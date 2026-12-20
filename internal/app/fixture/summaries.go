@@ -54,7 +54,7 @@ func (h *household) describe(failing bool) {
 	}
 	h.summaries = map[string]*catalog.Summary{retro: &games, family: &documents}
 	for id, s := range h.summaries {
-		h.collection(id).Settings.Exporter = &collection.ExporterSettings{Address: s.Address, TimeLimit: 10, MaxBundle: 2 << 30}
+		h.collection(id).Settings.Exporter = &collection.ExporterSettings{Address: s.Address, TimeLimit: 10, MaxBundle: 8 << 30}
 	}
 }
 

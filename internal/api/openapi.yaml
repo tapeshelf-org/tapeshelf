@@ -3448,7 +3448,7 @@ components:
             without an exporter. Every tape has a copy of the catalog with it.
           examples: ["http://films:8080"]
         time_limit_minutes: { type: integer, minimum: 1, maximum: 60, default: 10 }
-        max_bundle_bytes: { type: integer, format: int64, minimum: 1048576, maximum: 100000000000, default: 2147483648 }
+        max_bundle_bytes: { type: integer, format: int64, minimum: 1048576, maximum: 100000000000, default: 8589934592 }
     Snapshot:
       type: object
       description: The folders of a collection at one time.

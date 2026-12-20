@@ -39,7 +39,7 @@ import traceback
 
 CONTRACT = 1
 MAX_REQUEST = 256 << 20
-MAX_BUNDLE = 2 << 30  # the limits of tapeshelf
+MAX_BUNDLE = 8 << 30  # the limits of tapeshelf
 MAX_PICTURE = 8 << 20
 
 

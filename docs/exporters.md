@@ -235,7 +235,7 @@ Bytes are those of UTF-8, before anything is removed from a text. The user can c
 | What | Limit |
 | --- | --- |
 | Time for the whole answer | 10 minutes |
-| The whole bundle | 2 GiB |
+| The whole bundle | 8 GiB |
 | Entries | 200,000 |
 | A line of `summary.jsonl` | 64 KiB |
 | A picture | 8 MiB, and 50 million pixels |
@@ -440,4 +440,4 @@ secrets:
 
 ## RomM
 
-`exporters/romm` describes the games of a [RomM](https://github.com/rommapp/romm) server, with their covers. It is an ordinary exporter on the kit: tapeshelf knows nothing about RomM and never gets its token. [Its README](../exporters/romm/README.md) says which token it needs and how to run it beside tapeshelf. So far it was only tested against a made-up server.
+`exporters/romm` describes the games of a [RomM](https://github.com/rommapp/romm) server, with their covers. It is an ordinary exporter on the kit: tapeshelf knows nothing about RomM and never gets its token. [Its README](../exporters/romm/README.md) says which token it needs and how to run it beside tapeshelf. It was tried with a real server of 26,000 games.

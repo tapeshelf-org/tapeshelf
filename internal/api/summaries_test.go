@@ -31,7 +31,7 @@ func TestExporterSettings(t *testing.T) {
 		return string(got.Exporter)
 	}
 	c.call("POST", "/api/v1/collections", `{"name":"Films","kind":"photos","exporter":{"address":"http://films:8080"}}`)
-	const defaults = `{"address":"http://films:8080","time_limit_minutes":10,"max_bundle_bytes":2147483648}`
+	const defaults = `{"address":"http://films:8080","time_limit_minutes":10,"max_bundle_bytes":8589934592}`
 	for i, s := range []struct{ body, want string }{
 		{`"name":"My films"`, defaults},
 		{`"exporter":{"time_limit_minutes":60}`, strings.Replace(defaults, ":10,", ":60,", 1)},
@@ -98,7 +98,7 @@ func TestSummaryInJSON(t *testing.T) {
 		})
 		began := time.Now().UTC().Format(time.RFC3339)
 		running := strings.Replace(strings.Replace(nothing, `"running":null`, `"running":{"since":"`+began+`","reason":"update","job":null,"time_limit_seconds":600}`, 1),
-			`"exporter":null`, `"exporter":{"address":"http://films:8080","time_limit_minutes":10,"max_bundle_bytes":2147483648}`, 1)
+			`"exporter":null`, `"exporter":{"address":"http://films:8080","time_limit_minutes":10,"max_bundle_bytes":8589934592}`, 1)
 		w.want(202, running, "POST", films+"/summary/update", "")
 		w.wantError(409, "conflict", "POST", films+"/summary/update", "")
 		if e := stream.until("summary.updated"); e.data != running {

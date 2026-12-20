@@ -2,7 +2,7 @@
 
 It describes the games of a [RomM](https://github.com/rommapp/romm) server: title, platform, year, summary, genres, developers, publishers, players, regions, languages, rating and cover, with a link to the game in RomM. It only reads from RomM, and needs nothing but the kit. `docs/exporters.md` has the contract that it follows.
 
-**Not tried with a real RomM yet.** It was written after the source code of RomM 5.5.2 of December 8, 2026, and tested only against a made-up server that answers like it, `madeup.py`. An older or newer RomM can differ.
+It was tried with RomM 5.5.2 of December 8, 2026, with 26,000 games of 23 platforms. The automatic tests use a made-up server that answers like it, `madeup.py`. An older or newer RomM can differ.
 
 ## Set it up
 
@@ -31,7 +31,7 @@ It describes the games of a [RomM](https://github.com/rommapp/romm) server: titl
        security_opt: ["no-new-privileges:true"]
        volumes:
          - ./exporters/romm:/exporter:ro
-         - /tmp   # room for the bundle, up to 2 GiB
+         - /tmp   # room for the bundle, up to 8 GiB
        environment:
          ROMM_URL: http://192.0.2.10:8080
          ROMM_TOKEN_FILE: /run/secrets/romm_token
@@ -52,7 +52,7 @@ It describes the games of a [RomM](https://github.com/rommapp/romm) server: titl
    docker compose logs romm-exporter
    ```
 
-5. In tapeshelf, open the settings of the collection, set the address of the exporter to `http://romm-exporter:8080`, and press "Update now".
+5. In tapeshelf, open the settings of the collection, set the address of the exporter to `http://romm-exporter:8080`, and press "Update now". If its folder is the whole library, with `roms` and then the platforms in it, set the items to 3 levels below it. Otherwise `roms` is one item, and an item has to fit on one tape.
 
 | Variable | Meaning |
 | --- | --- |
@@ -70,11 +70,11 @@ For an `https` address with a certificate of your own authority, mount the certi
 - An entry is a game of RomM: a file, or a folder if it has several files. With several versions of a game, each is an entry.
 - These are not in the summary: games outside of the folders of the collection, games on a shelf that have no file, games whose files are gone, and games that the user of the token has hidden or may not see.
 - "Company" is there only if RomM does not know which company is the developer and which the publisher. That is so for games that were scanned long ago.
-- The picture is the small cover. If one is missing, too large or no picture, only that game has none. All covers together can have 1.75 GiB, and the games after that have none. The log says how many that were.
+- The picture is the small cover. If one is missing, too large or no picture, only that game has none. All covers together can have 7 GiB, and the games after that have none. The log says how many that were.
 - If something is wrong with the whole list, such as the token or a game list that breaks off, tapeshelf gets an error and keeps its last summary.
 - **The token** goes to the host in `ROMM_URL` and to no other. The exporter follows no redirect, and fetches no cover from another server. The token is in no log, no error and no bundle. With `http://`, everyone in the same network could read it on its way.
 
-With 50,000 games and covers of 12 kB, it took 8 seconds and 70 MB of memory on a fast computer, with the made-up server beside it. A real RomM takes longer. If 10 minutes are not enough, mount the folder with the covers, or give the exporter more time in the settings of the collection.
+A real RomM with 26,000 games took 4 minutes, with 2.4 GB of covers over the network. Against the made-up server, 50,000 games took 8 seconds and 70 MB of memory. If 10 minutes are not enough, mount the folder with the covers, or give the exporter more time in the settings of the collection. tapeshelf makes its own small pictures after that, which takes longer still, but nothing waits for it: until then the page shows the titles.
 
 ## Without RomM
 
