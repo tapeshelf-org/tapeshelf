@@ -3,11 +3,10 @@ package app
 import (
 	"context"
 	"slices"
-	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify/notices"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/blanktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
@@ -39,19 +38,14 @@ type TapeRequest struct {
 	// Wait of the job.
 	Erase *blanktape.Question
 
-	// The application does not know the rest yet. Only the sample data has it.
-
-	// Notified is the message that the user got about this, or nil. See tapeshelf-cdl.2.
+	// Notified is the last message that the user got about what the job needs now, or nil.
 	Notified *Notified
 	// Example means that this is a moment later than the rest of the sample data.
 	Example bool
 }
 
 // Notified is a message that was sent.
-type Notified struct {
-	At time.Time
-	notify.Message
-}
+type Notified = notices.Told
 
 // TapeRequest returns what there is to know about the tape that a job needs. A job that
 // needs none now is not an error: somebody may open the page from an old notification.
@@ -73,6 +67,9 @@ func (a *App) TapeRequest(ctx context.Context, id int64) (TapeRequest, error) {
 			return r, err
 		}
 		r.Erase = p.Erase
+	}
+	if r.Notified, err = notices.AboutJob(ctx, a.store.Read(), id); err != nil {
+		return r, err
 	}
 	blank, err := a.library.BlankTapes(ctx)
 	if err != nil {

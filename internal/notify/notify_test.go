@@ -495,3 +495,27 @@ func TestAServiceThatHangsHoldsOnlyOneMessage(t *testing.T) {
 	release()
 	n.extras[0].busy <- struct{}{} // the place is free again
 }
+
+// Reaches agrees with what Send says about a channel that is not set up.
+func TestReaches(t *testing.T) {
+	n := &Notifier{}
+	for _, tt := range []struct {
+		name     string
+		settings config.NotificationSettings
+		want     []Channel
+	}{
+		{"nothing is set up", config.NotificationSettings{}, nil},
+		{"ntfy", config.NotificationSettings{NtfyURL: config.Setting[string]{Value: "https://ntfy.example.org/tapes"}}, []Channel{Ntfy}},
+		{"a server without an address", config.NotificationSettings{SMTPURL: config.Setting[string]{Value: "smtp.example.org:465"}}, nil},
+	} {
+		var got []Channel
+		for _, c := range []Channel{Ntfy, Email, Extra} {
+			if n.Reaches(tt.settings, c) {
+				got = append(got, c)
+			}
+		}
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("%s: %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}

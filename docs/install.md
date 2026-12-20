@@ -285,7 +285,7 @@ secrets:
     file: ./secrets/smtp_password
 ```
 
-Run `docker compose up -d`, and press "Send a test" in Settings › Notifications. The result is shown beside it. Today only this test is sent; tapeshelf does not send messages by itself yet.
+Run `docker compose up -d`, and press "Send a test" in Settings › Notifications. The result is shown beside it. Set `TAPESHELF_BASE_URL` too, and every message has a link to its page. [product.md](product.md), "Notifications", says what is sent and when.
 
 ### 9. Finish the setup
 
@@ -535,11 +535,11 @@ None of them is needed. Put them under `environment` in `compose.yml`, and run `
 | `TAPESHELF_SMTP_URL` | none | mail server, e.g. `smtps://me@smtp.example.org:465`; without a password |
 | `TAPESHELF_SMTP_PASSWORD_FILE` | none | file with the SMTP password |
 | `TAPESHELF_MAIL_TO` | none | one email address |
-| `TAPESHELF_NOTIFY_URLS` | none | extra shoutrrr URLs, separated by commas |
+| `TAPESHELF_NOTIFY_URLS` | none | extra shoutrrr URLs, separated by commas. They get every event that has a tick for the phone or for email |
 | `TAPESHELF_NOTIFY_URLS_FILE` | none | file with the extra shoutrrr URLs, for those that contain a token; not together with `TAPESHELF_NOTIFY_URLS` |
-| `TAPESHELF_QUIET_FROM` | `23:00` | when the quiet hours begin. Tape changes wait for their end, and problems are sent anyway |
+| `TAPESHELF_QUIET_FROM` | `23:00` | when the quiet hours begin. Problems are sent anyway, and everything else waits for their end |
 | `TAPESHELF_QUIET_TO` | `07:00` | when they end. The same time twice means no quiet hours |
-| `TAPESHELF_WEEKLY_SUMMARY` | `true` | send the weekly summary |
+| `TAPESHELF_WEEKLY_SUMMARY` | `true` | send the weekly summary, on Monday at the end of the quiet hours |
 | `TAPESHELF_TRUSTED_PROXY` | none | address of the reverse proxy, e.g. `172.20.0.5`, or a network in which nobody else is. Everything that connects from there may name any user; see "Sign-in through a reverse proxy" |
 | `TAPESHELF_USER_HEADER` | `Remote-User` | header in which the proxy names the user |
 | `TAPESHELF_PROXY_ONLY` | `true` | refuse requests that bypass the proxy and have no token. The default has no effect without a trusted proxy; setting it to `true` without one stops start-up |
@@ -561,7 +561,7 @@ None of them is needed. Put them under `environment` in `compose.yml`, and run `
 | `TAPESHELF_STAGING_DIR` | `/staging` | room to copy tapes and slow sources |
 | `TAPESHELF_PREVIEW_WORKERS` | `2` | how many previews of photos are made at the same time, 1 to 16; see "Photos and previews" in [product.md](product.md). The default is provisional until measurements on a NAS |
 | `TAPESHELF_LISTEN` | `:8420` | address of the web server |
-| `TAPESHELF_BASE_URL` | none | address under which you open tapeshelf, for the QR codes on labels, e.g. `https://tapes.example.org` |
+| `TAPESHELF_BASE_URL` | none | address under which you open tapeshelf, for the QR codes on labels and the links in notifications, e.g. `https://tapes.example.org` |
 | `TAPESHELF_HOSTS` | none | names under which tapeshelf is opened without sign-in, separated by commas, e.g. `nas.example.org`. IP addresses, names without a dot and private endings such as `.lan` and `.local` always work |
 | `TAPESHELF_DRIVE_DEVICE` | none | `auto` for every tape drive of the computer, or one drive, as a SCSI generic device such as `/dev/sg1` or a link to it; see step 7. Without it, no real drive is touched. Not used together with `TAPESHELF_DEV` or `TAPESHELF_DEMO`. Until the runs with a real drive are done, use it only with tapes that may be lost |
 | `TAPESHELF_DEV` | `false` | pages and tools for developers, with a simulated drive |

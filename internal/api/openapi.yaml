@@ -3476,7 +3476,7 @@ components:
             base_url:
               type: [string, "null"]
               examples: ["https://tapes.example.org"]
-              description: The address under which people open tapeshelf, for the QR codes on labels. Without a path.
+              description: The address under which people open tapeshelf, for the QR codes on labels and the links in notifications. Without a path.
 
     Mount:
       type: object

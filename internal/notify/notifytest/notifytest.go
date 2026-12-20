@@ -13,7 +13,7 @@ import (
 // for concurrent use.
 type Recorder struct {
 	// Status is the result for some channels, such as notify.Failed. The others
-	// get notify.Sent. Do not change it while something sends.
+	// get notify.Sent. Change it only with Change while something sends.
 	Status map[notify.Channel]notify.Status
 	// Err is returned instead of any result, as if the settings could not be read.
 	Err error
@@ -32,11 +32,11 @@ var _ notify.Sender = (*Recorder)(nil)
 
 // Send implements notify.Sender.
 func (r *Recorder) Send(ctx context.Context, m notify.Message, to ...notify.Channel) ([]notify.Result, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	if r.Err != nil {
 		return nil, r.Err
 	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
 	r.messages = append(r.messages, Message{m, slices.Clone(to)})
 	results := make([]notify.Result, len(to))
 	for i, channel := range to {
@@ -46,6 +46,13 @@ func (r *Recorder) Send(ctx context.Context, m notify.Message, to ...notify.Chan
 		}
 	}
 	return results, nil
+}
+
+// Change runs f, which changes Status or Err, while nothing is sent.
+func (r *Recorder) Change(f func()) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	f()
 }
 
 // Take returns the messages since the last call, the oldest first, also those for

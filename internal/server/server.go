@@ -31,6 +31,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label/printing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify/notices"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
@@ -63,6 +64,8 @@ type Options struct {
 	DialExporter func(ctx context.Context, network, address string) (net.Conn, error)
 	// Simulator adds the pages for developers. nil leaves them out.
 	Simulator *simulator.Simulator
+	// Sender gets the notifications in place of the channels in the settings. Only tests set it.
+	Sender notify.Sender
 }
 
 // Previews is what the previews need besides the rest of the application.
@@ -191,7 +194,8 @@ func Run(ctx context.Context, o Options) error {
 	}
 	a.UseBlankTapes(blank)
 	a.UseLabels(printing.New(st, bus, tapes, current))
-	a.UseSetup(setup.New(st, bus))
+	steps := setup.New(st, bus)
+	a.UseSetup(steps)
 	defer runUntilReturn(ctx, func(ctx context.Context) { a.WatchSetup(ctx, log) })()
 	scanner = scan.New(scan.Config{
 		Log: log, Bus: bus, Catalog: files, Layout: collections.Layout, Arrange: collections.Arrange, Files: folders, Root: cfg.StorageDir.Value,
@@ -218,7 +222,13 @@ func Run(ctx context.Context, o Options) error {
 		folders.Run(ctx)
 	})()
 	// A message that is under way does not delay the stop.
-	a.UseNotifier(notify.New(ctx, log, current.Get, cfg.Secrets))
+	notifier := notify.New(ctx, log, current.Get, cfg.Secrets)
+	a.UseNotifier(notifier)
+	teller := notices.Watcher{Log: log, Store: st, Bus: bus, Sender: notifier, Settings: current.Get, Ready: steps.Done, Events: a.Notices()}
+	if o.Sender != nil {
+		teller.Sender = o.Sender
+	}
+	defer runUntilReturn(ctx, teller.Run)()
 	gate := access.NewGate(current.Get, a.CallerWithToken, cfg.Hosts.Value)
 	return web.Serve(ctx, ln, Handler(gate, web.Routes(log, a, bus, o.Simulator), api.New(log, a, bus)))
 }

@@ -91,6 +91,7 @@ templ channels(vm NotifyVM, may bool) {
 			}
 			@ui.ActionBtn(vm.Others.Button)
 		</div>
+		<p class="hint">{ copy.SettingsNotifyExtraNote }</p>
 		@TestResult(vm.Others.Result)
 		@Lock(vm.ExtraLock)
 	}

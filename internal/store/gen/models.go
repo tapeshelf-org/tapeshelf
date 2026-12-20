@@ -301,6 +301,35 @@ type LabelLayout struct {
 	Version  int64
 }
 
+type Notice struct {
+	ID           int64
+	Event        string
+	Key          string
+	Job          int64
+	FoundAt      int64
+	OverAt       *int64
+	BegunAt      *int64
+	Loud         int64
+	SnoozedUntil *int64
+	Title        string
+	Text         string
+	Link         string
+	SentAt       *int64
+}
+
+type NoticeSend struct {
+	Notice  int64
+	Channel string
+	State   string
+	Tries   int64
+	At      int64
+}
+
+type NoticesSince struct {
+	ID int64
+	At int64
+}
+
 type Owner struct {
 	ID   int64
 	Uid  int64

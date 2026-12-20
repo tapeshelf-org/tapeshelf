@@ -31,6 +31,9 @@ var notInCopies = []string{
 	// The hashes of the tokens. With them, a recovery would bring a token back that
 	// was revoked after the copy was made.
 	"tokens",
+	// What the user was told. A recovered instance tells once more what is still so. The
+	// rest is old news, and tapes are kept by other people too.
+	"notices", "notice_sends", "notices_since",
 }
 
 // notOnTapes has what is removed in addition from a copy for a tape, because other people

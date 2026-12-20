@@ -212,6 +212,9 @@ const (
 	SettingsNotifyEmail  = "Email"
 	SettingsNotifyExtra  = "Other services"
 
+	// The table has no column for them.
+	SettingsNotifyExtraNote = "They get everything that has a tick under What to send."
+
 	SettingsNotifyTopicSample  = "https://ntfy.sh/my-topic"
 	SettingsNotifyMailSample   = "you@example.org"
 	SettingsNotifyServerSample = "smtp.example.org:465"

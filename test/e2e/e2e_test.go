@@ -24,6 +24,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify/notifytest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary/summarytest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
@@ -54,6 +55,8 @@ type setup struct {
 	maker preview.Maker
 	// picture makes those of entries. The default is that there are none.
 	picture func(context.Context, *os.File) ([]byte, string, error)
+	// told gets the notifications. Without it, they go nowhere, because no channel is set up.
+	told *notifytest.Recorder
 }
 
 // scenario is a home with a NAS, tape drives and a shelf of tapes, in which
@@ -65,6 +68,7 @@ type scenario struct {
 	maker preview.Maker
 	// picture is that of setup, which needs a maker too.
 	picture func(context.Context, *os.File) ([]byte, string, error)
+	told    *notifytest.Recorder
 	shelf   *fake.Shelf
 	// generation is that of the drives and of new tapes.
 	generation tape.Generation
@@ -118,7 +122,7 @@ func onTwoGenerations(t *testing.T, f func(t *testing.T, s *scenario)) {
 func open(t *testing.T, with setup) *scenario {
 	t.Helper()
 	dir := t.TempDir()
-	s := &scenario{t: t, env: with.env, maker: with.maker, picture: with.picture, nas: newNAS(t), generation: cmp.Or(with.generation, 5)}
+	s := &scenario{t: t, env: with.env, maker: with.maker, picture: with.picture, told: with.told, nas: newNAS(t), generation: cmp.Or(with.generation, 5)}
 	var err error
 	s.shelf, err = fake.Open(filepath.Join(dir, "shelf"))
 	s.must(err)

@@ -280,7 +280,7 @@ Every rule here can be checked automatically or by grep; together they keep 36 s
 - **One SSE connection, in the shell.** Unnamed messages carry `<hx-partial>`; named events (`event:`) are only for `hx-trigger="… from:body"` and small scripts; there are `stale` and `heartbeat`.
 - **CSS: tokens plus one hand-written file, no Tailwind.** Tailwind would bring back npm, and utility strings are exactly the per-screen drift to avoid. The dozen colours from the mockups become custom properties in `tokens.css` (`--bg`, `--panel`, `--line`, `--accent`, `--archive`, `--snapshot`, `--photos`); `app.css` has one block per primitive plus a few layout classes (`.row`, `.stack`, `.two`). Target: a few hundred lines, zero `style=`.
 - **HTML and JSON share `app`.** Every button calls one `app` method, and the API handler calls the same one. A test walks the routes and fails if an action has no API twin.
-- **Wording lives in `web/copy`.** Constants and small functions (`copy.JobTitle`, `copy.TapeNeeded`) used by pages, notifications and the README written to tape. A later translation is then one package.
+- **Wording lives in `web/copy`.** Constants and small functions (`copy.JobInsertTape`, `copy.NoticeInsertTape`) used by the pages and by `app` for the notifications. A later translation is then one package.
 - **Minimal client state.** Our own JavaScript is in `app.js`, without a build step: the notice of a lost connection and what finds one, double clicks, dragging, and later selection. Only the photo grid gets a file of its own. Everything else is a server round trip, and no attribute of htmx that needs `eval` is used.
 
 ## Guardrails for AI agents

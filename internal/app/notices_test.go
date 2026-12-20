@@ -1,0 +1,381 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify/notices"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify/notifytest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/schedule"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
+)
+
+// told is an application with two drives, with T001 on the shelf and T002 reserved for job 2,
+// that tells a recorder everything.
+type told struct {
+	*App
+	t        *testing.T
+	ctx      context.Context
+	recorder notifytest.Recorder
+	watching func() // starts the watcher
+}
+
+// whenTold runs f in a bubble that begins at a time of the day. The drives are asked every two
+// seconds, so a day takes some seconds.
+func whenTold(t *testing.T, at schedule.Daily, f func(r *told)) {
+	synctest.Test(t, func(t *testing.T) {
+		r := &told{t: t, ctx: access.With(t.Context(), accesstest.Owner)}
+		time.Sleep(time.Until(at.Due(time.Now(), time.Now())))
+		log, st, bus := slog.New(slog.DiscardHandler), storetest.New(t), events.New()
+		must := func(err error) {
+			t.Helper()
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		shelf, err := fake.Open(t.TempDir())
+		must(err)
+		var both []tape.Drive
+		for _, serial := range []string{"HU1", "HU2"} {
+			d, err := shelf.AddDrive(fake.DriveOptions{Serial: serial, Generation: 8})
+			must(err)
+			both = append(both, d)
+		}
+		registry, err := drives.Open(r.ctx, log, st, bus, func(context.Context) ([]tape.Drive, error) { return both, nil })
+		must(err)
+		ctx, stop := context.WithCancel(t.Context())
+		var running []chan struct{}
+		run := func(f func(context.Context)) {
+			done := make(chan struct{})
+			running = append(running, done)
+			go func() { defer close(done); f(ctx) }()
+		}
+		run(registry.Run)
+		engine := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: Explain})
+		engine.Register("wait", waitKind())
+		engine.Register("long", &jobtest.Kind{
+			OnDescribe: func(params json.RawMessage) (job.Description, error) {
+				return job.Description{Title: "PS5: 2 new items → Vol. 1", Drive: "HU1", Tapes: []string{"T001", "T002"}, Access: job.ReadTape, Steps: []string{job.StepVerify}}, nil
+			},
+			OnStep: func(ctx context.Context, run *job.Run) (job.Outcome, error) {
+				var took time.Duration
+				err := run.Params(&took)
+				select {
+				case <-time.After(took):
+				case <-ctx.Done():
+					err = ctx.Err()
+				}
+				return job.End(), err
+			},
+		})
+		must(engine.Start(r.ctx))
+		defer func() {
+			stop()
+			engine.Stop()
+			for _, done := range running {
+				<-done
+			}
+		}()
+
+		// Nobody can write into a file, so every backup fails.
+		blocked := filepath.Join(t.TempDir(), "file")
+		must(os.WriteFile(blocked, nil, 0o600))
+		cfg, err := config.Load([]string{"TAPESHELF_DATA_DIR=" + t.TempDir(), "TAPESHELF_BACKUP_DIR=" + filepath.Join(blocked, "backup"), "TAPESHELF_NTFY_URL=https://ntfy.example.org/topic"})
+		must(err)
+		current, err := settings.Open(r.ctx, cfg, st)
+		must(err)
+		backups, err := backup.Open(r.ctx, backup.Config{Log: log, Store: st, Bus: bus, DataDir: cfg.DataDir.Value, Settings: current.Get})
+		must(err)
+
+		r.App = New(log, st, registry, engine, Versions{})
+		steps := setuptest.Done(t, st, bus)
+		r.UseSetup(steps)
+		r.UseSettings(current)
+		r.UseLibrary(newLibrary(t, st, bus))
+		r.UseCatalog(nil, backups)
+		r.UseNotifier(notify.New(r.ctx, log, current.Get, cfg.Secrets))
+		watcher := notices.Watcher{Log: log, Store: st, Bus: bus, Sender: &r.recorder, Settings: current.Get, Ready: steps.Done}
+		r.watching = func() {
+			// The weekly summary needs the whole application, so test/e2e has it.
+			watcher.Events = slices.DeleteFunc(r.Notices(), func(e notices.Event) bool { return e.Name == config.EventWeeklySummary })
+			run(watcher.Run)
+			r.pass(5 * time.Second)
+		}
+		run(backups.Run)
+		f(r)
+	})
+}
+
+func (r *told) pass(d time.Duration) {
+	time.Sleep(d)
+	jobtest.Settle()
+}
+
+func (r *told) add(kind string, params any) int64 {
+	r.t.Helper()
+	content, err := json.Marshal(params)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	j, err := r.QueueJob(r.ctx, job.Spec{Kind: kind, Params: content})
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	r.pass(10 * time.Second)
+	return j.ID
+}
+
+// want compares the messages since the last time, as "title | text".
+func (r *told) want(when string, want ...string) {
+	r.t.Helper()
+	var got []string
+	for _, m := range r.recorder.Take() {
+		got = append(got, m.Title+" | "+strings.ReplaceAll(m.Text, "\n", " / "))
+	}
+	if !slices.Equal(got, want) {
+		r.t.Errorf("%s: the messages are\n%s\nwant\n%s", when, strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+var noon, early = schedule.Daily{Hour: 12}, schedule.Daily{Hour: 5, Minute: 30}
+
+func TestTellingWhichTape(t *testing.T) {
+	whenTold(t, noon, func(r *told) {
+		r.watching()
+		old := r.add("wait", waitJob{Title: "old", Drive: "HU1", Wait: &job.Wait{Reason: job.ReasonTape, Tape: "T001"}})
+		r.want("its own tape", "Insert T001 | Job #1, “old”, waits for it. / Put it into the drive HP Ultrium 8-SCSI, HU1.")
+		request, err := r.TapeRequest(r.ctx, old)
+		if n := request.Notified; err != nil || n == nil || n.Title != "Insert T001" || time.Since(n.At) > 15*time.Second || n.Link != "" {
+			t.Errorf("the page says %+v, %v", n, err)
+		}
+		blank := r.add("wait", waitJob{Title: "new", Drive: "HU2", Tapes: []string{"T002"}, Wait: &job.Wait{Reason: job.ReasonBlankTape, Generation: 8}})
+		r.want("a blank tape", "Insert a blank LTO-8 tape | It becomes T002. / Job #2, “new”, waits for it. / Put it into the drive HP Ultrium 8-SCSI, HU2.")
+
+		if _, err := r.SnoozeJob(r.ctx, old, time.Hour); err != nil {
+			t.Fatal(err)
+		}
+		r.pass(59 * time.Minute)
+		r.want("it is snoozed")
+		r.pass(2 * time.Minute)
+		r.want("the reminder", "Insert T001 | Job #1, “old”, waits for it. / Put it into the drive HP Ultrium 8-SCSI, HU1.")
+
+		if _, err := r.SkipJob(r.ctx, blank); err != nil {
+			t.Fatal(err)
+		}
+		r.pass(time.Hour)
+		r.want("it was skipped")
+		r.add("wait", waitJob{Title: "wrong", Drive: "HU2", Wait: &job.Wait{Reason: job.ReasonTape, Tape: "T001", WrongTape: "T00004L8"}})
+		r.want("another tape was inserted", "Insert T001 | Job #3, “wrong”, waits for it. / Put it into the drive HP Ultrium 8-SCSI, HU2.")
+		if request, err := r.TapeRequest(r.ctx, 2); err != nil || request.Notified != nil {
+			t.Errorf("the page of the skipped job says %+v, %v", request.Notified, err)
+		}
+	})
+}
+
+func TestTellingProblems(t *testing.T) {
+	whenTold(t, early, func(r *told) {
+		r.add("wait", waitJob{Title: "fails early", Fails: true})
+		r.pass(time.Second)
+		r.watching()
+		r.want("what was over before is no news")
+		id := r.add("wait", waitJob{Title: "stops", Stops: true})
+		r.want("a job has stopped", "Stopped: stops | The tape is full. / Job #2, “stops”.")
+		media := r.add("wait", waitJob{Title: "media", Problem: problem.WriteError})
+		r.want("a stored problem", "Write error on T001 | Why. / Job #3, “media”.")
+		r.add("wait", waitJob{Title: "fails", Fails: true})
+		r.want("a job has failed", "Failed: fails | Another tape than the expected one is in the drive. / Job #4, “fails”.")
+		r.add("wait", waitJob{Title: "cleaning", Drive: "HU1", Wait: &job.Wait{Reason: job.ReasonCleaning}})
+		r.want("the user is getting the cartridge")
+		r.pass(5 * time.Minute)
+		r.want("after a while", "Insert a cleaning cartridge | Job #5, “cleaning”.")
+
+		r.pass(90 * time.Minute)
+		r.want("in the morning", "3 problems are waiting for you | Stopped: stops / The tape is full. / Job #2, “stops”. / "+
+			" / Write error on T001 / Why. / Job #3, “media”. /  / Insert a cleaning cartridge / Job #5, “cleaning”.")
+		for _, id := range []int64{id, media, 5} {
+			if _, err := r.CancelJob(r.ctx, id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		r.pass(time.Hour)
+		r.want("they were cancelled")
+
+		// One night without a backup is no problem, two days are one.
+		m := notices.Moment{Now: time.Now(), Since: time.Now()}
+		for _, tt := range []struct {
+			later time.Duration
+			want  string
+		}{{47 * time.Hour, ""}, {48 * time.Hour, "The catalog has no new backup"}} {
+			m.Now = m.Since.Add(tt.later)
+			all, err := r.problemNotices(r.ctx, m)
+			got, text := "", ""
+			for _, n := range all {
+				if strings.HasPrefix(n.Key, "backup/") {
+					got, text, _ = n.Message(r.ctx)
+				}
+			}
+			if why, _ := r.catalog.backups.Failing(); err != nil || got != tt.want || why == "" || got != "" && text != "There was no backup yet.\n"+why {
+				t.Errorf("%s without a backup: %q, %q, %v", tt.later, got, text, err)
+			}
+		}
+	})
+}
+
+func TestTellingThatAJobIsDone(t *testing.T) {
+	whenTold(t, noon, func(r *told) {
+		r.watching()
+		r.add("long", 10*time.Minute)
+		r.pass(15 * time.Minute)
+		r.want("a short one")
+		r.add("long", 65*time.Minute)
+		r.want("it runs")
+		r.pass(65 * time.Minute)
+		r.want("a long one", "Finished: PS5: 2 new items → Vol. 1 | Job #2 took 1 h 05 min. / Tapes: T001 and T002. / Everything was read back and compared.")
+		last := r.add("long", 20*time.Minute)
+		r.pass(15 * time.Minute)
+		if _, err := r.CancelJob(r.ctx, last); err != nil {
+			t.Fatal(err)
+		}
+		r.pass(time.Minute)
+		r.want("a cancelled one")
+	})
+}
+
+func TestTellingThatAJobWasDoneLongAgo(t *testing.T) {
+	whenTold(t, noon, func(r *told) {
+		m := notices.Moment{Now: time.Now(), Since: time.Now()}
+		r.add("long", 15*time.Minute)
+		r.pass(20 * time.Minute)
+		for _, tt := range []struct {
+			later time.Duration
+			want  int
+		}{{0, 1}, {22 * time.Hour, 1}, {7 * 24 * time.Hour, 0}} {
+			m.Now = time.Now().Add(tt.later)
+			if got, err := r.finishedNotices(r.ctx, m); err != nil || len(got) != tt.want {
+				t.Errorf("%s later: %+v, %v", tt.later, got, err)
+			}
+		}
+	})
+}
+
+func TestTellingWhatIsDue(t *testing.T) {
+	whenTold(t, noon, func(r *told) {
+		r.watching()
+		r.want("nothing is due")
+		if err := r.library.Change(r.ctx, func(tx *library.Tx) error { return tx.Suspect("T001") }); err != nil {
+			t.Fatal(err)
+		}
+		r.pass(10 * time.Second)
+		r.want("a suspect tape", "T001 is due for a check | Something went wrong with this tape, so the whole tape has to be read before you rely on it.")
+	})
+	// Nothing runs in this one, because a year is long also on the fake clock.
+	synctest.Test(t, func(t *testing.T) {
+		log, st, bus := slog.New(slog.DiscardHandler), storetest.New(t), events.New()
+		a := New(log, st, nil, job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: &jobtest.Drives{}}), Versions{})
+		a.UseLibrary(newLibrary(t, st, bus))
+		look := func(want string) {
+			t.Helper()
+			found, err := a.dueNotices(t.Context(), notices.Moment{Now: time.Now().UTC()})
+			got := ""
+			for _, n := range found {
+				title, text, _ := n.Message(t.Context())
+				got += n.Key + " | " + title + " | " + text
+			}
+			if err != nil || got != want {
+				t.Errorf("%q, %v, want %q", got, err, want)
+			}
+		}
+		look("")
+		tp, err := a.library.Tape(t.Context(), "T001")
+		if err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Until(*tp.NextCheckAt))
+		look(fmt.Sprintf("check/T001/%d | T001 is due for a check | PS5 Vol. 1. It was formatted on %s, and the whole tape was not read since.",
+			tp.NextCheckAt.Unix(), "Jan 1, 2000"))
+	})
+}
+
+// Every problem has a title of its own, also a new kind.
+func TestTitlesOfProblems(t *testing.T) {
+	var all []Problem
+	for i, kind := range problem.Kinds() {
+		all = append(all, Problem{ID: int64(i + 1), Kind: ProblemKind(kind), Tape: "T001", Message: "Why.", Job: &job.Job{ID: 57, Title: "PS5"}})
+	}
+	for _, reason := range []scan.Reason{scan.Unreachable, scan.Missing, scan.Empty, scan.Changed, scan.Forbidden} {
+		all = append(all, Problem{Kind: ProblemFolder, Path: "/storage/" + string(reason), Scan: &scan.Problem{Reason: reason, Message: "Why.", Deletion: &scan.Deletion{}}})
+	}
+	for _, reason := range []job.Reason{job.ReasonSource, job.ReasonDrive, job.ReasonCleaning, job.ReasonDecision} {
+		all = append(all, Problem{Kind: ProblemJob, Job: &job.Job{ID: 57, Title: "PS5", State: job.Waiting, Wait: &job.Wait{Reason: reason}}})
+	}
+	keys := map[string]bool{}
+	for _, p := range all {
+		n := problemNotice(p)
+		title, text, err := n.Message(t.Context())
+		if err != nil || title == "" || title == string(p.Kind) || text == "" || keys[n.Key] || !strings.HasPrefix(n.Page, "/") {
+			t.Errorf("%s: %+v %q, %q, %v", p.Kind, n, title, text, err)
+		}
+		keys[n.Key] = true
+	}
+}
+
+func TestNotifiesOnlyWithAWay(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		env   []string
+		rules []config.NotifyRule
+		want  bool
+	}{
+		{"nothing is set up", nil, nil, false},
+		{"the phone", []string{"TAPESHELF_NTFY_URL=https://ntfy.example.org/topic"}, nil, true},
+		{"only email, which the rule does not want", []string{"TAPESHELF_SMTP_URL=smtps://mail.example.org", "TAPESHELF_MAIL_TO=you@example.org"}, nil, false},
+		{"another service", []string{"TAPESHELF_NOTIFY_URLS=gotify://example.org/token"}, nil, true},
+		{"the rule is switched off", []string{"TAPESHELF_NTFY_URL=https://ntfy.example.org/topic"}, []config.NotifyRule{{Event: config.EventTapeNeeded}}, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			log, st := slog.New(slog.DiscardHandler), storetest.New(t)
+			cfg, err1 := config.Load(append(tt.env, "TAPESHELF_DATA_DIR="+t.TempDir()))
+			current, err2 := settings.Open(t.Context(), cfg, st)
+			if err := errors.Join(err1, err2); err != nil {
+				t.Fatal(err)
+			}
+			if tt.rules != nil {
+				if _, err := current.Update(t.Context(), 1, settings.Changes{"notify.rules": tt.rules}, nil); err != nil {
+					t.Fatal(err)
+				}
+			}
+			a := New(log, st, nil, nil, Versions{})
+			a.UseSettings(current)
+			a.UseNotifier(notify.New(t.Context(), log, current.Get, cfg.Secrets))
+			if got, err := a.tellsAboutTapes(t.Context()); err != nil || got != tt.want {
+				t.Errorf("%t, %v", got, err)
+			}
+		})
+	}
+}

@@ -23,6 +23,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/server"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
@@ -116,10 +117,14 @@ func (p *process) start() {
 			CheckEntries: func(context.Context) error { return nil }, MakeEntry: p.s.picture,
 		}
 	}
+	var sender notify.Sender
+	if p.s.told != nil {
+		sender = p.s.told
+	}
 	go func() {
 		p.result <- server.Run(ctx, server.Options{
-			Previews: previews,
-			Log:      slog.New(slog.NewTextHandler(p, &slog.HandlerOptions{ReplaceAttr: onlyTheTime})), Config: p.config, Store: p.store, Listener: ln,
+			Previews: previews, Sender: sender,
+			Log: slog.New(slog.NewTextHandler(p, &slog.HandlerOptions{ReplaceAttr: onlyTheTime})), Config: p.config, Store: p.store, Listener: ln,
 			Versions:     app.Versions{Tapeshelf: "e2e", LTFS: "simulated"},
 			Drives:       func(context.Context) ([]tape.Drive, error) { return found, nil },
 			DialExporter: p.s.dialExporter,

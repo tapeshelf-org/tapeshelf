@@ -1,0 +1,462 @@
+package app
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify/notices"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+)
+
+const (
+	// newsFor is how long the end of a job is worth a message. An instance that was off for
+	// longer does not tell about it; the weekly summary has what was written.
+	newsFor = 24 * time.Hour
+	// waitsFor is how long a job may wait without a question before that is a problem. A drive
+	// needs a moment after a start, and whoever wants to clean it is getting the cartridge.
+	waitsFor = 5 * time.Minute
+	// backupsMissing is how old the newest backup has to be before failures are a problem. One
+	// night without the NAS is none.
+	backupsMissing = 48 * time.Hour
+)
+
+// Notices is the only list of what the user is told. Each event has its rule in the settings;
+// docs/product.md, "Notifications", says the same to the user. The methods below are the
+// questions: each asks what is so now, from the same source as the page about it.
+//
+// To tell something new, return one more notices.Notice from the method of its event.
+func (a *App) Notices() []notices.Event {
+	several := func(title func(string) string, one, many string) func(int) string {
+		return func(n int) string { return title(format.CountOf(n, one, many)) }
+	}
+	return []notices.Event{
+		{
+			Name: config.EventProblem, Priority: notify.High, Urgent: true, EveryMorning: true, Find: a.problemNotices,
+			Several: several(copy.NoticeProblems, "problem is", "problems are"), Page: routes.Problems(),
+		},
+		{
+			Name: config.EventTapeNeeded, Find: a.tapeNotices,
+			Several: several(copy.NoticeTapes, "tape", "tapes"), Page: routes.Jobs(),
+		},
+		{
+			Name: config.EventJobFinished, Find: a.finishedNotices,
+			Several: several(copy.NoticeFinished, "job has", "jobs have"), Page: routes.JobHistory(""),
+		},
+		{
+			Name: config.EventCheckOrCopyDue, OnceADay: true, Find: a.dueNotices,
+			Several: several(copy.NoticeChecks, "tape is", "tapes are"), Page: routes.Tapes(),
+		},
+		{
+			Name: config.EventWeeklySummary, Priority: notify.Low, Find: a.weeklyNotices,
+			Several: func(int) string { return copy.NoticeWeekly }, Page: routes.Overview(), // there is never more than one
+		},
+	}
+}
+
+// tellsAboutTapes reports whether a message about a tape has a way to the user.
+func (a *App) tellsAboutTapes(ctx context.Context) (bool, error) {
+	if a.notifier == nil { // as in a test
+		return false, nil
+	}
+	s, err := a.settings.Get(ctx)
+	return slices.ContainsFunc(notices.Channels(notices.RuleOf(s.Notify, config.EventTapeNeeded)), func(c notify.Channel) bool {
+		return a.notifier.Reaches(s.Notify, c)
+	}), err
+}
+
+// tapeNotices returns the tapes that somebody has to insert now. Whether a tape may be erased
+// is a question, so that is a problem.
+//
+// Nothing ejects a tape by itself yet. When something does, "T007 is out, it goes in the case
+// marked T007" belongs here, as a notice of its own or in the text of the next tape; see
+// tapeshelf-7yd.4.
+func (a *App) tapeNotices(ctx context.Context, _ notices.Moment) (all []notices.Notice, err error) {
+	// The jobs that have not ended are few, so one page has them all.
+	page, err := a.jobs.List(ctx, []job.State{job.Waiting}, paging.Request{Limit: paging.MaxLimit})
+	if err != nil {
+		return nil, err
+	}
+	for _, j := range page.Items {
+		// One that was skipped waits without a drive. Others go first, because the user said so.
+		if !waitsForTape(j) || !j.HoldsDrive || j.Cancelling {
+			continue
+		}
+		want, err := a.wantedTape(ctx, j)
+		if err != nil {
+			return nil, err
+		}
+		w := j.Wait
+		// Each tape of a job is a notice of its own, and so is another wrong one.
+		n := notices.Notice{
+			Key:     fmt.Sprintf("job/%d/tape/%d/%s/not/%s", j.ID, j.TapeIndex, cmp.Or(w.Tape, "blank"), w.WrongTape),
+			Returns: true, Job: j.ID, SnoozedUntil: w.SnoozedUntil, Page: routes.JobInsertTape(j.ID),
+		}
+		title, text := copy.NoticeInsertTape(cmp.Or(w.Tape, want.Number)), []string{}
+		if w.WrongTape != "" {
+			text = append(text, currentDetail(j)) // what was wrong with it, and that it was ejected
+		}
+		if w.Reason == job.ReasonBlankTape {
+			generation := ""
+			if w.Generation > 0 {
+				generation = format.Generation(w.Generation)
+			}
+			title = copy.NoticeInsertBlank(generation)
+			if want.Number != "" && w.WrongTape == "" {
+				text = append(text, copy.NoticeBecomes(want.Number))
+			}
+		}
+		text = append(text, copy.NoticeWaits(number(j), j.Title))
+		if all := a.drives.List(); len(all) > 1 {
+			if i := slices.IndexFunc(all, func(d drives.Drive) bool { return d.Serial == j.Drive }); i >= 0 {
+				text = append(text, copy.NoticeInto(strings.TrimSpace(all[i].Vendor+" "+all[i].Model), j.Drive))
+			}
+		}
+		n.Message = notices.Text(title, lines(text...))
+		all = append(all, n)
+	}
+	return all, nil
+}
+
+func number(j job.Job) string { return strconv.FormatInt(j.ID, 10) }
+
+// currentDetail is what the step that runs or waits says.
+func currentDetail(j job.Job) string {
+	i := slices.IndexFunc(j.Steps, func(s job.Step) bool { return s.State == job.StepRunning })
+	if i < 0 {
+		return ""
+	}
+	return j.Steps[i].Detail
+}
+
+// ofFolder begins the key of a folder that a scan could not judge.
+const ofFolder = "folder/"
+
+// problemNotices returns what is on the page Problems, the jobs that have failed, and backups
+// that do not work.
+func (a *App) problemNotices(ctx context.Context, m notices.Moment) (all []notices.Notice, err error) {
+	open, err := a.Problems(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range open.All {
+		all = append(all, problemNotice(p))
+	}
+	if open.Scanning {
+		for _, key := range m.Open {
+			if strings.HasPrefix(key, ofFolder) {
+				all = append(all, notices.Notice{Key: key, Unsure: true})
+			}
+		}
+	}
+
+	ended, err := a.endedSince(ctx, job.Failed, m)
+	if err != nil {
+		return nil, err
+	}
+	for _, j := range ended {
+		// Nothing about it can be resolved, so it is told once.
+		all = append(all, notices.Notice{
+			Key: "failed/" + number(j), Job: j.ID, Once: true, Page: routes.JobLog(j.ID),
+			Message: notices.Text(copy.NoticeFailed(j.Title), lines(lastDetail(j), copy.NoticeOfJob(number(j), j.Title))),
+		})
+	}
+
+	if a.catalog.backups == nil { // as in a test
+		return all, nil
+	}
+	why, last := a.catalog.backups.Failing()
+	since, text := last, copy.NoticeBackupNever
+	if last.IsZero() {
+		since = m.Since
+	} else {
+		text = copy.NoticeBackupLast(format.DateTime(last, m.Now))
+	}
+	if why != "" && m.Now.Sub(since) >= backupsMissing {
+		all = append(all, notices.Notice{
+			Key: fmt.Sprintf("backup/%d", since.Unix()), Page: routes.SettingsCatalog(), Message: notices.Text(copy.NoticeBackups, lines(text, why)),
+		})
+	}
+	return all, nil
+}
+
+func problemNotice(p Problem) notices.Notice {
+	n := notices.Notice{Key: fmt.Sprintf("problem/%d", p.ID), Page: routes.Problems()}
+	title, text := "", p.Message
+	if p.Job != nil {
+		n.Job = p.Job.ID
+		if p.Job.Wait != nil {
+			n.SnoozedUntil = p.Job.Wait.SnoozedUntil
+		}
+	}
+	// The titles are those of the page.
+	switch p.Kind {
+	case ProblemErase:
+		title, n.Page = copy.NoticeNotBlank, routes.JobInsertTape(p.Job.ID)
+	case ProblemPowerCut:
+		title = copy.ProblemPowerCut
+	case ProblemSource:
+		title, text = copy.ProblemSource, cmp.Or(text, p.Why)
+	case ProblemWriteError:
+		title = copy.ProblemWriteError(p.Tape)
+	case ProblemVerifyFailed:
+		title = copy.ProblemVerifyFailed(p.Tape)
+	case ProblemTapeCheck:
+		title = copy.ProblemTapeCheck(p.Tape)
+	case ProblemDriveDirty:
+		title = copy.ProblemDirty
+	case ProblemDriveGone:
+		title = copy.ProblemDriveGone
+	case ProblemFolder:
+		n.Key, n.Returns = ofFolder+p.Path, true
+		switch title, text = copy.ProblemFolder, p.Scan.Message; p.Scan.Reason {
+		case scan.Empty:
+			title = copy.ProblemEmpty
+		case scan.Missing:
+			if p.Scan.Deletion != nil {
+				title = copy.ProblemMissing
+			}
+		case scan.Changed:
+			title = copy.ProblemFolderChanged
+		case scan.Unreachable, scan.NotMounted:
+			title = copy.ProblemSource
+		}
+	case ProblemJob:
+		var reason job.Reason
+		if p.Job.Wait != nil {
+			reason = p.Job.Wait.Reason
+		}
+		n.Key, n.Returns = fmt.Sprintf("job/%d/%s/%s", p.Job.ID, p.Job.State, reason), true
+		text = currentDetail(*p.Job)
+		switch {
+		case p.Job.State == job.Stopped:
+			title = copy.NoticeStopped(p.Job.Title)
+		case reason == job.ReasonCleaning:
+			title, n.Grace = copy.NoticeClean, waitsFor
+		case reason == job.ReasonDrive:
+			title, n.Grace = copy.NoticeDriveAway, waitsFor
+		case reason == job.ReasonSource:
+			title, n.Grace = copy.ProblemSource, waitsFor
+		default:
+			title = copy.NoticeUndecided
+		}
+	default: // a new kind, until it has a title here
+		title = string(p.Kind)
+	}
+	if p.Job != nil {
+		text = lines(text, copy.NoticeOfJob(number(*p.Job), p.Job.Title))
+	}
+	n.Message = notices.Text(title, text)
+	return n
+}
+
+// lines leaves out the empty ones.
+func lines(all ...string) string {
+	return strings.Join(slices.DeleteFunc(all, func(s string) bool { return s == "" }), "\n")
+}
+
+// lastDetail is the reason of a failure.
+func lastDetail(j job.Job) string {
+	for _, s := range slices.Backward(j.Steps) {
+		if s.Detail != "" {
+			return s.Detail
+		}
+	}
+	return ""
+}
+
+// endedSince returns the jobs that ended in a state not long ago, the newest first.
+func (a *App) endedSince(ctx context.Context, state job.State, m notices.Moment) ([]job.Job, error) {
+	page, err := a.jobs.List(ctx, []job.State{state}, paging.Request{Limit: 50})
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(page.Items, func(j job.Job) bool {
+		return j.FinishedAt == nil || j.FinishedAt.Before(m.Since) || m.Now.Sub(*j.FinishedAt) > newsFor
+	}), nil
+}
+
+// finishedNotices returns the jobs that were done not long ago. One that was cancelled is no
+// news for whoever did that, and one that has failed is a problem.
+func (a *App) finishedNotices(ctx context.Context, m notices.Moment) (all []notices.Notice, err error) {
+	ended, err := a.endedSince(ctx, job.Done, m)
+	if err != nil {
+		return nil, err
+	}
+	for _, j := range ended {
+		var took time.Duration
+		if j.StartedAt != nil {
+			took = j.FinishedAt.Sub(*j.StartedAt)
+		}
+		text := []string{copy.NoticeTook(number(j), format.Duration(took))}
+		if len(j.Tapes) > 0 {
+			text = append(text, copy.NoticeOn(list(j.Tapes)))
+		}
+		if slices.ContainsFunc(j.Steps, func(s job.Step) bool { return s.Name == job.StepVerify && s.State == job.StepDone }) {
+			text = append(text, copy.NoticeVerified)
+		}
+		all = append(all, notices.Notice{
+			Key: "finished/" + number(j), Job: j.ID, Untold: took <= time.Duration(m.Rule.MinJobSeconds)*time.Second,
+			Page: routes.JobLog(j.ID), Message: notices.Text(copy.NoticeDone(j.Title), lines(text...)),
+		})
+	}
+	return all, nil
+}
+
+// list writes "T007, T008 and T009".
+func list(names []string) string {
+	if n := len(names); n > 1 {
+		return strings.Join(names[:n-1], ", ") + " and " + names[n-1]
+	}
+	return strings.Join(names, "")
+}
+
+// dueNotices returns the tapes that have to be read back and have no job for that.
+//
+// Copies that are missing come here too, as soon as the user can do something about them:
+// tapeshelf-c5o.1 makes the jobs, and adds those that it cannot queue by itself.
+func (a *App) dueNotices(ctx context.Context, m notices.Moment) (all []notices.Notice, err error) {
+	due, err := a.dueForCheck(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range due {
+		day, text := t.FormattedAt, copy.NoticeNeverChecked
+		if t.CheckedAt != nil {
+			day, text = *t.CheckedAt, copy.NoticeChecked
+		}
+		n := notices.Notice{
+			Key: fmt.Sprintf("check/%s/%d", t.ID, t.NextCheckAt.Unix()), Page: routes.Tape(t.ID),
+			Message: notices.Text(copy.NoticeCheck(t.ID), text(t.Name, format.Date(day, m.Now))),
+		}
+		if t.Suspect {
+			n.Message = notices.Text(copy.NoticeCheck(t.ID), copy.NoticeSuspect)
+		}
+		all = append(all, n)
+	}
+	return all, nil
+}
+
+// dueForCheck returns the tapes of dueNotices. The library decides when a tape is due.
+// tapeshelf-mwp.1 brings ChecksDue, which is the same for the pages and takes its place.
+func (a *App) dueForCheck(ctx context.Context) ([]library.Tape, error) {
+	tapes, err := a.library.Tapes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	page, err := a.jobs.List(ctx, unfinished, paging.Request{Limit: paging.MaxLimit})
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(tapes, func(t library.Tape) bool {
+		return t.State != library.StateCheckDue || slices.ContainsFunc(page.Items, func(j job.Job) bool {
+			return j.Kind == checkJob && slices.Contains(j.Tapes, t.ID)
+		})
+	}), nil
+}
+
+// weeklyNotices returns the summary of this week. It comes on Monday morning. An instance
+// that was off then sends it later, and only the last one.
+func (a *App) weeklyNotices(_ context.Context, m notices.Moment) ([]notices.Notice, error) {
+	monday := m.Morning.Due(time.Time{}, m.Now) // the last morning
+	for monday.Weekday() != time.Monday {
+		monday = m.Morning.Due(time.Time{}, monday.Add(-time.Hour))
+	}
+	if monday.Before(m.Since) {
+		return nil, nil
+	}
+	return []notices.Notice{{
+		Key: "week/" + monday.Format(time.DateOnly), Page: routes.Overview(),
+		Message: func(ctx context.Context) (string, string, error) {
+			text, err := a.weeklySummary(ctx, monday.AddDate(0, 0, -7), time.Now())
+			return copy.NoticeWeekly, text, err
+		},
+	}}, nil
+}
+
+// weeklySummary writes what was done since a time, and what there is to do now.
+func (a *App) weeklySummary(ctx context.Context, since, now time.Time) (string, error) {
+	o, err := a.Overview(ctx)
+	if err != nil {
+		return "", err
+	}
+	written, err := a.library.WrittenSince(ctx, since)
+	if err != nil {
+		return "", err
+	}
+	collections, err := a.collections.List(ctx)
+	if err != nil {
+		return "", err
+	}
+	due, err := a.dueForCheck(ctx)
+	if err != nil {
+		return "", err
+	}
+	problems, err := a.Problems(ctx)
+	if err != nil {
+		return "", err
+	}
+
+	var bytes int64
+	var tapes []string
+	for _, w := range written {
+		bytes, tapes = bytes+w.Bytes, append(tapes, w.Tape)
+	}
+	size := copy.NoticeWeeklyNothing
+	if len(tapes) > 0 {
+		size = format.Bytes(bytes)
+	}
+	text := []string{copy.NoticeWritten(format.Date(since, now), size, list(tapes))}
+
+	if o.Waiting > 0 {
+		text = append(text, copy.NoticeWaiting(format.Bytes(o.Waiting), format.CountOf(o.WaitingIn, "collection", "collections")))
+	} else {
+		text = append(text, copy.NoticeWaitingNone)
+	}
+	for _, c := range collections {
+		s := c.Statistics
+		if c.State == collection.Active && c.Settings.Archive != nil && c.Settings.Archive.NewItems == collection.ItemsLater && s.LaterItems > 0 {
+			text = append(text, copy.NoticeChoice(c.Name, format.CountOf(s.LaterItems, "item", "items")+", "+format.Bytes(s.LaterBytes)))
+		}
+	}
+
+	if o.NotCounted {
+		text = append(text, copy.NoticeBlankUnknown)
+	} else {
+		needed, buy := "", ""
+		if n := o.Needed(); n > 0 {
+			needed = format.Count(n)
+		}
+		if o.ToBuy > 0 {
+			buy = format.Count(o.ToBuy)
+		}
+		text = append(text, copy.NoticeBlank(format.CountOf(max(o.Blank, o.InDrives), "blank tape", "blank tapes"), needed, buy))
+	}
+
+	if len(due) > 0 {
+		var names []string
+		for _, t := range due {
+			names = append(names, t.ID)
+		}
+		text = append(text, copy.NoticeDue(list(names)))
+	}
+	open := copy.NoticeProblemsNone
+	if n := len(problems.All) + problems.More; n > 0 {
+		open = copy.NoticeOpen(format.CountOf(n, "problem is", "problems are"))
+	}
+	return strings.Join(append(text, open), "\n"), nil
+}

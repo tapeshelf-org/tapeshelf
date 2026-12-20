@@ -34,9 +34,9 @@ var groups = map[string]string{
 	"internal/summary":     "shared",
 
 	"internal/web":              "web",
-	"internal/web/copy":         "web",
+	"internal/web/copy":         "wording", // also of notifications, which app writes
 	"internal/web/devcatalogue": "web",
-	"internal/web/format":       "web",
+	"internal/web/format":       "wording",
 	"internal/web/layout":       "web",
 	"internal/web/pages":        "web",
 	"internal/web/render":       "web",
@@ -79,14 +79,15 @@ var groups = map[string]string{
 // may use the types of a domain, because app returns them; checkDomainCalls finds
 // calls.
 var mayImport = map[string][]string{
-	"web":      {"ui", "routes", "static", "app", "domain", "config", "events", "shared"},
+	"web":      {"wording", "ui", "routes", "static", "app", "domain", "config", "events", "shared"},
+	"wording":  {"domain"},
 	"ui":       {},
 	"routes":   {"static"},
 	"static":   {},
 	"api":      {"app", "domain", "config", "events", "shared"},
 	"fixture":  {"app", "domain", "config", "shared"},
-	"demo":     {"web", "routes", "fixture", "app", "shared"},
-	"app":      {"domain", "settings", "store", "config", "events", "shared"},
+	"demo":     {"web", "wording", "routes", "fixture", "app", "shared"},
+	"app":      {"wording", "routes", "domain", "settings", "store", "config", "events", "shared"},
 	"lab":      {"domain", "config", "shared"},
 	"server":   {"web", "demo", "api", "app", "domain", "settings", "store", "config", "events", "shared"},
 	"domain":   {"settings", "store", "gen", "config", "events", "shared"},
@@ -116,7 +117,7 @@ var testsMayImport = map[string][]string{
 	"app":    {"gen"},
 }
 
-var forWebTests = []string{"web", "ui", "routes", "static", "app", "domain", "settings", "store", "config", "events", "shared"}
+var forWebTests = []string{"web", "wording", "ui", "routes", "static", "app", "domain", "settings", "store", "config", "events", "shared"}
 
 // groupOf returns the group of a package directory, or "" if it has none.
 func groupOf(dir string) string {

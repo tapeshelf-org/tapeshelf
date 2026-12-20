@@ -33,14 +33,13 @@ type Overview struct {
 	MissingCopies []MissingCopy
 	// Undecided are the folders that belong to no collection and are not left out either.
 	Undecided collection.Unassigned
+	// Notifies means that somebody gets a message when a job needs a tape.
+	Notifies bool
 
 	// The application cannot do the rest yet. Only the sample data has it.
 
 	// MakesCopies means that there are jobs that make a copy, so the page leads to them.
 	MakesCopies bool
-	// Notifies means that somebody gets a message when a job needs a tape. See
-	// tapeshelf-cdl.2.
-	Notifies bool
 	// Ejects means that the drive ejects a tape when its job is done.
 	Ejects bool
 	// ChecksDue are the tapes that have to be read back, without those for which there
@@ -192,6 +191,9 @@ func (a *App) Overview(ctx context.Context) (Overview, error) {
 		return Overview{}, err
 	}
 	if o.FirstDay, err = a.FirstDay(ctx); err != nil {
+		return Overview{}, err
+	}
+	if o.Notifies, err = a.tellsAboutTapes(ctx); err != nil {
 		return Overview{}, err
 	}
 

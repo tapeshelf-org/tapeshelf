@@ -144,6 +144,12 @@ func (n *Notifier) Send(ctx context.Context, m Message, to ...Channel) ([]Result
 	return results, nil
 }
 
+// Reaches reports whether a channel is set up, so that a message has a way to leave.
+func (n *Notifier) Reaches(s config.NotificationSettings, channel Channel) bool {
+	services, _ := n.services(channel, s, Message{})
+	return len(services) > 0
+}
+
 // Test sends a message that says that it is a test. It returns a *fault.Error if
 // there is no such channel.
 func (n *Notifier) Test(ctx context.Context, channel Channel) (Result, error) {
@@ -171,17 +177,20 @@ type service struct {
 	send func(ctx context.Context) error
 }
 
-func (n *Notifier) sendTo(ctx context.Context, channel Channel, s config.NotificationSettings, m Message) Result {
-	var services []service
-	var missing string // what the user has to set first
+// services returns where a message of a channel goes, or else what the user has to set first.
+func (n *Notifier) services(channel Channel, s config.NotificationSettings, m Message) (to []service, missing string) {
 	switch channel {
 	case Ntfy:
-		services, missing = n.ntfy(s, m)
+		return n.ntfy(s, m)
 	case Email:
-		services, missing = n.email(s, m)
-	case Extra:
-		services, missing = n.extra(s, m)
+		return n.email(s, m)
+	default: // Extra
+		return n.extra(s, m)
 	}
+}
+
+func (n *Notifier) sendTo(ctx context.Context, channel Channel, s config.NotificationSettings, m Message) Result {
+	services, missing := n.services(channel, s, m)
 	if len(services) == 0 {
 		return Result{channel, NotConfigured, missing}
 	}

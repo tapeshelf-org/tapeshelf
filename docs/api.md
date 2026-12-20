@@ -121,7 +121,7 @@ How to use the stream:
 
 Go structs; JSON field names are `snake_case`. Secrets (SMTP password, ntfy token) are never returned and can only be set through `…_FILE` variables.
 
-In `Settings`, `notify.extra_urls` returns only the service of each URL (`["gotify://…"]`), because the rest usually contains a token. For the same reason it can be set only by a variable, and a PATCH gets `bad_request`. `notify.rules` has no variable and no `source`. Events missing from a PATCH of it return to their default rule. In a PATCH, `null` returns a setting to its default.
+In `Settings`, `notify.extra_urls` returns only the service of each URL (`["gotify://…"]`), because the rest usually contains a token. For the same reason it can be set only by a variable, and a PATCH gets `bad_request`. `notify.rules` has no variable and no `source`. Events missing from a PATCH of it return to their default rule. In a PATCH, `null` returns a setting to its default. `docs/product.md`, "Notifications", says what each event sends and when.
 
 ```go
 type Collection struct {
@@ -409,7 +409,7 @@ type NotificationSettings struct {
     QuietFrom, QuietTo Setting[string] // "23:00"
     Rules []NotifyRule                 // {event, phone, email, min_job_seconds}
                                        // event: tape_needed|problem|job_finished|check_or_copy_due|weekly_summary
-    WeeklySummary Setting[bool]
+    WeeklySummary Setting[bool]        // false: none, whatever its rule says
 }
 type Token struct { ID, Name string; Scopes []string; CreatedAt time.Time; LastUsedAt *time.Time; Secret string } // secret only on create
 

@@ -58,7 +58,8 @@ func New(log *slog.Logger, st *store.Store, registry *drives.Registry, jobs *job
 	return &App{store: st, versions: versions, keys: idempotency.New(log, st), drives: registry, jobs: jobs, tokens: token.New(log, st)}
 }
 
-// UseNotifier sets what TestNotification uses. Call it before anything else.
+// UseNotifier sets what sends test messages, and knows which channels are set up. Call it
+// before anything else.
 func (a *App) UseNotifier(n *notify.Notifier) { a.notifier = n }
 
 // UseSettings sets what Settings and ChangeSettings use. Call it before anything

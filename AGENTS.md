@@ -189,6 +189,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/label/printing` | which labels are printed, on which place of the sheets, and what was printed; the layouts of the sheets. The preview and the PDF come from its function `plan` |
 | `internal/storage` | what is mounted under the storage folder, how fast it reads, the advice about it, the folder tree, and how a file comes back to it (`newfile.go`). Its package comment says how it deals with a share that does not answer and with symbolic links |
 | `internal/notify` | sends a message through ntfy, by email or to a service of shoutrrr; `explain.go` has a sentence for each kind of failure; `notifytest/` records messages in tests. See "Notifications" |
+| `internal/notify/notices` | when the user is told something: the quiet hours, the morning, what was told already, and new tries of a channel. Its package comment has the rules. `app.Notices` has the list of the events. See "Notifications" |
 | `internal/ontape` | the format of the tapes: the names of the files, and the folder `/_tapeshelf/` with README, manifest, catalog copy and `tape.json`, and the previews on a tape with photos, written and read. `docs/tape-format.md` is the specification. See "The description of a tape" |
 | `internal/pack` | tar files with many small files: how they are written, how one file is read back by its offset, their names. Its package comment has the format and the commands to unpack one by hand. See "Packs" |
 | `internal/filemeta` | owner, mode, type and extended attributes of a file: which are kept, how they are stored and written, and `Apply`, which gives them to a restored file. Its package comment has the limits; `filemetatest/` sets attributes in tests. See "Owner, type and extended attributes" |
@@ -252,7 +253,6 @@ These are planned. Create a package when the task that needs it arrives, with th
 | Path | Will contain |
 | --- | --- |
 | `internal/catalog` | also rebuild |
-| `internal/notify` | also quiet hours and the weekly summary |
 
 ### Import directions
 
@@ -262,6 +262,7 @@ web, api  →  app  →  domains  →  settings  →  store
 
 - A package imports only what is to its right, never to its left. Domains are `catalog`, `collection`, `library`, `scan`, `plan`, `job`, `pack`, `pipeline`, `tape`, `preview`, `label`, `notify`, `idempotency`, `setup`, `storage` and `token`.
 - `web` and `api` call only `app`, and do not import each other.
+- `web/copy` and `web/format` are the only packages under `web`, besides `web/routes`, that `app` may use: it writes the notifications, and these have the words, numbers and links of the pages.
 - `access`, `attachment`, `eventstream`, `fault`, `guard`, `media`, `paging`, `requestid`, `schedule` and `summary` import nothing from the chain, so any package may use them.
 - `config` and `events` are outside this chain. They never import `web`, `api` or `app`, and `config` imports no other package of the application, so any package may use its types.
 - `pipeline` is a domain that may import only `tape` and `config`, because it must not know about jobs or the catalog.
@@ -568,7 +569,18 @@ A scenario that writes a collection ends with `s.wantArchived(id)`, or at least 
 
 ## Notifications
 
-Code that tells the user something takes a `notify.Sender` and gives it a `notify.Message` with a title, a text, a priority and a link. It names the channels and gets a result for each one. In tests, use `notifytest.Recorder`.
+`app.Notices` in `internal/app/notices.go` is the only list of what the user is told. Each event has its rule in the settings, and a method that returns what is so now as `notices.Notice` values. `notices.Watcher` asks these methods after every event of the bus, every ten minutes and when something is due, and compares the answer with the tables `notices` and `notice_sends`. So it finds out by itself what is new, and what is over and need not be sent any more.
+
+**Tell something new:** return one more `notices.Notice` from the method of its event.
+
+- Its `Key` says which occurrence it is, such as `problem/12`, and must stay the same as long as it is so. That is what keeps the message from being sent twice. Set `Returns` if the same key can be something new later.
+- Ask the source that the page asks, such as `app.Problems`. Never store a second time what is due.
+- The words come from `internal/web/copy/notices.go`, and the link from `internal/web/routes`.
+- Add a case to `internal/app/notices_test.go`. `internal/notify/notices/notices_test.go` has the rules about time, and `test/e2e/notices_test.go` the whole way.
+
+A new event needs a value in `internal/config` with its default rule, its name in `copy/settings.go`, its value in `openapi.yaml`, and an entry in `app.Notices`.
+
+`notify.Sender` sends one `notify.Message` with a title, a text, a priority and a link through the channels that it is given, and returns a result for each one. In tests, use `notifytest.Recorder`; a scenario takes one as `setup{told: …}`.
 
 - `Send` returns after 15 seconds at the latest. Do not call it in a transaction or in the worker of a drive.
 - `internal/notify` has no text of another error in a result or in the log, because such texts contain addresses with tokens. A new kind of failure gets its own sentence in `explain.go`. Never log an error from shoutrrr or from a request to a service.

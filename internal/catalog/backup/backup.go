@@ -264,6 +264,14 @@ func inFolder[T any](ctx context.Context, b *Backups, use, dir string, limit tim
 	})
 }
 
+// Failing returns why the last try has failed, or "" if it has not, and when the newest backup
+// was made. That is zero if there was none yet. Unlike Status, it does not look into the folder.
+func (b *Backups) Failing() (why string, last time.Time) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.state.problem, b.state.last
+}
+
 // Status is what is known about the backups.
 type Status struct {
 	Dir  string

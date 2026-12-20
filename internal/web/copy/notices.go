@@ -1,0 +1,113 @@
+package copy
+
+// What notifications say. app.Notices decides when each is sent. A title is read on a lock
+// screen, so it says enough without the text.
+
+func NoticeInsertTape(tape string) string { return "Insert " + tape }
+
+// NoticeInsertBlank has a generation, such as "LTO-5", or "" if nobody knows it.
+func NoticeInsertBlank(generation string) string {
+	if generation == "" {
+		return "Insert a blank tape"
+	}
+	return "Insert a blank " + generation + " tape"
+}
+
+func NoticeBecomes(tape string) string { return "It becomes " + tape + "." }
+func NoticeWaits(job, title string) string {
+	return "Job #" + job + ", “" + title + "”, waits for it."
+}
+
+// NoticeInto tells several drives apart.
+func NoticeInto(drive, serial string) string {
+	return "Put it into the drive " + drive + ", " + serial + "."
+}
+
+// Several notices of one kind are one message. n is the number with its noun.
+func NoticeTapes(n string) string    { return n + " to insert" }
+func NoticeProblems(n string) string { return n + " waiting for you" }
+func NoticeFinished(n string) string { return n + " finished" }
+func NoticeChecks(n string) string   { return n + " due for a check" }
+
+// Problems. The titles of most of them are those of the page Problems.
+const (
+	NoticeNotBlank    = "The tape in the drive is not blank"
+	NoticeClean       = "Insert a cleaning cartridge"
+	NoticeDriveAway   = "A job waits for the drive"
+	NoticeUndecided   = "A job waits for your decision"
+	NoticeBackups     = "The catalog has no new backup"
+	NoticeBackupNever = "There was no backup yet."
+)
+
+func NoticeStopped(title string) string { return "Stopped: " + title }
+func NoticeFailed(title string) string  { return "Failed: " + title }
+func NoticeOfJob(job, title string) string {
+	return "Job #" + job + ", “" + title + "”."
+}
+func NoticeBackupLast(at string) string { return "The last backup is from " + at + "." }
+
+// A finished job.
+
+func NoticeDone(title string) string { return "Finished: " + title }
+func NoticeTook(job, duration string) string {
+	return "Job #" + job + " took " + duration + "."
+}
+
+// NoticeOn has "T007 and T008".
+func NoticeOn(tapes string) string { return "Tapes: " + tapes + "." }
+
+const NoticeVerified = "Everything was read back and compared."
+
+// A tape that has to be read back.
+
+func NoticeCheck(tape string) string { return tape + " is due for a check" }
+
+const NoticeSuspect = "Something went wrong with this tape, so the whole tape has to be read before you rely on it."
+
+// NoticeChecked has the name of the volume and a day.
+func NoticeChecked(volume, day string) string {
+	return volume + ". The whole tape was read the last time on " + day + "."
+}
+func NoticeNeverChecked(volume, day string) string {
+	return volume + ". It was formatted on " + day + ", and the whole tape was not read since."
+}
+
+// The weekly summary has a line for each of these.
+const (
+	NoticeWeekly        = "Your tape archive this week"
+	NoticeWaitingNone   = "Nothing waits to be written."
+	NoticeBlankUnknown  = "Nobody has counted the blank tapes."
+	NoticeProblemsNone  = "No problem is open."
+	NoticeWeeklyNothing = "nothing"
+)
+
+// NoticeWritten is "Written since Dec 7: 1.2 TB on T007 and T008."
+func NoticeWritten(day, size, tapes string) string {
+	text := "Written since " + day + ": " + size
+	if tapes != "" {
+		text += " on " + tapes
+	}
+	return text + "."
+}
+func NoticeWaiting(size, collections string) string {
+	return "Waiting to be written: " + size + " in " + collections + "."
+}
+
+// NoticeChoice has "2 new items, 38 GB".
+func NoticeChoice(collection, items string) string {
+	return collection + " waits for your choice: " + items + "."
+}
+
+// NoticeBlank has "3 blank tapes", and how many of them are needed and missing, or "".
+func NoticeBlank(left, needed, buy string) string {
+	text := left + " left"
+	if needed != "" {
+		text += ", " + needed + " needed"
+	}
+	if buy != "" {
+		text += ". Buy " + buy + " more"
+	}
+	return text + "."
+}
+func NoticeDue(tapes string) string { return "Due for a check: " + tapes + "." }
+func NoticeOpen(n string) string    { return n + " waiting for you." }
