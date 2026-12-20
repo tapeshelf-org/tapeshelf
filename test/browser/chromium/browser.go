@@ -66,10 +66,12 @@ func Start() (*Browser, error) {
 		chromedp.Flag("force-device-scale-factor", "1"),
 		chromedp.Flag("font-render-hinting", "none"),
 		chromedp.Flag("disable-lcd-text", true),
-		// Without the last one, the browser starts a process in advance for every page that
-		// somebody may open next, which is a fifth of its work in the tests. The others are
-		// those of chromedp.DefaultExecAllocatorOptions, which this replaces.
-		chromedp.Flag("disable-features", "Translate,BlinkGenPropertyTrees,SpareRendererForSitePerProcess"),
+		// Without SpareRenderer…, the browser starts a process in advance for every page that
+		// somebody may open next, which is a fifth of its work in the tests. Without
+		// IsolateSandboxedIframes, a frame with a sandbox has a process of its own, and a tab
+		// hears nothing of its requests and problems. What it may do is the same. The others
+		// are those of chromedp.DefaultExecAllocatorOptions, which this replaces.
+		chromedp.Flag("disable-features", "Translate,BlinkGenPropertyTrees,SpareRendererForSitePerProcess,IsolateSandboxedIframes"),
 	)
 	if runtime.GOOS == "linux" {
 		// The sandbox needs privileges that containers and some distributions do

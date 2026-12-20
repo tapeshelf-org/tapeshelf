@@ -128,6 +128,7 @@ internal/
     selftest/                  # the job kind drive_test
     tapetest/                  # conformance suite for every implementation
   preview/                     # exiftool / vipsthumbnail / ffmpeg, previews DB
+  summary/                     # the contract with exporters: the request, the reader of a bundle
   label/                       # sheet layout -> SVG and PDF from one function
   notify/                      # ntfy, email, shoutrrr, quiet hours, weekly summary
   events/                      # in-process bus (job progress, tape inserted)
@@ -161,6 +162,7 @@ internal/
   api/                         # /api/v1 handlers, openapi.yaml
   access/                      # who may do what: proxy header, tokens, scopes
   token/                       # the API tokens
+exporters/                     # programs beside tapeshelf that say what files are: kit/ and sample/, in Python
 test/
   golden/                      # rendered HTML snapshots and their harness
   e2e/                         # whole jobs on tape/fake

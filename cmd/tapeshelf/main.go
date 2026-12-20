@@ -37,6 +37,9 @@ func command(args, environ []string, out, logOutput io.Writer) error {
 	if len(args) > 0 && args[0] == "lab" {
 		return lab.Run(args[1:], environ, buildVersion(), out)
 	}
+	if len(args) > 0 && args[0] == "exporter" {
+		return exporterCommand(args[1:], out)
+	}
 	switch strings.Join(args, " ") {
 	case "":
 		return run(environ, logOutput)
@@ -45,7 +48,7 @@ func command(args, environ []string, out, logOutput io.Writer) error {
 	case "healthcheck":
 		return healthcheck(environ)
 	default:
-		return fmt.Errorf("unknown arguments %q\nusage: tapeshelf [version | healthcheck | lab]; without arguments, it runs the server", args)
+		return fmt.Errorf("unknown arguments %q\nusage: tapeshelf [version | healthcheck | exporter | lab]; without arguments, it runs the server", args)
 	}
 }
 

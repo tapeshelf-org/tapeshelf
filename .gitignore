@@ -26,3 +26,6 @@
 
 # Written by `make screenshots`
 /test/screenshots/
+
+# Python, in exporters/
+__pycache__/

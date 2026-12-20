@@ -93,6 +93,14 @@ Embedded in the binary, in `internal/web/static/fonts` for the user interface an
 
 The image has 364 packages from 255 source packages. All come from the section `main` of Debian, whose rules allow only software that may be passed on, also for money. The check covered the licence fields in the copyright files of the packages in the table, and a search through those of all others. 70 packages have a file without such fields; those were not read.
 
+## The image for exporters
+
+`exporters/kit/Dockerfile` is for people who run an exporter beside tapeshelf; see `docs/exporters.md`. They build it themselves, and nothing of it is in the image of tapeshelf.
+
+| Program | Version | Licence | How it is used | Checked |
+| --- | --- | --- | --- | --- |
+| [Python](https://hub.docker.com/_/python) `3.14-slim` | 3.14.11 on Debian 13.8, digest `f184ac0582d6` | PSF-2.0 with the licences of its older versions, in `/usr/local/lib/python3.14/LICENSE.txt`; Debian as above | runs an exporter. The kit uses only its standard library | 2026-12-20 |
+
 ## Tools for the build and the checks
 
 Nothing here is in the image. The modules of `sqlc`, `templ` and `staticcheck` are pinned by their own `go.mod` and checked against `go.sum`; `make gen` and `make lint` use no installed copy.
@@ -104,7 +112,7 @@ Nothing here is in the image. The modules of `sqlc`, `templ` and `staticcheck` a
 | [mhvtl](https://github.com/markh794/mhvtl) | commit `6b22cc8b796e1c9cad9793ce8b85e12d8d634428` of 2026-12-19, after 1.8-0, which crashes with an HP LTO-5 drive | GPL-2 for the kernel module, GPL-2+ for the programs | the virtual tape drives for `make test-vtl`. `test/vm/guest.sh` compiles it inside the VM; nothing of it is in our code or in the image | 2026-12-19 |
 | [Debian](https://cloud.debian.org/images/cloud/) `generic` cloud image | 13 (trixie), build 20261217-2695, by SHA-512 | many, mostly GPL, LGPL, BSD and MIT | the system of the VM for `make test-vtl`, with Docker and a compiler from its packages. It stays on the computer that runs the test | 2026-12-19 |
 
-Not pinned, because the machine provides them: `npm`, Node.js and Python 3 for one check of `make lint`, `zstd` and `sqlite3` for the test that follows the README of a tape, `curl` for the test of the example for API tokens, `exiftool`, `vipsthumbnail` and `ffmpeg` for the tests of the previews, Chrome or Chromium from version 132 on, QEMU for `make test-vtl`, Docker and git. `test/linux/Dockerfile` takes them from Debian. The packages that compile LTFS come from Debian, as those in the image do.
+Not pinned, because the machine provides them: `npm`, Node.js and Python 3 for one check of `make lint` and for the tests of the exporters, `zstd` and `sqlite3` for the test that follows the README of a tape, `curl` for the tests of the examples for API tokens and exporters, `exiftool`, `vipsthumbnail` and `ffmpeg` for the tests of the previews, Chrome or Chromium from version 132 on, QEMU for `make test-vtl`, Docker and git. `test/linux/Dockerfile` takes them from Debian. The packages that compile LTFS come from Debian, as those in the image do.
 
 ### sqlc (`tools/sqlc/go.mod`)
 

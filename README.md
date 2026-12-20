@@ -58,6 +58,7 @@ The image contains LTFS 2.4.9.0, built from its source without changes, and the 
 | `docs/implementation-plan.md` | stack, architecture, repo layout, conventions, risks |
 | `docs/api.md` | `/api/v1` specification |
 | `docs/tape-format.md` | what is on a tape, and how to read it without tapeshelf |
+| `docs/exporters.md` | how a program of yours can describe what the files are, and the contract for it |
 | `docs/hardware-runs.md` | the measurements with the real drive, step by step |
 | `design/screens/` | 36 static mockups; open `index.html` in a browser |
 | `design/screenshots/` | full-page PNG of every screen |

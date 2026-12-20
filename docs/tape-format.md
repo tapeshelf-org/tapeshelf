@@ -64,7 +64,7 @@ The folder `versions` has content, see above. A program that copies a tape copie
 
 While tapeshelf writes a file, its name is `_tapeshelf/unfinished`. It gets its own name when it is complete, so no other file on the tape is a part of one. The file `unfinished` is left only when the writing was interrupted or the tape was full, and means nothing.
 
-These names are reserved for later: `previews.zip`, `index.html`, `REPLACED.txt` and `history`. A reader ignores every file that it does not know.
+These names are reserved for later: `previews.zip`, `index.html`, `summary.jsonl.zst`, the folder `summary`, `REPLACED.txt` and `history`. A reader ignores every file that it does not know.
 
 ### When it is written
 

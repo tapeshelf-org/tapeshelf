@@ -28,7 +28,7 @@ The package map, conventions, forbidden list and anti-patterns are only in this 
 
 ## Build & Test
 
-You need Go 1.26 or newer, `make` and `git`, and on Linux a C compiler for the race detector. `make ci` also needs `npm` and Python 3, for one lint check, `zstd` and `sqlite3`, because a test follows the README of a tape, and `curl`, because a test runs the example of the page for API tokens. The tests of the previews need `exiftool`, `vipsthumbnail` and `ffmpeg`: `brew install exiftool vips ffmpeg` on macOS, `apt install libimage-exiftool-perl libvips-tools ffmpeg` on Debian. The browser tests and `make screenshots` need Google Chrome or Chromium 132 or newer. Docker is needed only for the container.
+You need Go 1.26 or newer, `make` and `git`, and on Linux a C compiler for the race detector. `make ci` also needs `npm` and Python 3 (from 3.9 on), for one lint check and for the tests of the exporters, `zstd` and `sqlite3`, because a test follows the README of a tape, and `curl`, because tests run the examples of the page for API tokens and of `docs/exporters.md`. The tests of the previews need `exiftool`, `vipsthumbnail` and `ffmpeg`: `brew install exiftool vips ffmpeg` on macOS, `apt install libimage-exiftool-perl libvips-tools ffmpeg` on Debian. The browser tests and `make screenshots` need Google Chrome or Chromium 132 or newer. Docker is needed only for the container.
 
 ```bash
 make build   # compile to bin/tapeshelf
@@ -165,7 +165,7 @@ Packages are organised by domain, not by layer. These exist today:
 
 | Path | Contains |
 | --- | --- |
-| `cmd/tapeshelf` | `main.go`: what the program has and a test has not (signals, the network, the store, the installed programs, the simulated drive), then `server.Run`; the subcommands `version`, `healthcheck` and `lab`; `routes_test.go` compares the user interface with the API, `access_test.go` tests who may do what |
+| `cmd/tapeshelf` | `main.go`: what the program has and a test has not (signals, the network, the store, the installed programs, the simulated drive), then `server.Run`; the subcommands `version`, `healthcheck`, `lab` and, in `exporter.go`, `exporter check`, which also has the tests of `exporters/`; `routes_test.go` compares the user interface with the API, `access_test.go` tests who may do what |
 | `internal/server` | the wiring: `Run` creates every part of the application, connects them, and stops them in the right order. The program and `test/e2e` use it, so a new part goes there. `RunDemo` serves demo mode, without any of them |
 | `internal/app` | use cases: the only thing `web` and `api` call. `errors.go` says what the user may know about an error |
 | `internal/app/fixture` | the sample data of the mockups, in place of `app.App` for demo mode, golden tests and `make screenshots`. See "Sample data and demo mode" |
@@ -194,6 +194,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/filemeta` | owner, mode, type and extended attributes of a file: which are kept, how they are stored and written, and `Apply`, which gives them to a restored file. Its package comment has the limits; `filemetatest/` sets attributes in tests. See "Owner, type and extended attributes" |
 | `internal/pipeline` | moves files from the NAS to a volume through a buffer in memory, with SHA-256 and the detour through staging, and reads them back to compare them. See "Write files to a tape" |
 | `internal/problem` | what waits for an answer of the user, in the table `problems`. Its package comment says who opens and closes one, and `kinds.go` has the only list of the kinds, with what each does to its job and which answers it takes |
+| `internal/summary` | the contract with exporters: asks an exporter, reads its bundle as foreign input with limits, writes `summary.jsonl` for a tape. `docs/exporters.md` is the specification, also for views; a test compares its tables with the code. It is a promise, so only add to it |
 | `internal/tape` | the interfaces `Drive` and `Volume` with their contract, errors, LTO generations |
 | `internal/tape/blanktape` | finds the blank tape for every job that formats one, and is the only place that erases the tape of somebody else, after the word ERASE. Its package comment has the rules |
 | `internal/tape/cleaning` | the job kind `clean`, and the watcher that stores as a problem that a drive asks for cleaning |
@@ -228,6 +229,8 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/web/sse` | the fragments that stay current: one registration for the page, the answer of an action, `GET /frag/<name>` and the stream `/events`. See "Live fragments" |
 | `internal/web/format`, `internal/web/copy` | all formatting; all wording |
 | `internal/web/static` | `tokens.css`, `app.css`, `app.js`, `photogrid.js` for the photos by month, which also goes on tapes and so knows nothing of the application, the fonts, the icon, and the copies of htmx and SortableJS, embedded in the binary |
+| `exporters/kit` | one Python file with which an exporter is a function, and the image that runs one. Python 3.9, only the standard library, because other people copy it |
+| `exporters/sample` | the exporter that reads a table. Tests use it as an exporter that has nothing to do with games |
 | `test/browser` | the `browser` tier, and the helpers for its tests in `browser_test.go` |
 | `test/browser/chromium` | starts the browser, opens tabs and records their problems. Only tests and tools import it, and chromedp |
 | `test/browser/screenshots` | the list of screens for `make screenshots`, and the page that compares them with the mockups |
@@ -258,7 +261,7 @@ web, api  →  app  →  domains  →  settings  →  store
 
 - A package imports only what is to its right, never to its left. Domains are `catalog`, `collection`, `library`, `scan`, `plan`, `job`, `pack`, `pipeline`, `tape`, `preview`, `label`, `notify`, `idempotency`, `setup`, `storage` and `token`.
 - `web` and `api` call only `app`, and do not import each other.
-- `access`, `attachment`, `eventstream`, `fault`, `guard`, `media`, `paging`, `requestid` and `schedule` import nothing from the chain, so any package may use them.
+- `access`, `attachment`, `eventstream`, `fault`, `guard`, `media`, `paging`, `requestid`, `schedule` and `summary` import nothing from the chain, so any package may use them.
 - `config` and `events` are outside this chain. They never import `web`, `api` or `app`, and `config` imports no other package of the application, so any package may use its types.
 - `pipeline` is a domain that may import only `tape` and `config`, because it must not know about jobs or the catalog.
 - `app/fixture` may be imported only by `web/demo`, by tools and by tests, so sample data never gets into the real application. Only `server`, tools and tests import `web/demo`.
