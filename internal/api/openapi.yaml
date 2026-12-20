@@ -5508,8 +5508,10 @@ components:
     TapeShare:
       type: object
       description: |
-        How much was written to a tape under this path: earlier versions and files that are
-        gone count too, and so does what does not count as a copy.
+        How much of this path a tape has: earlier versions and files that are gone count too,
+        and so do files that the tape has under another path, such as the one before they were
+        moved, and what does not count as a copy. In the list of one tape, it is only what was
+        written under this path.
       required: [tape, copy_number, condition, files, size_bytes]
       properties:
         tape: { type: string, examples: [T007] }

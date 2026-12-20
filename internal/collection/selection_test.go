@@ -20,21 +20,31 @@ type shelf struct {
 	registry *registry.Library
 }
 
-// found records files as a scan does: "g/a/x=text", or only a path for one that is gone.
+// found records files as a scan does: "g/a/x=text", "g/b/x<g/a/x=text" for one that was moved, or
+// only a path for one that is gone.
 func (s *shelf) found(files ...string) {
+	s.t.Helper()
+	s.foundIn("games", files...)
+}
+
+func (s *shelf) foundIn(slug string, files ...string) {
 	s.t.Helper()
 	ctx := s.t.Context()
 	scan, err := s.catalog.StartScan(ctx, catalogtest.Now)
 	s.must(err)
-	batch := catalog.Batch{Scan: scan, Collection: s.number("games")}
+	batch := catalog.Batch{Scan: scan, Collection: s.number(slug)}
 	for _, one := range files {
 		path, text, there := strings.Cut(one, "=")
 		if !there {
 			batch.Gone = append(batch.Gone, s.file(path).ID)
 			continue
 		}
+		from := int64(0)
+		if to, old, moved := strings.Cut(path, "<"); moved {
+			path, from = to, s.file(old).ID
+		}
 		item := strings.Join(strings.Split(path, "/")[:2], "/")
-		batch.Found = append(batch.Found, catalog.Found{Path: path, Item: item, Size: int64(len(text)), ModTime: catalogtest.Now, SHA256: catalogtest.Hash(text)})
+		batch.Found = append(batch.Found, catalog.Found{Path: path, Item: item, Size: int64(len(text)), ModTime: catalogtest.Now, SHA256: catalogtest.Hash(text), MovedFrom: from})
 	}
 	_, err = s.catalog.RecordScan(ctx, batch)
 	s.must(err)
@@ -272,21 +282,11 @@ func TestARenamedGameIsSelectedOnce(t *testing.T) {
 	l.create("Games", collection.Archive, "g")
 	s := &shelf{l, l.tapes()}
 	ctx := t.Context()
-	rename := func(from, to, text string) {
-		t.Helper()
-		scan, err := s.catalog.StartScan(ctx, catalogtest.Now)
-		s.must(err)
-		_, err = s.catalog.RecordScan(ctx, catalog.Batch{Scan: scan, Collection: s.number("games"), Found: []catalog.Found{{
-			Path: to, Item: strings.TrimSuffix(to, "/x"), Size: int64(len(text)), ModTime: catalogtest.Now, SHA256: catalogtest.Hash(text), MovedFrom: s.file(from).ID,
-		}}})
-		s.must(err)
-		s.must(s.catalog.FinishScan(ctx, scan, catalogtest.Now, nil))
-	}
 	s.found("g/early/x=four", "g/late/x=seventy")
-	rename("g/early/x", "g/early, renamed/x", "four")
+	s.found("g/early, renamed/x<g/early/x=four")
 	tape := s.tape(1, 0, 1)
 	s.put(tape, "g/early, renamed/x=four", "g/late/x=seventy")
-	rename("g/late/x", "g/late, renamed/x", "seventy")
+	s.found("g/late, renamed/x<g/late/x=seventy")
 
 	comes := func(selection collection.Selection) string {
 		t.Helper()
@@ -325,6 +325,65 @@ func TestARenamedGameIsSelectedOnce(t *testing.T) {
 	s.must(err)
 	if held := e.Held(); len(held) != 0 || old.MovedTo != s.path("g/early, renamed/x") {
 		t.Errorf("the old path is on %+v and has moved to %q", held, old.MovedTo)
+	}
+}
+
+// A folder that was renamed after a tape had it can be selected under its new name, alone, as an
+// item and as a part of what is around it. What no tape has never counts.
+func TestARenamedFolderCanBeSelected(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "g", "other")
+	l.create("Games", collection.Archive, "g")
+	l.create("Other", collection.Archive, "other")
+	s := &shelf{l, l.tapes()}
+	s.found("g/once/x=four", "g/once/disc/y=seventy", "g/once/empty=", "g/twice/x=fifteen chars..", "g/early/x=eight ch", "g/away/x=five5", "g/more/x=three", "g/split/x=first", "g/split/y=second")
+	s.found("g/early 2/x<g/early/x=eight ch")
+	first, second := s.tape(1, 0, 1), s.tape(2, 0, 1)
+	s.put(first, "g/once/x=four", "g/once/disc/y=seventy", "g/once/empty=", "g/twice/x=fifteen chars..", "g/early 2/x=eight ch", "g/away/x=five5", "g/more/x=three", "g/split/x=first")
+	s.put(second, "g/split/y=second")
+	s.found("g/once 2/x<g/once/x=four", "g/once 2/disc/y<g/once/disc/y=seventy", "g/once 2/empty<g/once/empty=", "g/twice 2/x<g/twice/x=fifteen chars..",
+		"g/more 2/x<g/more/x=three", "g/more 2/new=nobody wrote this", "g/split 2/x<g/split/x=first", "g/split 2/y<g/split/y=second")
+	s.found("g/twice 3/x<g/twice 2/x=fifteen chars..")
+	// The other collection has tapes of its own, so the file waits there, and this one keeps the old path.
+	s.found("g/away/x")
+	s.foundIn("other", "other/away/x=five5")
+
+	folder := func(slug, path string) collection.Selection {
+		return collection.Selection{Folders: []collection.SelectedFolder{{Collection: slug, Path: s.path(path)}}}
+	}
+	for _, test := range []struct{ slug, folder, want string }{
+		{"games", "g/once 2", "3 files, 11 bytes: T001 2+11 | g/once 2/ 11"},
+		{"games", "g/once 2/disc", "1 files, 7 bytes: T001 1+7 | g/once 2/disc/ 7"},
+		{"games", "g/once", "about 3 files, 11 bytes: T001 3+11 | g/once/ 11"},
+		{"games", "g/twice", "about 1 files, 15 bytes: T001 1+15 | g/twice/ 15"},
+		{"games", "g/twice 2", "0 files, 0 bytes:  | g/twice 2/ 0"}, // no tape has ever had this name
+		{"games", "g/twice 3", "1 files, 15 bytes: T001 1+15 | g/twice 3/ 15"},
+		{"games", "g/early", "0 files, 0 bytes:  | g/early/ 0"},
+		{"games", "g/early 2", "1 files, 8 bytes: T001 1+8 | g/early 2/ 8"},
+		{"games", "g/more 2", "1 files, 5 bytes: T001 1+5 | g/more 2/ 5"},
+		{"games", "g/split 2", "2 files, 11 bytes: T001 1+5, T002 1+6 | g/split 2/ 11"},
+		{"games", "g/away", "about 1 files, 5 bytes: T001 1+5 | g/away/ 5"},
+		{"other", "other/away", "0 files, 0 bytes:  | other/away/ 0"},
+		// The old paths come back too. There is one file more, g/once 2/empty, which needs no tape.
+		{"games", "g", "about 15 files, 97 bytes: T001 13+85, T002 2+12 | g/ 97"},
+	} {
+		if got := s.selected(folder(test.slug, test.folder)); got != test.want {
+			t.Errorf("%s is %q, want %q", test.folder, got, test.want)
+		}
+	}
+	item := s.file("g/once 2/x").Item
+	if got, want := s.selected(collection.Selection{Items: []int64{item}}), "3 files, 11 bytes: T001 2+11 | g/once 2/ 11"; got != want {
+		t.Errorf("the item is %q, want %q", got, want)
+	}
+	one, err := s.Item(t.Context(), item)
+	s.must(err)
+	if len(one.Tapes) != 1 || one.Tapes[0].Tape.ID != first || one.Tapes[0].Amount != (catalog.Amount{Files: 2, Bytes: 11}) {
+		t.Errorf("the item is on %+v", one.Tapes)
+	}
+	// Without the tape, nothing is said to come back.
+	s.change(func(t *registry.Tx) error { _, err := t.Mark(second, registry.Lost); return err })
+	if got, want := s.selected(folder("games", "g/split 2")), "1 files, 5 bytes: T001 1+5 | g/split 2/ 5"; got != want {
+		t.Errorf("with a lost tape it is %q, want %q", got, want)
 	}
 }
 

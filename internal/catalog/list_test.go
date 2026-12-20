@@ -101,6 +101,7 @@ func TestList(t *testing.T) {
 		l.wantList(tt.folder, tt.Listing, tt.want)
 	}
 
+	// The tape has what was moved to f, and the copy of a/twice, under other paths.
 	entries, err := page(l, func(tx catalog.Tx, p paging.Request) (paging.Page[catalog.Entry], error) {
 		return tx.List(l.collection, "", catalog.Listing{}, p)
 	})(paging.Request{Limit: 10})
@@ -111,11 +112,11 @@ func TestList(t *testing.T) {
 		got += fmt.Sprintf("%s %s files=%d waiting=%d gone=%d item=%t folders=%t tapes=%v\n", f.Name, f.Status(), f.Files, f.WaitingFiles, f.Gone, f.Item != 0, f.HasFolders, f.Tapes)
 	}
 	if want := `Z on_tape files=1 waiting=0 gone=0 item=true folders=false tapes=[{1 {1 8}}]
-a waiting files=4 waiting=1 gone=4 item=false folders=true tapes=[{1 {5 47}}]
+a waiting files=4 waiting=1 gone=4 item=false folders=true tapes=[{1 {6 52}}]
 b waiting files=1 waiting=1 gone=0 item=false folders=false tapes=[{1 {1 7}}]
 c gone files=0 waiting=0 gone=1 item=false folders=true tapes=[]
 e gone files=0 waiting=0 gone=1 item=false folders=false tapes=[{2 {1 11}}]
-f on_tape files=1 waiting=0 gone=0 item=false folders=false tapes=[]
+f on_tape files=1 waiting=0 gone=0 item=false folders=false tapes=[{1 {1 7}}]
 `; got != want {
 		t.Errorf("the folders are\n%swant\n%s", got, want)
 	}

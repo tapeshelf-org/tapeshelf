@@ -328,7 +328,7 @@ func cannot(t catalog.Totals, on []collection.OnTapes) string {
 	case t.LaterFiles > 0:
 		return copy.RestoreKeptForLater
 	case len(on) == 0:
-		return copy.RestoreNothingHere // what was in it, or is, was written under other paths
+		return copy.RestoreNothingHere // what was in it was moved before it was written, or it is all empty
 	}
 	return copy.RestoreLostTapes
 }

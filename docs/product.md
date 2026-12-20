@@ -755,6 +755,8 @@ The pages "By collection" and "By tape" show the catalog, and "Find and restore"
   | after it was written | both. The old path is what the tape has, and the new one is what the NAS has had since |
   | several times | the path under which it was written, and the last one. Those in between do not |
 
+  So a folder that was renamed after it was written can be selected under both names, alone or as a part of what is around it, and the lists, the plan and the API name its tapes for both. A folder that was moved to another collection has no tape there yet, because each collection has tapes of its own: it waits, and its old path still brings it back.
+
   A path without anything written under it is in nothing that can be restored: not in the manifest and the README of a tape, not in its summary, and not under "Only on tape". But nobody loses sight of it. The search and the lists of files still have the old path and say where the file is now, and who wants to restore it is sent there. If a tape has an earlier version of the file under the old path, that comes back too. A restore as of a snapshot brings the paths that the snapshot had, and so its tape lists them.
 - Two files with the same content that were never moved are two files, and both come back, also if only one of them was written.
 - A file can be restored if a tape that counts has the version, with every part of it. One on no tape yet, or only on tapes that are lost, damaged, destroyed, replaced or retired, cannot be selected, and the page says why.
@@ -993,7 +995,7 @@ tapeshelf knows the names of files, but not what they are. A collection of the k
   - "Stack versions" can be switched off. Then each version is a tile of its own and says which edition it is. It is on again the next time.
 - There is a menu for each field that the exporter has marked as a filter, and one for the tapes if there is more than one.
 - The list has a column for each field that is not marked as a detail, and the year.
-- An entry shows everything that the exporter has said, its path, and the tapes that have any version of the file or something from the folder. Tapes that are lost, replaced, retired or destroyed are not named. For a folder that was moved, the tapes of one of its files are enough.
+- An entry shows everything that the exporter has said, its path, and the tapes that have any version of the file or something from the folder. Tapes that are lost, replaced, retired or destroyed are not named.
 - "Not on tape yet" and "deleted from NAS" are as they were when the page was opened.
 - Everything works with the keyboard: the arrows, Home and End go through the entries, Enter opens one, and Escape closes it and goes back to where it was. In the list of versions, the arrows, Home and End go through them, and Enter chooses one.
 
@@ -1013,7 +1015,7 @@ tapeshelf knows the names of files, but not what they are. A collection of the k
 | on a lost tape and on a copy that is fine | the copy first, then "lost, last seen at Home", and which one a restore asks for | yes |
 | only on tapes that are lost or cannot be used | the tapes and what is wrong with them, and that a lost one can be marked as found | no |
 | on no tape yet | that it is only on the NAS, and for which tape it is queued | no |
-| on tape under another path | that its files are on tape, but were written under another path | no |
+| a folder that was moved and has only empty files | that its files are on tape, but were written under another path | no |
 | deleted from the NAS | "deleted from NAS", and that the entry stays because a tape has the files | yes, and it stands out |
 | a folder with parts on several tapes | each tape with the size of its part, and the order in which a restore asks for them | yes |
 

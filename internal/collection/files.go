@@ -50,7 +50,7 @@ type Location struct {
 	Tape library.Tape // without State
 }
 
-// OnTapes is how many files of a folder were written to a tape.
+// OnTapes is how many files of a folder a tape has; see catalog.ListedFolder.Tapes.
 type OnTapes struct {
 	Tape library.Tape // without State
 	catalog.Amount

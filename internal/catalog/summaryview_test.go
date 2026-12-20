@@ -67,11 +67,11 @@ func TestAViewKnowsWhereTheFilesAre(t *testing.T) {
 		t.Errorf("the view has\n%s, want\n%s", got, want)
 	}
 
-	// What was moved is on tape under its old path. One file is enough to say so of a folder.
+	// What was moved is on tape under its old path, and a folder has the tapes of all its files.
 	l.record(found("moved/a", "6", 0), found("moved/sub/b", "7", 0))
 	l.gone(l.at("set/a").ID, l.at("set/sub/b").ID)
 	l.summarize(described("moved=M", "moved/a=N")...)
-	want = fmt.Sprintf("gone:+1 moved:nas+1 moved/a:nas+1 old:+1 set:+1+%d", second)
+	want = fmt.Sprintf("gone:+1 moved:nas+1+%d moved/a:nas+1 old:+1 set:+1+%d", second, second)
 	if got := l.viewed(l.lastRun()); got != want {
 		t.Errorf("the view has\n%s, want\n%s", got, want)
 	}

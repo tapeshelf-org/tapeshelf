@@ -232,7 +232,7 @@ func TestFiles(t *testing.T) {
 		lone, err := s.catalog.File(t.Context(), s.files["games/moved.zip"])
 		w.must(err)
 		w.want(200, fmt.Sprintf(`{"id":%d,"collection":"ps5","path":"%s/games/moved.zip","status":"on_tape","files":1,"size_bytes":4,"waiting_files":0,"waiting_bytes":0,"later_files":0,"later_bytes":0,"gone_files":0,`+
-			`"choice":null,"changed_at":%q,"volume":null,"on_tapes":[]}`, lone.Item, w.storage, changed), "GET", fmt.Sprint("/api/v1/items/", lone.Item), "")
+			`"choice":null,"changed_at":%q,"volume":1,"on_tapes":[{"tape":"T001","copy_number":1,"condition":"ok","files":1,"size_bytes":4}]}`, lone.Item, w.storage, changed), "GET", fmt.Sprint("/api/v1/items/", lone.Item), "")
 
 		get := func(address string) (i Item) {
 			t.Helper()

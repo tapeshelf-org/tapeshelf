@@ -120,7 +120,7 @@ func TestDeleteLeavesNothing(t *testing.T) {
 		return errors.Join(err, tx.Delete(l.collection))
 	})
 	for _, table := range []string{
-		"collections", "folders", "dirs", "items", "files", "past_versions", "contents", "packs", "pack_members", "tape_files", "dir_tapes", "total_changes", "gone_totals",
+		"collections", "folders", "dirs", "items", "files", "past_versions", "contents", "packs", "pack_members", "tape_files", "dir_tapes", "dir_moved_tapes", "shared_tapes", "total_changes", "moved_tape_changes", "gone_totals",
 	} {
 		if n := storetest.Rows(t, l.store, table); n != 0 {
 			t.Errorf("%s has %d rows", table, n)

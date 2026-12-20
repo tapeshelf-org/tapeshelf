@@ -94,6 +94,21 @@ type CopyPlace struct {
 	Place        string
 }
 
+type CountMoved struct {
+	FileID int64
+	Sign   int64
+}
+
+type CountMovedAt struct {
+	TapeID    int64
+	Size      int64
+	PackID    int64
+	ContentID int64
+	FileID    int64
+	Known     int64
+	Sign      int64
+}
+
 type CurrentSummary struct {
 	ID            int64
 	CollectionID  int64
@@ -132,6 +147,13 @@ type Dir struct {
 	Items        int64
 	WaitingItems int64
 	LaterItems   int64
+}
+
+type DirMovedTape struct {
+	DirID  int64
+	TapeID int64
+	Files  int64
+	Bytes  int64
 }
 
 type DirTape struct {
@@ -404,6 +426,13 @@ type MissingFile struct {
 	State    int64
 }
 
+type MovedTapeChange struct {
+	DirID  int64
+	TapeID int64
+	Files  int64
+	Bytes  int64
+}
+
 type Notice struct {
 	ID           int64
 	Event        string
@@ -607,6 +636,18 @@ type SetupState struct {
 	ChecklistHidden int64
 	TestedChannel   string
 	EndedAt         *int64
+}
+
+type ShareTape struct {
+	ContentID int64
+	FileID    int64
+}
+
+type SharedTape struct {
+	ContentID int64
+	TapeID    int64
+	Places    int64
+	Bytes     int64
 }
 
 type Snapshot struct {

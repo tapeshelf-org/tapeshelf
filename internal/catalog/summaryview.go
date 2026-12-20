@@ -3,7 +3,6 @@ package catalog
 import (
 	"context"
 	"errors"
-	"slices"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 )
@@ -64,25 +63,13 @@ func (t Tx) places(entries []ViewedEntry) error {
 	if err != nil {
 		return err
 	}
-	tapes, err := t.TapesOfFolders(folders)
+	tapes, err := t.tapesIn(folders, true)
 	if err != nil {
 		return err
 	}
-	onNAS, elsewhere := map[int64]bool{}, map[int64]int64{}
+	onNAS := map[int64]bool{}
 	for _, d := range below {
 		onNAS[d.ID] = d.Files > 0
-		if len(tapes[d.ID]) > 0 || d.Files > 0 && d.Files == d.WaitingFiles {
-			continue
-		}
-		// A tape has it under a path somewhere else, such as where it was before it was moved.
-		// The tapes of one file are enough to say so, and the list of all could be long.
-		file, err := t.q.FindFileOnTapeBelow(t.ctx, d.ID)
-		if err == nil {
-			elsewhere[d.ID] = file
-			files = append(files, file)
-		} else if ignoreMissing(err) != nil {
-			return err
-		}
 	}
 	found, err := t.FilesByID(files)
 	if err != nil {
@@ -105,13 +92,14 @@ func (t Tx) places(entries []ViewedEntry) error {
 		ofFile[f.ID] = distinct(on)
 	}
 	for i := range entries {
-		switch e := &entries[i]; {
-		case e.File != 0:
+		e := &entries[i]
+		if e.File != 0 {
 			e.OnNAS, e.Tapes = fileOnNAS[e.File], ofFile[e.File]
-		case elsewhere[e.Folder] != 0:
-			e.OnNAS, e.Tapes = onNAS[e.Folder], ofFile[elsewhere[e.Folder]]
-		default:
-			e.OnNAS, e.Tapes = onNAS[e.Folder], slices.Sorted(slices.Values(tapes[e.Folder]))
+			continue
+		}
+		e.OnNAS, e.Tapes = onNAS[e.Folder], nil
+		for _, on := range tapes[e.Folder] {
+			e.Tapes = append(e.Tapes, on.Tape)
 		}
 	}
 	return nil

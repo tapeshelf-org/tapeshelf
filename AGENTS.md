@@ -709,7 +709,9 @@ The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_
 | `photo_details` | the date, camera, length and position of a photo or video |
 | `packs`, `pack_members` | a tar file, and a content in it with its offset |
 | `tape_files` | what lies in one place on a tape: a pack, a content, or a part of one |
-| `dir_tapes` | how much of a directory is on a tape |
+| `dir_tapes` | how much of a directory was written to a tape, under the paths in it |
+| `dir_moved_tapes` | how much of a directory a tape has that was written under another path: what was moved or renamed later, and what has the same content as something that was written. A restore can read both. The trigger `count_moved_file` defines it |
+| `shared_tapes` | which tapes have a content that was written under another path than that of a file that has it now; `dir_moved_tapes` is made from it |
 | `gone_totals` | what one scan found moved or deleted in a collection, as long as it is gone |
 | `snapshot_skips` | when a collection of snapshots has missed its turn the last time, because the job was cancelled, has failed or was taken out of the queue |
 | `write_holds` | a collection whose last write job has ended without its work, or was finished without files that could not be reached, so that no other one is added by itself |
@@ -720,7 +722,7 @@ The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_
 | `tape_readings` | up to where the last check has read a tape, and when it began. See "Check tapes" |
 | `restore_files`, `restore_reads` | what an unfinished job still has to bring back, see "Restore files" |
 | `summaries`, `summary_entries` | what the exporter of a collection has answered last, and one thing that it has said about a file or a folder. Read the entries from the view `current_summaries`. See "Summaries" |
-| `total_changes` | always empty outside a write transaction, see below |
+| `total_changes`, `moved_tape_changes` | always empty outside a write transaction, see below |
 | `search`, `search_progress` | the pieces of the paths of 64 files, and how far that index goes. See "Lists and search" |
 | `summary_search` | the pieces of what an exporter has said about a file. See "Summaries" |
 | `photos`, `photo_months` | a photo on the page Photos, and how many one month and tape have. See "Photos by month" |
@@ -734,7 +736,7 @@ The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_
 - **A row in `tape_files` needs a tape that is open and has the same collection.** Triggers refuse anything else. In tests, `catalogtest.Tape` adds such a tape.
 - **Status is derived, not stored.** `catalog.Facts.TapeStatus`, `catalog.Copies`, `Totals.Status` and `catalog.Filter` in `status.go` are pure functions, and nothing else decides what a status means. Only `contents.archived` is stored, because lists filter by it.
 - **`tape_files.readable` says whether a copy counts.** It is 0 until the copy was read back, and again while the tape is lost or replaced (`Tx.SetReadable`, which only `internal/library` calls). Nothing is deleted for a lost tape.
-- **Totals are stored and cannot drift.** Triggers write every difference to `total_changes`, and `store.WriteTx` adds it to all directories above before it commits. Never write to a total yourself.
+- **Totals are stored and cannot drift.** Triggers write every difference to `total_changes` or `moved_tape_changes`, and `store.WriteTx` adds it to all directories above before it commits. Never write to a total yourself.
 - **What waits is defined once: the generated column `items.state`.** 0 waits for a tape, 1 is kept for later, 2 is completely on tape, 3 has no file on the NAS. The counters (`waiting_*` and `later_*` of items and directories), the plan, the lists and the changes all follow from it, and `TestEverythingAgreesOnWhatWaits` compares them. "Unsaved" is something else: what no tape has, whatever was chosen. For one file, `catalog.Facts.TapeStatus` is the only place that says `waiting` or `later`.
 - **Only `catalog.Tx.Choose` changes the choice of items that exist.** It takes a whole folder in a few statements, because a trigger would have to add up the totals for each item. `catalog.Tx.IfChosen` says what it would give in a transaction that only reads. Measured with `make test-scale`: 3 to 5 seconds for a million items, in which nobody else can write, and a few milliseconds to foretell it and to read a page of `catalog.Tx.ItemsIn`. A filter by name goes through all items below, about a second for a million.
 - **Photo details belong to a content**, in `photo_details`. Only Photos collections have them: `collection.change` deletes them when the kind changes, and the positions when `save_gps` is switched off. `Store.CopyTo` leaves positions out of the copy for a tape.

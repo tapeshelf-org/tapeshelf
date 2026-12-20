@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 )
@@ -13,16 +14,46 @@ import (
 //
 // The SQL is here and not in queries/, because sqlc does not know UPDATE FROM.
 func addTotals(ctx context.Context, db gen.DBTX) error {
-	var changed bool
-	if err := db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM total_changes)").Scan(&changed); err != nil || !changed {
+	var changed, moved bool
+	err := db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM total_changes), EXISTS (SELECT 1 FROM moved_tape_changes)").Scan(&changed, &moved)
+	if err != nil {
 		return err
 	}
-	for _, query := range totalsQueries {
+	var queries []string
+	if changed {
+		queries = totalsQueries
+	}
+	if moved {
+		queries = slices.Concat(queries, movedQueries)
+	}
+	for _, query := range queries {
 		if _, err := db.ExecContext(ctx, query); err != nil {
 			return fmt.Errorf("add to the totals of directories and items: %w", err)
 		}
 	}
 	return nil
+}
+
+// movedQueries do the same for dir_moved_tapes, whose differences are in moved_tape_changes.
+var movedQueries = []string{
+	// A file that was counted again as it was leaves a difference of 0.
+	`DELETE FROM moved_tape_changes WHERE files = 0 AND bytes = 0`,
+	`INSERT INTO dir_moved_tapes (dir_id, tape_id, files, bytes)
+	SELECT id, tape_id, sum(files), sum(bytes) FROM (
+		WITH RECURSIVE up (id, tape_id, files, bytes) AS (
+			SELECT dir_id, tape_id, files, bytes FROM moved_tape_changes
+			UNION ALL
+			SELECT d.parent_id, up.tape_id, up.files, up.bytes FROM up JOIN dirs d ON d.id = up.id WHERE d.parent_id IS NOT NULL)
+		SELECT id, tape_id, files, bytes FROM up)
+	WHERE true GROUP BY id, tape_id
+	ON CONFLICT (dir_id, tape_id) DO UPDATE SET files = files + excluded.files, bytes = bytes + excluded.bytes`,
+	`DELETE FROM dir_moved_tapes WHERE files = 0 AND dir_id IN (
+		WITH RECURSIVE up (id) AS (
+			SELECT dir_id FROM moved_tape_changes
+			UNION
+			SELECT d.parent_id FROM up JOIN dirs d ON d.id = up.id WHERE d.parent_id IS NOT NULL)
+		SELECT id FROM up)`,
+	`DELETE FROM moved_tape_changes`,
 }
 
 var totalsQueries = []string{

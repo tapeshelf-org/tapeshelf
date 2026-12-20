@@ -1055,6 +1055,7 @@ func (l *library) checkTotals(everything bool) []catalog.File {
 		t.Errorf("statistics = %+v, %v, want %d bytes on tape and %+v", got, err, bytes, sum)
 	}
 	l.checkGone(files)
+	l.checkMoved(folders, files)
 	if !everything {
 		return files
 	}

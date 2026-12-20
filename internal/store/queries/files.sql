@@ -14,6 +14,10 @@ SELECT id FROM dirs WHERE parent_id = @parent AND name > @after AND gone_files >
 -- name: ListTapesIn :many
 SELECT * FROM dir_tapes WHERE dir_id IN (sqlc.slice(dirs));
 
+-- The same for what was written under another path.
+-- name: ListMovedTapesIn :many
+SELECT * FROM dir_moved_tapes WHERE dir_id IN (sqlc.slice(dirs));
+
 -- name: ListItemsAtDirs :many
 SELECT id, dir_id FROM items WHERE dir_id IN (sqlc.slice(dirs)) AND name = '';
 

@@ -89,7 +89,7 @@ func scan(steps []string) string {
 var large = map[string]bool{
 	"dirs": true, "d": true, "p": true, "items": true, "contents": true, "c": true, "files": true, "f": true, "a": true,
 	"past_versions": true, "v": true, "packs": true, "pack_members": true, "m": true, "tape_files": true, "t": true, "u": true,
-	"dir_tapes": true, "photos": true, "photo_details": true, "attribute_sets": true,
+	"dir_tapes": true, "dir_moved_tapes": true, "photos": true, "photo_details": true, "attribute_sets": true,
 	"summary_entries": true, "o": true, "n": true,
 }
 
@@ -215,8 +215,8 @@ func TestCatalogQueryPlans(t *testing.T) {
 		"CountFilesOnTapes":       {"SCAN collections", "dirs_roots (collection_id=?)", "PRIMARY KEY (dir_id=?)"},
 		"ListFiles": {
 			"files_by_name (dir_id=? AND name>?)",
-			"SEARCH t USING INDEX tape_files_by_content (content_id=?)",
-			"SEARCH m USING INDEX pack_members_by_content (content_id=?)",
+			"SEARCH t USING INDEX tape_files_by_content (content_id=? AND file_id=?)",
+			"SEARCH m USING COVERING INDEX pack_members_by_content (content_id=? AND file_id=?)",
 			"SEARCH v USING PRIMARY KEY (file_id=?)",
 			"SEARCH t USING INDEX tape_files_by_pack (pack_id=?)",
 		},
@@ -230,6 +230,7 @@ func TestCatalogQueryPlans(t *testing.T) {
 		"ListFilesIn":           {"files_by_name (dir_id=? AND name>?)", "SEARCH d " + byID, "SEARCH c " + byID},
 		"NextDirWithGone":       {"dirs_by_name (parent_id=? AND name>?)"},
 		"ListTapesIn":           {"PRIMARY KEY (dir_id=?)"},
+		"ListMovedTapesIn":      {"PRIMARY KEY (dir_id=?)"},
 		"ListFilesThatAreItems": {"SEARCH i " + byID, "files_by_name (dir_id=? AND name=?)"},
 		"ListItemsAtDirs":       {"(dir_id=? AND name=?)"},
 		"ListDirsWithDirs":      {"SEARCH d " + byID, "dirs_by_name (parent_id=?)"},

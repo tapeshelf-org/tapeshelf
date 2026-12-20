@@ -2,7 +2,9 @@ package catalog_test
 
 import (
 	"fmt"
+	"maps"
 	"math/rand/v2"
+	"path"
 	"slices"
 	"strings"
 	"testing"
@@ -10,6 +12,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 )
 
 // Every file here was moved, some before a tape had it, some after that, and some both times. Only
@@ -200,5 +203,62 @@ func TestNothingOnATapeIsHidden(t *testing.T) {
 	}
 	if hidden == 0 {
 		t.Error("no file was moved before a tape had it, so this has tested nothing")
+	}
+}
+
+// checkMoved compares what is stored about folders and tapes with the files: of which of them a tape
+// has the content, but not under their path.
+func (l *library) checkMoved(folders []catalog.Folder, files []catalog.File) {
+	t := l.t
+	t.Helper()
+	type place struct {
+		folder string
+		tape   int64
+	}
+	want := map[place]catalog.Amount{}
+	for _, f := range files {
+		if f.NeverHere {
+			continue
+		}
+		seen := map[catalog.SHA256]bool{}
+		for _, v := range f.Versions {
+			if v.SHA256 == nil || v.Size == 0 || seen[*v.SHA256] {
+				continue
+			}
+			seen[*v.SHA256] = true
+			here, has := map[int64]bool{}, map[int64]int64{}
+			for _, at := range v.Locations {
+				here[at.Tape] = here[at.Tape] || at.WrittenAs == f.ID
+				has[at.Tape] = min(v.Size, has[at.Tape]+at.Size)
+			}
+			for tape, bytes := range has {
+				for folder := path.Dir(f.Path); !here[tape]; folder = path.Dir(folder) {
+					at := place{strings.TrimPrefix(folder, "."), tape}
+					sum := want[at]
+					sum.Add(catalog.Amount{Files: 1, Bytes: bytes})
+					if want[at] = sum; at.folder == "" {
+						break
+					}
+				}
+			}
+		}
+	}
+	paths, ids := map[int64]string{}, []int64{}
+	for _, f := range folders {
+		paths[f.ID], ids = f.Path, append(ids, f.ID)
+	}
+	got := map[place]catalog.Amount{}
+	l.must(l.store.ReadTx(t.Context(), func(q *gen.Queries) error {
+		rows, err := q.ListMovedTapesIn(t.Context(), ids)
+		for _, r := range rows {
+			got[place{paths[r.DirID], r.TapeID}] = catalog.Amount{Files: r.Files, Bytes: r.Bytes}
+		}
+		return err
+	}))
+	if !maps.Equal(got, want) {
+		t.Errorf("of files that were written elsewhere, the folders have %+v, want %+v", got, want)
+	}
+	if n := storetest.Rows(t, l.store, "moved_tape_changes"); n != 0 {
+		t.Errorf("%d changes are left", n)
 	}
 }

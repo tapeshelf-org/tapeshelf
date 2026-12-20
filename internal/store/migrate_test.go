@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -428,6 +429,41 @@ func TestOldCatalogsGetGoneTotals(t *testing.T) {
 		DROP INDEX files_gone; DROP TABLE gone_totals; `+string(migration))
 	if got := totals(); got != want {
 		t.Errorf("the migration has counted %s, want %s", got, want)
+	}
+}
+
+// What was renamed before dir_moved_tapes existed is counted as the triggers count it. The random
+// steps in internal/catalog compare the triggers with the files.
+func TestOldCatalogsKnowTheTapesOfRenamedFolders(t *testing.T) {
+	s := smallCatalog(t) // the file 1 is d/f, in a pack on tape 1 and alone on tape 2
+	mustExec(t, s, `INSERT INTO dirs (parent_id, collection_id, name) VALUES (1, 1, 'renamed');
+		INSERT INTO files (id, dir_id, name, size, mtime, content_id, n, nas, scan_id) VALUES (2, 1, 'between', 100, 0, 1, 1, 0, 1), (3, 3, 'f', 100, 0, 1, 1, 0, 1);
+		UPDATE files SET nas = 2, moved_to = 2 WHERE id = 1;
+		UPDATE files SET nas = 2, moved_to = 3 WHERE id = 2`)
+	if err := s.WriteTx(t.Context(), func(*gen.Queries) error { return nil }); err != nil { // adds the totals
+		t.Fatal(err)
+	}
+	tapes := func() string {
+		return query[string](t, s.readers, `SELECT group_concat(concat_ws(' ', name, tape_id, t.files, t.bytes), ', ')
+			FROM (SELECT * FROM dir_moved_tapes ORDER BY dir_id, tape_id) t JOIN dirs d ON d.id = t.dir_id`)
+	}
+	const want = " 1 1 100,  2 1 100, renamed 1 1 100, renamed 2 1 100"
+	if got := tapes(); got != want {
+		t.Fatalf("the triggers have counted %q, want %q", got, want)
+	}
+	migration, err := embedded.ReadFile("migrations/202612202200_add_moved_tapes.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, made := range slices.Backward(regexp.MustCompile(`(?m)^CREATE (TABLE|VIEW|TRIGGER) (\w+)`).FindAllStringSubmatch(string(migration), -1)) {
+		mustExec(t, s, "DROP "+made[1]+" IF EXISTS "+made[2]) // a view takes its triggers with it
+	}
+	mustExec(t, s, string(migration))
+	if got := tapes(); got != want {
+		t.Errorf("the migration has counted %q, want %q", got, want)
+	}
+	if n := query[int](t, s.readers, "SELECT count(*) FROM moved_tape_changes"); n != 0 {
+		t.Errorf("%d changes are left", n)
 	}
 }
 

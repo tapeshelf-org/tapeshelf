@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"cmp"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -43,8 +44,11 @@ type ListedFolder struct {
 	Folder
 	Item       int64 // the item that is this folder, or 0
 	HasFolders bool
-	// Tapes have what was written under this path, also in an earlier version, and also if
-	// it was not read back or the tape does not count any more.
+	// Tapes have what can come back under this path: what was written under it, also in an
+	// earlier version, and what was written under another one before it was moved here, or
+	// because it has the same content. It is here too if it was not read back or the tape
+	// does not count any more. In the list of one tape, they have only what was written under
+	// this path, because that is what the tape shows.
 	Tapes []FolderOnTape
 }
 
@@ -170,13 +174,12 @@ func (l *lister) complete(dirs []gen.Dir) ([]ListedFolder, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	tapes, err := l.q.ListTapesIn(l.ctx, ids)
+	tapes, err := l.tapesIn(ids, l.Tape == 0)
 	if err != nil {
 		return nil, err
 	}
-	for _, t := range tapes {
-		at := place[t.DirID]
-		at.Tapes = append(at.Tapes, FolderOnTape{t.TapeID, Amount{Files: t.Files, Bytes: t.Bytes}})
+	for dir, on := range tapes {
+		place[dir].Tapes = on
 	}
 	items, err := l.q.ListItemsAtDirs(l.ctx, ids)
 	if err != nil {
@@ -190,6 +193,70 @@ func (l *lister) complete(dirs []gen.Dir) ([]ListedFolder, error) {
 		place[id].HasFolders = true
 	}
 	return listed, err
+}
+
+// tapesIn returns what the tapes have of directories, by tape. Without moved, it is only what was
+// written under their paths.
+func (t Tx) tapesIn(dirs []int64, moved bool) (map[int64][]FolderOnTape, error) {
+	written, err := t.q.ListTapesIn(t.ctx, dirs)
+	if err != nil {
+		return nil, err
+	}
+	tapes := map[int64][]FolderOnTape{}
+	for _, r := range written {
+		tapes[r.DirID] = append(tapes[r.DirID], FolderOnTape{r.TapeID, Amount{Files: r.Files, Bytes: r.Bytes}})
+	}
+	if !moved {
+		return tapes, nil
+	}
+	others, err := t.q.ListMovedTapesIn(t.ctx, dirs)
+	for _, r := range others {
+		tapes[r.DirID] = addToTape(tapes[r.DirID], r.TapeID, Amount{Files: r.Files, Bytes: r.Bytes})
+	}
+	return tapes, err
+}
+
+// addToTape adds something to a list by tape.
+func addToTape(tapes []FolderOnTape, tape int64, n Amount) []FolderOnTape {
+	i, known := slices.BinarySearchFunc(tapes, tape, func(on FolderOnTape, tape int64) int { return cmp.Compare(on.Tape, tape) })
+	if !known {
+		tapes = slices.Insert(tapes, i, FolderOnTape{Tape: tape})
+	}
+	tapes[i].Add(n)
+	return tapes
+}
+
+// onTapes returns what the tapes have of a file, as ListedFolder.Tapes counts it.
+func (f File) onTapes() (tapes []FolderOnTape) {
+	if f.NeverHere {
+		return nil
+	}
+	var seen []SHA256
+	for _, v := range f.Versions {
+		if v.SHA256 == nil || slices.Contains(seen, *v.SHA256) {
+			continue
+		}
+		seen = append(seen, *v.SHA256)
+		moved := map[int64]int64{} // how many bytes of it a tape has, written under another path
+		for n, l := range v.Locations {
+			if l.WrittenAs != f.ID {
+				moved[l.Tape] = min(v.Size, moved[l.Tape]+l.Size)
+				continue
+			}
+			amount := Amount{Files: 1, Bytes: l.Size}
+			if n > 0 && l.PartSHA256 != nil && v.Locations[n-1].Tape == l.Tape {
+				amount.Files = 0 // one more piece of the same file
+			}
+			tapes = addToTape(tapes, l.Tape, amount)
+		}
+		for tape, bytes := range moved {
+			here := slices.ContainsFunc(v.Locations, func(l Location) bool { return l.Tape == tape && l.WrittenAs == f.ID })
+			if !here && v.Size > 0 {
+				tapes = addToTape(tapes, tape, Amount{Files: 1, Bytes: bytes})
+			}
+		}
+	}
+	return tapes
 }
 
 // shows says whether the list has a folder. It is not decided if that would take too
@@ -350,13 +417,12 @@ func (t Tx) ItemTapes(ids []int64) (map[int64][]FolderOnTape, error) {
 	}
 	result := map[int64][]FolderOnTape{}
 	if len(dirs) > 0 {
-		tapes, err := t.q.ListTapesIn(t.ctx, dirs)
+		tapes, err := t.tapesIn(dirs, true)
 		if err != nil {
 			return nil, err
 		}
-		for _, on := range tapes {
-			id := itemAt[on.DirID]
-			result[id] = append(result[id], FolderOnTape{on.TapeID, Amount{Files: on.Files, Bytes: on.Bytes}})
+		for dir, on := range tapes {
+			result[itemAt[dir]] = on
 		}
 	}
 	if len(dirs) == len(items) {
@@ -372,24 +438,7 @@ func (t Tx) ItemTapes(ids []int64) (map[int64][]FolderOnTape, error) {
 		return nil, err
 	}
 	for at, f := range files {
-		var tapes []FolderOnTape
-		for _, v := range f.Versions {
-			for n, l := range v.Locations {
-				if l.WrittenAs != f.ID {
-					continue
-				}
-				i := slices.IndexFunc(tapes, func(on FolderOnTape) bool { return on.Tape == l.Tape })
-				if i < 0 {
-					i, tapes = len(tapes), append(tapes, FolderOnTape{Tape: l.Tape})
-				}
-				amount := Amount{Files: 1, Bytes: l.Size}
-				if n > 0 && l.PartSHA256 != nil && v.Locations[n-1].Tape == l.Tape {
-					amount.Files = 0 // one more piece of the same file
-				}
-				tapes[i].Add(amount)
-			}
-		}
-		result[rows[at].AsItem] = tapes
+		result[rows[at].AsItem] = f.onTapes()
 	}
 	return result, nil
 }

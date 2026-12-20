@@ -38,11 +38,12 @@ var inCopies = map[string]string{
 	"snapshots": "the catalog", "snapshot_changes": "the catalog; without it, nobody knows which files a snapshot has",
 	"snapshot_copies":  "the catalog; without it, nobody knows the second chain of a collection",
 	"snapshot_folders": "the sums of snapshot_changes; making them again needs all files of all snapshots",
-	"packs":            "the catalog", "pack_members": "the catalog", "tape_files": "the catalog", "dir_tapes": "the catalog",
+	"packs":            "the catalog", "pack_members": "the catalog", "tape_files": "the catalog", "dir_tapes": "the catalog", "dir_moved_tapes": "the catalog", "shared_tapes": "the catalog",
 	"owners": "they belong to the files", "content_types": "they belong to the contents",
 	"attribute_sets":       "they belong to the files; whoever does not want them anywhere else switches them off, and then they are deleted",
 	"exclusions":           "a recovered catalog must not archive folders that the user has left out on purpose",
 	"total_changes":        "it is always empty",
+	"moved_tape_changes":   "it is always empty",
 	"accepted_suggestions": "they belong to the collections, and say nothing that their folders do not say",
 
 	"search": searchIndex, "search_data": searchIndex, "search_idx": searchIndex, "search_docsize": searchIndex, "search_config": searchIndex,
