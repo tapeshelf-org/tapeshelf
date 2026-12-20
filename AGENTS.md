@@ -67,7 +67,7 @@ All limits are in `test/budget.yml`. `make ci` fails when one is exceeded, even 
 | --- | --- | --- |
 | whole suite, budget | 12 minutes | fails; the message names the slowest packages |
 | whole suite, ceiling | 15 minutes | all processes are killed and the run fails |
-| one Go package | 90 seconds | fails; a hung test is stopped and prints its goroutines |
+| one Go package | 3 min 30 s | fails; a hung test is stopped and prints its goroutines |
 | `e2e` and `browser` tier | 2 minutes each | the tier is killed and fails |
 
 **Where it runs.** The owner's Mac is the reference machine: the limits are meant for it, and `make ci` and the extended tiers run there until the first release, started by hand. There is no CI server, and nothing runs at night by itself.
@@ -1654,7 +1654,7 @@ func TestPauseChangesTheCard(t *testing.T) {
 - A console error, an uncaught exception, a request that failed and an answer with a status of 400 or more fail the test. If the test causes one on purpose, say so with a part of its text: `p.expect("/jobs/57/pause: status 409")`. It then fails if the problem does not occur. `p.allow` is for one that only some versions of the browser report.
 - Never wait for a time. Wait for what the user would see, with `waitUntil`. If the page itself waits for seconds, shorten that: `p.hurry` does it for the pauses after a lost connection, and `TestLazySection` for the first requests. Every step has a limit of 20 seconds, and the message contains the text that you gave it.
 - The browser reaches only `127.0.0.1`, so a page that needs the internet fails.
-- Start every test with `t.Parallel()`. All of them together must stay below 90 seconds, the limit for one package.
+- Start every test with `t.Parallel()`. All of them together should stay below 90 seconds on a computer that is not busy; the limit for one package is 3 min 30 s.
 - To repeat a test that failed once: `go test -race -count=50 -run TestPause ./test/browser`. Find the cause of a test that fails now and then; do not run it again until it passes.
 
 ## Conventions

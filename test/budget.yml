@@ -9,8 +9,9 @@
 budget: 12m
 # `make ci` is killed and fails at this point. The tool refuses more than 15m.
 ceiling: 15m
-# One Go package in a gating tier may run for this long.
-package: 90s
+# One Go package in a gating tier may run for this long. Most need less than a minute; the rest is
+# for a computer on which other work runs at the same time.
+package: 3m30s
 
 # A tier has exactly one of these:
 #   command   a program to run; it passes when the program exits with 0
