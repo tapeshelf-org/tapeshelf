@@ -3,6 +3,7 @@ package label
 import "testing"
 
 func TestStocks(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []Kind{Cartridge, Case} {
 		ids := map[string]bool{}
 		for i, stock := range kind.Stocks() {
@@ -29,6 +30,7 @@ func TestStocks(t *testing.T) {
 func abs(x float64) float64 { return max(x, -x) }
 
 func TestANewKindOfSheet(t *testing.T) {
+	t.Parallel()
 	was := with(Case, func(l *Layout) { l.NextFree, l.ShiftX, l.ShiftY, l.Version = 5, 0.3, -0.5, 7 })
 	stocks := Case.Stocks()
 	if !stocks[0].Is(was) || stocks[1].Is(was) {

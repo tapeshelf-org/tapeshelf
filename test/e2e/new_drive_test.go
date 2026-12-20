@@ -30,6 +30,7 @@ func (s *scenario) wantDrives(when string, want ...string) {
 // A drive breaks while it writes, and another one takes over with one click. Nobody types
 // anything, and nothing is written twice to a tape that counts.
 func TestAnotherDriveTakesOver(t *testing.T) {
+	t.Parallel()
 	for _, g := range []tape.Generation{5, 7} {
 		t.Run(g.Printed(), func(t *testing.T) {
 			play(t, setup{}, func(t *testing.T, s *scenario) {

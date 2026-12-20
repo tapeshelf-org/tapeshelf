@@ -7,6 +7,7 @@ import (
 )
 
 func TestClean(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"Zażółć gęślą jaźń":             "Zażółć gęślą jaźń",
 		"Zaz\u0307o\u0301\u0142c\u0301": "Zażółć", // as a Mac stores it
@@ -31,6 +32,7 @@ func TestClean(t *testing.T) {
 
 // Every character of JetBrains Mono is 0.6 times as wide as its size.
 func TestWidth(t *testing.T) {
+	t.Parallel()
 	if got := Mono.width("T007", 10); !near(got, 24) {
 		t.Errorf("T007 is %v mm wide, want 24", got)
 	}
@@ -40,6 +42,7 @@ func TestWidth(t *testing.T) {
 }
 
 func TestFit(t *testing.T) {
+	t.Parallel()
 	text := "Family archive"
 	full := Bold.width(text, 4)
 	tests := []struct {
@@ -67,6 +70,7 @@ func TestFit(t *testing.T) {
 }
 
 func TestWrap(t *testing.T) {
+	t.Parallel()
 	width := Regular.width("one two three", 3) + 0.01
 	for _, test := range []struct {
 		text string

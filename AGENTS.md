@@ -79,7 +79,9 @@ Rules:
 - A check that cannot fit moves to an extended tier and leaves a fast stand-in in the gating suite. Example: the 5-million-row catalog run is in `scale`, and the gating suite asserts that the queries use their indexes.
 - A test file uses no build tags except those of the tiers in `test/budget.yml` and the platform ones (`linux`, `darwin`, `unix`, `amd64`, `arm64`). Another tag would mean that no tier runs the file.
 - `t.Skip` is not a way around a missing tool. Fail with a message that names the tool.
-- Outside `internal/store`, open every database in a test through `storetest`, and start the test with `t.Parallel()`. `storetest` gives SQLite memory with several locks instead of one (`memory.go` has the reason); without it, parallel tests with databases wait for each other most of the time. A test whose cases run in parallel needs its own `t.Parallel()` too, also if the rig calls it for each case: otherwise the next test waits until all cases have ended. If a package is slow although its tests are parallel, look at `go test -mutexprofile` before you make the tests smaller.
+- Outside `internal/store`, open every database in a test through `storetest`, and start the test with `t.Parallel()`. `storetest` gives SQLite memory with several locks instead of one (`memory.go` has the reason); without it, parallel tests with databases wait for each other most of the time. A test whose cases run in parallel needs its own `t.Parallel()` too, also if the rig calls it for each case: otherwise the next test waits until all cases have ended. `make lint` finds such tests. If a package is slow although its tests are parallel, look at `go test -mutexprofile` before you make the tests smaller.
+- A test that changes something that others use cannot be parallel: a variable of a package, the environment, the working directory, `time.Local`. Neither can one that counts what happens in real time. Say so above the test, in a line that begins with `Not parallel:` and gives the reason. `make lint` then accepts parallel cases in it. Such a test runs before the parallel ones go on, so it disturbs none of them.
+- Do not let days pass on the fake clock while a server or the job engine runs and nothing happens: they look into the database every few seconds of that time. Stop them, let the time pass, and start them again, as the rig of `internal/collection/snapshotting` does in `to`.
 - Ask for the same thing only once. A test that visits many pages keeps the answers, as `TestEveryLinkStaysInItsScenario` does. A regular expression over a whole page takes longer under the race detector than making the page, unless it begins with a longer fixed text.
 
 `tools/testbudget/testfiles_test.go` checks the sleep and build tag rules.
@@ -1659,11 +1661,13 @@ func TestPauseChangesTheCard(t *testing.T) {
 | `htmx2` | `sse-swap`, `sse-connect`, `hx-disable` and camelCase event names such as `htmx:afterSwap` |
 | `fragment-names` | two components whose fragment roots have the same id |
 | `dependencies` | a module in a `go.mod`, a package in a `package.json` or a file of another project that is missing in `docs/dependencies.md`, has another version or content there, or is listed but gone |
+| `parallel-tests` | a test that is not parallel although a case of it is, unless the comment above it has a line `Not parallel:` with a reason; such a line above a parallel test |
 
 - A fragment root is the outermost element of a component, if it has an `id`. An `if` or a `switch` may be around it.
 - The rules do not look at `testdata`, at files that end in `.min.js`, or at colours in SVG files and tests.
 - The upgrade check finds more syntax of htmx 2 but misses attributes inside an `if` in a tag. `make lint` skips it when `npm`, Node.js or Python 3 is missing or the package cannot be installed, and the comparison of the scripts when it cannot install the packages; `make ci` fails then.
-- There is no comment that turns a rule off. If a rule is wrong, change the rule and its fixtures, in a change of its own.
+- `parallel-tests` follows each test through helpers, rigs and tables, also into other packages. It does not know which conditions are true, and it accepts a group of cases that waits for its own cases inside a parallel test.
+- No comment turns a rule off, except that `parallel-tests` accepts a reason, because only the author knows what a test changes. If a rule is wrong, change the rule and its fixtures, in a change of its own.
 
 To add a rule:
 

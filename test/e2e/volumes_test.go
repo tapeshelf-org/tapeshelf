@@ -149,6 +149,7 @@ func TestVolumeClosesAtTheThreshold(t *testing.T) {
 // What does not fit leaves a gap, and something smaller fills it later. If the collection does
 // not want that, the volume closes when the next one begins.
 func TestGapsAreFilled(t *testing.T) {
+	t.Parallel()
 	for _, fill := range []bool{true, false} {
 		t.Run(fmt.Sprint(fill), func(t *testing.T) {
 			play(t, setup{}, func(t *testing.T, s *scenario) {

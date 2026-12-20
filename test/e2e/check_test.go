@@ -57,6 +57,7 @@ func (s *scenario) toCheck() (all []string) {
 
 // A tape is right. Nothing is written to it, also when the power is cut in between.
 func TestCheckOfATape(t *testing.T) {
+	t.Parallel()
 	onTwoGenerations(t, func(t *testing.T, s *scenario) {
 		s.nas.games("games", 3)
 		games := s.collectSmall("PS5", collection.Archive, "games")

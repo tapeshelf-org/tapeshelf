@@ -332,6 +332,7 @@ func TestEntriesSurviveAPowerCut(t *testing.T) {
 // The same bytes can be a photo and the picture of an entry, in the same collection. Whoever
 // deletes the one leaves the other alone.
 func TestPhotosAndEntriesAreApart(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(r *rig) {
 		ctx := r.t.Context()
 		r.create("games", collection.Archive)

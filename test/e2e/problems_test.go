@@ -186,6 +186,7 @@ func TestWriteErrorOnTheSecondTape(t *testing.T) {
 // A file is wrong on the tape, and again when it was written a second time. A cancelled job
 // takes the question with it.
 func TestTapeDoesNotKeepAFile(t *testing.T) {
+	t.Parallel()
 	for _, cancel := range []bool{false, true} {
 		t.Run(fmt.Sprintf("cancel %v", cancel), func(t *testing.T) {
 			play(t, setup{}, func(t *testing.T, s *scenario) {

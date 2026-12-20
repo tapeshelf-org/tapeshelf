@@ -15,6 +15,7 @@ import (
 // An answer about the tape in the drive counts as long as the name of its stay is the
 // same, so everything that can exchange the tape or what is on it must change the name.
 func TestStay(t *testing.T) {
+	t.Parallel()
 	for name, tt := range map[string]struct {
 		do   func(t *testing.T, r *room, d *fake.Drive, in *fake.Tape)
 		kept bool
@@ -79,6 +80,7 @@ func TestStay(t *testing.T) {
 // Nobody knows what another program does with the tape, or what a drive means that only
 // answers with errors.
 func TestStayEndsInDoubt(t *testing.T) {
+	t.Parallel()
 	for _, doubt := range []error{tape.ErrBusy, errors.New("i/o error")} {
 		t.Run(doubt.Error(), func(t *testing.T) {
 			bubble(t, func(t *testing.T, r *room) {
@@ -111,6 +113,7 @@ func TestStayEndsInDoubt(t *testing.T) {
 }
 
 func TestStaysOfAnotherProcess(t *testing.T) {
+	t.Parallel()
 	var names []string
 	for range 2 {
 		bubble(t, func(t *testing.T, r *room) {
@@ -126,6 +129,7 @@ func TestStaysOfAnotherProcess(t *testing.T) {
 
 // Somebody can exchange the tape between a look at the page and a click on the button.
 func TestEjectOnlyTheTapeThatWasSeen(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		d := r.withDrive()
 		in := r.insert(d, fake.TapeOptions{Content: tape.ContentVolume})

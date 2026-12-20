@@ -134,6 +134,7 @@ func except(names ...string) []string {
 }
 
 func TestWhatStays(t *testing.T) {
+	t.Parallel()
 	for setting, goes := range map[string][]string{
 		"all":  nil,
 		"10y":  {"2015-late.jpg"},
@@ -186,6 +187,7 @@ func TestWhatStays(t *testing.T) {
 
 // The whole years of a setting are those of the clock on the NAS.
 func TestAYearEnds(t *testing.T) {
+	t.Parallel()
 	album(t, func(r *rig) {
 		r.keep("1y")
 		r.tape("T003", all...)
@@ -202,6 +204,7 @@ func TestAYearEnds(t *testing.T) {
 
 // Only what can be loaded back goes.
 func TestTheOnlyPreviewStays(t *testing.T) {
+	t.Parallel()
 	album(t, func(r *rig) {
 		r.keep("none")
 		r.tape("T003", "2016.jpg", "2021.jpg")
@@ -238,6 +241,7 @@ func TestTheOnlyPreviewStays(t *testing.T) {
 
 // A preview of which the last tape is lost is made again, as far as the NAS has the photo.
 func TestTheTapeIsLostLater(t *testing.T) {
+	t.Parallel()
 	album(t, func(r *rig) {
 		r.tape("T003", all...)
 		r.tape("T103", "2016.jpg")
@@ -269,6 +273,7 @@ func TestTheTapeIsLostLater(t *testing.T) {
 
 // What somebody has loaded stays for 30 days.
 func TestLoadedPreviewsStay(t *testing.T) {
+	t.Parallel()
 	album(t, func(r *rig) {
 		r.tape("T003", all...)
 		r.keep("1y")
@@ -301,6 +306,7 @@ func TestLoadedPreviewsStay(t *testing.T) {
 
 // Another size is for what stays. What is only on tape keeps the one that it has.
 func TestAnotherSizeAfterSomeAreGone(t *testing.T) {
+	t.Parallel()
 	album(t, func(r *rig) {
 		r.tape("T003", except("2020-late.jpg")...)
 		r.keep("1y")
@@ -313,6 +319,7 @@ func TestAnotherSizeAfterSomeAreGone(t *testing.T) {
 
 // Nothing is deleted while a job runs, and everything after it.
 func TestNothingGoesDuringAJob(t *testing.T) {
+	t.Parallel()
 	album(t, func(r *rig) {
 		r.tape("T003", all...)
 		r.set(func() { r.job = 57 })
@@ -337,6 +344,7 @@ func TestNothingGoesDuringAJob(t *testing.T) {
 
 // The page learns that something is gone, and the file gets smaller.
 func TestDeleteGivesRoomBack(t *testing.T) {
+	t.Parallel()
 	album(t, func(r *rig) {
 		r.create("family", collection.Photos)
 		r.write("family/2016.jpg=2016.jpg")
@@ -366,6 +374,7 @@ func TestDeleteGivesRoomBack(t *testing.T) {
 
 // With an empty picture or something else that is none, the tape has nothing to load.
 func TestNotEveryFileIsAPreview(t *testing.T) {
+	t.Parallel()
 	for name, content := range map[string][]byte{
 		"empty": nil, "text": []byte(strings.Repeat("no picture", 100)), "too large": picture(t, 500, 0), "cut": picture(t, 256, 0)[:40],
 	} {
@@ -376,6 +385,7 @@ func TestNotEveryFileIsAPreview(t *testing.T) {
 }
 
 func TestToLoad(t *testing.T) {
+	t.Parallel()
 	album(t, func(r *rig) {
 		r.tape("T003", "2016.jpg", "2021.jpg")
 		r.keep("none")

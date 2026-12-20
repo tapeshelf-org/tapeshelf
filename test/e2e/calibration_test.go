@@ -115,6 +115,7 @@ func TestPowerCutDuringACalibration(t *testing.T) {
 // A tape that must never be written to is refused with the same sentence everywhere, and the
 // job asks for another one.
 func TestRefusedTapes(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		tape fake.TapeOptions
 		says string

@@ -1,0 +1,14 @@
+internal/plan/outside_test.go:10 TestHelperOfAnotherPackage is not parallel, but a case of it is (internal/plan/plantest/plantest.go:8)
+internal/plan/plan_test.go:8 TestDirect is not parallel, but a case of it is (internal/plan/plan_test.go:11)
+internal/plan/plan_test.go:16 TestHelperOfTheCase is not parallel, but a case of it is (internal/plan/rig_test.go:24)
+internal/plan/plan_test.go:22 TestHelperThatRunsTheCases is not parallel
+internal/plan/plan_test.go:26 TestMethodOfARig is not parallel, but a case of it is (internal/plan/rig_test.go:16)
+internal/plan/plan_test.go:30 TestEmbedded is not parallel
+internal/plan/plan_test.go:35 TestTable is not parallel
+internal/plan/plan_test.go:47 TestVariableOfThePackage is not parallel, but a case of it is (internal/plan/rig_test.go:37)
+internal/plan/plan_test.go:53 TestReturned is not parallel, but a case of it is (internal/plan/rig_test.go:37)
+internal/plan/plan_test.go:57 TestCaseOfACase is not parallel
+internal/plan/plan_test.go:63 TestClosure is not parallel
+internal/plan/plan_test.go:74 TestWithoutAReason has no reason
+internal/plan/plan_test.go:79 TestParallelAfterAll is parallel, but the comment above it says
+internal/plan/plan_test.go:84 TestAnotherComment is not parallel

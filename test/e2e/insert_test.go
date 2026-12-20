@@ -84,6 +84,7 @@ func (s *scenario) games() string {
 // Everything that somebody can put into the drive when a job needs a blank tape. Only a
 // blank one is used, and after everything else, the job asks again.
 func TestInsertedWhenABlankTapeIsWanted(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name         string
 		insert       func(s *scenario) *fake.Tape
@@ -239,6 +240,7 @@ func TestEraseATapeOfAnotherProgram(t *testing.T) {
 
 // A restart and a power cut end the stay of the tape, and with it the question.
 func TestQuestionAfterARestart(t *testing.T) {
+	t.Parallel()
 	for name, interrupt := range map[string]func(s *scenario){
 		"restart": func(s *scenario) { s.restart() }, "power cut": func(s *scenario) { s.cutPower() },
 	} {

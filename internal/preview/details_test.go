@@ -12,6 +12,7 @@ var here = time.FixedZone("here", 2*3600)
 
 // These are the rules under "Photos and previews" in docs/product.md.
 func TestWhenAPhotoWasTaken(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
 	file := File{ModTime: time.Date(2020, 1, 31, 23, 30, 0, 5, time.UTC)}
 	const fromFile = "2020-02-01 01:30:00 file"
@@ -62,6 +63,7 @@ func TestWhenAPhotoWasTaken(t *testing.T) {
 }
 
 func TestCamera(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		maker, model any
 		want         string
@@ -77,6 +79,7 @@ func TestCamera(t *testing.T) {
 }
 
 func TestPosition(t *testing.T) {
+	t.Parallel()
 	at := func(latitude, longitude any) tags {
 		return tags{"Composite:GPSLatitude": latitude, "Composite:GPSLongitude": longitude}
 	}
@@ -105,6 +108,7 @@ func TestPosition(t *testing.T) {
 }
 
 func TestTurned(t *testing.T) {
+	t.Parallel()
 	content := []byte("\xff\xd8\xff\xe0\x00\x04ab\xff\xda\x00\x02...")
 	once := turned(content, 6)
 	if got := orientationOf(once); got != 6 {
@@ -128,6 +132,7 @@ func TestTurned(t *testing.T) {
 }
 
 func TestKindOf(t *testing.T) {
+	t.Parallel()
 	for name, want := range map[string]mediaKind{
 		"a/b.JPG": picture, "a.nef": raw, "x.MOV": video, "a.txt": other, "jpg": other, ".jpg": picture, "a.jpg/b": other, "a/._b.jpg": other,
 	} {

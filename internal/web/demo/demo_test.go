@@ -90,6 +90,7 @@ const mostAlike = 4
 // TestEveryLinkStaysInItsScenario opens every page that has a fixed address, and
 // everything to which the pages lead. It also presses every button.
 func TestEveryLinkStaysInItsScenario(t *testing.T) {
+	t.Parallel()
 	// The scenarios ask each other for the same pages.
 	answers := &answers{h: server(), known: map[string]func() *httptest.ResponseRecorder{}}
 	for _, s := range fixture.Scenarios {

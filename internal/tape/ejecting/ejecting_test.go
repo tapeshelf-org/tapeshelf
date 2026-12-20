@@ -531,6 +531,7 @@ func TestARestart(t *testing.T) {
 }
 
 func TestATapeThatTheDriveDoesNotGiveOut(t *testing.T) {
+	t.Parallel()
 	for _, why := range []error{io.ErrUnexpectedEOF, tape.ErrDriveGone} {
 		t.Run(why.Error(), func(t *testing.T) {
 			with(t, 30, func(t *testing.T, r *rig) {

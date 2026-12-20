@@ -389,6 +389,7 @@ func bubble(t *testing.T, f func(*rig)) {
 }
 
 func TestOnlyPhotosGetPreviews(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(r *rig) {
 		r.create("games", collection.Archive)
 		r.create("docs", collection.Snapshot)
@@ -414,6 +415,7 @@ func TestOnlyPhotosGetPreviews(t *testing.T) {
 
 // The content counts, not the path.
 func TestNothingIsMadeTwice(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(r *rig) {
 		r.create("family", collection.Photos)
 		r.write("photos/a.jpg=1", "photos/copy of a.jpg=1", "photos/b.jpg=2")
@@ -440,6 +442,7 @@ func TestNothingIsMadeTwice(t *testing.T) {
 }
 
 func TestSettingsChange(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(r *rig) {
 		r.write("photos/a.jpg=1", "photos/gone.jpg=2")
 		r.scan()
@@ -475,6 +478,7 @@ func TestSettingsChange(t *testing.T) {
 }
 
 func TestAFailureIsNotedOnce(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(r *rig) {
 		r.onMake = func(_ context.Context, name string) (string, error) {
 			if strings.HasPrefix(name, "bad") {
@@ -508,6 +512,7 @@ func TestAFailureIsNotedOnce(t *testing.T) {
 
 // What an older version has made is made again, but stays until then.
 func TestAnotherVersion(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(r *rig) {
 		r.write("photos/a.jpg=1", "photos/b.jpg=2", "photos/c.jpg=3")
 		r.scan()
@@ -535,6 +540,7 @@ func TestAnotherVersion(t *testing.T) {
 
 // What can pass is not noted: the next scan tries again.
 func TestTroubleThatPasses(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(r *rig) {
 		r.write("photos/share/1.jpg=1", "photos/share/2.jpg=2", "photos/share/3.jpg=3", "photos/cloud/4.jpg=4", "photos/5.jpg=5", "photos/6.jpg=6")
 		r.places = []storage.Place{{ID: -1, Path: "photos/cloud", Kind: storage.Cloud}, {ID: -2, Path: "photos/share", Kind: storage.Network}}
@@ -574,6 +580,7 @@ func TestTroubleThatPasses(t *testing.T) {
 
 // A job gets the disk at once, and the rest is made after it.
 func TestAJobComesFirst(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(r *rig) {
 		hold := true
 		r.onMake = func(ctx context.Context, name string) (string, error) {
@@ -630,6 +637,7 @@ func TestAJobComesFirst(t *testing.T) {
 // The scanner reads the last new file while somebody makes the list of what is missing, and no
 // event follows.
 func TestAFileThatIsReadMeanwhile(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(r *rig) {
 		r.write("photos/a.jpg=1")
 		r.scan()
@@ -649,6 +657,7 @@ func TestAFileThatIsReadMeanwhile(t *testing.T) {
 }
 
 func TestProgressIsPublishedOnceASecond(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(r *rig) {
 		for i := range 300 {
 			r.write(fmt.Sprintf("photos/%03d.jpg=%d", i, i))
@@ -679,6 +688,7 @@ func TestProgressIsPublishedOnceASecond(t *testing.T) {
 
 // A restart goes on where it stopped.
 func TestARestart(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(r *rig) {
 		for i := range 20 {
 			r.write(fmt.Sprintf("photos/%02d.jpg=%d", i, i))
@@ -706,6 +716,7 @@ func TestARestart(t *testing.T) {
 
 // Everything comes back by itself when somebody deletes the file.
 func TestThePreviewsAreDeleted(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(r *rig) {
 		r.write("photos/a.jpg=1", "photos/b.jpg=2")
 		r.scan()
@@ -725,6 +736,7 @@ func TestThePreviewsAreDeleted(t *testing.T) {
 }
 
 func TestTheProgramsDoNotWork(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(r *rig) {
 		r.write("photos/a.jpg=1")
 		r.broken = errors.New("vipsthumbnail does not work")
@@ -743,6 +755,7 @@ func TestTheProgramsDoNotWork(t *testing.T) {
 
 // The position must not get in when somebody switches it off while the photo is read.
 func TestGPSIsSwitchedOffMeanwhile(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(r *rig) {
 		r.write("photos/a.jpg=1")
 		r.photos("photos", collection.PhotoChanges{SaveGPS: new(true)})
@@ -762,6 +775,7 @@ func TestGPSIsSwitchedOffMeanwhile(t *testing.T) {
 
 // A content that the catalog forgets loses its preview.
 func TestWhatNobodyHasAnyMore(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(r *rig) {
 		r.write("photos/a.jpg=1")
 		r.scan()
@@ -776,6 +790,7 @@ func TestWhatNobodyHasAnyMore(t *testing.T) {
 
 // Every worker has a maker of its own, and no more run at once than allowed.
 func TestWorkers(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(r *rig) {
 		for i := range 20 {
 			r.write(fmt.Sprintf("photos/%02d.jpg=%d", i, i))
@@ -800,6 +815,7 @@ func TestWorkers(t *testing.T) {
 
 // Whoever keeps a picture sees by its tag that there is another one.
 func TestPictures(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(r *rig) {
 		hash := func(text string) catalog.SHA256 { return sha256.Sum256([]byte(text)) }
 		picture := func(text, want string, place preview.Place, failed bool) string {
@@ -849,6 +865,7 @@ func TestPictures(t *testing.T) {
 // A job that waits for the previews of its collection gets them although it runs, before
 // those of all others, and also while the scanner waits for the job.
 func TestAJobWaitsForPreviews(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(r *rig) {
 		r.create("family", collection.Photos)
 		r.write("photos/a.jpg=1", "photos/b.jpg=2", "family/c.jpg=3", "family/broken.jpg=4")
@@ -917,6 +934,7 @@ func TestAJobWaitsForPreviews(t *testing.T) {
 
 // A tape gets what is here, and learns why something is not.
 func TestPreviewsForATape(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(r *rig) {
 		r.onMake = func(_ context.Context, name string) (string, error) {
 			if name == "bad.jpg" {

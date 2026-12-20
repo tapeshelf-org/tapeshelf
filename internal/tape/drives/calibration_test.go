@@ -24,6 +24,7 @@ func (r *room) withLTO9() *fake.Drive {
 }
 
 func TestCalibration(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		r.withLTO9()
 		since := r.wantState("HU1", StateBusy).Calibrating
@@ -59,6 +60,7 @@ func TestCalibration(t *testing.T) {
 
 // TestJobWaitsForACalibration is a job that begins while the tape is in the drive already.
 func TestJobWaitsForACalibration(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		r.withLTO9()
 		ctx, cancel := context.WithCancel(t.Context())
@@ -85,6 +87,7 @@ func TestJobWaitsForACalibration(t *testing.T) {
 }
 
 func TestRefusedDrives(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		old, err := r.shelf.AddDrive(fake.DriveOptions{Serial: "HU4", Generation: 4})
 		must(t, err)

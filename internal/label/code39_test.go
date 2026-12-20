@@ -57,6 +57,7 @@ func barsOf(t *testing.T, s Sheet) []Rect {
 }
 
 func TestCode39Pattern(t *testing.T) {
+	t.Parallel()
 	bars, err := code39("T00007L5")
 	if err != nil {
 		t.Fatal(err)
@@ -93,6 +94,7 @@ func TestCode39Pattern(t *testing.T) {
 
 // Every character must come out of the decoder again.
 func TestCode39RoundTrip(t *testing.T) {
+	t.Parallel()
 	for _, text := range []string{"01234567", "89ABCDEF", "GHIJKLMN", "OPQRSTUV", "WXYZT7M8"} {
 		l := retro
 		l.Barcode = text
@@ -105,6 +107,7 @@ func TestCode39RoundTrip(t *testing.T) {
 
 // The numbers are from the specification that label.go names.
 func TestBarcodeFollowsTheSpecification(t *testing.T) {
+	t.Parallel()
 	// 10 characters and 9 gaps, with two quiet zones of ten narrow bars.
 	if full := (code39Width + 2*quietZone) * dot; math.Abs(full-65.7) > 0.05 {
 		t.Errorf("the full code is %.2f mm wide, want about 65.7", full)

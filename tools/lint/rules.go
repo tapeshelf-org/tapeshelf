@@ -39,11 +39,13 @@ var rules = []rule{
 	{"htmx2", "Forbidden", checkHTMX2},
 	{"fragment-names", "Conventions", checkFragmentNames},
 	{"dependencies", "Dependencies", checkDependencies},
+	{"parallel-tests", "Test budget", checkParallelTests},
 }
 
 // tree is the source code of the project. Paths are relative to its root and
 // have slashes.
 type tree struct {
+	fset      *token.FileSet // has the places of all Go files
 	goFiles   []goFile
 	templates []template
 	texts     []textFile // .css, .js and .sql
@@ -111,7 +113,7 @@ func applyRules(root string, rules []rule) ([]finding, error) {
 
 // load reads the project. A file that cannot be parsed is reported and left out.
 func load(root string, report reporter) (*tree, error) {
-	t := &tree{}
+	t := &tree{fset: token.NewFileSet()}
 	read := func(ext string, add func(path, text string)) error {
 		files, err := listFiles(root, ext, false)
 		if err != nil {
@@ -144,14 +146,13 @@ func load(root string, report reporter) (*tree, error) {
 		if _, err := os.Stat(filepath.Join(root, source)); err == nil {
 			return
 		}
-		fset := token.NewFileSet()
-		file, err := parser.ParseFile(fset, path, text, parser.SkipObjectResolution)
+		file, err := parser.ParseFile(t.fset, path, text, parser.SkipObjectResolution|parser.ParseComments)
 		if err != nil {
 			line, message := syntaxError(err)
 			report(path, line, "%s", message)
 			return
 		}
-		t.goFiles = append(t.goFiles, goFile{path, fset, file})
+		t.goFiles = append(t.goFiles, goFile{path, t.fset, file})
 	})
 	if err != nil {
 		return nil, err

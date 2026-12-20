@@ -280,6 +280,7 @@ func TestAJobAsksTheExporterFirst(t *testing.T) {
 // Whatever an exporter does, the job writes everything, the last good entries stay, and the
 // user is told.
 func TestAnExporterNeverStopsAWrite(t *testing.T) {
+	t.Parallel()
 	for _, bad := range []struct {
 		name   string
 		does   func(t *testing.T, e *summarytest.Exporter)

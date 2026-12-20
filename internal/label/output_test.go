@@ -163,6 +163,7 @@ func readSVG(t *testing.T, svg []byte) drawn {
 // SVG and PDF must both draw exactly the shapes of the sheet, in this order and in
 // these colours. After a label in a colour comes one without.
 func TestSVGAndPDFDrawTheSameShapes(t *testing.T) {
+	t.Parallel()
 	var all []Sheet
 	for name, l := range layouts {
 		test, err := l.TestSheet()
@@ -241,6 +242,7 @@ func glyphs(t *testing.T, text Text) string {
 }
 
 func TestPDFPage(t *testing.T) {
+	t.Parallel()
 	sheet := Sheet{Layout: Default(Case), Shapes: []Shape{Area{{X: 25.4, Y: 50.8, W: 12.7, H: 2.54}}}}
 	pdf, err := PDF(sheet)
 	if err != nil {
@@ -269,6 +271,7 @@ func TestPDFPage(t *testing.T) {
 }
 
 func TestPDFIsDeterministic(t *testing.T) {
+	t.Parallel()
 	var first []byte
 	for range 5 {
 		pdf, err := PDF(sheets(t, Default(Case), retro, second, long)...)
@@ -293,6 +296,7 @@ func TestPDFIsDeterministic(t *testing.T) {
 // The preview is shown in a page whose policy allows no inline styles or scripts,
 // and names come from the user.
 func TestSVGIsSafe(t *testing.T) {
+	t.Parallel()
 	label := retro
 	label.Collection = `<b>"a"&'b'` // short enough to stay whole
 	svg := string(sheets(t, Default(Case), label)[0].SVG())
@@ -323,6 +327,7 @@ func TestSVGIsSafe(t *testing.T) {
 }
 
 func TestSVGShowsTheStates(t *testing.T) {
+	t.Parallel()
 	svg := string(sheets(t, with(Case, func(l *Layout) { l.NextFree = 3 }), retro, second)[0].SVG())
 	for class, want := range map[string]int{"label-used": 2, "label-now": 2, "label-free": 4, "label-unprintable": 1} {
 		if got := strings.Count(svg, `class="`+class+`"`); got != want {
@@ -337,6 +342,7 @@ func TestSVGShowsTheStates(t *testing.T) {
 // The picture of one label must show what the sheet has there, and nothing of its
 // neighbours.
 func TestLabelSVG(t *testing.T) {
+	t.Parallel()
 	layout := with(Case, func(l *Layout) { l.NextFree, l.ShiftX, l.ShiftY = 2, 0.5, -0.5 })
 	sheet := sheets(t, layout, second, retro)[0]
 	svg := string(sheet.LabelSVG(3, 198.2))

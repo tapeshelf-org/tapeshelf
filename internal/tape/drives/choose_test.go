@@ -44,6 +44,7 @@ func (r *room) wantChosen(when string, want ...string) {
 
 // Of two drives, nobody knows which one the user means.
 func TestTheFirstScanChoosesOnlyASingleDrive(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		r.connect(deviceOf(r.addDrive("HU1")), deviceOf(r.addDrive("HU2")))
 		r.run()
@@ -76,6 +77,7 @@ func TestTheFirstScanChoosesOnlyASingleDrive(t *testing.T) {
 }
 
 func TestChoose(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		first := r.withDrive()
 		second := r.addDrive("HU2")
@@ -156,6 +158,7 @@ func TestChoose(t *testing.T) {
 }
 
 func TestAround(t *testing.T) {
+	t.Parallel()
 	all := []Drive{{State: StateGone, Role: RoleAll}, {State: StateGone, Version: 2}, {State: StateNew}}
 	if got := fmt.Sprint(Around(all)); got != fmt.Sprint([]Drive{all[0], all[2]}) {
 		t.Errorf("Around = %s", got)

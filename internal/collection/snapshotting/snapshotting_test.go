@@ -21,7 +21,7 @@ import (
 // docs is the usual beginning: the first snapshot of docs is taken at noon of a day.
 func docs(r *rig, months int, at time.Time) {
 	r.Helper()
-	time.Sleep(time.Until(at))
+	r.off(at) // see rig.to
 	r.begin()
 	r.create("docs", months)
 	if n := r.taken("docs"); n != 1 {
@@ -59,6 +59,7 @@ func TestEndOfTheMonth(t *testing.T) {
 
 // However long the server was off, and whatever it missed, there is one snapshot.
 func TestServerWasOff(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name  string
 		until time.Time
@@ -176,6 +177,7 @@ func TestTheScheduleRests(t *testing.T) {
 // Only a collection without a tape can be deleted or get another kind. It has a schedule if the
 // user has cancelled its first snapshot.
 func TestWithoutATape(t *testing.T) {
+	t.Parallel()
 	archive := collection.Archive
 	for name, change := range map[string]func(*rig){
 		"deleted":      func(r *rig) { r.must(r.collections.Delete(r.Context(), "docs")) },
@@ -187,7 +189,7 @@ func TestWithoutATape(t *testing.T) {
 				r.begin()
 				r.create("docs", 3)
 				r.want("the first one", 0, "waiting docs")
-				time.Sleep(time.Until(day(2000, time.January, 3, 12)))
+				r.to(day(2000, time.January, 3, 12))
 				must(r.engine.Cancel(r.Context(), r.only().ID))
 				r.settle()
 				r.want("after it was cancelled", 0, "scheduled docs Apr 3 02:00")
@@ -256,7 +258,7 @@ func TestNotDuringTheSetup(t *testing.T) {
 func TestByHand(t *testing.T) {
 	with(t, func(r *rig) {
 		docs(r, 3, day(2000, time.January, 3, 12))
-		time.Sleep(time.Until(day(2000, time.January, 5, 12)))
+		r.to(day(2000, time.January, 5, 12))
 		id := r.only().ID
 		must(r.engine.RunNow(r.Context(), id))
 		r.settle()
@@ -275,6 +277,7 @@ func TestByHand(t *testing.T) {
 
 // A snapshot that does not come about neither begins again at once nor ends the schedule.
 func TestWithoutASnapshot(t *testing.T) {
+	t.Parallel()
 	due := day(2000, time.April, 3, 2)
 	cancel := func(r *rig) { must(r.engine.Cancel(r.Context(), r.only().ID)); r.settle() }
 	for _, tt := range []struct {
@@ -294,7 +297,7 @@ func TestWithoutASnapshot(t *testing.T) {
 		{"removed before its day", takes, func(r *rig) { r.must(r.engine.Remove(r.Context(), r.only().ID)); r.settle() }, "scheduled docs Jul 3 02:00", due},
 		// This one was additional, so the date stays.
 		{"run early and cancelled", waits, func(r *rig) {
-			r.pass(5 * 24 * time.Hour)
+			r.to(day(2000, time.January, 8, 12))
 			must(r.engine.RunNow(r.Context(), r.only().ID))
 			r.settle()
 			cancel(r)

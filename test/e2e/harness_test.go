@@ -160,6 +160,7 @@ func TestButtonsOfAJob(t *testing.T) {
 // Each builder makes the files of one kind of collection, and they wait for a tape
 // after a scan.
 func TestFilesOnTheNASWait(t *testing.T) {
+	t.Parallel()
 	for kind, build := range map[collection.Kind]func(*nas) catalog.Amount{
 		collection.Archive:  func(n *nas) catalog.Amount { return n.games("files", 2) },
 		collection.Photos:   func(n *nas) catalog.Amount { return n.photos("files", 3) },
@@ -183,6 +184,7 @@ func TestFilesOnTheNASWait(t *testing.T) {
 
 // checkTapes is right about a tape and finds every kind of mistake.
 func TestCheckTapes(t *testing.T) {
+	t.Parallel()
 	const game = "games/Game 01 (Europe)/"
 	const disc, one, two, empty = game + "disc.iso", game + "media/screenshot-01.png", game + "media/screenshot-02.png", game + ".nomedia"
 	for name, test := range map[string]struct {

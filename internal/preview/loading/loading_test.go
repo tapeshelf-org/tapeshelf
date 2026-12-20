@@ -150,6 +150,7 @@ func TestTheRightTape(t *testing.T) {
 
 // What is damaged costs only what it has. Its previews stay here from then on.
 func TestDamaged(t *testing.T) {
+	t.Parallel()
 	for name, test := range map[string]struct {
 		damage func(*rig) error
 		lost   []string // of everything
@@ -211,6 +212,7 @@ func TestDamaged(t *testing.T) {
 
 // After every kind of interruption, the job goes on with what is missing.
 func TestInterrupted(t *testing.T) {
+	t.Parallel()
 	for name, interrupt := range map[string]func(*rig, int64){
 		"a pause": func(r *rig, id int64) {
 			r.must(must(r.engine.Pause(r.t.Context(), id)))

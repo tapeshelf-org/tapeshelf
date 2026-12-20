@@ -224,6 +224,7 @@ func plainServer(t *testing.T) string {
 // Wherever an exporter stops, everything ends with the context, and the connection is
 // closed, so that the exporter sees it too.
 func TestAnExporterThatHangs(t *testing.T) {
+	t.Parallel()
 	whole := archive(t, lines(goodHeader, `{"path":"a","picture":"pictures/1"}`), file("pictures/1", strings.Repeat("x", 5000)))
 	for name, sent := range map[string]string{
 		"before it answers": "",

@@ -214,6 +214,7 @@ func TestWhatWasNeverReadBack(t *testing.T) {
 // A pause and a power cut cost little: what was read is not read again, and what was found
 // stays.
 func TestTheCheckGoesOn(t *testing.T) {
+	t.Parallel()
 	for name, interrupt := range map[string]func(r *rig, id int64, tp *fake.Tape){
 		"pause": func(r *rig, id int64, _ *fake.Tape) {
 			_, err := r.engine.Pause(r.t.Context(), id)
@@ -546,6 +547,7 @@ func TestPlaces(t *testing.T) {
 
 // Nobody has to bring a tape that was lost meanwhile, or that another drive cannot read.
 func TestTheTapeIsNotNeededAnyMore(t *testing.T) {
+	t.Parallel()
 	for name, tt := range map[string]struct {
 		do   func(r *rig, number string)
 		says string

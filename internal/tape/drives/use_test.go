@@ -22,6 +22,7 @@ import (
 var volumeNames = tape.FormatOptions{Name: "PS5 Vol. 3", Barcode: "T00008L5"}
 
 func TestJobHasTheDriveForItself(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		f := r.addDrive("HU1")
 		d := deviceOf(f)
@@ -69,6 +70,7 @@ func TestJobHasTheDriveForItself(t *testing.T) {
 
 // What a job does to the tape shows while it still has the drive.
 func TestRegistryLearnsFromTheJob(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		d := r.withDrive()
 		r.insertBlank(d)
@@ -102,6 +104,7 @@ func TestRegistryLearnsFromTheJob(t *testing.T) {
 }
 
 func TestDriveIsAlwaysGivenBack(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		d := r.withDrive()
 		r.insertBlank(d)
@@ -147,6 +150,7 @@ func TestDriveIsAlwaysGivenBack(t *testing.T) {
 // Finding out what is on a new tape can take the drive a minute. Nobody waits for
 // the registry then.
 func TestJobInterruptsAQuestion(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		f := r.addDrive("HU1")
 		slow := deviceOf(f)
@@ -192,6 +196,7 @@ func TestJobInterruptsAQuestion(t *testing.T) {
 }
 
 func TestEject(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		d := r.withDrive()
 		must(t, r.Eject(t.Context(), "HU1")) // without a tape it does nothing
@@ -229,6 +234,7 @@ func (s stuck) Eject() error {
 }
 
 func TestNobodyWaitsForEverForAnEject(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		r.connect(stuck{deviceOf(r.addDrive("HU1")), time.Hour})
 		r.run()
@@ -248,6 +254,7 @@ func TestNobodyWaitsForEverForAnEject(t *testing.T) {
 }
 
 func TestEjectDoesNotKeepTheServerFromStopping(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		d := r.withDrive()
 		r.insertBlank(d)
@@ -266,6 +273,7 @@ func TestEjectDoesNotKeepTheServerFromStopping(t *testing.T) {
 // While a job waits for another tape it does not hold the drive, so the wrong one
 // can be ejected.
 func TestWaitingJobLooksAndLetsOthersEject(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		d := r.withDrive()
 		r.insert(d, fake.TapeOptions{Content: tape.ContentOther})
@@ -283,6 +291,7 @@ func TestWaitingJobLooksAndLetsOthersEject(t *testing.T) {
 }
 
 func TestTapeIsPulledOutDuringAJob(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		d := r.withDrive()
 		r.insertBlank(d)
@@ -300,6 +309,7 @@ func TestTapeIsPulledOutDuringAJob(t *testing.T) {
 }
 
 func TestDriveDisappearsDuringAJob(t *testing.T) {
+	t.Parallel()
 	disappear := map[string]func(r *room, d *fake.Drive){
 		// The cable is pulled, and the source notices.
 		"disconnected": func(r *room, d *fake.Drive) { r.connect(); d.PowerOff() },
@@ -350,6 +360,7 @@ func TestDriveDisappearsDuringAJob(t *testing.T) {
 // The registry stores something while the database is busy, and a job wants the drive
 // at the same moment. With a mutex, the fake clock would stand still for ever.
 func TestUseWhileTheCatalogIsBusy(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		d := r.withDrive()
 		written := make(chan error)
@@ -371,6 +382,7 @@ func TestUseWhileTheCatalogIsBusy(t *testing.T) {
 // TestEverybodyAtOnce looks for data races and for two users at the same time. It
 // runs on the real clock with a drive that needs no time.
 func TestEverybodyAtOnce(t *testing.T) {
+	t.Parallel()
 	shelf, err := fake.Open(t.TempDir())
 	must(t, err)
 	f, err := shelf.AddDrive(fake.DriveOptions{Serial: "HU1", Generation: 5, Speed: fake.Instant})

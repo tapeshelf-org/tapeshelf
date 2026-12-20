@@ -246,6 +246,7 @@ func (d *device) Status(ctx context.Context) (tape.Status, error) {
 }
 
 func TestFirstDriveIsIdleAfterStartUp(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		r.connect(r.addDrive("HU1"))
 		if list := r.List(); len(list) != 0 {
@@ -271,6 +272,7 @@ func TestFirstDriveIsIdleAfterStartUp(t *testing.T) {
 }
 
 func TestNoDrive(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		r.open(nil)
 		r.run()
@@ -287,6 +289,7 @@ func TestNoDrive(t *testing.T) {
 
 // After a restart only what is in the catalog is known, until the drive answers.
 func TestRestart(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		d := deviceOf(r.addDrive("HU1"))
 		r.connect(d)
@@ -326,6 +329,7 @@ func TestRestart(t *testing.T) {
 }
 
 func TestLaterDriveIsNew(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		r.withDrive()
 		r.connect(r.connected[0], deviceOf(r.addDrive("HU2")))
@@ -353,6 +357,7 @@ func TestLaterDriveIsNew(t *testing.T) {
 
 // A catalog from development must not bring a simulated drive into production.
 func TestSimulatedDriveExistsOnlyWhileItIsSimulated(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		r.connect(r.addDrive("HU1"))
 		r.run()
@@ -377,6 +382,7 @@ func TestSimulatedDriveExistsOnlyWhileItIsSimulated(t *testing.T) {
 }
 
 func TestTapeInAndOut(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		d := r.withDrive()
 		blank := r.insert(d, fake.TapeOptions{})
@@ -416,6 +422,7 @@ func TestTapeInAndOut(t *testing.T) {
 }
 
 func TestLoadedTape(t *testing.T) {
+	t.Parallel()
 	for name, tt := range map[string]struct {
 		opts fake.TapeOptions
 		want Loaded
@@ -450,6 +457,7 @@ func TestLoadedTape(t *testing.T) {
 }
 
 func TestNumbersOfTapes(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		var broken error
 		known := map[string]string{}
@@ -477,6 +485,7 @@ func TestNumbersOfTapes(t *testing.T) {
 }
 
 func TestCleaning(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		d := r.withDrive()
 		d.RaiseAlert(tape.AlertCleanPeriodic)
@@ -522,6 +531,7 @@ func TestCleaning(t *testing.T) {
 
 // A cleaning cartridge that a job was waiting for is noticed, too.
 func TestCleaningDuringAJob(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		d := r.withDrive()
 		r.insert(d, fake.TapeOptions{Cleaning: true})
@@ -538,6 +548,7 @@ type calmDevice struct{ *device }
 func (calmDevice) PollEvery() time.Duration { return time.Minute }
 
 func TestCalmDrive(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		d := deviceOf(r.addDrive("HU1"))
 		r.connect(calmDevice{d})
@@ -558,6 +569,7 @@ func TestCalmDrive(t *testing.T) {
 }
 
 func TestDriveComesBackUnderAnotherName(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		d := r.withDrive()
 		r.insertBlank(d)
@@ -602,6 +614,7 @@ func TestDriveComesBackUnderAnotherName(t *testing.T) {
 }
 
 func TestDriveIsSwitchedOff(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		d := r.withDrive()
 		r.insertBlank(d)
@@ -622,6 +635,7 @@ func TestDriveIsSwitchedOff(t *testing.T) {
 }
 
 func TestFailedScan(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		r.withDrive()
 		r.failScans(errors.New("read /sys: too many open files"))
@@ -635,6 +649,7 @@ func TestFailedScan(t *testing.T) {
 }
 
 func TestUselessDrivesAreIgnored(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		first, nameless := r.addDrive("HU1"), deviceOf(r.addDrive("HU2"))
 		second := deviceOf(first)
@@ -654,6 +669,7 @@ func TestUselessDrivesAreIgnored(t *testing.T) {
 
 // LTFS or another program can hold the device without the registry knowing.
 func TestDriveThatAnotherProgramUsesIsBusyAndNotGone(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		f := r.addDrive("HU1")
 		d := deviceOf(f)
@@ -693,6 +709,7 @@ func TestDriveThatAnotherProgramUsesIsBusyAndNotGone(t *testing.T) {
 }
 
 func TestNewDriveWaitsForTheCatalog(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		must(t, r.store.Close())
 		r.connect(r.addDrive("HU1"))
@@ -711,6 +728,7 @@ func TestNewDriveWaitsForTheCatalog(t *testing.T) {
 // The state is true even when the catalog cannot be written, for example because
 // the disk is full.
 func TestStateDoesNotNeedTheCatalog(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		d := r.withDrive()
 		must(t, r.store.Close())

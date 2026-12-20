@@ -9,6 +9,7 @@ import (
 // The limit of WCAG 2 for text of normal size. A printer without colours prints a
 // grey of the same lightness.
 func TestWhiteTextIsReadable(t *testing.T) {
+	t.Parallel()
 	light := func(v uint8) float64 {
 		c := float64(v) / 255
 		if c <= 0.04045 {
@@ -30,6 +31,7 @@ func TestWhiteTextIsReadable(t *testing.T) {
 // The catalog has these names, and the migration add_collection_color gives them to
 // old collections. Others can come after them.
 func TestNamesOfColoursStay(t *testing.T) {
+	t.Parallel()
 	stored := []Colour{"magenta", "blue", "orange", "violet", "green", "teal", "red", "gray"}
 	all := Colours()
 	if len(all) < len(stored) || !slices.Equal(all[:len(stored)], stored) {
@@ -44,6 +46,7 @@ func TestNamesOfColoursStay(t *testing.T) {
 // Every label of a collection shows its colour so that it can be seen on a shelf,
 // also where the printer does not reach the edge, and a blank tape has none.
 func TestColourOnLabels(t *testing.T) {
+	t.Parallel()
 	bands := func(l Layout, label Label) (all []Band) {
 		for _, s := range sheets(t, l, label)[0].Shapes {
 			if b, ok := s.(Band); ok {

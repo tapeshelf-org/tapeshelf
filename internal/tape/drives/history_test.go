@@ -46,6 +46,7 @@ func read(d tape.Drive, path string) error {
 }
 
 func TestHistory(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		device := r.addDrive("HU1")
 		r.connect(device)
@@ -108,6 +109,7 @@ func TestHistory(t *testing.T) {
 }
 
 func TestTapesWritten(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		device := r.addDrive("HU1")
 		r.connect(device)
@@ -187,6 +189,7 @@ func (s *silent) Status(ctx context.Context) (tape.Status, error) {
 }
 
 func TestSilentDrive(t *testing.T) {
+	t.Parallel()
 	bubble(t, func(t *testing.T, r *room) {
 		device := &silent{deviceOf(r.addDrive("HU1"))}
 		r.connect(device)
@@ -210,6 +213,7 @@ func TestSilentDrive(t *testing.T) {
 // TestTriedAgain: the errors on a tape come from a dirty drive only as long as nobody has cleaned
 // the drive and tried the same tape there again.
 func TestTriedAgain(t *testing.T) {
+	t.Parallel()
 	const first, cleaned, later = 1000, 2000, 3000
 	type use struct {
 		drive, kind, tapes, state string

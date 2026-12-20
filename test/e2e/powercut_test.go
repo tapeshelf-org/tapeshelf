@@ -146,6 +146,7 @@ func (s *scenario) finish(id int64, tapes []*fake.Tape, after ...func()) (cuts, 
 }
 
 func TestPowerCutAnywhere(t *testing.T) {
+	t.Parallel()
 	for _, c := range some(cutsIn(5, 3_600_000, 450_000), 3, 8) {
 		t.Run(c.name, func(t *testing.T) {
 			play(t, setup{}, func(t *testing.T, s *scenario) {
@@ -166,6 +167,7 @@ func TestPowerCutAnywhere(t *testing.T) {
 
 // The parts of a file on two tapes, with a small file behind them.
 func TestPowerCutInALargeFile(t *testing.T) {
+	t.Parallel()
 	for _, c := range some(cutsIn(14, 7_600_000, 950_000), 21, 15) {
 		t.Run(c.name, func(t *testing.T) {
 			play(t, setup{}, func(t *testing.T, s *scenario) {
@@ -185,6 +187,7 @@ func TestPowerCutInALargeFile(t *testing.T) {
 
 // The power fails again while the job makes good what the first time has left.
 func TestPowerCutAgain(t *testing.T) {
+	t.Parallel()
 	for _, c := range some(cutsIn(3, 0, 1), 1, 3) {
 		t.Run(c.name, func(t *testing.T) {
 			play(t, setup{}, func(t *testing.T, s *scenario) {
@@ -246,6 +249,7 @@ func TestPowerCutQuestion(t *testing.T) {
 // Somebody was at the drive while the power was off. The job asks, whatever it finds there,
 // and Continue waits for the right tape.
 func TestPowerCutAndAnotherTape(t *testing.T) {
+	t.Parallel()
 	for _, what := range some([]string{"no tape", "another tape", "write-protected"}, 1, 3) {
 		t.Run(what, func(t *testing.T) {
 			play(t, setup{}, func(t *testing.T, s *scenario) {
@@ -287,6 +291,7 @@ func TestPowerCutAndAnotherTape(t *testing.T) {
 // The end of a full tape can take an hour to find. The job says so, and does not have to be
 // waited for.
 func TestPowerCutDuringTheRepair(t *testing.T) {
+	t.Parallel()
 	for _, what := range []string{"cancel", "power cut"} {
 		t.Run(what, func(t *testing.T) {
 			play(t, setup{}, func(t *testing.T, s *scenario) {

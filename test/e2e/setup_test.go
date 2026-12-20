@@ -62,6 +62,7 @@ func (s *scenario) plan() (films, games string) {
 // on after a restart, and the rest of the plan follows by itself. That works with a drive of
 // every generation that tapeshelf supports.
 func TestSetupUntilTheFirstTape(t *testing.T) {
+	t.Parallel()
 	for _, g := range tape.Generations {
 		t.Run(g.Printed(), func(t *testing.T) { play(t, setup{fresh: true, generation: g}, setupUntilTheFirstTape) })
 	}

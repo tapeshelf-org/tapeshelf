@@ -80,6 +80,8 @@ func decoded(t *testing.T, content []byte) image.Image {
 }
 
 // This runs the real programs on every sort of file.
+//
+// Not parallel: it changes time.Local.
 func TestMake(t *testing.T) {
 	zone := time.Local
 	time.Local = time.FixedZone("test", 3600)
@@ -241,6 +243,7 @@ func TestBrokenFiles(t *testing.T) {
 
 // Programs that crash, hang, or write nonsense or too much.
 func TestProgramsThatMisbehave(t *testing.T) {
+	t.Parallel()
 	photo := previewtest.Photo{Width: 40, Height: 30, Taken: "2024:05:01 12:30:00"}
 	for name, test := range map[string]struct {
 		script []string
@@ -297,6 +300,7 @@ func TestProgramsThatMisbehave(t *testing.T) {
 
 // The same for ExifTool, which is one process for many files.
 func TestExifToolThatMisbehaves(t *testing.T) {
+	t.Parallel()
 	previewtest.Need(t)
 	real, err := exec.LookPath("exiftool")
 	must(t, err)

@@ -144,6 +144,7 @@ func scan(area Area) qrMatrix {
 }
 
 func TestQRRoundTrip(t *testing.T) {
+	t.Parallel()
 	// From 12 to 90 characters, for versions 1 to 6.
 	for _, host := range []string{"a", "nas.example", "tapes.home.example.org", strings.Repeat("long-", 8) + "name.example.org", strings.Repeat("long-", 13) + "example.org"} {
 		label := retro
@@ -179,6 +180,7 @@ func TestQRRoundTrip(t *testing.T) {
 // No line between two dark modules may be left uncovered, or a viewer shows it as
 // a light seam.
 func TestQRHasNoSeams(t *testing.T) {
+	t.Parallel()
 	d, err := qrCode(retro.URL, 22, 1)
 	if err != nil {
 		t.Fatal(err)

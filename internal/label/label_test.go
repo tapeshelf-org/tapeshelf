@@ -45,6 +45,7 @@ func sheets(t *testing.T, l Layout, labels ...Label) []Sheet {
 }
 
 func TestCells(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		layout Layout
@@ -90,6 +91,7 @@ func states(all []Sheet) string {
 }
 
 func TestStartAt(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		start, labels int
 		want          string
@@ -157,6 +159,7 @@ var layouts = map[string]Layout{
 // Everything must be on its label and where the printer reaches it, also on the
 // labels that touch the edge of the paper, and nothing may cover anything else.
 func TestEverythingFits(t *testing.T) {
+	t.Parallel()
 	for name, l := range layouts {
 		t.Run(name, func(t *testing.T) {
 			for _, label := range []Label{retro, second, blank, long} {
@@ -192,6 +195,7 @@ func TestEverythingFits(t *testing.T) {
 }
 
 func TestShiftMovesEverything(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []Kind{Cartridge, Case} {
 		// Label 5 does not touch the edge of the paper. A dot is 0.042 mm, so a
 		// shift of 12 dots does not change the rounding.
@@ -214,6 +218,7 @@ func TestShiftMovesEverything(t *testing.T) {
 }
 
 func TestTextOnLabels(t *testing.T) {
+	t.Parallel()
 	barcode := layouts["barcode"]
 	tests := []struct {
 		name   string
@@ -248,6 +253,7 @@ func TestTextOnLabels(t *testing.T) {
 
 // What says that a tape is a copy must be whole and legible on every label.
 func TestCopiesAreNeverCut(t *testing.T) {
+	t.Parallel()
 	for name, l := range layouts {
 		for label, want := range map[*Label]string{&second: "T101 · copy 2 of T001", &long: "AB0010 · copy 3 of AB0009"} {
 			found := false
@@ -267,6 +273,7 @@ func TestCopiesAreNeverCut(t *testing.T) {
 }
 
 func TestValidate(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		kind   Kind
@@ -324,6 +331,7 @@ func TestValidate(t *testing.T) {
 }
 
 func TestWrongLabels(t *testing.T) {
+	t.Parallel()
 	for name, label := range map[string]Label{
 		"no number":       {Barcode: "T00007L5"},
 		"a name":          {Number: "Retro Games", Barcode: "T00007L5"},
@@ -351,6 +359,7 @@ func TestWrongLabels(t *testing.T) {
 }
 
 func TestTestSheet(t *testing.T) {
+	t.Parallel()
 	for _, l := range []Layout{Default(Cartridge), Default(Case), layouts["whole sheet"], layouts["barcode, shifted"]} {
 		l.NextFree = l.PerSheet()
 		s, err := l.TestSheet()

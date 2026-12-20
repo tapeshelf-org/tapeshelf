@@ -278,6 +278,7 @@ func TestAnExporterIsAsked(t *testing.T) {
 // Whatever goes wrong, the last good answer stays, nobody waits longer than the limit, and
 // the state says what it was.
 func TestNothingIsLostWhenAnExporterFails(t *testing.T) {
+	t.Parallel()
 	whole := summarytest.Bundle(t, []string{entry("New", "films/b")}, summarytest.File{Name: "view/index.html", Content: strings.Repeat("x", 100_000)})
 	for name, c := range map[string]struct {
 		do   func(r *rig)
@@ -606,6 +607,7 @@ func TestTheSettingsChange(t *testing.T) {
 
 // The answer arrives after the setting was stored, and before anybody has called Settle.
 func TestTheSettingsChangeInTheLastMoment(t *testing.T) {
+	t.Parallel()
 	for name, change := range map[string]collection.ExporterChanges{"another address": {Address: new("http://other:1")}, "none": {Remove: true}} {
 		t.Run(name, func(t *testing.T) {
 			bubble(t, func(t *testing.T, r *rig) {

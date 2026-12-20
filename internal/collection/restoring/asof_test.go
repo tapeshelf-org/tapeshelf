@@ -552,6 +552,7 @@ func TestAsOfStaysWithItsSnapshot(t *testing.T) {
 
 // A restart and a power cut at any moment: each file comes back once, as in the snapshot.
 func TestInterruptedAsOf(t *testing.T) {
+	t.Parallel()
 	for _, moment := range []string{"listed", "hand", "ready", "named", "stored"} {
 		for _, crash := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s, crash %v", moment, crash), func(t *testing.T) {
