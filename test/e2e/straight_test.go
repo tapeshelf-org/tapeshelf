@@ -12,6 +12,8 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify/notifytest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 )
 
 // full writes a volume that is full after one job, and returns its tape, which stays in the drive.
@@ -46,8 +48,18 @@ func TestACopyFromDriveToDrive(t *testing.T) {
 		if !plan.TwoDrives || plan.Staging.NeededBytes != 0 || plan.ReadSeconds != 0 {
 			t.Errorf("the plan is %+v", plan)
 		}
+		direct := func(when string) {
+			t.Helper()
+			page, err := s.process.request(http.MethodGet, routes.TapeCopy("T001"), nil)
+			s.must(err)
+			if html := string(page); !strings.Contains(html, copy.CopyStagingDirect) || strings.Contains(html, copy.CopyStagingKept) {
+				t.Errorf("%s, the page with the plan does not say that nothing goes through the staging folder", when)
+			}
+		}
+		direct("before the copy")
 		s.told.Take()
 		id := send[api.Job](s, http.MethodPost, "/api/v1/tapes/T001/copy", nil).ID
+		direct("with the job")
 		s.pass(time.Hour)
 		if told := s.told.Take(); len(told) != 1 || told[0].Title != "Insert a blank LTO-5 tape" || !strings.Contains(told[0].Text, next.id) {
 			t.Errorf("the messages are %+v", told)

@@ -178,8 +178,13 @@ func (a *App) TapeCopyPlan(ctx context.Context, id string) (TapeCopyPlan, error)
 	}
 	p.Trip = tripWith(trips, p.To)
 	if found.Job != 0 {
-		return p, a.copyQueued(ctx, &p, found.Job, trips)
+		if err := a.copyQueued(ctx, &p, found.Job, trips); err != nil {
+			return p, err
+		}
+		p.straight(!slices.ContainsFunc(p.Job.Steps, func(s job.Step) bool { return s.Name == job.StepRead }))
+		return p, nil
 	}
+	p.straight(found.Pair != nil)
 
 	if refused, ok := errors.AsType[*fault.Error](found.Refused()); ok {
 		p.Refused = refused.Message
@@ -192,6 +197,13 @@ func (a *App) TapeCopyPlan(ctx context.Context, id string) (TapeCopyPlan, error)
 		p.Place = placeForCopies(places)
 	}
 	return p, nil
+}
+
+// straight is for a copy that goes from one drive to the other, if it does.
+func (p *TapeCopyPlan) straight(does bool) {
+	if does {
+		p.Direct, p.Staging, p.Read = true, Staging{}, 0
+	}
 }
 
 // timeCopy estimates the steps from how fast the drive was lately, or else at best.
