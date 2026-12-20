@@ -13,15 +13,35 @@
     </header>
   </div>
   <div id="summary-head-ps4-error" class="error action-error" role="alert"></div>
-  <div id="summary-body-ps4" class="stack">
-    <div class="box">
-      <div class="heading">
-        <div class="heading-text">
-          <h2>There is no summary yet</h2>
+  <div class="summary-page" data-summary-page>
+    <div class="stack">
+      <div id="summary-body-ps4" class="stack">
+        <div class="box">
+          <div class="heading">
+            <div class="heading-text">
+              <h2>There is no summary yet</h2>
+            </div>
+          </div>
+          <p class="summary-empty">tapeshelf asks the exporter before the next write to tape, or when you press “Update now”. Then its answer is here.</p>&#32;
         </div>
       </div>
-      <p class="summary-empty">tapeshelf asks the exporter before the next write to tape, or when you press “Update now”. Then its answer is here.</p>&#32;
+      <div id="summary-body-ps4-error" class="error action-error" role="alert"></div>
     </div>
+    <dialog id="summary-side" class="summary-side" data-summary-side hx-morph-skip>
+      <div id="summary-side-in-error" class="error action-error" role="alert"></div>
+      <div id="summary-side-in" class="summary-side-in" data-selected="Nothing selected"></div>
+      <p class="visually-hidden" role="status" data-summary-selected></p>
+    </dialog>
+    <p class="visually-hidden" role="status" data-summary-status></p>
   </div>
-  <div id="summary-body-ps4-error" class="error action-error" role="alert"></div>
+  <form id="summary-ask" data-summary-chosen hx-get="/collections/ps4/summary/entry" hx-target="#summary-side-in" hx-swap="outerMorph" hx-trigger="chosen" hx-sync="this:replace" hidden>
+    <input type="hidden" name="path">
+    &#32;
+    <input type="hidden" name="open">
+    &#32;
+    <input type="hidden" name="tape" value="">
+    <div data-summary-more></div>
+  </form>
+  <div id="summary-changed" hidden></div>
+  <div id="summary-changed-error" class="error action-error" role="alert"></div>
 </main>

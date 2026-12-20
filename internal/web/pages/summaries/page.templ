@@ -11,7 +11,14 @@ import (
 templ Page(vm PageVM) {
 	@layout.Shell(vm.Shell) {
 		@vm.Head
-		@vm.Body
+		<div class="summary-page" data-summary-page>
+			<div class="stack">
+				@vm.Body
+			</div>
+			@SidePlace(vm)
+		</div>
+		@AskForChosen(vm)
+		@vm.Changed
 	}
 }
 
@@ -85,7 +92,6 @@ templ Pick(vm TapesVM) {
 templ Body(vm BodyVM) {
 	<div id={ vm.ID } class="stack">
 		if vm.FrameURL != "" {
-			@Choosing(vm)
 			<iframe id={ vm.ID + "-frame" } class="summary-frame" title={ vm.FrameTitle } sandbox={ vm.Sandbox } referrerpolicy="no-referrer" src={ vm.FrameURL } data-summary-frame></iframe>
 		} else {
 			@ui.Box(ui.BoxProps{}) {
@@ -100,34 +106,6 @@ templ Body(vm BodyVM) {
 					<p class="hint">{ vm.Empty.How }</p>
 				}
 			}
-		}
-	</div>
-}
-
-// Choosing is the line above the frame. It stays as it is when a new summary comes.
-templ Choosing(vm BodyVM) {
-	<div id={ vm.Chosen.ID + "-line" } hx-morph-skip>
-		@Chosen(vm.Chosen)
-		@AskForChosen(vm)
-	</div>
-}
-
-// AskForChosen sends the path that the frame has told. app.js fills it in.
-templ AskForChosen(vm BodyVM) {
-	<form id={ vm.Chosen.ID + "-ask" } data-summary-chosen hx-get={ vm.EntryURL } hx-target={ "#" + vm.Chosen.ID } hx-swap="outerMorph" hx-trigger="chosen" hx-sync="this:replace" hidden>
-		<input type="hidden" name="path"/>
-	</form>
-}
-
-// Chosen says where the files of the entry are that somebody has chosen in the frame. It has
-// its height from the beginning, so that the frame does not move under the mouse.
-templ Chosen(vm ChosenVM) {
-	<div id={ vm.ID } class="summary-chosen" role="status">
-		if vm.Path != "" {
-			<code>{ vm.Path }</code>
-			<a href={ vm.RestoreURL }>{ copy.SummaryRestore }<span class="visually-hidden">{ " " + vm.Title }</span></a>
-		} else {
-			<span class="hint">{ vm.Hint }</span>
 		}
 	</div>
 }

@@ -98,6 +98,11 @@ WHERE collection_id = @collection AND path > @after AND picture_sha256 IS NOT NU
 -- name: FindCurrentSummary :one
 SELECT * FROM current_summaries WHERE collection_id = ? AND path = ?;
 
+-- The versions of one thing. The condition that looks needless lets SQLite use the index, which has
+-- only entries with a group.
+-- name: ListCurrentSummariesOfGroup :many
+SELECT * FROM current_summaries WHERE collection_id = @collection AND group_key = CAST(@group_key AS TEXT) AND group_key <> '' LIMIT @count;
+
 -- Whether a tape has content of a file, whatever path the content was written under. An
 -- earlier version is only there if a tape has it.
 -- name: FileIsOnTape :one

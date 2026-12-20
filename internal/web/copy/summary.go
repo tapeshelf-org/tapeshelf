@@ -1,5 +1,7 @@
 package copy
 
+import "strings"
+
 // The page Summary of a collection, around the frame with the view. The texts in the frame of
 // tapeshelf itself are in static/summaryview, because they go onto tapes.
 const (
@@ -26,7 +28,15 @@ const (
 	SummaryNotForKind  = "A collection of snapshots cannot have an exporter"
 	SummaryNotForKind2 = "An exporter describes the files of a collection of the kind Archive or Photos."
 
-	SummaryRestore = "Find and restore"
+	// The panel of a chosen entry.
+	SummaryPanelClose     = "Close"
+	SummaryPanelOnTape    = "On tape"
+	SummaryRestore        = "Restore"
+	SummaryRestoreVersion = "Restore this version"
+	SummaryShowInFiles    = "Show in Files"
+	SummaryFound          = "mark it as found"
+	SummaryMoreVersions   = "There are more versions, which are not in this list."
+	SummaryUnderOther     = "Nothing to restore here: its files are on tape, but they were written under another path."
 
 	// The menu above the frame, and what it says about the chosen tape.
 	SummaryTape         = "Tape"
@@ -77,8 +87,59 @@ func SummaryKeptText(entries string, one bool) string {
 	return "Nobody describes its files now. " + entries + " stay, because a tape has their files."
 }
 
-// SummaryChoose is in the place where the path of a chosen entry will be.
-func SummaryChoose(one string) string { return "Choose a " + one + " to see here where its files are." }
+func SummaryPanelVersions(n string) string { return n + " versions" }
+
+// The selection of several entries. The rest of its texts are those of the page Photos.
+const (
+	SummarySelect    = "Select"
+	SummarySelectAll = "Select all"
+)
+
+func SummarySelectOne(title string) string { return "Select " + title }
+func SummarySelected(n string) string      { return n + " selected" }
+
+// SummaryCannotNow is about selected entries whose tapes were lost since then.
+func SummaryCannotNow(n string, one bool) string {
+	if one {
+		return "1 of them cannot be restored now: no tape that can be read has it."
+	}
+	return n + " of them cannot be restored now: no tape that can be read has them."
+}
+
+// SummaryNotMore says why a tick was not taken.
+func SummaryNotMore(max string) string {
+	return "Nothing more was selected. At most " + max + " entries can be selected one by one, and fewer if their paths are long. Restore these first."
+}
+
+// SummaryNotOn is above the versions that the chosen tape does not have.
+func SummaryNotOn(tape string) string { return "Not on " + tape }
+
+// SummaryAsksFor says for which tapes a restore asks, in their order.
+func SummaryAsksFor(tapes []string) string {
+	return "A restore asks for " + strings.Join(tapes, ", then ") + "."
+}
+
+// SummaryTurnsUp is before SummaryFound.
+func SummaryTurnsUp(tape string) string { return "If " + tape + " turns up, " }
+
+// SummaryNoLongerListed is about an entry that the last answer of the exporter did not have.
+func SummaryNoLongerListed(tapes []string) string {
+	if len(tapes) == 0 {
+		return "The exporter no longer lists it."
+	}
+	if len(tapes) == 1 {
+		return "The exporter no longer lists it. The entry stays because " + tapes[0] + " has the files."
+	}
+	return "The exporter no longer lists it. The entry stays because tapes have the files: " + strings.Join(tapes, ", ") + "."
+}
+
+// SummaryNewer is about files on the NAS that no tape has yet, beside others that are on tape.
+func SummaryNewer(n string, one bool) string {
+	if one {
+		return "1 file is new on the NAS, and no tape has it yet."
+	}
+	return n + " files are new on the NAS, and no tape has them yet."
+}
 
 // SummaryFrame names the frame for somebody who cannot see it.
 func SummaryFrame(collection string) string { return "Summary of " + collection }

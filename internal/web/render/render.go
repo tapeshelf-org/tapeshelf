@@ -94,6 +94,20 @@ func (rd Renderer) JSON(w http.ResponseWriter, r *http.Request, value any, err e
 	w.Write(body) // fails only when the browser is gone
 }
 
+// Picture answers with a picture. A browser keeps it for ever if the address has its tag as v.
+func (rd Renderer) Picture(w http.ResponseWriter, r *http.Request, picture app.PreviewImage) {
+	header := w.Header()
+	header.Set("ETag", picture.ETag())
+	header.Set("Cache-Control", picture.CacheControl(r.URL.Query().Get("v")))
+	if picture.Unchanged(r.Header.Values("If-None-Match")) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	header.Set("Content-Type", "image/jpeg")
+	header.Set("X-Content-Type-Options", "nosniff")
+	w.Write(picture.Content) // fails only when the browser is gone
+}
+
 // FailFile answers for a file that a page loads by itself, with a text that only somebody with
 // the tools of a browser sees. begun says that a part of the file was sent. Then the
 // connection breaks off, because half a file must not look like a whole one.

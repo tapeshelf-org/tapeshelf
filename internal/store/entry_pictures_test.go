@@ -40,7 +40,7 @@ func TestImagesOfEntryPicturesGoWithTheirRows(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return string(content)
+		return string(content.Jpeg)
 	}
 	set("one")
 	set("two")

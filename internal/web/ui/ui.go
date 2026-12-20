@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/a-h/templ"
 )
 
 // Tone is the meaning of a pill or of a text next to it. The zero value is Muted.
@@ -124,6 +126,15 @@ type BoxProps struct {
 	Kind   BoxKind
 	Flush  bool // no padding, for Rows and Table; put the rest in a BoxPart
 	Stripe Fill // a stripe along the left edge; empty for none
+}
+
+// SelectionProps describes a SelectionBox.
+type SelectionProps struct {
+	ID         string // may be empty
+	Label      string
+	Some       bool // something is selected
+	Script     bool // a script draws what is in it, so htmx leaves it alone
+	Attributes templ.Attributes
 }
 
 // Ratio is how Two divides the width. The zero value is Ratio31.

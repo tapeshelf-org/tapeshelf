@@ -2,8 +2,11 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -12,9 +15,16 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary/summarytest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
 
 const films = "/api/v1/collections/films"
@@ -159,4 +169,100 @@ func TestPicturesOfASummaryInJSON(t *testing.T) {
 			t.Errorf("%s, want %s", got, want)
 		}
 	}
+}
+
+// One entry with everything, as the panel on the page Summary shows it.
+func TestAnEntryInJSON(t *testing.T) {
+	t.Parallel()
+	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
+		s := &seed{workshop: w, catalog: catalog.New(w.store), files: map[string]int64{}}
+		w.call("POST", "/api/v1/collections", fmt.Sprintf(`{"name":"Films","kind":"archive","copies":2,"folders":[{"path":%q}]}`, w.storage+"/games"))
+		w.call("PATCH", films, `{"version":1,"exporter":{"address":"http://films:8080"}}`)
+		s.scan(map[int64][]string{1: {"games/a.mkv=four", "games/b/1=one", "games/b/2=second", "games/b/3=3", "games/new.mkv=waits"}}, nil)
+		for n := 1; n <= 3; n++ { // scan looks only into the first folder
+			name := fmt.Sprint("games/b/", n)
+			var page struct{ Items []File }
+			w.must(json.Unmarshal(w.call("GET", "/api/v1/search?q="+url.QueryEscape(w.storage+"/"+name), "").Body.Bytes(), &page))
+			s.files[name] = page.Items[0].ID
+		}
+		first := w.addTape(1, library.Target{Collection: "films", Copy: 1}, tape.VolumeInfo{UUID: "u1"})
+		second := w.addTape(2, library.Target{Collection: "films", Copy: 1, Volume: 2}, tape.VolumeInfo{UUID: "u2"})
+		copied := w.addTape(3, library.Target{Collection: "films", Copy: 2, Volume: 1}, tape.VolumeInfo{UUID: "u3"})
+		s.write(first, true, "games/a.mkv=four", "games/b/1=one")
+		s.write(second, true, "games/b/2=second")
+		s.write(copied, true, "games/a.mkv=four", "games/b/1=one")
+		w.exporter.Sends(summarytest.Bundle(t, []string{
+			`{"path":"games/a.mkv","title":"A","subtitle":"Drama","year":1999,"description":"One\nTwo","edition":"Cut","tags":["x"],"group":"g","fields":{"other":1.5,"studio":["P","Q"]},"links":{"B":"https://b/","A":"http://a/"}}`,
+			`{"path":"games/new.mkv","title":"A","edition":"Boxed","group":"g"}`, `{"path":"games/b","title":"B"}`}))
+		w.call("POST", films+"/summary/update", "")
+		synctest.Wait()
+
+		share := func(tape string, copy, volume int, files, bytes int64, condition string) string {
+			return fmt.Sprintf(`{"tape":%q,"copy_number":%d,"condition":%q,"files":%d,"size_bytes":%d,"volume":%d,"place":"home","counts":%t}`, tape, copy, condition, files, bytes, volume, condition == "ok")
+		}
+		file := func(reads, tapes string, restorable bool) string {
+			return fmt.Sprintf(`{"path":"games/a.mkv","title":"A","edition":"Cut","year":1999,"kind":"file","file_id":%d,"version":1,"nas_status":"present","size_bytes":4,"restorable":%t,"restore_tapes":[%s],"on_tapes":[%s]}`,
+				s.files["games/a.mkv"], restorable, reads, tapes)
+		}
+		waits := fmt.Sprintf(`{"path":"games/new.mkv","title":"A","edition":"Boxed","year":null,"kind":"file","file_id":%d,"version":1,"nas_status":"present","size_bytes":5,"restorable":false,"restore_tapes":[],"on_tapes":[]}`, s.files["games/new.mkv"])
+		entry := films + "/summary/entry?path="
+		a := func(reads, tapes string) {
+			t.Helper()
+			one := file(reads, tapes, true)
+			w.want(200, strings.TrimSuffix(one, "}")+`,"collection":"films","subtitle":"Drama","description":"One\nTwo","kept":false,"picture":null,"tags":["x"],"fields":[{"name":"studio","label":"Studio","value":["P","Q"]}],`+
+				`"links":[{"label":"A","address":"http://a/"},{"label":"B","address":"https://b/"}],"versions":[`+waits+","+one+`],"more_versions":false}`, "GET", entry+"games/a.mkv", "")
+		}
+		a(`"`+first+`"`, share(first, 1, 1, 1, 4, "ok")+","+share(copied, 2, 1, 1, 4, "ok"))
+		rest := `,"collection":"films","subtitle":"","description":"","kept":false,"picture":null,"tags":[],"fields":[],"links":[],"versions":[],"more_versions":false}`
+		folder := func(files, reads, tapes string) {
+			t.Helper()
+			w.want(200, `{"path":"games/b","title":"B","edition":"","year":null,"kind":"folder","file_id":null,"version":null,"nas_status":`+files+`,"restorable":true,"restore_tapes":[`+reads+`],"on_tapes":[`+tapes+`]`+rest, "GET", entry+"games/b", "")
+		}
+		folder(`"present","size_bytes":9`, `"`+first+`","`+second+`"`, share(first, 1, 1, 1, 3, "ok")+","+share(second, 1, 2, 1, 6, "ok")+","+share(copied, 2, 1, 1, 3, "ok"))
+
+		w.must(w.library.Change(t.Context(), func(tx *library.Tx) error { return tx.Lose(first) }))
+		a(`"`+copied+`"`, share(copied, 2, 1, 1, 4, "ok")+","+share(first, 1, 1, 1, 4, "lost"))
+		s.scan(nil, map[int64][]string{1: {"games/b/1", "games/b/2", "games/b/3"}})
+		folder(`"deleted","size_bytes":9`, `"`+second+`","`+copied+`"`, share(second, 1, 2, 1, 6, "ok")+","+share(copied, 2, 1, 1, 3, "ok")+","+share(first, 1, 1, 1, 3, "lost"))
+
+		for _, path := range []string{"", "games", "games/none", "/games/b", url.QueryEscape("\x00"), "%ff", strings.Repeat("a", 5000)} {
+			w.wantError(404, "not_found", "GET", entry+path, "")
+		}
+		w.wantError(404, "not_found", "GET", "/api/v1/collections/none/summary/entry?path=games/b", "")
+	})
+}
+
+func TestPictureOfAnEntry(t *testing.T) {
+	t.Parallel()
+	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
+		pictures, replaced, err := store.OpenPreviews(t.Context(), t.TempDir())
+		if err = errors.Join(err, replaced); err != nil {
+			t.Fatal(err)
+		}
+		defer pictures.Close()
+		made := &preview.Entries{Store: pictures}
+		w.call("POST", "/api/v1/collections", `{"name":"Films","kind":"archive"}`)
+		w.app.UseSummaries(describing.New(describing.Config{Collections: collection.New(w.store, w.bus, storage.New(storage.Config{Root: w.storage, Log: slog.New(slog.DiscardHandler), Bus: w.bus})), Catalog: catalog.New(w.store), Bus: w.bus, Pictures: &describing.Pictures{Store: made}}))
+		hash := *catalogtest.Hash("cover")
+		if err := made.Keep(t.Context(), 1, 1, []preview.MadeEntry{{Hash: hash, JPEG: []byte("<html><script>")}}); err != nil {
+			t.Fatal(err)
+		}
+		tags, err := w.app.EntryPictures(t.Context(), "films", []catalog.SHA256{hash, *catalogtest.Hash("another")})
+		if err != nil || len(tags) != 1 {
+			t.Fatalf("the pictures are %v, %v", tags, err)
+		}
+		address := films + "/summary/pictures/" + hash.String()
+		rec := w.call("GET", address+"?v="+tags[hash], "")
+		tag, kept := rec.Header().Get("ETag"), rec.Header().Get("Cache-Control")
+		if rec.Code != 200 || rec.Body.String() != "<html><script>" || rec.Header().Get("Content-Type") != "image/jpeg" || rec.Header().Get("X-Content-Type-Options") != "nosniff" ||
+			tag != `"`+tags[hash]+`"` || !strings.Contains(kept, "immutable") {
+			t.Errorf("the picture: %d %s, %v", rec.Code, rec.Body, rec.Header())
+		}
+		if rec := w.call("GET", address, "", "If-None-Match", tag); rec.Code != 304 || rec.Body.Len() != 0 || rec.Header().Get("Cache-Control") != "private, no-cache" {
+			t.Errorf("once more: %d %s, %v", rec.Code, rec.Body, rec.Header())
+		}
+		for _, missing := range []string{films + "/summary/pictures/" + catalogtest.Hash("another").String(), films + "/summary/pictures/xyz", films + "/summary/pictures/0a", strings.Replace(address, "films", "none", 1)} {
+			w.wantError(404, "not_found", "GET", missing, "")
+		}
+	})
 }

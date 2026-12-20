@@ -248,10 +248,11 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 	jobs.Register(archiving.Name, writes)
 	jobs.Register(archiving.SnapshotName, writes.Snapshots())
 	jobs.Register(archiving.SnapshotCopyName, writes.SnapshotCopies())
-	jobs.Register(restoring.Name, restoring.New(restoring.Config{
+	restores := restoring.New(restoring.Config{
 		Log: log, Store: st, Collections: collections, Catalog: files, Library: tapes, Drives: registry, Folders: folders, Settings: current.Get,
 		StorageDir: cfg.StorageDir.Value,
-	}))
+	})
+	jobs.Register(restoring.Name, restores)
 	checks := checking.New(checking.Config{
 		Log: log, Store: st, Bus: bus, Catalog: files, Library: tapes, Drives: registry, Settings: current.Get, Previews: onTapes,
 	})
@@ -306,6 +307,7 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 	}
 	a.UseBlankTapes(blank)
 	a.UseCopies(copies)
+	a.UseRestores(restores)
 	a.UseRebuilds(rebuilds)
 	a.UseLabels(printing.New(st, bus, tapes, current))
 	a.UseSetup(steps)

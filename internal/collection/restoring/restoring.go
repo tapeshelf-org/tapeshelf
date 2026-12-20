@@ -321,7 +321,7 @@ func (k *Kind) Describe(ctx context.Context, raw json.RawMessage) (job.Descripti
 	}
 	var selected collection.Selected
 	if p.AsOf == nil {
-		selected, err = k.selected(ctx, r, better)
+		selected, err = k.selected(ctx, r.Selection(), better)
 	} else {
 		var then collection.SelectedAsOf
 		then, err = k.Collections.SelectedAsOf(ctx, asOf(r, snapshot.ID), k.never(), better)
@@ -371,6 +371,35 @@ func (k *Kind) Describe(ctx context.Context, raw json.RawMessage) (job.Descripti
 	return d, nil
 }
 
+// Reading is what a restore reads of a selection at this moment.
+type Reading struct {
+	// Selected has its tapes in the order in which the job asks for them, also those of each entry.
+	collection.Selected
+	// InDrive and CannotRead are as in Plan.
+	InDrive, CannotRead []string
+}
+
+// Reads says which tapes a restore of the last versions would read. It follows the rules of
+// Describe, but asks no disk, and refuses nothing. So a page can say it long before anybody has
+// decided where the files go.
+func (k *Kind) Reads(ctx context.Context, selection collection.Selection) (*Reading, error) {
+	better, inside, err := k.first(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s, err := k.selected(ctx, selection, better)
+	if err != nil {
+		return nil, err
+	}
+	var p Plan
+	p.estimate(s.Tapes, k.never(), better, inside)
+	s.Tapes = p.Tapes
+	for _, e := range s.Entries {
+		slices.SortFunc(e.Tapes, func(a, b collection.OnTapes) int { return better(a.Tape, b.Tape) })
+	}
+	return &Reading{s, p.InDrive, p.CannotRead}, nil
+}
+
 // asOf returns what comes back if it is as in a snapshot.
 func asOf(r Request, snapshot int64) collection.Selection {
 	s := r.Selection()
@@ -391,8 +420,8 @@ func notInSnapshot(p *Plan) error {
 
 // selected is collection.Selected, with the places that the job takes for a single file: it
 // knows which tape is in the drive, and has a last resort.
-func (k *Kind) selected(ctx context.Context, r Request, better func(a, b library.Tape) int) (collection.Selected, error) {
-	s, err := k.Collections.Selected(ctx, r.Selection(), better)
+func (k *Kind) selected(ctx context.Context, selection collection.Selection, better func(a, b library.Tape) int) (collection.Selected, error) {
+	s, err := k.Collections.Selected(ctx, selection, better)
 	if err != nil {
 		return s, err
 	}

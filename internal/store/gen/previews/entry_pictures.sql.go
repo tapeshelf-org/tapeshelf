@@ -64,7 +64,7 @@ func (q *Queries) DeleteEntryPicture(ctx context.Context, arg DeleteEntryPicture
 
 const getEntryPicture = `-- name: GetEntryPicture :one
 
-SELECT i.jpeg FROM entry_pictures p CROSS JOIN entry_images i ON i.id = p.image_id WHERE p.collection_id = ? AND p.sha256 = ?
+SELECT i.jpeg, p.version FROM entry_pictures p CROSS JOIN entry_images i ON i.id = p.image_id WHERE p.collection_id = ? AND p.sha256 = ?
 `
 
 type GetEntryPictureParams struct {
@@ -72,12 +72,17 @@ type GetEntryPictureParams struct {
 	Sha256       []byte
 }
 
+type GetEntryPictureRow struct {
+	Jpeg    []byte
+	Version int64
+}
+
 // The pictures of the entries that exporters describe; see internal/preview/entries.go.
-func (q *Queries) GetEntryPicture(ctx context.Context, arg GetEntryPictureParams) ([]byte, error) {
+func (q *Queries) GetEntryPicture(ctx context.Context, arg GetEntryPictureParams) (GetEntryPictureRow, error) {
 	row := q.db.QueryRowContext(ctx, getEntryPicture, arg.CollectionID, arg.Sha256)
-	var jpeg []byte
-	err := row.Scan(&jpeg)
-	return jpeg, err
+	var i GetEntryPictureRow
+	err := row.Scan(&i.Jpeg, &i.Version)
+	return i, err
 }
 
 const listEntryPictureTries = `-- name: ListEntryPictureTries :many
@@ -170,7 +175,7 @@ func (q *Queries) ListEntryPictures(ctx context.Context, arg ListEntryPicturesPa
 }
 
 const listEntryPicturesOf = `-- name: ListEntryPicturesOf :many
-SELECT sha256, bytes FROM entry_pictures WHERE collection_id = ?1 AND image_id IS NOT NULL AND sha256 IN (/*SLICE:hashes*/?)
+SELECT sha256, bytes, version FROM entry_pictures WHERE collection_id = ?1 AND image_id IS NOT NULL AND sha256 IN (/*SLICE:hashes*/?)
 `
 
 type ListEntryPicturesOfParams struct {
@@ -179,8 +184,9 @@ type ListEntryPicturesOfParams struct {
 }
 
 type ListEntryPicturesOfRow struct {
-	Sha256 []byte
-	Bytes  int64
+	Sha256  []byte
+	Bytes   int64
+	Version int64
 }
 
 func (q *Queries) ListEntryPicturesOf(ctx context.Context, arg ListEntryPicturesOfParams) ([]ListEntryPicturesOfRow, error) {
@@ -203,7 +209,7 @@ func (q *Queries) ListEntryPicturesOf(ctx context.Context, arg ListEntryPictures
 	var items []ListEntryPicturesOfRow
 	for rows.Next() {
 		var i ListEntryPicturesOfRow
-		if err := rows.Scan(&i.Sha256, &i.Bytes); err != nil {
+		if err := rows.Scan(&i.Sha256, &i.Bytes, &i.Version); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

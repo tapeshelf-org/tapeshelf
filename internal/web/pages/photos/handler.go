@@ -183,21 +183,11 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 // Preview answers with a picture.
 func (h *Handler) Preview(w http.ResponseWriter, r *http.Request) {
 	file, _ := strconv.ParseInt(r.PathValue("id"), 10, 64) // no file has the number 0
-	q := r.URL.Query()
-	pixels, _ := strconv.Atoi(q.Get("px"))
+	pixels, _ := strconv.Atoi(r.URL.Query().Get("px"))
 	picture, err := h.app.Preview(r.Context(), file, pixels)
 	if err != nil {
 		h.render.JSON(w, r, nil, err)
 		return
 	}
-	header := w.Header()
-	header.Set("ETag", picture.ETag())
-	header.Set("Cache-Control", picture.CacheControl(q.Get("v")))
-	if picture.Unchanged(r.Header.Values("If-None-Match")) {
-		w.WriteHeader(http.StatusNotModified)
-		return
-	}
-	header.Set("Content-Type", "image/jpeg")
-	header.Set("X-Content-Type-Options", "nosniff")
-	w.Write(picture.Content) // fails only when the browser is gone
+	h.render.Picture(w, r, picture)
 }

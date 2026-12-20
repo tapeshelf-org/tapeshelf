@@ -258,3 +258,25 @@ templ TreeNote(id, text string, again bool) {
 		</div>
 	</li>
 }
+
+// SelectionBox is what somebody has selected for a restore, beside the place where he selects. In
+// a narrow window it is at the lower edge, and only while something is selected. The names of its
+// classes are older than the second page that has it: photogrid.js changes one of them, and is on
+// tapes too.
+templ SelectionBox(p SelectionProps) {
+	<section
+		if p.ID != "" {
+			id={ p.ID }
+		}
+		class={ classes("photos-selection", when(p.Some, "photos-selection--some")) }
+		aria-label={ p.Label }
+		{ p.Attributes... }
+		if p.Script {
+			hx-morph-skip
+		}
+	>
+		@Box(BoxProps{Kind: BoxStrong}) {
+			{ children... }
+		}
+	</section>
+}

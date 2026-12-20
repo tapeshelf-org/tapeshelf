@@ -225,6 +225,54 @@ func TestWhichCopy(t *testing.T) {
 	})
 }
 
+// What a page says before anybody restores is what the plan says then.
+func TestReads(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		for _, n := range []string{"one", "two"} {
+			r.put("g/"+n+"/large", 300_000)
+		}
+		r.put("g/new/a", 10)
+		g := r.collect("g")
+		r.scan()
+		first, a := r.tape(g, 1, 1, func(h *hand) { h.files("g/one/large") })
+		_, b := r.tape(g, 1, 2, func(h *hand) { h.files("g/one/large") })
+		_, c := r.tape(g, 2, 1, func(h *hand) { h.files("g/two/large") })
+		kind := r.kind
+		check := func(when, want string) {
+			t.Helper()
+			reading, err := kind.Reads(t.Context(), collection.Selection{Folders: []collection.SelectedFolder{{Collection: g, Path: r.path("g")}}})
+			r.must(err)
+			d, err := r.engine.DryRun(t.Context(), r.spec(object{"folders": []object{{"collection": g, "path": r.path("g")}}}))
+			r.must(err)
+			p := d.Details.(*Plan)
+			numbers := func(tapes []collection.OnTapes) (all []string) {
+				for _, t := range tapes {
+					all = append(all, t.Tape.ID)
+				}
+				return all
+			}
+			got := strings.Join(numbers(reading.Tapes), " ") + " in " + strings.Join(reading.InDrive, " ") + " never " + strings.Join(reading.CannotRead, " ")
+			if got != want || !slices.Equal(numbers(p.Tapes), numbers(reading.Tapes)) || !slices.Equal(numbers(reading.Entries[0].Tapes), numbers(p.Tapes)) ||
+				!slices.Equal(p.InDrive, reading.InDrive) || !slices.Equal(p.CannotRead, reading.CannotRead) {
+				t.Errorf("%s, it reads %s, and the plan is %v; want %s", when, got, numbers(p.Tapes), want)
+			}
+		}
+		change := func(f func(*library.Tx) error) { t.Helper(); r.must(r.library.Change(t.Context(), f)) }
+		check("at first", a+" "+c+" in  never ")
+		change(func(tx *library.Tx) error { return tx.Suspect(a) })
+		check("while somebody doubts the first one", c+" "+b+" in  never ")
+		change(func(tx *library.Tx) error { return tx.Suspect(b) })
+		check("while both are doubted", c+" "+a+" in  never ")
+		change(func(tx *library.Tx) error { return errors.Join(tx.Checked(a), tx.Checked(b)) })
+		change(func(tx *library.Tx) error { return tx.Lose(a) })
+		check("without the first one", c+" "+b+" in  never ")
+		change(func(tx *library.Tx) error { return tx.Find(a) })
+		r.insert(first)
+		r.wait(time.Minute)
+		check("with a tape in the drive", a+" "+c+" in "+a+" never ")
+	})
+}
+
 // An older version comes back, also next to the current one.
 func TestVersions(t *testing.T) {
 	with(t, func(t *testing.T, r *rig) {

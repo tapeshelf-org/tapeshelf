@@ -3,11 +3,18 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"maps"
 	"net/http"
+	"net/url"
+	"slices"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 )
 
 // ExporterSettings are the settings of the program that describes a collection, in JSON.
@@ -188,4 +195,115 @@ func (a *API) testExporter(r *http.Request) (*response, error) {
 		return nil, err
 	}
 	return ok(ExporterTest{t.OK, t.Detail, t.Exporter, t.Version, each(t.Contracts, same[int])})
+}
+
+// EntryFiles is an entry of a summary with what the catalog knows about its files, in JSON.
+type EntryFiles struct {
+	Path    string `json:"path"` // below the storage folder, as the catalog has it
+	Title   string `json:"title"`
+	Edition string `json:"edition"`
+	Year    *int   `json:"year"`
+	Kind    string `json:"kind"` // file or folder
+	// FileID and Version are what POST /jobs needs to restore a file: the newest version that can
+	// come back, or else the current one. They are null for a folder.
+	FileID  *int64 `json:"file_id"`
+	Version *int64 `json:"version"`
+	// NASStatus is that of a file. A folder is there as long as a file in it is.
+	NASStatus catalog.NASStatus `json:"nas_status"`
+	SizeBytes int64             `json:"size_bytes"`
+	// Restorable is true if POST /jobs can restore something of it, and RestoreTapes are the
+	// tapes for which such a job asks, in that order.
+	Restorable   bool         `json:"restorable"`
+	RestoreTapes []string     `json:"restore_tapes"`
+	OnTapes      []EntryShare `json:"on_tapes"`
+}
+
+// EntryShare is how much of an entry a tape has, in JSON.
+type EntryShare struct {
+	TapeShare
+	Volume int    `json:"volume"`
+	Place  string `json:"place"`  // the id, or "" if nobody has said where it is
+	Counts bool   `json:"counts"` // it can be read, as far as tapeshelf knows
+}
+
+// SummaryEntryDetails is one entry of a summary with everything, in JSON.
+type SummaryEntryDetails struct {
+	EntryFiles
+	Collection  string `json:"collection"`
+	Subtitle    string `json:"subtitle"`
+	Description string `json:"description"`
+	// Kept means that the exporter no longer lists it. It stays because a tape has its files.
+	Kept    bool         `json:"kept"`
+	Picture *string      `json:"picture"` // the address, or null
+	Tags    []string     `json:"tags"`
+	Fields  []EntryField `json:"fields"`
+	Links   []EntryLink  `json:"links"`
+	// Versions are the entries with the same group, with this one, or none.
+	Versions     []EntryFiles `json:"versions"`
+	MoreVersions bool         `json:"more_versions"`
+}
+
+// EntryField is a field of an entry in JSON. Value is a text, a number or a list of texts.
+type EntryField struct {
+	Name  string `json:"name"`
+	Label string `json:"label"`
+	Value any    `json:"value"`
+}
+
+// EntryLink is a link of an entry in JSON.
+type EntryLink struct {
+	Label   string `json:"label"`
+	Address string `json:"address"`
+}
+
+func toEntryFiles(e app.EntryFiles) EntryFiles {
+	size, _ := e.Size()
+	result := EntryFiles{
+		Path: e.Entry.Path, Title: e.Entry.Title, Edition: e.Entry.Edition, Year: orNull(e.Entry.Year), Kind: "folder", NASStatus: catalog.Deleted, SizeBytes: size,
+		Restorable: e.Files.Files > 0, RestoreTapes: each(e.Files.Tapes, func(t collection.OnTapes) string { return t.Tape.ID }),
+		OnTapes: each(e.Files.Held(), func(h collection.Held) EntryShare {
+			return EntryShare{TapeShare: toTapeShare(h.OnTapes), Volume: h.Tape.Volume, Place: h.Tape.Place, Counts: h.Counts}
+		}),
+	}
+	if e.OnNAS() {
+		result.NASStatus = catalog.Present
+	}
+	if f := e.Files.File; f != nil {
+		result.Kind, result.NASStatus, result.FileID, result.Version = "file", f.NAS, &f.ID, &e.Files.Version
+	}
+	return result
+}
+
+func (a *API) getSummaryEntry(r *http.Request) (*response, error) {
+	e, err := a.app.SummaryEntry(r.Context(), r.PathValue("id"), r.URL.Query().Get("path"))
+	if err != nil {
+		return nil, err
+	}
+	if e == nil {
+		return nil, fault.New(fault.NotFound, "The summary has no entry with this path.")
+	}
+	result := SummaryEntryDetails{
+		EntryFiles: toEntryFiles(e.EntryFiles), Collection: e.Collection, Subtitle: e.Entry.Subtitle, Description: e.Entry.Description, Kept: e.Entry.Kept,
+		Tags: each(e.Entry.Tags, same[string]), Fields: []EntryField{}, Links: []EntryLink{}, Versions: each(e.Versions, toEntryFiles), MoreVersions: e.MoreVersions,
+	}
+	for _, f := range e.Fields {
+		if value, ok := e.Entry.Fields[f.Name]; ok {
+			result.Fields = append(result.Fields, EntryField{f.Name, f.Label, value})
+		}
+	}
+	for _, label := range slices.Sorted(maps.Keys(e.Entry.Links)) {
+		result.Links = append(result.Links, EntryLink{label, e.Entry.Links[label]})
+	}
+	if e.PictureTag != "" {
+		result.Picture = new(fmt.Sprintf("/api/v1/collections/%s/summary/pictures/%s?v=%s", e.Collection, e.Entry.PictureHash, url.QueryEscape(e.PictureTag)))
+	}
+	return ok(result)
+}
+
+func (a *API) getEntryPicture(r *http.Request) (*response, error) {
+	picture, err := a.app.EntryPicture(r.Context(), r.PathValue("id"), r.PathValue("hash"))
+	if err != nil {
+		return nil, err
+	}
+	return asPicture(r, picture)
 }

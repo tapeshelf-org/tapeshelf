@@ -73,6 +73,8 @@ var Screens = []Screen{
 	{URL: in(fixture.Everyday, routes.CollectionSummary("ps4")), Mockup: "40-CollectionSummaryNone"},
 	{URL: in(fixture.Everyday, routes.CollectionSummary("projects-docs"))}, // a collection that cannot have an exporter
 	{URL: in(fixture.Everyday, routes.CollectionSummaryOfTape("retro-games", "T007")), Mockup: "42-CollectionSummaryTape"},
+	{URL: in(fixture.Everyday, routes.CollectionSummaryEntryOpen("retro-games", "", "games/retro/psx/Final Fantasy VII (USA)")), Mockup: "46-CollectionSummaryPanel"},
+	{URL: in(fixture.Everyday, routes.CollectionSummaryEntryOpen("retro-games", "", "games/retro/psx/Tomba! (USA)")+"&folder=retro-games:/storage/games/retro/psx/Tomba!+(USA)")}, // with a selection
 	{URL: in(fixture.Everyday, routes.Tape("T007")), Mockup: "43-TapeCase"},
 	{URL: in(fixture.FreshInstall, routes.Jobs()), Mockup: "44-JobsBuffer"},
 	{URL: in(fixture.FreshInstall, routes.SettingsBuffer()), Mockup: "45-Buffer"},
@@ -84,8 +86,8 @@ var Screens = []Screen{
 // NotServed are the mockups of pages that no address of tapeshelf shows, without .png. 41 is
 // /_tapeshelf/summary/index.html, which a browser opens from the tape. It is the page that
 // "37-CollectionSummary" has in its frame, with another head. TestThePageOnATapeWithPhotos
-// opens it from a tape. 44 to 47 are planned: 44 moves to Screens with tapeshelf-co6.3 and 46
-// with tapeshelf-co6.2, and 45 and 47 stay, because they are sheets with several states.
-var NotServed = []string{"41-TapeSummary", "46-CollectionSummaryPanel", "47-SummaryPanelStates", "48-RestoreSummaries", "49-SummaryPhone"}
+// opens it from a tape. 48 is planned and moves to Screens with tapeshelf-co6.2. 47 and 49 stay,
+// because they are sheets with several states and windows.
+var NotServed = []string{"41-TapeSummary", "47-SummaryPanelStates", "48-RestoreSummaries", "49-SummaryPhone"}
 
 func in(s fixture.Scenario, page string) string { return demo.URL(s, page) }

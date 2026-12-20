@@ -15,7 +15,6 @@ import (
 	"net/url"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/a-h/templ"
 
@@ -24,10 +23,12 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/restoring"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/files"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
@@ -42,7 +43,9 @@ type App interface {
 	SummaryTapes(ctx context.Context, id string) ([]library.Tape, error)
 	SummaryOfTape(ctx context.Context, id, tape string) (*describing.OfTape, error)
 	SummaryFile(ctx context.Context, id, key, name string) (*app.SummaryFile, error)
-	SummaryEntry(ctx context.Context, id, path string) (*catalog.SummaryEntry, error)
+	SummaryEntry(ctx context.Context, id, path string) (*app.EntryDetails, error)
+	RestoreReads(ctx context.Context, s collection.Selection) (*restoring.Reading, error)
+	EntryPicture(ctx context.Context, id, hash string) (app.PreviewImage, error)
 	Places(ctx context.Context) ([]library.Place, error)
 	Trips(ctx context.Context) ([]library.Trip, error)
 }
@@ -56,6 +59,9 @@ const (
 	// bodyID is the frame, or what is there without a summary. The address in the frame
 	// changes only when the data does, so the view stays as it is until then.
 	bodyID = "summary-body"
+	// changedID is an empty element. When it comes, app.js asks for the open entry again: its tape
+	// can have gone somewhere else, and a new summary may not have it any more.
+	changedID = "summary-changed"
 )
 
 // maxPath is how long the path in a message can be.
@@ -80,6 +86,8 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 	// A job that writes to the chosen tape changes what the tape has. The frame follows when the
 	// job goes on to its next step or ends, and not with every file.
 	live.AddFor(bodyID, access.Read, h.body, events.SummaryUpdated{}, events.JobUpdated{})
+	live.Add(changedID, access.Read, func(context.Context) (templ.Component, error) { return Changed(), nil },
+		events.SummaryUpdated{}, events.CollectionUpdated{}, events.TapeUpdated{}, events.TripUpdated{}, events.PlacesChanged{}, events.JobUpdated{}, events.DriveUpdated{})
 	return h
 }
 
@@ -110,13 +118,19 @@ func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
 	if err == nil && tape != "" {
 		_, err = h.app.SummaryOfTape(r.Context(), id, tape)
 	}
+	var side *SideVM
+	if err == nil {
+		side, err = h.side(r.Context(), asked{collection: id, tape: tape, open: r.FormValue("entry"), picks: changes{Picks: files.ReadPicks(r.URL.Query())}})
+	}
 	if err != nil {
 		live.Fail(w, layout.Collections, err)
 		return
 	}
 	vm := PageVM{
-		Head: live.Fragment(sse.ID(headID, argument(id, tape))),
-		Body: live.Fragment(sse.ID(bodyID, argument(id, tape))),
+		Head:    live.Fragment(sse.ID(headID, argument(id, tape))),
+		Body:    live.Fragment(sse.ID(bodyID, argument(id, tape))),
+		Changed: live.Fragment(changedID),
+		Side:    *side, EntryURL: routes.CollectionSummaryEntry(id), Tape: tape,
 	}
 	vm.Shell = live.Shell(c.Name, layout.Collections)
 	w.Header().Set("Content-Security-Policy", pagePolicy)
@@ -193,24 +207,6 @@ func (h *Handler) body(ctx context.Context, arg string) (templ.Component, error)
 		return nil, err
 	}
 	return Body(newBody(d, v)), nil
-}
-
-// Entry answers with the path of the entry that somebody has chosen in the frame. The path
-// is whatever the view has sent, so only one that has an entry is shown.
-func (h *Handler) Entry(w http.ResponseWriter, r *http.Request) {
-	id, path := r.PathValue("id"), r.FormValue("path")
-	vm := ChosenVM{ID: sse.ID(chosenID, id)}
-	if path != "" && len(path) <= maxPath && utf8.ValidString(path) && !strings.ContainsRune(path, 0) {
-		e, err := h.app.SummaryEntry(r.Context(), id, path)
-		if err != nil {
-			h.render.FailLoad(w, r, vm.ID, err)
-			return
-		}
-		if e != nil {
-			vm.Title, vm.Path, vm.RestoreURL = e.Title, e.Path, routes.RestorePath(e.Path)
-		}
-	}
-	h.render.OK(w, r, Chosen(vm))
 }
 
 // File answers the frame. Nobody is signed in here, because the browser sends no cookie from

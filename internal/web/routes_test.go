@@ -32,6 +32,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/relay"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/restoring"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
@@ -132,6 +133,7 @@ func withTapes(t *testing.T, a *app.App, st *store.Store, bus *events.Bus) *app.
 	collections := collection.New(st, bus, files)
 	a.UseCollections(collections)
 	a.UseSummaries(describing.New(describing.Config{Log: log, Collections: collections, Catalog: catalog.New(st), Bus: bus, Folder: t.TempDir(), Tapes: tapes.Tapes}))
+	a.UseRestores(restoring.New(restoring.Config{Log: log, Store: st, Collections: collections, Catalog: catalog.New(st), Library: tapes, Folders: files, Settings: current.Get}))
 	never := func(context.Context) (*schedule.Daily, error) { return nil, nil }
 	a.UseScanner(scan.New(scan.Config{Log: log, Bus: bus, Catalog: catalog.New(st), Files: files, Nightly: never}))
 	backups, err := backup.Open(t.Context(), backup.Config{Log: log, Store: st, Bus: bus, DataDir: cfg.DataDir.Value, Settings: current.Get})

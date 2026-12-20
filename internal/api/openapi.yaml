@@ -1236,6 +1236,69 @@ paths:
               schema: { $ref: "#/components/schemas/Summary" }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/collections/{id}/summary/entry:
+    get:
+      operationId: getSummaryEntry
+      security: [{ token: [read] }]
+      summary: One entry of a summary with everything, and the tapes that have its files.
+      description: |
+        What the panel of an entry on the page Summary shows. The entry is as in the last good
+        summary, and everything about its files is as the catalog knows it now.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string }, example: retro-games }
+        - name: path
+          in: query
+          required: true
+          description: The path of the entry below the storage folder, exactly as the summary has it.
+          schema: { type: string }
+          example: games/retro/psx/Final Fantasy VII (USA)
+      responses:
+        "200":
+          description: The entry.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SummaryEntryDetails" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/collections/{id}/summary/pictures/{hash}:
+    get:
+      operationId: getEntryPicture
+      security: [{ token: [read] }]
+      summary: The picture of an entry of a summary.
+      description: |
+        Always a JPEG that tapeshelf has made, with at most 400 pixels on the longer side. If
+        there is none, or not yet, the answer is `not_found`.
+
+        The answer has an `ETag`. Send it in `If-None-Match`, and the answer is 304 as long
+        as the picture is the same. The address in `SummaryEntry.picture` has another `v` for
+        another picture, so whoever uses it does not have to ask again.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string }, example: retro-games }
+        - name: hash
+          in: path
+          required: true
+          description: The SHA-256 of the picture that the exporter has sent, in hexadecimal digits.
+          schema: { type: string }
+        - name: v
+          in: query
+          description: From `SummaryEntry.picture`. Only then may the answer be kept without asking again.
+          schema: { type: string }
+        - name: If-None-Match
+          in: header
+          schema: { type: string }
+      responses:
+        "200":
+          description: The picture.
+          headers:
+            ETag: { schema: { type: string } }
+            Cache-Control: { schema: { type: string } }
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        "304":
+          description: The client has this picture already.
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/collections/{id}/summary/update:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string }, example: retro-games }
@@ -4933,6 +4996,103 @@ components:
         Folders that only contain items are never `queued`. `later`: no tape has some of the files, and all of those
         are kept for later. `on_tape`: tapes have everything that is on the NAS. `gone`: none
         of its files is on the NAS any more; each file says whether a tape has it.
+    EntryFiles:
+      type: object
+      description: An entry of a summary, and where its files are.
+      required: [path, title, edition, year, kind, file_id, version, nas_status, size_bytes, restorable, restore_tapes, on_tapes]
+      properties:
+        path: { type: string, description: Below the storage folder., examples: ["games/retro/psx/Final Fantasy VII (USA)"] }
+        title: { type: string, examples: [Final Fantasy VII] }
+        edition: { type: string, examples: [USA], description: Which version of one thing it is. }
+        year: { type: [integer, "null"] }
+        kind: { type: string, enum: [file, folder] }
+        file_id: { type: [integer, "null"], format: int64, description: Null for a folder. }
+        version: { type: [integer, "null"], format: int64, description: "Of a file, the newest version that can come back, or else the current one. Null for a folder." }
+        nas_status:
+          type: string
+          enum: [present, deleted, moved, left]
+          description: As in `File`. A folder is `present` as long as a file in it is there, and `deleted` otherwise.
+        size_bytes: { type: integer, format: int64, description: "What a restore brings back, or what the NAS has. An estimate for a folder." }
+        restorable: { type: boolean, description: Whether a restore brings anything back. }
+        restore_tapes:
+          description: The tapes for which a restore asks, in that order. None if nothing can be restored.
+          type: array
+          items: { type: string, examples: [T007] }
+        on_tapes:
+          description: Every tape with something of the files. Those that count come first.
+          type: array
+          items: { $ref: "#/components/schemas/EntryTape" }
+    EntryTape:
+      type: object
+      description: How much of an entry was written to a tape.
+      required: [tape, copy_number, condition, files, size_bytes, volume, place, counts]
+      properties:
+        tape: { type: string, examples: [T007] }
+        copy_number: { type: integer, minimum: 1, maximum: 3 }
+        condition: { $ref: "#/components/schemas/TapeCondition" }
+        files: { type: integer, format: int64 }
+        size_bytes: { type: integer, format: int64 }
+        volume: { type: integer, examples: [1] }
+        place: { type: string, examples: [home], description: "The id of the place, or empty if nobody has said where the tape is." }
+        counts: { type: boolean, description: "Whether the tape can be read, as far as tapeshelf knows." }
+    SummaryEntryDetails:
+      type: object
+      description: One entry of a summary with everything. It has what `EntryFiles` has, and more.
+      required: [path, title, edition, year, kind, file_id, version, nas_status, size_bytes, restorable, restore_tapes, on_tapes, collection, subtitle, description, kept, picture, tags, fields, links, versions, more_versions]
+      properties:
+        path: { type: string, description: Below the storage folder., examples: ["games/retro/psx/Final Fantasy VII (USA)"] }
+        title: { type: string, examples: [Final Fantasy VII] }
+        edition: { type: string, examples: [USA], description: Which version of one thing it is. }
+        year: { type: [integer, "null"] }
+        kind: { type: string, enum: [file, folder] }
+        file_id: { type: [integer, "null"], format: int64, description: Null for a folder. }
+        version: { type: [integer, "null"], format: int64, description: "Of a file, the newest version that can come back, or else the current one. Null for a folder." }
+        nas_status:
+          type: string
+          enum: [present, deleted, moved, left]
+          description: As in `File`. A folder is `present` as long as a file in it is there, and `deleted` otherwise.
+        size_bytes: { type: integer, format: int64, description: "What a restore brings back, or what the NAS has. An estimate for a folder." }
+        restorable: { type: boolean, description: Whether a restore brings anything back. }
+        restore_tapes:
+          description: The tapes for which a restore asks, in that order. None if nothing can be restored.
+          type: array
+          items: { type: string, examples: [T007] }
+        on_tapes:
+          description: Every tape with something of the files. Those that count come first.
+          type: array
+          items: { $ref: "#/components/schemas/EntryTape" }
+        collection: { type: string, examples: [retro-games] }
+        subtitle: { type: string, examples: [PlayStation] }
+        description: { type: string }
+        kept: { type: boolean, description: "The exporter no longer lists it. It stays because a tape has files of it that the NAS does not have." }
+        picture: { type: [string, "null"], description: "The address of `GET /collections/{id}/summary/pictures/{hash}`. Null without a picture, or if it is not made yet." }
+        tags: { type: array, items: { type: string } }
+        fields:
+          description: Those of the summary that the entry has, in its order.
+          type: array
+          items:
+            type: object
+            required: [name, label, value]
+            properties:
+              name: { type: string, examples: [platform] }
+              label: { type: string, examples: [Platform] }
+              value:
+                anyOf: [{ type: string }, { type: number }, { type: array, items: { type: string } }]
+        links:
+          type: array
+          items:
+            type: object
+            required: [label, address]
+            properties:
+              label: { type: string, examples: [RomM] }
+              address: { type: string, examples: ["https://romm.example/rom/1187"] }
+        versions:
+          description: |
+            The entries that are versions of the same thing, also this one, in the order of their
+            editions. Empty if the entry stands for itself.
+          type: array
+          items: { $ref: "#/components/schemas/EntryFiles" }
+        more_versions: { type: boolean, description: "There are more than 200, and the others are left out." }
     TapeShare:
       type: object
       description: |

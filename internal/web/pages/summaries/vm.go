@@ -22,10 +22,13 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
 
-// PageVM is the whole page. Its two parts change by themselves.
+// PageVM is the whole page. Head and Body change by themselves, and Side when somebody chooses
+// something there or in the frame.
 type PageVM struct {
-	Shell      layout.ShellVM
-	Head, Body templ.Component
+	Shell               layout.ShellVM
+	Head, Body, Changed templ.Component
+	Side                SideVM
+	EntryURL, Tape      string // what to ask for Side, and the tape that is chosen above the frame
 }
 
 // HeadVM is what is above the frame.
@@ -67,15 +70,7 @@ type NoteVM struct {
 type BodyVM struct {
 	ID, FrameURL, FrameTitle string
 	Sandbox                  string // what the frame may do
-	EntryURL                 string
-	Chosen                   ChosenVM
 	Empty                    EmptyVM
-}
-
-// ChosenVM is the line about the entry that was chosen in the frame.
-type ChosenVM struct {
-	ID, Hint                string
-	Title, Path, RestoreURL string
 }
 
 // EmptyVM is for a collection without a summary.
@@ -83,9 +78,6 @@ type EmptyVM struct {
 	Title, Text, How string
 	AddURL           string
 }
-
-// chosenID is the line about a chosen entry, which the form in the body asks for.
-const chosenID = "summary-chosen"
 
 func newHead(d data, now time.Time) HeadVM {
 	c, s := d.collection, d.summary
@@ -269,8 +261,7 @@ func newBody(d data, v *app.SummaryView) BodyVM {
 		if d.tape != nil {
 			vm.FrameTitle = copy.SummaryFrame(d.tape.Tape.ID + " " + d.tape.Tape.Name)
 		}
-		vm.Sandbox, vm.EntryURL = summary.ViewSandbox, routes.CollectionSummaryEntry(c.ID)
-		vm.Chosen = ChosenVM{ID: sse.ID(chosenID, c.ID), Hint: copy.SummaryChoose(s.Last.Entry.One)}
+		vm.Sandbox = summary.ViewSandbox
 		return vm
 	}
 	last := d.good()

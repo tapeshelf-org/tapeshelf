@@ -3,8 +3,11 @@ package fixture
 import (
 	"cmp"
 	"context"
+	"encoding/hex"
 	"io"
+	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -12,6 +15,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/restoring"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary"
@@ -152,7 +156,7 @@ func (a *App) SummaryFile(_ context.Context, id, key, name string) (*app.Summary
 	switch {
 	case name == summary.ViewData:
 		h := summary.ViewHeader{
-			Collection: summary.Named{ID: id, Name: a.home.collection(id).Name}, Exporter: last.Exporter, GeneratedAt: last.GeneratedAt, Entry: last.Entry, Fields: last.Fields, Tape: named,
+			Collection: summary.Named{ID: id, Name: a.home.collection(id).Name}, Exporter: last.Exporter, GeneratedAt: last.GeneratedAt, Entry: last.Entry, Fields: last.Fields, Tape: named, Panel: true,
 		}
 		return &app.SummaryFile{Write: func(w io.Writer) error {
 			return summary.WriteViewData(w, h, func(yield func(summary.ViewEntry, error) bool) {
@@ -181,14 +185,97 @@ func (a *App) SummaryFile(_ context.Context, id, key, name string) (*app.Summary
 	return &app.SummaryFile{}, nil
 }
 
-func (a *App) SummaryEntry(_ context.Context, id, path string) (*catalog.SummaryEntry, error) {
+// SummaryEntry takes the files from the samples, like the pages about files.
+func (a *App) SummaryEntry(ctx context.Context, id, at string) (*app.EntryDetails, error) {
 	if a.home.summaries[id] == nil {
 		return nil, nil
 	}
-	for _, e := range a.home.entriesOf(id) {
-		if e.Path == path {
-			return &catalog.SummaryEntry{Entry: e.Entry, Kept: e.Kept}, nil
+	all := a.home.entriesOf(id)
+	i := slices.IndexFunc(all, func(e summary.ViewEntry) bool { return e.Path == at })
+	if i < 0 {
+		return nil, nil
+	}
+	same := []catalog.SummaryEntry{}
+	for n, e := range all {
+		if e.Path == at || e.Group != "" && e.Group == all[i].Group {
+			same = append(same, catalog.SummaryEntry{ID: int64(n + 1), Entry: e.Entry, Kept: e.Kept, PictureHash: pictureHash(e.Picture)})
 		}
 	}
-	return nil, nil
+	app.SortVersions(same)
+	result := &app.EntryDetails{Collection: id, Fields: a.home.summaries[id].Fields}
+	for _, e := range same {
+		files, err := a.AtPath(ctx, e.Path)
+		if err != nil {
+			return nil, err
+		}
+		one := app.EntryFiles{Entry: e, Files: files}
+		if e.Path == at {
+			result.EntryFiles = one
+			if e.PictureHash != nil {
+				result.PictureTag = "demo"
+			}
+		}
+		if len(same) > 1 {
+			result.Versions = append(result.Versions, one)
+		}
+	}
+	return result, nil
+}
+
+// RestoreReads takes the tapes in the order of their numbers. None of those with an entry is in the
+// drive.
+func (a *App) RestoreReads(ctx context.Context, s collection.Selection) (*restoring.Reading, error) {
+	selected, err := a.Selected(ctx, s)
+	return &restoring.Reading{Selected: selected}, err
+}
+
+// described returns the folder of a game that only the summary knows. Its size is made up.
+func (a *App) described(id, at string) (*found, bool) {
+	if a.home.summaries[id] == nil {
+		return nil, false
+	}
+	for i, e := range a.home.entriesOf(id) {
+		if path.Join(storageDir, e.Path) != path.Clean(at) {
+			continue
+		}
+		size := int64(40+i*37%600) * 1_000_000
+		has := facts{waiting: contents{size, 1, 2}}
+		if len(e.Tapes) > 0 {
+			has = onto(e.Tapes[0].ID, size, 1, 2)
+		}
+		return &found{collection: id, path: path.Clean(at), before: 900_000_000 + int64(i)*10, item: 2*firstItem + int64(i), node: &node{name: path.Base(at), facts: has, item: true}}, true
+	}
+	return nil, false
+}
+
+// pictureHash stands for the SHA-256 of the picture of an entry, which is made up too.
+func pictureHash(p *summary.ViewPicture) *catalog.SHA256 {
+	if p == nil {
+		return nil
+	}
+	n, _ := strconv.Atoi(p.ID)
+	hash := catalog.SHA256{31: byte(n), 30: byte(n >> 8)}
+	return &hash
+}
+
+// EntryPictures says that all pictures are there.
+func (a *App) EntryPictures(_ context.Context, _ string, hashes []catalog.SHA256) (map[catalog.SHA256]string, error) {
+	tags := map[catalog.SHA256]string{}
+	for _, h := range hashes {
+		tags[h] = "demo"
+	}
+	return tags, nil
+}
+
+// EntryPicture returns the same picture as the frame gets.
+func (a *App) EntryPicture(_ context.Context, id, hash string) (app.PreviewImage, error) {
+	if raw, err := hex.DecodeString(hash); err == nil && len(raw) == 32 && a.home.summaries[id] != nil {
+		for _, e := range a.home.entriesOf(id) {
+			if h := pictureHash(e.Picture); h != nil && *h == catalog.SHA256(raw) {
+				n, _ := strconv.Atoi(e.Picture.ID)
+				return app.PreviewImage{Tag: "demo", Content: coverNumber(n - 1)}, nil
+			}
+		}
+	}
+	return app.PreviewImage{}, fault.New(fault.NotFound, "There is no such picture.")
 }

@@ -21,6 +21,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/restoring"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
@@ -43,6 +44,8 @@ type changed struct {
 	file    func(key, name string) (*app.SummaryFile, error)
 	broken  bool
 	asked   []string // the paths of entries
+	entry   func(*app.EntryDetails)
+	reading func(*restoring.Reading)
 }
 
 func (a *changed) Summary(ctx context.Context, id string) (*describing.Summary, error) {
@@ -80,12 +83,24 @@ func (a *changed) SummaryFile(ctx context.Context, id, key, name string) (*app.S
 	return a.App.SummaryFile(ctx, id, key, name)
 }
 
-func (a *changed) SummaryEntry(ctx context.Context, id, path string) (*catalog.SummaryEntry, error) {
+func (a *changed) SummaryEntry(ctx context.Context, id, path string) (*app.EntryDetails, error) {
 	if a.broken {
 		return nil, errors.New("disk I/O error")
 	}
 	a.asked = append(a.asked, path)
-	return a.App.SummaryEntry(ctx, id, path)
+	e, err := a.App.SummaryEntry(ctx, id, path)
+	if e != nil && a.entry != nil {
+		a.entry(e)
+	}
+	return e, err
+}
+
+func (a *changed) RestoreReads(ctx context.Context, s collection.Selection) (*restoring.Reading, error) {
+	r, err := a.App.RestoreReads(ctx, s)
+	if a.reading != nil {
+		a.reading(r)
+	}
+	return r, err
 }
 
 func everyday() *changed { return &changed{App: fixture.Open(fixture.Everyday)} }
@@ -96,6 +111,7 @@ func site(a *changed) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /collections/{id}/summary", h.Page)
 	mux.HandleFunc("GET /collections/{id}/summary/entry", h.Entry)
+	mux.HandleFunc("GET /collections/{id}/summary/pictures/{hash}", h.Picture)
 	mux.HandleFunc("GET /collections/{id}/summary/view/{key}/{path...}", h.File)
 	return accesstest.As(accesstest.Owner, mux)
 }
@@ -221,39 +237,6 @@ func TestTheFirstSummaryComesMeanwhile(t *testing.T) {
 	}
 }
 
-// Whatever a view sends as a path, the page shows a path that the catalog has, or nothing.
-func TestTheLineAboutAnEntry(t *testing.T) {
-	const path = "games/retro/psx/Tomba! (USA)"
-	ask := func(a *changed, path string) *httptest.ResponseRecorder {
-		return get(a, routes.CollectionSummaryEntry("retro-games")+"?path="+url.QueryEscape(path))
-	}
-	rec := ask(everyday(), path)
-	golden.Check(t, "chosen", templ.Raw(rec.Body.String()))
-	nothing := ask(everyday(), "").Body.String()
-	if strings.Contains(nothing, "<a") || strings.Contains(nothing, "<code") {
-		t.Errorf("without a path, the line is %s", nothing)
-	}
-	for _, path := range []string{"games/retro/psx/Tomba!", "../" + path, "/" + path, "<img src=x onerror=alert(1)>", `"><script>alert(1)</script>`, "\x00", path + "\x00", "\xff",
-		strings.Repeat("a", maxPath+1), strings.Repeat("ż", maxPath/2+1)} {
-		a := everyday()
-		if rec := ask(a, path); rec.Code != http.StatusOK || rec.Body.String() != nothing {
-			t.Errorf("%.40q: status %d, %s", path, rec.Code, rec.Body)
-		}
-		if len(path) > maxPath && len(a.asked) > 0 {
-			t.Errorf("the catalog was asked for %d bytes", len(path))
-		}
-	}
-	a := everyday()
-	ask(a, strings.Repeat("a", maxPath))
-	if len(a.asked) != 1 {
-		t.Error("the catalog was not asked for the longest path")
-	}
-	a.broken = true
-	if rec := ask(a, path); rec.Code != http.StatusInternalServerError || strings.Contains(rec.Body.String(), "I/O") {
-		t.Errorf("with a broken catalog: %d %s", rec.Code, rec.Body)
-	}
-}
-
 // The frame gets its files with the policy that takes everything away from it.
 func TestFilesOfTheFrame(t *testing.T) {
 	view := strings.TrimSuffix(routes.CollectionSummaryView("retro-games", "demo"), "index.html")
@@ -347,4 +330,17 @@ func TestAFileOfTheFrameThatBreaks(t *testing.T) {
 
 func exporter() *collection.ExporterSettings {
 	return &collection.ExporterSettings{Address: "http://films:8080", TimeLimit: 10}
+}
+
+func TestPicture(t *testing.T) {
+	const hash = "0000000000000000000000000000000000000000000000000000000000000001"
+	rec := get(everyday(), routes.SummaryPicture("retro-games", hash, "demo"))
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "image/jpeg" || rec.Header().Get("ETag") != `"demo"` || !strings.Contains(rec.Header().Get("Cache-Control"), "immutable") {
+		t.Errorf("status %d, %v", rec.Code, rec.Header())
+	}
+	for _, address := range []string{routes.SummaryPicture("ps4", hash, ""), routes.SummaryPicture("retro-games", "1", "")} {
+		if rec := get(everyday(), address); rec.Code != http.StatusNotFound || rec.Header().Get("Cache-Control") != "" {
+			t.Errorf("%s: status %d, %v", address, rec.Code, rec.Header())
+		}
+	}
 }

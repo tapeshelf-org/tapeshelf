@@ -113,9 +113,11 @@ func newNASWith(t *testing.T, find drives.Source) *nas {
 	})
 	jobs.Register(archiving.Name, writes)
 	jobs.Register(archiving.SnapshotName, writes.Snapshots())
-	jobs.Register(restoring.Name, restoring.New(restoring.Config{
+	restores := restoring.New(restoring.Config{
 		Log: log, Store: st, Collections: collections, Catalog: catalog.New(st), Library: tapes, Drives: registry, Folders: files, Settings: current.Get, StorageDir: root,
-	}))
+	})
+	jobs.Register(restoring.Name, restores)
+	a.UseRestores(restores)
 	a.UseScanner(scanner)
 	ctx, stop := context.WithCancel(t.Context())
 	ended := make(chan struct{})

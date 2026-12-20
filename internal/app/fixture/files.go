@@ -513,6 +513,10 @@ func (a *App) Files(_ context.Context, id string, filter collection.FolderFilter
 // Folder returns a folder with its totals.
 func (a *App) Folder(_ context.Context, id, folder string) (collection.FolderEntry, error) {
 	f, err := a.folderAt(id, folder)
+	// The summary knows more games than the samples have folders.
+	if game, ok := a.described(id, folder); ok && (err != nil || len(game.node.on) != len(f.node.on)) {
+		return a.folder(*game), nil
+	}
 	if err != nil {
 		return collection.FolderEntry{}, err
 	}
@@ -720,6 +724,11 @@ func (a *App) AtPath(_ context.Context, name string) (entry collection.SelectedE
 		}
 		folder, err := a.Folder(context.Background(), c.ID, name)
 		return folder.Select(c.ID, home), err
+	}
+	for id := range a.home.summaries {
+		if game, ok := a.described(id, name); ok {
+			return a.folder(*game).Select(id, home), nil
+		}
 	}
 	return entry, fault.New(fault.NotFound, "The catalog has no such file or folder.")
 }

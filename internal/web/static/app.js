@@ -99,7 +99,7 @@ document.addEventListener("htmx:before:request", (e) => {
 // was there into this one, whose event stream is for other fragments. So load it.
 document.addEventListener("htmx:before:history:restore", (e) => {
 	e.preventDefault();
-	location.reload();
+	if (!summarySide()) location.reload(); // that page brings itself in line, see "popstate" there
 });
 
 // The browser ignores the attributes "checked" and "selected" as soon as somebody has
@@ -538,20 +538,218 @@ const pathOfMessage = (e) => {
 	const { path } = e.data;
 	return typeof path === "string" && path.length <= 4096 && new TextEncoder().encode(path).length <= 4096 ? path : null;
 };
-let chosenPath = null; // that the server has not been asked about yet
+
+// What stands beside the frame: what is selected, and the panel of the entry that is open. The
+// server makes both, and here is only where they stand, and what the address and the history say.
+// The frame never loads again for it.
+const summarySide = () => document.querySelector("[data-summary-side]");
+const panelCovers = matchMedia("(width < 1100px)"); // as in app.css
+let openEntry = ""; // the path of the entry that is open
+// What somebody has done that no answer has counted yet: the entry that he has chosen, and what
+// he has changed in the selection, first "Clear", then "Select all" for an entry, then the ticks
+// by their values. Each question has all of it, so it can take the place of the one before it.
+let chosen = null, cleared = null, allOf = null;
+const ticks = new Map();
+let entryIsOld = false; // something has happened, so ask for the same again
+let question = null; // the last one, until it has an answer
+let news = false; // since then
 let asking; // the timer until the next question
-const askForChosen = () => {
+const isQuestion = (e) => e.detail.ctx.sourceElement.matches("form[data-summary-chosen]");
+// The hidden fields in the box are the selection, as Find and restore has it in its address.
+const selectedFields = () => [...document.querySelectorAll("[data-summary-selection] input")].map(({ name, value }) => [name, value]);
+const askForEntry = () => {
 	asking = undefined;
 	const form = document.querySelector("form[data-summary-chosen]");
-	if (chosenPath === null || !form) return;
-	form.elements.path.value = chosenPath;
-	chosenPath = null;
+	if (!form || !news) return;
+	news = entryIsOld = false;
+	question = { chosen, cleared, allOf, ticks: new Map(ticks) };
+	form.elements.path.value = chosen?.path ?? "";
+	form.elements.open.value = openEntry;
+	const fields = selectedFields();
+	if (cleared) fields.push(["clear", "1"]);
+	if (allOf) fields.push(["all", allOf.path]);
+	for (const [value, on] of ticks) fields.push([on ? "add" : "drop", value]);
+	form.querySelector("[data-summary-more]").replaceChildren(...fields.map(([name, value]) => Object.assign(document.createElement("input"), { type: "hidden", name, value })));
 	htmx.trigger(form, "chosen");
-	asking = setTimeout(askForChosen, 250);
+	asking = setTimeout(askForEntry, 250);
+};
+const ask = () => {
+	news = true;
+	if (!asking) askForEntry();
 };
 window.addEventListener("message", (e) => {
 	const path = pathOfMessage(e);
 	if (path === null) return;
-	chosenPath = path;
-	if (!asking) askForChosen();
+	// A view may say at any time what is chosen. It may cover the page, and add something for the
+	// button Back, only if somebody has just clicked or pressed a key.
+	const byUser = navigator.userActivation?.isActive ?? true;
+	if (panelCovers.matches && !byUser) return;
+	chosen = { path, byUser };
+	ask();
 });
+document.addEventListener("click", (e) => {
+	if (e.target.closest("[data-summary-close]")) closeEntry();
+	if (e.target.closest("[data-summary-clear]")) {
+		cleared = {};
+		allOf = null;
+		ticks.clear();
+		drawTicks();
+		ask();
+	}
+	const all = e.target.closest("[data-summary-all]");
+	if (all) {
+		allOf = { path: all.dataset.summaryAll };
+		for (const tick of ticksOfPanel()) ticks.delete(tick.value);
+		drawTicks();
+		ask();
+	}
+	const version = e.target.closest("a[data-summary-path]");
+	if (!version || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+	e.preventDefault();
+	chosen = { path: version.dataset.summaryPath, byUser: true };
+	ask();
+});
+document.addEventListener("change", (e) => {
+	if (!e.target.matches("[data-summary-tick]")) return;
+	ticks.set(e.target.value, e.target.checked);
+	ask();
+});
+// With another tape, the page loads again, and what is selected stays.
+document.addEventListener("formdata", (e) => {
+	if (summarySide() && e.target.matches("form[data-pick]")) for (const [name, value] of selectedFields()) e.formData.append(name, value);
+});
+const ticksOfPanel = () => document.querySelectorAll("[data-summary-tick]");
+// drawTicks shows what the server knows, and what it is going to know.
+function drawTicks() {
+	for (const tick of ticksOfPanel()) tick.checked = ticks.get(tick.value) ?? (allOf?.path === openEntry || !cleared && tick.defaultChecked);
+}
+document.addEventListener("htmx:before:request", (e) => {
+	if (question && isQuestion(e)) question.ctx = e.detail.ctx;
+});
+let hadFocus = false;
+document.addEventListener("htmx:before:swap", (e) => {
+	if (!isQuestion(e)) return;
+	if (question?.ctx !== e.detail.ctx) e.detail.tasks.length = 0; // somebody has closed the panel
+	hadFocus = summarySide().contains(document.activeElement);
+});
+document.addEventListener("htmx:finally:request", (e) => {
+	const { ctx } = e.detail;
+	if (!isQuestion(e) || question?.ctx !== ctx) return; // another one has taken its place
+	const { chosen: path, cleared: clear, allOf: all, ticks: sent } = question;
+	question = null;
+	if (chosen === path) chosen = null;
+	if (cleared === clear) cleared = null;
+	if (allOf === all) allOf = null;
+	for (const [value, on] of sent) if (ticks.get(value) === on) ticks.delete(value);
+	// After an error, everything is as it was before, and the server has said why.
+	if (ctx.status === "swapped" && ctx.response.status < 400) {
+		summarySide().querySelector(".action-error").replaceChildren();
+		showEntry(path?.byUser);
+	}
+	drawTicks();
+	if (entryIsOld) ask();
+});
+document.addEventListener("htmx:after:settle", (e) => {
+	if (e.target.id !== "summary-changed") return;
+	entryIsOld = true;
+	if (!question && (openEntry || selectedFields().length)) ask();
+});
+
+const pathOfAddress = () => new URLSearchParams(location.search).get("entry") ?? "";
+// keepAddress puts the open entry and the selection into the address. With adds, that is a step
+// for the button Back.
+const keepAddress = (path, state = history.state, adds = false) => {
+	const address = new URL(location);
+	for (const name of ["entry", "file", "item", "folder", "photos", "picked"]) address.searchParams.delete(name);
+	if (path) address.searchParams.set("entry", path);
+	for (const [name, value] of selectedFields()) address.searchParams.append(name, value);
+	if (adds || address.href !== location.href) history[adds ? "pushState" : "replaceState"](state, "", address);
+};
+// showEntry brings the place, the address and the history in line with what the server has sent.
+function showEntry(byUser) {
+	const place = summarySide(), { entry = "", says = "", selected } = place.querySelector(".summary-side-in").dataset;
+	if (entry !== openEntry) document.querySelector("[data-summary-status]").textContent = says;
+	// Only the first entry is a step for the button Back, which closes the panel.
+	const opens = Boolean(entry && !openEntry && byUser && entry !== pathOfAddress());
+	openEntry = entry;
+	keepAddress(entry, { ...history.state, summaryEntry: Boolean(opens || entry && history.state?.summaryEntry) }, opens);
+	arrangeSide();
+	if (selected !== saidSelected) place.querySelector("[data-summary-selected]").textContent = saidSelected = selected;
+	// The button "Clear" goes with the box.
+	if (hadFocus && !place.contains(document.activeElement)) {
+		const title = document.getElementById("summary-title");
+		if (title) title.focus(); else focusFrame();
+	}
+}
+function focusFrame() {
+	const frame = document.querySelector("iframe[data-summary-frame]");
+	if (document.activeElement !== frame) frame?.focus();
+}
+let saidSelected;
+// arrangeSide shows the place if there is something in it: beside the frame, or the panel over the
+// whole page as a dialog, which then has the focus.
+function arrangeSide() {
+	const place = summarySide();
+	const name = openEntry ? "summary-title" : document.getElementById("summary-selected")?.id;
+	if (name) place.setAttribute("aria-labelledby", name); else place.removeAttribute("aria-labelledby");
+	if (openEntry && panelCovers.matches) {
+		if (place.matches(":modal")) return;
+		place.removeAttribute("open");
+		place.showModal();
+		document.getElementById("summary-title").focus();
+	} else {
+		if (place.matches(":modal")) place.close();
+		place.toggleAttribute("open", Boolean(name));
+	}
+}
+// forgetEntry takes the panel away, and gives the focus back to the frame. What is selected stays.
+function forgetEntry() {
+	const unanswered = question;
+	chosen = question = null;
+	openEntry = "";
+	const content = summarySide().querySelector(".summary-side-in");
+	delete content.dataset.entry;
+	for (const part of content.querySelectorAll("[data-summary-panel]")) part.remove();
+	arrangeSide();
+	focusFrame();
+	keepAddress("");
+	if (unanswered || cleared || allOf || ticks.size) ask();
+}
+function closeEntry() {
+	if (!openEntry) return;
+	if (history.state?.summaryEntry) history.back(); // and popstate does the rest
+	else forgetEntry();
+}
+addEventListener("popstate", () => {
+	if (!summarySide()) return;
+	// Chrome takes the focus out of the frame now and gives it back a moment later, but not always.
+	if (document.activeElement?.matches("iframe")) setTimeout(() => {
+		if (document.activeElement === document.body) focusFrame();
+	}, 100);
+	const path = pathOfAddress();
+	if (path === openEntry) keepAddress(path); // what is selected belongs to no step of the history
+	else if (!path) forgetEntry();
+	else {
+		chosen = { path, byUser: false };
+		ask();
+	}
+});
+document.addEventListener("keydown", (e) => {
+	if (e.key !== "Escape" || !e.target.closest("[data-summary-side]") || summarySide().matches(":modal")) return;
+	closeEntry();
+});
+document.addEventListener("cancel", (e) => { // Esc, or the button Back of a phone, in the dialog
+	if (e.target !== summarySide()) return;
+	e.preventDefault();
+	closeEntry();
+}, true);
+document.addEventListener("close", (e) => { // a browser does not wait for a second "cancel"
+	if (e.target === summarySide() && openEntry && panelCovers.matches && !e.target.open) closeEntry();
+}, true);
+if (summarySide()) {
+	panelCovers.addEventListener("change", arrangeSide);
+	({ entry: openEntry = "", selected: saidSelected } = summarySide().querySelector(".summary-side-in").dataset);
+	keepAddress(openEntry);
+	drawTicks(); // a browser keeps them over a reload
+	arrangeSide();
+}

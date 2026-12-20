@@ -34,7 +34,12 @@ type summarySite struct {
 // a sign-in does.
 func newSummarySite(t *testing.T, files ...string) *summarySite {
 	t.Helper()
-	s := &summarySite{nas: newNAS(t), exporter: summarytest.Start(t)}
+	return summarySiteOn(t, newNAS(t), files...)
+}
+
+func summarySiteOn(t *testing.T, n *nas, files ...string) *summarySite {
+	t.Helper()
+	s := &summarySite{nas: n, exporter: summarytest.Start(t)}
 	s.put(files...)
 	name, kind := "Work", collection.Archive
 	if _, err := s.app.CreateCollection(t.Context(), collection.Changes{Name: &name, Kind: &kind}, []collection.NewFolder{{Path: s.root + "/work", IncludeSubfolders: true}}); err != nil {
@@ -239,7 +244,7 @@ func TestAWindowThatAViewOpens(t *testing.T) {
 		t.Fatal("no window was opened")
 	}
 	p.run(`frames[0].postMessage({ type: "tapeshelf-summary-open", path: "work/a" }, "*")`)
-	p.waitUntil("the page is still there", chosenLine+`.startsWith("work/a")`)
+	p.waitUntil("the page is still there", openPath+` === "work/a"`)
 	for _, r := range s.requests.all("GET " + routes.CollectionSummaryEntry("work")) {
 		if path := r.Form.Get("path"); path != "work/a" {
 			t.Errorf("the page has listened to the window, and asked for %s", path)
@@ -250,7 +255,8 @@ func TestAWindowThatAViewOpens(t *testing.T) {
 // echoView is a view that says what the test tells it to.
 const echoView = `<!DOCTYPE html><title>Echo</title><link rel="icon" href="data:,"><script>onmessage = (e) => parent.postMessage(e.data, "*")</script>`
 
-const chosenLine = `document.querySelector(".summary-chosen").innerText.trim()`
+// openPath is the path in the panel beside the frame, or "" without one.
+const openPath = `(document.querySelector(".summary-path")?.textContent ?? "")`
 
 // What comes out of the frame is as little to be trusted as the view. The page shows a path
 // that the catalog has, and nothing that the message had.
@@ -262,19 +268,15 @@ func TestHostileMessagesOfAView(t *testing.T) {
 		summarytest.File{Name: "view/index.html", Content: echoView}))
 	s.ask()
 	p := s.open()
-	hint := value[string](p, chosenLine)
 
 	const kind = `type: "tapeshelf-summary-open"`
 	send := func(message string) { p.run(`frames[0].postMessage(` + message + `, "*")`) }
 	says := func(path string) {
 		t.Helper()
-		p.waitUntil("the line shows "+path, chosenLine+`.startsWith(`+fmt.Sprintf("%q", path)+`)`)
+		p.waitUntil("the panel shows "+path, openPath+` === `+fmt.Sprintf("%q", path))
 	}
 	send(`{` + kind + `, path: ` + fmt.Sprintf("%q", odd) + `}`)
 	says(odd)
-	if got := value[string](p, `document.querySelector(".summary-chosen a").getAttribute("href")`); got != routes.RestorePath(odd) {
-		t.Errorf("the link is %s", got)
-	}
 	asked := func() (paths []string) {
 		for _, r := range s.requests.all("GET " + routes.CollectionSummaryEntry("work")) {
 			paths = append(paths, r.Form.Get("path"))
@@ -291,7 +293,7 @@ func TestHostileMessagesOfAView(t *testing.T) {
 		script += `frames[0].postMessage(` + message + `, "*");`
 	}
 	p.run(script)
-	p.waitUntil("the line shows the last one that was right", chosenLine+`.startsWith("work/a")`)
+	p.waitUntil("the panel shows the last one that was right", openPath+` === "work/a"`)
 	// Nor is one from another window, even if it is right and comes later.
 	p.run(`(async () => {
 		const next = () => new Promise((done) => addEventListener("message", done, { once: true }));
@@ -313,16 +315,22 @@ func TestHostileMessagesOfAView(t *testing.T) {
 	if got, want := asked(), []string{odd, "work/a", "work/a", odd}; !slices.Equal(got, want) {
 		t.Errorf("the server was asked for %.200q, want %q", got, want)
 	}
-	if got := value[string](p, `[window.hit, document.querySelectorAll(".summary-chosen *").length, document.querySelector(".summary-chosen a").textContent].join()`); got != ",3,Find and restore <b>Odd</b>" {
-		t.Errorf("the line is %s", got)
+	if got := value[string](p, `[window.hit, document.querySelectorAll(".summary-panel b, .summary-panel img").length, document.querySelector("#summary-title").textContent].join()`); got != ",0,<b>Odd</b>" {
+		t.Errorf("the panel is %s", got)
 	}
 
-	// A path without an entry takes the line away, and none of it is shown.
+	// A path without an entry changes nothing, and none of it is shown.
+	answers := len(asked())
 	send(`{` + kind + `, path: "work/b"}`)
-	p.waitUntil("the line is empty", chosenLine+` === ""`)
-	if hint == "" {
-		t.Error("at first, the line has no hint")
+	for deadline := time.Now().Add(20 * time.Second); len(asked()) == answers; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the server was not asked")
+		}
 	}
+	if err := p.tab.Settle(); err != nil {
+		t.Fatal(err)
+	}
+	says(odd)
 	// Who never stops is asked about a few times, and the last word counts.
 	p.run(`for (let i = 0; i < 2000; i++) frames[0].postMessage({` + kind + `, path: i < 1999 ? "work/none" + i : "work/a"}, "*")`)
 	says("work/a")
@@ -345,7 +353,7 @@ func TestAnOpenSummaryIsReplaced(t *testing.T) {
 		t.Errorf("before the first answer, the page says %s", got)
 	}
 	p.click(`[hx-action$="/summary/update"]`)
-	p.waitUntil("the frame is there, and has spoken", `document.querySelector("iframe") && `+chosenLine+`.startsWith("work/a")`)
+	p.waitUntil("the frame is there, and has spoken", `document.querySelector("iframe") && `+openPath+` === "work/a"`)
 	address := value[string](p, `document.querySelector("iframe").src`)
 	p.run(`window.loads = 0; window.kept = document.querySelector("iframe"); kept.addEventListener("load", () => loads++)`)
 
@@ -354,14 +362,14 @@ func TestAnOpenSummaryIsReplaced(t *testing.T) {
 	p.waitUntil("the button is ready", `!document.querySelector('[hx-action$="/summary/update"][aria-busy]')`)
 	p.click(`[hx-action$="/summary/update"]`)
 	p.waitUntil("the page says what went wrong", `document.querySelector(".box--warn")?.innerText.includes("Try again")`)
-	p.waitUntil("the line is still there", chosenLine+`.startsWith("work/a")`)
+	p.waitUntil("the panel is still there", openPath+` === "work/a"`)
 	if got := value[string](p, `[loads, kept.isConnected, kept.src === "`+address+`"].join()`); got != "0,true,true" {
 		t.Errorf("after a failure, the frame is %s", got)
 	}
 
 	s.exporter.Sends(summarytest.Bundle(t, []string{`{"path":"work/a","title":"A"}`, `{"path":"work/b","title":"B"}`}, view("work/b")))
 	p.click(`[hx-action$="/summary/update"]`)
-	p.waitUntil("the next view has spoken", `!document.querySelector(".box--warn") && document.querySelector("iframe").src !== "`+address+`" && `+chosenLine+`.startsWith("work/b")`)
+	p.waitUntil("the next view has spoken", `!document.querySelector(".box--warn") && document.querySelector("iframe").src !== "`+address+`" && `+openPath+` === "work/b"`)
 	// What was loaded before gets nothing of the next one.
 	answer, err := http.Get(strings.Replace(address, "index.html", "data.js", 1))
 	if err != nil {
@@ -387,7 +395,7 @@ func TestTheExampleViewInTapeshelf(t *testing.T) {
 	p := s.open()
 	p.waitUntil("the frame is in sight", `frames.length === 1`)
 	clickInFrame(p, "#found button")
-	p.waitUntil("the line shows it", chosenLine+`.startsWith("work/a")`)
+	p.waitUntil("the panel shows it", openPath+` === "work/a"`)
 
 	// Without a view in the bundle, that of tapeshelf is in the frame. It needs no mouse.
 	s.exporter.Says(`{"path":"work/a","title":"Golden"}`, `{"path":"work/b","title":"Silver"}`)
@@ -399,7 +407,7 @@ func TestTheExampleViewInTapeshelf(t *testing.T) {
 	p.press("silver\r")
 	p.press("\t\t\t\t") // over Grid, List and Show all
 	p.press("\r")
-	p.waitUntil("the line shows the other one", chosenLine+`.startsWith("work/b")`)
+	p.waitUntil("the panel shows the other one", openPath+` === "work/b"`)
 }
 
 // Somebody opens the page while tapeshelf still makes the pictures. They appear by and by, and

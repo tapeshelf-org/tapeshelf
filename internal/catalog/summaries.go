@@ -706,6 +706,22 @@ func (c *Catalog) SummaryEntry(ctx context.Context, collection int64, path strin
 	return &e, err
 }
 
+// SummaryVersions returns the entries of a collection with a group, which are versions of one
+// thing, in no order.
+func (c *Catalog) SummaryVersions(ctx context.Context, collection int64, group string, limit int) ([]SummaryEntry, error) {
+	rows, err := c.store.Read().ListCurrentSummariesOfGroup(ctx, gen.ListCurrentSummariesOfGroupParams{Collection: collection, GroupKey: group, Count: int64(limit)})
+	if err != nil {
+		return nil, err
+	}
+	entries := make([]SummaryEntry, len(rows))
+	for i, r := range rows {
+		if entries[i], err = toSummaryEntry(r); err != nil {
+			return nil, err
+		}
+	}
+	return entries, nil
+}
+
 // PresentItem is an item with files on the NAS.
 type PresentItem struct {
 	Path    string

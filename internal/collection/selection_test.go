@@ -233,6 +233,16 @@ func TestAtPath(t *testing.T) {
 	want("g/w/new", "games g/w/new 0 version 1")
 	want(odd, "games "+odd+" 0 version 1")
 
+	// Several at once, where one that is not there takes nothing from the others.
+	entries, err := s.AtPaths(t.Context(), "games", []string{"g/b/z", "g/none", "/etc/passwd", "g/b"})
+	s.must(err)
+	if len(entries) != 4 || entries[0].File == nil || entries[0].Files != 1 || entries[1].File != nil || entries[1].Folder != nil || entries[2].Path != "" || entries[3].Folder == nil {
+		t.Errorf("the entries are %+v", entries)
+	}
+	if _, err := s.AtPaths(t.Context(), "none", nil); err == nil {
+		t.Error("a collection that does not exist has paths")
+	}
+
 	// The folder goes to another collection, whose tapes do not have it yet.
 	l.create("Docs", collection.Archive, "g/a")
 	l.record("games", nil, "g/a/x")
@@ -250,6 +260,39 @@ func TestAtPath(t *testing.T) {
 	for _, name := range []string{"", "/", s.storage, "g/b/none", "g/b/z/deeper", "../g/b/z", "/etc/passwd", "g/B/z", "none"} {
 		want(name, "The catalog has no such file or folder.")
 	}
+}
+
+// Every tape with something of an entry is named, also those that cannot be read any more.
+func TestHeld(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "g")
+	l.create("Games", collection.Archive, "g")
+	s := &shelf{l, l.tapes()}
+	s.found("g/a/x=four", "g/a/large=0123456789", "g/a/new=waits")
+	first, second, third := s.tape(1, 0, 1), s.tape(2, 1, 2), s.tape(3, 2, 1)
+	s.put(first, "g/a/x=four", "g/a/large=0123456789@0+6", "g/a/large=0123456789@6+2")
+	s.put(second, "g/a/x=four")
+	s.put(third, "g/a/large=0123456789@8+2")
+	want := func(when, path, want string) {
+		t.Helper()
+		e, err := s.AtPath(t.Context(), path)
+		s.must(err)
+		var all []string
+		for _, h := range e.Held() {
+			all = append(all, fmt.Sprintf("%s %d %t", h.Tape.ID, h.Bytes, h.Counts))
+		}
+		if got := strings.Join(all, ", "); got != want {
+			t.Errorf("%s, %s is on %s, want %s", when, path, got, want)
+		}
+	}
+	want("at first", "g/a/x", first+" 4 true, "+second+" 4 true")
+	want("at first", "g/a/large", first+" 8 true, "+third+" 2 true")
+	want("at first", "g/a/new", "")
+	want("at first", "g/a", first+" 12 true, "+third+" 2 true, "+second+" 4 true")
+	s.change(func(t *registry.Tx) error { return t.Lose(first) })
+	want("without the first", "g/a/x", second+" 4 true, "+first+" 4 false")
+	want("without the first", "g/a/large", third+" 2 true, "+first+" 8 false")
+	want("without the first", "g/a", third+" 2 true, "+second+" 4 true, "+first+" 12 false")
 }
 
 func TestSearchInAFolderAndOnATape(t *testing.T) {

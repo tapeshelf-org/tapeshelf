@@ -504,6 +504,60 @@ func (q *Queries) ListCurrentSummaries(ctx context.Context, arg ListCurrentSumma
 	return items, nil
 }
 
+const listCurrentSummariesOfGroup = `-- name: ListCurrentSummariesOfGroup :many
+SELECT id, collection_id, run, path, file_id, dir_id, kept, title, subtitle, year, description, picture, picture_sha256, tags, fields, links, group_key, edition FROM current_summaries WHERE collection_id = ?1 AND group_key = CAST(?2 AS TEXT) AND group_key <> '' LIMIT ?3
+`
+
+type ListCurrentSummariesOfGroupParams struct {
+	Collection int64
+	GroupKey   string
+	Count      int64
+}
+
+// The versions of one thing. The condition that looks needless lets SQLite use the index, which has
+// only entries with a group.
+func (q *Queries) ListCurrentSummariesOfGroup(ctx context.Context, arg ListCurrentSummariesOfGroupParams) ([]CurrentSummary, error) {
+	rows, err := q.db.QueryContext(ctx, listCurrentSummariesOfGroup, arg.Collection, arg.GroupKey, arg.Count)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CurrentSummary
+	for rows.Next() {
+		var i CurrentSummary
+		if err := rows.Scan(
+			&i.ID,
+			&i.CollectionID,
+			&i.Run,
+			&i.Path,
+			&i.FileID,
+			&i.DirID,
+			&i.Kept,
+			&i.Title,
+			&i.Subtitle,
+			&i.Year,
+			&i.Description,
+			&i.Picture,
+			&i.PictureSha256,
+			&i.Tags,
+			&i.Fields,
+			&i.Links,
+			&i.GroupKey,
+			&i.Edition,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDirsOddlyNamed = `-- name: ListDirsOddlyNamed :many
 SELECT name FROM dirs WHERE parent_id = ?1 AND name GLOB '*[^ -~]*' LIMIT ?2
 `

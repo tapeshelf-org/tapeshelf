@@ -126,28 +126,26 @@ templ Grid(vm GridVM) {
 
 // Selection is what is selected, and the way to the page Restore with it.
 templ Selection(collection string) {
-	<section id="photos-selection" class="photos-selection" aria-label={ copy.PhotosSelection } data-photogrid-selection hx-morph-skip>
-		@ui.Box(ui.BoxProps{Kind: ui.BoxStrong}) {
-			<div class="heading">
-				<div class="heading-text">
-					<h2 data-photogrid-count>{ copy.PhotosNoSelection }</h2>
-					<span class="caption" data-photogrid-bytes></span>
-				</div>
-				<div data-photogrid-some hidden>
-					<button type="button" class="btn btn--32" data-photogrid-clear>{ copy.PhotosClear }</button>
-				</div>
+	@ui.SelectionBox(ui.SelectionProps{ID: "photos-selection", Label: copy.PhotosSelection, Attributes: templ.Attributes{"data-photogrid-selection": true}, Script: true}) {
+		<div class="heading">
+			<div class="heading-text">
+				<h2 data-photogrid-count>{ copy.PhotosNoSelection }</h2>
+				<span class="caption" data-photogrid-bytes></span>
 			</div>
-			<dl class="kv" data-photogrid-facts hidden></dl>
-			<p class="caption" data-photogrid-rest hidden></p>
-			<form action={ templ.SafeURL(routes.Restore()) } data-photogrid-restore hidden>
-				<input type="hidden" name="collection" value={ collection }/>
-				@ui.Btn(ui.BtnProps{Label: copy.PhotosRestore, Kind: ui.BtnPrimary, Size: ui.Size44, Submit: true})
-			</form>
-			<p class="hint" data-photogrid-none>{ copy.PhotosSelectHow }</p>
-			<p class="hint" data-photogrid-some hidden>{ copy.PhotosRestoreOrder }</p>
-			<p class="visually-hidden" role="status" data-photogrid-status></p>
-		}
-	</section>
+			<div data-photogrid-some hidden>
+				<button type="button" class="btn btn--32" data-photogrid-clear>{ copy.PhotosClear }</button>
+			</div>
+		</div>
+		<dl class="kv" data-photogrid-facts hidden></dl>
+		<p class="caption" data-photogrid-rest hidden></p>
+		<form action={ templ.SafeURL(routes.Restore()) } data-photogrid-restore hidden>
+			<input type="hidden" name="collection" value={ collection }/>
+			@ui.Btn(ui.BtnProps{Label: copy.PhotosRestore, Kind: ui.BtnPrimary, Size: ui.Size44, Submit: true})
+		</form>
+		<p class="hint" data-photogrid-none>{ copy.PhotosSelectHow }</p>
+		<p class="hint" data-photogrid-some hidden>{ copy.PhotosRestoreOrder }</p>
+		<p class="visually-hidden" role="status" data-photogrid-status></p>
+	}
 }
 
 // Previews is the box about the previews of the collection. The buttons that load some are in

@@ -197,11 +197,23 @@ type EntryPicture struct {
 // JPEG returns the picture of an entry, or nil if there is none, also because nobody has made
 // it yet.
 func (e *Entries) JPEG(ctx context.Context, collection int64, hash catalog.SHA256) ([]byte, error) {
-	content, err := e.Store.Read().GetEntryPicture(ctx, previews.GetEntryPictureParams{CollectionID: collection, Sha256: hash[:]})
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
+	content, _, err := e.Picture(ctx, collection, hash)
 	return content, err
+}
+
+// Picture is JPEG with the tag of the picture, as Tags has it.
+func (e *Entries) Picture(ctx context.Context, collection int64, hash catalog.SHA256) (content []byte, tag string, err error) {
+	r, err := e.Store.Read().GetEntryPicture(ctx, previews.GetEntryPictureParams{CollectionID: collection, Sha256: hash[:]})
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, "", nil
+	}
+	return r.Jpeg, entryTag(hash, r.Version), err
+}
+
+// entryTag is another one for another picture, also if tapeshelf has made it again in another
+// way from what the exporter has sent.
+func entryTag(hash catalog.SHA256, version int64) string {
+	return fmt.Sprintf("%x-%d", hash[:6], version)
 }
 
 // List returns at most limit pictures of a collection that come after a hash, or the first
@@ -222,6 +234,20 @@ func (e *Entries) List(ctx context.Context, collection int64, after catalog.SHA2
 // Have returns which of some pictures of a collection are there, with the size of each JPEG.
 func (e *Entries) Have(ctx context.Context, collection int64, hashes []catalog.SHA256) (map[catalog.SHA256]int64, error) {
 	have := make(map[catalog.SHA256]int64, len(hashes))
+	err := e.each(ctx, collection, hashes, func(hash catalog.SHA256, r previews.ListEntryPicturesOfRow) { have[hash] = r.Bytes })
+	return have, err
+}
+
+// Tags returns which of some pictures of a collection are there, with a tag for each. Another
+// picture has another one, so a browser can keep what has the same.
+func (e *Entries) Tags(ctx context.Context, collection int64, hashes []catalog.SHA256) (map[catalog.SHA256]string, error) {
+	tags := make(map[catalog.SHA256]string, len(hashes))
+	err := e.each(ctx, collection, hashes, func(hash catalog.SHA256, r previews.ListEntryPicturesOfRow) { tags[hash] = entryTag(hash, r.Version) })
+	return tags, err
+}
+
+// each calls found for those of some pictures that are there.
+func (e *Entries) each(ctx context.Context, collection int64, hashes []catalog.SHA256, found func(catalog.SHA256, previews.ListEntryPicturesOfRow)) error {
 	for part := range slices.Chunk(hashes, pageSize) {
 		list := make([][]byte, len(part))
 		for i := range part {
@@ -229,13 +255,13 @@ func (e *Entries) Have(ctx context.Context, collection int64, hashes []catalog.S
 		}
 		rows, err := e.Store.Read().ListEntryPicturesOf(ctx, previews.ListEntryPicturesOfParams{Collection: collection, Hashes: list})
 		if err != nil {
-			return nil, err
+			return err
 		}
 		for _, r := range rows {
-			have[catalog.SHA256(r.Sha256)] = r.Bytes
+			found(catalog.SHA256(r.Sha256), r)
 		}
 	}
-	return have, nil
+	return nil
 }
 
 // Usage returns how many pictures of a collection are there, and how many bytes they have.

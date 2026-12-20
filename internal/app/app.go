@@ -16,6 +16,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/rebuilding"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/restoring"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/idempotency"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
@@ -57,6 +58,7 @@ type App struct {
 	store       *store.Store
 	blank       *blanktape.Finder  // nil without UseBlankTapes
 	copies      *copying.Kind      // nil without UseCopies
+	restores    *restoring.Kind    // nil without UseRestores
 	recovery    *recovery.Recovery // nil without UseRecovery
 	rebuilds    *rebuilding.Kind   // nil without UseRebuilds
 	ejector     *ejecting.Ejector  // nil without UseEjector

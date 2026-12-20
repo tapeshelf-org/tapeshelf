@@ -309,7 +309,7 @@ func TestWithoutGroupsNothingIsStacked(t *testing.T) {
 	}
 }
 
-// The page around the view shows the entry, but only the view knows the other versions of it.
+// The page around the view shows the entry with its versions, so a stack is only marked.
 func TestAStackWithAPanel(t *testing.T) {
 	t.Parallel()
 	h := games()
@@ -317,12 +317,11 @@ func TestAStackWithAPanel(t *testing.T) {
 	p := open(t, fileURL(ownView(t, h, versions(), nil)))
 	p.run(`window.messages = []; onmessage = (e) => messages.push(e.data.path)`)
 	p.click("#as-grid")
-	p.run(stackOf("Der Pair") + `.click()`)
-	p.run(`document.querySelectorAll(".version")[1].click()`)
-	p.waitUntil("both messages came", `messages.join() === "games/pair c.zip,games/pair a.zip"`)
-	if got := value[string](p, `[document.querySelector("#entry").hidden, document.querySelectorAll(".version").length, document.querySelector(".entry-details").hidden].join()`); got != "false,3,true" {
-		t.Errorf("the stack is %s", got)
+	for _, c := range [][2]string{{"Der Pair", "games/pair c.zip"}, {"Solo 01", "games/solo 01.zip"}} {
+		p.run(stackOf(c[0]) + `.click()`)
+		p.waitUntil("the message came", `messages.at(-1) === "`+c[1]+`"`)
+		if got := value[string](p, `[document.querySelector("#entry").hidden, document.querySelectorAll(".version").length, [...document.querySelectorAll("#entries [aria-current]")].map((e) => e.textContent.includes("`+c[0]+`"))].join()`); got != "true,0,true" {
+			t.Errorf("%s: %s", c[0], got)
+		}
 	}
-	p.run(stackOf("Solo 01") + `.click()`)
-	p.waitUntil("an entry without versions needs nothing", `document.querySelector("#entry").hidden && messages.at(-1) === "games/solo 01.zip"`)
 }

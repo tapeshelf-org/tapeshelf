@@ -6,7 +6,6 @@ import (
 	"io"
 	"strings"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
@@ -104,11 +103,6 @@ func (a *App) SummaryFile(ctx context.Context, id, key, name string) (*SummaryFi
 	}
 	content, err := v.File(name)
 	return &SummaryFile{Content: content}, err
-}
-
-// SummaryEntry returns the entry for a path as a view tells it, or nil. It can be any text.
-func (a *App) SummaryEntry(ctx context.Context, id, path string) (*catalog.SummaryEntry, error) {
-	return a.summaries.Entry(ctx, id, path)
 }
 
 // exporterChanged follows a change of the exporter of a collection: in what is stored, and in

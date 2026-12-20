@@ -547,10 +547,7 @@
 		const item = shown[place];
 		tell(item.versions[0]);
 		made.forEach(mark);
-		if (data.panel === true && item.versions.length === 1) { // the page around this one shows it
-			if (!$("entry").hidden) { hide(); layout(place); }
-			return;
-		}
+		if (data.panel === true) return; // the page around this one shows it, with its versions
 		show(item);
 		layout(place);
 		$("entry-title").focus({ preventScroll: true });
@@ -584,7 +581,7 @@
 		empty(to);
 		add(to, "div", "entry-head");
 		add(to, "div", "versions").hidden = true;
-		add(to, "div", "entry-details").hidden = data.panel === true;
+		add(to, "div", "entry-details");
 		showOne(entries[opened], item.versions.length === 1);
 		showVersions(item);
 		to.hidden = false;

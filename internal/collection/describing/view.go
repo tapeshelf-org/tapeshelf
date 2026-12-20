@@ -173,7 +173,9 @@ func (v *View) WriteData(ctx context.Context, w io.Writer, tapes map[int64]summa
 		return err
 	}
 	tapes = v.names(tapes)
-	err = summary.WriteViewData(w, v.header(), func(yield func(summary.ViewEntry, error) bool) {
+	h := v.header()
+	h.Panel = true // the page Summary shows a chosen entry itself, and nobody else does
+	err = summary.WriteViewData(w, h, func(yield func(summary.ViewEntry, error) bool) {
 		for after := ""; ; {
 			some, err := v.entries(ctx, after, viewedAtOnce)
 			if err != nil {
@@ -375,11 +377,44 @@ func (v *View) pictures(ctx context.Context, each func(catalog.TitledPicture)) e
 	}
 }
 
-// Entry returns the entry for a path of the collection as the catalog writes it, or nil.
-func (s *Service) Entry(ctx context.Context, id, path string) (*catalog.SummaryEntry, error) {
+// Entry returns the entry for a path of the collection as the catalog writes it, and the summary
+// that it belongs to, or nil for both.
+func (s *Service) Entry(ctx context.Context, id, path string) (*catalog.SummaryEntry, *catalog.Summary, error) {
+	c, last, err := s.summarized(ctx, id)
+	if last == nil || err != nil {
+		return nil, nil, err
+	}
+	e, err := s.Catalog.SummaryEntry(ctx, c.Row, path)
+	if e == nil || err != nil {
+		return nil, nil, err
+	}
+	return e, last, nil
+}
+
+// Versions returns the entries of a collection with a group, in no order.
+func (s *Service) Versions(ctx context.Context, id, group string, limit int) ([]catalog.SummaryEntry, error) {
 	c, err := s.Collections.Described(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	return s.Catalog.SummaryEntry(ctx, c.Row, path)
+	return s.Catalog.SummaryVersions(ctx, c.Row, group, limit)
+}
+
+// PictureTags returns which of some pictures of a collection are there, with a tag for each
+// that is another one for another picture.
+func (s *Service) PictureTags(ctx context.Context, id string, hashes []catalog.SHA256) (map[catalog.SHA256]string, error) {
+	c, err := s.Collections.Described(ctx, id)
+	if err != nil || s.Pictures == nil {
+		return nil, err
+	}
+	return s.Pictures.Store.Tags(ctx, c.Row, hashes)
+}
+
+// Picture returns a small picture with its tag, or nil if it is not there.
+func (s *Service) Picture(ctx context.Context, id string, hash catalog.SHA256) (content []byte, tag string, err error) {
+	c, err := s.Collections.Described(ctx, id)
+	if err != nil || s.Pictures == nil {
+		return nil, "", err
+	}
+	return s.Pictures.Store.Picture(ctx, c.Row, hash)
 }

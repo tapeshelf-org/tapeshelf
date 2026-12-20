@@ -951,7 +951,7 @@ tapeshelf knows the names of files, but not what they are. A collection of the k
 - If the last question failed, the page says why, from when the summary is that it shows, and that writing to tape goes on. "Try again" takes the place of "Update now".
 - If the exporter was removed and some entries stay because a tape has their files, the page goes on showing them and says so. No link leads there any more, only the address. Without any entry, the page says what an exporter is.
 - The entries are in a frame: those that the exporter names and those that stay. The page in the frame is that of tapeshelf, or the one that the exporter has brought.
-- When somebody chooses an entry there, its path appears above the frame, with a link to Find and restore. The page shows only a path that the catalog has, whatever the frame says.
+- When somebody chooses an entry there, the panel of this entry opens beside the frame; see below.
 - An open page gets a new summary by itself. The frame starts again then, without the search that somebody had typed. It also does so once, when all small pictures are made. Until then, the pictures in sight appear by and by, and the search stays. A page that an exporter has brought may show them only at the end.
 
 **The summary of one tape.** A menu on the page Summary has the tapes of which the collection has an entry. With a tape chosen, the frame shows what the tape has: the same entries and pictures that the next write would put on it. The page works without a drive, asks no drive and makes no job.
@@ -969,7 +969,7 @@ tapeshelf knows the names of files, but not what they are. A collection of the k
 - **Versions are stacked.** An exporter can say which entries are versions of one thing, such as the files of one game for several regions. Then there is one tile for all of them, which looks like a stack of cards and says how many there are, and one row in the list. The line above says "1,594 games, 1,790 versions". An exporter that says nothing about versions gets a page without any of this.
   - A stack has the title and the picture of its first version: one with a picture, and of those the first by title and path. So it is the same each time, and the same on a tape with the same files.
   - The tile says on which tapes its versions are. If some are on none, it says how many: "2 not on tape yet".
-  - An opened stack has the list of its versions, with the edition or the name of the file, the title if it is another one, the year, the tapes, and whether it is not on tape yet or was deleted from the NAS. The version chosen there shows its details as any entry, and the line above the frame has its path.
+  - An opened stack has the list of its versions, with the edition or the name of the file, the title if it is another one, the year, the tapes, and whether it is not on tape yet or was deleted from the NAS. On a tape, the list is in the frame; in tapeshelf, it is in the panel beside it.
   - The search and the menus for fields show a stack if one of its versions fits. Those that fit come first, also on the tile, and the others stay in the list, below "Other versions". The menu for the tapes shows only the versions on the chosen tape. The line above counts both: "312 of 1,594 games, 340 of 1,790 versions".
   - "Stack versions" can be switched off. Then each version is a tile of its own and says which edition it is. It is on again the next time.
 - There is a menu for each field that the exporter has marked as a filter, and one for the tapes if there is more than one.
@@ -977,6 +977,38 @@ tapeshelf knows the names of files, but not what they are. A collection of the k
 - An entry shows everything that the exporter has said, its path, and the tapes that have any version of the file or something from the folder. Tapes that are lost, replaced, retired or destroyed are not named. For a folder that was moved, the tapes of one of its files are enough.
 - "Not on tape yet" and "deleted from NAS" are as they were when the page was opened.
 - Everything works with the keyboard: the arrows, Home and End go through the entries, Enter opens one, and Escape closes it and goes back to where it was. In the list of versions, the arrows, Home and End go through them, and Enter chooses one.
+
+**The panel of an entry** stands beside the frame when somebody has chosen an entry there. tapeshelf makes it from the catalog, so it is the same for every view. The view only says which path was chosen, and a path without an entry changes nothing.
+
+- **Nothing is there twice.** The frame keeps the search, the filters and the entries, and marks the chosen one. The panel has everything else: the picture, the title, the versions, the tapes, the path with a link to Files, the description, the tags, the fields and the links. Without a chosen entry, the frame has the whole width. A page on a tape shows the entry itself, because there is nobody else who could. So does a page of an exporter that does not look whether there is a panel.
+- **The tapes stand above the description**, each with its volume, its copy and its place. If there are several, the panel says which one a restore asks for. It asks the code that plans the restore, so both always say the same; see "Finding and restoring files".
+- **"Restore"** leads to Find and restore with this entry selected, and nothing else. There the plan and the last button are. It stands out only if the files are gone from the NAS.
+- **Versions** are a list with the edition, the name of the file, the tape and the year. The chosen one is marked. A click on another one shows it, and the button says "Restore this version". The order is that of the editions, because tapeshelf does not know what somebody has typed in the frame; the one that the search found is the one that is shown. If one tape is chosen above the frame, the versions that it does not have come last, below "Not on T007". Of more than 200 versions, the first 200 are in the list.
+- The address has the open entry, so a reload and a link keep it. Closing the panel, or Back, does not load the frame again, and its search and its place stay. Choosing one entry after another is one step for the button Back, which closes the panel.
+- The panel follows what happens: a tape that is lost, moved or put into the drive, and a new summary. If that does not have the entry any more, the panel closes.
+
+| The entry is | The panel says | Restore |
+| --- | --- | --- |
+| on one tape | the tape and its place, or "in the drive" | yes |
+| on several copies | all of them, and "A restore asks for T001." | yes |
+| on a lost tape and on a copy that is fine | the copy first, then "lost, last seen at Home", and which one a restore asks for | yes |
+| only on tapes that are lost or cannot be used | the tapes and what is wrong with them, and that a lost one can be marked as found | no |
+| on no tape yet | that it is only on the NAS, and for which tape it is queued | no |
+| on tape under another path | that its files are on tape, but were written under another path | no |
+| deleted from the NAS | "deleted from NAS", and that the entry stays because a tape has the files | yes, and it stands out |
+| a folder with parts on several tapes | each tape with the size of its part, and the order in which a restore asks for them | yes |
+
+- Of a folder, the sizes are an estimate, as on Find and restore. If the NAS has files in it that no tape has yet, the panel says how many.
+- In a window narrower than 1,100 px, the panel covers the page. "← Retro Games", Back and Escape close it, and the frame is as it was. A view can open it there only right after a click or a key of the user.
+- With the keyboard, Enter chooses an entry in the frame. The focus stays in the frame, so that the arrows go on, and a screen reader says the title and the tape. The panel is next after the frame. Escape in the panel closes it and goes back to the frame. Where the panel covers the page, it gets the focus.
+
+**Several entries at once.** Each version in the panel has a tick, and an entry without versions has "Select" beside "Restore". "Select all" takes all versions in the list that can be restored. What is on no tape that can be read has no tick.
+
+- What is selected is in a box above the panel, the one of the page Photos: "3 selected", the size, the tapes in the order in which a restore asks for them, "Clear", and "Restore", which leads to Find and restore with all of it. In a narrow window the box is at the lower edge, also while the panel covers the page.
+- It stays while somebody opens other entries, searches or scrolls in the frame, closes the panel or chooses another tape above the frame. It is in the address, so a reload, the way to Find and restore and back, and a link keep it too. The button Back closes the panel, and never takes a tick away.
+- An entry is selected as its file or its folder, as Find and restore does it. So it stays selected if a new summary does not have the entry any more. A file that the catalog does not have any more is dropped. If the last tape of one is lost, it stays, and the box says that it cannot be restored now.
+- The limits are those of Find and restore, because a proxy refuses an address that is too long: 100 folders and older versions of files, fewer if their paths are long, and 5,000 files in their current version. If a tick or "Select all" would be too much, nothing is added and the box says so.
+- If the server cannot take a tick, it goes back, and the page says why.
 
 **The frame can do nothing but show itself**, because the page in it can be a program of somebody else. It has no access to tapeshelf, to its sign-in or to the page around it, and cannot load anything from another server. Only a click of a person opens a link, in a new tab. What the browser does not prevent is in `docs/exporters.md`, "Running an exporter".
 
@@ -1002,7 +1034,7 @@ tapeshelf knows the names of files, but not what they are. A collection of the k
 
 ### Planned: from a summary to a restore
 
-None of this is built yet. The mockups are `CollectionSummaryPanel.html`, `SummaryPanelStates.html`, `RestoreSummaries.html` and `SummaryPhone.html` in `design/screens/`. The case that decides is: "I want to play this game again, and it is only on tape."
+The panel of an entry and the selection of several exist; see above. The rest is not built yet. The mockups are `RestoreSummaries.html`, `SummaryPanelStates.html` and `SummaryPhone.html` in `design/screens/`. The case that decides is: "I want to play this game again, and it is only on tape."
 
 **The shortest way is Find and restore:** type a part of the title, tick the game, press "Restore · add to queue". The tape and its place stand there before the last step.
 
@@ -1018,35 +1050,14 @@ None of this is built yet. The mockups are `CollectionSummaryPanel.html`, `Summa
 - An entry without a picture has the first letter of its title in its place. If none of the six has a picture, there is no place for one.
 - Without an entry that fits, there is no strip. If only the strip has something, the list below still says that no file matches. The strip does not wait for the files, which can take longer.
 
-**The panel of an entry** stands beside the frame on the page Summary when somebody has chosen an entry there. tapeshelf makes it from the catalog, so it is the same for every view, and the view only says which path was chosen.
-
-- **Nothing is there twice.** The frame keeps the search, the filters and the entries, and marks the chosen one. The panel has everything else: the picture, the title, the versions, the tapes, the path with a link to Files, the description, the tags, the fields and the links. The line with the path above the frame is gone. A page on a tape stays as it is and shows the entry itself, because there is nobody else who could.
-- **The tapes stand above the description**, each with its volume, its copy and its place. If there are several, the panel says which one a restore asks for, by the rules of "Finding and restoring files".
-- **"Restore"** leads to Find and restore with this entry selected, and nothing else. There the plan and the last button are. It stands out only if the files are gone from the NAS.
-- **Versions** are a list with the edition, the name of the file, the tape and the year. The chosen one is marked. A click on another one shows it, and the button says "Restore this version". The order is that of the editions, because tapeshelf does not know what somebody has typed in the frame; the one that the search found is the one that is shown. If one tape is chosen above the frame, the versions that it does not have come last, below "Not on T007".
-- **Several at once:** each version has a tick, and an entry without versions has "Select" beside "Restore". "Select all" takes all versions that can be restored. What is ticked stays while somebody opens other entries or another tape. It is in a box above the panel, the one of the page Photos: "3 selected", the size, the tapes, "Clear", and "Restore", which leads to Find and restore with all of it. The limit is that of Find and restore.
-- The address has the open entry and the selection, so a reload, Back and a link keep them. Closing the panel, or Back, does not load the frame again. If a new summary does not have the entry any more, the panel closes. What is ticked stays, because it is files.
-
-| The entry is | The panel says | Restore |
-| --- | --- | --- |
-| on one tape | the tape and its place, or "in the drive" | yes |
-| on several copies | all of them, and "A restore asks for T001." | yes |
-| on a lost tape and on a copy that is fine | the copy first, then "lost, last seen at Home", and which one a restore asks for | yes |
-| only on tapes that are lost or cannot be used | the tapes and what is wrong with them, and that a lost one can be marked as found | no |
-| on no tape yet | that it is only on the NAS, and for which tape it is queued | no |
-| deleted from the NAS | "deleted from NAS", and that the entry stays because a tape has the files | yes, and it stands out |
-| a folder with parts on several tapes | each tape with the size of its part, and the order in which a restore asks for them | yes |
-
 **On a phone** and in other narrow windows
 
-- The panel covers the page. "← Retro Games" and Back close it, and the frame is as it was.
-- What is selected is in a box at the lower edge of the window, as on the page Photos, with the tape, its place and "Restore". On Find and restore this button leads down to the plan. Nobody has to scroll past the files.
+- On Find and restore, what is selected is in a box at the lower edge of the window, as on the pages Photos and Summary, with the tape, its place and "Restore". This button leads down to the plan. Nobody has to scroll past the files.
 - Find and restore leaves out its introduction and puts its two menus side by side, so that the first hit is in sight. Results come while somebody types, so the button "Search" is there only without scripts.
 
 **With the keyboard**
 
 - In Find and restore, Tab goes from the search to the cards, and Space ticks. After the strip comes the link "Go to the restore", which is in sight only while it has the focus and jumps over the files.
-- In the Summary, Enter chooses an entry. The focus stays in the frame, so that the arrows go on, and a screen reader says the title and the tape. The panel is next after the frame. Escape in the panel closes it and goes back to the frame. Where the panel covers the page, it gets the focus.
 
 ## Labels
 

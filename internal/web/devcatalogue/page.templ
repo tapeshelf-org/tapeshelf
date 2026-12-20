@@ -240,7 +240,11 @@ templ boxes() {
 				}
 			</div>
 		}
+	} @entry("SelectionBox", "what is selected for a restore; in a narrow window it is at the lower edge") {
+	@ui.SelectionBox(ui.SelectionProps{Label: "Selection", Some: false, Script: true, Attributes: templ.Attributes{"data-example": true}}) {
+		<h2>3 selected</h2>
 	}
+}
 	@entry("H2 and H2Large", "the heading of a box, with an explanation and something at the end of the line") {
 		@ui.Box(ui.BoxProps{}) {
 			@ui.H2("H2", "in the order you planned · dashed volumes have no tape yet") {

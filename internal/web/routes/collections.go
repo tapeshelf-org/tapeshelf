@@ -74,13 +74,26 @@ func CollectionSummaryOfTape(id, tape string) string {
 	return with(CollectionSummary(id), "tape", tape)
 }
 
+// CollectionSummaryEntryOpen is that page with the panel of an entry, also of a tape if it is not
+// "". path is that of the entry in the summary.
+func CollectionSummaryEntryOpen(id, tape, path string) string {
+	return with(CollectionSummary(id), "tape", tape, "entry", path)
+}
+
 // CollectionSummaryView is the page in the frame there. key is that of an app.SummaryView.
 func CollectionSummaryView(id, key string) string {
 	return CollectionSummary(id) + "/view/" + url.PathEscape(key) + "/index.html"
 }
 
-// CollectionSummaryEntry says where the files of an entry are that was chosen in the frame.
+// CollectionSummaryEntry is the panel of an entry that was chosen in the frame.
 func CollectionSummaryEntry(id string) string { return CollectionSummary(id) + "/entry" }
+
+// SummaryPicture is the picture of an entry. hash is that of what the exporter has sent, in
+// hexadecimal digits, and tag is another one for another picture, so that a browser can keep each
+// address for ever.
+func SummaryPicture(id, hash, tag string) string {
+	return with(CollectionSummary(id)+"/pictures/"+url.PathEscape(hash), "v", tag)
+}
 
 // CollectionSummaryUpdate asks the exporter of a collection now.
 func CollectionSummaryUpdate(id string) string { return collection(id) + "/summary/update" }

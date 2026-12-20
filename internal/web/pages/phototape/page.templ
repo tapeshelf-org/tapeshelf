@@ -81,25 +81,23 @@ templ Page(vm PageVM) {
 						@templ.JSONScript("photos-data", vm.Data)
 					</div>
 					<aside class="photos-side">
-						<section class="photos-selection" aria-label={ copy.PhotosSelection } data-photogrid-selection>
-							@ui.Box(ui.BoxProps{Kind: ui.BoxStrong}) {
-								<div class="heading">
-									<div class="heading-text">
-										<h2 data-photogrid-count>{ copy.PhotosNoSelection }</h2>
-										<span class="caption" data-photogrid-bytes></span>
-									</div>
-									<div data-photogrid-some hidden>
-										<button type="button" class="btn btn--32" data-photogrid-clear>{ copy.PhotosClear }</button>
-									</div>
+						@ui.SelectionBox(ui.SelectionProps{Label: copy.PhotosSelection, Attributes: templ.Attributes{"data-photogrid-selection": true}}) {
+							<div class="heading">
+								<div class="heading-text">
+									<h2 data-photogrid-count>{ copy.PhotosNoSelection }</h2>
+									<span class="caption" data-photogrid-bytes></span>
 								</div>
-								<div class="phototape-places" data-photogrid-some hidden>
-									<h3>{ copy.PhotoTapeSelected }</h3>
-									<ul id="places"></ul>
+								<div data-photogrid-some hidden>
+									<button type="button" class="btn btn--32" data-photogrid-clear>{ copy.PhotosClear }</button>
 								</div>
-								<p class="hint" data-photogrid-none>{ copy.PhotoTapeSelectHow }</p>
-								<p class="visually-hidden" role="status" data-photogrid-status></p>
-							}
-						</section>
+							</div>
+							<div class="phototape-places" data-photogrid-some hidden>
+								<h3>{ copy.PhotoTapeSelected }</h3>
+								<ul id="places"></ul>
+							</div>
+							<p class="hint" data-photogrid-none>{ copy.PhotoTapeSelectHow }</p>
+							<p class="visually-hidden" role="status" data-photogrid-status></p>
+						}
 					</aside>
 				</div>
 			</main>

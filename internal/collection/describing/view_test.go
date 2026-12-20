@@ -33,6 +33,7 @@ func (r *rig) view() *describing.View {
 type viewData struct {
 	Collection summary.Named
 	Tape       *summary.Named
+	Panel      bool
 	Entries    []struct {
 		Path    string
 		Picture *summary.ViewPicture
@@ -47,6 +48,9 @@ func (r *rig) dataOf(v *describing.View, tapes map[int64]summary.Named) (d viewD
 	var out bytes.Buffer
 	r.must(v.WriteData(r.t.Context(), &out, tapes))
 	r.must(json.Unmarshal([]byte(strings.TrimSuffix(strings.TrimPrefix(out.String(), "tapeshelfSummary("), ")\n")), &d))
+	if !d.Panel {
+		r.t.Error("the view shows the entries itself, and so does the page around it")
+	}
 	return d
 }
 
@@ -290,14 +294,28 @@ func TestTheEntryOfAPath(t *testing.T) {
 		r.exporter.Says(entry("A", "films/a"))
 		r.write()
 		for path, want := range map[string]string{"films/a": "A", "films/b": "", "": "", "films": "", "/films/a": "", "films/A": "", "films/a'--": "", "films/%": ""} {
-			e, err := r.Entry(t.Context(), "films", path)
-			if err != nil || (e == nil) != (want == "") || e != nil && e.Title != want {
+			e, s, err := r.Entry(t.Context(), "films", path)
+			if err != nil || (e == nil) != (want == "") || (s == nil) != (e == nil) || e != nil && e.Title != want {
 				t.Errorf("%q is %+v, %v; want %q", path, e, err, want)
 			}
 		}
-		if _, err := r.Entry(t.Context(), "none", "films/a"); !missing(err) {
+		if _, _, err := r.Entry(t.Context(), "none", "films/a"); !missing(err) {
 			t.Errorf("for a collection that does not exist, the error is %v", err)
 		}
+		if _, err := r.Versions(t.Context(), "none", "a", 9); !missing(err) {
+			t.Errorf("for the versions there, the error is %v", err)
+		}
 
+		// The versions of one thing, and nothing for an entry that stands for itself.
+		r.exporter.Says(`{"path":"films/a","group":"x"}`, `{"path":"films/b","group":"x"}`)
+		r.write()
+		for group, want := range map[string]int{"x": 2, "y": 0, "": 0} {
+			if all, err := r.Versions(t.Context(), "films", group, 9); err != nil || len(all) != want {
+				t.Errorf("the group %q has %v, %v", group, all, err)
+			}
+		}
+		if all, err := r.Versions(t.Context(), "films", "x", 1); err != nil || len(all) != 1 {
+			t.Errorf("with a limit of 1: %v, %v", all, err)
+		}
 	})
 }

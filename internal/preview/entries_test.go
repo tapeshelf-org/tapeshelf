@@ -265,6 +265,10 @@ func TestEntries(t *testing.T) {
 	if err != nil || !maps.Equal(have, map[catalog.SHA256]int64{hash(1): 7}) {
 		t.Errorf("it has %v, %v", have, err)
 	}
+	tags, err := e.Tags(ctx, games, []catalog.SHA256{hash(1), hash(2), hash(3)})
+	if _, tag, err2 := e.Picture(ctx, games, hash(1)); err != nil || err2 != nil || len(tags) != 1 || len(tag) < 5 || tags[hash(1)] != tag {
+		t.Errorf("the tags are %v, and the one of the picture %q, %v, %v", tags, tag, err, err2)
+	}
 	jpeg := func(collection int64, n int) string {
 		t.Helper()
 		content, err := e.JPEG(ctx, collection, hash(n))

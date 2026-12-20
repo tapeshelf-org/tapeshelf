@@ -128,11 +128,16 @@ func (a *API) getPreview(r *http.Request) (*response, error) {
 	if err != nil {
 		return nil, err
 	}
+	return asPicture(r, picture)
+}
+
+// asPicture answers with a picture, or says that the client has it already.
+func asPicture(r *http.Request, picture app.PreviewImage) (*response, error) {
 	res := &response{Status: http.StatusOK, ContentType: "image/jpeg", Body: picture.Content}
 	if picture.Unchanged(r.Header.Values("If-None-Match")) {
 		res = &response{Status: http.StatusNotModified}
 	}
-	res.Header = map[string]string{"ETag": picture.ETag(), "X-Content-Type-Options": "nosniff", "Cache-Control": picture.CacheControl(query.Get("v"))}
+	res.Header = map[string]string{"ETag": picture.ETag(), "X-Content-Type-Options": "nosniff", "Cache-Control": picture.CacheControl(r.URL.Query().Get("v"))}
 	return res, nil
 }
 

@@ -311,7 +311,7 @@ Entries with the same `group` are versions of one thing. A view need not do anyt
 ### What a view has to do
 
 1. **Say what was chosen.** Whenever somebody chooses an entry, call `parent.postMessage({type: "tapeshelf-summary-open", path: "…"}, "*")` with the `path` of the entry, exactly as it is in the data. Of a stack, that is the version that is shown, and choosing another one is another message. Do it whatever `panel` is, and also if nobody listens. In a page that was opened from a file, `parent` is the page itself, and the message does nothing.
-2. **Look at `panel`.** If it is `false` or missing, show the chosen entry yourself, with its path and its tapes. If it is `true`, the page around the frame shows it, and the view only marks it. It is `false` today and always on a tape, but a later version of tapeshelf can set it to `true`.
+2. **Look at `panel`.** If it is `false` or missing, show the chosen entry yourself, with its path and its tapes. If it is `true`, the page around the frame shows it, and the view only marks it. It is `true` in tapeshelf, and always `false` on a tape. A view that shows the entry all the same still works, and then the entry is there twice.
 3. **Begin with a search if it gets one.** If the address of `index.html` ends in `#q=` and a text, encoded as `encodeURIComponent` does, begin with the search for that text. Other keys can follow after `&`; ignore them.
 4. **Show every text as text**, with `textContent` and never with `innerHTML`. The titles come from anywhere.
 5. **Say how the page is encoded**: begin `index.html` with `<!DOCTYPE html><meta charset="utf-8">`. The data is in UTF-8.

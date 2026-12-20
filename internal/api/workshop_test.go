@@ -30,6 +30,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/rebuilding"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/relay"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/restoring"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
@@ -200,6 +201,9 @@ func openWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, drive ...tape.Ge
 	w.app.UseEjector(ejector)
 	w.app.UseBlankTapes(blank)
 	w.app.UseCopies(copies)
+	w.app.UseRestores(restoring.New(restoring.Config{
+		Log: log, Store: w.store, Collections: collections, Catalog: catalog.New(w.store), Library: w.library, Drives: w.registry, Folders: folders, Settings: current.Get, StorageDir: w.storage,
+	}))
 	w.app.UseRebuilds(rebuilds)
 	w.app.UseStorage(folders, current.Get)
 	w.app.UseFlows(w.flows)

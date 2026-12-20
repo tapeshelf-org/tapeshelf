@@ -150,6 +150,7 @@ type rig struct {
 	mu      sync.Mutex
 	reached func(context.Context, string) error
 	hands   int
+	kind    *Kind
 	makes   tape.Generation // of the tapes that are made by hand, or 0 for LTO-5
 	*server
 }
@@ -283,6 +284,7 @@ func (r *rig) start(st *store.Store) {
 		return &fault.Error{Code: fault.Internal, Message: "internal: " + err.Error(), Cause: err}
 	}})
 	s.engine.Register(Name, kind)
+	r.kind = kind
 	r.server = s
 	scanned := make(chan struct{})
 	go func() { defer close(scanned); s.scanner.Run(ctx) }()

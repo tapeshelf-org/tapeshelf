@@ -1,0 +1,284 @@
+package summaries
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// Side is what stands beside the frame. It is in a place that app.js opens and closes, and that no
+// other part of the page replaces.
+templ Side(vm SideVM) {
+	<div
+		id={ vm.ID }
+		class="summary-side-in"
+		data-selected={ vm.Selected }
+		if vm.Panel != nil {
+			data-entry={ vm.Panel.Entry }
+			data-says={ vm.Panel.Says }
+		}
+	>
+		if vm.Panel != nil {
+			<div class="summary-back" data-summary-panel>
+				<button type="button" class="btn btn--44 summary-back-btn" data-summary-close>{ "← " + vm.Back }</button>
+			</div>
+		}
+		if vm.Picked != nil {
+			@Picked(*vm.Picked)
+		}
+		if vm.Panel != nil {
+			@Panel(*vm.Panel)
+		}
+	</div>
+}
+
+// Picked is the box with what is selected. The hidden fields of its form are the selection: app.js
+// takes them from there into the address of the page and into each question.
+templ Picked(vm PickedVM) {
+	@ui.SelectionBox(ui.SelectionProps{ID: "summary-selection", Label: copy.PhotosSelection, Some: true}) {
+		<div class="heading">
+			<div class="heading-text">
+				<h2 id="summary-selected">{ vm.Title }</h2>
+				<span class="caption">{ vm.Size }</span>
+			</div>
+			<button type="button" class="btn btn--32" data-summary-clear>{ copy.PhotosClear }</button>
+		</div>
+		for _, t := range vm.Tapes {
+			<p class="small soft">
+				<code class="summary-tape">{ t.Tape }</code>
+				{ t.Text }
+				if len(vm.Tapes) > 1 {
+					· { t.Size }
+				}
+			</p>
+		}
+		for _, note := range vm.Notes {
+			<p class="caption">{ note }</p>
+		}
+		if vm.Problem != "" {
+			<p class="error" role="alert">{ vm.Problem }</p>
+		}
+		<form action={ templ.SafeURL(routes.Restore()) } data-summary-selection>
+			for _, f := range vm.Fields {
+				<input type="hidden" name={ f[0] } value={ f[1] }/>
+			}
+			if vm.Ready {
+				@ui.Btn(ui.BtnProps{Label: copy.PhotosRestore, Kind: ui.BtnPrimary, Size: ui.Size44, Submit: true})
+			}
+		</form>
+	}
+}
+
+// Tick selects an entry. app.js sends it.
+templ Tick(vm TickVM) {
+	<input type="checkbox" id={ vm.ID } class="summary-tick" value={ vm.Value } aria-label={ vm.Label } checked?={ vm.Checked } autocomplete="off" data-summary-tick/>
+}
+
+// Panel is everything about the chosen entry.
+templ Panel(vm PanelVM) {
+	<section class="box box--strong summary-panel" aria-labelledby="summary-title" data-summary-panel>
+		<div class="summary-panel-head">
+			if vm.Picture != "" {
+				<img class="summary-cover" src={ vm.Picture } alt=""/>
+			} else {
+				<span class="summary-cover" aria-hidden="true">{ vm.Letter }</span>
+			}
+			<div class="grow stack stack--tight">
+				<h2 id="summary-title" tabindex="-1">{ vm.Title }</h2>
+				if vm.Sub != "" {
+					<p class="small soft">{ vm.Sub }</p>
+				}
+				if vm.State != "" && vm.Tone == "" {
+					<p class="hint">{ vm.State }</p>
+				} else if vm.State != "" {
+					@ui.PillSmall(vm.State, vm.Tone)
+				}
+			</div>
+			<button type="button" class="btn btn--bare summary-close" aria-label={ copy.SummaryPanelClose } data-summary-close>×</button>
+		</div>
+		if vm.Versions != "" {
+			@Versions(vm)
+		}
+		@OnTape(vm)
+		<div class="stack stack--tight small">
+			<code class="summary-path">{ vm.Path }</code>
+			<p class="muted">
+				{ vm.Size }
+				if vm.Size != "" && vm.FilesURL != "" {
+					·
+				}
+				if vm.FilesURL != "" {
+					<a href={ vm.FilesURL }>{ copy.SummaryShowInFiles }</a>
+				}
+			</p>
+		</div>
+		for _, note := range vm.Notes {
+			<p class="hint">{ note }</p>
+		}
+		if vm.Description != "" {
+			<p class="small summary-description">{ vm.Description }</p>
+		}
+		if len(vm.Tags) > 0 {
+			<ul class="summary-tags" role="list">
+				for _, tag := range vm.Tags {
+					<li>
+						@ui.PillSmall(tag, ui.Info)
+					</li>
+				}
+			</ul>
+		}
+		if len(vm.Fields)+len(vm.Links) > 0 {
+			@ui.KV() {
+				for _, f := range vm.Fields {
+					@ui.KVRow(f.Label) {
+						{ f.Text }
+					}
+				}
+				for _, l := range vm.Links {
+					@ui.KVRow(l.Label) {
+						<a href={ l.URL } target="_blank" rel="noopener noreferrer">{ l.Text }</a>
+					}
+				}
+			}
+		}
+	</section>
+}
+
+// Versions is the list of the versions of one thing.
+templ Versions(vm PanelVM) {
+	@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
+		<div class="summary-versions-head">
+			<h3 class="hint" id="summary-versions">{ vm.Versions }</h3>
+			if vm.All {
+				<button type="button" class="btn btn--32" data-summary-all={ vm.Entry }>{ copy.SummarySelectAll }</button>
+			}
+		</div>
+		<ul class="summary-versions" role="list" aria-labelledby="summary-versions">
+			for _, group := range vm.Groups {
+				if group.Heading != "" {
+					<li class="hint summary-versions-other">{ group.Heading }</li>
+				}
+				for _, v := range group.All {
+					@Version(v)
+				}
+			}
+		</ul>
+		if vm.MoreVersions != "" {
+			<p class="hint">{ vm.MoreVersions }</p>
+		}
+	}
+}
+
+// Version is one of them. Its link opens it in the panel.
+templ Version(vm VersionVM) {
+	<li id={ vm.ID } class="summary-version">
+		if vm.Tick.Value != "" {
+			@Tick(vm.Tick)
+		} else {
+			<span class="summary-tick"></span>
+		}
+		<a
+			class="summary-version-name"
+			href={ vm.URL }
+			data-summary-path={ vm.Entry }
+			if vm.Open {
+				aria-current="true"
+			}
+		>
+			if vm.Edition != "" {
+				<strong>{ vm.Edition }</strong>
+				<code class="caption">{ vm.File }</code>
+			} else {
+				<strong>{ vm.File }</strong>
+			}
+		</a>
+		<span class="summary-version-facts">
+			for _, tape := range vm.Tapes {
+				<code class="summary-tape">{ tape }</code>
+			}
+			if vm.State != "" && vm.Tone == "" {
+				<span class="hint">{ vm.State }</span>
+			} else if vm.State != "" {
+				@ui.PillSmall(vm.State, vm.Tone)
+			}
+			if vm.Year != "" {
+				<span class="hint">{ vm.Year }</span>
+			}
+		</span>
+	</li>
+}
+
+// OnTape says which tapes have the files, and leads to the restore.
+templ OnTape(vm PanelVM) {
+	@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
+		<h3>{ copy.SummaryPanelOnTape }</h3>
+		for _, t := range vm.Tapes {
+			<p class={ "small", templ.KV("soft", !t.Bad), templ.KV("text-bad", t.Bad) }>
+				<code class={ "summary-tape", templ.KV("summary-tape--bad", t.Bad) }>{ t.ID }</code>
+				{ t.Text }
+			</p>
+		}
+		if vm.Asks != "" {
+			<p class="hint">{ vm.Asks }</p>
+		}
+		if vm.Why != "" {
+			<p class="hint">
+				{ vm.Why }
+				for _, t := range vm.Lost {
+					{ copy.SummaryTurnsUp(t.Tape) }<a href={ t.URL }>{ copy.SummaryFound }</a>.
+				}
+			</p>
+		}
+		if vm.Wait != "" {
+			<p class="small soft">{ vm.Wait }</p>
+		}
+		if vm.Restore != nil {
+			<div class="row">
+				@ui.Btn(*vm.Restore)
+				if vm.Tick.Value != "" {
+					<label class="summary-select">
+						@Tick(vm.Tick)
+						{ copy.SummarySelect }
+					</label>
+				}
+			</div>
+		}
+	}
+}
+
+// SidePlace is where Side stands. app.js makes it a dialog in a narrow window, where it covers the
+// page, and only a part of the page in a wide one. Its content changes without the rest of the
+// page, and the rest without it.
+templ SidePlace(vm PageVM) {
+	<dialog
+		id="summary-side"
+		class="summary-side"
+		data-summary-side
+		open?={ vm.Side.Name != "" }
+		if vm.Side.Name != "" {
+			aria-labelledby={ vm.Side.Name }
+		}
+		hx-morph-skip
+	>
+		@ui.ActionError(vm.Side.ID, "")
+		@Side(vm.Side)
+		<p class="visually-hidden" role="status" data-summary-selected></p>
+	</dialog>
+	<p class="visually-hidden" role="status" data-summary-status></p>
+}
+
+// AskForChosen asks for the panel. app.js fills in the path that the frame has told, and the one
+// that is open, and adds what is selected and what somebody has done with that.
+templ AskForChosen(vm PageVM) {
+	<form id="summary-ask" data-summary-chosen hx-get={ vm.EntryURL } hx-target={ "#" + vm.Side.ID } hx-swap="outerMorph" hx-trigger="chosen" hx-sync="this:replace" hidden>
+		<input type="hidden" name="path"/>
+		<input type="hidden" name="open"/>
+		<input type="hidden" name="tape" value={ vm.Tape }/>
+		<div data-summary-more></div>
+	</form>
+}
+
+// Changed is empty. It only arrives when something has changed; see changedID.
+templ Changed() {
+	<div id={ changedID } hidden></div>
+}

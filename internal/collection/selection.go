@@ -210,6 +210,31 @@ func (c *Collections) AtPath(ctx context.Context, name string) (entry SelectedEn
 	return entry, err
 }
 
+// AtPaths returns what a restore gets for some paths of a collection, as AtPath does. They are
+// below the storage folder. The entry for a path that the collection does not have is empty.
+func (c *Collections) AtPaths(ctx context.Context, id string, paths []string) (entries []SelectedEntry, err error) {
+	err = c.viewFiles(ctx, func(v files) error {
+		entries = make([]SelectedEntry, len(paths))
+		home, err := library.Home(ctx, v.q)
+		if err != nil {
+			return err
+		}
+		row, err := v.collection(id)
+		if err != nil {
+			return err
+		}
+		for i, at := range paths {
+			if entries[i], err = v.atPath(row, at, home); missing(err) {
+				entries[i] = SelectedEntry{}
+			} else if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return entries, err
+}
+
 func (v files) atPath(row catalog.Collection, at, home string) (entry SelectedEntry, err error) {
 	found, err := v.tx.FileAt(row.ID, at)
 	if missing(err) {
@@ -233,6 +258,55 @@ func (v files) atPath(row catalog.Collection, at, home string) (entry SelectedEn
 		}
 	}
 	return entry, nil
+}
+
+// Held is a tape that has something of an entry. It can also be lost or damaged.
+type Held struct {
+	OnTapes
+	// Counts means that it can be read, as far as tapeshelf knows.
+	Counts bool
+}
+
+// Held returns every tape that has something of the file, in the version of the entry, or of the
+// folder or the item. Those that count come first, each kind by number.
+func (e SelectedEntry) Held() (tapes []Held) {
+	on := func(one OnTapes, counts bool) {
+		i := slices.IndexFunc(tapes, func(t Held) bool { return t.Tape.ID == one.Tape.ID })
+		if i < 0 {
+			tapes = append(tapes, Held{one, counts})
+			return
+		}
+		tapes[i].Bytes += one.Bytes // another piece of the same file
+		tapes[i].Counts = tapes[i].Counts || counts
+	}
+	switch {
+	case e.File != nil:
+		for _, v := range e.File.Versions {
+			for _, l := range v.Locations {
+				if v.N == e.Version {
+					on(OnTapes{l.Tape, catalog.Amount{Files: 1, Bytes: l.Size}}, l.Readable)
+				}
+			}
+		}
+	case e.Item != nil:
+		for _, t := range e.Item.Tapes {
+			on(t, t.Tape.Condition == library.OK)
+		}
+	case e.Folder != nil:
+		for _, t := range e.Folder.Tapes {
+			on(t, t.Tape.Condition == library.OK)
+		}
+	}
+	slices.SortFunc(tapes, func(a, b Held) int {
+		if a.Counts != b.Counts {
+			if a.Counts {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Compare(a.Tape.ID, b.Tape.ID)
+	})
+	return tapes
 }
 
 const selectAtOnce = 500

@@ -2754,6 +2754,7 @@ input.tapes-count {
 	gap: var(--space-14);
 	min-width: 0;
 }
+/* Also on the page Summary, and the second name of it is in photogrid.js. */
 .photos-selection {
 	position: sticky;
 	top: var(--space-16);
@@ -2788,7 +2789,7 @@ input.tapes-count {
 	}
 	.photos-selection .hint { display: none; }
 	/* So that it never covers the last pictures. */
-	.photos-page:has(.photos-selection--some) { padding-bottom: 240px; }
+	.photos-page:has(.photos-selection--some), .summary-page:has(.photos-selection--some), .summary-side:modal:has(.photos-selection--some) { padding-bottom: 240px; }
 }
 @media (width < 600px) {
 	.photos-filter .field, .photos-filter .field:nth-child(n) { flex: 1 1 calc(50% - var(--space-10)); }
@@ -3410,14 +3411,12 @@ details > .settings-token { margin-top: var(--space-12); }
 
 /* The page Summary of a collection. The frame scrolls by itself, so that only what is in sight
    has to be there. It is as high as the window, and the header may scroll away. */
-.summary-chosen {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--space-4) var(--space-14);
-	min-height: 24px;
+.summary-page {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-20);
 }
-.summary-chosen code { overflow-wrap: anywhere; }
+.summary-page:has(> .summary-side[open]) { grid-template-columns: minmax(0, 1fr) 320px; }
 .summary-frame {
 	display: block;
 	width: 100%;
@@ -3427,6 +3426,174 @@ details > .settings-token { margin-top: var(--space-12); }
 	background: var(--panel);
 }
 .summary-empty { max-width: 720px; }
+/* What stands beside the frame. It is as high as the frame at most, and scrolls by itself. */
+.summary-side {
+	position: static;
+	width: auto;
+	max-height: max(480px, calc(100vh - 250px));
+	margin: 0;
+	padding: 0;
+	overflow: auto;
+	align-self: start;
+	border: 0;
+	background: transparent;
+	color: inherit;
+}
+.summary-side-in {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-14);
+}
+.summary-back { display: none; }
+.summary-panel-head {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-14);
+}
+.summary-panel-head h2 {
+	font-size: var(--text-18);
+	overflow-wrap: anywhere;
+}
+.summary-panel-head h2:focus { outline: none; } /* it only tells a screen reader where it is */
+.summary-cover {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 72px;
+	height: 96px;
+	border: 1px solid var(--line);
+	border-radius: var(--radius-6);
+	background: var(--control);
+	color: var(--text-muted);
+	font-size: var(--text-28);
+	font-weight: 600;
+	object-fit: cover;
+}
+.summary-close {
+	margin: -4px -8px 0 0;
+	font-size: var(--text-18);
+}
+.summary-panel .kv { overflow-wrap: anywhere; }
+.summary-path { overflow-wrap: anywhere; }
+.summary-description {
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+}
+.summary-tags {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-6);
+	padding: 0;
+	list-style: none;
+}
+.summary-tape {
+	padding: 1px var(--space-6);
+	border-radius: var(--radius-6);
+	background: var(--control);
+	color: var(--text-soft);
+	font-size: var(--text-12);
+	white-space: nowrap;
+}
+.summary-tape--bad {
+	background: var(--bad-bg);
+	color: var(--bad);
+}
+.summary-versions-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-10);
+	min-height: var(--control-32);
+}
+.summary-versions {
+	margin: 0 calc(-1 * var(--space-8));
+	padding: 0;
+	list-style: none;
+}
+.summary-versions-other { padding: var(--space-10) var(--space-8) var(--space-4); }
+.summary-version {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-10);
+	padding: var(--space-8);
+	border-radius: var(--radius-8);
+	font-size: var(--text-13);
+}
+.summary-version:hover { background: var(--control); }
+.summary-version:has([aria-current]) { background: var(--info-bg); }
+.summary-tick {
+	flex: none;
+	width: 18px;
+	height: 18px;
+}
+.summary-select {
+	display: flex;
+	align-items: center;
+	gap: var(--space-10);
+	font-size: var(--text-13);
+}
+/* It scrolls with what is beside the frame, and not with the page. */
+@media (width >= 1100px) {
+	.summary-side .photos-selection { top: 0; }
+}
+.summary-version-name {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+	color: inherit;
+	overflow-wrap: anywhere;
+}
+.summary-version-name code { font-size: var(--text-11); }
+.summary-version-facts {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: var(--space-2);
+	max-width: 50%;
+}
+@media (pointer: coarse), (width < 780px) {
+	.summary-version-name { min-height: var(--control-44); }
+}
 @media (max-width: 780px) {
 	.summary-frame { height: max(480px, calc(100vh - 32px)); }
+}
+/* The panel covers the page. app.js has the same width. */
+@media (width < 1100px) {
+	.summary-page:has(> .summary-side[open]) { grid-template-columns: minmax(0, 1fr); }
+	.summary-side:not(:modal) [data-summary-panel] { display: none; }
+	.summary-side:modal {
+		position: fixed;
+		inset: 0;
+		width: 100%;
+		max-width: none;
+		height: 100%;
+		max-height: none;
+		background: var(--raised);
+	}
+	.summary-side-in { gap: 0; }
+	.summary-back {
+		position: sticky;
+		top: 0;
+		z-index: 1;
+		display: block;
+		padding: var(--space-4) var(--space-16);
+		border-bottom: 1px solid var(--line);
+		background: var(--raised);
+	}
+	.summary-back-btn, .summary-back-btn:hover {
+		padding: 0;
+		border: 0;
+		background: transparent;
+		color: var(--info);
+		text-align: left;
+	}
+	.summary-side .summary-close { display: none; }
+	.summary-panel {
+		border: 0;
+		border-radius: 0;
+	}
+	.summary-version { padding-block: var(--space-12); }
 }

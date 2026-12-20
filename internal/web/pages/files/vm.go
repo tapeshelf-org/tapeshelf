@@ -406,6 +406,9 @@ func newRow(e collection.Entry, v routes.FilesView, id string) RowVM {
 	return row
 }
 
+// WrittenBy is writtenBy for the other pages.
+func WrittenBy(w collection.Writer) string { return writtenBy(w) }
+
 // writtenBy says which tape gets something.
 func writtenBy(w collection.Writer) string {
 	switch {

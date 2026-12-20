@@ -1,7 +1,7 @@
 -- The pictures of the entries that exporters describe; see internal/preview/entries.go.
 
 -- name: GetEntryPicture :one
-SELECT i.jpeg FROM entry_pictures p CROSS JOIN entry_images i ON i.id = p.image_id WHERE p.collection_id = ? AND p.sha256 = ?;
+SELECT i.jpeg, p.version FROM entry_pictures p CROSS JOIN entry_images i ON i.id = p.image_id WHERE p.collection_id = ? AND p.sha256 = ?;
 
 -- The pictures of a collection that are there, by their hash. It goes on after one.
 -- name: ListEntryPictures :many
@@ -10,7 +10,7 @@ WHERE collection_id = @collection AND sha256 > @after AND image_id IS NOT NULL
 ORDER BY sha256 LIMIT @count;
 
 -- name: ListEntryPicturesOf :many
-SELECT sha256, bytes FROM entry_pictures WHERE collection_id = @collection AND image_id IS NOT NULL AND sha256 IN (sqlc.slice(hashes));
+SELECT sha256, bytes, version FROM entry_pictures WHERE collection_id = @collection AND image_id IS NOT NULL AND sha256 IN (sqlc.slice(hashes));
 
 -- Everything that was tried, also without a picture.
 -- name: ListEntryPictureTries :many
