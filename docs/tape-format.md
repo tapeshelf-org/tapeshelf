@@ -305,7 +305,7 @@ JSON Lines in UTF-8: the first line is the header, each other line an entry, sor
 
 `docs/exporters.md`, "A view", has the contract between the page and its data, so that both can be read by other programs:
 
-- `data.js` calls `tapeshelfSummary({…})` with the entries.
+- `data.js` calls `tapeshelfSummary({…})` with the entries. Those with the same `group` are versions of one thing, and the page of tapeshelf shows them as a stack.
 - `pictures-001.js` and so on call `tapeshelfPictures(FILE, {ID: "data:image/jpeg;base64,…", …})`. The pictures are JPEG files with at most 400 pixels on the longer side.
 - `pictures-list.csv` is for the next job and not for the page. It is a table with the header `id,file`, and says for each picture in which script it is.
 

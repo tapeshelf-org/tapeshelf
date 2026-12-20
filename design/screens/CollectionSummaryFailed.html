@@ -33,6 +33,11 @@ select{height:40px;padding:0 10px;border-radius:8px;border:1px solid #2E3542;bac
 /* Only in the mockup: the mark of what is inside the frame. */
 .mock{position:relative;outline:1px dashed #6E559E;outline-offset:6px;border-radius:14px}
 .mock-note{margin:0;color:#A68BD9;font:11px/1.5 'JetBrains Mono',monospace}
+.v-edge { position: absolute; height: 12px; border-radius: 8px 8px 0 0; background: #39414E; }
+.v-many { position: absolute; right: 6px; bottom: 6px; padding: 2px 8px; border-radius: 10px; background: rgb(0 0 0 / .75); color: #E7EAEE; font-size: 11px; font-weight: 600; }
+.v-version { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border-radius: 8px; color: inherit; }
+.v-version + .v-version { margin-top: 2px; }
+.v-version[aria-current] { background: #1B2740; }
 </style>
 </head>
 <body>
@@ -51,7 +56,7 @@ select{height:40px;padding:0 10px;border-radius:8px;border:1px solid #2E3542;bac
 </nav>
 <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 48px; display: flex; flex-direction: column; gap: 20px">
 <header style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px">
-<div style="flex: 1 1 420px; min-width: 0"><a href="Collections.html" style="font-size: 13px">← Collections</a><h1 style="margin: 6px 0 0; font-size: 28px; font-weight: 600; letter-spacing: -0.01em">Retro Games</h1><p style="margin: 4px 0 0; color: #9AA3AF; max-width: 820px">Summary. 1,722 games from the exporter romm, Dec 12, 2026 20:14 · 324 items have no entry</p></div>
+<div style="flex: 1 1 420px; min-width: 0"><a href="Collections.html" style="font-size: 13px">← Collections</a><h1 style="margin: 6px 0 0; font-size: 28px; font-weight: 600; letter-spacing: -0.01em">Retro Games</h1><p style="margin: 4px 0 0; color: #9AA3AF; max-width: 820px">Summary. 1,533 games, 1,722 versions from the exporter romm, Dec 12, 2026 20:14 · 324 items have no entry</p></div>
 <div style="display: flex; flex-wrap: wrap; gap: 10px"><a href="CollectionEdit.html" style="display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #39414E; color: #E7EAEE; font-weight: 500; font-size: 14px; white-space: nowrap">Settings</a></div>
 </header>
 <section style="padding: 16px 20px; border-radius: 14px; border: 1px solid #5A4120; background: #1C1710; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px">
@@ -64,9 +69,10 @@ select{height:40px;padding:0 10px;border-radius:8px;border:1px solid #2E3542;bac
 <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end">
 <label style="flex: 1 1 240px; min-width: 0">Search<input type="search" placeholder="Title, description or tag"></label>
 <label>Platform<select style="width: 170px"><option>All</option><option>NES</option><option>Super Nintendo</option><option>Game Boy Advance</option><option selected>PlayStation</option><option>Nintendo 64</option></select></label><label>Genre<select style="width: 150px"><option>All</option><option>Action</option><option>Adventure</option><option>Fighting</option><option selected>Platform</option><option>Puzzle</option><option>Racing</option><option>Role-playing</option><option>Shooter</option><option>Sports</option><option>Strategy</option></select></label>
+<label style="display: flex; flex-direction: row; align-items: center; gap: 8px; height: 40px; color: #AEB6C2; font-size: 13px; white-space: nowrap"><input type="checkbox" checked style="width: 18px; height: 18px; margin: 0; accent-color: #F5A54A">Stack versions</label>
 <div role="group" aria-label="Show as" style="display: flex; gap: 2px; padding: 2px; border-radius: 8px; border: 1px solid #2E3542; background: #0F1218"><button type="button" aria-pressed="true" style="height: 34px; padding: 0 14px; border: 0; border-radius: 6px; background: #262C36; color: #E7EAEE; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">Grid</button><button type="button" aria-pressed="false" style="height: 34px; padding: 0 14px; border: 0; border-radius: 6px; background: transparent; color: #AEB6C2; font: inherit; font-size: 13px; font-weight: 400; cursor: pointer">List</button></div>
 </div>
-<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 13px; color: #9AA3AF"><b style="font-weight: 600; color: #E7EAEE">20 of 1,722 games</b><span>by title · <a href="#">Show all</a></span></div>
+<div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; font-size: 13px; color: #9AA3AF"><b style="font-weight: 600; color: #E7EAEE">20 of 1,533 games, 20 of 1,722 versions</b><span>by title · <a href="#">Show all</a></span></div>
 <div class="v-body">
 <div class="v-grid">
 <a href="#" class="v-tile"><div role="img" aria-label="Cover of Ape Escape" style="position: relative; overflow: hidden; aspect-ratio: 3 / 4; border-radius: 8px; background: #F2B632"><svg viewBox="0 0 150 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%"><path d="M75 128L295 128L287.5 184.9z" fill="#E99A1E"/><path d="M75 128L265.5 238L230.6 283.6z" fill="#E99A1E"/><path d="M75 128L185 318.5L131.9 340.5z" fill="#E99A1E"/><path d="M75 128L75 348L18.1 340.5z" fill="#E99A1E"/><path d="M75 128L-35 318.5L-80.6 283.6z" fill="#E99A1E"/><path d="M75 128L-115.5 238L-137.5 184.9z" fill="#E99A1E"/><path d="M75 128L-145 128L-137.5 71.1z" fill="#E99A1E"/><path d="M75 128L-115.5 18L-80.6 -27.6z" fill="#E99A1E"/><path d="M75 128L-35 -62.5L18.1 -84.5z" fill="#E99A1E"/><path d="M75 128L75 -92L131.9 -84.5z" fill="#E99A1E"/><path d="M75 128L185 -62.5L230.6 -27.6z" fill="#E99A1E"/><path d="M75 128L265.5 18L287.5 71.1z" fill="#E99A1E"/><circle cx="75" cy="128" r="34" fill="#7A3B1C"/><circle cx="75" cy="128" r="22" fill="#F6D9A8"/></svg><span style="position: absolute; left: 10px; right: 8px; top: 10px; color: #4A1F10; font-size: 23px; line-height: 1.08; font-weight: 700; letter-spacing: -.02em">Ape Escape</span></div><b>Ape Escape</b><small>PlayStation</small><span class="v-tags"><span style="white-space: nowrap; padding: 2px 8px; border-radius: 10px; background: #3A2A14; color: #FFE6C2; font-size: 11px; font-weight: 600">not on tape yet</span><small>1999</small></span></a>

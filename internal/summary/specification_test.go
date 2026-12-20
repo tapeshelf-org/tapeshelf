@@ -86,7 +86,7 @@ func TestTheSpecificationIsComplete(t *testing.T) {
 		fmt.Sprintf("All files in `view/` together | %d MiB", d.ViewBytes>>20),
 		fmt.Sprintf("The name of a file in the bundle | %d bytes", maxName),
 		fmt.Sprintf("`path` | %s bytes, %d for each part", thousands(maxPath), maxName),
-		fmt.Sprintf("`title` and `subtitle` | %d bytes", maxTitle),
+		fmt.Sprintf("`title`, `subtitle`, `group` and `edition` | %d bytes", maxTitle),
 		fmt.Sprintf("`description` | %s bytes", thousands(maxDescription)),
 		fmt.Sprintf("`tags` | %d, %d bytes for each", maxTags, maxTag),
 		fmt.Sprintf("`fields` | %d, %d bytes for a text, %d texts in a list", maxFields, maxValue, maxValues),
@@ -125,7 +125,7 @@ func TestTheExamplesAreRight(t *testing.T) {
 	}
 
 	g, err := read(t, file(entriesFile, example("An entry")), file("pictures/1234.png", "x"))
-	if err != nil || len(g.entries) != 2 || len(g.problems) > 0 || g.header.Entry.Many != "games" || len(g.files) != 1 {
+	if err != nil || len(g.entries) != 3 || len(g.problems) > 0 || g.entries[0].Group != g.entries[1].Group || g.header.Entry.Many != "games" || len(g.files) != 1 {
 		t.Errorf("the example of a summary: %v, %q, %+v", err, g.problems, g)
 	}
 	var all []string

@@ -100,7 +100,7 @@ func TestTheSummaryOfATape(t *testing.T) {
 		}
 	}
 	p.run(`[...document.querySelectorAll(".tapes-one a")].find((a) => a.textContent.trim() === "Summary").click()`)
-	shows("after the link", "?tape=T007", "T007", "1,671 games")
+	shows("after the link", "?tape=T007", "T007", "1,671 versions of games")
 
 	// The tape leaves the house while somebody is choosing.
 	p.run(`window.loads = 0; document.querySelector("iframe").addEventListener("load", () => loads++); window.kept = document.querySelector("iframe"); kept.src += ""`)
@@ -121,25 +121,26 @@ func TestTheSummaryOfATape(t *testing.T) {
 
 	p.run(`document.querySelector("main form button").focus()`)
 	p.press("\r")
-	shows("after the menu", "?tape=", "", "1,790 games")
+	shows("after the menu", "?tape=", "", "1,594 games, 1,790 versions")
 	p.run(chosen + ` = "T007"`)
 	p.click("main form button")
-	shows("after the menu again", "?tape=T007", "T007", "1,671 games")
+	shows("after the menu again", "?tape=T007", "T007", "1,671 versions of games")
 	p.run(`window.before = true; location.reload()`)
 	p.waitUntil("the page is loaded again", `!window.before && document.readyState === "complete"`)
-	shows("after a reload", "?tape=T007", "T007", "1,671 games")
+	shows("after a reload", "?tape=T007", "T007", "1,671 versions of games")
 	if err := p.tab.Back(); err != nil {
 		t.Fatal(err)
 	}
-	shows("after Back", "?tape=", "", "1,790 games")
+	shows("after Back", "?tape=", "", "1,594 games, 1,790 versions")
 	p.run(chosen + ` = "T007"`)
-	p.click("main form button")
-	shows("after the menu once more", "?tape=T007", "T007", "1,671 games")
+	// chromedp does not find the nodes of a page that comes from the cache of the browser.
+	p.run(`document.querySelector("main form button").click()`)
+	shows("after the menu once more", "?tape=T007", "T007", "1,671 versions of games")
 
 	// Only a new summary loads the frame again, and it is that of the same tape.
 	p.run(`window.loads = 0; document.querySelector("iframe").addEventListener("load", () => loads++)`)
 	a.next.Store(true)
 	bus.Publish(events.SummaryUpdated{Collection: "retro-games"})
 	p.waitUntil("the frame has the new summary", `loads === 1 && document.querySelector("iframe").src !== "`+frame+`"`)
-	shows("after a new summary", "?tape=T007", "T007", "1,671 games")
+	shows("after a new summary", "?tape=T007", "T007", "1,671 versions of games")
 }

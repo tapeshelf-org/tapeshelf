@@ -188,6 +188,8 @@ func parseEntry(line []byte) (Entry, error) {
 	e.Tags = o.texts("tags", maxTag, maxTags)
 	e.Fields = o.fields()
 	e.Links = o.links()
+	e.Group = o.text("group", maxTitle)
+	e.Edition = o.text("edition", maxTitle)
 	return e, o.err
 }
 

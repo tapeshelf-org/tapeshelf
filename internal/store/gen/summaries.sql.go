@@ -11,11 +11,12 @@ import (
 )
 
 const addSummaryEntry = `-- name: AddSummaryEntry :exec
-INSERT INTO summary_entries (collection_id, run, path, file_id, dir_id, title, subtitle, year, description, picture, picture_sha256, tags, fields, links)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO summary_entries (collection_id, run, path, file_id, dir_id, title, subtitle, year, description, picture, picture_sha256, tags, fields, links, group_key, edition)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (collection_id, run, path) DO UPDATE SET file_id = excluded.file_id, dir_id = excluded.dir_id, title = excluded.title,
     subtitle = excluded.subtitle, year = excluded.year, description = excluded.description, picture = excluded.picture,
-    picture_sha256 = excluded.picture_sha256, tags = excluded.tags, fields = excluded.fields, links = excluded.links
+    picture_sha256 = excluded.picture_sha256, tags = excluded.tags, fields = excluded.fields, links = excluded.links,
+    group_key = excluded.group_key, edition = excluded.edition
 `
 
 type AddSummaryEntryParams struct {
@@ -33,6 +34,8 @@ type AddSummaryEntryParams struct {
 	Tags          string
 	Fields        string
 	Links         string
+	GroupKey      string
+	Edition       string
 }
 
 // A later entry for the same path takes the place of the earlier one.
@@ -52,6 +55,8 @@ func (q *Queries) AddSummaryEntry(ctx context.Context, arg AddSummaryEntryParams
 		arg.Tags,
 		arg.Fields,
 		arg.Links,
+		arg.GroupKey,
+		arg.Edition,
 	)
 	return err
 }
@@ -59,8 +64,10 @@ func (q *Queries) AddSummaryEntry(ctx context.Context, arg AddSummaryEntryParams
 const countSummaryEntries = `-- name: CountSummaryEntries :one
 SELECT CAST(coalesce(sum(1 - kept), 0) AS INTEGER) AS entries, CAST(coalesce(sum(kept), 0) AS INTEGER) AS kept,
     CAST(coalesce(sum(picture_sha256 IS NOT NULL), 0) AS INTEGER) AS pictures,
+    CAST(coalesce(sum(group_key = ''), 0) + count(DISTINCT nullif(group_key, '')) AS INTEGER) AS things,
     CAST(coalesce(sum(length(CAST(path AS BLOB)) + length(CAST(title AS BLOB)) + length(CAST(subtitle AS BLOB)) + length(CAST(description AS BLOB))
-        + length(picture) + length(CAST(tags AS BLOB)) + length(CAST(fields AS BLOB)) + length(CAST(links AS BLOB))), 0) AS INTEGER) AS text_bytes
+        + length(picture) + length(CAST(tags AS BLOB)) + length(CAST(fields AS BLOB)) + length(CAST(links AS BLOB))
+        + length(CAST(group_key AS BLOB)) + length(CAST(edition AS BLOB))), 0) AS INTEGER) AS text_bytes
 FROM summary_entries WHERE collection_id = ? AND run = ?
 `
 
@@ -73,6 +80,7 @@ type CountSummaryEntriesRow struct {
 	Entries   int64
 	Kept      int64
 	Pictures  int64
+	Things    int64
 	TextBytes int64
 }
 
@@ -84,6 +92,7 @@ func (q *Queries) CountSummaryEntries(ctx context.Context, arg CountSummaryEntri
 		&i.Entries,
 		&i.Kept,
 		&i.Pictures,
+		&i.Things,
 		&i.TextBytes,
 	)
 	return i, err
@@ -156,7 +165,7 @@ func (q *Queries) FileIsOnTape(ctx context.Context, id int64) (int64, error) {
 }
 
 const findCurrentSummary = `-- name: FindCurrentSummary :one
-SELECT id, collection_id, run, path, file_id, dir_id, kept, title, subtitle, year, description, picture, picture_sha256, tags, fields, links FROM current_summaries WHERE collection_id = ? AND path = ?
+SELECT id, collection_id, run, path, file_id, dir_id, kept, title, subtitle, year, description, picture, picture_sha256, tags, fields, links, group_key, edition FROM current_summaries WHERE collection_id = ? AND path = ?
 `
 
 type FindCurrentSummaryParams struct {
@@ -184,6 +193,8 @@ func (q *Queries) FindCurrentSummary(ctx context.Context, arg FindCurrentSummary
 		&i.Tags,
 		&i.Fields,
 		&i.Links,
+		&i.GroupKey,
+		&i.Edition,
 	)
 	return i, err
 }
@@ -299,7 +310,7 @@ func (q *Queries) GetLastSummaryRun(ctx context.Context, collectionID int64) (in
 
 const getSummary = `-- name: GetSummary :one
 
-SELECT collection_id, run, at, reason, took_ms, address, exporter, exporter_version, generated_at, entry_one, entry_many, fields, entries, kept, pictures, without_path, left_out, items_without, text_bytes, problems, problem_count, failed_at, failed_reason, failed_took_ms, failure, pictures_left_out FROM summaries WHERE collection_id = ?
+SELECT collection_id, run, at, reason, took_ms, address, exporter, exporter_version, generated_at, entry_one, entry_many, fields, entries, kept, pictures, without_path, left_out, items_without, text_bytes, problems, problem_count, failed_at, failed_reason, failed_took_ms, failure, pictures_left_out, things FROM summaries WHERE collection_id = ?
 `
 
 // What the exporters say about the files; see internal/catalog/summaries.go.
@@ -333,6 +344,7 @@ func (q *Queries) GetSummary(ctx context.Context, collectionID int64) (Summary, 
 		&i.FailedTookMs,
 		&i.Failure,
 		&i.PicturesLeftOut,
+		&i.Things,
 	)
 	return i, err
 }
@@ -378,8 +390,8 @@ func (q *Queries) GetTapeSummary(ctx context.Context, tapeID int64) (TapeSummary
 }
 
 const keepSummaryEntry = `-- name: KeepSummaryEntry :exec
-INSERT INTO summary_entries (collection_id, run, path, file_id, dir_id, kept, title, subtitle, year, description, picture, picture_sha256, tags, fields, links)
-SELECT o.collection_id, CAST(?1 AS INTEGER), o.path, o.file_id, o.dir_id, 1, o.title, o.subtitle, o.year, o.description, o.picture, o.picture_sha256, o.tags, o.fields, o.links
+INSERT INTO summary_entries (collection_id, run, path, file_id, dir_id, kept, title, subtitle, year, description, picture, picture_sha256, tags, fields, links, group_key, edition)
+SELECT o.collection_id, CAST(?1 AS INTEGER), o.path, o.file_id, o.dir_id, 1, o.title, o.subtitle, o.year, o.description, o.picture, o.picture_sha256, o.tags, o.fields, o.links, o.group_key, o.edition
 FROM summary_entries o WHERE o.id = ?2
 `
 
@@ -441,7 +453,7 @@ func (q *Queries) ListCurrentPictures(ctx context.Context, arg ListCurrentPictur
 }
 
 const listCurrentSummaries = `-- name: ListCurrentSummaries :many
-SELECT id, collection_id, run, path, file_id, dir_id, kept, title, subtitle, year, description, picture, picture_sha256, tags, fields, links FROM current_summaries WHERE collection_id = ?1 AND path > ?2 ORDER BY path LIMIT ?3
+SELECT id, collection_id, run, path, file_id, dir_id, kept, title, subtitle, year, description, picture, picture_sha256, tags, fields, links, group_key, edition FROM current_summaries WHERE collection_id = ?1 AND path > ?2 ORDER BY path LIMIT ?3
 `
 
 type ListCurrentSummariesParams struct {
@@ -476,6 +488,8 @@ func (q *Queries) ListCurrentSummaries(ctx context.Context, arg ListCurrentSumma
 			&i.Tags,
 			&i.Fields,
 			&i.Links,
+			&i.GroupKey,
+			&i.Edition,
 		); err != nil {
 			return nil, err
 		}
@@ -700,7 +714,7 @@ func (q *Queries) ListPresentItems(ctx context.Context, arg ListPresentItemsPara
 }
 
 const listSummaries = `-- name: ListSummaries :many
-SELECT collection_id, run, at, reason, took_ms, address, exporter, exporter_version, generated_at, entry_one, entry_many, fields, entries, kept, pictures, without_path, left_out, items_without, text_bytes, problems, problem_count, failed_at, failed_reason, failed_took_ms, failure, pictures_left_out FROM summaries ORDER BY collection_id
+SELECT collection_id, run, at, reason, took_ms, address, exporter, exporter_version, generated_at, entry_one, entry_many, fields, entries, kept, pictures, without_path, left_out, items_without, text_bytes, problems, problem_count, failed_at, failed_reason, failed_took_ms, failure, pictures_left_out, things FROM summaries ORDER BY collection_id
 `
 
 func (q *Queries) ListSummaries(ctx context.Context) ([]Summary, error) {
@@ -739,6 +753,7 @@ func (q *Queries) ListSummaries(ctx context.Context) ([]Summary, error) {
 			&i.FailedTookMs,
 			&i.Failure,
 			&i.PicturesLeftOut,
+			&i.Things,
 		); err != nil {
 			return nil, err
 		}
@@ -942,14 +957,14 @@ func (q *Queries) ListTapesBelow(ctx context.Context, dir int64) ([]int64, error
 
 const setSummary = `-- name: SetSummary :exec
 INSERT INTO summaries (collection_id, run, at, reason, took_ms, address, exporter, exporter_version, generated_at, entry_one, entry_many,
-    fields, entries, kept, pictures, without_path, left_out, items_without, text_bytes, problems, problem_count, pictures_left_out)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    fields, entries, kept, pictures, without_path, left_out, items_without, text_bytes, problems, problem_count, pictures_left_out, things)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (collection_id) DO UPDATE SET run = excluded.run, at = excluded.at, reason = excluded.reason, took_ms = excluded.took_ms,
     address = excluded.address, exporter = excluded.exporter, exporter_version = excluded.exporter_version, generated_at = excluded.generated_at,
     entry_one = excluded.entry_one, entry_many = excluded.entry_many, fields = excluded.fields, entries = excluded.entries,
     kept = excluded.kept, pictures = excluded.pictures, without_path = excluded.without_path, left_out = excluded.left_out,
     items_without = excluded.items_without, text_bytes = excluded.text_bytes, problems = excluded.problems,
-    problem_count = excluded.problem_count, pictures_left_out = excluded.pictures_left_out, failed_at = 0, failed_reason = '', failed_took_ms = 0, failure = ''
+    problem_count = excluded.problem_count, pictures_left_out = excluded.pictures_left_out, things = excluded.things, failed_at = 0, failed_reason = '', failed_took_ms = 0, failure = ''
 `
 
 type SetSummaryParams struct {
@@ -975,6 +990,7 @@ type SetSummaryParams struct {
 	Problems        string
 	ProblemCount    int64
 	PicturesLeftOut int64
+	Things          int64
 }
 
 func (q *Queries) SetSummary(ctx context.Context, arg SetSummaryParams) error {
@@ -1001,6 +1017,7 @@ func (q *Queries) SetSummary(ctx context.Context, arg SetSummaryParams) error {
 		arg.Problems,
 		arg.ProblemCount,
 		arg.PicturesLeftOut,
+		arg.Things,
 	)
 	return err
 }
@@ -1040,13 +1057,14 @@ func (q *Queries) SetSummaryFailure(ctx context.Context, arg SetSummaryFailurePa
 }
 
 const setSummaryKept = `-- name: SetSummaryKept :exec
-UPDATE summaries SET entries = 0, kept = ?, pictures = ?, without_path = 0, left_out = 0, items_without = 0, text_bytes = ?,
+UPDATE summaries SET entries = 0, kept = ?, things = ?, pictures = ?, without_path = 0, left_out = 0, items_without = 0, text_bytes = ?,
     problems = '[]', problem_count = 0, pictures_left_out = 0, failed_at = 0, failed_reason = '', failed_took_ms = 0, failure = ''
 WHERE collection_id = ?
 `
 
 type SetSummaryKeptParams struct {
 	Kept         int64
+	Things       int64
 	Pictures     int64
 	TextBytes    int64
 	CollectionID int64
@@ -1056,6 +1074,7 @@ type SetSummaryKeptParams struct {
 func (q *Queries) SetSummaryKept(ctx context.Context, arg SetSummaryKeptParams) error {
 	_, err := q.db.ExecContext(ctx, setSummaryKept,
 		arg.Kept,
+		arg.Things,
 		arg.Pictures,
 		arg.TextBytes,
 		arg.CollectionID,

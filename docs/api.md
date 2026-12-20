@@ -633,12 +633,13 @@ What `docs/product.md`, "Collections", does not say:
 {"collection":"retro-games","exporter":{"address":"http://romm-exporter:8080","time_limit_minutes":10,"max_bundle_bytes":8589934592},
  "running":null,
  "last":{"at":"2026-12-18T18:00:00Z","reason":"update","took_seconds":48,"exporter":"romm","exporter_version":"0.1",
-   "generated_at":"2026-12-18T18:00:00Z","entry_one":"game","entry_many":"games","entries":1790,"kept_entries":0,"pictures":1716,
+   "generated_at":"2026-12-18T18:00:00Z","entry_one":"game","entry_many":"games","entries":1790,"kept_entries":0,"things":1594,"pictures":1716,
    "picture_files":{"ready":1500,"waiting":200,"left_out":1,"missing":0,"trouble":null},
    "entries_without_path":0,"left_out_entries":0,"items_without_entry":256,"problems":[{"line":null,"file":"pictures/12.png","reason":"it is not a JPEG, PNG or WebP"}],"more_problems":0},
  "failure":null}
 ```
 
+- **`things`** is how many things the entries describe, also the kept ones, if all versions of one thing count as one. Without versions it is the sum of `entries` and `kept_entries`.
 - **`picture_files`** is how far the small pictures are that tapeshelf makes after an answer. It counts different pictures, while `pictures` counts entries. `ready` are there, and `waiting` will be made soon; if nobody works on them, `trouble` is a sentence that says why. `left_out` cannot be used, and `problems` says why. `missing` were lost and come with the next answer. It is `null` for a moment after an answer and after a start, and if this instance makes none, as the demo.
 
 - **Volumes** are those that a job has begun or is going to write. `GET /collections/{id}` and `GET /collections/{id}/volumes` also have those that are only planned for what waits, without a job. Their state is `planned`, `capacity_bytes` is that of a tape that the drives write, and the copies are `planned`. `planned_bytes` is what a volume gets, also an open one, and `missing_bytes` is how much more has to wait before that happens by itself: "needs 37 GB more". `too_large` lists the first 100 items that fit on no tape. `GET /collections`, the answers to a change and the event `collection.updated` make no plan, because it goes through all items that wait: there `planned_bytes`, `missing_bytes` and `too_large` are `null`. A plan is made for each answer and stored nowhere. Nothing is planned without a drive that writes, for a collection that is stopped or for later, and for snapshots.

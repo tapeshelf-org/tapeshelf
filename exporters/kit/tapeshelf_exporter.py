@@ -21,6 +21,7 @@ addresses). It makes one bundle at a time; other requests for one wait.
 """
 
 import datetime
+import hashlib
 import http.server
 import io
 import json
@@ -78,12 +79,13 @@ class Bundle:
         self._head["fields"] = list(fields)
 
     def entry(self, path, title=None, subtitle=None, year=None, description=None,
-              picture=None, tags=None, fields=None, links=None):
+              picture=None, tags=None, fields=None, links=None, group=None, edition=None):
         """Describes the file or folder at path, as the request names it. What is empty is
-        left out, and a text that is too long is cut."""
+        left out, and a text that is too long is cut. Entries with the same group are versions
+        of one thing, and edition says which one it is."""
         entry = {"path": path, "title": _cut(title, 300), "subtitle": _cut(subtitle, 300), "year": year,
                  "description": _cut(description, 8000), "picture": picture, "tags": tags,
-                 "fields": fields, "links": links}
+                 "fields": fields, "links": links, "group": _short(group), "edition": _cut(edition, 300)}
         try:
             self._entries.write(_line({key: value for key, value in entry.items() if value}))
         except (TypeError, ValueError) as error:  # a name that is no text, a number that is none
@@ -160,6 +162,16 @@ def _cut(text, limit):
     if not isinstance(text, str) or len(text.encode("utf-8", "replace")) <= limit:
         return text
     return text.encode("utf-8", "replace")[:limit - 3].decode("utf-8", "ignore") + "…"
+
+
+def _short(group):
+    """A group is only compared and never shown. So a number can be one, and a long text is not
+    cut, which could make it the same as another one."""
+    if isinstance(group, int):
+        return str(group)
+    if not isinstance(group, str) or len(group.encode("utf-8", "replace")) <= 300:
+        return group
+    return hashlib.sha256(group.encode("utf-8", "replace")).hexdigest()
 
 
 class Handler(http.server.BaseHTTPRequestHandler):

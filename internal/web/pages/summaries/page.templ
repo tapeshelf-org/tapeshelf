@@ -68,7 +68,7 @@ templ Tapes(vm TapesVM) {
 // Pick is the menu. It stays as it is until there are other tapes, so a choice that is not sent
 // yet stays too.
 templ Pick(vm TapesVM) {
-	<form id={ vm.ID } class="files-pick" action={ templ.SafeURL(vm.URL) } hx-morph-skip>
+	<form id={ vm.ID } class="files-pick" action={ templ.SafeURL(vm.URL) } data-pick hx-morph-skip>
 		<label class="field field--inline">
 			{ copy.SummaryTape }
 			<select class="control-36" name="tape" autocomplete="off">

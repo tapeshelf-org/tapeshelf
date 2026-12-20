@@ -41,7 +41,7 @@ func TestViewData(t *testing.T) {
 		Collection: Named{"films", nasty}, Exporter: Program{Name: nasty, Version: "1"}, GeneratedAt: time.Date(2026, 12, 18, 20, 0, 0, 5, time.FixedZone("", 3600)),
 		Entry: Noun{One: "film", Many: nasty},
 	}, each(
-		ViewEntry{Entry: Entry{Path: "a/" + nasty, Title: nasty, Fields: map[string]any{nasty: nasty}, Links: map[string]string{nasty: "javascript:" + nasty}, Tags: []string{nasty}}},
+		ViewEntry{Entry: Entry{Path: "a/" + nasty, Title: nasty, Fields: map[string]any{nasty: nasty}, Links: map[string]string{nasty: "javascript:" + nasty}, Tags: []string{nasty}, Group: nasty, Edition: nasty}},
 		ViewEntry{Entry: Entry{Path: "b", Title: "B"}, Picture: &ViewPicture{"pictures-001.js", "x"}, Tapes: []Named{{"T001", "One"}}, OnNAS: true, Kept: true},
 	))
 	if err != nil {
@@ -66,10 +66,10 @@ func TestViewData(t *testing.T) {
 	if got.Version != Version || got.Collection.Name != nasty || got.Tape != nil || got.Fields == nil || got.Panel == nil || *got.Panel || got.GeneratedAt != "2026-12-18T19:00:00Z" {
 		t.Errorf("the header is %+v", got)
 	}
-	if len(got.Entries) != 2 || got.Entries[0]["title"] != nasty || got.Entries[0]["picture"] != nil || len(got.Entries[0]["tapes"].([]any)) != 0 || got.Entries[0]["on_nas"] != false {
+	if len(got.Entries) != 2 || got.Entries[0]["title"] != nasty || got.Entries[0]["group"] != nasty || got.Entries[0]["edition"] != nasty || got.Entries[0]["picture"] != nil || len(got.Entries[0]["tapes"].([]any)) != 0 || got.Entries[0]["on_nas"] != false {
 		t.Errorf("the entries are %v", got.Entries)
 	}
-	if b := got.Entries[1]; b["picture"].(map[string]any)["id"] != "x" || b["tapes"].([]any)[0].(map[string]any)["id"] != "T001" || b["kept"] != true {
+	if b := got.Entries[1]; b["picture"].(map[string]any)["id"] != "x" || b["tapes"].([]any)[0].(map[string]any)["id"] != "T001" || b["kept"] != true || b["group"] != nil || b["edition"] != nil {
 		t.Errorf("the second entry is %v", b)
 	}
 

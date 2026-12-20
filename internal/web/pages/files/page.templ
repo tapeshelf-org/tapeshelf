@@ -77,7 +77,7 @@ templ bar(current string, pick PickVM) {
 	<div class="files-bar">
 		@layout.FileTabs(current)
 		if len(pick.Options) > 0 {
-			<form class="files-pick" action={ pick.URL }>
+			<form class="files-pick" action={ pick.URL } data-pick>
 				<label class="field field--inline">
 					{ pick.Label }
 					<select class="control-36" name={ pick.Name } autocomplete="off">

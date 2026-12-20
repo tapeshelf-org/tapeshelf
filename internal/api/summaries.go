@@ -69,6 +69,7 @@ type SummaryResult struct {
 	EntryMany   string    `json:"entry_many"`
 	Entries     int64     `json:"entries"`
 	Kept        int64     `json:"kept_entries"` // not among Entries
+	Things      int64     `json:"things"`       // of both, if versions of one thing count as one
 	Pictures    int64     `json:"pictures"`
 	// PictureFiles is null while nobody has counted them, and if this instance makes none.
 	PictureFiles *SummaryPictures `json:"picture_files"`
@@ -124,7 +125,7 @@ func toSummary(s describing.Summary) Summary {
 	result.Last = &SummaryResult{
 		At: last.At.UTC(), Reason: last.Reason, Took: last.Took.Seconds(), Exporter: last.Exporter.Name, Version: last.Exporter.Version,
 		GeneratedAt: last.GeneratedAt.UTC(), EntryOne: last.Entry.One, EntryMany: last.Entry.Many,
-		Entries: last.Entries, Kept: last.Kept, Pictures: last.Pictures, WithoutPath: last.WithoutPath, LeftOut: last.LeftOut, ItemsWithout: last.ItemsWithout,
+		Entries: last.Entries, Kept: last.Kept, Things: last.Things, Pictures: last.Pictures, WithoutPath: last.WithoutPath, LeftOut: last.LeftOut, ItemsWithout: last.ItemsWithout,
 		Problems: []SummaryProblem{},
 	}
 	problems, more := s.Problems()

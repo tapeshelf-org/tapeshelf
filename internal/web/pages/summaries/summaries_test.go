@@ -175,7 +175,7 @@ func TestPageOfATape(t *testing.T) {
 		{"retired", func(of *describing.OfTape) { of.Tape.Condition = library.Retired }, "is not used any more · at Home", "A full tape keeps"},
 		{"written before", func(of *describing.OfTape) { of.Own = nil }, "is at Home", "This summary is only in tapeshelf. The tape was written before it existed."},
 		{"open and without", func(of *describing.OfTape) { of.Own, of.Tape.Full = nil, false }, "is at Home", "The tape itself has no summary yet. It gets this one when"},
-		{"open and older", func(of *describing.OfTape) { of.Tape.Full = false }, "is at Home", "with 1,604 games. It gets this one when"},
+		{"open and older", func(of *describing.OfTape) { of.Tape.Full = false }, "is at Home", "with 1,604 versions of games. It gets this one when"},
 		{"open and lost", func(of *describing.OfTape) {
 			of.Own, of.Tape.Full, of.Tape.Condition = nil, false, library.Lost
 		}, "is lost", "only in tapeshelf"},

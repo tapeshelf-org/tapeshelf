@@ -90,7 +90,7 @@ func TestTheExporterForRomM(t *testing.T) {
 		Path: one.Path, Title: "Lantern Road", Subtitle: "Game Boy Advance", Year: 2002, Description: "A lamplighter walks through a valley.\n\nEvery lamp tells a story.", Picture: one.Picture,
 		Fields: map[string]any{"platform": "Game Boy Advance", "genre": []string{"Adventure", "Puzzle"}, "developer": []string{"Small Hours"}, "publisher": []string{"Paper Moon"},
 			"players": "1-2", "regions": []string{"Europe"}, "languages": []string{"English", "French"}, "rating": 88.0},
-		Links: map[string]string{"RomM": "https://romm.example/rom/1"},
+		Links: map[string]string{"RomM": "https://romm.example/rom/1"}, Group: "1 title lantern road", Edition: "Europe, English, French",
 	}); one.Picture == "" || !reflect.DeepEqual(one, want) {
 		t.Errorf("the first entry is %+v", one)
 	}
@@ -237,6 +237,27 @@ func TestWhatRomMCanDoWrong(t *testing.T) {
 	}
 	exporter.WaitFor("left out the cover of game 112: RomM answers with the status 302")
 	exporter.WaitFor("left out 5 in all: its path is none in the library")
+
+	// Versions of one game on one platform. The first id that a game has decides, and never two.
+	entries, failure = ask(t, "/versions", nil)
+	groups := map[string][]string{}
+	for _, e := range entries {
+		name := strings.TrimPrefix(e.Path, "retro/roms/")
+		groups[e.Group] = append(groups[e.Group], name+"|"+e.Title+"|"+e.Edition)
+	}
+	if want := map[string][]string{
+		"1 igdb_id 7": {"gba/Glass Harbour (Europe) (En,Fr).gba|Glass Harbour|Europe, English, French", "gba/Glass Harbour (USA) (Rev 1) (Beta).gba|Glass Harbour|USA, Rev 1, Beta",
+			"gba/Garasu no Minato (Japan) (v1.2).gba|Garasu no Minato|Japan, v1.2"},
+		"2 igdb_id 7":          {"psx/Glass Harbour (Europe).bin|Glass Harbour|Europe"},
+		"1 ss_id 7":            {"gba/seven.gba|Seven Bells|", "gba/seven (Rev A).gba|Seven  bells|Rev A"},
+		"1 flashpoint_id b3c1": {"gba/flash one.gba|Flash|", "gba/flash two.gba|Flash II|"},
+		"1 title quiet mill":   {"gba/Quiet Mill.gba|Quiet Mill|", "gba/Quiet Mill (Proto).gba|quiet  Mill|Proto"},
+		"":                     {"gba/nameless.gba|nameless.gba|"},
+		"1 igdb_id 8":          {"gba/Iron Kite.gba|Iron Kite|"},
+		"1 igdb_id 9":          {"gba/Iron Lily.gba|Iron Lily|"},
+	}; !reflect.DeepEqual(groups, want) {
+		t.Errorf("the versions of games are %q, %s", groups, failure)
+	}
 
 	// Deleted games move the others, and none of those is missed. The second page is asked
 	// for again, two games earlier.

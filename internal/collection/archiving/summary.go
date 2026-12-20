@@ -76,7 +76,8 @@ func (w *work) goesOnWith(r describing.Result) job.Outcome {
 	case last.Entries == 1:
 		w.run.Detail("1 " + last.Entry.One + " from " + r.Who)
 	default:
-		w.run.Detail(fmt.Sprintf("%d %s from %s", last.Entries, last.Entry.Many, r.Who))
+		_, many := last.Called()
+		w.run.Detail(fmt.Sprintf("%d %s from %s", last.Entries, many, r.Who))
 	}
 	return job.End()
 }

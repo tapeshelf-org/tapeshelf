@@ -69,7 +69,7 @@ To see what tapeshelf thinks of an exporter, without a server or a catalog:
 tapeshelf exporter check --folder films http://localhost:8080
 ```
 
-It prints what the bundle has and everything that is wrong with it, with lines and reasons. It ends with the status 1 if tapeshelf would refuse the bundle.
+It prints what the bundle has and everything that is wrong with it, with lines and reasons. It also says how many stacks of versions there are, and which is the largest: a group with hundreds of entries is probably a mistake. It ends with the status 1 if tapeshelf would refuse the bundle.
 
 ## Who asks, and when
 
@@ -200,16 +200,21 @@ JSON Lines in UTF-8. The first line is the header, each other line an entry. Emp
 | `tags` | A list of texts |
 | `fields` | An object with anything else. The value is a text, a number or a list of texts |
 | `links` | An object with an address for each label. An address begins with `http://` or `https://`. The order is not kept |
+| `group` | A text that is the same in all versions of one thing, such as the files of one game, see below |
+| `edition` | Which version it is, such as `Europe, Rev 1` |
 
 ```json
 {"format":"tapeshelf-summary","version":1,"exporter":{"name":"romm","version":"0.1"},"generated_at":"2026-12-18T19:00:00Z","entry":{"one":"game","many":"games"},"fields":[{"name":"platform","label":"Platform","filter":true},{"name":"genre","label":"Genre","filter":true},{"name":"publisher","label":"Publisher","detail":true}]}
-{"path":"games/retro/gba/Golden Sun (Europe).gba","title":"Golden Sun","subtitle":"Game Boy Advance","year":2001,"description":"Four young adepts…","picture":"pictures/1234.png","tags":["favourite"],"fields":{"platform":"Game Boy Advance","genre":["Role-playing"],"publisher":"Nintendo","rating":88},"links":{"RomM":"https://romm.example/rom/1234"}}
+{"path":"games/retro/gba/Golden Sun (Europe).gba","title":"Golden Sun","subtitle":"Game Boy Advance","year":2001,"description":"Four young adepts…","picture":"pictures/1234.png","tags":["favourite"],"fields":{"platform":"Game Boy Advance","genre":["Role-playing"],"publisher":"Nintendo","rating":88},"links":{"RomM":"https://romm.example/rom/1234"},"group":"gba igdb 1177","edition":"Europe"}
+{"path":"games/retro/gba/Golden Sun (USA).gba","title":"Golden Sun","group":"gba igdb 1177","edition":"USA"}
 {"path":"games/retro/psx/Final Fantasy VII"}
 ```
 
 **Which file it is.** `path` is below the storage folder of tapeshelf, as in an item. It can name an item, a file or folder in one, or a folder with several. Copy it from the request if you can, because it is compared byte by byte. Only if nothing is found, tapeshelf ignores whether an accented letter is one character or two: a Mac writes "é" into a name in another way than most programs do (Unicode NFD and NFC). It does not ignore capital letters. An entry for a path that the collection does not have is counted and left out. Files without an entry are just not in the summary. A path with a backslash cannot be described.
 
 **The same file twice.** The later entry replaces the earlier one.
+
+**Versions of one thing.** Often several files are one game, one film or one document: for another region, in a newer revision, in another language. Give such entries the same `group`, and the view of tapeshelf shows them as a stack, which opens into the list of its versions. Each version stays a whole entry with its own title, picture, tapes and links. `group` is only compared, byte by byte and within the collection, and never shown, so take whatever names the thing: an id of your database, with the platform if the same id occurs on two. Give it in every answer in the same way, because tapeshelf keeps the last entry of a file that only a tape still has. Do not use it for a genre, a series or a folder, which are fields. `edition` says what is special about the version, and without it a view shows the name of the file. Both are optional, and an entry without `group` stands for itself.
 
 **Files that are gone.** Describe what there is now. If a file was deleted on the NAS and a tape still has it, tapeshelf keeps the last entry that it got for it.
 
@@ -243,7 +248,7 @@ Bytes are those of UTF-8, before anything is removed from a text. The user can c
 | All files in `view/` together | 20 MiB |
 | The name of a file in the bundle | 255 bytes |
 | `path` | 4,096 bytes, 255 for each part |
-| `title` and `subtitle` | 300 bytes |
+| `title`, `subtitle`, `group` and `edition` | 300 bytes |
 | `description` | 8,000 bytes |
 | `tags` | 32, 100 bytes for each |
 | `fields` | 32, 500 bytes for a text, 32 texts in a list |
@@ -269,7 +274,7 @@ There is any number of files with pictures, also none. Each has about 20 MB, so 
 
 ```js
 tapeshelfSummary({"version":1,"collection":{"id":"retro-games","name":"Retro Games"},"tape":{"id":"T007","name":"Retro Games Vol. 1"},"exporter":{"name":"romm","version":"0.1"},"generated_at":"2026-12-18T19:00:00Z","entry":{"one":"game","many":"games"},"fields":[{"name":"platform","label":"Platform","filter":true}],"panel":false,"entries":[
-{"path":"games/retro/gba/Golden Sun (Europe).gba","title":"Golden Sun","subtitle":"Game Boy Advance","year":2001,"description":"Four young adepts…","picture":{"file":"pictures-001.js","id":"1"},"tags":["favourite"],"fields":{"platform":"Game Boy Advance","rating":88},"links":{"RomM":"https://romm.example/rom/1234"},"tapes":[{"id":"T007","name":"Retro Games Vol. 1"}],"on_nas":true,"kept":false},
+{"path":"games/retro/gba/Golden Sun (Europe).gba","title":"Golden Sun","subtitle":"Game Boy Advance","year":2001,"description":"Four young adepts…","picture":{"file":"pictures-001.js","id":"1"},"tags":["favourite"],"fields":{"platform":"Game Boy Advance","rating":88},"links":{"RomM":"https://romm.example/rom/1234"},"group":"gba igdb 1177","edition":"Europe","tapes":[{"id":"T007","name":"Retro Games Vol. 1"}],"on_nas":true,"kept":false},
 {"path":"games/retro/psx/Tomba!","title":"Tomba!","tapes":[{"id":"T007","name":"Retro Games Vol. 1"}],"on_nas":false,"kept":true}
 ]})
 ```
@@ -301,9 +306,11 @@ An entry is as in `summary.jsonl`, with the texts as they are after everything w
 | `on_nas` | `false` if the file or folder was deleted from the NAS |
 | `kept` | `true` if the last answer of the exporter did not have the entry any more, and it is from an earlier one |
 
+Entries with the same `group` are versions of one thing. A view need not do anything with it. If it shows them together, every version has to be reachable, because each is another file. On a tape there are only the versions that the tape has.
+
 ### What a view has to do
 
-1. **Say what was chosen.** Whenever somebody chooses an entry, call `parent.postMessage({type: "tapeshelf-summary-open", path: "…"}, "*")` with the `path` of the entry, exactly as it is in the data. Do it whatever `panel` is, and also if nobody listens. In a page that was opened from a file, `parent` is the page itself, and the message does nothing.
+1. **Say what was chosen.** Whenever somebody chooses an entry, call `parent.postMessage({type: "tapeshelf-summary-open", path: "…"}, "*")` with the `path` of the entry, exactly as it is in the data. Of a stack, that is the version that is shown, and choosing another one is another message. Do it whatever `panel` is, and also if nobody listens. In a page that was opened from a file, `parent` is the page itself, and the message does nothing.
 2. **Look at `panel`.** If it is `false` or missing, show the chosen entry yourself, with its path and its tapes. If it is `true`, the page around the frame shows it, and the view only marks it. It is `false` today and always on a tape, but a later version of tapeshelf can set it to `true`.
 3. **Begin with a search if it gets one.** If the address of `index.html` ends in `#q=` and a text, encoded as `encodeURIComponent` does, begin with the search for that text. Other keys can follow after `&`; ignore them.
 4. **Show every text as text**, with `textContent` and never with `innerHTML`. The titles come from anywhere.
@@ -395,7 +402,7 @@ serve(export, name="sizes", version="1")
 | Call | What it does |
 | --- | --- |
 | `out.header(entry, fields)` | What the entries are called, and the list `fields` of the header. Once, at any time |
-| `out.entry(path, title, subtitle, year, description, picture, tags, fields, links)` | Adds an entry. Only `path` is required. Leaves out what is empty, and cuts a title, a subtitle or a description that is too long |
+| `out.entry(path, title, subtitle, year, description, picture, tags, fields, links, group, edition)` | Adds an entry. Only `path` is required. Leaves out what is empty, and cuts a title, a subtitle, a description or an edition that is too long. A `group` can also be a number. Of one that is too long, it takes the SHA-256, so that two of them never become the same |
 | `out.picture(name, data)` | Adds a picture, from bytes or from the path of a file, and returns what `out.entry` needs as `picture`. Returns `None` and writes to the log if it cannot be used |
 | `out.view(folder)` | Adds a view: everything in the folder that is not hidden |
 | `raise Error("…")` | Ends the export, and tapeshelf shows the text |

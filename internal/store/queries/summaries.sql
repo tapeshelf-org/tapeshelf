@@ -12,14 +12,14 @@ SELECT CAST(coalesce(sum(text_bytes + 100 * (entries + kept)), 0) AS INTEGER) AS
 
 -- name: SetSummary :exec
 INSERT INTO summaries (collection_id, run, at, reason, took_ms, address, exporter, exporter_version, generated_at, entry_one, entry_many,
-    fields, entries, kept, pictures, without_path, left_out, items_without, text_bytes, problems, problem_count, pictures_left_out)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    fields, entries, kept, pictures, without_path, left_out, items_without, text_bytes, problems, problem_count, pictures_left_out, things)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (collection_id) DO UPDATE SET run = excluded.run, at = excluded.at, reason = excluded.reason, took_ms = excluded.took_ms,
     address = excluded.address, exporter = excluded.exporter, exporter_version = excluded.exporter_version, generated_at = excluded.generated_at,
     entry_one = excluded.entry_one, entry_many = excluded.entry_many, fields = excluded.fields, entries = excluded.entries,
     kept = excluded.kept, pictures = excluded.pictures, without_path = excluded.without_path, left_out = excluded.left_out,
     items_without = excluded.items_without, text_bytes = excluded.text_bytes, problems = excluded.problems,
-    problem_count = excluded.problem_count, pictures_left_out = excluded.pictures_left_out, failed_at = 0, failed_reason = '', failed_took_ms = 0, failure = '';
+    problem_count = excluded.problem_count, pictures_left_out = excluded.pictures_left_out, things = excluded.things, failed_at = 0, failed_reason = '', failed_took_ms = 0, failure = '';
 
 -- name: SetSummaryFailure :exec
 INSERT INTO summaries (collection_id, failed_at, failed_reason, failed_took_ms, failure) VALUES (?, ?, ?, ?, ?)
@@ -28,7 +28,7 @@ ON CONFLICT (collection_id) DO UPDATE SET failed_at = excluded.failed_at, failed
 
 -- The exporter of the collection is gone, and these entries stay.
 -- name: SetSummaryKept :exec
-UPDATE summaries SET entries = 0, kept = ?, pictures = ?, without_path = 0, left_out = 0, items_without = 0, text_bytes = ?,
+UPDATE summaries SET entries = 0, kept = ?, things = ?, pictures = ?, without_path = 0, left_out = 0, items_without = 0, text_bytes = ?,
     problems = '[]', problem_count = 0, pictures_left_out = 0, failed_at = 0, failed_reason = '', failed_took_ms = 0, failure = ''
 WHERE collection_id = ?;
 
@@ -41,11 +41,12 @@ SELECT CAST(coalesce(max(run), 0) AS INTEGER) AS run FROM summary_entries WHERE 
 
 -- A later entry for the same path takes the place of the earlier one.
 -- name: AddSummaryEntry :exec
-INSERT INTO summary_entries (collection_id, run, path, file_id, dir_id, title, subtitle, year, description, picture, picture_sha256, tags, fields, links)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO summary_entries (collection_id, run, path, file_id, dir_id, title, subtitle, year, description, picture, picture_sha256, tags, fields, links, group_key, edition)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (collection_id, run, path) DO UPDATE SET file_id = excluded.file_id, dir_id = excluded.dir_id, title = excluded.title,
     subtitle = excluded.subtitle, year = excluded.year, description = excluded.description, picture = excluded.picture,
-    picture_sha256 = excluded.picture_sha256, tags = excluded.tags, fields = excluded.fields, links = excluded.links;
+    picture_sha256 = excluded.picture_sha256, tags = excluded.tags, fields = excluded.fields, links = excluded.links,
+    group_key = excluded.group_key, edition = excluded.edition;
 
 -- The entries of a run that another run does not have, by path.
 -- name: ListSummaryEntriesNotIn :many
@@ -55,8 +56,8 @@ WHERE o.collection_id = @collection AND o.run = @run AND o.path > @after
 ORDER BY o.path LIMIT @count;
 
 -- name: KeepSummaryEntry :exec
-INSERT INTO summary_entries (collection_id, run, path, file_id, dir_id, kept, title, subtitle, year, description, picture, picture_sha256, tags, fields, links)
-SELECT o.collection_id, CAST(@run AS INTEGER), o.path, o.file_id, o.dir_id, 1, o.title, o.subtitle, o.year, o.description, o.picture, o.picture_sha256, o.tags, o.fields, o.links
+INSERT INTO summary_entries (collection_id, run, path, file_id, dir_id, kept, title, subtitle, year, description, picture, picture_sha256, tags, fields, links, group_key, edition)
+SELECT o.collection_id, CAST(@run AS INTEGER), o.path, o.file_id, o.dir_id, 1, o.title, o.subtitle, o.year, o.description, o.picture, o.picture_sha256, o.tags, o.fields, o.links, o.group_key, o.edition
 FROM summary_entries o WHERE o.id = @id;
 
 -- name: SetSummaryEntryKept :exec
@@ -77,8 +78,10 @@ DELETE FROM summary_entries WHERE id IN (
 -- name: CountSummaryEntries :one
 SELECT CAST(coalesce(sum(1 - kept), 0) AS INTEGER) AS entries, CAST(coalesce(sum(kept), 0) AS INTEGER) AS kept,
     CAST(coalesce(sum(picture_sha256 IS NOT NULL), 0) AS INTEGER) AS pictures,
+    CAST(coalesce(sum(group_key = ''), 0) + count(DISTINCT nullif(group_key, '')) AS INTEGER) AS things,
     CAST(coalesce(sum(length(CAST(path AS BLOB)) + length(CAST(title AS BLOB)) + length(CAST(subtitle AS BLOB)) + length(CAST(description AS BLOB))
-        + length(picture) + length(CAST(tags AS BLOB)) + length(CAST(fields AS BLOB)) + length(CAST(links AS BLOB))), 0) AS INTEGER) AS text_bytes
+        + length(picture) + length(CAST(tags AS BLOB)) + length(CAST(fields AS BLOB)) + length(CAST(links AS BLOB))
+        + length(CAST(group_key AS BLOB)) + length(CAST(edition AS BLOB))), 0) AS INTEGER) AS text_bytes
 FROM summary_entries WHERE collection_id = ? AND run = ?;
 
 -- name: ListSummaryEntryPaths :many

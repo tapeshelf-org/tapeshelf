@@ -3606,7 +3606,7 @@ components:
       description: A write job has asked, or somebody with `POST /collections/{id}/summary/update`.
     SummaryResult:
       type: object
-      required: [at, reason, took_seconds, exporter, exporter_version, generated_at, entry_one, entry_many, entries, kept_entries, pictures, picture_files, entries_without_path, left_out_entries, items_without_entry, problems, more_problems]
+      required: [at, reason, took_seconds, exporter, exporter_version, generated_at, entry_one, entry_many, entries, kept_entries, things, pictures, picture_files, entries_without_path, left_out_entries, items_without_entry, problems, more_problems]
       properties:
         at: { type: string, format: date-time, description: When the answer was complete. }
         reason: { $ref: "#/components/schemas/SummaryReason" }
@@ -3618,6 +3618,7 @@ components:
         entry_many: { type: string, examples: [games] }
         entries: { type: integer, format: int64, description: The files and folders that the answer describes. }
         kept_entries: { type: integer, format: int64, description: "Entries of earlier answers for what only tapes have. They are not among `entries`." }
+        things: { type: integer, format: int64, description: "How many things `entries` and `kept_entries` describe, if all versions of one thing count as one. Without versions it is the sum of the two." }
         pictures: { type: integer, format: int64, description: "How many entries came with a picture of a type that can be used, also kept ones." }
         picture_files:
           type: [object, "null"]

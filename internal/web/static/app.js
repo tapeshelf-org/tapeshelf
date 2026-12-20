@@ -113,6 +113,14 @@ new MutationObserver((changes) => {
 	}
 }).observe(document, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ["checked", "selected", "value"] });
 
+// A menu that opens another page with a button. After the button Back, the browser can show the old
+// page as somebody has left it, with the choice for the next one. So the menu says again what the
+// page shows.
+addEventListener("pageshow", (e) => {
+	if (!e.persisted) return;
+	for (const form of document.querySelectorAll("form[data-pick]")) form.reset();
+});
+
 // A list of choices that gets longer while somebody looks at it, such as that of the snapshots.
 // When a new choice comes first, the browser takes it for the one that is chosen, if nobody has
 // touched the list yet. So what it shows stays.

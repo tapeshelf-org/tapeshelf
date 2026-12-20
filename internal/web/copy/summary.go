@@ -49,6 +49,10 @@ func SummarySub(entries, exporter, when string) string {
 	return "Summary. " + entries + " from the exporter " + exporter + ", " + when
 }
 
+// SummaryVersions is for a summary in which some entries are versions of one thing. things has
+// its noun, such as "1,594 games".
+func SummaryVersions(things, versions string) string { return things + ", " + versions + " versions" }
+
 // SummaryNothingOnTape is for a collection without any tape. volume and tape are "" if no
 // write is queued.
 func SummaryNothingOnTape(volume, tape string) string {

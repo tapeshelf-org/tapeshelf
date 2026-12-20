@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"iter"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -78,6 +79,7 @@ func checkExporter(ctx context.Context, exporter *summary.Exporter, folder strin
 	}
 	var header *summary.Header
 	outside := 0
+	groups := map[string]int{}
 	started := time.Now()
 	counts, err := exporter.Export(ctx, summary.Request{
 		Collection: summary.Collection{ID: "example", Name: "Example", Kind: "archive"},
@@ -90,6 +92,9 @@ func checkExporter(ctx context.Context, exporter *summary.Exporter, folder strin
 		Entry: func(_ int, e summary.Entry) error {
 			if e.Path != folder && !strings.HasPrefix(e.Path, folder+"/") {
 				outside++
+			}
+			if e.Group != "" {
+				groups[e.Group]++
 			}
 			return nil
 		},
@@ -127,6 +132,7 @@ func checkExporter(ctx context.Context, exporter *summary.Exporter, folder strin
 	}
 	if err == nil {
 		say("entries", "%d, and %d left out; %d are not in the folder %s", counts.Entries, counts.LeftOut, outside, folder)
+		sayStacks(groups, say)
 		say("pictures", "%d with %d bytes, and %d that no entry names", counts.Pictures, counts.PictureBytes, counts.Unused)
 		if counts.ViewFiles > 0 {
 			say("view", "%d files with %d bytes", counts.ViewFiles, counts.ViewBytes)
@@ -150,6 +156,32 @@ func checkExporter(ctx context.Context, exporter *summary.Exporter, folder strin
 		fmt.Fprintf(out, "tapeshelf can use the bundle. Problems: %d.\n", found)
 	}
 	return nil
+}
+
+// manyVersions is how many entries of one group are probably a mistake.
+const manyVersions = 200
+
+// sayStacks says how many things have several versions. A group of only one entry is none of them.
+func sayStacks(groups map[string]int, say func(what, text string, args ...any)) {
+	stacks, versions, largest := 0, 0, ""
+	for _, group := range slices.Sorted(maps.Keys(groups)) {
+		n := groups[group]
+		if n < 2 {
+			continue
+		}
+		stacks, versions = stacks+1, versions+n
+		if n > groups[largest] {
+			largest = group
+		}
+	}
+	if stacks == 0 {
+		say("stacks", "none")
+		return
+	}
+	say("stacks", "%d with %d entries; the largest has %d, with the group %q", stacks, versions, groups[largest], largest)
+	if groups[largest] >= manyVersions {
+		say("hint", "a group is for the versions of one thing, such as one game, and not for a genre or a folder")
+	}
 }
 
 // madeUp returns items that no collection has. An exporter that describes only what it is

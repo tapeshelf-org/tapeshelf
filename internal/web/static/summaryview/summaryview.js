@@ -14,8 +14,15 @@
 
 	let data = null;
 	let entries = []; // by title
-	let shown = []; // of entries, those that the search and the menus leave
-	let opened = null; // the entry that somebody has chosen
+	// A thing has the versions of one game, for example, or only one entry. versions are their places
+	// in entries: first one with a picture, then by title.
+	let stacks = null; // the things if versions are stacked, or null if no thing has two
+	let singles = null; // each entry as a thing of its own, once somebody needs it
+	let things = []; // one of the two lists above
+	// What the search and the menus leave of things. matching is how many of the versions were
+	// searched for; they are the first ones. thing is the one with all versions.
+	let shown = [];
+	let opened = -1; // the place in entries of the one that somebody has chosen
 	let asGrid = true;
 
 	// add appends an element with a text. What else it has is set as properties.
@@ -29,6 +36,8 @@
 	function empty(e) { while (e.firstChild) e.removeChild(e.firstChild); }
 	function count(n) { return String(n).replace(/\B(?=(\d{3})+$)/g, ","); }
 	function nounOf(n) { return count(n) + " " + (n === 1 ? data.entry.one : data.entry.many); }
+	function versionsOf(n) { return count(n) + (n === 1 ? " version" : " versions"); }
+	function fileOf(e) { return e.path.slice(e.path.lastIndexOf("/") + 1); }
 	function listOf(value) { return value === undefined || value === null ? [] : Array.isArray(value) ? value : [value]; }
 	function valueOf(e, field) { return Object.prototype.hasOwnProperty.call(e.fields || {}, field.name) ? e.fields[field.name] : undefined; }
 	function fieldOf(e, field) { return listOf(valueOf(e, field)).map(String); }
@@ -51,7 +60,7 @@
 	function textOf(e) {
 		let text = texts.get(e);
 		if (text === undefined) {
-			const all = [e.title, e.subtitle || "", e.year || "", e.description || ""].concat(e.tags || []);
+			const all = [e.title, e.subtitle || "", e.year || "", e.description || ""].concat(e.tags || [], e.edition || []);
 			for (const name in e.fields || {}) all.push.apply(all, listOf(e.fields[name]));
 			text = fold(all.join("\n"));
 			texts.set(e, text);
@@ -65,21 +74,88 @@
 		if (from < entries.length) setTimeout(() => foldSome(from), 15);
 	}
 
-	const menus = []; // each with its select and has(entry, value)
+	function thingOf(versions) {
+		const thing = { versions: versions, matching: versions.length };
+		thing.thing = thing;
+		return thing;
+	}
+	function has(item, i) { return item.thing.versions.indexOf(i) >= 0; }
+	function byFirst(a, b) { return a.versions[0] - b.versions[0]; }
+	// Entries with the same group are versions of one thing.
+	function stack() {
+		const groups = new Map(), all = [];
+		entries.forEach((e, i) => {
+			const there = e.group ? groups.get(e.group) : undefined;
+			if (there) {
+				there.push(i);
+				return;
+			}
+			const versions = [i];
+			if (e.group) groups.set(e.group, versions);
+			all.push(versions);
+		});
+		if (all.length === entries.length) {
+			things = singles = all.map(thingOf);
+			return;
+		}
+		const pictured = (i) => Boolean(entries[i].picture);
+		stacks = all.map((versions) => thingOf(versions.length < 2 || pictured(versions[0]) ? versions : versions.filter(pictured).concat(versions.filter((i) => !pictured(i)))));
+		things = stacks.sort(byFirst);
+	}
+	// totalOf says how many there are, such as "19,503 games, 26,017 versions".
+	function totalOf() {
+		if (!stacks) return nounOf(entries.length);
+		return nounOf(stacks.length) + ", " + versionsOf(entries.length);
+	}
+
+	const menus = []; // each with its select and has(entry, value); ofTape if it is for the tapes
 	let typing;
 	function find() {
 		clearTimeout(typing); // or the same search would come again and scroll to the top
 		const query = $("search").value.trim();
 		const words = fold(query).split(/\s+/).filter(Boolean);
 		const chosen = menus.filter((m) => m.select.value !== "");
-		shown = entries.filter((e) => chosen.every((m) => m.has(e, m.select.value)) && (!words.length || words.every((w) => textOf(e).indexOf(w) >= 0)));
+		// Of a thing, the menu for the tapes leaves only the versions on that tape. If something else
+		// fits one version, the others are still there, after it.
+		const tapes = chosen.filter((m) => m.ofTape), others = chosen.filter((m) => !m.ofTape);
+		const isOnTape = (i) => tapes.every((m) => m.has(entries[i], m.select.value));
+		const fits = (i) => others.every((m) => m.has(entries[i], m.select.value)) && (!words.length || words.every((w) => textOf(entries[i]).indexOf(w) >= 0));
 		const all = !words.length && !chosen.length;
-		$("count").textContent = all ? nounOf(entries.length) : count(shown.length) + " of " + nounOf(entries.length);
+		let versions = 0, inOrder = true;
+		shown = all ? things : [];
+		const keep = (item) => {
+			inOrder = inOrder && (!shown.length || byFirst(shown[shown.length - 1], item) < 0);
+			shown.push(item);
+		};
+		for (const thing of all ? [] : things) {
+			if (thing.versions.length === 1) { // as most are
+				if (tapes.length && !isOnTape(thing.versions[0]) || !fits(thing.versions[0])) continue;
+				versions++;
+				keep(thing);
+				continue;
+			}
+			const left = tapes.length ? thing.versions.filter(isOnTape) : thing.versions;
+			const first = left.filter(fits);
+			if (!first.length) continue;
+			versions += first.length;
+			if (first.length === thing.versions.length) keep(thing);
+			else keep({ thing: thing, versions: first.length === left.length ? left : first.concat(left.filter((i) => !fits(i))), matching: first.length });
+		}
+		if (!inOrder) shown.sort(byFirst); // the first one that fits can be another one than before
+		let text;
+		if (stacks && things === singles) text = (all ? "" : count(versions) + " of ") + versionsOf(entries.length);
+		else if (all) text = totalOf();
+		else text = count(shown.length) + " of " + nounOf(things.length) + (stacks ? ", " + count(versions) + " of " + versionsOf(entries.length) : "");
+		$("count").textContent = text;
 		$("how").textContent = words.length ? "with “" + query + "” · by title" : "by title";
 		$("all").hidden = all;
 		clear();
 		if (window.scrollY > top()) window.scrollTo(0, top());
 		layout();
+		if (opened >= 0 && !$("entry").hidden) {
+			const item = shown.find((item) => has(item, opened));
+			if (item) showVersions(item);
+		}
 	}
 	function findSoon() {
 		clearTimeout(typing);
@@ -87,7 +163,7 @@
 	}
 
 	// menu adds one for a field, or for the tapes.
-	function menu(label, values, has) {
+	function menu(label, values, has, ofTape) {
 		const field = add($("filters"), "label", "field", label);
 		const select = add(field, "select");
 		add(select, "option", "", "All").value = "";
@@ -96,7 +172,7 @@
 			option.value = v.value;
 		}
 		select.onchange = find;
-		menus.push({ select: select, has: has });
+		menus.push({ select: select, has: has, ofTape: ofTape });
 	}
 	function addMenus() {
 		for (const field of data.fields || []) {
@@ -116,7 +192,7 @@
 		if (data.tape || tapes.size < 2) return;
 		const values = Array.from(tapes.keys()).sort(byText).map((id) => ({ value: "=" + id, text: id + " " + tapes.get(id) }));
 		if (none) values.push({ value: "none", text: "On no tape" });
-		menu("Tape", values, (e, value) => value === "none" ? !(e.tapes || []).length : (e.tapes || []).some((t) => "=" + t.id === value));
+		menu("Tape", values, (e, value) => value === "none" ? !(e.tapes || []).length : (e.tapes || []).some((t) => "=" + t.id === value), true);
 	}
 
 	const collator = new Intl.Collator(undefined, { numeric: true });
@@ -220,7 +296,7 @@
 	const highest = 15e6; // no browser can show a page that is much higher
 	let columns = 1, rowHeight = 0, rows = 0; // rows that can be shown
 	let body = null; // the list of the grid, or the body of the table
-	const made = new Map(); // the elements of the entries in sight, by their place in shown
+	const made = new Map(); // the elements in sight, by their place in shown
 
 	function top() { return $("entries").getBoundingClientRect().top + window.scrollY; }
 	function within() { return Math.min(shown.length, rows * columns); }
@@ -231,7 +307,7 @@
 		body = null;
 	}
 
-	// layout measures again, and leaves the entry at the place anchor where it is on the screen.
+	// layout measures again, and leaves what is at the place anchor where it is on the screen.
 	function layout(anchor) {
 		const before = anchor === undefined || !rowHeight ? 0 : top() + rowTop(anchor) - window.scrollY;
 		const focused = focusedPlace();
@@ -254,10 +330,12 @@
 		const width = body.clientWidth;
 		columns = Math.max(1, Math.floor((width + gapX) / (narrowest + gapX)));
 		const longest = { title: "Wide title ".repeat(20), subtitle: "X", year: 2000, tapes: [{ id: "T001", name: "" }], on_nas: !entries.some((e) => e.on_nas === false) };
-		const sample = tile(longest, -1);
+		const sample = tile([longest], -1, "");
 		sample.style.width = tileWidth() + "px";
 		body.appendChild(sample);
 		rowHeight = Math.ceil(sample.getBoundingClientRect().height) + gapY;
+		// The facts of a stack can be longer. What has no place there is in the list of its versions.
+		body.style.setProperty("--facts", sample.querySelector(".facts").getBoundingClientRect().height + "px");
 		body.removeChild(sample);
 	}
 	function tileWidth() { return (body.clientWidth - gapX * (columns - 1)) / columns; }
@@ -277,7 +355,7 @@
 		table.setAttribute("aria-rowcount", shown.length + 1);
 		body = add(table, "tbody");
 		columns = 1;
-		const sample = row({ title: "X", subtitle: "X" }, 0);
+		const sample = row([{ title: "X", subtitle: "X" }], 0, "");
 		body.appendChild(sample);
 		rowHeight = sample.getBoundingClientRect().height;
 		body.removeChild(sample);
@@ -303,28 +381,58 @@
 		return listColumns;
 	}
 
-	function title(to, e) {
-		const button = add(to, "button", "title", e.title);
-		button.type = "button";
-		button.title = e.title;
-		return button;
+	// editionOf returns what else a version needs to say if it is alone in the grid.
+	function editionOf(shownOne) {
+		if (shownOne.versions.length > 1 || shownOne.thing.versions.length === 1 && things !== singles) return "";
+		return stacks ? entries[shownOne.versions[0]].edition || "" : "";
 	}
+	function elementOf(place) {
+		const item = shown[place], versions = item.versions.map((i) => entries[i]);
+		return asGrid ? tile(versions, place, editionOf(item)) : row(versions, place, editionOf(item));
+	}
+	function subtitleOf(e, edition) { return [e.subtitle, edition].filter(Boolean).join(" · "); }
 
-	function tile(e, place) {
+	// tile and row show the first one of some versions. Mostly there is only one.
+	function tile(versions, place, edition) {
+		const e = versions[0], many = versions.length > 1;
 		const item = document.createElement("li");
 		item.setAttribute("aria-setsize", shown.length);
 		item.setAttribute("aria-posinset", place + 1);
 		const button = add(item, "button", "tile");
 		button.type = "button";
-		cover(add(button, "span", "cover"), e);
+		const picture = many ? add(button, "span", "cards") : button;
+		cover(add(picture, "span", "cover"), e);
+		if (many) add(picture, "span", "many", versionsOf(versions.length));
 		button.firstChild.setAttribute("aria-hidden", "true"); // the title follows
 		add(button, "span", "tile-title", e.title).title = e.title;
-		if (e.subtitle) add(button, "span", "tile-sub", e.subtitle);
-		const facts = add(button, "span", "facts");
+		if (many) add(button, "span", "unseen", versionsOf(versions.length));
+		const subtitle = subtitleOf(e, edition);
+		if (subtitle) add(button, "span", "tile-sub", subtitle);
+		const facts = add(button, "span", many ? "facts facts--stack" : "facts");
+		if (many && !data.tape) {
+			stackFacts(facts, versions);
+			return item;
+		}
 		if (!data.tape) tapeMark(facts, e);
 		if (e.year) add(facts, "span", "small", String(e.year));
 		if (!data.tape && e.on_nas === false) add(facts, "span", "pill pill--gone", "deleted from NAS");
 		return item;
+	}
+	// stackFacts says how many versions are not on tape yet, or on which tapes they are.
+	function stackFacts(to, versions) {
+		const isGone = (e) => e.on_nas === false;
+		const some = (n) => n === versions.length ? "" : count(n) + " ";
+		const waits = versions.filter((e) => !(e.tapes || []).length && !isGone(e)).length, gone = versions.filter(isGone).length;
+		const year = () => { if (versions[0].year) add(to, "span", "small", String(versions[0].year)); };
+		if (waits) add(to, "span", "pill pill--waits", some(waits) + "not on tape yet");
+		else {
+			const tapes = new Map();
+			for (const e of versions) for (const t of e.tapes || []) tapes.set(t.id, t);
+			tapeMark(to, { tapes: Array.from(tapes.values()), on_nas: false });
+			year();
+		}
+		if (gone) add(to, "span", "pill pill--gone", some(gone) + "deleted from NAS");
+		if (waits) year();
 	}
 	function tapeMark(to, e) {
 		const tapes = e.tapes || [];
@@ -334,13 +442,21 @@
 		} else if (e.on_nas !== false) add(to, "span", "pill pill--waits", "not on tape yet");
 	}
 
-	function row(e, place) {
+	function row(versions, place, edition) {
+		const e = versions[0], many = versions.length > 1;
 		const tr = document.createElement("tr");
 		tr.setAttribute("aria-rowindex", place + 2);
 		const first = add(tr, "th");
 		first.scope = "row";
-		title(first, e);
-		add(first, "span", "small", e.subtitle || "\u00a0");
+		const button = add(first, "button", "title", e.title);
+		button.type = "button";
+		button.title = e.title;
+		const about = add(first, "span", "small");
+		if (many) {
+			button.setAttribute("aria-label", e.title + ", " + versionsOf(versions.length));
+			add(about, "span", "many", versionsOf(versions.length));
+		}
+		add(about, "span", "", subtitleOf(e, edition) || "\u00a0");
 		for (const c of columnsOfList()) {
 			const text = listOf(c.of(e)).join(", ");
 			add(tr, "td", c.number ? "right" : "", text).title = text;
@@ -378,7 +494,7 @@
 				next = there.nextSibling;
 				continue;
 			}
-			const element = asGrid ? tile(shown[place], place) : row(shown[place], place);
+			const element = elementOf(place);
 			element.place = place;
 			if (asGrid) {
 				element.style.width = width + "px";
@@ -403,7 +519,7 @@
 	}
 	function mark(element) {
 		const target = asGrid ? element.firstChild : element;
-		if (shown[element.place] === opened) target.setAttribute("aria-current", "true"); else target.removeAttribute("aria-current");
+		if (opened >= 0 && has(shown[element.place], opened)) target.setAttribute("aria-current", "true"); else target.removeAttribute("aria-current");
 	}
 
 	function placeOf(element) {
@@ -415,7 +531,7 @@
 	}
 	function focusedPlace() { return body && body.contains(document.activeElement) ? placeOf(document.activeElement) : -1; }
 
-	// focusOn scrolls to an entry if it is not in sight, and gives it the focus.
+	// focusOn scrolls to a tile or a row if it is not in sight, and gives it the focus.
 	function focusOn(place) {
 		const at = top() + rowTop(place);
 		if (at < window.scrollY) window.scrollTo(0, at - gapY);
@@ -425,23 +541,33 @@
 		if (element) element.querySelector("button").focus({ preventScroll: true });
 	}
 
-	// One entry.
+	// One entry, and the other versions of it.
 
 	function choose(place) {
-		const e = shown[place];
-		parent.postMessage({ type: "tapeshelf-summary-open", path: e.path }, "*");
-		opened = e;
+		const item = shown[place];
+		tell(item.versions[0]);
 		made.forEach(mark);
-		if (data.panel === true) return; // the page around this one shows it
-		show(e);
+		if (data.panel === true && item.versions.length === 1) { // the page around this one shows it
+			if (!$("entry").hidden) { hide(); layout(place); }
+			return;
+		}
+		show(item);
 		layout(place);
 		$("entry-title").focus({ preventScroll: true });
 	}
-	function close() {
-		const place = shown.indexOf(opened);
-		opened = null;
+	// tell makes an entry the chosen one, also for the page around this one.
+	function tell(i) {
+		opened = i;
+		parent.postMessage({ type: "tapeshelf-summary-open", path: entries[i].path }, "*");
+	}
+	function hide() {
 		$("entry").hidden = true;
 		document.body.classList.remove("opened");
+	}
+	function close() {
+		const place = shown.findIndex((item) => has(item, opened));
+		opened = -1;
+		hide();
 		if (place >= 0 && place < within()) {
 			layout(place);
 			focusOn(place);
@@ -451,20 +577,117 @@
 		}
 	}
 
-	function show(e) {
+	// show fills the panel: the head of the chosen entry, the list of its versions if there are
+	// several, and its details.
+	function show(item) {
 		const to = $("entry");
 		empty(to);
+		add(to, "div", "entry-head");
+		add(to, "div", "versions").hidden = true;
+		add(to, "div", "entry-details").hidden = data.panel === true;
+		showOne(entries[opened], item.versions.length === 1);
+		showVersions(item);
 		to.hidden = false;
 		to.scrollTop = 0;
 		document.body.classList.add("opened");
+	}
 
-		const head = add(to, "div", "entry-head");
+	const moreVersions = 200;
+	// showVersions fills the list of an opened stack. What was searched for is at its top.
+	function showVersions(item) {
+		const to = $("entry").querySelector(".versions");
+		const focused = to.contains(document.activeElement);
+		empty(to);
+		to.hidden = item.versions.length === 1;
+		if (to.hidden) return;
+		const heading = add(to, "h3", "", item.matching < item.versions.length ? count(item.matching) + " of " + versionsOf(item.versions.length) + " found" : versionsOf(item.versions.length));
+		heading.id = "versions-title";
+		const list = add(to, "ul");
+		list.setAttribute("role", "list");
+		list.setAttribute("aria-labelledby", heading.id);
+		const title = entries[item.versions[0]].title;
+		let until = Math.max(moreVersions, item.versions.indexOf(opened) + 1);
+		const fill = (from) => {
+			item.versions.slice(from, until).forEach((i, n) => {
+				if (from + n === item.matching) add(list, "li", "small", "Other versions");
+				const button = add(add(list, "li"), "button", "version");
+				button.type = "button";
+				button.entry = i;
+				versionLine(button, entries[i], title);
+			});
+			markVersion(list);
+			if (until >= item.versions.length) return;
+			const more = add(add(list, "li"), "button", "link", "Show " + count(Math.min(moreVersions, item.versions.length - until)) + " more");
+			more.type = "button";
+			more.onclick = () => {
+				const next = until;
+				list.removeChild(more.parentNode);
+				until += moreVersions;
+				fill(next);
+				const all = list.querySelectorAll(".version");
+				moveTo(all, next);
+			};
+		};
+		fill(0);
+		if (focused) (list.querySelector("[aria-current]") || list.querySelector(".version")).focus();
+	}
+	function versionLine(to, e, title) {
+		const name = add(to, "span", "version-name");
+		add(name, "b", "", e.edition || fileOf(e));
+		if (e.title !== title) add(name, "span", "", e.title);
+		if (e.edition) add(name, "code", "", fileOf(e));
+		const facts = add(to, "span", "version-facts");
+		if (!data.tape) {
+			const line = add(facts, "span");
+			tapeMark(line, e);
+			if (e.on_nas === false) add(facts, "span", "pill pill--gone", "deleted from NAS");
+		}
+		if (e.year) add(facts, "span", "small", String(e.year));
+	}
+	// markVersion marks the chosen one. Only this one is reached with the Tab key, and the arrows go
+	// to the others.
+	function markVersion(list) {
+		const all = Array.from(list.querySelectorAll(".version"));
+		const current = all.find((button) => button.entry === opened);
+		for (const button of all) {
+			if (button === current) button.setAttribute("aria-current", "true"); else button.removeAttribute("aria-current");
+			button.tabIndex = button === (current || all[0]) ? 0 : -1;
+		}
+	}
+	function moveTo(all, place) {
+		for (const button of all) button.tabIndex = -1;
+		all[place].tabIndex = 0;
+		all[place].focus();
+	}
+	$("entry").addEventListener("click", (e) => {
+		const button = e.target.closest(".version");
+		if (!button || button.entry === opened) return;
+		tell(button.entry);
+		showOne(entries[opened], false);
+		markVersion(button.closest("ul"));
+	});
+	$("entry").addEventListener("keydown", (e) => {
+		const button = e.target.closest(".version");
+		if (!button || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+		const all = button.closest("ul").querySelectorAll(".version");
+		const place = Array.prototype.indexOf.call(all, button);
+		const next = { ArrowUp: place - 1, ArrowDown: place + 1, Home: 0, End: all.length - 1 }[e.key];
+		if (next === undefined) return;
+		e.preventDefault();
+		if (next >= 0 && next < all.length) moveTo(all, next);
+	});
+
+	// showOne fills in the head and the details of an entry.
+	function showOne(e, alone) {
+		const head = $("entry").querySelector(".entry-head"), to = $("entry").querySelector(".entry-details");
+		empty(head);
+		empty(to);
 		if (pictureOf(e) !== "") cover(add(head, "div", "cover"), e);
 		const name = add(head, "div", "entry-name");
 		const heading = add(name, "h2", "", e.title);
 		heading.id = "entry-title";
 		heading.tabIndex = -1;
-		const about = [e.subtitle, e.year].filter(Boolean).join(" · ");
+		const about = [e.subtitle, e.year, alone && e.edition].filter(Boolean).join(" · ");
 		if (about) add(name, "div", "small", about);
 		const x = add(head, "button", "close", "×");
 		x.type = "button";
@@ -540,6 +763,7 @@
 		const keys = new Map();
 		for (const e of data.entries) keys.set(e, e.title.replace(/^the\s+/i, ""));
 		entries = data.entries.slice().sort((a, b) => byText(keys.get(a), keys.get(b)) || (a.path < b.path ? -1 : 1));
+		stack();
 
 		const collection = data.collection ? data.collection.name : "";
 		document.title = data.tape ? data.tape.id + " · " + data.tape.name : collection + " · Summary";
@@ -548,12 +772,13 @@
 			$("tape-number").textContent = data.tape.id;
 			$("tape-name").textContent = data.tape.name;
 			const day = new Date(data.generated_at);
-			$("tape-sub").textContent = nounOf(entries.length) + " on this tape · from the exporter " + data.exporter.name +
+			$("tape-sub").textContent = totalOf() + " on this tape · from the exporter " + data.exporter.name +
 				(isNaN(day) ? "" : ", " + day.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }));
 		}
 		$("state").hidden = true;
 		$("main").hidden = false;
 		addMenus();
+		$("stacking").hidden = !stacks;
 		let pictures = 0;
 		for (const e of entries) if (e.picture) pictures++;
 		setView(entries.length > 0 && pictures * 2 >= entries.length);
@@ -569,6 +794,11 @@
 		for (const m of menus) m.select.value = "";
 		find();
 		$("search").focus(); // the button is gone
+	};
+	$("stacked").onchange = () => {
+		singles = singles || entries.map((e, i) => thingOf([i]));
+		things = $("stacked").checked ? stacks : singles;
+		find();
 	};
 	$("as-grid").onclick = () => change(true);
 	$("as-list").onclick = () => change(false);
@@ -592,7 +822,7 @@
 		e.preventDefault();
 		if (place + step >= 0 && place + step < within()) focusOn(place + step);
 	};
-	document.addEventListener("keydown", (e) => { if (e.key === "Escape" && opened && !$("entry").hidden) close(); });
+	document.addEventListener("keydown", (e) => { if (e.key === "Escape" && opened >= 0 && !$("entry").hidden) close(); });
 
 	let drawing = false;
 	window.addEventListener("scroll", () => {

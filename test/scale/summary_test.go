@@ -93,7 +93,7 @@ func TestSummaryOfManyItems(t *testing.T) {
 			for n := 0; len(words) < 1000; n++ {
 				words += fmt.Sprintf("%x ", uint64(i*1000+n+len(run))*0x9e3779b97f4a7c15)
 			}
-			lines[i] = fmt.Sprintf(`{"path":%q,"title":"Title %d","year":1990,"group":"Group %d","description":%q,"facts":{"Studio":"Number %d"}}`, item(i*4), i, i%50, words, i%977)
+			lines[i] = fmt.Sprintf(`{"path":%q,"title":"Title %d","year":1990,"group":"Group %d","edition":"Europe","description":%q,"facts":{"Studio":"Number %d"}}`, item(i*4), i, i/3, words, i%977)
 		}
 		exporter.Says(lines...)
 		waits := watch(context.WithoutCancel(ctx), st)
@@ -101,7 +101,7 @@ func TestSummaryOfManyItems(t *testing.T) {
 		result, err := service.ForWrite(ctx, "media", 0, func(string, time.Duration) {})
 		took, wait := time.Since(started), waits()
 		must(err)
-		if result.Failure != "" || result.Summary.Entries != entries || result.Summary.ItemsWithout != files/perItem-entries {
+		if result.Failure != "" || result.Summary.Entries != entries || result.Summary.Things != (entries+2)/3 || result.Summary.ItemsWithout != files/perItem-entries {
 			t.Fatalf("the %s run: %q, %+v", run, result.Failure, result.Summary)
 		}
 		t.Logf("the %s run took %v, and another writer waited for %v at most", run, took, wait)

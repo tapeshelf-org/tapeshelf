@@ -96,7 +96,8 @@ func newHead(d data, now time.Time) HeadVM {
 	}
 	if s.Exporter == nil {
 		if good && last.Kept > 0 {
-			entries := format.CountOf(last.Kept, last.Entry.One, last.Entry.Many)
+			one, many := last.Called()
+			entries := format.CountOf(last.Kept, one, many)
 			vm.Note = &NoteVM{Kind: ui.BoxInfo, Title: copy.SummaryKept, Text: copy.SummaryKeptText(entries, last.Kept == 1)}
 		}
 		return vm
@@ -152,7 +153,8 @@ func newTapes(d data, tapes []library.Tape, places []library.Place, trips []libr
 		return vm
 	}
 	t := d.tape.Tape
-	vm.Tape, vm.Entries = t.ID, format.CountOf(d.tape.Entries, last.Entry.One, last.Entry.Many)
+	one, many := last.Called()
+	vm.Tape, vm.Entries = t.ID, format.CountOf(d.tape.Entries, one, many)
 	vm.Is, vm.Bad = whereIs(t, places, trips)
 	if d.tape.Entries > 0 {
 		vm.Own = ownSummary(*d.tape, *last, now)
@@ -212,7 +214,8 @@ func ownSummary(of describing.OfTape, last catalog.Summary, now time.Time) strin
 	case of.Own.GeneratedAt.Unix() == last.GeneratedAt.Unix():
 		return ""
 	}
-	text := copy.SummaryTapeOwn(format.Date(of.Own.GeneratedAt, now), format.CountOf(of.Own.Entries, last.Entry.One, last.Entry.Many))
+	one, many := last.Called()
+	text := copy.SummaryTapeOwn(format.Date(of.Own.GeneratedAt, now), format.CountOf(of.Own.Entries, one, many))
 	switch {
 	case more:
 		text += " " + copy.SummaryTapeNext
@@ -225,8 +228,13 @@ func ownSummary(of describing.OfTape, last catalog.Summary, now time.Time) strin
 // sub says whose summary it is, from when, and what is missing.
 func sub(c collection.Collection, s describing.Summary, now time.Time) string {
 	last := s.Last
-	// The frame has them all.
-	text := copy.SummarySub(format.CountOf(last.Entries+last.Kept, last.Entry.One, last.Entry.Many), last.Exporter.Name, format.DateTime(last.At, now))
+	// The frame has them all, and says it in the same way.
+	all := last.Entries + last.Kept
+	entries := format.CountOf(all, last.Entry.One, last.Entry.Many)
+	if last.Things < all {
+		entries = copy.SummaryVersions(format.CountOf(last.Things, last.Entry.One, last.Entry.Many), format.Count(all))
+	}
+	text := copy.SummarySub(entries, last.Exporter.Name, format.DateTime(last.At, now))
 	if last.ItemsWithout > 0 {
 		text += " · " + copy.ExporterItemsWithout(format.Count(last.ItemsWithout), last.ItemsWithout == 1)
 	}

@@ -110,7 +110,7 @@ func TestSummaryInJSON(t *testing.T) {
 		synctest.Wait()
 		at := time.Now().Add(-12 * time.Second).UTC().Format(time.RFC3339)
 		last := `"last":{"at":"` + at + `","reason":"update","took_seconds":48,"exporter":"films","exporter_version":"1.2","generated_at":"2026-12-18T19:00:00Z",` +
-			`"entry_one":"film","entry_many":"films","entries":0,"kept_entries":0,"pictures":0,"picture_files":null,"entries_without_path":1,"left_out_entries":1,"items_without_entry":0,` +
+			`"entry_one":"film","entry_many":"films","entries":0,"kept_entries":0,"things":0,"pictures":0,"picture_files":null,"entries_without_path":1,"left_out_entries":1,"items_without_entry":0,` +
 			`"problems":[{"line":3,"file":"","reason":"path is missing"}],"more_problems":0}`
 		got := w.call("GET", films+"/summary", "").Body.String()
 		if !strings.Contains(got, last) || !strings.Contains(got, `"running":null`) || !strings.Contains(got, `"failure":null`) {

@@ -105,6 +105,8 @@ type CurrentSummary struct {
 	Tags          string
 	Fields        string
 	Links         string
+	GroupKey      string
+	Edition       string
 }
 
 type Dir struct {
@@ -636,6 +638,7 @@ type Summary struct {
 	FailedTookMs    int64
 	Failure         string
 	PicturesLeftOut int64
+	Things          int64
 }
 
 type SummaryEntry struct {
@@ -655,6 +658,8 @@ type SummaryEntry struct {
 	Tags          string
 	Fields        string
 	Links         string
+	GroupKey      string
+	Edition       string
 }
 
 type Tape struct {

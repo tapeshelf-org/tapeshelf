@@ -44,6 +44,10 @@ func TestEntryRules(t *testing.T) {
 		{"title", `"` + strings.Repeat("ż", 150) + `"`, `"` + strings.Repeat("ż", 151) + `"`, "title has 302 bytes"},
 		{"title", `""`, `["a"]`, "title is not a text"},
 		{"subtitle", quoted(300), quoted(301), "subtitle has 301 bytes"},
+		{"group", quoted(300), quoted(301), "group has 301 bytes"},
+		{"group", `""`, `7`, "group is not a text"},
+		{"edition", quoted(300), quoted(301), "edition has 301 bytes"},
+		{"edition", `null`, `["a"]`, "edition is not a text"},
 		{"description", quoted(8000), quoted(8001), "description has 8001 bytes"},
 		{"year", `1`, `0`, "year is not a whole number from 1 to 9999"},
 		{"year", `9999`, `10000`, "year is not a whole number"},
@@ -148,13 +152,13 @@ func TestTexts(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		line := fmt.Sprintf(`{"path":"p","title":%s,"subtitle":%[1]s,"description":%[1]s,"tags":[%[1]s],"fields":{"a":%[1]s,"b":[%[1]s]}}`, text)
+		line := fmt.Sprintf(`{"path":"p","title":%s,"subtitle":%[1]s,"group":%[1]s,"edition":%[1]s,"description":%[1]s,"tags":[%[1]s],"fields":{"a":%[1]s,"b":[%[1]s]}}`, text)
 		e, err := parseEntry([]byte(line))
 		if err != nil {
 			t.Errorf("%q: %v", in, err)
 			continue
 		}
-		wanted := Entry{Path: "p", Title: want[0], Subtitle: want[0], Description: want[1], Tags: []string{want[0]}, Fields: map[string]any{"a": want[0], "b": []string{want[0]}}}
+		wanted := Entry{Path: "p", Title: want[0], Subtitle: want[0], Group: want[0], Edition: want[0], Description: want[1], Tags: []string{want[0]}, Fields: map[string]any{"a": want[0], "b": []string{want[0]}}}
 		if want[0] == "" {
 			wanted = Entry{Path: "p", Title: "p"}
 		}

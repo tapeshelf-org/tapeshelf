@@ -18,7 +18,7 @@ var smallLimits = Limits{Bytes: 64 << 10, Entries: 5, Line: 1000, Picture: 600, 
 
 func seeds(t testing.TB) [][]byte {
 	entry := `{"path":"films/Żółć (1927)","title":"A\u202e\n","subtitle":"b","year":1927,"description":"c\r\nd","picture":"pictures/1","tags":["a"],` +
-		`"fields":{"a":"b","c":[1,"2"],"d":1e3},"links":{"a":"https://a.example/"}}`
+		`"fields":{"a":"b","c":[1,"2"],"d":1e3},"links":{"a":"https://a.example/"},"group":" \u2028g","edition":"\u202eh\n"}`
 	good := lines(strings.TrimSuffix(goodHeader, "}")+`,"entry":{"one":"a","many":"b"},"fields":[{"name":"a","label":"b","filter":true}]}`,
 		entry, `{"path":"b/c","picture":"pictures/2","year":2e3}`, `{"path":"../b"}`, strings.Repeat("x", 2000))
 	index := file("view/index.html", "<!DOCTYPE html>")
@@ -111,7 +111,7 @@ func broken(e Entry) string {
 	if len(e.Path) > 4096 || !utf8.ValidString(e.Path) || strings.ContainsAny(e.Path, "\\\x00") {
 		return "path"
 	}
-	if !line(e.Title, 300) || e.Subtitle != "" && !line(e.Subtitle, 300) || !text(e.Description, 8000) {
+	if !line(e.Title, 300) || e.Subtitle != "" && !line(e.Subtitle, 300) || e.Group != "" && !line(e.Group, 300) || e.Edition != "" && !line(e.Edition, 300) || !text(e.Description, 8000) {
 		return "a text"
 	}
 	if e.Year < 0 || e.Year > 9999 {

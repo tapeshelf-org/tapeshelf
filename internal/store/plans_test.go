@@ -106,7 +106,8 @@ var first = map[string]bool{"HasAttributeSets": true, "SumBeforeUnreadable": tru
 // rows as there are folders with files that exist nowhere else. SumBeforeUnreadable looks for
 // the first of the files that cannot be read. CountMissingOnTapes counts a file once for each tape.
 // ListTapesBelow keeps each tape once, of a few, and ListMonthsOnTapes sorts months.
-var sorts = map[string]bool{"SumElsewhere": true, "SumUnreadableElsewhere": true, "SumUnverifiedByItem": true, "SumBeforeUnreadable": true, "CountMissingOnTapes": true, "ListTapesBelow": true, "ListMonthsOnTapes": true}
+// CountSummaryEntries sorts the groups of one answer of an exporter, once after it arrived.
+var sorts = map[string]bool{"SumElsewhere": true, "SumUnreadableElsewhere": true, "SumUnverifiedByItem": true, "SumBeforeUnreadable": true, "CountMissingOnTapes": true, "ListTapesBelow": true, "ListMonthsOnTapes": true, "CountSummaryEntries": true}
 
 // These are the stand-ins for the benchmark with five million files.
 func TestCatalogQueryPlans(t *testing.T) {

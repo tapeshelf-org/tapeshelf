@@ -46,7 +46,7 @@ const (
 const (
 	maxPath        = 4096
 	maxName        = 255 // a part of a path, and a whole name in the bundle
-	maxTitle       = 300 // also the subtitle
+	maxTitle       = 300 // also the subtitle, the group and the edition
 	maxDescription = 8000
 	maxTags        = 32
 	maxTag         = 100
@@ -149,6 +149,10 @@ type Entry struct {
 	Fields map[string]any `json:"fields,omitempty"`
 	// Links has addresses that begin with http:// or https://, by their labels.
 	Links map[string]string `json:"links,omitempty"`
+	// Group is the same for all entries that are versions of one thing. It is never shown.
+	Group string `json:"group,omitempty"`
+	// Edition says which version it is, such as "Europe, Rev 1".
+	Edition string `json:"edition,omitempty"`
 }
 
 // PictureType returns the media type of a picture that a bundle may have, by its first 12

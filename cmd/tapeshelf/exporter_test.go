@@ -64,11 +64,11 @@ func TestTheSampleExporter(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantLines(t, out, "exporter   sample 1, contracts [1]\n", "header     sample 1, made at 20",
-		"fields     director, genre (filter), minutes\n", "entries    5, and 0 left out; 0 are not in the folder films\n",
-		"pictures   3 with ", "view       none", "No problems.\n")
+		"fields     director, genre (filter), minutes\n", "entries    6, and 0 left out; 0 are not in the folder films\n",
+		"stacks     1 with 2 entries; the largest has 2, with the group \"nosferatu\"\n", "pictures   3 with ", "view       none", "No problems.\n")
 
 	entries, files, err := export(t, sample.Address, "films")
-	if err != nil || len(entries) != 5 || len(files) != 3 {
+	if err != nil || len(entries) != 6 || len(files) != 3 {
 		t.Fatalf("%d entries, %d files, %v", len(entries), len(files), err)
 	}
 	if first := entries[0]; !strings.Contains(first.Description, "below it.\n\nThe folder") || !reflect.DeepEqual(first.Tags, []string{"favourite", "silent"}) ||
@@ -76,7 +76,10 @@ func TestTheSampleExporter(t *testing.T) {
 		files[first.Picture] == "" {
 		t.Errorf("the first entry is %+v", first)
 	}
-	if last := entries[4]; last.Title != "Letters from the attic.mkv" || last.Fields != nil {
+	if a, b := entries[1], entries[2]; a.Group != b.Group || a.Group == "" || a.Edition != "First cut" || b.Edition != "Restored in 1995" || a.Fields["group"] != nil {
+		t.Errorf("the versions of a film are %+v and %+v", a, b)
+	}
+	if last := entries[5]; last.Title != "Letters from the attic.mkv" || last.Fields != nil {
 		t.Errorf("an entry with only a path is %+v", last)
 	}
 }
@@ -146,9 +149,9 @@ def export(request, items, out):
 def good(items, out):
     for number, item in enumerate(items):
         out.entry(item["path"], title="x" * 400, subtitle="ż" * 151, description="y" * 9000, year=0, tags=[], fields={"size": item["size"]},
-                  picture=out.picture("any name/" + str(number), PNG + bytes(number)))
+                  picture=out.picture("any name/" + str(number), PNG + bytes(number)), group="ż" * 200 + str(number // 2), edition="z" * 400)
     out.entry("again", picture=out.picture("any name/0", b"not looked at"))
-    out.entry("none", picture=out.picture("svg", b"<svg>"))
+    out.entry("none", picture=out.picture("svg", b"<svg>"), group=7, edition="")
     out.entry("large", picture=out.picture("large", PNG + bytes(8 << 20)))
     out.entry("gone", picture=out.picture("gone", "/no/such/file"))
     out.entry("left out", fields={"a": float("nan")})
@@ -200,6 +203,9 @@ func TestTheKit(t *testing.T) {
 	}
 	if e := entries[0]; e.Title != strings.Repeat("x", 297)+"…" || e.Subtitle != strings.Repeat("ż", 148)+"…" || len(e.Description) != 8000 || e.Year != 0 {
 		t.Errorf("texts that are too long become %+v", e)
+	}
+	if a, b, c := entries[0], entries[1], entries[2]; a.Edition != strings.Repeat("z", 297)+"…" || a.Group != b.Group || a.Group == c.Group || len(a.Group) != 64 || entries[3].Group != "" || entries[4].Group != "7" {
+		t.Errorf("the groups are %q, %q and %q, and the edition is %q", a.Group, b.Group, c.Group, a.Edition)
 	}
 	if entries[3].Picture != entries[0].Picture || entries[4].Picture+entries[5].Picture+entries[6].Picture != "" {
 		t.Errorf("the pictures are wrong: %+v", entries)
@@ -352,7 +358,7 @@ func TestTheExamplesOfExporters(t *testing.T) {
 	if err != nil {
 		t.Error(err)
 	}
-	wantLines(t, answer, "entries    1, and 0 left out; 0 are not in the folder films\n", "No problems.\n")
+	wantLines(t, answer, "entries    1, and 0 left out; 0 are not in the folder films\n", "stacks     none\n", "No problems.\n")
 
 	sizes := start(blocks["python"][1]).Address
 	answer, err = check("--folder", "films", sizes)
@@ -431,6 +437,40 @@ kit.serve(export, name="wrong")
 	wantLines(t, out, "entries    2, and 120 left out", "problem    line 2: path has a part with more than 255 bytes", "problem    22 more\n", "tapeshelf can use the bundle. Problems: 122.\n")
 	if n := strings.Count(out, "\nproblem "); n != maxProblems+1 {
 		t.Errorf("%d problems are printed", n)
+	}
+}
+
+// Stacks with hundreds of versions are probably a mistake, and a group of one entry is no stack.
+func TestExporterCheckCountsStacks(t *testing.T) {
+	t.Parallel()
+	program := filepath.Join(t.TempDir(), "exporter.py")
+	if err := os.WriteFile(program, []byte(`
+import tapeshelf_exporter as kit
+
+def export(request, items, out):
+    for number in range(int(request["folders"][0]) if request["folders"] else 0):
+        out.entry(str(number), group="all" if number % 2 == 0 else "pair " + str(number // 4))
+    out.entry("alone", group="alone")
+
+kit.serve(export, name="stacks")
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stacks := summarytest.Python(t, program).Address
+	for folder, want := range map[string]string{
+		"0":   "stacks     none\n",
+		"8":   "stacks     3 with 8 entries; the largest has 4, with the group \"all\"\n",
+		"398": "stacks     100 with 397 entries; the largest has 199, with the group \"all\"\n",
+		"400": "stacks     101 with 400 entries; the largest has 200, with the group \"all\"\nhint       a group is for the versions of one thing",
+	} {
+		out, err := check("--folder", folder, stacks)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantLines(t, out, want)
+		if strings.Contains(out, "\nhint") != strings.Contains(want, "\nhint") {
+			t.Errorf("with %s entries, the hint is wrong:\n%s", folder, out)
+		}
 	}
 }
 

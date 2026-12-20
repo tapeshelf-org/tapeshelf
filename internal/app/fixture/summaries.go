@@ -1,6 +1,7 @@
 package fixture
 
 import (
+	"cmp"
 	"context"
 	"io"
 	"slices"
@@ -67,6 +68,11 @@ func (a *App) Summary(ctx context.Context, id string) (*describing.Summary, erro
 	s := &describing.Summary{Collection: id, Exporter: c.Settings.Exporter}
 	if last := a.home.summaries[id]; last != nil {
 		copied := *last
+		things := map[string]bool{} // with the same group, two entries are one
+		for _, e := range a.home.entriesOf(id) {
+			things[cmp.Or(e.Group, e.Path)] = true
+		}
+		copied.Things = int64(len(things))
 		s.Last = &copied
 	}
 	return s, nil

@@ -39,6 +39,11 @@ FIELDS = [
 ]
 
 
+# The names that RomM has for the ids of a game at the services that know it. Not among them are
+# those that stand for a file or a picture, such as gamelist_id and libretro_id.
+IDS = ("igdb_id", "ss_id", "moby_id", "launchbox_id", "ra_id", "hasheous_id", "tgdb_id", "flashpoint_id", "steam_id", "gog_id")
+
+
 class NoAnswer(Exception):
     """RomM cannot be reached, or stops in the middle. The text is for the user."""
 
@@ -202,6 +207,33 @@ def _year(milliseconds):
         return (datetime.datetime(1970, 1, 1) + datetime.timedelta(milliseconds=milliseconds)).year if milliseconds else None
     except (OverflowError, ValueError):
         return None
+
+
+def _group(game):
+    """Returns the same text for all versions of a game on one platform: its first id, or its
+    title. A game that has only its second id in common with another one is not added to it:
+    RomM has a wrong id here and there, which would then join two stacks of other games."""
+    platform = _number(game.get("platform_id"))
+    if platform is None:
+        return None
+    for name in IDS:
+        value = game.get(name)
+        if _number(value) or _text(value):
+            return f"{platform} {name} {_text(value) or value}"
+    title = " ".join(_text(game.get("name")).lower().split())
+    return f"{platform} title {title}" if title else None
+
+
+def _edition(game):
+    """Returns what RomM has read from the name of the file, such as "Europe, Rev 1, French"."""
+    revision = _text(game.get("revision"))
+    if revision and not revision.lower().startswith("rev"):
+        revision = "Rev " + revision
+    version = _text(game.get("version"))
+    if version[:1].isdigit():
+        version = "v" + version
+    parts = _texts(game.get("regions")) + [revision, version] + _texts(game.get("languages")) + _texts(game.get("tags"))
+    return ", ".join(dict.fromkeys(part for part in parts if part))
 
 
 def _path(prefix, path):
@@ -383,6 +415,7 @@ def export(request, items, out):
             fields["company"] = _texts(known.get("companies"))
         out.entry(path, title=_text(game.get("name")), subtitle=platform, year=_year(_number(known.get("first_release_date"))),
                   description=_text(game.get("summary")), picture=covers.add(game, out),
+                  group=_group(game), edition=_edition(game),
                   fields={name: value for name, value in fields.items() if value}, links={"RomM": f"{public}/rom/{game['id']}"})
         described += 1
     left_out.sums()

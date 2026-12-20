@@ -857,12 +857,18 @@ tapeshelf knows the names of files, but not what they are. A collection of the k
 
 **The entries in the frame of tapeshelf** are sorted by title, without "The" at the beginning. They are a grid of pictures, or a list if fewer than half of them have one, and two buttons change that.
 
-- The search looks for every word in the title, the subtitle, the year, the description, the tags and the fields. Capital letters, accents and letters such as "ł" make no difference, as everywhere in tapeshelf.
+- The search looks for every word in the title, the subtitle, the year, the description, the tags, the fields and the edition. Capital letters, accents and letters such as "ł" make no difference, as everywhere in tapeshelf.
+- **Versions are stacked.** An exporter can say which entries are versions of one thing, such as the files of one game for several regions. Then there is one tile for all of them, which looks like a stack of cards and says how many there are, and one row in the list. The line above says "1,594 games, 1,790 versions". An exporter that says nothing about versions gets a page without any of this.
+  - A stack has the title and the picture of its first version: one with a picture, and of those the first by title and path. So it is the same each time, and the same on a tape with the same files.
+  - The tile says on which tapes its versions are. If some are on none, it says how many: "2 not on tape yet".
+  - An opened stack has the list of its versions, with the edition or the name of the file, the title if it is another one, the year, the tapes, and whether it is not on tape yet or was deleted from the NAS. The version chosen there shows its details as any entry, and the line above the frame has its path.
+  - The search and the menus for fields show a stack if one of its versions fits. Those that fit come first, also on the tile, and the others stay in the list, below "Other versions". The menu for the tapes shows only the versions on the chosen tape. The line above counts both: "312 of 1,594 games, 340 of 1,790 versions".
+  - "Stack versions" can be switched off. Then each version is a tile of its own and says which edition it is. It is on again the next time.
 - There is a menu for each field that the exporter has marked as a filter, and one for the tapes if there is more than one.
 - The list has a column for each field that is not marked as a detail, and the year.
 - An entry shows everything that the exporter has said, its path, and the tapes that have any version of the file or something from the folder. Tapes that are lost, replaced, retired or destroyed are not named. For a folder that was moved, the tapes of one of its files are enough.
 - "Not on tape yet" and "deleted from NAS" are as they were when the page was opened.
-- Everything works with the keyboard: the arrows, Home and End go through the entries, Enter opens one, and Escape closes it and goes back to where it was.
+- Everything works with the keyboard: the arrows, Home and End go through the entries, Enter opens one, and Escape closes it and goes back to where it was. In the list of versions, the arrows, Home and End go through them, and Enter chooses one.
 
 **The frame can do nothing but show itself**, because the page in it can be a program of somebody else. It has no access to tapeshelf, to its sign-in or to the page around it, and cannot load anything from another server. Only a click of a person opens a link, in a new tab. What the browser does not prevent is in `docs/exporters.md`, "Running an exporter".
 

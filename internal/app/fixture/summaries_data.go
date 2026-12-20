@@ -75,6 +75,15 @@ var shownGames = []struct {
 	{"Spyro the Dragon", "psx", 1998, "Platform"}, {"Spyro 2: Ripto's Rage!", "psx", 1999, "Platform"}, {"Spyro: Year of the Dragon", "psx", 2000, "Platform"},
 }
 
+var languages = map[string]string{"USA": "English", "Europe": "English", "Germany": "German", "Japan": "Japanese"}
+
+// otherVersions are the files of the games above for other regions. Only the last one of Final
+// Fantasy VII is not on tape yet.
+var otherVersions = map[string][]string{
+	"Chrono Trigger": {"Japan"}, "Final Fantasy VII": {"Europe", "Japan, International"},
+	"The Legend of Zelda: A Link to the Past": {"Europe, Rev 1", "Germany"}, "Super Mario 64": {"Europe"},
+}
+
 // The parts of the names that are made up.
 var (
 	firstWords = strings.Fields("Amber Brass Cinder Copper Crooked Distant Dusty Emerald Faded Gentle Hollow Iron Ivory Jade Lantern Little Marble Midnight Misty Northern " +
@@ -92,16 +101,19 @@ func platformOf(folder string) (name string, from int) {
 	panic("fixture: there is no folder " + folder)
 }
 
-// games returns n entries. All but the last ones have a picture, and Einhänder has none.
+// games returns n entries, some of them versions of one game. All but the last ones have a
+// picture, and Einhänder has none.
 func games(n, pictures int, volume string) []summary.ViewEntry {
 	tape := []summary.Named{{ID: t007, Name: volume}}
 	all := make([]summary.ViewEntry, 0, n)
-	add := func(title, folder, name string, year int, genre ...string) *summary.ViewEntry {
+	add := func(title, folder, name, edition string, year int, genre ...string) *summary.ViewEntry {
 		platform, _ := platformOf(folder)
+		region, _, _ := strings.Cut(edition, ",")
 		all = append(all, summary.ViewEntry{
 			Entry: summary.Entry{
-				Path: "games/retro/" + folder + "/" + name, Title: title, Subtitle: platform, Year: year,
-				Fields: map[string]any{"platform": platform, "genre": genre, "region": "USA", "language": "English", "players": float64(1 + len(all)%4)},
+				Path: "games/retro/" + folder + "/" + name + " (" + strings.ReplaceAll(edition, ", ", ") (") + ")", Title: title, Subtitle: platform, Year: year,
+				Group: folder + " " + title, Edition: edition,
+				Fields: map[string]any{"platform": platform, "genre": genre, "region": region, "language": languages[region], "players": float64(1 + len(all)%4)},
 			},
 			Tapes: tape, OnNAS: true,
 		})
@@ -112,33 +124,56 @@ func games(n, pictures int, volume string) []summary.ViewEntry {
 		return e
 	}
 	for _, g := range shownGames {
-		e := add(g.title, g.folder, strings.ReplaceAll(g.title, ":", " -")+" (USA)", g.year, g.genre)
-		switch g.title {
-		case "Ape Escape", "Wave Race 64":
-			e.Tapes = nil
-		case "Final Fantasy VII":
-			e.Description = "Cloud Strife, once a soldier, joins a small group of rebels against Shinra, a company that burns the life of the planet to make electricity. " +
-				"Then Sephiroth, the hero he looked up to, comes back, and the fight for one city becomes a chase across the world."
-			e.Tags = []string{"favourite", "finished"}
-			e.Fields["developer"], e.Fields["publisher"], e.Fields["players"] = "Square", "Sony Computer Entertainment", 1.0
-			e.Links = map[string]string{"RomM": "https://romm.example/rom/1187"}
-		case "Tomba!":
-			e.OnNAS, e.Kept = false, true
-			e.Description = "Tomba, a wild boy with pink hair, goes after the pigs that stole his grandfather’s golden bracelet. He jumps on their backs, bites and throws them. " +
-				"On the way people ask him for favours, about 130 in all, and each one is a small adventure."
-			e.Fields["genre"] = []string{"Platform", "Adventure"}
-			e.Fields["developer"], e.Fields["publisher"], e.Fields["players"] = "Whoopee Camp", "Sony Computer Entertainment", 1.0
+		for i, edition := range append([]string{"USA"}, otherVersions[g.title]...) {
+			e := add(g.title, g.folder, strings.ReplaceAll(g.title, ":", " -"), edition, g.year, g.genre)
+			switch g.title {
+			case "Ape Escape", "Wave Race 64":
+				e.Tapes = nil
+			case "Final Fantasy VII":
+				if region := e.Fields["region"]; region == "Japan" {
+					e.Tapes, e.Year = nil, 1998
+				}
+				e.Description = "Cloud Strife, once a soldier, joins a small group of rebels against Shinra, a company that burns the life of the planet to make electricity. " +
+					"Then Sephiroth, the hero he looked up to, comes back, and the fight for one city becomes a chase across the world."
+				e.Tags = []string{"favourite", "finished"}
+				e.Fields["developer"], e.Fields["publisher"], e.Fields["players"] = "Square", "Sony Computer Entertainment", 1.0
+				e.Links = map[string]string{"RomM": fmt.Sprintf("https://romm.example/rom/%d", 1187+i)}
+			case "Tomba!":
+				e.OnNAS, e.Kept = false, true
+				e.Description = "Tomba, a wild boy with pink hair, goes after the pigs that stole his grandfather’s golden bracelet. He jumps on their backs, bites and throws them. " +
+					"On the way people ask him for favours, about 130 in all, and each one is a small adventure."
+				e.Fields["genre"] = []string{"Platform", "Adventure"}
+				e.Fields["developer"], e.Fields["publisher"], e.Fields["players"] = "Whoopee Camp", "Sony Computer Entertainment", 1.0
+			}
 		}
 	}
+	shown := len(all)
 	for i := 0; len(all) < n; i++ {
 		p := platforms[i%len(platforms)]
 		title := firstWords[i%len(firstWords)] + " " + secondWords[(i/len(firstWords)+i)%len(secondWords)]
 		if round := i / (len(firstWords) * len(secondWords)); round > 0 {
 			title += fmt.Sprintf(" %d", round+1)
 		}
-		e := add(title, p.folder, fmt.Sprintf("Working title %03d (USA)", 1+i/len(platforms)), p.from+i%6, genres[i/7%len(genres)])
-		if waits := p.folder == "n64" && i%3 == 0; waits {
-			e.Tapes = nil
+		editions := []string{"USA", "Europe", "Japan"}
+		switch { // how many versions
+		case i%61 == 4:
+		case i%11 == 4:
+			editions = editions[:2]
+		default:
+			editions = editions[:1]
+		}
+		for _, edition := range editions[:min(len(editions), n-len(all))] {
+			add(title, p.folder, fmt.Sprintf("Working title %03d", 1+i/len(platforms)), edition, p.from+i%6, genres[i/7%len(genres)])
+		}
+	}
+	// What is not on tape yet is spread evenly, besides the three above. After Dec 12 more of it came.
+	waits := 119 - 3
+	if n < 1790 {
+		waits = 118 - 3
+	}
+	for i := range n - shown {
+		if i*waits/(n-shown) != (i+1)*waits/(n-shown) {
+			all[shown+i].Tapes = nil
 		}
 	}
 	return all

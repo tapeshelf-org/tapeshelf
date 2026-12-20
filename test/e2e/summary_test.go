@@ -95,8 +95,17 @@ func (s *scenario) asking(id int64) api.JobStep {
 	return j.Steps[0]
 }
 
+// version is such as " (Europe of g1)", or nothing for an entry that is no version.
+func version(group, edition string) string {
+	if group+edition == "" {
+		return ""
+	}
+	return " (" + edition + " of " + group + ")"
+}
+
 // wantSummary checks the summary that a tape has: the titles of its entries, and which of them
-// have a picture, as in "The game 1|small". It also has to fit the files on the tape.
+// have a picture, as in "The game 1|small", or "The game 1 (Europe of g1)" for a version. It also
+// has to fit the files on the tape.
 func (s *scenario) wantSummary(t *fake.Tape, titles ...string) *ontape.Folder {
 	s.t.Helper()
 	ctx := s.t.Context()
@@ -126,7 +135,7 @@ func (s *scenario) wantSummary(t *fake.Tape, titles ...string) *ontape.Folder {
 	for lines.More() {
 		var e summary.Entry
 		s.must(lines.Decode(&e))
-		title := e.Title
+		title := e.Title + version(e.Group, e.Edition)
 		if e.Picture != "" {
 			file, id, _ := strings.Cut(e.Picture, "#")
 			script, err := t.ReadFile("_tapeshelf/" + file)
@@ -191,7 +200,7 @@ func (s *scenario) titlesIn(tape string, load func(name string) []byte) (titles 
 		if !slices.ContainsFunc(e.Tapes, func(t summary.Named) bool { return t.ID == tape }) {
 			s.t.Errorf("the page of %s has %s, which is on %+v", tape, e.Title, e.Tapes)
 		}
-		title := e.Title
+		title := e.Title + version(e.Group, e.Edition)
 		if e.Picture != nil {
 			_, rest, _ := strings.Cut(string(load(e.Picture.File)), fmt.Sprintf(`%q:"data:image/jpeg;base64,`, e.Picture.ID))
 			jpeg, _, _ := strings.Cut(rest, `"`)
@@ -358,7 +367,7 @@ func TestTheSummariesOfTwoTapes(t *testing.T) {
 		says := func(games int, files ...summarytest.File) {
 			var entries []string
 			for g := 1; g <= games; g++ {
-				entries = append(entries, fmt.Sprintf(`{"path":"games/Game %02d (Europe)","title":"%d","picture":"pictures/%d"}`, g, g, g))
+				entries = append(entries, fmt.Sprintf(`{"path":"games/Game %02d (Europe)","title":"%d","picture":"pictures/%d","group":"g%d","edition":"E%d"}`, g, g, g, g/2, g))
 				files = append(files, summarytest.File{Name: fmt.Sprint("pictures/", g), Content: fmt.Sprint(summarytest.PNG, g)})
 			}
 			entries = append(entries, `{"path":"games","title":"all"}`) // each tape has a part of it
@@ -377,7 +386,7 @@ func TestTheSummariesOfTwoTapes(t *testing.T) {
 			t.Errorf("the exporter was asked %d times", got)
 		}
 		s.wantArchived(games)
-		one, two := []string{"all", "1|small 1", "2|small 2", "3|small 3"}, []string{"all", "4|small 4", "5|small 5"}
+		one, two := []string{"all", "1 (E1 of g0)|small 1", "2 (E2 of g1)|small 2", "3 (E3 of g1)|small 3"}, []string{"all", "4 (E4 of g2)|small 4", "5 (E5 of g2)|small 5"}
 		first := s.wantSummary(tapes[0], one...)
 		s.wantSummary(tapes[1], two...)
 		s.wantPages(games, "T001", tapes[0])
@@ -393,7 +402,7 @@ func TestTheSummariesOfTwoTapes(t *testing.T) {
 		s.scan()
 		s.wait(s.archive(games), "done")
 		s.wantArchived(games)
-		second := s.wantSummary(tapes[1], append(two, "6|small 6")...)
+		second := s.wantSummary(tapes[1], append(two, "6 (E6 of g3)|small 6")...)
 		if after, err := (onTape{tapes[1]}).Stat(picture); err != nil || after != before {
 			t.Errorf("the first picture is at %+v, and was at %+v: %v", after, before, err)
 		}
@@ -545,7 +554,7 @@ func TestWithTheExportersOfTheRepository(t *testing.T) {
 	romm := summarytest.Python(t, "../../exporters/romm/exporter.py", "ROMM_TOKEN_FILE="+token, "ROMM_LIBRARY_PREFIX=games/retro",
 		"ROMM_URL="+summarytest.Python(t, "../../exporters/romm/madeup.py").Address)
 	playNow(t, setup{}, func(t *testing.T, s *scenario) {
-		for _, name := range []string{"Metropolis (1927)/film.mkv", "Nosferatu (1922).mkv", "Podróż na Księżyc (1902).mkv", "The General (1926).mkv", "Other.mkv"} {
+		for _, name := range []string{"Metropolis (1927)/film.mkv", "Nosferatu (1922).mkv", "Nosferatu (1922) 1995.mkv", "Podróż na Księżyc (1902).mkv", "The General (1926).mkv", "Other.mkv"} {
 			s.nas.write("films/"+name, noise(name, 200_000))
 		}
 		films := s.collect("Films", collection.Archive, "films")
@@ -558,11 +567,11 @@ func TestWithTheExportersOfTheRepository(t *testing.T) {
 		s.insert(s.blank())
 		id := s.archive(films)
 		s.wait(id, "done")
-		if step := s.asking(id); step.Warning || step.Detail != "4 films from the exporter sample" {
+		if step := s.asking(id); step.Warning || step.Detail != "5 versions of films from the exporter sample" {
 			t.Errorf("the step is %+v", step)
 		}
 		last := s.summary(films).Last
-		if last.Entries != 4 || last.WithoutPath != 1 || last.ItemsWithout != 1 || last.Pictures != 3 || len(last.Problems) > 0 {
+		if last.Entries != 5 || last.Things != 4 || last.WithoutPath != 1 || last.ItemsWithout != 1 || last.Pictures != 4 || len(last.Problems) > 0 {
 			t.Errorf("the summary is %+v", last)
 		}
 		if got := s.titles(films); !slices.Contains(got, "films/Podróż na Księżyc (1902).mkv: Podróż na Księżyc") {
@@ -588,7 +597,7 @@ func TestWithTheExportersOfTheRepository(t *testing.T) {
 			t.Errorf("the summary is %+v", last)
 		}
 		s.wantArchived(games)
-		s.wantSummary(blank, "Lantern Road", "Tin Orchestra")
+		s.wantSummary(blank, "Lantern Road (Europe, English, French of 1 title lantern road)", "Tin Orchestra ( of 2 title tin orchestra)")
 	})
 }
 

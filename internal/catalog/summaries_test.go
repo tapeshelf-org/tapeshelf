@@ -227,13 +227,14 @@ func TestTheExporterIsRemoved(t *testing.T) {
 	with := described("a=A", "b=B", "c=C")
 	with[0].Picture, with[0].PictureHash = "pictures/a.png", &hash
 	with[1].Picture, with[1].PictureHash = "pictures/a.png", &hash
+	with[0].Group, with[1].Group, with[2].Group = "one", "one", "one"
 	l.summarize(with...)
 	for range 2 { // the second time nothing is left to do
 		l.must(l.EndSummary(t.Context(), l.collection))
 		l.wantEntries("without an exporter", "a=A(kept) c=C(kept)")
 	}
 	s, err := l.Summary(t.Context(), l.collection)
-	if err != nil || s.Entries != 0 || s.Kept != 2 || s.Pictures != 1 || s.Exporter.Name != "" && s.At.IsZero() {
+	if err != nil || s.Entries != 0 || s.Kept != 2 || s.Things != 1 || s.Pictures != 1 || s.Exporter.Name != "" && s.At.IsZero() {
 		t.Errorf("the state is %+v, %v", s, err)
 	}
 	// Another exporter: a is still on the NAS and it does not know it.
@@ -263,7 +264,7 @@ func TestSummaryState(t *testing.T) {
 	hash := *catalogtest.Hash("picture")
 	e := catalog.SummaryEntry{PictureHash: &hash, Entry: summary.Entry{
 		Path: "a", Title: "Ą", Subtitle: "of", Year: 1999, Description: "two\nlines", Picture: "pictures/1.png", Tags: []string{"RPG", "x"},
-		Fields: map[string]any{"one": "text", "list": []string{"p", "q"}, "n": 1.5}, Links: map[string]string{"Home": "https://example.com"},
+		Fields: map[string]any{"one": "text", "list": []string{"p", "q"}, "n": 1.5}, Links: map[string]string{"Home": "https://example.com"}, Group: "gba Ą", Edition: "Europe, Rev 1",
 	}}
 	run, err := l.NewSummaryRun(ctx, l.collection)
 	l.must(err)
@@ -283,7 +284,7 @@ func TestSummaryState(t *testing.T) {
 		t.Errorf("a run that is refused counts: %v", err)
 	}
 	l.must(run.Finish(ctx, want, still))
-	want.Collection, want.Run, want.Entries, want.Pictures = l.collection, 1, 2, 1
+	want.Collection, want.Run, want.Entries, want.Things, want.Pictures = l.collection, 1, 2, 2, 1
 	got, err := l.Summary(ctx, l.collection)
 	l.must(err)
 	if want.TextBytes = got.TextBytes; want.TextBytes < 100 || want.TextBytes > 300 {
@@ -313,6 +314,53 @@ func TestSummaryState(t *testing.T) {
 }
 
 // What an interrupted run has left does not count, and goes.
+// All versions of one thing count as one, also those that only a tape has.
+func TestVersionsOfOneThing(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t)
+	ctx := t.Context()
+	l.record(found("a", "1", 0), found("b", "2", 0), found("c", "3", 0), found("d", "4", 0), found("e", "5", 0))
+	l.archive(1, "a", "1")
+	l.archive(1, "e", "5")
+	wantThings := func(when string, things int64, one, many string) {
+		t.Helper()
+		s, err := l.Summary(ctx, l.collection)
+		l.must(err)
+		gotOne, gotMany := s.Called()
+		if s.Things != things || gotOne != one || gotMany != many {
+			t.Errorf("%s: %d entries and %d kept are %d things, %q and %q, want %d, %q and %q", when, s.Entries, s.Kept, s.Things, gotOne, gotMany, things, one, many)
+		}
+	}
+	summarize := func(groups ...string) {
+		t.Helper()
+		entries := described(groups...)
+		for i := range entries { // the title is the group
+			entries[i].Group, entries[i].Title = entries[i].Title, entries[i].Path
+		}
+		l.summarize(entries...)
+	}
+	summarize("a=1", "b=1", "c=2", "d=", "e=")
+	wantThings("a and b are one", 4, "", "versions of ")
+	summarize("a=1", "b=2", "c=3", "d=", "e=")
+	wantThings("a group of its own for each", 5, "", "")
+
+	// The entries that stay keep their group, and a new version of the same thing joins them.
+	summarize("a=1", "b=2", "c=3", "d=4", "e=1")
+	wantThings("a and e are one", 4, "", "versions of ")
+	l.nextScan()
+	for _, path := range []string{"a", "e"} {
+		l.gone(l.at(path).ID)
+	}
+	summarize("b=1", "c=3", "d=4")
+	l.wantEntries("a and e are only on tape", "a=a(kept) b=b c=c d=d e=e(kept)")
+	wantThings("three versions of one thing, two of them kept", 3, "", "versions of ")
+	stored, err := l.SummaryEntry(ctx, l.collection, "e")
+	l.must(err)
+	if stored.Group != "1" {
+		t.Errorf("the group of a kept entry is %q", stored.Group)
+	}
+}
+
 func TestAnInterruptedSummary(t *testing.T) {
 	t.Parallel()
 	l := newLibrary(t)

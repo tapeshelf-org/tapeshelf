@@ -41,6 +41,7 @@ type Summary struct {
 	Fields      []summary.Field
 	Entries     int64 // without Kept
 	Kept        int64 // from earlier runs, for what is only on tape
+	Things      int64 // of Entries and Kept, if all versions of one thing count as one
 	Pictures    int64 // of Entries, how many have a picture
 	WithoutPath int64 // entries whose path the collection does not have
 	LeftOut     int64 // entries that break a rule of the contract
@@ -79,11 +80,20 @@ type SummaryEntry struct {
 	PictureHash *SHA256
 }
 
+// Called returns what one entry and several are called, such as "game" and "versions of games" if
+// some of the entries are versions of one thing.
+func (s Summary) Called() (one, many string) {
+	if s.Things < s.Entries+s.Kept {
+		return s.Entry.One, "versions of " + s.Entry.Many
+	}
+	return s.Entry.One, s.Entry.Many
+}
+
 func toSummary(r gen.Summary) (Summary, error) {
 	s := Summary{
 		Collection: r.CollectionID, Run: r.Run, Reason: r.Reason, Took: time.Duration(r.TookMs) * time.Millisecond,
 		Address: r.Address, Exporter: summary.Program{Name: r.Exporter, Version: r.ExporterVersion}, Entry: summary.Noun{One: r.EntryOne, Many: r.EntryMany},
-		Entries: r.Entries, Kept: r.Kept, Pictures: r.Pictures, WithoutPath: r.WithoutPath, LeftOut: r.LeftOut, PicturesLeftOut: r.PicturesLeftOut,
+		Entries: r.Entries, Kept: r.Kept, Things: r.Things, Pictures: r.Pictures, WithoutPath: r.WithoutPath, LeftOut: r.LeftOut, PicturesLeftOut: r.PicturesLeftOut,
 		ItemsWithout: r.ItemsWithout, TextBytes: r.TextBytes, ProblemCount: r.ProblemCount,
 	}
 	if r.Run != 0 {
@@ -210,7 +220,7 @@ func (r *SummaryRun) Add(ctx context.Context, entries []SummaryEntry) (without i
 				params := gen.AddSummaryEntryParams{
 					CollectionID: r.Collection, Run: r.Run, Path: found.path, FileID: pointer(found.file), DirID: pointer(found.dir),
 					Title: e.Title, Subtitle: e.Subtitle, Year: int64(e.Year), Description: e.Description, Picture: e.Picture,
-					Tags: listed(e.Tags), Fields: named(e.Fields), Links: named(e.Links),
+					Tags: listed(e.Tags), Fields: named(e.Fields), Links: named(e.Links), GroupKey: e.Group, Edition: e.Edition,
 				}
 				if e.PictureHash != nil {
 					params.PictureSha256 = e.PictureHash[:]
@@ -538,7 +548,7 @@ func (r *SummaryRun) Finish(ctx context.Context, s Summary, still func(Tx) error
 			EntryOne: s.Entry.One, EntryMany: s.Entry.Many, Fields: listed(s.Fields),
 			Entries: n.Entries, Kept: n.Kept, Pictures: n.Pictures, WithoutPath: s.WithoutPath, LeftOut: s.LeftOut,
 			ItemsWithout: s.ItemsWithout, TextBytes: n.TextBytes, Problems: listed(problems), ProblemCount: s.ProblemCount,
-			PicturesLeftOut: s.PicturesLeftOut,
+			PicturesLeftOut: s.PicturesLeftOut, Things: n.Things,
 		})
 	})
 }
@@ -627,14 +637,14 @@ func (c *Catalog) EndSummary(ctx context.Context, collection int64) error {
 		if n.Entries+n.Kept == 0 {
 			return q.DeleteSummary(ctx, collection)
 		}
-		return q.SetSummaryKept(ctx, gen.SetSummaryKeptParams{Kept: n.Kept, Pictures: n.Pictures, TextBytes: n.TextBytes, CollectionID: collection})
+		return q.SetSummaryKept(ctx, gen.SetSummaryKeptParams{Kept: n.Kept, Things: n.Things, Pictures: n.Pictures, TextBytes: n.TextBytes, CollectionID: collection})
 	})
 }
 
 func toSummaryEntry(r gen.CurrentSummary) (SummaryEntry, error) {
 	e := SummaryEntry{
 		ID: r.ID, File: value(r.FileID), Folder: value(r.DirID), Kept: r.Kept != 0, PictureHash: hashOf(r.PictureSha256),
-		Entry: summary.Entry{Path: r.Path, Title: r.Title, Subtitle: r.Subtitle, Year: int(r.Year), Description: r.Description, Picture: r.Picture},
+		Entry: summary.Entry{Path: r.Path, Title: r.Title, Subtitle: r.Subtitle, Year: int(r.Year), Description: r.Description, Picture: r.Picture, Group: r.GroupKey, Edition: r.Edition},
 	}
 	err := errors.Join(json.Unmarshal([]byte(r.Tags), &e.Tags), json.Unmarshal([]byte(r.Fields), &e.Fields), json.Unmarshal([]byte(r.Links), &e.Links))
 	if err != nil {

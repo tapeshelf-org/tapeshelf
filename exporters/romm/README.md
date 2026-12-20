@@ -67,7 +67,9 @@ For an `https` address with a certificate of your own authority, mount the certi
 ## What it does
 
 - It asks RomM for everything anew each time, and reads the variables and the token each time, so a new token needs no restart.
-- An entry is a game of RomM: a file, or a folder if it has several files. With several versions of a game, each is an entry.
+- An entry is a game of RomM: a file, or a folder if it has several files. With several versions of a game, each is an entry, and the summary shows them as one stack.
+- **Versions of a game** are the files of one platform with the same id of the game, and RomM has up to ten of these ids. The first one that a game has counts, in this order: IGDB, ScreenScraper, MobyGames, LaunchBox, RetroAchievements, Hasheous, TheGamesDB, Flashpoint, Steam and GOG. A game that RomM has not recognised has no id, and is a version of another one with the same title. Two files of one game can stay apart if RomM has found them at different services. If RomM has the wrong id for a game, it is in the stack of another one; its own title and the name of its file are there, and the cure is to correct the game in RomM.
+- What a version is called comes from the regions, the revision, the version, the languages and the tags that RomM has read from the name of the file, such as "Europe, Rev 1, English, French".
 - These are not in the summary: games outside of the folders of the collection, games on a shelf that have no file, games whose files are gone, and games that the user of the token has hidden or may not see.
 - "Company" is there only if RomM does not know which company is the developer and which the publisher. That is so for games that were scanned long ago.
 - The picture is the small cover. If one is missing, too large or no picture, only that game has none. All covers together can have 7 GiB, and the games after that have none. The log says how many that were.

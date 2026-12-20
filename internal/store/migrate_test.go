@@ -482,6 +482,31 @@ func TestOldCatalogsGetTheChoiceOfItems(t *testing.T) {
 	}
 }
 
+// An old summary has no versions, so it describes as many things as it has entries.
+func TestOldSummariesGetTheirThings(t *testing.T) {
+	const first = "202612200853_add_summary_groups.sql"
+	before := testMigrations(t, nil).(fstest.MapFS)
+	if before[first] == nil {
+		t.Fatalf("there is no migration %s", first)
+	}
+	maps.DeleteFunc(before, func(name string, _ *fstest.MapFile) bool { return name >= first })
+	dir := t.TempDir()
+	s, err := open(t.Context(), dir, before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, s, `INSERT INTO collections (id, slug, name, kind, label_name, created_at) VALUES (1, 'c', 'C', 'archive', 'C', 0);
+		INSERT INTO dirs (id, parent_id, collection_id, name) VALUES (1, NULL, 1, ''), (2, 1, 1, 'a');
+		INSERT INTO summaries (collection_id, run, entries, kept) VALUES (1, 3, 5, 2);
+		INSERT INTO summary_entries (collection_id, run, path, dir_id, title) VALUES (1, 3, 'a', 2, 'A'), (1, 2, 'a', 2, 'Old')`)
+	mustClose(t, s)
+
+	s = mustOpen(t, dir, nil)
+	if got, want := query[string](t, s.readers, "SELECT concat_ws(' ', things, (SELECT group_concat(title || group_key || edition) FROM current_summaries)) FROM summaries"), "7 A"; got != want {
+		t.Errorf("the summary has %q, want %q", got, want)
+	}
+}
+
 // The search and the choice of items were made side by side, so a catalog can have got
 // either one first. Both have triggers for the table files.
 func TestTheSearchAndTheChoiceComeInAnyOrder(t *testing.T) {

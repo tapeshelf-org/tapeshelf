@@ -38,7 +38,8 @@ def game(number, platform, name, title, cover="", **more):
     known.update(more.pop("known", {}))
     value = {"id": number, "platform_id": platform, "platform_display_name": PLATFORMS[platform - 1]["display_name"],
              "fs_name": name, "full_path": f"roms/{PLATFORMS[platform - 1]['fs_slug']}/{name}", "name": title, "summary": None,
-             "regions": [], "languages": [], "path_cover_small": cover and COVERS + cover + STAMP, "metadatum": known,
+             "igdb_id": None, "ss_id": None, "moby_id": None, "launchbox_id": None, "flashpoint_id": None, "gamelist_id": f"random-{number}",
+             "revision": None, "version": None, "regions": [], "languages": [], "tags": [], "path_cover_small": cover and COVERS + cover + STAMP, "metadatum": known,
              "is_physical": False, "missing_from_fs": False}
     value.update(more)
     return value
@@ -62,6 +63,23 @@ GAMES = [
 ]
 GAMES.append(dict(GAMES[0], name="Lantern Road, again"))
 
+# Several files of a game. The last ones have an id in common that is not the first one of both.
+VERSIONS = [
+    game(201, 1, "Glass Harbour (Europe) (En,Fr).gba", "Glass Harbour", igdb_id=7, ss_id=70, regions=["Europe"], languages=["English", "French"]),
+    game(202, 1, "Glass Harbour (USA) (Rev 1) (Beta).gba", "Glass Harbour", "1/202/cover/small.png", igdb_id=7, regions=["USA"], revision="1", tags=["Beta", "Beta"]),
+    game(203, 1, "Garasu no Minato (Japan) (v1.2).gba", "Garasu no Minato", igdb_id=7, regions=["Japan"], version="1.2"),
+    game(204, 2, "Glass Harbour (Europe).bin", "Glass Harbour", igdb_id=7, regions=["Europe"]),  # another platform
+    game(205, 1, "seven.gba", "Seven Bells", ss_id=7),  # the same number at another service
+    game(206, 1, "seven (Rev A).gba", "Seven  bells", ss_id=7, igdb_id=0, moby_id=5, revision="Rev A"),
+    game(207, 1, "flash one.gba", "Flash", flashpoint_id="b3c1"),
+    game(208, 1, "flash two.gba", "Flash II", flashpoint_id="b3c1"),
+    game(209, 1, "Quiet Mill.gba", "Quiet Mill"),  # no id at all
+    game(210, 1, "Quiet Mill (Proto).gba", "quiet  Mill", tags=["Proto"]),
+    game(211, 1, "nameless.gba", None),
+    game(212, 1, "Iron Kite.gba", "Iron Kite", igdb_id=8, ss_id=80),
+    game(213, 1, "Iron Lily.gba", "Iron Lily", igdb_id=9, ss_id=80),
+]
+
 # Nothing here is as it should be. The last one is, to show that the others cost only themselves.
 BAD = [
     "no game", None, {"name": "without an id"}, {"id": "1", "full_path": "roms/gba/text.gba"},
@@ -83,6 +101,7 @@ BAD = [
 ]
 
 WAYS = {
+    "versions": "several files of one game",
     "bad": "games whose values are all wrong",
     "shrinks": "two games are deleted after the first page",
     "repeats": "the same page, whatever is asked for, and a total that grows",
@@ -134,7 +153,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.page(way, int(query["offset"]), min(int(query["limit"]), MAX_PAGE))
 
     def page(self, way, offset, limit):
-        games = BAD if way == "bad" else self.games
+        games = {"bad": BAD, "versions": VERSIONS}.get(way, self.games)
         if way == "shrinks" and offset > 0:
             games = games[2:]
         page = {"items": games[offset:offset + limit], "total": len(games), "limit": limit, "offset": offset}
@@ -209,8 +228,11 @@ class Other(http.server.BaseHTTPRequestHandler):
 def main():
     many = int(os.environ.get("GAMES", "0"))
     if many:
+        # Of every 16 games, 3 are one, and there is one with 31 versions.
+        def igdb(n):
+            return 2 if n <= 62 and n % 2 == 0 else n - n % 16 + 2 if n % 16 in (2, 4, 6) else n
         Handler.games = [game(n, n % 2 + 1, f"Game {n:06} (World).bin", f"Game {n}", f"{n % 2 + 1}/{n}/cover/small.png", summary="A long story. " * 60,
-                              regions=["World"], known={"genres": ["Puzzle"], "developers": [f"Studio {n % 500}"], "first_release_date": n * 10 ** 7, "average_rating": 50.5})
+                              regions=["World"], igdb_id=igdb(n), revision=str(n % 16), known={"genres": ["Puzzle"], "developers": [f"Studio {n % 500}"], "first_release_date": n * 10 ** 7, "average_rating": 50.5})
                          for n in range(1, many + 1)]
     address = os.environ.get("HOST", "127.0.0.1")
     other = http.server.ThreadingHTTPServer((address, 0), Other)

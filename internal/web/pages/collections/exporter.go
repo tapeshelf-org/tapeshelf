@@ -136,7 +136,8 @@ func newSaid(s describing.Summary, now time.Time) SaidVM {
 	good := last != nil && last.Run != 0
 	if good {
 		vm.Asked = copy.ExporterAsked(format.DateTime(last.At, now), last.Reason == summary.ForUpdate, format.Duration(last.Took))
-		entries := format.CountOf(last.Entries, last.Entry.One, last.Entry.Many)
+		one, many := last.Called()
+		entries := format.CountOf(last.Entries, one, many)
 		counts := []string{copy.ExporterCounts(entries, format.Count(last.Pictures))}
 		if last.Kept > 0 {
 			counts = append(counts, copy.ExporterKept(format.Count(last.Kept)))
