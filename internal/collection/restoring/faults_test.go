@@ -50,6 +50,9 @@ func TestUnreadable(t *testing.T) {
 		r.until(id, job.Done)
 		r.wantNew(before, below("back", "g/one/large", "g/one/broken", "g/one/a", "g/one/c", "g/one/d"))
 		r.says(id, "“back/g/one/flipped” could not be restored: T001 does not have what was written to it", "“back/g/one/b” could not be restored: T001 cannot be read there", "2 could not be read")
+		if r.drive.wrong != 1 { // the drive notices the others by itself
+			t.Errorf("the history of the drive gets %d files that came back wrong, want 1", r.drive.wrong)
+		}
 	})
 }
 

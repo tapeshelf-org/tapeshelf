@@ -122,9 +122,16 @@ type Status struct {
 	// Alerts are the active TapeAlert flags in ascending order. Reading them from
 	// a drive may clear them there, so the backend keeps each one until the next
 	// tape is loaded, and a request for cleaning until the drive was cleaned.
-	Alerts       []Alert
-	PowerOnHours int
-	Loads        int
+	Alerts []Alert
+	// AlertsKnown is false as long as the drive has not said which flags are active. No
+	// alerts mean nothing then.
+	AlertsKnown bool
+	// PowerOnHours and Loads are nil if the drive does not say them.
+	PowerOnHours, Loads *int
+	// CorrectedReads is how many read errors the drive has corrected while this Drive
+	// was watched. It only grows, so a user of the drive compares two values. It is nil
+	// if the drive does not count.
+	CorrectedReads *int64
 	// CleanedAt is when a cleaning cartridge last did its work while this Drive was
 	// watched, or zero. A cartridge that is used up has not cleaned anything.
 	CleanedAt time.Time

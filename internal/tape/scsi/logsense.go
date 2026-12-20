@@ -40,6 +40,7 @@ func number(b []byte) Count {
 }
 
 const (
+	pageReadErrors        = 0x03
 	pageSequentialAccess  = 0x0C
 	pageDeviceStatus      = 0x11
 	pageTapeAlertResponse = 0x12
@@ -138,6 +139,26 @@ func parseStatistics(params []LogParameter) Statistics {
 		}
 	}
 	return s
+}
+
+// CorrectedReads reads from log page 03h how many read errors the drive has corrected on
+// the tape that is in it. The counter begins again with every load ([HP5] p. 68, [IBM]
+// table 229). [HP5] counts blocks that needed another attempt, [IBM] those that needed
+// the second level of the error correction, so the numbers of two makers do not compare.
+//
+// The other interesting counter, 0006h, is not used: for [HP5] it has what could not be
+// read at all, which the reader gets as an error, but for [IBM] what could.
+func (d *Device) CorrectedReads() (Count, error) {
+	params, err := d.logPage(pageReadErrors)
+	if err != nil {
+		return Count{}, err
+	}
+	for _, p := range params {
+		if p.Code == 0x0003 {
+			return p.Uint(), nil
+		}
+	}
+	return Count{}, nil
 }
 
 // CleaningRequired reads from log page 0Ch whether the drive wants to be

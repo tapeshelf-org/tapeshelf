@@ -69,6 +69,7 @@ var driveFaults = []DriveFaultVM{
 	{Fault: string(simulator.FaultPowerOffAfterIndex), Title: copy.DevDriveCutAfter, Note: copy.DevDriveCutAfterNote, Number: "1"},
 	{Fault: string(simulator.FaultSlow), Title: copy.DevDriveSlow, Note: copy.DevDriveSlowNote, Number: "10"},
 	{Fault: string(simulator.FaultAlert), Title: copy.DevDriveAlert, Note: copy.DevDriveAlertNote, Options: alerts},
+	{Fault: string(simulator.FaultCorrectedReads), Title: copy.DevDriveReads, Note: copy.DevDriveReadsNote, Number: "12"},
 }
 
 // alerts are the flags that the application acts on.
@@ -146,7 +147,7 @@ func newDrive(d drives.Drive) DriveVM {
 		Tape:   copy.DevDriveNone,
 		Job:    copy.DevDriveNone,
 		Alerts: copy.DevDriveNone,
-		Health: copy.DevDriveHealthOf(format.CountOf(d.PowerOnHours, copy.DevDriveHour, copy.DevDriveHours), format.CountOf(d.Loads, copy.DevDriveLoad, copy.DevDriveLoads)),
+		Health: health(d),
 	}
 	switch d.State {
 	case drives.StateIdle:
@@ -186,6 +187,14 @@ func newDrive(d drives.Drive) DriveVM {
 		vm.Alerts = strings.Join(flags, ", ")
 	}
 	return vm
+}
+
+// health has nothing for what the drive has not told yet.
+func health(d drives.Drive) string {
+	if d.PowerOnHours == nil || d.Loads == nil {
+		return copy.DevDriveNone
+	}
+	return copy.DevDriveHealthOf(format.CountOf(*d.PowerOnHours, copy.DevDriveHour, copy.DevDriveHours), format.CountOf(*d.Loads, copy.DevDriveLoad, copy.DevDriveLoads))
 }
 
 func newTape(t fake.TapeState) TapeVM {

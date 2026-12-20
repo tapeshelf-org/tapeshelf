@@ -108,6 +108,21 @@ func TestPowerCutKeepsWhatWasCommitted(t *testing.T) {
 	})
 }
 
+// Only one drive can work before the epic about a second one is done, so nothing may lead to
+// the pages for that, not even with two drives.
+func TestNothingLeadsToTheMigration(t *testing.T) {
+	play(t, setup{drives: 2}, func(t *testing.T, s *scenario) {
+		page, err := s.process.request("GET", "/settings/drives", nil)
+		s.must(err)
+		if !strings.Contains(string(page), "settings-drives-list") {
+			t.Errorf("this is not the page: %s", page)
+		}
+		if strings.Contains(string(page), "/migration") {
+			t.Error("the page leads to the migration")
+		}
+	})
+}
+
 func TestTwoDrivesAtOnce(t *testing.T) {
 	play(t, setup{drives: 2}, func(t *testing.T, s *scenario) {
 		var jobs []int64

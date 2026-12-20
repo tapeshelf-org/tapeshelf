@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -9,10 +10,12 @@ import (
 	"github.com/a-h/templ"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/scsi"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/jobs"
@@ -24,12 +27,14 @@ type DrivesPageVM struct {
 	Frame         FrameVM
 	Drives, Tapes templ.Component
 	Device        string // of the drive that the page shows first, as an example
+	Finds         bool   // every drive is found already
 }
 
-// DriveListVM has a card for each drive.
+// DriveListVM has a card for each drive. How says what to do if there is none.
 type DriveListVM struct {
 	Cards   []DriveCardVM
 	Refused []RefusedVM
+	How     string
 }
 
 // RefusedVM is a drive that tapeshelf cannot use, with the reason.
@@ -54,9 +59,10 @@ type DriveCardVM struct {
 	Facts                        []FactVM
 	Gone                         bool
 	New                          bool
-	Decide                       []ui.Action // about a new drive
+	Decide                       []ui.Action // about a new drive; empty if it cannot be used
 	ChangesURL                   string
-	Role                         RoleVM
+	Role                         *RoleVM  // nil if there is nothing to say about it
+	Limits                       []string // what cannot be done with the tape in the drive
 	Check                        *CheckVM
 	Clean, Expired               bool
 }
@@ -116,14 +122,22 @@ type UseVM struct {
 }
 
 // newSummary is the line below the title.
-func newSummary(list []drives.Drive) string {
+// refused is how many more drives cannot be used, and many whether more than one can work.
+func newSummary(list []drives.Drive, refused int, many bool) string {
 	here := slices.DeleteFunc(slices.Clone(list), func(d drives.Drive) bool { return d.State == drives.StateGone })
-	if len(here) == 0 {
-		return copy.SettingsDrivesNone
+	var text []string
+	if refused > 0 {
+		text = append(text, copy.SettingsDrivesRefused(format.CountOf(refused, "drive", "drives")))
 	}
-	text := []string{format.CountOf(len(here), "drive", "drives")}
+	if len(here) == 0 {
+		return cmp.Or(strings.Join(text, ""), copy.SettingsDrivesNone)
+	}
+	text = slices.Insert(text, 0, format.CountOf(len(here), "drive", "drives"))
 	ready := slices.DeleteFunc(slices.Clone(here), func(d drives.Drive) bool { return d.State == drives.StateNew })
 	switch {
+	case !many && len(here) > 1:
+		text = append(text, copy.SettingsDrivesOneUsed)
+	case !many:
 	case len(ready) < len(here):
 		text = append(text, copy.SettingsDrivesNewOne)
 	case copiesDirectly(ready):
@@ -147,7 +161,18 @@ func copiesDirectly(list []drives.Drive) bool {
 	return false
 }
 
-func newDriveList(list []drives.Drive, histories []app.DriveHistory, under []job.Job, tapes int, now time.Time) DriveListVM {
+// howToConnect is for a page without drives. device is app.App.DriveDevice.
+func howToConnect(device string) string {
+	switch device {
+	case "":
+		return copy.SettingsDrivesNotSet
+	case config.AnyDrive:
+		return copy.SettingsDrivesHow
+	}
+	return copy.SettingsDrivesAt(device)
+}
+
+func newDriveList(list []drives.Drive, histories []app.DriveHistory, under []job.Job, tapes int, now time.Time, many bool) DriveListVM {
 	var vm DriveListVM
 	states := jobs.NewDrives(list, under, now).Drives
 	for i, d := range list {
@@ -158,14 +183,17 @@ func newDriveList(list []drives.Drive, histories []app.DriveHistory, under []job
 		c := DriveCardVM{
 			ID: drivesID + "-" + d.Serial, Generation: format.Generation(d.Generation), Name: strings.TrimSpace(d.Vendor + " " + d.Model),
 			Serial: d.Serial, Facts: newFacts(d, history, tapes, now), Gone: d.State == drives.StateGone, New: d.State == drives.StateNew,
-			Role: newRole(d), Check: newCheck(d, history.Check),
-			Clean:   d.State == drives.StateNeedsCleaning || slices.Contains(d.Alerts, tape.AlertCleanNow) || slices.Contains(d.Alerts, tape.AlertCleanPeriodic),
-			Expired: slices.Contains(d.Alerts, tape.AlertCleaningExpired),
+			Limits: newLimits(d), Check: newCheck(d, history.Check),
+			Clean:   d.WantsCleaning() && !d.Cleaning,
+			Expired: !d.Cleaning && slices.Contains(d.Alerts, tape.AlertCleaningExpired),
 		}
 		c.Note = states[i].Note
 		c.State, c.Tone = newState(states[i], d, history.Check, under)
-		if c.New {
+		if c.New && many {
 			c.Decide, c.ChangesURL = decisions(d, list), routes.Migration()
+		}
+		if many || d.Role == drives.RoleNewVolumes || d.Role == drives.RoleReadOnly {
+			c.Role = new(newRole(d))
 		}
 		vm.Cards = append(vm.Cards, c)
 	}
@@ -177,6 +205,8 @@ func newState(shown jobs.DriveVM, d drives.Drive, check *app.DriveCheck, under [
 	i := slices.IndexFunc(under, func(j job.Job) bool { return j.ID == d.Job || j.HoldsDrive && j.Drive == d.Serial })
 	switch {
 	case d.State == drives.StateGone || d.State == drives.StateNew:
+		return shown.State, shown.Tone
+	case d.Cleaning && d.Job == 0:
 		return shown.State, shown.Tone
 	case check != nil && check.Next != "" && shown.Note == "":
 		return copy.SettingsDriveChecking + " · " + format.Count(len(check.Checked)) + " of " + format.Count(check.Total), ui.Info
@@ -221,22 +251,25 @@ func newFacts(d drives.Drive, history app.DriveHistory, tapes int, now time.Time
 	if d.State == drives.StateGone || d.Device == "" {
 		device.Value, device.Code = copy.SettingsDriveNoDevice, false
 	}
-	hours := format.Count(d.PowerOnHours)
-	if history.TapesWritten == 0 && d.PowerOnHours > 0 {
-		hours = copy.SettingsDriveUsed(hours) // before it came here
+	hours := count(d.PowerOnHours)
+	if d.PowerOnHours != nil && float64(*d.PowerOnHours) > now.Sub(d.AddedAt).Hours()+factoryHours {
+		hours = copy.SettingsDriveUsed(hours)
 	}
 	cleaned := copy.SettingsDriveNever
-	if history.CleanedAt != nil {
-		cleaned = format.RelDate(*history.CleanedAt, now)
+	if !d.CleanedAt.IsZero() {
+		cleaned = format.RelDate(d.CleanedAt, now)
 	}
 	alerts := FactVM{Label: copy.SettingsDriveAlerts, Value: copy.SettingsDriveNoAlert}
 	var names []string
 	for _, a := range d.Alerts {
-		names = append(names, copy.SettingsDriveAlert(int(a), strconv.Itoa(int(a))))
-		alerts.Bad = alerts.Bad || a == tape.AlertReadFailure || a == tape.AlertWriteFailure
+		names = append(names, copy.SettingsDriveAlert(int(a), scsi.TapeAlert(a).String()))
+		alerts.Bad = alerts.Bad || !aboutCleaning(a) && scsi.TapeAlert(a).Severity() == scsi.Critical
 	}
-	if len(names) > 0 {
+	switch {
+	case len(names) > 0:
 		alerts.Value = strings.Join(names, ", ")
+	case !d.AlertsKnown:
+		alerts.Value = copy.SettingsDriveUnknown
 	}
 	wrote := format.Count(history.TapesWritten)
 	if history.TapesWritten > 0 {
@@ -244,19 +277,69 @@ func newFacts(d drives.Drive, history app.DriveHistory, tapes int, now time.Time
 	}
 	facts := []FactVM{
 		device,
-		{Label: copy.SettingsDriveFirmware, Value: d.Firmware},
+		{Label: copy.SettingsDriveFirmware, Value: cmp.Or(d.Firmware, copy.SettingsDriveUnknown)},
 		{Label: copy.SettingsDriveHours, Value: hours},
-		{Label: copy.SettingsDriveLoads, Value: format.Count(d.Loads)},
+		{Label: copy.SettingsDriveLoads, Value: count(d.Loads)},
 		{Label: copy.SettingsDriveCleaned, Value: cleaned},
 		alerts,
 		{Label: copy.SettingsDriveWrote, Value: wrote},
 	}
-	if history.ReadErrors != nil {
-		facts = append(facts, FactVM{Label: copy.SettingsDriveErrors, Value: copy.SettingsDriveCorrected(format.Count(*history.ReadErrors))})
-	} else if _, speed := d.Generation.Native(); speed > 0 {
-		facts = append(facts, FactVM{Label: copy.SettingsDriveSpeed, Value: format.Rate(speed)})
+	if _, speed := d.Generation.Native(); d.State == drives.StateNew && speed > 0 {
+		return append(facts, FactVM{Label: copy.SettingsDriveSpeed, Value: format.Rate(speed)})
 	}
-	return facts
+	return append(facts, readErrors(history.Reads, now))
+}
+
+// factoryHours is how long a new drive may have run before somebody bought it.
+const factoryHours = 100
+
+// count writes a number that the drive may not have said.
+func count(n *int) string {
+	if n == nil {
+		return copy.SettingsDriveUnknown
+	}
+	return format.Count(*n)
+}
+
+func aboutCleaning(a tape.Alert) bool {
+	return a == tape.AlertCleanNow || a == tape.AlertCleanPeriodic || a == tape.AlertCleaningExpired
+}
+
+// readErrors says since when the errors are counted, until that is longer ago than the time
+// that the label names.
+func readErrors(r *drives.Reads, now time.Time) FactVM {
+	f := FactVM{Label: copy.SettingsDriveErrors}
+	switch {
+	case r == nil:
+		f.Value = copy.SettingsDriveNotCounted
+		return f
+	case r.Uses == 0:
+		f.Value = copy.SettingsDriveNotRead
+		return f
+	case r.Corrected == nil:
+		f.Value = copy.SettingsDriveNoCount
+	default:
+		f.Value = copy.SettingsDriveCorrected(format.Count(*r.Corrected))
+	}
+	if r.Failed > 0 || r.Corrected == nil {
+		f.Value += ", " + copy.SettingsDriveFailed(format.Count(r.Failed))
+	}
+	f.Bad = r.Failed > 0
+	if now.Sub(r.Since) < drives.ReadsWithin {
+		f.Value = copy.SettingsDriveSince(f.Value, format.Date(r.Since, now))
+	}
+	return f
+}
+
+// newLimits says why the tape in the drive cannot be used as usual.
+func newLimits(d drives.Drive) []string {
+	switch why := d.Refusal(); {
+	case why != "":
+		return []string{why}
+	case d.Loaded != nil && d.Loaded.Foreign && d.Loaded.Cartridge.Content == tape.ContentUnknown:
+		return []string{copy.SettingsDriveTapeUnread}
+	}
+	return nil
 }
 
 func newRole(d drives.Drive) RoleVM {
@@ -333,7 +416,7 @@ func newCheck(d drives.Drive, c *app.DriveCheck) *CheckVM {
 func newTapeTable(list []drives.Drive, tapes []library.Tape) TapeTableVM {
 	var columns []tape.Generation
 	for _, d := range list {
-		if d.State != drives.StateGone && !slices.Contains(columns, d.Generation) {
+		if d.State != drives.StateGone && d.Generation > 0 && !slices.Contains(columns, d.Generation) {
 			columns = append(columns, d.Generation)
 		}
 	}

@@ -4292,8 +4292,8 @@ components:
     Drive:
       type: object
       required:
-        [id, vendor, model, generation, device, firmware, role, version, state, loaded, job, tape_alerts, power_on_hours,
-         loads, last_cleaned_at, calibrating_since, refusal]
+        [id, vendor, model, generation, device, firmware, role, version, state, loaded, job, cleaning, tape_alerts, power_on_hours,
+         loads, last_cleaned_at, added_at, tapes_written, reads, calibrating_since, refusal]
       properties:
         id: { type: string, description: The serial number., examples: [HU10427XJK] }
         vendor: { type: string }
@@ -4312,13 +4312,17 @@ components:
           description: "`unusable` means that tapeshelf cannot use the drive. Then `refusal` says why, `role` is empty, and there is nothing else to do with it."
         loaded: { anyOf: [{ $ref: "#/components/schemas/LoadedTape" }, { type: "null" }] }
         job: { type: [integer, "null"], description: "The job that uses the drive now, not one that only waits for a tape." }
+        cleaning: { type: boolean, description: "A cleaning cartridge is at work now. The state is `busy` then." }
         tape_alerts:
-          type: array
+          type: [array, "null"]
           items: { type: string, examples: [Clean Now] }
-          description: The names of the active TapeAlert flags.
-        power_on_hours: { type: integer }
-        loads: { type: integer, description: How often a tape was loaded. }
+          description: The names of the active TapeAlert flags. Null if the drive has not said which ones are active.
+        power_on_hours: { type: [integer, "null"], description: Null if the drive does not say it. }
+        loads: { type: [integer, "null"], description: How often a tape was loaded. Null if the drive does not say it. }
         last_cleaned_at: { type: [string, "null"], format: date-time, description: When tapeshelf noticed the last cleaning. Null if it is not known. }
+        added_at: { type: [string, "null"], format: date-time, description: When the drive was connected for the first time. Null for a drive that tapeshelf cannot use. }
+        tapes_written: { type: integer, description: How many tapes of the library have files that this drive has written. }
+        reads: { anyOf: [{ $ref: "#/components/schemas/DriveReads" }, { type: "null" }], description: Null if no job had a tape in the drive yet. }
         calibrating_since:
           type: [string, "null"]
           format: date-time
@@ -4326,6 +4330,15 @@ components:
             When tapeshelf noticed that the drive measures a new LTO-9 tape, or null. That is normal, happens once for
             each new tape and can take up to two hours. The drive is `busy` meanwhile, and `loaded` is null.
         refusal: { type: string, description: "Why tapeshelf cannot use the drive, for the user, or empty.", examples: ["This is an LTO-4 drive. tapeshelf keeps everything in LTFS, which needs LTO-5 or newer."] }
+    DriveReads:
+      type: object
+      description: How well the drive has read in the last 90 days.
+      required: [counted_since, uses, corrected, failed]
+      properties:
+        counted_since: { type: string, format: date-time, description: When the first job was counted. Nothing is known about the time before. }
+        uses: { type: integer, description: "How often a job had a tape in the drive. With 0, the next two say nothing." }
+        corrected: { type: [integer, "null"], description: Read errors that the drive has corrected by itself. Null if it does not count them. }
+        failed: { type: integer, description: How often a file could not be read or came back wrong. }
     LoadedTape:
       type: object
       required: [tape, blank, write_protected, ltfs, foreign, refusal]

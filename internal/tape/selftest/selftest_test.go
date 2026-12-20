@@ -240,6 +240,13 @@ func TestADriveThatDoesNotWork(t *testing.T) {
 				if r.drive.erases != 0 {
 					t.Error("the tape was erased")
 				}
+				failed := int64(0) // reads
+				if tt.step == "verify" {
+					failed = 1
+				}
+				if h, err := r.registry.History(t.Context(), serial); err != nil || h.Reads == nil || h.Reads.Failed != failed {
+					t.Errorf("the history of the drive has %+v, %v, want %d failed", h.Reads, err, failed)
+				}
 			})
 		})
 	}

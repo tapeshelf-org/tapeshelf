@@ -142,7 +142,12 @@ func round(n, unit int64) int64 {
 
 // Generation writes the generation of a tape or a drive as it is printed on a
 // cartridge: "LTO-5".
-func Generation[N ~int](n N) string { return "LTO-" + strconv.Itoa(int(n)) }
+func Generation[N ~int](n N) string {
+	if n <= 0 {
+		return "unknown generation"
+	}
+	return "LTO-" + strconv.Itoa(int(n))
+}
 
 // Duration writes a measured time: "20 s", "6 min", "4 h 05 min", "3 h". A
 // negative one counts as zero.

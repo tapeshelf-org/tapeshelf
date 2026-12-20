@@ -13,6 +13,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
 // unverified calls each for everything on the tape of the job that nobody has read back
@@ -209,6 +210,9 @@ func (r *reading) compared(u catalog.Unverified, files int, shownAs string, err 
 		r.ofItem = append(r.ofItem, u.ID)
 		r.amount.Files, r.amount.Bytes = r.amount.Files+int64(files), r.amount.Bytes+u.Size
 		return nil
+	}
+	if errors.Is(err, pipeline.ErrMismatch) {
+		drives.ReadWrong(r.drive) // it notices by itself what cannot be read
 	}
 	r.Log.Warn("a file on a tape is not what was written", "job", r.run.ID, "tape", r.c.Tape, "block", u.Block, "err", err)
 	r.wrongBytes += u.Size

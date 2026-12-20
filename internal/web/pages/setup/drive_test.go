@@ -9,11 +9,13 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/selftest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 )
 
 var now = time.Date(2026, 12, 18, 21, 0, 0, 0, time.UTC)
@@ -24,7 +26,7 @@ func at(minutes int) *time.Time { return new(now.Add(time.Duration(minutes) * ti
 func drive(change func(*drives.Drive)) drives.Drive {
 	d := drives.Drive{
 		DriveInfo: tape.DriveInfo{Serial: "HU1", Vendor: "HP", Model: "Ultrium 3000", Firmware: "Z51U", Device: "/dev/nst0", Generation: 5},
-		Role:      drives.RoleAll, State: drives.StateIdle, PowerOnHours: 1284, Loads: 3301,
+		Role:      drives.RoleAll, State: drives.StateIdle, PowerOnHours: new(1284), Loads: new(3301), AlertsKnown: true,
 	}
 	if change != nil {
 		change(&d)
@@ -80,7 +82,7 @@ func TestDrivePage(t *testing.T) {
 func TestDriveChecks(t *testing.T) {
 	second := func(change func(*drives.Drive)) drives.Drive {
 		d := drive(func(d *drives.Drive) {
-			d.Serial, d.Vendor, d.Model, d.Device, d.Generation, d.PowerOnHours = "IBM2", "IBM", "ULT3580-HH7", "/dev/nst1", 7, 45_210
+			d.Serial, d.Vendor, d.Model, d.Device, d.Generation, d.PowerOnHours = "IBM2", "IBM", "ULT3580-HH7", "/dev/nst1", 7, new(45_210)
 		})
 		if change != nil {
 			change(&d)
@@ -99,7 +101,15 @@ func TestDriveChecks(t *testing.T) {
 			}),
 			second(func(d *drives.Drive) { d.State = drives.StateNeedsCleaning }),
 			drive(func(d *drives.Drive) { d.Serial, d.Alerts = "HU3", []tape.Alert{tape.AlertCleaningExpired} }),
-			drive(func(d *drives.Drive) { d.Serial, d.State, d.PowerOnHours, d.Loads = "HU4", drives.StateBusy, 0, 0 }),
+			drive(func(d *drives.Drive) {
+				d.Serial, d.State, d.PowerOnHours, d.Loads, d.AlertsKnown = "HU4", drives.StateBusy, nil, nil, false
+			}),
+			drive(func(d *drives.Drive) { d.Serial, d.AlertsKnown = "HU5", false }),
+			drive(func(d *drives.Drive) {
+				d.Serial, d.State, d.Cleaning, d.Alerts = "HU8", drives.StateBusy, true, []tape.Alert{tape.AlertCleanNow}
+			}),
+			drive(func(d *drives.Drive) { d.Serial, d.PowerOnHours, d.Firmware = "HU6", nil, "" }),
+			drive(func(d *drives.Drive) { d.Serial, d.Alerts = "HU7", []tape.Alert{26, 62} }),
 		},
 	} {
 		var tested []app.TestedDrive
@@ -110,13 +120,27 @@ func TestDriveChecks(t *testing.T) {
 		if name == "none" {
 			ltfs = ""
 		}
-		check(t, "drive-checks-"+name, DriveChecks(newDriveChecks(tested, ltfs)))
+		check(t, "drive-checks-"+name, DriveChecks(newDriveChecks(tested, nil, ltfs, config.AnyDrive, true)))
 		if name == "none" || name == "two" {
 			check(t, "drive-can-"+name, DriveCan(newDriveCan(tested)))
 		}
-		if summary := newDriveSummary(tested); strings.Contains(summary, "found one drive") != (len(connected(tested)) == 1) {
+		if summary := newDriveSummary(tested, 0); strings.Contains(summary, "found one drive") != (len(connected(tested)) == 1) {
 			t.Errorf("%s: %q", name, summary)
 		}
+	}
+}
+
+// TestWhereToLookForADrive: the help begins with what is wrong, and only one drive works.
+func TestWhereToLookForADrive(t *testing.T) {
+	for device, want := range map[string]string{"": copy.SetupDriveNotSet, config.AnyDrive: copy.SetupDriveNoneNow, "/dev/sg3": copy.SetupDriveNotAt("/dev/sg3")} {
+		if got := newDriveChecks(nil, nil, "2.4", device, false).None; got != want {
+			t.Errorf("%q: %q, want %q", device, got, want)
+		}
+	}
+	tested := []app.TestedDrive{{Drive: drive(nil)}, {Drive: drive(func(d *drives.Drive) { d.Serial, d.Role, d.State = "HU2", "", drives.StateNew })}}
+	second := newDriveChecks(tested, nil, "2.4", config.AnyDrive, false).Checks[1]
+	if tests := newDriveTests(tested, now, false).Tests; second.Text != copy.SetupDriveSecond || second.Link.Href != "" || len(tests) != 1 {
+		t.Errorf("the second drive: %+v, and there are %d tests", second, len(tests))
 	}
 }
 
@@ -147,7 +171,7 @@ func TestDriveTests(t *testing.T) {
 		"cancelled": {testJob(job.Cancelled, 1, job.StepCancelled, ""), []string{"Cancelled", "has test data now", "Run again"}, []string{"blank again"}},
 		"dropped":   {dropped, []string{"Cancelled"}, []string{"has test data now"}},
 	} {
-		html := check(t, "drive-test-"+name, DriveTests(newDriveTests([]app.TestedDrive{{Drive: with(blank()), Test: tt.test}}, now)))
+		html := check(t, "drive-test-"+name, DriveTests(newDriveTests([]app.TestedDrive{{Drive: with(blank()), Test: tt.test}}, now, true)))
 		for _, part := range tt.want {
 			if name == "running" {
 				part = strings.Replace(part, "600 MB of 2 GB · ", "600 MB of 2", 1)
@@ -184,10 +208,10 @@ func TestWhyThereIsNoTest(t *testing.T) {
 		}
 	}
 	gone := drive(func(d *drives.Drive) { d.State = drives.StateGone })
-	if vm := newDriveTests([]app.TestedDrive{{Drive: gone}}, now); len(vm.Tests) != 0 {
+	if vm := newDriveTests([]app.TestedDrive{{Drive: gone}}, now, true); len(vm.Tests) != 0 {
 		t.Errorf("a drive that is gone can be tested: %+v", vm.Tests)
 	}
-	if vm := newDriveTests([]app.TestedDrive{{Drive: gone, Test: testJob(job.Waiting, 1, job.StepRunning, "The drive was gone.")}}, now); len(vm.Tests) != 1 {
+	if vm := newDriveTests([]app.TestedDrive{{Drive: gone, Test: testJob(job.Waiting, 1, job.StepRunning, "The drive was gone.")}}, now, true); len(vm.Tests) != 1 {
 		t.Error("the test of a drive that is gone cannot be cancelled")
 	}
 }
@@ -241,7 +265,10 @@ func TestRefusedDrives(t *testing.T) {
 	for _, info := range []tape.DriveInfo{{Serial: "HU4", Vendor: "HP", Model: "Ultrium 1840", Generation: 4}, {Vendor: "HP", Model: "DAT 160"}} {
 		refused = append(refused, drives.Refused{DriveInfo: info, Why: tape.Refusal(info, nil)})
 	}
-	html := check(t, "drive-checks-refused", DriveChecks(DriveChecksVM{None: true, Checks: newRefusedChecks(refused)}))
+	if got := newDriveSummary(nil, 2); got != copy.SetupDriveRefused {
+		t.Errorf("the page begins with %q", got)
+	}
+	html := check(t, "drive-checks-refused", DriveChecks(newDriveChecks(nil, refused, "2.4.9.0", config.AnyDrive, false)))
 	for _, want := range []string{"HP Ultrium 1840 · LTO-4", "This is an LTO-4 drive. tapeshelf keeps everything in LTFS, which needs LTO-5 or newer.", "HP DAT 160", "no LTO drive"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("the page lacks %q", want)

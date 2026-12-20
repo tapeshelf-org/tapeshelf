@@ -144,12 +144,15 @@ const (
 	FaultSlow DriveFault = "slow"
 	// FaultAlert raises the TapeAlert flag with that number.
 	FaultAlert DriveFault = "alert"
+	// FaultCorrectedReads adds to the read errors that the drive has corrected. They count
+	// for the job that uses the drive.
+	FaultCorrectedReads DriveFault = "corrected_reads"
 )
 
 // FailDrive makes a fault happen, also while a job uses the drive.
 func (s *Simulator) FailDrive(f DriveFault, n int64) error {
 	switch f {
-	case FaultPowerOffAfter, FaultPowerOffBeforeIndex, FaultPowerOffAfterIndex, FaultSlow, FaultAlert:
+	case FaultPowerOffAfter, FaultPowerOffBeforeIndex, FaultPowerOffAfterIndex, FaultSlow, FaultAlert, FaultCorrectedReads:
 		if n < 1 || f == FaultAlert && n > 64 {
 			return badNumber(f == FaultAlert)
 		}
@@ -171,6 +174,8 @@ func (s *Simulator) FailDrive(f DriveFault, n int64) error {
 		s.drive.SlowWrites(float64(n))
 	case FaultAlert:
 		s.drive.RaiseAlert(tape.Alert(n))
+	case FaultCorrectedReads:
+		s.drive.CorrectReads(n)
 	default:
 		return unknownFault()
 	}

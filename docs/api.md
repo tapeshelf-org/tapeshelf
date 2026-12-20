@@ -295,9 +295,13 @@ type Drive struct {
     State  string // "new" | "idle" | "busy" | "needs_cleaning" | "gone" | "unusable"
     Loaded *LoadedTape // {tape, blank, write_protected, ltfs, foreign, refusal}
     Job *int               // that uses the drive now; not one that only waits for a tape
-    TapeAlerts []string    // the names in the SCSI standard, e.g. "Clean Now"
-    PowerOnHours, Loads int
+    Cleaning bool          // a cleaning cartridge is at work; the state is "busy" then
+    TapeAlerts []string    // the names in the SCSI standard, e.g. "Clean Now"; null if the drive has not said which are active
+    PowerOnHours, Loads *int // null if the drive does not say them
     LastCleanedAt *time.Time // when tapeshelf noticed the last cleaning; null if it is not known
+    AddedAt *time.Time     // null for a drive that tapeshelf cannot use
+    TapesWritten int       // of the library, with files that this drive has written
+    Reads *DriveReads      // of the last 90 days: {counted_since, uses, corrected, failed}; null if no job had a tape in the drive yet
     CalibratingSince *time.Time // since when it has been measuring a new LTO-9 tape, or null
     Refusal string // why it is "unusable", for the user, or ""
 }
@@ -763,6 +767,7 @@ How drives work:
 - `refusal` of `loaded` says why tapeshelf never writes to this kind of tape in this drive, such as "This is an LTO-4 tape. tapeshelf keeps everything in LTFS, which needs LTO-5 or newer." The pages, the jobs and the log have the same sentences.
 - A new LTO-9 tape is calibrated when it is loaded for the first time, which usually takes 40 minutes and can take two hours. `calibrating_since` has the time when tapeshelf noticed it, `state` is `busy` and `loaded` is null. `drive.updated` tells you when it begins and ends. A job that waits for a blank tape goes on waiting, and goes on by itself afterwards. `eject` is `drive_busy` meanwhile.
 - The first drive gets the role `all`. One that is connected later is `new`, has the role `""` and gets no jobs until it is adopted.
+- What a drive does not say is `null`, never 0. `reads.corrected` are the read errors that the drive has put right by itself; some drives do not count them, and the numbers of two makers do not compare. `reads.failed` is what tapeshelf has noticed: files that could not be read or came back wrong. Both begin with the first job that had a tape in the drive, at `counted_since`.
 - `eject` answers when the tape is out, which can take some minutes. If you stop waiting, the drive goes on, and `drive.updated` tells you the result. Without a tape it does nothing.
 - `clean` adds a job before all others in the queue, with the one step `clean`. It ejects the tape that is in the drive, waits with the reason `cleaning`, and is done when the drive has counted the cleaning. It is the same as `POST /jobs` with `kind: "clean"` and `drive`. It is `drive_busy` while a job holds the drive, also one that waits or is paused, and `conflict` while another cleaning of the drive is not done; `details.job` names that job. A cleaning cartridge also works without it, at any time when no job uses the drive.
 - `eject` is `drive_busy` while a job uses the drive, with the job in `details.job`, and while another `eject` runs. It is allowed while a job only waits for a tape. A drive that is gone, or that has not answered for six minutes, is `no_drive`.

@@ -56,7 +56,8 @@ type guard struct {
 	// mountError is the answer to Mount, if it is set.
 	mountError error
 	// spot is a place that cannot be read, by the name of a file. What is after it can.
-	spot map[string]int64
+	spot  map[string]int64
+	wrong int // what the history of the drive gets, see drives.ReadWrong
 }
 
 func (g *guard) Format(context.Context, tape.FormatOptions) error {
@@ -84,6 +85,12 @@ func (g *guard) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, er
 		return nil, err
 	}
 	return &counted{v, g}, nil
+}
+
+func (g *guard) ReadWrong() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.wrong++
 }
 
 func (g *guard) bytes() int64 {

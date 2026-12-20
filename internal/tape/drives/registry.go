@@ -145,11 +145,23 @@ func Open(ctx context.Context, log *slog.Logger, st *store.Store, bus *events.Bu
 func newDrive(row gen.Drive) (*drive, error) {
 	d := &drive{serial: row.Serial, simulated: row.Simulated != 0, addedAt: row.AddedAt,
 		wake: make(chan struct{}, 1), stored: row, facts: facts{row: row}}
-	d.status.PowerOnHours, d.status.Loads = int(row.PowerOnHours), int(row.Loads)
+	d.status.PowerOnHours, d.status.Loads = convert[int](row.PowerOnHours), convert[int](row.Loads)
+	d.status.AlertsKnown = row.TapeAlerts != alertsUnknown
 	if err := json.Unmarshal([]byte(row.TapeAlerts), &d.status.Alerts); err != nil {
 		return nil, fmt.Errorf("the alerts of drive %s: %w", row.Serial, err)
 	}
 	return d, nil
+}
+
+// alertsUnknown is stored for a drive that has not said which alerts are active.
+const alertsUnknown = "null"
+
+// convert changes the type of a number that may not be known.
+func convert[To, From int | int64](n *From) *To {
+	if n == nil {
+		return nil
+	}
+	return new(To(*n))
 }
 
 // Run looks for drives and asks them for their state until ctx ends. It returns
@@ -312,9 +324,12 @@ func (f *facts) view() (Drive, bool) {
 		Version:      f.row.Version,
 		State:        f.state(),
 		Loaded:       f.loaded,
+		Cleaning:     f.contact == answered && f.status.State == tape.StateCleaning,
 		Alerts:       f.status.Alerts,
+		AlertsKnown:  f.status.AlertsKnown,
 		PowerOnHours: f.status.PowerOnHours,
 		Loads:        f.status.Loads,
+		AddedAt:      time.Unix(f.row.AddedAt, 0),
 	}
 	if f.contact == answered {
 		v.Calibrating = f.status.Calibrating
@@ -357,7 +372,7 @@ func (r *Registry) change(d *drive, f func(*facts) error) error {
 		return err
 	}
 	r.follow(&d.facts, &next)
-	if next.row != d.stored {
+	if !reflect.DeepEqual(next.row, d.stored) {
 		// What the drive says counts, also if the catalog cannot be written. The
 		// next change tries to store it again.
 		err := r.save(next.row)
@@ -407,7 +422,7 @@ func (r *Registry) follow(before, now *facts) {
 // questions is noticed too.
 func (f *facts) same(now *facts) bool {
 	a, b := &f.loaded.Cartridge, &now.loaded.Cartridge
-	return f.device == now.device && f.status.Loads == now.status.Loads &&
+	return f.device == now.device && reflect.DeepEqual(f.status.Loads, now.status.Loads) &&
 		a.Cartridge == b.Cartridge && a.Generation == b.Generation && a.Content == b.Content &&
 		a.Volume.UUID == b.Volume.UUID && a.WriteProtected == b.WriteProtected
 }
@@ -626,15 +641,17 @@ func (r *Registry) note(d *drive, device tape.Drive, status tape.Status, err err
 		case err != nil:
 			f.contact = occupied
 		default:
-			alerts, err := json.Marshal(append([]tape.Alert{}, status.Alerts...))
-			if err != nil {
-				return err
+			alerts := []byte(alertsUnknown)
+			if status.AlertsKnown {
+				if alerts, err = json.Marshal(append([]tape.Alert{}, status.Alerts...)); err != nil {
+					return err
+				}
 			}
 			if len(status.Alerts) == 0 {
 				status.Alerts = nil // so that two answers without alerts are the same
 			}
 			f.contact, f.unsure, f.status, f.loaded = answered, false, status, describe(status.Tape)
-			f.row.PowerOnHours, f.row.Loads, f.row.TapeAlerts = int64(status.PowerOnHours), int64(status.Loads), string(alerts)
+			f.row.PowerOnHours, f.row.Loads, f.row.TapeAlerts = convert[int64](status.PowerOnHours), convert[int64](status.Loads), string(alerts)
 			// A drive forgets its own date when it is connected again.
 			if at := status.CleanedAt; !at.IsZero() && (f.row.CleanedAt == nil || *f.row.CleanedAt < at.Unix()) {
 				f.row.CleanedAt = new(at.Unix())

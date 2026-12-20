@@ -28,12 +28,6 @@ templ Frame(vm FrameVM) {
 	}
 }
 
-templ soon(vm FrameVM) {
-	@Frame(vm) {
-		<p class="muted">{ copy.NotBuiltYet }</p>
-	}
-}
-
 // Lock goes below a field whose value comes from compose.yml.
 templ Lock(vm LockVM) {
 	<p class="row hint">

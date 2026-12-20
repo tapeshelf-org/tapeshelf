@@ -281,7 +281,7 @@ func TestAlertsLastUntilTheNextTape(t *testing.T) {
 			}
 		}
 		insert(t, s, d, TapeOptions{Generation: 5})
-		if st := status(t, d); len(st.Alerts) != 0 || st.Loads != 2 {
+		if st := status(t, d); len(st.Alerts) != 0 || *st.Loads != 2 {
 			t.Errorf("status with the next tape = %+v, want no alerts and 2 loads", st)
 		}
 	})
@@ -333,7 +333,7 @@ func TestTimes(t *testing.T) {
 		took("reading the whole tape", 170*time.Minute, 180*time.Minute, func() error { _, err := readFile(t, v, "big"); return err })
 		took("unmounting", 10*time.Second, 2*time.Minute, v.Unmount)
 		took("ejecting from the end", time.Minute, 3*time.Minute, d.Eject)
-		if got := status(t, d).PowerOnHours; got != 6 {
+		if got := *status(t, d).PowerOnHours; got != 6 {
 			t.Errorf("power-on hours = %d, want 6", got)
 		}
 	})
@@ -986,7 +986,7 @@ func TestOpenAgain(t *testing.T) {
 		}
 		d = addDrive(t, s, "HU1", 5)
 		must(t, d.Load(t.Context()))
-		if st := status(t, d); st.Tape.Volume != v.Info() || st.Loads != 2 {
+		if st := status(t, d); st.Tape.Volume != v.Info() || *st.Loads != 2 {
 			t.Errorf("status = %+v", st)
 		}
 		v = mount(t, d, tape.ReadWrite)

@@ -30,10 +30,25 @@ type Drive struct {
 	// held is closed when the nth operation has ended, which goes on after release.
 	held, released chan struct{}
 	ending         int
+	wrong          int
 }
 
 // Watch returns a drive for the job. Give it to the registry instead of d.
 func Watch(d tape.Drive) *Drive { return &Drive{Drive: d} }
+
+// ReadWrong implements what drives.ReadWrong calls.
+func (d *Drive) ReadWrong() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.wrong++
+}
+
+// WrongReads returns how often the job has called drives.ReadWrong.
+func (d *Drive) WrongReads() int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.wrong
+}
 
 // Operations returns the operations that have begun since the last call of Begins or
 // HoldAfter.

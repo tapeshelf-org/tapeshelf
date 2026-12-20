@@ -159,6 +159,7 @@ const (
 	JobDriveIdle     = "Idle"
 	JobDriveBusy     = "Busy"
 	JobDriveCleaning = "Needs cleaning"
+	JobDriveCleans   = "Cleaning now"
 	JobDriveNew      = "New"
 	JobDriveGone     = "Not connected"
 )

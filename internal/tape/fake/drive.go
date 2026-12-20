@@ -32,6 +32,7 @@ type Drive struct {
 	connection *connection
 
 	// Faults.
+	corrected  int64 // read errors
 	slow       float64
 	cutAfter   int64 // bytes until the power is cut, if cutArmed
 	cutArmed   bool
@@ -201,6 +202,13 @@ func (d *Drive) RaiseAlert(a tape.Alert) {
 	d.raise(a)
 }
 
+// CorrectReads pretends that the drive has corrected n more read errors.
+func (d *Drive) CorrectReads(n int64) {
+	d.shelf.mu.Lock()
+	defer d.shelf.mu.Unlock()
+	d.corrected += n
+}
+
 // Info implements tape.Drive.
 func (d *Drive) Info() tape.DriveInfo { return d.info }
 
@@ -218,11 +226,13 @@ func (d *Drive) Status(ctx context.Context) (tape.Status, error) {
 		return tape.Status{}, tape.ErrDriveGone
 	}
 	st := tape.Status{
-		State:        d.state(),
-		Alerts:       slices.Sorted(maps.Keys(d.alerts)),
-		PowerOnHours: int((d.saved.PoweredOn + time.Since(d.onSince)).Hours()),
-		Loads:        d.saved.Loads,
-		CleanedAt:    d.saved.CleanedAt,
+		State:          d.state(),
+		Alerts:         slices.Sorted(maps.Keys(d.alerts)),
+		AlertsKnown:    true,
+		PowerOnHours:   new(int((d.saved.PoweredOn + time.Since(d.onSince)).Hours())),
+		Loads:          new(d.saved.Loads),
+		CorrectedReads: new(d.corrected),
+		CleanedAt:      d.saved.CleanedAt,
 	}
 	if d.calibrates() {
 		st.Calibrating = d.loadedAt

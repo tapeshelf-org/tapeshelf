@@ -75,6 +75,7 @@ func everyday() *household {
 	}
 
 	h.drives = []drives.Drive{lto5Drive(1320, 3412)}
+	h.drives[0].AddedAt, h.drives[0].CleanedAt = at(2025, time.December, 13, 10, 0), Now.AddDate(0, 0, -41)
 	h.load("T008", 57)
 
 	h.jobs = []job.Job{h.addToPS5()}
@@ -137,7 +138,8 @@ func (h *household) addCollections() {
 func lto5Drive(hours, loads int) drives.Drive {
 	return drives.Drive{
 		DriveInfo: tape.DriveInfo{Serial: "HU10427XJK", Vendor: "HP", Model: "Ultrium 3000", Firmware: "Z51U", Device: "/dev/nst0", Generation: 5},
-		Role:      drives.RoleAll, Version: 1, State: drives.StateIdle, PowerOnHours: hours, Loads: loads,
+		Role:      drives.RoleAll, Version: 1, State: drives.StateIdle, PowerOnHours: &hours, Loads: &loads,
+		AlertsKnown: true, AddedAt: Now,
 	}
 }
 

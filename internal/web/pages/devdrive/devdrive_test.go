@@ -37,7 +37,7 @@ func TestMain(m *testing.M) { golden.Main(m) }
 func sampleDrive() *drives.Drive {
 	info := tape.DriveInfo{Serial: simulator.Serial, Vendor: "HP", Model: "Ultrium 5-SCSI", Device: "fake:SIMULATOR", Generation: 5, Simulated: true}
 	return &drives.Drive{
-		DriveInfo: info, Role: drives.RoleAll, State: drives.StateNeedsCleaning, PowerOnHours: 2046, Loads: 1,
+		DriveInfo: info, Role: drives.RoleAll, State: drives.StateNeedsCleaning, PowerOnHours: new(2046), Loads: new(1), AlertsKnown: true,
 		Alerts: []tape.Alert{tape.AlertReadFailure, 7, tape.AlertCleanNow}, Job: 57,
 		Loaded: &drives.Loaded{Blank: true, WriteProtected: true, Cartridge: tape.Tape{Cartridge: "FAKE0001", Generation: 5, WriteProtected: true, Content: tape.ContentBlank}},
 	}

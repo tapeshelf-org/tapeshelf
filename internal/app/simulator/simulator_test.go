@@ -43,6 +43,7 @@ func TestEveryFaultCanBeTriggered(t *testing.T) {
 		"Drive.Insert": "Insert", "Drive.TakeOut": "TakeOut", "Drive.PullOut": "FailDrive",
 		"Drive.PowerOff": "FailDrive", "Drive.PowerOn": "FailDrive", "Drive.PowerOffAfter": "FailDrive",
 		"Drive.PowerOffAtSync": "FailDrive", "Drive.SlowWrites": "FailDrive", "Drive.RaiseAlert": "FailDrive",
+		"Drive.CorrectReads":     "FailDrive",
 		"Drive.PoweredOn":        "State",
 		"Drive.CrashApp":         "nobody needs a button for it: stop the process",
 		"Drive.OnPowerOff":       "a hook for tests, not a fault",

@@ -10,9 +10,9 @@ import (
 )
 
 const addDrive = `-- name: AddDrive :one
-INSERT INTO drives (serial, vendor, model, firmware, device, generation, simulated, role, added_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-RETURNING serial, vendor, model, firmware, device, generation, simulated, role, version, power_on_hours, loads, tape_alerts, added_at, cleaned_at
+INSERT INTO drives (serial, vendor, model, firmware, device, generation, simulated, role, added_at, tape_alerts)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'null')
+RETURNING serial, vendor, model, firmware, device, generation, simulated, role, version, tape_alerts, added_at, cleaned_at, power_on_hours, loads
 `
 
 type AddDriveParams struct {
@@ -50,17 +50,101 @@ func (q *Queries) AddDrive(ctx context.Context, arg AddDriveParams) (Drive, erro
 		&i.Simulated,
 		&i.Role,
 		&i.Version,
-		&i.PowerOnHours,
-		&i.Loads,
 		&i.TapeAlerts,
 		&i.AddedAt,
 		&i.CleanedAt,
+		&i.PowerOnHours,
+		&i.Loads,
+	)
+	return i, err
+}
+
+const addDriveReads = `-- name: AddDriveReads :exec
+INSERT INTO drive_reads (drive, job, at, corrected, failed) VALUES (?, ?, ?, ?, ?)
+`
+
+type AddDriveReadsParams struct {
+	Drive     string
+	Job       int64
+	At        int64
+	Corrected *int64
+	Failed    int64
+}
+
+func (q *Queries) AddDriveReads(ctx context.Context, arg AddDriveReadsParams) error {
+	_, err := q.db.ExecContext(ctx, addDriveReads,
+		arg.Drive,
+		arg.Job,
+		arg.At,
+		arg.Corrected,
+		arg.Failed,
+	)
+	return err
+}
+
+const addDriveWrite = `-- name: AddDriveWrite :exec
+INSERT INTO drive_writes (drive, volume_uuid) VALUES (?, ?) ON CONFLICT DO NOTHING
+`
+
+type AddDriveWriteParams struct {
+	Drive      string
+	VolumeUuid string
+}
+
+func (q *Queries) AddDriveWrite(ctx context.Context, arg AddDriveWriteParams) error {
+	_, err := q.db.ExecContext(ctx, addDriveWrite, arg.Drive, arg.VolumeUuid)
+	return err
+}
+
+const countTapesWritten = `-- name: CountTapesWritten :one
+SELECT count(*) FROM drive_writes JOIN tapes ON tapes.volume_uuid = drive_writes.volume_uuid WHERE drive = ?
+`
+
+func (q *Queries) CountTapesWritten(ctx context.Context, drive string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countTapesWritten, drive)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const getDriveReads = `-- name: GetDriveReads :one
+SELECT
+    CAST(coalesce((SELECT min(at) FROM drive_reads AS every WHERE every.drive = ?1), 0) AS INTEGER) AS since,
+    count(*) AS uses, count(corrected) AS counted,
+    CAST(coalesce(sum(corrected), 0) AS INTEGER) AS corrected, CAST(coalesce(sum(failed), 0) AS INTEGER) AS failed
+FROM drive_reads WHERE drive_reads.drive = ?1 AND drive_reads.at >= ?2
+`
+
+type GetDriveReadsParams struct {
+	Serial string
+	After  int64
+}
+
+type GetDriveReadsRow struct {
+	Since     int64
+	Uses      int64
+	Counted   int64
+	Corrected int64
+	Failed    int64
+}
+
+// since is 0 if nothing was ever counted. counted is how many of the rows have a number
+// of corrected errors.
+func (q *Queries) GetDriveReads(ctx context.Context, arg GetDriveReadsParams) (GetDriveReadsRow, error) {
+	row := q.db.QueryRowContext(ctx, getDriveReads, arg.Serial, arg.After)
+	var i GetDriveReadsRow
+	err := row.Scan(
+		&i.Since,
+		&i.Uses,
+		&i.Counted,
+		&i.Corrected,
+		&i.Failed,
 	)
 	return i, err
 }
 
 const listDrives = `-- name: ListDrives :many
-SELECT serial, vendor, model, firmware, device, generation, simulated, role, version, power_on_hours, loads, tape_alerts, added_at, cleaned_at FROM drives ORDER BY added_at, serial
+SELECT serial, vendor, model, firmware, device, generation, simulated, role, version, tape_alerts, added_at, cleaned_at, power_on_hours, loads FROM drives ORDER BY added_at, serial
 `
 
 func (q *Queries) ListDrives(ctx context.Context) ([]Drive, error) {
@@ -82,11 +166,11 @@ func (q *Queries) ListDrives(ctx context.Context) ([]Drive, error) {
 			&i.Simulated,
 			&i.Role,
 			&i.Version,
-			&i.PowerOnHours,
-			&i.Loads,
 			&i.TapeAlerts,
 			&i.AddedAt,
 			&i.CleanedAt,
+			&i.PowerOnHours,
+			&i.Loads,
 		); err != nil {
 			return nil, err
 		}
@@ -113,8 +197,8 @@ type UpdateDriveFactsParams struct {
 	Firmware     string
 	Device       string
 	Generation   int64
-	PowerOnHours int64
-	Loads        int64
+	PowerOnHours *int64
+	Loads        *int64
 	TapeAlerts   string
 	CleanedAt    *int64
 	Serial       string

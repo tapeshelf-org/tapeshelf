@@ -256,6 +256,7 @@ func TestFirstDriveIsIdleAfterStartUp(t *testing.T) {
 			DriveInfo: tape.DriveInfo{Serial: "HU1", Vendor: "HP", Model: "Ultrium 5-SCSI", Firmware: "FAKE",
 				Device: "fake:HU1", Generation: 5, Simulated: true},
 			Role: RoleAll, Version: 1, State: StateIdle,
+			AlertsKnown: true, PowerOnHours: new(0), Loads: new(0), AddedAt: time.Unix(time.Now().Unix(), 0),
 		}
 		if list := r.List(); len(list) != 1 || !reflect.DeepEqual(list[0], want) {
 			t.Errorf("List = %+v\nwant %+v", list, want)
@@ -293,7 +294,7 @@ func TestRestart(t *testing.T) {
 		r.insert(d.Drive.(*fake.Drive), fake.TapeOptions{})
 		d.Drive.(*fake.Drive).RaiseAlert(tape.AlertCleanNow)
 		settle(2 * time.Hour)
-		if got := r.wantState("HU1", StateNeedsCleaning); got.PowerOnHours != 2 || got.Loads != 1 {
+		if got := r.wantState("HU1", StateNeedsCleaning); *got.PowerOnHours != 2 || *got.Loads != 1 {
 			t.Errorf("health = %+v", got)
 		}
 		r.stop()
@@ -301,7 +302,7 @@ func TestRestart(t *testing.T) {
 		check := func(when string, want State) {
 			t.Helper()
 			got := r.wantState("HU1", want)
-			if got.Loaded != nil || got.Role != RoleAll || got.PowerOnHours != 2 || got.Loads != 1 || !slices.Equal(got.Alerts, []tape.Alert{tape.AlertCleanNow}) {
+			if got.Loaded != nil || got.Role != RoleAll || *got.PowerOnHours != 2 || *got.Loads != 1 || !slices.Equal(got.Alerts, []tape.Alert{tape.AlertCleanNow}) {
 				t.Errorf("%s: %+v", when, got)
 			}
 		}
@@ -395,7 +396,7 @@ func TestTapeInAndOut(t *testing.T) {
 		r.wantEvents("the tape is moving", "HU1")
 		settle(time.Minute)
 		got := r.wantState("HU1", StateIdle)
-		if got.Loaded == nil || !got.Loaded.Blank || got.Loaded.Cartridge.Cartridge == "" || got.Loads != 1 {
+		if got.Loaded == nil || !got.Loaded.Blank || got.Loaded.Cartridge.Cartridge == "" || *got.Loads != 1 {
 			t.Errorf("with a blank tape: %+v, %+v", got, got.Loaded)
 		}
 		status, err := r.Status("HU1")

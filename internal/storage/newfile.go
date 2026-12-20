@@ -183,8 +183,10 @@ func (f *Folders) newFile(ctx context.Context, at Place, file string, folders bo
 
 // writing makes a call that changes something. Those for one place take turns.
 func writing[T any](ctx context.Context, f *Folders, at Place, limit time.Duration, do func(context.Context) (T, error)) (T, error) {
-	return guard.Within(ctx, &f.guard, fmt.Sprint("new ", at.ID), limit, do)
+	return guard.Within(ctx, &f.guard, writingKey(at), limit, do)
 }
+
+func writingKey(at Place) string { return fmt.Sprint("new ", at.ID) }
 
 // folderOf opens the folder of a file, and makes it first if create is true.
 func folderOf(root, file string, create bool) (*os.File, error) {
@@ -366,7 +368,7 @@ func syncFile(f *os.File) error {
 // share can say only now that it could not store something.
 func (n *NewFile) Close() error {
 	if n.stuck {
-		go n.file.Close()
+		n.folders.closeAfter(context.Background(), writingKey(n.at), guard.ErrNoAnswer, n.file)
 		return guard.ErrNoAnswer
 	}
 	return n.do(context.Background(), scanLimit, n.file.Close)

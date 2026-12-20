@@ -1,0 +1,11 @@
+{
+  "source": "Synthetic, written by hand from the layout in [HP5] p. 68: 17 errors corrected, 2 not",
+  "synthetic": true,
+  "command": "LOG SENSE",
+  "cdb": "4d 00 43 00 00 00 00 40 00 00",
+  "in": 16384,
+  "data": "03 00 00 18 00 02 00 04 00 00 00 05 00 03 00 04 00 00 00 11 00 06 00 04 00 00 00 02",
+  "status": 0,
+  "host_status": 0,
+  "driver_status": 0
+}

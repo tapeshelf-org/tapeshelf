@@ -397,6 +397,18 @@
               <button class="btn" type="submit">Trigger</button>
             </form>
           </li>
+          <li>
+            <div class="grow">
+              <b>Correct read errors</b>
+              <div class="caption">this many more; they count for the job that has a tape mounted now</div>
+            </div>
+            <form class="row row--tight" method="post" action="/dev/drive/fail-drive">
+              <input type="hidden" name="fault" value="corrected_reads">
+              &#32;
+              <input type="number" name="number" class="control-36" value="12" min="1" aria-label="Correct read errors">
+              <button class="btn" type="submit">Trigger</button>
+            </form>
+          </li>
         </ul>
       </div>
     </main>

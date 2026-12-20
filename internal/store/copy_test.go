@@ -27,6 +27,8 @@ var inCopies = map[string]string{
 	"restore_reads":     "they belong to restore_files",
 	"problems":          "a job that waits for an answer still waits after a recovery, and their numbers must not be used again",
 	"drives":            "the user has accepted them and given them a role",
+	"drive_reads":       "the history of the drives, which a recovered instance goes on with",
+	"drive_writes":      "it belongs to that history",
 	"catalog_backup":    "a recovered instance goes on with the backups of the lost one",
 
 	"collections": "the catalog", "folders": "the catalog", "scans": "the catalog", "dirs": "the catalog",

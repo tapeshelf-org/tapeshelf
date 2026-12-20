@@ -241,6 +241,12 @@ Run `docker compose up -d`, and look at the page Drive of the setup again. The d
 level=WARN msg="there is no tape drive; looking for one from time to time" reason="…"
 ```
 
+If the variable is missing, it has this one instead:
+
+```
+level=WARN msg="tapeshelf does not look for a tape drive, because the variable that says where is not set" variable=TAPESHELF_DRIVE_DEVICE …
+```
+
 `/dev/sg3` in place of `auto` uses only this one drive. It is lost when the drive gets another name.
 
 ### 8. Notifications, if you want them

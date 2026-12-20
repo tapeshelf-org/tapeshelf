@@ -8,6 +8,7 @@ import (
 
 // The real application can do everything on these pages, so they need no placeholder.
 var (
+	_ settings.DrivesApp  = (*app.App)(nil)
 	_ settings.NotifyApp  = (*app.App)(nil)
 	_ settings.AccessApp  = (*app.App)(nil)
 	_ settings.CatalogApp = (*app.App)(nil)
@@ -20,9 +21,6 @@ func settingsScreens(s *site) {
 		h := settings.NewDrives(s.render, s.live, a, s.now)
 		s.mux.HandleFunc("GET /settings", access.Read, h.Page)
 		s.mux.HandleFunc("GET /settings/drives", access.Read, h.Page)
-	} else {
-		s.mux.HandleFunc("GET /settings", access.Read, settings.Soon(s.render, s.live, settings.Drives))
-		s.mux.HandleFunc("GET /settings/drives", access.Read, settings.Soon(s.render, s.live, settings.Drives))
 	}
 	s.mux.Later("PATCH /drives/{id}", access.Admin)
 

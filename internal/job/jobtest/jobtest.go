@@ -168,11 +168,11 @@ func (d *Drives) Get(serial string) (drives.Drive, error) {
 	case job != 0:
 		one.State = drives.StateBusy
 	}
-	one.Alerts, one.CleanedAt, one.Loads = status.Alerts, status.CleanedAt, status.Loads
+	one.Alerts, one.AlertsKnown, one.CleanedAt, one.Loads = status.Alerts, status.AlertsKnown, status.CleanedAt, status.Loads
 	if t := status.Tape; t != nil {
 		one.Loaded = &drives.Loaded{
 			Blank: t.Content == tape.ContentBlank, WriteProtected: t.WriteProtected, LTFS: t.Content == tape.ContentVolume, Foreign: t.Content != tape.ContentBlank,
-			Cartridge: *t, Stay: fmt.Sprint(status.Loads, t.Cartridge, t.Content, t.Volume.UUID, t.WriteProtected),
+			Cartridge: *t, Stay: fmt.Sprint(*status.Loads, t.Cartridge, t.Content, t.Volume.UUID, t.WriteProtected),
 		}
 	}
 	return one, nil

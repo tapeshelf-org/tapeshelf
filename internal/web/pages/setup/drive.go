@@ -12,10 +12,12 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/scsi"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
@@ -32,6 +34,8 @@ type DriveApp interface {
 	RefusedDrives() []drives.Refused
 	TestDrive(ctx context.Context, serial string) (*job.Job, error)
 	Versions() app.Versions
+	DriveDevice() string
+	ManyDrives() bool
 }
 
 var _ DriveApp = (*app.App)(nil)
@@ -82,7 +86,7 @@ func (h *DriveHandler) summary(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return DriveSummary(newDriveSummary(list)), nil
+	return DriveSummary(newDriveSummary(list, len(h.app.RefusedDrives()))), nil
 }
 
 func (h *DriveHandler) checks(ctx context.Context) (templ.Component, error) {
@@ -90,9 +94,7 @@ func (h *DriveHandler) checks(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	vm := newDriveChecks(list, h.app.Versions().LTFS)
-	vm.Checks = append(newRefusedChecks(h.app.RefusedDrives()), vm.Checks...)
-	return DriveChecks(vm), nil
+	return DriveChecks(newDriveChecks(list, h.app.RefusedDrives(), h.app.Versions().LTFS, h.app.DriveDevice(), h.app.ManyDrives())), nil
 }
 
 func (h *DriveHandler) can(ctx context.Context) (templ.Component, error) {
@@ -108,7 +110,7 @@ func (h *DriveHandler) tests(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return DriveTests(newDriveTests(list, h.now())), nil
+	return DriveTests(newDriveTests(list, h.now(), h.app.ManyDrives())), nil
 }
 
 // DrivePageVM has the fragments, which load themselves.
@@ -119,7 +121,7 @@ type DrivePageVM struct {
 
 // DriveChecksVM is what tapeshelf has found out by itself.
 type DriveChecksVM struct {
-	None   bool // no drive is connected
+	None   string // what to do if no drive is connected, or ""
 	Checks []CheckVM
 }
 
@@ -174,9 +176,13 @@ func connected(list []app.TestedDrive) []app.TestedDrive {
 	return slices.DeleteFunc(slices.Clone(list), func(d app.TestedDrive) bool { return d.State == drives.StateGone })
 }
 
-func newDriveSummary(list []app.TestedDrive) string {
+// refused is how many drives are connected that cannot be used.
+func newDriveSummary(list []app.TestedDrive, refused int) string {
 	switch n := len(connected(list)); n {
 	case 0:
+		if refused > 0 {
+			return copy.SetupDriveRefused
+		}
 		return copy.SetupDriveSearching
 	case 1:
 		return copy.SetupDriveOne
@@ -209,11 +215,22 @@ func drivesOf(list []app.TestedDrive) []drives.Drive {
 }
 
 // newDriveChecks begins with the drives, and ends with what is only advice.
-func newDriveChecks(list []app.TestedDrive, ltfs string) DriveChecksVM {
-	vm := DriveChecksVM{None: len(connected(list)) == 0}
+// device is app.App.DriveDevice, and many is whether a second drive can get jobs.
+func newDriveChecks(list []app.TestedDrive, refused []drives.Refused, ltfs, device string, many bool) DriveChecksVM {
+	var vm DriveChecksVM
+	if len(connected(list))+len(refused) == 0 {
+		switch vm.None = copy.SetupDriveNoneNow; device {
+		case config.AnyDrive:
+		case "":
+			vm.None = copy.SetupDriveNotSet
+		default:
+			vm.None = copy.SetupDriveNotAt(device)
+		}
+	}
+	vm.Checks = newRefusedChecks(refused)
 	names := nameDrives(drivesOf(list))
 	for i, d := range list {
-		vm.Checks = append(vm.Checks, newDriveCheck(d.Drive, names[i]))
+		vm.Checks = append(vm.Checks, newDriveCheck(d.Drive, names[i], many))
 	}
 	program := CheckVM{ID: driveChecksID + "-ltfs", Tone: ui.Ok, Title: copy.SetupDriveLTFS, Text: copy.SetupDriveLTFSVersion(ltfs) + " " + copy.SetupDriveLTFSOpen}
 	if ltfs == "" {
@@ -247,12 +264,15 @@ func newRefusedChecks(list []drives.Refused) (checks []CheckVM) {
 }
 
 // newDriveCheck says whether the drive can be used for what comes next.
-func newDriveCheck(d drives.Drive, name string) CheckVM {
+func newDriveCheck(d drives.Drive, name string, many bool) CheckVM {
 	c := CheckVM{ID: driveChecksID + "-" + d.Serial, Tone: ui.Warn, Title: copy.SetupDriveName(name, format.Generation(d.Generation))}
 	settings := ui.Link{Label: copy.SetupDriveRoles, Href: routes.SettingsDrives()}
 	switch {
 	case d.State == drives.StateGone:
 		c.Tone, c.Text = ui.Bad, copy.SetupDriveGone
+		return c
+	case d.State == drives.StateNew && !many:
+		c.Text = copy.SetupDriveSecond
 		return c
 	case d.State == drives.StateNew:
 		c.Text, c.Link = copy.SetupDriveNew, settings
@@ -287,10 +307,17 @@ func newHealth(d drives.Drive) CheckVM {
 			continue
 		}
 		problem = true
-		reports = append(reports, copy.SettingsDriveAlert(int(a), strconv.Itoa(int(a))))
+		reports = append(reports, copy.SettingsDriveAlert(int(a), scsi.TapeAlert(a).String()))
 	}
-	hours := copy.SetupDriveHours(format.CountOf(d.PowerOnHours, "hour", "hours"))
+	if d.PowerOnHours != nil {
+		c.Text = copy.SetupDriveHours(format.CountOf(*d.PowerOnHours, "hour", "hours")) + " "
+		if *d.PowerOnHours < manyHours {
+			c.Text += copy.SetupDriveUsed + " "
+		}
+	}
 	switch {
+	case d.Cleaning:
+		c.Tone, c.Title, c.Text = ui.Info, copy.SetupDriveCleans, copy.SetupDriveWait
 	case problem:
 		c.Tone, c.Title = ui.Bad, copy.SetupDriveProblem
 		c.Text = copy.SetupDriveReports + " " + strings.Join(reports, ", ") + ". "
@@ -302,14 +329,13 @@ func newHealth(d drives.Drive) CheckVM {
 		c.Tone, c.Title, c.Text = ui.Warn, copy.SetupDriveDirty, copy.SettingsDriveExpired
 	case dirty:
 		c.Tone, c.Title, c.Text = ui.Warn, copy.SetupDriveDirty, copy.SetupDriveClean
-	case d.PowerOnHours == 0 && d.Loads == 0:
+	case d.AlertsKnown:
+		c.Text += copy.SetupDriveNoWarning
+	case d.PowerOnHours == nil && d.Loads == nil:
 		c.Tone, c.Title, c.Text = ui.Info, copy.SetupDriveUnknown, copy.SetupDriveAsks
-	case d.PowerOnHours == 0: // it does not say
-		c.Text = copy.SetupDriveNoWarning
-	case d.PowerOnHours < manyHours:
-		c.Text = hours + " " + copy.SetupDriveUsed + " " + copy.SetupDriveNoWarning
 	default:
-		c.Text = hours + " " + copy.SetupDriveNoWarning
+		c.Tone, c.Title = ui.Info, copy.SetupDriveNoHealth
+		c.Text += copy.SetupDriveTestTells
 	}
 	return c
 }
@@ -376,13 +402,16 @@ func atSpeed(bytes, perSecond int64) time.Duration {
 	return time.Duration(float64(bytes) / float64(perSecond) * float64(time.Second))
 }
 
-func newDriveTests(list []app.TestedDrive, now time.Time) DriveTestsVM {
+func newDriveTests(list []app.TestedDrive, now time.Time, many bool) DriveTestsVM {
 	var vm DriveTestsVM
 	var status []string
 	names := nameDrives(drivesOf(list))
 	for i, d := range list {
 		if d.State == drives.StateGone && (d.Test == nil || d.Test.State.Finished()) {
 			continue // nothing can be done, and the card above says why
+		}
+		if d.State == drives.StateNew && !many {
+			continue // the same
 		}
 		t := newTest(d, names[i], now)
 		if len(list) > 1 {

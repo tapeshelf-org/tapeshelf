@@ -351,6 +351,8 @@ err := registry.Use(ctx, serial, job.ID, func(drive tape.Drive) error {
 - Code that waits for a person, for example for another tape, must return from the function first. Otherwise nobody can eject the tape. `registry.Status(serial)` has the last answer of the drive without asking it; look there every few seconds, because events can be lost.
 - `List` and `Get` return a `drives.Drive` with the state and the loaded tape in the words of the API. A busy drive is not a lost one: check for `drives.StateGone`. `Loaded.Tape` is looked up in the tape registry at every call, so it is right also after a job has made a tape of a blank one.
 - The first drive of an instance gets the role `all`. One that is connected later has the state `new` and no role until the user accepts it, so it must not get jobs by itself.
+- What a drive does not say is nil in `tape.Status` and `drives.Drive`, and `AlertsKnown` is false. Show it as unknown, never as 0 or as healthy.
+- When a job gives the drive back, the registry stores the read errors and which volumes were written. A job that reads a file and finds other content than it should have calls `drives.ReadWrong(drive)`; failed reads are counted without it.
 - There may be no drive at all. That is a normal state.
 - A new LTO-9 tape is calibrated for up to two hours. `Drive.Calibrating` says since when, and `Load` waits for it. Give no other time limit to a tape that gets ready.
 - What cannot be used, a drive or a tape, is decided by `tape.Refusal` alone, which has a sentence for each reason. Show that sentence. `Generation.Reads` and `Writes` know only generations, and not WORM or M8.

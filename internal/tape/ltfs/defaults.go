@@ -84,6 +84,8 @@ const (
 //     has left the drive, and only if it has cleaned.
 //   - While a drive cleans itself, it answers with sense 30h/03h, or a chip of the kind
 //     "cleaning" is in it.
+//   - Page 03h counts the read errors of the tape that is in the drive, and begins at 0 when
+//     a tape is loaded. LTFS does not load it again when it mounts or unmounts.
 //   - Page 12h has the flags Clean Now and Clean Periodic, and reading it changes nothing.
 
 // No command is sent through /dev/sg* while a volume is mounted: LTFS opens the device

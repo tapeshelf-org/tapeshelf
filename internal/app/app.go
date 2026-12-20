@@ -31,6 +31,7 @@ import (
 // use.
 type App struct {
 	versions    Versions
+	driveDevice string
 	keys        *idempotency.Keys
 	drives      *drives.Registry
 	jobs        *job.Engine

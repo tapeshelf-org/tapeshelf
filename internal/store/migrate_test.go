@@ -599,3 +599,42 @@ func TestOldCatalogsHaveTheSetupBehindThem(t *testing.T) {
 		t.Error("in a new catalog, the setup has ended")
 	}
 }
+
+// What an old catalog has about the drives stays, but a 0 was never a measured number.
+func TestTheHistoryOfOldDrives(t *testing.T) {
+	const first = "202612192337_add_drive_history.sql"
+	before := testMigrations(t, nil).(fstest.MapFS)
+	if before[first] == nil {
+		t.Fatalf("there is no migration %s", first)
+	}
+	maps.DeleteFunc(before, func(name string, _ *fstest.MapFile) bool { return name >= first })
+	dir := t.TempDir()
+	s, err := open(t.Context(), dir, before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, values := range []string{"'HU1', 1320, 34, '[20]', 'all'", "'HU2', 0, 0, '[]', NULL"} {
+		mustExec(t, s, "INSERT INTO drives (serial, power_on_hours, loads, tape_alerts, role, vendor, model, firmware, device, generation, simulated, added_at) VALUES ("+values+", '', '', '', '', 5, 0, 0)")
+	}
+	mustExec(t, s, "INSERT INTO collections (id, slug, name, kind, label_name, created_at) VALUES (1, 'c', 'C', 'archive', 'C', 0)")
+	// The job 1 has written T001 and T002, has begun T003, and promises T004.
+	for i := range 3 {
+		mustExec(t, s, fmt.Sprintf("INSERT INTO volumes (id, collection_id, number) VALUES (%d, 1, %[1]d)", i+1))
+		mustExec(t, s, fmt.Sprintf(`INSERT INTO tapes (id, prefix, number, digits, volume_id, copy, begun_at, barcode, volume_uuid, formatted_at, written_at)
+			VALUES (%d, 'T', %[1]d, 3, %[1]d, 1, 0, 'T0000%[1]dL5', 'u%[1]d', 0, %[2]s)`, i+1, []string{"5", "6", "NULL"}[i]))
+	}
+	for i, job := range []string{`'write', '["T001","T002","T003","T004"]', 'HU1'`, `'write', '["T002"]', 'HU1'`, `'other', '["T001"]', 'HU2'`, `'write', '["T001"]', ''`} {
+		mustExec(t, s, fmt.Sprintf(`INSERT INTO jobs (id, kind, tapes, drive, title, collection, params, added_by, automatic, state, rank, access, only_drive, created_at, finished_at)
+			VALUES (%d, %s, '', '', '{}', '', 0, 'done', %[1]d, 'new', '', 0, 1)`, i+1, job))
+	}
+	mustClose(t, s)
+
+	s = mustOpen(t, dir, nil)
+	if got, want := query[string](t, s.readers, `SELECT group_concat(serial || ' ' || coalesce(power_on_hours, '?') || ' ' || coalesce(loads, '?') || ' ' || tape_alerts || ' ' || coalesce(role, '?'), ', ')
+		FROM (SELECT * FROM drives ORDER BY serial)`), "HU1 1320 34 [20] all, HU2 ? ? null ?"; got != want {
+		t.Errorf("the drives are %q, want %q", got, want)
+	}
+	if got, want := query[string](t, s.readers, "SELECT group_concat(drive || ' ' || volume_uuid, ', ') FROM (SELECT * FROM drive_writes ORDER BY volume_uuid)"), "HU1 u1, HU1 u2"; got != want {
+		t.Errorf("the drives have written %q, want %q", got, want)
+	}
+}

@@ -264,6 +264,21 @@ func TestRunWithoutTheDrive(t *testing.T) {
 	})
 }
 
+// Without the variable no drive ever appears, so the log names it, but only then.
+func TestRunNamesTheVariableOfTheDrive(t *testing.T) {
+	for variable, want := range map[string]bool{"": true, "TAPESHELF_DRIVE_DEVICE=/dev/sg1": false, "TAPESHELF_DEV=1": false} {
+		log := &logWatcher{addr: make(chan string, 1)}
+		environ := environment("127.0.0.1:0", t.TempDir())
+		if variable != "" {
+			environ = append(environ, variable)
+		}
+		runWithLog(t, environ, log, func(string) {})
+		if got := strings.Contains(log.text.String(), "variable=TAPESHELF_DRIVE_DEVICE"); got != want {
+			t.Errorf("with %q, the log names the variable: %t, want %t: %s", variable, got, want, &log.text)
+		}
+	}
+}
+
 func TestRunReportsAllConfigurationProblems(t *testing.T) {
 	environ := append(environment("not-an-address", t.TempDir()), "TAPESHELF_TAPE_DIGITS=many", "TAPESHELF_TYPO=1")
 	err := run(environ, io.Discard)

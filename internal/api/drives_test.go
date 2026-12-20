@@ -33,7 +33,7 @@ func TestDrives(t *testing.T) {
 		if !reflect.DeepEqual(list[0], d) {
 			t.Errorf("the list has %+v, but the drive is %+v", list[0], d)
 		}
-		if d.ID != simulator.Serial || d.Generation != "lto5" || d.Role != "all" || d.Version != 1 || d.State != "needs_cleaning" || d.Job != nil || d.Loads != 1 ||
+		if d.ID != simulator.Serial || d.Generation != "lto5" || d.Role != "all" || d.Version != 1 || d.State != "needs_cleaning" || d.Job != nil || *d.Loads != 1 ||
 			len(d.TapeAlerts) != 1 || d.TapeAlerts[0] != "Clean Now" || d.Loaded == nil || *d.Loaded != (LoadedTape{Blank: true}) {
 			t.Errorf("the drive is %+v with %+v", d, d.Loaded)
 		}
@@ -109,7 +109,7 @@ func TestEjectWhenTheServerStops(t *testing.T) {
 
 func TestDateOfTheCleaning(t *testing.T) {
 	at := time.Date(2026, 11, 7, 21, 30, 0, 0, time.FixedZone("", 3600))
-	got, err := json.Marshal(toDrive(drives.Drive{CleanedAt: at}))
+	got, err := json.Marshal(toDrive(drives.Drive{CleanedAt: at}, app.DriveHistory{}))
 	if want := `"last_cleaned_at":"2026-11-07T20:30:00Z"`; err != nil || !strings.Contains(string(got), want) {
 		t.Errorf("%s, %v, want %s", got, err, want)
 	}
@@ -121,7 +121,7 @@ func TestDriveThatCannotBeUsed(t *testing.T) {
 		const refusal = "This is an LTO-4 drive. tapeshelf keeps everything in LTFS, which needs LTO-5 or newer."
 		var list []Drive
 		w.must(json.Unmarshal(w.call("GET", drivesURL, "").Body.Bytes(), &list))
-		if len(list) != 1 || list[0].State != "unusable" || list[0].Refusal != refusal || list[0].ID != simulator.Serial || list[0].Generation != "lto4" || list[0].Role != "" {
+		if len(list) != 1 || list[0].State != "unusable" || list[0].Refusal != refusal || list[0].ID != simulator.Serial || list[0].Generation != "lto4" || list[0].Role != "" || list[0].AddedAt != nil || list[0].Reads != nil {
 			t.Errorf("the list has %+v", list)
 		}
 		if d := w.drive(); d.Refusal != refusal {
@@ -156,7 +156,7 @@ func TestCalibration(t *testing.T) {
 		if j := w.job("GET", jobURL(id, ""), ""); j.State != job.Done {
 			t.Errorf("the test of the drive is %s", j.State)
 		}
-		if d = w.drive(); d.CalibratingSince != nil || d.Loads == 0 {
+		if d = w.drive(); d.CalibratingSince != nil || d.Loads == nil || *d.Loads == 0 {
 			t.Errorf("afterwards, the drive is %+v", d)
 		}
 
@@ -171,15 +171,35 @@ func TestCalibration(t *testing.T) {
 	})
 }
 
-func TestNewDriveHasNoRole(t *testing.T) {
-	got, err := json.Marshal(toDrive(drives.Drive{DriveInfo: tape.DriveInfo{Serial: "HU1"}, Version: 1, State: drives.StateNew, Alerts: []tape.Alert{20, 40}}))
-	const want = `{"id":"HU1","vendor":"","model":"","generation":"","device":"","firmware":"","role":"","version":1,"state":"new","loaded":null,"job":null,` +
-		`"tape_alerts":["Clean Now","TapeAlert 40"],"power_on_hours":0,"loads":0,"last_cleaned_at":null,"calibrating_since":null,"refusal":""}`
-	if err != nil || string(got) != want {
-		t.Errorf("a new drive is\n%s, %v, want\n%s", got, err, want)
-	}
-	if err := newClient(t, app.Versions{}).spec.checkSchema("Drive", want); err != nil {
-		t.Error(err)
+func TestDriveInJSON(t *testing.T) {
+	added := time.Date(2026, 12, 18, 21, 0, 0, 0, time.FixedZone("", 3600))
+	for _, tt := range []struct {
+		drive   drives.Drive
+		history app.DriveHistory
+		want    string
+	}{
+		{ // a new one that has not answered yet
+			drives.Drive{DriveInfo: tape.DriveInfo{Serial: "HU1"}, Version: 1, State: drives.StateNew, AddedAt: added}, app.DriveHistory{},
+			`{"id":"HU1","vendor":"","model":"","generation":"","device":"","firmware":"","role":"","version":1,"state":"new","loaded":null,"job":null,` +
+				`"cleaning":false,"tape_alerts":null,"power_on_hours":null,"loads":null,"last_cleaned_at":null,"added_at":"2026-12-18T20:00:00Z","tapes_written":0,"reads":null,"calibrating_since":null,"refusal":""}`,
+		},
+		{
+			drives.Drive{
+				DriveInfo: tape.DriveInfo{Serial: "HU1", Generation: 7}, Version: 1, Role: drives.RoleAll, State: drives.StateBusy, Cleaning: true, AddedAt: added,
+				Alerts: []tape.Alert{20, 40}, AlertsKnown: true, PowerOnHours: new(0), Loads: new(7),
+			},
+			app.DriveHistory{History: drives.History{TapesWritten: 3, Reads: &drives.Reads{Since: added, Uses: 4, Corrected: new(int64(12)), Failed: 1}}},
+			`{"id":"HU1","vendor":"","model":"","generation":"lto7","device":"","firmware":"","role":"all","version":1,"state":"busy","loaded":null,"job":null,` +
+				`"cleaning":true,"tape_alerts":["Clean Now","TapeAlert 40"],"power_on_hours":0,"loads":7,"last_cleaned_at":null,"added_at":"2026-12-18T20:00:00Z","tapes_written":3,` +
+				`"reads":{"counted_since":"2026-12-18T20:00:00Z","uses":4,"corrected":12,"failed":1},"calibrating_since":null,"refusal":""}`,
+		},
+	} {
+		if got, err := json.Marshal(toDrive(tt.drive, tt.history)); err != nil || string(got) != tt.want {
+			t.Errorf("%v\n%s, want\n%s", err, got, tt.want)
+		}
+		if err := newClient(t, app.Versions{}).spec.checkSchema("Drive", tt.want); err != nil {
+			t.Error(err)
+		}
 	}
 }
 

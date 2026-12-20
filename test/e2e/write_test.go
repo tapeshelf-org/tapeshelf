@@ -217,7 +217,17 @@ finalize done: Manifest and catalog copy on the tape, catalog backup on the NAS
 		if files, err := os.ReadDir(filepath.Join(s.process.dir, "backup")); err != nil || len(files) == 0 {
 			t.Errorf("there is no backup of the catalog: %v", err)
 		}
+		s.wantHistory(1, 0)
 	})
+}
+
+// wantHistory checks what the drive is known to have done.
+func (s *scenario) wantHistory(tapes int, failed int64) {
+	s.t.Helper()
+	d := get[[]api.Drive](s, "/api/v1/drives")[0]
+	if d.TapesWritten != tapes || d.Reads == nil || d.Reads.Failed != failed || d.Reads.Corrected == nil || *d.Reads.Corrected != 0 {
+		s.t.Errorf("the drive wrote %d tapes and read %+v, want %d tapes and %d failed reads", d.TapesWritten, d.Reads, tapes, failed)
+	}
 }
 
 // collectSmall creates a collection whose volumes stay open on the small tapes of a
@@ -304,6 +314,8 @@ func TestReadBackFindsWhatIsWrong(t *testing.T) {
 		s.must(tp.Corrupt(name, int64(len(content))-3000)) // in the last screenshot
 		s.wait(job, "done")
 		s.wantLog(job, "“games/Game 02 (Europe)/disc.iso” on T001 is not what was written", "“games/Game 03 (Europe)/pack-0003.tar", "will be written to it once more", "had to be written a second time")
+		s.pass(time.Second) // the drive is given back after the job has ended
+		s.wantHistory(1, 2)
 		s.wantArchived(games)
 		s.wantSuspect()
 	})

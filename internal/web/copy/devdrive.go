@@ -82,6 +82,8 @@ const (
 	DevDriveSlowNote        = "takes this many times as long; 1 is normal"
 	DevDriveAlert           = "Raise a TapeAlert flag"
 	DevDriveAlertNote       = "a request for cleaning stays until a cleaning cartridge has done its work, the others until the next tape is loaded"
+	DevDriveReads           = "Correct read errors"
+	DevDriveReadsNote       = "this many more; they count for the job that has a tape mounted now"
 	DevDriveCleanNow        = "20 · Clean Now"
 	DevDriveCleanPeriodic   = "21 · Clean Periodic"
 	DevDriveCleaningExpired = "22 · Expired Cleaning Media"

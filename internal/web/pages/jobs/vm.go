@@ -524,6 +524,9 @@ func newDrive(d drives.Drive, holder int64, now time.Time) DriveVM {
 		vm.State, vm.Tone, vm.Tape = copy.JobDriveGone, ui.Bad, ""
 	default: // drives.StateBusy
 		vm.State, vm.Tone = copy.JobDriveBusy, ui.Info
+		if d.Cleaning {
+			vm.State = copy.JobDriveCleans
+		}
 	}
 	if l := d.Loaded; l != nil {
 		switch {

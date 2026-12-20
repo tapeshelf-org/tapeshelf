@@ -53,14 +53,20 @@ type Drive struct {
 	// Job is the job that uses the drive right now, or 0. A job that only waits for
 	// a tape does not use it.
 	Job int64
+	// Cleaning means that a cleaning cartridge is at work right now.
+	Cleaning bool
 	// Alerts are the active TapeAlert flags. Like the two counters, they are the
-	// last known ones if the drive is gone.
-	Alerts       []tape.Alert
-	PowerOnHours int
-	Loads        int
+	// last known ones if the drive is gone. Nothing is known about them without
+	// AlertsKnown, for example before the drive was asked for the first time.
+	Alerts      []tape.Alert
+	AlertsKnown bool
+	// PowerOnHours and Loads are nil as long as the drive has not said them.
+	PowerOnHours, Loads *int
 	// CleanedAt is when a cleaning cartridge last did its work while tapeshelf was
 	// there, or zero.
 	CleanedAt time.Time
+	// AddedAt is when the drive was connected for the first time.
+	AddedAt time.Time
 }
 
 // Refused is a drive that is connected, but that tapeshelf cannot use. It is never stored, and

@@ -1,23 +1,50 @@
 package app
 
-import "time"
+import (
+	"context"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+)
 
 // DriveHistory is what tapeshelf remembers about a drive, besides what the drive itself
 // says in drives.Drive.
 type DriveHistory struct {
 	Serial string
-	// CleanedAt is when a cleaning cartridge has last done its work while tapeshelf
-	// was there, or nil.
-	CleanedAt *time.Time
-	// TapesWritten are the tapes in the catalog whose files this drive has written.
-	TapesWritten int
-	// ReadErrors are those that the drive has corrected in the last 90 days. It is nil
-	// if the drive has read nothing in this time.
-	ReadErrors *int64
+	drives.History
 	// Check is the compatibility check of a drive that came later, or nil if there was
 	// none.
 	Check *DriveCheck
 }
+
+// DriveHistories has an entry for every drive in Drives. It reads a few rows for each.
+func (a *App) DriveHistories(ctx context.Context) ([]DriveHistory, error) {
+	var all []DriveHistory
+	for _, d := range a.drives.List() {
+		one, err := a.DriveHistory(ctx, d.Serial)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, one)
+	}
+	return all, nil
+}
+
+// DriveHistory returns that of one drive.
+func (a *App) DriveHistory(ctx context.Context, serial string) (DriveHistory, error) {
+	h, err := a.drives.History(ctx, serial)
+	return DriveHistory{Serial: serial, History: h}, err
+}
+
+// UseDriveDevice sets where tapeshelf looks for drives. Call it before anything else.
+func (a *App) UseDriveDevice(device string) { a.driveDevice = device }
+
+// DriveDevice is where tapeshelf looks for drives: config.AnyDrive, the path of one device,
+// or "" if it does not look at all.
+func (a *App) DriveDevice() string { return a.driveDevice }
+
+// ManyDrives reports whether a second drive can get jobs. It cannot yet (tapeshelf-hrr), so
+// nobody is asked what it is for.
+func (a *App) ManyDrives() bool { return false }
 
 // DriveCheck is how far a drive has read the tapes that other drives have written.
 type DriveCheck struct {

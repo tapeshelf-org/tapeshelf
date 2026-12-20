@@ -58,8 +58,8 @@ templ DriveSummary(text string) {
 // DriveChecks is what tapeshelf has found out by itself.
 templ DriveChecks(vm DriveChecksVM) {
 	<section id="setup-drive-checks" class="setup-checks" aria-label={ copy.SetupDriveChecks }>
-		if vm.None {
-			@noDrive()
+		if vm.None != "" {
+			@noDrive(vm.None)
 		}
 		for _, c := range vm.Checks {
 			@checkRow(c)
@@ -101,10 +101,10 @@ templ mark(tone ui.Tone) {
 }
 
 // noDrive is the help of docs/product.md, "Tape drives".
-templ noDrive() {
+templ noDrive(now string) {
 	@ui.Box(ui.BoxProps{Kind: ui.BoxWarn}) {
 		@ui.H2(copy.SetupDriveNone, "")
-		<p class="small">{ copy.SetupDriveNoneNow }</p>
+		<p class="small">{ now }</p>
 		<ol class="setup-help">
 			<li>{ copy.SetupDrivePower }</li>
 			<li>

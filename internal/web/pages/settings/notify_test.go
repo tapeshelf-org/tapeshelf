@@ -193,12 +193,6 @@ func TestNotifyPageForReaders(t *testing.T) {
 	golden.Check(t, "notify-reader", templ.Raw(dropStream.ReplaceAllString(body, "")))
 }
 
-func TestPagesThatAreNotThereHaveTheTabs(t *testing.T) {
-	live := handlers(fixture.Open(fixture.Everyday)).live
-	golden.Check(t, "soon", templ.Raw(dropStream.ReplaceAllString(
-		ask(Soon(render.New(slog.New(slog.DiscardHandler)), live, Access), "GET", "/settings/access", nil).Body.String(), "")))
-}
-
 var (
 	input    = regexp.MustCompile(`<input [^>]*>`)
 	option   = regexp.MustCompile(`(?s)<select [^>]* name="([^"]+)"([^>]*)>(.*?)</select>`)

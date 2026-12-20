@@ -5,13 +5,10 @@
 package settings
 
 import (
-	"net/http"
-
 	"github.com/a-h/templ"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
@@ -56,11 +53,3 @@ func newFrame(live *sse.Page, current Tab) FrameVM {
 
 // LockVM says which variable sets a value, so that nobody can change it here.
 type LockVM struct{ EnvVar string }
-
-// Soon answers for a page that is not built yet, or that needs something which the
-// application cannot do yet. It has the tabs, so that the other pages can be found.
-func Soon(rd render.Renderer, live *sse.Live, tab Tab) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		rd.OK(w, r, soon(newFrame(live.Page(r), tab)))
-	}
-}

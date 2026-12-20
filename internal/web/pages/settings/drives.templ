@@ -15,7 +15,11 @@ templ DrivesPage(vm DrivesPageVM) {
 			<div>
 				@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
 					@ui.H2(copy.SettingsHotplug, "")
-					<p class="small">{ copy.SettingsHotplugWith }<code>{ vm.Device }</code>{ copy.SettingsHotplugLine }</p>
+					if vm.Finds {
+						<p class="small">{ copy.SettingsHotplugAuto }</p>
+					} else {
+						<p class="small">{ copy.SettingsHotplugWith }<code>{ vm.Device }</code>{ copy.SettingsHotplugLine }</p>
+					}
 					@Copyable(copy.DrivesCompose)
 					<p class="small">{ copy.DriveUntried }</p>
 					<p class="hint">{ copy.SettingsHotplugSerial }</p>
@@ -41,7 +45,7 @@ templ DriveList(vm DriveListVM) {
 		if len(vm.Cards)+len(vm.Refused) == 0 {
 			@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
 				@ui.H2(copy.SettingsDrivesNone, "")
-				<p class="small">{ copy.SettingsDrivesHow }</p>
+				<p class="small">{ vm.How }</p>
 			}
 		}
 	</section>
@@ -93,7 +97,11 @@ templ driveCard(c DriveCardVM) {
 					</div>
 				}
 			</dl>
-			if c.New {
+			if c.New && len(c.Decide) == 0 {
+				@ui.Box(ui.BoxProps{Kind: ui.BoxInfo}) {
+					<p class="small">{ copy.SettingsDriveSecond }</p>
+				}
+			} else if c.New {
 				@ui.Box(ui.BoxProps{Kind: ui.BoxInfo}) {
 					<p>{ copy.SettingsDriveIsNew } <a href={ c.ChangesURL }>{ copy.SettingsDriveChanges }</a></p>
 					<div class="row">
@@ -102,14 +110,21 @@ templ driveCard(c DriveCardVM) {
 						}
 					</div>
 				}
-			} else if ui.May(ctx, "PATCH", c.Role.URL) {
-				@roleForm(c.Role)
-			} else {
-				<p class="small">{ copy.SettingsDriveRole }: { c.Role.Current }</p>
+			} else if c.Role != nil {
+				if ui.May(ctx, "PATCH", c.Role.URL) {
+					@roleForm(*c.Role)
+				} else {
+					<p class="small">{ copy.SettingsDriveRole }: { c.Role.Current }</p>
+				}
 			}
 			if c.Gone {
 				@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
 					<p class="small">{ copy.SettingsDriveGone }</p>
+				}
+			}
+			for _, text := range c.Limits {
+				@ui.Box(ui.BoxProps{Kind: ui.BoxWarn}) {
+					<p class="small">{ text }</p>
 				}
 			}
 			if c.Check != nil {

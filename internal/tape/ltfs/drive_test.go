@@ -571,7 +571,7 @@ func TestStates(t *testing.T) {
 		// A cleaning cartridge, and the drive that asks for one.
 		r.scsi.set(func() { r.scsi.alerts = []int{6, 20} })
 		state(sense{}, tape.StateLoaded)
-		if st := r.status(); !st.NeedsCleaning() || len(st.Alerts) != 2 || st.PowerOnHours != 100 || st.Loads != 7 {
+		if st := r.status(); !st.NeedsCleaning() || len(st.Alerts) != 2 || *st.PowerOnHours != 100 || *st.Loads != 7 {
 			t.Errorf("%+v", st)
 		}
 		state(noTape, tape.StateNoTape)
@@ -617,6 +617,63 @@ func TestStates(t *testing.T) {
 		if st := r.status(); st.State != tape.StateMoving {
 			t.Errorf("a drive that is never at rest: %+v", st)
 		}
+	})
+}
+
+// TestUnknownHealth: what the drive does not say is not 0, and not "no alerts".
+func TestUnknownHealth(t *testing.T) {
+	for page, unknown := range map[byte]func(tape.Status) bool{
+		0x14: func(st tape.Status) bool { return st.PowerOnHours == nil && st.Loads == nil },
+		0x12: func(st tape.Status) bool { return !st.AlertsKnown },
+		0x03: func(st tape.Status) bool { return st.CorrectedReads == nil },
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			r := newRig(t)
+			if st := r.status(); unknown(st) {
+				t.Errorf("page %02Xh: %+v", page, st)
+			}
+			r = newRig(t)
+			r.scsi.unknown = page
+			if st := r.status(); !unknown(st) || st.State != tape.StateLoaded {
+				t.Errorf("without page %02Xh: %+v", page, st)
+			}
+		})
+	}
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		r.scsi.noHours = true
+		if st := r.status(); st.PowerOnHours != nil || st.Loads == nil {
+			t.Errorf("a page without the hours: %+v", st)
+		}
+	})
+}
+
+// TestCorrectedReads: the drive counts for each tape, and the total goes on.
+func TestCorrectedReads(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		want := func(when string, n int64) {
+			t.Helper()
+			if st := r.status(); st.CorrectedReads == nil || *st.CorrectedReads != n {
+				t.Errorf("%s: %v, want %d", when, st.CorrectedReads, n)
+			}
+		}
+		r.scsi.set(func() { r.scsi.corrected = 40 })
+		want("what nobody has watched", 0)
+		r.scsi.set(func() { r.scsi.corrected = 45 })
+		time.Sleep(refreshEvery)
+		want("on the same tape", 5)
+		r.scsi.set(func() { r.scsi.corrected = 47 })
+		if err := r.Eject(); err != nil {
+			t.Fatal(err)
+		}
+		want("read right before the tape comes out", 7)
+		r.scsi.insert(newCartridge("NEXT"))
+		r.scsi.set(func() { r.scsi.corrected = 50 })
+		want("on a tape with more errors than the last one", 57)
+		r.scsi.insert(newCartridge("LAST")) // by hand, so nobody saw the end
+		r.scsi.set(func() { r.scsi.corrected = 3 })
+		want("on a tape with fewer", 60)
 	})
 }
 

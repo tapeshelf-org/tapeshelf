@@ -149,6 +149,14 @@ func TestLogPages(t *testing.T) {
 		t.Errorf("statistics = %+v, %v", s, err)
 	}
 
+	if n, err := replayed(t, "log-03-errors").CorrectedReads(); err != nil || n != known(17) {
+		t.Errorf("corrected reads = %v, %v", n, err)
+	}
+	uncounted := &answer{Response: Response{Data: []byte{0x03, 0, 0, 5, 0, 6, 0, 1, 2}}}
+	if n, err := New(uncounted).CorrectedReads(); err != nil || n.Known {
+		t.Errorf("corrected reads = %v, %v, want unknown", n, err)
+	}
+
 	if dirty, err := replayed(t, "log-0c-hpe-lto9").CleaningRequired(); err != nil || dirty {
 		t.Errorf("cleaning required = %v, %v", dirty, err)
 	}

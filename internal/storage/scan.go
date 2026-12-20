@@ -137,12 +137,7 @@ func (f *Folders) ReadFolder(ctx context.Context, at Place, folder string) ([]En
 		// The limit is for each part, because a folder can have a million files.
 		part, err := guard.Within(ctx, &f.guard, key, scanLimit, func(context.Context) ([]Entry, error) { return list.next(1000) })
 		if err != nil && err != io.EOF {
-			// A call that hangs still uses the folder. Closing it would hang too.
-			if !errors.Is(err, guard.ErrNoAnswer) && ctx.Err() == nil {
-				list.dir.Close()
-			} else {
-				go list.dir.Close()
-			}
+			f.closeAfter(ctx, key, err, list.dir)
 			return nil, err
 		}
 		entries = append(entries, part...)
@@ -153,6 +148,23 @@ func (f *Folders) ReadFolder(ctx context.Context, at Place, folder string) ([]En
 	list.dir.Close()
 	slices.SortFunc(entries, func(a, b Entry) int { return strings.Compare(a.Name, b.Name) })
 	return entries, nil
+}
+
+// closeAfter closes a file or a folder after the last call for it has ended with err. A call
+// for which nobody waits any more may still use its number, which another file could get. So
+// it is closed after that call, and the caller does not wait for it.
+func (f *Folders) closeAfter(ctx context.Context, key string, err error, file io.Closer) {
+	if !errors.Is(err, guard.ErrNoAnswer) && ctx.Err() == nil {
+		file.Close()
+		return
+	}
+	returned := f.guard.Returned(key)
+	go func() {
+		if returned != nil {
+			<-returned
+		}
+		file.Close() // this can hang too
+	}()
 }
 
 type lister struct {
@@ -442,8 +454,7 @@ func (o *OpenedFile) Handle() (*os.File, error) {
 
 // Close closes the file. It never waits.
 func (o *OpenedFile) Close() {
-	if returned := o.folders.guard.Returned(o.key); o.stuck && returned != nil {
-		// The call may still use the number, and another file could get it.
+	if returned := o.folders.guard.Returned(o.key); o.stuck && returned != nil { // as in closeAfter
 		go func() {
 			<-returned
 			unix.Close(o.fd)

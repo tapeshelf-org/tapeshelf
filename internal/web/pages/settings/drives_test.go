@@ -14,6 +14,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
@@ -78,14 +79,18 @@ func TestDriveStates(t *testing.T) {
 		}
 		return []app.DriveHistory{{Serial: "CZ17HK2041", Check: c}}
 	}
-	errors := int64(1204)
+	months := golden.Now.AddDate(0, -5, 0)
+	history := func(h drives.History) []app.DriveHistory {
+		return []app.DriveHistory{{Serial: "HU10427XJK", History: h}}
+	}
 	for name, tt := range map[string]struct {
 		drives    []drives.Drive
 		histories []app.DriveHistory
 		jobs      []job.Job
+		one       bool // only one drive can work, as in the real application
 	}{
 		"none":  {},
-		"gone":  {drives: []drives.Drive{drive(t, 5, in(drives.StateGone))}, histories: []app.DriveHistory{{Serial: "HU10427XJK", TapesWritten: 11, ReadErrors: &errors}}},
+		"gone":  {drives: []drives.Drive{drive(t, 5, in(drives.StateGone))}, histories: history(drives.History{TapesWritten: 11, Reads: &drives.Reads{Since: months, Uses: 3, Corrected: new(int64(1204)), Failed: 2}})},
 		"first": {drives: []drives.Drive{drive(t, 5, func(d *drives.Drive) { d.State, d.Role = drives.StateNew, "" })}},
 		"cleaning": {drives: []drives.Drive{drive(t, 5, func(d *drives.Drive) {
 			d.State, d.Alerts = drives.StateNeedsCleaning, []tape.Alert{tape.AlertCleanPeriodic}
@@ -93,6 +98,32 @@ func TestDriveStates(t *testing.T) {
 		"alerts": {drives: []drives.Drive{drive(t, 5, func(d *drives.Drive) {
 			d.Alerts = []tape.Alert{tape.AlertWriteFailure, 39, tape.AlertCleaningExpired}
 		})}},
+		"cleaning-now": {drives: []drives.Drive{drive(t, 5, func(d *drives.Drive) {
+			d.State, d.Cleaning, d.Alerts = drives.StateBusy, true, []tape.Alert{tape.AlertCleanNow}
+		})}},
+		"writing": {
+			drives: []drives.Drive{drive(t, 5, func(d *drives.Drive) {
+				d.State, d.Job, d.Loaded = drives.StateBusy, 57, &drives.Loaded{Tape: "T008", Cartridge: tape.Tape{Generation: 5}}
+			})},
+			jobs:      []job.Job{{ID: 57, State: job.Running, HoldsDrive: true, Drive: "HU10427XJK", Steps: []job.Step{{Name: job.StepWrite, State: job.StepRunning}}}},
+			histories: history(drives.History{TapesWritten: 1, Reads: &drives.Reads{Since: golden.Now.AddDate(0, 0, -9), Uses: 2, Corrected: new(int64(12))}}),
+		},
+		// It says nothing about itself, and has a tape that it cannot read.
+		"silent": {
+			drives: []drives.Drive{drive(t, 5, func(d *drives.Drive) {
+				d.Firmware, d.PowerOnHours, d.Loads, d.AlertsKnown = "", nil, nil, false
+				d.Loaded = &drives.Loaded{Foreign: true, Cartridge: tape.Tape{Generation: 5}}
+			})},
+			histories: history(drives.History{Reads: &drives.Reads{Since: golden.Now, Uses: 1}}),
+		},
+		"tape-reads": {drives: []drives.Drive{drive(t, 7, func(d *drives.Drive) {
+			d.Loaded = &drives.Loaded{Tape: "T001", LTFS: true, Cartridge: tape.Tape{Generation: 5, Content: tape.ContentVolume}}
+		})}},
+		"second": {one: true, drives: []drives.Drive{
+			drive(t, 5, nil),
+			drive(t, 7, func(d *drives.Drive) { d.State, d.Role = drives.StateNew, "" }),
+			drive(t, 5, func(d *drives.Drive) { d.Serial, d.Role = "HU3", drives.RoleReadOnly }),
+		}},
 		"checking": {
 			drives:    []drives.Drive{drive(t, 5, nil), drive(t, 7, func(d *drives.Drive) { d.State, d.Role = drives.StateBusy, drives.RoleNewVolumes })},
 			histories: check(3, "T004"),
@@ -101,11 +132,13 @@ func TestDriveStates(t *testing.T) {
 		"checked":       {drives: []drives.Drive{drive(t, 7, nil)}, histories: check(4, "")},
 		"unreadable":    {drives: []drives.Drive{drive(t, 7, nil)}, histories: check(4, "", "T001", "T003")},
 		"paused": {
-			drives: []drives.Drive{drive(t, 5, func(d *drives.Drive) { d.Loaded = &drives.Loaded{Tape: "T008"} })},
+			drives: []drives.Drive{drive(t, 5, func(d *drives.Drive) { d.Loaded = &drives.Loaded{Tape: "T008", Cartridge: tape.Tape{Generation: 5}} })},
 			jobs:   []job.Job{{ID: 57, State: job.Paused, HoldsDrive: true, Drive: "HU10427XJK"}},
 		},
 	} {
-		golden.Check(t, "drives-"+name, DriveList(newDriveList(tt.drives, tt.histories, tt.jobs, 11, golden.Now)))
+		vm := newDriveList(tt.drives, tt.histories, tt.jobs, 11, golden.Now, !tt.one)
+		vm.How = howToConnect(config.AnyDrive)
+		golden.Check(t, "drives-"+name, DriveList(vm))
 	}
 }
 
@@ -120,14 +153,111 @@ func TestSummary(t *testing.T) {
 		"2 drives · a new drive waits for your decision":                                     {five, drive(t, 7, in(drives.StateNew))},
 		"3 drives · tape copies go straight from one to the other, no staging folder needed": {reads, seven, five},
 	} {
-		if got := newSummary(list); got != want {
+		if got := newSummary(list, 0, true); got != want {
 			t.Errorf("got %q, want %q", got, want)
 		}
 	}
 }
 
+// TestOneDrive: as long as only one drive can work, nothing leads to a second one.
+func TestOneDrive(t *testing.T) {
+	first, second := drive(t, 5, nil), drive(t, 7, func(d *drives.Drive) { d.State, d.Role = drives.StateNew, "" })
+	for want, list := range map[string][]drives.Drive{
+		"1 drive": {first, drive(t, 7, in(drives.StateGone))},
+		"2 drives · tapeshelf works with one of them so far": {first, second},
+	} {
+		if got := newSummary(list, 0, false); got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+	if got := newSummary(nil, 1, false) + ", " + newSummary([]drives.Drive{first}, 2, false); got != "1 drive that cannot be used, 1 drive · 2 drives that cannot be used" {
+		t.Errorf("with refused drives: %q", got)
+	}
+	rec := ask(handlers(oneDrive{fixture.Open(fixture.Migration)}).drives.Page, "GET", "/settings/drives", nil)
+	for _, wrong := range []string{"/migration", copy.SettingsDriveRole + "<", `name="role"`, copy.SettingsDriveIsNew, "/adopt", copy.SettingsHotplugAuto} {
+		if strings.Contains(rec.Body.String(), wrong) {
+			t.Errorf("the page has %q", wrong)
+		}
+	}
+	if !strings.Contains(rec.Body.String(), copy.SettingsDriveSecond) || !strings.Contains(rec.Body.String(), "/dev/nst0</code>") {
+		t.Errorf("%s", rec.Body)
+	}
+}
+
+type oneDrive struct{ *fixture.App }
+
+func (oneDrive) ManyDrives() bool    { return false }
+func (oneDrive) DriveDevice() string { return "/dev/nst0" }
+
+func TestHowToConnect(t *testing.T) {
+	for device, want := range map[string]string{"": copy.SettingsDrivesNotSet, config.AnyDrive: copy.SettingsDrivesHow, "/dev/sg3": copy.SettingsDrivesAt("/dev/sg3")} {
+		if got := howToConnect(device); got != want {
+			t.Errorf("%q: %q, want %q", device, got, want)
+		}
+	}
+}
+
+// TestLimits has the tapes that a drive cannot use as usual.
+func TestLimits(t *testing.T) {
+	for _, tt := range []struct {
+		drive  tape.Generation
+		loaded *drives.Loaded
+		want   string // a part of the text, or "" for none
+	}{
+		{5, nil, ""},
+		{5, &drives.Loaded{Blank: true, Cartridge: tape.Tape{Generation: 5, Content: tape.ContentBlank}}, ""},
+		{6, &drives.Loaded{Foreign: true, Cartridge: tape.Tape{Generation: 5, Content: tape.ContentOther}}, ""},
+		{7, &drives.Loaded{LTFS: true, Cartridge: tape.Tape{Generation: 5, Content: tape.ContentVolume}}, "can read it, but not write"},
+		{8, &drives.Loaded{Foreign: true, Cartridge: tape.Tape{Generation: 6}}, "which the LTO-8 drive cannot use"},
+		{5, &drives.Loaded{Foreign: true, Cartridge: tape.Tape{Generation: 4}}, "This is an LTO-4 tape."},
+		{10, &drives.Loaded{LTFS: true, Cartridge: tape.Tape{Generation: 9, Content: tape.ContentVolume}}, "It writes LTO-10 tapes."},
+		{8, &drives.Loaded{Foreign: true, Cartridge: tape.Tape{Generation: 8, Variant: tape.VariantM8}}, "M8 format"},
+		{5, &drives.Loaded{Foreign: true, Cartridge: tape.Tape{Generation: 5}}, "cannot read the tape"},
+		{5, &drives.Loaded{Foreign: true}, "cannot say which generation"},
+	} {
+		got := newLimits(drives.Drive{DriveInfo: tape.DriveInfo{Vendor: "IBM", Generation: tt.drive}, Loaded: tt.loaded})
+		if (tt.want == "") != (len(got) == 0) || tt.want != "" && !strings.Contains(strings.Join(got, " "), tt.want) {
+			t.Errorf("%s with %+v: %q, want %q", tt.drive, tt.loaded, got, tt.want)
+		}
+	}
+}
+
+func TestReadErrors(t *testing.T) {
+	long, lately := golden.Now.AddDate(-1, 0, 0), golden.Now.AddDate(0, 0, -20)
+	for _, tt := range []struct {
+		reads *drives.Reads
+		want  string
+		bad   bool
+	}{
+		{nil, "not counted yet", false},
+		{&drives.Reads{Since: long}, "nothing read", false},
+		{&drives.Reads{Since: long, Uses: 3, Corrected: new(int64)}, "0 corrected", false},
+		{&drives.Reads{Since: lately, Uses: 3, Corrected: new(int64)}, "0 corrected, since Nov 28", false},
+		{&drives.Reads{Since: long, Uses: 3, Corrected: new(int64(1204)), Failed: 2}, "1,204 corrected, 2 failed", true},
+		{&drives.Reads{Since: long, Uses: 3}, "corrected: unknown, 0 failed", false},
+	} {
+		if got := readErrors(tt.reads, golden.Now); got.Value != tt.want || got.Bad != tt.bad {
+			t.Errorf("%+v: %+v, want %q", tt.reads, got, tt.want)
+		}
+	}
+}
+
+// TestUsedDrive: only hours from before the drive came here make it a used one.
+func TestUsedDrive(t *testing.T) {
+	for want, change := range map[string]func(*drives.Drive){
+		"unknown":      func(d *drives.Drive) { d.PowerOnHours = nil },
+		"0":            func(d *drives.Drive) { d.PowerOnHours = new(0) },
+		"500":          func(d *drives.Drive) { d.PowerOnHours, d.AddedAt = new(500), golden.Now.AddDate(0, 0, -20) },
+		"4,210 (used)": func(d *drives.Drive) { d.PowerOnHours, d.AddedAt = new(4210), golden.Now.AddDate(0, 0, -20) },
+	} {
+		if got := newFacts(drive(t, 5, change), app.DriveHistory{}, 0, golden.Now)[2]; got.Label != copy.SettingsDriveHours || got.Value != want {
+			t.Errorf("got %+v, want %s", got, want)
+		}
+	}
+}
+
 func TestStateOfADrive(t *testing.T) {
-	loaded := &drives.Loaded{Tape: "T008"}
+	loaded := &drives.Loaded{Tape: "T008", Cartridge: tape.Tape{Generation: 5}}
 	busy := drive(t, 5, func(d *drives.Drive) { d.State, d.Job, d.Loaded = drives.StateBusy, 57, loaded })
 	running := func(step string) []job.Job {
 		return []job.Job{{ID: 57, State: job.Running, HoldsDrive: true, Drive: "HU10427XJK", Steps: []job.Step{{Name: step, State: job.StepRunning}}}}
@@ -144,9 +274,10 @@ func TestStateOfADrive(t *testing.T) {
 		{busy, nil, "Busy · used by job #57", ui.Info}, // the job is not in the list yet
 		{drive(t, 5, func(d *drives.Drive) { d.Loaded = loaded }), nil, "Idle · T008", ui.Ok},
 		{drive(t, 5, nil), nil, "Idle", ui.Ok},
+		{drive(t, 5, func(d *drives.Drive) { d.State, d.Cleaning = drives.StateBusy, true }), nil, "Cleaning now", ui.Info},
 		{drive(t, 5, in(drives.StateGone)), running(job.StepWrite), "Not connected", ui.Bad},
 	} {
-		card := newDriveList([]drives.Drive{tt.drive}, nil, tt.jobs, 11, golden.Now).Cards[0]
+		card := newDriveList([]drives.Drive{tt.drive}, nil, tt.jobs, 11, golden.Now, true).Cards[0]
 		if card.State != tt.state || card.Tone != tt.tone {
 			t.Errorf("got %q in %s, want %q in %s", card.State, card.Tone, tt.state, tt.tone)
 		}
@@ -160,8 +291,8 @@ func TestTapeTable(t *testing.T) {
 		return drive(t, 5, func(d *drives.Drive) { d.Generation = g })
 	}
 	tapes := []library.Tape{{Generation: 5, Condition: library.OK}, {Generation: 5, Condition: library.Lost}, {Generation: 9, Condition: library.Destroyed}}
-	vm := newTapeTable([]drives.Drive{as(8), as(5), as(6), as(7), as(9), as(5), drive(t, 5, in(drives.StateGone))}, tapes)
-	if want := []string{"LTO-5 drive", "LTO-6 drive", "LTO-7 drive", "LTO-8 drive", "LTO-9 drive"}; !slices.Equal(vm.Drives, want) {
+	vm := newTapeTable([]drives.Drive{as(8), as(5), as(6), as(7), as(9), as(10), as(5), as(0), drive(t, 5, in(drives.StateGone))}, tapes)
+	if want := []string{"LTO-5 drive", "LTO-6 drive", "LTO-7 drive", "LTO-8 drive", "LTO-9 drive", "LTO-10 drive"}; !slices.Equal(vm.Drives, want) {
 		t.Errorf("the columns are %v", vm.Drives)
 	}
 	if gone := newTapeTable([]drives.Drive{drive(t, 5, in(drives.StateGone))}, tapes); len(gone.Drives) > 0 {
@@ -169,13 +300,13 @@ func TestTapeTable(t *testing.T) {
 	}
 	const w, r, no = "read + write", "read only", "–"
 	want := map[string][]string{
-		"LTO-5 · 1.50 TB": {w, w, r, no, no},
-		"LTO-6 · 2.50 TB": {no, w, w, no, no},
-		"LTO-7 · 6.00 TB": {no, no, w, w, no},
-		"LTO-8 · 12.0 TB": {no, no, no, w, w},
-		"LTO-9 · 18.0 TB": {no, no, no, no, w},
+		"LTO-5 · 1.50 TB": {w, w, r, no, no, no},
+		"LTO-6 · 2.50 TB": {no, w, w, no, no, no},
+		"LTO-7 · 6.00 TB": {no, no, w, w, no, no},
+		"LTO-8 · 12.0 TB": {no, no, no, w, w, no},
+		"LTO-9 · 18.0 TB": {no, no, no, no, w, no},
 
-		"LTO-10 · 30.0 TB": {no, no, no, no, no},
+		"LTO-10 · 30.0 TB": {no, no, no, no, no, w},
 	}
 	if len(vm.Rows) != len(want) {
 		t.Errorf("there are %d rows", len(vm.Rows))
@@ -238,10 +369,19 @@ func TestRefusedAndCalibrating(t *testing.T) {
 	info := tape.DriveInfo{Serial: "HU4", Vendor: "HP", Model: "Ultrium 1840", Generation: 4}
 	vm := newDriveList([]drives.Drive{drive(t, 7, func(d *drives.Drive) {
 		d.State, d.Generation, d.Calibrating = drives.StateBusy, 9, golden.Now.Add(-time.Hour)
-	})}, nil, nil, 0, golden.Now)
+	})}, nil, nil, 0, golden.Now, false)
 	vm.Refused = newRefused([]drives.Refused{{DriveInfo: info, Why: tape.Refusal(info, nil)}, {DriveInfo: tape.DriveInfo{Vendor: "HP", Model: "DAT 160"}, Why: "This is no LTO drive."}})
 	golden.Check(t, "drives-refused", DriveList(vm))
+
+	body := ask(handlers(refusing{fixture.Open(fixture.Everyday)}).drives.Page, "GET", "/settings/drives", nil).Body.String()
+	if !strings.Contains(body, "Why not") || !strings.Contains(body, "1 drive that cannot be used") {
+		t.Errorf("the page does not tell about the refused drive: %s", body)
+	}
 }
+
+type refusing struct{ *fixture.App }
+
+func (refusing) RefusedDrives() []drives.Refused { return []drives.Refused{{Why: "Why not"}} }
 
 // The role is text for somebody who may not change it, and also where the application
 // cannot change it yet. Nobody but an administrator decides about a new drive.
@@ -255,7 +395,7 @@ func TestDrivesForReaders(t *testing.T) {
 
 func TestLastCleaning(t *testing.T) {
 	cleaned := golden.Now.Add(-100 * 24 * time.Hour)
-	facts := newFacts(drive(t, 5, nil), app.DriveHistory{CleanedAt: &cleaned}, 11, golden.Now)
+	facts := newFacts(drive(t, 5, func(d *drives.Drive) { d.CleanedAt = cleaned }), app.DriveHistory{}, 11, golden.Now)
 	if got := facts[4]; got.Label != copy.SettingsDriveCleaned || got.Value != "Sep 9" {
 		t.Errorf("got %+v", got)
 	}

@@ -276,11 +276,7 @@
                 <h2>New drives without a restart</h2>
               </div>
             </div>
-            <p class="small">
-              With a single&#32;
-              <code>/dev/nst0</code>
-              &#32;line in compose.yml the container sees only that drive. Pass on all tape devices instead and set TAPESHELF_DRIVE_DEVICE to auto. Then tapeshelf notices a new or swapped drive by itself.
-            </p>
+            <p class="small">TAPESHELF_DRIVE_DEVICE is auto, so tapeshelf notices a new or swapped drive by itself, as long as the container sees all tape devices. compose.yml needs these lines for that:</p>&#32;
             <div class="settings-copy">
               <pre class="code">    volumes:
       - /dev:/dev

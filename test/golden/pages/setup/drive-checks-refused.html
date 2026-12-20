@@ -1,42 +1,4 @@
 <section id="setup-drive-checks" class="setup-checks" aria-label="What tapeshelf has found">
-  <div class="box box--warn">
-    <div class="heading">
-      <div class="heading-text">
-        <h2>No tape drive found</h2>
-      </div>
-    </div>
-    <p class="small">With TAPESHELF_DRIVE_DEVICE: auto in compose.yml, it appears here by itself, within a few seconds after tapeshelf can see it. If it does not:</p>
-    <ol class="setup-help">
-      <li>Switch the drive on and check its cable, best before the computer starts.</li>
-      <li>
-        Look on the host whether there are devices such as&#32;
-        <code>/dev/sg0</code>
-        . If not, load the kernel module with&#32;
-        <code>modprobe sg</code>
-        .
-      </li>
-      <li>
-        Pass the tape devices into the container, and let tapeshelf look for drives. compose.yml needs these lines:
-        <div class="settings-copy">
-          <pre class="code">    volumes:
-      - /dev:/dev
-    device_cgroup_rules:
-      - &#34;c 9:* rmw&#34;     # st / nst tape devices
-      - &#34;c 21:* rmw&#34;    # sg, for LTFS and drive logs
-    environment:
-      TAPESHELF_DRIVE_DEVICE: auto</pre>
-          <div class="row">
-            <button type="button" class="btn btn--32" data-copy data-copied="Copied." data-selected="Selected. Press Ctrl+C or ⌘C to copy it.">Copy</button>&#32;
-            <span class="hint" role="status"></span>
-          </div>
-        </div>
-        <p class="small">tapeshelf has never used a real tape drive. Until somebody has tried that, use only tapes that may be lost.</p>
-        After a change of compose.yml, start the container again with&#32;
-        <code>docker compose up -d</code>
-        .
-      </li>
-    </ol>
-  </div>
   <div id="setup-drive-checks-refused-1" class="box setup-check">
     <span class="setup-mark setup-mark--bad" aria-hidden="true">!</span>
     <div>
@@ -49,6 +11,20 @@
     <div>
       <h2>HP DAT 160</h2>
       <p class="small">This is no LTO drive that tapeshelf knows. tapeshelf keeps everything in LTFS, which needs LTO-5 or newer.&#32;</p>
+    </div>
+  </div>
+  <div id="setup-drive-checks-ltfs" class="box setup-check">
+    <span class="setup-mark setup-mark--ok" aria-hidden="true">✓</span>
+    <div>
+      <h2>LTFS is installed</h2>
+      <p class="small">ltfs 2.4.9.0. Tapes are formatted so any computer with LTFS and a drive that takes them can open them like a USB disk, without tapeshelf.&#32;</p>
+    </div>
+  </div>
+  <div id="setup-drive-checks-cleaning" class="box setup-check">
+    <span class="setup-mark setup-mark--info" aria-hidden="true">i</span>
+    <div>
+      <h2>Keep a cleaning tape nearby</h2>
+      <p class="small">The drive tells you when it needs cleaning. Don&#39;t clean it more often than that: it wears the head.&#32;</p>
     </div>
   </div>
 </section>

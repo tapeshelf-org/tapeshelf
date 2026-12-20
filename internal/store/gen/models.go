@@ -101,11 +101,25 @@ type Drive struct {
 	Simulated    int64
 	Role         *string
 	Version      int64
-	PowerOnHours int64
-	Loads        int64
 	TapeAlerts   string
 	AddedAt      int64
 	CleanedAt    *int64
+	PowerOnHours *int64
+	Loads        *int64
+}
+
+type DriveRead struct {
+	ID        int64
+	Drive     string
+	Job       int64
+	At        int64
+	Corrected *int64
+	Failed    int64
+}
+
+type DriveWrite struct {
+	Drive      string
+	VolumeUuid string
 }
 
 type Exclusion struct {

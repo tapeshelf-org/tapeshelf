@@ -166,6 +166,10 @@ func Run(ctx context.Context, o Options) error {
 	a.UseCollections(collections)
 	defer runUntilReturn(ctx, func(ctx context.Context) { collections.Run(ctx, log) })()
 	a.UseLibrary(tapes)
+	a.UseDriveDevice(cfg.DriveDevice.Value)
+	if o.Simulator != nil {
+		a.UseDriveDevice(config.AnyDrive) // the simulated one is found in any case
+	}
 	a.UseBlankTapes(blank)
 	a.UseLabels(printing.New(st, bus, tapes, current))
 	a.UseSetup(setup.New(st, bus))

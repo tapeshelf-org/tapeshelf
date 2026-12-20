@@ -114,7 +114,10 @@ func (a *API) resource(ctx context.Context, e events.Event) (any, error) {
 		return toTrip(t), err
 	case events.DriveUpdated:
 		d, err := a.app.Drive(e.Drive)
-		return toDrive(d), err
+		if err != nil {
+			return nil, err
+		}
+		return a.driveResource(ctx, d)
 	case events.ProblemOpened:
 		return a.problemResource(ctx, e.Problem)
 	case events.ProblemResolved:

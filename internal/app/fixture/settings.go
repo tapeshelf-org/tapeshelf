@@ -54,6 +54,12 @@ func (a *App) TestNotification(context.Context, notify.Channel) (notify.Result, 
 	return notify.Result{}, Refused()
 }
 
+// DriveDevice returns config.AnyDrive, as the compose file of docs/install.md has it.
+func (*App) DriveDevice() string { return config.AnyDrive }
+
+// ManyDrives is true, because the sample data shows what is planned.
+func (*App) ManyDrives() bool { return true }
+
 // DriveHistories has an entry for every drive. The drive that was there from the start
 // has written all tapes. One that nobody has accepted yet has done nothing.
 func (a *App) DriveHistories(context.Context) ([]app.DriveHistory, error) {
@@ -62,9 +68,8 @@ func (a *App) DriveHistories(context.Context) ([]app.DriveHistory, error) {
 		one := app.DriveHistory{Serial: d.Serial}
 		if d.State != drives.StateNew {
 			one.TapesWritten = len(a.home.tapes)
-			one.ReadErrors = new(int64)
-			if a.scenario != FreshInstall {
-				one.CleanedAt = new(Now.AddDate(0, 0, -41))
+			if one.TapesWritten > 0 {
+				one.Reads = &drives.Reads{Since: d.AddedAt, Uses: 1, Corrected: new(int64)}
 			}
 		}
 		all = append(all, one)

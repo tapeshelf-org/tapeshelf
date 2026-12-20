@@ -43,6 +43,50 @@
       </p>
     </div>
   </div>
+  <div id="setup-drive-checks-HU5" class="box setup-check">
+    <span class="setup-mark setup-mark--ok" aria-hidden="true">✓</span>
+    <div>
+      <h2>HP Ultrium 3000 HU5 · LTO-5</h2>
+      <p class="small">
+        On&#32;
+        <code>/dev/nst0</code>
+        &#32;· serial number HU5 · firmware Z51U&#32;
+      </p>
+    </div>
+  </div>
+  <div id="setup-drive-checks-HU8" class="box setup-check">
+    <span class="setup-mark setup-mark--ok" aria-hidden="true">✓</span>
+    <div>
+      <h2>HP Ultrium 3000 HU8 · LTO-5</h2>
+      <p class="small">
+        On&#32;
+        <code>/dev/nst0</code>
+        &#32;· serial number HU8 · firmware Z51U&#32;
+      </p>
+    </div>
+  </div>
+  <div id="setup-drive-checks-HU6" class="box setup-check">
+    <span class="setup-mark setup-mark--ok" aria-hidden="true">✓</span>
+    <div>
+      <h2>HP Ultrium 3000 HU6 · LTO-5</h2>
+      <p class="small">
+        On&#32;
+        <code>/dev/nst0</code>
+        &#32;· serial number HU6&#32;
+      </p>
+    </div>
+  </div>
+  <div id="setup-drive-checks-HU7" class="box setup-check">
+    <span class="setup-mark setup-mark--ok" aria-hidden="true">✓</span>
+    <div>
+      <h2>HP Ultrium 3000 HU7 · LTO-5</h2>
+      <p class="small">
+        On&#32;
+        <code>/dev/nst0</code>
+        &#32;· serial number HU7 · firmware Z51U&#32;
+      </p>
+    </div>
+  </div>
   <div id="setup-drive-checks-ltfs" class="box setup-check">
     <span class="setup-mark setup-mark--ok" aria-hidden="true">✓</span>
     <div>
@@ -75,7 +119,35 @@
     <span class="setup-mark setup-mark--info" aria-hidden="true">i</span>
     <div>
       <h2>HP Ultrium 3000 HU4: No numbers from the drive yet</h2>
-      <p class="small">tapeshelf asks it every few seconds, but not while a job uses it.&#32;</p>
+      <p class="small">tapeshelf asks it every few seconds, but not while a job uses it. Some drives never say anything about their health.&#32;</p>
+    </div>
+  </div>
+  <div id="setup-drive-checks-HU5-health" class="box setup-check">
+    <span class="setup-mark setup-mark--info" aria-hidden="true">i</span>
+    <div>
+      <h2>HP Ultrium 3000 HU5: The drive does not say whether it is healthy</h2>
+      <p class="small">Switched on for 1,284 hours in its life. Used drives often have many more. Test it with a blank tape to find out how it works.&#32;</p>
+    </div>
+  </div>
+  <div id="setup-drive-checks-HU8-health" class="box setup-check">
+    <span class="setup-mark setup-mark--info" aria-hidden="true">i</span>
+    <div>
+      <h2>HP Ultrium 3000 HU8: The drive is being cleaned</h2>
+      <p class="small">It ejects the cleaning cartridge when it is done.&#32;</p>
+    </div>
+  </div>
+  <div id="setup-drive-checks-HU6-health" class="box setup-check">
+    <span class="setup-mark setup-mark--ok" aria-hidden="true">✓</span>
+    <div>
+      <h2>HP Ultrium 3000 HU6: Drive looks healthy</h2>
+      <p class="small">The drive itself reports no problem.&#32;</p>
+    </div>
+  </div>
+  <div id="setup-drive-checks-HU7-health" class="box setup-check">
+    <span class="setup-mark setup-mark--bad" aria-hidden="true">!</span>
+    <div>
+      <h2>HP Ultrium 3000 HU7: The drive reports a problem</h2>
+      <p class="small">It says: Cooling Fan Failure, TapeAlert 62. Test it with a blank tape before you trust it with your data.&#32;</p>
     </div>
   </div>
   <div id="setup-drive-checks-cleaning" class="box setup-check">

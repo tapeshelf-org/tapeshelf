@@ -67,9 +67,11 @@ type emulator struct {
 	alerts              []int
 	powerOn, loads      uint32
 	cleanings           uint32
+	corrected           uint32 // read errors
 
 	serial, product string
 	unknown         byte // a log page that the drive does not have
+	noHours         bool // the drive does not say how long it was switched on
 	calibrating     bool // what the page 11h says
 
 	opened int // how often the device was opened
@@ -276,6 +278,8 @@ func (e *emulator) logPage(page byte) ([]byte, sense) {
 		return nil, unsupported
 	}
 	switch page {
+	case 0x03:
+		parameter(3, binary.BigEndian.AppendUint32(nil, e.corrected))
 	case 0x12:
 		flags := make([]byte, 8)
 		for _, a := range e.alerts {
@@ -290,6 +294,9 @@ func (e *emulator) logPage(page byte) ([]byte, sense) {
 		parameter(0, []byte{1, 0, activity, 0})
 	case 0x14:
 		for code, n := range []uint32{e.loads, e.cleanings, e.powerOn} {
+			if e.noHours && code == 2 {
+				continue
+			}
 			parameter(uint16(code), binary.BigEndian.AppendUint32(nil, n))
 		}
 	default:

@@ -90,7 +90,7 @@ func TestRegistryLearnsFromTheJob(t *testing.T) {
 				t.Errorf("after Eject: Loaded = %+v", got.Loaded)
 			}
 			must(t, drive.Load(t.Context()))
-			if got := r.get("HU1"); got.Loaded == nil || got.Loads != 2 {
+			if got := r.get("HU1"); got.Loaded == nil || *got.Loads != 2 {
 				t.Errorf("after Load: %+v", got)
 			}
 			if info := drive.Info(); info.Serial != "HU1" {

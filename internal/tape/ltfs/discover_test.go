@@ -774,7 +774,7 @@ func TestRegistryWithRealDrives(t *testing.T) {
 		time.Sleep(time.Hour)
 		synctest.Wait()
 		opened, sent := c.history()
-		if len(opened) < 355 || len(opened) > 365 || len(sent) > len(opened)+4*13 {
+		if len(opened) < 355 || len(opened) > 365 || len(sent) > len(opened)+5*13 {
 			t.Errorf("in an hour, the drive was opened %d times and got %d commands", len(opened), len(sent))
 		}
 

@@ -81,6 +81,9 @@ type Drive struct {
 	known     *identity // the tape in the drive, or nil if it must be read
 	refreshed time.Time // when the counters and the chip were read
 	cleanings scsi.Count
+	// corrected is the counter of read errors at the last look. It is unknown before the
+	// first one, so nothing that was counted before counts as news.
+	corrected scsi.Count
 	cleaning  bool // a cleaning cartridge was at work at the last look
 	// moving is since when every look has found that the tape is not ready, or zero.
 	moving time.Time
@@ -382,7 +385,9 @@ func news(err error) bool {
 func (d *Drive) status(state tape.State) tape.Status {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return tape.Status{State: state, Alerts: d.last.Alerts, PowerOnHours: d.last.PowerOnHours, Loads: d.last.Loads, CleanedAt: d.last.CleanedAt}
+	st := d.last
+	st.State, st.Tape, st.Calibrating = state, nil, time.Time{}
+	return st
 }
 
 func (d *Drive) askOnce(ctx context.Context, dev *scsi.Device) (tape.Status, error) {
@@ -510,7 +515,7 @@ func (d *Drive) refresh(dev *scsi.Device, inserted, stopped bool) error {
 	// tells about a cleaning that nobody has watched.
 	counts, more := false, false
 	if statistics, err := dev.Statistics(); err == nil {
-		st.PowerOnHours, st.Loads = int(statistics.PowerOnHours.N), int(statistics.Loads.N)
+		st.PowerOnHours, st.Loads = known(statistics.PowerOnHours), known(statistics.Loads)
 		counts = d.cleanings.Known && statistics.Cleanings.Known
 		more = counts && statistics.Cleanings.N > d.cleanings.N
 		d.cleanings = statistics.Cleanings
@@ -533,8 +538,11 @@ func (d *Drive) refresh(dev *scsi.Device, inserted, stopped bool) error {
 			alerts = append(alerts, tape.Alert(flag))
 		}
 		slices.Sort(alerts)
-		st.Alerts = slices.Compact(alerts)
+		st.Alerts, st.AlertsKnown = slices.Compact(alerts), true
 	} else if err := d.optional("the TapeAlert flags", err); err != nil {
+		return err
+	}
+	if st.CorrectedReads, err = d.countReads(dev); err != nil {
 		return err
 	}
 	if more || stopped && !counts && !slices.ContainsFunc(flags, cleanedNothing) {
@@ -557,6 +565,42 @@ func (d *Drive) refresh(dev *scsi.Device, inserted, stopped bool) error {
 	}
 	d.note(st, nil)
 	return nil
+}
+
+// known returns nil for a number that the drive has not told.
+func known(c scsi.Count) *int {
+	if !c.Known {
+		return nil
+	}
+	return new(int(c.N))
+}
+
+// countReads returns tape.Status.CorrectedReads with the counter as it is now. The drive
+// begins at 0 with every tape, so a smaller number than before is all new. If the new
+// tape has more errors than the old one, some are missed.
+func (d *Drive) countReads(dev *scsi.Device) (*int64, error) {
+	d.mu.Lock()
+	total := d.last.CorrectedReads
+	d.mu.Unlock()
+	now, err := dev.CorrectedReads()
+	if err != nil {
+		return total, d.optional("the read errors", err)
+	}
+	if !now.Known {
+		return total, nil
+	}
+	before := d.corrected
+	d.corrected = now
+	if total == nil {
+		total = new(int64)
+	}
+	switch {
+	case !before.Known:
+		return total, nil
+	case now.N >= before.N:
+		return new(*total + int64(now.N-before.N)), nil
+	}
+	return new(*total + int64(now.N)), nil
 }
 
 // cleanedNothing reports whether a flag says that the cleaning cartridge is used up or of
@@ -669,19 +713,26 @@ func (d *Drive) Eject() error {
 		return fmt.Errorf("the drive is %s: %w", st.State, tape.ErrBusy)
 	}
 	d.known = nil
-	d.note(d.status(tape.StateMoving), nil)
 	err = d.with(false, func(dev *scsi.Device) error {
+		// The drive forgets its counter when the tape is out.
+		moving := d.status(tape.StateMoving)
+		var err error
+		if moving.CorrectedReads, err = d.countReads(dev); err != nil {
+			return err
+		}
+		d.note(moving, nil)
 		// An LTFS that was killed leaves the button locked, and then UNLOAD fails too.
 		if err := repeat(dev.AllowRemoval); err != nil {
 			d.log.Warn("cannot unlock the eject button", "err", err)
 		}
-		err := repeat(dev.Unload)
+		err = repeat(dev.Unload)
 		if errors.Is(err, scsi.ErrNotReady) {
 			return nil // somebody pressed the button
 		}
 		if err != nil {
 			return cmp.Or(deviceError(err), fmt.Errorf("the drive does not eject the tape: %w", err))
 		}
+		d.corrected.N = 0
 		return nil
 	})
 	if err != nil {

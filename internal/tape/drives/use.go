@@ -121,7 +121,7 @@ func (r *Registry) take(ctx context.Context, serial string, u user) (*lease, err
 	if d == nil {
 		return nil, unknown(serial)
 	}
-	l := &lease{registry: r, drive: d}
+	l := &lease{registry: r, drive: d, user: u}
 	err := r.change(d, func(f *facts) error {
 		switch _, exists := f.view(); {
 		case !exists:
@@ -159,11 +159,16 @@ func (r *Registry) take(ctx context.Context, serial string, u user) (*lease, err
 type lease struct {
 	registry *Registry
 	drive    *drive
+	user     user
 	device   tape.Drive
 	over     atomic.Bool
 
 	mu     sync.Mutex
 	volume tape.Volume // the last one that was mounted, or nil
+	// failed is how many files a reader of this lease did not get as they were written.
+	failed int64
+	// corrected is the number of corrected read errors before the first tape was mounted.
+	corrected *int64
 }
 
 var _ tape.Drive = (*lease)(nil)
@@ -177,6 +182,7 @@ func (l *lease) giveBack() {
 		if err := volume.Unmount(); err != nil {
 			l.registry.log.Error("a job left its tape mounted, and it cannot be unmounted", "serial", l.drive.serial, "err", err)
 		}
+		l.noteReads()
 	}
 	l.over.Store(true)
 	l.registry.change(l.drive, func(f *facts) error {
@@ -244,13 +250,22 @@ func (l *lease) Erase(ctx context.Context, cartridge string) error {
 
 func (l *lease) Mount(ctx context.Context, mode tape.MountMode) (volume tape.Volume, err error) {
 	err = l.do(ctx, func() error {
-		volume, err = l.device.Mount(ctx, mode)
-		if err == nil {
-			l.mu.Lock()
-			l.volume = volume
-			l.mu.Unlock()
+		// The last answer is enough: nothing was read since.
+		l.registry.mu.Lock()
+		corrected := l.drive.status.CorrectedReads
+		l.registry.mu.Unlock()
+		mounted, err := l.device.Mount(ctx, mode)
+		if err != nil {
+			return err
 		}
-		return err
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if l.volume == nil {
+			l.corrected = corrected
+		}
+		volume = &watched{Volume: mounted, lease: l}
+		l.volume = volume
+		return nil
 	})
 	return volume, err
 }

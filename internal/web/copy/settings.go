@@ -40,7 +40,9 @@ func SettingsFieldName(label string) string { return "“" + label + "”" }
 // Drives.
 const (
 	SettingsDrivesNone    = "No drive is connected"
-	SettingsDrivesHow     = "Connect a drive, or switch it on. With TAPESHELF_DRIVE_DEVICE: auto in compose.yml, it appears here within a few seconds. If it does not, tapeshelf may not see the tape devices: the box below has what compose.yml needs."
+	SettingsDrivesHow     = "Connect a drive, or switch it on. It appears here within a few seconds. If it does not, tapeshelf may not see the tape devices: the box below has what compose.yml needs, and the log says what is in the way."
+	SettingsDrivesNotSet  = "TAPESHELF_DRIVE_DEVICE is not set, so tapeshelf does not look for a drive. The box below has the lines that compose.yml needs. Then start the container again."
+	SettingsDrivesOneUsed = "tapeshelf works with one of them so far"
 	SettingsDrivesStaging = "copies of tapes go through the staging folder"
 	SettingsDrivesDirect  = "tape copies go straight from one to the other, no staging folder needed"
 	SettingsDrivesNewOne  = "a new drive waits for your decision"
@@ -61,6 +63,11 @@ const (
 	SettingsDriveNever    = "never seen"
 	SettingsDriveNoAlert  = "none"
 	SettingsDriveNoDevice = "–"
+	SettingsDriveUnknown  = "unknown" // the drive has not said it
+
+	SettingsDriveNotCounted = "not counted yet"
+	SettingsDriveNotRead    = "nothing read"
+	SettingsDriveNoCount    = "corrected: unknown"
 
 	SettingsDriveRole        = "Role"
 	SettingsDriveRoleAll     = "Write everything"
@@ -68,18 +75,22 @@ const (
 	SettingsDriveRoleRead    = "Read only"
 	SettingsDriveRoleNothing = "Not decided yet"
 
-	SettingsDriveClean      = "The drive asks for cleaning. Insert a "
+	SettingsDriveClean      = "The drive asks for cleaning. Insert an "
 	SettingsDriveCartridge  = "LTO Universal cleaning cartridge"
 	SettingsDriveCleanAfter = "; tapeshelf notes the date."
 	SettingsDriveExpired    = "The cleaning cartridge is used up. Clean the drive with another one."
 
-	SettingsDriveGone = "This drive is not connected, so the numbers are the last known ones. Check its power and its cable. It keeps its role, and goes on by itself when it is back."
+	SettingsDriveGone = "This drive is not connected, so the numbers are the last known ones. Check its power and its cable. It goes on by itself when it is back."
 
 	SettingsDriveIsNew   = "This drive is new. It gets no jobs until you decide what it is for."
 	SettingsDriveChanges = "See what changes"
 	SettingsDriveUse     = "Use this drive"
 	SettingsDriveKeep    = "Keep both drives"
 	SettingsDriveReplace = "It replaces the old drive"
+	// SettingsDriveSecond is for as long as only one drive can work.
+	SettingsDriveSecond = "tapeshelf works with one drive so far, and that is the one that was here first. This one gets no jobs, also not in place of a broken one."
+
+	SettingsDriveTapeUnread = "This drive cannot read the tape that is in it. tapeshelf changes nothing on such a tape."
 
 	SettingsDriveChecking  = "Checking tapes"
 	SettingsDriveCheck     = "Compatibility check"
@@ -90,6 +101,16 @@ const (
 func SettingsDriveUsed(hours string) string    { return hours + " (used)" }
 func SettingsDriveOf(wrote, all string) string { return wrote + " of " + all }
 func SettingsDriveCorrected(n string) string   { return n + " corrected" }
+func SettingsDriveFailed(n string) string      { return n + " failed" }
+func SettingsDriveSince(n, day string) string  { return n + ", since " + day }
+
+// SettingsDrivesAt is for an installation that looks at one device only.
+func SettingsDrivesAt(device string) string {
+	return "tapeshelf looks only at " + device + ", as TAPESHELF_DRIVE_DEVICE says, and finds no tape drive there. Connect the drive, or switch it on. The name can be another one now; with the lines in the box below, that does not matter."
+}
+
+// SettingsDrivesRefused is about "1 drive" or "2 drives".
+func SettingsDrivesRefused(drives string) string { return drives + " that cannot be used" }
 
 // SettingsDriveJob is what a drive works on: "T008, job #57".
 func SettingsDriveJob(tape, job string) string {
@@ -111,8 +132,9 @@ func SettingsDriveCheckBad(tapes string) string {
 	return "This drive cannot read " + tapes + ". Copy what another drive still reads, while it does."
 }
 
-// SettingsDriveAlert names a TapeAlert flag. The numbers are those of the standard.
-func SettingsDriveAlert(flag int, number string) string {
+// SettingsDriveAlert names a TapeAlert flag. name is the one in the standard, for the flags
+// that most people never see.
+func SettingsDriveAlert(flag int, name string) string {
 	switch flag {
 	case 5:
 		return "Read failure"
@@ -125,7 +147,7 @@ func SettingsDriveAlert(flag int, number string) string {
 	case 22:
 		return "Cleaning cartridge used up"
 	}
-	return "Flag " + number
+	return name
 }
 
 // Which tapes each drive can use.
@@ -167,6 +189,7 @@ const (
 	SettingsHotplug       = "New drives without a restart"
 	SettingsHotplugWith   = "With a single "
 	SettingsHotplugLine   = " line in compose.yml the container sees only that drive. Pass on all tape devices instead and set TAPESHELF_DRIVE_DEVICE to auto. Then tapeshelf notices a new or swapped drive by itself."
+	SettingsHotplugAuto   = "TAPESHELF_DRIVE_DEVICE is auto, so tapeshelf notices a new or swapped drive by itself, as long as the container sees all tape devices. compose.yml needs these lines for that:"
 	SettingsHotplugDevice = "/dev/sg1" // for a drive that has no device now
 	SettingsHotplugSerial = "Drives are matched by serial number, so it does not matter when a drive gets another device name after a reboot."
 

@@ -10,7 +10,7 @@ func migration() *household {
 	h := everyday()
 	h.drives = append(h.drives, drives.Drive{
 		DriveInfo: tape.DriveInfo{Serial: "CZ17HK2041", Vendor: "HP", Model: "Ultrium 15000", Firmware: "J5SW", Device: "/dev/nst1", Generation: 7},
-		Version:   1, State: drives.StateNew, PowerOnHours: 318, Loads: 402,
+		Version:   1, State: drives.StateNew, PowerOnHours: new(318), Loads: new(402), AlertsKnown: true, AddedAt: Now,
 	})
 	return h
 }

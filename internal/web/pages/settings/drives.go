@@ -9,6 +9,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
@@ -21,13 +22,15 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
 
-// DrivesApp is what the page Drives needs. app.App has everything except DriveHistories.
+// DrivesApp is what the page Drives needs.
 type DrivesApp interface {
 	Drives() []drives.Drive
 	RefusedDrives() []drives.Refused
 	Jobs(ctx context.Context, states []job.State, page paging.Request) (paging.Page[job.Job], error)
 	Tapes(ctx context.Context) ([]library.Tape, error)
 	DriveHistories(ctx context.Context) ([]app.DriveHistory, error)
+	DriveDevice() string
+	ManyDrives() bool
 }
 
 // The fragments. They are the ids of their elements.
@@ -57,16 +60,19 @@ func (h *DrivesHandler) Page(w http.ResponseWriter, r *http.Request) {
 	live := h.live.Page(r)
 	vm := DrivesPageVM{
 		Drives: live.Fragment(drivesID), Tapes: live.Fragment(tapesID), Device: deviceOf(h.app.Drives()),
+		Finds: h.app.DriveDevice() == config.AnyDrive,
 	}
 	status := live.Fragment(summaryID)
 	vm.Frame = newFrame(live, Drives)
 	vm.Frame.Status = status
-	vm.Frame.Action = ui.BtnProps{Label: copy.SettingsDriveBuy, Href: routes.Migration(), Size: ui.Size40}
+	if h.app.ManyDrives() {
+		vm.Frame.Action = ui.BtnProps{Label: copy.SettingsDriveBuy, Href: routes.Migration(), Size: ui.Size40}
+	}
 	h.render.OK(w, r, DrivesPage(vm))
 }
 
 func (h *DrivesHandler) summary(context.Context) (templ.Component, error) {
-	return Summary(newSummary(h.app.Drives())), nil
+	return Summary(newSummary(h.app.Drives(), len(h.app.RefusedDrives()), h.app.ManyDrives())), nil
 }
 
 // begun are the states of a job that can have a drive.
@@ -85,7 +91,8 @@ func (h *DrivesHandler) list(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	vm := newDriveList(h.app.Drives(), histories, jobs.Items, len(tapes), h.now())
+	vm := newDriveList(h.app.Drives(), histories, jobs.Items, len(tapes), h.now(), h.app.ManyDrives())
+	vm.How = howToConnect(h.app.DriveDevice())
 	vm.Refused = newRefused(h.app.RefusedDrives())
 	return DriveList(vm), nil
 }

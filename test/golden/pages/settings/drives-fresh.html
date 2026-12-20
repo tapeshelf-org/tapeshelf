@@ -75,7 +75,7 @@
               </div>
               <div>
                 <dt>Power-on hours</dt>
-                <dd>1,284</dd>
+                <dd>1,284 (used)</dd>
               </div>
               <div>
                 <dt>Tape loads</dt>
@@ -95,7 +95,7 @@
               </div>
               <div>
                 <dt>Read errors, 90 days</dt>
-                <dd>0 corrected</dd>
+                <dd>0 corrected, since Dec 18</dd>
               </div>
             </dl>
             <form id="settings-drives-list-HU10427XJK-role" class="row row--end" hx-patch="/drives/HU10427XJK" hx-target="#settings-drives-list" hx-swap="outerMorph" hx-sync="drop">
@@ -193,11 +193,7 @@
                 <h2>New drives without a restart</h2>
               </div>
             </div>
-            <p class="small">
-              With a single&#32;
-              <code>/dev/nst0</code>
-              &#32;line in compose.yml the container sees only that drive. Pass on all tape devices instead and set TAPESHELF_DRIVE_DEVICE to auto. Then tapeshelf notices a new or swapped drive by itself.
-            </p>
+            <p class="small">TAPESHELF_DRIVE_DEVICE is auto, so tapeshelf notices a new or swapped drive by itself, as long as the container sees all tape devices. compose.yml needs these lines for that:</p>&#32;
             <div class="settings-copy">
               <pre class="code">    volumes:
       - /dev:/dev

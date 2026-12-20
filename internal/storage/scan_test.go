@@ -286,6 +286,37 @@ func TestCloseWaitsForACallThatHangs(t *testing.T) {
 	})
 }
 
+// The same for a file that comes back, whose owner and rights are set by its number.
+func TestCloseOfANewFileWaitsForACallThatHangs(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		root := t.TempDir()
+		f := New(Config{Root: root})
+		at := Place{ID: 7, root: root}
+		n, err := f.Create(t.Context(), at, Temporary("a", 1, 1), true)
+		must(t, err)
+		fd := int(n.file.Fd())
+		hangs := make(chan struct{})
+		go guard.Within(t.Context(), &f.guard, writingKey(at), scanLimit, func(context.Context) (int, error) { <-hangs; return 0, nil })
+		synctest.Wait()
+		if err := n.WriteAt(t.Context(), []byte("x"), 0); Why(err) != NoAnswer {
+			t.Errorf("a write that hangs: %v", err)
+		}
+		if err := n.Close(); !errors.Is(err, guard.ErrNoAnswer) {
+			t.Errorf("Close = %v", err)
+		}
+		synctest.Wait()
+		var info unix.Stat_t
+		if err := unix.Fstat(fd, &info); err != nil {
+			t.Errorf("the file was closed although it is in use: %v", err)
+		}
+		close(hangs)
+		synctest.Wait()
+		if err := unix.Fstat(fd, &info); err != unix.EBADF {
+			t.Errorf("the file was never closed: %v", err)
+		}
+	})
+}
+
 func TestWhy(t *testing.T) {
 	for err, want := range map[error]Trouble{
 		nil: NoTrouble, guard.ErrNoAnswer: NoAnswer, fs.ErrPermission: Forbidden, unix.EACCES: Forbidden, unix.ENOENT: NotThere, unix.ENOTDIR: NotThere,

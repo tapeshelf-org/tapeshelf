@@ -19,6 +19,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
 // This file reads files from a mounted tape and gives them their names.
@@ -540,6 +541,9 @@ func (w *work) complete(ctx context.Context, files []*incoming) error {
 	byReason := map[string][]failure{}
 	for _, f := range unread {
 		i := slices.IndexFunc(files, func(i *incoming) bool { return i.row.N == f.row.N })
+		if errors.Is(files[i].err, pipeline.ErrMismatch) {
+			drives.ReadWrong(w.drive) // it notices by itself what cannot be read
+		}
 		byReason[reason(files[i])] = append(byReason[reason(files[i])], f)
 	}
 	for _, why := range slices.Sorted(maps.Keys(byReason)) {

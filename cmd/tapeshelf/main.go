@@ -111,6 +111,9 @@ func run(environ []string, logOutput io.Writer) error {
 			}
 		} else if cfg.DriveDevice.Value != "" {
 			source = ltfs.Discover(cfg.DriveDevice.Value, filepath.Join(cfg.DataDir.Value, "ltfs"), log)
+		} else {
+			log.Warn("tapeshelf does not look for a tape drive, because the variable that says where is not set",
+				"variable", cfg.DriveDevice.EnvVar, "for_every_drive", config.AnyDrive, "help", "see docs/install.md, step 7")
 		}
 		return server.Run(ctx, server.Options{
 			Log: log, Config: cfg, Store: st, Listener: ln, Drives: source, Simulator: sim,

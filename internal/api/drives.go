@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"time"
 
@@ -12,25 +13,39 @@ import (
 
 // Drive is a tape drive in JSON.
 type Drive struct {
-	ID            string       `json:"id"`
-	Vendor        string       `json:"vendor"`
-	Model         string       `json:"model"`
-	Generation    string       `json:"generation"`
-	Device        string       `json:"device"`
-	Firmware      string       `json:"firmware"`
-	Role          drives.Role  `json:"role"`
-	Version       int64        `json:"version"`
-	State         drives.State `json:"state"`
-	Loaded        *LoadedTape  `json:"loaded"`
-	Job           *int64       `json:"job"`
-	TapeAlerts    []string     `json:"tape_alerts"`
-	PowerOnHours  int          `json:"power_on_hours"`
-	Loads         int          `json:"loads"`
-	LastCleanedAt *time.Time   `json:"last_cleaned_at"`
+	ID         string       `json:"id"`
+	Vendor     string       `json:"vendor"`
+	Model      string       `json:"model"`
+	Generation string       `json:"generation"`
+	Device     string       `json:"device"`
+	Firmware   string       `json:"firmware"`
+	Role       drives.Role  `json:"role"`
+	Version    int64        `json:"version"`
+	State      drives.State `json:"state"`
+	Loaded     *LoadedTape  `json:"loaded"`
+	Job        *int64       `json:"job"`
+	Cleaning   bool         `json:"cleaning"`
+	// What the drive does not say is null.
+	TapeAlerts    []string   `json:"tape_alerts"`
+	PowerOnHours  *int       `json:"power_on_hours"`
+	Loads         *int       `json:"loads"`
+	LastCleanedAt *time.Time `json:"last_cleaned_at"`
+	AddedAt       *time.Time `json:"added_at"`
+	TapesWritten  int        `json:"tapes_written"`
+	// Reads is null if no job had a tape in the drive yet.
+	Reads *DriveReads `json:"reads"`
 	// CalibratingSince is when tapeshelf noticed that the drive measures a new tape.
 	CalibratingSince *time.Time `json:"calibrating_since"`
 	// Refusal says why tapeshelf cannot use the drive. Its State is stateUnusable then.
 	Refusal string `json:"refusal"`
+}
+
+// DriveReads is how well a drive has read in the last 90 days, in JSON.
+type DriveReads struct {
+	CountedSince time.Time `json:"counted_since"`
+	Uses         int       `json:"uses"`
+	Corrected    *int64    `json:"corrected"`
+	Failed       int64     `json:"failed"`
 }
 
 // stateUnusable is for the drives that the registry leaves out.
@@ -47,12 +62,21 @@ type LoadedTape struct {
 	Refusal string `json:"refusal"`
 }
 
-func toDrive(d drives.Drive) Drive {
+func toDrive(d drives.Drive, h app.DriveHistory) Drive {
 	result := Drive{
 		ID: d.Serial, Vendor: d.Vendor, Model: d.Model, Generation: generation(d.Generation), Device: d.Device, Firmware: d.Firmware,
 		Role: d.Role, Version: d.Version, State: d.State, PowerOnHours: d.PowerOnHours, Loads: d.Loads,
+		Cleaning: d.Cleaning, TapesWritten: h.TapesWritten,
+	}
+	if !d.AddedAt.IsZero() {
+		result.AddedAt = new(d.AddedAt.UTC())
+	}
+	if d.AlertsKnown {
 		// The names are in the package scsi, because the standard defines them.
-		TapeAlerts: each(d.Alerts, func(a tape.Alert) string { return scsi.TapeAlert(a).String() }),
+		result.TapeAlerts = each(d.Alerts, func(a tape.Alert) string { return scsi.TapeAlert(a).String() })
+	}
+	if r := h.Reads; r != nil {
+		result.Reads = &DriveReads{CountedSince: r.Since.UTC(), Uses: r.Uses, Corrected: r.Corrected, Failed: r.Failed}
 	}
 	if l := d.Loaded; l != nil {
 		result.Loaded = &LoadedTape{Tape: l.Tape, Blank: l.Blank, WriteProtected: l.WriteProtected, LTFS: l.LTFS, Foreign: l.Foreign, Refusal: d.Refusal()}
@@ -69,14 +93,6 @@ func toDrive(d drives.Drive) Drive {
 	return result
 }
 
-func toListedDrive(d app.ListedDrive) Drive {
-	result := toDrive(d.Drive)
-	if result.Refusal = d.Refusal; d.Refusal != "" {
-		result.State = stateUnusable
-	}
-	return result
-}
-
 // generation returns a generation as in "lto5", or "" if it is not known.
 func generation(g tape.Generation) string {
 	if g == 0 {
@@ -85,8 +101,32 @@ func generation(g tape.Generation) string {
 	return g.String()
 }
 
-func (a *API) listDrives(*http.Request) (*response, error) {
-	return ok(each(a.app.ListDrives(), toListedDrive))
+func (a *API) listDrives(r *http.Request) (*response, error) {
+	list := []Drive{}
+	for _, d := range a.app.ListDrives() {
+		one, err := a.listedDrive(r.Context(), d)
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, one)
+	}
+	return ok(list)
+}
+
+// driveResource adds what the catalog knows about the drive.
+func (a *API) driveResource(ctx context.Context, d drives.Drive) (Drive, error) {
+	h, err := a.app.DriveHistory(ctx, d.Serial)
+	return toDrive(d, h), err
+}
+
+// listedDrive is driveResource, also for a drive that cannot be used. That one has no history.
+func (a *API) listedDrive(ctx context.Context, d app.ListedDrive) (Drive, error) {
+	if d.Refusal == "" {
+		return a.driveResource(ctx, d.Drive)
+	}
+	result := toDrive(d.Drive, app.DriveHistory{})
+	result.State, result.Refusal = stateUnusable, d.Refusal
+	return result, nil
 }
 
 func (a *API) getDrive(r *http.Request) (*response, error) {
@@ -94,7 +134,11 @@ func (a *API) getDrive(r *http.Request) (*response, error) {
 	if err != nil {
 		return nil, err
 	}
-	return ok(toListedDrive(d))
+	one, err := a.listedDrive(r.Context(), d)
+	if err != nil {
+		return nil, err
+	}
+	return ok(one)
 }
 
 func (a *API) ejectDrive(r *http.Request) (*response, error) {

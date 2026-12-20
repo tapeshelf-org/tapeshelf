@@ -491,7 +491,11 @@ func (t *test) verify(ctx context.Context) (out job.Outcome, err error) {
 	defer func() { err = errors.Join(err, v.Unmount()) }()
 	t.run.Detail("Reading the test data back.")
 	sum, took, err := t.readBack(ctx, v)
-	if errors.Is(err, fs.ErrNotExist) || err == nil && !bytes.Equal(sum, t.c.SHA256) {
+	wrong := err == nil && !bytes.Equal(sum, t.c.SHA256)
+	if wrong {
+		drives.ReadWrong(t.drive)
+	}
+	if errors.Is(err, fs.ErrNotExist) || wrong {
 		return job.Outcome{}, failure(err, "The drive test failed: what was read back from the tape is not what was written. "+
 			"Test the drive with another tape. If that fails too, do not trust this drive with your data. "+leftovers)
 	}

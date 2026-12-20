@@ -94,6 +94,10 @@ func testDrive(t *testing.T, path string) {
 	if err != nil {
 		t.Error(err)
 	}
+	// Not every drive has this page. Compare the number before and after something was read,
+	// and after the next load, when it should be 0 again.
+	corrected, err := d.CorrectedReads()
+	t.Logf("corrected read errors since the tape went in: %v, %v", corrected, err)
 	t.Logf("cleaning required: %v, TapeAlert flags: %v", dirty, alerts)
 
 	if errors.Is(ready, ErrNoMedium) {

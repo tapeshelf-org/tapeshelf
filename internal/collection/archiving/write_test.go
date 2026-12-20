@@ -682,6 +682,9 @@ func TestWrongFileOnAFullTape(t *testing.T) {
 		if w := r.waiting(g); !slices.Contains(w, "g/1/a") || slices.Contains(w, "g/0/a") {
 			t.Errorf("%v wait", w)
 		}
+		if n := r.watch.WrongReads(); n != 1 {
+			t.Errorf("the history of the drive gets %d files that came back wrong, want 1", n)
+		}
 		log := r.lines(id)
 		for _, says := range []string{
 			"“g/1/a” on T001 is not what was written", "1 file that should go stays on it and does not count.",

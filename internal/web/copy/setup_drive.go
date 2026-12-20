@@ -5,6 +5,7 @@ package copy
 // What is found, below the title.
 const (
 	SetupDriveSearching = "tapeshelf has not found a tape drive yet. You can go on without one and connect it later."
+	SetupDriveRefused   = "tapeshelf found no drive that it can use. You can go on without one and connect it later."
 	SetupDriveNext      = "Next: storage"
 	SetupDriveOne       = "tapeshelf found one drive. Nothing below writes to it until you say so."
 )
@@ -18,6 +19,7 @@ const (
 	SetupDriveChecks  = "What tapeshelf has found" // read out by screen readers
 	SetupDriveNone    = "No tape drive found"
 	SetupDriveNoneNow = "With TAPESHELF_DRIVE_DEVICE: auto in compose.yml, it appears here by itself, within a few seconds after tapeshelf can see it. If it does not:"
+	SetupDriveNotSet  = "TAPESHELF_DRIVE_DEVICE is not set, so tapeshelf does not look for a drive. To let it look:"
 	SetupDrivePower   = "Switch the drive on and check its cable, best before the computer starts."
 	// SetupDriveHost is followed by three commands or paths; see drive.templ.
 	SetupDriveHost    = "Look on the host whether there are devices such as"
@@ -42,6 +44,7 @@ const (
 
 	SetupDriveGone     = "The drive was here before, but it is not connected now. Check its power and its cable."
 	SetupDriveNew      = "The drive is new, so it gets no jobs until you decide what it is for."
+	SetupDriveSecond   = "tapeshelf works with one drive so far, and that is the one that was here first. This one gets no jobs."
 	SetupDriveReadOnly = "The drive is set to only read, so tapeshelf writes no tape with it. Change that, or connect another drive."
 	SetupDriveRoles    = "Settings for drives"
 
@@ -49,9 +52,13 @@ const (
 	SetupDriveUsed      = "Used drives often have many more."
 	SetupDriveNoWarning = "The drive itself reports no problem."
 	SetupDriveUnknown   = "No numbers from the drive yet"
-	SetupDriveAsks      = "tapeshelf asks it every few seconds, but not while a job uses it."
+	SetupDriveAsks      = "tapeshelf asks it every few seconds, but not while a job uses it. Some drives never say anything about their health."
+	SetupDriveNoHealth  = "The drive does not say whether it is healthy"
+	SetupDriveTestTells = "Test it with a blank tape to find out how it works."
 	SetupDriveDirty     = "The drive asks for cleaning"
 	SetupDriveClean     = "Insert a cleaning cartridge (LTO Universal). The drive cleans itself and ejects it."
+	SetupDriveCleans    = "The drive is being cleaned"
+	SetupDriveWait      = "It ejects the cleaning cartridge when it is done."
 	SetupDriveProblem   = "The drive reports a problem"
 	SetupDriveReports   = "It says:"
 	SetupDriveTestFirst = "Test it with a blank tape before you trust it with your data."
@@ -70,6 +77,11 @@ const (
 )
 
 func SetupDriveLTFSVersion(version string) string { return "ltfs " + version + "." }
+
+// SetupDriveNotAt is for an installation that looks at one device only.
+func SetupDriveNotAt(device string) string {
+	return "TAPESHELF_DRIVE_DEVICE is " + device + ", and tapeshelf finds no tape drive there. If it is connected and switched on, it may have another name now:"
+}
 
 // SetupDriveName is "HP Ultrium 3000 · LTO-5".
 func SetupDriveName(model, generation string) string { return model + " · " + generation }
