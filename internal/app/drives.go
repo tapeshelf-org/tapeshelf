@@ -62,6 +62,13 @@ func (a *App) EjectDrive(ctx context.Context, serial, stay string) error {
 	return a.drives.EjectStay(ctx, serial, stay)
 }
 
+// KeepTape leaves the tape in the drive that tapeshelf would eject by itself, until somebody
+// takes it out. stay is as for EjectDrive. It is refused if tapes are not ejected, and when the
+// tape is on its way out.
+func (a *App) KeepTape(ctx context.Context, serial, stay string) error {
+	return a.ejector.Keep(ctx, serial, stay)
+}
+
 // TestDrive adds a job that writes test data to a blank tape, reads it back and
 // erases the tape. It is refused with drive_busy while a job holds the drive, also
 // one that waits or is paused, and while there is another test of the drive.

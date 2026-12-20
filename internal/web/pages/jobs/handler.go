@@ -59,6 +59,7 @@ type App interface {
 	SkipJob(ctx context.Context, id int64, seen *time.Time) (*job.Job, error)
 	SnoozeJob(ctx context.Context, id int64, delay time.Duration, seen *time.Time) (*job.Job, error)
 	EjectDrive(ctx context.Context, serial, stay string) error
+	KeepTape(ctx context.Context, serial, stay string) error
 	CleanDrive(ctx context.Context, serial string) (*job.Job, error)
 
 	Problems(ctx context.Context) (app.Problems, error)
@@ -214,7 +215,7 @@ func (h *Handler) drives(ctx context.Context) (templ.Component, error) {
 		return nil, err
 	}
 	list := slices.DeleteFunc(h.app.Drives(), drives.Drive.Forgotten)
-	vm := NewDrives(list, page.Items, h.now())
+	vm := NewDrives(list, page.Items, h.now(), drivesID)
 	for i, d := range list {
 		if d.Loaded == nil || d.Loaded.Tape == "" || d.State == drives.StateGone {
 			continue

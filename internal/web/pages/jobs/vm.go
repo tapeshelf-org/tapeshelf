@@ -103,7 +103,15 @@ type DriveVM struct {
 	Room         string // on a tape of the catalog, when somebody has written to it last
 	Note         string // what is going on, if that needs an explanation
 	// Eject has no URL if there is no tape, or if a job uses it.
-	Eject ui.Action
+	Eject  ui.Action
+	Leaves LeavesVM
+}
+
+// LeavesVM says what becomes of the tape in a drive without a person. It is empty unless
+// tapeshelf ejects tapes by itself. Keep has no URL if there is nothing to keep it from.
+type LeavesVM struct {
+	Text string
+	Keep ui.Action
 }
 
 // newRunningCard gets about how long the jobs still take, by their numbers.
@@ -688,18 +696,18 @@ func howFar(j job.Job) string {
 }
 
 // NewDrives gets the jobs that are under way too, because a drive is idle for the
-// registry while its job is paused.
-func NewDrives(list []drives.Drive, jobs []job.Job, now time.Time) DrivesVM {
+// registry while its job is paused. fragment is the one that shows them, for their buttons.
+func NewDrives(list []drives.Drive, jobs []job.Job, now time.Time, fragment string) DrivesVM {
 	var vm DrivesVM
 	for _, d := range list {
 		var holder *job.Job
 		if i := slices.IndexFunc(jobs, func(j job.Job) bool { return j.HoldsDrive && j.Drive == d.Serial }); i >= 0 {
 			holder = &jobs[i]
 		}
-		one := newDrive(d, holder, now)
+		one := newDrive(d, holder, now, fragment)
 		// The tape of a paused job stays, because it goes on with it.
 		if d.Loaded != nil && d.State != drives.StateGone && d.Job == 0 && (holder == nil || holder.State == job.Waiting) {
-			one.Eject = ejectTape(d, drivesID)
+			one.Eject = ejectTape(d, fragment)
 		}
 		vm.Drives = append(vm.Drives, one)
 	}
@@ -709,7 +717,11 @@ func NewDrives(list []drives.Drive, jobs []job.Job, now time.Time) DrivesVM {
 // ejectTape ejects the tape that is in the drive now, and no other one that somebody inserts
 // before the button is pressed.
 func ejectTape(d drives.Drive, target string) ui.Action {
-	a := ui.Action{Label: copy.DriveEject, Of: d.Serial, URL: routes.DriveEject(d.Serial), Target: "#" + target}
+	return forStay(ui.Action{Label: copy.DriveEject, URL: routes.DriveEject(d.Serial)}, d, target)
+}
+
+func forStay(a ui.Action, d drives.Drive, target string) ui.Action {
+	a.Of, a.Target = d.Serial, "#"+target
 	if stay := d.Loaded.Stay; stay != "" {
 		a.Name, a.Value, a.Key = "stay", stay, "tape"
 	}
@@ -726,8 +738,25 @@ func Calibrates(d drives.Drive, now time.Time) string {
 	return copy.DriveCalibrates(format.Generation(d.Generation), format.About(usual), format.Duration(longest), format.DateTime(d.Calibrating, now))
 }
 
+// newLeaves has the same words on every page.
+func newLeaves(d drives.Drive, now time.Time, fragment string) LeavesVM {
+	if d.Loaded == nil {
+		return LeavesVM{}
+	}
+	switch l := d.Loaded.Leaving; {
+	case l.Stuck:
+		return LeavesVM{Text: copy.DriveStuck}
+	case l.Kept:
+		return LeavesVM{Text: copy.DriveKept}
+	case !l.At.IsZero():
+		keep := ui.Action{Label: copy.DriveKeep, URL: routes.DriveKeep(d.Serial), Size: ui.Size32}
+		return LeavesVM{Text: copy.DriveLeaves(format.At(l.At, now)), Keep: forStay(keep, d, fragment)}
+	}
+	return LeavesVM{}
+}
+
 // newDrive gets the job that keeps the drive, or nil.
-func newDrive(d drives.Drive, holder *job.Job, now time.Time) DriveVM {
+func newDrive(d drives.Drive, holder *job.Job, now time.Time, fragment string) DriveVM {
 	vm := DriveVM{Model: copy.JobDriveModel(format.Generation(d.Generation), d.Model), Tape: copy.JobDriveEmpty}
 	switch d.State {
 	case drives.StateIdle:
@@ -774,6 +803,7 @@ func newDrive(d drives.Drive, holder *job.Job, now time.Time) DriveVM {
 	if note := Calibrates(d, now); note != "" {
 		vm.State, vm.Tone, vm.Tape, vm.Note = copy.DriveCalibrating, ui.Info, copy.JobDriveNewTape, note
 	}
+	vm.Leaves = newLeaves(d, now, fragment)
 	return vm
 }
 

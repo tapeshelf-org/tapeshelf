@@ -3131,6 +3131,7 @@ form:has(.trip-tape) + .trip-tapes { margin-top: calc(-1 * var(--space-6)); }
 	font-size: var(--text-12);
 }
 .settings-facts dd { margin-top: 2px; }
+.settings-eject:not(:has([type="checkbox"]:checked)) .settings-eject-after { display: none; }
 .settings-result:empty { margin-top: calc(-1 * var(--space-12)); } /* it takes no room */
 .box .box .settings-result:empty { margin-top: calc(-1 * var(--space-6)); }
 .settings-app { width: 120px; }

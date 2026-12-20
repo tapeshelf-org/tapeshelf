@@ -156,6 +156,17 @@ type DriveWrite struct {
 	VolumeUuid string
 }
 
+type Ejection struct {
+	Drive     string
+	State     string
+	Stay      string
+	Cartridge string
+	Tape      string
+	Name      string
+	Blank     int64
+	At        int64
+}
+
 type Exclusion struct {
 	Path string
 }

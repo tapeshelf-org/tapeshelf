@@ -218,6 +218,16 @@ func SettingsTapesLimit(drive, tapes, last string) string {
 	return "An " + drive + " drive does not read " + tapes + " tapes. Before you ever move past " + last + ", they need to be copied."
 }
 
+// Tapes that come out by themselves.
+const (
+	SettingsEject        = "When no job needs the tape"
+	SettingsEjectTick    = "Eject it by itself"
+	SettingsEjectNote    = "Otherwise a tape stays in the drive until you eject it."
+	SettingsEjectAfter   = "After"
+	SettingsEjectMinutes = "minutes without a job"
+	SettingsEjectTold    = "The time begins anew with each tape and after each job. A tape stays in for a job that waits or begins within a day. You are told which tape is out."
+)
+
 // New drives without a restart.
 const (
 	SettingsHotplug       = "New drives without a restart"
@@ -323,6 +333,8 @@ func SettingsNotifyEvent(event string) (name, note string) {
 		return "A check or copy is due", ""
 	case "exporter_failed":
 		return "An exporter has failed", "once, until it answers again · tapes are written without it"
+	case "tape_ejected":
+		return "A tape came out by itself", "which tape it is, and where it belongs"
 	case "weekly_summary":
 		return "Weekly summary", "what was written, what's waiting, blank tapes left"
 	}

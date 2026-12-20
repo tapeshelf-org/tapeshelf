@@ -656,7 +656,7 @@ func newUndecided(o app.Overview) UndecidedVM {
 
 func newDrives(list []drives.Drive, under []job.Job, now time.Time) DrivesVM {
 	var vm DrivesVM
-	for i, d := range jobs.NewDrives(list, under, now).Drives {
+	for i, d := range jobs.NewDrives(list, under, now, drivesID).Drives {
 		one := DriveVM{DriveVM: d}
 		if list[i].State == drives.StateNew {
 			one.Tape, one.Code, one.Job = "", "", copy.OverviewNotSetUp

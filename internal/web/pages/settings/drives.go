@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/a-h/templ"
@@ -34,6 +35,7 @@ type DrivesApp interface {
 	DriveHistories(ctx context.Context) ([]app.DriveHistory, error)
 	DriveDevice() string
 	ManyDrives() bool
+	Settings(ctx context.Context) (config.Settings, error)
 	TryAdoptDrive(ctx context.Context, serial string, mode app.AdoptMode) (app.DriveChange, error)
 	AdoptDrive(ctx context.Context, serial string, mode app.AdoptMode) (drives.Drive, error)
 }
@@ -43,6 +45,13 @@ const (
 	summaryID = "settings-drives-summary"
 	drivesID  = "settings-drives-list"
 	tapesID   = "settings-drives-tapes"
+	ejectID   = "settings-drives-eject"
+)
+
+// The fields of the form. The first one is only on the page: without its tick, the setting is 0.
+const (
+	fieldEject      = "eject"
+	fieldEjectAfter = "drives.eject_after_minutes"
 )
 
 type DrivesHandler struct {
@@ -57,6 +66,10 @@ func NewDrives(rd render.Renderer, live *sse.Live, a DrivesApp, now func() time.
 	h := &DrivesHandler{render: rd, live: live, app: a, now: now}
 	live.Add(summaryID, access.Read, h.summary, events.DriveUpdated{})
 	live.Add(drivesID, access.Read, h.list, events.DriveUpdated{}, events.JobUpdated{}, events.TapeUpdated{})
+	live.Add(ejectID, access.Read, func(ctx context.Context) (templ.Component, error) {
+		s, err := h.app.Settings(ctx)
+		return EjectForm(newEject(s, entry{})), err
+	})
 	live.Add(tapesID, access.Read, h.tapes, events.DriveUpdated{}, events.TapeUpdated{})
 	return h
 }
@@ -64,7 +77,7 @@ func NewDrives(rd render.Renderer, live *sse.Live, a DrivesApp, now func() time.
 func (h *DrivesHandler) Page(w http.ResponseWriter, r *http.Request) {
 	live := h.live.Page(r)
 	vm := DrivesPageVM{
-		Drives: live.Fragment(drivesID), Tapes: live.Fragment(tapesID), Device: deviceOf(h.app.Drives()),
+		Drives: live.Fragment(drivesID), Tapes: live.Fragment(tapesID), Eject: live.Fragment(ejectID), Device: deviceOf(h.app.Drives()),
 		Finds: h.app.DriveDevice() == config.AnyDrive,
 	}
 	status := live.Fragment(summaryID)
@@ -74,6 +87,28 @@ func (h *DrivesHandler) Page(w http.ResponseWriter, r *http.Request) {
 		vm.Frame.Action = ui.BtnProps{Label: copy.SettingsDriveBuy, Href: routes.Migration(), Size: ui.Size40}
 	}
 	h.render.OK(w, r, DrivesPage(vm))
+}
+
+func (h *DrivesHandler) formID() string { return ejectID }
+
+func (h *DrivesHandler) answer(_ context.Context, s config.Settings, e entry) (templ.Component, error) {
+	return EjectForm(newEject(s, e)), nil
+}
+
+func (h *DrivesHandler) changes(before config.Settings, sent url.Values) changes {
+	set, after := changes{}, before.Drives.EjectAfterMinutes
+	switch on, ok := ticked(sent, fieldEject); {
+	case !ok:
+	case on:
+		set.number(sent, fieldEjectAfter, after)
+	case after.Value != 0:
+		set.put(fieldEjectAfter, 0)
+	}
+	return set
+}
+
+func (h *DrivesHandler) places() map[string]place {
+	return map[string]place{fieldEjectAfter: {fieldEjectAfter, copy.SettingsEjectAfter}}
 }
 
 // Adopt gives the jobs to a drive. The setup has the same button.

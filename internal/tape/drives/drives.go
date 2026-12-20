@@ -174,6 +174,19 @@ type Loaded struct {
 	// drive was gone or another program has used it, when what is on the tape has changed,
 	// and after a restart of tapeshelf. It is "" while the registry does not know.
 	Stay string
+	// Leaving says what becomes of the tape without a person. See Registry.AnnounceEjects.
+	Leaving Leaving
+}
+
+// Leaving is what tapeshelf does with a tape by itself. Its zero value is that nothing happens,
+// which is always so unless the user has switched it on; see the package ejecting.
+type Leaving struct {
+	// At is when the tape comes out if no job needs it until then, or zero.
+	At time.Time
+	// Kept means that somebody wants this one to stay in.
+	Kept bool
+	// Stuck means that the drive did not give it out. Tapeshelf does not try it again.
+	Stuck bool
 }
 
 // describe summarises a tape. Whether it has a number, and so whether it is

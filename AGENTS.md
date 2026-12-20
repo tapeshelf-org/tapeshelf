@@ -202,6 +202,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/tape/blanktape` | finds the blank tape for every job that formats one, and is the only place that erases the tape of somebody else, after the word ERASE. Its package comment has the rules |
 | `internal/tape/cleaning` | the job kind `clean`, and the watcher that stores as a problem that a drive asks for cleaning |
 | `internal/tape/drives` | the registry of the drives: which ones there are, their state, who may use one; see its package comment |
+| `internal/tape/ejecting` | ejects a tape that no job needs any more, if the user has switched that on. `job.NeedsTape` decides whether one does, next to how the queue chooses a job. Its package comment has the rules |
 | `internal/tape/fake` | simulated drives and tapes in a directory, with faults; see its package comment |
 | `internal/tape/selftest` | the job kind `drive_test`; its package comment says when it may erase a tape |
 | `internal/tape/tapetest` | the conformance suite that every implementation of `Drive` must pass |
@@ -589,7 +590,7 @@ A scenario that writes a collection ends with `s.wantArchived(id)`, or at least 
 - The words come from `internal/web/copy/notices.go`, and the link from `internal/web/routes`.
 - Add a case to `internal/app/notices_test.go`. `internal/notify/notices/notices_test.go` has the rules about time, and `test/e2e/notices_test.go` the whole way.
 
-A new event needs a value in `internal/config` with its default rule, its name in `copy/settings.go`, its value in `openapi.yaml`, and an entry in `app.Notices`.
+A new event needs a value in `internal/config` with its default rule, its name in `copy/settings.go`, its value in `openapi.yaml`, and an entry in `app.Notices`. `config.Settings.Occurs` hides one from the pages that cannot happen with the present settings.
 
 The table `channel_messages` has the last message of each channel for the settings, also a test. It is separate from `notice_sends`, whose rows go away, and it is not in the copies of the catalog.
 

@@ -43,6 +43,9 @@ func (a *App) ChangeSettings(ctx context.Context, version int64, values map[stri
 		}
 		return locksOut(signIn, access.RecheckWith(ctx, after.Access))
 	})
+	if err == nil && a.ejector != nil {
+		a.ejector.Wake()
+	}
 	if _, changed := values["catalog.keep_xattrs"]; err != nil || !changed || after.Catalog.KeepXattrs.Value || a.catalog.catalog == nil {
 		return after, err
 	}

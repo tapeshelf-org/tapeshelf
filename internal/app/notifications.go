@@ -44,18 +44,18 @@ func (a *App) Messages(ctx context.Context) ([]Messages, error) {
 	if err != nil {
 		return nil, err
 	}
-	return MessagesOf(s.Notify, func(c notify.Channel) bool { return a.notifier.Reaches(s.Notify, c) }), nil
+	return MessagesOf(s, func(c notify.Channel) bool { return a.notifier.Reaches(s.Notify, c) }), nil
 }
 
 // MessagesOf is Messages for some settings. reaches says whether a channel is set up.
-func MessagesOf(s config.NotificationSettings, reaches func(notify.Channel) bool) (all []Messages) {
+func MessagesOf(s config.Settings, reaches func(notify.Channel) bool) (all []Messages) {
 	for _, channel := range notify.Channels {
 		if !reaches(channel) {
 			continue
 		}
 		m := Messages{Channel: channel}
-		for _, rule := range s.Rules {
-			if slices.Contains(notices.Channels(notices.RuleOf(s, rule.Event)), channel) {
+		for _, rule := range s.Notify.Rules {
+			if s.Occurs(rule.Event) && slices.Contains(notices.Channels(notices.RuleOf(s.Notify, rule.Event)), channel) {
 				m.Events = append(m.Events, rule.Event)
 			}
 		}

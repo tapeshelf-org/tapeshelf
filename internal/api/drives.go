@@ -62,6 +62,11 @@ type LoadedTape struct {
 	Refusal string `json:"refusal"`
 	// Stay is another one as soon as it may be another tape.
 	Stay string `json:"stay"`
+	// EjectsAt is when the tape comes out by itself if no job needs it until then, or null.
+	EjectsAt *time.Time `json:"ejects_at"`
+	// Kept is after KeepTape, and Stuck after the drive did not give the tape out.
+	Kept  bool `json:"kept"`
+	Stuck bool `json:"stuck"`
 }
 
 func toDrive(d drives.Drive, h app.DriveHistory) Drive {
@@ -81,7 +86,10 @@ func toDrive(d drives.Drive, h app.DriveHistory) Drive {
 		result.Reads = &DriveReads{CountedSince: r.Since.UTC(), Uses: r.Uses, Corrected: r.Corrected, Failed: r.Failed}
 	}
 	if l := d.Loaded; l != nil {
-		result.Loaded = &LoadedTape{Tape: l.Tape, Blank: l.Blank, WriteProtected: l.WriteProtected, LTFS: l.LTFS, Foreign: l.Foreign, Refusal: d.Refusal(), Stay: l.Stay}
+		result.Loaded = &LoadedTape{Tape: l.Tape, Blank: l.Blank, WriteProtected: l.WriteProtected, LTFS: l.LTFS, Foreign: l.Foreign, Refusal: d.Refusal(), Stay: l.Stay, Kept: l.Leaving.Kept, Stuck: l.Leaving.Stuck}
+		if at := l.Leaving.At; !at.IsZero() {
+			result.Loaded.EjectsAt = new(at.UTC())
+		}
 	}
 	if d.Job != 0 {
 		result.Job = &d.Job
@@ -144,16 +152,34 @@ func (a *API) getDrive(r *http.Request) (*response, error) {
 }
 
 func (a *API) ejectDrive(r *http.Request) (*response, error) {
-	var body struct {
-		Stay string `json:"stay"`
-	}
-	if err := readBody(r, &body); err != nil {
+	stay, err := stayOf(r)
+	if err != nil {
 		return nil, err
 	}
-	if err := a.app.EjectDrive(r.Context(), r.PathValue("id"), body.Stay); err != nil {
+	if err := a.app.EjectDrive(r.Context(), r.PathValue("id"), stay); err != nil {
 		return nil, err
 	}
 	return done()
+}
+
+func (a *API) keepTape(r *http.Request) (*response, error) {
+	stay, err := stayOf(r)
+	if err != nil {
+		return nil, err
+	}
+	if err := a.app.KeepTape(r.Context(), r.PathValue("id"), stay); err != nil {
+		return nil, err
+	}
+	return done()
+}
+
+// stayOf returns which tape the caller has seen in the drive, or "".
+func stayOf(r *http.Request) (string, error) {
+	var body struct {
+		Stay string `json:"stay"`
+	}
+	err := readBody(r, &body)
+	return body.Stay, err
 }
 
 func (a *API) testDrive(r *http.Request) (*response, error) {

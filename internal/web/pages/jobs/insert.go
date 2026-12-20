@@ -89,3 +89,10 @@ func (h *Handler) Eject(w http.ResponseWriter, r *http.Request) {
 	err := h.app.EjectDrive(r.Context(), r.PathValue("id"), r.FormValue("stay"))
 	h.answer(w, r, drivesID, err)
 }
+
+// Keep leaves a tape in the drive that would come out by itself. Every page that says so has the
+// button.
+func (h *Handler) Keep(w http.ResponseWriter, r *http.Request) {
+	err := h.app.KeepTape(r.Context(), r.PathValue("id"), r.FormValue("stay"))
+	h.answer(w, r, drivesID, err)
+}

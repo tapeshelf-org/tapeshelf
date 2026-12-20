@@ -128,6 +128,7 @@ func newShelf(t *testing.T, source job.Drives) *shelf {
 	if err != nil {
 		t.Fatal(err)
 	}
+	a.UseSettings(current)
 	tapes := library.New(st, bus, current)
 	a.UseLibrary(tapes)
 	a.UseCatalog(catalog.New(st), nil)

@@ -162,6 +162,9 @@ func newNotify(s config.Settings, last []notices.Last, e entry, now time.Time) N
 
 	anyPhone, anyEmail := false, false
 	for _, rule := range effective(n) {
+		if !s.Occurs(rule.Event) {
+			continue // a save leaves its rule alone
+		}
 		row := newRule(rule, n, typed)
 		anyPhone, anyEmail = anyPhone || row.Phone.On, anyEmail || row.Email.On
 		vm.Rules = append(vm.Rules, row)

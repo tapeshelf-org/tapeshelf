@@ -402,6 +402,64 @@ func TestTellingWhatIsDue(t *testing.T) {
 	})
 }
 
+// TestTellingWhatIsOut has each tape that has come out by itself, or should have. The package
+// ejecting has the tests of when that is.
+func TestTellingWhatIsOut(t *testing.T) {
+	log, st, bus := slog.New(slog.DiscardHandler), storetest.New(t), events.New()
+	registry, err := drives.Open(t.Context(), log, st, bus, func(context.Context) ([]tape.Drive, error) { return nil, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := New(log, st, registry, job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: &jobtest.Drives{}}), Versions{})
+	a.UseLibrary(newLibrary(t, st, bus))
+	const why, stuck = "No job needs it, so tapeshelf has ejected it.", "No job needs it, but the drive did not give it out. Tapeshelf does not try it again. Press “Eject now”, or the button of the drive."
+	tell := func(row gen.SetEjectionParams, want string) {
+		t.Helper()
+		row.Drive, row.At = "HU1", 1000
+		if err := st.WriteTx(t.Context(), func(q *gen.Queries) error { return q.SetEjection(t.Context(), row) }); err != nil {
+			t.Fatal(err)
+		}
+		found, err := a.ejectNotices(t.Context(), notices.Moment{})
+		got := ""
+		for _, n := range found {
+			title, text, _ := n.Message(t.Context())
+			got += n.Key + " | " + title + " | " + strings.ReplaceAll(text, "\n", " / ")
+		}
+		if want != "" {
+			want = "eject/HU1/1000 | " + want
+		}
+		if err != nil || got != want {
+			t.Errorf("%+v: %q, %v, want %q", row, got, err, want)
+		}
+	}
+	tell(gen.SetEjectionParams{State: "kept", Tape: "T001"}, "")
+	tell(gen.SetEjectionParams{State: "leaving", Tape: "T001"}, "")
+	tell(gen.SetEjectionParams{State: "out", Tape: "T001"}, "T001 is out of the drive | "+why+" / PS5 Vol. 1. Put it into the case marked T001.")
+	tell(gen.SetEjectionParams{State: "out", Blank: 1}, "A blank tape is out of the drive | "+why+" / Put it back with the other blank tapes.")
+	tell(gen.SetEjectionParams{State: "out", Name: "K00003L8"}, "A tape is out of the drive | It says “K00003L8”, and is not in the catalog. / "+why)
+	tell(gen.SetEjectionParams{State: "out"}, "A tape is out of the drive | It is not in the catalog. / "+why)
+	tell(gen.SetEjectionParams{State: "stuck", Tape: "T001"}, "T001 does not come out of the drive | "+stuck)
+	tell(gen.SetEjectionParams{State: "stuck", Blank: 1}, "A blank tape does not come out of the drive | "+stuck)
+	tell(gen.SetEjectionParams{State: "stuck"}, "A tape does not come out of the drive | It is not in the catalog. / "+stuck)
+
+	// A copy that came home for a job belongs somewhere else.
+	_, err = a.library.AddPlace(t.Context(), library.PlaceChanges{Name: new("Family house")})
+	err = errors.Join(err, st.WriteTx(t.Context(), func(q *gen.Queries) error {
+		all, err1 := catalog.In(t.Context(), q).Collections()
+		_, err2 := library.SetCopyPlaces(t.Context(), q, all[0].ID, []string{"family-house"})
+		return errors.Join(err1, err2)
+	}), a.library.Change(t.Context(), func(tx *library.Tx) error {
+		_, err1 := tx.Reserve(3, library.Target{Collection: "ps5", Volume: 1, Copy: 2})
+		begun, err2 := tx.Begin(3, tape.Tape{Generation: 5})
+		_, err3 := tx.Formatted(3, tape.VolumeInfo{UUID: "copy", Barcode: begun.Barcode}, tape.Usage{Capacity: 1500, Free: 100})
+		return errors.Join(err1, err2, err3, tx.Written(begun.ID, tape.Usage{Capacity: 1500, Free: 100}), tx.Fill(begun.ID))
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tell(gen.SetEjectionParams{State: "out", Tape: "T101"}, "T101 is out of the drive | "+why+" / PS5 Vol. 1. Put it into the case marked T101. / It belongs at Family house.")
+}
+
 // However often an exporter fails, it is one message until it gives a good answer.
 func TestTellingThatAnExporterHasFailed(t *testing.T) {
 	whenTold(t, noon, func(r *told) {

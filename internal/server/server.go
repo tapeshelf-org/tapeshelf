@@ -52,6 +52,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/blanktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/cleaning"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/ejecting"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/selftest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/phototape"
@@ -161,6 +162,9 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 	tapes := library.New(st, bus, current)
 	registry.Recognize(tapes.Numbers)
 	tapes.WatchDrives(registry.Volumes)
+	steps := setup.New(st, bus)
+	ejector := ejecting.New(ejecting.Config{Log: log, Store: st, Bus: bus, Drives: registry, Settings: current.Get, Ready: steps.Done})
+	registry.AnnounceEjects(ejector.Leaving)
 	defer runUntilReturn(ctx, registry.Run)()
 	dirty := cleaning.Watcher{Log: log, Store: st, Bus: bus, Drives: registry}
 	defer runUntilReturn(ctx, dirty.Run)()
@@ -240,7 +244,6 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 	jobs.Register(copying.Name, copies)
 	rebuilds := rebuilding.New(rebuilding.Config{Config: relayed, StorageDir: cfg.StorageDir.Value, Folders: folders})
 	jobs.Register(rebuilding.Name, rebuilds)
-	steps := setup.New(st, bus)
 	lost.Bus, lost.Drives = bus, registry.List
 	lost.Compare = func(ctx context.Context) error {
 		_, err := scanner.Start(ctx, scan.Options{})
@@ -274,6 +277,7 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 	a.UseSummaries(summaries)
 	defer runUntilReturn(ctx, func(ctx context.Context) { collections.Run(ctx, log) })()
 	a.UseLibrary(tapes)
+	a.UseEjector(ejector)
 	a.UseDriveDevice(cfg.DriveDevice.Value)
 	if o.Simulator != nil {
 		a.UseDriveDevice(config.AnyDrive) // the simulated one is found in any case
@@ -290,6 +294,8 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 	schedule := snapshotting.Schedule{Log: log, Collections: collections, Drives: registry}
 	automatic := archiving.Automatic{Log: log, Bus: bus, Collections: collections, Drives: registry, Jobs: jobs, Also: []func(context.Context, *job.Engine) error{copies.Add, rebuilds.Add, schedule.Keep}}
 	defer runUntilReturn(ctx, automatic.Run)()
+	// After the jobs have started, which can end a job of the last process.
+	defer runUntilReturn(ctx, ejector.Run)()
 	checked := make(chan struct{})
 	defer runUntilReturn(ctx, func(ctx context.Context) {
 		<-checked // a scan would make the mounts look slower than they are

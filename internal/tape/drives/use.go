@@ -45,8 +45,9 @@ func (r *Registry) Use(ctx context.Context, serial string, job int64, f func(tap
 // Guide, 6-68132-04, table 1). LTO-5 takes two minutes.
 const ejectLimit = 6 * time.Minute
 
-// errStopping is the error of Eject when the application stops.
-var errStopping = errors.New("tapeshelf stops while the drive ejects a tape; the drive finishes that by itself")
+// ErrStopping is the error of Eject when the application stops. Nobody knows then whether the
+// tape has come out.
+var ErrStopping = errors.New("tapeshelf stops while the drive ejects a tape; the drive finishes that by itself")
 
 // Eject ejects the tape for a person. It returns when the tape is out, which can
 // take some minutes; it cannot be interrupted. Without a tape it does nothing.
@@ -64,19 +65,37 @@ func (r *Registry) Eject(ctx context.Context, serial string) error {
 // another tape is in the drive by now, the error is a fault.Conflict, and it stays in. With
 // "", it ejects whatever is there.
 func (r *Registry) EjectStay(ctx context.Context, serial, stay string) error {
+	_, err := r.eject(ctx, nil, serial, stay, nil)
+	return err
+}
+
+// EjectIf is EjectStay for tapeshelf itself. allow decides for the last time, when nobody else
+// can get the drive any more: whoever wants it then waits until the tape is out. ejected is
+// false if allow did not want it, or if somebody has taken the tape out before. It returns
+// errors like EjectStay, those of allow, and ErrStopping also when ctx ends.
+func (r *Registry) EjectIf(ctx context.Context, serial, stay string, allow func(context.Context) (bool, error)) (ejected bool, err error) {
+	return r.eject(ctx, ctx.Done(), serial, stay, func() (bool, error) { return allow(ctx) })
+}
+
+// eject waits for the tape until stop, which may be nil. allow may be nil too.
+func (r *Registry) eject(ctx context.Context, stop <-chan struct{}, serial, stay string, allow func() (bool, error)) (bool, error) {
 	if d, err := r.get(serial); err == nil && d.Job == 0 && !d.Calibrating.IsZero() {
-		return fault.New(fault.DriveBusy, "%s", Calibration(d.Generation))
+		return false, fault.New(fault.DriveBusy, "%s", Calibration(d.Generation))
 	}
 	l, err := r.take(ctx, serial, user{})
 	if err != nil {
-		return err
+		return false, err
 	}
-	ended, left := make(chan error), make(chan struct{})
+	type result struct {
+		ejected bool
+		err     error
+	}
+	ended, left := make(chan result), make(chan struct{})
 	defer close(left)
 	go func() {
-		err := l.ejectForPerson(stay)
+		ejected, err := l.ejectAndGiveBack(stay, allow)
 		select {
-		case ended <- err:
+		case ended <- result{ejected, err}:
 		case <-left:
 			if err != nil {
 				r.log.Error("a tape that nobody waited for any more was not ejected", "serial", serial, "err", err)
@@ -84,12 +103,14 @@ func (r *Registry) EjectStay(ctx context.Context, serial, stay string) error {
 		}
 	}()
 	select {
-	case err := <-ended:
-		return err
+	case r := <-ended:
+		return r.ejected, r.err
 	case <-r.stopping:
-		return errStopping
+		return false, ErrStopping
+	case <-stop:
+		return false, ErrStopping
 	case <-time.After(ejectLimit):
-		return fmt.Errorf("the drive did not eject the tape within %v: %w", ejectLimit, tape.ErrDriveGone)
+		return false, fmt.Errorf("the drive did not eject the tape within %v: %w", ejectLimit, tape.ErrDriveGone)
 	}
 }
 
@@ -100,9 +121,9 @@ func Calibration(g tape.Generation) string {
 		"Do not take the tape out and do not switch the drive off, or it begins again.", g.Printed(), longest.Hours())
 }
 
-// ejectForPerson runs on a goroutine of its own, where a panic would end the
+// ejectAndGiveBack runs on a goroutine of its own, where a panic would end the
 // process and with it the jobs of all other drives.
-func (l *lease) ejectForPerson(stay string) (err error) {
+func (l *lease) ejectAndGiveBack(stay string, allow func() (bool, error)) (ejected bool, err error) {
 	defer func() {
 		if p := recover(); p != nil {
 			err = fmt.Errorf("panic: %v\n%s", p, debug.Stack())
@@ -113,19 +134,25 @@ func (l *lease) ejectForPerson(stay string) (err error) {
 		// The registry looks only every few seconds, so it can be behind.
 		status, err := l.Status(context.Background())
 		if err != nil {
-			return err
+			return false, err
 		}
 		l.registry.mu.Lock()
 		now := l.drive.loaded
 		l.registry.mu.Unlock()
 		if now == nil && status.State != tape.StateMoving {
-			return nil // somebody has taken it out already
+			return false, nil // somebody has taken it out already
 		}
 		if now == nil || now.Stay != stay {
-			return fault.New(fault.Conflict, "That is not the same tape any more, or the drive was away in the meantime. Nothing was ejected. Look at what is in the drive now.")
+			return false, fault.New(fault.Conflict, "That is not the same tape any more, or the drive was away in the meantime. Nothing was ejected. Look at what is in the drive now.")
 		}
 	}
-	return l.Eject()
+	if allow != nil {
+		if ok, err := allow(); !ok || err != nil {
+			return false, err
+		}
+	}
+	err = l.Eject()
+	return err == nil, err
 }
 
 // refusal is the error for everybody else who wants the drive.

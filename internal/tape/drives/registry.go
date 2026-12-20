@@ -48,6 +48,8 @@ type Registry struct {
 	source  Source
 	scanned problemLog
 	numbers Numbers // nil without Recognize
+	// leaving is nil without AnnounceEjects.
+	leaving func(serial, stay string) Leaving
 	// stopping is closed when the context of Run has ended.
 	stopping chan struct{}
 
@@ -253,7 +255,12 @@ type Numbers func(ctx context.Context, uuids []string) (map[string]string, error
 // tape that is not blank is foreign. Call it before Run.
 func (r *Registry) Recognize(numbers Numbers) { r.numbers = numbers }
 
-// withNumbers finds out which tapes are in the drives. It changes the drives in the
+// AnnounceEjects sets who knows which tapes come out of the drives by themselves, so that
+// everybody who sees a drive sees that too. of must not wait for anything. Whoever sets it
+// publishes events.DriveUpdated when an answer changes. Call it before Run.
+func (r *Registry) AnnounceEjects(of func(serial, stay string) Leaving) { r.leaving = of }
+
+// withNumbers finds out which tapes are in the drives, and when they come out. It changes the drives in the
 // list, but not what their pointers lead to.
 func (r *Registry) withNumbers(list []Drive) []Drive {
 	var uuids []string
@@ -278,6 +285,9 @@ func (r *Registry) withNumbers(list []Drive) []Drive {
 		loaded := *d.Loaded
 		loaded.Tape = known[loaded.Cartridge.Volume.UUID]
 		loaded.Foreign = !loaded.Blank && loaded.Tape == ""
+		if r.leaving != nil {
+			loaded.Leaving = r.leaving(d.Serial, loaded.Stay)
+		}
 		list[i].Loaded = &loaded
 	}
 	return list

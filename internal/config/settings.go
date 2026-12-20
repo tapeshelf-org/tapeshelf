@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/netip"
 	"slices"
+	"time"
 )
 
 // Source says where the value of a setting comes from.
@@ -38,6 +39,7 @@ type Settings struct {
 	Catalog   CatalogSettings      `json:"catalog"`
 	Checks    CheckSettings        `json:"checks"`
 	Scan      ScanSettings         `json:"scan"`
+	Drives    DriveSettings        `json:"drives"`
 	Writing   WritingSettings      `json:"writing"`
 	Web       WebSettings          `json:"web"`
 }
@@ -118,6 +120,7 @@ const (
 	EventJobFinished    NotifyEvent = "job_finished"
 	EventCheckOrCopyDue NotifyEvent = "check_or_copy_due"
 	EventExporterFailed NotifyEvent = "exporter_failed"
+	EventTapeEjected    NotifyEvent = "tape_ejected"
 	EventWeeklySummary  NotifyEvent = "weekly_summary"
 )
 
@@ -128,6 +131,12 @@ type NotifyRule struct {
 	Email bool        `json:"email"`
 	// MinJobSeconds is for EventJobFinished: shorter jobs are not reported.
 	MinJobSeconds int `json:"min_job_seconds"`
+}
+
+// Occurs reports whether an event can happen with these settings. Nobody has to know about one
+// that cannot.
+func (s Settings) Occurs(event NotifyEvent) bool {
+	return event != EventTapeEjected || s.Drives.EjectAfter() > 0
 }
 
 // NumberingSettings control the numbers of new tapes. A tape that has a number
@@ -168,6 +177,30 @@ type ScanSettings struct {
 
 // Off is the value of ScanSettings.At for no scan by itself.
 const Off = "off"
+
+// DriveSettings control what tapeshelf does with a drive by itself.
+type DriveSettings struct {
+	// EjectAfterMinutes is how long a tape that no job needs stays in the drive until it is
+	// ejected. 0 means that it stays there until somebody ejects it.
+	EjectAfterMinutes Setting[int] `json:"eject_after_minutes"`
+}
+
+// EjectAfter returns EjectAfterMinutes as a duration. It is 0 if nothing is ejected.
+func (d DriveSettings) EjectAfter() time.Duration {
+	return time.Duration(d.EjectAfterMinutes.Value) * time.Minute
+}
+
+// The limits of DriveSettings.EjectAfterMinutes, which can also be 0. Tapeshelf adds the next
+// job by itself some seconds after the last one, and a person who has just inserted a tape needs
+// some minutes to say what it is for. Whoever wants to wait for more than a day can eject the
+// tape.
+const (
+	EjectAfterLeast = 5
+	EjectAfterMost  = 24 * 60
+
+	// EjectAfterUsual is what the page offers to somebody who switches it on.
+	EjectAfterUsual = 30
+)
 
 // WritingSettings control how data gets from the NAS to a tape.
 type WritingSettings struct {

@@ -113,6 +113,7 @@ func (a *API) table() []route {
 		{on: "GET /api/v1/drives/{id}", scope: access.Read, do: a.getDrive},
 		{on: "POST /api/v1/drives/{id}/adopt", scope: access.Admin, do: a.adoptDrive, dryRun: a.planDrive},
 		{on: "POST /api/v1/drives/{id}/eject", scope: access.Queue, do: a.ejectDrive},
+		{on: "POST /api/v1/drives/{id}/keep", scope: access.Queue, do: a.keepTape},
 		{on: "POST /api/v1/drives/{id}/clean", scope: access.Queue, do: a.cleanDrive},
 
 		{on: "GET /api/v1/problems", scope: access.Read, do: a.listProblems},

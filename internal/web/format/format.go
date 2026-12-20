@@ -204,6 +204,15 @@ func DateTime(t, now time.Time) string {
 	return Date(t, now) + t.In(now.Location()).Format(", 15:04")
 }
 
+// At is DateTime in the middle of a sentence, without the day if that is today: "at 21:54",
+// "on Dec 19, 02:10".
+func At(t, now time.Time) string {
+	if t = t.In(now.Location()); calendarDays(now, t) == 0 {
+		return t.Format("at 15:04")
+	}
+	return "on " + DateTime(t, now)
+}
+
 // relDays is how far RelDate counts days before it falls back to the date.
 const relDays = 90
 

@@ -74,6 +74,8 @@ func (c *Config) settingsFields() []field {
 		// An hour before the backup of the catalog, which then has the changes.
 		text("scan.at", "TAPESHELF_SCAN_AT", &s.Scan.At, "03:00", timeOfDayOrOff),
 
+		numberOrOff("drives.eject_after_minutes", "TAPESHELF_EJECT_AFTER_MINUTES", &s.Drives.EjectAfterMinutes, 0, EjectAfterLeast, EjectAfterMost),
+
 		// The first default is provisional until the hardware runs; see the issue
 		// tapeshelf-ebk.9.
 		number("writing.buffer_mb", "TAPESHELF_BUFFER_MB", &s.Writing.BufferMB, 2000, 64, 64000),
@@ -92,6 +94,7 @@ var defaultRules = []NotifyRule{
 	{Event: EventJobFinished, Phone: true, MinJobSeconds: 600},
 	{Event: EventCheckOrCopyDue, Email: true},
 	{Event: EventExporterFailed, Email: true},
+	{Event: EventTapeEjected, Phone: true},
 	{Event: EventWeeklySummary, Email: true},
 }
 
@@ -122,13 +125,23 @@ func toggle(name, envVar string, target *Setting[bool], def bool) field {
 
 func number(name, envVar string, target *Setting[int], def, low, high int) field {
 	wrong := fmt.Errorf("must be a whole number from %d to %d", low, high)
-	inRange := func(n int) (int, error) {
-		if n < low || n > high {
+	return numberThat(name, envVar, target, def, wrong, func(n int) bool { return n >= low && n <= high })
+}
+
+// numberOrOff is number for something that 0 switches off.
+func numberOrOff(name, envVar string, target *Setting[int], def, low, high int) field {
+	wrong := fmt.Errorf("must be 0 or a whole number from %d to %d", low, high)
+	return numberThat(name, envVar, target, def, wrong, func(n int) bool { return n == 0 || n >= low && n <= high })
+}
+
+func numberThat(name, envVar string, target *Setting[int], def int, wrong error, ok func(int) bool) field {
+	check := func(n int) (int, error) {
+		if !ok(n) {
 			return 0, wrong
 		}
 		return n, nil
 	}
-	return define(name, envVar, target, def, wrong, strconv.Atoi, inRange)
+	return define(name, envVar, target, def, wrong, strconv.Atoi, check)
 }
 
 // define declares a setting with one variable. wrongType is the error for a

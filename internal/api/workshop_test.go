@@ -38,6 +38,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/checking"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/recovery"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
@@ -47,6 +48,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/blanktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/cleaning"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/ejecting"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/selftest"
 )
@@ -63,6 +65,7 @@ type workshop struct {
 	registry *drives.Registry
 	library  *library.Library
 	setup    *setup.Setup
+	settings *settings.Service
 	exporter *summarytest.Exporter
 	data     string             // where the recovery keeps what it has read
 	staging  int64              // how much the staging folder has free
@@ -126,6 +129,7 @@ func openWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, drive ...tape.Ge
 	})
 	w.must(err)
 	current := openSettings(t, w.store)
+	w.settings = current
 	w.library = library.New(w.store, w.bus, current)
 	w.registry.Recognize(w.library.Numbers)
 	w.library.WatchDrives(w.registry.Volumes)
@@ -171,6 +175,10 @@ func openWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, drive ...tape.Ge
 		Log: log, Bus: w.bus, Store: w.store, DataDir: w.data, Env: env, Free: storage.FreeSpace, Drives: w.registry.List, Again: func() {},
 	}, w.setup)
 	engine.Register(recovery.Name, &recovery.Kind{Recovery: recovered, Library: w.library})
+	ejector := ejecting.New(ejecting.Config{Log: log, Store: w.store, Bus: w.bus, Drives: w.registry, Settings: current.Get, Ready: w.setup.Done})
+	w.registry.AnnounceEjects(ejector.Leaving)
+	ejectorEnded := make(chan struct{})
+	go func() { defer close(ejectorEnded); ejector.Run(ctx) }()
 	registryEnded := make(chan struct{})
 	go func() { defer close(registryEnded); w.registry.Run(ctx) }()
 	w.must(engine.Start(ctx))
@@ -180,6 +188,8 @@ func openWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, drive ...tape.Ge
 	w.app.UseSummaries(summaries)
 	w.app.UseScanner(newScanner(log, w.store, w.bus, collections, folders, w.storage))
 	w.app.UseLibrary(w.library)
+	w.app.UseSettings(current)
+	w.app.UseEjector(ejector)
 	w.app.UseBlankTapes(blank)
 	w.app.UseCopies(copies)
 	w.app.UseRebuilds(rebuilds)
@@ -194,6 +204,7 @@ func openWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, drive ...tape.Ge
 		stop()
 		<-registryEnded
 		<-summariesEnded
+		<-ejectorEnded
 	}
 }
 

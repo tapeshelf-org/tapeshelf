@@ -13,12 +13,14 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify/notices"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/ejecting"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
@@ -67,6 +69,10 @@ func (a *App) Notices() []notices.Event {
 			Several: several(copy.NoticeExporters, "exporter has", "exporters have"), Page: routes.Collections(),
 		},
 		{
+			Name: config.EventTapeEjected, Find: a.ejectNotices,
+			Several: several(copy.NoticeEjects, "tape", "tapes"), Page: routes.Jobs(),
+		},
+		{
 			Name: config.EventWeeklySummary, Priority: notify.Low, Find: a.weeklyNotices,
 			Several: func(int) string { return copy.NoticeWeekly }, Page: routes.Overview(), // there is never more than one
 		},
@@ -85,11 +91,8 @@ func (a *App) tellsAboutTapes(ctx context.Context) (bool, error) {
 }
 
 // tapeNotices returns the tapes that somebody has to insert now. Whether a tape may be erased
-// is a question, so that is a problem.
-//
-// Nothing ejects a tape by itself yet. When something does, "T007 is out, it goes in the case
-// marked T007" belongs here, as a notice of its own or in the text of the next tape; see
-// tapeshelf-7yd.4.
+// is a question, so that is a problem. A tape that a job ejects to get another one has no
+// message of its own.
 func (a *App) tapeNotices(ctx context.Context, m notices.Moment) (all []notices.Notice, err error) {
 	// The jobs that have not ended are few, so one page has them all.
 	page, err := a.jobs.List(ctx, []job.State{job.Waiting}, paging.Request{Limit: paging.MaxLimit})
@@ -413,6 +416,58 @@ func (a *App) exporterNotices(ctx context.Context, m notices.Moment) (all []noti
 		})
 	}
 	return all, nil
+}
+
+// ejectNotices returns the tapes that tapeshelf has ejected because no job needs them, and those
+// that a drive did not give out. Whoever has ejected a tape himself knows it.
+func (a *App) ejectNotices(ctx context.Context, _ notices.Moment) (all []notices.Notice, err error) {
+	ejected, err := ejecting.Ejections(ctx, a.store.Read())
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range ejected {
+		c := library.Case{}
+		if e.Tape != "" {
+			if c, err = a.library.Case(ctx, e.Tape); err != nil {
+				return nil, err
+			}
+		}
+		title, text := ejectText(e, c)
+		if around := drives.Around(a.drives.List()); len(around) > 1 {
+			if i := slices.IndexFunc(around, func(d drives.Drive) bool { return d.Serial == e.Drive }); i >= 0 {
+				text = append(text, copy.NoticeOutOf(strings.TrimSpace(around[i].Vendor+" "+around[i].Model), e.Drive))
+			}
+		}
+		all = append(all, notices.Notice{
+			Key: fmt.Sprintf("eject/%s/%d", e.Drive, e.At.Unix()), Page: routes.Jobs(), Message: notices.Text(title, lines(text...)),
+		})
+	}
+	return all, nil
+}
+
+// ejectText says which tape it is, and where it goes as far as the library knows.
+func ejectText(e ejecting.Ejection, c library.Case) (title string, text []string) {
+	known := copy.NoticeOutNoNumber
+	if e.Name != "" {
+		known = copy.NoticeOutNamed(e.Name)
+	}
+	switch {
+	case e.Stuck && e.Tape != "":
+		return copy.NoticeStuck(e.Tape), []string{copy.NoticeStuckWhy}
+	case e.Stuck && e.Blank:
+		return copy.NoticeStuckBlank, []string{copy.NoticeStuckWhy}
+	case e.Stuck:
+		return copy.NoticeStuckUnknown, []string{known, copy.NoticeStuckWhy}
+	case e.Blank:
+		return copy.NoticeOutBlank, []string{copy.NoticeOutWhy, copy.NoticeOutBlankPut}
+	case e.Tape == "":
+		return copy.NoticeOutUnknown, []string{known, copy.NoticeOutWhy}
+	}
+	text = []string{copy.NoticeOutWhy, copy.NoticeOutPut(c.Tape.Name, e.Tape)}
+	if i := slices.IndexFunc(c.Places, func(p library.Place) bool { return p.ID == c.Belongs }); i >= 0 && c.Belongs != c.Tape.Place {
+		text = append(text, copy.NoticeOutBelongs(c.Places[i].Name))
+	}
+	return copy.NoticeOut(e.Tape), text
 }
 
 // weeklyNotices returns the summary of this week. It comes on Monday morning. An instance

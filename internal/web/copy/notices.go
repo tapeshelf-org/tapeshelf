@@ -100,6 +100,41 @@ func NoticeExporterLast(at string) string {
 	return "New tapes get the last good summary, from " + at + ". They are written all the same."
 }
 
+// A tape that tapeshelf has ejected by itself.
+const (
+	NoticeOutBlank    = "A blank tape is out of the drive"
+	NoticeOutUnknown  = "A tape is out of the drive"
+	NoticeOutWhy      = "No job needs it, so tapeshelf has ejected it."
+	NoticeOutBlankPut = "Put it back with the other blank tapes."
+	NoticeOutNoNumber = "It is not in the catalog."
+
+	NoticeStuckBlank   = "A blank tape does not come out of the drive"
+	NoticeStuckUnknown = "A tape does not come out of the drive"
+	NoticeStuckWhy     = "No job needs it, but the drive did not give it out. Tapeshelf does not try it again. Press “Eject now”, or the button of the drive."
+)
+
+func NoticeEjects(n string) string   { return n + " that no job needs" }
+func NoticeOut(tape string) string   { return tape + " is out of the drive" }
+func NoticeStuck(tape string) string { return tape + " does not come out of the drive" }
+
+// NoticeOutNamed has what the chip of the tape says.
+func NoticeOutNamed(name string) string {
+	return "It says “" + name + "”, and is not in the catalog."
+}
+
+// NoticeOutPut has the name of the volume, or "".
+func NoticeOutPut(volume, tape string) string {
+	text := "Put it into the case marked " + tape + "."
+	if volume != "" {
+		text = volume + ". " + text
+	}
+	return text
+}
+func NoticeOutBelongs(place string) string { return "It belongs at " + place + "." }
+
+// NoticeOutOf tells several drives apart.
+func NoticeOutOf(drive, serial string) string { return "The drive is " + drive + ", " + serial + "." }
+
 // The weekly summary has a line for each of these.
 const (
 	NoticeWeekly        = "Your tape archive this week"

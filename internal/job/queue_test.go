@@ -1,6 +1,7 @@
 package job
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -318,6 +319,62 @@ func TestWhatAKindMustNotReturn(t *testing.T) {
 	} {
 		if err := tt.out.check(tt.resuming, tt.asked); (err == nil) != tt.ok {
 			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// Which jobs keep the tape in the drive A, where it would be ejected otherwise.
+func TestWhoNeedsTheTapeInADrive(t *testing.T) {
+	before := time.Unix(1000, 0)
+	for _, tt := range []struct {
+		name, jobs string
+		// of is for each job: what it does, the number of the tape at which it is, and its tapes.
+		of    []string
+		tape  string // "" is a blank one
+		at    int64  // for all scheduled jobs
+		role  drives.Role
+		needs int64
+	}{
+		{name: "nobody is there", tape: "T001"},
+		{name: "it runs", jobs: "1:running@A", of: []string{"append 0 T002"}, tape: "T001", needs: 1},
+		{name: "it asks something", jobs: "1:waiting@A/decision", of: []string{"append 0"}, tape: "T001", needs: 1},
+		{name: "it waits for the folder", jobs: "1:waiting@A/source", of: []string{"append 0"}, tape: "T001", needs: 1},
+		{name: "the drive is cleaned", jobs: "1:waiting@A/cleaning", of: []string{"read 0"}, tape: "T001", needs: 1},
+		{name: "it is paused there", jobs: "1:paused@A", of: []string{"append 0 T002"}, tape: "T001", needs: 1},
+		{name: "the next one for any tape", jobs: "1:queued", of: []string{"append 0 T002"}, tape: "T001", needs: 1},
+		{name: "the next one is for another drive", jobs: "1:queued=B", of: []string{"append 0 T002"}, tape: "T001"},
+		{name: "the drive may not run the next one", jobs: "1:queued", of: []string{"append 0 T002"}, tape: "T001", role: drives.RoleReadOnly},
+		{name: "another drive runs", jobs: "1:running@B", of: []string{"append 0 T002"}, tape: "T001"},
+		{name: "another drive waits for it", jobs: "1:waiting@B/tape", of: []string{"read 0 T001"}, tape: "T001", needs: 1},
+		{name: "another drive waits for a blank one", jobs: "1:waiting@B/blank_tape", of: []string{"new 0 T009"}},
+		{name: "it was skipped, for another tape", jobs: "1:waiting/tape", of: []string{"append 0 T002"}, tape: "T001"},
+		{name: "it was skipped, for this tape", jobs: "1:waiting/source", of: []string{"append 0 T001"}, tape: "T001", needs: 1},
+		{name: "it was skipped, for a blank one", jobs: "1:waiting/blank_tape", of: []string{"new 0 T009"}, needs: 1},
+		{name: "it has stopped on this tape", jobs: "1:stopped", of: []string{"append 0 T001"}, tape: "T001", needs: 1},
+		{name: "it has stopped on another one", jobs: "1:stopped", of: []string{"append 0 T002"}, tape: "T001"},
+		{name: "it was paused before a blank one", jobs: "1:paused", of: []string{"new 0 T009"}, needs: 1},
+		{name: "a blank one for a drive that only reads", jobs: "1:paused", of: []string{"new 0 T009"}, role: drives.RoleReadOnly},
+		{name: "no job writes to the blank one", jobs: "1:paused", of: []string{"read 0 T009"}},
+		{name: "the tape is full, and the job has the next one", jobs: "1:stopped", of: []string{"append 2 T001 T002"}, tape: "T001"},
+		{name: "the next tape of that job", jobs: "1:stopped", of: []string{"append 2 T001 T002"}, tape: "T002", needs: 1},
+		{name: "a restore still needs both", jobs: "1:stopped", of: []string{"read 1 T001 T002"}, tape: "T001", needs: 1},
+		{name: "soon", jobs: "1:scheduled", of: []string{"append 0 T001"}, tape: "T001", at: 999, needs: 1},
+		{name: "later", jobs: "1:scheduled", of: []string{"append 0 T001"}, tape: "T001", at: 1000},
+		{name: "soon, on another tape", jobs: "1:scheduled", of: []string{"append 0 T002"}, tape: "T001", at: 999},
+		{name: "soon, on a blank one", jobs: "1:scheduled", of: []string{"new 0"}, at: 999, needs: 1},
+		{name: "the second one", jobs: "1:running@B 2:stopped", of: []string{"append 0 T002", "read 0 T001"}, tape: "T001", needs: 2},
+	} {
+		jobs := queueOf(t, tt.jobs)
+		for i, j := range jobs {
+			words := strings.Fields(tt.of[i])
+			j.Access = string(map[string]Access{"append": AppendToTape, "new": WriteNewTape, "read": ReadTape}[words[0]])
+			j.TapeIndex, _ = strconv.ParseInt(words[1], 10, 64)
+			if j.Tapes = encode(words[2:]); State(j.State) == Scheduled {
+				j.ScheduledAt = &tt.at
+			}
+		}
+		if got := needs(jobs, driveFor{"A", cmp.Or(tt.role, drives.RoleAll)}, tt.tape, tt.tape == "", before); got != tt.needs {
+			t.Errorf("%s: job %d needs the tape, want %d", tt.name, got, tt.needs)
 		}
 	}
 }

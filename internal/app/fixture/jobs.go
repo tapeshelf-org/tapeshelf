@@ -109,6 +109,7 @@ func (a *App) CancelJob(context.Context, int64) (*job.Job, error) { return nil, 
 func (a *App) RunJobNow(context.Context, int64) (*job.Job, error) { return nil, Refused() }
 func (a *App) RemoveJob(context.Context, int64) error             { return Refused() }
 func (a *App) EjectDrive(context.Context, string, string) error   { return Refused() }
+func (a *App) KeepTape(context.Context, string, string) error     { return Refused() }
 func (a *App) MoveJob(context.Context, int64, job.Direction) (*job.Job, error) {
 	return nil, Refused()
 }

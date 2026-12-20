@@ -82,6 +82,50 @@ func TestDrives(t *testing.T) {
 }
 
 // The simulated drive needs a third of a second, in which the client can leave.
+// TestTapesThatComeOut has the setting for tapes that no job needs, and the way to keep one.
+func TestTapesThatComeOut(t *testing.T) {
+	withWorkshop(t, testKinds(), func(t *testing.T, w *workshop) {
+		w.must(w.setup.End(t.Context()))
+		change := func(minutes int) {
+			t.Helper()
+			s, err := w.settings.Get(t.Context())
+			w.must(err)
+			body := fmt.Sprintf(`{"version":%d,"drives":{"eject_after_minutes":%d}}`, s.Version, minutes)
+			if rec := w.call("PATCH", settingsURL, body); rec.Code != http.StatusOK {
+				t.Fatalf("PATCH %s = %d %s", body, rec.Code, rec.Body)
+			}
+			jobtest.Settle()
+		}
+		w.insertBlank()
+		time.Sleep(25 * time.Hour)
+		d := w.drive()
+		if d.Loaded == nil || d.Loaded.EjectsAt != nil {
+			t.Fatalf("without the setting, the drive has %+v", d.Loaded)
+		}
+		w.wantError(409, "conflict", "POST", driveURL+"/keep", "")
+
+		change(30)
+		due := time.Now().Add(30 * time.Minute)
+		if d = w.drive(); d.Loaded.EjectsAt == nil || d.Loaded.EjectsAt.Sub(due).Abs() > 5*time.Second || d.Loaded.EjectsAt.Location() != time.UTC {
+			t.Errorf("the tape comes out at %v, want %v", d.Loaded.EjectsAt, due)
+		}
+		w.wantError(409, "conflict", "POST", driveURL+"/keep", `{"stay":"another"}`)
+		w.want(204, "", "POST", driveURL+"/keep", `{"stay":"`+d.Loaded.Stay+`"}`)
+		time.Sleep(time.Hour)
+		if d = w.drive(); d.Loaded == nil || d.Loaded.EjectsAt != nil || !d.Loaded.Kept || d.Loaded.Stuck {
+			t.Fatalf("after keep, the drive has %+v", d.Loaded)
+		}
+
+		// Switching it off forgets that.
+		change(0)
+		change(30)
+		time.Sleep(time.Hour)
+		if d = w.drive(); d.Loaded != nil {
+			t.Errorf("after its time, the tape is still in the drive: %+v", d.Loaded)
+		}
+	})
+}
+
 func TestEjectGoesOnWithoutTheClient(t *testing.T) {
 	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {

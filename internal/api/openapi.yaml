@@ -2288,6 +2288,39 @@ paths:
           description: There is no tape in the drive any more.
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/drives/{id}/keep:
+    parameters:
+      - { name: id, in: path, required: true, description: The serial number., schema: { type: string }, example: HU10427XJK }
+    post:
+      operationId: keepTape
+      security: [{ token: [queue] }]
+      summary: Leaves a tape in the drive that would come out by itself.
+      description: |
+        It is for a drive whose `loaded.ejects_at` is not null. The tape then stays in until
+        somebody ejects it or a job wants another one. `loaded.kept` says so. The same request
+        again changes nothing.
+
+        It is refused with `conflict` if `drives.eject_after_minutes` of the settings is 0, and
+        if there is no tape in the drive, and with `drive_busy` if the tape is on its way out.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                stay:
+                  type: string
+                  description: |
+                    `loaded.stay` of the drive, as you have seen it. If another tape is in
+                    the drive by now, the answer is `conflict`. Without it, whatever is in the
+                    drive stays there.
+      responses:
+        "204":
+          description: The tape does not come out by itself.
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/drives/{id}/clean:
     parameters:
       - { name: id, in: path, required: true, description: The serial number., schema: { type: string }, example: HU10427XJK }
@@ -3864,6 +3897,11 @@ components:
           required: [at]
           properties:
             at: { $ref: "#/components/schemas/TextSetting" }
+        drives:
+          type: object
+          required: [eject_after_minutes]
+          properties:
+            eject_after_minutes: { $ref: "#/components/schemas/NumberSetting" }
         writing:
           type: object
           required: [buffer_mb, stage_below_mb_s, sync_every_gb]
@@ -3903,7 +3941,7 @@ components:
         env_var: { type: string }
     NotifyEvent:
       type: string
-      enum: [tape_needed, problem, job_finished, check_or_copy_due, exporter_failed, weekly_summary]
+      enum: [tape_needed, problem, job_finished, check_or_copy_due, exporter_failed, tape_ejected, weekly_summary]
     # A group that is there has at least one setting.
     SettingsChange:
       type: object
@@ -3968,6 +4006,15 @@ components:
               type: [string, "null"]
               examples: ["03:00"]
               description: When the storage folder is scanned every day, in the time zone of the server. `off` means never.
+        drives:
+          type: object
+          minProperties: 1
+          properties:
+            eject_after_minutes:
+              type: [integer, "null"]
+              minimum: 0
+              maximum: 1440
+              description: After how many minutes tapeshelf ejects a tape that no job needs. 0 means never, and the least otherwise is 5.
         writing:
           type: object
           minProperties: 1
@@ -5185,7 +5232,7 @@ components:
         failed: { type: integer, description: How often a file could not be read or came back wrong. }
     LoadedTape:
       type: object
-      required: [tape, blank, write_protected, ltfs, foreign, refusal, stay]
+      required: [tape, blank, write_protected, ltfs, foreign, refusal, stay, ejects_at, kept, stuck]
       properties:
         tape: { type: string, description: "The number of the tape, or empty if it is not in the catalog." }
         blank: { type: boolean }
@@ -5197,3 +5244,9 @@ components:
           description: Why tapeshelf never writes to this kind of tape in this drive, for the user, or empty.
           examples: ["This is an LTO-5 tape. The LTO-7 drive can read it, but not write to it."]
         stay: { type: string, description: "Names the time that this tape has been in the drive. It is another one as soon as it may be another tape, and empty while nobody knows. See `POST /drives/{id}/eject`." }
+        ejects_at:
+          type: [string, "null"]
+          format: date-time
+          description: When the tape comes out by itself if no job needs it until then. It is null while a job needs it, and always if `drives.eject_after_minutes` of the settings is 0.
+        kept: { type: boolean, description: "Somebody wants the tape to stay in. See `POST /drives/{id}/keep`." }
+        stuck: { type: boolean, description: "The tape should have come out by itself, but the drive did not give it out. tapeshelf does not try it again." }

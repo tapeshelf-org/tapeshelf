@@ -17,15 +17,16 @@ var (
 
 // /settings is the first of the pages, and takes the changes of all of them.
 func settingsScreens(s *site) {
+	var forms []settings.Form
 	if a, ok := appFor[settings.DrivesApp](s); ok {
 		h := settings.NewDrives(s.render, s.live, a, s.now)
 		s.mux.HandleFunc("GET /settings", access.Read, h.Page)
 		s.mux.HandleFunc("GET /settings/drives", access.Read, h.Page)
 		s.mux.HandleFunc("POST /drives/{id}/adopt", access.Admin, h.Adopt)
+		forms = append(forms, h)
 	}
 	s.mux.Later("PATCH /drives/{id}", access.Admin)
 
-	var forms []settings.Form
 	if a, ok := appFor[settings.NotifyApp](s); ok {
 		h := settings.NewNotify(s.render, s.live, a, s.now)
 		s.mux.HandleFunc("GET /settings/notifications", access.Read, h.Page)

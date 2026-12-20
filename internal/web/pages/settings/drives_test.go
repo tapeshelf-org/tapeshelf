@@ -2,6 +2,7 @@ package settings
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -480,5 +481,84 @@ func TestLastCleaning(t *testing.T) {
 	facts := newFacts(drive(t, 5, func(d *drives.Drive) { d.CleanedAt = cleaned }), app.DriveHistory{}, 11, golden.Now)
 	if got := facts[4]; got.Label != copy.SettingsDriveCleaned || got.Value != "Sep 9" {
 		t.Errorf("got %+v", got)
+	}
+}
+
+// ejectForm is the form without the rest of the page, which has others.
+func ejectForm(h site) string {
+	_, form, _ := strings.Cut(ask(h.drives.Page, "GET", "/settings/drives", nil).Body.String(), `<form id="settings-drives-eject"`)
+	form, _, _ = strings.Cut(form, "</form>")
+	return form
+}
+
+// TestEjectForm has one setting with two fields: without the tick, it is 0.
+func TestEjectForm(t *testing.T) {
+	a := open(t)
+	h := handlers(a)
+	load := func() url.Values {
+		t.Helper()
+		return sent(ejectForm(h))
+	}
+	save := func(version int64, after int, change func(url.Values)) string {
+		t.Helper()
+		form := load()
+		change(form)
+		rec := ask(h.Save, "PATCH", "/settings", form)
+		if s := a.now(t); s.Version != version || s.Drives.EjectAfterMinutes.Value != after {
+			t.Errorf("%v: stored %+v as version %d, want %d as version %d: %d %s", form, s.Drives, s.Version, after, version, rec.Code, rec.Body)
+		}
+		return rec.Body.String()
+	}
+	tick := func(form url.Values) { form[fieldEject] = []string{"false", "true"} }
+
+	if form := load(); form.Get(fieldEjectAfter) != "30" || len(form[fieldEject]) != 1 {
+		t.Errorf("the form begins with %v", form)
+	}
+	save(1, 0, func(url.Values) {})
+	save(1, 0, func(form url.Values) { form.Set(fieldEjectAfter, "45") }) // nobody sees the field without the tick
+	if body := save(2, 30, tick); !strings.Contains(body, "Saved 21:24") || !strings.Contains(body, `id="settings-drives-eject"`) {
+		t.Errorf("the answer is %s", body)
+	}
+	save(3, 45, func(form url.Values) { form.Set(fieldEjectAfter, "45") })
+	for _, typed := range []string{"4", "1441", "soon", ""} {
+		body := save(3, 45, func(form url.Values) { form.Set(fieldEjectAfter, typed) })
+		if !strings.Contains(body, "from 5 to 1440") || !strings.Contains(body, `value="`+typed+`"`) || strings.Contains(body, "drives.eject_after_minutes must") {
+			t.Errorf("%q: the answer is %s", typed, body)
+		}
+	}
+	save(4, 0, func(form url.Values) { form.Set(fieldEject, "false") })
+}
+
+func TestEjectFormFromCompose(t *testing.T) {
+	for value, on := range map[string]bool{"15": true, "0": false} {
+		h := handlers(open(t, "TAPESHELF_EJECT_AFTER_MINUTES="+value))
+		form := ejectForm(h)
+		if strings.Contains(form, `name="drives.eject_after_minutes"`) || !strings.Contains(form, "TAPESHELF_EJECT_AFTER_MINUTES") ||
+			strings.Contains(form, " checked") != on || strings.Contains(form, `value="15"`) != on {
+			t.Errorf("%s: the form is %s", value, form)
+		}
+	}
+	body := askAs(access.Read, handlers(fixture.Open(fixture.Everyday)).drives.Page, "GET", "/settings/drives", nil).Body.String()
+	if !strings.Contains(body, copy.SettingsEject) || strings.Contains(body, `name="eject" value="false"`) || strings.Contains(body, `<form id="settings-drives-eject"`) {
+		t.Errorf("somebody who may not change the settings gets %s", body)
+	}
+}
+
+// The message about tapes that come out has a rule as soon as it can happen.
+func TestRuleForEjectedTapes(t *testing.T) {
+	a := open(t)
+	h := handlers(a)
+	name, _ := copy.SettingsNotifyEvent(string(config.EventTapeEjected))
+	rules := func() bool {
+		return strings.Contains(ask(h.notify.Page, "GET", "/settings/notifications", nil).Body.String(), name)
+	}
+	if rules() {
+		t.Error("the setting is off, but the page Notifications has the rule")
+	}
+	if _, err := a.ChangeSettings(t.Context(), 1, map[string]json.RawMessage{fieldEjectAfter: json.RawMessage("30")}); err != nil {
+		t.Fatal(err)
+	}
+	if !rules() {
+		t.Error("the setting is on, but the page Notifications has no rule")
 	}
 }

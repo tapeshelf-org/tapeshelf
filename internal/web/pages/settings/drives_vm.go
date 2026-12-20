@@ -27,8 +27,30 @@ import (
 type DrivesPageVM struct {
 	Frame         FrameVM
 	Drives, Tapes templ.Component
+	Eject         templ.Component
 	Device        string // of the drive that the page shows first, as an example
 	Finds         bool   // every drive is found already
+}
+
+// EjectVM is the form for tapes that come out by themselves. It is one setting with two fields.
+type EjectVM struct {
+	SaveURL, Version, Saved string
+
+	On    TickVM
+	After FieldVM
+}
+
+func newEject(s config.Settings, e entry) EjectVM {
+	after := s.Drives.EjectAfterMinutes
+	vm := EjectVM{
+		SaveURL: routes.SettingsChange(), Version: strconv.FormatInt(s.Version, 10), Saved: e.saved,
+		On: newTick(fieldEject, copy.SettingsEjectTick, config.Setting[bool]{Value: after.Value != 0, Source: after.Source, EnvVar: after.EnvVar}, e),
+	}
+	if after.Value == 0 {
+		after.Value = config.EjectAfterUsual
+	}
+	vm.After = newNumber(ejectID, fieldEjectAfter, copy.SettingsEjectAfter, after, e)
+	return vm
 }
 
 // DriveListVM has a card for each drive. How says what to do if there is none.
@@ -57,6 +79,7 @@ type DriveCardVM struct {
 	State                        string
 	Tone                         ui.Tone
 	Note                         string // what is going on, if that needs an explanation
+	Leaves                       jobs.LeavesVM
 	Facts                        []FactVM
 	Gone                         bool
 	Chosen                       bool
@@ -188,7 +211,7 @@ func howToConnect(device string) string {
 
 func newDriveList(list []drives.Drive, histories []app.DriveHistory, under []job.Job, tapes int, now time.Time, many bool) DriveListVM {
 	var vm DriveListVM
-	states := jobs.NewDrives(list, under, now).Drives
+	states := jobs.NewDrives(list, under, now, drivesID).Drives
 	for i, d := range list {
 		history := app.DriveHistory{Serial: d.Serial}
 		if at := slices.IndexFunc(histories, func(h app.DriveHistory) bool { return h.Serial == d.Serial }); at >= 0 {
@@ -201,7 +224,7 @@ func newDriveList(list []drives.Drive, histories []app.DriveHistory, under []job
 			Clean:   d.WantsCleaning() && !d.Cleaning,
 			Expired: !d.Cleaning && slices.Contains(d.Alerts, tape.AlertCleaningExpired),
 		}
-		c.Note = states[i].Note
+		c.Note, c.Leaves = states[i].Note, states[i].Leaves
 		c.State, c.Tone = newState(states[i], d, history.Check, under)
 		if c.New && many {
 			c.Decide, c.ChangesURL = decisions(d, list), routes.Migration()

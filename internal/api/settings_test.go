@@ -104,6 +104,7 @@ func TestGetSettings(t *testing.T) {
 		`{"event":"job_finished","phone":true,"email":false,"min_job_seconds":600},`+
 		`{"event":"check_or_copy_due","phone":false,"email":true,"min_job_seconds":0},`+
 		`{"event":"exporter_failed","phone":false,"email":true,"min_job_seconds":0},`+
+		`{"event":"tape_ejected","phone":true,"email":false,"min_job_seconds":0},`+
 		`{"event":"weekly_summary","phone":false,"email":true,"min_job_seconds":0}],`+
 		`"weekly_summary":{"value":true,"source":"default","env_var":"TAPESHELF_WEEKLY_SUMMARY"}},`+
 		`"numbering":{"prefix":{"value":"T","source":"default","env_var":"TAPESHELF_TAPE_PREFIX"},`+
@@ -116,6 +117,7 @@ func TestGetSettings(t *testing.T) {
 		`"keep_xattrs":{"value":false,"source":"default","env_var":"TAPESHELF_KEEP_XATTRS"}},`+
 		`"checks":{"every_months":{"value":12,"source":"default","env_var":"TAPESHELF_CHECK_EVERY_MONTHS"}},`+
 		`"scan":{"at":{"value":"03:00","source":"default","env_var":"TAPESHELF_SCAN_AT"}},`+
+		`"drives":{"eject_after_minutes":{"value":0,"source":"default","env_var":"TAPESHELF_EJECT_AFTER_MINUTES"}},`+
 		`"writing":{"buffer_mb":{"value":2000,"source":"default","env_var":"TAPESHELF_BUFFER_MB"},`+
 		`"stage_below_mb_s":{"value":-1,"source":"default","env_var":"TAPESHELF_STAGE_BELOW_MB_S"},`+
 		`"sync_every_gb":{"value":10,"source":"default","env_var":"TAPESHELF_SYNC_EVERY_GB"}},`+
@@ -162,6 +164,7 @@ func TestChangeSettings(t *testing.T) {
 		{"catalog", "keep_mime", `false`, "TAPESHELF_KEEP_MIME"},
 		{"checks", "every_months", `6`, "TAPESHELF_CHECK_EVERY_MONTHS"},
 		{"scan", "at", `"off"`, "TAPESHELF_SCAN_AT"},
+		{"drives", "eject_after_minutes", `30`, "TAPESHELF_EJECT_AFTER_MINUTES"},
 		{"writing", "buffer_mb", `1000`, "TAPESHELF_BUFFER_MB"},
 		{"web", "base_url", `"https://tapes.example.org"`, "TAPESHELF_BASE_URL"},
 	} {
@@ -176,7 +179,7 @@ func TestChangeSettings(t *testing.T) {
 	}
 
 	// null returns to the default. The rules are replaced as a whole.
-	_, after := c.settings("PATCH", `{"version":9,"numbering":{"prefix":null},"notify":{"mail_to":"","rules":[{"event":"problem","phone":true}]}}`)
+	_, after := c.settings("PATCH", `{"version":10,"numbering":{"prefix":null},"notify":{"mail_to":"","rules":[{"event":"problem","phone":true}]}}`)
 	after.want(t, "numbering.prefix", `{"value":"T","source":"default","env_var":"TAPESHELF_TAPE_PREFIX"}`)
 	after.want(t, "notify.mail_to", `{"value":"","source":"ui","env_var":"TAPESHELF_MAIL_TO"}`)
 	if rules := string(after["notify"]["rules"]); !strings.Contains(rules, `{"event":"problem","phone":true,"email":false,"min_job_seconds":0}`) ||
@@ -185,7 +188,7 @@ func TestChangeSettings(t *testing.T) {
 	}
 
 	// Without any setting, nothing changes.
-	if version, _ := c.settings("PATCH", `{"version":10}`); version != 10 {
+	if version, _ := c.settings("PATCH", `{"version":11}`); version != 11 {
 		t.Errorf("a PATCH without settings gives the version %d, want 10", version)
 	}
 

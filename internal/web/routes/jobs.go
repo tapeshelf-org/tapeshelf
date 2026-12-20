@@ -54,8 +54,9 @@ func JobSnoozeFor(id int64, d time.Duration) string {
 	return JobSnooze(id) + "?seconds=" + strconv.Itoa(int(d.Seconds()))
 }
 
-// DriveEject and DriveClean are for a drive with a serial number.
+// DriveEject, DriveKeep and DriveClean are for a drive with a serial number.
 func DriveEject(serial string) string { return drive(serial) + "/eject" }
+func DriveKeep(serial string) string  { return drive(serial) + "/keep" }
 func DriveClean(serial string) string { return drive(serial) + "/clean" }
 
 // ScanConfirmDeleted says that the files of a folder were deleted on purpose.

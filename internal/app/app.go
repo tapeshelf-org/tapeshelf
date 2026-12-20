@@ -28,6 +28,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/blanktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/ejecting"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/token"
 )
 
@@ -56,6 +57,7 @@ type App struct {
 	copies      *copying.Kind      // nil without UseCopies
 	recovery    *recovery.Recovery // nil without UseRecovery
 	rebuilds    *rebuilding.Kind   // nil without UseRebuilds
+	ejector     *ejecting.Ejector  // nil without UseEjector
 }
 
 // New returns the application on top of st. The caller starts and stops the
@@ -79,6 +81,9 @@ func (a *App) UseSetup(s *setup.Setup) { a.setup = s }
 // UseBlankTapes sets what ResolveProblem asks about a tape that may be erased. Call it
 // before anything else.
 func (a *App) UseBlankTapes(f *blanktape.Finder) { a.blank = f }
+
+// UseEjector sets what ejects a tape that no job needs. Call it before anything else.
+func (a *App) UseEjector(e *ejecting.Ejector) { a.ejector = e }
 
 // Versions are the versions of the installed programs.
 type Versions struct {

@@ -526,7 +526,7 @@ The page "Insert a tape" of a job (`/jobs/{id}/insert-tape`) is for somebody who
 - For another tape in the drive it says what that tape is, and what happens with it. One from the catalog is never offered for erasing. For a tape with data that nobody here counts on, somebody types ERASE; a click is not enough. The field and the button name the tape that is erased. The page shows how many files are on it and the first folders, so that people recognise their own tape.
 - **Skip, run the next job** gives the drive to the next job in the queue. The skipped one is not lost: it goes on when its tape is inserted while no job runs in the drive. If it has asked about the tape in the drive, the question is gone, and it does not ask about that tape again: it goes on with a blank one.
 - **Remind me in 1 h** changes nothing for the job. It goes on as soon as it has its tape, and a question stays open.
-- **Eject now** works while no job uses the tape. It takes a question about the tape back.
+- **Eject now** works while no job uses the tape. It takes a question about the tape back. tapeshelf can also eject a tape that no job needs by itself; see "A tape that no job needs".
 
 ### Problems
 
@@ -887,7 +887,7 @@ tapeshelf knows the names of files, but not what they are. A collection of the k
 
 - Channels: ntfy, email (SMTP), and any service via shoutrrr-style URLs.
 - Configured by docker-compose environment variables; a value set by env wins and shows locked in the UI. Secrets only via `*_FILE`.
-- Events: tape needs changing, a problem (repeated every morning while open), job finished (only if it ran longer than N min), check or copy due, an exporter has failed, weekly summary. Quiet hours: problems are sent anyway, and everything else waits for the morning.
+- Events: tape needs changing, a problem (repeated every morning while open), job finished (only if it ran longer than N min), check or copy due, an exporter has failed, a tape came out by itself (only if that is switched on), weekly summary. Quiet hours: problems are sent anyway, and everything else waits for the morning.
 - **Quiet hours** may go over midnight. The same time twice means no quiet hours, and that is how they are switched off. They go by the clock on the wall, also in the nights when it changes. Only problems are sent in them, and a reminder, because the user has chosen its time ("Remind me in 1 h").
 - **The morning** is the end of the quiet hours, whatever time that is, and 07:00 without quiet hours. What has waited is sent then, if it is still so: nobody hears of a tape that was changed during the night.
 - **A tape needs changing:** one message for every tape that a job asks for, and another one when somebody has inserted a wrong tape. A job that was skipped asks for nothing. The text names the tape, or the generation of the blank one, with the number that it gets and the job. A snapshot begins at night because of its schedule, so its message waits for the next morning even without quiet hours.
@@ -902,7 +902,7 @@ tapeshelf knows the names of files, but not what they are. A collection of the k
 - **If the process dies while a message is on its way**, nobody knows whether it arrived. It counts as sent. So a crash can cost a message, and never sends one twice: an open problem is told again in the morning, and everything is on the pages.
 - A change of the rules or of the quiet hours has an effect within ten minutes. A tick that is added later does not bring old messages.
 - **The link** in a message leads to the page about it. It begins with `TAPESHELF_BASE_URL`, and without this setting there is no link, because tapeshelf does not know under which address the phone finds it.
-- tapeshelf does not eject a tape by itself yet, so no message says "T007 is out".
+- **A tape came out by itself** is told once for each tape: which one it is, the case that it goes into, and the place where it belongs if that is another one than where it is. A tape that is not in the catalog is named as well as the drive can say. It waits for the end of the quiet hours, and is not sent any more if another tape is in the drive by then. A drive that does not give the tape out is told once, too. Nothing is said about a tape that a person or a job has ejected. As long as tapeshelf ejects no tapes by itself, the page Notifications does not have this event.
 - Settings › Notifications stores only what was changed there, so other defaults can still change with a new version. A test goes to the saved addresses. The setup has "Send a test" too, for the phone, on the page Plan.
 - **Below each channel** is what became of its last message, also after a reload: when, its title, and whether the service accepted it or why not, and that it is tried again. A test counts as a message.
 - Ticking the weekly summary switches it on again if it was switched off through the API. If `TAPESHELF_WEEKLY_SUMMARY` switched it off, its boxes are locked.
@@ -963,6 +963,20 @@ Docker gives the container access to new drives without a restart through the vo
 - With one line such as `/dev/sg1:/dev/sg1` under `devices:`, the container has this one device. A drive that gets another name is lost until the container starts again, and Docker does not start it while the device is missing.
 - The host needs the kernel module `sg` (`modprobe sg`) before the container starts. Docker can leave out the rule for a kind of device that the kernel does not know yet, and then the drive stays closed until the container starts again. The container sees `/sys` of the host without a setting.
 - If the host itself does not notice a drive that was switched on later, let it look: `echo "- - -" > /sys/class/scsi_host/host0/scan`, with the number of the controller.
+
+### A tape that no job needs
+
+A tape stays in the drive until somebody ejects it or a job wants another one. Settings › Drives can change that: then tapeshelf ejects a tape that no job has needed for some time, and says which one is out. It is off at first, and no other page speaks of it then.
+
+- The time is 30 minutes when somebody switches it on, and can be from 5 minutes to a day. The variable is `TAPESHELF_EJECT_AFTER_MINUTES`, where 0 is off. Less than 5 minutes would be too short for somebody who has just inserted a tape and looks for the button, and for the jobs that tapeshelf adds by itself after another one.
+- The time begins when the tape goes in, and again after each job that used the drive, after a restart of tapeshelf or of the drive, and when the setting is changed. After a restart nobody knows how long the tape was there, so it never comes out at once.
+- **A job needs the tape** if it runs in this drive or keeps it, also while it is paused, has stopped with a problem or waits for an answer. A job that has not ended and names the tape needs it too, wherever it waits. So does a job in the queue that could begin in this drive, whatever tape it wants, because it changes the tape itself. A blank tape is also needed by every job that waits for one which this drive can write.
+- A job with a time of its own counts if it begins within 24 hours after the moment when the tape would come out. So the tape stays in for the snapshot at 02:00 tomorrow, which is done in the morning without anybody. For the one in two weeks, the tape is better in its case, and the message about a tape that needs changing comes in time.
+- A check or a copy that is only due does not count, because nothing has been added for it yet. If it is added later, the job asks for its tape like any other.
+- Directly before it ejects the tape, tapeshelf looks at the jobs and at the setting again. A job that is added in that moment either keeps the tape in, or finds the drive empty and asks for its tape.
+- The pages Overview, Jobs, "Insert a tape" and Settings › Drives say when the tape comes out, with the button "Keep it in". Then it stays in until a person or a job ejects it, also after other jobs and a restart. If the setting is switched off and on again, that is forgotten.
+- If the drive does not give the tape out, one message says so, and the pages too. tapeshelf does not try it again with this tape. A drive that is switched off, or that has no role, is left alone.
+- Nothing is ejected before the setup has ended, which includes the first tape, the test of the drive and the recovery of the catalog. A cleaning cartridge is none of these tapes: the drive ejects it itself.
 
 ### Another drive takes over
 
@@ -1097,7 +1111,7 @@ Both buttons end setup and open Overview in its first-day state: a "Setup is don
 - The first day shows the plan in its order, the numbers of its tapes, the time that is left in place of the copies, and what comes next. Collections that are kept for later come last, each with a button to start it.
 - "Hide this" closes only the card, for good. Labels and blank tapes are still on their own pages.
 - The card asks for what is missing: a collection, a drive or a blank tape. After "Skip" it leads to the page First tape, because a tape that is only inserted starts nothing. If everything is kept for later, it says so. If tape 1 has begun and nothing is being written, it leads to Jobs.
-- When tape 1 is done, it stays in the drive until somebody ejects it, because the next job may go on with it. The page says so.
+- When tape 1 is done, it stays in the drive until somebody ejects it, because the next job may go on with it. The page says so. If somebody has switched on that tapes come out by themselves, it does that as soon as no job needs it.
 - Blank tapes that nobody has counted are not 0 here either: the plan shows "–", and the page asks to count them.
 - Nobody can tick an item. A test message that got through, labels that were printed and the tapes that were counted do that.
 

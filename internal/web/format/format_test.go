@@ -250,4 +250,12 @@ func TestDateTime(t *testing.T) {
 			t.Errorf("DateTime(%v) = %q, want %q", at, got, want)
 		}
 	}
+	for want, at := range map[string]time.Time{
+		"at 21:54":         time.Date(2026, 12, 18, 20, 54, 0, 0, time.UTC),
+		"on Dec 19, 00:10": time.Date(2026, 12, 18, 23, 10, 0, 0, time.UTC),
+	} {
+		if got := At(at, now); got != want {
+			t.Errorf("At(%v) = %q, want %q", at, got, want)
+		}
+	}
 }

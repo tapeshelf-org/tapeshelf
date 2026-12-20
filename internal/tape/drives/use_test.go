@@ -255,7 +255,7 @@ func TestEjectDoesNotKeepTheServerFromStopping(t *testing.T) {
 		go func() { ended <- r.Eject(t.Context(), "HU1") }()
 		settle(time.Second)
 		r.stop()
-		wantError(t, "Eject", <-ended, errStopping)
+		wantError(t, "Eject", <-ended, ErrStopping)
 		if waited := time.Since(start); waited != time.Second {
 			t.Errorf("Eject returned after %v", waited)
 		}

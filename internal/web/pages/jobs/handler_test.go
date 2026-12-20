@@ -101,6 +101,10 @@ func (a *recorder) EjectDrive(_ context.Context, serial, stay string) error {
 	a.did = append(a.did, strings.TrimSpace("eject "+serial+" "+stay))
 	return a.err
 }
+func (a *recorder) KeepTape(_ context.Context, serial, stay string) error {
+	a.did = append(a.did, "keep "+serial+" "+stay)
+	return a.err
+}
 func (a *recorder) ConfirmDeleted(_ context.Context, path, version string) (scan.Status, error) {
 	a.did = append(a.did, "deleted "+path+" "+version)
 	return scan.Status{}, a.err
@@ -182,6 +186,7 @@ func TestActions(t *testing.T) {
 		{h.Snooze, "POST", "/jobs/{id}/snooze", "/jobs/58/snooze?seconds=soon", "snooze 0s 58", runningCardID},
 		{h.Eject, "POST", "/drives/{id}/eject", "/drives/HU%201/eject", "eject HU 1", drivesID},
 		{h.Eject, "POST", "/drives/{id}/eject", "/drives/HU%201/eject?stay=abc", "eject HU 1 abc", drivesID},
+		{h.Keep, "POST", "/drives/{id}/keep", "/drives/HU%201/keep?stay=abc", "keep HU 1 abc", drivesID},
 		{h.Check, "POST", "/tapes/{id}/check", "/tapes/T001/check", "check T001", notQueuedID},
 		{h.Copy, "POST", "/tapes/{id}/copy", "/tapes/T001/copy?copy=3", "copy 3 of T001 for ", notQueuedID},
 		{h.Copy, "POST", "/tapes/{id}/copy", "/tapes/T001/copy?place=family-house", "copy 0 of T001 for family-house", notQueuedID},

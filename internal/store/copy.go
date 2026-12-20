@@ -34,6 +34,8 @@ var notInCopies = []string{
 	// What the user was told. A recovered instance tells once more what is still so. The
 	// rest is old news, and tapes are kept by other people too.
 	"notices", "notice_sends", "notices_since", "channel_messages",
+	// Which tape is in a drive, and which one has just come out. A copy is read much later.
+	"ejections",
 	// Whether this very instance was recovered, and from which tapes.
 	"recovery_state",
 }

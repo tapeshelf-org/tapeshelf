@@ -89,7 +89,7 @@ func TestFragments(t *testing.T) {
 	golden.Check(t, "running-card-none", RunningCard(newRunningCard(nil, nil, nil, golden.Now)))
 	golden.Check(t, "queue-empty", Queue(newQueue(nil, coming{}, golden.Now)))
 	golden.Check(t, "done-empty", Done(newDone(paging.Page[job.Job]{}, nil, golden.Now)))
-	golden.Check(t, "drives-none", Drives(NewDrives(nil, nil, golden.Now)))
+	golden.Check(t, "drives-none", Drives(NewDrives(nil, nil, golden.Now, drivesID)))
 }
 
 func TestCardStates(t *testing.T) {
@@ -367,7 +367,7 @@ func TestDriveOfAJob(t *testing.T) {
 		job.StepFormat: "Formatting", job.StepWrite: "Writing", job.StepVerify: "Reading", job.StepRead: "Reading", job.StepFinalize: "Busy",
 	} {
 		j := job.Job{ID: *new(d.Job), State: job.Running, Steps: []job.Step{{Name: step, State: job.StepRunning}}}
-		if got := newDrive(d, &j, golden.Now); got.State != want || got.Job != "used by job #57" {
+		if got := newDrive(d, &j, golden.Now, drivesID); got.State != want || got.Job != "used by job #57" {
 			t.Errorf("during %s, the drive is %+v", step, got)
 		}
 	}
@@ -431,7 +431,7 @@ func TestDrives(t *testing.T) {
 		{broken, DriveVM{State: "Not connected", Tone: ui.Bad}},
 	} {
 		tt.want.Model = "LTO-5 · Ultrium 3000"
-		if got := newDrive(tt.drive, nil, golden.Now); got != tt.want {
+		if got := newDrive(tt.drive, nil, golden.Now, drivesID); got != tt.want {
 			t.Errorf("%s: %+v, want %+v", tt.drive.State, got, tt.want)
 		}
 	}
@@ -453,7 +453,7 @@ func TestCalibration(t *testing.T) {
 		t.Errorf("the card of the job: %+v", card)
 	}
 	golden.Check(t, "running-card-calibrating", RunningCard(newRunningCard([]job.Job{waits}, list, nil, golden.Now)))
-	vm := NewDrives(list, []job.Job{waits}, golden.Now)
+	vm := NewDrives(list, []job.Job{waits}, golden.Now, drivesID)
 	if d := vm.Drives[0]; d.Eject.URL != "" || d.State != "Calibrating a new tape" || d.Job != "kept for job #7" {
 		t.Errorf("the drive: %+v", d)
 	}
@@ -468,7 +468,7 @@ func TestCalibration(t *testing.T) {
 func TestDriveOfAPausedJob(t *testing.T) {
 	list := []drives.Drive{{DriveInfo: tape.DriveInfo{Serial: "HU1"}, State: drives.StateIdle}, {DriveInfo: tape.DriveInfo{Serial: "HU2"}, State: drives.StateIdle}}
 	jobs := []job.Job{{ID: 7, State: job.Paused, Drive: "HU1", HoldsDrive: true}, {ID: 8, State: job.Paused, Drive: "HU2"}}
-	vm := NewDrives(list, jobs, golden.Now)
+	vm := NewDrives(list, jobs, golden.Now, drivesID)
 	if d := vm.Drives[0]; d.State != "Busy" || d.Job != "kept for job #7" {
 		t.Errorf("the drive of a paused job: %+v", d)
 	}
@@ -498,11 +498,41 @@ func TestEject(t *testing.T) {
 		"a job has begun":     {drive(drives.StateIdle, 0, loaded), holds(job.Running), false},
 		"the drive is dirty":  {drive(drives.StateNeedsCleaning, 0, loaded), nil, true},
 	} {
-		eject := NewDrives([]drives.Drive{tt.drive}, tt.jobs, golden.Now).Drives[0].Eject
+		eject := NewDrives([]drives.Drive{tt.drive}, tt.jobs, golden.Now, drivesID).Drives[0].Eject
 		if (eject.URL == "/drives/HU%201/eject") != tt.want {
 			t.Errorf("%s: the button is %+v", name, eject)
 		}
 	}
+}
+
+// Every page has these words about a tape that comes out by itself.
+func TestLeaves(t *testing.T) {
+	drive := drives.Drive{DriveInfo: tape.DriveInfo{Serial: "HU 1"}, State: drives.StateIdle}
+	if got := newLeaves(drive, golden.Now, drivesID); got != (LeavesVM{}) {
+		t.Errorf("an empty drive: %+v", got)
+	}
+	for text, leaving := range map[string]drives.Leaving{
+		"": {},
+		"Comes out at 21:54, because no job needs it.":                                  {At: golden.Now.Add(30 * time.Minute)},
+		"Comes out on Dec 19, 21:24, because no job needs it.":                          {At: golden.Now.Add(24 * time.Hour)},
+		"Stays in until you eject it.":                                                  {Kept: true},
+		"No job needs this tape, but the drive did not give it out. Eject it yourself.": {Stuck: true},
+	} {
+		drive.Loaded = &drives.Loaded{Blank: true, Stay: "abc", Leaving: leaving}
+		got := newLeaves(drive, golden.Now, drivesID)
+		if got.Text != text {
+			t.Errorf("%+v: %q, want %q", leaving, got.Text, text)
+		}
+		want := ui.Action{}
+		if !leaving.At.IsZero() {
+			want = ui.Action{Label: "Keep it in", Of: "HU 1", URL: "/drives/HU%201/keep", Target: "#jobs-drives", Name: "stay", Value: "abc", Key: "tape", Size: ui.Size32}
+		}
+		if got.Keep != want {
+			t.Errorf("%+v: the button is %+v, want %+v", leaving, got.Keep, want)
+		}
+	}
+	drive.Loaded.Leaving = drives.Leaving{At: golden.Now.Add(30 * time.Minute)}
+	golden.Check(t, "drives-leaving", Drives(NewDrives([]drives.Drive{drive}, nil, golden.Now, drivesID)))
 }
 
 // The sample data and the golden tests mean the same evening.

@@ -38,13 +38,13 @@ type Overview struct {
 	Undecided collection.Unassigned
 	// Notifies means that somebody gets a message when a job needs a tape.
 	Notifies bool
+	// Ejects means that a tape comes out by itself when no job needs it any more.
+	Ejects bool
 	// MakesCopies means that there are jobs that make a copy, so the page leads to them.
 	MakesCopies bool
 
 	// The application cannot do the rest yet. Only the sample data has it.
 
-	// Ejects means that the drive ejects a tape when its job is done.
-	Ejects bool
 	// NewDrives are those about which the user has not decided, and has not said "Later".
 	// See tapeshelf-hrr.5.
 	NewDrives []NewDrive
@@ -189,6 +189,13 @@ func (a *App) Overview(ctx context.Context) (Overview, error) {
 	}
 	if o.Notifies, err = a.tellsAboutTapes(ctx); err != nil {
 		return Overview{}, err
+	}
+	if a.settings != nil {
+		s, err := a.settings.Get(ctx)
+		if err != nil {
+			return Overview{}, err
+		}
+		o.Ejects = s.Drives.EjectAfter() > 0
 	}
 
 	trips, err := a.library.Trips(ctx)

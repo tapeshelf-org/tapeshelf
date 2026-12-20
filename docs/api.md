@@ -302,7 +302,7 @@ type Drive struct {
     Role   string // "all" | "new_volumes" | "read_only"; "" for one that gets no jobs, because nobody has chosen it or another one has replaced it
     Version int   // for PATCH
     State  string // "new" | "idle" | "busy" | "needs_cleaning" | "gone" | "unusable"
-    Loaded *LoadedTape // {tape, blank, write_protected, ltfs, foreign, refusal, stay}
+    Loaded *LoadedTape // {tape, blank, write_protected, ltfs, foreign, refusal, stay, ejects_at, kept, stuck}
     Job *int               // that uses the drive now; not one that only waits for a tape
     Cleaning bool          // a cleaning cartridge is at work; the state is "busy" then
     TapeAlerts []string    // the names in the SCSI standard, e.g. "Clean Now"; null if the drive has not said which are active
@@ -420,6 +420,7 @@ type Settings struct {
     Catalog   struct{ BackupDir Setting[string]; BackupKeep Setting[int]; KeepOwner, KeepMime, KeepXattrs Setting[bool] }
     Checks    struct{ EveryMonths Setting[int] }
     Scan      struct{ At Setting[string] } // "03:00" | "off"
+    Drives    struct{ EjectAfterMinutes Setting[int] } // 0: a tape stays in the drive until somebody ejects it; or 5 to 1440
     Writing   struct{ BufferMB, StageBelowMBps, SyncEveryGB Setting[int] } // buffer_mb, stage_below_mb_s (-1: the lowest speed at which a drive writes the tape), sync_every_gb
     Web       struct{ BaseURL Setting[string] } // base_url, "https://tapes.example.org"
 }
@@ -427,7 +428,7 @@ type NotificationSettings struct {
     NtfyURL, SMTPURL, MailTo Setting[string]; ExtraURLs Setting[[]string]
     QuietFrom, QuietTo Setting[string] // "23:00"
     Rules []NotifyRule                 // {event, phone, email, min_job_seconds}
-                                       // event: tape_needed|problem|job_finished|check_or_copy_due|exporter_failed|weekly_summary
+                                       // event: tape_needed|problem|job_finished|check_or_copy_due|exporter_failed|tape_ejected|weekly_summary
     WeeklySummary Setting[bool]        // false: none, whatever its rule says
 }
 type Token struct { ID, Name string; Scopes []string; CreatedAt time.Time; LastUsedAt *time.Time; Secret string } // secret only on create
@@ -826,6 +827,7 @@ How the queue works:
 | GET `/drives`, GET `/drives/{id}` | drives with health | → `Drive` | R | Drives, SetupDrive |
 | PATCH `/drives/{id}` | role | `{role}` | A | Drives · Role |
 | POST `/drives/{id}/eject` | eject | `{stay}`, optional: `loaded.stay` as you have seen it. Another tape in the drive is `conflict` and stays in | Q | InsertTape · Eject now |
+| POST `/drives/{id}/keep` | leave a tape in that would come out by itself | `{stay}`, optional, as for `eject` | Q | Jobs, Home, Drives · Keep it in |
 | POST `/drives/{id}/clean` | wait for a cleaning cartridge | → Job | Q | Problems · Clean the drive first |
 | POST `/drives/{id}/adopt` | give all jobs to this drive | `{mode: "replace"}` → `Drive`, with `dry_run` → `DriveChange` | A | Drives, SetupDrive · Use this drive instead; HomeDrive · It replaces the old drive |
 | POST `/drives/{id}/dismiss` | hide the banner | none | A | HomeDrive · Later |
@@ -852,6 +854,7 @@ How drives work:
 - `eject` answers when the tape is out, which can take some minutes. If you stop waiting, the drive goes on, and `drive.updated` tells you the result. Without a tape it does nothing.
 - `clean` adds a job before all others in the queue, with the one step `clean`. It ejects the tape that is in the drive, waits with the reason `cleaning`, and is done when the drive has counted the cleaning. It is the same as `POST /jobs` with `kind: "clean"` and `drive`. It is `drive_busy` while a job holds the drive, also one that waits or is paused, and `conflict` while another cleaning of the drive is not done; `details.job` names that job. A cleaning cartridge also works without it, at any time when no job uses the drive.
 - `eject` is `drive_busy` while a job uses the drive, with the job in `details.job`, and while another `eject` runs. It is allowed while a job only waits for a tape. A drive that is gone, or that has not answered for six minutes, is `no_drive`.
+- With `drives.eject_after_minutes`, a tape that no job needs comes out by itself. `loaded.ejects_at` says when, and is null while a job needs the tape. `docs/product.md`, "A tape that no job needs", has the rules. After `keep`, it stays in, and `loaded.kept` is true. `loaded.stuck` is true if the drive did not give it out, which is not tried again. `keep` is `conflict` while the setting is 0 or the drive is empty, and `drive_busy` once the tape is on its way out.
 
 How a drive test works (`POST /drives/{id}/test`, the same as `POST /jobs` with `kind: "drive_test"` and `drive`, the serial number):
 

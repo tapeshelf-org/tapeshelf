@@ -23,6 +23,7 @@ var jobsBuilders = map[string]builder{
 	"JobSnooze":     {"POST", routes.JobSnooze(57), "POST /jobs/{id}/snooze"},
 	"JobSnoozeFor":  {"POST", routes.JobSnoozeFor(57, time.Hour), "POST /jobs/{id}/snooze"},
 	"DriveEject":    {"POST", routes.DriveEject("a b/c"), "POST /drives/{id}/eject"},
+	"DriveKeep":     {"POST", routes.DriveKeep("a b/c"), "POST /drives/{id}/keep"},
 	"DriveClean":    {"POST", routes.DriveClean("a b/c"), "POST /drives/{id}/clean"},
 
 	"Problems":           {"GET", routes.Problems(), "GET /problems"},

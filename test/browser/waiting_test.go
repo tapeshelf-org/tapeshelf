@@ -31,6 +31,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/blanktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/cleaning"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/ejecting"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/selftest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
@@ -96,6 +97,10 @@ func openWaitingSite(t *testing.T) *waitingSite {
 	s.must(err)
 	current, err := settings.Open(t.Context(), cfg, st)
 	s.must(err)
+	s.app.UseSettings(current)
+	ejector := ejecting.New(ejecting.Config{Log: log, Store: st, Bus: bus, Drives: registry, Settings: current.Get, Ready: func(context.Context) (bool, error) { return true, nil }})
+	registry.AnnounceEjects(ejector.Leaving)
+	s.app.UseEjector(ejector)
 	tapes := library.New(st, bus, current)
 	s.app.UseLibrary(tapes)
 	blank := blanktape.New(st, tapes, registry)
@@ -116,12 +121,12 @@ func openWaitingSite(t *testing.T) *waitingSite {
 	changes := bus.Subscribe()
 	defer changes.Close()
 	ctx, stop := context.WithCancel(context.Background())
-	ended := make(chan struct{}, 3)
+	ended := make(chan struct{}, 4)
 	dirty := cleaning.Watcher{Log: log, Store: st, Bus: bus, Drives: registry}
-	for _, run := range []func(context.Context){registry.Run, scanner.Run, dirty.Run} {
+	for _, run := range []func(context.Context){registry.Run, scanner.Run, dirty.Run, ejector.Run} {
 		go func() { run(ctx); ended <- struct{}{} }()
 	}
-	t.Cleanup(func() { stop(); <-ended; <-ended; <-ended })
+	t.Cleanup(func() { stop(); <-ended; <-ended; <-ended; <-ended })
 	s.must(s.jobs.Start(t.Context()))
 	t.Cleanup(s.jobs.Stop)
 	for found := false; !found; { // a test of the drive needs it

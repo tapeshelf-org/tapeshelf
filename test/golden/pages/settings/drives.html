@@ -12,7 +12,7 @@
     <script src="/static/VERSION/app.js" defer></script>
     <script src="/static/VERSION/htmax.min.js" defer></script>
   </head>&#32;
-  <body class="shell" hx-sse:connect="/events?show=settings-drives-list,settings-drives-tapes,settings-drives-summary,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+  <body class="shell" hx-sse:connect="/events?show=settings-drives-list,settings-drives-tapes,settings-drives-eject,settings-drives-summary,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
     <nav class="sidebar" aria-label="Main">
       <div class="brand">
         <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -187,6 +187,40 @@
           <div id="settings-drives-tapes-error" class="error action-error" role="alert"></div>
         </div>
         <div>
+          <form id="settings-drives-eject" class="settings-eject" aria-label="When no job needs the tape" hx-patch="/settings" hx-target="#settings-drives-eject" hx-swap="outerMorph" hx-sync="drop">
+            <div class="box box--raised">
+              <input type="hidden" name="part" value="settings-drives-eject">
+              &#32;
+              <input type="hidden" name="version" value="3">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>When no job needs the tape</h2>
+                </div>
+              </div>
+              <input type="hidden" name="eject" value="false">
+              <label class="choice">
+                <input type="checkbox" name="eject" value="true">
+                &#32;
+                <span class="choice-text">
+                  <span class="choice-title">Eject it by itself</span>&#32;
+                  <span class="choice-note">Otherwise a tape stays in the drive until you eject it.</span>
+                </span>
+              </label>
+              <div class="settings-eject-after stack">
+                <label class="field field--inline">
+                  After
+                  <input id="settings-drives-eject-eject-after-minutes" class="mono settings-short" inputmode="numeric" value="30" placeholder="" autocomplete="off" autocapitalize="none" spellcheck="false" name="drives.eject_after_minutes">
+                  <span class="muted">minutes without a job</span>
+                </label>
+                <p class="hint">The time begins anew with each tape and after each job. A tape stays in for a job that waits or begins within a day. You are told which tape is out.</p>
+              </div>
+              <div class="row">
+                <button class="btn btn--primary btn--40" type="submit">Save</button>
+                <span class="text-ok small" role="status"></span>
+              </div>
+            </div>
+          </form>
+          <div id="settings-drives-eject-error" class="error action-error" role="alert"></div>
           <div class="box box--raised">
             <div class="heading">
               <div class="heading-text">

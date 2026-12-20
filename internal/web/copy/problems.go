@@ -91,6 +91,7 @@ const (
 	JobSkip       = "Skip, run the next job"
 	JobSnooze     = "Remind me in 1 h"
 	DriveEject    = "Eject now"
+	DriveKeep     = "Keep it in"
 	JobOpenInsert = "Insert the tape"
 
 	InsertSnoozeNote = "Remind me: the job goes on waiting, and the reminder comes in an hour. You can insert the tape at any time."

@@ -170,4 +170,18 @@ templ driveState(d DriveVM) {
 	if d.Note != "" {
 		<p class="caption">{ d.Note }</p>
 	}
+	@Leaves(d.Leaves)
+}
+
+// Leaves says when the tape in a drive comes out by itself, with the button against it. Every
+// page that shows the tape in a drive has it.
+templ Leaves(l LeavesVM) {
+	if l.Text != "" {
+		<div class="row">
+			<p class="grow small">{ l.Text }</p>
+			if l.Keep.URL != "" {
+				@ui.ActionBtn(l.Keep)
+			}
+		</div>
+	}
 }

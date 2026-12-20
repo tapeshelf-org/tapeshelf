@@ -69,7 +69,7 @@ func handlers(a application) site {
 		live: live, drives: NewDrives(rd, live, a, now), notify: NewNotify(rd, live, a, now),
 		access: NewAccess(rd, live, a, now), catalog: NewCatalog(rd, live, a, now),
 	}
-	s.Save = NewSave(rd, live, a, now, s.notify, s.access, s.catalog).Save
+	s.Save = NewSave(rd, live, a, now, s.drives, s.notify, s.access, s.catalog).Save
 	return s
 }
 
@@ -262,7 +262,7 @@ func TestSave(t *testing.T) {
 		t.Errorf("stored %+v", n)
 	}
 	want := config.NotifyRule{Event: config.EventProblem, Phone: true}
-	if n.Rules[1] != want || !n.Rules[5].Phone || !n.Rules[5].Email || n.Rules[2].MinJobSeconds != 600 {
+	if n.Rules[1] != want || !n.Rules[6].Phone || !n.Rules[6].Email || n.Rules[2].MinJobSeconds != 600 {
 		t.Errorf("stored the rules %+v", n.Rules)
 	}
 
@@ -373,13 +373,13 @@ func TestSwitchedOffSummary(t *testing.T) {
 	}
 	form.Set(fieldMailTo, "you@example.org")
 	ask(h.Save, "PATCH", "/settings", form)
-	if n := a.now(t).Notify; n.WeeklySummary.Value || !n.Rules[5].Email || n.MailTo.Value == "" {
+	if n := a.now(t).Notify; n.WeeklySummary.Value || !n.Rules[6].Email || n.MailTo.Value == "" {
 		t.Errorf("another change has touched the summary: %+v", n)
 	}
 	form.Set(fieldVersion, "3")
 	form["phone.weekly_summary"] = []string{"false", "true"}
 	ask(h.Save, "PATCH", "/settings", form)
-	if n := a.now(t).Notify; !n.WeeklySummary.Value || !n.Rules[5].Phone || n.Rules[5].Email {
+	if n := a.now(t).Notify; !n.WeeklySummary.Value || !n.Rules[6].Phone || n.Rules[6].Email {
 		t.Errorf("a tick does not switch it on: %+v", n)
 	}
 }

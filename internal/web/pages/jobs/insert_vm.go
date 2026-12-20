@@ -420,7 +420,7 @@ func newSide(r app.TapeRequest, now time.Time) SideVM {
 	if r.Job.HoldsDrive {
 		holder = &r.Job
 	}
-	vm.Drive = new(newDrive(*r.Drive, holder, now))
+	vm.Drive = new(newDrive(*r.Drive, holder, now, vm.ID))
 	if b := r.Before; b != nil && b.FinishedAt != nil {
 		result := copy.InsertBeforeDone
 		if verified(*b) {

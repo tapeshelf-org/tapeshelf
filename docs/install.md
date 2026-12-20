@@ -574,6 +574,7 @@ None of them is needed. Put them under `environment` in `compose.yml`, and run `
 | `TAPESHELF_KEEP_XATTRS` | `false` | keep extended attributes (`user.*`) in the catalog and on tapes |
 | `TAPESHELF_CHECK_EVERY_MONTHS` | `12` | how often every tape is read back, up to 120 months |
 | `TAPESHELF_SCAN_AT` | `03:00` | when the storage folder is scanned every day, in the time zone of the variable `TZ`; `off` means only with "Scan now". The catalog is backed up at 04:00, so choose another time |
+| `TAPESHELF_EJECT_AFTER_MINUTES` | `0` | after how many minutes tapeshelf ejects a tape that no job needs, 5 to 1440; `0` means never. See "Tape drives" in [product.md](product.md) |
 | `TAPESHELF_BUFFER_MB` | `2000` | memory for data that waits for a tape, in MB for each drive, 64 to 64000. It is taken only while tapeshelf writes. With less free memory, half of what is free is used |
 | `TAPESHELF_STAGE_BELOW_MB_S` | `-1` | sources that read more slowly than this, in MB/s, are copied to the staging folder before they are written; `0` switches that off. `-1` takes the lowest speed at which a drive can write the tape: 47 for LTO-5, 54 for LTO-6, 102 for LTO-7, 112 for LTO-8, 177 for LTO-9 and 162 for LTO-10 |
 | `TAPESHELF_SYNC_EVERY_GB` | `10` | after how much the tape gets an index with what was written, in GB, up to 1000. A power cut costs at most that much. A whole tape always gets between 20 and 100 of them, so it is never less than 14 GB on LTO-5 and 175 GB on LTO-9 |

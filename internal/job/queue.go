@@ -131,6 +131,33 @@ func next(jobs []*gen.Job, drive driveFor, look func(*gen.Job) Sight) (take, giv
 	return nil, nil
 }
 
+// needs returns the first job that can still use the tape in a drive, or 0. tape is the number
+// of the tape, or "" for one without. It decides in the terms of next, and is careful: what is
+// in doubt needs the tape, because a tape that stays in harms nobody, and one that comes out at
+// night stops a job until somebody gets up.
+//
+//   - A job that holds the drive has it until it ends, whatever it waits for.
+//   - A job in the queue that the drive may run gets it in a moment. It can need another tape,
+//     and then it ejects this one itself.
+//   - Every other job needs the tape if it names it, also while it waits for another drive, is
+//     paused or has stopped. Without a drive of its own, it also needs a blank one if it writes
+//     a new tape that this drive may write.
+//   - A job that is scheduled for later counts only if it begins before a time.
+func needs(jobs []*gen.Job, drive driveFor, tape string, blank bool, before time.Time) int64 {
+	for _, j := range jobs {
+		state, free := State(j.State), j.HoldsDrive == 0
+		switch {
+		case state == Scheduled && !time.Unix(*j.ScheduledAt, 0).Before(before):
+		case !free && j.Drive == drive.serial,
+			free && state == Queued && drive.mayRun(j),
+			tape != "" && slices.Contains(presentTapes(j), tape),
+			free && blank && Access(j.Access) != ReadTape && drive.mayRun(j):
+			return j.ID
+		}
+	}
+	return 0
+}
+
 // restFor returns how long everybody can rest who has found nothing to do. While a job is in
 // the queue or waits, something may happen outside that no event tells.
 func restFor(jobs []*gen.Job) time.Duration {

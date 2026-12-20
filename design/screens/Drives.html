@@ -75,7 +75,13 @@ select{height:40px;padding:0 10px;border-radius:8px;border:1px solid #2E3542;bac
 <tr><th scope="row" style="padding: 9px 12px; text-align: left; font-weight: 600; white-space: nowrap">LTO-8 and newer</th><td style="padding: 9px 12px"><span style="color: #8D96A3">–</span></td><td style="padding: 9px 12px"><span style="color: #8D96A3">–</span></td></tr>
 </tbody></table>
 <p style="margin: 0; padding: 10px 16px 14px; color: #9AA3AF; font-size: 12px">LTO-8 drives read only LTO-7 and LTO-8. Before you ever move past LTO-7, your LTO-5 tapes need to be copied.</p>
-</section><section style="flex: 1 1 360px; min-width: 0; padding: 16px 18px; border-radius: 14px; border: 1px solid #262C36; background: #161A21; display: flex; flex-direction: column; gap: 10px">
+</section><div style="flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 18px"><section style="padding: 16px 18px; border-radius: 14px; border: 1px solid #262C36; background: #161A21; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">When no job needs the tape</h2>
+<label style="display: flex; align-items: flex-start; gap: 10px"><input type="checkbox" checked style="margin-top: 3px"><span><span style="font-weight: 600">Eject it by itself</span><br><span style="color: #9AA3AF; font-size: 13px">Otherwise a tape stays in the drive until you eject it.</span></span></label>
+<label style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px">After <input value="30" inputmode="numeric" style="width: 70px; height: 36px; box-sizing: border-box; padding: 0 8px; border-radius: 8px; border: 1px solid #2E3542; background: #0F1218; color: #E7EAEE; font-family: 'JetBrains Mono', monospace; font-size: 13px"> <span style="color: #9AA3AF">minutes without a job</span></label>
+<p style="margin: 0; color: #9AA3AF; font-size: 12px">The time begins anew with each tape and after each job. A tape stays in for a job that waits or begins within a day. You are told which tape is out.</p>
+<div><button type="button" style="height: 40px; padding: 0 18px; border-radius: 8px; border: 0; background: #F5A54A; color: #1A1205; font: inherit; font-weight: 600; cursor: pointer">Save</button></div>
+</section><section style="padding: 16px 18px; border-radius: 14px; border: 1px solid #262C36; background: #161A21; display: flex; flex-direction: column; gap: 10px">
 <h2 style="margin: 0; font-size: 16px; font-weight: 600">New drives without a restart</h2>
 <p style="margin: 0; color: #AEB6C2; font-size: 13px">With a single <span style="font-family: 'JetBrains Mono', monospace">/dev/nst0</span> line in compose.yml the container sees only that drive. Pass the tape device class instead and tapeshelf notices a new or swapped drive by itself.</p>
 <pre style="margin: 0; padding: 12px; border-radius: 8px; background: #0B0D11; border: 1px solid #222832; font-family: 'JetBrains Mono', monospace; font-size: 12px; line-height: 1.55; color: #C9CFD8; white-space: pre; overflow-x: auto">    volumes:
@@ -84,7 +90,7 @@ select{height:40px;padding:0 10px;border-radius:8px;border:1px solid #2E3542;bac
       - "c 9:* rmw"     # st / nst tape devices
       - "c 21:* rmw"    # sg, for drive logs</pre>
 <p style="margin: 0; color: #9AA3AF; font-size: 12px">Drives are matched by serial number, so <span style="font-family: 'JetBrains Mono', monospace">nst0</span> and <span style="font-family: 'JetBrains Mono', monospace">nst1</span> swapping after a reboot changes nothing.</p>
-</section></div>
+</section></div></div>
 
 </main>
 </div>

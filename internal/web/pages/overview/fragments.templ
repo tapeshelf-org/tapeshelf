@@ -2,6 +2,7 @@ package overview
 
 import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/jobs"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
@@ -205,6 +206,7 @@ templ inDrive(d DriveVM) {
 			{ d.Job }
 		}
 	</p>
+	@jobs.Leaves(d.Leaves)
 }
 
 // Next is what somebody has to do, the most urgent first.

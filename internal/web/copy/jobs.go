@@ -283,6 +283,15 @@ const (
 	JobDriveGone     = "Not connected"
 )
 
+// What becomes of the tape in a drive if tapeshelf ejects tapes by itself.
+const (
+	DriveKept  = "Stays in until you eject it."
+	DriveStuck = "No job needs this tape, but the drive did not give it out. Eject it yourself."
+)
+
+// DriveLeaves has a time such as "at 21:54" or "on Dec 19, 02:10".
+func DriveLeaves(at string) string { return "Comes out " + at + ", because no job needs it." }
+
 // A drive that measures a new LTO-9 tape before its first use. Nobody knows how far it is.
 const DriveCalibrating = "Calibrating a new tape"
 
@@ -383,6 +392,8 @@ func JobsNotifyEvent(event string) string {
 		return "checks and copies that are due"
 	case "exporter_failed":
 		return "exporters that have failed"
+	case "tape_ejected":
+		return "tapes that came out"
 	case "weekly_summary":
 		return "weekly summary"
 	}

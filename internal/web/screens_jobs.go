@@ -26,6 +26,7 @@ func jobScreens(s *site) {
 		s.mux.HandleFunc("POST /jobs/{id}/skip", access.Queue, job.Skip)
 		s.mux.HandleFunc("POST /jobs/{id}/snooze", access.Queue, job.Snooze)
 		s.mux.HandleFunc("POST /drives/{id}/eject", access.Queue, job.Eject)
+		s.mux.HandleFunc("POST /drives/{id}/keep", access.Queue, job.Keep)
 		s.mux.HandleFunc("POST /drives/{id}/clean", access.Queue, job.Clean)
 
 		s.mux.HandleFunc("POST /tapes/{id}/check", access.Queue, job.Check)

@@ -74,7 +74,7 @@ func (a *App) Messages(ctx context.Context) ([]app.Messages, error) {
 	if err != nil {
 		return nil, err
 	}
-	return app.MessagesOf(s.Notify, func(c notify.Channel) bool {
+	return app.MessagesOf(s, func(c notify.Channel) bool {
 		return c == notify.Ntfy && s.Notify.NtfyURL.Value != "" || c == notify.Email && s.Notify.SMTPURL.Value != "" && s.Notify.MailTo.Value != ""
 	}), nil
 }
