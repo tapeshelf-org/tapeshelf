@@ -81,6 +81,9 @@ func FilesMoreAttributes(n string) string     { return n + " more, too large to 
 func FilesQueuedFor(tape string) string       { return "queued for " + tape }
 func FilesWriting(tape string) string         { return "being written to " + tape }
 func FilesNew(n string) string                { return n + " new" }
+func FilesMovedAway(files string) string      { return files + " moved" }
+func FilesLostOf(files string) string         { return files + " lost" }
+func FilesMovedSuchAs(path string) string     { return "moved, the first file to " + path }
 func FilesDeleted(files string) string        { return files + " deleted from NAS" }
 func FilesOn(tapes string) string             { return "on " + tapes }
 func FilesOnTapes(n, tapes string) string {

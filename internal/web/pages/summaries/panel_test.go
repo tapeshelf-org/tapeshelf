@@ -126,6 +126,7 @@ func TestPanelInOtherStates(t *testing.T) {
 		"kept for later":            {inside(func(f *collection.FolderEntry) { f.Files, f.LaterFiles = 2, 2 }), "kept for later, so no tape has it", ">Restore<"},
 		"under another path":        {inside(func(f *collection.FolderEntry) { f.Files = 2 }), "they were written under another path", ">Restore<"},
 		"never on a tape, and gone": {inside(func(f *collection.FolderEntry) { f.Files, f.Gone = 0, 2 }), "It cannot be restored, because no tape that can be read has it.", ">Restore<"},
+		"a folder that was moved":   {inside(func(f *collection.FolderEntry) { f.Files, f.Gone, f.Moved = 0, 2, 2 }), "moved on the NAS", "deleted from NAS"},
 		"being written": {inside(func(f *collection.FolderEntry) {
 			f.Files, f.WaitingFiles, f.Writer = 2, 2, &collection.Writer{Tape: "T011", Begun: true}
 		}), "being written to T011", ">Restore<"},

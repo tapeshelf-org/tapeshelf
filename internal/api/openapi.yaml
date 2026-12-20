@@ -5446,7 +5446,8 @@ components:
         `later_files` says how many. `queued`: the same, and a job is going to write the item.
         Folders that only contain items are never `queued`. `later`: no tape has some of the files, and all of those
         are kept for later. `on_tape`: tapes have everything that is on the NAS. `gone`: none
-        of its files is on the NAS any more; each file says whether a tape has it.
+        of its files is at its path on the NAS any more. `moved_files` of a folder says how many
+        of them are only somewhere else, and each file says where it is now and whether a tape has it.
     EntryFiles:
       type: object
       description: An entry of a summary, and where its files are.
@@ -5561,7 +5562,7 @@ components:
     FolderNode:
       type: object
       description: A folder in the catalog. Its numbers count everything in it and in all folders below.
-      required: [name, path, item_id, has_folders, status, files, size_bytes, waiting_files, waiting_bytes, later_files, later_bytes, gone_files, on_tapes]
+      required: [name, path, item_id, has_folders, status, files, size_bytes, waiting_files, waiting_bytes, later_files, later_bytes, gone_files, moved_files, on_tapes]
       properties:
         name: { type: string, examples: [psx] }
         path: { type: string, examples: [/storage/games/retro/psx] }
@@ -5575,6 +5576,7 @@ components:
         later_files: { type: integer, format: int64, description: "Of `files`, the ones that no tape has and that are kept for later." }
         later_bytes: { type: integer, format: int64 }
         gone_files: { type: integer, format: int64, description: "Not at their path on the NAS any more, and not in `files`." }
+        moved_files: { type: integer, format: int64, description: "Of `gone_files`, the ones that were moved and are not lost. If it is the same number, everything that was in the folder is somewhere else." }
         on_tapes: { type: array, items: { $ref: "#/components/schemas/TapeShare" } }
     FolderEntry:
       type: object

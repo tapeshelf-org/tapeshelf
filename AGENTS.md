@@ -673,6 +673,7 @@ Rules:
 - Never edit, rename or delete a migration that is on `main`; add another one. `store.Open` refuses a database whose applied migration has changed. In your own branch you may do all three; delete your development database afterwards.
 - All missing migrations run in one transaction, and a failure undoes all of them. So a migration must not contain `COMMIT`, `ROLLBACK`, `VACUUM` or `PRAGMA foreign_keys`.
 - Foreign keys are not enforced while migrations run, and are checked at the end. To change a table in a way that `ALTER TABLE` cannot, create a new table, copy the rows with named columns, drop the old table and rename the new one.
+- In a trigger, write `ON CONFLICT DO NOTHING` or `DO UPDATE` behind the statement, never `OR IGNORE` or `OR REPLACE`. A trigger takes over how the statement that started it treats a conflict, and an upsert aborts, so `OR IGNORE` does nothing below one. For the same reason, a query with `OR …` may not write to a table that has triggers. `TestTriggersKeepTheirConflicts` checks both.
 - There are no down migrations. An older binary refuses a newer database; going back means restoring a backup.
 
 ### Add a query
@@ -701,7 +702,7 @@ The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_
 | `first_order` | a collection in the order that the user has chosen for the first archive |
 | `scanned_mounts` | what was mounted at a path when its files were last seen |
 | `folder_stats` | the totals of a folder near the top of the storage folder, in a collection or not |
-| `dirs` | a directory. Each collection has its own tree, whose root stands for the storage directory |
+| `dirs` | a directory. Each collection has its own tree, whose root stands for the storage directory. `moved_files` are those of `gone_files` that are only somewhere else and not lost; the trigger `count_moved_files_of` counts them |
 | `items` | what stays together on one tape: a directory or a single file |
 | `files` | a path, with its current version |
 | `past_versions` | an earlier version that a tape has |
@@ -737,7 +738,7 @@ The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_
 - **A row in `tape_files` needs a tape that is open and has the same collection.** Triggers refuse anything else. In tests, `catalogtest.Tape` adds such a tape.
 - **Status is derived, not stored.** `catalog.Facts.TapeStatus`, `catalog.Copies`, `Totals.Status` and `catalog.Filter` in `status.go` are pure functions, and nothing else decides what a status means. Only `contents.archived` is stored, because lists filter by it.
 - **`tape_files.readable` says whether a copy counts.** It is 0 until the copy was read back, and again while the tape is lost or replaced (`Tx.SetReadable`, which only `internal/library` calls). Nothing is deleted for a lost tape.
-- **Totals are stored and cannot drift.** Triggers write every difference to `total_changes` or `moved_tape_changes`, and `store.WriteTx` adds it to all directories above before it commits. Never write to a total yourself.
+- **Totals are stored and cannot drift.** Triggers write every difference to `total_changes` or `moved_tape_changes`, and `store.WriteTx` adds it to all directories above before it commits. Never write to a total yourself. Random steps in `internal/catalog` compare the totals, and the page Photos, with what the files say. After a change of a trigger, try more orders and more steps than `make test` does: `go test ./internal/catalog -run NeverDrift -args -seeds 20 -steps 400`, which takes a few minutes.
 - **What waits is defined once: the generated column `items.state`.** 0 waits for a tape, 1 is kept for later, 2 is completely on tape, 3 has no file on the NAS. The counters (`waiting_*` and `later_*` of items and directories), the plan, the lists and the changes all follow from it, and `TestEverythingAgreesOnWhatWaits` compares them. "Unsaved" is something else: what no tape has, whatever was chosen. For one file, `catalog.Facts.TapeStatus` is the only place that says `waiting` or `later`.
 - **Only `catalog.Tx.Choose` changes the choice of items that exist.** It takes a whole folder in a few statements, because a trigger would have to add up the totals for each item. `catalog.Tx.IfChosen` says what it would give in a transaction that only reads. Measured with `make test-scale`: 3 to 5 seconds for a million items, in which nobody else can write, and a few milliseconds to foretell it and to read a page of `catalog.Tx.ItemsIn`. A filter by name goes through all items below, about a second for a million.
 - **Photo details belong to a content**, in `photo_details`. Only Photos collections have them: `collection.change` deletes them when the kind changes, and the positions when `save_gps` is switched off. `Store.CopyTo` leaves positions out of the copy for a tape.

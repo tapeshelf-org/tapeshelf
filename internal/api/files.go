@@ -69,6 +69,7 @@ type FolderNode struct {
 	LaterFiles   int64                `json:"later_files"`
 	LaterBytes   int64                `json:"later_bytes"`
 	GoneFiles    int64                `json:"gone_files"`
+	MovedFiles   int64                `json:"moved_files"`
 	OnTapes      []TapeShare          `json:"on_tapes"`
 }
 
@@ -165,7 +166,7 @@ func toFolderEntry(e collection.Entry) (result FolderEntry) {
 	if f := e.Folder; f != nil {
 		result.Folder = &FolderNode{
 			Name: f.Name, Path: f.Path, ItemID: orNull(f.Item), HasFolders: f.HasFolders, Status: f.Status(), Files: f.Files, SizeBytes: f.Bytes,
-			WaitingFiles: f.WaitingFiles, WaitingBytes: f.WaitingBytes, LaterFiles: f.LaterFiles, LaterBytes: f.LaterBytes, GoneFiles: f.Gone, OnTapes: each(f.Tapes, toTapeShare),
+			WaitingFiles: f.WaitingFiles, WaitingBytes: f.WaitingBytes, LaterFiles: f.LaterFiles, LaterBytes: f.LaterBytes, GoneFiles: f.Gone, MovedFiles: f.Moved, OnTapes: each(f.Tapes, toTapeShare),
 		}
 	}
 	return result

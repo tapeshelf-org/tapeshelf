@@ -109,6 +109,14 @@ type CountMovedAt struct {
 	Sign      int64
 }
 
+type CountMovedFile struct {
+	FileID    int64
+	DirID     int64
+	ContentID int64
+	Nas       int64
+	Sign      int64
+}
+
 type CurrentSummary struct {
 	ID            int64
 	CollectionID  int64
@@ -147,6 +155,7 @@ type Dir struct {
 	Items        int64
 	WaitingItems int64
 	LaterItems   int64
+	MovedFiles   int64
 }
 
 type DirMovedTape struct {
@@ -895,6 +904,7 @@ type TotalChange struct {
 	Items        int64
 	WaitingItems int64
 	LaterItems   int64
+	MovedFiles   int64
 }
 
 type Trip struct {

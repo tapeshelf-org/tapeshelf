@@ -141,6 +141,70 @@ func TestEntriesOfAPathThatWasLeftEarly(t *testing.T) {
 	l.wantEntries("later", "late/x=3(kept) late/x/a=4(kept)")
 }
 
+// A folder that was renamed before a tape had anything of it is not lost, as long as its files are
+// somewhere. The random steps compare the numbers with the files.
+func TestAFolderSaysWhatWasMoved(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t)
+	want := func(when, path string, moved, gone int64, to string) {
+		t.Helper()
+		l.checkTotals(true)
+		folder, err := l.Folder(t.Context(), l.collection, path)
+		l.must(err)
+		if folder.Moved != moved || folder.Gone != gone {
+			t.Errorf("%s: %d files of %s were moved and %d are gone, want %d and %d", when, folder.Moved, path, folder.Gone, moved, gone)
+		}
+		l.must(l.store.ReadTx(t.Context(), func(q *gen.Queries) error {
+			got, err := catalog.In(t.Context(), q).WentTo(folder)
+			if got != to {
+				t.Errorf("%s: %s went to %q, want %q", when, path, got, to)
+			}
+			return err
+		}))
+	}
+	move := func(from, to, text string) {
+		t.Helper()
+		l.nextScan()
+		f := found(to, text, 0)
+		f.MovedFrom = l.at(from).ID
+		l.record(f)
+	}
+	l.record(found("old/in/a", "a", 0), found("old/in/b", "b", 0))
+	want("at first", "old", 0, 0, "")
+	move("old/in/a", "new/in/a", "a")
+	want("a part was moved", "old", 1, 1, "")
+	move("old/in/b", "new/in/b", "b")
+	want("all of it was moved", "old", 2, 2, "new/in/a")
+	move("new/in/a", "third/a", "a")
+	want("it was moved again", "old", 2, 2, "third/a")
+	want("it was moved again", "new", 1, 1, "")
+	l.gone(l.at("third/a").ID)
+	want("one is nowhere any more", "old", 1, 2, "")
+	l.record(found("else/copy", "a", 0))
+	want("the content comes back at another path", "old", 2, 2, "third/a")
+	l.archive(1, "else/copy", "a")
+	l.gone(l.at("else/copy").ID)
+	want("only a tape has it", "old", 2, 2, "third/a")
+	l.setReadable(1, false)
+	want("the tape is lost", "old", 1, 2, "")
+	l.record(found("old/in/b", "b", 0))
+	want("one is back", "old", 0, 1, "")
+}
+
+// A tape has the first version of changed/a only under the path of another file. When the file is
+// empty now and is written, the folder must not count the first version once more.
+func TestAnEmptyFileCountsNothingTwice(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t)
+	l.record(found("other/a", "old", 0), found("changed/a", "old", 0))
+	l.archive(1, "other/a", "old")
+	l.record(found("changed/a", "", 1), found("other/b", "", 0))
+	id := l.write(2, "changed/a", "")
+	l.checkTotals(true)
+	l.must(l.Forget(t.Context(), []int64{id}))
+	l.checkTotals(true)
+}
+
 // Whatever happens to files: what a tape has can come back from at least one path, and the queries
 // agree with NeverHere.
 func TestNothingOnATapeIsHidden(t *testing.T) {

@@ -131,6 +131,39 @@ func (t Tx) ListedFolder(collection int64, path string) (ListedFolder, error) {
 	return listed[0], nil
 }
 
+// mostMoves is how often a file can have been moved before nobody follows it any more.
+const mostMoves = 20
+
+// WentTo returns the path to which the first file of a folder was moved, and "" for a folder that is
+// not MovedAway. It reads one row for each folder on the way to this file, however many there are.
+func (t Tx) WentTo(folder Folder) (string, error) {
+	if !folder.MovedAway() {
+		return "", nil
+	}
+	// Every file in it was moved, so the first one that is looked at will do.
+	file, err := t.q.FirstMovedFile(t.ctx, folder.ID)
+	for dir := folder.ID; errors.Is(err, sql.ErrNoRows); file, err = t.q.FirstMovedFile(t.ctx, dir) {
+		if dir, err = t.q.FirstDirWithMoved(t.ctx, &dir); err != nil {
+			return "", ignoreMissing(err)
+		}
+	}
+	if err != nil {
+		return "", err
+	}
+	for range mostMoves {
+		if file.Nas != 2 || file.MovedTo == nil {
+			break
+		}
+		next, err := t.q.GetFile(t.ctx, *file.MovedTo)
+		if err != nil {
+			return "", err
+		}
+		file = next.File
+	}
+	paths, err := t.Paths([]int64{file.ID})
+	return paths[file.ID], err
+}
+
 // folders adds the folders. It returns false if it had to stop before the last one.
 func (l *lister) folders(at *afterListed, limit int) (bool, error) {
 	for !at.Files {

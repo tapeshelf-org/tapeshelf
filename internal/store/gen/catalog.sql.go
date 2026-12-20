@@ -635,7 +635,7 @@ func (q *Queries) FindContent(ctx context.Context, arg FindContentParams) (Conte
 }
 
 const findDir = `-- name: FindDir :one
-SELECT id, parent_id, collection_id, name, files, bytes, waiting_files, waiting_bytes, gone_files, later_files, later_bytes, items, waiting_items, later_items FROM dirs WHERE parent_id = ? AND name = ?
+SELECT id, parent_id, collection_id, name, files, bytes, waiting_files, waiting_bytes, gone_files, later_files, later_bytes, items, waiting_items, later_items, moved_files FROM dirs WHERE parent_id = ? AND name = ?
 `
 
 type FindDirParams struct {
@@ -661,6 +661,7 @@ func (q *Queries) FindDir(ctx context.Context, arg FindDirParams) (Dir, error) {
 		&i.Items,
 		&i.WaitingItems,
 		&i.LaterItems,
+		&i.MovedFiles,
 	)
 	return i, err
 }
@@ -840,7 +841,7 @@ func (q *Queries) GetCatalogTotals(ctx context.Context) (GetCatalogTotalsRow, er
 }
 
 const getCollectionTotals = `-- name: GetCollectionTotals :one
-SELECT d.id, d.parent_id, d.collection_id, d.name, d.files, d.bytes, d.waiting_files, d.waiting_bytes, d.gone_files, d.later_files, d.later_bytes, d.items, d.waiting_items, d.later_items, c.on_tape_bytes
+SELECT d.id, d.parent_id, d.collection_id, d.name, d.files, d.bytes, d.waiting_files, d.waiting_bytes, d.gone_files, d.later_files, d.later_bytes, d.items, d.waiting_items, d.later_items, d.moved_files, c.on_tape_bytes
 FROM collections c JOIN dirs d ON d.collection_id = c.id AND d.parent_id IS NULL
 WHERE c.id = ?
 `
@@ -868,13 +869,14 @@ func (q *Queries) GetCollectionTotals(ctx context.Context, id int64) (GetCollect
 		&i.Dir.Items,
 		&i.Dir.WaitingItems,
 		&i.Dir.LaterItems,
+		&i.Dir.MovedFiles,
 		&i.OnTapeBytes,
 	)
 	return i, err
 }
 
 const getDir = `-- name: GetDir :one
-SELECT id, parent_id, collection_id, name, files, bytes, waiting_files, waiting_bytes, gone_files, later_files, later_bytes, items, waiting_items, later_items FROM dirs WHERE id = ?
+SELECT id, parent_id, collection_id, name, files, bytes, waiting_files, waiting_bytes, gone_files, later_files, later_bytes, items, waiting_items, later_items, moved_files FROM dirs WHERE id = ?
 `
 
 func (q *Queries) GetDir(ctx context.Context, id int64) (Dir, error) {
@@ -895,6 +897,7 @@ func (q *Queries) GetDir(ctx context.Context, id int64) (Dir, error) {
 		&i.Items,
 		&i.WaitingItems,
 		&i.LaterItems,
+		&i.MovedFiles,
 	)
 	return i, err
 }
@@ -981,7 +984,7 @@ func (q *Queries) GetNewestPastVersion(ctx context.Context, fileID int64) (PastV
 }
 
 const getRootDir = `-- name: GetRootDir :one
-SELECT id, parent_id, collection_id, name, files, bytes, waiting_files, waiting_bytes, gone_files, later_files, later_bytes, items, waiting_items, later_items FROM dirs WHERE collection_id = ? AND parent_id IS NULL
+SELECT id, parent_id, collection_id, name, files, bytes, waiting_files, waiting_bytes, gone_files, later_files, later_bytes, items, waiting_items, later_items, moved_files FROM dirs WHERE collection_id = ? AND parent_id IS NULL
 `
 
 func (q *Queries) GetRootDir(ctx context.Context, collectionID int64) (Dir, error) {
@@ -1002,6 +1005,7 @@ func (q *Queries) GetRootDir(ctx context.Context, collectionID int64) (Dir, erro
 		&i.Items,
 		&i.WaitingItems,
 		&i.LaterItems,
+		&i.MovedFiles,
 	)
 	return i, err
 }
@@ -1164,7 +1168,7 @@ func (q *Queries) ListChangedSinceWritten(ctx context.Context, dirs []int64) ([]
 }
 
 const listCollections = `-- name: ListCollections :many
-SELECT collections.id, collections.slug, collections.name, collections.kind, collections.state, collections.label_name, collections.copies, collections.version, collections.created_at, collections.items, collections.on_tape_bytes, collections.settings, collections.color, collections.items_behind, collections.start_on, d.id, d.parent_id, d.collection_id, d.name, d.files, d.bytes, d.waiting_files, d.waiting_bytes, d.gone_files, d.later_files, d.later_bytes, d.items, d.waiting_items, d.later_items
+SELECT collections.id, collections.slug, collections.name, collections.kind, collections.state, collections.label_name, collections.copies, collections.version, collections.created_at, collections.items, collections.on_tape_bytes, collections.settings, collections.color, collections.items_behind, collections.start_on, d.id, d.parent_id, d.collection_id, d.name, d.files, d.bytes, d.waiting_files, d.waiting_bytes, d.gone_files, d.later_files, d.later_bytes, d.items, d.waiting_items, d.later_items, d.moved_files
 FROM collections CROSS JOIN dirs d ON d.collection_id = collections.id AND d.parent_id IS NULL
 ORDER BY collections.id
 `
@@ -1214,6 +1218,7 @@ func (q *Queries) ListCollections(ctx context.Context) ([]ListCollectionsRow, er
 			&i.Dir.Items,
 			&i.Dir.WaitingItems,
 			&i.Dir.LaterItems,
+			&i.Dir.MovedFiles,
 		); err != nil {
 			return nil, err
 		}
@@ -1488,7 +1493,7 @@ func (q *Queries) ListDirectLocations(ctx context.Context, arg ListDirectLocatio
 }
 
 const listDirs = `-- name: ListDirs :many
-SELECT id, parent_id, collection_id, name, files, bytes, waiting_files, waiting_bytes, gone_files, later_files, later_bytes, items, waiting_items, later_items FROM dirs WHERE parent_id = ?1 AND name > ?2 ORDER BY name LIMIT ?3
+SELECT id, parent_id, collection_id, name, files, bytes, waiting_files, waiting_bytes, gone_files, later_files, later_bytes, items, waiting_items, later_items, moved_files FROM dirs WHERE parent_id = ?1 AND name > ?2 ORDER BY name LIMIT ?3
 `
 
 type ListDirsParams struct {
@@ -1521,6 +1526,7 @@ func (q *Queries) ListDirs(ctx context.Context, arg ListDirsParams) ([]Dir, erro
 			&i.Items,
 			&i.WaitingItems,
 			&i.LaterItems,
+			&i.MovedFiles,
 		); err != nil {
 			return nil, err
 		}
@@ -1536,7 +1542,7 @@ func (q *Queries) ListDirs(ctx context.Context, arg ListDirsParams) ([]Dir, erro
 }
 
 const listDirsAboveItems = `-- name: ListDirsAboveItems :many
-SELECT id, parent_id, collection_id, name, files, bytes, waiting_files, waiting_bytes, gone_files, later_files, later_bytes, items, waiting_items, later_items FROM dirs d WHERE d.parent_id = ?1 AND d.name > ?2
+SELECT id, parent_id, collection_id, name, files, bytes, waiting_files, waiting_bytes, gone_files, later_files, later_bytes, items, waiting_items, later_items, moved_files FROM dirs d WHERE d.parent_id = ?1 AND d.name > ?2
     AND d.items > (SELECT count(*) FROM items i WHERE i.dir_id = d.id AND i.name = '' AND i.state <> 3)
     AND (CAST(?3 AS INTEGER) = 1 AND d.waiting_items > 0 OR CAST(?4 AS INTEGER) = 1 AND d.later_items > 0
         OR CAST(?5 AS INTEGER) = 1 AND d.items > d.waiting_items + d.later_items)
@@ -1584,6 +1590,7 @@ func (q *Queries) ListDirsAboveItems(ctx context.Context, arg ListDirsAboveItems
 			&i.Items,
 			&i.WaitingItems,
 			&i.LaterItems,
+			&i.MovedFiles,
 		); err != nil {
 			return nil, err
 		}
@@ -1936,7 +1943,13 @@ const listFilesWithContent = `-- name: ListFilesWithContent :many
 SELECT f.id, f.dir_id, f.name, f.item_id, f.nas, f.n, f.size, f.mtime, f.content_id, f.moved_to, f.scan_id, f.owner_id, f.attributes_id, d.collection_id FROM files f JOIN dirs d ON d.id = f.dir_id
 WHERE f.id IN (
     SELECT found.id FROM (
-        SELECT a.id FROM files a WHERE a.content_id = ?2 AND a.id > ?3
+        SELECT a.id FROM files a WHERE a.content_id = ?2 AND a.nas = 0 AND a.id > ?3
+        UNION
+        SELECT a.id FROM files a WHERE a.content_id = ?2 AND a.nas = 1 AND a.id > ?3
+        UNION
+        SELECT a.id FROM files a WHERE a.content_id = ?2 AND a.nas = 2 AND a.id > ?3
+        UNION
+        SELECT a.id FROM files a WHERE a.content_id = ?2 AND a.nas = 3 AND a.id > ?3
         UNION
         SELECT v.file_id FROM past_versions v WHERE v.content_id = ?2 AND v.file_id > ?3
         ORDER BY 1 LIMIT ?1) found)
@@ -1954,6 +1967,7 @@ type ListFilesWithContentRow struct {
 	CollectionID int64
 }
 
+// Each status by itself is in the order of the index, so a page reads nothing but its files.
 func (q *Queries) ListFilesWithContent(ctx context.Context, arg ListFilesWithContentParams) ([]ListFilesWithContentRow, error) {
 	rows, err := q.db.QueryContext(ctx, listFilesWithContent, arg.Count, arg.Content, arg.After)
 	if err != nil {

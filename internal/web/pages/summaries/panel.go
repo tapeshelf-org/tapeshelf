@@ -433,6 +433,8 @@ func onNAS(e app.EntryFiles, held []collection.Held) (string, ui.Tone) {
 	switch {
 	case e.Files.File == nil && e.Files.Folder == nil:
 		return "", ""
+	case e.Files.Folder != nil && e.Files.Folder.MovedAway():
+		return copy.FilesMoved, ""
 	case !e.OnNAS():
 		return copy.FilesGone, ui.Bad
 	case len(held) == 0 && waiting(e) > 0:

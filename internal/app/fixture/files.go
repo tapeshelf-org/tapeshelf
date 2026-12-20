@@ -359,6 +359,7 @@ func (a *App) folder(f found) collection.FolderEntry {
 	entry := collection.FolderEntry{Path: f.path, Tapes: a.home.tapesWith(f.node.facts)}
 	entry.ID, entry.Folder.Path, entry.Name = f.before, strings.TrimPrefix(f.path, storageDir+"/"), f.node.name
 	entry.Totals, entry.ItemCounts = f.node.totals()
+	entry.Moved = f.node.moved
 	if f.node.item {
 		entry.ListedFolder.Item = f.item
 		if entry.WaitingFiles > 0 {

@@ -159,7 +159,7 @@ func TestCatalogQueryPlans(t *testing.T) {
 		"ListTapesOfDirs":         {"PRIMARY KEY (dir_id=?)"},
 		"ListPartsOfItems":        {"SEARCH i " + byID, "files_by_name (dir_id=? AND name=?)", "tape_files_by_content (content_id=?)"},
 		"FindContent":             {"contents_by_sha256 (sha256=? AND collection_id=?)"},
-		"ListContents":            {byID, "files_by_content (content_id=?)"},
+		"ListContents":            {byID, "files_by_content (content_id=? AND nas=?)"},
 		"ContentIsRecorded":       {"tape_files_by_content (content_id=?)", "pack_members_by_content (content_id=?)", "tape_files_by_pack (pack_id=?)"},
 		"DeleteUnusedContents":    {byID, "files_by_content", "past_versions_by_content", "tape_files_by_content", "pack_members_by_content"},
 		"GetFile":                 {"SEARCH f " + byID},
@@ -193,7 +193,7 @@ func TestCatalogQueryPlans(t *testing.T) {
 		"ListFolderStats":         {},
 		"ListFolderStatsIn":       {"PRIMARY KEY (parent=?)"},
 		"DeleteFolderStats":       {"PRIMARY KEY (parent=? AND name=?)"},
-		"ListFilesWithContent":    {"files_by_content (content_id=? AND rowid>?)", "past_versions_by_content (content_id=? AND file_id>?)"},
+		"ListFilesWithContent":    {"files_by_content (content_id=? AND nas=? AND rowid>?)", "past_versions_by_content (content_id=? AND file_id>?)"},
 		"ListPastVersions":        {"PRIMARY KEY (file_id=?)"},
 		"GetNewestPastVersion":    {"PRIMARY KEY (file_id=?)"},
 		"DeletePastVersion":       {"PRIMARY KEY (file_id=? AND n=?)"},
@@ -229,6 +229,8 @@ func TestCatalogQueryPlans(t *testing.T) {
 	maps.Copy(want, map[string][]string{
 		"ListFilesIn":           {"files_by_name (dir_id=? AND name>?)", "SEARCH d " + byID, "SEARCH c " + byID},
 		"NextDirWithGone":       {"dirs_by_name (parent_id=? AND name>?)"},
+		"FirstDirWithMoved":     {"dirs_by_name (parent_id=?)"},
+		"FirstMovedFile":        {"files_by_name (dir_id=?)"},
 		"ListTapesIn":           {"PRIMARY KEY (dir_id=?)"},
 		"ListMovedTapesIn":      {"PRIMARY KEY (dir_id=?)"},
 		"ListFilesThatAreItems": {"SEARCH i " + byID, "files_by_name (dir_id=? AND name=?)"},
@@ -299,7 +301,7 @@ func TestCatalogQueryPlans(t *testing.T) {
 	const listOf, ofPack = "PRIMARY KEY (tape_id=?)", "missing_files_by_file (tape_file=? AND tape_id=?)"
 	maps.Copy(want, map[string][]string{
 		"ListMissingFiles":           {"SEARCH u USING PRIMARY KEY (tape_id=? AND tape_file>?)", "SEARCH t " + byID, "PRIMARY KEY (pack_id=? AND offset=?)", "PRIMARY KEY (tape_file=? AND offset=?)"},
-		"ListFilesOnNASWithContents": {"files_by_content (content_id=?)"},
+		"ListFilesOnNASWithContents": {"files_by_content (content_id=? AND nas=?)"},
 		"SumMissingFiles":            {listOf, "SEARCH t " + byID, "PRIMARY KEY (pack_id=? AND offset=?)", "SEARCH c " + byID},
 		"CountMissingInPack":         {ofPack},
 		"SetMissingState":            {"PRIMARY KEY (tape_id=? AND tape_file=? AND offset=?)"},
@@ -476,6 +478,12 @@ func TestCatalogTriggerPlans(t *testing.T) {
 	_, body, _ = strings.Cut(body, " BEGIN\n")
 	if steps := plan(t, s, row.ReplaceAllString(body, "?")); !slices.ContainsFunc(steps, func(step string) bool { return strings.Contains(step, "files_by_content (content_id=?)") }) {
 		t.Errorf("contents_archived_gone does not use files_by_content:\n%s", strings.Join(steps, "\n"))
+	}
+	// Each change of a file looks whether a moved one has the content, also among many equal files.
+	_, body, _ = strings.Cut(triggers["count_moved_files_of"], " BEGIN\n")
+	body, _, _ = strings.Cut(body, ";\nEND")
+	if steps := plan(t, s, row.ReplaceAllString(body, "?")); !slices.ContainsFunc(steps, func(step string) bool { return strings.Contains(step, "files_by_content (content_id=? AND nas=?)") }) {
+		t.Errorf("count_moved_files_of does not use files_by_content with the status:\n%s", strings.Join(steps, "\n"))
 	}
 	for _, query := range totalsQueries {
 		if step := scan(plan(t, s, query)); step != "" {

@@ -2,6 +2,7 @@ package catalog_test
 
 import (
 	"errors"
+	"flag"
 	"fmt"
 	"math"
 	"math/rand/v2"
@@ -32,6 +33,9 @@ type library struct {
 	block      int64
 	// photos makes it a collection of photos, whose list the random steps check.
 	photos bool
+	// datedTwice is how often the random steps gave another date to a photo that a file has now
+	// and had before.
+	datedTwice int
 }
 
 // newLibrary returns a library in which the collection has the tapes 1 to 4.
@@ -889,15 +893,26 @@ func TestWhatDoesNotExist(t *testing.T) {
 // changes.
 func TestTotalsNeverDrift(t *testing.T) {
 	t.Parallel()
-	l := newLibrary(t)
-	l.randomSteps(60)
+	inAnyOrder(t, func(t *testing.T, steps int, seed uint64) { newLibrary(t).randomSteps(steps, seed) })
+}
+
+var (
+	randomSeeds = flag.Int("seeds", 1, "how many orders of random steps to try")
+	stepsOfSeed = flag.Int("steps", 60, "how many random steps each order has")
+)
+
+// inAnyOrder runs random steps in one order, or in as many as the flags say.
+func inAnyOrder(t *testing.T, run func(t *testing.T, steps int, seed uint64)) {
+	for seed := range uint64(*randomSeeds) {
+		t.Run(fmt.Sprintf("seed %d", seed), func(t *testing.T) { run(t, *stepsOfSeed, seed) })
+	}
 }
 
 // randomSteps does what scans, jobs and people do, in any order, and checks the
 // totals after each step. Without tapes, nothing is written.
-func (l *library) randomSteps(steps int) {
+func (l *library) randomSteps(steps int, seed uint64) {
 	t := l.t
-	r := rand.New(rand.NewPCG(3, 4))
+	r := rand.New(rand.NewPCG(3, seed))
 	ctx := t.Context()
 	var written []int64
 	var files []catalog.File
@@ -910,8 +925,17 @@ func (l *library) randomSteps(steps int) {
 		if l.photos {
 			path += []string{".jpg", ".MOV", ".xmp"}[r.IntN(3)]
 			if r.IntN(3) == 0 {
-				l.randomDetails(r)
+				l.randomDetails(r, files)
 			}
+		}
+		action := r.IntN(13)
+		if len(files) > 0 && r.IntN(4) == 0 { // a file changes, or somebody takes its change back
+			f := files[r.IntN(len(files))]
+			if changed := slices.DeleteFunc(slices.Clone(files), func(f catalog.File) bool { return len(f.Versions) < 2 }); len(changed) > 0 {
+				f = changed[r.IntN(len(changed))]
+				text = strings.Repeat("x", int(f.Versions[r.IntN(len(f.Versions))].Size))
+			}
+			path, action = f.Path, 0
 		}
 		f := found(path, text, r.IntN(3))
 		if r.IntN(3) == 0 {
@@ -920,7 +944,7 @@ func (l *library) randomSteps(steps int) {
 		if r.IntN(2) == 0 {
 			f.Item = []string{path, path[:3], path[:1]}[r.IntN(3)]
 		}
-		switch action := r.IntN(13); {
+		switch {
 		case action < 4 || len(files) == 0:
 			l.record(f)
 		case action == 4:
@@ -1000,8 +1024,8 @@ func (l *library) checkTotals(everything bool) []catalog.File {
 	var files []catalog.File
 	var folders []catalog.Folder
 	items := map[int64]catalog.Totals{}
-	var visit func(folder catalog.Folder) catalog.Totals
-	visit = func(folder catalog.Folder) (sum catalog.Totals) {
+	var visit func(folder catalog.Folder) (catalog.Totals, int64)
+	visit = func(folder catalog.Folder) (sum catalog.Totals, moved int64) {
 		for _, f := range l.files(folder.ID, 1000) {
 			files = append(files, f)
 			one := catalog.Totals{Files: 1, Bytes: f.Size}
@@ -1013,6 +1037,9 @@ func (l *library) checkTotals(everything bool) []catalog.File {
 				one.LaterFiles, one.LaterBytes = 1, f.Size
 			}
 			sum = plus(sum, one)
+			if f.NAS == catalog.Moved && f.TapeStatus(false) != catalog.Lost {
+				moved++
+			}
 			if f.Item != 0 {
 				items[f.Item] = plus(items[f.Item], one)
 			}
@@ -1020,15 +1047,19 @@ func (l *library) checkTotals(everything bool) []catalog.File {
 		for _, sub := range catalogtest.All(t, 1000, func(p paging.Request) (paging.Page[catalog.Folder], error) {
 			return l.Subfolders(ctx, folder.ID, p)
 		}) {
-			sum = plus(sum, visit(sub))
+			inside, movedInside := visit(sub)
+			sum, moved = plus(sum, inside), moved+movedInside
 		}
 		if folder.Totals != sum {
 			t.Errorf("folder %q has %+v, want %+v", folder.Path, folder.Totals, sum)
 		}
+		if folder.Moved != moved {
+			t.Errorf("folder %q says that %d files were moved and are not lost, want %d", folder.Path, folder.Moved, moved)
+		}
 		folders = append(folders, folder)
-		return sum
+		return sum, moved
 	}
-	sum := visit(root)
+	sum, _ := visit(root)
 
 	onTape := map[catalog.SHA256]int64{}
 	tapes := map[int64]map[int64]bool{} // the files on each

@@ -224,4 +224,46 @@ func TestRealCatalog(t *testing.T) {
 	has(routes.TapeFiles("T001"), copy.TapeFilesLost, "not: "+copy.TapeFilesRestore)
 	has(in("games/Other", routes.FilesView{File: ids["games/Other/gone.bin"]}), copy.FilesLost, copy.FilesCannot, "T001 "+copy.FilesUnreadable)
 	has(look(routes.RestoreView{Text: "gone", Files: []string{number(ids["games/Other/gone.bin"])}}), copy.RestoreLostTapes, "not: Tape needed")
+
+	// Folders that were renamed before anything was written, which no tape that counts has.
+	move := func(text, from, to string) {
+		t.Helper()
+		number, err := files.StartScan(ctx, catalogtest.Now)
+		must(err)
+		_, err = files.RecordScan(ctx, catalog.Batch{Scan: number, Collection: 1, Found: []catalog.Found{
+			{Path: to, Size: int64(len(text)), ModTime: catalogtest.Now, SHA256: catalogtest.Hash(text), MovedFrom: ids[from]},
+		}})
+		must(err)
+	}
+	status := func(folder string) string {
+		t.Helper()
+		_, row, _ := strings.Cut(get(in("games", routes.FilesView{})), "<code>"+folder+"/</code>")
+		row, _, _ = strings.Cut(row, "</tr>")
+		_, row, _ = strings.Cut(row, `<span class="pill`)
+		_, row, _ = strings.Cut(row, ">")
+		row, _, _ = strings.Cut(row, "</span>")
+		return strings.TrimSpace(row)
+	}
+	scan(map[string]string{"games/Early/in/a.iso": "a", "games/Early/in/b.iso": "bb", "games/Half/c.iso": "ccc", "games/Half/d.iso": "dddd", "games/Deleted/e.iso": "eeeee"})
+	move("a", "games/Early/in/a.iso", "games/Now/in/a.iso")
+	if got, want := status("Early"), copy.FilesWaits+" · 1 moved"; got != want {
+		t.Errorf("a folder that lost one file to another has the status %q, want %q", got, want)
+	}
+	move("bb", "games/Early/in/b.iso", "games/Now/in/b.iso")
+	move("ccc", "games/Half/c.iso", "games/Now/c.iso")
+	scan(nil, "games/Half/d.iso", "games/Deleted/e.iso")
+	for folder, want := range map[string]string{
+		"Early": copy.FilesMoved, "Half": "1 moved · 1 lost", "Deleted": copy.FilesLost, "Now": copy.FilesWaits,
+	} {
+		if got := status(folder); got != want {
+			t.Errorf("%s has the status %q, want %q", folder, got, want)
+		}
+	}
+	has(in("games/Early", routes.FilesView{}), copy.FilesMoved, copy.FilesMovedSuchAs(root+"/games/Now/in/a.iso"))
+	has(in("games/Half", routes.FilesView{}), "not: "+root+"/games/Now")
+	// Then they are deleted there, and are nowhere any more.
+	scan(nil, "games/Now/in/a.iso", "games/Now/in/b.iso")
+	if got := status("Early"); got != copy.FilesLost {
+		t.Errorf("after its files were deleted, the old name has the status %q", got)
+	}
 }

@@ -726,6 +726,7 @@ Three switches in the settings decide what else tapeshelf keeps about a file.
 
 - A folder with something that waits is "not on tape yet", also if other files in it are kept for later. It is "later" if everything in it that no tape has is kept for later. Both amounts are shown beside each other.
 - A file that is gone from the NAS and whose tapes are all lost, damaged, destroyed, replaced or retired is "lost". It stays in the catalog, with its versions and the tapes, because a lost tape can be found.
+- A folder that was renamed or moved stays in the list under its old name, as "moved on the NAS", whether something was written under that name or not. When it is opened, it names the new path of its first file. If only a part was moved, it says how many files that were, beside what was deleted or is lost. What was moved and is now neither on the NAS nor on a tape that counts is lost, so a folder of which nothing else is left says "lost".
 - The contents of a tape stay visible after it was lost or replaced. They are what was written to it, at the paths of that time.
 
 **Search** finds a file if every word is somewhere in its path: in its name or in a folder above, also in the middle of a name, in any order.
@@ -1017,6 +1018,7 @@ tapeshelf knows the names of files, but not what they are. A collection of the k
 | on no tape yet | that it is only on the NAS, and for which tape it is queued | no |
 | a folder that was moved and has only empty files | that its files are on tape, but were written under another path | no |
 | deleted from the NAS | "deleted from NAS", and that the entry stays because a tape has the files | yes, and it stands out |
+| a folder that was moved or renamed | "moved on the NAS" | if a tape has something of it |
 | a folder with parts on several tapes | each tape with the size of its part, and the order in which a restore asks for them | yes |
 
 - Of a folder, the sizes are an estimate, as on Find and restore. If the NAS has files in it that no tape has yet, the panel says how many.

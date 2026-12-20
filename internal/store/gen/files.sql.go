@@ -10,6 +10,42 @@ import (
 	"strings"
 )
 
+const firstDirWithMoved = `-- name: FirstDirWithMoved :one
+SELECT id FROM dirs WHERE parent_id = ?1 AND moved_files > 0 ORDER BY name LIMIT 1
+`
+
+func (q *Queries) FirstDirWithMoved(ctx context.Context, parent *int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, firstDirWithMoved, parent)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
+const firstMovedFile = `-- name: FirstMovedFile :one
+SELECT id, dir_id, name, item_id, nas, n, size, mtime, content_id, moved_to, scan_id, owner_id, attributes_id FROM files WHERE dir_id = ?1 AND nas = 2 ORDER BY name LIMIT 1
+`
+
+func (q *Queries) FirstMovedFile(ctx context.Context, dir int64) (File, error) {
+	row := q.db.QueryRowContext(ctx, firstMovedFile, dir)
+	var i File
+	err := row.Scan(
+		&i.ID,
+		&i.DirID,
+		&i.Name,
+		&i.ItemID,
+		&i.Nas,
+		&i.N,
+		&i.Size,
+		&i.Mtime,
+		&i.ContentID,
+		&i.MovedTo,
+		&i.ScanID,
+		&i.OwnerID,
+		&i.AttributesID,
+	)
+	return i, err
+}
+
 const listDirsWithDirs = `-- name: ListDirsWithDirs :many
 SELECT d.id FROM dirs d WHERE d.id IN (/*SLICE:dirs*/?) AND EXISTS (SELECT 1 FROM dirs c WHERE c.parent_id = d.id)
 `

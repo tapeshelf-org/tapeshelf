@@ -11,6 +11,12 @@ WHERE f.dir_id = @dir AND f.name > @after ORDER BY f.name LIMIT @count;
 -- name: NextDirWithGone :one
 SELECT id FROM dirs WHERE parent_id = @parent AND name > @after AND gone_files > 0 ORDER BY name LIMIT 1;
 
+-- name: FirstDirWithMoved :one
+SELECT id FROM dirs WHERE parent_id = @parent AND moved_files > 0 ORDER BY name LIMIT 1;
+
+-- name: FirstMovedFile :one
+SELECT * FROM files WHERE dir_id = @dir AND nas = 2 ORDER BY name LIMIT 1;
+
 -- name: ListTapesIn :many
 SELECT * FROM dir_tapes WHERE dir_id IN (sqlc.slice(dirs)) AND tape_id NOT IN (SELECT id FROM tapes WHERE moved_by IS NOT NULL);
 

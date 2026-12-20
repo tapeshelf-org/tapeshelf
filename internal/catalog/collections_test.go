@@ -114,7 +114,7 @@ func TestDeleteNeedsACollectionWithoutATape(t *testing.T) {
 func TestDeleteLeavesNothing(t *testing.T) {
 	t.Parallel()
 	l := newLibraryWithoutTapes(t)
-	l.randomSteps(40)
+	l.randomSteps(40, 4)
 	l.change(func(tx catalog.Tx) error {
 		_, err := tx.AddSource(l.collection, "games", true)
 		return errors.Join(err, tx.Delete(l.collection))

@@ -19,7 +19,8 @@ const (
 	Left NASStatus = "left"
 )
 
-// nasStatuses has the statuses by their number in the table files.
+// nasStatuses has the statuses by their number in the table files. The query ListFilesWithContent
+// names each number.
 var nasStatuses = []NASStatus{Present, Deleted, Moved, Left}
 
 // TapeStatus says how safe the current content of a file is.

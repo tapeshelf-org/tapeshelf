@@ -214,8 +214,8 @@ type Item struct {
 }
 type FolderNode struct { // a folder in the catalog, with everything below it
     Name, Path string; ItemID *int; HasFolders bool
-    Status string // "waiting": a file waits for a tape | "later": all that no tape has is kept for later | "on_tape" | "gone": none of its files is on the NAS any more
-    SizeBytes, Files, WaitingBytes, WaitingFiles, LaterBytes, LaterFiles, GoneFiles int64
+    Status string // "waiting": a file waits for a tape | "later": all that no tape has is kept for later | "on_tape" | "gone": none of its files is at its path on the NAS any more; MovedFiles of them are somewhere else
+    SizeBytes, Files, WaitingBytes, WaitingFiles, LaterBytes, LaterFiles, GoneFiles, MovedFiles int64
     OnTapes []TapeShare
 }
 type TapeShare struct { Tape string; CopyNumber int; Condition string; Files, SizeBytes int64 }
@@ -708,7 +708,7 @@ type ArchiveVolume struct {
 | GET `/search?q=&collection=&include_deleted=&cursor=` | catalog search | page of `File` | R | Restore · Search; Home · Find |
 
 - **What a list shows.** `path` is an absolute path, and without it the list is that of the storage folder. First come the folders, then the files, both by name in the order of the bytes. An item that is a folder is a folder with an `item_id`. Folders of which neither the NAS nor a tape has anything are left out. A folder that the collection never had is `not_found`.
-- **Counts** are files and not items, with everything below. `files` are on the NAS; `waiting_files` and `later_files` are two parts of them, and `gone_files` are not. If a folder has both parts, its `status` is `waiting`, because something is still to be written.
+- **Counts** are files and not items, with everything below. `files` are on the NAS; `waiting_files` and `later_files` are two parts of them, and `gone_files` are not. `moved_files` of a folder are the part of `gone_files` that was moved and is not lost: the content is at another path of the collection, or on a tape that counts. If both numbers are the same, the folder was moved or renamed as a whole, and `moved_to` of its files says where they are. If a folder has both parts, its `status` is `waiting`, because something is still to be written.
 - **`status`** of `GET /collections/{id}/files` is `not_on_tape`, `later`, `only_on_tape` or `deleted`; without it, the list has everything. `docs/product.md`, "Looking at the catalog", says what they mean. A folder is in the list if a file anywhere below it matches.
 - **`queued`** is a file that waits and that a job is going to write, and an item with such files, also where it is shown as a folder. Until the job begins to write, these are the items that it would take as things were when it was queued or when somebody last changed the choice. What a scan finds afterwards is `waiting`, although the job takes it too if there is room. A folder that only contains items is `waiting`.
 - **`on_tapes`** says what the tapes have of this path, with earlier versions and deleted files, also if it was not read back yet or the tape is lost. `condition` and `copy_number` are there for that reason. Files that a tape has under another path count too, because they were moved or have the same content as one that was written, so a folder that was renamed has its tapes under both names. The old name of a file that was moved before anything was written there has none, and empty files count only where they were written. `GET /tapes/{id}/files` is about what is on the tape, so it has only what was written under the path.

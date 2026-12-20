@@ -62,6 +62,9 @@ type FolderEntry struct {
 	Path   string // absolute
 	Tapes  []OnTapes
 	Writer *Writer // of the item that the folder is, if it is one
+	// WentTo is where the first of its files is now, if all of them were moved. It is absolute,
+	// and only Collections.Folder looks for it.
+	WentTo string
 }
 
 // Status returns the status of the folder.
@@ -258,7 +261,9 @@ func (v files) entries(list []catalog.Entry) ([]Entry, error) {
 	result := make([]Entry, len(list))
 	for i, e := range list {
 		if e.Folder != nil {
-			result[i].Folder = &FolderEntry{*e.Folder, v.absolute(e.Folder.Path), v.onTapes(e.Folder.Tapes), writers.of(e.Folder.Item, v.row(e.Folder.Collection).Slug)}
+			result[i].Folder = &FolderEntry{
+				ListedFolder: *e.Folder, Path: v.absolute(e.Folder.Path), Tapes: v.onTapes(e.Folder.Tapes), Writer: writers.of(e.Folder.Item, v.row(e.Folder.Collection).Slug),
+			}
 		} else {
 			result[i].File, shown = &shown[0], shown[1:]
 		}
@@ -329,7 +334,12 @@ func (v files) folder(row catalog.Collection, folder string) (FolderEntry, error
 	if err != nil {
 		return FolderEntry{}, err
 	}
-	return FolderEntry{listed, strings.TrimSuffix(v.absolute(folder), "/"), v.onTapes(listed.Tapes), writers.of(listed.Item, row.Slug)}, nil
+	entry := FolderEntry{ListedFolder: listed, Path: strings.TrimSuffix(v.absolute(folder), "/"), Tapes: v.onTapes(listed.Tapes), Writer: writers.of(listed.Item, row.Slug)}
+	to, err := v.tx.WentTo(listed.Folder)
+	if to != "" {
+		entry.WentTo = v.absolute(to)
+	}
+	return entry, err
 }
 
 // TapeFiles returns a page of what was written to a tape: what is directly in a folder,

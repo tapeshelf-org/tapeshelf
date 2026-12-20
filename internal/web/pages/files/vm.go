@@ -315,6 +315,9 @@ func newList(d listData, now time.Time) ListVM {
 		vm.Summary = countItems(d.folder.Items)
 	}
 	vm.Summary = join(vm.Summary, format.Bytes(d.folder.Bytes))
+	if d.folder.WentTo != "" {
+		vm.Summary = join(vm.Summary, copy.FilesMovedSuchAs(format.Path(d.folder.WentTo)))
+	}
 
 	v.Folder = d.shown
 	for _, e := range d.page.Items {
@@ -400,7 +403,7 @@ func newRow(e collection.Entry, v routes.FilesView, id string) RowVM {
 		row.OnTape = copy.FilesNone
 	}
 	row.Status, row.Tone = folderStatus(f)
-	if row.Status == copy.FilesGone && row.Tone == ui.Bad {
+	if f.Files == 0 && f.Moved < f.Gone && len(row.Tapes) > 0 && row.Tone == ui.Bad {
 		row.OnTape = copy.FilesOnlyCopy
 	}
 	return row
@@ -432,7 +435,8 @@ func onOneCopy(all []collection.OnTapes) (sum catalog.Amount) {
 	return sum
 }
 
-// folderStatus says what no tape has, and otherwise whether the NAS still has it.
+// folderStatus says what no tape has, and otherwise whether the NAS still has it. What was moved is
+// said apart from what was deleted, because it is not missing.
 func folderStatus(f collection.FolderEntry) (string, ui.Tone) {
 	counting, copies := 0, map[int]int{}
 	for _, t := range f.Tapes {
@@ -441,24 +445,41 @@ func folderStatus(f collection.FolderEntry) (string, ui.Tone) {
 			copies[t.Tape.Volume]++
 		}
 	}
+	moved := ""
+	if f.Moved > 0 {
+		moved = copy.FilesMovedAway(format.Count(f.Moved))
+	}
+	others := f.Gone - f.Moved
 	if f.Files == 0 && f.Gone > 0 {
 		switch {
+		case f.MovedAway():
+			return copy.FilesMoved, ui.Muted
+		case counting == 0 && moved != "":
+			return join(moved, copy.FilesLostOf(format.Count(others))), ui.Bad
 		case counting == 0:
 			return copy.FilesLost, ui.Bad
-		case slices.Min(slices.Collect(maps.Values(copies))) == 1:
-			return copy.FilesGone, ui.Bad
 		}
-		return copy.FilesGone, ui.Muted
+		status, tone := copy.FilesGone, ui.Muted
+		if slices.Min(slices.Collect(maps.Values(copies))) == 1 {
+			tone = ui.Bad
+		}
+		if moved != "" {
+			status = join(moved, copy.FilesDeleted(format.Count(others)))
+		}
+		return status, tone
 	}
 	switch {
 	case counting == 0 && f.WaitingFiles > 0:
-		return copy.FilesWaits, ui.Warn
+		return join(copy.FilesWaits, moved), ui.Warn
 	case counting == 0 && f.LaterFiles > 0:
-		return copy.FilesLater, ui.Muted
+		return join(copy.FilesLater, moved), ui.Muted
 	}
 	parts, tone := []string{copy.FilesOnNAS}, ui.Muted
-	if f.Gone > 0 {
-		parts = append(parts, copy.FilesDeleted(format.Count(f.Gone)))
+	if moved != "" {
+		parts = append(parts, moved)
+	}
+	if others > 0 {
+		parts = append(parts, copy.FilesDeleted(format.Count(others)))
 	}
 	if f.WaitingFiles > 0 {
 		parts, tone = append(parts, copy.FilesNew(format.Count(f.WaitingFiles))), ui.Info
@@ -843,7 +864,10 @@ func newTapeRow(e collection.OnTapeEntry, v routes.TapeFilesView, t library.Tape
 				row.Size, row.Note = format.Bytes(on.Bytes), countFiles(on.Files)
 			}
 		}
-		if f.Files == 0 && f.Gone > 0 {
+		switch {
+		case f.MovedAway():
+			row.Note = join(row.Note, copy.FilesMoved)
+		case f.Files == 0 && f.Gone > 0:
 			row.Note = join(row.Note, copy.FilesGone)
 		}
 		return row

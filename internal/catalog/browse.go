@@ -26,7 +26,13 @@ type Folder struct {
 	Name       string
 	Totals     // of everything below it
 	ItemCounts // that are the folder or below it
+	// Moved is how many of Totals.Gone were moved and are not lost: their content is at another
+	// path of the collection, or on a tape that counts.
+	Moved int64
 }
+
+// MovedAway says that nothing of the folder is at its path any more because all of it was moved.
+func (f Folder) MovedAway() bool { return f.Files == 0 && f.Gone > 0 && f.Moved == f.Gone }
 
 // File is a path in a collection, with its current version.
 type File struct {
@@ -88,7 +94,7 @@ func (c *Catalog) Folder(ctx context.Context, collection int64, path string) (fo
 func toFolder(r gen.Dir, path string) Folder {
 	return Folder{
 		ID: r.ID, Collection: r.CollectionID, Path: path, Name: r.Name,
-		Totals: totalsOf(r), ItemCounts: countsOf(r),
+		Totals: totalsOf(r), ItemCounts: countsOf(r), Moved: r.MovedFiles,
 	}
 }
 

@@ -527,7 +527,7 @@ func (q *Queries) ListDifferencesOf(ctx context.Context, arg ListDifferencesOfPa
 }
 
 const listDirsAsOf = `-- name: ListDirsAsOf :many
-SELECT dirs.id, dirs.parent_id, dirs.collection_id, dirs.name, dirs.files, dirs.bytes, dirs.waiting_files, dirs.waiting_bytes, dirs.gone_files, dirs.later_files, dirs.later_bytes, dirs.items, dirs.waiting_items, dirs.later_items,
+SELECT dirs.id, dirs.parent_id, dirs.collection_id, dirs.name, dirs.files, dirs.bytes, dirs.waiting_files, dirs.waiting_bytes, dirs.gone_files, dirs.later_files, dirs.later_bytes, dirs.items, dirs.waiting_items, dirs.later_items, dirs.moved_files,
     CAST(coalesce(sum(iif(s.snapshot_id <= ?1, s.files, 0)), 0) AS INTEGER) AS files,
     CAST(coalesce(sum(iif(s.snapshot_id <= ?1, s.bytes, 0)), 0) AS INTEGER) AS bytes,
     CAST(coalesce(sum(iif(s.snapshot_id = ?1, s.left_out, 0)), 0) AS INTEGER) AS left_out,
@@ -599,6 +599,7 @@ func (q *Queries) ListDirsAsOf(ctx context.Context, arg ListDirsAsOfParams) ([]L
 			&i.Dir.Items,
 			&i.Dir.WaitingItems,
 			&i.Dir.LaterItems,
+			&i.Dir.MovedFiles,
 			&i.Files,
 			&i.Bytes,
 			&i.LeftOut,

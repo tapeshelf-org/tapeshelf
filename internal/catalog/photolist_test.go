@@ -70,8 +70,24 @@ func (l *library) taken(text string, at time.Time) {
 	}))
 }
 
-func (l *library) randomDetails(r *rand.Rand) {
-	l.taken(strings.Repeat("x", r.IntN(9)), time.Date(2020, time.Month(1+r.IntN(3)), 1, 0, 0, r.IntN(3), 0, time.UTC))
+// randomDetails prefers a photo that a file has now and had before, with another version in
+// between, because it notes the same file twice.
+func (l *library) randomDetails(r *rand.Rand, files []catalog.File) {
+	size, at := int64(r.IntN(9)), time.Date(2020, time.Month(1+r.IntN(3)), 1, 0, 0, r.IntN(3), 0, time.UTC)
+	var twice []catalog.File
+	for _, f := range files {
+		if f.SHA256 != nil && slices.ContainsFunc(f.Versions, func(v catalog.Version) bool { return v.N != f.N && v.SHA256 != nil && *v.SHA256 == *f.SHA256 }) {
+			twice = append(twice, f)
+		}
+	}
+	if len(twice) > 0 {
+		f := twice[r.IntN(len(twice))]
+		if known := l.detailsOf(*f.SHA256); known != nil && !known.Taken.Equal(at) {
+			l.datedTwice++
+		}
+		size = f.Size
+	}
+	l.taken(strings.Repeat("x", int(size)), at)
 }
 
 func (l *library) months(f catalog.PhotoFilter) []catalog.PhotoMonth {
@@ -233,8 +249,19 @@ func (l *library) detailsOf(hash catalog.SHA256) *catalog.PhotoDetails {
 
 func TestPhotosNeverDrift(t *testing.T) {
 	t.Parallel()
-	l := newPhotoLibrary(t)
-	l.randomSteps(60)
+	inAnyOrder(t, func(t *testing.T, steps int, seed uint64) {
+		l := newPhotoLibrary(t)
+		// Somebody has edited a photo and taken it back, which the steps seldom get to by themselves.
+		for i, text := range []string{"x", "xx", "x"} {
+			l.record(found("a/a/0.jpg", text, i))
+			l.taken(text, day(2020, 1, 1))
+			l.archive(1, "a/a/0.jpg", text)
+		}
+		l.randomSteps(steps, seed)
+		if l.datedTwice == 0 {
+			t.Error("no photo that a file has twice got another date; change the random steps until one does")
+		}
+	})
 }
 
 var day = func(year int, month time.Month, d int) time.Time {
@@ -306,6 +333,15 @@ func TestWhichPhotosAreShown(t *testing.T) {
 			l.record(found("a.jpg", "two", 1))
 			l.taken("two", day(2020, 1, 1))
 		}, "2020-01 - a.jpg"},
+		{"a change was taken back, and then the date is another one", func(l *library) {
+			l.record(found("a.jpg", "one", 0))
+			l.taken("one", day(2019, 12, 31))
+			l.archive(1, "a.jpg", "one")
+			l.record(found("a.jpg", "two", 1))
+			l.archive(1, "a.jpg", "two")
+			l.record(found("a.jpg", "one", 2)) // the file has this content twice: now, and in its first version
+			l.taken("one", day(2020, 2, 1))
+		}, "2020-02 T1 a.jpg"},
 		{"gone, and a tape has only the old version", func(l *library) {
 			l.record(found("a.jpg", "one", 0))
 			l.taken("one", day(2019, 12, 31))
