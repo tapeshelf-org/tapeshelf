@@ -123,12 +123,13 @@ func (p *Printing) SetLayout(ctx context.Context, l label.Layout) (label.Layout,
 // Preview returns the sheets as PDF would print them now, and changes nothing. A
 // kind without a label to print has one sheet too, which PDF leaves out.
 func (p *Printing) Preview(ctx context.Context, r Request) (sheets []label.Sheet, err error) {
+	here := access.Address(ctx)
 	err = p.store.ReadTx(ctx, func(q *gen.Queries) error {
 		tapes, err := p.library.In(ctx, q)
 		if err != nil {
 			return err
 		}
-		prints, err := p.plan(ctx, q, tapes, r)
+		prints, err := p.plan(ctx, q, tapes, r, here)
 		for _, one := range prints {
 			sheets = append(sheets, one.sheets...)
 		}
@@ -141,11 +142,12 @@ func (p *Printing) Preview(ctx context.Context, r Request) (sheets []label.Sheet
 func (p *Printing) PDF(ctx context.Context, r Request) (document []byte, err error) {
 	var tapes *library.Tx
 	var printed []label.Kind
+	here := access.Address(ctx)
 	err = p.store.WriteTx(ctx, func(q *gen.Queries) error {
 		if tapes, err = p.library.In(ctx, q); err != nil {
 			return err
 		}
-		prints, err := p.plan(ctx, q, tapes, r)
+		prints, err := p.plan(ctx, q, tapes, r, here)
 		if err != nil {
 			return err
 		}
@@ -224,12 +226,13 @@ type onePrint struct {
 }
 
 // plan says which label goes where, first for cartridges and then for cases,
-// because the two are on different paper.
-func (p *Printing) plan(ctx context.Context, q *gen.Queries, tapes *library.Tx, r Request) ([]onePrint, error) {
+// because the two are on different paper. here is access.Address, which the caller asks
+// before the transaction, because it reads the settings too.
+func (p *Printing) plan(ctx context.Context, q *gen.Queries, tapes *library.Tx, r Request, here string) ([]onePrint, error) {
 	if err := r.Check(); err != nil {
 		return nil, err
 	}
-	base, err := p.address(ctx)
+	base, err := p.address(ctx, q, here)
 	if err != nil {
 		return nil, err
 	}
@@ -398,14 +401,15 @@ func thousands(n int64) string {
 	return text
 }
 
-// address returns the address of tapeshelf for QR codes, or "" if it is not known.
+// address returns the address of tapeshelf for QR codes, or "" if it is not known. here is
+// that of the request.
 // Then a label has no QR code: a wrong one would stay on the case for years.
-func (p *Printing) address(ctx context.Context) (string, error) {
-	s, err := p.settings.Get(ctx)
+func (p *Printing) address(ctx context.Context, q *gen.Queries, here string) (string, error) {
+	s, err := p.settings.In(ctx, q)
 	if err != nil || s.Web.BaseURL.Value != "" {
 		return s.Web.BaseURL.Value, err
 	}
-	return access.Address(ctx), nil
+	return here, nil
 }
 
 // TapeURL is the address in the QR code of a tape. It is the only place that knows

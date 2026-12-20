@@ -360,8 +360,6 @@ func (c *contract) operations() []string {
 
 // check compares a request and its answer with the document.
 func (c *contract) check(pattern string, r *http.Request, body string, rec *httptest.ResponseRecorder) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
 	success := rec.Code < 400
 	answers := c.operation(pattern).child("responses")
 	if pattern == "" {
@@ -394,8 +392,17 @@ func (c *contract) check(pattern string, r *http.Request, body string, rec *http
 			return fmt.Errorf("%s has no parameter %s", pattern, name)
 		}
 	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	c.answered[pattern] = true
 	return nil
+}
+
+// compile returns the schema at a place in the document.
+func (c *contract) compile(pointer string) (*jsonschema.Schema, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.compiler.Compile(documentURL + pointer)
 }
 
 // checkBody compares a body with a response or a request in the document.
@@ -418,7 +425,7 @@ func (c *contract) checkBody(description node, contentType, body string) error {
 	if mediaType != "application/json" {
 		return nil
 	}
-	schema, err := c.compiler.Compile(documentURL + media.child("schema").pointer)
+	schema, err := c.compile(media.child("schema").pointer)
 	if err != nil {
 		return err
 	}
@@ -520,7 +527,7 @@ func (c *contract) schemaProblems(n node) []string {
 		for _, key := range n.keys() {
 			child := n.child(key)
 			if key == "schema" || strings.HasSuffix(n.pointer, "/components/schemas") {
-				if _, err := c.compiler.Compile(documentURL + child.pointer); err != nil {
+				if _, err := c.compile(child.pointer); err != nil {
 					problems = append(problems, err.Error())
 				}
 			}

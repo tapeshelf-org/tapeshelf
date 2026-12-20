@@ -99,6 +99,7 @@ func (r *rig) wantRefused(s Status, code fault.Code) {
 // has deleted it or the server has lost its disk, it must do no harm. So the test goes
 // on with the same files back, after a night or after a month.
 func TestAnEmptiedFolder(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		kind string
 		// at is where the files are, below a.
@@ -189,6 +190,7 @@ func TestAnEmptiedFolder(t *testing.T) {
 
 // What is missing on a tape, and what the user sees after saying that it was deleted.
 func TestAnEmptiedFolderThatIsNotOnTape(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		before func(r *rig)
 		state  string // of a/x after the confirmation
@@ -272,6 +274,7 @@ func TestAnEmptiedFolderThatIsNotOnTape(t *testing.T) {
 // Files that are kept for later are on no tape, so the question stays. It is the same one
 // whatever is chosen, and the choice is still there when the files come back.
 func TestAnEmptiedFolderThatIsKeptForLater(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.source("all", "b")
 		r.write("a/x=one", "a/sub/y=three", "b/other=b")
@@ -317,6 +320,7 @@ func TestAnEmptiedFolderThatIsKeptForLater(t *testing.T) {
 // A file that nobody has read has no hash, so no tape can have it as far as anybody
 // knows.
 func TestAnEmptiedFolderThatNobodyHasRead(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/x=one")
 		r.fault("a/x", syscall.EIO)
@@ -335,6 +339,7 @@ func TestAnEmptiedFolderThatNobodyHasRead(t *testing.T) {
 
 // Whether everything is on tape does not matter where the files may still be somewhere.
 func TestAShareThatIsNotThereIsNeverEmptied(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		do      func(r *rig)
 		problem string
@@ -407,6 +412,7 @@ func (r *rig) once(folder string, do func()) func(string) {
 
 // What was moved is moved, wherever it went, and only the rest is asked about.
 func TestAnEmptiedFolderWhoseFilesWereMoved(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		rest  string // a file in a that is moved nowhere
 		saved bool
@@ -495,6 +501,7 @@ func (r *rig) wantRepeated(before Status) {
 
 // Equal files stay in their collection if they can, and each new path is taken once.
 func TestEqualFilesInTwoCollections(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.source("second", "b")
 		r.write("a/1=same", "a/stays=a", "b/2=same", "b/stays=b")
@@ -529,6 +536,7 @@ func TestEqualFilesInTwoCollections(t *testing.T) {
 
 // The answer of the user is for what the user has seen, and for nothing else.
 func TestAConfirmationThatIsTooLate(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		change func(r *rig)
 		code   fault.Code
@@ -577,6 +585,7 @@ func TestAConfirmationThatIsTooLate(t *testing.T) {
 
 // The answer comes after confirmLimit, although the share still hangs.
 func TestAConfirmationForAShareThatHangs(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.mount("a", "server:/share", storage.Network)
 		r.write("a/x=one")
@@ -606,6 +615,7 @@ func (r *rig) later(folder string, do func()) func(string) {
 }
 
 func TestWhatCannotBeConfirmed(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.source("all", "b")
 		r.write("a/x=one", "b/y=two", "c/z=three")
@@ -659,6 +669,7 @@ func TestWhatCannotBeConfirmed(t *testing.T) {
 // "Scan now" takes the place of a scan that waits for a job, and the answer of the user
 // still holds.
 func TestAConfirmationWaitsForAJob(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.source("all", "b")
 		r.write("a/x=one", "b/y=two")
@@ -687,6 +698,7 @@ func TestAConfirmationWaitsForAJob(t *testing.T) {
 
 // A scan that is cancelled marks no more files, and the next one does the rest.
 func TestACancelledScanOfAnEmptiedFolder(t *testing.T) {
+	t.Parallel()
 	for name, saved := range map[string]bool{"all on tape": true, "confirmed": false} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -733,6 +745,7 @@ func TestACancelledScanOfAnEmptiedFolder(t *testing.T) {
 // A pool such as mergerfs shows what its other disks have, so a lost disk can empty one
 // folder, take another one away and leave a part of a third.
 func TestAPoolThatHasLostADisk(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.source("all", "b")
 		r.source("all", "c")
@@ -762,6 +775,7 @@ func TestAPoolThatHasLostADisk(t *testing.T) {
 
 // A share comes back, but with something else on it.
 func TestAnEmptiedShareWithOtherFiles(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.mount("a", "server:/share", storage.Network)
 		r.write("a/x=one", "a/y=two")
@@ -789,6 +803,7 @@ func TestAnEmptiedShareWithOtherFiles(t *testing.T) {
 }
 
 func TestAFolderThatWasNeverSeen(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.scan() // a is empty from the beginning
 		r.source("all", "b")
@@ -806,6 +821,7 @@ func TestAFolderThatWasNeverSeen(t *testing.T) {
 // The files count as deleted, and then the tape that has them is lost. If they are back
 // on the NAS, they have to be written once more.
 func TestTheTapeIsLostAfterTheFolderWasEmptied(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/x=one")
 		r.scan()

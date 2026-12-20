@@ -382,9 +382,7 @@ func (s *stream) until(names ...string) event {
 
 // checkSchema compares JSON with a schema under components.
 func (c *contract) checkSchema(name, text string) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	schema, err := c.compiler.Compile(documentURL + "#/components/schemas/" + name)
+	schema, err := c.compile("#/components/schemas/" + name)
 	if err != nil {
 		return err
 	}

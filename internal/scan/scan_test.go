@@ -15,6 +15,7 @@ import (
 )
 
 func TestFirstScan(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/x=one", "a/sub/y=two", "a/empty=", "a/Ünïcode ☃=three", "elsewhere/z=four")
 		s := r.scan()
@@ -38,6 +39,7 @@ func TestFirstScan(t *testing.T) {
 }
 
 func TestAnUnchangedTreeIsNeitherReadNorWritten(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		for i := range 300 {
 			r.write(fmt.Sprintf("a/%d/%d=text %d", i%7, i, i))
@@ -65,6 +67,7 @@ func TestAnUnchangedTreeIsNeitherReadNorWritten(t *testing.T) {
 }
 
 func TestModifiedAndDeletedFiles(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/grows=one", "a/same size=one", "a/touched=one", "a/gone=two", "a/stays=three", "a/folder/in it=four")
 		r.scan()
@@ -103,6 +106,7 @@ func TestModifiedAndDeletedFiles(t *testing.T) {
 
 // A time in the future is a time like any other.
 func TestTimesInTheFuture(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/x=one")
 		r.touch("a/x", time.Date(2150, 1, 1, 0, 0, 0, 0, time.UTC))
@@ -116,6 +120,7 @@ func TestTimesInTheFuture(t *testing.T) {
 
 // Only regular files count, and no link leads anywhere.
 func TestWhatIsNotARegularFile(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/x=one", "outside/y=two")
 		for link, to := range map[string]string{"a/link": "x", "a/folder": "../outside", "a/loop": "loop", "a/up": ".."} {
@@ -135,6 +140,7 @@ func TestWhatIsNotARegularFile(t *testing.T) {
 }
 
 func TestAFileThatChangesWhileItIsRead(t *testing.T) {
+	t.Parallel()
 	for name, change := range map[string]func(r *rig){
 		"it grows":     func(r *rig) { r.write("a/x=two more") },
 		"its time":     func(r *rig) { r.touch("a/x", old.Add(time.Hour)) },
@@ -172,6 +178,7 @@ func TestAFileThatChangesWhileItIsRead(t *testing.T) {
 
 // A file can come and go at any moment.
 func TestFilesThatAppearAndVanishDuringTheScan(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/1/x=one", "a/2/y=two", "a/3/z=three")
 		r.scan()
@@ -194,6 +201,7 @@ func TestFilesThatAppearAndVanishDuringTheScan(t *testing.T) {
 
 // A file that is back before the scan ends was never gone.
 func TestMissingFilesAreLookedForAgain(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/1/x=one", "a/2/y=two")
 		r.scan()
@@ -209,6 +217,7 @@ func TestMissingFilesAreLookedForAgain(t *testing.T) {
 }
 
 func TestNamesAreBytes(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/Z=1", "a/a=22", "a/a b=333", "a/a/b=4444"[:0]+"a/ab/c=4444", "a/é=55555", "a/e\u0301x=666666", "a/new\nline=7777777")
 		s := r.scan()
@@ -220,6 +229,7 @@ func TestNamesAreBytes(t *testing.T) {
 }
 
 func TestAFolderThatMayNotBeRead(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/open/x=one", "a/closed/y=two", "a/closed/deep/z=three", "a/gone=four")
 		r.scan()
@@ -237,6 +247,7 @@ func TestAFolderThatMayNotBeRead(t *testing.T) {
 }
 
 func TestAReadErrorInTheMiddle(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		for i := range 9 {
 			r.write(fmt.Sprintf("a/%d/x=text %d", i, i))
@@ -258,6 +269,7 @@ func TestAReadErrorInTheMiddle(t *testing.T) {
 
 // A share can also die when the names are known and the files are read.
 func TestAShareThatDiesWhileItsFilesAreRead(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/1=one", "a/2=two", "a/3=three", "a/gone=four")
 		r.scan()
@@ -279,6 +291,7 @@ func TestAShareThatDiesWhileItsFilesAreRead(t *testing.T) {
 
 // The file system shows a name, but not what it is.
 func TestAFileWithoutASize(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/x=one", "a/y=two")
 		r.scan()
@@ -292,6 +305,7 @@ func TestAFileWithoutASize(t *testing.T) {
 
 // Between two scans, only the file that the scan has seen is read.
 func TestAFileThatChangesBeforeItIsRead(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/1=one", "a/2=two")
 		r.nas.onOpen = func(path string) {
@@ -310,6 +324,7 @@ func TestAFileThatChangesBeforeItIsRead(t *testing.T) {
 }
 
 func TestFolderStatistics(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/x.JPG=one", "a/b/c/d/deep.jpg=four4", "rest/y.tar.gz=two", "rest/noext=1", "top=22")
 		r.touch("rest/y.tar.gz", old.AddDate(-5, 0, 0))
@@ -358,6 +373,7 @@ func TestFolderStatistics(t *testing.T) {
 }
 
 func TestACloudMount(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.mount("a/cloud", "rclone", storage.Cloud)
 		r.mount("photos", "onedrive", storage.Cloud)
@@ -388,6 +404,7 @@ func TestACloudMount(t *testing.T) {
 
 // Who makes the previews must not read while the scanner does.
 func TestQuiet(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		if !r.Quiet() {
 			t.Error("not quiet without anything to do")

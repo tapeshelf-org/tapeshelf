@@ -17,6 +17,7 @@ const notNeeded = `{"needed":false,"read":null,"found":null,"tapes_seen":[],"tap
 const notReady = `"ready":false,"match":"waits","matched":{"files":0,"bytes":0},"waiting":{"files":0,"bytes":0},"folders_not_found":[]`
 
 func TestCatalogRecoveryIsNotNeeded(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		w.want(200, notNeeded, "GET", recoveryURL, "")
 		w.wantError(400, "bad_request", "POST", recoveryURL+"/start-fresh", `{"confirm":"fresh"}`)
@@ -40,6 +41,7 @@ func TestCatalogRecoveryIsNotNeeded(t *testing.T) {
 
 // Two tapes were read before, as internal/recovery keeps them. One of them may have more.
 func TestCatalogRecovery(t *testing.T) {
+	t.Parallel()
 	inSetup(t, nil, func(t *testing.T, w *workshop) {
 		write := func(name string, content any) {
 			text, err := json.Marshal(content)

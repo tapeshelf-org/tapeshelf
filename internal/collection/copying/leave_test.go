@@ -20,6 +20,7 @@ func (r *rig) damage(number string) {
 // The job has begun to write T101, and that tape does not come back, or is of no use to the drive
 // that has the jobs now. The files are in the staging folder, so nobody needs the original.
 func TestLeavesItsTape(t *testing.T) {
+	t.Parallel()
 	for name, tt := range map[string]struct {
 		drive tape.Generation // the new one, or 0
 		then  func(*rig)
@@ -77,6 +78,7 @@ func TestLeavesItsTape(t *testing.T) {
 
 // Nothing has been read yet, or not everything, and the original is of no use any more.
 func TestLosesTheOriginal(t *testing.T) {
+	t.Parallel()
 	for name, tt := range map[string]struct {
 		then func(*rig)
 		says string

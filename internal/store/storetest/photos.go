@@ -45,7 +45,8 @@ func FillPhotos(t testing.TB, s *store.Store, collection, scan, tape int64, coun
 	if !ok {
 		t.Fatal("storetest: this store is not from storetest, or it is closed")
 	}
-	dsn := url.URL{Scheme: "file", Path: filepath.Join(dir.(string), store.FileName), RawQuery: "_txlock=immediate"}
+	// With the 2 MB of SQLite, the pages of all the indexes are read and written many times.
+	dsn := url.URL{Scheme: "file", Path: filepath.Join(dir.(string), store.FileName), RawQuery: "_txlock=immediate&_pragma=cache_size(-100000)"}
 	db, err := sql.Open("sqlite", dsn.String())
 	if err != nil {
 		t.Fatal(err)

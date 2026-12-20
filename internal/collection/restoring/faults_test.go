@@ -75,6 +75,7 @@ func TestNothingIsReadable(t *testing.T) {
 // A part that cannot be read comes from another tape, and without it nothing is left of the
 // file.
 func TestUnreadablePart(t *testing.T) {
+	t.Parallel()
 	for _, copies := range []int{1, 2} {
 		t.Run(fmt.Sprint(copies), func(t *testing.T) {
 			with(t, func(t *testing.T, r *rig) {
@@ -129,6 +130,7 @@ func TestDamagedWhileTheJobWaits(t *testing.T) {
 
 // An interruption at any moment leaves nothing behind, and no file comes back twice.
 func TestInterrupted(t *testing.T) {
+	t.Parallel()
 	for _, moment := range []string{"listed", "hand", "write", "ready", "named", "stored"} {
 		for _, crash := range []bool{false, true} {
 			for _, to := range []string{"back", ""} {

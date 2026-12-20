@@ -79,7 +79,7 @@ Rules:
 - A check that cannot fit moves to an extended tier and leaves a fast stand-in in the gating suite. Example: the 5-million-row catalog run is in `scale`, and the gating suite asserts that the queries use their indexes.
 - A test file uses no build tags except those of the tiers in `test/budget.yml` and the platform ones (`linux`, `darwin`, `unix`, `amd64`, `arm64`). Another tag would mean that no tier runs the file.
 - `t.Skip` is not a way around a missing tool. Fail with a message that names the tool.
-- Outside `internal/store`, open every database in a test through `storetest`, and start the test with `t.Parallel()`. `storetest` gives SQLite memory with several locks instead of one (`memory.go` has the reason); without it, parallel tests with databases wait for each other most of the time. If a package is slow although its tests are parallel, look at `go test -mutexprofile` before you make the tests smaller.
+- Outside `internal/store`, open every database in a test through `storetest`, and start the test with `t.Parallel()`. `storetest` gives SQLite memory with several locks instead of one (`memory.go` has the reason); without it, parallel tests with databases wait for each other most of the time. A test whose cases run in parallel needs its own `t.Parallel()` too, also if the rig calls it for each case: otherwise the next test waits until all cases have ended. If a package is slow although its tests are parallel, look at `go test -mutexprofile` before you make the tests smaller.
 - Ask for the same thing only once. A test that visits many pages keeps the answers, as `TestEveryLinkStaysInItsScenario` does. A regular expression over a whole page takes longer under the race detector than making the page, unless it begins with a longer fixed text.
 
 `tools/testbudget/testfiles_test.go` checks the sleep and build tag rules.
@@ -612,6 +612,7 @@ The catalog is the SQLite file `catalog.db` in the data directory. `store.Open` 
 - A connection keeps its queries compiled (`statements.go`), so a loop of single-row queries is fast, above all in one transaction. Give values as parameters; a text that differs each time is compiled each time.
 - When the context ends, no further query begins and no further row comes. A query that is slow before its first row also stops in the middle, except the first time that it is slow, and except in `WriteTx`.
 - Only one write transaction runs at a time, and readers never wait for it. Do not read files, wait or call `WriteTx` inside `WriteTx`.
+- Inside `ReadTx` and `WriteTx`, read only with the queries that the function gets, so call `library.In` and `settings.In` there and not `Get`. `Read` takes a second connection, and transactions that hold all of them and wait for another one never end.
 - A commit survives a power cut, because it is synced to disk, and that sync takes time. Write many rows in one transaction, for example a few thousand in a scan, but not so many that other writers wait long.
 - In tests, `storetest.New(t)` returns an empty database with all migrations in a few milliseconds.
 - Nothing else in the process may open `catalog.db`, not even to copy it: closing it would drop SQLite's locks. Use `Store.CopyTo`, or `Backups.Export` for a compressed copy.

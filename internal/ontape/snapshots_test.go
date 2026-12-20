@@ -30,6 +30,7 @@ func (w *written) snapshot(full bool) {
 
 // Every snapshot comes back from the tape alone, with the commands of its README.
 func TestReadmeOfSnapshots(t *testing.T) {
+	t.Parallel()
 	h := newHousehold(t)
 	h.kind = "snapshot"
 	w := h.newTape()

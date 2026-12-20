@@ -201,7 +201,7 @@ func New(st *store.Store, bus *events.Bus, s *settings.Service) *Library {
 // that a job can store what it has done together with its checkpoint. After the
 // commit, pass it to Publish.
 func (l *Library) In(ctx context.Context, q *gen.Queries) (*Tx, error) {
-	current, err := l.settings.Get(ctx)
+	current, err := l.settings.In(ctx, q)
 	if err != nil {
 		return nil, err
 	}

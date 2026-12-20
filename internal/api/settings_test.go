@@ -86,6 +86,7 @@ func (g groups) want(t *testing.T, name, value string) {
 }
 
 func TestGetSettings(t *testing.T) {
+	t.Parallel()
 	c := newSettingsClient(t, storetest.New(t), "TAPESHELF_NTFY_URL=https://ntfy.sh/ts-7f3a", "TAPESHELF_NOTIFY_URLS=gotify://host/hunter2")
 	c.caller = withScope(access.Read)
 	c.want(200, `{"version":1,`+
@@ -124,6 +125,7 @@ func TestGetSettings(t *testing.T) {
 
 // Extended attributes can be secret, so they go at once when they are switched off.
 func TestSwitchingOffAttributes(t *testing.T) {
+	t.Parallel()
 	st := storetest.New(t)
 	c := newSettingsClient(t, st)
 	c.useCatalog(st, events.New(), t.TempDir())
@@ -148,6 +150,7 @@ func TestSwitchingOffAttributes(t *testing.T) {
 
 // One setting of each group, and everything else stays.
 func TestChangeSettings(t *testing.T) {
+	t.Parallel()
 	st := storetest.New(t)
 	c := newSettingsClient(t, st)
 	_, want := c.settings("GET", "")
@@ -198,6 +201,7 @@ func TestChangeSettings(t *testing.T) {
 // openapi.yaml. The client compares the request and the answer with them. The
 // limits there must be those of the checks.
 func TestEverySettingIsInTheDocument(t *testing.T) {
+	t.Parallel()
 	c := newSettingsClient(t, storetest.New(t))
 	_, current := c.settings("GET", "")
 	current["access"]["trusted_proxy"] = json.RawMessage(`{"value":"172.20.0.5"}`) // proxy_only needs it
@@ -250,6 +254,7 @@ func TestEverySettingIsInTheDocument(t *testing.T) {
 }
 
 func TestRefusedChangesOfSettings(t *testing.T) {
+	t.Parallel()
 	c := newSettingsClient(t, storetest.New(t), "TAPESHELF_NTFY_URL=https://ntfy.sh/ts-7f3a", "TAPESHELF_TAPE_DIGITS=3")
 	c.settings("PATCH", `{"version":1,"numbering":{"prefix":"K"}}`)
 	before := c.call("GET", settingsURL, "").Body.String()
@@ -337,6 +342,7 @@ func TestRefusedChangesOfSettings(t *testing.T) {
 
 // No answer has a secret, wherever it comes from.
 func TestSettingsContainNoSecret(t *testing.T) {
+	t.Parallel()
 	file := filepath.Join(t.TempDir(), "secret")
 	if err := os.WriteFile(file, []byte("gotify://host/hunter2\n"), 0o600); err != nil {
 		t.Fatal(err)

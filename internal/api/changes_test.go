@@ -121,6 +121,7 @@ func (s *seed) list(query string) string {
 
 // The screen "What changed" from a catalog with every kind of change.
 func TestChanges(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		s := &seed{workshop: w, catalog: catalog.New(w.store), files: map[string]int64{}}
 		w.want(200, `{"scanned_at":null,"new_or_changed":{"items":0,"files":0,"bytes":0},"moved":{"files":0,"bytes":0},"deleted":{"files":0,"bytes":0},`+

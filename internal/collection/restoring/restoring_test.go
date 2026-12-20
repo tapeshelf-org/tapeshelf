@@ -75,6 +75,7 @@ func TestOneOfAPack(t *testing.T) {
 
 // What happens to a file that is there already.
 func TestConflicts(t *testing.T) {
+	t.Parallel()
 	for _, how := range storage.Conflicts {
 		t.Run(string(how), func(t *testing.T) {
 			with(t, func(t *testing.T, r *rig) {

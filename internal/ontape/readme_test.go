@@ -171,6 +171,7 @@ func fullTape(h *household) *written {
 
 // The README is true: with what it says and the standard tools, everything comes back.
 func TestReadme(t *testing.T) {
+	t.Parallel()
 	h := newHousehold(t)
 	big := "Images/a disk, in $2 'parts'.img"
 	before, text := noise(8, 900_000), noise(9, 900_000)
@@ -243,6 +244,7 @@ func TestReadme(t *testing.T) {
 
 // Step 5 prints nothing when all is well, so it must be seen to print something too.
 func TestReadmeFindsDamage(t *testing.T) {
+	t.Parallel()
 	h := newHousehold(t)
 	h.scan(map[string]string{"good.txt": "good", "bad.txt": "bad"})
 	w := h.newTape()
@@ -257,6 +259,7 @@ func TestReadmeFindsDamage(t *testing.T) {
 
 // What a tape does not have, its README does not explain.
 func TestReadmeOfAnEmptyTape(t *testing.T) {
+	t.Parallel()
 	h := newHousehold(t)
 	w := h.newTape()
 	_, err := w.describe(t.Context(), w.volume)

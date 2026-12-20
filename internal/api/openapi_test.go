@@ -13,6 +13,7 @@ import (
 )
 
 func TestDocumentMatchesTheRoutes(t *testing.T) {
+	t.Parallel()
 	c := newClient(t, app.Versions{})
 	for _, problem := range c.spec.problems(c.api) {
 		t.Error(problem)
@@ -24,6 +25,7 @@ func TestDocumentMatchesTheRoutes(t *testing.T) {
 }
 
 func TestErrorCodesAreDocumented(t *testing.T) {
+	t.Parallel()
 	c := newClient(t, app.Versions{})
 	enum := c.spec.at(node{c.spec.doc, "#"}, "components", "schemas", "Error", "properties", "error", "properties", "code", "enum")
 	var documented []fault.Code
@@ -45,6 +47,7 @@ func TestErrorCodesAreDocumented(t *testing.T) {
 }
 
 func TestDeliberateViolationsAreFound(t *testing.T) {
+	t.Parallel()
 	nothing := func(*http.Request) (*response, error) { return done() }
 	// The smallest entry without a mistake.
 	const entry = `
@@ -112,6 +115,7 @@ paths:
 }
 
 func TestDocumentMustBeOpenAPI(t *testing.T) {
+	t.Parallel()
 	for name, part := range map[string]string{
 		"version":                "openapi: 2.0.0",
 		"unknown field":          "paths: { /api/v1/version: { get: { response: {} } } }",
@@ -128,6 +132,7 @@ func TestDocumentMustBeOpenAPI(t *testing.T) {
 
 // An answer that differs from the document in any way fails the test that gets it.
 func TestAnswersThatDoNotMatchAreFound(t *testing.T) {
+	t.Parallel()
 	respond := func(status int, contentType, body string) handler {
 		return func(*http.Request) (*response, error) {
 			return &response{Status: status, ContentType: contentType, Body: []byte(body)}, nil
@@ -162,6 +167,7 @@ func TestAnswersThatDoNotMatchAreFound(t *testing.T) {
 }
 
 func TestEndpointsWithoutATestAreFound(t *testing.T) {
+	t.Parallel()
 	c, _ := newExample(t)
 	c.call("GET", shelvesURL, "")
 	c.call("GET", shelvesURL+"?limit=0", "") // an error does not count

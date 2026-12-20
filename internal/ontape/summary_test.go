@@ -238,6 +238,7 @@ func (w *written) placesOf(of func(string) bool) map[string]tape.Position {
 }
 
 func TestSummary(t *testing.T) {
+	t.Parallel()
 	s := newTold(t)
 	s.scan(map[string]string{"A/one": "1", "A/two": "2", "B/three": "3", "C/four": "4", "five": "5", "six": "6"})
 	w := s.newTape()
@@ -318,6 +319,7 @@ func TestSummary(t *testing.T) {
 
 // The page of one exporter takes the place of another one, whatever names the files have.
 func TestThePageOfAnotherExporter(t *testing.T) {
+	t.Parallel()
 	s := newTold(t)
 	s.scan(map[string]string{"A/one": "1"})
 	s.tell(map[string]string{"A": "A|red"})
@@ -385,6 +387,7 @@ func (s *told) wantWhole(w *written, when string) (entries int) {
 
 // At every moment, the tape has one whole description, with a whole summary.
 func TestAnInterruptedWriteOfASummary(t *testing.T) {
+	t.Parallel()
 	s := newTold(t)
 	s.scan(map[string]string{"A/one": "1", "B/two": "2"})
 	s.tell(map[string]string{"A": "A|red", "B": "B|blue"})
@@ -478,6 +481,7 @@ func TestASummaryThatCannotBeRead(t *testing.T) {
 
 // A summary never costs the description its place.
 func TestNoRoomForASummary(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name     string
 		room     int64 // after the files
@@ -536,6 +540,7 @@ func TestNoRoomForASummary(t *testing.T) {
 
 // A tape that takes no new names any more has everything under the first ones.
 func TestNoRoomForTheNamesOfASummary(t *testing.T) {
+	t.Parallel()
 	s := newTold(t)
 	s.kind = "photos"
 	a := &album{household: s.household, previews: map[catalog.SHA256][]byte{}}
@@ -584,6 +589,7 @@ func (v *onlySomeNames) Rename(from, to string) error {
 
 // The README finds a title on this tape and on the others.
 func TestTheReadmeOfATapeWithASummary(t *testing.T) {
+	t.Parallel()
 	s := newTold(t)
 	s.scan(map[string]string{"A/one": "1", "A/sub/pack": "2", "B/two": "3", "C/three": "4", "moved": "5"})
 	first, second := s.newTape(), s.newTape()

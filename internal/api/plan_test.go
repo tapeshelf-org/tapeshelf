@@ -55,6 +55,7 @@ func (w *workshop) plan(method, url, body string) (p Plan) {
 }
 
 func TestPlan(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		w.want(200, `{"count":0}`, "GET", blankURL, "")
 		w.want(200, `{"count":3}`, "PUT", blankURL, `{"count":3}`)
@@ -129,6 +130,7 @@ func TestPlanWithoutADrive(t *testing.T) {
 
 // A blank tape in the drive needs a label, also if nobody has counted it.
 func TestLabelOfTheTapeInTheDrive(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		w.waiting(1, "films", "archive", 1300)
 		w.must(w.library.SetBlankTapes(t.Context(), 0))
@@ -144,6 +146,7 @@ func TestLabelOfTheTapeInTheDrive(t *testing.T) {
 
 // The first day ends with the first file that counts as on tape.
 func TestFirstDay(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		ctx := access.With(t.Context(), accesstest.Owner)
 		w.waiting(1, "films", "archive", 1300, 1300)

@@ -25,6 +25,7 @@ func (c *client) suggestions() (all []Suggestion) {
 }
 
 func TestSuggestions(t *testing.T) {
+	t.Parallel()
 	root := storageFolder(t)
 	long := time.Now().AddDate(-2, 0, 0)
 	for i := range 12 {

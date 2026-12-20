@@ -54,6 +54,7 @@ func (w *workshop) started(body string) *Job {
 // Each step follows from what the user has done, and nothing that happens by itself goes on.
 // Without a tape, the setup ends all the same.
 func TestTheStepsOfTheSetup(t *testing.T) {
+	t.Parallel()
 	inSetup(t, nil, func(t *testing.T, w *workshop) {
 		w.wantSetup("with a drive that was found", inStep(setup.StepDrive))
 		id := w.job("POST", driveURL+"/test", "").ID
@@ -106,6 +107,7 @@ func TestTheStepsOfTheSetup(t *testing.T) {
 // The setup ends together with the job for the first tape, which is for the first collection
 // of the plan, however often somebody clicks.
 func TestTheSetupEndsWithTheFirstTape(t *testing.T) {
+	t.Parallel()
 	inSetup(t, nil, func(t *testing.T, w *workshop) {
 		w.waiting(1, "films", "archive", 1300, 1300)
 		w.waiting(2, "photos", "photos", 1300)
@@ -173,6 +175,7 @@ func TestTheSetupEndsWithTheFirstTape(t *testing.T) {
 // After the end without a tape, nothing begins by itself, and the first tape can still be
 // started by hand. That also works with a collection that has little.
 func TestTheFirstTapeAfterTheSetup(t *testing.T) {
+	t.Parallel()
 	inSetup(t, nil, func(t *testing.T, w *workshop) {
 		w.waiting(1, "films", "archive", 10)
 		w.wantError(409, "setup_incomplete", "POST", "/api/v1/collections/films/archive", `{"force":true}`)
@@ -204,6 +207,7 @@ func TestTheFirstTapeAfterTheSetup(t *testing.T) {
 
 // The first tape can be the first snapshot of a collection.
 func TestTheFirstTapeIsASnapshot(t *testing.T) {
+	t.Parallel()
 	inSetup(t, nil, func(t *testing.T, w *workshop) {
 		w.waiting(1, "docs", "snapshot", 300, 400)
 		w.insertBlank()
@@ -228,6 +232,7 @@ func TestTheFirstTapeIsASnapshot(t *testing.T) {
 
 // Only a blank tape in a drive is enough, and the message says what else is in the way.
 func TestNothingToStart(t *testing.T) {
+	t.Parallel()
 	inSetup(t, nil, func(t *testing.T, w *workshop) {
 		check := func(when, code, message string) {
 			t.Helper()
@@ -258,6 +263,7 @@ func TestNothingToStart(t *testing.T) {
 // needs it. Reading is always possible. The codes before that stay the same, so nobody without
 // the scope learns anything.
 func TestWhatWorksDuringTheSetup(t *testing.T) {
+	t.Parallel()
 	inSetup(t, nil, func(t *testing.T, w *workshop) {
 		refused := map[string]bool{}
 		for _, rt := range w.api.routes {

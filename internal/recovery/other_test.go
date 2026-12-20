@@ -69,6 +69,7 @@ func (r *rig) content(t *fake.Tape) string {
 
 // A tape that is of no use gets a clear answer, changes nothing, and the normal setup goes on.
 func TestTapesOfNoUse(t *testing.T) {
+	t.Parallel()
 	foreign := func(o fake.TapeOptions) func(*rig) *fake.Tape {
 		return func(r *rig) *fake.Tape {
 			o.Generation, o.Capacity = 5, 20e6
@@ -385,6 +386,7 @@ func TestNoRoom(t *testing.T) {
 
 // The process ends at any moment, and the next one goes on until the catalog is there.
 func TestGoesOnAfterAPowerCut(t *testing.T) {
+	t.Parallel()
 	const moments, groups = 12, 4
 	for first := range groups { // at the same time, because each moment is a whole recovery
 		t.Run(fmt.Sprint("group ", first), func(t *testing.T) { with(t, func(r *rig) { r.cutsPower(first, moments, groups) }) })

@@ -293,6 +293,17 @@ func TestNextNumbers(t *testing.T) {
 	s.want("behind the first hundred", ids[97]+" "+ids[98], "T0100 T0301")
 }
 
+// Many can read at once, and nobody waits for a second connection while holding one.
+func TestReadingNeedsOneConnection(t *testing.T) {
+	t.Parallel()
+	s := newShelf(t)
+	storetest.WithOneReader(t, s.store, func() {
+		if _, err := s.Tapes(t.Context()); err != nil {
+			t.Error(err)
+		}
+	})
+}
+
 // No tape may ever get a number of somebody else, whatever else goes on.
 func TestJobsAtTheSameTime(t *testing.T) {
 	t.Parallel()

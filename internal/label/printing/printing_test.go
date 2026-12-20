@@ -500,9 +500,14 @@ func TestAddressInTheQRCode(t *testing.T) {
 		r.Host = host
 		r.Header.Set("Authorization", "Bearer ts_x")
 		access.NewGate(d.settings.Get, token, "").Middleware(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-			sheets, err := d.Preview(r.Context(), printing.Request{Select: printing.NextBlank, Count: 1, Kinds: both[1:]})
-			d.must(err)
-			url = sheets[0].Cells[0].URL
+			storetest.WithOneReader(t, d.store, func() {
+				sheets, err := d.Preview(r.Context(), printing.Request{Select: printing.NextBlank, Count: 1, Kinds: both[1:]})
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				url = sheets[0].Cells[0].URL
+			})
 		})).ServeHTTP(httptest.NewRecorder(), r)
 		return url
 	}

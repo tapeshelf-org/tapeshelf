@@ -131,6 +131,7 @@ func TestAnAnswerCountsOnce(t *testing.T) {
 
 // A question is open exactly as long as its job waits for the answer.
 func TestAQuestionEndsWithTheWait(t *testing.T) {
+	t.Parallel()
 	for name, tt := range map[string]struct {
 		do   func(r *rig, id int64) error
 		then job.State

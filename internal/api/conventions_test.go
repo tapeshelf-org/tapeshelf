@@ -46,6 +46,7 @@ func (c *client) list(query string) shelfPage {
 }
 
 func TestBodies(t *testing.T) {
+	t.Parallel()
 	c, _ := newExample(t)
 	tests := []struct {
 		name, body, field, message string
@@ -80,6 +81,7 @@ func TestBodies(t *testing.T) {
 }
 
 func TestErrorEnvelope(t *testing.T) {
+	t.Parallel()
 	c, _ := newExample(t)
 	rec := c.call("PATCH", shelvesURL+"/7", `{"version":1}`)
 	id := rec.Header().Get(requestid.Header)
@@ -96,6 +98,7 @@ func TestErrorEnvelope(t *testing.T) {
 }
 
 func TestInternalErrorsAreOnlyInTheLog(t *testing.T) {
+	t.Parallel()
 	tests := map[string]struct {
 		sort   func(context.Context) error
 		status int
@@ -127,12 +130,14 @@ func TestInternalErrorsAreOnlyInTheLog(t *testing.T) {
 }
 
 func TestHandlerWithoutAnAnswer(t *testing.T) {
+	t.Parallel()
 	c, _ := newExample(t)
 	c.api.register([]route{{on: "GET /api/v1/shelves", scope: access.Read, do: func(*http.Request) (*response, error) { return nil, nil }}})
 	c.wantError(500, "internal", "GET", shelvesURL, "")
 }
 
 func TestNothingIsLoggedWhenTheClientIsGone(t *testing.T) {
+	t.Parallel()
 	c, sh := newExample(t)
 	sh.sort = func(ctx context.Context) error { return ctx.Err() }
 	ctx, cancel := context.WithCancel(t.Context())
@@ -144,6 +149,7 @@ func TestNothingIsLoggedWhenTheClientIsGone(t *testing.T) {
 }
 
 func TestRequestsWithoutAnEndpoint(t *testing.T) {
+	t.Parallel()
 	c, _ := newExample(t)
 	c.wantError(404, "not_found", "GET", "/api/v1/no-such-thing", "")
 	c.wantError(404, "not_found", "GET", "/api/v2/shelves", "")
@@ -155,6 +161,7 @@ func TestRequestsWithoutAnEndpoint(t *testing.T) {
 }
 
 func TestPages(t *testing.T) {
+	t.Parallel()
 	c, _ := newExample(t)
 	c.want(200, `{"items":[],"next_cursor":null}`, "GET", shelvesURL, "")
 
@@ -192,6 +199,7 @@ func TestPages(t *testing.T) {
 }
 
 func TestStaleChange(t *testing.T) {
+	t.Parallel()
 	c, _ := newExample(t)
 	addShelves(c, 1)
 	url := shelvesURL + "/1"
@@ -212,6 +220,7 @@ func TestStaleChange(t *testing.T) {
 
 // With the check outside the transaction, several of them would win.
 func TestSimultaneousChanges(t *testing.T) {
+	t.Parallel()
 	c, _ := newExample(t)
 	addShelves(c, 1)
 	const clients = 20
@@ -234,6 +243,7 @@ func TestSimultaneousChanges(t *testing.T) {
 }
 
 func TestIdempotencyKey(t *testing.T) {
+	t.Parallel()
 	c, _ := newExample(t)
 	const key = "Idempotency-Key"
 	first := c.call("POST", shelvesURL, `{"name":"A"}`, key, "k1")
@@ -262,6 +272,7 @@ func TestIdempotencyKey(t *testing.T) {
 }
 
 func TestIdempotencyKeyAfterAnInternalError(t *testing.T) {
+	t.Parallel()
 	c, sh := newExample(t)
 	runs := 0
 	sh.sort = func(context.Context) error { runs++; return errors.New("disk full") }
@@ -274,12 +285,14 @@ func TestIdempotencyKeyAfterAnInternalError(t *testing.T) {
 }
 
 func TestSecretIsNotReplayed(t *testing.T) {
+	t.Parallel()
 	c, _ := newExample(t)
 	c.want(201, `{"secret":"ts_secret"}`, "POST", shelvesURL+"/1/key", "", "Idempotency-Key", "k")
 	c.wantError(409, "answer_unavailable", "POST", shelvesURL+"/1/key", "", "Idempotency-Key", "k")
 }
 
 func TestDryRun(t *testing.T) {
+	t.Parallel()
 	c, sh := newExample(t)
 	sorted := 0
 	sh.sort = func(context.Context) error { sorted++; return nil }

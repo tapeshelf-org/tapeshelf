@@ -125,6 +125,7 @@ func (g *gallery) made(text, picture, failure string, at int64) {
 func newYear() time.Time { return time.Date(2019, 12, 31, 23, 30, 0, 0, time.UTC) }
 
 func TestPhotos(t *testing.T) {
+	t.Parallel()
 	withGallery(t, func(g *gallery) {
 		const photos, months = "/api/v1/collections/photos/photos", "/api/v1/collections/photos/photos/months"
 		g.want(200, `{"items":[],"next_cursor":null}`, "GET", months, "")
@@ -243,6 +244,7 @@ func TestPhotos(t *testing.T) {
 }
 
 func TestPreviews(t *testing.T) {
+	t.Parallel()
 	withGallery(t, func(g *gallery) {
 		g.scan("photos/a.jpg=one", "photos/broken.jpg=broken", "photos/old.jpg=old", "photos/later.jpg=later", "photos/unread.jpg", "photos/a.xmp=text", "photos/again.jpg=again")
 		// What is in the database is never more than a picture to a browser.
@@ -327,6 +329,7 @@ func TestPreviews(t *testing.T) {
 }
 
 func TestLoadAndDeletePreviews(t *testing.T) {
+	t.Parallel()
 	withGallery(t, func(g *gallery) {
 		const address, load = "/api/v1/collections/photos/previews", "/api/v1/collections/photos/previews/load"
 		g.scan("photos/a.jpg=one", "photos/b.jpg=two")
@@ -391,6 +394,7 @@ func TestLoadAndDeletePreviews(t *testing.T) {
 
 // From which tape somebody can load the previews that are missing here.
 func TestWhereToLoadPreviewsFrom(t *testing.T) {
+	t.Parallel()
 	withGallery(t, func(g *gallery) {
 		g.scan("photos/old.jpg=old", "photos/new.jpg=new")
 		g.read("old", catalog.PhotoDetails{Taken: newYear()})

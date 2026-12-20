@@ -20,6 +20,7 @@ import (
 
 // A tape is lost, what it had is told from the NAS and from its copy, and it is found.
 func TestRecoveryPlan(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		s := &seed{workshop: w, catalog: catalog.New(w.store), files: map[string]int64{}}
 		w.must(os.Mkdir(w.storage+"/projects", 0o755))
@@ -92,6 +93,7 @@ func TestRecoveryPlan(t *testing.T) {
 
 // After a failed check, the plan says what the tape still has, without reading it again.
 func TestDamageInARecoveryPlan(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		s := &seed{workshop: w, catalog: catalog.New(w.store), files: map[string]int64{}}
 		w.must(os.Mkdir(w.storage+"/projects", 0o755))
@@ -130,6 +132,7 @@ func TestDamageInARecoveryPlan(t *testing.T) {
 }
 
 func TestAPlanWithManyFolders(t *testing.T) {
+	t.Parallel()
 	p := app.RecoveryPlan{}
 	p.Folders = make([]catalog.ElsewhereFolder, maxRecoveryFolders+7)
 	if got := toRecoveryPlan(p); len(got.Folders) != maxRecoveryFolders || got.MoreFolders != 7 {

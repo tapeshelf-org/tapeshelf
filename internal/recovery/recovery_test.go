@@ -71,6 +71,7 @@ func (r *rig) same(want, got map[string][]string) {
 }
 
 func TestRecoverInAnyOrder(t *testing.T) {
+	t.Parallel()
 	for _, order := range [][]int{{0, 1, 2}, {2, 1, 0}, {1, 2, 0}} {
 		t.Run(fmt.Sprint(order), func(t *testing.T) {
 			with(t, func(r *rig) {
@@ -136,6 +137,7 @@ const (
 
 // The copies of the catalog on the newer tapes are damaged, so their lists of files are used.
 func TestRecoverWithoutCopies(t *testing.T) {
+	t.Parallel()
 	for name, damaged := range map[string][]int{"the newest": {2}, "two": {1, 2}, "all": {0, 1, 2}} {
 		t.Run(name, func(t *testing.T) {
 			with(t, func(r *rig) {
@@ -218,6 +220,7 @@ func TestUnknownTapesAfterTheSetup(t *testing.T) {
 // What was left out is in the catalog as such, nothing is written to it, and reading it later
 // completes the catalog.
 func TestSkip(t *testing.T) {
+	t.Parallel()
 	for _, when := range []string{"before the end of the setup", "afterwards"} {
 		t.Run(when, func(t *testing.T) {
 			with(t, func(r *rig) {

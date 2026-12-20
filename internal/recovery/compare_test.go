@@ -47,6 +47,7 @@ func (r *rig) compared(unseen int, problems ...string) {
 // Whatever the NAS looks like at this moment, nothing of what is on tape is queued again or
 // counts as deleted. As soon as it is complete, everything is as it was.
 func TestComparesWithTheNAS(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		unseen   int
 		lose     func(nas string) error

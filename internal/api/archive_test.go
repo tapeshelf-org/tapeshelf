@@ -13,6 +13,7 @@ import (
 const archiveURL = gamesURL + "/archive"
 
 func TestArchiveACollection(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		const list = jobsURL + "/not-queued"
 		w.want(200, `[]`, "GET", list, "")

@@ -11,6 +11,7 @@ import (
 )
 
 func TestARenamedFolder(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/old/x=one", "a/old/deep/y=two", "a/old/deep/LICENSE=same", "a/old/LICENSE=same", "a/old/empty=", "a/old/deep/empty=", "a/stays=three")
 		r.scan()
@@ -49,6 +50,7 @@ func TestARenamedFolder(t *testing.T) {
 
 // Each file has its own way to be no move, or to be one that is easy to miss.
 func TestMoves(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		change func(r *rig)
 		want   []string
@@ -90,6 +92,7 @@ func TestMoves(t *testing.T) {
 // Equal files follow the others of their folder, also if another new folder has the
 // same names and comes first.
 func TestEqualFilesFollowTheirFolder(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/old/1=one", "a/old/2=two", "a/old/LICENSE=same", "a/stays=three")
 		r.scan()
@@ -104,6 +107,7 @@ func TestEqualFilesFollowTheirFolder(t *testing.T) {
 
 // Of three equal files, one is renamed and two are deleted.
 func TestMoreOldPathsThanNewOnes(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/1=same", "a/2=same", "a/3=same", "a/stays=three")
 		r.scan()
@@ -116,6 +120,7 @@ func TestMoreOldPathsThanNewOnes(t *testing.T) {
 
 // Of two equal files, one is deleted. The other was there before, so nobody moved it.
 func TestADuplicateIsNoMove(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/x=one", "a/y=one", "a/z=two")
 		r.scan()
@@ -128,6 +133,7 @@ func TestADuplicateIsNoMove(t *testing.T) {
 // The file is found again by the first scan that can look, although it was seen at
 // its new path before its old folder could be read.
 func TestAMoveOverTwoScans(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.source("all", "b")
 		r.write("a/x=one", "a/y=two", "b/z=three")
@@ -143,6 +149,7 @@ func TestAMoveOverTwoScans(t *testing.T) {
 }
 
 func TestPair(t *testing.T) {
+	t.Parallel()
 	list := func(paths string) (all []catalog.Known) {
 		folders := map[string]int64{}
 		for i, p := range strings.Fields(paths) {
@@ -190,6 +197,7 @@ func TestPair(t *testing.T) {
 
 // A renamed folder can have very many equal files.
 func TestPairIsNotQuadratic(t *testing.T) {
+	t.Parallel()
 	var before, after []catalog.Known
 	for i := range 100_000 {
 		before = append(before, catalog.Known{ID: int64(i), Folder: 1, Path: fmt.Sprintf("a/old/%d/empty", i)})

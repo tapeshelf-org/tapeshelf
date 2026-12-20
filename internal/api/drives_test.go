@@ -23,6 +23,7 @@ import (
 )
 
 func TestDrives(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, testKinds(), func(t *testing.T, w *workshop) {
 		w.insertBlank()
 		w.must(w.sim.FailDrive(simulator.FaultAlert, int64(tape.AlertCleanNow)))
@@ -82,6 +83,7 @@ func TestDrives(t *testing.T) {
 
 // The simulated drive needs a third of a second, in which the client can leave.
 func TestEjectGoesOnWithoutTheClient(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		w.insertBlank()
 		time.Sleep(3 * time.Second)
@@ -105,6 +107,7 @@ func TestEjectGoesOnWithoutTheClient(t *testing.T) {
 }
 
 func TestEjectWhenTheServerStops(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		w.insertBlank()
 		time.Sleep(3 * time.Second)
@@ -121,6 +124,7 @@ func TestEjectWhenTheServerStops(t *testing.T) {
 }
 
 func TestDateOfTheCleaning(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 11, 7, 21, 30, 0, 0, time.FixedZone("", 3600))
 	got, err := json.Marshal(toDrive(drives.Drive{CleanedAt: at}, app.DriveHistory{}))
 	if want := `"last_cleaned_at":"2026-11-07T20:30:00Z"`; err != nil || !strings.Contains(string(got), want) {
@@ -130,6 +134,7 @@ func TestDateOfTheCleaning(t *testing.T) {
 
 // TestDriveThatCannotBeUsed is an LTO-4 drive. Everything says the same about it.
 func TestDriveThatCannotBeUsed(t *testing.T) {
+	t.Parallel()
 	withDrive(t, 4, func(t *testing.T, w *workshop) {
 		const refusal = "This is an LTO-4 drive. tapeshelf keeps everything in LTFS, which needs LTO-5 or newer."
 		var list []Drive
@@ -147,6 +152,7 @@ func TestDriveThatCannotBeUsed(t *testing.T) {
 }
 
 func TestCalibration(t *testing.T) {
+	t.Parallel()
 	withDrive(t, 9, func(t *testing.T, w *workshop) {
 		w.must(w.sim.AddTape(simulator.TapeBlank, 9, false))
 		w.must(w.sim.Insert(w.sim.State().Tapes[0].ID))
@@ -185,6 +191,7 @@ func TestCalibration(t *testing.T) {
 }
 
 func TestDriveInJSON(t *testing.T) {
+	t.Parallel()
 	added := time.Date(2026, 12, 18, 21, 0, 0, 0, time.FixedZone("", 3600))
 	for _, tt := range []struct {
 		drive   drives.Drive
@@ -219,6 +226,7 @@ func TestDriveInJSON(t *testing.T) {
 // TestDriveTest is the script of docs/api.md: it queues a test, watches it, pauses
 // it and cancels it.
 func TestDriveTest(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		events := w.listen("")
 		defer events.close()
@@ -259,6 +267,7 @@ func TestDriveTest(t *testing.T) {
 
 // TestAnotherDrive is about a drive that breaks, and a newer one that only reads its tapes.
 func TestAnotherDrive(t *testing.T) {
+	t.Parallel()
 	kinds := map[string]*jobtest.Kind{"write": {OnStep: func(ctx context.Context, run *job.Run) (job.Outcome, error) {
 		for ctx.Err() == nil {
 			if _, err := run.Drive().Status(ctx); err != nil {

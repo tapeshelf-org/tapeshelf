@@ -17,6 +17,7 @@ import (
 // about them. With the race detector,
 // SQLite takes minutes for that, so the test then runs once more without it.
 func TestBytesPerFile(t *testing.T) {
+	t.Parallel()
 	if raceDetector() {
 		cmd := exec.CommandContext(t.Context(), "go", "test", "-count=1", "-v", "-run=^TestBytesPerFile$", ".")
 		out, err := cmd.CombinedOutput()

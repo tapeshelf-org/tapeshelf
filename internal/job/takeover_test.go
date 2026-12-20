@@ -113,6 +113,7 @@ func (s *scripted) wantRan(t *testing.T, does, want string) {
 // TestAnotherDriveTakesOver has every state that a job can be in when its drive breaks.
 // The job that holds the drive is another one in each case.
 func TestAnotherDriveTakesOver(t *testing.T) {
+	t.Parallel()
 	for holder, found := range map[string]string{
 		"asks":   "stepped after drive;",
 		"tape":   "stepped after drive;",

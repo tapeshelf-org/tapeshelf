@@ -16,6 +16,7 @@ import (
 const placesURL = "/api/v1/places"
 
 func TestPlaces(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		const home = `{"id":"home","name":"Home","has_drive":true,"distance_km":null,"tapes":0,"version":1}`
 		w.want(200, `[`+home+`]`, "GET", placesURL, "")
@@ -70,6 +71,7 @@ func (w *workshop) addFullTape(job int64, volume, copy int) string {
 }
 
 func TestTrips(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		const trips = "/api/v1/trips"
 		w.want(200, `[]`, "GET", trips, "")
@@ -144,6 +146,7 @@ func TestTrips(t *testing.T) {
 
 // Two people press "Mark as packed" on their phones, or one of them twice.
 func TestPackTwiceWithTheSameKey(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		w.call("POST", placesURL, `{"name":"Family house"}`)
 		w.call("POST", "/api/v1/collections", `{"name":"PS5","kind":"archive","copies":2,"copy_places":["family-house"]}`)

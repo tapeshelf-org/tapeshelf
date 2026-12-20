@@ -86,6 +86,7 @@ func (r *rig) relative(path string) string {
 // found by the same scan. In some, a scan finds something more before that tape is
 // written the last time.
 func TestWhatChanged(t *testing.T) {
+	t.Parallel()
 	const fresh = "new a/new never"
 	for name, c := range map[string]struct {
 		do     func(r *rig)
@@ -213,6 +214,7 @@ func TestWhatChanged(t *testing.T) {
 
 // The answer says how old the picture of each collection is.
 func TestChangesSayWhatIsOutOfDate(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/x=x", "b/y=y", "free/cloud/z=z", "free/f=12345", "loose=1")
 		r.source("second", "b")

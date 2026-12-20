@@ -88,6 +88,7 @@ func (r *rig) open() (all []string) {
 
 // A pack with a file that cannot be read loses only that one, and only if nobody else has it.
 func TestPackAnew(t *testing.T) {
+	t.Parallel()
 	for name, tt := range map[string]struct {
 		damage func(*fake.Tape) error
 		gone   []string
@@ -249,6 +250,7 @@ func (r *rig) adds(title string) int64 {
 // A job for what is missing that somebody cancels, or that finds nothing, leaves the tape as it was,
 // and no other one comes by itself.
 func TestLaterIsCancelled(t *testing.T) {
+	t.Parallel()
 	for name, at := range map[string]int{"before anything": 0, "with files on the tape": 6, "when they were read back": 10} {
 		t.Run(name, func(t *testing.T) {
 			with(t, func(t *testing.T, r *rig) {
@@ -307,6 +309,7 @@ func TestLaterIsCancelled(t *testing.T) {
 
 // A tape that nobody has any more is not asked for, and neither is one that is marked meanwhile.
 func TestWithoutTheOldTape(t *testing.T) {
+	t.Parallel()
 	for _, is := range []library.Condition{library.Lost, library.Destroyed} {
 		t.Run(string(is), func(t *testing.T) {
 			with(t, func(t *testing.T, r *rig) {
@@ -391,6 +394,7 @@ func TestNothingWrong(t *testing.T) {
 
 // The new tape is bad, so the next one gets everything. No old tape is needed again.
 func TestBadNewTape(t *testing.T) {
+	t.Parallel()
 	for name, damage := range map[string]func(*fake.Tape) error{
 		"writing fails": func(tp *fake.Tape) error { return tp.FailWritesAt(100_000) },
 		"wrong content": func(tp *fake.Tape) error { return tp.Corrupt("b/pack-0001.tar", 100) },
@@ -462,6 +466,7 @@ func TestCancel(t *testing.T) {
 // The share of the NAS is not mounted. The job waits for it, and goes on without it only if the user
 // says so.
 func TestShareIsMissing(t *testing.T) {
+	t.Parallel()
 	for name, back := range map[string]bool{"it comes back": true, "without it": false} {
 		t.Run(name, func(t *testing.T) {
 			with(t, func(t *testing.T, r *rig) {

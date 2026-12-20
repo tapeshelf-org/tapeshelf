@@ -56,6 +56,7 @@ func (w *workshop) pass(d time.Duration) {
 
 // A script that erases a tape has to say so in a word, for the tape that is in the drive.
 func TestErasingWithAScript(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		events := w.listen("")
 		defer events.close()
@@ -112,6 +113,7 @@ func TestErasingWithAScript(t *testing.T) {
 
 // The answer is for the tape about which the job has asked.
 func TestAnAnswerAboutATapeThatIsGone(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		id := w.job("POST", driveURL+"/test", "").ID
 		tape := w.insert(simulator.TapeVolume)
@@ -142,6 +144,7 @@ func TestAnAnswerAboutATapeThatIsGone(t *testing.T) {
 
 // The shortcut goes before the queue, also when it is created like any other job.
 func TestCleaningGoesFirst(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, testKinds(), func(t *testing.T, w *workshop) {
 		running := w.job("POST", jobsURL, writeJob).ID
 		waits := w.job("POST", jobsURL, writeJob).ID

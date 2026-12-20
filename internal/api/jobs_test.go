@@ -58,6 +58,7 @@ const (
 // TestJobActions does with jobs what every row of "Jobs and queue" in docs/api.md
 // says, and what is impossible in each state.
 func TestJobActions(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, testKinds(), func(t *testing.T, w *workshop) {
 		refused := func(message, method, url, body string) {
 			t.Helper()
@@ -185,6 +186,7 @@ func TestJobActions(t *testing.T) {
 // Another drive or worker can take a job between the moment when a script has read
 // it and the moment when it moves it.
 func TestMoveAJobThatHasJustBegun(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, testKinds(), func(t *testing.T, w *workshop) {
 		waiting := w.job("POST", jobsURL, copyJob).ID
 		next := w.job("POST", jobsURL, writeJob).ID
@@ -199,6 +201,7 @@ func TestMoveAJobThatHasJustBegun(t *testing.T) {
 }
 
 func TestCreateJobRefuses(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, testKinds(), func(t *testing.T, w *workshop) {
 		for body, want := range map[string]struct{ field, message string }{
 			`{}`:                    {"kind", "kind must be a kind of job that this version knows. Possible are catalog_rebuild, check, clean, copy, drive_test, rebuild, write."},
@@ -238,6 +241,7 @@ func TestCreateJobRefuses(t *testing.T) {
 // A client that gets no answer repeats its request, perhaps while the first one
 // still runs.
 func TestCreateJobOnce(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, testKinds(), func(t *testing.T, w *workshop) {
 		const clients = 20
 		answers := make(chan *httptest.ResponseRecorder)
@@ -268,6 +272,7 @@ func TestCreateJobOnce(t *testing.T) {
 
 // TestHistoryWhileJobsFinish reads the history in pages while new jobs get into it.
 func TestHistoryWhileJobsFinish(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, map[string]*jobtest.Kind{"write": {}}, func(t *testing.T, w *workshop) {
 		// Several end in the same second.
 		finish := func(n int) {
@@ -307,6 +312,7 @@ func TestHistoryWhileJobsFinish(t *testing.T) {
 // TestEveryRouteChecksItsCallerFirst sends requests for things that do not exist to
 // every endpoint.
 func TestEveryRouteChecksItsCallerFirst(t *testing.T) {
+	t.Parallel()
 	c := newClient(t, app.Versions{})
 	c.api.Walk(func(pattern string, needed access.Scope, _ ...any) {
 		i := slices.Index(access.Scopes, needed)
@@ -329,6 +335,7 @@ func TestEveryRouteChecksItsCallerFirst(t *testing.T) {
 }
 
 func TestJobsAndDrivesThatDoNotExist(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		w.api.Walk(func(pattern string, _ access.Scope, _ ...any) {
 			method, path, _ := strings.Cut(pattern, " ")

@@ -52,6 +52,7 @@ func (w *workshop) choice(url, body string) Choice {
 }
 
 func TestItemsAndTheirChoice(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		w.games()
 		list := func(query, want string) {
@@ -164,6 +165,7 @@ func TestItemsAndTheirChoice(t *testing.T) {
 // A job that has not begun follows the choice. With nothing left it leaves the queue. The
 // tests of the package archiving and test/e2e do that with real ones.
 func TestAJobWithoutItemsLeavesTheQueue(t *testing.T) {
+	t.Parallel()
 	describe := func(size int64) func(json.RawMessage) (job.Description, error) {
 		return func(json.RawMessage) (job.Description, error) {
 			return job.Description{

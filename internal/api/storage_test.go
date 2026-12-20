@@ -85,6 +85,7 @@ func storageFolder(t *testing.T) string {
 }
 
 func TestStorageTree(t *testing.T) {
+	t.Parallel()
 	root := storageFolder(t)
 	c, _ := newStorageClient(t, root)
 	c.want(200, strings.ReplaceAll(`[{"name":"games","path":"$/games","size_bytes":null,"files":null,"collection":"","collections_inside":[]},`+
@@ -105,6 +106,7 @@ func TestStorageTree(t *testing.T) {
 }
 
 func TestStorageMounts(t *testing.T) {
+	t.Parallel()
 	root := storageFolder(t)
 	c, bus := newStorageClient(t, root)
 	changes := bus.Subscribe()
@@ -151,6 +153,7 @@ func TestStorageMounts(t *testing.T) {
 
 // Every value that the application can return is in the contract.
 func TestAdviceAndStatesAreInTheContract(t *testing.T) {
+	t.Parallel()
 	spec, err := published()
 	if err != nil {
 		t.Fatal(err)
@@ -189,6 +192,7 @@ func TestAdviceAndStatesAreInTheContract(t *testing.T) {
 
 // What an endpoint cannot show in a test with folders of this computer.
 func TestMountInJSON(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 12, 18, 21, 5, 0, 0, time.Local)
 	got, err := json.Marshal(toMount(storage.Mount{
 		Path: "/storage/games", Kind: storage.Network, Filesystem: "nfs4", Source: "192.168.1.20:/Games", SourcePath: "/", ReadOnly: true,

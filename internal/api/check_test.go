@@ -21,6 +21,7 @@ import (
 // A check has found three files that cannot be read. One is on the NAS, one on another tape and
 // one is nowhere else, and the tape waits for another check.
 func TestUnreadableFiles(t *testing.T) {
+	t.Parallel()
 	kind := &jobtest.Kind{OnDescribe: func(params json.RawMessage) (job.Description, error) {
 		var r checking.Request
 		err := json.Unmarshal(params, &r)

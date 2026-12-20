@@ -19,6 +19,7 @@ func withColour(colour string) filemeta.Attributes {
 
 // What the user does not want to keep is not on the tape, also if the catalog still has it.
 func TestManifestWithAndWithoutDetails(t *testing.T) {
+	t.Parallel()
 	for n := range 4 {
 		keep := filemeta.Keep{Owner: n&1 > 0, Attributes: n&2 > 0}
 		t.Run(fmt.Sprintf("%+v", keep), func(t *testing.T) {

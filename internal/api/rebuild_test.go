@@ -17,6 +17,7 @@ import (
 // A tape is lost, and its volume gets another one. Copy 2 lacks two files, which are on the NAS
 // and on copy 3.
 func TestRebuildATape(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		s := &seed{workshop: w, catalog: catalog.New(w.store), files: map[string]int64{}}
 		w.call("POST", "/api/v1/collections", fmt.Sprintf(`{"name":"PS5","kind":"archive","folders":[{"path":%q}]}`, w.storage+"/games"))

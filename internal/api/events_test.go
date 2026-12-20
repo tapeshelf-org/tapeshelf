@@ -16,6 +16,7 @@ import (
 )
 
 func TestProgressEvents(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, testKinds(), func(t *testing.T, w *workshop) {
 		stream := w.listen(fmt.Sprint(w.bus.LastID()))
 		defer stream.close()
@@ -76,6 +77,7 @@ func TestProgressEvents(t *testing.T) {
 }
 
 func TestQueueAndDriveEvents(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, testKinds(), func(t *testing.T, w *workshop) {
 		w.job("POST", jobsURL, copyJob)
 		w.job("POST", jobsURL, writeJob)
@@ -108,6 +110,7 @@ func TestQueueAndDriveEvents(t *testing.T) {
 }
 
 func TestCollectionEvents(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		stream := w.listen(fmt.Sprint(w.bus.LastID()))
 		defer stream.close()
@@ -132,6 +135,7 @@ func TestCollectionEvents(t *testing.T) {
 // TestEventsWithoutAResource has events about something that was removed before
 // they were sent, and about something that the API does not have yet.
 func TestEventsWithoutAResource(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		stream := w.listen(fmt.Sprint(w.bus.LastID()))
 		defer stream.close()
@@ -153,6 +157,7 @@ func TestEventsWithoutAResource(t *testing.T) {
 // A client must not believe that it is up to date when tapeshelf could not load
 // what has changed.
 func TestEventsWhenTheCatalogFails(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		w.stop() // nothing else shall use the catalog
 		time.Sleep(time.Minute)
@@ -170,6 +175,7 @@ func TestEventsWhenTheCatalogFails(t *testing.T) {
 }
 
 func TestEventsNeedAValidToken(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		token, _, err := w.app.CreateToken(t.Context(), "nas-cron", []string{"read"})
 		w.must(err)
@@ -190,6 +196,7 @@ func TestEventsNeedAValidToken(t *testing.T) {
 }
 
 func TestCombine(t *testing.T) {
+	t.Parallel()
 	var waiting []events.Message
 	for i, e := range []events.Event{
 		events.JobProgress{Job: 1}, events.JobProgress{Job: 2}, events.QueueChanged{}, events.JobUpdated{Job: 1}, events.DriveUpdated{Drive: "HU1"},
@@ -211,6 +218,7 @@ func TestCombine(t *testing.T) {
 // resource gets into the API, remove its events from later and add them to resource.
 // All resources in the table need the scope read, like the stream.
 func TestEveryEventHasAResource(t *testing.T) {
+	t.Parallel()
 	later := map[events.Event]bool{}
 	now := []events.Event{events.SetupUpdated{}, events.JobUpdated{}, events.JobProgress{}, events.QueueChanged{}, events.DriveUpdated{}, events.CollectionUpdated{}, events.SnapshotTaken{}, events.SummaryUpdated{}, events.ScanProgress{}, events.ScanDone{}, events.PreviewsProgress{}, events.CatalogBackedUp{}, events.TapeUpdated{}, events.TripUpdated{}, events.PlacesChanged{}, events.BlankTapesChanged{}, events.LabelLayoutUpdated{Kind: "case"}, events.ProblemOpened{}, events.ProblemResolved{}}
 

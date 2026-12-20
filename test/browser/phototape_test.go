@@ -84,6 +84,7 @@ func tapeWithPhotos(t *testing.T, exporter *summarytest.Exporter, photos ...stri
 	if err != nil {
 		t.Fatal(err)
 	}
+	shelf.ShowFiles()
 	drive, err := shelf.AddDrive(fake.DriveOptions{Serial: "HU1", Generation: 5, Speed: fake.Instant})
 	if err != nil {
 		t.Fatal(err)

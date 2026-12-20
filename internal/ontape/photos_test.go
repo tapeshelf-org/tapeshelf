@@ -195,6 +195,7 @@ func (w *written) folderFiles() (names []string) {
 
 // A tape with photos shows each of them once, with everything that the page needs.
 func TestPhotos(t *testing.T) {
+	t.Parallel()
 	a := newAlbum(t)
 	odd := "2019/a \"quoted\"\n</script><b>\u2028 \xff.jpg"
 	a.shoot("2019/one.jpg", "2019/film.mov", "2019/small.jpg", odd, "2020/raw.nef", "2020/late.jpg", "2020/notes.txt")
@@ -266,6 +267,7 @@ func TestPhotos(t *testing.T) {
 
 // The README speaks of the page and copies it.
 func TestTheReadmeOfATapeWithPhotos(t *testing.T) {
+	t.Parallel()
 	a := newAlbum(t)
 	a.shoot("2019/one.jpg", "2019/it's \"one\".jpg")
 	w := a.newTape()
@@ -294,6 +296,7 @@ func TestTheReadmeOfATapeWithPhotos(t *testing.T) {
 
 // Pictures that are on a tape are never written again, also if tapeshelf has deleted them.
 func TestPhotosThatComeLater(t *testing.T) {
+	t.Parallel()
 	a := newAlbum(t)
 	a.shoot("2019/a.jpg", "2019/b.jpg", "2020/c.jpg")
 	late := a.previews[a.hash("2019/b.jpg")]
@@ -350,6 +353,7 @@ func TestPhotosThatComeLater(t *testing.T) {
 
 // At every moment, the tape has one whole description, with the previews or without them.
 func TestAnInterruptedWriteOfPhotos(t *testing.T) {
+	t.Parallel()
 	a := newAlbum(t)
 	a.shoot("2019/a.jpg", "2020/b.jpg")
 	w := a.newTape()
@@ -407,6 +411,7 @@ func TestAnInterruptedWriteOfPhotos(t *testing.T) {
 
 // Previews never cost the description its place.
 func TestNoRoomForPreviews(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name  string
 		room  int64 // after the photos
@@ -472,6 +477,7 @@ func TestNoRoomForPreviews(t *testing.T) {
 
 // Whatever is wrong with the previews, the tape is described.
 func TestPreviewsThatCannotBeRead(t *testing.T) {
+	t.Parallel()
 	a := newAlbum(t)
 	a.shoot("2019/a.jpg", "2020/b.jpg")
 	w := a.newTape()
@@ -501,6 +507,7 @@ func TestPreviewsThatCannotBeRead(t *testing.T) {
 
 // Without tools for previews, the page has only names.
 func TestPhotosWithoutPreviews(t *testing.T) {
+	t.Parallel()
 	a := newAlbum(t)
 	a.shoot("2019/a.jpg")
 	a.writer.Photos.Previews = nil
@@ -518,6 +525,7 @@ func TestPhotosWithoutPreviews(t *testing.T) {
 
 // Pictures in a collection of another kind are files like all others.
 func TestNoPageForAnotherKind(t *testing.T) {
+	t.Parallel()
 	a := newAlbum(t)
 	a.kind = "archive"
 	a.shoot("2019/a.jpg")

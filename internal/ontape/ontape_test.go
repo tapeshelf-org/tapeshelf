@@ -50,6 +50,7 @@ func inShort(l Line) string {
 }
 
 func TestManifest(t *testing.T) {
+	t.Parallel()
 	h := newHousehold(t)
 	h.scan(map[string]string{"A/one": "1", "A/two": "2", "A/empty": empty, "B/big": noise(1, 3000), "B/twin": "2"})
 	w := h.newTape()
@@ -103,6 +104,7 @@ func TestManifest(t *testing.T) {
 
 // Every name survives, and every line is a line of text.
 func TestLinesKeepEveryName(t *testing.T) {
+	t.Parallel()
 	var all []Line
 	for i, name := range []string{
 		"a", "a,b", `"quoted"`, `"`, "two\nlines", "tab\tand\r", "not UTF-8 \xff\xc0", `back\slash`, `\0101 and` + "\n", "żółw", "\ufffd", "\x7f", " ", "'",
@@ -147,6 +149,7 @@ func TestLinesKeepEveryName(t *testing.T) {
 
 // What a tape says is not trusted.
 func TestLinesOfOthers(t *testing.T) {
+	t.Parallel()
 	const hash = "00000000000000000000000000000000000000000000000000000000000000ff"
 	line := func(kind, offset, length, size, at, hash, when, escaped, file, path string) string {
 		return strings.Join([]string{kind, "b", "1", offset, length, size, at, hash, when, "", "", "1", "0", escaped, file, path, "", "", "", "", "", "", ""}, ",")
@@ -235,6 +238,7 @@ func TestLinesOfOthers(t *testing.T) {
 }
 
 func TestNames(t *testing.T) {
+	t.Parallel()
 	h := newHousehold(t)
 	w := h.newTape()
 	long := strings.Repeat("ł", 127)
@@ -345,6 +349,7 @@ func (w *watchedFile) Close() error { return w.v.change("write "+w.path, w.FileW
 // At every moment of a write, the tape has one whole description, that of before or the
 // new one. And wherever a write was interrupted, the next one puts everything in order.
 func TestAnInterruptedWriteLeavesAWholeDescription(t *testing.T) {
+	t.Parallel()
 	h := newHousehold(t)
 	h.scan(map[string]string{"A/one": "1", "A/two": "2"})
 	w := h.newTape()
@@ -426,6 +431,7 @@ func (w *written) wantFolder(t *testing.T) {
 // The same with a drive that really loses its power, at some places in the files and
 // around the sync.
 func TestAPowerCutDuringWrite(t *testing.T) {
+	t.Parallel()
 	h := newHousehold(t)
 	h.scan(map[string]string{"A/one": "1", "A/two": "2"})
 	w := h.newTape()
@@ -479,6 +485,7 @@ func (w *written) change(name string, content []byte) {
 }
 
 func TestANewerFormatIsRefused(t *testing.T) {
+	t.Parallel()
 	h := newHousehold(t)
 	h.scan(map[string]string{"A/one": "1"})
 	w := h.newTape()
@@ -520,6 +527,7 @@ func TestANewerFormatIsRefused(t *testing.T) {
 }
 
 func TestDamage(t *testing.T) {
+	t.Parallel()
 	h := newHousehold(t)
 	h.scan(map[string]string{"A/one": "1", "A/two": noise(1, 5000)})
 	w := h.newTape()
@@ -585,6 +593,7 @@ func TestDamage(t *testing.T) {
 
 // A few bytes on a tape cannot fill the disk or the memory.
 func TestBombs(t *testing.T) {
+	t.Parallel()
 	h := newHousehold(t)
 	w := h.newTape()
 	var packed bytes.Buffer
@@ -621,6 +630,7 @@ func (zeros) Read(p []byte) (int, error) { clear(p); return len(p), nil }
 
 // The copy of the catalog is whole, and has nothing that other people must not see.
 func TestCatalog(t *testing.T) {
+	t.Parallel()
 	h := newHousehold(t)
 	h.scan(map[string]string{"A/one": "1"})
 	for field, value := range map[string]string{"ntfy_url": "https://ntfy.example/SECRET-topic", "mail_to": "SECRET@example.org"} {
@@ -662,6 +672,7 @@ type failing struct{ err error }
 func (f failing) Write([]byte) (int, error) { return 0, f.err }
 
 func TestWriteRefuses(t *testing.T) {
+	t.Parallel()
 	h := newHousehold(t)
 	h.scan(map[string]string{"A/one": "1", "A/two": "2", "A/empty": empty})
 	other := h.newTape()
@@ -693,6 +704,7 @@ func TestWriteRefuses(t *testing.T) {
 
 // The last bytes of a tape are gone, and the old description is still there.
 func TestNoSpace(t *testing.T) {
+	t.Parallel()
 	h := newHousehold(t)
 	h.scan(map[string]string{"A/one": "1", "A/two": "2"})
 	w := h.newTape()
@@ -720,6 +732,7 @@ func (keepsNames) Rename(string, string) error { return tape.ErrNoSpace }
 
 // The description is complete then, under the first names.
 func TestNoRoomForTheNames(t *testing.T) {
+	t.Parallel()
 	h := newHousehold(t)
 	h.scan(map[string]string{"A/one": "1", "A/two": "2"})
 	w := h.newTape()
@@ -741,6 +754,7 @@ func TestNoRoomForTheNames(t *testing.T) {
 
 // A tape that is copied file by file, without the folder, gets the same manifest.
 func TestACopyOfATape(t *testing.T) {
+	t.Parallel()
 	h := newHousehold(t)
 	w := fullTape(h)
 	w.finish()
@@ -774,6 +788,7 @@ func TestACopyOfATape(t *testing.T) {
 // The plan of a tape reserves so many bytes for each line; see manifestLine in
 // internal/plan/capacity.go. Without that, a full tape has no room for its manifest.
 func TestTheManifestFitsIntoTheReserve(t *testing.T) {
+	t.Parallel()
 	const reserved, files = 100, 50_000
 	var text []byte
 	for f := range catalogtest.Files(files) {
@@ -795,6 +810,7 @@ func TestTheManifestFitsIntoTheReserve(t *testing.T) {
 
 // docs/tape-format.md is the promise, so it has every column, kind and field.
 func TestTheSpecificationIsComplete(t *testing.T) {
+	t.Parallel()
 	text, err := os.ReadFile("../../docs/tape-format.md")
 	if err != nil {
 		t.Fatal(err)
@@ -846,6 +862,7 @@ func TestTheSpecificationIsComplete(t *testing.T) {
 }
 
 func TestCutPart(t *testing.T) {
+	t.Parallel()
 	names := newHousehold(t).newTape().names
 	if file, offset, ok := CutPart(names.Part("d/big.iso", 1_425_000_000_000)); !ok || file != "d/big.iso" || offset != 1_425_000_000_000 {
 		t.Errorf("CutPart = %q, %d, %v", file, offset, ok)

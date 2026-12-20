@@ -29,7 +29,8 @@
 //	tapes/<id>/files/...       the files of the last sync under their names
 //
 // files/ is what another program would see on the mounted tape. It is made of
-// hard links to data/ and rewritten by each sync; nothing reads it.
+// hard links to data/ when somebody asks for it, see Tape.FilesDir and
+// Shelf.ShowFiles; nothing here reads it.
 package fake
 
 import (
@@ -57,6 +58,7 @@ type Shelf struct {
 	mu     sync.Mutex
 	tapes  map[string]*Tape
 	drives map[string]*Drive
+	show   bool // see ShowFiles
 }
 
 // Open opens the shelf in a directory, which is created if necessary. Its tapes
@@ -84,6 +86,15 @@ func Open(dir string) (*Shelf, error) {
 		s.tapes[t.id] = t
 	}
 	return s, nil
+}
+
+// ShowFiles lets every sync from now on bring Tape.FilesDir up to date, for a person or a
+// program that looks into it at any time. Without it, only a call of FilesDir does that: the
+// links take more time than everything else that a tape does.
+func (s *Shelf) ShowFiles() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.show = true
 }
 
 // idPattern keeps names of tapes and drives usable as file names everywhere.

@@ -18,6 +18,7 @@ import (
 
 // What a job has written to a tape is read back as it was, zip file by zip file.
 func TestReadPreviews(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		a := newAlbum(t)
 		a.shoot("2019/a.jpg", "2019/b.jpg", "2020/c.jpg")
@@ -112,6 +113,7 @@ func (a *album) same(what string, got, want map[int64][]catalog.SHA256) {
 // Whatever is wrong in a zip file, nobody gets a picture that is not the right one, and what
 // is in front of the damage comes through.
 func TestEachZipped(t *testing.T) {
+	t.Parallel()
 	var file bytes.Buffer
 	z := zip.NewWriter(&file)
 	right := map[string]string{}

@@ -1035,6 +1035,71 @@ func TestFilesDir(t *testing.T) {
 	})
 }
 
+// Who has the directory sees every sync in it, without asking for it again.
+func TestShowFiles(t *testing.T) {
+	bubble(t, func(t *testing.T, s *Shelf, d *Drive) {
+		s.ShowFiles()
+		c, v := insertVolume(t, s, d)
+		dir := c.FilesDir()
+		want := func(when string, names ...string) {
+			t.Helper()
+			entries, err := os.ReadDir(dir)
+			must(t, err)
+			var got []string
+			for _, e := range entries {
+				got = append(got, e.Name())
+			}
+			if !slices.Equal(got, names) {
+				t.Errorf("%s: the directory has %q, want %q", when, got, names)
+			}
+		}
+		want("with an empty volume")
+		must(t, writeFile(t.Context(), v, "a", data(10)))
+		must(t, v.Sync())
+		want("after a sync", "a")
+		must(t, writeFile(t.Context(), v, "b", data(10)))
+		must(t, v.Rename("a", "c"))
+		want("before the next one", "a")
+		must(t, v.Sync())
+		want("after a sync with another name", "b", "c")
+		must(t, v.Remove("b"))
+		must(t, v.Unmount())
+		want("after Unmount", "c")
+	})
+}
+
+// A tape has no data that nobody can read any more, also after a power cut.
+func TestNoDataIsLeft(t *testing.T) {
+	bubble(t, func(t *testing.T, s *Shelf, d *Drive) {
+		c, v := insertVolume(t, s, d)
+		want := func(when string, n int) {
+			t.Helper()
+			entries, err := os.ReadDir(c.path("data"))
+			must(t, err)
+			if len(entries) != n {
+				t.Errorf("%s: there are %d files, want %d", when, len(entries), n)
+			}
+		}
+		must(t, writeFile(t.Context(), v, "a", data(10)))
+		must(t, writeFile(t.Context(), v, "b", data(10)))
+		must(t, v.Sync())
+		must(t, v.Remove("a"))
+		must(t, writeFile(t.Context(), v, "short-lived", data(10)))
+		must(t, v.Remove("short-lived"))
+		must(t, v.Sync())
+		want("after a sync", 1)
+		must(t, writeFile(t.Context(), v, "lost", data(10)))
+		d.PowerOff()
+		wantError(t, "Unmount", v.Unmount(), tape.ErrDriveGone)
+		d.PowerOn()
+		must(t, d.Load(t.Context()))
+		v = mount(t, d, tape.ReadWrite)
+		must(t, writeFile(t.Context(), v, "later", data(10)))
+		must(t, v.Unmount())
+		want("after a power cut", 2)
+	})
+}
+
 // Damage of files on a tape must not show on the files after Erase and Format.
 func TestEraseForgetsDamagedFiles(t *testing.T) {
 	bubble(t, func(t *testing.T, s *Shelf, d *Drive) {

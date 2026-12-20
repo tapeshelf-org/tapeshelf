@@ -31,6 +31,7 @@ func (r *rig) wantItems(want ...string) {
 
 // When a scan has ended, every file is in its item.
 func TestItems(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/loose=1", "a/psx/ff7/cd1/x=2", "a/psx/ff7/y=3", "a/psx/z=4")
 		r.scan()

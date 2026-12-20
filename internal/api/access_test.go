@@ -23,6 +23,7 @@ func withScope(scope access.Scope) access.Caller {
 const tokensURL = "/api/v1/tokens"
 
 func TestTokens(t *testing.T) {
+	t.Parallel()
 	c := newClient(t, app.Versions{})
 	c.want(200, `[]`, "GET", tokensURL, "")
 
@@ -75,6 +76,7 @@ func TestTokens(t *testing.T) {
 }
 
 func TestMe(t *testing.T) {
+	t.Parallel()
 	c := newClient(t, app.Versions{})
 	const url = "/api/v1/me"
 	c.want(200, `{"user":"mikolaj","via":"proxy","scopes":["read","queue","manage","admin"]}`, "GET", url, "")
@@ -87,6 +89,7 @@ func TestMe(t *testing.T) {
 // The example has a route for every scope. None of these requests is valid or asks
 // for something that exists, and the answer does not say so.
 func TestScopeIsCheckedFirst(t *testing.T) {
+	t.Parallel()
 	c, _ := newExample(t)
 	requests := map[string]access.Scope{
 		"GET " + shelvesURL + "?limit=0":              access.Read,
@@ -111,6 +114,7 @@ func TestScopeIsCheckedFirst(t *testing.T) {
 }
 
 func TestWithoutACaller(t *testing.T) {
+	t.Parallel()
 	c := newClient(t, app.Versions{})
 	bare := requestid.Middleware(c.api)
 	var bodies []string
@@ -137,6 +141,7 @@ func TestWithoutACaller(t *testing.T) {
 }
 
 func TestRouteWithoutAScopeRefusesEverybody(t *testing.T) {
+	t.Parallel()
 	for _, scope := range []access.Scope{"", "root"} {
 		c, _ := newExample(t)
 		c.api.register([]route{{on: "GET /api/v1/shelves", scope: scope, do: func(*http.Request) (*response, error) {
@@ -148,6 +153,7 @@ func TestRouteWithoutAScopeRefusesEverybody(t *testing.T) {
 }
 
 func TestIdempotencyKeysBelongToTheirCaller(t *testing.T) {
+	t.Parallel()
 	c, _ := newExample(t)
 	user := access.Caller{Name: "tok_1", Via: access.ViaProxy, Scope: access.Admin}
 	open := access.Caller{Via: access.ViaOpen, Scope: access.Admin}
@@ -221,6 +227,7 @@ func documentedScopes(document string) (map[string]access.Scope, error) {
 }
 
 func TestScopesMatchTheDocument(t *testing.T) {
+	t.Parallel()
 	document, err := os.ReadFile("../../docs/api.md")
 	if err != nil {
 		t.Fatal(err)
@@ -250,6 +257,7 @@ func TestScopesMatchTheDocument(t *testing.T) {
 }
 
 func TestMistakesInTheScopeTableAreFound(t *testing.T) {
+	t.Parallel()
 	table := func(row string) string {
 		return "\n## Endpoints\n\n| Method and path | Purpose | Scope |\n| --- | --- | --- |\n" + row + "\n"
 	}

@@ -32,6 +32,7 @@ func (w *workshop) addTape(job int64, target library.Target, v tape.VolumeInfo) 
 }
 
 func TestTapes(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		const collection = "/api/v1/collections/ps5"
 		w.want(200, `[]`, "GET", tapesURL, "")
@@ -104,6 +105,7 @@ func TestTapes(t *testing.T) {
 }
 
 func TestTheDriveKnowsOurTapes(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		w.call("POST", "/api/v1/collections", `{"name":"PS5","kind":"archive"}`)
 		w.must(w.sim.AddTape("volume", 5, false))

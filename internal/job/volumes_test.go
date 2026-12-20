@@ -372,6 +372,7 @@ func TestAJobOverTwoTapes(t *testing.T) {
 // Only the drive loses its power. The job waits for it and goes on, also if the
 // user has paused it in the meantime.
 func TestTheDriveIsGoneForAWhile(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []fake.SyncPhase{fake.BeforeIndex, fake.AfterIndex} {
 		for _, pause := range []bool{false, true} {
 			t.Run(fmt.Sprint(phase, pause), func(t *testing.T) {
@@ -404,6 +405,7 @@ func TestTheDriveIsGoneForAWhile(t *testing.T) {
 // The power goes out at every sync, for the drive and the server together, once
 // just before the tape has the new index and once just after.
 func TestAPowerCutAtEverySync(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []fake.SyncPhase{fake.BeforeIndex, fake.AfterIndex} {
 		for n := 1; n <= 5; n++ {
 			t.Run(fmt.Sprint(phase, n), func(t *testing.T) {

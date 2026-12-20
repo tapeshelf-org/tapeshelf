@@ -54,6 +54,7 @@ func (r *rig) wantRefused(request Request, code fault.Code, says string) {
 
 // A copy that lacks a file is none, so the job does not even ask for a blank tape.
 func TestUnreadableOriginal(t *testing.T) {
+	t.Parallel()
 	for name, damage := range map[string]func(*fake.Tape) error{
 		"a file":           func(tp *fake.Tape) error { return tp.MakeUnreadable("a/2", 20_000) },
 		"a file in a pack": func(tp *fake.Tape) error { return tp.Corrupt("b/pack-0001.tar", 2_000) },
@@ -90,6 +91,7 @@ func TestUnreadableOriginal(t *testing.T) {
 // Whatever is wrong with the new tape, the files are in the staging folder, and the original is
 // not needed again.
 func TestBadCopyTape(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name   string
 		damage func(*fake.Tape) error
@@ -169,6 +171,7 @@ func TestWrongTapes(t *testing.T) {
 // After a cancel, the tape that was begun counts for nothing. The next job goes on with it, also
 // when the files are gone from the staging folder.
 func TestCancel(t *testing.T) {
+	t.Parallel()
 	for _, step := range []string{job.StepRead, job.StepFormat, job.StepWrite, job.StepVerify} {
 		t.Run(step, func(t *testing.T) {
 			with(t, func(t *testing.T, r *rig) {
@@ -244,6 +247,7 @@ func TestCancel(t *testing.T) {
 // The staging folder is on a disk, too. What it has lost or changed is read again, and nothing
 // wrong ever counts.
 func TestStagingLosesFiles(t *testing.T) {
+	t.Parallel()
 	for name, change := range map[string]func(file string) error{
 		"a file is gone": os.Remove,
 		"one is shorter": func(file string) error { return os.Truncate(file, 10) },

@@ -20,6 +20,7 @@ import (
 // internal/notify tests what the details say. The whole way to the servers is in
 // cmd/tapeshelf.
 func TestNotificationTest(t *testing.T) {
+	t.Parallel()
 	const url = "/api/v1/settings/notifications/test"
 	var received atomic.Int32
 	ntfy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

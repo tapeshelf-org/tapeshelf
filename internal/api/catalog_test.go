@@ -58,6 +58,7 @@ func (c *client) catalog(method, url string, status int) CatalogStatus {
 }
 
 func TestCatalogBackup(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		folder := t.TempDir()
 		catalogtest.Fill(t, w.store, 500)
@@ -124,6 +125,7 @@ func TestCatalogBackup(t *testing.T) {
 }
 
 func TestCatalogBackupThatFails(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		backups := w.useCatalog(w.store, w.bus, filepath.Join(t.TempDir(), "missing"))
 		// It begins only with Run, so the answer does not depend on how fast it is.
@@ -147,6 +149,7 @@ func TestCatalogBackupThatFails(t *testing.T) {
 }
 
 func TestPreviewsInTheCatalogStatus(t *testing.T) {
+	t.Parallel()
 	for want, status := range map[string]app.CatalogStatus{
 		`null null`: {},
 		`[] {"state":"idle","files":0,"done":0,"waits_for_job":null}`: {Previews: []preview.Usage{}, PreviewProgress: &preview.Status{State: preview.Idle}},

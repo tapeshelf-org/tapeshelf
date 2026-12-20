@@ -14,6 +14,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -93,9 +94,12 @@ func (g *guard) Status(ctx context.Context) (tape.Status, error) {
 
 // closed fails the test if the registry says that nothing more is written to a volume.
 func (g *guard) closed(uuid, what string) {
-	for _, known := range g.r.tapes() {
-		if known.UUID == uuid && known.Full {
-			g.r.t.Errorf("the job %s on %s, which is closed", what, known.ID)
+	// This runs for each file that is written, so it asks only for the one tape.
+	tapes, err := g.r.store.Read().ListTapesByUUID(context.Background(), []*string{&uuid})
+	g.r.must(err)
+	for _, known := range tapes {
+		if known.FullAt != nil {
+			g.r.t.Errorf("the job %s on the tape %d, which is closed", what, known.Number)
 		}
 	}
 }
@@ -260,17 +264,19 @@ func cases[T any](all []T, few ...T) []T {
 	return few
 }
 
-// TestMain limits how many tests run at once. Each has many goroutines that wake each other, so
-// with one test for each processor, the processors mostly look for work: all tests together
-// then take half as long again.
+// TestMain limits how many tests run at once, and on how many processors. Each test has many
+// goroutines that wake each other. More processors than these mostly look for work, which
+// other packages need at the same time, and the tests here are not done any sooner.
 func TestMain(m *testing.M) {
+	const most = 12
 	flag.Parse()
 	parallel := flag.Lookup("test.parallel")
-	if n, err := strconv.Atoi(parallel.Value.String()); err == nil && n > 4 {
-		if err := parallel.Value.Set("4"); err != nil {
+	if n, err := strconv.Atoi(parallel.Value.String()); err == nil && n > most {
+		if err := parallel.Value.Set(strconv.Itoa(most)); err != nil {
 			panic(err)
 		}
 	}
+	runtime.GOMAXPROCS(min(most, runtime.GOMAXPROCS(0)))
 	os.Exit(m.Run())
 }
 

@@ -22,6 +22,7 @@ const archiveDefaults = `{"item_depth":1,"pack_below_bytes":1048576,"pack_max_by
 const noStats = `"exporter":null,"stats":{"on_tape_bytes":0,"waiting_bytes":0,"later_items":0,"later_bytes":0,"items":0,"files":0,"volumes":0},"volumes":[],"too_large":null}`
 
 func TestCollections(t *testing.T) {
+	t.Parallel()
 	c := newClient(t, app.Versions{})
 	const all = "/api/v1/collections"
 	const one = all + "/retro-games"
@@ -61,6 +62,7 @@ func TestCollections(t *testing.T) {
 }
 
 func TestKindsInJSON(t *testing.T) {
+	t.Parallel()
 	c := newClient(t, app.Versions{})
 	c.want(201, `{"id":"docs","name":"Docs","kind":"snapshot","state":"later","version":1,"folders":[],"copies":1,"copy_places":[],`+
 		`"label_name":"Documents","color":"magenta","archive":null,"snapshot":{"every_months":3,"mode":"incremental","pre_command":"","next_at":null},"photos":null,`+noStats,
@@ -72,6 +74,7 @@ func TestKindsInJSON(t *testing.T) {
 
 // The document has every colour of the palette, or call would fail.
 func TestColoursInJSON(t *testing.T) {
+	t.Parallel()
 	c := newClient(t, app.Versions{})
 	for i, colour := range label.Colours() {
 		c.call("POST", "/api/v1/collections", fmt.Sprintf(`{"name":"c%d","kind":"archive","color":"gray"}`, i))
@@ -83,6 +86,7 @@ func TestColoursInJSON(t *testing.T) {
 }
 
 func TestExclusions(t *testing.T) {
+	t.Parallel()
 	c := newClient(t, app.Versions{})
 	const url = "/api/v1/storage/exclusions"
 	c.want(200, `{"paths":[]}`, "GET", url, "")
@@ -101,6 +105,7 @@ func TestExclusions(t *testing.T) {
 
 // Every refusal leaves everything as it was.
 func TestCollectionRefusals(t *testing.T) {
+	t.Parallel()
 	c := newClient(t, app.Versions{})
 	const all = "/api/v1/collections"
 	c.call("POST", all, fmt.Sprintf(`{"name":"Games","kind":"archive","folders":[{"path":%q}]}`, c.storage+"/games"))
@@ -153,6 +158,7 @@ func TestCollectionRefusals(t *testing.T) {
 }
 
 func TestCollectionOnTape(t *testing.T) {
+	t.Parallel()
 	c := newClient(t, app.Versions{})
 	const one = "/api/v1/collections/games"
 	c.call("POST", "/api/v1/collections", fmt.Sprintf(`{"name":"Games","kind":"archive","folders":[{"path":%q}]}`, c.storage+"/games"))
@@ -202,6 +208,7 @@ func (c *client) archive(id, path string, size int64) {
 }
 
 func TestCollectionPreview(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		const url = "/api/v1/collections/preview"
 		retro := w.storage + "/games/retro"
@@ -284,6 +291,7 @@ func TestCollectionPreview(t *testing.T) {
 }
 
 func TestScopesOfCollections(t *testing.T) {
+	t.Parallel()
 	c := newClient(t, app.Versions{})
 	c.call("POST", "/api/v1/collections", `{"name":"Games","kind":"archive"}`)
 	const one = "/api/v1/collections/games"

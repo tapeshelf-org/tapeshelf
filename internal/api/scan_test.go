@@ -51,6 +51,7 @@ func (c *client) scanStatus(changes *events.Subscription, method, url, body stri
 }
 
 func TestScan(t *testing.T) {
+	t.Parallel()
 	root := storageFolder(t)
 	c, bus := newStorageClient(t, root)
 	changes := bus.Subscribe()
@@ -95,6 +96,7 @@ func TestScan(t *testing.T) {
 
 // The folder is empty, and no tape has the file that was in it.
 func TestConfirmDeleted(t *testing.T) {
+	t.Parallel()
 	root := storageFolder(t)
 	c, bus := newStorageClient(t, root)
 	changes := bus.Subscribe()
@@ -151,6 +153,7 @@ func TestConfirmDeleted(t *testing.T) {
 
 // What an endpoint cannot show in a test with folders of this computer.
 func TestScanInJSON(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 12, 18, 3, 0, 0, 0, time.Local)
 	got, err := json.Marshal(toScanStatus(scan.Status{
 		State: scan.Reading, StartedAt: &at, WaitsForJob: 57, NextAt: &at, Unread: catalog.Amount{Files: 5, Bytes: 6},

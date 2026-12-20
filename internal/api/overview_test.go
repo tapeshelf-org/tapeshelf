@@ -129,6 +129,7 @@ func blankTapes(o Overview) string {
 }
 
 func TestOverviewOfNothing(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		w.want(200, `{"first_day":true,"collections":0,"on_tape":{"bytes":0,"volumes":0,"copies":0},"waiting":{"bytes":0,"collections":0,"volumes":0},"later_bytes":0,`+
 			`"one_copy":{"volumes":0,"too_few":0},"one_place":{"volumes":0,"bytes":0},"blank_tapes":{"count":null,"for_jobs":0,"for_waiting":0,"for_copies":0,"to_buy":null,"spare":0},`+
@@ -142,6 +143,7 @@ func TestOverviewOfNothing(t *testing.T) {
 
 // The tiles agree with the catalog and the registry, whatever has happened to the tapes.
 func TestOverviewAgrees(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		const tb = 1_000_000_000_000
 		cat := catalog.New(w.store)
@@ -289,6 +291,7 @@ func (w *workshop) patch(id string, set string) {
 
 // A dashboard sees when somebody has to go to the drive, and the tape that a job was promised.
 func TestOverviewTapeChanges(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		w.waiting(1, "films", "archive", 100)
 		w.waiting(2, "media", "archive", 1300, 1300)

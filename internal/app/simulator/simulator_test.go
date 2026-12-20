@@ -77,6 +77,11 @@ func TestTapesOfEachKind(t *testing.T) {
 	wantFault(t, "unknown kind", s.AddTape("card", 5, false), fault.BadRequest)
 	wantFault(t, "LTO-3", s.AddTape(TapeBlank, 3, false), fault.BadRequest)
 
+	// A developer looks into the folder with the files of a volume.
+	if shown, err := filepath.Glob(filepath.Join(dir, "tapes", "*", "files")); err != nil || len(shown) != 1 {
+		t.Errorf("the folders with files are %q, %v, want that of the volume", shown, err)
+	}
+
 	check := func(s *Simulator) {
 		t.Helper()
 		got := s.State().Tapes

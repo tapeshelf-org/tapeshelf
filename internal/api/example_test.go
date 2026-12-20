@@ -287,6 +287,7 @@ func (a shelfAPI) table() []route {
 // 5. A test.
 
 func TestExampleCreatesAShelf(t *testing.T) {
+	t.Parallel()
 	c, _ := newExample(t)
 	rec := c.call("POST", "/api/v1/shelves", `{"name": "Hallway"}`)
 	var sh Shelf

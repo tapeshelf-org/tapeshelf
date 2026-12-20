@@ -37,6 +37,7 @@ func (r *rig) wantUnseen(want ...string) {
 // tapes have all of them. It does not matter how often a scan looks, and when they are back,
 // nothing has happened.
 func TestTheNASIsNotThereAfterARecovery(t *testing.T) {
+	t.Parallel()
 	names := []string{"a/1", "a/2", "a/3", "a/sub/4", "a/sub/5"}
 	for name, c := range map[string]struct {
 		lose  func(r *rig)

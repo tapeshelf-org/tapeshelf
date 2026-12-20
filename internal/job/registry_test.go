@@ -218,6 +218,7 @@ func (b *beforeUse) Use(ctx context.Context, serial string, id int64, f func(tap
 // Between the choice of a job and the use of the drive, the user changes the
 // queue or ejects the tape.
 func TestSomethingHappensBeforeAJobGetsTheDrive(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"moved", "cancelled", "ejecting"} {
 		t.Run(name, func(t *testing.T) {
 			bubble(t, func(t *testing.T, _ *fake.Shelf, drive *fake.Drive) {
@@ -272,6 +273,7 @@ func TestSomethingHappensBeforeAJobGetsTheDrive(t *testing.T) {
 // The drive disappears during a job: somebody switches it off, or pulls the cable
 // so that the registry does not find it any more.
 func TestTheDriveDisappearsFromTheRegistry(t *testing.T) {
+	t.Parallel()
 	for _, pulled := range []bool{false, true} {
 		name := "switched off"
 		if pulled {

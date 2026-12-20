@@ -27,6 +27,12 @@ type Tape struct {
 	id    string
 	meta  cartridge
 	drive *Drive // nil on the shelf
+
+	// last is what index.json has, or nil if it was not read yet.
+	last *index
+	// linked says that files/ has all of last whose number in data/ is lower. 0 means that it
+	// has to be made afresh, because a file was removed or has another name.
+	linked int
 }
 
 // cartridge is the content of tape.json.
@@ -106,7 +112,19 @@ func (t *Tape) ID() string { return t.id }
 // names, as another program would see them. Do not change them. On a file system
 // that ignores case, such as the one of macOS, of two files whose names differ
 // only in case one is missing.
-func (t *Tape) FilesDir() string { return t.path("files") }
+//
+// The directory is made by this call. After the next sync, call it again, or use
+// Shelf.ShowFiles.
+func (t *Tape) FilesDir() string {
+	t.shelf.mu.Lock()
+	defer t.shelf.mu.Unlock()
+	if t.meta.Content == tape.ContentVolume {
+		if err := t.show(); err != nil {
+			panic(fmt.Sprintf("fake: show the files of %s: %v", t.id, err)) // only tests and people look
+		}
+	}
+	return t.path("files")
+}
 
 // Files returns the files of the last sync in the order on the tape, as List does
 // after the next mount. It needs no drive and takes no time, so a test can look
@@ -281,9 +299,15 @@ func (t *Tape) dataPath(n int) string {
 func (t *Tape) save() error { return writeJSON(t.path("tape.json"), t.meta) }
 
 func (t *Tape) readIndex() (index, error) {
+	if t.last != nil {
+		return *t.last, nil
+	}
 	var idx index
-	err := readJSON(t.path("index.json"), &idx)
-	return idx, err
+	if err := readJSON(t.path("index.json"), &idx); err != nil {
+		return idx, err
+	}
+	t.last = &idx
+	return idx, nil
 }
 
 // clear deletes everything on the tape and says what it is now.
@@ -294,16 +318,22 @@ func (t *Tape) clear(content tape.Content) error {
 	}
 	t.meta.Content, t.meta.Volume, t.meta.Label = content, tape.VolumeInfo{}, ""
 	t.meta.Mounted = false
+	t.last, t.linked = nil, 0
 	// Damage of a file goes with the file.
 	t.meta.Damage = slices.DeleteFunc(t.meta.Damage, func(d damage) bool { return d.Data != 0 })
 	return t.save()
 }
 
 func (t *Tape) writeEmptyVolume(info tape.VolumeInfo) error {
-	err := errors.Join(os.MkdirAll(t.path("data"), 0o755), os.MkdirAll(t.path("files"), 0o755),
-		writeJSON(t.path("index.json"), index{Block: firstBlock, Next: 1}))
-	if err != nil {
+	idx := index{Block: firstBlock, Next: 1}
+	if err := errors.Join(os.MkdirAll(t.path("data"), 0o755), writeJSON(t.path("index.json"), idx)); err != nil {
 		return err
+	}
+	t.last, t.linked = &idx, 0
+	if t.shelf.show {
+		if err := t.show(); err != nil {
+			return err
+		}
 	}
 	t.meta.Content, t.meta.Volume, t.meta.Label = tape.ContentVolume, info, tape.FitLabel(info.Name)
 	return t.save()
@@ -320,11 +350,18 @@ func (t *Tape) repair() (index, error) {
 	if err != nil {
 		return idx, err
 	}
+	keep := idx.numbers()
 	next := idx.Next
 	for _, f := range names {
 		n, err := strconv.Atoi(f.Name())
-		if err != nil || n < next {
-			continue // in the index, or left from a removed file
+		if err != nil || keep[n] {
+			continue
+		}
+		if n < next { // left from a removed file, because the process was killed
+			if err := os.Remove(t.dataPath(n)); err != nil {
+				return idx, err
+			}
+			continue
 		}
 		info, err := f.Info()
 		if err != nil {
@@ -334,45 +371,75 @@ func (t *Tape) repair() (index, error) {
 		idx.Block += blocks(info.Size())
 		idx.Next = max(idx.Next, n+1)
 	}
-	return idx, t.writeIndex(idx, 0)
+	return idx, t.writeIndex(idx, false)
 }
 
-// writeIndex stores an index and makes data/ and files/ match it. Data with a
-// number below linked is in files/ already; 0 means to start files/ afresh,
-// which is necessary after a file was removed.
-func (t *Tape) writeIndex(idx index, linked int) error {
-	if err := writeJSON(t.path("index.json"), idx); err != nil {
-		return err
-	}
-	keep := map[string]bool{}
+// numbers returns which files in data/ belong to the index.
+func (idx *index) numbers() map[int]bool {
+	all := make(map[int]bool, len(idx.Files))
 	for _, e := range idx.Files {
-		keep[filepath.Base(t.dataPath(e.Data))] = true
+		all[e.Data] = true
 	}
-	names, err := os.ReadDir(t.path("data"))
+	return all
+}
+
+// writeIndex stores an index and deletes the data that is not in it. removed means that a file
+// of the index before is gone or has another name.
+func (t *Tape) writeIndex(idx index, removed bool) error {
+	before, err := t.readIndex()
 	if err != nil {
 		return err
 	}
-	for _, f := range names {
-		if !keep[f.Name()] {
-			if err := os.Remove(filepath.Join(t.path("data"), f.Name())); err != nil {
+	if err := writeJSON(t.path("index.json"), idx); err != nil {
+		return err
+	}
+	t.last = &idx
+	if removed {
+		t.linked = 0
+	}
+	// Data has numbers that only grow, so nothing else can be there.
+	keep := idx.numbers()
+	gone := slices.Collect(maps.Keys(before.numbers()))
+	for n := before.Next; n < idx.Next; n++ {
+		gone = append(gone, n)
+	}
+	for _, n := range gone {
+		if !keep[n] {
+			if err := os.Remove(t.dataPath(n)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				return err
 			}
 		}
 	}
-	if linked == 0 {
+	if t.shelf.show {
+		return t.show()
+	}
+	return nil
+}
+
+// show makes files/ match the index.
+func (t *Tape) show() error {
+	idx, err := t.readIndex()
+	if err != nil || t.linked == idx.Next {
+		return err
+	}
+	if t.linked == 0 {
 		if err := os.RemoveAll(t.path("files")); err != nil {
 			return err
 		}
 	}
+	if err := os.MkdirAll(t.path("files"), 0o755); err != nil {
+		return err
+	}
 	for _, e := range idx.Files {
-		if e.Data < linked {
+		if e.Data < t.linked {
 			continue
 		}
 		if err := t.linkFile(e); err != nil {
 			return err
 		}
 	}
-	return os.MkdirAll(t.path("files"), 0o755)
+	t.linked = idx.Next
+	return nil
 }
 
 // linkFile shows a file under its name in files/. It leaves out files that the

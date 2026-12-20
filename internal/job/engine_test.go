@@ -590,6 +590,7 @@ func TestPauseAfterTheCurrentFile(t *testing.T) {
 // The user and the step act at the same moment. The step waits for the go-ahead
 // of the test, so the request is always committed first.
 func TestTheUserActsWhileAStepEnds(t *testing.T) {
+	t.Parallel()
 	type action = func(*rig) func(context.Context, int64) (*job.Job, error)
 	pause := func(r *rig) func(context.Context, int64) (*job.Job, error) { return r.Pause }
 	cancel := func(r *rig) func(context.Context, int64) (*job.Job, error) { return r.Cancel }
@@ -688,6 +689,7 @@ func TestCancel(t *testing.T) {
 }
 
 func TestAFailureEndsOnlyItsJob(t *testing.T) {
+	t.Parallel()
 	for name, tt := range map[string]struct {
 		step    func() (job.Outcome, error)
 		message string
@@ -1059,6 +1061,7 @@ func (r *rig) crash(kinds map[string]job.Kind, drives ...tape.Drive) *rig {
 // A process can die at any moment. Whatever it leaves behind, the next one calls
 // Resume if a call did not return, and the job is done once.
 func TestCrashAtEveryPoint(t *testing.T) {
+	t.Parallel()
 	// The kind has two steps of three pieces. It stores a checkpoint after each
 	// piece and counts the pieces that it did.
 	const pieces = 3
@@ -1434,6 +1437,7 @@ func TestProgressIsStoredFromTimeToTime(t *testing.T) {
 // Many users do what they like while two drives work. The table of transitions
 // and the index on the drives would turn a mistake into an error.
 func TestManyActionsAtOnce(t *testing.T) {
+	t.Parallel()
 	for seed := range uint64(2) {
 		t.Run(fmt.Sprint(seed), func(t *testing.T) {
 			t.Parallel()

@@ -28,6 +28,7 @@ func (r *rig) hold(folder string) (release func()) {
 }
 
 func TestCancel(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/1/x=one", "a/2/y=two", "a/3/z=three")
 		r.scan()
@@ -68,6 +69,7 @@ func TestCancel(t *testing.T) {
 // The user can also cancel while files are read, and that takes no longer than a
 // block.
 func TestCancelWhileReading(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/x=one", "a/y=two")
 		r.scan()
@@ -88,6 +90,7 @@ func TestCancelWhileReading(t *testing.T) {
 }
 
 func TestOneScanAtATime(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.mount("cloud", "onedrive", storage.Cloud)
 		r.write("a/x=one", "cloud/y=two")
@@ -117,6 +120,7 @@ func TestOneScanAtATime(t *testing.T) {
 
 // A job has the disk for itself, but a scan can still list the folders.
 func TestJobsComeFirst(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/x=one", "a/y=two")
 		r.scan()
@@ -156,6 +160,7 @@ func TestJobsComeFirst(t *testing.T) {
 
 // A job that begins while a file is read stops the reading.
 func TestAJobInterruptsReading(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/x=one")
 		r.nas.onOpen = func(string) {
@@ -182,6 +187,7 @@ func TestAJobInterruptsReading(t *testing.T) {
 
 // The speed of a mount is measured without anybody else reading.
 func TestMeasuringComesFirst(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/x=one")
 		r.nas.measuring = true
@@ -200,6 +206,7 @@ func TestMeasuringComesFirst(t *testing.T) {
 }
 
 func TestTheNightlyScan(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		scans := func() int {
 			list, err := r.Catalog.LastScans(r.t.Context(), 100)
@@ -229,6 +236,7 @@ func TestTheNightlyScan(t *testing.T) {
 }
 
 func TestRestart(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/1/x=one", "a/2/y=two", "a/2/z=three")
 		r.scan()
@@ -268,6 +276,7 @@ func TestRestart(t *testing.T) {
 
 // A scan that stops the server each time must not do so forever.
 func TestARepeatedInterruption(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.nightly = &schedule.Daily{Hour: 3}
@@ -290,6 +299,7 @@ func TestARepeatedInterruption(t *testing.T) {
 
 // The user changes the folders of a collection while a scan runs.
 func TestCollectionsChangeDuringTheScan(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/x=one", "b/y=two")
 		added := false
@@ -314,6 +324,7 @@ func TestCollectionsChangeDuringTheScan(t *testing.T) {
 
 // The user leaves out a folder while a scan runs. Its files must not come back.
 func TestAFolderThatIsLeftOutDuringTheScan(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/in/x=one", "a/out/y=two", "a/out/z=three", "a/z last/w=four")
 		r.scan()
@@ -346,6 +357,7 @@ func TestAFolderThatIsLeftOutDuringTheScan(t *testing.T) {
 
 // A file that comes back unchanged is found, and needs no tape.
 func TestFilesThatLeftComeBack(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/in/x=one", "a/out/y=two", "a/out/touched=three")
 		r.scan()
@@ -367,6 +379,7 @@ func TestFilesThatLeftComeBack(t *testing.T) {
 
 // A file goes out of the collection after the scan has found where it was moved to.
 func TestAMoveIntoAFolderThatIsLeftOut(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/in/x=one", "a/in/stays=three", "a/out/y=two")
 		r.scan()
@@ -382,6 +395,7 @@ func TestAMoveIntoAFolderThatIsLeftOut(t *testing.T) {
 }
 
 func TestAFailedScan(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/x=one")
 		r.scan()
@@ -402,6 +416,7 @@ func TestAFailedScan(t *testing.T) {
 }
 
 func TestEvents(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/1/x=one", "a/2/y=two")
 		r.scan()

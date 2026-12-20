@@ -43,6 +43,7 @@ func open(dir string, g tape.Generation, speed float64) (*Simulator, error) {
 	if err != nil {
 		return nil, err
 	}
+	shelf.ShowFiles() // a developer can look at them
 	drive, err := shelf.AddDrive(fake.DriveOptions{Serial: Serial, Generation: g, Speed: speed})
 	if err != nil {
 		return nil, err

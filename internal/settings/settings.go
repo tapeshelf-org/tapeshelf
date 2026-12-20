@@ -45,6 +45,13 @@ func (s *Service) Get(ctx context.Context) (config.Settings, error) {
 	return s.read(ctx, s.store.Read())
 }
 
+// In is Get in a transaction of somebody else. With Get, the transaction would need a second
+// connection to the database, and as soon as transactions have all of them, each waits for
+// the others for ever.
+func (s *Service) In(ctx context.Context, q *gen.Queries) (config.Settings, error) {
+	return s.read(ctx, q)
+}
+
 func (s *Service) read(ctx context.Context, q *gen.Queries) (config.Settings, error) {
 	rows, err := q.ListSettings(ctx)
 	if err != nil {

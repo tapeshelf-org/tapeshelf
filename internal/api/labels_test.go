@@ -84,6 +84,7 @@ const cartridgeLayout = `{"kind":"cartridge","width_mm":70,"height_mm":16.9,"col
 	`"shift_x_mm":0,"shift_y_mm":0,"barcode":false,"next_free":1,"version":1}`
 
 func TestLabelLayouts(t *testing.T) {
+	t.Parallel()
 	c := newLabelClient(t, 0)
 	url := layoutsURL + "/cartridge"
 	c.want(200, cartridgeLayout, "GET", url, "")
@@ -123,6 +124,7 @@ func TestLabelLayouts(t *testing.T) {
 }
 
 func TestPrintLabels(t *testing.T) {
+	t.Parallel()
 	c := newLabelClient(t, 3)
 	const pairs = `{"select":"unprinted","kinds":["cartridge","case"]}`
 	if got := c.labels(`{"select":"tapes","tapes":["T002","T001"],"kinds":["case"],"start_at":{"case":7}}`); got != "case 7:T002 8:T001" {
@@ -185,6 +187,7 @@ func TestPrintLabels(t *testing.T) {
 
 // The keys keep answers up to 1 MB, which must be enough for every PDF.
 func TestALargePDFIsRepeated(t *testing.T) {
+	t.Parallel()
 	c := newLabelClient(t, 0)
 	body := fmt.Sprintf(`{"select":"next_blank","count":%d,"kinds":["cartridge","case"]}`, printing.MaxTapes)
 	c.pdf(pdfURL, body, "Idempotency-Key", "k1")
@@ -194,6 +197,7 @@ func TestALargePDFIsRepeated(t *testing.T) {
 }
 
 func TestScopesOfLabels(t *testing.T) {
+	t.Parallel()
 	c := newLabelClient(t, 1)
 	const body = `{"select":"all","kinds":["case"]}`
 	c.caller = withScope(access.Read)

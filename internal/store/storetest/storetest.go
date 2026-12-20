@@ -9,8 +9,10 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 )
 
 // template returns the content of an empty database with all migrations. Each
@@ -101,6 +103,30 @@ func AfterCrash(t testing.TB, s *store.Store) *store.Store {
 		}
 	}
 	return open(t, to)
+}
+
+// WithOneReader runs f while one connection is left to read. It fails the test if f needs
+// two at the same time: transactions that have one each and want another one wait for ever.
+func WithOneReader(t testing.TB, s *store.Store, f func()) {
+	t.Helper()
+	var hold func(left int) error
+	hold = func(left int) error {
+		if left == 0 {
+			f()
+			return nil
+		}
+		return s.ReadTx(t.Context(), func(*gen.Queries) error { return hold(left - 1) })
+	}
+	ended := make(chan error, 1)
+	go func() { ended <- hold(store.Readers - 1) }()
+	select {
+	case err := <-ended:
+		if err != nil {
+			t.Error(err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("this needs a second connection to read while it has one; see \"Database\" in AGENTS.md")
+	}
 }
 
 // Unpacked returns the store that a copy of the catalog becomes when it is put into a

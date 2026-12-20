@@ -13,6 +13,7 @@ import (
 // A share that is not there must never look like deleted files, whatever the folder
 // that it leaves behind shows.
 func TestAVanishedMount(t *testing.T) {
+	t.Parallel()
 	before := []string{"a/x=present", "a/share/y=present", "a/share/deep/z=present"}
 	for name, c := range map[string]struct {
 		vanish   func(r *rig)
@@ -66,6 +67,7 @@ func TestAVanishedMount(t *testing.T) {
 }
 
 func TestTheWholeStorageIsGone(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.source("all", "b")
 		r.write("a/x=one", "b/y=two")
@@ -84,6 +86,7 @@ func TestTheWholeStorageIsGone(t *testing.T) {
 // A share that has a new name but the same files is accepted, and so are files that
 // moved from a share to a folder of the same name.
 func TestAMountThatIsReplaced(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.mount("a/share", "server:/old", storage.Network)
 		r.write("a/x=one", "a/share/1=1", "a/share/2=22", "a/share/3=333", "a/share/s/4=4444")
@@ -107,6 +110,7 @@ func TestAMountThatIsReplaced(t *testing.T) {
 
 // A share can be unmounted after its folder was listed as empty.
 func TestAMountThatVanishesDuringTheScan(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.mount("a/share", "server:/share", storage.Network)
 		r.write("a/x=one", "a/share/y=two", "a/share/z=three")
@@ -124,6 +128,7 @@ func TestAMountThatVanishesDuringTheScan(t *testing.T) {
 
 // The same share is mounted again, so its files may have been away for a moment.
 func TestAMountThatComesBackDuringTheScan(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.mount("a/share", "server:/share", storage.Network)
 		r.write("a/x=one", "a/share/y=two", "a/share/z=three")
@@ -141,6 +146,7 @@ func TestAMountThatComesBackDuringTheScan(t *testing.T) {
 
 // An empty share can be mounted over a folder with files.
 func TestAMountThatAppearsDuringTheScan(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/x=one", "a/sub/y=two")
 		r.scan()
@@ -157,6 +163,7 @@ func TestAMountThatAppearsDuringTheScan(t *testing.T) {
 
 // A collection has a folder on a mount of its own, inside the folder of another.
 func TestCollectionsInsideEachOther(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.source("inner", "a/b/c")
 		r.write("a/x=one", "a/b/y=two", "a/b/c/z=three", "a/b/c/d/w=four")
@@ -179,6 +186,7 @@ func TestCollectionsInsideEachOther(t *testing.T) {
 }
 
 func TestManyProblems(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		for i := range maxProblems + 5 {
 			path := fmt.Sprintf("rest/%03d", i)
@@ -198,6 +206,7 @@ func TestManyProblems(t *testing.T) {
 // A folder outside of the collections that cannot be read does not make the scan
 // incomplete.
 func TestProblemsOutsideOfCollections(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/x=one", "rest/y=two")
 		r.fault("rest", fs.ErrPermission)

@@ -281,11 +281,7 @@ func (v *volume) sync() error {
 	// out.
 	position, block := v.position+v.t.indexSize(), v.block+1
 	idx := index{Position: position, Block: block, Next: v.next, Files: sortedEntries(v.files)}
-	linked := v.synced
-	if v.removed {
-		linked = 0
-	}
-	if err := v.t.writeIndex(idx, linked); err != nil {
+	if err := v.t.writeIndex(idx, v.removed); err != nil {
 		return err
 	}
 	v.position, v.block, v.synced, v.d.head = position, block, v.next, position

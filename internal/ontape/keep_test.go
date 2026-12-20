@@ -9,6 +9,7 @@ import (
 )
 
 func TestKeep(t *testing.T) {
+	t.Parallel()
 	h := newHousehold(t)
 	h.scan(map[string]string{"A/one": "1", "A/same": "1", "A/two": noise(1, 5000), "B/big": noise(2, 9000), "B/empty": empty})
 	w := h.newTape()

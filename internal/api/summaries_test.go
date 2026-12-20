@@ -20,6 +20,7 @@ import (
 const films = "/api/v1/collections/films"
 
 func TestExporterSettings(t *testing.T) {
+	t.Parallel()
 	c := newClient(t, app.Versions{})
 	settings := func(body string) string {
 		t.Helper()
@@ -75,6 +76,7 @@ func TestExporterSettings(t *testing.T) {
 }
 
 func TestSummaryInJSON(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		w.call("POST", "/api/v1/collections", fmt.Sprintf(`{"name":"Films","kind":"archive","folders":[{"path":%q}]}`, w.storage+"/games"))
 		nothing := `{"collection":"films","exporter":null,"running":null,"last":null,"failure":null}`
@@ -139,6 +141,7 @@ func TestSummaryInJSON(t *testing.T) {
 // The pictures that could not be made are among those that were left out, and among the
 // problems.
 func TestPicturesOfASummaryInJSON(t *testing.T) {
+	t.Parallel()
 	last := &catalog.Summary{Run: 1, PicturesLeftOut: 2, ProblemCount: 2, Problems: []summary.Problem{{Line: 4, Reason: "its picture is not in the bundle"}, {File: "pictures/1", Reason: "it is not a JPEG, PNG or WebP"}}}
 	for want, pictures := range map[string]*describing.PictureState{
 		`null,"more_problems":0`: nil,

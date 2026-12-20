@@ -38,6 +38,10 @@ type Store struct {
 	readers *sql.DB
 }
 
+// Readers is how many queries and transactions can read at the same time. These are a few
+// more than a small NAS has cores, because a long export may keep one.
+var Readers = max(4, runtime.NumCPU())
+
 // Open opens the catalog database in the data directory dir, creates it if
 // needed and applies the migrations it lacks. If it fails, an existing database
 // keeps its schema and data. It returns ErrNewerDatabase for a database that a
@@ -76,8 +80,7 @@ func open(ctx context.Context, dir string, migrations fs.FS) (*Store, error) {
 	}); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	// A few more than a small NAS has cores, because a long export may keep one.
-	if s.readers, err = openPool(path, max(4, runtime.NumCPU()), url.Values{"_query_only": {"1"}}); err != nil {
+	if s.readers, err = openPool(path, Readers, url.Values{"_query_only": {"1"}}); err != nil {
 		return nil, errors.Join(err, s.writer.Close())
 	}
 	return s, nil
@@ -138,7 +141,9 @@ func (s *Store) Read() *gen.Queries {
 }
 
 // ReadTx runs fn with queries that all see the same state of the database. Keep
-// it short: the log cannot be reused while a read transaction is open.
+// it short: the log cannot be reused while a read transaction is open. fn must read only with
+// the queries that it gets: Read and ReadTx would take a second connection, and transactions
+// that have all connections and want another one wait for each other for ever.
 func (s *Store) ReadTx(ctx context.Context, fn func(*gen.Queries) error) error {
 	return inTx(ctx, s.readers, "BEGIN", func(c *sql.Conn) error { return fn(gen.New(runner{c, true})) })
 }

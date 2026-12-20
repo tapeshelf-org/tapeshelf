@@ -15,6 +15,7 @@ import (
 // A collection keeps two copies of a volume, and has one. The second tape has nothing to do with
 // that.
 func TestCopyATape(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		s := &seed{workshop: w, catalog: catalog.New(w.store), files: map[string]int64{}}
 		w.call("POST", "/api/v1/places", `{"name":"Family house"}`)

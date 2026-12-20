@@ -63,6 +63,7 @@ func (r *rig) wantOwner(path string, want *filemeta.Owner) {
 }
 
 func TestOwnersAreNoChange(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/x=one", "a/y=two")
 		r.chmod("a/x", 0o640)
@@ -113,6 +114,7 @@ func TestOwnersAreNoChange(t *testing.T) {
 }
 
 func TestTypesComeWithTheHash(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		const png = "\x89PNG\r\n\x1a\n and more"
 		r.write("a/before=text")
@@ -148,6 +150,7 @@ func TestTypesComeWithTheHash(t *testing.T) {
 }
 
 func TestAttributesOfFiles(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/x=one", "a/y=two", "photos/z=three")
 		r.set("a/x", "user.colour", "red\x00")
@@ -210,6 +213,7 @@ func TestAttributesOfFiles(t *testing.T) {
 
 // The user switches them off while a scan has some in its hands. They must not come back.
 func TestAttributesSwitchedOffDuringTheScan(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.write("a/x=one", "a/y=two")
 		r.scan()
@@ -229,6 +233,7 @@ func TestAttributesSwitchedOffDuringTheScan(t *testing.T) {
 }
 
 func TestACloudIsNotAskedForAttributes(t *testing.T) {
+	t.Parallel()
 	test(t, func(r *rig) {
 		r.mount("a/cloud", "rclone", storage.Cloud)
 		r.write("a/x=one", "a/cloud/y=two")

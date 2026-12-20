@@ -66,6 +66,7 @@ func (s *seed) node(f FolderNode) string {
 // The screens Files, FileDetail, Search and TapeDetail from a catalog with files in every
 // state.
 func TestFiles(t *testing.T) {
+	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		s := &seed{workshop: w, catalog: catalog.New(w.store), files: map[string]int64{}}
 		w.call("POST", "/api/v1/collections", fmt.Sprintf(`{"name":"PS5","kind":"archive","copies":2,"folders":[{"path":%q}]}`, w.storage+"/games"))
