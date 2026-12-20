@@ -9,6 +9,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify/notices"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
@@ -43,7 +44,7 @@ type NotifyHandler struct {
 // NewNotify registers the fragment of the page. now is time.Now, except in tests.
 func NewNotify(rd render.Renderer, live *sse.Live, a NotifyApp, now func() time.Time) *NotifyHandler {
 	h := &NotifyHandler{render: rd, live: live, app: a, now: now}
-	live.Add(notifyID, access.Read, h.form)
+	live.Add(notifyID, access.Read, h.form, events.SettingsUpdated{})
 	return h
 }
 

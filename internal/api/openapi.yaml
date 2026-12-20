@@ -2551,7 +2551,9 @@ paths:
         of `places.changed` is the list of `GET /places`, and that of
         `blank_tapes.changed` the answer of `GET /inventory/blank-tapes`. The Collection is the one of
         `GET /collections`, without a plan for what waits. That of
-        `queue.changed` is a list of the ids of all unfinished jobs in their order.
+        `queue.changed` is a list of the ids of all unfinished jobs in their order, and that of
+        `settings.updated` the Settings. `tokens.changed` has the list of `GET /tokens`, and comes
+        only with the scope admin.
         Ignore events that you do not know.
 
         `stale` comes first unless the stream can continue after your Last-Event-ID.
@@ -3554,7 +3556,7 @@ components:
         id: { type: string, examples: [T007] }
         place: { type: string, description: "The id of the place where it is.", examples: [home] }
         in_drive: { type: boolean }
-        cannot_read: { type: boolean, description: "No drive here can read a tape of its generation. What only this tape has does not come back." }
+        cannot_read: { type: boolean, description: "No drive here can read a tape of its generation. What only this tape has does not come back. If that is so for all tapes, `POST /jobs` refuses the restore without `dry_run`." }
         files: { type: integer, format: int64, description: How many files or parts of files are read from it. }
         bytes: { type: integer, format: int64 }
     ArchivePlan:

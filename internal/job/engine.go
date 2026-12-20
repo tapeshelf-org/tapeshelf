@@ -21,9 +21,9 @@ const (
 	// pollInterval is how often a worker looks at its drive while a job waits. Events
 	// only make it look sooner.
 	pollInterval = 5 * time.Second
-	// idleInterval is how often a worker and the clock look while no job waits for
-	// anything that a drive or they could bring. Whatever gives them a job calls Wake, so this
-	// is only for what nobody thought of, such as a computer whose time was set.
+	// idleInterval is how often the clock looks, and a worker while no job waits for
+	// anything that a drive could bring. Whatever gives them a job calls Wake, so this is
+	// only for what nobody thought of, such as a computer whose time was set.
 	idleInterval = time.Minute
 	// storeProgressEvery is how old the progress in the database can be. It is for
 	// display only, so a crash may lose it.
@@ -248,7 +248,8 @@ func (e *Engine) checkTimes(ctx context.Context) (rest time.Duration, err error)
 	if err != nil {
 		return pollInterval, err
 	}
-	rest = restFor(jobs) // for a drive that is new
+	// A new drive is an event, also while a job waits for one.
+	rest = idleInterval
 	for _, j := range jobs {
 		if at, ok := due(j); ok {
 			rest = min(rest, time.Until(at))
@@ -290,14 +291,14 @@ func (e *Engine) checkTimes(ctx context.Context) (rest time.Duration, err error)
 func (e *Engine) watchDrives(ctx context.Context) {
 	for ctx.Err() == nil {
 		e.followEvents(ctx)
-		// Events were lost, because this goroutine was too slow.
-		e.Wake()
 	}
 }
 
 func (e *Engine) followEvents(ctx context.Context) {
 	sub := e.bus.Subscribe()
 	defer sub.Close()
+	// For what has happened before. Events are lost if this goroutine is too slow.
+	e.Wake()
 	for {
 		select {
 		case <-ctx.Done():

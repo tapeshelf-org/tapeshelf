@@ -550,6 +550,13 @@ func TestRestore(t *testing.T) {
 		}
 	}
 
+	// If no drive here can read any of the tapes, that takes the place of the button.
+	a.plan = &restoring.Plan{To: "/storage/restore/x", Tapes: on("T001"), CannotRead: []string{"T001"}, AsOf: new(golden.Now)}
+	body = get(t, a, "projects-docs/snapshots/restore?as_of=2026-06-30T01:00:00Z").Body.String()
+	if !strings.Contains(body, "No drive here can read T001, and only this tape has what is selected.") || strings.Contains(body, "<button") || strings.Contains(body, "/storage/restore/x") {
+		t.Errorf("the plan without a tape that can be read is %s", body)
+	}
+
 	// A refusal has no button, and an error does not look like a plan.
 	a.plan, a.err = nil, fault.Invalid("as_of", "is before the first snapshot of Projects & docs.")
 	body = get(t, a, "projects-docs/snapshots/restore?as_of=2020-06-30T00:00:00Z").Body.String()

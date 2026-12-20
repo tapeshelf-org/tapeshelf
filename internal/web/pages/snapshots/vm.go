@@ -637,7 +637,7 @@ func newPlan(c *collection.Collection, taken []app.Snapshot, plan files.AsOfVM, 
 		vm.PageURL = routes.SnapshotsFolder(c.ID, stamp(at), files.FolderField(folder))
 		vm.Title = copy.SnapshotsFolderAsOf(format.Path(folder)+"/", label)
 	}
-	if plan.Plan == nil {
+	if plan.Plan == nil || plan.Never != "" {
 		return vm
 	}
 	vm.To = format.Path(plan.Plan.To)

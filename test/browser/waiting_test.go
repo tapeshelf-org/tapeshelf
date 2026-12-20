@@ -113,6 +113,7 @@ func openWaitingSite(t *testing.T) *waitingSite {
 	current, err := settings.Open(t.Context(), cfg, st)
 	s.must(err)
 	s.app.UseSettings(current)
+	s.app.UseEvents(bus)
 	ejector := ejecting.New(ejecting.Config{Log: log, Store: st, Bus: bus, Drives: registry, Settings: current.Get, Ready: func(context.Context) (bool, error) { return true, nil }})
 	registry.AnnounceEjects(ejector.Leaving)
 	s.app.UseEjector(ejector)

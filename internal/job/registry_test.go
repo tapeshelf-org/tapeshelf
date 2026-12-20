@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -350,5 +351,76 @@ func TestAJobThatKeepsWaitingRests(t *testing.T) {
 		if n := steps.Load(); n < 5 || n > 13 {
 			t.Errorf("the step ran %d times in a minute, want about every five seconds", n)
 		}
+	})
+}
+
+// However seldom the engine looks by itself, it must not be slower than this when something
+// happens: the registry asks a drive every two seconds and looks for new ones every five, and
+// nothing comes on top of that.
+func TestHowSoonTheEngineReacts(t *testing.T) {
+	bubble(t, func(t *testing.T, shelf *fake.Shelf, drive *fake.Drive) {
+		r, registry, connected := startWithRegistry(t, map[string]job.Kind{
+			"works": &jobtest.Kind{OnStep: func(ctx context.Context, run *job.Run) (job.Outcome, error) {
+				for !run.PauseRequested() {
+					if err := sleep(ctx, time.Second); err != nil {
+						return job.Outcome{}, err
+					}
+				}
+				return job.Pause(), nil
+			}},
+			"blank": needsBlank(),
+		}, drive)
+		within := func(what string, limit time.Duration, id int64, want job.State) {
+			t.Helper()
+			begun := time.Now()
+			for r.get(id).State != want {
+				if time.Since(begun) > limit {
+					t.Fatalf("%s: after %s, the job is %s and not %s", what, limit, r.get(id).State, want)
+				}
+				time.Sleep(50 * time.Millisecond)
+			}
+		}
+		const atOnce = 100 * time.Millisecond
+		for i := range 3 { // at any moment of a rest
+			time.Sleep(time.Hour + time.Duration(i)*17*time.Second)
+			id := r.queue("works")
+			within("a new job", atOnce, id, job.Running)
+			time.Sleep(time.Minute)
+			r.must(r.Pause, id)
+			within("a pause", time.Second+atOnce, id, job.Paused)
+			time.Sleep(time.Hour)
+			r.must(r.Resume, id)
+			within("the end of a pause", atOnce, id, job.Running)
+			r.must(r.Cancel, id)
+			within("a cancelled job", time.Second+atOnce, id, job.Cancelled)
+
+			waits := r.queue("blank")
+			within("an empty drive", atOnce, waits, job.Waiting)
+			time.Sleep(time.Hour)
+			insertBlank(t, shelf, drive, fmt.Sprint("tape-", i))
+			if err := drive.Load(t.Context()); err != nil { // until it can be used
+				t.Fatal(err)
+			}
+			within("a tape", 2*time.Second+atOnce, waits, job.Done)
+			if err := errors.Join(drive.Eject(), drive.TakeOut()); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		// Another drive can take over a job that waits.
+		waits := r.queue("blank")
+		r.wantState(waits, job.Waiting)
+		time.Sleep(time.Hour)
+		second := newDrive(t, shelf, "HU2")
+		insertBlank(t, shelf, second, "last")
+		if err := second.Load(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		connected.set(drive, second)
+		time.Sleep(5*time.Second + atOnce)
+		if err := r.takeOver(registry, "HU2"); err != nil {
+			t.Fatal(err)
+		}
+		within("a new drive", atOnce, waits, job.Done)
 	})
 }

@@ -21,7 +21,7 @@ templ CatalogPage(vm CatalogPageVM) {
 // without buttons.
 templ CatalogForm(vm CatalogVM) {
 	if ui.May(ctx, "PATCH", vm.SaveURL) {
-		<form id="settings-catalog" class="stack" aria-label={ copy.SettingsCatalog } hx-patch={ vm.SaveURL } hx-target="#settings-catalog" hx-swap="outerMorph" hx-sync="drop">
+		<form id="settings-catalog" class="stack" aria-label={ copy.SettingsCatalog } data-holds hx-patch={ vm.SaveURL } hx-target="#settings-catalog" hx-swap="outerMorph" hx-sync="drop">
 			@hiddenFields(catalogID, vm.Version)
 			@catalogFields(vm, true)
 			@saveRow(vm.Saved)

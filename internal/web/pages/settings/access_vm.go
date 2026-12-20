@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"strconv"
 	"time"
 
 	"github.com/a-h/templ"
@@ -78,7 +77,7 @@ type SignInVM struct {
 func newSignIn(s config.Settings, e entry) SignInVM {
 	a := s.Access
 	vm := SignInVM{
-		SaveURL: routes.SettingsChange(), Version: strconv.FormatInt(s.Version, 10), Saved: e.saved,
+		SaveURL: routes.SettingsChange(), Version: versionOf(s, signInPlaces), Saved: e.saved,
 		Proxy:  newField(signInID, fieldProxy, copy.SettingsProxy, copy.SettingsProxySample, a.TrustedProxy, e),
 		Header: newField(signInID, fieldHeader, copy.SettingsProxyHeader, copy.SettingsProxyHeaderName, a.UserHeader, e),
 		Only:   newTick(fieldProxyOnly, copy.SettingsProxyOnly, a.ProxyOnly, e),
@@ -107,12 +106,12 @@ func (h *AccessHandler) changes(all config.Settings, sent url.Values) changes {
 	return set
 }
 
-func (h *AccessHandler) places() map[string]place {
-	return map[string]place{
-		fieldProxy:     {fieldProxy, copy.SettingsProxy},
-		fieldHeader:    {fieldHeader, copy.SettingsProxyHeader},
-		fieldProxyOnly: {fieldProxyOnly, copy.SettingsProxyOnly},
-	}
+func (h *AccessHandler) places() map[string]place { return signInPlaces }
+
+var signInPlaces = map[string]place{
+	fieldProxy:     {fieldProxy, copy.SettingsProxy},
+	fieldHeader:    {fieldHeader, copy.SettingsProxyHeader},
+	fieldProxyOnly: {fieldProxyOnly, copy.SettingsProxyOnly},
 }
 
 // TokenVM is a row of the list.

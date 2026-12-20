@@ -2502,6 +2502,8 @@ input.tapes-count {
 }
 /* The field for another folder belongs to its choice. */
 .restore-to:not(:has([value="other"]:checked)) .restore-other { display: none; }
+/* The plan comes after the form, and can say that there is nothing to queue. */
+.restore-plan:has(.restore-never) ~ .row .restore-queue { display: none; }
 /* The answer to the button is newer than what the plan says. */
 .restore-to:has(.field-error:not(:empty)) ~ .restore-plan .restore-refused { display: none; }
 .restore-also {
@@ -3157,6 +3159,16 @@ form:has(.trip-tape) + .trip-tapes { margin-top: calc(-1 * var(--space-6)); }
 }
 .settings-facts dd { margin-top: 2px; }
 .settings-eject:not(:has([type="checkbox"]:checked)) .settings-eject-after { display: none; }
+.settings-value {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-6);
+	min-width: 0;
+}
+.settings-value textarea { width: 100%; }
+.settings-number { width: 80px; }
+.settings-saved:empty { display: none; }
+.settings-stage:not(:has([value="own"]:checked)) .settings-stage-own { display: none; }
 .settings-result:empty { margin-top: calc(-1 * var(--space-12)); } /* it takes no room */
 .box .box .settings-result:empty { margin-top: calc(-1 * var(--space-6)); }
 .settings-buffer-step {

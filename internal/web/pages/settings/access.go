@@ -10,6 +10,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/token"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
@@ -48,8 +49,8 @@ type AccessHandler struct {
 // NewAccess registers the fragments of the page.
 func NewAccess(rd render.Renderer, live *sse.Live, a AccessApp, now func() time.Time) *AccessHandler {
 	h := &AccessHandler{render: rd, live: live, app: a, now: now}
-	live.Add(signInID, access.Read, h.form)
-	live.Add(tokensID, access.Admin, h.tokens)
+	live.Add(signInID, access.Read, h.form, events.SettingsUpdated{})
+	live.Add(tokensID, access.Admin, h.tokens, events.TokensChanged{})
 	live.Add(newTokenID, access.Admin, func(context.Context) (templ.Component, error) { return NewToken(newNewToken(entry{})), nil })
 	return h
 }

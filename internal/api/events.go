@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"slices"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
@@ -115,6 +116,15 @@ func (a *API) resource(ctx context.Context, e events.Event) (any, error) {
 	case events.BufferUpdated:
 		b, err := a.app.Buffer(ctx)
 		return toBuffer(b), err
+	case events.SettingsUpdated:
+		return a.app.Settings(ctx)
+	case events.TokensChanged:
+		// Only an administrator may see the tokens. Nobody else has to know of the event.
+		if access.Check(ctx, access.Admin) != nil {
+			return nil, nil
+		}
+		tokens, err := a.app.Tokens(ctx)
+		return each(tokens, toToken), err
 	case events.PlacesChanged:
 		places, err := a.app.Places(ctx)
 		return each(places, toPlace), err

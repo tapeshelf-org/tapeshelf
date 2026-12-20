@@ -16,6 +16,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/rebuilding"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/idempotency"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label/printing"
@@ -60,6 +61,7 @@ type App struct {
 	rebuilds    *rebuilding.Kind   // nil without UseRebuilds
 	ejector     *ejecting.Ejector  // nil without UseEjector
 	flows       *buffer.Records    // nil without UseFlows
+	bus         *events.Bus        // nil without UseEvents
 }
 
 // New returns the application on top of st. The caller starts and stops the
@@ -75,6 +77,17 @@ func (a *App) UseNotifier(n *notify.Notifier) { a.notifier = n }
 // UseSettings sets what Settings and ChangeSettings use. Call it before anything
 // else.
 func (a *App) UseSettings(s *settings.Service) { a.settings = s }
+
+// UseEvents sets where the app tells of changed settings and tokens, whose packages know of no
+// events. Call it before anything else.
+func (a *App) UseEvents(bus *events.Bus) { a.bus = bus }
+
+// publish does nothing without UseEvents.
+func (a *App) publish(e events.Event) {
+	if a.bus != nil {
+		a.bus.Publish(e)
+	}
+}
 
 // UseSetup sets what knows whether the setup has ended, which almost everything asks. Call it
 // before anything else.

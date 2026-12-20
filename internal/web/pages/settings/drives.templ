@@ -3,7 +3,6 @@ package settings
 import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/jobs"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
 
@@ -13,13 +12,7 @@ templ DrivesPage(vm DrivesPageVM) {
 		@ui.Two(ui.RatioEqual) {
 			<div>
 				@vm.Tapes
-				@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
-					@ui.H2(copy.BufferLink, "")
-					<p class="small">{ copy.BufferLinkIs }</p>
-					<div class="row">
-						@ui.Btn(ui.BtnProps{Label: copy.BufferOpen, Href: routes.SettingsBuffer()})
-					</div>
-				}
+				@vm.Writing
 			</div>
 			<div>
 				@vm.Eject
@@ -43,7 +36,7 @@ templ DrivesPage(vm DrivesPageVM) {
 // change the settings sees the same without the button.
 templ EjectForm(vm EjectVM) {
 	if ui.May(ctx, "PATCH", vm.SaveURL) {
-		<form id="settings-drives-eject" class="settings-eject" aria-label={ copy.SettingsEject } hx-patch={ vm.SaveURL } hx-target="#settings-drives-eject" hx-swap="outerMorph" hx-sync="drop">
+		<form id="settings-drives-eject" class="settings-eject" aria-label={ copy.SettingsEject } data-holds hx-patch={ vm.SaveURL } hx-target="#settings-drives-eject" hx-swap="outerMorph" hx-sync="drop">
 			@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
 				@hiddenFields(ejectID, vm.Version)
 				@ejectFields(vm, true)

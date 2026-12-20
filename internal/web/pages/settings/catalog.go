@@ -65,14 +65,14 @@ func NewCatalog(rd render.Renderer, live *sse.Live, a CatalogApp, now func() tim
 			return nil, err
 		}
 		return h.answer(ctx, s, entry{})
-	})
+	}, events.SettingsUpdated{})
 	live.Add(backupID, access.Read, func(ctx context.Context) (templ.Component, error) {
 		status, err := h.app.Catalog(ctx)
 		if err != nil {
 			return nil, err
 		}
 		return Backup(newBackup(status, h.now())), nil
-	}, events.CatalogBackedUp{})
+	}, events.CatalogBackedUp{}, events.SettingsUpdated{})
 	live.Add(previewsID, access.Read, func(ctx context.Context) (templ.Component, error) {
 		vm, err := h.previews(ctx)
 		return Previews(vm), err

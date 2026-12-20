@@ -61,7 +61,7 @@ Starting or skipping the first tape both end setup on Overview; if skipped, the 
 
 | # | File | Screen | Shows |
 | --- | --- | --- | --- |
-| 28 | `Drives.html` | Settings · drives | drive health, roles, generation compatibility, a tape that comes out by itself (drawn switched on; it is off at first), compose rules |
+| 28 | `Drives.html` | Settings · drives | drive health, roles, generation compatibility, a tape that comes out by itself (drawn switched on; it is off at first), how files get to a tape and what goes through the buffer, compose rules |
 | 29 | `SettingsNotify.html` | Settings · notifications | ntfy / email / env-locked values, what to send, quiet hours |
 | 30 | `SettingsAccess.html` | Settings · access & API | sign-in via proxy, API tokens |
 | 31 | `SettingsCatalog.html` | Settings · catalog | per-file metadata, tape numbers, catalog backup, previews |

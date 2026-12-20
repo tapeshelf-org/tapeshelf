@@ -323,7 +323,9 @@ templ panel(vm RestoreVM) {
 			if vm.Ready || len(vm.Also) > 0 || len(vm.Tapes) > 0 {
 				<div class="row">
 					if vm.Ready {
-						@ui.ActionBtn(vm.Queue)
+						<span class="restore-queue">
+							@ui.ActionBtn(vm.Queue)
+						</span>
 					}
 					@ui.Btn(ui.BtnProps{Label: copy.RestoreClear, Submit: true, Name: "clear", Value: "1"})
 				</div>
@@ -396,6 +398,9 @@ templ RestorePlan(vm RestorePlanVM) {
 					</details>
 				}
 			}
+		}
+		if vm.Never != "" {
+			<p class="text-bad restore-never" role="alert">{ vm.Never }</p>
 		}
 	</section>
 }

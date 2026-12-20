@@ -12,7 +12,7 @@
     <script src="/static/VERSION/app.js" defer></script>
     <script src="/static/VERSION/htmax.min.js" defer></script>
   </head>&#32;
-  <body class="shell" hx-sse:connect="/events?show=settings-drives-list,settings-drives-tapes,settings-drives-eject,settings-drives-summary,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+  <body class="shell" hx-sse:connect="/events?show=settings-drives-list,settings-drives-tapes,settings-drives-eject,settings-writing,settings-drives-summary,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
     <nav class="sidebar" aria-label="Main">
       <div class="brand">
         <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -185,24 +185,86 @@
             </div>
           </section>
           <div id="settings-drives-tapes-error" class="error action-error" role="alert"></div>
-          <div class="box box--raised">
-            <div class="heading">
-              <div class="heading-text">
-                <h2>When the tape keeps stopping</h2>
+          <form id="settings-writing" class="stack" aria-label="Writing to a tape" data-holds hx-patch="/settings" hx-target="#settings-writing" hx-swap="outerMorph" hx-sync="drop">
+            <input type="hidden" name="part" value="settings-writing">
+            &#32;
+            <input type="hidden" name="version" value="3-21b3d0f57c6ccafc">
+            <div class="box box--raised">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>Writing to a tape</h2>
+                </div>
               </div>
+              <p class="small">These values are right for most homes. Change one only for the reason below it.</p>
+              <div class="settings-value">
+                <label class="field field--inline">
+                  Memory for each drive
+                  <input id="settings-writing-buffer-mb" class="mono settings-number" inputmode="numeric" value="2000" placeholder="" autocomplete="off" autocapitalize="none" spellcheck="false" name="writing.buffer_mb">
+                  <span class="muted">MB, usually 2000</span>
+                </label>
+                <p class="hint">Files wait in the memory for their turn, so the tape keeps running when the NAS pauses for a moment. tapeshelf takes it only while it writes, and never more than half of what is free. Set less if other programs on this computer need the memory.</p>
+              </div>
+              <div class="settings-value">
+                <label class="field field--inline">
+                  After a power cut, write again at most
+                  <input id="settings-writing-sync-every-gb" class="mono settings-number" inputmode="numeric" value="10" placeholder="" autocomplete="off" autocapitalize="none" spellcheck="false" name="writing.sync_every_gb">
+                  <span class="muted">GB, usually 10</span>
+                </label>
+                <p class="hint">Each time that so much is written, tapeshelf notes on the tape what it has, and the tape stops for a moment. Set more for fewer stops, or less if the power often fails. A full tape always gets between 20 and 100 notes, so on a large tape this amount can be larger than what you set here.</p>
+              </div>
+              <h3>When the tape keeps stopping</h3>
+              <p class="small">A folder that is too slow for the drive makes the tape stop again and again. A buffer on a fast disk prevents that. tapeshelf asks when it would help, and the page has the steps.</p>
+              <div class="row">
+                <a class="btn" href="/settings/buffer">Open the page about the buffer</a>
+              </div>
+              <div class="settings-value settings-stage">
+                <label class="field">
+                  What goes through the buffer
+                  <select id="settings-writing-stage" class="" name="stage">
+                    <option value="slowest" selected>Folders that are too slow for the drive</option>
+                    <option value="own">Folders below a speed that I set</option>
+                    <option value="never">Only the folders in the list below</option>
+                  </select>
+                </label>
+                <div class="settings-stage-own">
+                  <label class="field field--inline">
+                    Slower than
+                    <input id="settings-writing-stage-below-mb-s" class="mono settings-number" inputmode="numeric" value="" placeholder="100" autocomplete="off" autocapitalize="none" spellcheck="false" name="writing.stage_below_mb_s">
+                    <span class="muted">MB/s</span>
+                  </label>
+                </div>
+                <p class="hint">The first choice is right for every drive, because tapeshelf knows how fast each has to get its files. Set a speed if the tape keeps stopping at a folder that is only a little faster than that.</p>
+              </div>
+              <div class="settings-value">
+                <label class="field">
+                  Always through the buffer
+                  <textarea id="settings-writing-stage-always" class="mono" rows="3" autocomplete="off" autocapitalize="none" spellcheck="false" name="writing.stage_always"></textarea>
+                </label>
+                <p class="hint">For folders that are fast enough, but stop now and then, for example because something else uses their disk. Write one folder on each line, as tapeshelf sees it: /storage/movies. Most homes need none.</p>
+              </div>
+              <div class="settings-value">
+                <label class="field field--inline">
+                  Size of the buffer
+                  <input id="settings-writing-staging-gb" class="mono settings-number" inputmode="numeric" value="100" placeholder="" autocomplete="off" autocapitalize="none" spellcheck="false" name="writing.staging_gb">
+                  <span class="muted">GB, usually 100</span>
+                </label>
+                <p class="hint">With more, the tape stops less often, and the disk of the buffer needs more room. The page about the buffer says when it is too small. If the disk has less room, tapeshelf uses less.</p>
+              </div>
+              <div class="row">
+                <button class="btn btn--primary btn--40" type="submit">Save</button>
+                <span class="text-ok small" role="status" data-own></span>
+              </div>
+              <p class="hint">A job that is running takes this over with its next tape, or after a pause.</p>
             </div>
-            <p class="small">A folder that is too slow for the drive makes the tape stop again and again. A buffer on a fast disk prevents that. tapeshelf asks when it would help, and the page has the steps.</p>
-            <div class="row">
-              <a class="btn" href="/settings/buffer">Open the page about the buffer</a>
-            </div>
-          </div>
+          </form>
+          <div id="settings-writing-error" class="error action-error" role="alert"></div>
         </div>
         <div>
-          <form id="settings-drives-eject" class="settings-eject" aria-label="When no job needs the tape" hx-patch="/settings" hx-target="#settings-drives-eject" hx-swap="outerMorph" hx-sync="drop">
+          <form id="settings-drives-eject" class="settings-eject" aria-label="When no job needs the tape" data-holds hx-patch="/settings" hx-target="#settings-drives-eject" hx-swap="outerMorph" hx-sync="drop">
             <div class="box box--raised">
               <input type="hidden" name="part" value="settings-drives-eject">
               &#32;
-              <input type="hidden" name="version" value="3">
+              <input type="hidden" name="version" value="3-d8fcbecb3ee649a4">
               <div class="heading">
                 <div class="heading-text">
                   <h2>When no job needs the tape</h2>
@@ -227,7 +289,7 @@
               </div>
               <div class="row">
                 <button class="btn btn--primary btn--40" type="submit">Save</button>
-                <span class="text-ok small" role="status"></span>
+                <span class="text-ok small" role="status" data-own></span>
               </div>
             </div>
           </form>

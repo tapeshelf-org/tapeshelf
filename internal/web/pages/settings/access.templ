@@ -66,7 +66,7 @@ templ Caller(vm CallerVM) {
 // same without buttons.
 templ SignInForm(vm SignInVM) {
 	if ui.May(ctx, "PATCH", vm.SaveURL) {
-		<form id="settings-signin" class="stack" aria-label={ copy.SettingsSignIn } hx-patch={ vm.SaveURL } hx-target="#settings-signin" hx-swap="outerMorph" hx-sync="drop">
+		<form id="settings-signin" class="stack" aria-label={ copy.SettingsSignIn } data-holds hx-patch={ vm.SaveURL } hx-target="#settings-signin" hx-swap="outerMorph" hx-sync="drop">
 			@hiddenFields(signInID, vm.Version)
 			@signInFields(vm, true)
 			if vm.Open {

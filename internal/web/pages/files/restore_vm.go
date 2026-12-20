@@ -90,6 +90,7 @@ type RestorePlanVM struct {
 	LeftOut, LeftOutTitle string
 	LeftOutFiles          []string
 	CannotRead            string // about tapes that no drive here can read
+	Never                 string // why there is no button, if that is so for all of them
 	Free                  string
 	When                  string
 }
@@ -534,10 +535,14 @@ func newPlan(d planData, now time.Time) RestorePlanVM {
 	if p.Free != nil {
 		vm.Free = copy.RestoreFree(format.Bytes(*p.Free), format.Path(p.To))
 	}
+	if p.Unreadable() {
+		vm.Never = copy.RestoreNever(and(p.CannotRead), len(p.CannotRead) == 1)
+		return vm
+	}
 	if len(p.CannotRead) > 0 {
 		vm.CannotRead = copy.RestoreOnlyThere(and(p.CannotRead), len(p.CannotRead) == 1)
 	}
-	if len(p.CannotRead) < len(p.Tapes) {
+	if len(p.Tapes) > 0 {
 		vm.When = copy.RestoreWhen(and(bring(p)), format.About(p.Takes))
 	}
 	return vm

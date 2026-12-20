@@ -123,6 +123,29 @@ new MutationObserver((changes) => {
 	}
 }).observe(document, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ["checked", "selected", "value"] });
 
+// The forms of the settings follow what somebody changes in another tab. One in which something
+// was typed or is wrong holds still until it is sent: htmx would put the new value over what was
+// typed. The server then still refuses a change that would take back the one of the other tab.
+// What was just saved here, such as "Saved 21:02.", stays too, because the stream knows nothing
+// of it.
+const typed = (control) => {
+	if (control.matches("[aria-invalid]")) return true;
+	if (control.matches("select")) return [...control.options].some((option) => option.selected !== option.defaultSelected);
+	if (control.matches("[type=checkbox], [type=radio]")) return control.checked !== control.defaultChecked;
+	return control.matches("input, textarea") && control.value !== control.defaultValue;
+};
+let held = [];
+document.addEventListener("htmx:before:swap", (e) => {
+	const from = e.detail.ctx.sourceElement;
+	if (from !== document.body && from.id !== "shell-main") return; // the answer to an action here
+	held = [...document.querySelectorAll("[data-own], form[data-holds]")].filter((part) => !part.matches("form") || [...part.elements].some(typed));
+	for (const part of held) part.setAttribute("hx-morph-skip", "");
+});
+document.addEventListener("htmx:finally:swap", () => {
+	for (const part of held) part.removeAttribute("hx-morph-skip");
+	held = [];
+});
+
 // A menu that opens another page with a button. After the button Back, the browser can show the old
 // page as somebody has left it, with the choice for the next one. So the menu says again what the
 // page shows.

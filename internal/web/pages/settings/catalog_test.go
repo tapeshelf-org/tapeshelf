@@ -88,7 +88,7 @@ func TestSaveCatalog(t *testing.T) {
 	rec := ask(h.Save, "PATCH", "/settings", form)
 	body := rec.Body.String()
 	if rec.Code != http.StatusOK || !strings.HasPrefix(body, `<form id="settings-catalog"`) || !strings.Contains(body, "Saved 21:24.") ||
-		!strings.Contains(body, `name="version" value="2"`) || !strings.Contains(body, `id="settings-backup"`) {
+		!strings.Contains(body, `name="version" value="2-`) || !strings.Contains(body, `id="settings-backup"`) {
 		t.Errorf("%d %s", rec.Code, body)
 	}
 	s := a.now(t)
@@ -174,13 +174,16 @@ func TestTwoPagesAtOnce(t *testing.T) {
 		t.Errorf("stored %+v", s)
 	}
 
+	// The other form is about other settings, so it is as good as before.
+	older := maps.Clone(notifications)
 	notifications.Set(fieldTopic, "https://ntfy.sh/mine")
-	rec := ask(h.Save, "PATCH", "/settings", notifications)
-	if rec.Code != http.StatusConflict || !strings.HasPrefix(rec.Body.String(), `<hx-partial hx-target="#settings-notify-error"`) || a.now(t).Version != 2 {
+	if rec := ask(h.Save, "PATCH", "/settings", notifications); rec.Code != http.StatusOK || a.now(t).Numbering.Prefix.Value != "K" || a.now(t).Notify.NtfyURL.Value == "" {
 		t.Errorf("%d %s", rec.Code, rec.Body)
 	}
-	notifications.Set(fieldVersion, "2")
-	if rec := ask(h.Save, "PATCH", "/settings", notifications); rec.Code != http.StatusOK || a.now(t).Numbering.Prefix.Value != "K" {
+	// Now one of its own settings is another one, although this changes a different one.
+	older.Set(fieldMailTo, "you@example.org")
+	rec := ask(h.Save, "PATCH", "/settings", older)
+	if rec.Code != http.StatusConflict || !strings.HasPrefix(rec.Body.String(), `<hx-partial hx-target="#settings-notify-error"`) || a.now(t).Version != 3 {
 		t.Errorf("%d %s", rec.Code, rec.Body)
 	}
 

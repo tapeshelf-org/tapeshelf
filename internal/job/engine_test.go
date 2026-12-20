@@ -279,6 +279,7 @@ func TestTwoDrives(t *testing.T) {
 		time.Sleep(30 * time.Second)
 		// The second drive is connected while the first one works.
 		r.drives.Set(first, newDrive(t, shelf, "HU2"))
+		r.bus.Publish(events.DriveUpdated{Drive: "HU2"}) // as the registry does
 		time.Sleep(10 * time.Second)
 		jobtest.Settle()
 		mu.Lock()
@@ -927,8 +928,9 @@ func (a *asked) List() []drives.Drive {
 	return a.Drives.List()
 }
 
-// While no job waits for anything, the engine looks once a minute. It still begins at once what
-// comes, and what was scheduled to the second.
+// While no job waits for anything, the engine looks once a minute, and otherwise only the worker
+// looks every five seconds. It still begins at once what comes, and what was scheduled to the
+// second.
 func TestTheEngineRests(t *testing.T) {
 	bubble(t, func(t *testing.T, _ *fake.Shelf, drive *fake.Drive) {
 		list := &asked{Drives: &jobtest.Drives{}}
@@ -975,7 +977,7 @@ func TestTheEngineRests(t *testing.T) {
 
 		// Nothing tells the engine that this one can go on.
 		id := r.queue("waits")
-		time.Sleep(time.Hour)
+		hour("while a job waits", 60*12+60+10)
 		r.wantState(id, job.Waiting)
 		ready.Store(true)
 		time.Sleep(5 * time.Second)

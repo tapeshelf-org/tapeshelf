@@ -62,6 +62,7 @@ type rig struct {
 	engine   *job.Engine
 	store    *store.Store
 	bus      *events.Bus
+	ours     atomic.Bool // every tape with a volume is T001
 }
 
 func with(t *testing.T, f func(t *testing.T, r *rig)) {
@@ -78,6 +79,12 @@ func with(t *testing.T, f func(t *testing.T, r *rig)) {
 		r.store, r.bus = st, bus
 		r.registry, err = drives.Open(t.Context(), log, st, bus, func(context.Context) ([]tape.Drive, error) { return []tape.Drive{r.drive}, nil })
 		r.must(err)
+		r.registry.Recognize(func(_ context.Context, uuids []string) (map[string]string, error) {
+			if !r.ours.Load() {
+				return nil, nil
+			}
+			return map[string]string{uuids[0]: "T001"}, nil
+		})
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})
 		go func() { defer close(done); r.registry.Run(ctx) }()
@@ -185,7 +192,7 @@ func TestCleaning(t *testing.T) {
 		id := r.queue(cleaning.Spec(serial))
 		r.wait(time.Minute)
 		j := r.want(id, "waiting cleaning", "The tape “BACKUP” was in the drive, and was ejected. Nothing was written to it. Insert a cleaning cartridge.")
-		if j.Wait.WrongTape != "BACKUP" || !data.State().Ejected || data.State().Volume != volume {
+		if j.Wait.WrongTape != "BACKUP" || j.Wait.WrongNumber != "" || !data.State().Ejected || data.State().Volume != volume {
 			t.Errorf("the wait is %+v, and the tape %+v", j.Wait, data.State())
 		}
 		r.refused(fault.Conflict, "Job 1 cleans this drive already.")
@@ -195,6 +202,13 @@ func TestCleaning(t *testing.T) {
 			t.Errorf("the blank tape is %+v", blank.State())
 		}
 		r.want(id, "waiting cleaning", "was ejected")
+
+		// A tape of the library has a number, and people look for that on its label.
+		r.ours.Store(true)
+		r.insert(fake.TapeOptions{Content: tape.ContentVolume})
+		if j = r.want(id, "waiting cleaning", "The tape T001, “BACKUP”, was in the drive, and was ejected."); j.Wait.WrongTape != "BACKUP" || j.Wait.WrongNumber != "T001" {
+			t.Errorf("the wait for the cartridge is %+v", j.Wait)
+		}
 
 		before := time.Now().Truncate(time.Second)
 		r.insert(fake.TapeOptions{Cleaning: true})

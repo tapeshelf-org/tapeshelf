@@ -52,6 +52,10 @@ type (
 	// BufferUpdated means that a tape has waited for data, or that the user has answered the
 	// question whether a source needs a buffer.
 	BufferUpdated struct{}
+	// SettingsUpdated means that somebody has changed a setting.
+	SettingsUpdated struct{}
+	// TokensChanged means that an API token was made or revoked.
+	TokensChanged struct{}
 )
 
 func (JobUpdated) Name() string         { return "job.updated" }
@@ -74,3 +78,5 @@ func (TripUpdated) Name() string        { return "trip.updated" }
 func (CatalogBackedUp) Name() string    { return "catalog.backed_up" }
 func (SetupUpdated) Name() string       { return "setup.updated" }
 func (BufferUpdated) Name() string      { return "buffer.updated" }
+func (SettingsUpdated) Name() string    { return "settings.updated" }
+func (TokensChanged) Name() string      { return "tokens.changed" }

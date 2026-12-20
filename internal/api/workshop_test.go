@@ -196,6 +196,7 @@ func openWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, drive ...tape.Ge
 	w.app.UseScanner(w.scanner)
 	w.app.UseLibrary(w.library)
 	w.app.UseSettings(current)
+	w.app.UseEvents(w.bus)
 	w.app.UseEjector(ejector)
 	w.app.UseBlankTapes(blank)
 	w.app.UseCopies(copies)

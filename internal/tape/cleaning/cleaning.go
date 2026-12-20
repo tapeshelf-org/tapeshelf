@@ -187,7 +187,11 @@ func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 	wait := job.Wait{Reason: job.ReasonCleaning}
 	if in := status.Tape; in != nil {
 		wait.WrongTape = in.KnownAs()
-		run.Detail(fmt.Sprintf("The tape “%s” was in the drive, and was ejected. Nothing was written to it. %s", in.KnownAs(), ask))
+		name := "“" + in.KnownAs() + "”"
+		if l := d.Loaded; l != nil && l.Tape != "" && l.Cartridge.Volume.UUID == in.Volume.UUID {
+			wait.WrongNumber, name = l.Tape, l.Tape+", "+name+","
+		}
+		run.Detail(fmt.Sprintf("The tape %s was in the drive, and was ejected. Nothing was written to it. %s", name, ask))
 		return job.WaitFor(wait), drive.Eject()
 	}
 	if c.Expired != expired(status) {

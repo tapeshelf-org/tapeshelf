@@ -46,10 +46,10 @@
         <a class="tab" href="/settings/access">Access &amp; API</a>
         <a class="tab" href="/settings/catalog" aria-current="page">Catalog &amp; previews</a>
       </nav>
-      <form id="settings-catalog" class="stack" aria-label="Catalog &amp; previews" hx-patch="/settings" hx-target="#settings-catalog" hx-swap="outerMorph" hx-sync="drop">
+      <form id="settings-catalog" class="stack" aria-label="Catalog &amp; previews" data-holds hx-patch="/settings" hx-target="#settings-catalog" hx-swap="outerMorph" hx-sync="drop">
         <input type="hidden" name="part" value="settings-catalog">
         &#32;
-        <input type="hidden" name="version" value="1">
+        <input type="hidden" name="version" value="1-d64e0f86f4c6355d">
         <div class="two two--32">
           <div>
             <div class="box box--flush">
@@ -407,7 +407,7 @@
         </div>
         <div class="row">
           <button class="btn btn--primary btn--40" type="submit">Save</button>
-          <span class="text-ok small" role="status"></span>
+          <span class="text-ok small" role="status" data-own></span>
         </div>
       </form>
       <div id="settings-catalog-error" class="error action-error" role="alert"></div>

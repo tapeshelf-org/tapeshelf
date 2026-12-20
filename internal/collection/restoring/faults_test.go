@@ -15,6 +15,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
@@ -636,6 +637,16 @@ func TestPlanWithoutTheOldDrive(t *testing.T) {
 		if p := wants("a folder", folder, []string{only}, number+":1 "+only+":1"); p.Takes < changeTape || p.Takes >= 2*changeTape {
 			t.Errorf("it takes %v, with the time for a tape that nobody reads", p.Takes)
 		}
+		// A selection that only such a tape has is refused. The plan still says which tape it is.
+		lost := object{"files": r.selected("g/two/large"), "to": r.path("back")}
+		if p := wants("a file of that tape", lost, []string{only}, only+":1"); !p.Unreadable() {
+			t.Error("the plan does not say that nothing comes back")
+		}
+		var f *fault.Error
+		if _, err := r.engine.Queue(t.Context(), r.spec(lost)); !errors.As(err, &f) || f.Code != fault.Conflict || f.Message != "What is selected is only on tapes that no drive here can read: "+only+"." {
+			t.Errorf("the restore is refused with %v", err)
+		}
+
 		before := r.tree()
 		id := r.queue(folder)
 		r.asks(id, number)

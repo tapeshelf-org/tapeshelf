@@ -336,6 +336,14 @@ func RestoreOnlyThere(tapes string, one bool) string {
 	return "No drive here can read " + tapes + ", so what only these tapes have does not come back."
 }
 
+// RestoreNever takes the place of the button if no drive here can read any of the tapes.
+func RestoreNever(tapes string, one bool) string {
+	if one {
+		return "No drive here can read " + tapes + ", and only this tape has what is selected. To restore it, connect a drive that can read the tape."
+	}
+	return "No drive here can read " + tapes + ", and only these tapes have what is selected. To restore it, connect a drive that can read them."
+}
+
 // RestoreWhen says what happens after the button. tapes are those that are in no drive.
 func RestoreWhen(tapes, takes string) string {
 	if tapes == "" {

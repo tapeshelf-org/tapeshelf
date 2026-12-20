@@ -61,11 +61,12 @@ templ hiddenFields(id, version string) {
 	<input type="hidden" name="version" value={ version }/>
 }
 
-// saveRow ends every form with settings. saved is empty until something was saved.
+// saveRow ends every form with settings. saved is empty until something was saved. It is about
+// what was done in this window, so data-own keeps it when the event stream brings the form.
 templ saveRow(saved string) {
 	<div class="row">
 		@ui.Btn(ui.BtnProps{Label: copy.SettingsSave, Kind: ui.BtnPrimary, Submit: true, Size: ui.Size40})
-		<span class="text-ok small" role="status">{ saved }</span>
+		<span class="text-ok small" role="status" data-own>{ saved }</span>
 	</div>
 }
 

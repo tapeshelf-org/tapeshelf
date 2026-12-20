@@ -2,9 +2,14 @@ package settings
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -23,7 +28,7 @@ import (
 // Form is the form of one page. The forms of all pages go to the same address, as the
 // changes do in the API. Each sends the id of its fragment along, so that Save finds it
 // again: only the fields of this form count, and an error comes back in it. All settings
-// have one version, so a form that is older than a change on another page is refused.
+// have one version, but a form is refused only if one of its own has changed; see versionOf.
 //
 // The handler of a page implements this, and package web gives it to NewSave.
 type Form interface {
@@ -94,7 +99,7 @@ func (h *SaveHandler) Save(w http.ResponseWriter, r *http.Request) {
 		h.live.Answer(w, r, form.formID(), err)
 		return
 	}
-	version, _ := strconv.ParseInt(r.Form.Get(fieldVersion), 10, 64)
+	version := basedOn(r.Form.Get(fieldVersion), before, form.places())
 	after, err := h.app.ChangeSettings(r.Context(), version, form.changes(before, r.Form))
 	if err != nil {
 		h.refused(w, r, form, before, err)
@@ -106,6 +111,44 @@ func (h *SaveHandler) Save(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.render.OK(w, r, answer)
+}
+
+// versionOf is the hidden field of a form: the version of all settings, and a mark of those that
+// the form has. So somebody may save two forms one after the other, or go on typing while
+// somebody else changes what is on another page.
+func versionOf(s config.Settings, own map[string]place) string {
+	return strconv.FormatInt(s.Version, 10) + "-" + markOf(s, own)
+}
+
+// basedOn returns the version on which the changes of a form are based. If none of its settings
+// has changed since, that is the one of now.
+func basedOn(sent string, now config.Settings, own map[string]place) int64 {
+	number, mark, marked := strings.Cut(sent, "-")
+	if marked && mark == markOf(now, own) {
+		return now.Version
+	}
+	version, _ := strconv.ParseInt(number, 10, 64)
+	return version
+}
+
+func markOf(s config.Settings, own map[string]place) string {
+	encoded, err := json.Marshal(s)
+	if err != nil {
+		panic(err) // the API sends the same
+	}
+	var groups map[string]json.RawMessage
+	json.Unmarshal(encoded, &groups)
+	sum := sha256.New()
+	for _, name := range slices.Sorted(maps.Keys(own)) {
+		group, key, _ := strings.Cut(name, ".")
+		var all map[string]json.RawMessage
+		json.Unmarshal(groups[group], &all)
+		if all[key] == nil {
+			panic("there is no setting " + name)
+		}
+		fmt.Fprintf(sum, "%s %s\n", name, all[key])
+	}
+	return hex.EncodeToString(sum.Sum(nil)[:8])
 }
 
 func (h *SaveHandler) settings(ctx context.Context) (config.Settings, error) {

@@ -26,7 +26,8 @@ templ BufferPage(vm BufferPageVM) {
 
 templ BufferSteps(vm BufferStepsVM) {
 	<div id="settings-buffer-steps" class="stack">
-		<p class="visually-hidden" role="status">{ vm.Saved }</p>
+		<p class="visually-hidden" role="status" data-own>{ vm.Saved }</p>
+		<p class="text-ok small settings-saved" data-own>{ vm.Saved }</p>
 		for _, b := range vm.Better {
 			@askbuffer.Better(b)
 		}
@@ -50,9 +51,6 @@ templ BufferSteps(vm BufferStepsVM) {
 		if len(vm.Steps) > 0 {
 			@ui.Box(ui.BoxProps{}) {
 				@ui.H2Large(copy.BufferSteps, "")
-				if vm.Saved != "" {
-					<p class="text-ok small">{ vm.Saved }</p>
-				}
 				@ui.StepList(false) {
 					for _, s := range vm.Steps {
 						@bufferStep(s, vm)

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"regexp"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
@@ -134,6 +136,60 @@ func TestCollectionEvents(t *testing.T) {
 	})
 }
 
+// TestSettingsEvents has no event for a request that changes nothing, and tells only an
+// administrator of the tokens, with their scopes and without a secret.
+func TestSettingsEvents(t *testing.T) {
+	t.Parallel()
+	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
+		const tokens = "/api/v1/tokens"
+		for _, scope := range []access.Scope{access.Admin, access.Manage} {
+			w.caller = withScope(scope)
+			stream := w.listen(fmt.Sprint(w.bus.LastID()))
+			defer stream.close()
+			stream.until("heartbeat")
+			w.caller = withScope(access.Admin)
+
+			version, _ := w.client.settings("GET", "")
+			w.client.settings("PATCH", fmt.Sprintf(`{"version":%d}`, version))
+			version, _ = w.client.settings("PATCH", fmt.Sprintf(`{"version":%d,"writing":{"staging_gb":%d}}`, version, 200+version))
+			if e := stream.next(); e.name != "settings.updated" || !strings.Contains(e.data, fmt.Sprintf(`"version":%d`, version)) || e.data != w.call("GET", settingsURL, "").Body.String() {
+				t.Errorf("%s: after a change, the event is %+v", scope, e)
+			}
+
+			rec := w.call("POST", tokens, `{"name":"dashboard","scopes":["read"]}`)
+			var made NewToken
+			w.must(json.Unmarshal(rec.Body.Bytes(), &made))
+			jobtest.Settle()
+			w.bus.Publish(events.QueueChanged{})
+			e := stream.next()
+			if scope == access.Admin {
+				if e.name != "tokens.changed" || e.data != w.call("GET", tokens, "").Body.String() || strings.Contains(e.data, made.Secret) {
+					t.Errorf("after a new token, the event is %+v", e)
+				}
+				e = stream.next()
+			}
+			if e.name != "queue.changed" {
+				t.Errorf("%s: after a new token, the stream has %+v", scope, e)
+			}
+
+			w.call("DELETE", tokens+"/"+made.ID, "")
+			jobtest.Settle()
+			w.call("DELETE", tokens+"/"+made.ID, "") // it is gone already
+			w.bus.Publish(events.QueueChanged{})
+			if e = stream.next(); scope == access.Admin {
+				if e.name != "tokens.changed" || e.data != "[]" {
+					t.Errorf("after a token was revoked, the event is %+v", e)
+				}
+				e = stream.next()
+			}
+			if e.name != "queue.changed" {
+				t.Errorf("%s: after that, the stream has %+v", scope, e)
+			}
+			stream.close()
+		}
+	})
+}
+
 // TestEventsWithoutAResource has events about something that was removed before
 // they were sent, and about something that the API does not have yet.
 func TestEventsWithoutAResource(t *testing.T) {
@@ -218,11 +274,11 @@ func TestCombine(t *testing.T) {
 
 // TestEveryEventHasAResource compares the table in docs/api.md with resource. When a
 // resource gets into the API, remove its events from later and add them to resource.
-// All resources in the table need the scope read, like the stream.
+// All resources in the table need the scope read, like the stream, except the tokens.
 func TestEveryEventHasAResource(t *testing.T) {
 	t.Parallel()
 	later := map[events.Event]bool{}
-	now := []events.Event{events.SetupUpdated{}, events.BufferUpdated{}, events.JobUpdated{}, events.JobProgress{}, events.QueueChanged{}, events.DriveUpdated{}, events.CollectionUpdated{}, events.SnapshotTaken{}, events.SummaryUpdated{}, events.ScanProgress{}, events.ScanDone{}, events.PreviewsProgress{}, events.CatalogBackedUp{}, events.TapeUpdated{}, events.TripUpdated{}, events.PlacesChanged{}, events.BlankTapesChanged{}, events.LabelLayoutUpdated{Kind: "case"}, events.ProblemOpened{}, events.ProblemResolved{}}
+	now := []events.Event{events.SetupUpdated{}, events.BufferUpdated{}, events.JobUpdated{}, events.JobProgress{}, events.QueueChanged{}, events.DriveUpdated{}, events.CollectionUpdated{}, events.SnapshotTaken{}, events.SummaryUpdated{}, events.ScanProgress{}, events.ScanDone{}, events.PreviewsProgress{}, events.CatalogBackedUp{}, events.TapeUpdated{}, events.TripUpdated{}, events.PlacesChanged{}, events.BlankTapesChanged{}, events.LabelLayoutUpdated{Kind: "case"}, events.ProblemOpened{}, events.ProblemResolved{}, events.SettingsUpdated{}, events.TokensChanged{}}
 
 	documented := documentedEvents(t)
 	if len(documented) != len(later)+len(now) {
@@ -230,13 +286,14 @@ func TestEveryEventHasAResource(t *testing.T) {
 	}
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		w.useCatalog(w.store, w.bus, t.TempDir())
+		owner := access.With(t.Context(), accesstest.Owner)
 		for e := range later {
-			if r, err := w.api.resource(t.Context(), e); r != nil || err != nil || !slices.Contains(documented, e.Name()) {
+			if r, err := w.api.resource(owner, e); r != nil || err != nil || !slices.Contains(documented, e.Name()) {
 				t.Errorf("%s has the resource %v, %v", e.Name(), r, err)
 			}
 		}
 		for _, e := range now {
-			if r, err := w.api.resource(t.Context(), e); r == nil && err == nil || !slices.Contains(documented, e.Name()) {
+			if r, err := w.api.resource(owner, e); r == nil && err == nil || !slices.Contains(documented, e.Name()) {
 				t.Errorf("%s has no resource", e.Name())
 			}
 		}

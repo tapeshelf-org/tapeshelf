@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
@@ -16,6 +17,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
@@ -183,6 +185,49 @@ func TestTheQueueFollowsTheDrive(t *testing.T) {
 		if j := r.until(last, "queued"); j.Title != "h: 1 new item → Vol. 2" || slices.Contains(j.Tapes, "T003") {
 			t.Errorf("job %d is %q to %v", last, j.Title, j.Tapes)
 		}
+	})
+}
+
+// Somebody who is too slow for the events misses some. Whatever has happened meanwhile counts
+// all the same.
+func TestAutomaticMissesEvents(t *testing.T) {
+	t.Parallel()
+	itself(t, func(t *testing.T, r *rig) {
+		// While it gathers the events of one moment, more come than it can take.
+		unheard := func(change func()) {
+			t.Helper()
+			sub := r.bus.Subscribe() // as slow as that
+			defer sub.Close()
+			r.bus.Publish(events.JobProgress{})
+			synctest.Wait()
+			for range 300 {
+				r.bus.Publish(events.JobProgress{})
+			}
+			change()
+			if !sub.Dropped() {
+				t.Error("no event was lost")
+			}
+			r.wait(time.Second)
+		}
+
+		r.begin()
+		r.item("g/1")
+		g := r.collect("g")
+		r.setThreshold(g, 1e9)
+		r.scan()
+		r.wantJobs("below the threshold", "first done")
+		unheard(func() { r.setThreshold(g, 1) })
+		r.wantJobs("another threshold", "g waiting", "first done")
+		const id = 2 // the one of begin was the first
+		r.wantJob(id, "g: 1 new item → Vol. 1", "T002", itemSize)
+
+		// The job in the queue gets what a scan has found.
+		r.item("g/2")
+		unheard(func() {
+			must(r.scanner.Start(t.Context(), scan.Options{}))
+			synctest.Wait()
+		})
+		r.wantJob(id, "g: 2 new items → Vol. 1", "T002", 2*itemSize)
 	})
 }
 

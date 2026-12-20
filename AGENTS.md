@@ -1370,7 +1370,7 @@ A button that does something. The answer is the fragment `Target`, or a message 
 @ui.ActionBtn(ui.Action{Label: copy.JobRemove, Of: title, URL: routes.Job(id), Method: "DELETE", Target: "#jobs-queue"})
 ```
 
-A form is a fragment of its own **without events**, so nothing replaces what the user types. It has the attributes itself, and its submit button is a `ui.Btn`:
+A form is a fragment of its own **without events**, so nothing replaces what the user types. The forms of the settings have one, and hold still while somebody types; see "A form with settings". It has the attributes itself, and its submit button is a `ui.Btn`:
 
 ```html
 <form id="tape-note" hx-post={ vm.SaveURL } hx-target="#tape-note" hx-swap="outerMorph" hx-sync="drop">
@@ -1503,7 +1503,9 @@ func (h *Handler) Remove(w http.ResponseWriter, r *http.Request) {
 - `hiddenFields` writes the id of the fragment and the `version` into the form. `Save` uses the id to find the form, so an answer, also one with errors, replaces the form that was sent.
 - `changes` reads the fields of its own form and no others. A locked setting has no field; one that comes anyway is refused with the name of its variable.
 - `places` says next to which field the error of a setting appears. What fits no field appears above the form.
-- All settings have one version. If another page has saved in the meantime, the form is refused and keeps what was typed.
+- All settings have one version, but `versionOf` adds a mark of those in `places` to it. A form is refused, and keeps what was typed, only if one of its own settings has changed in the meantime. So two forms on one page can be saved one after the other.
+- The form is registered with `events.SettingsUpdated{}`, so another tab follows. `data-holds` on the `<form>` makes `app.js` leave it alone as long as something is typed in it or is wrong, also when the page is loaded again after `stale`. `data-own` is for what only this tab knows, such as "Saved 21:02.": no update from the server changes it.
+- `app.ChangeSettings` publishes the event. Code that changes a setting in another way would leave the other tabs as they are.
 
 ### The event stream
 

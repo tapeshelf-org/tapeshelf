@@ -102,6 +102,8 @@ The other fields of `POST /jobs` are the parameters of the kind, which checks th
 | `catalog.backed_up` | `CatalogStatus` (a backup has ended, also one that failed) |
 | `setup.updated` | `SetupState` (also after a change of the plan) |
 | `buffer.updated` | `Buffer`, as in `GET /storage/buffer` (a tape has waited for data, told with the next sync, or somebody has answered the question about a buffer) |
+| `settings.updated` | `Settings` (somebody has changed one of them) |
+| `tokens.changed` | `[]Token`, as in `GET /tokens` (one was made or revoked; not when one was only used). Only for `admin`, which that request needs too |
 
 Two more events are not about a resource. Their data are `{}`:
 
@@ -117,7 +119,7 @@ How to use the stream:
 - Several events about the same resource that wait for you are sent as one, with the `id` of the last one. If one of them was `job.updated`, so is this one. So you see every last state, but not every state in between.
 - An event about something that was removed in the meantime is not sent. A job that was removed is missing in `queue.changed`, and a collection that was deleted in `GET /collections`. A drive that is switched off stays, with the state `gone`.
 - The stream ends when the server stops, when its token is revoked, at the latest with the next heartbeat, and when the client takes nothing for too long.
-- All events need only `read`, as the `GET` of their resources does. The events of resources that are not in the API yet are not sent yet.
+- All events need only `read`, as the `GET` of their resources does, except `tokens.changed`: a client with a smaller scope than `admin` does not get it. The events of resources that are not in the API yet are not sent yet.
 
 ## Resource model
 
@@ -988,7 +990,7 @@ type RestorePlan struct {
     Estimated bool   // about right: the catalog has only totals for folders
     Missing int      // entries of the request of which no tape has anything
     FreeBytes *int64 // where the files go; null if that is on several disks
-    Tapes []struct { ID, Place string; InDrive, CannotRead bool; Files, Bytes int64 } // in the order in which the job asks for them; CannotRead: no drive here can, so what only this tape has does not come back
+    Tapes []struct { ID, Place string; InDrive, CannotRead bool; Files, Bytes int64 } // in the order in which the job asks for them; CannotRead: no drive here can, so what only this tape has does not come back. If that is so for all of them, a restore is refused with `conflict`, but not this request
     Seconds int64    // about how long it takes, without fetching the tapes
     OwnFolder, OriginalFolder string // "to" for a folder of its own, and for where the files were
 
@@ -1120,7 +1122,7 @@ A PATCH has the settings to change in their groups, with the plain values, and t
 - All settings have one `version` together. It changes with every PATCH that changes something, and not when a variable changes.
 - A setting is locked while its variable is set. A value from before comes back when the variable is gone.
 
-A new value counts from the next time that tapeshelf needs it, without a restart. Three things do not change afterwards: the number of a tape that has one, the memory, the detour through `/staging` and the size of that buffer of a file transfer that is under way, and an event stream, which is checked again with its next heartbeat. There is no event for a change of the settings.
+A new value counts from the next time that tapeshelf needs it, without a restart. Three things do not change afterwards: the number of a tape that has one, the memory, the detour through `/staging` and the size of that buffer of a file transfer that is under way, and an event stream, which is checked again with its next heartbeat. `settings.updated` says that somebody has changed a setting.
 
 **Nobody can lock themselves out.** A change of `access` is refused with `bad_request` if the same request would not be let in after it. Without this, the owner of a fresh install who opens tapeshelf directly and sets a trusted proxy would get nothing but `401` from then on. There are two ways to turn the sign-in on:
 

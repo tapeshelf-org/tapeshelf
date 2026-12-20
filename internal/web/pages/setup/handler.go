@@ -59,7 +59,7 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 	// Its only field is the number of blank tapes. An event does not touch what somebody is
 	// typing there; see app.js.
 	live.Add(planID, access.Read, h.plan, events.CollectionUpdated{}, events.ScanDone{}, events.SetupUpdated{}, events.BlankTapesChanged{},
-		events.DriveUpdated{}, events.TapeUpdated{})
+		events.DriveUpdated{}, events.TapeUpdated{}, events.SettingsUpdated{})
 	return h
 }
 

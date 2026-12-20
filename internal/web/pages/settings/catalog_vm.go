@@ -124,7 +124,7 @@ func keeping(c config.CatalogSettings) map[string]config.Setting[bool] {
 func newCatalog(s config.Settings, e entry, status app.CatalogStatus, now time.Time) CatalogVM {
 	n, c := s.Numbering, s.Catalog
 	vm := CatalogVM{
-		SaveURL: routes.SettingsChange(), Version: strconv.FormatInt(s.Version, 10), Saved: e.saved,
+		SaveURL: routes.SettingsChange(), Version: versionOf(s, catalogPlaces), Saved: e.saved,
 		Facts: copy.SettingsKeptFacts(format.CountOf(status.Files, "file", "files"), format.Bytes(status.Bytes)),
 
 		Prefix:     newField(catalogID, fieldPrefix, copy.SettingsNumbersPrefix, "", n.Prefix, e),
@@ -298,7 +298,11 @@ func (h *CatalogHandler) changes(before config.Settings, sent url.Values) change
 	return set
 }
 
-func (h *CatalogHandler) places() map[string]place {
+func (h *CatalogHandler) places() map[string]place { return catalogPlaces }
+
+var catalogPlaces = placesOfCatalog()
+
+func placesOfCatalog() map[string]place {
 	all := map[string]place{
 		fieldPrefix: {fieldPrefix, copy.SettingsNumbersPrefix}, fieldDigits: {fieldDigits, copy.SettingsNumbersDigits},
 		fieldCopies: {fieldCopies, copy.SettingsNumbersCopies}, fieldBackupDir: {fieldBackupDir, copy.SettingsBackupFolder},

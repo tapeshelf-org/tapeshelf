@@ -292,6 +292,7 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 	})()
 	a.UseCatalog(files, backups)
 	a.UseSettings(current)
+	a.UseEvents(bus)
 	a.UseStorage(folders, current.Get)
 	a.UseFlows(flows)
 	a.UseCollections(collections)

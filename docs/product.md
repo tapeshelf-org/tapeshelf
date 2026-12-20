@@ -661,6 +661,15 @@ A drive cannot write as slowly as it likes. If a source gives less, the tape sto
 - **Nobody is asked again and again:** "Not now" lasts 30 days, and "never" is for the source. Settings › Drives leads to the page about the buffer, which has the answers and "Ask again". After a change, nothing is asked until the next job shows whether it has helped.
 - None of this ever stops a job or makes it fail.
 
+### The settings of writing
+
+Settings › Drives has the five values that say how files get to a tape: the memory for each drive, how much a power cut may cost, which folders go through the buffer, which ones always do, and how large the buffer is. Each has a sentence that says what it changes and when to touch it, for somebody who does not know tapes, and the value that it has at first. The page about the buffer proposes values for this household and has buttons for them; both change the same settings.
+
+- **Which folders go through the buffer** is a choice, because the numbers `-1` and `0` of `TAPESHELF_STAGE_BELOW_MB_S` say nothing to anybody: those that are too slow for the drive, those below a speed of one's own, or only those in the list.
+- A value that is set in compose.yml is locked, as everywhere.
+
+**Two windows.** A page of the settings follows what is changed in another window or by a script, and so does the list of the API tokens. A form in which somebody types, or has made a mistake, stays as it is. If one of its settings was changed elsewhere in the meantime, "Save" is refused, changes nothing and leaves what was typed; a change of other settings is no reason to refuse.
+
 ## Catalog and metadata
 
 - The catalog lives in `/data` (SQLite) and knows every file ever archived, every version, where it is on tape and whether it is still on the NAS. Around 300 bytes per file; the sample install has 509,871 files and a 180 MB catalog.
@@ -1189,7 +1198,7 @@ What happens to a job, by its state at the click:
 - New tapes are of the generation of the new drive, and plans use its capacity. Jobs in the queue get new plans at once.
 - The number of blank tapes is forgotten if the new drive cannot write the generation of the old one, because those tapes are of no use any more. Somebody counts the new ones; until then the pages say that nobody has.
 - A check of a tape that only the old drive can read stays due, but cannot be added. The pages of the tape, Overview and the list "Not queued yet" say so in place of the button, and the message about the check says it too.
-- A restore takes the files from a tape that the new drive can read, if there is one, also if another one is closer. If there is none, the page says before the click that no drive here can read the tape, and that what only this tape has does not come back. The rest can be restored all the same.
+- A restore takes the files from a tape that the new drive can read, if there is one, also if another one is closer. If there is none, the page says before the click that no drive here can read the tape, and that what only this tape has does not come back. The rest can be restored all the same. If no drive here can read any of the tapes, the page says so in place of the button, and the restore is refused.
 - A copy that nobody has finished is not closed, because it must not look like a whole one.
 
 ## Demo mode

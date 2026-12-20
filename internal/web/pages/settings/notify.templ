@@ -15,7 +15,7 @@ templ NotifyPage(vm NotifyPageVM) {
 // without buttons.
 templ NotifyForm(vm NotifyVM) {
 	if ui.May(ctx, "PATCH", vm.SaveURL) {
-		<form id="settings-notify" class="stack" aria-label={ copy.SettingsNotify } hx-patch={ vm.SaveURL } hx-target="#settings-notify" hx-swap="outerMorph" hx-sync="drop">
+		<form id="settings-notify" class="stack" aria-label={ copy.SettingsNotify } data-holds hx-patch={ vm.SaveURL } hx-target="#settings-notify" hx-swap="outerMorph" hx-sync="drop">
 			@hiddenFields(notifyID, vm.Version)
 			@notifyFields(vm, true)
 			@saveRow(vm.Saved)

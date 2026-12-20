@@ -28,6 +28,7 @@ type DrivesPageVM struct {
 	Frame         FrameVM
 	Drives, Tapes templ.Component
 	Eject         templ.Component
+	Writing       templ.Component
 	Device        string // of the drive that the page shows first, as an example
 	Finds         bool   // every drive is found already
 }
@@ -43,7 +44,7 @@ type EjectVM struct {
 func newEject(s config.Settings, e entry) EjectVM {
 	after := s.Drives.EjectAfterMinutes
 	vm := EjectVM{
-		SaveURL: routes.SettingsChange(), Version: strconv.FormatInt(s.Version, 10), Saved: e.saved,
+		SaveURL: routes.SettingsChange(), Version: versionOf(s, ejectPlaces), Saved: e.saved,
 		On: newTick(fieldEject, copy.SettingsEjectTick, config.Setting[bool]{Value: after.Value != 0, Source: after.Source, EnvVar: after.EnvVar}, e),
 	}
 	if after.Value == 0 {

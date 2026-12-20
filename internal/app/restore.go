@@ -44,7 +44,8 @@ func (a *App) AtPath(ctx context.Context, path string) (collection.SelectedEntry
 }
 
 // DryRunJob says what a job would do, and changes nothing. It returns the same errors as
-// QueueJob. Only restores have it: for what a collection would write, see PlanArchive.
+// QueueJob, except that a plan which is Unreadable is refused only there. Only restores have it: for
+// what a collection would write, see PlanArchive.
 func (a *App) DryRunJob(ctx context.Context, kind string, params json.RawMessage) (*restoring.Plan, error) {
 	if kind != restoring.Name {
 		return nil, fault.Invalid("dry_run", "is only available for the kind restore.")

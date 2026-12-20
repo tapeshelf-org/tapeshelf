@@ -220,6 +220,32 @@ func SettingsTapesLimit(drive, tapes, last string) string {
 
 // Tapes that come out by themselves.
 const (
+	// The settings of writing. What they say about the buffer goes on where BufferLinkIs ends.
+	Writing             = "Writing to a tape"
+	WritingIs           = "These values are right for most homes. Change one only for the reason below it."
+	WritingMemory       = "Memory for each drive"
+	WritingMemoryUnit   = "MB, usually 2000"
+	WritingMemoryIs     = "Files wait in the memory for their turn, so the tape keeps running when the NAS pauses for a moment. tapeshelf takes it only while it writes, and never more than half of what is free. Set less if other programs on this computer need the memory."
+	WritingSync         = "After a power cut, write again at most"
+	WritingSyncName     = "The amount to write again after a power cut"
+	WritingSyncUnit     = "GB, usually 10"
+	WritingSyncIs       = "Each time that so much is written, tapeshelf notes on the tape what it has, and the tape stops for a moment. Set more for fewer stops, or less if the power often fails. A full tape always gets between 20 and 100 notes, so on a large tape this amount can be larger than what you set here."
+	WritingStage        = "What goes through the buffer"
+	WritingStageSlowest = "Folders that are too slow for the drive"
+	WritingStageOwn     = "Folders below a speed that I set"
+	WritingStageNever   = "Only the folders in the list below"
+	WritingStageIs      = "The first choice is right for every drive, because tapeshelf knows how fast each has to get its files. Set a speed if the tape keeps stopping at a folder that is only a little faster than that."
+	WritingBelow        = "Slower than"
+	WritingBelowName    = "The speed"
+	WritingBelowUnit    = "MB/s"
+	WritingBelowSample  = "100"
+	WritingAlways       = "Always through the buffer"
+	WritingAlwaysIs     = "For folders that are fast enough, but stop now and then, for example because something else uses their disk. Write one folder on each line, as tapeshelf sees it: /storage/movies. Most homes need none."
+	WritingSize         = "Size of the buffer"
+	WritingSizeName     = "The size of the buffer"
+	WritingSizeUnit     = "GB, usually 100"
+	WritingSizeIs       = "With more, the tape stops less often, and the disk of the buffer needs more room. The page about the buffer says when it is too small. If the disk has less room, tapeshelf uses less."
+
 	SettingsEject        = "When no job needs the tape"
 	SettingsEjectTick    = "Eject it by itself"
 	SettingsEjectNote    = "Otherwise a tape stays in the drive until you eject it."

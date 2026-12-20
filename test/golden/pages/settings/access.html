@@ -67,10 +67,10 @@
               </div>
             </div>
             <p>tapeshelf has no users or passwords of its own: one instance is one household, and everyone who can open it can do everything. Put it behind a reverse proxy that handles sign-in, such as Authelia, Authentik or oauth2-proxy. The name that the proxy passes on is shown in the history of jobs.</p>
-            <form id="settings-signin" class="stack" aria-label="Sign-in" hx-patch="/settings" hx-target="#settings-signin" hx-swap="outerMorph" hx-sync="drop">
+            <form id="settings-signin" class="stack" aria-label="Sign-in" data-holds hx-patch="/settings" hx-target="#settings-signin" hx-swap="outerMorph" hx-sync="drop">
               <input type="hidden" name="part" value="settings-signin">
               &#32;
-              <input type="hidden" name="version" value="3">
+              <input type="hidden" name="version" value="3-f0648a9865bc0b0e">
               <div class="row row--end">
                 <label class="field">
                   Trusted proxy

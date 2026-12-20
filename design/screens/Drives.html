@@ -62,7 +62,7 @@ select{height:40px;padding:0 10px;border-radius:8px;border:1px solid #2E3542;bac
 </div>
 <div style="padding: 12px 14px; border-radius: 10px; background: #211910; border: 1px solid #5A4120; color: #F2D6AE; font-size: 13px">The drive asks for cleaning. Insert a <b>LTO Universal cleaning cartridge</b>; tapeshelf notes the date.</div>
 </article></div>
-<div style="display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start"><section aria-label="Which tapes each drive can use" style="flex: 1 1 420px; min-width: 0; border-radius: 14px; border: 1px solid #262C36; background: #13161C; overflow-x: auto">
+<div style="display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start"><div style="flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 18px"><section aria-label="Which tapes each drive can use" style="min-width: 0; border-radius: 14px; border: 1px solid #262C36; background: #13161C; overflow-x: auto">
 <div style="padding: 14px 16px 6px"><h2 style="margin: 0; font-size: 16px; font-weight: 600">Which tapes each drive can use</h2><div style="color: #9AA3AF; font-size: 13px">All 11 of your tapes are LTO-5 (highlighted).</div></div>
 <table style="width: 100%; border-collapse: collapse; font-size: 13px">
 <thead><tr style="color: #9AA3AF; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; text-align: left"><th scope="col" style="padding: 8px 12px; font-weight: 500">Tape</th><th scope="col" style="padding: 8px 12px; font-weight: 500">LTO-5 drive</th><th scope="col" style="padding: 8px 12px; font-weight: 500">LTO-7 drive</th></tr></thead>
@@ -75,7 +75,35 @@ select{height:40px;padding:0 10px;border-radius:8px;border:1px solid #2E3542;bac
 <tr><th scope="row" style="padding: 9px 12px; text-align: left; font-weight: 600; white-space: nowrap">LTO-8 and newer</th><td style="padding: 9px 12px"><span style="color: #8D96A3">–</span></td><td style="padding: 9px 12px"><span style="color: #8D96A3">–</span></td></tr>
 </tbody></table>
 <p style="margin: 0; padding: 10px 16px 14px; color: #9AA3AF; font-size: 12px">LTO-8 drives read only LTO-7 and LTO-8. Before you ever move past LTO-7, your LTO-5 tapes need to be copied.</p>
-</section><div style="flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 18px"><section style="padding: 16px 18px; border-radius: 14px; border: 1px solid #262C36; background: #161A21; display: flex; flex-direction: column; gap: 10px">
+</section><section style="padding: 16px 18px; border-radius: 14px; border: 1px solid #262C36; background: #161A21; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 16px; font-weight: 600">Writing to a tape</h2>
+<p style="margin: 0; color: #AEB6C2; font-size: 13px">These values are right for most homes. Change one only for the reason below it.</p>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px">Memory for each drive <input value="2000" inputmode="numeric" style="width: 80px; height: 36px; box-sizing: border-box; padding: 0 8px; border-radius: 8px; border: 1px solid #2E3542; background: #0F1218; color: #E7EAEE; font-family: 'JetBrains Mono', monospace; font-size: 13px"> <span style="color: #9AA3AF">MB, usually 2000</span></label>
+<p style="margin: 0; color: #9AA3AF; font-size: 12px">Files wait in the memory for their turn, so the tape keeps running when the NAS pauses for a moment. tapeshelf takes it only while it writes, and never more than half of what is free. Set less if other programs on this computer need the memory.</p>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px">After a power cut, write again at most <input value="10" inputmode="numeric" style="width: 80px; height: 36px; box-sizing: border-box; padding: 0 8px; border-radius: 8px; border: 1px solid #2E3542; background: #0F1218; color: #E7EAEE; font-family: 'JetBrains Mono', monospace; font-size: 13px"> <span style="color: #9AA3AF">GB, usually 10</span></label>
+<p style="margin: 0; color: #9AA3AF; font-size: 12px">Each time that so much is written, tapeshelf notes on the tape what it has, and the tape stops for a moment. Set more for fewer stops, or less if the power often fails. A full tape always gets between 20 and 100 notes, so on a large tape this amount can be larger than what you set here.</p>
+</div>
+<h3 style="margin: 0; font-size: 14px; font-weight: 600">When the tape keeps stopping</h3>
+<p style="margin: 0; color: #AEB6C2; font-size: 13px">A folder that is too slow for the drive makes the tape stop again and again. A buffer on a fast disk prevents that. tapeshelf asks when it would help, and the page has the steps.</p>
+<div><a href="Buffer.html" style="display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border-radius: 8px; border: 1px solid #39414E; color: #E7EAEE; font-weight: 500; font-size: 14px">Open the page about the buffer</a></div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #9AA3AF">What goes through the buffer<select><option selected>Folders that are too slow for the drive</option><option>Folders below a speed that I set</option><option>Only the folders in the list below</option></select></label>
+<p style="margin: 0; color: #9AA3AF; font-size: 12px">The first choice is right for every drive, because tapeshelf knows how fast each has to get its files. Set a speed if the tape keeps stopping at a folder that is only a little faster than that.</p>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #9AA3AF">Always through the buffer<textarea rows="3" style="box-sizing: border-box; width: 100%; padding: 8px; border-radius: 8px; border: 1px solid #2E3542; background: #0F1218; color: #E7EAEE; font-family: 'JetBrains Mono', monospace; font-size: 13px"></textarea></label>
+<p style="margin: 0; color: #9AA3AF; font-size: 12px">For folders that are fast enough, but stop now and then, for example because something else uses their disk. Write one folder on each line, as tapeshelf sees it: /storage/movies. Most homes need none.</p>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<label style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px">Size of the buffer <input value="100" inputmode="numeric" style="width: 80px; height: 36px; box-sizing: border-box; padding: 0 8px; border-radius: 8px; border: 1px solid #2E3542; background: #0F1218; color: #E7EAEE; font-family: 'JetBrains Mono', monospace; font-size: 13px"> <span style="color: #9AA3AF">GB, usually 100</span></label>
+<p style="margin: 0; color: #9AA3AF; font-size: 12px">With more, the tape stops less often, and the disk of the buffer needs more room. The page about the buffer says when it is too small. If the disk has less room, tapeshelf uses less.</p>
+</div>
+<div><button type="button" style="height: 40px; padding: 0 18px; border-radius: 8px; border: 0; background: #F5A54A; color: #1A1205; font: inherit; font-weight: 600; cursor: pointer">Save</button></div>
+<p style="margin: 0; color: #9AA3AF; font-size: 12px">A job that is running takes this over with its next tape, or after a pause.</p>
+</section></div><div style="flex: 1 1 360px; min-width: 0; display: flex; flex-direction: column; gap: 18px"><section style="padding: 16px 18px; border-radius: 14px; border: 1px solid #262C36; background: #161A21; display: flex; flex-direction: column; gap: 10px">
 <h2 style="margin: 0; font-size: 16px; font-weight: 600">When no job needs the tape</h2>
 <label style="display: flex; align-items: flex-start; gap: 10px"><input type="checkbox" checked style="margin-top: 3px"><span><span style="font-weight: 600">Eject it by itself</span><br><span style="color: #9AA3AF; font-size: 13px">Otherwise a tape stays in the drive until you eject it.</span></span></label>
 <label style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px">After <input value="30" inputmode="numeric" style="width: 70px; height: 36px; box-sizing: border-box; padding: 0 8px; border-radius: 8px; border: 1px solid #2E3542; background: #0F1218; color: #E7EAEE; font-family: 'JetBrains Mono', monospace; font-size: 13px"> <span style="color: #9AA3AF">minutes without a job</span></label>

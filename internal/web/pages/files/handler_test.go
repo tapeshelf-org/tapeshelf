@@ -706,12 +706,17 @@ func TestPlan(t *testing.T) {
 
 	// Nobody is asked for a tape that no drive here can read.
 	a.plan.Tapes, a.plan.CannotRead = []collection.OnTapes{on("T008"), on("T002"), on("T001")}, []string{"T001"}
-	if body = a.form(address).Body.String(); !strings.Contains(body, "· no drive here can read it ·") || !strings.Contains(body, "No drive here can read T001, so what only this tape has does not come back.") || !strings.Contains(body, "to insert T002;") {
+	if body = a.form(address).Body.String(); !strings.Contains(body, "· no drive here can read it ·") || !strings.Contains(body, "No drive here can read T001, so what only this tape has does not come back.") || !strings.Contains(body, "to insert T002;") || strings.Contains(body, "restore-never") {
 		t.Errorf("the plan with a tape that is too old is %s", body)
 	}
 	a.plan.Tapes = a.plan.Tapes[2:]
-	if body = a.form(address).Body.String(); strings.Contains(body, "goes into the queue") {
+	if body = a.form(address).Body.String(); strings.Contains(body, "goes into the queue") || strings.Contains(body, "does not come back") || !strings.Contains(body, "· no drive here can read it ·") ||
+		!strings.Contains(body, `<p class="text-bad restore-never" role="alert">No drive here can read T001, and only this tape has what is selected. To restore it, connect a drive that can read the tape.</p>`) {
 		t.Errorf("the plan without a tape that can be read is %s", body)
+	}
+	a.plan.Tapes, a.plan.CannotRead = []collection.OnTapes{on("T002"), on("T001")}, []string{"T002", "T001"}
+	if body = a.form(address).Body.String(); !strings.Contains(body, "No drive here can read T002 and T001, and only these tapes have what is selected.") {
+		t.Errorf("the plan with two tapes that nobody can read is %s", body)
 	}
 
 	// A refusal still shows the tapes.

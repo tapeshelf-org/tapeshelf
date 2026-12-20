@@ -10,6 +10,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 )
@@ -45,6 +46,9 @@ func (a *App) ChangeSettings(ctx context.Context, version int64, values map[stri
 	})
 	if err == nil && a.ejector != nil {
 		a.ejector.Wake()
+	}
+	if err == nil && after.Version != version {
+		a.publish(events.SettingsUpdated{})
 	}
 	if _, changed := values["catalog.keep_xattrs"]; err != nil || !changed || after.Catalog.KeepXattrs.Value || a.catalog.catalog == nil {
 		return after, err

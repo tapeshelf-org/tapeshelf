@@ -2,6 +2,8 @@ package browser
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -12,6 +14,8 @@ import (
 
 	"github.com/chromedp/chromedp"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
@@ -55,6 +59,7 @@ func siteWithSettings(t *testing.T) (site http.Handler, a *app.App, root string)
 	}
 	a, root = app.New(log, st, registry, job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry}), app.Versions{}), t.TempDir()
 	a.UseSettings(current)
+	a.UseEvents(bus)
 	a.UseNotifier(notify.New(t.Context(), log, current.Get, cfg.Secrets))
 	a.UseSetup(setuptest.Done(t, st, bus))
 	a.UseLibrary(library.New(st, bus, current))
@@ -211,4 +216,125 @@ func TestBackupWhileTyping(t *testing.T) {
 	p.click(prefix)
 	p.press("\r")
 	p.waitUntil("the prefix is saved", `document.querySelector("`+state+`").textContent.includes("1 backup") && document.querySelector("#settings-catalog .kv").textContent.includes("K001")`)
+}
+
+// TestSettingsFollow changes settings while other tabs show them. A tab follows, but never loses
+// what somebody types there, and nobody takes back a change that they have not seen.
+func TestSettingsFollow(t *testing.T) {
+	t.Parallel()
+	site, a, _ := siteWithSettings(t)
+	base := serve(t, site)
+	owner := access.With(t.Context(), accesstest.Owner)
+	change := func(values map[string]string) {
+		t.Helper()
+		now, err := a.Settings(owner)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw := map[string]json.RawMessage{}
+		for name, value := range values {
+			raw[name] = json.RawMessage(value)
+		}
+		if _, err := a.ChangeSettings(owner, now.Version, raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stored := func() config.WritingSettings {
+		t.Helper()
+		now, err := a.Settings(owner)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return now.Writing
+	}
+	const (
+		form, memory, repeat = "#settings-writing", "#settings-writing-buffer-mb", "#settings-writing-sync-every-gb"
+		size, below          = "#settings-writing-staging-gb", "#settings-writing-stage-below-mb-s"
+		always, stage        = "#settings-writing-stage-always", "#settings-writing-stage"
+		after                = "#settings-drives-eject-eject-after-minutes" // in another form of the same page
+	)
+	has := func(field, value string) string {
+		return fmt.Sprintf(`document.querySelector(%q).value === %q`, field, value)
+	}
+	text := func(element string) string { return `document.querySelector("` + element + `").innerText` }
+	typed := func(p *page, field, value string) {
+		t.Helper()
+		p.run(fmt.Sprintf(`document.querySelector(%q).select()`, field))
+		p.press(value)
+	}
+
+	p, watched := open(t, base+routes.SettingsDrives()), open(t, base+routes.SettingsDrives())
+	messages, signIn, numbers := open(t, base+routes.SettingsNotify()), open(t, base+routes.SettingsAccess()), open(t, base+routes.SettingsCatalog())
+
+	// The speed is there only for the choice that needs it.
+	if value[bool](p, `document.querySelector("`+below+`").checkVisibility()`) {
+		t.Error("the speed is there without its choice")
+	}
+	p.run(`const stage = document.querySelector("` + stage + `"); stage.value = "own"; stage.dispatchEvent(new Event("change", { bubbles: true }))`)
+	typed(p, below, "70")
+	typed(p, always, "/storage/tv")
+	typed(p, memory, "500")
+	p.press("\r")
+	p.waitUntil("the form is saved", text(form)+`.includes("Saved ")`)
+	watched.waitUntil("the other tab follows", has(memory, "500")+" && "+has(always, "/storage/tv")+" && "+has(stage, "own")+` && document.querySelector("`+below+`").checkVisibility() && `+has(below, "70"))
+
+	// "Saved" is about this tab, so the stream, which knows nothing of it, leaves it there.
+	change(map[string]string{"writing.staging_gb": "120", "notify.mail_to": `"you@example.org"`, "numbering.prefix": `"K"`, "access.user_header": `"X-User"`})
+	p.waitUntil("the stream brings the form", has(size, "120"))
+	if !value[bool](p, text(form)+`.includes("Saved ")`) {
+		t.Error("an update has taken “Saved” away")
+	}
+	watched.waitUntil("the other tab follows again", has(size, "120"))
+	messages.waitUntil("the page Notifications follows", has("#settings-notify-mail-to", "you@example.org"))
+	numbers.waitUntil("the page Catalog follows", has("#settings-catalog-prefix", "K"))
+	signIn.waitUntil("the page Access follows", has("#settings-signin-user-header", "X-User"))
+	made, _, err := a.CreateToken(owner, "dashboard", []string{"read"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	signIn.waitUntil("the new token is there", text("#settings-tokens")+`.includes("dashboard")`)
+	if err := a.RevokeToken(owner, made.ID); err != nil {
+		t.Fatal(err)
+	}
+	signIn.waitUntil("the token is gone", "!"+text("#settings-tokens")+`.includes("dashboard")`)
+
+	// Somebody types, and goes to the next field. Meanwhile other settings change.
+	typed(p, memory, "600")
+	p.press("\t")
+	change(map[string]string{"drives.eject_after_minutes": "45"})
+	p.waitUntil("the stream brings the other form", has(after, "45"))
+	if !value[bool](p, has(memory, "600")) {
+		t.Error("an update has taken what was typed")
+	}
+	p.click(form + " button")
+	watched.waitUntil("the other tab has it", has(memory, "600"))
+	if got := stored(); got.BufferMB.Value != 600 || got.StagingGB.Value != 120 {
+		t.Errorf("stored %+v", got)
+	}
+
+	// Now the same setting changes, and another one of this form. Nothing is lost on either side.
+	typed(p, memory, "700")
+	p.press("\t")
+	change(map[string]string{"drives.eject_after_minutes": "50", "writing.buffer_mb": "800", "writing.sync_every_gb": "20"})
+	p.waitUntil("the stream brings the other form again", has(after, "50"))
+	if !value[bool](p, has(memory, "700")+" && "+has(repeat, "10")) {
+		t.Error("an update has changed the form in which somebody types")
+	}
+	p.expect("/settings: status 409")
+	p.click(form + " button")
+	p.waitUntil("the change is refused", text("#settings-writing-error")+`.includes("changed in the meantime")`)
+	if got := stored(); got.BufferMB.Value != 800 || !value[bool](p, has(memory, "700")) {
+		t.Errorf("stored %+v", got)
+	}
+
+	// What is wrong stays there with its message.
+	typed(watched, memory, "1")
+	watched.expect("/settings: status 400")
+	watched.press("\r")
+	watched.waitUntil("the mistake is shown", text(form)+`.includes("from 64 to 64000")`)
+	change(map[string]string{"drives.eject_after_minutes": "55", "writing.buffer_mb": "900"})
+	watched.waitUntil("the stream brings the other form", has(after, "55"))
+	if !value[bool](watched, has(memory, "1")+" && "+text(form)+`.includes("from 64 to 64000")`) {
+		t.Error("an update has taken the mistake and its message away")
+	}
 }

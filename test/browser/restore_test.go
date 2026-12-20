@@ -16,6 +16,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
@@ -33,6 +34,9 @@ func (p *page) planSays(text string) {
 	p.t.Helper()
 	p.waitUntil("the plan says "+text, shows(".restore-plan > section:not(.lazy)", text))
 }
+
+// newerDrive is connected in newArchived, but gets no jobs. It could not read the tapes.
+const newerDrive = "HU2"
 
 // archived is a NAS whose files are on two tapes, the second of which is in the drive.
 type archived struct {
@@ -54,6 +58,8 @@ func newArchived(t *testing.T) *archived {
 	must(err)
 	drive, err := shelf.AddDrive(fake.DriveOptions{Serial: "HU1", Generation: 5, Speed: fake.Instant})
 	must(err)
+	newer, err := shelf.AddDrive(fake.DriveOptions{Serial: newerDrive, Generation: 8, Speed: fake.Instant})
+	must(err)
 	a := &archived{drive: drive, files: map[string][]byte{}}
 	for i := range a.tapes {
 		a.tapes[i], err = shelf.AddTape(fake.TapeOptions{Generation: 5, Content: tape.ContentBlank, Capacity: 8_000_000})
@@ -61,7 +67,12 @@ func newArchived(t *testing.T) *archived {
 	}
 	must(drive.Insert(a.tapes[0]))
 
-	a.nas = newNASWith(t, func(context.Context) ([]tape.Drive, error) { return []tape.Drive{drive}, nil })
+	a.nas = newNASWith(t, func(context.Context) ([]tape.Drive, error) { return []tape.Drive{drive, newer}, nil })
+	owner := access.With(t.Context(), accesstest.Owner)
+	a.waitFor("the old drive gets the jobs", func() bool { // of two, somebody has to choose one
+		_, err := a.app.AdoptDrive(owner, "HU1", app.AdoptReplace)
+		return err == nil
+	})
 	folders := []collection.NewFolder{{Path: a.root + "/work", IncludeSubfolders: true}}
 	_, err = a.app.CreateCollection(t.Context(), collection.Changes{Name: new("Films"), Kind: new(collection.Archive)}, folders)
 	must(err)
@@ -82,7 +93,7 @@ func newArchived(t *testing.T) *archived {
 		return err == nil && len(found.Items) == len(a.files)
 	})
 	a.work()
-	written, err := a.app.ArchiveCollection(access.With(t.Context(), accesstest.Owner), "films", true)
+	written, err := a.app.ArchiveCollection(owner, "films", true)
 	must(err)
 	a.waitFor("the job asks for a second tape", func() bool { return a.state(written.ID) == job.Waiting })
 	a.change(a.tapes[1])
@@ -216,6 +227,38 @@ func TestRestoreWhatWasDeleted(t *testing.T) {
 		case err != nil || !bytes.Equal(got, want):
 			t.Errorf("%q has %d bytes, %v, want the %d that were written", name, len(got), err, len(want))
 		}
+	}
+}
+
+// TestRestoreWithoutTheDrive: the button goes if no drive here can read what is selected, and
+// comes back with a plan that can be done.
+func TestRestoreWithoutTheDrive(t *testing.T) {
+	t.Parallel()
+	a := newArchived(t)
+	owner := access.With(t.Context(), accesstest.Owner)
+	choose := func(serial string) {
+		t.Helper()
+		if _, err := a.app.AdoptDrive(owner, serial, app.AdoptReplace); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := open(t, serve(t, behindGate(t, web.Routes(a.log, a.app, a.bus, nil)))+routes.RestorePath("work"))
+	button := `document.querySelector('` + restoreButton + `').checkVisibility()`
+	p.planSays("It goes into the queue")
+	if !value[bool](p, button) {
+		t.Error("there is no button")
+	}
+
+	choose(newerDrive)
+	p.click(`[name="to"][value="` + a.root + `"]`)
+	p.planSays("no drive here can read it")
+	p.waitUntil("the plan says why", shows(".restore-never", "and only these tapes have what is selected.")+" && !"+button)
+
+	choose("HU1")
+	p.click(`[name="to"][value=""]`)
+	p.planSays("It goes into the queue")
+	if !value[bool](p, button) {
+		t.Error("the button does not come back with the next plan")
 	}
 }
 

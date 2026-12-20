@@ -56,7 +56,7 @@ type BufferHandler struct {
 func NewBuffer(rd render.Renderer, live *sse.Live, a BufferApp, now func() time.Time) *BufferHandler {
 	h := &BufferHandler{render: rd, live: live, app: a, now: now}
 	// The speeds of the mounts and the generation of the drive belong to the advice.
-	on := []events.Event{events.BufferUpdated{}, events.SetupUpdated{}, events.DriveUpdated{}}
+	on := []events.Event{events.BufferUpdated{}, events.SetupUpdated{}, events.DriveUpdated{}, events.SettingsUpdated{}}
 	live.Add(bufferStepsID, access.Read, h.steps, on...)
 	live.Add(bufferFolderID, access.Read, h.folder, on...)
 	live.Add(bufferOthersID, access.Read, h.others, on...)

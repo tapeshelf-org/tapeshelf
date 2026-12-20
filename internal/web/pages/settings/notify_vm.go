@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/url"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -134,7 +133,7 @@ func newNotify(s config.Settings, last []notices.Last, e entry, now time.Time) N
 		return f
 	}
 	vm := NotifyVM{
-		SaveURL: routes.SettingsChange(), Version: strconv.FormatInt(s.Version, 10), Saved: e.saved,
+		SaveURL: routes.SettingsChange(), Version: versionOf(s, notifyPlaces), Saved: e.saved,
 
 		Topic:  field(fieldTopic, copy.SettingsNotifyTopic, copy.SettingsNotifyTopicSample, n.NtfyURL, n.NtfyURL.Value),
 		MailTo: field(fieldMailTo, copy.SettingsNotifyMailTo, copy.SettingsNotifyMailSample, n.MailTo, n.MailTo.Value),
@@ -421,13 +420,13 @@ func withoutSecret(typed string) string {
 	return host
 }
 
-func (h *NotifyHandler) places() map[string]place {
-	return map[string]place{
-		fieldTopic: {fieldTopic, copy.SettingsNotifyTopic}, fieldMailTo: {fieldMailTo, copy.SettingsNotifyMailTo},
-		fieldSMTP: {fieldServer, copy.SettingsNotifyServer}, fieldFrom: {fieldFrom, copy.SettingsNotifyQuiet},
-		fieldTo: {fieldTo, copy.SettingsNotifyQuietEnd}, fieldRules: {fieldRules, copy.SettingsNotifyWhat},
-		fieldWeekly: {fieldRules, weeklyName()}, fieldAddress: {fieldAddress, copy.SettingsNotifyAddress},
-	}
+func (h *NotifyHandler) places() map[string]place { return notifyPlaces }
+
+var notifyPlaces = map[string]place{
+	fieldTopic: {fieldTopic, copy.SettingsNotifyTopic}, fieldMailTo: {fieldMailTo, copy.SettingsNotifyMailTo},
+	fieldSMTP: {fieldServer, copy.SettingsNotifyServer}, fieldFrom: {fieldFrom, copy.SettingsNotifyQuiet},
+	fieldTo: {fieldTo, copy.SettingsNotifyQuietEnd}, fieldRules: {fieldRules, copy.SettingsNotifyWhat},
+	fieldWeekly: {fieldRules, weeklyName()}, fieldAddress: {fieldAddress, copy.SettingsNotifyAddress},
 }
 
 func weeklyName() string {

@@ -288,6 +288,9 @@ type Plan struct {
 	OnNoTape     int64
 }
 
+// Unreadable means that no drive here can read any of the tapes, so the restore is refused.
+func (p *Plan) Unreadable() bool { return len(p.Tapes) > 0 && len(p.CannotRead) == len(p.Tapes) }
+
 // changeTape is about how long a tape takes besides reading: to load, to mount, to wind and
 // to eject it.
 const changeTape = 2 * time.Minute
@@ -352,6 +355,12 @@ func (k *Kind) Describe(ctx context.Context, raw json.RawMessage) (job.Descripti
 	}
 	for _, t := range p.Tapes {
 		d.Tapes = append(d.Tapes, t.Tape.ID)
+	}
+	// Only a job is refused. The dry run still says which tapes these are.
+	if p.Unreadable() {
+		d.Added = func(context.Context, *gen.Queries, int64) ([]string, func(), error) {
+			return nil, nil, fault.New(fault.Conflict, "What is selected is only on tapes that no drive here can read: %s.", strings.Join(p.CannotRead, ", "))
+		}
 	}
 	d.Collection = selected.Entries[0].Collection
 	for _, e := range selected.Entries {

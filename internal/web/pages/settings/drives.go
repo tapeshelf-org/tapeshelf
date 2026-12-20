@@ -68,8 +68,18 @@ func NewDrives(rd render.Renderer, live *sse.Live, a DrivesApp, now func() time.
 	live.Add(drivesID, access.Read, h.list, events.DriveUpdated{}, events.JobUpdated{}, events.TapeUpdated{})
 	live.Add(ejectID, access.Read, func(ctx context.Context) (templ.Component, error) {
 		s, err := h.app.Settings(ctx)
-		return EjectForm(newEject(s, entry{})), err
-	})
+		if err != nil {
+			return nil, err
+		}
+		return EjectForm(newEject(s, entry{})), nil
+	}, events.SettingsUpdated{})
+	live.Add(writingID, access.Read, func(ctx context.Context) (templ.Component, error) {
+		s, err := h.app.Settings(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return WritingForm(newWriting(s, entry{})), nil
+	}, events.SettingsUpdated{})
 	live.Add(tapesID, access.Read, h.tapes, events.DriveUpdated{}, events.TapeUpdated{})
 	return h
 }
@@ -77,7 +87,7 @@ func NewDrives(rd render.Renderer, live *sse.Live, a DrivesApp, now func() time.
 func (h *DrivesHandler) Page(w http.ResponseWriter, r *http.Request) {
 	live := h.live.Page(r)
 	vm := DrivesPageVM{
-		Drives: live.Fragment(drivesID), Tapes: live.Fragment(tapesID), Eject: live.Fragment(ejectID), Device: deviceOf(h.app.Drives()),
+		Drives: live.Fragment(drivesID), Tapes: live.Fragment(tapesID), Eject: live.Fragment(ejectID), Writing: live.Fragment(writingID), Device: deviceOf(h.app.Drives()),
 		Finds: h.app.DriveDevice() == config.AnyDrive,
 	}
 	status := live.Fragment(summaryID)
@@ -107,9 +117,9 @@ func (h *DrivesHandler) changes(before config.Settings, sent url.Values) changes
 	return set
 }
 
-func (h *DrivesHandler) places() map[string]place {
-	return map[string]place{fieldEjectAfter: {fieldEjectAfter, copy.SettingsEjectAfter}}
-}
+func (h *DrivesHandler) places() map[string]place { return ejectPlaces }
+
+var ejectPlaces = map[string]place{fieldEjectAfter: {fieldEjectAfter, copy.SettingsEjectAfter}}
 
 // Adopt gives the jobs to a drive. The setup has the same button.
 func (h *DrivesHandler) Adopt(w http.ResponseWriter, r *http.Request) {

@@ -71,7 +71,7 @@ func handlers(a application) site {
 		live: live, drives: NewDrives(rd, live, a, now), buffer: NewBuffer(rd, live, a, now), notify: NewNotify(rd, live, a, now),
 		access: NewAccess(rd, live, a, now), catalog: NewCatalog(rd, live, a, now),
 	}
-	s.Save = NewSave(rd, live, a, now, s.drives, s.buffer, s.notify, s.access, s.catalog).Save
+	s.Save = NewSave(rd, live, a, now, s.drives, s.drives.Writing(), s.buffer, s.notify, s.access, s.catalog).Save
 	return s
 }
 
@@ -252,7 +252,7 @@ func TestSave(t *testing.T) {
 	form["email.problem"] = []string{"false"}
 	rec := ask(h.Save, "PATCH", "/settings", form)
 	body := rec.Body.String()
-	if rec.Code != http.StatusOK || !strings.HasPrefix(body, `<form id="settings-notify"`) || !strings.Contains(body, "Saved 21:24.") || !strings.Contains(body, `name="version" value="2"`) {
+	if rec.Code != http.StatusOK || !strings.HasPrefix(body, `<form id="settings-notify"`) || !strings.Contains(body, "Saved 21:24.") || !strings.Contains(body, `name="version" value="2-`) {
 		t.Errorf("%d %s", rec.Code, body)
 	}
 	n := a.now(t).Notify

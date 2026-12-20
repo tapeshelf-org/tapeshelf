@@ -24,7 +24,7 @@ func settingsScreens(s *site) {
 		s.mux.HandleFunc("GET /settings", access.Read, h.Page)
 		s.mux.HandleFunc("GET /settings/drives", access.Read, h.Page)
 		s.mux.HandleFunc("POST /drives/{id}/adopt", access.Admin, h.Adopt)
-		forms = append(forms, h)
+		forms = append(forms, h, h.Writing())
 	}
 	s.mux.Later("PATCH /drives/{id}", access.Admin)
 
