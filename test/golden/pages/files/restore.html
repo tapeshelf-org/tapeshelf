@@ -50,7 +50,7 @@
         <div class="box">
           <div class="restore-search" role="search">
             <label class="field grow">
-              Name, folder or part of a path&#32;
+              Title, name, folder or part of a path&#32;
               <input id="restore-q" type="search" name="q" value="DSC_0144" spellcheck="false" maxlength="200">
             </label>
             <label class="field">
@@ -72,7 +72,9 @@
                 <option value="nas">Only files still on the NAS</option>
               </select>
             </label>
-            <button class="btn btn--solid btn--40" type="submit">Search</button>
+            <div class="restore-search-button">
+              <button class="btn btn--solid btn--40" type="submit">Search</button>
+            </div>
           </div>
           <input type="hidden" name="was" value="">
           <input type="hidden" name="of" value="1xo6udx">
@@ -196,7 +198,19 @@
                 </div>&#32;
               </div>
             </section>
-            <a class="restore-jump" href="#restore-panel">2 files selected · go to the restore</a>
+            <section class="restore-bar" aria-label="What to restore">
+              <div class="box box--strong">
+                <div class="heading">
+                  <div class="heading-text">
+                    <h2>Restore 2 files</h2>
+                    <span class="caption">46 MB</span>
+                  </div>
+                  <button class="btn btn--32" type="submit" name="clear" value="1">Select nothing</button>
+                </div>
+                <p class="small">T003 · Photos Vol. 1 · at Home</p>&#32;
+                <a class="btn btn--primary btn--44" href="#restore-panel">Restore</a>
+              </div>
+            </section>
           </div>
           <aside>
             <section id="restore-panel" tabindex="-1" aria-label="What to restore">

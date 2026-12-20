@@ -51,6 +51,7 @@ type RestoreApp interface {
 	SnapshotList(ctx context.Context, id string) ([]catalog.Snapshot, error)
 	PastFiles(ctx context.Context, id string, filter collection.PastFilter, page paging.Request) (collection.PastPage, error)
 	SelectedPast(ctx context.Context, selection collection.Selection) (collection.Selected, error)
+	SummaryThings(ctx context.Context, search collection.Search, open string, most int) (collection.SummaryThings, error)
 	QueueJob(ctx context.Context, spec job.Spec) (*job.Job, error)
 }
 
@@ -64,6 +65,10 @@ const (
 	maxAddress = 6000 // see routes.MaxSelected
 	// maxRounds is how often the page goes on looking by itself before it asks.
 	maxRounds = 20
+	// thingsOfHits is how many things the summaries show. The rest is behind a link.
+	thingsOfHits = 6
+	// filesWait is how long they wait for files. A search in some millions can take two seconds.
+	filesWait = 300 * time.Millisecond
 	// itemsOfHits is how many items a page of hits offers as a whole.
 	itemsOfHits = 5
 )
@@ -83,6 +88,8 @@ const (
 	fieldRound   = "round"    // how often the page has gone on by itself
 	fieldStop    = "stop"     // the button that stops that
 	fieldLatest  = "latest"   // the button that goes back from a snapshot to now
+	fieldShow    = "show"     // the button that opens the versions of a thing, or closes them
+	fieldBoth    = "both"     // the button that selects all versions that are open
 
 	otherFolder = "other" // of RestoreView.To
 )
@@ -113,6 +120,7 @@ type request struct {
 	at     string  // the path of routes.RestorePath
 	cursor string
 	all    bool
+	both   bool
 	round  int
 	stop   bool
 	moves  bool // to another list, so that the button Back has something to go back to
@@ -140,7 +148,7 @@ func (r request) listKey() string {
 func readRequest(q url.Values) request {
 	r := request{RestoreView: routes.RestoreView{
 		Text: strings.TrimSpace(q.Get("q")), Collection: q.Get("collection"), Include: q.Get("include"), Path: pathOf(q.Get("path")), Tape: q.Get("tape"),
-		AsOf: q.Get("as_of"), Only: q.Get("only"), To: strings.TrimSuffix(q.Get("to"), "/"), Other: strings.TrimSpace(q.Get("other")), Files: q["file"], Items: q["item"], Folders: q["folder"], Photos: q["photos"],
+		AsOf: q.Get("as_of"), Only: q.Get("only"), To: strings.TrimSuffix(q.Get("to"), "/"), Other: strings.TrimSpace(q.Get("other")), Files: q["file"], Items: q["item"], Folders: q["folder"], Photos: q["photos"], Versions: q.Get("versions"),
 	}, at: q.Get("select")}
 	if r.Path != "" {
 		r.Path = asked(cleaned(r.Path))
@@ -181,7 +189,10 @@ func readRequest(q url.Values) request {
 		r.deselect()
 		r.drops = true
 	}
-	r.all, r.stop = q.Has(fieldAll), q.Has(fieldStop)
+	if q.Has(fieldShow) {
+		r.Versions = q.Get(fieldShow)
+	}
+	r.all, r.both, r.stop = q.Has(fieldAll), q.Has(fieldBoth), q.Has(fieldStop)
 	r.round, _ = strconv.Atoi(q.Get(fieldRound))
 	for i, value := range r.Folders {
 		one := selectedFolder(value)
@@ -532,6 +543,7 @@ type restoreData struct {
 	folders     app.RestoreFolders
 	pictures    pictures
 	past        pastData
+	strip       strip
 }
 
 func (h *RestoreHandler) load(ctx context.Context, ask request) (d restoreData, err error) {
@@ -556,9 +568,9 @@ func (h *RestoreHandler) load(ctx context.Context, ask request) (d restoreData, 
 		return d, err
 	}
 	if d.past.is() {
-		err = h.findPast(ctx, &d)
+		err = h.findPast(ctx, &d) // a collection of snapshots has no summary
 	} else {
-		err = h.find(ctx, &d)
+		err = h.findNow(ctx, &d)
 	}
 	if d.wrong, err = explained(err); err != nil {
 		return d, err
@@ -566,11 +578,17 @@ func (h *RestoreHandler) load(ctx context.Context, ask request) (d restoreData, 
 	if ask.all && d.past.is() && !d.searches {
 		d.ask.add("folder", d.past.valueOf(d.past.page.Here.Path))
 		d.ask.unique()
-	} else if ask.all {
+	} else if ask.all || ask.both {
 		before := d.ask
 		before.Files, before.Items, before.Folders = slices.Clone(before.Files), slices.Clone(before.Items), slices.Clone(before.Folders)
+		if ask.both {
+			for _, box := range d.strip.versions {
+				d.ask.add(box.name, box.value)
+			}
+		}
 		for _, one := range d.hits {
-			if name, value := d.valueOf(one); value != "" {
+			name, value := d.valueOf(one)
+			if ask.all && value != "" && d.above(one, name, value) == (inStrip{}) {
 				d.ask.add(name, value)
 			}
 		}
@@ -604,6 +622,22 @@ func (h *RestoreHandler) load(ctx context.Context, ask request) (d restoreData, 
 	}
 	d.pictures, err = h.app.Thumbnails(ctx, files)
 	return d, err
+}
+
+// findNow fills in the hits in the summaries and the list.
+func (h *RestoreHandler) findNow(ctx context.Context, d *restoreData) (err error) {
+	began := h.now()
+	if d.ask.Text != "" {
+		// What is wrong with the search, the files say too.
+		d.strip, err = h.strip(ctx, *d)
+		if _, err = explained(err); err != nil {
+			return err
+		}
+	}
+	// The hits in the summaries do not wait for a search in many files. It goes on after them.
+	return h.find(ctx, d, func() bool {
+		return len(d.strip.Things) > 0 && d.ask.round == 0 && d.ask.cursor == "" && h.now().Sub(began) > filesWait
+	})
 }
 
 // selectPath selects the file or the folder of routes.RestorePath, and shows the folder around
@@ -722,7 +756,7 @@ func valueOf(one hit, of, home string) (name, value string) {
 }
 
 // find fills in the list.
-func (h *RestoreHandler) find(ctx context.Context, d *restoreData) error {
+func (h *RestoreHandler) find(ctx context.Context, d *restoreData, late func() bool) error {
 	ask := d.ask
 	var err error
 	switch {
@@ -732,7 +766,7 @@ func (h *RestoreHandler) find(ctx context.Context, d *restoreData) error {
 		var found paging.Page[collection.File]
 		found, err = fromCursor(&d.ask, func(page paging.Request) (paging.Page[collection.File], error) {
 			return h.app.Search(ctx, search, page)
-		})
+		}, late)
 		d.next = found.Next
 		for i := range found.Items {
 			d.hits = append(d.hits, hit{file: &found.Items[i]})
@@ -757,7 +791,7 @@ func (h *RestoreHandler) find(ctx context.Context, d *restoreData) error {
 		var found paging.Page[collection.OnTapeEntry]
 		found, err = fromCursor(&d.ask, func(page paging.Request) (paging.Page[collection.OnTapeEntry], error) {
 			return h.app.TapeFiles(ctx, ask.Tape, d.ask.Path, false, page)
-		})
+		}, late)
 		d.next = found.Next
 		for _, e := range found.Items {
 			d.hits = append(d.hits, hit{file: e.File, folder: e.Folder})
@@ -768,7 +802,7 @@ func (h *RestoreHandler) find(ctx context.Context, d *restoreData) error {
 		var found paging.Page[collection.Entry]
 		found, err = fromCursor(&d.ask, func(page paging.Request) (paging.Page[collection.Entry], error) {
 			return h.app.Files(ctx, ask.Collection, collection.FolderFilter{Folder: d.ask.Path}, page)
-		})
+		}, late)
 		d.next = found.Next
 		for _, e := range found.Items {
 			d.hits = append(d.hits, hit{file: e.File, folder: e.Folder})
@@ -787,8 +821,8 @@ func (d restoreData) onlyFolder() string {
 
 // fromCursor is collect from the cursor of the request. If that does not belong to the
 // list, for example because the address was changed, it begins anew.
-func fromCursor[T any](ask *request, page func(paging.Request) (paging.Page[T], error)) (paging.Page[T], error) {
-	found, err := collect(ask.cursor, atOnce, page)
+func fromCursor[T any](ask *request, page func(paging.Request) (paging.Page[T], error), late func() bool) (paging.Page[T], error) {
+	found, err := collectUntil(ask.cursor, atOnce, page, late)
 	if wrongCursor(err) && ask.cursor != "" {
 		ask.cursor = ""
 		return collect("", atOnce, page)

@@ -157,12 +157,12 @@ func TestSnapshots(t *testing.T) {
 	p.waitUntil("the list is there", `location.pathname === "/restore" && `+shows("#restore-form", "1 file was deleted by")+" && "+shows("#restore-form", "deleted later.txt")+" && "+shows("#restore-form", "This is the past: Docs"))
 	p.run(`document.querySelector('[name="all"]').focus()`)
 	p.press(kb.Enter)
-	p.waitUntil("it is selected", shows("#restore-panel", "Restore 1 file")+" && "+shows(".restore-jump", "1 file selected")+" && "+shows("#restore-panel", "from the snapshot of"))
+	p.waitUntil("it is selected", shows("#restore-panel", "Restore 1 file")+" && "+shows(".restore-bar", "Restore 1 file")+" && "+shows("#restore-panel", "from the snapshot of"))
 	if got := value[string](p, `document.querySelector('[name="only"]').value + " " + document.documentElement.scrollWidth`); got != "deleted 390" {
 		t.Errorf("the list and its width are %q", got)
 	}
 	// On this screen, the restore is below the list.
-	p.run(`document.querySelector(".restore-jump").focus()`)
+	p.run(`document.querySelector(".restore-bar a").focus()`)
 	p.press(kb.Enter)
 	p.waitUntil("the restore is in sight", `document.activeElement.id === "restore-panel" && document.querySelector("#restore-panel").getBoundingClientRect().top < innerHeight`)
 	p.run(`document.querySelector('` + button(routes.QueueJob()) + `').focus()`)

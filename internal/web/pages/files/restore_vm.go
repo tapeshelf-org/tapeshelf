@@ -39,6 +39,8 @@ type RestoreVM struct {
 	Note        string     // about the path in the address
 	Wrong       string
 
+	Strip *StripVM // the hits in the summaries; nil without any
+
 	Title  string // of the list; "" if there is none
 	Sub    string
 	Past   *PastVM
@@ -63,9 +65,9 @@ type RestoreVM struct {
 	Notes     []string
 	TooMany   string
 	AsOf      string
-	Jump      string // the link to all of this
 	Tapes     []NeededVM
 	TapeTitle string
+	Bar       string // the tapes in short, for the lower edge of a narrow window
 
 	Ready     bool // something is selected that can be restored
 	To        []ui.ChoiceProps
@@ -136,9 +138,15 @@ func newRestore(d restoreData, now time.Time) RestoreVM {
 			vm.Snapshots = append(vm.Snapshots, ui.Link{Label: c.Name, Href: routes.Snapshots(c.ID)})
 		}
 	}
+	vm.Strip = newStrip(d, names)
+	open := ""
+	if vm.Strip != nil && vm.Strip.Open != nil {
+		open = ask.Versions
+	}
 	for _, f := range []OptionVM{
 		{Value: fieldWas, Label: ask.Collection}, {Value: fieldOf, Label: ask.listKey()}, {Value: fieldCursor, Label: ask.cursor},
 		{Value: "path", Label: fieldPath(ask.Path)}, {Value: "tape", Label: ask.Tape}, {Value: fieldThen, Label: ask.AsOf},
+		{Value: "versions", Label: open},
 	} {
 		// The server has to know that the form was sent once, so the first one is always there.
 		if f.Label != "" || f.Value == fieldWas {
@@ -283,6 +291,15 @@ func newHit(one hit, d restoreData, names map[string]string, now time.Time) HitV
 		}
 		vm.Tapes, vm.Volume = tapesOf(entry.Tapes)
 	}
+	if above := d.above(one, vm.Name, vm.Value); above.value != "" {
+		note := copy.FoundAbove
+		if slices.Contains(d.ask.values(above.name), above.value) {
+			note = copy.FoundAboveTicked
+		}
+		vm.Value, vm.Note = "", join(vm.Note, note)
+	} else if above.around != "" && vm.Value != "" && !vm.Checked {
+		vm.Value, vm.Note = "", join(vm.Note, copy.RestoreWithin(format.Path(above.around)+"/"))
+	}
 	return vm
 }
 
@@ -365,7 +382,7 @@ func selection(vm *RestoreVM, d restoreData, names map[string]string, now time.T
 	ask := d.ask
 	vm.Heading, vm.Summary = copy.RestoreNone, copy.RestoreNone
 	inList := func(name, value string) bool {
-		return slices.ContainsFunc(vm.Hits, func(h HitVM) bool { return h.Name == name && h.Value == value })
+		return slices.ContainsFunc(d.strip.boxes, func(b box) bool { return b.name == name && b.value == value }) || slices.ContainsFunc(vm.Hits, func(h HitVM) bool { return h.Name == name && h.Value == value })
 	}
 	if d.tooMany {
 		vm.TooMany = copy.RestoreTooMany(strconv.Itoa(routes.MaxSelected))
@@ -445,7 +462,7 @@ func selection(vm *RestoreVM, d restoreData, names map[string]string, now time.T
 	}
 	if s.Files > 0 {
 		files := countFiles(s.Files)
-		vm.Heading, vm.Size, vm.Jump = copy.RestoreWhat(files), sizeOf(s.Bytes, s.About), copy.RestoreJump(files)
+		vm.Heading, vm.Size = copy.RestoreWhat(files), sizeOf(s.Bytes, s.About)
 		vm.Summary = copy.RestoreSelected(files, vm.Size)
 		if s.About {
 			vm.Notes = append(vm.Notes, copy.RestoreEstimate)
@@ -462,6 +479,18 @@ func selection(vm *RestoreVM, d restoreData, names map[string]string, now time.T
 		vm.Tapes = nil // only the plan knows all of them
 	}
 	vm.Ready = s.Files > 0
+	switch len(vm.Tapes) {
+	case 0:
+		vm.Bar = vm.AsOf // of a snapshot
+	case 1:
+		vm.Bar = join(vm.Tapes[0].Tape, vm.Tapes[0].Text)
+	default:
+		var numbers []string
+		for _, t := range vm.Tapes {
+			numbers = append(numbers, t.Tape)
+		}
+		vm.Bar = strings.Join(numbers, ", ")
+	}
 	newDestination(vm, d)
 	if !vm.Ready {
 		return

@@ -6,9 +6,10 @@ SELECT * FROM summaries WHERE collection_id = ?;
 -- name: ListSummaries :many
 SELECT * FROM summaries ORDER BY collection_id;
 
--- The bytes of the texts in the whole catalog, and 100 for the rest of an entry: the hash of its picture and the indexes.
+-- The bytes of the texts in the whole catalog, twice because the index for the search needs almost as much, and 200
+-- for the rest of an entry: the hash of its picture and the other indexes.
 -- name: SumSummaryTexts :one
-SELECT CAST(coalesce(sum(text_bytes + 100 * (entries + kept)), 0) AS INTEGER) AS bytes FROM summaries;
+SELECT CAST(coalesce(sum(2 * text_bytes + 200 * (entries + kept)), 0) AS INTEGER) AS bytes FROM summaries;
 
 -- name: SetSummary :exec
 INSERT INTO summaries (collection_id, run, at, reason, took_ms, address, exporter, exporter_version, generated_at, entry_one, entry_many,
@@ -41,12 +42,12 @@ SELECT CAST(coalesce(max(run), 0) AS INTEGER) AS run FROM summary_entries WHERE 
 
 -- A later entry for the same path takes the place of the earlier one.
 -- name: AddSummaryEntry :exec
-INSERT INTO summary_entries (collection_id, run, path, file_id, dir_id, title, subtitle, year, description, picture, picture_sha256, tags, fields, links, group_key, edition)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO summary_entries (collection_id, run, path, file_id, dir_id, title, subtitle, year, description, picture, picture_sha256, tags, fields, links, group_key, edition, search_id, title_key)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (collection_id, run, path) DO UPDATE SET file_id = excluded.file_id, dir_id = excluded.dir_id, title = excluded.title,
     subtitle = excluded.subtitle, year = excluded.year, description = excluded.description, picture = excluded.picture,
     picture_sha256 = excluded.picture_sha256, tags = excluded.tags, fields = excluded.fields, links = excluded.links,
-    group_key = excluded.group_key, edition = excluded.edition;
+    group_key = excluded.group_key, edition = excluded.edition, search_id = excluded.search_id, title_key = excluded.title_key;
 
 -- The entries of a run that another run does not have, by path.
 -- name: ListSummaryEntriesNotIn :many
@@ -56,8 +57,8 @@ WHERE o.collection_id = @collection AND o.run = @run AND o.path > @after
 ORDER BY o.path LIMIT @count;
 
 -- name: KeepSummaryEntry :exec
-INSERT INTO summary_entries (collection_id, run, path, file_id, dir_id, kept, title, subtitle, year, description, picture, picture_sha256, tags, fields, links, group_key, edition)
-SELECT o.collection_id, CAST(@run AS INTEGER), o.path, o.file_id, o.dir_id, 1, o.title, o.subtitle, o.year, o.description, o.picture, o.picture_sha256, o.tags, o.fields, o.links, o.group_key, o.edition
+INSERT INTO summary_entries (collection_id, run, path, file_id, dir_id, kept, title, subtitle, year, description, picture, picture_sha256, tags, fields, links, group_key, edition, search_id, title_key)
+SELECT o.collection_id, CAST(@run AS INTEGER), o.path, o.file_id, o.dir_id, 1, o.title, o.subtitle, o.year, o.description, o.picture, o.picture_sha256, o.tags, o.fields, o.links, o.group_key, o.edition, o.search_id, o.title_key
 FROM summary_entries o WHERE o.id = @id;
 
 -- name: SetSummaryEntryKept :exec

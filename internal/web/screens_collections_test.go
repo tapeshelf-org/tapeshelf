@@ -22,6 +22,7 @@ var collectionsBuilders = map[string]builder{
 	"CollectionSummaryView":      {"GET", routes.CollectionSummaryView("a b/c", "7-k_y"), "GET /collections/{id}/summary/view/{key}/{path...}"},
 	"CollectionSummaryEntry":     {"GET", routes.CollectionSummaryEntry("a b/c"), "GET /collections/{id}/summary/entry"},
 	"CollectionSummaryEntryOpen": {"GET", routes.CollectionSummaryEntryOpen("a b/c", "T 1", "x y/&.mkv"), "GET /collections/{id}/summary"},
+	"CollectionSummaryFound":     {"GET", routes.CollectionSummaryFound("a b/c", "d/e f", routes.RestoreView{Text: "g h", Folders: []string{"a:/b"}}), "GET /collections/{id}/summary"},
 	"SummaryPicture":             {"GET", routes.SummaryPicture("a b/c", "0a", "x y"), "GET /collections/{id}/summary/pictures/{hash}"},
 	"CollectionSummaryUpdate":    {"POST", routes.CollectionSummaryUpdate("a b/c"), "POST /collections/{id}/summary/update"},
 	"CollectionSummaryTest":      {"POST", routes.CollectionSummaryTest("a b/c"), "POST /collections/{id}/summary/test"},

@@ -84,6 +84,3 @@ func RestoreSelectAll(files string, one bool) string {
 	return "Select all " + files
 }
 func RestoreButtonAsOf(day string) string { return "Restore as of " + day }
-
-// RestoreJump leads from the list to the restore on a small screen. files is "2 files".
-func RestoreJump(files string) string { return files + " selected · go to the restore" }

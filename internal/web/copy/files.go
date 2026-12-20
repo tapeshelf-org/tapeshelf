@@ -175,7 +175,7 @@ func TapeFilesWanted(n string) string          { return "none, the collection ke
 // Find and restore.
 const (
 	RestoreForm        = "Find files and restore them"
-	RestoreFind        = "Name, folder or part of a path"
+	RestoreFind        = "Title, name, folder or part of a path"
 	RestoreAll         = "All collections"
 	RestoreInclude     = "Include"
 	RestoreGoneToo     = "Also files deleted from the NAS"
@@ -204,6 +204,21 @@ const (
 	RestoreKeptForLater = "kept for later, so no tape has it"
 	RestoreLostTapes    = "cannot be restored: no tape that can be read has it"
 
+	// The hits in the summaries, above the files.
+	FoundInSummaries = "In summaries"
+	FoundPartly      = "Not everything is here yet: after an update, tapeshelf prepares the summaries for the search, which takes a minute or two."
+	FoundDetails     = "Details"
+	FoundSelectAll   = "Select all"
+	FoundNotOnTape   = "not on tape yet"
+	FoundForLater    = "kept for later"
+	FoundNoCopy      = "no tape that can be read has it"
+	FoundElsewhere   = "on tape under another path"
+	FoundGone        = "deleted from NAS"
+	FoundAbove       = "above, in summaries"
+	FoundAboveTicked = "selected above, in summaries"
+	RestoreGoTo      = "Go to the restore"
+	RestoreGo        = "Restore"
+
 	RestoreAlso       = "Also selected"
 	RestoreInPhotos   = "already in the selected months"
 	RestoreGiveUp     = "Cannot be restored"
@@ -230,6 +245,31 @@ const (
 	RestoreSnapshotHow  = "What each snapshot changed and deleted is on the page of the collection."
 	RestoreAsOfNote     = "Files that the snapshot does not have are left out, and others come back in their version of that day. The exact numbers are next to the tapes."
 )
+
+// FoundSome is one of these states for some of the versions of a thing.
+func FoundSome(n, state string) string { return n + " " + state }
+
+// FoundVersions counts the versions of a thing.
+func FoundVersions(n string) string { return n + " versions" }
+
+// FoundVersionsOf is the same for somebody who does not see the thing next to it.
+func FoundVersionsOf(title string) string { return " of " + title }
+
+// FoundAllIn leads to all hits of a collection. n is how many there are, or "" if nobody knows.
+// The first one of several begins with "All".
+func FoundAllIn(n, collection string, one, more, first bool) string {
+	switch {
+	case n == "":
+		return "More in " + collection
+	case more && first:
+		return "More than " + n + " in " + collection
+	case more:
+		return "more than " + n + " in " + collection
+	case first && !one:
+		return "All " + n + " in " + collection
+	}
+	return n + " in " + collection
+}
 
 // RestoreFound counts the results of a page. later says that others came before it.
 func RestoreFound(n string, later, goesOn bool) string {

@@ -80,6 +80,17 @@ func CollectionSummaryEntryOpen(id, tape, path string) string {
 	return with(CollectionSummary(id), "tape", tape, "entry", path)
 }
 
+// CollectionSummaryFound is that page with the words of a search in its frame, and what is
+// selected for a restore. path is that of an entry that is open, or "". Text, Tape and the fields
+// for a selection of v count.
+func CollectionSummaryFound(id, path string, v RestoreView) string {
+	page := restoreWith(CollectionSummary(id), RestoreView{Text: v.Text, Tape: v.Tape, Files: v.Files, Items: v.Items, Folders: v.Folders, Photos: v.Photos, Picked: v.Picked})
+	if path != "" {
+		page = add(page, "entry", path)
+	}
+	return page
+}
+
 // CollectionSummaryView is the page in the frame there. key is that of an app.SummaryView.
 func CollectionSummaryView(id, key string) string {
 	return CollectionSummary(id) + "/view/" + url.PathEscape(key) + "/index.html"

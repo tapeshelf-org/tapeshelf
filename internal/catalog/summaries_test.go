@@ -295,8 +295,8 @@ func TestSummaryState(t *testing.T) {
 	}
 	l.must(l.store.ReadTx(ctx, func(q *gen.Queries) error {
 		n, err := catalog.In(ctx, q).SummaryTexts()
-		if n != want.TextBytes+200 {
-			t.Errorf("all summaries have %d bytes, want %d", n, want.TextBytes+200)
+		if n != 2*want.TextBytes+400 {
+			t.Errorf("all summaries have %d bytes, want %d", n, 2*want.TextBytes+400)
 		}
 		return err
 	}))

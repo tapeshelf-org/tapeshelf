@@ -1032,15 +1032,15 @@ tapeshelf knows the names of files, but not what they are. A collection of the k
 - The planning leaves room for the entries and the pictures of the whole collection on each tape. A page of an exporter that is larger than 100 kB has its room in the reserve at the end of the tape.
 - tapeshelf knows which tapes have a summary. A tape that was full before its collection got an exporter has none, and gets none.
 
-### Planned: from a summary to a restore
+### From a summary to a restore
 
-The panel of an entry and the selection of several exist; see above. The rest is not built yet. The mockups are `RestoreSummaries.html`, `SummaryPanelStates.html` and `SummaryPhone.html` in `design/screens/`. The case that decides is: "I want to play this game again, and it is only on tape."
+The panel of an entry, the selection of several and the hits in Find and restore exist. The mockups with all their states are `SummaryPanelStates.html` and `SummaryPhone.html` in `design/screens/`. The case that decides is: "I want to play this game again, and it is only on tape."
 
 **The shortest way is Find and restore:** type a part of the title, tick the game, press "Restore · add to queue". The tape and its place stand there before the last step.
 
 **"In summaries"** is a strip above the files that a search has found. It has up to six entries of all summaries, each with its picture, title, subtitle, year, the tape and its place.
 
-- The words are looked for as in the frame: in the title, the subtitle, the year, the description, the tags, the fields and the edition. So a game is found by its title also if its file has another name. The menus for the collection and for files that are gone from the NAS count here too.
+- The words are looked for as in the frame: in the title, the subtitle, the year, the description, the tags, the fields and the edition. So a game is found by its title also if its file has another name. The menus for the collection and for files that are gone from the NAS count here too, and so does the tape if another page has led here with one.
 - Entries with every word in the title come first, then the others, both by title. Entries of several collections are mixed, and then each also has the name of its collection.
 - Versions of one thing are one of the six. "3 versions" opens the list of them below the cards, where each has a tick, and "Select all" ticks those that can be restored. Only one list is open at a time.
 - **A tick is the same as one in the list of files**, and selects the file or folder of the entry. A row of the list whose tick is in the strip has none and says "selected above, in summaries", or "above, in summaries" while it is not ticked. So nothing can be ticked twice.
@@ -1048,7 +1048,9 @@ The panel of an entry and the selection of several exist; see above. The rest is
 - Below the cards is a link for each collection that has an entry: "All 14 in Retro Games · 1 in Family archive", also if none of its entries is among the six. It leads to the Summary of this collection with the same search in the frame, and what is selected stays selected. It counts as the frame does, so versions of one game are one. Over 100 it says "more than 100".
 - "Details" on a card leads to the Summary with the panel of this entry open.
 - An entry without a picture has the first letter of its title in its place. If none of the six has a picture, there is no place for one.
-- Without an entry that fits, there is no strip. If only the strip has something, the list below still says that no file matches. The strip does not wait for the files, which can take longer.
+- Without an entry that fits, there is no strip. If only the strip has something, the list below still says that no file matches. The strip does not wait for the files, which can take longer. They say "Still looking" until then.
+- After the update to the version with this search, tapeshelf prepares the summaries that it has for a minute or two. No exporter is asked for that. Until it is done, the strip says that something can be missing, and the links below it have no numbers.
+- The API has the same search: `GET /summaries`. It answers with entries, so each version of a thing is one of them.
 
 **On a phone** and in other narrow windows
 

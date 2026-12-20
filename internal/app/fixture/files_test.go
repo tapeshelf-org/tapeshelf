@@ -92,7 +92,7 @@ func TestFilesAreFoundByTheirNumber(t *testing.T) {
 func TestFilesOfTheMockups(t *testing.T) {
 	a := Open(Everyday)
 	names := func(status catalog.Filter) string {
-		page, err := a.Files(t.Context(), retro, collection.FolderFilter{Folder: "/storage/games/retro/psx", Status: status}, paging.Request{Limit: 6})
+		page, err := a.Files(t.Context(), retro, collection.FolderFilter{Folder: "/storage/games/retro/psx", Status: status}, paging.Request{Limit: 7})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -102,7 +102,7 @@ func TestFilesOfTheMockups(t *testing.T) {
 		}
 		return strings.Join(all, ", ")
 	}
-	if got, want := names(catalog.AllFiles), "Ape Escape (USA), Castlevania - Symphony of the Night (USA), Final Fantasy VII (USA), Metal Gear Solid (USA), Tomba! (USA), Vagrant Story (USA)"; got != want {
+	if got, want := names(catalog.AllFiles), "Ape Escape (USA), Castlevania - Symphony of the Night (USA), Final Fantasy VII (USA), Metal Gear Solid (USA), Tomb Raider (USA), Tomba! (USA), Vagrant Story (USA)"; got != want {
 		t.Errorf("psx has %s", got)
 	}
 	if got := names(catalog.DeletedFiles); got != "Tomba! (USA)" {

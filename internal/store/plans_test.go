@@ -94,9 +94,10 @@ var large = map[string]bool{
 }
 
 // rare has queries that may read a whole table. DeleteCollection does it to check
-// the foreign keys. An index for that would cost space for every file. The other two run
-// when somebody changes a setting of a collection, and read only the rows of photos.
-var rare = map[string]bool{"DeleteCollection": true, "DeletePhotoPositions": true, "DeletePhotoDetails": true}
+// the foreign keys. An index for that would cost space for every file. Two run when somebody
+// changes a setting of a collection, and read only the rows of photos. The last one counts the
+// texts in an index, before and after the old entries of an exporter are deleted.
+var rare = map[string]bool{"CountDifferentTexts": true, "DeleteCollection": true, "DeletePhotoPositions": true, "DeletePhotoDetails": true}
 
 // first has queries that go through a table until the first row, or through one that has no
 // other row.
@@ -106,8 +107,9 @@ var first = map[string]bool{"HasAttributeSets": true, "SumBeforeUnreadable": tru
 // rows as there are folders with files that exist nowhere else. SumBeforeUnreadable looks for
 // the first of the files that cannot be read. CountMissingOnTapes counts a file once for each tape.
 // ListTapesBelow keeps each tape once, of a few, and ListMonthsOnTapes sorts months.
-// CountSummaryEntries sorts the groups of one answer of an exporter, once after it arrived.
-var sorts = map[string]bool{"SumElsewhere": true, "SumUnreadableElsewhere": true, "SumUnverifiedByItem": true, "SumBeforeUnreadable": true, "CountMissingOnTapes": true, "ListTapesBelow": true, "ListMonthsOnTapes": true, "CountSummaryEntries": true}
+// CountSummaryEntries sorts the groups of one answer of an exporter, once after it arrived. FindSummariesByPath
+// and FindSummariesByTitle sort the few entries that a search may load; see fewEntries in catalog.
+var sorts = map[string]bool{"SumElsewhere": true, "SumUnreadableElsewhere": true, "SumUnverifiedByItem": true, "SumBeforeUnreadable": true, "CountMissingOnTapes": true, "ListTapesBelow": true, "ListMonthsOnTapes": true, "CountSummaryEntries": true, "FindSummariesByPath": true, "FindSummariesByTitle": true}
 
 // These are the stand-ins for the benchmark with five million files.
 func TestCatalogQueryPlans(t *testing.T) {
@@ -338,13 +340,25 @@ func TestCatalogQueryPlans(t *testing.T) {
 		// It begins with the files of the tape, of which it reads only the first.
 		"FindSummaryEntryNearTape": {"tape_files_by_position (tape_id=?)", "SEARCH m USING PRIMARY KEY (pack_id=?)", "SEARCH f " + byID, "SEARCH d " + byID,
 			"summary_entries_by_file (file_id=?)", "summary_entries_by_dir (dir_id=?)"},
-		"GetSummaryState":   {"dirs_roots (collection_id=?)", "SEARCH s"},
-		"ListTapeStates":    {"SEARCH t USING PRIMARY KEY (dir_id=?)", "tape_files_unverified (tape_id=?)"},
-		"DeleteTapeSummary": {byID}, "GetTapeSummary": {byID},
+		// The search in the summaries.
+		"FindSameSummaryText": {ofRun + " AND path=?)"}, "SetSummaryText": {byID},
+		"GetNextSummaryText":       {"SEARCH summary_entries USING COVERING INDEX summary_entries_by_search"},
+		"ListSummariesWithoutText": {"summary_entries_by_search (search_id=?)"},
+		"HasSummariesWithoutText":  {"summary_entries_by_search (search_id=?)"},
+		"CountDifferentTexts":      {"SCAN summary_entries USING COVERING INDEX summary_entries_by_search"},
+		"CountChanges":             {},
+		"CountSummaryTexts":        {"SCAN summary_search VIRTUAL TABLE INDEX 0:M1"},
+		"FindSummaries":            {"SCAN s VIRTUAL TABLE INDEX 64:M1>", "summary_entries_by_search (search_id=?)"},
+		"FindSummariesByPath":      {"SCAN s VIRTUAL TABLE INDEX 0:M1", "summary_entries_by_search (search_id=?)"},
+		"FindSummariesByTitle":     {"SCAN s VIRTUAL TABLE INDEX 0:M1", "summary_entries_by_search (search_id=?)"},
+		"ListSummariesByTitle":     {"summary_entries_by_title (collection_id=? AND run=? AND title_key>?)"},
+		"GetSummaryState":          {"dirs_roots (collection_id=?)", "SEARCH s"},
+		"ListTapeStates":           {"SEARCH t USING PRIMARY KEY (dir_id=?)", "tape_files_unverified (tape_id=?)"},
+		"DeleteTapeSummary":        {byID}, "GetTapeSummary": {byID},
 	})
 	s := mustOpen(t, t.TempDir(), nil)
 	queries := generated(t, "catalog")
-	for _, file := range []string{"changes", "manifest", "filemeta", "files", "search", "recovery", "photos", "summaries", "check", "missing"} {
+	for _, file := range []string{"changes", "manifest", "filemeta", "files", "search", "recovery", "photos", "summaries", "summary_search", "check", "missing"} {
 		maps.Copy(queries, generated(t, file))
 	}
 	for name, query := range queries {

@@ -92,3 +92,18 @@ func WithoutSearchIndex(t testing.TB, dir string) {
 		t.Fatal(err)
 	}
 }
+
+// WithoutSummaryIndex empties the index of the search in the summaries, as WithoutSearchIndex
+// does it for the files. A migration does the same if catalog.fold changes.
+func WithoutSummaryIndex(t testing.TB, dir string) {
+	t.Helper()
+	db, err := sql.Open("sqlite", filepath.Join(dir, store.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	const clear = "INSERT INTO summary_search (summary_search) VALUES ('delete-all'); UPDATE summary_entries SET search_id = NULL, title_key = ''"
+	if _, err := db.ExecContext(t.Context(), clear); err != nil {
+		t.Fatal(err)
+	}
+}

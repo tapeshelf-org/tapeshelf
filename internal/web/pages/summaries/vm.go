@@ -45,6 +45,7 @@ type TapesVM struct {
 	// ID is another one for other tapes in the menu, so a choice that is not sent yet stays until
 	// then.
 	ID, URL string
+	Text    string // what the view looks for
 	Options []OptionVM
 	// The rest is empty for all tapes.
 	Tape, Is string // "T007", "is at Home"
@@ -129,7 +130,7 @@ func newTapes(d data, tapes []library.Tape, places []library.Place, trips []libr
 		return nil
 	}
 	id := d.collection.ID
-	vm := &TapesVM{URL: routes.CollectionSummary(id), Options: []OptionVM{{Label: copy.SummaryAllTapes, Selected: d.tape == nil}}}
+	vm := &TapesVM{URL: routes.CollectionSummary(id), Text: searchIn(d.arg), Options: []OptionVM{{Label: copy.SummaryAllTapes, Selected: d.tape == nil}}}
 	ids := []string{d.arg}
 	for _, t := range tapes {
 		label := t.ID + " · " + t.Name
@@ -257,7 +258,7 @@ func newBody(d data, v *app.SummaryView) BodyVM {
 	vm := BodyVM{ID: sse.ID(bodyID, d.arg)}
 	// The first summary can have come after s was read. Then its event brings the frame.
 	if v != nil && s.Last != nil {
-		vm.FrameURL, vm.FrameTitle = routes.CollectionSummaryView(c.ID, v.Key), copy.SummaryFrame(c.Name)
+		vm.FrameURL, vm.FrameTitle = framed(routes.CollectionSummaryView(c.ID, v.Key), searchIn(d.arg)), copy.SummaryFrame(c.Name)
 		if d.tape != nil {
 			vm.FrameTitle = copy.SummaryFrame(d.tape.Tape.ID + " " + d.tape.Tape.Name)
 		}

@@ -65,6 +65,7 @@ func (a *API) table() []route {
 		{on: "POST /api/v1/collections/{id}/previews/load", scope: access.Queue, do: a.loadPreviews},
 		{on: "DELETE /api/v1/collections/{id}/previews", scope: access.Manage, do: a.deletePreviews},
 		{on: "GET /api/v1/search", scope: access.Read, do: a.search},
+		{on: "GET /api/v1/summaries", scope: access.Read, do: a.searchSummaries},
 
 		{on: "GET /api/v1/tapes", scope: access.Read, do: a.listTapes},
 		{on: "GET /api/v1/tapes/{id}", scope: access.Read, do: a.getTape},

@@ -73,16 +73,23 @@ var shownGames = []struct {
 	{"Mega Man 8", "psx", 1997, "Platform"}, {"Oddworld: Abe's Oddysee", "psx", 1997, "Platform"}, {"Pac-Man World", "psx", 1999, "Platform"},
 	{"Pandemonium!", "psx", 1996, "Platform"}, {"Rayman", "psx", 1995, "Platform"}, {"Rayman 2: The Great Escape", "psx", 2000, "Platform"},
 	{"Spyro the Dragon", "psx", 1998, "Platform"}, {"Spyro 2: Ripto's Rage!", "psx", 1999, "Platform"}, {"Spyro: Year of the Dragon", "psx", 2000, "Platform"},
+	{"Tomb Raider", "psx", 1996, "Action"}, {"Tomb Raider II", "psx", 1997, "Action"}, {"Tomb Raider III", "psx", 1998, "Action"},
+	{"Tomb Raider Chronicles", "psx", 2000, "Action"}, {"Tomb Raider: The Last Revelation", "psx", 1999, "Action"},
+	{"Tomba! 2: The Evil Swine Return", "psx", 2000, "Platform"},
 }
 
 var languages = map[string]string{"USA": "English", "Europe": "English", "Germany": "German", "Japan": "Japanese"}
 
-// otherVersions are the files of the games above for other regions. Only the last one of Final
-// Fantasy VII is not on tape yet.
+// otherVersions are the files of the games above for other regions. Only the last ones of Final
+// Fantasy VII and Tomb Raider II are not on tape yet.
 var otherVersions = map[string][]string{
 	"Chrono Trigger": {"Japan"}, "Final Fantasy VII": {"Europe", "Japan, International"},
 	"The Legend of Zelda: A Link to the Past": {"Europe, Rev 1", "Germany"}, "Super Mario 64": {"Europe"},
+	"Tomb Raider": {"Europe"}, "Tomb Raider II": {"Europe", "Japan"},
 }
+
+// noPicture are those of the games above without one.
+var noPicture = []string{"Einhänder", "Tomb Raider Chronicles"}
 
 // The parts of the names that are made up.
 var (
@@ -102,7 +109,7 @@ func platformOf(folder string) (name string, from int) {
 }
 
 // games returns n entries, some of them versions of one game. All but the last ones have a
-// picture, and Einhänder has none.
+// picture, and two of those that a mockup shows have none.
 func games(n, pictures int, volume string) []summary.ViewEntry {
 	tape := []summary.Named{{ID: t007, Name: volume}}
 	all := make([]summary.ViewEntry, 0, n)
@@ -118,7 +125,7 @@ func games(n, pictures int, volume string) []summary.ViewEntry {
 			Tapes: tape, OnNAS: true,
 		})
 		e := &all[len(all)-1]
-		if i := len(all); i <= pictures+1 && title != "Einhänder" {
+		if i := len(all); i <= pictures+len(noPicture) && !slices.Contains(noPicture, title) {
 			e.Picture = &summary.ViewPicture{File: summary.PicturesFile(1 + i/summary.PicturesInFile), ID: fmt.Sprint(i)}
 		}
 		return e
@@ -127,8 +134,12 @@ func games(n, pictures int, volume string) []summary.ViewEntry {
 		for i, edition := range append([]string{"USA"}, otherVersions[g.title]...) {
 			e := add(g.title, g.folder, strings.ReplaceAll(g.title, ":", " -"), edition, g.year, g.genre)
 			switch g.title {
-			case "Ape Escape", "Wave Race 64":
+			case "Ape Escape", "Wave Race 64", "Tomb Raider: The Last Revelation":
 				e.Tapes = nil
+			case "Tomb Raider II":
+				if edition == "Japan" {
+					e.Tapes = nil
+				}
 			case "Final Fantasy VII":
 				if region := e.Fields["region"]; region == "Japan" {
 					e.Tapes, e.Year = nil, 1998
@@ -156,7 +167,7 @@ func games(n, pictures int, volume string) []summary.ViewEntry {
 		}
 		editions := []string{"USA", "Europe", "Japan"}
 		switch { // how many versions
-		case i%61 == 4:
+		case i%61 == 4 && i > 100:
 		case i%11 == 4:
 			editions = editions[:2]
 		default:
@@ -166,10 +177,10 @@ func games(n, pictures int, volume string) []summary.ViewEntry {
 			add(title, p.folder, fmt.Sprintf("Working title %03d", 1+i/len(platforms)), edition, p.from+i%6, genres[i/7%len(genres)])
 		}
 	}
-	// What is not on tape yet is spread evenly, besides the three above. After Dec 12 more of it came.
-	waits := 119 - 3
+	// What is not on tape yet is spread evenly, besides those above. After Dec 12 more of it came.
+	waits := 119 - 5
 	if n < 1790 {
-		waits = 118 - 3
+		waits = 118 - 5
 	}
 	for i := range n - shown {
 		if i*waits/(n-shown) != (i+1)*waits/(n-shown) {

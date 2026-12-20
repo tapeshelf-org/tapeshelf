@@ -115,7 +115,7 @@ func (h *RestoreHandler) findPast(ctx context.Context, d *restoreData) error {
 			var err error
 			d.past.page, err = h.app.PastFiles(ctx, ask.Collection, filter, page)
 			return d.past.page.Page, err
-		})
+		}, func() bool { return false })
 		if err != nil {
 			return err
 		}

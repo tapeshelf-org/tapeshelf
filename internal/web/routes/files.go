@@ -74,6 +74,9 @@ type RestoreView struct {
 	// one value. The page Photos makes both; the package files says how they are written.
 	Photos []string
 	Picked string
+	// Versions is the thing among the hits in the summaries whose versions are open; see
+	// collection.SummaryThing.
+	Versions string
 }
 
 func RestoreWith(v RestoreView) string { return restoreWith(Restore(), v) }
@@ -91,7 +94,7 @@ func RestorePlan(v RestoreView) string {
 }
 
 func restoreWith(page string, v RestoreView) string {
-	url := with(page, "q", v.Text, "collection", v.Collection, "include", v.Include, "path", v.Path, "tape", v.Tape, "as_of", v.AsOf, "only", v.Only, "to", v.To, "other", v.Other, "picked", v.Picked)
+	url := with(page, "q", v.Text, "collection", v.Collection, "include", v.Include, "path", v.Path, "tape", v.Tape, "as_of", v.AsOf, "only", v.Only, "to", v.To, "other", v.Other, "versions", v.Versions, "picked", v.Picked)
 	for _, list := range []struct {
 		name   string
 		values []string

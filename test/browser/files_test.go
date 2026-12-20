@@ -71,10 +71,10 @@ const restoreHeading = `document.querySelector("#restore-form aside h2").textCon
 
 func panelSays(heading string) string { return restoreHeading + ` === "` + heading + `"` }
 
-// results waits for the title of the list.
+// results waits for the title of the list of files. Hits in the summaries are above it.
 func (p *page) results(title string) {
 	p.t.Helper()
-	p.waitUntil("the list says "+title, `document.querySelector("#restore-form section h2").textContent === "`+title+`"`)
+	p.waitUntil("the list says "+title, `document.querySelector("#restore-form section:not(#restore-summaries) h2")?.textContent === "`+title+`"`)
 }
 
 // search writes into the field at once, as from the clipboard.
@@ -120,7 +120,7 @@ func TestSelectForRestore(t *testing.T) {
 	}
 
 	// Another search does not show the files, so they are in the panel.
-	p.search("vagrant")
+	p.search("vagrant bin") // no summary has this, so all boxes are in the list
 	p.results("1 result")
 	p.waitUntil("both are still selected", panelSays("Restore 2 files")+` && document.querySelectorAll(".restore-also li").length === 2`)
 	p.click(`.restore-also ` + pick(second))
@@ -137,12 +137,12 @@ func TestSelectForRestore(t *testing.T) {
 	// The address has everything.
 	address := value[string](p, `location.href`)
 	again := open(t, address)
-	again.waitUntil("the link has the same", `document.querySelectorAll(".restore-pick input:checked").length === 2 && document.querySelector("#restore-q").value === "vagrant" && document.querySelectorAll('.restore-also `+pick(first)+`:checked').length === 1`)
+	again.waitUntil("the link has the same", `document.querySelectorAll(".restore-pick input:checked").length === 2 && document.querySelector("#restore-q").value === "vagrant bin" && document.querySelectorAll('.restore-also `+pick(first)+`:checked').length === 1`)
 
 	p.click(restoreButton)
 	p.waitUntil("the error is there", `document.querySelector(".action-error").textContent.trim() !== ""`)
 
-	p.click(`button[name="clear"]`)
+	p.click(`#restore-panel button[name="clear"]`)
 	p.waitUntil("nothing is selected any more", panelSays(copy.RestoreNone)+` && document.querySelectorAll("#restore-form input:checked:not([type=radio])").length === 0`)
 }
 

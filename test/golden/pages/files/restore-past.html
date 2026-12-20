@@ -50,7 +50,7 @@
         <div class="box">
           <div class="restore-search" role="search">
             <label class="field grow">
-              Name, folder or part of a path&#32;
+              Title, name, folder or part of a path&#32;
               <input id="restore-q" type="search" name="q" value="" spellcheck="false" maxlength="200">
             </label>
             <label class="field">
@@ -86,7 +86,9 @@
                 <option value="replaced">Replaced by Sep 30, 2026 · 1,204</option>
               </select>
             </label>
-            <button class="btn btn--solid btn--40" type="submit">Search</button>
+            <div class="restore-search-button">
+              <button class="btn btn--solid btn--40" type="submit">Search</button>
+            </div>
           </div>
           <input type="hidden" name="was" value="projects-docs">
           <input type="hidden" name="of" value="2akkou">
@@ -245,7 +247,19 @@
                 </div>&#32;
               </div>
             </section>
-            <a class="restore-jump" href="#restore-panel">1 file selected · go to the restore</a>
+            <section class="restore-bar" aria-label="What to restore">
+              <div class="box box--strong">
+                <div class="heading">
+                  <div class="heading-text">
+                    <h2>Restore 1 file</h2>
+                    <span class="caption">2.4 MB</span>
+                  </div>
+                  <button class="btn btn--32" type="submit" name="clear" value="1">Select nothing</button>
+                </div>
+                <p class="small">As it was on Jun 30, 2026</p>&#32;
+                <a class="btn btn--primary btn--44" href="#restore-panel">Restore</a>
+              </div>
+            </section>
           </div>
           <aside>
             <section id="restore-panel" tabindex="-1" aria-label="What to restore">

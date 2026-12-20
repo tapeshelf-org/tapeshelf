@@ -1,0 +1,148 @@
+package files
+
+import (
+	"strconv"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// inSummaries shows the first hits in the summaries, above the files. Its boxes are fields of the
+// same form.
+templ inSummaries(vm StripVM) {
+	<section id="restore-summaries" aria-label={ copy.FoundInSummaries }>
+		@ui.Box(ui.BoxProps{}) {
+			@ui.H2(copy.FoundInSummaries, "")
+			if vm.Partly != "" {
+				<p class="small" role="status">{ vm.Partly }</p>
+			}
+			if len(vm.Cards) > 0 {
+				<ul class="found-cards">
+					for _, card := range vm.Cards {
+						@foundCard(card, vm.Pick, vm.Picture)
+					}
+				</ul>
+			}
+			if vm.Open != nil {
+				@foundVersions(*vm.Open)
+			}
+			if len(vm.Links) > 0 {
+				<p class="small found-links">
+					for i, l := range vm.Links {
+						if i > 0 {
+							{ " · " }
+						}
+						<a href={ l.Href }>{ l.Label }</a>
+					}
+				</p>
+			}
+		}
+		<a class="found-jump btn btn--36" href="#restore-panel">{ copy.RestoreGoTo }</a>
+	</section>
+}
+
+templ foundCard(card CardVM, pick, picture bool) {
+	<li id={ card.ID } class={ "found-card", templ.KV("found-card--on", card.Checked) }>
+		if card.Value != "" {
+			@foundTick(card.ID, card.Name, card.Value, card.Checked, card.Title)
+		} else if pick {
+			<span class="found-pick"></span>
+		}
+		if picture {
+			<div class={ "found-picture", templ.KV("found-picture--many", card.Versions != "") } aria-hidden="true">
+				if card.Picture != "" {
+					<img src={ card.Picture } alt="" loading="lazy" decoding="async"/>
+				} else {
+					<span>{ card.Letter }</span>
+				}
+			</div>
+		}
+		<div class="found-text">
+			if card.Value != "" {
+				<label for={ card.ID + "-pick" }><b dir="auto">{ card.Title }</b></label>
+			} else {
+				<b dir="auto">{ card.Title }</b>
+			}
+			if card.Sub != "" {
+				<span class="hint">{ card.Sub }</span>
+			}
+			@foundMarks(card.Tapes, card.Where, card.Marks)
+			if card.Versions != "" {
+				<button type="submit" class="found-open" name="show" value={ card.Show } aria-expanded={ strconv.FormatBool(card.Opened) }>
+					{ card.Versions }
+					<span class="visually-hidden">{ copy.FoundVersionsOf(card.Title) }</span>
+				</button>
+			} else {
+				<a class="small found-details" href={ templ.SafeURL(card.Details) } aria-label={ copy.FoundDetails + copy.FoundVersionsOf(card.Title) }>{ copy.FoundDetails }</a>
+			}
+		</div>
+	</li>
+}
+
+templ foundTick(id, name, value string, checked bool, title string) {
+	<input id={ id + "-pick" } type="checkbox" name={ name } value={ value } checked?={ checked } aria-label={ copy.RestoreSelect(title) }/>
+}
+
+templ foundMarks(tapes []string, where string, marks []MarkVM) {
+	if len(tapes) > 0 || len(marks) > 0 {
+		<span class="found-marks">
+			for _, t := range tapes {
+				<code>{ t }</code>
+			}
+			if where != "" {
+				<span class="hint">{ where }</span>
+			}
+			for _, m := range marks {
+				@ui.PillSmall(m.Text, m.Tone)
+			}
+		</span>
+	}
+}
+
+templ foundVersions(vm FoundVersionsVM) {
+	<div class="found-versions">
+		<b dir="auto">{ vm.Title }</b>
+		@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
+			<div class="found-versions-head">
+				<span class="hint">{ vm.Count }</span>
+				if vm.All {
+					@ui.Btn(ui.BtnProps{Label: copy.FoundSelectAll, Size: ui.Size32, Submit: true, Name: "both", Value: "1"})
+				}
+			</div>
+			<ul>
+				for _, v := range vm.List {
+					<li id={ v.ID }>
+						if v.Value != "" {
+							@foundTick(v.ID, v.Name, v.Value, v.Checked, v.File)
+						} else {
+							<span class="found-pick"></span>
+						}
+						<a class="found-text" href={ templ.SafeURL(v.Details) }>
+							<b dir="auto">{ v.Title }</b>
+							<code>{ v.File }</code>
+						</a>
+						@foundMarks(v.Tapes, v.Where, v.Marks)
+					</li>
+				}
+			</ul>
+		}
+	</div>
+}
+
+// selectionBar is the selection at the lower edge of a narrow window, where the panel with
+// everything is far below the hits. A wide window does not show it.
+templ selectionBar(vm RestoreVM) {
+	if vm.Ready {
+		<section class="restore-bar" aria-label={ copy.RestorePanel }>
+			@ui.Box(ui.BoxProps{Kind: ui.BoxStrong}) {
+				@ui.H2(vm.Heading, vm.Size) {
+					@ui.Btn(ui.BtnProps{Label: copy.RestoreClear, Size: ui.Size32, Submit: true, Name: "clear", Value: "1"})
+				}
+				if vm.Bar != "" {
+					<p class="small">{ vm.Bar }</p>
+				}
+				<a class="btn btn--primary btn--44" href="#restore-panel">{ copy.RestoreGo }</a>
+			}
+		</section>
+	}
+}

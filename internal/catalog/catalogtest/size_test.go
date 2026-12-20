@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"runtime/debug"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
@@ -18,13 +19,7 @@ import (
 // SQLite takes minutes for that, so the test then runs once more without it.
 func TestBytesPerFile(t *testing.T) {
 	t.Parallel()
-	if raceDetector() {
-		cmd := exec.CommandContext(t.Context(), "go", "test", "-count=1", "-v", "-run=^TestBytesPerFile$", ".")
-		out, err := cmd.CombinedOutput()
-		t.Logf("without the race detector:\n%s", out)
-		if err != nil {
-			t.Error(err)
-		}
+	if runsWithoutRaceDetector(t) {
 		return
 	}
 
@@ -60,6 +55,50 @@ func TestBytesPerFile(t *testing.T) {
 	if total > files*limit {
 		t.Errorf("%d bytes per file, want at most %d", total/files, limit)
 	}
+}
+
+// The index for the search in the summaries, for entries with about 600 letters.
+func TestBytesPerSummary(t *testing.T) {
+	t.Parallel()
+	if runsWithoutRaceDetector(t) {
+		return
+	}
+	const entries, limit = 10_000, 500
+	dir := t.TempDir()
+	s := storetest.Open(t, dir)
+	catalogtest.FillSummaries(t, s, entries)
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var index, all int64
+	for name, size := range storetest.Sizes(t, dir) {
+		if strings.HasPrefix(name, "summary_") {
+			t.Logf("%6.1f %s", float64(size)/entries, name)
+			all += size
+		}
+		if strings.HasPrefix(name, "summary_search") || name == "summary_entries_by_search" || name == "summary_entries_by_title" {
+			index += size
+		}
+	}
+	t.Logf("%.1f bytes per entry, of which the search has %.1f", float64(all)/entries, float64(index)/entries)
+	if index > entries*limit {
+		t.Errorf("the index has %d bytes per entry, want at most %d", index/entries, limit)
+	}
+}
+
+// runsWithoutRaceDetector runs a test once more without the race detector, if it has one.
+func runsWithoutRaceDetector(t *testing.T) bool {
+	t.Helper()
+	if !raceDetector() {
+		return false
+	}
+	cmd := exec.CommandContext(t.Context(), "go", "test", "-count=1", "-v", "-run=^"+t.Name()+"$", ".")
+	out, err := cmd.CombinedOutput()
+	t.Logf("without the race detector:\n%s", out)
+	if err != nil {
+		t.Error(err)
+	}
+	return true
 }
 
 func raceDetector() bool {

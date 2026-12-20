@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -104,21 +105,27 @@ func parse(text string, collection int64) (words, error) {
 	if utf8.RuneCountInString(text) > MaxSearch {
 		return words{}, fault.Invalid("q", "must have at most "+strconv.Itoa(MaxSearch)+" letters.")
 	}
-	w := words{list: strings.Fields(fold(text))}
+	w := words{list: strings.FieldsFunc(fold(text), isSpace)}
 	if len(w.list) == 0 {
 		return w, fault.Invalid("q", "must not be empty.")
 	}
 	slices.Sort(w.list)
 	w.list = slices.Compact(w.list)
+	w.blocks = query(w.list, collection, "")
+	return w, nil
+}
+
+// query asks the index for all pieces of some words. in is what the index has in front of each.
+func query(list []string, collection int64, in string) string {
 	conditions := map[string]bool{}
-	for _, word := range w.list {
+	for _, word := range list {
 		runes := []rune(word)
 		if len(runes) == 1 && strings.Contains(everywhere, word) {
 			continue
 		}
 		for i := 0; i == 0 || i+letters <= len(runes); i++ {
 			var b strings.Builder
-			b.WriteByte('"')
+			b.WriteString(`"` + in)
 			piece(&b, runes[i:min(i+letters, len(runes))])
 			b.WriteByte('"')
 			if len(runes) < letters {
@@ -130,13 +137,7 @@ func parse(text string, collection int64) (words, error) {
 	if collection != 0 {
 		conditions[`"`+ofCollection(collection)+`"`] = true
 	}
-	all := make([]string, 0, len(conditions))
-	for c := range conditions {
-		all = append(all, c)
-	}
-	slices.Sort(all)
-	w.blocks = strings.Join(all, " AND ")
-	return w, nil
+	return strings.Join(slices.Sorted(maps.Keys(conditions)), " AND ")
 }
 
 func (w words) in(path string) bool {

@@ -79,7 +79,7 @@ func TestWhatWasDeleted(t *testing.T) {
 
 	// One folder, and one file of another one.
 	some := a.form(sent(page, url.Values{"folder": {"projects-docs.deleted:/storage/docs/umowy"}, "file": {"6500007"}})).Body.String()
-	if !strings.Contains(some, "Restore 7 files") || !strings.Contains(some, "Selected: 7 files") || !strings.Contains(some, "7 files selected · go to the restore") {
+	if !strings.Contains(some, "Restore 7 files") || !strings.Contains(some, "Selected: 7 files") || !strings.Contains(some, `class="restore-bar"`) {
 		t.Errorf("a folder and a file are %q", ticked(some))
 	}
 }

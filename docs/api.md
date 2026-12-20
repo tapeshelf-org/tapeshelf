@@ -702,6 +702,7 @@ type ArchiveVolume struct {
 | GET `/files/{id}`, GET `/items/{id}` | versions and locations | `File`, `Item` | R | row detail |
 | GET `/collections/{id}/items?path=&show=not_on_tape\|waiting\|later\|on_tape\|all&q=&cursor=` | the items in a folder, and the folders above items, with their choice | page of `ItemEntry` | R | ChooseItems · list, Show, Filter |
 | POST `/collections/{id}/choice` | keep items for later, or tick them | `{version, changes}` → `Choice`; `?dry_run=true` | M | ChooseItems · Save, With this choice |
+| GET `/summaries?q=&collection=&tape=&cursor=` | search in what the exporters say: titles, descriptions, tags, fields | page of `SummaryEntry` | R | Restore · In summaries |
 | GET `/search?q=&collection=&include_deleted=&cursor=` | catalog search | page of `File` | R | Restore · Search; Home · Find |
 
 - **What a list shows.** `path` is an absolute path, and without it the list is that of the storage folder. First come the folders, then the files, both by name in the order of the bytes. An item that is a folder is a folder with an `item_id`. Folders of which neither the NAS nor a tape has anything are left out. A folder that the collection never had is `not_found`.
@@ -714,6 +715,13 @@ type ArchiveVolume struct {
 - **`meta`** has what the settings `keep_owner`, `keep_mime` and `keep_xattrs` let tapeshelf keep, see "Owner, type and extended attributes" in `docs/product.md`. Each part can be missing on its own. The owner is two numbers, because tapeshelf does not know the users of the NAS. The values of extended attributes are not in any answer: they can be secret, and a token that may only read should not be a way to get them. Of a photo or a video in a Photos collection it also has what the file says about itself.
 - **Pages.** One request reads only a part of the catalog. With a filter or in a search, a page can therefore be short or empty although there is more: go on until `next_cursor` is `null`. Files that a scan adds or removes meanwhile never make an entry come twice or go missing.
 - **Search.** `docs/product.md`, "Looking at the catalog", has the rules. `q` has at most 200 characters, and at least one that is not a space; otherwise the answer is `bad_request`. An absolute path works too. Files that are not at their path on the NAS any more need `include_deleted=true`. The results are files, in the order in which tapeshelf found them on the NAS; `item_id` leads to the item.
+- **Search in summaries.** `GET /summaries` has the same rules for `q`, and looks in the title, the subtitle, the year, the description, the tags, the edition and the fields. The entries come by collection and then by path, also those whose file is gone from the NAS. `file_id` is `null` for a folder. To restore what an entry is about, send `POST /jobs` its `file_id` as one of `files`, or else its `collection` and `path` as one of `folders`. `group` is the same for all versions of one thing.
+
+  ```json
+  {"items":[{"collection":"retro-games","path":"/storage/games/retro/psx/Tomba! (USA)","file_id":null,"title":"Tomba!","subtitle":"PlayStation","year":1998,
+    "group":"psx Tomba!","edition":"USA","picture":"/api/v1/collections/retro-games/summary/pictures/5f1c…?v=0a7d",
+    "tapes":[{"tape":"T007","name":"Retro Games Vol. 1","condition":"ok"}],"on_nas":false,"kept":true}],"next_cursor":null}
+  ```
 - **Names that are not UTF-8** have U+FFFD in place of the wrong bytes. Such a file has its `id`, and a search finds it, but a folder with such a name cannot be opened with `path`.
 
 **Choosing items.** `docs/product.md`, "Choosing what goes on tape", has the rules. What it does not say:

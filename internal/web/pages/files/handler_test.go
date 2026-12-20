@@ -171,12 +171,22 @@ func (a *recorder) DryRunJob(ctx context.Context, kind string, params json.RawMe
 	return a.App.DryRunJob(ctx, kind, params)
 }
 
+// pages is what the pages of this package need.
+type pages interface {
+	RestoreApp
+	sse.App
+	StillAllowed(context.Context) error
+}
+
 func newRecorder(s fixture.Scenario) *recorder { return &recorder{App: fixture.Open(s)} }
 
 func (a *recorder) serve(r *http.Request) *httptest.ResponseRecorder {
+	return serve(a, func() time.Time { return golden.Now }, r)
+}
+
+func serve(a pages, now func() time.Time, r *http.Request) *httptest.ResponseRecorder {
 	rd := render.New(slog.New(slog.DiscardHandler))
 	live := sse.New(rd, a, eventstream.New(events.New(), a.StillAllowed))
-	now := func() time.Time { return golden.Now }
 	h := New(rd, live, a, now)
 	restore := NewRestore(rd, live, a, now)
 	mux := http.NewServeMux()
@@ -218,6 +228,13 @@ const (
 	radv                      = 6_016_178 // versions 1 and 2 are on T009, and 3 waits
 )
 
+// thing returns the key of a game of the samples.
+func thing(group string) string {
+	e := collection.SummaryEntry{Collection: "retro-games"}
+	e.Group = group
+	return collection.SummaryThing{Versions: []collection.SummaryEntry{e}}.Key()
+}
+
 func TestPages(t *testing.T) {
 	inPSX := func(v routes.FilesView) string {
 		v.Folder = psx
@@ -229,7 +246,7 @@ func TestPages(t *testing.T) {
 		change   func(a *recorder)
 	}{
 		"collection":         {fixture.Everyday, inPSX(routes.FilesView{Open: "Final Fantasy VII (USA)", File: cue}), nil},
-		"collection-deleted": {fixture.Everyday, inPSX(routes.FilesView{Status: "deleted", Open: "Tomba! (USA)", File: 3_196_263}), nil},
+		"collection-deleted": {fixture.Everyday, inPSX(routes.FilesView{Status: "deleted", Open: "Tomba! (USA)", File: 3_196_321}), nil},
 		"collection-later":   {fixture.Everyday, routes.CollectionFilesWith("ps4", routes.FilesView{Status: "later"}), nil},
 		"collection-all":     {fixture.Everyday, routes.CollectionFiles("projects-docs"), nil},
 		"collection-none":    {fixture.FreshInstall, routes.Files(), func(a *recorder) { a.none = true }},
@@ -240,9 +257,11 @@ func TestPages(t *testing.T) {
 		"tape-lost":          {fixture.Everyday, routes.TapeFiles("T001"), func(a *recorder) { a.lost = "T001" }},
 		"tape-none":          {fixture.Everyday, routes.FilesOnTape(), func(a *recorder) { a.noTapes = true }},
 		"restore":            {fixture.Everyday, routes.RestoreWith(routes.RestoreView{Text: "DSC_0144", Files: []string{raw2019, xmp2019}}), nil},
-		"restore-plan":       {fixture.Everyday, routes.RestorePlan(routes.RestoreView{Files: []string{raw2019, "3196267"}, To: "/storage"}), nil},
+		"restore-plan":       {fixture.Everyday, routes.RestorePlan(routes.RestoreView{Files: []string{raw2019, "3196325"}, To: "/storage"}), nil},
 		"restore-path":       {fixture.Everyday, routes.RestorePath("photos/2019/07/DSC_0144.NEF"), nil},
 		"restore-past":       {fixture.Everyday, routes.RestoreWith(routes.RestoreView{Collection: "projects-docs", AsOf: midYear, Only: "deleted", Path: "/storage/docs", Files: []string{"6500004"}}), nil},
+		"restore-summaries":  {fixture.Everyday, routes.RestoreWith(routes.RestoreView{Text: "tomb", Versions: thing("psx Tomb Raider II"), Folders: []string{"retro-games:" + psx + "/Tomba! (USA)"}}), nil},
+		"restore-one-thing":  {fixture.Everyday, routes.RestoreWith(routes.RestoreView{Text: "tomba", Folders: []string{"retro-games:" + psx + "/Tomba! (USA)"}}), nil},
 		"restore-empty":      {fixture.FreshInstall, routes.Restore(), nil},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -436,7 +455,7 @@ func TestSelectionStays(t *testing.T) {
 		{"an old version", "file=" + fmt.Sprint(radv) + ":1", "file=6016178:1", "Restore 1 file 1.2 GB"},
 		{"the same twice", "file=" + raw2019 + "&file=" + raw2019, "file=4020208", "Restore 1 file 46 MB"},
 		{"a file in its item", "file=" + raw2019 + "&item=1004020207", "file=4020208 item=1004020207", "Restore 212 files 3.1 GB"},
-		{"all that is shown", "q=vagrant&all=1&file=" + raw2019, "file=3196267 item=1003196266 file=4020208", "Restore 2 files 736 MB"},
+		{"all that is shown", "q=vagrant&all=1&file=" + raw2019, "file=3196325 file=4020208", "Restore 2 files 736 MB"},
 		{"nothing any more", "clear=1&file=" + raw2019, "", "Nothing selected "},
 		{"only on the NAS", "q=umowa", "", "Nothing selected "},
 	} {

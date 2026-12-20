@@ -178,7 +178,7 @@ type oddFolder struct {
 
 // summaryAtOnce is how many entries a transaction stores. It takes about 20 ms on a computer
 // of 2026, so that other writers wait for a moment only.
-const summaryAtOnce = 500
+const summaryAtOnce = 200
 
 // NewSummaryRun begins a run. Rows of one that was interrupted must be gone; see
 // DropSummaryRuns.
@@ -208,6 +208,7 @@ func (r *SummaryRun) Add(ctx context.Context, entries []SummaryEntry) (without i
 		err := r.c.store.WriteTx(ctx, func(q *gen.Queries) error {
 			unmatched = 0
 			m := matcher{SummaryRun: r, ctx: ctx, q: q, dirs: map[string]gen.Dir{}}
+			index := textIndexer{ctx: ctx, q: q}
 			for _, e := range entries[:n] {
 				found, err := m.find(e.Path)
 				if err != nil {
@@ -220,7 +221,24 @@ func (r *SummaryRun) Add(ctx context.Context, entries []SummaryEntry) (without i
 				params := gen.AddSummaryEntryParams{
 					CollectionID: r.Collection, Run: r.Run, Path: found.path, FileID: pointer(found.file), DirID: pointer(found.dir),
 					Title: e.Title, Subtitle: e.Subtitle, Year: int64(e.Year), Description: e.Description, Picture: e.Picture,
-					Tags: listed(e.Tags), Fields: named(e.Fields), Links: named(e.Links), GroupKey: e.Group, Edition: e.Edition,
+					Tags: listed(e.Tags), Fields: named(e.Fields), Links: named(e.Links), GroupKey: e.Group, Edition: e.Edition, TitleKey: titleKey(e.Title),
+				}
+				// An entry that says the same as before needs no new text in the index.
+				if r.before != 0 {
+					params.SearchID, err = q.FindSameSummaryText(ctx, gen.FindSameSummaryTextParams{
+						CollectionID: r.Collection, Run: r.before, Path: params.Path, Title: params.Title, Subtitle: params.Subtitle, Year: params.Year,
+						Description: params.Description, Tags: params.Tags, Fields: params.Fields, Edition: params.Edition,
+					})
+					if ignoreMissing(err) != nil {
+						return err
+					}
+				}
+				if params.SearchID == nil {
+					id, err := index.add(r.Collection, params.Path, e.Entry)
+					if err != nil {
+						return err
+					}
+					params.SearchID = &id
 				}
 				if e.PictureHash != nil {
 					params.PictureSha256 = e.PictureHash[:]
@@ -229,7 +247,7 @@ func (r *SummaryRun) Add(ctx context.Context, entries []SummaryEntry) (without i
 					return err
 				}
 			}
-			return nil
+			return index.flush()
 		})
 		if err != nil {
 			return without, err
@@ -557,6 +575,10 @@ func (r *SummaryRun) Finish(ctx context.Context, s Summary, still func(Tx) error
 // before the last good one, and what an interrupted run has left. Nothing may store a run of
 // the collection at the same time.
 func (c *Catalog) DropSummaryRuns(ctx context.Context, collection int64) error {
+	before, err := c.store.Read().CountDifferentTexts(ctx)
+	if err != nil {
+		return err
+	}
 	for deleted := int64(summaryAtOnce); deleted == summaryAtOnce; {
 		err := c.store.WriteTx(ctx, func(q *gen.Queries) error {
 			row, err := q.GetSummary(ctx, collection)
@@ -570,7 +592,11 @@ func (c *Catalog) DropSummaryRuns(ctx context.Context, collection int64) error {
 			return err
 		}
 	}
-	return nil
+	texts, err := c.store.Read().CountDifferentTexts(ctx)
+	if err != nil || (before-texts)*8 <= texts {
+		return err
+	}
+	return c.mergeTexts(ctx)
 }
 
 // SummaryFailed stores that a run has failed. The entries stay. still is as in Finish.

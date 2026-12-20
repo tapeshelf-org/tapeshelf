@@ -37,16 +37,30 @@ type library struct {
 // newLibrary returns a library in which the collection has the tapes 1 to 4.
 func newLibrary(t testing.TB) *library {
 	t.Helper()
-	l := newLibraryWithoutTapes(t)
+	return newLibraryWithoutTapes(t).withTapes()
+}
+
+// newLibraryIn has its database in a folder that the test knows.
+func newLibraryIn(t testing.TB, dir string) *library {
+	t.Helper()
+	return newLibraryOf(t, storetest.Open(t, dir)).withTapes()
+}
+
+func (l *library) withTapes() *library {
+	l.t.Helper()
 	for range 4 {
-		l.tapes = catalogtest.Tape(t, l.store, l.collection)
+		l.tapes = catalogtest.Tape(l.t, l.store, l.collection)
 	}
 	return l
 }
 
 func newLibraryWithoutTapes(t testing.TB) *library {
 	t.Helper()
-	st := storetest.New(t)
+	return newLibraryOf(t, storetest.New(t))
+}
+
+func newLibraryOf(t testing.TB, st *store.Store) *library {
+	t.Helper()
 	l := &library{Catalog: catalog.New(st), store: st, t: t}
 	l.collection = l.addCollection("retro-games")
 	l.nextScan()

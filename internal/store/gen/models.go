@@ -107,6 +107,8 @@ type CurrentSummary struct {
 	Links         string
 	GroupKey      string
 	Edition       string
+	SearchID      *int64
+	TitleKey      string
 }
 
 type Dir struct {
@@ -723,6 +725,21 @@ type SummaryEntry struct {
 	Links         string
 	GroupKey      string
 	Edition       string
+	SearchID      *int64
+	TitleKey      string
+}
+
+type SummarySearch struct {
+	Pieces string
+}
+
+type SummarySearchMerge struct {
+	Pages int64
+}
+
+type SummarySearchText struct {
+	ID     int64
+	Pieces string
 }
 
 type Tape struct {

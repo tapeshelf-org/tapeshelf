@@ -81,13 +81,13 @@ var Screens = []Screen{
 	{URL: in(fixture.Everyday, routes.RestoreWith(routes.RestoreView{
 		Collection: "projects-docs", AsOf: "2026-06-30T01:00:00Z", Only: "deleted", Files: []string{"6500004", "6500005"},
 	})), Mockup: "50-RestoreAsOf"},
+	{URL: in(fixture.Everyday, routes.RestoreWith(routes.RestoreView{Text: "tomb", Versions: "retro-games:hyb44ulzpumt", Folders: []string{"retro-games:/storage/games/retro/psx/Tomba! (USA)"}})), Mockup: "48-RestoreSummaries"},
 }
 
 // NotServed are the mockups of pages that no address of tapeshelf shows, without .png. 41 is
 // /_tapeshelf/summary/index.html, which a browser opens from the tape. It is the page that
 // "37-CollectionSummary" has in its frame, with another head. TestThePageOnATapeWithPhotos
-// opens it from a tape. 48 is planned and moves to Screens with tapeshelf-co6.2. 47 and 49 stay,
-// because they are sheets with several states and windows.
-var NotServed = []string{"41-TapeSummary", "47-SummaryPanelStates", "48-RestoreSummaries", "49-SummaryPhone"}
+// opens it from a tape. 47 and 49 are sheets with several states and windows.
+var NotServed = []string{"41-TapeSummary", "47-SummaryPanelStates", "49-SummaryPhone"}
 
 func in(s fixture.Scenario, page string) string { return demo.URL(s, page) }

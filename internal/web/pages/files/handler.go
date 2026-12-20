@@ -92,8 +92,16 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 // collect asks for pages until there are enough entries, the list ends, or it has asked too
 // often. Next is then where to go on.
 func collect[T any](cursor string, limit int, page func(paging.Request) (paging.Page[T], error)) (all paging.Page[T], err error) {
+	return collectUntil(cursor, limit, page, func() bool { return false })
+}
+
+// collectUntil is collect that also ends as soon as late says so, but not before the first page.
+func collectUntil[T any](cursor string, limit int, page func(paging.Request) (paging.Page[T], error), late func() bool) (all paging.Page[T], err error) {
 	all.Next = cursor
-	for range requests {
+	for n := range requests {
+		if n > 0 && late() {
+			break
+		}
 		next, err := page(paging.Request{Limit: limit - len(all.Items), Cursor: all.Next})
 		if err != nil {
 			return all, err

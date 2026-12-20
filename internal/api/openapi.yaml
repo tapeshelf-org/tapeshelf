@@ -971,6 +971,53 @@ paths:
                   next_cursor: { type: [string, "null"] }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/summaries:
+    get:
+      operationId: searchSummaries
+      security: [{ token: [read] }]
+      summary: Finds files and folders by what the exporters say about them.
+      description: |
+        An entry is found if each word is somewhere in its title, its subtitle, its year, its
+        description, its tags, its edition or the value of a field, in any order. The search in
+        the view of a summary has the same rules and finds the same entries. Capital letters and
+        accents do not matter, and no character has a special meaning. The entries come by
+        collection and then by path.
+
+        To restore what an entry is about, send `POST /jobs` its `file_id` as one of `files`, or,
+        if that is null, its `collection` and `path` as one of `folders`.
+
+        A page can have fewer entries than `limit`, even none, and still have a `next_cursor`:
+        each request reads only a part of the summaries. The list ends where `next_cursor` is
+        null. If an exporter answers again between two pages, no entry comes twice.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: The words, with spaces between them.
+          schema: { type: string, maxLength: 200, examples: [tomba 1998] }
+        - name: collection
+          in: query
+          description: The id of a collection. Leave it out for all.
+          schema: { type: string, examples: [retro-games] }
+        - name: tape
+          in: query
+          description: The number of a tape. Only entries are found of which it has something.
+          schema: { type: string, examples: [T007] }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/SummaryEntry" } }
+                  next_cursor: { type: [string, "null"] }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/collections/{id}/items:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string }, example: retro-games }
@@ -4928,6 +4975,34 @@ components:
               written_at: { type: string, format: date-time }
               verified: { type: boolean, description: Whether it was read back. }
 
+    SummaryEntry:
+      type: object
+      required: [collection, path, file_id, title, subtitle, year, group, edition, picture, tapes, on_nas, kept]
+      properties:
+        collection: { type: string, examples: [retro-games] }
+        path: { type: string, description: Of the file or folder that it is about., examples: ["/storage/games/retro/psx/Tomba! (USA)"] }
+        file_id: { type: [integer, "null"], format: int64, description: "The number of the file, as in `File.id`. null for a folder." }
+        title: { type: string, examples: [Tomba!] }
+        subtitle: { type: string, examples: [PlayStation] }
+        year: { type: [integer, "null"], examples: [1998] }
+        group: { type: string, description: "Entries of a collection with the same group are versions of one thing. Empty without one." }
+        edition: { type: string, description: Which version it is., examples: [USA] }
+        picture: { type: [string, "null"], description: "The address of its picture, here in the API. null if there is none, or not yet." }
+        tapes:
+          type: array
+          description: |
+            Those that have any version of the file, or something from the folder. Those that
+            count come first.
+          items: { $ref: "#/components/schemas/SummaryTape" }
+        on_nas: { type: boolean, description: "The last scan found the file, or something in the folder." }
+        kept: { type: boolean, description: "The exporter does not list it any more. It stays because it is gone from the NAS, and a tape has it." }
+    SummaryTape:
+      type: object
+      required: [tape, name, condition]
+      properties:
+        tape: { type: string, examples: [T007] }
+        name: { type: string, examples: [Retro Games Vol. 1] }
+        condition: { $ref: "#/components/schemas/TapeCondition" }
     File:
       type: object
       required: [id, collection, item_id, path, size_bytes, modified_at, sha256, nas_status, moved_to, tape_status, versions, meta]

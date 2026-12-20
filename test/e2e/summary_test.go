@@ -613,7 +613,7 @@ func TestLongSummariesFitOnAFullTape(t *testing.T) {
 			for i := range 19 {
 				name := fmt.Sprintf("games/Game %02d (Europe)/media/screenshot-%02d.png", g+1, i+1)
 				// Nothing can make this much shorter. All of it is a twentieth of a tape, which has it
-				// three times: in the catalog, in the list and for the page.
+				// four times: in the catalog, in the index for the search, in the list and for the page.
 				entries = append(entries, fmt.Sprintf(`{"path":%q,"description":%q}`, name, base64.StdEncoding.EncodeToString(noise(name, 2_000))))
 			}
 		}
@@ -623,8 +623,8 @@ func TestLongSummariesFitOnAFullTape(t *testing.T) {
 		s.waitForBlank(id, 2)
 		s.insert(s.blank())
 		s.wait(id, "done")
-		if got := len(s.written(first)); got != 12 {
-			t.Errorf("the first tape has %d files of six games", got)
+		if got := len(s.written(first)); got != 10 {
+			t.Errorf("the first tape has %d files of five games", got)
 		}
 		if got := len(s.titles(games)); got != 100 { // it asks for no more
 			t.Errorf("the catalog has %d entries", got)

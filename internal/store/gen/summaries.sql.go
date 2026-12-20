@@ -11,12 +11,12 @@ import (
 )
 
 const addSummaryEntry = `-- name: AddSummaryEntry :exec
-INSERT INTO summary_entries (collection_id, run, path, file_id, dir_id, title, subtitle, year, description, picture, picture_sha256, tags, fields, links, group_key, edition)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO summary_entries (collection_id, run, path, file_id, dir_id, title, subtitle, year, description, picture, picture_sha256, tags, fields, links, group_key, edition, search_id, title_key)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (collection_id, run, path) DO UPDATE SET file_id = excluded.file_id, dir_id = excluded.dir_id, title = excluded.title,
     subtitle = excluded.subtitle, year = excluded.year, description = excluded.description, picture = excluded.picture,
     picture_sha256 = excluded.picture_sha256, tags = excluded.tags, fields = excluded.fields, links = excluded.links,
-    group_key = excluded.group_key, edition = excluded.edition
+    group_key = excluded.group_key, edition = excluded.edition, search_id = excluded.search_id, title_key = excluded.title_key
 `
 
 type AddSummaryEntryParams struct {
@@ -36,6 +36,8 @@ type AddSummaryEntryParams struct {
 	Links         string
 	GroupKey      string
 	Edition       string
+	SearchID      *int64
+	TitleKey      string
 }
 
 // A later entry for the same path takes the place of the earlier one.
@@ -57,6 +59,8 @@ func (q *Queries) AddSummaryEntry(ctx context.Context, arg AddSummaryEntryParams
 		arg.Links,
 		arg.GroupKey,
 		arg.Edition,
+		arg.SearchID,
+		arg.TitleKey,
 	)
 	return err
 }
@@ -165,7 +169,7 @@ func (q *Queries) FileIsOnTape(ctx context.Context, id int64) (int64, error) {
 }
 
 const findCurrentSummary = `-- name: FindCurrentSummary :one
-SELECT id, collection_id, run, path, file_id, dir_id, kept, title, subtitle, year, description, picture, picture_sha256, tags, fields, links, group_key, edition FROM current_summaries WHERE collection_id = ? AND path = ?
+SELECT id, collection_id, run, path, file_id, dir_id, kept, title, subtitle, year, description, picture, picture_sha256, tags, fields, links, group_key, edition, search_id, title_key FROM current_summaries WHERE collection_id = ? AND path = ?
 `
 
 type FindCurrentSummaryParams struct {
@@ -195,6 +199,8 @@ func (q *Queries) FindCurrentSummary(ctx context.Context, arg FindCurrentSummary
 		&i.Links,
 		&i.GroupKey,
 		&i.Edition,
+		&i.SearchID,
+		&i.TitleKey,
 	)
 	return i, err
 }
@@ -390,8 +396,8 @@ func (q *Queries) GetTapeSummary(ctx context.Context, tapeID int64) (TapeSummary
 }
 
 const keepSummaryEntry = `-- name: KeepSummaryEntry :exec
-INSERT INTO summary_entries (collection_id, run, path, file_id, dir_id, kept, title, subtitle, year, description, picture, picture_sha256, tags, fields, links, group_key, edition)
-SELECT o.collection_id, CAST(?1 AS INTEGER), o.path, o.file_id, o.dir_id, 1, o.title, o.subtitle, o.year, o.description, o.picture, o.picture_sha256, o.tags, o.fields, o.links, o.group_key, o.edition
+INSERT INTO summary_entries (collection_id, run, path, file_id, dir_id, kept, title, subtitle, year, description, picture, picture_sha256, tags, fields, links, group_key, edition, search_id, title_key)
+SELECT o.collection_id, CAST(?1 AS INTEGER), o.path, o.file_id, o.dir_id, 1, o.title, o.subtitle, o.year, o.description, o.picture, o.picture_sha256, o.tags, o.fields, o.links, o.group_key, o.edition, o.search_id, o.title_key
 FROM summary_entries o WHERE o.id = ?2
 `
 
@@ -453,7 +459,7 @@ func (q *Queries) ListCurrentPictures(ctx context.Context, arg ListCurrentPictur
 }
 
 const listCurrentSummaries = `-- name: ListCurrentSummaries :many
-SELECT id, collection_id, run, path, file_id, dir_id, kept, title, subtitle, year, description, picture, picture_sha256, tags, fields, links, group_key, edition FROM current_summaries WHERE collection_id = ?1 AND path > ?2 ORDER BY path LIMIT ?3
+SELECT id, collection_id, run, path, file_id, dir_id, kept, title, subtitle, year, description, picture, picture_sha256, tags, fields, links, group_key, edition, search_id, title_key FROM current_summaries WHERE collection_id = ?1 AND path > ?2 ORDER BY path LIMIT ?3
 `
 
 type ListCurrentSummariesParams struct {
@@ -490,6 +496,8 @@ func (q *Queries) ListCurrentSummaries(ctx context.Context, arg ListCurrentSumma
 			&i.Links,
 			&i.GroupKey,
 			&i.Edition,
+			&i.SearchID,
+			&i.TitleKey,
 		); err != nil {
 			return nil, err
 		}
@@ -505,7 +513,7 @@ func (q *Queries) ListCurrentSummaries(ctx context.Context, arg ListCurrentSumma
 }
 
 const listCurrentSummariesOfGroup = `-- name: ListCurrentSummariesOfGroup :many
-SELECT id, collection_id, run, path, file_id, dir_id, kept, title, subtitle, year, description, picture, picture_sha256, tags, fields, links, group_key, edition FROM current_summaries WHERE collection_id = ?1 AND group_key = CAST(?2 AS TEXT) AND group_key <> '' LIMIT ?3
+SELECT id, collection_id, run, path, file_id, dir_id, kept, title, subtitle, year, description, picture, picture_sha256, tags, fields, links, group_key, edition, search_id, title_key FROM current_summaries WHERE collection_id = ?1 AND group_key = CAST(?2 AS TEXT) AND group_key <> '' LIMIT ?3
 `
 
 type ListCurrentSummariesOfGroupParams struct {
@@ -544,6 +552,8 @@ func (q *Queries) ListCurrentSummariesOfGroup(ctx context.Context, arg ListCurre
 			&i.Links,
 			&i.GroupKey,
 			&i.Edition,
+			&i.SearchID,
+			&i.TitleKey,
 		); err != nil {
 			return nil, err
 		}
@@ -1155,10 +1165,11 @@ func (q *Queries) SetTapeSummary(ctx context.Context, arg SetTapeSummaryParams) 
 }
 
 const sumSummaryTexts = `-- name: SumSummaryTexts :one
-SELECT CAST(coalesce(sum(text_bytes + 100 * (entries + kept)), 0) AS INTEGER) AS bytes FROM summaries
+SELECT CAST(coalesce(sum(2 * text_bytes + 200 * (entries + kept)), 0) AS INTEGER) AS bytes FROM summaries
 `
 
-// The bytes of the texts in the whole catalog, and 100 for the rest of an entry: the hash of its picture and the indexes.
+// The bytes of the texts in the whole catalog, twice because the index for the search needs almost as much, and 200
+// for the rest of an entry: the hash of its picture and the other indexes.
 func (q *Queries) SumSummaryTexts(ctx context.Context) (int64, error) {
 	row := q.db.QueryRowContext(ctx, sumSummaryTexts)
 	var bytes int64

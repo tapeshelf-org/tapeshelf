@@ -1,0 +1,1251 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Find and restore · tapeshelf</title>
+    <link rel="icon" type="image/svg+xml" href="/static/VERSION/favicon.svg">
+    <link rel="stylesheet" href="/static/VERSION/tokens.css">
+    <link rel="stylesheet" href="/static/VERSION/app.css">
+    <meta name="htmx-config" content="{&#34;extensions&#34;: &#34;sse&#34;, &#34;morphIgnore&#34;: [&#34;data-htmx-powered&#34;, &#34;open&#34;], &#34;sse&#34;: {&#34;reconnectMaxDelay&#34;: 10000}}">
+    <script src="/static/VERSION/sortable.min.js" defer></script>
+    <script src="/static/VERSION/app.js" defer></script>
+    <script src="/static/VERSION/htmax.min.js" defer></script>
+  </head>&#32;
+  <body class="shell" hx-sse:connect="/events?show=shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+    <nav class="sidebar" aria-label="Main">
+      <div class="brand">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="2" y="6" width="24" height="16" rx="3"></rect>&#32;
+          <circle cx="9" cy="14" r="3"></circle>&#32;
+          <circle cx="19" cy="14" r="3"></circle>&#32;
+          <path d="M9 17h10"></path>
+        </svg>&#32;
+        <span class="brand-name">tapeshelf</span>&#32;
+      </div>
+      <a class="sidebar-link" href="/">Overview&#32;</a>
+      <a class="sidebar-link" href="/collections">Collections&#32;</a>
+      <a class="sidebar-link" href="/tapes">Tapes&#32;</a>
+      <a class="sidebar-link" href="/files" aria-current="page">Files&#32;</a>
+      <a class="sidebar-link" href="/jobs">
+        Jobs&#32;
+        <span id="shell-job-badge" class="sidebar-badge">1</span>
+      </a>
+      <a class="sidebar-link" href="/settings">Settings&#32;</a>
+    </nav>
+    <main id="shell-main" class="shell-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-select-oob="#shell-job-badge" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
+      <header class="header">
+        <div class="header-text">
+          <h1>Files</h1>
+          <p>Search every file that was ever written to tape. The catalog answers instantly; a tape is needed only for the restore itself.&#32;</p>
+        </div>
+      </header>
+      <nav class="tabs" aria-label="Browse by">
+        <a class="tab" href="/files">By collection</a>
+        <a class="tab" href="/files/tape">By tape</a>
+        <a class="tab" href="/restore" aria-current="page">Search</a>
+      </nav>
+      <div id="restore-form-error" class="error action-error" role="alert"></div>
+      <form id="restore-form" class="stack" aria-label="Find files and restore them" autocomplete="off" action="/restore" hx-get="/restore" hx-trigger="submit, change, input changed delay:400ms from:#restore-q" hx-target="#restore-form" hx-swap="outerMorph" hx-sync="replace" hx-replace-url="true">
+        <div class="box">
+          <div class="restore-search" role="search">
+            <label class="field grow">
+              Title, name, folder or part of a path&#32;
+              <input id="restore-q" type="search" name="q" value="tomb" spellcheck="false" maxlength="200">
+            </label>
+            <label class="field">
+              Collection
+              <select name="collection">
+                <option value="" selected>All collections</option>
+                <option value="ps5">PS5</option>
+                <option value="ps4">PS4</option>
+                <option value="retro-games">Retro Games</option>
+                <option value="photos">Photos</option>
+                <option value="family-archive">Family archive</option>
+                <option value="projects-docs">Projects &amp; docs</option>
+              </select>
+            </label>
+            <label class="field">
+              Include
+              <select name="include">
+                <option value="" selected>Also files deleted from the NAS</option>
+                <option value="nas">Only files still on the NAS</option>
+              </select>
+            </label>
+            <div class="restore-search-button">
+              <button class="btn btn--solid btn--40" type="submit">Search</button>
+            </div>
+          </div>
+          <input type="hidden" name="was" value="">
+          <input type="hidden" name="of" value="3x1t2z">
+          <input type="hidden" name="versions" value="retro-games:hyb44ulzpumt">
+        </div>
+        <div class="two two--side">
+          <div>
+            <section id="restore-summaries" aria-label="In summaries">
+              <div class="box">
+                <div class="heading">
+                  <div class="heading-text">
+                    <h2>In summaries</h2>
+                  </div>
+                </div>&#32;
+                <ul class="found-cards">
+                  <li id="summary-172666krd16yz" class="found-card">
+                    <span class="found-pick"></span>&#32;
+                    <div class="found-picture found-picture--many" aria-hidden="true">
+                      <img src="/collections/retro-games/summary/pictures/000000000000000000000000000000000000000000000000000000000000002d?v=demo" alt="" loading="lazy" decoding="async">
+                    </div>
+                    <div class="found-text">
+                      <b dir="auto">Tomb Raider</b>&#32;
+                      <span class="hint">PlayStation · 1996</span>
+                      <span class="found-marks">
+                        <code>T007</code>&#32;
+                        <span class="hint">at Home</span>&#32;
+                      </span>
+                      <button type="submit" class="found-open" name="show" value="retro-games:1c4w35dl7g2gh" aria-expanded="false">
+                        2 versions&#32;
+                        <span class="visually-hidden">&#32;of Tomb Raider</span>
+                      </button>
+                    </div>
+                  </li>
+                  <li id="summary-3ed4usf8piubu" class="found-card">
+                    <input id="summary-3ed4usf8piubu-pick" type="checkbox" name="folder" value="retro-games:/storage/games/retro/psx/Tomb Raider Chronicles (USA)" aria-label="Select Tomb Raider Chronicles">
+                    <div class="found-picture" aria-hidden="true">
+                      <span>T</span>
+                    </div>
+                    <div class="found-text">
+                      <label for="summary-3ed4usf8piubu-pick">
+                        <b dir="auto">Tomb Raider Chronicles</b>
+                      </label>&#32;
+                      <span class="hint">PlayStation · 2000</span>
+                      <span class="found-marks">
+                        <code>T007</code>&#32;
+                        <span class="hint">at Home</span>&#32;
+                      </span>
+                      <a class="small found-details" href="/collections/retro-games/summary?q=tomb&amp;folder=retro-games%3A%2Fstorage%2Fgames%2Fretro%2Fpsx%2FTomba%21+%28USA%29&amp;entry=games%2Fretro%2Fpsx%2FTomb+Raider+Chronicles+%28USA%29" aria-label="Details of Tomb Raider Chronicles">Details</a>
+                    </div>
+                  </li>
+                  <li id="summary-180zzd126xtlf" class="found-card">
+                    <span class="found-pick"></span>&#32;
+                    <div class="found-picture found-picture--many" aria-hidden="true">
+                      <img src="/collections/retro-games/summary/pictures/000000000000000000000000000000000000000000000000000000000000002f?v=demo" alt="" loading="lazy" decoding="async">
+                    </div>
+                    <div class="found-text">
+                      <b dir="auto">Tomb Raider II</b>&#32;
+                      <span class="hint">PlayStation · 1997</span>
+                      <span class="found-marks">
+                        <code>T007</code>&#32;
+                        <span class="hint">at Home</span>&#32;
+                        <span class="pill pill--small pill--warn">1 not on tape yet</span>
+                      </span>
+                      <button type="submit" class="found-open" name="show" value="" aria-expanded="true">
+                        3 versions&#32;
+                        <span class="visually-hidden">&#32;of Tomb Raider II</span>
+                      </button>
+                    </div>
+                  </li>
+                  <li id="summary-7eaqpq9s7pkz" class="found-card">
+                    <input id="summary-7eaqpq9s7pkz-pick" type="checkbox" name="folder" value="retro-games:/storage/games/retro/psx/Tomb Raider III (USA)" aria-label="Select Tomb Raider III">
+                    <div class="found-picture" aria-hidden="true">
+                      <img src="/collections/retro-games/summary/pictures/0000000000000000000000000000000000000000000000000000000000000032?v=demo" alt="" loading="lazy" decoding="async">
+                    </div>
+                    <div class="found-text">
+                      <label for="summary-7eaqpq9s7pkz-pick">
+                        <b dir="auto">Tomb Raider III</b>
+                      </label>&#32;
+                      <span class="hint">PlayStation · 1998</span>
+                      <span class="found-marks">
+                        <code>T007</code>&#32;
+                        <span class="hint">at Home</span>&#32;
+                      </span>
+                      <a class="small found-details" href="/collections/retro-games/summary?q=tomb&amp;folder=retro-games%3A%2Fstorage%2Fgames%2Fretro%2Fpsx%2FTomba%21+%28USA%29&amp;entry=games%2Fretro%2Fpsx%2FTomb+Raider+III+%28USA%29" aria-label="Details of Tomb Raider III">Details</a>
+                    </div>
+                  </li>
+                  <li id="summary-39194vy7pacmq" class="found-card">
+                    <span class="found-pick"></span>&#32;
+                    <div class="found-picture" aria-hidden="true">
+                      <img src="/collections/retro-games/summary/pictures/0000000000000000000000000000000000000000000000000000000000000034?v=demo" alt="" loading="lazy" decoding="async">
+                    </div>
+                    <div class="found-text">
+                      <b dir="auto">Tomb Raider: The Last Revelation</b>&#32;
+                      <span class="hint">PlayStation · 1999</span>
+                      <span class="found-marks">
+                        <span class="pill pill--small pill--warn">not on tape yet</span>
+                      </span>
+                      <a class="small found-details" href="/collections/retro-games/summary?q=tomb&amp;folder=retro-games%3A%2Fstorage%2Fgames%2Fretro%2Fpsx%2FTomba%21+%28USA%29&amp;entry=games%2Fretro%2Fpsx%2FTomb+Raider+-+The+Last+Revelation+%28USA%29" aria-label="Details of Tomb Raider: The Last Revelation">Details</a>
+                    </div>
+                  </li>
+                  <li id="summary-cwa8uafrtlw" class="found-card found-card--on">
+                    <input id="summary-cwa8uafrtlw-pick" type="checkbox" name="folder" value="retro-games:/storage/games/retro/psx/Tomba! (USA)" checked aria-label="Select Tomba!">
+                    <div class="found-picture" aria-hidden="true">
+                      <img src="/collections/retro-games/summary/pictures/0000000000000000000000000000000000000000000000000000000000000017?v=demo" alt="" loading="lazy" decoding="async">
+                    </div>
+                    <div class="found-text">
+                      <label for="summary-cwa8uafrtlw-pick">
+                        <b dir="auto">Tomba!</b>
+                      </label>&#32;
+                      <span class="hint">PlayStation · 1998</span>
+                      <span class="found-marks">
+                        <code>T007</code>&#32;
+                        <span class="hint">at Home</span>&#32;
+                        <span class="pill pill--small pill--bad">deleted from NAS</span>
+                      </span>
+                      <a class="small found-details" href="/collections/retro-games/summary?q=tomb&amp;folder=retro-games%3A%2Fstorage%2Fgames%2Fretro%2Fpsx%2FTomba%21+%28USA%29&amp;entry=games%2Fretro%2Fpsx%2FTomba%21+%28USA%29" aria-label="Details of Tomba!">Details</a>
+                    </div>
+                  </li>
+                </ul>&#32;
+                <div class="found-versions">
+                  <b dir="auto">Tomb Raider II</b>
+                  <div class="box box--inset">
+                    <div class="found-versions-head">
+                      <span class="hint">3 versions</span>&#32;
+                      <button class="btn btn--32" type="submit" name="both" value="1">Select all</button>
+                    </div>
+                    <ul>
+                      <li id="summary-version-1bljxpwty8vrb">
+                        <input id="summary-version-1bljxpwty8vrb-pick" type="checkbox" name="folder" value="retro-games:/storage/games/retro/psx/Tomb Raider II (USA)" aria-label="Select Tomb Raider II (USA)">
+                        <a class="found-text" href="/collections/retro-games/summary?q=tomb&amp;folder=retro-games%3A%2Fstorage%2Fgames%2Fretro%2Fpsx%2FTomba%21+%28USA%29&amp;entry=games%2Fretro%2Fpsx%2FTomb+Raider+II+%28USA%29">
+                          <b dir="auto">USA</b>&#32;
+                          <code>Tomb Raider II (USA)</code>
+                        </a>
+                        <span class="found-marks">
+                          <code>T007</code>&#32;
+                          <span class="hint">at Home · 542 MB</span>&#32;
+                        </span>
+                      </li>
+                      <li id="summary-version-2lggrhp3n1swu">
+                        <input id="summary-version-2lggrhp3n1swu-pick" type="checkbox" name="folder" value="retro-games:/storage/games/retro/psx/Tomb Raider II (Europe)" aria-label="Select Tomb Raider II (Europe)">
+                        <a class="found-text" href="/collections/retro-games/summary?q=tomb&amp;folder=retro-games%3A%2Fstorage%2Fgames%2Fretro%2Fpsx%2FTomba%21+%28USA%29&amp;entry=games%2Fretro%2Fpsx%2FTomb+Raider+II+%28Europe%29">
+                          <b dir="auto">Europe</b>&#32;
+                          <code>Tomb Raider II (Europe)</code>
+                        </a>
+                        <span class="found-marks">
+                          <code>T007</code>&#32;
+                          <span class="hint">at Home · 579 MB</span>&#32;
+                        </span>
+                      </li>
+                      <li id="summary-version-retx9dx62dbe">
+                        <span class="found-pick"></span>&#32;
+                        <a class="found-text" href="/collections/retro-games/summary?q=tomb&amp;folder=retro-games%3A%2Fstorage%2Fgames%2Fretro%2Fpsx%2FTomba%21+%28USA%29&amp;entry=games%2Fretro%2Fpsx%2FTomb+Raider+II+%28Japan%29">
+                          <b dir="auto">Japan</b>&#32;
+                          <code>Tomb Raider II (Japan)</code>
+                        </a>
+                        <span class="found-marks">
+                          <span class="pill pill--small pill--warn">not on tape yet</span>
+                        </span>
+                      </li>
+                    </ul>
+                  </div>
+                </div>&#32;
+                <p class="small found-links">
+                  &#32;
+                  <a href="/collections/retro-games/summary?q=tomb&amp;folder=retro-games%3A%2Fstorage%2Fgames%2Fretro%2Fpsx%2FTomba%21+%28USA%29">All 7 in Retro Games</a>
+                </p>
+              </div>
+              <a class="found-jump btn btn--36" href="#restore-panel">Go to the restore</a>
+            </section>
+            <section aria-label="Results">
+              <div class="box box--flush">
+                <div class="box-part">
+                  <div class="heading">
+                    <div class="heading-text">
+                      <h2>50 results so far</h2>
+                      <span class="caption">searched the catalog, no tape needed</span>
+                    </div>
+                    <button class="btn btn--32" type="submit" name="all" value="1">Select all shown</button>
+                  </div>&#32;
+                </div>
+                <div class="table-scroll">
+                  <table class="table" aria-label="Results">
+                    <thead>
+                      <tr>
+                        <th scope="col">
+                          <span class="visually-hidden">Select</span>
+                        </th>
+                        <th scope="col">Path</th>
+                        <th scope="col">Collection</th>
+                        <th scope="col" class="num">Size</th>
+                        <th scope="col">On tape</th>
+                      </tr>
+                    </thead>&#32;
+                    <tbody>
+                      <tr id="file-3196263">
+                        <td class="restore-pick">
+                          <input id="file-3196263-pick" type="checkbox" name="file" value="3196263" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 01).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196263-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 01).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">412 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196264">
+                        <td class="restore-pick">
+                          <input id="file-3196264-pick" type="checkbox" name="file" value="3196264" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 02).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196264-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 02).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">3.0 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196265">
+                        <td class="restore-pick">
+                          <input id="file-3196265-pick" type="checkbox" name="file" value="3196265" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 03).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196265-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 03).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">3.0 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196266">
+                        <td class="restore-pick">
+                          <input id="file-3196266-pick" type="checkbox" name="file" value="3196266" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 04).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196266-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 04).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">3.1 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196267">
+                        <td class="restore-pick">
+                          <input id="file-3196267-pick" type="checkbox" name="file" value="3196267" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 05).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196267-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 05).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">3.1 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196268">
+                        <td class="restore-pick">
+                          <input id="file-3196268-pick" type="checkbox" name="file" value="3196268" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 06).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196268-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 06).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">4.1 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196269">
+                        <td class="restore-pick">
+                          <input id="file-3196269-pick" type="checkbox" name="file" value="3196269" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 07).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196269-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 07).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">3.1 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196270">
+                        <td class="restore-pick">
+                          <input id="file-3196270-pick" type="checkbox" name="file" value="3196270" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 08).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196270-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 08).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">3.2 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196271">
+                        <td class="restore-pick">
+                          <input id="file-3196271-pick" type="checkbox" name="file" value="3196271" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 09).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196271-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 09).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">3.2 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196272">
+                        <td class="restore-pick">
+                          <input id="file-3196272-pick" type="checkbox" name="file" value="3196272" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 10).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196272-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 10).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">3.2 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196273">
+                        <td class="restore-pick">
+                          <input id="file-3196273-pick" type="checkbox" name="file" value="3196273" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 11).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196273-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 11).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">4.2 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196274">
+                        <td class="restore-pick">
+                          <input id="file-3196274-pick" type="checkbox" name="file" value="3196274" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 12).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196274-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 12).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">3.3 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196275">
+                        <td class="restore-pick">
+                          <input id="file-3196275-pick" type="checkbox" name="file" value="3196275" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 13).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196275-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 13).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">3.3 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196276">
+                        <td class="restore-pick">
+                          <input id="file-3196276-pick" type="checkbox" name="file" value="3196276" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 14).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196276-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 14).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">3.3 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196277">
+                        <td class="restore-pick">
+                          <input id="file-3196277-pick" type="checkbox" name="file" value="3196277" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 15).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196277-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 15).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">3.4 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196278">
+                        <td class="restore-pick">
+                          <input id="file-3196278-pick" type="checkbox" name="file" value="3196278" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 16).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196278-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 16).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">3.4 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196279">
+                        <td class="restore-pick">
+                          <input id="file-3196279-pick" type="checkbox" name="file" value="3196279" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 17).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196279-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 17).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">3.4 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196280">
+                        <td class="restore-pick">
+                          <input id="file-3196280-pick" type="checkbox" name="file" value="3196280" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 18).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196280-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 18).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">4.4 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196281">
+                        <td class="restore-pick">
+                          <input id="file-3196281-pick" type="checkbox" name="file" value="3196281" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 19).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196281-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 19).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">3.5 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196282">
+                        <td class="restore-pick">
+                          <input id="file-3196282-pick" type="checkbox" name="file" value="3196282" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 20).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196282-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 20).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">3.5 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196283">
+                        <td class="restore-pick">
+                          <input id="file-3196283-pick" type="checkbox" name="file" value="3196283" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 21).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196283-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 21).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">3.5 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196284">
+                        <td class="restore-pick">
+                          <input id="file-3196284-pick" type="checkbox" name="file" value="3196284" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 22).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196284-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 22).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">3.5 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196285">
+                        <td class="restore-pick">
+                          <input id="file-3196285-pick" type="checkbox" name="file" value="3196285" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 23).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196285-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 23).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">4.5 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196286">
+                        <td class="restore-pick">
+                          <input id="file-3196286-pick" type="checkbox" name="file" value="3196286" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 24).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196286-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 24).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">3.6 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196287">
+                        <td class="restore-pick">
+                          <input id="file-3196287-pick" type="checkbox" name="file" value="3196287" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 25).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196287-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 25).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">3.6 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196288">
+                        <td class="restore-pick">
+                          <input id="file-3196288-pick" type="checkbox" name="file" value="3196288" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 26).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196288-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 26).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">3.6 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196289">
+                        <td class="restore-pick">
+                          <input id="file-3196289-pick" type="checkbox" name="file" value="3196289" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 27).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196289-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 27).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">3.6 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196290">
+                        <td class="restore-pick">
+                          <input id="file-3196290-pick" type="checkbox" name="file" value="3196290" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 28).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196290-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 28).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">3.7 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196291">
+                        <td class="restore-pick">
+                          <input id="file-3196291-pick" type="checkbox" name="file" value="3196291" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 29).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196291-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 29).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">3.7 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196292">
+                        <td class="restore-pick">
+                          <input id="file-3196292-pick" type="checkbox" name="file" value="3196292" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 30).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196292-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 30).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">4.7 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196293">
+                        <td class="restore-pick">
+                          <input id="file-3196293-pick" type="checkbox" name="file" value="3196293" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 31).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196293-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 31).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">3.8 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196294">
+                        <td class="restore-pick">
+                          <input id="file-3196294-pick" type="checkbox" name="file" value="3196294" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 32).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196294-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 32).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">3.8 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196295">
+                        <td class="restore-pick">
+                          <input id="file-3196295-pick" type="checkbox" name="file" value="3196295" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 33).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196295-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 33).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">3.8 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196296">
+                        <td class="restore-pick">
+                          <input id="file-3196296-pick" type="checkbox" name="file" value="3196296" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 34).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196296-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 34).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">3.8 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196297">
+                        <td class="restore-pick">
+                          <input id="file-3196297-pick" type="checkbox" name="file" value="3196297" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 35).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196297-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 35).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">4.8 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196298">
+                        <td class="restore-pick">
+                          <input id="file-3196298-pick" type="checkbox" name="file" value="3196298" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 36).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196298-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 36).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">3.9 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196299">
+                        <td class="restore-pick">
+                          <input id="file-3196299-pick" type="checkbox" name="file" value="3196299" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 37).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196299-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 37).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">3.9 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196300">
+                        <td class="restore-pick">
+                          <input id="file-3196300-pick" type="checkbox" name="file" value="3196300" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 38).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196300-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 38).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">3.9 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196301">
+                        <td class="restore-pick">
+                          <input id="file-3196301-pick" type="checkbox" name="file" value="3196301" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 39).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196301-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 39).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">4.0 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196302">
+                        <td class="restore-pick">
+                          <input id="file-3196302-pick" type="checkbox" name="file" value="3196302" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 40).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196302-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 40).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">4.0 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196303">
+                        <td class="restore-pick">
+                          <input id="file-3196303-pick" type="checkbox" name="file" value="3196303" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 41).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196303-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 41).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">4.0 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196304">
+                        <td class="restore-pick">
+                          <input id="file-3196304-pick" type="checkbox" name="file" value="3196304" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 42).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196304-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 42).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">5.0 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196305">
+                        <td class="restore-pick">
+                          <input id="file-3196305-pick" type="checkbox" name="file" value="3196305" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 43).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196305-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 43).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">4.0 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196306">
+                        <td class="restore-pick">
+                          <input id="file-3196306-pick" type="checkbox" name="file" value="3196306" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 44).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196306-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 44).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">4.1 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196307">
+                        <td class="restore-pick">
+                          <input id="file-3196307-pick" type="checkbox" name="file" value="3196307" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 45).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196307-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 45).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">4.1 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196308">
+                        <td class="restore-pick">
+                          <input id="file-3196308-pick" type="checkbox" name="file" value="3196308" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 46).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196308-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 46).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">4.1 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196309">
+                        <td class="restore-pick">
+                          <input id="file-3196309-pick" type="checkbox" name="file" value="3196309" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 47).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196309-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 47).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">5.2 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196310">
+                        <td class="restore-pick">
+                          <input id="file-3196310-pick" type="checkbox" name="file" value="3196310" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 48).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196310-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 48).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">4.2 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196311">
+                        <td class="restore-pick">
+                          <input id="file-3196311-pick" type="checkbox" name="file" value="3196311" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 49).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196311-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 49).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">4.2 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="file-3196312">
+                        <td class="restore-pick">
+                          <input id="file-3196312-pick" type="checkbox" name="file" value="3196312" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 50).bin">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="file-3196312-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/Tomb Raider (USA) (Track 50).bin</code>
+                          </label>&#32;
+                          <div class="hint">still on the NAS</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">4.2 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                      <tr id="item-1003196262">
+                        <td class="restore-pick">
+                          <input id="item-1003196262-pick" type="checkbox" name="item" value="1003196262" aria-label="Select /storage/games/retro/psx/Tomb Raider (USA)/">
+                        </td>
+                        <th scope="row" class="restore-what">
+                          <label for="item-1003196262-pick">
+                            <code>/storage/games/retro/psx/Tomb Raider (USA)/</code>
+                          </label>&#32;
+                          <div class="hint">the whole item these files belong to, 58 files</div>
+                        </th>
+                        <td class="small">Retro Games</td>
+                        <td class="num">629 MB</td>
+                        <td class="small nowrap">
+                          <code>T007</code>&#32;
+                          <span class="muted">· Vol. 1</span>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>&#32;
+                <div class="box-part">
+                  &#32;
+                  <div class="row">
+                    <button class="btn" type="submit" name="next" value="eyJlbnRyeSI6NTB9">Show next 50</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+            <section class="restore-bar" aria-label="What to restore">
+              <div class="box box--strong">
+                <div class="heading">
+                  <div class="heading-text">
+                    <h2>Restore 4 files</h2>
+                    <span class="caption">about 520 MB</span>
+                  </div>
+                  <button class="btn btn--32" type="submit" name="clear" value="1">Select nothing</button>
+                </div>
+                <p class="small">T007 · Retro Games Vol. 1 · at Home</p>&#32;
+                <a class="btn btn--primary btn--44" href="#restore-panel">Restore</a>
+              </div>
+            </section>
+          </div>
+          <aside>
+            <section id="restore-panel" tabindex="-1" aria-label="What to restore">
+              <div class="box box--strong">
+                <p class="visually-hidden" role="status">Selected: 4 files, about 520 MB</p>
+                <div class="heading">
+                  <div class="heading-text">
+                    <h2>Restore 4 files</h2>
+                    <span class="caption">about 520 MB</span>
+                  </div>
+                </div>&#32;
+                <p class="hint">The size is an estimate, because the catalog keeps only totals for folders with deleted or older files.</p>&#32;
+                <div>
+                  <p id="restore-files-error" class="field-error text-bad small" role="alert"></p>
+                </div>
+                <fieldset id="restore-to" class="stack restore-to">
+                  <legend class="visually-hidden">Where to</legend>&#32;
+                  <label class="choice choice--card">
+                    <input type="radio" name="to" value="" checked>
+                    &#32;
+                    <span class="choice-text">
+                      <span class="choice-title">/storage/restore/2026-12-18/</span>&#32;
+                      <span class="choice-note">Nothing on the NAS is touched. You move the files yourself.</span>
+                    </span>
+                  </label>
+                  <label class="choice choice--card">
+                    <input type="radio" name="to" value="/storage">
+                    &#32;
+                    <span class="choice-text">
+                      <span class="choice-title">Back where they were</span>&#32;
+                      <span class="choice-note">A file that&#39;s already there is kept; the restored one gets .restored added.</span>
+                    </span>
+                  </label>
+                  <label class="choice choice--card">
+                    <input type="radio" name="to" value="other">
+                    &#32;
+                    <span class="choice-text">
+                      <span class="choice-title">Another folder in /storage</span>&#32;
+                      <span class="choice-note">A file that&#39;s already there is kept; the restored one gets .restored added.</span>
+                    </span>
+                  </label>
+                  <label class="field restore-other">
+                    The folder, such as /storage/from-tape&#32;
+                    <input id="restore-other" class="mono" name="other" value="" spellcheck="false" aria-describedby="restore-to-error">
+                  </label>
+                  <div>
+                    <p id="restore-to-error" class="field-error text-bad small" role="alert"></p>
+                  </div>
+                </fieldset>
+                <div id="restore-plan-2d2zdwm1s5zy5-place" class="restore-plan" hx-morph-skip>
+                  <section id="restore-plan-2d2zdwm1s5zy5" class="lazy" aria-busy="true" hx-get="/restore/plan?folder=retro-games%3A%2Fstorage%2Fgames%2Fretro%2Fpsx%2FTomba%21+%28USA%29" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="outerMorph">
+                    <div class="box box--inset">
+                      <b>Tape needed</b>&#32;
+                      <div class="small">
+                        <code>T007</code>
+                        &#32;· Retro Games Vol. 1 · at Home ·&#32;
+                        <span class="nowrap">520 MB</span>
+                      </div>&#32;
+                      <p class="hint">Looking at the drives and at the folder…</p>
+                    </div>
+                  </section>
+                  <div id="restore-plan-2d2zdwm1s5zy5-error" class="error action-error" role="alert"></div>
+                </div>&#32;
+                <div class="row">
+                  <span class="restore-queue">
+                    <button type="button" id="restore-form:post:/jobs" class="btn btn--primary btn--44" hx-action="/jobs" hx-method="post" hx-target="#restore-form" hx-swap="outerMorph" hx-sync="drop">Restore · add to queue</button>
+                  </span>
+                  <button class="btn" type="submit" name="clear" value="1">Select nothing</button>
+                </div>
+              </div>
+            </section>
+            <div class="box box--raised">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>Snapshot collections</h2>
+                </div>
+              </div>
+              <p class="small">
+                What each snapshot changed and deleted is on the page of the collection.&#32;
+                <a href="/collections/projects-docs/snapshots">Projects &amp; docs</a>
+              </p>
+            </div>
+          </aside>
+        </div>
+      </form>
+    </main>
+    <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>
+  </body>
+</html>

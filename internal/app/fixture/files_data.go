@@ -1,6 +1,7 @@
 package fixture
 
 import (
+	"fmt"
 	"strconv"
 	"time"
 )
@@ -116,6 +117,17 @@ func retroFolder() node {
 		}
 		return n
 	}
+	// A disc with music has a file for each piece, and a small one that names them.
+	tracks := func(name string) (files []leaf) {
+		for i := range 57 {
+			size := int64(412)
+			if i > 0 {
+				size = 3 + int64(i*7%12)/10
+			}
+			files = append(files, disc(fmt.Sprintf("%s (Track %02d).bin", name, i+1), size*mb+int64(i)*25*kb))
+		}
+		return append(files, small(name+".cue", 6*kb, 8192))
+	}
 	ff7 := "Final Fantasy VII (USA)"
 	psx := node{name: "psx", rest: name, facts: facts{on: []share{{"T007", contents{880 * gb, 484, 96_000}}}, waiting: contents{100 * gb, 120, 24_000}, gone: 4}, inside: []node{
 		item(game("Ape Escape (USA)", fresh("Ape Escape (USA).bin", 640*mb), fresh("Ape Escape (USA).cue", 83))),
@@ -124,6 +136,7 @@ func retroFolder() node {
 		item(game(ff7, disc(ff7+" (Disc 1).bin", 747*mb), small(ff7+" (Disc 1).cue", 1200, 18_432), disc(ff7+" (Disc 2).bin", 739*mb), small(ff7+" (Disc 2).cue", 1200, 20_480),
 			disc(ff7+" (Disc 3).bin", 701*mb), small(ff7+" (Disc 3).cue", 1200, 22_528), small(ff7+".m3u", 102, 24_576))),
 		item(game("Metal Gear Solid (USA)", disc("Metal Gear Solid (USA) (Disc 1).bin", 721*mb), disc("Metal Gear Solid (USA) (Disc 2).bin", 679*mb))),
+		item(game("Tomb Raider (USA)", tracks("Tomb Raider (USA)")...)),
 		item(game("Tomba! (USA)", lost(disc("Tomba! (USA) (Track 1).bin", 310*mb)), lost(disc("Tomba! (USA) (Track 2).bin", 205*mb)),
 			lost(disc("Tomba! (USA) (Track 3).bin", 5*mb)), lost(small("Tomba! (USA).cue", 240, 4096)))),
 		item(game("Vagrant Story (USA)", disc("Vagrant Story (USA).bin", 690*mb))),

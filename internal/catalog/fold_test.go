@@ -31,3 +31,12 @@ func TestTheViewOfASummaryFoldsTheSame(t *testing.T) {
 		t.Errorf("summaryview.js has the letters\n%q, want those of fold.go\n%q", got, plain)
 	}
 }
+
+func TestOrderOfTitles(t *testing.T) {
+	titles := []string{"", "!", "007", "8 Eyes", "10-Yard Fight", "1942", "Ala", "Álá 2", "The Ala 3", "ala 03b", "Part 2", "part 10", "Part 1000000", "Part 1000000000000000000000000000000", "Żółw", "Zzz"}
+	for i, title := range titles[1:] {
+		if before := titles[i]; titleKey(before) > titleKey(title) {
+			t.Errorf("%q (%q) comes after %q (%q)", before, titleKey(before), title, titleKey(title))
+		}
+	}
+}

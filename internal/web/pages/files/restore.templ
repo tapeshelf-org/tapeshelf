@@ -72,7 +72,9 @@ templ RestoreForm(vm RestoreVM) {
 						</select>
 					}
 				}
-				@ui.Btn(ui.BtnProps{Label: copy.FilesSearch, Kind: ui.BtnSolid, Size: ui.Size40, Submit: true})
+				<div class="restore-search-button">
+					@ui.Btn(ui.BtnProps{Label: copy.FilesSearch, Kind: ui.BtnSolid, Size: ui.Size40, Submit: true})
+				</div>
 			</div>
 			for _, f := range vm.Hidden {
 				<input type="hidden" name={ f.Value } value={ f.Label }/>
@@ -80,7 +82,11 @@ templ RestoreForm(vm RestoreVM) {
 		}
 		@ui.Two(ui.RatioSide) {
 			<div>
+				if vm.Strip != nil {
+					@inSummaries(*vm.Strip)
+				}
 				@results(vm)
+				@selectionBar(vm)
 			</div>
 			<aside>
 				@panel(vm)
@@ -183,9 +189,6 @@ templ results(vm RestoreVM) {
 			}
 		}
 	</section>
-	if vm.Ready {
-		<a class="restore-jump" href="#restore-panel">{ vm.Jump }</a>
-	}
 }
 
 // past says that the list and the restore are of another time than now.

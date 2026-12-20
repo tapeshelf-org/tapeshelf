@@ -126,9 +126,10 @@ func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
 		live.Fail(w, layout.Collections, err)
 		return
 	}
+	arg := searching(argument(id, tape), r.FormValue("q"))
 	vm := PageVM{
-		Head:    live.Fragment(sse.ID(headID, argument(id, tape))),
-		Body:    live.Fragment(sse.ID(bodyID, argument(id, tape))),
+		Head:    live.Fragment(sse.ID(headID, arg)),
+		Body:    live.Fragment(sse.ID(bodyID, arg)),
 		Changed: live.Fragment(changedID),
 		Side:    *side, EntryURL: routes.CollectionSummaryEntry(id), Tape: tape,
 	}

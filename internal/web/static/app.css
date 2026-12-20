@@ -2439,6 +2439,183 @@ input.tapes-count {
 }
 .restore-search .grow { flex: 1 1 260px; }
 .restore-search select { max-width: 100%; }
+.restore-search-button .btn { width: 100%; }
+/* The hits in the summaries. */
+.found-cards {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+	gap: var(--space-10);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.found-card {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-10);
+	min-width: 0;
+	padding: var(--space-10);
+	border: 1px solid var(--line);
+	border-radius: var(--radius-10);
+	background: var(--bg);
+}
+.found-card--on {
+	border-color: var(--accent);
+	background: var(--warn-panel);
+}
+.found-pick {
+	flex: none;
+	width: 18px;
+}
+.found-picture {
+	position: relative;
+	flex: none;
+	width: 48px;
+	height: 64px;
+}
+.found-picture > * {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	height: 100%;
+	border: 1px solid var(--line-strong);
+	border-radius: var(--radius-6);
+	background: var(--control);
+	color: var(--text-muted);
+	font-size: var(--text-18);
+	font-weight: 600;
+	object-fit: cover;
+}
+.found-picture > img { border: 0; }
+/* The edge of another picture behind it. */
+.found-picture--many { margin-top: 5px; }
+.found-picture--many::before {
+	content: "";
+	position: absolute;
+	inset: -5px 5px auto;
+	height: 10px;
+	border-radius: var(--radius-6) var(--radius-6) 0 0;
+	background: var(--line-strong);
+}
+.found-text {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 3px;
+	min-width: 0;
+}
+.found-text b {
+	display: -webkit-box;
+	overflow: hidden;
+	font-size: var(--text-13);
+	font-weight: 600;
+	line-height: 1.3;
+	overflow-wrap: anywhere;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+.found-marks {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-4) var(--space-6);
+}
+.found-marks code {
+	padding: 1px 6px;
+	border-radius: var(--radius-6);
+	background: var(--control);
+	font-size: var(--text-12);
+}
+.found-open {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--info);
+	font-size: var(--text-13);
+	cursor: pointer;
+}
+.found-open::after { content: " \25BE"; }
+.found-open[aria-expanded="true"]::after { content: " \25B4"; }
+.found-versions {
+	display: grid;
+	gap: var(--space-8);
+	max-width: 560px;
+}
+.found-versions-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-10);
+}
+.found-versions ul {
+	display: grid;
+	gap: var(--space-10);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.found-versions li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-4) var(--space-10);
+}
+.found-versions .found-text { flex: 1 1 200px; }
+.found-versions code {
+	font-size: var(--text-12);
+	overflow-wrap: anywhere;
+	unicode-bidi: isolate;
+}
+.found-versions .found-text code { color: var(--text-muted); }
+/* For somebody with a keyboard, who has the whole list of files before the restore. */
+.found-jump { margin-top: var(--space-10); }
+.found-jump:not(:focus) {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: 0;
+	padding: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+}
+/* Where the panel is below the list, the selection stays at the lower edge until it comes. */
+.restore-bar {
+	display: none;
+	position: sticky;
+	bottom: 0;
+	z-index: 2;
+}
+.restore-bar .box {
+	gap: var(--space-8);
+	padding: var(--space-12) var(--space-16);
+	border-radius: var(--radius-14) var(--radius-14) 0 0;
+	box-shadow: var(--shadow);
+}
+#restore-panel { scroll-margin-top: var(--space-12); }
+@media (width <= 1220px) { /* here .two--side puts the panel below the list */
+	.restore-bar { display: block; }
+	:root:has(.restore-bar) { scroll-padding-bottom: 160px; } /* what has the focus is above it */
+}
+@media (pointer: coarse) {
+	.found-jump { display: none; }
+}
+@media (pointer: coarse), (width < 780px) {
+	.found-card > input, .found-versions input { z-index: 1; } /* above the picture next to it */
+	.found-versions .found-text { justify-content: center; min-height: var(--control-44); }
+	.found-open, .found-details { padding-block: var(--space-12); }
+	.found-text > .found-open, .found-text > .found-details { margin-block: calc(-1 * var(--space-4)); }
+}
+@media (width < 600px) { /* so that the first hit is in sight */
+	.restore-search-button, .shell-main:has(#restore-form) .header-text p { display: none; }
+	.restore-search .field:nth-child(n + 2) { flex: 1 1 calc(50% - var(--space-12)); min-width: 0; }
+	.restore-search .grow { flex-basis: 100%; }
+	.restore-search select { width: 100%; }
+	.restore-search :is(select, input) { font-size: var(--text-16); } /* iOS would zoom */
+	.found-versions .found-marks { flex-basis: 100%; padding-left: 28px; }
+	.restore-bar { margin-inline: calc(-1 * var(--space-16)); }
+}
 .restore-pick {
 	width: 44px;
 	text-align: center;
@@ -2485,21 +2662,6 @@ input.tapes-count {
 .restore-head { background: var(--raised); }
 .restore-head code { font-weight: 600; }
 .restore-inside .restore-what { padding-left: var(--space-24); }
-/* On a small screen, the restore is below a list that can be long. */
-.restore-jump { display: none; }
-@media (max-width: 900px) {
-	.restore-jump {
-		position: sticky;
-		z-index: 1;
-		bottom: var(--space-8);
-		display: block;
-		padding: var(--space-12) var(--space-16);
-		border: 1px solid var(--line-strong);
-		border-radius: var(--radius-8);
-		background: var(--raised);
-		text-align: center;
-	}
-}
 /* The field for another folder belongs to its choice. */
 .restore-to:not(:has([value="other"]:checked)) .restore-other { display: none; }
 /* The plan comes after the form, and can say that there is nothing to queue. */

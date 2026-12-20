@@ -287,6 +287,9 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 		if err := files.IndexFiles(ctx); err != nil && ctx.Err() == nil {
 			log.Error("cannot make the index for the search", "err", err)
 		}
+		if err := files.IndexSummaries(ctx); err != nil && ctx.Err() == nil {
+			log.Error("cannot make the index for the search in the summaries", "err", err)
+		}
 		// The environment can have switched them off while the server was stopped.
 		if atStart.Catalog.KeepXattrs.Value {
 			return

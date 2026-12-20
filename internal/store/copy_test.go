@@ -55,7 +55,8 @@ var inCopies = map[string]string{
 	"photo_version": "it belongs to photo_months",
 	"photo_changes": "it is always empty",
 
-	"summaries":       "whoever recovers the catalog may not have the exporter any more",
+	"summaries":      "whoever recovers the catalog may not have the exporter any more",
+	"summary_search": summaryIndex, "summary_search_data": summaryIndex, "summary_search_idx": summaryIndex, "summary_search_docsize": summaryIndex, "summary_search_config": summaryIndex,
 	"summary_entries": "they say what the files on the tapes are, also those that are nowhere else",
 	"tape_summaries":  "nobody could say of a tape in a cupboard whether it has a summary",
 
@@ -89,6 +90,8 @@ var inCopies = map[string]string{
 }
 
 const searchIndex = "it needs 10 bytes for each file, and without it a recovered catalog could not be searched quickly at first"
+
+const summaryIndex = "without it, a recovered catalog could not be searched quickly at first; the plan of a tape counts it"
 
 func TestCopyDecidesAboutEveryTable(t *testing.T) {
 	s := mustOpen(t, t.TempDir(), nil)
