@@ -33,6 +33,8 @@ type Recovery struct {
 	// Copies are the other complete tapes of the same volume, also if the NAS has every
 	// file.
 	Copies []Tape
+	// CopiesAway are those of Copies that somebody has to bring, by their numbers.
+	CopiesAway []string
 	// Folders are those of the files in Nowhere, the one with the most files first. Their
 	// paths are below the storage folder.
 	Folders []catalog.ElsewhereFolder
@@ -51,7 +53,16 @@ type Damage struct {
 // OtherTape is a tape that has files which the NAS does not have.
 type OtherTape struct {
 	Tape Tape
+	// Away means that somebody has to bring it before a drive can read it.
+	Away bool
 	catalog.Amount
+}
+
+// Away says whether somebody has to bring a tape to the drive: it is at another place, or on the
+// way. A tape in a drive is never away, whatever the catalog says about its place; only the caller
+// knows that.
+func Away(t Tape, places []Place) bool {
+	return t.Trip != 0 || slices.ContainsFunc(places, func(p Place) bool { return p.ID == t.Place && !p.HasDrive })
 }
 
 // marks are what somebody can say about a tape.
@@ -66,6 +77,21 @@ func CanMark(is Condition) (can []Condition) {
 		}
 	}
 	return can
+}
+
+// MarkAs is Mark for somebody who has seen the tape in a version of it. If it is another one by
+// now, nothing happens. 0 means that nobody knows which.
+func (t *Tx) MarkAs(id string, is Condition, version int64) (Tape, error) {
+	row, err := t.tape(id)
+	if err != nil {
+		return Tape{}, err
+	}
+	if version != 0 {
+		if err := fault.CheckVersion(row.Version, version); err != nil {
+			return Tape{}, err
+		}
+	}
+	return t.Mark(id, is)
 }
 
 // Mark records what somebody says about a tape: that it is lost, damaged or destroyed,
@@ -127,6 +153,9 @@ func (t *Tx) Recovery(id string) (r Recovery, err error) {
 	for _, other := range t.tapes {
 		if other != row && other.VolumeID != nil && *other.VolumeID == *row.VolumeID && t.complete(other) {
 			r.Copies = append(r.Copies, t.view(other))
+			if t.away(other) {
+				r.CopiesAway = append(r.CopiesAway, number(other))
+			}
 		}
 	}
 
@@ -135,19 +164,42 @@ func (t *Tx) Recovery(id string) (r Recovery, err error) {
 		return r, err
 	}
 	r.Files, r.OnNAS, r.OnTapes, r.Nowhere, r.Folders = e.Files, e.OnNAS, e.OnTapes, e.Nowhere, e.Folders
-	r.Others = t.others(e.Tapes)
+	r.Others = t.others(e.Tapes, row)
 	is := Condition(row.Condition)
 	if e.Reading != nil && (is == Damaged || is == OK && row.SuspectAt != nil) {
-		r.Damage = &Damage{*e.Reading, t.others(e.Reading.Tapes)}
+		r.Damage = &Damage{*e.Reading, t.others(e.Reading.Tapes, row)}
 	}
 	return r, nil
 }
 
-func (t *Tx) others(on []catalog.FolderOnTape) (all []OtherTape) {
+func (t *Tx) away(row *gen.Tape) bool { return !t.inDrive(row) && Away(t.view(row), t.Places()) }
+
+// others are the tapes with files. The catalog names only the first tape for each file, and that
+// can be one that is far away. So a closer tape with the same volume, which has the same files,
+// takes its place.
+func (t *Tx) others(on []catalog.FolderOnTape, except *gen.Tape) (all []OtherTape) {
+	whole := func(row *gen.Tape) bool {
+		return t.complete(row) && row.FullAt != nil && row.SuspectAt == nil && t.lacks[row.ID] == 0
+	}
 	for _, o := range on {
-		if other := t.row(&o.Tape); other != nil {
-			all = append(all, OtherTape{t.view(other), o.Amount})
+		row := t.row(&o.Tape)
+		if row == nil {
+			continue
 		}
+		if t.away(row) {
+			for _, other := range t.tapes {
+				if other != except && other.VolumeID != nil && *other.VolumeID == *row.VolumeID && whole(other) && !t.away(other) {
+					row = other
+					break
+				}
+			}
+		}
+		one := t.view(row)
+		if i := slices.IndexFunc(all, func(known OtherTape) bool { return known.Tape.ID == one.ID }); i >= 0 {
+			all[i].Amount.Add(o.Amount)
+			continue
+		}
+		all = append(all, OtherTape{one, t.away(row), o.Amount})
 	}
 	return all
 }
@@ -169,6 +221,11 @@ func (t *Tx) successor(row *gen.Tape) *gen.Tape {
 // Mark records what somebody says about a tape; see Tx.Mark.
 func (l *Library) Mark(ctx context.Context, id string, is Condition) (Tape, error) {
 	return change(ctx, l, func(t *Tx) (Tape, error) { return t.Mark(id, is) })
+}
+
+// MarkAs records it only if the tape has still the given version; see Tx.MarkAs.
+func (l *Library) MarkAs(ctx context.Context, id string, is Condition, version int64) (Tape, error) {
+	return change(ctx, l, func(t *Tx) (Tape, error) { return t.MarkAs(id, is, version) })
 }
 
 // Recovery looks for everything that is on a tape in the other places.

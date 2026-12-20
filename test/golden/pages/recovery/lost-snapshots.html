@@ -87,13 +87,12 @@
           <ol class="list">
             <li>Mark T009 as lost. It does not count as a copy any more, and restores do not ask for it.</li>
             <li>Keep T009 and its files in the catalog. If it turns up, mark it as found, and it is what it was.</li>
-            <li>Show you the plan for a new Projects &amp; docs Vol. 1 on T012, the next free number: about 1 h, then about 45 min to read it back. The name stays the same, so labels and notes keep making sense.</li>
+            <li>tapeshelf cannot rebuild a tape of snapshots yet. The next snapshot has everything that is on your NAS then. If T009 had the newest ones, it is a full copy on a new tape. Older versions come back only from T009 itself, or from another tape that has them.</li>
           </ol>
           <div class="row">
-            <button type="button" id="recovery-lost-T009:post:/tapes/T009/lost?rebuild:lost" class="btn btn--primary btn--44" hx-action="/tapes/T009/lost?rebuild" hx-method="post" hx-target="#recovery-lost-T009" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;lost&#34;}">Mark lost and rebuild</button>
-            <button type="button" id="recovery-lost-T009:post:/tapes/T009/lost:lost" class="btn btn--44" hx-action="/tapes/T009/lost" hx-method="post" hx-target="#recovery-lost-T009" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;lost&#34;}">Only mark as lost</button>
+            <button type="button" id="recovery-lost-T009:post:/tapes/T009/lost:lost-alone" class="btn btn--primary btn--44" hx-action="/tapes/T009/lost" hx-method="post" hx-target="#recovery-lost-T009" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;lost&#34;,&#34;version&#34;:&#34;1&#34;}">Mark as lost</button>
           </div>
-          <p class="caption">Nothing is written or deleted by this. Files that are on the NAS and on no other tape wait for a tape again.</p>
+          <p class="caption">Nothing is written or deleted by this.</p>
         </div>
       </div>
       <div class="recovery-do recovery-for-damaged">
@@ -106,13 +105,12 @@
           <ol class="list">
             <li>Mark T009 as damaged. It does not count as a copy any more, and restores do not ask for it.</li>
             <li>Keep its files in the catalog. Do not throw T009 away yet: what still reads can go on the new tape.</li>
-            <li>Show you the plan for a new Projects &amp; docs Vol. 1 on T012, the next free number: about 1 h, then about 45 min to read it back. The name stays the same, so labels and notes keep making sense.</li>
+            <li>tapeshelf cannot rebuild a tape of snapshots yet. The next snapshot has everything that is on your NAS then. If T009 had the newest ones, it is a full copy on a new tape. Older versions come back only from T009 itself, or from another tape that has them.</li>
           </ol>
           <div class="row">
-            <button type="button" id="recovery-lost-T009:post:/tapes/T009/lost?rebuild:damaged" class="btn btn--primary btn--44" hx-action="/tapes/T009/lost?rebuild" hx-method="post" hx-target="#recovery-lost-T009" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;damaged&#34;}" hx-confirm="Mark T009 as damaged? It counts again only after a check has read all of it without an error.">Mark damaged and rebuild</button>
-            <button type="button" id="recovery-lost-T009:post:/tapes/T009/lost:damaged" class="btn btn--44" hx-action="/tapes/T009/lost" hx-method="post" hx-target="#recovery-lost-T009" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;damaged&#34;}" hx-confirm="Mark T009 as damaged? It counts again only after a check has read all of it without an error.">Only mark as damaged</button>
+            <button type="button" id="recovery-lost-T009:post:/tapes/T009/lost:damaged-alone" class="btn btn--primary btn--44" hx-action="/tapes/T009/lost" hx-method="post" hx-target="#recovery-lost-T009" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;damaged&#34;,&#34;version&#34;:&#34;1&#34;}" hx-confirm="Mark T009 as damaged? It counts again only after a check has read all of it without an error.">Mark as damaged</button>
           </div>
-          <p class="caption">Nothing is written or deleted by this. Files that are on the NAS and on no other tape wait for a tape again.</p>
+          <p class="caption">Nothing is written or deleted by this.</p>
         </div>
       </div>
       <div class="recovery-do recovery-for-destroyed">
@@ -125,24 +123,19 @@
           <ol class="list">
             <li>Mark T009 as destroyed. It does not count as a copy any more, and restores do not ask for it.</li>
             <li>Keep T009 and its files in the catalog as history. The number is never used again.</li>
-            <li>Show you the plan for a new Projects &amp; docs Vol. 1 on T012, the next free number: about 1 h, then about 45 min to read it back. The name stays the same, so labels and notes keep making sense.</li>
+            <li>tapeshelf cannot rebuild a tape of snapshots yet. The next snapshot has everything that is on your NAS then. If T009 had the newest ones, it is a full copy on a new tape. Older versions come back only from T009 itself, or from another tape that has them.</li>
           </ol>
           <div class="row">
-            <button type="button" id="recovery-lost-T009:post:/tapes/T009/lost?rebuild:destroyed" class="btn btn--primary btn--44" hx-action="/tapes/T009/lost?rebuild" hx-method="post" hx-target="#recovery-lost-T009" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;destroyed&#34;}" hx-confirm="Mark T009 as destroyed? Nothing can undo this.">Mark destroyed and rebuild</button>
-            <button type="button" id="recovery-lost-T009:post:/tapes/T009/lost:destroyed" class="btn btn--44" hx-action="/tapes/T009/lost" hx-method="post" hx-target="#recovery-lost-T009" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;destroyed&#34;}" hx-confirm="Mark T009 as destroyed? Nothing can undo this.">Only mark as destroyed</button>
+            <button type="button" id="recovery-lost-T009:post:/tapes/T009/lost:destroyed-alone" class="btn btn--primary btn--44" hx-action="/tapes/T009/lost" hx-method="post" hx-target="#recovery-lost-T009" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;destroyed&#34;,&#34;version&#34;:&#34;1&#34;}" hx-confirm="Mark T009 as destroyed? Nothing can undo this.">Mark as destroyed</button>
           </div>
-          <p class="caption">Nothing is written or deleted by this. Files that are on the NAS and on no other tape wait for a tape again.</p>
+          <p class="caption">Nothing is written or deleted by this.</p>
         </div>
       </div>
       <div class="box box--raised">
-        <div class="recovery-notice">
-          <div class="grow">
-            <h2>So it doesn&#39;t happen again</h2>
-            <p>With 2 copies, a lost tape costs a trip, not files. Projects &amp; docs would need 1 more tape for copy 2.</p>
-          </div>
-          <div class="row">
-            <a class="btn" href="/collections/projects-docs/settings">Keep 2 copies of Projects &amp; docs</a>
-          </div>
+        <h2>So it doesn&#39;t happen again</h2>
+        <p>With 2 copies, a lost tape costs a trip, not files. Projects &amp; docs would need 1 more tape for copy 2.</p>
+        <div class="row">
+          <a class="btn" href="/collections/projects-docs/settings">Keep 2 copies of Projects &amp; docs</a>
         </div>
       </div>
     </aside>

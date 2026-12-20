@@ -61,6 +61,25 @@ func (l *library) wantUnreadable(tape int64, want string) {
 			l.t.Errorf("tape %d, %d at a time, lost: %q, want %q", tape, limit, got, want)
 		}
 	}
+
+	// The numbers are those of the list.
+	var now, list catalog.Elsewhere
+	l.change(func(tx catalog.Tx) (err error) { now, err = tx.UnreadableNow(tape); return err })
+	for f := range strings.FieldsSeq(want) {
+		_, where, _ := strings.Cut(f, ":")
+		amount := &list.OnTapes
+		switch {
+		case strings.HasPrefix(where, "nas"):
+			amount = &list.OnNAS
+		case where == "lost":
+			amount = &list.Nowhere
+		}
+		amount.Files++
+		list.Files.Files++
+	}
+	if now.Files != list.Files || now.OnNAS != list.OnNAS || now.OnTapes != list.OnTapes || now.Nowhere != list.Nowhere {
+		l.t.Errorf("tape %d: the numbers are %+v, want %+v", tape, now, list)
+	}
 }
 
 func TestUnreadable(t *testing.T) {

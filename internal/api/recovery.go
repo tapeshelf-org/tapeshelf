@@ -16,6 +16,7 @@ type RecoveryPlan struct {
 	InDrive   bool           `json:"in_drive"`
 	Job       *int64         `json:"job"`
 	ScannedAt *time.Time     `json:"scanned_at"`
+	NotSeen   []string       `json:"not_seen"`
 	Files     catalog.Amount `json:"files"`
 	OnNAS     catalog.Amount `json:"on_nas"`
 	OnTapes   catalog.Amount `json:"on_tapes"`
@@ -28,6 +29,7 @@ type RecoveryPlan struct {
 	Successor   string           `json:"successor"`
 	NextTape    string           `json:"next_tape"`
 	RebuildJob  *int64           `json:"rebuild_job"`
+	Refused     string           `json:"rebuild_refused"`
 }
 
 // TapeDamage says in JSON what a damaged tape still has. Each file on it is in one of the first
@@ -49,6 +51,7 @@ type TapeDamage struct {
 type OtherTape struct {
 	Tape  string `json:"tape"`
 	Place string `json:"place"`
+	Away  bool   `json:"away"`
 	catalog.Amount
 }
 
@@ -64,10 +67,10 @@ const maxRecoveryFolders = 100
 func toRecoveryPlan(p app.RecoveryPlan) RecoveryPlan {
 	shown := p.Folders[:min(len(p.Folders), maxRecoveryFolders)]
 	result := RecoveryPlan{
-		Tape: toTape(p.Tape), InDrive: p.InDrive, ScannedAt: utc(p.ScannedAt), Files: p.Files, OnNAS: p.OnNAS, OnTapes: p.OnTapes, Nowhere: p.Nowhere,
+		Tape: toTape(p.Tape), InDrive: p.InDrive, ScannedAt: utc(p.ScannedAt), NotSeen: each(p.NotSeen, same), Files: p.Files, OnNAS: p.OnNAS, OnTapes: p.OnTapes, Nowhere: p.Nowhere,
 		Others:  each(p.Others, toOtherTape),
 		Folders: each(shown, func(f catalog.ElsewhereFolder) RecoveryFolder { return RecoveryFolder(f) }), MoreFolders: len(p.Folders) - len(shown),
-		Successor: p.Successor, NextTape: p.Next,
+		Successor: p.Successor, NextTape: p.Next, Refused: p.Refused,
 	}
 	if p.Job != 0 {
 		result.Job = &p.Job
@@ -84,7 +87,9 @@ func toRecoveryPlan(p app.RecoveryPlan) RecoveryPlan {
 	return result
 }
 
-func toOtherTape(o library.OtherTape) OtherTape { return OtherTape{o.Tape.ID, o.Tape.Place, o.Amount} }
+func toOtherTape(o library.OtherTape) OtherTape {
+	return OtherTape{o.Tape.ID, o.Tape.Place, o.Away, o.Amount}
+}
 
 func (a *API) recoveryPlan(r *http.Request) (*response, error) {
 	p, err := a.app.RecoveryPlan(r.Context(), r.PathValue("id"))
@@ -96,12 +101,13 @@ func (a *API) recoveryPlan(r *http.Request) (*response, error) {
 
 func (a *API) markTape(r *http.Request) (*response, error) {
 	var body struct {
-		Reason library.Condition `json:"reason"`
+		Reason  library.Condition `json:"reason"`
+		Version int64             `json:"version"`
 	}
 	if err := readBody(r, &body); err != nil {
 		return nil, err
 	}
-	t, err := a.app.MarkTape(r.Context(), r.PathValue("id"), cmp.Or(body.Reason, library.Lost))
+	t, err := a.app.MarkTape(r.Context(), r.PathValue("id"), cmp.Or(body.Reason, library.Lost), body.Version)
 	if err != nil {
 		return nil, err
 	}
@@ -109,7 +115,13 @@ func (a *API) markTape(r *http.Request) (*response, error) {
 }
 
 func (a *API) findTape(r *http.Request) (*response, error) {
-	t, err := a.app.FindTape(r.Context(), r.PathValue("id"))
+	var body struct {
+		Version int64 `json:"version"`
+	}
+	if err := readBody(r, &body); err != nil {
+		return nil, err
+	}
+	t, err := a.app.FindTape(r.Context(), r.PathValue("id"), body.Version)
 	if err != nil {
 		return nil, err
 	}

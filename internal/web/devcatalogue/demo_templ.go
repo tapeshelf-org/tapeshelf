@@ -488,7 +488,7 @@ func demoJob(vm DemoVM) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			if vm.Paused {
-				templ_7745c5c3_Err = ui.ActionBtn(ui.Action{Label: "Resume", URL: routes.DevUIAction("57", "resume"), Target: "#" + jobID}).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = ui.ActionBtn(ui.Action{Label: "Resume", URL: routes.DevUIAction("57", "resume"), Version: 1, Target: "#" + jobID}).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

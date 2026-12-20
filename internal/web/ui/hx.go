@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 )
 
@@ -20,6 +21,7 @@ type Action struct {
 	Name     string // of a value to send along, as in "to=up"; empty for none
 	Value    string
 	Key      string // in place of Value in the id, if the value is another one after each press
+	Version  int64  // of what the page shows, sent as "version", so that an old page changes nothing; 0 for none
 	Target   string // the fragment, such as "#jobs-running-card"
 	Confirm  string // a question to answer first; empty for none
 	Glyph    string
@@ -69,7 +71,14 @@ func (a Action) ID() string {
 // values is JSON and not the attributes name and value, because htmx ignores
 // those on a button inside a form.
 func (a Action) values() string {
-	content, err := json.Marshal(map[string]string{a.Name: a.Value})
+	values := map[string]string{}
+	if a.Name != "" {
+		values[a.Name] = a.Value
+	}
+	if a.Version != 0 {
+		values["version"] = strconv.FormatInt(a.Version, 10)
+	}
+	content, err := json.Marshal(values)
 	if err != nil {
 		panic(err) // strings can always be encoded
 	}

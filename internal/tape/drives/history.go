@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"io"
+	"slices"
+	"strconv"
 	"sync/atomic"
 	"time"
 
@@ -53,6 +55,38 @@ func (r *Registry) History(ctx context.Context, serial string) (History, error) 
 		h.Reads.Corrected = &row.Corrected
 	}
 	return h, nil
+}
+
+// TriedAgain says what is known about a tape that could not be read in a drive.
+type TriedAgain struct {
+	// Cleaned is when that drive was cleaned between two checks of the tape that both had errors,
+	// or nil.
+	Cleaned *time.Time
+	// OthersRead means that the drive has read other tapes without an error after that.
+	OthersRead bool
+}
+
+// TriedAgain looks whether the errors on a tape can come from a dirty drive. It knows only the
+// last cleaning of each drive.
+func (r *Registry) TriedAgain(ctx context.Context, tape string) (t TriedAgain, err error) {
+	q, quoted := r.store.Read(), strconv.Quote(tape)
+	checks, err := q.ListReadsOfChecks(ctx, quoted)
+	if err != nil || len(checks) == 0 {
+		return t, err
+	}
+	last := checks[0]
+	if last.Failed == 0 || last.CleanedAt == nil || *last.CleanedAt > last.At {
+		return t, nil
+	}
+	if !slices.ContainsFunc(checks, func(c gen.ListReadsOfChecksRow) bool {
+		return c.Drive == last.Drive && c.Failed > 0 && c.At < *last.CleanedAt
+	}) {
+		return t, nil
+	}
+	t.Cleaned = new(time.Unix(*last.CleanedAt, 0))
+	well, err := q.HasReadOthersWell(ctx, gen.HasReadOthersWellParams{Drive: last.Drive, After: *last.CleanedAt, Tape: quoted})
+	t.OthersRead = well != 0
+	return t, err
 }
 
 // ReadWrong tells the registry that a file came back from the drive with another content

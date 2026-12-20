@@ -6,7 +6,7 @@
         <p>It does not count as a copy. Nothing was deleted from the catalog: if the tape turns up, mark it as found, and it is what it was.</p>
       </div>
       <div class="row">
-        <button type="button" id="recovery-lost-T005:post:/tapes/T005/found" class="btn btn--40" hx-action="/tapes/T005/found" hx-method="post" hx-target="#recovery-lost-T005" hx-swap="outerMorph" hx-sync="drop">I found T005</button>
+        <button type="button" id="recovery-lost-T005:post:/tapes/T005/found" class="btn btn--40" hx-action="/tapes/T005/found" hx-method="post" hx-target="#recovery-lost-T005" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;version&#34;:&#34;1&#34;}">I found T005</button>
         <a class="btn" href="/tapes/T005/rebuild">Rebuild it</a>
       </div>
     </div>
@@ -94,8 +94,8 @@
             <li>Show you the plan for a new Photos Vol. 2 on T012, the next free number: about 4 h, then about 3 h to read it back. The name stays the same, so labels and notes keep making sense.</li>
           </ol>
           <div class="row">
-            <button type="button" id="recovery-lost-T005:post:/tapes/T005/lost?rebuild:damaged" class="btn btn--primary btn--44" hx-action="/tapes/T005/lost?rebuild" hx-method="post" hx-target="#recovery-lost-T005" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;damaged&#34;}" hx-confirm="Mark T005 as damaged? It counts again only after a check has read all of it without an error.">Mark damaged and rebuild</button>
-            <button type="button" id="recovery-lost-T005:post:/tapes/T005/lost:damaged" class="btn btn--44" hx-action="/tapes/T005/lost" hx-method="post" hx-target="#recovery-lost-T005" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;damaged&#34;}" hx-confirm="Mark T005 as damaged? It counts again only after a check has read all of it without an error.">Only mark as damaged</button>
+            <button type="button" id="recovery-lost-T005:post:/tapes/T005/lost?rebuild:damaged" class="btn btn--primary btn--44" hx-action="/tapes/T005/lost?rebuild" hx-method="post" hx-target="#recovery-lost-T005" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;damaged&#34;,&#34;version&#34;:&#34;1&#34;}" hx-confirm="Mark T005 as damaged? It counts again only after a check has read all of it without an error.">Mark damaged and rebuild</button>
+            <button type="button" id="recovery-lost-T005:post:/tapes/T005/lost:damaged" class="btn btn--44" hx-action="/tapes/T005/lost" hx-method="post" hx-target="#recovery-lost-T005" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;damaged&#34;,&#34;version&#34;:&#34;1&#34;}" hx-confirm="Mark T005 as damaged? It counts again only after a check has read all of it without an error.">Only mark as damaged</button>
           </div>
           <p class="caption">Nothing is written or deleted by this. Files that are on the NAS and on no other tape wait for a tape again.</p>
         </div>
@@ -113,22 +113,22 @@
             <li>Show you the plan for a new Photos Vol. 2 on T012, the next free number: about 4 h, then about 3 h to read it back. The name stays the same, so labels and notes keep making sense.</li>
           </ol>
           <div class="row">
-            <button type="button" id="recovery-lost-T005:post:/tapes/T005/lost?rebuild:destroyed" class="btn btn--primary btn--44" hx-action="/tapes/T005/lost?rebuild" hx-method="post" hx-target="#recovery-lost-T005" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;destroyed&#34;}" hx-confirm="Mark T005 as destroyed? Nothing can undo this.">Mark destroyed and rebuild</button>
-            <button type="button" id="recovery-lost-T005:post:/tapes/T005/lost:destroyed" class="btn btn--44" hx-action="/tapes/T005/lost" hx-method="post" hx-target="#recovery-lost-T005" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;destroyed&#34;}" hx-confirm="Mark T005 as destroyed? Nothing can undo this.">Only mark as destroyed</button>
+            <button type="button" id="recovery-lost-T005:post:/tapes/T005/lost?rebuild:destroyed" class="btn btn--primary btn--44" hx-action="/tapes/T005/lost?rebuild" hx-method="post" hx-target="#recovery-lost-T005" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;destroyed&#34;,&#34;version&#34;:&#34;1&#34;}" hx-confirm="Mark T005 as destroyed? Nothing can undo this.">Mark destroyed and rebuild</button>
+            <button type="button" id="recovery-lost-T005:post:/tapes/T005/lost:destroyed" class="btn btn--44" hx-action="/tapes/T005/lost" hx-method="post" hx-target="#recovery-lost-T005" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;destroyed&#34;,&#34;version&#34;:&#34;1&#34;}" hx-confirm="Mark T005 as destroyed? Nothing can undo this.">Only mark as destroyed</button>
           </div>
           <p class="caption">Nothing is written or deleted by this. Files that are on the NAS and on no other tape wait for a tape again.</p>
         </div>
       </div>
       <div class="box box--raised">
-        <div class="recovery-notice">
-          <div class="grow">
-            <h2>So it doesn&#39;t happen again</h2>
-            <p>With 2 copies, a lost tape costs a trip, not files. Photos would need 2 more tapes for copy 2.</p>
-          </div>
-          <div class="row">
-            <a class="btn" href="/collections/photos/settings">Keep 2 copies of Photos</a>
-          </div>
-        </div>
+        <h2>So it doesn&#39;t happen again</h2>
+        <p>With 2 copies, a lost tape costs a trip, not files. Photos would need 2 more tapes for copy 2.</p>
+        <form id="recovery-lost-T005-keep-two-photos">
+          <input type="hidden" name="was.copies" value="1">
+          <input type="hidden" name="copies" value="2">
+          <input type="hidden" name="was.copy_places" value="">
+          <input type="hidden" name="copy_places" value="family-house">
+          <button type="button" id="recovery-lost-T005:patch:/collections/photos" class="btn btn--solid" hx-action="/collections/photos" hx-method="patch" hx-target="#recovery-lost-T005" hx-swap="outerMorph" hx-sync="#recovery-lost-T005:queue all" form="recovery-lost-T005-keep-two-photos" hx-confirm="Keep 2 copies of Photos? Copy 2 goes to Family house. 2 full volumes are copied next. That needs 2 blank tapes and about 18 h of the drive. You have 3 blank tapes. With everything else that waits, buy 3 more. Every other volume is copied when it is full.">Keep 2 copies of Photos</button>
+        </form>
       </div>
     </aside>
   </div>

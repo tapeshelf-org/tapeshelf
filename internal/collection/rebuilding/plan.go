@@ -33,7 +33,7 @@ type Plan struct {
 }
 
 // Refused returns why there can be no job for the plan, or nil. The room in the staging folder is
-// for noRoom.
+// for NoRoom.
 func (p *Plan) Refused() error { return p.refused }
 
 // Plan says what a job for a tape would do. An unknown tape is a fault.NotFound.
@@ -141,8 +141,9 @@ func (k *Kind) plan(ctx context.Context, q *gen.Queries, number string) (*Plan, 
 	return p, nil
 }
 
-// noRoom returns why the staging folder cannot take the files, or nil.
-func (p *Plan) noRoom() error {
+// NoRoom returns why the staging folder cannot take the files, or nil. Another job can have files
+// there that are gone before this one begins, which only Describe takes into account.
+func (p *Plan) NoRoom() error {
 	if p.HasRoom {
 		return nil
 	}

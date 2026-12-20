@@ -3,6 +3,7 @@ package recovery
 import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/collections"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
 
@@ -10,8 +11,9 @@ import (
 templ Page(vm PageVM) {
 	@layout.Shell(vm.Shell) {
 		@ui.Header(vm.Header)
-		@vm.Content
-		@ui.ActionError(vm.ID, "")
+		@ui.LazySection(vm.Content) {
+			{ vm.Loading }
+		}
 	}
 }
 
@@ -42,11 +44,27 @@ templ Lost(vm LostVM) {
 					}
 				}
 				if vm.KeepTwo.Title != "" {
-					@notice(vm.KeepTwo)
+					@keepTwo(vm.KeepTwo)
 				}
 			</aside>
 		}
 	</section>
+}
+
+// keepTwo has the question of the pages about tapes, with everything that follows.
+templ keepTwo(vm KeepTwoVM) {
+	@ui.Box(ui.BoxProps{Kind: vm.Kind}) {
+		<h2>{ vm.Title }</h2>
+		<p>{ vm.Text }</p>
+		if vm.Button.Label != "" {
+			@collections.KeepTwo(vm.KeepTwoVM)
+		}
+		for _, l := range vm.Links {
+			<div class="row">
+				@ui.Btn(ui.BtnProps{Label: l.Label, Href: l.Href})
+			</div>
+		}
+	}
 }
 
 templ notice(vm NoticeVM) {
@@ -154,19 +172,26 @@ templ Rebuild(vm RebuildVM) {
 		}
 		if vm.Stop != nil {
 			@notice(*vm.Stop)
-		} else {
+		}
+		@Job(vm.Job)
+		if vm.Stop == nil {
 			@ui.Two(ui.Ratio31) {
 				<div>
 					@ui.Box(ui.BoxProps{}) {
 						@ui.H2(vm.Where, copy.RebuildClosest)
 						@sources(vm.Sources)
-						if vm.Away.Text != "" {
-							@ui.Box(ui.BoxProps{Kind: vm.Away.Kind}) {
-								<p>{ vm.Away.Text }</p>
+						for _, n := range vm.Away {
+							@ui.Box(ui.BoxProps{Kind: n.Kind}) {
+								<p>{ n.Text }</p>
 							}
 						}
 						@newTapeFacts(vm.New)
-						if ui.May(ctx, "POST", vm.RebuildURL) {
+						if vm.Refused != "" {
+							@ui.Box(ui.BoxProps{Kind: ui.BoxWarn}) {
+								<h2>{ copy.RebuildRefused }</h2>
+								<p>{ vm.Refused }</p>
+							}
+						} else if ui.May(ctx, "POST", vm.RebuildURL) {
 							<div class="row">
 								for _, a := range vm.Actions {
 									@ui.ActionBtn(a)
@@ -191,6 +216,18 @@ templ Rebuild(vm RebuildVM) {
 	</section>
 }
 
+// Job is what the job is doing that makes the new tape.
+templ Job(vm JobVM) {
+	<div id={ vm.ID } class="recovery-job" role="status">
+		if vm.State != "" {
+			<p class="row">
+				@ui.Pill(vm.State, vm.Tone)
+				{ vm.Text }
+			</p>
+		}
+	</div>
+}
+
 templ newTapeFacts(vm NewTapeVM) {
 	@ui.H2(copy.RebuildNewTape, "")
 	@ui.KV() {
@@ -208,6 +245,10 @@ templ newTapeFacts(vm NewTapeVM) {
 		if vm.Blank != "" {
 			@ui.KVRow(copy.RebuildBlank) {
 				{ vm.Blank }
+				if vm.Count.Href != "" {
+					<br/>
+					<a class="small" href={ vm.Count.Href }>{ vm.Count.Label }</a>
+				}
 			}
 		}
 		@ui.KVRow(vm.Old) {

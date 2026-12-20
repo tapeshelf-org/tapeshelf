@@ -9,9 +9,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/checking"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
@@ -71,8 +73,11 @@ type Problem struct {
 	// Written is for ProblemWriteError and ProblemVerifyFailed: the bytes that are on the tape
 	// and were read back.
 	Written int64
-	// Check is for ProblemTapeCheck.
-	Check problem.CheckFacts
+	// Check is for ProblemTapeCheck, as the check has found it. CheckNow says the same about this
+	// moment: the NAS and the other tapes can have changed since. It is nil if the problem is
+	// over, or if there are so many files that it would take too long for a list.
+	Check    problem.CheckFacts
+	CheckNow *problem.CheckFacts
 }
 
 // ProblemKind says what has happened.
@@ -232,7 +237,40 @@ func (a *App) toProblem(ctx context.Context, stored problem.Problem) (Problem, e
 			p.CollectionName = c.Name
 		}
 	}
-	return p, p.setFacts(&stored, a.drives)
+	if err := p.setFacts(&stored, a.drives); err != nil {
+		return p, err
+	}
+	if p.Kind == ProblemTapeCheck && p.ResolvedAt == nil && p.Check.Unreadable <= checkNowUpTo {
+		p.CheckNow, err = a.checkNow(ctx, p)
+	}
+	return p, err
+}
+
+// checkNowUpTo is how many unreadable files CheckNow looks for, which takes about 100 ms.
+const checkNowUpTo = 20_000
+
+// checkNow looks where the files are now that a check could not read. It is nil for a tape that
+// the library does not know.
+func (a *App) checkNow(ctx context.Context, p Problem) (*problem.CheckFacts, error) {
+	tapes, err := a.library.Tapes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(tapes, func(t library.Tape) bool { return t.ID == p.Tape })
+	if i < 0 {
+		return nil, nil
+	}
+	places, err := a.library.Places(ctx)
+	if err != nil {
+		return nil, err
+	}
+	unreadable, err := catalog.In(ctx, a.store.Read()).UnreadableNow(tapes[i].Row)
+	if err != nil {
+		return nil, err
+	}
+	now := checking.FactsOf(unreadable, tapes, places)
+	now.Files, now.Description = p.Check.Files, p.Check.Description
+	return &now, nil
 }
 
 // setFacts takes over what the kind has stored.

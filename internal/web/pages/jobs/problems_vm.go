@@ -172,8 +172,11 @@ func newProblem(p app.Problem, now time.Time) ProblemVM {
 	case app.ProblemTapeCheck:
 		vm.Title, vm.Meta = copy.ProblemTapeCheck(p.Tape), copy.ProblemCheck+" · "+cmp.Or(p.Volume, p.CollectionName)
 		vm.Box = ui.BoxBad
-		vm.Text = tapeCheckText(p.Check)
-		// The page shows only the plan as long as nothing can carry it out.
+		if p.CheckNow != nil {
+			vm.Text = tapeCheckText(*p.CheckNow)
+		} else {
+			vm.Text = append([]string{copy.ProblemTapeCheckThen}, tapeCheckText(p.Check)...)
+		}
 		vm.Buttons = append(vm.Buttons, ProblemButtonVM{
 			Link: ui.BtnProps{Label: copy.ProblemRebuild, Href: routes.TapeRebuild(p.Tape), Kind: ui.BtnPrimary}, Needs: routes.TapeRebuild(p.Tape),
 		})

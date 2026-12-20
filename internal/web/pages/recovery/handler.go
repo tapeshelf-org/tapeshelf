@@ -20,11 +20,13 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/collections"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
@@ -32,13 +34,17 @@ import (
 
 // App is what the two pages about one tape need. app.App has all of it.
 type App interface {
+	Tape(ctx context.Context, id string) (library.Tape, error)
 	RecoveryPlan(ctx context.Context, id string) (app.RecoveryPlan, error)
 	OnlyOnTape(ctx context.Context, id string) ([]catalog.NowhereElse, error)
 	UnreadableFiles(ctx context.Context, id string, lost bool, page paging.Request) (paging.Page[app.UnreadableFile], error)
 	MissingFiles(ctx context.Context, id string, page paging.Request) (paging.Page[app.UnreadableFile], error)
 	RebuildTape(ctx context.Context, id string, waitForCopy bool) (*job.Job, error)
-	MarkTape(ctx context.Context, id string, reason library.Condition) (library.Tape, error)
-	FindTape(ctx context.Context, id string) (library.Tape, error)
+	JobRebuilding(ctx context.Context, id string) (*job.Job, error)
+	MarkTape(ctx context.Context, id string, reason library.Condition, version int64) (library.Tape, error)
+	FindTape(ctx context.Context, id string, version int64) (library.Tape, error)
+	SecondCopies(ctx context.Context, collection string) (app.SecondCopies, error)
+	Trips(ctx context.Context) ([]library.Trip, error)
 	Collections(ctx context.Context) ([]collection.Collection, error)
 	Places(ctx context.Context) ([]library.Place, error)
 }
@@ -48,6 +54,7 @@ type App interface {
 const (
 	lostID    = "recovery-lost"
 	rebuildID = "recovery-rebuild"
+	jobID     = "recovery-job" // inside the second one
 )
 
 type Handler struct {
@@ -60,9 +67,13 @@ type Handler struct {
 // New registers the fragments of both pages. now is time.Now, except in tests.
 func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handler {
 	h := &Handler{render: rd, live: live, app: a, now: now}
-	on := []events.Event{events.TapeUpdated{}, events.CollectionUpdated{}, events.QueueChanged{}, events.DriveUpdated{}, events.PlacesChanged{}, events.ScanDone{}}
+	on := []events.Event{
+		events.TapeUpdated{}, events.CollectionUpdated{}, events.QueueChanged{}, events.DriveUpdated{}, events.PlacesChanged{}, events.TripUpdated{},
+		events.BlankTapesChanged{}, events.ScanDone{},
+	}
 	live.AddFor(lostID, access.Read, h.part(func(d data) templ.Component { return Lost(newLost(d, h.now())) }), on...)
-	live.AddFor(rebuildID, access.Read, h.part(func(d data) templ.Component { return Rebuild(newRebuild(d, h.now())) }), append(on, events.BlankTapesChanged{})...)
+	live.AddFor(rebuildID, access.Read, h.part(func(d data) templ.Component { return Rebuild(newRebuild(d, h.now())) }), on...)
+	live.AddFor(jobID, access.Read, h.job, events.JobUpdated{}, events.QueueChanged{})
 	return h
 }
 
@@ -77,11 +88,22 @@ func (h *Handler) part(show func(data) templ.Component) sse.LoadFor {
 	}
 }
 
+func (h *Handler) job(ctx context.Context, id string) (templ.Component, error) {
+	j, err := h.app.JobRebuilding(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return Job(newJob(id, j)), nil
+}
+
 func (h *Handler) load(ctx context.Context, id string) (d data, err error) {
 	if d.plan, err = h.app.RecoveryPlan(ctx, id); err != nil {
 		return d, err
 	}
 	if d.places, err = h.app.Places(ctx); err != nil {
+		return d, err
+	}
+	if d.trips, err = h.app.Trips(ctx); err != nil {
 		return d, err
 	}
 	all, err := h.app.Collections(ctx)
@@ -94,6 +116,13 @@ func (h *Handler) load(ctx context.Context, id string) (d data, err error) {
 		if c.ID == slug {
 			d.collection = c
 		}
+	}
+	if collections.CanKeepTwo(d.collection) {
+		follows, err := h.app.SecondCopies(ctx, slug)
+		if err != nil {
+			return d, err
+		}
+		d.second = &follows
 	}
 	return d, nil
 }
@@ -108,48 +137,69 @@ func (h *Handler) RebuildPage(w http.ResponseWriter, r *http.Request) {
 	h.page(w, r, rebuildID, copy.TapeRebuild)
 }
 
+// page answers at once. What takes long is everything about the files, which the browser loads
+// after it.
 func (h *Handler) page(w http.ResponseWriter, r *http.Request, fragment, title string) {
-	live, id := h.live.Page(r), r.PathValue("id")
-	d, err := h.load(r.Context(), id)
+	live := h.live.Page(r)
+	t, err := h.app.Tape(r.Context(), r.PathValue("id"))
 	if err != nil {
 		live.Fail(w, layout.Tapes, err)
 		return
 	}
-	name := sse.ID(fragment, id)
-	live.Inside(name)
-	var content templ.Component
-	if fragment == lostID {
-		content = Lost(newLost(d, h.now()))
-	} else {
-		content = Rebuild(newRebuild(d, h.now()))
+	vm := PageVM{Header: newHeader(t, fragment), Content: live.Lazy(sse.ID(fragment, t.ID)), Loading: copy.RecoveryLoading(t.ID)}
+	if fragment == rebuildID {
+		live.Inside(sse.ID(jobID, t.ID))
 	}
-	h.render.OK(w, r, Page(PageVM{Shell: live.Shell(title, layout.Tapes), Header: newHeader(d, fragment), ID: name, Content: content}))
+	vm.Shell = live.Shell(title, layout.Tapes)
+	h.render.OK(w, r, Page(vm))
 }
 
 // Mark records what happened to a tape. With "rebuild" in the address it leads to the plan
-// for a new one.
+// for a new one. A page that shows the tape as it was before changes nothing.
 func (h *Handler) Mark(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	_, err := h.app.MarkTape(r.Context(), id, library.Condition(r.FormValue(fieldReason)))
+	_, err := h.app.MarkTape(r.Context(), id, library.Condition(r.FormValue(fieldReason)), version(r))
 	if err == nil && r.URL.Query().Has(routes.AndRebuild) {
 		w.Header().Set("HX-Redirect", routes.TapeRebuild(id))
 		return
 	}
-	h.live.Answer(w, r, sse.ID(lostID, id), err)
+	h.answer(w, r, sse.ID(lostID, id), err)
 }
 
 // Find records that a lost tape has turned up.
 func (h *Handler) Find(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	_, err := h.app.FindTape(r.Context(), id)
-	h.live.Answer(w, r, sse.ID(lostID, id), err)
+	_, err := h.app.FindTape(r.Context(), id, version(r))
+	h.answer(w, r, sse.ID(lostID, id), err)
 }
 
-// Rebuild adds the job that makes a new tape, or that looks for what a rebuilt one lacks.
+// version is 0 if the request has none. One that is no number is never that of a tape.
+func version(r *http.Request) int64 {
+	given := r.FormValue("version")
+	if given == "" {
+		return 0
+	}
+	if n, err := strconv.ParseInt(given, 10, 64); err == nil && n > 0 {
+		return n
+	}
+	return -1
+}
+
+// answer shows the page as it is now if the request came too late for it.
+func (h *Handler) answer(w http.ResponseWriter, r *http.Request, id string, err error) {
+	if err != nil && app.Explain(err).Code == fault.Conflict {
+		h.live.AnswerStale(w, r, id, err)
+		return
+	}
+	h.live.Answer(w, r, id, err)
+}
+
+// Rebuild adds the job that makes a new tape, or that looks for what a rebuilt one lacks. The
+// application refuses it if the tape does not need it any more, or if a job does it already.
 func (h *Handler) Rebuild(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	_, err := h.app.RebuildTape(r.Context(), id, r.FormValue(fieldWait) == "true")
-	h.live.Answer(w, r, sse.ID(rebuildID, id), err)
+	h.answer(w, r, sse.ID(rebuildID, id), err)
 }
 
 // Files answers with the files that only one tape has, as text: one in each line, with its

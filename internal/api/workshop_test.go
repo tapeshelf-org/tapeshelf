@@ -39,6 +39,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/checking"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/recovery"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
@@ -70,6 +71,7 @@ type workshop struct {
 	exporter *summarytest.Exporter
 	data     string // where the recovery keeps what it has read
 	flows    *buffer.Records
+	scanner  *scan.Scanner      // a test that wants a scan runs it
 	staging  int64              // how much the staging folder has free
 	stop     context.CancelFunc // as a signal does
 }
@@ -189,7 +191,8 @@ func openWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, drive ...tape.Ge
 	w.app.UseCatalog(catalog.New(w.store), nil)
 	w.app.UseCollections(collections)
 	w.app.UseSummaries(summaries)
-	w.app.UseScanner(newScanner(log, w.store, w.bus, collections, folders, w.storage))
+	w.scanner = newScanner(log, w.store, w.bus, collections, folders, w.storage)
+	w.app.UseScanner(w.scanner)
 	w.app.UseLibrary(w.library)
 	w.app.UseSettings(current)
 	w.app.UseEjector(ejector)

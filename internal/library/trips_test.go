@@ -451,7 +451,7 @@ func TestAccidentsOnTheWay(t *testing.T) {
 	s.at("T101 home, T102 home, T103 home on 1, T104 home on 1")
 	_, err := s.ArriveTrip(t.Context(), 1, &[]string{"T101"})
 	wantFault(t, err, fault.Conflict, "T101 is marked as lost")
-	_, err = s.Edit(t.Context(), "T101", 1, library.Changes{Place: new("office")})
+	_, err = s.Edit(t.Context(), "T101", s.tape("T101").Version, library.Changes{Place: new("office")})
 	wantFault(t, err, fault.Conflict, "T101 is marked as lost")
 	_, err = s.Arrive(t.Context(), "T102", "office")
 	wantFault(t, err, fault.Conflict, "T102 is destroyed")

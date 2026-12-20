@@ -1498,6 +1498,7 @@ paths:
               type: object
               properties:
                 reason: { type: string, enum: [lost, damaged, destroyed], default: lost }
+                version: { type: integer, format: int64, minimum: 1, description: "The version of the tape on which somebody has decided it. Refused with `conflict` if it is another one by now. Without it, the tape is marked as it is." }
       responses:
         "200":
           description: The tape.
@@ -1516,6 +1517,13 @@ paths:
       description: It counts again and is what it was before. Refused if another tape has taken its place.
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                version: { type: integer, format: int64, minimum: 1, description: "The version of the tape that the user has seen. Refused with `conflict` if it is another one by now." }
       responses:
         "200":
           description: The tape.
@@ -5166,12 +5174,13 @@ components:
 
     RecoveryPlan:
       type: object
-      required: [tape, in_drive, job, scanned_at, files, on_nas, on_tapes, nowhere, other_tapes, nowhere_folders, more_folders, damage, successor, next_tape, rebuild_job]
+      required: [tape, in_drive, job, scanned_at, not_seen, files, on_nas, on_tapes, nowhere, other_tapes, nowhere_folders, more_folders, damage, successor, next_tape, rebuild_job, rebuild_refused]
       properties:
         tape: { $ref: "#/components/schemas/Tape" }
         in_drive: { type: boolean }
         job: { type: [integer, "null"], format: int64, description: The unfinished job that needs the tape. }
         scanned_at: { type: [string, "null"], format: date-time, description: "When the last scan of the NAS ended: `on_nas` is as of then. Null while one runs and before the first." }
+        not_seen: { type: array, items: { type: string }, description: "Folders of the collection that the last scan could not judge. Their files still count in `on_nas`, but nobody knows whether they are there.", examples: [[/storage/photos/2020]] }
         files: { $ref: "#/components/schemas/Amount", description: "On the tape. Each version of a file counts, and so does each part of a file that is larger than a tape." }
         on_nas: { $ref: "#/components/schemas/Amount", description: "The NAS had the same content at the last scan, at whatever path. Whoever copies a file from there compares it with its sha256 again." }
         on_tapes: { $ref: "#/components/schemas/Amount", description: "The NAS does not have them, and another tape that counts does." }
@@ -5194,6 +5203,7 @@ components:
         successor: { type: string, description: "The tape that has taken its place, or is being made for it. Empty if there is none." }
         next_tape: { type: string, description: "The number that a new tape in its place would get now.", examples: [T012] }
         rebuild_job: { type: [integer, "null"], format: int64, description: The unfinished job that rebuilds the volume. }
+        rebuild_refused: { type: string, description: "Why `POST /tapes/{id}/rebuild` would refuse the tape now. Empty if it would not, and while there is a `rebuild_job`, because only one at a time can do it." }
 
     TapeDamage:
       type: object
@@ -5212,10 +5222,11 @@ components:
         other_tapes: { type: array, description: The tapes behind `on_tapes`., items: { $ref: "#/components/schemas/OtherTape" } }
     OtherTape:
       type: object
-      required: [tape, place, files, bytes]
+      required: [tape, place, away, files, bytes]
       properties:
         tape: { type: string, examples: [T101] }
         place: { type: string, examples: [family-house] }
+        away: { type: boolean, description: Somebody has to bring it before a drive can read it. }
         files: { type: integer, format: int64 }
         bytes: { type: integer, format: int64 }
 

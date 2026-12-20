@@ -106,7 +106,7 @@ var first = map[string]bool{"HasAttributeSets": true, "SumBeforeUnreadable": tru
 // rows as there are folders with files that exist nowhere else. SumBeforeUnreadable looks for
 // the first of the files that cannot be read. CountMissingOnTapes counts a file once for each tape.
 // ListTapesBelow keeps each tape once, of a few, and ListMonthsOnTapes sorts months.
-var sorts = map[string]bool{"SumElsewhere": true, "SumUnverifiedByItem": true, "SumBeforeUnreadable": true, "CountMissingOnTapes": true, "ListTapesBelow": true, "ListMonthsOnTapes": true}
+var sorts = map[string]bool{"SumElsewhere": true, "SumUnreadableElsewhere": true, "SumUnverifiedByItem": true, "SumBeforeUnreadable": true, "CountMissingOnTapes": true, "ListTapesBelow": true, "ListMonthsOnTapes": true}
 
 // These are the stand-ins for the benchmark with five million files.
 func TestCatalogQueryPlans(t *testing.T) {
@@ -307,6 +307,8 @@ func TestCatalogQueryPlans(t *testing.T) {
 	// Both look for every file of one tape, on the NAS and on the other tapes.
 	elsewhere := []string{"tape_files_by_position (tape_id=?)", "files_by_content (content_id=?)", "tape_files_by_content (content_id=?)", "tape_files_by_pack (pack_id=?)", "pack_members_by_content (content_id=?)"}
 	want["SumElsewhere"], want["ListNowhereElse"] = elsewhere, elsewhere
+	want["SumUnreadableElsewhere"] = append([]string{"unreadable_files_by_tape (tape_id=?)", "PRIMARY KEY (pack_id=? AND offset=?)"}, elsewhere[1:]...)
+	want["SumOnTape"] = []string{"tape_files_by_position (tape_id=?)", "PRIMARY KEY (pack_id=?)", "PRIMARY KEY (tape_file=? AND offset=?)"}
 	// The summaries. The view is read through the table of its entries.
 	const ofRun = "summary_entries_by_path (collection_id=? AND run=?"
 	onTape := []string{"PRIMARY KEY (file_id=?)", "tape_files_by_content (content_id=?)", "pack_members_by_content (content_id=?)", "tape_files_by_pack (pack_id=?)"}

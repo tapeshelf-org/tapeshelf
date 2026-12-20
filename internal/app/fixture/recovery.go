@@ -10,6 +10,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
@@ -51,7 +52,7 @@ func (a *App) RecoveryPlan(ctx context.Context, id string) (app.RecoveryPlan, er
 	if err != nil {
 		return app.RecoveryPlan{}, err
 	}
-	p := app.RecoveryPlan{ScannedAt: h.scan.FinishedAt, Blank: &h.blank, BlankPlanned: len(h.promised)}
+	p := app.RecoveryPlan{ScannedAt: h.scan.FinishedAt, Blank: &h.blank, BlankPlanned: len(h.promised), New: collection.TapesFor(h.drives).New}
 	p.Recovery = library.Recovery{Tape: t, InDrive: one.InDrive, Job: one.Job, Can: library.CanMark(t.Condition), Next: h.newNumbers(1)[0]}
 	p.Files = catalog.Amount{Files: h.contents[first].files, Bytes: t.Usage.Used()}
 	if p.Files.Files == 0 {
@@ -69,8 +70,11 @@ func (a *App) RecoveryPlan(ctx context.Context, id string) (app.RecoveryPlan, er
 	p.Nowhere = gone
 	if other := h.otherCopy(t); other != nil {
 		p.Copies = []library.Tape{*other}
+		if library.Away(*other, h.places) {
+			p.CopiesAway = []string{other.ID}
+		}
 		if gone.Files > 0 {
-			p.Others = []library.OtherTape{{Tape: *other, Amount: gone}}
+			p.Others = []library.OtherTape{{Tape: *other, Away: library.Away(*other, h.places), Amount: gone}}
 			p.OnTapes, p.Nowhere, p.Folders = gone, catalog.Amount{}, nil
 		}
 	}
@@ -87,6 +91,9 @@ func (a *App) RecoveryPlan(ctx context.Context, id string) (app.RecoveryPlan, er
 	}
 	return p, nil
 }
+
+// JobRebuilding is nil, because no job of the household rebuilds a tape.
+func (a *App) JobRebuilding(context.Context, string) (*job.Job, error) { return nil, nil }
 
 // damage is the example of a tape that failed its check. All files that the NAS does not
 // have are among those that cannot be read.
@@ -130,11 +137,11 @@ func (a *App) OnlyOnTape(ctx context.Context, id string) ([]catalog.NowhereElse,
 }
 
 // MarkTape is refused, as every other action.
-func (a *App) MarkTape(context.Context, string, library.Condition) (library.Tape, error) {
+func (a *App) MarkTape(context.Context, string, library.Condition, int64) (library.Tape, error) {
 	return library.Tape{}, Refused()
 }
 
-func (a *App) FindTape(context.Context, string) (library.Tape, error) {
+func (a *App) FindTape(context.Context, string, int64) (library.Tape, error) {
 	return library.Tape{}, Refused()
 }
 

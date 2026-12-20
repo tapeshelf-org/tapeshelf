@@ -46,13 +46,13 @@ type fake struct {
 	fail error
 }
 
-func (f *fake) MarkTape(_ context.Context, id string, reason library.Condition) (library.Tape, error) {
-	f.did = append(f.did, "mark "+id+" "+string(reason))
+func (f *fake) MarkTape(_ context.Context, id string, reason library.Condition, version int64) (library.Tape, error) {
+	f.did = append(f.did, fmt.Sprintf("mark %s %s, version %d", id, reason, version))
 	return library.Tape{}, f.fail
 }
 
-func (f *fake) FindTape(_ context.Context, id string) (library.Tape, error) {
-	f.did = append(f.did, "find "+id)
+func (f *fake) FindTape(_ context.Context, id string, version int64) (library.Tape, error) {
+	f.did = append(f.did, fmt.Sprintf("find %s, version %d", id, version))
 	return library.Tape{}, f.fail
 }
 
@@ -96,6 +96,7 @@ func TestPages(t *testing.T) {
 	h := handler(&fake{App: fixture.Open(fixture.Everyday)})
 	all := checkPage(t, "page-lost", send(h.LostPage, "GET", routes.TapeLost("T005"), "T005", ""))
 	all += checkPage(t, "page-rebuild", send(h.RebuildPage, "GET", routes.TapeRebuild("T001"), "T001", ""))
+	all += text(t, Lost(newLost(of(t, fixture.Everyday, "T005"), golden.Now))) + text(t, Rebuild(newRebuild(of(t, fixture.Everyday, "T001"), golden.Now)))
 	first := checkPage(t, "page-unreadable", send(h.Unreadable, "GET", routes.TapeUnreadable("T001", false, ""), "T001", ""))
 	all += first
 	for _, s := range fixture.Scenarios {
@@ -233,14 +234,18 @@ func TestActions(t *testing.T) {
 		code            int
 		redirect, has   string
 	}{
-		{"lost", routes.TapeLost("T005"), "reason=lost", func(h *Handler) http.HandlerFunc { return h.Mark }, nil, "mark T005 lost", 200, "", `id="recovery-lost-T005"`},
-		{"and rebuild", routes.TapeLostAndRebuild("T005"), "reason=damaged", func(h *Handler) http.HandlerFunc { return h.Mark }, nil, "mark T005 damaged", 200, "/tapes/T005/rebuild", ""},
+		{"lost", routes.TapeLost("T005"), "reason=lost&version=3", func(h *Handler) http.HandlerFunc { return h.Mark }, nil, "mark T005 lost, version 3", 200, "", `id="recovery-lost-T005"`},
+		{"and rebuild", routes.TapeLostAndRebuild("T005"), "reason=damaged", func(h *Handler) http.HandlerFunc { return h.Mark }, nil, "mark T005 damaged, version 0", 200, "/tapes/T005/rebuild", ""},
 		{
 			"refused", routes.TapeLostAndRebuild("T005"), "reason=lost", func(h *Handler) http.HandlerFunc { return h.Mark },
-			fault.New(fault.Conflict, "T005 is needed by job #58."), "mark T005 lost", 409, "", "T005 is needed by job #58.",
+			fault.New(fault.Conflict, "T005 is needed by job #58."), "mark T005 lost, version 0", 409, "", "T005 is needed by job #58.",
 		},
-		{"found", routes.TapeFound("T005"), "", func(h *Handler) http.HandlerFunc { return h.Find }, nil, "find T005", 200, "", `id="recovery-lost-T005"`},
-		{"not found", routes.TapeFound("T005"), "", func(h *Handler) http.HandlerFunc { return h.Find }, fault.New(fault.Conflict, "T005 still counts."), "find T005", 409, "", "T005 still counts."},
+		{
+			"too late", routes.TapeLost("T005"), "reason=destroyed&version=x", func(h *Handler) http.HandlerFunc { return h.Mark },
+			fault.CheckVersion(3, 2), "mark T005 destroyed, version -1", 409, "", `id="recovery-lost-T005"`,
+		},
+		{"found", routes.TapeFound("T005"), "version=4", func(h *Handler) http.HandlerFunc { return h.Find }, nil, "find T005, version 4", 200, "", `id="recovery-lost-T005"`},
+		{"not found", routes.TapeFound("T005"), "", func(h *Handler) http.HandlerFunc { return h.Find }, fault.New(fault.Conflict, "T005 still counts."), "find T005, version 0", 409, "", "T005 still counts."},
 	}
 	for _, tt := range tests {
 		a := &fake{App: fixture.Open(fixture.Everyday), fail: tt.fail}
@@ -470,8 +475,8 @@ func TestRebuild(t *testing.T) {
 			t.Errorf("%s: the old tape is: %s", tt.name, vm.New.OldNote)
 		}
 	}
-	if vm := newRebuild(of(t, fixture.Everyday, "T001"), golden.Now); !strings.Contains(vm.Away.Text, "the new tape gets 12,894 files. The other 9 files can follow the next time T101") {
-		t.Errorf("without the copy: %s", vm.Away.Text)
+	if vm := newRebuild(of(t, fixture.Everyday, "T001"), golden.Now); !strings.Contains(vm.Away[0].Text, "the new tape gets 12,894 files. The other 9 files can follow the next time T101") {
+		t.Errorf("without the copy: %s", vm.Away[0].Text)
 	}
 }
 
@@ -507,7 +512,7 @@ func TestWhoMayNot(t *testing.T) {
 
 // Every event that can change what a page says brings it again.
 func TestEvents(t *testing.T) {
-	lost, rebuild := sse.ID(lostID, "T005"), sse.ID(rebuildID, "T005")
+	lost, rebuild, working := sse.ID(lostID, "T005"), sse.ID(rebuildID, "T005"), sse.ID(jobID, "T005")
 	wizard := []string{stepsID, tapesID, driveID, finishID}
 	rd, a, bus := render.New(slog.New(slog.DiscardHandler)), fixture.Open(fixture.Everyday), events.New()
 	live := sse.New(rd, a, eventstream.New(bus, a.StillAllowed))
@@ -521,14 +526,16 @@ func TestEvents(t *testing.T) {
 	}{
 		{events.TapeUpdated{Tape: "T101"}, append([]string{lost, rebuild}, wizard...)}, // another tape can have the files
 		{events.DriveUpdated{Drive: "HU1"}, append([]string{lost, rebuild}, wizard...)},
-		{events.JobUpdated{Job: 57}, wizard},
+		{events.JobUpdated{Job: 57}, append([]string{working}, wizard...)},
 		{events.ScanProgress{}, []string{stepsID}},
 		{events.ScanDone{}, []string{lost, rebuild, stepsID, finishID}},
-		{events.QueueChanged{}, []string{lost, rebuild}},
+		{events.QueueChanged{}, []string{lost, rebuild, working}},
 		{events.CollectionUpdated{}, []string{lost, rebuild, stepsID}},
 		{events.PlacesChanged{}, []string{lost, rebuild}},
+		{events.TripUpdated{}, []string{lost, rebuild}},
+		{events.BlankTapesChanged{}, []string{lost, rebuild}},
 	} {
-		r, err := http.NewRequestWithContext(t.Context(), "GET", server.URL+routes.Events(append([]string{lost, rebuild}, wizard...)...), nil)
+		r, err := http.NewRequestWithContext(t.Context(), "GET", server.URL+routes.Events(append([]string{lost, rebuild, working}, wizard...)...), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -548,7 +555,7 @@ func TestEvents(t *testing.T) {
 			message.WriteString(lines.Text())
 		}
 		res.Body.Close()
-		for _, id := range append([]string{lost, rebuild}, wizard...) {
+		for _, id := range append([]string{lost, rebuild, working}, wizard...) {
 			if got, want := strings.Contains(message.String(), `hx-target="#`+id+`"`), slices.Contains(tt.want, id); got != want {
 				t.Errorf("%T brings %s: %t, want %t", tt.event, id, got, want)
 			}

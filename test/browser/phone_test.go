@@ -86,6 +86,7 @@ func TestEveryPageFitsAPhone(t *testing.T) {
 				if err := p.tab.Open(server + screen.URL); err != nil {
 					t.Fatal(err)
 				}
+				p.waitUntil("everything is there", there)
 				for _, width := range []int{390, 320, 1024} { // the tablet has the layout of a desktop
 					if width != 390 {
 						p.resize(width)

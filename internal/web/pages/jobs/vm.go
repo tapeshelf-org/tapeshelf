@@ -308,6 +308,16 @@ func StateOf(j job.Job) (state string, tone ui.Tone) {
 	}
 }
 
+// Doing says what a job that has begun is doing, or what it waits for and what the user has to do.
+// It is "" if the job does not say.
+func Doing(j job.Job) string {
+	if j.State == job.Waiting && !j.Cancelling {
+		_, instruction := waitingFor(j)
+		return instruction
+	}
+	return currentDetail(j)
+}
+
 // CurrentStep returns the step that has begun and is not over, or an empty one.
 func CurrentStep(j job.Job) job.Step {
 	i := slices.IndexFunc(j.Steps, func(s job.Step) bool { return s.State == job.StepRunning })

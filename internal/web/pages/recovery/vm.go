@@ -6,8 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/a-h/templ"
-
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
@@ -23,8 +21,8 @@ import (
 type PageVM struct {
 	Shell   layout.ShellVM
 	Header  ui.HeaderProps
-	ID      string // of Content, the only fragment
-	Content templ.Component
+	Content ui.LazyProps // Lost or Rebuild
+	Loading string       // until it is there
 }
 
 // NoticeVM is a box that says what is so.
@@ -51,6 +49,21 @@ type data struct {
 	plan       app.RecoveryPlan
 	collection collection.Collection
 	places     []library.Place
+	trips      []library.Trip
+	second     *app.SecondCopies // what follows if the collection keeps two copies; nil if it does not have the choice
+}
+
+// snapshots says whether the tape has snapshots, which nothing can rebuild yet.
+func (d data) snapshots() bool { return d.collection.Kind == collection.Snapshot }
+
+// goesTo returns the name of the place to which somebody has packed a tape, or "".
+func (d data) goesTo(t library.Tape) string {
+	for _, trip := range d.trips {
+		if t.Trip != 0 && trip.ID == t.Trip {
+			return d.place(trip.To).Name
+		}
+	}
+	return ""
 }
 
 func (d data) place(id string) library.Place {
@@ -75,8 +88,27 @@ func (d data) copyAt(t library.Tape) string {
 	if t.Collection == d.plan.Tape.Collection && t.Volume == d.plan.Tape.Volume {
 		number = copy.TapesCopyNumber(strconv.Itoa(t.Copy))
 	}
-	return copy.RecoveryCopyAt(t.ID, number, d.place(t.Place).Name)
+	if to := d.goesTo(t); to != "" {
+		return copy.RecoveryCopyAt(t.ID, number, to, true)
+	}
+	return copy.RecoveryCopyAt(t.ID, number, d.place(t.Place).Name, false)
 }
+
+// onNAS says what is known about the files on the NAS.
+func (d data) onNAS(now time.Time) string {
+	return join2(copy.RecoveryOnNAS(d.plan.Tape.ID, seen(d.plan, now)), d.notSeen())
+}
+
+// notSeen is empty if the last scan has seen all folders of the collection.
+func (d data) notSeen() string {
+	if d.plan.OnNAS.Files == 0 || len(d.plan.NotSeen) == 0 {
+		return ""
+	}
+	return copy.RecoveryNotSeen(d.plan.NotSeen[0], len(d.plan.NotSeen)-1)
+}
+
+// join2 puts two sentences after each other. The second one can be empty.
+func join2(a, b string) string { return strings.TrimSpace(a + " " + b) }
 
 func files(n int64) string { return format.CountOf(n, "file", "files") }
 

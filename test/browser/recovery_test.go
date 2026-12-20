@@ -30,6 +30,9 @@ import (
 // safeNow is what the boxes above the two columns of a page about a tape say.
 const safeNow = `[...document.querySelectorAll("section > .box h2")].map(e => e.textContent).join(" | ")`
 
+// there is true when the page has looked for every file of the tape.
+const there = `!document.querySelector(".lazy")`
+
 // TestLostAndFound marks a tape of the real application as lost and finds it again. The
 // page of the other tape, in a second tab, says each time what is only there.
 func TestLostAndFound(t *testing.T) {
@@ -65,11 +68,14 @@ func TestLostAndFound(t *testing.T) {
 	site := serve(t, behindGate(t, s.pages))
 	other := open(t, site+routes.TapeLost("T002"))
 	p := open(t, site+routes.TapeLost("T001"))
-	const safe, alone = "Without T002, you still have everything that is on it: 40 files.", "3 of the 40 files on T002 exist nowhere else."
+	other.waitUntil("it has looked for the files", there)
+	p.waitUntil("it has looked for the files", there)
+	// Nothing has scanned the NAS here, so the page does not promise anything.
+	const safe, alone = "As far as tapeshelf knows, everything on T002 also exists somewhere else: 40 files.", "3 of the 40 files on T002 exist nowhere else."
 	if got := value[string](other, safeNow); got != safe {
 		t.Errorf("at first, the page of T002 says %q", got)
 	}
-	if got := value[string](p, `[...document.querySelectorAll("#recovery-lost-T001 button")].filter(b => b.checkVisibility()).map(b => b.textContent.trim()).join()`); got != "Mark lost and rebuild,Only mark as lost" {
+	if got := value[string](p, `[...document.querySelectorAll("#recovery-lost-T001 button")].filter(b => b.checkVisibility()).map(b => b.textContent.trim()).join()`); got != "Mark lost and rebuild,Only mark as lost,Keep 2 copies of All" {
 		t.Errorf("the buttons are %q", got)
 	}
 	p.click(".recovery-for-lost .btn:not(.btn--primary)")
@@ -87,7 +93,7 @@ func TestLostAndFound(t *testing.T) {
 
 	// The other button marks the tape too, and leads to the plan for a new one.
 	p.click(".recovery-for-lost .btn--primary")
-	p.waitUntil("the plan for a new tape is there", `location.pathname === "`+routes.TapeRebuild("T001")+`" && !!document.querySelector("#recovery-rebuild-T001")`)
+	p.waitUntil("the plan for a new tape is there", `location.pathname === "`+routes.TapeRebuild("T001")+`" && !!document.querySelector("#recovery-rebuild-T001:not(.lazy)")`)
 	is(library.Lost)
 }
 
@@ -159,42 +165,11 @@ func TestTheWholeRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	source := func(context.Context) ([]tape.Drive, error) { return []tape.Drive{drive}, nil }
-	folder := func(name string) string {
-		text, err := json.Marshal(filepath.Join(root, name))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(text)
-	}
 	if !t.Run("write the tape", func(t *testing.T) { // the instance that is lost ends with it
 		p := open(t, program(t, root, source, nil)+routes.Setup())
 		p.waitUntil("the tape is in the drive", shows("#setup-drive-checks", "HU1"))
-		p.run(`(async () => {
-			const api = async (path, body) => {
-				const answer = await fetch("/api/v1" + path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
-				if (!answer.ok) throw new Error(path + ": " + await answer.text());
-			};
-			await api("/setup/complete", {start_first_tape: false});
-			await api("/collections", {name: "Docs", kind: "snapshot", folders: [{path: ` + folder("docs") + `}]});
-			await api("/collections", {name: "Films", kind: "archive", folders: [{path: ` + folder("films") + `}]});
-			const stream = new EventSource("/api/v1/events");
-			await new Promise((done) => stream.addEventListener("open", done, {once: true}));
-			const event = (name, enough) => new Promise((done) => stream.addEventListener(name, (e) => enough(JSON.parse(e.data)) && done()));
-			for (;;) {
-				const ended = event("scan.done", () => true);
-				const scan = await (await fetch("/api/v1/scan")).json();
-				const all = await Promise.all(["films", "docs"].map(async (id) => (await fetch("/api/v1/collections/" + id)).json()));
-				if (scan.state === "idle") {
-					if (scan.result === "complete" && all.every((c) => c.stats.waiting_bytes > 0)) break;
-					await api("/scan", {});
-				}
-				await ended;
-			}
-			const written = event("job.updated", (job) => job.state === "done");
-			await api("/jobs", {kind: "write", collection: "films", force: true});
-			await written;
-			stream.close();
-		})()`)
+		p.writeFirstTape(object{"name": "Docs", "kind": "snapshot", "folders": []object{{"path": filepath.Join(root, "docs")}}},
+			object{"name": "Films", "kind": "archive", "folders": []object{{"path": filepath.Join(root, "films")}}})
 	}) {
 		return
 	}
@@ -257,4 +232,115 @@ func TestTheWholeRecovery(t *testing.T) {
 	}
 	p.run(`location.href = "` + routes.Recovery() + `"`)
 	p.waitUntil("nothing is left to recover", at(routes.Recovery(), "h1")+` && document.body.innerText.includes("There is nothing to recover")`)
+}
+
+type object = map[string]any
+
+// writeFirstTape ends the setup, adds collections and archives the last one of them. Nothing else
+// is started. A tape has to be in the drive.
+func (p *page) writeFirstTape(collections ...object) {
+	p.t.Helper()
+	all, err := json.Marshal(collections)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	p.run(`(async () => {
+		const api = async (path, body) => {
+			const answer = await fetch("/api/v1" + path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+			if (!answer.ok) throw new Error(path + ": " + await answer.text());
+			return answer.json();
+		};
+		await api("/setup/complete", {start_first_tape: false});
+		const ids = [];
+		for (const one of ` + string(all) + `) ids.push((await api("/collections", one)).id);
+		const stream = new EventSource("/api/v1/events");
+		await new Promise((done) => stream.addEventListener("open", done, {once: true}));
+		const event = (name, enough) => new Promise((done) => stream.addEventListener(name, (e) => enough(JSON.parse(e.data)) && done()));
+		for (;;) {
+			const ended = event("scan.done", () => true);
+			const scan = await (await fetch("/api/v1/scan")).json();
+			const all = await Promise.all(ids.map(async (id) => (await fetch("/api/v1/collections/" + id)).json()));
+			if (scan.state === "idle") {
+				if (scan.result === "complete" && all.every((c) => c.stats.waiting_bytes > 0)) break;
+				await api("/scan", {});
+			}
+			await ended;
+		}
+		const written = event("job.updated", (job) => job.state === "done");
+		await api("/jobs", {kind: "write", collection: ids.at(-1), force: true});
+		await written;
+		stream.close();
+	})()`)
+}
+
+// TestLoseATapeAndRebuildIt is the whole way with the keyboard, on a phone: a tape is lost, one of
+// its files is only there, and a new tape takes its place.
+func TestLoseATapeAndRebuildIt(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	for _, name := range []string{"One", "Two", "Three"} {
+		path := filepath.Join(root, "films", name, "film.mkv")
+		if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o755), os.WriteFile(path, []byte("the content of "+name), 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	shelf, err := fake.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	drive, err := shelf.AddDrive(fake.DriveOptions{Serial: "HU1", Generation: 5, Speed: fake.Instant})
+	if err != nil {
+		t.Fatal(err)
+	}
+	insert := func() {
+		t.Helper()
+		blank, err := shelf.AddTape(fake.TapeOptions{Generation: 5, Capacity: 20_000_000})
+		if err := errors.Join(err, drive.Insert(blank)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert()
+	p := openSized(t, program(t, root, func(context.Context) ([]tape.Drive, error) { return []tape.Drive{drive}, nil }, nil)+routes.Setup(), 390, 844)
+	p.waitUntil("the tape is in the drive", shows("#setup-drive-checks", "HU1"))
+	p.writeFirstTape(object{"name": "Films", "kind": "archive", "folders": []object{{"path": filepath.Join(root, "films")}}})
+	if err := errors.Join(drive.Eject(), drive.TakeOut(), os.Remove(filepath.Join(root, "films", "Two", "film.mkv"))); err != nil {
+		t.Fatal(err)
+	}
+
+	p.run(`location.href = "` + routes.TapeLost("T001") + `"`)
+	p.waitUntil("the tape is not in the drive any more", at(routes.TapeLost("T001"), `[value="lost"]`)+` && `+there)
+	// The page notices by itself that the NAS has a file less. What somebody has chosen stays.
+	p.run(`document.querySelector('[value="damaged"]').focus()`)
+	p.press(" ")
+	p.run(`fetch("/api/v1/scan", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"})`)
+	p.waitUntil("one file is only there", safeNow+` === "1 of the 3 files on T001 exists nowhere else."`)
+	if got := value[string](p, `document.activeElement.value + " " + document.querySelector("[name=reason]:checked").value`); got != "damaged damaged" {
+		t.Errorf("after the update, the focus and the choice are on %q", got)
+	}
+	p.run(`document.querySelector('[value="lost"]').focus()`)
+	p.press(" ")
+	p.resize(390)
+	if wide := value[string](p, tooWide); wide != "" {
+		t.Errorf("the page is too wide: %s", wide)
+	}
+	const both = `.recovery-for-lost .btn--primary`
+	p.waitUntil("the button is free", `!document.querySelector("`+both+`").ariaDisabled`)
+	p.run(`document.querySelector("` + both + `").focus()`)
+	p.press(kb.Enter)
+
+	const now = `button[id*="/rebuild:false"]`
+	p.waitUntil("the plan is there", at(routes.TapeRebuild("T001"), now)+` && !document.querySelector('`+now+`').ariaDisabled`)
+	for _, want := range []string{"T001 is marked as lost", "Where the 3 files come from", "Nobody has counted yours", "T002"} {
+		if !value[bool](p, shows("main", want)) {
+			t.Errorf("the plan does not say %q:\n%s", want, value[string](p, `document.querySelector("main").innerText`))
+		}
+	}
+	p.run(`document.querySelector('` + now + `').focus()`)
+	p.press(kb.Enter)
+	p.waitUntil("the job waits for a tape", shows("#recovery-job-T001", "Waiting for a tape")+` && !document.querySelector('`+now+`')`)
+	insert()
+	p.waitUntil("the new tape is in the place of the old one", shows("#recovery-rebuild-T001", "T002 is in its place")+` && !document.querySelector("#recovery-job-T001 .pill")`)
+	if got := value[string](p, `fetch("/api/v1/tapes/T002").then(r => r.json()).then(t => t.state + " " + t.missing_files)`); got != "full 1" {
+		t.Errorf("the new tape is %q", got)
+	}
 }

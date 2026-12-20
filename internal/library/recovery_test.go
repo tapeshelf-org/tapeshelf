@@ -240,6 +240,7 @@ func TestFoundIsAsBefore(t *testing.T) {
 	look := func() []any {
 		r, err := s.Recovery(t.Context(), "T001")
 		s.must(err)
+		r.Tape.Version = 0 // which is another one after each change
 		files, err := s.catalog.ToCheck(t.Context(), r.Tape.Row, catalog.Recorded{}, 10)
 		s.must(err)
 		totals, err := s.catalog.Statistics(t.Context(), s.ps5)
@@ -255,4 +256,72 @@ func TestFoundIsAsBefore(t *testing.T) {
 	if after := look(); !reflect.DeepEqual(after, before) {
 		t.Errorf("before: %+v\nafter: %+v", before, after)
 	}
+}
+
+// Somebody looks at a page on which the tape is something else than it is now.
+func TestMarkAnOldVersion(t *testing.T) {
+	t.Parallel()
+	s := newShelf(t)
+	s.write(ps5(0, 1))
+	seen := s.tape("T001").Version
+	s.mark("T001", library.Lost)
+	s.mark("T001", library.OK)
+	_, err := s.MarkAs(t.Context(), "T001", library.Destroyed, seen)
+	wantFault(t, err, fault.Conflict, "This was changed in the meantime")
+	now := s.tape("T001")
+	if now.Condition != library.OK || now.Version != seen+2 {
+		t.Errorf("the tape is %+v", now)
+	}
+	marked, err := s.MarkAs(t.Context(), "T001", library.Destroyed, now.Version)
+	if err != nil || marked.Condition != library.Destroyed || marked.Version != now.Version+1 {
+		t.Errorf("the tape is %+v, %v", marked, err)
+	}
+}
+
+// Of several tapes with the same files, the closest one is named, because the job takes that one.
+func TestWhichTapesAreAway(t *testing.T) {
+	t.Parallel()
+	s := newShelfWithPlaces(t)
+	s.write(ps5(0, 1))
+	s.onTape("T001", "games/a")
+	for copy := 2; copy <= 3; copy++ {
+		s.entry(s.tape(s.write(ps5(1, copy))).Row, catalog.Written{CopyOf: 1})
+	}
+	s.do(func(tx *library.Tx) (err error) {
+		for _, id := range []string{"T001", "T101", "T201"} {
+			err = errors.Join(err, tx.Written(id, empty), tx.Fill(id))
+		}
+		return err
+	})
+	scan, err := s.catalog.StartScan(t.Context(), time.Now())
+	s.must(err)
+	_, err = s.catalog.RecordScan(t.Context(), catalog.Batch{Scan: scan, Collection: s.ps5, Gone: []int64{1}})
+	s.must(err)
+	move := func(id, place string) {
+		_, err := s.Edit(t.Context(), id, s.tape(id).Version, library.Changes{Place: &place})
+		s.must(err)
+	}
+	var in []string
+	s.WatchDrives(func() []string { return in })
+	want := func(when, want string) {
+		t.Helper()
+		r, err := s.Recovery(t.Context(), "T001")
+		s.must(err)
+		got := ""
+		for _, o := range r.Others {
+			got += fmt.Sprintf("%s:%d away %t", o.Tape.ID, o.Files, o.Away)
+		}
+		s.want(when, got, want)
+	}
+	want("both are at home", "T101:1 away false")
+	move("T101", "family-house")
+	want("T101 is away", "T201:1 away false")
+	s.do(func(tx *library.Tx) error { return tx.Suspect("T201") })
+	want("and T201 is suspect", "T101:1 away true")
+	in = []string{s.tape("T101").UUID}
+	want("T101 is in the drive", "T101:1 away false")
+	in = nil
+	move("T101", "home")
+	s.pack(1, "T101")
+	want("T101 is on the way", "T101:1 away true")
 }

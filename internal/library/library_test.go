@@ -551,6 +551,7 @@ func TestAFoundTapeIsWhatItWas(t *testing.T) {
 		}
 	}
 	s.do(func(t *library.Tx) error { return t.Find("T001") })
+	before.Version += 2
 	if after := s.tape("T001"); !reflect.DeepEqual(after, before) || s.archived() != 5 {
 		t.Errorf("the found tape is\n%+v, want\n%+v", after, before)
 	}

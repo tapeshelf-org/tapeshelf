@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +15,8 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
@@ -38,12 +41,13 @@ func TestRecoveryPlan(t *testing.T) {
 		const url = tapesURL + "/T001"
 		plan := func(changed ...string) string {
 			tape := w.call("GET", url, "").Body.String()
-			return strings.NewReplacer(append(changed, "$", w.storage, "TAPE", tape)...).Replace(`{"tape":TAPE,"in_drive":false,"job":null,"scanned_at":null,` +
+			return strings.NewReplacer(append(changed, "$", w.storage, "TAPE", tape)...).Replace(`{"tape":TAPE,"in_drive":false,"job":null,"scanned_at":null,"not_seen":[],` +
 				`"files":{"files":3,"bytes":6},"on_nas":{"files":1,"bytes":1},"on_tapes":{"files":1,"bytes":2},"nowhere":{"files":1,"bytes":3},` +
-				`"other_tapes":[{"tape":"T101","place":"home","files":1,"bytes":2}],"nowhere_folders":[{"path":"$/games","files":1,"bytes":3}],"more_folders":0,"damage":null,` +
-				`"successor":"","next_tape":"T002","rebuild_job":null}`)
+				`"other_tapes":[{"tape":"T101","place":"home","away":false,"files":1,"bytes":2}],"nowhere_folders":[{"path":"$/games","files":1,"bytes":3}],"more_folders":0,"damage":null,` +
+				`"successor":"","next_tape":"T002","rebuild_job":null,"rebuild_refused":"REFUSED"}`)
 		}
-		w.want(200, plan(), "GET", url+"/recovery-plan", "")
+		const fine = "T001 counts, and nothing is missing on it, so there is nothing to rebuild. Check it if you do not trust it."
+		w.want(200, plan("REFUSED", fine), "GET", url+"/recovery-plan", "")
 
 		stream := w.listen(fmt.Sprint(w.bus.LastID()))
 		defer stream.close()
@@ -61,9 +65,18 @@ func TestRecoveryPlan(t *testing.T) {
 		if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"state":"lost"`) {
 			t.Errorf("lost: %d %s", rec.Code, rec.Body)
 		}
-		w.want(200, plan(`"on_tapes":{"files":1,"bytes":2},"nowhere":{"files":1,"bytes":3}`, `"on_tapes":{"files":0,"bytes":0},"nowhere":{"files":2,"bytes":5}`,
-			`[{"tape":"T101","place":"home","files":1,"bytes":2}]`, `[]`, `games","files":1,"bytes":3`, `games","files":2,"bytes":5`), "GET", url+"/recovery-plan", "")
-		rec = w.call("POST", tapesURL+"/T101/found", "")
+		w.staging = 1e15
+		w.want(200, plan("REFUSED", "", `"on_tapes":{"files":1,"bytes":2},"nowhere":{"files":1,"bytes":3}`, `"on_tapes":{"files":0,"bytes":0},"nowhere":{"files":2,"bytes":5}`,
+			`[{"tape":"T101","place":"home","away":false,"files":1,"bytes":2}]`, `[]`, `games","files":1,"bytes":3`, `games","files":2,"bytes":5`), "GET", url+"/recovery-plan", "")
+		// Somebody has looked at a tape that counted.
+		for _, what := range []string{"/lost", "/found"} {
+			rec = w.call("POST", tapesURL+"/T101"+what, `{"version":1}`)
+			if rec.Code != 409 || !strings.Contains(rec.Body.String(), `"version":2`) {
+				t.Errorf("an old version for %s: %d %s", what, rec.Code, rec.Body)
+			}
+		}
+		w.wantError(400, "bad_request", "POST", tapesURL+"/T101/found", `{"version":"2"}`)
+		rec = w.call("POST", tapesURL+"/T101/found", `{"version":2}`)
 		if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"state":"open"`) {
 			t.Errorf("found: %d %s", rec.Code, rec.Body)
 		}
@@ -124,7 +137,7 @@ func TestDamageInARecoveryPlan(t *testing.T) {
 		got, err := json.Marshal(plan.Damage)
 		want := `{"read_at":"` + began.UTC().Format(time.RFC3339) + `","percent":6,"readable":{"files":1,"bytes":1},"unreadable":{"files":3,"bytes":9},"not_read":{"files":1,"bytes":5},` +
 			`"on_nas":{"files":1,"bytes":2},"on_tapes":{"files":1,"bytes":3},"only_here":{"files":1,"bytes":5},"nowhere":{"files":1,"bytes":4},` +
-			`"other_tapes":[{"tape":"T101","place":"home","files":1,"bytes":3}]}`
+			`"other_tapes":[{"tape":"T101","place":"home","away":false,"files":1,"bytes":3}]}`
 		if err != nil || string(got) != want {
 			t.Errorf("the damage is %s, %v\nwant %s", got, err, want)
 		}
@@ -138,4 +151,88 @@ func TestAPlanWithManyFolders(t *testing.T) {
 	if got := toRecoveryPlan(p); len(got.Folders) != maxRecoveryFolders || got.MoreFolders != 7 {
 		t.Errorf("%d folders and %d more", len(got.Folders), got.MoreFolders)
 	}
+}
+
+// What a check has found stays, and where the files are changes with the NAS and the other tapes.
+// The card of the problem and the plan both say how it is now.
+func TestWhatSpeaksAgainstThePlan(t *testing.T) {
+	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
+		s := &seed{workshop: w, catalog: catalog.New(w.store), files: map[string]int64{}}
+		w.call("POST", "/api/v1/collections", fmt.Sprintf(`{"name":"PS5","kind":"archive","folders":[{"path":%q}]}`, w.storage+"/games"))
+		names := []string{"games/a=a", "games/b=bb", "games/c=ccc"}
+		s.scan(map[int64][]string{1: names}, nil)
+		s.write(w.addTape(1, library.Target{Collection: "ps5", Copy: 1}, tape.VolumeInfo{UUID: "u1"}), true, names...)
+		s.write(w.addTape(2, library.Target{Collection: "ps5", Volume: 1, Copy: 2}, tape.VolumeInfo{UUID: "u2"}), true, "games/b=bb")
+		s.scan(nil, map[int64][]string{1: {"games/b"}})
+		w.must(w.store.WriteTx(t.Context(), func(q *gen.Queries) error {
+			files, err := q.ListToCheck(t.Context(), gen.ListToCheckParams{Tape: 1, Count: 10})
+			for _, f := range files {
+				err = errors.Join(err, catalog.In(t.Context(), q).Checked(f.TapeFile.ID, []int64{0}, true))
+			}
+			_, opened := problem.Open(t.Context(), q, 0, problem.New{
+				Kind: problem.TapeCheck, Tape: "T001", Message: "It went wrong.", Facts: problem.CheckFacts{Files: 3, Unreadable: 3, OnNAS: 3, Description: true},
+			}, time.Now())
+			return errors.Join(err, opened)
+		}))
+		w.change(func(t *library.Tx) error { return t.CheckFailed("T001") })
+
+		card := func(when string, want *problem.CheckFacts) {
+			t.Helper()
+			all, err := w.app.Problems(t.Context())
+			w.must(err)
+			for _, p := range all.All {
+				if p.Kind != app.ProblemTapeCheck {
+					continue
+				}
+				if want == nil || p.CheckNow == nil || *p.CheckNow != *want || p.Check.OnNAS != 3 {
+					t.Errorf("%s: the card has %+v, want %+v", when, p.CheckNow, want)
+				}
+				return
+			}
+			if want != nil {
+				t.Errorf("%s: there is no card", when)
+			}
+		}
+		facts := problem.CheckFacts{Files: 3, Unreadable: 3, OnNAS: 2, OnTapes: 1, CopyPlace: "Home", Description: true}
+		card("after the check", &facts)
+		if r, err := w.app.RecoveryPlan(t.Context(), "T001"); err != nil || len(r.NotSeen) > 0 || len(r.CannotRead) > 0 {
+			t.Errorf("nothing speaks against %+v, %v", r, err)
+		}
+
+		// The other tape is lost. Then the folder has no files at the next scan, which can be a disk
+		// that is not mounted.
+		w.call("POST", tapesURL+"/T101/lost", "")
+		facts.OnTapes, facts.Lost, facts.CopyPlace = 0, 1, ""
+		card("without the other tape", &facts)
+		w.call("POST", tapesURL+"/T101/found", "")
+		ctx, stop := context.WithCancel(t.Context())
+		ended := make(chan struct{})
+		go func() { defer close(ended); w.scanner.Run(ctx) }()
+		defer func() { stop(); <-ended }()
+		changes := w.bus.Subscribe()
+		defer changes.Close()
+		if s := w.scanStatus(changes, "POST", scanURL, "", 202); s.Result == nil || *s.Result != scan.Incomplete {
+			t.Errorf("the scan is %+v", s)
+		}
+		r, err := w.app.RecoveryPlan(t.Context(), "T001")
+		if err != nil || fmt.Sprint(r.NotSeen) != "["+w.storage+"/games]" || r.OnNAS.Files != 2 || r.Refused != "" && !strings.Contains(r.Refused, "staging") {
+			t.Errorf("after the scan, the folders %q were not seen, and %+v, %q, %v", r.NotSeen, r.OnNAS, r.Refused, err)
+		}
+
+		w.call("POST", tapesURL+"/T001/lost", `{"reason":"destroyed"}`)
+		card("after somebody has thrown it away", nil)
+	})
+
+	// Nobody is asked for a tape that the drive cannot read.
+	withDrive(t, 9, func(t *testing.T, w *workshop) {
+		s := &seed{workshop: w, catalog: catalog.New(w.store), files: map[string]int64{}}
+		w.call("POST", "/api/v1/collections", fmt.Sprintf(`{"name":"PS5","kind":"archive","folders":[{"path":%q}]}`, w.storage+"/games"))
+		s.scan(map[int64][]string{1: {"games/a=a"}}, nil)
+		s.write(w.addTape(1, library.Target{Collection: "ps5", Copy: 1}, tape.VolumeInfo{UUID: "u1"}), true, "games/a=a")
+		s.write(w.addTape(2, library.Target{Collection: "ps5", Volume: 1, Copy: 2}, tape.VolumeInfo{UUID: "u2"}), true, "games/a=a")
+		s.scan(nil, map[int64][]string{1: {"games/a"}})
+		if r, err := w.app.RecoveryPlan(t.Context(), "T001"); err != nil || fmt.Sprint(r.CannotRead) != "[T101]" || r.New != 9 {
+			t.Errorf("an LTO-9 drive cannot read %q, and writes LTO-%d, %v", r.CannotRead, r.New, err)
+		}
+	})
 }

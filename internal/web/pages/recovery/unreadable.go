@@ -96,7 +96,7 @@ func newUnreadableRows(files []app.UnreadableFile, now time.Time) (rows []Unread
 			row.Where = append(row.Where, copy.RecoveryNAS)
 		}
 		for _, t := range f.Tapes {
-			where := copy.RecoveryCopyAt(t.Tape, "", t.Place)
+			where := copy.RecoveryCopyAt(t.Tape, "", t.Place, false)
 			if t.Verified != nil {
 				where = copy.UnreadableRead(where, format.Date(*t.Verified, now))
 			}

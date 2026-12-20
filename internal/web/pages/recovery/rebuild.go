@@ -1,9 +1,11 @@
 package recovery
 
 import (
+	"slices"
 	"strconv"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
@@ -21,9 +23,11 @@ type RebuildVM struct {
 	ID      string
 	Now     *NoticeVM // what has happened to the tape
 	Stop    *NoticeVM
+	Job     JobVM
 	Where   string
 	Sources []SourceVM
-	Away    NoticeVM // without a text if every source is there
+	Away    []NoticeVM // about the other tapes
+	Refused string     // why there is no button, or ""
 	New     NewTapeVM
 	// RebuildURL is to find out whether the caller may do it.
 	RebuildURL string
@@ -36,12 +40,37 @@ type RebuildVM struct {
 type NewTapeVM struct {
 	Label, Number, NumberNote string
 	Time, Blank               string
+	Count                     ui.Link // if nobody has counted the blank tapes
 	Old, OldNote              string
+}
+
+// JobVM is what the job that rebuilds the volume is doing. It is a fragment of its own, because a
+// job changes often and to look for every file takes seconds. Without a job it is empty.
+type JobVM struct {
+	ID          string
+	State, Text string
+	Tone        ui.Tone
+}
+
+func newJob(tape string, j *job.Job) JobVM {
+	vm := JobVM{ID: sse.ID(jobID, tape)}
+	switch {
+	case j == nil:
+	case j.State == job.Queued:
+		vm.State, vm.Tone = copy.RebuildQueued, ui.Muted
+	default:
+		vm.State, vm.Tone = jobs.StateOf(*j)
+		vm.Text = jobs.Doing(*j)
+	}
+	return vm
 }
 
 func newRebuild(d data, now time.Time) RebuildVM {
 	p, t := d.plan, d.plan.Tape
-	vm := RebuildVM{ID: sse.ID(rebuildID, t.ID), Now: newNow(d), RebuildURL: routes.TapeRebuild(t.ID)}
+	vm := RebuildVM{ID: sse.ID(rebuildID, t.ID), Now: newNow(d), RebuildURL: routes.TapeRebuild(t.ID), Job: newJob(t.ID, p.Rebuild)}
+	if t.Condition == library.OK {
+		vm.Now = nil // Stop says it
+	}
 	if vm.Now != nil {
 		vm.Now.Actions, vm.Now.Links = nil, []ui.Link{{Label: copy.RebuildAboutLoss, Href: routes.TapeLost(t.ID)}}
 	}
@@ -58,6 +87,9 @@ func newRebuild(d data, now time.Time) RebuildVM {
 	vm.Sources = newRebuildSources(d, now)
 	vm.New = newTape(d)
 	vm.Away, vm.Actions, vm.Trips = newActions(d)
+	if p.Refused != "" {
+		vm.Away, vm.Actions, vm.Trips, vm.Refused = nil, nil, ui.Link{}, p.Refused
+	}
 	vm.Aside = newAside(d, now)
 	return vm
 }
@@ -100,7 +132,7 @@ func newFailed(d data) *NoticeVM {
 	for _, c := range p.Copies {
 		number, at := copy.TapesCopyNumber(strconv.Itoa(c.Copy)), d.place(c.Place)
 		n.Text += " " + copy.RebuildCopyIs(number, c.ID, at.Name)
-		if !at.HasDrive {
+		if slices.Contains(p.CopiesAway, c.ID) {
 			n.Pill = copy.RebuildCopyAway(number)
 		}
 	}
@@ -113,14 +145,15 @@ func newStop(d data) *NoticeVM {
 	tape := ui.Link{Label: copy.RecoveryShowTape, Href: show(t.ID)}
 	switch {
 	case p.Rebuild != nil:
-		pill, tone := copy.RebuildQueued, ui.Muted
-		if p.Rebuild.State != job.Queued {
-			pill, tone = jobs.StateOf(*p.Rebuild)
+		n := &NoticeVM{Kind: ui.BoxInfo, Title: copy.RebuildUnderWay(number(p.Rebuild.ID)), Links: []ui.Link{{Label: copy.RecoverySeeJob, Href: routes.Jobs()}}}
+		if p.Successor != "" {
+			n.Text = copy.RebuildMakes(p.Successor)
 		}
-		return &NoticeVM{
-			Kind: ui.BoxInfo, Title: copy.RebuildUnderWay(number(p.Rebuild.ID)), Text: copy.RebuildUnderWayNote, Pill: pill, Tone: tone,
-			Links: []ui.Link{{Label: copy.RecoverySeeJob, Href: routes.Jobs()}},
+		n.Text = join2(n.Text, copy.RebuildUnderWayNote)
+		if t.Condition == library.OK && !t.Suspect && t.Missing == 0 {
+			n.Text = join2(n.Text, copy.RebuildFound(t.ID))
 		}
+		return n
 	case p.Successor != "":
 		n := &NoticeVM{
 			Kind: ui.BoxInfo, Title: copy.RebuildHasSuccessor(p.Successor), Text: copy.RebuildHasSuccessorNote,
@@ -130,6 +163,20 @@ func newStop(d data) *NoticeVM {
 			n.Text = copy.RebuildReplacedNote
 		}
 		return n
+	case d.snapshots() && p.Files.Files > 0 && (t.Condition != library.OK || t.Suspect):
+		n := &NoticeVM{
+			Kind: ui.BoxWarn, Title: copy.RebuildSnapshots, Text: copy.RecoverySnapshots(t.ID),
+			Links: []ui.Link{{Label: copy.RecoverySeeSnapshots, Href: routes.Snapshots(t.Collection)}, {Label: copy.RebuildAboutLoss, Href: routes.TapeLost(t.ID)}},
+		}
+		if t.Suspect && hasTape(d) && (p.Damage == nil || p.Damage.NotRead.Files > 0) {
+			offerCheck(d, n)
+		}
+		return n
+	case t.Replaces != "":
+		return &NoticeVM{
+			Kind: ui.BoxPanel, Title: copy.RebuildNeverWhole, Text: copy.RecoveryNeverComplete(t.ID, t.Replaces),
+			Links: []ui.Link{{Label: copy.LostRebuild, Href: routes.TapeRebuild(t.Replaces)}, tape},
+		}
 	case t.Condition == library.Replaced || t.Condition == library.Retired:
 		return &NoticeVM{Kind: ui.BoxPanel, Title: copy.RebuildNotNeeded, Text: copy.RebuildNotNeededNote, Links: []ui.Link{tape}}
 	case t.Condition == library.OK && t.Suspect && p.Damage == nil:
@@ -177,11 +224,14 @@ func newRebuildSources(d data, now time.Time) []SourceVM {
 		all, gone = append(all, one), catalog.Amount{}
 	}
 	if onNAS.Files > 0 {
-		all = append(all, SourceVM{Title: copy.RecoveryNAS, Note: copy.RecoveryOnNAS(t.ID, seen(p, now)), Amount: files(onNAS.Files), Tone: ui.Ok})
+		all = append(all, SourceVM{Title: copy.RecoveryNAS, Note: d.onNAS(now), Amount: files(onNAS.Files), Tone: ui.Ok})
+		if d.notSeen() != "" {
+			all[len(all)-1].Tone = ui.Warn
+		}
 	}
 	for _, o := range others {
-		one := SourceVM{Title: d.copyAt(o.Tape), Note: copy.RecoveryOnCopy(day(o.Tape.CheckedAt, now)), Amount: files(o.Files), Tone: ui.Ok}
-		if !d.place(o.Tape.Place).HasDrive {
+		one := SourceVM{Title: d.copyAt(o.Tape), Note: onCopy(o.Tape, now), Amount: files(o.Files), Tone: ui.Ok}
+		if o.Away || o.Tape.Suspect || slices.Contains(p.CannotRead, o.Tape.ID) {
 			one.Tone = ui.Warn
 		}
 		all = append(all, one)
@@ -215,35 +265,57 @@ func newTape(d data) NewTapeVM {
 	case library.Lost:
 		vm.OldNote = copy.RebuildOldLost(p.Next)
 	}
-	if p.Blank != nil {
-		vm.Blank = copy.RebuildNeedsNoBlank
-		if p.ToBuy() > 0 {
-			vm.Blank = copy.RebuildShelf(format.CountOf(*p.Blank, "blank tape", "blank tapes"), format.Count(p.BlankPlanned))
-		}
-	}
+	vm.Blank, vm.Count = blank(p)
 	return vm
 }
 
-// newActions offers to rebuild now, and to wait for a copy that is away if it has files
+// blank says whether there is a tape for the new one. The jobs in the queue come first.
+func blank(p app.RecoveryPlan) (text string, count ui.Link) {
+	kind := ""
+	if p.New != 0 {
+		kind = format.Generation(p.New) + " "
+	}
+	tapes := func(n int) string { return format.CountOf(n, "blank "+kind+"tape", "blank "+kind+"tapes") }
+	if p.Blank == nil {
+		return copy.RebuildNotCounted(tapes(1)), ui.Link{Label: copy.RebuildCount, Href: routes.Tapes()}
+	}
+	planned := ""
+	if p.BlankPlanned > 0 {
+		planned = format.Count(p.BlankPlanned)
+	}
+	shelf := copy.RebuildShelf(tapes(*p.Blank), planned, p.BlankPlanned == 1)
+	if buy := p.ToBuy(); buy > 0 {
+		return copy.RebuildShort(shelf, tapes(buy)), count
+	}
+	return copy.RebuildEnough(shelf), count
+}
+
+// newActions offers to rebuild now, and to wait for the tapes that are away if they have files
 // that nothing closer has.
-func newActions(d data) (away NoticeVM, actions []ui.Action, trips ui.Link) {
-	p, others := d.plan, d.others()
+func newActions(d data) (notes []NoticeVM, actions []ui.Action, trips ui.Link) {
+	p := d.plan
 	rebuild := ui.Action{Label: copy.RebuildNow, URL: routes.TapeRebuild(p.Tape.ID), Name: fieldWait, Value: "false", Target: "#" + sse.ID(rebuildID, p.Tape.ID), Kind: ui.BtnPrimary, Size: ui.Size44}
 	actions = []ui.Action{rebuild}
-	var missing int64
-	var first library.Tape
-	for _, o := range others {
-		if !d.place(o.Tape.Place).HasDrive {
-			if missing += o.Files; first.ID == "" {
-				first = o.Tape
-			}
+	var here, away, where, unread []string
+	var later, never int64 // files
+	for _, o := range d.others() {
+		switch {
+		case slices.Contains(p.CannotRead, o.Tape.ID):
+			unread, never = append(unread, o.Tape.ID), never+o.Files
+		case o.Away:
+			away, where, later = append(away, o.Tape.ID), append(where, d.copyAt(o.Tape)), later+o.Files
+		default:
+			here = append(here, o.Tape.ID)
 		}
 	}
-	if missing == 0 {
-		for _, o := range others {
-			away = NoticeVM{Kind: ui.BoxInfo, Text: copy.RebuildAsks(o.Tape.ID)}
-		}
-		return away, actions, trips
+	if len(here) > 0 {
+		notes = append(notes, NoticeVM{Kind: ui.BoxInfo, Text: copy.RebuildAsks(copy.And(here...), len(here) > 1)})
+	}
+	if len(unread) > 0 {
+		notes = append(notes, NoticeVM{Kind: ui.BoxWarn, Text: copy.RebuildCannotRead(copy.And(unread...), files(never))})
+	}
+	if len(away) == 0 {
+		return notes, actions, trips
 	}
 	// Of a tape that nobody has read since it was damaged, the rest is not known.
 	without := ""
@@ -252,12 +324,13 @@ func newActions(d data) (away NoticeVM, actions []ui.Action, trips ui.Link) {
 		if p.Damage != nil {
 			gone = p.Damage.Nowhere.Files + p.Damage.OnlyHere.Files
 		}
-		without = files(p.Files.Files - gone - missing)
+		without = files(p.Files.Files - gone - later - never)
 	}
-	away = NoticeVM{Kind: ui.BoxWarn, Text: copy.RebuildWithout(without, files(missing), first.ID)}
+	names := copy.And(away...)
+	notes = append(notes, NoticeVM{Kind: ui.BoxWarn, Text: copy.RebuildWithout(without, files(later), names, len(away) > 1) + " " + copy.RebuildOrWait(copy.And(where...))})
 	wait := rebuild
-	wait.Label, wait.Value, wait.Kind = copy.RebuildWait(first.ID), "true", ui.BtnOutline
-	return away, append(actions, wait), ui.Link{Label: copy.RebuildToTrips, Href: routes.Trips()}
+	wait.Label, wait.Value, wait.Kind = copy.RebuildWait(names), "true", ui.BtnOutline
+	return notes, append(actions, wait), ui.Link{Label: copy.RebuildToTrips, Href: routes.Trips()}
 }
 
 func newAside(d data, now time.Time) (all []NoticeVM) {
@@ -269,6 +342,9 @@ func newAside(d data, now time.Time) (all []NoticeVM) {
 		all = append(all, NoticeVM{Title: copy.RebuildCleanFirst, Text: copy.RebuildCleanHint})
 	}
 	after := NoticeVM{Title: copy.RebuildAfter, Text: copy.RebuildAfterNote(t.Name)}
+	if !t.Full {
+		after.Text += " " + copy.RebuildNoMoreFiles(t.ID)
+	}
 	if hasTape(d) {
 		after.Text += " " + copy.RebuildKeepOld(t.ID)
 	}

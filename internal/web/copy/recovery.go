@@ -1,6 +1,9 @@
 package copy
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+)
 
 // The pages about losses. Somebody who reads them is worried, so they say what is safe
 // before anything else, and nothing that tapeshelf cannot know.
@@ -36,15 +39,50 @@ func RecoveryOnNAS(tape, scanned string) string {
 }
 
 // RecoveryCopyAt names a tape, such as "T101, copy 2 at Family house". copy is empty if the
-// tape is of another volume, and place if nobody knows where it is.
-func RecoveryCopyAt(tape, copy, place string) string {
+// tape is of another volume, and place if nobody knows where it is. If the tape is on the way,
+// place is where it goes.
+func RecoveryCopyAt(tape, copy, place string, onTheWay bool) string {
 	if copy != "" {
 		tape += ", " + copy
 	}
-	if place != "" {
+	switch {
+	case onTheWay:
+		tape += " " + TapesOnTheWayTo(place)
+	case place != "":
 		tape += " at " + place
 	}
 	return tape
+}
+
+func RecoveryLoading(tape string) string {
+	return "Looking for every file of " + tape + " on your NAS and on the other tapes…"
+}
+
+// What can be wrong with "you still have everything".
+
+// RecoveryNotSeen is about folders of the collection. more is how many there are besides folder.
+func RecoveryNotSeen(folder string, more int) string {
+	if more > 0 {
+		folder += " and " + strconv.Itoa(more) + " more"
+	}
+	return "The last scan could not look into " + folder + ", so nobody knows whether the files there still exist on the NAS."
+}
+
+// RecoverySuspect is about other tapes that have something which the NAS does not have.
+func RecoverySuspect(tapes string, several bool) string {
+	if several {
+		return tapes + " have to be checked themselves, so nobody knows whether everything on them can still be read."
+	}
+	return tapes + " has to be checked itself, so nobody knows whether everything on it can still be read."
+}
+
+// RecoveryScanNotEnded is about the number of files on the NAS.
+const RecoveryScanNotEnded = "The last scan of the NAS has not come to its end, so this can still change."
+
+// RecoveryTapeLacks is about what the volume should have and a rebuilt tape does not. files is
+// "3 files".
+func RecoveryTapeLacks(tape, files string) string {
+	return tape + " itself lacks " + files + " of its volume. They are not in these numbers."
 }
 
 // RecoveryOnCopy says what a copy has that the NAS does not. read is when the whole tape
@@ -111,11 +149,19 @@ func LostWhatElse(tape string) string { return "Do you know more about " + tape 
 // LostLastSeen is "last seen at Home".
 func LostLastSeen(place string) string { return "last seen at " + place }
 
+// LostOnTheWay is "packed for the trip to Family house".
+func LostOnTheWay(place string) string { return "packed for the trip to " + place }
+
 func LostWhere(files string) string { return "Where its " + files + " still are" }
 
 // LostAllSafe, LostSomeSafe and LostNoneSafe are the first thing on the page.
 func LostAllSafe(files, tape string) string {
 	return "Without " + tape + ", you still have everything that is on it: " + files + "."
+}
+
+// LostMaybeSafe is LostAllSafe if something is wrong with a place where the files are.
+func LostMaybeSafe(files, tape string) string {
+	return "As far as tapeshelf knows, everything on " + tape + " also exists somewhere else: " + files + "."
 }
 
 func LostSomeSafe(nowhere, files, tape string, one bool) string {
@@ -150,6 +196,16 @@ func LostStepKeepLost(tape string) string {
 	return "Keep " + tape + " and its files in the catalog. If it turns up, mark it as found, and it is what it was."
 }
 
+// LostStepTrip follows LostStepKeepLost for a tape that was packed. place is where it was going.
+func LostStepTrip(tape, place string) string {
+	return "The trip to " + place + " does not wait for " + tape + ". If it turns up, it is on the way there again."
+}
+
+// LostStepOpen is about a tape on which the next files would go.
+func LostStepOpen(tape string) string {
+	return "Put new files on the next volume, because " + tape + " was still open. The one that is rebuilt gets no more files either."
+}
+
 func LostStepKeepDamaged(tape string) string {
 	return "Keep its files in the catalog. Do not throw " + tape + " away yet: what still reads can go on the new tape."
 }
@@ -165,6 +221,19 @@ func LostStepRebuild(volume, number, times string) string {
 		text += ": " + times
 	}
 	return text + ". The name stays the same, so labels and notes keep making sense."
+}
+
+// RecoverySnapshots says what there is instead of a rebuild. tape has snapshots.
+func RecoverySnapshots(tape string) string {
+	return "tapeshelf cannot rebuild a tape of snapshots yet. The next snapshot has everything that is on your NAS then. If " + tape +
+		" had the newest ones, it is a full copy on a new tape. Older versions come back only from " + tape + " itself, or from another tape that has them."
+}
+
+const RecoverySeeSnapshots = "See the snapshots"
+
+// RecoveryNeverComplete is about a tape that was made in place of another one, old.
+func RecoveryNeverComplete(tape, old string) string {
+	return tape + " was never complete, so nothing was ever only there. Rebuild " + old + " instead, in whose place it was made."
 }
 
 // RecoveryTimes is "about 4 h, then about 3 h to read it back".
@@ -224,6 +293,22 @@ func LostBeingReplaced(successor string) string {
 	return successor + " is being made in its place. Until that is complete, this one can still come back."
 }
 
+// LostStillCounts and LostStillCountsNote are about a tape that was found while a new one is made.
+func LostStillCounts(tape string) string {
+	return tape + " counts, and a new tape is made all the same"
+}
+
+// job is the number of the job, or "".
+func LostStillCountsNote(tape, successor, job string) string {
+	if successor == "" {
+		successor = "the new tape"
+	}
+	if job == "" {
+		return "When " + successor + " is complete, it takes the place of " + tape + ". Until then, " + tape + " counts."
+	}
+	return "Job #" + job + " goes on. When " + successor + " is complete, it takes the place of " + tape + ", which then does not count any more. If you do not need a new tape, cancel the job: " + tape + " stays what it is."
+}
+
 func LostInUse(tape, job string) string {
 	return tape + " is needed by job #" + job + ". Wait until the job is done, or cancel it first."
 }
@@ -232,38 +317,39 @@ func LostInDrive(tape string) string {
 	return tape + " is in the drive, so it is neither lost nor destroyed. Eject it first if you want to throw it away."
 }
 
-// LostKeepTwo and LostKeepTwoNote suggest a second copy. tapes is "2 more tapes".
-func LostKeepTwo(collection string) string { return "Keep 2 copies of " + collection }
-
+// LostKeepTwoNote suggests a second copy. tapes is "2 more tapes".
 func LostKeepTwoNote(collection, tapes string) string {
 	return "With 2 copies, a lost tape costs a trip, not files. " + collection + " would need " + tapes + " for copy 2."
 }
 
 // Rebuild a tape.
 const (
-	RebuildSub          = "When a tape fails a check or is marked lost, tapeshelf puts the volume back together from every place where the files still exist."
-	RebuildLostTape     = "Rebuild a lost tape"
-	RebuildAboutLoss    = "What happened to it"
-	RebuildNotNeeded    = "There is nothing to rebuild"
-	RebuildQueued       = "In the queue"
-	RebuildClosest      = "closest first"
-	RebuildNotRead      = "not read yet"
-	RebuildUnknown      = "Not read yet"
-	RebuildNowhere      = "Gone"
-	RebuildNewTape      = "New tape"
-	RebuildLabel        = "Label"
-	RebuildNumber       = "New number"
-	RebuildTime         = "Time"
-	RebuildBlank        = "Blank tape"
-	RebuildNow          = "Rebuild now"
-	RebuildMarkLost     = "Mark it as lost or damaged"
-	RebuildToTrips      = "Plan the trip"
-	RebuildClean        = "Why not clean the drive first?"
-	RebuildCleanFirst   = "Is it the tape or the drive?"
-	RebuildCleanHint    = "A dirty drive gives the same errors. Clean it and try again before you give up on the tape. If other tapes read without errors in the same drive, the tape is the problem."
-	RebuildAfter        = "Afterwards"
-	RebuildNothing      = "Nothing is left to rebuild it from"
-	RebuildNeedsNoBlank = "You have one on the shelf that no other job needs."
+	RebuildSub        = "When a tape fails a check or is marked lost, tapeshelf puts the volume back together from every place where the files still exist."
+	RebuildLostTape   = "Rebuild a lost tape"
+	RebuildAboutLoss  = "What happened to it"
+	RebuildNotNeeded  = "There is nothing to rebuild"
+	RebuildQueued     = "In the queue"
+	RebuildClosest    = "closest first"
+	RebuildNotRead    = "not read yet"
+	RebuildUnknown    = "Not read yet"
+	RebuildNowhere    = "Gone"
+	RebuildNewTape    = "New tape"
+	RebuildLabel      = "Label"
+	RebuildNumber     = "New number"
+	RebuildTime       = "Time"
+	RebuildBlank      = "Blank tape"
+	RebuildNow        = "Rebuild now"
+	RebuildMarkLost   = "Mark it as lost or damaged"
+	RebuildToTrips    = "Plan the trip"
+	RebuildClean      = "Why not clean the drive first?"
+	RebuildCleanFirst = "Is it the tape or the drive?"
+	RebuildCleanHint  = "A dirty drive gives the same errors. Clean it and try again before you give up on the tape. If other tapes read without errors in the same drive, the tape is the problem."
+	RebuildAfter      = "Afterwards"
+	RebuildNothing    = "Nothing is left to rebuild it from"
+	RebuildRefused    = "This cannot be done now"
+	RebuildSnapshots  = "A tape of snapshots cannot be rebuilt yet"
+	RebuildNeverWhole = "There is nothing to rebuild on this tape"
+	RebuildCount      = "Count the blank tapes"
 )
 
 func RebuildFailed(tape, volume string) string { return tape + " · " + volume + " failed its check" }
@@ -356,26 +442,60 @@ func RebuildGone(several bool) string {
 }
 
 // RebuildWithout says what the new tape has before the copy comes. files is "12,894 files"
-// and missing "9 files". files is empty if nobody knows how many.
-func RebuildWithout(files, missing, tape string) string {
+// and missing "9 files". files is empty if nobody knows how many. tapes are one or several.
+func RebuildWithout(files, missing, tapes string, several bool) string {
 	if files == "" {
 		files = "what still reads and what the NAS has"
 	}
-	return "Without " + tape + ", the new tape gets " + files + ". The other " + missing + " can follow the next time " + tape +
-		" is in the drive. Until then, nothing else has them."
+	is, them := " is", tapes
+	if several {
+		is, them = " are", "these tapes"
+	}
+	return "Without " + tapes + ", the new tape gets " + files + ". The other " + missing + " can follow the next time " + them + is +
+		" in the drive. Until then, nothing else has them."
 }
 
-func RebuildAsks(tape string) string {
-	return "The job asks for " + tape + " when it needs it. It is where the drive is."
+// RebuildOrWait says what the other button does. tapes is "T101, copy 2 at Family house".
+func RebuildOrWait(tapes string) string {
+	return "If the job waits instead, it reads everything else, asks for " + tapes + ", and writes the new tape only after that."
+}
+
+// RebuildCannotRead is about tapes that are too old or too new. files is "9 files".
+func RebuildCannotRead(tapes, files string) string {
+	return "No drive here can read " + tapes + ", so the new tape does not get " + files + " that only " + tapes + " still has."
+}
+
+func RebuildAsks(tapes string, several bool) string {
+	if several {
+		return "The job asks for " + tapes + ", one after the other. They are where the drive is."
+	}
+	return "The job asks for " + tapes + " when it needs it. It is where the drive is."
 }
 
 // RebuildNumberNote follows the new number.
 func RebuildNumberNote(tape string) string { return ", the next free one · replaces " + tape }
 
-// RebuildShelf says whether there is a tape for it. blank is "3 blank tapes".
-func RebuildShelf(blank, planned string) string {
-	return blank + " on the shelf, and the jobs in the queue need " + planned + ": buy one more"
+// What the shelf has for the new tape. tapes is "1 blank LTO-5 tape", have "3 blank tapes", and
+// planned how many of them the jobs in the queue were promised.
+func RebuildNotCounted(tapes string) string {
+	return "it takes " + tapes + ". Nobody has counted yours, so tapeshelf cannot say whether you have one"
 }
+
+func RebuildShelf(have, planned string, one bool) string {
+	text := "you have " + have
+	if planned == "" {
+		return text
+	}
+	if one {
+		return text + ", and the jobs in the queue need 1 of them"
+	}
+	return text + ", and the jobs in the queue need " + planned + " of them"
+}
+
+func RebuildEnough(shelf string) string { return shelf + ": enough for this one" }
+
+// RebuildShort says what to buy for the new tape and the jobs in the queue together.
+func RebuildShort(shelf, tapes string) string { return shelf + ": buy " + tapes }
 
 // What happens to the old tape.
 func RebuildOldDamaged(number string) string {
@@ -388,7 +508,12 @@ func RebuildOldLost(number string) string {
 
 const RebuildOldDestroyed = "stays in the catalog as history"
 
-func RebuildWait(tape string) string { return "Wait for " + tape }
+func RebuildWait(tapes string) string { return "Wait for " + tapes }
+
+// RebuildNoMoreFiles is about a tape that was still open.
+func RebuildNoMoreFiles(tape string) string {
+	return "New files go on the next volume: " + tape + " was still open, but a rebuilt tape gets no more files."
+}
 
 // RebuildCleaned says what was tried. others means that other tapes read well.
 func RebuildCleaned(day string, others bool) string {
@@ -420,6 +545,14 @@ const (
 	RebuildLacksList = "See which ones"
 	RebuildLacksLook = "Look for them now"
 )
+
+// RebuildFound is about a tape that counts again.
+func RebuildFound(tape string) string {
+	return tape + " counts, so if you do not need a new tape, cancel the job: it stays what it is. Otherwise the new one takes its place."
+}
+
+// RebuildMakes names the new tape.
+func RebuildMakes(tape string) string { return "The new tape is " + tape + "." }
 
 func RebuildUnderWay(job string) string { return "Job #" + job + " rebuilds this volume" }
 

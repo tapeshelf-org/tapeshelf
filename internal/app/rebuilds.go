@@ -26,6 +26,12 @@ func (a *App) RebuildTape(ctx context.Context, id string, waitForCopy bool) (*jo
 	return a.QueueJob(ctx, rebuilding.Request{Tape: p.Tape.ID, WaitForCopy: waitForCopy, Adds: p.Adds}.Spec())
 }
 
+// JobRebuilding returns the unfinished job that rebuilds a tape, or nil. It is quick, unlike
+// RecoveryPlan, which has the same job.
+func (a *App) JobRebuilding(ctx context.Context, id string) (*job.Job, error) {
+	return a.rebuildOf(ctx, id)
+}
+
 // rebuildOf returns the unfinished job that rebuilds a tape, or nil.
 func (a *App) rebuildOf(ctx context.Context, id string) (*job.Job, error) {
 	page, err := a.jobs.List(ctx, unfinished, paging.Request{Limit: paging.MaxLimit})

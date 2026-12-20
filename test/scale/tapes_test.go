@@ -3,6 +3,7 @@
 package scale
 
 import (
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -67,7 +68,9 @@ func TestPagesOfManyTapes(t *testing.T) {
 	a.UseSettings(current)
 	a.UseLibrary(lib)
 	a.UseCatalog(catalog.New(st), nil)
-	a.UseCollections(collection.New(st, bus, storage.New(storage.Config{Root: t.TempDir(), Log: log, Bus: bus})))
+	folders := storage.New(storage.Config{Root: t.TempDir(), Log: log, Bus: bus})
+	a.UseStorage(folders, nil)
+	a.UseCollections(collection.New(st, bus, folders))
 	a.UseCopies(copying.New(relay.Config{Log: log, Store: st, Catalog: catalog.New(st), Library: lib, Drives: registry, Free: func(string) (int64, error) { return 1e15, nil }}))
 	_, err = lib.AddPlace(ctx, library.PlaceChanges{Name: new("Family house")})
 	must(err)
@@ -112,4 +115,38 @@ func TestPagesOfManyTapes(t *testing.T) {
 	if len(all) != tapes || all["T001"].Files < files/20 {
 		t.Errorf("%d tapes, and T001 has %+v", len(all), all["T001"])
 	}
+
+	// The page about the loss of a tape looks for every file on it, here for all of them. It loads
+	// after the page, so it may take longer than the others.
+	last := fmt.Sprintf("T%03d", len(made.Tapes))
+	lost := func(when, says string, limit time.Duration) {
+		t.Helper()
+		began, rec := time.Now(), httptest.NewRecorder()
+		pages.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/frag/recovery-lost-"+last, nil))
+		took := time.Since(began)
+		t.Logf("what the loss of %s means takes %v, %s", last, took.Round(time.Millisecond), when)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), says) {
+			t.Fatalf("%s: %d without %q: %.2000s", when, rec.Code, says, rec.Body)
+		}
+		if took > limit {
+			t.Errorf("%s, it takes %v, want %v at most", when, took, limit)
+		}
+	}
+	lost("with everything on the NAS", "On your NAS: 500,000 files.", 2*time.Second)
+	scan, err := catalog.New(st).StartScan(ctx, catalogtest.Now)
+	must(err)
+	for first := int64(1); first <= files; first += 10_000 {
+		var gone []int64
+		for id := first; id < first+10_000; id++ {
+			gone = append(gone, id)
+		}
+		_, err := catalog.New(st).RecordScan(ctx, catalog.Batch{Scan: scan, Collection: made.Collection, Gone: gone})
+		must(err)
+	}
+	lost("with everything on other tapes", "On another tape: 500,000 files.", 10*time.Second)
+	for tape := range made.Tapes[1:] {
+		_, err := a.MarkTape(ctx, fmt.Sprintf("T%03d", tape+1), library.Destroyed, 0)
+		must(err)
+	}
+	lost("with everything nowhere else", "Nothing else has what is on "+last, 15*time.Second)
 }

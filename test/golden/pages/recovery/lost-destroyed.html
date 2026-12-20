@@ -54,15 +54,15 @@
     </div>
     <aside>
       <div class="box box--raised">
-        <div class="recovery-notice">
-          <div class="grow">
-            <h2>So it doesn&#39;t happen again</h2>
-            <p>With 2 copies, a lost tape costs a trip, not files. Photos would need 2 more tapes for copy 2.</p>
-          </div>
-          <div class="row">
-            <a class="btn" href="/collections/photos/settings">Keep 2 copies of Photos</a>
-          </div>
-        </div>
+        <h2>So it doesn&#39;t happen again</h2>
+        <p>With 2 copies, a lost tape costs a trip, not files. Photos would need 2 more tapes for copy 2.</p>
+        <form id="recovery-lost-T005-keep-two-photos">
+          <input type="hidden" name="was.copies" value="1">
+          <input type="hidden" name="copies" value="2">
+          <input type="hidden" name="was.copy_places" value="">
+          <input type="hidden" name="copy_places" value="family-house">
+          <button type="button" id="recovery-lost-T005:patch:/collections/photos" class="btn btn--solid" hx-action="/collections/photos" hx-method="patch" hx-target="#recovery-lost-T005" hx-swap="outerMorph" hx-sync="#recovery-lost-T005:queue all" form="recovery-lost-T005-keep-two-photos" hx-confirm="Keep 2 copies of Photos? Copy 2 goes to Family house. 2 full volumes are copied next. That needs 2 blank tapes and about 18 h of the drive. You have 3 blank tapes. With everything else that waits, buy 3 more. Every other volume is copied when it is full.">Keep 2 copies of Photos</button>
+        </form>
       </div>
     </aside>
   </div>

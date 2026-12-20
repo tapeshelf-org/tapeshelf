@@ -30,5 +30,19 @@ SELECT
     CAST(coalesce(sum(corrected), 0) AS INTEGER) AS corrected, CAST(coalesce(sum(failed), 0) AS INTEGER) AS failed
 FROM drive_reads WHERE drive_reads.drive = sqlc.arg(serial) AND drive_reads.at >= sqlc.arg(after);
 
+-- What the drives had to say about each check of one tape, the newest first, and when the drive was
+-- cleaned last. tape is its number in quotes, as in the list jobs.tapes. A check has no other tape.
+-- name: ListReadsOfChecks :many
+SELECT r.drive, r.at, r.failed, d.cleaned_at
+FROM drive_reads r JOIN jobs j ON j.id = r.job JOIN drives d ON d.serial = r.drive
+WHERE j.kind = 'check' AND j.tapes = '[' || CAST(@tape AS TEXT) || ']'
+ORDER BY r.at DESC, r.id DESC LIMIT 20;
+
+-- Whether a job has ended without any file that the drive could not read since then, with other
+-- tapes than this one.
+-- name: HasReadOthersWell :one
+SELECT CAST(EXISTS (SELECT 1 FROM drive_reads r JOIN jobs j ON j.id = r.job
+    WHERE r.drive = @drive AND r.at > @after AND r.failed = 0 AND j.state = 'done' AND j.tapes <> '[]' AND instr(j.tapes, @tape) = 0) AS INTEGER);
+
 -- name: CountTapesWritten :one
 SELECT count(*) FROM drive_writes JOIN tapes ON tapes.volume_uuid = drive_writes.volume_uuid WHERE drive = ?;

@@ -219,3 +219,43 @@ func covering(offset, size, except int64, all []Location) []Location {
 	}
 	return found
 }
+
+// UnreadableNow says where the files are that the last check of a tape could not read. It has
+// only the numbers of files, and takes about as long as Elsewhere for that many files.
+func (t Tx) UnreadableNow(tape int64) (e Elsewhere, err error) {
+	rows, err := t.q.SumUnreadableElsewhere(t.ctx, tape)
+	if err != nil {
+		return e, err
+	}
+	for _, r := range rows {
+		n := Amount{Files: r.Files}
+		if r.Part != 0 {
+			part, err := t.q.GetTapeFile(t.ctx, r.Part)
+			if err != nil {
+				return e, err
+			}
+			files, _, err := elsewhereOf(t.ctx, t.q, []lostEntry{{TapeFile: part}})
+			if err != nil {
+				return e, err
+			}
+			for i, other := range files[0].Others {
+				if i == 0 {
+					r.Found = other.Tape // counted below
+				} else {
+					e.Tapes = addOnTape(e.Tapes, other.Tape, Amount{})
+				}
+			}
+		}
+		e.Files.Add(n)
+		switch r.Found {
+		case onNAS:
+			e.OnNAS.Add(n)
+		case 0:
+			e.Nowhere.Add(n)
+		default:
+			e.OnTapes.Add(n)
+			e.Tapes = addOnTape(e.Tapes, r.Found, n)
+		}
+	}
+	return e, nil
+}

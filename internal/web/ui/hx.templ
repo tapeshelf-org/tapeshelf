@@ -31,7 +31,7 @@ templ actionBtn(a Action) {
 		if a.Form != "" {
 			form={ a.Form }
 		}
-		if a.Name != "" {
+		if a.Name != "" || a.Version != 0 {
 			hx-vals={ a.values() }
 		}
 		if a.Confirm != "" {

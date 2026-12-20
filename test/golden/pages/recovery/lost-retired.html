@@ -81,8 +81,8 @@
             <li>Show you the plan for a new PS5 Vol. 1 on T012, the next free number: about 4 h, then about 3 h to read it back. The name stays the same, so labels and notes keep making sense.</li>
           </ol>
           <div class="row">
-            <button type="button" id="recovery-lost-T001:post:/tapes/T001/lost?rebuild:destroyed" class="btn btn--primary btn--44" hx-action="/tapes/T001/lost?rebuild" hx-method="post" hx-target="#recovery-lost-T001" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;destroyed&#34;}" hx-confirm="Mark T001 as destroyed? Nothing can undo this.">Mark destroyed and rebuild</button>
-            <button type="button" id="recovery-lost-T001:post:/tapes/T001/lost:destroyed" class="btn btn--44" hx-action="/tapes/T001/lost" hx-method="post" hx-target="#recovery-lost-T001" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;destroyed&#34;}" hx-confirm="Mark T001 as destroyed? Nothing can undo this.">Only mark as destroyed</button>
+            <button type="button" id="recovery-lost-T001:post:/tapes/T001/lost?rebuild:destroyed" class="btn btn--primary btn--44" hx-action="/tapes/T001/lost?rebuild" hx-method="post" hx-target="#recovery-lost-T001" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;destroyed&#34;,&#34;version&#34;:&#34;1&#34;}" hx-confirm="Mark T001 as destroyed? Nothing can undo this.">Mark destroyed and rebuild</button>
+            <button type="button" id="recovery-lost-T001:post:/tapes/T001/lost:destroyed" class="btn btn--44" hx-action="/tapes/T001/lost" hx-method="post" hx-target="#recovery-lost-T001" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;destroyed&#34;,&#34;version&#34;:&#34;1&#34;}" hx-confirm="Mark T001 as destroyed? Nothing can undo this.">Only mark as destroyed</button>
           </div>
           <p class="caption">Nothing is written or deleted by this.</p>
         </div>

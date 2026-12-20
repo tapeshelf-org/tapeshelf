@@ -39,6 +39,7 @@ func wantCode(t *testing.T, err error, code fault.Code, message string) {
 
 // A new backup can delete the one that somebody downloads.
 func TestDownloadOfADeletedBackup(t *testing.T) {
+	t.Parallel()
 	withDownload(t, func(t *testing.T, r *rig, name string, content []byte) {
 		d, err := r.Download(t.Context(), name)
 		if err != nil {
@@ -63,6 +64,7 @@ func TestDownloadOfADeletedBackup(t *testing.T) {
 
 // The name comes from a request, and the folder can have anything in it.
 func TestOnlyBackupsCanBeDownloaded(t *testing.T) {
+	t.Parallel()
 	withDownload(t, func(t *testing.T, r *rig, name string, content []byte) {
 		at := func(name string) string { return filepath.Join(r.folder, name) }
 		name2 := func(day string) string { return "tapeshelf-catalog-" + r.owner + "-199901" + day + "T030000Z.db.zst" }
@@ -91,6 +93,7 @@ func TestOnlyBackupsCanBeDownloaded(t *testing.T) {
 }
 
 func TestDownloadFromAFolderThatFails(t *testing.T) {
+	t.Parallel()
 	withDownload(t, func(t *testing.T, r *rig, name string, _ []byte) {
 		for step, tt := range map[string]struct {
 			err  error
@@ -132,6 +135,7 @@ func TestDownloadFromAFolderThatFails(t *testing.T) {
 
 // A share that does not answer holds up nobody for long, and leaves one call behind.
 func TestDownloadFromAHangingShare(t *testing.T) {
+	t.Parallel()
 	withDownload(t, func(t *testing.T, r *rig, name string, content []byte) {
 		d, err := r.Download(t.Context(), name)
 		if err != nil {

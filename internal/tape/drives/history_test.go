@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
 )
@@ -204,4 +205,67 @@ func TestSilentDrive(t *testing.T) {
 		r.run()
 		check("asked again")
 	})
+}
+
+// TestTriedAgain: the errors on a tape come from a dirty drive only as long as nobody has cleaned
+// the drive and tried the same tape there again.
+func TestTriedAgain(t *testing.T) {
+	const first, cleaned, later = 1000, 2000, 3000
+	type use struct {
+		drive, kind, tapes, state string
+		at, failed                int64
+	}
+	check := func(drive string, at, failed int64) use { return use{drive, "check", `["T001"]`, "done", at, failed} }
+	well := use{"HU1", "write", `["T002"]`, "done", later + 1, 0}
+	for _, tt := range []struct {
+		name    string
+		cleaned bool
+		uses    []use
+		want    TriedAgain
+	}{
+		{"no check", true, nil, TriedAgain{}},
+		{"never cleaned", false, []use{check("HU1", first, 3), check("HU1", later, 3), well}, TriedAgain{}},
+		{"cleaned and not tried again", true, []use{check("HU1", first, 3), well}, TriedAgain{}},
+		{"the first check was after the cleaning", true, []use{check("HU1", later, 3)}, TriedAgain{}},
+		{"the same errors", true, []use{check("HU1", first, 3), check("HU1", later, 2)}, TriedAgain{Cleaned: new(time.Unix(cleaned, 0))}},
+		{"it reads others", true, []use{check("HU1", first, 3), check("HU1", later, 2), well}, TriedAgain{new(time.Unix(cleaned, 0)), true}},
+		{"no errors any more", true, []use{check("HU1", first, 3), check("HU1", later, 0), well}, TriedAgain{}},
+		{"first in another drive", true, []use{check("HU2", first, 3), check("HU1", later, 2)}, TriedAgain{}},
+		{"first without an error", true, []use{check("HU1", first, 0), check("HU1", later, 2)}, TriedAgain{}},
+		{
+			"others do not count", true,
+			[]use{
+				check("HU1", first, 3), check("HU1", later, 2), {"HU2", "write", `["T002"]`, "done", later, 0}, {"HU1", "write", `["T002"]`, "done", first, 0},
+				{"HU1", "write", `["T002"]`, "failed", later, 0}, {"HU1", "write", `["T002"]`, "done", later, 1}, {"HU1", "copy", `["T001","T101"]`, "done", later, 0},
+				{"HU1", "clean", `[]`, "done", later, 0},
+			},
+			TriedAgain{Cleaned: new(time.Unix(cleaned, 0))},
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r := &Registry{store: storetest.New(t)}
+			must(t, r.store.WriteTx(t.Context(), func(q *gen.Queries) error {
+				for _, serial := range []string{"HU1", "HU2"} {
+					if _, err := q.AddDrive(t.Context(), gen.AddDriveParams{Serial: serial, Generation: 5, Role: new(string(RoleAll))}); err != nil {
+						return err
+					}
+				}
+				if tt.cleaned {
+					if err := q.UpdateDriveFacts(t.Context(), gen.UpdateDriveFactsParams{Serial: "HU1", Generation: 5, TapeAlerts: "null", CleanedAt: new(int64(cleaned))}); err != nil {
+						return err
+					}
+				}
+				for _, u := range tt.uses {
+					id, err := q.AddJob(t.Context(), gen.AddJobParams{Kind: u.kind, Tapes: u.tapes, State: u.state, Params: "{}"})
+					if err := errors.Join(err, q.AddDriveReads(t.Context(), gen.AddDriveReadsParams{Drive: u.drive, Job: id, At: u.at, Failed: u.failed})); err != nil {
+						return err
+					}
+				}
+				return nil
+			}))
+			if got, err := r.TriedAgain(t.Context(), "T001"); err != nil || !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("%+v, %v, want %+v", got, err, tt.want)
+			}
+		})
+	}
 }

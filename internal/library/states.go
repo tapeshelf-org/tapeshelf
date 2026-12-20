@@ -105,6 +105,7 @@ func (t *Tx) move(a action, row *gen.Tape) error {
 		}
 	}
 	row.Condition = string(a.to)
+	row.Version++ // who looks at a page from before must not change it again
 	if err := t.save(row); err != nil {
 		return err
 	}

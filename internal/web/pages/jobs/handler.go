@@ -116,7 +116,8 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 	live.AddFor(insertSideID, access.Read, h.side, events.JobUpdated{}, events.DriveUpdated{})
 	// ScanProgress says that a scan has begun, which takes its questions away.
 	live.Add(problemsID, access.Read, h.problems,
-		events.JobUpdated{}, events.DriveUpdated{}, events.ScanProgress{}, events.ScanDone{}, events.CollectionUpdated{}, events.ProblemOpened{}, events.ProblemResolved{})
+		events.JobUpdated{}, events.DriveUpdated{}, events.ScanProgress{}, events.ScanDone{}, events.CollectionUpdated{}, events.ProblemOpened{}, events.ProblemResolved{},
+		events.TapeUpdated{}, events.PlacesChanged{}) // where the files are that a check could not read
 	return h
 }
 

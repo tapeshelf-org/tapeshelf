@@ -49,7 +49,11 @@ type Reading struct {
 const (
 	hereRight = iota
 	hereWrong
+	hereUnread
 )
+
+// onNAS is found in SumElsewhere for a file that the NAS has.
+const onNAS = -1
 
 func (r *Reading) add(here, found int64, n Amount) {
 	switch here {
@@ -62,7 +66,7 @@ func (r *Reading) add(here, found int64, n Amount) {
 		r.NotRead.Add(n)
 	}
 	switch {
-	case found == -1:
+	case found == onNAS:
 		r.OnNAS.Add(n)
 	case found > 0:
 		r.OnTapes.Add(n)
@@ -82,6 +86,8 @@ func addOnTape(all []FolderOnTape, tape int64, n Amount) []FolderOnTape {
 	all[len(all)-1].Amount.Add(n)
 	return all
 }
+
+func (a Amount) minus(b Amount) Amount { return Amount{a.Files - b.Files, a.Bytes - b.Bytes} }
 
 // reading returns the Reading of a tape without the files, or nil.
 func (t Tx) reading(tape int64) (*Reading, error) {
@@ -136,6 +142,14 @@ func (t Tx) Elsewhere(tape int64) (e Elsewhere, err error) {
 	if e.Reading, err = t.reading(tape); err != nil {
 		return e, err
 	}
+	all, err := t.q.SumOnTape(t.ctx, tape)
+	if err != nil {
+		return e, err
+	}
+	e.Files = Amount{all.Files, all.Bytes}
+	// What is under its own path on the NAS is not in the rows, so it is what they leave.
+	wrong, unread := Amount{all.WrongFiles, all.WrongBytes}, Amount{all.UnreadFiles, all.UnreadBytes}
+	right := e.Files.minus(wrong).minus(unread)
 	rows, err := t.q.SumElsewhere(t.ctx, tape)
 	if err != nil {
 		return e, err
@@ -143,12 +157,19 @@ func (t Tx) Elsewhere(tape int64) (e Elsewhere, err error) {
 	var dirs []int64
 	for _, r := range rows { // by tape, and then by folder
 		n := Amount{r.Files, r.Bytes}
-		e.Files.Add(n)
+		switch r.Here {
+		case hereRight:
+			right = right.minus(n)
+		case hereWrong:
+			wrong = wrong.minus(n)
+		default:
+			unread = unread.minus(n)
+		}
 		if e.Reading != nil {
 			e.Reading.add(r.Here, r.Found, n)
 		}
 		switch r.Found {
-		case -1:
+		case onNAS:
 			e.OnNAS.Add(n)
 		case 0:
 			e.Nowhere.Add(n)
@@ -161,6 +182,14 @@ func (t Tx) Elsewhere(tape int64) (e Elsewhere, err error) {
 			e.OnTapes.Add(n)
 			e.Tapes = addOnTape(e.Tapes, r.Found, n)
 		}
+	}
+	e.OnNAS.Add(right)
+	e.OnNAS.Add(wrong)
+	e.OnNAS.Add(unread)
+	if e.Reading != nil {
+		e.Reading.add(hereRight, onNAS, right)
+		e.Reading.add(hereWrong, onNAS, wrong)
+		e.Reading.add(hereUnread, onNAS, unread)
 	}
 	paths, err := folderPaths(t.ctx, t.q, dirs)
 	if err != nil {

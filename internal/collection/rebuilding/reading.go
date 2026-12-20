@@ -305,9 +305,7 @@ func (k *Kind) away(ctx context.Context) (func(library.Tape) bool, error) {
 }
 
 func awayFrom(places []library.Place) func(library.Tape) bool {
-	return func(t library.Tape) bool {
-		return t.Trip != 0 || slices.ContainsFunc(places, func(p library.Place) bool { return p.ID == t.Place && !p.HasDrive })
-	}
+	return func(t library.Tape) bool { return library.Away(t, places) }
 }
 
 // found is a file that is in the staging folder now, and which the catalog does not know yet.

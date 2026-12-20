@@ -167,6 +167,7 @@ func get(t *testing.T, st *store.Store) map[string]string {
 }
 
 func TestEveryNight(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		// The clock changes in the night to March 26, 2000.
 		time.Sleep(time.Until(time.Date(2000, 3, 1, 15, 0, 0, 0, time.Local)))
@@ -227,6 +228,7 @@ func TestEveryNight(t *testing.T) {
 
 // A server that is off at night makes one backup soon after its start.
 func TestMissedNights(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		st, folder := storetest.New(t), t.TempDir()
 		r := newRig(t, st, folder, 30).start()
@@ -264,6 +266,7 @@ func TestMissedNights(t *testing.T) {
 
 // What the user, another instance or anything else has put into the folder stays.
 func TestDeletesOnlyItsOwn(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		// With the same owner, as two instances with a copy of the same catalog.
 		folder, outside := t.TempDir(), filepath.Join(t.TempDir(), "outside")
@@ -327,16 +330,17 @@ func TestDeletesOnlyItsOwn(t *testing.T) {
 }
 
 func TestTwoInstancesShareTheFolder(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		folder := t.TempDir()
+		// storetest gives every store the same owner, so only one can be from there.
+		another, err := store.Open(t.Context(), t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer another.Close()
 		var rigs []*rig
-		for range 2 {
-			// storetest gives every store the same owner.
-			st, err := store.Open(t.Context(), t.TempDir())
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer st.Close()
+		for _, st := range []*store.Store{storetest.New(t), another} {
 			rigs = append(rigs, newRig(t, st, folder, 3).start())
 		}
 		time.Sleep(10 * 24 * time.Hour)
@@ -362,6 +366,7 @@ func TestTwoInstancesShareTheFolder(t *testing.T) {
 // The clock was wrong for a while. The backups from then must neither stay for ever
 // nor push out the good ones.
 func TestBackupsFromTheFuture(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		st, folder := storetest.New(t), t.TempDir()
 		r := newRig(t, st, folder, 3)
@@ -404,6 +409,7 @@ func saved(t *testing.T, r *rig) string {
 // Every step in the folder fails once. The old backups stay, nothing is left behind,
 // and the next try works.
 func TestFailures(t *testing.T) {
+	t.Parallel()
 	all := stepsOf(t)
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t, storetest.New(t), t.TempDir(), 1)
@@ -470,6 +476,7 @@ func TestFailures(t *testing.T) {
 }
 
 func TestExplain(t *testing.T) {
+	t.Parallel()
 	for err, want := range map[error]string{
 		syscall.EROFS: "read-only", syscall.EACCES: "read-only", syscall.ENOSPC: "folder is full", syscall.EDQUOT: "folder is full",
 		syscall.ESTALE: "connection to the NAS", syscall.EIO: "connection to the NAS", errors.New("secret"): "server log",
@@ -502,6 +509,7 @@ func stepsOf(t *testing.T) []string {
 }
 
 func TestFoldersThatCannotBeUsed(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		parent := t.TempDir()
 		occupied := filepath.Join(parent, "file")
@@ -535,6 +543,7 @@ func TestFoldersThatCannotBeUsed(t *testing.T) {
 
 // A failure is repeated every hour, the log has it once, and the next start knows it.
 func TestTriesAgain(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		st, folder := storetest.New(t), filepath.Join(t.TempDir(), "share")
 		r := newRig(t, st, folder, 3).start()
@@ -576,6 +585,7 @@ func TestTriesAgain(t *testing.T) {
 
 // Without its share, the folder is an empty one on the local disk.
 func TestShareNotMounted(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		st, folder := storetest.New(t), t.TempDir()
 		r := newRig(t, st, folder, 3).start()
@@ -606,61 +616,65 @@ func TestShareNotMounted(t *testing.T) {
 // A share stops to answer at every step. Nothing waits for it longer than it has to,
 // and when it comes back, everything goes on.
 func TestHangingShare(t *testing.T) {
+	t.Parallel()
 	steps := stepsOf(t)
 	for at, step := range steps {
 		if at > 0 && steps[at-1] == step {
 			continue // the same again
 		}
-		synctest.Test(t, func(t *testing.T) {
-			r := newRig(t, storetest.New(t), t.TempDir(), 1)
-			good := filepath.Base(saved(t, r))
-			r.state.last, r.state.dir = time.Now(), r.folder
-			comeBack := make(chan struct{})
-			var n atomic.Int32
-			var hangs atomic.Bool
-			r.before = func(use, _ string) error {
-				if use == "write" && n.Add(1) == int32(at+1) {
-					hangs.Store(true)
+		t.Run(fmt.Sprintf("%d %s", at+1, step), func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				r := newRig(t, storetest.New(t), t.TempDir(), 1)
+				good := filepath.Base(saved(t, r))
+				r.state.last, r.state.dir = time.Now(), r.folder
+				comeBack := make(chan struct{})
+				var n atomic.Int32
+				var hangs atomic.Bool
+				r.before = func(use, _ string) error {
+					if use == "write" && n.Add(1) == int32(at+1) {
+						hangs.Store(true)
+					}
+					if hangs.Load() {
+						<-comeBack
+					}
+					return nil
 				}
-				if hangs.Load() {
-					<-comeBack
+				r.start()
+				defer func() { r.stop() }()
+				r.Start()
+				time.Sleep(silence + time.Second)
+				settle()
+				start := time.Now()
+				s := r.status()
+				if waited := time.Since(start); waited > listLimit {
+					t.Errorf("%s: the status took %v", step, waited)
 				}
-				return nil
-			}
-			r.start()
-			defer func() { r.stop() }()
-			r.Start()
-			time.Sleep(silence + time.Second)
-			settle()
-			start := time.Now()
-			s := r.status()
-			if waited := time.Since(start); waited > listLimit {
-				t.Errorf("%s: the status took %v", step, waited)
-			}
-			if !strings.Contains(s.Problem, "does not answer") || s.Files != nil || s.Running {
-				t.Errorf("%s: %+v", step, s)
-			}
-			start = time.Now()
-			r.status()
-			r.Start()
-			settle()
-			if waited := time.Since(start); waited > 2*time.Second {
-				t.Errorf("%s: the next status and backup took %v", step, waited)
-			}
+				if !strings.Contains(s.Problem, "does not answer") || s.Files != nil || s.Running {
+					t.Errorf("%s: %+v", step, s)
+				}
+				start = time.Now()
+				r.status()
+				r.Start()
+				settle()
+				if waited := time.Since(start); waited > 2*time.Second {
+					t.Errorf("%s: the next status and backup took %v", step, waited)
+				}
 
-			hangs.Store(false)
-			close(comeBack)
-			settle()
-			list := names(t, r.folder)
-			// What hung at the rename or later has left a complete backup, and has deleted
-			// none.
-			renamed := at >= slices.Index(steps, "rename")
-			if len(list) > 2 || len(list) == 2 && !renamed || list[0] != good && !renamed {
-				t.Errorf("%s: after it came back, the folder has %q, want %s", step, list, good)
-			}
-			if s := r.byHand(); s.Problem != "" || len(s.Files) != 1 || s.Files[0].Name == good {
-				t.Errorf("%s: the next backup: %+v", step, s)
-			}
+				hangs.Store(false)
+				close(comeBack)
+				settle()
+				list := names(t, r.folder)
+				// What hung at the rename or later has left a complete backup, and has deleted
+				// none.
+				renamed := at >= slices.Index(steps, "rename")
+				if len(list) > 2 || len(list) == 2 && !renamed || list[0] != good && !renamed {
+					t.Errorf("%s: after it came back, the folder has %q, want %s", step, list, good)
+				}
+				if s := r.byHand(); s.Problem != "" || len(s.Files) != 1 || s.Files[0].Name == good {
+					t.Errorf("%s: the next backup: %+v", step, s)
+				}
+			})
 		})
 	}
 }
@@ -669,6 +683,7 @@ func TestHangingShare(t *testing.T) {
 // the old one does not answer. Any absolute path can be stored, so nobody has looked
 // whether it works.
 func TestAnotherFolder(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		old, parent := t.TempDir(), t.TempDir()
 		r := newRig(t, storetest.New(t), old, 5)
@@ -721,6 +736,7 @@ func TestAnotherFolder(t *testing.T) {
 // The process can end before every step. No backup with a final name is ever
 // incomplete, and the next start removes the rest.
 func TestKilled(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, storetest.New(t), t.TempDir(), 1)
 	saved(t, r)
 	copies, parts := 0, 0
@@ -780,47 +796,51 @@ func (r *rig) name(seconds int64) string {
 }
 
 func TestStopsDuringABackup(t *testing.T) {
+	t.Parallel()
 	steps := stepsOf(t)
 	for at, step := range steps {
 		if at > 0 && steps[at-1] == step {
 			continue // the same again
 		}
-		synctest.Test(t, func(t *testing.T) {
-			r := newRig(t, storetest.New(t), t.TempDir(), 1)
-			good := filepath.Base(saved(t, r))
-			n := 0
-			arrived, goOn := make(chan struct{}), make(chan struct{})
-			r.before = func(use, _ string) error {
-				if use == "list" {
+		t.Run(fmt.Sprintf("%d %s", at+1, step), func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				r := newRig(t, storetest.New(t), t.TempDir(), 1)
+				good := filepath.Base(saved(t, r))
+				n := 0
+				arrived, goOn := make(chan struct{}), make(chan struct{})
+				r.before = func(use, _ string) error {
+					if use == "list" {
+						return nil
+					}
+					if n++; n == at+1 {
+						close(arrived)
+						<-goOn
+					}
 					return nil
 				}
-				if n++; n == at+1 {
-					close(arrived)
-					<-goOn
+				r.start()
+				r.Start()
+				<-arrived
+				start := time.Now()
+				// The call that is under way returns a second later.
+				time.AfterFunc(time.Second, func() { close(goOn) })
+				r.stop()
+				if took := time.Since(start); took > guard.PartingTime {
+					t.Errorf("%s: the end took %v", step, took)
 				}
-				return nil
-			}
-			r.start()
-			r.Start()
-			<-arrived
-			start := time.Now()
-			// The call that is under way returns a second later.
-			time.AfterFunc(time.Second, func() { close(goOn) })
-			r.stop()
-			if took := time.Since(start); took > guard.PartingTime {
-				t.Errorf("%s: the end took %v", step, took)
-			}
-			synctest.Wait()
-			list := names(t, r.folder)
-			if len(list) == 0 || !slices.Contains(list, good) && step != "remove" && step != "read" && step != "list" {
-				t.Errorf("%s: the folder has %q, want %s", step, list, good)
-			}
-			if slices.ContainsFunc(list, func(name string) bool { return strings.HasSuffix(name, ".part") }) && step != "remove" {
-				t.Errorf("%s: the folder has %q", step, list)
-			}
-			if r.state.problem != "" || strings.Contains(r.log.String(), "level=WARN") {
-				t.Errorf("%s: the end is taken for a failure: %s", step, r.log)
-			}
+				synctest.Wait()
+				list := names(t, r.folder)
+				if len(list) == 0 || !slices.Contains(list, good) && step != "remove" && step != "read" && step != "list" {
+					t.Errorf("%s: the folder has %q, want %s", step, list, good)
+				}
+				if slices.ContainsFunc(list, func(name string) bool { return strings.HasSuffix(name, ".part") }) && step != "remove" {
+					t.Errorf("%s: the folder has %q", step, list)
+				}
+				if r.state.problem != "" || strings.Contains(r.log.String(), "level=WARN") {
+					t.Errorf("%s: the end is taken for a failure: %s", step, r.log)
+				}
+			})
 		})
 	}
 }
@@ -828,6 +848,7 @@ func TestStopsDuringABackup(t *testing.T) {
 // Whoever asks gets a backup with everything that was there before, and nobody gets
 // more than one.
 func TestAsking(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		st := storetest.New(t)
 		r := newRig(t, st, t.TempDir(), 30)
@@ -867,6 +888,9 @@ func TestAsking(t *testing.T) {
 }
 
 // Somebody writes while backups are made, in real time.
+//
+// Not parallel: it counts what is written during a few backups, and other tests would take
+// the processor from the writer.
 func TestConsistentDuringWrites(t *testing.T) {
 	st := storetest.New(t)
 	r := newRig(t, st, t.TempDir(), 30)
@@ -916,6 +940,7 @@ func TestConsistentDuringWrites(t *testing.T) {
 }
 
 func TestExportAndUnpack(t *testing.T) {
+	t.Parallel()
 	st := storetest.New(t)
 	set(t, st, map[string]string{"a": "b"})
 	r := newRig(t, st, t.TempDir(), 30)
@@ -967,6 +992,7 @@ func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
 
 // The share loses something without reporting an error.
 func TestReadsBack(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t, storetest.New(t), t.TempDir(), 1)
 		good := saved(t, r)
@@ -993,6 +1019,7 @@ func TestReadsBack(t *testing.T) {
 
 // A process without rights, on a real file system.
 func TestReadOnlyFolder(t *testing.T) {
+	t.Parallel()
 	if os.Geteuid() == 0 {
 		t.Log("root may write everywhere, so TestFailures is all there is")
 		return

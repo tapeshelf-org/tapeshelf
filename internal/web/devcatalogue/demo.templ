@@ -86,7 +86,7 @@ templ demoJob(vm DemoVM) {
 			<div class="row">
 				@ui.ActionBtn(ui.Action{Label: "Next step", URL: routes.DevUIAction("57", "step"), Target: "#" + jobID})
 				if vm.Paused {
-					@ui.ActionBtn(ui.Action{Label: "Resume", URL: routes.DevUIAction("57", "resume"), Target: "#" + jobID})
+					@ui.ActionBtn(ui.Action{Label: "Resume", URL: routes.DevUIAction("57", "resume"), Version: 1, Target: "#" + jobID})
 				} else {
 					@ui.ActionBtn(ui.Action{Label: "Pause", URL: routes.DevUIAction("57", "pause"), Target: "#" + jobID})
 				}

@@ -250,6 +250,11 @@ func (w *Work) Explain(ctx context.Context, out job.Outcome, err error) (job.Out
 		return job.Stop("tapeshelf could not store how far the job is, so it has stopped. Look whether the data folder is full. Then resume the job.", 0), nil
 	}
 	if errors.Is(err, ErrFolder) {
+		if w.Files == nil { // the last step does not open the folder, but it counts what is on the tape
+			if _, err := w.Open(); err != nil {
+				return w.Explain(ctx, out, err)
+			}
+		}
 		if out, err = w.Again(); err == nil {
 			return out, nil
 		}

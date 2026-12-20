@@ -158,7 +158,7 @@ func (k *Kind) Describe(ctx context.Context, raw json.RawMessage) (job.Descripti
 					p.HasRoom = true
 				}
 			}
-			return p.noRoom()
+			return p.NoRoom()
 		},
 	}
 	if t.Copy > 1 {

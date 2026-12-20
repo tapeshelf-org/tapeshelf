@@ -2,15 +2,22 @@ package app
 
 import (
 	"context"
+	"errors"
 	"path"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/rebuilding"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/relay"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
@@ -19,22 +26,30 @@ import (
 type RecoveryPlan struct {
 	library.Recovery // the folders in it are absolute
 
-	// ScannedAt is when the last scan of the NAS ended, or nil while one runs and before
-	// the first.
+	// ScannedAt is when the last scan of the NAS ended, or nil if it was not complete, while one
+	// runs, and before the first.
 	ScannedAt *time.Time
-	// CleanedAt is when a damaged tape was tried again with a clean drive, with the same
-	// result, or nil. OthersRead means that the drive reads other tapes without an error.
-	// Only the sample data has them yet.
+	// NotSeen are the folders of the collection that the last scan could not judge, or that no
+	// scan has found since the catalog was recovered. Nobody knows whether their files are still
+	// there, and they count as if they were.
+	NotSeen []string
+	// CleanedAt is when the drive was cleaned between two checks of a damaged tape that both had
+	// errors, or nil. OthersRead means that it has read other tapes without an error since.
 	CleanedAt  *time.Time
 	OthersRead bool
-	// Write and Check are estimates for the new tape, or 0 for a tape of an unknown
-	// generation.
+	// Write and Check are estimates for the new tape, or 0 if nobody can say.
 	Write, Check time.Duration
+	// Refused is the message for the user if RebuildTape would refuse the tape now, or "".
+	Refused string
+	// CannotRead are the tapes of Others that no drive here can read, by their numbers.
+	CannotRead []string
 	// Blank are the tapes on the shelf, or nil if nobody has counted them. BlankPlanned is how
 	// many of them have a number that a job was promised.
 	Blank        *int
 	BlankPlanned int
-	Rebuild      *job.Job // the unfinished job that rebuilds the volume, or nil
+	// New is the generation of the tape that a drive here writes, or 0 if there is no drive.
+	New     tape.Generation
+	Rebuild *job.Job // the unfinished job that rebuilds the volume, or nil
 }
 
 // ToBuy returns how many blank tapes are missing for the new tape and for what the jobs in
@@ -50,8 +65,9 @@ func (p RecoveryPlan) ToBuy() int {
 	return TapesToBuy(needed, *p.Blank, 0)
 }
 
-// RecoveryPlan looks for every file of a tape on the NAS and on the other tapes. It can
-// take seconds for a tape with a million files.
+// RecoveryPlan looks for every file of a tape on the NAS and on the other tapes. For a tape with
+// two million files that takes about two seconds, and up to half a minute if the NAS does not have
+// any of them.
 func (a *App) RecoveryPlan(ctx context.Context, id string) (RecoveryPlan, error) {
 	found, err := a.library.Recovery(ctx, id)
 	if err != nil {
@@ -61,8 +77,12 @@ func (a *App) RecoveryPlan(ctx context.Context, id string) (RecoveryPlan, error)
 	for i := range p.Folders {
 		p.Folders[i].Path = a.absolute(p.Folders[i].Path)
 	}
-	p.Write = TapePass(p.Tape)
-	p.Check = p.Write
+	if err := a.timeRebuild(ctx, &p); err != nil {
+		return RecoveryPlan{}, err
+	}
+	if err := a.refusesRebuild(ctx, &p); err != nil {
+		return RecoveryPlan{}, err
+	}
 	blank, err := a.library.BlankTapes(ctx)
 	if err != nil {
 		return RecoveryPlan{}, err
@@ -78,15 +98,110 @@ func (a *App) RecoveryPlan(ctx context.Context, id string) (RecoveryPlan, error)
 	if err != nil {
 		return RecoveryPlan{}, err
 	}
-	p.ScannedAt = s.FinishedAt
+	if s.Result == scan.Complete || s.Result == scan.Incomplete {
+		p.ScannedAt = s.FinishedAt
+	}
+	all, err := a.collections.List(ctx)
+	if err != nil {
+		return RecoveryPlan{}, err
+	}
+	p.NotSeen = notSeen(all, p.Tape.Collection, s.Report)
 	return p, nil
 }
 
-// TapePass is how long a drive takes to read or write everything that is on a tape, at
-// best.
-func TapePass(t library.Tape) time.Duration {
-	_, speed := t.Generation.Native()
-	return atSpeed(t.Usage.Used(), speed)
+// notSeen returns the folders of a collection of which nobody knows what is there now. A problem can
+// also be above them, such as a storage folder that is not mounted.
+func notSeen(all []collection.Collection, slug string, last scan.Report) (folders []string) {
+	add := func(path string) {
+		if !slices.Contains(folders, path) {
+			folders = append(folders, path)
+		}
+	}
+	for _, p := range last.Problems {
+		if c := collectionAt(all, p.Path); c != nil && c.ID == slug {
+			add(p.Path)
+		}
+	}
+	for _, c := range all {
+		for _, f := range c.Folders {
+			if c.ID != slug {
+				continue
+			}
+			below := func(p scan.Problem) bool {
+				return strings.HasPrefix(f.Path+"/", strings.TrimSuffix(p.Path, "/")+"/")
+			}
+			// Nobody has the paths of the problems that are too many for the list.
+			if f.Unseen || last.MoreProblems > 0 || slices.ContainsFunc(last.Problems, below) {
+				add(f.Path)
+			}
+		}
+	}
+	return folders
+}
+
+// timeRebuild estimates the steps from how fast the drive was lately, or else at best, and looks
+// up what is known about the drive.
+func (a *App) timeRebuild(ctx context.Context, p *RecoveryPlan) error {
+	_, best := p.Tape.Generation.Native()
+	s := speeds{best: best}
+	if a.drives != nil { // it is nil in tests without a drive
+		all := a.drives.List()
+		measured, err := a.speeds(ctx, all)
+		if err != nil {
+			return err
+		}
+		s.measured, p.New = measured.measured, collection.TapesFor(all).New
+		for _, o := range slices.Concat(p.Others, p.damagedOthers()) {
+			reads := slices.ContainsFunc(all, func(d drives.Drive) bool { return d.Generation.Reads(o.Tape.Generation) })
+			if len(all) > 0 && !reads && !slices.Contains(p.CannotRead, o.Tape.ID) {
+				p.CannotRead = append(p.CannotRead, o.Tape.ID)
+			}
+		}
+		if p.Damage != nil {
+			tried, err := a.drives.TriedAgain(ctx, p.Tape.ID)
+			if err != nil {
+				return err
+			}
+			p.CleanedAt, p.OthersRead = tried.Cleaned, tried.OthersRead
+		}
+	}
+	for step, takes := range map[string]*time.Duration{job.StepWrite: &p.Write, job.StepVerify: &p.Check} {
+		*takes = atSpeed(p.Tape.Usage.Used(), s.of(job.Pass{Kind: rebuilding.Name, Step: step}))
+	}
+	return nil
+}
+
+func (p RecoveryPlan) damagedOthers() []library.OtherTape {
+	if p.Damage == nil {
+		return nil
+	}
+	return p.Damage.Others
+}
+
+// refusesRebuild asks the job itself, so that the page never offers what the job refuses.
+func (a *App) refusesRebuild(ctx context.Context, p *RecoveryPlan) error {
+	if a.rebuilds == nil { // as in a test without jobs
+		return nil
+	}
+	plan, err := a.rebuilds.Plan(ctx, p.Tape.ID)
+	if err != nil {
+		return err
+	}
+	refused := plan.Refused()
+	if refused == nil && !plan.HasRoom {
+		page, err := a.jobs.List(ctx, unfinished, paging.Request{Limit: paging.MaxLimit})
+		if err != nil {
+			return err
+		}
+		// What another job has in the staging folder is gone before this one begins.
+		if !slices.ContainsFunc(page.Items, relay.HasFiles) {
+			refused = plan.NoRoom()
+		}
+	}
+	if f, ok := errors.AsType[*fault.Error](refused); ok {
+		p.Refused = f.Message
+	}
+	return nil
 }
 
 // absolute returns a path of the catalog as the user knows it.
@@ -103,16 +218,18 @@ func (a *App) OnlyOnTape(ctx context.Context, id string) ([]catalog.NowhereElse,
 
 // MarkTape records that a tape is lost, damaged or destroyed. A job that waits for it goes on
 // without it.
-func (a *App) MarkTape(ctx context.Context, id string, reason library.Condition) (library.Tape, error) {
+//
+// version is that of the tape when somebody decided it, as for EditTape, or 0 if nobody knows.
+func (a *App) MarkTape(ctx context.Context, id string, reason library.Condition, version int64) (library.Tape, error) {
 	if reason == library.OK {
 		return library.Tape{}, fault.Invalid("reason", "must be lost, damaged or destroyed.")
 	}
-	return a.library.Mark(ctx, id, reason)
+	return a.library.MarkAs(ctx, id, reason, version)
 }
 
-// FindTape records that a lost tape was found. It is what it was before.
-func (a *App) FindTape(ctx context.Context, id string) (library.Tape, error) {
-	return a.library.Mark(ctx, id, library.OK)
+// FindTape records that a lost tape was found. It is what it was before. version is as for MarkTape.
+func (a *App) FindTape(ctx context.Context, id string, version int64) (library.Tape, error) {
+	return a.library.MarkAs(ctx, id, library.OK, version)
 }
 
 // CatalogRecovery is how far a catalog is that comes back from the tapes, because the data

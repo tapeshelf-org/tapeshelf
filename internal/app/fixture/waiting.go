@@ -141,7 +141,7 @@ func (a *App) Problems(context.Context) (app.Problems, error) {
 		},
 		{
 			ID: 5, Kind: app.ProblemTapeCheck, OpenedAt: on(16, 30), Collection: ps5, Volume: first.Name, Tape: first.ID,
-			Check: h.checkFacts(*first),
+			Check: h.checkFacts(*first), CheckNow: new(h.checkFacts(*first)),
 		},
 	}}
 	for i := range p.All {

@@ -322,6 +322,9 @@ func ProblemTapeCheckText(unreadable, files string, onNAS, onTapes bool, copyPla
 	return text + "."
 }
 
+// ProblemTapeCheckThen is before numbers that nobody has looked up again since the check.
+const ProblemTapeCheckThen = "The last check has found this, and the NAS or the other tapes may have changed since."
+
 // ProblemTapeCheckLost is about files of which all or some exist nowhere else.
 func ProblemTapeCheckLost(unreadable, files, lost string, all bool) string {
 	text := unreadable + " of " + files + " can't be read. "

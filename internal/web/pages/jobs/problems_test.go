@@ -113,7 +113,9 @@ func TestProblemCards(t *testing.T) {
 	}
 	sample := sampleProblems(t, fixture.Everyday).All
 	stored, lost, damaged := stored(t), sample[4], sample[4]
-	lost.Check.Lost, lost.Check.OnTapes = 3, 6
+	now := lost.Check // the card says what is true now, if somebody has looked
+	now.Lost, now.OnTapes = 3, 6
+	lost.CheckNow, damaged.CheckNow = &now, nil
 	damaged.Check = problem.CheckFacts{Files: 5, Description: true}
 	changed := folder("/storage/new", scan.Changed, nil)
 	changed.CollectionName, changed.Collection = "", ""

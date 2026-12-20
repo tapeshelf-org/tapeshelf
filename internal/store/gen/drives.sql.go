@@ -143,6 +143,26 @@ func (q *Queries) GetDriveReads(ctx context.Context, arg GetDriveReadsParams) (G
 	return i, err
 }
 
+const hasReadOthersWell = `-- name: HasReadOthersWell :one
+SELECT CAST(EXISTS (SELECT 1 FROM drive_reads r JOIN jobs j ON j.id = r.job
+    WHERE r.drive = ?1 AND r.at > ?2 AND r.failed = 0 AND j.state = 'done' AND j.tapes <> '[]' AND instr(j.tapes, ?3) = 0) AS INTEGER)
+`
+
+type HasReadOthersWellParams struct {
+	Drive string
+	After int64
+	Tape  string
+}
+
+// Whether a job has ended without any file that the drive could not read since then, with other
+// tapes than this one.
+func (q *Queries) HasReadOthersWell(ctx context.Context, arg HasReadOthersWellParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, hasReadOthersWell, arg.Drive, arg.After, arg.Tape)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const listDrives = `-- name: ListDrives :many
 SELECT serial, vendor, model, firmware, device, generation, simulated, role, version, tape_alerts, added_at, cleaned_at, power_on_hours, loads FROM drives ORDER BY added_at, serial
 `
@@ -171,6 +191,50 @@ func (q *Queries) ListDrives(ctx context.Context) ([]Drive, error) {
 			&i.CleanedAt,
 			&i.PowerOnHours,
 			&i.Loads,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listReadsOfChecks = `-- name: ListReadsOfChecks :many
+SELECT r.drive, r.at, r.failed, d.cleaned_at
+FROM drive_reads r JOIN jobs j ON j.id = r.job JOIN drives d ON d.serial = r.drive
+WHERE j.kind = 'check' AND j.tapes = '[' || CAST(?1 AS TEXT) || ']'
+ORDER BY r.at DESC, r.id DESC LIMIT 20
+`
+
+type ListReadsOfChecksRow struct {
+	Drive     string
+	At        int64
+	Failed    int64
+	CleanedAt *int64
+}
+
+// What the drives had to say about each check of one tape, the newest first, and when the drive was
+// cleaned last. tape is its number in quotes, as in the list jobs.tapes. A check has no other tape.
+func (q *Queries) ListReadsOfChecks(ctx context.Context, tape string) ([]ListReadsOfChecksRow, error) {
+	rows, err := q.db.QueryContext(ctx, listReadsOfChecks, tape)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListReadsOfChecksRow
+	for rows.Next() {
+		var i ListReadsOfChecksRow
+		if err := rows.Scan(
+			&i.Drive,
+			&i.At,
+			&i.Failed,
+			&i.CleanedAt,
 		); err != nil {
 			return nil, err
 		}

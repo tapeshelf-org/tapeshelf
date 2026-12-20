@@ -90,6 +90,10 @@ func TestRebuild(t *testing.T) {
 		if p := s.failed(); p.Check.Unreadable != 4 {
 			t.Errorf("the check says %+v", *p.Check)
 		}
+		const lost, rebuild = "/frag/recovery-lost-T001", "/frag/recovery-rebuild-T001"
+		s.wantPage("/problems", "4 of ", "can't be read. Every one of them still exists on the NAS or on another copy at Family house.", "Rebuild the tape", "Check again")
+		s.wantPage(lost, "Without T001, you still have everything", "Only on another tape: 1 file.", "T101, copy 2 at Family house", "T001 is in the drive, so it is neither lost nor destroyed.")
+		s.wantPage(rebuild, "T001, the parts that still read", "T101, copy 2 at Family house", "The other 1 file can follow the next time T101 is in the drive", "Rebuild now", "Wait for T101", "T003")
 		same := s.untouched(old)
 		j := send[api.Job](s, http.MethodPost, "/api/v1/tapes/T001/rebuild", nil)
 		if j.Title != "Rebuild PS5 Vol. 1" || !slices.Equal(j.Tapes, []string{"T001", "T003"}) {
@@ -97,6 +101,7 @@ func TestRebuild(t *testing.T) {
 		}
 		s.refused("conflict", "/api/v1/tapes/T001/rebuild", nil)
 		s.waitFor(j.ID, "blank_tape", "T003")
+		s.wantPage(rebuild, fmt.Sprintf("Job #%d rebuilds this volume", j.ID), "Waiting for a tape")
 		if one := get[api.Tape](s, "/api/v1/tapes/T001"); one.ReplacedBy != "" || !one.Suspect {
 			t.Errorf("before the new tape is complete, the old one is %+v", one)
 		}
@@ -112,6 +117,8 @@ func TestRebuild(t *testing.T) {
 		if one := get[api.Tape](s, "/api/v1/tapes/T003"); one.Volume != 1 || one.CopyNumber != 1 || one.State != library.StateFull {
 			t.Errorf("the new tape is %+v", one)
 		}
+		s.wantPage(rebuild, "T003 is in its place")
+		s.wantPage("/problems", "No problem is open.")
 		if got := s.lacks("T003"); !slices.Equal(got, []string{changed + " T101", nowhere + " T101"}) {
 			t.Errorf("the new tape lacks %q", got)
 		}

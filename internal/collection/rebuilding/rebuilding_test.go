@@ -16,6 +16,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
 )
 
@@ -526,6 +527,37 @@ func TestStagingLosesFiles(t *testing.T) {
 		if got := r.tapeOf("T002"); got.Condition != library.Retired {
 			t.Errorf("T002 is %+v", got)
 		}
+	})
+}
+
+// Whatever the reason is, a tape that lacks an entry in the catalog never takes the place of the old
+// one. The job begins again with another tape.
+func TestNewTapeIsNotWhole(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.mark("T001", library.Lost)
+		id, err := r.queue(Request{Tape: "T001"})
+		r.must(err)
+		r.waitsFor(id, "")
+		held, release := r.drive.HoldAfter(14) // everything is on the new tape, and is read back next
+		defer release()
+		r.insert(r.blank())
+		<-held
+		written, err := r.store.Read().ListToCheck(t.Context(), gen.ListToCheckParams{Tape: r.tapeOf("T002").Row, Count: 100})
+		r.must(err)
+		if len(written) != 6 {
+			t.Fatalf("the catalog has %d entries of T002", len(written))
+		}
+		r.must(r.catalog.Forget(t.Context(), []int64{written[0].TapeFile.ID}))
+		release()
+		r.until(id, func(j *job.Job) bool { return j.State == job.Waiting && j.Wait.Reason == job.ReasonDecision }) // T002 is in the drive
+		if old, left := r.tapeOf("T001"), r.tapeOf("T002"); old.ReplacedBy != "" || left.Condition != library.Retired {
+			t.Errorf("T001 is %+v, and T002 is %+v", old, left)
+		}
+		r.insert(r.blank())
+		r.until(id, func(j *job.Job) bool { return j.State == job.Done })
+		r.wantOn("T003")
+		r.wantReplaced("T001", "T003")
+		r.wantEmpty()
 	})
 }
 

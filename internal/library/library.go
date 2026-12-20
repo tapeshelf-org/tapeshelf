@@ -114,7 +114,7 @@ type Tape struct {
 	Replaces   string
 	ReplacedBy string
 	Note       string
-	Version    int64 // of Place and Note
+	Version    int64 // of Place, Note and Condition
 }
 
 // Volume is Vol. 1, 2 or 3 of a collection.

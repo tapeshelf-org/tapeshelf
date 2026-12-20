@@ -6,9 +6,9 @@ import (
 	"slices"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 )
@@ -93,50 +93,52 @@ func (w *work) failed(ctx context.Context) error {
 	return nil // the warning of the step says it in the log
 }
 
-// facts counts where else the files are that cannot be read. They come from the same list that
-// the user sees, so both always agree.
-func (w *work) facts(ctx context.Context) (problem.CheckFacts, error) {
-	f := problem.CheckFacts{Files: w.c.Total.Files, Description: w.c.Description}
-	var on []int64 // tapes
-	for page := (paging.Request{Limit: paging.MaxLimit}); ; {
-		files, err := w.Catalog.Unreadable(ctx, w.c.Row, false, page)
-		if err != nil {
-			return f, storeError{err}
-		}
-		for _, u := range files.Items {
-			f.Unreadable++
-			switch {
-			case u.OnNAS:
-				f.OnNAS++
-			case u.Lost():
-				f.Lost++
-			default:
-				f.OnTapes++
-				for _, l := range u.Others {
-					if !slices.Contains(on, l.Tape) {
-						on = append(on, l.Tape)
-					}
-				}
-			}
-		}
-		if page.Cursor = files.Next; files.Next == "" {
-			break
-		}
+// facts counts what cannot be read, and where else it is.
+func (w *work) facts(ctx context.Context) (f problem.CheckFacts, err error) {
+	var e catalog.Elsewhere
+	if err := w.Store.ReadTx(ctx, func(q *gen.Queries) (err error) {
+		e, err = catalog.In(ctx, q).UnreadableNow(w.c.Row)
+		return err
+	}); err != nil {
+		return f, storeError{err}
 	}
-	all, err := w.Library.Tapes(ctx)
+	tapes, err := w.Library.Tapes(ctx)
 	if err != nil {
 		return f, storeError{err}
 	}
-	for i, t := range slices.DeleteFunc(all, func(t library.Tape) bool { return !slices.Contains(on, t.Row) }) {
-		name, _ := w.place(ctx, t.Place)
-		if i > 0 && name != f.CopyPlace {
-			name = ""
-		}
-		if f.CopyPlace = name; name == "" {
-			break
-		}
+	places, err := w.Library.Places(ctx)
+	if err != nil {
+		return f, storeError{err}
 	}
+	f = FactsOf(e, tapes, places)
+	f.Files, f.Description = w.c.Total.Files, w.c.Description
 	return f, nil
+}
+
+// FactsOf says where the files are that cannot be read. Files and Description of the result are
+// for the caller.
+func FactsOf(unreadable catalog.Elsewhere, tapes []library.Tape, places []library.Place) problem.CheckFacts {
+	f := problem.CheckFacts{
+		Unreadable: unreadable.Files.Files, OnNAS: unreadable.OnNAS.Files, OnTapes: unreadable.OnTapes.Files, Lost: unreadable.Nowhere.Files,
+	}
+	at := map[string]bool{}
+	for _, on := range unreadable.Tapes {
+		i := slices.IndexFunc(tapes, func(t library.Tape) bool { return t.Row == on.Tape })
+		name := ""
+		if i >= 0 {
+			for _, p := range places {
+				if p.ID == tapes[i].Place {
+					name = p.Name
+				}
+			}
+		}
+		at[name] = true
+		f.CopyPlace = name
+	}
+	if len(at) > 1 {
+		f.CopyPlace = ""
+	}
+	return f
 }
 
 // message is for scripts and notifications; the pages have their own words.

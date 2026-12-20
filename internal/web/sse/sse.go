@@ -37,6 +37,10 @@ import (
 // loadTimeout is for a fragment in the stream, which several pages wait for.
 const loadTimeout = 10 * time.Second
 
+// ownTimeout is for a fragment of AddFor in the stream, for which only one page waits. To look
+// for each of two million files of a tape can take more than ten seconds.
+const ownTimeout = time.Minute
+
 // maxShown is far more than any page has. Arguments can be made up, and every event
 // loads all fragments of a stream again.
 const maxShown = 50
@@ -55,6 +59,7 @@ type fragment struct {
 	load    Load
 	loadFor LoadFor         // in place of load, for one that was registered with AddFor
 	on      map[string]bool // names of events
+	own     bool            // it belongs to one stream, because AddFor has registered it
 
 	// The newest rendering for the stream, for each scope of callers. The lock is held
 	// while one is made, so that the other pages wait for it and do not make their own.
@@ -117,7 +122,8 @@ func (l *Live) Add(id string, scope access.Scope, load Load, on ...events.Event)
 // with a number in a URL.
 //
 // Pages with the same argument do not share their rendering in the stream, because
-// nobody knows how many arguments there are. So load must be quick.
+// nobody knows how many arguments there are. So load must be quick, or rare: its page gets
+// nothing else while it runs.
 func (l *Live) AddFor(name string, scope access.Scope, load LoadFor, on ...events.Event) {
 	l.add(&fragment{id: name, scope: scope, loadFor: load}, on)
 }
@@ -183,7 +189,7 @@ func (l *Live) find(id string) *fragment {
 			return nil
 		}
 		load := func(ctx context.Context) (templ.Component, error) { return f.loadFor(ctx, arg) }
-		return &fragment{id: id, scope: f.scope, load: load, on: f.on, newest: map[access.Scope]rendering{}}
+		return &fragment{id: id, scope: f.scope, load: load, on: f.on, newest: map[access.Scope]rendering{}, own: true}
 	}
 	return nil
 }
@@ -446,7 +452,11 @@ func (l *Live) current(r *http.Request, f *fragment, needed uint64) string {
 	defer f.mu.Unlock()
 	if f.newest[caller.Scope].state < needed {
 		// The others still need it when this page is closed.
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), loadTimeout)
+		ctx, limit := context.WithoutCancel(r.Context()), loadTimeout
+		if f.own {
+			ctx, limit = r.Context(), ownTimeout
+		}
+		ctx, cancel := context.WithTimeout(ctx, limit)
 		defer cancel()
 		state := l.streams.LastID() // before loading, as for a page
 		var b strings.Builder

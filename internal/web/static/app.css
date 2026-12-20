@@ -3196,6 +3196,7 @@ details > .settings-token { margin-top: var(--space-12); }
 .recovery-fresh { flex: 0 1 520px; }
 .recovery-fresh > form { margin-top: var(--space-14); }
 
+.recovery-job:empty { display: none; }
 .recovery-settings { margin-top: var(--space-8); }
 .recovery-end {
 	display: flex;
