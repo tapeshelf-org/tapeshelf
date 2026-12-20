@@ -105,7 +105,8 @@ var first = map[string]bool{"HasAttributeSets": true, "SumBeforeUnreadable": tru
 // sorts has queries that may sort. SumElsewhere adds up the files of one tape, into as many
 // rows as there are folders with files that exist nowhere else. SumBeforeUnreadable looks for
 // the first of the files that cannot be read. CountMissingOnTapes counts a file once for each tape.
-var sorts = map[string]bool{"SumElsewhere": true, "SumUnverifiedByItem": true, "SumBeforeUnreadable": true, "CountMissingOnTapes": true}
+// ListTapesBelow keeps each tape once, of a few.
+var sorts = map[string]bool{"SumElsewhere": true, "SumUnverifiedByItem": true, "SumBeforeUnreadable": true, "CountMissingOnTapes": true, "ListTapesBelow": true}
 
 // These are the stand-ins for the benchmark with five million files.
 func TestCatalogQueryPlans(t *testing.T) {
@@ -326,8 +327,13 @@ func TestCatalogQueryPlans(t *testing.T) {
 		"ListPresentItems":       {"SEARCH items USING INTEGER PRIMARY KEY (rowid>?)"},
 		"GetFileTime":            {"files_by_name (dir_id=? AND name=?)"},
 		"GetLastFileTimeBelow":   {"dirs_by_name (parent_id=?)", "files_by_name (dir_id=?)"},
-		"FolderIsOnTape":         append([]string{"dirs_by_name (parent_id=?)", "files_by_name (dir_id=?)"}, onTape...),
-		"DeleteTapeSummary":      {byID}, "GetTapeSummary": {byID},
+		"ListTapesBelow":         append([]string{"dirs_by_name (parent_id=?)", "files_by_name (dir_id=?)"}, onTape...),
+		// It begins with the files of the tape, of which it reads only the first.
+		"FindSummaryEntryNearTape": {"tape_files_by_position (tape_id=?)", "SEARCH m USING PRIMARY KEY (pack_id=?)", "SEARCH f " + byID, "SEARCH d " + byID,
+			"summary_entries_by_file (file_id=?)", "summary_entries_by_dir (dir_id=?)"},
+		"GetSummaryState":   {"dirs_roots (collection_id=?)", "SEARCH s"},
+		"ListTapeStates":    {"SEARCH t USING PRIMARY KEY (dir_id=?)", "tape_files_unverified (tape_id=?)"},
+		"DeleteTapeSummary": {byID}, "GetTapeSummary": {byID},
 	})
 	s := mustOpen(t, t.TempDir(), nil)
 	queries := generated(t, "catalog")

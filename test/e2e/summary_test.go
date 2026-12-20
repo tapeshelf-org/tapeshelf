@@ -28,6 +28,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary/summarytest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 )
 
 // describe gives a collection an exporter.
@@ -150,6 +151,71 @@ func (s *scenario) wantSummary(t *fake.Tape, titles ...string) *ontape.Folder {
 		s.t.Errorf("%s has the entries %q, and the catalog knows %+v, want %q", folder.Tape, got, known, titles)
 	}
 	return folder
+}
+
+// ofTape returns the page of a tape in tapeshelf, and what the page in its frame shows: the
+// titles, as wantSummary has them.
+func (s *scenario) ofTape(slug, tape string) (page string, titles []string) {
+	s.t.Helper()
+	answer, err := s.process.request(http.MethodGet, routes.CollectionSummaryOfTape(slug, tape), nil)
+	s.must(err)
+	page = string(answer)
+	_, src, _ := strings.Cut(page, `src="`+routes.CollectionSummary(slug)+"/view/")
+	key, _, found := strings.Cut(src, "/index.html")
+	if !found {
+		return page, nil
+	}
+	load := func(name string) []byte {
+		content, err := s.process.request(http.MethodGet, routes.CollectionSummary(slug)+"/view/"+key+"/"+name, nil)
+		s.must(err)
+		return content
+	}
+	return page, s.titlesIn(tape, load)
+}
+
+// titlesIn reads data.js, as it is on a tape or in the frame, and the pictures that it names.
+func (s *scenario) titlesIn(tape string, load func(name string) []byte) (titles []string) {
+	s.t.Helper()
+	var data struct {
+		Tape    *summary.Named
+		Entries []summary.ViewEntry
+	}
+	script := strings.TrimSuffix(strings.TrimPrefix(string(load(summary.ViewData)), "tapeshelfSummary("), ")\n")
+	s.must(json.Unmarshal([]byte(script), &data))
+	if data.Tape == nil || data.Tape.ID != tape {
+		s.t.Errorf("the data of %s is that of %+v", tape, data.Tape)
+	}
+	for _, e := range data.Entries {
+		if !slices.ContainsFunc(e.Tapes, func(t summary.Named) bool { return t.ID == tape }) {
+			s.t.Errorf("the page of %s has %s, which is on %+v", tape, e.Title, e.Tapes)
+		}
+		title := e.Title
+		if e.Picture != nil {
+			_, rest, _ := strings.Cut(string(load(e.Picture.File)), fmt.Sprintf(`%q:"data:image/jpeg;base64,`, e.Picture.ID))
+			jpeg, _, _ := strings.Cut(rest, `"`)
+			content, err := base64.StdEncoding.DecodeString(jpeg)
+			s.must(err)
+			title += "|" + string(content)
+		}
+		titles = append(titles, title)
+	}
+	return titles
+}
+
+// wantPages checks that the page of a tape in tapeshelf has the same entries as the page on the
+// tape. It returns the one in tapeshelf.
+func (s *scenario) wantPages(slug, tape string, t *fake.Tape) string {
+	s.t.Helper()
+	page, got := s.ofTape(slug, tape)
+	want := s.titlesIn(tape, func(name string) []byte {
+		content, err := t.ReadFile("_tapeshelf/summary/" + name)
+		s.must(err)
+		return content
+	})
+	if len(got) == 0 || !slices.Equal(got, want) {
+		s.t.Errorf("the page of %s has %q, and the one on the tape %q", tape, got, want)
+	}
+	return page
 }
 
 func (s *scenario) tapeNamed(id string) library.Tape {
@@ -287,6 +353,7 @@ func TestTheSummariesOfTwoTapes(t *testing.T) {
 				entries = append(entries, fmt.Sprintf(`{"path":"games/Game %02d (Europe)","title":"%d","picture":"pictures/%d"}`, g, g, g))
 				files = append(files, summarytest.File{Name: fmt.Sprint("pictures/", g), Content: fmt.Sprint(summarytest.PNG, g)})
 			}
+			entries = append(entries, `{"path":"games","title":"all"}`) // each tape has a part of it
 			s.exporter.Sends(summarytest.Bundle(t, entries, files...))
 		}
 		says(5)
@@ -302,9 +369,11 @@ func TestTheSummariesOfTwoTapes(t *testing.T) {
 			t.Errorf("the exporter was asked %d times", got)
 		}
 		s.wantArchived(games)
-		one, two := []string{"1|small 1", "2|small 2", "3|small 3"}, []string{"4|small 4", "5|small 5"}
+		one, two := []string{"all", "1|small 1", "2|small 2", "3|small 3"}, []string{"all", "4|small 4", "5|small 5"}
 		first := s.wantSummary(tapes[0], one...)
 		s.wantSummary(tapes[1], two...)
+		s.wantPages(games, "T001", tapes[0])
+		s.wantPages(games, "T002", tapes[1])
 
 		// The open one gets one more game, and the page that the exporter brings now. Its first
 		// picture is not written again.
@@ -325,6 +394,30 @@ func TestTheSummariesOfTwoTapes(t *testing.T) {
 		}
 		if again := s.wantSummary(tapes[0], one...); again.Summary.OwnView || !again.WrittenAt.Equal(first.WrittenAt) {
 			t.Errorf("the full tape has %+v now", again.Summary)
+		}
+
+		// tapeshelf has the pages of both, also without a drive, and makes no job for them.
+		jobs := len(get[struct{ Items []api.Job }](s, "/api/v1/jobs").Items)
+		s.must(errors.Join(s.drive.Eject(), s.drive.TakeOut()))
+		s.drives = nil
+		s.restart()
+		send[api.Tape](s, http.MethodPost, "/api/v1/tapes/T001/lost", object{"reason": library.Lost})
+		if page := s.wantPages(games, "T001", tapes[0]); !strings.Contains(page, "is lost") {
+			t.Errorf("the page of the lost tape is %s", page)
+		}
+		if page := s.wantPages(games, "T002", tapes[1]); !strings.Contains(page, "is at Home") || strings.Contains(page, "The tape itself") {
+			t.Errorf("the page of the open tape is %s", page)
+		}
+		for _, address := range []string{routes.Tape("T002"), routes.TapeFiles("T002"), routes.TapeFiles("T001")} {
+			if page, err := s.process.request(http.MethodGet, address, nil); err != nil || !strings.Contains(string(page), "/summary?tape=") {
+				t.Errorf("%s has no link to the summary: %v", address, err)
+			}
+		}
+		if _, err := s.process.request(http.MethodGet, routes.CollectionSummaryOfTape(games, "T003"), nil); err == nil || !strings.Contains(err.Error(), "404") {
+			t.Errorf("for a tape that does not exist the answer is %v", err)
+		}
+		if now := len(get[struct{ Items []api.Job }](s, "/api/v1/jobs").Items); now != jobs {
+			t.Errorf("there are %d jobs, and there were %d", now, jobs)
 		}
 	})
 }

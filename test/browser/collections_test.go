@@ -93,7 +93,7 @@ func newNASWith(t *testing.T, find drives.Source) *nas {
 	collections := collection.New(st, bus, files)
 	a.UseCollections(collections)
 	summaries := describing.New(describing.Config{
-		Log: log, Collections: collections, Catalog: catalog.New(st), Bus: bus, Folder: filepath.Join(cfg.DataDir.Value, "summaries"), Free: storage.FreeSpace, Size: st.Size,
+		Log: log, Collections: collections, Catalog: catalog.New(st), Bus: bus, Folder: filepath.Join(cfg.DataDir.Value, "summaries"), Free: storage.FreeSpace, Size: st.Size, Tapes: tapes.Tapes,
 	})
 	a.UseSummaries(summaries)
 	data := cfg.DataDir.Value

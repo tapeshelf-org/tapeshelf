@@ -126,7 +126,7 @@ func withTapes(t *testing.T, a *app.App, st *store.Store, bus *events.Bus) *app.
 	a.UseStorage(files, current.Get)
 	collections := collection.New(st, bus, files)
 	a.UseCollections(collections)
-	a.UseSummaries(describing.New(describing.Config{Log: log, Collections: collections, Catalog: catalog.New(st), Bus: bus, Folder: t.TempDir()}))
+	a.UseSummaries(describing.New(describing.Config{Log: log, Collections: collections, Catalog: catalog.New(st), Bus: bus, Folder: t.TempDir(), Tapes: tapes.Tapes}))
 	never := func(context.Context) (*schedule.Daily, error) { return nil, nil }
 	a.UseScanner(scan.New(scan.Config{Log: log, Bus: bus, Catalog: catalog.New(st), Files: files, Nightly: never}))
 	backups, err := backup.Open(t.Context(), backup.Config{Log: log, Store: st, Bus: bus, DataDir: cfg.DataDir.Value, Settings: current.Get})

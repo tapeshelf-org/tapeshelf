@@ -72,6 +72,8 @@ var Screens = []Screen{
 	{URL: in(fixture.Everyday, routes.CollectionSummary("family-archive")), Mockup: "39-CollectionSummaryList"},
 	{URL: in(fixture.Everyday, routes.CollectionSummary("ps4")), Mockup: "40-CollectionSummaryNone"},
 	{URL: in(fixture.Everyday, routes.CollectionSummary("projects-docs"))}, // a collection that cannot have an exporter
+	{URL: in(fixture.Everyday, routes.CollectionSummaryOfTape("retro-games", "T007")), Mockup: "42-CollectionSummaryTape"},
+	{URL: in(fixture.Everyday, routes.Tape("T007")), Mockup: "43-TapeCase"},
 }
 
 // NotServed are the mockups of pages that no address of tapeshelf shows, without .png. 41 is

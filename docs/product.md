@@ -749,6 +749,15 @@ tapeshelf knows the names of files, but not what they are. A collection of the k
 - When somebody chooses an entry there, its path appears above the frame, with a link to Find and restore. The page shows only a path that the catalog has, whatever the frame says.
 - An open page gets a new summary by itself. The frame starts again then, without the search that somebody had typed. It also does so once, when all small pictures are made.
 
+**The summary of one tape.** A menu on the page Summary has the tapes of which the collection has an entry. With a tape chosen, the frame shows what the tape has: the same entries and pictures that the next write would put on it. The page works without a drive, asks no drive and makes no job.
+
+- The choice is in the address, so a reload, Back and a link keep it.
+- Above the frame is where the tape is, or that it is on the way, lost, damaged, destroyed, replaced or retired, and how many entries it has. A lost tape is shown like any other. A copy has what its original has.
+- The frame has the newest entries, and the tape keeps those that it got. If these differ, the page says from when the summary on the tape is and how many entries that has, and whether the tape gets another one. If the tape was written before the summary existed, it says: "This summary is only in tapeshelf. The tape was written before it existed."
+- The details of a tape on the page Tapes, the files of a tape and the page behind the code on its case have a link "Summary", but only if the tape has an entry.
+- A tape that does not exist or belongs to another collection is not found. A tape without an entry is not in the menu; its address says that nothing describes what it has.
+- When something about the tape changes, what is above the frame changes. The frame starts again only when its data is another one: after a new summary, and when the tape gets more entries.
+
 **The entries in the frame of tapeshelf** are sorted by title, without "The" at the beginning. They are a grid of pictures, or a list if fewer than half of them have one, and two buttons change that.
 
 - The search looks for every word in the title, the subtitle, the year, the description, the tags and the fields. Capital letters, accents and letters such as "ł" make no difference, as everywhere in tapeshelf.

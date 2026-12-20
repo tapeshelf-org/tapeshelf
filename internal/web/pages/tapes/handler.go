@@ -42,6 +42,7 @@ type App interface {
 	Places(ctx context.Context) ([]library.Place, error)
 	Trips(ctx context.Context) ([]library.Trip, error)
 	Drives() []drives.Drive
+	TapeHasSummary(ctx context.Context, t library.Tape) (bool, error)
 
 	EditTape(ctx context.Context, id string, version int64, set library.Changes) (library.Tape, error)
 }
@@ -74,7 +75,7 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 	// and the drives.
 	live.AddFor(listID, access.Read, h.list, events.TapeUpdated{}, events.CollectionUpdated{}, events.TripUpdated{},
 		events.DriveUpdated{}, events.QueueChanged{}, events.JobUpdated{}, events.BlankTapesChanged{})
-	live.AddFor(panelID, access.Read, h.panel, events.TapeUpdated{}, events.CollectionUpdated{}, events.TripUpdated{},
+	live.AddFor(panelID, access.Read, h.panel, events.TapeUpdated{}, events.CollectionUpdated{}, events.TripUpdated{}, events.SummaryUpdated{},
 		events.DriveUpdated{}, events.QueueChanged{}, events.JobUpdated{}, events.BlankTapesChanged{})
 	live.AddFor(editID, access.Read, h.edit) // a form, so without events
 	return h
@@ -171,6 +172,11 @@ func (h *Handler) panel(ctx context.Context, tape string) (templ.Component, erro
 	d, err := h.load(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if t, ok := d.tape(tape); ok {
+		if d.summary, err = h.app.TapeHasSummary(ctx, t); err != nil {
+			return nil, err
+		}
 	}
 	return Panel(newPanel(d, tape, h.now())), nil
 }

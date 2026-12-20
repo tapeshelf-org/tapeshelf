@@ -246,6 +246,21 @@ func TestPages(t *testing.T) {
 	}
 }
 
+// The link is also there for a tape that nothing can be restored from.
+func TestLinkToTheSummary(t *testing.T) {
+	a := newRecorder(fixture.Everyday)
+	link := func(tape string) bool {
+		return strings.Contains(a.get(routes.TapeFiles(tape)).Body.String(), `href="/collections/retro-games/summary?tape=`+tape+`"`)
+	}
+	if !link("T007") || link("T001") {
+		t.Error("the link is not where the summary has an entry")
+	}
+	a.lost = "T007"
+	if body := a.get(routes.TapeFiles("T007")).Body.String(); !link("T007") || strings.Contains(body, "Restore from this tape") {
+		t.Errorf("the lost tape has %s", body)
+	}
+}
+
 func TestWhatDoesNotExist(t *testing.T) {
 	a := newRecorder(fixture.Everyday)
 	for address, want := range map[string]struct {

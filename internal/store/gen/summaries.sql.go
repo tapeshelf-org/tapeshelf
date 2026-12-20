@@ -210,34 +210,40 @@ func (q *Queries) FindFileOnTapeBelow(ctx context.Context, dir int64) (int64, er
 	return id, err
 }
 
-const folderIsOnTape = `-- name: FolderIsOnTape :one
-WITH RECURSIVE tree (id) AS (
-    SELECT d.id FROM dirs d WHERE d.id = ?2
-    UNION ALL
-    SELECT d.id FROM tree CROSS JOIN dirs d ON d.parent_id = tree.id)
-SELECT CAST(EXISTS (SELECT 1 FROM tree CROSS JOIN files f ON f.dir_id = tree.id
-    WHERE f.size > 0 AND (EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = f.content_id AND t.tape_id = ?1 AND t.verified_at IS NOT NULL)
-            OR EXISTS (SELECT 1 FROM pack_members m CROSS JOIN tape_files t ON t.pack_id = m.pack_id
-                WHERE m.content_id = f.content_id AND t.tape_id = ?1 AND t.verified_at IS NOT NULL))
-        OR EXISTS (SELECT 1 FROM past_versions v CROSS JOIN tape_files t ON t.content_id = v.content_id
-            WHERE v.file_id = f.id AND v.size > 0 AND t.tape_id = ?1 AND t.verified_at IS NOT NULL)
-        OR EXISTS (SELECT 1 FROM past_versions v CROSS JOIN pack_members m ON m.content_id = v.content_id CROSS JOIN tape_files t ON t.pack_id = m.pack_id
-            WHERE v.file_id = f.id AND v.size > 0 AND t.tape_id = ?1 AND t.verified_at IS NOT NULL)) AS INTEGER) AS on_tape
+const findSummaryEntryNearTape = `-- name: FindSummaryEntryNearTape :one
+WITH RECURSIVE written (file) AS (
+    SELECT coalesce(t.file_id, (SELECT m.file_id FROM pack_members m WHERE m.pack_id = t.pack_id LIMIT 1))
+    FROM tape_files t WHERE t.tape_id = ?1 LIMIT ?2),
+above (id) AS (
+    SELECT f.dir_id FROM written CROSS JOIN files f ON f.id = written.file
+    UNION
+    SELECT d.parent_id FROM above CROSS JOIN dirs d ON d.id = above.id WHERE d.parent_id IS NOT NULL)
+SELECT n.path FROM written CROSS JOIN summary_entries n ON n.file_id = written.file WHERE n.collection_id = ?3 AND n.run = ?4
+UNION ALL
+SELECT n.path FROM above CROSS JOIN summary_entries n ON n.dir_id = above.id WHERE n.collection_id = ?3 AND n.run = ?4
+LIMIT 1
 `
 
-type FolderIsOnTapeParams struct {
-	Tape int64
-	Dir  int64
+type FindSummaryEntryNearTapeParams struct {
+	Tape       int64
+	Count      int64
+	Collection int64
+	Run        int64
 }
 
-// Whether a tape has content of a file below a directory, or in it, whatever path the content was
-// written under. It is for a directory that has no row for the tape in dir_tapes. Empty files do
-// not count, as in FindFileOnTapeBelow.
-func (q *Queries) FolderIsOnTape(ctx context.Context, arg FolderIsOnTapeParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, folderIsOnTape, arg.Tape, arg.Dir)
-	var on_tape int64
-	err := row.Scan(&on_tape)
-	return on_tape, err
+// An entry for one of the first files that were written to a tape, or for a folder above one. It
+// says where to look first; what a tape has is for summaryontape.go to decide. One file of a pack
+// is enough, because all of them are of one item.
+func (q *Queries) FindSummaryEntryNearTape(ctx context.Context, arg FindSummaryEntryNearTapeParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, findSummaryEntryNearTape,
+		arg.Tape,
+		arg.Count,
+		arg.Collection,
+		arg.Run,
+	)
+	var path string
+	err := row.Scan(&path)
+	return path, err
 }
 
 const getFileTime = `-- name: GetFileTime :one
@@ -327,6 +333,35 @@ func (q *Queries) GetSummary(ctx context.Context, collectionID int64) (Summary, 
 		&i.FailedTookMs,
 		&i.Failure,
 		&i.PicturesLeftOut,
+	)
+	return i, err
+}
+
+const getSummaryState = `-- name: GetSummaryState :one
+SELECT d.id AS root, d.files, d.bytes, d.waiting_files, d.gone_files, CAST(coalesce((SELECT max(s.id) FROM scans s), 0) AS INTEGER) AS scan
+FROM dirs d WHERE d.collection_id = ? AND d.parent_id IS NULL
+`
+
+type GetSummaryStateRow struct {
+	Root         int64
+	Files        int64
+	Bytes        int64
+	WaitingFiles int64
+	GoneFiles    int64
+	Scan         int64
+}
+
+// What changes when a file comes, goes, moves or is read: the totals of a collection, and the last scan.
+func (q *Queries) GetSummaryState(ctx context.Context, collectionID int64) (GetSummaryStateRow, error) {
+	row := q.db.QueryRowContext(ctx, getSummaryState, collectionID)
+	var i GetSummaryStateRow
+	err := row.Scan(
+		&i.Root,
+		&i.Files,
+		&i.Bytes,
+		&i.WaitingFiles,
+		&i.GoneFiles,
+		&i.Scan,
 	)
 	return i, err
 }
@@ -800,6 +835,95 @@ func (q *Queries) ListSummaryEntryPaths(ctx context.Context, arg ListSummaryEntr
 			return nil, err
 		}
 		items = append(items, path)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTapeStates = `-- name: ListTapeStates :many
+SELECT t.tape_id, t.files, t.bytes,
+    (SELECT count(*) FROM (SELECT 1 FROM tape_files u WHERE u.tape_id = t.tape_id AND u.verified_at IS NULL LIMIT ?1)) AS unverified
+FROM dir_tapes t WHERE t.dir_id = ?2 ORDER BY t.tape_id
+`
+
+type ListTapeStatesParams struct {
+	Count int64
+	Dir   int64
+}
+
+type ListTapeStatesRow struct {
+	TapeID     int64
+	Files      int64
+	Bytes      int64
+	Unverified int64
+}
+
+// The tapes with files below a directory, and how many files of each nobody has read back yet. It
+// does not count further than a limit.
+func (q *Queries) ListTapeStates(ctx context.Context, arg ListTapeStatesParams) ([]ListTapeStatesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listTapeStates, arg.Count, arg.Dir)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTapeStatesRow
+	for rows.Next() {
+		var i ListTapeStatesRow
+		if err := rows.Scan(
+			&i.TapeID,
+			&i.Files,
+			&i.Bytes,
+			&i.Unverified,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTapesBelow = `-- name: ListTapesBelow :many
+WITH RECURSIVE tree (id) AS (
+    SELECT d.id FROM dirs d WHERE d.id = ?1
+    UNION ALL
+    SELECT d.id FROM tree CROSS JOIN dirs d ON d.parent_id = tree.id),
+content (id) AS (
+    SELECT f.content_id FROM tree CROSS JOIN files f ON f.dir_id = tree.id WHERE f.size > 0 AND f.content_id IS NOT NULL
+    UNION ALL
+    SELECT v.content_id FROM tree CROSS JOIN files f ON f.dir_id = tree.id CROSS JOIN past_versions v ON v.file_id = f.id WHERE v.size > 0)
+SELECT DISTINCT tape_id FROM (
+    SELECT t.tape_id FROM content CROSS JOIN tape_files t ON t.content_id = content.id WHERE t.verified_at IS NOT NULL
+    UNION ALL
+    SELECT t.tape_id FROM content CROSS JOIN pack_members m ON m.content_id = content.id CROSS JOIN tape_files t ON t.pack_id = m.pack_id
+    WHERE t.verified_at IS NOT NULL)
+`
+
+// The tapes that have content of a file below a directory, or in it, whatever path the content
+// was written under. Empty files do not count, as in FindFileOnTapeBelow.
+func (q *Queries) ListTapesBelow(ctx context.Context, dir int64) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listTapesBelow, dir)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var tape_id int64
+		if err := rows.Scan(&tape_id); err != nil {
+			return nil, err
+		}
+		items = append(items, tape_id)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

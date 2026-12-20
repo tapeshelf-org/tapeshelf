@@ -125,6 +125,9 @@ templ Panel(vm PanelVM) {
 				@files(vm.Files)
 				<div class="row">
 					@ui.Btn(ui.BtnProps{Label: copy.TapeBrowse, Href: vm.BrowseURL, Size: ui.Size44})
+					if vm.SummaryURL != "" {
+						@ui.Btn(ui.BtnProps{Label: copy.Summary, Href: vm.SummaryURL, Size: ui.Size44})
+					}
 					if vm.Check.Label != "" {
 						@ui.ActionBtn(vm.Check)
 					}

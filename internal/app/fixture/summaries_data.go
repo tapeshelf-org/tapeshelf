@@ -7,8 +7,11 @@ import (
 	"image/color"
 	"image/draw"
 	"image/jpeg"
+	"slices"
+	"strconv"
 	"strings"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary"
 )
 
@@ -24,6 +27,21 @@ func (h *household) entriesOf(id string) []summary.ViewEntry {
 		return games(int(s.Entries), int(s.Pictures), h.tape(t007).Name)
 	}
 	return documents(int(s.Entries))
+}
+
+// entriesOnTape returns those of which a tape has content. A copy has what its original has.
+func (h *household) entriesOnTape(t library.Tape) []summary.ViewEntry {
+	if h.summaries[t.Collection] == nil {
+		return nil
+	}
+	first := h.original(t)
+	var some []summary.ViewEntry
+	for _, e := range h.entriesOf(t.Collection) {
+		if slices.ContainsFunc(e.Tapes, func(n summary.Named) bool { return n.ID == first }) {
+			some = append(some, e)
+		}
+	}
+	return some
 }
 
 // platforms are the folders with games, and what the exporter calls them.
@@ -129,9 +147,10 @@ func games(n, pictures int, volume string) []summary.ViewEntry {
 // covers returns the pictures of a file. Each is a few rectangles in one of some colours.
 func covers(entries []summary.ViewEntry, file string) []summary.SmallPicture {
 	var all []summary.SmallPicture
-	for i, e := range entries {
+	for _, e := range entries {
 		if e.Picture != nil && e.Picture.File == file {
-			all = append(all, summary.SmallPicture{ID: e.Picture.ID, JPEG: coverNumber(i)})
+			n, _ := strconv.Atoi(e.Picture.ID)
+			all = append(all, summary.SmallPicture{ID: e.Picture.ID, JPEG: coverNumber(n - 1)})
 		}
 	}
 	return all

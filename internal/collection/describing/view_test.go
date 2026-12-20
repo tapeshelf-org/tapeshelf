@@ -30,6 +30,7 @@ func (r *rig) view() *describing.View {
 
 type viewData struct {
 	Collection summary.Named
+	Tape       *summary.Named
 	Entries    []struct {
 		Path    string
 		Picture *summary.ViewPicture

@@ -459,12 +459,13 @@ func newShelf(t *testing.T, folders ...string) *shelf {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.UseLibrary(library.New(st, bus, current))
+	tapes := library.New(st, bus, current)
+	a.UseLibrary(tapes)
 	files := storage.New(storage.Config{Root: root, Log: log, Bus: bus})
 	a.UseStorage(files, current.Get)
 	collections := collection.New(st, bus, files)
 	a.UseCollections(collections)
-	a.UseSummaries(describing.New(describing.Config{Log: log, Collections: collections, Catalog: catalog.New(st), Bus: bus, Folder: filepath.Join(t.TempDir(), "summaries")}))
+	a.UseSummaries(describing.New(describing.Config{Log: log, Collections: collections, Catalog: catalog.New(st), Bus: bus, Folder: filepath.Join(t.TempDir(), "summaries"), Tapes: tapes.Tapes}))
 	scanner := scan.New(scan.Config{
 		Log: log, Bus: bus, Catalog: catalog.New(st), Layout: collections.Layout, Arrange: collections.Arrange, Files: files, Root: root,
 		Nightly: func(context.Context) (*schedule.Daily, error) { return nil, nil },

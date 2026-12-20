@@ -48,8 +48,8 @@ type Config struct {
 	Size func(context.Context) (int64, error)
 	// Pictures makes the pictures of the entries. nil means that there are none.
 	Pictures *Pictures
-	// Tapes returns all tapes, and DefaultView the files of the page that a tape gets if the
-	// exporter has brought none.
+	// Tapes returns all tapes, for the page of one and for the menu, and DefaultView the files of
+	// the page that a tape gets if the exporter has brought none.
 	Tapes       func(context.Context) ([]library.Tape, error)
 	DefaultView map[string][]byte
 }
@@ -83,7 +83,12 @@ type Service struct {
 	// See view.go.
 	secret  []byte // makes the keys of views
 	placing sync.Mutex
-	placed  map[int64]*placed // by the number of the collection; guarded by placing
+	placed  map[shown]*placed // guarded by placing
+	placedT []shown           // those of one tape in placed, the oldest first
+
+	// See tapes.go.
+	counting sync.Mutex
+	onTapes  map[int64]*tapeCounts // by the number of the collection; guarded by mu
 }
 
 // run is one question to an exporter and everything that follows.
@@ -113,7 +118,7 @@ type Result struct {
 // New returns a service. Run must be called too.
 func New(c Config) *Service {
 	s := &Service{Config: c, runs: map[string]*run{}, locks: map[string]chan struct{}{}, wake: make(chan struct{}, 1), counted: map[string]counted{},
-		secret: newSecret(), placed: map[int64]*placed{}}
+		secret: newSecret(), placed: map[shown]*placed{}, onTapes: map[int64]*tapeCounts{}}
 	s.base, s.stop = context.WithCancel(context.Background())
 	return s
 }

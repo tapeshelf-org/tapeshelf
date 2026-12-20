@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -117,18 +118,92 @@ func TestSummaryOfManyItems(t *testing.T) {
 		t.Errorf("the copy on a tape grows by %d bytes, and the plan counts %d", more-compressed, texts)
 	}
 
-	// A job goes through the entries three times for the summary of its tape. Most time goes into
-	// those of which the tape has nothing.
+	// A fifth of the files is on eight tapes. The last tape has only files that nobody describes.
+	const tapes, onEach = 8, 25_000
 	last, err := cat.Summary(ctx, 1)
 	must(err)
-	started := time.Now()
-	found, err := cat.SummaryEntriesOnTape(ctx, 1, last.Run, catalogtest.Tape(t, st, 1), "", entries)
-	must(err)
-	took := time.Since(started)
-	t.Logf("finding out that a tape has none of the entries took %v", took)
-	if len(found) > 0 || took > time.Minute {
-		t.Errorf("that takes too long, or finds %d entries", len(found))
+	var rows []int64
+	for range tapes + 1 {
+		rows = append(rows, catalogtest.Tape(t, st, 1))
 	}
+	write := func(tape int64, numbers []int) {
+		for some := range slices.Chunk(numbers, 5000) {
+			var written []catalog.Written
+			must(st.ReadTx(ctx, func(q *gen.Queries) error {
+				for _, i := range some {
+					path := fmt.Sprintf("%s/%d.bin", item(i/perItem), i%perItem)
+					f, err := catalog.In(ctx, q).FileAt(1, path)
+					if err != nil {
+						return err
+					}
+					written = append(written, catalog.Written{Partition: "b", Block: int64(i), Size: f.Size,
+						Content: &catalog.WrittenContent{File: f.ID, Size: f.Size, ModTime: f.ModTime, SHA256: *catalogtest.Hash(path)}})
+				}
+				return nil
+			}))
+			ids, err := cat.RecordWritten(ctx, tape, 1, catalogtest.Now, written)
+			must(err)
+			must(cat.Verified(ctx, ids, catalogtest.Now))
+		}
+	}
+	for n := range tapes {
+		numbers := make([]int, onEach)
+		for i := range numbers {
+			numbers[i] = n*onEach + i
+		}
+		write(rows[n], numbers)
+	}
+	write(rows[tapes], []int{files - 1, files - 2, files - 3})
+
+	// A job goes through the entries three times for the summary of its tape, and the page of one
+	// tape does so too. Most time goes into those of which the tape has nothing.
+	timed := func(what string, atMost time.Duration, do func() error) {
+		t.Helper()
+		started := time.Now()
+		err := do()
+		took := time.Since(started)
+		must(err)
+		t.Logf("%s took %v", what, took)
+		if took > atMost {
+			t.Errorf("%s takes too long", what)
+		}
+	}
+	const onOne = onEach / perItem / 4
+	timed("finding the entries of one tape", time.Minute, func() error {
+		found, err := cat.SummaryEntriesOnTape(ctx, 1, last.Run, rows[2], "", entries)
+		if len(found) != onOne {
+			t.Errorf("a tape has %d entries, want %d", len(found), onOne)
+		}
+		return err
+	})
+	timed("counting the entries of all tapes", time.Minute, func() error {
+		counts, err := cat.CountSummaryEntries(ctx, 1, last.Run)
+		for n, row := range rows {
+			if want := int64(onOne); n < tapes && counts[row] != want || n == tapes && counts[row] != 0 {
+				t.Errorf("the tape %d has %d entries", n, counts[row])
+			}
+		}
+		return err
+	})
+	// What a page with a link asks must never be felt.
+	timed("asking whether a tape has an entry", 200*time.Millisecond, func() error {
+		has, err := cat.HasSummaryEntry(ctx, 1, last.Run, rows[tapes-1])
+		if !has {
+			t.Error("the quick answer does not find an entry")
+		}
+		return err
+	})
+	timed("asking a tape without an entry", 200*time.Millisecond, func() error {
+		has, err := cat.HasSummaryEntry(ctx, 1, last.Run, rows[tapes])
+		if has {
+			t.Error("a tape without an entry has one")
+		}
+		return err
+	})
+	timed("asking whether the counts still hold", 200*time.Millisecond, func() error {
+		_, err := cat.SummaryState(ctx, 1)
+		return err
+	})
 }
 
 // counter counts what is written to it.

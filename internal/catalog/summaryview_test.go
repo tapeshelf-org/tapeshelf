@@ -120,7 +120,8 @@ func TestPicturesOfARun(t *testing.T) {
 	l.must(l.PicturesOfRun(t.Context(), l.collection, l.lastRun()-1, func(catalog.TitledPicture) { t.Error("a run that is gone has pictures") }))
 }
 
-// onTape describes the entries of the last run of which a tape has content.
+// onTape describes the entries of the last run of which a tape has content. The quick answers
+// must agree with it.
 func (l *library) onTape(tape int64) string {
 	l.t.Helper()
 	var all []string
@@ -135,9 +136,20 @@ func (l *library) onTape(tape int64) string {
 			after = e.Path
 		}
 		if len(some) < 2 {
-			return strings.Join(all, " ")
+			break
 		}
 	}
+	counts, err := l.CountSummaryEntries(l.t.Context(), l.collection, l.lastRun())
+	l.must(err)
+	if counts[tape] != int64(len(all)) {
+		l.t.Errorf("the count of the tape %d is %d, and it has %q", tape, counts[tape], all)
+	}
+	has, err := l.HasSummaryEntry(l.t.Context(), l.collection, l.lastRun(), tape)
+	l.must(err)
+	if has && len(all) == 0 {
+		l.t.Errorf("the tape %d is said to have an entry", tape)
+	}
+	return strings.Join(all, " ")
 }
 
 func TestTheEntriesOfATape(t *testing.T) {
@@ -184,6 +196,71 @@ func TestTheEntriesOfATape(t *testing.T) {
 	if _, err := l.SummaryEntriesOnTape(t.Context(), l.collection, l.lastRun()-1, 1, "", 9); !errors.Is(err, catalog.ErrOtherRun) {
 		t.Errorf("for the run before the error is %v", err)
 	}
+	if _, err := l.CountSummaryEntries(t.Context(), l.collection, l.lastRun()-1); !errors.Is(err, catalog.ErrOtherRun) {
+		t.Errorf("for the counts of the run before the error is %v", err)
+	}
+	for _, run := range []int64{l.lastRun() - 1, l.lastRun() + 1} {
+		if has, err := l.HasSummaryEntry(t.Context(), l.collection, run, 1); has || err != nil {
+			t.Errorf("the tape has an entry of the run %d: %v", run, err)
+		}
+	}
+}
+
+// The quick answer finds a file, a file in a pack, and a folder far above a file.
+func TestWhetherATapeHasAnEntry(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t)
+	file, packed, folder, unread, other := catalogtest.Tape(t, l.store, l.collection), catalogtest.Tape(t, l.store, l.collection),
+		catalogtest.Tape(t, l.store, l.collection), catalogtest.Tape(t, l.store, l.collection), catalogtest.Tape(t, l.store, l.collection)
+	a, b := found("set/a", "2", 0), found("set/b", "3", 0)
+	a.Item, b.Item = "set", "set"
+	l.record(a, b, found("one", "1", 0), found("deep/x/y/z", "4", 0), found("unread", "5", 0), found("plain", "6", 0))
+	l.archive(file, "one", "1")
+	l.archive(folder, "deep/x/y/z", "4")
+	l.write(unread, "unread", "5")
+	l.archive(other, "plain", "6")
+	l.verified(l.put(packed, catalog.Written{Size: 10240, Pack: &catalog.WrittenPack{Item: l.at("set/a").Item, Members: []catalog.PackMember{
+		{WrittenContent: content(l.at("set/a"), "2"), Offset: 512}, {WrittenContent: content(l.at("set/b"), "3"), Offset: 1536}}}}))
+	l.summarize(described("one=1", "set/a=2", "deep=4", "unread=5")...)
+	for tape, want := range map[int64]bool{1: false, file: true, packed: true, folder: true, unread: false, other: false} {
+		has, err := l.HasSummaryEntry(t.Context(), l.collection, l.lastRun(), tape)
+		l.must(err)
+		if has != want || (l.onTape(tape) != "") != want {
+			t.Errorf("the tape %d has an entry: %v, want %v", tape, has, want)
+		}
+	}
+}
+
+// Whoever keeps the counts learns that they can be others.
+func TestWhenTheCountsChange(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t)
+	second := catalogtest.Tape(t, l.store, l.collection)
+	l.record(found("a", "1", 0), found("b", "2", 0), found("set/c", "3", 0))
+	l.summarize(described("a=1", "b=2", "set=3")...)
+	last := ""
+	changed := func(what string, want bool) {
+		t.Helper()
+		state, err := l.SummaryState(t.Context(), l.collection)
+		l.must(err)
+		if (state != last) != want {
+			t.Errorf("after %s the state is %s", what, state)
+		}
+		last = state
+	}
+	changed("the first look", true)
+	changed("nothing", false)
+	on := l.write(1, "a", "1")
+	changed("writing", true)
+	l.verified(on)
+	changed("reading back", true)
+	l.archive(second, "a", "1")
+	changed("a copy", true)
+	l.record(found("set/d", "1", 0))
+	changed("another file in the folder", true)
+	l.gone(l.at("b").ID)
+	changed("a file that is gone", true)
+	changed("nothing", false)
 }
 
 func TestWhetherATapeHasASummary(t *testing.T) {

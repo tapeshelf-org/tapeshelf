@@ -27,6 +27,20 @@ const (
 	SummaryNotForKind2 = "An exporter describes the files of a collection of the kind Archive or Photos."
 
 	SummaryRestore = "Find and restore"
+
+	// The menu above the frame, and what it says about the chosen tape.
+	SummaryTape         = "Tape"
+	SummaryAllTapes     = "All tapes"
+	SummaryShow         = "Show"
+	SummaryTapeLost     = "is lost"
+	SummaryTapeGone     = "was destroyed"
+	SummaryTapeReplaced = "was replaced"
+	SummaryTapeRetired  = "is not used any more"
+	SummaryTapeDamaged  = "is damaged"
+	SummaryOnlyHere     = "This summary is only in tapeshelf. The tape was written before it existed."
+	SummaryTapeNone     = "The tape itself has no summary yet."
+	SummaryTapeNext     = "It gets this one when something is written to it the next time."
+	SummaryTapeKeeps    = "A full tape keeps the one it was closed with."
 )
 
 // SummarySub says whose summary it is, such as "Summary. 1,790 games from the exporter romm,
@@ -64,3 +78,24 @@ func SummaryChoose(one string) string { return "Choose a " + one + " to see here
 
 // SummaryFrame names the frame for somebody who cannot see it.
 func SummaryFrame(collection string) string { return "Summary of " + collection }
+
+// SummaryTapeAt, SummaryTapeOnWay and the constants above follow the number of a tape.
+func SummaryTapeAt(place string) string     { return "is at " + place }
+func SummaryTapeOnWay(place string) string  { return "is on the way to " + place }
+func SummaryTapeLostAt(place string) string { return SummaryTapeLost + ", last seen at " + place }
+func SummaryTapeReplacedBy(tape string) string {
+	return SummaryTapeReplaced + " by " + tape
+}
+
+// SummaryTapeOwn says which summary the tape itself has, such as "from Dec 12, with 1,604 games".
+func SummaryTapeOwn(day, entries string) string {
+	return "The tape itself has the summary from " + day + ", with " + entries + "."
+}
+
+func SummaryTapeCopy(n string) string { return "copy " + n }
+
+// SummaryTapeEmpty and SummaryTapeEmptyText are for a tape without any entry.
+func SummaryTapeEmpty(tape string) string { return "Nothing describes what " + tape + " has" }
+func SummaryTapeEmptyText(exporter string) string {
+	return "None of the entries from the exporter " + exporter + " is about a file on this tape."
+}

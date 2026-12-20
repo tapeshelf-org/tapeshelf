@@ -9,6 +9,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary"
 )
 
@@ -37,13 +38,39 @@ type SummaryView struct {
 	Key string
 }
 
-// SummaryView returns nil if there is no entry to show.
-func (a *App) SummaryView(ctx context.Context, id string) (*SummaryView, error) {
-	v, err := a.summaries.View(ctx, id)
-	if v == nil || err != nil {
+// SummaryView returns nil if there is no entry to show. tape is "" for the whole collection.
+func (a *App) SummaryView(ctx context.Context, id, tape string) (v *SummaryView, err error) {
+	var view *describing.View
+	if tape == "" {
+		view, err = a.summaries.View(ctx, id)
+	} else {
+		view, err = a.summaries.TapeView(ctx, id, tape)
+	}
+	if view == nil || err != nil {
 		return nil, err
 	}
-	return &SummaryView{v.Key}, nil
+	return &SummaryView{view.Key}, nil
+}
+
+// SummaryTapes returns the tapes of a collection for which its summary has an entry, also those
+// that are lost or somewhere else.
+func (a *App) SummaryTapes(ctx context.Context, id string) ([]library.Tape, error) {
+	return a.summaries.TapesWithEntries(ctx, id)
+}
+
+// SummaryOfTape says what the summary of a collection has about one of its tapes. Everything
+// comes from the catalog, so the tape can be anywhere.
+func (a *App) SummaryOfTape(ctx context.Context, id, tape string) (*describing.OfTape, error) {
+	return a.summaries.OfTape(ctx, id, tape)
+}
+
+// TapeHasSummary says whether the summary of the collection of a tape has an entry for it, so
+// that SummaryOfTape has something to show. Pages with a link ask it whenever they are drawn.
+func (a *App) TapeHasSummary(ctx context.Context, t library.Tape) (bool, error) {
+	if a.summaries == nil {
+		return false, nil
+	}
+	return a.summaries.HasEntry(ctx, t)
 }
 
 // SummaryFile is a file that a view has loaded. If both fields are nil, it belongs to the view

@@ -39,7 +39,46 @@ templ Head(vm HeadVM) {
 				</div>
 			}
 		}
+		if vm.Tapes != nil {
+			@Tapes(*vm.Tapes)
+		}
 	</div>
+}
+
+// Tapes is the menu for one tape and what there is to say about it. The form loads the page with
+// another address, so the choice stays in a link, in the history and after a reload.
+templ Tapes(vm TapesVM) {
+	<div class="stack stack--tight">
+		<div class="row">
+			@Pick(vm)
+			if vm.Tape != "" {
+				<p>
+					<strong>{ vm.Tape }</strong>
+					<span class={ templ.KV("text-bad", vm.Bad) }>{ vm.Is }</span>
+					· { vm.Entries }
+				</p>
+			}
+		</div>
+		if vm.Own != "" {
+			<p class="hint">{ vm.Own }</p>
+		}
+	</div>
+}
+
+// Pick is the menu. It stays as it is until there are other tapes, so a choice that is not sent
+// yet stays too.
+templ Pick(vm TapesVM) {
+	<form id={ vm.ID } class="files-pick" action={ templ.SafeURL(vm.URL) } hx-morph-skip>
+		<label class="field field--inline">
+			{ copy.SummaryTape }
+			<select class="control-36" name="tape" autocomplete="off">
+				for _, o := range vm.Options {
+					<option value={ o.Value } selected?={ o.Selected }>{ o.Label }</option>
+				}
+			</select>
+		</label>
+		@ui.Btn(ui.BtnProps{Label: copy.SummaryShow, Submit: true})
+	</form>
 }
 
 // Body is the frame.

@@ -283,7 +283,7 @@ The object of `data.js`:
 | --- | --- |
 | `version` | 1 |
 | `collection` | The collection, with `id` and `name` |
-| `tape` | The tape, with its number as `id` and the name of its volume as `name`, if the data is that of one tape. Otherwise `null` |
+| `tape` | The tape, with its number as `id` and the name of its volume as `name`, if the data is that of one tape: always on a tape, and in tapeshelf if somebody has chosen a tape there. Otherwise `null` |
 | `exporter` | As in the header: `name`, and perhaps `version` |
 | `generated_at` | When the data was put together |
 | `entry` | What the entries are called, with `one` and `many` |

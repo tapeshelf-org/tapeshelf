@@ -33,6 +33,8 @@ type PageVM struct {
 	ArriveURL string
 	Here      Choice // the likely place; empty if nobody can say where the tape is
 	Others    []Choice
+
+	SummaryURL string // of what is on the tape; "" if there is nothing to show
 }
 
 // Fact is a line about the tape.

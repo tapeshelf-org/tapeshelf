@@ -107,6 +107,7 @@ type PanelVM struct {
 	Facts        []FactVM
 	Files        FilesVM
 	BrowseURL    string
+	SummaryURL   string // "" if there is nothing to show
 	// These are empty for a tape that does not count any more.
 	Check             ui.Action
 	LabelURL, LostURL string
@@ -152,6 +153,7 @@ type data struct {
 	drives      []drives.Drive
 	contents    map[string]app.TapeContents
 	blank       int
+	summary     bool // the summary of the collection has an entry for the tape of the panel
 }
 
 func (d data) tape(id string) (library.Tape, bool) {
@@ -620,6 +622,9 @@ func newPanel(d data, id string, now time.Time) PanelVM {
 	}
 
 	vm.BrowseURL = routes.TapeFiles(id)
+	if d.summary {
+		vm.SummaryURL = routes.CollectionSummaryOfTape(t.Collection, id)
+	}
 	if counts(t) {
 		vm.Check = ui.Action{Label: copy.TapeCheckNow, Of: id, URL: routes.TapeCheck(id), Target: "#" + vm.ID, Size: ui.Size44}
 		vm.LabelURL, vm.LostURL = routes.TapeLabels(id), routes.TapeLost(id)

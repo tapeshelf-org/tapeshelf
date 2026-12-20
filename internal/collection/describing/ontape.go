@@ -16,7 +16,7 @@ import (
 )
 
 // This file has what a tape gets of the last good summary: the same as the frame in the page
-// of a collection, with only the entries of which the tape has content.
+// of a collection when somebody has chosen that tape there.
 
 // NamesOf returns the tapes that a file can still be on, by their numbers in the catalog.
 func NamesOf(tapes []library.Tape) map[int64]summary.Named {
@@ -32,7 +32,7 @@ func NamesOf(tapes []library.Tape) map[int64]summary.Named {
 // OnTape is ontape.Summaries.Of. A picture that is not made yet counts as one that there is
 // not: no job waits for it, and the next one that adds something to the tape can have it.
 func (s *Service) OnTape(ctx context.Context, id string, t library.Tape) (*ontape.Summary, error) {
-	v, err := s.View(ctx, id)
+	v, err := s.view(ctx, id, &t, 0)
 	if v == nil || err != nil {
 		return nil, err
 	}
@@ -40,11 +40,8 @@ func (s *Service) OnTape(ctx context.Context, id string, t library.Tape) (*ontap
 	if err != nil {
 		return nil, err
 	}
-	names := NamesOf(tapes)
-	this := summary.Named{ID: t.ID, Name: t.Name}
-	names[t.Row] = this
+	names := v.names(NamesOf(tapes))
 	result := &ontape.Summary{Header: v.header(), OwnView: v.Own, View: s.DefaultView, Ended: v.c.Exporter == nil}
-	result.Header.Tape = &this
 	if v.Own {
 		if result.View, err = v.files(); errors.Is(err, fs.ErrNotExist) {
 			// Another run has taken the place of this one, and its folder is gone.
@@ -54,7 +51,7 @@ func (s *Service) OnTape(ctx context.Context, id string, t library.Tape) (*ontap
 		}
 	}
 	result.Entries = func(ctx context.Context, after string, limit int) ([]ontape.SummaryEntry, error) {
-		some, err := s.Catalog.SummaryEntriesOnTape(ctx, v.c.Row, v.last.Run, t.Row, after, limit)
+		some, err := v.entries(ctx, after, limit)
 		entries := make([]ontape.SummaryEntry, len(some))
 		for i, e := range some {
 			entries[i] = ontape.SummaryEntry{ViewEntry: viewEntry(e, names), Hash: e.PictureHash}

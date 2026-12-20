@@ -140,7 +140,7 @@ func openWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, drive ...tape.Ge
 	w.exporter = summarytest.Start(t)
 	summaries := describing.New(describing.Config{
 		Log: log, Collections: collections, Catalog: catalog.New(w.store), Bus: w.bus, Folder: filepath.Join(t.TempDir(), "summaries"),
-		Dial: w.exporter.Dial, Free: storage.FreeSpace, Size: w.store.Size,
+		Dial: w.exporter.Dial, Free: storage.FreeSpace, Size: w.store.Size, Tapes: w.library.Tapes,
 	})
 	summariesEnded := make(chan struct{})
 	go func() { defer close(summariesEnded); summaries.Run(ctx) }()

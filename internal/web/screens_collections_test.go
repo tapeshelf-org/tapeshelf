@@ -18,6 +18,7 @@ var collectionsBuilders = map[string]builder{
 	"CollectionStop":          {"POST", routes.CollectionStop("a b/c"), "POST /collections/{id}/stop"},
 	"CollectionFolder":        {"DELETE", routes.CollectionFolder("a b/c", 12), "DELETE /collections/{id}/folders/{fid}"},
 	"CollectionSummary":       {"GET", routes.CollectionSummary("a b/c"), "GET /collections/{id}/summary"},
+	"CollectionSummaryOfTape": {"GET", routes.CollectionSummaryOfTape("a b/c", "T007"), "GET /collections/{id}/summary"},
 	"CollectionSummaryView":   {"GET", routes.CollectionSummaryView("a b/c", "7-k_y"), "GET /collections/{id}/summary/view/{key}/{path...}"},
 	"CollectionSummaryEntry":  {"GET", routes.CollectionSummaryEntry("a b/c"), "GET /collections/{id}/summary/entry"},
 	"CollectionSummaryUpdate": {"POST", routes.CollectionSummaryUpdate("a b/c"), "POST /collections/{id}/summary/update"},

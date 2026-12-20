@@ -355,10 +355,15 @@ templ TapePanel(vm TapePanelVM) {
 				<p class="text-bad">{ vm.Out }</p>
 			}
 			@facts(vm.Facts)
-			if vm.RestoreURL != "" {
+			if vm.RestoreURL != "" || vm.SummaryURL != "" {
 				<div class="row">
-					@ui.Btn(ui.BtnProps{Label: copy.TapeFilesRestore, Href: vm.RestoreURL, Kind: ui.BtnPrimary})
-					@ui.ActionBtn(vm.Check)
+					if vm.RestoreURL != "" {
+						@ui.Btn(ui.BtnProps{Label: copy.TapeFilesRestore, Href: vm.RestoreURL, Kind: ui.BtnPrimary})
+						@ui.ActionBtn(vm.Check)
+					}
+					if vm.SummaryURL != "" {
+						@ui.Btn(ui.BtnProps{Label: copy.Summary, Href: vm.SummaryURL})
+					}
 				</div>
 			}
 		}

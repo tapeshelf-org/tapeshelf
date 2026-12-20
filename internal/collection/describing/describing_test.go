@@ -151,10 +151,14 @@ func (r *rig) file(path string) (id int64) {
 	return id
 }
 
-// archive puts files on a tape.
+// archive puts files on another tape.
 func (r *rig) archive(paths ...string) {
 	r.t.Helper()
-	tape := catalogtest.Tape(r.t, r.store, r.row)
+	r.archiveOn(catalogtest.Tape(r.t, r.store, r.row), paths...)
+}
+
+func (r *rig) archiveOn(tape int64, paths ...string) {
+	r.t.Helper()
 	var all []catalog.Written
 	for i, path := range paths {
 		all = append(all, catalog.Written{Partition: "b", Block: int64(i + 1), Size: 1, Content: &catalog.WrittenContent{

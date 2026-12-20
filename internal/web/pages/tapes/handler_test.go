@@ -103,6 +103,15 @@ func TestPage(t *testing.T) {
 	}
 }
 
+func TestLinkToTheSummary(t *testing.T) {
+	for tape, want := range map[string]bool{"T007": true, "T008": false, "T009": false} {
+		body := get(newRecorder(fixture.Everyday).handler(), routes.TapesView{Tape: tape}).Body.String()
+		if strings.Contains(body, `href="/collections/retro-games/summary?tape=`+tape+`"`) != want || strings.Contains(body, ">Summary<") != want {
+			t.Errorf("%s has a link: %v", tape, !want)
+		}
+	}
+}
+
 func TestPageWithoutTapes(t *testing.T) {
 	a := newRecorder(fixture.Everyday)
 	a.tapes = []library.Tape{}

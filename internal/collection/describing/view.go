@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -20,6 +21,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary"
 )
 
@@ -27,10 +29,11 @@ import (
 // exporter, so it gets an address that nobody else knows and nothing more: the browser sends
 // no cookie from the frame, and the key in the address takes its place.
 
-// View is the page that shows the last good summary of a collection.
+// View is the page that shows the last good summary of a collection, or what one tape of it has.
 type View struct {
 	// Key is another one for other data. Only who has seen the page of the collection knows
-	// it, and it is worth nothing after a new summary and after the next start.
+	// it, and it is worth nothing after a new summary and after the next start. It also says
+	// which tape the view is of, so nothing of another one can come under it.
 	Key string
 	// Own means that the exporter has brought the page. Otherwise it is that of tapeshelf.
 	Own bool
@@ -39,6 +42,10 @@ type View struct {
 	c    collection.Described
 	last *catalog.Summary
 	made bool // no picture is still to be made
+	// tape is nil for the whole collection. count is how many entries the tape had when the key
+	// was made.
+	tape  *library.Tape
+	count int64
 }
 
 // ErrNoView says that a view shows something that does not count any more. It is no mistake
@@ -54,15 +61,24 @@ func newSecret() []byte {
 }
 
 // View returns the view of a collection, or nil if there is no entry that it could show.
-func (s *Service) View(ctx context.Context, id string) (*View, error) {
-	c, err := s.Collections.Described(ctx, id)
-	if err != nil {
+func (s *Service) View(ctx context.Context, id string) (*View, error) { return s.view(ctx, id, nil, 0) }
+
+// TapeView returns the view of one tape of a collection, or nil if the tape has no entry. A
+// tape that the collection does not have is a fault.NotFound.
+func (s *Service) TapeView(ctx context.Context, id, tape string) (*View, error) {
+	of, err := s.OfTape(ctx, id, tape)
+	if err != nil || of.Entries == 0 {
 		return nil, err
 	}
-	v := &View{s: s, c: c}
-	if v.last, err = s.Catalog.Summary(ctx, c.Row); err != nil || v.last == nil || v.last.Run == 0 {
+	return s.view(ctx, id, &of.Tape, of.Entries)
+}
+
+func (s *Service) view(ctx context.Context, id string, tape *library.Tape, count int64) (*View, error) {
+	c, last, err := s.summarized(ctx, id)
+	if last == nil || err != nil {
 		return nil, err
 	}
+	v := &View{s: s, c: c, last: last, tape: tape, count: count}
 	s.mu.Lock()
 	n, known := s.counted[id]
 	s.mu.Unlock()
@@ -73,15 +89,36 @@ func (s *Service) View(ctx context.Context, id string) (*View, error) {
 			return nil, err
 		}
 	}
-	mac := hmac.New(sha256.New, s.secret)
+	mac, name := hmac.New(sha256.New, s.secret), strconv.FormatInt(v.last.Run, 10)
 	fmt.Fprintln(mac, c.Row, v.last.Run, v.last.Entries, v.last.Kept, v.made, v.Own)
-	v.Key = strconv.FormatInt(v.last.Run, 10) + "-" + base64.RawURLEncoding.EncodeToString(mac.Sum(nil)[:16])
+	if tape != nil {
+		fmt.Fprintln(mac, tape.Row, tape.ID, count)
+		name += "." + tape.ID + "." + strconv.FormatInt(count, 10)
+	}
+	v.Key = name + "-" + base64.RawURLEncoding.EncodeToString(mac.Sum(nil)[:16])
 	return v, nil
 }
 
 // OpenView returns the view if this is its key, and ErrNoView otherwise.
+//
+// The key of one tape says how many entries the page has counted. Counting them again for each
+// file would take too long, and would change nothing: the data always has what the tape has now,
+// and the page gets another key as soon as that is something else.
 func (s *Service) OpenView(ctx context.Context, id, key string) (*View, error) {
-	v, err := s.View(ctx, id)
+	name, _, _ := strings.Cut(key, "-")
+	var tape *library.Tape
+	var count int64
+	var err error
+	if parts := strings.Split(name, "."); len(parts) == 3 {
+		var one library.Tape
+		one, err = s.tape(ctx, id, parts[1])
+		tape = &one
+		count, _ = strconv.ParseInt(parts[2], 10, 64) // the comparison below notices what is no number
+	}
+	var v *View
+	if err == nil {
+		v, err = s.view(ctx, id, tape, count)
+	}
 	if f, ok := errors.AsType[*fault.Error](err); ok && f.Code == fault.NotFound {
 		return nil, ErrNoView // nobody learns here which collections there are
 	}
@@ -129,12 +166,16 @@ const viewedAtOnce = 500
 // what was written is of no use.
 func (v *View) WriteData(ctx context.Context, w io.Writer, tapes map[int64]summary.Named) error {
 	placed, err := v.place(ctx)
+	if errors.Is(err, catalog.ErrOtherRun) {
+		return ErrNoView
+	}
 	if err != nil {
 		return err
 	}
+	tapes = v.names(tapes)
 	err = summary.WriteViewData(w, v.header(), func(yield func(summary.ViewEntry, error) bool) {
 		for after := ""; ; {
-			some, err := v.s.Catalog.ViewedEntries(ctx, v.c.Row, v.last.Run, after, viewedAtOnce)
+			some, err := v.entries(ctx, after, viewedAtOnce)
 			if err != nil {
 				yield(summary.ViewEntry{}, err)
 				return
@@ -167,11 +208,38 @@ func (v *View) WriteData(ctx context.Context, w io.Writer, tapes map[int64]summa
 	return err
 }
 
+// entries returns the entries that the view shows and that come after a path. For one tape, it is
+// what the tape itself gets.
+func (v *View) entries(ctx context.Context, after string, limit int) ([]catalog.ViewedEntry, error) {
+	if v.tape == nil {
+		return v.s.Catalog.ViewedEntries(ctx, v.c.Row, v.last.Run, after, limit)
+	}
+	return v.s.Catalog.SummaryEntriesOnTape(ctx, v.c.Row, v.last.Run, v.tape.Row, after, limit)
+}
+
+// names returns the tapes to name, with the one that the view is of. The catalog may not count
+// on that one any more, but whoever looks at it, or has it in hand, reads its name.
+func (v *View) names(tapes map[int64]summary.Named) map[int64]summary.Named {
+	if v.tape == nil {
+		return tapes
+	}
+	tapes = maps.Clone(tapes)
+	if tapes == nil {
+		tapes = map[int64]summary.Named{}
+	}
+	tapes[v.tape.Row] = summary.Named{ID: v.tape.ID, Name: v.tape.Name}
+	return tapes
+}
+
 func (v *View) header() summary.ViewHeader {
-	return summary.ViewHeader{
+	h := summary.ViewHeader{
 		Collection: summary.Named{ID: v.c.ID, Name: v.c.Name}, Exporter: v.last.Exporter, GeneratedAt: v.last.GeneratedAt,
 		Entry: v.last.Entry, Fields: v.last.Fields,
 	}
+	if v.tape != nil {
+		h.Tape = &summary.Named{ID: v.tape.ID, Name: v.tape.Name}
+	}
+	return h
 }
 
 // there says which pictures of entries a view can show. While some are still to be made,
@@ -198,6 +266,9 @@ func (v *View) WritePictures(ctx context.Context, w io.Writer, name string) erro
 	var files [][]catalog.SHA256
 	if v.s.Pictures != nil {
 		placed, err := v.place(ctx)
+		if errors.Is(err, catalog.ErrOtherRun) {
+			return ErrNoView
+		}
 		if err != nil {
 			return err
 		}
@@ -225,18 +296,28 @@ func (v *View) WritePictures(ctx context.Context, w io.Writer, name string) erro
 
 // placed says in which file the pictures of a run are, from 1 on.
 type placed struct {
-	run, entries int64
-	hashes       [][]catalog.SHA256 // of each file
-	file         map[catalog.SHA256]int
+	run, entries, count int64
+	hashes              [][]catalog.SHA256 // of each file
+	file                map[catalog.SHA256]int
 }
+
+// shown is a collection, and one tape of it or 0, by their numbers in the catalog.
+type shown struct{ collection, tape int64 }
+
+// placedTapes is of how many tapes the service remembers where the pictures are. For 200,000
+// pictures that takes about 20 MB.
+const placedTapes = 3
 
 // place puts the pictures into files in the order in which a view shows them, so that one
 // screen needs one file and not one of each folder.
 func (v *View) place(ctx context.Context) (*placed, error) {
-	s := v.s
+	s, of := v.s, shown{collection: v.c.Row}
+	if v.tape != nil {
+		of.tape = v.tape.Row
+	}
 	s.placing.Lock()
 	defer s.placing.Unlock()
-	if p := s.placed[v.c.Row]; p != nil && p.run == v.last.Run && p.entries == v.last.Entries {
+	if p := s.placed[of]; p != nil && p.run == v.last.Run && p.entries == v.last.Entries && p.count == v.count {
 		return p, nil
 	}
 	type picture struct {
@@ -244,14 +325,14 @@ func (v *View) place(ctx context.Context) (*placed, error) {
 		hash catalog.SHA256
 	}
 	var all []picture
-	err := s.Catalog.PicturesOfRun(ctx, v.c.Row, v.last.Run, func(p catalog.TitledPicture) {
+	err := v.pictures(ctx, func(p catalog.TitledPicture) {
 		all = append(all, picture{summary.TitleOrder(p.Title), p.Hash})
 	})
 	if err != nil {
 		return nil, err
 	}
 	slices.SortStableFunc(all, func(a, b picture) int { return strings.Compare(a.key, b.key) })
-	p := &placed{run: v.last.Run, entries: v.last.Entries, file: make(map[catalog.SHA256]int, len(all))}
+	p := &placed{run: v.last.Run, entries: v.last.Entries, count: v.count, file: make(map[catalog.SHA256]int, len(all))}
 	for _, one := range all {
 		if p.file[one.hash] != 0 {
 			continue
@@ -263,8 +344,35 @@ func (v *View) place(ctx context.Context) (*placed, error) {
 		p.hashes[last] = append(p.hashes[last], one.hash)
 		p.file[one.hash] = last + 1
 	}
-	s.placed[v.c.Row] = p
+	if s.placed[of] == nil && of.tape != 0 {
+		if s.placedT = append(s.placedT, of); len(s.placedT) > placedTapes {
+			delete(s.placed, s.placedT[0])
+			s.placedT = s.placedT[1:]
+		}
+	}
+	s.placed[of] = p
 	return p, nil
+}
+
+// pictures calls each for the pictures of the entries that the view shows.
+func (v *View) pictures(ctx context.Context, each func(catalog.TitledPicture)) error {
+	if v.tape == nil {
+		return v.s.Catalog.PicturesOfRun(ctx, v.c.Row, v.last.Run, each)
+	}
+	for after := ""; ; {
+		some, err := v.entries(ctx, after, viewedAtOnce)
+		if err != nil {
+			return err
+		}
+		for _, e := range some {
+			if after = e.Path; e.PictureHash != nil {
+				each(catalog.TitledPicture{Path: e.Path, Title: e.Title, Hash: *e.PictureHash})
+			}
+		}
+		if len(some) < viewedAtOnce {
+			return nil
+		}
+	}
 }
 
 // Entry returns the entry for a path of the collection as the catalog writes it, or nil.

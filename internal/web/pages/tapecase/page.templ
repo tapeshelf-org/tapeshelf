@@ -71,6 +71,11 @@ templ Page(vm PageVM) {
 					}
 				}
 			}
+			if vm.SummaryURL != "" {
+				<div class="tape-case-link">
+					@ui.Btn(ui.BtnProps{Label: copy.Summary, Href: vm.SummaryURL, Size: ui.Size48})
+				</div>
+			}
 		</article>
 	}
 }

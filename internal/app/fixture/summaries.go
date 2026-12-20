@@ -3,6 +3,7 @@ package fixture
 import (
 	"context"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary"
 )
 
@@ -20,6 +22,9 @@ const (
 	romm     = "http://romm-exporter:8080"
 	scanList = "http://scan-list:8080"
 )
+
+// closedWith is the summary that came right before the last write to T007.
+var closedWith = at(2026, time.December, 12, 20, 14)
 
 // describe gives two collections the exporters of the mockups. With failing, the one of Retro
 // Games has given no answer today.
@@ -34,7 +39,7 @@ func (h *household) describe(failing bool) {
 		},
 	}
 	if failing {
-		games.Run, games.At, games.GeneratedAt = 3, at(2026, time.December, 12, 20, 14), at(2026, time.December, 12, 20, 14)
+		games.Run, games.At, games.GeneratedAt = 3, closedWith, closedWith
 		games.Entries, games.Pictures, games.ItemsWithout = 1722, 1650, 324
 		games.Reason = summary.ForWrite
 		games.Failure = &catalog.SummaryFailure{At: on(19, 0), Reason: summary.ForUpdate, Took: 10 * time.Minute, Message: "No answer from the exporter romm after 10 minutes."}
@@ -75,30 +80,77 @@ func (a *App) TestExporter(context.Context, string, *string) (*describing.Tested
 	return nil, Refused()
 }
 
-// demoKey is the key of every view here, because there is no secret to keep.
+// demoKey is the key of every view here, because there is no secret to keep. That of a tape has
+// its number behind it.
 const demoKey = "demo"
 
 // SummaryView returns the view of tapeshelf with made-up entries.
-func (a *App) SummaryView(_ context.Context, id string) (*app.SummaryView, error) {
+func (a *App) SummaryView(ctx context.Context, id, tape string) (*app.SummaryView, error) {
 	if a.home.summaries[id] == nil {
 		return nil, nil
 	}
-	return &app.SummaryView{Key: demoKey}, nil
+	if tape == "" {
+		return &app.SummaryView{Key: demoKey}, nil
+	}
+	of, err := a.SummaryOfTape(ctx, id, tape)
+	if err != nil || of.Entries == 0 {
+		return nil, err
+	}
+	return &app.SummaryView{Key: demoKey + "." + tape}, nil
+}
+
+// SummaryTapes returns the tapes that have something of what an exporter has described.
+func (a *App) SummaryTapes(_ context.Context, id string) (some []library.Tape, err error) {
+	for _, t := range a.home.tapes {
+		if t.Collection == id && len(a.home.entriesOnTape(t)) > 0 {
+			some = append(some, t)
+		}
+	}
+	return some, nil
+}
+
+func (a *App) TapeHasSummary(_ context.Context, t library.Tape) (bool, error) {
+	return len(a.home.entriesOnTape(t)) > 0, nil
+}
+
+// SummaryOfTape says what the mockup has about T007: it was closed with the summary of that
+// day, and the exporter has answered again since.
+func (a *App) SummaryOfTape(ctx context.Context, id, tape string) (*describing.OfTape, error) {
+	t, err := a.Tape(ctx, tape)
+	if err != nil || t.Collection != id {
+		return nil, fault.New(fault.NotFound, "The collection has no such tape.")
+	}
+	of := &describing.OfTape{Tape: t, Entries: int64(len(a.home.entriesOnTape(t)))}
+	if t.ID == t007 {
+		of.Own = &catalog.TapeSummary{GeneratedAt: closedWith, Entries: 1604}
+	}
+	return of, nil
 }
 
 func (a *App) SummaryFile(_ context.Context, id, key, name string) (*app.SummaryFile, error) {
 	last := a.home.summaries[id]
+	key, tape, ofTape := strings.Cut(key, ".")
 	if last == nil || key != demoKey {
 		return nil, describing.ErrNoView
+	}
+	entries := a.home.entriesOf(id)
+	var named *summary.Named
+	if ofTape {
+		i := slices.IndexFunc(a.home.tapes, func(t library.Tape) bool { return t.ID == tape && t.Collection == id })
+		if i < 0 {
+			return nil, describing.ErrNoView
+		}
+		named = &summary.Named{ID: tape, Name: a.home.tapes[i].Name}
+		entries = a.home.entriesOnTape(a.home.tapes[i])
 	}
 	switch {
 	case name == summary.ViewData:
 		h := summary.ViewHeader{
-			Collection: summary.Named{ID: id, Name: a.home.collection(id).Name}, Exporter: last.Exporter, GeneratedAt: last.GeneratedAt, Entry: last.Entry, Fields: last.Fields,
+			Collection: summary.Named{ID: id, Name: a.home.collection(id).Name}, Exporter: last.Exporter, GeneratedAt: last.GeneratedAt, Entry: last.Entry, Fields: last.Fields, Tape: named,
 		}
 		return &app.SummaryFile{Write: func(w io.Writer) error {
 			return summary.WriteViewData(w, h, func(yield func(summary.ViewEntry, error) bool) {
-				for _, e := range a.home.entriesOf(id) {
+				for _, e := range entries {
 					if !yield(e, nil) {
 						return
 					}
@@ -106,7 +158,7 @@ func (a *App) SummaryFile(_ context.Context, id, key, name string) (*app.Summary
 			})
 		}}, nil
 	case strings.HasPrefix(name, "pictures-"):
-		pictures := covers(a.home.entriesOf(id), name)
+		pictures := covers(entries, name)
 		if len(pictures) == 0 {
 			return nil, fault.New(fault.NotFound, "The summary has no such file.")
 		}

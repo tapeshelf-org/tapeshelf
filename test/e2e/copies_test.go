@@ -125,6 +125,12 @@ func TestCopies(t *testing.T) {
 		s.insert(made[0])
 		s.wait(ids[0], "done")
 		s.wantIdentical(originals[0], made[0], "T101", 2)
+		// The copy has the entries of the original, on it and in tapeshelf.
+		s.wantPages(games, "T101", made[0])
+		_, first := s.ofTape(games, "T001")
+		if _, copied := s.ofTape(games, "T101"); !slices.Equal(first, copied) {
+			t.Errorf("the page of the copy has %q, and that of the original %q", copied, first)
+		}
 		s.waitFor(ids[1], "tape", "T002")
 		s.insert(originals[1])
 		s.waitFor(ids[1], "blank_tape", "T102")

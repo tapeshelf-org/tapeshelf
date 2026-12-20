@@ -83,6 +83,17 @@ func TestPageChangesNothing(t *testing.T) {
 	}
 }
 
+// Whoever has the case in hand can see what is on the tape, if an exporter knows something.
+func TestLinkToTheSummary(t *testing.T) {
+	a := &recorder{App: fixture.Open(fixture.Everyday)}
+	for tape, want := range map[string]bool{"T007": true, "T001": false, "T009": false, "T106": false} {
+		body := ask(server(a), "GET", "/tapes/"+tape, "").Body.String()
+		if strings.Contains(body, `href="/collections/retro-games/summary?tape=`+tape+`"`) != want || strings.Contains(body, "Summary") != want {
+			t.Errorf("%s: %s", tape, body)
+		}
+	}
+}
+
 func TestArrive(t *testing.T) {
 	a := &recorder{App: fixture.Open(fixture.Everyday)}
 	h := server(a)

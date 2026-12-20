@@ -69,6 +69,11 @@ func CollectionFolder(id string, folder int64) string {
 // CollectionSummary is the page with the summary of a collection.
 func CollectionSummary(id string) string { return collection(id) + "/summary" }
 
+// CollectionSummaryOfTape is that page with only what one tape of the collection has.
+func CollectionSummaryOfTape(id, tape string) string {
+	return with(CollectionSummary(id), "tape", tape)
+}
+
 // CollectionSummaryView is the page in the frame there. key is that of an app.SummaryView.
 func CollectionSummaryView(id, key string) string {
 	return CollectionSummary(id) + "/view/" + url.PathEscape(key) + "/index.html"

@@ -875,6 +875,7 @@ type TapePanelVM struct {
 	Out        string // why nothing is restored from it
 	Facts      []FactVM
 	RestoreURL string
+	SummaryURL string // "" if there is nothing to show
 	Check      ui.Action
 }
 
@@ -883,6 +884,7 @@ type panelData struct {
 	collection collection.Collection
 	places     []library.Place
 	trips      []library.Trip
+	summary    bool // the summary of the collection has an entry for the tape
 }
 
 // where says where a tape is, in words that follow its number.
@@ -955,6 +957,9 @@ func newTapePanel(d panelData, now time.Time) TapePanelVM {
 		vm.Out = copy.TapeFilesLost
 	default:
 		vm.Out = copy.TapeFilesOut
+	}
+	if d.summary {
+		vm.SummaryURL = routes.CollectionSummaryOfTape(t.Collection, t.ID)
 	}
 	return vm
 }

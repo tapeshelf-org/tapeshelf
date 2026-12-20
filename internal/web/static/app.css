@@ -2210,7 +2210,7 @@ form:has([name="copies"] > [value="1"]:checked) .collection-second { display: no
 	color: var(--text);
 	font-size: var(--text-20);
 }
-.tape-case form { display: grid; }
+.tape-case form, .tape-case-link { display: grid; }
 .tape-case .btn {
 	padding-block: var(--space-12);
 	font-size: var(--text-15);

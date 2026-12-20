@@ -21,6 +21,7 @@ import (
 type App interface {
 	TapeCase(ctx context.Context, number string) (library.Case, error)
 	ArriveTape(ctx context.Context, tape, place string) (library.Tape, error)
+	TapeHasSummary(ctx context.Context, t library.Tape) (bool, error)
 }
 
 type Handler struct {
@@ -76,7 +77,15 @@ func (h *Handler) page(r *http.Request, failed string) (templ.Component, error) 
 	if m := newMessage(c); m != nil {
 		return Message(*m), err
 	}
-	return Page(newPage(c, failed, h.now())), nil
+	vm := newPage(c, failed, h.now())
+	has, err := h.app.TapeHasSummary(r.Context(), c.Tape)
+	if err != nil {
+		return nil, err
+	}
+	if has {
+		vm.SummaryURL = routes.CollectionSummaryOfTape(c.Tape.Collection, c.Number)
+	}
+	return Page(vm), nil
 }
 
 func problem(r *http.Request, message string) templ.Component {

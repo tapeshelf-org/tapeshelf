@@ -12,6 +12,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -24,6 +25,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
@@ -36,14 +38,20 @@ import (
 type App interface {
 	Collection(ctx context.Context, id string) (*collection.Collection, error)
 	Summary(ctx context.Context, id string) (*describing.Summary, error)
-	SummaryView(ctx context.Context, id string) (*app.SummaryView, error)
+	SummaryView(ctx context.Context, id, tape string) (*app.SummaryView, error)
+	SummaryTapes(ctx context.Context, id string) ([]library.Tape, error)
+	SummaryOfTape(ctx context.Context, id, tape string) (*describing.OfTape, error)
 	SummaryFile(ctx context.Context, id, key, name string) (*app.SummaryFile, error)
 	SummaryEntry(ctx context.Context, id, path string) (*catalog.SummaryEntry, error)
+	Places(ctx context.Context) ([]library.Place, error)
+	Trips(ctx context.Context) ([]library.Trip, error)
 }
 
-// The fragments of the page, each once for a collection.
+// The fragments of the page. The argument of each is the collection with the chosen tape, as in
+// "retro-games?tape=T007", so a change on the page never loses the choice.
 const (
-	// headID is the title, the buttons, and what went wrong.
+	// headID is the title, the buttons, what went wrong, the menu with the tapes, and what there
+	// is to say about the chosen one.
 	headID = "summary-head"
 	// bodyID is the frame, or what is there without a summary. The address in the frame
 	// changes only when the data does, so the view stays as it is until then.
@@ -68,9 +76,26 @@ func DefaultView() map[string][]byte { return static.SummaryView() }
 // New registers the fragments of the page.
 func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handler {
 	h := &Handler{render: rd, live: live, app: a, now: now, files: DefaultView()}
-	live.AddFor(headID, access.Read, h.head, events.SummaryUpdated{}, events.CollectionUpdated{}, events.TapeUpdated{})
-	live.AddFor(bodyID, access.Read, h.body, events.SummaryUpdated{})
+	live.AddFor(headID, access.Read, h.head, events.SummaryUpdated{}, events.CollectionUpdated{}, events.TapeUpdated{}, events.TripUpdated{}, events.PlacesChanged{}, events.JobUpdated{})
+	// A job that writes to the chosen tape changes what the tape has. The frame follows when the
+	// job goes on to its next step or ends, and not with every file.
+	live.AddFor(bodyID, access.Read, h.body, events.SummaryUpdated{}, events.JobUpdated{})
 	return h
+}
+
+// argument and fromArgument are the argument of a fragment. tape is "" for all tapes.
+func argument(id, tape string) string {
+	if tape == "" {
+		return url.PathEscape(id)
+	}
+	return url.PathEscape(id) + "?tape=" + url.QueryEscape(tape)
+}
+
+func fromArgument(argument string) (id, tape string) {
+	id, rest, _ := strings.Cut(argument, "?")
+	id, _ = url.PathUnescape(id) // what cannot be read does not exist
+	query, _ := url.ParseQuery(rest)
+	return id, query.Get("tape")
 }
 
 // pagePolicy keeps the view in its frame from leading that to another server. Nothing else
@@ -79,48 +104,95 @@ const pagePolicy = "frame-src 'self'"
 
 // Page is everything around the frame.
 func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
+	id, tape := r.PathValue("id"), r.FormValue("tape")
 	live := h.live.Page(r)
 	c, err := h.app.Collection(r.Context(), id)
+	if err == nil && tape != "" {
+		_, err = h.app.SummaryOfTape(r.Context(), id, tape)
+	}
 	if err != nil {
 		live.Fail(w, layout.Collections, err)
 		return
 	}
 	vm := PageVM{
-		Head: live.Fragment(sse.ID(headID, id)),
-		Body: live.Fragment(sse.ID(bodyID, id)),
+		Head: live.Fragment(sse.ID(headID, argument(id, tape))),
+		Body: live.Fragment(sse.ID(bodyID, argument(id, tape))),
 	}
 	vm.Shell = live.Shell(c.Name, layout.Collections)
 	w.Header().Set("Content-Security-Policy", pagePolicy)
 	h.render.OK(w, r, Page(vm))
 }
 
-func (h *Handler) head(ctx context.Context, id string) (templ.Component, error) {
-	c, err := h.app.Collection(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	s, err := h.app.Summary(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	return Head(newHead(*c, *s, h.now())), nil
+// data is what both fragments show. Its parts are read one after the other, and everything can
+// change in between. Whatever does so sends an event, and the fragment is drawn again.
+type data struct {
+	arg        string // of the fragments
+	collection collection.Collection
+	summary    describing.Summary
+	tape       *describing.OfTape // nil for all tapes
 }
 
-func (h *Handler) body(ctx context.Context, id string) (templ.Component, error) {
+func (h *Handler) load(ctx context.Context, arg string) (d data, err error) {
+	id, tape := fromArgument(arg)
 	c, err := h.app.Collection(ctx, id)
 	if err != nil {
-		return nil, err
+		return d, err
 	}
 	s, err := h.app.Summary(ctx, id)
 	if err != nil {
-		return nil, err
+		return d, err
 	}
-	v, err := h.app.SummaryView(ctx, id)
+	d = data{arg: arg, collection: *c, summary: *s}
+	if tape != "" {
+		d.tape, err = h.app.SummaryOfTape(ctx, id, tape)
+	}
+	return d, err
+}
+
+// good returns the last good summary, or nil.
+func (d data) good() *catalog.Summary {
+	if last := d.summary.Last; last != nil && last.Run != 0 {
+		return last
+	}
+	return nil
+}
+
+func (h *Handler) head(ctx context.Context, arg string) (templ.Component, error) {
+	d, err := h.load(ctx, arg)
 	if err != nil {
 		return nil, err
 	}
-	return Body(newBody(*c, *s, v)), nil
+	vm := newHead(d, h.now())
+	if d.good() == nil {
+		return Head(vm), nil
+	}
+	tapes, err := h.app.SummaryTapes(ctx, d.collection.ID)
+	if err != nil {
+		return nil, err
+	}
+	places, err := h.app.Places(ctx)
+	if err != nil {
+		return nil, err
+	}
+	trips, err := h.app.Trips(ctx)
+	if err != nil {
+		return nil, err
+	}
+	vm.Tapes = newTapes(d, tapes, places, trips, h.now())
+	return Head(vm), nil
+}
+
+func (h *Handler) body(ctx context.Context, arg string) (templ.Component, error) {
+	d, err := h.load(ctx, arg)
+	if err != nil {
+		return nil, err
+	}
+	_, tape := fromArgument(arg)
+	v, err := h.app.SummaryView(ctx, d.collection.ID, tape)
+	if err != nil {
+		return nil, err
+	}
+	return Body(newBody(d, v)), nil
 }
 
 // Entry answers with the path of the entry that somebody has chosen in the frame. The path

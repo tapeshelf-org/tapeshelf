@@ -149,22 +149,50 @@ WHERE collection_id = @collection AND run = @run AND path > @after AND picture_s
 -- name: ListFilesBelow :many
 SELECT id, files, waiting_files FROM dirs WHERE id IN (sqlc.slice(dirs));
 
--- Whether a tape has content of a file below a directory, or in it, whatever path the content was
--- written under. It is for a directory that has no row for the tape in dir_tapes. Empty files do
--- not count, as in FindFileOnTapeBelow.
--- name: FolderIsOnTape :one
+-- The tapes that have content of a file below a directory, or in it, whatever path the content
+-- was written under. Empty files do not count, as in FindFileOnTapeBelow.
+-- name: ListTapesBelow :many
 WITH RECURSIVE tree (id) AS (
     SELECT d.id FROM dirs d WHERE d.id = @dir
     UNION ALL
-    SELECT d.id FROM tree CROSS JOIN dirs d ON d.parent_id = tree.id)
-SELECT CAST(EXISTS (SELECT 1 FROM tree CROSS JOIN files f ON f.dir_id = tree.id
-    WHERE f.size > 0 AND (EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = f.content_id AND t.tape_id = @tape AND t.verified_at IS NOT NULL)
-            OR EXISTS (SELECT 1 FROM pack_members m CROSS JOIN tape_files t ON t.pack_id = m.pack_id
-                WHERE m.content_id = f.content_id AND t.tape_id = @tape AND t.verified_at IS NOT NULL))
-        OR EXISTS (SELECT 1 FROM past_versions v CROSS JOIN tape_files t ON t.content_id = v.content_id
-            WHERE v.file_id = f.id AND v.size > 0 AND t.tape_id = @tape AND t.verified_at IS NOT NULL)
-        OR EXISTS (SELECT 1 FROM past_versions v CROSS JOIN pack_members m ON m.content_id = v.content_id CROSS JOIN tape_files t ON t.pack_id = m.pack_id
-            WHERE v.file_id = f.id AND v.size > 0 AND t.tape_id = @tape AND t.verified_at IS NOT NULL)) AS INTEGER) AS on_tape;
+    SELECT d.id FROM tree CROSS JOIN dirs d ON d.parent_id = tree.id),
+content (id) AS (
+    SELECT f.content_id FROM tree CROSS JOIN files f ON f.dir_id = tree.id WHERE f.size > 0 AND f.content_id IS NOT NULL
+    UNION ALL
+    SELECT v.content_id FROM tree CROSS JOIN files f ON f.dir_id = tree.id CROSS JOIN past_versions v ON v.file_id = f.id WHERE v.size > 0)
+SELECT DISTINCT tape_id FROM (
+    SELECT t.tape_id FROM content CROSS JOIN tape_files t ON t.content_id = content.id WHERE t.verified_at IS NOT NULL
+    UNION ALL
+    SELECT t.tape_id FROM content CROSS JOIN pack_members m ON m.content_id = content.id CROSS JOIN tape_files t ON t.pack_id = m.pack_id
+    WHERE t.verified_at IS NOT NULL);
+
+-- An entry for one of the first files that were written to a tape, or for a folder above one. It
+-- says where to look first; what a tape has is for summaryontape.go to decide. One file of a pack
+-- is enough, because all of them are of one item.
+-- name: FindSummaryEntryNearTape :one
+WITH RECURSIVE written (file) AS (
+    SELECT coalesce(t.file_id, (SELECT m.file_id FROM pack_members m WHERE m.pack_id = t.pack_id LIMIT 1))
+    FROM tape_files t WHERE t.tape_id = @tape LIMIT @count),
+above (id) AS (
+    SELECT f.dir_id FROM written CROSS JOIN files f ON f.id = written.file
+    UNION
+    SELECT d.parent_id FROM above CROSS JOIN dirs d ON d.id = above.id WHERE d.parent_id IS NOT NULL)
+SELECT n.path FROM written CROSS JOIN summary_entries n ON n.file_id = written.file WHERE n.collection_id = @collection AND n.run = @run
+UNION ALL
+SELECT n.path FROM above CROSS JOIN summary_entries n ON n.dir_id = above.id WHERE n.collection_id = @collection AND n.run = @run
+LIMIT 1;
+
+-- What changes when a file comes, goes, moves or is read: the totals of a collection, and the last scan.
+-- name: GetSummaryState :one
+SELECT d.id AS root, d.files, d.bytes, d.waiting_files, d.gone_files, CAST(coalesce((SELECT max(s.id) FROM scans s), 0) AS INTEGER) AS scan
+FROM dirs d WHERE d.collection_id = ? AND d.parent_id IS NULL;
+
+-- The tapes with files below a directory, and how many files of each nobody has read back yet. It
+-- does not count further than a limit.
+-- name: ListTapeStates :many
+SELECT t.tape_id, t.files, t.bytes,
+    (SELECT count(*) FROM (SELECT 1 FROM tape_files u WHERE u.tape_id = t.tape_id AND u.verified_at IS NULL LIMIT @count)) AS unverified
+FROM dir_tapes t WHERE t.dir_id = @dir ORDER BY t.tape_id;
 
 -- What the tapes say about the files on them; see internal/catalog/summaryontape.go.
 

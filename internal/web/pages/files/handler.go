@@ -44,6 +44,7 @@ type App interface {
 	Item(ctx context.Context, id int64) (collection.Item, error)
 	Search(ctx context.Context, search collection.Search, page paging.Request) (paging.Page[collection.File], error)
 	Selected(ctx context.Context, selection collection.Selection) (collection.Selected, error)
+	TapeHasSummary(ctx context.Context, t library.Tape) (bool, error)
 }
 
 // The fragments. Each has an argument: the collection or the tape with the query of its
@@ -83,7 +84,7 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 	live.AddFor(filesListID, access.Read, h.list, append(slices.Clone(changes), events.QueueChanged{}, events.JobUpdated{})...)
 	live.AddFor(filesOneID, access.Read, h.one, append(slices.Clone(changes), events.QueueChanged{}, events.JobUpdated{})...)
 	live.AddFor(tapeListID, access.Read, h.tapeList, changes...)
-	live.AddFor(tapePanelID, access.Read, h.tapePanel, append(slices.Clone(changes), events.TripUpdated{})...)
+	live.AddFor(tapePanelID, access.Read, h.tapePanel, append(slices.Clone(changes), events.TripUpdated{}, events.SummaryUpdated{})...)
 	return h
 }
 
@@ -410,6 +411,9 @@ func (h *Handler) tapePanel(ctx context.Context, id string) (templ.Component, er
 	}
 	if err == nil {
 		d.trips, err = h.app.Trips(ctx)
+	}
+	if err == nil {
+		d.summary, err = h.app.TapeHasSummary(ctx, t)
 	}
 	if err != nil {
 		return nil, err
