@@ -55,75 +55,78 @@ func withDetails(all []Member) []Member {
 
 func TestRoundTripWithDetails(t *testing.T) {
 	t.Parallel()
-	r := newRig(t)
-	all := withDetails(members())
-	of, results := r.write("pack-0001.tar", all)
-	r.ok(of.Err)
-	r.ok(r.volume.Sync())
-	for _, i := range rand.Perm(len(all)) {
-		var content bytes.Buffer
-		r.volume.opened, r.volume.bytes, r.volume.ranges = 0, 0, nil
-		r.ok(ReadOne(t.Context(), &content, r.volume, "pack-0001.tar", results[i].Entry))
-		if !bytes.Equal(content.Bytes(), all[i].Source.(file).content) {
-			t.Errorf("%q came back with other content", all[i].Name)
-		}
-		// It reads nothing in front of its headers, and those twice at most.
-		e := results[i].Entry
-		front := e.Offset - headersSize(e.Name) - ExtraSize(e.Name, all[i].Attributes)
-		if lowest := slices.MinFunc(r.volume.ranges, func(a, b [2]int64) int { return int(a[0] - b[0]) })[0]; lowest != front || r.volume.opened > 2 {
-			t.Errorf("%q: read from %d on in %d times, want %d", e.Name, lowest, r.volume.opened, front)
-		}
-		if end := int64(0); i > 0 {
-			if end = results[i-1].Offset + padded(results[i-1].Size); front != end {
-				t.Errorf("there is a gap of %d bytes in front of %q", front-end, e.Name)
+	bothWays(t, func(t *testing.T, r *rig) {
+		all := withDetails(members())
+		of, results := r.write("pack-0001.tar", all)
+		r.ok(of.Err)
+		r.ok(r.volume.Sync())
+		for _, i := range rand.Perm(len(all)) {
+			var content bytes.Buffer
+			r.forget()
+			r.ok(ReadOne(t.Context(), &content, r.volume, "pack-0001.tar", results[i].Entry))
+			if !bytes.Equal(content.Bytes(), all[i].Source.(file).content) {
+				t.Errorf("%q came back with other content", all[i].Name)
+			}
+			// It reads nothing in front of its headers, and those twice at most.
+			e := results[i].Entry
+			front := e.Offset - headersSize(e.Name) - ExtraSize(e.Name, all[i].Attributes)
+			if lowest := slices.MinFunc(r.ranges, func(a, b [2]int64) int { return int(a[0] - b[0]) })[0]; lowest != front || r.opened > 2 {
+				t.Errorf("%q: read from %d on in %d times, want %d", e.Name, lowest, r.opened, front)
+			}
+			if end := int64(0); i > 0 {
+				if end = results[i-1].Offset + padded(results[i-1].Size); front != end {
+					t.Errorf("there is a gap of %d bytes in front of %q", front-end, e.Name)
+				}
 			}
 		}
-	}
-	// One after the other, nothing is read again. The tape would have to wind back.
-	r.volume.opened = 0
-	for name, err := range r.check("pack-0001.tar", entries(results)) {
-		if err != nil {
-			t.Errorf("%q: %v", name, err)
+		// One after the other, nothing is read again. The tape would have to wind back.
+		r.opened = 0
+		for name, err := range r.check("pack-0001.tar", entries(results)) {
+			if err != nil {
+				t.Errorf("%q: %v", name, err)
+			}
 		}
-	}
-	if r.volume.opened != 1 {
-		t.Errorf("checking the whole pack opened it %d times", r.volume.opened)
-	}
-	if bad := r.check("pack-0001.tar", []Entry{results[0].Entry, results[14].Entry}); bad[all[14].Name] != nil || r.volume.opened != 2 {
-		t.Errorf("going over some files: %v, opened %d times", bad, r.volume.opened)
-	}
+		if r.opened != 1 {
+			t.Errorf("checking the whole pack opened it %d times", r.opened)
+		}
+		if bad := r.check("pack-0001.tar", []Entry{results[0].Entry, results[14].Entry}); bad[all[14].Name] != nil || r.opened != 2 {
+			t.Errorf("going over some files: %v, opened %d times", bad, r.opened)
+		}
+	})
 }
 
 func TestDamageInFrontOfLongHeaders(t *testing.T) {
 	t.Parallel()
-	r := newRig(t)
-	var all []Member
-	for i := range 4 {
-		m := member(fmt.Sprintf("f%d", i), file{content: random(3000)})
-		m.Attributes = large()
-		all = append(all, m)
-	}
-	of, results := r.write("p", all)
-	r.ok(of.Err)
-	// The last byte of a file does not matter for the next one.
-	b := &broken{Volume: r.volume, places: []int64{results[1].Offset + 2990}}
-	r.ok(ReadOne(t.Context(), io.Discard, b, "p", results[2].Entry))
-	if err := ReadOne(t.Context(), io.Discard, b, "p", results[1].Entry); err == nil {
-		t.Error("the damaged file can be read")
-	}
-
-	// A length that is wrong, in the records and in the attributes.
-	for at, name := range map[int64]string{-blockSize - 5: "length", -blockSize - 3000: "attribute"} {
-		of, results := r.write(name, all)
+	bothWays(t, func(t *testing.T, r *rig) {
+		var all []Member
+		for i := range 4 {
+			m := member(fmt.Sprintf("f%d", i), file{content: random(3000)})
+			m.Attributes = large()
+			all = append(all, m)
+		}
+		of, results := r.write("p", all)
 		r.ok(of.Err)
-		r.ok(r.tape.Corrupt(name, results[1].Offset+at))
-		for _, e := range entries(results) {
-			err := ReadOne(t.Context(), io.Discard, r.volume, name, e)
-			if (err != nil) != (e.Name == "f1" && name == "length") {
-				t.Errorf("after a change of the %s, %s: %v", name, e.Name, err)
+		// The last byte of a file does not matter for the next one.
+		r.places = []int64{results[1].Offset + 2990}
+		r.ok(ReadOne(t.Context(), io.Discard, r.volume, "p", results[2].Entry))
+		if err := ReadOne(t.Context(), io.Discard, r.volume, "p", results[1].Entry); err == nil {
+			t.Error("the damaged file can be read")
+		}
+		r.places = nil
+
+		// A length that is wrong, in the records and in the attributes.
+		for at, name := range map[int64]string{-blockSize - 5: "length", -blockSize - 3000: "attribute"} {
+			of, results := r.write(name, all)
+			r.ok(of.Err)
+			r.ok(r.tape.Corrupt(name, results[1].Offset+at))
+			for _, e := range entries(results) {
+				err := ReadOne(t.Context(), io.Discard, r.volume, name, e)
+				if (err != nil) != (e.Name == "f1" && name == "length") {
+					t.Errorf("after a change of the %s, %s: %v", name, e.Name, err)
+				}
 			}
 		}
-	}
+	})
 }
 
 // The same members make the same bytes, because a job that goes on after a crash writes the

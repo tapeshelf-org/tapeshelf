@@ -14,11 +14,13 @@ package tapetest
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"maps"
+	"math"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -308,7 +310,120 @@ func testReadRange(t *testing.T, b Bench) {
 	if _, err := v.Open(t.Context(), "missing", 0, tape.ToEnd); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("Open a missing file: %v, want fs.ErrNotExist", err)
 	}
+	_, digests := tape.As[tape.Digester](v)
 	unmount(t, v)
+	if digests { // known only here, and a real tape takes minutes to format
+		t.Run("hashes", func(t *testing.T) { testDigest(t, b) })
+	}
+}
+
+// testDigest is for volumes that are a tape.Digester. The tape has a volume.
+func testDigest(t *testing.T, b Bench) {
+	v := mount(t, b.Drive, tape.ReadWrite)
+	defer unmount(t, v)
+	d, ok := tape.As[tape.Digester](v)
+	if !ok {
+		t.Fatal("the volume is no Digester any more")
+	}
+	a, c := content(1, 1_200_000), content(2, 10)
+	write(t, v, "a", a)
+	write(t, v, "empty", nil)
+	write(t, v, "c", c)
+	hash := func(p []byte) tape.Digest { return tape.Digest{Size: int64(len(p)), SHA256: sha256.Sum256(p)} }
+	bytesOf := func(p []byte) tape.Digest { return tape.Digest{Size: int64(len(p)), Content: p} }
+	missing := tape.Digest{Err: fs.ErrNotExist}
+	outside := tape.Digest{Err: errors.New("any")}
+	const all = tape.ToEnd
+	tests := []struct {
+		r    tape.Range
+		want tape.Digest
+	}{
+		// The files are not synced yet, and can still be on the way to the tape.
+		{tape.Range{Path: "a", Length: all}, hash(a)},
+		{tape.Range{Path: "empty", Length: all}, hash(nil)},
+		{tape.Range{Path: "c", Length: all}, hash(c)},
+		{tape.Range{Path: "c", Offset: 10, Length: all}, hash(nil)},
+		// In one go.
+		{tape.Range{Path: "a", Length: 1000, Content: true}, bytesOf(a[:1000])},
+		{tape.Range{Path: "a", Offset: 1000, Length: 0}, hash(nil)},
+		{tape.Range{Path: "a", Offset: 1000, Length: 0, Content: true}, bytesOf(nil)},
+		{tape.Range{Path: "a", Offset: 1000, Length: 1_100_000}, hash(a[1000:1_101_000])},
+		{tape.Range{Path: "a", Offset: 1_101_000, Length: 7, Content: true}, bytesOf(a[1_101_000:1_101_007])},
+		{tape.Range{Path: "a", Offset: 1_101_007, Length: all}, hash(a[1_101_007:])},
+		// Back again, and what is not there.
+		{tape.Range{Path: "a", Offset: 5, Length: tape.MostContent, Content: true}, bytesOf(a[5 : 5+tape.MostContent])},
+		{tape.Range{Path: "missing", Length: all}, missing},
+		{tape.Range{Path: "missing", Length: 5}, missing},
+		{tape.Range{Path: "missing"}, missing},
+		{tape.Range{Path: "", Length: all}, missing},
+		{tape.Range{Path: "\xff", Length: all}, missing},
+		{tape.Range{Path: "c", Offset: -1, Length: 2}, outside},
+		{tape.Range{Path: "c", Offset: 11, Length: all}, outside},
+		{tape.Range{Path: "c", Length: -2}, outside},
+		{tape.Range{Path: "c", Offset: 1, Length: math.MaxInt64}, outside},
+		{tape.Range{Path: "a", Length: tape.MostContent + 1, Content: true}, outside},
+		{tape.Range{Path: "c", Offset: 8, Length: 3}, outside},
+		{tape.Range{Path: "c", Length: all}, hash(c)},
+	}
+	for _, again := range []bool{false, true} {
+		if again {
+			unmount(t, v)
+			v = mount(t, b.Drive, tape.ReadOnly)
+			d, _ = tape.As[tape.Digester](v)
+		}
+		ranges := make([]tape.Range, len(tests))
+		for i, tt := range tests {
+			ranges[i] = tt.r
+		}
+		n := 0
+		err := d.Digest(t.Context(), ranges, func(int64) {}, func(r tape.Range, got tape.Digest) error {
+			tt := tests[n]
+			n++
+			if r != tt.r {
+				t.Fatalf("answer %d is for %+v, want %+v", n, r, tt.r)
+			}
+			switch {
+			case tt.want.Err == nil && got.Err == nil && got.Size == tt.want.Size && got.SHA256 == tt.want.SHA256 && bytes.Equal(got.Content, tt.want.Content):
+			case tt.want.Err != nil && got.Err != nil && (tt.want.Err != fs.ErrNotExist || errors.Is(got.Err, fs.ErrNotExist)):
+			default:
+				t.Errorf("%+v: %d bytes with the hash %x, %d of them here, %v. Want %d and %x, %v", r, got.Size, got.SHA256, len(got.Content), got.Err, tt.want.Size, tt.want.SHA256, tt.want.Err)
+			}
+			if _, err := v.Open(t.Context(), "c", 0, 1); !errors.Is(err, tape.ErrBusy) {
+				t.Errorf("Open meanwhile: %v, want ErrBusy", err)
+			}
+			if _, err := v.Stat("c"); err != nil {
+				t.Errorf("Stat meanwhile: %v", err)
+			}
+			return nil
+		})
+		if err != nil || n != len(tests) {
+			t.Errorf("%d answers for %d ranges, %v", n, len(tests), err)
+		}
+	}
+	whole := []tape.Range{{Path: "a", Length: all}, {Path: "c", Length: all}}
+	mine := errors.New("mine")
+	if err := d.Digest(t.Context(), whole, nil, func(tape.Range, tape.Digest) error { return mine }); err != mine {
+		t.Errorf("the error of done became %v", err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	if err := d.Digest(ctx, whole, nil, func(tape.Range, tape.Digest) error { cancel(); return nil }); !errors.Is(err, context.Canceled) {
+		t.Errorf("cancelled meanwhile: %v, want context.Canceled", err)
+	}
+	never := func(r tape.Range, _ tape.Digest) error { t.Errorf("there is an answer for %+v", r); return nil }
+	if err := d.Digest(ctx, whole, nil, never); !errors.Is(err, context.Canceled) {
+		t.Errorf("cancelled before: %v, want context.Canceled", err)
+	}
+	if err := d.Digest(t.Context(), nil, nil, never); err != nil {
+		t.Errorf("without ranges: %v", err)
+	}
+	if got, err := read(t, v, "a", 0, all); err != nil || !bytes.Equal(got, a) { // it is free again
+		t.Errorf("Open afterwards: %d bytes, %v", len(got), err)
+	}
+	unmount(t, v)
+	if err := d.Digest(t.Context(), whole, nil, never); !errors.Is(err, tape.ErrUnmounted) {
+		t.Errorf("after Unmount: %v, want ErrUnmounted", err)
+	}
 }
 
 func testPaths(t *testing.T, b Bench) {

@@ -208,7 +208,8 @@ type running struct {
 	once   sync.Once
 }
 
-// start sends a call and returns when the Agent has it. upload is the content of a file, or nil.
+// start sends a call and returns when the Agent has it. args can also be frames that are ready, as a
+// []byte. upload is the content of a file, or nil.
 func (c *Connection) start(path string, args any, upload *upload) (*running, error) {
 	return c.startWith(c.ctx, path, args, upload)
 }
@@ -217,9 +218,12 @@ func (c *Connection) startWith(ctx context.Context, path string, args any, uploa
 	if err := c.Err(); err != nil {
 		return nil, err
 	}
-	first, err := message(arguments, args)
-	if err != nil {
-		return nil, err
+	first, made := args.([]byte)
+	if !made {
+		var err error
+		if first, err = message(arguments, args); err != nil {
+			return nil, err
+		}
 	}
 	var body io.Reader = bytes.NewReader(first)
 	if upload != nil {

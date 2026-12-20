@@ -159,6 +159,26 @@ func (w *watched) Open(ctx context.Context, path string, offset, length int64) (
 	return &watchedReader{ReadCloser: r, volume: w}, nil
 }
 
+// watchedDigester is watched for a volume that is a tape.Digester.
+type watchedDigester struct {
+	*watched
+	digester tape.Digester
+}
+
+func (w watchedDigester) Digest(ctx context.Context, ranges []tape.Range, read func(int64), done func(tape.Range, tape.Digest) error) error {
+	ended := false // by done, so the error says nothing about the drive
+	err := w.digester.Digest(ctx, ranges, read, func(r tape.Range, d tape.Digest) error {
+		w.noteError(d.Err)
+		err := done(r, d)
+		ended = err != nil
+		return err
+	})
+	if !ended {
+		w.noteError(err)
+	}
+	return err
+}
+
 // noteError reports whether err is a failure of the tape or the drive. ErrDriveGone and
 // ErrNoTape say nothing about how well the drive reads.
 func (w *watched) noteError(err error) bool {

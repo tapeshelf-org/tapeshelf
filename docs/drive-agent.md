@@ -2,7 +2,7 @@
 
 tapeshelf runs all day on the NAS, and the tape drive is in another computer, which is on only for backups. That computer runs `tapeshelf drive-agent`, called the agent here. For the main program on the NAS, the agent is a tape drive: one more implementation of `tape.Drive` and `tape.Volume`. The catalog, the plan and the queue stay in the main program. The agent knows drives, tapes and files, and nothing about collections.
 
-This is the design, for whoever builds it. **Two parts exist: the spool**, in `internal/tape/spool`, **and the protocol**, in `internal/tape/remote`. Nothing uses them yet. The epic is `tapeshelf-63w`, and "What is built where" at the end says which issue has which part.
+This is the design, for whoever builds it. **Two parts exist: the spool**, in `internal/tape/spool`, **and the protocol**, in `internal/tape/remote`, with the check of a tape. Nothing in the running program has such a drive yet. The epic is `tapeshelf-63w`, and "What is built where" at the end says which issue has which part.
 
 ## The decisions
 
@@ -97,14 +97,14 @@ In package `internal/tape/remote`, `Connection` turns calls into requests for th
 | the end of a context, `Abort` | `/calls/{c}/cancel` | see "Cancellation" |
 | | `/calls/{c}/go` | see "Erase and Format" |
 | | `/ping` | asks whether the other side answers |
-| `Digest` | `/volumes/{v}/digest` | does not exist yet, see "Reading a tape back" |
+| `Digest` | `/volumes/{v}/digest` | all ranges first, then one answer for each. See "Reading a tape back" |
 
 - **Frames.** Requests and answers consist of frames: a letter for the kind, the length, a CRC-32C, and then JSON or up to 1 MiB of a file. A frame of its own completes a file, so one that was cut off never looks complete. The last frame of an answer says that it is the last one; without it, the call has failed. The agent checks the sum when a piece arrives. The spool stores its own pieces with a sum of its own, and checks that when the tape gets them, so that it needs nothing but `Write`. What happens in between, in the memory of the agent, only reading the tape back shows.
 - **What the main program knows of the volume** comes in numbered changes. The answer to every call has the number of the last change that the call has made, and the main program returns from the call when that change is here. So a file that was closed is in `List`, and `Stat` has the positions of all files in front of a mark that is safe. LTFS cannot say how much room there is while it writes an index, so between two answers the agent subtracts the bytes that came.
 - **One file at a time.** The main program's side answers `ErrBusy` by itself, as any volume does.
 - **Cancellation.** When a context ends, the main program sends `cancel` and waits for the answer to the call. The agent ends the context of the local call, and what that does is what the local drive does. Only a question that changes nothing, such as `Status`, ends without waiting. **What else was possible:** to reset the stream. Then nobody knows when the call has ended, and the next one finds the drive busy. And a word at the end of the content, for `Abort`, does not arrive while the spool has no room for what is in front of it. A method without a context ends only with its answer or with the connection.
 - **Errors** are a list of codes and a message. There is a code for each error of package `tape`, and for `fs.ErrExist`, `fs.ErrNotExist`, `context.Canceled`, `context.DeadlineExceeded` and `io.ErrUnexpectedEOF`, so `errors.Is` gives the same answer as beside the drive, also for an error that is two of them. A test reads the source of package `tape` and finds each one without a code. Every other error keeps its message, for the log.
-- **Limits.** Each side trusts the other one to want nothing bad, and not to be without mistakes. A frame has at most 1 MiB, the arguments of a call 64 KiB, an error 4,000 bytes; there are at most 100 calls at once, 64 drives, and 10 million files on a volume, because the main program has them in memory. What breaks a limit or has a wrong sum ends the connection, because then nobody knows what the other side believes.
+- **Limits.** Each side trusts the other one to want nothing bad, and not to be without mistakes. A frame has at most 1 MiB, the arguments of a call 64 KiB, an error 4,000 bytes; there are at most 100 calls at once, 64 drives, and 10 million files on a volume, because the main program has them in memory. A `Digest` has at most 100,000 ranges and 8 MiB for them; the main program makes several calls if there are more. What breaks a limit or has a wrong sum ends the connection, because then nobody knows what the other side believes.
 - **The end of the connection** ends every call with `ErrDriveGone`, and so does every later call to that volume. A new connection brings a new drive value for the registry, and no volume survives it. The agent cancels what runs. A `Sync` or `Unmount` cannot be cancelled, so it ends first, also if the whole spool has to go to the tape.
 
 ### Erase and Format
@@ -134,39 +134,11 @@ The agent offers a drive to a new connection **only when nothing from an earlier
 | `Leave` | does not wait at all. A tape that runs goes on up to the last mark; one that has not started does not start. Then the backend unmounts |
 | `Done` | is closed when the tape is unmounted, also some time after `Leave` |
 
-`tape.As` finds it behind the types that wrap a volume. A second interface of that kind is for "Reading a tape back", and does not exist yet:
+`tape.As` finds it behind the types that wrap a volume. `Digester` in `internal/tape/digester.go` is a second interface of that kind, for "Reading a tape back":
 
-```go
-// Digester is a Volume that can read a tape without handing over what it reads, because the way
-// from the drive to the caller is slow. Get it with As.
-type Digester interface {
-	Volume
-
-	// Digest reads ranges in the given order, which should be that of the tape, and calls done for
-	// each one. The data comes from the tape, as for Open, and the volume is busy until Digest
-	// returns. An error of done ends it, and Digest returns it. So does a final error, and the end of
-	// the context.
-	Digest(ctx context.Context, ranges []Range, done func(Range, Digest) error) error
-}
-
-// Range is a part of a file. A Length of ToEnd means up to its end.
-type Range struct {
-	Path           string
-	Offset, Length int64
-	// Content asks for the bytes themselves, for up to 1 MiB, such as the headers in a pack.
-	Content bool
-}
-
-// Digest is what came of one Range.
-type Digest struct {
-	Size    int64
-	SHA256  [32]byte
-	Content []byte
-	// Err is as from Open and its reader, such as fs.ErrNotExist or ErrMedia. The next ranges may be
-	// fine.
-	Err error
-}
-```
+| Method | What it is for |
+| --- | --- |
+| `Digest` | reads ranges of files in the given order, and says the size and the SHA-256 of each, or its bytes if it is short and somebody wants them. The data comes from the tape, as with `Open`, and the volume is busy meanwhile |
 
 They are interfaces of their own and not new methods of `Volume`, so LTFS beside the program and the fake drive stay as they are. Who calls `Sync` now:
 
@@ -263,13 +235,19 @@ So the checksum of every file in front of a mark is stored before the tape can h
 
 ## Reading a tape back
 
-After writing, and at each check, the whole tape is read and compared. Over a network that is slower than the drive that would take longer, and in any case keep the network busy for hours. 1 Gbit/s is slower than every drive from LTO-5 on. So the agent reads and hashes, and only the hashes travel. `Digester` above is the interface, and it is optional too.
+After writing, and at each check, the whole tape is read and compared. Over a network that is slower than the drive that would take longer, and in any case keep the network busy for hours. 1 Gbit/s is slower than every drive from LTO-5 on. So the agent reads and hashes, and only the hashes travel. `Digester` above is the interface, and it is optional too. Its comments are the contract.
 
-- `pipeline.Verify`, and `pipeline.Read` without a writer, ask for whole files. They compare the hashes themselves, with those of the catalog.
-- `pack.Read` without a writer asks for the content of each file in the pack, and for the bytes of the headers in front of it (`Range.Content`), which it checks as today. If the tape cannot be read at a place, it ends the call and goes on behind it, as today.
-- The agent does not get the expected hashes. It cannot say "correct" by mistake because it has them, and it stays without a catalog.
-- The proof is the same as today: unmount, mount again, and everything comes from the tape. The spool is empty then, because `Unmount` has emptied it, and `Open` and `Digest` never read from it.
-- A volume without `Digester` is read as today. Restores always travel, because the files have to come to the NAS.
+- `pipeline.Verify` asks for whole files, 1,000 in one call. It compares the hashes itself, with those of the catalog. Of a file that is longer than it should be, it asks only for as much as it would read beside the drive.
+- `pack.Read` without a writer asks for the content of each file in the pack, and for the bytes of the headers in front of it (`Range.Content`), which it checks as beside the drive. If the tape cannot be read at a place, it ends the call and goes on behind it, with the same steps.
+- The agent does not get the expected hashes. It cannot say "correct" by mistake because it has them, and it stays without a catalog. The main program also compares each answer with what it has asked for: one for a range that nobody has asked for, or of another size, ends the connection.
+- **Only a whole answer counts.** If the connection breaks, every range without one is unknown, and the job reads it again.
+- **The tape does not wait.** The agent reads ahead, up to 64 blocks of 1 MiB, while another goroutine hashes. It takes that memory only as far as the hash is slower than the tape. Ranges that follow each other without a gap, as in a pack, are read in one go. If the tape cannot be read in one of them, those behind it are left out, because a drive can try for minutes at each.
+- **The progress** comes once a second, and with each answer. Beside the drive it comes with each block.
+- The proof is the same as today: unmount, mount again, and everything comes from the tape. The spool is empty then, because `Unmount` has emptied it. If something waits there all the same, `Open` and `Digest` write it to the tape first. They never read from the spool.
+- **Only the volume of the main program's side is a `Digester`.** A drive beside the program, and the one inside the agent, are read with `Open`. There the bytes come fast, and reading and hashing them is the same work in the same process, so a second way would save nothing and could only differ from the first.
+- Restores and copies always travel, because the files have to come to the NAS.
+
+**What travels** is about 120 bytes for a file, and 2 kB for one in a pack, because of its headers. So a pack of files of 300 kB moves 0.6 % of its bytes, and one of files of 10 kB about a fifth. A tape with large files moves next to nothing. **What it costs:** with a drive that takes no time, one check runs at more than 2,000 MB/s and needs 0.4 seconds of computing for each GB, both sides together, on an Apple M5 Pro. An LTO-9 drive gives 400 MB/s. Without the instructions of the processor for SHA-256, the same computer needs 3.4 seconds for each GB, so one core hashes about 300 MB/s. That is enough up to LTO-7; a faster drive would stop now and then during a check, as it does beside the program. Older processors need a measurement.
 
 **What else was possible:** to send the list of expected hashes and get back what is wrong. It saves nothing worth having: a hash is 32 bytes for a file or a pack of many megabytes.
 
@@ -347,7 +325,7 @@ Only a real drive or the real computers can confirm these. Each is in the notes 
 | `tapeshelf-63w.5` | the write job, copies and rebuilt tapes use `Mark`, `Begin`, `Stop` and `Leave` |
 | `tapeshelf-63w.3` (built) | `internal/tape/remote`: both halves of the protocol over a connection, with `tapetest` |
 | `tapeshelf-63w.6` | the command `drive-agent`, the route, the scope, the source for the registry, configuration, and the tests with two processes |
-| `tapeshelf-63w.7` | `Digester`: comparing a tape on the side of the agent |
+| `tapeshelf-63w.7` (built) | `Digester`: comparing a tape on the side of the agent |
 | `tapeshelf-63w.4` | Settings › Drives, the messages about waiting jobs, and `docs/install.md` |
 
 Not planned: Windows on the computer with the drive, switching it on over the network, and a transport for more than one main program. Several computers with drives are not forbidden by anything here, but nobody tests that.

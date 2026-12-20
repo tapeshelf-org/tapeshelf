@@ -313,7 +313,8 @@ func TestHang(t *testing.T) {
 			"List": func() error { _, err := v.List(t.Context()); return err }, "Usage": func() error { _, err := v.Usage(); return err },
 			"Stat": func() error { _, err := v.Stat("a"); return err }, "Sync": v.Sync, "Remove": func() error { return v.Remove("a") },
 			"Create": func() error { _, err := v.Create(t.Context(), "c", time.Time{}); return err }, "Unmount": v.Unmount,
-			"Open": func() error { _, err := v.Open(t.Context(), "a", 0, tape.ToEnd); return err },
+			"Open":   func() error { _, err := v.Open(t.Context(), "a", 0, tape.ToEnd); return err },
+			"Digest": func() error { return r.digester(v).Digest(t.Context(), files("a"), nil, nil) },
 		} {
 			if err := call(); !errors.Is(err, tape.ErrDriveGone) && !errors.Is(err, tape.ErrUnmounted) {
 				t.Errorf("%s: %v", name, err)
@@ -762,6 +763,31 @@ func TestAnswersThatCannotBe(t *testing.T) {
 		}
 		return put(ctx, v, "a", []byte("a"))
 	}
+	// check asks for the hash of 1000 bytes, or for the bytes.
+	check := func(content bool) func(context.Context, tape.Drive) error {
+		return func(ctx context.Context, d tape.Drive) error {
+			v, err := d.Mount(ctx, tape.ReadOnly)
+			if err != nil {
+				return err
+			}
+			return v.(tape.Digester).Digest(ctx, []tape.Range{{Path: "a", Length: 1000, Content: content}}, nil, func(tape.Range, tape.Digest) error {
+				return errors.New("it has an answer")
+			})
+		}
+	}
+	answers := func(frames ...any) func(http.ResponseWriter) {
+		return func(w http.ResponseWriter) {
+			for _, f := range frames {
+				if bytes, ok := f.([]byte); ok {
+					_, _ = w.Write(seal(content, append(make([]byte, frameHead), bytes...)))
+				} else {
+					say(w, digested, f)
+				}
+			}
+			say(w, reply, replyFrame{End: true})
+		}
+	}
+	hash := make([]byte, 32)
 	for name, tt := range map[string]struct {
 		path   string
 		answer func(http.ResponseWriter)
@@ -778,7 +804,20 @@ func TestAnswersThatCannotBe(t *testing.T) {
 			say(w, reply, replyFrame{Ready: true, Value: []byte(`{}`)})
 			say(w, reply, replyFrame{End: true})
 		}, func(ctx context.Context, d tape.Drive) error { _, err := d.Mount(ctx, tape.ReadOnly); return err }},
-		"a file that nobody began": {"/volumes/5/create", func(w http.ResponseWriter) { say(w, reply, replyFrame{End: true}) }, create},
+		"a file that nobody began":          {"/volumes/5/create", func(w http.ResponseWriter) { say(w, reply, replyFrame{End: true}) }, create},
+		"a check without an answer":         {"/volumes/5/digest", answers(), check(false)},
+		"a check of too little":             {"/volumes/5/digest", answers(digestFrame{Size: 999, Hash: hash}), check(false)},
+		"a check of too much":               {"/volumes/5/digest", answers(digestFrame{Size: 1001, Hash: hash}), check(false)},
+		"a check that goes on for too long": {"/volumes/5/digest", answers(digestFrame{Size: 1001, More: true}, digestFrame{Size: 1000, Hash: hash}), check(false)},
+		"a check that goes back":            {"/volumes/5/digest", answers(digestFrame{Size: 500, More: true}, digestFrame{Size: 499, More: true}, digestFrame{Size: 1000, Hash: hash}), check(false)},
+		"a check that never ends":           {"/volumes/5/digest", answers(digestFrame{Size: 1000, More: true}), check(false)},
+		"a check without a hash":            {"/volumes/5/digest", answers(digestFrame{Size: 1000}), check(false)},
+		"a check with half a hash":          {"/volumes/5/digest", answers(digestFrame{Size: 1000, Hash: hash[:16]}), check(false)},
+		"content in place of a hash":        {"/volumes/5/digest", answers(make([]byte, 1000), digestFrame{Size: 1000, Hash: hash}), check(false)},
+		"a hash in place of content":        {"/volumes/5/digest", answers(digestFrame{Size: 1000, Hash: hash}), check(true)},
+		"too little content":                {"/volumes/5/digest", answers(make([]byte, 999), digestFrame{Size: 1000}), check(true)},
+		"content twice":                     {"/volumes/5/digest", answers(make([]byte, 500), make([]byte, 500), digestFrame{Size: 1000}), check(true)},
+		"content without an end":            {"/volumes/5/digest", answers(make([]byte, 1000)), check(true)},
 		"a file complete before its end": {"/volumes/5/create", func(w http.ResponseWriter) {
 			say(w, reply, replyFrame{Ready: true})
 			say(w, reply, replyFrame{End: true})

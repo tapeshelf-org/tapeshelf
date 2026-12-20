@@ -35,6 +35,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/remote/remotetest"
 )
 
 const capacity = 20_000_000
@@ -141,6 +142,14 @@ func (r *countedReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
+// farGuard is a guard in another computer. The history of the drive is in the program itself.
+type farGuard struct {
+	tape.Drive
+	g *guard
+}
+
+func (f farGuard) ReadWrong() { f.g.ReadWrong() }
+
 // rig is the hardware and a server with one drive. There is no NAS: the tests write into the
 // catalog what a scan would find.
 type rig struct {
@@ -148,6 +157,8 @@ type rig struct {
 	dir   string // for the files of packs
 	shelf *fake.Shelf
 	drive *guard
+	away  bool              // the drive is in another computer
+	cable *remotetest.Cable // to that computer
 	hands int
 	zips  zips
 	*server
@@ -163,12 +174,22 @@ type server struct {
 }
 
 // with runs f in a bubble with a drive that is much faster than a real one, and a collection
-// games with the files in contents.
+// games with the files in contents. It runs twice, because a drive in another computer hashes there.
 func with(t *testing.T, f func(*testing.T, *rig)) {
 	t.Helper()
 	t.Parallel()
+	for _, away := range []bool{false, true} {
+		t.Run(map[bool]string{false: "beside", true: "away"}[away], func(t *testing.T) {
+			t.Parallel()
+			withDrive(t, away, f)
+		})
+	}
+}
+
+func withDrive(t *testing.T, away bool, f func(*testing.T, *rig)) {
+	t.Helper()
 	synctest.Test(t, func(t *testing.T) {
-		r := &rig{t: t, dir: t.TempDir()}
+		r := &rig{t: t, dir: t.TempDir(), away: away}
 		var err error
 		r.shelf, err = fake.Open(t.TempDir())
 		r.must(err)
@@ -203,7 +224,13 @@ func (r *rig) start(st *store.Store) {
 	s := &server{store: st, bus: bus, catalog: catalog.New(st), library: library.New(st, bus, current)}
 	setuptest.Done(r.t, st, bus)
 	list := &jobtest.Drives{}
-	list.Set(r.drive)
+	if r.away {
+		var far tape.Drive
+		far, r.cable = remotetest.Away(r.t, r.drive)
+		list.Set(farGuard{far, r.drive})
+	} else {
+		list.Set(r.drive)
+	}
 	kind := New(Config{Log: log, Store: st, Bus: bus, Catalog: s.catalog, Library: s.library, Drives: list, Settings: current.Get, Previews: &r.zips})
 	kind.tune = func(o *pipeline.Options) { o.Buffer, o.Block = 1_000_000, 10_000 }
 	s.engine = job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: list, Explain: func(err error) *fault.Error {

@@ -41,6 +41,9 @@ const verifyBuffer = 64e6
 // buffer on the way to it. So unmount the volume after writing and mount it again
 // before this. That is the duty of the caller.
 //
+// If the volume is a tape.Digester, it reads and hashes the files by itself, and only the hashes
+// come here. What Verify says is the same.
+//
 // Of the options, Buffer, Block, Stop and Progress apply. An error of the drive or
 // of the whole volume ends Verify with a *TapeError.
 func (p *Pipeline) Verify(ctx context.Context, v tape.Volume, files iter.Seq[Expected], o Options, done func(Verified) error) (Stats, error) {
@@ -71,7 +74,11 @@ func (p *Pipeline) read(ctx context.Context, v tape.Volume, files iter.Seq[Expec
 
 	reading, cancel := context.WithCancel(ctx)
 	c := &comparer{f: f, ctx: ctx, to: to, done: done}
-	f.start(ctx, func() { (&tapeReader{reader{f: f}, reading, v}).run(files) }, false)
+	read := (&tapeReader{reader{f: f}, reading, v}).run
+	if d, ok := tape.As[tape.Digester](v); ok && to == nil {
+		read = (&digestReader{reader{f: f}, reading, d}).run
+	}
+	f.start(ctx, func() { read(files) }, false)
 	defer f.stop(0) // the volume is free again only when the reader has closed it
 	defer cancel()
 	err = c.run()
@@ -98,7 +105,7 @@ func (r *tapeReader) file(e Expected) error {
 	if err := r.need(); err != nil {
 		return err
 	}
-	i := &item{File: File{Name: e.Name}, info: Info{Size: e.Size}, want: &e.SHA256, wrong: ErrMismatch}
+	i := expectedItem(e)
 	in, err := r.volume.Open(r.ctx, e.Name, 0, tape.ToEnd)
 	if err != nil {
 		return r.failed(i, err)
@@ -116,7 +123,7 @@ func (r *tapeReader) file(e Expected) error {
 			return r.failed(i, err)
 		}
 		if last && size < e.Size || size > e.Size {
-			return r.fail(i, fmt.Errorf("%s: %w: it does not have %d bytes", e.Name, ErrMismatch, e.Size))
+			return r.fail(i, wrongSize(e))
 		}
 		if !r.push(piece{item: i, data: r.block[:n], first: first, last: last}) || last {
 			return nil
@@ -131,6 +138,14 @@ func (r *tapeReader) failed(i *item, err error) error {
 	}
 	r.f.endWith(&TapeError{Name: i.Name, Err: err})
 	return errGone
+}
+
+func expectedItem(e Expected) *item {
+	return &item{File: File{Name: e.Name}, info: Info{Size: e.Size}, want: &e.SHA256, wrong: ErrMismatch}
+}
+
+func wrongSize(e Expected) error {
+	return fmt.Errorf("%s: %w: it does not have %d bytes", e.Name, ErrMismatch, e.Size)
 }
 
 // comparer is the consumer of Verify and Read.
@@ -161,7 +176,7 @@ func (c *comparer) run() error {
 			c.f.wait(c.ctx, false)
 			continue
 		}
-		c.read += int64(len(p.data))
+		c.read += int64(len(p.data)) + p.size
 		if err = c.write(p); err == nil && (p.last || p.failed) {
 			err = c.finish(p)
 		}

@@ -62,6 +62,9 @@ func TestACleanCheck(t *testing.T) {
 		if read := r.drive.bytes(); read < size || read > size+100_000 {
 			t.Errorf("%d bytes were read of %d", read, size)
 		}
+		if r.away && r.cable.Bytes() > size/10 { // with everything else that was said about the drive
+			t.Errorf("%d bytes have come from the other computer", r.cable.Bytes())
+		}
 	})
 }
 

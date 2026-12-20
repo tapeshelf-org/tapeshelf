@@ -20,6 +20,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/remote/remotetest"
 )
 
 // file is a source in memory, because not every file system takes every name.
@@ -92,22 +93,75 @@ func members() []Member {
 	return all
 }
 
-// spy counts what is read from a volume.
+// spy counts what is read from a volume, next to the drive.
 type spy struct {
 	tape.Volume
 	opened int
 	bytes  int64
 	ranges [][2]int64
+	// places cannot be read. Each has 10 bytes, and everything between them is fine.
+	places []int64
+	// flipped are bytes that come back changed.
+	flipped []int64
 }
 
+func (s *spy) forget() { s.opened, s.bytes, s.ranges = 0, 0, nil }
+
 func (s *spy) Open(ctx context.Context, path string, offset, length int64) (io.ReadCloser, error) {
-	in, err := s.Volume.Open(ctx, path, offset, length)
 	s.opened++
+	in, err := s.Volume.Open(ctx, path, offset, length)
+	if err != nil {
+		return nil, err
+	}
 	s.ranges = append(s.ranges, [2]int64{offset, offset + length})
+	var from io.Reader = in
+	for _, place := range s.places {
+		if offset < place+10 {
+			from = io.MultiReader(io.LimitReader(in, max(place-offset, 0)), failure{})
+			break
+		}
+	}
 	return struct {
 		io.Reader
 		io.Closer
-	}{counting{in, &s.bytes}, in}, err
+	}{counting{&changing{from, offset, s.flipped}, &s.bytes}, in}, nil
+}
+
+// failure is a place that cannot be read.
+type failure struct{}
+
+func (failure) Read([]byte) (int, error) { return 0, tape.ErrMedia }
+
+type changing struct {
+	from    io.Reader
+	at      int64
+	flipped []int64
+}
+
+func (c *changing) Read(p []byte) (int, error) {
+	n, err := c.from.Read(p)
+	for _, place := range c.flipped {
+		if place >= c.at && place < c.at+int64(n) {
+			p[place-c.at] ^= 0xff
+		}
+	}
+	c.at += int64(n)
+	return n, err
+}
+
+// spying puts a spy around each volume.
+type spying struct {
+	tape.Drive
+	mounted *spy // the last one
+}
+
+func (d *spying) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, error) {
+	v, err := d.Drive.Mount(ctx, mode)
+	if err != nil {
+		return nil, err
+	}
+	d.mounted = &spy{Volume: v}
+	return d.mounted, nil
 }
 
 type counting struct {
@@ -125,9 +179,13 @@ type rig struct {
 	*testing.T
 	drive  *fake.Drive
 	tape   *fake.Tape
-	volume *spy
-	p      *pipeline.Pipeline
-	o      pipeline.Options
+	spying *spying
+	from   tape.Drive        // that mounts: spying, or the same one in another computer
+	cable  *remotetest.Cable // to that computer, or nil
+	volume tape.Volume
+	*spy
+	p *pipeline.Pipeline
+	o pipeline.Options
 }
 
 func newRig(t *testing.T) *rig {
@@ -142,6 +200,8 @@ func newRig(t *testing.T) *rig {
 	r.ok(r.drive.Insert(r.tape))
 	r.ok(r.drive.Load(t.Context()))
 	r.ok(r.drive.Format(t.Context(), tape.FormatOptions{Name: "Test", Barcode: "T00001L5"}))
+	r.spying = &spying{Drive: r.drive}
+	r.from = r.spying
 	r.mount()
 	t.Cleanup(func() { r.ok(r.volume.Unmount()) })
 	return r
@@ -149,9 +209,36 @@ func newRig(t *testing.T) *rig {
 
 func (r *rig) mount() {
 	r.Helper()
-	v, err := r.drive.Mount(r.Context(), tape.ReadWrite)
+	v, err := r.from.Mount(r.Context(), tape.ReadWrite)
 	r.ok(err)
-	r.volume = &spy{Volume: v}
+	r.volume, r.spy = v, r.spying.mounted
+}
+
+// away moves the drive into another computer, so that Read without a writer uses tape.Digester.
+func (r *rig) away() {
+	r.Helper()
+	r.ok(r.volume.Unmount())
+	r.from, r.cable = remotetest.Away(r.T, r.spying)
+	r.mount()
+	if _, ok := tape.As[tape.Digester](r.volume); !ok {
+		r.Fatal("the volume is no Digester")
+	}
+	r.Cleanup(func() { r.ok(r.volume.Unmount()) }) // before the connection ends
+}
+
+// bothWays runs a test with the drive beside the program, and with one in another computer.
+func bothWays(t *testing.T, f func(t *testing.T, r *rig)) {
+	t.Helper()
+	for _, away := range []bool{false, true} {
+		t.Run(map[bool]string{false: "beside", true: "away"}[away], func(t *testing.T) {
+			t.Parallel()
+			r := newRig(t)
+			if away {
+				r.away()
+			}
+			f(t, r)
+		})
+	}
 }
 
 func (r *rig) ok(err error) {
@@ -208,44 +295,51 @@ func (r *rig) check(name string, entries []Entry) map[string]error {
 
 func TestRoundTrip(t *testing.T) {
 	t.Parallel()
-	r := newRig(t)
-	all := members()
-	of, results := r.write("Games/pack-0001.tar", all)
-	r.ok(of.Err)
-	r.ok(r.volume.Sync())
-	r.ok(r.volume.Unmount())
-	r.mount()
+	bothWays(t, func(t *testing.T, r *rig) {
+		all := members()
+		of, results := r.write("Games/pack-0001.tar", all)
+		r.ok(of.Err)
+		r.ok(r.volume.Sync())
+		r.ok(r.volume.Unmount())
+		r.mount()
 
-	// Any order works, and each reads only its own headers and bytes.
-	for _, i := range rand.Perm(len(all)) {
-		want, got := all[i].Source.(file), results[i]
-		if got.Err != nil || got.Name != all[i].Name || !got.Source.ModTime.Equal(want.modTime) {
-			t.Fatalf("%q: %+v", all[i].Name, got)
+		// Any order works, and each reads only its own headers and bytes.
+		for _, i := range rand.Perm(len(all)) {
+			want, got := all[i].Source.(file), results[i]
+			if got.Err != nil || got.Name != all[i].Name || !got.Source.ModTime.Equal(want.modTime) {
+				t.Fatalf("%q: %+v", all[i].Name, got)
+			}
+			var content bytes.Buffer
+			r.forget()
+			r.ok(ReadOne(t.Context(), &content, r.volume, "Games/pack-0001.tar", got.Entry))
+			if !bytes.Equal(content.Bytes(), want.content) || sha256.Sum256(want.content) != got.SHA256 {
+				t.Errorf("%q came back with other content", got.Name)
+			}
+			front := got.Offset - headersSize(got.Name)
+			if i > 0 && front != results[i-1].Offset+padded(results[i-1].Size) {
+				t.Errorf("there is a gap in front of %q", got.Name)
+			}
+			if want := [][2]int64{{front, got.Offset + got.Size}}; !slices.Equal(r.ranges, want) || r.bytes != want[0][1]-want[0][0] {
+				t.Errorf("%q: read %d bytes in %v, want %v", got.Name, r.bytes, r.ranges, want)
+			}
+			ranges, bytes := r.ranges, r.bytes
+			r.forget()
+			r.ok(ReadOne(t.Context(), io.Discard, r.volume, "Games/pack-0001.tar", got.Entry))
+			if !slices.Equal(r.ranges, ranges) || r.bytes != bytes {
+				t.Errorf("%q: without a writer, it read %d bytes in %v", got.Name, r.bytes, r.ranges)
+			}
 		}
-		var content bytes.Buffer
-		r.volume.opened, r.volume.bytes, r.volume.ranges = 0, 0, nil
-		r.ok(ReadOne(t.Context(), &content, r.volume, "Games/pack-0001.tar", got.Entry))
-		if !bytes.Equal(content.Bytes(), want.content) || sha256.Sum256(want.content) != got.SHA256 {
-			t.Errorf("%q came back with other content", got.Name)
-		}
-		front := got.Offset - headersSize(got.Name)
-		if i > 0 && front != results[i-1].Offset+padded(results[i-1].Size) {
-			t.Errorf("there is a gap in front of %q", got.Name)
-		}
-		if want := [][2]int64{{front, got.Offset + got.Size}}; !slices.Equal(r.volume.ranges, want) || r.volume.bytes != want[0][1]-want[0][0] {
-			t.Errorf("%q: read %d bytes in %v, want %v", got.Name, r.volume.bytes, r.volume.ranges, want)
-		}
-	}
 
-	r.volume.opened = 0
-	for name, err := range r.check("Games/pack-0001.tar", entries(results)) {
-		if err != nil {
-			t.Errorf("%q: %v", name, err)
+		r.opened = 0
+		for name, err := range r.check("Games/pack-0001.tar", entries(results)) {
+			if err != nil {
+				t.Errorf("%q: %v", name, err)
+			}
 		}
-	}
-	if r.volume.opened != 1 {
-		t.Errorf("checking the whole pack opened it %d times", r.volume.opened)
-	}
+		if r.opened != 1 {
+			t.Errorf("checking the whole pack opened it %d times", r.opened)
+		}
+	})
 }
 
 // The headers must stay as they are, because ReadOne finds those on old tapes by their
@@ -449,168 +543,144 @@ func TestReadTwice(t *testing.T) {
 
 func TestDamage(t *testing.T) {
 	t.Parallel()
-	r := newRig(t)
-	var all []Member
-	for i := range 40 {
-		all = append(all, member(fmt.Sprintf("f%02d", i), file{content: random(99_000 + i)}))
-	}
-	write := func(name string) []Entry {
-		t.Helper()
-		of, results := r.write(name, all)
-		r.ok(of.Err)
-		return entries(results)
-	}
-	// bad returns the first and the last bad entry, and how many there are.
-	bad := func(name string, entries []Entry, want error) string {
-		t.Helper()
-		errs, names := r.check(name, entries), []string{}
-		for _, e := range entries {
-			if err := errs[e.Name]; err != nil {
-				names = append(names, e.Name)
-				if !errors.Is(err, want) {
-					t.Errorf("%s: %s: %v, want %v", name, e.Name, err, want)
+	bothWays(t, func(t *testing.T, r *rig) {
+		var all []Member
+		for i := range 40 {
+			all = append(all, member(fmt.Sprintf("f%02d", i), file{content: random(99_000 + i)}))
+		}
+		write := func(name string) []Entry {
+			t.Helper()
+			of, results := r.write(name, all)
+			r.ok(of.Err)
+			return entries(results)
+		}
+		// bad returns the first and the last bad entry, and how many there are.
+		bad := func(name string, entries []Entry, want error) string {
+			t.Helper()
+			errs, names := r.check(name, entries), []string{}
+			for _, e := range entries {
+				if err := errs[e.Name]; err != nil {
+					names = append(names, e.Name)
+					if !errors.Is(err, want) {
+						t.Errorf("%s: %s: %v, want %v", name, e.Name, err, want)
+					}
 				}
 			}
+			if len(names) == 0 {
+				return ""
+			}
+			return fmt.Sprint(names[0], "-", names[len(names)-1], " ", len(names))
 		}
-		if len(names) == 0 {
-			return ""
+
+		// One byte in the content, in a header, and in what lies between two files.
+		for at, want := range map[int64]string{0: "f07-f07 1", -400: "f07-f07 1", -1000: "f07-f07 1", 98_999: "f07-f07 1", 99_100: ""} {
+			name := fmt.Sprintf("flipped%d", at)
+			entries := write(name)
+			r.ok(r.tape.Corrupt(name, entries[7].Offset+at))
+			if got := bad(name, entries, pipeline.ErrMismatch); got != want {
+				t.Errorf("after a change at %d, %q are bad, want %q", at, got, want)
+			}
 		}
-		return fmt.Sprint(names[0], "-", names[len(names)-1], " ", len(names))
-	}
 
-	// One byte in the content, in a header, and in what lies between two files.
-	for at, want := range map[int64]string{0: "f07-f07 1", -400: "f07-f07 1", -1000: "f07-f07 1", 98_999: "f07-f07 1", 99_100: ""} {
-		name := fmt.Sprintf("flipped%d", at)
-		entries := write(name)
-		r.ok(r.tape.Corrupt(name, entries[7].Offset+at))
-		if got := bad(name, entries, pipeline.ErrMismatch); got != want {
-			t.Errorf("after a change at %d, %q are bad, want %q", at, got, want)
+		// From file 30 on, nothing can be read. The drive is asked about three times: for file
+		// 30, after 0.5 MB, and no file begins a further 1 MB behind that.
+		entries := write("unreadable")
+		r.ok(r.tape.MakeUnreadable("unreadable", entries[30].Offset+10))
+		r.opened = 0
+		if got := bad("unreadable", entries, tape.ErrMedia); got != "f30-f39 10" || r.opened != 2 {
+			t.Errorf("%s cannot be read, after %d times", got, r.opened)
 		}
-	}
 
-	// From file 30 on, nothing can be read. The drive is asked about three times: for file
-	// 30, after 0.5 MB, and no file begins a further 1 MB behind that.
-	entries := write("unreadable")
-	r.ok(r.tape.MakeUnreadable("unreadable", entries[30].Offset+10))
-	r.volume.opened = 0
-	if got := bad("unreadable", entries, tape.ErrMedia); got != "f30-f39 10" || r.volume.opened != 2 {
-		t.Errorf("%s cannot be read, after %d times", got, r.volume.opened)
-	}
-
-	// Another pack than the one that is meant, a shorter one, and none.
-	other := slices.Clone(entries)
-	other[3].Name, other[4].Size, other[5].Offset, other[6].Offset = "f3x", 98_999, other[5].Offset+1, 0
-	if got := bad("flipped99100", other, pipeline.ErrMismatch); got != "f3x-f06 4" {
-		t.Errorf("%s are different", got)
-	}
-	short := r.read("flipped99100")[:entries[35].Offset+5]
-	w, err := r.volume.Create(t.Context(), "short", someTime)
-	r.ok(err)
-	_, err = w.Write(short)
-	r.ok(errors.Join(err, w.Close()))
-	if got := bad("short", entries, pipeline.ErrMismatch); got != "f35-f39 5" {
-		t.Errorf("%s are not in the short pack", got)
-	}
-	if got := bad("nowhere", entries, fs.ErrNotExist); got != "f00-f39 40" {
-		t.Errorf("%s are not in a missing pack", got)
-	}
+		// Another pack than the one that is meant, a shorter one, and none.
+		other := slices.Clone(entries)
+		other[3].Name, other[4].Size, other[5].Offset, other[6].Offset = "f3x", 98_999, other[5].Offset+1, 0
+		if got := bad("flipped99100", other, pipeline.ErrMismatch); got != "f3x-f06 4" {
+			t.Errorf("%s are different", got)
+		}
+		short := r.read("flipped99100")[:entries[35].Offset+5]
+		w, err := r.volume.Create(t.Context(), "short", someTime)
+		r.ok(err)
+		_, err = w.Write(short)
+		r.ok(errors.Join(err, w.Close()))
+		if got := bad("short", entries, pipeline.ErrMismatch); got != "f35-f39 5" {
+			t.Errorf("%s are not in the short pack", got)
+		}
+		if got := bad("nowhere", entries, fs.ErrNotExist); got != "f00-f39 40" {
+			t.Errorf("%s are not in a missing pack", got)
+		}
+	})
 }
-
-// broken is a volume with places that cannot be read, between which everything is fine.
-type broken struct {
-	Volume
-	places   []int64 // each has 10 bytes
-	attempts int
-}
-
-func (b *broken) Open(ctx context.Context, path string, offset, length int64) (io.ReadCloser, error) {
-	b.attempts++
-	in, err := b.Volume.Open(ctx, path, offset, length)
-	if err != nil {
-		return nil, err
-	}
-	for _, place := range b.places {
-		if offset < place+10 {
-			return struct {
-				io.Reader
-				io.Closer
-			}{io.MultiReader(io.LimitReader(in, max(place-offset, 0)), failure{}), in}, nil
-		}
-	}
-	return in, nil
-}
-
-type failure struct{}
-
-func (failure) Read([]byte) (int, error) { return 0, tape.ErrMedia }
 
 func TestGoesOnBehindADamagedPlace(t *testing.T) {
 	t.Parallel()
-	r := newRig(t)
-	var all []Member
-	for i := range 60 {
-		all = append(all, member(fmt.Sprintf("f%02d", i), file{content: random(100_000)}))
-	}
-	of, results := r.write("p", all)
-	r.ok(of.Err)
-	b := &broken{Volume: r.volume, places: []int64{results[10].Offset + 50, results[30].Offset + 50}}
-	var bad []string
-	r.ok(Read(t.Context(), b, "p", entries(results), nil, func(e Entry, err error) error {
-		if err != nil {
-			bad = append(bad, e.Name)
+	bothWays(t, func(t *testing.T, r *rig) {
+		var all []Member
+		for i := range 60 {
+			all = append(all, member(fmt.Sprintf("f%02d", i), file{content: random(100_000)}))
 		}
-		return nil
-	}))
-	if got := strings.Join(bad, " "); got != "f10 f11 f12 f13 f14 f15 f30 f31 f32 f33 f34 f35" || b.attempts != 3 {
-		t.Errorf("%s cannot be read, after %d attempts", got, b.attempts)
-	}
-	r.ok(ReadOne(t.Context(), io.Discard, b, "p", results[11].Entry))
+		of, results := r.write("p", all)
+		r.ok(of.Err)
+		r.forget()
+		r.places = []int64{results[10].Offset + 50, results[30].Offset + 50}
+		var bad []string
+		r.ok(Read(t.Context(), r.volume, "p", entries(results), nil, func(e Entry, err error) error {
+			if err != nil {
+				bad = append(bad, e.Name)
+			}
+			return nil
+		}))
+		if got := strings.Join(bad, " "); got != "f10 f11 f12 f13 f14 f15 f30 f31 f32 f33 f34 f35" || r.opened != 3 {
+			t.Errorf("%s cannot be read, after %d attempts", got, r.opened)
+		}
+		r.ok(ReadOne(t.Context(), io.Discard, r.volume, "p", results[11].Entry))
+	})
 }
 
 func TestReadSeveral(t *testing.T) {
 	t.Parallel()
-	r := newRig(t)
-	all := members()
-	of, results := r.write("p", all)
-	r.ok(of.Err)
-	some := []Entry{results[11].Entry, results[2].Entry, results[5].Entry}
-	got := map[string]*bytes.Buffer{}
-	to := func(e Entry) (io.Writer, error) {
-		got[e.Name] = &bytes.Buffer{}
-		return got[e.Name], nil
-	}
-	r.ok(Read(t.Context(), r.volume, "p", some, to, func(_ Entry, err error) error { return err }))
-	for _, i := range []int{2, 5, 11} {
-		if !bytes.Equal(got[all[i].Name].Bytes(), all[i].Source.(file).content) {
-			t.Errorf("%q is different", all[i].Name)
+	bothWays(t, func(t *testing.T, r *rig) {
+		all := members()
+		of, results := r.write("p", all)
+		r.ok(of.Err)
+		some := []Entry{results[11].Entry, results[2].Entry, results[5].Entry}
+		got := map[string]*bytes.Buffer{}
+		to := func(e Entry) (io.Writer, error) {
+			got[e.Name] = &bytes.Buffer{}
+			return got[e.Name], nil
 		}
-	}
-	if r.volume.opened != 1 {
-		t.Errorf("the pack was opened %d times", r.volume.opened)
-	}
+		r.ok(Read(t.Context(), r.volume, "p", some, to, func(_ Entry, err error) error { return err }))
+		for _, i := range []int{2, 5, 11} {
+			if !bytes.Equal(got[all[i].Name].Bytes(), all[i].Source.(file).content) {
+				t.Errorf("%q is different", all[i].Name)
+			}
+		}
+		if r.opened != 1 {
+			t.Errorf("the pack was opened %d times", r.opened)
+		}
 
-	// Errors that are not about the pack end it.
-	full, stop := errors.New("disk full"), errors.New("stop")
-	if err := ReadOne(t.Context(), writer(func([]byte) (int, error) { return 0, full }), r.volume, "p", some[0]); err != full {
-		t.Errorf("the error of the writer became %v", err)
-	}
-	if err := Read(t.Context(), r.volume, "p", some, func(Entry) (io.Writer, error) { return nil, full }, nil); err != full {
-		t.Errorf("the error of to became %v", err)
-	}
-	if err := Read(t.Context(), r.volume, "p", some, nil, func(Entry, error) error { return stop }); err != stop {
-		t.Errorf("the error of done became %v", err)
-	}
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	if err := ReadOne(ctx, io.Discard, r.volume, "p", some[0]); !errors.Is(err, context.Canceled) {
-		t.Errorf("the end of the context became %v", err)
-	}
-	r.drive.PowerOff()
-	var gone *pipeline.TapeError
-	if err := ReadOne(t.Context(), io.Discard, r.volume, "p", some[0]); !errors.As(err, &gone) || !errors.Is(err, tape.ErrDriveGone) {
-		t.Errorf("the loss of the drive became %v", err)
-	}
-	_ = r.volume.Unmount() // it fails too
+		// Errors that are not about the pack end it.
+		full, stop := errors.New("disk full"), errors.New("stop")
+		if err := ReadOne(t.Context(), writer(func([]byte) (int, error) { return 0, full }), r.volume, "p", some[0]); err != full {
+			t.Errorf("the error of the writer became %v", err)
+		}
+		if err := Read(t.Context(), r.volume, "p", some, func(Entry) (io.Writer, error) { return nil, full }, nil); err != full {
+			t.Errorf("the error of to became %v", err)
+		}
+		if err := Read(t.Context(), r.volume, "p", some, nil, func(Entry, error) error { return stop }); err != stop {
+			t.Errorf("the error of done became %v", err)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		if err := ReadOne(ctx, io.Discard, r.volume, "p", some[0]); !errors.Is(err, context.Canceled) {
+			t.Errorf("the end of the context became %v", err)
+		}
+		r.drive.PowerOff()
+		var gone *pipeline.TapeError
+		if err := ReadOne(t.Context(), io.Discard, r.volume, "p", some[0]); !errors.As(err, &gone) || !errors.Is(err, tape.ErrDriveGone) {
+			t.Errorf("the loss of the drive became %v", err)
+		}
+		_ = r.volume.Unmount() // it fails too
+	})
 }
 
 type writer func([]byte) (int, error)

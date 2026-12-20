@@ -352,7 +352,12 @@ func (l *lease) Mount(ctx context.Context, mode tape.MountMode) (volume tape.Vol
 		if l.volume == nil {
 			l.corrected = corrected
 		}
-		volume = &watched{Volume: mounted, lease: l}
+		w := &watched{Volume: mounted, lease: l}
+		if d, ok := tape.As[tape.Digester](mounted); ok {
+			volume = watchedDigester{w, d}
+		} else {
+			volume = w
+		}
 		l.volume = volume
 		return nil
 	})

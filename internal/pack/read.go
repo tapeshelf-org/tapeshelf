@@ -37,10 +37,15 @@ const (
 // ReadOne writes the content of one file in a pack to w. It reads the headers of the
 // member and its bytes, and nothing else. An error is one of those of Read, or that of
 // w. Nothing that w got may be used before ReadOne has returned nil, because only the
-// last byte completes the hash.
+// last byte completes the hash. With io.Discard, the file is only compared, as by Read without
+// to.
 func ReadOne(ctx context.Context, w io.Writer, v Volume, name string, e Entry) error {
 	var result error
-	err := Read(ctx, v, name, []Entry{e}, func(Entry) (io.Writer, error) { return w, nil }, func(_ Entry, err error) error {
+	to := func(Entry) (io.Writer, error) { return w, nil }
+	if w == io.Discard {
+		to = nil
+	}
+	err := Read(ctx, v, name, []Entry{e}, to, func(_ Entry, err error) error {
 		result = err
 		return nil
 	})
@@ -64,9 +69,15 @@ func ReadOne(ctx context.Context, w io.Writer, v Volume, name string, e Entry) e
 // An error of to, of a writer or of done ends Read, which returns it, as does the end of
 // the context. An error of the drive or of the whole volume ends it with a
 // *pipeline.TapeError. The pack is open meanwhile, so nothing else can use the volume.
+//
+// Without to, a volume that is a tape.Digester reads and hashes the files by itself, and only the
+// headers and the hashes come here. The results are the same.
 func Read(ctx context.Context, v Volume, name string, entries []Entry, to func(Entry) (io.Writer, error), done func(Entry, error) error) error {
 	entries = slices.SortedFunc(slices.Values(entries), func(a, b Entry) int { return cmp.Compare(a.Offset, b.Offset) })
-	r := &reader{ctx: ctx, volume: v, name: name}
+	r := &reader{ctx: ctx, volume: v, name: name, entries: entries}
+	if full, ok := v.(tape.Volume); ok && to == nil {
+		r.digester, _ = tape.As[tape.Digester](full)
+	}
 	defer r.close()
 	file, missing := v.Stat(name)
 	for _, e := range entries {
@@ -74,7 +85,8 @@ func Read(ctx context.Context, v Volume, name string, entries []Entry, to func(E
 			r.end = max(r.end, end)
 		}
 	}
-	for _, e := range entries {
+	for i, e := range entries {
+		r.next = i
 		target := &target{w: io.Discard}
 		if to != nil {
 			w, err := to(e)
@@ -148,24 +160,74 @@ type reader struct {
 	volume Volume
 	name   string
 	end    int64 // of the last entry that the pack can have
+	// digester reads the pack in place of volume, if it is not nil.
+	digester tape.Digester
 
-	in   io.ReadCloser // nil if nothing is open
-	from *bufio.Reader
-	at   int64
+	entries []Entry
+	next    int // the entry that is read now
+
+	in source // nil if nothing is open
+	at int64
+	// passed is where the content of the last entry ends that has the right place. It is more than at if
+	// that was not read, because its headers are wrong.
+	passed int64
 
 	// After a failure, nothing before resume is tried. skip is how far that was away.
 	resume, skip int64
 }
 
-func (r *reader) entry(w io.Writer, e Entry) error {
-	least := headersSize(e.Name)
-	if e.Offset < least || e.Size < 0 || e.Offset%blockSize != 0 {
-		return r.mismatch(e, fmt.Errorf("no file can be at %d", e.Offset))
+// source is an open pack. Each method goes on behind the one before it, and returns how far it
+// came.
+type source interface {
+	// reaches reports whether a skip to an offset works, for an entry whose content begins at front.
+	reaches(to, front int64) bool
+	skip(n int64) (int64, error)
+	read(p []byte) (int, error) // all of p
+	// content reads the content of an entry and gives it to w.
+	content(w io.Writer, size int64) (n int64, sum [sha256.Size]byte, err error)
+	close()
+}
+
+// fetched is a pack whose bytes come here.
+type fetched struct {
+	in   io.Closer
+	from *bufio.Reader
+}
+
+func (f *fetched) reaches(int64, int64) bool { return true }
+
+func (f *fetched) skip(n int64) (int64, error) { return io.CopyN(io.Discard, f.from, n) }
+
+func (f *fetched) read(p []byte) (int, error) { return io.ReadFull(f.from, p) }
+
+func (f *fetched) content(w io.Writer, size int64) (n int64, sum [sha256.Size]byte, err error) {
+	hash := sha256.New()
+	n, err = io.Copy(io.MultiWriter(w, hash), io.LimitReader(f.from, size))
+	if err == nil && n < size {
+		err = io.ErrUnexpectedEOF
+	}
+	return n, [sha256.Size]byte(hash.Sum(nil)), err
+}
+
+func (f *fetched) close() { f.in.Close() }
+
+// misplaced says why a pack cannot have an entry, or returns nil.
+func (r *reader) misplaced(e Entry) error {
+	if e.Offset < headersSize(e.Name) || e.Size < 0 || e.Offset%blockSize != 0 {
+		return fmt.Errorf("no file can be at %d", e.Offset)
 	}
 	if e.Offset+e.Size > r.end {
-		return r.mismatch(e, errors.New("the pack is too short"))
+		return errors.New("the pack is too short")
 	}
-	front, err := r.before(e, least, maxRecords+2*blockSize)
+	return nil
+}
+
+func (r *reader) entry(w io.Writer, e Entry) error {
+	if err := r.misplaced(e); err != nil {
+		return r.mismatch(e, err)
+	}
+	front, err := r.before(e, headersSize(e.Name), mostFront)
+	r.passed = e.Offset + e.Size
 	if err != nil {
 		return err
 	}
@@ -182,21 +244,20 @@ func (r *reader) entry(w io.Writer, e Entry) error {
 	if err := matches(front[int64(len(front))-length:], e); err != nil {
 		return r.mismatch(e, err)
 	}
-	sum := sha256.New()
-	n, err := io.Copy(io.MultiWriter(w, sum), io.LimitReader(r.from, e.Size))
+	n, sum, err := r.in.content(w, e.Size)
 	r.at += n
-	if err == nil && n < e.Size {
-		err = io.ErrUnexpectedEOF
-	}
 	if err != nil {
 		return r.failed(err)
 	}
 	r.skip = 0
-	if [sha256.Size]byte(sum.Sum(nil)) != e.SHA256 {
+	if sum != e.SHA256 {
 		return r.mismatch(e, errors.New("the content is different"))
 	}
 	return nil
 }
+
+// near reports whether a place is reached faster by reading on from at than by opening the pack there.
+func near(at, place int64) bool { return place >= at && place-at <= gap }
 
 // before reads what is in front of the content of an entry: least bytes, and up to most if
 // the tape passes them anyway. So nothing is read again for longer headers, and a damaged
@@ -206,14 +267,19 @@ func (r *reader) before(e Entry, least, most int64) ([]byte, error) {
 	if start < r.resume {
 		return nil, fmt.Errorf("%s in %s: %w: it is close to a place that cannot be read", e.Name, r.name, tape.ErrMedia)
 	}
-	if r.in != nil && start >= r.at && start-r.at <= gap {
-		start = max(r.at, e.Offset-most)
+	if r.in != nil && near(r.at, start) {
+		from := r.at
+		if r.passed <= start {
+			from = max(from, r.passed)
+		}
+		start = max(from, e.Offset-most)
 	}
-	if err := r.move(start); err != nil {
+	if err := r.move(start, e.Offset); err != nil {
 		return nil, r.failed(err)
 	}
 	front := make([]byte, e.Offset-start)
-	if err := r.read(front); err != nil {
+	n, err := r.in.read(front)
+	if r.at += int64(n); err != nil {
 		return nil, r.failed(err)
 	}
 	return front, nil
@@ -223,28 +289,26 @@ func (r *reader) mismatch(e Entry, why error) error {
 	return fmt.Errorf("%s at %d in %s: %w: %w", e.Name, e.Offset, r.name, pipeline.ErrMismatch, why)
 }
 
-// move goes to an offset. It reads on if that is not far away.
-func (r *reader) move(to int64) error {
-	if r.in != nil && to >= r.at && to-r.at <= gap {
-		n, err := io.CopyN(io.Discard, r.from, to-r.at)
+// move goes to an offset, from where everything up to front is read next. It reads on if that is not
+// far away.
+func (r *reader) move(to, front int64) error {
+	if r.in != nil && near(r.at, to) && r.in.reaches(to, front) {
+		n, err := r.in.skip(to - r.at)
 		r.at += n
 		return err
 	}
 	r.close()
+	r.at = to
+	if r.digester != nil {
+		r.in = digest(r.ctx, r.digester, r.plan(to))
+		return nil
+	}
 	in, err := r.volume.Open(r.ctx, r.name, to, r.end-to)
 	if err != nil {
-		r.at = to
 		return err
 	}
-	r.in, r.at = in, to
-	r.from = bufio.NewReaderSize(in, int(min(r.end-to, 1<<20)))
+	r.in = &fetched{in, bufio.NewReaderSize(in, int(min(r.end-to, 1<<20)))}
 	return nil
-}
-
-func (r *reader) read(p []byte) error {
-	n, err := io.ReadFull(r.from, p)
-	r.at += int64(n)
-	return err
 }
 
 // failed decides where to go on after a place that cannot be read.
@@ -257,7 +321,7 @@ func (r *reader) failed(err error) error {
 
 func (r *reader) close() {
 	if r.in != nil {
-		r.in.Close()
+		r.in.close()
 		r.in = nil
 	}
 }

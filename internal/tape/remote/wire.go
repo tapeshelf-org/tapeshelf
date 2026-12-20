@@ -20,7 +20,8 @@ import (
 // CRC-32C of all of it.
 //
 //	request   arguments, and for a new file its content and the end
-//	answer    replies; for an open file also its content and the end; for a list or a mount changes
+//	answer    replies; for an open file also its content and the end; for a list or a mount changes;
+//	          for a check what came of each range
 //
 // The last frame of an answer is a reply with End. Without it, nothing is known about the call.
 const (
@@ -29,6 +30,7 @@ const (
 	whole     = 'E' // the file is complete
 	reply     = 'R' // a replyFrame
 	change    = 'C' // a volumeChange, or a driveList
+	digested  = 'H' // a digestFrame
 )
 
 const (

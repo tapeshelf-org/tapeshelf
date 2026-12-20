@@ -12,6 +12,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/remote/remotetest"
 )
 
 // write mounts the volume and puts a file on it.
@@ -105,6 +106,79 @@ func TestHistory(t *testing.T) {
 			return write(d, "c")
 		}))
 		want("without an answer", &Reads{Since: first, Uses: 1})
+	})
+}
+
+// A drive in another computer hashes there, and what it cannot read counts all the same. A drive beside
+// the program does not offer that.
+func TestHistoryOfHashes(t *testing.T) {
+	t.Parallel()
+	bubble(t, func(t *testing.T, r *room) {
+		device := r.addDrive("HU1")
+		away, cable := remotetest.Away(t, device)
+		r.connect(away)
+		r.run()
+		onTape := r.insert(device, fake.TapeOptions{})
+		settle(time.Minute)
+		failed := func(when string, want int64) {
+			t.Helper()
+			settle(time.Minute)
+			h, err := r.History(t.Context(), "HU1")
+			must(t, err)
+			if h.Reads == nil || h.Reads.Failed != want {
+				t.Errorf("%s: %+v, want %d failures", when, h.Reads, want)
+			}
+		}
+		digest := func(done func(tape.Range, tape.Digest) error, names ...string) error {
+			return r.Use(t.Context(), "HU1", 1, func(d tape.Drive) error {
+				v, err := d.Mount(t.Context(), tape.ReadOnly)
+				if err != nil {
+					return err
+				}
+				digester, ok := tape.As[tape.Digester](v)
+				if !ok {
+					t.Fatal("the volume is no Digester")
+				}
+				var ranges []tape.Range
+				for _, name := range names {
+					ranges = append(ranges, tape.Range{Path: name, Length: tape.ToEnd})
+				}
+				return errors.Join(digester.Digest(t.Context(), ranges, nil, done), v.Unmount())
+			})
+		}
+		fine := func(tape.Range, tape.Digest) error { return nil }
+		must(t, r.Use(t.Context(), "HU1", 1, func(d tape.Drive) error {
+			return errors.Join(d.Format(t.Context(), tape.FormatOptions{Name: "Test", Barcode: "T00001L5"}), write(d, "a"), write(d, "b"), write(d, "c"))
+		}))
+		must(t, digest(fine, "a", "missing", "c"))
+		failed("nothing is damaged", 0)
+		must(t, onTape.MakeUnreadable("a", 4))
+		must(t, onTape.MakeUnreadable("b", 4))
+		must(t, digest(fine, "a", "b", "c"))
+		failed("two files that cannot be read", 2)
+		mine := errors.New("mine")
+		wantError(t, "done", digest(func(tape.Range, tape.Digest) error { return errors.Join(mine, tape.ErrMedia) }, "c"), mine)
+		failed("an error of the caller", 2)
+		cable.Cut()
+		if err := digest(fine, "c"); err == nil {
+			t.Error("the drive can be used without a connection")
+		}
+	})
+	bubble(t, func(t *testing.T, r *room) {
+		device := r.addDrive("HU1")
+		r.connect(device)
+		r.run()
+		r.insert(device, fake.TapeOptions{})
+		settle(time.Minute)
+		must(t, r.Use(t.Context(), "HU1", 1, func(d tape.Drive) error {
+			must(t, d.Format(t.Context(), tape.FormatOptions{Name: "Test", Barcode: "T00001L5"}))
+			v, err := d.Mount(t.Context(), tape.ReadOnly)
+			must(t, err)
+			if _, ok := tape.As[tape.Digester](v); ok {
+				t.Error("the volume is a Digester")
+			}
+			return v.Unmount()
+		}))
 	})
 }
 

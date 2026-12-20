@@ -54,8 +54,7 @@ func (r *rig) written(sizes ...int) []Expected {
 }
 
 func TestVerify(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		r := newRig(t)
+	bothWays(t, func(t *testing.T, r *rig) {
 		files := r.written(0, 1, block, 100*block, 100*kB+1, 100*kB, 100*kB, 10)
 		r.ok(r.tape.Corrupt("4", 50*kB))
 		r.ok(r.tape.MakeUnreadable("5", 50*kB))
@@ -99,35 +98,37 @@ func TestVerifyEnds(t *testing.T) {
 		}, ErrStopped},
 	}
 	for _, tt := range tests {
-		in(t, tt.name, func(t *testing.T) {
-			r := newRig(t)
-			files := r.written(100*kB, 500*kB, 100*kB)
-			ctx, cancel := context.WithCancel(t.Context())
-			defer cancel()
-			o := small()
-			tt.setup(r, &o, cancel)
-			lines, err := r.verify(ctx, o, files...)
-			if !errors.Is(err, tt.want) {
-				t.Errorf("Verify = %v, want %v", err, tt.want)
-			}
-			if len(lines) == 0 || len(lines) == 3 {
-				t.Errorf("results = %q", lines)
-			}
-			// The volume is not busy.
-			if err := r.volume.Unmount(); err != nil && !errors.Is(err, tt.want) {
-				t.Errorf("Unmount = %v", err)
-			}
+		t.Run(tt.name, func(t *testing.T) {
+			bothWays(t, func(t *testing.T, r *rig) {
+				files := r.written(100*kB, 500*kB, 100*kB)
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				o := small()
+				tt.setup(r, &o, cancel)
+				lines, err := r.verify(ctx, o, files...)
+				if !errors.Is(err, tt.want) {
+					t.Errorf("Verify = %v, want %v", err, tt.want)
+				}
+				if len(lines) == 0 || len(lines) == 3 {
+					t.Errorf("results = %q", lines)
+				}
+				// The volume is not busy.
+				if err := r.volume.Unmount(); err != nil && !errors.Is(err, tt.want) {
+					t.Errorf("Unmount = %v", err)
+				}
+			})
 		})
 	}
-	in(t, "by done", func(t *testing.T) {
-		r := newRig(t)
-		files := r.written(100*kB, 500*kB)
-		mine := errors.New("mine")
-		_, err := r.p.Verify(t.Context(), r.volume, slices.Values(files), small(), func(Verified) error { return mine })
-		if err != mine {
-			t.Errorf("Verify = %v", err)
-		}
-		r.ok(r.volume.Unmount())
+	t.Run("by done", func(t *testing.T) {
+		bothWays(t, func(t *testing.T, r *rig) {
+			files := r.written(100*kB, 500*kB)
+			mine := errors.New("mine")
+			_, err := r.p.Verify(t.Context(), r.volume, slices.Values(files), small(), func(Verified) error { return mine })
+			if err != mine {
+				t.Errorf("Verify = %v", err)
+			}
+			r.ok(r.volume.Unmount())
+		})
 	})
 }
 

@@ -11,8 +11,9 @@ import (
 //
 // Everything that Volume says holds for it too, so a caller that knows nothing of the spool gets
 // a correct result. Sync waits until the spool is empty and the index is on the tape. So do
-// Unmount, and before they begin, Open, Remove, Rename and SetLabel. A closed file is in List and
-// Stat at once, but only Sync, or a Mark that is safe, says that it is on the tape.
+// Unmount, and before they begin, Open, Digest, Remove, Rename and SetLabel. So what is read comes
+// from the tape, and never from the disk. A closed file is in List and Stat at once, but only Sync,
+// or a Mark that is safe, says that it is on the tape.
 //
 // # Syncs in the background
 //

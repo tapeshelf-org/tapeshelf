@@ -17,6 +17,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/remote/remotetest"
 )
 
 // Everything here is a thousand times smaller than in reality: the tape holds
@@ -73,6 +74,7 @@ type rig struct {
 	p      *Pipeline
 	memory *counter
 	drive  *fake.Drive
+	from   tape.Drive // that mounts: drive, or the same one in another computer
 	tape   *fake.Tape
 	volume *spy
 	// results has what done was called with.
@@ -93,6 +95,7 @@ func newRigOn(t *testing.T, capacity int64) *rig {
 	r.ok(r.drive.Insert(r.tape))
 	r.ok(r.drive.Load(t.Context()))
 	r.ok(r.drive.Format(t.Context(), tape.FormatOptions{Name: "Test", Barcode: "T00001L5"}))
+	r.from = r.drive
 	r.mount()
 	r.p = New()
 	r.p.memory = r.memory
@@ -115,9 +118,33 @@ func (r *rig) ok(err error) {
 
 func (r *rig) mount() {
 	r.Helper()
-	v, err := r.drive.Mount(r.Context(), tape.ReadWrite)
+	v, err := r.from.Mount(r.Context(), tape.ReadWrite)
 	r.ok(err)
 	r.volume = &spy{Volume: v}
+}
+
+// away moves the drive into another computer, so that Verify uses tape.Digester.
+func (r *rig) away() *remotetest.Cable {
+	r.Helper()
+	r.ok(r.volume.Unmount())
+	var cable *remotetest.Cable
+	r.from, cable = remotetest.Away(r.T, r.drive)
+	r.mount()
+	if _, ok := tape.As[tape.Digester](r.volume); !ok {
+		r.Fatal("the volume is no Digester")
+	}
+	return cable
+}
+
+// bothWays runs a test in a bubble with the drive beside the program, and with one in another computer.
+func bothWays(t *testing.T, f func(t *testing.T, r *rig)) {
+	t.Helper()
+	in(t, "beside", func(t *testing.T) { f(t, newRig(t)) })
+	in(t, "away", func(t *testing.T) {
+		r := newRig(t)
+		r.away()
+		f(t, r)
+	})
 }
 
 // remount does what the caller of Verify must do.
@@ -209,6 +236,8 @@ type written struct {
 	begin, end time.Time
 	size       int
 }
+
+func (s *spy) Unwrap() tape.Volume { return s.Volume }
 
 func (s *spy) Create(ctx context.Context, name string, modTime time.Time) (tape.FileWriter, error) {
 	w, err := s.Volume.Create(ctx, name, modTime)

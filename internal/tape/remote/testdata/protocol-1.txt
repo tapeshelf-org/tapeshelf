@@ -8,6 +8,8 @@ pathArguments {"Path":"text 1"}
 renameArguments {"From":"text 1","To":"text 2"}
 labelArguments {"Text":"text 1"}
 beginArguments {"Key":"text 1","Options":{"Total":2,"Everything":true}}
+digestArguments [{"p":"text 1","o":2,"l":3,"c":true}]
+digestFrame {"b":1,"h":"Ag==","m":true,"e":{"codes":["text 4"],"message":"text 5"}}
 mountedVolume {"Number":1,"Info":{"UUID":"text 2","Name":"text 3","Barcode":"text 4"},"Spooled":true}
 volumeChange {"Number":1,"Files":[{"p":"text 2","b":3,"t":{"s":4,"n":5},"at":"text 5","k":6}],"Begins":true,"Complete":true,"Removed":"text 5","Renamed":{"From":"text 6","To":"text 7"},"Usage":{"Capacity":7,"Free":8},"Unknown":{"codes":["text 8"],"message":"text 9"},"Lost":{"codes":["text 9"],"message":"text 10"},"Spool":{"Safe":10,"Waiting":11,"Room":12,"Writing":true,"Stops":14,"Idle":15,"Speed":{"Alone":16,"Both":17,"Turns":true,"Source":19,"Slowest":20,"Fastest":21}}}
 driveList {"Computer":{"Name":"text 1","Version":"text 2","LTFS":"text 3","Start":"text 4"},"Drives":[{"Number":2,"Info":{"Serial":"text 3","Vendor":"text 4","Model":"text 5","Firmware":"text 6","Device":"text 7","Generation":8,"Simulated":true},"Spool":4,"Without":"text 5","Work":"text 6"}]}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"strconv"
 	"sync"
@@ -355,6 +356,7 @@ func (s *session) handleVolumes(handle func(string, func(*call) error)) {
 	}
 	on("create", func(c *call, v *mounted) error { return v.failed(v.create(c)) })
 	on("open", func(c *call, v *mounted) error { return v.open(c) })
+	on("digest", func(c *call, v *mounted) error { return v.digest(c) })
 	on("remove", func(c *call, v *mounted) error {
 		var args pathArguments
 		if err := c.arguments(&args); err != nil {
@@ -512,19 +514,24 @@ func (v *mounted) create(c *call) error {
 	return nil
 }
 
+// read opens a file on the tape.
+func (v *mounted) read(ctx context.Context, path string, offset, length int64) (io.ReadCloser, error) {
+	if !fs.ValidPath(path) {
+		return nil, missing(path)
+	}
+	return v.volume.Open(ctx, path, offset, length)
+}
+
 func (v *mounted) open(c *call) error {
 	var args openArguments
 	if err := c.arguments(&args); err != nil {
 		return err
 	}
-	if !fs.ValidPath(args.Path) {
-		return missing(args.Path)
-	}
 	size := args.Length
 	if f, err := v.volume.Stat(args.Path); err == nil && size < 0 {
 		size = f.Size - args.Offset
 	}
-	r, err := v.volume.Open(c.ctx, args.Path, args.Offset, args.Length)
+	r, err := v.read(c.ctx, args.Path, args.Offset, args.Length)
 	if err != nil {
 		return err
 	}

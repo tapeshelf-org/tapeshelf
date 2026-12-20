@@ -172,7 +172,7 @@ func TestNamesOnTheConnection(t *testing.T) {
 	var b bytes.Buffer
 	for _, value := range []any{
 		&replyFrame{}, &formatArguments{}, &eraseArguments{}, &mountArguments{}, &createArguments{}, &openArguments{},
-		&pathArguments{}, &renameArguments{}, &labelArguments{}, &beginArguments{}, &mountedVolume{}, &volumeChange{}, &driveList{}, &tape.Status{},
+		&pathArguments{}, &renameArguments{}, &labelArguments{}, &beginArguments{}, &digestArguments{}, &digestFrame{}, &mountedVolume{}, &volumeChange{}, &driveList{}, &tape.Status{},
 	} {
 		v := reflect.ValueOf(value).Elem()
 		fillIn(v, 1)
@@ -218,6 +218,8 @@ func fillIn(v reflect.Value, n int64) {
 		for i := range v.NumField() {
 			fillIn(v.Field(i), n+int64(i))
 		}
+	case reflect.Uint8:
+		v.SetUint(uint64(n))
 	case reflect.Slice:
 		v.Set(reflect.MakeSlice(v.Type(), 1, 1))
 		fillIn(v.Index(0), n)

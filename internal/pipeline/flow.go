@@ -103,6 +103,8 @@ type item struct {
 	// error if it has another one.
 	want  *[sha256.Size]byte
 	wrong error
+	// hashed means that sum is known already, because the volume has read the file by itself.
+	hashed bool
 }
 
 // piece is a part of a file in one block. Every file has at least one.
@@ -110,6 +112,7 @@ type piece struct {
 	*item
 	block       []byte // nil only when the reader was left
 	data        []byte // the used part of block
+	size        int64  // how much was read, if the volume keeps the data for itself
 	first, last bool
 	failed      bool // the file ends here, with item.err
 	spooled     bool // it comes from the spool
@@ -438,7 +441,9 @@ func (f *flow) hashed(p piece, sum func([]byte) []byte) {
 		f.put(p.block)
 	} else {
 		if p.last && !p.failed {
-			sum(p.sum[:0])
+			if !p.item.hashed {
+				sum(p.sum[:0])
+			}
 			if p.want != nil && *p.want != p.sum {
 				p.err = fmt.Errorf("%s: %w: the content is different", p.Name, p.wrong)
 				p.failed = true

@@ -36,6 +36,9 @@
 // and Spool answer from that and never wait for the network. The answer of every other call says up
 // to which change it is right, and the main program waits for that one. So a file that was closed is
 // in List, and a mark is safe only when Stat has the positions of the files in front of it.
+//
+// A volume is a tape.Digester: the Agent reads the tape and hashes it, and only the hashes travel, see
+// digest.go. Whether they are right is decided by the main program alone.
 package remote
 
 import (
@@ -70,8 +73,8 @@ type timing struct {
 	hello time.Duration
 	// agree is how long the Agent waits for the word to begin an Erase or a Format.
 	agree time.Duration
-	// scan is how often the Agent looks for drives, watch how often it looks at a spool, and usage
-	// how often it asks a volume for its room.
+	// scan is how often the Agent looks for drives, watch how often it looks at a spool and says how
+	// far Digest is, and usage how often it asks a volume for its room.
 	scan, watch, usage time.Duration
 }
 
