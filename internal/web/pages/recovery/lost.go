@@ -70,12 +70,15 @@ const (
 	fieldWait   = "wait_for_copy"
 )
 
-func newHeader(t library.Tape, fragment string) ui.HeaderProps {
+func newHeader(t library.Tape, snapshots bool, fragment string) ui.HeaderProps {
 	h := ui.HeaderProps{Back: ui.Link{Label: copy.Tapes, Href: show(t.ID)}, Title: copy.TapeLost, Sub: copy.LostSub}
 	if fragment == rebuildID {
 		h.Title, h.Sub = copy.TapeRebuild, copy.RebuildSub
 		if t.Condition == library.Lost || t.Condition == library.Destroyed {
 			h.Title = copy.RebuildLostTape
+		}
+		if snapshots {
+			h.Title, h.Sub = copy.SnapshotsLostTape, copy.SnapshotsLostSub
 		}
 	}
 	return h
@@ -84,7 +87,7 @@ func newHeader(t library.Tape, fragment string) ui.HeaderProps {
 func newLost(d data, now time.Time) LostVM {
 	p := d.plan
 	vm := LostVM{
-		ID: sse.ID(lostID, p.Tape.ID), Safe: newSafe(d), Now: newNow(d), Ask: newAsk(d),
+		ID: sse.ID(lostID, p.Tape.ID), Safe: newSafe(d), Now: newNow(d), Ask: newAsk(d, now),
 		Where: copy.LostWhere(files(p.Files.Files)), KeepTwo: newKeepTwo(d),
 	}
 	if p.Files.Files > 0 {
@@ -112,6 +115,13 @@ func newSafe(d data) (n NoticeVM) {
 		n.Kind, n.Title = ui.BoxOk, copy.LostAllSafe(all, p.Tape.ID)
 	}
 	n.Text = join2(n.Text, doubts)
+	// The same files are not the same as a snapshot, which says when there were which of them.
+	if e := p.Snapshots; e != nil && e.On > 0 {
+		n.Text = join2(n.Text, d.olderSnapshots(library.OK))
+		if n.Kind == ui.BoxOk && e.Also < e.On {
+			n.Kind = ui.BoxWarn
+		}
+	}
 	if missing := p.Tape.Missing; missing > 0 {
 		if n.Kind == ui.BoxOk {
 			n.Kind = ui.BoxWarn
@@ -124,20 +134,36 @@ func newSafe(d data) (n NoticeVM) {
 
 // doubts says why files may not be where the catalog has them, or is empty.
 func (d data) doubts() string {
-	var suspect []string
-	for _, o := range d.plan.Others {
-		if o.Tape.Suspect {
-			suspect = append(suspect, o.Tape.ID)
-		}
-	}
 	text := d.notSeen()
 	if d.plan.OnNAS.Files > 0 && d.plan.ScannedAt == nil {
 		text = join2(text, copy.RecoveryScanNotEnded)
 	}
-	if len(suspect) == 0 {
-		return text
+	return join2(text, d.suspects())
+}
+
+// suspects is about the other tapes that have to be checked themselves, or empty.
+func (d data) suspects() string {
+	var suspect []string
+	add := func(t library.Tape) {
+		if t.Suspect && !slices.Contains(suspect, t.ID) {
+			suspect = append(suspect, t.ID)
+		}
 	}
-	return join2(text, copy.RecoverySuspect(copy.And(suspect...), len(suspect) > 1))
+	for _, o := range d.plan.Others {
+		add(o.Tape)
+	}
+	if e := d.plan.Snapshots; e != nil {
+		for _, t := range e.Tapes {
+			add(t)
+		}
+		for _, n := range e.Newest {
+			add(n.Tape)
+		}
+	}
+	if len(suspect) == 0 {
+		return ""
+	}
+	return copy.RecoverySuspect(copy.And(suspect...), len(suspect) > 1)
 }
 
 // newNow is about a tape that does not count any more.
@@ -145,8 +171,9 @@ func newNow(d data) *NoticeVM {
 	p, t := d.plan, d.plan.Tape
 	n := &NoticeVM{Kind: ui.BoxWarn}
 	rebuild := ui.Link{Label: copy.LostRebuild, Href: routes.TapeRebuild(t.ID)}
+	damaged := copy.LostIsDamagedNote
 	if d.snapshots() {
-		rebuild = ui.Link{Label: copy.RecoverySeeSnapshots, Href: routes.Snapshots(t.Collection)}
+		rebuild.Label, damaged = copy.SnapshotsWhatNow, copy.LostIsDamagedSnapshots
 	}
 	switch t.Condition {
 	case library.OK:
@@ -164,7 +191,7 @@ func newNow(d data) *NoticeVM {
 		n.Actions = []ui.Action{{Label: copy.LostFound(t.ID), URL: routes.TapeFound(t.ID), Version: t.Version, Target: "#" + sse.ID(lostID, t.ID), Kind: kind, Size: ui.Size40}}
 		n.Links = []ui.Link{rebuild}
 	case library.Damaged:
-		n.Title, n.Text, n.Links = copy.LostIsDamaged(t.ID), copy.LostIsDamagedNote, []ui.Link{rebuild}
+		n.Title, n.Text, n.Links = copy.LostIsDamaged(t.ID), damaged, []ui.Link{rebuild}
 	case library.Destroyed:
 		n.Kind, n.Title, n.Text, n.Links = ui.BoxInfo, copy.LostIsDestroyed(t.ID), copy.LostIsDestroyedNote, []ui.Link{rebuild}
 	case library.Replaced:
@@ -210,7 +237,7 @@ var reasons = map[library.Condition]reason{
 	library.Destroyed: {title: copy.LostDestroyed, note: copy.LostDestroyNote, verb: "destroyed", keep: copy.LostStepKeepDestroyed, confirm: copy.LostConfirmDestroyed},
 }
 
-func newAsk(d data) AskVM {
+func newAsk(d data, now time.Time) AskVM {
 	p, t := d.plan, d.plan.Tape
 	ask := AskVM{MarkURL: routes.TapeLost(t.ID), Title: copy.LostWhat(t.ID)}
 	ask.Sub = join(t.Name, format.Bytes(t.Usage.Used()))
@@ -238,7 +265,7 @@ func newAsk(d data) AskVM {
 		}
 		ask.Reasons = append(ask.Reasons, ReasonVM{
 			ChoiceProps: ui.ChoiceProps{Radio: true, Card: true, Name: fieldReason, Value: string(is), Title: r.title, Note: r.note},
-			Do:          newDo(d, is, r),
+			Do:          newDo(d, is, r, now),
 		})
 	}
 	// A check that has failed answers the question.
@@ -252,8 +279,11 @@ func newAsk(d data) AskVM {
 	return ask
 }
 
-func newDo(d data, is library.Condition, r reason) DoVM {
+func newDo(d data, is library.Condition, r reason, now time.Time) DoVM {
 	p, t := d.plan, d.plan.Tape
+	if d.snapshots() && is == library.Damaged {
+		r.keep = copy.LostStepKeepSnapshots
+	}
 	mark := ui.Action{Name: fieldReason, Value: string(is), URL: routes.TapeLost(t.ID), Version: t.Version, Target: "#" + sse.ID(lostID, t.ID), Size: ui.Size44}
 	if r.confirm != nil {
 		mark.Confirm = r.confirm(t.ID)
@@ -266,7 +296,7 @@ func newDo(d data, is library.Condition, r reason) DoVM {
 		do.Steps = append(do.Steps, copy.LostStepOpen(t.ID))
 	}
 	if d.snapshots() {
-		do.Steps = append(do.Steps, copy.RecoverySnapshots(t.ID))
+		do.Steps = append(do.Steps, d.lastSnapshot(now), d.olderSnapshots(is))
 	} else if p.OnNAS.Files > 0 && len(p.Copies) == 0 {
 		do.Note = copy.LostOnly + " " + copy.LostWaitsAgain
 	}
@@ -327,7 +357,9 @@ func copies(d data, now time.Time) (all []SourceVM) {
 		return all
 	}
 	one := SourceVM{Title: copy.RecoveryOtherTape, Amount: copy.RecoveryNone, Tone: ui.Muted}
-	if len(p.Copies) > 0 {
+	if d.snapshots() && len(p.Copies) == 0 {
+		one.Note = d.olderSnapshots(library.OK)
+	} else if len(p.Copies) > 0 {
 		names := make([]string, len(p.Copies))
 		for i, c := range p.Copies {
 			names[i] = d.copyAt(c)

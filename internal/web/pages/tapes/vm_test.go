@@ -456,6 +456,17 @@ func TestPanelSaysWhatIsMissing(t *testing.T) {
 	}
 }
 
+// Nothing rebuilds a tape of snapshots, so its details do not say so.
+func TestGoneTapeOfSnapshots(t *testing.T) {
+	d := everyday(t)
+	for id, want := range map[string]string{"T009": "What to do now", "T007": "Rebuild it"} {
+		gone(d, id, library.Damaged)
+		if n := newPanel(d, id, now).Notices[0]; len(n.Links) != 1 || n.Links[0].Label != want || n.Links[0].Href != routes.TapeRebuild(id) {
+			t.Errorf("%s: %+v", id, n.Links)
+		}
+	}
+}
+
 // A tape about which something is wrong says so before everything else.
 func TestSuspectTape(t *testing.T) {
 	d := everyday(t)

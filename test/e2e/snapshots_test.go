@@ -7,15 +7,18 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 )
 
 // Every snapshot can be put together again from its tape alone, whatever has happened since.
@@ -216,6 +219,34 @@ func TestSnapshotsGoOnANewTape(t *testing.T) {
 		taken := get[[]api.Snapshot](s, "/api/v1/collections/"+docs+"/snapshots")
 		s.wantPage(planOf(docs, taken[1].TakenAt), "2 files", "Restore · insert T001")
 		s.wantPage(planOf(docs, taken[0].TakenAt), "2 files", "T002 · Docs Vol. 2 · in the drive")
+
+		// The newest tape is lost. Nothing rebuilds it, and its page leads to the next snapshot.
+		s.drive.eject()
+		send[api.Tape](s, http.MethodPost, "/api/v1/tapes/T002/lost", object{"reason": library.Lost})
+		s.refused("conflict", "/api/v1/tapes/T002/rebuild", object{})
+		if p := get[api.RecoveryPlan](s, "/api/v1/tapes/T002/recovery-plan").Snapshots; p == nil || p.On != 1 || p.Also != 0 || len(p.Newest) != 0 || !p.BeginsAgain || p.NextAt == nil || p.Refused != "" {
+			t.Errorf("the plan has %+v", p)
+		}
+		part := routes.Fragment("recovery-rebuild-T002")
+		s.wantPage(part, "Your folders are not safe on a tape now", "The snapshot on T002 is on no other tape.", "Take a snapshot now")
+		s.nas.write("docs/a.img", noise("a once more", 2_200_000))
+		_, err := s.process.request(http.MethodPost, "/collections/"+docs+"/snapshot", object{})
+		s.must(err)
+		id = s.unfinished()[0].ID
+		s.waitFor(id, "blank_tape", "")
+		s.wantPage(part, "Job #"+strconv.FormatInt(id, 10)+" takes a new one.")
+		s.insert(s.blank())
+		s.wait(id, "done")
+		s.wantPage(part, "The last snapshot is also on T003. The next snapshots do not need T002.", "What only T002 has comes back if it turns up.")
+		for at, want := range map[time.Time]api.RestorePlan{
+			taken[1].TakenAt: {Files: 2, Tapes: []api.RestoreTape{{ID: "T001"}}},
+			taken[0].TakenAt: {Files: 1, Tapes: []api.RestoreTape{{ID: "T003"}}, OnNoTape: 1},
+		} {
+			params := object{"kind": "restore", "folders": []object{{"collection": docs, "path": s.nas.path("docs")}}, "as_of": at}
+			if p := send[api.RestorePlan](s, http.MethodPost, "/api/v1/jobs?dry_run=true", params); p.Files != want.Files || p.OnNoTape != want.OnNoTape || len(p.Tapes) != 1 || p.Tapes[0].ID != want.Tapes[0].ID {
+				t.Errorf("the plan for %v is %+v, want %+v", at, p, want)
+			}
+		}
 	})
 }
 

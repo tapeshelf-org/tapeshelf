@@ -226,14 +226,20 @@ func (a *App) TakeSnapshot(ctx context.Context, id string) (*job.Job, error) {
 func (a *App) snapshotNow(ctx context.Context, spec job.Spec) (*job.Job, error) {
 	j, err := a.jobs.Queue(ctx, spec)
 	f, ok := errors.AsType[*fault.Error](err)
-	if !ok || f.Code != fault.Conflict {
+	if !ok || !a.isScheduled(ctx, f) {
 		return j, err
 	}
-	id, _ := f.Details["job"].(int64)
-	if other, failed := a.jobs.Get(ctx, id); failed != nil || other.State != job.Scheduled {
-		return nil, err
+	return a.jobs.RunNow(ctx, f.Details["job"].(int64))
+}
+
+// isScheduled says whether a job was refused only because of one that waits for its day.
+func (a *App) isScheduled(ctx context.Context, refused *fault.Error) bool {
+	id, ok := refused.Details["job"].(int64)
+	if !ok || refused.Code != fault.Conflict {
+		return false
 	}
-	return a.jobs.RunNow(ctx, id)
+	other, err := a.jobs.Get(ctx, id)
+	return err == nil && other.State == job.Scheduled
 }
 
 // eachSnapshot estimates the next snapshots: as large as everything if each one is a full copy,

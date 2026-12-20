@@ -13,6 +13,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
 )
 
@@ -360,6 +361,75 @@ func TestNextSnapshotDuringSecondWrite(t *testing.T) {
 		if all := r.snapshots(); len(all[0].Tapes) != 2 || all[0].Tapes[1].Lacks != 1 || all[0].LeftOut != 0 || all[1].Tapes[1].Lacks != 0 {
 			t.Errorf("the catalog has %+v", all)
 		}
+	})
+}
+
+// A tape has failed its check. Its card is there until the next snapshot is on another tape, and the
+// card of the other chain stays.
+func TestNextSnapshotEndsTheCard(t *testing.T) {
+	t.Parallel()
+	with(t, 1000, func(t *testing.T, r *rig) {
+		r.put("docs/a", 3000)
+		r.docs(collection.SnapshotChanges{})
+		r.keeps(2)
+		one, two := r.blank(), r.blank()
+		r.insert(one)
+		r.takes()
+		r.copies(two)
+		for _, id := range []string{"T001", "T101"} {
+			r.must(r.store.WriteTx(t.Context(), func(q *gen.Queries) error {
+				_, err := problem.Open(t.Context(), q, 0, problem.New{Kind: problem.TapeCheck, Tape: id, Message: "It has failed."}, time.Now())
+				return err
+			}))
+			r.must(r.library.Change(t.Context(), func(tx *library.Tx) error { return tx.CheckFailed(id) }))
+		}
+		r.insert(r.blank())
+		r.takes()
+		open := must(problem.List(t.Context(), r.store.Read(), true, paging.Request{Limit: 10})).Items
+		if len(open) != 1 || open[0].Tape != "T101" {
+			t.Errorf("the open problems are %+v", open)
+		}
+	})
+}
+
+// The power has failed in the second write, and nobody answers. Meanwhile somebody changes what is
+// an item. The next snapshot does not wait for that job.
+func TestItemsChangeWhileSecondWriteRests(t *testing.T) {
+	t.Parallel()
+	with(t, 20, func(t *testing.T, r *rig) {
+		for _, name := range []string{"a", "b", "c", "d"} {
+			r.put("docs/"+name, 300_000)
+		}
+		r.put("docs/work/deep/x", 1000)
+		r.docs(collection.SnapshotChanges{})
+		r.keeps(2)
+		one, two := r.blank(), r.blank()
+		r.insert(one)
+		first := r.takes()
+		r.insert(two)
+		id := r.queueCopy(2)
+		r.until(id, "write")
+		r.wait(2 * time.Second)
+		r.start(r.cutPower())
+		r.until(id, "stopped")
+
+		r.put("docs/work/deep/.tapeshelf-item", 0)
+		r.put("docs/work/deep/y", 2000)
+		r.insert(one)
+		second := r.takes()
+		if other := must(r.collections.ArrangeFor(t.Context(), "docs", 0)); other != 0 {
+			t.Errorf("job %d is in the way", other)
+		}
+		r.check(one, first, second)
+
+		// The job goes on with the snapshot that it has begun, and has all of it.
+		r.insert(two)
+		r.answer(id, problem.Continue)
+		r.until(id, "done")
+		r.check(two, first)
+		r.copies(two)
+		r.check(two, first, second)
+		r.described("docs")
 	})
 }
 

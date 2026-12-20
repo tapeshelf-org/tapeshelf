@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
@@ -72,6 +74,28 @@ func TestSnapshotsInJSON(t *testing.T) {
 			t.Errorf("the next one is at %v, want %v", got, want)
 		}
 
+		// Nothing rebuilds the tape, and the plan says what there is instead.
+		plan := get[RecoveryPlan](w, tapesURL+"/T001/recovery-plan")
+		got, err := json.Marshal(plan.Snapshots)
+		w.must(err)
+		want := `{"on_tape":2,"also_elsewhere":0,"tapes":[],"newest_on":[],"begins_again":true,"next_at":"` + next().UTC().Format(time.RFC3339) + `","job":null,"refused":""}`
+		if string(got) != want || !strings.Contains(plan.Refused, "are not rebuilt") {
+			t.Errorf("the plan has %s, want %s, and %q", got, want, plan.Refused)
+		}
+		// Nor does the card of a failed check say so.
+		w.must(w.store.WriteTx(t.Context(), func(q *gen.Queries) error {
+			_, err := problem.Open(t.Context(), q, 0, problem.New{Kind: problem.TapeCheck, Tape: "T001", Message: "It went wrong."}, time.Now())
+			return err
+		}))
+		if all, err := w.app.Problems(t.Context()); err != nil || len(all.All) != 1 || !all.All[0].Snapshots {
+			t.Errorf("the problems are %+v, %v", all.All, err)
+		}
+		w.call("POST", tapesURL+"/T001/lost", "")
+		refused := w.call("POST", tapesURL+"/T001/rebuild", "")
+		if !strings.Contains(refused.Body.String(), plan.Refused) || refused.Code != 409 {
+			t.Errorf("rebuild: %d %s", refused.Code, refused.Body)
+		}
+
 		w.emptyGames()
 		w.wantError(404, "not_found", "GET", gamesURL+"/snapshots", "")
 		w.wantError(404, "not_found", "GET", "/api/v1/collections/nothing/snapshots", "")
@@ -96,6 +120,13 @@ func TestTakeASnapshot(t *testing.T) {
 		if j := w.job("GET", jobURL(scheduled.ID, ""), ""); j.State != "scheduled" || j.Title != "docs: snapshot → Vol. 1" || fmt.Sprint(j.Tapes) != "[T001]" || j.Progress.TotalBytes != 40e9 {
 			t.Errorf("the scheduled job is %+v", j)
 		}
+		planned := func() *SnapshotsElsewhere {
+			return get[RecoveryPlan](w, tapesURL+"/T001/recovery-plan").Snapshots
+		}
+		// A button that begins the scheduled job is not refused.
+		if s := planned(); s.Refused != "" || s.Job != nil {
+			t.Errorf("before it, the plan has %+v", s)
+		}
 		if first, err := w.app.FirstTape(t.Context()); err != nil || first.Job != nil {
 			t.Errorf("the page First tape shows the next snapshot: %+v, %v", first.Job, err)
 		}
@@ -119,6 +150,9 @@ func TestTakeASnapshot(t *testing.T) {
 		w.must(w.app.RemoveJob(t.Context(), scheduled.ID))
 		if j := w.job("POST", docsURL+"/snapshot", ""); j.ID <= scheduled.ID || j.Automatic || j.AddedBy == "" {
 			t.Errorf("without a scheduled job: %+v", j)
+		}
+		if s := planned(); s.Refused == "" || s.Job == nil || s.NextAt != nil {
+			t.Errorf("with a job in the queue, the plan has %+v", s)
 		}
 
 		w.emptyGames()

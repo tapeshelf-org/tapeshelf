@@ -10,6 +10,7 @@ import (
 	"bufio"
 	"context"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -146,7 +147,13 @@ func (h *Handler) page(w http.ResponseWriter, r *http.Request, fragment, title s
 		live.Fail(w, layout.Tapes, err)
 		return
 	}
-	vm := PageVM{Header: newHeader(t, fragment), Content: live.Lazy(sse.ID(fragment, t.ID)), Loading: copy.RecoveryLoading(t.ID)}
+	all, err := h.app.Collections(r.Context())
+	if err != nil {
+		live.Fail(w, layout.Tapes, err)
+		return
+	}
+	snapshots := slices.ContainsFunc(all, func(c collection.Collection) bool { return c.ID == t.Collection && c.Kind == collection.Snapshot })
+	vm := PageVM{Header: newHeader(t, snapshots, fragment), Content: live.Lazy(sse.ID(fragment, t.ID)), Loading: copy.RecoveryLoading(t.ID)}
 	if fragment == rebuildID {
 		live.Inside(sse.ID(jobID, t.ID))
 	}

@@ -44,7 +44,7 @@ func TestRecoveryPlan(t *testing.T) {
 			return strings.NewReplacer(append(changed, "$", w.storage, "TAPE", tape)...).Replace(`{"tape":TAPE,"in_drive":false,"job":null,"scanned_at":null,"not_seen":[],` +
 				`"files":{"files":3,"bytes":6},"on_nas":{"files":1,"bytes":1},"on_tapes":{"files":1,"bytes":2},"nowhere":{"files":1,"bytes":3},` +
 				`"other_tapes":[{"tape":"T101","place":"home","away":false,"files":1,"bytes":2}],"nowhere_folders":[{"path":"$/games","files":1,"bytes":3}],"more_folders":0,"damage":null,` +
-				`"successor":"","next_tape":"T002","rebuild_job":null,"rebuild_refused":"REFUSED"}`)
+				`"successor":"","next_tape":"T002","rebuild_job":null,"rebuild_refused":"REFUSED","snapshots":null}`)
 		}
 		const fine = "T001 counts, and nothing is missing on it, so there is nothing to rebuild. Check it if you do not trust it."
 		w.want(200, plan("REFUSED", fine), "GET", url+"/recovery-plan", "")

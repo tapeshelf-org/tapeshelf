@@ -71,7 +71,7 @@ func TestRebuildATape(t *testing.T) {
 		if j.Kind != "rebuild" || fmt.Sprint(j.Tapes) != "[T001 T002]" || j.Automatic || j.Title != "Rebuild PS5 Vol. 1" {
 			t.Errorf("the job is %+v", j)
 		}
-		if got := w.call("GET", tapesURL+"/T001/recovery-plan", "").Body.String(); !strings.HasSuffix(got, fmt.Sprintf(`"successor":"T002","next_tape":"T003","rebuild_job":%d,"rebuild_refused":""}`, j.ID)) {
+		if got := w.call("GET", tapesURL+"/T001/recovery-plan", "").Body.String(); !strings.HasSuffix(got, fmt.Sprintf(`"successor":"T002","next_tape":"T003","rebuild_job":%d,"rebuild_refused":"","snapshots":null}`, j.ID)) {
 			t.Errorf("the plan is %s", got)
 		}
 		rec = w.call("POST", url, "")

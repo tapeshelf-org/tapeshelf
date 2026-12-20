@@ -53,8 +53,10 @@ type data struct {
 	second     *app.SecondCopies // what follows if the collection keeps two copies; nil if it does not have the choice
 }
 
-// snapshots says whether the tape has snapshots, which nothing can rebuild yet.
-func (d data) snapshots() bool { return d.collection.Kind == collection.Snapshot }
+// snapshots says whether the tape has snapshots, which nothing rebuilds.
+func (d data) snapshots() bool {
+	return d.collection.Kind == collection.Snapshot && d.plan.Snapshots != nil
+}
 
 // goesTo returns the name of the place to which somebody has packed a tape, or "".
 func (d data) goesTo(t library.Tape) string {

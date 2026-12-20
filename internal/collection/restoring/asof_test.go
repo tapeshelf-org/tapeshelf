@@ -472,6 +472,51 @@ func TestAsOfWithTwoChains(t *testing.T) {
 	})
 }
 
+// A chain goes over three tapes. Without one of them, each date says what is still there.
+func TestAsOfWithLostTapes(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.put("d/same", 500)
+		r.put("d/changes", 400)
+		r.collectAs("d", collection.Snapshot)
+		var dates []time.Time
+		for volume := 1; volume <= 3; volume++ {
+			dates = append(dates, r.chain(volume).take().at)
+			r.write("d/changes", noise(fmt.Sprint("again", volume), 450), day)
+		}
+		// wants has the tapes and the files on none of them, for each date.
+		wants := func(what string, want ...string) {
+			t.Helper()
+			for i, at := range dates {
+				got := ""
+				if d, err := r.engine.DryRun(t.Context(), r.spec(r.folderOf("d", at))); err != nil {
+					got = err.Error()
+				} else if p := d.Details.(*Plan); p != nil {
+					got = fmt.Sprintf("%s, %d", numbers(p.Tapes), p.OnNoTape)
+				}
+				if !strings.Contains(got, want[i]) {
+					t.Errorf("%s: for date %d, the plan says %q, want %q", what, i+1, got, want[i])
+				}
+			}
+		}
+		lose := func(tape string) {
+			t.Helper()
+			_, err := r.library.Mark(t.Context(), tape, library.Lost)
+			r.must(err)
+		}
+		wants("with all tapes", "T001:2, 0", "T002:2, 0", "T003:2, 0")
+		lose("T002")
+		wants("without the one in the middle", "T001:2, 0", ":1, 1", "T003:2, 0")
+		lose("T003")
+		wants("without the newest one too", "T001:2, 0", "T001:1, 1", "T001:1, 1")
+		lose("T001")
+		const none = "No tape that can be used has"
+		wants("without any", none, none, none)
+		_, err := r.library.Mark(t.Context(), "T002", library.OK)
+		r.must(err)
+		wants("when one was found", "T002:1, 1", "T002:2, 0", "T002:1, 1")
+	})
+}
+
 // A file has changed before the tape had its content, so it has no version with it. Another
 // file had the same, and so the snapshot is whole.
 func TestAsOfAContentThatTheFileNeverHadOnTape(t *testing.T) {

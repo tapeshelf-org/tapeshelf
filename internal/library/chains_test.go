@@ -3,12 +3,15 @@ package library_test
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
@@ -173,4 +176,97 @@ func TestRecoveryOfAChain(t *testing.T) {
 	s.snapshot(one)
 	copies(one, "")
 	copies(two, one)
+}
+
+// A chain goes over three tapes. What is safe without one of them depends on which one it is, and on
+// the second chain.
+func TestSnapshotsElsewhere(t *testing.T) {
+	t.Parallel()
+	s := newChains(t)
+	elsewhere := func(of, want string) {
+		t.Helper()
+		r, err := s.Recovery(t.Context(), of)
+		s.must(err)
+		e := r.Snapshots
+		got := fmt.Sprintf("%d of %d on", e.Also, e.On)
+		for _, one := range e.Tapes {
+			got += " " + one.ID
+		}
+		got += ", newest on"
+		for _, n := range e.Newest {
+			got += fmt.Sprint(" ", n.Tape.ID, "-", n.Lacks)
+		}
+		if e.Begins {
+			got += ", begins anew"
+		}
+		s.want("without "+of, got, want)
+	}
+	one := s.write(snaps(0, 1))
+	elsewhere(one, "0 of 0 on, newest on, begins anew")
+	s.snapshot(one)
+	second := s.snapshot(one)
+	s.do(func(tx *library.Tx) error { return tx.Fill(one) })
+	two := s.write(snaps(2, 1))
+	s.snapshot(two)
+	s.do(func(tx *library.Tx) error { return tx.Fill(two) })
+	three := s.write(snaps(3, 1))
+	last := s.snapshot(three)
+	elsewhere(one, "0 of 2 on, newest on "+three+"-0")
+	elsewhere(two, "0 of 1 on, newest on "+three+"-0")
+	elsewhere(three, "0 of 1 on, newest on, begins anew")
+
+	other := s.write(snaps(1, 2))
+	s.second(second, other)
+	elsewhere(one, "1 of 2 on "+other+", newest on "+three+"-0")
+	elsewhere(three, "0 of 1 on, newest on, begins anew")
+	s.second(last, other)
+	elsewhere(three, "1 of 1 on "+other+", newest on "+other+"-0, begins anew")
+	elsewhere(other, "2 of 2 on "+one+" "+three+", newest on "+three+"-0, begins anew")
+
+	// A tape that lacks files of a snapshot does not have it, but it has most of it.
+	s.must(s.store.WriteTx(t.Context(), func(q *gen.Queries) error {
+		return q.SetLacking(t.Context(), gen.SetLackingParams{Lacks: 3, SnapshotID: last, TapeID: s.tape(other).Row})
+	}))
+	elsewhere(three, "0 of 1 on, newest on "+other+"-3, begins anew")
+
+	// What is lost has nothing.
+	s.do(func(tx *library.Tx) error { return errors.Join(tx.Lose(other), tx.Lose(three)) })
+	elsewhere(one, "0 of 2 on, newest on")
+	elsewhere(three, "0 of 1 on, newest on, begins anew")
+	elsewhere(other, "1 of 2 on "+one+", newest on, begins anew")
+}
+
+// The card of a failed check is over when the chain goes on on another tape, and only then.
+func TestChainGoesOn(t *testing.T) {
+	t.Parallel()
+	s := newChains(t)
+	one := s.write(snaps(0, 1))
+	s.snapshot(one)
+	other := s.write(snaps(1, 2))
+	for _, id := range []string{one, other} {
+		s.must(s.store.WriteTx(t.Context(), func(q *gen.Queries) error {
+			_, err := problem.Open(t.Context(), q, 0, problem.New{Kind: problem.TapeCheck, Tape: id, Message: "It has failed."}, catalogtest.Now)
+			return err
+		}))
+		s.do(func(tx *library.Tx) error { return tx.CheckFailed(id) })
+	}
+	open := func(want ...string) {
+		t.Helper()
+		page, err := problem.List(t.Context(), s.store.Read(), true, paging.Request{Limit: 10})
+		s.must(err)
+		var got []string
+		for _, p := range page.Items {
+			got = append(got, p.Tape)
+		}
+		slices.Sort(got)
+		s.want("the open problems", fmt.Sprint(got), fmt.Sprint(want))
+	}
+	s.do(func(tx *library.Tx) error { return tx.ChainGoesOn(one) })
+	open(one, other)
+	two := s.write(snaps(2, 1))
+	s.do(func(tx *library.Tx) error { return tx.ChainGoesOn(two) })
+	open(other)
+	if !s.tape(one).Suspect {
+		t.Error(one + " is not suspect any more")
+	}
 }

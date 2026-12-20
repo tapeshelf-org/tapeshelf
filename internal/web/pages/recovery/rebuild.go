@@ -77,7 +77,7 @@ func newRebuild(d data, now time.Time) RebuildVM {
 	if p.Damage != nil {
 		vm.Now = newFailed(d)
 	}
-	if vm.Stop = newStop(d); vm.Stop != nil {
+	if vm.Stop = newStop(d, now); vm.Stop != nil {
 		return vm
 	}
 	if vm.Now != nil && hasTape(d) && (p.Damage == nil || p.Damage.NotRead.Files > 0) {
@@ -140,7 +140,7 @@ func newFailed(d data) *NoticeVM {
 }
 
 // newStop says why nothing is rebuilt now, or returns nil.
-func newStop(d data) *NoticeVM {
+func newStop(d data, now time.Time) *NoticeVM {
 	p, t := d.plan, d.plan.Tape
 	tape := ui.Link{Label: copy.RecoveryShowTape, Href: show(t.ID)}
 	switch {
@@ -163,15 +163,6 @@ func newStop(d data) *NoticeVM {
 			n.Text = copy.RebuildReplacedNote
 		}
 		return n
-	case d.snapshots() && p.Files.Files > 0 && (t.Condition != library.OK || t.Suspect):
-		n := &NoticeVM{
-			Kind: ui.BoxWarn, Title: copy.RebuildSnapshots, Text: copy.RecoverySnapshots(t.ID),
-			Links: []ui.Link{{Label: copy.RecoverySeeSnapshots, Href: routes.Snapshots(t.Collection)}, {Label: copy.RebuildAboutLoss, Href: routes.TapeLost(t.ID)}},
-		}
-		if t.Suspect && hasTape(d) && (p.Damage == nil || p.Damage.NotRead.Files > 0) {
-			offerCheck(d, n)
-		}
-		return n
 	case t.Replaces != "":
 		return &NoticeVM{
 			Kind: ui.BoxPanel, Title: copy.RebuildNeverWhole, Text: copy.RecoveryNeverComplete(t.ID, t.Replaces),
@@ -179,6 +170,8 @@ func newStop(d data) *NoticeVM {
 		}
 	case t.Condition == library.Replaced || t.Condition == library.Retired:
 		return &NoticeVM{Kind: ui.BoxPanel, Title: copy.RebuildNotNeeded, Text: copy.RebuildNotNeededNote, Links: []ui.Link{tape}}
+	case d.snapshots() && p.Files.Files > 0 && (t.Condition != library.OK || t.Suspect):
+		return newSnapshots(d, now)
 	case t.Condition == library.OK && t.Suspect && p.Damage == nil:
 		n := &NoticeVM{Kind: ui.BoxWarn, Title: copy.RebuildUnsure(t.ID), Text: copy.RebuildUnsureNote, Links: []ui.Link{tape}}
 		offerCheck(d, n)

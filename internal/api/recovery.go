@@ -30,6 +30,27 @@ type RecoveryPlan struct {
 	NextTape    string           `json:"next_tape"`
 	RebuildJob  *int64           `json:"rebuild_job"`
 	Refused     string           `json:"rebuild_refused"`
+	// Snapshots is null for a tape without them.
+	Snapshots *SnapshotsElsewhere `json:"snapshots"`
+}
+
+// SnapshotsElsewhere says in JSON what the other tapes have of the snapshots on a tape, and when the
+// next one comes.
+type SnapshotsElsewhere struct {
+	On          int            `json:"on_tape"`
+	Also        int            `json:"also_elsewhere"`
+	Tapes       []string       `json:"tapes"`
+	Newest      []SnapshotTape `json:"newest_on"`
+	BeginsAgain bool           `json:"begins_again"`
+	NextAt      *time.Time     `json:"next_at"`
+	Job         *int64         `json:"job"`
+	Refused     string         `json:"refused"`
+}
+
+// SnapshotTape is a tape with the last snapshot of a collection, in JSON.
+type SnapshotTape struct {
+	Tape  string `json:"tape"`
+	Lacks int64  `json:"lacks"`
 }
 
 // TapeDamage says in JSON what a damaged tape still has. Each file on it is in one of the first
@@ -77,6 +98,19 @@ func toRecoveryPlan(p app.RecoveryPlan) RecoveryPlan {
 	}
 	if p.Rebuild != nil {
 		result.RebuildJob = &p.Rebuild.ID
+	}
+	if e := p.Snapshots; e != nil && p.Again != nil {
+		result.Snapshots = &SnapshotsElsewhere{
+			On: e.On, Also: e.Also, Tapes: each(e.Tapes, func(t library.Tape) string { return t.ID }),
+			Newest:      each(e.Newest, func(n library.SnapshotTape) SnapshotTape { return SnapshotTape{n.Tape.ID, n.Lacks} }),
+			BeginsAgain: e.Begins, Refused: p.Again.Refused,
+		}
+		if !p.Again.At.IsZero() {
+			result.Snapshots.NextAt = utc(&p.Again.At)
+		}
+		if p.Again.Job != nil {
+			result.Snapshots.Job = &p.Again.Job.ID
+		}
 	}
 	if d := p.Damage; d != nil {
 		result.Damage = &TapeDamage{

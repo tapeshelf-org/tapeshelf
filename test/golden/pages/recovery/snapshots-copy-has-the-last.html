@@ -1,0 +1,26 @@
+<section id="recovery-rebuild-T009" class="stack" aria-label="Rebuild a damaged tape">
+  <div class="box box--warn">
+    <div class="recovery-notice">
+      <div class="grow">
+        <h2>T009 is marked as lost</h2>
+        <p>It does not count as a copy. Nothing was deleted from the catalog: if the tape turns up, mark it as found, and it is what it was.</p>
+      </div>
+      <div class="row">
+        <a class="btn" href="/tapes/T009/lost">What happened to it</a>
+      </div>
+    </div>
+  </div>
+  <div class="box box--info">
+    <div class="recovery-notice">
+      <div class="grow">
+        <h2>The last snapshot is safe</h2>
+        <p>The last snapshot is also on T109. This chain goes on with a full copy on a new tape, on Dec 30. Of the 3 snapshots on T009, 2 are also on T109, with all of their files. What only T009 has comes back if it turns up. tapeshelf never writes an older snapshot again. If you need one for sure, restore it to your NAS.</p>
+      </div>
+      <div class="row">
+        <button type="button" id="recovery-rebuild-T009:post:/collections/projects-docs/snapshot" class="btn btn--40" hx-action="/collections/projects-docs/snapshot" hx-method="post" hx-target="#recovery-rebuild-T009" hx-swap="outerMorph" hx-sync="drop">Take a snapshot now</button>
+        <a class="btn" href="/collections/projects-docs/snapshots">See the snapshots</a>
+      </div>
+    </div>
+  </div>
+  <div id="recovery-job-T009" class="recovery-job" role="status"></div>
+</section>

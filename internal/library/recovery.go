@@ -42,6 +42,9 @@ type Recovery struct {
 	// for every other tape, and if no check has read it since something happened to it: then
 	// nobody knows what still reads.
 	Damage *Damage
+	// Snapshots says what the other tapes have of the snapshots on this one. It is nil for a tape
+	// of another kind of collection.
+	Snapshots *SnapshotsElsewhere
 }
 
 // Damage is a catalog.Reading with the tapes of its files.
@@ -168,6 +171,9 @@ func (t *Tx) Recovery(id string) (r Recovery, err error) {
 	}
 	r.Files, r.OnNAS, r.OnTapes, r.Nowhere, r.Folders = e.Files, e.OnNAS, e.OnTapes, e.Nowhere, e.Folders
 	r.Others = t.others(e.Tapes, row)
+	if t.isChain(t.volume(row.VolumeID)) {
+		r.Snapshots = t.snapshotsElsewhere(row)
+	}
 	is := Condition(row.Condition)
 	if e.Reading != nil && (is == Damaged || is == OK && row.SuspectAt != nil) {
 		r.Damage = &Damage{*e.Reading, t.others(e.Reading.Tapes, row)}

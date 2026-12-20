@@ -127,12 +127,13 @@ func (w *work) plan(ctx context.Context) (job.Outcome, error) {
 		return w.chosen(ctx) // the last call has stored it
 	}
 	w.run.Detail("Looking at what waits.")
-	current, err := w.Collections.ArrangeFor(ctx, w.p.Collection, w.run.ID)
+	other, err := w.Collections.ArrangeFor(ctx, w.p.Collection, w.run.ID)
 	if err != nil {
 		return job.Outcome{}, err
 	}
-	if !current && w.p.Copy < 2 {
-		return job.Stop("Another job works on this collection. Resume this one when that is done.", 0), nil
+	if other != 0 && w.p.Copy < 2 {
+		return job.Stop(fmt.Sprintf("Job %d has begun with this collection as it was before its folders or its items changed, so nothing new can be written before that job has ended. "+
+			"Let it go on, or cancel it. Then resume this one.", other), 0), nil
 	}
 	if w.c.Without {
 		return w.without()

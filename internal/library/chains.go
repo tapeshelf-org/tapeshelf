@@ -1,6 +1,7 @@
 package library
 
 import (
+	"errors"
 	"slices"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
@@ -137,4 +138,90 @@ func (t *Tx) covers(row, other *gen.Tape) bool {
 		lacks, on := s.on(row)
 		return !on || lacks > 0
 	})
+}
+
+// SnapshotsElsewhere is what there is without a tape of the snapshots on it. Nothing writes an old
+// snapshot again. So only the next one makes the folders safe that had their last state there.
+type SnapshotsElsewhere struct {
+	// On is how many complete snapshots the tape has, and Also how many of these are on one of
+	// Tapes without a gap.
+	On, Also int
+	Tapes    []Tape // that count
+	// Newest are the other tapes that count and have the last snapshot of the collection.
+	Newest []SnapshotTape
+	// Begins means that the chain of the tape has not gone on on a later one. So without the tape
+	// the next snapshot is a full copy on a new one.
+	Begins bool
+}
+
+// SnapshotTape is a tape with a snapshot, and how many files of it are missing there.
+type SnapshotTape struct {
+	Tape  Tape
+	Lacks int64
+}
+
+func (t *Tx) snapshotsElsewhere(row *gen.Tape) *SnapshotsElsewhere {
+	r := &SnapshotsElsewhere{Begins: !slices.ContainsFunc(t.tapes, func(other *gen.Tape) bool { return t.follows(other, row) })}
+	others := slices.DeleteFunc(slices.Clone(t.tapes), func(other *gen.Tape) bool {
+		return other == row || other.VolumeID == nil || !t.complete(other)
+	})
+	all := t.facts.chains[t.volume(row.VolumeID).CollectionID]
+	whole := map[int64]bool{} // the tapes that have one of them without a gap
+	for i, s := range all {
+		_, on := s.on(row)
+		also := false
+		for _, other := range others {
+			lacks, there := s.on(other)
+			if !there {
+				continue
+			}
+			if i == len(all)-1 {
+				r.Newest = append(r.Newest, SnapshotTape{t.view(other), lacks})
+			}
+			if on && lacks == 0 {
+				also, whole[other.ID] = true, true
+			}
+		}
+		if on {
+			r.On++
+		}
+		if also {
+			r.Also++
+		}
+	}
+	for _, other := range others {
+		if whole[other.ID] {
+			r.Tapes = append(r.Tapes, t.view(other))
+		}
+	}
+	return r
+}
+
+// follows says whether a tape with a snapshot comes after another one in the same chain.
+func (t *Tx) follows(other, row *gen.Tape) bool {
+	if other.VolumeID == nil || other.Copy != row.Copy || !t.hasSnapshot(other) {
+		return false
+	}
+	v, w := t.volume(row.VolumeID), t.volume(other.VolumeID)
+	return v.CollectionID == w.CollectionID && w.Number > v.Number
+}
+
+// ChainGoesOn is for a snapshot that is complete on a tape. If an earlier tape of this chain has
+// failed its check, nobody has to decide anything about it any more: what is on the NAS is safe
+// again. It stays suspect.
+func (t *Tx) ChainGoesOn(number string) error {
+	row, err := t.tape(number)
+	if err != nil {
+		return err
+	}
+	for _, other := range t.tapes {
+		if other.VolumeID == nil || other.Copy != row.Copy {
+			continue
+		}
+		v, w := t.volume(row.VolumeID), t.volume(other.VolumeID)
+		if v.CollectionID == w.CollectionID && w.Number < v.Number {
+			err = errors.Join(err, t.endProblem(id(other.Prefix, other.Number, other.Digits)))
+		}
+	}
+	return err
 }

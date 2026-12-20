@@ -276,6 +276,7 @@ With 2 copies in the settings, each snapshot goes on two tapes, and each of them
 
 - Its job is added by itself as soon as the snapshot is complete. It waits for its tape without holding up anything: other jobs use the drive meanwhile. The tape of the first chain stays in the drive, so the next snapshot still begins at night without anybody. Whoever has the second tape ejects the first one.
 - **Only the newest snapshot goes on the second chain.** If nobody has come before the next one is taken, the job writes that one, and the older one stays on one tape. If the job had begun to write, it first completes the one that it has begun.
+- **A second write that has stopped halfway holds up nothing.** The next snapshot is taken as usual, also if the folders or the items of the collection have changed since: the files that the second write has on its list stay in their items, and all others go into their new ones. Only if the first chain has lost its tape can such a file be in the way. Then the next snapshot stops and names the job, which somebody has to let go on or cancel.
 - **It begins when there is a next snapshot.** Whoever changes a collection to 2 copies later gets nothing at once: the second chain begins with a full copy of the next snapshot, and what was before stays on one tape. "Take a snapshot now" does not wait for the date. With 1 copy again, the second tape keeps what it has and gets no more.
 - Why there is no job for the second copy of the last snapshot is under "Not queued yet" on the page Jobs: no blank tape that is not planned, a tape that is at another place, no drive that can write it, and so on. The user gets one message for each of these reasons. As soon as the reason is gone, the job is added.
 - A job that was cancelled or has failed does not come back by itself for this snapshot. "Add to queue" starts it again, and the next snapshot begins with both copies anyway.
@@ -292,7 +293,7 @@ With 2 copies in the settings, each snapshot goes on two tapes, and each of them
 - **A restore takes either chain**, with the rule for all tapes: the one with the most of what is selected, then the one in the drive, then one at home, and a suspect one last. The plan names the tape before anything begins. If that tape cannot be read, or if somebody marks it as lost while the job waits for it, the job goes on with the other chain.
 - A check is for one tape, as always. If it finds files on one chain that cannot be read, the other chain still has them.
 - Each tape has the catalog with both chains on it, so a recovery can begin with either.
-- **What does not work:** "Copy just this tape" and "Rebuild now" for a tape with snapshots. Both say so. Instead, a chain begins anew with the next snapshot.
+- **What does not work:** "Copy just this tape" and "Rebuild now" for a tape with snapshots. Both say so. Instead, a chain begins anew with the next snapshot; see "When a tape of snapshots is lost or damaged".
 
 ### Copies, places, trips
 
@@ -459,8 +460,35 @@ Its numbers are those of the other pages. What those do not explain:
 - If the new tape turns out to be bad, the job asks for the next blank one. It does not need the sources again.
 - A rebuilt tape gets no more files of the collection, also if the old one was open. New files go on the next volume.
 - **Copies 2 and 3 are rebuilt in the same way.** If one is lost or damaged while another copy is complete, tapeshelf makes a new one from that copy by itself, so there is usually nothing to rebuild; see "Copying a tape". If that job is cancelled, "Rebuild now" is the other way.
-- **A tape with snapshots cannot be rebuilt yet**, and its page says what there is instead: the next snapshot begins a new tape for this chain, with everything that is on the NAS then. Older versions come back only from that tape, or from the tapes of the other chain.
+- **A tape with snapshots is not rebuilt**, and its page says what there is instead; see the next section.
 - A tape that was never completed is not rebuilt either, because nothing was ever only there. Its page leads to the tape in whose place it was made.
+
+### When a tape of snapshots is lost or damaged
+
+Nothing rebuilds such a tape. This is a decision and not a gap:
+
+- **What matters after a loss is on the NAS**, and the next snapshot puts all of it on a new tape. With two chains, the second one gets it too. That takes one blank tape and the time of one full copy. A rebuild would take the same, and a whole tape of room in `/staging`, only for old states that are still on another tape.
+- A rebuilt tape gets no more files. So the chain would need one more tape at the next snapshot all the same.
+- Where no other tape has an old state, a rebuild has nothing to take it from. What still reads on a damaged tape would give snapshots with gaps. Every other snapshot of tapeshelf needs only its tape and is whole, and that is worth more.
+- Whoever wants to be sure of an old state restores it to the NAS. In a folder of a collection of archives, it goes on a tape and stays there.
+
+So the pages say which snapshots are safe, and offer what helps:
+
+| Case | What is safe | What the page offers |
+| --- | --- | --- |
+| The last snapshot was only there | nothing but the NAS is sure to have the folders until the next snapshot | "Take a snapshot now", and the date on which it comes by itself |
+| The other chain has the last snapshot | the folders, as they were then | "Take a snapshot now" for whoever wants two copies again before the date |
+| An older tape that was full | the snapshots that other tapes have | nothing: the next snapshots do not need it |
+| It has failed its check | what the check could read | restore what you need now; "Take a snapshot now", because nothing more is written to this tape |
+| It is marked as damaged | no restore asks for it any more | a check. If that reads everything, the tape counts again. The README.txt on the tape says how to copy from it by hand |
+| It is lost | it comes back if it turns up | "I found T009" |
+| It is destroyed | what other tapes have | |
+
+- **The page counts snapshots and not only files**, for example "Of the 3 snapshots on T009, 2 are also on T109". That all files are on the NAS does not make an old snapshot safe, because only a tape says which files there were on that day. So the box about a loss is not green while a snapshot is nowhere else.
+- A tape that lacks files of a snapshot does not count as one that has it, and the page says how many are missing. A tape that must be checked itself is named too.
+- **Nothing writes an old snapshot to a second tape again**, and the page says so.
+- "Take a snapshot now" is not there while a job takes one already, or if it would be refused, for example because the collection is stopped. The page says why.
+- **The card of a failed check is over when the next snapshot of this chain is on another tape**, because then nothing has to be decided any more. The tape stays suspect until a check has read all of it or somebody marks it.
 
 ### Checking a tape
 
@@ -472,7 +500,7 @@ Its numbers are those of the other pages. What those do not explain:
 - **What cannot be read does not count any more**, from that moment on. If it is on the NAS, it waits for a tape again; a restore takes it from another tape. The tape gets nothing more and is suspect. All its other files still count. A pack with such a file does not count as a whole, as when it is written, because a pack is read in one go; a restore still reads the other files in it if nothing else has them.
 - **A check that could not read everything is a problem.** Its card says how many files these are and whether every one of them exists somewhere else now, not at the time of the check. With more than 20,000 of them that takes too long for a card, so it says what the check has found, and that this can have changed. "Show the files" lists them, each with the places where it is now: the NAS, or another tape with its place and when it was read back there, or nowhere else.
 - **"Check again" may take back what a check has said**, because a dirty drive can be the reason. A check that reads everything makes the tape normal again, also a damaged one, and the problem is over. A tape that was closed stays closed.
-- The card is over as soon as the tape does not matter any more: after a check without an error, when a rebuilt tape has taken its place, and when it is marked as lost or destroyed. It stays for a tape that is marked as damaged, because that one can still be read or rebuilt.
+- The card is over as soon as the tape does not matter any more: after a check without an error, when a rebuilt tape has taken its place, and when it is marked as lost or destroyed. It stays for a tape that is marked as damaged, because that one can still be read or rebuilt. For a tape of snapshots, it is also over when its chain goes on on another tape.
 - If such a check is cancelled, no problem is open any more, but the tape is still suspect and its check is due.
 - If LTFS cannot open the tape at all, although it is the right one, nothing on it can be read. Errors that can come from the drive or the computer say nothing about the tape: the job fails, and the tape stays what it was.
 - If only the description of the tape cannot be read, that is a problem too, though no file is in danger.
@@ -600,7 +628,7 @@ What each kind does to its job, and what the user can answer:
 | Nothing of what waits fits on an empty tape | has stopped before it takes another blank tape | Insert a blank tape |
 | The drive was gone three times at the same place | has stopped | Continue |
 | Stopped by a power cut | has stopped, and does not keep its drive | Continue; Later, which leaves the job stopped until somebody resumes it on the page Jobs. The tape is not changed before that |
-| A tape has failed its check | is over. The tape is closed and suspect | Rebuild the tape, Check again; the list of the files |
+| A tape has failed its check | is over. The tape is closed and suspect | Rebuild the tape, or What to do now for a tape of snapshots, Check again; the list of the files |
 | The drive asks for cleaning | goes on | Clean the drive first. It ends when the drive does not ask any more |
 
 - An answer counts once, and only as long as the problem is open. If somebody has answered in another window, or has cancelled the job, a second answer is refused and changes nothing.

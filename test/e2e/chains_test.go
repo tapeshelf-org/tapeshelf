@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"fmt"
 	"maps"
 	"net/http"
 	"os"
@@ -140,6 +141,15 @@ func TestTwoChainsOfSnapshots(t *testing.T) {
 		for _, id := range []string{"T001", "T002"} {
 			send[api.Tape](s, http.MethodPost, "/api/v1/tapes/"+id+"/lost", object{"reason": library.Lost})
 		}
+		elsewhere := func(tape, want string) {
+			t.Helper()
+			p := get[api.RecoveryPlan](s, "/api/v1/tapes/"+tape+"/recovery-plan").Snapshots
+			if got := fmt.Sprintf("%d of %d on %v, newest on %v", p.Also, p.On, p.Tapes, p.Newest); got != want {
+				t.Errorf("without %s: %s, want %s", tape, got, want)
+			}
+		}
+		elsewhere("T001", "1 of 2 on [T101], newest on [{T101 0}]") // T101 lacks a file of the first one
+		elsewhere("T002", "1 of 1 on [T101], newest on [{T101 0}]")
 		s.must(os.RemoveAll(s.nas.path("docs")))
 		s.must(os.Mkdir(s.nas.path("docs"), 0o755))
 		s.restoreAsOf(docs, "docs", all[1].TakenAt, two)
@@ -147,6 +157,12 @@ func TestTwoChainsOfSnapshots(t *testing.T) {
 		plan := send[api.RestorePlan](s, http.MethodPost, "/api/v1/jobs?dry_run=true", object{"kind": "restore", "folders": []object{{"collection": docs, "path": s.nas.path("docs")}}, "as_of": all[0].TakenAt})
 		if plan.Files != 2 || plan.OnNoTape != 1 || len(plan.Tapes) != 1 || plan.Tapes[0].ID != "T101" {
 			t.Errorf("the plan for the first snapshot is %+v", plan)
+		}
+		s.drive.eject()
+		send[api.Tape](s, http.MethodPost, "/api/v1/tapes/T101/lost", object{"reason": library.Lost})
+		elsewhere("T101", "0 of 3 on [], newest on []")
+		for _, one := range all {
+			s.refused("conflict", "/api/v1/jobs?dry_run=true", object{"kind": "restore", "folders": []object{{"collection": docs, "path": s.nas.path("docs")}}, "as_of": one.TakenAt})
 		}
 		if text := strings.Join(s.queued(), " "); text != "" {
 			t.Errorf("after the loss, there are jobs for %s", text)

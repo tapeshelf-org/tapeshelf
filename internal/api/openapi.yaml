@@ -5233,7 +5233,7 @@ components:
 
     RecoveryPlan:
       type: object
-      required: [tape, in_drive, job, scanned_at, not_seen, files, on_nas, on_tapes, nowhere, other_tapes, nowhere_folders, more_folders, damage, successor, next_tape, rebuild_job, rebuild_refused]
+      required: [tape, in_drive, job, scanned_at, not_seen, files, on_nas, on_tapes, nowhere, other_tapes, nowhere_folders, more_folders, damage, successor, next_tape, rebuild_job, rebuild_refused, snapshots]
       properties:
         tape: { $ref: "#/components/schemas/Tape" }
         in_drive: { type: boolean }
@@ -5263,6 +5263,31 @@ components:
         next_tape: { type: string, description: "The number that a new tape in its place would get now.", examples: [T012] }
         rebuild_job: { type: [integer, "null"], format: int64, description: The unfinished job that rebuilds the volume. }
         rebuild_refused: { type: string, description: "Why `POST /tapes/{id}/rebuild` would refuse the tape now. Empty if it would not, and while there is a `rebuild_job`, because only one at a time can do it." }
+        snapshots:
+          anyOf: [{ $ref: "#/components/schemas/SnapshotsElsewhere" }, { type: "null" }]
+          description: "What the other tapes have of the snapshots on this one. Null for a tape of another kind of collection."
+
+    SnapshotsElsewhere:
+      type: object
+      description: "A tape of snapshots is not rebuilt. `POST /collections/{id}/snapshot` puts the folders on a tape as they are now, and older snapshots are only on the tapes that have them."
+      required: [on_tape, also_elsewhere, tapes, newest_on, begins_again, next_at, job, refused]
+      properties:
+        on_tape: { type: integer, description: How many complete snapshots the tape has. }
+        also_elsewhere: { type: integer, description: "How many of these are on one of `tapes` with all of their files." }
+        tapes: { type: array, items: { type: string }, description: "The other tapes that count and have some of these snapshots.", examples: [[T109]] }
+        newest_on:
+          type: array
+          description: "The other tapes that count and have the last snapshot of the collection. If it is empty, the folders are on no other tape as they were then."
+          items:
+            type: object
+            required: [tape, lacks]
+            properties:
+              tape: { type: string, examples: [T109] }
+              lacks: { type: integer, format: int64, description: How many files of this snapshot the tape does not have. }
+        begins_again: { type: boolean, description: "The chain of the tape has not gone on on a later one. Without the tape, the next snapshot is a full copy on a new one." }
+        next_at: { type: [string, "null"], format: date-time, description: "When the next snapshot is taken by itself. Null while there is a `job`, and if nothing is scheduled." }
+        job: { type: [integer, "null"], format: int64, description: The job that takes a snapshot now or is in the queue for it. }
+        refused: { type: string, description: "Why a snapshot cannot be taken now. Empty if it can." }
 
     TapeDamage:
       type: object

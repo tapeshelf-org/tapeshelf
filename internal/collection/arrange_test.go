@@ -15,6 +15,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/checking"
 	pages "github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 )
 
@@ -287,22 +288,47 @@ func TestItemsStayWhileAJobRuns(t *testing.T) {
 	l.setDepth(2)
 	l.arrange()
 	l.wantItems("while the job runs", "g/a: g/a/b/x*")
-	arrangeFor := func(id string, job int64, want bool) {
+	arrangeFor := func(id string, job, want int64) {
 		t.Helper()
-		if current, err := l.ArrangeFor(t.Context(), id, job); err != nil || current != want {
-			t.Errorf("arranged %s for job %d: %t, %v, want %t", id, job, current, err, want)
+		if inTheWay, err := l.ArrangeFor(t.Context(), id, job); err != nil || inTheWay != want {
+			t.Errorf("job %d is in the way of job %d for %s, %v, want job %d", inTheWay, job, id, err, want)
 		}
 	}
 	l.create("Other", collection.Archive)
-	arrangeFor("games", 3, false)
-	arrangeFor("other", 3, true)
-	arrangeFor("games", 2, true)
+	arrangeFor("games", 3, 2)
+	arrangeFor("other", 3, 0)
+	arrangeFor("games", 2, 0)
 	l.wantItems("the job has asked itself", "g/a/b: g/a/b/x*")
 	l.setDepth(1)
 	l.arrange()
 	end()
 	l.arrange()
 	l.wantItems("after the job", "g/a: g/a/b/x*")
+}
+
+// A check has no list of items. One that writes a snapshot to another chain has one, and only what is
+// on it stays: that can be somewhere else only if the first chain has lost its tape.
+func TestItemsMoveWhileAJobRests(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "g")
+	l.create("Games", collection.Archive, "g")
+	l.record("games", []string{"g/a/b/x", "g/c/d/y"})
+	l.addJob("games", checking.Name, true)
+	l.setDepth(2)
+	l.arrange()
+	l.wantItems("while a check waits", "g/a/b: g/a/b/x*, g/c/d: g/c/d/y*")
+	l.setDepth(1)
+	l.arrange()
+	end := l.writesAs(collection.SnapshotCopyJob, "games", true, "g/a")
+	l.setDepth(2)
+	if other, err := l.ArrangeFor(t.Context(), "games", 0); err != nil || other != 2 {
+		t.Errorf("job %d is in the way: %v", other, err)
+	}
+	l.wantItems("while a job has one of them", "g/a: g/a/b/x*, g/c: g/c/d/y*")
+	end()
+	l.writesAs(collection.SnapshotCopyJob, "games", true)
+	l.arrange()
+	l.wantItems("while a job has others", "g/a/b: g/a/b/x*, g/c/d: g/c/d/y*")
 }
 
 func TestRunArrangesAfterAChange(t *testing.T) {

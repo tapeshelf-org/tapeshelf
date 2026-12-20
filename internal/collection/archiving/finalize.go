@@ -232,7 +232,9 @@ func (w *work) close(forget []int64, usage tape.Usage, full bool) error {
 				err = tx.Complete(w.c.Tape)
 			}
 			if err == nil && w.p.snapshot {
-				err = w.taken(catalog.In(ctx, q))
+				if err = w.taken(catalog.In(ctx, q)); err == nil && w.c.Snapshot.Done {
+					err = tx.ChainGoesOn(w.c.Tape)
+				}
 			}
 			return err
 		})

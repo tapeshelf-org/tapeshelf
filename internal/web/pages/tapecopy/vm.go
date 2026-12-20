@@ -288,7 +288,11 @@ func newBlock(d data) BlockVM {
 	case app.CopyEnough:
 		return BlockVM{copy.CopyEnoughTitle(t.Name, countCopies(d.plan.Has)), copy.CopyEnoughNote, []ui.Link{tapeLink}}
 	}
-	return BlockVM{copy.CopyGoneTitle(t.ID), copy.CopyGoneNote, []ui.Link{tapeLink, {Label: copy.CopyRebuild, Href: routes.TapeRebuild(t.ID)}}}
+	rebuild := ui.Link{Label: copy.CopyRebuild, Href: routes.TapeRebuild(t.ID)}
+	if d.collection.Kind == collection.Snapshot {
+		rebuild.Label = copy.SnapshotsWhatNow
+	}
+	return BlockVM{copy.CopyGoneTitle(t.ID), copy.CopyGoneNote, []ui.Link{tapeLink, rebuild}}
 }
 
 // swap is how long it takes to change the tapes, once somebody is there.

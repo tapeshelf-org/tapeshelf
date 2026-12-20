@@ -81,7 +81,7 @@ func TestLostDoubts(t *testing.T) {
 		},
 		{
 			"snapshots", of(t, fixture.Migration, "T009"), ui.BoxBad,
-			[]string{"cannot rebuild a tape of snapshots yet", "Older versions come back only from T009 itself"}, []string{"Show you the plan"}, false,
+			[]string{"No other tape has the last snapshot.", "The 3 snapshots on T009 are on no other tape.", "What only T009 has comes back if it turns up."}, []string{"Show you the plan", "can go on the new tape"}, false,
 		},
 		{"unfinished new tape", of(t, fixture.Everyday, "T005", inPlaceOf), ui.BoxBad, nil, []string{"Show you the plan"}, false},
 		{
@@ -149,7 +149,7 @@ func TestRebuildSays(t *testing.T) {
 		},
 		{"not seen", of(t, fixture.Everyday, "T005", is(library.Lost), notSeen), []string{"Rebuild now"}, []string{"could not look into"}, nil},
 		{"still open", of(t, fixture.Everyday, "T005", is(library.Lost), notFull), []string{"Rebuild now"}, []string{"a rebuilt tape gets no more files"}, nil},
-		{"snapshots", of(t, fixture.Migration, "T009", is(library.Damaged)), nil, []string{"A tape of snapshots cannot be rebuilt yet", "See the snapshots"}, []string{"Rebuild now"}},
+		{"snapshots", of(t, fixture.Migration, "T009", is(library.Damaged)), nil, []string{"Your folders are not safe on a tape now", "See the snapshots"}, []string{"Rebuild now", "until the volume is rebuilt"}},
 		{"unfinished new tape", of(t, fixture.Everyday, "T005", is(library.Damaged), inPlaceOf), nil, []string{"T005 was never complete", `href="/tapes/T003/rebuild"`}, []string{"Rebuild now"}},
 		{"found", of(t, fixture.Everyday, "T005", rebuilds, inPlace), nil, []string{"Job #62 rebuilds this volume", "The new tape is T012.", "T005 counts"}, []string{"Rebuild now"}},
 	} {

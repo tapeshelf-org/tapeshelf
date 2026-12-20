@@ -73,7 +73,7 @@ func (k *Kind) plan(ctx context.Context, q *gen.Queries, number string) (*Plan, 
 	})
 	switch {
 	case collection.Kind(relay.CollectionOf(collections, t).Kind) == collection.Snapshot:
-		return refuse(p, "%s is a tape of snapshots, and tapeshelf cannot rebuild these yet. The next snapshot begins this chain anew, and what another tape has of them can be restored from there.", t.ID)
+		return refuse(p, "%s is a tape of snapshots, and these are not rebuilt. What is on the NAS goes on a tape with the next snapshot, and the older ones can be restored from every tape that still has them.", t.ID)
 	case t.WrittenAt == nil:
 		return refuse(p, "Nothing was written to %s yet, so there is nothing to rebuild.", t.ID)
 	case t.ReplacedBy != "":

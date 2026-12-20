@@ -1,0 +1,24 @@
+<section id="recovery-rebuild-T009" class="stack" aria-label="Rebuild a damaged tape">
+  <div class="box box--bad">
+    <div class="recovery-notice">
+      <div class="grow">
+        <h2>T009 · Projects &amp; docs Vol. 1 failed its check</h2>
+        <p>Read errors from 80% onwards: 550 of 24,550 files can&#39;t be read.</p>
+      </div>
+    </div>
+  </div>
+  <div class="box box--bad">
+    <div class="recovery-notice">
+      <div class="grow">
+        <h2>Your folders are not safe on a tape now</h2>
+        <p>No other tape has the last snapshot. The next one is a full copy on a new tape, on Dec 30. Until then, only your NAS is sure to have your folders. The 3 snapshots on T009 are on no other tape. Restore what you need from T009 now, while it still reads. tapeshelf never writes an older snapshot again. If you need one for sure, restore it to your NAS.</p>
+      </div>
+      <div class="row">
+        <button type="button" id="recovery-rebuild-T009:post:/collections/projects-docs/snapshot" class="btn btn--primary btn--40" hx-action="/collections/projects-docs/snapshot" hx-method="post" hx-target="#recovery-rebuild-T009" hx-swap="outerMorph" hx-sync="drop">Take a snapshot now</button>
+        <a class="btn" href="/collections/projects-docs/snapshots">See the snapshots</a>
+        <a class="btn" href="/tapes/T009/lost">What happened to it</a>
+      </div>
+    </div>
+  </div>
+  <div id="recovery-job-T009" class="recovery-job" role="status"></div>
+</section>

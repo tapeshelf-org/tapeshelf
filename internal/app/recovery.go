@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path"
 	"slices"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/archiving"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/rebuilding"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/relay"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
@@ -50,6 +52,17 @@ type RecoveryPlan struct {
 	// New is the generation of the tape that a drive here writes, or 0 if there is no drive.
 	New     tape.Generation
 	Rebuild *job.Job // the unfinished job that rebuilds the volume, or nil
+	// Again is the next snapshot, for a tape that has some. Nothing rebuilds such a tape, so this
+	// is what puts the folders on a tape again. It is nil for every other tape.
+	Again *SnapshotAgain
+}
+
+// SnapshotAgain says when a collection gets its next snapshot.
+type SnapshotAgain struct {
+	Job *job.Job  // that takes one already or is in the queue for it, or nil
+	At  time.Time // when it comes by itself; zero while there is a job, and if nothing is scheduled
+	// Refused is the message for the user if TakeSnapshot would refuse one now, or "".
+	Refused string
 }
 
 // ToBuy returns how many blank tapes are missing for the new tape and for what the jobs in
@@ -81,6 +94,9 @@ func (a *App) RecoveryPlan(ctx context.Context, id string) (RecoveryPlan, error)
 		return RecoveryPlan{}, err
 	}
 	if err := a.refusesRebuild(ctx, &p); err != nil {
+		return RecoveryPlan{}, err
+	}
+	if p.Again, err = a.snapshotAgain(ctx, p); err != nil {
 		return RecoveryPlan{}, err
 	}
 	blank, err := a.library.BlankTapes(ctx)
@@ -201,6 +217,35 @@ func (a *App) refusesRebuild(ctx context.Context, p *RecoveryPlan) error {
 		p.Refused = f.Message
 	}
 	return nil
+}
+
+// snapshotAgain returns nil for a tape without snapshots.
+func (a *App) snapshotAgain(ctx context.Context, p RecoveryPlan) (*SnapshotAgain, error) {
+	if p.Snapshots == nil || a.jobs == nil {
+		return nil, nil
+	}
+	c, err := a.collections.Get(ctx, p.Tape.Collection)
+	if err != nil {
+		return nil, err
+	}
+	page, err := a.jobs.List(ctx, unfinished, paging.Request{Limit: paging.MaxLimit})
+	if err != nil {
+		return nil, err
+	}
+	again := &SnapshotAgain{Job: snapshotJob(page.Items, c.ID), At: c.NextSnapshot}
+	if again.Job != nil {
+		again.Refused = fmt.Sprintf("Job %d takes one.", again.Job.ID)
+		return again, nil
+	}
+	_, err = a.jobs.DryRun(ctx, archiving.SnapshotSpec(c.ID))
+	f, ok := errors.AsType[*fault.Error](err)
+	if err != nil && !ok {
+		return nil, err
+	}
+	if ok && !a.isScheduled(ctx, f) {
+		again.Refused = f.Message
+	}
+	return again, nil
 }
 
 // absolute returns a path of the catalog as the user knows it.

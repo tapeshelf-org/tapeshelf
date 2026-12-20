@@ -241,7 +241,7 @@ func (w *work) freeze(ctx context.Context) error {
 
 // listSnapshot is list for a snapshot. again means that the tape has no room for it any more.
 func (w *work) listSnapshot(ctx context.Context, v *mounted) (again bool, err error) {
-	current, err := w.Collections.ArrangeFor(ctx, w.p.Collection, w.run.ID)
+	other, err := w.Collections.ArrangeFor(ctx, w.p.Collection, w.run.ID)
 	if err != nil {
 		return false, err
 	}
@@ -249,7 +249,7 @@ func (w *work) listSnapshot(ctx context.Context, v *mounted) (again bool, err er
 		if _, err := w.attach(ctx); err != nil {
 			return false, err
 		}
-	} else if current {
+	} else if other == 0 {
 		if err := w.freeze(ctx); err != nil {
 			return false, err
 		}

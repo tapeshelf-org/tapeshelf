@@ -82,6 +82,12 @@ func (a *App) RecoveryPlan(ctx context.Context, id string) (app.RecoveryPlan, er
 		}
 	}
 	slices.SortStableFunc(p.Folders, func(a, b catalog.ElsewhereFolder) int { return cmp.Compare(b.Files, a.Files) })
+	if taken, err := a.Snapshots(ctx, t.Collection); err == nil { // there are none of every other kind
+		p.Snapshots, p.Again = h.chainOf(t, taken.Taken), &app.SnapshotAgain{Job: taken.Job}
+		if taken.Next != nil {
+			p.Again.At = taken.Next.At
+		}
+	}
 	p.Write, p.Check = h.writing(t.Usage.Used()), reading(t.Usage.Used())
 
 	if problems, err := a.Problems(ctx); err == nil {
@@ -93,6 +99,19 @@ func (a *App) RecoveryPlan(ctx context.Context, id string) (app.RecoveryPlan, er
 		}
 	}
 	return p, nil
+}
+
+// chainOf says what the other tapes have of the snapshots on a tape. The household has one chain.
+func (h *household) chainOf(t library.Tape, taken []app.Snapshot) *library.SnapshotsElsewhere {
+	e := &library.SnapshotsElsewhere{Begins: len(taken) == 0 || taken[0].Tape == t.ID}
+	for i, s := range taken {
+		if s.Tape == t.ID {
+			e.On++
+		} else if i == 0 {
+			e.Newest = []library.SnapshotTape{{Tape: *h.tape(s.Tape)}}
+		}
+	}
+	return e
 }
 
 // JobRebuilding is nil, because no job of the household rebuilds a tape.

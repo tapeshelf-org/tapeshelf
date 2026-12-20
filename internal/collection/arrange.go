@@ -11,6 +11,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/checking"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 )
 
@@ -22,31 +23,35 @@ const (
 	askAgainAfter = time.Minute
 )
 
-var (
-	errJobInTheWay  = errors.New("a job writes the collection")
-	errChangedAgain = errors.New("the collection has changed again")
-)
+var errChangedAgain = errors.New("the collection has changed again")
+
+// jobInTheWay is the number of a job that works with the items as they are.
+type jobInTheWay int64
+
+func (j jobInTheWay) Error() string { return fmt.Sprintf("job %d works on the collection", int64(j)) }
 
 // Arrange puts every file into the item to which it belongs now, after a marker, the
 // item depth or the folders of a collection have changed. It returns at once if nothing
 // has. A file of an item that a tape has something of stays where it is.
 //
 // It changes nothing in a collection while a job of it has begun, because the job has a
-// list of its items. Run makes up for it after the job.
+// list of its items. Run makes up for it after the job. A check has no such list, and one that
+// writes a snapshot to another chain is only in the way of the files that are on it.
 //
 // It goes through all files of such a collection. Only those that change their item are
 // written, so that other writers hardly wait.
 func (c *Collections) Arrange(ctx context.Context) error {
-	current, err := c.arrange(ctx, "", 0)
-	if !current {
+	inTheWay, err := c.arrange(ctx, "", 0)
+	if err != nil || inTheWay != 0 {
 		c.arrangeSoon()
 	}
 	return err
 }
 
 // ArrangeFor is Arrange for one collection, and for a job that has begun and is about to
-// make its list of items. It returns false if another job of the collection is in the way.
-func (c *Collections) ArrangeFor(ctx context.Context, id string, job int64) (current bool, err error) {
+// make its list of items. It returns the number of another job of the collection that is in the
+// way, or 0.
+func (c *Collections) ArrangeFor(ctx context.Context, id string, job int64) (inTheWay int64, err error) {
 	return c.arrange(ctx, id, job)
 }
 
@@ -54,11 +59,11 @@ func (c *Collections) ArrangeFor(ctx context.Context, id string, job int64) (cur
 func (c *Collections) Run(ctx context.Context, log *slog.Logger) {
 	for {
 		var again <-chan time.Time
-		current, err := c.arrange(ctx, "", 0)
+		inTheWay, err := c.arrange(ctx, "", 0)
 		if err != nil && ctx.Err() == nil {
 			log.ErrorContext(ctx, "cannot put the files of the collections into items", "err", err)
 		}
-		if !current {
+		if err != nil || inTheWay != 0 {
 			again = time.After(askAgainAfter)
 		}
 		select {
@@ -79,12 +84,12 @@ func (c *Collections) arrangeSoon() {
 }
 
 // arrange does it for the collection only, or for all with "".
-func (c *Collections) arrange(ctx context.Context, only string, asking int64) (current bool, err error) {
+func (c *Collections) arrange(ctx context.Context, only string, asking int64) (inTheWay int64, err error) {
 	select {
 	case c.arranging <- struct{}{}:
 		defer func() { <-c.arranging }()
 	case <-ctx.Done():
-		return false, ctx.Err()
+		return 0, ctx.Err()
 	}
 	blocked := map[int64]bool{}
 	for {
@@ -111,14 +116,16 @@ func (c *Collections) arrange(ctx context.Context, only string, asking int64) (c
 			return err
 		})
 		if err != nil || next == nil {
-			return err == nil && len(blocked) == 0, err
+			return inTheWay, err
 		}
-		switch err := next.do(ctx); {
-		case errors.Is(err, errJobInTheWay):
-			blocked[next.row.ID] = true
+		err = next.do(ctx)
+		other, is := errors.AsType[jobInTheWay](err)
+		switch {
+		case is:
+			blocked[next.row.ID], inTheWay = true, int64(other)
 		case errors.Is(err, errChangedAgain): // from the beginning
 		case err != nil:
-			return false, fmt.Errorf("arrange the items of %s: %w", next.row.Slug, err)
+			return 0, fmt.Errorf("arrange the items of %s: %w", next.row.Slug, err)
 		}
 	}
 }
@@ -188,7 +195,7 @@ func (a *arrangement) move(ctx context.Context) error {
 		return nil
 	}
 	err := a.store.WriteTx(ctx, func(q *gen.Queries) error {
-		if err := a.allowed(ctx, q); err != nil {
+		if err := errors.Join(a.allowed(ctx, q), a.unlisted(ctx, q)); err != nil {
 			return err
 		}
 		return catalog.In(ctx, q).PutIntoItems(a.row.ID, a.moves, a.later)
@@ -210,10 +217,29 @@ func (a *arrangement) allowed(ctx context.Context, q *gen.Queries) error {
 	}
 	jobs, err := job.OfCollection(ctx, q, a.row.Slug)
 	for _, j := range jobs {
-		// One that writes a snapshot to another chain can wait for a tape for weeks, and has no
-		// list before it has that. The next snapshot must not wait for it.
-		if j.Started && j.ID != a.asking && (j.Kind != SnapshotCopyJob || j.ItemsFixed) {
-			return errJobInTheWay
+		// These two can wait for a tape or an answer for weeks, and nothing new of the collection
+		// may wait for them. unlisted looks at the second one.
+		if j.Started && j.ID != a.asking && j.Kind != checking.Name && j.Kind != SnapshotCopyJob {
+			return jobInTheWay(j.ID)
+		}
+	}
+	return err
+}
+
+// unlisted says whether the files can leave the items in which they are. They cannot if a job has
+// begun with one of these. One that writes a snapshot to another chain is hardly ever in the way:
+// the first chain has its files, and what a tape has stays in its item.
+func (a *arrangement) unlisted(ctx context.Context, q *gen.Queries) error {
+	var from []int64
+	for _, f := range a.moves {
+		if f.Item != 0 && !slices.Contains(from, f.Item) {
+			from = append(from, f.Item)
+		}
+	}
+	writers, err := job.WritersOf(ctx, q, from)
+	for _, w := range writers {
+		if w.Begun && w.ID != a.asking {
+			return jobInTheWay(w.ID)
 		}
 	}
 	return err

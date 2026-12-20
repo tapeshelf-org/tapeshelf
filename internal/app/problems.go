@@ -46,7 +46,9 @@ type Problem struct {
 	// Collection and Tape are what it is about, as far as that is known.
 	Collection, CollectionName string
 	Volume, Tape               string // "PS5 Vol. 1" and "T001"
-	Drive                      string // serial number
+	// Snapshots means that the collection takes snapshots, so nothing rebuilds the tape.
+	Snapshots bool
+	Drive     string // serial number
 	// ResolvedAt is nil while it is open. Action is the answer, or "" if it went away without
 	// one. The list has only open ones.
 	ResolvedAt *time.Time
@@ -236,7 +238,7 @@ func (a *App) toProblem(ctx context.Context, stored problem.Problem) (Problem, e
 			return p, err
 		}
 		if err == nil {
-			p.CollectionName = c.Name
+			p.CollectionName, p.Snapshots = c.Name, c.Kind == collection.Snapshot
 		}
 	}
 	if err := p.setFacts(&stored, a.drives); err != nil {

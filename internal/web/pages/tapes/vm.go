@@ -736,7 +736,7 @@ func show(tape string) string { return routes.TapesWith(routes.TapesView{Tape: t
 // newNotices says where the tape is if that matters now, and how its copies are.
 func newNotices(d data, t library.Tape, now time.Time) (all []NoticeVM) {
 	if !counts(t) {
-		return []NoticeVM{newGone(t)}
+		return []NoticeVM{newGone(t, d.collection(t.Collection).Kind == collection.Snapshot)}
 	}
 	if drive := d.drive(t.ID); drive != nil {
 		n := NoticeVM{Kind: ui.BoxInfo, Title: copy.TapeNowInDrive, Text: copy.TapeInDriveIdle}
@@ -767,9 +767,12 @@ func newNotices(d data, t library.Tape, now time.Time) (all []NoticeVM) {
 }
 
 // newGone has the same words as the page behind the code on the case.
-func newGone(t library.Tape) NoticeVM {
+func newGone(t library.Tape, snapshots bool) NoticeVM {
 	n := NoticeVM{Kind: ui.BoxInfo, Title: copy.TapeGoneTitle}
 	rebuild := ui.Link{Label: copy.LostRebuild, Href: routes.TapeRebuild(t.ID)}
+	if snapshots {
+		rebuild.Label = copy.SnapshotsWhatNow // nothing rebuilds them
+	}
 	switch t.Condition {
 	case library.Lost:
 		n.Kind, n.Text = ui.BoxWarn, copy.CaseLost

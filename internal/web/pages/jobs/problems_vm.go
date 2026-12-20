@@ -187,9 +187,13 @@ func newProblem(p app.Problem, now time.Time) ProblemVM {
 		} else {
 			vm.Text = append([]string{copy.ProblemTapeCheckThen}, tapeCheckText(p.Check)...)
 		}
-		vm.Buttons = append(vm.Buttons, ProblemButtonVM{
+		rebuild := ProblemButtonVM{
 			Link: ui.BtnProps{Label: copy.ProblemRebuild, Href: routes.TapeRebuild(p.Tape), Kind: ui.BtnPrimary}, Needs: routes.TapeRebuild(p.Tape),
-		})
+		}
+		if p.Snapshots { // nothing rebuilds them, and the page says what there is instead
+			rebuild.Link.Label, rebuild.Needs = copy.SnapshotsWhatNow, ""
+		}
+		vm.Buttons = append(vm.Buttons, rebuild)
 		answer(ui.BtnOutline, copy.ProblemCheckAgain, problem.CheckAgain)
 		if p.Check.Unreadable > 0 {
 			vm.addLink(ui.BtnProps{Label: copy.ProblemShowUnreadable, Href: routes.TapeUnreadable(p.Tape, false, "")})

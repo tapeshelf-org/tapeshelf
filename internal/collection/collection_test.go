@@ -171,11 +171,16 @@ func (l *library) job(id string, started bool) (end func()) { return l.addJob(id
 // with its items.
 func (l *library) writes(id string, fixed bool, paths ...string) (end func()) {
 	l.t.Helper()
+	return l.writesAs(collection.WriteJob, id, fixed, paths...)
+}
+
+func (l *library) writesAs(kind, id string, fixed bool, paths ...string) (end func()) {
+	l.t.Helper()
 	var items []int64
 	for _, p := range paths {
 		items = append(items, l.itemAt(p))
 	}
-	end = l.addJob(id, collection.WriteJob, true)
+	end = l.addJob(id, kind, true)
 	ctx := l.t.Context()
 	l.must(l.store.WriteTx(ctx, func(q *gen.Queries) error {
 		jobs, err := job.OfCollection(ctx, q, id)

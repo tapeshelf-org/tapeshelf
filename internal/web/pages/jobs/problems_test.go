@@ -115,7 +115,8 @@ func TestProblemCards(t *testing.T) {
 		buttons     string
 	}
 	sample := sampleProblems(t, fixture.Everyday).All
-	stored, lost, damaged := stored(t), sample[4], sample[4]
+	stored, lost, damaged, snapshots := stored(t), sample[4], sample[4], sample[4]
+	snapshots.Snapshots = true
 	now := lost.Check // the card says what is true now, if somebody has looked
 	now.Lost, now.OnTapes = 3, 6
 	lost.CheckNow, damaged.CheckNow = &now, nil
@@ -133,6 +134,7 @@ func TestProblemCards(t *testing.T) {
 		{sample[4], card{"T001 failed its check", "check · PS5 Vol. 1", ui.BoxBad, "2,140 of 12,903 files can't be read. Every one of them still exists on the NAS or on another copy at Family house.", "*Rebuild the tape /tapes/T001/rebuild, Check again=check_again, Show the files /tapes/T001/unreadable"}},
 		{lost, card{"T001 failed its check", "check · PS5 Vol. 1", ui.BoxBad, "3 of them exist nowhere else", "*Rebuild the tape /tapes/T001/rebuild, Check again=check_again, Show the files /tapes/T001/unreadable"}},
 		{damaged, card{"T001 failed its check", "check · PS5 Vol. 1", ui.BoxBad, "The description that the tape has of itself", "*Rebuild the tape /tapes/T001/rebuild, Check again=check_again"}},
+		{snapshots, card{"T001 failed its check", "check · PS5 Vol. 1", ui.BoxBad, "2,140 of 12,903 files", "*What to do now /tapes/T001/rebuild, Check again=check_again, Show the files /tapes/T001/unreadable"}},
 		{real(t)[0], card{"Stopped with a problem", "job #57 · PS5: 2 new items → Vol. 3 · T008", ui.BoxBad, "T008 is full. Other jobs may use the drive", "*Continue, Cancel job?"}},
 		{real(t)[1], card{"Waiting for a folder", "job #57 · PS5: 2 new items → Vol. 3 · T008", ui.BoxWarn, "A folder on the NAS cannot be read. The job goes on by itself", "Skip, run the next job, Remind me in 1 h, Cancel job?"}},
 		{real(t)[2], card{"A folder is empty, and not everything from it is on tape", "scan, Dec 18, 03:04 · Movies", ui.BoxWarn, "Safe on tape: 88 files. Not on tape: 2 files, 10 GB.", "Look again, Show the files /collections/movies/files, I deleted them?"}},

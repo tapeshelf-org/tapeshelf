@@ -223,13 +223,98 @@ func LostStepRebuild(volume, number, times string) string {
 	return text + ". The name stays the same, so labels and notes keep making sense."
 }
 
-// RecoverySnapshots says what there is instead of a rebuild. tape has snapshots.
-func RecoverySnapshots(tape string) string {
-	return "tapeshelf cannot rebuild a tape of snapshots yet. The next snapshot has everything that is on your NAS then. If " + tape +
-		" had the newest ones, it is a full copy on a new tape. Older versions come back only from " + tape + " itself, or from another tape that has them."
+// LostStepKeepSnapshots is LostStepKeepDamaged for a tape that nothing rebuilds.
+func LostStepKeepSnapshots(tape string) string {
+	return "Keep its files in the catalog. If " + tape + " still reads, restore what you need from it first, because no restore asks for it afterwards."
 }
 
-const RecoverySeeSnapshots = "See the snapshots"
+// A tape of snapshots. Nothing rebuilds it, so the pages say which snapshots are safe. A snapshot
+// is what the folders were at one time, so the last one is what somebody needs after a fire.
+const (
+	SnapshotsLostTape = "A tape of snapshots is lost or damaged"
+	SnapshotsLostSub  = "tapeshelf does not rebuild such a tape. The next snapshot puts your folders on a tape again, and older ones come back from every tape that still has them."
+	SnapshotsSafe     = "The last snapshot is safe"
+	SnapshotsUnsure   = "The last snapshot may not be complete"
+	SnapshotsNotSafe  = "Your folders are not safe on a tape now"
+	SnapshotsWhatNow  = "What to do now"
+	SnapshotsGone     = "What only this tape had is gone, as far as your NAS does not have it."
+	SnapshotsOnce     = "tapeshelf never writes an older snapshot again. If you need one for sure, restore it to your NAS."
+
+	RecoverySeeSnapshots = "See the snapshots"
+)
+
+// SnapshotsLast says who has the last snapshot. tapes is "T101", or "" if no other tape that counts
+// does, and lacks "3 files", or "" if nothing is missing there.
+func SnapshotsLast(tapes, lacks string) string {
+	switch {
+	case tapes == "":
+		return "No other tape has the last snapshot."
+	case lacks != "":
+		return "The last snapshot is also on " + tapes + ", without " + lacks + " that had changed before they were written there."
+	}
+	return "The last snapshot is also on " + tapes + "."
+}
+
+func SnapshotsTakenNow(job string) string { return "Job #" + job + " takes a new one." }
+
+// SnapshotsGoOn is about a tape that was full, or that its chain has left for another reason.
+func SnapshotsGoOn(tape string) string {
+	return "The next snapshots do not need " + tape + "."
+}
+
+// SnapshotsNextFull says when the next one comes. day is empty if nothing is scheduled, and only means
+// that no other tape has the last one. Otherwise another chain may go on with the changes.
+func SnapshotsNextFull(day string, only bool) string {
+	text := "This chain goes on with a full copy on a new tape"
+	if only {
+		text = "The next one is a full copy on a new tape"
+	}
+	if day != "" {
+		text += ", on " + day
+	}
+	text += "."
+	if day == "" {
+		text += " It has no date yet."
+	}
+	if only {
+		text += " Until then, only your NAS is sure to have your folders."
+	}
+	return text
+}
+
+// SnapshotsAlso says how many of the snapshots on a tape are on others too, such as "T109".
+func SnapshotsAlso(tape string, on, also int, others string) string {
+	all := strconv.Itoa(on) + " snapshots"
+	switch {
+	case on == 0:
+		return tape + " has no complete snapshot."
+	case also == 0 && on == 1:
+		return "The snapshot on " + tape + " is on no other tape."
+	case also == 0:
+		return "The " + all + " on " + tape + " are on no other tape."
+	case also == on && on == 1:
+		return "The snapshot on " + tape + " is also on " + others + ", with all of its files."
+	case also == on:
+		return "The " + all + " on " + tape + " are also on " + others + ", with all of their files."
+	case also == 1:
+		return "Of the " + all + " on " + tape + ", 1 is also on " + others + ", with all of its files."
+	}
+	return "Of the " + all + " on " + tape + ", " + strconv.Itoa(also) + " are also on " + others + ", with all of their files."
+}
+
+// What becomes of those that no other tape has.
+func SnapshotsIfFound(tape string) string {
+	return "What only " + tape + " has comes back if it turns up."
+}
+func SnapshotsByHand(tape string) string {
+	return "Keep the tape if you need what only " + tape + " has: what still reads can be copied from it by hand, as its README.txt says."
+}
+func SnapshotsRestoreNow(tape string) string {
+	return "Restore what you need from " + tape + " now, while it still reads."
+}
+
+// SnapshotsNotNow is before the reason, which is a sentence.
+func SnapshotsNotNow(why string) string { return "A snapshot cannot be taken now: " + why }
 
 // RecoveryNeverComplete is about a tape that was made in place of another one, old.
 func RecoveryNeverComplete(tape, old string) string {
@@ -270,6 +355,9 @@ func LostTooLate(successor string) string {
 func LostIsDamaged(tape string) string { return tape + " is marked as damaged" }
 
 const LostIsDamagedNote = "It does not count as a copy. Keep it until the volume is rebuilt, because some of it may still read. It counts again if a check reads all of it without an error."
+
+// LostIsDamagedSnapshots is LostIsDamagedNote for a tape that nothing rebuilds.
+const LostIsDamagedSnapshots = "It does not count as a copy, and no restore asks for it. It counts again if a check reads all of it without an error."
 
 func LostIsDestroyed(tape string) string { return tape + " is marked as destroyed" }
 
@@ -347,7 +435,6 @@ const (
 	RebuildAfter      = "Afterwards"
 	RebuildNothing    = "Nothing is left to rebuild it from"
 	RebuildRefused    = "This cannot be done now"
-	RebuildSnapshots  = "A tape of snapshots cannot be rebuilt yet"
 	RebuildNeverWhole = "There is nothing to rebuild on this tape"
 	RebuildCount      = "Count the blank tapes"
 )
