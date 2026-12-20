@@ -116,6 +116,21 @@ type testLog struct {
 	text strings.Builder
 }
 
+// endPassed drops the log of a test that has not failed. What comes after its result is not
+// from the test: go test gives the goroutines of a package that hangs to the test that has
+// printed last.
+func (l *testLog) endPassed() {
+	text := l.text.String()
+	l.text.Reset()
+	for _, result := range []string{"--- PASS: ", "--- SKIP: "} {
+		if _, after, ok := strings.Cut(text, result+l.test+" ("); ok {
+			_, after, _ = strings.Cut(after, "\n")
+			l.text.WriteString(after)
+			return
+		}
+	}
+}
+
 func newTestEvents(out io.Writer, packages []goPackage) *testEvents {
 	e := &testEvents{
 		out:     out,
@@ -181,8 +196,7 @@ func (e *testEvents) handle(line []byte) {
 			result.failed = true
 			break
 		}
-		e.logs[event.Package] = slices.DeleteFunc(e.logs[event.Package],
-			func(l *testLog) bool { return l.test == event.Test })
+		e.log(event.Package, event.Test).endPassed()
 	case finished:
 		result.Status, result.Seconds = statusPass, event.Elapsed
 		// The exit code alone is not enough: a TestMain can drop the result of

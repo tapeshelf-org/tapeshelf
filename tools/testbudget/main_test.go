@@ -230,16 +230,25 @@ func TestHungTestIsStoppedAtThePackageLimit(t *testing.T) {
 	t.Parallel()
 	dir := module(t, "budget: 4m\nceiling: 5m\npackage: 1s\n"+unitTier, map[string]string{"hung/p_test.go": `package p
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
-func TestHangs(t *testing.T) { <-t.Context().Done() }
+func TestHangs(t *testing.T) { t.Parallel(); <-t.Context().Done() }
+
+// go test gives the goroutines to the test that has printed last, and says only then that it has passed.
+func TestPasses(t *testing.T) { t.Parallel(); time.Sleep(100 * time.Millisecond); t.Log("not shown") }
 `})
 
 	code, out := runTool(t, dir, "gating")
 	if code != exitFail {
 		t.Errorf("exit code = %d, want %d", code, exitFail)
 	}
-	wantOutput(t, out, "test timed out after 1s", "TestHangs", "hung took ", "over the limit of 1s")
+	wantOutput(t, out, "test timed out after 1s", "TestHangs (1s)", "goroutine ", "hung took ", "over the limit of 1s")
+	if strings.Contains(out, "not shown") {
+		t.Errorf("the log of a test that has passed is there:\n%s", out)
+	}
 }
 
 // Each package here would pass, or go unnoticed, if only the exit code of
