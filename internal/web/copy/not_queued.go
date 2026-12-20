@@ -57,6 +57,33 @@ func NotQueuedNotReachedNote(job string) string {
 	return "job #" + job + " was finished without the files that it couldn't reach, so they wait until you add them"
 }
 
+// The copies that are missing.
+
+const (
+	NotQueuedCopySoon    = "the volume is full, so its job is about to be added"
+	NotQueuedCopyStopped = "no copy of it is made by itself until it is active again"
+	NotQueuedStaging     = "needs room"
+)
+
+func NotQueuedCopy(copy, volume string) string   { return "Copy " + copy + " of " + volume }
+func NotQueuedBecomes(copy, tape string) string  { return copy + " → " + tape }
+func NotQueuedKeeps(collection, n string) string { return collection + " keeps " + n }
+func NotQueuedCopyDrive(tape string) string {
+	return "no drive here can read " + tape + " and write its copy"
+}
+func NotQueuedCopyLarge(tape string) string {
+	return tape + " has more on it than a new tape has room for"
+}
+func NotQueuedCopySuspect(tape string) string {
+	return "waits until a check finds nothing wrong with " + tape
+}
+
+// NotQueuedStagingNote is about the folder through which the files go.
+func NotQueuedStagingNote(needed, free string) string {
+	return "the staging folder needs " + needed + " free and has " + free
+}
+func NotQueuedFor(place string) string { return "for " + place }
+
 // The checks of tapes. tapeshelf never adds one by itself, because somebody has to insert the
 // tape.
 

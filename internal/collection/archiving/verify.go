@@ -9,6 +9,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/worktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pack"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
@@ -73,7 +74,7 @@ func (w *work) verify(ctx context.Context) (out job.Outcome, err error) {
 	}
 	defer func() { err = errors.Join(err, v.Unmount()) }()
 	r := &reading{work: w, v: v, total: total, began: time.Now(), stored: time.Now(), gaps: map[int64]int64{}}
-	if r.at, err = placesOf(ctx, v); err != nil {
+	if r.at, err = worktape.PlacesOf(ctx, v); err != nil {
 		return job.Outcome{}, err
 	}
 	if r.options, err = w.options(ctx, "", 0); err != nil {
@@ -107,7 +108,7 @@ func (w *work) verify(ctx context.Context) (out job.Outcome, err error) {
 type reading struct {
 	*work
 	v       *mounted
-	at      *places
+	at      *worktape.Places
 	options pipeline.Options
 
 	done, total job.Amount
@@ -225,7 +226,7 @@ func (r *reading) compared(u catalog.Unverified, files int, shownAs string, err 
 func (r *reading) files(ctx context.Context, files []catalog.Unverified) error {
 	var there []catalog.Unverified
 	for _, u := range files {
-		if _, ok := r.at.find(u.Recorded, u.Path); ok && (!u.Part() || u.PartSHA256 != nil) {
+		if _, ok := r.at.Find(u.Recorded, u.Path); ok && (!u.Part() || u.PartSHA256 != nil) {
 			there = append(there, u)
 		} else if err := r.compared(u, 1, u.Path, errNotThere); err != nil {
 			return err
@@ -234,7 +235,7 @@ func (r *reading) files(ctx context.Context, files []catalog.Unverified) error {
 	next := 0
 	_, err := r.pipeline(r.drive.Info().Serial).Verify(ctx, r.v, func(yield func(pipeline.Expected) bool) {
 		for _, u := range there {
-			f, _ := r.at.find(u.Recorded, u.Path)
+			f, _ := r.at.Find(u.Recorded, u.Path)
 			hash := u.SHA256
 			if u.Part() {
 				hash = *u.PartSHA256
@@ -260,7 +261,7 @@ func (r *reading) pack(ctx context.Context, u catalog.Unverified) error {
 	if err != nil {
 		return storeError{err}
 	}
-	f, ok := r.at.find(u.Recorded, "")
+	f, ok := r.at.Find(u.Recorded, "")
 	if !ok || len(members) == 0 {
 		return r.compared(u, len(members), fmt.Sprintf("pack in block %d", u.Block), errNotThere)
 	}

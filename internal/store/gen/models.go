@@ -61,6 +61,13 @@ type ContentType struct {
 	Name string
 }
 
+type CopyHold struct {
+	VolumeID int64
+	Copy     int64
+	Job      int64
+	Reason   string
+}
+
 type CopyPlace struct {
 	CollectionID int64
 	Copy         int64
@@ -569,6 +576,7 @@ type Tape struct {
 	PlacedAt      *int64
 	ErasedAt      *int64
 	SuspectAt     *int64
+	KeptAt        string
 }
 
 type TapeFile struct {

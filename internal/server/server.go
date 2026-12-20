@@ -22,6 +22,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/archiving"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/restoring"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
@@ -158,9 +159,10 @@ func Run(ctx context.Context, o Options) error {
 		Dial: o.DialExporter, Free: storage.FreeSpace, Size: st.Size, Pictures: entryPictures,
 	})
 	defer runUntilReturn(ctx, summaries.Run)()
+	writer := &ontape.Writer{Catalog: files, Backups: backups, TempDir: cfg.DataDir.Value, Program: "tapeshelf " + o.Versions.Tapeshelf, Keep: keep, Photos: photos}
 	jobs.Register(archiving.Name, archiving.New(archiving.Config{
 		Log: log, Collections: collections, Catalog: files, Library: tapes, Drives: registry, Blank: blank, Folders: folders, Summaries: summaries, Settings: current.Get,
-		Writer:     &ontape.Writer{Catalog: files, Backups: backups, TempDir: cfg.DataDir.Value, Program: "tapeshelf " + o.Versions.Tapeshelf, Keep: keep, Photos: photos},
+		Writer:     writer,
 		Previews:   previews,
 		StorageDir: cfg.StorageDir.Value, StagingDir: cfg.StagingDir.Value, Boot: o.Boot,
 	}))
@@ -168,9 +170,15 @@ func Run(ctx context.Context, o Options) error {
 		Log: log, Store: st, Collections: collections, Catalog: files, Library: tapes, Drives: registry, Folders: folders, Settings: current.Get,
 		StorageDir: cfg.StorageDir.Value,
 	}))
-	jobs.Register(checking.Name, checking.New(checking.Config{
+	checks := checking.New(checking.Config{
 		Log: log, Store: st, Bus: bus, Catalog: files, Library: tapes, Drives: registry, Settings: current.Get, Previews: onTapes,
-	}))
+	})
+	jobs.Register(checking.Name, checks)
+	copies := copying.New(copying.Config{
+		Log: log, Store: st, Catalog: files, Library: tapes, Drives: registry, Checking: checks, Blank: blank, Writer: writer, Previews: previews, Settings: current.Get,
+		StagingDir: cfg.StagingDir.Value, Free: storage.FreeSpace, Boot: o.Boot,
+	})
+	jobs.Register(copying.Name, copies)
 	if err := jobs.Start(ctx); err != nil {
 		return fail(err)
 	}
@@ -203,6 +211,7 @@ func Run(ctx context.Context, o Options) error {
 		a.UseDriveDevice(config.AnyDrive) // the simulated one is found in any case
 	}
 	a.UseBlankTapes(blank)
+	a.UseCopies(copies)
 	a.UseLabels(printing.New(st, bus, tapes, current))
 	steps := setup.New(st, bus)
 	a.UseSetup(steps)
@@ -212,7 +221,7 @@ func Run(ctx context.Context, o Options) error {
 		Nightly: scanTime(current), Busy: a.JobWithFiles, Keep: keep,
 	})
 	a.UseScanner(scanner)
-	automatic := archiving.Automatic{Log: log, Bus: bus, Collections: collections, Drives: registry, Jobs: jobs}
+	automatic := archiving.Automatic{Log: log, Bus: bus, Collections: collections, Drives: registry, Jobs: jobs, Also: copies.Add}
 	defer runUntilReturn(ctx, automatic.Run)()
 	checked := make(chan struct{})
 	defer runUntilReturn(ctx, func(ctx context.Context) {

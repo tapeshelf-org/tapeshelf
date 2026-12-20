@@ -23,6 +23,9 @@ type Automatic struct {
 	Collections *collection.Collections
 	Drives      Drives
 	Jobs        *job.Engine
+	// Also adds the jobs of another kind, which depend on the same events. It comes after the
+	// write jobs, so these get the blank tapes first. It may be nil.
+	Also func(context.Context, *job.Engine) error
 
 	// writes is the generation of the tapes of which the queue knows.
 	writes tape.Generation
@@ -108,7 +111,10 @@ func (a *Automatic) look(ctx context.Context, scanned bool) error {
 		}
 		a.Log.InfoContext(ctx, "added a job, because enough waits", "job", j.ID, "collection", n.Collection, "bytes", n.Waiting)
 	}
-	return nil
+	if a.Also == nil {
+		return nil
+	}
+	return a.Also(ctx, a.Jobs)
 }
 
 // follow brings the jobs up to date that have not begun.

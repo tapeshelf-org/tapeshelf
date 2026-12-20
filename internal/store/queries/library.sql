@@ -15,7 +15,7 @@ SELECT * FROM tapes ORDER BY prefix, number;
 SELECT * FROM tapes WHERE volume_uuid IN (sqlc.slice('uuids'));
 
 -- name: ReserveTape :one
-INSERT INTO tapes (prefix, number, digits, volume_id, copy, job_id, replaces) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *;
+INSERT INTO tapes (prefix, number, digits, volume_id, copy, job_id, replaces, kept_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING *;
 
 -- name: BeginTape :exec
 UPDATE tapes SET begun_at = ?, cartridge = ?, generation = ?, barcode = ? WHERE id = ?;
@@ -64,3 +64,15 @@ UPDATE tapes SET erased_at = ? WHERE id = ?;
 -- Nothing changes if nobody has counted them.
 -- name: ReturnBlankTape :execrows
 UPDATE blank_tapes SET count = min(count + 1, CAST(sqlc.arg(most) AS INTEGER));
+
+-- name: ListCopyHolds :many
+SELECT * FROM copy_holds;
+
+-- name: SetCopyHold :exec
+INSERT OR REPLACE INTO copy_holds (volume_id, copy, job, reason) VALUES (?, ?, ?, ?);
+
+-- name: DeleteCopyHold :exec
+DELETE FROM copy_holds WHERE volume_id = ? AND copy = ?;
+
+-- name: DeleteFailedCopyHolds :exec
+DELETE FROM copy_holds WHERE volume_id = ? AND reason = 'failed';

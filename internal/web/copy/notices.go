@@ -27,7 +27,7 @@ func NoticeInto(drive, serial string) string {
 func NoticeTapes(n string) string    { return n + " to insert" }
 func NoticeProblems(n string) string { return n + " waiting for you" }
 func NoticeFinished(n string) string { return n + " finished" }
-func NoticeChecks(n string) string   { return n + " due for a check" }
+func NoticeDueTapes(n string) string { return n + " due for a check or a copy" }
 
 // Problems. The titles of most of them are those of the page Problems.
 const (
@@ -70,6 +70,23 @@ func NoticeChecked(volume, day string) string {
 }
 func NoticeNeverChecked(volume, day string) string {
 	return volume + ". It was formatted on " + day + ", and the whole tape was not read since."
+}
+
+func NoticeCopy(copy, volume string) string { return "Copy " + copy + " of " + volume + " is missing" }
+
+// NoticeCopyNeeds says what a copy waits for, also on the page Jobs.
+func NoticeCopyNeeds(tape, reason, needed, free string) string {
+	switch reason {
+	case "blank_tape":
+		return "The job that copies " + tape + " is added as soon as there is a blank tape that isn't planned for something else."
+	case "no_drive":
+		return "No drive here can read " + tape + " and write its copy. Both happen in the same drive."
+	case "too_large":
+		return tape + " has more on it than a new tape for the drive has room for, and a copy is always on one tape."
+	case "staging":
+		return "The staging folder must take everything that is on " + tape + ". It needs " + needed + " free and has " + free + "."
+	}
+	return ""
 }
 
 // The weekly summary has a line for each of these.

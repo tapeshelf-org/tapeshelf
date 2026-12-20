@@ -187,7 +187,7 @@ Everything in a collection goes on tape. For an Archive or Photos collection, th
   - as much again as the threshold has piled up on top of what waited then.
 - **By hand**, everything goes except what is impossible: a stopped collection, no drive that can write, or items that fit on no tape. "Start now anyway" for a collection that is "Later" also takes it back: what is new in it is written by itself from then on.
 - **The order.** Jobs are added in the order of the plan for the first archive, and then the oldest collection first. Jobs that somebody adds go to the end of the queue. A change of the plan does not move jobs that are in the queue, because each of them has its tape number already; the page Jobs changes their order.
-- **What is not queued yet** has a list of its own on the page Jobs, below the queue. Each collection in it has its reason: how much is missing, "needs a blank tape", "later" and so on. Collections and What changed say the same about a collection. Snapshots have a schedule instead and are not in the list.
+- **What is not queued yet** has a list of its own on the page Jobs, below the queue. Each collection in it has its reason: how much is missing, "needs a blank tape", "later" and so on. Collections and What changed say the same about a collection. Copies that are missing are there too, see "Copying a tape". Snapshots have a schedule instead and are not in the list.
 - **A dry run** (only in the API) says what "Add to queue" would do at this moment: the volume with its tape, size and time, the volumes after it, and what is kept for later or too large. It is the same calculation as that of the job. It also refuses for the same reasons.
 
 **What is larger than a tape**
@@ -205,10 +205,35 @@ Everything in a collection goes on tape. For an Archive or Photos collection, th
 ### Copies, places, trips
 
 - Each collection keeps 1 or 2 copies. The pages offer no more; 3 are possible only through the API, and then the pages show them. Copy 2 lives at another place (e.g. "Family house").
-- Full volumes are copied tape to tape; an open volume is copied when it closes. Snapshot collections keep their second copy as a separate chain written from the NAS. This follows from the kind, so there is no setting for it.
+- Full volumes are copied tape to tape; an open volume is copied when it closes. "Copying a tape" has the rules. Snapshot collections keep their second copy as a separate chain written from the NAS. This follows from the kind, so there is no setting for it.
 - Places are names only, no addresses. Trips move tapes between places: plan, "Mark as packed", "Confirm arrival" (also by scanning the QR on the case). See "Where a tape is and where it belongs" and "Trips".
 - Copy numbering: original + 100 (T106 is copy 2 of T006, T206 copy 3) or "next free" — set in Settings › Catalog. "Tape numbers" has the exact rule.
 - Overview and Places & trips show how much data has every copy in one place. See "Data with every copy in one place".
+
+### Copying a tape
+
+- **A copy has every file of the original that counts**, with the same name, the same content and the same time. It says on the tape and on both labels which copy it is, and has its own description in `/_tapeshelf/`. Each of its files counts as soon as it was read back, and the tape counts as a copy when all of them have.
+- **The job reads the original, asks for the other tape, writes it and reads it back.** In between, the files are in `/staging`. The same drive does both, so it has to read the one tape and write the other.
+- **The original is only read.** Reading it is a check at the same time: each file is compared with the catalog, what is wrong with the tape has the same consequences, and if nothing is wrong, its next check is a full interval away.
+- **If a file on the original cannot be read, there is no copy**, also if the NAS or another tape has that file, because a copy without it would pass for a whole one. The job reads to the end, says how many files are missing, and fails before it needs a blank tape. The original is suspect, and the problem lists the files. No copy is made of a suspect tape until a check has read everything on it.
+- **`/staging` must take the whole tape at once.** The job needs as much room as the tape has data, and about 10 % more but at most 100 GB, so that write jobs keep theirs. For a full LTO-5 tape that is about 1.5 TB. With less room, the job is refused and the message has both numbers. tapeshelf does not copy a tape in several rounds: each round would need two more changes of tapes, and a person for them. The room is looked at again when the job begins; if it is gone by then, the job stops and asks.
+- **`/staging` is emptied** when the job ends, however it ends. A job that is paused, waits for its blank tape or was interrupted keeps its files there, because it goes on with them. If some of them are lost after a power cut, the job asks for the original again, twice at most.
+- **The copy can be on another generation of tape.** If what the original holds does not fit on a new tape for the drive, the job is refused at once. A blank tape that is too small, such as an older one, is ejected and nothing is written to it.
+- If the new tape turns out to be bad, it does not count any more, and the job asks for the next blank one. It does not need the original again for that.
+- **If the tape of the copy does not come back** while the job waits for it, mark it as lost or damaged on its page: the job goes on with the next blank tape. It does the same if another drive has the jobs by then that cannot write the tape it has begun. That tape is retired, because nobody ever completes it.
+- Once everything is in `/staging`, the job needs the original no more, also if it is lost meanwhile or the new drive cannot read it. Before that, the job fails and says why. It also fails if the tapes of the new drive are too small.
+- A copy that was cancelled or has failed stays unfinished and never counts. The next job for the same copy goes on with that tape.
+
+**Copies that are made by themselves**
+
+- When a volume closes and its collection keeps more copies than there are, one job is added for each copy that is missing, the lower number first. The same goes for a copy that was lost, and for full volumes of a collection that keeps more copies from now on.
+- If the first copy itself is lost, that is a rebuild and no copy.
+- What has no job is under "Not queued yet" on the page Jobs, with its reason: no blank tape that is not planned, no drive that can do it, no room in `/staging`, a tape that is too large, or an original that is suspect.
+- What waits to be written gets the blank tapes before the copies do.
+- As for collections, a job that was cancelled or has failed does not come back by itself. "Add to queue" starts it again, and so does a change of the collection. After a job that has failed, a check of the original that finds nothing wrong does it too.
+- Nothing is copied by itself for a stopped collection, or before the setup has ended.
+
+**One more copy by hand.** "Copy just this tape" makes the first copy that is missing, or one more than the collection keeps, up to 3. It also works for a stopped collection. It can have a place of its own; without one it belongs where the collection keeps that copy.
 
 ### Where a tape is and where it belongs
 
@@ -219,7 +244,7 @@ Everything in a collection goes on tape. For an Archive or Photos collection, th
   1. Where the drive is, if an unfinished job needs it. A job with a date in the future does not count.
   2. Where the drive is, if something on it is missing or was not read back yet, or if it is there and still gets files.
   3. Where the drive is, if its check is due within 30 days, or within a quarter of the interval if tapes are checked more often than every 4 months. So it can come back with a trip that somebody makes anyway.
-  4. The place that the collection has for this copy, for copies 2 and 3.
+  4. The place that somebody has chosen for this one copy, or else the one that the collection has for it, for copies 2 and 3.
   5. Otherwise, where it is. That is so for a full first copy, and for a copy that has no place in the settings. Nobody is told to move them.
 - The collection can have a place for copy 2 and for copy 3 before it keeps that many copies. Two copies may have the same place.
 - A tape in place of a lost one belongs where the lost one did, as soon as it is complete.
@@ -694,7 +719,7 @@ tapeshelf knows the names of files, but not what they are. A collection of the k
 - **A tape needs changing:** one message for every tape that a job asks for, and another one when somebody has inserted a wrong tape. A job that was skipped asks for nothing. The text names the tape, or the generation of the blank one, with the number that it gets and the job.
 - **A problem** is everything on the page Problems. A job that waits for its drive or for a cleaning cartridge counts after five minutes. Two more are only in the messages: a job that has failed, which is told once and not repeated, because nothing about it can be decided, and a catalog without a new backup for two days while the tries fail. In the morning, all open problems are in one message. One that was told less than an hour before waits for the next morning.
 - **A job finished** is told when it ran longer than the limit of the rule, from its start to its end, with the time that it waited for tapes. Nothing is said about a cancelled job, as somebody was there, or about one that ended more than a day ago.
-- **A check is due:** at most one message a day, with all tapes that have become due since the last one. Each tape is told once; the weekly summary names it until it is checked. Copies that are missing follow when tapeshelf can make copies.
+- **A check is due:** at most one message a day, with all tapes that have become due since the last one. Each tape is told once; the weekly summary names it until it is checked. **A missing copy** is told once for each reason that only you can change: no blank tape, no drive for it, no room in `/staging`, or a tape that is too large.
 - **The weekly summary** comes on Monday morning: what was written and on which tapes, what waits, the collections whose new items wait for a choice, the blank tapes and how many to buy, the tapes that are due for a check, and how many problems are open. An instance that was off on Monday sends it as soon as it runs, and only the last one. Two settings belong to it: `notify.weekly_summary` switches it on or off, and the ticks of its rule say where it goes. It needs both.
 - **The extra services** in `TAPESHELF_NOTIFY_URLS` have no column of their own. They get every event that has at least one tick.
 - **Nothing is told twice.** What was sent is in the catalog, so a restart changes nothing. Several messages of one kind at the same moment are one message, so an instance that was off for a week sends a few and not a hundred. Nothing is said about the time before the end of the setup.

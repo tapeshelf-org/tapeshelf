@@ -190,7 +190,7 @@ func (k *Kind) Look(ctx context.Context, r job.Record, drive tape.DriveInfo, sta
 	if r.Wait.Reason != job.ReasonTape {
 		return job.NotYet, nil
 	}
-	var c checkpoint
+	var c State
 	if err := r.Load(&c); err != nil {
 		return job.NotYet, err
 	}
@@ -202,10 +202,15 @@ func (k *Kind) Look(ctx context.Context, r job.Record, drive tape.DriveInfo, sta
 	if status.Tape == nil {
 		return job.NotYet, nil
 	}
-	if c.is(status.Tape) && (!c.Locked || status.Tape.WriteProtected) {
-		return job.Right, nil
+	return c.Look(status.Tape), nil
+}
+
+// Look says whether a tape in a drive is the one that the job waits for.
+func (c *State) Look(t *tape.Tape) job.Sight {
+	if c.is(t) && (!c.Locked || t.WriteProtected) {
+		return job.Right
 	}
-	return job.Wrong, nil // Step ejects it and says why
+	return job.Wrong // the step ejects it and says why
 }
 
 // Resume implements job.Kind. The checkpoint is always right.
@@ -214,8 +219,9 @@ func (k *Kind) Resume(context.Context, *job.Run) (job.Outcome, error) { return j
 // Cleanup implements job.Kind. There is nothing outside the catalog.
 func (k *Kind) Cleanup(context.Context, job.Record) error { return nil }
 
-// checkpoint says how far the job is.
-type checkpoint struct {
+// State says how far the reading of a tape is. It is the checkpoint of the job, or a part of that of
+// another kind of job; see Take.
+type State struct {
 	// These say which tape it is.
 	Tape            string
 	Row             int64
@@ -245,7 +251,7 @@ type checkpoint struct {
 // is says whether a tape in a drive is the one of the job. Reading does no harm, and every file
 // is compared, but a wrong tape would make all files unreadable. So the volume must be the right
 // one, or the cartridge if the drive cannot say which volume is on it.
-func (c *checkpoint) is(t *tape.Tape) bool {
+func (c *State) is(t *tape.Tape) bool {
 	if t.Volume.UUID != "" {
 		return t.Volume.UUID == c.UUID
 	}
@@ -254,26 +260,31 @@ func (c *checkpoint) is(t *tape.Tape) bool {
 
 // Step implements job.Kind.
 func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
-	w := &work{Kind: k, run: run, drive: run.Drive()}
+	w := &work{Kind: k, run: run, drive: run.Drive(), c: &State{}}
 	var raw json.RawMessage
-	if err := errors.Join(run.Load(&w.c), run.Params(&raw)); err != nil {
+	if err := errors.Join(run.Load(w.c), run.Params(&raw)); err != nil {
 		return job.Outcome{}, err
 	}
 	r, err := read(raw)
 	if err != nil {
 		return job.Outcome{}, err
 	}
-	out, err := w.check(ctx, r.Tape)
+	out, done, err := w.check(ctx, r.Tape)
+	if done {
+		run.Detail(w.c.Result)
+		out = job.End()
+	}
 	return w.explain(ctx, out, err)
 }
 
-// work is one call of Step.
+// work is one call of Step or of Take.
 type work struct {
 	*Kind
 	run   *job.Run
 	drive tape.Drive
-	c     checkpoint
+	c     *State
 	found []finding // not stored yet
+	taker Taker     // nil for a check
 }
 
 // finding is what came of one file on the tape that can be read no more, or again.
@@ -292,12 +303,20 @@ type stopError struct{ message string }
 
 func (e stopError) Error() string { return e.message }
 
+// store stores the checkpoint, and what also does in the same transaction.
+func (w *work) store(also func(context.Context, *gen.Queries) error) error {
+	if w.taker != nil {
+		return w.taker.Save(also)
+	}
+	return w.run.Save(w.c, also)
+}
+
 // save stores the checkpoint with what was found since the last time.
 func (w *work) save() error {
 	found := w.found
 	w.found = nil
 	var tx *library.Tx
-	err := w.run.Save(&w.c, func(ctx context.Context, q *gen.Queries) (err error) {
+	err := w.store(func(ctx context.Context, q *gen.Queries) (err error) {
 		// A damaged tape can need this, also if the job does not come to its end.
 		if w.c.After.ID != 0 {
 			if err := catalog.In(ctx, q).ReadUpTo(w.c.Row, w.c.After, w.c.Began); err != nil {

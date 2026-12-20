@@ -693,7 +693,7 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 | GET, PUT `/inventory/blank-tapes` | blank tapes on the shelf, as somebody has counted them; 0 before that | `{count}` → `{count}` | R / M | TapesSimple · − +; SetupPlan · Blank tapes you have; Jobs · Change the count |
 | POST `/tapes/{id}/check` | read-back check | → Job | Q | Check now; Jobs, Overview · Add to queue |
 | GET `/tapes/{id}/unreadable?lost=true&cursor=` | what the last check could not read, and where else it is | page of `UnreadableFile` | R | Problems · Show the files |
-| POST `/tapes/{id}/copy` | one extra copy | `{place}` → Job | Q | Copy just this tape |
+| POST `/tapes/{id}/copy` | the next copy that is missing, or one more | `{copy?: 2\|3, place?}` → Job, or `CopyPlan` with `?dry_run=true` | Q | Copy just this tape; Jobs · Add to queue |
 | GET `/tapes/{id}/recovery-plan` | where each file still exists | → `RecoveryPlan` | R | TapeLost, Rebuild |
 | POST `/tapes/{id}/lost` | mark lost, damaged or destroyed; `conflict` while a job that needs it is in the queue or at work | `{reason?: lost\|damaged\|destroyed}` → `Tape` | M | Mark lost and rebuild, Only mark as lost |
 | POST `/tapes/{id}/found` | undo "lost" | none → `Tape` | M | TapeLost · I found T005 |
@@ -707,6 +707,22 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 - **`recovery-plan`** works for every tape, also for one that counts: then it says what would be lost with it. Each file on the tape is in exactly one of `on_nas`, `on_tapes` and `nowhere`. It looks at every file, so ask for it once and not in a loop. `on_nas` is as of the last scan, which compares most files only by size and date; whoever copies a file compares it with its sha256 again.
 - **`damage`** in it says what a tape still has that is damaged or has failed its check: `{"read_at": "2026-12-15T18:02:11Z", "percent": 71, "readable": {"files": 10763, "bytes": …}, "unreadable": …, "not_read": …, "on_nas": …, "on_tapes": …, "only_here": …, "nowhere": …, "other_tapes": […]}`. It comes from the last check, also from one that was cancelled, and never needs the tape again. `read_at` is when that check began, and `percent` how far along the tape its first unreadable file is. Each file on the tape is in one of `readable`, `unreadable` and `not_read`. Each one of the last two is also in one of `on_nas`, `on_tapes`, `only_here` (not read, and nothing else has it) and `nowhere` (unreadable, and nothing else has it). It is `null` for every other tape, and if nobody has read the tape since something happened to it; `check` does that then.
 - **`check`** adds a job that reads the whole tape; "Jobs and the queue" says how it works. It is refused with `conflict` for a tape without anything on it, for one that is lost, destroyed, replaced or retired, if no drive can read it, and while there is another check of it. A tape in another place is not refused: the job waits for it.
+- **`copy`** adds a job that copies a full tape to a blank one. `docs/product.md`, "Copying a tape", says what it does and when it is refused with `conflict`: `details` has `needed_bytes` and `free_bytes` if the staging folder has not enough room, and `job` if one makes this copy already. tapeshelf adds the jobs for the copies that a collection keeps by itself. With `?dry_run=true`, nothing is stored, and the answer is a `CopyPlan`:
+
+  ```go
+  type CopyPlan struct {
+      Title, Tape string   // "Copy 2 of PS5 Vol. 1", "T001"
+      Copy int
+      Wanted bool          // the collection keeps that many copies
+      NewTape string       // the number that the copy gets
+      Continues bool       // it goes on with a tape that an earlier job has begun
+      Place string         // where the copy belongs, or ""
+      Files, Bytes int64
+      Staging struct { NeededBytes, FreeBytes int64 }
+      ReadSeconds, WriteSeconds, VerifySeconds int64
+      BlankTapes *int      // null if nobody has counted them
+  }
+  ```
 - **`unreadable`** has the files that the last check could not read, in the order in which they were written. Each one says whether the NAS has the same content now, and which other tapes that count have it: their number, their place, when the file was read back there, and whether that tape is `suspect` itself. A file that is larger than a tape has one entry for each part; then `tapes` has all that are needed for that part. With `lost=true`, the list has only files that are nowhere else. A check that can read a file again takes it off the list.
 - **`lost`** only records what happened, and never queues a job. "Mark lost and rebuild" records it and opens the plan, from which `/tapes/{id}/rebuild` starts the job. It is refused while a job needs the tape. "Damaged" is undone by a check without errors, not by `found`.
 - **`written_at`** is the last time, and `null` while the tape has no files. `last_check_at` is `null` until the whole tape was read back once more after it was written. `next_check_at` is `null` for a tape that does not count any more.
@@ -883,9 +899,10 @@ What is not queued (`GET /jobs/not-queued`):
 
 ```go
 type NotQueued struct {
-    Kind, Collection string // the kind of the job that is missing: "write" or "check"
-    Tape string   // for a check
-    Reason string // soon|stopped|later|too_little|cancelled|failed|nothing_written|unreachable|first_tape|scan|blank_tape|no_drive|too_large, and for a check check_due|suspect
+    Kind, Collection string // the kind of the job that is missing: "write", "copy" or "check"
+    Tape string   // for a copy or a check; for a copy, the original
+    Copy *int     // for a copy, its number
+    Reason string // soon|stopped|later|too_little|cancelled|failed|nothing_written|unreachable|first_tape|scan|blank_tape|no_drive|too_large, for a copy also staging|suspect, and for a check check_due|suspect
     WaitingBytes, MissingBytes int64 // MissingBytes is how much more has to wait for too_little, cancelled, failed, nothing_written and unreachable
     Later ItemAmount
     Job *int64    // the one that has ended, if that is the reason
@@ -893,7 +910,8 @@ type NotQueued struct {
 }
 ```
 
-- It has every collection with something that no tape has, unless a write job of it is not done. "When something starts by itself" in `docs/product.md` explains the reasons. `soon` means that the job is there in a moment. Copies will have a `kind` of their own.
+- It has every collection with something that no tape has, unless a write job of it is not done. "When something starts by itself" in `docs/product.md` explains the reasons. `soon` means that the job is there in a moment.
+- Then come the copies that are missing. `WaitingBytes` is what is on the original, and `can_force` means that `POST /tapes/{tape}/copy` with `copy` adds the job now.
 - After them come the tapes to check that have no job for that, the suspect ones first: `POST /tapes/{tape}/check` adds it. tapeshelf never does that by itself. The numbers of bytes are 0, and `can_force` is false.
 - The order is that in which jobs are added. Load it again after `scan.done`, `collection.updated`, `job.updated`, `queue.changed`, `tape.updated`, `drive.updated` and `blank_tapes.changed`.
 

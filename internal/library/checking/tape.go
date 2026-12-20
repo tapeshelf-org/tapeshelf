@@ -17,54 +17,54 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
 
-// check reads what is left of the tape and stores the result.
-func (w *work) check(ctx context.Context, number string) (job.Outcome, error) {
-	if !w.c.Ended {
-		t, err := w.Library.Tape(ctx, number)
+// check reads what is left of the tape and stores the result. done is false if the job has to wait.
+func (w *work) check(ctx context.Context, number string) (out job.Outcome, done bool, err error) {
+	if w.c.Ended {
+		return out, true, nil
+	}
+	t, err := w.Library.Tape(ctx, number)
+	if err != nil {
+		return out, false, err
+	}
+	if err := Check(t, nil); err != nil {
+		return out, false, err // it was retired meanwhile, for example
+	}
+	again := false
+	if w.c.After.ID != 0 {
+		holds, err := w.Catalog.WasRead(ctx, w.c.Row)
 		if err != nil {
-			return job.Outcome{}, err
+			return out, false, storeError{err}
 		}
-		if err := Check(t, nil); err != nil {
-			return job.Outcome{}, err // it was retired meanwhile, for example
-		}
-		again := false
-		if w.c.After.ID != 0 {
-			holds, err := w.Catalog.WasRead(ctx, w.c.Row)
-			if err != nil {
-				return job.Outcome{}, storeError{err}
-			}
-			again = !holds
-		}
-		if again {
-			// Another job had trouble with the tape while this one was paused. What was good
-			// before says nothing now.
-			if err := w.log("Something went wrong with %s since the check has begun, so it is read from the beginning again.", t.ID); err != nil {
-				return job.Outcome{}, err
-			}
-		}
-		if w.c.Tape == "" || again {
-			sum, err := w.Catalog.SumToCheck(ctx, t.Row)
-			if err != nil {
-				return job.Outcome{}, storeError{err}
-			}
-			w.c = checkpoint{Tape: t.ID, Row: t.Row, UUID: t.UUID, Cartridge: t.Cartridge, Collection: t.Collection, Began: time.Now(), Total: job.Amount{Bytes: sum.Bytes, Files: sum.Files}}
-			if err := w.save(); err != nil { // Look needs it
-				return job.Outcome{}, err
-			}
-		}
-		w.run.Progress(w.c.Done, w.c.Total)
-		if !w.c.Read {
-			out, done, err := w.read(ctx, t)
-			if !done || err != nil {
-				return out, err
-			}
-		}
-		if err := w.end(ctx); err != nil {
-			return job.Outcome{}, err
+		again = !holds
+	}
+	if again {
+		// Another job had trouble with the tape while this one was paused. What was good
+		// before says nothing now. A Taker gets every file a second time.
+		if err := w.log("Something went wrong with %s since the check has begun, so it is read from the beginning again.", t.ID); err != nil {
+			return out, false, err
 		}
 	}
-	w.run.Detail(w.c.Result)
-	return job.End(), nil
+	if w.c.Tape == "" || again {
+		sum, err := w.Catalog.SumToCheck(ctx, t.Row)
+		if err != nil {
+			return out, false, storeError{err}
+		}
+		*w.c = State{Tape: t.ID, Row: t.Row, UUID: t.UUID, Cartridge: t.Cartridge, Collection: t.Collection, Began: time.Now(), Total: job.Amount{Bytes: sum.Bytes, Files: sum.Files}}
+		if err := w.save(); err != nil { // Look needs it
+			return out, false, err
+		}
+	}
+	w.run.Progress(w.c.Done, w.c.Total)
+	if !w.c.Read {
+		out, done, err := w.read(ctx, t)
+		if !done || err != nil {
+			return out, false, err
+		}
+	}
+	if err := w.end(ctx); err != nil {
+		return out, false, err
+	}
+	return out, true, nil
 }
 
 // read mounts the tape and reads what is left of it. done is false if the job has to wait.
@@ -99,7 +99,7 @@ func (w *work) read(ctx context.Context, t library.Tape) (out job.Outcome, done 
 		if err := w.save(); err != nil {
 			return out, false, err
 		}
-		if err := w.log("%s was in the drive when the power or tapeshelf went, so it needs a repair, which writes to it. A check only reads, so it asks for the tape with its write-protect tab closed.", t.ID); err != nil {
+		if err := w.log("%s was in the drive when the power or tapeshelf went, so it needs a repair, which writes to it. This job only reads it, so it asks for the tape with its write-protect tab closed.", t.ID); err != nil {
 			return out, false, err
 		}
 		return w.wait(ctx, w.locked(), nil), false, w.drive.Eject()

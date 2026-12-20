@@ -2,7 +2,6 @@ package archiving
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path"
 	"path/filepath"
@@ -11,9 +10,9 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/worktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pack"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
@@ -21,23 +20,11 @@ import (
 // This file is about what an interruption leaves: a tape that nobody has unmounted, and files
 // on it that the catalog does not know.
 
-// session is the last time that the job has mounted its tape to write on it. It is stored
-// before that happens, so the next process knows that the tape can need a repair.
-type session struct {
-	Step string
-	// Boot is Config.Boot of that time.
-	Boot string
-	// Synced is until when everything that was written is on the tape, and Alive is when the
-	// job was seen at work for the last time, to the minute.
-	Synced, Alive time.Time
-}
-
 // begins notes that the tape is going to be mounted for writing.
 func (w *work) begins() error {
-	// An interrupted job can have left the tape to another one, so nobody knows before the mount.
-	w.run.Detail("Mounting " + w.c.Tape + ". If it was not unmounted the last time, its end is checked first. On a full tape that can take long.")
+	w.run.Detail(w.c.Beginning())
 	now := time.Now()
-	w.c.Session = &session{Step: w.run.Step(), Boot: w.Boot, Synced: now, Alive: now}
+	w.c.Session = &worktape.Session{Step: w.run.Step(), Boot: w.Boot, Synced: now, Alive: now}
 	return w.save(nil)
 }
 
@@ -66,51 +53,15 @@ func (k *Kind) Resume(ctx context.Context, run *job.Run) (job.Outcome, error) {
 	if why, err := k.unusable(ctx, &w.c, w.drive.Info()); why != "" || err != nil {
 		return w.explain(ctx, job.Continue(), err)
 	}
-	ask, err := w.powerWasGone(ctx)
-	if err != nil || !ask {
+	gone, answered, err := w.onTape().PowerWasGone(ctx, w.c.Session, w.Boot)
+	if answered {
+		err = w.log("The end of %s is checked after the power cut.", w.c.Tape)
+	}
+	if err != nil || !gone {
 		return w.explain(ctx, job.Continue(), err)
 	}
-	p := problem.New{
-		Kind: problem.PowerCut, Tape: w.c.Tape, Drive: w.drive.Info().Serial,
-		Facts: problem.PowerCutFacts{StoppedAt: w.c.Session.Alive, SafeUntil: w.c.Session.Synced},
-		Message: "The power was gone while tapeshelf wrote on " + w.c.Tape + ". Everything up to the last index on the tape is safe. " +
-			"To go on, tapeshelf checks the end of the tape and writes only what is missing.",
-	}
+	p := w.onTape().PowerCut(w.c.Session)
 	return job.Stop(p.Message, 0).Opening(p), nil
-}
-
-// powerWasGone says whether a power cut has ended the job while its tape was mounted for
-// writing, and nobody has answered that yet. A restart of tapeshelf or of its container is
-// none, whatever it leaves on the tape, and neither is a drive that was gone for a while.
-func (w *work) powerWasGone(ctx context.Context) (bool, error) {
-	s := w.c.Session
-	if s == nil || s.Step != w.run.Step() || w.c.UUID == "" {
-		return false, nil // the tape was not mounted, or nothing was on it yet
-	}
-	if s.Boot == w.Boot {
-		return false, nil
-	}
-	if a := w.run.Wait; a == nil || a.Reason != job.ReasonDrive {
-		// The user has answered, or has resumed the job after "Later".
-		return false, w.log("The end of %s is checked after the power cut.", w.c.Tape)
-	}
-	in, err := tape.Inside(ctx, w.drive)
-	if err != nil {
-		return false, err
-	}
-	if in == nil || in.WriteProtected || w.c.foreign(in) != "" {
-		return true, nil // nobody can look at the end of the tape
-	}
-	w.run.Detail("Looking whether " + w.c.Tape + " was unmounted.")
-	v, err := w.drive.Mount(ctx, tape.ReadOnly)
-	if errors.Is(err, tape.ErrNeedsRepair) {
-		return true, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	// It was, so the power has failed right before or after it, or the computer was shut down.
-	return false, v.Unmount()
 }
 
 // announced is a file that the next sync puts on the tape.

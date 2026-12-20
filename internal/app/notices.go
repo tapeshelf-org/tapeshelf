@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
@@ -58,7 +59,7 @@ func (a *App) Notices() []notices.Event {
 		},
 		{
 			Name: config.EventCheckOrCopyDue, OnceADay: true, Find: a.dueNotices,
-			Several: several(copy.NoticeChecks, "tape is", "tapes are"), Page: routes.Tapes(),
+			Several: several(copy.NoticeDueTapes, "tape is", "tapes are"), Page: routes.Tapes(),
 		},
 		{
 			Name: config.EventWeeklySummary, Priority: notify.Low, Find: a.weeklyNotices,
@@ -324,10 +325,9 @@ func list(names []string) string {
 	return strings.Join(names, "")
 }
 
-// dueNotices returns the tapes that have to be read back and have no job for that.
-//
-// Copies that are missing come here too, as soon as the user can do something about them:
-// tapeshelf-c5o.1 makes the jobs, and adds those that it cannot queue by itself.
+// dueNotices returns the tapes that have to be read back and have no job for that, and the copies
+// that are missing because of something that the user can change. Whoever has cancelled a job knows
+// it, and one that has failed was told already.
 func (a *App) dueNotices(ctx context.Context, m notices.Moment) (all []notices.Notice, err error) {
 	due, err := a.ChecksDue(ctx)
 	if err != nil {
@@ -346,6 +346,19 @@ func (a *App) dueNotices(ctx context.Context, m notices.Moment) (all []notices.N
 			n.Message = notices.Text(copy.NoticeCheck(t.ID), copy.NoticeSuspect)
 		}
 		all = append(all, n)
+	}
+	copies, err := a.CopiesNotQueued(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range copies {
+		switch c.Reason {
+		case collection.NotBlank, collection.NotDrivable, collection.NotTapeSized, copying.NotStaged:
+			all = append(all, notices.Notice{
+				Key: fmt.Sprintf("copy/%s/%d/%d/%s", c.Collection, c.From.Volume, c.Copy, c.Reason), Page: routes.Jobs(),
+				Message: notices.Text(copy.NoticeCopy(format.Count(c.Copy), c.From.Name), copy.NoticeCopyNeeds(c.From.ID, string(c.Reason), format.Bytes(c.Plan.Needed), format.Bytes(c.Plan.Free))),
+			})
+		}
 	}
 	return all, nil
 }

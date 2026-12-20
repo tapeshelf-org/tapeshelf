@@ -18,6 +18,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
@@ -81,6 +82,10 @@ func (a *recorder) SnoozeJob(_ context.Context, id int64, delay time.Duration) (
 }
 func (a *recorder) CheckTape(_ context.Context, id string) (*job.Job, error) {
 	a.did = append(a.did, "check "+id)
+	return &job.Job{ID: 70}, a.err
+}
+func (a *recorder) CopyTape(_ context.Context, r copying.Request) (*job.Job, error) {
+	a.did = append(a.did, fmt.Sprintf("copy %d of %s for %s", r.Copy, r.Tape, r.Place))
 	return &job.Job{ID: 70}, a.err
 }
 func (a *recorder) EjectDrive(_ context.Context, serial string) error {
@@ -166,6 +171,9 @@ func TestActions(t *testing.T) {
 		{h.Snooze, "POST", "/jobs/{id}/snooze", "/jobs/58/snooze?seconds=soon", "snooze 0s 58", runningCardID},
 		{h.Eject, "POST", "/drives/{id}/eject", "/drives/HU%201/eject", "eject HU 1", drivesID},
 		{h.Check, "POST", "/tapes/{id}/check", "/tapes/T001/check", "check T001", notQueuedID},
+		{h.Copy, "POST", "/tapes/{id}/copy", "/tapes/T001/copy?copy=3", "copy 3 of T001 for ", notQueuedID},
+		{h.Copy, "POST", "/tapes/{id}/copy", "/tapes/T001/copy?place=family-house", "copy 0 of T001 for family-house", notQueuedID},
+		{h.Copy, "POST", "/tapes/{id}/copy", "/tapes/T001/copy?copy=two", "copy -1 of T001 for ", notQueuedID},
 		{h.ConfirmDeleted, "POST", "/scan/confirm-deleted", "/scan/confirm-deleted?path=/storage/a+b&version=v1", "deleted /storage/a b v1", problemsID},
 	} {
 		a.did, a.err = nil, nil

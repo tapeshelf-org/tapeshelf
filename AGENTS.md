@@ -211,8 +211,10 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/collection/restoring` | the job kind `restore`, which brings files back from the tapes. Its package comment has from which tape a file is read, and what an interruption leaves. See "Restore files" |
 | `internal/collection/describing` | asks the exporters of collections, for a write job or on request, and has the answers stored. Whatever an exporter does, the last good answer stays. Afterwards it has small pictures made. See "Summaries" |
 | `internal/collection/archiving` | the job kind `write`, which puts what waits on one tape after the other, and `Automatic`, which adds such jobs. Its package comment has what is true on the tape and in the catalog at every moment |
+| `internal/collection/copying` | the job kind `copy`, which makes another copy of a full tape through the staging folder, and which copies are missing. Its package comment has the way of the files and what is true after an interruption. See "Copy tapes" |
 | `internal/plan` | which items go on which volume, when a volume starts and when it is closed, and how much fits on a tape; pure functions. Its package comment has the rules. See "Planning volumes" |
 | `internal/library/checking` | the job kind `check`, which reads a whole tape and compares it with the catalog. Its package comment has what is compared and what is stored. See "Check tapes" |
+| `internal/library/worktape` | what every job that writes checks about its tape: is it blank, or its own, or somebody else's |
 | `internal/library` | the tapes: numbers and barcodes, states, the volumes of a collection and their copies; places, trips, and what has every copy in one place. See "Tape registry" and "Places and trips" |
 | `internal/preview` | previews and details of the photos and videos in Photos collections, through `exiftool`, `vipsthumbnail` and `ffmpeg`; `previewtest/` makes small photos for tests, and programs that misbehave. `entries.go` makes and keeps the pictures of the entries of summaries. See "Previews" and "Summaries" |
 | `internal/preview/loading` | the job kind `load_previews`, which brings previews back from a tape. Its package comment says what it reads, and what a damaged file costs |
@@ -879,6 +881,17 @@ err = folder.Check(ctx)
 - **`library.Tx.CheckFailed` and `CheckPassed` are the results for the tape.** The first one is called at the first file that cannot be read, so a cancelled check leaves the tape suspect. The last transaction of the job opens or closes the problem.
 - **`App.ChecksDue` has the tapes to check**, for Overview, the page Jobs and the API.
 - **The drive of the tests fails at anything but a read-only mount.**
+
+### Copy tapes
+
+`internal/collection/copying` is the job. `docs/product.md`, "Copying a tape", has the rules.
+
+- **Reading the original is `checking.Take`**, with a taker that also keeps the files. So a copy and a check cannot come to different results about a tape.
+- **`Kind.NotQueued` is the only place that says which copies are missing and why.** `archiving.Automatic` adds them after the write jobs, through its field `Also`, with `job.Spec.Still`.
+- **A tape can become useless while the job rests**, because somebody marks it or another drive has the jobs. `leave.go` decides that, for `Look`, `Resume` and each step.
+- **A copy counts only when the tape is complete.** `library.HoldCopy` and the table `copy_holds` keep what a job leaves behind. Before the end, the sizes and hashes of both tapes are compared once more in the catalog (`Tx.SumToCheck`).
+- **The staging folder** has one folder for each job, which `Kind.Cleanup` deletes. What belongs to no job is deleted once after a start, before the first copies are added. `Plan.Needed` has the only formula for its room.
+- **The drive of the tests fails at a mount of the original that is not read-only**, and `TestPowerCutAnywhere` cuts the power at every operation of the drive. Change its number of operations when the job does more.
 
 ### The first archive
 

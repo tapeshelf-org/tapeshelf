@@ -145,7 +145,11 @@ func (r *reading) files(ctx context.Context, files []catalog.ToCheck) error {
 	if err := others(); err != nil {
 		return err
 	}
-	_, err := r.pipeline(r.drive.Info().Serial).Verify(ctx, r.v, func(yield func(pipeline.Expected) bool) {
+	var to func(pipeline.Expected) (io.Writer, error) // nil means that nobody wants the content
+	if r.taker != nil {
+		to = func(pipeline.Expected) (io.Writer, error) { return r.taker.To(entries[next].at) }
+	}
+	_, err := r.pipeline(r.drive.Info().Serial).Read(ctx, r.v, func(yield func(pipeline.Expected) bool) {
 		for _, e := range entries {
 			if !readable(e) {
 				continue
@@ -158,11 +162,14 @@ func (r *reading) files(ctx context.Context, files []catalog.ToCheck) error {
 				return
 			}
 		}
-	}, r.options, func(v pipeline.Verified) error {
+	}, r.options, to, func(v pipeline.Verified) error {
 		var unreadable []int64
 		if v.Err != nil {
 			unreadable = []int64{0}
 			r.wrong(v.Err)
+		}
+		if err := r.taken(entries[next], v.Err); err != nil {
+			return err
 		}
 		if err := r.compared(entries[next], 1, unreadable, v.Err); err != nil {
 			return err
@@ -192,6 +199,13 @@ func (r *reading) pack(ctx context.Context, e entry) error {
 	entries := make([]pack.Entry, len(members))
 	for i, m := range members {
 		entries[i] = pack.Entry{Name: m.Path, Offset: m.Offset, Size: m.Size, SHA256: m.SHA256}
+	}
+	if r.taker != nil {
+		if right, err := r.takePack(ctx, e, entries); err != nil {
+			return err
+		} else if right {
+			return r.compared(e, len(members), nil, nil)
+		}
 	}
 	var near []pack.Entry
 	var why error
@@ -225,6 +239,16 @@ func (r *reading) pack(ctx context.Context, e entry) error {
 		}
 		if err != nil {
 			wrong(one, err)
+		}
+	}
+	if r.taker != nil && len(unreadable) == 0 {
+		// Every file in it can be read after all, so the pack may come in one piece now.
+		right, err := r.takePack(ctx, e, entries)
+		if err == nil && !right {
+			err = r.taken(e, errPack)
+		}
+		if err != nil {
+			return err
 		}
 	}
 	return r.compared(e, len(members), unreadable, why)

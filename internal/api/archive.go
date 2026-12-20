@@ -36,11 +36,12 @@ type ArchiveVolume struct {
 	Closes        bool    `json:"closes"`
 }
 
-// NotQueued is something that waits and that no job is going to write, in JSON.
+// NotQueued is something that waits without a job, in JSON.
 type NotQueued struct {
 	Kind         string            `json:"kind"` // of the job that is missing
 	Collection   string            `json:"collection"`
-	Tape         string            `json:"tape"` // to check, or empty
+	Tape         string            `json:"tape"` // to check or to copy, or empty
+	Copy         *int              `json:"copy"` // the number of the missing one
 	Reason       collection.WhyNot `json:"reason"`
 	WaitingBytes int64             `json:"waiting_bytes"`
 	MissingBytes int64             `json:"missing_bytes"`
@@ -127,5 +128,5 @@ func (a *API) listNotQueued(r *http.Request) (*response, error) {
 	if err != nil {
 		return nil, err
 	}
-	return ok(append(each(all.Collections, toNotQueued), each(all.Checks, toDueCheck)...))
+	return ok(append(append(each(all.Collections, toNotQueued), each(all.Copies, toDueCopy)...), each(all.Checks, toDueCheck)...))
 }

@@ -10,13 +10,15 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
 
-// NotQueuedVM is what no tape has and no job is going to write, and the tapes to check.
+// NotQueuedVM is what no tape has and no job is going to write, the copies that are missing, and
+// the tapes to check.
 type NotQueuedVM struct{ Rows []NotQueuedRowVM }
 
 type NotQueuedRowVM struct {
@@ -52,10 +54,52 @@ func newNotQueued(all app.NotQueuedYet, now time.Time) NotQueuedVM {
 		}
 		vm.Rows = append(vm.Rows, row)
 	}
+	for _, c := range all.Copies {
+		vm.Rows = append(vm.Rows, newCopyRow(c))
+	}
 	for _, c := range all.Checks {
 		vm.Rows = append(vm.Rows, newCheckRow(c, now))
 	}
 	return vm
+}
+
+func newCopyRow(c app.CopyDue) NotQueuedRowVM {
+	number := strconv.Itoa(c.Copy)
+	why := whyNoCopy(c)
+	row := NotQueuedRowVM{
+		ID: notQueuedID + "-copy-" + c.From.ID + "-" + number, Title: copy.NotQueuedCopy(number, c.From.Name), Pill: why.Short, Tone: why.Tone,
+		Caption: copy.NotQueuedKeeps(c.Name, format.CountOf(c.Plan.Keeps, "copy", "copies")) + " · " + why.Note,
+	}
+	if c.Plan.To != "" {
+		row.Title = copy.NotQueuedBecomes(row.Title, c.Plan.To)
+	}
+	if c.At != "" {
+		row.Caption += " · " + copy.NotQueuedFor(c.At)
+	}
+	if c.CanQueue() {
+		row.Actions = []ui.Action{{Label: copy.NotQueuedAdd, Of: row.Title, URL: routes.TapeCopy(c.From.ID), Name: "copy", Value: number, Target: "#" + notQueuedID}}
+	}
+	return row
+}
+
+func whyNoCopy(c app.CopyDue) Why {
+	// Most words are those for a collection, and only some sentences are about its files.
+	why := WhyNot(collection.NotQueued{Reason: c.Reason, Waiting: 1, Job: c.Job})
+	switch c.Reason {
+	case collection.NotYet:
+		why.Note = copy.NotQueuedCopySoon
+	case collection.NotStopped:
+		why.Note = copy.NotQueuedCopyStopped
+	case collection.NotDrivable:
+		why.Note = copy.NotQueuedCopyDrive(c.From.ID)
+	case collection.NotTapeSized:
+		why.Note = copy.NotQueuedCopyLarge(c.From.ID)
+	case copying.NotChecked:
+		why = Why{copy.NotQueuedSuspect, copy.NotQueuedCopySuspect(c.From.ID), ui.Bad}
+	case copying.NotStaged:
+		why = Why{copy.NotQueuedStaging, copy.NotQueuedStagingNote(format.Bytes(c.Plan.Needed), format.Bytes(c.Plan.Free)), ui.Bad}
+	}
+	return why
 }
 
 func newCheckRow(c app.CheckDue, now time.Time) NotQueuedRowVM {

@@ -7,6 +7,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
@@ -85,3 +86,6 @@ func (a *App) UnreadableFiles(ctx context.Context, id string, lost bool, page pa
 
 // CheckTape is refused, as every other action.
 func (a *App) CheckTape(context.Context, string) (*job.Job, error) { return nil, Refused() }
+
+// CopyTape is refused, too.
+func (a *App) CopyTape(context.Context, copying.Request) (*job.Job, error) { return nil, Refused() }

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
@@ -37,11 +38,11 @@ type Overview struct {
 	Undecided collection.Unassigned
 	// Notifies means that somebody gets a message when a job needs a tape.
 	Notifies bool
+	// MakesCopies means that there are jobs that make a copy, so the page leads to them.
+	MakesCopies bool
 
 	// The application cannot do the rest yet. Only the sample data has it.
 
-	// MakesCopies means that there are jobs that make a copy, so the page leads to them.
-	MakesCopies bool
 	// Ejects means that the drive ejects a tape when its job is done.
 	Ejects bool
 	// NewDrives are those about which the user has not decided, and has not said "Later".
@@ -154,7 +155,7 @@ func (a *App) Overview(ctx context.Context) (Overview, error) {
 	if err != nil {
 		return Overview{}, err
 	}
-	o := Overview{Collections: len(all), Totals: totalsOf(all)}
+	o := Overview{Collections: len(all), Totals: totalsOf(all), MakesCopies: a.copies != nil}
 	for _, c := range all {
 		if c.State != collection.Active {
 			continue // no tape is planned for it
@@ -356,6 +357,9 @@ func (q tapeQueue) describe(c *TapeChange, j job.Job) {
 				}
 				c.Tape, c.Copy, c.Name = number, v.Copies[i].Number, library.VolumeName(of.LabelName, v.Number)
 				c.Blank = c.Blank || j.StartedAt == nil && v.Copies[i].State == library.CopyQueued
+				if j.Kind == copying.Name && j.StartedAt == nil && number != j.Tapes[0] {
+					c.From = j.Tapes[0] // the job reads it first
+				}
 				for _, t := range q.trips {
 					if t.State != library.TripArrived && !t.Date.IsZero() && slices.ContainsFunc(t.Tapes, func(one library.TripTape) bool { return one.Tape == number && one.ArrivedAt == nil }) {
 						c.Trip = &t.Date
@@ -381,6 +385,9 @@ func (q tapeQueue) all(j job.Job) time.Duration {
 	once := atSpeed(j.Progress.Total.Bytes, q.speed)
 	if len(j.Steps) > 0 && !slices.ContainsFunc(j.Steps, func(s job.Step) bool { return s.Name == job.StepWrite }) {
 		return once
+	}
+	if j.Kind == copying.Name {
+		return 3 * once // it reads the original first
 	}
 	return 2 * once
 }

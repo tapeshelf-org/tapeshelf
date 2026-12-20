@@ -16,7 +16,9 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
@@ -30,6 +32,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/schedule"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
@@ -317,6 +320,35 @@ func TestTellingWhatIsDue(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+
+		// A copy waits for something that only the user can change, and then for nobody.
+		connected, free := &jobtest.Drives{}, int64(0)
+		a.UseCopies(copying.New(copying.Config{Log: log, Store: st, Catalog: catalog.New(st), Library: a.library, Drives: connected, Free: func(string) (int64, error) { return free, nil }}))
+		look("")
+		err = st.WriteTx(t.Context(), func(q *gen.Queries) error {
+			tx := catalog.In(t.Context(), q)
+			all, err := tx.Collections()
+			all[0].Copies = 2
+			return errors.Join(err, tx.Set(all[0]))
+		})
+		setuptest.Done(t, st, bus)
+		if err != nil {
+			t.Fatal(err)
+		}
+		look("copy/ps5/1/2/no_drive | Copy 2 of PS5 Vol. 1 is missing | No drive here can read T001 and write its copy. Both happen in the same drive.")
+		shelf, err := fake.Open(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := shelf.AddDrive(fake.DriveOptions{Serial: "HU1", Generation: 5})
+		if err != nil {
+			t.Fatal(err)
+		}
+		connected.Set(d)
+		look("copy/ps5/1/2/staging | Copy 2 of PS5 Vol. 1 is missing | The staging folder must take everything that is on T001. It needs 1.0 GB free and has 0 B.")
+		free = 1e15
+		look("")
+
 		time.Sleep(time.Until(*tp.NextCheckAt))
 		look(fmt.Sprintf("check/T001/%d | T001 is due for a check | PS5 Vol. 1. It was formatted on %s, and the whole tape was not read since.",
 			tp.NextCheckAt.Unix(), "Jan 1, 2000"))

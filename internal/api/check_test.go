@@ -69,7 +69,7 @@ func TestUnreadableFiles(t *testing.T) {
 		}
 
 		got := w.call("GET", waiting, "").Body.String()
-		if want := `{"kind":"check","collection":"ps5","tape":"T001","reason":"suspect","waiting_bytes":0,"missing_bytes":0,"later":{"items":0,"bytes":0},"job":null,"can_force":false}]`; !strings.HasSuffix(got, want) {
+		if want := `{"kind":"check","collection":"ps5","tape":"T001","copy":null,"reason":"suspect","waiting_bytes":0,"missing_bytes":0,"later":{"items":0,"bytes":0},"job":null,"can_force":false}]`; !strings.HasSuffix(got, want) {
 			t.Errorf("what waits is %s", got)
 		}
 		w.caller = withScope(access.Read)

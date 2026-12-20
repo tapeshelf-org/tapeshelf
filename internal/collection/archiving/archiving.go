@@ -116,6 +116,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/worktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/plan"
@@ -449,7 +450,7 @@ func (k *Kind) Look(ctx context.Context, r job.Record, drive tape.DriveInfo, sta
 	if status.Tape == nil {
 		return job.NotYet, nil
 	}
-	if c.foreign(status.Tape) == "" && !status.Tape.WriteProtected {
+	if c.Foreign(status.Tape) == "" && !status.Tape.WriteProtected {
 		return job.Right, nil
 	}
 	return job.Wrong, nil // Step ejects it and says why
@@ -484,15 +485,8 @@ type checkpoint struct {
 	// Volume is the number of the volume. It is 0 before the plan, and if there is nothing
 	// to write.
 	Volume int
-	// Tape is the number of its tape, such as "T008".
-	Tape string
-	// Cartridge and Barcode are those of the tape. For a new one, they are stored before
-	// the format.
-	Cartridge, Barcode string
-	// UUID is that of the volume. For a new one, it is empty until it is in the registry.
-	UUID string
-	// Row is the tape in the catalog, together with UUID.
-	Row int64
+	// Own is its tape.
+	worktape.Own
 	// Count is how many volumes the job writes, by the last plan.
 	Count int
 	// New means that the job has begun the volume.
@@ -505,7 +499,7 @@ type checkpoint struct {
 	PreviewsUntil time.Time `json:",omitzero"`
 	Previewed     bool      `json:",omitempty"`
 	// Session is the last mount of the tape for writing, or nil.
-	Session *session
+	Session *worktape.Session
 	// Announced is what the sync in hand puts on the tape, until it is recorded.
 	Announced []announced
 
@@ -664,7 +658,7 @@ func (w *work) explain(ctx context.Context, out job.Outcome, err error) (job.Out
 	if errors.Is(err, tape.ErrNoVolume) && !formatting {
 		// If the tape is still there, LTFS cannot read the beginning of it, and it would be wrong
 		// to ask for the tape again and again.
-		if in, gone := tape.Inside(ctx, w.drive); gone == nil && in != nil && w.c.foreign(in) == "" {
+		if in, gone := tape.Inside(ctx, w.drive); gone == nil && in != nil && w.c.Foreign(in) == "" {
 			err = fmt.Errorf("%w: %s", tape.ErrMedia, err)
 		}
 	}
@@ -687,7 +681,7 @@ func (w *work) explain(ctx context.Context, out job.Outcome, err error) (job.Out
 		if formatting {
 			return blanktape.Wait(w.run, "The tape left the drive.", nil, w.becomes()), nil
 		}
-		return w.waitForOwn("The tape left the drive.", nil), nil
+		return w.onTape().Wait("The tape left the drive.", nil), nil
 	case errors.Is(err, tape.ErrMedia) && w.run.Step() == job.StepFormat && w.c.Cartridge != "":
 		if out, err := w.unformatted(ctx, err); err == nil {
 			return out, nil

@@ -49,7 +49,12 @@ func (c *Catalog) ToCheck(ctx context.Context, tape int64, after Recorded, limit
 // SumToCheck returns how much a check of a tape compares: what was read back once. A pack
 // counts with the number of its files, and with all of its bytes.
 func (c *Catalog) SumToCheck(ctx context.Context, tape int64) (Amount, error) {
-	sum, err := c.store.Read().SumToCheck(ctx, tape)
+	return In(ctx, c.store.Read()).SumToCheck(tape)
+}
+
+// SumToCheck is that of Catalog.
+func (t Tx) SumToCheck(tape int64) (Amount, error) {
+	sum, err := t.q.SumToCheck(t.ctx, tape)
 	return Amount{Files: sum.Files, Bytes: sum.Bytes}, err
 }
 

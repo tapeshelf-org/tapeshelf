@@ -1,7 +1,7 @@
 // Package library knows the tapes that tapeshelf has written: their numbers, the
 // volumes on them, which copy each one is, where it is, and what has happened to it.
 // It owns the tables tapes, volumes, printed_labels, places, copy_places, trips,
-// trip_tapes and blank_tapes. What files are on a tape is in the catalog.
+// trip_tapes, blank_tapes and copy_holds. What files are on a tape is in the catalog.
 //
 // # Numbers
 //

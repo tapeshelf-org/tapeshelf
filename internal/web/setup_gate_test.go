@@ -85,6 +85,7 @@ func TestRoutesDuringTheSetup(t *testing.T) {
 var leadBack = map[string]string{
 	"POST /collections/{id}/archive": "nothing is written before the setup ends, and only CompleteSetup begins the first tape",
 	"POST /tapes/{id}/check":         noTapes,
+	"POST /tapes/{id}/copy":          noTapes,
 	"PATCH /trips/{id}":              noTapes,
 	"POST /trips/{id}/pack":          noTapes,
 	"POST /trips/{id}/arrive":        noTapes,

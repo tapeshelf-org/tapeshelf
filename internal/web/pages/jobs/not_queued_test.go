@@ -8,6 +8,8 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
 )
@@ -60,6 +62,40 @@ func TestEveryReason(t *testing.T) {
 	for _, reason := range collection.WhyNots {
 		if why := WhyNot(collection.NotQueued{Reason: reason, Waiting: 1}); why.Note == "" || why.Short == strings.ReplaceAll(string(reason), "_", " ") && why.Tone == ui.Muted && reason != collection.NotLater && reason != collection.NotStopped {
 			t.Errorf("%s: %+v", reason, why)
+		}
+	}
+}
+
+// A copy has the same reasons with words of its own, and two more. The button names the copy.
+func TestNewMissingCopies(t *testing.T) {
+	reasons := map[copying.WhyNot]string{
+		collection.NotYet:       "the volume is full, so its job is about to be added|in a moment|info",
+		collection.NotStopped:   "no copy of it is made by itself until it is active again|stopped|muted",
+		collection.NotCancelled: "job #57 was cancelled, so it doesn't come back by itself|job cancelled|muted",
+		collection.NotFailed:    "job #57 failed, so it isn't tried again by itself|job failed|bad",
+		collection.NotBegun:     "you start the first job yourself; later ones are added by themselves|ready to start|info",
+		collection.NotBlank:     "waits until you have a blank tape that isn't planned|needs a blank tape|bad",
+		collection.NotDrivable:  "no drive here can read T004 and write its copy|needs a drive|bad",
+		collection.NotTapeSized: "T004 has more on it than a new tape has room for|too large|bad",
+		copying.NotChecked:      "waits until a check finds nothing wrong with T004|suspect|bad",
+		copying.NotStaged:       "the staging folder needs 1.50 TB free and has 300 GB|needs room|bad",
+	}
+	if len(reasons) != len(copying.WhyNots) {
+		t.Errorf("there are %d reasons", len(copying.WhyNots))
+	}
+	for _, reason := range copying.WhyNots {
+		c := app.CopyDue{At: "Family house", NotQueued: copying.NotQueued{
+			Collection: "ps4", Name: "PS4", From: library.Tape{ID: "T004", Name: "PS4 Vol. 2", Full: true, Condition: library.OK}, Copy: 2, Reason: reason, Job: 57,
+			Plan: &copying.Plan{From: library.Tape{ID: "T004", Condition: library.OK, Full: true}, To: "T104", Keeps: 2, Needed: 1.5e12, Free: 300e9, HasRoom: reason != copying.NotStaged},
+		}}
+		row := newNotQueued(app.NotQueuedYet{Copies: []app.CopyDue{c}}, golden.Now).Rows[0]
+		note, rest, _ := strings.Cut(reasons[reason], "|")
+		got := strings.Join([]string{row.Title, row.Caption, row.Pill, string(row.Tone)}, "|")
+		if want := "Copy 2 of PS4 Vol. 2 → T104|PS4 keeps 2 copies · " + note + " · for Family house|" + rest; got != want {
+			t.Errorf("%s:\n got %s\nwant %s", reason, got, want)
+		}
+		if c.CanQueue() != (len(row.Actions) == 1) || c.CanQueue() && (row.Actions[0].URL != "/tapes/T004/copy" || row.Actions[0].Name != "copy" || row.Actions[0].Value != "2") {
+			t.Errorf("%s: the buttons are %+v", reason, row.Actions)
 		}
 	}
 }

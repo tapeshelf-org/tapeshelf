@@ -103,7 +103,7 @@ cd /srv/tapeshelf
 | Folder | For |
 | --- | --- |
 | `data` | the catalog. On a local disk of the NAS, best on an SSD |
-| `staging` | room to copy tapes, and for files from slow sources |
+| `staging` | room to copy tapes, and for files from slow sources. To copy a tape, it needs as much free space as the tape has data and about 100 GB more: 1.5 TB for a full LTO-5 tape. It may be a hard disk |
 
 They can be anywhere else. Then use your paths in the next step too. All commands from here on are for the folder `/srv/tapeshelf`.
 
@@ -599,7 +599,7 @@ None of them is needed. Put them under `environment` in `compose.yml`, and run `
 | what exporters have sent besides their texts | the folder `summaries` there, and the small pictures in `previews.db` | press "Update now" in the settings of the collection. What only a tape still has loses its picture |
 | what a drive needs while it is in use | the folder `ltfs` there | nothing |
 | the backups of the catalog | the folder of step 6, 30 files | the next night makes a new one |
-| copies of tapes that are under way | `/srv/tapeshelf/staging` | the copy has to begin again |
+| copies of tapes that are under way | `/srv/tapeshelf/staging` | a copy that is under way reads its tape again |
 | `compose.yml` and `secrets` | `/srv/tapeshelf` | write them again, so keep a copy |
 | your files | where they were. tapeshelf reads them only | |
 

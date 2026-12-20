@@ -2,12 +2,15 @@ package fixture
 
 import (
 	"context"
+	"fmt"
 	"slices"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 )
 
 // NotQueued returns the collections with something that no tape has and no job writes, for
@@ -43,10 +46,27 @@ func (a *App) NotQueued(context.Context) ([]collection.NotQueued, error) {
 	return all, nil
 }
 
-// NotQueuedYet returns that, and the tapes to check.
+// NotQueuedYet returns that, the copies that are missing, and the tapes to check.
 func (a *App) NotQueuedYet(ctx context.Context) (app.NotQueuedYet, error) {
 	all, err := a.NotQueued(ctx)
-	return app.NotQueuedYet{Collections: all, Checks: a.home.checksDue()}, err
+	return app.NotQueuedYet{Collections: all, Copies: a.home.copiesDue(), Checks: a.home.checksDue()}, err
+}
+
+// copiesDue are the missing copies. All of them only need a blank tape.
+func (h *household) copiesDue() (due []app.CopyDue) {
+	for _, missing := range h.missingCopies() {
+		i := slices.IndexFunc(h.tapes, func(t library.Tape) bool { return t.ID == missing.From })
+		from := h.tapes[i]
+		n := copying.NotQueued{
+			Collection: from.Collection, Name: h.collection(from.Collection).Name, From: from, Copy: missing.Copy, Reason: collection.NotYet,
+			Plan: &copying.Plan{From: from, To: fmt.Sprintf("T%d%s", missing.Copy-1, from.ID[2:]), Keeps: h.collection(from.Collection).Copies, HasRoom: true},
+		}
+		if h.blank <= len(h.promised) {
+			n.Reason = collection.NotBlank
+		}
+		due = append(due, app.CopyDue{NotQueued: n})
+	}
+	return due
 }
 
 // The actions.

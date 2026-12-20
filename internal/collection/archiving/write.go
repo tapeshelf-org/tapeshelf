@@ -17,6 +17,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/worktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pack"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
@@ -184,7 +185,7 @@ func (w *work) dropHalves(ctx context.Context, v *mounted, elsewhere map[int64]b
 	halves := map[int64]bool{} // the items that were looked at
 	var ids []int64
 	var names []string
-	var at *places
+	var at *worktape.Places
 	err = w.unverified(ctx, func(u catalog.Unverified, _ []catalog.PackedFile) (err error) {
 		if !elsewhere[u.Item] || u.Part() {
 			return nil
@@ -200,12 +201,12 @@ func (w *work) dropHalves(ctx context.Context, v *mounted, elsewhere map[int64]b
 			return nil
 		}
 		if at == nil {
-			if at, err = placesOf(ctx, v); err != nil {
+			if at, err = worktape.PlacesOf(ctx, v); err != nil {
 				return err
 			}
 		}
 		ids = append(ids, u.ID)
-		if f, ok := at.find(u.Recorded, u.Path); ok {
+		if f, ok := at.Find(u.Recorded, u.Path); ok {
 			names = append(names, f.Path)
 		}
 		return nil
@@ -863,7 +864,7 @@ func (t *writing) remains(ctx context.Context, items []itemOnList) (ids []int64,
 			of[f.ID] = true
 		}
 	}
-	at, err := placesOf(ctx, t.v)
+	at, err := worktape.PlacesOf(ctx, t.v)
 	if err != nil && !errors.Is(err, tape.ErrMedia) {
 		return nil, nil, err
 	}
@@ -873,7 +874,7 @@ func (t *writing) remains(ctx context.Context, items []itemOnList) (ids []int64,
 		}
 		ids = append(ids, u.ID)
 		if at != nil {
-			if f, ok := at.find(u.Recorded, u.Path); ok {
+			if f, ok := at.Find(u.Recorded, u.Path); ok {
 				names = append(names, f.Path)
 			}
 		}

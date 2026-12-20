@@ -29,6 +29,7 @@ func jobScreens(s *site) {
 		s.mux.HandleFunc("POST /drives/{id}/clean", access.Queue, job.Clean)
 
 		s.mux.HandleFunc("POST /tapes/{id}/check", access.Queue, job.Check)
+		s.mux.HandleFunc("POST /tapes/{id}/copy", access.Queue, job.Copy)
 
 		s.mux.HandleFunc("GET /problems", access.Read, job.ProblemsPage)
 		s.mux.HandleFunc("POST /problems/{id}/resolve", access.Queue, job.Resolve)

@@ -8,6 +8,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/worktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/plan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
@@ -182,14 +183,14 @@ func (w *work) closes(ctx context.Context, v *mounted) (bool, error) {
 func (w *work) dropWrong(ctx context.Context, v *mounted) error {
 	var ids []int64
 	var names []string
-	at, err := placesOf(ctx, v)
+	at, err := worktape.PlacesOf(ctx, v)
 	if err != nil {
 		return err
 	}
 	err = w.unverifiedPages(ctx, func(page []catalog.Unverified) error {
 		for _, u := range page {
 			ids = append(ids, u.ID)
-			if f, ok := at.find(u.Recorded, u.Path); ok {
+			if f, ok := at.Find(u.Recorded, u.Path); ok {
 				names = append(names, f.Path)
 			}
 		}

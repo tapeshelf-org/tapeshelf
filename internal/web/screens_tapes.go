@@ -36,5 +36,4 @@ func tapeScreens(s *site) {
 	} else {
 		s.mux.HandleFunc("GET /tapes/{id}/copy", access.Read, s.soon.Section(layout.Tapes, copy.TapeCopy))
 	}
-	s.mux.Later("POST /tapes/{id}/copy", access.Queue)
 }

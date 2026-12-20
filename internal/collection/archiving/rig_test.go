@@ -33,6 +33,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/worktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
@@ -186,7 +187,7 @@ func (v *guardedVolume) Remove(name string) error {
 				continue
 			}
 			v.g.r.must(v.g.r.catalog.Recorded(context.Background(), known.Row, func(r catalog.Recorded) error {
-				if r.Verified && r.Partition != "" && placeOf(r) == f.Position {
+				if r.Verified && r.Partition != "" && worktape.PlaceOf(r) == f.Position {
 					v.g.r.t.Errorf("the job removes %s, which was read back", name)
 				}
 				return nil

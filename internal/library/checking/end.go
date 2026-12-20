@@ -35,7 +35,7 @@ func (w *work) passed() error {
 	var tx *library.Tx
 	counts := false
 	w.c.Ended = true
-	err := w.run.Save(&w.c, func(ctx context.Context, q *gen.Queries) (err error) {
+	err := w.store(func(ctx context.Context, q *gen.Queries) (err error) {
 		if tx, err = w.Library.In(ctx, q); err != nil {
 			return err
 		}
@@ -64,7 +64,7 @@ func (w *work) failed(ctx context.Context) error {
 	what := problem.New{Kind: problem.TapeCheck, Tape: w.c.Tape, Message: w.c.Result, Facts: facts}
 	var tx *library.Tx
 	opened := int64(0)
-	err = w.run.Save(&w.c, func(ctx context.Context, q *gen.Queries) (err error) {
+	err = w.store(func(ctx context.Context, q *gen.Queries) (err error) {
 		if tx, err = w.Library.In(ctx, q); err != nil {
 			return err
 		}

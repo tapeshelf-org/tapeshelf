@@ -25,12 +25,14 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/archiving"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label/printing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/checking"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
@@ -58,6 +60,7 @@ type workshop struct {
 	library  *library.Library
 	setup    *setup.Setup
 	exporter *summarytest.Exporter
+	staging  int64              // how much the staging folder has free
 	stop     context.CancelFunc // as a signal does
 }
 
@@ -144,6 +147,14 @@ func openWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, drive ...tape.Ge
 	for name, kind := range kinds {
 		engine.Register(name, kind)
 	}
+	copies := copying.New(copying.Config{
+		Log: log, Store: w.store, Catalog: catalog.New(w.store), Library: w.library, Drives: w.registry, Blank: blank, Settings: current.Get, StagingDir: t.TempDir(),
+		Checking: checking.New(checking.Config{Log: log, Store: w.store, Bus: w.bus, Catalog: catalog.New(w.store), Library: w.library, Drives: w.registry, Settings: current.Get}),
+		Free:     func(string) (int64, error) { return w.staging, nil },
+	})
+	if kinds[copying.Name] == nil {
+		engine.Register(copying.Name, copies)
+	}
 	registryEnded := make(chan struct{})
 	go func() { defer close(registryEnded); w.registry.Run(ctx) }()
 	w.must(engine.Start(ctx))
@@ -154,6 +165,7 @@ func openWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, drive ...tape.Ge
 	w.app.UseScanner(newScanner(log, w.store, w.bus, collections, folders, w.storage))
 	w.app.UseLibrary(w.library)
 	w.app.UseBlankTapes(blank)
+	w.app.UseCopies(copies)
 	w.app.UseStorage(folders, nil)
 	w.app.UseLabels(printing.New(w.store, w.bus, w.library, current))
 	w.setup = setup.New(w.store, w.bus)

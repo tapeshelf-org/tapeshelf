@@ -115,13 +115,17 @@ func (a *App) PlanArchive(ctx context.Context, id string, force bool) (*ArchiveP
 // NotQueuedYet is everything that waits without a job.
 type NotQueuedYet struct {
 	Collections []collection.NotQueued
+	Copies      []CopyDue
 	Checks      []CheckDue
 }
 
-// NotQueuedYet returns what waits without a job: what is not going on tape by itself, and which
-// tapes somebody should check.
+// NotQueuedYet returns what waits without a job: what is not going on tape by itself, which
+// copies are missing, and which tapes somebody should check.
 func (a *App) NotQueuedYet(ctx context.Context) (all NotQueuedYet, err error) {
 	if all.Collections, err = a.NotQueued(ctx); err != nil {
+		return all, err
+	}
+	if all.Copies, err = a.CopiesNotQueued(ctx); err != nil {
 		return all, err
 	}
 	all.Checks, err = a.ChecksDue(ctx)

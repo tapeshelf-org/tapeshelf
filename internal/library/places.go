@@ -410,10 +410,19 @@ func (t *Tx) belongs(row *gen.Tape, day time.Time) (string, Reason) {
 	return "", ""
 }
 
-// keptAt returns the place in the settings for a copy, or "".
+// keptAt returns the place for a copy, or "": the one that somebody has chosen for it, if it is
+// still there, or the one in the settings.
 func (t *Tx) keptAt(row *gen.Tape) string {
-	places := t.copyPlaces[t.volume(row.VolumeID).CollectionID]
-	if n := int(row.Copy) - 2; n >= 0 && n < len(places) {
+	if _, err := t.place(row.KeptAt); row.KeptAt != "" && err == nil {
+		return row.KeptAt
+	}
+	return t.placeOfCopy(t.volume(row.VolumeID).CollectionID, row.Copy)
+}
+
+// placeOfCopy returns the place in the settings of a collection for a copy, or "".
+func (t *Tx) placeOfCopy(collection, copy int64) string {
+	places := t.copyPlaces[collection]
+	if n := int(copy) - 2; n >= 0 && n < len(places) {
 		return places[n]
 	}
 	return ""

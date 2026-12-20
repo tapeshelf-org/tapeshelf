@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
@@ -39,6 +40,8 @@ func TestTapeChanges(t *testing.T) {
 	day := time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)
 	check := job1(4, job.Queued, 1, "T001")
 	check.Steps = []job.Step{{Name: job.StepVerify}}
+	copies := job1(6, job.Queued, 1, "T001", "T101")
+	copies.Kind = copying.Name
 	trips := []library.Trip{{State: library.TripPlanned, Date: day, Tapes: []library.TripTape{{Tape: "T101"}}}}
 
 	for _, tt := range []struct {
@@ -56,6 +59,8 @@ func TestTapeChanges(t *testing.T) {
 			"4: in 2h30m0s blank T002 A Vol. 2 copy 1, 5: in 4h30m0s blank T101 A Vol. 1 copy 2 trip Dec 25"},
 		// Half an hour is left, and a check only reads, so it takes one hour.
 		{"a check comes between", one, []job.Job{running, check, job1(5, job.Queued, 1, "T002")}, "4: in 2h30m0s T001 A Vol. 1 copy 1, 5: in 3h30m0s blank T002 A Vol. 2 copy 1"},
+		// It reads, writes and reads once more.
+		{"a copy", one, []job.Job{copies, job1(7, job.Queued, 1, "T002")}, "6: from T001 blank T101 A Vol. 1 copy 2 trip Dec 25, 7: in 3h0m0s blank T002 A Vol. 2 copy 1"},
 		{"one writes, and nobody knows how long", one, []job.Job{unknown, job1(4, job.Queued, 1, "T002")}, "4: blank T002 A Vol. 2 copy 1"},
 		{"one asks something and holds the drive", one, []job.Job{stuck, job1(4, job.Queued, 1, "T002")}, "4: blank T002 A Vol. 2 copy 1"},
 		{"two drives", append(one, one...), []job.Job{running, job1(4, job.Queued, 1, "T002")}, "4: blank T002 A Vol. 2 copy 1"},
@@ -70,6 +75,9 @@ func TestTapeChanges(t *testing.T) {
 			}
 			if c.In != 0 {
 				text += fmt.Sprint(" in ", c.In)
+			}
+			if c.From != "" {
+				text += " from " + c.From
 			}
 			if c.Blank {
 				text += " blank"

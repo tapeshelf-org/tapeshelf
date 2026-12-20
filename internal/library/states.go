@@ -304,7 +304,8 @@ func (t *Tx) Checked(id string) error {
 
 // CheckPassed records that a check of a whole tape has found nothing wrong, which ends the
 // problem that an earlier one has found. A tape that was marked as damaged counts again, unless
-// another one has taken its place; then counts is false, and it stays damaged.
+// another one has taken its place; then counts is false, and it stays damaged. Copies that could
+// not be made because of the tape are tried again.
 func (t *Tx) CheckPassed(id string) (counts bool, err error) {
 	row, err := t.tape(id)
 	if err != nil {
@@ -318,7 +319,7 @@ func (t *Tx) CheckPassed(id string) (counts bool, err error) {
 			return false, err
 		}
 	}
-	return true, errors.Join(t.Checked(id), t.endProblem(id))
+	return true, errors.Join(t.Checked(id), t.endProblem(id), t.q.DeleteFailedCopyHolds(t.ctx, *row.VolumeID))
 }
 
 // CheckFailed records that a check has found something on a tape that cannot be read. Nothing

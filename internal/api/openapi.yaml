@@ -1180,6 +1180,56 @@ paths:
               schema: { $ref: "#/components/schemas/Job" }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/tapes/{id}/copy:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string }, example: T004 }
+    post:
+      operationId: copyTape
+      security: [{ token: [queue] }]
+      summary: Adds a job that copies a full tape to a blank one.
+      description: |
+        This is `POST /jobs` with the kind `copy`. Without `copy`, it makes the first copy that is
+        missing, or one more than the collection keeps. A volume has at most 3 copies. tapeshelf
+        adds the jobs for the copies that a collection keeps by itself.
+
+        With one drive, the files go through the staging folder, and the job asks for the one tape
+        and then for the other. The original is only read. It is compared with the catalog on the
+        way, as in a check. If something on it cannot be read, the job fails before it needs a
+        blank tape.
+
+        The answer is `conflict` with the reason if the tape is still open, has snapshots, is
+        suspect or does not count; if no drive can read it and write the copy; if a new tape is
+        too small for it; if the staging folder has not enough room, then `details` has
+        `needed_bytes` and `free_bytes`; and if a job makes this copy already, then `details.job`
+        has its number.
+
+        With `dry_run`, the answer is what that job would do at this moment, or the same error.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+        - { $ref: "#/components/parameters/DryRun" }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                place: { type: string, description: "The id of the place where the copy belongs. Without it, the one that the collection has for this copy." }
+                copy: { type: integer, enum: [2, 3] }
+            example: { place: home }
+      responses:
+        "200":
+          description: What the job would do, with `dry_run`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CopyPlan" }
+        "202":
+          description: The new job.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/tapes/{id}/unreadable:
     get:
       operationId: listUnreadableFiles
@@ -1651,7 +1701,9 @@ paths:
                 kind: { $ref: "#/components/schemas/JobKind" }
                 drive: { type: string, description: "For `drive_test` and `clean`: the serial number of the drive." }
                 collection: { type: string, description: "For `write` and `load_previews`: the id of the collection." }
-                tape: { type: string, description: "For `load_previews`: the number of the tape." }
+                tape: { type: string, description: "For `load_previews`, `check` and `copy`: the number of the tape." }
+                copy: { type: integer, enum: [2, 3], description: "For `copy`: the number of the copy to make. It is required here; `POST /tapes/{id}/copy` finds it out." }
+                place: { type: string, description: "For `copy`: the id of the place where the copy belongs, if it is not the one in the settings of the collection." }
                 force: { type: boolean, description: "For `write`: begin a volume however little waits." }
                 files:
                   type: array
@@ -1709,7 +1761,8 @@ paths:
       description: |
         Collections with something that no tape has, unless a job is going to write it. Those
         that get a job in a moment come first. Collections of snapshots are not among them. After
-        them, the tapes to check that have no job for that; tapeshelf never adds one by itself.
+        them, the copies that are missing and have no job. Then the tapes to check that have no
+        job for that; tapeshelf never adds one by itself.
       responses:
         "200":
           description: The list.
@@ -3083,6 +3136,30 @@ components:
         more_too_large: { type: integer, description: "How many more there are than in `too_large`." }
         tapes_needed: { type: integer, description: "How many new tapes `volume` and `next_volumes` take." }
         blank_tapes: { type: [integer, "null"], description: How many blank tapes there are. Null if nobody has counted them. }
+    CopyPlan:
+      type: object
+      required: [title, tape, copy, wanted, new_tape, continues, place, files, bytes, staging, read_seconds, write_seconds, verify_seconds, blank_tapes]
+      properties:
+        title: { type: string, description: The title of the job., examples: ["Copy 2 of PS4 Vol. 2"] }
+        tape: { type: string, description: The one that is copied., examples: [T004] }
+        copy: { type: integer, minimum: 2, maximum: 3 }
+        wanted: { type: boolean, description: "The collection keeps this copy. Otherwise it is one more." }
+        new_tape: { type: string, description: "The number that the blank tape gets, if no other job takes it first.", examples: [T104] }
+        continues: { type: boolean, description: "An earlier job has begun `new_tape` and has not come to its end. This one goes on with it and needs no blank tape." }
+        place: { type: string, description: "The id of the place where the copy belongs, or empty.", examples: [family-house] }
+        files: { type: integer, format: int64, description: Files on the tape. One that has many small files in it counts once. }
+        bytes: { type: integer, format: int64 }
+        staging:
+          type: object
+          description: The room in the staging folder. A part of `needed_bytes` is for other jobs.
+          required: [needed_bytes, free_bytes]
+          properties:
+            needed_bytes: { type: integer, format: int64 }
+            free_bytes: { type: integer, format: int64 }
+        read_seconds: { type: integer, format: int64, description: "How long the drive reads the original at its full speed, without winding. 0 if nobody knows." }
+        write_seconds: { type: integer, format: int64, description: "How long it writes the copy, without formatting it." }
+        verify_seconds: { type: integer, format: int64, description: How long it takes to read the copy back. }
+        blank_tapes: { type: [integer, "null"], description: How many blank tapes there are. Null if nobody has counted them. }
     ArchiveVolume:
       type: object
       required: [number, tape, new, items, bytes, size_on_tape_bytes, missing_bytes, write_seconds, verify_seconds, closes]
@@ -3211,14 +3288,15 @@ components:
         contracts: { type: array, items: { type: integer }, description: The versions of the contract that it knows. }
     NotQueued:
       type: object
-      required: [kind, collection, tape, reason, waiting_bytes, missing_bytes, later, job, can_force]
+      required: [kind, collection, tape, copy, reason, waiting_bytes, missing_bytes, later, job, can_force]
       properties:
         kind: { $ref: "#/components/schemas/JobKind" }
         collection: { type: string, examples: [photos] }
-        tape: { type: string, description: "For the kind `check`, the number of the tape for `POST /tapes/{id}/check`. Otherwise empty." }
+        tape: { type: string, description: "For the kinds `check` and `copy`, the number of the tape for `POST /tapes/{id}/check` or `POST /tapes/{id}/copy`. Otherwise empty." }
+        copy: { type: [integer, "null"], description: "For the kind `copy`, the number of the copy that is missing. Otherwise null." }
         reason:
           type: string
-          enum: [soon, stopped, later, too_little, cancelled, failed, nothing_written, unreachable, first_tape, scan, blank_tape, no_drive, too_large, check_due, suspect]
+          enum: [soon, stopped, later, too_little, cancelled, failed, nothing_written, unreachable, first_tape, scan, blank_tape, no_drive, too_large, staging, check_due, suspect]
           description: |
             `soon`: the job is added in a moment. `stopped`: the collection. `later`: the
             collection, or everything in it that waits. `too_little`: less waits than begins a
@@ -3227,14 +3305,15 @@ components:
             reached. `first_tape`: the first job of a library is for somebody to start.
             `scan`: one runs, or the last one did not come to its end. `blank_tape`: there is
             none that is not promised to another job. `no_drive`: none can write it. `too_large`:
-            no tape has room for it. For a check, `check_due`: the last one, or the writing, is
-            too long ago, see the settings. `suspect`: something on the tape could not be
-            written or read.
-        waiting_bytes: { type: integer, format: int64, description: What waits. 0 if everything is kept for later. }
+            no tape has room for it. `staging`: the staging folder has no room for a copy. For a
+            check, `check_due`: the last one, or the writing, is too long ago, see the settings.
+            `suspect`: something on the tape could not be written or read. A copy of it waits for
+            the check.
+        waiting_bytes: { type: integer, format: int64, description: "What waits. 0 if everything is kept for later. For a copy, what is on the tape." }
         missing_bytes: { type: integer, format: int64, description: "How much more has to wait before that is enough, or 0." }
         later: { $ref: "#/components/schemas/ItemAmount", description: What is kept for later. }
         job: { type: [integer, "null"], format: int64, description: "The job that has ended, if that is the reason. It can be gone." }
-        can_force: { type: boolean, description: "`POST /collections/{id}/archive` with `force` can write it now." }
+        can_force: { type: boolean, description: "`POST /collections/{id}/archive` with `force` can write it now. For a copy, `POST /tapes/{id}/copy` with `copy` adds its job now." }
     CollectionChanges:
       type: object
       required: [version]

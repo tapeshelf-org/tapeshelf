@@ -134,6 +134,9 @@ type Target struct {
 	// to a new generation. The old one counts until Complete. A lost, damaged or
 	// destroyed tape needs no permission.
 	Instead bool
+	// Place is the id of the place where the copy belongs, or "" for the one in the settings of
+	// the collection. The job that goes on with a tape cannot change it.
+	Place string
 }
 
 // Preview returns the number that Reserve would give, for a dialog.
@@ -204,12 +207,18 @@ func (t *Tx) Reserve(job int64, target Target) (Tape, error) {
 	if err != nil {
 		return Tape{}, err
 	}
-	return t.reserve(job, l, v.ID, copy, replaces)
+	keptAt := target.Place
+	if keptAt == "" && old != nil {
+		keptAt = old.KeptAt // the new tape belongs where the old one did
+	} else if _, err := t.place(keptAt); keptAt != "" && err != nil {
+		return Tape{}, notAPlace("place", keptAt)
+	}
+	return t.reserve(job, l, v.ID, copy, replaces, keptAt)
 }
 
-func (t *Tx) reserve(job int64, l tapeNumber, volume, copy int64, replaces *int64) (Tape, error) {
+func (t *Tx) reserve(job int64, l tapeNumber, volume, copy int64, replaces *int64, keptAt string) (Tape, error) {
 	row, err := t.q.ReserveTape(t.ctx, gen.ReserveTapeParams{
-		Prefix: l.prefix, Number: l.number, Digits: l.digits, VolumeID: &volume, Copy: copy, JobID: &job, Replaces: replaces,
+		Prefix: l.prefix, Number: l.number, Digits: l.digits, VolumeID: &volume, Copy: copy, JobID: &job, Replaces: replaces, KeptAt: keptAt,
 	})
 	if err != nil {
 		return Tape{}, err
@@ -245,7 +254,7 @@ func (t *Tx) Begin(job int64, loaded tape.Tape) (Tape, error) {
 		if row.Cartridge != "" && row.Cartridge == loaded.Cartridge {
 			return t.view(row), nil
 		}
-		volume, copy, replaces := *row.VolumeID, row.Copy, row.Replaces
+		volume, copy, replaces, keptAt := *row.VolumeID, row.Copy, row.Replaces, row.KeptAt
 		if err := t.giveUp(job); err != nil {
 			return Tape{}, err
 		}
@@ -253,7 +262,7 @@ func (t *Tx) Begin(job int64, loaded tape.Tape) (Tape, error) {
 		if err != nil {
 			return Tape{}, err
 		}
-		if _, err := t.reserve(job, l, volume, copy, replaces); err != nil {
+		if _, err := t.reserve(job, l, volume, copy, replaces, keptAt); err != nil {
 			return Tape{}, err
 		}
 		row = t.ofJob(job)

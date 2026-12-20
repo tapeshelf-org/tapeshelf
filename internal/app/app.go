@@ -12,6 +12,7 @@ import (
 	"log/slog"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/idempotency"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
@@ -50,6 +51,7 @@ type App struct {
 	setup       *setup.Setup
 	store       *store.Store
 	blank       *blanktape.Finder // nil without UseBlankTapes
+	copies      *copying.Kind     // nil without UseCopies
 }
 
 // New returns the application on top of st. The caller starts and stops the

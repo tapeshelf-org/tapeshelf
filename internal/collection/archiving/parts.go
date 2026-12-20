@@ -7,6 +7,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/worktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/plan"
@@ -144,14 +145,14 @@ func (t *writing) giveUp(ctx context.Context, item itemOnList, why error) error 
 	}
 	var ids []int64
 	var names []string
-	at, err := placesOf(ctx, t.v)
+	at, err := worktape.PlacesOf(ctx, t.v)
 	if err != nil {
 		return err
 	}
 	err = t.unverified(ctx, func(u catalog.Unverified, _ []catalog.PackedFile) error {
 		if u.Part() && u.SHA256 == t.c.Part.SHA256 {
 			ids = append(ids, u.ID)
-			if f, ok := at.find(u.Recorded, u.Path); ok {
+			if f, ok := at.Find(u.Recorded, u.Path); ok {
 				names = append(names, f.Path)
 			}
 		}

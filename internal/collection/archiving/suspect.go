@@ -10,6 +10,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/worktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
@@ -52,7 +53,7 @@ func (w *work) wrong(r *reading) (job.Outcome, error) {
 func (w *work) relist(ctx context.Context, v *mounted) error {
 	var ids, items []int64
 	var names []string
-	at, err := placesOf(ctx, v)
+	at, err := worktape.PlacesOf(ctx, v)
 	if err != nil {
 		return err
 	}
@@ -62,7 +63,7 @@ func (w *work) relist(ctx context.Context, v *mounted) error {
 			if !slices.Contains(items, u.Item) {
 				items = append(items, u.Item)
 			}
-			if f, ok := at.find(u.Recorded, u.Path); ok {
+			if f, ok := at.Find(u.Recorded, u.Path); ok {
 				names = append(names, f.Path)
 			}
 		}

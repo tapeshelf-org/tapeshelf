@@ -6,6 +6,7 @@
 package jobs
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"slices"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
@@ -36,6 +38,7 @@ type App interface {
 	Drives() []drives.Drive
 	NotQueuedYet(ctx context.Context) (app.NotQueuedYet, error)
 	CheckTape(ctx context.Context, id string) (*job.Job, error)
+	CopyTape(ctx context.Context, r copying.Request) (*job.Job, error)
 
 	PauseJob(ctx context.Context, id int64) (*job.Job, error)
 	ResumeJob(ctx context.Context, id int64) (*job.Job, error)
@@ -207,6 +210,17 @@ func (h *Handler) Remove(w http.ResponseWriter, r *http.Request) {
 // of their own.
 func (h *Handler) Check(w http.ResponseWriter, r *http.Request) {
 	_, err := h.app.CheckTape(r.Context(), r.PathValue("id"))
+	h.live.Answer(w, r, notQueuedID, err)
+}
+
+// Copy adds the job that copies a tape, also for the page Copy a tape. Without a number, it is the
+// first copy that is missing.
+func (h *Handler) Copy(w http.ResponseWriter, r *http.Request) {
+	number, err := strconv.Atoi(cmp.Or(r.FormValue("copy"), "0"))
+	if err != nil {
+		number = -1 // there is no such copy, and app says so
+	}
+	_, err = h.app.CopyTape(r.Context(), copying.Request{Tape: r.PathValue("id"), Copy: number, Place: r.FormValue("place")})
 	h.live.Answer(w, r, notQueuedID, err)
 }
 

@@ -19,7 +19,7 @@ func TestArchiveACollection(t *testing.T) {
 		w.games()
 		w.found(catalog.Found{Path: "games/huge/x/a", Size: 1500e9}, catalog.Found{Path: "games/huge/x/b", Size: 1500e9})
 		entry := func(reason string, waits, missing, items, later int, job, force string) string {
-			return fmt.Sprintf(`[{"kind":"write","collection":"games","tape":"","reason":%q,"waiting_bytes":%d,"missing_bytes":%d,"later":{"items":%d,"bytes":%d},"job":%s,"can_force":%s}]`, reason, waits, missing, items, later, job, force)
+			return fmt.Sprintf(`[{"kind":"write","collection":"games","tape":"","copy":null,"reason":%q,"waiting_bytes":%d,"missing_bytes":%d,"later":{"items":%d,"bytes":%d},"job":%s,"can_force":%s}]`, reason, waits, missing, items, later, job, force)
 		}
 		w.want(200, entry("first_tape", 4460e9, 0, 0, 0, "null", "true"), "GET", list, "")
 		w.choice("", `{"version":1,"changes":[{"path":"$/games/retro/quake","choice":"later"}]}`)
