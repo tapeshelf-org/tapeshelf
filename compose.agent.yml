@@ -1,0 +1,49 @@
+# An example for another computer with an LTO drive, whose drive tapeshelf on the
+# NAS uses over the network; docs/drive-agent.md says how. It is the same image as
+# that of compose.yml, with another command. It opens no port.
+services:
+  tapeshelf-drive-agent:
+    # Not published: you build it yourself, with "make image".
+    image: tapeshelf/tapeshelf
+    pull_policy: never
+    command: ["tapeshelf", "drive-agent"]
+    restart: unless-stopped
+
+    # When it stops, LTFS still writes the index to the tape, which can take
+    # minutes. Docker would kill it after 10 seconds.
+    stop_grace_period: 10m
+
+    # Root in the container, with these capabilities only.
+    cap_drop: [ALL]
+    cap_add:
+      - SYS_ADMIN      # mount tapes
+    security_opt:
+      - apparmor:unconfined   # Docker's AppArmor profile forbids every mount
+
+    # As in compose.yml: the rules let the container open tape drives and SCSI
+    # generic devices only.
+    devices:
+      - /dev/fuse
+    device_cgroup_rules:
+      - "c 9:* rmw"    # st / nst tape devices
+      - "c 21:* rmw"   # sg: LTFS and drive logs
+
+    volumes:
+      - /dev:/dev
+      # The spool: files wait here for the tape. A fast disk with room for some
+      # hundred GB; see TAPESHELF_AGENT_SPOOL_GB.
+      - /srv/tapeshelf/spool:/spool
+
+    environment:
+      TZ: Europe/Berlin
+      TAPESHELF_AGENT_SERVER: https://tapes.example.org
+      TAPESHELF_AGENT_TOKEN_FILE: /run/secrets/drive_token
+      # TAPESHELF_AGENT_SPOOL_GB: "200"
+      # TAPESHELF_DRIVE_DEVICE: auto
+
+    secrets: [drive_token]
+
+# A token with the scope drive, from Settings › Access of tapeshelf.
+secrets:
+  drive_token:
+    file: ./secrets/drive_token

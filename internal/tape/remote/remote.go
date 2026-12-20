@@ -1,7 +1,7 @@
 // Package remote is a tape drive in another computer, see docs/drive-agent.md. One connection joins
 // the two programs. Agent is the side with the drives, and Connection that of the main program,
-// which gets a tape.Drive for each of them. Both start with a net.Conn; who opens it, and who may,
-// is not decided here.
+// which gets a tape.Drive for each of them. Both start with a net.Conn. Reach is how the command
+// drive-agent opens it, and Hub how the main program takes it and decides who may.
 //
 // # On the connection
 //
@@ -11,7 +11,7 @@
 // headers of an answer come at once, with the number of the call.
 //
 //	/drives                    stays open and has the list of the drives whenever it changes
-//	/drives/{d}/…              status, load, eject, format, erase, mount
+//	/drives/{d}/…              status, load, eject, format, erase, chip, mount
 //	/volumes/{v}/…             what a volume can do
 //	/calls/{c}/cancel, …/go    for a call that runs
 //

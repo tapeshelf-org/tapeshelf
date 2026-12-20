@@ -147,7 +147,7 @@ func routeProblems(ui, api walk, except exceptions) []string {
 
 	checkScope := func(pattern string, scope access.Scope) {
 		switch {
-		case slices.Contains(access.Scopes, scope):
+		case scope.Exists():
 		case scope != access.None:
 			report("%s has the scope %q, which does not exist, so it refuses everybody", pattern, scope)
 		case !excuse(except.open, pattern):

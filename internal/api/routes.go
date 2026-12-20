@@ -152,6 +152,7 @@ func (a *API) table() []route {
 		{on: "GET /api/v1/me", scope: access.Read, do: a.me},
 		{on: "GET /api/v1/exposure", scope: access.Read, do: a.exposure},
 		{on: "GET /api/v1/events", scope: access.Read, stream: a.events},
+		{on: "GET /api/v1/drive-agent", scope: access.Drive, stream: a.driveAgent, refused: a.driveAgentRefused},
 		{on: "GET /healthz", scope: access.None, do: a.healthz},
 		{on: "GET /api/v1/version", scope: access.Read, do: a.version},
 		{on: "GET /api/v1/openapi.yaml", scope: access.Read, do: a.openAPI},

@@ -1,0 +1,431 @@
+package e2e
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/remote"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/spool"
+)
+
+// computer is another one in the house, with a tape drive and tapeshelf drive-agent; see
+// docs/drive-agent.md. Its drive is on the shelf of the scenario, so a tape can go from one drive to
+// the other, but it is not in s.drives: the NAS does not have it, and a power cut of the NAS does
+// not switch it off.
+type computer struct {
+	s     *scenario
+	drive *drive
+	token api.NewToken
+	spool string // the folder on its disk
+	// starts counts how often it was switched on, which the agent says to the main program.
+	starts int
+
+	mu     sync.Mutex
+	run    *agentRun // nil while the agent does not run
+	status error     // of the last try, see remote.Reach
+}
+
+// agentRun is one run of the agent, from its start to its end.
+type agentRun struct {
+	agent  *remote.Agent
+	cancel context.CancelFunc
+	ran    chan struct{}
+}
+
+// computerWith connects a computer with a drive of the generation of the scenario. Its token is
+// made in the API, as a person does it in Settings › Access.
+func (s *scenario) computerWith(serial string) *computer {
+	s.t.Helper()
+	c := &computer{s: s, spool: s.t.TempDir(), token: s.driveToken(serial)}
+	c.drive = &drive{s: s, id: serial}
+	var err error
+	c.drive.Drive, err = s.shelf.AddDrive(fake.DriveOptions{Serial: serial, Generation: s.generation, Speed: 100})
+	s.must(err)
+	c.start()
+	s.t.Cleanup(c.stop)
+	// It connects, and the registry finds the drive.
+	s.pass(10 * time.Second)
+	return c
+}
+
+// driveToken makes a token with the scope drive.
+func (s *scenario) driveToken(name string) api.NewToken {
+	s.t.Helper()
+	return send[api.NewToken](s, http.MethodPost, "/api/v1/tokens", object{"name": name, "scopes": []access.Scope{access.Drive}})
+}
+
+// start runs the agent as tapeshelf drive-agent does, with its drive in a spool.
+func (c *computer) start() {
+	c.s.t.Helper()
+	log := slog.New(slog.NewTextHandler(agentLog{c.s, c.drive.id}, &slog.HandlerOptions{ReplaceAttr: onlyTheTime}))
+	found := func(context.Context) ([]tape.Drive, error) { return []tape.Drive{c.drive.Drive}, nil }
+	agent := remote.NewAgent(remote.AgentOptions{
+		Computer: remote.Computer{Name: strings.ToLower(c.drive.id), Version: "e2e", LTFS: "simulated", Start: fmt.Sprint("start ", c.starts)},
+		// The disk of a scenario is that of the test, so the size does not depend on what is free there.
+		Drives: spool.Around(found, spool.Options{Dir: c.spool, Size: 4 * tapeSize, Least: 1, Reserve: 1, Log: log}),
+		Log:    log,
+	})
+	ctx, cancel := context.WithCancel(context.WithoutCancel(c.s.t.Context()))
+	run := &agentRun{agent: agent, cancel: cancel, ran: make(chan struct{})}
+	server, err := url.Parse(address)
+	c.s.must(err)
+	reach := remote.Reach{Server: server, Token: c.token.Secret, Program: "tapeshelf/e2e", Dial: c.s.dial, Status: c.note}
+	go func() {
+		defer close(run.ran)
+		agent.Run(ctx, reach)
+	}()
+	c.mu.Lock()
+	c.run = run
+	c.mu.Unlock()
+}
+
+func (c *computer) note(err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.status = err
+}
+
+// lastTry returns what the agent knows of its connection.
+func (c *computer) lastTry() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.status
+}
+
+// dial connects to the process that runs now.
+func (s *scenario) dial(ctx context.Context, network, address string) (net.Conn, error) {
+	return s.listener.Load().dial(ctx, network, address)
+}
+
+// end stops the agent. With a context that has ended, it is cancelled at once.
+func (c *computer) end(ctx context.Context) {
+	c.mu.Lock()
+	run := c.run
+	c.run = nil
+	c.mu.Unlock()
+	if run == nil {
+		return
+	}
+	run.cancel()
+	run.agent.Shutdown(ctx)
+	<-run.ran
+}
+
+// stop is docker stop.
+func (c *computer) stop() { c.end(context.Background()) }
+
+// kill ends the agent as SIGKILL does: LTFS goes without an unmount, and the spool keeps on its disk
+// what it has. Docker starts it again.
+func (c *computer) kill() {
+	c.s.t.Helper()
+	c.drive.CrashApp()
+	c.end(ended())
+	c.start()
+}
+
+// cutPower switches the computer off for a minute, with its drive. The main program goes on.
+func (c *computer) cutPower() {
+	c.s.t.Helper()
+	c.drive.PowerOff()
+	c.end(ended())
+	c.s.pass(time.Minute)
+	c.drive.CrashApp()
+	c.drive.PowerOn()
+	c.starts++
+	c.start()
+}
+
+// ended is a context that has ended already.
+func ended() context.Context {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	return ctx
+}
+
+// agentLog puts the lines of an agent into the log of the scenario.
+type agentLog struct {
+	s    *scenario
+	name string
+}
+
+func (l agentLog) Write(line []byte) (int, error) {
+	l.s.log.add(l.name + ": " + string(line))
+	return len(line), nil
+}
+
+// onlyThere lets only the drive of a computer begin volumes, so a job goes there.
+func (s *scenario) onlyThere(c *computer) {
+	s.t.Helper()
+	c.drive.adopt()
+	s.drive.setRole(drives.RoleReadOnly)
+}
+
+// One drive in the NAS and one in another computer work at once, and a tape is written and then
+// checked over the connection.
+func TestADriveInAnotherComputer(t *testing.T) {
+	play(t, setup{}, func(t *testing.T, s *scenario) {
+		garage := s.computerWith("GARAGE")
+		s.wantDrives("when it has connected", "DRIVE1 idle all", "GARAGE new")
+		garage.drive.adopt()
+
+		var jobs []int64
+		for _, d := range []*drive{s.drive, garage.drive} {
+			d.insert(s.blank())
+			jobs = append(jobs, d.test())
+		}
+		s.wait(jobs[0], "write")
+		if s.wait(jobs[1], "write"); s.job(jobs[0]).State != job.Running {
+			t.Error("the second job has waited for the first one")
+		}
+		for i, id := range jobs {
+			s.ranOn(fmt.Sprint("the test ", i+1), id, []*drive{s.drive, garage.drive}[i])
+		}
+
+		s.nas.games("games", 3)
+		games := s.collectSmall("PS5", collection.Archive, "games")
+		s.scan()
+		s.drive.setRole(drives.RoleReadOnly)
+		written := s.blank()
+		garage.drive.eject()
+		s.must(garage.drive.TakeOut())
+		garage.drive.insert(written)
+		s.ranOn("the write job", s.archive(games), garage.drive)
+		s.wantArchived(games)
+
+		// The agent compares the tape with the sums that the NAS sends.
+		check := send[api.Job](s, http.MethodPost, "/api/v1/tapes/T001/check", nil).ID
+		s.ranOn("the check", check, garage.drive)
+		if tp := get[api.Tape](s, "/api/v1/tapes/T001"); tp.LastCheckAt == nil || tp.Suspect || len(s.problems()) > 0 {
+			t.Errorf("after the check, the tape is %+v", tp)
+		}
+	})
+}
+
+// A kill of either side, or a power cut of either computer, at some moment of a write job. The job
+// ends, and nothing is lost or written twice. The tier scale has more moments.
+func TestAKillOnEitherSide(t *testing.T) {
+	t.Parallel()
+	victims := []string{"tapeshelf", "agent", "power of the NAS", "power of the computer"}
+	moments := []float64{0.3}
+	if thorough {
+		moments = []float64{0.05, 0.2, 0.4, 0.6, 0.8, 0.95}
+	}
+	for _, victim := range victims {
+		for _, at := range moments {
+			t.Run(fmt.Sprintf("%s at %.0f %%", victim, at*100), func(t *testing.T) {
+				play(t, setup{}, func(t *testing.T, s *scenario) { killDuringWrite(t, s, victim, at) })
+			})
+		}
+	}
+}
+
+func killDuringWrite(t *testing.T, s *scenario, victim string, at float64) {
+	garage := s.computerWith("GARAGE")
+	s.onlyThere(garage)
+	s.nas.games("games", 4)
+	games := s.collectSmall("PS5", collection.Archive, "games")
+	s.scan()
+	garage.drive.insert(s.blank())
+	id := s.archive(games)
+	s.waitUntil(id, fmt.Sprintf("%.0f %%", at*100), func(j api.Job) bool {
+		return j.Progress != nil && j.Progress.TotalBytes > 0 && float64(j.Progress.DoneBytes) >= at*float64(j.Progress.TotalBytes)
+	})
+	switch victim {
+	case "tapeshelf":
+		// As the power cut of the NAS, except that the drives keep the power.
+		s.restartAbruptly()
+	case "agent":
+		garage.kill()
+	case "power of the NAS":
+		s.cutPower()
+	case "power of the computer":
+		garage.cutPower()
+	}
+	asked := 0
+	for {
+		j, err := s.follow(id, func(j api.Job) bool { return j.State == job.Stopped || j.State == job.Done })
+		if err != nil {
+			t.Fatalf("the job does not end: %v\n%s", err, describeJob(j))
+		}
+		if j.State == job.Done {
+			break
+		}
+		asked++
+		s.answer(s.problem(id, problem.PowerCut), problem.Continue)
+	}
+	// The job asks only when the computer with the drive was off while the tape was mounted for
+	// writing: the start of the NAS does not count for that drive. In the middle of the files it is
+	// mounted; at the end, the files may all be on the tape already.
+	switch {
+	case victim != "power of the computer" && asked > 0,
+		victim == "power of the computer" && (asked > 1 || asked == 0 && at < 0.5):
+		t.Errorf("after %s at %.0f %%, the job has asked %d times", victim, at*100, asked)
+	}
+	if open := s.problems(); len(open) > 0 {
+		t.Errorf("the open problems are %+v", open)
+	}
+	s.wantArchived(games)
+}
+
+// restartAbruptly kills the application, without a power cut: it loses everything that was not
+// committed, and the drives and the other computer go on.
+func (s *scenario) restartAbruptly() {
+	s.t.Helper()
+	old := s.process
+	if !old.cutting.CompareAndSwap(false, true) {
+		s.t.Fatal("the power is off already")
+	}
+	s.must(old.store.WriteTx(context.WithoutCancel(old.power), func(*gen.Queries) error { return copyFiles(old.dir, old.next()) }))
+	old.dark()
+	old.stop()
+	for _, d := range s.drives {
+		d.CrashApp()
+	}
+	s.process = newProcess(s, old.next())
+	s.process.start()
+}
+
+// The main program refuses an agent that it cannot trust or understand, and the agent says why.
+func TestAnAgentIsRefused(t *testing.T) {
+	play(t, setup{}, func(t *testing.T, s *scenario) {
+		garage := s.computerWith("GARAGE")
+
+		// Another computer with the same token, while the first one is there.
+		twin := &computer{s: s, spool: t.TempDir(), token: garage.token, drive: &drive{s: s, id: "TWIN"}}
+		var err error
+		twin.drive.Drive, err = s.shelf.AddDrive(fake.DriveOptions{Serial: "TWIN", Generation: s.generation, Speed: 100})
+		s.must(err)
+		twin.start()
+		s.pass(10 * time.Second)
+		wantRefused(t, "the twin", twin.lastTry(), http.StatusConflict, "another computer is connected with this token")
+		twin.stop()
+
+		// A drive that is there already, with its own token.
+		copied := &computer{s: s, spool: t.TempDir(), token: s.driveToken("copy"), drive: garage.drive}
+		copied.start()
+		s.pass(10 * time.Second)
+		if err := copied.lastTry(); err != nil {
+			t.Errorf("the second computer: %v", err)
+		}
+		s.wantDrives("with a drive in two computers", "DRIVE1 idle all", "GARAGE new")
+		copied.stop()
+
+		// A token without the scope, and one that is not.
+		garage.stop()
+		garage.token.Secret = s.driveToken("stolen").Secret + "x"
+		garage.start()
+		s.pass(10 * time.Second)
+		wantRefused(t, "a wrong token", garage.lastTry(), http.StatusUnauthorized, "")
+		readOnly := send[api.NewToken](s, http.MethodPost, "/api/v1/tokens", object{"name": "reader", "scopes": []string{"read"}})
+		garage.stop()
+		garage.token = readOnly
+		garage.start()
+		s.pass(10 * time.Second)
+		wantRefused(t, "a token for scripts", garage.lastTry(), http.StatusForbidden, "drive")
+		s.wantDrives("without a connection", "DRIVE1 idle all")
+
+		// Another protocol, and the request of a proxy that has dropped the upgrade.
+		for upgrade, says := range map[string]string{"tapeshelf-drive/2": "version 2 of the protocol", "": "the proxy has to pass on"} {
+			r, err := http.NewRequestWithContext(t.Context(), http.MethodGet, address+"/api/v1/drive-agent", nil)
+			s.must(err)
+			r.Header.Set("Authorization", "Bearer "+s.driveToken("v2 "+upgrade).Secret)
+			if upgrade != "" {
+				r.Header.Set("Connection", "Upgrade")
+				r.Header.Set("Upgrade", upgrade)
+			}
+			res, err := s.process.client.Do(r)
+			s.must(err)
+			answer, err := io.ReadAll(res.Body)
+			s.must(errors.Join(err, res.Body.Close()))
+			if res.StatusCode != http.StatusUpgradeRequired || !strings.Contains(string(answer), says) {
+				t.Errorf("with %q: %s %s", upgrade, res.Status, answer)
+			}
+		}
+	})
+}
+
+func wantRefused(t *testing.T, who string, err error, status int, says string) {
+	t.Helper()
+	refused, ok := errors.AsType[*remote.Refused](err)
+	if !ok || refused.Status != status || !strings.Contains(strings.ToLower(refused.Message), says) {
+		t.Errorf("%s: %v, want %d with %q", who, err, status, says)
+	}
+}
+
+// The connection ends when its token is revoked, also while a job waits for the drive.
+func TestRevokingTheTokenOfAnAgent(t *testing.T) {
+	play(t, setup{}, func(t *testing.T, s *scenario) {
+		garage := s.computerWith("GARAGE")
+		send[struct{}](s, http.MethodDelete, "/api/v1/tokens/"+garage.token.ID, nil)
+		s.pass(time.Minute)
+		wantRefused(t, "after the revocation", garage.lastTry(), http.StatusUnauthorized, "")
+		s.wantDrives("after the revocation", "DRIVE1 idle all")
+		if !slices.ContainsFunc(strings.Split(s.log.String(), "\n"), func(line string) bool {
+			return strings.Contains(line, "its token was revoked")
+		}) {
+			t.Errorf("the log does not say why:\n%s", s.log.String())
+		}
+	})
+}
+
+// A new installation finds a drive in another computer before the setup has ended, and keeps it
+// when it starts again.
+func TestAnAgentDuringTheSetup(t *testing.T) {
+	play(t, setup{fresh: true}, func(t *testing.T, s *scenario) {
+		garage := s.computerWith("GARAGE")
+		s.wantDrives("during the setup", "DRIVE1 idle all", "GARAGE new")
+		garage.drive.adopt()
+		garage.drive.insert(s.blank())
+		s.ranOn("the test of the drive", garage.drive.test(), garage.drive)
+		s.restart()
+		s.pass(30 * time.Second)
+		s.wantDrives("after a restart", "DRIVE1 idle all", "GARAGE idle all")
+	})
+}
+
+// The connection stays while the catalog is read back from a tape and everything starts again with
+// it, because the token is carried over.
+func TestAnAgentDuringTheRecovery(t *testing.T) {
+	play(t, setup{}, func(t *testing.T, s *scenario) {
+		s.nas.games("games", 1)
+		games := s.collectSmall("PS5", collection.Archive, "games")
+		s.scan()
+		tp := s.blank()
+		s.insert(tp)
+		s.wait(s.archive(games), "done")
+
+		s.loseData()
+		garage := s.computerWith("GARAGE")
+		s.wantDrives("during the recovery", "DRIVE1 idle all", "GARAGE new")
+		s.readCatalog(tp)
+		s.pass(time.Minute) // the token is looked at meanwhile
+		if !strings.Contains(s.log.String(), "everything starts again, with another catalog") {
+			t.Fatalf("the catalog was not replaced:\n%s", s.log.String())
+		}
+		s.wantDrives("with the catalog from the tape", "DRIVE1 idle all", "GARAGE new")
+		connected := strings.Count(s.log.String(), "a computer with tape drives has connected")
+		if err := garage.lastTry(); err != nil || connected != 1 {
+			t.Errorf("the agent says %v, and the log has %d connections:\n%s", err, connected, s.log.String())
+		}
+	})
+}

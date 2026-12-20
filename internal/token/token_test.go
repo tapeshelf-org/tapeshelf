@@ -78,6 +78,22 @@ func TestLifeOfAToken(t *testing.T) {
 	create(t, tokens, "nas-cron", "read")
 }
 
+// A token for a drive has no other scope.
+func TestATokenForADrive(t *testing.T) {
+	t.Parallel()
+	tokens := newTokens(t, storetest.New(t))
+	agent, secret := create(t, tokens, "garage", "drive", "drive")
+	if got, err := tokens.Caller(t.Context(), secret); err != nil || agent.Scope != access.Drive || got.Scope != access.Drive {
+		t.Errorf("the token is %+v, and its caller %+v, %v", agent, got, err)
+	}
+	for _, mixed := range [][]string{{"drive", "read"}, {"admin", "drive"}} {
+		_, _, err := tokens.Create(t.Context(), "mixed", mixed)
+		if f, ok := errors.AsType[*fault.Error](err); !ok || f.Code != fault.BadRequest {
+			t.Errorf("a token with %v: %v", mixed, err)
+		}
+	}
+}
+
 // The catalog is copied to every tape, so it must not have a secret in any form
 // that can be turned back.
 func TestTheSecretIsNotInTheCatalog(t *testing.T) {

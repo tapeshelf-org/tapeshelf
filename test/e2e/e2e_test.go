@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -107,6 +108,9 @@ type scenario struct {
 	// dark is what somebody does in the house while the power is off, or nil.
 	dark func()
 	log  logBuffer
+	// listener is that of the process that runs now, for the computers with drives, which dial
+	// while the test changes process.
+	listener atomic.Pointer[memoryListener]
 }
 
 // drive is a tape drive with what a person does to it. The methods of fake.Drive

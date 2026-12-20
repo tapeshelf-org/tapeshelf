@@ -118,15 +118,22 @@ func largest(scopes []string) (access.Scope, error) {
 	var result access.Scope
 	for _, s := range scopes {
 		scope := access.Scope(s)
+		if scope == access.Drive {
+			// The computer with a drive must not be able to do anything else with it.
+			if len(slices.Compact(slices.Clone(scopes))) > 1 {
+				return "", fault.Invalid("scopes", "must be drive alone: a token for a drive has no other scope.")
+			}
+			return scope, nil
+		}
 		if !slices.Contains(access.Scopes, scope) {
-			return "", fault.Invalid("scopes", "must be a list of read, queue, manage and admin.")
+			return "", fault.Invalid("scopes", "must be a list of read, queue, manage and admin, or drive alone.")
 		}
 		if scope.Includes(result) || result == "" {
 			result = scope
 		}
 	}
 	if result == "" {
-		return "", fault.Invalid("scopes", "must have at least one of read, queue, manage and admin.")
+		return "", fault.Invalid("scopes", "must have at least one of read, queue, manage and admin, or drive alone.")
 	}
 	return result, nil
 }

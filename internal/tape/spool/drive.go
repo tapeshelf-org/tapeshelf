@@ -46,6 +46,7 @@ import (
 	"log/slog"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/guard"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
@@ -131,6 +132,37 @@ func folderName(serial string) string {
 // WriteChip implements tape.ChipWriter.
 func (d *Drive) WriteChip(ctx context.Context, cartridge, text string) error {
 	return tape.WriteChip(ctx, d.Drive, cartridge, text)
+}
+
+// Speeds returns how fast the disk of the spool was read for the tape in the last hour, with nothing
+// else to do and while files arrived, in bytes per second. 0 is not known.
+func (d *Drive) Speeds() (alone, both int64) { return d.disks.Speeds(theDisk) }
+
+// Around returns a source of drives, as drives.Source has it, that gives each drive of find a spool.
+// A drive keeps its spool as long as find returns it.
+func Around(find func(context.Context) ([]tape.Drive, error), o Options) func(context.Context) ([]tape.Drive, error) {
+	var mu sync.Mutex
+	spools := map[tape.Drive]*Drive{}
+	return func(ctx context.Context) ([]tape.Drive, error) {
+		found, err := find(ctx)
+		if err != nil {
+			return nil, err
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		now := map[tape.Drive]*Drive{}
+		list := make([]tape.Drive, 0, len(found))
+		for _, d := range found {
+			s := spools[d]
+			if s == nil {
+				s = New(d, o)
+			}
+			now[d] = s
+			list = append(list, s)
+		}
+		spools = now
+		return list, nil
+	}
 }
 
 // Room returns how large the spool can become now, or why it cannot be used. It writes to the

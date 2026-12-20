@@ -31,7 +31,7 @@ func wantFault(t *testing.T, what string, err error, code fault.Code) {
 // start opens a shelf with a drive that needs no time.
 func start(t *testing.T, dir string) *Simulator {
 	t.Helper()
-	s, err := open(dir, 5, fake.Instant)
+	s, err := open(dir, 5, fake.Instant, Serial)
 	must(t, err)
 	return s
 }
@@ -308,7 +308,7 @@ func names(entries []fs.DirEntry) []string {
 func TestGenerations(t *testing.T) {
 	dir := t.TempDir()
 	for _, g := range tape.Generations {
-		s, err := open(dir, g, fake.Instant)
+		s, err := open(dir, g, fake.Instant, Serial)
 		must(t, err)
 		if got := s.State().Generation; got != g {
 			t.Errorf("the drive is %s, want %s", got, g)

@@ -58,7 +58,9 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/ejecting"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/marking"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/remote"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/selftest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/token"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/phototape"
 	summaryview "github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/summaries"
@@ -71,7 +73,8 @@ type Options struct {
 	Store    *store.Store // stays open when Run returns
 	Listener net.Listener // Run closes it
 	Versions app.Versions
-	// Drives finds the tape drives. nil means that there are none.
+	// Drives finds the tape drives of this computer. nil means that there are none. Those of the
+	// computers with drives come in addition, see remote.Hub.
 	Drives drives.Source
 	// Boot is archiving.Config.Boot.
 	Boot string
@@ -115,8 +118,11 @@ type Previews struct {
 // same process and with the same listener. See the package recovery.
 func Run(ctx context.Context, o Options) error {
 	ln := keep(o.Listener)
+	// The computers with drives stay connected from one round to the next.
+	agents := remote.NewHub(remote.HubOptions{Log: o.Log, Valid: token.New(o.Log, o.Store).StillValid})
+	defer agents.Close()
 	for {
-		again, err := round(ctx, o, ln.lend())
+		again, err := round(ctx, o, ln.lend(), agents)
 		if !again || ctx.Err() != nil {
 			return errors.Join(err, ln.Close())
 		}
@@ -131,7 +137,7 @@ func Run(ctx context.Context, o Options) error {
 const breath = 200 * time.Millisecond
 
 // round runs everything once. again says that it has ended to begin with another catalog.
-func round(ctx context.Context, o Options, ln net.Listener) (again bool, err error) {
+func round(ctx context.Context, o Options, ln net.Listener, agents *remote.Hub) (again bool, err error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var asked atomic.Bool
@@ -142,12 +148,12 @@ func round(ctx context.Context, o Options, ln net.Listener) (again bool, err err
 	if lost.Failed = recovery.Settle(ctx, lost); lost.Failed != nil && ctx.Err() == nil {
 		o.Log.Error("cannot put the recovered catalog in place", "err", lost.Failed)
 	}
-	err = serve(ctx, o, ln, lost)
+	err = serve(ctx, o, ln, lost, agents)
 	return asked.Load(), err
 }
 
 // serve runs everything with the catalog that is there.
-func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config) error {
+func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config, agents *remote.Hub) error {
 	log, cfg, st := o.Log, o.Config, o.Store
 	// Start-up fails before ln has an owner.
 	fail := func(err error) error { return errors.Join(err, ln.Close()) }
@@ -169,7 +175,7 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 		return fail(err)
 	}
 	defer runUntilReturn(ctx, backups.Run)()
-	registry, err := drives.Open(ctx, log, st, bus, o.Drives)
+	registry, err := drives.Open(ctx, log, st, bus, drives.Join(agents.Beside(o.Drives), agents.Drives))
 	if err != nil {
 		return fail(err)
 	}
@@ -199,6 +205,7 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 	}
 	// The jobs need the previews, and the previews ask for the jobs, which begin later.
 	a := app.New(log, st, registry, jobs, o.Versions)
+	a.UseDriveAgents(agents)
 	var scanner *scan.Scanner
 	var pictures *preview.Service
 	var previews archiving.Previews

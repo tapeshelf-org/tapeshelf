@@ -69,6 +69,16 @@ func baseURL(s string) (string, error) {
 	return "", errors.New("must be the address under which you open tapeshelf, such as https://tapes.example.org, without a path")
 }
 
+// serverAddress is where the agent finds tapeshelf. Unlike baseURL it may have a path, for a reverse
+// proxy that serves tapeshelf below one.
+func serverAddress(s string) (string, error) {
+	u, err := url.Parse(strings.TrimSuffix(s, "/"))
+	if err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Hostname() != "" && u.User == nil && !hasExtras(s) {
+		return u.String(), nil
+	}
+	return "", errors.New("must be the address of tapeshelf, such as https://tapes.example.org, without a user or parameters")
+}
+
 func absolutePath(s string) (string, error) {
 	if !filepath.IsAbs(s) || strings.ContainsRune(s, 0) {
 		return "", errors.New("must be an absolute path")

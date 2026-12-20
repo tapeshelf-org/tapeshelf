@@ -61,6 +61,13 @@ func (s *session) handler() http.Handler {
 		var args eraseArguments
 		return c.agreed(&args, func() error { return d.Erase(c.ctx, args.Cartridge) })
 	}))
+	onDrive("chip", using(Marking, func(c *call, d *offered) error {
+		var args chipArguments
+		if err := c.arguments(&args); err != nil {
+			return err
+		}
+		return tape.WriteChip(c.ctx, d.Drive, args.Cartridge, args.Text)
+	}))
 	onDrive("mount", s.mount)
 	s.handleVolumes(handle)
 

@@ -100,7 +100,7 @@ func (w *Work) mount(ctx context.Context, mode tape.MountMode, fills *tape.Spool
 	v, out, err := j.Mount(ctx, mode, func() error {
 		w.Run.Detail(w.State.Beginning())
 		now := time.Now()
-		w.State.Session = &worktape.Session{Step: w.Run.Step(), Boot: w.Boot, Synced: now, Alive: now}
+		w.State.Session = &worktape.Session{Step: w.Run.Step(), Boot: tape.BootOf(w.Run.Drive(), w.Boot), Synced: now, Alive: now}
 		return w.Save(nil)
 	})
 	if v == nil || len(v.Lost) == 0 {

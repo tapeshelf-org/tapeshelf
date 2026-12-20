@@ -23,3 +23,23 @@ func WriteChip(ctx context.Context, d Drive, cartridge, text string) error {
 	}
 	return errors.ErrUnsupported
 }
+
+// Booted is a Drive in another computer, which can be switched off while this one runs on.
+type Booted interface {
+	Drive
+
+	// Boot is another text after each start of that computer, or "" if that is not known.
+	Boot() string
+}
+
+// BootOf returns the Boot of d, or local for a drive in this computer: a text that stands for the
+// time since the computer with the drive was switched on. A power cut changes it, a new start of a
+// program does not.
+func BootOf(d Drive, local string) string {
+	if b, ok := d.(Booted); ok {
+		if boot := b.Boot(); boot != "" {
+			return boot
+		}
+	}
+	return local
+}

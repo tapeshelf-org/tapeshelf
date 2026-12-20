@@ -421,6 +421,16 @@ func TestMalformedValuesNameTheVariableAndHideTheValue(t *testing.T) {
 		{"TAPESHELF_BASE_URL", "https://nas:hunter2"},
 		{"TAPESHELF_BASE_URL", "https://hunter2,nas"},
 		{"TAPESHELF_BASE_URL", "https://"},
+		{"TAPESHELF_AGENT_SERVER", "hunter2"},
+		{"TAPESHELF_AGENT_SERVER", "ftp://hunter2"},
+		{"TAPESHELF_AGENT_SERVER", "https://me:hunter2@nas"},
+		{"TAPESHELF_AGENT_SERVER", "https://nas?hunter2"},
+		// The main program has no use for it, and the computer is likely the wrong one.
+		{"TAPESHELF_AGENT_SERVER", "https://nas/hunter2"},
+		{"TAPESHELF_AGENT_TOKEN_FILE", "/nowhere/hunter2"},
+		{"TAPESHELF_AGENT_SPOOL_DIR", "hunter2"},
+		{"TAPESHELF_AGENT_SPOOL_GB", "0"},
+		{"TAPESHELF_AGENT_SPOOL_GB", "200GB"},
 		{"TAPESHELF_HUNTER", "hunter2"},
 	}
 	untested := Variables()
@@ -592,6 +602,8 @@ func TestVariablesMatchTheDocuments(t *testing.T) {
 		"TAPESHELF_NOTIFY_URLS": "TAPESHELF_NOTIFY_URLS_FILE is there, because the URLs have tokens in them",
 		"TAPESHELF_DEV":         "for developers", "TAPESHELF_DEV_DRIVE_DIR": "for developers", "TAPESHELF_DEV_DRIVE_GENERATION": "for developers",
 		"TAPESHELF_DEMO": "nobody installs the sample data",
+		// compose.agent.yml has these.
+		"TAPESHELF_AGENT_SERVER": "for the agent", "TAPESHELF_AGENT_TOKEN_FILE": "for the agent", "TAPESHELF_AGENT_SPOOL_DIR": "for the agent", "TAPESHELF_AGENT_SPOOL_GB": "for the agent",
 	}
 	compose := read("compose.yml")
 	var want []string
@@ -654,5 +666,54 @@ func TestComposeValues(t *testing.T) {
 	}
 	if _, err := Load(environ); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestTheAgent(t *testing.T) {
+	t.Parallel()
+	token := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(token, []byte("ts_secret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// No data directory, and the drives of the computer by default.
+	c, err := LoadAgent([]string{"TAPESHELF_AGENT_SERVER=https://nas.example.org/tapes/", "TAPESHELF_AGENT_TOKEN_FILE=" + token})
+	if err != nil {
+		t.Fatal(err)
+	}
+	type values struct {
+		server, dir, device Setting[string]
+		size                Setting[int]
+	}
+	want := values{
+		Setting[string]{"https://nas.example.org/tapes", FromEnv, "TAPESHELF_AGENT_SERVER"},
+		Setting[string]{"/spool", FromDefault, "TAPESHELF_AGENT_SPOOL_DIR"},
+		Setting[string]{AnyDrive, FromDefault, "TAPESHELF_DRIVE_DEVICE"},
+		Setting[int]{200, FromDefault, "TAPESHELF_AGENT_SPOOL_GB"},
+	}
+	if got := (values{c.Agent.Server, c.Agent.SpoolDir, c.DriveDevice, c.Agent.SpoolGB}); got != want {
+		t.Errorf("LoadAgent = %+v\nwant %+v", got, want)
+	}
+	if got := c.Secrets.AgentToken.Reveal(); got != "ts_secret" {
+		t.Errorf("token = %q", got)
+	}
+
+	c, err = LoadAgent([]string{"TAPESHELF_AGENT_SERVER=http://192.168.1.5:8420", "TAPESHELF_AGENT_TOKEN_FILE=" + token,
+		"TAPESHELF_AGENT_SPOOL_DIR=/mnt/fast/", "TAPESHELF_AGENT_SPOOL_GB=1500", "TAPESHELF_DRIVE_DEVICE=/dev/sg3"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = values{
+		Setting[string]{"http://192.168.1.5:8420", FromEnv, "TAPESHELF_AGENT_SERVER"},
+		Setting[string]{"/mnt/fast", FromEnv, "TAPESHELF_AGENT_SPOOL_DIR"},
+		Setting[string]{"/dev/sg3", FromEnv, "TAPESHELF_DRIVE_DEVICE"},
+		Setting[int]{1500, FromEnv, "TAPESHELF_AGENT_SPOOL_GB"},
+	}
+	if got := (values{c.Agent.Server, c.Agent.SpoolDir, c.DriveDevice, c.Agent.SpoolGB}); got != want {
+		t.Errorf("LoadAgent = %+v\nwant %+v", got, want)
+	}
+
+	_, err = LoadAgent(nil)
+	if err == nil || !strings.Contains(err.Error(), "TAPESHELF_AGENT_SERVER must") || !strings.Contains(err.Error(), "TAPESHELF_AGENT_TOKEN_FILE must") {
+		t.Errorf("LoadAgent without the two = %v", err)
 	}
 }

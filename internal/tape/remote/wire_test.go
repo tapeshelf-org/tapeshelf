@@ -171,7 +171,7 @@ func TestNamesOnTheConnection(t *testing.T) {
 	t.Parallel()
 	var b bytes.Buffer
 	for _, value := range []any{
-		&replyFrame{}, &formatArguments{}, &eraseArguments{}, &mountArguments{}, &createArguments{}, &openArguments{},
+		&replyFrame{}, &formatArguments{}, &eraseArguments{}, &chipArguments{}, &mountArguments{}, &createArguments{}, &openArguments{},
 		&pathArguments{}, &renameArguments{}, &labelArguments{}, &beginArguments{}, &digestArguments{}, &digestFrame{}, &mountedVolume{}, &volumeChange{}, &driveList{}, &tape.Status{},
 	} {
 		v := reflect.ValueOf(value).Elem()

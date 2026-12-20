@@ -171,7 +171,7 @@ Packages are organised by domain, not by layer. These exist today:
 
 | Path | Contains |
 | --- | --- |
-| `cmd/tapeshelf` | `main.go`: what the program has and a test has not (signals, the network, the store, the installed programs, the simulated drive), then `server.Run`; the subcommands `version`, `healthcheck`, `lab` and, in `exporter.go`, `exporter check`, which also has the tests of `exporters/`; `routes_test.go` compares the user interface with the API, `access_test.go` tests who may do what |
+| `cmd/tapeshelf` | `main.go`: what the program has and a test has not (signals, the network, the store, the installed programs, the simulated drive), then `server.Run`; the subcommands `version`, `healthcheck`, `lab`, in `agent.go` `drive-agent` for a computer with a drive (see "Drives in another computer"), and, in `exporter.go`, `exporter check`, which also has the tests of `exporters/`; `routes_test.go` compares the user interface with the API, `access_test.go` tests who may do what |
 | `internal/server` | the wiring: `Run` creates every part of the application, connects them, and stops them in the right order. The program and `test/e2e` use it, so a new part goes there. `RunDemo` serves demo mode, without any of them |
 | `internal/app` | use cases: the only thing `web` and `api` call. `errors.go` says what the user may know about an error |
 | `internal/app/fixture` | the sample data of the mockups, in place of `app.App` for demo mode, golden tests and `make screenshots`. See "Sample data and demo mode" |
@@ -209,8 +209,8 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/tape/marking` | writes the note on an old tape, in its chip and in `REPLACED.txt`, when it is in a drive that nobody needs. It is the only code that writes to such a tape. Its package comment has the rules, and `library.Mark` is what is known about the note |
 | `internal/tape/ejecting` | ejects a tape that no job needs any more, if the user has switched that on. `job.NeedsTape` decides whether one does, next to how the queue chooses a job. Its package comment has the rules |
 | `internal/tape/fake` | simulated drives and tapes in a directory, with faults; see its package comment |
-| `internal/tape/spool` | a drive around any other one that gives its volumes a spool: files wait on a disk next to the drive. Its package comment has when the tape runs and what can fail, and `docs/drive-agent.md` what it is for. The jobs that write can use it; no drive has one yet |
-| `internal/tape/remote` | a drive in another computer, over one connection: `Agent` is the side with the drives, `Connection` that of the main program. Its package comment has the protocol, and `docs/drive-agent.md` what it is for. A new error in package `tape` needs a code in `wire.go`. Nothing uses it yet. `remotetest/` puts the drive of a test into another computer. Whatever reads a tape back is tested in both ways, because the code in between differs |
+| `internal/tape/spool` | a drive around any other one that gives its volumes a spool: files wait on a disk next to the drive. Its package comment has when the tape runs and what can fail, and `docs/drive-agent.md` what it is for. The jobs that write can use it; the drives of `tapeshelf drive-agent` have one |
+| `internal/tape/remote` | a drive in another computer, over one connection: `Agent` is the side with the drives, `Connection` that of the main program. Its package comment has the protocol, and `docs/drive-agent.md` what it is for. A new error in package `tape` needs a code in `wire.go`. `Hub` is the side of the main program for every computer at once, and `Reach` how the command `drive-agent` gets its connection; see "Drives in another computer". `remotetest/` puts the drive of a test into another computer. Whatever reads a tape back is tested in both ways, because the code in between differs |
 | `internal/tape/selftest` | the job kind `drive_test`; its package comment says when it may erase a tape |
 | `internal/tape/tapetest` | the conformance suite that every implementation of `Drive` must pass |
 | `internal/lab` | `tapeshelf lab`: the measurements on real hardware of `docs/hardware-runs.md`. A prototype that will be deleted; nothing else uses it |
@@ -380,6 +380,16 @@ err := registry.Use(ctx, serial, job.ID, func(drive tape.Drive) error {
 - No number is right for every generation. Ask `tape.Generation` (`Native`, `Slowest`, `Calibration`) or `internal/plan`, or take a share of the capacity.
 
 `TAPESHELF_DRIVE_DEVICE=auto` connects all real drives, and `/dev/sg1` only that one, except with `TAPESHELF_DEV` or `TAPESHELF_DEMO`. `TAPESHELF_DEV=1` connects one simulated drive, 60 times as fast as a real one. It is LTO-5, or what `TAPESHELF_DEV_DRIVE_GENERATION` says. `/dev/drive` connects more drives, one of each generation, creates tapes, inserts them and triggers every fault of `internal/tape/fake`. The tapes are in `TAPESHELF_DEV_DRIVE_DIR`; delete that directory while the server is stopped to start afresh.
+
+### Drives in another computer
+
+`tapeshelf drive-agent` serves the drives of another computer to tapeshelf on the NAS; `docs/drive-agent.md` has the design. What code on the NAS has to know:
+
+- Such a drive is a `tape.Drive` like any other, in the registry next to those of the NAS: `drives.Join` joins `remote.Hub.Beside` (the NAS) with `Hub.Drives` (the agents). A drive with a serial number that came earlier is left out, and so is one in which an earlier connection still works. Never ask where a drive is, except for what `tape.As`, `tape.SpoolSpeed` and `tape.BootOf` say.
+- `tape.BootOf(drive, boot)` is the start of the computer with the drive. Compare that, never `server.Options.Boot` alone, to learn whether the power was gone; `worktape.PowerWasGone` does it.
+- `GET /api/v1/drive-agent` is a stream with the scope `drive`, which no other scope includes and which stands alone in a token. After `101` the connection belongs to the `Hub`, which `server.Run` makes once for the process: it lives through a recovery of the catalog, and the setup does not close it. `net/http` does not close a hijacked connection at `Shutdown`, so `Hub.Close` does.
+- The `Hub` keeps the last refusal and the last end of a connection for Settings › Drives, and looks at the token of each connection every 25 seconds.
+- A change of the protocol changes `testdata/protocol-1.txt`; read the comment of `TestNamesOnTheConnection` first. The e2e scenarios in `test/e2e/agent_test.go` run a real agent with a spool over the route, and kill either side.
 
 ### Write files to a tape
 
@@ -1284,6 +1294,7 @@ A handler of an action must be a method of a type, and call `app` through a fiel
 - Every route declares a scope next to its pattern, in `internal/api/routes.go` and `internal/web/screens_<area>.go`. It is checked before the handler runs. A route without a scope refuses everybody, and `TestRoutes` fails. `access.None` opens a route to everybody and needs a reason in `accepted` in `cmd/tapeshelf/routes_test.go`.
 - A GET request must never change anything, because the check for requests from other websites lets it pass.
 - `caller, err := access.From(ctx)` returns who sent the request. `caller.Name` is for people, such as in `added_by`; `caller.Key()` is unique. Work that nobody asked for has no caller.
+- `access.Drive` stands beside the row `read` ⊂ `queue` ⊂ `manage` ⊂ `admin`: only `GET /api/v1/drive-agent` needs it, nobody else has it, and a token with it has no other scope. Check a scope with `Scope.Exists`, not with `access.Scopes`, which lists only the row.
 - A response that stays open, such as an event stream, is checked only when it starts. It must call `app.StillAllowed(ctx)` with every heartbeat and end when that returns an error, because a token can be revoked and the settings for the sign-in can change. `internal/eventstream` does that. What a stream sends may need other scopes than the stream itself: `/events` checks the scope of each fragment.
 - `newClient(t, …)` sends requests as the owner; set `c.caller` for another one. Other tests wrap a handler with `accesstest.As(accesstest.Owner, h)`.
 

@@ -25,8 +25,8 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 )
 
-// Scope is what a token may do, or what a route requires. Each one includes the
-// ones before it.
+// Scope is what a token may do, or what a route requires. Each one of Scopes includes
+// the ones before it. Drive stands beside them.
 type Scope string
 
 const (
@@ -35,22 +35,38 @@ const (
 	Manage Scope = "manage" // collections, tapes, places, trips, labels, the plan
 	Admin  Scope = "admin"  // settings, tokens, recovery, setup, drive roles
 
+	// Drive is for the computer with a tape drive, see docs/drive-agent.md. It includes no other
+	// scope, and no other scope includes it, so a token with it can do nothing else, and nobody
+	// else can connect a drive. A token with it has no other scope.
+	Drive Scope = "drive"
+
 	// None is for a route that is open to everybody. No caller has it.
 	None Scope = "none"
 )
 
-// Scopes are all that a caller can have, the smallest first.
+// Scopes are the row of scopes that people and scripts have, the smallest first.
 var Scopes = []Scope{Read, Queue, Manage, Admin}
+
+// Exists says whether s is one of Scopes or Drive.
+func (s Scope) Exists() bool { return s == Drive || slices.Contains(Scopes, s) }
 
 // Includes says whether someone with the scope s may do what needs the other one.
 // It is false for a scope that does not exist, such as an empty one.
 func (s Scope) Includes(other Scope) bool {
+	if s == Drive || other == Drive {
+		return s == other
+	}
 	needed := slices.Index(Scopes, other)
 	return needed >= 0 && slices.Index(Scopes, s) >= needed
 }
 
 // List returns s and every scope that it includes, the smallest first.
-func (s Scope) List() []Scope { return slices.Clone(Scopes[:slices.Index(Scopes, s)+1]) }
+func (s Scope) List() []Scope {
+	if s == Drive {
+		return []Scope{Drive}
+	}
+	return slices.Clone(Scopes[:slices.Index(Scopes, s)+1])
+}
 
 // Via says how a caller was recognised.
 type Via string
@@ -158,7 +174,7 @@ func Check(ctx context.Context, needed Scope) error {
 	if err != nil {
 		return err
 	}
-	if !slices.Contains(Scopes, needed) {
+	if !needed.Exists() {
 		return fmt.Errorf("the route declares the scope %q, which does not exist", needed)
 	}
 	if !caller.Scope.Includes(needed) {

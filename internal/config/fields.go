@@ -38,6 +38,17 @@ func (c *Config) devFields() []field {
 	}
 }
 
+// agentFields declares the variables of the command drive-agent. The main program refuses the address.
+func (c *Config) agentFields() []field {
+	return []field{
+		text("", "TAPESHELF_AGENT_SERVER", &c.Agent.Server, "", optional(serverAddress)),
+		secretFile("TAPESHELF_AGENT_TOKEN_FILE", &c.Secrets.AgentToken),
+		text("", "TAPESHELF_AGENT_SPOOL_DIR", &c.Agent.SpoolDir, "/spool", absolutePath),
+		// Only a start: the agent measures its disk, and Settings › Drives advises; see tapeshelf-63w.4.
+		number("", "TAPESHELF_AGENT_SPOOL_GB", &c.Agent.SpoolGB, 200, 1, 100000),
+	}
+}
+
 // settingsFields declares the fields of Settings. A name is the path of the
 // field in the JSON form, and also its key in the settings table, so it must
 // not change. Load processFields first: a default here depends on them.

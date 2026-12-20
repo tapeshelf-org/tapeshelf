@@ -99,6 +99,7 @@ func (p *process) endSetup() { setuptest.Done(p.s.t, p.store, events.New()) }
 func (p *process) start() {
 	ln := &memoryListener{conns: make(chan net.Conn), closed: make(chan struct{})}
 	p.client = &http.Client{Transport: &http.Transport{DialContext: ln.dial}}
+	p.s.listener.Store(ln)
 	ctx, quit := context.WithCancel(p.s.t.Context())
 	p.quit = quit
 	boot := fmt.Sprint("boot ", p.s.cuts)

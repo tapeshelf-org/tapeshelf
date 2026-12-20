@@ -175,7 +175,7 @@ var endpoint = regexp.MustCompile("((?:GET|POST|PUT|PATCH|DELETE)(?:, (?:GET|POS
 // documentedScopes returns the scopes in the tables of docs/api.md by the pattern
 // of the route.
 func documentedScopes(document string) (map[string]access.Scope, error) {
-	letters := map[string]access.Scope{"R": access.Read, "Q": access.Queue, "M": access.Manage, "A": access.Admin, "none": access.None}
+	letters := map[string]access.Scope{"R": access.Read, "Q": access.Queue, "M": access.Manage, "A": access.Admin, "drive": access.Drive, "none": access.None}
 	_, tables, _ := strings.Cut(document, "\n## Endpoints\n")
 	tables, _, _ = strings.Cut(tables, "\n## ")
 	scopes := map[string]access.Scope{}

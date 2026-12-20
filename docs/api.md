@@ -9,7 +9,7 @@ API v1 covers every button in the 36 mockups. HTML action routes are the same pa
 | Base path | `/api/v1`; HTML actions = the same methods and paths without the prefix. Only `/healthz` is outside, at the root, for Docker |
 | UI auth | `Remote-User` header, accepted only from `TAPESHELF_TRUSTED_PROXY`; grants all scopes. See "Access" |
 | Script auth | `Authorization: Bearer ts_…`; tokens skip the proxy and carry scopes |
-| Scopes | `read` (the event stream and all GETs without another scope below) ⊂ `queue` (jobs, eject, answering problems) ⊂ `manage` (collections, tapes, places, trips, labels, plan; it may set `pre_command` of a snapshot collection, so it can run commands in the container) ⊂ `admin` (settings, tokens, catalog recovery, setup, drive roles, migration replace) |
+| Scopes | `read` (the event stream and all GETs without another scope below) ⊂ `queue` (jobs, eject, answering problems) ⊂ `manage` (collections, tapes, places, trips, labels, plan; it may set `pre_command` of a snapshot collection, so it can run commands in the container) ⊂ `admin` (settings, tokens, catalog recovery, setup, drive roles, migration replace). `drive` stands apart: only `GET /drive-agent` needs it, it includes no other scope and none includes it, and a token with it has no other scope |
 | JSON naming | `snake_case`; unknown request fields → 400. A missing body is the same as `{}` |
 | Responses | every field is always there (the examples below leave some out): `null` where the struct has a pointer without a value, `""` and `[]` for an empty string or list. 201 for something new, 204 where the tables say "none" |
 | Units | bytes (`*_bytes`), seconds (`*_seconds`), bytes per second, RFC 3339 UTC timestamps; never formatted strings (formatting belongs to `web/format`) |
@@ -58,7 +58,7 @@ The answer is `401 unauthorized` if the row says so, and `403 forbidden_scope` i
 - In the rows 7 and 8, every request must also use a name in `Host` that no website can have: an IP address, a name without a dot, a name that ends in `.local`, `.lan`, `.home`, `.home.arpa`, `.internal` or another private ending, or one from `TAPESHELF_HOSTS`. Otherwise a website could give its own name the address of tapeshelf and then read and do everything (DNS rebinding).
 - No website may show tapeshelf in a frame.
 
-**Tokens.** The secret is shown once, when the token is created. A scope includes the smaller ones, so `["queue"]` becomes `["read", "queue"]`. Names are unique. `last_used_at` is up to a minute old. A revoked token stops working with the next request, and an open event stream ends with its next heartbeat. The same goes for everybody whom a change of the sign-in shuts out.
+**Tokens.** The secret is shown once, when the token is created. A scope includes the smaller ones, so `["queue"]` becomes `["read", "queue"]`. `drive` is for the agent on a computer with tape drives (`docs/drive-agent.md`); it must be alone, so `["drive", "read"]` is `bad_request`. A user of the proxy or an open instance has all scopes but this one, so only such a token connects a drive. Names are unique. `last_used_at` is up to a minute old. A revoked token stops working with the next request, and an open event stream ends with its next heartbeat. The same goes for everybody whom a change of the sign-in shuts out.
 
 **Who did it.** `added_by` of a job is the user or the name of the token. It is empty for an open instance, and for a job that tapeshelf added by itself, which has `automatic`.
 
@@ -910,6 +910,7 @@ How the queue works:
 | POST `/drives/{id}/check` | read a few files of the tapes that other drives have written | `{tapes}`, optional → Job | Q | Drives · Check the old tapes |
 | POST `/drives/{id}/adopt` | give jobs to this drive, in place of the others or next to them | `{mode: "replace"\|"add"}` → `Drive`, with `dry_run` → `DriveChange` | A | Drives · Keep both drives; Drives, SetupDrive · Use this drive instead; HomeDrive · It replaces the old drive |
 | POST `/drives/{id}/dismiss` | hide the banner | → `Drive` | A | HomeDrive · Later |
+| GET `/drive-agent` | a computer with tape drives connects; see below | headers `Connection: Upgrade` and `Upgrade: tapeshelf-drive/1` → `101 Switching Protocols` | drive | none: `tapeshelf drive-agent` |
 | POST `/migration/plan` | what-if; needs no drive | `{generation, keep_both, choices}` → `MigrationPlan` | R | DriveChange; HomeDrive · See what changes; Drives · What if I buy another drive |
 | POST `/migration/apply` | apply per-collection choices | `{version, generation, keep_both, choices}` → `MigrationPlan` | A | DriveChange · Apply plan |
 | POST `/migration/collections/{id}/start` | copy a collection to new tapes | → Job (`migrate`) | Q | MigratePlan · Start with PS5 |
@@ -935,6 +936,16 @@ How a migration works:
   - an unfinished job needs the collection or one of its tapes; the number is in `details.job`
   - something on an old tape is on no new one that is good; `details.tapes` has those old tapes
   - the new tapes lack files that nobody had, and `missing_files` is not their number; `details.missing_files` has it. Show the lists of `GET /tapes/{id}/missing` before you send it
+
+How a computer with tape drives connects (`docs/drive-agent.md` has the protocol after the upgrade):
+
+- The answer is `101`, and the connection then carries HTTP/2 with the roles turned: tapeshelf sends the requests. Its drives join those of the NAS in `GET /drives`, and stay there while the connection lasts, also through a recovery of the catalog and during the setup.
+- Without the upgrade it is `426 upgrade_required`, also when a reverse proxy has not passed on `Upgrade` and `Connection`; the message says so. With another number than the one in `details.protocol` it is `426` too, and the message names the version of both programs.
+- `401` and `403` are as for every request. A token without `drive` gets `403`.
+- Another connection with the same token is asked whether it still answers, for at most five seconds. If it answers, the new one gets `409 conflict` with its address. If not, it is closed, and the new one counts.
+- A drive whose serial number another computer or the NAS itself has already is left out, and the other drives come.
+- Revoking the token closes the connection within half a minute.
+- tapeshelf keeps the last refusal and the last end of a connection, with the time, the address and the reason, for Settings › Drives.
 
 How drives work:
 
@@ -1263,7 +1274,7 @@ Error `409`:
            "request_id": "req_01JF3K"}}
 ```
 
-Error codes to start with: `bad_request`, `unauthorized`, `forbidden_scope`, `not_found`, `conflict`, `locked_by_env`, `kind_immutable`, `wrong_tape`, `tape_not_blank`, `drive_busy`, `no_drive`, `source_unreachable`, `setup_incomplete`, `confirm_required`, `internal`, `method_not_allowed`, `request_in_progress`, `idempotency_key_reused`, `answer_unavailable`.
+Error codes to start with: `bad_request`, `unauthorized`, `forbidden_scope`, `not_found`, `conflict`, `locked_by_env`, `kind_immutable`, `wrong_tape`, `tape_not_blank`, `drive_busy`, `no_drive`, `source_unreachable`, `setup_incomplete`, `confirm_required`, `internal`, `method_not_allowed`, `request_in_progress`, `idempotency_key_reused`, `answer_unavailable`, `upgrade_required`.
 
 ## Versioning and v1 boundaries
 

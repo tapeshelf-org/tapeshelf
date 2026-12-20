@@ -5,14 +5,23 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 )
 
 // healthcheck asks the server that runs with the same environment whether it is
-// alive. Docker runs it, because the image has no curl.
+// alive. Docker runs it, because the image has no curl. In the container of a drive
+// agent, it asks the agent.
 func healthcheck(environ []string) error {
+	if slices.ContainsFunc(environ, func(entry string) bool {
+		name, value, _ := strings.Cut(entry, "=")
+		return name == "TAPESHELF_AGENT_SERVER" && strings.TrimSpace(value) != ""
+	}) {
+		return agentHealthyAt(agentHealthFile, time.Now())
+	}
 	cfg, err := config.Load(environ)
 	if err != nil {
 		return err

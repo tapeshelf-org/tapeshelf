@@ -2535,6 +2535,40 @@ paths:
               schema: { $ref: "#/components/schemas/Job" }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/drive-agent:
+    get:
+      operationId: driveAgent
+      security: [{ token: [drive] }]
+      summary: A computer with tape drives connects.
+      description: |
+        The agent of docs/drive-agent.md asks with the headers `Connection: Upgrade` and
+        `Upgrade: tapeshelf-drive/1`. After 101 the connection carries HTTP/2 with the roles
+        turned, and its drives join those of `GET /drives`. tapeshelf keeps the last refusal for
+        Settings › Drives.
+      parameters:
+        - name: Upgrade
+          in: header
+          required: true
+          description: The protocol and its number.
+          schema: { type: string, examples: [tapeshelf-drive/1] }
+      responses:
+        "101":
+          description: The connection belongs to the protocol of the agent from now on.
+        "409":
+          description: |
+            `conflict`: another computer is connected with the same token and still answers.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "426":
+          description: |
+            `upgrade_required`: no upgrade, as from a reverse proxy that does not pass it on, or
+            another number of the protocol. `details.protocol` has the one of tapeshelf.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/drives:
     get:
       operationId: listDrives
@@ -3544,7 +3578,7 @@ paths:
                 scopes:
                   type: array
                   minItems: 1
-                  description: Each scope includes the smaller ones, so the largest is enough.
+                  description: Each scope includes the smaller ones, so the largest is enough. drive must be alone.
                   items: { $ref: "#/components/schemas/Scope" }
       responses:
         "201":
@@ -3631,7 +3665,9 @@ components:
       scheme: bearer
       description: |
         An API token. The list of an operation has the scope that it needs: read,
-        queue, manage or admin, where each one includes the ones before it.
+        queue, manage or admin, where each one includes the ones before it. drive
+        is only for GET /api/v1/drive-agent; it includes no other scope, and none
+        includes it.
 
         A request needs no token if it comes through the trusted reverse proxy,
         which names the user, or if the instance has no sign-in.
@@ -4519,6 +4555,7 @@ components:
                 - source_unreachable
                 - tape_not_blank
                 - unauthorized
+                - upgrade_required
                 - wrong_tape
             message:
               type: string
@@ -4597,7 +4634,8 @@ components:
               made_at: { type: string, format: date-time }
     Scope:
       type: string
-      enum: [read, queue, manage, admin]
+      description: read ⊂ queue ⊂ manage ⊂ admin. drive stands apart, for the agent on a computer with tape drives.
+      enum: [read, queue, manage, admin, drive]
     Token:
       type: object
       required: [id, name, scopes, created_at, last_used_at]

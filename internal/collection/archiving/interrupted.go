@@ -27,7 +27,7 @@ import (
 func (w *work) begins() error {
 	w.run.Detail(w.c.Beginning())
 	now := time.Now()
-	w.c.Session = &worktape.Session{Step: w.run.Step(), Boot: w.Boot, Synced: now, Alive: now}
+	w.c.Session = &worktape.Session{Step: w.run.Step(), Boot: tape.BootOf(w.drive, w.Boot), Synced: now, Alive: now}
 	return w.save(nil)
 }
 

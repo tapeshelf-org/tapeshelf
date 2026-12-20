@@ -33,6 +33,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/blanktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/ejecting"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/remote"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/token"
 )
 
@@ -67,6 +68,7 @@ type App struct {
 	flows       *buffer.Records    // nil without UseFlows
 	bus         *events.Bus        // nil without UseEvents
 	driveChecks *drivecheck.Kind   // nil without UseDriveChecks
+	agents      *remote.Hub        // nil without UseDriveAgents
 }
 
 // New returns the application on top of st. The caller starts and stops the

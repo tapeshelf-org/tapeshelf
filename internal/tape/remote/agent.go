@@ -56,9 +56,10 @@ type offered struct {
 	mounting chan struct{}
 
 	// These need Agent.mu.
-	measured bool // the two below are right
+	measured bool // the three below are right
 	spool    int64
 	without  string
+	disk     *DiskSpeed
 }
 
 // use is something that runs in a drive.
@@ -339,8 +340,14 @@ func (a *Agent) measure() bool {
 			room, err = r.Room()
 			<-d.mounting
 		}
+		var disk *DiskSpeed
+		if r, ok := d.Drive.(interface{ Speeds() (alone, both int64) }); ok {
+			if alone, both := r.Speeds(); alone > 0 || both > 0 {
+				disk = &DiskSpeed{alone, both}
+			}
+		}
 		a.mu.Lock()
-		d.measured, d.spool, d.without = true, room, ""
+		d.measured, d.spool, d.without, d.disk = true, room, "", disk
 		if err != nil {
 			d.without = err.Error()
 		}
@@ -354,7 +361,7 @@ func (a *Agent) list(s *session) driveList {
 	defer a.mu.Unlock()
 	list := driveList{Computer: a.o.Computer, Drives: []listedDrive{}}
 	for _, d := range a.offered {
-		list.Drives = append(list.Drives, listedDrive{d.number, d.info, d.spool, d.without, a.left(s, d.info.Serial)})
+		list.Drives = append(list.Drives, listedDrive{d.number, d.info, d.spool, d.without, a.left(s, d.info.Serial), d.disk})
 	}
 	return list
 }

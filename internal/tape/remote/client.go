@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"sync"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
@@ -26,6 +27,9 @@ type Connection struct {
 	list   driveList
 	drives map[int64]*drive // all that were ever in the list
 	listed bool             // the call /drives runs, until the connection ends
+	// bytes of files went to the Agent in took.
+	bytes int64
+	took  time.Duration
 }
 
 // Offer is a drive of the Agent.
@@ -34,6 +38,8 @@ type Offer struct {
 	// Spool is how large its spool can become, and Without says why it has none.
 	Spool   int64
 	Without string
+	// Disk is how fast the disk of the spool was the last time, or nil.
+	Disk *DiskSpeed
 	// Work is what still runs there because of an earlier connection. Drive is nil then.
 	Work  Work
 	Drive tape.Drive
@@ -142,13 +148,29 @@ func (c *Connection) Offers() []Offer {
 	}
 	offers := make([]Offer, 0, len(c.list.Drives))
 	for _, d := range c.list.Drives {
-		o := Offer{Info: d.Info, Spool: d.Spool, Without: d.Without, Work: d.Work}
+		o := Offer{Info: d.Info, Spool: d.Spool, Without: d.Without, Work: d.Work, Disk: d.Disk}
 		if d.Work == "" {
 			o.Drive = c.drives[d.Number]
 		}
 		offers = append(offers, o)
 	}
 	return offers
+}
+
+// Sent returns how many bytes of files have gone to the Agent, and how long they took from the moment
+// at which they were ready until the network had them. A spool that is full makes it longer, as the
+// Agent then reads nothing.
+func (c *Connection) Sent() (bytes int64, took time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.bytes, c.took
+}
+
+func (c *Connection) sent(n int, took time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.bytes += int64(n)
+	c.took += took
 }
 
 // Ping asks whether the other side answers.
@@ -371,7 +393,10 @@ type drive struct {
 	info   tape.DriveInfo
 }
 
-var _ tape.Drive = (*drive)(nil)
+var (
+	_ tape.ChipWriter = (*drive)(nil)
+	_ tape.Booted     = (*drive)(nil)
+)
 
 func (d *drive) path(method string) string { return fmt.Sprintf("/drives/%d/%s", d.number, method) }
 
@@ -401,6 +426,20 @@ func (d *drive) Format(ctx context.Context, o tape.FormatOptions) error {
 		return err
 	}
 	return d.agreed(ctx, "format", formatArguments(o))
+}
+
+// WriteChip implements tape.ChipWriter. The error is errors.ErrUnsupported if the drive of the Agent
+// cannot do it.
+func (d *drive) WriteChip(ctx context.Context, cartridge, text string) error {
+	return d.run(ctx, "chip", chipArguments{cartridge, text}, nil)
+}
+
+// Boot implements tape.Booted.
+func (d *drive) Boot() string {
+	if start := d.c.Computer().Start; start != "" {
+		return "the computer with the drive, " + start
+	}
+	return ""
 }
 
 // Erase implements tape.Drive.

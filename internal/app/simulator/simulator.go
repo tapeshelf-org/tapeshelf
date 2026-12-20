@@ -51,15 +51,21 @@ type room struct {
 func Open(dir string) (*Simulator, error) { return OpenWith(dir, 5) }
 
 // OpenWith is Open with a drive of any generation. It may be another one than the last time.
-func OpenWith(dir string, g tape.Generation) (*Simulator, error) { return open(dir, g, speed) }
+func OpenWith(dir string, g tape.Generation) (*Simulator, error) { return open(dir, g, speed, Serial) }
 
-func open(dir string, g tape.Generation, speed float64) (*Simulator, error) {
+// OpenFor is OpenWith for the drive agent on the same computer as tapeshelf, whose drive needs
+// another serial number than that of tapeshelf.
+func OpenFor(dir string, g tape.Generation, serial string) (*Simulator, error) {
+	return open(dir, g, speed, serial)
+}
+
+func open(dir string, g tape.Generation, speed float64, serial string) (*Simulator, error) {
 	shelf, err := fake.Open(dir)
 	if err != nil {
 		return nil, err
 	}
 	shelf.ShowFiles() // a developer can look at them
-	drive, err := shelf.AddDrive(fake.DriveOptions{Serial: Serial, Generation: g, Speed: speed})
+	drive, err := shelf.AddDrive(fake.DriveOptions{Serial: serial, Generation: g, Speed: speed})
 	if err != nil {
 		return nil, err
 	}

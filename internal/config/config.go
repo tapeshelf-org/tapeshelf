@@ -45,6 +45,9 @@ type Config struct {
 	// DevDriveGeneration is the generation of the simulated drive, such as 9 for LTO-9.
 	DevDriveGeneration Setting[int]
 
+	// Agent is for the command drive-agent, on a computer with tape drives; see docs/drive-agent.md.
+	Agent Agent
+
 	// Secrets is separate from Settings, so that nothing that returns or stores
 	// settings can include a secret.
 	Secrets Secrets
@@ -54,10 +57,22 @@ type Config struct {
 	settings Settings
 }
 
-// Secrets holds the credentials for the notification channels.
+// Agent is the configuration of the command drive-agent.
+type Agent struct {
+	// Server is the address of tapeshelf, http or https, without a slash at the end.
+	Server Setting[string]
+	// SpoolDir holds a spool for each drive.
+	SpoolDir Setting[string]
+	// SpoolGB is how large the spool of a drive can become.
+	SpoolGB Setting[int]
+}
+
+// Secrets holds the credentials for the notification channels, and the token of the agent.
 type Secrets struct {
 	NtfyToken    Secret
 	SMTPPassword Secret
+	// AgentToken is the token with which the command drive-agent connects.
+	AgentToken Secret
 	// NotifyURLs are the complete shoutrrr URLs. Settings shows only which
 	// services they are for.
 	NotifyURLs []Secret
@@ -70,6 +85,9 @@ type Secrets struct {
 // value, because that could be a secret, also one in the wrong variable.
 func Load(environ []string) (*Config, error) {
 	c, problems := parse(environ)
+	if c.Agent.Server.Source == FromEnv {
+		problems = append(problems, fmt.Errorf("%s is only for the command drive-agent, on the computer with the drive", c.Agent.Server.EnvVar))
+	}
 	alreadyWrong := slices.ContainsFunc(problems, func(err error) bool {
 		return strings.HasPrefix(err.Error(), c.DataDir.EnvVar+" ")
 	})
@@ -77,6 +95,25 @@ func Load(environ []string) (*Config, error) {
 		problems = append(problems, fmt.Errorf(
 			"%s must be an existing directory, and %s is not one; in a container, mount a volume there",
 			c.DataDir.EnvVar, c.DataDir.Value))
+	}
+	if len(problems) > 0 {
+		return nil, fmt.Errorf("the configuration has problems:\n%w", errors.Join(problems...))
+	}
+	return c, nil
+}
+
+// LoadAgent is Load for the command drive-agent, which has no data directory. TAPESHELF_DRIVE_DEVICE is
+// AnyDrive by default, because the computer has the agent for its drives.
+func LoadAgent(environ []string) (*Config, error) {
+	c, problems := parse(environ)
+	if c.Agent.Server.Value == "" {
+		problems = append(problems, fmt.Errorf("%s must be the address of tapeshelf, such as https://tapes.example.org", c.Agent.Server.EnvVar))
+	}
+	if !c.Secrets.AgentToken.IsSet() {
+		problems = append(problems, errors.New("TAPESHELF_AGENT_TOKEN_FILE must name a file with a token that has the scope drive"))
+	}
+	if c.DriveDevice.Source == FromDefault {
+		c.DriveDevice.Value = AnyDrive
 	}
 	if len(problems) > 0 {
 		return nil, fmt.Errorf("the configuration has problems:\n%w", errors.Join(problems...))
@@ -111,6 +148,7 @@ func parse(environ []string) (*Config, []error) {
 	load(c.processFields())
 	load(c.devFields())
 	load(c.settingsFields())
+	load(c.agentFields())
 
 	for _, name := range slices.Sorted(maps.Keys(env)) {
 		if known[name] {
@@ -129,7 +167,7 @@ func parse(environ []string) (*Config, []error) {
 func Variables() []string {
 	c := &Config{}
 	var names []string
-	for _, f := range slices.Concat(c.processFields(), c.devFields(), c.settingsFields()) {
+	for _, f := range slices.Concat(c.processFields(), c.devFields(), c.settingsFields(), c.agentFields()) {
 		names = append(names, f.envVars...)
 	}
 	return names

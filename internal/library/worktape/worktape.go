@@ -68,7 +68,7 @@ func (o *Own) Foreign(t *tape.Tape) string {
 // before that happens, so the next process knows that the tape can need a repair.
 type Session struct {
 	Step string
-	// Boot stands for the time since the computer was switched on.
+	// Boot stands for the time since the computer with the drive was switched on, see tape.BootOf.
 	Boot string
 	// Synced is until when everything that was written is on the tape, and Alive is when the
 	// job was seen at work for the last time, to the minute.
@@ -345,12 +345,13 @@ func (p *Places) Find(r catalog.Recorded, path string) (tape.File, bool) {
 // PowerWasGone says whether a power cut has ended the job while its tape was mounted for
 // writing, and nobody has answered that yet: answered is true if somebody has. A restart of
 // tapeshelf or of its container is none, whatever it leaves on the tape, and neither is a drive
-// that was gone for a while. s is the last session of the job, or nil, and boot that of now.
+// that was gone for a while. s is the last session of the job, or nil, and boot that of this
+// computer now. For a drive in another computer, that one counts; see tape.BootOf.
 func (j *Job) PowerWasGone(ctx context.Context, s *Session, boot string) (gone, answered bool, err error) {
 	if s == nil || s.Step != j.Run.Step() || j.Own.UUID == "" {
 		return false, false, nil // the tape was not mounted, or nothing was on it yet
 	}
-	if s.Boot == boot {
+	if s.Boot == tape.BootOf(j.Run.Drive(), boot) {
 		return false, false, nil
 	}
 	if a := j.Run.Wait; a == nil || a.Reason != job.ReasonDrive {

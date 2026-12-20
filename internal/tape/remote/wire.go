@@ -150,6 +150,8 @@ var codes = []struct {
 	{"canceled", context.Canceled},
 	{"deadline_exceeded", context.DeadlineExceeded},
 	{"unexpected_eof", io.ErrUnexpectedEOF},
+	// For a drive that cannot do something, such as writing into the chip of a cartridge.
+	{"unsupported", errors.ErrUnsupported},
 }
 
 func encodeError(err error) *wireError {
@@ -204,6 +206,7 @@ func fit(text string, most int) string {
 type (
 	formatArguments struct{ Name, Barcode string }
 	eraseArguments  struct{ Cartridge string }
+	chipArguments   struct{ Cartridge, Text string }
 	mountArguments  struct{ Write bool }
 	createArguments struct {
 		Path string
@@ -291,7 +294,13 @@ type listedDrive struct {
 	// Without is why there is no spool.
 	Without string `json:",omitempty"`
 	Work    Work   `json:",omitempty"`
+	// Disk is how fast the disk of the spool was read the last time, alone and while files came.
+	Disk *DiskSpeed `json:",omitempty"`
 }
+
+// DiskSpeed is how fast the disk of a spool was read for the tape, in bytes per second: with
+// nothing else to do, and while files arrived. 0 is not known. A spool remembers it for an hour.
+type DiskSpeed struct{ Alone, Both int64 }
 
 // Computer is the one with the drives.
 type Computer struct {
@@ -311,6 +320,7 @@ const (
 	Ejecting   Work = "eject"
 	Formatting Work = "format"
 	Erasing    Work = "erase"
+	Marking    Work = "chip"
 	// Writing means that the tape gets what waited in the spool.
 	Writing    Work = "write"
 	Unmounting Work = "unmount"
@@ -336,6 +346,9 @@ func (l *driveList) check() error {
 		}
 		d.Without = fit(d.Without, longestError)
 		d.Spool = max(0, d.Spool)
+		if d.Disk != nil {
+			d.Disk.Alone, d.Disk.Both = max(0, d.Disk.Alone), max(0, d.Disk.Both)
+		}
 	}
 	return nil
 }

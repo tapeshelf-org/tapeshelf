@@ -33,6 +33,9 @@ const (
 	SourceUnreachable Code = "source_unreachable"
 	SetupIncomplete   Code = "setup_incomplete"
 	ConfirmRequired   Code = "confirm_required"
+	// UpgradeRequired is for a computer with a drive whose request has no upgrade, or another
+	// number of the protocol, see docs/drive-agent.md.
+	UpgradeRequired Code = "upgrade_required"
 	// The codes for the Idempotency-Key header, see the package idempotency.
 	RequestInProgress Code = "request_in_progress"
 	KeyReused         Code = "idempotency_key_reused"
@@ -58,6 +61,7 @@ var statuses = map[Code]int{
 	SourceUnreachable: http.StatusServiceUnavailable,
 	SetupIncomplete:   http.StatusConflict,
 	ConfirmRequired:   http.StatusBadRequest,
+	UpgradeRequired:   http.StatusUpgradeRequired,
 	RequestInProgress: http.StatusConflict,
 	KeyReused:         http.StatusUnprocessableEntity,
 	AnswerUnavailable: http.StatusConflict,

@@ -592,6 +592,10 @@ None of them is needed. Put them under `environment` in `compose.yml`, and run `
 | `TAPESHELF_DEV` | `false` | pages and tools for developers, with a simulated drive |
 | `TAPESHELF_DEV_DRIVE_DIR` | `/data/dev-drive` | the simulated drive and its tapes; the default is inside `TAPESHELF_DATA_DIR`. Without `TAPESHELF_DEV` nothing reads it |
 | `TAPESHELF_DEV_DRIVE_GENERATION` | `5` | the generation of the simulated drive, 5 to 10. Without `TAPESHELF_DEV` nothing reads it |
+| `TAPESHELF_AGENT_SERVER` | none | only for `tapeshelf drive-agent` on another computer with a tape drive: the address of tapeshelf, such as `https://tapes.example.org`. tapeshelf itself does not start with it; see [drive-agent.md](drive-agent.md) |
+| `TAPESHELF_AGENT_TOKEN_FILE` | none | only for the drive agent: a file with a token that has the scope `drive` |
+| `TAPESHELF_AGENT_SPOOL_DIR` | `/spool` | only for the drive agent: the folder for the spool of its drives |
+| `TAPESHELF_AGENT_SPOOL_GB` | `200` | only for the drive agent: how large the spool of a drive can become. 1 GB of the disk always stays free |
 | `TAPESHELF_DEMO` | `false` | serves sample data in place of everything that is real; see "Demo mode" in [product.md](product.md) |
 | `SSL_CERT_DIR` | none | folder in the container with the certificate of your own authority, as a PEM file, if your mail or ntfy server has one. The public authorities still work |
 

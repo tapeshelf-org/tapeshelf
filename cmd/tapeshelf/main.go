@@ -48,8 +48,10 @@ func command(args, environ []string, out, logOutput io.Writer) error {
 		return printVersion(context.Background(), out)
 	case "healthcheck":
 		return healthcheck(environ)
+	case "drive-agent":
+		return driveAgent(environ, logOutput)
 	default:
-		return fmt.Errorf("unknown arguments %q\nusage: tapeshelf [version | healthcheck | exporter | lab]; without arguments, it runs the server", args)
+		return fmt.Errorf("unknown arguments %q\nusage: tapeshelf [version | healthcheck | drive-agent | exporter | lab]; without arguments, it runs the server", args)
 	}
 }
 

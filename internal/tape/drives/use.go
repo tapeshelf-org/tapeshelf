@@ -329,6 +329,9 @@ func (l *lease) Erase(ctx context.Context, cartridge string) error {
 	return l.do(ctx, func() error { return l.changing(func() error { return l.device.Erase(ctx, cartridge) }) })
 }
 
+// Boot implements tape.Booted, for a drive in another computer.
+func (l *lease) Boot() string { return tape.BootOf(l.device, "") }
+
 // WriteChip implements tape.ChipWriter.
 func (l *lease) WriteChip(ctx context.Context, cartridge, text string) error {
 	return l.do(ctx, func() error { return tape.WriteChip(ctx, l.device, cartridge, text) })

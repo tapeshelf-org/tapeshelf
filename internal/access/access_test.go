@@ -32,6 +32,25 @@ func TestScopesAreNested(t *testing.T) {
 	}
 }
 
+// Drive includes nothing, and nothing includes it.
+func TestDriveStandsBeside(t *testing.T) {
+	for _, other := range Scopes {
+		if Drive.Includes(other) || other.Includes(Drive) {
+			t.Errorf("%s and %s include each other", Drive, other)
+		}
+	}
+	if !Drive.Includes(Drive) || !slices.Equal(Drive.List(), []Scope{Drive}) || !Drive.Exists() {
+		t.Errorf("%s is %v", Drive, Drive.List())
+	}
+	as := func(scope Scope) context.Context { return With(t.Context(), Caller{Scope: scope}) }
+	if codeOf(Check(as(Admin), Drive)) != fault.ForbiddenScope || codeOf(Check(as(Drive), Read)) != fault.ForbiddenScope {
+		t.Error("the scope drive is mixed with the others")
+	}
+	if err := Check(as(Drive), Drive); err != nil {
+		t.Error(err)
+	}
+}
+
 func codeOf(err error) fault.Code {
 	if f, ok := errors.AsType[*fault.Error](err); ok {
 		return f.Code

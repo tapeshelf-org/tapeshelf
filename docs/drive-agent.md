@@ -275,15 +275,20 @@ A copy from one drive to another always goes through the NAS, also if both drive
 
 ## Configuration
 
-The agent has no database and no web page. It needs a few variables. The first four are new, and their names begin with `TAPESHELF_` like all others; the table leaves that out, because a test refuses names in the documents that the program does not know yet.
+The agent has no database and no web page. It needs a few variables; `compose.agent.yml` is an example.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `AGENT_SERVER` | none | the address of tapeshelf, such as `https://tapes.example.org` |
-| `AGENT_TOKEN_FILE` | none | a file with the token |
-| `AGENT_SPOOL_DIR` | `/spool` | the folder for the spool |
-| `AGENT_SPOOL_GB` | `200` | how large it can become, for each drive. 1 GB of the disk always stays free |
+| `TAPESHELF_AGENT_SERVER` | none | the address of tapeshelf, such as `https://tapes.example.org`. It may have a path, for a reverse proxy that serves tapeshelf below one. tapeshelf itself does not start with it |
+| `TAPESHELF_AGENT_TOKEN_FILE` | none | a file with the token, which has the scope `drive` |
+| `TAPESHELF_AGENT_SPOOL_DIR` | `/spool` | the folder for the spool; each drive gets a folder in it, named after its serial number |
+| `TAPESHELF_AGENT_SPOOL_GB` | `200` | how large it can become, for each drive. 1 GB of the disk always stays free |
 | `TAPESHELF_DRIVE_DEVICE` | `auto` | as for tapeshelf |
+| `TAPESHELF_DEV` | `false` | a simulated drive in place of the real ones, for developers |
+
+With `http://`, the agent logs a warning at each start: everybody in the network can read the token and the files. It is allowed for a home network.
+
+The agent connects again after a broken connection or a refusal: after 5 seconds, then less often, at most once a minute. A refusal, such as a revoked token, another version or a drive that is already there, is logged once and again only when it changes; the main program keeps the last one for Settings › Drives. When Docker stops the container, the agent finishes what runs, so that LTFS writes its index: `stop_grace_period: 10m`, as for tapeshelf. The health check of the image says whether the agent has a connection or tries to get one; a refusal makes it unhealthy, so the page of the NAS and `docker ps` show it.
 
 The size belongs to the computer with the disk, so only the agent has it. Whether the tape waits for everything is a setting of the main program, because it belongs to the jobs: "as soon as it can run without stopping", which is the default, or "when everything is there" (`TAPESHELF_SPOOL_START`). A folder for the spool that is missing, cannot be written or has room for less than ten seconds of the tape does not switch off the drive: the volumes are then without a spool, and the job uses the buffers of the NAS. `spool.Drive.Room` says the reason, for the log and Settings › Drives.
 
@@ -340,7 +345,7 @@ Only a real drive or the real computers can confirm these. Each is in the notes 
 | `tapeshelf-63w.2` (built) | `Spooled` and `As` in package `tape`, and `internal/tape/spool`: a drive around any other drive that gives its volumes a spool |
 | `tapeshelf-63w.5` (built) | the write job, copies, rebuilt tapes and moves use `Begin`, `Mark`, `Drain`, `Stop` and `Leave`; the setting for the start of the tape |
 | `tapeshelf-63w.3` (built) | `internal/tape/remote`: both halves of the protocol over a connection, with `tapetest` |
-| `tapeshelf-63w.6` | the command `drive-agent`, the route, the scope, the source for the registry, configuration, and the tests with two processes |
+| `tapeshelf-63w.6` (built) | the command `drive-agent`, the route, the scope, the source for the registry, configuration, and the tests with two processes |
 | `tapeshelf-63w.7` (built) | `Digester`: comparing a tape on the side of the agent |
 | `tapeshelf-63w.4` | Settings › Drives, the messages about waiting jobs, and `docs/install.md` |
 

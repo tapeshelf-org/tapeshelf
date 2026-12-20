@@ -517,8 +517,12 @@ func (w *writer) Write(p []byte) (int, error) {
 
 // send sends the piece, and reports whether the file goes on.
 func (w *writer) send() bool {
-	if len(w.piece) > frameHead && w.up.send(seal(content, w.piece)) != nil {
-		return false
+	if len(w.piece) > frameHead {
+		began := time.Now()
+		if w.up.send(seal(content, w.piece)) != nil {
+			return false
+		}
+		w.v.c.sent(len(w.piece)-frameHead, time.Since(began))
 	}
 	w.piece = w.piece[:min(frameHead, len(w.piece))]
 	return true
