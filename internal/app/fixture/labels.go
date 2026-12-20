@@ -199,15 +199,21 @@ func itemsOn(f found, tape string, titles map[string]summary.Entry) (all []catal
 	return all
 }
 
-// LabelTestPrint returns the real document, which records nothing.
+// LabelTestPrint returns the real document, which records nothing. Without a kind, it
+// has the sheets in use, as app.App.LabelTestPrint has.
 func (a *App) LabelTestPrint(ctx context.Context, kind label.Kind) ([]byte, error) {
 	form, err := a.LabelCaseForm(ctx)
 	if err != nil {
 		return nil, err
 	}
+	tapes, err := a.Tapes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	inUse := map[label.Kind]bool{label.Cartridge: true, form: true, label.OldTape: slices.ContainsFunc(tapes, library.Tape.Old)}
 	var sheets []label.Sheet
 	for _, k := range printing.Kinds {
-		if kind != k && (kind != "" || k != label.Cartridge && k != form) {
+		if kind != k && (kind != "" || !inUse[k]) {
 			continue
 		}
 		l, err := a.LabelLayout(ctx, k)

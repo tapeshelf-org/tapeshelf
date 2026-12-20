@@ -43,7 +43,7 @@ func (l Layout) sheet(first int, labels []Label) (Sheet, error) {
 				return Sheet{}, err
 			}
 			c.State, c.Tape, c.Lines = Now, label.Number, p.lines
-			if l.Kind == Case || l.Kind == Insert {
+			if l.Kind.HasQR() {
 				c.URL = label.URL
 			}
 			c.from = len(s.Shapes)

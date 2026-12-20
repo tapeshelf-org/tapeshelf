@@ -2131,7 +2131,7 @@ paths:
             schema:
               type: object
               properties:
-                kind: { $ref: "#/components/schemas/LabelKind", description: "Without it, the PDF has a page for cartridges and one for the chosen form for the cases." }
+                kind: { $ref: "#/components/schemas/LabelKind", description: "Without it, the PDF has a page for cartridges, one for the chosen form for the cases, and one for the stickers for old tapes while there is an old tape." }
       responses:
         "200":
           description: The document.

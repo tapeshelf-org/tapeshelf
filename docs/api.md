@@ -851,7 +851,7 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 | GET, PUT `/labels/case-form` | whether the cases get stickers (`case`) or paper inserts (`insert`) | `{form}` | R / M | LabelsCol · Sticker, Paper insert |
 | POST `/labels/sheet` | what would be printed where | `LabelRequest` → `[]LabelSheet` | R | live preview |
 | POST `/labels/pdf` | the PDF; marks tapes printed and advances "start at" | `LabelRequest` → `application/pdf` | M | PDF for 4 pairs, Print label(s) |
-| POST `/labels/test-print` | alignment sheet, records nothing | `{kind?}` → PDF, without `kind` one page for each | R | Test print |
+| POST `/labels/test-print` | alignment sheet, records nothing | `{kind?}` → PDF, without `kind` one page for each sheet in use: cartridges, the chosen form for the cases, and the stickers for old tapes while there is an old tape | R | Test print |
 
 `LabelRequest` = `{select: "unprinted" | "all" | "tapes" | "next_blank", tapes?, count?, kinds: ["cartridge","case","insert","old_tape"], start_at?}`, such as `{"select": "unprinted", "kinds": ["cartridge", "case"], "start_at": {"cartridge": 5}}`. `docs/product.md`, "Labels", says which tapes these are and when a label counts as printed.
 

@@ -69,6 +69,11 @@ func (t Tape) Role() string {
 	return ""
 }
 
+// Old says whether the page Print labels offers a sticker of label.OldTape for the tape: another tape has
+// taken its place. A destroyed one is not on the shelf any more. While there is such a tape, the sheet of
+// the stickers is in use, and the test print has it too.
+func (t Tape) Old() bool { return t.Role() != "" && t.Condition != Destroyed }
+
 func (t *Tx) loadMarks() error {
 	rows, err := t.q.ListTapeMarks(t.ctx)
 	t.marks = map[int64]gen.TapeMark{}

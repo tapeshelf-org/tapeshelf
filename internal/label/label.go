@@ -63,6 +63,10 @@ const (
 	OldTape Kind = "old_tape"
 )
 
+// HasQR says whether labels of this kind have a QR code with the address of their tape. Those of
+// cartridges and old tapes have none, also if Label.URL is set.
+func (k Kind) HasQR() bool { return k == Case || k == Insert }
+
 // Layout describes the sheets with labels that the user has bought, and the
 // printer. All lengths are in millimetres.
 type Layout struct {

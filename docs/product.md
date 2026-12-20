@@ -1103,7 +1103,7 @@ The panel of an entry, the selection of several and the hits in Find and restore
 - **The next free label** of a sheet is remembered for each kind, and every print moves it. It can be set by hand, for a new sheet or one that was used elsewhere. Two prints never get the same label of a sheet. If a PDF was lost, the same tapes can be printed again from the same label.
 - **What is on the tape** ("1,832 files · 2026") is on the case label only when the tape is full. On any other tape, it would soon be wrong.
 - **The QR code** has the address of the tape in tapeshelf, such as `https://tapes.example.org/tapes/T007`. It begins with `TAPESHELF_BASE_URL`. Without this setting, it is the address under which tapeshelf is open when the labels are printed, but only if nobody can forge it and a phone can use it: a private IP address, a name without a dot, one with a private ending or from `TAPESHELF_HOSTS`, not `localhost`, and not through a reverse proxy. Otherwise the labels have no QR code, because a wrong one would stay on the case for years. A change of the address makes the codes on old labels useless, so choose one that stays.
-- The test print has the outline of every label, marks with millimetres and a line of 100 mm to check the scale.
+- The test print has the outline of every label, marks with millimetres and a line of 100 mm to check the scale. It has a page for each sheet that has a form on the page: the cartridges, the cases, and the stickers for old tapes.
 
 **Stickers for old tapes**
 
@@ -1111,7 +1111,8 @@ The panel of an entry, the selection of several and the hits in Find and restore
 - It is a kind of label of its own, with its own sheet. The default is the sheet of the cartridge labels. It never has a barcode, and it counts by itself as printed. When the tape becomes something else, it is offered again.
 - "Not printed yet" and "All" mean the old tapes here: those that have or need a note, see "Old tapes after the replacement". It cannot be printed for any other tape, and not in advance.
 - The page Print labels offers it for the old tapes that are chosen, as the link "Print stickers" on the page of a moved collection does, and with "Not printed yet" and "All" next to the labels of the other tapes, with a button of its own. A chosen old tape gets only the sticker and keeps its labels, and the other chosen tapes get their labels, also when both are chosen together.
-- Its sheet has a form of its own on the page, below those of the cartridges and the cases, while the library has an old tape.
+- Its sheet has a form of its own on the page, below those of the cartridges and the cases, while the library has an old tape. The test print has a page for it then.
+- The stickers have no QR code, so they never bring the warning that the labels get none.
 
 **Paper inserts for the cases**
 

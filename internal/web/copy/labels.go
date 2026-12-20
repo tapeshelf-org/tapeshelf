@@ -176,7 +176,7 @@ func LabelsProblemWith(name, field, message string) string {
 // The printer.
 const (
 	LabelsPrinter     = "Printer"
-	LabelsPrinterNote = "The test print draws the outline of every label of both sheets on plain paper. Hold it over a label sheet against the light, and enter above how far off it is: each sheet has its own shift. The one of an insert has scales: put it around the case, and read off where the folds and the edges belong."
+	LabelsPrinterNote = "The test print draws the outline of every label of the sheets above on plain paper. Hold it over a label sheet against the light, and enter above how far off it is: each sheet has its own shift. The one of an insert has scales: put it around the case, and read off where the folds and the edges belong."
 	LabelsTestPrint   = "Test print"
 )
 

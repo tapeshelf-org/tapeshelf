@@ -498,3 +498,54 @@ func TestTheSheetOfTheStickers(t *testing.T) {
 		t.Errorf("a wrong field gives %d %.300s", rec.Code, body)
 	}
 }
+
+// replaced lets a new tape T003 take the place of the full tapes T001 and T002, which then need
+// stickers.
+func (o *office) replaced() {
+	o.Helper()
+	used := tape.Usage{Capacity: 100, Free: 10}
+	err := o.library.Change(o.Context(), func(tx *library.Tx) error {
+		for _, id := range []string{"T001", "T002"} {
+			if err := errors.Join(tx.Written(id, used), tx.Fill(id), tx.Complete(id)); err != nil {
+				return err
+			}
+		}
+		_, err1 := tx.Reserve(3, library.Target{Collection: "games", Volume: 2, Copy: 1, Instead: true, Moves: true, From: 1})
+		begun, err2 := tx.Begin(3, tape.Tape{Cartridge: "C3", Generation: 6})
+		_, err3 := tx.Formatted(3, tape.VolumeInfo{UUID: "U3", Barcode: begun.Barcode}, tape.Usage{Capacity: 200, Free: 190})
+		return errors.Join(err1, err2, err3, tx.Written(begun.ID, used), tx.Complete(begun.ID), tx.TakePlace(begun.ID, false))
+	})
+	if err != nil {
+		o.Fatal(err)
+	}
+}
+
+// testPages returns the number of pages of the test print.
+func (o *office) testPages() int {
+	o.Helper()
+	rec := ask(o, "POST", "/labels/test-print", nil)
+	if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Body.String(), "%PDF-") {
+		o.Fatalf("the test print is %d %.200s", rec.Code, rec.Body)
+	}
+	return bytes.Count(rec.Body.Bytes(), []byte("/Type /Page\n"))
+}
+
+// The test print has the sheet of the stickers while the page has its form. The stickers have no QR
+// code, which is no reason for the warning that the labels get none.
+func TestOldTapesWithTheRealApplication(t *testing.T) {
+	o := newOffice(t, 2)
+	if html, pages := page(t, o, ""), o.testPages(); strings.Contains(html, `<form id="labels-old-tape"`) || pages != 2 {
+		t.Errorf("without an old tape, the page has the sheet of the stickers, or the test print has %d pages", pages)
+	}
+	o.replaced()
+	for query, stickers := range map[string]string{"": "2 old tape stickers", "select=tapes&tapes=T001&tapes=T003": "1 old tape sticker", "select=all": "2 old tape stickers"} {
+		html := page(t, o, query)
+		o.has(html, `<form id="labels-old-tape"`, `aria-label="Stickers for old tapes"`, "PDF for "+stickers, "PDF for 1 pair")
+		if strings.Contains(html, "get no QR code") {
+			t.Errorf("?%s: the page says that the labels get no QR code", query)
+		}
+	}
+	if pages := o.testPages(); pages != 3 {
+		t.Errorf("the test print has %d pages, want 3", pages)
+	}
+}

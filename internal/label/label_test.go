@@ -388,11 +388,19 @@ func TestWrongLabels(t *testing.T) {
 
 func TestTestSheet(t *testing.T) {
 	t.Parallel()
-	for _, l := range []Layout{Default(Cartridge), Default(Case), layouts["whole sheet"], layouts["barcode, shifted"]} {
+	for _, l := range []Layout{Default(Cartridge), Default(Case), Default(OldTape), layouts["whole sheet"], layouts["barcode, shifted"]} {
 		l.NextFree = l.PerSheet()
 		s, err := l.TestSheet()
 		if err != nil {
 			t.Fatal(err)
+		}
+		// The heading names the kind in words.
+		title := map[Kind]string{Cartridge: "cartridge", Case: "case", OldTape: "old tape"}[l.Kind]
+		if !slices.ContainsFunc(s.Shapes, func(shape Shape) bool {
+			text, _ := shape.(Text)
+			return strings.HasPrefix(text.Text, "Test print: "+title+" labels, ")
+		}) {
+			t.Errorf("the test sheet of %s does not say Test print: %s labels", l.Kind, title)
 		}
 		if strings.Trim(states([]Sheet{s}), ".") != "" {
 			t.Errorf("the test sheet of %s uses labels", l.Kind)

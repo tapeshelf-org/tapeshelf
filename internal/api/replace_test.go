@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -34,6 +35,14 @@ func TestReplaceTapesAndRetireThem(t *testing.T) {
 				return errors.Join(err, q.UpdateJob(t.Context(), gen.UpdateJobParams{State: state, Rank: 1000, StartedAt: new(int64(1)), FinishedAt: new(int64(2)), ID: job}))
 			}))
 		}
+		// The test print has the sheet of the stickers while there is an old tape.
+		testPages := func() int {
+			t.Helper()
+			return bytes.Count(w.pdf(testPrintURL, `{}`).Body.Bytes(), []byte("/Type /Page\n"))
+		}
+		if n := testPages(); n != 2 {
+			t.Errorf("before the replacement, the test print has %d pages, want 2", n)
+		}
 		add("cancelled")
 		w.wantError(409, "conflict", "POST", fmt.Sprintf("/api/v1/jobs/%d/replace", job), "")
 		add("done")
@@ -61,6 +70,9 @@ func TestReplaceTapesAndRetireThem(t *testing.T) {
 		}
 		if want := `T001 replaced "T003"; T002 replaced "T003"; T003 open ""; `; said != want {
 			t.Fatalf("the tapes are %s, want %s", said, want)
+		}
+		if n := testPages(); n != 3 {
+			t.Errorf("with old tapes, the test print has %d pages, want 3", n)
 		}
 		if new := all[2]; new.FirstVolume == nil || *new.FirstVolume != 1 || new.Volume != 2 || new.Mark != nil {
 			t.Errorf("the new tape is %+v", new)

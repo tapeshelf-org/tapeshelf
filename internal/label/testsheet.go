@@ -1,6 +1,9 @@
 package label
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 const (
 	lineWidth = 0.2 // of the lines on the test sheet
@@ -75,7 +78,7 @@ func (l Layout) TestSheet() (Sheet, error) {
 	text := b.inset(9, 1).within(printable)
 	text.H = min(text.H, 12)
 	p.block(text, []line{
-		{Bold, 2.6, fmt.Sprintf("Test print: %s labels, %g × %g mm", l.Kind, l.Width, l.Height), false},
+		{Bold, 2.6, fmt.Sprintf("Test print: %s labels, %g × %g mm", strings.ReplaceAll(string(l.Kind), "_", " "), l.Width, l.Height), false},
 		{Regular, 2.2, fmt.Sprintf("Shift right %g mm, down %g mm", l.ShiftX, l.ShiftY), false},
 		{Regular, 2.2, fmt.Sprintf("Print at 100 %%. The line with ticks must be %d mm long.", ruler), false},
 	})

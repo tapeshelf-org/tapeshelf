@@ -2,9 +2,11 @@ package app
 
 import (
 	"context"
+	"slices"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label/printing"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 )
 
 // UseLabels sets what the methods in this file use. Call it before anything else.
@@ -46,14 +48,23 @@ func (a *App) PrintLabels(ctx context.Context, r printing.Request) ([]byte, erro
 }
 
 // LabelTestPrint returns a PDF that shows whether the printer hits the labels of
-// a kind. For an empty one, it has the cartridges and the chosen form for the cases.
+// a kind. For an empty one, it has the sheets in use: the cartridges, the chosen form
+// for the cases, and the stickers for old tapes while there is such a tape.
 func (a *App) LabelTestPrint(ctx context.Context, kind label.Kind) ([]byte, error) {
-	if kind == "" {
-		form, err := a.labels.CaseForm(ctx)
-		if err != nil {
-			return nil, err
-		}
-		return a.labels.TestPrint(ctx, []label.Kind{label.Cartridge, form})
+	if kind != "" {
+		return a.labels.TestPrint(ctx, []label.Kind{kind})
 	}
-	return a.labels.TestPrint(ctx, []label.Kind{kind})
+	form, err := a.labels.CaseForm(ctx)
+	if err != nil {
+		return nil, err
+	}
+	tapes, err := a.Tapes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	kinds := []label.Kind{label.Cartridge, form}
+	if slices.ContainsFunc(tapes, library.Tape.Old) {
+		kinds = append(kinds, label.OldTape)
+	}
+	return a.labels.TestPrint(ctx, kinds)
 }

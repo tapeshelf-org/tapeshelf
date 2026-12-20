@@ -428,3 +428,23 @@ func TestMarksOfOldTapes(t *testing.T) {
 		t.Errorf("a destroyed tape has the note %+v", m)
 	}
 }
+
+// Old tapes get a sticker, except a destroyed one, which is not on the shelf any more.
+func TestWhichTapesAreOld(t *testing.T) {
+	t.Parallel()
+	mark := &library.Mark{State: library.MarkWaiting, Main: "T012", MainName: "PS5 Vol. 1–3"}
+	for _, tt := range []struct {
+		tape library.Tape
+		want bool
+	}{
+		{library.Tape{ID: "T001", Condition: library.OK, Copy: 1}, false},
+		{library.Tape{ID: "T001", Condition: library.Replaced, Copy: 1, Mark: mark}, true},
+		{library.Tape{ID: "T002", Condition: library.Retired, Copy: 1, Mark: mark}, true},
+		{library.Tape{ID: "T003", Condition: library.OK, Copy: 2, Mark: mark}, true},
+		{library.Tape{ID: "T004", Condition: library.Destroyed, Copy: 2, Mark: mark}, false},
+	} {
+		if got := tt.tape.Old(); got != tt.want {
+			t.Errorf("%s, %s, copy %d: Old is %t, want %t", tt.tape.ID, tt.tape.Condition, tt.tape.Copy, got, tt.want)
+		}
+	}
+}

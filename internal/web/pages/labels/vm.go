@@ -109,7 +109,7 @@ func newPreview(prints []sheets) PreviewVM {
 		}
 		for _, s := range p.sheets {
 			for _, c := range s.Cells {
-				vm.NoQR = vm.NoQR || p.kind != label.Cartridge && c.State == label.Now && c.URL == ""
+				vm.NoQR = vm.NoQR || p.kind.HasQR() && c.State == label.Now && c.URL == ""
 			}
 		}
 	}

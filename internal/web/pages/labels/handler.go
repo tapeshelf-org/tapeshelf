@@ -176,7 +176,8 @@ func (h *Handler) Print(w http.ResponseWriter, r *http.Request) {
 	h.answerPDF(w, r, "tapeshelf-labels.pdf", document, err)
 }
 
-// TestPrint answers with the outlines of both sheets that are in use.
+// TestPrint answers with the outlines of the sheets that are in use: those that have a form on the
+// page. app decides which they are.
 func (h *Handler) TestPrint(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
 	document, err := h.app.LabelTestPrint(r.Context(), "")
@@ -337,7 +338,7 @@ func (h *Handler) load(ctx context.Context, c choice) (PageVM, error) {
 func oldTapes(tapes []library.Tape) map[string]bool {
 	old := map[string]bool{}
 	for _, t := range tapes {
-		if t.Role() != "" && t.Condition != library.Destroyed {
+		if t.Old() {
 			old[t.ID] = true
 		}
 	}

@@ -251,6 +251,25 @@ func TestPreviews(t *testing.T) {
 	if vm := newPreview([]sheets{sheetsFor(t, cartridges, 1, ""), sheetsFor(t, cases, 0, "")}); vm.NoQR || len(vm.Pair) != 1 {
 		t.Errorf("without case labels: NoQR is %t, and the pair has %d pictures", vm.NoQR, len(vm.Pair))
 	}
+	// Stickers for old tapes never have a QR code, also with an address.
+	l := layoutWith(label.OldTape, func(l *label.Layout) { l.NextFree = 1 })
+	stickers, err := l.Sheets([]label.Label{{Number: "T002", Generation: 5, Main: "T012", MainName: "PS4 Vol. 1", URL: "https://tapes.example.org/tapes/T002"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := sheets{kind: label.OldTape, layout: l, sheets: stickers}
+	for name, prints := range map[string][]sheets{
+		"alone":            {old},
+		"with case labels": {sheetsFor(t, cartridges, 1, ""), sheetsFor(t, cases, 1, "https://tapes.example.org/tapes/"), old},
+	} {
+		if vm := newPreview(prints); vm.NoQR {
+			t.Errorf("stickers for old tapes %s: NoQR is true", name)
+		}
+	}
+	golden.Check(t, "preview-old-tapes", Preview(newPreview([]sheets{old})))
+	if vm := newPreview([]sheets{sheetsFor(t, cases, 1, ""), old}); !vm.NoQR {
+		t.Error("case labels without an address next to stickers: NoQR is false")
+	}
 }
 
 // Names come from the user, and the pictures go into the page as they are.
