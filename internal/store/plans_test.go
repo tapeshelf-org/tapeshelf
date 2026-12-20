@@ -310,6 +310,8 @@ func TestCatalogQueryPlans(t *testing.T) {
 		"ListPresentItems":       {"SEARCH items USING INTEGER PRIMARY KEY (rowid>?)"},
 		"GetFileTime":            {"files_by_name (dir_id=? AND name=?)"},
 		"GetLastFileTimeBelow":   {"dirs_by_name (parent_id=?)", "files_by_name (dir_id=?)"},
+		"FolderIsOnTape":         append([]string{"dirs_by_name (parent_id=?)", "files_by_name (dir_id=?)"}, onTape...),
+		"DeleteTapeSummary":      {byID}, "GetTapeSummary": {byID},
 	})
 	s := mustOpen(t, t.TempDir(), nil)
 	queries := generated(t, "catalog")

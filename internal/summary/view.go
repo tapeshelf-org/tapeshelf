@@ -41,6 +41,14 @@ const PicturesInFile = 500
 // PicturesFile is the name of a file with pictures. The first one has the number 1.
 func PicturesFile(number int) string { return fmt.Sprintf("pictures-%03d.js", number) }
 
+// PictureID names a picture by its hash, so a view can never show the one of something else.
+func PictureID(hash [32]byte) string { return base64.RawURLEncoding.EncodeToString(hash[:9]) }
+
+// TitleOrder returns what a view compares to put titles in order. Pictures that follow each
+// other in it belong into one file, so that one screen needs one file and not one for each
+// folder.
+func TitleOrder(title string) string { return strings.TrimPrefix(strings.ToLower(title), "the ") }
+
 // IsViewFile says whether a bundle can have brought a file of this name in its view. It is
 // no path that leads out of a folder, on any system.
 func IsViewFile(name string) bool {

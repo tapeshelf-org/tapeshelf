@@ -345,7 +345,7 @@
                   </div>
                 </div>
                 <div id="collections-exporter-_cmV0cm8tZ2FtZXM-error" class="error action-error" role="alert"></div>
-                <p class="caption">tapeshelf asks it before every write and keeps the answer in the catalog, of which each tape gets a copy. If there is no answer in time, the last good summary is used, and the write goes on.</p>
+                <p class="caption">tapeshelf asks it before every write, and each tape gets the summary of what is on it. If there is no answer in time, the last good summary is used, and the write goes on.</p>
                 <div class="row">
                   <button type="button" id="collections-settings-_cmV0cm8tZ2FtZXM:patch:/collections/retro-games:true" class="btn" hx-action="/collections/retro-games" hx-method="patch" hx-target="#collections-settings-_cmV0cm8tZ2FtZXM" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;no_exporter&#34;:&#34;true&#34;}" hx-confirm="Remove the exporter at http://romm-exporter:8080? What it has said about files that a tape has stays in the catalog, and the rest is deleted.">Remove exporter</button>
                   <span class="caption grow">Tapes keep the summary that is on them. docs/exporters.md says how exporters work.</span>

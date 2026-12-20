@@ -7,7 +7,7 @@ import (
 )
 
 // Screens are the ones that `make screenshots` renders, in demo mode: all mockups in the
-// order of design/README.md, except those of Waiting. Those that are not ported yet show a
+// order of design/README.md, except those of NotServed. Those that are not ported yet show a
 // placeholder. Mockup is the name of its file in design/screenshots, without .png.
 var Screens = []Screen{
 	{URL: in(fixture.Everyday, routes.DevUI())},
@@ -74,8 +74,10 @@ var Screens = []Screen{
 	{URL: in(fixture.Everyday, routes.CollectionSummary("projects-docs"))}, // a collection that cannot have an exporter
 }
 
-// Waiting are the mockups of pages that do not exist yet, without .png. The task that
-// builds such a page moves its mockup to Screens.
-var Waiting = []string{"41-TapeSummary"} // tapeshelf-on4.9
+// NotServed are the mockups of pages that no address of tapeshelf shows, without .png. 41 is
+// /_tapeshelf/summary/index.html, which a browser opens from the tape. It is the page that
+// "37-CollectionSummary" has in its frame, with another head. TestThePageOnATapeWithPhotos
+// opens it from a tape.
+var NotServed = []string{"41-TapeSummary"}
 
 func in(s fixture.Scenario, page string) string { return demo.URL(s, page) }

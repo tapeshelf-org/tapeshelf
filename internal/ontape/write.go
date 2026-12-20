@@ -12,6 +12,7 @@ import (
 	"maps"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/klauspost/compress/zstd"
@@ -42,6 +43,8 @@ type Writer struct {
 	Keep func(context.Context) (filemeta.Keep, error)
 	// Photos is for tapes with photos. nil means that they get nothing that others do not.
 	Photos *Photos
+	// Summaries is for tapes of a collection with an exporter. nil means that there are none.
+	Summaries *Summaries
 }
 
 // Write describes a tape with what the catalog says now, in place of what is there. The
@@ -55,31 +58,41 @@ func (w *Writer) Write(ctx context.Context, v tape.Volume, t library.Tape, c Col
 	if uuid := v.Info().UUID; uuid != t.UUID || uuid == "" {
 		return Info{}, fmt.Errorf("%w: the volume %s is not that of %s", tape.ErrWrongTape, uuid, t.ID)
 	}
-	if err := tidy(ctx, v); err != nil {
+	before, err := tidy(ctx, v)
+	if err != nil {
 		return Info{}, err
+	}
+	if before != nil && before.VolumeUUID != t.UUID {
+		before = nil
 	}
 	info := Info{
 		Format: format, FormatVersion: FormatVersion, WrittenBy: w.Program, WrittenAt: time.Now().UTC().Truncate(time.Second),
 		Tape: t.ID, Barcode: t.Barcode, Generation: t.Generation, VolumeUUID: t.UUID, VolumeName: t.Name,
 		FormattedAt: t.FormattedAt.UTC(), Collection: c, Volume: t.Volume, Copy: t.Copy, Full: t.Full,
 	}
-	photos, err := w.newPhotos(ctx, v, t, c)
+	photos, err := w.newPhotos(v, c, before)
 	if err != nil {
 		return Info{}, err
 	}
 	defer photos.close()
-	facts, err := w.write(ctx, v, t.Row, &info, photos)
+	facts, err := w.write(ctx, v, t.Row, &info, before, photos)
 	if err != nil {
 		// The space is lost, but the names would be in the way of nobody else either.
-		return Info{}, errors.Join(err, removeUnfinished(v))
+		return Info{}, errors.Join(err, removeUnfinished(ctx, v))
 	}
 	// A tape that is full since the last file can refuse new names. But the set is whole, so
 	// Open finds it under the first ones, and whatever part of it has the others.
-	err = finish(v, info.Files)
+	err = finish(ctx, v, info.Files)
 	if err != nil && !errors.Is(err, tape.ErrNoSpace) {
 		return Info{}, err
 	}
-	if photos != nil && err == nil {
+	full := err != nil
+	if !full {
+		if info, full, err = w.addSummary(ctx, v, t, before, info, facts); err != nil {
+			return Info{}, err
+		}
+	}
+	if photos != nil && !full {
 		if info, err = photos.write(ctx, info, facts); err != nil {
 			return Info{}, err
 		}
@@ -87,12 +100,19 @@ func (w *Writer) Write(ctx context.Context, v tape.Volume, t library.Tape, c Col
 			return Info{}, err
 		}
 	}
-	return info, v.Sync()
+	if err := v.Sync(); err != nil {
+		return info, err
+	}
+	var has *catalog.TapeSummary
+	if info.Summary != nil {
+		has = &catalog.TapeSummary{GeneratedAt: info.Summary.GeneratedAt, Entries: info.Summary.Entries}
+	}
+	return info, w.Catalog.SetTapeSummary(ctx, t.Row, has)
 }
 
-// write writes everything that every tape has, and lists the files with photos that are there
-// already.
-func (w *Writer) write(ctx context.Context, v tape.Volume, row int64, info *Info, photos *photoWork) (*facts, error) {
+// write writes everything that every tape has, and lists the files with photos and those of the
+// summary that are there already.
+func (w *Writer) write(ctx context.Context, v tape.Volume, row int64, info *Info, before *Folder, photos *photoWork) (*facts, error) {
 	add := func(name string, write func(io.Writer) error) error {
 		f, err := create(ctx, v, name, info.WrittenAt, write)
 		info.Files = append(info.Files, f)
@@ -137,6 +157,10 @@ func (w *Writer) write(ctx context.Context, v tape.Volume, row int64, info *Info
 	if photos != nil {
 		info.Files = append(info.Files, photos.carry...)
 	}
+	if old := before.carried(ofSummary); len(old) > 0 {
+		info.Summary = before.Summary
+		info.Files = append(info.Files, old...)
+	}
 	return facts, w.describe(ctx, v, info, facts)
 }
 
@@ -159,22 +183,41 @@ func (w *Writer) describe(ctx context.Context, v tape.Volume, info *Info, facts 
 
 // create writes a file under its first name.
 func create(ctx context.Context, v tape.Volume, name string, at time.Time, write func(io.Writer) error) (File, error) {
-	return createAs(ctx, v, name, unfinished, at, write)
+	return createAs(ctx, v, name, first(name), at, write)
 }
 
-// createAs writes a file whose name on the tape has an ending that is not in the list.
-func createAs(ctx context.Context, v tape.Volume, name, ending string, at time.Time, write func(io.Writer) error) (File, error) {
-	out, err := v.Create(ctx, folder+name+ending, at)
+// first returns the name that a file has until the whole set is written. Below the folder of a
+// summary, the folder gets the ending: the files there can be those of somebody else, with
+// names such as "a" and "a.new".
+func first(name string) string {
+	if rest, ok := strings.CutPrefix(name, summaryFolder); ok {
+		return firstSummaryFolder + rest
+	}
+	return name + unfinished
+}
+
+var firstSummaryFolder = strings.TrimSuffix(summaryFolder, "/") + unfinished + "/"
+
+// createAs writes a file that has another name on the tape than in the list.
+func createAs(ctx context.Context, v tape.Volume, name, as string, at time.Time, write func(io.Writer) error) (File, error) {
+	out, err := v.Create(ctx, folder+as, at)
 	if err != nil {
 		return File{}, err
 	}
-	sum := sha256.New()
-	count := &counter{w: io.MultiWriter(out, sum)}
-	if err := write(count); err != nil {
+	f, err := hashed(name, out, write)
+	if err != nil {
 		out.Abort()
 		return File{}, err
 	}
-	return File{Name: name, Size: count.n, SHA256: Hash(sum.Sum(nil))}, out.Close()
+	return f, out.Close()
+}
+
+// hashed passes on what write writes, and returns what tape.json says about it.
+func hashed(name string, out io.Writer, write func(io.Writer) error) (File, error) {
+	sum := sha256.New()
+	count := &counter{w: io.MultiWriter(out, sum)}
+	err := write(count)
+	return File{Name: name, Size: count.n, SHA256: Hash(sum.Sum(nil))}, err
 }
 
 type counter struct {
@@ -190,13 +233,39 @@ func (c *counter) Write(p []byte) (int, error) {
 
 // finish gives the files of a whole set their names. tape.json is the last one: as long as
 // it has its first name, Open looks for all others under both.
-func finish(v tape.Volume, files []File) error {
-	for _, name := range append(namesOf(files), infoFile) {
-		if err := v.Rename(folder+name+unfinished, folder+name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+//
+// Files of a summary that are not in the set go first, because one of them can have the name of
+// a folder in the new page, or the other way round.
+func finish(ctx context.Context, v tape.Volume, files []File) error {
+	names := namesOf(files)
+	old, err := inFolder(ctx, v, summaryFolder)
+	if err != nil {
+		return err
+	}
+	for _, name := range old {
+		if !slices.Contains(names, name) {
+			if err := v.Remove(folder + name); err != nil {
+				return err
+			}
+		}
+	}
+	for _, name := range append(names, infoFile) {
+		if err := v.Rename(folder+first(name), folder+name); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 	}
 	return nil
+}
+
+// inFolder returns the files below a folder in _tapeshelf.
+func inFolder(ctx context.Context, v tape.Volume, dir string) (names []string, err error) {
+	all, err := v.List(ctx)
+	for _, f := range all {
+		if strings.HasPrefix(f.Path, folder+dir) {
+			names = append(names, strings.TrimPrefix(f.Path, folder))
+		}
+	}
+	return names, err
 }
 
 func namesOf(files []File) (names []string) {
@@ -206,23 +275,37 @@ func namesOf(files []File) (names []string) {
 	return names
 }
 
-// tidy completes or removes what an interrupted Write has left.
-func tidy(ctx context.Context, v tape.Volume) error {
+// tidy completes or removes what an interrupted Write has left. It returns what the tape says
+// about itself after that, or nil if that is nothing or cannot be read.
+func tidy(ctx context.Context, v tape.Volume) (*Folder, error) {
 	f, err := Open(ctx, v)
-	switch {
-	case errors.Is(err, ErrNewer) || final(ctx, err):
-		return err
-	case f != nil && f.name != infoFile && f.whole():
-		// The old set can be gone in part, so this one must not be removed.
-		return finish(v, f.Files)
+	if errors.Is(err, ErrNewer) || final(ctx, err) {
+		return nil, err
 	}
-	return removeUnfinished(v) // also if the tape has nothing readable: it gets a new one
+	if f != nil && f.name != infoFile && f.whole() {
+		// The old set can be gone in part, so this one must not be removed.
+		if err := finish(ctx, v, f.Files); err != nil {
+			return nil, err
+		}
+	} else if err := removeUnfinished(ctx, v); err != nil { // also if nothing is readable: the tape gets a new set
+		return nil, err
+	}
+	if f != nil && f.name != infoFile {
+		f, err = Open(ctx, v) // the files have other names now
+	}
+	if err != nil && (final(ctx, err) || !errors.Is(err, ErrNone) && !errors.Is(err, ErrDamaged)) {
+		return nil, err
+	}
+	return f, nil
 }
 
-func removeUnfinished(v tape.Volume) error {
-	var all error
-	for _, name := range []string{infoFile, readmeFile, pageFile, previewsFile, manifestFile, catalogFile} {
-		if err := v.Remove(folder + name + unfinished); err != nil && !errors.Is(err, fs.ErrNotExist) {
+func removeUnfinished(ctx context.Context, v tape.Volume) error {
+	names, all := inFolder(context.WithoutCancel(ctx), v, firstSummaryFolder)
+	for _, name := range []string{infoFile, readmeFile, pageFile, previewsFile, entriesFile, manifestFile, catalogFile} {
+		names = append(names, first(name))
+	}
+	for _, name := range names {
+		if err := v.Remove(folder + name); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			all = errors.Join(all, err)
 		}
 	}

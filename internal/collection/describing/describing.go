@@ -28,6 +28,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary"
 )
 
@@ -47,6 +48,10 @@ type Config struct {
 	Size func(context.Context) (int64, error)
 	// Pictures makes the pictures of the entries. nil means that there are none.
 	Pictures *Pictures
+	// Tapes returns all tapes, and DefaultView the files of the page that a tape gets if the
+	// exporter has brought none.
+	Tapes       func(context.Context) ([]library.Tape, error)
+	DefaultView map[string][]byte
 }
 
 const (

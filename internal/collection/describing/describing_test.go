@@ -24,6 +24,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
@@ -50,6 +51,7 @@ type rig struct {
 	log         bytes.Buffer
 	stop        func()
 	pictures    *describing.Pictures // see pictures_test.go
+	tapes       []library.Tape
 }
 
 func start(t *testing.T) *rig {
@@ -77,7 +79,8 @@ func (r *rig) run() {
 	r.Service = describing.New(describing.Config{
 		Log: slog.New(slog.NewTextHandler(&r.log, nil)), Collections: r.collections, Catalog: r.catalog, Bus: r.bus, Folder: r.folder,
 		Dial: r.exporter.Dial, Size: r.store.Size, Free: func(string) (int64, error) { return r.free.Load(), nil },
-		Pictures: r.pictures,
+		Pictures: r.pictures, DefaultView: map[string][]byte{"index.html": []byte("the page of tapeshelf")},
+		Tapes: func(context.Context) ([]library.Tape, error) { return r.tapes, nil },
 	})
 	ctx, cancel := context.WithCancel(r.t.Context())
 	done := make(chan struct{})

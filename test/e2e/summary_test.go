@@ -1,8 +1,10 @@
 package e2e
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -13,12 +15,18 @@ import (
 	"testing"
 	"time"
 
+	"github.com/klauspost/compress/zstd"
+
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary/summarytest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
 )
 
@@ -82,6 +90,77 @@ func (s *scenario) asking(id int64) api.JobStep {
 		s.t.Fatalf("the job begins with %s", j.Steps[0].Name)
 	}
 	return j.Steps[0]
+}
+
+// wantSummary checks the summary that a tape has: the titles of its entries, and which of them
+// have a picture, as in "The game 1|small". It also has to fit the files on the tape.
+func (s *scenario) wantSummary(t *fake.Tape, titles ...string) *ontape.Folder {
+	s.t.Helper()
+	ctx := s.t.Context()
+	folder, err := ontape.Open(ctx, onTape{t})
+	s.must(err)
+	s.must(folder.Check(ctx))
+	known, err := catalog.New(s.process.store).TapeSummary(ctx, s.tapeNamed(folder.Tape).Row)
+	s.must(err)
+	if folder.Summary == nil {
+		if files, err := t.Files(); err != nil || len(titles) > 0 || known != nil || slices.ContainsFunc(files, func(f tape.File) bool { return strings.HasPrefix(f.Path, "_tapeshelf/summary") }) {
+			s.t.Errorf("%s has no summary, want %q: %v", folder.Tape, titles, err)
+		}
+		return folder
+	}
+	packed, err := t.ReadFile("_tapeshelf/summary.jsonl.zst")
+	s.must(err)
+	in, err := zstd.NewReader(bytes.NewReader(packed))
+	s.must(err)
+	defer in.Close()
+	lines := json.NewDecoder(in)
+	var header summary.Header
+	s.must(lines.Decode(&header))
+	if header.Tape == nil || header.Tape.ID != folder.Tape || header.Collection == nil || header.Collection.ID != folder.Collection.ID {
+		s.t.Errorf("the summary of %s is that of %+v", folder.Tape, header)
+	}
+	var got []string
+	for lines.More() {
+		var e summary.Entry
+		s.must(lines.Decode(&e))
+		title := e.Title
+		if e.Picture != "" {
+			file, id, _ := strings.Cut(e.Picture, "#")
+			script, err := t.ReadFile("_tapeshelf/" + file)
+			s.must(err)
+			_, rest, ok := strings.Cut(string(script), fmt.Sprintf(`%q:"data:image/jpeg;base64,`, id))
+			jpeg, _, _ := strings.Cut(rest, `"`)
+			content, err := base64.StdEncoding.DecodeString(jpeg)
+			if !ok || err != nil {
+				s.t.Errorf("%s has no picture for %s: %v", folder.Tape, e.Picture, err)
+			}
+			title += "|" + string(content)
+		}
+		got = append(got, title)
+		there := false
+		s.must(folder.Manifest(ctx, func(l ontape.Line) error {
+			there = there || l.Path == e.Path || strings.HasPrefix(l.Path, e.Path+"/")
+			return nil
+		}))
+		if !there {
+			s.t.Errorf("%s has an entry for %s, but nothing of it", folder.Tape, e.Path)
+		}
+	}
+	if !slices.Equal(got, titles) || known == nil || known.Entries != int64(len(got)) {
+		s.t.Errorf("%s has the entries %q, and the catalog knows %+v, want %q", folder.Tape, got, known, titles)
+	}
+	return folder
+}
+
+func (s *scenario) tapeNamed(id string) library.Tape {
+	s.t.Helper()
+	known, err := s.library().Tapes(s.t.Context())
+	s.must(err)
+	i := slices.IndexFunc(known, func(t library.Tape) bool { return t.ID == id })
+	if i < 0 {
+		s.t.Fatalf("there is no tape %s", id)
+	}
+	return known[i]
 }
 
 func TestAJobAsksTheExporterFirst(t *testing.T) {
@@ -182,6 +261,7 @@ func TestAnExporterNeverStopsAWrite(t *testing.T) {
 				if got := s.titles(games); !slices.Equal(got, good) {
 					t.Errorf("the catalog has %q, and had %q", got, good)
 				}
+				s.wantSummary(blank, "The game 1", "The game 2")
 				if state := s.summary(games); state.Failure == nil || state.Failure.Reason != "write" || state.Last.Entries != 2 {
 					t.Errorf("the summary is %+v", state)
 				}
@@ -190,9 +270,26 @@ func TestAnExporterNeverStopsAWrite(t *testing.T) {
 	}
 }
 
-func TestAJobWithTwoTapesAsksOnce(t *testing.T) {
-	play(t, setup{}, func(t *testing.T, s *scenario) {
-		games, _ := s.described(6)
+func small(_ context.Context, file *os.File) ([]byte, string, error) {
+	content, err := io.ReadAll(file)
+	return []byte("small " + strings.TrimPrefix(string(content), summarytest.PNG)), "", err
+}
+
+// Each tape gets the entries of what is on it, and an open one more of them later. A copy has
+// the same as its original.
+func TestTheSummariesOfTwoTapes(t *testing.T) {
+	play(t, setup{maker: camera{}, picture: small}, func(t *testing.T, s *scenario) {
+		games, _ := s.described(5)
+		s.change(games, object{"keep_open_above_bytes": 0})
+		says := func(games int, files ...summarytest.File) {
+			var entries []string
+			for g := 1; g <= games; g++ {
+				entries = append(entries, fmt.Sprintf(`{"path":"games/Game %02d (Europe)","title":"%d","picture":"pictures/%d"}`, g, g, g))
+				files = append(files, summarytest.File{Name: fmt.Sprint("pictures/", g), Content: fmt.Sprint(summarytest.PNG, g)})
+			}
+			s.exporter.Sends(summarytest.Bundle(t, entries, files...))
+		}
+		says(5)
 		tapes := s.small(2)
 		s.insert(tapes[0])
 		id := s.archive(games)
@@ -205,6 +302,30 @@ func TestAJobWithTwoTapesAsksOnce(t *testing.T) {
 			t.Errorf("the exporter was asked %d times", got)
 		}
 		s.wantArchived(games)
+		one, two := []string{"1|small 1", "2|small 2", "3|small 3"}, []string{"4|small 4", "5|small 5"}
+		first := s.wantSummary(tapes[0], one...)
+		s.wantSummary(tapes[1], two...)
+
+		// The open one gets one more game, and the page that the exporter brings now. Its first
+		// picture is not written again.
+		const picture = "_tapeshelf/summary/pictures-001.js"
+		before, err := onTape{tapes[1]}.Stat(picture)
+		s.must(err)
+		s.nas.games("games", 6)
+		says(6, summarytest.File{Name: "view/index.html", Content: "my own"}, summarytest.File{Name: "view/js/my.js", Content: "1"})
+		s.scan()
+		s.wait(s.archive(games), "done")
+		s.wantArchived(games)
+		second := s.wantSummary(tapes[1], append(two, "6|small 6")...)
+		if after, err := (onTape{tapes[1]}).Stat(picture); err != nil || after != before {
+			t.Errorf("the first picture is at %+v, and was at %+v: %v", after, before, err)
+		}
+		if page, err := tapes[1].ReadFile("_tapeshelf/" + ontape.SummaryPage); err != nil || string(page) != "my own" || !second.Summary.OwnView {
+			t.Errorf("the page is %q, %v", page, err)
+		}
+		if again := s.wantSummary(tapes[0], one...); again.Summary.OwnView || !again.WrittenAt.Equal(first.WrittenAt) {
+			t.Errorf("the full tape has %+v now", again.Summary)
+		}
 	})
 }
 
@@ -284,6 +405,7 @@ func TestTheStepFollowsTheSettings(t *testing.T) {
 		if got := s.titles(films); len(got) > 0 {
 			t.Errorf("nobody has an exporter, and the catalog has %q", got)
 		}
+		s.wantSummary(blank)
 
 		s.describe(films, object{"address": summarytest.Address})
 		send[api.Summary](s, http.MethodPost, "/api/v1/collections/"+films+"/summary/update", nil)
@@ -297,12 +419,15 @@ func TestTheStepFollowsTheSettings(t *testing.T) {
 		s.nas.games("games", 3)
 		s.scan()
 		s.must(errors.Join(s.drive.Eject(), s.drive.TakeOut()))
-		s.insert(s.blank())
+		next := s.blank()
+		s.insert(next)
 		last := s.archive(films)
 		s.wait(last, "done")
 		if begins(last) != "plan" || len(s.exporter.Requests()) != asked {
 			t.Errorf("without an exporter, the job begins with %s", begins(last))
 		}
+		s.wantSummary(blank)
+		s.wantSummary(next)
 		s.wantArchived(films)
 	})
 }
@@ -347,8 +472,9 @@ func TestLongSummariesFitOnAFullTape(t *testing.T) {
 		for g := range 8 {
 			for i := range 19 {
 				name := fmt.Sprintf("games/Game %02d (Europe)/media/screenshot-%02d.png", g+1, i+1)
-				// Nothing can make this much shorter. All of it is an eighth of a tape.
-				entries = append(entries, fmt.Sprintf(`{"path":%q,"description":%q}`, name, base64.StdEncoding.EncodeToString(noise(name, 5_900))))
+				// Nothing can make this much shorter. All of it is a twentieth of a tape, which has it
+				// three times: in the catalog, in the list and for the page.
+				entries = append(entries, fmt.Sprintf(`{"path":%q,"description":%q}`, name, base64.StdEncoding.EncodeToString(noise(name, 2_000))))
 			}
 		}
 		s.exporter.Says(entries...)
@@ -378,6 +504,7 @@ func TestAJobDoesNotWaitForPictures(t *testing.T) {
 	}
 	play(t, setup{maker: camera{}, picture: slow}, func(t *testing.T, s *scenario) {
 		games, blank := s.described(2)
+		s.change(games, object{"keep_open_above_bytes": 0})
 		s.exporter.Sends(summarytest.Bundle(t, []string{`{"path":"games/Game 01 (Europe)","picture":"pictures/1"}`}, summarytest.File{Name: "pictures/1", Content: summarytest.PNG}))
 		s.insert(blank)
 		s.wait(s.archive(games), "done")
@@ -385,9 +512,14 @@ func TestAJobDoesNotWaitForPictures(t *testing.T) {
 		if p := s.summary(games).Last.PictureFiles; p == nil || p.Waiting != 1 || p.Ready != 0 {
 			t.Errorf("after the job, the pictures are %+v", p)
 		}
+		s.wantSummary(blank, "Game 01 (Europe)")
 		s.pass(time.Hour)
 		if p := s.summary(games).Last.PictureFiles; p.Waiting != 0 || p.Ready != 1 {
 			t.Errorf("in the end, the pictures are %+v", p)
 		}
+		s.nas.games("games", 3) // the next job that writes to the tape has it
+		s.scan()
+		s.wait(s.archive(games), "done")
+		s.wantSummary(blank, "Game 01 (Europe)|small")
 	})
 }

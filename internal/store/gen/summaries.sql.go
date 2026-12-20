@@ -130,6 +130,15 @@ func (q *Queries) DeleteSummaryEntry(ctx context.Context, id int64) error {
 	return err
 }
 
+const deleteTapeSummary = `-- name: DeleteTapeSummary :exec
+DELETE FROM tape_summaries WHERE tape_id = ?
+`
+
+func (q *Queries) DeleteTapeSummary(ctx context.Context, tapeID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteTapeSummary, tapeID)
+	return err
+}
+
 const fileIsOnTape = `-- name: FileIsOnTape :one
 SELECT CAST(EXISTS (SELECT 1 FROM past_versions v WHERE v.file_id = f.id)
     OR EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = f.content_id)
@@ -185,19 +194,50 @@ WITH RECURSIVE tree (id) AS (
     UNION ALL
     SELECT d.id FROM tree CROSS JOIN dirs d ON d.parent_id = tree.id)
 SELECT f.id FROM tree CROSS JOIN files f ON f.dir_id = tree.id
-WHERE EXISTS (SELECT 1 FROM past_versions v WHERE v.file_id = f.id)
-    OR EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = f.content_id)
-    OR EXISTS (SELECT 1 FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = f.content_id)
+WHERE EXISTS (SELECT 1 FROM past_versions v WHERE v.file_id = f.id AND v.size > 0)
+    OR f.size > 0 AND (EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = f.content_id)
+        OR EXISTS (SELECT 1 FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = f.content_id))
 LIMIT 1
 `
 
 // The first file below a directory, or in it, of which a tape has content. The usual answer
-// is in dir_tapes; this is for content that was written under a path somewhere else.
+// is in dir_tapes; this is for content that was written under a path somewhere else. Empty files
+// do not count: many folders have one, and all of them have the same content.
 func (q *Queries) FindFileOnTapeBelow(ctx context.Context, dir int64) (int64, error) {
 	row := q.db.QueryRowContext(ctx, findFileOnTapeBelow, dir)
 	var id int64
 	err := row.Scan(&id)
 	return id, err
+}
+
+const folderIsOnTape = `-- name: FolderIsOnTape :one
+WITH RECURSIVE tree (id) AS (
+    SELECT d.id FROM dirs d WHERE d.id = ?2
+    UNION ALL
+    SELECT d.id FROM tree CROSS JOIN dirs d ON d.parent_id = tree.id)
+SELECT CAST(EXISTS (SELECT 1 FROM tree CROSS JOIN files f ON f.dir_id = tree.id
+    WHERE f.size > 0 AND (EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = f.content_id AND t.tape_id = ?1 AND t.verified_at IS NOT NULL)
+            OR EXISTS (SELECT 1 FROM pack_members m CROSS JOIN tape_files t ON t.pack_id = m.pack_id
+                WHERE m.content_id = f.content_id AND t.tape_id = ?1 AND t.verified_at IS NOT NULL))
+        OR EXISTS (SELECT 1 FROM past_versions v CROSS JOIN tape_files t ON t.content_id = v.content_id
+            WHERE v.file_id = f.id AND v.size > 0 AND t.tape_id = ?1 AND t.verified_at IS NOT NULL)
+        OR EXISTS (SELECT 1 FROM past_versions v CROSS JOIN pack_members m ON m.content_id = v.content_id CROSS JOIN tape_files t ON t.pack_id = m.pack_id
+            WHERE v.file_id = f.id AND v.size > 0 AND t.tape_id = ?1 AND t.verified_at IS NOT NULL)) AS INTEGER) AS on_tape
+`
+
+type FolderIsOnTapeParams struct {
+	Tape int64
+	Dir  int64
+}
+
+// Whether a tape has content of a file below a directory, or in it, whatever path the content was
+// written under. It is for a directory that has no row for the tape in dir_tapes. Empty files do
+// not count, as in FindFileOnTapeBelow.
+func (q *Queries) FolderIsOnTape(ctx context.Context, arg FolderIsOnTapeParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, folderIsOnTape, arg.Tape, arg.Dir)
+	var on_tape int64
+	err := row.Scan(&on_tape)
+	return on_tape, err
 }
 
 const getFileTime = `-- name: GetFileTime :one
@@ -288,6 +328,17 @@ func (q *Queries) GetSummary(ctx context.Context, collectionID int64) (Summary, 
 		&i.Failure,
 		&i.PicturesLeftOut,
 	)
+	return i, err
+}
+
+const getTapeSummary = `-- name: GetTapeSummary :one
+SELECT tape_id, generated_at, entries FROM tape_summaries WHERE tape_id = ?
+`
+
+func (q *Queries) GetTapeSummary(ctx context.Context, tapeID int64) (TapeSummary, error) {
+	row := q.db.QueryRowContext(ctx, getTapeSummary, tapeID)
+	var i TapeSummary
+	err := row.Scan(&i.TapeID, &i.GeneratedAt, &i.Entries)
 	return i, err
 }
 
@@ -879,6 +930,24 @@ func (q *Queries) SetSummaryKept(ctx context.Context, arg SetSummaryKeptParams) 
 		arg.TextBytes,
 		arg.CollectionID,
 	)
+	return err
+}
+
+const setTapeSummary = `-- name: SetTapeSummary :exec
+
+INSERT INTO tape_summaries (tape_id, generated_at, entries) VALUES (?, ?, ?)
+ON CONFLICT (tape_id) DO UPDATE SET generated_at = excluded.generated_at, entries = excluded.entries
+`
+
+type SetTapeSummaryParams struct {
+	TapeID      int64
+	GeneratedAt int64
+	Entries     int64
+}
+
+// What the tapes say about the files on them; see internal/catalog/summaryontape.go.
+func (q *Queries) SetTapeSummary(ctx context.Context, arg SetTapeSummaryParams) error {
+	_, err := q.db.ExecContext(ctx, setTapeSummary, arg.TapeID, arg.GeneratedAt, arg.Entries)
 	return err
 }
 

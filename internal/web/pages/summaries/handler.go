@@ -61,9 +61,13 @@ type Handler struct {
 	files  map[string][]byte // the view of tapeshelf
 }
 
+// DefaultView has the files of the page that tapeshelf shows for an exporter without a page of
+// its own. A tape gets the same.
+func DefaultView() map[string][]byte { return static.SummaryView() }
+
 // New registers the fragments of the page.
 func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handler {
-	h := &Handler{render: rd, live: live, app: a, now: now, files: static.SummaryView()}
+	h := &Handler{render: rd, live: live, app: a, now: now, files: DefaultView()}
 	live.AddFor(headID, access.Read, h.head, events.SummaryUpdated{}, events.CollectionUpdated{}, events.TapeUpdated{})
 	live.AddFor(bodyID, access.Read, h.body, events.SummaryUpdated{})
 	return h

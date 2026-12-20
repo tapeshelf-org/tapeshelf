@@ -9,7 +9,6 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary"
 )
 
@@ -70,13 +69,7 @@ func (a *App) SummaryFile(ctx context.Context, id, key, name string) (*SummaryFi
 		if err != nil {
 			return nil, err
 		}
-		names := map[int64]summary.Named{}
-		for _, t := range tapes {
-			if t.Condition == library.OK || t.Condition == library.Damaged {
-				names[t.Row] = summary.Named{ID: t.ID, Name: t.Name}
-			}
-		}
-		return &SummaryFile{Write: func(w io.Writer) error { return v.WriteData(ctx, w, names) }}, nil
+		return &SummaryFile{Write: func(w io.Writer) error { return v.WriteData(ctx, w, describing.NamesOf(tapes)) }}, nil
 	case strings.HasPrefix(name, "pictures-"):
 		return &SummaryFile{Write: func(w io.Writer) error { return v.WritePictures(ctx, w, name) }}, nil
 	case !v.Own:

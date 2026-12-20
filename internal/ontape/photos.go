@@ -27,7 +27,6 @@ import (
 	"github.com/klauspost/compress/zstd"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/media"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
@@ -229,24 +228,14 @@ type entry struct {
 
 // newPhotos returns nil if the tape is none with photos. Otherwise its files stay listed
 // until there are newer ones.
-func (w *Writer) newPhotos(ctx context.Context, v tape.Volume, t library.Tape, c Collection) (*photoWork, error) {
+func (w *Writer) newPhotos(v tape.Volume, c Collection, before *Folder) (*photoWork, error) {
 	if w.Photos == nil || c.Kind != photosKind {
 		return nil, nil
 	}
 	p := &photoWork{Photos: w.Photos, w: w, v: v, collection: c.ID, held: map[catalog.SHA256]held{},
-		names: map[string]bool{}, parts: map[string]bool{}}
-	before, err := Open(ctx, v)
-	if err != nil && (final(ctx, err) || !errors.Is(err, ErrNone) && !errors.Is(err, ErrDamaged)) {
-		return nil, err
-	}
-	if before != nil && before.VolumeUUID == t.UUID {
-		for _, f := range before.Files {
-			if _, ok := ofPhotos(f.Name); ok && before.names[f.Name] == f.Name {
-				p.carry = append(p.carry, f)
-			}
-		}
-		p.before = before
-	}
+		names: map[string]bool{}, parts: map[string]bool{}, before: before}
+	p.carry = before.carried(func(name string) bool { _, ok := ofPhotos(name); return ok })
+	var err error
 	if p.temp, err = tempFile(w.TempDir); err != nil {
 		return nil, err
 	}
@@ -386,7 +375,7 @@ func (p *photoWork) write(ctx context.Context, info Info, facts *facts) (Info, e
 	next, err := p.add(ctx, info, facts)
 	if err == nil {
 		// As in Write, the set is whole, whatever names it has.
-		if err := finish(p.v, next.Files); err != nil && !errors.Is(err, tape.ErrNoSpace) {
+		if err := finish(ctx, p.v, next.Files); err != nil && !errors.Is(err, tape.ErrNoSpace) {
 			return Info{}, err
 		}
 		return next, nil
@@ -395,7 +384,7 @@ func (p *photoWork) write(ctx context.Context, info Info, facts *facts) (Info, e
 		return Info{}, err
 	}
 	p.Log.WarnContext(ctx, "a tape gets no new previews", "tape", info.Tape, "err", err)
-	if err := removeUnfinished(p.v); err != nil && !errors.Is(err, tape.ErrNoSpace) {
+	if err := removeUnfinished(ctx, p.v); err != nil && !errors.Is(err, tape.ErrNoSpace) {
 		return Info{}, err
 	}
 	return info, nil
@@ -469,7 +458,8 @@ func (p *photoWork) add(ctx context.Context, info Info, facts *facts) (Info, err
 // unchanged says whether the page on the tape shows the same already. That is so if a job
 // describes a tape twice.
 func (p *photoWork) unchanged(info Info, added []File, list io.ReadSeeker) bool {
-	if p.before == nil || !p.before.whole() || len(added) > 0 || info.Content != p.before.Content || info.Collection != p.before.Collection || info.Tape != p.before.Tape {
+	if p.before == nil || !p.before.whole() || len(added) > 0 || info.Content != p.before.Content || info.Collection != p.before.Collection || info.Tape != p.before.Tape ||
+		(info.Summary == nil) != (p.before.Summary == nil) { // it links to that
 		return false
 	}
 	names := namesOf(p.carry)
@@ -881,7 +871,7 @@ func (p *photoWork) see(files []tape.File) {
 // create writes a file with a name that is new, so it has that at once.
 func (p *photoWork) create(ctx context.Context, name string, at time.Time, write func(io.Writer) error) (File, error) {
 	p.names[name] = true
-	return createAs(ctx, p.v, name, "", at, func(out io.Writer) error {
+	return createAs(ctx, p.v, name, name, at, func(out io.Writer) error {
 		// Each call is a way into the kernel and back, and a drive wants to be fed.
 		buffered := bufio.NewWriterSize(out, 1<<18)
 		return errors.Join(write(buffered), buffered.Flush())

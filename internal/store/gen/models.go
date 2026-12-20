@@ -605,6 +605,12 @@ type TapeReading struct {
 	TapeFile   int64
 }
 
+type TapeSummary struct {
+	TapeID      int64
+	GeneratedAt int64
+	Entries     int64
+}
+
 type Token struct {
 	ID         string
 	Name       string

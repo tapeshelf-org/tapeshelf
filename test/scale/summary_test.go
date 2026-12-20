@@ -116,6 +116,19 @@ func TestSummaryOfManyItems(t *testing.T) {
 	if more-compressed > texts {
 		t.Errorf("the copy on a tape grows by %d bytes, and the plan counts %d", more-compressed, texts)
 	}
+
+	// A job goes through the entries three times for the summary of its tape. Most time goes into
+	// those of which the tape has nothing.
+	last, err := cat.Summary(ctx, 1)
+	must(err)
+	started := time.Now()
+	found, err := cat.SummaryEntriesOnTape(ctx, 1, last.Run, catalogtest.Tape(t, st, 1), "", entries)
+	must(err)
+	took := time.Since(started)
+	t.Logf("finding out that a tape has none of the entries took %v", took)
+	if len(found) > 0 || took > time.Minute {
+		t.Errorf("that takes too long, or finds %d entries", len(found))
+	}
 }
 
 // counter counts what is written to it.

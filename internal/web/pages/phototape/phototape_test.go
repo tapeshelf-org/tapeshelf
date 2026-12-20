@@ -31,6 +31,7 @@ func TestPage(t *testing.T) {
 	one := sample()
 	one.Months = one.Months[:1]
 	one.Photos = &ontape.PhotoCount{Files: 1, Previews: 1}
+	one.Summary = &ontape.SummaryInfo{Exporter: "albums"} // which gives a link
 	golden.Check(t, "page-one", Page(newPage(one)))
 }
 

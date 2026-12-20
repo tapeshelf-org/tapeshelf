@@ -502,6 +502,8 @@ func TestSortableList(t *testing.T) {
 		for _, tab := range []*page{p, other} {
 			tab.waitUntil("the entry has moved", order+fmt.Sprintf(` === %q`, want))
 		}
+		// The stream can be faster than the answer, and until then the button ignores a key press.
+		p.waitUntil("the button is free again", `!document.querySelector("#dev-queue .htmx-request")`)
 	}
 
 	// At the top, the button does nothing, but a key press later can still come from it.

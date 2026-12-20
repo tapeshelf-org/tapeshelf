@@ -16,7 +16,7 @@ const (
 	ExporterStays     = "The summary above stays."
 	ExporterProblems  = "What was left out"
 
-	ExporterHow = "tapeshelf asks it before every write and keeps the answer in the catalog, of which each tape gets a copy. " +
+	ExporterHow = "tapeshelf asks it before every write, and each tape gets the summary of what is on it. " +
 		"If there is no answer in time, the last good summary is used, and the write goes on."
 	ExporterRemove     = "Remove exporter"
 	ExporterRemoved    = "The exporter is removed."

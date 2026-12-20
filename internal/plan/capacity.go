@@ -126,8 +126,8 @@ type overhead struct {
 	perFile, perEntry int64 // see Item
 }
 
-func newOverhead(capacity, files, catalogFiles, summaryBytes, previewBytes int64) overhead {
-	// What a tape says about a file is written again each time, but a preview is not.
+func newOverhead(capacity, files, catalogFiles, summaryBytes, summaryPictures, previewBytes int64) overhead {
+	// What a tape says about a file is written again each time, but no picture is.
 	base, line := int64(directoryBase), int64(manifestLine)
 	if previewBytes > 0 {
 		base, line = base+pageBase, line+photoLine
@@ -136,7 +136,7 @@ func newOverhead(capacity, files, catalogFiles, summaryBytes, previewBytes int64
 	// simulated one of some megabytes, an index does not grow with the files.
 	indexes := min(max(capacity/10e9, 1), maxIndexes)
 	return overhead{
-		fixed:    descriptions * (base + catalogFiles*catalogRow + summaryBytes + files*line),
+		fixed:    descriptions*(base+catalogFiles*catalogRow+summaryBytes+files*line) + summaryPictures,
 		perFile:  line + previewBytes*pictureTimes/10,
 		perEntry: indexEntry * (indexes + 1) / 2,
 	}
@@ -154,5 +154,5 @@ func (in *Input) TapesFor(bytes int64) int64 {
 
 // Room returns how much content a new tape takes, without what depends on the items.
 func (in *Input) Room() int64 {
-	return max(in.Capacity-endReserve(in.Capacity)-newOverhead(in.Capacity, 0, in.CatalogFiles, in.SummaryBytes, 0).fixed, 0)
+	return max(in.Capacity-endReserve(in.Capacity)-newOverhead(in.Capacity, 0, in.CatalogFiles, in.SummaryBytes, in.SummaryPictures, 0).fixed, 0)
 }

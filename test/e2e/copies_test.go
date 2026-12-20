@@ -15,6 +15,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary/summarytest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
 )
 
@@ -52,6 +53,9 @@ func (s *scenario) wantIdentical(original, made *fake.Tape, number string, copy 
 	if folder.Tape != number || folder.Copy != copy || folder.Volume != from.Volume || folder.Collection.ID != from.Collection.ID || !folder.Full {
 		s.t.Errorf("%s describes itself as %+v", number, folder.Info)
 	}
+	if a, b := from.Summary, folder.Summary; (a == nil) != (b == nil) || a != nil && *a != *b {
+		s.t.Errorf("%s has the summary %+v, and its original %+v", number, b, a)
+	}
 }
 
 // queued returns the unfinished jobs with their tapes, such as "T001 T101".
@@ -81,6 +85,8 @@ func TestCopies(t *testing.T) {
 	play(t, setup{}, func(t *testing.T, s *scenario) {
 		s.nas.games("games", 9)
 		games := s.collect("PS5", collection.Archive, "games")
+		s.exporter = summarytest.Start(t, gameEntries(9)...)
+		s.describe(games, object{"address": summarytest.Address})
 		place := send[api.Place](s, http.MethodPost, "/api/v1/places", object{"name": "Family house"}).ID
 		send[api.Collection](s, http.MethodPatch, "/api/v1/collections/"+games, object{"version": s.collection(games).Version, "copies": 2, "copy_places": []string{place}})
 		s.scan()

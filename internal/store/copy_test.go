@@ -53,6 +53,7 @@ var inCopies = map[string]string{
 
 	"summaries":       "whoever recovers the catalog may not have the exporter any more",
 	"summary_entries": "they say what the files on the tapes are, also those that are nowhere else",
+	"tape_summaries":  "nobody could say of a tape in a cupboard whether it has a summary",
 
 	"places": "they say where the tapes are, which matters most when the catalog of a burned house is recovered",
 	"trips":  "a tape on the way is neither here nor there", "trip_tapes": "a tape on the way is neither here nor there",

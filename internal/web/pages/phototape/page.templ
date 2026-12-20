@@ -24,6 +24,9 @@ templ Page(vm PageVM) {
 					<h1>{ vm.Title }</h1>
 					<p class="caption">{ vm.Sub }</p>
 					<p class="soft">{ copy.PhotoTapeIntro }</p>
+					if vm.Summary != "" {
+						<p><a href={ vm.Summary }>{ copy.PhotoTapeSummary }</a></p>
+					}
 				</header>
 				<details class="phototape-help">
 					<summary>{ copy.PhotoTapeHelp }</summary>

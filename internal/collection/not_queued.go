@@ -347,6 +347,7 @@ func toDue(p plan.Plan) duePlan {
 func dueKey(row catalog.Collection, scan int64, in plan.Input) string {
 	in.CatalogFiles /= filesStep
 	in.SummaryBytes /= summariesStep
+	in.SummaryPictures /= summariesStep
 	return fmt.Sprint(dueRules(row, in), row, scan, in)
 }
 

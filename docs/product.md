@@ -362,7 +362,8 @@ Its numbers are those of the other pages. What those do not explain:
 - `manifest.csv.zst` — one line per file: path, size, date, sha256, item, block or pack and offset;
 - `catalog.db.zst` — a copy of the whole catalog as of that write, without what is nobody's business: API tokens, the addresses for notifications and the commands that run before a snapshot;
 - `tape.json` — which tape this is and the version of the format, for programs;
-- only on tapes with Photos: `previews.zip` and a standalone `index.html` (the same month grid, by file name). See "Previews on tape".
+- only on tapes with Photos: `previews.zip` and a standalone `index.html` (the same month grid, by file name). See "Previews on tape";
+- only on tapes of a collection with an exporter: `summary.jsonl.zst`, which says what the files are, and `summary/index.html`, a page that shows it in any browser, with the pictures. See "Summaries".
 
 The cartridge memory (MAM) gets the volume name, e.g. "Retro Games Vol. 1". The on-tape format has its own `format_version`, and `docs/tape-format.md` describes it. tapeshelf does not touch a tape that a newer version has written.
 
@@ -687,7 +688,18 @@ tapeshelf knows the names of files, but not what they are. A collection of the k
 
 **Room on the disk.** On the disk with the catalog, as much as the catalog takes and 2 GB more always stay free. An answer that would need that room is refused. While a new answer arrives, the old one is still there, so for a moment an exporter needs twice the room of its pictures. When the small ones are made, what the exporter sent is deleted. Then about 30 KB for each picture stay in `previews.db`, which is 1.5 GB for 50,000 entries, and the page of the exporter. Settings › Catalog says how much it is for each collection.
 
-**On the tapes**, the entries are in the copy of the catalog. The planning leaves room for them. The pictures and the page are not there yet.
+**On the tapes.** Each tape gets the summary of what is on it, with the rest of its description: the entries as a list for programs, and the page with the pictures, which opens from the tape or from a copy of one folder, without tapeshelf.
+
+- A tape has the entries of which it has content, and no others: each volume its own, and an open volume more of them when it gets more. A folder that is on two tapes is on both pages. An empty file alone does not count for its folder, because all empty files have the same content. The copy of the catalog on each tape has the entries of all tapes, and the README shows how to search both.
+- The page is that of the exporter if it has brought one, otherwise that of tapeshelf. The README says whose it is. A page of the exporter is on the tape exactly as it came, and nobody has checked it.
+- A tape keeps the page and the entries that it got until another job writes to it. A job of any kind does that, also one that writes a copy, and it uses the last good answer: a copy can have newer entries than the first tape.
+- No job waits for a picture. An entry whose picture is not made yet goes on the tape without one, and gets it with the next job that writes to this tape. If that never comes, the tape stays without it.
+- A picture that is on the tape is never written again, because a tape does not give its space back.
+- If the tape has no room for all pictures, the last ones by title are missing. On a tape of Photos, the previews get the room that the summary leaves. Whatever goes wrong with a summary costs only the summary, and never the files, the description or the job.
+- If a collection has no entries, its tapes get nothing. If its exporter was removed, the tapes keep what they have. A new tape or a copy gets the entries that stayed, with the page of tapeshelf.
+- On a tape of Photos, the page with the photos has a link to the summary.
+- The planning leaves room for the entries and the pictures of the whole collection on each tape. A page of an exporter that is larger than 100 kB has its room in the reserve at the end of the tape.
+- tapeshelf knows which tapes have a summary. A tape that was full before its collection got an exporter has none, and gets none.
 
 ## Labels
 

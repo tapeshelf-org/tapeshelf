@@ -17,6 +17,7 @@ import (
 // PageVM is the page.
 type PageVM struct {
 	Title, Sub    string
+	Summary       string // the address of the page with the summary, or empty
 	Policy        string
 	Style, Script string
 	Missing       string   // how many have no preview, or empty
@@ -43,6 +44,9 @@ func newPage(p ontape.Page) PageVM {
 		Title:  p.VolumeName,
 		Sub:    copy.PhotoTapeSub(p.Tape, files, years(p.Months), p.WrittenAt.Format("January 2, 2006")),
 		Policy: policy, Style: p.Style, Script: p.Script,
+	}
+	if p.Summary != nil {
+		vm.Summary = ontape.SummaryPage
 	}
 	if n := p.Photos.Files - p.Photos.Previews; n > 0 {
 		vm.Missing = copy.PhotoTapeMissing(format.Count(n), n == 1)

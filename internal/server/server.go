@@ -50,6 +50,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/selftest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/phototape"
+	summaryview "github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/summaries"
 )
 
 // Options are what differs between the program and a test.
@@ -156,10 +157,11 @@ func Run(ctx context.Context, o Options) error {
 	}
 	summaries := describing.New(describing.Config{
 		Log: log, Collections: collections, Catalog: files, Bus: bus, Folder: filepath.Join(cfg.DataDir.Value, "summaries"),
-		Dial: o.DialExporter, Free: storage.FreeSpace, Size: st.Size, Pictures: entryPictures,
+		Dial: o.DialExporter, Free: storage.FreeSpace, Size: st.Size, Pictures: entryPictures, Tapes: tapes.Tapes, DefaultView: summaryview.DefaultView(),
 	})
 	defer runUntilReturn(ctx, summaries.Run)()
-	writer := &ontape.Writer{Catalog: files, Backups: backups, TempDir: cfg.DataDir.Value, Program: "tapeshelf " + o.Versions.Tapeshelf, Keep: keep, Photos: photos}
+	writer := &ontape.Writer{Catalog: files, Backups: backups, TempDir: cfg.DataDir.Value, Program: "tapeshelf " + o.Versions.Tapeshelf, Keep: keep, Photos: photos,
+		Summaries: &ontape.Summaries{Log: log, Of: summaries.OnTape}}
 	jobs.Register(archiving.Name, archiving.New(archiving.Config{
 		Log: log, Collections: collections, Catalog: files, Library: tapes, Drives: registry, Blank: blank, Folders: folders, Summaries: summaries, Settings: current.Get,
 		Writer:     writer,

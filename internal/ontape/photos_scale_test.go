@@ -39,7 +39,7 @@ func manyPhotos(t *testing.T, n int, size int64, picture func(catalog.SHA256) []
 	w := a.newTape()
 	info, err := w.describe(t.Context(), w.volume)
 	a.ok(err)
-	p, err := a.writer.newPhotos(t.Context(), w.volume, w.made, Collection{ID: "games", Name: "Photos", Kind: "photos"})
+	p, err := a.writer.newPhotos(w.volume, Collection{ID: "games", Name: "Photos", Kind: "photos"}, nil)
 	a.ok(err)
 	defer p.close()
 	r := rand.New(rand.NewPCG(1, 2))

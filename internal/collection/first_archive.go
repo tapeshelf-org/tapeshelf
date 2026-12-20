@@ -281,7 +281,7 @@ type firstKey struct {
 	// files are those of the whole catalog, in steps of filesStep. Each tape gets a copy of
 	// the catalog, so a step is 30 MB of a tape.
 	files int64
-	// summaries are the bytes of all summaries, in steps of summariesStep, for the same reason.
+	// summaries are the bytes for all summaries, in steps of summariesStep, for the same reason.
 	summaries int64
 }
 
@@ -340,7 +340,7 @@ func (s *state) firstInput(row catalog.Collection, tapes Tapes) (firstInput, err
 	if err != nil {
 		return firstInput{}, err
 	}
-	key := firstKey{row: row, new: tapes.New, files: in.CatalogFiles / filesStep, summaries: in.SummaryBytes / summariesStep}
+	key := firstKey{row: row, new: tapes.New, files: in.CatalogFiles / filesStep, summaries: (in.SummaryBytes + in.SummaryPictures) / summariesStep}
 	for _, source := range s.sources {
 		if source.Collection == row.ID {
 			key.scan = max(key.scan, source.Scan)

@@ -19,6 +19,9 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
 )
 
+// searched is the part of a title that the commands look for.
+const searched = "it's ZAż"
+
 // commands returns the commands of a README as a script. Before the output of each step is
 // a line with its number.
 func commands(t *testing.T, text, tape, out string) string {
@@ -31,12 +34,16 @@ func commands(t *testing.T, text, tape, out string) string {
 	for line := range strings.SplitSeq(steps, "\n") {
 		if step := regexp.MustCompile(`^[2-7]\. `).FindString(line); step != "" {
 			script.WriteString("echo '=== " + step[:1] + "'\n")
+		} else if line == "WHAT IS ON THIS TAPE" {
+			script.WriteString("echo '=== W'\n")
 		}
 		command, ok := strings.CutPrefix(line, "    ")
 		switch {
 		case !ok || command == "sh": // it is run by one
 		case strings.HasPrefix(command, "TAPE="):
 			script.WriteString("TAPE=" + quote(tape) + "\n")
+		case strings.HasPrefix(command, "TITLE="):
+			script.WriteString("TITLE=" + quote(searched) + "\n")
 		case strings.HasPrefix(command, "OUT="):
 			script.WriteString("OUT=" + quote(out) + "\n")
 		default:
@@ -261,7 +268,7 @@ func TestReadmeOfAnEmptyTape(t *testing.T) {
 			t.Errorf("it does not say %q", want)
 		}
 	}
-	for _, other := range []string{"tar files with many", "have the same content", "more than one version", "in parts", "<no value>", "\n\n\n\n"} {
+	for _, other := range []string{"summary", "exporter", "tar files with many", "have the same content", "more than one version", "in parts", "<no value>", "\n\n\n\n"} {
 		if bytes.Contains(text, []byte(other)) {
 			t.Errorf("it says %q", other)
 		}

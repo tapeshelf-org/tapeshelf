@@ -37,7 +37,7 @@ func TestManifestWithAndWithoutDetails(t *testing.T) {
 
 			want := map[string]Line{"A/one v1 outdated": {Owner: &old, Attributes: red}, "A/one v2": {Owner: &now, Attributes: blue}, "A/two v1": {}}
 			for _, l := range w.lines() {
-				name, _, _ := strings.Cut(strings.TrimPrefix(summary(l), string(l.Kind)+" "), " in ")
+				name, _, _ := strings.Cut(strings.TrimPrefix(inShort(l), string(l.Kind)+" "), " in ")
 				want, ok := want[name]
 				if !keep.Owner {
 					want.Owner = nil

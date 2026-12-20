@@ -14,6 +14,7 @@ import (
 	registry "github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/plan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
 
@@ -270,6 +271,27 @@ func TestPlanCountsWhatTapeshelfWrites(t *testing.T) {
 	}
 	if got, want := size("photos"), int64(2*((64+192)<<10+5*150+100+200)+perItem+200+12_000*24/10); got != want {
 		t.Errorf("a photo on a tape with another one takes %d bytes more, want %d", got, want)
+	}
+
+	// What an exporter has said is in the copy of the catalog on every tape. On those of its own
+	// collection, it is there twice more, with a page and the pictures.
+	before := map[string]int64{"games": size("games"), "photos": size("photos")}
+	ctx := t.Context()
+	run, err := l.catalog.NewSummaryRun(ctx, l.number("games"))
+	l.must(err)
+	entries := []catalog.SummaryEntry{{Entry: summary.Entry{Path: "g/a", Title: "Ten bytes!", Picture: "a"}, PictureHash: new(catalog.SHA256)}, {Entry: summary.Entry{Path: "g/b", Title: "B"}}}
+	if without, err := run.Add(ctx, entries); err != nil || without > 0 {
+		t.Fatalf("%d entries have no file: %v", without, err)
+	}
+	l.must(run.Finish(ctx, catalog.Summary{At: catalogtest.Now, GeneratedAt: catalogtest.Now, Pictures: 1}, func(catalog.Tx) error { return nil }))
+	texts := (size("photos") - before["photos"]) / 2
+	last, err := l.catalog.Summary(ctx, l.number("games"))
+	l.must(err)
+	if texts < last.TextBytes || last.TextBytes < 11 {
+		t.Errorf("on other tapes, the texts of %d bytes take %d", last.TextBytes, texts)
+	}
+	if got, want := size("games")-before["games"], 2*(texts+100_000+2*last.TextBytes+2*500)+40_000; got != want {
+		t.Errorf("the summary takes %d bytes, want %d", got, want)
 	}
 }
 

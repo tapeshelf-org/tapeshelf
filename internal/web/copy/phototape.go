@@ -6,6 +6,7 @@ package copy
 const (
 	PhotoTapeIntro = "These are small previews of the photos and videos on this tape. The tape has each of them in its original quality. Click one to see where."
 
+	PhotoTapeSummary  = "What the exporter of the collection says about these files"
 	PhotoTapeHelp     = "What this is, and how to get a photo back"
 	PhotoTapeWhat     = "This tape was written by tapeshelf, a program that keeps an archive on LTO tapes. You need no program for this page but a browser, and no internet. It is part of the tape and shows only what is on it."
 	PhotoTapeBack     = "To get a photo back:"

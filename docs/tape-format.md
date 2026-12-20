@@ -69,20 +69,29 @@ A tape of the kind `photos` has more files, from the first photo on. No other ta
 | `previews.zip`, `previews-2.zip` and so on | The previews as pictures |
 | `previews.csv.zst` | Which photo has which preview, or why it has none |
 
+A tape of a collection with an exporter has these, from the first summary on. An exporter is a program of the user that knows what the files are. See "Tapes with a summary".
+
+| File | Content |
+| --- | --- |
+| `summary.jsonl.zst` | What the exporter has said about the files of this tape, compressed with zstd |
+| `summary/` | A page that shows it in any browser, with the pictures |
+
 The folder `versions` has content, see above. A program that copies a tape copies it, and writes the rest of `_tapeshelf` anew for the copy.
 
 While tapeshelf writes a file, its name is `_tapeshelf/unfinished`. It gets its own name when it is complete, so no other file on the tape is a part of one. The file `unfinished` is left only when the writing was interrupted or the tape was full, and means nothing.
 
-These names are reserved for later: `summary.jsonl.zst`, the folder `summary`, `REPLACED.txt` and `history`. A reader ignores every file that it does not know.
+These names are reserved for later: `REPLACED.txt` and `history`. A reader ignores every file that it does not know.
 
 ### When it is written
 
-The folder is written right after the tape was formatted, and at the end of every job that adds something. The files are written under their names with `.new` at the end, `tape.json.new` as the last one. Then they take the place of the old ones, again `tape.json` as the last one. So a reader does this:
+The folder is written right after the tape was formatted, and at the end of every job that adds something. The files are written under their first names, which have `.new` at the end, `tape.json.new` as the last one. Then they take the place of the old ones, again `tape.json` as the last one. The first name of `summary/NAME` is `summary.new/NAME`, because the files in that folder can be those of somebody else, with any ending. So a reader does this:
 
-1. If there is a `tape.json.new`, and each file that it lists is there with the right size, as `NAME.new` or otherwise as `NAME`, that set is the valid one.
+1. If there is a `tape.json.new`, and each file that it lists is there with the right size, under its first name or otherwise under its own, that set is the valid one.
 2. Otherwise `tape.json` and the files that it lists are.
 
-Without an interruption there are no files with `.new`, except on a tape that was full right then. A tape with neither `tape.json.new` nor `tape.json` was not finished. Its files are good all the same.
+A file that the new set has as it was is not written again and keeps its name. Files in `summary/` that the new set does not list are deleted before the first file gets its name, because a folder in the new set can have the name of a file in the old one. Then `tape.json.new` is complete already, so rule 1 holds.
+
+Without an interruption there are no first names, except on a tape that was full right then. A tape with neither `tape.json.new` nor `tape.json` was not finished. Its files are good all the same.
 
 ### `tape.json`
 
@@ -114,8 +123,15 @@ A JSON object. Times are in UTC, as in RFC 3339. A reader looks at `format` and 
 | `photos` | Only on a tape with the page `index.html`: how many photos and videos that page has |
 | `photos.files` | How many there are, also those with the same content |
 | `photos.previews` | How many of them have a preview |
+| `summary` | Only on a tape with a summary: what it is |
+| `summary.exporter` | The name of the exporter |
+| `summary.exporter_version` | Its version, or nothing |
+| `summary.generated_at` | When the exporter put it together |
+| `summary.entries` | How many entries `summary.jsonl.zst` has |
+| `summary.pictures` | How many of them have a picture on this tape |
+| `summary.own_view` | `true` if the exporter has made the page in `summary/`, `false` if it is that of tapeshelf |
 | `files` | The other files of the folder, without those in `versions` |
-| `files[].name` | The name in the folder. It has no folder itself, except for `photos/` |
+| `files[].name` | The name in the folder. It has no folder itself, except for `photos/` and `summary/`, below which there can be more folders |
 | `files[].size` | The size in bytes |
 | `files[].sha256` | The SHA-256 in hexadecimal digits |
 
@@ -229,6 +245,33 @@ So each preview is on the tape twice, and a photo needs about 2.4 times the size
 
 While `index.html` and `previews.csv.zst` are replaced, they have `.new` at the end, as every file of the folder. The files with a number or a hash have their names at once, because `tape.json` says which of them count. A file that it does not list is the rest of an interrupted job, and the next job deletes it.
 
+## Tapes with a summary
+
+An exporter says what the files of a collection are: that a folder is a film with a title, a year and a poster, for example. `docs/exporters.md` is the contract with it. A tape has the entries of everything that is on it, from any version of a file, and of nothing else. An entry can be about a folder of which the tape has only a part. No entry says that the exporter did not know the file.
+
+As on tapes with photos, all of this is written after a description without it is complete. If there is not enough room on the tape, some entries have no picture, those with the last titles first. If even the entries have no room, or something else goes wrong, the tape keeps the summary that it had, or has none. It also keeps it if the collection has no exporter any more. A summary is from one moment, so it can be older than the rest of the folder, and then it does not have the files that came last. `generated_at` says from when it is.
+
+### `summary.jsonl.zst`
+
+JSON Lines in UTF-8: the first line is the header, each other line an entry, sorted by `path`. Both are as in `docs/exporters.md`, "`summary.jsonl`", with these differences:
+
+- The header has two keys more: `collection` and `tape`, each with `id` and `name`.
+- `picture` of an entry is where its picture is in the folder `_tapeshelf`: the script, then `#`, then the id of the picture in it, such as `summary/pictures-001.js#1d0c…`. It is missing if the tape has no picture for the entry.
+
+### The page in `summary/`
+
+`summary/index.html` works from the tape and from any copy of the folder `summary`, without a server and without internet. The page is that of tapeshelf, or one that the exporter has brought. In that case `own_view` is `true`, and the files are exactly those of the exporter. Such a page can be a program of anybody.
+
+`docs/exporters.md`, "A view", has the contract between the page and its data, so that both can be read by other programs:
+
+- `data.js` calls `tapeshelfSummary({…})` with the entries.
+- `pictures-001.js` and so on call `tapeshelfPictures(FILE, {ID: "data:image/jpeg;base64,…", …})`. The pictures are JPEG files with at most 400 pixels on the longer side.
+- `pictures-list.csv` is for the next job and not for the page. It is a table with the header `id,file`, and says for each picture in which script it is.
+
+All other files belong to the page. Each can be in a folder. Its name has only the letters a to z and A to Z, digits, `.`, `_` and `-`, and no part of it begins or ends with `.`.
+
+A file with pictures is never written again, because a tape does not give its space back. Each job that adds something puts the new pictures into files with the next numbers. A picture stays although its entry is gone, and counts again if the entry comes back. Everything else is small, and is written again only if it is not the same as before.
+
 ## Versions of the format
 
 `format_version` goes up when a reader of the older version would misunderstand something. A reader refuses a newer version and writes nothing to such a tape. These changes do not need a new version: another field in `tape.json`, another column at the end of the manifest, another kind of line, another file in the folder.
@@ -239,5 +282,5 @@ Anybody can write a tape. A reader of tapeshelf:
 
 - refuses a `tape.json` with more than 16 MiB, a line of the manifest with more than 256 KiB, and more lines than `manifest_lines`;
 - gives a decompressor at most 128 MiB of memory, and writes no more of the catalog than the caller allows;
-- refuses a `path` that is absolute or has a part that is empty, `.` or `..`;
+- refuses a `path` that is absolute or has a part that is empty, `.` or `..`, and a name in `summary/` that no page can have;
 - compares each file with its hash, and says what is damaged. What was read before the damage can still be used.

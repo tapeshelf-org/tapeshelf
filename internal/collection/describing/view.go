@@ -132,11 +132,7 @@ func (v *View) WriteData(ctx context.Context, w io.Writer, tapes map[int64]summa
 	if err != nil {
 		return err
 	}
-	h := summary.ViewHeader{
-		Collection: summary.Named{ID: v.c.ID, Name: v.c.Name}, Exporter: v.last.Exporter, GeneratedAt: v.last.GeneratedAt,
-		Entry: v.last.Entry, Fields: v.last.Fields,
-	}
-	err = summary.WriteViewData(w, h, func(yield func(summary.ViewEntry, error) bool) {
+	err = summary.WriteViewData(w, v.header(), func(yield func(summary.ViewEntry, error) bool) {
 		for after := ""; ; {
 			some, err := v.s.Catalog.ViewedEntries(ctx, v.c.Row, v.last.Run, after, viewedAtOnce)
 			if err != nil {
@@ -150,15 +146,10 @@ func (v *View) WriteData(ctx context.Context, w io.Writer, tapes map[int64]summa
 			}
 			for _, e := range some {
 				after = e.Path
-				one := summary.ViewEntry{Entry: e.Entry, OnNAS: e.OnNAS, Kept: e.Kept}
-				for _, row := range e.Tapes {
-					if t, ok := tapes[row]; ok {
-						one.Tapes = append(one.Tapes, t)
-					}
-				}
+				one := viewEntry(e, tapes)
 				if e.PictureHash != nil && there(*e.PictureHash) {
 					if file, ok := placed.file[*e.PictureHash]; ok {
-						one.Picture = &summary.ViewPicture{File: summary.PicturesFile(file), ID: pictureID(*e.PictureHash)}
+						one.Picture = &summary.ViewPicture{File: summary.PicturesFile(file), ID: summary.PictureID(*e.PictureHash)}
 					}
 				}
 				if !yield(one, nil) {
@@ -174,6 +165,13 @@ func (v *View) WriteData(ctx context.Context, w io.Writer, tapes map[int64]summa
 		return ErrNoView
 	}
 	return err
+}
+
+func (v *View) header() summary.ViewHeader {
+	return summary.ViewHeader{
+		Collection: summary.Named{ID: v.c.ID, Name: v.c.Name}, Exporter: v.last.Exporter, GeneratedAt: v.last.GeneratedAt,
+		Entry: v.last.Entry, Fields: v.last.Fields,
+	}
 }
 
 // there says which pictures of entries a view can show. While some are still to be made,
@@ -218,15 +216,12 @@ func (v *View) WritePictures(ctx context.Context, w io.Writer, name string) erro
 			if jpeg == nil && err == nil {
 				continue // it cannot be made, or not yet
 			}
-			if !yield(summary.SmallPicture{ID: pictureID(hash), JPEG: jpeg}, err) || err != nil {
+			if !yield(summary.SmallPicture{ID: summary.PictureID(hash), JPEG: jpeg}, err) || err != nil {
 				return
 			}
 		}
 	})
 }
-
-// pictureID names a picture by its content, so a view can never show the one of something else.
-func pictureID(hash catalog.SHA256) string { return base64.RawURLEncoding.EncodeToString(hash[:9]) }
 
 // placed says in which file the pictures of a run are, from 1 on.
 type placed struct {
@@ -250,7 +245,7 @@ func (v *View) place(ctx context.Context) (*placed, error) {
 	}
 	var all []picture
 	err := s.Catalog.PicturesOfRun(ctx, v.c.Row, v.last.Run, func(p catalog.TitledPicture) {
-		all = append(all, picture{strings.TrimPrefix(strings.ToLower(p.Title), "the "), p.Hash})
+		all = append(all, picture{summary.TitleOrder(p.Title), p.Hash})
 	})
 	if err != nil {
 		return nil, err

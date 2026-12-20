@@ -104,16 +104,17 @@ SELECT CAST(EXISTS (SELECT 1 FROM past_versions v WHERE v.file_id = f.id)
 FROM files f WHERE f.id = ?;
 
 -- The first file below a directory, or in it, of which a tape has content. The usual answer
--- is in dir_tapes; this is for content that was written under a path somewhere else.
+-- is in dir_tapes; this is for content that was written under a path somewhere else. Empty files
+-- do not count: many folders have one, and all of them have the same content.
 -- name: FindFileOnTapeBelow :one
 WITH RECURSIVE tree (id) AS (
     SELECT d.id FROM dirs d WHERE d.id = @dir
     UNION ALL
     SELECT d.id FROM tree CROSS JOIN dirs d ON d.parent_id = tree.id)
 SELECT f.id FROM tree CROSS JOIN files f ON f.dir_id = tree.id
-WHERE EXISTS (SELECT 1 FROM past_versions v WHERE v.file_id = f.id)
-    OR EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = f.content_id)
-    OR EXISTS (SELECT 1 FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = f.content_id)
+WHERE EXISTS (SELECT 1 FROM past_versions v WHERE v.file_id = f.id AND v.size > 0)
+    OR f.size > 0 AND (EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = f.content_id)
+        OR EXISTS (SELECT 1 FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = f.content_id))
 LIMIT 1;
 
 -- name: ListFilesOddlyNamed :many
@@ -147,3 +148,32 @@ WHERE collection_id = @collection AND run = @run AND path > @after AND picture_s
 -- What is on the NAS below some directories, and what of it waits for a tape.
 -- name: ListFilesBelow :many
 SELECT id, files, waiting_files FROM dirs WHERE id IN (sqlc.slice(dirs));
+
+-- Whether a tape has content of a file below a directory, or in it, whatever path the content was
+-- written under. It is for a directory that has no row for the tape in dir_tapes. Empty files do
+-- not count, as in FindFileOnTapeBelow.
+-- name: FolderIsOnTape :one
+WITH RECURSIVE tree (id) AS (
+    SELECT d.id FROM dirs d WHERE d.id = @dir
+    UNION ALL
+    SELECT d.id FROM tree CROSS JOIN dirs d ON d.parent_id = tree.id)
+SELECT CAST(EXISTS (SELECT 1 FROM tree CROSS JOIN files f ON f.dir_id = tree.id
+    WHERE f.size > 0 AND (EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = f.content_id AND t.tape_id = @tape AND t.verified_at IS NOT NULL)
+            OR EXISTS (SELECT 1 FROM pack_members m CROSS JOIN tape_files t ON t.pack_id = m.pack_id
+                WHERE m.content_id = f.content_id AND t.tape_id = @tape AND t.verified_at IS NOT NULL))
+        OR EXISTS (SELECT 1 FROM past_versions v CROSS JOIN tape_files t ON t.content_id = v.content_id
+            WHERE v.file_id = f.id AND v.size > 0 AND t.tape_id = @tape AND t.verified_at IS NOT NULL)
+        OR EXISTS (SELECT 1 FROM past_versions v CROSS JOIN pack_members m ON m.content_id = v.content_id CROSS JOIN tape_files t ON t.pack_id = m.pack_id
+            WHERE v.file_id = f.id AND v.size > 0 AND t.tape_id = @tape AND t.verified_at IS NOT NULL)) AS INTEGER) AS on_tape;
+
+-- What the tapes say about the files on them; see internal/catalog/summaryontape.go.
+
+-- name: SetTapeSummary :exec
+INSERT INTO tape_summaries (tape_id, generated_at, entries) VALUES (?, ?, ?)
+ON CONFLICT (tape_id) DO UPDATE SET generated_at = excluded.generated_at, entries = excluded.entries;
+
+-- name: DeleteTapeSummary :exec
+DELETE FROM tape_summaries WHERE tape_id = ?;
+
+-- name: GetTapeSummary :one
+SELECT * FROM tape_summaries WHERE tape_id = ?;

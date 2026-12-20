@@ -143,6 +143,14 @@ func (s *state) planInput(row catalog.Collection, tapes Tapes) (in plan.Input, o
 	if in.SummaryBytes, err = s.tx.SummaryTexts(); err != nil {
 		return in, nil, err
 	}
+	// The tape has the entries of its files, each once for programs and once for its page. How
+	// many of them these are, nobody knows before the plan, so it is enough for all.
+	if own, err := s.tx.Summary(row.ID); err != nil {
+		return in, nil, err
+	} else if own != nil && own.Entries+own.Kept > 0 {
+		in.SummaryBytes += summaryPage + 2*own.TextBytes + summaryEntry*(own.Entries+own.Kept)
+		in.SummaryPictures = summaryPicture * own.Pictures
+	}
 	files, err := s.tx.FilesOnTapes()
 	if err != nil {
 		return in, nil, err
@@ -174,6 +182,18 @@ func (s *state) planInput(row catalog.Collection, tapes Tapes) (in plan.Input, o
 // and previews" in docs/product.md. Of 84 photos, the previews have a mean of 2, 4, 8 and
 // 18 kB, and nine in ten are not larger than these numbers, so there is some room left.
 var previewBytes = map[int]int64{96: 2_000, 160: 5_000, 256: 12_000, 400: 30_000}
+
+// What the summary of a collection takes on its tapes besides the texts.
+const (
+	// summaryPage is for the page of tapeshelf, which is 60 kB. That of an exporter can have 20 MB,
+	// and has room in the reserve at the end of a tape.
+	summaryPage = 100_000
+	// summaryEntry is for the keys around the texts, and for where the picture is.
+	summaryEntry = 500
+	// summaryPicture is for a JPEG of 400 pixels, as text in a script. The largest previews of
+	// photos have the same size.
+	summaryPicture = 30_000 * 4 / 3
+)
 
 // itemsToPlan adds the items that wait, except for those in leave.
 func (c *Collections) itemsToPlan(ctx context.Context, collection int64, rules ItemRules, open map[int64]int, leave []int64, in *plan.Input) error {

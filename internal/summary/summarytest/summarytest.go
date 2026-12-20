@@ -190,7 +190,7 @@ func (l *listener) Close() error {
 func (l *listener) Addr() net.Addr { return &net.UnixAddr{Name: "memory"} }
 
 // Header is the first line of a bundle of Start.
-const Header = `{"format":"tapeshelf-summary","version":1,"exporter":{"name":"films","version":"1.2"},"generated_at":"2026-12-18T19:00:00Z","entry":{"one":"film","many":"films"},"fields":[{"name":"studio","label":"Studio"}]}`
+const Header = `{"format":"tapeshelf-summary","version":1,"exporter":{"name":"films","version":"1.2"},"generated_at":"2026-12-18T19:00:00Z","entry":{"one":"film","many":"films"},"fields":[{"name":"studio","label":"Studio","filter":true}]}`
 
 // File is one of the files that follow the entries.
 type File struct{ Name, Content string }

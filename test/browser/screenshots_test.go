@@ -75,9 +75,9 @@ func TestScreens(t *testing.T) {
 			t.Errorf("the mockup of %s: %v", s.URL, err)
 		}
 	}
-	for _, name := range screenshots.Waiting {
+	for _, name := range screenshots.NotServed {
 		if shown[name+".png"] {
-			t.Errorf("%s is in Screens, so it does not wait for its page", name)
+			t.Errorf("%s is in Screens, so an address shows it", name)
 		}
 		shown[name+".png"] = true
 	}

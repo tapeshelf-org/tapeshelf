@@ -66,7 +66,8 @@ func program(t *testing.T, root string, source drives.Source, maker preview.Make
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { pictures.Close() })
-		previews = &server.Previews{Store: pictures, Check: func(context.Context) error { return nil }, New: func() preview.Maker { return maker }}
+		previews = &server.Previews{Store: pictures, Check: func(context.Context) error { return nil }, New: func() preview.Maker { return maker },
+			CheckEntries: func(context.Context) error { return nil }, MakeEntry: func(context.Context, *os.File) ([]byte, string, error) { return entryPicture, "", nil }}
 	}
 	ctx, stop := context.WithCancel(context.Background())
 	ended := make(chan error, 1)

@@ -8,6 +8,8 @@
 //	manifest.csv.zst  a line for each file
 //	catalog.db.zst    the whole catalog, from backup.Export
 //
+// Some tapes have more, see photos.go and summary.go.
+//
 // # Writing
 //
 // Writer.Write makes all four afresh from the catalog. Nothing is there twice and nothing
@@ -41,6 +43,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pack"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
 
@@ -99,7 +102,9 @@ type Info struct {
 	ManifestLines int64   `json:"manifest_lines"` // without the header
 	// Photos is nil on a tape without the previews and the page of them.
 	Photos *PhotoCount `json:"photos,omitempty"`
-	Files  []File      `json:"files"` // of the folder, except for tape.json
+	// Summary is nil on a tape without one.
+	Summary *SummaryInfo `json:"summary,omitempty"`
+	Files   []File       `json:"files"` // of the folder, except for tape.json
 }
 
 // Collection is the collection on a tape.
@@ -147,8 +152,8 @@ type Folder struct {
 	names  map[string]string // where the others are, by their names in Info
 }
 
-// maxInfo is far more than a tape.json has. It is long only on a tape with photos, where it
-// lists each file with pictures.
+// maxInfo is far more than a tape.json has. It is long only on a tape with photos or a summary,
+// where it lists each file with pictures.
 const maxInfo = 16 << 20
 
 // Open finds the description on a volume and reads tape.json. The error is ErrNone,
@@ -211,7 +216,7 @@ func open(ctx context.Context, v pack.Volume, name string) (*Folder, error) {
 		// are the old files.
 		names := []string{file.Name}
 		if name != infoFile {
-			names = []string{file.Name + unfinished, file.Name}
+			names = []string{first(file.Name), file.Name}
 		}
 		for _, at := range names {
 			if there, err := v.Stat(folder + at); err == nil && there.Size == file.Size {
@@ -224,8 +229,11 @@ func open(ctx context.Context, v pack.Volume, name string) (*Folder, error) {
 }
 
 // ours says whether tape.json can list a name: one in the folder itself, or in that with the
-// photos.
+// photos, or one that a page with a summary can have.
 func ours(name string) bool {
+	if rest, ok := strings.CutPrefix(name, summaryFolder); ok {
+		return summary.IsViewFile(rest)
+	}
 	name = strings.TrimPrefix(name, photosFolder)
 	return name != "" && !strings.Contains(name, "/")
 }

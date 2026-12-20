@@ -56,6 +56,11 @@ What you see there then:
   _tapeshelf/manifest.csv.zst   the list of all files, with their checksums
   _tapeshelf/catalog.db.zst     the list of all tapes of this archive
   _tapeshelf/tape.json          what this tape is, for programs
+{{- if .Summary}}
+  _tapeshelf/summary/index.html a page that says what the files are; see "What is on
+                                this tape", after step 6
+  _tapeshelf/summary.jsonl.zst  the same for programs
+{{- end}}
 {{- if .Page}}
   _tapeshelf/index.html         a page with small previews of the photos, see below
   _tapeshelf/photos             what that page needs
@@ -134,7 +139,8 @@ The page with the previews is much faster on a disk than on a tape. This copies 
 open index.html in the folder "page", which is next to "files":
 
     mkdir -p ../page
-    cp -R "$TAPE/_tapeshelf/index.html" "$TAPE/_tapeshelf/photos" "$TAPE/_tapeshelf/README.txt" ../page
+    cp -R "$TAPE/_tapeshelf/index.html" "$TAPE/_tapeshelf/photos" "$TAPE/_tapeshelf/README.txt" ../page{{if .Summary}}
+    cp -R "$TAPE/_tapeshelf/summary" ../page{{end}}
 {{- end}}
 
 
@@ -292,7 +298,47 @@ For a file that is larger than a tape, "part" is the byte at which the pieces on
 tape begin. All these tapes are needed then.
 
 Every tape has a folder _tapeshelf like this one, so its manifest says the rest.
+{{with .Summary}}
 
+WHAT IS ON THIS TAPE
+
+A program of the household, the exporter {{.Exporter}}, has said what the files are, on
+{{.GeneratedAt.Format "2006-01-02"}}. This tape has that for {{.Entries}} of its files and folders.
+
+Open _tapeshelf/summary/index.html in any browser to look at them. It needs no internet
+and no other program.
+{{- if .OwnView}} That page was made by the exporter {{.Exporter}}, and not by
+tapeshelf.{{end}}
+
+Or search with the commands here. Put a part of a title in the place of the one in the
+first line. This finds it on this tape:
+
+    TITLE='part of a title'
+    zstd -dc "$TAPE/_tapeshelf/summary.jsonl.zst" | grep -i -F "$TITLE"
+
+Each line has the "path" of a file, which is also in the list of step 2, or of a folder.
+
+And this finds it on all tapes, in the catalog of step 6:
+
+    sqlite3 -header ../catalog.db "
+      WITH RECURSIVE entry(id, title, path, file, dir) AS (
+        SELECT id, title, path, file_id, dir_id FROM current_summaries
+        WHERE title LIKE '%$(printf %s "$TITLE" | sed "s/'/''/g")%'),
+      below(entry, dir) AS (SELECT id, dir FROM entry WHERE dir IS NOT NULL
+        UNION ALL SELECT entry, dirs.id FROM below JOIN dirs ON parent_id = dir),
+      file(entry, id) AS (SELECT id, file FROM entry WHERE file IS NOT NULL
+        UNION ALL SELECT entry, files.id FROM below JOIN files ON dir_id = dir AND size > 0),
+      content(entry, id) AS (
+        SELECT entry, content_id FROM file JOIN files ON files.id = file.id
+        UNION SELECT entry, content_id FROM file JOIN past_versions ON file_id = file.id),
+      place(tape_id, content) AS (
+        SELECT tape_id, content_id FROM tape_files WHERE content_id IS NOT NULL
+        UNION ALL SELECT tape_id, pack_members.content_id FROM pack_members
+        JOIN tape_files ON tape_files.pack_id = pack_members.pack_id)
+      SELECT DISTINCT title, path, printf('%s%0' || digits || 'd', prefix, number) AS tape
+      FROM entry JOIN content ON content.entry = entry.id JOIN place ON place.content = content.id
+      JOIN tapes ON tapes.id = tape_id ORDER BY title, path, tape"
+{{end}}
 
 7. GOOD TO KNOW
 

@@ -29,12 +29,13 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
 )
 
 // summary is what a line says, without what is the same everywhere.
-func summary(l Line) string {
+func inShort(l Line) string {
 	text := fmt.Sprintf("%s %s v%d", l.Kind, l.Path, l.Version)
 	if l.Outdated {
 		text += " outdated"
@@ -62,13 +63,13 @@ func TestManifest(t *testing.T) {
 
 	var got []string
 	for _, l := range w.lines() {
-		got = append(got, summary(l))
+		got = append(got, inShort(l))
 		// Whatever the kind is, the bytes are where the line says.
 		content, err := w.tape.ReadFile(l.Name)
 		h.ok(err)
 		content = content[l.Offset:][:l.Length]
 		if want := map[string]string{"A/one": "1", "A/empty": ""}[l.Path]; l.Version == 1 && l.Kind == Whole && string(content) != want {
-			t.Errorf("%s: %q, want %q", summary(l), content, want)
+			t.Errorf("%s: %q, want %q", inShort(l), content, want)
 		}
 		if l.Path == "B/big" && (string(content) != h.files["B/big"][1000:2500] || l.Size != 3000 || l.PartOffset != 1000 || l.PartSHA256 != sha256.Sum256(content)) {
 			t.Errorf("the part is wrong: %+v", l)
@@ -77,7 +78,7 @@ func TestManifest(t *testing.T) {
 			t.Errorf("the twin is wrong: %+v", l)
 		}
 		if at := noon.AddDate(1, 0, 0); !l.WrittenAt.Equal(at) || !l.VerifiedAt.Equal(at.AddDate(0, 0, 1)) {
-			t.Errorf("%s was written at %s and read at %s", summary(l), l.WrittenAt, l.VerifiedAt)
+			t.Errorf("%s was written at %s and read at %s", inShort(l), l.WrittenAt, l.VerifiedAt)
 		}
 	}
 	want := []string{
@@ -758,7 +759,7 @@ func TestACopyOfATape(t *testing.T) {
 	for i, tape := range []*written{w, second} {
 		for _, l := range tape.lines() {
 			if l.Kind != Unknown {
-				lines[i] = append(lines[i], fmt.Sprint(summary(l), l.Offset, l.SHA256))
+				lines[i] = append(lines[i], fmt.Sprint(inShort(l), l.Offset, l.SHA256))
 			}
 		}
 	}
@@ -805,6 +806,7 @@ func TestTheSpecificationIsComplete(t *testing.T) {
 		"README.txt", manifestFile, catalogFile, infoFile,
 		pageFile, pageFile, photosFolder, previewsFile, "photos/list-NNNN.js", "photos/pictures-NNNN.js",
 		string(NotMade), string(Unreadable), string(Elsewhere), string(NoRoom),
+		entriesFile, summaryFolder,
 	})
 	for _, kind := range []Kind{Whole, Packed, Part, Same, Unknown} {
 		want = append(want, string(kind))
@@ -829,6 +831,11 @@ func TestTheSpecificationIsComplete(t *testing.T) {
 	slices.Sort(documented)
 	if !slices.Equal(want, documented) {
 		t.Errorf("docs/tape-format.md has the rows\n%q\nwant\n%q", documented, want)
+	}
+	for _, name := range []string{first("summary/NAME"), SummaryPage, summary.ViewData, summary.PicturesFile(1), strings.TrimPrefix(pictureList, summaryFolder)} {
+		if !bytes.Contains(text, []byte("`"+name+"`")) {
+			t.Errorf("docs/tape-format.md does not say what %s is", name)
+		}
 	}
 	if !bytes.Contains(text, fmt.Appendf(nil, "version %d", FormatVersion)) {
 		t.Errorf("docs/tape-format.md does not say that it is about version %d", FormatVersion)

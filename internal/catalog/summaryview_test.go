@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
@@ -117,4 +118,84 @@ func TestPicturesOfARun(t *testing.T) {
 		t.Errorf("the pictures are of %q", got)
 	}
 	l.must(l.PicturesOfRun(t.Context(), l.collection, l.lastRun()-1, func(catalog.TitledPicture) { t.Error("a run that is gone has pictures") }))
+}
+
+// onTape describes the entries of the last run of which a tape has content.
+func (l *library) onTape(tape int64) string {
+	l.t.Helper()
+	var all []string
+	for after := ""; ; {
+		some, err := l.SummaryEntriesOnTape(l.t.Context(), l.collection, l.lastRun(), tape, after, 2)
+		l.must(err)
+		for _, e := range some {
+			if !slices.Contains(e.Tapes, tape) || !slices.IsSorted(e.Tapes) {
+				l.t.Errorf("%s is said to be on the tapes %d", e.Path, e.Tapes)
+			}
+			all = append(all, e.Path)
+			after = e.Path
+		}
+		if len(some) < 2 {
+			return strings.Join(all, " ")
+		}
+	}
+}
+
+func TestTheEntriesOfATape(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t)
+	second, third := catalogtest.Tape(t, l.store, l.collection), catalogtest.Tape(t, l.store, l.collection)
+	l.record(found("one", "1", 0), found("both", "2", 0), found("none", "3", 0), found("unread", "4", 0),
+		found("split/a", "5", 0), found("split/sub/b", "6", 0), found("waits/x", "7", 0), found("here/y", "8", 0), found("changed", "9", 0),
+		found("empty", "", 0), found("waits/.nomedia", "", 0), found("here/.nomedia", "", 0))
+	l.archive(1, "empty", "")
+	l.archive(1, "one", "1")
+	l.archive(1, "both", "2")
+	l.archive(second, "both", "2")
+	l.write(1, "unread", "4")
+	l.archive(1, "split/a", "5")
+	l.archive(second, "split/sub/b", "6")
+	l.archive(second, "here/y", "8")
+	l.archive(1, "changed", "9")
+	l.record(found("changed", "other", 1))
+	l.summarize(described("one=1", "both=2", "none=3", "unread=4", "split=5", "waits=7", "here=8", "changed=9")...)
+	for tape, want := range map[int64]string{1: "both changed one split", second: "both here split", third: ""} {
+		if got := l.onTape(tape); got != want {
+			t.Errorf("the tape %d has %q, want %q", tape, got, want)
+		}
+	}
+
+	// The page of the whole collection does not name tapes either that only have an empty file.
+	entries, err := l.ViewedEntries(t.Context(), l.collection, l.lastRun(), "v", 9)
+	l.must(err)
+	if len(entries) != 1 || entries[0].Path != "waits" || len(entries[0].Tapes) > 0 {
+		t.Errorf("the last entry is %+v", entries)
+	}
+
+	// Both were moved into one folder, which has a new file on the third tape besides.
+	l.record(found("moved/a", "5", 0), found("moved/sub/b", "6", 0), found("moved/new", "c", 0))
+	l.gone(l.at("split/a").ID, l.at("split/sub/b").ID)
+	l.archive(third, "moved/new", "c")
+	l.summarize(described("moved=M", "one=1")...)
+	for tape, want := range map[int64]string{1: "moved one split", second: "moved split", third: "moved"} {
+		if got := l.onTape(tape); got != want {
+			t.Errorf("after a move, the tape %d has %q, want %q", tape, got, want)
+		}
+	}
+	if _, err := l.SummaryEntriesOnTape(t.Context(), l.collection, l.lastRun()-1, 1, "", 9); !errors.Is(err, catalog.ErrOtherRun) {
+		t.Errorf("for the run before the error is %v", err)
+	}
+}
+
+func TestWhetherATapeHasASummary(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t)
+	noon := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+	for _, want := range []*catalog.TapeSummary{nil, {GeneratedAt: noon, Entries: 3}, {GeneratedAt: noon.Add(time.Second), Entries: 4}, nil} {
+		l.must(l.SetTapeSummary(t.Context(), 1, want))
+		got, err := l.TapeSummary(t.Context(), 1)
+		l.must(err)
+		if (got == nil) != (want == nil) || got != nil && (!got.GeneratedAt.Equal(want.GeneratedAt) || got.Entries != want.Entries) {
+			t.Errorf("the tape has %v, want %v", got, want)
+		}
+	}
 }
