@@ -214,6 +214,27 @@ func TestReadingStops(t *testing.T) {
 	}
 }
 
+// A statement that did not begin, because its context ended at the last moment, is not a quick
+// one. Otherwise nothing could stop it the next time.
+func TestStatementsThatDidNotRunStayWatched(t *testing.T) {
+	s := mustOpen(t, t.TempDir(), nil)
+	const query = endless + "SELECT count(*) FROM n"
+	onConn(t, s, func(c *conn) {
+		kept, err := c.statement(t.Context(), query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		if _, err := c.QueryContext(ctx, query, nil); !errors.Is(err, context.Canceled) {
+			t.Errorf("the query ends with %v", err)
+		}
+		if kept.quick {
+			t.Error("it counts as quick")
+		}
+	})
+}
+
 // A statement that has become slow is watched the next time.
 func TestSlowStatementsAreWatched(t *testing.T) {
 	s := mustOpen(t, t.TempDir(), nil)

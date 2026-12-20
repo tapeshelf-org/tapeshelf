@@ -129,7 +129,8 @@ func (c *conn) QueryContext(ctx context.Context, query string, args []driver.Nam
 	}
 	began := time.Now()
 	found, err := s.Stmt.(driver.StmtQueryContext).QueryContext(running, args)
-	s.quick = time.Since(began) < quickLimit
+	// With an error, it may not even have begun.
+	s.quick = err == nil && time.Since(began) < quickLimit
 	if err != nil {
 		return nil, err
 	}
