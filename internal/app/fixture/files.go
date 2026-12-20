@@ -729,6 +729,24 @@ func (a *App) RestoreFolders() app.RestoreFolders {
 	return app.RestoreFolders{Own: restoring.Own(storageDir, Now), Original: storageDir}
 }
 
+// snapshotAt finds the snapshot for a restore, which the samples have only for folders.
+func (a *App) snapshotAt(ctx context.Context, restore app.Restore) (of collection.SnapshotOf, err error) {
+	if len(restore.Folders) > 0 {
+		of.Collection = restore.Folders[0].Collection
+	}
+	all, err := a.Snapshots(ctx, of.Collection)
+	if err != nil {
+		return of, fault.Invalid("as_of", "works only for a collection of the kind Snapshot.")
+	}
+	for _, s := range all.Taken { // the newest comes first
+		if !s.TakenAt.After(*restore.AsOf) {
+			of.TakenAt = s.TakenAt
+			return of, nil
+		}
+	}
+	return of, fault.Invalid("as_of", "is before the first snapshot.")
+}
+
 // DryRunJob takes two minutes for each tape to find the files, and the time to read them.
 func (a *App) DryRunJob(ctx context.Context, _ string, params json.RawMessage) (*restoring.Plan, error) {
 	var restore app.Restore
@@ -740,9 +758,17 @@ func (a *App) DryRunJob(ctx context.Context, _ string, params json.RawMessage) (
 		return nil, err
 	}
 	folders, free := a.RestoreFolders(), int64(3_200_000_000_000)
+	var asOf *time.Time
+	if restore.AsOf != nil {
+		of, err := a.snapshotAt(ctx, restore)
+		if err != nil {
+			return nil, err
+		}
+		folders.Own, asOf = restoring.OwnOf(storageDir, of), &of.TakenAt
+	}
 	plan := &restoring.Plan{
 		To: cmp.Or(restore.To, folders.Own), Amount: s.Amount, About: s.About, Tapes: s.Tapes, Free: &free,
-		Takes: time.Duration(len(s.Tapes))*2*time.Minute + reading(s.Bytes), Own: folders.Own, Original: folders.Original,
+		Takes: time.Duration(len(s.Tapes))*2*time.Minute + reading(s.Bytes), Own: folders.Own, Original: folders.Original, AsOf: asOf,
 	}
 	// As from the real application, so that the demo shows where it stands.
 	if !path.IsAbs(plan.To) || plan.To != storageDir && !strings.HasPrefix(plan.To, storageDir+"/") {

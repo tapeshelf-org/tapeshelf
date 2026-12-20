@@ -26,6 +26,14 @@
 // first have to repair the volume, which writes to the tape. This job never does that: it
 // asks for the tape with its write-protect tab closed, and then LTFS reads it as it is.
 //
+// # As of a time
+//
+// With as_of, everything comes back as one snapshot has it. The job looks for the snapshot when
+// it begins and keeps its number, so one that is taken later changes nothing. Its list has the
+// files that the snapshot has, each with the content of that time, and the rest of the job is
+// the same. Only the choice of the tape is another one: that with most of the files comes
+// first; see collection.SelectedAsOf.
+//
 // # What is true when the job ends at any moment
 //
 // A file gets its content under a temporary name, and its own name only after the hash was
@@ -79,11 +87,12 @@ type Request struct {
 	Folders []Folder `json:"folders"`
 	// Photos are whole months of the page Photos.
 	Photos []Photos `json:"photos,omitempty"`
-	// AsOf is the time of a snapshot. nil means the last version that a tape has.
+	// AsOf brings everything back as the last snapshot at that time or before has it. nil
+	// means the last version that a tape has.
 	AsOf *time.Time `json:"as_of"`
 	// To is a folder. Every file comes back below it with its path in the storage folder,
 	// so the storage folder itself is the place where the files were. "" is a folder of its
-	// own; see Own.
+	// own; see Own and OwnOf.
 	To string `json:"to"`
 	// OnConflict says what happens if there is a file already. "" is storage.Rename, which
 	// keeps it.
@@ -133,6 +142,12 @@ func (r *Request) Selection() collection.Selection {
 // Own returns the folder for a restore for which nobody has chosen one.
 func Own(storageDir string, day time.Time) string {
 	return path.Join(storageDir, storage.RestoreFolder, day.Format(time.DateOnly))
+}
+
+// OwnOf is Own for a snapshot. It has another folder for each one, so that the files of two
+// snapshots never get mixed, also if both are from the same minute.
+func OwnOf(storageDir string, s collection.SnapshotOf) string {
+	return path.Join(storageDir, storage.RestoreFolder, s.Collection+"-"+s.TakenAt.Format("2006-01-02-150405"))
 }
 
 // Drives is what the kind needs from *drives.Registry.
@@ -220,8 +235,10 @@ func read(raw json.RawMessage) (r Request, err error) {
 		return r, fault.Invalid("files", "must have something, or items, folders or photos.")
 	case n > maxSelected:
 		return r, fault.Invalid("files", fmt.Sprintf("must not have more than %d entries together with items and folders. Select the folder around them.", maxSelected))
-	case r.AsOf != nil:
-		return r, fault.Invalid("as_of", "must be null. This version cannot restore a snapshot as of a time.")
+	case r.AsOf != nil && len(r.Photos) > 0:
+		return r, fault.Invalid("photos", "must be empty with as_of, because only collections of the kind Snapshot have snapshots.")
+	case r.AsOf != nil && slices.ContainsFunc(r.Files, func(f File) bool { return f.Version != 0 }):
+		return r, fault.Invalid("files", "must not have a version together with as_of. The snapshot says which version it is.")
 	case !slices.Contains(storage.Conflicts, r.OnConflict):
 		return r, fault.Invalid("on_conflict", "must be rename, skip or overwrite.")
 	}
@@ -249,6 +266,15 @@ type Plan struct {
 	// Own is the folder that a restore gets if nobody chooses another one. Original is the
 	// storage folder, for a restore to where the files were.
 	Own, Original string
+
+	// The rest is only for a restore as of a time. AsOf is when its snapshot was taken.
+	AsOf *time.Time
+	// LeftOut are files that were there, but are not in the snapshot, and LeftOutFiles the
+	// absolute paths of the first collection.MaxLeftOut of them. OnNoTape are in the snapshot,
+	// and no tape that can be used has them any more.
+	LeftOut      int64
+	LeftOutFiles []string
+	OnNoTape     int64
 }
 
 // changeTape is about how long a tape takes besides reading: to load, to mount, to wind and
@@ -262,6 +288,13 @@ func (k *Kind) Describe(ctx context.Context, raw json.RawMessage) (job.Descripti
 		return job.Description{}, err
 	}
 	p := &Plan{OnConflict: r.OnConflict, Own: Own(k.StorageDir, time.Now()), Original: k.StorageDir}
+	var snapshot collection.SnapshotOf
+	if r.AsOf != nil {
+		if snapshot, err = k.Collections.SnapshotAt(ctx, r.Selection(), *r.AsOf); err != nil {
+			return job.Description{}, err
+		}
+		p.Own, p.AsOf = OwnOf(k.StorageDir, snapshot), &snapshot.TakenAt
+	}
 	p.To = cmp.Or(r.To, p.Own)
 	to, at, err := k.destination(ctx, p.To)
 	if err != nil {
@@ -272,7 +305,14 @@ func (k *Kind) Describe(ctx context.Context, raw json.RawMessage) (job.Descripti
 	if err != nil {
 		return job.Description{}, err
 	}
-	selected, err := k.selected(ctx, r, better)
+	var selected collection.Selected
+	if p.AsOf == nil {
+		selected, err = k.selected(ctx, r, better)
+	} else {
+		var then collection.SelectedAsOf
+		then, err = k.Collections.SelectedAsOf(ctx, asOf(r, snapshot.ID), better)
+		selected, p.LeftOut, p.LeftOutFiles, p.OnNoTape = then.Selected, then.LeftOut, then.LeftOutFiles, then.OnNoTape
+	}
 	if err != nil {
 		return job.Description{}, err
 	}
@@ -285,14 +325,16 @@ func (k *Kind) Describe(ctx context.Context, raw json.RawMessage) (job.Descripti
 			p.Missing++
 		}
 	}
-	if p.Missing == len(selected.Entries) {
+	if p.Missing == len(selected.Entries) && p.AsOf != nil && p.OnNoTape == 0 {
+		return job.Description{}, notInSnapshot(p)
+	} else if p.Missing == len(selected.Entries) {
 		return job.Description{}, fault.New(fault.Conflict, "No tape that can be used has what is selected.")
 	}
 	p.estimate(selected.Tapes, better, inside)
 	if err := k.room(ctx, p, to, at, &selected); err != nil {
 		return job.Description{}, aboutFolder(err)
 	}
-	p.Title = title(&selected)
+	p.Title = title(&selected, p.AsOf)
 	d := job.Description{
 		Title: p.Title, Access: job.ReadTape, Steps: []string{job.StepPlan, job.StepRead, job.StepVerify},
 		Total: job.Amount{Bytes: p.Bytes, Files: p.Files}, TapeIndex: 1, TapeCount: len(p.Tapes), Details: p,
@@ -307,6 +349,24 @@ func (k *Kind) Describe(ctx context.Context, raw json.RawMessage) (job.Descripti
 		}
 	}
 	return d, nil
+}
+
+// asOf returns what comes back if it is as in a snapshot.
+func asOf(r Request, snapshot int64) collection.Selection {
+	s := r.Selection()
+	s.Snapshot = snapshot
+	return s
+}
+
+// notInSnapshot is the fault for a selection of which the snapshot has nothing.
+func notInSnapshot(p *Plan) error {
+	at := p.AsOf.UTC().Format(time.RFC3339)
+	f := fault.New(fault.Conflict, "Nothing of what is selected was there when the snapshot of %s was taken. Choose another one.", at)
+	if p.LeftOut > 0 {
+		f = fault.New(fault.Conflict, "The snapshot of %s does not have what is selected, because it could not be read or was changed at that moment. Choose another one.", at)
+	}
+	f.Details = map[string]any{"field": "as_of"}
+	return f
 }
 
 // selected is collection.Selected, with the places that the job takes for a single file: it
@@ -400,7 +460,15 @@ func places(v collection.FileVersion, failed []int64, better func(a, b library.T
 	}, better)
 }
 
-func title(s *collection.Selected) string {
+// title is what the job is called. asOf is the time of a snapshot, or nil.
+func title(s *collection.Selected, asOf *time.Time) string {
+	if asOf != nil {
+		return titleOf(s) + " as of " + asOf.Format(time.DateOnly)
+	}
+	return titleOf(s)
+}
+
+func titleOf(s *collection.Selected) string {
 	if len(s.Entries) == 1 && s.Entries[0].Photos == nil {
 		return "Restore " + shown(path.Base(s.Entries[0].Path))
 	}
@@ -530,6 +598,9 @@ type checkpoint struct {
 	To              string
 	Started         bool
 	Mount, Identity string
+	// Snapshot is the number of the snapshot for a restore as of a time, and TakenAt its time.
+	Snapshot int64     `json:",omitempty"`
+	TakenAt  time.Time `json:",omitzero"`
 
 	// At is how far the list is, and Listed means that it has everything.
 	At     collection.SelectionCursor
@@ -561,6 +632,8 @@ type result struct {
 	// NotOnTape are no versions on a tape that can be used, Unreadable could not be read
 	// anywhere, and Refused could not be written.
 	NotOnTape, Unreadable, Refused int64
+	// LeftOut were there, but are not in the snapshot.
+	LeftOut int64 `json:",omitempty"`
 	// Older came back as an older version, because no tape has the current one.
 	Older int64
 	// Unverified came from a place that nobody had read back.

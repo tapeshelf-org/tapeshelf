@@ -203,6 +203,52 @@ func (q *Queries) ListLastSnapshots(ctx context.Context, takenAt int64) ([]ListL
 	return items, nil
 }
 
+const listLeftOutBelow = `-- name: ListLeftOutBelow :many
+WITH RECURSIVE tree (id) AS (
+    SELECT CAST(?4 AS INTEGER)
+    UNION ALL
+    SELECT d.id FROM tree CROSS JOIN dirs d ON d.parent_id = tree.id)
+SELECT f.id FROM tree CROSS JOIN files f ON f.dir_id = tree.id CROSS JOIN snapshot_changes c ON c.file_id = f.id
+    AND c.snapshot_id = (SELECT max(x.snapshot_id) FROM snapshot_changes x WHERE x.file_id = f.id AND x.snapshot_id <= ?1)
+WHERE c.state = 2 AND (CAST(?2 AS INTEGER) = 0 OR f.item_id = ?2) LIMIT ?3
+`
+
+type ListLeftOutBelowParams struct {
+	Snapshot int64
+	Item     int64
+	Count    int64
+	Dir      int64
+}
+
+// Some of the files there that were left out of a snapshot.
+func (q *Queries) ListLeftOutBelow(ctx context.Context, arg ListLeftOutBelowParams) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listLeftOutBelow,
+		arg.Snapshot,
+		arg.Item,
+		arg.Count,
+		arg.Dir,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSnapshotChanges = `-- name: ListSnapshotChanges :many
 SELECT c.file_id, c.snapshot_id, c.state, n.sha256 FROM snapshot_changes c LEFT JOIN contents n ON n.id = c.content_id
 WHERE c.snapshot_id <= ?1 AND c.file_id IN (/*SLICE:files*/?) ORDER BY c.file_id, c.snapshot_id
@@ -262,7 +308,7 @@ func (q *Queries) ListSnapshotChanges(ctx context.Context, arg ListSnapshotChang
 }
 
 const listSnapshotFiles = `-- name: ListSnapshotFiles :many
-SELECT c.file_id, c.state, n.sha256, c.size, c.mtime
+SELECT c.file_id, c.state, c.content_id, n.sha256, c.size, c.mtime
 FROM files f CROSS JOIN snapshot_changes c ON c.file_id = f.id
     AND c.snapshot_id = (SELECT max(x.snapshot_id) FROM snapshot_changes x WHERE x.file_id = f.id AND x.snapshot_id <= ?1)
     LEFT JOIN contents n ON n.id = c.content_id
@@ -275,11 +321,12 @@ type ListSnapshotFilesParams struct {
 }
 
 type ListSnapshotFilesRow struct {
-	FileID int64
-	State  int64
-	Sha256 []byte
-	Size   int64
-	Mtime  int64
+	FileID    int64
+	State     int64
+	ContentID *int64
+	Sha256    []byte
+	Size      int64
+	Mtime     int64
 }
 
 // The state of some files in a snapshot.
@@ -306,6 +353,7 @@ func (q *Queries) ListSnapshotFiles(ctx context.Context, arg ListSnapshotFilesPa
 		if err := rows.Scan(
 			&i.FileID,
 			&i.State,
+			&i.ContentID,
 			&i.Sha256,
 			&i.Size,
 			&i.Mtime,
@@ -574,6 +622,67 @@ type SetSnapshotSkipParams struct {
 func (q *Queries) SetSnapshotSkip(ctx context.Context, arg SetSnapshotSkipParams) error {
 	_, err := q.db.ExecContext(ctx, setSnapshotSkip, arg.CollectionID, arg.SkippedAt)
 	return err
+}
+
+const sumSnapshotBelow = `-- name: SumSnapshotBelow :many
+WITH RECURSIVE tree (id) AS (
+    SELECT CAST(?3 AS INTEGER)
+    UNION ALL
+    SELECT d.id FROM tree CROSS JOIN dirs d ON d.parent_id = tree.id)
+SELECT s.state, CAST(s.tapes AS TEXT) AS tapes, count(*) AS files, CAST(sum(s.size) AS INTEGER) AS bytes
+FROM (SELECT c.state, c.size, iif(c.state <> 0, '', coalesce((SELECT group_concat(has.tape, ' ') FROM (
+            SELECT t.tape_id * 2 + t.readable AS tape FROM tape_files t WHERE t.content_id = c.content_id AND t.size = c.size
+            UNION ALL
+            SELECT t.tape_id * 2 + t.readable FROM pack_members m CROSS JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = c.content_id) has), '')) AS tapes
+    FROM tree CROSS JOIN files f ON f.dir_id = tree.id CROSS JOIN snapshot_changes c ON c.file_id = f.id
+        AND c.snapshot_id = (SELECT max(x.snapshot_id) FROM snapshot_changes x WHERE x.file_id = f.id AND x.snapshot_id <= ?1)
+    WHERE c.state <> 1 AND (CAST(?2 AS INTEGER) = 0 OR f.item_id = ?2)) s
+GROUP BY s.state, s.tapes
+`
+
+type SumSnapshotBelowParams struct {
+	Snapshot int64
+	Item     int64
+	Dir      int64
+}
+
+type SumSnapshotBelowRow struct {
+	State int64
+	Tapes string
+	Files int64
+	Bytes int64
+}
+
+// What a snapshot has of a directory and everything below it, by the tapes that have it: one
+// row for each different set of tapes. With an item, only the files of that one. tapes has the
+// number of each tape times 2, plus 1 if what it has counts as a copy. A tape that has it twice is there twice. CROSS JOIN fixes the
+// order, which follows the files and never a tape.
+func (q *Queries) SumSnapshotBelow(ctx context.Context, arg SumSnapshotBelowParams) ([]SumSnapshotBelowRow, error) {
+	rows, err := q.db.QueryContext(ctx, sumSnapshotBelow, arg.Snapshot, arg.Item, arg.Dir)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SumSnapshotBelowRow
+	for rows.Next() {
+		var i SumSnapshotBelowRow
+		if err := rows.Scan(
+			&i.State,
+			&i.Tapes,
+			&i.Files,
+			&i.Bytes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const takeSnapshotOffTape = `-- name: TakeSnapshotOffTape :exec

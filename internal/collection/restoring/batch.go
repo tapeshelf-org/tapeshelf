@@ -93,7 +93,7 @@ func (w *work) load(ctx context.Context, v *volume, rows []gen.ListRestoreReadsR
 	for _, r := range rows {
 		ids = append(ids, r.RestoreFile.FileID)
 	}
-	known, err := w.Collections.FilesByID(ctx, ids)
+	known, err := w.Collections.FilesByID(ctx, ids, w.c.Snapshot)
 	if err != nil {
 		return nil, nil, storeError{err}
 	}

@@ -49,7 +49,7 @@ func (w *work) verify(ctx context.Context) (job.Outcome, error) {
 // whole checks a file of which all parts are there, and gives it its name. It returns false
 // if the parts have to be read again.
 func (w *work) whole(ctx context.Context, row gen.RestoreFile) (bool, error) {
-	known, err := w.Collections.FilesByID(ctx, []int64{row.FileID})
+	known, err := w.Collections.FilesByID(ctx, []int64{row.FileID}, w.c.Snapshot)
 	if err != nil {
 		return false, storeError{err}
 	}
@@ -162,6 +162,7 @@ func (w *work) result() (job.Outcome, error) {
 		{r.Unreadable, "%d could not be read."},
 		{r.Refused, "%d could not be written."},
 		{r.NotOnTape, "%d are on no tape that can be used."},
+		{r.LeftOut, "%d are not in the snapshot."},
 	} {
 		if one.n > 0 {
 			text += " " + fmt.Sprintf(one.text, one.n)

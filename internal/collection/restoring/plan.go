@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"path"
 	"slices"
+	"time"
 	"unicode/utf8"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
@@ -42,6 +43,15 @@ func (w *work) plan(ctx context.Context) (job.Outcome, error) {
 	if err != nil {
 		return job.Outcome{}, storeError{err}
 	}
+	selection := w.r.Selection()
+	var then collection.SelectedAsOf
+	if w.c.Snapshot != 0 {
+		selection.Snapshot = w.c.Snapshot
+		if then, err = w.Collections.SelectedAsOf(ctx, selection, better); err != nil {
+			return job.Outcome{}, storeError{err}
+		}
+		better = then.Better
+	}
 	for !w.c.Listed {
 		if ctx.Err() != nil {
 			return job.Outcome{}, ctx.Err()
@@ -49,7 +59,7 @@ func (w *work) plan(ctx context.Context) (job.Outcome, error) {
 		if w.run.PauseRequested() {
 			return job.Pause(), nil
 		}
-		list, next, _, err := w.Collections.Chosen(ctx, w.r.Selection(), w.c.At, listAtOnce)
+		list, next, _, err := w.Collections.Chosen(ctx, selection, w.c.At, listAtOnce)
 		if err != nil {
 			return job.Outcome{}, storeError{err}
 		}
@@ -92,6 +102,12 @@ func (w *work) plan(ctx context.Context) (job.Outcome, error) {
 			return job.Outcome{}, stopError{fmt.Sprintf("Only %s are free at %s, and %s would come back there. Make room there, then resume the job.", size(free), path.Join(w.StorageDir, at.Path), size(w.c.Total.Bytes))}
 		}
 	}
+	if w.c.Snapshot != 0 {
+		w.c.Result.LeftOut = then.LeftOut
+		if err := errors.Join(w.save(nil), w.snapshot(&then)); err != nil {
+			return job.Outcome{}, err
+		}
+	}
 	if n := w.c.Result.NotOnTape; n > 0 {
 		if err := w.log("%s cannot come back, because no tape that can be used has them.", count(n, "file", "files")); err != nil {
 			return job.Outcome{}, err
@@ -107,6 +123,26 @@ func (w *work) plan(ctx context.Context) (job.Outcome, error) {
 	}
 	w.run.Progress(w.c.Done, w.c.Total)
 	return job.End(), nil
+}
+
+// snapshot says which one it is, and what it does not have. The job can have been added before
+// the snapshot was taken, if it is for a time that was still to come.
+func (w *work) snapshot(then *collection.SelectedAsOf) error {
+	if err := w.run.SetTitle(title(&then.Selected, &w.c.TakenAt)); err != nil {
+		return storeError{err}
+	}
+	if err := w.log("The files are those of the snapshot of %s.", w.c.TakenAt.UTC().Format(time.RFC3339)); err != nil {
+		return err
+	}
+	for _, name := range then.LeftOutFiles {
+		if err := w.log("“%s” is not in the snapshot, because it could not be read or was changed when that was taken. No other version comes back for it.", shown(name)); err != nil {
+			return err
+		}
+	}
+	if more := then.LeftOut - int64(len(then.LeftOutFiles)); more > 0 {
+		return w.log("%s like this are not in the snapshot either.", count(more, "more file", "more files"))
+	}
+	return nil
 }
 
 // enter puts a file on the list, with the places from which it is read.
@@ -248,7 +284,7 @@ func (w *work) again(ctx context.Context, failures []failure, why string) error 
 	for i, f := range failures {
 		ids[i] = f.row.FileID
 	}
-	known, err := w.Collections.FilesByID(ctx, ids)
+	known, err := w.Collections.FilesByID(ctx, ids, w.c.Snapshot)
 	if err != nil {
 		return storeError{err}
 	}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"net/url"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -76,9 +77,14 @@ type RestorePlanVM struct {
 	Refused   string
 	Tapes     []NeededVM
 	TapeTitle string
+	Exact     string // what a snapshot has of the selection
 	Missing   string
-	Free      string
-	When      string
+	// LeftOut says how many files are not in the snapshot. LeftOutFiles are their paths, and
+	// LeftOutTitle says so if there are more.
+	LeftOut, LeftOutTitle string
+	LeftOutFiles          []string
+	Free                  string
+	When                  string
 }
 
 // LookingVM is an answer without a hit from a search that has not come to its end.
@@ -452,16 +458,19 @@ func needed(tapes []collection.OnTapes, inside []string, places []library.Place,
 }
 
 func newDestination(vm *RestoreVM, d restoreData) {
-	to, root := d.ask.To, d.folders.Original
+	to, root, own := d.ask.To, d.folders.Original, d.folders.Own+"/"
+	if d.ask.job().AsOf != nil {
+		own = copy.RestoreOwnSnapshot(path.Dir(d.folders.Own) + "/") // the plan says which one
+	}
 	vm.Other, vm.OtherPath = d.ask.Other, copy.RestoreOtherPath(root)
 	vm.To = []ui.ChoiceProps{
-		{Radio: true, Card: true, Name: "to", Value: "", Title: d.folders.Own + "/", Note: copy.RestoreOwnNote, Checked: to == ""},
+		{Radio: true, Card: true, Name: "to", Value: "", Title: own, Note: copy.RestoreOwnNote, Checked: to == ""},
 		{Radio: true, Card: true, Name: "to", Value: root, Title: copy.RestoreOriginal, Note: copy.RestoreConflict, Checked: to == root},
 		{Radio: true, Card: true, Name: "to", Value: otherFolder, Title: copy.RestoreOther(root), Note: copy.RestoreConflict, Checked: to == otherFolder},
 	}
 }
 
-func newPlan(d planData) RestorePlanVM {
+func newPlan(d planData, now time.Time) RestorePlanVM {
 	vm := RestorePlanVM{ID: d.ask.planID(), Refused: d.refused}
 	if d.plan == nil {
 		vm.Tapes, vm.TapeTitle = needed(d.selected, nil, d.places, d.trips)
@@ -469,7 +478,21 @@ func newPlan(d planData) RestorePlanVM {
 	}
 	p := d.plan
 	vm.Tapes, vm.TapeTitle = needed(p.Tapes, p.InDrive, d.places, d.trips)
-	if p.Missing > 0 {
+	if p.AsOf != nil {
+		vm.Exact = copy.RestoreExact(countFiles(p.Files), sizeOf(p.Bytes, p.About), format.DateTime(*p.AsOf, now))
+		if p.LeftOut > 0 {
+			vm.LeftOut = copy.RestoreLeftOut(format.Count(p.LeftOut), p.LeftOut == 1)
+			for _, name := range p.LeftOutFiles {
+				vm.LeftOutFiles = append(vm.LeftOutFiles, format.Path(name))
+			}
+			if n := len(p.LeftOutFiles); p.LeftOut > int64(n) {
+				vm.LeftOutTitle = copy.RestoreLeftOutFirst(format.Count(n))
+			}
+		}
+		if p.OnNoTape > 0 {
+			vm.Missing = copy.RestoreOnNoTape(format.Count(p.OnNoTape), p.OnNoTape == 1)
+		}
+	} else if p.Missing > 0 {
 		vm.Missing = copy.RestoreMissing(format.Count(p.Missing), p.Missing == 1)
 	}
 	if p.Free != nil {

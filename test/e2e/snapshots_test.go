@@ -57,7 +57,7 @@ func (s *scenario) scheduled(slug string) (next api.Job) {
 }
 
 // wantSnapshots rebuilds every snapshot of a tape with nothing but the tape.
-func (s *scenario) wantSnapshots(t *fake.Tape, want ...map[string]string) {
+func (s *scenario) wantSnapshots(t *fake.Tape, want ...map[string]string) []ontape.Snapshot {
 	s.t.Helper()
 	folder, err := ontape.Open(s.t.Context(), onTape{t})
 	s.must(err)
@@ -83,6 +83,7 @@ func (s *scenario) wantSnapshots(t *fake.Tape, want ...map[string]string) {
 			s.t.Errorf("snapshot %d has %q, want %q", i+1, slices.Sorted(maps.Keys(got[i])), slices.Sorted(maps.Keys(want[i])))
 		}
 	}
+	return folder.Snapshots
 }
 
 // wantOnPage checks what the page Snapshots says.
@@ -139,12 +140,42 @@ func TestSnapshotsOfAFolder(t *testing.T) {
 		if want[2]["docs/dump.sql"] != "create table" {
 			t.Error("the command has not run before the snapshot")
 		}
-		s.wantSnapshots(tp, want...)
+		taken := s.wantSnapshots(tp, want...)
 		s.wantArchived(docs)
 		s.wantOnPage(docs, "Projects &amp; docs", "T001", "Full copy", "1 changed · 2 new", "2 deleted", "65 files")
 		s.wantPage("/tapes?tape=T001", "Projects & docs Vol. 1 Snapshot 3 snapshots", "In the drive now")
 		s.wantPage("/tapes/T001/copy", "Projects & docs has a chain of snapshots")
+
+		// Each one comes back as a whole and in part, after everything on the NAS is gone.
+		s.must(os.RemoveAll(s.nas.path("docs")))
+		s.must(os.Mkdir(s.nas.path("docs"), 0o755))
+		for i, tree := range want {
+			s.restoreAsOf(docs, "docs", taken[i].TakenAt, tree)
+			part := maps.Clone(tree)
+			maps.DeleteFunc(part, func(name, _ string) bool { return !strings.HasPrefix(name, "docs/library/") })
+			s.restoreAsOf(docs, "docs/library", taken[i].TakenAt, part)
+		}
 	})
+}
+
+// restoreAsOf restores a folder as it was and compares it with want, file for file. Then it
+// deletes what has come back.
+func (s *scenario) restoreAsOf(slug, folder string, at time.Time, want map[string]string) {
+	s.t.Helper()
+	params := object{"kind": "restore", "folders": []object{{"collection": slug, "path": s.nas.path(folder)}}, "as_of": at}
+	plan := send[api.RestorePlan](s, http.MethodPost, "/api/v1/jobs?dry_run=true", params)
+	if plan.Files != int64(len(want)) || plan.AsOf == nil || !plan.AsOf.Equal(at) || plan.Estimated || plan.LeftOut != 0 || plan.OnNoTape != 0 || plan.To != plan.Own {
+		s.t.Errorf("the plan for %s as of %v is %+v, want %d files", folder, at, plan, len(want))
+	}
+	s.restore(params)
+	got, back := map[string]string{}, strings.TrimPrefix(plan.To, s.nas.root+"/")
+	for name, content := range s.nas.content(back) {
+		got[strings.TrimPrefix(name, back+"/")] = content
+	}
+	if !maps.Equal(got, want) {
+		s.t.Errorf("%s as of %v has %q, want %q", folder, at, slices.Sorted(maps.Keys(got)), slices.Sorted(maps.Keys(want)))
+	}
+	s.must(os.RemoveAll(plan.To))
 }
 
 // A chain never spans two tapes: what has no room begins anew on the next one.

@@ -898,7 +898,10 @@ How a restore works (`POST /jobs` with `kind: "restore"`; see "Worked examples")
 - **What:** `files` are files, each with an optional `version`; without it, it is the current one. `items` and `folders` come back with everything that is or was in them, each file in the last version that a tape has. `photos` are the photos of whole months that a tape has, `{"collection", "first_month", "last_month", "tape", "except"}`, as the buckets of "Photos and previews" count them; everything but `collection` can be left out, and `except` has the ids of photos that stay out. There are at most 10,000 entries together with these ids, and a folder or a range of months counts as one. What is selected twice comes back once.
 - **Where:** `to` is a folder in the storage folder, and every file comes back below it with its path there. The storage folder itself means the places where the files were. Without `to`, it is `restore/<date>`. "Finding and restoring files" in `docs/product.md` says which folders are refused with `bad_request`, and which with `conflict` because nothing can be written there now. In both cases, `details.field` is `to`.
 - **`on_conflict`** is `rename`, `skip` or `overwrite`. The default is `rename`: the file that comes back is `x.restored`, or `x.restored-2`. `skip` reads nothing for a file that is there. `overwrite` replaces only files, not folders or links.
-- **`as_of`** has to be `null`. It is for snapshots, which this version cannot restore yet.
+- **`as_of`** is a time. `files`, `items` and `folders` of one collection of the kind Snapshot come back as the last snapshot at that time or before has them, so `taken_at` of a snapshot means exactly this one, and a time to come means the newest. `null` or nothing means the last versions, as above. Not with `version` or `photos`. Without `to`, the folder is `restore/<collection>-<date>-<time>` with the time of the snapshot.
+  - `bad_request` with the `details.field` `as_of`: the collection is of another kind, has no snapshot yet, or its first one is later, or the request has several collections.
+  - `conflict` with the same field: the snapshot has nothing of what is selected.
+  - Nothing is estimated. The answer of a dry run names what was there and is not in the snapshot. "Restoring a snapshot" in `docs/product.md` has the rules.
 - The answer is `conflict` if no tape that counts has any of it, and if there is certainly not enough room; then `details` has `free_bytes` and `needed_bytes`.
 - Steps: `plan` makes the list of files and tapes, `read` reads one tape after the other, in its order, and `verify` checks the files that were in parts. All others are checked while they are read, before they get their names.
 - The job waits with `tape` for one tape after the other, but takes each that it still needs. `POST /jobs/{id}/skip` lets other jobs run meanwhile, as for every job that waits. `tape_index` and `tape_count` count the tapes.
@@ -925,6 +928,12 @@ type RestorePlan struct {
     Tapes []struct { ID, Place string; InDrive bool; Files, Bytes int64 } // in the order in which the job asks for them
     Seconds int64    // about how long it takes, without fetching the tapes
     OwnFolder, OriginalFolder string // "to" for a folder of its own, and for where the files were
+
+    // Only for a restore with as_of; otherwise null, 0 and empty.
+    AsOf *time.Time       // when the snapshot was taken that counts for the time
+    LeftOut int64         // files that were there, but could not be read or changed while it was taken
+    LeftOutFiles []string // up to 100 of them, with their absolute paths
+    OnNoTape int64        // files of the snapshot that no tape that counts has any more
 }
 ```
 
@@ -1085,6 +1094,8 @@ A request with a token is always let in, so a script can change everything. If n
 ```
 
 Without `version`, it is the current one. A folder is `{"collection": "retro-games", "path": "/storage/games/retro/psx"}`. All photos of 2019 on T003 but one are `"photos": [{"collection": "photos", "first_month": "2019-01", "last_month": "2019-12", "tape": "T003", "except": [88214]}]`. Files come back below `to` with their paths in the storage folder.
+
+A folder as it was on a date is `{"kind": "restore", "folders": [{"collection": "projects-docs", "path": "/storage/docs"}], "as_of": "2026-09-30T23:59:59Z"}`.
 
 Response `202`:
 

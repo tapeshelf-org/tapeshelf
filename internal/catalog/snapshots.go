@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -33,8 +34,11 @@ type Snapshot struct {
 	LeftOut int64
 }
 
-// inSnapshot is the state of a file that is there, as in the table.
-const inSnapshot = 0 // 1 is deleted, and 2 left out
+// The states of a file in a snapshot, as in the table. 1 is a deleted one.
+const (
+	inSnapshot        = 0 // it is there
+	leftOutOfSnapshot = 2 // it was there, but could not be read as it was
+)
 
 // Freeze begins a snapshot of a collection with what its folders have now, and returns its
 // number. It only counts after SnapshotDone.
@@ -311,4 +315,130 @@ func ParseSnapshotNumbers(text string) (SnapshotNumbers, error) {
 		all, before = append(all, SnapshotRange{a, b}), b
 	}
 	return all, nil
+}
+
+// AsOf turns files into what they were in a snapshot. Each one that comes back in had has only
+// the version that the snapshot has. leftOut were there, but are not in the snapshot. The
+// others were deleted before it, or came later.
+//
+// The content comes from the snapshot and not from the versions of the file: a file can have
+// changed before a tape had its content, and the tape has it all the same, because another file
+// has the same.
+func (t Tx) AsOf(snapshot int64, files []File) (had, leftOut []File, err error) {
+	if len(files) == 0 {
+		return nil, nil, nil
+	}
+	ids := make([]int64, len(files))
+	for i, f := range files {
+		ids[i] = f.ID
+	}
+	rows, err := t.q.ListSnapshotFiles(t.ctx, gen.ListSnapshotFilesParams{Snapshot: snapshot, Files: ids})
+	if err != nil {
+		return nil, nil, err
+	}
+	known := make(map[int64]gen.ListSnapshotFilesRow, len(rows))
+	for _, r := range rows {
+		known[r.FileID] = r
+	}
+	var lacking []int64
+	for _, f := range files {
+		r, ok := known[f.ID]
+		switch {
+		case !ok:
+			continue
+		case r.State == leftOutOfSnapshot:
+			leftOut = append(leftOut, f)
+			continue
+		case r.State != inSnapshot:
+			continue
+		}
+		f.Version = Version{Size: r.Size}
+		if hash := hashOf(r.Sha256); hash != nil {
+			// It can have had the same content twice, perhaps with another owner.
+			for _, v := range f.Versions {
+				if v.SHA256 != nil && *v.SHA256 == *hash && (f.SHA256 == nil || f.ModTime.UnixNano() != r.Mtime) {
+					f.Version = v
+				}
+			}
+			if f.SHA256 == nil {
+				lacking = append(lacking, *r.ContentID)
+			}
+		}
+		had = append(had, f)
+	}
+	others, err := loadContents(t.ctx, t.q, lacking)
+	if err != nil {
+		return nil, nil, err
+	}
+	for i := range had {
+		f, r := &had[i], known[had[i].ID]
+		if f.SHA256 == nil && r.ContentID != nil {
+			f.Version = others[*r.ContentID].version(0, r.Size, r.Mtime)
+		}
+		f.ModTime = time.Unix(0, r.Mtime) // the version has the last one that was seen
+		f.Versions = []Version{f.Version}
+	}
+	return had, leftOut, nil
+}
+
+// Scope is a folder of a collection with everything below it, or an item.
+type Scope struct{ dir, item int64 }
+
+// InFolder returns the scope of a folder, "" for the whole collection.
+func (t Tx) InFolder(collection int64, folder string) (Scope, error) {
+	dir, err := findDir(t.ctx, t.q, collection, folder)
+	return Scope{dir: dir.ID}, unlessMissing(err, "There is no such folder in the catalog.")
+}
+
+// InItem returns the scope of everything that an item has or ever had.
+func (t Tx) InItem(item int64) (Scope, error) {
+	r, err := t.q.GetItem(t.ctx, item)
+	return Scope{r.DirID, item}, unlessMissing(err, "There is no such item.")
+}
+
+// SnapshotPart are files of a snapshot that are on the same tapes.
+type SnapshotPart struct {
+	Amount
+	// Counts are the tapes, by their numbers in the catalog, that have these files as a copy
+	// that counts, and Others those that have them too. Both are empty for what no tape has.
+	Counts, Others []int64
+}
+
+// SumAsOf returns what a snapshot has in a scope, and how many files that were there are not
+// in the snapshot. It looks at each file, so a large collection takes seconds.
+func (t Tx) SumAsOf(snapshot int64, in Scope) (parts []SnapshotPart, leftOut int64, err error) {
+	rows, err := t.q.SumSnapshotBelow(t.ctx, gen.SumSnapshotBelowParams{Snapshot: snapshot, Dir: in.dir, Item: in.item})
+	if err != nil {
+		return nil, 0, err
+	}
+	for _, r := range rows {
+		if r.State == leftOutOfSnapshot {
+			leftOut += r.Files
+			continue
+		}
+		part := SnapshotPart{Amount: Amount{Files: r.Files, Bytes: r.Bytes}}
+		for text := range strings.FieldsSeq(r.Tapes) {
+			n, err := strconv.ParseInt(text, 10, 64)
+			if err != nil {
+				return nil, 0, err
+			}
+			if tape := n / 2; n%2 == 1 {
+				part.Counts = append(part.Counts, tape)
+			} else {
+				part.Others = append(part.Others, tape)
+			}
+		}
+		parts = append(parts, part)
+	}
+	return parts, leftOut, nil
+}
+
+// LeftOutAsOf returns the paths of the first files in a scope that were left out of a snapshot.
+func (t Tx) LeftOutAsOf(snapshot int64, in Scope, limit int) ([]string, error) {
+	ids, err := t.q.ListLeftOutBelow(t.ctx, gen.ListLeftOutBelowParams{Snapshot: snapshot, Dir: in.dir, Item: in.item, Count: int64(limit)})
+	if err != nil {
+		return nil, err
+	}
+	paths, err := t.Paths(ids)
+	return slices.Sorted(maps.Values(paths)), err
 }

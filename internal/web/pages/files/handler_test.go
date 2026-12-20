@@ -578,7 +578,7 @@ func TestRefused(t *testing.T) {
 		"a bad folder":    {"file=1&to=other&other=/storage/a%26b", fault.Invalid("to", "is in /storage/a, which is a folder of a collection."), toErrorID, "/storage/a&amp;b is in /storage/a, which", true},
 		"a full disk":     {"file=1&to=/storage", full, toErrorID, "Only 3 MB are free at /storage.", true},
 		"nothing":         {"to=/storage", fault.Invalid("files", "must have something, or items or folders."), filesErrorID, "must have something", true},
-		"a snapshot":      {"file=1&as_of=2026-09-30T00:00:00Z", fault.Invalid("as_of", "must be null."), filesErrorID, "cannot restore a folder as it was on a date yet", true},
+		"a snapshot":      {"file=1&as_of=2026-09-30T00:00:00Z", fault.Invalid("as_of", "is before the first snapshot of Docs."), filesErrorID, "The date is before the first snapshot of Docs.", true},
 	} {
 		a := newRecorder(fixture.Everyday)
 		a.err = tt.err
@@ -668,6 +668,39 @@ func TestPlan(t *testing.T) {
 	}
 }
 
+// The plan for a snapshot is exact, and names what does not come back.
+func TestPlanAsOf(t *testing.T) {
+	a := newRecorder(fixture.Everyday)
+	address := func(asOf string) string {
+		return routes.RestorePlan(routes.RestoreView{AsOf: asOf, Folders: []string{"projects-docs:/storage/docs"}})
+	}
+	body := a.form(address("2026-12-01T00:00:00Z")).Body.String()
+	if !strings.Contains(body, "from the snapshot of Sep 30, 02:00.") || !strings.Contains(body, "free at /storage/restore/projects-docs-2026-09-30-020000") || strings.Contains(body, "<details") {
+		t.Errorf("the plan is %s", body)
+	}
+	if body = a.form(address("2020-01-01T00:00:00Z")).Body.String(); !strings.Contains(body, "The date is before the first snapshot") {
+		t.Errorf("the plan for a time before the first one is %s", body)
+	}
+
+	tapes, err := a.Tapes(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.plan = &restoring.Plan{
+		Amount: catalog.Amount{Files: 1200, Bytes: 5_000_000}, To: "/storage/x", Tapes: []collection.OnTapes{{Tape: tapes[0], Amount: catalog.Amount{Files: 1200, Bytes: 5_000_000}}},
+		AsOf: new(fixture.Now.AddDate(-1, 0, 0)), LeftOut: 1234, LeftOutFiles: []string{"/storage/docs/<a>", "/storage/docs/b\n"}, OnNoTape: 3, Missing: 1,
+	}
+	body = a.form(address("2026-12-01T00:00:00Z")).Body.String()
+	for _, want := range []string{"1,200 files, 5.0 MB from the snapshot of Dec 18, 2025, ", "1,234 files are not in the snapshot: they could not be read", "The first 2<", "<code>/storage/docs/&lt;a&gt;</code>", "<code>/storage/docs/b␊</code>", "3 files of the snapshot do not come back"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the plan does not have %q: %s", want, body)
+		}
+	}
+	if strings.Contains(body, "selected entr") {
+		t.Errorf("the plan counts the same twice: %s", body)
+	}
+}
+
 func TestPathLink(t *testing.T) {
 	a := newRecorder(fixture.Everyday)
 	for _, tt := range []struct{ path, ticked, text string }{
@@ -709,7 +742,7 @@ func TestDestination(t *testing.T) {
 	// A link from the snapshots.
 	address := routes.RestoreWith(routes.RestoreView{Collection: "projects-docs", AsOf: "2026-09-30T00:00:00Z", Path: "/storage/docs/", To: "/storage/restore/"})
 	body := a.get(address).Body.String()
-	if got := ticked(body); got != "folder=projects-docs:/storage/docs" || !strings.Contains(body, "As it was on Sep 30, 2026") || !strings.Contains(body, copy.RestoreAsOfNote) {
+	if got := ticked(body); got != "folder=projects-docs:/storage/docs" || !strings.Contains(body, "As it was on Sep 30, 2026") || !strings.Contains(body, copy.RestoreAsOfNote) || !strings.Contains(body, "A folder for this snapshot in /storage/restore/") {
 		t.Errorf("a snapshot selects %q", got)
 	}
 	if body = a.form(address + "&was=projects-docs&latest=1&folder=projects-docs:/storage/docs").Body.String(); strings.Contains(body, "As it was on") || ticked(body) == "" {

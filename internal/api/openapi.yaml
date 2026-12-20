@@ -1958,8 +1958,8 @@ paths:
                       last_month: { type: string, description: "Such as `2019-12`. Leave it out to end with the newest one." }
                       tape: { type: string, description: "Only the photos in the buckets of this tape. They can come from another copy of it. Leave it out for all tapes." }
                       except: { type: array, items: { type: integer, format: int64 }, description: The ids of files that stay out. }
-                as_of: { type: "null", description: "For `restore`: kept for the time of a snapshot, which this version cannot restore." }
-                to: { type: string, description: "For `restore`: an absolute path in the storage folder. It must not be in a folder of a collection. The storage folder itself means the places where the files were. Without it, it is `restore/<date>` in the storage folder." }
+                as_of: { type: [string, "null"], format: date-time, description: "For `restore`: everything comes back as it is in the last snapshot that was taken at this time or before. For files, items and folders of one collection of the kind Snapshot, and without `version` and `photos`." }
+                to: { type: string, description: "For `restore`: an absolute path in the storage folder. It must not be in a folder of a collection. The storage folder itself means the places where the files were. Without it, it is `restore/<date>` in the storage folder, and with `as_of` `restore/<collection>-<date>-<time>` of the snapshot." }
                 on_conflict: { type: string, enum: [rename, skip, overwrite], default: rename, description: "For `restore`: what happens if a file is there already. `rename` gives the one that comes back another name, such as `x.restored`." }
             example: { kind: restore, files: [{ id: 88213 }, { id: 88219, version: 2 }], folders: [{ collection: retro-games, path: /storage/games/retro/psx }], to: /storage/restore/2026-12-19, on_conflict: rename }
       responses:
@@ -3347,7 +3347,7 @@ components:
         removed_jobs: { type: array, items: { type: integer, format: int64 }, description: "The jobs that had nothing left to write. They are removed, or cancelled if they were waiting for a tape." }
     RestorePlan:
       type: object
-      required: [title, to, on_conflict, files, bytes, estimated, missing, free_bytes, tapes, seconds, own_folder, original_folder]
+      required: [title, to, on_conflict, files, bytes, estimated, missing, free_bytes, tapes, seconds, own_folder, original_folder, as_of, left_out, left_out_files, on_no_tape]
       properties:
         title: { type: string, description: The title of the job., examples: [Restore 3 files] }
         to: { type: string, description: The folder., examples: [/storage/restore/2026-12-19] }
@@ -3361,6 +3361,10 @@ components:
         seconds: { type: integer, format: int64, description: "About how long it takes as soon as the first tape is in the drive, without the time to fetch the tapes." }
         own_folder: { type: string, description: The folder that a restore without `to` gets. }
         original_folder: { type: string, description: "The folder for `to` to have the files where they were." }
+        as_of: { type: [string, "null"], format: date-time, description: "When the snapshot was taken from which the files come back. Null without `as_of` in the request; then the next three say nothing." }
+        left_out: { type: integer, format: int64, description: "How many of the files were there at that time and are not in the snapshot, because they could not be read or were changed at that moment. They do not come back, and no other version takes their place." }
+        left_out_files: { type: array, items: { type: string }, description: The absolute paths of up to 100 of them. }
+        on_no_tape: { type: integer, format: int64, description: How many files of the snapshot cannot come back because no tape that counts has them any more. }
     RestoreTape:
       type: object
       required: [id, place, in_drive, files, bytes]

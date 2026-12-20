@@ -316,10 +316,23 @@ templ RestorePlan(vm RestorePlanVM) {
 		}
 		if len(vm.Tapes) > 0 {
 			@tapesNeeded(vm.Tapes, vm.TapeTitle) {
-				for _, line := range []string{vm.Missing, vm.Free, vm.When} {
+				for _, line := range []string{vm.Exact, vm.Missing, vm.Free, vm.When} {
 					if line != "" {
 						<p class="hint">{ line }</p>
 					}
+				}
+				if vm.LeftOut != "" {
+					<details class="small restore-left-out">
+						<summary>{ vm.LeftOut }</summary>
+						if vm.LeftOutTitle != "" {
+							<p class="hint">{ vm.LeftOutTitle }</p>
+						}
+						<ul>
+							for _, name := range vm.LeftOutFiles {
+								<li><code>{ name }</code></li>
+							}
+						</ul>
+					</details>
 				}
 			}
 		}

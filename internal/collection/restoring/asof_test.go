@@ -1,0 +1,564 @@
+package restoring
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"maps"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
+)
+
+// chain is a tape with snapshots of the folder d, which no job has written.
+type chain struct {
+	r    *rig
+	tape *fake.Tape
+	made library.Tape
+	has  map[[32]byte]bool // what is on the tape
+	n    int               // how many snapshots
+}
+
+func (r *rig) chain(volume int) *chain {
+	r.t.Helper()
+	tp, id := r.tape("d", volume, 1, func(*hand) {})
+	made, err := r.library.Tape(r.t.Context(), id)
+	r.must(err)
+	return &chain{r: r, tape: tp, made: made, has: map[[32]byte]bool{}}
+}
+
+// taken is a snapshot, with what the folder had then.
+type taken struct {
+	at   time.Time
+	tree map[string]string
+	name string // the folder for it
+}
+
+// begin scans the folder and freezes what it has.
+func (r *rig) begin(job int64) (id int64, at time.Time) {
+	r.t.Helper()
+	at = time.Now()
+	r.scan()
+	r.wait(time.Minute) // until every file was read
+	r.must(r.store.WriteTx(r.t.Context(), func(q *gen.Queries) (err error) {
+		id, err = catalog.In(r.t.Context(), q).Freeze("d", job, at)
+		return err
+	}))
+	return id, at
+}
+
+// take takes a snapshot. The files of leaveOut cannot be read for it.
+func (c *chain) take(leaveOut ...string) taken {
+	c.r.t.Helper()
+	id, at := c.r.begin(5000)
+	tree := c.r.docs("d")
+	c.finish(id, 5000, leaveOut...)
+	for _, name := range leaveOut {
+		delete(tree, name)
+	}
+	c.r.wait(time.Hour)
+	return taken{at.Truncate(time.Second), tree, at.Format("d-2006-01-02-150405")}
+}
+
+// finish writes what a frozen snapshot needs: the small files into a pack, and the others
+// beside it.
+func (c *chain) finish(id, job int64, leaveOut ...string) {
+	r := c.r
+	r.t.Helper()
+	c.n++
+	var entries []catalog.Written
+	r.fill(c.tape, c.made, job, func(h *hand) {
+		var small []string
+		for _, name := range slices.Sorted(maps.Keys(r.docs("d"))) {
+			content := r.content(name)
+			if hash := sha256.Sum256(content); c.has[hash] || slices.Contains(leaveOut, name) {
+				continue
+			} else {
+				c.has[hash] = true
+			}
+			if len(content) < 10_000 {
+				small = append(small, name)
+				continue
+			}
+			meta, _ := h.content(name)
+			h.put(fmt.Sprintf("%s.%d", name, c.n), content)
+			h.entries = append(h.entries, catalog.Written{Size: meta.Size, Content: &meta})
+		}
+		if len(small) > 0 {
+			h.pack(fmt.Sprintf("d/pack-%04d.tar", c.n), small...)
+		}
+		entries = h.entries
+	})
+	r.must(r.store.WriteTx(r.t.Context(), func(q *gen.Queries) error {
+		tx := catalog.In(r.t.Context(), q)
+		if err := tx.WrittenForSnapshot(id, entries); err != nil {
+			return err
+		}
+		if _, err := tx.PutSnapshotOnTape(id, c.made.Row, 1, c.n == 1); err != nil {
+			return err
+		}
+		return tx.SnapshotDone(id)
+	}))
+}
+
+// docs is what a folder has now, with the hash, the time and the mode of each file.
+func (r *rig) docs(folder string) map[string]string {
+	r.t.Helper()
+	all := r.tree()
+	maps.DeleteFunc(all, func(name, _ string) bool { return !strings.HasPrefix(name, folder+"/") })
+	return all
+}
+
+// below is a part of the tree of a snapshot.
+func (s taken) below(folder string) map[string]string {
+	part := maps.Clone(s.tree)
+	maps.DeleteFunc(part, func(name, _ string) bool { return name != folder && !strings.HasPrefix(name, folder+"/") })
+	return part
+}
+
+// wantBack compares what is in a folder with a part of a snapshot, file for file, and deletes it.
+func (r *rig) wantBack(what, to string, want map[string]string) {
+	r.t.Helper()
+	got := map[string]string{}
+	for name, file := range r.docs(to) {
+		got[strings.TrimPrefix(name, to+"/")] = file
+	}
+	for name := range got {
+		if got[name] != want[name] {
+			r.t.Errorf("%s: %s is %s, want %q", what, name, got[name], want[name])
+		}
+	}
+	for name := range want {
+		if got[name] == "" {
+			r.t.Errorf("%s: %s is not there", what, name)
+		}
+	}
+	r.must(os.RemoveAll(r.path(to)))
+}
+
+func (r *rig) folderOf(path string, at time.Time) object {
+	return object{"folders": []object{{"collection": "d", "path": r.path(path)}}, "as_of": at}
+}
+
+func (r *rig) plan(params object) *Plan {
+	r.t.Helper()
+	d, err := r.engine.DryRun(r.t.Context(), r.spec(params))
+	r.must(err)
+	return d.Details.(*Plan)
+}
+
+func numbers(tapes []collection.OnTapes) (text string) {
+	for _, t := range tapes {
+		text += fmt.Sprintf("%s:%d ", t.Tape.ID, t.Files)
+	}
+	return strings.TrimSpace(text)
+}
+
+// versions makes the collection d and changes its folder twice. It takes a snapshot before,
+// between and after that.
+func (r *rig) versions() (c *chain, all []taken) {
+	r.put("d/app/main.go", 900)
+	r.put("d/app/lib/large.bin", 60_000)
+	r.put("d/app/lib/twin.bin", 700)
+	r.write("d/copy of twin.bin", noise("d/app/lib/twin.bin", 700), day.Add(time.Hour))
+	r.put("d/empty", 0)
+	r.put("d/notes/plan.txt", 50_000)
+	r.put("d/notes/old.txt", 800)
+	r.put("d/notes/will move.txt", 1200)
+	r.must(os.Chmod(r.path("d/notes/plan.txt"), 0o600))
+	r.collectAs("d", collection.Snapshot)
+	c = r.chain(1)
+	all = append(all, c.take())
+
+	r.write("d/app/main.go", noise("main, again", 950), day.Add(2*time.Hour))
+	r.write("d/app/lib/large.bin", noise("large, again", 61_000), day.Add(2*time.Hour))
+	r.must(os.Remove(r.path("d/notes/old.txt")))
+	r.must(os.MkdirAll(r.path("d/archive"), 0o755))
+	r.must(os.Rename(r.path("d/notes/will move.txt"), r.path("d/archive/moved.txt")))
+	r.put("d/new/one.txt", 300)
+	all = append(all, c.take())
+
+	// One is as it was at first, one is back, and one was moved back and then changed.
+	r.write("d/app/main.go", noise("d/app/main.go", 900), day)
+	r.write("d/notes/old.txt", noise("d/notes/old.txt", 800), day.Add(3*time.Hour))
+	r.must(os.Rename(r.path("d/archive/moved.txt"), r.path("d/notes/will move.txt")))
+	r.write("d/notes/will move.txt", noise("moved and changed", 1300), day.Add(4*time.Hour))
+	r.must(os.RemoveAll(r.path("d/new")))
+	return c, append(all, c.take())
+}
+
+// Every snapshot comes back as the folder was, file for file, also a part of it. Then the tape
+// is in another drive, and everything on the NAS is gone.
+func TestAsOf(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		c, all := r.versions()
+		r.must(os.RemoveAll(r.path("d")))
+		r.must(os.MkdirAll(r.path("d"), 0o755))
+		r.scan()
+		check := r.untouched(c.tape)
+		r.insert(c.tape)
+
+		for i, s := range all {
+			what := fmt.Sprintf("snapshot %d", i+1)
+			// Any time until the next one means this one.
+			at := s.at.Add(time.Duration(i) * 25 * time.Minute)
+			params := r.folderOf("d", at)
+			p := r.plan(params)
+			if p.To != r.path("restore/"+s.name) || p.Own != p.To || p.About || p.Files != int64(len(s.tree)) || numbers(p.Tapes) != fmt.Sprintf("T001:%d", len(s.tree)) ||
+				!p.AsOf.Equal(s.at) || p.LeftOut != 0 || p.OnNoTape != 0 || p.Missing != 0 || p.Title != "Restore d as of "+s.at.Format(time.DateOnly) {
+				t.Errorf("%s: the plan is %+v", what, p)
+			}
+			id := r.queue(params)
+			j := r.until(id, job.Done)
+			if j.Title != p.Title || j.Progress.Total != (job.Amount{Files: p.Files, Bytes: p.Bytes}) {
+				t.Errorf("%s: the job is %q with %+v, and the plan was %+v", what, j.Title, j.Progress.Total, p)
+			}
+			r.says(id, "The files are those of the snapshot of "+s.at.UTC().Format(time.RFC3339), count(len(s.tree), "file was", "files were")+" restored to "+p.To)
+			r.wantBack(what, "restore/"+s.name, s.tree)
+
+			for _, folder := range []string{"d/app", "d/notes", ""} {
+				params := r.folderOf(folder, at)
+				params["to"] = r.path("back")
+				want := s.tree // the storage folder is the whole collection
+				if folder != "" {
+					want = s.below(folder)
+				}
+				if p := r.plan(params); p.Files != int64(len(want)) {
+					t.Errorf("%s of %q: the plan has %d files, want %d", what, folder, p.Files, len(want))
+				}
+				r.until(r.queue(params), job.Done)
+				r.wantBack(what+" of "+folder, "back", want)
+			}
+		}
+
+		// A file is another one at each time, and none where it was not there.
+		main, moved := r.known("d/app/main.go"), r.known("d/archive/moved.txt")
+		for i, s := range all {
+			files := object{"files": []object{{"id": main.ID}, {"id": moved.ID}}, "as_of": s.at, "to": r.path("back")}
+			want := maps.Clone(s.below("d/app/main.go"))
+			maps.Copy(want, s.below("d/archive/moved.txt"))
+			if p := r.plan(files); p.Files != int64(len(want)) || p.Missing != 2-len(want) {
+				t.Errorf("the files of snapshot %d are %d with %d missing, want %d", i+1, p.Files, p.Missing, len(want))
+			}
+			r.until(r.queue(files), job.Done)
+			r.wantBack(fmt.Sprintf("the files of snapshot %d", i+1), "back", want)
+		}
+		// An item, and what is selected twice.
+		item := object{"items": []int64{*main.ItemID}, "folders": []object{{"collection": "d", "path": r.path("d/app/lib")}}, "files": []object{{"id": main.ID}}, "as_of": all[1].at, "to": r.path("back")}
+		if p := r.plan(item); p.Files != 3 || numbers(p.Tapes) != "T001:3" {
+			t.Errorf("the plan for an item is %+v", p)
+		}
+		r.until(r.queue(item), job.Done)
+		r.wantBack("an item", "back", all[1].below("d/app"))
+		check()
+	})
+}
+
+// Nothing is restored without a snapshot that counts for the time, and the error says why.
+func TestAsOfRefused(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		refused := func(what string, params object, code fault.Code, field, says string) {
+			t.Helper()
+			_, err := r.engine.Queue(t.Context(), r.spec(params))
+			f, ok := errors.AsType[*fault.Error](err)
+			if !ok || f.Code != code || f.Details["field"] != field || !strings.Contains(f.Message, says) {
+				t.Errorf("%s: %v %v, want %s about %s with %q", what, err, f, code, field, says)
+			}
+		}
+		r.put("d/a", 100)
+		r.put("g/a", 100)
+		r.collectAs("d", collection.Snapshot)
+		g := r.collect("g")
+		r.scan()
+		now := time.Now()
+		refused("no snapshot", r.folderOf("d", now), fault.BadRequest, "as_of", "as_of needs a snapshot, and d has none yet.")
+
+		c := r.chain(1)
+		first := c.take()
+		r.put("d/later/b", 200)
+		// One that is still written does not count, also if it is on its tape.
+		id, at := r.begin(6000)
+		unfinished := func(when string) {
+			t.Helper()
+			if p := r.plan(r.folderOf("d", time.Now())); !p.AsOf.Equal(first.at) || p.Files != 1 {
+				t.Errorf("%s, the plan is %+v", when, p)
+			}
+			refused(when, r.folderOf("d/later", time.Now()), fault.Conflict, "as_of", "Nothing of what is selected was there when the snapshot of "+first.at.UTC().Format(time.RFC3339))
+		}
+		unfinished("while it is written")
+		r.must(r.store.WriteTx(t.Context(), func(q *gen.Queries) error {
+			_, err := catalog.In(t.Context(), q).PutSnapshotOnTape(id, c.made.Row, 1, false)
+			return err
+		}))
+		unfinished("before the tape describes it")
+		c.finish(id, 6000)
+		if p := r.plan(r.folderOf("d/later", time.Now())); !p.AsOf.Equal(at.Truncate(time.Second)) || p.Files != 1 {
+			t.Errorf("when it is done, the plan is %+v", p)
+		}
+
+		refused("before the first one", r.folderOf("d", first.at.Add(-time.Second)), fault.BadRequest, "as_of", "as_of is before the first snapshot of d, which was taken at "+first.at.UTC().Format(time.RFC3339))
+		both := r.folderOf("d", now)
+		both["folders"] = append(both["folders"].([]object), object{"collection": g, "path": r.path("g")})
+		refused("two collections", both, fault.BadRequest, "as_of", "one collection at a time")
+		refused("a version", object{"files": []object{{"id": r.known("d/a").ID, "version": 1}}, "as_of": time.Now()}, fault.BadRequest, "files", "must not have a version")
+		refused("photos", object{"photos": []object{{"collection": "d"}}, "as_of": time.Now()}, fault.BadRequest, "photos", "must be empty with as_of")
+		for what, params := range map[string]object{
+			"an unknown folder":     r.folderOf("d/none", time.Now()),
+			"an unknown file":       {"files": []object{{"id": 4711}}, "as_of": time.Now()},
+			"an unknown collection": {"folders": []object{{"collection": "x", "path": r.path("d")}}, "as_of": time.Now()},
+			"no time":               {"files": r.selected("d/a"), "as_of": "yesterday"},
+		} {
+			_, err := r.engine.Queue(t.Context(), r.spec(params))
+			if f, ok := errors.AsType[*fault.Error](err); !ok || f.Code != fault.BadRequest {
+				t.Errorf("%s: %v", what, err)
+			}
+		}
+		in := r.folderOf("d", time.Now())
+		in["to"] = r.path("d/back")
+		refused("into the collection", in, fault.BadRequest, "to", "folder of a collection")
+		r.free = func() int64 { return 99 }
+		refused("without room", r.folderOf("d", first.at), fault.Conflict, "to", "Only 99 bytes are free")
+	})
+}
+
+// What could not be read for a snapshot is named, and no other version takes its place.
+func TestAsOfNamesWhatIsLeftOut(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.put("d/a", 100)
+		r.put("d/in use/db", 20_000)
+		r.put("d/in use/log", 200)
+		r.collectAs("d", collection.Snapshot)
+		c := r.chain(1)
+		first := c.take()
+		r.write("d/in use/db", noise("again", 21_000), day)
+		r.write("d/in use/log", noise("more", 300), day)
+		second := c.take("d/in use/db", "d/in use/log")
+		third := c.take()
+		r.insert(c.tape)
+
+		both := []string{r.path("d/in use/db"), r.path("d/in use/log")}
+		for _, folder := range []string{"d", "d/in use"} {
+			params := r.folderOf(folder, second.at)
+			// The file is in the folder, and it counts once.
+			params["files"] = r.selected("d/in use/db", "d/a")
+			params["to"] = r.path("back")
+			p := r.plan(params)
+			if p.Files != 1 || p.LeftOut != 2 || !slices.Equal(p.LeftOutFiles, both) || p.OnNoTape != 0 {
+				t.Errorf("the plan for %s is %+v", folder, p)
+			}
+			id := r.queue(params)
+			r.until(id, job.Done)
+			r.says(id, "“"+both[0]+"” is not in the snapshot", "“"+both[1]+"” is not in the snapshot", "1 file was restored", "2 are not in the snapshot.")
+			r.wantBack("the second snapshot", "back", second.tree)
+		}
+		for _, params := range []object{r.folderOf("d/in use", second.at), {"files": r.selected("d/in use/db"), "as_of": second.at}} {
+			_, err := r.engine.Queue(t.Context(), r.spec(params))
+			if f, ok := errors.AsType[*fault.Error](err); !ok || f.Code != fault.Conflict || f.Details["field"] != "as_of" || !strings.Contains(f.Message, "could not be read") {
+				t.Errorf("only what was left out: %v", err)
+			}
+		}
+		// The others have their own.
+		for _, s := range []taken{first, third} {
+			id := r.queue(r.folderOf("d", s.at))
+			r.until(id, job.Done)
+			r.wantBack("the snapshot around it", "restore/"+s.name, s.tree)
+			if strings.Contains(r.lines(id), "not in the snapshot") {
+				t.Errorf("the job says %s", r.lines(id))
+			}
+		}
+	})
+}
+
+// Most files of an old chain are in the next one too, which begins with a full copy. So a
+// restore needs one tape if one has everything, also that of the other chain.
+func TestAsOfWithTwoChains(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		for i := range 6 {
+			r.put(fmt.Sprintf("d/same/%d", i), 500+i)
+		}
+		r.put("d/changes", 400)
+		r.collectAs("d", collection.Snapshot)
+		one := r.chain(1)
+		first := one.take()
+		r.put("d/new", 600)
+		second := one.take()
+		r.write("d/changes", noise("again", 450), day)
+		two := r.chain(2)
+		third := two.take()
+
+		wants := func(what string, params object, tapes string, onNoTape int64, inDrive ...string) {
+			t.Helper()
+			if p := r.plan(params); numbers(p.Tapes) != tapes || p.OnNoTape != onNoTape || !slices.Equal(p.InDrive, inDrive) {
+				t.Errorf("%s: it needs %s in %v and %d files are on no tape, want %s", what, numbers(p.Tapes), p.InDrive, p.OnNoTape, tapes)
+			}
+		}
+		whole := r.folderOf("d", first.at)
+		wants("everything", whole, "T001:7", 0)
+		wants("a part that both have", r.folderOf("d/same", first.at), "T001:6", 0)
+		r.insert(two.tape)
+		r.wait(time.Minute) // until the drive has read it
+		wants("everything with the other tape in the drive", whole, "T001:7", 0)
+		wants("a part with the other tape in the drive", r.folderOf("d/same", first.at), "T002:6", 0, "T002")
+		wants("the new chain", r.folderOf("d", third.at), "T002:8", 0, "T002")
+		id := r.queue(whole)
+		r.asks(id, "T001")
+		r.insert(one.tape)
+		r.until(id, job.Done)
+		r.wantBack("the first snapshot", "restore/"+first.name, first.tree)
+
+		// The old chain is doubted: then only what nobody else has is read from it.
+		r.must(r.library.Change(t.Context(), func(tx *library.Tx) error { return tx.Suspect("T001") }))
+		wants("with a suspect tape", whole, "T002:6 T001:1", 0, "T001")
+
+		// It is lost while the job waits for it. What the new chain has comes back.
+		r.insert(nil)
+		id = r.queue(r.folderOf("d", second.at))
+		r.asks(id, "T002")
+		_, err := r.library.Mark(t.Context(), "T001", library.Lost)
+		r.must(err)
+		r.insert(two.tape)
+		r.until(id, job.Done)
+		r.says(id, "“restore/"+second.name+"/d/changes” could not be restored")
+		rest := maps.Clone(second.tree)
+		delete(rest, "d/changes")
+		r.wantBack("the second snapshot without its tape", "restore/"+second.name, rest)
+		wants("without its tape", whole, "T002:6", 1, "T002")
+		id = r.queue(whole)
+		r.until(id, job.Done)
+		r.says(id, "1 are on no tape that can be used.")
+		delete(first.tree, "d/changes")
+		r.wantBack("the first snapshot without its tape", "restore/"+first.name, first.tree)
+		params := object{"files": r.selected("d/changes"), "as_of": first.at}
+		if _, err := r.engine.Queue(t.Context(), r.spec(params)); err == nil || !strings.Contains(err.Error(), "No tape that can be used has") {
+			t.Errorf("a file on no tape: %v", err)
+		}
+	})
+}
+
+// A file has changed before the tape had its content, so it has no version with it. Another
+// file had the same, and so the snapshot is whole.
+func TestAsOfAContentThatTheFileNeverHadOnTape(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.write("d/a", noise("same", 500), day)
+		r.write("d/b", noise("same", 500), day.Add(time.Hour))
+		r.collectAs("d", collection.Snapshot)
+		c := r.chain(1)
+		id, at := r.begin(5000)
+		want := r.docs("d")
+		r.write("d/b", noise("other", 600), day.Add(2*time.Hour))
+		r.scan()
+		c.finish(id, 5000, "d/b")
+		if f, err := r.collections.File(t.Context(), r.known("d/b").ID); err != nil || len(f.Versions) != 1 {
+			t.Fatalf("the file has the versions %+v, %v", f.Versions, err)
+		}
+		r.insert(c.tape)
+		for _, params := range []object{r.folderOf("d", at), {"files": r.selected("d/a", "d/b"), "as_of": at}} {
+			params["to"] = r.path("back")
+			if p := r.plan(params); p.Files != 2 || p.LeftOut != 0 {
+				t.Errorf("the plan is %+v", p)
+			}
+			r.until(r.queue(params), job.Done)
+			// Nobody has noted who owned the file then.
+			r.must(os.Chmod(r.path("back/d/b"), 0o640))
+			r.wantBack("the snapshot", "back", want)
+		}
+	})
+}
+
+// Back to where the files were, nothing that is there is lost unless somebody wants that.
+func TestAsOfToWhereTheFilesWere(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		c, all := r.versions()
+		r.insert(c.tape)
+		now := r.docs("d")
+		params := r.folderOf("d", all[0].at)
+		params["to"] = r.nas
+		r.until(r.queue(params), job.Done)
+		want := maps.Clone(now)
+		for name, file := range all[0].tree {
+			if now[name] != "" {
+				name += ".restored"
+			}
+			want[name] = file
+		}
+		if got := r.docs("d"); !maps.Equal(got, want) {
+			t.Errorf("the folder has %v, want %v", slices.Sorted(maps.Keys(got)), slices.Sorted(maps.Keys(want)))
+		}
+		params["on_conflict"] = "overwrite"
+		r.until(r.queue(params), job.Done)
+		maps.Copy(want, all[0].tree) // and what is newer than the snapshot stays
+		if got := r.docs("d"); !maps.Equal(got, want) {
+			t.Errorf("after the second restore, the folder has %v, want %v", got, want)
+		}
+	})
+}
+
+// Another snapshot that is taken while the job waits for its tape changes nothing, also if the
+// job is for a time after both.
+func TestAsOfStaysWithItsSnapshot(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		c, all := r.versions()
+		params := r.folderOf("d", time.Now().Add(1000*time.Hour))
+		params["to"] = r.path("back")
+		id := r.queue(params)
+		r.asks(id, "T001")
+		r.write("d/app/main.go", noise("newest", 990), day)
+		r.put("d/newest", 990)
+		last := c.take()
+		r.insert(c.tape)
+		r.until(id, job.Done)
+		r.wantBack("the snapshot of the job", "back", all[2].tree)
+		r.until(r.queue(params), job.Done)
+		r.wantBack("the next job", "back", last.tree)
+	})
+}
+
+// A restart and a power cut at any moment: each file comes back once, as in the snapshot.
+func TestInterruptedAsOf(t *testing.T) {
+	for _, moment := range []string{"listed", "hand", "ready", "named", "stored"} {
+		for _, crash := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, crash %v", moment, crash), func(t *testing.T) {
+				with(t, func(t *testing.T, r *rig) {
+					c, all := r.versions()
+					r.insert(c.tape)
+					happened := make(chan func(), 1)
+					r.onReached(func(ctx context.Context, m string) error {
+						if m != moment || len(happened) > 0 {
+							return nil
+						}
+						var restart func()
+						if crash {
+							restart = r.crash()
+						}
+						happened <- restart
+						<-ctx.Done()
+						return ctx.Err()
+					})
+					id := r.queue(object{"folders": []object{{"collection": "d", "path": r.path("d")}}, "as_of": all[1].at.Add(240 * time.Hour), "to": r.path("back")})
+					for len(happened) == 0 {
+						r.wait(50 * time.Millisecond)
+					}
+					r.onReached(nil)
+					if restart := <-happened; crash {
+						restart()
+					} else {
+						r.restart()
+					}
+					r.until(id, job.Done)
+					r.wantBack("the snapshot", "back", all[2].tree)
+				})
+			})
+		}
+	}
+}

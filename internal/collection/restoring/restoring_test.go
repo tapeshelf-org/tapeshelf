@@ -329,7 +329,7 @@ func TestRefused(t *testing.T) {
 			"photos of no photos":        {object{"photos": []object{{"collection": g}}}, fault.BadRequest, "does not have 1 entry"},
 			"photos of no month":         {object{"photos": []object{{"collection": g, "first_month": "May"}}}, fault.BadRequest, "months such as"},
 			"too many exceptions":        {object{"photos": []object{{"collection": g, "except": make([]int64, maxSelected)}}}, fault.BadRequest, "must not have more than"},
-			"a time":                     {object{"files": large, "as_of": "2026-01-01T00:00:00Z"}, fault.BadRequest, "as of a time"},
+			"a time":                     {object{"files": large, "as_of": "2026-01-01T00:00:00Z"}, fault.BadRequest, "as_of works only for a collection of the kind Snapshot, and g is"},
 			"an unknown file":            {object{"files": []object{{"id": 4711}}}, fault.BadRequest, "does not have 1 entry"},
 			"an unknown version":         {object{"files": []object{{"id": large[0]["id"], "version": 9}}}, fault.BadRequest, "does not have 1 entry"},
 			"an unknown folder":          {object{"folders": []object{{"collection": g, "path": r.path("h")}}}, fault.BadRequest, "does not have 1 entry"},

@@ -626,6 +626,32 @@ The pages "By collection" and "By tape" show the catalog, and "Find and restore"
 - The catalog keeps only totals for folders. So the size of a folder with deleted files or old versions is an estimate, and the page says "about".
 - A name can have anything in it. A byte that is not valid UTF-8 and a mark that turns the direction of the text are shown as `�`, and a line break as `␊`. The file is found by its number and is restored with the right name.
 
+### Restoring a snapshot
+
+A collection of the kind Snapshot comes back as it was at a time. `as_of` in the API and the link from the page Snapshots do that; without it, a restore brings the last versions, as for every other collection. Everything in "Finding and restoring files" holds here too.
+
+**Which snapshot**
+
+- It is the last one that was taken at that time or before. So a time between two snapshots means the earlier one, and a time to come means the newest. The plan and the log say when it was taken. Only a snapshot that is whole counts, and never one that a job is still writing.
+- A time before the first snapshot is refused, and so is a collection that has none or is of another kind. One restore is for one collection.
+- The job decides when it begins. A snapshot that is taken later does not change it.
+
+**What comes back**
+
+- The whole collection, a folder, an item or a single file, as it was then. What had been deleted is not there, what was moved later is at its old path, and a content that was in two places comes twice. A folder that has left the collection since then is there too. The storage folder as `path` means everything that the collection had.
+- **What the snapshot had to leave out,** because it could not be read or was changed at that moment, does not come back, and no other version takes its place. The plan has the number and up to 100 names, and so has the log of the job.
+- **What does not come back:** empty folders and links, which no collection has. A file that only got another time has the time at which a snapshot first had this content. Owner, permissions and extended attributes are not part of a snapshot: a file gets those that it last had with this content.
+
+**From which tape**
+
+- A chain is on one tape, but many of its files are often in the next chain too, which begins with a full copy. The tape that has most of what is selected is read, so one tape is enough if one has everything. Between two that have the same, the usual order decides: in the drive, at home, the lowest number. A suspect tape comes last.
+- If the tape of a chain is lost or damaged, what other tapes have of it still comes back. The plan has the number of files that no tape has any more.
+
+**Where it goes**
+
+- Without another choice, into a folder for this snapshot, `/storage/restore/<collection>-<date>-<time>`, so two snapshots never get mixed. `/staging` is not used, because a restore can be larger than it.
+- The folders of the collection stay as they are. Back where the files were, a file that is there is kept and the other one is called `x.restored`. Only the API can replace files, and even then what is newer than the snapshot is not deleted.
+
 ### Backups of the catalog
 
 - **When:** every day at 04:00, in the time zone of the variable `TZ`, after every tape that was finished, and with "Back up now". The time is not a setting. If tapeshelf was off at 04:00, it makes one backup five minutes after it starts. After a failure it tries again every hour.

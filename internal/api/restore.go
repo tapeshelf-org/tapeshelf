@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"slices"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/restoring"
@@ -23,6 +24,11 @@ type RestorePlan struct {
 	Seconds    int64            `json:"seconds"`
 	Own        string           `json:"own_folder"`
 	Original   string           `json:"original_folder"`
+	// The rest is only for a restore with as_of.
+	AsOf         *time.Time `json:"as_of"`
+	LeftOut      int64      `json:"left_out"`
+	LeftOutFiles []string   `json:"left_out_files"`
+	OnNoTape     int64      `json:"on_no_tape"`
 }
 
 // RestoreTape is a tape that a restore reads, in JSON.
@@ -35,12 +41,17 @@ type RestoreTape struct {
 }
 
 func toRestorePlan(p *restoring.Plan) RestorePlan {
+	var asOf *time.Time
+	if p.AsOf != nil {
+		asOf = new(p.AsOf.UTC())
+	}
 	return RestorePlan{
 		Title: p.Title, To: p.To, OnConflict: p.OnConflict, Files: p.Files, Bytes: p.Bytes, Estimated: p.About, Missing: p.Missing, FreeBytes: p.Free,
 		Tapes: each(p.Tapes, func(t collection.OnTapes) RestoreTape {
 			return RestoreTape{ID: t.Tape.ID, Place: t.Tape.Place, InDrive: slices.Contains(p.InDrive, t.Tape.ID), Files: t.Files, Bytes: t.Bytes}
 		}),
 		Seconds: int64(p.Takes.Seconds()), Own: p.Own, Original: p.Original,
+		AsOf: asOf, LeftOut: p.LeftOut, LeftOutFiles: append([]string{}, p.LeftOutFiles...), OnNoTape: p.OnNoTape,
 	}
 }
 

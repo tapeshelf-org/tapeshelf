@@ -25,6 +25,9 @@ type Selection struct {
 	Items   []int64
 	Folders []SelectedFolder
 	Photos  []SelectedPhotos
+	// Snapshot is the number of a snapshot, from SnapshotAt, or 0. With it, Chosen returns the
+	// files as they were then, without those that it does not have.
+	Snapshot int64
 }
 
 // SelectedFile is a version of a file.
@@ -89,7 +92,7 @@ func (c *Collections) Selected(ctx context.Context, selection Selection) (result
 			return err
 		}
 		for part := range slices.Chunk(selection.Files, selectAtOnce) {
-			known, err := v.byID(part)
+			known, _, err := v.byID(part, 0)
 			if err != nil {
 				return err
 			}
@@ -222,22 +225,26 @@ func (v files) atPath(row catalog.Collection, at, home string) (entry SelectedEn
 
 const selectAtOnce = 500
 
-// byID returns the files of a part of a selection.
-func (v files) byID(list []SelectedFile) (map[int64]File, error) {
+// byID returns the files of a part of a selection. With a snapshot, they are as they were
+// then, and leftOut are those that were there but are not in it.
+func (v files) byID(list []SelectedFile, snapshot int64) (known map[int64]File, leftOut []catalog.File, err error) {
 	ids := make([]int64, len(list))
 	for i, one := range list {
 		ids[i] = one.ID
 	}
 	found, err := v.tx.FilesByID(ids)
+	if err == nil && snapshot != 0 {
+		found, leftOut, err = v.tx.AsOf(snapshot, found)
+	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	shown, err := v.all(found)
-	known := make(map[int64]File, len(shown))
+	known = make(map[int64]File, len(shown))
 	for _, f := range shown {
 		known[f.ID] = f
 	}
-	return known, err
+	return known, leftOut, err
 }
 
 // SelectionCursor is how far somebody is with the files of a selection. The zero value is the
@@ -266,7 +273,7 @@ func (c *Collections) Chosen(ctx context.Context, selection Selection, at Select
 		list, next, unknown = nil, at, 0
 		if next.Entry < len(selection.Files) {
 			part := selection.Files[next.Entry:min(next.Entry+limit, len(selection.Files))]
-			known, err := v.byID(part)
+			known, _, err := v.byID(part, selection.Snapshot)
 			if err != nil {
 				return err
 			}
@@ -306,6 +313,11 @@ func (c *Collections) Chosen(ctx context.Context, selection Selection, at Select
 			} else if err != nil {
 				return err
 			}
+			if selection.Snapshot != 0 {
+				if page.Items, _, err = v.tx.AsOf(selection.Snapshot, page.Items); err != nil {
+					return err
+				}
+			}
 			shown, err := v.all(page.Items)
 			if err != nil {
 				return err
@@ -335,13 +347,14 @@ func (c *Collections) inFolder(v files, one SelectedFolder, page paging.Request)
 }
 
 // FilesByID returns files of the catalog, by their ids. One that does not exist is missing.
-func (c *Collections) FilesByID(ctx context.Context, ids []int64) (known map[int64]File, err error) {
+// With the number of a snapshot, each has only the version that it had then.
+func (c *Collections) FilesByID(ctx context.Context, ids []int64, snapshot int64) (known map[int64]File, err error) {
 	list := make([]SelectedFile, len(ids))
 	for i, id := range ids {
 		list[i].ID = id
 	}
 	err = c.viewFiles(ctx, func(v files) (err error) {
-		known, err = v.byID(list)
+		known, _, err = v.byID(list, snapshot)
 		return err
 	})
 	return known, err

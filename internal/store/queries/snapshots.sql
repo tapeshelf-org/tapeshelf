@@ -29,7 +29,7 @@ GROUP BY f.item_id ORDER BY f.item_id;
 
 -- The state of some files in a snapshot.
 -- name: ListSnapshotFiles :many
-SELECT c.file_id, c.state, n.sha256, c.size, c.mtime
+SELECT c.file_id, c.state, c.content_id, n.sha256, c.size, c.mtime
 FROM files f CROSS JOIN snapshot_changes c ON c.file_id = f.id
     AND c.snapshot_id = (SELECT max(x.snapshot_id) FROM snapshot_changes x WHERE x.file_id = f.id AND x.snapshot_id <= @snapshot)
     LEFT JOIN contents n ON n.id = c.content_id
@@ -111,3 +111,32 @@ INSERT OR REPLACE INTO snapshot_skips (collection_id, skipped_at) VALUES (?, ?);
 -- How many snapshots are on each tape, without the one in the making.
 -- name: CountSnapshotsOnTapes :many
 SELECT tapes.id, (SELECT count(*) FROM snapshots s WHERE s.volume_id = tapes.volume_id AND s.job_id IS NULL) AS snapshots FROM tapes;
+
+-- What a snapshot has of a directory and everything below it, by the tapes that have it: one
+-- row for each different set of tapes. With an item, only the files of that one. tapes has the
+-- number of each tape times 2, plus 1 if what it has counts as a copy. A tape that has it twice is there twice. CROSS JOIN fixes the
+-- order, which follows the files and never a tape.
+-- name: SumSnapshotBelow :many
+WITH RECURSIVE tree (id) AS (
+    SELECT CAST(@dir AS INTEGER)
+    UNION ALL
+    SELECT d.id FROM tree CROSS JOIN dirs d ON d.parent_id = tree.id)
+SELECT s.state, CAST(s.tapes AS TEXT) AS tapes, count(*) AS files, CAST(sum(s.size) AS INTEGER) AS bytes
+FROM (SELECT c.state, c.size, iif(c.state <> 0, '', coalesce((SELECT group_concat(has.tape, ' ') FROM (
+            SELECT t.tape_id * 2 + t.readable AS tape FROM tape_files t WHERE t.content_id = c.content_id AND t.size = c.size
+            UNION ALL
+            SELECT t.tape_id * 2 + t.readable FROM pack_members m CROSS JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = c.content_id) has), '')) AS tapes
+    FROM tree CROSS JOIN files f ON f.dir_id = tree.id CROSS JOIN snapshot_changes c ON c.file_id = f.id
+        AND c.snapshot_id = (SELECT max(x.snapshot_id) FROM snapshot_changes x WHERE x.file_id = f.id AND x.snapshot_id <= @snapshot)
+    WHERE c.state <> 1 AND (CAST(@item AS INTEGER) = 0 OR f.item_id = @item)) s
+GROUP BY s.state, s.tapes;
+
+-- Some of the files there that were left out of a snapshot.
+-- name: ListLeftOutBelow :many
+WITH RECURSIVE tree (id) AS (
+    SELECT CAST(@dir AS INTEGER)
+    UNION ALL
+    SELECT d.id FROM tree CROSS JOIN dirs d ON d.parent_id = tree.id)
+SELECT f.id FROM tree CROSS JOIN files f ON f.dir_id = tree.id CROSS JOIN snapshot_changes c ON c.file_id = f.id
+    AND c.snapshot_id = (SELECT max(x.snapshot_id) FROM snapshot_changes x WHERE x.file_id = f.id AND x.snapshot_id <= @snapshot)
+WHERE c.state = 2 AND (CAST(@item AS INTEGER) = 0 OR f.item_id = @item) LIMIT @count;

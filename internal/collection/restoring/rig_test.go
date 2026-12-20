@@ -420,6 +420,21 @@ func (r *rig) tape(slug string, volume, copy int, f func(*hand)) (*fake.Tape, st
 		made, err = t.Formatted(job, v.Info(), tape.Usage{Capacity: capacity, Free: capacity})
 		return err
 	}))
+	r.must(errors.Join(v.Unmount(), drive.Eject(), drive.TakeOut()))
+	r.fill(tp, made, job, f)
+	return tp, made.ID
+}
+
+// fill puts more on a tape that has been made.
+func (r *rig) fill(tp *fake.Tape, made library.Tape, job int64, f func(*hand)) {
+	r.t.Helper()
+	ctx := r.t.Context()
+	r.hands++
+	drive, err := r.shelf.AddDrive(fake.DriveOptions{Serial: fmt.Sprint("HAND", r.hands), Generation: 5, Speed: fake.Instant})
+	r.must(err)
+	r.must(errors.Join(drive.Insert(tp), drive.Load(ctx)))
+	v, err := drive.Mount(ctx, tape.ReadWrite)
+	r.must(err)
 	h := &hand{r: r, volume: v}
 	f(h)
 	r.must(v.Sync())
@@ -434,7 +449,6 @@ func (r *rig) tape(slug string, volume, copy int, f func(*hand)) (*fake.Tape, st
 	if !h.unverified {
 		r.must(r.catalog.Verified(ctx, ids, time.Now()))
 	}
-	return tp, made.ID
 }
 
 func (h *hand) put(name string, content []byte) {

@@ -221,12 +221,13 @@ const (
 	RestoreButton   = "Restore · add to queue"
 	RestoreChecking = "Looking at the drives and at the folder…"
 	RestoreLatest   = "Take the last versions instead"
-	RestoreNotAsOf  = "tapeshelf cannot restore a folder as it was on a date yet. Take the last versions instead, or select an earlier version of a single file on its page under Files."
+	// RestoreDate begins the reason why a date is refused, such as "is before the first snapshot".
+	RestoreDate = "The date"
 	// RestoreOtherMissing is the error next to the field for another folder.
 	RestoreOtherMissing = "Type the folder to which the files go."
 	RestoreSnapshots    = "Snapshot collections"
 	RestoreSnapshotHow  = "To get a folder back as it was on a date, open the collection and pick the snapshot."
-	RestoreAsOfNote     = "Files that the snapshot does not have are left out, and others come back in their version of that day. So the size can be another one."
+	RestoreAsOfNote     = "Files that the snapshot does not have are left out, and others come back in their version of that day. The exact numbers are next to the tapes."
 )
 
 // RestoreFound counts the results of a page. later says that others came before it.
@@ -333,4 +334,24 @@ func RestoreWhen(tapes, takes string) string {
 	}
 	return "It goes into the queue. When it's its turn you get a notification to insert " + tapes + "; finding and reading the files takes " + takes + "."
 }
+
+// RestoreOwnSnapshot is the choice of a new folder for a snapshot, in the folder for restored files.
+func RestoreOwnSnapshot(folder string) string { return "A folder for this snapshot in " + folder }
+func RestoreExact(files, size, at string) string {
+	return files + ", " + size + " from the snapshot of " + at + "."
+}
+func RestoreLeftOut(n string, one bool) string {
+	if one {
+		return "1 file is not in the snapshot: it could not be read, or was changed, when that was taken. It does not come back."
+	}
+	return n + " files are not in the snapshot: they could not be read, or were changed, when that was taken. They do not come back."
+}
+func RestoreLeftOutFirst(n string) string { return "The first " + n }
+func RestoreOnNoTape(n string, one bool) string {
+	if one {
+		return "1 file of the snapshot does not come back, because no tape that can be read has it any more."
+	}
+	return n + " files of the snapshot do not come back, because no tape that can be read has them any more."
+}
+
 func RestoreAsOf(date string) string { return "As it was on " + date }

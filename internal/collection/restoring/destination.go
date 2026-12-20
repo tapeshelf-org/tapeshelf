@@ -1,6 +1,7 @@
 package restoring
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"maps"
@@ -184,14 +185,20 @@ func (w *work) begin(ctx context.Context) error {
 	if w.c.Started {
 		return nil
 	}
-	folder := w.r.To
-	if folder == "" {
-		folder = Own(w.StorageDir, time.Now())
+	own := Own(w.StorageDir, time.Now())
+	var snapshot collection.SnapshotOf
+	if w.r.AsOf != nil {
+		var err error
+		if snapshot, err = w.Collections.SnapshotAt(ctx, w.r.Selection(), *w.r.AsOf); err != nil {
+			return err
+		}
+		own = OwnOf(w.StorageDir, snapshot)
 	}
-	to, at, err := w.destination(ctx, folder)
+	to, at, err := w.destination(ctx, cmp.Or(w.r.To, own))
 	if err != nil {
 		return err
 	}
+	w.c.Snapshot, w.c.TakenAt = snapshot.ID, snapshot.TakenAt
 	w.c.Started, w.c.To = true, to
 	if to != "" {
 		w.c.Mount, w.c.Identity = at.Path, at.Identity

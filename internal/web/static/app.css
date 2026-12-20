@@ -2474,7 +2474,7 @@ input.tapes-count {
 @media (pointer: coarse), (width < 780px) {
 	.restore-open { padding-block: var(--space-14); }
 }
-.restore-what code, .restore-also code, .files-name code { unicode-bidi: isolate; }
+.restore-what code, .restore-also code, .restore-left-out code, .files-name code { unicode-bidi: isolate; }
 /* The field for another folder belongs to its choice. */
 .restore-to:not(:has([value="other"]:checked)) .restore-other { display: none; }
 /* The answer to the button is newer than what the plan says. */
@@ -2488,6 +2488,12 @@ input.tapes-count {
 	overflow-y: auto;
 	list-style: none;
 }
+.restore-left-out ul {
+	max-height: 320px;
+	overflow-y: auto;
+}
+.restore-left-out summary { cursor: pointer; }
+.restore-left-out code { overflow-wrap: anywhere; }
 .restore-also code {
 	font-size: var(--text-12);
 	overflow-wrap: anywhere;

@@ -354,7 +354,7 @@ func (h *RestoreHandler) Plan(w http.ResponseWriter, r *http.Request) {
 		h.render.FailLoad(w, r, ask.planID(), err)
 		return
 	}
-	h.render.OK(w, r, RestorePlan(newPlan(d)))
+	h.render.OK(w, r, RestorePlan(newPlan(d, time.Now())))
 }
 
 type planData struct {
@@ -392,10 +392,11 @@ func (h *RestoreHandler) plan(ctx context.Context, ask request) (d planData, err
 	return d, err
 }
 
-// refusal is the message of a fault. The folder takes the place of the name of its field.
+// refusal is the message of a fault. The folder or "The date" takes the place of the name of
+// its field.
 func refusal(f *fault.Error, folder string) string {
-	if f.Details["field"] == "as_of" {
-		return copy.RestoreNotAsOf
+	if reason, ok := strings.CutPrefix(f.Message, "as_of "); ok && f.Details["field"] == "as_of" {
+		return copy.RestoreDate + " " + reason
 	}
 	if reason, ok := strings.CutPrefix(f.Message, "to "); ok && f.Details["field"] == "to" {
 		return format.Path(folder) + " " + reason

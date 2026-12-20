@@ -1,6 +1,7 @@
 package store
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -15,9 +16,11 @@ func TestSnapshotQueryPlans(t *testing.T) {
 	for name, text := range queries {
 		for _, step := range plan(t, s, text) {
 			// There is no index for the folders of a collection, because only these queries would use
-			// it, a few times for each snapshot. The other tables have one row for each snapshot,
-			// collection or tape.
-			if strings.Contains(step, "SCAN") && step != "SCAN d" && !strings.HasPrefix(step, "SCAN snapshots") && step != "SCAN snapshot_skips" && step != "SCAN tapes" {
+			// it, a few times for each snapshot. Some of the others have one row for each snapshot,
+			// collection or tape. The rest are no tables: the folders found so far, their first
+			// one, and the few tapes that have one file.
+			known := []string{"SCAN d", "SCAN snapshot_skips", "SCAN tapes", "SCAN tree", "SCAN CONSTANT ROW", "SCAN has"}
+			if strings.Contains(step, "SCAN") && !strings.HasPrefix(step, "SCAN snapshots") && !slices.Contains(known, step) {
 				t.Errorf("%s: %s", name, step)
 			}
 			// All files of the tape again for each file of the snapshot. With 300,000 files, that
