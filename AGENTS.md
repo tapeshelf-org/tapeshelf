@@ -674,6 +674,7 @@ The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_
 | `gone_totals` | what one scan found moved or deleted in a collection, as long as it is gone |
 | `write_holds` | a collection whose last write job has ended without its work, or was finished without files that could not be reached, so that no other one is added by itself |
 | `unreadable_files` | a file on a tape, or in a pack there, that the last check could not read. See "Check tapes" |
+| `tape_readings` | up to where the last check has read a tape, and when it began. See "Check tapes" |
 | `restore_files`, `restore_reads` | what an unfinished job still has to bring back, see "Restore files" |
 | `summaries`, `summary_entries` | what the exporter of a collection has answered last, and one thing that it has said about a file or a folder. Read the entries from the view `current_summaries`. See "Summaries" |
 | `total_changes` | always empty outside a write transaction, see below |
@@ -870,6 +871,8 @@ err = folder.Check(ctx)
 - **`tape_files.readable` is the only thing that says whether a place on a tape counts**, after a check too. `catalog.Tx.Checked` sets it, with the rows in `unreadable_files`, which only say which files these are. Do not ask that table whether something is safe.
 - **`Tx.SetReadable` leaves out what a check could not read**, so a tape that is found again does not become better by that.
 - **There is no time for each file.** `Tape.CheckedAt` holds for the whole tape.
+- **What a damaged tape still has is in `catalog.Reading`**, which `Library.Recovery` returns as `Damage`: everything up to the place in `tape_readings` that was once read back and is not in `unreadable_files`. `SumElsewhere` has this rule in SQL; whoever needs the files themselves uses the same one. It is nil if nobody knows.
+- **A reading is void as soon as something happens to the tape.** `Tx.move` and `Tx.Suspect` call `catalog.Tx.ForgetReading`. Whoever adds another way in which a tape gets worse does that too.
 - **`library.Tx.CheckFailed` and `CheckPassed` are the results for the tape.** The first one is called at the first file that cannot be read, so a cancelled check leaves the tape suspect. The last transaction of the job opens or closes the problem.
 - **`App.ChecksDue` has the tapes to check**, for Overview, the page Jobs and the API.
 - **The drive of the tests fails at anything but a read-only mount.**
@@ -910,7 +913,7 @@ err = folder.Check(ctx)
 - **The disk belongs to others.** The service asks `App.OtherJobWithFiles`, `Scanner.Quiet` and `Folders.Measuring` every two seconds, like the scanner.
 - **A write job waits for the previews of its collection** before it mounts the tape: `waitForPreviews` in `internal/collection/archiving` calls `Service.Hurry` and looks at `Service.Left`. Meanwhile that job does not count as one that needs the disk. It must never wait for what cannot come, nor longer than `previewsTake`.
 - **If previews or details are made in another way, raise `preview.Version`.** Then everything is made again.
-- **What may go is decided in `keep.go` and nowhere else.** A preview goes only if `on_tapes` has it as good, on a tape that counts and that nobody doubts. The archiving job writes that after it has read its zip files back (`Folder.CheckNew`), and the job in `internal/preview/loading` for each zip file that it has read as a whole. Whoever reads or writes previews on a tape in another way calls `Service.OnTape` and `Service.Damaged` too.
+- **What may go is decided in `keep.go` and nowhere else.** A preview goes only if `on_tapes` has it as good, on a tape that counts and that nobody doubts. The archiving job writes that after it has read its zip files back (`Folder.CheckNew`), the job in `internal/preview/loading` for each zip file that it has read as a whole, and the check of a tape for all of them (`Folder.CheckAll`). Whoever reads or writes previews on a tape in another way calls `Service.OnTape` and `Service.Damaged` too.
 - **What only a tape has is not missing.** `Service.missing` leaves it out, so the service does not make it again and no job waits for it. Pages and API get `on_tape` from `Service.Known`.
 - **Nothing is deleted while somebody else needs the disk.** `tidy` asks `mayGoOn` before every page, and goes on later.
 - `GET /api/v1/catalog` has the progress, and `events.PreviewsProgress` says when it changes. Demo mode runs without this service, and `test/e2e` too, unless the scenario has a `maker`: `Options.Previews` is nil.

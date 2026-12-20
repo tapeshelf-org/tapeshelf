@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -93,6 +94,11 @@ func TestUnreadableFiles(t *testing.T) {
 		if w := r.waiting(); w != "a/1 a/3 b/two c/large" {
 			t.Errorf("%s wait", w)
 		}
+		const left = "3 read, 4 wrong, 0 not read: 1 NAS, 2 tapes, 0 only here, 1 nowhere"
+		r.wantLeft(number, left)
+		if _, at := r.left(number); at.Unix() != r.get(id).StartedAt.Unix() {
+			t.Errorf("the tape was read at %v, and the check began at %v", at, r.get(id).StartedAt)
+		}
 
 		// The same again is the same problem.
 		first, _ := r.problem(number)
@@ -105,6 +111,7 @@ func TestUnreadableFiles(t *testing.T) {
 		r.must(tp.ClearFaults())
 		r.check(tp, number)
 		r.wantPassed(number)
+		r.wantLeft(number, "")
 		if w := r.waiting(); w != "c/large" {
 			t.Errorf("%s wait after the check", w)
 		}
@@ -123,6 +130,7 @@ func TestFilesNearAnUnreadablePlace(t *testing.T) {
 		r.drive.set(func() { r.drive.spots = map[string]int64{"a/pack-1.tar": at["a/1"] + 1000} })
 		r.check(tp, number)
 		r.wantFailed(number, problem.CheckFacts{Files: 3, Unreadable: 1, OnNAS: 1}, "a/1:nas")
+		r.wantLeft(number, "2 read, 1 wrong, 0 not read: 1 NAS, 0 tapes, 0 only here, 0 nowhere")
 		r.drive.set(func() {
 			if r.drive.wrong != 0 {
 				t.Errorf("the history of the drive gets %d files, but the drive notices them by itself", r.drive.wrong)
@@ -243,12 +251,39 @@ func TestTheCheckGoesOn(t *testing.T) {
 				interrupt(r, id, tp)
 				r.until(id, job.Done)
 				r.wantFailed(number, problem.CheckFacts{Files: 4, Unreadable: 1, OnNAS: 1}, "b/one:nas")
+				r.wantLeft(number, "3 read, 1 wrong, 0 not read: 1 NAS, 0 tapes, 0 only here, 0 nowhere")
 				if j := r.get(id); j.Progress.Done != j.Progress.Total {
 					t.Errorf("the progress is %+v", j.Progress)
 				}
 			})
 		})
 	}
+}
+
+// What was read before a pause counts for nothing if the tape had trouble during the pause.
+func TestTroubleDuringAPause(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		tp, number := r.tape(1, func(h *hand) { h.files("b/one"); h.part("c/large", 0, 3_000_000); h.files("b/two") })
+		r.insert(tp)
+		id := r.queue(number)
+		for r.get(id).Progress.Done.Files == 0 {
+			r.wait(10 * time.Millisecond)
+		}
+		_, err := r.engine.Pause(t.Context(), id)
+		r.must(err)
+		r.until(id, job.Paused)
+		r.must(tp.Corrupt("b/one", 5))
+		r.must(r.library.Change(t.Context(), func(tx *library.Tx) error { return tx.Suspect(number) }))
+		_, err = r.engine.Resume(t.Context(), id)
+		r.must(err)
+		r.until(id, job.Done)
+		r.says(id, "Something went wrong with T001 since the check has begun")
+		r.wantFailed(number, problem.CheckFacts{Files: 3, Unreadable: 1, OnNAS: 1}, "b/one:nas")
+		r.wantLeft(number, "2 read, 1 wrong, 0 not read: 1 NAS, 0 tapes, 0 only here, 0 nowhere")
+		if j := r.get(id); j.Progress.Done != j.Progress.Total {
+			t.Errorf("the progress is %+v", j.Progress)
+		}
+	})
 }
 
 // What was found stays after a cancel: the tape is suspect, but nothing says that it was
@@ -270,6 +305,31 @@ func TestCancel(t *testing.T) {
 		}
 		if one := r.tapeOf(number); !one.Suspect || one.CheckedAt != nil || r.unreadable(number) != "b/one:nas" {
 			t.Errorf("the tape is %+v with %q", one, r.unreadable(number))
+		}
+
+		// What it has read is known, and nothing else.
+		r.gone("c/large", "b/two")
+		_, at := r.left(number)
+		r.wantLeft(number, "0 read, 1 wrong, 2 not read: 1 NAS, 0 tapes, 2 only here, 0 nowhere")
+
+		// A check to the end knows everything, and the next one takes that back only as far as
+		// it comes.
+		r.wait(time.Hour)
+		r.check(tp, number)
+		r.wantLeft(number, "2 read, 1 wrong, 0 not read: 1 NAS, 0 tapes, 0 only here, 0 nowhere")
+		_, whole := r.left(number)
+		r.must(tp.ClearFaults())
+		r.insert(tp)
+		id = r.queue(number)
+		for r.get(id).Progress.Done.Files == 0 {
+			r.wait(10 * time.Millisecond)
+		}
+		_, err = r.engine.Cancel(t.Context(), id)
+		r.must(err)
+		r.until(id, job.Cancelled)
+		r.wantLeft(number, "3 read, 0 wrong, 0 not read: 0 NAS, 0 tapes, 0 only here, 0 nowhere")
+		if _, now := r.left(number); !now.Equal(whole) || !at.Before(whole) {
+			t.Errorf("the tape was read at %v, then at %v and %v", at, whole, now)
 		}
 	})
 }
@@ -344,11 +404,16 @@ func TestATapeThatCannotBeMounted(t *testing.T) {
 			t.Errorf("there is the problem %+v", p)
 		}
 		r.drive.set(func() { r.drive.mountError = tape.ErrMedia })
+		r.zips.fail = errors.New("no room") // which is no reason to end the job
 		_, err := r.engine.Resume(t.Context(), id)
 		r.must(err)
 		r.until(id, job.Done)
 		r.wantFailed(number, problem.CheckFacts{Files: 9, Unreadable: 9, OnNAS: 9, Description: true},
 			"b/empty:nas b/one:nas a/1:nas a/2:nas a/3:nas b/two:nas c/large:nas c/large:nas b/three:nas")
+		r.wantLeft(number, "0 read, 9 wrong, 0 not read: 9 NAS, 0 tapes, 0 only here, 0 nowhere")
+		if !slices.Equal(r.zips.told, []string{"0:no"}) {
+			t.Errorf("about the previews, the job says %q", r.zips.told)
+		}
 
 		r.drive.set(func() { r.drive.mountError = nil })
 		r.check(tp, number)
@@ -364,7 +429,10 @@ func TestADamagedTape(t *testing.T) {
 			_, err := r.library.Mark(t.Context(), number, is)
 			r.must(err)
 		}
+		// What has damaged it came after this check.
+		r.check(tp, number)
 		mark(library.Damaged)
+		r.wantLeft(number, "")
 		if r.waiting() == "" {
 			t.Error("a damaged tape counts")
 		}
@@ -373,6 +441,7 @@ func TestADamagedTape(t *testing.T) {
 		if one := r.tapeOf(number); one.Condition != library.Damaged || r.unreadable(number) != "b/one:nas" {
 			t.Errorf("the tape is %+v", one)
 		}
+		r.wantLeft(number, "8 read, 1 wrong, 0 not read: 1 NAS, 0 tapes, 0 only here, 0 nowhere")
 		r.must(tp.ClearFaults())
 		r.check(tp, number)
 		r.wantPassed(number)
@@ -391,6 +460,13 @@ func TestADamagedTape(t *testing.T) {
 		if w := r.waiting(); w != "b/one" {
 			t.Errorf("%q waits after the tape was found", w)
 		}
+
+		// A failed check is how people find out that a tape is damaged. They need not read it
+		// again.
+		const left = "8 read, 1 wrong, 0 not read: 1 NAS, 0 tapes, 0 only here, 0 nowhere"
+		r.wantLeft(number, left)
+		mark(library.Damaged)
+		r.wantLeft(number, left)
 	})
 }
 

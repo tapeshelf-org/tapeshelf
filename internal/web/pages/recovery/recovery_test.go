@@ -236,6 +236,30 @@ func replaced(p *app.RecoveryPlan) {
 	p.Successor, p.Can = "T012", slices.DeleteFunc(p.Can, func(c library.Condition) bool { return c == library.OK })
 }
 
+// reads says what a check has found on a tape. The files that nobody else has are the last ones.
+func reads(percent int, readable, unreadable int64) func(*app.RecoveryPlan) {
+	return func(p *app.RecoveryPlan) {
+		p.Tape.Suspect = true
+		d := &library.Damage{Others: p.Others}
+		d.At, d.Percent = golden.Now.AddDate(0, 0, -3), percent
+		d.Readable.Files, d.Unreadable.Files, d.NotRead.Files = readable, unreadable, p.Files.Files-readable-unreadable
+		if d.OnTapes = p.OnTapes; readable == p.Files.Files {
+			d.Others, d.OnTapes = nil, catalog.Amount{}
+		}
+		d.OnNAS.Files = unreadable + d.NotRead.Files - d.OnTapes.Files
+		if d.NotRead.Files > 0 {
+			d.OnlyHere = p.Nowhere
+			d.OnNAS.Files -= p.Nowhere.Files
+		} else if unreadable > 0 {
+			d.Nowhere = p.Nowhere
+			d.OnNAS.Files -= p.Nowhere.Files
+		}
+		p.Damage, p.CleanedAt = d, nil
+	}
+}
+
+func suspect(p *app.RecoveryPlan) { p.Tape.Suspect, p.Damage = true, nil }
+
 func nobodyKnows(p *app.RecoveryPlan) { p.Damage = nil; p.Tape.Condition = library.Damaged }
 
 func TestLost(t *testing.T) {
@@ -338,6 +362,12 @@ func TestRebuild(t *testing.T) {
 		{"nothing left", of(t, fixture.Everyday, "T005", is(library.Lost), onlyThere), "Nothing is left to rebuild it from", "", 0, 0},
 		{"only what it reads", of(t, fixture.Everyday, "T005", is(library.Damaged), onlyThere), "", "1 T005, the parts that still read", 0, 1},
 		{"fine", of(t, fixture.Everyday, "T006"), "T006 is fine", "", 0, 0},
+		{"failed and nowhere else", of(t, fixture.Everyday, "T005", is(library.Damaged), reads(80, 20_000, 4_310)), "", "1 T005, the parts that still read|2 Your NAS| Gone", 24_310, 1},
+		{"read to the middle", of(t, fixture.Everyday, "T005", is(library.Damaged), reads(10, 9_000, 1_000)), "", "1 T005, the parts that still read|2 Your NAS| Not read yet", 24_310, 1},
+		{"read without an error", of(t, fixture.Everyday, "T001", is(library.Damaged), reads(100, 5_000, 0), needsJob), "", "1 T001, the parts that still read|2 Your NAS|3 T101, copy 2 at Family house", 12_903, 2},
+		{"only the description", of(t, fixture.Everyday, "T001", reads(100, 12_903, 0)), "", "1 T001, the parts that still read", 12_903, 1},
+		{"dead", of(t, fixture.Everyday, "T005", reads(0, 0, 24_310)), "", "1 Your NAS| Gone", 24_310, 1},
+		{"suspect", of(t, fixture.Everyday, "T005", suspect), "T005 has to be checked first", "", 0, 0},
 		{"replaced", of(t, fixture.Everyday, "T001", is(library.Replaced), replaced), "T012 is in its place", "", 0, 0},
 		{"retired", of(t, fixture.Everyday, "T001", is(library.Retired)), "There is nothing to rebuild", "", 0, 0},
 		{"under way", of(t, fixture.Everyday, "T005", is(library.Lost), rebuilds), "Job #62 rebuilds this volume", "", 0, 0},
@@ -357,6 +387,18 @@ func TestRebuild(t *testing.T) {
 		}
 		if got := strings.Join(sources, "|"); stop != tt.stop || got != tt.sources || sum(t, vm.Sources) != tt.total || len(vm.Actions) != tt.actions {
 			t.Errorf("%s: %q, %q with %d files, %d buttons", tt.name, stop, got, sum(t, vm.Sources), len(vm.Actions))
+		}
+		// A check is offered as long as it can find out something.
+		var offers []ui.Action
+		for _, n := range []*NoticeVM{vm.Now, vm.Stop} {
+			if n != nil {
+				offers = append(offers, n.Actions...)
+			}
+		}
+		p := tt.d.plan
+		unknown := p.Tape.Condition == library.Damaged || p.Tape.Suspect
+		if want := hasTape(tt.d) && unknown && p.Files.Files > 0 && p.Job == 0 && (p.Damage == nil || p.Damage.NotRead.Files > 0); (len(offers) == 1) != want || want && offers[0].URL != routes.TapeCheck(p.Tape.ID) {
+			t.Errorf("%s: the page offers %+v", tt.name, offers)
 		}
 		// As long as somebody has the old tape, the page says to keep it.
 		if hasTape(tt.d) && vm.Stop == nil && !strings.Contains(vm.New.OldNote, "keep it until") {

@@ -97,6 +97,13 @@ func (t *Tx) move(a action, row *gen.Tape) error {
 	if a.to == Destroyed || a.to == Retired || a.to == Replaced {
 		row.Replaces = nil // it will never take the place of another one
 	}
+	// Whatever has damaged the tape may have come after its last reading. Only a check that has
+	// failed is how somebody has found out, so it still says what can be read.
+	if a.to == Damaged && (before != OK || row.SuspectAt == nil) {
+		if err := catalog.In(t.ctx, t.q).ForgetReading(row.ID); err != nil {
+			return err
+		}
+	}
 	row.Condition = string(a.to)
 	if err := t.save(row); err != nil {
 		return err
@@ -266,12 +273,19 @@ func (t *Tx) Fill(id string) error {
 	return t.save(row)
 }
 
-// Suspect records that a tape must be checked as a whole before anybody relies on it. See
-// Tape.Suspect.
+// Suspect records that a tape must be checked as a whole before anybody relies on it, because
+// something is wrong that came after its last check. See Tape.Suspect.
 func (t *Tx) Suspect(id string) error {
 	row, err := t.counting(id)
-	if err != nil || row.SuspectAt != nil {
+	if err != nil {
 		return err
+	}
+	return errors.Join(catalog.In(t.ctx, t.q).ForgetReading(row.ID), t.suspect(row))
+}
+
+func (t *Tx) suspect(row *gen.Tape) error {
+	if row.SuspectAt != nil {
+		return nil
 	}
 	row.SuspectAt = new(t.now.Unix())
 	return t.save(row)
@@ -309,13 +323,13 @@ func (t *Tx) CheckPassed(id string) (counts bool, err error) {
 
 // CheckFailed records that a check has found something on a tape that cannot be read. Nothing
 // more is written to it, and it is suspect. What the check could not read must be stored in
-// the same transaction; see catalog.Tx.Checked. A tape that does not count stays as it is.
+// the same transaction; see catalog.Tx.Checked and ReadUpTo. A tape that does not count stays as it is.
 func (t *Tx) CheckFailed(id string) error {
 	row, err := t.tape(id)
 	if err != nil || Condition(row.Condition) != OK {
 		return err
 	}
-	return errors.Join(t.Fill(id), t.Suspect(id))
+	return errors.Join(t.Fill(id), t.suspect(row))
 }
 
 func (t *Tx) state(row *gen.Tape) State {

@@ -71,6 +71,29 @@ func TestReadPreviews(t *testing.T) {
 		if got, err := f.CheckNew(t.Context(), time.Time{}); !errors.Is(err, ErrDamaged) || got != nil {
 			t.Errorf("a damaged file is read as %v, %v", got, err)
 		}
+
+		// The whole check also says what is left when something is wrong.
+		for name, test := range map[string]struct {
+			damage []string
+			right  map[int64][]catalog.SHA256
+			wrong  []int64
+		}{
+			"everything is right": {nil, want, nil},
+			"another file":        {[]string{"README.txt"}, want, nil},
+			"a zip file":          {[]string{"previews-2.zip"}, map[int64][]catalog.SHA256{1: first}, []int64{2}},
+			"all zip files":       {[]string{"previews.zip", "previews-2.zip"}, nil, []int64{1, 2}},
+			"the list of them":    {[]string{"previews.zip", previewsFile}, nil, []int64{1}},
+		} {
+			a.ok(w.tape.ClearFaults())
+			for _, file := range test.damage {
+				a.ok(w.tape.Corrupt(folder+file, 10))
+			}
+			got, err := f.CheckAll(t.Context())
+			if errors.Is(err, ErrDamaged) != (test.damage != nil) || !slices.Equal(got.Wrong, test.wrong) {
+				t.Errorf("%s: %v are wrong, %v", name, got.Wrong, err)
+			}
+			a.same(name, got.Right, test.right)
+		}
 	})
 }
 

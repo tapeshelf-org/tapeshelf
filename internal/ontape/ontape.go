@@ -313,7 +313,44 @@ func (s *source) Read(p []byte) (int, error) {
 // Check reads the whole folder and compares it with the hashes. To count as a proof, the
 // volume must have been unmounted after Write, as for pipeline.Verify.
 func (f *Folder) Check(ctx context.Context) error {
-	return f.check(ctx, f.Files)
+	_, err := f.check(ctx, f.Files)
+	return err
+}
+
+// ZipsRead says what Check has found about the zip files with previews, by their numbers.
+type ZipsRead struct {
+	// Right are those that are what was written, with the photos whose previews they have. It
+	// is nil if the list of these cannot be read.
+	Right map[int64][]catalog.SHA256
+	Wrong []int64
+}
+
+// CheckAll is Check for a tape that can be damaged: it also says what is left of the previews.
+// That is right if the error is nil or concerns only files; see tape.IsFinal.
+func (f *Folder) CheckAll(ctx context.Context) (ZipsRead, error) {
+	wrong, err := f.check(ctx, f.Files)
+	if final(ctx, err) {
+		return ZipsRead{}, err
+	}
+	read := ZipsRead{Right: map[int64][]catalog.SHA256{}}
+	for _, zip := range f.PreviewZips() {
+		if slices.Contains(wrong, zip.Name) {
+			read.Wrong = append(read.Wrong, zip.Number)
+		} else {
+			read.Right[zip.Number] = nil
+		}
+	}
+	if len(read.Right) == 0 {
+		return read, err
+	}
+	listErr := f.contents(ctx, read.Right)
+	if final(ctx, listErr) {
+		return ZipsRead{}, listErr
+	}
+	if listErr != nil {
+		read.Right = nil
+	}
+	return read, errors.Join(err, listErr)
 }
 
 // CheckNew is Check for what was written from a moment on. The previews from before, which can
@@ -328,7 +365,7 @@ func (f *Folder) CheckNew(ctx context.Context, from time.Time) (map[int64][]cata
 		there, err := f.volume.Stat(folder + f.names[file.Name])
 		return err == nil && there.ModTime.Before(from)
 	})
-	if err := f.check(ctx, files); err != nil {
+	if _, err := f.check(ctx, files); err != nil {
 		return nil, err
 	}
 	read := map[int64][]catalog.SHA256{}
@@ -340,21 +377,28 @@ func (f *Folder) CheckNew(ctx context.Context, from time.Time) (map[int64][]cata
 	if len(read) == 0 {
 		return nil, nil
 	}
-	return read, f.ListPreviews(ctx, func(content catalog.SHA256, zip int64) {
-		if all, ok := read[zip]; ok {
-			read[zip] = append(all, content)
+	return read, f.contents(ctx, read)
+}
+
+// contents adds the photos to the zip files that are in zips.
+func (f *Folder) contents(ctx context.Context, zips map[int64][]catalog.SHA256) error {
+	return f.ListPreviews(ctx, func(content catalog.SHA256, zip int64) {
+		if all, ok := zips[zip]; ok {
+			zips[zip] = append(all, content)
 		}
 	})
 }
 
-func (f *Folder) check(ctx context.Context, files []File) error {
-	var all error
+// check returns the names of the files that are not what was written, and why.
+func (f *Folder) check(ctx context.Context, files []File) (wrong []string, all error) {
 	for _, file := range files {
 		err := f.file(ctx, file.Name, func(io.Reader) error { return nil })
 		if final(ctx, err) {
-			return err
+			return nil, err
 		}
-		all = errors.Join(all, err)
+		if err != nil {
+			wrong, all = append(wrong, file.Name), errors.Join(all, err)
+		}
 	}
-	return all
+	return wrong, all
 }

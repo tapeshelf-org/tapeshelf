@@ -29,3 +29,28 @@ FROM unreadable_files u JOIN tape_files t ON t.id = u.tape_file
 LEFT JOIN pack_members m ON m.pack_id = t.pack_id AND m.offset = u.offset
 WHERE u.tape_id = @tape AND u.tape_file >= @file AND (u.tape_file, u.offset) > (@file, @offset)
 ORDER BY u.tape_file, u.offset LIMIT @count;
+
+-- Up to where a check has read a tape. An older one that has come further stays, because what
+-- is behind was read then.
+-- name: SetTapeReading :exec
+INSERT INTO tape_readings (tape_id, began_at, partition, start_block, tape_file) VALUES (?, ?, ?, ?, ?)
+ON CONFLICT (tape_id) DO UPDATE SET began_at = excluded.began_at, partition = excluded.partition, start_block = excluded.start_block, tape_file = excluded.tape_file
+WHERE (excluded.partition, excluded.start_block, excluded.tape_file) >= (tape_readings.partition, tape_readings.start_block, tape_readings.tape_file);
+
+-- name: GetTapeReading :one
+SELECT * FROM tape_readings WHERE tape_id = ?;
+
+-- name: DeleteTapeReading :exec
+DELETE FROM tape_readings WHERE tape_id = ?;
+
+-- How much of a tape is in front of the first file that the last reading could not read, or
+-- nothing at all if there is none.
+-- name: SumBeforeUnreadable :one
+WITH first AS (
+    SELECT t.partition, t.start_block, t.id, u.offset
+    FROM tape_readings r CROSS JOIN unreadable_files u ON u.tape_id = r.tape_id CROSS JOIN tape_files t ON t.id = u.tape_file
+    WHERE r.tape_id = @tape AND (t.partition, t.start_block, t.id) <= (r.partition, r.start_block, r.tape_file) ORDER BY t.partition, t.start_block, t.id, u.offset LIMIT 1
+)
+SELECT CAST(coalesce(sum(t.size), 0) AS INTEGER) AS bytes,
+    CAST(coalesce(sum(CASE WHEN t.id = f.id THEN f.offset WHEN (t.partition, t.start_block, t.id) < (f.partition, f.start_block, f.id) THEN t.size ELSE 0 END), 0) AS INTEGER) AS front
+FROM first f CROSS JOIN tape_files t WHERE t.tape_id = @tape;

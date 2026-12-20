@@ -9,6 +9,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pack"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
@@ -339,6 +340,7 @@ func (w *work) nothing(ctx context.Context) error {
 			return ctx.Err()
 		}
 	}
+	w.previews(ctx, ontape.ZipsRead{Wrong: []int64{0}})
 	w.c.Read, w.c.Description = true, true
 	return w.save()
 }

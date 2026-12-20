@@ -62,12 +62,15 @@ func (q *Queries) ListNowhereElse(ctx context.Context, tape int64) ([]ListNowher
 
 const sumElsewhere = `-- name: SumElsewhere :many
 
-SELECT found, only_in, count(*) AS files, CAST(sum(length) AS INTEGER) AS bytes
+SELECT found, only_in, here, count(*) AS files, CAST(sum(length) AS INTEGER) AS bytes
 FROM (
-    SELECT found, length,
+    SELECT found, length, here,
         CASE found WHEN 0 THEN (SELECT f.dir_id FROM files f WHERE f.id = e.file_id) ELSE 0 END AS only_in
     FROM (
         SELECT m.file_id, c.size AS length,
+            CASE WHEN t.verified_at IS NULL OR r.tape_id IS NULL OR (t.partition, t.start_block, t.id) > (r.partition, r.start_block, r.tape_file) THEN 2
+                WHEN EXISTS (SELECT 1 FROM unreadable_files x WHERE x.tape_file = t.id AND x.offset = m.offset) THEN 1
+                ELSE 0 END AS here,
             CASE WHEN EXISTS (SELECT 1 FROM files f WHERE f.content_id = m.content_id AND f.nas = 0) THEN -1
             ELSE CAST(coalesce(
                 (SELECT min(u.tape_id) FROM tape_files u WHERE u.pack_id = m.pack_id AND u.tape_id <> t.tape_id AND u.readable = 1),
@@ -77,9 +80,13 @@ FROM (
                  WHERE u.content_id = m.content_id AND u.tape_id <> t.tape_id AND u.readable = 1 AND u.part_offset = 0 AND u.size = c.size),
                 0) AS INTEGER) END AS found
         FROM tape_files t JOIN pack_members m ON m.pack_id = t.pack_id JOIN contents c ON c.id = m.content_id
+        LEFT JOIN tape_readings r ON r.tape_id = t.tape_id
         WHERE t.tape_id = ?1
         UNION ALL
         SELECT t.file_id, t.size,
+            CASE WHEN t.verified_at IS NULL OR r.tape_id IS NULL OR (t.partition, t.start_block, t.id) > (r.partition, r.start_block, r.tape_file) THEN 2
+                WHEN EXISTS (SELECT 1 FROM unreadable_files x WHERE x.tape_file = t.id AND x.offset = 0) THEN 1
+                ELSE 0 END,
             CASE WHEN EXISTS (SELECT 1 FROM files f WHERE f.content_id = t.content_id AND f.nas = 0) THEN -1
             ELSE CAST(coalesce(
                 (SELECT min(u.tape_id) FROM tape_files u
@@ -88,15 +95,18 @@ FROM (
                 (SELECT min(u.tape_id) FROM pack_members v JOIN tape_files u ON u.pack_id = v.pack_id
                  WHERE v.content_id = t.content_id AND u.tape_id <> t.tape_id AND u.readable = 1),
                 0) AS INTEGER) END
-        FROM tape_files t WHERE t.tape_id = ?1 AND t.content_id IS NOT NULL
+        FROM tape_files t LEFT JOIN tape_readings r ON r.tape_id = t.tape_id
+        WHERE t.tape_id = ?1 AND t.content_id IS NOT NULL
     ) e
 )
-GROUP BY found, only_in
+GROUP BY found, only_in, here
+ORDER BY found, only_in
 `
 
 type SumElsewhereRow struct {
 	Found  int64
 	OnlyIn int64
+	Here   int64
 	Files  int64
 	Bytes  int64
 }
@@ -106,7 +116,9 @@ type SumElsewhereRow struct {
 // (files.nas = 0), and if not, which other tape has a copy that counts. A part of a file
 // that is larger than a tape is a file here. Keep the two alike.
 // The files together: found is -1 for the NAS, the first other tape that has them, or 0.
-// Those that exist nowhere else are apart by the folder of their path.
+// Those that exist nowhere else are apart by the folder of their path. here is what tape_readings
+// says about the file on the tape itself: 0 if it was right, 1 if it cannot be read, and 2 if
+// it is behind the last place or was never read back, also not after it was written.
 func (q *Queries) SumElsewhere(ctx context.Context, tape int64) ([]SumElsewhereRow, error) {
 	rows, err := q.db.QueryContext(ctx, sumElsewhere, tape)
 	if err != nil {
@@ -119,6 +131,7 @@ func (q *Queries) SumElsewhere(ctx context.Context, tape int64) ([]SumElsewhereR
 		if err := rows.Scan(
 			&i.Found,
 			&i.OnlyIn,
+			&i.Here,
 			&i.Files,
 			&i.Bytes,
 		); err != nil {

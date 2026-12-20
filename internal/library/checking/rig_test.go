@@ -149,6 +149,7 @@ type rig struct {
 	shelf *fake.Shelf
 	drive *guard
 	hands int
+	zips  zips
 	*server
 }
 
@@ -203,7 +204,7 @@ func (r *rig) start(st *store.Store) {
 	setuptest.Done(r.t, st, bus)
 	list := &jobtest.Drives{}
 	list.Set(r.drive)
-	kind := New(Config{Log: log, Store: st, Bus: bus, Catalog: s.catalog, Library: s.library, Drives: list, Settings: current.Get})
+	kind := New(Config{Log: log, Store: st, Bus: bus, Catalog: s.catalog, Library: s.library, Drives: list, Settings: current.Get, Previews: &r.zips})
 	kind.tune = func(o *pipeline.Options) { o.Buffer, o.Block = 1_000_000, 10_000 }
 	s.engine = job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: list, Explain: func(err error) *fault.Error {
 		if f, ok := errors.AsType[*fault.Error](err); ok {
@@ -564,6 +565,48 @@ func (r *rig) wantPassed(number string) {
 	if t := r.tapeOf(number); t.Suspect || t.Condition != library.OK || t.CheckedAt == nil || time.Since(*t.CheckedAt) > time.Minute {
 		r.t.Errorf("the tape is %+v", t)
 	}
+}
+
+// left says what the plan for a new tape knows about a tape, such as "2 read, 1 wrong, 1 not
+// read: 1 NAS, 0 tapes, 1 only here, 0 nowhere", or "" if it knows nothing. at is when the check
+// began that has read it.
+func (r *rig) left(number string) (text string, at time.Time) {
+	r.t.Helper()
+	p, err := r.library.Recovery(r.t.Context(), number)
+	r.must(err)
+	if p.Damage == nil {
+		return "", at
+	}
+	l := p.Damage
+	if all := l.Readable.Files + l.Unreadable.Files + l.NotRead.Files; all != p.Files.Files {
+		r.t.Errorf("the plan has %d files, and %d in its parts", p.Files.Files, all)
+	}
+	return fmt.Sprintf("%d read, %d wrong, %d not read: %d NAS, %d tapes, %d only here, %d nowhere", l.Readable.Files, l.Unreadable.Files, l.NotRead.Files,
+		l.OnNAS.Files, l.OnTapes.Files, l.OnlyHere.Files, l.Nowhere.Files), l.At
+}
+
+func (r *rig) wantLeft(number, want string) {
+	r.t.Helper()
+	if got, _ := r.left(number); got != want {
+		r.t.Errorf("of %s is left %q, want %q", number, got, want)
+	}
+}
+
+// zips is what the service for previews was told: "1:2" for a zip file with two that was right,
+// and "1:no" for one that was not. A 0 is for all.
+type zips struct {
+	told []string
+	fail error
+}
+
+func (z *zips) OnTape(_ context.Context, collection, volume string, zip int64, previews []catalog.SHA256) error {
+	z.told = append(z.told, fmt.Sprintf("%s %d:%d", collection, zip, len(previews)))
+	return z.fail
+}
+
+func (z *zips) Damaged(_ context.Context, volume string, zip int64) error {
+	z.told = append(z.told, fmt.Sprintf("%d:no", zip))
+	return z.fail
 }
 
 func (r *rig) tapeOf(number string) library.Tape {

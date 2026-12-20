@@ -67,6 +67,7 @@ var inCopies = map[string]string{
 	"printed_labels": "without them, a recovered instance would want to print the labels of all tapes again",
 
 	"unreadable_files": "a recovered instance must not rely on what a check could not read",
+	"tape_readings":    "without them, it would ask for a damaged tape that was read already",
 
 	"scanned_mounts": "without them, the first scan after a recovery would take the empty folder of a share that is not mounted for its files",
 	"folder_stats":   "they belong to the scans, and are at most 20,000 rows",

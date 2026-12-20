@@ -24,8 +24,24 @@ type RecoveryPlan struct {
 	Others      []OtherTape      `json:"other_tapes"`
 	Folders     []RecoveryFolder `json:"nowhere_folders"`
 	MoreFolders int              `json:"more_folders"`
+	Damage      *TapeDamage      `json:"damage"`
 	Successor   string           `json:"successor"`
 	NextTape    string           `json:"next_tape"`
+}
+
+// TapeDamage says in JSON what a damaged tape still has. Each file on it is in one of the first
+// three amounts, and each one that cannot be read there, or was not read, in one of the others.
+type TapeDamage struct {
+	ReadAt     time.Time      `json:"read_at"`
+	Percent    int            `json:"percent"`
+	Readable   catalog.Amount `json:"readable"`
+	Unreadable catalog.Amount `json:"unreadable"`
+	NotRead    catalog.Amount `json:"not_read"`
+	OnNAS      catalog.Amount `json:"on_nas"`
+	OnTapes    catalog.Amount `json:"on_tapes"`
+	OnlyHere   catalog.Amount `json:"only_here"`
+	Nowhere    catalog.Amount `json:"nowhere"`
+	Others     []OtherTape    `json:"other_tapes"`
 }
 
 // OtherTape is a tape that has files which the NAS does not have, in JSON.
@@ -48,15 +64,23 @@ func toRecoveryPlan(p app.RecoveryPlan) RecoveryPlan {
 	shown := p.Folders[:min(len(p.Folders), maxRecoveryFolders)]
 	result := RecoveryPlan{
 		Tape: toTape(p.Tape), InDrive: p.InDrive, ScannedAt: utc(p.ScannedAt), Files: p.Files, OnNAS: p.OnNAS, OnTapes: p.OnTapes, Nowhere: p.Nowhere,
-		Others:  each(p.Others, func(o library.OtherTape) OtherTape { return OtherTape{o.Tape.ID, o.Tape.Place, o.Amount} }),
+		Others:  each(p.Others, toOtherTape),
 		Folders: each(shown, func(f catalog.ElsewhereFolder) RecoveryFolder { return RecoveryFolder(f) }), MoreFolders: len(p.Folders) - len(shown),
 		Successor: p.Successor, NextTape: p.Next,
 	}
 	if p.Job != 0 {
 		result.Job = &p.Job
 	}
+	if d := p.Damage; d != nil {
+		result.Damage = &TapeDamage{
+			ReadAt: d.At.UTC(), Percent: d.Percent, Readable: d.Readable, Unreadable: d.Unreadable, NotRead: d.NotRead,
+			OnNAS: d.OnNAS, OnTapes: d.OnTapes, OnlyHere: d.OnlyHere, Nowhere: d.Nowhere, Others: each(d.Others, toOtherTape),
+		}
+	}
 	return result
 }
+
+func toOtherTape(o library.OtherTape) OtherTape { return OtherTape{o.Tape.ID, o.Tape.Place, o.Amount} }
 
 func (a *API) recoveryPlan(r *http.Request) (*response, error) {
 	p, err := a.app.RecoveryPlan(r.Context(), r.PathValue("id"))

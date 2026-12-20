@@ -33,6 +33,16 @@ type Recovery struct {
 	// Folders are those of the files in Nowhere, the one with the most files first. Their
 	// paths are below the storage folder.
 	Folders []catalog.ElsewhereFolder
+	// Damage is what a tape that is damaged or suspect still has, as a check has found. It is nil
+	// for every other tape, and if no check has read it since something happened to it: then
+	// nobody knows what still reads.
+	Damage *Damage
+}
+
+// Damage is a catalog.Reading with the tapes of its files.
+type Damage struct {
+	catalog.Reading
+	Others []OtherTape // those that have the files in OnTapes
 }
 
 // OtherTape is a tape that has files which the NAS does not have.
@@ -121,12 +131,21 @@ func (t *Tx) Recovery(id string) (r Recovery, err error) {
 		return r, err
 	}
 	r.Files, r.OnNAS, r.OnTapes, r.Nowhere, r.Folders = e.Files, e.OnNAS, e.OnTapes, e.Nowhere, e.Folders
-	for _, o := range e.Tapes {
-		if other := t.row(&o.Tape); other != nil {
-			r.Others = append(r.Others, OtherTape{t.view(other), o.Amount})
-		}
+	r.Others = t.others(e.Tapes)
+	is := Condition(row.Condition)
+	if e.Reading != nil && (is == Damaged || is == OK && row.SuspectAt != nil) {
+		r.Damage = &Damage{*e.Reading, t.others(e.Reading.Tapes)}
 	}
 	return r, nil
+}
+
+func (t *Tx) others(on []catalog.FolderOnTape) (all []OtherTape) {
+	for _, o := range on {
+		if other := t.row(&o.Tape); other != nil {
+			all = append(all, OtherTape{t.view(other), o.Amount})
+		}
+	}
+	return all
 }
 
 // successor returns the tape that has taken the place of another one or is going to, or

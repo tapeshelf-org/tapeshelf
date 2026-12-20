@@ -81,6 +81,7 @@ func (a *App) RecoveryPlan(ctx context.Context, id string) (app.RecoveryPlan, er
 		for _, one := range problems.All {
 			if one.Kind == app.ProblemTapeCheck && one.Tape == id {
 				p.Damage = h.damage(p, one)
+				p.CleanedAt, p.OthersRead = new(at(2026, time.December, 15, 19, 0)), true
 			}
 		}
 	}
@@ -89,12 +90,13 @@ func (a *App) RecoveryPlan(ctx context.Context, id string) (app.RecoveryPlan, er
 
 // damage is the example of a tape that failed its check. All files that the NAS does not
 // have are among those that cannot be read.
-func (h *household) damage(p app.RecoveryPlan, problem app.Problem) *app.TapeDamage {
+func (h *household) damage(p app.RecoveryPlan, problem app.Problem) *library.Damage {
 	files := problem.Check.Unreadable
-	d := &app.TapeDamage{
-		At: problem.OpenedAt, Percent: 71, CleanedAt: new(at(2026, time.December, 15, 19, 0)), OthersRead: true,
-		Unreadable: catalog.Amount{Files: files, Bytes: p.Files.Bytes / p.Files.Files * files}, OnTapes: p.OnTapes, Nowhere: p.Nowhere,
-	}
+	d := &library.Damage{Others: p.Others}
+	d.At, d.Percent = problem.OpenedAt, 71
+	d.Unreadable = catalog.Amount{Files: files, Bytes: p.Files.Bytes / p.Files.Files * files}
+	d.Readable = catalog.Amount{Files: p.Files.Files - files, Bytes: p.Files.Bytes - d.Unreadable.Bytes}
+	d.OnTapes, d.Nowhere = p.OnTapes, p.Nowhere
 	d.OnNAS = catalog.Amount{
 		Files: files - d.OnTapes.Files - d.Nowhere.Files, Bytes: d.Unreadable.Bytes - d.OnTapes.Bytes - d.Nowhere.Bytes,
 	}

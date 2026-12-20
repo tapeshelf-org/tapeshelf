@@ -45,7 +45,9 @@ func TestRecoveryPlans(t *testing.T) {
 				sum := d.OnNAS
 				sum.Add(d.OnTapes)
 				sum.Add(d.Nowhere)
-				if sum != d.Unreadable || d.OnNAS.Files < 0 {
+				all := d.Readable
+				all.Add(d.Unreadable)
+				if sum != d.Unreadable || all != p.Files || d.OnNAS.Files < 0 {
 					t.Errorf("%s: %+v of %s cannot be read, but %+v", s, d.Unreadable, one.ID, sum)
 				}
 			}

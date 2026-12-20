@@ -23,6 +23,15 @@ func (q *Queries) AddUnreadableFile(ctx context.Context, arg AddUnreadableFilePa
 	return err
 }
 
+const deleteTapeReading = `-- name: DeleteTapeReading :exec
+DELETE FROM tape_readings WHERE tape_id = ?
+`
+
+func (q *Queries) DeleteTapeReading(ctx context.Context, tapeID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteTapeReading, tapeID)
+	return err
+}
+
 const deleteUnreadableFiles = `-- name: DeleteUnreadableFiles :execrows
 DELETE FROM unreadable_files WHERE tape_file = ?
 `
@@ -33,6 +42,23 @@ func (q *Queries) DeleteUnreadableFiles(ctx context.Context, tapeFile int64) (in
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const getTapeReading = `-- name: GetTapeReading :one
+SELECT tape_id, began_at, "partition", start_block, tape_file FROM tape_readings WHERE tape_id = ?
+`
+
+func (q *Queries) GetTapeReading(ctx context.Context, tapeID int64) (TapeReading, error) {
+	row := q.db.QueryRowContext(ctx, getTapeReading, tapeID)
+	var i TapeReading
+	err := row.Scan(
+		&i.TapeID,
+		&i.BeganAt,
+		&i.Partition,
+		&i.StartBlock,
+		&i.TapeFile,
+	)
+	return i, err
 }
 
 const listToCheck = `-- name: ListToCheck :many
@@ -179,6 +205,58 @@ func (q *Queries) ListUnreadableFiles(ctx context.Context, arg ListUnreadableFil
 		return nil, err
 	}
 	return items, nil
+}
+
+const setTapeReading = `-- name: SetTapeReading :exec
+INSERT INTO tape_readings (tape_id, began_at, partition, start_block, tape_file) VALUES (?, ?, ?, ?, ?)
+ON CONFLICT (tape_id) DO UPDATE SET began_at = excluded.began_at, partition = excluded.partition, start_block = excluded.start_block, tape_file = excluded.tape_file
+WHERE (excluded.partition, excluded.start_block, excluded.tape_file) >= (tape_readings.partition, tape_readings.start_block, tape_readings.tape_file)
+`
+
+type SetTapeReadingParams struct {
+	TapeID     int64
+	BeganAt    int64
+	Partition  string
+	StartBlock int64
+	TapeFile   int64
+}
+
+// Up to where a check has read a tape. An older one that has come further stays, because what
+// is behind was read then.
+func (q *Queries) SetTapeReading(ctx context.Context, arg SetTapeReadingParams) error {
+	_, err := q.db.ExecContext(ctx, setTapeReading,
+		arg.TapeID,
+		arg.BeganAt,
+		arg.Partition,
+		arg.StartBlock,
+		arg.TapeFile,
+	)
+	return err
+}
+
+const sumBeforeUnreadable = `-- name: SumBeforeUnreadable :one
+WITH first AS (
+    SELECT t.partition, t.start_block, t.id, u.offset
+    FROM tape_readings r CROSS JOIN unreadable_files u ON u.tape_id = r.tape_id CROSS JOIN tape_files t ON t.id = u.tape_file
+    WHERE r.tape_id = ?1 AND (t.partition, t.start_block, t.id) <= (r.partition, r.start_block, r.tape_file) ORDER BY t.partition, t.start_block, t.id, u.offset LIMIT 1
+)
+SELECT CAST(coalesce(sum(t.size), 0) AS INTEGER) AS bytes,
+    CAST(coalesce(sum(CASE WHEN t.id = f.id THEN f.offset WHEN (t.partition, t.start_block, t.id) < (f.partition, f.start_block, f.id) THEN t.size ELSE 0 END), 0) AS INTEGER) AS front
+FROM first f CROSS JOIN tape_files t WHERE t.tape_id = ?1
+`
+
+type SumBeforeUnreadableRow struct {
+	Bytes int64
+	Front int64
+}
+
+// How much of a tape is in front of the first file that the last reading could not read, or
+// nothing at all if there is none.
+func (q *Queries) SumBeforeUnreadable(ctx context.Context, tape int64) (SumBeforeUnreadableRow, error) {
+	row := q.db.QueryRowContext(ctx, sumBeforeUnreadable, tape)
+	var i SumBeforeUnreadableRow
+	err := row.Scan(&i.Bytes, &i.Front)
+	return i, err
 }
 
 const sumToCheck = `-- name: SumToCheck :one

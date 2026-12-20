@@ -2,7 +2,13 @@ package catalog
 
 import (
 	"cmp"
+	"context"
+	"database/sql"
+	"errors"
 	"slices"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 )
 
 // Elsewhere says where else the files on a tape exist. It does not matter whether the
@@ -18,7 +24,106 @@ type Elsewhere struct {
 	Tapes []FolderOnTape
 	// Folders are those of the files in Nowhere, the one with the most files first.
 	Folders []ElsewhereFolder
+	// Reading is what the tape itself still has, or nil if nobody knows.
+	Reading *Reading
 }
+
+// Reading says what a check has found on a tape, also one that has not reached the end.
+type Reading struct {
+	// At is when the check began, so every file was read then or later.
+	At time.Time
+	// Percent is how far along the tape the first file is that cannot be read, or 100 if there
+	// is none.
+	Percent int
+	// Each file on the tape is in one of these. Readable has only what was read and had the
+	// right content. NotRead is what the check has not reached, and what was never read back.
+	Readable, Unreadable, NotRead Amount
+	// Each file that is not in Readable is in one of these, in this order, as for Elsewhere.
+	// Nothing else has those in OnlyHere and Nowhere: OnlyHere was not read, so the tape can
+	// still have it, and Nowhere cannot be read.
+	OnNAS, OnTapes, OnlyHere, Nowhere Amount
+	Tapes                             []FolderOnTape // those in OnTapes, as for Elsewhere
+}
+
+// The values of here in SumElsewhere.
+const (
+	hereRight = iota
+	hereWrong
+)
+
+func (r *Reading) add(here, found int64, n Amount) {
+	switch here {
+	case hereRight:
+		r.Readable.Add(n)
+		return
+	case hereWrong:
+		r.Unreadable.Add(n)
+	default:
+		r.NotRead.Add(n)
+	}
+	switch {
+	case found == -1:
+		r.OnNAS.Add(n)
+	case found > 0:
+		r.OnTapes.Add(n)
+		r.Tapes = addOnTape(r.Tapes, found, n)
+	case here == hereWrong:
+		r.Nowhere.Add(n)
+	default:
+		r.OnlyHere.Add(n)
+	}
+}
+
+// addOnTape adds files on a tape to a list. Those of one tape must follow each other.
+func addOnTape(all []FolderOnTape, tape int64, n Amount) []FolderOnTape {
+	if len(all) == 0 || all[len(all)-1].Tape != tape {
+		all = append(all, FolderOnTape{Tape: tape})
+	}
+	all[len(all)-1].Amount.Add(n)
+	return all
+}
+
+// reading returns the Reading of a tape without the files, or nil.
+func (t Tx) reading(tape int64) (*Reading, error) {
+	row, err := t.q.GetTapeReading(t.ctx, tape)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	sum, err := t.q.SumBeforeUnreadable(t.ctx, tape)
+	if err != nil {
+		return nil, err
+	}
+	r := &Reading{At: time.Unix(row.BeganAt, 0), Percent: 100}
+	if sum.Bytes > 0 {
+		r.Percent = int(float64(sum.Front) / float64(sum.Bytes) * 100)
+	}
+	return r, nil
+}
+
+// ReadUpTo stores that a check which began at a moment has compared everything up to a file on
+// a tape. What it could not read must be stored with Checked, at the latest in the same
+// transaction. An older check that has come further counts for what is behind, so it stays.
+func (t Tx) ReadUpTo(tape int64, file Recorded, began time.Time) error {
+	return t.q.SetTapeReading(t.ctx, gen.SetTapeReadingParams{
+		TapeID: tape, BeganAt: began.Unix(), Partition: file.Partition, StartBlock: file.Block, TapeFile: file.ID,
+	})
+}
+
+// WasRead says whether what checks have read of a tape still holds. See ForgetReading.
+func (c *Catalog) WasRead(ctx context.Context, tape int64) (bool, error) {
+	_, err := c.store.Read().GetTapeReading(ctx, tape)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// ForgetReading says that something has happened to a tape since it was read, so that nobody
+// knows any more what can be read. The list of what could not be read stays.
+func (t Tx) ForgetReading(tape int64) error { return t.q.DeleteTapeReading(t.ctx, tape) }
 
 // ElsewhereFolder is a folder of the NAS, in which files were when they were written.
 type ElsewhereFolder struct {
@@ -27,35 +132,42 @@ type ElsewhereFolder struct {
 }
 
 // Elsewhere looks for the files of a tape on the NAS and on the other tapes.
-func (t Tx) Elsewhere(tape int64) (Elsewhere, error) {
-	var e Elsewhere
+func (t Tx) Elsewhere(tape int64) (e Elsewhere, err error) {
+	if e.Reading, err = t.reading(tape); err != nil {
+		return e, err
+	}
 	rows, err := t.q.SumElsewhere(t.ctx, tape)
 	if err != nil {
 		return e, err
 	}
 	var dirs []int64
-	for _, r := range rows { // by tape
+	for _, r := range rows { // by tape, and then by folder
 		n := Amount{r.Files, r.Bytes}
 		e.Files.Add(n)
+		if e.Reading != nil {
+			e.Reading.add(r.Here, r.Found, n)
+		}
 		switch r.Found {
 		case -1:
 			e.OnNAS.Add(n)
 		case 0:
 			e.Nowhere.Add(n)
-			dirs = append(dirs, r.OnlyIn)
+			if len(dirs) == 0 || dirs[len(dirs)-1] != r.OnlyIn {
+				dirs = append(dirs, r.OnlyIn)
+				e.Folders = append(e.Folders, ElsewhereFolder{})
+			}
+			e.Folders[len(e.Folders)-1].Amount.Add(n)
 		default:
 			e.OnTapes.Add(n)
-			e.Tapes = append(e.Tapes, FolderOnTape{Tape: r.Found, Amount: n})
+			e.Tapes = addOnTape(e.Tapes, r.Found, n)
 		}
 	}
 	paths, err := folderPaths(t.ctx, t.q, dirs)
 	if err != nil {
 		return e, err
 	}
-	for _, r := range rows {
-		if r.Found == 0 {
-			e.Folders = append(e.Folders, ElsewhereFolder{paths[r.OnlyIn], Amount{r.Files, r.Bytes}})
-		}
+	for i, dir := range dirs {
+		e.Folders[i].Path = paths[dir]
 	}
 	slices.SortFunc(e.Folders, func(a, b ElsewhereFolder) int {
 		return cmp.Or(cmp.Compare(b.Files, a.Files), cmp.Compare(a.Path, b.Path))

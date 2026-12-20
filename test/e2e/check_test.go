@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -133,6 +134,23 @@ func TestCheckFindsUnreadableFiles(t *testing.T) {
 		}
 		if plan := send[api.ArchivePlan](s, http.MethodPost, "/api/v1/collections/"+games+"/archive?dry_run=true", object{"force": true}); plan.Volume.Tape == nil || *plan.Volume.Tape == "T001" {
 			t.Errorf("the file that cannot be read would go to the same tape again: %+v", plan.Volume)
+		}
+
+		// Whoever gives up on the tape need not read it again: the plan for a new one knows what
+		// the check has found.
+		left := func() api.TapeDamage {
+			t.Helper()
+			plan := get[api.RecoveryPlan](s, "/api/v1/tapes/T001/recovery-plan")
+			d := plan.Damage
+			if d == nil || d.Readable.Files != plan.Files.Files-2 || d.Unreadable.Files != 2 || d.NotRead.Files != 0 || d.OnNAS.Files != 1 || d.Nowhere.Files != 1 || d.OnlyHere.Files+d.OnTapes.Files != 0 {
+				t.Fatalf("of %d files on the tape, the plan says %+v", plan.Files.Files, d)
+			}
+			return *d
+		}
+		found := left()
+		send[api.Tape](s, http.MethodPost, "/api/v1/tapes/T001/lost", object{"reason": library.Damaged})
+		if now := left(); !reflect.DeepEqual(now, found) {
+			t.Errorf("after the tape was marked as damaged, the plan says %+v, want %+v", now, found)
 		}
 
 		// The next check is the answer, and has to find the same as long as the fault is there.

@@ -60,6 +60,15 @@ func (d data) place(id string) library.Place {
 	return library.Place{ID: id, Name: id}
 }
 
+// others are the other tapes from which the new one gets files. What still reads on the old one
+// does not have to come from there.
+func (d data) others() []library.OtherTape {
+	if d.plan.Damage != nil {
+		return d.plan.Damage.Others
+	}
+	return d.plan.Others
+}
+
 // copyAt is "T101, copy 2 at Family house".
 func (d data) copyAt(t library.Tape) string {
 	number := ""

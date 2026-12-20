@@ -48,10 +48,13 @@ func newRebuild(d data, now time.Time) RebuildVM {
 		vm.Now.Actions, vm.Now.Links = nil, []ui.Link{{Label: copy.RebuildAboutLoss, Href: routes.TapeLost(t.ID)}}
 	}
 	if p.Damage != nil {
-		vm.Now = newFailed(d, now)
+		vm.Now = newFailed(d)
 	}
 	if vm.Stop = newStop(d); vm.Stop != nil {
 		return vm
+	}
+	if vm.Now != nil && hasTape(d) && (p.Damage == nil || p.Damage.NotRead.Files > 0) {
+		offerCheck(d, vm.Now)
 	}
 	vm.Where = copy.RebuildWhere(files(p.Files.Files))
 	vm.Sources = newRebuildSources(d, now)
@@ -71,11 +74,35 @@ func hasTape(d data) bool {
 	return is == library.OK || is == library.Damaged
 }
 
-// newFailed is about a tape that was read, with errors.
-func newFailed(d data, now time.Time) *NoticeVM {
+// offerCheck lets the user find out what the tape still has. Without that, the job that
+// rebuilds the volume finds it out.
+func offerCheck(d data, n *NoticeVM) {
+	id := d.plan.Tape.ID
+	if job := d.plan.Job; job != 0 {
+		n.Text += " " + copy.RebuildInUse(id, number(job))
+		n.Links = append(n.Links, ui.Link{Label: copy.RecoverySeeJob, Href: routes.Jobs()})
+		return
+	}
+	n.Text += " " + copy.RebuildCheckNote
+	n.Actions = append(n.Actions, ui.Action{Label: copy.RebuildCheck, URL: routes.TapeCheck(id), Target: "#" + sse.ID(rebuildID, id), Kind: ui.BtnOutline, Size: ui.Size40})
+}
+
+// newFailed is about a tape that a check has read, or a part of it.
+func newFailed(d data) *NoticeVM {
 	p, t := d.plan, d.plan.Tape
 	n := &NoticeVM{Kind: ui.BoxBad, Title: copy.RebuildFailed(t.ID, t.Name), Tone: ui.Bad}
-	n.Text = copy.RebuildErrors(strconv.Itoa(p.Damage.Percent), copy.RebuildUnreadable(format.Count(p.Damage.Unreadable.Files), files(p.Files.Files)))
+	switch of := files(p.Files.Files); {
+	case p.Damage.Unreadable.Files > 0:
+		n.Text = copy.RebuildErrors(strconv.Itoa(p.Damage.Percent), copy.RebuildUnreadable(format.Count(p.Damage.Unreadable.Files), of))
+		if p.Damage.NotRead.Files > 0 {
+			n.Text += " " + copy.RebuildOthersNotRead(files(p.Damage.NotRead.Files))
+		}
+	case p.Damage.NotRead.Files > 0:
+		n.Kind, n.Title = ui.BoxWarn, copy.RebuildNotToTheEnd(t.ID)
+		n.Text = copy.RebuildSoFar(copy.RebuildUnreadable(format.Count(p.Damage.Readable.Files), of))
+	default:
+		n.Text = copy.RebuildOnlyDescription
+	}
 	for _, c := range p.Copies {
 		number, at := copy.TapesCopyNumber(strconv.Itoa(c.Copy)), d.place(c.Place)
 		n.Text += " " + copy.RebuildCopyIs(number, c.ID, at.Name)
@@ -111,6 +138,10 @@ func newStop(d data) *NoticeVM {
 		return n
 	case t.Condition == library.Replaced || t.Condition == library.Retired:
 		return &NoticeVM{Kind: ui.BoxPanel, Title: copy.RebuildNotNeeded, Text: copy.RebuildNotNeededNote, Links: []ui.Link{tape}}
+	case t.Condition == library.OK && t.Suspect && p.Damage == nil:
+		n := &NoticeVM{Kind: ui.BoxWarn, Title: copy.RebuildUnsure(t.ID), Text: copy.RebuildUnsureNote, Links: []ui.Link{tape}}
+		offerCheck(d, n)
+		return n
 	case t.Condition == library.OK && p.Damage == nil:
 		return &NoticeVM{
 			Kind: ui.BoxPanel, Title: copy.RebuildFine(t.ID), Text: copy.RebuildFineNote,
@@ -130,13 +161,13 @@ func newStop(d data) *NoticeVM {
 // newRebuildSources are where the files of the new tape come from, the closest first.
 func newRebuildSources(d data, now time.Time) []SourceVM {
 	p, t := d.plan, d.plan.Tape
-	onNAS, gone, onTapes := p.OnNAS, p.Nowhere, p.OnTapes
+	onNAS, gone, others := p.OnNAS, p.Nowhere, d.others()
 	var all []SourceVM
 	switch {
 	case p.Damage != nil:
-		onNAS, gone, onTapes = p.Damage.OnNAS, p.Damage.Nowhere, p.Damage.OnTapes
-		if still := p.Files.Files - p.Damage.Unreadable.Files; still > 0 {
-			all = append(all, SourceVM{Title: copy.RebuildStillReads(t.ID), Note: copy.RebuildStillReadsNote, Amount: files(still), Tone: ui.Ok})
+		onNAS, gone = p.Damage.OnNAS, p.Damage.Nowhere
+		if still := p.Damage.Readable.Files; still > 0 {
+			all = append(all, SourceVM{Title: copy.RebuildStillReads(t.ID), Note: copy.RebuildReadOn(format.Date(p.Damage.At, now)), Amount: files(still), Tone: ui.Ok})
 		}
 	case hasTape(d):
 		one := SourceVM{Title: copy.RebuildStillReads(t.ID), Note: copy.RebuildUnknownReads(t.ID, filesOrNone(gone)), Amount: copy.RebuildNotRead, Tone: ui.Muted}
@@ -148,20 +179,25 @@ func newRebuildSources(d data, now time.Time) []SourceVM {
 	if onNAS.Files > 0 {
 		all = append(all, SourceVM{Title: copy.RecoveryNAS, Note: copy.RecoveryOnNAS(t.ID, seen(p, now)), Amount: files(onNAS.Files), Tone: ui.Ok})
 	}
-	if onTapes.Files > 0 {
-		for _, o := range p.Others {
-			one := SourceVM{Title: d.copyAt(o.Tape), Note: copy.RecoveryOnCopy(day(o.Tape.CheckedAt, now)), Amount: files(o.Files), Tone: ui.Ok}
-			if !d.place(o.Tape.Place).HasDrive {
-				one.Tone = ui.Warn
-			}
-			all = append(all, one)
+	for _, o := range others {
+		one := SourceVM{Title: d.copyAt(o.Tape), Note: copy.RecoveryOnCopy(day(o.Tape.CheckedAt, now)), Amount: files(o.Files), Tone: ui.Ok}
+		if !d.place(o.Tape.Place).HasDrive {
+			one.Tone = ui.Warn
 		}
+		all = append(all, one)
 	}
 	for i := range all {
 		all[i].Number = strconv.Itoa(i + 1)
 	}
+	if p.Damage != nil && p.Damage.OnlyHere.Files > 0 {
+		all = append(all, SourceVM{Title: copy.RebuildUnknown, Note: copy.RebuildOnlyHere(t.ID), Amount: files(p.Damage.OnlyHere.Files), Tone: ui.Warn})
+	}
 	switch {
 	case gone.Files == 0:
+	case p.Damage != nil:
+		one := nowhere(p, copy.RebuildNowhere, copy.RebuildGone(gone.Files > 1), gone)
+		one.Link = ui.Link{Label: copy.RecoverySeeFiles(files(gone.Files)), Href: routes.TapeUnreadable(t.ID, true, "")}
+		all = append(all, one)
 	case t.Condition == library.Lost:
 		all = append(all, nowhere(p, copy.RecoveryNowhere, copy.RebuildOnlyLost(t.ID), gone))
 	default:
@@ -191,12 +227,12 @@ func newTape(d data) NewTapeVM {
 // newActions offers to rebuild now, and to wait for a copy that is away if it has files
 // that nothing closer has.
 func newActions(d data) (away NoticeVM, actions []ui.Action, trips ui.Link) {
-	p := d.plan
+	p, others := d.plan, d.others()
 	rebuild := ui.Action{Label: copy.RebuildNow, URL: routes.TapeRebuild(p.Tape.ID), Name: "wait_for_copy", Value: "false", Target: "#" + sse.ID(rebuildID, p.Tape.ID), Kind: ui.BtnPrimary, Size: ui.Size44}
 	actions = []ui.Action{rebuild}
 	var missing int64
 	var first library.Tape
-	for _, o := range p.Others {
+	for _, o := range others {
 		if !d.place(o.Tape.Place).HasDrive {
 			if missing += o.Files; first.ID == "" {
 				first = o.Tape
@@ -204,7 +240,7 @@ func newActions(d data) (away NoticeVM, actions []ui.Action, trips ui.Link) {
 		}
 	}
 	if missing == 0 {
-		for _, o := range p.Others {
+		for _, o := range others {
 			away = NoticeVM{Kind: ui.BoxInfo, Text: copy.RebuildAsks(o.Tape.ID)}
 		}
 		return away, actions, trips
@@ -214,7 +250,7 @@ func newActions(d data) (away NoticeVM, actions []ui.Action, trips ui.Link) {
 	if p.Damage != nil || !hasTape(d) {
 		gone := p.Nowhere.Files
 		if p.Damage != nil {
-			gone = p.Damage.Nowhere.Files
+			gone = p.Damage.Nowhere.Files + p.Damage.OnlyHere.Files
 		}
 		without = files(p.Files.Files - gone - missing)
 	}
@@ -227,8 +263,8 @@ func newActions(d data) (away NoticeVM, actions []ui.Action, trips ui.Link) {
 func newAside(d data, now time.Time) (all []NoticeVM) {
 	p, t := d.plan, d.plan.Tape
 	switch {
-	case p.Damage != nil && p.Damage.CleanedAt != nil:
-		all = append(all, NoticeVM{Title: copy.RebuildClean, Text: copy.RebuildCleaned(format.Date(*p.Damage.CleanedAt, now), p.Damage.OthersRead)})
+	case p.Damage != nil && p.CleanedAt != nil:
+		all = append(all, NoticeVM{Title: copy.RebuildClean, Text: copy.RebuildCleaned(format.Date(*p.CleanedAt, now), p.OthersRead)})
 	case hasTape(d):
 		all = append(all, NoticeVM{Title: copy.RebuildCleanFirst, Text: copy.RebuildCleanHint})
 	}

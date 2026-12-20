@@ -3,9 +3,10 @@
     <div class="recovery-notice">
       <div class="grow">
         <h2>T005 is marked as damaged</h2>
-        <p>It does not count as a copy. Keep it until the volume is rebuilt, because some of it may still read. It counts again if a check reads all of it without an error.</p>
+        <p>It does not count as a copy. Keep it until the volume is rebuilt, because some of it may still read. It counts again if a check reads all of it without an error. A check says what it still has, and changes nothing on it.</p>
       </div>
       <div class="row">
+        <button type="button" id="recovery-rebuild-T005:post:/tapes/T005/check" class="btn btn--40" hx-action="/tapes/T005/check" hx-method="post" hx-target="#recovery-rebuild-T005" hx-swap="outerMorph" hx-sync="drop">Check the tape</button>
         <a class="btn" href="/tapes/T005/lost">What happened to it</a>
       </div>
     </div>

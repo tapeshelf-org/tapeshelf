@@ -1,0 +1,14 @@
+<section id="recovery-rebuild-T005" class="stack" aria-label="Rebuild a damaged tape">
+  <div class="box box--warn">
+    <div class="recovery-notice">
+      <div class="grow">
+        <h2>T005 has to be checked first</h2>
+        <p>Something went wrong with this tape, and no check has read it since. So nobody knows whether anything on it has to be rebuilt. A check says what it still has, and changes nothing on it.</p>
+      </div>
+      <div class="row">
+        <button type="button" id="recovery-rebuild-T005:post:/tapes/T005/check" class="btn btn--40" hx-action="/tapes/T005/check" hx-method="post" hx-target="#recovery-rebuild-T005" hx-swap="outerMorph" hx-sync="drop">Check the tape</button>
+        <a class="btn" href="/tapes?tape=T005">Show the tape</a>
+      </div>
+    </div>
+  </div>
+</section>

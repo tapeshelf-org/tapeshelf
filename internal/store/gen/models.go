@@ -589,6 +589,14 @@ type TapeFile struct {
 	HashState  []byte
 }
 
+type TapeReading struct {
+	TapeID     int64
+	BeganAt    int64
+	Partition  string
+	StartBlock int64
+	TapeFile   int64
+}
+
 type Token struct {
 	ID         string
 	Name       string

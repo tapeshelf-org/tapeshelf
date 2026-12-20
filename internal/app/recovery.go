@@ -20,9 +20,11 @@ type RecoveryPlan struct {
 	// ScannedAt is when the last scan of the NAS ended, or nil while one runs and before
 	// the first.
 	ScannedAt *time.Time
-	// Damage is what the last try to read the whole tape has found. It is nil if nobody has
-	// read the tape since something happened to it: then nobody knows what still reads.
-	Damage *TapeDamage
+	// CleanedAt is when a damaged tape was tried again with a clean drive, with the same
+	// result, or nil. OthersRead means that the drive reads other tapes without an error.
+	// Only the sample data has them yet.
+	CleanedAt  *time.Time
+	OthersRead bool
 	// Write and Check are estimates for the new tape, or 0 for a tape of an unknown
 	// generation.
 	Write, Check time.Duration
@@ -44,19 +46,6 @@ func (p RecoveryPlan) ToBuy() int {
 		needed++
 	}
 	return TapesToBuy(needed, *p.Blank, 0)
-}
-
-// TapeDamage is what could not be read from a tape.
-type TapeDamage struct {
-	At      time.Time
-	Percent int // how far along the tape the errors begin
-	// CleanedAt is when it was tried again with a clean drive, with the same result, or
-	// nil. OthersRead means that the drive reads other tapes without an error.
-	CleanedAt  *time.Time
-	OthersRead bool
-	// Unreadable are the files that cannot be read. Each one is in one of the three after
-	// it, as in library.Recovery.
-	Unreadable, OnNAS, OnTapes, Nowhere catalog.Amount
 }
 
 // RecoveryPlan looks for every file of a tape on the NAS and on the other tapes. It can

@@ -1,6 +1,8 @@
 package api
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -12,6 +14,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
 
@@ -36,7 +39,7 @@ func TestRecoveryPlan(t *testing.T) {
 			tape := w.call("GET", url, "").Body.String()
 			return strings.NewReplacer(append(changed, "$", w.storage, "TAPE", tape)...).Replace(`{"tape":TAPE,"in_drive":false,"job":null,"scanned_at":null,` +
 				`"files":{"files":3,"bytes":6},"on_nas":{"files":1,"bytes":1},"on_tapes":{"files":1,"bytes":2},"nowhere":{"files":1,"bytes":3},` +
-				`"other_tapes":[{"tape":"T101","place":"home","files":1,"bytes":2}],"nowhere_folders":[{"path":"$/games","files":1,"bytes":3}],"more_folders":0,` +
+				`"other_tapes":[{"tape":"T101","place":"home","files":1,"bytes":2}],"nowhere_folders":[{"path":"$/games","files":1,"bytes":3}],"more_folders":0,"damage":null,` +
 				`"successor":"","next_tape":"T002"}`)
 		}
 		w.want(200, plan(), "GET", url+"/recovery-plan", "")
@@ -83,6 +86,45 @@ func TestRecoveryPlan(t *testing.T) {
 		w.wantError(403, "forbidden_scope", "POST", url+"/found", "")
 		if rec := w.call("GET", url+"/recovery-plan", ""); rec.Code != 200 {
 			t.Errorf("to read the plan: %d %s", rec.Code, rec.Body)
+		}
+	})
+}
+
+// After a failed check, the plan says what the tape still has, without reading it again.
+func TestDamageInARecoveryPlan(t *testing.T) {
+	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
+		s := &seed{workshop: w, catalog: catalog.New(w.store), files: map[string]int64{}}
+		w.must(os.Mkdir(w.storage+"/projects", 0o755))
+		w.call("POST", "/api/v1/collections", fmt.Sprintf(`{"name":"PS5","kind":"archive","folders":[{"path":%q}]}`, w.storage+"/games"))
+		w.call("POST", "/api/v1/collections", fmt.Sprintf(`{"name":"Projects","kind":"archive","folders":[{"path":%q}]}`, w.storage+"/projects"))
+		names := []string{"games/a=a", "games/b=bb", "games/c=ccc", "games/d=dddd", "games/e=eeeee"}
+		s.scan(map[int64][]string{1: names}, nil)
+		s.write(w.addTape(1, library.Target{Collection: "ps5", Copy: 1}, tape.VolumeInfo{UUID: "u1"}), true, names...)
+		s.write(w.addTape(2, library.Target{Collection: "ps5", Volume: 1, Copy: 2}, tape.VolumeInfo{UUID: "u2"}), true, "games/c=ccc")
+		s.scan(nil, map[int64][]string{1: {"games/c", "games/d", "games/e"}})
+		began := time.Now()
+		w.must(w.store.WriteTx(t.Context(), func(q *gen.Queries) error {
+			files, err := q.ListToCheck(t.Context(), gen.ListToCheckParams{Tape: 1, Count: 10})
+			in := catalog.In(t.Context(), q)
+			for i, f := range files[:4] { // and then somebody has cancelled it
+				f := f.TapeFile
+				err = errors.Join(err, in.ReadUpTo(1, catalog.Recorded{ID: f.ID, Partition: f.Partition, Block: f.StartBlock}, began))
+				if i > 0 {
+					err = errors.Join(err, in.Checked(f.ID, []int64{0}, true))
+				}
+			}
+			return err
+		}))
+		w.change(func(t *library.Tx) error { return t.CheckFailed("T001") })
+
+		var plan RecoveryPlan
+		w.must(json.Unmarshal(w.call("GET", tapesURL+"/T001/recovery-plan", "").Body.Bytes(), &plan))
+		got, err := json.Marshal(plan.Damage)
+		want := `{"read_at":"` + began.UTC().Format(time.RFC3339) + `","percent":6,"readable":{"files":1,"bytes":1},"unreadable":{"files":3,"bytes":9},"not_read":{"files":1,"bytes":5},` +
+			`"on_nas":{"files":1,"bytes":2},"on_tapes":{"files":1,"bytes":3},"only_here":{"files":1,"bytes":5},"nowhere":{"files":1,"bytes":4},` +
+			`"other_tapes":[{"tape":"T101","place":"home","files":1,"bytes":3}]}`
+		if err != nil || string(got) != want {
+			t.Errorf("the damage is %s, %v\nwant %s", got, err, want)
 		}
 	})
 }

@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
 )
 
 // elsewhere describes where the files of a tape are, such as "5 = 2 NAS + 1 tapes (T2:1) + 2
@@ -132,4 +134,132 @@ func TestElsewhereOfPacksAndParts(t *testing.T) {
 	l.verified(l.put(3, catalog.Written{Size: 4, Content: &whole}))
 	l.wantElsewhere(1, "3 = 0 NAS + 3 tapes (T2:1 T3:2) + 0 nowhere ()")
 	l.wantElsewhere(2, "2 = 0 NAS + 1 tapes (T1:1) + 1 nowhere (game:1)")
+}
+
+// readUpTo stores how far a check has come that began some hours after the files were written.
+func (l *library) readUpTo(tape, file int64, hours int) {
+	l.t.Helper()
+	files, err := l.ToCheck(l.t.Context(), tape, catalog.Recorded{}, 100)
+	l.must(err)
+	for _, f := range files {
+		if f.ID == file {
+			l.change(func(tx catalog.Tx) error { return tx.ReadUpTo(tape, f.Recorded, after(hours)) })
+			return
+		}
+	}
+	l.t.Fatalf("%d is not on tape %d", file, tape)
+}
+
+func after(hours int) time.Time { return catalogtest.Now.Add(time.Duration(hours) * time.Hour) }
+
+// wantReading compares what a tape still has, such as "2 read from 33% at 5h, 1 wrong, 1 not
+// read: 1 NAS + 1 tapes (T2:1) + 0 only here + 0 nowhere", or "" if nobody knows.
+func (l *library) wantReading(tape int64, want string) {
+	l.t.Helper()
+	l.read(func(tx catalog.Tx) error {
+		e, err := tx.Elsewhere(tape)
+		if err != nil {
+			return err
+		}
+		got := ""
+		if r := e.Reading; r != nil {
+			var tapes []string
+			var onTapes, all, missing, sources catalog.Amount
+			for _, o := range r.Tapes {
+				tapes = append(tapes, fmt.Sprintf("T%d:%d", o.Tape, o.Files))
+				onTapes.Add(o.Amount)
+			}
+			got = fmt.Sprintf("%d read until %d%% at %vh, %d wrong, %d not read: %d NAS + %d tapes (%s) + %d only here + %d nowhere", r.Readable.Files, r.Percent,
+				r.At.Sub(catalogtest.Now).Hours(), r.Unreadable.Files, r.NotRead.Files, r.OnNAS.Files, r.OnTapes.Files, strings.Join(tapes, " "), r.OnlyHere.Files, r.Nowhere.Files)
+			for _, n := range []catalog.Amount{r.Unreadable, r.NotRead} {
+				missing.Add(n)
+			}
+			for _, n := range []catalog.Amount{r.OnNAS, r.OnTapes, r.OnlyHere, r.Nowhere} {
+				sources.Add(n)
+			}
+			all = missing
+			all.Add(r.Readable)
+			if all != e.Files || missing != sources || onTapes != r.OnTapes {
+				l.t.Errorf("%+v does not add up to %+v", *r, e.Files)
+			}
+		}
+		if got != want {
+			l.t.Errorf("tape %d: %s\nwant %s", tape, got, want)
+		}
+		return nil
+	})
+}
+
+func TestReading(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t)
+	texts := map[string]string{"a/nas": "nas!", "a/copy": "copy", "a/only": "only", "p/nas": "1111", "p/copy": "2222", "p/only": "3333", "b/late": "late"}
+	for path, text := range texts {
+		f := found(path, text, 0)
+		f.Item = path[:1]
+		l.record(f)
+	}
+	nas, copied, only := l.write(1, "a/nas", "nas!"), l.write(1, "a/copy", "copy"), l.write(1, "a/only", "only")
+	var members []catalog.PackMember
+	for i, path := range []string{"p/nas", "p/copy", "p/only"} {
+		members = append(members, catalog.PackMember{WrittenContent: content(l.at(path), texts[path]), Offset: int64(1 + 3*i)})
+	}
+	pack := l.put(1, catalog.Written{Size: 10, Pack: &catalog.WrittenPack{Item: l.at("p/nas").Item, Members: members}})
+	l.verified(nas, copied, only, pack)
+	l.archive(2, "a/copy", "copy")
+	l.archive(3, "p/copy", "2222")
+	l.gone(l.at("a/copy").ID, l.at("a/only").ID, l.at("p/copy").ID, l.at("p/only").ID)
+
+	// Nobody has read it, also if something in the list says otherwise.
+	l.checked(only, true, 0)
+	l.wantReading(1, "")
+
+	// What is behind the place was not read, whatever an older check has said about it.
+	l.readUpTo(1, copied, 2)
+	l.wantReading(1, "2 read until 100% at 2h, 0 wrong, 4 not read: 1 NAS + 1 tapes (T3:1) + 2 only here + 0 nowhere")
+	l.readUpTo(1, only, 2)
+	l.wantReading(1, "2 read until 36% at 2h, 1 wrong, 3 not read: 1 NAS + 1 tapes (T3:1) + 1 only here + 1 nowhere")
+
+	// A bad place in a pack does not take the files around it.
+	l.checked(pack, true, 4)
+	l.checked(only, true)
+	l.readUpTo(1, pack, 2)
+	l.wantReading(1, "5 read until 72% at 2h, 1 wrong, 0 not read: 0 NAS + 1 tapes (T3:1) + 0 only here + 0 nowhere")
+	l.checked(pack, true, 1, 4, 7)
+	l.checked(nas, true, 0)
+	l.checked(copied, true, 0)
+	l.wantReading(1, "1 read until 0% at 2h, 5 wrong, 0 not read: 2 NAS + 2 tapes (T2:1 T3:1) + 0 only here + 1 nowhere")
+
+	// The next check was cancelled. It is newer for what it has read, and the other one still
+	// counts for the rest, so the plan has the older time.
+	l.checked(nas, true)
+	l.readUpTo(1, nas, 9)
+	l.wantReading(1, "2 read until 18% at 2h, 4 wrong, 0 not read: 1 NAS + 2 tapes (T2:1 T3:1) + 0 only here + 1 nowhere")
+	l.checked(copied, true)
+	l.checked(pack, true)
+	l.readUpTo(1, pack, 9)
+	l.wantReading(1, "6 read until 100% at 9h, 0 wrong, 0 not read: 0 NAS + 0 tapes () + 0 only here + 0 nowhere")
+
+	// Files that came later were not read, and those that were never read back neither.
+	l.write(1, "b/late", "late")
+	l.wantReading(1, "6 read until 100% at 9h, 0 wrong, 1 not read: 1 NAS + 0 tapes () + 0 only here + 0 nowhere")
+	again := l.put(1, catalog.Written{Size: 10, Pack: &catalog.WrittenPack{Item: l.at("b/late").Item, Members: []catalog.PackMember{{WrittenContent: content(l.at("b/late"), "late"), Offset: 1}}}})
+	l.readUpTo(1, again, 12)
+	l.wantReading(1, "6 read until 100% at 12h, 0 wrong, 2 not read: 2 NAS + 0 tapes () + 0 only here + 0 nowhere")
+
+	l.change(func(tx catalog.Tx) error { return tx.ForgetReading(1) })
+	l.wantReading(1, "")
+	l.wantReading(2, "")
+}
+
+// A part of a file that is larger than a tape is a file with its own size.
+func TestReadingOfParts(t *testing.T) {
+	t.Parallel()
+	l := newLarge(t)
+	ids := l.large("g/huge", "012345", "01@1", "23@1", "45@2")
+	l.verified(ids...)
+	l.gone(l.at("g/huge").ID)
+	l.checked(ids[1], true, 0)
+	l.readUpTo(1, ids[1], 2)
+	l.wantReading(1, "1 read until 50% at 2h, 1 wrong, 0 not read: 0 NAS + 0 tapes () + 0 only here + 1 nowhere")
 }

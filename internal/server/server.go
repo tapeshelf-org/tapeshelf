@@ -136,6 +136,7 @@ func Run(ctx context.Context, o Options) error {
 	var scanner *scan.Scanner
 	var pictures *preview.Service
 	var previews archiving.Previews
+	var onTapes checking.Previews
 	var entryPictures *describing.Pictures
 	photos := &ontape.Photos{Log: log, Page: phototape.Write, Assets: phototape.Assets()}
 	if o.Previews != nil {
@@ -146,7 +147,7 @@ func Run(ctx context.Context, o Options) error {
 			Quiet:   func() bool { return scanner.Quiet() },
 			Tapes:   tapes.Tapes,
 		})
-		photos.Previews, previews = pictures, pictures
+		photos.Previews, previews, onTapes = pictures, pictures, pictures
 		jobs.Register(loading.Name, loading.New(loading.Config{Log: log, Bus: bus, Collections: collections, Library: tapes, Previews: pictures, Room: o.Previews.Store.Room}))
 	}
 	if o.Previews != nil && o.Previews.MakeEntry != nil {
@@ -168,7 +169,7 @@ func Run(ctx context.Context, o Options) error {
 		StorageDir: cfg.StorageDir.Value,
 	}))
 	jobs.Register(checking.Name, checking.New(checking.Config{
-		Log: log, Store: st, Bus: bus, Catalog: files, Library: tapes, Drives: registry, Settings: current.Get,
+		Log: log, Store: st, Bus: bus, Catalog: files, Library: tapes, Drives: registry, Settings: current.Get, Previews: onTapes,
 	}))
 	if err := jobs.Start(ctx); err != nil {
 		return fail(err)

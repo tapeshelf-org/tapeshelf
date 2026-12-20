@@ -19,7 +19,10 @@
 //	unreadable_files          which files these are, also in a pack, for the list of them.
 //
 // What can be read gets nothing, also no time: Tape.CheckedAt holds for everything on the tape,
-// and a million files would mean a million changed rows in every check.
+// and a million files would mean a million changed rows in every check. Instead, the table
+// tape_readings has one row for each tape: up to where it was read, and when. So everything in
+// front of that which is not in unreadable_files is known to be there, which is how the plan
+// for a new tape knows what a damaged one still has; see catalog.Reading.
 //
 // # What is true when the job ends at any moment
 //
@@ -75,6 +78,16 @@ type Config struct {
 	Library  *library.Library
 	Drives   interface{ List() []drives.Drive }
 	Settings func(context.Context) (config.Settings, error)
+	Previews Previews // nil if there are none
+}
+
+// Previews keeps the previews of photos here that no tape has for certain. The only real one is
+// *preview.Service. It knows a tape by its volume.
+type Previews interface {
+	// OnTape records that a zip file with these previews was right.
+	OnTape(ctx context.Context, collection, volume string, zip int64, previews []catalog.SHA256) error
+	// Damaged records that a zip file was not, or none of them for 0.
+	Damaged(ctx context.Context, volume string, zip int64) error
 }
 
 // Kind implements job.Kind.
@@ -200,6 +213,7 @@ type checkpoint struct {
 	Row             int64
 	UUID, Cartridge string
 	Collection      string // its slug
+	Began           time.Time
 	// Locked means that the tape must come with its write-protect tab closed.
 	Locked bool `json:",omitempty"`
 
@@ -276,6 +290,12 @@ func (w *work) save() error {
 	w.found = nil
 	var tx *library.Tx
 	err := w.run.Save(&w.c, func(ctx context.Context, q *gen.Queries) (err error) {
+		// A damaged tape can need this, also if the job does not come to its end.
+		if w.c.After.ID != 0 {
+			if err := catalog.In(ctx, q).ReadUpTo(w.c.Row, w.c.After, w.c.Began); err != nil {
+				return err
+			}
+		}
 		if len(found) == 0 {
 			return nil
 		}

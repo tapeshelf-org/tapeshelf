@@ -248,6 +248,7 @@ const (
 	RebuildQueued       = "In the queue"
 	RebuildClosest      = "closest first"
 	RebuildNotRead      = "not read yet"
+	RebuildUnknown      = "Not read yet"
 	RebuildNowhere      = "Gone"
 	RebuildNewTape      = "New tape"
 	RebuildLabel        = "Label"
@@ -302,7 +303,43 @@ func RebuildWhere(files string) string { return "Where the " + files + " come fr
 
 func RebuildStillReads(tape string) string { return tape + ", the parts that still read" }
 
-const RebuildStillReadsNote = "Read again now, and every file is checked against its sha256."
+// RebuildReadOn says when a check has read them, such as on "Dec 15".
+func RebuildReadOn(day string) string {
+	return "Read by a check on " + day + " with the right sha256. The job reads them once more."
+}
+
+// RebuildOnlyHere is about files that a check has not read, and that nothing else has.
+func RebuildOnlyHere(tape string) string {
+	return "Nothing else has them, and nobody knows whether " + tape + " can still be read there. The job tries it."
+}
+
+// What a check knows about a tape on which it has found no file that cannot be read.
+func RebuildNotToTheEnd(tape string) string { return tape + " was not read to its end" }
+
+// RebuildSoFar is for such a tape. read is "10,000 of 12,903 files".
+func RebuildSoFar(read string) string {
+	return "A check has read " + read + ", and they are fine. Nobody knows about the others."
+}
+
+// RebuildOthersNotRead follows RebuildErrors. files is "560 files".
+func RebuildOthersNotRead(files string) string {
+	return "Nobody knows about " + files + " more, because no check has read them."
+}
+
+const RebuildOnlyDescription = "Every file on it can be read, but not the folder /_tapeshelf/, which a rescue without tapeshelf needs."
+
+// A tape about which nobody knows enough.
+const (
+	RebuildCheck      = "Check the tape"
+	RebuildCheckNote  = "A check says what it still has, and changes nothing on it."
+	RebuildUnsureNote = "Something went wrong with this tape, and no check has read it since. So nobody knows whether anything on it has to be rebuilt."
+)
+
+func RebuildUnsure(tape string) string { return tape + " has to be checked first" }
+
+func RebuildInUse(tape, job string) string {
+	return "Job #" + job + " needs " + tape + " now. This page changes when the job knows more."
+}
 
 // RebuildUnknownReads is about a tape that nobody has read since it was damaged. only is
 // "109 files", or empty.

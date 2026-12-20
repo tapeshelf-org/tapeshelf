@@ -98,12 +98,14 @@ var large = map[string]bool{
 // when somebody changes a setting of a collection, and read only the rows of photos.
 var rare = map[string]bool{"DeleteCollection": true, "DeletePhotoPositions": true, "DeletePhotoDetails": true}
 
-// first has queries that go through a table until the first row.
-var first = map[string]bool{"HasAttributeSets": true}
+// first has queries that go through a table until the first row, or through one that has no
+// other row.
+var first = map[string]bool{"HasAttributeSets": true, "SumBeforeUnreadable": true}
 
 // sorts has queries that may sort. SumElsewhere adds up the files of one tape, into as many
-// rows as there are folders with files that exist nowhere else.
-var sorts = map[string]bool{"SumElsewhere": true, "SumUnverifiedByItem": true}
+// rows as there are folders with files that exist nowhere else. SumBeforeUnreadable looks for
+// the first of the files that cannot be read.
+var sorts = map[string]bool{"SumElsewhere": true, "SumUnverifiedByItem": true, "SumBeforeUnreadable": true}
 
 // These are the stand-ins for the benchmark with five million files.
 func TestCatalogQueryPlans(t *testing.T) {
@@ -276,6 +278,9 @@ func TestCatalogQueryPlans(t *testing.T) {
 		"ListToCheck":           {"tape_files_by_position (tape_id=? AND (partition,start_block)>(?,?))", "SEARCH c " + byID, "SEARCH u USING PRIMARY KEY (tape_file=?)"},
 		"SumToCheck":            {"tape_files_by_position (tape_id=?)", "PRIMARY KEY (pack_id=?)"},
 		"DeleteUnreadableFiles": {"PRIMARY KEY (tape_file=?)"},
+		"GetTapeReading":        {byID},
+		"DeleteTapeReading":     {byID},
+		"SumBeforeUnreadable":   {"SEARCH r " + byID, "unreadable_files_by_tape (tape_id=?)", "SEARCH t " + byID, "tape_files_by_position (tape_id=?)"},
 		"ListUnreadableFiles":   {"unreadable_files_by_tape (tape_id=? AND tape_file>?)", "SEARCH t " + byID, "PRIMARY KEY (pack_id=? AND offset=?)"},
 	})
 	// Both look for every file of one tape, on the NAS and on the other tapes.

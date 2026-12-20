@@ -7,10 +7,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 )
 
 func (s *shelf) mark(id string, is library.Condition) {
@@ -160,5 +162,82 @@ func TestCopiesOfALostTape(t *testing.T) {
 	s.do(func(tx *library.Tx) error { return errors.Join(tx.Written("T101", empty), tx.Fill("T101")) })
 	if got := copies(); !slices.Equal(got, []string{"T101"}) {
 		t.Errorf("the copies are %v, want T101", got)
+	}
+}
+
+// reads stores what a check of a tape has found, which is nothing wrong unless it failed.
+func (s *shelf) reads(id string, failed bool) {
+	s.Helper()
+	s.must(s.store.WriteTx(s.Context(), func(q *gen.Queries) error {
+		return catalog.In(s.Context(), q).ReadUpTo(s.tape(id).Row, catalog.Recorded{ID: 1 << 40, Partition: "z"}, time.Now())
+	}))
+	if failed {
+		s.do(func(t *library.Tx) error { return t.CheckFailed(id) })
+	}
+}
+
+// What a tape still has is known only from a check that came after whatever has damaged it.
+func TestWhatADamagedTapeStillHas(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		do   func(s *shelf)
+		want bool
+	}{
+		"no check":                        {func(s *shelf) { s.mark("T001", library.Damaged) }, false},
+		"a tape that is fine":             {func(s *shelf) { s.reads("T001", false) }, false},
+		"a failed check":                  {func(s *shelf) { s.reads("T001", true) }, true},
+		"damaged by what the check found": {func(s *shelf) { s.reads("T001", true); s.mark("T001", library.Damaged) }, true},
+		"damaged after a check":           {func(s *shelf) { s.reads("T001", false); s.mark("T001", library.Damaged) }, false},
+		"read after it was damaged":       {func(s *shelf) { s.mark("T001", library.Damaged); s.reads("T001", false) }, true},
+		"lost":                            {func(s *shelf) { s.reads("T001", true); s.mark("T001", library.Lost) }, false},
+		"lost and found":                  {func(s *shelf) { s.reads("T001", true); s.mark("T001", library.Lost); s.mark("T001", library.OK) }, true},
+		"damaged when it was found":       {func(s *shelf) { s.reads("T001", true); s.mark("T001", library.Lost); s.mark("T001", library.Damaged) }, false},
+		"destroyed":                       {func(s *shelf) { s.reads("T001", true); s.mark("T001", library.Destroyed) }, false},
+		"a write error after the check":   {func(s *shelf) { s.reads("T001", true); s.do(func(t *library.Tx) error { return t.Suspect("T001") }) }, false},
+		"checked after a write error":     {func(s *shelf) { s.do(func(t *library.Tx) error { return t.Suspect("T001") }); s.reads("T001", false) }, true},
+		"nothing wrong any more":          {func(s *shelf) { s.reads("T001", true); s.do(func(t *library.Tx) error { return t.Checked("T001") }) }, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newShelf(t)
+			s.write(ps5(0, 1))
+			s.onTape("T001", "games/a")
+			tt.do(s)
+			r, err := s.Recovery(t.Context(), "T001")
+			s.must(err)
+			if known := r.Damage != nil; known != tt.want {
+				t.Errorf("the plan knows what the tape has: %t, want %t", known, tt.want)
+			}
+			if r.Damage != nil && r.Damage.Readable != r.Files {
+				t.Errorf("the tape has %+v, and can read %+v", r.Files, r.Damage.Readable)
+			}
+		})
+	}
+}
+
+// Whoever finds a lost tape has everything as it was, also what a check knows.
+func TestFoundIsAsBefore(t *testing.T) {
+	t.Parallel()
+	s := newShelf(t)
+	s.write(ps5(0, 1))
+	s.onTape("T001", "games/a")
+	s.reads("T001", true)
+	look := func() []any {
+		r, err := s.Recovery(t.Context(), "T001")
+		s.must(err)
+		files, err := s.catalog.ToCheck(t.Context(), r.Tape.Row, catalog.Recorded{}, 10)
+		s.must(err)
+		totals, err := s.catalog.Statistics(t.Context(), s.ps5)
+		s.must(err)
+		return []any{r, files, totals}
+	}
+	before := look()
+	s.mark("T001", library.Lost)
+	if reflect.DeepEqual(look(), before) {
+		t.Error("marking the tape as lost has changed nothing")
+	}
+	s.mark("T001", library.OK)
+	if after := look(); !reflect.DeepEqual(after, before) {
+		t.Errorf("before: %+v\nafter: %+v", before, after)
 	}
 }

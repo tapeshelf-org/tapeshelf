@@ -208,7 +208,17 @@ func TestPruneAndLoadPreviews(t *testing.T) {
 		send[struct{}](s, "DELETE", address+"/previews", nil)
 		becomes(pruned)
 		unchanged()
-		load()
+
+		// A check finds that the tape does not have the pictures any more, so they are made again.
+		// When they turn out to be there after all, they may go as before.
+		s.outside(tp, func() error { return tp.Corrupt("_tapeshelf/previews.zip", 100) })
+		s.wait(s.check(), "done")
+		s.scan()
+		becomes(map[string]int{"local": 16, "none": 1})
+		s.outside(tp, tp.ClearFaults)
+		s.wait(s.check(), "done")
+		send[struct{}](s, "DELETE", address+"/previews", nil)
+		becomes(pruned)
 	})
 }
 

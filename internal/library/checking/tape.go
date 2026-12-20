@@ -5,7 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
@@ -25,12 +27,27 @@ func (w *work) check(ctx context.Context, number string) (job.Outcome, error) {
 		if err := Check(t, nil); err != nil {
 			return job.Outcome{}, err // it was retired meanwhile, for example
 		}
-		if w.c.Tape == "" {
+		again := false
+		if w.c.After.ID != 0 {
+			holds, err := w.Catalog.WasRead(ctx, w.c.Row)
+			if err != nil {
+				return job.Outcome{}, storeError{err}
+			}
+			again = !holds
+		}
+		if again {
+			// Another job had trouble with the tape while this one was paused. What was good
+			// before says nothing now.
+			if err := w.log("Something went wrong with %s since the check has begun, so it is read from the beginning again.", t.ID); err != nil {
+				return job.Outcome{}, err
+			}
+		}
+		if w.c.Tape == "" || again {
 			sum, err := w.Catalog.SumToCheck(ctx, t.Row)
 			if err != nil {
 				return job.Outcome{}, storeError{err}
 			}
-			w.c = checkpoint{Tape: t.ID, Row: t.Row, UUID: t.UUID, Cartridge: t.Cartridge, Collection: t.Collection, Total: job.Amount{Bytes: sum.Bytes, Files: sum.Files}}
+			w.c = checkpoint{Tape: t.ID, Row: t.Row, UUID: t.UUID, Cartridge: t.Cartridge, Collection: t.Collection, Began: time.Now(), Total: job.Amount{Bytes: sum.Bytes, Files: sum.Files}}
 			if err := w.save(); err != nil { // Look needs it
 				return job.Outcome{}, err
 			}
@@ -243,9 +260,14 @@ func (w *work) description(ctx context.Context, v tape.Volume) error {
 	if err == nil && f.VolumeUUID != w.c.UUID {
 		err = fmt.Errorf("%w: it is that of another volume", ontape.ErrDamaged)
 	}
-	if err == nil {
-		err = f.Check(ctx)
+	var zips ontape.ZipsRead
+	switch {
+	case err == nil:
+		zips, err = f.CheckAll(ctx)
+	case errors.Is(err, ontape.ErrNone), errors.Is(err, ontape.ErrDamaged), errors.Is(err, tape.ErrMedia):
+		zips.Wrong = []int64{0} // all
 	}
+	w.previews(ctx, zips)
 	switch {
 	case err == nil:
 		return nil
@@ -263,4 +285,22 @@ func (w *work) description(ctx context.Context, v tape.Volume) error {
 		return w.log("The description of %s in the folder _tapeshelf is not what was written. tapeshelf does not need it, but a rescue without tapeshelf does.", w.c.Tape)
 	}
 	return err
+}
+
+// previews says which previews of photos are on the tape for certain, so that tapeshelf deletes
+// no others here. An error only means that it knows what it knew before, so it ends nothing.
+func (w *work) previews(ctx context.Context, zips ontape.ZipsRead) {
+	if w.Previews == nil {
+		return
+	}
+	var err error
+	for _, zip := range zips.Wrong {
+		err = errors.Join(err, w.Previews.Damaged(ctx, w.c.UUID, zip))
+	}
+	for _, zip := range slices.Sorted(maps.Keys(zips.Right)) {
+		err = errors.Join(err, w.Previews.OnTape(ctx, w.c.Collection, w.c.UUID, zip, zips.Right[zip]))
+	}
+	if err != nil && ctx.Err() == nil {
+		w.Log.WarnContext(ctx, "cannot store which previews are on a tape", "job", w.run.ID, "tape", w.c.Tape, "err", err)
+	}
 }

@@ -4432,27 +4432,17 @@ components:
 
     RecoveryPlan:
       type: object
-      required: [tape, in_drive, job, scanned_at, files, on_nas, on_tapes, nowhere, other_tapes, nowhere_folders, more_folders, successor, next_tape]
+      required: [tape, in_drive, job, scanned_at, files, on_nas, on_tapes, nowhere, other_tapes, nowhere_folders, more_folders, damage, successor, next_tape]
       properties:
         tape: { $ref: "#/components/schemas/Tape" }
         in_drive: { type: boolean }
         job: { type: [integer, "null"], format: int64, description: The unfinished job that needs the tape. }
         scanned_at: { type: [string, "null"], format: date-time, description: "When the last scan of the NAS ended: `on_nas` is as of then. Null while one runs and before the first." }
         files: { $ref: "#/components/schemas/Amount", description: "On the tape. Each version of a file counts, and so does each part of a file that is larger than a tape." }
-        on_nas: { $ref: "#/components/schemas/Amount", description: "The NAS has the same content, at whatever path." }
+        on_nas: { $ref: "#/components/schemas/Amount", description: "The NAS had the same content at the last scan, at whatever path. Whoever copies a file from there compares it with its sha256 again." }
         on_tapes: { $ref: "#/components/schemas/Amount", description: "The NAS does not have them, and another tape that counts does." }
         nowhere: { $ref: "#/components/schemas/Amount", description: Nothing else has them. }
-        other_tapes:
-          type: array
-          description: The tapes behind `on_tapes`.
-          items:
-            type: object
-            required: [tape, place, files, bytes]
-            properties:
-              tape: { type: string, examples: [T101] }
-              place: { type: string, examples: [family-house] }
-              files: { type: integer, format: int64 }
-              bytes: { type: integer, format: int64 }
+        other_tapes: { type: array, description: The tapes behind `on_tapes`., items: { $ref: "#/components/schemas/OtherTape" } }
         nowhere_folders:
           type: array
           description: The folders of the files in `nowhere`, the one with the most files first. At most 100.
@@ -4464,8 +4454,35 @@ components:
               files: { type: integer, format: int64 }
               bytes: { type: integer, format: int64 }
         more_folders: { type: integer, description: How many folders are not in the list. }
+        damage:
+          anyOf: [{ $ref: "#/components/schemas/TapeDamage" }, { type: "null" }]
+          description: "What a tape that is damaged or has failed its check still has. Null for every other tape, and if no check has read it since something happened to it: `POST /tapes/{id}/check` does that."
         successor: { type: string, description: "The tape that has taken its place, or is being made for it. Empty if there is none." }
         next_tape: { type: string, description: "The number that a new tape in its place would get now.", examples: [T012] }
+
+    TapeDamage:
+      type: object
+      description: "What the last check of a tape has found, also one that was cancelled. Each file on the tape is in one of `readable`, `unreadable` and `not_read`, and each one that is not in `readable` is also in one of `on_nas`, `on_tapes`, `only_here` and `nowhere`."
+      required: [read_at, percent, readable, unreadable, not_read, on_nas, on_tapes, only_here, nowhere, other_tapes]
+      properties:
+        read_at: { type: string, format: date-time, description: When the check began. Every file was read then or later. }
+        percent: { type: integer, minimum: 0, maximum: 100, description: How far along the tape the first file is that cannot be read. 100 if there is none. }
+        readable: { $ref: "#/components/schemas/Amount", description: They were read and had the right sha256. }
+        unreadable: { $ref: "#/components/schemas/Amount", description: "They could not be read, or had another content. `GET /tapes/{id}/unreadable` lists them." }
+        not_read: { $ref: "#/components/schemas/Amount", description: "The check ended before them, or nobody has ever read them back." }
+        on_nas: { $ref: "#/components/schemas/Amount", description: "The NAS had the same content at the last scan." }
+        on_tapes: { $ref: "#/components/schemas/Amount", description: "The NAS does not have them, and another tape that counts does." }
+        only_here: { $ref: "#/components/schemas/Amount", description: "Of `not_read`: nothing else has them, so a check has to find out whether the tape still does." }
+        nowhere: { $ref: "#/components/schemas/Amount", description: "Of `unreadable`: nothing else has them." }
+        other_tapes: { type: array, description: The tapes behind `on_tapes`., items: { $ref: "#/components/schemas/OtherTape" } }
+    OtherTape:
+      type: object
+      required: [tape, place, files, bytes]
+      properties:
+        tape: { type: string, examples: [T101] }
+        place: { type: string, examples: [family-house] }
+        files: { type: integer, format: int64 }
+        bytes: { type: integer, format: int64 }
 
     Place:
       type: object
