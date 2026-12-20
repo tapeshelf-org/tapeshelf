@@ -55,6 +55,8 @@ type BackupFile struct {
 type PreviewUsage struct {
 	Collection string `json:"collection"`
 	SizeBytes  int64  `json:"size_bytes"`
+	// SummaryBytes are the pictures of the entries in the summary of the collection.
+	SummaryBytes int64 `json:"summary_pictures_bytes"`
 }
 
 func toCatalogStatus(s app.CatalogStatus) CatalogStatus {
@@ -70,7 +72,7 @@ func toCatalogStatus(s app.CatalogStatus) CatalogStatus {
 		status.Backup.Files = each(b.Files, func(f backup.File) BackupFile { return BackupFile{f.Name, f.Size, f.MadeAt.UTC()} })
 	}
 	if s.Previews != nil {
-		status.Previews = each(s.Previews, func(p preview.Usage) PreviewUsage { return PreviewUsage{p.Collection, p.Bytes} })
+		status.Previews = each(s.Previews, func(p preview.Usage) PreviewUsage { return PreviewUsage{p.Collection, p.Bytes, p.EntryBytes} })
 	}
 	if p := s.PreviewProgress; p != nil {
 		status.PreviewProgress = &PreviewProgress{State: p.State, Files: p.Files, Done: p.Done}

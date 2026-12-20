@@ -49,6 +49,7 @@ type rig struct {
 	scan        int64
 	log         bytes.Buffer
 	stop        func()
+	pictures    *describing.Pictures // see pictures_test.go
 }
 
 func start(t *testing.T) *rig {
@@ -76,6 +77,7 @@ func (r *rig) run() {
 	r.Service = describing.New(describing.Config{
 		Log: slog.New(slog.NewTextHandler(&r.log, nil)), Collections: r.collections, Catalog: r.catalog, Bus: r.bus, Folder: r.folder,
 		Dial: r.exporter.Dial, Size: r.store.Size, Free: func(string) (int64, error) { return r.free.Load(), nil },
+		Pictures: r.pictures,
 	})
 	ctx, cancel := context.WithCancel(r.t.Context())
 	done := make(chan struct{})

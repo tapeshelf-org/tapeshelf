@@ -4,6 +4,23 @@
 
 package previews
 
+type EntryImage struct {
+	ID   int64
+	Jpeg []byte
+}
+
+type EntryPicture struct {
+	CollectionID int64
+	Sha256       []byte
+	Version      int64
+	Run          int64
+	Tries        int64
+	Name         string
+	Failure      *string
+	ImageID      *int64
+	Bytes        int64
+}
+
 type Image struct {
 	ID   int64
 	Jpeg []byte

@@ -543,6 +543,11 @@ func SettingsBackupFailed(at, problem string) string {
 
 func SettingsPreviewsPixels(n string) string { return n + " px" }
 
+// SettingsSummaryPictures is about what an exporter has sent for a collection.
+func SettingsSummaryPictures(collection string) string {
+	return "Pictures in the summary of " + collection
+}
+
 // SettingsPreviewsOthers is the collections without previews.
 func SettingsPreviewsOthers(n string) string {
 	if n == "1" {

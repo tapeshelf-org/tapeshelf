@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -53,6 +54,7 @@ type CatalogVM struct {
 	Previews []PreviewVM
 	// The files with all previews, if there are any, and the collections without.
 	PreviewTotal, PreviewFile string
+	SummaryPictures           []KeyVM
 	Others                    string
 }
 
@@ -80,6 +82,9 @@ type BackupVM struct {
 
 // BackupFileVM is a backup that can be downloaded.
 type BackupFileVM struct{ Made, Name, Size, URL string }
+
+// KeyVM is a line with a name and a value.
+type KeyVM struct{ Name, Value string }
 
 // PreviewVM is a collection with previews.
 type PreviewVM struct{ Name, Href, Size, Kept, Uses string }
@@ -176,7 +181,11 @@ func (vm *CatalogVM) addPreviews(status app.CatalogStatus, collections []collect
 	uses, total := map[string]int64{}, int64(0)
 	for _, p := range status.Previews {
 		uses[p.Collection] = p.Bytes
-		total += p.Bytes
+		total += p.Bytes + p.EntryBytes
+		i := slices.IndexFunc(collections, func(c collection.Collection) bool { return c.ID == p.Collection })
+		if p.EntryBytes > 0 && i >= 0 {
+			vm.SummaryPictures = append(vm.SummaryPictures, KeyVM{copy.SettingsSummaryPictures(collections[i].Name), format.Bytes(p.EntryBytes)})
+		}
 	}
 	others := 0
 	for _, c := range collections {

@@ -279,6 +279,7 @@ type bundle struct {
 	pictures   map[string]catalog.SHA256 // by the name in the bundle
 	problems   []summary.Problem
 	found      int64 // how many problems
+	noPicture  int64 // how many pictures are of a type that cannot be used
 }
 
 func (b *bundle) problem(p summary.Problem) {
@@ -355,6 +356,7 @@ func (b *bundle) file(name string, _ int64, content io.Reader) error {
 		return err
 	}
 	if summary.PictureType(first[:n]) == "" {
+		b.noPicture++
 		b.problem(summary.Problem{File: name, Reason: "it is not a JPEG, PNG or WebP"})
 		return nil
 	}
@@ -456,7 +458,7 @@ func (s *Service) store(ctx context.Context, r *run, b *bundle, stored *catalog.
 	return stored.Finish(ctx, catalog.Summary{
 		At: now, Reason: r.reason, Took: now.Sub(r.since), Address: r.settings.Address, Exporter: b.header.Exporter, GeneratedAt: generated,
 		Entry: b.header.Entry, Fields: b.header.Fields, WithoutPath: int64(without), LeftOut: int64(b.counts.LeftOut),
-		ItemsWithout: itemsWithout, Problems: b.problems, ProblemCount: b.found,
+		ItemsWithout: itemsWithout, Problems: b.problems, ProblemCount: b.found, PicturesLeftOut: b.noPicture + int64(b.counts.NoPicture),
 	}, r.unchanged)
 }
 

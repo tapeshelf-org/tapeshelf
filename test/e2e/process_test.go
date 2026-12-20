@@ -113,6 +113,7 @@ func (p *process) start() {
 	if p.previews != nil {
 		previews = &server.Previews{
 			Store: p.previews, Check: func(context.Context) error { return nil }, New: func() preview.Maker { return p.s.maker },
+			CheckEntries: func(context.Context) error { return nil }, MakeEntry: p.s.picture,
 		}
 	}
 	go func() {

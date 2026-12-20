@@ -69,6 +69,10 @@ type Limits struct {
 	ViewBytes int64 // all files of the view together
 }
 
+// MaxPixels is how many a picture may have, width times height. A few bytes can stand for any
+// number of them, and a decoder needs memory for each. ReadBundle does not look at it.
+const MaxPixels = 50_000_000
+
 // DefaultLimits are those that docs/exporters.md promises.
 func DefaultLimits() Limits {
 	return Limits{Bytes: 2 << 30, Entries: 200_000, Line: 64 << 10, Picture: 8 << 20, ViewFiles: 200, ViewBytes: 20 << 20}

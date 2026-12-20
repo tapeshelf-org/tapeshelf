@@ -59,22 +59,33 @@ type SummaryRun struct {
 
 // SummaryResult is the last good answer of an exporter in JSON.
 type SummaryResult struct {
-	At           time.Time        `json:"at"`
-	Reason       string           `json:"reason"` // write or update
-	Took         float64          `json:"took_seconds"`
-	Exporter     string           `json:"exporter"`
-	Version      string           `json:"exporter_version"`
-	GeneratedAt  time.Time        `json:"generated_at"`
-	EntryOne     string           `json:"entry_one"` // such as game
-	EntryMany    string           `json:"entry_many"`
-	Entries      int64            `json:"entries"`
-	Kept         int64            `json:"kept_entries"` // not among Entries
-	Pictures     int64            `json:"pictures"`
+	At          time.Time `json:"at"`
+	Reason      string    `json:"reason"` // write or update
+	Took        float64   `json:"took_seconds"`
+	Exporter    string    `json:"exporter"`
+	Version     string    `json:"exporter_version"`
+	GeneratedAt time.Time `json:"generated_at"`
+	EntryOne    string    `json:"entry_one"` // such as game
+	EntryMany   string    `json:"entry_many"`
+	Entries     int64     `json:"entries"`
+	Kept        int64     `json:"kept_entries"` // not among Entries
+	Pictures    int64     `json:"pictures"`
+	// PictureFiles is null while nobody has counted them, and if this instance makes none.
+	PictureFiles *SummaryPictures `json:"picture_files"`
 	WithoutPath  int64            `json:"entries_without_path"`
 	LeftOut      int64            `json:"left_out_entries"`
 	ItemsWithout int64            `json:"items_without_entry"`
 	Problems     []SummaryProblem `json:"problems"`
 	MoreProblems int64            `json:"more_problems"`
+}
+
+// SummaryPictures is how far the small pictures of the entries are, in JSON.
+type SummaryPictures struct {
+	Ready   int64   `json:"ready"`
+	Waiting int64   `json:"waiting"`
+	LeftOut int64   `json:"left_out"`
+	Missing int64   `json:"missing"`
+	Trouble *string `json:"trouble"` // why nobody works on Waiting
 }
 
 // SummaryProblem says what is wrong with a part of a bundle, in JSON.
@@ -114,9 +125,17 @@ func toSummary(s describing.Summary) Summary {
 		At: last.At.UTC(), Reason: last.Reason, Took: last.Took.Seconds(), Exporter: last.Exporter.Name, Version: last.Exporter.Version,
 		GeneratedAt: last.GeneratedAt.UTC(), EntryOne: last.Entry.One, EntryMany: last.Entry.Many,
 		Entries: last.Entries, Kept: last.Kept, Pictures: last.Pictures, WithoutPath: last.WithoutPath, LeftOut: last.LeftOut, ItemsWithout: last.ItemsWithout,
-		Problems: []SummaryProblem{}, MoreProblems: last.ProblemCount - int64(len(last.Problems)),
+		Problems: []SummaryProblem{},
 	}
-	for _, p := range last.Problems {
+	problems, more := s.Problems()
+	result.Last.MoreProblems = more
+	if p := s.Pictures; p != nil {
+		result.Last.PictureFiles = &SummaryPictures{Ready: p.Ready, Waiting: p.Waiting, LeftOut: s.PicturesLeftOut(), Missing: p.Missing}
+		if p.Trouble != "" {
+			result.Last.PictureFiles.Trouble = &p.Trouble
+		}
+	}
+	for _, p := range problems {
 		problem := SummaryProblem{File: p.File, Reason: p.Reason}
 		if p.Line > 0 {
 			problem.Line = &p.Line

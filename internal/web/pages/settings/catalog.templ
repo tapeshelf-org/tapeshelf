@@ -245,6 +245,11 @@ templ previews(vm CatalogVM) {
 			<p>{ copy.SettingsPreviewsNobody }</p>
 		}
 		@ui.KV() {
+			for _, p := range vm.SummaryPictures {
+				@ui.KVRow(p.Name) {
+					{ p.Value }
+				}
+			}
 			if vm.PreviewTotal != "" {
 				@ui.KVRow(copy.SettingsPreviewsTotal) {
 					{ vm.PreviewTotal }{ copy.SettingsPreviewsIn }<code>{ vm.PreviewFile }</code>

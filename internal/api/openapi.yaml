@@ -2995,7 +2995,7 @@ components:
       description: A write job has asked, or somebody with `POST /collections/{id}/summary/update`.
     SummaryResult:
       type: object
-      required: [at, reason, took_seconds, exporter, exporter_version, generated_at, entry_one, entry_many, entries, kept_entries, pictures, entries_without_path, left_out_entries, items_without_entry, problems, more_problems]
+      required: [at, reason, took_seconds, exporter, exporter_version, generated_at, entry_one, entry_many, entries, kept_entries, pictures, picture_files, entries_without_path, left_out_entries, items_without_entry, problems, more_problems]
       properties:
         at: { type: string, format: date-time, description: When the answer was complete. }
         reason: { $ref: "#/components/schemas/SummaryReason" }
@@ -3007,7 +3007,21 @@ components:
         entry_many: { type: string, examples: [games] }
         entries: { type: integer, format: int64, description: The files and folders that the answer describes. }
         kept_entries: { type: integer, format: int64, description: "Entries of earlier answers for what only tapes have. They are not among `entries`." }
-        pictures: { type: integer, format: int64, description: How many entries have a picture. }
+        pictures: { type: integer, format: int64, description: "How many entries came with a picture of a type that can be used, also kept ones." }
+        picture_files:
+          type: [object, "null"]
+          description: |
+            How far the small pictures are that tapeshelf makes of them after the answer. It
+            counts different pictures, so several entries with the same one count once. Null for
+            a moment after an answer and after a start, and if this instance makes none.
+            `summary.updated` says when the numbers change.
+          required: [ready, waiting, left_out, missing, trouble]
+          properties:
+            ready: { type: integer, format: int64, description: Small pictures that are there. }
+            waiting: { type: integer, format: int64, description: They will be made soon. }
+            left_out: { type: integer, format: int64, description: "They cannot be used: they were not in the answer, too large, of another type or damaged. `problems` says which and why." }
+            missing: { type: integer, format: int64, description: "They were lost, for example with `previews.db`, and come with the next answer." }
+            trouble: { type: [string, "null"], description: "Why nobody works on those that wait, as a sentence for the user." }
         entries_without_path: { type: integer, format: int64, description: Entries for a path that the collection does not have. They are not stored. }
         left_out_entries: { type: integer, format: int64, description: Entries that break a rule of the contract. }
         items_without_entry: { type: integer, format: int64, description: Items on the NAS about which the answer says nothing. }
@@ -3205,10 +3219,11 @@ components:
           description: How much the previews of each collection take in the data directory. Collections without previews are not in it. null if this instance makes none, as the demo.
           items:
             type: object
-            required: [collection, size_bytes]
+            required: [collection, size_bytes, summary_pictures_bytes]
             properties:
               collection: { type: string }
-              size_bytes: { type: integer }
+              size_bytes: { type: integer, description: The previews of photos and videos. }
+              summary_pictures_bytes: { type: integer, description: The small pictures of the entries in the summary. }
         preview_progress:
           type: [object, "null"]
           description: |

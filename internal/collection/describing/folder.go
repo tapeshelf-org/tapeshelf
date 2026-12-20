@@ -16,7 +16,8 @@ import (
 // the number of the run as its name, and that of the last good run is the only one that
 // counts. In it are
 //
-//	pictures/<SHA-256>   the pictures that an entry names, as the exporter sent them
+//	pictures/<SHA-256>   the pictures that an entry names, as the exporter sent them, until
+//	                     the small ones are made; see pictures.go
 //	view/…               the page of the exporter, if it has one
 //	entries.jsonl        only while the run is going on
 
@@ -65,8 +66,8 @@ func pictureFile(run string, hash catalog.SHA256) string {
 	return filepath.Join(run, picturesFolder, hex.EncodeToString(hash[:]))
 }
 
-// takeOver puts a picture of an earlier run into the folder of this one. One that is gone
-// is no reason to lose the entry.
+// takeOver puts a picture of an earlier run into the folder of this one. Usually it is gone,
+// because the small one is there. Only if it was not made yet, the new run has to have it.
 func (b *bundle) takeOver(from string, hash catalog.SHA256) error {
 	before, after := pictureFile(from, hash), pictureFile(b.folder, hash)
 	err := os.Link(before, after)
@@ -112,7 +113,7 @@ func (s *Service) keepPictures(ctx context.Context, c collection.Described, run 
 	}
 	for _, e := range entries {
 		if !needed[e.Name()] {
-			err = errors.Join(err, os.Remove(filepath.Join(f.run(run), picturesFolder, e.Name())))
+			err = errors.Join(err, os.RemoveAll(filepath.Join(f.run(run), picturesFolder, e.Name())))
 		}
 	}
 	return errors.Join(err, os.RemoveAll(filepath.Join(f.run(run), viewFolder)))

@@ -136,7 +136,7 @@ func TestReadBundle(t *testing.T) {
 	if want := []string{"line 4: its picture is not in the bundle"}; !slices.Equal(g.problems, want) {
 		t.Errorf("the problems are %q, want %q", g.problems, want)
 	}
-	if want := (Counts{Entries: 2, Pictures: 1, PictureBytes: 3, Unused: 1, ViewFiles: 2, ViewBytes: 16, Bytes: g.counts.Bytes}); g.counts != want {
+	if want := (Counts{Entries: 2, Pictures: 1, PictureBytes: 3, Unused: 1, NoPicture: 1, ViewFiles: 2, ViewBytes: 16, Bytes: g.counts.Bytes}); g.counts != want {
 		t.Errorf("the counts are %+v, want %+v", g.counts, want)
 	}
 }

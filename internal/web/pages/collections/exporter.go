@@ -55,6 +55,7 @@ type SaidVM struct {
 	ID       string
 	Asked    string // the first line
 	Counts   string // the second one
+	Trouble  string // why no pictures are made
 	Failed   string
 	Problems []string // what is wrong with parts of the answer
 	Update   *ui.Action
@@ -147,11 +148,29 @@ func newSaid(s describing.Summary, now time.Time) SaidVM {
 		if last.LeftOut > 0 {
 			counts = append(counts, copy.ExporterLeftOut(format.Count(last.LeftOut), last.LeftOut == 1))
 		}
+		if n := s.PicturesLeftOut(); n > 0 {
+			counts = append(counts, copy.ExporterPicturesLeftOut(format.Count(n), n == 1))
+		}
+		if p := s.Pictures; p != nil {
+			if p.Missing > 0 {
+				counts = append(counts, copy.ExporterPicturesMissing(format.Count(p.Missing), p.Missing == 1))
+			}
+			if p.Waiting > 0 {
+				waits := copy.ExporterPicturesWaiting(format.Count(p.Waiting), p.Waiting == 1)
+				if p.Trouble == "" {
+					counts = append(counts, waits)
+				} else {
+					vm.Trouble = waits + ". " + p.Trouble
+				}
+			}
+		}
 		vm.Counts = strings.Join(counts, " · ")
-		for _, p := range last.Problems[:min(len(last.Problems), shownProblems)] {
+		problems, more := s.Problems()
+		shown := min(len(problems), shownProblems)
+		for _, p := range problems[:shown] {
 			vm.Problems = append(vm.Problems, p.String())
 		}
-		if more := last.ProblemCount - int64(len(vm.Problems)); more > 0 {
+		if more += int64(len(problems) - shown); more > 0 {
 			vm.Problems = append(vm.Problems, copy.ExporterMoreProblems(format.Count(more)))
 		}
 	}

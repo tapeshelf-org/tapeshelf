@@ -110,9 +110,11 @@ func (s *Service) Status() Status {
 type Usage struct {
 	Collection string // id
 	Bytes      int64
+	EntryBytes int64 // the pictures of the entries that its exporter describes
 }
 
-// Usage returns the collections with previews, the oldest first.
+// Usage returns the collections with previews, the oldest first, and then the others with
+// pictures of entries.
 func (s *Service) Usage(ctx context.Context) ([]Usage, error) {
 	collections, err := s.collections(ctx)
 	if err != nil {
@@ -122,10 +124,10 @@ func (s *Service) Usage(ctx context.Context) ([]Usage, error) {
 	list := []Usage{}
 	for _, c := range collections {
 		if n := bytes[c.ID]; n > 0 {
-			list = append(list, Usage{c.Slug, n})
+			list = append(list, Usage{Collection: c.Slug, Bytes: n})
 		}
 	}
-	return list, nil
+	return s.addEntries(ctx, list)
 }
 
 func (s *Service) update(change func(*Status)) {

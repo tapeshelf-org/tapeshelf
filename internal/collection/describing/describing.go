@@ -6,6 +6,9 @@
 // An exporter is a program of somebody else. Whatever it does, the last good answer stays
 // until there is another one, the catalog keeps its room on the disk, and nobody waits longer
 // than the user has allowed.
+//
+// After an answer, pictures.go has the package preview make small pictures in the background.
+// Only those are ever shown, and they stay when the ones of the exporter are deleted.
 package describing
 
 import (
@@ -17,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
@@ -40,6 +44,8 @@ type Config struct {
 	Free func(path string) (int64, error)
 	// Size returns how large the catalog is.
 	Size func(context.Context) (int64, error)
+	// Pictures makes the pictures of the entries. nil means that there are none.
+	Pictures *Pictures
 }
 
 const (
@@ -62,6 +68,11 @@ type Service struct {
 	closed bool
 	runs   map[string]*run          // by the slug of the collection
 	locks  map[string]chan struct{} // the same; has a value while somebody changes what is stored
+	// See pictures.go.
+	wake    chan struct{}
+	missed  atomic.Bool        // the work on the pictures has found a lock that somebody else had
+	counted map[string]counted // by the slug too
+	trouble string
 }
 
 // run is one question to an exporter and everything that follows.
@@ -90,16 +101,20 @@ type Result struct {
 
 // New returns a service. Run must be called too.
 func New(c Config) *Service {
-	s := &Service{Config: c, runs: map[string]*run{}, locks: map[string]chan struct{}{}}
+	s := &Service{Config: c, runs: map[string]*run{}, locks: map[string]chan struct{}{}, wake: make(chan struct{}, 1), counted: map[string]counted{}}
 	s.base, s.stop = context.WithCancel(context.Background())
 	return s
 }
 
-// Run finishes what was interrupted when the server stopped, and returns after the end of
-// the context and of everything that Update has begun.
+// Run finishes what was interrupted when the server stopped, and then makes pictures. It
+// returns after the end of the context and of everything that Update has begun.
 func (s *Service) Run(ctx context.Context) {
 	if err := s.sweep(ctx); err != nil && ctx.Err() == nil {
 		s.Log.Error("tidy up the summaries", "error", err)
+	}
+	var pictures sync.WaitGroup
+	if s.Pictures != nil {
+		pictures.Go(func() { s.makePictures(ctx) })
 	}
 	<-ctx.Done()
 	s.mu.Lock()
@@ -107,6 +122,7 @@ func (s *Service) Run(ctx context.Context) {
 	s.mu.Unlock()
 	s.stop()
 	s.work.Wait()
+	pictures.Wait()
 }
 
 var (
@@ -149,26 +165,51 @@ func (s *Service) finish(r *run, result Result) {
 	s.mu.Unlock()
 	close(r.done)
 	s.updated(r.c.ID)
+	s.wakePictures()
 	s.work.Done()
 }
 
 func (s *Service) updated(id string) { s.Bus.Publish(events.SummaryUpdated{Collection: id}) }
 
+// lockOf returns the lock of a collection, which has room for one value.
+func (s *Service) lockOf(id string) chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.locks[id] == nil {
+		s.locks[id] = make(chan struct{}, 1)
+	}
+	return s.locks[id]
+}
+
 // lock waits until nobody else changes what is stored of a collection.
 func (s *Service) lock(ctx context.Context, id string) (unlock func(), err error) {
-	s.mu.Lock()
-	l := s.locks[id]
-	if l == nil {
-		l = make(chan struct{}, 1)
-		s.locks[id] = l
-	}
-	s.mu.Unlock()
+	l := s.lockOf(id)
 	select {
 	case l <- struct{}{}:
-		return func() { <-l }, nil
+		return func() {
+			<-l
+			if s.missed.Swap(false) {
+				s.wakePictures()
+			}
+		}, nil
 	case <-ctx.Done():
 		return nil, context.Cause(ctx)
 	}
+}
+
+// tryLock is lock for the work on the pictures, which does not wait. If somebody has the
+// lock, the end of that wakes the work again.
+func (s *Service) tryLock(id string) (unlock func(), ok bool) {
+	l := s.lockOf(id)
+	for range 2 { // the second time, the other one knows that he has to wake somebody
+		select {
+		case l <- struct{}{}:
+			return func() { <-l }, true
+		default:
+			s.missed.Store(true)
+		}
+	}
+	return nil, false
 }
 
 // ForWrite asks the exporter of a collection for a job that is going to write, and returns
@@ -251,6 +292,9 @@ type Summary struct {
 	Last *catalog.Summary
 	// Running is the run that is going on, or nil.
 	Running *Running
+	// Pictures is how far the pictures of Last are. It is nil for a moment after an answer and
+	// after a start, and if this instance makes none.
+	Pictures *PictureState
 }
 
 // Running is a run that is going on.
@@ -273,7 +317,10 @@ func (s *Service) Summary(ctx context.Context, id string) (*Summary, error) {
 		result.Running = &Running{r.since, r.reason, r.job, r.settings.Time()}
 	}
 	s.mu.Unlock()
-	result.Last, err = s.Catalog.Summary(ctx, c.Row)
+	if result.Last, err = s.Catalog.Summary(ctx, c.Row); err != nil {
+		return nil, err
+	}
+	result.Pictures, err = s.pictureState(ctx, c, result.Last)
 	return result, err
 }
 
@@ -342,6 +389,7 @@ func (s *Service) settle(ctx context.Context, id string) error {
 	c, err := s.Collections.Described(ctx, id)
 	if f, ok := errors.AsType[*fault.Error](err); ok && f.Code == fault.NotFound {
 		c, err = collection.Described{ID: id}, nil
+		defer s.wakePictures()
 	}
 	if err != nil {
 		return err
@@ -377,6 +425,7 @@ func (s *Service) end(ctx context.Context, c collection.Described) error {
 		if last, err = s.Catalog.Summary(ctx, c.Row); err != nil {
 			return err
 		}
+		defer s.wakePictures()
 		s.updated(c.ID)
 	}
 	if last == nil {

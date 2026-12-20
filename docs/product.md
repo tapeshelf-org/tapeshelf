@@ -524,7 +524,7 @@ The pages "By collection" and "By tape" show the catalog, and "Find and restore"
 - A file that cannot be read costs only its own preview. The reason is noted, and the file is not tried again until it changes, the size of the previews changes, or a new version of tapeshelf makes previews in another way. A share that does not answer is not the fault of the file: the next scan tries again.
 - The same photo twice in a collection is read once. If another Photos collection has it with the same size of previews, its preview is copied.
 - **Another size** makes all previews again, as after a scan. The old one of each photo stays until the new one is there. Photos that are gone from the NAS keep the old size.
-- `previews.db` can be deleted while tapeshelf is stopped. Everything is made again from the files on the NAS. A damaged one is replaced by itself. It is in no backup of the catalog.
+- `previews.db` can be deleted while tapeshelf is stopped. Everything is made again from the files on the NAS. The pictures of summaries come with the next answer of the exporter, except those of entries that only a tape still has. A damaged one is replaced by itself. It is in no backup of the catalog.
 
 **Previews on tape.** A tape with photos gets the previews of all photos and videos on it, in `previews.zip` under the hash of each photo, and the page `index.html`. The page shows them by month, also in many years: it needs a browser, and neither tapeshelf nor internet. Somebody who selects a photo there sees where its original is on the tape.
 
@@ -583,11 +583,19 @@ tapeshelf knows the names of files, but not what they are. A collection of the k
 - A file that was moved is a new path. The entry of the old one stays with what the tape has.
 - Another exporter takes the place of the first one at its first good answer, by the same rules. "Remove" deletes the entries at once, except those whose files a tape has.
 
-**What the settings show:** when the exporter was asked last and by what, how many entries and pictures there are, what was left out and why, and, if the last question failed, why. "Test" only asks who answers at an address, and stores nothing.
+**Pictures.** tapeshelf makes a JPEG with at most 400 pixels on the longer side of each picture, and shows only those. What was transparent becomes white, and nothing else that was in the file, such as a position or a comment, stays.
+
+- They are made in the background after an answer, one at a time and with the lowest priority. Neither a job nor another answer waits for them.
+- A picture that did not change is not made again, and one that several entries have is made once.
+- The picture of an entry stays as long as the entry, also if only a tape has its files.
+- A picture that cannot be used costs only itself, and is tried again with the next two answers of the exporter.
+- If the program for pictures is missing, the entries have none, and the settings say why.
+
+**What the settings show:** when the exporter was asked last and by what, how many entries and pictures there are, how many pictures are still to be made, what was left out and why, and, if the last question failed, why. "Test" only asks who answers at an address, and stores nothing.
 
 **The address** is `http://` or `https://`. An exporter normally runs beside tapeshelf, so addresses of the own network are allowed on purpose, also that of the NAS itself. tapeshelf therefore tells nobody more than it has to about what answers there: it follows no redirect, and shows of a foreign answer only what `docs/exporters.md`, "Errors", says. Only the scope `manage` can set or test an address. There is no field for a password, because each tape has a copy of the catalog.
 
-**Room on the disk.** On the disk with the catalog, as much as the catalog takes and 2 GB more always stay free. An answer that would need that room is refused. While a new answer arrives, the old one is still there, so an exporter needs twice the room of its pictures.
+**Room on the disk.** On the disk with the catalog, as much as the catalog takes and 2 GB more always stay free. An answer that would need that room is refused. While a new answer arrives, the old one is still there, so for a moment an exporter needs twice the room of its pictures. When the small ones are made, what the exporter sent is deleted. Then about 30 KB for each picture stay in `previews.db`, which is 1.5 GB for 50,000 entries, and the page of the exporter. Settings › Catalog says how much it is for each collection.
 
 **On the tapes**, the entries are in the copy of the catalog. The planning leaves room for them. The pictures are not there yet.
 

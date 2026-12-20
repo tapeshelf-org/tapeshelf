@@ -275,7 +275,7 @@ func TestSummaryState(t *testing.T) {
 	want := catalog.Summary{
 		At: catalogtest.Now.Local(), GeneratedAt: catalogtest.Now.Add(-time.Minute).Local(), Reason: "update", Took: 48 * time.Second,
 		Exporter: summary.Program{Name: "romm", Version: "0.1"}, Entry: summary.Noun{One: "game", Many: "games"},
-		Fields: []summary.Field{{Name: "platform", Label: "Platform", Filter: true}}, WithoutPath: 3, LeftOut: 4, ItemsWithout: 5,
+		Fields: []summary.Field{{Name: "platform", Label: "Platform", Filter: true}}, WithoutPath: 3, LeftOut: 4, PicturesLeftOut: 7, ItemsWithout: 5,
 		Problems: []summary.Problem{{Line: 7, Reason: "year"}, {File: "pictures/2.png", Reason: "large"}}, ProblemCount: 6,
 	}
 	refused := errors.New("other settings")

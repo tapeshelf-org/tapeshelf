@@ -150,8 +150,8 @@ func TestPreviewsInTheCatalogStatus(t *testing.T) {
 	for want, status := range map[string]app.CatalogStatus{
 		`null null`: {},
 		`[] {"state":"idle","files":0,"done":0,"waits_for_job":null}`: {Previews: []preview.Usage{}, PreviewProgress: &preview.Status{State: preview.Idle}},
-		`[{"collection":"photos","size_bytes":7}] {"state":"making","files":100,"done":31,"waits_for_job":57}`: {
-			Previews: []preview.Usage{{Collection: "photos", Bytes: 7}}, PreviewProgress: &preview.Status{State: preview.Making, Files: 100, Done: 31, WaitsForJob: 57},
+		`[{"collection":"photos","size_bytes":7,"summary_pictures_bytes":9}] {"state":"making","files":100,"done":31,"waits_for_job":57}`: {
+			Previews: []preview.Usage{{Collection: "photos", Bytes: 7, EntryBytes: 9}}, PreviewProgress: &preview.Status{State: preview.Making, Files: 100, Done: 31, WaitsForJob: 57},
 		},
 	} {
 		s := toCatalogStatus(status)

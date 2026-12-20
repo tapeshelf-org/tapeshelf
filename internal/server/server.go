@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	"time"
 
@@ -70,6 +71,10 @@ type Previews struct {
 	// Check and New are those of preview.Tools, which run programs.
 	Check func(context.Context) error
 	New   func() preview.Maker
+	// CheckEntries and MakeEntry are for the pictures of entries, also those of preview.Tools.
+	// Without MakeEntry, there are none.
+	CheckEntries func(context.Context) error
+	MakeEntry    func(ctx context.Context, file *os.File) (jpeg []byte, failure string, err error)
 }
 
 // Run serves until ctx ends, and returns when everything that it has started has
@@ -124,6 +129,7 @@ func Run(ctx context.Context, o Options) error {
 	var scanner *scan.Scanner
 	var pictures *preview.Service
 	var previews archiving.Previews
+	var entryPictures *describing.Pictures
 	photos := &ontape.Photos{Log: log, Page: phototape.Write, Assets: phototape.Assets()}
 	if o.Previews != nil {
 		pictures = preview.NewService(preview.Config{
@@ -134,9 +140,12 @@ func Run(ctx context.Context, o Options) error {
 		})
 		photos.Previews, previews = pictures, pictures
 	}
+	if o.Previews != nil && o.Previews.MakeEntry != nil {
+		entryPictures = &describing.Pictures{Store: &preview.Entries{Store: o.Previews.Store}, Check: o.Previews.CheckEntries, Make: o.Previews.MakeEntry}
+	}
 	summaries := describing.New(describing.Config{
 		Log: log, Collections: collections, Catalog: files, Bus: bus, Folder: filepath.Join(cfg.DataDir.Value, "summaries"),
-		Dial: o.DialExporter, Free: storage.FreeSpace, Size: st.Size,
+		Dial: o.DialExporter, Free: storage.FreeSpace, Size: st.Size, Pictures: entryPictures,
 	})
 	defer runUntilReturn(ctx, summaries.Run)()
 	jobs.Register(archiving.Name, archiving.New(archiving.Config{

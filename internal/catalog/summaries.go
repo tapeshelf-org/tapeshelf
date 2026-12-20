@@ -30,24 +30,27 @@ type Summary struct {
 	Collection int64
 	// Run is the number of the run whose entries count, or 0 if there was no good one. The
 	// rest until ProblemCount is about this run.
-	Run          int64
-	At           time.Time // when the answer was complete
-	Reason       string    // summary.ForWrite or summary.ForUpdate
-	Took         time.Duration
-	Address      string // of Exporter, which is another one if the settings have changed since
-	Exporter     summary.Program
-	GeneratedAt  time.Time // At, if the exporter does not say it
-	Entry        summary.Noun
-	Fields       []summary.Field
-	Entries      int64 // without Kept
-	Kept         int64 // from earlier runs, for what is only on tape
-	Pictures     int64 // of Entries, how many have a picture
-	WithoutPath  int64 // entries whose path the collection does not have
-	LeftOut      int64 // entries that break a rule of the contract
-	ItemsWithout int64 // items on the NAS without an entry
-	TextBytes    int64 // of all entries
-	Problems     []summary.Problem
-	ProblemCount int64 // Problems has only the first of them
+	Run         int64
+	At          time.Time // when the answer was complete
+	Reason      string    // summary.ForWrite or summary.ForUpdate
+	Took        time.Duration
+	Address     string // of Exporter, which is another one if the settings have changed since
+	Exporter    summary.Program
+	GeneratedAt time.Time // At, if the exporter does not say it
+	Entry       summary.Noun
+	Fields      []summary.Field
+	Entries     int64 // without Kept
+	Kept        int64 // from earlier runs, for what is only on tape
+	Pictures    int64 // of Entries, how many have a picture
+	WithoutPath int64 // entries whose path the collection does not have
+	LeftOut     int64 // entries that break a rule of the contract
+	// PicturesLeftOut counts pictures that an entry names and that could not be used when the
+	// answer came: they were missing, too large or of another type.
+	PicturesLeftOut int64
+	ItemsWithout    int64 // items on the NAS without an entry
+	TextBytes       int64 // of all entries
+	Problems        []summary.Problem
+	ProblemCount    int64 // Problems has only the first of them
 	// Failure is the last run, if it was not good.
 	Failure *SummaryFailure
 }
@@ -72,6 +75,7 @@ type SummaryEntry struct {
 	// from the NAS, and a tape has content of it.
 	Kept bool
 	// PictureHash is the SHA-256 of the picture as the exporter sent it, or nil.
+	// Not every one could be made small; preview.Entries has those that were.
 	PictureHash *SHA256
 }
 
@@ -79,7 +83,7 @@ func toSummary(r gen.Summary) (Summary, error) {
 	s := Summary{
 		Collection: r.CollectionID, Run: r.Run, Reason: r.Reason, Took: time.Duration(r.TookMs) * time.Millisecond,
 		Address: r.Address, Exporter: summary.Program{Name: r.Exporter, Version: r.ExporterVersion}, Entry: summary.Noun{One: r.EntryOne, Many: r.EntryMany},
-		Entries: r.Entries, Kept: r.Kept, Pictures: r.Pictures, WithoutPath: r.WithoutPath, LeftOut: r.LeftOut,
+		Entries: r.Entries, Kept: r.Kept, Pictures: r.Pictures, WithoutPath: r.WithoutPath, LeftOut: r.LeftOut, PicturesLeftOut: r.PicturesLeftOut,
 		ItemsWithout: r.ItemsWithout, TextBytes: r.TextBytes, ProblemCount: r.ProblemCount,
 	}
 	if r.Run != 0 {
@@ -534,6 +538,7 @@ func (r *SummaryRun) Finish(ctx context.Context, s Summary, still func(Tx) error
 			EntryOne: s.Entry.One, EntryMany: s.Entry.Many, Fields: listed(s.Fields),
 			Entries: n.Entries, Kept: n.Kept, Pictures: n.Pictures, WithoutPath: s.WithoutPath, LeftOut: s.LeftOut,
 			ItemsWithout: s.ItemsWithout, TextBytes: n.TextBytes, Problems: listed(problems), ProblemCount: s.ProblemCount,
+			PicturesLeftOut: s.PicturesLeftOut,
 		})
 	})
 }
@@ -658,6 +663,24 @@ func (c *Catalog) SummaryEntries(ctx context.Context, collection int64, after st
 		entries[i], err = one, cmp.Or(err, failed)
 	}
 	return entries, err
+}
+
+// SummaryPicture is the picture of an entry.
+type SummaryPicture struct {
+	Path string // of the entry
+	Name string // in the bundle
+	Hash SHA256 // as SummaryEntry.PictureHash
+}
+
+// SummaryPictures returns the pictures of the entries that come after a path, as
+// SummaryEntries does. Several entries can have the same one.
+func (c *Catalog) SummaryPictures(ctx context.Context, collection int64, after string, limit int) ([]SummaryPicture, error) {
+	rows, err := c.store.Read().ListCurrentPictures(ctx, gen.ListCurrentPicturesParams{Collection: collection, After: after, Count: int64(limit)})
+	list := make([]SummaryPicture, len(rows))
+	for i, r := range rows {
+		list[i] = SummaryPicture{r.Path, r.Picture, SHA256(r.PictureSha256)}
+	}
+	return list, err
 }
 
 // SummaryEntry returns the entry for a path, or nil.

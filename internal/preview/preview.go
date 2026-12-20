@@ -22,6 +22,13 @@
 // user, no speed is measured and the scanner reads nothing. When a job begins, the
 // programs are killed at once. Nothing needs to be remembered for a restart: what is
 // missing is what the two databases do not have.
+//
+// # Pictures of entries
+//
+// entries.go makes small pictures of what the exporters of collections send, with the same
+// limits. They have nothing to do with the photos, not even when the bytes are the same: they
+// are in tables of their own, and the package collection/describing decides when they are
+// made and deleted. Their files are in the data directory, so nobody waits for the NAS.
 package preview
 
 import (
@@ -37,7 +44,9 @@ import (
 
 // Version is stored with every preview and all details. Raise it when a change of this
 // package gives better ones. Then everything is made again from the files on the NAS, also
-// what has failed.
+// what has failed. The pictures of entries are made again when the exporter sends them the next
+// time, because what it has sent is deleted as soon as the small picture is there. Until
+// then, the old ones stay.
 const Version = 1
 
 // File is a file to make a preview of.

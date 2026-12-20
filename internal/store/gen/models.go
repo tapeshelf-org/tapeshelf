@@ -490,6 +490,7 @@ type Summary struct {
 	FailedReason    string
 	FailedTookMs    int64
 	Failure         string
+	PicturesLeftOut int64
 }
 
 type SummaryEntry struct {

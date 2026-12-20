@@ -237,7 +237,7 @@ Bytes are those of UTF-8, before anything is removed from a text. The user can c
 | The whole bundle | 2 GiB |
 | Entries | 200,000 |
 | A line of `summary.jsonl` | 64 KiB |
-| A picture | 8 MiB |
+| A picture | 8 MiB, and 50 million pixels |
 | Files in `view/` | 200 |
 | All files in `view/` together | 20 MiB |
 | The name of a file in the bundle | 255 bytes |

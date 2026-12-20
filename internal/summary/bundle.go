@@ -53,6 +53,7 @@ type Counts struct {
 	Pictures     int
 	PictureBytes int64
 	Unused       int // pictures that no entry names
+	NoPicture    int // pictures that an entry names and that are missing or too large
 	ViewFiles    int
 	ViewBytes    int64
 	Bytes        int64 // of the stream
@@ -154,6 +155,7 @@ func (r *reader) finish(empty bool) error {
 	missing := slices.DeleteFunc(slices.Collect(maps.Values(r.pictures)), func(p *picture) bool { return p.found })
 	slices.SortFunc(missing, func(a, b *picture) int { return cmp.Compare(a.line, b.line) })
 	for _, p := range missing {
+		r.counts.NoPicture++
 		r.problem(Problem{Line: p.line, Reason: "its picture is not in the bundle"})
 	}
 	return nil
@@ -208,6 +210,7 @@ func (r *reader) picture(name, rest string, size int64, content io.Reader) error
 	}
 	p.found = true
 	if size > r.limits.Picture {
+		r.counts.NoPicture++
 		r.problem(Problem{File: name, Reason: fmt.Sprintf("the picture has %d bytes, and %d are allowed", size, r.limits.Picture)})
 		return nil
 	}

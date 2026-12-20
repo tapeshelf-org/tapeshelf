@@ -208,11 +208,11 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/schedule` | runs something every day at the same time, also after a night when the server was off |
 | `internal/collection` | the rules for collections: settings of each kind, ids, which folder belongs to whom, what is not possible any more when there is a tape; which files are an item, and what goes into a pack; what to suggest for folders without a collection. It has no tables. See "Who a folder belongs to" and "Items and packs" |
 | `internal/collection/restoring` | the job kind `restore`, which brings files back from the tapes. Its package comment has from which tape a file is read, and what an interruption leaves. See "Restore files" |
-| `internal/collection/describing` | asks the exporters of collections, for a write job or on request, and has the answers stored. Whatever an exporter does, the last good answer stays. See "Summaries" |
+| `internal/collection/describing` | asks the exporters of collections, for a write job or on request, and has the answers stored. Whatever an exporter does, the last good answer stays. Afterwards it has small pictures made. See "Summaries" |
 | `internal/collection/archiving` | the job kind `write`, which puts what waits on one tape after the other, and `Automatic`, which adds such jobs. Its package comment has what is true on the tape and in the catalog at every moment |
 | `internal/plan` | which items go on which volume, when a volume starts and when it is closed, and how much fits on a tape; pure functions. Its package comment has the rules. See "Planning volumes" |
 | `internal/library` | the tapes: numbers and barcodes, states, the volumes of a collection and their copies; places, trips, and what has every copy in one place. See "Tape registry" and "Places and trips" |
-| `internal/preview` | previews and details of the photos and videos in Photos collections, through `exiftool`, `vipsthumbnail` and `ffmpeg`; `previewtest/` makes small photos for tests, and programs that misbehave. See "Previews" |
+| `internal/preview` | previews and details of the photos and videos in Photos collections, through `exiftool`, `vipsthumbnail` and `ffmpeg`; `previewtest/` makes small photos for tests, and programs that misbehave. `entries.go` makes and keeps the pictures of the entries of summaries. See "Previews" and "Summaries" |
 | `internal/setup` | what the setup and the first day have to remember: whether the setup has ended, the list of what is left to do, and whether a test message got through. `StepOf` says where it goes on, from what the user has done. `setuptest` ends it for tests |
 | `internal/slug` | makes the ids of collections and places from their names |
 | `internal/scan` | compares the storage folder with the catalog, every night and on request, and reads new files in between. Its package comment says when a file counts as gone and what uses the disk. See "Scans" |
@@ -594,7 +594,8 @@ The reasons for the connection settings are in `openPool` in `internal/store/sto
 
 **`previews.db` is a second database.** `store.OpenPreviews` opens it, and `*store.Previews` has `Read` and `WriteTx` like the store. It is in `internal/store` too, and not in `internal/preview`, so that "only `store` touches SQL" has no exception, and both share the code for connections, migrations and damaged files. Its migrations are in `internal/store/previews/migrations`, its queries in `internal/store/previews/queries`, and the generated code in `store/gen/previews`; the rules below are the same.
 
-- It has nothing that cannot be made or loaded again. So it is in no backup, a commit is not synced to disk, and a damaged file is replaced.
+- It has nothing that cannot be made or loaded again, except the picture of an entry that only a tape still has. So it is in no backup, a commit is not synced to disk, and a damaged file is replaced. Whoever deletes what something was made from calls `Sync` first.
+- `entry_pictures` and `entry_images` are only for the pictures of entries. The same bytes can be a photo too, and then they are there twice, so nobody can delete what the other one needs.
 - It knows a photo by its SHA-256 and the id of the collection, and the catalog does not know it at all. No transaction covers both. What the catalog does not have any more is deleted from it after the next scan.
 
 ### Add a migration
@@ -932,7 +933,16 @@ summaries.Settle(ctx, "retro-games")                               // after the 
 - **An exporter is never a reason for an error.** `ForWrite` returns an error only if the job has to stop anyway. Everything else is a sentence for the user in `Result`, and the step ends with a warning.
 - **Read entries from `current_summaries`**, or with `Tx` in `catalog/summaries.go`. The table also has rows that do not count: those of a run that is being stored, or was interrupted.
 - **A run is stored beside the old one and counts at once.** `SummaryRun.Add` and `Keep` work in transactions of 500 entries, `Finish` changes one number, and `DropSummaryRuns` deletes the old entries in small steps. So nobody waits, and a crash leaves either the old entries or the new ones. `Run` tidies up at the start.
-- **The pictures and the view** are in `/data/summaries/<collection>/<run>/`, with the same number as in `summaries.run`. `pictures/` has files with the SHA-256 of their content as the name, as the exporter sent them; nobody has decoded them yet, and only their first bytes were looked at. The folder is complete before `Finish`.
+- **The pictures and the view** are in `/data/summaries/<collection>/<run>/`, with the same number as in `summaries.run`. `pictures/` has files with the SHA-256 of their content as the name, as the exporter sent them, until the small ones are made. The folder is complete before `Finish`.
+- **The small pictures** are made after a run by `describing/pictures.go`, with `preview.Tools.EntryPicture`, and are in `previews.db` under the collection and the SHA-256 of what the exporter sent. `preview.Entries` hands them out: `JPEG` for an entry by its `PictureHash`, `Have` for a page of entries, and `List` for all of a collection, in parts and always in the same order. Nothing else may show or write a picture of an exporter. The rules:
+  - What is left to do is what lies in `pictures/`. A file goes when `previews.db` has an answer for it, which is a small picture or the reason why there is none, and `Sync` has made sure of that. So a crash at any moment loses nothing, and after a start the work goes on.
+  - A picture that has an answer is not made again, although the next bundle has it again. A kept entry needs no file: its picture stays as long as any entry names it, and `takeOver` only matters for one that was not made yet.
+  - What no entry names any more is deleted after the next run, also that of a deleted collection.
+  - A failure has three chances for each `preview.Version`, each with another answer of the exporter. It costs only that picture.
+  - After `preview.Version` was raised, the old pictures stay until the exporter sends them again. Kept entries keep the old ones.
+  - If `previews.db` was lost, or a file was damaged by a power cut, the picture is `missing` until the next answer.
+- **Nobody waits for the pictures.** One goroutine makes one at a time, not with `TAPESHELF_PREVIEW_WORKERS`, because the programs have the lowest priority and a tape that is being written needs the processor more. It does not wait for a quiet disk, because it reads nothing from the NAS. It holds the lock of a collection only for moments, and gives up at once if a run has it.
+- **`usable` in `preview/entries.go` looks at a picture before any program gets it**: the type by its first bytes, the size, and the pixels that its header claims. It must refuse whatever it does not understand.
 - **An entry refers to a row of `files` or `dirs`** and goes with it. `entryOnTape` decides what stays although the exporter does not name it any more.
 - **The disk belongs to the catalog.** `disk` in `describing/run.go` looks at the free room after every 16 MB, and before the entries go into the catalog. `docs/install.md` has the number.
 - **What an exporter says is foreign text**, also in error messages and in the names of files. `internal/summary` limits its length and its characters; templ escapes it.

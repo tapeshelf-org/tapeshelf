@@ -81,7 +81,7 @@ func TestTheSpecificationIsComplete(t *testing.T) {
 		fmt.Sprintf("The whole bundle | %d GiB", d.Bytes>>30),
 		"Entries | " + thousands(d.Entries),
 		fmt.Sprintf("A line of `summary.jsonl` | %d KiB", d.Line>>10),
-		fmt.Sprintf("A picture | %d MiB", d.Picture>>20),
+		fmt.Sprintf("A picture | %d MiB, and %d million pixels", d.Picture>>20, MaxPixels/1_000_000),
 		fmt.Sprintf("Files in `view/` | %d", d.ViewFiles),
 		fmt.Sprintf("All files in `view/` together | %d MiB", d.ViewBytes>>20),
 		fmt.Sprintf("The name of a file in the bundle | %d bytes", maxName),

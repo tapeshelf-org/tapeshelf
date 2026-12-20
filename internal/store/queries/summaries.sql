@@ -12,14 +12,14 @@ SELECT CAST(coalesce(sum(text_bytes + 100 * (entries + kept)), 0) AS INTEGER) AS
 
 -- name: SetSummary :exec
 INSERT INTO summaries (collection_id, run, at, reason, took_ms, address, exporter, exporter_version, generated_at, entry_one, entry_many,
-    fields, entries, kept, pictures, without_path, left_out, items_without, text_bytes, problems, problem_count)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    fields, entries, kept, pictures, without_path, left_out, items_without, text_bytes, problems, problem_count, pictures_left_out)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (collection_id) DO UPDATE SET run = excluded.run, at = excluded.at, reason = excluded.reason, took_ms = excluded.took_ms,
     address = excluded.address, exporter = excluded.exporter, exporter_version = excluded.exporter_version, generated_at = excluded.generated_at,
     entry_one = excluded.entry_one, entry_many = excluded.entry_many, fields = excluded.fields, entries = excluded.entries,
     kept = excluded.kept, pictures = excluded.pictures, without_path = excluded.without_path, left_out = excluded.left_out,
     items_without = excluded.items_without, text_bytes = excluded.text_bytes, problems = excluded.problems,
-    problem_count = excluded.problem_count, failed_at = 0, failed_reason = '', failed_took_ms = 0, failure = '';
+    problem_count = excluded.problem_count, pictures_left_out = excluded.pictures_left_out, failed_at = 0, failed_reason = '', failed_took_ms = 0, failure = '';
 
 -- name: SetSummaryFailure :exec
 INSERT INTO summaries (collection_id, failed_at, failed_reason, failed_took_ms, failure) VALUES (?, ?, ?, ?, ?)
@@ -29,7 +29,7 @@ ON CONFLICT (collection_id) DO UPDATE SET failed_at = excluded.failed_at, failed
 -- The exporter of the collection is gone, and these entries stay.
 -- name: SetSummaryKept :exec
 UPDATE summaries SET entries = 0, kept = ?, pictures = ?, without_path = 0, left_out = 0, items_without = 0, text_bytes = ?,
-    problems = '[]', problem_count = 0, failed_at = 0, failed_reason = '', failed_took_ms = 0, failure = ''
+    problems = '[]', problem_count = 0, pictures_left_out = 0, failed_at = 0, failed_reason = '', failed_took_ms = 0, failure = ''
 WHERE collection_id = ?;
 
 -- name: DeleteSummary :exec
@@ -86,6 +86,11 @@ SELECT path FROM summary_entries WHERE collection_id = @collection AND run = @ru
 
 -- name: ListCurrentSummaries :many
 SELECT * FROM current_summaries WHERE collection_id = @collection AND path > @after ORDER BY path LIMIT @count;
+
+-- The entries with a picture, by path.
+-- name: ListCurrentPictures :many
+SELECT path, picture, picture_sha256 FROM current_summaries
+WHERE collection_id = @collection AND path > @after AND picture_sha256 IS NOT NULL ORDER BY path LIMIT @count;
 
 -- name: FindCurrentSummary :one
 SELECT * FROM current_summaries WHERE collection_id = ? AND path = ?;

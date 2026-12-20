@@ -30,7 +30,8 @@ type (
 	BlankTapesChanged struct{}
 	// CollectionUpdated carries the slug of the collection.
 	CollectionUpdated struct{ Collection string }
-	// SummaryUpdated means that the exporter of a collection is being asked, or not any more.
+	// SummaryUpdated means that the exporter of a collection is being asked, or not any more,
+	// or that some pictures of its entries were made.
 	SummaryUpdated struct{ Collection string }
 	// ScanProgress is published through a Progress, at most once a second.
 	ScanProgress struct{}

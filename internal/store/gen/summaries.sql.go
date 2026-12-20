@@ -252,7 +252,7 @@ func (q *Queries) GetLastSummaryRun(ctx context.Context, collectionID int64) (in
 
 const getSummary = `-- name: GetSummary :one
 
-SELECT collection_id, run, at, reason, took_ms, address, exporter, exporter_version, generated_at, entry_one, entry_many, fields, entries, kept, pictures, without_path, left_out, items_without, text_bytes, problems, problem_count, failed_at, failed_reason, failed_took_ms, failure FROM summaries WHERE collection_id = ?
+SELECT collection_id, run, at, reason, took_ms, address, exporter, exporter_version, generated_at, entry_one, entry_many, fields, entries, kept, pictures, without_path, left_out, items_without, text_bytes, problems, problem_count, failed_at, failed_reason, failed_took_ms, failure, pictures_left_out FROM summaries WHERE collection_id = ?
 `
 
 // What the exporters say about the files; see internal/catalog/summaries.go.
@@ -285,6 +285,7 @@ func (q *Queries) GetSummary(ctx context.Context, collectionID int64) (Summary, 
 		&i.FailedReason,
 		&i.FailedTookMs,
 		&i.Failure,
+		&i.PicturesLeftOut,
 	)
 	return i, err
 }
@@ -303,6 +304,47 @@ type KeepSummaryEntryParams struct {
 func (q *Queries) KeepSummaryEntry(ctx context.Context, arg KeepSummaryEntryParams) error {
 	_, err := q.db.ExecContext(ctx, keepSummaryEntry, arg.Run, arg.ID)
 	return err
+}
+
+const listCurrentPictures = `-- name: ListCurrentPictures :many
+SELECT path, picture, picture_sha256 FROM current_summaries
+WHERE collection_id = ?1 AND path > ?2 AND picture_sha256 IS NOT NULL ORDER BY path LIMIT ?3
+`
+
+type ListCurrentPicturesParams struct {
+	Collection int64
+	After      string
+	Count      int64
+}
+
+type ListCurrentPicturesRow struct {
+	Path          string
+	Picture       string
+	PictureSha256 []byte
+}
+
+// The entries with a picture, by path.
+func (q *Queries) ListCurrentPictures(ctx context.Context, arg ListCurrentPicturesParams) ([]ListCurrentPicturesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listCurrentPictures, arg.Collection, arg.After, arg.Count)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCurrentPicturesRow
+	for rows.Next() {
+		var i ListCurrentPicturesRow
+		if err := rows.Scan(&i.Path, &i.Picture, &i.PictureSha256); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listCurrentSummaries = `-- name: ListCurrentSummaries :many
@@ -474,7 +516,7 @@ func (q *Queries) ListPresentItems(ctx context.Context, arg ListPresentItemsPara
 }
 
 const listSummaries = `-- name: ListSummaries :many
-SELECT collection_id, run, at, reason, took_ms, address, exporter, exporter_version, generated_at, entry_one, entry_many, fields, entries, kept, pictures, without_path, left_out, items_without, text_bytes, problems, problem_count, failed_at, failed_reason, failed_took_ms, failure FROM summaries ORDER BY collection_id
+SELECT collection_id, run, at, reason, took_ms, address, exporter, exporter_version, generated_at, entry_one, entry_many, fields, entries, kept, pictures, without_path, left_out, items_without, text_bytes, problems, problem_count, failed_at, failed_reason, failed_took_ms, failure, pictures_left_out FROM summaries ORDER BY collection_id
 `
 
 func (q *Queries) ListSummaries(ctx context.Context) ([]Summary, error) {
@@ -512,6 +554,7 @@ func (q *Queries) ListSummaries(ctx context.Context) ([]Summary, error) {
 			&i.FailedReason,
 			&i.FailedTookMs,
 			&i.Failure,
+			&i.PicturesLeftOut,
 		); err != nil {
 			return nil, err
 		}
@@ -626,14 +669,14 @@ func (q *Queries) ListSummaryEntryPaths(ctx context.Context, arg ListSummaryEntr
 
 const setSummary = `-- name: SetSummary :exec
 INSERT INTO summaries (collection_id, run, at, reason, took_ms, address, exporter, exporter_version, generated_at, entry_one, entry_many,
-    fields, entries, kept, pictures, without_path, left_out, items_without, text_bytes, problems, problem_count)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    fields, entries, kept, pictures, without_path, left_out, items_without, text_bytes, problems, problem_count, pictures_left_out)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (collection_id) DO UPDATE SET run = excluded.run, at = excluded.at, reason = excluded.reason, took_ms = excluded.took_ms,
     address = excluded.address, exporter = excluded.exporter, exporter_version = excluded.exporter_version, generated_at = excluded.generated_at,
     entry_one = excluded.entry_one, entry_many = excluded.entry_many, fields = excluded.fields, entries = excluded.entries,
     kept = excluded.kept, pictures = excluded.pictures, without_path = excluded.without_path, left_out = excluded.left_out,
     items_without = excluded.items_without, text_bytes = excluded.text_bytes, problems = excluded.problems,
-    problem_count = excluded.problem_count, failed_at = 0, failed_reason = '', failed_took_ms = 0, failure = ''
+    problem_count = excluded.problem_count, pictures_left_out = excluded.pictures_left_out, failed_at = 0, failed_reason = '', failed_took_ms = 0, failure = ''
 `
 
 type SetSummaryParams struct {
@@ -658,6 +701,7 @@ type SetSummaryParams struct {
 	TextBytes       int64
 	Problems        string
 	ProblemCount    int64
+	PicturesLeftOut int64
 }
 
 func (q *Queries) SetSummary(ctx context.Context, arg SetSummaryParams) error {
@@ -683,6 +727,7 @@ func (q *Queries) SetSummary(ctx context.Context, arg SetSummaryParams) error {
 		arg.TextBytes,
 		arg.Problems,
 		arg.ProblemCount,
+		arg.PicturesLeftOut,
 	)
 	return err
 }
@@ -723,7 +768,7 @@ func (q *Queries) SetSummaryFailure(ctx context.Context, arg SetSummaryFailurePa
 
 const setSummaryKept = `-- name: SetSummaryKept :exec
 UPDATE summaries SET entries = 0, kept = ?, pictures = ?, without_path = 0, left_out = 0, items_without = 0, text_bytes = ?,
-    problems = '[]', problem_count = 0, failed_at = 0, failed_reason = '', failed_took_ms = 0, failure = ''
+    problems = '[]', problem_count = 0, pictures_left_out = 0, failed_at = 0, failed_reason = '', failed_took_ms = 0, failure = ''
 WHERE collection_id = ?
 `
 

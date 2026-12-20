@@ -117,7 +117,10 @@ func run(environ []string, logOutput io.Writer) error {
 		}
 		return server.Run(ctx, server.Options{
 			Log: log, Config: cfg, Store: st, Listener: ln, Drives: source, Simulator: sim,
-			Previews: &server.Previews{Store: previews, Check: preview.Tools{}.Check, New: preview.Tools{}.New},
+			Previews: &server.Previews{
+				Store: previews, Check: preview.Tools{}.Check, New: preview.Tools{}.New,
+				CheckEntries: preview.Tools{}.CheckEntryPictures, MakeEntry: preview.Tools{}.EntryPicture,
+			},
 			Versions: app.Versions{Tapeshelf: buildVersion(), LTFS: installed},
 		})
 	}, previews, st)

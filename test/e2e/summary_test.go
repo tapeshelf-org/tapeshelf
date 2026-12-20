@@ -1,11 +1,13 @@
 package e2e
 
 import (
+	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -362,5 +364,30 @@ func TestLongSummariesFitOnAFullTape(t *testing.T) {
 			t.Errorf("the catalog has %d entries", got)
 		}
 		s.wantArchived(games)
+	})
+}
+
+// A job does not wait for the pictures of the entries, however long they take.
+func TestAJobDoesNotWaitForPictures(t *testing.T) {
+	slow := func(ctx context.Context, _ *os.File) ([]byte, string, error) {
+		select {
+		case <-ctx.Done():
+		case <-time.After(time.Hour):
+		}
+		return []byte("small"), "", ctx.Err()
+	}
+	play(t, setup{maker: camera{}, picture: slow}, func(t *testing.T, s *scenario) {
+		games, blank := s.described(2)
+		s.exporter.Sends(summarytest.Bundle(t, []string{`{"path":"games/Game 01 (Europe)","picture":"pictures/1"}`}, summarytest.File{Name: "pictures/1", Content: summarytest.PNG}))
+		s.insert(blank)
+		s.wait(s.archive(games), "done")
+		s.wantArchived(games)
+		if p := s.summary(games).Last.PictureFiles; p == nil || p.Waiting != 1 || p.Ready != 0 {
+			t.Errorf("after the job, the pictures are %+v", p)
+		}
+		s.pass(time.Hour)
+		if p := s.summary(games).Last.PictureFiles; p.Waiting != 0 || p.Ready != 1 {
+			t.Errorf("in the end, the pictures are %+v", p)
+		}
 	})
 }

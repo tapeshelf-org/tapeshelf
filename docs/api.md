@@ -93,7 +93,7 @@ The other fields of `POST /jobs` are the parameters of the kind, which checks th
 | `places.changed` | `[]Place`, all places as in `GET /places` (one was added, changed or deleted; not when only its number of tapes is another one) |
 | `blank_tapes.changed` | `{count}`, as in `GET /inventory/blank-tapes` (somebody has counted them, or one was formatted) |
 | `collection.updated` | `Collection`, as in `GET /collections` |
-| `summary.updated` | `Summary` of a collection (its exporter is being asked, or that has ended, well or not) |
+| `summary.updated` | `Summary` of a collection (its exporter is being asked, or that has ended, well or not, or some of its pictures were made) |
 | `scan.progress`, `scan.done` | `ScanStatus` |
 | `previews.progress` | `CatalogStatus`, when the work on the previews begins and ends, and at most once a second in between |
 | `problem.opened`, `problem.resolved` | `Problem` (resolved also means that the question went away without an answer; then `action` is empty) |
@@ -379,7 +379,7 @@ type CatalogStatus struct {
     SizeBytes int64 // of the database
     Collections, Items, Files, GoneFiles int // files on the NAS; files deleted from it or moved
     Backup   CatalogBackup
-    Previews []PreviewUsage // {collection, size_bytes}; null if this instance makes none, as the demo
+    Previews []PreviewUsage // {collection, size_bytes, summary_pictures_bytes}; null if this instance makes none, as the demo
     PreviewProgress *PreviewProgress // {state "idle|making", files, done, waits_for_job}; null like previews
 }
 type CatalogBackup struct {
@@ -570,9 +570,12 @@ What `docs/product.md`, "Collections", does not say:
  "running":null,
  "last":{"at":"2026-12-18T18:00:00Z","reason":"update","took_seconds":48,"exporter":"romm","exporter_version":"0.1",
    "generated_at":"2026-12-18T18:00:00Z","entry_one":"game","entry_many":"games","entries":1790,"kept_entries":0,"pictures":1716,
-   "entries_without_path":0,"left_out_entries":0,"items_without_entry":256,"problems":[],"more_problems":0},
+   "picture_files":{"ready":1500,"waiting":200,"left_out":1,"missing":0,"trouble":null},
+   "entries_without_path":0,"left_out_entries":0,"items_without_entry":256,"problems":[{"line":null,"file":"pictures/12.png","reason":"it is not a JPEG, PNG or WebP"}],"more_problems":0},
  "failure":null}
 ```
+
+- **`picture_files`** is how far the small pictures are that tapeshelf makes after an answer. It counts different pictures, while `pictures` counts entries. `ready` are there, and `waiting` will be made soon; if nobody works on them, `trouble` is a sentence that says why. `left_out` cannot be used, and `problems` says why. `missing` were lost and come with the next answer. It is `null` for a moment after an answer and after a start, and if this instance makes none, as the demo.
 
 - **Volumes** are those that a job has begun or is going to write. `GET /collections/{id}` and `GET /collections/{id}/volumes` also have those that are only planned for what waits, without a job. Their state is `planned`, `capacity_bytes` is that of a tape that the drives write, and the copies are `planned`. `planned_bytes` is what a volume gets, also an open one, and `missing_bytes` is how much more has to wait before that happens by itself: "needs 37 GB more". `too_large` lists the first 100 items that fit on no tape. `GET /collections`, the answers to a change and the event `collection.updated` make no plan, because it goes through all items that wait: there `planned_bytes`, `missing_bytes` and `too_large` are `null`. A plan is made for each answer and stored nowhere. Nothing is planned without a drive that writes, for a collection that is stopped or for later, and for snapshots.
 - `stats.volumes` counts only those that have a tape. `used_bytes` and `capacity_bytes` are those of the first copy that counts. A copy is `queued` as soon as a job has a number for its tape, also while the tape that it replaces is lost; `GET /tapes/{id}` still says so. The tape of a `lost` copy is lost, damaged or destroyed.

@@ -60,6 +60,14 @@ func TestWhatTheExporterSaid(t *testing.T) {
 				s.Last.Problems = append(s.Last.Problems, summary.Problem{Line: line + 2, Reason: "year is not a whole number"})
 			}
 		},
+		"pictures": func(s *describing.Summary) {
+			s.Last.PicturesLeftOut, s.Last.ProblemCount = 1, 1
+			s.Last.Problems = []summary.Problem{{Line: 3, Reason: "its picture is not in the bundle"}}
+			s.Pictures = &describing.PictureState{Ready: 1500, Waiting: 1200, LeftOut: 1, Missing: 1, Reasons: []summary.Problem{{File: "pictures/12.png", Reason: "the program crashed"}}}
+		},
+		"no-program": func(s *describing.Summary) {
+			s.Pictures = &describing.PictureState{Waiting: 1716, Trouble: "The program that makes them, vipsthumbnail, is missing or does not work. The log of tapeshelf says more."}
+		},
 	} {
 		s, err := newRecorder().App.Summary(t.Context(), "retro-games")
 		if err != nil {

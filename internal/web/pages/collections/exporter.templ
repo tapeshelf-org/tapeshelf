@@ -61,6 +61,9 @@ templ Said(vm SaidVM) {
 						if vm.Counts != "" {
 							<div class="muted">{ vm.Counts }</div>
 						}
+						if vm.Trouble != "" {
+							<div class="text-warn">{ vm.Trouble }</div>
+						}
 						if vm.Failed != "" {
 							<div class="text-warn">{ vm.Failed }</div>
 						}

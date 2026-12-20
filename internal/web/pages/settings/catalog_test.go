@@ -3,6 +3,7 @@ package settings
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -277,7 +278,7 @@ func TestPreviewsOfCollections(t *testing.T) {
 	photos := func(id, keep string) collection.Collection {
 		return collection.Collection{ID: id, Name: strings.ToUpper(id), Settings: collection.Settings{Photos: &collection.PhotoSettings{PreviewPx: 256, KeepLocal: keep}}}
 	}
-	games := collection.Collection{ID: "games"}
+	games := collection.Collection{ID: "games", Name: "Games"}
 	for name, tt := range map[string]struct {
 		used        []preview.Usage
 		collections []collection.Collection
@@ -289,6 +290,7 @@ func TestPreviewsOfCollections(t *testing.T) {
 		"no photos":   {nil, []collection.Collection{games}, nil, "", "The other collection"},
 		"not yet":     {nil, []collection.Collection{photos("a", "none")}, []PreviewVM{{"A", "/collections/a/photos", "256 px", "none, read from tape", "none yet"}}, "", ""},
 		"two of four": {[]preview.Usage{{Collection: "a", Bytes: 2_000_000}, {Collection: "b", Bytes: 3_000_000}}, []collection.Collection{photos("a", "5y"), games, photos("b", "1y"), games}, []PreviewVM{{"A", "/collections/a/photos", "256 px", "last 5 years", "2.0 MB"}, {"B", "/collections/b/photos", "256 px", "last year", "3.0 MB"}}, "5.0 MB", "Other 2 collections"},
+		"an exporter": {[]preview.Usage{{Collection: "games", EntryBytes: 4_000_000}}, []collection.Collection{games}, nil, "4.0 MB", "The other collection"},
 	} {
 		status := app.CatalogStatus{Overview: catalog.Overview{}, File: "/data/catalog.db", Previews: tt.used}
 		vm := newCatalog(config.Settings{}, entry{}, status, tt.collections, golden.Now)
@@ -299,6 +301,9 @@ func TestPreviewsOfCollections(t *testing.T) {
 			if vm.Previews[i] != tt.rows[i] {
 				t.Errorf("%s: %+v, want %+v", name, vm.Previews[i], tt.rows[i])
 			}
+		}
+		if got := fmt.Sprint(vm.SummaryPictures); (got == "[{Pictures in the summary of Games 4.0 MB}]") != (name == "an exporter") || name != "an exporter" && got != "[]" {
+			t.Errorf("%s: the pictures of summaries are %s", name, got)
 		}
 	}
 }

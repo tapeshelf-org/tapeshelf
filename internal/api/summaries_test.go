@@ -11,6 +11,9 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary/summarytest"
 )
 
@@ -105,7 +108,7 @@ func TestSummaryInJSON(t *testing.T) {
 		synctest.Wait()
 		at := time.Now().Add(-12 * time.Second).UTC().Format(time.RFC3339)
 		last := `"last":{"at":"` + at + `","reason":"update","took_seconds":48,"exporter":"films","exporter_version":"1.2","generated_at":"2026-12-18T19:00:00Z",` +
-			`"entry_one":"film","entry_many":"films","entries":0,"kept_entries":0,"pictures":0,"entries_without_path":1,"left_out_entries":1,"items_without_entry":0,` +
+			`"entry_one":"film","entry_many":"films","entries":0,"kept_entries":0,"pictures":0,"picture_files":null,"entries_without_path":1,"left_out_entries":1,"items_without_entry":0,` +
 			`"problems":[{"line":3,"file":"","reason":"path is missing"}],"more_problems":0}`
 		got := w.call("GET", films+"/summary", "").Body.String()
 		if !strings.Contains(got, last) || !strings.Contains(got, `"running":null`) || !strings.Contains(got, `"failure":null`) {
@@ -131,4 +134,26 @@ func TestSummaryInJSON(t *testing.T) {
 		w.call("POST", films+"/summary/update", "")
 		w.wantError(403, "forbidden_scope", "POST", films+"/summary/test", "{}")
 	})
+}
+
+// The pictures that could not be made are among those that were left out, and among the
+// problems.
+func TestPicturesOfASummaryInJSON(t *testing.T) {
+	last := &catalog.Summary{Run: 1, PicturesLeftOut: 2, ProblemCount: 2, Problems: []summary.Problem{{Line: 4, Reason: "its picture is not in the bundle"}, {File: "pictures/1", Reason: "it is not a JPEG, PNG or WebP"}}}
+	for want, pictures := range map[string]*describing.PictureState{
+		`null,"more_problems":0`: nil,
+		`{"ready":5,"waiting":4,"left_out":3,"missing":1,"trouble":null},{"line":null,"file":"pictures/2","reason":"broken"},"more_problems":0`:  {Ready: 5, Waiting: 4, LeftOut: 1, Missing: 1, Reasons: []summary.Problem{{File: "pictures/2", Reason: "broken"}}},
+		`{"ready":0,"waiting":4,"left_out":9,"missing":0,"trouble":"No."},{"line":null,"file":"pictures/2","reason":"broken"},"more_problems":6`: {Waiting: 4, LeftOut: 7, Trouble: "No.", Reasons: []summary.Problem{{File: "pictures/2", Reason: "broken"}}},
+	} {
+		s := toSummary(describing.Summary{Last: last, Pictures: pictures})
+		files, err := json.Marshal(s.Last.PictureFiles)
+		got := string(files)
+		for _, p := range s.Last.Problems[2:] {
+			text, _ := json.Marshal(p)
+			got += "," + string(text)
+		}
+		if got += fmt.Sprintf(`,"more_problems":%d`, s.Last.MoreProblems); got != want || err != nil {
+			t.Errorf("%s, want %s", got, want)
+		}
+	}
 }

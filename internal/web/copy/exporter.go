@@ -89,6 +89,30 @@ func ExporterLeftOut(n string, one bool) string {
 	return n + " entries were left out"
 }
 
+// ExporterPicturesLeftOut counts pictures that cannot be used.
+func ExporterPicturesLeftOut(n string, one bool) string {
+	if one {
+		return "1 picture was left out"
+	}
+	return n + " pictures were left out"
+}
+
+// ExporterPicturesWaiting counts those that tapeshelf has not made small yet.
+func ExporterPicturesWaiting(n string, one bool) string {
+	if one {
+		return "1 picture is still to be made"
+	}
+	return n + " pictures are still to be made"
+}
+
+// ExporterPicturesMissing counts those that were lost, such as with previews.db.
+func ExporterPicturesMissing(n string, one bool) string {
+	if one {
+		return "1 picture comes with the next answer"
+	}
+	return n + " pictures come with the next answer"
+}
+
 // ExporterMoreProblems is the end of a list that has only the first ones.
 func ExporterMoreProblems(n string) string { return "and " + n + " more" }
 

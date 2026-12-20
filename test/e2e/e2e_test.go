@@ -11,8 +11,10 @@ package e2e
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"net/http"
+	"os"
 	"path/filepath"
 	"testing"
 	"testing/synctest"
@@ -50,6 +52,8 @@ type setup struct {
 	env        []string // more variables, such as "TAPESHELF_SCAN_AT=off"
 	// maker makes the previews. The default is that the programs for them are missing.
 	maker preview.Maker
+	// picture makes those of entries. The default is that there are none.
+	picture func(context.Context, *os.File) ([]byte, string, error)
 }
 
 // scenario is a home with a NAS, tape drives and a shelf of tapes, in which
@@ -59,7 +63,9 @@ type scenario struct {
 	t     *testing.T
 	env   []string
 	maker preview.Maker
-	shelf *fake.Shelf
+	// picture is that of setup, which needs a maker too.
+	picture func(context.Context, *os.File) ([]byte, string, error)
+	shelf   *fake.Shelf
 	// generation is that of the drives and of new tapes.
 	generation tape.Generation
 	// drive is the first of drives.
@@ -112,7 +118,7 @@ func onTwoGenerations(t *testing.T, f func(t *testing.T, s *scenario)) {
 func open(t *testing.T, with setup) *scenario {
 	t.Helper()
 	dir := t.TempDir()
-	s := &scenario{t: t, env: with.env, maker: with.maker, nas: newNAS(t), generation: cmp.Or(with.generation, 5)}
+	s := &scenario{t: t, env: with.env, maker: with.maker, picture: with.picture, nas: newNAS(t), generation: cmp.Or(with.generation, 5)}
 	var err error
 	s.shelf, err = fake.Open(filepath.Join(dir, "shelf"))
 	s.must(err)
