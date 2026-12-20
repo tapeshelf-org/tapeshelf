@@ -52,13 +52,15 @@ type TestedVM struct {
 // SaidVM is what is known about the last question to an exporter. Without Update, there is no
 // exporter and nothing to say.
 type SaidVM struct {
-	ID       string
-	Asked    string // the first line
-	Counts   string // the second one
-	Trouble  string // why no pictures are made
-	Failed   string
-	Problems []string // what is wrong with parts of the answer
-	Update   *ui.Action
+	ID     string
+	Asked  string // the first line
+	Counts string // the second one
+	// SummaryURL shows the entries. It is at the end of Counts.
+	SummaryURL string
+	Trouble    string // why no pictures are made
+	Failed     string
+	Problems   []string // what is wrong with parts of the answer
+	Update     *ui.Action
 }
 
 // exporterValues returns the fields of the section as they are stored.
@@ -164,7 +166,7 @@ func newSaid(s describing.Summary, now time.Time) SaidVM {
 				}
 			}
 		}
-		vm.Counts = strings.Join(counts, " · ")
+		vm.Counts, vm.SummaryURL = strings.Join(counts, " · "), routes.CollectionSummary(s.Collection)
 		problems, more := s.Problems()
 		shown := min(len(problems), shownProblems)
 		for _, p := range problems[:shown] {

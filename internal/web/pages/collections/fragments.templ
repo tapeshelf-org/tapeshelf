@@ -62,6 +62,9 @@ templ card(c CardVM) {
 					<div class="hint">
 						{ c.Settings }
 						· <a href={ c.FilesURL } aria-label={ copy.CollectionOf(copy.CollectionFiles, c.Name) }>{ copy.CollectionFiles }</a>
+						if c.SummaryURL != "" {
+							· <a href={ c.SummaryURL } aria-label={ copy.CollectionOf(copy.Summary, c.Name) }>{ copy.Summary }</a>
+						}
 						if c.ItemsURL != "" {
 							· <a href={ c.ItemsURL } aria-label={ copy.CollectionOf(copy.CollectionChoose, c.Name) }>{ copy.CollectionChoose }</a>
 						}

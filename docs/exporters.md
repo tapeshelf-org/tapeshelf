@@ -4,7 +4,7 @@ tapeshelf archives files to tape, and knows their names, sizes and places, but n
 
 This is contract 1 between tapeshelf and an exporter, and between tapeshelf and a view, which is a page of your own for the summary. It is a promise: what it says never changes, because nobody can change the exporters of other people, and a view stays on a tape for decades. Until a version of tapeshelf with summaries is released, the promise has not begun.
 
-Today, tapeshelf asks exporters and keeps their entries in its catalog. It does not show them on a page and does not write them beside the files on a tape yet. The kit, the sample exporter and `tapeshelf exporter check` are for whoever writes an exporter.
+Today, tapeshelf asks exporters, keeps their entries in its catalog and shows them on the page Summary of the collection. It does not write them beside the files on a tape yet. The kit, the sample exporter and `tapeshelf exporter check` are for whoever writes an exporter.
 
 | You want to | Read |
 | --- | --- |
@@ -321,6 +321,8 @@ In tapeshelf it runs in `<iframe sandbox="allow-scripts allow-popups allow-popup
 | Variables | Cookies, `localStorage` and other storage. Even looking at them is an error that stops the script |
 | `<a href="https://…" target="_blank" rel="noopener noreferrer">` | Opening a window without a click, leading the frame or the page around it elsewhere, sending a form, `alert`, `confirm`, `prompt`, downloads |
 
+In tapeshelf, its files come without a sign-in from an address with a secret part, which is another one after each answer of the exporter. So use only the names of the files, and never the address of the page itself. If a new answer arrives while a view is open, tapeshelf loads the view again from the beginning.
+
 **Links.** Show each link of an entry as such an `<a>`, with the address as readable text, because the server may be gone when somebody reads the tape. A click opens it in a new tab, in tapeshelf and from a tape. Use only addresses that begin with `http://` or `https://`.
 
 The names of its files have only the letters a to z and A to Z, digits, `.`, `_` and `-`, with no `.` at the beginning or the end of a part, because every system has to be able to read them from a tape. Two names that differ only in capital letters are not possible, and neither are `data.js` and names that begin with `pictures-`, directly in `view/`. In tapeshelf, files work whose names end in `.html`, `.css`, `.js`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.gif`, `.svg` or `.txt`; others are handed out without a type. The view uses no file outside its folder.
@@ -433,4 +435,4 @@ secrets:
 
 - In the same Docker network, its address is `http://films:8080`. It has no `ports`, so nothing else can reach it.
 - Give it only what it needs: a folder read-only, or none; and a secret as a file and not as a variable, because `docker inspect` shows variables. It runs as the user 65534, who must be able to read the file. The sample exporter needs no secret; a program reads it with `open(os.environ["LIBRARY_TOKEN_FILE"]).read().strip()`.
-- An exporter is a program of somebody. It can be wrong about a title, and a view can show wrong things. Neither can touch a tape, the catalog or the files if you do not give them to it. But a view can open a page of another server when somebody clicks in it, with what it shows in the address. So use only a view that you trust with the titles and paths of the collection.
+- An exporter is a program of somebody. It can be wrong about a title, and a view can show wrong things. Neither can touch a tape, the catalog or the files if you do not give them to it. But a view can open a page of another server when somebody clicks in it, with what it shows in the address. It also could send them away without a click, with WebRTC, which is made for video calls: no browser lets a page forbid that to a frame. So use only a view that you trust with the titles and paths of the collection. Everything else in "What a view can use" is refused by the browser, and tapeshelf tests that.

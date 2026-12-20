@@ -61,6 +61,8 @@ func Start() (*Browser, error) {
 		// would on a NAS without a connection.
 		chromedp.Flag("host-resolver-rules", "MAP * ~NOTFOUND , EXCLUDE 127.0.0.1"),
 		chromedp.Flag("no-proxy-server", true),
+		// As for a person: a window opens only after a click. chromedp allows every one.
+		chromedp.Flag("disable-popup-blocking", false),
 		// Two screenshots must not differ because of the screen or the font
 		// settings of the machine.
 		chromedp.Flag("force-device-scale-factor", "1"),

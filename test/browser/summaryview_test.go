@@ -9,12 +9,9 @@ import (
 	"testing"
 
 	"github.com/chromedp/chromedp"
-)
 
-// framePolicy is what docs/exporters.md, "What a view can use", promises to a view in
-// tapeshelf.
-const framePolicy = "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; default-src 'none'; script-src 'self' 'unsafe-inline'; " +
-	"style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary"
+)
 
 // exampleView writes the view of docs/exporters.md and its data into a folder.
 func exampleView(t *testing.T, change func(string) string) string {
@@ -104,7 +101,7 @@ func TestTheExampleViewInAFrame(t *testing.T) {
 	views[1] = http.FileServer(http.Dir(panel))
 	frame := func(which int) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Content-Security-Policy", framePolicy)
+			w.Header().Set("Content-Security-Policy", summary.ViewPolicy)
 			w.Header().Set("X-Content-Type-Options", "nosniff")
 			views[which].ServeHTTP(w, r)
 		}

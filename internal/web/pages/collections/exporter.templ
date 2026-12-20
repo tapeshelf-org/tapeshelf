@@ -59,7 +59,12 @@ templ Said(vm SaidVM) {
 							<div>{ vm.Asked }</div>
 						}
 						if vm.Counts != "" {
-							<div class="muted">{ vm.Counts }</div>
+							<div class="muted">
+								{ vm.Counts }
+								if vm.SummaryURL != "" {
+									· <a href={ vm.SummaryURL }>{ copy.SummaryOpen }</a>
+								}
+							</div>
 						}
 						if vm.Trouble != "" {
 							<div class="text-warn">{ vm.Trouble }</div>

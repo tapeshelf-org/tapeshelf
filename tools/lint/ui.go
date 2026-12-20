@@ -53,10 +53,12 @@ func checkStyles(t *tree, report reporter) {
 			}
 		})
 	}
+	// The view of summaries goes onto tapes and into a frame that has nothing else, so it has a
+	// style sheet of its own.
+	sheets := []string{"internal/web/static/app.css", "internal/web/static/tokens.css", "internal/web/static/summaryview/summaryview.css"}
 	for _, f := range t.texts {
-		if path.Ext(f.path) == ".css" && under(f.path, "internal") &&
-			f.path != "internal/web/static/app.css" && f.path != "internal/web/static/tokens.css" {
-			report(f.path, 1, "there are only two style sheets. Put this into internal/web/static/app.css.")
+		if path.Ext(f.path) == ".css" && under(f.path, "internal") && !slices.Contains(sheets, f.path) {
+			report(f.path, 1, "a page has only the style sheets tokens.css and app.css. Put this into internal/web/static/app.css.")
 		}
 	}
 }

@@ -454,3 +454,30 @@ document.addEventListener("keydown", (e) => {
 	e.preventDefault();
 	if (next) moveTo(next);
 });
+
+// The frame on the page Summary. What is in it can be a page of somebody else, and all that it
+// may say is which entry was chosen. The server looks whether there is such an entry. A view
+// that never stops talking costs a few requests a second, and the last one counts.
+const pathOfMessage = (e) => {
+	const frame = document.querySelector("iframe[data-summary-frame]");
+	if (!frame || e.source !== frame.contentWindow || e.data?.type !== "tapeshelf-summary-open") return null;
+	const { path } = e.data;
+	return typeof path === "string" && path.length <= 4096 && new TextEncoder().encode(path).length <= 4096 ? path : null;
+};
+let chosenPath = null; // that the server has not been asked about yet
+let asking; // the timer until the next question
+const askForChosen = () => {
+	asking = undefined;
+	const form = document.querySelector("form[data-summary-chosen]");
+	if (chosenPath === null || !form) return;
+	form.elements.path.value = chosenPath;
+	chosenPath = null;
+	htmx.trigger(form, "chosen");
+	asking = setTimeout(askForChosen, 250);
+};
+window.addEventListener("message", (e) => {
+	const path = pathOfMessage(e);
+	if (path === null) return;
+	chosenPath = path;
+	if (!asking) askForChosen();
+});

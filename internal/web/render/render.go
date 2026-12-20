@@ -94,6 +94,17 @@ func (rd Renderer) JSON(w http.ResponseWriter, r *http.Request, value any, err e
 	w.Write(body) // fails only when the browser is gone
 }
 
+// FailFile answers for a file that a page loads by itself, with a text that only somebody with
+// the tools of a browser sees. begun says that a part of the file was sent. Then the
+// connection breaks off, because half a file must not look like a whole one.
+func (rd Renderer) FailFile(w http.ResponseWriter, r *http.Request, err error, begun bool) {
+	status, message := rd.explain(r, err)
+	if begun {
+		panic(http.ErrAbortHandler)
+	}
+	http.Error(w, message, status)
+}
+
 // explain returns what the user may know about an error, and logs the rest.
 func (rd Renderer) explain(r *http.Request, err error) (status int, message string) {
 	f := app.Explain(err)

@@ -66,6 +66,17 @@ func CollectionFolder(id string, folder int64) string {
 	return CollectionFolders(id) + "/" + strconv.FormatInt(folder, 10)
 }
 
+// CollectionSummary is the page with the summary of a collection.
+func CollectionSummary(id string) string { return collection(id) + "/summary" }
+
+// CollectionSummaryView is the page in the frame there. key is that of an app.SummaryView.
+func CollectionSummaryView(id, key string) string {
+	return CollectionSummary(id) + "/view/" + url.PathEscape(key) + "/index.html"
+}
+
+// CollectionSummaryEntry says where the files of an entry are that was chosen in the frame.
+func CollectionSummaryEntry(id string) string { return CollectionSummary(id) + "/entry" }
+
 // CollectionSummaryUpdate asks the exporter of a collection now.
 func CollectionSummaryUpdate(id string) string { return collection(id) + "/summary/update" }
 

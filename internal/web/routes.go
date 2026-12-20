@@ -41,7 +41,7 @@ type site struct {
 
 // screens are the functions that register the pages.
 var screens = []func(*site){
-	setupScreens, overviewScreens, collectionScreens, tapeScreens, jobScreens, fileScreens, photoScreens, snapshotScreens,
+	setupScreens, overviewScreens, collectionScreens, tapeScreens, jobScreens, fileScreens, photoScreens, summaryScreens, snapshotScreens,
 	tripScreens, labelScreens, settingsScreens, recoveryScreens, migrationScreens,
 }
 

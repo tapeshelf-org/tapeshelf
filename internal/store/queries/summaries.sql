@@ -138,3 +138,12 @@ WITH RECURSIVE tree (id) AS (
     SELECT d.id FROM tree CROSS JOIN dirs d ON d.parent_id = tree.id WHERE d.files > 0)
 SELECT CAST(coalesce(max(f.mtime), 0) AS INTEGER) AS mtime FROM tree CROSS JOIN files f ON f.dir_id = tree.id
 WHERE f.nas = 0 AND f.item_id = CAST(@item AS INTEGER);
+
+-- The entries of a run with a picture, by path, and their titles.
+-- name: ListPicturesOfRun :many
+SELECT path, title, picture_sha256 FROM summary_entries
+WHERE collection_id = @collection AND run = @run AND path > @after AND picture_sha256 IS NOT NULL ORDER BY path LIMIT @count;
+
+-- What is on the NAS below some directories, and what of it waits for a tape.
+-- name: ListFilesBelow :many
+SELECT id, files, waiting_files FROM dirs WHERE id IN (sqlc.slice(dirs));

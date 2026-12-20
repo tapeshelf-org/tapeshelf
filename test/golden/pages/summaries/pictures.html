@@ -1,0 +1,28 @@
+<main id="shell-main" class="shell-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-select-oob="#shell-job-badge" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
+  <div id="summary-head-_cmV0cm8tZ2FtZXM" class="stack">
+    <header class="header">
+      <div class="header-text">
+        <a class="header-back" href="/collections">← Collections</a>
+        <h1>Retro Games</h1>
+        <p>Summary. 1,790 games from the exporter romm, Dec 18, 19:00 · 256 items have no entry · 1,200 pictures are still to be made.&#32;</p>
+      </div>
+      <div class="row">
+        <a class="btn btn--44" href="/collections/retro-games/settings">Settings</a>
+        <button type="button" id="summary-head-_cmV0cm8tZ2FtZXM:post:/collections/retro-games/summary/update" class="btn btn--44" hx-action="/collections/retro-games/summary/update" hx-method="post" hx-target="#summary-head-_cmV0cm8tZ2FtZXM" hx-swap="outerMorph" hx-sync="drop">Update now</button>
+      </div>
+    </header>
+  </div>
+  <div id="summary-head-_cmV0cm8tZ2FtZXM-error" class="error action-error" role="alert"></div>
+  <div id="summary-body-_cmV0cm8tZ2FtZXM" class="stack">
+    <div id="summary-chosen-_cmV0cm8tZ2FtZXM-line" hx-morph-skip>
+      <div id="summary-chosen-_cmV0cm8tZ2FtZXM" class="summary-chosen" role="status">
+        <span class="hint">Choose a game to see here where its files are.</span>
+      </div>
+      <form id="summary-chosen-_cmV0cm8tZ2FtZXM-ask" data-summary-chosen hx-get="/collections/retro-games/summary/entry" hx-target="#summary-chosen-_cmV0cm8tZ2FtZXM" hx-swap="outerMorph" hx-trigger="chosen" hx-sync="this:replace" hidden>
+        <input type="hidden" name="path">
+      </form>
+    </div>
+    <iframe id="summary-body-_cmV0cm8tZ2FtZXM-frame" class="summary-frame" title="Summary of Retro Games" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" src="/collections/retro-games/summary/view/demo/index.html" data-summary-frame></iframe>
+  </div>
+  <div id="summary-body-_cmV0cm8tZ2FtZXM-error" class="error action-error" role="alert"></div>
+</main>

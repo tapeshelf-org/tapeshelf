@@ -75,6 +75,8 @@ var accepted = exceptions{
 	open: map[string]string{
 		"GET /healthz":                    "Docker asks without a token, and the answer says nothing about the installation",
 		"GET /static/{version}/{path...}": "the page that refuses a request needs them, and they are the same in every installation",
+
+		"GET /collections/{id}/summary/view/{key}/{path...}": "the browser sends no cookie from a frame in a sandbox; the key in the address is a secret that only the page Summary has",
 	},
 }
 

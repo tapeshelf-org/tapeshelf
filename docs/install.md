@@ -385,6 +385,14 @@ server {
         proxy_set_header   Remote-User $user;   # also replaces one that a visitor sends
     }
 
+    # The frame on the page Summary gets no cookie. A secret in the address takes its place.
+    location ~ ^/collections/[^/]+/summary/view/ {
+        proxy_pass         $tapeshelf;
+        proxy_http_version 1.1;
+        proxy_set_header   Host $http_host;
+        proxy_set_header   Remote-User "";
+    }
+
     location = /_signin {
         internal;
         # A request with an API token needs no sign-in: tapeshelf checks the token.
@@ -413,6 +421,13 @@ http:
     # A request with an API token needs no sign-in: tapeshelf checks the token.
     tapeshelf-token:
       rule: Host(`tapes.example.org`) && HeaderRegexp(`Authorization`, `^Bearer ts_`)
+      entryPoints: [https]
+      middlewares: [no-user]
+      service: tapeshelf
+      tls: {}
+    # The frame on the page Summary gets no cookie. A secret in the address takes its place.
+    tapeshelf-summary:
+      rule: Host(`tapes.example.org`) && PathRegexp(`^/collections/[^/]+/summary/view/`)
       entryPoints: [https]
       middlewares: [no-user]
       service: tapeshelf
@@ -476,6 +491,8 @@ Open pages get their updates through one long answer, `/events`, and scripts thr
 - **Pass it on at once.** A proxy that collects an answer first holds it back for ever. tapeshelf asks for this with the header `X-Accel-Buffering: no`, which nginx follows, unless `proxy_ignore_headers` names it. In Traefik, do not use the middleware `buffering`.
 - **Leave it open for at least 60 seconds without data.** tapeshelf sends something every 25 seconds. In nginx this is `proxy_read_timeout`, and its default is enough. Traefik needs nothing.
 - **Use HTTP/2 to the browser**, as in the examples. With HTTP/1.1, a browser opens only six connections to one name, and each visible window with tapeshelf keeps one. More windows than that do not load.
+- **Let `/collections/…/summary/view/…` pass without a sign-in.** The page Summary of a collection shows the entries in a frame that may do nothing, so the browser sends no cookie with its requests, and a sign-in page would come in place of the scripts. tapeshelf checks these addresses itself: they have a secret part that only the page Summary knows. Without this rule, the frame says "The summary is loading…" for ever, and everything else works.
+- **Do not replace the header `Content-Security-Policy`** of tapeshelf, which keeps the page of an exporter in its frame. A second one beside it does no harm, if it allows scripts and frames from the same address.
 - **Pass on the header `Host`.** Otherwise the buttons can be refused, because a click seems to come from another website.
 
 Compression does no harm: nginx with `gzip` and Traefik with `compress` pass on each update at once.
@@ -701,6 +718,7 @@ To remove everything, run `docker compose down`, then `docker image rm tapeshelf
 | `Sign in through the reverse proxy, or send an API token` | You are past the proxy, or the proxy has another address than `TAPESHELF_TRUSTED_PROXY`. The log has the address. |
 | `The reverse proxy did not say who is signed in` | The proxy does not send `Remote-User`, or sends another header. `TAPESHELF_USER_HEADER` names it. |
 | the page says that it may be out of date, and a reload does not help | The proxy holds back `/events`. See "What every proxy has to do". |
+| a summary is "loading" for ever | The proxy asks the frame for a sign-in, or replaces the header `Content-Security-Policy`. See "What every proxy has to do". |
 | no drive is found | Is `TAPESHELF_DRIVE_DEVICE: auto` there? The log then says what is wrong with each drive. Does step 1 show the drive on the NAS? |
 | "Cannot be used" next to a drive | The page says why: it is older than LTO-5, or LTFS has no support for it. No setting changes that. |
 | "Calibrating a new tape" | That is normal with a new LTO-9 tape, once, and can take up to two hours. Leave the tape in and the drive on, or it begins again. You may stop and start tapeshelf meanwhile. |
@@ -708,7 +726,7 @@ To remove everything, run `docker compose down`, then `docker image rm tapeshelf
 
 ## What was tried
 
-On 2026-12-19, the commands of this page were run in their order on a fresh Linux system with Docker 29, with empty folders. The catalog was destroyed and restored, and tapeshelf was upgraded and put back. The rules for the proxies were checked with curl and with Chrome. Not tried:
+On 2026-12-19, the commands of this page were run in their order on a fresh Linux system with Docker 29, with empty folders. The catalog was destroyed and restored, and tapeshelf was upgraded and put back. The rules for the proxies were checked with curl and with Chrome. On 2026-12-20, the rule for the page Summary was checked in the same way with nginx 1.29 and a small program in place of Authelia. Not tried:
 
 | What | Why |
 | --- | --- |
@@ -718,4 +736,5 @@ On 2026-12-19, the commands of this page were run in their order on a fresh Linu
 | network shares, also one whose server is gone | we had only local folders. What is said about a share that hangs comes from how Linux works |
 | sending the image with `ssh` | it was passed on without `ssh`, from one Docker to another |
 | step 8 with a real mail server | it was only tried that tapeshelf reads the password and looks for the server |
+| the rule of Traefik for the page Summary | it only follows from that of nginx, and from what Traefik says about its rules |
 | Authentik and oauth2-proxy | only Authelia 4.39 was tried, with nginx 1.29, Traefik 3.8 and a certificate of our own |

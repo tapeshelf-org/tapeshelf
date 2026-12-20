@@ -7,6 +7,7 @@ package gen
 
 import (
 	"context"
+	"strings"
 )
 
 const addSummaryEntry = `-- name: AddSummaryEntry :exec
@@ -429,6 +430,50 @@ func (q *Queries) ListDirsOddlyNamed(ctx context.Context, arg ListDirsOddlyNamed
 	return items, nil
 }
 
+const listFilesBelow = `-- name: ListFilesBelow :many
+SELECT id, files, waiting_files FROM dirs WHERE id IN (/*SLICE:dirs*/?)
+`
+
+type ListFilesBelowRow struct {
+	ID           int64
+	Files        int64
+	WaitingFiles int64
+}
+
+// What is on the NAS below some directories, and what of it waits for a tape.
+func (q *Queries) ListFilesBelow(ctx context.Context, dirs []int64) ([]ListFilesBelowRow, error) {
+	query := listFilesBelow
+	var queryParams []interface{}
+	if len(dirs) > 0 {
+		for _, v := range dirs {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:dirs*/?", strings.Repeat(",?", len(dirs))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:dirs*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListFilesBelowRow
+	for rows.Next() {
+		var i ListFilesBelowRow
+		if err := rows.Scan(&i.ID, &i.Files, &i.WaitingFiles); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listFilesOddlyNamed = `-- name: ListFilesOddlyNamed :many
 SELECT name FROM files WHERE dir_id = ?1 AND name GLOB '*[^ -~]*' LIMIT ?2
 `
@@ -451,6 +496,53 @@ func (q *Queries) ListFilesOddlyNamed(ctx context.Context, arg ListFilesOddlyNam
 			return nil, err
 		}
 		items = append(items, name)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPicturesOfRun = `-- name: ListPicturesOfRun :many
+SELECT path, title, picture_sha256 FROM summary_entries
+WHERE collection_id = ?1 AND run = ?2 AND path > ?3 AND picture_sha256 IS NOT NULL ORDER BY path LIMIT ?4
+`
+
+type ListPicturesOfRunParams struct {
+	Collection int64
+	Run        int64
+	After      string
+	Count      int64
+}
+
+type ListPicturesOfRunRow struct {
+	Path          string
+	Title         string
+	PictureSha256 []byte
+}
+
+// The entries of a run with a picture, by path, and their titles.
+func (q *Queries) ListPicturesOfRun(ctx context.Context, arg ListPicturesOfRunParams) ([]ListPicturesOfRunRow, error) {
+	rows, err := q.db.QueryContext(ctx, listPicturesOfRun,
+		arg.Collection,
+		arg.Run,
+		arg.After,
+		arg.Count,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPicturesOfRunRow
+	for rows.Next() {
+		var i ListPicturesOfRunRow
+		if err := rows.Scan(&i.Path, &i.Title, &i.PictureSha256); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

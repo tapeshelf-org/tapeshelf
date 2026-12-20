@@ -1,0 +1,39 @@
+<main id="shell-main" class="shell-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-select-oob="#shell-job-badge" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
+  <div id="summary-head-ps4" class="stack">
+    <header class="header">
+      <div class="header-text">
+        <a class="header-back" href="/collections">← Collections</a>
+        <h1>PS4</h1>
+        <p>Summary.&#32;</p>
+      </div>
+      <div class="row">
+        <a class="btn btn--44" href="/collections/ps4/settings">Settings</a>
+      </div>
+    </header>
+    <div class="box box--warn">
+      <div class="row">
+        <div class="grow">
+          <div class="heading">
+            <div class="heading-text">
+              <h2>The exporter has not given a summary yet</h2>
+            </div>
+          </div>
+          <p>The exporter failed on Dec 18. No summary from the exporter romm: the exporter answered 500 &lt;b&gt;Error&lt;/b&gt;. Writing to tape goes on without it.</p>
+        </div>
+        <button type="button" id="summary-head-ps4:post:/collections/ps4/summary/update" class="btn btn--primary" hx-action="/collections/ps4/summary/update" hx-method="post" hx-target="#summary-head-ps4" hx-swap="outerMorph" hx-sync="drop">Try again</button>
+      </div>
+    </div>
+  </div>
+  <div id="summary-head-ps4-error" class="error action-error" role="alert"></div>
+  <div id="summary-body-ps4" class="stack">
+    <div class="box">
+      <div class="heading">
+        <div class="heading-text">
+          <h2>There is no summary yet</h2>
+        </div>
+      </div>
+      <p class="summary-empty">tapeshelf asks the exporter before the next write to tape, or when you press “Update now”. Then its answer is here.</p>&#32;
+    </div>
+  </div>
+  <div id="summary-body-ps4-error" class="error action-error" role="alert"></div>
+</main>

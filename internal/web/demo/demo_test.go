@@ -201,7 +201,8 @@ func check(t *testing.T, answers *answers, s fixture.Scenario, url string) (foun
 		return found
 	}
 	body := rec.Body.String()
-	if strings.Contains(body, "<html") && strings.Count(body, copy.DemoData) != 1 {
+	// The page around the frame with a summary says it.
+	if !strings.Contains(url, "/summary/view/") && strings.Contains(body, "<html") && strings.Count(body, copy.DemoData) != 1 {
 		t.Errorf("%s does not say that this is demo data", url)
 	}
 	plainForms := map[string]bool{}

@@ -3272,3 +3272,26 @@ details > .settings-token { margin-top: var(--space-12); }
 	gap: var(--space-10);
 }
 .migration-marks > .box { flex: 1 1 180px; }
+
+/* The page Summary of a collection. The frame scrolls by itself, so that only what is in sight
+   has to be there. It is as high as the window, and the header may scroll away. */
+.summary-chosen {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-4) var(--space-14);
+	min-height: 24px;
+}
+.summary-chosen code { overflow-wrap: anywhere; }
+.summary-frame {
+	display: block;
+	width: 100%;
+	height: max(480px, calc(100vh - 250px));
+	border: 1px solid var(--line);
+	border-radius: var(--radius-14);
+	background: var(--panel);
+}
+.summary-empty { max-width: 720px; }
+@media (max-width: 780px) {
+	.summary-frame { height: max(480px, calc(100vh - 32px)); }
+}

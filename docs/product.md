@@ -594,7 +594,7 @@ Photos collections also keep the camera and the length of videos. Positions are 
 
 tapeshelf knows the names of files, but not what they are. A collection of the kind Archive or Photos can have one **exporter**: a small program of somebody, beside tapeshelf, that says it. `docs/exporters.md` is the contract with such programs. tapeshelf itself knows nothing about films or games.
 
-**When it is asked.** A write job begins with the step "Summary", before it plans what goes on the tape, and only once, however many tapes it writes. It also happens with "Update now" in the settings of the collection. Nothing is asked at night or after a scan.
+**When it is asked.** A write job begins with the step "Summary", before it plans what goes on the tape, and only once, however many tapes it writes. It also happens with "Update now" on the page Summary and in the settings of the collection. Nothing is asked at night or after a scan.
 
 **A write never depends on an exporter.** If it does not answer in time, sends nonsense or breaks off, the step ends with a warning that says why, and the job goes on with the last good summary.
 
@@ -622,11 +622,34 @@ tapeshelf knows the names of files, but not what they are. A collection of the k
 
 **What the settings show:** when the exporter was asked last and by what, how many entries and pictures there are, how many pictures are still to be made, what was left out and why, and, if the last question failed, why. "Test" only asks who answers at an address, and stores nothing.
 
+**The page Summary** of a collection shows what the exporter has said. Collections, Files and the settings link to it, if the collection has an exporter.
+
+- At the top is which exporter it was and when, how many items have no entry, and "Update now". If nothing of the collection is on tape yet, the page says so, and which tape is going to be the first.
+- If the last question failed, the page says why, from when the summary is that it shows, and that writing to tape goes on. "Try again" takes the place of "Update now".
+- If the exporter was removed and some entries stay because a tape has their files, the page goes on showing them and says so. No link leads there any more, only the address. Without any entry, the page says what an exporter is.
+- The entries are in a frame: those that the exporter names and those that stay. The page in the frame is that of tapeshelf, or the one that the exporter has brought.
+- When somebody chooses an entry there, its path appears above the frame, with a link to Find and restore. The page shows only a path that the catalog has, whatever the frame says.
+- An open page gets a new summary by itself. The frame starts again then, without the search that somebody had typed. It also does so once, when all small pictures are made.
+
+**The entries in the frame of tapeshelf** are sorted by title, without "The" at the beginning. They are a grid of pictures, or a list if fewer than half of them have one, and two buttons change that.
+
+- The search looks for every word in the title, the subtitle, the year, the description, the tags and the fields. Capital letters, accents and letters such as "ł" make no difference, as everywhere in tapeshelf.
+- There is a menu for each field that the exporter has marked as a filter, and one for the tapes if there is more than one.
+- The list has a column for each field that is not marked as a detail, and the year.
+- An entry shows everything that the exporter has said, its path, and the tapes that have any version of the file or something from the folder. Tapes that are lost, replaced, retired or destroyed are not named. For a folder that was moved, the tapes of one of its files are enough.
+- "Not on tape yet" and "deleted from NAS" are as they were when the page was opened.
+- Everything works with the keyboard: the arrows, Home and End go through the entries, Enter opens one, and Escape closes it and goes back to where it was.
+
+**The frame can do nothing but show itself**, because the page in it can be a program of somebody else. It has no access to tapeshelf, to its sign-in or to the page around it, and cannot load anything from another server. Only a click of a person opens a link, in a new tab. What the browser does not prevent is in `docs/exporters.md`, "Running an exporter".
+
+- The address of the files in the frame has a secret key instead of the sign-in, because a browser sends no cookie from such a frame. Only somebody who may see the page of the collection gets the key. It ends with the next summary and with a restart of tapeshelf.
+- The address shows nothing by itself: a browser that opens it as a page comes to the page Summary.
+
 **The address** is `http://` or `https://`. An exporter normally runs beside tapeshelf, so addresses of the own network are allowed on purpose, also that of the NAS itself. tapeshelf therefore tells nobody more than it has to about what answers there: it follows no redirect, and shows of a foreign answer only what `docs/exporters.md`, "Errors", says. Only the scope `manage` can set or test an address. There is no field for a password, because each tape has a copy of the catalog.
 
 **Room on the disk.** On the disk with the catalog, as much as the catalog takes and 2 GB more always stay free. An answer that would need that room is refused. While a new answer arrives, the old one is still there, so for a moment an exporter needs twice the room of its pictures. When the small ones are made, what the exporter sent is deleted. Then about 30 KB for each picture stay in `previews.db`, which is 1.5 GB for 50,000 entries, and the page of the exporter. Settings › Catalog says how much it is for each collection.
 
-**On the tapes**, the entries are in the copy of the catalog. The planning leaves room for them. The pictures are not there yet.
+**On the tapes**, the entries are in the copy of the catalog. The planning leaves room for them. The pictures and the page are not there yet.
 
 ## Labels
 

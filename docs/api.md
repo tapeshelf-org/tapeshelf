@@ -39,7 +39,7 @@ There are no accounts. Every request is judged when it arrives, by the first row
 
 | # | Request | Result |
 | --- | --- | --- |
-| 1 | `/healthz` or `/static/…`, whoever sends it | answered |
+| 1 | `/healthz` or `/static/…`, whoever sends it, and the files of a summary, `/collections/{id}/summary/view/{key}/…`, with the right key | answered. Only the page Summary knows the key; see "Summaries" in `docs/product.md` |
 | 2 | with a valid token, from anywhere | the scopes of the token, also if the proxy names a user as well |
 | 3 | with a token that is wrong or revoked, or with `Authorization` twice, from anywhere | `unauthorized`, also if the proxy names a user as well |
 | 4 | from the proxy, with one user in the header | that user, with all scopes, but see "Other websites" |

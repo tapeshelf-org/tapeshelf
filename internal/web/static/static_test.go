@@ -37,6 +37,8 @@ func TestServe(t *testing.T) {
 		{Version, "missing.css", http.StatusNotFound, "text/plain; charset=utf-8", ""},
 		{Version, "fonts", http.StatusNotFound, "text/plain; charset=utf-8", ""},
 		{Version, "", http.StatusNotFound, "text/plain; charset=utf-8", ""},
+		// Only the frame with a summary gets these, with a policy of its own.
+		{Version, "summaryview/summaryview.js", http.StatusNotFound, "text/plain; charset=utf-8", ""},
 		{Version, "../static.go", http.StatusNotFound, "text/plain; charset=utf-8", ""},
 	}
 	for _, tt := range tests {

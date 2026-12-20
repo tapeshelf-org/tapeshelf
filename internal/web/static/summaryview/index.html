@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Summary</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="summaryview.css">
+</head>
+<body>
+<header id="tape" class="tape" hidden>
+	<span id="tape-number" class="number"></span>
+	<div><h1 id="tape-name"></h1><p id="tape-sub"></p></div>
+</header>
+<main id="main" hidden>
+	<div class="tools" role="search">
+		<label class="field field--search">Search<input id="search" type="search" placeholder="Title, description or tag" autocomplete="off" spellcheck="false"></label>
+		<div id="filters" class="filters"></div>
+		<div class="toggle" role="group" aria-label="Show as">
+			<button id="as-grid" type="button">Grid</button>
+			<button id="as-list" type="button">List</button>
+		</div>
+	</div>
+	<p class="count"><b id="count" role="status"></b> <span id="how"></span> <button id="all" class="link" type="button" hidden>Show all</button></p>
+	<div class="body">
+		<div class="found">
+			<div id="entries"></div>
+			<p id="end" class="end" hidden></p>
+		</div>
+		<aside id="entry" class="entry" aria-labelledby="entry-title" hidden></aside>
+	</div>
+</main>
+<p id="state" class="state" role="status">The summary is loading…</p>
+<noscript><p class="state">This page needs JavaScript. The entries are also in the file data.js, which any text editor opens.</p></noscript>
+<script src="summaryview.js"></script>
+<script src="data.js"></script>
+</body>
+</html>

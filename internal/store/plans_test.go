@@ -294,6 +294,8 @@ func TestCatalogQueryPlans(t *testing.T) {
 		"ListSummaryEntryPaths":  {ofRun + " AND path>?)"},
 		"ListCurrentSummaries":   {"SEARCH s " + byID, ofRun + " AND path>?)"},
 		"ListCurrentPictures":    {"SEARCH s " + byID, ofRun + " AND path>?)"},
+		"ListPicturesOfRun":      {ofRun + " AND path>?)"},
+		"ListFilesBelow":         {byID},
 		"FindCurrentSummary":     {"SEARCH s " + byID, ofRun + " AND path=?)"},
 		"FileIsOnTape":           append([]string{"SEARCH f " + byID}, onTape...),
 		"FindFileOnTapeBelow":    append([]string{"dirs_by_name (parent_id=?)", "files_by_name (dir_id=?)"}, onTape...),

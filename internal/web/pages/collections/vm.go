@@ -46,6 +46,7 @@ type CardVM struct {
 	MoreFolders           string   // "+ 2 more folders", or ""
 	Amounts, Settings     string
 	FilesURL, SettingsURL string
+	SummaryURL            string   // "" without an exporter
 	ItemsURL              string   // where the user chooses items, or "" without a choice
 	Later, LaterAmount    string   // what is kept for later, or ""
 	Problems              []string // of the folders, from the last scan
@@ -85,6 +86,9 @@ func newCard(c collection.Collection, all []collection.Collection, choice app.It
 		Amounts: amounts(c), Settings: settings(c),
 		FilesURL: routes.CollectionFiles(c.ID), SettingsURL: routes.CollectionSettings(c.ID),
 		VolumesLabel: copy.CollectionVolumes(c.Name),
+	}
+	if c.Settings.Exporter != nil {
+		card.SummaryURL = routes.CollectionSummary(c.ID)
 	}
 	if c.Settings.Archive != nil {
 		card.ItemsURL = routes.CollectionItems(c.ID)

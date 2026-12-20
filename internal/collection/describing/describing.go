@@ -8,7 +8,8 @@
 // than the user has allowed.
 //
 // After an answer, pictures.go has the package preview make small pictures in the background.
-// Only those are ever shown, and they stay when the ones of the exporter are deleted.
+// Only those are ever shown, and they stay when the ones of the exporter are deleted. view.go
+// has what a browser loads to show all that.
 package describing
 
 import (
@@ -73,6 +74,11 @@ type Service struct {
 	missed  atomic.Bool        // the work on the pictures has found a lock that somebody else had
 	counted map[string]counted // by the slug too
 	trouble string
+
+	// See view.go.
+	secret  []byte // makes the keys of views
+	placing sync.Mutex
+	placed  map[int64]*placed // by the number of the collection; guarded by placing
 }
 
 // run is one question to an exporter and everything that follows.
@@ -101,7 +107,8 @@ type Result struct {
 
 // New returns a service. Run must be called too.
 func New(c Config) *Service {
-	s := &Service{Config: c, runs: map[string]*run{}, locks: map[string]chan struct{}{}, wake: make(chan struct{}, 1), counted: map[string]counted{}}
+	s := &Service{Config: c, runs: map[string]*run{}, locks: map[string]chan struct{}{}, wake: make(chan struct{}, 1), counted: map[string]counted{},
+		secret: newSecret(), placed: map[int64]*placed{}}
 	s.base, s.stop = context.WithCancel(context.Background())
 	return s
 }

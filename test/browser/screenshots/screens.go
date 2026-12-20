@@ -66,13 +66,16 @@ var Screens = []Screen{
 		Folder:  "/storage/movies/family",
 		Changes: `[{"path":"/storage/projects/old-2015","choice":"later"},{"item":1,"path":"/storage/movies/family/2026","choice":"later"}]`,
 	})), Mockup: "36-ChooseItems"},
+
+	{URL: in(fixture.Everyday, routes.CollectionSummary("retro-games")), Mockup: "37-CollectionSummary"},
+	{URL: in(fixture.Migration, routes.CollectionSummary("retro-games")), Mockup: "38-CollectionSummaryFailed"},
+	{URL: in(fixture.Everyday, routes.CollectionSummary("family-archive")), Mockup: "39-CollectionSummaryList"},
+	{URL: in(fixture.Everyday, routes.CollectionSummary("ps4")), Mockup: "40-CollectionSummaryNone"},
+	{URL: in(fixture.Everyday, routes.CollectionSummary("projects-docs"))}, // a collection that cannot have an exporter
 }
 
 // Waiting are the mockups of pages that do not exist yet, without .png. The task that
 // builds such a page moves its mockup to Screens.
-var Waiting = []string{ // tapeshelf-on4.8, and tapeshelf-on4.9 for the page on a tape
-	"37-CollectionSummary", "38-CollectionSummaryFailed", "39-CollectionSummaryList", "40-CollectionSummaryNone",
-	"41-TapeSummary",
-}
+var Waiting = []string{"41-TapeSummary"} // tapeshelf-on4.9
 
 func in(s fixture.Scenario, page string) string { return demo.URL(s, page) }

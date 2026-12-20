@@ -37,6 +37,7 @@ type PageVM struct {
 type PickVM struct {
 	URL, Name, Label string
 	Options          []OptionVM
+	SummaryURL       string // of a collection with an exporter
 }
 
 type OptionVM struct {
@@ -125,6 +126,9 @@ func newCollectionPicker(all []collection.Collection, id string) PickVM {
 	vm := PickVM{URL: routes.Files(), Name: "collection", Label: copy.FilesCollection}
 	for _, c := range all {
 		vm.Options = append(vm.Options, OptionVM{c.ID, c.Name, c.ID == id})
+		if c.ID == id && c.Settings.Exporter != nil {
+			vm.SummaryURL = routes.CollectionSummary(id)
+		}
 	}
 	return vm
 }
