@@ -4253,8 +4253,8 @@ components:
               minimum: 1
               maximum: 20000
               description: >-
-                How much is collected in the staging folder before it goes to the tape in one go. The tape stops
-                once for each time. If the disk has less room, less is collected.
+                How large the buffer in the staging folder may get. It is filled before the tape starts, and
+                again while the tape runs; the tape stops when it is empty. If the disk has less room, it is smaller.
             stage_always:
               type: [array, "null"]
               items: { type: string }
@@ -4335,7 +4335,7 @@ components:
                 read_bytes_per_second: { type: [integer, "null"] }
                 measured_at: { type: [string, "null"], format: date-time }
                 needed_bytes_per_second: { type: [integer, "null"], description: "How fast it must be read at least for the drive, or null without one." }
-        size_bytes: { type: integer, description: How much is collected before it goes to the tape; the setting `writing.staging_gb`. }
+        size_bytes: { type: integer, description: How large the buffer may get; the setting `writing.staging_gb`. }
         stage_below_bytes_per_second: { type: integer, description: "Sources that are slower go through the folder. 0 means none, and also that there is no drive." }
         stage_always: { type: array, items: { type: string }, description: The setting `writing.stage_always`. }
         sources: { type: array, items: { $ref: "#/components/schemas/BufferSource" }, description: "All mounts, and what else the jobs of the last 180 days have read, in the order of their paths." }
@@ -4358,15 +4358,14 @@ components:
             `expected`: no job has written from it yet, but the tape will stop too often.
         reason:
           type: [string, "null"]
-          enum: [no_folder, unusable, too_small, same_disk, slow_disk, switched_off, gaps, found_late, null]
+          enum: [no_folder, unusable, too_small, same_disk, slow_disk, switched_off, gaps, null]
           description: |
             Why, for `stops` and `expected`. `no_folder`: the staging folder does not exist.
             `unusable`: nothing can be written there. `too_small`: the files do not fit there, or
             so little that the tape waits for it all the time. `same_disk`: it is on the disk of
             the source. `slow_disk`: its disk is slower than the drive needs. `switched_off`: the
             setting `writing.stage_below_mb_s` does not send the source there. `gaps`: the source
-            is fast enough on average, but stops now and then. `found_late`: the file was on the
-            tape already when its source turned out to be slow.
+            is fast enough on average, but stops now and then.
         remedies:
           type: array
           description: |
@@ -4402,7 +4401,7 @@ components:
         tape_generation: { type: string, examples: [lto5] }
         tape_bytes: { type: integer }
         size_bytes: { type: [integer, "null"], description: "null for the staging folder itself, which needs a faster disk and no buffer." }
-        room_bytes: { type: [integer, "null"], description: "How much must be free on the disk, with the largest file and a reserve of 1 GB." }
+        room_bytes: { type: [integer, "null"], description: "How much must be free on the disk, with a reserve of 1 GB." }
         disk_bytes_per_second: { type: integer, description: How fast the disk must be read at least. }
         without: { $ref: "#/components/schemas/BufferEstimate" }
         with: { $ref: "#/components/schemas/BufferEstimate" }
@@ -4412,8 +4411,8 @@ components:
       type: object
       required: [stops, seconds]
       properties:
-        stops: { type: integer, description: "How often the tape stops, with the stops that are necessary for each filled buffer." }
-        seconds: { type: [integer, "null"], description: "How long writing takes, without reading back. It is longer with a buffer, which is filled and emptied in turn." }
+        stops: { type: integer, description: "How often the tape stops, with the stops that are necessary to fill the buffer again." }
+        seconds: { type: [integer, "null"], description: "How long writing takes, without reading back. A buffer does not make it longer if its disk can be written and read at the same time." }
     JobFlow:
       type: object
       required:
@@ -4427,7 +4426,7 @@ components:
         bytes: { type: integer, description: What has gone from the source to the tape. }
         staged_bytes: { type: integer, description: "Of them, through the staging folder." }
         not_staged_bytes: { type: integer, description: "Of them, what should have gone through it, but could not." }
-        obstacle: { type: [string, "null"], enum: [no_folder, no_room, same_disk, slow_disk, unusable, found_late, null], description: Why not. }
+        obstacle: { type: [string, "null"], enum: [no_folder, no_room, same_disk, slow_disk, unusable, null], description: Why not. }
         seconds: { type: integer, description: "How long that took, with all waiting for the source." }
         stops:
           type: integer

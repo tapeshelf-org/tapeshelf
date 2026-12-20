@@ -303,7 +303,7 @@
                   </span>
                   <div>
                     <h3>/storage/home and /storage/cloud read at 18 to 96 MB/s</h3>
-                    <p class="small">Too slow to stream to tape, which takes 102 MB/s or more. Files from it are copied to /staging first, then written in one go. So /staging should be on a disk that reads faster than that.&#32;</p>
+                    <p class="small">Too slow to stream to tape, which takes 102 MB/s or more. Files from it go through a buffer in /staging, which should be on a disk that reads faster than that.&#32;</p>
                   </div>
                 </div>
               </div>

@@ -14,7 +14,8 @@ import (
 
 // flow is what the goroutines of one call share: the blocks of memory and the
 // pieces of files on their way. The reader fills blocks, the hasher passes them
-// on, and the consumer, on the goroutine of the caller, gives them back.
+// on, and the consumer, on the goroutine of the caller, gives them back. Between
+// the reader and the hasher, they can take the way through the spool; see pour.go.
 type flow struct {
 	p   *Pipeline
 	o   Options
@@ -26,7 +27,7 @@ type flow struct {
 	free [][]byte // used before; the last one is taken first
 	made int      // blocks that exist
 
-	unhashed, ready pieces
+	unhashed, ready queue[piece]
 	readDone        bool // nothing more comes from the reader
 	hashDone        bool // nothing more comes from the hasher
 	ended           bool // the call is over, and nobody needs anything
@@ -36,21 +37,37 @@ type flow struct {
 	// resting says that it does.
 	rest, resting bool
 
-	// What the reader does. current is nil between two files.
+	// The two goroutines that can hang: the reader, and the one that empties the spool.
+	fill, empty hand
+	// current is the file that the reader reads, or nil between two files.
 	current *item
-	op      op
-	since   time.Time // when op began
-	copying bool      // to staging, so nothing arrives for a long time
-	spool   *spool
-	// left means that a read has not returned in time, and nobody waits for the
-	// reader any more.
-	left bool
+
+	// The fields below are about the spool; see pour.go.
+
+	spool    *spool // nil until it is needed for the first time
+	spooling bool   // the files go through it now
+	pouring  bool   // it may be emptied
+	inTurns  bool   // it is not filled meanwhile
+	flushing bool   // the reader waits until it is empty
+	// got is how much was read of all files. collected went into the spool since it was empty for
+	// the last time, at since. early means that the guess of enough was used.
+	got, collected int64
+	since          time.Time
+	early          bool
 
 	unwatch                func() bool // stops to wait for the context
 	readerGone, hasherGone chan struct{}
 }
 
-// op is an operation that may never return.
+// hand is a goroutine that does operations which may never return.
+type hand struct {
+	op    op
+	since time.Time // when op began
+	// left means that op has not returned in time, and nobody waits for it any more.
+	left bool
+}
+
+// op is such an operation.
 type op int
 
 const (
@@ -62,11 +79,17 @@ const (
 // item is a file on its way.
 type item struct {
 	File
-	info      Info
-	staged    bool
-	notStaged error
+	info Info
 
 	// The fields below are guarded by flow.mu until the last piece was popped.
+
+	// staged means that it went into the spool, spooled how much of it did, and notStaged why the
+	// rest did not, although it should have.
+	staged    bool
+	spooled   int64
+	notStaged error
+	// complete means that all of it was read.
+	complete bool
 
 	// started means that the consumer has seen a part of it.
 	started bool
@@ -89,6 +112,7 @@ type piece struct {
 	data        []byte // the used part of block
 	first, last bool
 	failed      bool // the file ends here, with item.err
+	spooled     bool // it comes from the spool
 }
 
 type caught struct {
@@ -108,14 +132,28 @@ func newFlow(p *Pipeline, o Options) *flow {
 	return f
 }
 
-// start starts the reader and the hasher. ctx wakes up everybody who waits.
-func (f *flow) start(ctx context.Context, read func()) {
+// start starts the reader and the hasher, and what empties the spool if there can be one. ctx
+// wakes up everybody who waits.
+func (f *flow) start(ctx context.Context, read func(), spool bool) {
 	f.unwatch = context.AfterFunc(ctx, f.wake)
-	go func() {
-		defer close(f.readerGone)
+	var readers sync.WaitGroup
+	readers.Go(func() {
 		defer f.finishReading()
 		defer f.catch()
 		read()
+	})
+	if spool {
+		readers.Go(func() {
+			defer f.catch()
+			f.pour()
+		})
+	}
+	go func() {
+		defer close(f.readerGone)
+		readers.Wait()
+		if f.spool != nil { // nobody else is left
+			f.spool.close()
+		}
 	}()
 	go func() {
 		defer close(f.hasherGone)
@@ -132,7 +170,7 @@ func (f *flow) stop(patience time.Duration) {
 	f.mu.Lock()
 	f.ended = true
 	f.changed.Broadcast()
-	left := f.left
+	left := f.fill.left || f.empty.left
 	f.mu.Unlock()
 	<-f.hasherGone
 
@@ -149,7 +187,7 @@ func (f *flow) stop(patience time.Duration) {
 
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	for _, q := range []*pieces{&f.unhashed, &f.ready} {
+	for _, q := range f.queues() {
 		for q.len() > 0 {
 			f.put(q.pop().block)
 		}
@@ -159,7 +197,7 @@ func (f *flow) stop(patience time.Duration) {
 	}
 	f.free = nil
 	// The room in staging must not wait for a share that never answers.
-	if f.op == onSource && f.spool != nil {
+	if f.fill.op == onSource && f.empty.op == idle && f.spool != nil {
 		f.spool.discard()
 	}
 }
@@ -171,12 +209,13 @@ func (f *flow) gone(ctx context.Context, stallAfter time.Duration) error {
 		return nil
 	}
 	f.mu.Lock()
-	since, busy := f.since, f.op != idle
-	f.mu.Unlock()
-	wait := stallAfter
-	if busy {
-		wait -= time.Since(since)
+	since, wait := time.Now(), stallAfter
+	for _, h := range []hand{f.fill, f.empty} {
+		if h.op != idle && h.since.Before(since) {
+			since, wait = h.since, stallAfter-time.Since(h.since)
+		}
 	}
+	f.mu.Unlock()
 	select {
 	case <-f.readerGone:
 		return nil
@@ -218,13 +257,13 @@ func (f *flow) stats() Stats {
 	return Stats{Buffer: int64(f.max) * int64(f.o.Block)}
 }
 
-// The methods below are for the reader.
+// The methods below are for the reader, and some for the goroutine of pour.
 
-// reserve waits for a free block. It returns nil when the reader must end.
-func (f *flow) reserve() []byte {
+// reserve waits for a free block. It returns nil when the goroutine must end.
+func (f *flow) reserve(h *hand) []byte {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	for !f.ended && !f.left {
+	for !f.ended && !h.left {
 		if n := len(f.free); n > 0 && (!f.resting || n >= f.max/2) {
 			b := f.free[n-1]
 			f.free = f.free[:n-1]
@@ -270,41 +309,28 @@ func (f *flow) put(b []byte) {
 	}
 }
 
-// begin says what the reader is going to do, and that it may never return.
-func (f *flow) begin(o op) {
+// begin says what a goroutine is going to do, and that it may never return.
+func (f *flow) begin(h *hand, o op) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.op, f.since = o, time.Now()
+	h.op, h.since = o, time.Now()
 }
 
 // done returns how long the operation took, or errGone when nobody has waited.
-func (f *flow) done() (time.Duration, error) {
+func (f *flow) done(h *hand) (time.Duration, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.op = idle
-	if f.left || f.ended {
+	h.op = idle
+	if h.left || f.ended {
 		return 0, errGone
 	}
-	return time.Since(f.since), nil
+	return time.Since(h.since), nil
 }
 
 func (f *flow) setCurrent(i *item) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.current = i
-}
-
-func (f *flow) setCopying(on bool) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.copying = on
-	f.changed.Broadcast()
-}
-
-func (f *flow) setSpool(s *spool) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.spool = s
 }
 
 // push passes a piece on. It returns false when nobody needs the rest of the file.
@@ -317,24 +343,21 @@ func (f *flow) push(p piece) bool {
 		return false
 	}
 	if p.last {
-		f.current = nil // what happens now does not concern it any more
+		p.complete, f.current = true, nil // what happens now does not concern it any more
 	}
+	f.got += int64(len(p.data))
 	f.unhashed.push(p)
 	f.changed.Broadcast()
 	return true
 }
 
-// fail ends a file with an error. Pieces of it that the consumer has not seen are
+// failLocked ends a file with an error. Pieces of it that the consumer has not seen are
 // of no use. block is free again when the consumer has seen the error, so errors
 // cannot pile up.
-func (f *flow) fail(i *item, err error, block []byte) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.failLocked(i, err, block)
-}
-
 func (f *flow) failLocked(i *item, err error, block []byte) {
-	f.current = nil
+	if i == f.current {
+		f.current = nil
+	}
 	if i.dead || f.ended {
 		f.put(block)
 	} else {
@@ -345,21 +368,11 @@ func (f *flow) failLocked(i *item, err error, block []byte) {
 	f.changed.Broadcast()
 }
 
-// recall takes a file back that the consumer has not seen yet.
-func (f *flow) recall(i *item) bool {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if i.started {
-		return false
-	}
-	f.drop(i)
-	f.changed.Broadcast()
-	return true
-}
+func (f *flow) queues() [2]*queue[piece] { return [2]*queue[piece]{&f.unhashed, &f.ready} }
 
 func (f *flow) drop(i *item) {
 	i.dead = true
-	for _, q := range []*pieces{&f.unhashed, &f.ready} {
+	for _, q := range f.queues() {
 		q.remove(func(p piece) bool {
 			if p.item == i {
 				f.put(p.block)
@@ -369,8 +382,8 @@ func (f *flow) drop(i *item) {
 	}
 }
 
-// give lets the call end with an error after the last piece.
-func (f *flow) give(err error) {
+// endWith lets the call end with an error after the last piece.
+func (f *flow) endWith(err error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.failure = err
@@ -409,7 +422,7 @@ func (f *flow) nextUnhashed() (piece, bool) {
 			return piece{}, false
 		case f.unhashed.len() > 0:
 			return f.unhashed.pop(), true
-		case f.readDone:
+		case f.readDone && f.spoolEmpty():
 			f.hashDone = true
 			f.changed.Broadcast()
 			return piece{}, false
@@ -439,9 +452,14 @@ func (f *flow) hashed(p piece, sum func([]byte) []byte) {
 // The methods below are for the consumer.
 
 // primed reports whether waiting longer would bring nothing: the buffer is full,
-// or nothing arrives any more, or not for a long time.
+// or nothing arrives any more. While files are collected in the spool, what is in
+// the memory would not keep the tape running for long.
 func (f *flow) primed() bool {
-	return f.ready.len() >= f.max || f.hashDone || f.copying && f.unhashed.len() == 0
+	held := 0
+	if f.spooling {
+		held = 1 // the reader keeps its block
+	}
+	return f.hashDone || !f.collecting() && f.ready.len() >= f.max-held
 }
 
 // tryNext returns the next piece if there is one, or io.EOF after the last one.
@@ -475,30 +493,37 @@ func (f *flow) wait(ctx context.Context, prime bool) {
 		return
 	}
 	most := time.Second
-	if f.op != idle && !f.left {
-		left := f.o.StallAfter - time.Since(f.since)
-		if left <= 0 {
-			f.leave()
-			return
+	for _, h := range []*hand{&f.fill, &f.empty} {
+		if h.op != idle && !h.left {
+			left := f.o.StallAfter - time.Since(h.since)
+			if left <= 0 {
+				f.leave(h)
+				return
+			}
+			most = min(most, left)
 		}
-		most = min(most, left)
 	}
 	timer := time.AfterFunc(most, f.wake)
 	defer timer.Stop()
 	f.changed.Wait()
 }
 
-// leave goes on without the reader, because an operation does not return.
-func (f *flow) leave() {
-	f.left = true
+// leave goes on without a goroutine, because its operation does not return. If that is a read of
+// a source, what is complete in the spool still goes to the tape. If the disk of the spool does
+// not answer, everything in it is lost.
+func (f *flow) leave(h *hand) {
 	f.failure = fmt.Errorf("%w: no answer for %s", ErrUnreachable, f.o.StallAfter)
-	if f.op == onStaging {
+	h.left = true
+	i := f.current
+	if h.op == onStaging {
 		f.failure = fmt.Errorf("%w: no answer for %s", ErrStaging, f.o.StallAfter)
+		f.fill.left, f.empty.left = true, true
+		i = f.abandon()
 	}
-	if f.current != nil {
-		f.failLocked(f.current, f.failure, nil)
+	if i != nil {
+		f.giveUpLocked(i, f.failure, nil)
 	}
-	f.readDone = true
+	f.pouring, f.readDone = true, true
 	f.changed.Broadcast()
 }
 
@@ -517,40 +542,33 @@ func (f *flow) refuse(i *item) {
 	f.changed.Broadcast()
 }
 
-// toStaging returns the file that is copied to staging now, or "".
-func (f *flow) toStaging() (name string, copying bool) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.copying && f.current != nil {
-		name = f.current.Name
-	}
-	return name, f.copying
-}
-
-// pieces is a queue.
-type pieces struct {
-	items []piece
+// queue is a queue.
+type queue[T any] struct {
+	items []T
 	head  int
 }
 
-func (q *pieces) len() int { return len(q.items) - q.head }
+func (q *queue[T]) len() int { return len(q.items) - q.head }
 
-func (q *pieces) push(p piece) {
+func (q *queue[T]) oldest() T { return q.items[q.head] }
+
+func (q *queue[T]) push(v T) {
 	if q.head > len(q.items)/2 {
-		q.remove(func(piece) bool { return false })
+		q.remove(func(T) bool { return false })
 	}
-	q.items = append(q.items, p)
+	q.items = append(q.items, v)
 }
 
-func (q *pieces) pop() piece {
-	p := q.items[q.head]
-	q.items[q.head] = piece{}
+func (q *queue[T]) pop() T {
+	var none T
+	v := q.items[q.head]
+	q.items[q.head] = none
 	q.head++
-	return p
+	return v
 }
 
-// remove takes pieces out and moves the others to the beginning of the memory.
-func (q *pieces) remove(which func(piece) bool) {
+// remove takes some out and moves the others to the beginning of the memory.
+func (q *queue[T]) remove(which func(T) bool) {
 	kept := q.items[:copy(q.items, q.items[q.head:])]
 	clear(q.items[len(kept):])
 	q.items, q.head = slices.DeleteFunc(kept, which), 0

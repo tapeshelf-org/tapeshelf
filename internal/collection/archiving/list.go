@@ -168,7 +168,7 @@ func (l *walk) hand(units []*unit, yield func(pipeline.File) bool) (more bool) {
 		l.ahead[name] = u.item
 		l.mu.Unlock()
 		from, stage := l.origin(u.files[0].Path)
-		if !yield(pipeline.File{Name: name, Source: u, From: from, Stage: stage}) {
+		if !yield(pipeline.File{Name: name, Source: u, From: from, Stage: stage, Files: len(u.files)}) {
 			return false
 		}
 	}

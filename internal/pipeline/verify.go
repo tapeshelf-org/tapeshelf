@@ -71,7 +71,7 @@ func (p *Pipeline) read(ctx context.Context, v tape.Volume, files iter.Seq[Expec
 
 	reading, cancel := context.WithCancel(ctx)
 	c := &comparer{f: f, ctx: ctx, to: to, done: done}
-	f.start(ctx, func() { (&tapeReader{reader{f: f}, reading, v}).run(files) })
+	f.start(ctx, func() { (&tapeReader{reader{f: f}, reading, v}).run(files) }, false)
 	defer f.stop(0) // the volume is free again only when the reader has closed it
 	defer cancel()
 	err = c.run()
@@ -116,8 +116,7 @@ func (r *tapeReader) file(e Expected) error {
 			return r.failed(i, err)
 		}
 		if last && size < e.Size || size > e.Size {
-			r.fail(i, fmt.Errorf("%s: %w: it does not have %d bytes", e.Name, ErrMismatch, e.Size))
-			return nil
+			return r.fail(i, fmt.Errorf("%s: %w: it does not have %d bytes", e.Name, ErrMismatch, e.Size))
 		}
 		if !r.push(piece{item: i, data: r.block[:n], first: first, last: last}) || last {
 			return nil
@@ -128,10 +127,9 @@ func (r *tapeReader) file(e Expected) error {
 // failed ends the file, or everything if the volume cannot be used any more.
 func (r *tapeReader) failed(i *item, err error) error {
 	if r.ctx.Err() == nil && !tape.IsFinal(err) {
-		r.fail(i, err)
-		return nil
+		return r.fail(i, err)
 	}
-	r.f.give(&TapeError{Name: i.Name, Err: err})
+	r.f.endWith(&TapeError{Name: i.Name, Err: err})
 	return errGone
 }
 

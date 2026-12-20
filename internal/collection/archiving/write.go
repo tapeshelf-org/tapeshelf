@@ -379,7 +379,9 @@ func (t *writing) all(ctx context.Context) (job.Outcome, error) {
 	t.show(0)
 	err := t.pieces(ctx)
 	if err == nil {
+		t.options.Total = max(0, t.c.Total.Bytes-t.list.upto.Bytes)
 		err = t.pipe(ctx, t.list.units(ctx))
+		t.options.Total = 0
 	}
 	dropped := 0
 	if err == nil {

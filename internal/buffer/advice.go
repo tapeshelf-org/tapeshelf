@@ -14,7 +14,7 @@ import (
 // long one alike, and no number of bytes is right for every generation.
 const (
 	// MostStops is how often the tape may stop on its way from the beginning to the end until
-	// that is too often. A buffer of FirstSize gives 14 stops with LTO-5.
+	// that is too often. A buffer of FirstSize gives 14 stops at most with LTO-5.
 	MostStops = 100
 	// fewestStops are necessary whatever was written, and leastShare is the part of a tape that
 	// a job must have written from a source to say anything: 50 GB with LTO-5, 600 with LTO-9.
@@ -62,8 +62,6 @@ const (
 	SwitchedOff Reason = "switched_off"
 	// Gaps means that the source is fast enough on average, but stops giving data now and then.
 	Gaps Reason = "gaps"
-	// FoundLate means that a file was on the tape already when the speed of its source was known.
-	FoundLate Reason = "found_late"
 )
 
 // Remedy is something that the user can do. The order is the one in which to do them.
@@ -238,7 +236,7 @@ func (now Now) judge(s *Source, known []Record) {
 func (now Now) expect(s *Source, m *storage.Mount) {
 	t := TapeFor(now.Generation)
 	through := s.Speed < now.StageBelow || now.always(s.Path)
-	fault := now.folderFault(m, t, 0)
+	fault := now.folderFault(m, t)
 	switch {
 	case through && fault == "":
 		s.State = Buffered
@@ -272,8 +270,6 @@ func (r *Record) reason(now Now) Reason {
 			return TooSmall
 		}
 		return "" // a stop for each buffer of the right size is meant
-	case r.Obstacle == pipeline.FoundLate && 2*r.Refused > direct && r.Stops <= MostStops:
-		return "" // it happens with the first large file of a job, and not again on the same tape
 	case r.Source == now.Folder.Path, r.Staged > 0 && r.DiskSpeed() > 0 && r.DiskSpeed() < r.Tape.Generation.Slowest():
 		return SlowDisk
 	case 2*r.Refused > direct:
@@ -288,11 +284,11 @@ func (r *Record) reason(now Now) Reason {
 
 var reasons = map[pipeline.Obstacle]Reason{
 	pipeline.NoFolder: NoFolder, pipeline.NoRoom: TooSmall, pipeline.SameDisk: SameDisk, pipeline.SlowDisk: SlowDisk,
-	pipeline.Unusable: Unusable, pipeline.FoundLate: FoundLate,
+	pipeline.Unusable: Unusable,
 }
 
 // folderFault says why the staging folder cannot be used for a source now, or "".
-func (now Now) folderFault(m *storage.Mount, t Tape, largest int64) Reason {
+func (now Now) folderFault(m *storage.Mount, t Tape) Reason {
 	switch f := now.Folder; {
 	case f.State == storage.Missing:
 		return NoFolder
@@ -301,7 +297,7 @@ func (now Now) folderFault(m *storage.Mount, t Tape, largest int64) Reason {
 	case m != nil && m.Disk == f.Disk && f.Disk != "" && m.Kind == storage.Local:
 		return SameDisk
 	}
-	if _, fits := now.size(t, largest); !fits {
+	if _, fits := now.size(t); !fits {
 		return TooSmall
 	}
 	return ""
@@ -309,14 +305,14 @@ func (now Now) folderFault(m *storage.Mount, t Tape, largest int64) Reason {
 
 // size returns how large the buffer should be, and whether the disk has that room now. If it has
 // less, but enough, the buffer is smaller.
-func (now Now) size(t Tape, largest int64) (size int64, fits bool) {
+func (now Now) size(t Tape) (size int64, fits bool) {
 	const step = 10e9
 	size = SizeFor(t)
 	room := now.Folder.FreeBytes - pipeline.StagingReserve
-	if now.Folder.State != storage.Available || room >= max(size, largest) {
+	if now.Folder.State != storage.Available || room >= size {
 		return size, now.Folder.State == storage.Available
 	}
-	if less := room / step * step; less >= largest && less > 0 && t.Capacity/less <= MostStops {
+	if less := room / step * step; less > 0 && t.Capacity/less <= MostStops {
 		return less, true
 	}
 	return size, false
@@ -325,25 +321,24 @@ func (now Now) size(t Tape, largest int64) (size int64, fits bool) {
 // propose makes the proposal for a source that stops the tape.
 func (now Now) propose(s *Source) *Proposal {
 	p := &Proposal{Tape: TapeFor(now.Generation)}
-	var largest int64
 	if s.Last != nil {
-		p.Tape, largest = s.Last.Tape, s.Last.Largest
+		p.Tape = s.Last.Tape
 	}
 	m := ModelOf(p.Tape, s.Speed)
+	if r := s.Last; r != nil && rate(r.Bytes, r.Took) > 0 {
+		// A buffer is filled only as fast as the source is with its gaps, which Speed leaves out.
+		m.Source = min(m.Source, rate(r.Bytes, r.Took))
+	}
 	p.DiskSpeed = m.Slowest
-	p.Size, _ = now.size(p.Tape, largest)
-	p.Room = RoomFor(p.Size, largest)
+	p.Size, _ = now.size(p.Tape)
+	p.Room = RoomFor(p.Size)
 	p.Without, p.With = m.Direct(), m.Through(p.Size, 0)
 	if r := s.Last; r != nil {
 		p.Measured = true
 		p.Without.Stops = r.ForTape()
 		if r.Took > 0 {
 			p.Without.Time = time.Duration(float64(r.Took) * float64(p.Tape.Capacity) / float64(r.Bytes)).Round(time.Second)
-			// The source takes as long as before, and the buffer has to be emptied too.
-			p.With.Time = p.Without.Time
-			if r.Staged < r.Bytes-r.Staged && s.Path != now.Folder.Path {
-				p.With.Time += m.at(m.Fastest)
-			}
+			p.With.Time = p.Without.Time // the source takes as long as before
 		}
 	}
 	if s.Path == now.Folder.Path {
@@ -356,17 +351,13 @@ func (now Now) propose(s *Source) *Proposal {
 
 // remedies returns what the user can still do for a source.
 func (now Now) remedies(s *Source, m *storage.Mount) (todo []Remedy) {
-	var largest int64
-	if s.Last != nil {
-		largest = s.Last.Largest
-	}
 	if s.Path == now.Folder.Path {
 		if s.Last.Disk == now.Folder.Disk {
 			return []Remedy{OtherDisk}
 		}
 		return nil
 	}
-	switch fault := now.folderFault(m, s.Proposal.Tape, largest); {
+	switch fault := now.folderFault(m, s.Proposal.Tape); {
 	case fault == NoFolder:
 		todo = append(todo, MountFolder)
 	case fault == Unusable:
@@ -383,7 +374,7 @@ func (now Now) remedies(s *Source, m *storage.Mount) (todo []Remedy) {
 		return todo
 	}
 	switch slowest := s.Proposal.Tape.Generation.Slowest(); {
-	case s.Reason == Gaps, s.Reason == FoundLate:
+	case s.Reason == Gaps:
 		todo = append(todo, StageSource)
 	case s.Speed < slowest && now.StageBelow < slowest && s.Speed >= now.StageBelow:
 		todo = append(todo, StageBelow)

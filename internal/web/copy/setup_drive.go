@@ -125,7 +125,7 @@ func SetupDriveNeedsSpeed(generation, slowest, network string, enough bool) stri
 	if enough {
 		return text + "A network of one gigabit gives up to " + network + ", which is enough."
 	}
-	return text + "A network of one gigabit gives only " + network + ", so files from there are collected in the staging folder first, and then written in one go."
+	return text + "A network of one gigabit gives only " + network + ", so files from there go through a buffer in the staging folder."
 }
 
 // SetupDriveBuy has the capacity of a tape, and the one that its maker promises.

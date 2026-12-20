@@ -215,10 +215,10 @@ func TestObstacles(t *testing.T) {
 		{"not configured", NoFolder, func(r *rig, o *Options, s *source) { o.Staging = "" }},
 		{"missing", NoFolder, func(r *rig, o *Options, s *source) { o.Staging = filepath.Join(o.Staging, "no") }},
 		{"no room", NoRoom, func(r *rig, o *Options, s *source) {
-			r.p.space = func(*os.File) (int64, error) { return 99 * kB, nil }
+			r.p.space = func(*os.File) (int64, error) { return 63 * kB, nil }
 		}},
 		{"same disk", SameDisk, func(r *rig, o *Options, s *source) { s.device = r.deviceOf(o.Staging); r.know(s.device, 18*kB) }},
-		{"slow disk", SlowDisk, func(r *rig, o *Options, s *source) { r.know(r.deviceOf(o.Staging), 20*kB) }},
+		{"slow disk", SlowDisk, func(r *rig, o *Options, s *source) { r.knowDisk(r.deviceOf(o.Staging), 20*kB) }},
 		{"not writable", Unusable, func(r *rig, o *Options, s *source) {
 			r.p.spool = func(*os.File, []byte, int64) (int, error) { return 0, os.ErrPermission }
 		}},
@@ -245,18 +245,24 @@ func (r *rig) deviceOf(dir string) uint64 {
 	return deviceOf(info)
 }
 
-// The tape has the beginning of the file already when the share turns out to be slow.
+// The tape has the beginning of the file already when the share turns out to be slow. The rest of
+// it goes through the folder, and the tape waits for it once.
 func TestFoundLate(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		o := measured(t)
 		o.Buffer = 20 * kB
-		_, err := r.write(o, from("/slow", "a", slow(500*kB)), from("/slow", "b", slow(50*kB)))
+		a := slow(500 * kB)
+		stats, err := r.write(o, from("/slow", "a", a), from("/slow", "b", slow(50*kB)))
 		r.ok(err)
-		r.want("a: ok", "b: ok (staged)")
-		if f := o.Meter.Take()["/slow"]; f.Obstacle != FoundLate || f.Refused != 500*kB || f.Staged != 50*kB {
+		r.want("a: ok (staged)", "b: ok (staged)")
+		if f := o.Meter.Take()["/slow"]; f.Obstacle != "" || f.Refused != 0 || f.Staged < 480*kB || f.Staged > 500*kB || f.Refills != 1 || f.Stops > 0 {
 			t.Errorf("%+v", f)
 		}
+		if stats.Refills != 1 || a.opened != 1 || a.read != 500*kB {
+			t.Errorf("%+v, opened %d times, read %d", stats, a.opened, a.read)
+		}
+		r.check()
 		r.ok(r.volume.Unmount())
 	})
 }

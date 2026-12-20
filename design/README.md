@@ -29,7 +29,7 @@ Starting or skipping the first tape both end setup on Overview; if skipped, the 
 | 10 | `CollectionEdit.html` | Collection settings | items depth, packs, new items by themselves or by choice, fill thresholds, copies, previews, the exporter, label name |
 | 11 | `NewCollection.html` | New collection | kind (Archive / Snapshot / Photos), folders, preview size, "Let me choose the items first" |
 | 12 | `TapesSimple.html` | Tapes | all tapes, copies, place, status; side panel for one tape, with the link “Summary” |
-| 44 | `JobsBuffer.html` | Jobs · a buffer would help | the first job stops the tape again and again: how often, what that does, what a buffer changes and that it takes longer; below the line, the note after the next job |
+| 44 | `JobsBuffer.html` | Jobs · a buffer would help | the first job stops the tape again and again: how often, what that does, what a buffer changes and how long it takes; below the line, the note after the next job |
 | 45 | `Buffer.html` | A buffer for slow folders | what happens now and what would, the steps for this case with the lines for compose.yml, and what is known about the folder; below the line, the folder after the new start |
 | 13 | `JobsSimple.html` | Jobs | running job with steps, queue with reorder, not queued yet, done; below, two states of the step “Summary” |
 | 14 | `Changes.html` | What changed | new / moved / deleted compared with the tapes, per collection |

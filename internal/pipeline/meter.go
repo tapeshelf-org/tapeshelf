@@ -69,9 +69,6 @@ const (
 	SlowDisk Obstacle = "slow_disk"
 	// Unusable means that nothing can be written there, or not read again.
 	Unusable Obstacle = "unusable"
-	// FoundLate means that nobody knew how slow the source is until the tape had the beginning
-	// of the file. The next file goes through the folder.
-	FoundLate Obstacle = "found_late"
 )
 
 // obstacle is an Obstacle as the error in Result.NotStaged.

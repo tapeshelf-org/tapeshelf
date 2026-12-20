@@ -90,8 +90,8 @@ templ bufferHappens(h HappensVM) {
 				</tbody>
 			}
 		</div>
-		if h.Longer && !h.Short {
-			<p class="hint">{ copy.BufferLonger }</p>
+		if h.TakesIf && !h.Short {
+			<p class="hint">{ copy.BufferTakesIf }</p>
 		}
 		if h.Said != "" {
 			<p class="small">{ h.Said }</p>

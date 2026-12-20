@@ -65,7 +65,7 @@ One Go process: the HTTP server, the scheduler, the scanner pool and one worker 
                               NAS /storage     LTO drives (LTFS FUSE, SG_IO)
 ```
 
-**Write pipeline.** Reader (NAS, sha256 on the fly) → bounded RAM buffer of 1–4 GB → writer doing 1 MB writes into the LTFS mount. The tape starts only when the buffer is primed, so slow network shares cannot stop it. The buffer is filled again before the next write only if the tape had no data for more than a second; whether every file needs a full buffer is decided by the hardware runs. Sources below about 47 MB/s are collected in `/staging` first and written in one go. The package `internal/pipeline` does this, and its comment says what each failure leaves on the tape.
+**Write pipeline.** Reader (NAS, sha256 on the fly) → bounded RAM buffer of 1–4 GB → writer doing 1 MB writes into the LTFS mount. The tape starts only when the buffer is primed, so slow network shares cannot stop it. The buffer is filled again before the next write only if the tape had no data for more than a second; whether every file needs a full buffer is decided by the hardware runs. Sources below about 47 MB/s go through a buffer in `/staging`, which is filled before the tape starts and again while it runs. The package `internal/pipeline` does this, and its comment says what each failure leaves on the tape.
 
 **After version 1: the drive in another computer.** Some people will want tapeshelf on a NAS that is always on, and the drive in a computer that runs only for backups. Version 1 does not do that, but nothing may block it. The design, in the epic `tapeshelf-63w`:
 

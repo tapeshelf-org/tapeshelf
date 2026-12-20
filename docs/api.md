@@ -460,7 +460,7 @@ type BufferSpeed struct { // of the disk, written and read at the same time
 type BufferSource struct {
     Path string; BytesPerSecond *int64
     State string       // unknown|steady|buffered|stops|expected
-    Reason *string     // no_folder|unusable|too_small|same_disk|slow_disk|switched_off|gaps|found_late
+    Reason *string     // no_folder|unusable|too_small|same_disk|slow_disk|switched_off|gaps
     Remedies []string  // mount_folder|repair_folder|other_disk|make_room|raise_size|stage_below|stage_source
     Ask bool; Answer *struct{ Answer string; At time.Time } // not_now|never
     Proposal *BufferProposal; Last, Before *JobFlow
@@ -472,7 +472,7 @@ type BufferProposal struct {
 }
 type JobFlow struct {
     Job int64; Source string; At time.Time; TapeGeneration string; TapeBytes int64
-    Bytes, StagedBytes, NotStagedBytes int64; Obstacle *string // no_folder|no_room|same_disk|slow_disk|unusable|found_late
+    Bytes, StagedBytes, NotStagedBytes int64; Obstacle *string // no_folder|no_room|same_disk|slow_disk|unusable
     Seconds int64; Stops int; StopsPerHour *float64; IdleSeconds int64; Refills int; RefillSeconds int64
     BytesPerSecond, DiskBytesPerSecond *int64; NeededBytesPerSecond int64
 }

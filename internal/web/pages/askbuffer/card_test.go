@@ -56,15 +56,14 @@ func TestTheReasonIsThatOfNow(t *testing.T) {
 	}
 }
 
-// Every question has the numbers of the user, in the order in which they are needed, and does
-// not hide that a job takes longer.
+// Every question has the numbers of the user, in the order in which they are needed.
 func TestStory(t *testing.T) {
 	b := news(storage.OwnFolder{State: storage.Missing}, record(7, "/storage/movies", pipeline.Flow{Stops: 220, Refused: 300e9, Obstacle: pipeline.NoFolder}))
 	s := NewCard("x", b).Asks[0].Story
 	all := strings.Join([]string{s.Stops, s.Why, s.Wears, s.With, s.Change, s.Takes}, "\n")
 	for _, want := range []string{
 		"In job #7, the tape has stopped 220 times in 3 h", "come at 30 MB/s and the drive needs at least 47 MB/s", copy.BufferStops, copy.BufferWith,
-		"A full LTO-5 tape would stop about 14 times, not 1,100.", "It would take longer: about 18 h, not about 15 h",
+		"A full LTO-5 tape would stop about 12 times, not 1,100.", copy.BufferTakes,
 	} {
 		before, after, found := strings.Cut(all, want)
 		if !found {

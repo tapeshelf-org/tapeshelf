@@ -235,6 +235,8 @@ type rig struct {
 	// env are settings of the next server, such as "TAPESHELF_KEEP_MIME=false".
 	env []string
 	log serverLog
+	// staging is the staging folder, if it must be there from the beginning.
+	staging string
 	// cuts is how often the power was gone, so how often the computer was started.
 	cuts int
 	*server
@@ -401,7 +403,7 @@ func (r *rig) start(st *store.Store) {
 		Previews: r.previews,
 		Scanner:  s.scanner,
 		Flows:    s.flows,
-		Settings: current.Get, StorageDir: r.nas, StagingDir: filepath.Join(data, "staging"), Boot: fmt.Sprint("boot ", r.cuts),
+		Settings: current.Get, StorageDir: r.nas, StagingDir: cmp.Or(r.staging, filepath.Join(data, "staging")), Boot: fmt.Sprint("boot ", r.cuts),
 	})
 	s.kind.tune, s.kind.capacity = r.tune, r.capacity
 	disk := s.kind.source

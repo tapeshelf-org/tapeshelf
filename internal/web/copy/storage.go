@@ -32,10 +32,10 @@ func StorageAdvice(advice storage.Advice, f StorageFacts) (title, text string) {
 		}
 	case storage.ThroughStaging:
 		title = f.Folder + reads + f.Speed
-		text = "Too slow to stream to tape. Files from it are copied to " + f.Staging + " first, then written in one go."
+		text = "Too slow to stream to tape. Files from it go through a buffer in " + f.Staging + "."
 		if f.Least != "" {
-			text = "Too slow to stream to tape, which takes " + f.Least + " or more. Files from it are copied to " + f.Staging +
-				" first, then written in one go. So " + f.Staging + " should be on a disk that reads faster than that."
+			text = "Too slow to stream to tape, which takes " + f.Least + " or more. Files from it go through a buffer in " + f.Staging +
+				", which should be on a disk that reads faster than that."
 		}
 	case storage.CannotFreeze:
 		title = f.Folder + " can't be frozen"

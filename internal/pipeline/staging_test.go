@@ -34,6 +34,14 @@ func (r *rig) know(device uint64, rate int) {
 	}
 }
 
+// knowDisk does the same for the disk of the staging folder.
+func (r *rig) knowDisk(device uint64, rate int) {
+	r.p.disks.add(device, rate*181, time.Second)
+	for range 180 {
+		r.p.disks.add(device, 0, time.Second)
+	}
+}
+
 func (r *rig) empty(dir string) {
 	r.Helper()
 	entries, err := os.ReadDir(dir)
@@ -83,8 +91,8 @@ func TestSlowSourcesGoThroughStaging(t *testing.T) {
 	}
 }
 
-// Nobody knows how fast a share is before its first file. As long as the tape
-// waits for a full buffer, the file can still go the other way.
+// Nobody knows how fast a share is before its first file. The rest of the file still goes the
+// other way, and nothing is read twice.
 func TestSlowSourceIsFoundOut(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
@@ -95,7 +103,7 @@ func TestSlowSourceIsFoundOut(t *testing.T) {
 			file("next", slow(20*kB)))
 		r.ok(err)
 		r.want("small: ok", "big: ok (staged)", "fast: ok", "next: ok (staged)")
-		if first.opened != 2 || first.read > 600*kB {
+		if first.opened != 1 || first.read != 500*kB {
 			t.Errorf("the first file was opened %d times, and %d bytes were read", first.opened, first.read)
 		}
 		r.check()
@@ -131,32 +139,27 @@ func TestSpinUpIsNotSlow(t *testing.T) {
 	})
 }
 
-// Files are collected up to the limit, and then the tape gets all of them.
-func TestStagingBatches(t *testing.T) {
+// Files are collected up to the limit. Then the tape gets all of them, and more as long as the
+// folder is filled quickly enough.
+func TestStagingIsFilledToTheLimit(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)
 		r.know(slowShare, 18*kB)
+		d := r.onDisk(1e9)
 		o := staging(t)
 		o.StagingLimit = 100 * kB
 		var files []File
 		for i, size := range []int{40, 40, 40, 40, 150, 10, 0} {
 			files = append(files, file(fmt.Sprint(i), slow(size*kB)))
 		}
-		var most int64
-		r.p.space = func(f *os.File) (int64, error) {
-			info, err := f.Stat()
-			most = max(most, info.Size())
-			return 1e6, err
-		}
 		stats, err := r.write(o, files...)
 		r.ok(err)
-		// The batches are 40+40, 40+40, 150 and 10+0. The last one takes only half a
-		// second to copy.
+		// The tape runs for 100·140/(140−18) = 115 kB, and what is in memory.
 		if stats.Refills != 2 || stats.Stops != 0 {
 			t.Errorf("%+v, want 2 refills", stats)
 		}
-		if most != 150*kB {
-			t.Errorf("%d bytes were in staging, want the largest file", most)
+		if d.size > o.StagingLimit || d.size < 95*kB {
+			t.Errorf("%d bytes were in staging", d.size)
 		}
 		for _, result := range r.results {
 			if !result.Staged || result.Err != nil {
@@ -177,8 +180,8 @@ func TestStagingIsNotPossible(t *testing.T) {
 		{"not configured", func(r *rig, o *Options) { o.Staging = "" }, "there is no staging folder"},
 		{"missing", func(r *rig, o *Options) { o.Staging = filepath.Join(o.Staging, "no") }, "no such file"},
 		{"no room", func(r *rig, o *Options) {
-			r.p.space = func(*os.File) (int64, error) { return 99 * kB, nil }
-		}, "no room for 100000 bytes"},
+			r.p.space = func(*os.File) (int64, error) { return 63 * kB, nil }
+		}, "no room for 64000 bytes"},
 		{"same disk", func(r *rig, o *Options) {
 			info, err := os.Stat(o.Staging)
 			r.ok(err)
@@ -187,7 +190,7 @@ func TestStagingIsNotPossible(t *testing.T) {
 		{"slow itself", func(r *rig, o *Options) {
 			info, err := os.Stat(o.Staging)
 			r.ok(err)
-			r.know(deviceOf(info), 20*kB)
+			r.knowDisk(deviceOf(info), 20*kB)
 		}, "too slow itself"},
 	}
 	for _, tt := range tests {
@@ -214,20 +217,28 @@ func TestStagingIsNotPossible(t *testing.T) {
 	}
 }
 
-// Another program fills the disk while a file is copied.
+// Another program fills the disk while a file is copied, or the disk breaks. What could not be
+// written is still in memory, so the file goes on from there, and is not read again.
 func TestStagingFillsUp(t *testing.T) {
 	for _, tt := range []struct {
 		name  string
 		err   error
+		times int    // how often it fails
 		after string // what happens to the next file
-	}{{"full", syscall.ENOSPC, "c: ok (staged)"}, {"broken", syscall.EIO, "c: ok"}} {
+		why   string // the rest of b is not staged
+	}{
+		{"full for a moment", syscall.ENOSPC, 1, "c: ok (staged)", ""},
+		{"full", syscall.ENOSPC, 2, "c: ok (staged)", "no space"},
+		{"broken", syscall.EIO, 1, "c: ok", "input/output"},
+	} {
 		in(t, tt.name, func(t *testing.T) {
 			r := newRig(t)
 			r.know(slowShare, 18*kB)
 			o := staging(t)
+			o.Meter = &Meter{}
 			writes := 0
 			r.p.spool = func(f *os.File, p []byte, at int64) (int, error) {
-				if writes++; writes == 60 {
+				if writes++; writes >= 60 && writes < 60+tt.times {
 					return 0, tt.err
 				}
 				return f.WriteAt(p, at)
@@ -235,9 +246,13 @@ func TestStagingFillsUp(t *testing.T) {
 			b := slow(50 * kB)
 			_, err := r.write(o, file("a", slow(30*kB)), file("b", b), file("c", slow(20*kB)))
 			r.ok(err)
-			r.want("a: ok (staged)", "b: ok", tt.after)
-			if b.opened != 2 || r.results[1].NotStaged == nil {
-				t.Errorf("b was opened %d times, not staged: %v", b.opened, r.results[1].NotStaged)
+			r.want("a: ok (staged)", "b: ok (staged)", tt.after)
+			why := r.results[1].NotStaged
+			if b.opened != 1 || (why != nil) != (tt.why != "") || why != nil && !strings.Contains(why.Error(), tt.why) {
+				t.Errorf("b was opened %d times, not staged: %v", b.opened, why)
+			}
+			if f := o.Meter.Take()[""]; tt.why != "" && f.Refused < 20*kB || f.Staged+f.Refused != 100*kB {
+				t.Errorf("%+v", f)
 			}
 			r.check()
 			r.empty(o.Staging)
@@ -301,8 +316,8 @@ func TestStalledWhileStaging(t *testing.T) {
 		if !errors.Is(err, ErrUnreachable) {
 			t.Errorf("Write = %v", err)
 		}
-		// b was only in staging.
-		r.want("a: ok", "c: the source is unreachable (staged)")
+		// b was complete in staging.
+		r.want("a: ok", "b: ok (staged)", "c: the source is unreachable (staged)")
 		if info, err := spool.Stat(); err != nil || info.Size() != 0 {
 			t.Errorf("staging still has the files while the share hangs: %v, %v", info, err)
 		}

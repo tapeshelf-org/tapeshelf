@@ -31,6 +31,9 @@ type Buffer struct {
 	Sources []buffer.Source
 }
 
+// Room returns how much the disk needs free for a buffer of the size that is set.
+func (b Buffer) Room() int64 { return buffer.RoomFor(b.Size) }
+
 // Buffer says for every source whether it keeps the tape running, and what to do if not.
 func (a *App) Buffer(ctx context.Context) (Buffer, error) {
 	settings, err := a.storage.settings(ctx)

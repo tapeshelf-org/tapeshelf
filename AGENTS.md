@@ -400,6 +400,7 @@ stats, err := p.Write(ctx, volume, files, o, func(r pipeline.Result) error {
 - A file is on the volume only if it has a `Result` without an error, never in part. Its name is free otherwise, so pass it to `Write` again.
 - `Write` also ends with `pipeline.ErrStopped`, with the error of the context, or with a `*pipeline.TapeError`, in which `errors.Is` finds `tape.ErrNoSpace` or `tape.ErrDriveGone`.
 - **Whoever writes a tape counts how steadily the files come.** Set `Options.Meter` and `File.From`, and give `Meter.Take()` to `buffer.Records.Keep` after each sync and at the end, also after an error. `pipeline.Flow` says what each number means; a wait that is meant, such as a sync, is no stop. An error there never fails a job.
+- **Files of a slow source go through a buffer on a disk**, which the pipeline fills and empties at the same time; `pour.go` says how. Nothing counts as written because of it, so whoever calls `Write` need not know. Set `File.Files` for a pack, because it limits the memory, and `Options.Total` if the files are known, so that the end of a job does not wait for a full buffer.
 - `Read` is `Verify` with a writer for each file, for a restore. What the writer got counts only when `done` has no error. A slow disk stops the tape seldom: it goes on when half of the buffer is free.
 - `Verify` compares files with `r.Expected()`. Call `Sync` and `Unmount` and mount the volume again before it. Otherwise the content can come from a buffer instead of the tape.
 

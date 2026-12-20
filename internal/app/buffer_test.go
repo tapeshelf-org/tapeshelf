@@ -53,7 +53,7 @@ func TestTellingAboutTheBuffer(t *testing.T) {
 		r.watching()
 		r.want("nothing was written")
 		const stops = "The tape keeps stopping at files from " + movies + " | In job #1, the tape has stopped 400 times in 4 h. / " +
-			"That wears the tape and the drive. With a buffer on a fast disk, it would be about 79 times for a full tape, not 5,333. / Nothing is lost, and the job goes on. The page has the steps."
+			"That wears the tape and the drive. With a buffer on a fast disk, it would be about 63 times for a full tape, not 5,333. / Nothing is lost, and the job goes on. The page has the steps."
 		r.counted(flows, badFlow)
 		r.want("a job has stopped the tape", stops)
 		r.counted(flows, badFlow)

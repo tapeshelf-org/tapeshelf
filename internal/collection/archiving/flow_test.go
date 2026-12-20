@@ -1,7 +1,9 @@
 package archiving
 
 import (
+	"context"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,8 +12,11 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/buffer"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/pack"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
 )
 
@@ -61,7 +66,7 @@ func (r *rig) onShare(s share) {
 	r.t.Helper()
 	r.tune = func(o *pipeline.Options) {
 		o.Buffer, o.Block = o.Buffer/small, 500
-		o.StageBelow, o.StagingLimit, o.Slowest, o.DriveMemory = o.StageBelow/small, o.StagingLimit/small, o.Slowest/small, o.DriveMemory/small
+		o.StageBelow, o.StagingLimit, o.Fastest, o.Slowest, o.DriveMemory = o.StageBelow/small, o.StagingLimit/small, o.Fastest/small, o.Slowest/small, o.DriveMemory/small
 	}
 	s.speed /= small
 	r.source = func(_ string, real pipeline.Source) pipeline.Source { s.Source = real; return s }
@@ -187,6 +192,111 @@ func TestThePowerCutKeepsTheNumbers(t *testing.T) {
 		if f := r.stored(id); f.Bytes != 80e9 || f.Stops < 50 || f.Obstacle != pipeline.NoFolder {
 			t.Errorf("%+v", f)
 		}
+	})
+}
+
+// The power goes off, or the user pauses the job and the server starts anew, while one part of the
+// buffer goes to the tape and another one is filled. The job goes on from the last sync, and in the
+// end every file is on the tape as the catalog has it. A job that nobody disturbs takes about as
+// long as reading the source.
+func TestTheBufferIsFilledWhileItIsEmptied(t *testing.T) {
+	t.Parallel()
+	const reading = 160_000 / 38 * time.Second
+	for _, tt := range []struct {
+		name  string
+		after time.Duration
+	}{{"undisturbed", 0}, {"power", 13 * time.Minute}, {"power", 31 * time.Minute}, {"power", 45 * time.Minute}, {"pause", 31 * time.Minute}} {
+		t.Run(fmt.Sprint(tt.name, " ", tt.after), func(t *testing.T) {
+			t.Parallel()
+			with(t, 1, func(t *testing.T, r *rig) {
+				r.onShare(share{speed: 38e6, device: 7})
+				shrink := r.tune
+				r.tune = func(o *pipeline.Options) {
+					shrink(o)
+					o.Buffer, o.StagingLimit = 500e6/small, 10e9/small
+				}
+				r.staging = t.TempDir()
+				r.stop()
+				r.start(r.store)
+				g, _ := r.fill(7, 1, 25, 7, 3, 7, 7, 33, 2, 28, 7, 33)
+				id := r.queue(g)
+				r.until(id, job.StepWrite)
+				begin := time.Now()
+				r.wait(tt.after)
+				switch tt.name {
+				case "undisturbed":
+					r.until(id, job.StepVerify)
+					if took := time.Since(begin); took > reading*11/10 {
+						t.Errorf("writing took %s, and reading takes %s", took, reading)
+					}
+				case "power":
+					r.start(r.cutPower())
+				case "pause":
+					must(r.engine.Pause(t.Context(), id)) // after this file
+					r.until(id, "paused")
+					r.stop()
+					r.start(r.store)
+					must(r.engine.Resume(t.Context(), id))
+				}
+				if j := r.finish(id); j.State != job.Done {
+					t.Error(summary(j))
+				}
+				for name, on := range r.compare(g) {
+					if on.claimed != 12 || len(on.unknown) > 0 {
+						t.Errorf("%s: %+v", name, on)
+					}
+				}
+				if left := must(os.ReadDir(r.staging)); len(left) > 0 {
+					t.Errorf("the staging folder has %v", left)
+				}
+				f := r.stored(id)
+				if f.Bytes != 160e9 && tt.name != "power" || f.Staged < f.Bytes*8/10 || f.Stops > 0 || f.Refills < 8 {
+					t.Errorf("%+v", f)
+				}
+			})
+		})
+	}
+}
+
+// What fits into the buffer does not wait until it is full, because the pipeline knows how much the
+// job has. So a small job does not take longer than reading its files either.
+func TestASmallJobDoesNotWaitForAFullBuffer(t *testing.T) {
+	t.Parallel()
+	with(t, 1, func(t *testing.T, r *rig) {
+		const reading = 90_000 / 38 * time.Second
+		r.onShare(share{speed: 38e6, device: 7})
+		r.staging = t.TempDir()
+		r.stop()
+		r.start(r.store)
+		g, _ := r.fill(30, 30, 30)
+		id := r.queue(g)
+		r.until(id, job.StepWrite)
+		begin := time.Now()
+		r.until(id, job.StepVerify)
+		took := time.Since(begin)
+		r.finish(id)
+		if f := r.stored(id); f.Staged < f.Bytes*8/10 || f.Stops+f.Refills > 0 || took > reading*11/10 {
+			t.Errorf("writing took %s, and reading takes %s: %+v", took, reading, f)
+		}
+	})
+}
+
+// emptyVolume has no files.
+type emptyVolume struct{ tape.Volume }
+
+func (emptyVolume) List(context.Context) ([]tape.File, error) { return nil, nil }
+func (emptyVolume) Stat(string) (tape.File, error)            { return tape.File{}, fs.ErrNotExist }
+
+// The pipeline learns how many files are in a pack, because it limits how many wait in the buffer.
+func TestThePipelineCountsTheFilesOfAPack(t *testing.T) {
+	t.Parallel()
+	names := must(ontape.NamesAfter(t.Context(), emptyVolume{}))
+	l := &walk{names: names, ahead: map[string]itemOnList{}, origin: func(string) (string, bool) { return "", false }}
+	l.hand([]*unit{{files: []waiting{{}, {}, {}}, pack: &pack.Pack{}}}, func(f pipeline.File) bool {
+		if f.Files != 3 {
+			t.Errorf("%+v", f)
+		}
+		return true
 	})
 }
 

@@ -5,7 +5,9 @@
 //	source → [staging] → blocks of memory → sha256 → Volume
 //
 // One goroutine reads ahead, also beyond the end of a file, a second one hashes,
-// and the goroutine of the caller writes. Nothing else uses the volume.
+// and the goroutine of the caller writes. Nothing else uses the volume. The files of a
+// slow source go through a buffer on a disk, which a fourth one empties while the
+// first one fills it; see pour.go.
 //
 // # What is on the volume afterwards
 //
@@ -50,7 +52,8 @@
 // The memory for data is never more than Options.Buffer, in every state and for
 // files of any size, because reading, hashing, staging and writing share the same
 // blocks. A file takes at least one block, so the number of files on the way is
-// limited too. Blocks are taken from the operating system one by one when they are
+// limited too. How many wait in staging has a limit of its own, mostFiles, which also
+// has the numbers. Blocks are taken from the operating system one by one when they are
 // needed for the first time, are used again without being cleared, and go back when
 // Write or Verify returns. They are not in the heap of Go.
 //
@@ -123,16 +126,20 @@ type Options struct {
 	StallAfter time.Duration
 
 	// StageBelow is a speed in bytes per second. Files from a source that is slower
-	// are collected in Staging and then written in one go. The pipeline measures
-	// the sources itself. Default: never.
+	// are collected in Staging before the tape starts. The pipeline measures the
+	// sources itself. Default: never.
 	StageBelow int64
 	// Staging is the folder for that. It may be missing or have no room; then the
 	// files are written directly, and Result.NotStaged says why.
 	Staging string
-	// StagingLimit is how much is collected before it is written. One larger file
-	// may exceed it. Default: 100 GB.
+	// StagingLimit is how large it may get there. Default: 100 GB.
 	StagingLimit int64
+	// Total is how much all files have together, if it is known. Then the tape starts before
+	// the staging folder is full if the rest comes in time.
+	Total int64
 
+	// Fastest is how fast the drive can write. 0 means that it is not known.
+	Fastest int64
 	// Slowest is the speed below which the drive cannot write the tape, in bytes per
 	// second, and DriveMemory how much the drive itself can hold. With them, Flow.Stops
 	// has the stops for a source that is always too slow, and the staging folder is too
@@ -160,11 +167,12 @@ const (
 // Configured returns the options that the user can set. staging is the staging
 // folder of the process, and g the generation of the tape.
 func Configured(s config.WritingSettings, staging string, g tape.Generation) Options {
+	_, fastest := g.Native()
 	return Options{
 		Buffer:     int64(s.BufferMB.Value) * 1e6,
 		StageBelow: s.StageBelow(g.Slowest()),
 		Staging:    staging, StagingLimit: int64(s.StagingGB.Value) * 1e9,
-		Slowest: g.Slowest(), DriveMemory: g.Memory(),
+		Fastest: fastest, Slowest: g.Slowest(), DriveMemory: g.Memory(),
 	}
 }
 
@@ -184,7 +192,7 @@ func (o Options) withDefaults() (Options, error) {
 	if o.Block < 0 || o.Buffer < 2*int64(o.Block) {
 		return o, fmt.Errorf("a buffer of %d bytes must have at least two blocks of %d bytes", o.Buffer, o.Block)
 	}
-	if min(int64(o.StallAfter), o.StageBelow, o.StagingLimit, o.Slowest, o.DriveMemory) < 0 {
+	if min(int64(o.StallAfter), o.StageBelow, o.StagingLimit, o.Total, o.Fastest, o.Slowest, o.DriveMemory) < 0 {
 		return o, errors.New("a limit of the pipeline is negative")
 	}
 	return o, nil
@@ -228,6 +236,9 @@ type File struct {
 	// Stage sends the file through the staging folder however fast its source is, for one that
 	// is fast enough but has gaps.
 	Stage bool
+	// Files is how many files are in it, if it is a pack. What is known about them is in memory,
+	// so only so many are collected in the staging folder.
+	Files int
 }
 
 // Result is what came of one file. Without an error the file is on the volume,
@@ -259,8 +270,11 @@ type Pipeline struct {
 	memory    memory
 	available func() int64                  // free memory, or 0 if unknown
 	space     func(*os.File) (int64, error) // free on the disk of a file
-	spool     func(f *os.File, p []byte, at int64) (int, error)
-	rates     *rates
+	// spool and unspool write and read the staging folder.
+	spool, unspool func(f *os.File, p []byte, at int64) (int, error)
+	// rates are the speeds of the sources, disks those of the staging folder while it is only
+	// read, and both while it is written too.
+	rates, disks, both *rates
 
 	mu   sync.Mutex
 	busy bool
@@ -270,7 +284,8 @@ type Pipeline struct {
 
 // New returns a Pipeline. It takes no memory yet.
 func New() *Pipeline {
-	return &Pipeline{memory: system{}, available: freeMemory, space: freeSpace, spool: (*os.File).WriteAt, rates: newRates()}
+	return &Pipeline{memory: system{}, available: freeMemory, space: freeSpace, spool: (*os.File).WriteAt, unspool: (*os.File).ReadAt,
+		rates: newRates(enoughSource), disks: newRates(enoughDisk), both: newRates(enoughBoth)}
 }
 
 // Write writes files to the volume, in their order. It calls done once for each
@@ -294,7 +309,7 @@ func (p *Pipeline) Write(ctx context.Context, v tape.Volume, files iter.Seq[File
 		return Stats{}, err
 	}
 	defer p.end(f)
-	f.start(ctx, func() { newReader(f).run(files) })
+	f.start(ctx, func() { newReader(f).run(files) }, true)
 	defer f.stop(patience)
 	w := &writer{f: f, ctx: ctx, volume: v, done: done}
 	w.supply = supply{slowest: float64(f.o.Slowest), memory: float64(f.o.DriveMemory)}

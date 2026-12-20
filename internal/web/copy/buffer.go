@@ -19,7 +19,8 @@ const (
 
 	BufferWith     = "With a buffer, tapeshelf first copies files to a fast disk, and then writes them to the tape from there at full speed."
 	BufferWithFast = "The files are copied to the buffer first, and written to the tape from there. With a faster disk, the tape keeps running."
-	BufferLonger   = "It takes longer, because the buffer is filled first, then emptied to the tape, and then filled again."
+	BufferTakes    = "The job takes about as long as before, because the buffer is filled while it is emptied."
+	BufferTakesIf  = "A job takes about as long as before, because the buffer is filled while it is emptied. If its disk cannot do both at once, tapeshelf does one after the other, and a full tape takes some hours more."
 
 	BufferHow      = "Show me how"
 	BufferNotNow   = "Not now"
@@ -74,8 +75,6 @@ func BufferReason(reason, dir, speed, least, below string) string {
 		return "The settings say that only folders below " + below + " go through the buffer, and this one is faster."
 	case "gaps":
 		return "On average they come at " + speed + ", which is enough. But they stop now and then, for example while many small files are read, or while something else uses the disk. So tapeshelf does not use a buffer for them by itself."
-	case "found_late":
-		return "tapeshelf found out how slow the folder is only while a large file was on its way to the tape already."
 	}
 	return ""
 }
@@ -83,9 +82,6 @@ func BufferReason(reason, dir, speed, least, below string) string {
 // BufferCompared is what a buffer changes for a full tape.
 func BufferCompared(tape, with, without string) string {
 	return "A full " + tape + " tape would stop " + with + ", not " + without + "."
-}
-func BufferTakes(with, without string) string {
-	return "It would take longer: " + with + ", not " + without + ", because the buffer is filled and emptied in turn."
 }
 
 const BufferNotAtAll = "not at all"
@@ -167,7 +163,7 @@ func BufferWaitsFor(folder string) string {
 // What the disk of the buffer must have.
 func BufferDiskRoom(room string) string { return "at least " + room + " free" }
 func BufferDiskSpeed(least string) string {
-	return "a read speed of at least " + least + "; an SSD has it, and most hard disks do"
+	return "a read speed of at least " + least + " while it is written; an SSD has it, and many hard disks do"
 }
 func BufferDiskNot(folders []string) string {
 	return "not the disk that " + andPaths(folders) + " " + isOrAre(len(folders)) + " on"
@@ -241,6 +237,7 @@ const (
 	BufferReady      = "The buffer is ready."
 	BufferNotReady   = "The buffer cannot be used like this."
 	BufferSlowDisk   = "This disk is too slow for a buffer, so the tape would stop for it. Take another one."
+	BufferInTurns    = "This disk is too slow to be read and written at the same time. So tapeshelf fills the buffer and empties it in turns. The tape does not stop for that, but a job takes longer. With a faster disk, it would not."
 	BufferSharesDisk = "Slow files are on the same disk, so tapeshelf does not use this buffer for them. Take another disk."
 	BufferSmallDisk  = "This disk has too little room. Free some, or take another one."
 	BufferIsShared   = "This is a folder of the network, so it can be as slow as the files. A disk in the computer is better."

@@ -1,6 +1,7 @@
 package buffer
 
 import (
+	"math"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
@@ -20,19 +21,24 @@ import (
 // The memory of tapeshelf, TAPESHELF_BUFFER_MB, is filled once, before the first file, and makes
 // no difference afterwards.
 //
-// With a buffer of the size S on a disk, the pipeline first fills it at the speed R, and then
-// empties it to the tape in one go. It does not fill it at the same time: so the tape stops once
-// for each S bytes, whatever R is. The disk never has to do more than one of the two at full
-// speed, and a hard disk is enough. In return, the time for emptying comes on top of the time
-// for reading the source, so a tape takes longer than without a buffer, although it stops less.
+// With a buffer of the size S on a disk, the pipeline first fills it at the speed R. Then it
+// empties it to the tape at the speed D of the drive and goes on filling it, so that the tape runs
+// for
 //
-// What the disk has to do: it must be read with D_min at least, or the tape stops for the disk
-// as it did for the source, and the buffer is of no use. It should be written with R; if it is
-// slower, only the filling takes longer. On the disk of the source, both would halve each other,
-// so the pipeline does not use it.
+//	S·D / (D − R) bytes
 //
-// A spool that is filled while it is emptied (tapeshelf-63w.2) does better: the tape runs for
-// S·D / (D − R) bytes, for a disk that writes R and reads D at the same time.
+// until the buffer is empty and has to be filled again. The other ways are worse for the same S:
+// two halves, of which one is filled while the other one is emptied, give S/2, and filling and
+// emptying in turns gives S. If R is at least D, as for a source with gaps, the tape does not stop.
+//
+// The tape takes about as long as reading the source, because reading goes on all the time, and
+// the pipeline begins the last run before the buffer is full, so that both end together.
+//
+// What the disk has to do: it is written with R and read with D at the same time. The drive takes
+// what it gets as long as that is D_min at least, so D can be less than D_max, and then the tape
+// runs for longer. A disk that gives less than D_min while it is written is emptied and filled in
+// turns. That costs the time of emptying, which is 3 hours for a full LTO-5 tape. One that cannot
+// even do that is of no use, and neither is the disk of the source.
 type Model struct {
 	Capacity         int64
 	Slowest, Fastest int64 // D_min and D_max
@@ -60,15 +66,16 @@ func (m Model) Direct() Estimate {
 	return Estimate{Stops: m.stopsAt(m.Source), Time: m.at(min(m.Source, m.Fastest))}
 }
 
-// Through is the estimate with a buffer of a size on a disk that can be read with a speed. 0 is
-// a disk that is fast enough.
+// Through is the estimate with a buffer of a size on a disk that can be written and, at the same
+// time, read with a speed. 0 is one that is as fast as the drive.
 func (m Model) Through(size, disk int64) Estimate {
-	if disk == 0 {
+	if disk == 0 || disk > m.Fastest {
 		disk = m.Fastest
 	}
-	e := Estimate{Stops: int((m.Capacity+size-1)/size) - 1 + m.stopsAt(disk)}
-	if m.Source > 0 {
-		e.Time = m.at(m.Source) + m.at(min(disk, m.Fastest))
+	e := Estimate{Time: m.at(min(m.Source, disk))}
+	if m.Source < disk {
+		run := float64(size) * float64(disk) / float64(disk-m.Source)
+		e.Stops = int(math.Ceil(float64(m.Capacity)/run)) - 1
 	}
 	return e
 }
@@ -96,15 +103,14 @@ const (
 )
 
 // SizeFor returns the size to propose for a tape: the first one, or so much that a full tape
-// stops no more than MostStops times. That begins with LTO-8.
+// stops no more than MostStops times, however slow the source is. That begins with LTO-8.
 func SizeFor(t Tape) int64 {
 	steps := (t.Capacity/MostStops + sizeStep - 1) / sizeStep
 	return max(FirstSize, steps*sizeStep)
 }
 
-// RoomFor returns how much the disk needs free for a buffer. A file never goes through it in
-// part, so the largest one has to fit too.
-func RoomFor(size, largest int64) int64 { return max(size, largest) + pipeline.StagingReserve }
+// RoomFor returns how much the disk needs free for a buffer. Larger files go through it as well.
+func RoomFor(size int64) int64 { return size + pipeline.StagingReserve }
 
 // TapeFor returns the ordinary tape of a generation.
 func TapeFor(g tape.Generation) Tape {

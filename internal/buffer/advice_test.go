@@ -67,7 +67,7 @@ func TestReasons(t *testing.T) {
 		{"no folder", refused(pipeline.NoFolder), func(n *Now) { n.Folder = storage.OwnFolder{Path: "/staging", State: storage.Missing} }, NoFolder, "[mount_folder]"},
 		{"not writable", refused(pipeline.Unusable), func(n *Now) { n.Folder.State = storage.ReadOnly }, Unusable, "[repair_folder]"},
 		{"no room", refused(pipeline.NoRoom), func(n *Now) { n.Folder.FreeBytes = 10 * gb }, TooSmall, "[make_room]"},
-		{"too small for the largest file", refused(pipeline.NoRoom), func(n *Now) { n.Folder.FreeBytes = 35 * gb }, TooSmall, "[make_room]"},
+		{"too little room for the disk to help", refused(pipeline.NoRoom), func(n *Now) { n.Folder.FreeBytes = 15 * gb }, TooSmall, "[make_room]"},
 		{"always full", wrote(pipeline.Flow{Staged: 300 * gb, Refills: 60, Cramped: 60}), func(n *Now) { n.Folder.FreeBytes = 6 * gb }, TooSmall, "[make_room]"},
 		{"the setting is too small", wrote(pipeline.Flow{Staged: 300 * gb, Refills: 30}), func(n *Now) { n.Size = 10 * gb }, TooSmall, "[raise_size]"},
 		{"the disk of the source", refused(pipeline.SameDisk), func(n *Now) { n.Mounts[0].Kind, n.Mounts[0].Disk = storage.Local, "device sdb" }, SameDisk, "[other_disk]"},
@@ -77,11 +77,11 @@ func TestReasons(t *testing.T) {
 		{"switched off, and no folder", wrote(pipeline.Flow{Stops: 220}), func(n *Now) { n.StageBelow, n.Folder.State = 0, storage.Missing }, SwitchedOff, "[mount_folder stage_below]"},
 		{"fast, with gaps", fast(pipeline.Flow{Stops: 220, Idle: time.Hour}), nil, Gaps, "[stage_source]"},
 		{"fast, with gaps, and no folder", fast(pipeline.Flow{Stops: 220}), func(n *Now) { n.Folder.State = storage.Missing }, Gaps, "[mount_folder stage_source]"},
-		{"found out late", refused(pipeline.FoundLate), nil, FoundLate, "[stage_source]"},
 
 		// Somebody has changed something since, so the next job has to show it.
 		{"a folder is there now", refused(pipeline.NoFolder), nil, NoFolder, "[]"},
 		{"another disk is there now", refused(pipeline.SlowDisk), func(n *Now) { n.Folder.Disk = "device nvme0n1" }, SlowDisk, "[]"},
+		{"less room than the largest file has, which is enough", refused(pipeline.NoRoom), func(n *Now) { n.Folder.FreeBytes = 35 * gb }, TooSmall, "[]"},
 		{"it goes there always now", fast(pipeline.Flow{Stops: 220}), func(n *Now) { n.Always = []string{"/storage"} }, Gaps, "[]"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -192,15 +192,17 @@ func TestProposal(t *testing.T) {
 	now := usual()
 	now.Folder.State = storage.Missing
 	p := adviceOf(t, now, wrote(pipeline.Flow{Stops: 220, Refused: 300 * gb, Obstacle: pipeline.NoFolder, Largest: 140 * gb})).Proposal
-	// 220 stops for 300 GB, and three hours. A buffer adds 1.5 TB at 140 MB/s, which is 3 hours.
-	if p.Size != 100*gb || p.Room != 141*gb || p.DiskSpeed != 47*mb || !p.Measured || p.Without.Stops != 1100 || p.With.Stops != 14 ||
-		p.Without.Time != 15*time.Hour || p.With.Time.Round(time.Minute) != 17*time.Hour+59*time.Minute {
+	// 220 stops for 300 GB, and three hours. A buffer takes no longer, and the largest file does
+	// not have to fit.
+	if p.Size != 100*gb || p.Room != 101*gb || p.DiskSpeed != 47*mb || !p.Measured || p.Without.Stops != 1100 || p.With.Stops != 12 ||
+		p.Without.Time != 15*time.Hour || p.With.Time != 15*time.Hour {
 		t.Errorf("%+v", p)
 	}
 
-	// Half of the room is enough as well, but with a tenth, the tape stops 149 times.
+	// Half of the room is enough as well, but with a tenth, the tape would stop more than 100 times
+	// for a source that gives next to nothing.
 	job := wrote(pipeline.Flow{Stops: 220, Refused: 300 * gb, Obstacle: pipeline.NoFolder, Largest: 5 * gb})
-	for free, want := range map[int64]string{56 * gb: "50 GB, 29 stops, []", 16 * gb: "100 GB, 14 stops, [make_room]"} {
+	for free, want := range map[int64]string{56 * gb: "50 GB, 24 stops, []", 16 * gb: "100 GB, 12 stops, [make_room]"} {
 		now := usual()
 		now.Folder.FreeBytes = free
 		s := adviceOf(t, now, job)
@@ -214,10 +216,10 @@ func TestProposal(t *testing.T) {
 func TestNotWorthIt(t *testing.T) {
 	now := usual()
 	now.Generation, now.StageBelow = 8, 112*mb
-	job := fast(pipeline.Flow{Stops: 110, Bytes: 12e12, Largest: gb})
+	job := fast(pipeline.Flow{Stops: 105, Bytes: 12e12, Largest: gb})
 	job.Tape = TapeFor(8)
 	s := adviceOf(t, now, job)
-	if s.State != Stops || s.Proposal.Size != 150*gb || s.Proposal.Without.Stops != 110 || s.Proposal.With.Stops != 79 || s.Proposal.Worth || s.Ask {
+	if s.State != Stops || s.Proposal.Size != 150*gb || s.Proposal.Without.Stops != 105 || s.Proposal.With.Stops != 53 || s.Proposal.Worth || s.Ask {
 		t.Errorf("%+v, %+v", s, s.Proposal)
 	}
 }
@@ -265,19 +267,6 @@ func TestWhetherItHelped(t *testing.T) {
 	now.Generation, now.StageBelow = 9, 177*mb
 	if s := adviceOf(t, now, bad); s.Last != nil {
 		t.Errorf("a job on LTO-5 counts for a drive of LTO-9: %+v", s)
-	}
-}
-
-// The first large file of a job is on its way before anybody knows how slow its folder is. A
-// longer job does not have more of that, so it is no share of a tape.
-func TestTheFirstFileDoesNotCount(t *testing.T) {
-	f := pipeline.Flow{Bytes: 66 * gb, Staged: 49 * gb, Refused: 17 * gb, Obstacle: pipeline.FoundLate, Stops: 14}
-	if s := adviceOf(t, usual(), wrote(f)); s.State != Buffered || s.Ask {
-		t.Errorf("%+v", s)
-	}
-	f.Bytes, f.Staged, f.Refused, f.Stops = 400*gb, 100*gb, 300*gb, 220 // a very large file
-	if s := adviceOf(t, usual(), wrote(f)); s.Reason != FoundLate || !s.Ask {
-		t.Errorf("%+v", s)
 	}
 }
 

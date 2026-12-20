@@ -34,7 +34,7 @@ func (s *scenario) smallDisks() *server.Small {
 		with.Source = func(d pipeline.Disk) pipeline.Source { return share{d, s.share / shrunk} }
 		with.Tune = func(o *pipeline.Options) {
 			o.Buffer, o.Block = o.Buffer/shrunk, 1000
-			o.StageBelow, o.StagingLimit, o.Slowest, o.DriveMemory = o.StageBelow/shrunk, o.StagingLimit/shrunk, o.Slowest/shrunk, o.DriveMemory/shrunk
+			o.StageBelow, o.StagingLimit, o.Fastest, o.Slowest, o.DriveMemory = o.StageBelow/shrunk, o.StagingLimit/shrunk, o.Fastest/shrunk, o.Slowest/shrunk, o.DriveMemory/shrunk
 		}
 	}
 	return with

@@ -34,21 +34,21 @@
               <th scope="row">The tape stops</th>
               <td>1,100 times</td>
               <td>
-                <b>14 times</b>
+                <b>12 times</b>
               </td>
             </tr>
             <tr>
               <th scope="row">Writing takes</th>
               <td>15 h</td>
               <td>
-                <b>18 h</b>
+                <b>15 h</b>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
     </div>
-    <p class="hint">It takes longer, because the buffer is filled first, then emptied to the tape, and then filled again.</p>&#32;
+    <p class="hint">A job takes about as long as before, because the buffer is filled while it is emptied. If its disk cannot do both at once, tapeshelf does one after the other, and a full tape takes some hours more.</p>&#32;
     <div class="row">
       <button type="button" id="settings-buffer-steps:post:/storage/buffer/answer?answer=not_now&amp;source=%2Fstorage%2Ftv" class="btn btn--40" hx-action="/storage/buffer/answer?answer=not_now&amp;source=%2Fstorage%2Ftv" hx-method="post" hx-target="#settings-buffer-steps" hx-swap="outerMorph" hx-sync="drop" aria-label="Not now, /storage/tv">Not now</button>
       <button type="button" id="settings-buffer-steps:post:/storage/buffer/answer?answer=never&amp;source=%2Fstorage%2Ftv" class="btn btn--40" hx-action="/storage/buffer/answer?answer=never&amp;source=%2Fstorage%2Ftv" hx-method="post" hx-target="#settings-buffer-steps" hx-swap="outerMorph" hx-sync="drop" aria-label="Never ask about this folder, /storage/tv">Never ask about this folder</button>
@@ -69,7 +69,7 @@
             <p>A disk in the computer that runs tapeshelf, with:</p>
             <ul class="list">
               <li>at least 101 GB free</li>
-              <li>a read speed of at least 47 MB/s; an SSD has it, and most hard disks do</li>
+              <li>a read speed of at least 47 MB/s while it is written; an SSD has it, and many hard disks do</li>
               <li>
                 not the disk that&#32;
                 <code>/storage/tv</code>

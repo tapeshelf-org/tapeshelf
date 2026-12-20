@@ -61,7 +61,7 @@ type StoryVM struct {
 	Wears  string // what a stop does
 	With   string // what a buffer does
 	Change string // how often the tape stops then
-	Takes  string // and how long it takes
+	Takes  string // and how long a job takes
 }
 
 // BetterVM is a folder that does not stop the tape any more.
@@ -149,16 +149,14 @@ func NewStory(s buffer.Source, dir string, below int64) StoryVM {
 		return vm
 	}
 	vm.Change = copy.BufferCompared(tape, AboutTimes(p.With.Stops), format.Count(p.Without.Stops))
-	if p.With.Time > p.Without.Time && p.Without.Time > 0 {
-		vm.Takes = copy.BufferTakes(format.About(p.With.Time), format.About(p.Without.Time))
-	}
+	vm.Takes = copy.BufferTakes
 	return vm
 }
 
 // reasonNow says why the buffer would not prevent the stops now. The Reason is that of the last
 // job, and meanwhile somebody may have mounted a folder that does not fit either.
 func reasonNow(s buffer.Source) buffer.Reason {
-	if len(s.Remedies) == 0 || s.Reason == buffer.SlowDisk || s.Reason == buffer.Gaps || s.Reason == buffer.FoundLate {
+	if len(s.Remedies) == 0 || s.Reason == buffer.SlowDisk || s.Reason == buffer.Gaps {
 		return s.Reason
 	}
 	switch s.Remedies[0] {

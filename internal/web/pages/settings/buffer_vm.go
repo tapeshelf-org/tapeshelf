@@ -47,7 +47,7 @@ type HappensVM struct {
 	Without string // the headings of its columns
 	With    string
 	Rows    []CompareVM
-	Longer  bool
+	TakesIf bool
 	// Short leaves out what the entry before it has explained.
 	Short  bool
 	Said   string // that the user wants no question
@@ -137,7 +137,7 @@ func newHappens(s buffer.Source, b app.Buffer, now time.Time) HappensVM {
 	vm.Rows = []CompareVM{{copy.BufferTableStops, askbuffer.Times(p.Without.Stops), askbuffer.Times(p.With.Stops)}}
 	if p.Without.Time > 0 && p.With.Time > 0 {
 		vm.Rows = append(vm.Rows, CompareVM{copy.BufferTableTakes, bare(p.Without.Time), bare(p.With.Time)})
-		vm.Longer = p.With.Time > p.Without.Time
+		vm.TakesIf = p.Size > 0
 	}
 	if vm.Said != "" {
 		vm.Answer = []ui.Action{askAgain(s.Path, bufferStepsID)}
@@ -301,7 +301,7 @@ func newBufferFolder(b app.Buffer) BufferFolderVM {
 		}
 	}
 	if room == 0 {
-		room = b.Size
+		room = b.Room()
 	}
 	size := func() { add(copy.BufferBoxSize, format.Bytes(b.Size), "") }
 	vm.Tone, vm.Verdict = ui.Warn, copy.BufferNotReady
@@ -335,13 +335,15 @@ func newBufferFolder(b app.Buffer) BufferFolderVM {
 	}
 	add(copy.BufferBoxFree, copy.BufferBoxRoom(format.Bytes(f.FreeBytes), format.Bytes(room)), tone)
 
-	slow, same := b.Speed.Read > 0 && b.Speed.Read < b.Least, false
+	// Reading alone is at least as fast as reading and writing together.
+	tooSlow := b.Speed.Read > 0 && b.Speed.Read < b.Least
+	slow, same := tooSlow && b.Speed.Read+b.Speed.Write < b.Least, false
 	for _, s := range shown(b.Sources) {
 		if slices.Contains(s.Remedies, buffer.OtherDisk) {
 			slow, same = slow || s.Reason == buffer.SlowDisk, same || s.Reason != buffer.SlowDisk
 		}
 	}
-	text, speedTone := bufferSpeed(b.Speed, b.Least, slow)
+	text, speedTone := bufferSpeed(b.Speed, b.Least, slow || tooSlow)
 	add(copy.BufferBoxSpeed, text, speedTone)
 	size()
 	switch b.Speed.State {
@@ -354,6 +356,8 @@ func newBufferFolder(b app.Buffer) BufferFolderVM {
 	case same:
 		vm.Verdict = copy.BufferSharesDisk
 	case tone == ui.Warn:
+	case tooSlow:
+		vm.Verdict = copy.BufferInTurns
 	case f.Kind != storage.Local:
 		vm.Verdict = copy.BufferIsShared
 	case b.Speed.State == storage.Measured:

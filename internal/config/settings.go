@@ -209,11 +209,11 @@ type WritingSettings struct {
 	// in millions of bytes.
 	BufferMB Setting[int] `json:"buffer_mb"`
 	// StageBelowMBps is the speed, in millions of bytes per second, below which a
-	// source is copied to the staging folder first. 0 means never, and StageBelowSlowest
+	// source goes through a buffer in the staging folder. 0 means never, and StageBelowSlowest
 	// that the tape decides. See StageBelow.
 	StageBelowMBps Setting[int] `json:"stage_below_mb_s"`
-	// StagingGB is how much is collected in the staging folder before it goes to the tape in
-	// one go, in billions of bytes.
+	// StagingGB is how large the buffer for slow sources in the staging folder may get, in
+	// billions of bytes.
 	StagingGB Setting[int] `json:"staging_gb"`
 	// StageAlways are folders whose files go through the staging folder whatever their speed
 	// is, for a source that is fast enough but has gaps.

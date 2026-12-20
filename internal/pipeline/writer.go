@@ -80,6 +80,9 @@ func (w *writer) next() (piece, error) {
 		if !w.emptySince.IsZero() && time.Since(w.emptySince) >= starvedAfter {
 			w.starving, w.prime = true, true
 		}
+		if w.out != nil && w.prime && w.f.o.Stop != nil && w.f.o.Stop() {
+			w.prime = !w.f.hurry(w.file)
+		}
 		p, ok, err := w.f.tryNext(w.prime)
 		if err != nil {
 			return piece{}, err
@@ -115,7 +118,7 @@ func (w *writer) count(p piece) {
 	}
 	w.supply.full()
 	switch {
-	case w.collecting && p.staged:
+	case w.collecting && p.spooled:
 		w.refills++
 		w.f.o.Meter.add(p.From, Flow{Refills: 1, Filling: waited})
 	case p.failed && errors.Is(p.item.err, ErrUnreachable): // the share is gone, and not slow
@@ -182,17 +185,17 @@ func (w *writer) close() {
 }
 
 func (w *writer) report(i *item, r Result) error {
-	r.File, r.Source, r.Staged, r.NotStaged = i.File, i.info.Stamp, i.staged, i.notStaged
+	staged, spooled, why := w.f.way(i)
+	r.File, r.Source, r.Staged, r.NotStaged = i.File, i.info.Stamp, staged, why
 	through := Flow{}
 	if w.begun {
 		through.Took = time.Since(w.since)
 	}
 	if r.Err == nil {
 		through.Bytes = r.Size
-		if r.Staged {
-			through.Staged = r.Size
-		} else if r.NotStaged != nil {
-			through.Refused, through.Obstacle = r.Size, obstacleOf(r.NotStaged)
+		through.Staged = spooled
+		if why != nil {
+			through.Refused, through.Obstacle = r.Size-spooled, obstacleOf(why)
 		}
 	}
 	w.f.o.Meter.add(i.From, through)

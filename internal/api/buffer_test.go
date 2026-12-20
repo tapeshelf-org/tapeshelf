@@ -64,7 +64,7 @@ func TestBuffer(t *testing.T) {
 			return ""
 		}
 		rest := `"proposal":{"tape_generation":"lto5","tape_bytes":1500000000000,"size_bytes":100000000000,"room_bytes":101000000000,"disk_bytes_per_second":47000000,` +
-			`"without":{"stops":1100,"seconds":54000},"with":{"stops":14,"seconds":64714},"measured":true,"worth":true},"last":` + flow + `,"before":null}`
+			`"without":{"stops":1100,"seconds":54000},"with":{"stops":12,"seconds":54000},"measured":true,"worth":true},"last":` + flow + `,"before":null}`
 		head := `{"path":"/storage/movies","bytes_per_second":37500000,"state":"stops","reason":"no_folder","remedies":["mount_folder"],`
 		if got, want := source(b), head+`"ask":true,"answer":null,`+rest; got != want {
 			t.Errorf("%s\nwant\n%s", got, want)

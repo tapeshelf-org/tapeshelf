@@ -146,7 +146,6 @@ func TestBufferSteps(t *testing.T) {
 		"gaps": {flow: gaps, reason: buffer.Gaps, want: []string{"Use the buffer for " + tv, copy.BufferBack}},
 		"gaps-locked": {flow: gaps, env: []string{"TAPESHELF_STAGE_ALWAYS=/storage/a"}, reason: buffer.Gaps,
 			want: append([]string{"Use the buffer for " + tv}, newStart...), has: []string{`      TAPESHELF_STAGE_ALWAYS: "/storage/a,/storage/tv"`}},
-		"found-late": {flow: func(f *pipeline.Flow) { f.Obstacle = pipeline.FoundLate }, reason: buffer.FoundLate, want: []string{"Use the buffer for " + tv, copy.BufferBack}},
 		// A copy of a tape comes from the folder itself, and needs no room in front of it.
 		"copy": {change: func(a *slow) { a.records[0].Source = "/staging" }, flow: func(f *pipeline.Flow) { f.Refused, f.Obstacle = 0, "" },
 			reason: buffer.SlowDisk, want: other, hasNot: []string{"0 B", "GB free", "that  "}},
@@ -286,7 +285,7 @@ func TestBufferWorks(t *testing.T) {
 	a := slowly(t, nil)
 	good := a.records[0]
 	good.Job, good.At = 8, golden.Now
-	good.Flow = pipeline.Flow{Bytes: 474e9, Staged: 474e9, Largest: 40e9, Took: 9 * time.Hour, Refills: 4, Read: 474e9, ReadTime: 4 * time.Hour}
+	good.Flow = pipeline.Flow{Bytes: 474e9, Staged: 474e9, Largest: 40e9, Took: 84 * time.Minute, Refills: 1, Read: 474e9, ReadTime: 84 * time.Minute}
 	a.records = append([]buffer.Record{good}, a.records...)
 	vm := a.steps(t)
 	if len(vm.Better) != 1 || len(vm.Steps)+len(vm.Happens)+len(vm.Waits) != 0 || vm.Fine {
@@ -310,8 +309,10 @@ func TestBufferFolder(t *testing.T) {
 		row     string
 	}{
 		"ready": {nil, measured, copy.BufferReady, "reads 212 MB/s while it writes 198 MB/s, 47 MB/s needed"},
-		"slow":  {nil, storage.DiskSpeed{State: storage.Measured, Write: 30e6, Read: 31e6}, copy.BufferSlowDisk, "reads 31 MB/s"},
-		"small": {func(f *storage.OwnFolder) { f.FreeBytes = 9e9 }, measured, copy.BufferSmallDisk, "9.0 GB, 101 GB needed"},
+		"slow":  {nil, storage.DiskSpeed{State: storage.Measured, Write: 15e6, Read: 31e6}, copy.BufferSlowDisk, "reads 31 MB/s"},
+		// Reading alone is fast enough.
+		"in-turns": {nil, storage.DiskSpeed{State: storage.Measured, Write: 30e6, Read: 31e6}, copy.BufferInTurns, "reads 31 MB/s"},
+		"small":    {func(f *storage.OwnFolder) { f.FreeBytes = 9e9 }, measured, copy.BufferSmallDisk, "9.0 GB, 101 GB needed"},
 		// A smaller buffer is enough as well.
 		"smaller":   {func(f *storage.OwnFolder) { f.FreeBytes = 50e9 }, measured, copy.BufferReady, "50 GB, 41 GB needed"},
 		"same disk": {func(f *storage.OwnFolder) { f.Disk = "device sdc" }, measured, copy.BufferSharesDisk, "47 MB/s needed"},
@@ -339,7 +340,7 @@ func TestBufferFolder(t *testing.T) {
 		if busy := name == "measuring" || name == "waiting"; vm.Check.Busy != busy {
 			t.Errorf("%s: busy is %t", name, vm.Check.Busy)
 		}
-		if slices.Contains([]string{"ready", "slow", "measuring"}, name) {
+		if slices.Contains([]string{"ready", "slow", "in-turns", "measuring"}, name) {
 			golden.Check(t, "buffer-folder-"+name, BufferFolder(vm))
 		}
 	}
