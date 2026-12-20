@@ -62,6 +62,7 @@ type WrongVM struct {
 type EraseVM struct {
 	FormID, URL, Target, InputID string
 	Name, Files, Folders         string // what is on the tape
+	Label, Button                string // both name the tape
 	Archive                      string // what the tape says about itself, if tapeshelf has written it
 	Only                         string // the files that exist nowhere else
 	// What is said above it. Heading is the title of the whole page.
@@ -192,7 +193,7 @@ func notNow(j job.Job) (state string, tone ui.Tone, title, note string) {
 	case job.Scheduled:
 		return copy.JobScheduled, "", copy.InsertNotYet, copy.InsertJobQueued
 	case job.Done, job.Cancelled, job.Failed:
-		row := newDoneRow(j, time.Time{})
+		row := newDoneRow(j, nil, time.Time{})
 		return row.Result, row.Tone, title, copy.InsertJobOver
 	}
 	state, tone = StateOf(j)
@@ -274,11 +275,16 @@ func waitButtons(j job.Job, target string) []ui.Action {
 		return ui.Action{Label: label, Of: j.Title, URL: url, Target: "#" + target}
 	}
 	var actions []ui.Action
-	if j.HoldsDrive {
-		actions = append(actions, act(copy.JobSkip, routes.JobSkip(j.ID)))
+	skip, snooze := act(copy.JobSkip, routes.JobSkip(j.ID)), act(copy.JobSnooze, routes.JobSnoozeFor(j.ID, snoozeFor))
+	if j.Wait != nil && !j.Wait.Since.IsZero() {
+		// If the job waits for something else by then, the buttons do nothing.
+		since := j.Wait.Since.UTC().Format(time.RFC3339Nano)
+		skip.Name, skip.Value, skip.Key = "since", since, "wait"
+		snooze.Name, snooze.Value, snooze.Key = "since", since, "wait"
 	}
-	snooze := act(copy.JobSnooze, routes.JobSnooze(j.ID))
-	snooze.Name, snooze.Value = "seconds", strconv.Itoa(int(snoozeFor.Seconds()))
+	if j.HoldsDrive {
+		actions = append(actions, skip)
+	}
 	return append(actions, snooze)
 }
 
@@ -300,7 +306,7 @@ func newErase(r app.TapeRequest) *EraseVM {
 	form := insertID + "-erase-" + strconv.FormatInt(w.Problem, 10)
 	vm := &EraseVM{
 		FormID: form, InputID: form + "-word", URL: routes.ProblemResolve(w.Problem), Target: "#" + requestID(r.Job.ID),
-		Name: q.Name, Files: copy.EraseUnreadable,
+		Name: q.Name, Files: copy.EraseUnreadable, Label: copy.EraseLabel(q.Name, q.Cartridge), Button: copy.EraseButton(q.Name),
 		Heading: copy.InsertDecision, Title: copy.WrongForeign, Text: copy.EraseForeignNote,
 	}
 	if f := q.Found; f != nil {
@@ -349,9 +355,7 @@ func newWrong(r app.TapeRequest, erase *EraseVM) *WrongVM {
 		// The step knows best what was wrong with it.
 		return &WrongVM{Title: title, Text: cmp.Or(currentDetail(j), copy.WrongEjected)}
 	}
-	vm := &WrongVM{Erase: erase, Eject: ui.Action{
-		Label: copy.DriveEject, Of: r.Drive.Serial, URL: routes.DriveEject(r.Drive.Serial), Target: "#" + requestID(j.ID),
-	}}
+	vm := &WrongVM{Erase: erase, Eject: ejectTape(*r.Drive, requestID(j.ID))}
 	wantsBlank := j.Wait.Reason != job.ReasonTape
 	generation, refusal := loaded.Cartridge.Generation, r.Drive.Refusal()
 	if generation == 0 && loaded.Cartridge.Variant == tape.Ordinary {
@@ -412,14 +416,14 @@ func newSide(r app.TapeRequest, now time.Time) SideVM {
 	if r.Drive == nil {
 		return vm
 	}
-	holder := int64(0)
+	var holder *job.Job
 	if r.Job.HoldsDrive {
-		holder = r.Job.ID
+		holder = &r.Job
 	}
 	vm.Drive = new(newDrive(*r.Drive, holder, now))
 	if b := r.Before; b != nil && b.FinishedAt != nil {
 		result := copy.InsertBeforeDone
-		if newDoneRow(*b, now).Result == copy.JobResultVerified {
+		if verified(*b) {
 			result = copy.InsertBeforeVerified
 		}
 		vm.Before = copy.InsertBefore(strconv.FormatInt(b.ID, 10), b.Title, format.DateTime(*b.FinishedAt, now), result)

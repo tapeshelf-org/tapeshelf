@@ -258,7 +258,8 @@ func setupSite(t *testing.T) (site string, a *app.App, sim *simulator.Simulator,
 	current, err := settings.Open(t.Context(), cfg, st)
 	must(err)
 	engine := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: app.Explain})
-	engine.Register(selftest.Name, selftest.New(registry, blanktape.New(st, library.New(st, bus, current), registry)))
+	tapes := library.New(st, bus, current)
+	engine.Register(selftest.Name, selftest.New(registry, blanktape.New(st, tapes, registry)))
 	must(engine.Start(t.Context()))
 	t.Cleanup(engine.Stop)
 	root := t.TempDir()
@@ -266,13 +267,14 @@ func setupSite(t *testing.T) (site string, a *app.App, sim *simulator.Simulator,
 	folders := storage.New(storage.Config{Root: root, Data: cfg.DataDir.Value, Staging: root + "-none", Log: log, Bus: bus})
 	a = app.New(log, st, registry, engine, app.Versions{})
 	a.UseSettings(current)
+	a.UseLibrary(tapes)
 	a.UseStorage(folders, current.Get)
 	a.UseSetup(setuptest.Done(t, st, bus))
 	ctx, stop := context.WithCancel(t.Context())
 	var running sync.WaitGroup
 	running.Go(func() { folders.Run(ctx) })
 	t.Cleanup(func() { stop(); running.Wait() })
-	return serve(t, behindGate(t, web.Routes(log, a, bus, nil))), a, sim, func() { running.Go(func() { registry.Run(ctx) }) }
+	return serve(t, behindGate(t, web.Routes(log, a, bus, sim))), a, sim, func() { running.Go(func() { registry.Run(ctx) }) }
 }
 
 // TestSetupDrive opens the page without a drive. Everything after that changes by itself
@@ -290,13 +292,17 @@ func TestSetupDrive(t *testing.T) {
 	p.press(kb.Enter)
 	p.waitUntil("the test asks for a tape", shows("#setup-drive-tests", "Insert a blank LTO-5 tape."))
 
-	for _, err := range []error{sim.AddTape(simulator.TapeVolume, 5, false), sim.Insert("tape-1")} {
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
+	// The wrong tape, in the panel of the simulated drive.
+	panel := open(t, site+routes.DevDrive())
+	panel.run(`document.querySelector("[name=kind]").value = "volume"`)
+	panel.click(`form[action="` + routes.DevDriveTapes() + `"] button`)
+	panel.waitUntil("the tape is there", shows("tbody", "tape-1"))
+	panel.click(`form[action="` + routes.DevDriveInsert() + `"] button`)
 	p.waitUntil("the test asks about the tape", shows("#setup-drive-tests", "is not blank. It is not in the catalog. Type ERASE to erase it")+
 		` && document.querySelector("#setup-drive-tests a[href$='/insert-tape']")`)
+	link := value[string](p, `document.querySelector("#setup-drive-tests a[href$='/insert-tape']").getAttribute("href")`)
+	insert := open(t, site+link)
+	insert.waitUntil("the page about the tape says what is wrong, and names the tape", shows(".insert-wrong", "not in your catalog")+" && "+shows(".insert-erase", "To erase the tape “BACKUP”")+" && "+shows(".insert-erase button", "Erase “BACKUP” and use it"))
 	if tapes := sim.State().Tapes; len(tapes) != 1 || tapes[0].Content != tape.ContentVolume {
 		t.Errorf("the tape is %+v", tapes)
 	}

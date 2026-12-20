@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
@@ -48,6 +49,31 @@ func (a *App) JobLog(ctx context.Context, id int64) (lines []job.LogLine, _ erro
 	return lines, nil
 }
 
+// JobTimes says about the jobs in the queue what Overview says, too.
+func (a *App) JobTimes(_ context.Context, jobs []job.Job) (map[int64]app.JobTime, error) {
+	times := map[int64]app.JobTime{}
+	for _, j := range jobs {
+		if j.Progress == nil {
+			continue
+		}
+		total := j.Progress.Total.Bytes
+		switch {
+		case j.State == job.Running:
+			times[j.ID] = app.JobTime{Write: j.Progress.Remaining, Verify: reading(total)}
+		case j.Kind == "copy":
+			times[j.ID] = app.JobTime{Read: reading(total), Write: reading(total), Verify: reading(total)}
+		default:
+			times[j.ID] = app.JobTime{Write: a.home.writing(total), Verify: reading(total)}
+		}
+	}
+	return times, nil
+}
+
+// JobSetbacks returns what has held up jobs of the history.
+func (a *App) JobSetbacks(context.Context, []job.Job) (map[int64][]app.Setback, error) {
+	return a.home.setbacks, nil
+}
+
 // JobsUnderWay returns how many jobs have begun and not ended.
 func (a *App) JobsUnderWay(context.Context) (int64, error) {
 	n := int64(0)
@@ -81,12 +107,14 @@ func (a *App) PauseJob(context.Context, int64) (*job.Job, error)  { return nil, 
 func (a *App) ResumeJob(context.Context, int64) (*job.Job, error) { return nil, Refused() }
 func (a *App) CancelJob(context.Context, int64) (*job.Job, error) { return nil, Refused() }
 func (a *App) RunJobNow(context.Context, int64) (*job.Job, error) { return nil, Refused() }
-func (a *App) SkipJob(context.Context, int64) (*job.Job, error)   { return nil, Refused() }
 func (a *App) RemoveJob(context.Context, int64) error             { return Refused() }
-func (a *App) EjectDrive(context.Context, string) error           { return Refused() }
+func (a *App) EjectDrive(context.Context, string, string) error   { return Refused() }
 func (a *App) MoveJob(context.Context, int64, job.Direction) (*job.Job, error) {
 	return nil, Refused()
 }
-func (a *App) SnoozeJob(context.Context, int64, time.Duration) (*job.Job, error) {
+func (a *App) SkipJob(context.Context, int64, *time.Time) (*job.Job, error) {
+	return nil, Refused()
+}
+func (a *App) SnoozeJob(context.Context, int64, time.Duration, *time.Time) (*job.Job, error) {
 	return nil, Refused()
 }

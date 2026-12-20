@@ -37,7 +37,7 @@ func TestDrives(t *testing.T) {
 			t.Errorf("the list has %+v, but the drive is %+v", list[0], d)
 		}
 		if d.ID != simulator.Serial || d.Generation != "lto5" || d.Role != "all" || d.Version != 1 || d.State != "needs_cleaning" || d.Job != nil || *d.Loads != 1 ||
-			len(d.TapeAlerts) != 1 || d.TapeAlerts[0] != "Clean Now" || d.Loaded == nil || *d.Loaded != (LoadedTape{Blank: true}) {
+			len(d.TapeAlerts) != 1 || d.TapeAlerts[0] != "Clean Now" || d.Loaded == nil || d.Loaded.Stay == "" || *d.Loaded != (LoadedTape{Blank: true, Stay: d.Loaded.Stay}) {
 			t.Errorf("the drive is %+v with %+v", d, d.Loaded)
 		}
 
@@ -53,7 +53,17 @@ func TestDrives(t *testing.T) {
 		}
 		w.job("POST", jobURL(id, "/cancel"), "")
 
+		// Somebody has inserted another tape since the script has looked.
+		seen := d.Loaded.Stay
 		w.want(204, "", "POST", driveURL+"/eject", "")
+		w.must(w.sim.TakeOut())
+		w.insertBlank()
+		time.Sleep(3 * time.Second)
+		w.wantError(409, "conflict", "POST", driveURL+"/eject", `{"stay":"`+seen+`"}`)
+		if d = w.drive(); d.Loaded == nil || d.Loaded.Stay == seen {
+			t.Fatalf("after eject for another tape, the drive has %+v", d.Loaded)
+		}
+		w.want(204, "", "POST", driveURL+"/eject", `{"stay":"`+d.Loaded.Stay+`"}`)
 		if d = w.drive(); d.Loaded != nil {
 			t.Errorf("after eject, the drive has %+v", d.Loaded)
 		}

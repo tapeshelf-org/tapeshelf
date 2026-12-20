@@ -581,6 +581,49 @@ func (q *Queries) ListJobsWithItems(ctx context.Context, ids []int64) ([]ListJob
 	return items, nil
 }
 
+const listStepRates = `-- name: ListStepRates :many
+SELECT j.kind, s.name, s.rate FROM jobs j CROSS JOIN job_steps s ON s.job = j.id
+WHERE j.finished_at IS NOT NULL AND j.drive = ?1 AND s.state = 'done' AND s.rate > 0
+    AND s.finished_at - s.started_at >= CAST(?2 AS INTEGER)
+ORDER BY j.finished_at DESC, j.id DESC, s.n DESC LIMIT ?3
+`
+
+type ListStepRatesParams struct {
+	Drive      string
+	MinSeconds int64
+	Limit      int64
+}
+
+type ListStepRatesRow struct {
+	Kind string
+	Name string
+	Rate int64
+}
+
+// How fast a drive was in the steps of its last jobs, the newest job first.
+func (q *Queries) ListStepRates(ctx context.Context, arg ListStepRatesParams) ([]ListStepRatesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listStepRates, arg.Drive, arg.MinSeconds, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListStepRatesRow
+	for rows.Next() {
+		var i ListStepRatesRow
+		if err := rows.Scan(&i.Kind, &i.Name, &i.Rate); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listUnfinishedJobs = `-- name: ListUnfinishedJobs :many
 SELECT id, kind, title, collection, tapes, params, checkpoint, added_by, automatic, state, wait, rank, access, only_drive, drive, holds_drive, interrupted, cancelling, cleanup, problem, done_bytes, done_files, total_bytes, total_files, created_at, scheduled_at, started_at, finished_at, items_fixed, tape_index, tape_count FROM jobs WHERE finished_at IS NULL ORDER BY rank
 `

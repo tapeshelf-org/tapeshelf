@@ -210,7 +210,9 @@ func (a *App) Overview(ctx context.Context) (Overview, error) {
 		return Overview{}, err
 	}
 	q := tapeQueue{volumes: all, drives: connected, trips: trips}
-	_, q.speed = tapes.New.Native()
+	if q.speeds, err = a.speeds(ctx, a.drives.List()); err != nil {
+		return Overview{}, err
+	}
 	q.calibration = calibrating(tapes.New, 1)
 	o.TapeChanges = q.changes(page.Items)
 	return o, nil
@@ -286,20 +288,20 @@ type tapeQueue struct {
 	volumes []collection.Collection
 	drives  []drives.Drive
 	trips   []library.Trip
-	speed   int64 // of a drive that writes, in bytes per second, or 0
+	speeds  speeds
 	// calibration is how long it measures a new tape before it writes to it, or 0.
 	calibration time.Duration
 }
 
 // changes returns the changes for the unfinished jobs, which are in the order of List.
 //
-// The times are those of one drive that works at its best and gets each tape at once, so
-// they are about the earliest ones. With several drives, nobody knows which one takes a job, and
+// The times are those of one drive that is as fast as it was lately, or else at its best, and
+// that gets each tape at once, so they are about the earliest ones. With several drives, nobody knows which one takes a job, and
 // with a job that does not go on by itself, nobody knows when the next one begins. Then
 // there are no times.
 func (q tapeQueue) changes(jobs []job.Job) (all []TapeChange) {
 	var in time.Duration
-	known := q.speed > 0 && len(q.drives) == 1
+	known := q.speeds.best > 0 && len(q.drives) == 1
 	begun := false // a job that has begun comes first
 	for _, j := range jobs {
 		c := TapeChange{Job: j.ID}
@@ -309,8 +311,8 @@ func (q tapeQueue) changes(jobs []job.Job) (all []TapeChange) {
 		case waitsForTape(j) || asksToErase(j):
 			c.Due, begun = true, true
 		case j.State == job.Running:
-			left := q.left(j)
-			known = known && left > 0
+			left := q.speeds.left(j).Sum()
+			known = known && left > 0 && (j.TapeCount < 2 || j.TapeIndex == j.TapeCount) // nobody knows about the next tapes
 			in += left
 			begun = true
 			continue
@@ -321,14 +323,14 @@ func (q tapeQueue) changes(jobs []job.Job) (all []TapeChange) {
 		q.describe(&c, j)
 		if !c.Due && (c.Tape == "" || !begun && q.loaded(c.Tape)) {
 			// It needs a tape only for itself, or begins at once with the one that is there.
-			in += q.all(j)
+			in += q.speeds.left(j).Sum()
 			begun = true
 			continue
 		}
 		if known {
 			c.In = in
 		}
-		in += q.all(j)
+		in += q.speeds.left(j).Sum()
 		if c.Blank {
 			in += q.calibration
 		}
@@ -374,36 +376,4 @@ func (q tapeQueue) describe(c *TapeChange, j job.Job) {
 // loaded reports whether a tape is in a drive.
 func (q tapeQueue) loaded(number string) bool {
 	return slices.ContainsFunc(q.drives, func(d drives.Drive) bool { return d.Loaded != nil && d.Loaded.Tape == number })
-}
-
-// all is how long a job needs the drive that has not begun: to write everything and to read it
-// back, or only to read it.
-func (q tapeQueue) all(j job.Job) time.Duration {
-	if j.Progress == nil {
-		return 0
-	}
-	once := atSpeed(j.Progress.Total.Bytes, q.speed)
-	if len(j.Steps) > 0 && !slices.ContainsFunc(j.Steps, func(s job.Step) bool { return s.Name == job.StepWrite }) {
-		return once
-	}
-	if j.Kind == copying.Name {
-		return 3 * once // it reads the original first
-	}
-	return 2 * once
-}
-
-// left is how long a job that runs still needs the drive, or 0 if nobody can say.
-func (q tapeQueue) left(j job.Job) time.Duration {
-	p := j.Progress
-	if p == nil {
-		return 0
-	}
-	left := p.Remaining
-	if left == 0 {
-		left = atSpeed(p.Total.Bytes-p.Done.Bytes, q.speed)
-	}
-	if slices.ContainsFunc(j.Steps, func(s job.Step) bool { return s.Name == job.StepVerify && s.State == job.StepPending }) {
-		left += atSpeed(p.Total.Bytes, q.speed)
-	}
-	return left
 }

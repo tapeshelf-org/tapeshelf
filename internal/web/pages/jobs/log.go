@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
@@ -31,11 +32,16 @@ func (h *Handler) Log(w http.ResponseWriter, r *http.Request) {
 		live.Fail(w, layout.Jobs, err)
 		return
 	}
-	h.render.OK(w, r, Log(newLog(live.Shell(j.Title, layout.Jobs), *j, lines, h.now())))
+	late, err := h.app.JobSetbacks(r.Context(), []job.Job{*j})
+	if err != nil {
+		live.Fail(w, layout.Jobs, err)
+		return
+	}
+	h.render.OK(w, r, Log(newLog(live.Shell(j.Title, layout.Jobs), *j, late[j.ID], lines, h.now())))
 }
 
-func newLog(shell layout.ShellVM, j job.Job, lines []job.LogLine, now time.Time) LogVM {
-	vm := LogVM{Shell: shell, Job: newDoneRow(j, now)}
+func newLog(shell layout.ShellVM, j job.Job, late []app.Setback, lines []job.LogLine, now time.Time) LogVM {
+	vm := LogVM{Shell: shell, Job: newDoneRow(j, late, now)}
 	for _, line := range lines {
 		// The names of files from the disk can be in it.
 		vm.Lines = append(vm.Lines, LogLineVM{At: format.DateTime(line.At, now), Text: format.Path(line.Text)})

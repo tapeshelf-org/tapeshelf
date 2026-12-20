@@ -144,10 +144,10 @@ func TestJobs(t *testing.T) {
 		want("resume", j, err, job.Queued, job.Running)
 		j, err = a.CancelJob(ctx, running)
 		want("cancel", j, err, j.State, job.Cancelled) // the step may have ended already
-		if j, err = a.SnoozeJob(ctx, first, time.Hour); err != nil || j.Wait.SnoozedUntil == nil {
+		if j, err = a.SnoozeJob(ctx, first, time.Hour, nil); err != nil || j.Wait.SnoozedUntil == nil {
 			t.Errorf("snooze: %v, %v", j, err)
 		}
-		j, err = a.SkipJob(ctx, first)
+		j, err = a.SkipJob(ctx, first, nil)
 		want("skip", j, err, job.Waiting, job.Waiting)
 		if j, err = a.Job(ctx, second); err != nil || j.State != job.Running {
 			t.Errorf("after skip, the next job is %v, %v", j, err)

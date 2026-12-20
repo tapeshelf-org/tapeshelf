@@ -125,6 +125,17 @@ const (
 	WrongRefusedNote   = "Nothing was written."
 )
 
+// EraseLabel names what is erased: the name of the tape, and the number that the cartridge has
+// from the factory.
+func EraseLabel(name, cartridge string) string {
+	if cartridge != "" && cartridge != name {
+		name += "” with the cartridge number “" + cartridge
+	}
+	return "To erase the tape “" + name + "”, type ERASE"
+}
+
+func EraseButton(name string) string { return "Erase “" + name + "” and use it" }
+
 func WrongPutBack(tape string) string { return "It goes back into the case marked " + tape + "." }
 
 // The question about a tape that is not blank.
@@ -132,10 +143,8 @@ const (
 	EraseFoundName   = "Name of the tape"
 	EraseFoundFiles  = "What LTFS finds on it"
 	EraseFoundTop    = "Folders"
-	EraseLabel       = "To erase this tape, type ERASE"
 	EraseHint        = "Everything on the tape is gone then, and nobody can bring it back. If you are not sure, eject it and look at it first."
 	EraseWord        = "ERASE"
-	EraseButton      = "Erase this tape and use it"
 	EraseUnreadable  = "nothing that LTFS can read"
 	EraseStaysAsItIs = "The tape stays as it is until you decide."
 

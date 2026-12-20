@@ -52,7 +52,8 @@ type household struct {
 	// contents is what each tape has. A copy has the same as its original and is not
 	// here.
 	contents map[string]contents
-	blank    int // tapes on the shelf, as the user has counted them
+	setbacks map[int64][]app.Setback // what has held up jobs, by their numbers
+	blank    int                     // tapes on the shelf, as the user has counted them
 	scan     scan.Status
 	backupAt *time.Time     // the last backup of the catalog, or nil
 	tested   notify.Channel // through which a test message got during the setup
@@ -184,6 +185,7 @@ func (h *household) finish() *household {
 			t.State = library.StateOpen
 		}
 	}
+	h.sizeJobs()
 	for i := range h.places {
 		for _, t := range h.tapes {
 			if t.Place == h.places[i].ID {
@@ -218,6 +220,32 @@ func (h *household) finish() *household {
 		}
 	}
 	return h
+}
+
+// sizeJobs says how much the jobs in the queue move.
+func (h *household) sizeJobs() {
+	waiting := map[string]int64{} // what no job has taken yet, by collection
+	for _, c := range h.collections {
+		waiting[c.ID] = c.waiting.bytes
+	}
+	for _, j := range h.jobs {
+		if j.State == job.Running {
+			waiting[j.Collection] -= j.Progress.Total.Bytes
+		}
+	}
+	for _, p := range h.promised {
+		i := slices.IndexFunc(h.jobs, func(j job.Job) bool { return j.ID == p.job })
+		if i < 0 {
+			continue
+		}
+		bytes := min(waiting[p.collection], lto5)
+		if p.copy > 1 {
+			bytes = h.tape(h.copyOf(p.collection, p.volume, 1).Tape).Usage.Used()
+		} else {
+			waiting[p.collection] -= bytes
+		}
+		h.jobs[i].Progress = &job.Progress{Total: job.Amount{Bytes: bytes}}
+	}
 }
 
 // queue adds a job that writes a new tape.

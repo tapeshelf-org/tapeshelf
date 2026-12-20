@@ -1921,6 +1921,13 @@ paths:
       summary: Leaves a job waiting and lets the next one run.
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                since: { $ref: "#/components/schemas/Since" }
       responses:
         "202":
           description: The job, as it is now.
@@ -1947,6 +1954,7 @@ paths:
               required: [seconds]
               properties:
                 seconds: { type: integer, minimum: 1, maximum: 604800 }
+                since: { $ref: "#/components/schemas/Since" }
       responses:
         "202":
           description: The job, as it is now.
@@ -2041,6 +2049,18 @@ paths:
         calibrates a new tape, because that would begin again with the next one.
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                stay:
+                  type: string
+                  description: |
+                    `loaded.stay` of the drive, as you have seen it. If another tape is in
+                    the drive by now, nothing is ejected, and the answer is `conflict`.
+                    Without it, whatever is in the drive is ejected.
       responses:
         "204":
           description: There is no tape in the drive any more.
@@ -4384,14 +4404,21 @@ components:
       enum: [scheduled, queued, waiting, running, pausing, paused, stopped, done, cancelled, failed]
     JobWait:
       type: object
-      required: [reason, tape, generation, wrong_tape, wrong_tape_number, snoozed_until]
+      required: [reason, tape, generation, wrong_tape, wrong_tape_number, since, snoozed_until]
       properties:
         reason: { type: string, enum: [tape, blank_tape, drive, source, cleaning, decision] }
         tape: { type: string, description: "The number of the tape to insert, or empty." }
         generation: { type: string, description: "The generation of the tape to insert, or empty.", examples: [lto5] }
         wrong_tape: { type: string, description: "The name of the tape that was inserted instead, or empty." }
         wrong_tape_number: { type: string, description: "Its number, if it is a tape of the catalog.", examples: [T004] }
+        since: { type: string, format: date-time, description: "When it began to wait for this. Each new wait has another one." }
         snoozed_until: { type: [string, "null"], format: date-time }
+    Since:
+      type: string
+      format: date-time
+      description: |
+        `wait.since` of the job, as you have seen it. If the job waits for something else by
+        now, or goes on, nothing changes, and the answer is `conflict`.
     Problem:
       type: object
       required: [id, kind, job, tape, drive, message, actions, action, opened_at, resolved_at, erase, check]
@@ -4842,7 +4869,7 @@ components:
         failed: { type: integer, description: How often a file could not be read or came back wrong. }
     LoadedTape:
       type: object
-      required: [tape, blank, write_protected, ltfs, foreign, refusal]
+      required: [tape, blank, write_protected, ltfs, foreign, refusal, stay]
       properties:
         tape: { type: string, description: "The number of the tape, or empty if it is not in the catalog." }
         blank: { type: boolean }
@@ -4853,3 +4880,4 @@ components:
           type: string
           description: Why tapeshelf never writes to this kind of tape in this drive, for the user, or empty.
           examples: ["This is an LTO-5 tape. The LTO-7 drive can read it, but not write to it."]
+        stay: { type: string, description: "Names the time that this tape has been in the drive. It is another one as soon as it may be another tape, and empty while nobody knows. See `POST /drives/{id}/eject`." }

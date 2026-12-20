@@ -68,7 +68,7 @@ func TestTapeChanges(t *testing.T) {
 		{"its tape is in the drive", loaded, []job.Job{job1(4, job.Queued, 1, "T001"), job1(5, job.Queued, 1, "T002")}, "5: in 2h0m0s blank T002 A Vol. 2 copy 1"},
 	} {
 		var got []string
-		for _, c := range (tapeQueue{volumes: volumes, drives: tt.drives, trips: trips, speed: 100}).changes(tt.jobs) {
+		for _, c := range (tapeQueue{volumes: volumes, drives: tt.drives, trips: trips, speeds: speeds{best: 100}}).changes(tt.jobs) {
 			text := fmt.Sprintf("%d:", c.Job)
 			if c.Due {
 				text += " now"
@@ -100,7 +100,7 @@ func TestTapeChangesWithCalibration(t *testing.T) {
 		return job.Job{ID: id, State: job.Queued, Tapes: []string{"T002"}, Progress: &job.Progress{Total: job.Amount{Bytes: 3600 * 100}}}
 	}
 	volumes := []collection.Collection{{Volumes: []library.Volume{{Number: 2, Copies: []library.Copy{{Number: 1, Tape: "T002", State: library.CopyQueued}}}}}}
-	all := tapeQueue{volumes: volumes, drives: []drives.Drive{{}}, speed: 100, calibration: calibrating(9, 1)}.changes([]job.Job{queued(1), queued(2)})
+	all := tapeQueue{volumes: volumes, drives: []drives.Drive{{}}, speeds: speeds{best: 100}, calibration: calibrating(9, 1)}.changes([]job.Job{queued(1), queued(2)})
 	if len(all) != 2 || !all[0].Blank || all[1].In != 2*time.Hour+40*time.Minute {
 		t.Errorf("%+v", all)
 	}

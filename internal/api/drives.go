@@ -60,6 +60,8 @@ type LoadedTape struct {
 	Foreign        bool   `json:"foreign"`
 	// Refusal says why tapeshelf never writes to this kind of tape in this drive.
 	Refusal string `json:"refusal"`
+	// Stay is another one as soon as it may be another tape.
+	Stay string `json:"stay"`
 }
 
 func toDrive(d drives.Drive, h app.DriveHistory) Drive {
@@ -79,7 +81,7 @@ func toDrive(d drives.Drive, h app.DriveHistory) Drive {
 		result.Reads = &DriveReads{CountedSince: r.Since.UTC(), Uses: r.Uses, Corrected: r.Corrected, Failed: r.Failed}
 	}
 	if l := d.Loaded; l != nil {
-		result.Loaded = &LoadedTape{Tape: l.Tape, Blank: l.Blank, WriteProtected: l.WriteProtected, LTFS: l.LTFS, Foreign: l.Foreign, Refusal: d.Refusal()}
+		result.Loaded = &LoadedTape{Tape: l.Tape, Blank: l.Blank, WriteProtected: l.WriteProtected, LTFS: l.LTFS, Foreign: l.Foreign, Refusal: d.Refusal(), Stay: l.Stay}
 	}
 	if d.Job != 0 {
 		result.Job = &d.Job
@@ -142,7 +144,13 @@ func (a *API) getDrive(r *http.Request) (*response, error) {
 }
 
 func (a *API) ejectDrive(r *http.Request) (*response, error) {
-	if err := a.app.EjectDrive(r.Context(), r.PathValue("id")); err != nil {
+	var body struct {
+		Stay string `json:"stay"`
+	}
+	if err := readBody(r, &body); err != nil {
+		return nil, err
+	}
+	if err := a.app.EjectDrive(r.Context(), r.PathValue("id"), body.Stay); err != nil {
 		return nil, err
 	}
 	return done()

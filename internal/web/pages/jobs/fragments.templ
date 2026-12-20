@@ -79,7 +79,12 @@ templ Queue(vm QueueVM) {
 						<li id={ row.ID }>
 							<div class="grow">
 								<b>{ row.Title }</b>
-								<div class="caption">{ row.Caption }</div>
+								<div class="caption">
+									{ row.Caption }
+									if row.Details.Label != "" {
+										· <a href={ row.Details.Href }>{ row.Details.Label }</a>
+									}
+								</div>
 							</div>
 							if row.Pill != "" {
 								@ui.Pill(row.Pill, row.Tone)
@@ -157,6 +162,9 @@ templ driveState(d DriveVM) {
 		}
 		if d.Job != "" {
 			· { d.Job }
+		}
+		if d.Room != "" {
+			· { d.Room }
 		}
 	</p>
 	if d.Note != "" {

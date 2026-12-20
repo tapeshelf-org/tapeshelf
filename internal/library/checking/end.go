@@ -90,7 +90,7 @@ func (w *work) failed(ctx context.Context) error {
 	if opened != 0 {
 		w.Bus.Publish(events.ProblemOpened{Problem: opened})
 	}
-	return w.log("%s", w.c.Result)
+	return nil // the warning of the step says it in the log
 }
 
 // facts counts where else the files are that cannot be read. They come from the same list that

@@ -103,3 +103,10 @@ WHERE l.item IN (sqlc.slice(ids)) AND j.finished_at IS NULL;
 -- name: ListItemsInWriting :many
 SELECT i.id, i.dir_id, i.unsaved_bytes FROM jobs j CROSS JOIN job_items l ON l.job = j.id CROSS JOIN items i ON i.id = l.item
 WHERE j.finished_at IS NULL AND j.items_fixed = 1 AND i.collection_id = ? AND i.state = 0;
+
+-- How fast a drive was in the steps of its last jobs, the newest job first.
+-- name: ListStepRates :many
+SELECT j.kind, s.name, s.rate FROM jobs j CROSS JOIN job_steps s ON s.job = j.id
+WHERE j.finished_at IS NOT NULL AND j.drive = sqlc.arg(drive) AND s.state = 'done' AND s.rate > 0
+    AND s.finished_at - s.started_at >= CAST(sqlc.arg(min_seconds) AS INTEGER)
+ORDER BY j.finished_at DESC, j.id DESC, s.n DESC LIMIT sqlc.arg(limit);

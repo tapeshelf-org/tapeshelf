@@ -105,10 +105,14 @@ func (a *App) RunJobNow(ctx context.Context, id int64) (*job.Job, error) {
 	return a.jobs.RunNow(ctx, id)
 }
 
-// SkipJob leaves a job waiting and lets the next one run.
-func (a *App) SkipJob(ctx context.Context, id int64) (*job.Job, error) { return a.jobs.Skip(ctx, id) }
+// SkipJob leaves a job waiting and lets the next one run. seen is Job.Wait.Since as the caller
+// has seen it, or nil: if the job waits for something else by now, nothing changes, and the
+// error is a fault.Conflict.
+func (a *App) SkipJob(ctx context.Context, id int64, seen *time.Time) (*job.Job, error) {
+	return a.jobs.SkipSeen(ctx, id, seen)
+}
 
-// SnoozeJob delays the reminder for what a job waits for.
-func (a *App) SnoozeJob(ctx context.Context, id int64, delay time.Duration) (*job.Job, error) {
-	return a.jobs.Snooze(ctx, id, delay)
+// SnoozeJob delays the reminder for what a job waits for. seen is as for SkipJob.
+func (a *App) SnoozeJob(ctx context.Context, id int64, delay time.Duration, seen *time.Time) (*job.Job, error) {
+	return a.jobs.SnoozeSeen(ctx, id, delay, seen)
 }

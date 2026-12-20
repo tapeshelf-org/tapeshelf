@@ -12,7 +12,7 @@
     <script src="/static/VERSION/app.js" defer></script>
     <script src="/static/VERSION/htmax.min.js" defer></script>
   </head>&#32;
-  <body class="shell" hx-sse:connect="/events?show=jobs-running-card,jobs-queue,jobs-not-queued,jobs-done,jobs-drives,jobs-problem-note,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+  <body class="shell" hx-sse:connect="/events?show=jobs-running-card,jobs-queue,jobs-not-queued,jobs-done,jobs-drives,jobs-problem-note,jobs-blank-tapes,jobs-notifications,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
     <nav class="sidebar" aria-label="Main">
       <div class="brand">
         <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -62,7 +62,7 @@
                 </div>&#32;
                 <div class="job-progress">
                   <b>62%</b>&#32;
-                  <span class="soft">60 of 96 GB · 108 MB/s from the NAS · about 6 min left</span>
+                  <span class="soft">60 of 96 GB · 108 MB/s from the NAS · about 6 min left, then read-back</span>
                   <progress class="bar" max="100" value="62" aria-label="Progress of PS5: 2 new items → Vol. 3"></progress>
                 </div>&#32;
                 <ol class="steps">
@@ -76,9 +76,9 @@
                   <li class="step step--current" aria-current="step">
                     <span class="step-marker"></span>
                     <div class="step-text">
-                      <b>Write to T008</b>
+                      <b>Write to T008 · PS5 Vol. 3</b>
                       Item 1 of 2 done, writing the second&#32;
-                      <progress class="bar" max="100" value="62" aria-label="Write to T008"></progress>
+                      <progress class="bar" max="100" value="62" aria-label="Write to T008 · PS5 Vol. 3"></progress>
                     </div>
                   </li>
                   <li class="step step--todo">
@@ -91,13 +91,13 @@
                   <li class="step step--todo">
                     <span class="step-marker"></span>
                     <div class="step-text">
-                      <b>Finish</b>
+                      <b>Update catalog and /_tapeshelf/</b>
                       Manifest and catalog copy on the tape, catalog backup on the NAS&#32;
                     </div>
                   </li>
                 </ol>
                 <div class="row">
-                  <span class="grow caption">Started Dec 18, 21:13.</span>&#32;
+                  <span class="grow caption">Started Dec 18, 21:13. No tape change needed. Done in about 15 min with read-back.</span>&#32;
                   <button type="button" id="jobs-running-card:post:/jobs/57/pause" class="btn" hx-action="/jobs/57/pause" hx-method="post" hx-target="#jobs-running-card" hx-swap="outerMorph" hx-sync="drop" aria-label="Pause after this file, PS5: 2 new items → Vol. 3">Pause after this file</button>
                   <button type="button" id="jobs-running-card:post:/jobs/57/cancel" class="btn" hx-action="/jobs/57/cancel" hx-method="post" hx-target="#jobs-running-card" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Cancel “PS5: 2 new items → Vol. 3”? A cancelled job cannot go on later." aria-label="Cancel job, PS5: 2 new items → Vol. 3">Cancel job</button>
                 </div>
@@ -119,9 +119,9 @@
                 <li id="jobs-queue-58">
                   <div class="grow">
                     <b>1 · Family archive · Vol. 1 → new tape T010</b>
-                    <div class="caption">added by mikolaj</div>
+                    <div class="caption">474 GB · added by mikolaj · in about 15 min, insert a blank tape, which becomes T010 · about 1 h 15 min plus read-back&#32;</div>
                   </div>
-                  <span class="pill pill--warn">next · T010</span>
+                  <span class="pill pill--warn">next · blank tape</span>
                   <div class="row row--tight">
                     <button type="button" id="jobs-queue:post:/jobs/58/move:up" class="btn btn--glyph" hx-action="/jobs/58/move" hx-method="post" hx-target="#jobs-queue" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;to&#34;:&#34;up&#34;}" aria-label="Move up, Family archive · Vol. 1 → new tape T010" aria-disabled="true">↑</button>
                     <button type="button" id="jobs-queue:post:/jobs/58/move:down" class="btn btn--glyph" hx-action="/jobs/58/move" hx-method="post" hx-target="#jobs-queue" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;to&#34;:&#34;down&#34;}" aria-label="Move down, Family archive · Vol. 1 → new tape T010">↓</button>
@@ -131,9 +131,9 @@
                 <li id="jobs-queue-59">
                   <div class="grow">
                     <b>2 · Retro Games · Vol. 2 → new tape T011</b>
-                    <div class="caption">added by itself</div>
+                    <div class="caption">630 GB · added by itself · in about 2 h, insert a blank tape, which becomes T011 · about 1 h 30 min plus read-back&#32;</div>
                   </div>
-                  <span class="pill pill--warn">T011</span>
+                  <span class="pill pill--warn">blank tape</span>
                   <div class="row row--tight">
                     <button type="button" id="jobs-queue:post:/jobs/59/move:up" class="btn btn--glyph" hx-action="/jobs/59/move" hx-method="post" hx-target="#jobs-queue" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;to&#34;:&#34;up&#34;}" aria-label="Move up, Retro Games · Vol. 2 → new tape T011">↑</button>
                     <button type="button" id="jobs-queue:post:/jobs/59/move:down" class="btn btn--glyph" hx-action="/jobs/59/move" hx-method="post" hx-target="#jobs-queue" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;to&#34;:&#34;down&#34;}" aria-label="Move down, Retro Games · Vol. 2 → new tape T011">↓</button>
@@ -143,9 +143,12 @@
                 <li id="jobs-queue-60">
                   <div class="grow">
                     <b>3 · Copy 2 of PS5 Vol. 2 → new tape T106</b>
-                    <div class="caption">added by itself</div>
+                    <div class="caption">
+                      1.49 TB · added by itself · in about 5 h, insert T006, then a blank tape, which becomes T106 · about 9 h ·&#32;
+                      <a href="/tapes?tape=T006">Details</a>
+                    </div>
                   </div>
-                  <span class="pill pill--warn">T006 + T106</span>
+                  <span class="pill pill--warn">T006 + blank tape</span>
                   <div class="row row--tight">
                     <button type="button" id="jobs-queue:post:/jobs/60/move:up" class="btn btn--glyph" hx-action="/jobs/60/move" hx-method="post" hx-target="#jobs-queue" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;to&#34;:&#34;up&#34;}" aria-label="Move up, Copy 2 of PS5 Vol. 2 → new tape T106">↑</button>
                     <button type="button" id="jobs-queue:post:/jobs/60/move:down" class="btn btn--glyph" hx-action="/jobs/60/move" hx-method="post" hx-target="#jobs-queue" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;to&#34;:&#34;down&#34;}" aria-label="Move down, Copy 2 of PS5 Vol. 2 → new tape T106" aria-disabled="true">↓</button>
@@ -155,7 +158,7 @@
                 <li id="jobs-queue-61">
                   <div class="grow">
                     <b>4 · Projects &amp; docs · snapshot</b>
-                    <div class="caption">Dec 30, 02:00 · added by itself</div>
+                    <div class="caption">Dec 30, 02:00 · added by itself · it will ask for T009&#32;</div>
                   </div>
                   <span class="pill">scheduled</span>
                   <div class="row row--tight"></div>
@@ -201,6 +204,7 @@
                     <div class="caption">PS4 keeps 2 copies · waits until you have a blank tape that isn&#39;t planned&#32;</div>
                   </div>
                   <span class="pill pill--bad">needs a blank tape</span>
+                  <a class="btn" href="#jobs-blank-tapes">Blank tapes: 3</a>
                   <button type="button" id="jobs-not-queued:post:/tapes/T004/copy:2" class="btn" hx-action="/tapes/T004/copy" hx-method="post" hx-target="#jobs-not-queued" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;copy&#34;:&#34;2&#34;}" aria-label="Add to queue, Copy 2 of PS4 Vol. 2 → T104">Add to queue</button>
                 </li>
                 <li id="jobs-not-queued-check-T001">
@@ -271,9 +275,9 @@
                       <th scope="row">
                         <a href="/jobs/53/log">PS5 · Vol. 3</a>
                       </th>
-                      <td class="soft">40% on Nov 24, until /storage/games was not reachable, and the rest on Nov 25</td>
+                      <td class="soft">Held up on Nov 24, 21:40: /storage/games could not be reached. That was over on Nov 25, 08:10. 2 items, 130 GB</td>
                       <td>
-                        <span class="pill pill--ok">✓ verified</span>
+                        <span class="pill pill--warn">↻ finished late</span>
                       </td>
                     </tr>
                     <tr>
@@ -283,7 +287,7 @@
                       </th>
                       <td class="soft">T002 read back, 172 items</td>
                       <td>
-                        <span class="pill">finished</span>
+                        <span class="pill pill--ok">✓ healthy</span>
                       </td>
                     </tr>
                   </tbody>
@@ -303,16 +307,47 @@
               </div>
               <div class="row">
                 <span class="grow">LTO-5 · Ultrium 3000</span>
-                <span class="pill pill--info">Busy</span>
+                <span class="pill pill--info">Writing</span>
               </div>
               <p>
                 PS5 Vol. 3&#32;
                 <code>T008</code>
-                &#32;· used by job #57
+                &#32;· used by job #57 · 350 GB free
               </p>
             </div>
           </section>
           <div id="jobs-drives-error" class="error action-error" role="alert"></div>
+          <section id="jobs-blank-tapes" aria-label="Blank tapes">
+            <div class="box box--raised">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>Blank tapes</h2>
+                </div>
+              </div>
+              <form id="jobs-blank-form" class="stack" data-instant hx-action="/inventory/blank-tapes" hx-method="put" hx-trigger="change" hx-target="#jobs-blank-tapes" hx-swap="outerMorph" hx-sync="queue last">
+                <input id="jobs-blank-count" class="blank-count" type="number" name="count" value="3" min="0" max="9999" required aria-label="How many blank tapes you have" aria-describedby="jobs-blank-notes">
+              </form>&#32;
+              <div id="jobs-blank-notes">
+                <p class="small">Planned for T010, T011 and T106.</p>
+                <p class="small text-warn">Buy 1 more for copy 2 of PS4 Vol. 2.</p>
+              </div>
+              <p class="caption">Type the number to correct it. tapeshelf takes off each one that it writes to.</p>
+            </div>
+          </section>
+          <div id="jobs-blank-tapes-error" class="error action-error" role="alert"></div>
+          <section id="jobs-notifications" aria-label="Notifications">
+            <div class="box box--raised">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>Notifications</h2>
+                </div>
+              </div>
+              <p class="small">Phone via ntfy: tape changes, problems, finished jobs.</p>
+              <p class="small">Email: problems, checks and copies that are due, weekly summary.</p>&#32;
+              <a class="small" href="/settings/notifications">Change in Settings</a>
+            </div>
+          </section>
+          <div id="jobs-notifications-error" class="error action-error" role="alert"></div>
         </aside>
       </div>
     </main>

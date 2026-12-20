@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -26,6 +27,7 @@ type NotQueuedRowVM struct {
 	Later              ui.Link // to the choice of the items; its label is "" without any
 	Pill               string
 	Tone               ui.Tone
+	Link               ui.Link // in place of the actions; its label is "" without any
 	Actions            []ui.Action
 }
 
@@ -34,7 +36,19 @@ func (h *Handler) notQueued(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return NotQueued(newNotQueued(all, h.now())), nil
+	vm := newNotQueued(all, h.now())
+	if slices.ContainsFunc(all.Copies, func(c app.CopyDue) bool { return c.Reason == collection.NotBlank }) {
+		o, err := h.app.Overview(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for i := range vm.Rows {
+			if vm.Rows[i].Link.Href != "" {
+				vm.Rows[i].Link.Label = copy.JobsBlankCount(countOfBlank(o.BlankTapes))
+			}
+		}
+	}
+	return NotQueued(vm), nil
 }
 
 func newNotQueued(all app.NotQueuedYet, now time.Time) NotQueuedVM {
@@ -75,6 +89,9 @@ func newCopyRow(c app.CopyDue) NotQueuedRowVM {
 	}
 	if c.At != "" {
 		row.Caption += " · " + copy.NotQueuedFor(c.At)
+	}
+	if c.Reason == collection.NotBlank {
+		row.Link = ui.Link{Href: "#" + blankID} // it gets its label with the number of tapes
 	}
 	if c.CanQueue() {
 		row.Actions = []ui.Action{{Label: copy.NotQueuedAdd, Of: row.Title, URL: routes.TapeCopy(c.From.ID), Name: "copy", Value: number, Target: "#" + notQueuedID}}

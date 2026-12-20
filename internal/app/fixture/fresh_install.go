@@ -47,8 +47,8 @@ func freshInstall() *household {
 			{Name: job.StepPlan, State: job.StepDone, Detail: fmt.Sprintf("A full copy of 2 folders, %d GB", all.bytes/gb)},
 			{Name: job.StepFormat, State: job.StepDone},
 			{Name: job.StepWrite, State: job.StepRunning},
-			{Name: job.StepVerify, State: job.StepPending, Detail: "Every new file is read again from the tape"},
-			{Name: job.StepFinalize, State: job.StepPending, Detail: "Manifest and catalog copy on the tape, catalog backup on the NAS"},
+			{Name: job.StepVerify, State: job.StepPending},
+			{Name: job.StepFinalize, State: job.StepPending},
 		},
 	}}
 	next := 2

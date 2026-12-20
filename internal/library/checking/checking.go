@@ -129,9 +129,8 @@ func read(raw json.RawMessage) (r Request, err error) {
 const changeTape = 2 * time.Minute
 
 // Takes returns about how long a check of a tape takes, from the moment when the tape is in
-// the drive.
-func Takes(t library.Tape) time.Duration {
-	_, speed := t.Generation.Native()
+// the drive. speed is that of the drive in bytes per second.
+func Takes(t library.Tape, speed int64) time.Duration {
 	if speed == 0 {
 		return changeTape
 	}
@@ -273,6 +272,9 @@ func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 	if done {
 		run.Detail(w.c.Result)
 		out = job.End()
+		if w.c.Unreadable > 0 || w.c.Description {
+			out = job.EndWithWarning(w.c.Result) // the job has done its work, and the tape is bad
+		}
 	}
 	return w.explain(ctx, out, err)
 }

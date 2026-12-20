@@ -42,6 +42,7 @@ type JobWait struct {
 	Generation   string     `json:"generation"`
 	WrongTape    string     `json:"wrong_tape"`
 	WrongNumber  string     `json:"wrong_tape_number"`
+	Since        time.Time  `json:"since"`
 	SnoozedUntil *time.Time `json:"snoozed_until"`
 }
 
@@ -80,7 +81,7 @@ func toJob(j job.Job) Job {
 		StartedAt: utc(j.StartedAt), FinishedAt: utc(j.FinishedAt), ScheduledAt: utc(j.ScheduledAt),
 	}
 	if w := j.Wait; w != nil {
-		result.Wait = &JobWait{Reason: w.Reason, Tape: w.Tape, Generation: generation(w.Generation), WrongTape: w.WrongTape, WrongNumber: w.WrongNumber, SnoozedUntil: utc(w.SnoozedUntil)}
+		result.Wait = &JobWait{Reason: w.Reason, Tape: w.Tape, Generation: generation(w.Generation), WrongTape: w.WrongTape, WrongNumber: w.WrongNumber, Since: w.Since.UTC(), SnoozedUntil: utc(w.SnoozedUntil)}
 	}
 	if p := j.Progress; p != nil {
 		result.Progress = &Progress{DoneBytes: p.Done.Bytes, TotalBytes: p.Total.Bytes, Rate: p.Rate, FilesDone: p.Done.Files, FilesTotal: p.Total.Files}
@@ -229,7 +230,13 @@ func (a *API) skipJob(r *http.Request) (*response, error) {
 	if err != nil {
 		return nil, err
 	}
-	return acceptedJob(a.app.SkipJob(r.Context(), id))
+	var body struct {
+		Since *time.Time `json:"since"`
+	}
+	if err := readBody(r, &body); err != nil {
+		return nil, err
+	}
+	return acceptedJob(a.app.SkipJob(r.Context(), id, body.Since))
 }
 
 func (a *API) snoozeJob(r *http.Request) (*response, error) {
@@ -238,7 +245,8 @@ func (a *API) snoozeJob(r *http.Request) (*response, error) {
 		return nil, err
 	}
 	var body struct {
-		Seconds int64 `json:"seconds"`
+		Seconds int64      `json:"seconds"`
+		Since   *time.Time `json:"since"`
 	}
 	if err := readBody(r, &body); err != nil {
 		return nil, err
@@ -246,7 +254,7 @@ func (a *API) snoozeJob(r *http.Request) (*response, error) {
 	// A larger number would not fit into a time.Duration, and could become one that
 	// is allowed.
 	delay := time.Duration(max(0, min(body.Seconds, math.MaxInt32))) * time.Second
-	return acceptedJob(a.app.SnoozeJob(r.Context(), id, delay))
+	return acceptedJob(a.app.SnoozeJob(r.Context(), id, delay, body.Since))
 }
 
 // acceptedJob answers with the job that a method of app has returned.

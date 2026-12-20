@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
@@ -88,6 +89,9 @@ func everyday() *household {
 		State: job.Scheduled, Automatic: true, ScheduledAt: new(at(2026, time.December, 30, 2, 0)),
 	})
 	h.jobs = append(h.jobs, history()...)
+	h.setbacks = map[int64][]app.Setback{53: {{
+		Kind: app.ProblemSource, Tape: "T008", Path: "/storage/games", From: at(2026, time.November, 24, 21, 40), Until: at(2026, time.November, 25, 8, 10),
+	}}}
 
 	h.trips = []library.Trip{
 		{ID: 2, From: home, To: familyHouse, Date: at(2026, time.December, 24, 0, 0), State: library.TripPlanned, Tapes: []library.TripTape{{Tape: "T106"}}, Version: 2},
@@ -173,8 +177,8 @@ func (h *household) addToPS5() job.Job {
 		Steps: []job.Step{
 			{Name: job.StepPlan, State: job.StepDone, Detail: fmt.Sprintf("%d new items, %d GB · 1 file already on tape under another name, so catalog only", waiting.items, waiting.bytes/gb)},
 			{Name: job.StepWrite, State: job.StepRunning, Detail: "Item 1 of 2 done, writing the second"},
-			{Name: job.StepVerify, State: job.StepPending, Detail: "Every new file is read again from the tape"},
-			{Name: job.StepFinalize, State: job.StepPending, Detail: "Manifest and catalog copy on the tape, catalog backup on the NAS"},
+			{Name: job.StepVerify, State: job.StepPending},
+			{Name: job.StepFinalize, State: job.StepPending},
 		},
 	}
 }
@@ -192,7 +196,7 @@ func history() []job.Job {
 		finished(56, "write", "Retro Games · Vol. 1", retro, "T007", "last 140 GB, tape closed as full", at(2026, time.December, 12, 22, 40)),
 		finished(55, "write", "PS5 · Vol. 3", ps5, "T008", "3 items, 210 GB", at(2026, time.December, 12, 12, 10)),
 		finished(54, "write", "PS5 · Vol. 3", ps5, "T008", "4 items, 260 GB", at(2026, time.November, 28, 20, 15)),
-		finished(53, "write", "PS5 · Vol. 3", ps5, "T008", "40% on Nov 24, until /storage/games was not reachable, and the rest on Nov 25", at(2026, time.November, 25, 9, 30)),
+		finished(53, "write", "PS5 · Vol. 3", ps5, "T008", "2 items, 130 GB", at(2026, time.November, 25, 9, 30)),
 		finished(52, "check", "Check PS4 Vol. 1", ps4, "T002", "T002 read back, 172 items", at(2026, time.November, 20, 18, 5)),
 	}
 }

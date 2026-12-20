@@ -502,7 +502,7 @@ func TestWhatIsRefused(t *testing.T) {
 func TestCheckAndTakes(t *testing.T) {
 	now := time.Now()
 	full := library.Tape{ID: "T001", UUID: "x", WrittenAt: &now, Generation: 5, Condition: library.OK, Usage: tape.Usage{Capacity: 1500e9, Free: 0}}
-	if got := Takes(full); got < 2*time.Hour || got > 4*time.Hour {
+	if got := Takes(full, 140e6); got < 2*time.Hour || got > 4*time.Hour {
 		t.Errorf("a full LTO-5 tape takes %v", got)
 	}
 	if err := Check(full, nil); err != nil {

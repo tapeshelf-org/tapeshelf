@@ -216,9 +216,13 @@ func TestRefusedActions(t *testing.T) {
 		"wrong direction":       {func() error { _, err := e.Move(ctx, queued, "left"); return err }, fault.BadRequest, "to must be front, up or down."},
 		"snooze for nothing":    {func() error { _, err := e.Snooze(ctx, waiting, 0); return err }, fault.BadRequest, "seconds must be between 1 and 604800."},
 		"snooze for a month":    {func() error { _, err := e.Snooze(ctx, waiting, 30*24*time.Hour); return err }, fault.BadRequest, "seconds must"},
-		"unknown job":           {func() error { _, err := e.Pause(ctx, 999); return err }, fault.NotFound, "There is no job 999."},
-		"log of an unknown job": {func() error { _, err := e.Log(ctx, 999); return err }, fault.NotFound, "There is no job 999."},
-		"unknown kind":          {func() error { _, err := e.Queue(ctx, Spec{Kind: "bake"}); return err }, fault.BadRequest, "kind must be"},
+		"skip something that is over": {func() error { _, err := e.SkipSeen(ctx, waiting, new(time.Unix(5, 0))); return err }, fault.Conflict,
+			fmt.Sprintf("Job %d does not wait for the same thing any more, so nothing was changed. Look at what it does now.", waiting)},
+		"snooze something that is over": {func() error { _, err := e.SnoozeSeen(ctx, waiting, time.Hour, new(time.Unix(5, 0))); return err }, fault.Conflict, "does not wait for the same thing"},
+		"skip what no job waits for":    {func() error { _, err := e.SkipSeen(ctx, queued, new(time.Unix(5, 0))); return err }, fault.Conflict, "does not wait for the same thing"},
+		"unknown job":                   {func() error { _, err := e.Pause(ctx, 999); return err }, fault.NotFound, "There is no job 999."},
+		"log of an unknown job":         {func() error { _, err := e.Log(ctx, 999); return err }, fault.NotFound, "There is no job 999."},
+		"unknown kind":                  {func() error { _, err := e.Queue(ctx, Spec{Kind: "bake"}); return err }, fault.BadRequest, "kind must be"},
 	} {
 		f, ok := errors.AsType[*fault.Error](tt.do())
 		if !ok || f.Code != tt.code || !strings.Contains(f.Message, tt.text) {

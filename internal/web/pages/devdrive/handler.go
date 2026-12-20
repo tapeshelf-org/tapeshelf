@@ -45,7 +45,7 @@ func (h *Handler) page(r *http.Request, problem string) templ.Component {
 
 // Eject and Test are the only actions here that a real drive has too.
 func (h *Handler) Eject(w http.ResponseWriter, r *http.Request) {
-	h.answer(w, r, h.app.EjectDrive(r.Context(), simulator.Serial))
+	h.answer(w, r, h.app.EjectDrive(r.Context(), simulator.Serial, ""))
 }
 
 // Test adds a drive test. The page Jobs shows how it goes.

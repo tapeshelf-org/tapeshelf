@@ -141,9 +141,15 @@ func TestJobActions(t *testing.T) {
 
 		// The next one waits for a tape.
 		j = w.job("GET", jobURL(second, ""), "")
-		if want := (JobWait{Reason: "tape", Tape: "T010", Generation: "lto5"}); j.State != "waiting" || j.Wait == nil || *j.Wait != want {
-			t.Errorf("the job is %s and waits for %+v, want %+v", j.State, j.Wait, want)
+		if j.State != "waiting" || j.Wait == nil || j.Wait.Since.IsZero() {
+			t.Fatalf("the job is %s and waits for %+v", j.State, j.Wait)
 		}
+		if want := (JobWait{Reason: "tape", Tape: "T010", Generation: "lto5", Since: j.Wait.Since}); *j.Wait != want {
+			t.Errorf("the job waits for %+v, want %+v", j.Wait, want)
+		}
+		seen, before := j.Wait.Since.Format(time.RFC3339Nano), j.Wait.Since.Add(-time.Minute).Format(time.RFC3339Nano)
+		w.wantError(409, "conflict", "POST", jobURL(second, "/snooze"), `{"seconds":60,"since":"`+before+`"}`)
+		w.wantError(409, "conflict", "POST", jobURL(second, "/skip"), `{"since":"`+before+`"}`)
 		if j = w.job("POST", jobURL(second, "/snooze"), `{"seconds":3600}`); j.Wait.SnoozedUntil == nil || time.Until(*j.Wait.SnoozedUntil) < 59*time.Minute {
 			t.Errorf("after snooze, the job waits for %+v", j.Wait)
 		}
@@ -157,7 +163,7 @@ func TestJobActions(t *testing.T) {
 		if j = w.job("GET", jobURL(failing, ""), ""); j.State != "queued" {
 			t.Errorf("behind a job that waits, the next one is %s", j.State)
 		}
-		w.job("POST", jobURL(second, "/skip"), "")
+		w.job("POST", jobURL(second, "/skip"), `{"since":"`+seen+`"}`)
 		refused("Job 2 does not keep other jobs from running.", "POST", jobURL(second, "/skip"), "")
 
 		// The reason of a failure is in its step, and the log has it too.

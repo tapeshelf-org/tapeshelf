@@ -12,6 +12,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/checking"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
 // CheckTape adds a job that reads a whole tape and compares it with the catalog.
@@ -53,7 +54,20 @@ func (a *App) ChecksDue(ctx context.Context) ([]CheckDue, error) {
 	if err != nil {
 		return nil, err
 	}
-	return DueChecks(all, page.Items, places), nil
+	due := DueChecks(all, page.Items, places)
+	var list []drives.Drive
+	if a.drives != nil { // it is nil in tests without a drive
+		list = a.drives.List()
+	}
+	s, err := a.speeds(ctx, list)
+	if err != nil {
+		return nil, err
+	}
+	for i, t := range due {
+		_, s.best = t.Generation.Native()
+		due[i].Takes = checking.Takes(t.Tape, s.of(job.Pass{Kind: checking.Name, Step: job.StepVerify}))
+	}
+	return due, nil
 }
 
 // DueChecks is ChecksDue for what somebody has read already.
@@ -65,7 +79,8 @@ func DueChecks(tapes []library.Tape, unfinished []job.Job, places []library.Plac
 		if slices.ContainsFunc(unfinished, func(j job.Job) bool { return j.Kind == checking.Name && slices.Contains(j.Tapes, t.ID) }) {
 			continue
 		}
-		one := CheckDue{Tape: t, Takes: checking.Takes(t)}
+		_, best := t.Generation.Native()
+		one := CheckDue{Tape: t, Takes: checking.Takes(t, best)}
 		for _, p := range places {
 			if p.ID == t.Place && !p.HasDrive {
 				one.At = p.Name

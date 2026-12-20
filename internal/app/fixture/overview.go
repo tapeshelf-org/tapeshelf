@@ -44,14 +44,13 @@ func (h *household) copyPlaces() []string {
 // its own. The times are those of one drive that reads and writes one after the other.
 func (h *household) tapeChanges() []app.TapeChange {
 	var in time.Duration
-	waiting := map[string]int64{} // what no job has taken yet, by collection
-	for _, c := range h.collections {
-		waiting[c.ID] = c.waiting.bytes
-	}
+	sizes := map[int64]int64{}
 	for _, j := range h.jobs {
 		if j.State == job.Running {
 			in = h.left(j)
-			waiting[j.Collection] -= j.Progress.Total.Bytes
+		}
+		if j.Progress != nil {
+			sizes[j.ID] = j.Progress.Total.Bytes
 		}
 	}
 	var all []app.TapeChange
@@ -59,11 +58,9 @@ func (h *household) tapeChanges() []app.TapeChange {
 		c := app.TapeChange{Job: p.job, In: in, Tape: p.tape, Blank: true, Name: h.volumeName(p.collection, p.volume), Copy: p.copy, Trip: h.tripOf(p.tape)}
 		if p.copy > 1 {
 			c.From = h.copyOf(p.collection, p.volume, 1).Tape
-			in += 3 * reading(h.tape(c.From).Usage.Used()) // it goes through the NAS, and is read back
+			in += 3 * reading(sizes[p.job]) // it goes through the NAS, and is read back
 		} else {
-			bytes := min(waiting[p.collection], lto5)
-			waiting[p.collection] -= bytes
-			in += h.writing(bytes) + reading(bytes)
+			in += h.writing(sizes[p.job]) + reading(sizes[p.job])
 		}
 		all = append(all, c)
 	}

@@ -203,7 +203,7 @@ func TestTapeRequest(t *testing.T) {
 		want(next, "no drive wants tape T001, next nothing, others [blank old], before nothing")
 
 		// After skip, the job waits without a drive, and the next one has run in between.
-		if _, err := a.SkipJob(ctx, blank); err != nil {
+		if _, err := a.SkipJob(ctx, blank, nil); err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(5 * time.Second)

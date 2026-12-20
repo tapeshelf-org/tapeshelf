@@ -283,7 +283,7 @@ type Job struct {
     Title string; Collection string; Tapes []string; Drive string
     TapeIndex, TapeCount int // at which of how many tapes the job is, from 1 on; 0 if it does not count them
     State string // scheduled|queued|waiting|running|pausing|paused|stopped|done|cancelled|failed
-    Wait *JobWait // {reason: tape|blank_tape|drive|source|cleaning|decision, tape, generation, wrong_tape, wrong_tape_number, snoozed_until}
+    Wait *JobWait // {reason: tape|blank_tape|drive|source|cleaning|decision, tape, generation, wrong_tape, wrong_tape_number, since, snoozed_until}
     Position int; AddedBy string; Automatic bool
     Steps    []JobStep // {name: summary|plan|format|read|write|verify|finalize|clean, state: pending|running|done|cancelled|failed, started_at, finished_at, detail, warning, rate_bytes_per_second}
     Progress *Progress // {done_bytes, total_bytes, rate_bytes_per_second, eta_seconds, files_done, files_total}
@@ -294,7 +294,7 @@ type Drive struct {
     Role   string // "all" | "new_volumes" | "read_only"; "" for one that gets no jobs, because nobody has chosen it or another one has replaced it
     Version int   // for PATCH
     State  string // "new" | "idle" | "busy" | "needs_cleaning" | "gone" | "unusable"
-    Loaded *LoadedTape // {tape, blank, write_protected, ltfs, foreign, refusal}
+    Loaded *LoadedTape // {tape, blank, write_protected, ltfs, foreign, refusal, stay}
     Job *int               // that uses the drive now; not one that only waits for a tape
     Cleaning bool          // a cleaning cartridge is at work; the state is "busy" then
     TapeAlerts []string    // the names in the SCSI standard, e.g. "Clean Now"; null if the drive has not said which are active
@@ -780,8 +780,8 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 | DELETE `/jobs/{id}` | remove a queued job | none | Q | Remove |
 | POST `/jobs/{id}/move` | reorder | `{to: "front" \| "up" \| "down"}` → Job | Q | ↑ ↓, Move to the front |
 | POST `/jobs/{id}/run-now` | start a scheduled job early | → Job | Q | Run now |
-| POST `/jobs/{id}/skip` | leave it waiting, run the next | → Job | Q | InsertTape · Skip, run the next job |
-| POST `/jobs/{id}/snooze` | delay the reminder | `{seconds}` → Job | Q | Remind me in 1 h |
+| POST `/jobs/{id}/skip` | leave it waiting, run the next | `{since}` → Job | Q | InsertTape · Skip, run the next job |
+| POST `/jobs/{id}/snooze` | delay the reminder | `{seconds, since}` → Job | Q | Remind me in 1 h |
 
 How the queue works:
 
@@ -791,9 +791,10 @@ How the queue works:
 - `cancel` works on every job that is not finished. A running one ends a moment later. `DELETE` is for a job that has never started.
 - `move` changes the order of the queue. Moving the first job up or the last one down does nothing. Scheduled jobs join the end of the queue at their time, and `run-now` puts them to the front.
 - `snooze` changes only `wait.snoozed_until`, which becomes `null` again at that time. `seconds` is 1 to 604800.
+- `since` of `skip` and `snooze` is optional. It is `wait.since` of the job as you have seen it. If the job waits for something else by now, nothing changes, and the answer is `conflict`. The buttons of the web UI always send it.
 - An action that does not fit the state of the job, such as removing a running one, is `conflict`, and the message says what the state is. The same happens if the job has begun since you read it.
 - A step that has failed or has met a problem has the message in `detail`. A job has no other field for it: the reason why a job has `failed` is the `detail` of its step with the state `failed`.
-- `warning` of a step that is `done` means that it could not do what it should, and the job went on; `detail` says what was wrong. Today only the step `summary` has one, if the exporter gives no new summary.
+- `warning` of a step that is `done` means that it could not do what it should, and the job went on; `detail` says what was wrong. The step `summary` has one if the exporter gives no new summary, and the step `verify` of a check if something on the tape is wrong.
 - `rate_bytes_per_second` of a step is how fast it has moved its data, and stays in the history; `0` means that it has not measured anything. It is the average over the transfer alone, without formatting, mounting, positioning and the final sync. Because of that, the last part of a write may still be in the buffer of the drive (256 MB to 1 GB), and a short write looks a little faster than the tape is. The field of the same name in `progress` is the current rate of the last 30 seconds.
 - `GET /jobs` lists first the unfinished jobs, then the history, the newest first. Jobs that finish while you read the history page by page do not shift it. Read all unfinished jobs in one page, because they can change their order.
 
@@ -803,7 +804,7 @@ How the queue works:
 | --- | --- | --- | --- | --- |
 | GET `/drives`, GET `/drives/{id}` | drives with health | → `Drive` | R | Drives, SetupDrive |
 | PATCH `/drives/{id}` | role | `{role}` | A | Drives · Role |
-| POST `/drives/{id}/eject` | eject | none | Q | InsertTape · Eject now |
+| POST `/drives/{id}/eject` | eject | `{stay}`, optional: `loaded.stay` as you have seen it. Another tape in the drive is `conflict` and stays in | Q | InsertTape · Eject now |
 | POST `/drives/{id}/clean` | wait for a cleaning cartridge | → Job | Q | Problems · Clean the drive first |
 | POST `/drives/{id}/adopt` | give all jobs to this drive | `{mode: "replace"}` → `Drive`, with `dry_run` → `DriveChange` | A | Drives, SetupDrive · Use this drive instead; HomeDrive · It replaces the old drive |
 | POST `/drives/{id}/dismiss` | hide the banner | none | A | HomeDrive · Later |

@@ -489,7 +489,17 @@ func (e *Engine) RunNow(ctx context.Context, id int64) (*Job, error) {
 // job can start. A waiting job goes on when what it needs is there and a drive is
 // free, before the whole queue. A paused job stays paused.
 func (e *Engine) Skip(ctx context.Context, id int64) (*Job, error) {
+	return e.SkipSeen(ctx, id, nil)
+}
+
+// SkipSeen is Skip for somebody who has seen what the job waits for. seen is Wait.Since of
+// that. If the job has gone on and waits for something else by now, the error is a
+// fault.Conflict. nil means whatever it waits for.
+func (e *Engine) SkipSeen(ctx context.Context, id int64, seen *time.Time) (*Job, error) {
 	return e.act(ctx, id, skipping, func(c *change, j *gen.Job) error {
+		if err := sameWait(j, seen); err != nil {
+			return err
+		}
 		if j.HoldsDrive == 0 {
 			return fault.New(fault.Conflict, "Job %d does not keep other jobs from running.", id)
 		}
@@ -502,6 +512,17 @@ func (e *Engine) Skip(ctx context.Context, id int64) (*Job, error) {
 		}
 		return c.save(j)
 	})
+}
+
+// sameWait returns an error if a job does not wait any more for what somebody has seen.
+func sameWait(j *gen.Job, seen *time.Time) error {
+	if seen == nil {
+		return nil
+	}
+	if State(j.State) == Waiting && waitOf(j).Since.Equal(*seen) {
+		return nil
+	}
+	return fault.New(fault.Conflict, "Job %d does not wait for the same thing any more, so nothing was changed. Look at what it does now.", j.ID)
 }
 
 // withdraw takes back a question about the tape in the drive, also one that was answered a
@@ -626,10 +647,18 @@ func answerable(j *gen.Job, id int64) error {
 // Snooze delays the reminder for what a job waits for. The job goes on waiting,
 // keeps its drive, and continues as soon as it can.
 func (e *Engine) Snooze(ctx context.Context, id int64, delay time.Duration) (*Job, error) {
+	return e.SnoozeSeen(ctx, id, delay, nil)
+}
+
+// SnoozeSeen is Snooze for somebody who has seen what the job waits for. See SkipSeen.
+func (e *Engine) SnoozeSeen(ctx context.Context, id int64, delay time.Duration, seen *time.Time) (*Job, error) {
 	if delay < time.Second || delay > maxSnooze {
 		return nil, fault.Invalid("seconds", fmt.Sprintf("must be between 1 and %d.", int(maxSnooze.Seconds())))
 	}
 	return e.act(ctx, id, snoozing, func(c *change, j *gen.Job) error {
+		if err := sameWait(j, seen); err != nil {
+			return err
+		}
 		w := waitOf(j)
 		until := c.now.Add(delay)
 		w.SnoozedUntil = &until

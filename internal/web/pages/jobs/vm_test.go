@@ -84,11 +84,11 @@ func states(t *testing.T) map[string]job.Job {
 
 func TestFragments(t *testing.T) {
 	for name, j := range states(t) {
-		golden.Check(t, "running-card-"+name, RunningCard(newRunningCard([]job.Job{j}, nil, golden.Now)))
+		golden.Check(t, "running-card-"+name, RunningCard(newRunningCard([]job.Job{j}, nil, nil, golden.Now)))
 	}
-	golden.Check(t, "running-card-none", RunningCard(newRunningCard(nil, nil, golden.Now)))
-	golden.Check(t, "queue-empty", Queue(newQueue(nil, golden.Now)))
-	golden.Check(t, "done-empty", Done(newDone(paging.Page[job.Job]{}, golden.Now)))
+	golden.Check(t, "running-card-none", RunningCard(newRunningCard(nil, nil, nil, golden.Now)))
+	golden.Check(t, "queue-empty", Queue(newQueue(nil, coming{}, golden.Now)))
+	golden.Check(t, "done-empty", Done(newDone(paging.Page[job.Job]{}, nil, golden.Now)))
 	golden.Check(t, "drives-none", Drives(NewDrives(nil, nil, golden.Now)))
 }
 
@@ -116,7 +116,7 @@ func TestCardStates(t *testing.T) {
 		"cleaning":   {"Waiting for a cleaning", ui.Warn, "Insert a cleaning cartridge. The job goes on by itself after it.", "60 of 96 GB", "The drive is kept for this job, so no other job starts on it.", "Skip, run the next job, Remind me in 1 h, Cancel job"},
 		"decision":   {"Waiting for your decision", ui.Warn, "The job cannot decide by itself how to go on.", "60 of 96 GB", "The drive is kept for this job, so no other job starts on it.", "Skip, run the next job, Remind me in 1 h, Cancel job"},
 	} {
-		c := newCard(all[name], golden.Now)
+		c := newCard(all[name], app.JobTime{}, golden.Now)
 		var buttons []string
 		for _, a := range c.Actions {
 			label := a.Label
@@ -158,9 +158,9 @@ func TestSummaryStep(t *testing.T) {
 		}),
 	}
 	for name, j := range cards {
-		golden.Check(t, "running-card-"+name, RunningCard(newRunningCard([]job.Job{j}, nil, golden.Now)))
+		golden.Check(t, "running-card-"+name, RunningCard(newRunningCard([]job.Job{j}, nil, nil, golden.Now)))
 	}
-	asks, warned := newCard(cards["summary"], golden.Now), newCard(cards["summary-warning"], golden.Now)
+	asks, warned := newCard(cards["summary"], app.JobTime{}, golden.Now), newCard(cards["summary-warning"], app.JobTime{}, golden.Now)
 	if asks.Amounts != "nothing is written yet · 630 GB to write" || asks.Percent != "0%" || asks.Steps[0].Title != "Summary" || asks.Steps[0].ShowBar ||
 		asks.Steps[3].Detail != "Starts as soon as the exporter has answered, or its time is up" {
 		t.Errorf("while it asks, the card is %+v", asks)
@@ -170,31 +170,31 @@ func TestSummaryStep(t *testing.T) {
 	}
 	second := cards["summary-warning"]
 	second.Steps = append(slices.Clone(second.Steps), job.Step{Name: job.StepPlan, State: job.StepRunning})
-	if got := newCard(second, golden.Now).Steps; len(got) != 1 || got[0].Title != "Plan" {
+	if got := newCard(second, app.JobTime{}, golden.Now).Steps; len(got) != 1 || got[0].Title != "Plan" {
 		t.Errorf("with the second tape, the steps are %+v", got)
 	}
 }
 
 // The numbers come only from what the job knows.
 func TestCardWithLittleInformation(t *testing.T) {
-	c := newCard(job.Job{ID: 5, Title: "Test of the drive", State: job.Running}, golden.Now)
+	c := newCard(job.Job{ID: 5, Title: "Test of the drive", State: job.Running}, app.JobTime{}, golden.Now)
 	if c.HasProgress || c.Meta != "job #5" || c.Note != "" || len(c.Steps) != 0 {
 		t.Errorf("%+v", c)
 	}
 	// A drive test has no collection, so its data does not come from the NAS.
 	test := running(t, func(j *job.Job) { j.Collection = "" })
-	if c := newCard(test, golden.Now); c.Amounts != "60 of 96 GB · 108 MB/s · about 6 min left" {
+	if c := newCard(test, app.JobTime{}, golden.Now); c.Amounts != "60 of 96 GB · 108 MB/s · about 6 min left" {
 		t.Errorf("a drive test says %q", c.Amounts)
 	}
 	// The next step has not begun, and 100% would look as if the job were done.
 	between := running(t, func(j *job.Job) {
 		j.State, j.Steps[1].State, j.Progress.Done = job.Paused, job.StepDone, j.Progress.Total
 	})
-	if c := newCard(between, golden.Now); c.HasProgress {
+	if c := newCard(between, app.JobTime{}, golden.Now); c.HasProgress {
 		t.Errorf("between two steps it says %s", c.Percent)
 	}
 	waiting := running(t, func(j *job.Job) { j.State, j.Wait = job.Waiting, nil })
-	if c := newCard(waiting, golden.Now); c.State != "Waiting for your decision" {
+	if c := newCard(waiting, app.JobTime{}, golden.Now); c.State != "Waiting for your decision" {
 		t.Errorf("without a reason: %q", c.State)
 	}
 }
@@ -208,12 +208,15 @@ func TestSteps(t *testing.T) {
 		job.StepPlan: "Plan", job.StepFormat: "Format the tape", job.StepRead: "Read from the tape", job.StepWrite: "Write to T008",
 		job.StepFinalize: "Finish", "polish": "polish",
 	} {
-		if got := stepTitle(name, []string{"T008"}); got != want {
+		if got := stepTitle(name, job.Job{Tapes: []string{"T008"}}); got != want {
 			t.Errorf("the step %s is called %q, want %q", name, got, want)
 		}
 	}
-	if got := stepTitle(job.StepWrite, []string{"T006", "T106"}); got != "Write to the tape" {
+	if got := stepTitle(job.StepWrite, job.Job{Tapes: []string{"T006", "T106"}}); got != "Write to the tape" {
 		t.Errorf("with two tapes: %q", got)
+	}
+	if got := stepTitle(job.StepFinalize, job.Job{Kind: "copy"}); got != "Update catalog and /_tapeshelf/" {
+		t.Errorf("the last step of a copy is called %q", got)
 	}
 }
 
@@ -227,12 +230,12 @@ func TestSeveralTapes(t *testing.T) {
 			step(job.StepPlan, job.StepDone), step(job.StepFormat, job.StepDone), step(job.StepWrite, job.StepRunning), step(job.StepVerify, job.StepPending), step(job.StepFinalize, job.StepPending),
 		}
 	})
-	c := newCard(j, golden.Now)
+	c := newCard(j, app.JobTime{}, golden.Now)
 	var titles []string
 	for _, s := range c.Steps {
 		titles = append(titles, s.Title)
 	}
-	if got, want := strings.Join(titles, ", "), "Plan, Format the tape, Write to T010, Read back and compare sha256, Finish"; got != want {
+	if got, want := strings.Join(titles, ", "), "Plan, Format the tape, Write to T010, Read back and compare sha256, Update catalog and /_tapeshelf/"; got != want {
 		t.Errorf("steps: %s, want %s", got, want)
 	}
 	if want := "job #57 · T010 · tape 2 of 3"; c.Meta != want {
@@ -240,7 +243,7 @@ func TestSeveralTapes(t *testing.T) {
 	}
 	// The plan for the next tape is still to come.
 	j.Steps = append(j.Steps[:4], step(job.StepPlan, job.StepPending))
-	if c := newCard(j, golden.Now); len(c.Steps) != 5 {
+	if c := newCard(j, app.JobTime{}, golden.Now); len(c.Steps) != 5 {
 		t.Errorf("%d steps between two tapes", len(c.Steps))
 	}
 
@@ -252,7 +255,7 @@ func TestSeveralTapes(t *testing.T) {
 
 func TestSeveralDrives(t *testing.T) {
 	second := running(t, func(j *job.Job) { j.ID, j.Title, j.Drive, j.Tapes, j.State = 58, "Photos", "HU2", nil, job.Paused })
-	vm := newRunningCard([]job.Job{running(t, func(*job.Job) {}), second}, nil, golden.Now)
+	vm := newRunningCard([]job.Job{running(t, func(*job.Job) {}), second}, nil, nil, golden.Now)
 	if len(vm.Cards) != 2 || vm.Cards[0].Meta != "job #57 · T008 · drive HU10427XJK" || vm.Cards[1].Meta != "job #58 · drive HU2" {
 		t.Errorf("%+v", vm.Cards)
 	}
@@ -267,7 +270,13 @@ func TestQueue(t *testing.T) {
 	// Somebody has resumed one job on the drive and one that had left it.
 	resumed := job.Job{ID: 50, Title: "Photos", State: job.Queued, StartedAt: at(20, 0), HoldsDrive: true}
 	aside := job.Job{ID: 51, Title: "Docs", State: job.Queued, StartedAt: at(20, 0), Position: 5}
-	vm := newQueue(slices.Concat([]job.Job{resumed}, jobs, []job.Job{aside}), golden.Now)
+	a := fixture.Open(fixture.Everyday)
+	times, err := a.JobTimes(t.Context(), jobs)
+	o, failed := a.Overview(t.Context())
+	if err != nil || failed != nil {
+		t.Fatal(err, failed)
+	}
+	vm := newQueue(slices.Concat([]job.Job{resumed}, jobs, []job.Job{aside}), coming{times, o.TapeChanges}, golden.Now)
 	type row struct{ title, caption, pill, moves, actions string }
 	var got []row
 	for _, r := range vm.Rows {
@@ -286,16 +295,29 @@ func TestQueue(t *testing.T) {
 	}
 	want := []row{
 		{"Photos", "", "continues next", "", "Cancel job /jobs/50/cancel"},
-		{"1 · Family archive · Vol. 1 → new tape T010", "added by mikolaj", "next · T010", "up (off), down", "Remove /jobs/58"},
-		{"2 · Retro Games · Vol. 2 → new tape T011", "added by itself", "T011", "up, down", "Remove /jobs/59"},
-		{"3 · Copy 2 of PS5 Vol. 2 → new tape T106", "added by itself", "T006 + T106", "up, down", "Remove /jobs/60"},
-		{"4 · Projects & docs · snapshot", "Dec 30, 02:00 · added by itself", "scheduled", "", "Run now /jobs/61/run-now, Remove /jobs/61"},
+		{"1 · Family archive · Vol. 1 → new tape T010", "474 GB · added by mikolaj · in about 15 min, insert a blank tape, which becomes T010 · about 1 h 15 min plus read-back", "next · blank tape", "up (off), down", "Remove /jobs/58"},
+		{"2 · Retro Games · Vol. 2 → new tape T011", "630 GB · added by itself · in about 2 h, insert a blank tape, which becomes T011 · about 1 h 30 min plus read-back", "blank tape", "up, down", "Remove /jobs/59"},
+		{"3 · Copy 2 of PS5 Vol. 2 → new tape T106", "1.49 TB · added by itself · in about 5 h, insert T006, then a blank tape, which becomes T106 · about 9 h", "T006 + blank tape", "up, down", "Remove /jobs/60"},
+		{"4 · Projects & docs · snapshot", "Dec 30, 02:00 · added by itself · it will ask for T009", "scheduled", "", "Run now /jobs/61/run-now, Remove /jobs/61"},
 		{"5 · Docs", "", "", "up, down (off)", "Cancel job /jobs/51/cancel"},
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("the queue has\n%+v, want\n%+v", got, want)
 	}
-	only := newQueue(jobs[:1], golden.Now).Rows[0].Moves
+	if d := vm.Rows[3].Details; d.Label != "Details" || d.Href != "/tapes?tape=T006" || vm.Rows[1].Details.Label != "" {
+		t.Errorf("the links are %+v and %+v", d, vm.Rows[1].Details)
+	}
+
+	// Without any of that, nothing is made up.
+	unknown := job.Job{ID: 52, Title: "PS4", State: job.Queued, Position: 1, Tapes: []string{"T012"}}
+	if r := newQueue([]job.Job{unknown}, coming{}, golden.Now).Rows[0]; r.Caption != "" || r.Pill != "next · T012" {
+		t.Errorf("a job about which nothing is known: %+v", r)
+	}
+	due := coming{changes: []app.TapeChange{{Job: 52, Blank: true, Tape: "T012"}}}
+	if r := newQueue([]job.Job{unknown}, due, golden.Now).Rows[0]; r.Caption != "insert a blank tape, which becomes T012" {
+		t.Errorf("a tape that is due now, or at a time that nobody knows: %q", r.Caption)
+	}
+	only := newQueue(jobs[:1], coming{}, golden.Now).Rows[0].Moves
 	if !only[0].Disabled || !only[1].Disabled {
 		t.Error("the only job can be moved")
 	}
@@ -303,31 +325,91 @@ func TestQueue(t *testing.T) {
 
 func TestDone(t *testing.T) {
 	jobs := sampleJobs(t, finished...)
-	if vm := newDone(paging.Page[job.Job]{Items: jobs}, golden.Now); len(vm.Rows) != 5 || vm.HistoryURL != "" {
+	if vm := newDone(paging.Page[job.Job]{Items: jobs}, nil, golden.Now); len(vm.Rows) != 5 || vm.HistoryURL != "" {
 		t.Errorf("%d rows, and the link to the history is %q", len(vm.Rows), vm.HistoryURL)
 	}
 	// 30 days later, the jobs are only in the history.
-	if vm := newDone(paging.Page[job.Job]{Items: jobs}, golden.Now.AddDate(0, 0, 30)); len(vm.Rows) != 0 || vm.HistoryURL != "/jobs/history" {
+	if vm := newDone(paging.Page[job.Job]{Items: jobs}, nil, golden.Now.AddDate(0, 0, 30)); len(vm.Rows) != 0 || vm.HistoryURL != "/jobs/history" {
 		t.Errorf("30 days later: %+v", vm)
 	}
-	if vm := newDone(paging.Page[job.Job]{Items: jobs, Next: "more"}, golden.Now); vm.HistoryURL != "/jobs/history" {
+	if vm := newDone(paging.Page[job.Job]{Items: jobs, Next: "more"}, nil, golden.Now); vm.HistoryURL != "/jobs/history" {
 		t.Errorf("with more jobs than fit: the link is %q", vm.HistoryURL)
 	}
 	for _, tt := range []struct {
 		job  job.Job
+		late []app.Setback
 		want DoneRowVM
 	}{
-		{job.Job{State: job.Done, StartedAt: at(20, 0), FinishedAt: at(20, 4)}, DoneRowVM{When: "Dec 18", What: "took 4 min", Result: "✓ done", Tone: ui.Ok, LogURL: "/jobs/0/log"}},
-		{job.Job{Kind: "check", State: job.Done, FinishedAt: at(20, 4), Steps: []job.Step{{Name: job.StepVerify, State: job.StepDone, Detail: "T001 has failed its check."}}},
-			DoneRowVM{When: "Dec 18", What: "T001 has failed its check.", Result: "finished", Tone: ui.Muted, LogURL: "/jobs/0/log"}},
-		{job.Job{State: job.Cancelled, FinishedAt: at(20, 4)}, DoneRowVM{When: "Dec 18", Result: "cancelled", LogURL: "/jobs/0/log"}},
-		{job.Job{State: job.Failed, FinishedAt: at(20, 4), Steps: []job.Step{{Name: job.StepWrite, State: job.StepFailed, Detail: "The tape is damaged."}, {Name: job.StepVerify}}},
+		{job.Job{State: job.Done, StartedAt: at(20, 0), FinishedAt: at(20, 4)}, nil, DoneRowVM{When: "Dec 18", What: "took 4 min", Result: "✓ done", Tone: ui.Ok, LogURL: "/jobs/0/log"}},
+		{job.Job{Kind: "check", State: job.Done, FinishedAt: at(20, 4), Steps: []job.Step{{Name: job.StepVerify, State: job.StepDone, Detail: "T001 is as it was written."}}}, nil,
+			DoneRowVM{When: "Dec 18", What: "T001 is as it was written.", Result: "✓ healthy", Tone: ui.Ok, LogURL: "/jobs/0/log"}},
+		{job.Job{Kind: "check", State: job.Done, FinishedAt: at(20, 4), Steps: []job.Step{{Name: job.StepVerify, State: job.StepDone, Warning: true, Detail: "T001 has failed its check."}}}, nil,
+			DoneRowVM{When: "Dec 18", What: "T001 has failed its check.", Result: "✕ not healthy", Tone: ui.Bad, LogURL: "/jobs/0/log"}},
+		{job.Job{Kind: "write", State: job.Done, FinishedAt: at(20, 4), TapeCount: 3, Steps: []job.Step{{Name: job.StepVerify, State: job.StepDone}, {Name: job.StepFinalize, State: job.StepDone, Detail: "Archived 2 files, 3 GB, on T003."}}}, nil,
+			DoneRowVM{When: "Dec 18", What: "3 tapes. The last one: Archived 2 files, 3 GB, on T003.", Result: "✓ verified", Tone: ui.Ok, LogURL: "/jobs/0/log"}},
+		{job.Job{Kind: "write", State: job.Done, FinishedAt: at(20, 4), Steps: []job.Step{{Name: job.StepVerify, State: job.StepDone, Detail: "All of it."}}},
+			[]app.Setback{{Kind: app.ProblemPowerCut, From: *at(19, 0), Until: *at(19, 5)}, {Kind: app.ProblemSource, Path: "/storage/a", From: *at(19, 10), Until: *at(19, 30)}},
+			DoneRowVM{When: "Dec 18", What: "Held up on Dec 18, 19:00: the power was gone. That was over on Dec 18, 19:30. All of it.", Result: "↻ finished late", Tone: ui.Warn, LogURL: "/jobs/0/log"}},
+		{job.Job{State: job.Cancelled, FinishedAt: at(20, 4)}, nil, DoneRowVM{When: "Dec 18", Result: "cancelled", LogURL: "/jobs/0/log"}},
+		{job.Job{State: job.Failed, FinishedAt: at(20, 4), Steps: []job.Step{{Name: job.StepWrite, State: job.StepFailed, Detail: "The tape is damaged."}, {Name: job.StepVerify}}}, nil,
 			DoneRowVM{When: "Dec 18", What: "The tape is damaged.", Result: "✕ failed", Tone: ui.Bad, LogURL: "/jobs/0/log"}},
 	} {
-		if got := newDoneRow(tt.job, golden.Now); got != tt.want {
+		if got := newDoneRow(tt.job, tt.late, golden.Now); got != tt.want {
 			t.Errorf("%s: %+v, want %+v", tt.job.State, got, tt.want)
 		}
 	}
+}
+
+// What a job does is in the step that runs.
+func TestDriveOfAJob(t *testing.T) {
+	d := fixture.Open(fixture.Everyday).Drives()[0]
+	for step, want := range map[string]string{
+		job.StepFormat: "Formatting", job.StepWrite: "Writing", job.StepVerify: "Reading", job.StepRead: "Reading", job.StepFinalize: "Busy",
+	} {
+		j := job.Job{ID: *new(d.Job), State: job.Running, Steps: []job.Step{{Name: step, State: job.StepRunning}}}
+		if got := newDrive(d, &j, golden.Now); got.State != want || got.Job != "used by job #57" {
+			t.Errorf("during %s, the drive is %+v", step, got)
+		}
+	}
+}
+
+func TestBlank(t *testing.T) {
+	sample := func(s fixture.Scenario) app.Overview {
+		o, err := fixture.Open(s).Overview(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o
+	}
+	with := func(b app.BlankTapes, change func(o *app.Overview)) (o app.Overview) {
+		o.BlankTapes = b
+		change(&o)
+		return o
+	}
+	missing := []app.MissingCopy{{Name: "PS4 Vol. 2", Copy: 2}}
+	for name, tt := range map[string]struct {
+		o    app.Overview
+		want string
+	}{
+		"everyday":     {sample(fixture.Everyday), "3 | Planned for T010, T011 and T106. | Buy 1 more for copy 2 of PS4 Vol. 2."},
+		"none":         {app.Overview{}, "0"},
+		"enough":       {with(app.BlankTapes{Blank: 5}, func(o *app.Overview) {}), "5 | None of them is planned."},
+		"uncounted":    {with(app.BlankTapes{NotCounted: true, Planned: 1}, func(o *app.Overview) { o.MissingCopies = missing }), " | Nobody has counted them yet. Type how many you have. | What waits needs 1 blank tape."},
+		"too few":      {sample(fixture.FreshInstall), "5 | The queue needs 10. | Buy 5 more for everything that waits."},
+		"no number":    {with(app.BlankTapes{Blank: 4, Planned: 4}, func(o *app.Overview) { o.TapeChanges = []app.TapeChange{{Blank: true, Tape: "T010"}} }), "4 | 4 are planned for the queue."},
+		"in a drive":   {with(app.BlankTapes{InDrives: 1}, func(o *app.Overview) {}), "0 | 1 is in a drive, which the number does not have."},
+		"many missing": {with(app.BlankTapes{ToBuy: 4, Spare: 1}, func(o *app.Overview) { o.MissingCopies = missing }), "0 | Buy 4 more for everything that waits."},
+		"to spare":     {with(app.BlankTapes{Blank: 1, Planned: 1, ToBuy: 1, Spare: 1}, func(o *app.Overview) {}), "1 | 1 is planned for the queue. | Buy 1 more to have one to spare."},
+	} {
+		vm := newBlank(tt.o)
+		if got := strings.Join(append([]string{vm.Count}, vm.Notes...), " | "); got != tt.want {
+			t.Errorf("%s: %q, want %q", name, got, tt.want)
+		}
+		if name == "uncounted" {
+			golden.Check(t, "blank-uncounted", Blank(vm))
+		}
+	}
+	golden.Check(t, "notify-none", Notify(NotifyVM{}))
 }
 
 func TestDrives(t *testing.T) {
@@ -349,7 +431,7 @@ func TestDrives(t *testing.T) {
 		{broken, DriveVM{State: "Not connected", Tone: ui.Bad}},
 	} {
 		tt.want.Model = "LTO-5 · Ultrium 3000"
-		if got := newDrive(tt.drive, 0, golden.Now); got != tt.want {
+		if got := newDrive(tt.drive, nil, golden.Now); got != tt.want {
 			t.Errorf("%s: %+v, want %+v", tt.drive.State, got, tt.want)
 		}
 	}
@@ -366,18 +448,18 @@ func TestCalibration(t *testing.T) {
 		ID: 7, Title: "PS5 Vol. 1", State: job.Waiting, HoldsDrive: true, Drive: "HU9", Wait: &job.Wait{Reason: job.ReasonBlankTape, Generation: 9, Since: *at(20, 30)},
 		Steps: []job.Step{{Name: job.StepFormat, State: job.StepRunning, Detail: "Insert a blank LTO-9 tape."}},
 	}
-	card := newRunningCard([]job.Job{waits}, list, golden.Now).Cards[0]
+	card := newRunningCard([]job.Job{waits}, list, nil, golden.Now).Cards[0]
 	if card.State != "Calibrating a new tape" || card.Tone != ui.Info || !strings.Contains(card.Instruction, "since Dec 18, 20:35. That is normal") {
 		t.Errorf("the card of the job: %+v", card)
 	}
-	golden.Check(t, "running-card-calibrating", RunningCard(newRunningCard([]job.Job{waits}, list, golden.Now)))
+	golden.Check(t, "running-card-calibrating", RunningCard(newRunningCard([]job.Job{waits}, list, nil, golden.Now)))
 	vm := NewDrives(list, []job.Job{waits}, golden.Now)
 	if d := vm.Drives[0]; d.Eject.URL != "" || d.State != "Calibrating a new tape" || d.Job != "kept for job #7" {
 		t.Errorf("the drive: %+v", d)
 	}
 	golden.Check(t, "drives-calibrating", Drives(vm))
 	waits.Drive, waits.State = "HU1", job.Running
-	if card := newRunningCard([]job.Job{waits}, list, golden.Now).Cards[0]; card.State == "Calibrating a new tape" {
+	if card := newRunningCard([]job.Job{waits}, list, nil, golden.Now).Cards[0]; card.State == "Calibrating a new tape" {
 		t.Error("a job at another drive waits for the calibration")
 	}
 }

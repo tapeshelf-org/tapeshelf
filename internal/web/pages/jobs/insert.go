@@ -54,8 +54,8 @@ func (h *Handler) side(ctx context.Context, arg string) (templ.Component, error)
 // The actions. The page Jobs has the same buttons, with its own fragments.
 
 func (h *Handler) Skip(w http.ResponseWriter, r *http.Request) {
-	_, err := h.app.SkipJob(r.Context(), jobID(r))
-	h.live.Answer(w, r, runningCardID, err)
+	_, err := h.app.SkipJob(r.Context(), jobID(r), seen(r))
+	h.answer(w, r, runningCardID, err)
 }
 
 // Snooze gets the number of seconds, like its twin. app refuses one that makes no sense.
@@ -64,18 +64,28 @@ func (h *Handler) Snooze(w http.ResponseWriter, r *http.Request) {
 	if seconds, err := strconv.ParseInt(r.FormValue("seconds"), 10, 32); err == nil {
 		delay = time.Duration(seconds) * time.Second
 	}
-	_, err := h.app.SnoozeJob(r.Context(), jobID(r), delay)
-	h.live.Answer(w, r, runningCardID, err)
+	_, err := h.app.SnoozeJob(r.Context(), jobID(r), delay, seen(r))
+	h.answer(w, r, runningCardID, err)
+}
+
+// seen returns since when the job on the page has been waiting. Without it, or if it is no time,
+// the button acts on whatever the job waits for.
+func seen(r *http.Request) *time.Time {
+	at, err := time.Parse(time.RFC3339Nano, r.FormValue("since"))
+	if err != nil {
+		return nil
+	}
+	return &at
 }
 
 // Clean puts a cleaning before the queue of a drive.
 func (h *Handler) Clean(w http.ResponseWriter, r *http.Request) {
 	_, err := h.app.CleanDrive(r.Context(), r.PathValue("id"))
-	h.live.Answer(w, r, problemsID, err)
+	h.answer(w, r, problemsID, err)
 }
 
 // Eject answers when the tape is out, which can take some minutes.
 func (h *Handler) Eject(w http.ResponseWriter, r *http.Request) {
-	err := h.app.EjectDrive(r.Context(), r.PathValue("id"))
-	h.live.Answer(w, r, drivesID, err)
+	err := h.app.EjectDrive(r.Context(), r.PathValue("id"), r.FormValue("stay"))
+	h.answer(w, r, drivesID, err)
 }

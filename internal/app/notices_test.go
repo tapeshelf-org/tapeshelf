@@ -181,7 +181,7 @@ func TestTellingWhichTape(t *testing.T) {
 		blank := r.add("wait", waitJob{Title: "new", Drive: "HU2", Tapes: []string{"T002"}, Wait: &job.Wait{Reason: job.ReasonBlankTape, Generation: 8}})
 		r.want("a blank tape", "Insert a blank LTO-8 tape | It becomes T002. / Job #2, “new”, waits for it. / Put it into the drive HP Ultrium 8-SCSI, HU2.")
 
-		if _, err := r.SnoozeJob(r.ctx, old, time.Hour); err != nil {
+		if _, err := r.SnoozeJob(r.ctx, old, time.Hour, nil); err != nil {
 			t.Fatal(err)
 		}
 		r.pass(59 * time.Minute)
@@ -189,7 +189,7 @@ func TestTellingWhichTape(t *testing.T) {
 		r.pass(2 * time.Minute)
 		r.want("the reminder", "Insert T001 | Job #1, “old”, waits for it. / Put it into the drive HP Ultrium 8-SCSI, HU1.")
 
-		if _, err := r.SkipJob(r.ctx, blank); err != nil {
+		if _, err := r.SkipJob(r.ctx, blank, nil); err != nil {
 			t.Fatal(err)
 		}
 		r.pass(time.Hour)

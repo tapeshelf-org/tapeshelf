@@ -20,6 +20,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/schedule"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
@@ -72,9 +73,19 @@ func openWaitingSite(t *testing.T) *waitingSite {
 			return job.Description{Title: w.Title, Access: job.ReadTape, Steps: []string{job.StepWrite}}, err
 		},
 		OnStep: func(_ context.Context, run *job.Run) (job.Outcome, error) {
-			var w struct{ Wait job.Wait }
+			var w struct {
+				Wait     job.Wait
+				PowerCut bool
+			}
 			if err := run.Params(&w); err != nil {
 				return job.Outcome{}, err
+			}
+			if w.PowerCut {
+				if run.Wait != nil && run.Wait.Answer == problem.Continue {
+					return job.End(), nil
+				}
+				facts := problem.PowerCutFacts{StoppedAt: time.Now(), SafeUntil: time.Now()}
+				return job.Stop("The power was gone.", 0).Opening(problem.New{Kind: problem.PowerCut, Tape: "T008", Facts: facts}), nil
 			}
 			return job.WaitFor(w.Wait), nil
 		},
@@ -129,7 +140,12 @@ func (s *waitingSite) must(err error) {
 
 func (s *waitingSite) queue(title string, wait job.Wait) int64 {
 	s.t.Helper()
-	params, err := json.Marshal(map[string]any{"Title": title, "Wait": wait})
+	return s.add(map[string]any{"Title": title, "Wait": wait})
+}
+
+func (s *waitingSite) add(values map[string]any) int64 {
+	s.t.Helper()
+	params, err := json.Marshal(values)
 	s.must(err)
 	j, err := s.jobs.Queue(s.t.Context(), job.Spec{Kind: "wait", Params: params, Automatic: true})
 	s.must(err)
@@ -183,7 +199,7 @@ func TestInsertTapeByPhone(t *testing.T) {
 	p.waitUntil("the tape is out", `!document.querySelector(".insert-wrong") && !document.querySelector(".insert-tape .htmx-request")`)
 
 	// Not now.
-	p.click(button(routes.JobSnooze(first)))
+	p.click(button(routes.JobSnoozeFor(first, time.Hour)))
 	p.waitUntil("the reminder is set", shows(".insert-tape", "You will be reminded on"))
 	j, err := s.jobs.Get(t.Context(), first)
 	s.must(err)
@@ -226,7 +242,7 @@ func TestEraseIsTyped(t *testing.T) {
 	}
 	p.run(`document.querySelector('` + word + `').value = ""`)
 	p.press("ERA")
-	p.click(button(routes.JobSnooze(id))) // its answer replaces everything around the form
+	p.click(button(routes.JobSnoozeFor(id, time.Hour))) // its answer replaces everything around the form
 	p.waitUntil("the update is there", shows(".insert-tape", "You will be reminded on"))
 	if got := value[string](p, `document.querySelector('`+word+`').value`); got != "ERA" {
 		t.Errorf("after the update, the field has %q", got)
@@ -341,4 +357,18 @@ func TestProblemIsSolvedInAnotherTab(t *testing.T) {
 	for _, tab := range []*page{p, other} {
 		tab.waitUntil("the job is gone", `!document.querySelector("`+article+`")`)
 	}
+
+	// After a power cut, the job goes on when somebody says so.
+	id = s.add(map[string]any{"Title": "Movies Vol. 1", "PowerCut": true})
+	for _, tab := range []*page{p, other} {
+		tab.waitUntil("the question is there", shows(article, "Stopped by a power cut")+" && "+shows(article, "T008"))
+	}
+	found, err := s.app.Problems(t.Context())
+	s.must(err)
+	p.do("focus the button", chromedp.Focus(chromedp.CSS(button(routes.ProblemResolve(found.All[0].ID)))))
+	p.press(kb.Enter)
+	for _, tab := range []*page{p, other} {
+		tab.waitUntil("the question is gone", shows(problems, "No problem is open"))
+	}
+	jobs.waitUntil("the job is done", `document.querySelector('#jobs-done a[href="`+routes.JobLog(id)+`"]') && `+shows("#jobs-done", "finished late")+" && "+shows("#jobs-done", "the power was gone"))
 }

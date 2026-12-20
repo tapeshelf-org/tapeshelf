@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
 )
@@ -121,4 +122,31 @@ func TestStaysOfAnotherProcess(t *testing.T) {
 	if names[0] == names[1] {
 		t.Errorf("two processes have called their first stay %s", names[0])
 	}
+}
+
+// Somebody can exchange the tape between a look at the page and a click on the button.
+func TestEjectOnlyTheTapeThatWasSeen(t *testing.T) {
+	bubble(t, func(t *testing.T, r *room) {
+		d := r.withDrive()
+		in := r.insert(d, fake.TapeOptions{Content: tape.ContentVolume})
+		settle(time.Minute)
+		seen := r.get("HU1").Loaded.Stay
+		must(t, d.PullOut())
+		must(t, d.Insert(in))
+		// The registry has not looked since.
+		if now := r.get("HU1").Loaded.Stay; now != seen {
+			t.Fatal("the registry knows about it already")
+		}
+		wantFault(t, "EjectStay", r.EjectStay(t.Context(), "HU1", seen), fault.Conflict)
+		settle(time.Minute)
+		if r.get("HU1").Loaded == nil {
+			t.Fatal("the tape is out")
+		}
+		must(t, r.EjectStay(t.Context(), "HU1", r.get("HU1").Loaded.Stay))
+		settle(time.Minute)
+		if l := r.get("HU1").Loaded; l != nil {
+			t.Errorf("Loaded = %+v, want no tape", l)
+		}
+		must(t, r.EjectStay(t.Context(), "HU1", seen)) // the drive is empty, which is what they want
+	})
 }

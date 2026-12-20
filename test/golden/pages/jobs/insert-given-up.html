@@ -17,7 +17,7 @@
           <p>You have given it up, so it can be used again. The tape stays as it is until you decide.</p>
         </div>
         <div class="insert-buttons">
-          <button type="button" id="jobs-insert-2:post:/drives/HU10427XJK/eject" class="btn" hx-action="/drives/HU10427XJK/eject" hx-method="post" hx-target="#jobs-insert-2" hx-swap="outerMorph" hx-sync="drop" aria-label="Eject now, HU10427XJK">Eject now</button>
+          <button type="button" id="jobs-insert-2:post:/drives/HU10427XJK/eject:tape" class="btn" hx-action="/drives/HU10427XJK/eject" hx-method="post" hx-target="#jobs-insert-2" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;stay&#34;:&#34;one&#34;}" aria-label="Eject now, HU10427XJK">Eject now</button>
         </div>
       </div>
       <dl class="kv">
@@ -35,16 +35,16 @@
       <form id="jobs-insert-erase-6" class="insert-erase" hx-post="/problems/6/resolve" hx-target="#jobs-insert-2" hx-swap="outerMorph" hx-sync="drop" hx-morph-skip>
         <input type="hidden" name="action" value="erase">
         <label class="field">
-          To erase this tape, type ERASE
+          To erase the tape “PS4 Vol. 2” with the cartridge number “C4”, type ERASE
           <input id="jobs-insert-erase-6-word" class="mono" name="confirm" required pattern="ERASE" autocomplete="off" autocapitalize="characters" spellcheck="false">
           <span class="hint">Everything on the tape is gone then, and nobody can bring it back. If you are not sure, eject it and look at it first.</span>
         </label>
-        <button class="btn" type="submit">Erase this tape and use it</button>
+        <button class="btn" type="submit">Erase “PS4 Vol. 2” and use it</button>
       </form>
     </div>&#32;
     <div class="row insert-buttons">
       <button type="button" id="jobs-insert-2:post:/jobs/2/skip" class="btn" hx-action="/jobs/2/skip" hx-method="post" hx-target="#jobs-insert-2" hx-swap="outerMorph" hx-sync="drop" aria-label="Skip, run the next job, Family archive · Vol. 1 → new tape T002">Skip, run the next job</button>
-      <button type="button" id="jobs-insert-2:post:/jobs/2/snooze:3600" class="btn" hx-action="/jobs/2/snooze" hx-method="post" hx-target="#jobs-insert-2" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;seconds&#34;:&#34;3600&#34;}" aria-label="Remind me in 1 h, Family archive · Vol. 1 → new tape T002">Remind me in 1 h</button>
+      <button type="button" id="jobs-insert-2:post:/jobs/2/snooze?seconds=3600" class="btn" hx-action="/jobs/2/snooze?seconds=3600" hx-method="post" hx-target="#jobs-insert-2" hx-swap="outerMorph" hx-sync="drop" aria-label="Remind me in 1 h, Family archive · Vol. 1 → new tape T002">Remind me in 1 h</button>
     </div>
     <p class="caption">Skip: the drive is free for the next job in the queue, “Photos · Vol. 1 → new tape T003”. This job is not lost. It goes on when you insert its tape later.</p>
     <p class="caption">Remind me: the job goes on waiting, and the reminder comes in an hour. You can insert the tape at any time.</p>&#32;

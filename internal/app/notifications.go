@@ -2,8 +2,11 @@ package app
 
 import (
 	"context"
+	"slices"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify/notices"
 )
 
 // TestNotification sends a test message through a channel to the address in the
@@ -16,4 +19,41 @@ func (a *App) TestNotification(ctx context.Context, channel notify.Channel) (not
 		return result, err
 	}
 	return result, a.setup.SetTested(ctx, channel)
+}
+
+// Messages is what a channel tells somebody, in the order of the settings.
+type Messages struct {
+	Channel notify.Channel
+	Events  []config.NotifyEvent
+}
+
+// Messages returns what each channel gets that is set up. Without one, nobody is told anything.
+func (a *App) Messages(ctx context.Context) ([]Messages, error) {
+	if a.notifier == nil { // as in a test
+		return nil, nil
+	}
+	s, err := a.settings.Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return MessagesOf(s.Notify, func(c notify.Channel) bool { return a.notifier.Reaches(s.Notify, c) }), nil
+}
+
+// MessagesOf is Messages for some settings. reaches says whether a channel is set up.
+func MessagesOf(s config.NotificationSettings, reaches func(notify.Channel) bool) (all []Messages) {
+	for _, channel := range notify.Channels {
+		if !reaches(channel) {
+			continue
+		}
+		m := Messages{Channel: channel}
+		for _, rule := range s.Rules {
+			if slices.Contains(notices.Channels(notices.RuleOf(s, rule.Event)), channel) {
+				m.Events = append(m.Events, rule.Event)
+			}
+		}
+		if len(m.Events) > 0 {
+			all = append(all, m)
+		}
+	}
+	return all
 }

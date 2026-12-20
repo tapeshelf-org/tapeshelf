@@ -7,6 +7,7 @@ package gen
 
 import (
 	"context"
+	"strings"
 )
 
 const addProblem = `-- name: AddProblem :one
@@ -206,6 +207,55 @@ type ListProblemsParams struct {
 
 func (q *Queries) ListProblems(ctx context.Context, arg ListProblemsParams) ([]Problem, error) {
 	rows, err := q.db.QueryContext(ctx, listProblems, arg.Before, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Problem
+	for rows.Next() {
+		var i Problem
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Job,
+			&i.Tape,
+			&i.Drive,
+			&i.Facts,
+			&i.OpenedAt,
+			&i.ResolvedAt,
+			&i.Action,
+			&i.Message,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProblemsOfJobs = `-- name: ListProblemsOfJobs :many
+SELECT id, kind, job, tape, drive, facts, opened_at, resolved_at, "action", message FROM problems WHERE job IN (/*SLICE:jobs*/?) AND resolved_at IS NOT NULL ORDER BY id
+`
+
+// What some jobs had to wait for or stopped because of, and what is over, in its order.
+func (q *Queries) ListProblemsOfJobs(ctx context.Context, jobs []*int64) ([]Problem, error) {
+	query := listProblemsOfJobs
+	var queryParams []interface{}
+	if len(jobs) > 0 {
+		for _, v := range jobs {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:jobs*/?", strings.Repeat(",?", len(jobs))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:jobs*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
 		return nil, err
 	}

@@ -61,24 +61,24 @@ func TestDrives(t *testing.T) {
 		}
 		_, err = a.Drive("HU1")
 		wantCode(err, fault.NotFound)
-		wantCode(a.EjectDrive(t.Context(), "HU1"), fault.NotFound)
+		wantCode(a.EjectDrive(t.Context(), "HU1", ""), fault.NotFound)
 
 		must(registry.Use(t.Context(), simulator.Serial, 57, func(tape.Drive) error {
-			wantCode(a.EjectDrive(t.Context(), simulator.Serial), fault.DriveBusy)
+			wantCode(a.EjectDrive(t.Context(), simulator.Serial, ""), fault.DriveBusy)
 			return nil
 		}))
 		d, err := a.Drive(simulator.Serial)
 		if err != nil || d.Loaded == nil {
 			t.Errorf("after the refused eject: %+v, %v", d, err)
 		}
-		must(a.EjectDrive(t.Context(), simulator.Serial))
+		must(a.EjectDrive(t.Context(), simulator.Serial, ""))
 		if d, err := a.Drive(simulator.Serial); err != nil || d.State != drives.StateIdle || d.Loaded != nil {
 			t.Errorf("after the eject: %+v, %v", d, err)
 		}
 
 		must(sim.FailDrive(simulator.FaultPowerOff, 0))
 		time.Sleep(5 * time.Second)
-		err = a.EjectDrive(t.Context(), simulator.Serial)
+		err = a.EjectDrive(t.Context(), simulator.Serial, "")
 		wantCode(err, fault.NoDrive)
 		if !errors.Is(err, tape.ErrDriveGone) {
 			t.Errorf("EjectDrive = %v, want %v", err, tape.ErrDriveGone)

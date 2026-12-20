@@ -429,12 +429,21 @@ A job that needs a blank tape, also a drive test, does this:
 - If the job was skipped, paused or cancelled meanwhile, the answer comes too late and is refused. If the job does not need a tape any more, nothing is erased.
 - If erasing is interrupted, the job does not go on by itself: it asks again. If the drive cannot erase the tape, or the tape is not blank after that, it is ejected, and the message says not to use it any more.
 
+### The page Jobs
+
+- **How long something takes** comes from how fast the drive was lately. For each kind of job and each of its steps that moves data, it is the middle one of the last five that took at least a minute. As long as nobody has measured that, it is the speed that the drive can reach with the tape, which is the best case. With several drives, nobody knows which one takes a job, so there are no times.
+- A job in the queue says how much it moves, when somebody has to insert which tapes, and about how long it takes. The time until a tape is needed includes reading back what is written before. What is not known is left out.
+- **The box "Blank tapes"** has the number that somebody has counted, for which tapes they are planned, and how many to buy. Typing another number corrects it. tapeshelf takes off one for each blank tape that it writes to.
+- **The box "Notifications"** says what each channel tells somebody, and leads to the settings.
+- **The list "Done"** says how each job has ended. A write or a copy is "verified" when everything was read back. A check is "healthy", or "not healthy" if something on the tape is wrong. A job that a problem has held up and that is done now has "finished late", with what was in the way, and from when until when. That somebody had to insert a tape or had to type ERASE is no such problem.
+- **A button acts on what its card shows.** If somebody else was faster, or the job or the tape is another one by now, nothing happens: the card shows what is there now, with a message. This goes for "Skip, run the next job", "Remind me in 1 h", "Eject now" and every answer to a problem.
+
 ### A job that waits for a tape
 
 The page "Insert a tape" of a job (`/jobs/{id}/insert-tape`) is for somebody who stands at the drive with a phone. It follows the job by itself.
 
 - It says which tape the job needs, where that tape is, which drive to use if there are several, and what happens with every other tape. If the tape is at another place or on the way to one, it says so and proposes to skip the job.
-- For another tape in the drive it says what that tape is, and what happens with it. One from the catalog is never offered for erasing. For a tape with data that nobody here counts on, somebody types ERASE; a click is not enough. The page shows how many files are on it and the first folders, so that people recognise their own tape.
+- For another tape in the drive it says what that tape is, and what happens with it. One from the catalog is never offered for erasing. For a tape with data that nobody here counts on, somebody types ERASE; a click is not enough. The field and the button name the tape that is erased. The page shows how many files are on it and the first folders, so that people recognise their own tape.
 - **Skip, run the next job** gives the drive to the next job in the queue. The skipped one is not lost: it goes on when its tape is inserted while no job runs in the drive. If it has asked about the tape in the drive, the question is gone, and it does not ask about that tape again: it goes on with a blank one.
 - **Remind me in 1 h** changes nothing for the job. It goes on as soon as it has its tape, and a question stays open.
 - **Eject now** works while no job uses the tape. It takes a question about the tape back.

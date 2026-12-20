@@ -1,6 +1,10 @@
 package web
 
-import "github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+import (
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+)
 
 var jobsBuilders = map[string]builder{
 	"Jobs":       {"GET", routes.Jobs(), "GET /jobs"},
@@ -17,6 +21,7 @@ var jobsBuilders = map[string]builder{
 	"JobInsertTape": {"GET", routes.JobInsertTape(57), "GET /jobs/{id}/insert-tape"},
 	"JobSkip":       {"POST", routes.JobSkip(57), "POST /jobs/{id}/skip"},
 	"JobSnooze":     {"POST", routes.JobSnooze(57), "POST /jobs/{id}/snooze"},
+	"JobSnoozeFor":  {"POST", routes.JobSnoozeFor(57, time.Hour), "POST /jobs/{id}/snooze"},
 	"DriveEject":    {"POST", routes.DriveEject("a b/c"), "POST /drives/{id}/eject"},
 	"DriveClean":    {"POST", routes.DriveClean("a b/c"), "POST /drives/{id}/clean"},
 

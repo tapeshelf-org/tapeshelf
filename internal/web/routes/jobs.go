@@ -3,6 +3,7 @@ package routes
 import (
 	"net/url"
 	"strconv"
+	"time"
 )
 
 // Jobs is the page with the queue.
@@ -47,6 +48,11 @@ func ProblemResolve(id int64) string {
 // JobSkip and JobSnooze are for a job that waits for somebody.
 func JobSkip(id int64) string   { return Job(id) + "/skip" }
 func JobSnooze(id int64) string { return Job(id) + "/snooze" }
+
+// JobSnoozeFor is JobSnooze with the time for which the reminder is delayed.
+func JobSnoozeFor(id int64, d time.Duration) string {
+	return JobSnooze(id) + "?seconds=" + strconv.Itoa(int(d.Seconds()))
+}
 
 // DriveEject and DriveClean are for a drive with a serial number.
 func DriveEject(serial string) string { return drive(serial) + "/eject" }

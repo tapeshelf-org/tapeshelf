@@ -20,6 +20,10 @@ SELECT * FROM problems WHERE resolved_at IS NULL AND job IS NULL AND kind = ? AN
 -- name: GetProblemOfTape :one
 SELECT * FROM problems WHERE resolved_at IS NULL AND job IS NULL AND kind = ? AND tape = ?;
 
+-- What some jobs had to wait for or stopped because of, and what is over, in its order.
+-- name: ListProblemsOfJobs :many
+SELECT * FROM problems WHERE job IN (sqlc.slice(jobs)) AND resolved_at IS NOT NULL ORDER BY id;
+
 -- No row changes if it is over already.
 -- name: ResolveProblem :execrows
 UPDATE problems SET resolved_at = ?, action = ? WHERE id = ? AND resolved_at IS NULL;

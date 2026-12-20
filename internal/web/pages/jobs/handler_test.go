@@ -76,9 +76,18 @@ func (a *recorder) RemoveJob(_ context.Context, id int64) error {
 	return err
 }
 
-func (a *recorder) SkipJob(_ context.Context, id int64) (*job.Job, error) { return a.act("skip", id) }
-func (a *recorder) SnoozeJob(_ context.Context, id int64, delay time.Duration) (*job.Job, error) {
-	return a.act("snooze "+delay.String(), id)
+func (a *recorder) SkipJob(_ context.Context, id int64, seen *time.Time) (*job.Job, error) {
+	return a.act("skip"+since(seen), id)
+}
+func (a *recorder) SnoozeJob(_ context.Context, id int64, delay time.Duration, seen *time.Time) (*job.Job, error) {
+	return a.act("snooze "+delay.String()+since(seen), id)
+}
+
+func since(seen *time.Time) string {
+	if seen == nil {
+		return ""
+	}
+	return " waiting since " + seen.Format(time.TimeOnly)
 }
 func (a *recorder) CheckTape(_ context.Context, id string) (*job.Job, error) {
 	a.did = append(a.did, "check "+id)
@@ -88,8 +97,8 @@ func (a *recorder) CopyTape(_ context.Context, r copying.Request) (*job.Job, err
 	a.did = append(a.did, fmt.Sprintf("copy %d of %s for %s", r.Copy, r.Tape, r.Place))
 	return &job.Job{ID: 70}, a.err
 }
-func (a *recorder) EjectDrive(_ context.Context, serial string) error {
-	a.did = append(a.did, "eject "+serial)
+func (a *recorder) EjectDrive(_ context.Context, serial, stay string) error {
+	a.did = append(a.did, strings.TrimSpace("eject "+serial+" "+stay))
 	return a.err
 }
 func (a *recorder) ConfirmDeleted(_ context.Context, path, version string) (scan.Status, error) {
@@ -118,7 +127,7 @@ func TestPage(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d", rec.Code)
 	}
-	for _, id := range []string{runningCardID, queueID, notQueuedID, doneID, drivesID, problemNoteID} {
+	for _, id := range []string{runningCardID, queueID, notQueuedID, doneID, drivesID, problemNoteID, blankID, notifyID} {
 		if n := strings.Count(rec.Body.String(), ` id="`+id+`"`); n != 1 {
 			t.Errorf("the page has the fragment %s %d times", id, n)
 		}
@@ -167,9 +176,12 @@ func TestActions(t *testing.T) {
 		{h.Remove, "DELETE", "/jobs/{id}", "/jobs/58", "remove 58", queueID},
 		{h.Pause, "POST", "/jobs/{id}/pause", "/jobs/last/pause", "pause 0", runningCardID}, // no job has this number
 		{h.Skip, "POST", "/jobs/{id}/skip", "/jobs/58/skip", "skip 58", runningCardID},
+		{h.Skip, "POST", "/jobs/{id}/skip", "/jobs/58/skip?since=2026-12-18T20:55:00Z", "skip waiting since 20:55:00 58", runningCardID},
+		{h.Snooze, "POST", "/jobs/{id}/snooze", "/jobs/58/snooze?seconds=3600&since=2026-12-18T20:55:00.5Z", "snooze 1h0m0s waiting since 20:55:00 58", runningCardID},
 		{h.Snooze, "POST", "/jobs/{id}/snooze", "/jobs/58/snooze?seconds=3600", "snooze 1h0m0s 58", runningCardID},
 		{h.Snooze, "POST", "/jobs/{id}/snooze", "/jobs/58/snooze?seconds=soon", "snooze 0s 58", runningCardID},
 		{h.Eject, "POST", "/drives/{id}/eject", "/drives/HU%201/eject", "eject HU 1", drivesID},
+		{h.Eject, "POST", "/drives/{id}/eject", "/drives/HU%201/eject?stay=abc", "eject HU 1 abc", drivesID},
 		{h.Check, "POST", "/tapes/{id}/check", "/tapes/T001/check", "check T001", notQueuedID},
 		{h.Copy, "POST", "/tapes/{id}/copy", "/tapes/T001/copy?copy=3", "copy 3 of T001 for ", notQueuedID},
 		{h.Copy, "POST", "/tapes/{id}/copy", "/tapes/T001/copy?place=family-house", "copy 0 of T001 for family-house", notQueuedID},
@@ -187,8 +199,15 @@ func TestActions(t *testing.T) {
 
 		a.err = fault.New(fault.Conflict, "Job 57 is done, so it cannot be paused.")
 		rec = ask(tt.handler, tt.method, tt.pattern, tt.path)
-		if body := rec.Body.String(); rec.Code != http.StatusConflict || !strings.HasPrefix(body, `<hx-partial hx-target="#`+tt.answer+`-error"`) || !strings.Contains(body, "Job 57 is done, so it cannot be paused.") {
-			t.Errorf("%s: an error is %d %s, want a message next to %s", tt.did, rec.Code, body, tt.answer)
+		body := rec.Body.String()
+		if rec.Code != http.StatusConflict || !strings.HasPrefix(body, `<section id="`+tt.answer+`"`) || !strings.Contains(body, `<hx-partial hx-target="#`+tt.answer+`-error"`) || !strings.Contains(body, "Job 57 is done, so it cannot be paused.") {
+			t.Errorf("%s: too late is %d %s, want the fragment %s and a message next to it", tt.did, rec.Code, body, tt.answer)
+		}
+
+		a.err = fault.Invalid("action", "must be one of the list.")
+		rec = ask(tt.handler, tt.method, tt.pattern, tt.path)
+		if body := rec.Body.String(); rec.Code != http.StatusBadRequest || !strings.HasPrefix(body, `<hx-partial hx-target="#`+tt.answer+`-error"`) {
+			t.Errorf("%s: an error is %d %s, want only a message next to %s", tt.did, rec.Code, body, tt.answer)
 		}
 	}
 }
@@ -208,7 +227,7 @@ func TestHistory(t *testing.T) {
 	if body := rec.Body.String(); rec.Code != http.StatusBadRequest || !strings.Contains(body, "<h1>This page cannot be shown</h1>") || !strings.Contains(body, `<nav class="sidebar"`) {
 		t.Errorf("a page that cannot be loaded: %d %s", rec.Code, body)
 	}
-	next := newHistory(layout.ShellVM{}, paging.Page[job.Job]{Items: sampleJobs(t, finished...), Next: "a+b"}, golden.Now)
+	next := newHistory(layout.ShellVM{}, paging.Page[job.Job]{Items: sampleJobs(t, finished...), Next: "a+b"}, nil, golden.Now)
 	if next.OlderURL != "/jobs/history?after=a%2Bb" {
 		t.Errorf("the link to older jobs is %q", next.OlderURL)
 	}
@@ -217,7 +236,6 @@ func TestHistory(t *testing.T) {
 	golden.Check(t, "history-empty", History(HistoryVM{Shell: layout.ShellVM{JobBadge: layout.JobBadge("")}}))
 }
 
-// A misspelt class does nothing in a browser.
 // The log has the names of files that could not be read, whatever is in them.
 func TestLog(t *testing.T) {
 	a := newRecorder()
@@ -237,10 +255,11 @@ func TestLog(t *testing.T) {
 		t.Errorf("the log of no job answers %d", rec.Code)
 	}
 	lines := []job.LogLine{{At: golden.Now, Text: "“a<b>\xff\n.iso” could not be read."}}
-	golden.Check(t, "log", Log(newLog(layout.ShellVM{JobBadge: layout.JobBadge("")}, done.Items[0], lines, golden.Now)))
-	golden.Check(t, "log-empty", Log(newLog(layout.ShellVM{JobBadge: layout.JobBadge("")}, done.Items[0], nil, golden.Now)))
+	golden.Check(t, "log", Log(newLog(layout.ShellVM{JobBadge: layout.JobBadge("")}, done.Items[0], nil, lines, golden.Now)))
+	golden.Check(t, "log-empty", Log(newLog(layout.ShellVM{JobBadge: layout.JobBadge("")}, done.Items[0], nil, nil, golden.Now)))
 }
 
+// A misspelt class does nothing in a browser.
 func TestClassesHaveStyles(t *testing.T) {
 	css, err := os.ReadFile("../../static/app.css")
 	if err != nil {

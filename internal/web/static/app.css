@@ -1349,7 +1349,8 @@ a.small { color: var(--info); }
    below the line of its area. */
 
 /* Setup. */
-.setup-blank {
+.setup-blank,
+.blank-count { /* on the page Jobs */
 	width: 122px;
 	margin-block: var(--space-6) var(--space-4);
 	font-size: var(--text-18);

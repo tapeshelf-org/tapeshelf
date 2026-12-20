@@ -9,6 +9,9 @@ import (
 
 	"github.com/a-h/templ"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/checking"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
@@ -25,6 +28,7 @@ type PageVM struct {
 	Shell                            layout.ShellVM
 	RunningCard, Queue, Done, Drives templ.Component
 	NotQueued, Problems              templ.Component
+	Blank, Notify                    templ.Component
 }
 
 // RunningCardVM has a card for every job that has begun and not ended: one for each
@@ -63,7 +67,8 @@ type QueueVM struct{ Rows []QueueRowVM }
 
 type QueueRowVM struct {
 	ID, Title, Caption string
-	Pill               string // empty for none
+	Details            ui.Link // its label is "" without any
+	Pill               string  // empty for none
 	Tone               ui.Tone
 	Moves, Actions     []ui.Action
 }
@@ -95,26 +100,29 @@ type DriveVM struct {
 	Tone         ui.Tone
 	Tape, Code   string // Code is the number of the tape, such as "T008"
 	Job          string
+	Room         string // on a tape of the catalog, when somebody has written to it last
 	Note         string // what is going on, if that needs an explanation
 	// Eject has no URL if there is no tape, or if a job uses it.
 	Eject ui.Action
 }
 
-func newRunningCard(jobs []job.Job, list []drives.Drive, now time.Time) RunningCardVM {
+// newRunningCard gets about how long the jobs still take, by their numbers.
+func newRunningCard(jobs []job.Job, list []drives.Drive, times map[int64]app.JobTime, now time.Time) RunningCardVM {
 	if len(jobs) == 0 {
 		return RunningCardVM{Status: copy.JobsNone}
 	}
 	var vm RunningCardVM
 	var states []string
 	for _, j := range jobs {
-		c := newCard(j, now)
+		c := newCard(j, times[j.ID], now)
 		if len(jobs) > 1 && j.Drive != "" {
 			c.Meta += " · " + copy.JobOnDrive(j.Drive)
 		}
-		if i := slices.IndexFunc(list, func(d drives.Drive) bool { return d.Serial == j.Drive }); i >= 0 && j.HoldsDrive && !j.Cancelling {
-			if note := Calibrates(list[i], now); note != "" {
+		if i := slices.IndexFunc(list, func(d drives.Drive) bool { return d.Serial == j.Drive }); i >= 0 && j.HoldsDrive {
+			if note := Calibrates(list[i], now); note != "" && !j.Cancelling {
 				c.State, c.Tone, c.Instruction = copy.DriveCalibrating, ui.Info, note
 			}
+			nameTape(c.Steps, list[i].Loaded)
 		}
 		vm.Cards = append(vm.Cards, c)
 		states = append(states, copy.JobStatus(c.Title, c.State))
@@ -123,7 +131,20 @@ func newRunningCard(jobs []job.Job, list []drives.Drive, now time.Time) RunningC
 	return vm
 }
 
-func newCard(j job.Job, now time.Time) CardVM {
+// nameTape says what is on the tape that a job writes to. Only the drive has that without
+// another query, and it knows the tape as soon as that has its name.
+func nameTape(steps []StepVM, l *drives.Loaded) {
+	if l == nil || l.Tape == "" || l.Cartridge.Volume.Name == "" {
+		return
+	}
+	for i := range steps {
+		if steps[i].Title == copy.JobWriteTo(l.Tape) {
+			steps[i].Title += " · " + l.Cartridge.Volume.Name
+		}
+	}
+}
+
+func newCard(j job.Job, left app.JobTime, now time.Time) CardVM {
 	number := strconv.FormatInt(j.ID, 10)
 	c := CardVM{
 		ID: runningCardID + "-" + number, Title: j.Title, Meta: copy.JobMeta(number, whichTape(j)...),
@@ -145,6 +166,7 @@ func newCard(j job.Job, now time.Time) CardVM {
 		if j.StartedAt != nil {
 			c.Note = copy.JobStarted(format.DateTime(*j.StartedAt, now))
 		}
+		c.Note = strings.TrimSpace(c.Note + " " + doneIn(j, left))
 		c.Actions = []ui.Action{pause, cancel}
 	case job.Pausing:
 		moving = true
@@ -195,7 +217,11 @@ func newCard(j job.Job, now time.Time) CardVM {
 			amounts = append(amounts, rate)
 		}
 		if moving && p.Remaining > 0 {
-			amounts = append(amounts, copy.JobLeft(format.About(p.Remaining)))
+			about := copy.JobLeft(format.About(p.Remaining))
+			if CurrentStep(j).Name == job.StepWrite && left.Verify > 0 {
+				about = copy.JobThenReadBack(about)
+			}
+			amounts = append(amounts, about)
 		}
 		c.Amounts = strings.Join(amounts, " · ")
 		if asks {
@@ -210,12 +236,48 @@ func newCard(j job.Job, now time.Time) CardVM {
 				step.Detail = "" // it is above, where the user looks first
 			}
 		}
+		if step.State == ui.StepTodo && step.Detail == "" {
+			step.Detail = whatComes(s.Name, j.Kind)
+		}
 		if asks && s.Name == job.StepWrite {
 			step.Detail = copy.JobAfterSummary
 		}
 		c.Steps = append(c.Steps, step)
 	}
 	return c
+}
+
+// doneIn says when a job that runs is done, or "" if nobody knows. While it moves the data of
+// the tape that it writes or checks, it needs no other one.
+func doneIn(j job.Job, left app.JobTime) string {
+	if left.Sum() == 0 {
+		return ""
+	}
+	about := format.About(left.Sum())
+	if j.TapeCount > 1 {
+		return copy.JobTapeDoneIn(about)
+	}
+	text := copy.JobDoneIn(about, left.Verify > 0 && left.Read+left.Write > 0)
+	if step := CurrentStep(j).Name; writes(j) && (step == job.StepWrite || step == job.StepVerify) || j.Kind == checking.Name && step == job.StepVerify {
+		text = copy.JobNoTapeChange + " " + text
+	}
+	return text
+}
+
+// writes reports whether a job writes files of a collection to a tape.
+func writes(j job.Job) bool { return j.Kind == collection.WriteJob || j.Kind == copying.Name }
+
+// whatComes describes a step that has not begun, and about which the job does not say anything.
+func whatComes(step, kind string) string {
+	switch {
+	case !writes(job.Job{Kind: kind}):
+		return ""
+	case step == job.StepVerify:
+		return copy.JobVerifyNote
+	case step == job.StepFinalize:
+		return copy.JobFinalizeNote
+	}
+	return ""
 }
 
 // StateOf returns the state of a job that has begun and not ended, in words.
@@ -300,7 +362,7 @@ func driveNote(j job.Job) string {
 }
 
 func newStep(s job.Step, j job.Job) StepVM {
-	vm := StepVM{StepProps: ui.StepProps{Title: stepTitle(s.Name, j.PresentTapes()), State: ui.StepTodo}, Detail: s.Detail}
+	vm := StepVM{StepProps: ui.StepProps{Title: stepTitle(s.Name, j), State: ui.StepTodo}, Detail: s.Detail}
 	switch s.State {
 	case job.StepRunning:
 		vm.State = ui.StepCurrent
@@ -339,7 +401,7 @@ func stepsNow(j job.Job) []job.Step {
 	return j.Steps
 }
 
-func stepTitle(name string, tapes []string) string {
+func stepTitle(name string, j job.Job) string {
 	switch name {
 	case job.StepSummary:
 		return copy.JobSummary
@@ -350,13 +412,16 @@ func stepTitle(name string, tapes []string) string {
 	case job.StepRead:
 		return copy.JobRead
 	case job.StepWrite:
-		if len(tapes) == 1 {
+		if tapes := j.PresentTapes(); len(tapes) == 1 {
 			return copy.JobWriteTo(tapes[0])
 		}
 		return copy.JobWrite
 	case job.StepVerify:
 		return copy.JobVerify
 	case job.StepFinalize:
+		if writes(j) {
+			return copy.JobDescribe
+		}
 		return copy.JobFinalize
 	case job.StepClean:
 		return copy.JobClean
@@ -364,7 +429,13 @@ func stepTitle(name string, tapes []string) string {
 	return name
 }
 
-func newQueue(jobs []job.Job, now time.Time) QueueVM {
+// coming is what is known about the jobs in the queue besides themselves.
+type coming struct {
+	times   map[int64]app.JobTime
+	changes []app.TapeChange
+}
+
+func newQueue(jobs []job.Job, next coming, now time.Time) QueueVM {
 	// The arrows move a job only among those that wait for a drive.
 	movable := func(j job.Job) bool { return j.State == job.Queued && !j.HoldsDrive }
 	var order []int64
@@ -375,7 +446,7 @@ func newQueue(jobs []job.Job, now time.Time) QueueVM {
 	}
 	var vm QueueVM
 	for _, j := range jobs {
-		row := newQueueRow(j, now)
+		row := newQueueRow(j, next, now)
 		if movable(j) {
 			move := func(label, glyph string, to job.Direction, end int64) ui.Action {
 				return ui.Action{
@@ -396,7 +467,7 @@ func newQueue(jobs []job.Job, now time.Time) QueueVM {
 	return vm
 }
 
-func newQueueRow(j job.Job, now time.Time) QueueRowVM {
+func newQueueRow(j job.Job, next coming, now time.Time) QueueRowVM {
 	row := QueueRowVM{ID: queueID + "-" + strconv.FormatInt(j.ID, 10), Title: j.Title}
 	if j.Position > 0 {
 		row.Title = copy.JobPlace(format.Count(j.Position), j.Title)
@@ -405,11 +476,29 @@ func newQueueRow(j job.Job, now time.Time) QueueRowVM {
 		row.Pill, row.Tone = strings.Join(j.Tapes, " + "), ui.Warn
 	}
 	var caption []string
+	if p := j.Progress; p != nil && p.Total.Bytes > 0 && j.StartedAt == nil {
+		caption = append(caption, format.Bytes(p.Total.Bytes))
+	}
 	switch {
 	case j.Automatic:
 		caption = append(caption, copy.JobAutomatic)
 	case j.AddedBy != "":
 		caption = append(caption, copy.JobAddedBy(j.AddedBy))
+	}
+	if i := slices.IndexFunc(next.changes, func(c app.TapeChange) bool { return c.Job == j.ID }); i >= 0 {
+		c := next.changes[i]
+		caption = append(caption, whatToInsert(c))
+		if c.Blank {
+			row.Pill, row.Tone = copy.JobNeedsBlank(c.From), ui.Warn
+		}
+	}
+	if t := next.times[j.ID]; t.Write > 0 && t.Read == 0 {
+		caption = append(caption, copy.JobPlusReadBack(format.About(t.Write)))
+	} else if t.Sum() > 0 {
+		caption = append(caption, format.About(t.Sum()))
+	}
+	if j.Kind == copying.Name && len(j.Tapes) > 0 {
+		row.Details = ui.Link{Label: copy.JobDetails, Href: routes.TapesWith(routes.TapesView{Tape: j.Tapes[0]})}
 	}
 	act := func(label, method, url, target string) ui.Action {
 		return ui.Action{Label: label, Of: j.Title, Method: method, URL: url, Target: "#" + target}
@@ -419,6 +508,9 @@ func newQueueRow(j job.Job, now time.Time) QueueRowVM {
 	case j.State == job.Scheduled:
 		if j.ScheduledAt != nil {
 			caption = append([]string{format.DateTime(*j.ScheduledAt, now)}, caption...)
+		}
+		if len(j.Tapes) > 0 {
+			caption = append(caption, copy.JobWillNeed(strings.Join(j.Tapes, " + ")))
 		}
 		row.Pill, row.Tone = copy.JobScheduled, ui.Muted
 		row.Actions = []ui.Action{act(copy.JobRunNow, "", routes.JobRunNow(j.ID), queueID), remove}
@@ -438,14 +530,31 @@ func newQueueRow(j job.Job, now time.Time) QueueRowVM {
 	return row
 }
 
+// whatToInsert says which tapes somebody has to insert for a job in the queue, and when.
+func whatToInsert(c app.TapeChange) string {
+	about := ""
+	if c.In > 0 {
+		about = format.About(c.In)
+	}
+	becomes := ""
+	if c.Blank {
+		becomes = c.Tape
+	}
+	first := c.From
+	if first == "" && !c.Blank {
+		first = c.Tape
+	}
+	return copy.JobInsertIn(first, c.Blank, becomes, about)
+}
+
 // doneFor is how long a job stays on the page.
 const doneFor = 30 * 24 * time.Hour
 
-func newDone(page paging.Page[job.Job], now time.Time) DoneVM {
+func newDone(page paging.Page[job.Job], late map[int64][]app.Setback, now time.Time) DoneVM {
 	var vm DoneVM
 	for _, j := range page.Items {
 		if j.FinishedAt != nil && now.Sub(*j.FinishedAt) <= doneFor {
-			vm.Rows = append(vm.Rows, newDoneRow(j, now))
+			vm.Rows = append(vm.Rows, newDoneRow(j, late[j.ID], now))
 		}
 	}
 	if page.Next != "" || len(vm.Rows) < len(page.Items) {
@@ -454,10 +563,10 @@ func newDone(page paging.Page[job.Job], now time.Time) DoneVM {
 	return vm
 }
 
-func newHistory(shell layout.ShellVM, page paging.Page[job.Job], now time.Time) HistoryVM {
+func newHistory(shell layout.ShellVM, page paging.Page[job.Job], late map[int64][]app.Setback, now time.Time) HistoryVM {
 	vm := HistoryVM{Shell: shell}
 	for _, j := range page.Items {
-		vm.Rows = append(vm.Rows, newDoneRow(j, now))
+		vm.Rows = append(vm.Rows, newDoneRow(j, late[j.ID], now))
 	}
 	if page.Next != "" {
 		vm.OlderURL = routes.JobHistory(page.Next)
@@ -465,13 +574,20 @@ func newHistory(shell layout.ShellVM, page paging.Page[job.Job], now time.Time) 
 	return vm
 }
 
-func newDoneRow(j job.Job, now time.Time) DoneRowVM {
+// newDoneRow gets the problems that the job got over.
+func newDoneRow(j job.Job, late []app.Setback, now time.Time) DoneRowVM {
 	row := DoneRowVM{Title: j.Title, What: lastDetail(j), LogURL: routes.JobLog(j.ID)}
 	if j.FinishedAt != nil {
 		row.When = format.Date(*j.FinishedAt, now)
 		if row.What == "" && j.StartedAt != nil {
 			row.What = copy.JobTook(format.Duration(j.FinishedAt.Sub(*j.StartedAt)))
 		}
+	}
+	if j.TapeCount > 1 && writes(j) && j.State == job.Done { // the last step knows only of the last one
+		row.What = copy.JobLastOf(format.Count(j.TapeCount), row.What)
+	}
+	if len(late) > 0 && j.State == job.Done {
+		row.What = strings.TrimSpace(whyLate(late, now) + " " + row.What)
 	}
 	switch j.State {
 	case job.Failed:
@@ -480,14 +596,48 @@ func newDoneRow(j job.Job, now time.Time) DoneRowVM {
 		row.Result = copy.JobResultCancelled
 	default: // job.Done
 		row.Result, row.Tone = copy.JobResultDone, ui.Ok
-		if j.Kind == checking.Name {
-			// Such a job is done too when the tape has failed, and only What says which.
-			row.Result, row.Tone = copy.JobResultChecked, ui.Muted
-		} else if slices.ContainsFunc(j.Steps, func(s job.Step) bool { return s.Name == job.StepVerify && s.State == job.StepDone }) {
+		switch {
+		case j.Kind == checking.Name:
+			// Such a job is done too when the tape has failed. Its step has a warning then.
+			row.Result = copy.JobResultHealthy
+			if slices.ContainsFunc(j.Steps, func(s job.Step) bool { return s.Warning }) {
+				row.Result, row.Tone = copy.JobResultBadTape, ui.Bad
+			}
+		case len(late) > 0:
+			row.Result, row.Tone = copy.JobResultLate, ui.Warn
+		case verified(j):
 			row.Result = copy.JobResultVerified
 		}
 	}
 	return row
+}
+
+// verified reports whether a job has read back what it has written.
+func verified(j job.Job) bool {
+	return slices.ContainsFunc(j.Steps, func(s job.Step) bool { return s.Name == job.StepVerify && s.State == job.StepDone })
+}
+
+// whyLate says what has held up a job, and until when. If that was more than one thing, the first
+// one has to do; the log has all of them.
+func whyLate(late []app.Setback, now time.Time) string {
+	first, last := late[0], late[len(late)-1]
+	why := copy.JobLateOther
+	switch first.Kind {
+	case app.ProblemSource:
+		why = copy.JobLateSource(first.Path)
+	case app.ProblemPowerCut:
+		why = copy.JobLatePower
+	case app.ProblemDriveGone:
+		why = copy.JobLateDrive
+	case app.ProblemWriteError:
+		why = copy.JobLateTape
+		if first.Tape != "" {
+			why = copy.JobLateWrite(first.Tape)
+		}
+	case app.ProblemVerifyFailed:
+		why = copy.JobLateVerify(first.Tape)
+	}
+	return copy.JobLate(format.DateTime(first.From, now), why, format.DateTime(last.Until, now))
 }
 
 // lastDetail is the reason of a failure, or what the last step with something to say
@@ -506,19 +656,28 @@ func lastDetail(j job.Job) string {
 func NewDrives(list []drives.Drive, jobs []job.Job, now time.Time) DrivesVM {
 	var vm DrivesVM
 	for _, d := range list {
-		i := slices.IndexFunc(jobs, func(j job.Job) bool { return j.HoldsDrive && j.Drive == d.Serial })
-		var holder int64
-		if i >= 0 {
-			holder = jobs[i].ID
+		var holder *job.Job
+		if i := slices.IndexFunc(jobs, func(j job.Job) bool { return j.HoldsDrive && j.Drive == d.Serial }); i >= 0 {
+			holder = &jobs[i]
 		}
 		one := newDrive(d, holder, now)
 		// The tape of a paused job stays, because it goes on with it.
-		if d.Loaded != nil && d.State != drives.StateGone && d.Job == 0 && (holder == 0 || jobs[i].State == job.Waiting) {
-			one.Eject = ui.Action{Label: copy.DriveEject, Of: d.Serial, URL: routes.DriveEject(d.Serial), Target: "#" + drivesID}
+		if d.Loaded != nil && d.State != drives.StateGone && d.Job == 0 && (holder == nil || holder.State == job.Waiting) {
+			one.Eject = ejectTape(d, drivesID)
 		}
 		vm.Drives = append(vm.Drives, one)
 	}
 	return vm
+}
+
+// ejectTape ejects the tape that is in the drive now, and no other one that somebody inserts
+// before the button is pressed.
+func ejectTape(d drives.Drive, target string) ui.Action {
+	a := ui.Action{Label: copy.DriveEject, Of: d.Serial, URL: routes.DriveEject(d.Serial), Target: "#" + target}
+	if stay := d.Loaded.Stay; stay != "" {
+		a.Name, a.Value, a.Key = "stay", stay, "tape"
+	}
+	return a
 }
 
 // Calibrates explains why a drive with a new tape is busy for so long, or is "" if it does
@@ -531,7 +690,8 @@ func Calibrates(d drives.Drive, now time.Time) string {
 	return copy.DriveCalibrates(format.Generation(d.Generation), format.About(usual), format.Duration(longest), format.DateTime(d.Calibrating, now))
 }
 
-func newDrive(d drives.Drive, holder int64, now time.Time) DriveVM {
+// newDrive gets the job that keeps the drive, or nil.
+func newDrive(d drives.Drive, holder *job.Job, now time.Time) DriveVM {
 	vm := DriveVM{Model: copy.JobDriveModel(format.Generation(d.Generation), d.Model), Tape: copy.JobDriveEmpty}
 	switch d.State {
 	case drives.StateIdle:
@@ -552,6 +712,8 @@ func newDrive(d drives.Drive, holder int64, now time.Time) DriveVM {
 		vm.State, vm.Tone = copy.JobDriveBusy, ui.Info
 		if d.Cleaning {
 			vm.State = copy.JobDriveCleans
+		} else if holder != nil && holder.ID == d.Job {
+			vm.State = cmp.Or(workOf(*holder), vm.State)
 		}
 	}
 	if l := d.Loaded; l != nil {
@@ -567,8 +729,8 @@ func newDrive(d drives.Drive, holder int64, now time.Time) DriveVM {
 	switch {
 	case d.Job != 0:
 		vm.Job = copy.JobDriveUsed(strconv.FormatInt(d.Job, 10))
-	case holder != 0:
-		vm.Job = copy.JobDriveKept(strconv.FormatInt(holder, 10))
+	case holder != nil:
+		vm.Job = copy.JobDriveKept(strconv.FormatInt(holder.ID, 10))
 		if d.State == drives.StateIdle {
 			vm.State, vm.Tone = copy.JobDriveBusy, ui.Info
 		}
@@ -577,4 +739,20 @@ func newDrive(d drives.Drive, holder int64, now time.Time) DriveVM {
 		vm.State, vm.Tone, vm.Tape, vm.Note = copy.DriveCalibrating, ui.Info, copy.JobDriveNewTape, note
 	}
 	return vm
+}
+
+// workOf says in a word what a job does with the tape at the moment, or "".
+func workOf(j job.Job) string {
+	if j.State != job.Running && j.State != job.Pausing {
+		return ""
+	}
+	switch CurrentStep(j).Name {
+	case job.StepFormat:
+		return copy.JobDriveFormats
+	case job.StepWrite:
+		return copy.JobDriveWrites
+	case job.StepRead, job.StepVerify:
+		return copy.JobDriveReads
+	}
+	return ""
 }

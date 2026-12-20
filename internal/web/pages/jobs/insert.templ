@@ -156,7 +156,7 @@ templ eraseForm(vm EraseVM) {
 		hx-morph-skip
 	>
 		<input type="hidden" name="action" value="erase"/>
-		@ui.Field(copy.EraseLabel, copy.EraseHint) {
+		@ui.Field(vm.Label, copy.EraseHint) {
 			<input
 				id={ vm.InputID }
 				class="mono"
@@ -168,7 +168,7 @@ templ eraseForm(vm EraseVM) {
 				spellcheck="false"
 			/>
 		}
-		@ui.Btn(ui.BtnProps{Label: copy.EraseButton, Submit: true})
+		@ui.Btn(ui.BtnProps{Label: vm.Button, Submit: true})
 	</form>
 }
 

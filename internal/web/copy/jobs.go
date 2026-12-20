@@ -48,7 +48,9 @@ const (
 	JobScheduled       = "scheduled"
 	JobResultVerified  = "✓ verified"
 	JobResultDone      = "✓ done"
-	JobResultChecked   = "finished"
+	JobResultHealthy   = "✓ healthy"
+	JobResultBadTape   = "✕ not healthy"
+	JobResultLate      = "↻ finished late"
 	JobResultFailed    = "✕ failed"
 	JobResultCancelled = "cancelled"
 )
@@ -59,6 +61,14 @@ func JobNextWith(tapes string) string {
 		return "next"
 	}
 	return "next · " + tapes
+}
+
+// JobNeedsBlank is the tape that somebody has to insert for a job, after the original of a copy.
+func JobNeedsBlank(original string) string {
+	if original == "" {
+		return "blank tape"
+	}
+	return original + " + blank tape"
 }
 
 // What the user has to do while a job waits, if the job itself does not say more.
@@ -84,6 +94,21 @@ const (
 	JobHoldsDrive = "The drive is kept for this job, so no other job starts on it."
 	JobLeftDrive  = "Other jobs may use the drive in the meantime."
 )
+
+// JobNoTapeChange stands before JobDoneIn.
+const JobNoTapeChange = "No tape change needed."
+
+// JobDoneIn has a time such as "about 15 min". readBack means that the job has to read back then
+// what it has written.
+func JobDoneIn(about string, readBack bool) string {
+	if readBack {
+		return "Done in " + about + " with read-back."
+	}
+	return "Done in " + about + "."
+}
+
+// JobTapeDoneIn is for a job with several tapes.
+func JobTapeDoneIn(about string) string { return "Done with this tape in " + about + "." }
 
 func JobStarted(at string) string    { return "Started " + at + "." }
 func JobWaitsSince(at string) string { return "Waiting since " + at + "." }
@@ -122,13 +147,67 @@ func JobOnDrive(serial string) string { return "drive " + serial }
 // JobPlace is an entry of the queue with its position.
 func JobPlace(position, title string) string { return position + " · " + title }
 
-func JobRateFromNAS(rate string) string { return rate + " from the NAS" }
-func JobLeft(about string) string       { return about + " left" }
-func JobTook(duration string) string    { return "took " + duration }
+func JobRateFromNAS(rate string) string  { return rate + " from the NAS" }
+func JobLeft(about string) string        { return about + " left" }
+func JobThenReadBack(left string) string { return left + ", then read-back" }
+func JobTook(duration string) string     { return "took " + duration }
 
 const JobAutomatic = "added by itself"
 
 func JobAddedBy(name string) string { return "added by " + name }
+
+// JobInsertIn says what to insert for a job in the queue: the tape with the number tape if that
+// is not "", and then a blank one if blank is true, which gets the number becomes. about is when,
+// such as "about 15 min", or "".
+func JobInsertIn(tape string, blank bool, becomes, about string) string {
+	text := "insert "
+	if about != "" {
+		text = "in " + about + ", insert "
+	}
+	text += tape
+	if blank {
+		if tape != "" {
+			text += ", then "
+		}
+		text += "a blank tape"
+		if becomes != "" {
+			text += ", which becomes " + becomes
+		}
+	}
+	return text
+}
+
+// JobPlusReadBack is how long a job writes.
+func JobPlusReadBack(about string) string { return about + " plus read-back" }
+
+// JobWillNeed is about a job that begins on a later day.
+func JobWillNeed(tapes string) string { return "it will ask for " + tapes }
+
+const JobDetails = "Details"
+
+// JobLastOf is about a finished job that has written several tapes. last is what it says about
+// the last one.
+func JobLastOf(tapes, last string) string { return tapes + " tapes. The last one: " + last }
+
+// What has held up a job. JobLate puts it between two times.
+const (
+	JobLatePower = "the power was gone"
+	JobLateDrive = "the drive was gone"
+	JobLateTape  = "the drive could not use a blank tape"
+	JobLateOther = "something was in the way"
+)
+
+func JobLateSource(folder string) string { return folder + " could not be reached" }
+func JobLateWrite(tape string) string    { return "the drive could not write on " + tape + " any more" }
+func JobLateVerify(tape string) string   { return tape + " did not keep what was written" }
+
+// JobLate has the time when a job was held up, why, and when that was over.
+func JobLate(from, why, until string) string {
+	if from == until {
+		return "Held up on " + from + ": " + why + "."
+	}
+	return "Held up on " + from + ": " + why + ". That was over on " + until + "."
+}
 
 // JobProgress names the bar for screen readers.
 func JobProgress(title string) string { return "Progress of " + title }
@@ -144,8 +223,15 @@ const (
 	JobRead     = "Read from the tape"
 	JobWrite    = "Write to the tape"
 	JobVerify   = "Read back and compare sha256"
+	JobDescribe = "Update catalog and /_tapeshelf/"
 	JobFinalize = "Finish"
 	JobClean    = "Clean the drive"
+)
+
+// What the last steps of a job that writes are going to do.
+const (
+	JobVerifyNote   = "Every new file is read again from the tape"
+	JobFinalizeNote = "Manifest and catalog copy on the tape, catalog backup on the NAS"
 )
 
 // JobAfterSummary is when a job begins to write while it asks the exporter.
@@ -168,6 +254,9 @@ const (
 	JobDriveBusy     = "Busy"
 	JobDriveCleaning = "Needs cleaning"
 	JobDriveCleans   = "Cleaning now"
+	JobDriveFormats  = "Formatting"
+	JobDriveWrites   = "Writing"
+	JobDriveReads    = "Reading"
 	JobDriveNew      = "New"
 	JobDriveReplaced = "Not in use"
 	JobDriveGone     = "Not connected"
@@ -189,3 +278,93 @@ func JobDriveModel(generation, model string) string { return generation + " · "
 func JobDriveKept(job string) string { return "kept for job #" + job }
 
 func JobDriveUsed(number string) string { return "used by job #" + number }
+
+// JobRoom is how much more a tape takes.
+func JobRoom(size string) string { return size + " free" }
+
+// The box with the blank tapes.
+const (
+	JobsBlank          = "Blank tapes"
+	JobsBlankChange    = "How many blank tapes you have"
+	JobsBlankNone      = "–"
+	JobsBlankUncounted = "Nobody has counted them yet. Type how many you have."
+	JobsBlankHint      = "Type the number to correct it. tapeshelf takes off each one that it writes to."
+	JobsBlankUnplanned = "None of them is planned."
+)
+
+// JobsBlankCount is the button next to what waits for a blank tape. It leads to the box.
+func JobsBlankCount(n string) string { return JobsBlank + ": " + n }
+
+// JobsBlankPlannedFor has the numbers that the tapes get.
+func JobsBlankPlannedFor(tapes []string) string { return "Planned for " + and(tapes) + "." }
+
+// JobsBlankPlanned is for jobs that need more tapes than have a number yet.
+func JobsBlankPlanned(n string, one bool) string {
+	if one {
+		return "1 is planned for the queue."
+	}
+	return n + " are planned for the queue."
+}
+
+// JobsBlankQueue is for a queue that needs more tapes than there are.
+func JobsBlankQueue(n string) string { return "The queue needs " + n + "." }
+
+// JobsBlankNeeded is for tapes that nobody has counted.
+func JobsBlankNeeded(tapes string) string { return "What waits needs " + tapes + "." }
+
+func JobsBlankInDrive(n string, one bool) string {
+	if one {
+		return "1 is in a drive, which the number does not have."
+	}
+	return n + " are in drives, which the number does not have."
+}
+
+// JobsBlankBuy says what the tapes to buy are for, if that is a single thing.
+func JobsBlankBuy(n, what string) string {
+	if what == "" {
+		return "Buy " + n + " more for everything that waits."
+	}
+	return "Buy " + n + " more " + what + "."
+}
+
+const JobsBlankToSpare = "to have one to spare"
+
+func JobsBlankForCopy(copy, volume string) string { return "for copy " + copy + " of " + volume }
+
+// The box about notifications.
+const (
+	JobsNotify       = "Notifications"
+	JobsNotifyNone   = "Nobody gets a message when a job needs a tape."
+	JobsNotifyChange = "Change in Settings"
+)
+
+// JobsNotifyChannel names a channel, which is a notify.Channel.
+func JobsNotifyChannel(channel string) string {
+	switch channel {
+	case "ntfy":
+		return "Phone via ntfy"
+	case "email":
+		return "Email"
+	}
+	return "Other services"
+}
+
+// JobsNotifyEvent has a config.NotifyEvent.
+func JobsNotifyEvent(event string) string {
+	switch event {
+	case "tape_needed":
+		return "tape changes"
+	case "problem":
+		return "problems"
+	case "job_finished":
+		return "finished jobs"
+	case "check_or_copy_due":
+		return "checks and copies that are due"
+	case "weekly_summary":
+		return "weekly summary"
+	}
+	return event
+}
+
+// JobsNotifyWhat is everything that a channel gets.
+func JobsNotifyWhat(events []string) string { return strings.Join(events, ", ") }

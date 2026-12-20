@@ -19,11 +19,14 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
@@ -34,8 +37,13 @@ import (
 type App interface {
 	Jobs(ctx context.Context, states []job.State, page paging.Request) (paging.Page[job.Job], error)
 	Job(ctx context.Context, id int64) (*job.Job, error)
+	JobTimes(ctx context.Context, jobs []job.Job) (map[int64]app.JobTime, error)
+	JobSetbacks(ctx context.Context, jobs []job.Job) (map[int64][]app.Setback, error)
 	JobLog(ctx context.Context, id int64) ([]job.LogLine, error)
 	Drives() []drives.Drive
+	Tape(ctx context.Context, id string) (library.Tape, error)
+	Overview(ctx context.Context) (app.Overview, error)
+	Messages(ctx context.Context) ([]app.Messages, error)
 	NotQueuedYet(ctx context.Context) (app.NotQueuedYet, error)
 	CheckTape(ctx context.Context, id string) (*job.Job, error)
 	CopyTape(ctx context.Context, r copying.Request) (*job.Job, error)
@@ -48,9 +56,9 @@ type App interface {
 	RemoveJob(ctx context.Context, id int64) error
 
 	TapeRequest(ctx context.Context, id int64) (app.TapeRequest, error)
-	SkipJob(ctx context.Context, id int64) (*job.Job, error)
-	SnoozeJob(ctx context.Context, id int64, delay time.Duration) (*job.Job, error)
-	EjectDrive(ctx context.Context, serial string) error
+	SkipJob(ctx context.Context, id int64, seen *time.Time) (*job.Job, error)
+	SnoozeJob(ctx context.Context, id int64, delay time.Duration, seen *time.Time) (*job.Job, error)
+	EjectDrive(ctx context.Context, serial, stay string) error
 	CleanDrive(ctx context.Context, serial string) (*job.Job, error)
 
 	Problems(ctx context.Context) (app.Problems, error)
@@ -66,6 +74,8 @@ const (
 	doneID        = "jobs-done"
 	drivesID      = "jobs-drives"
 	problemNoteID = "jobs-problem-note"
+	blankID       = "jobs-blank-tapes"
+	notifyID      = "jobs-notifications"
 
 	// The page "Insert a tape". These two exist once for each job.
 	insertID     = "jobs-insert"
@@ -84,14 +94,19 @@ type Handler struct {
 // New registers the fragments of the page. now is time.Now, except in tests.
 func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handler {
 	h := &Handler{render: rd, live: live, app: a, now: now}
-	// The progress of a job comes every second, so this card loads nothing else.
+	// The progress of a job comes every second, so this card loads nothing about other jobs. The
+	// queue says when the next tape is needed, which changes with it.
 	live.Add(runningCardID, access.Read, h.runningCard, events.JobUpdated{}, events.JobProgress{}, events.DriveUpdated{})
-	live.Add(queueID, access.Read, h.queue, events.QueueChanged{}, events.JobUpdated{})
+	live.Add(queueID, access.Read, h.queue, events.QueueChanged{}, events.JobUpdated{}, events.JobProgress{}, events.DriveUpdated{}, events.TapeUpdated{}, events.TripUpdated{})
 	live.Add(notQueuedID, access.Read, h.notQueued, events.JobUpdated{}, events.QueueChanged{}, events.CollectionUpdated{}, events.ScanDone{},
 		events.TapeUpdated{}, events.DriveUpdated{}, events.BlankTapesChanged{})
 	live.Add(doneID, access.Read, h.done, events.JobUpdated{})
-	live.Add(drivesID, access.Read, h.drives, events.DriveUpdated{}, events.JobUpdated{})
+	live.Add(drivesID, access.Read, h.drives, events.DriveUpdated{}, events.JobUpdated{}, events.TapeUpdated{})
 	live.Add(problemNoteID, access.Read, h.problemNote, events.JobUpdated{}, events.DriveUpdated{}, events.ScanDone{}, events.ProblemOpened{}, events.ProblemResolved{})
+
+	live.Add(blankID, access.Read, h.blank, events.BlankTapesChanged{}, events.QueueChanged{}, events.JobUpdated{}, events.TapeUpdated{}, events.CollectionUpdated{},
+		events.ScanDone{}, events.DriveUpdated{})
+	live.Add(notifyID, access.Read, h.notify) // the settings are on another page
 
 	// A tape can arrive from a trip while somebody looks at the page.
 	live.AddFor(insertID, access.Read, h.request,
@@ -113,6 +128,8 @@ func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
 		Done:        live.Fragment(doneID),
 		Drives:      live.Fragment(drivesID),
 		Problems:    live.Fragment(problemNoteID),
+		Blank:       live.Fragment(blankID),
+		Notify:      live.Fragment(notifyID),
 		Shell:       live.Shell(copy.Jobs, layout.Jobs),
 	}))
 }
@@ -126,7 +143,12 @@ func (h *Handler) History(w http.ResponseWriter, r *http.Request) {
 		live.Fail(w, layout.Jobs, err)
 		return
 	}
-	h.render.OK(w, r, History(newHistory(live.Shell(copy.JobsHistory, layout.Jobs), page, h.now())))
+	late, err := h.app.JobSetbacks(r.Context(), page.Items)
+	if err != nil {
+		live.Fail(w, layout.Jobs, err)
+		return
+	}
+	h.render.OK(w, r, History(newHistory(live.Shell(copy.JobsHistory, layout.Jobs), page, late, h.now())))
 }
 
 // What the fragments load.
@@ -147,7 +169,11 @@ func (h *Handler) runningCard(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return RunningCard(newRunningCard(page.Items, h.app.Drives(), h.now())), nil
+	times, err := h.app.JobTimes(ctx, page.Items)
+	if err != nil {
+		return nil, err
+	}
+	return RunningCard(newRunningCard(page.Items, h.app.Drives(), times, h.now())), nil
 }
 
 func (h *Handler) queue(ctx context.Context) (templ.Component, error) {
@@ -155,7 +181,19 @@ func (h *Handler) queue(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return Queue(newQueue(page.Items, h.now())), nil
+	if len(page.Items) == 0 {
+		return Queue(QueueVM{}), nil
+	}
+	var next coming
+	if next.times, err = h.app.JobTimes(ctx, page.Items); err != nil {
+		return nil, err
+	}
+	o, err := h.app.Overview(ctx)
+	if err != nil {
+		return nil, err
+	}
+	next.changes = o.TapeChanges
+	return Queue(newQueue(page.Items, next, h.now())), nil
 }
 
 func (h *Handler) done(ctx context.Context) (templ.Component, error) {
@@ -163,7 +201,11 @@ func (h *Handler) done(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return Done(newDone(page, h.now())), nil
+	late, err := h.app.JobSetbacks(ctx, page.Items)
+	if err != nil {
+		return nil, err
+	}
+	return Done(newDone(page, late, h.now())), nil
 }
 
 func (h *Handler) drives(ctx context.Context) (templ.Component, error) {
@@ -171,46 +213,73 @@ func (h *Handler) drives(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return Drives(NewDrives(slices.DeleteFunc(h.app.Drives(), drives.Drive.Forgotten), page.Items, h.now())), nil
+	list := slices.DeleteFunc(h.app.Drives(), drives.Drive.Forgotten)
+	vm := NewDrives(list, page.Items, h.now())
+	for i, d := range list {
+		if d.Loaded == nil || d.Loaded.Tape == "" || d.State == drives.StateGone {
+			continue
+		}
+		t, err := h.app.Tape(ctx, d.Loaded.Tape)
+		if err != nil {
+			return nil, err
+		}
+		if t.Usage.Capacity > 0 {
+			vm.Drives[i].Room = copy.JobRoom(format.Bytes(t.Usage.Free))
+		}
+	}
+	return Drives(vm), nil
 }
 
 // The actions. Each has a twin in the API that calls the same method of app.
 
+// answer is Live.Answer for a page that somebody may have looked at for a while. If an action
+// comes too late, its answer also has the fragment as it is now, so that the message and what
+// is on the page fit together.
+func (h *Handler) answer(w http.ResponseWriter, r *http.Request, id string, err error) {
+	if err != nil {
+		if code := app.Explain(err).Code; code == fault.Conflict || code == fault.DriveBusy {
+			h.live.AnswerStale(w, r, id, err)
+			return
+		}
+	}
+	h.live.Answer(w, r, id, err)
+}
+
 func (h *Handler) Pause(w http.ResponseWriter, r *http.Request) {
 	_, err := h.app.PauseJob(r.Context(), jobID(r))
-	h.live.Answer(w, r, runningCardID, err)
+	h.answer(w, r, runningCardID, err)
 }
 
 func (h *Handler) Resume(w http.ResponseWriter, r *http.Request) {
 	_, err := h.app.ResumeJob(r.Context(), jobID(r))
-	h.live.Answer(w, r, runningCardID, err)
+	h.answer(w, r, runningCardID, err)
 }
 
 func (h *Handler) Cancel(w http.ResponseWriter, r *http.Request) {
 	_, err := h.app.CancelJob(r.Context(), jobID(r))
-	h.live.Answer(w, r, runningCardID, err)
+	h.answer(w, r, runningCardID, err)
 }
 
 func (h *Handler) RunNow(w http.ResponseWriter, r *http.Request) {
 	_, err := h.app.RunJobNow(r.Context(), jobID(r))
-	h.live.Answer(w, r, queueID, err)
+	h.answer(w, r, queueID, err)
 }
 
 func (h *Handler) Move(w http.ResponseWriter, r *http.Request) {
 	_, err := h.app.MoveJob(r.Context(), jobID(r), job.Direction(r.FormValue("to")))
-	h.live.Answer(w, r, queueID, err)
+	h.answer(w, r, queueID, err)
 }
 
 func (h *Handler) Remove(w http.ResponseWriter, r *http.Request) {
 	err := h.app.RemoveJob(r.Context(), jobID(r))
-	h.live.Answer(w, r, queueID, err)
+	h.answer(w, r, queueID, err)
 }
 
 // Check adds the job that reads a tape back. Other pages have the button too, with fragments
 // of their own.
 func (h *Handler) Check(w http.ResponseWriter, r *http.Request) {
 	_, err := h.app.CheckTape(r.Context(), r.PathValue("id"))
-	h.live.Answer(w, r, notQueuedID, err)
+	h.answer(w, r, notQueuedID, err)
 }
 
 // Copy adds the job that copies a tape, also for the page Copy a tape. Without a number, it is the
@@ -221,7 +290,7 @@ func (h *Handler) Copy(w http.ResponseWriter, r *http.Request) {
 		number = -1 // there is no such copy, and app says so
 	}
 	_, err = h.app.CopyTape(r.Context(), copying.Request{Tape: r.PathValue("id"), Copy: number, Place: r.FormValue("place")})
-	h.live.Answer(w, r, notQueuedID, err)
+	h.answer(w, r, notQueuedID, err)
 }
 
 // jobID returns the number in the path, also that of a problem.

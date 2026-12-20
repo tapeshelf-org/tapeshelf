@@ -55,8 +55,11 @@ func (a *App) Drive(serial string) (drives.Drive, error) { return a.drives.Get(s
 // minutes. It goes on when ctx is cancelled, and the drive also when the server
 // stops. It is refused while a job uses the drive, but not while a job only waits
 // for another tape. Without a tape it does nothing.
-func (a *App) EjectDrive(ctx context.Context, serial string) error {
-	return a.drives.Eject(ctx, serial)
+//
+// stay is drives.Loaded.Stay of the tape that the caller has seen, so that no other one is
+// ejected that somebody has inserted since. With "", it is whatever tape is in the drive.
+func (a *App) EjectDrive(ctx context.Context, serial, stay string) error {
+	return a.drives.EjectStay(ctx, serial, stay)
 }
 
 // TestDrive adds a job that writes test data to a blank tape, reads it back and

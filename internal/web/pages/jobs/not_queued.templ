@@ -27,6 +27,9 @@ templ NotQueued(vm NotQueuedVM) {
 								</div>
 							</div>
 							@ui.Pill(row.Pill, row.Tone)
+							if row.Link.Label != "" {
+								@ui.Btn(ui.BtnProps{Label: row.Link.Label, Href: row.Link.Href})
+							}
 							for _, a := range row.Actions {
 								@ui.ActionBtn(a)
 							}

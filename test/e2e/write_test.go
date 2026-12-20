@@ -203,7 +203,7 @@ func TestFirstWriteToABlankTape(t *testing.T) {
 format done: Formatting the blank tape as T001.
 write done: Writing item 3 of 3
 verify done: Every new file is read again from the tape
-finalize done: Manifest and catalog copy on the tape, catalog backup on the NAS
+finalize done: Archived 61 files, 3.5 MB, on T001.
 ` {
 			t.Errorf("the steps are\n%s", got)
 		}

@@ -43,14 +43,15 @@ func (w *work) finalize(ctx context.Context) (job.Outcome, error) {
 			return out, err
 		}
 	}
-	if err := w.log("%s", w.summary()); err != nil {
+	result := w.summary()
+	if err := w.log("%s", result); err != nil {
 		return job.Outcome{}, err
 	}
 	w.Writer.Backups.StartAfterTape()
-	w.run.Detail("Manifest and catalog copy on the tape, catalog backup on the NAS")
 	if w.c.End == damaged || w.c.Undescribed {
-		w.run.Detail("The catalog has everything that is on the tape, and its backup is on the NAS. The tape did not take a new manifest.")
+		result += " The catalog has everything that is on the tape, and its backup is on the NAS. The tape did not take a new manifest."
 	}
+	w.run.Detail(result) // the history shows it
 	if w.c.End.suspect() {
 		return w.suspect(ctx)
 	}

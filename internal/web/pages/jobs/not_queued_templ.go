@@ -217,6 +217,12 @@ func NotQueued(vm NotQueuedVM) templ.Component {
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
+						if row.Link.Label != "" {
+							templ_7745c5c3_Err = ui.Btn(ui.BtnProps{Label: row.Link.Label, Href: row.Link.Href}).Render(ctx, templ_7745c5c3_Buffer)
+							if templ_7745c5c3_Err != nil {
+								return templ_7745c5c3_Err
+							}
+						}
 						for _, a := range row.Actions {
 							templ_7745c5c3_Err = ui.ActionBtn(a).Render(ctx, templ_7745c5c3_Buffer)
 							if templ_7745c5c3_Err != nil {

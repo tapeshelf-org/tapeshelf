@@ -57,6 +57,13 @@ var errStopping = errors.New("tapeshelf stops while the drive ejects a tape; the
 // with tape.ErrDriveGone when the drive has not answered within ejectLimit. Nobody
 // else gets the drive before it has answered.
 func (r *Registry) Eject(ctx context.Context, serial string) error {
+	return r.EjectStay(ctx, serial, "")
+}
+
+// EjectStay is Eject for somebody who has seen a certain tape: stay is its Loaded.Stay. If
+// another tape is in the drive by now, the error is a fault.Conflict, and it stays in. With
+// "", it ejects whatever is there.
+func (r *Registry) EjectStay(ctx context.Context, serial, stay string) error {
 	if d, err := r.get(serial); err == nil && d.Job == 0 && !d.Calibrating.IsZero() {
 		return fault.New(fault.DriveBusy, "%s", Calibration(d.Generation))
 	}
@@ -67,7 +74,7 @@ func (r *Registry) Eject(ctx context.Context, serial string) error {
 	ended, left := make(chan error), make(chan struct{})
 	defer close(left)
 	go func() {
-		err := l.ejectForPerson()
+		err := l.ejectForPerson(stay)
 		select {
 		case ended <- err:
 		case <-left:
@@ -95,13 +102,29 @@ func Calibration(g tape.Generation) string {
 
 // ejectForPerson runs on a goroutine of its own, where a panic would end the
 // process and with it the jobs of all other drives.
-func (l *lease) ejectForPerson() (err error) {
+func (l *lease) ejectForPerson(stay string) (err error) {
 	defer func() {
 		if p := recover(); p != nil {
 			err = fmt.Errorf("panic: %v\n%s", p, debug.Stack())
 		}
 	}()
 	defer l.giveBack()
+	if stay != "" {
+		// The registry looks only every few seconds, so it can be behind.
+		status, err := l.Status(context.Background())
+		if err != nil {
+			return err
+		}
+		l.registry.mu.Lock()
+		now := l.drive.loaded
+		l.registry.mu.Unlock()
+		if now == nil && status.State != tape.StateMoving {
+			return nil // somebody has taken it out already
+		}
+		if now == nil || now.Stay != stay {
+			return fault.New(fault.Conflict, "That is not the same tape any more, or the drive was away in the meantime. Nothing was ejected. Look at what is in the drive now.")
+		}
+	}
 	return l.Eject()
 }
 

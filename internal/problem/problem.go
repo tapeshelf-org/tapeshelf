@@ -168,6 +168,25 @@ func List(ctx context.Context, q *gen.Queries, open bool, page paging.Request) (
 	return paging.Cut(all, page.Limit, func(p Problem) any { return before{p.ID} }), nil
 }
 
+// OfJobs returns the problems that some jobs had and that are over, by the number of the job. The
+// first one comes first.
+func OfJobs(ctx context.Context, q *gen.Queries, jobs []int64) (map[int64][]Problem, error) {
+	numbers := make([]*int64, len(jobs))
+	for i := range jobs {
+		numbers[i] = &jobs[i]
+	}
+	rows, err := q.ListProblemsOfJobs(ctx, numbers)
+	if err != nil {
+		return nil, fmt.Errorf("list the problems of jobs: %w", err)
+	}
+	all := map[int64][]Problem{}
+	for _, row := range rows {
+		p := fromRow(row)
+		all[p.Job] = append(all[p.Job], p)
+	}
+	return all, nil
+}
+
 // OfDrive returns the open problem of a kind that has no job and is about a drive, or nil.
 func OfDrive(ctx context.Context, q *gen.Queries, kind Kind, drive string) (*Problem, error) {
 	row, err := q.GetProblemOfDrive(ctx, gen.GetProblemOfDriveParams{Kind: string(kind), Drive: drive})
