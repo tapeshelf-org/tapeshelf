@@ -17,6 +17,9 @@ templ Page(vm PageVM) {
 		if vm.Error != "" {
 			<div class="error" role="alert">{ vm.Error }</div>
 		}
+		if len(vm.Drives) > 1 {
+			@ui.Tabs(copy.DevDriveAll, vm.Drives)
+		}
 		@ui.Two(ui.RatioEqual) {
 			<div>
 				@seen(vm.Drive)
@@ -31,10 +34,11 @@ templ Page(vm PageVM) {
 				@newTapeForm(vm)
 			</div>
 			<div>
-				@damageForm(vm.Tapes)
+				@damageForm(vm.Serial, vm.Tapes)
 			</div>
 		}
-		@driveFaultList(vm.DriveFaults)
+		@driveFaultList(vm.Serial, vm.DriveFaults)
+		@anotherDrive(vm)
 	}
 }
 
@@ -69,10 +73,12 @@ templ seen(d DriveVM) {
 				}
 			}
 			<form class="row" method="post" action={ templ.SafeURL(routes.DevDriveEject()) }>
+				@at(d.Serial)
 				@ui.Btn(ui.BtnProps{Label: copy.DevDriveEject, Submit: true})
 				<span class="grow hint">{ copy.DevDriveEjectNote }</span>
 			</form>
 			<form class="row" method="post" action={ templ.SafeURL(routes.DevDriveTest()) }>
+				@at(d.Serial)
 				@ui.Btn(ui.BtnProps{Label: copy.DevDriveTest, Submit: true})
 				<span class="grow hint">{ copy.DevDriveTestNote }</span>
 			</form>
@@ -94,24 +100,46 @@ templ room(vm PageVM) {
 		}
 		<div class="row row--tight">
 			<form method="post" action={ templ.SafeURL(routes.DevDriveTakeOut()) }>
+				@at(vm.Serial)
 				@ui.Btn(ui.BtnProps{Label: copy.DevDriveTakeOut, Submit: true})
 			</form>
 			if vm.PoweredOn {
-				@driveButton(powerOff, copy.DevDriveSwitchOff)
+				@driveButton(vm.Serial, powerOff, copy.DevDriveSwitchOff)
 			} else {
-				@driveButton(powerOn, copy.DevDriveSwitchOn)
+				@driveButton(vm.Serial, powerOn, copy.DevDriveSwitchOn)
 			}
-			@driveButton(pullOut, copy.DevDrivePullOut)
+			@driveButton(vm.Serial, pullOut, copy.DevDrivePullOut)
 		</div>
 	}
 }
 
 // driveButton triggers a fault that needs no number.
-templ driveButton(fault, label string) {
+templ driveButton(serial, fault, label string) {
 	<form method="post" action={ templ.SafeURL(routes.DevDriveFailDrive()) }>
+		@at(serial)
 		<input type="hidden" name="fault" value={ fault }/>
 		@ui.Btn(ui.BtnProps{Label: label, Submit: true})
 	</form>
+}
+
+// at says which drive a form is about, and which one the page shows after it.
+templ at(serial string) {
+	<input type="hidden" name="drive" value={ serial }/>
+}
+
+templ anotherDrive(vm PageVM) {
+	if len(vm.Another) > 0 {
+		@ui.Box(ui.BoxProps{}) {
+			@ui.H2(copy.DevDriveAnother, "")
+			<p>{ copy.DevDriveAnotherNote }</p>
+			<form class="row row--end" method="post" action={ templ.SafeURL(routes.DevDriveAdd()) }>
+				@ui.Field(copy.DevDriveGeneration, "") {
+					@choices("generation", vm.Another)
+				}
+				@ui.Btn(ui.BtnProps{Label: copy.DevDriveConnect, Submit: true})
+			</form>
+		}
+	}
 }
 
 templ tapes(list []TapeVM) {
@@ -166,14 +194,15 @@ templ tapeRow(t TapeVM) {
 		<td>
 			<div class="row row--tight">
 				<form method="post" action={ templ.SafeURL(routes.DevDriveInsert()) }>
+					@at(t.At)
 					<input type="hidden" name="tape" value={ t.ID }/>
 					@ui.Btn(ui.BtnProps{Label: copy.DevDriveInsert, Size: ui.Size32, Submit: true})
 				</form>
 				if t.CanBeProtected {
 					if t.Protected {
-						@tapeButton(t.ID, unprotect, copy.DevDriveUnprotect)
+						@tapeButton(t.At, t.ID, unprotect, copy.DevDriveUnprotect)
 					} else {
-						@tapeButton(t.ID, protect, copy.DevDriveProtect)
+						@tapeButton(t.At, t.ID, protect, copy.DevDriveProtect)
 					}
 				}
 			</div>
@@ -182,8 +211,9 @@ templ tapeRow(t TapeVM) {
 }
 
 // tapeButton changes a tape in a way that needs no more details.
-templ tapeButton(id, fault, label string) {
+templ tapeButton(serial, id, fault, label string) {
 	<form method="post" action={ templ.SafeURL(routes.DevDriveFailTape()) }>
+		@at(serial)
 		<input type="hidden" name="tape" value={ id }/>
 		<input type="hidden" name="fault" value={ fault }/>
 		@ui.Btn(ui.BtnProps{Label: label, Size: ui.Size32, Submit: true})
@@ -194,6 +224,7 @@ templ newTapeForm(vm PageVM) {
 	@ui.Box(ui.BoxProps{}) {
 		@ui.H2(copy.DevDriveNew, "")
 		<form class="stack" method="post" action={ templ.SafeURL(routes.DevDriveTapes()) }>
+			@at(vm.Serial)
 			@ui.Field(copy.DevDriveKind, "") {
 				@choices("kind", tapeKinds)
 			}
@@ -208,13 +239,14 @@ templ newTapeForm(vm PageVM) {
 	}
 }
 
-templ damageForm(list []TapeVM) {
+templ damageForm(serial string, list []TapeVM) {
 	@ui.Box(ui.BoxProps{}) {
 		@ui.H2(copy.DevDriveDamage, copy.DevDriveDamageNote)
 		if len(list) == 0 {
 			<p>{ copy.DevDriveNoTapes }</p>
 		} else {
 			<form class="stack" method="post" action={ templ.SafeURL(routes.DevDriveFailTape()) }>
+				@at(serial)
 				<div class="row row--end">
 					@ui.Field(copy.DevDriveTape, "") {
 						<select name="tape">
@@ -241,7 +273,7 @@ templ damageForm(list []TapeVM) {
 	}
 }
 
-templ driveFaultList(faults []DriveFaultVM) {
+templ driveFaultList(serial string, faults []DriveFaultVM) {
 	@ui.Box(ui.BoxProps{Flush: true}) {
 		@ui.BoxPart() {
 			@ui.H2(copy.DevDriveFaults, copy.DevDriveFaultsNote)
@@ -254,6 +286,7 @@ templ driveFaultList(faults []DriveFaultVM) {
 						<div class="caption">{ f.Note }</div>
 					</div>
 					<form class="row row--tight" method="post" action={ templ.SafeURL(routes.DevDriveFailDrive()) }>
+						@at(serial)
 						<input type="hidden" name="fault" value={ f.Fault }/>
 						if len(f.Options) > 0 {
 							<select name="number" class="control-36" aria-label={ f.Title }>

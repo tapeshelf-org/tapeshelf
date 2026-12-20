@@ -47,22 +47,7 @@
           <dt>Read errors, 90 days</dt>
           <dd>corrected: unknown, 0 failed, since Dec 18</dd>
         </div>
-      </dl>
-      <form id="settings-drives-list-HU10427XJK-role" class="row row--end" hx-patch="/drives/HU10427XJK" hx-target="#settings-drives-list" hx-swap="outerMorph" hx-sync="drop">
-        <input type="hidden" name="version" value="1">
-        <div class="grow">
-          <label class="field">
-            Role
-            <select name="role">
-              <option value="all" selected>Write everything</option>
-              <option value="new_volumes">Write new volumes</option>
-              <option value="finish_volumes">Finish open volumes, copy and read</option>
-              <option value="read_only">Read only</option>
-            </select>
-          </label>
-        </div>
-        <button class="btn btn--40" type="submit">Save</button>
-      </form>&#32;
+      </dl>&#32;
       <div class="box box--warn">
         <p class="small">This drive cannot read the tape that is in it. tapeshelf changes nothing on such a tape.</p>
       </div>&#32;

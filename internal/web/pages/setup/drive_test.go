@@ -120,7 +120,7 @@ func TestDriveChecks(t *testing.T) {
 		if name == "none" {
 			ltfs = ""
 		}
-		check(t, "drive-checks-"+name, DriveChecks(newDriveChecks(tested, nil, ltfs, config.AnyDrive, true)))
+		check(t, "drive-checks-"+name, DriveChecks(newDriveChecks(tested, nil, ltfs, config.AnyDrive)))
 		if name == "none" || name == "two" {
 			check(t, "drive-can-"+name, DriveCan(newDriveCan(tested)))
 		}
@@ -133,13 +133,13 @@ func TestDriveChecks(t *testing.T) {
 // TestWhereToLookForADrive: the help begins with what is wrong, and only one drive works.
 func TestWhereToLookForADrive(t *testing.T) {
 	for device, want := range map[string]string{"": copy.SetupDriveNotSet, config.AnyDrive: copy.SetupDriveNoneNow, "/dev/sg3": copy.SetupDriveNotAt("/dev/sg3")} {
-		if got := newDriveChecks(nil, nil, "2.4", device, false).None; got != want {
+		if got := newDriveChecks(nil, nil, "2.4", device).None; got != want {
 			t.Errorf("%q: %q, want %q", device, got, want)
 		}
 	}
 	tested := []app.TestedDrive{{Drive: drive(nil)}, {Drive: drive(func(d *drives.Drive) { d.Serial, d.Role, d.State = "HU2", "", drives.StateNew })}}
-	second := newDriveChecks(tested, nil, "2.4", config.AnyDrive, false).Checks[1]
-	if tests := newDriveTests(tested, now, false).Tests; second.Text != copy.SetupDriveSecond || second.Link.Href != "" || len(tests) != 1 ||
+	second := newDriveChecks(tested, nil, "2.4", config.AnyDrive).Checks[1]
+	if tests := newDriveTests(tested, now).Tests; second.Text != copy.SetupDriveSecond || second.Link.Href != "" || len(tests) != 1 ||
 		len(second.Do) != 1 || second.Do[0].Label != copy.SettingsDriveInstead || second.Do[0].Target != "#"+driveChecksID || !strings.HasSuffix(second.Do[0].URL, "/adopt") {
 		t.Errorf("the second drive: %+v, and there are %d tests", second, len(tests))
 	}
@@ -149,13 +149,13 @@ func TestWhereToLookForADrive(t *testing.T) {
 		tested[i].Role, tested[i].State = "", drives.StateNew
 	}
 	tested[0].State = drives.StateGone
-	checks := newDriveChecks(tested, nil, "2.4", config.AnyDrive, false).Checks
+	checks := newDriveChecks(tested, nil, "2.4", config.AnyDrive).Checks
 	if strings.HasSuffix(checks[0].ID, tested[0].Serial) || checks[0].Text != copy.SetupDriveChoose || checks[0].Do[0].Label != copy.SettingsDriveUse {
 		t.Errorf("without a drive that gets jobs: %+v", checks[0])
 	}
 	tested[1].Role, tested[1].State = drives.RoleAll, drives.StateIdle
 	tested[0].State = drives.StateNew
-	check(t, "drive-checks-instead", DriveChecks(newDriveChecks(tested, nil, "2.4.9.0", config.AnyDrive, false)))
+	check(t, "drive-checks-instead", DriveChecks(newDriveChecks(tested, nil, "2.4.9.0", config.AnyDrive)))
 }
 
 func TestDriveTests(t *testing.T) {
@@ -185,7 +185,7 @@ func TestDriveTests(t *testing.T) {
 		"cancelled": {testJob(job.Cancelled, 1, job.StepCancelled, ""), []string{"Cancelled", "has test data now", "Run again"}, []string{"blank again"}},
 		"dropped":   {dropped, []string{"Cancelled"}, []string{"has test data now"}},
 	} {
-		html := check(t, "drive-test-"+name, DriveTests(newDriveTests([]app.TestedDrive{{Drive: with(blank()), Test: tt.test}}, now, true)))
+		html := check(t, "drive-test-"+name, DriveTests(newDriveTests([]app.TestedDrive{{Drive: with(blank()), Test: tt.test}}, now)))
 		for _, part := range tt.want {
 			if name == "running" {
 				part = strings.Replace(part, "600 MB of 2 GB · ", "600 MB of 2", 1)
@@ -222,10 +222,10 @@ func TestWhyThereIsNoTest(t *testing.T) {
 		}
 	}
 	gone := drive(func(d *drives.Drive) { d.State = drives.StateGone })
-	if vm := newDriveTests([]app.TestedDrive{{Drive: gone}}, now, true); len(vm.Tests) != 0 {
+	if vm := newDriveTests([]app.TestedDrive{{Drive: gone}}, now); len(vm.Tests) != 0 {
 		t.Errorf("a drive that is gone can be tested: %+v", vm.Tests)
 	}
-	if vm := newDriveTests([]app.TestedDrive{{Drive: gone, Test: testJob(job.Waiting, 1, job.StepRunning, "The drive was gone.")}}, now, true); len(vm.Tests) != 1 {
+	if vm := newDriveTests([]app.TestedDrive{{Drive: gone, Test: testJob(job.Waiting, 1, job.StepRunning, "The drive was gone.")}}, now); len(vm.Tests) != 1 {
 		t.Error("the test of a drive that is gone cannot be cancelled")
 	}
 }
@@ -282,7 +282,7 @@ func TestRefusedDrives(t *testing.T) {
 	if got := newDriveSummary(nil, 2); got != copy.SetupDriveRefused {
 		t.Errorf("the page begins with %q", got)
 	}
-	html := check(t, "drive-checks-refused", DriveChecks(newDriveChecks(nil, refused, "2.4.9.0", config.AnyDrive, false)))
+	html := check(t, "drive-checks-refused", DriveChecks(newDriveChecks(nil, refused, "2.4.9.0", config.AnyDrive)))
 	for _, want := range []string{"HP Ultrium 1840 · LTO-4", "This is an LTO-4 drive. tapeshelf keeps everything in LTFS, which needs LTO-5 or newer.", "HP DAT 160", "no LTO drive"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("the page lacks %q", want)

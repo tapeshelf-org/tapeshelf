@@ -21,6 +21,9 @@ func SettingsNotifyTest() string { return "/settings/notifications/test" }
 // Drive is one drive, by its serial number. It takes a change of the role.
 func Drive(serial string) string { return drive(serial) }
 
+// DriveCheck lets a drive read the tapes that others have written.
+func DriveCheck(serial string) string { return drive(serial) + "/check" }
+
 // BufferCheck looks at the staging folder again and measures its disk.
 func BufferCheck() string { return "/storage/buffer/check" }
 

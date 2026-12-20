@@ -52,6 +52,9 @@
             </select>
           </label>
         </header>
+        <div class="box box--bad">
+          <p>An LTO-8 drive cannot read your 11 older tapes: T001, T002, T003, T004, T005 and 6 more. Without an older drive that reads them, nobody can restore from them, check them or copy them. Keep the old drive until everything on them is moved and checked.</p>
+        </div>
         <div class="box box--raised">
           <div class="two two--equal">
             <fieldset class="migration-choices">
@@ -77,7 +80,7 @@
               <div class="box box--inset">
                 <h3>If the LTO-8 drive replaces it</h3>
                 <ul class="list">
-                  <li class="text-warn">The LTO-8 drive can&#39;t read LTO-5 tapes. Without an LTO-5 drive, you can&#39;t restore from them, check them or move them. Keep the old drive until everything on them is moved and checked.</li>
+                  <li class="text-warn">The LTO-8 drive can&#39;t read LTO-5 tapes, so nothing can read them any more.</li>
                   <li class="">PS5 Vol. 3 (T008) stays as it is, because only an LTO-5 drive can read it or add to it. What is new starts on LTO-8.</li>
                   <li class="">Projects &amp; docs Vol. 1 (T009) stays as it is, because only an LTO-5 drive can read it or add to it. What is new starts on LTO-8.</li>
                   <li class="text-warn">2 copies are missing that nobody can make without the old drive. Let it make them before you sell it.</li>
@@ -99,7 +102,7 @@
           <div class="tile tile--warn">
             <div class="caption">Your 11 LTO-5 tapes</div>
             <div class="tile-value">Not readable&#32;</div>
-            <div class="hint">on LTO-8, so you would need another LTO-5 drive to restore from them</div>
+            <div class="hint">on LTO-8, so you would need another drive that reads LTO-5 tapes to restore from them</div>
           </div>
           <div class="tile tile--warn">
             <div class="caption">Speed</div>
@@ -131,7 +134,7 @@
                 </tr>
               </thead>&#32;
               <tbody>
-                <tr>
+                <tr class="migration-row">
                   <th scope="row">
                     <span class="migration-name">
                       <span class="stripe fill--green" aria-hidden="true"></span>
@@ -144,7 +147,7 @@
                     <span class="text-ok">No decision needed</span>&#32;
                   </td>
                 </tr>
-                <tr>
+                <tr class="migration-row">
                   <th scope="row">
                     <span class="migration-name">
                       <span class="stripe fill--green" aria-hidden="true"></span>
@@ -157,7 +160,7 @@
                     <span class="text-ok">No decision needed</span>&#32;
                   </td>
                 </tr>
-                <tr>
+                <tr class="migration-row">
                   <th scope="row">
                     <span class="migration-name">
                       <span class="stripe fill--green" aria-hidden="true"></span>
@@ -170,7 +173,7 @@
                     <span class="text-ok">No decision needed</span>&#32;
                   </td>
                 </tr>
-                <tr>
+                <tr class="migration-row">
                   <th scope="row">
                     <span class="migration-name">
                       <span class="stripe fill--violet" aria-hidden="true"></span>
@@ -186,7 +189,7 @@
                     </select>
                   </td>
                 </tr>
-                <tr>
+                <tr class="migration-row">
                   <th scope="row">
                     <span class="migration-name">
                       <span class="stripe fill--green" aria-hidden="true"></span>
@@ -199,7 +202,7 @@
                     <span class="text-ok">No decision needed</span>&#32;
                   </td>
                 </tr>
-                <tr>
+                <tr class="migration-row">
                   <th scope="row">
                     <span class="migration-name">
                       <span class="stripe" aria-hidden="true"></span>
@@ -225,7 +228,7 @@
                   <h2>Your 11 LTO-5 tapes</h2>
                 </div>
               </div>
-              <p>LTO-8 can&#39;t read LTO-5 tapes, so they need an LTO-5 drive until they are moved. They stay in the catalog until every file on the new tapes is checked.</p>
+              <p>LTO-8 can&#39;t read LTO-5 tapes, so they need a drive that does until they are moved. They stay in the catalog until every file on the new tapes is checked.</p>
             </div>
             <fieldset class="migration-choices">
               <legend class="visually-hidden">Your 11 LTO-5 tapes</legend>&#32;
@@ -234,7 +237,7 @@
                 &#32;
                 <span class="choice-text">
                   <span class="choice-title">Keep them, remind me later</span>&#32;
-                  <span class="choice-note">Nobody can check them or restore from them as long as no LTO-5 drive is connected.</span>
+                  <span class="choice-note">Nobody can check the LTO-5 tapes or restore from them as long as no drive that reads them is connected.</span>
                 </span>
               </label>
               <label class="choice choice--card">

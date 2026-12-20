@@ -198,6 +198,66 @@ func TestPlanAfterApplying(t *testing.T) {
 
 // An LTO-5 drive writes 140 MB/s. If it has written that, nobody knows how fast the folders are, and
 // the plan must not say that they are too slow for the next drive.
+// Only something that is different from what was applied can be applied.
+func TestPlanChanges(t *testing.T) {
+	t.Parallel()
+	s := home(5)
+	if PlanMigration(s, MigrationRequest{Generation: 7}).Changes() {
+		t.Error("without such a drive")
+	}
+	found := driveOf("NEW", 7, "")
+	found.State = drives.StateNew
+	s.Drives = append(s.Drives, found)
+	if !PlanMigration(s, MigrationRequest{}).Changes() {
+		t.Error("a new drive gets jobs")
+	}
+	s.Drives[0].Role, s.Drives[1].Role, s.Drives[1].State = drives.RoleFinishVolumes, drives.RoleAll, drives.StateIdle
+	if !PlanMigration(s, MigrationRequest{}).Changes() {
+		t.Error("nothing was applied so far")
+	}
+	s.Applied = &library.GenerationPlan{Generation: 7}
+	for want, requests := range map[bool][]MigrationRequest{
+		false: {{}, {Choices: map[string]MigrationChoice{"ps5": FinishOpen, "docs": KeepChain}}, {Choices: map[string]MigrationChoice{"ps5": StartNow}}},
+		true:  {{Replace: true}, {Choices: map[string]MigrationChoice{"ps5": CloseOpen}}, {Choices: map[string]MigrationChoice{"docs": NewChain}}},
+	} {
+		for _, r := range requests {
+			if PlanMigration(s, r).Changes() != want {
+				t.Errorf("%+v: changes something: %t", r, !want)
+			}
+		}
+	}
+	s.Drives = s.Drives[1:] // the old one was replaced, so there is nothing to replace any more
+	if PlanMigration(s, MigrationRequest{Replace: true}).Changes() {
+		t.Error("the same plan again")
+	}
+}
+
+// Without a tape, the drive that gets jobs says what is newer, not the one that was found. A plan that was
+// applied stays on the page, also if its drive is the only one.
+func TestPlanWithoutTapes(t *testing.T) {
+	t.Parallel()
+	for old := tape.Generation(5); old < 10; old++ {
+		for to := old + 1; to <= 10; to++ {
+			found := driveOf("NEW", to, "")
+			found.State = drives.StateNew
+			s := MigrationState{Drives: []drives.Drive{driveOf("OLD", old, drives.RoleAll), found}, Numbers: []string{"T001"}}
+			if p := PlanMigration(s, MigrationRequest{}); p.Request.Generation != to || p.Drive == nil || p.Generations[0] != old+1 {
+				t.Errorf("%s to %s: %+v", old, to, p)
+			}
+			s.Drives = []drives.Drive{driveOf("NEW", to, drives.RoleAll)}
+			s.Applied = &library.GenerationPlan{Generation: to}
+			if p := PlanMigration(s, MigrationRequest{}); p.AppliedAt == nil && to < 10 || !slices.Contains(p.Generations, to) {
+				t.Errorf("%s to %s, after it was applied: %+v", old, to, p)
+			}
+		}
+	}
+	// A home that begins with a newer drive has nothing to move from.
+	s := MigrationState{Drives: []drives.Drive{driveOf("NEW", 7, drives.RoleAll)}, Numbers: []string{"T001"}}
+	if p := PlanMigration(s, MigrationRequest{}); slices.Contains(p.Generations, 7) || p.AppliedAt != nil {
+		t.Errorf("the first drive: %+v", p)
+	}
+}
+
 func TestLimitedByTheDrive(t *testing.T) {
 	t.Parallel()
 	for rate, want := range map[int64]bool{0: false, 95e6: false, 130e6: true, 140e6: true} {

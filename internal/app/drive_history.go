@@ -6,7 +6,9 @@ import (
 	"slices"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/checking/drivecheck"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
@@ -20,6 +22,9 @@ type DriveHistory struct {
 	// Check is the compatibility check of a drive that came later, or nil if there was
 	// none.
 	Check *DriveCheck
+	// ToCheck are the tapes that the drive should be able to read and has neither written nor checked,
+	// also if nobody has asked for a check.
+	ToCheck []string
 }
 
 // DriveHistories has an entry for every drive in Drives. It reads a few rows for each.
@@ -41,8 +46,8 @@ func (a *App) DriveHistory(ctx context.Context, serial string) (DriveHistory, er
 	if err != nil {
 		return DriveHistory{}, err
 	}
-	check, err := a.driveCheck(ctx, serial)
-	return DriveHistory{Serial: serial, History: h, Check: check}, err
+	check, left, err := a.driveCheck(ctx, serial)
+	return DriveHistory{Serial: serial, History: h, Check: check, ToCheck: left}, err
 }
 
 // CheckDrive adds a job that finds out whether a drive can read tapes that others have written: some
@@ -55,31 +60,32 @@ func (a *App) CheckDrive(ctx context.Context, serial string, tapes []string) (*j
 	return a.QueueJob(ctx, job.Spec{Kind: drivecheck.Name, Params: params})
 }
 
-// driveCheck returns what a drive has checked, or nil if nobody has asked for it.
-func (a *App) driveCheck(ctx context.Context, serial string) (*DriveCheck, error) {
+// driveCheck returns what a drive has checked, or nil if nobody has asked for it, and the tapes that are
+// left.
+func (a *App) driveCheck(ctx context.Context, serial string) (c *DriveCheck, toCheck []string, err error) {
 	if a.driveChecks == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	d, err := a.drives.Get(serial)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	results, left, err := a.driveChecks.Results(ctx, d.DriveInfo)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	for _, t := range left {
+		toCheck = append(toCheck, t.ID)
 	}
 	// The jobs that have not ended are few, so one page has them all.
 	page, err := a.jobs.List(ctx, unfinished, paging.Request{Limit: paging.MaxLimit})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	c := &DriveCheck{Files: drivecheck.Files}
-	for _, t := range left {
-		c.Left = append(c.Left, t.ID)
-	}
+	c = &DriveCheck{Files: drivecheck.Files, Left: toCheck}
 	i := slices.IndexFunc(page.Items, func(j job.Job) bool { return j.Kind == drivecheck.Name && j.OnlyDrive == serial })
 	if i < 0 && len(results) == 0 {
-		return nil, nil
+		return nil, toCheck, nil
 	}
 	var open []string
 	if i >= 0 {
@@ -96,7 +102,7 @@ func (a *App) driveCheck(ctx context.Context, serial string) (*DriveCheck, error
 		c.Next = open[0]
 	}
 	c.Total = len(c.Checked) + len(open)
-	return c, nil
+	return c, toCheck, nil
 }
 
 // UseDriveDevice sets where tapeshelf looks for drives. Call it before anything else.
@@ -106,9 +112,60 @@ func (a *App) UseDriveDevice(device string) { a.driveDevice = device }
 // or "" if it does not look at all.
 func (a *App) DriveDevice() string { return a.driveDevice }
 
-// ManyDrives reports whether the pages offer to let two drives work at the same time. They do so
-// with tapeshelf-hrr.5. Until then only the API does.
-func (a *App) ManyDrives() bool { return false }
+// DirectCopies reports whether a copy goes straight from one drive to the other. Until tapeshelf-hrr.7,
+// it always goes through the staging folder.
+func (a *App) DirectCopies() bool { return false }
+
+// DriveWork is what becomes of the jobs with the roles that the drives have.
+type DriveWork struct {
+	// NoNewVolumes means that drives get jobs, but that none of them begins a tape.
+	NoNewVolumes bool
+	// Stuck are open tapes that a drive could write, but that get nothing new because of the roles.
+	Stuck []string
+	// Queued has the jobs in the queue by the serial numbers of the drives that may run them next, and
+	// Nobody those that no drive may run.
+	Queued map[string][]int64
+	Nobody []int64
+}
+
+// DriveWork returns that for the drives as they are now.
+func (a *App) DriveWork(ctx context.Context) (DriveWork, error) {
+	tapes, err := a.library.Tapes(ctx)
+	if err != nil {
+		return DriveWork{}, err
+	}
+	page, err := a.jobs.List(ctx, []job.State{job.Queued}, paging.Request{Limit: paging.MaxLimit})
+	if err != nil {
+		return DriveWork{}, err
+	}
+	return WorkOf(a.drives.List(), tapes, page.Items), nil
+}
+
+// WorkOf is DriveWork for drives, tapes and jobs in the queue that the caller has.
+func WorkOf(all []drives.Drive, tapes []library.Tape, queued []job.Job) DriveWork {
+	w := DriveWork{Queued: map[string][]int64{}}
+	chosen := drives.ChosenOf(all)
+	if len(chosen) == 0 {
+		return w // nobody has chosen one, and the pages say so
+	}
+	can := collection.TapesFor(all)
+	w.NoNewVolumes = can.New == 0
+	for _, t := range tapes {
+		writable := slices.ContainsFunc(chosen, func(d drives.Drive) bool { return d.Generation.Writes(t.Generation) })
+		if t.CanGetMore() && !t.Leaving && writable && !can.Append(t.Generation) {
+			w.Stuck = append(w.Stuck, t.ID)
+		}
+	}
+	for _, j := range queued {
+		for _, serial := range j.Drives {
+			w.Queued[serial] = append(w.Queued[serial], j.ID)
+		}
+		if len(j.Drives) == 0 {
+			w.Nobody = append(w.Nobody, j.ID)
+		}
+	}
+	return w
+}
 
 // DriveCheck is how far a drive has read the tapes that other drives have written.
 type DriveCheck struct {

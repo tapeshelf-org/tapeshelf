@@ -65,3 +65,16 @@ func TestMigrationFollowsTheChoices(t *testing.T) {
 	p.waitUntil("the tapes are current", shows("#migration-tapes h3", "PS5 Vol. 1–3"))
 	p.waitUntil("the choice stays", shows("#migration-footer", "Needs 2 blank LTO-7 tapes"))
 }
+
+// TestThePlanOnAPhone has every choice in sight, without moving anything to the side.
+func TestThePlanOnAPhone(t *testing.T) {
+	t.Parallel()
+	server := serve(t, behindGate(t, demo.New(slog.New(slog.DiscardHandler), false)))
+	p := openSized(t, server+demo.URL(fixture.Migration, routes.Migration()), 390, 844)
+	if cut := value[int](p, `[...document.querySelectorAll("#migration-drive select, #migration-drive input[type=radio], #migration-footer .btn")].filter(one => {
+		const at = one.getBoundingClientRect();
+		return at.width < (one.matches("select") && one.id.startsWith("migration-choice") ? 250 : 1) || at.left < 0 || at.right > innerWidth;
+	}).length`); cut > 0 {
+		t.Errorf("%d choices are not in sight", cut)
+	}
+}

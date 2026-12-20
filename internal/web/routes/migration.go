@@ -1,6 +1,9 @@
 package routes
 
-import "net/url"
+import (
+	"net/url"
+	"strconv"
+)
 
 // The pages for a new generation of tapes. The first two have what somebody has chosen in
 // their address, which may be nothing.
@@ -8,6 +11,11 @@ import "net/url"
 func Migration() string { return "/migration" }
 
 func MigrationChosen(choice url.Values) string { return chosen(Migration(), choice) }
+
+// MigrationTo is the plan for the generation of a drive.
+func MigrationTo(generation int) string {
+	return MigrationChosen(url.Values{"generation": {strconv.Itoa(generation)}})
+}
 
 func MigrationApply() string { return Migration() + "/apply" }
 

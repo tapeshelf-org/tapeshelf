@@ -73,11 +73,36 @@ templ Summary(text string) {
 
 templ DriveList(vm DriveListVM) {
 	<section id="settings-drives-list" class="settings-drives" aria-label={ copy.SettingsDrives }>
+		if len(vm.Warnings) > 0 {
+			<div class="settings-roles">
+				@ui.Box(ui.BoxProps{Kind: ui.BoxWarn}) {
+					for _, text := range vm.Warnings {
+						<p>{ text }</p>
+					}
+				}
+			</div>
+		}
 		for _, c := range vm.Cards {
 			@driveCard(c)
 		}
 		for _, c := range vm.Refused {
 			@refusedCard(c)
+		}
+		if len(vm.Meanings) > 0 {
+			<div class="settings-roles">
+				@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+					@ui.H2(copy.SettingsRoles, "")
+					<dl class="settings-facts">
+						for _, m := range vm.Meanings {
+							<div>
+								<dt>{ m.Role }</dt>
+								<dd class="small">{ m.Means }</dd>
+							</div>
+						}
+					</dl>
+					<p class="hint">{ copy.SettingsRolesFrom }</p>
+				}
+			</div>
 		}
 		if len(vm.Cards)+len(vm.Refused) == 0 {
 			@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
@@ -135,23 +160,15 @@ templ driveCard(c DriveCardVM) {
 					</div>
 				}
 			</dl>
-			if c.Switch != nil {
-				@driveSwitch(*c.Switch)
-			} else if c.New && len(c.Decide) > 0 {
-				@ui.Box(ui.BoxProps{Kind: ui.BoxInfo}) {
-					<p>{ copy.SettingsDriveIsNew } <a href={ c.ChangesURL }>{ copy.SettingsDriveChanges }</a></p>
-					<div class="row">
-						for _, a := range c.Decide {
-							@ui.ActionBtn(a)
-						}
-					</div>
-				}
+			if c.Decide != nil {
+				@driveDecide(*c.Decide)
 			} else if c.Role != nil {
 				if ui.May(ctx, "PATCH", c.Role.URL) {
 					@roleForm(*c.Role)
 				} else {
 					<p class="small">{ copy.SettingsDriveRole }: { c.Role.Current }</p>
 				}
+				<p class="hint">{ c.Role.Queue }</p>
 			}
 			if c.Gone {
 				@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
@@ -170,6 +187,14 @@ templ driveCard(c DriveCardVM) {
 			if c.Check != nil {
 				@driveCheck(*c.Check)
 			}
+			if c.ToCheck.Text != "" {
+				@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
+					<p class="small">{ c.ToCheck.Text }</p>
+					<div class="row">
+						@ui.ActionBtn(c.ToCheck.Start)
+					</div>
+				}
+			}
 			if c.Clean {
 				@ui.Box(ui.BoxProps{Kind: ui.BoxWarn}) {
 					<p class="small">{ copy.SettingsDriveClean }<b>{ copy.SettingsDriveCartridge }</b>{ copy.SettingsDriveCleanAfter }</p>
@@ -184,24 +209,38 @@ templ driveCard(c DriveCardVM) {
 	</article>
 }
 
-// driveSwitch says what the button changes, because there is no question after it.
-templ driveSwitch(s SwitchVM) {
+// driveDecide says what each button changes, because there is no question after it.
+templ driveDecide(vm DecideVM) {
 	@ui.Box(ui.BoxProps{Kind: ui.BoxInfo}) {
-		for _, text := range s.Text {
-			<p class="small">{ text }</p>
+		for i, n := range vm.Text {
+			<p class={ "small", templ.KV("text-warn", n.Warn) }>
+				{ n.Text }
+				if i == 0 && vm.Changes.Href != "" {
+					<a href={ vm.Changes.Href }>{ vm.Changes.Label }</a>
+				}
+			</p>
 		}
-		if s.Blocked != "" {
-			<p>{ s.Blocked }</p>
-		} else {
-			<div class="row">
-				@ui.ActionBtn(s.Use)
-			</div>
+		for _, c := range vm.Choices {
+			if len(c.Text) > 0 {
+				<p class="small">
+					for _, text := range c.Text {
+						{ text + " " }
+					}
+				</p>
+			}
+			if c.Blocked != "" {
+				<p>{ c.Blocked }</p>
+			} else {
+				<div class="row">
+					@ui.ActionBtn(c.Use)
+				</div>
+			}
 		}
 	}
 }
 
 templ roleForm(r RoleVM) {
-	<form id={ r.ID } class="row row--end" hx-patch={ r.URL } hx-target={ r.Target } hx-swap="outerMorph" hx-sync="drop">
+	<form id={ r.ID } class="row row--end" data-holds hx-patch={ r.URL } hx-target={ r.Target } hx-swap="outerMorph" hx-sync="drop">
 		<input type="hidden" name="version" value={ r.Version }/>
 		<div class="grow">
 			@ui.Field(copy.SettingsDriveRole, "") {

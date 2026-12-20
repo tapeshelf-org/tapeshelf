@@ -29,17 +29,20 @@ const (
 	MigrationNotWritable = "not writable"
 	MigrationWritable    = "and writable"
 	MigrationUnreadable  = "Not readable"
-	MigrationSpeed       = "Speed"
-	MigrationSpeedOpen   = "How fast your network is will be known after the first job."
-	MigrationBlank       = "Blank tapes"
-	MigrationBuyNothing  = "None now"
-	MigrationTable       = "Plan per collection"
-	MigrationCollection  = "Collection"
-	MigrationNow         = "Now"
-	MigrationYourChoice  = "Your choice"
-	MigrationNoDecision  = "No decision needed"
-	MigrationNothingYet  = "nothing on tape yet"
-	MigrationBothNeeded  = "Possible because you keep both drives"
+	// The same for some of the old tapes. The first one follows their number.
+	MigrationSomeUnreadable = "not readable"
+	MigrationSomeWritable   = "partly writable"
+	MigrationSpeed          = "Speed"
+	MigrationSpeedOpen      = "How fast your network is will be known after the first job."
+	MigrationBlank          = "Blank tapes"
+	MigrationBuyNothing     = "None now"
+	MigrationTable          = "Plan per collection"
+	MigrationCollection     = "Collection"
+	MigrationNow            = "Now"
+	MigrationYourChoice     = "Your choice"
+	MigrationNoDecision     = "No decision needed"
+	MigrationNothingYet     = "nothing on tape yet"
+	MigrationBothNeeded     = "Possible because you keep both drives"
 
 	MigrationKeep         = "Keep them, remind me later"
 	MigrationMergeKeep    = "Every collection gets 2 copies without buying more old tapes. Take one set to another place."
@@ -48,6 +51,9 @@ const (
 	MigrationNeedsNothing = "Needs no new tape now"
 	MigrationApply        = "Apply plan"
 	MigrationApplyAgain   = "Apply the changes"
+	MigrationNoChanges    = "This is what you applied"
+	MigrationNotPossible  = "What you had chosen here is not possible with this plan."
+	MigrationStale        = "Your tapes, collections or drives have changed in the meantime, so nothing was applied. The page shows the new plan now, with those of your choices that are still possible. Look at it before you apply it."
 	MigrationToDrives     = "Back to Drives"
 )
 
@@ -68,8 +74,41 @@ func MigrationWhatIf(to string) string {
 	return "What an " + to + " drive would change for each collection. You have none yet, so this page only shows the plan. It is the same one that you get when such a drive is connected."
 }
 
-func MigrationApplied(day string) string {
-	return "You applied this plan on " + day + ". You can still change it."
+// MigrationApplied has the time, such as "on Dec 15, 21:05", and MigrationWorks or "".
+func MigrationApplied(at, works string) string {
+	s := "You applied this plan " + at + "."
+	if works != "" {
+		s += " " + works
+	}
+	return s + " You can still change it."
+}
+
+// MigrationWorks has the old drive that goes on, or "".
+func MigrationWorks(to, old string) string {
+	if old == "" {
+		return "The " + to + " drive gets all jobs since then."
+	}
+	return "The " + to + " drive works next to your " + old + " drive since then."
+}
+
+// MigrationAppliedChoice has the choice that counts now.
+func MigrationAppliedChoice(choice string) string { return "Until you apply it: " + choice }
+
+// MigrationOnlyOldReads has tapes such as "11 older tapes", how many of them it is or "" for all, and
+// their names. tapes is "" if one tape is all. moves is true if tapeshelf can copy them to new ones.
+func MigrationOnlyOldReads(to, count, tapes, names string, moves bool) string {
+	which, them := names, "it"
+	if tapes != "" {
+		which, them = "your "+tapes+": "+names, "them"
+		if count != "" {
+			which = count + " of " + which
+		}
+	}
+	s := "An " + to + " drive cannot read " + which + ". Without an older drive that reads " + them + ", nobody can restore from " + them + ", check " + them + " or copy " + them + "."
+	if moves {
+		return s + " Keep the old drive until everything on " + them + " is moved and checked."
+	}
+	return s + " Keep the old drive for as long as you need what is on " + them + "."
 }
 
 func MigrationOption(generation, size string, found bool) string {
@@ -128,7 +167,7 @@ func MigrationKeepsReading(to string) string {
 }
 
 func MigrationStopsReading(to, old string) string {
-	return "The " + to + " drive can't read " + old + " tapes. Without an " + old + " drive, you can't restore from them, check them or move them. Keep the old drive until everything on them is moved and checked."
+	return "The " + to + " drive can't read " + old + " tapes, so nothing can read them any more."
 }
 
 func MigrationKeepsWriting(to, old string) string {
@@ -141,8 +180,10 @@ func MigrationLabels(end, example string) string {
 	return "new labels end in " + end + ", e.g. " + example
 }
 
-func MigrationOldReadOnly(to, old string, both bool) string {
-	if both {
+// These have the old drive that goes on, or "".
+
+func MigrationOldReadOnly(to, old string) string {
+	if old != "" {
 		return "on " + to + "; the " + old + " drive can still add to them"
 	}
 	return "on " + to
@@ -150,11 +191,16 @@ func MigrationOldReadOnly(to, old string, both bool) string {
 
 func MigrationOldWritable(to string) string { return "on " + to + " too, so they can still be filled" }
 
-func MigrationOldUnreadable(to, old string, both bool) string {
-	if both {
-		return "on " + to + ", so everything on them needs the " + old + " drive"
+// MigrationOldSome has the generations that the new drive can write.
+func MigrationOldSome(to, writable string) string {
+	return "on " + to + ", which adds only to the " + writable + " tapes"
+}
+
+func MigrationOldUnreadable(to, tapes, old string) string {
+	if old != "" {
+		return "on " + to + ", so everything on the " + tapes + " tapes needs your " + old + " drive"
 	}
-	return "on " + to + ", so you would need another " + old + " drive to restore from them"
+	return "on " + to + ", so you would need another drive that reads " + tapes + " tapes to restore from them"
 }
 
 // MigrationTooSlow has the lowest speed at which the new drive can write.
@@ -270,22 +316,33 @@ func MigrationHistory(tape, old string, both bool) string {
 
 // The old tapes.
 
-// MigrationLater has the first generation that does not read the old tapes, or "".
-func MigrationLater(to, never, old string) string {
+// MigrationLater has the first generation that does not read the oldest tapes, or "". moves is
+// true if tapeshelf can copy the old tapes to new ones.
+func MigrationLater(to, never, old, oldest string, moves bool) string {
 	s := old + " tapes stay readable on " + to + "."
-	if never != "" {
-		s += " Moving them is optional today, but required before " + never + ": that generation can't read " + old + " at all."
+	switch {
+	case !moves && never != "":
+		s += " An " + never + " drive can't read " + oldest + " tapes at all. " + migrationNoMove
+	case !moves:
+		s += " " + migrationNoMove
+	case never != "":
+		s += " Moving them is optional today, but required before " + never + ": that generation can't read " + oldest + " at all."
 	}
 	return s
 }
 
-func MigrationNeedsOld(to, old string) string {
-	return to + " can't read " + old + " tapes, so they need an " + old + " drive until they are moved. They stay in the catalog until every file on the new tapes is checked."
+const migrationNoMove = "tapeshelf cannot move them to new tapes yet, so they stay in the catalog as they are."
+
+func MigrationNeedsOld(to, old string, moves bool) string {
+	if !moves {
+		return to + " can't read " + old + " tapes, so they need a drive that does. " + migrationNoMove
+	}
+	return to + " can't read " + old + " tapes, so they need a drive that does until they are moved. They stay in the catalog until every file on the new tapes is checked."
 }
 
 // MigrationUnchecked is for old tapes that no drive would read.
 func MigrationUnchecked(old string) string {
-	return "Nobody can check them or restore from them as long as no " + old + " drive is connected."
+	return "Nobody can check the " + old + " tapes or restore from them as long as no drive that reads them is connected."
 }
 
 func MigrationKeepNote(never string) string {
@@ -685,6 +742,11 @@ func MovedWhat(old string) string {
 
 // And joins names: "PS5, PS4 and Photos".
 func And(names ...string) string { return and(names) }
+
+// AndMore has the first of many names and how many more there are.
+func AndMore(names []string, more string) string {
+	return strings.Join(names, ", ") + " and " + more + " more"
+}
 
 func and(names []string) string {
 	last := len(names) - 1

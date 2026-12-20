@@ -49,10 +49,14 @@
         </div>
       </dl>
       <div class="box box--info">
-        <p class="small">This drive gets no jobs. They go to the HP Ultrium 15000.</p>
-        <p class="small">If you choose this one, it gets all jobs, also those that have begun or wait for the HP Ultrium 15000. That one gets none any more, also if it comes back, until you choose it again.</p>
-        <p class="small">It can read and write T001.</p>
-        <p class="small">It cannot read T009. Nothing changes there, but only another drive can read the files.</p>&#32;
+        <p class="small">This drive gets no jobs. They go to the HP Ultrium 15000.&#32;</p>
+        <p class="small">It can read and write T001.&#32;</p>
+        <p class="small text-warn">It cannot read T009. Only another drive can read the files there, so keep one that does for as long as you need them.&#32;</p>
+        <p class="small">Keep both: the HP Ultrium 15000 begins the new volumes. This drive finishes open ones, makes copies and reads.&#32;</p>&#32;
+        <div class="row">
+          <button type="button" id="settings-drives-list:post:/drives/HU10427XJK/adopt:add" class="btn" hx-action="/drives/HU10427XJK/adopt" hx-method="post" hx-target="#settings-drives-list" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;mode&#34;:&#34;add&#34;}" aria-label="Keep both drives, HU10427XJK">Keep both drives</button>
+        </div>
+        <p class="small">Use this one instead: it gets all jobs, also those that have begun or wait for the HP Ultrium 15000. That one gets none any more, also if it comes back, until you choose it again.&#32;</p>&#32;
         <p>Job #57 is working on the other drive. Pause or cancel it first. If the drive is gone, tapeshelf notices it within some minutes.</p>
       </div>&#32;
     </div>

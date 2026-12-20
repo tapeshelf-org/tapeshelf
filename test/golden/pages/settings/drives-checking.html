@@ -48,7 +48,7 @@
           <dd>not counted yet</dd>
         </div>
       </dl>
-      <form id="settings-drives-list-HU10427XJK-role" class="row row--end" hx-patch="/drives/HU10427XJK" hx-target="#settings-drives-list" hx-swap="outerMorph" hx-sync="drop">
+      <form id="settings-drives-list-HU10427XJK-role" class="row row--end" data-holds hx-patch="/drives/HU10427XJK" hx-target="#settings-drives-list" hx-swap="outerMorph" hx-sync="drop">
         <input type="hidden" name="version" value="1">
         <div class="grow">
           <label class="field">
@@ -63,6 +63,7 @@
         </div>
         <button class="btn btn--40" type="submit">Save</button>
       </form>&#32;
+      <p class="hint">No job in the queue is for this drive.</p>&#32;
     </div>
   </article>
   <article id="settings-drives-list-CZ17HK2041" aria-label="HP Ultrium 15000">
@@ -114,7 +115,7 @@
           <dd>not counted yet</dd>
         </div>
       </dl>
-      <form id="settings-drives-list-CZ17HK2041-role" class="row row--end" hx-patch="/drives/CZ17HK2041" hx-target="#settings-drives-list" hx-swap="outerMorph" hx-sync="drop">
+      <form id="settings-drives-list-CZ17HK2041-role" class="row row--end" data-holds hx-patch="/drives/CZ17HK2041" hx-target="#settings-drives-list" hx-swap="outerMorph" hx-sync="drop">
         <input type="hidden" name="version" value="1">
         <div class="grow">
           <label class="field">
@@ -129,6 +130,7 @@
         </div>
         <button class="btn btn--40" type="submit">Save</button>
       </form>&#32;
+      <p class="hint">No job in the queue is for this drive.</p>&#32;
       <div class="box box--inset">
         <div class="row">
           <b class="grow">Compatibility check</b>&#32;
@@ -147,4 +149,32 @@
       </div>&#32;
     </div>
   </article>
+  <div class="settings-roles">
+    <div class="box box--raised">
+      <div class="heading">
+        <div class="heading-text">
+          <h2>What each role means</h2>
+        </div>
+      </div>
+      <dl class="settings-facts">
+        <div>
+          <dt>Write everything</dt>
+          <dd class="small">Does everything: begins new volumes, adds to open ones, makes copies and reads.</dd>
+        </div>
+        <div>
+          <dt>Write new volumes</dt>
+          <dd class="small">Begins new volumes, makes copies and reads. It adds to an open volume only if no other drive does that and can write its tape.</dd>
+        </div>
+        <div>
+          <dt>Finish open volumes, copy and read</dt>
+          <dd class="small">Adds to open volumes, reads, and makes copies before the other drives do. It begins no new volume.</dd>
+        </div>
+        <div>
+          <dt>Read only</dt>
+          <dd class="small">Restores and checks. Nothing is written in this drive.</dd>
+        </div>
+      </dl>
+      <p class="hint">A new role counts from the next job on. A job that has a drive already ends there, and jobs in the queue go to a drive whose role allows them.</p>
+    </div>
+  </div>
 </section>

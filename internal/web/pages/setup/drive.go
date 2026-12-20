@@ -35,7 +35,6 @@ type DriveApp interface {
 	TestDrive(ctx context.Context, serial string) (*job.Job, error)
 	Versions() app.Versions
 	DriveDevice() string
-	ManyDrives() bool
 }
 
 var _ DriveApp = (*app.App)(nil)
@@ -94,7 +93,7 @@ func (h *DriveHandler) checks(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return DriveChecks(newDriveChecks(list, h.app.RefusedDrives(), h.app.Versions().LTFS, h.app.DriveDevice(), h.app.ManyDrives())), nil
+	return DriveChecks(newDriveChecks(list, h.app.RefusedDrives(), h.app.Versions().LTFS, h.app.DriveDevice())), nil
 }
 
 func (h *DriveHandler) can(ctx context.Context) (templ.Component, error) {
@@ -110,7 +109,7 @@ func (h *DriveHandler) tests(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return DriveTests(newDriveTests(list, h.now(), h.app.ManyDrives())), nil
+	return DriveTests(newDriveTests(list, h.now())), nil
 }
 
 // DrivePageVM has the fragments, which load themselves.
@@ -216,8 +215,8 @@ func drivesOf(list []app.TestedDrive) []drives.Drive {
 }
 
 // newDriveChecks begins with the drives, and ends with what is only advice.
-// device is app.App.DriveDevice, and many is whether two drives can get jobs at the same time.
-func newDriveChecks(list []app.TestedDrive, refused []drives.Refused, ltfs, device string, many bool) DriveChecksVM {
+// device is app.App.DriveDevice.
+func newDriveChecks(list []app.TestedDrive, refused []drives.Refused, ltfs, device string) DriveChecksVM {
 	var vm DriveChecksVM
 	if len(connected(list))+len(refused) == 0 {
 		switch vm.None = copy.SetupDriveNoneNow; device {
@@ -235,7 +234,7 @@ func newDriveChecks(list []app.TestedDrive, refused []drives.Refused, ltfs, devi
 			continue
 		}
 		c := newDriveCheck(d.Drive, names[i])
-		if d.State == drives.StateNew && !many {
+		if d.State == drives.StateNew {
 			use := ui.Action{
 				Label: copy.SettingsDriveInstead, Of: names[i], URL: routes.DriveAdopt(d.Serial), Name: "mode", Value: string(app.AdoptReplace),
 				Target: "#" + driveChecksID, Kind: ui.BtnPrimary,
@@ -415,7 +414,7 @@ func atSpeed(bytes, perSecond int64) time.Duration {
 	return time.Duration(float64(bytes) / float64(perSecond) * float64(time.Second))
 }
 
-func newDriveTests(list []app.TestedDrive, now time.Time, many bool) DriveTestsVM {
+func newDriveTests(list []app.TestedDrive, now time.Time) DriveTestsVM {
 	var vm DriveTestsVM
 	var status []string
 	names := nameDrives(drivesOf(list))
@@ -423,7 +422,7 @@ func newDriveTests(list []app.TestedDrive, now time.Time, many bool) DriveTestsV
 		if d.State == drives.StateGone && (d.Test == nil || d.Test.State.Finished()) {
 			continue // nothing can be done, and the card above says why
 		}
-		if d.State == drives.StateNew && !many {
+		if d.State == drives.StateNew {
 			continue // the same
 		}
 		t := newTest(d, names[i], now)

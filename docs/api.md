@@ -894,10 +894,10 @@ How the queue works:
 | POST `/drives/{id}/eject` | eject | `{stay}`, optional: `loaded.stay` as you have seen it. Another tape in the drive is `conflict` and stays in | Q | InsertTape · Eject now |
 | POST `/drives/{id}/keep` | leave a tape in that would come out by itself | `{stay}`, optional, as for `eject` | Q | Jobs, Home, Drives · Keep it in |
 | POST `/drives/{id}/clean` | wait for a cleaning cartridge | → Job | Q | Problems · Clean the drive first |
-| POST `/drives/{id}/check` | read a few files of the tapes that other drives have written | `{tapes}`, optional → Job | Q | HomeDrive · Check the tapes |
-| POST `/drives/{id}/adopt` | give jobs to this drive, in place of the others or next to them | `{mode: "replace"\|"add"}` → `Drive`, with `dry_run` → `DriveChange` | A | Drives, SetupDrive · Use this drive instead; HomeDrive · It replaces the old drive |
+| POST `/drives/{id}/check` | read a few files of the tapes that other drives have written | `{tapes}`, optional → Job | Q | Drives · Check the old tapes |
+| POST `/drives/{id}/adopt` | give jobs to this drive, in place of the others or next to them | `{mode: "replace"\|"add"}` → `Drive`, with `dry_run` → `DriveChange` | A | Drives · Keep both drives; Drives, SetupDrive · Use this drive instead; HomeDrive · It replaces the old drive |
 | POST `/drives/{id}/dismiss` | hide the banner | → `Drive` | A | HomeDrive · Later |
-| POST `/migration/plan` | what-if; needs no drive | `{generation, keep_both, choices}` → `MigrationPlan` | R | DriveChange, HomeDrive · See what changes |
+| POST `/migration/plan` | what-if; needs no drive | `{generation, keep_both, choices}` → `MigrationPlan` | R | DriveChange; HomeDrive · See what changes; Drives · What if I buy another drive |
 | POST `/migration/apply` | apply per-collection choices | `{version, generation, keep_both, choices}` → `MigrationPlan` | A | DriveChange · Apply plan |
 | POST `/migration/collections/{id}/start` | copy a collection to new tapes | → Job (`migrate`) | Q | MigratePlan · Start with PS5 |
 | POST `/jobs/{id}/replace` | swap verified new tapes into the library | → `[]Tape` | A | MigrateVerify · Replace in library |

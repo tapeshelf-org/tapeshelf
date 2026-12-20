@@ -108,21 +108,6 @@ func TestPowerCutKeepsWhatWasCommitted(t *testing.T) {
 	})
 }
 
-// The plan of a migration does not exist yet, so nothing may lead to its page, also not with two
-// drives.
-func TestNothingLeadsToTheMigration(t *testing.T) {
-	play(t, setup{drives: 2}, func(t *testing.T, s *scenario) {
-		page, err := s.process.request("GET", "/settings/drives", nil)
-		s.must(err)
-		if !strings.Contains(string(page), "settings-drives-list") {
-			t.Errorf("this is not the page: %s", page)
-		}
-		if strings.Contains(string(page), "/migration") {
-			t.Error("the page leads to the migration")
-		}
-	})
-}
-
 func TestTwoDrivesAtOnce(t *testing.T) {
 	play(t, setup{drives: 2}, func(t *testing.T, s *scenario) {
 		var jobs []int64

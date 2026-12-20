@@ -72,6 +72,7 @@ type MigrationPlan struct {
 	Request     MigrationRequest
 	Generations []tape.Generation // from which somebody can choose; none if there is no newer one
 	Connected   []tape.Generation // those of them of which there is a drive
+	Suggested   tape.Generation   // the one of them that counts if nobody chooses
 	// Drive is a connected drive of this generation, or nil. Nothing can be applied or
 	// started without one.
 	Drive *drives.Drive
@@ -155,6 +156,8 @@ type MigratingCollection struct {
 	// Options are the choices that somebody has. Without any, Choice just happens.
 	Options []MigrationChoice
 	Choice  MigrationChoice
+	// Suggested is the choice if nobody makes one. After a plan was applied, it is the one that counts.
+	Suggested MigrationChoice
 	// Stuck means that no drive adds to the tape of the open volume any more, but that it is not
 	// closed either: the new drive cannot even read it, or the old one goes on and only reads.
 	Stuck bool
@@ -279,6 +282,16 @@ func (p MigrationPlan) Reads() bool {
 
 func (p MigrationPlan) Writes() bool {
 	return !slices.ContainsFunc(p.Old, func(g OldGeneration) bool { return !g.Writes })
+}
+
+// Changes reports whether ApplyMigration would change something. Without a drive of that generation, it
+// changes nothing.
+func (p MigrationPlan) Changes() bool {
+	if p.Drive == nil {
+		return false
+	}
+	return p.AppliedAt == nil || !p.Drive.Chosen() || p.Request.Replace && p.OldDrive != nil ||
+		slices.ContainsFunc(p.Collections, func(c MigratingCollection) bool { return c.Choice != c.Suggested })
 }
 
 // Merged returns the move of a collection whose old tapes are merged with this plan, or

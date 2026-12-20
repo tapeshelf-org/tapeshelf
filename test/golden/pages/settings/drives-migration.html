@@ -97,22 +97,7 @@
                 <dt>Read errors, 90 days</dt>
                 <dd>0 corrected</dd>
               </div>
-            </dl>
-            <form id="settings-drives-list-HU10427XJK-role" class="row row--end" hx-patch="/drives/HU10427XJK" hx-target="#settings-drives-list" hx-swap="outerMorph" hx-sync="drop">
-              <input type="hidden" name="version" value="1">
-              <div class="grow">
-                <label class="field">
-                  Role
-                  <select name="role">
-                    <option value="all" selected>Write everything</option>
-                    <option value="new_volumes">Write new volumes</option>
-                    <option value="finish_volumes">Finish open volumes, copy and read</option>
-                    <option value="read_only">Read only</option>
-                  </select>
-                </label>
-              </div>
-              <button class="btn btn--40" type="submit">Save</button>
-            </form>&#32;
+            </dl>&#32;
           </div>
         </article>
         <article id="settings-drives-list-CZ17HK2041" aria-label="HP Ultrium 15000">
@@ -165,13 +150,18 @@
               </div>
             </dl>
             <div class="box box--info">
-              <p>
+              <p class="small">
                 This drive is new. It gets no jobs until you decide what it is for.&#32;
-                <a href="/migration">See what changes</a>
+                <a href="/migration?generation=7">See what changes</a>
               </p>
+              <p class="small">It can read 11 tapes, but not write there.&#32;</p>
+              <p class="small">Keep both: this drive begins the new volumes. The HP Ultrium 3000 finishes the open ones, makes copies and reads. It cannot write the blank tapes that you have counted for the old drive, so count the ones for this drive again.&#32;</p>&#32;
               <div class="row">
-                <button type="button" id="settings-drives-list:post:/drives/CZ17HK2041/adopt:add" class="btn" hx-action="/drives/CZ17HK2041/adopt" hx-method="post" hx-target="#settings-drives-list" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;mode&#34;:&#34;add&#34;}" aria-label="Keep both drives, Ultrium 15000">Keep both drives</button>
-                <button type="button" id="settings-drives-list:post:/drives/CZ17HK2041/adopt:replace" class="btn" hx-action="/drives/CZ17HK2041/adopt" hx-method="post" hx-target="#settings-drives-list" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;mode&#34;:&#34;replace&#34;}" aria-label="It replaces the old drive, Ultrium 15000">It replaces the old drive</button>
+                <button type="button" id="settings-drives-list:post:/drives/CZ17HK2041/adopt:add" class="btn" hx-action="/drives/CZ17HK2041/adopt" hx-method="post" hx-target="#settings-drives-list" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;mode&#34;:&#34;add&#34;}" aria-label="Keep both drives, CZ17HK2041">Keep both drives</button>
+              </div>
+              <p class="small">Use this one instead: it gets all jobs, also those that have begun or wait for the HP Ultrium 3000. That one gets none any more, also if it comes back, until you choose it again. No more files go on T008 and T009, which will be closed for good. What waits goes on new LTO-7 tapes. It cannot write the blank tapes that you have counted for the old drive, so count the ones for this drive again.&#32;</p>&#32;
+              <div class="row">
+                <button type="button" id="settings-drives-list:post:/drives/CZ17HK2041/adopt:replace" class="btn" hx-action="/drives/CZ17HK2041/adopt" hx-method="post" hx-target="#settings-drives-list" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;mode&#34;:&#34;replace&#34;}" aria-label="Use this drive instead, CZ17HK2041">Use this drive instead</button>
               </div>
             </div>&#32;
           </div>

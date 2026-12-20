@@ -146,7 +146,7 @@ func newTapes(d data) TapesPageVM {
 		}
 	}
 	f.Naming = copy.MoveNaming(format.Bytes(p.PerTape))
-	oldGeneration := oldName(p)
+	oldGeneration := names(p, anyOf)
 	movable := slices.ContainsFunc(p.Moves, func(m app.Move) bool { return len(m.Old) > 0 })
 	readable := p.Direct || p.Reads()
 	switch {

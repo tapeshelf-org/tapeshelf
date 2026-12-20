@@ -9,6 +9,7 @@ import (
 var migrationBuilders = map[string]builder{
 	"Migration":       {"GET", routes.Migration(), "GET /migration"},
 	"MigrationChosen": {"GET", routes.MigrationChosen(url.Values{"choice-a b": {"c&d"}}), "GET /migration"},
+	"MigrationTo":     {"GET", routes.MigrationTo(7), "GET /migration"},
 	"MigrationApply":  {"POST", routes.MigrationApply(), "POST /migration/apply"},
 
 	"MigrationPlan":       {"GET", routes.MigrationPlan(), "GET /migration/collections"},

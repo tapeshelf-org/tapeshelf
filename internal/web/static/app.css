@@ -3304,6 +3304,7 @@ form:has(.trip-tape) + .trip-tapes { margin-top: calc(-1 * var(--space-6)); }
 	min-width: 0;
 	max-width: 100%;
 }
+.settings-drives > .settings-roles { flex-basis: 100%; }
 .settings-generation {
 	padding: var(--space-4) var(--space-10);
 	border: 1px solid var(--line-input);
@@ -3459,6 +3460,18 @@ details > .settings-token { margin-top: var(--space-12); }
 }
 .box .migration-select { width: 100%; }
 .table .migration-select { min-width: 330px; }
+@media (width < 780px) { /* one below the other, so that the choice is in sight */
+	.table:has(.migration-row) thead { display: none; }
+	.migration-row, .migration-row > * { display: block; }
+	.table .migration-row > * {
+		padding-block: var(--space-4);
+		border: 0;
+	}
+	.table .migration-row > :first-child { padding-top: var(--space-12); }
+	.table .migration-row > :last-child { padding-bottom: var(--space-12); }
+	.table .migration-row + .migration-row { border-top: 1px solid var(--line); }
+	.table .migration-select { min-width: 0; }
+}
 /* The collections stay narrow, because the new tapes need the width. */
 .migration-plan {
 	display: flex;

@@ -49,6 +49,7 @@ const demoOnly = "it belongs to the demo of the component catalogue"
 
 var accepted = exceptions{
 	onlyHTML: map[string]string{
+		"POST /dev/drive/drives":     simulated,
 		"POST /dev/drive/tapes":      simulated,
 		"POST /dev/drive/insert":     simulated,
 		"POST /dev/drive/take-out":   simulated,
@@ -67,9 +68,8 @@ var accepted = exceptions{
 	},
 	// One group for each area, so that tasks for different screens do not meet.
 	onlyAPI: map[string]string{
-		"POST /api/v1/drives/{id}/check": "its button comes with the roles on the page Drives, in tapeshelf-hrr.5",
-		"POST /api/v1/migration/plan":    "it changes nothing, and the page Moving to new tapes shows its answer for the choices in its address",
-		"POST /api/v1/labels/sheet":      "it changes nothing, and the page Print labels shows its answer for the choice in its address",
+		"POST /api/v1/migration/plan": "it changes nothing, and the page Moving to new tapes shows its answer for the choices in its address",
+		"POST /api/v1/labels/sheet":   "it changes nothing, and the page Print labels shows its answer for the choice in its address",
 	},
 	withoutApp: map[string]string{
 		"GET /healthz":             "it says only that the server answers",

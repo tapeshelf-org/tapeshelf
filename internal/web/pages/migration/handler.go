@@ -21,6 +21,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
@@ -28,12 +29,18 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
 )
 
-// App is what the pages need. fixture.App has it with the sample data, and app.App will
-// have it.
+// App is what the page about the new drive needs.
 type App interface {
 	Collections(ctx context.Context) ([]collection.Collection, error)
 	MigrationPlan(ctx context.Context, r app.MigrationRequest) (app.MigrationPlan, error)
 	ApplyMigration(ctx context.Context, r app.MigrationRequest, version string) (app.MigrationPlan, error)
+}
+
+var _ App = (*app.App)(nil)
+
+// Mover copies whole collections onto new tapes. fixture.App has it with the sample data, and app.App
+// will have it.
+type Mover interface {
 	MigrationMove(ctx context.Context, collection string) (app.MoveProgress, error)
 }
 
@@ -49,16 +56,20 @@ type Handler struct {
 	render render.Renderer
 	live   *sse.Live
 	app    App
+	mover  Mover // nil as long as nothing can be moved
 	now    func() time.Time
 }
 
-// New registers the fragments of the pages. now is time.Now, except in tests.
-func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handler {
-	h := &Handler{render: rd, live: live, app: a, now: now}
+// New registers the fragments of the pages. now is time.Now, except in tests. Without a mover, which
+// is nil, the page about the new drive offers no move, and the other pages cannot be used.
+func New(rd render.Renderer, live *sse.Live, a App, mover Mover, now func() time.Time) *Handler {
+	h := &Handler{render: rd, live: live, app: a, mover: mover, now: now}
 	live.Add(changedID, access.Read, func(context.Context) (templ.Component, error) { return Changed(), nil },
 		events.DriveUpdated{}, events.TapeUpdated{}, events.CollectionUpdated{}, events.JobUpdated{}, events.QueueChanged{})
-	live.AddFor(moveID, access.Read, h.loadMove,
-		events.JobUpdated{}, events.JobProgress{}, events.TapeUpdated{}, events.CollectionUpdated{}, events.DriveUpdated{})
+	if mover != nil {
+		live.AddFor(moveID, access.Read, h.loadMove,
+			events.JobUpdated{}, events.JobProgress{}, events.TapeUpdated{}, events.CollectionUpdated{}, events.DriveUpdated{})
+	}
 	return h
 }
 
@@ -80,7 +91,13 @@ func (h *Handler) Drive(w http.ResponseWriter, r *http.Request) {
 // something; see Changed.
 func (h *Handler) Apply(w http.ResponseWriter, r *http.Request) {
 	version := r.FormValue("version") // which also reads the form
-	_, err := h.app.ApplyMigration(r.Context(), readRequest(r.PostForm), version)
+	asked, _ := readRequest(r.PostForm)
+	_, err := h.app.ApplyMigration(r.Context(), h.possible(asked), version)
+	if app.IsStale(err) {
+		// The element makes the form load the new plan, with what is chosen in it now.
+		h.live.AnswerStale(w, r, changedID, fault.New(fault.Conflict, copy.MigrationStale))
+		return
+	}
 	h.live.Answer(w, r, changedID, err)
 }
 
@@ -101,7 +118,7 @@ func (h *Handler) Tapes(w http.ResponseWriter, r *http.Request) {
 // Move is the page about one collection.
 func (h *Handler) Move(w http.ResponseWriter, r *http.Request) {
 	live, id := h.live.Page(r), r.PathValue("id")
-	if _, err := h.app.MigrationMove(r.Context(), id); err != nil {
+	if _, err := h.mover.MigrationMove(r.Context(), id); err != nil {
 		live.Fail(w, layout.Settings, err)
 		return
 	}
@@ -112,7 +129,7 @@ func (h *Handler) Move(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) loadMove(ctx context.Context, id string) (templ.Component, error) {
-	m, err := h.app.MigrationMove(ctx, id)
+	m, err := h.mover.MigrationMove(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -128,10 +145,28 @@ type data struct {
 	asked       app.MigrationRequest // what the address says
 	plan        app.MigrationPlan
 	collections map[string]collection.Collection
+	moves       bool // whole collections can be moved
+}
+
+// possible leaves out what is about a move as long as there is none.
+func (h *Handler) possible(r app.MigrationRequest) app.MigrationRequest {
+	if h.mover == nil {
+		r.OldTapes, r.Move, r.Staged = app.KeepOldTapes, nil, false
+	}
+	return r
 }
 
 func (h *Handler) load(r *http.Request) (d data, err error) {
-	d.asked = readRequest(r.URL.Query())
+	asked, before := readRequest(r.URL.Query())
+	for id, choice := range before {
+		if asked.Choices[id] == "" {
+			if asked.Choices == nil {
+				asked.Choices = map[string]app.MigrationChoice{}
+			}
+			asked.Choices[id] = choice
+		}
+	}
+	d.asked, d.moves = h.possible(asked), h.mover != nil
 	if d.plan, err = h.app.MigrationPlan(r.Context(), d.asked); err != nil {
 		return d, err
 	}
@@ -158,32 +193,42 @@ const (
 	fieldMove       = "move"
 	fieldChosen     = "chosen" // the collections were chosen, so none means none
 	fieldFrom       = "from"
+	// fieldBefore has what was chosen for a collection before something else made it impossible. It
+	// counts again as soon as it is possible, and is never applied.
+	fieldBefore = "before-"
 
 	replace = "replace"
 	staging = "staging"
 )
 
-// readRequest reads an address. Anything that it does not know stands for the suggestion.
-func readRequest(q url.Values) app.MigrationRequest {
-	r := app.MigrationRequest{Replace: q.Get(fieldDrives) == replace, Staged: q.Get(fieldFrom) == staging}
+// readRequest reads an address. Anything that it does not know stands for the suggestion. before are the
+// choices of fieldBefore.
+func readRequest(q url.Values) (r app.MigrationRequest, before map[string]app.MigrationChoice) {
+	r = app.MigrationRequest{Replace: q.Get(fieldDrives) == replace, Staged: q.Get(fieldFrom) == staging}
 	if n, err := strconv.Atoi(q.Get(fieldGeneration)); err == nil && slices.Contains(tape.Generations, tape.Generation(n)) {
 		r.Generation = tape.Generation(n)
 	}
 	if old := app.OldTapes(q.Get(fieldOld)); old == app.MergeTapes || old == app.MergeAndKeep {
 		r.OldTapes = old
 	}
-	for field := range q {
-		if id, ok := strings.CutPrefix(field, fieldChoice); ok && q.Get(field) != "" {
-			if r.Choices == nil {
-				r.Choices = map[string]app.MigrationChoice{}
-			}
-			r.Choices[id] = app.MigrationChoice(q.Get(field))
-		}
-	}
+	r.Choices, before = readChoices(q, fieldChoice), readChoices(q, fieldBefore)
 	if q.Has(fieldMove) || q.Has(fieldChosen) {
 		r.Move = append([]string{}, q[fieldMove]...)
 	}
-	return r
+	return r, before
+}
+
+// readChoices returns the fields with a prefix by collection, and nil if there are none.
+func readChoices(q url.Values, prefix string) (choices map[string]app.MigrationChoice) {
+	for field := range q {
+		if id, ok := strings.CutPrefix(field, prefix); ok && q.Get(field) != "" {
+			if choices == nil {
+				choices = map[string]app.MigrationChoice{}
+			}
+			choices[id] = app.MigrationChoice(q.Get(field))
+		}
+	}
+	return choices
 }
 
 // address is the opposite of readRequest. It has only what somebody has chosen.

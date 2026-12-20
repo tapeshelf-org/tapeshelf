@@ -69,7 +69,7 @@ var duringSetup = []struct {
 	{"they are for developers, and exist only with TAPESHELF_DEV=1", []string{
 		"GET /dev/ui", "POST /dev/ui/{id}/{verb}", "DELETE /dev/ui/{id}", "PUT /dev/ui/queue",
 		"GET /dev/ui/dialog", "GET /dev/ui/folders", "GET /dev/ui/chosen",
-		"GET /dev/drive", "POST /dev/drive/tapes", "POST /dev/drive/insert", "POST /dev/drive/take-out",
+		"GET /dev/drive", "POST /dev/drive/drives", "POST /dev/drive/tapes", "POST /dev/drive/insert", "POST /dev/drive/take-out",
 		"POST /dev/drive/eject", "POST /dev/drive/test", "POST /dev/drive/fail-drive", "POST /dev/drive/fail-tape",
 	}},
 }

@@ -11,7 +11,6 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
 // Overview derives everything from the household.
@@ -26,7 +25,7 @@ func (a *App) Overview(context.Context) (app.Overview, error) {
 	return app.Overview{
 		Totals: a.Totals(), Collections: len(h.collections), CopyPlaces: h.copyPlaces(), TapeChanges: h.tapeChanges(), MissingCopies: h.missingCopies(),
 		Undecided: undecided, FirstDay: h.firstDay(),
-		MakesCopies: true, Notifies: true, Ejects: true, ChecksDue: h.checksDue(), NewDrives: h.newDrives(),
+		MakesCopies: true, Notifies: true, Ejects: true, ChecksDue: h.checksDue(), NewDrives: app.NewDrivesOf(h.drives, h.tapes),
 	}, nil
 }
 
@@ -128,26 +127,3 @@ func (h *household) missingCopies() []app.MissingCopy {
 }
 
 func (h *household) checksDue() []app.CheckDue { return app.DueChecks(h.tapes, h.jobs, h.places) }
-
-func (h *household) newDrives() []app.NewDrive {
-	var all []app.NewDrive
-	for _, d := range h.drives {
-		if d.State != drives.StateNew {
-			continue
-		}
-		one := app.NewDrive{Drive: d}
-		for _, other := range h.drives {
-			if other.State != drives.StateNew {
-				one.Others = append(one.Others, other.Generation)
-			}
-		}
-		for _, t := range h.tapes {
-			g := t.Generation
-			if !slices.ContainsFunc(one.Tapes, func(u app.DriveUse) bool { return u.Generation == g }) {
-				one.Tapes = append(one.Tapes, app.DriveUse{Generation: g, Reads: d.Generation.Reads(g), Writes: d.Generation.Writes(g)})
-			}
-		}
-		all = append(all, one)
-	}
-	return all
-}

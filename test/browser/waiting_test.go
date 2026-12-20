@@ -370,7 +370,7 @@ func TestUseThisDriveInstead(t *testing.T) {
 	s.must(err)
 	s.other.Store(other)
 	const drivesOf = "#settings-drives-list"
-	adopt := button(routes.DriveAdopt("HU2"))
+	adopt := button(routes.DriveAdopt("HU2")) + `[hx-vals*="replace"]`
 	p.waitUntil("the new drive is there, with what it cannot do", shows(drivesOf, "Use this drive instead")+" && "+shows(drivesOf, "It cannot read T001."))
 	p.click(adopt)
 	p.waitUntil("the button is at the old drive", `!document.querySelector('`+adopt+`') && document.querySelector('`+button(routes.DriveAdopt("HU1"))+`')`)

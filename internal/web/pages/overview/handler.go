@@ -68,7 +68,7 @@ type Handler struct {
 func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handler {
 	h := &Handler{render: rd, live: live, app: a, now: now}
 	live.Add(statusID, access.Read, h.status, events.TapeUpdated{}, events.CollectionUpdated{}, events.ScanDone{}, events.SetupUpdated{})
-	live.Add(newDrivesID, access.Read, h.newDrives, events.DriveUpdated{})
+	live.Add(newDrivesID, access.Read, h.newDrives, events.DriveUpdated{}, events.TapeUpdated{})
 	live.Add(tilesID, access.Read, h.tiles, events.TapeUpdated{}, events.TripUpdated{}, events.CollectionUpdated{}, events.ScanDone{}, events.QueueChanged{}, events.JobUpdated{},
 		events.SetupUpdated{}, events.BlankTapesChanged{}, events.DriveUpdated{})
 	live.Add(firstDayID, access.Read, h.firstDay, events.JobUpdated{}, events.QueueChanged{}, events.TapeUpdated{}, events.DriveUpdated{}, events.CollectionUpdated{},

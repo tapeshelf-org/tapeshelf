@@ -1,6 +1,7 @@
 package devdrive
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -11,12 +12,16 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
 
 type PageVM struct {
 	Shell       layout.ShellVM
-	Error       string // why the last action was refused; empty for none
+	Serial      string // of the drive that the page is about
+	Drives      []ui.Tab
+	Another     []Option // generations of one more drive
+	Error       string   // why the last action was refused; empty for none
 	Drive       DriveVM
 	Power, Slot string
 	PoweredOn   bool
@@ -30,6 +35,7 @@ type PageVM struct {
 // DriveVM is the drive as the application sees it. State is empty as long as it
 // has not found the drive.
 type DriveVM struct {
+	Serial                                 string
 	State                                  string
 	Tone                                   ui.Tone
 	Model, Role, Tape, Job, Alerts, Health string
@@ -38,6 +44,7 @@ type DriveVM struct {
 // TapeVM is a row of the table.
 type TapeVM struct {
 	ID, Kind, Content, Where    string
+	At                          string // the drive that the page is about
 	InDrive, Protected, Damaged bool
 	CanBeProtected              bool
 }
@@ -118,6 +125,7 @@ func generations(drive tape.Generation) []Option {
 func newPage(shell layout.ShellVM, drive *drives.Drive, state simulator.State, problem string) PageVM {
 	vm := PageVM{
 		Shell:       shell,
+		Serial:      state.Serial,
 		Error:       problem,
 		Power:       copy.DevDriveOff,
 		Slot:        copy.DevDriveEmpty,
@@ -132,8 +140,20 @@ func newPage(shell layout.ShellVM, drive *drives.Drive, state simulator.State, p
 	if drive != nil {
 		vm.Drive = newDrive(*drive)
 	}
+	for _, d := range state.Drives {
+		vm.Drives = append(vm.Drives, ui.Tab{Link: ui.Link{Label: copy.DevDriveTab(generation(d.Generation), d.Serial), Href: routes.DevDriveOf(d.Serial)}, Current: d.Serial == state.Serial})
+	}
+	for _, g := range tape.Generations {
+		if !slices.ContainsFunc(state.Drives, func(d tape.DriveInfo) bool { return d.Generation == g && d.Serial != simulator.Serial }) {
+			vm.Another = append(vm.Another, Option{strconv.Itoa(int(g)), generation(g)})
+		}
+	}
 	for _, t := range state.Tapes {
 		row := newTape(t)
+		row.At = state.Serial
+		if row.InDrive && t.Drive != state.Serial {
+			row.InDrive, row.Where = false, copy.DevDriveInAnother(t.Drive)
+		}
 		if row.InDrive {
 			vm.Slot = t.ID
 		}
@@ -144,6 +164,7 @@ func newPage(shell layout.ShellVM, drive *drives.Drive, state simulator.State, p
 
 func newDrive(d drives.Drive) DriveVM {
 	vm := DriveVM{
+		Serial: d.Serial,
 		Model:  strings.Join([]string{d.Vendor, d.Model, d.Serial, d.Device}, " · "),
 		Role:   string(d.Role),
 		Tape:   copy.DevDriveNone,

@@ -46,6 +46,11 @@ templ DriveForm(vm DriveFormVM) {
 			}
 		}
 		@hidden(vm.Kept)
+		if vm.OnlyOld != "" {
+			@ui.Box(ui.BoxProps{Kind: onlyOldKind(vm)}) {
+				<p>{ vm.OnlyOld }</p>
+			}
+		}
 		if len(vm.Drives.Choices) > 0 {
 			@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
 				@ui.Two(ui.RatioEqual) {
@@ -106,28 +111,43 @@ templ DriveForm(vm DriveFormVM) {
 		}
 		if vm.Old.Title != "" {
 			@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
-				@ui.Two(ui.RatioEqual) {
-					<div class="migration-old">
-						@ui.H2(vm.Old.Title, "")
-						<p>{ vm.Old.Text }</p>
-						if vm.Old.TapesURL != "" {
-							<p><a href={ vm.Old.TapesURL }>{ copy.MigrationSeeTapes }</a>. { copy.MigrationSeeFirst }</p>
-						}
-					</div>
-					<fieldset class="migration-choices">
-						<legend class="visually-hidden">{ vm.Old.Title }</legend>
-						for _, c := range vm.Old.Choices {
-							@ui.Choice(c)
-						}
-					</fieldset>
+				if len(vm.Old.Choices) > 0 {
+					@ui.Two(ui.RatioEqual) {
+						@oldTapesText(vm.Old)
+						<fieldset class="migration-choices">
+							<legend class="visually-hidden">{ vm.Old.Title }</legend>
+							for _, c := range vm.Old.Choices {
+								@ui.Choice(c)
+							}
+						</fieldset>
+					}
+				} else {
+					@oldTapesText(vm.Old)
 				}
 			}
 		}
 	</form>
 }
 
+templ oldTapesText(vm OldVM) {
+	<div class="migration-old">
+		@ui.H2(vm.Title, "")
+		<p>{ vm.Text }</p>
+		if vm.TapesURL != "" {
+			<p><a href={ vm.TapesURL }>{ copy.MigrationSeeTapes }</a>. { copy.MigrationSeeFirst }</p>
+		}
+	</div>
+}
+
+func onlyOldKind(vm DriveFormVM) ui.BoxKind {
+	if vm.NobodyReads {
+		return ui.BoxBad
+	}
+	return ui.BoxWarn
+}
+
 templ driveRow(row RowVM) {
-	<tr>
+	<tr class="migration-row">
 		<th scope="row">
 			<span class="migration-name">
 				@ui.Stripe(row.Stripe)

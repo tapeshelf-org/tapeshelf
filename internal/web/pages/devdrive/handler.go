@@ -36,21 +36,58 @@ func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) page(r *http.Request, problem string) templ.Component {
 	shell := h.live.Page(r).Shell(copy.DevDrive, 0)
+	sim, err := h.at(r)
+	if err != nil { // an old address, or an action that has said so
+		sim = h.simulator
+	}
+	state := sim.State()
 	var known *drives.Drive
-	if d, err := h.app.Drive(simulator.Serial); err == nil {
+	if d, err := h.app.Drive(state.Serial); err == nil {
 		known = &d
 	}
-	return Page(newPage(shell, known, h.simulator.State(), problem))
+	return Page(newPage(shell, known, state, problem))
+}
+
+// at returns the drive that a form or an address is about.
+func (h *Handler) at(r *http.Request) (*simulator.Simulator, error) {
+	return h.simulator.At(r.FormValue("drive"))
+}
+
+// do carries out an action at the drive of the form.
+func (h *Handler) do(w http.ResponseWriter, r *http.Request, action func(sim *simulator.Simulator) error) {
+	sim, err := h.at(r)
+	if err == nil {
+		err = action(sim)
+	}
+	h.answer(w, r, err)
+}
+
+// AddDrive connects one more drive, and shows it.
+func (h *Handler) AddDrive(w http.ResponseWriter, r *http.Request) {
+	generation, err := number(r, "generation")
+	serial := ""
+	if err == nil {
+		serial, err = h.simulator.AddDrive(int(generation))
+	}
+	if err != nil {
+		h.answer(w, r, err)
+		return
+	}
+	http.Redirect(w, r, routes.DevDriveOf(serial), http.StatusSeeOther)
 }
 
 // Eject and Test are the only actions here that a real drive has too.
 func (h *Handler) Eject(w http.ResponseWriter, r *http.Request) {
-	h.answer(w, r, h.app.EjectDrive(r.Context(), simulator.Serial, ""))
+	h.do(w, r, func(sim *simulator.Simulator) error { return h.app.EjectDrive(r.Context(), sim.State().Serial, "") })
 }
 
 // Test adds a drive test. The page Jobs shows how it goes.
 func (h *Handler) Test(w http.ResponseWriter, r *http.Request) {
-	if _, err := h.app.TestDrive(r.Context(), simulator.Serial); err != nil {
+	sim, err := h.at(r)
+	if err == nil {
+		_, err = h.app.TestDrive(r.Context(), sim.State().Serial)
+	}
+	if err != nil {
 		h.answer(w, r, err)
 		return
 	}
@@ -58,11 +95,11 @@ func (h *Handler) Test(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) TakeOut(w http.ResponseWriter, r *http.Request) {
-	h.answer(w, r, h.simulator.TakeOut())
+	h.do(w, r, (*simulator.Simulator).TakeOut)
 }
 
 func (h *Handler) Insert(w http.ResponseWriter, r *http.Request) {
-	h.answer(w, r, h.simulator.Insert(r.PostFormValue("tape")))
+	h.do(w, r, func(sim *simulator.Simulator) error { return sim.Insert(r.PostFormValue("tape")) })
 }
 
 func (h *Handler) AddTape(w http.ResponseWriter, r *http.Request) {
@@ -74,11 +111,13 @@ func (h *Handler) AddTape(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) FailDrive(w http.ResponseWriter, r *http.Request) {
-	n, err := number(r, "number")
-	if err == nil {
-		err = h.simulator.FailDrive(simulator.DriveFault(r.PostFormValue("fault")), n)
-	}
-	h.answer(w, r, err)
+	h.do(w, r, func(sim *simulator.Simulator) error {
+		n, err := number(r, "number")
+		if err != nil {
+			return err
+		}
+		return sim.FailDrive(simulator.DriveFault(r.PostFormValue("fault")), n)
+	})
 }
 
 func (h *Handler) FailTape(w http.ResponseWriter, r *http.Request) {
@@ -95,7 +134,11 @@ func (h *Handler) answer(w http.ResponseWriter, r *http.Request, err error) {
 		h.render.FailPage(w, r, err, func(message string) templ.Component { return h.page(r, message) })
 		return
 	}
-	http.Redirect(w, r, routes.DevDrive(), http.StatusSeeOther)
+	page := routes.DevDrive()
+	if serial := r.PostFormValue("drive"); serial != "" && serial != simulator.Serial {
+		page = routes.DevDriveOf(serial)
+	}
+	http.Redirect(w, r, page, http.StatusSeeOther)
 }
 
 // number reads a field with a number. An empty one counts as 0.

@@ -117,14 +117,19 @@ func TestNewDrives(t *testing.T) {
 		text    string
 		buttons []string
 	}{
-		{"the first drive", app.NewDrive{Drive: drive(5)}, "connected.", []string{"Later"}},
+		{"the first drive", app.NewDrive{Drive: drive(5)}, "connected.", []string{"Use this drive", "Later"}},
 		{
 			"one that writes", app.NewDrive{Drive: drive(6), Others: []tape.Generation{5, 5}, Tapes: []app.DriveUse{{Generation: 5, Reads: true, Writes: true}}},
-			"connected next to your LTO-5 drive. It reads your LTO-5 tapes and can add to them.", []string{"It replaces the old drive", "Later"},
+			"connected next to your LTO-5 drives. It reads your LTO-5 tapes and can add to them.", []string{"It replaces the old drives", "Later"},
 		},
 		{
 			"one that reads some", app.NewDrive{Drive: drive(8), Others: []tape.Generation{5, 7}, Tapes: []app.DriveUse{{Generation: 5}, {Generation: 7, Reads: true, Writes: true}}},
-			"connected next to your LTO-5 and LTO-7 drive. It can't read your LTO-5 tapes, so keep the old drive for them. It reads your LTO-7 tapes and can add to them.",
+			"connected next to your LTO-5 and LTO-7 drives. It reads your LTO-7 tapes and can add to them. | It can't read your LTO-5 tapes, so keep a drive that does for as long as you need them.",
+			[]string{"It replaces the old drives", "Later"},
+		},
+		{
+			"one that only reads", app.NewDrive{Drive: drive(7), Others: []tape.Generation{5}, Tapes: []app.DriveUse{{Generation: 5, Reads: true}}, HasPlan: true},
+			"connected next to your LTO-5 drive. It reads all your LTO-5 tapes but can't add to them, so a few collections will change how they grow.",
 			[]string{"It replaces the old drive", "Later"},
 		},
 	} {
@@ -132,6 +137,12 @@ func TestNewDrives(t *testing.T) {
 		var buttons []string
 		for _, a := range d.Actions {
 			buttons = append(buttons, a.Label)
+		}
+		if d.Warn != "" {
+			d.Text += " | " + d.Warn
+		}
+		if see := map[bool]string{false: "/settings/drives", true: "/migration?generation=7"}[tt.drive.HasPlan]; d.SeeURL != see {
+			t.Errorf("%s: what changes is at %s, want %s", tt.name, d.SeeURL, see)
 		}
 		if d.Text != tt.text || !slices.Equal(buttons, tt.buttons) {
 			t.Errorf("%s: %q with %q", tt.name, d.Text, buttons)

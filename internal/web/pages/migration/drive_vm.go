@@ -32,12 +32,16 @@ type DrivePageVM struct {
 type DriveFormVM struct {
 	Header      ui.HeaderProps
 	Generations []OptionVM // none if there is no newer generation
+	// OnlyOld is about the tapes that the new drive cannot read, if there are any. NobodyReads means
+	// that with these choices no drive is left for them.
+	OnlyOld     string
+	NobodyReads bool
 	Drives      DrivesVM
 	Tiles       []TileVM
 	To          string // the name of the new generation
 	Rows        []RowVM
 	Old         OldVM
-	// Kept are choices of the other page, which must not get lost.
+	// Kept are choices of the other page, and those that are not possible now. They must not get lost.
 	Kept []HiddenVM
 }
 
@@ -83,7 +87,7 @@ type RowVM struct {
 type OldVM struct {
 	Title, Text string
 	Choices     []ui.ChoiceProps
-	TapesURL    string // the page with the new tapes
+	TapesURL    string // the page with the new tapes, or ""
 }
 
 // FooterVM is the end of both pages.
@@ -118,7 +122,7 @@ func newDrive(d data, now time.Time) DrivePageVM {
 	}
 	switch {
 	case p.AppliedAt != nil:
-		f.Header.Sub = copy.MigrationApplied(format.Date(*p.AppliedAt, now))
+		f.Header.Sub = copy.MigrationApplied(format.At(*p.AppliedAt, now), appliedTo(p)) // and not how long ago, because nothing would change it
 	case p.Drive != nil:
 		old := ""
 		if p.OldDrive != nil {
@@ -134,10 +138,25 @@ func newDrive(d data, now time.Time) DrivePageVM {
 	for _, m := range p.Collections {
 		f.Rows = append(f.Rows, newRow(d, m, now))
 	}
-	f.Kept = kept(d.asked, fieldMove, fieldChosen, fieldFrom)
+	f.Kept = append(kept(d.asked, fieldMove, fieldChosen, fieldFrom), impossible(d)...)
+	if len(p.OnlyOldDrive) > 0 {
+		all := 0
+		for _, g := range p.Old {
+			all += g.Tapes
+		}
+		count, tapes := "", ""
+		if all > 1 {
+			tapes = format.CountOf(all, "older tape", "older tapes")
+		}
+		if len(p.OnlyOldDrive) < all {
+			count = format.Count(len(p.OnlyOldDrive))
+		}
+		f.OnlyOld = copy.MigrationOnlyOldReads(to, count, tapes, someTapes(p.OnlyOldDrive), d.moves)
+		f.NobodyReads = p.OldDrive != nil && p.Request.Replace
+	}
 	vm.Form = f
 
-	if p.OldDrive != nil {
+	if p.OldDrive != nil && p.AppliedAt == nil && (p.Drive == nil || !p.Drive.Chosen()) {
 		vm.Footer.Back.Label = copy.MigrationOldOnly(format.Generation(p.OldDrive.Generation))
 	}
 	vm.Footer.Text = copy.MigrationNeedsNothing
@@ -154,8 +173,47 @@ func newDrive(d data, now time.Time) DrivePageVM {
 	vm.Footer.Do = ui.Action{Label: copy.MigrationApply, URL: routes.MigrationApply(), Name: "version", Value: p.Version, Key: "plan", Target: "#" + changedID, Form: driveFormID, Kind: ui.BtnPrimary, Size: ui.Size40}
 	if p.AppliedAt != nil {
 		vm.Footer.Do.Label = copy.MigrationApplyAgain
+		if vm.Footer.Do.Disabled = !p.Changes(); vm.Footer.Do.Disabled {
+			vm.Footer.Text += ". " + copy.MigrationNoChanges
+		}
 	}
 	return vm
+}
+
+// appliedTo says which drives work since the plan was applied, or "" if somebody has changed that.
+func appliedTo(p app.MigrationPlan) string {
+	if p.Drive == nil || !p.Drive.Chosen() {
+		return ""
+	}
+	old := ""
+	if p.OldDrive != nil {
+		old = format.Generation(p.OldDrive.Generation)
+	}
+	return copy.MigrationWorks(format.Generation(p.Drive.Generation), old)
+}
+
+// impossible returns what was chosen for a collection and is not possible with this plan.
+func impossible(d data) (all []HiddenVM) {
+	for _, m := range d.plan.Collections {
+		if choice := d.asked.Choices[m.Collection]; notPossible(d, m) {
+			all = append(all, HiddenVM{fieldBefore + m.Collection, string(choice)})
+		}
+	}
+	return all
+}
+
+func notPossible(d data, m app.MigratingCollection) bool {
+	choice := d.asked.Choices[m.Collection]
+	return choice != "" && !slices.Contains(m.Options, choice)
+}
+
+// someTapes names a few tapes: "T001, T002, T003, T004, T005 and 6 more".
+func someTapes(ids []string) string {
+	const some = 5
+	if len(ids) <= some+1 {
+		return copy.And(ids...)
+	}
+	return copy.AndMore(ids[:some], format.Count(len(ids)-some))
 }
 
 // kept returns the named fields of what was asked for.
@@ -178,26 +236,30 @@ func capacity(g tape.Generation) string {
 	return strings.TrimSuffix(strings.TrimRight(number, "0"), ".") + " " + unit
 }
 
-// oldName is the generation of the old tapes, or the newest if there are several.
-func oldName(p app.MigrationPlan) string {
-	if len(p.Old) > 0 {
-		return format.Generation(p.Old[len(p.Old)-1].Generation)
+// Every generation of old tapes is in one of these groups.
+func unreadable(g app.OldGeneration) bool { return !g.Reads }
+func readOnly(g app.OldGeneration) bool   { return g.Reads && !g.Writes }
+func writable(g app.OldGeneration) bool   { return g.Writes }
+func anyOf(app.OldGeneration) bool        { return true }
+
+// names are the generations of the old tapes in a group: "LTO-5 and LTO-6", or "".
+func names(p app.MigrationPlan, in func(app.OldGeneration) bool) string {
+	var all []string
+	for _, g := range p.Old {
+		if in(g) {
+			all = append(all, format.Generation(g.Generation))
+		}
 	}
-	if p.OldDrive != nil {
-		return format.Generation(p.OldDrive.Generation)
-	}
-	return ""
+	return copy.And(all...)
 }
 
 // oldTapes counts them: "11 LTO-5 tapes", or "14 LTO-5 and LTO-6 tapes".
 func oldTapes(p app.MigrationPlan) string {
 	n := 0
-	var names []string
 	for _, g := range p.Old {
 		n += g.Tapes
-		names = append(names, format.Generation(g.Generation))
 	}
-	name := copy.And(names...)
+	name := names(p, anyOf)
 	return format.CountOf(n, name+" tape", name+" tapes")
 }
 
@@ -222,20 +284,20 @@ func newDrives(d data) (vm DrivesVM) {
 	}
 	vm.IfOne = copy.MigrationIfOne(to)
 	say := func(text string) { vm.Points = append(vm.Points, PointVM{Text: text}) }
-	if len(p.Old) > 0 && !p.Reads() {
-		vm.Points = append(vm.Points, PointVM{copy.MigrationStopsReading(to, old), true})
+	warn := func(text string) { vm.Points = append(vm.Points, PointVM{Text: text, Warn: true}) }
+	if tapes := names(p, unreadable); tapes != "" {
+		warn(copy.MigrationStopsReading(to, tapes))
 	}
-	if p.Writes() {
-		if len(p.Old) > 0 {
-			say(copy.MigrationKeepsWriting(to, old))
-		}
-	} else {
-		if p.Reads() {
-			say(copy.MigrationReadOnly(old))
+	if tapes := names(p, writable); tapes != "" {
+		say(copy.MigrationKeepsWriting(to, tapes))
+	}
+	if !p.Writes() {
+		if tapes := names(p, readOnly); tapes != "" {
+			say(copy.MigrationReadOnly(tapes))
 		}
 		for _, m := range p.Collections {
 			switch {
-			case m.Open == nil || m.Open.Generation >= p.Request.Generation:
+			case m.Open == nil || m.Open.Generation >= p.Request.Generation || p.Request.Generation.Writes(m.Open.Generation):
 			case !p.Request.Generation.Reads(m.Open.Generation):
 				say(copy.MigrationStays(m.Open.Name, m.Open.ID, format.Generation(m.Open.Generation), to))
 			case d.collections[m.Collection].Kind == collection.Snapshot:
@@ -245,11 +307,12 @@ func newDrives(d data) (vm DrivesVM) {
 			}
 		}
 		if p.Uncopied > 0 {
-			vm.Points = append(vm.Points, PointVM{copy.MigrationUncopied(format.CountOf(p.Uncopied, "copy", "copies"), p.Uncopied == 1), true})
+			warn(copy.MigrationUncopied(format.CountOf(p.Uncopied, "copy", "copies"), p.Uncopied == 1))
 		}
-		if p.Blank > 0 && p.BlankOf == p.OldDrive.Generation {
-			say(copy.MigrationBlankOld(format.CountOf(p.Blank, "blank "+old+" tape", "blank "+old+" tapes"), old))
-		}
+	}
+	if g := p.BlankOf; p.Blank > 0 && g > 0 && g < p.Request.Generation && !p.Request.Generation.Writes(g) {
+		of := format.Generation(g)
+		say(copy.MigrationBlankOld(format.CountOf(p.Blank, "blank "+of+" tape", "blank "+of+" tapes"), of))
 	}
 	if len(p.Old) > 0 && p.Reads() {
 		say(copy.MigrationKeepsReading(to))
@@ -267,13 +330,21 @@ func newTiles(d data) (tiles []TileVM) {
 	tiles = append(tiles, size)
 
 	if len(p.Old) > 0 {
-		old := oldName(p)
-		one := TileVM{Label: copy.MigrationYours(oldTapes(p)), Value: copy.MigrationReadable, Small: copy.MigrationNotWritable, Note: copy.MigrationOldReadOnly(to, old, !p.Request.Replace && p.OldDrive != nil)}
+		old := "" // the one that goes on
+		if p.OldDrive != nil && !p.Request.Replace {
+			old = format.Generation(p.OldDrive.Generation)
+		}
+		one := TileVM{Label: copy.MigrationYours(oldTapes(p)), Value: copy.MigrationReadable, Small: copy.MigrationNotWritable, Note: copy.MigrationOldReadOnly(to, old)}
 		switch {
 		case !p.Reads():
-			one.Value, one.Small, one.Warn, one.Note = copy.MigrationUnreadable, "", true, copy.MigrationOldUnreadable(to, old, !p.Request.Replace && p.OldDrive != nil)
+			one.Value, one.Small, one.Warn, one.Note = copy.MigrationUnreadable, "", true, copy.MigrationOldUnreadable(to, names(p, unreadable), old)
+			if names(p, unreadable) != names(p, anyOf) {
+				one.Value, one.Small = format.Count(len(p.OnlyOldDrive)), copy.MigrationSomeUnreadable
+			}
 		case p.Writes():
 			one.Small, one.Note = copy.MigrationWritable, copy.MigrationOldWritable(to)
+		case names(p, writable) != "":
+			one.Small, one.Note = copy.MigrationSomeWritable, copy.MigrationOldSome(to, names(p, writable))
 		}
 		tiles = append(tiles, one)
 	}
@@ -292,7 +363,7 @@ func newTiles(d data) (tiles []TileVM) {
 		blank.Value = copy.MigrationBuy(format.Count(p.Buy), to)
 	}
 	merged := ""
-	if p.CanMerge && p.Request.OldTapes == app.KeepOldTapes {
+	if d.moves && p.CanMerge && p.Request.OldTapes == app.KeepOldTapes {
 		merged = format.Count(p.IfMerged)
 	}
 	blank.Note = copy.MigrationBuyNote(begins(d), merged)
@@ -397,7 +468,15 @@ func newRow(d data, m app.MigratingCollection, now time.Time) RowVM {
 	for _, choice := range m.Options {
 		row.Options = append(row.Options, OptionVM{Value: string(choice), Label: optionLabel(choice, m, to, now), Chosen: choice == m.Choice})
 	}
-	if m.Open == nil || g.Writes(m.Open.Generation) {
+	// What somebody wanted is more important than why there is a choice.
+	switch {
+	case notPossible(d, m):
+		row.Note = copy.MigrationNotPossible
+		return row
+	case p.AppliedAt != nil && m.Choice != m.Suggested && len(m.Options) > 0:
+		row.Note = copy.MigrationAppliedChoice(optionLabel(m.Suggested, m, to, now))
+		return row
+	case m.Open == nil || g.Writes(m.Open.Generation):
 		return row
 	}
 	both := !p.Request.Replace && p.OldDrive != nil
@@ -454,7 +533,7 @@ func newOld(d data) (vm OldVM) {
 	if len(p.Old) == 0 {
 		return vm
 	}
-	to, old := format.Generation(p.Request.Generation), oldName(p)
+	to, old, oldest := format.Generation(p.Request.Generation), names(p, anyOf), format.Generation(p.Old[0].Generation)
 	never := "" // the first generation that does not read the oldest tapes
 	for _, g := range p.Generations {
 		if p.Reads() && g > p.Request.Generation && !g.Reads(p.Old[0].Generation) {
@@ -463,9 +542,13 @@ func newOld(d data) (vm OldVM) {
 		}
 	}
 	vm.Title = copy.MigrationYours(oldTapes(p))
-	vm.Text = copy.MigrationLater(to, never, old)
+	vm.Text = copy.MigrationLater(to, never, old, oldest, d.moves)
 	if !p.Reads() {
-		vm.Text = copy.MigrationNeedsOld(to, old)
+		old = names(p, unreadable)
+		vm.Text = copy.MigrationNeedsOld(to, old, d.moves)
+	}
+	if !d.moves {
+		return vm
 	}
 
 	merge, keepNote := "", copy.MigrationMergeKeep
@@ -507,6 +590,6 @@ func newOld(d data) (vm OldVM) {
 	}
 	choice(app.KeepOldTapes, copy.MigrationKeep, keep, true)
 	choice(app.MergeTapes, copy.MigrationMerge(to), merge, p.CanMerge)
-	choice(app.MergeAndKeep, copy.MigrationMergeAndKeep(old), keepNote, p.CanMerge)
+	choice(app.MergeAndKeep, copy.MigrationMergeAndKeep(names(p, anyOf)), keepNote, p.CanMerge)
 	return vm
 }

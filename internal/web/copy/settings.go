@@ -42,7 +42,6 @@ const (
 	SettingsDrivesNone    = "No drive is connected"
 	SettingsDrivesHow     = "Connect a drive, or switch it on. It appears here within a few seconds. If it does not, tapeshelf may not see the tape devices: the box below has what compose.yml needs, and the log says what is in the way."
 	SettingsDrivesNotSet  = "TAPESHELF_DRIVE_DEVICE is not set, so tapeshelf does not look for a drive. The box below has the lines that compose.yml needs. Then start the container again."
-	SettingsDrivesOneUsed = "tapeshelf works with one of them so far"
 	SettingsDrivesChoose  = "none of them gets jobs until you choose one"
 	SettingsDrivesUnused  = "it gets no jobs until you choose it"
 	SettingsDrivesStaging = "copies of tapes go through the staging folder"
@@ -71,12 +70,11 @@ const (
 	SettingsDriveNotRead    = "nothing read"
 	SettingsDriveNoCount    = "corrected: unknown"
 
-	SettingsDriveRole        = "Role"
-	SettingsDriveRoleAll     = "Write everything"
-	SettingsDriveRoleNew     = "Write new volumes"
-	SettingsDriveRoleFinish  = "Finish open volumes, copy and read"
-	SettingsDriveRoleRead    = "Read only"
-	SettingsDriveRoleNothing = "Not decided yet"
+	SettingsDriveRole       = "Role"
+	SettingsDriveRoleAll    = "Write everything"
+	SettingsDriveRoleNew    = "Write new volumes"
+	SettingsDriveRoleFinish = "Finish open volumes, copy and read"
+	SettingsDriveRoleRead   = "Read only"
 
 	SettingsDriveClean      = "The drive asks for cleaning. Insert an "
 	SettingsDriveCartridge  = "LTO Universal cleaning cartridge"
@@ -90,29 +88,109 @@ const (
 	SettingsDriveChanges = "See what changes"
 	SettingsDriveUse     = "Use this drive"
 	SettingsDriveKeep    = "Keep both drives"
-	SettingsDriveReplace = "It replaces the old drive"
+	SettingsDriveKeepAll = "Keep all drives"
 
-	// For as long as these pages can only choose one drive.
 	SettingsDriveInstead   = "Use this drive instead"
 	SettingsDriveNoneYet   = "No drive gets jobs yet. You choose which one does."
 	SettingsDriveCountsNew = "It cannot write the blank tapes that you have counted for the old drive, so count the ones for this drive again."
 
 	SettingsDriveTapeUnread = "This drive cannot read the tape that is in it. tapeshelf changes nothing on such a tape."
 
-	SettingsDriveChecking  = "Checking tapes"
-	SettingsDriveCheck     = "Compatibility check"
-	SettingsDriveCheckOnce = "Each tape is checked once, so a drive with slightly different heads is caught now, not on the day you restore."
-	SettingsDriveCheckDone = "This drive can read all of them."
+	SettingsDriveChecking   = "Checking tapes"
+	SettingsDriveCheck      = "Compatibility check"
+	SettingsDriveCheckOnce  = "Each tape is checked once, so a drive with slightly different heads is caught now, not on the day you restore."
+	SettingsDriveCheckDone  = "This drive can read all of them."
+	SettingsDriveCheckStart = "Check the old tapes"
+
+	SettingsDriveStale = "Somebody has changed this drive in the meantime, so nothing was saved. The page shows its role as it is now."
+
+	SettingsDriveQueueNone = "No job in the queue is for this drive."
+
+	// The roles.
+	SettingsRoles      = "What each role means"
+	SettingsRolesFrom  = "A new role counts from the next job on. A job that has a drive already ends there, and jobs in the queue go to a drive whose role allows them."
+	SettingsRolesNoNew = "No drive begins new volumes. What does not fit on the open tapes waits until a drive has the role “Write everything” or “Write new volumes”."
 )
+
+// SettingsRoleMeans has the role as the API names it.
+func SettingsRoleMeans(role string) string {
+	switch role {
+	case "all":
+		return "Does everything: begins new volumes, adds to open ones, makes copies and reads."
+	case "new_volumes":
+		return "Begins new volumes, makes copies and reads. It adds to an open volume only if no other drive does that and can write its tape."
+	case "finish_volumes":
+		return "Adds to open volumes, reads, and makes copies before the other drives do. It begins no new volume."
+	case "read_only":
+		return "Restores and checks. Nothing is written in this drive."
+	}
+	return ""
+}
+
+// SettingsRolesStuck has open tapes, such as "T008".
+func SettingsRolesStuck(tapes string) string {
+	return "Nothing is added to " + tapes + " any more, because no drive that can write there has a role for it. Give one the role “Write everything” or “Finish open volumes, copy and read”."
+}
+
+// SettingsRolesNobody has jobs such as "#58 and #59".
+func SettingsRolesNobody(jobs string, one bool) string {
+	if one {
+		return "Job " + jobs + " in the queue waits, because no drive that could run it has a role for it."
+	}
+	return "Jobs " + jobs + " in the queue wait, because no drive that could run them has a role for them."
+}
+
+// SettingsDriveQueue has the jobs that may run in a drive next.
+func SettingsDriveQueue(jobs string, one bool) string {
+	if one {
+		return "In the queue for this drive: job " + jobs + "."
+	}
+	return "In the queue for this drive: jobs " + jobs + "."
+}
+
+func SettingsDrivesSomeUsed(n string, one bool) string {
+	if one {
+		return "only one of them gets jobs"
+	}
+	return "only " + n + " of them get jobs"
+}
+
+// SettingsDriveToCheck has the tapes that a drive has neither written nor read.
+func SettingsDriveToCheck(tapes string) string {
+	return "Another drive wrote " + tapes + ". This one has not read them yet. A check reads the index and some files of each tape, so you know now whether it can."
+}
+
+// These say what each drive does if all of them work. They have the other drives.
+
+func SettingsDriveKeepNew(others string, several bool) string {
+	if several {
+		return "Keep them all: this drive begins the new volumes. The " + others + " finish the open ones, make copies and read."
+	}
+	return "Keep both: this drive begins the new volumes. The " + others + " finishes the open ones, makes copies and reads."
+}
+func SettingsDriveKeepOld(others string, several bool) string {
+	begins := " begins"
+	if several {
+		begins = " begin"
+	}
+	return "Keep both: the " + others + begins + " the new volumes. This drive finishes open ones, makes copies and reads."
+}
+func SettingsDriveKeepSame(others string) string {
+	return "Keep both: this drive gets all kinds of jobs, next to the " + others + "."
+}
 
 // SettingsDriveSecond is about a drive that gets no jobs, and names the one that gets them.
 func SettingsDriveSecond(other string) string {
 	return "This drive gets no jobs. They go to the " + other + "."
 }
 
-// SettingsDriveMoves says what becomes of the other one.
-func SettingsDriveMoves(other string) string {
-	return "If you choose this one, it gets all jobs, also those that have begun or wait for the " + other + ". That one gets none any more, also if it comes back, until you choose it again."
+// SettingsDriveMoves says what becomes of the other ones.
+func SettingsDriveMoves(others string, several bool) string {
+	s := "Use this one instead: it gets all jobs, also those that have begun or wait for the " + others + "."
+	if several {
+		return s + " Those get none any more until you choose them again."
+	}
+	return s + " That one gets none any more, also if it comes back, until you choose it again."
 }
 
 // These have the numbers of tapes, such as "T001 and T002", or "12 tapes".
@@ -125,7 +203,7 @@ func SettingsDriveCloses(tapes, generation string) string {
 	return "No more files go on " + tapes + ", which will be closed for good. What waits goes on new " + generation + " tapes."
 }
 func SettingsDriveCannotRead(tapes string) string {
-	return "It cannot read " + tapes + ". Nothing changes there, but only another drive can read the files."
+	return "It cannot read " + tapes + ". Only another drive can read the files there, so keep one that does for as long as you need them."
 }
 
 // SettingsDriveBusy is about a job on the other drive.

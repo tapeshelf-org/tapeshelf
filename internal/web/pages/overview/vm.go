@@ -45,6 +45,7 @@ type StatusVM struct {
 type NewDrivesVM struct{ Drives []NewDriveVM }
 
 type NewDriveVM struct {
+	Warn                    string // what it cannot do, or ""
 	ID, Title, Serial, Text string
 	SeeURL                  string
 	Actions                 []ui.Action
@@ -149,7 +150,7 @@ func newNewDrives(all []app.NewDrive) NewDrivesVM {
 				others = append(others, name)
 			}
 		}
-		text := []string{copy.OverviewNewDriveBeside(strings.Join(others, " and "))}
+		text, warn := []string{copy.OverviewNewDriveBeside(copy.And(others...), len(d.Others) > 1)}, []string(nil)
 		for _, t := range d.Tapes {
 			generation := format.Generation(t.Generation)
 			switch {
@@ -158,19 +159,28 @@ func newNewDrives(all []app.NewDrive) NewDrivesVM {
 			case t.Reads:
 				text = append(text, copy.OverviewDriveReads(generation))
 			default:
-				text = append(text, copy.OverviewDriveCannotRead(generation))
+				warn = append(warn, copy.OverviewDriveCannotRead(generation))
 			}
 		}
 		one := NewDriveVM{
 			ID: newDrivesID + "-" + d.Serial, Title: copy.OverviewNewDriveFound(strings.TrimSpace(d.Vendor+" "+d.Model), format.Generation(d.Generation)),
-			Serial: d.Serial, Text: strings.Join(text, " "), SeeURL: routes.Migration(),
+			Serial: d.Serial, Text: strings.Join(text, " "), Warn: strings.Join(warn, " "), SeeURL: routes.SettingsDrives(),
 		}
-		if len(d.Others) > 0 {
-			one.Actions = append(one.Actions, ui.Action{
-				Label: copy.OverviewNewDriveSwap, Of: d.Model, URL: routes.DriveAdopt(d.Serial), Name: "mode", Value: "replace",
-				Target: "#" + newDrivesID, Size: ui.Size40,
-			})
+		if d.HasPlan {
+			one.SeeURL = routes.MigrationTo(int(d.Generation))
 		}
+		use := ui.Action{
+			Label: copy.OverviewNewDriveSwap, Of: d.Model, URL: routes.DriveAdopt(d.Serial), Name: "mode", Value: string(app.AdoptReplace),
+			Target: "#" + newDrivesID, Size: ui.Size40,
+		}
+		switch len(d.Others) {
+		case 0:
+			use.Label = copy.SettingsDriveUse
+		case 1:
+		default:
+			use.Label = copy.OverviewNewDriveSwapAll
+		}
+		one.Actions = append(one.Actions, use)
 		one.Actions = append(one.Actions, ui.Action{Label: copy.OverviewNewDriveLater, Of: d.Model, URL: routes.DriveDismiss(d.Serial), Target: "#" + newDrivesID, Size: ui.Size40})
 		vm.Drives = append(vm.Drives, one)
 	}

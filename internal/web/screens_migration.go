@@ -8,14 +8,21 @@ import (
 )
 
 func migrationScreens(s *site) {
-	if a, ok := appFor[migration.App](s); ok {
-		h := migration.New(s.render, s.live, a, s.now)
-		s.mux.HandleFunc("GET /migration", access.Read, h.Drive)
+	a, ok := appFor[migration.App](s)
+	if !ok {
+		s.mux.HandleFunc("GET /migration", access.Read, s.soon.Section(layout.Settings, copy.Migration))
+		return
+	}
+	// The one condition for everything about moving whole collections: the choices for the old tapes and
+	// the two pages after the first one. They come as soon as app.App can do it, with tapeshelf-hrr.6.
+	mover, moves := appFor[migration.Mover](s)
+	h := migration.New(s.render, s.live, a, mover, s.now)
+	s.mux.HandleFunc("GET /migration", access.Read, h.Drive)
+	s.mux.HandleFunc("POST /migration/apply", access.Admin, h.Apply)
+	if moves {
 		s.mux.HandleFunc("GET /migration/collections", access.Read, h.Tapes)
 		s.mux.HandleFunc("GET /migration/collections/{id}", access.Read, h.Move)
-		s.mux.HandleFunc("POST /migration/apply", access.Admin, h.Apply)
 	} else {
-		s.mux.HandleFunc("GET /migration", access.Read, s.soon.Section(layout.Settings, copy.Migration))
 		s.mux.HandleFunc("GET /migration/collections", access.Read, s.soon.Section(layout.Settings, copy.MigrationPlan))
 		s.mux.HandleFunc("GET /migration/collections/{id}", access.Read, s.soon.Section(layout.Settings, copy.MigrationVerify))
 	}

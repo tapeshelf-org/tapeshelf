@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Simulated drive · tapeshelf</title>
+    <link rel="icon" type="image/svg+xml" href="/static/VERSION/favicon.svg">
+    <link rel="stylesheet" href="/static/VERSION/tokens.css">
+    <link rel="stylesheet" href="/static/VERSION/app.css">
+    <meta name="htmx-config" content="{&#34;extensions&#34;: &#34;sse&#34;, &#34;morphIgnore&#34;: [&#34;data-htmx-powered&#34;, &#34;open&#34;], &#34;sse&#34;: {&#34;reconnectMaxDelay&#34;: 10000}}">
+    <script src="/static/VERSION/sortable.min.js" defer></script>
+    <script src="/static/VERSION/app.js" defer></script>
+    <script src="/static/VERSION/htmax.min.js" defer></script>
+  </head>&#32;
+  <body class="shell">
+    <nav class="sidebar" aria-label="Main">
+      <div class="brand">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="2" y="6" width="24" height="16" rx="3"></rect>&#32;
+          <circle cx="9" cy="14" r="3"></circle>&#32;
+          <circle cx="19" cy="14" r="3"></circle>&#32;
+          <path d="M9 17h10"></path>
+        </svg>&#32;
+        <span class="brand-name">tapeshelf</span>&#32;
+      </div>
+      <a class="sidebar-link" href="/">Overview&#32;</a>
+      <a class="sidebar-link" href="/collections">Collections&#32;</a>
+      <a class="sidebar-link" href="/tapes">Tapes&#32;</a>
+      <a class="sidebar-link" href="/files">Files&#32;</a>
+      <a class="sidebar-link" href="/jobs">
+        Jobs&#32;
+        <span id="shell-job-badge" class="sidebar-badge" hidden></span>
+      </a>
+      <a class="sidebar-link" href="/settings">Settings&#32;</a>
+    </nav>
+    <main id="shell-main" class="shell-main stack">
+      <header class="header">
+        <div class="header-text">
+          <h1>Simulated drive</h1>
+          <p>What a person does with the drive, and what can go wrong. A minute of a real drive takes a second here.&#32;</p>
+        </div>
+        <a class="btn btn--44" href="/dev/drive">
+          <svg class="icon" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <path d="M12 7a5 5 0 1 1-1.5-3.6M12 1.5V4H9.5"></path>
+          </svg>
+          Refresh
+        </a>
+      </header>&#32;
+      <nav class="tabs" aria-label="Simulated drives">
+        <a class="tab" href="/dev/drive?drive=SIMULATOR">LTO-5 · SIMULATOR</a>
+        <a class="tab" href="/dev/drive?drive=SIMULATOR-LTO7" aria-current="page">LTO-7 · SIMULATOR-LTO7</a>
+      </nav>&#32;
+      <div class="two two--equal">
+        <div>
+          <div class="box">
+            <div class="heading">
+              <div class="heading-text">
+                <h2>What the application knows</h2>
+              </div>
+            </div>
+            <p>The application has not found the drive yet.</p>&#32;
+            <p class="hint">It asks the drive every two seconds, but not while a job uses it. This page does not update itself.</p>
+          </div>
+        </div>
+        <div>
+          <div class="box">
+            <div class="heading">
+              <div class="heading-text">
+                <h2>At the drive</h2>
+                <span class="caption">by hand, so the application must notice it by itself</span>
+              </div>
+            </div>
+            <dl class="kv">
+              <dt>Power</dt>
+              <dd>on</dd>
+              <dt>In the slot</dt>
+              <dd>nothing</dd>
+            </dl>
+            <div class="row row--tight">
+              <form method="post" action="/dev/drive/take-out">
+                <input type="hidden" name="drive" value="SIMULATOR-LTO7">
+                <button class="btn" type="submit">Take the ejected tape out</button>
+              </form>
+              <form method="post" action="/dev/drive/fail-drive">
+                <input type="hidden" name="drive" value="SIMULATOR-LTO7">
+                <input type="hidden" name="fault" value="power_off">
+                <button class="btn" type="submit">Switch off</button>
+              </form>
+              <form method="post" action="/dev/drive/fail-drive">
+                <input type="hidden" name="drive" value="SIMULATOR-LTO7">
+                <input type="hidden" name="fault" value="pull_out">
+                <button class="btn" type="submit">Pull the tape out by force</button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="box box--flush">
+        <div class="box-part">
+          <div class="heading">
+            <div class="heading-text">
+              <h2>Tapes</h2>
+            </div>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table class="table" aria-label="Tapes">
+            <thead>
+              <tr>
+                <th scope="col">Tape</th>
+                <th scope="col">Kind</th>
+                <th scope="col">Content</th>
+                <th scope="col">Where</th>
+                <th scope="col">
+                  <span class="visually-hidden">Insert</span>
+                </th>
+              </tr>
+            </thead>&#32;
+            <tbody>
+              <tr>
+                <td>
+                  <code>tape-1</code>
+                </td>
+                <td>LTO-5 · 1.5 MB</td>
+                <td>
+                  <div class="row row--tight">
+                    Blank&#32;
+                    <span class="pill pill--small pill--warn">write-protected</span>
+                  </div>
+                </td>
+                <td>in the drive SIMULATOR</td>
+                <td>
+                  <div class="row row--tight">
+                    <form method="post" action="/dev/drive/insert">
+                      <input type="hidden" name="drive" value="SIMULATOR-LTO7">
+                      <input type="hidden" name="tape" value="tape-1">
+                      <button class="btn btn--32" type="submit">Insert</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <code>tape-2</code>
+                </td>
+                <td>LTO-6 · 2.5 MB</td>
+                <td>
+                  <div class="row row--tight">
+                    LTFS volume BACKUP&#32;
+                    <span class="pill pill--small pill--bad">damaged</span>
+                  </div>
+                </td>
+                <td>on the shelf</td>
+                <td>
+                  <div class="row row--tight">
+                    <form method="post" action="/dev/drive/insert">
+                      <input type="hidden" name="drive" value="SIMULATOR-LTO7">
+                      <input type="hidden" name="tape" value="tape-2">
+                      <button class="btn btn--32" type="submit">Insert</button>
+                    </form>
+                    <form method="post" action="/dev/drive/fail-tape">
+                      <input type="hidden" name="drive" value="SIMULATOR-LTO7">
+                      <input type="hidden" name="tape" value="tape-2">
+                      &#32;
+                      <input type="hidden" name="fault" value="protect">
+                      <button class="btn btn--32" type="submit">Write-protect</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <code>tape-3</code>
+                </td>
+                <td>LTO-4 · 800 KB</td>
+                <td>
+                  <div class="row row--tight">
+                    Data of another program&#32;
+                    <span class="pill pill--small pill--warn">write-protected</span>
+                  </div>
+                </td>
+                <td>on the shelf</td>
+                <td>
+                  <div class="row row--tight">
+                    <form method="post" action="/dev/drive/insert">
+                      <input type="hidden" name="drive" value="SIMULATOR-LTO7">
+                      <input type="hidden" name="tape" value="tape-3">
+                      <button class="btn btn--32" type="submit">Insert</button>
+                    </form>
+                    <form method="post" action="/dev/drive/fail-tape">
+                      <input type="hidden" name="drive" value="SIMULATOR-LTO7">
+                      <input type="hidden" name="tape" value="tape-3">
+                      &#32;
+                      <input type="hidden" name="fault" value="unprotect">
+                      <button class="btn btn--32" type="submit">Allow writing</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <code>tape-4</code>
+                </td>
+                <td>Cleaning cartridge</td>
+                <td>
+                  <div class="row row--tight">50 cleanings left&#32;</div>
+                </td>
+                <td>on the shelf</td>
+                <td>
+                  <div class="row row--tight">
+                    <form method="post" action="/dev/drive/insert">
+                      <input type="hidden" name="drive" value="SIMULATOR-LTO7">
+                      <input type="hidden" name="tape" value="tape-4">
+                      <button class="btn btn--32" type="submit">Insert</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="two two--equal">
+        <div>
+          <div class="box">
+            <div class="heading">
+              <div class="heading-text">
+                <h2>New tape</h2>
+              </div>
+            </div>
+            <form class="stack" method="post" action="/dev/drive/tapes">
+              <input type="hidden" name="drive" value="SIMULATOR-LTO7">
+              <label class="field">
+                Kind
+                <select name="kind">
+                  <option value="blank">Blank</option>
+                  <option value="volume">LTFS volume that tapeshelf did not write</option>
+                  <option value="other">Data of another program</option>
+                  <option value="cleaning">Cleaning cartridge</option>
+                </select>
+              </label>
+              <label class="field">
+                Generation
+                <select name="generation">
+                  <option value="7">LTO-7</option>
+                  <option value="4">LTO-4</option>
+                  <option value="5">LTO-5</option>
+                  <option value="6">LTO-6</option>
+                  <option value="8">LTO-8</option>
+                  <option value="9">LTO-9</option>
+                  <option value="10">LTO-10</option>
+                </select>
+                <span class="hint">This drive is LTO-7. TAPESHELF_DEV_DRIVE_GENERATION sets that of the first one. A blank LTO-9 tape is calibrated first, which takes 40 seconds here.</span>
+              </label>
+              <label class="choice">
+                <input type="checkbox" name="protected" value="1">
+                &#32;
+                <span class="choice-text">
+                  <span class="choice-title">Write-protect</span>&#32;
+                </span>
+              </label>
+              <div class="row">
+                <button class="btn btn--primary" type="submit">Add to the shelf</button>
+              </div>
+            </form>
+          </div>
+        </div>
+        <div>
+          <div class="box">
+            <div class="heading">
+              <div class="heading-text">
+                <h2>Damage a tape</h2>
+                <span class="caption">stays with the tape, also after a restart</span>
+              </div>
+            </div>
+            <form class="stack" method="post" action="/dev/drive/fail-tape">
+              <input type="hidden" name="drive" value="SIMULATOR-LTO7">
+              <div class="row row--end">
+                <label class="field">
+                  Tape
+                  <select name="tape">
+                    <option value="tape-1">tape-1</option>
+                    <option value="tape-2">tape-2</option>
+                    <option value="tape-3">tape-3</option>
+                    <option value="tape-4">tape-4</option>
+                  </select>
+                </label>
+                <label class="field">
+                  Fault
+                  <select name="fault">
+                    <option value="bad_spot">Writing fails from a byte on</option>
+                    <option value="short">The tape ends early, at a byte</option>
+                    <option value="short_final">The same, and then nothing can be deleted from it</option>
+                    <option value="smaller">It has room for only so many bytes</option>
+                    <option value="no_mount">LTFS cannot read it</option>
+                    <option value="unreadable">A file cannot be read from a byte on</option>
+                    <option value="corrupt">A file has one wrong byte</option>
+                    <option value="none">Repair everything</option>
+                  </select>
+                </label>
+              </div>
+              <label class="field">
+                File on the tape
+                <input type="text" class="mono" name="path" value="_tapeshelf/README.txt">
+                <span class="hint">Only for the faults of a file. If it does not exist yet, the next file with this path is damaged.</span>
+              </label>
+              <label class="field">
+                Byte
+                <input type="number" name="number" value="1000" min="0">
+                <span class="hint">A tape has a millionth of the real capacity, such as 1.5 million with LTO-5.</span>
+              </label>
+              <div class="row">
+                <button class="btn" type="submit">Trigger</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+      <div class="box box--flush">
+        <div class="box-part">
+          <div class="heading">
+            <div class="heading-text">
+              <h2>Faults of the drive</h2>
+              <span class="caption">also while a job runs</span>
+            </div>
+          </div>
+        </div>
+        <ul class="rows">
+          <li>
+            <div class="grow">
+              <b>Cut the power during a write</b>
+              <div class="caption">after this many more bytes</div>
+            </div>
+            <form class="row row--tight" method="post" action="/dev/drive/fail-drive">
+              <input type="hidden" name="drive" value="SIMULATOR-LTO7">
+              <input type="hidden" name="fault" value="power_off_after">
+              &#32;
+              <input type="number" name="number" class="control-36" value="100000" min="1" aria-label="Cut the power during a write">
+              <button class="btn" type="submit">Trigger</button>
+            </form>
+          </li>
+          <li>
+            <div class="grow">
+              <b>Cut the power in a sync, before the index is written</b>
+              <div class="caption">in this sync from now on; the sync is lost</div>
+            </div>
+            <form class="row row--tight" method="post" action="/dev/drive/fail-drive">
+              <input type="hidden" name="drive" value="SIMULATOR-LTO7">
+              <input type="hidden" name="fault" value="power_off_before_index">
+              &#32;
+              <input type="number" name="number" class="control-36" value="1" min="1" aria-label="Cut the power in a sync, before the index is written">
+              <button class="btn" type="submit">Trigger</button>
+            </form>
+          </li>
+          <li>
+            <div class="grow">
+              <b>Cut the power in a sync, after the index is written</b>
+              <div class="caption">in this sync from now on; the data is on the tape, but the job does not know it</div>
+            </div>
+            <form class="row row--tight" method="post" action="/dev/drive/fail-drive">
+              <input type="hidden" name="drive" value="SIMULATOR-LTO7">
+              <input type="hidden" name="fault" value="power_off_after_index">
+              &#32;
+              <input type="number" name="number" class="control-36" value="1" min="1" aria-label="Cut the power in a sync, after the index is written">
+              <button class="btn" type="submit">Trigger</button>
+            </form>
+          </li>
+          <li>
+            <div class="grow">
+              <b>Write more slowly</b>
+              <div class="caption">takes this many times as long; 1 is normal</div>
+            </div>
+            <form class="row row--tight" method="post" action="/dev/drive/fail-drive">
+              <input type="hidden" name="drive" value="SIMULATOR-LTO7">
+              <input type="hidden" name="fault" value="slow">
+              &#32;
+              <input type="number" name="number" class="control-36" value="10" min="1" aria-label="Write more slowly">
+              <button class="btn" type="submit">Trigger</button>
+            </form>
+          </li>
+          <li>
+            <div class="grow">
+              <b>Raise a TapeAlert flag</b>
+              <div class="caption">a request for cleaning stays until a cleaning cartridge has done its work, the others until the next tape is loaded</div>
+            </div>
+            <form class="row row--tight" method="post" action="/dev/drive/fail-drive">
+              <input type="hidden" name="drive" value="SIMULATOR-LTO7">
+              <input type="hidden" name="fault" value="alert">
+              &#32;
+              <select name="number" class="control-36" aria-label="Raise a TapeAlert flag">
+                <option value="20">20 · Clean Now</option>
+                <option value="21">21 · Clean Periodic</option>
+                <option value="22">22 · Expired Cleaning Media</option>
+                <option value="5">5 · Read Failure</option>
+                <option value="6">6 · Write Failure</option>
+              </select>
+              <button class="btn" type="submit">Trigger</button>
+            </form>
+          </li>
+          <li>
+            <div class="grow">
+              <b>Correct read errors</b>
+              <div class="caption">this many more; they count for the job that has a tape mounted now</div>
+            </div>
+            <form class="row row--tight" method="post" action="/dev/drive/fail-drive">
+              <input type="hidden" name="drive" value="SIMULATOR-LTO7">
+              <input type="hidden" name="fault" value="corrected_reads">
+              &#32;
+              <input type="number" name="number" class="control-36" value="12" min="1" aria-label="Correct read errors">
+              <button class="btn" type="submit">Trigger</button>
+            </form>
+          </li>
+        </ul>
+      </div>
+      <div class="box">
+        <div class="heading">
+          <div class="heading-text">
+            <h2>Connect another drive</h2>
+          </div>
+        </div>
+        <p>tapeshelf finds it within some seconds and asks on Overview what it is for. It stays, also after a restart; switch it off to see what happens without it.</p>
+        <form class="row row--end" method="post" action="/dev/drive/drives">
+          <label class="field">
+            Generation
+            <select name="generation">
+              <option value="5">LTO-5</option>
+              <option value="6">LTO-6</option>
+              <option value="8">LTO-8</option>
+              <option value="9">LTO-9</option>
+              <option value="10">LTO-10</option>
+            </select>
+          </label>
+          <button class="btn" type="submit">Connect</button>
+        </form>
+      </div>
+    </main>
+    <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>
+  </body>
+</html>

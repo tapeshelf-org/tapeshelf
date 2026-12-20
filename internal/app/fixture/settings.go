@@ -9,6 +9,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify/notices"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
@@ -82,11 +83,29 @@ func (a *App) Messages(ctx context.Context) ([]app.Messages, error) {
 // DriveDevice returns config.AnyDrive, as the compose file of docs/install.md has it.
 func (*App) DriveDevice() string { return config.AnyDrive }
 
-// ManyDrives is true, because the sample data shows what is planned.
-func (*App) ManyDrives() bool { return true }
+// DirectCopies is true, because the sample data shows what is planned.
+func (*App) DirectCopies() bool { return true }
+
+// DriveWork is about the jobs of the household. The drives that get jobs have all roles, so each job can run
+// in any of them.
+func (a *App) DriveWork(context.Context) (app.DriveWork, error) {
+	var queued []job.Job
+	for _, j := range a.home.jobs {
+		if j.State == job.Queued {
+			for _, d := range drives.ChosenOf(a.home.drives) {
+				j.Drives = append(j.Drives, d.Serial)
+			}
+			queued = append(queued, j)
+		}
+	}
+	return app.WorkOf(a.home.drives, a.home.tapes, queued), nil
+}
+
+// CheckDrive is refused.
+func (a *App) CheckDrive(context.Context, string, []string) (*job.Job, error) { return nil, Refused() }
 
 // TryAdoptDrive compares the drive with the tapes of the household. No job is in the way.
-func (a *App) TryAdoptDrive(_ context.Context, serial string, _ app.AdoptMode) (app.DriveChange, error) {
+func (a *App) TryAdoptDrive(_ context.Context, serial string, mode app.AdoptMode) (app.DriveChange, error) {
 	i := slices.IndexFunc(a.home.drives, func(d drives.Drive) bool { return d.Serial == serial })
 	if i < 0 {
 		return app.DriveChange{}, fault.New(fault.NotFound, "There is no drive %s.", serial)
@@ -110,6 +129,10 @@ func (a *App) TryAdoptDrive(_ context.Context, serial string, _ app.AdoptMode) (
 		default:
 			c.Tapes.Unreadable = append(c.Tapes.Unreadable, t.ID)
 		}
+	}
+	if mode == app.AdoptAdd {
+		c.Roles = drives.RolesTogether(c.To, c.From)
+		c.From, c.Tapes.Closes = nil, nil // the other drive goes on with them
 	}
 	return c, nil
 }

@@ -137,6 +137,42 @@ func TestInsertAndTakeOut(t *testing.T) {
 	}
 }
 
+// Each drive comes back with its tape after a restart.
+func TestMoreDrives(t *testing.T) {
+	dir := t.TempDir()
+	s := start(t, dir)
+	serial, err := s.AddDrive(7)
+	must(t, err)
+	_, err = s.AddDrive(7)
+	wantFault(t, "a third one of the same kind", err, fault.Conflict)
+	for _, g := range []int{0, 4, 11} {
+		_, err = s.AddDrive(g)
+		wantFault(t, "a drive that tapeshelf cannot use", err, fault.BadRequest)
+	}
+	at := func(serial string) *Simulator {
+		t.Helper()
+		one, err := s.At(serial)
+		must(t, err)
+		return one
+	}
+	must(t, s.AddTape(TapeBlank, 7, false))
+	must(t, s.AddTape(TapeBlank, 5, false))
+	must(t, at(serial).Insert("tape-1"))
+	must(t, at("").Insert("tape-2"))
+	wantFault(t, "a tape in two drives", s.Insert("tape-1"), fault.Conflict)
+	_, err = s.At("SIMULATOR-LTO9")
+	wantFault(t, "an unknown drive", err, fault.NotFound)
+
+	s = start(t, dir)
+	found, err := s.Find(t.Context())
+	if err != nil || len(found) != 2 || found[0].Info().Serial != Serial || found[1].Info().Serial != serial || found[1].Info().Generation != 7 {
+		t.Errorf("after a restart: %v, %v", found, err)
+	}
+	if got := at(serial).State(); got.Generation != 7 || len(got.Drives) != 2 || got.Tapes[0].Drive != serial || got.Tapes[1].Drive != Serial {
+		t.Errorf("after a restart: %+v", got)
+	}
+}
+
 func TestDriveFaults(t *testing.T) {
 	s := start(t, t.TempDir())
 	must(t, s.FailDrive(FaultPowerOff, 0))

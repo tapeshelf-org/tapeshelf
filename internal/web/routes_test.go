@@ -124,7 +124,7 @@ func withTapes(t *testing.T, a *app.App, st *store.Store, bus *events.Bus) *app.
 	a.UseSetup(setuptest.Done(t, st, bus))
 	tapes := library.New(st, bus, current)
 	a.UseLibrary(tapes)
-	a.UseCopies(copying.New(relay.Config{Store: st, Catalog: catalog.New(st), Library: tapes}))
+	a.UseCopies(copying.New(relay.Config{Store: st, Catalog: catalog.New(st), Library: tapes, Free: func(string) (int64, error) { return 1 << 40, nil }}))
 	a.UseLabels(printing.New(st, bus, tapes, current))
 	log := slog.New(slog.DiscardHandler)
 	files := storage.New(storage.Config{Root: t.TempDir(), Data: cfg.DataDir.Value, Staging: cfg.StagingDir.Value, Log: log, Bus: bus})
@@ -220,6 +220,8 @@ var builders = allBuilders(
 		"DevUIChosen":  {"GET", routes.DevUIChosen(), "GET /dev/ui/chosen"},
 
 		"DevDrive":          {"GET", routes.DevDrive(), "GET /dev/drive"},
+		"DevDriveOf":        {"GET", routes.DevDriveOf("a b/c"), "GET /dev/drive"},
+		"DevDriveAdd":       {"POST", routes.DevDriveAdd(), "POST /dev/drive/drives"},
 		"DevDriveTapes":     {"POST", routes.DevDriveTapes(), "POST /dev/drive/tapes"},
 		"DevDriveInsert":    {"POST", routes.DevDriveInsert(), "POST /dev/drive/insert"},
 		"DevDriveTakeOut":   {"POST", routes.DevDriveTakeOut(), "POST /dev/drive/take-out"},
@@ -442,7 +444,7 @@ func TestButtonsThatAreAllowed(t *testing.T) {
 	real := Routes(log, withTapes(t, app.New(log, st, registry, engine, app.Versions{}), st, bus), bus, &simulator.Simulator{})
 	for mode, mux := range map[string]*Mux{"development": real, "demo": demoRoutes()} {
 		for _, b := range pages() {
-			if b.method != http.MethodGet || b.url == routes.DevDrive() { // the simulator is empty
+			if b.method != http.MethodGet || strings.HasPrefix(b.url, routes.DevDrive()) { // the simulator is empty
 				continue
 			}
 			for _, scope := range access.Scopes {

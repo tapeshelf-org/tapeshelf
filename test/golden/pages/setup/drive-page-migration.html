@@ -60,10 +60,8 @@
               <span class="setup-mark setup-mark--warn" aria-hidden="true">!</span>
               <div>
                 <h2>HP Ultrium 15000 · LTO-7</h2>
-                <p class="small">
-                  The drive is new, so it gets no jobs until you decide what it is for.&#32;
-                  <a href="/settings/drives">Settings for drives</a>
-                </p>
+                <p class="small">Another drive gets the jobs. This one gets none.&#32;</p>
+                <button type="button" id="setup-drive-checks:post:/drives/CZ17HK2041/adopt:replace" class="btn btn--primary" hx-action="/drives/CZ17HK2041/adopt" hx-method="post" hx-target="#setup-drive-checks" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;mode&#34;:&#34;replace&#34;}" aria-label="Use this drive instead, HP Ultrium 15000">Use this drive instead</button>
               </div>
             </div>
             <div id="setup-drive-checks-ltfs" class="box setup-check">
@@ -118,24 +116,6 @@
                       </div>
                     </div>
                     <p>Job #57 is using the drive.</p>
-                    <p class="small">tapeshelf writes 2 GB to a blank tape, reads it back, then erases it. About 5 minutes.</p>
-                    <p class="small">It takes only a tape that is certainly blank. It changes any other one only if you type ERASE for it.</p>
-                  </div>
-                  <div class="row"></div>
-                </div>&#32;
-              </div>
-            </div>
-            <div id="setup-drive-tests-CZ17HK2041">
-              <div class="box box--dashed">
-                <div class="setup-line">
-                  <div class="grow">
-                    <div class="heading">
-                      <div class="heading-text">
-                        <h2>Optional: test write</h2>
-                        <span class="caption">HP Ultrium 15000</span>
-                      </div>
-                    </div>
-                    <p>Decide first what the drive is for, then test it.</p>
                     <p class="small">tapeshelf writes 2 GB to a blank tape, reads it back, then erases it. About 5 minutes.</p>
                     <p class="small">It takes only a tape that is certainly blank. It changes any other one only if you type ERASE for it.</p>
                   </div>

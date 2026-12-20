@@ -132,7 +132,7 @@ func TestEventsUpdateThePage(t *testing.T) {
 		{events.JobUpdated{Job: 57}, []string{collectionsID, drivesID, firstDayID, nextID, tilesID}},
 		{events.QueueChanged{}, []string{collectionsID, firstDayID, nextID, tilesID}},
 		{events.DriveUpdated{Drive: "HU1"}, []string{collectionsID, drivesID, firstDayID, newDrivesID, nextID, tilesID}},
-		{events.TapeUpdated{Tape: "T001"}, []string{collectionsID, drivesID, firstDayID, nextID, statusID, tilesID}},
+		{events.TapeUpdated{Tape: "T001"}, []string{collectionsID, drivesID, firstDayID, newDrivesID, nextID, statusID, tilesID}},
 		{events.TripUpdated{}, []string{nextID, tilesID}},
 		{events.BlankTapesChanged{}, []string{collectionsID, firstDayID, nextID, tilesID}},
 		{events.SetupUpdated{}, []string{collectionsID, drivesID, firstDayID, nextID, statusID, tilesID}},

@@ -69,6 +69,7 @@ func Routes(log *slog.Logger, a *app.App, bus *events.Bus, sim *simulator.Simula
 
 		drive := devdrive.New(s.render, s.live, a, sim)
 		s.mux.HandleFunc("GET /dev/drive", access.Read, drive.Page)
+		s.mux.HandleFunc("POST /dev/drive/drives", access.Admin, drive.AddDrive)
 		s.mux.HandleFunc("POST /dev/drive/tapes", access.Admin, drive.AddTape)
 		s.mux.HandleFunc("POST /dev/drive/insert", access.Admin, drive.Insert)
 		s.mux.HandleFunc("POST /dev/drive/take-out", access.Admin, drive.TakeOut)

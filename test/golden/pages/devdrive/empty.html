@@ -75,13 +75,16 @@
             </dl>
             <div class="row row--tight">
               <form method="post" action="/dev/drive/take-out">
+                <input type="hidden" name="drive" value="">
                 <button class="btn" type="submit">Take the ejected tape out</button>
               </form>
               <form method="post" action="/dev/drive/fail-drive">
+                <input type="hidden" name="drive" value="">
                 <input type="hidden" name="fault" value="power_on">
                 <button class="btn" type="submit">Switch on</button>
               </form>
               <form method="post" action="/dev/drive/fail-drive">
+                <input type="hidden" name="drive" value="">
                 <input type="hidden" name="fault" value="pull_out">
                 <button class="btn" type="submit">Pull the tape out by force</button>
               </form>
@@ -108,6 +111,7 @@
               </div>
             </div>
             <form class="stack" method="post" action="/dev/drive/tapes">
+              <input type="hidden" name="drive" value="">
               <label class="field">
                 Kind
                 <select name="kind">
@@ -128,7 +132,7 @@
                   <option value="8">LTO-8</option>
                   <option value="10">LTO-10</option>
                 </select>
-                <span class="hint">The drive is LTO-9, from TAPESHELF_DEV_DRIVE_GENERATION. A blank LTO-9 tape is calibrated first, which takes 40 seconds here.</span>
+                <span class="hint">This drive is LTO-9. TAPESHELF_DEV_DRIVE_GENERATION sets that of the first one. A blank LTO-9 tape is calibrated first, which takes 40 seconds here.</span>
               </label>
               <label class="choice">
                 <input type="checkbox" name="protected" value="1">
@@ -171,6 +175,7 @@
               <div class="caption">after this many more bytes</div>
             </div>
             <form class="row row--tight" method="post" action="/dev/drive/fail-drive">
+              <input type="hidden" name="drive" value="">
               <input type="hidden" name="fault" value="power_off_after">
               &#32;
               <input type="number" name="number" class="control-36" value="100000" min="1" aria-label="Cut the power during a write">
@@ -183,6 +188,7 @@
               <div class="caption">in this sync from now on; the sync is lost</div>
             </div>
             <form class="row row--tight" method="post" action="/dev/drive/fail-drive">
+              <input type="hidden" name="drive" value="">
               <input type="hidden" name="fault" value="power_off_before_index">
               &#32;
               <input type="number" name="number" class="control-36" value="1" min="1" aria-label="Cut the power in a sync, before the index is written">
@@ -195,6 +201,7 @@
               <div class="caption">in this sync from now on; the data is on the tape, but the job does not know it</div>
             </div>
             <form class="row row--tight" method="post" action="/dev/drive/fail-drive">
+              <input type="hidden" name="drive" value="">
               <input type="hidden" name="fault" value="power_off_after_index">
               &#32;
               <input type="number" name="number" class="control-36" value="1" min="1" aria-label="Cut the power in a sync, after the index is written">
@@ -207,6 +214,7 @@
               <div class="caption">takes this many times as long; 1 is normal</div>
             </div>
             <form class="row row--tight" method="post" action="/dev/drive/fail-drive">
+              <input type="hidden" name="drive" value="">
               <input type="hidden" name="fault" value="slow">
               &#32;
               <input type="number" name="number" class="control-36" value="10" min="1" aria-label="Write more slowly">
@@ -219,6 +227,7 @@
               <div class="caption">a request for cleaning stays until a cleaning cartridge has done its work, the others until the next tape is loaded</div>
             </div>
             <form class="row row--tight" method="post" action="/dev/drive/fail-drive">
+              <input type="hidden" name="drive" value="">
               <input type="hidden" name="fault" value="alert">
               &#32;
               <select name="number" class="control-36" aria-label="Raise a TapeAlert flag">
@@ -237,6 +246,7 @@
               <div class="caption">this many more; they count for the job that has a tape mounted now</div>
             </div>
             <form class="row row--tight" method="post" action="/dev/drive/fail-drive">
+              <input type="hidden" name="drive" value="">
               <input type="hidden" name="fault" value="corrected_reads">
               &#32;
               <input type="number" name="number" class="control-36" value="12" min="1" aria-label="Correct read errors">
@@ -244,6 +254,28 @@
             </form>
           </li>
         </ul>
+      </div>
+      <div class="box">
+        <div class="heading">
+          <div class="heading-text">
+            <h2>Connect another drive</h2>
+          </div>
+        </div>
+        <p>tapeshelf finds it within some seconds and asks on Overview what it is for. It stays, also after a restart; switch it off to see what happens without it.</p>
+        <form class="row row--end" method="post" action="/dev/drive/drives">
+          <label class="field">
+            Generation
+            <select name="generation">
+              <option value="5">LTO-5</option>
+              <option value="6">LTO-6</option>
+              <option value="7">LTO-7</option>
+              <option value="8">LTO-8</option>
+              <option value="9">LTO-9</option>
+              <option value="10">LTO-10</option>
+            </select>
+          </label>
+          <button class="btn" type="submit">Connect</button>
+        </form>
       </div>
     </main>
     <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>

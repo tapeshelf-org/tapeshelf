@@ -63,11 +63,21 @@ const (
 	DevDriveFaults     = "Faults of the drive"
 	DevDriveFaultsNote = "also while a job runs"
 	DevDriveTrigger    = "Trigger"
+
+	DevDriveAll         = "Simulated drives"
+	DevDriveAnother     = "Connect another drive"
+	DevDriveAnotherNote = "tapeshelf finds it within some seconds and asks on Overview what it is for. It stays, also after a restart; switch it off to see what happens without it."
+	DevDriveConnect     = "Connect"
 )
+
+func DevDriveTab(generation, serial string) string { return generation + " · " + serial }
+
+// DevDriveInAnother is where a tape is that another drive has.
+func DevDriveInAnother(serial string) string { return "in the drive " + serial }
 
 // DevDriveGenerationTip has the generation of the drive.
 func DevDriveGenerationTip(drive string) string {
-	return "The drive is " + drive + ", from TAPESHELF_DEV_DRIVE_GENERATION. A blank LTO-9 tape is calibrated first, which takes 40 seconds here."
+	return "This drive is " + drive + ". TAPESHELF_DEV_DRIVE_GENERATION sets that of the first one. A blank LTO-9 tape is calibrated first, which takes 40 seconds here."
 }
 
 // The faults.

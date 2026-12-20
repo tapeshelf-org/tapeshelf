@@ -8,6 +8,11 @@ package simulator
 
 import (
 	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
@@ -21,13 +26,23 @@ const Serial = "SIMULATOR"
 // of a second then, and writing a whole one three minutes.
 const speed = 60
 
-// Simulator is the drive with its shelf. It is safe for concurrent use.
+// Simulator is one drive with the shelf, which it can share with more drives; see At. It is safe for
+// concurrent use.
 //
 // It changes nothing outside the directory: tapes are found by their id on the
 // shelf, and no name from outside becomes a part of a path there.
 type Simulator struct {
 	shelf *fake.Shelf
 	drive *fake.Drive
+	room  *room
+}
+
+// room has all drives, the first one first.
+type room struct {
+	speed float64
+
+	mu     sync.Mutex
+	drives []*fake.Drive
 }
 
 // Open opens the shelf in a directory, which is created if necessary, with an LTO-5 drive.
@@ -48,21 +63,80 @@ func open(dir string, g tape.Generation, speed float64) (*Simulator, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Simulator{shelf, drive}, nil
+	s := &Simulator{shelf, drive, &room{speed: speed, drives: []*fake.Drive{drive}}}
+	for _, g := range tape.Generations { // the others from before
+		if _, err := os.Stat(filepath.Join(dir, "drives", another(g)+".json")); err == nil {
+			if _, err := s.AddDrive(int(g)); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return s, nil
 }
 
-// Find is the drives.Source of the simulated drive.
-func (s *Simulator) Find(context.Context) ([]tape.Drive, error) { return []tape.Drive{s.drive}, nil }
+// another is the serial number of one more drive. There is one of each generation at most, so its name
+// says everything that has to be known about it after a restart.
+func another(g tape.Generation) string { return fmt.Sprintf("%s-LTO%d", Serial, int(g)) }
+
+// AddDrive connects one more drive and returns its serial number. It stays, also after a restart; who does not
+// want it any more can switch it off.
+func (s *Simulator) AddDrive(generation int) (serial string, err error) {
+	g := tape.Generation(generation)
+	if !slices.Contains(tape.Generations, g) {
+		return "", fault.Invalid("generation", "must be from 5 to 10.")
+	}
+	s.room.mu.Lock()
+	defer s.room.mu.Unlock()
+	serial = another(g)
+	if slices.ContainsFunc(s.room.drives, func(d *fake.Drive) bool { return d.Info().Serial == serial }) {
+		return "", fault.New(fault.Conflict, "There is another %s drive already.", g.Printed())
+	}
+	d, err := s.shelf.AddDrive(fake.DriveOptions{Serial: serial, Generation: g, Speed: s.room.speed})
+	if err != nil {
+		return "", err
+	}
+	s.room.drives = append(s.room.drives, d)
+	return serial, nil
+}
+
+// At returns the same for another drive: what a person does at that one. "" is the first.
+func (s *Simulator) At(serial string) (*Simulator, error) {
+	for _, d := range s.all() {
+		if serial == "" || d.Info().Serial == serial {
+			return &Simulator{s.shelf, d, s.room}, nil
+		}
+	}
+	return nil, fault.New(fault.NotFound, "There is no such drive.")
+}
+
+func (s *Simulator) all() []*fake.Drive {
+	s.room.mu.Lock()
+	defer s.room.mu.Unlock()
+	return slices.Clone(s.room.drives)
+}
+
+// Find is the drives.Source of the simulated drives.
+func (s *Simulator) Find(context.Context) (found []tape.Drive, err error) {
+	for _, d := range s.all() {
+		found = append(found, d)
+	}
+	return found, nil
+}
 
 // State is what a person would see in the room.
 type State struct {
-	Generation tape.Generation // of the drive
+	Serial     string
+	Generation tape.Generation  // of the drive
+	Drives     []tape.DriveInfo // all that there are
 	PoweredOn  bool
-	Tapes      []fake.TapeState // also the one in the drive
+	Tapes      []fake.TapeState // also those in the drives
 }
 
 func (s *Simulator) State() State {
-	state := State{Generation: s.drive.Info().Generation, PoweredOn: s.drive.PoweredOn()}
+	state := State{Serial: s.drive.Info().Serial, Generation: s.drive.Info().Generation, PoweredOn: s.drive.PoweredOn()}
+	for _, d := range s.all() {
+		state.Drives = append(state.Drives, d.Info())
+	}
 	for _, t := range s.shelf.Tapes() {
 		state.Tapes = append(state.Tapes, t.State())
 	}
@@ -110,8 +184,12 @@ func (s *Simulator) Insert(id string) error {
 	if err != nil {
 		return err
 	}
+	here := s.drive.Info().Serial
+	if in := t.State().Drive; in != "" && in != here {
+		return fault.New(fault.Conflict, "%s is in another drive. Take it out there first.", id)
+	}
 	for _, other := range s.shelf.Tapes() {
-		if o := other.State(); o.Drive != "" && !o.Ejected {
+		if o := other.State(); o.Drive == here && !o.Ejected {
 			return fault.New(fault.Conflict, "%s is in the drive. Eject it first.", o.ID)
 		}
 	}
@@ -121,7 +199,7 @@ func (s *Simulator) Insert(id string) error {
 // TakeOut puts the ejected tape back on the shelf.
 func (s *Simulator) TakeOut() error {
 	for _, t := range s.shelf.Tapes() {
-		if o := t.State(); o.Drive != "" && !o.Ejected {
+		if o := t.State(); o.Drive == s.drive.Info().Serial && !o.Ejected {
 			return fault.New(fault.Conflict, "%s is not ejected. Eject it first, or pull it out by force.", o.ID)
 		}
 	}

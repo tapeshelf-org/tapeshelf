@@ -42,11 +42,7 @@ type Overview struct {
 	Ejects bool
 	// MakesCopies means that there are jobs that make a copy, so the page leads to them.
 	MakesCopies bool
-
-	// The application cannot do the rest yet. Only the sample data has it.
-
 	// NewDrives are those about which the user has not decided, and has not said "Later".
-	// See tapeshelf-hrr.5.
 	NewDrives []NewDrive
 }
 
@@ -140,16 +136,58 @@ type MissingCopy struct {
 // NewDrive is a drive that was connected for the first time.
 type NewDrive struct {
 	drives.Drive
-	// Others are the generations of the drives that were there before.
+	// Others are the generations of the drives that get jobs.
 	Others []tape.Generation
 	// Tapes says for each generation of tapes in the library what the drive can do.
 	Tapes []DriveUse
+	// HasPlan means that MigrationPlan says what changes with the drive. There is none for a drive that
+	// is as old as the oldest tapes.
+	HasPlan bool
 }
 
 // DriveUse is what a drive can do with the tapes of one generation.
 type DriveUse struct {
 	Generation    tape.Generation
 	Reads, Writes bool
+}
+
+// HasPlan says whether a drive of a generation is a step to newer tapes, so that MigrationPlan has something to say.
+func HasPlan(g tape.Generation, all []drives.Drive, tapes []library.Tape) bool {
+	oldest, _ := oldestInUse(tapes, all)
+	return g > oldest
+}
+
+// NewDrivesOf returns the connected drives about which nobody has decided anything. One that got jobs
+// before another one took its place is none of them.
+func NewDrivesOf(all []drives.Drive, tapes []library.Tape) (found []NewDrive) {
+	for _, d := range all {
+		if d.State != drives.StateNew || d.Dismissed || d.Replaced() {
+			continue
+		}
+		one := NewDrive{Drive: d, HasPlan: HasPlan(d.Generation, all, tapes)}
+		for _, other := range drives.ChosenOf(all) {
+			one.Others = append(one.Others, other.Generation)
+		}
+		for _, g := range tape.Generations {
+			if slices.ContainsFunc(tapes, func(t library.Tape) bool { return t.Generation == g && t.Condition == library.OK }) {
+				one.Tapes = append(one.Tapes, DriveUse{Generation: g, Reads: d.Generation.Reads(g), Writes: d.Generation.Writes(g)})
+			}
+		}
+		found = append(found, one)
+	}
+	return found
+}
+
+func (a *App) newDrives(ctx context.Context) ([]NewDrive, error) {
+	all := a.drives.List()
+	if len(NewDrivesOf(all, nil)) == 0 {
+		return nil, nil
+	}
+	tapes, err := a.library.Tapes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return NewDrivesOf(all, tapes), nil
 }
 
 // Overview returns the facts of the first page. Each number comes from the domain that has it,
@@ -190,6 +228,9 @@ func (a *App) Overview(ctx context.Context) (Overview, error) {
 		return Overview{}, err
 	}
 	if o.FirstDay, err = a.FirstDay(ctx); err != nil {
+		return Overview{}, err
+	}
+	if o.NewDrives, err = a.newDrives(ctx); err != nil {
 		return Overview{}, err
 	}
 	if o.Notifies, err = a.tellsAboutTapes(ctx); err != nil {

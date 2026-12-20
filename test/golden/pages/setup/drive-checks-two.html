@@ -14,10 +14,8 @@
     <span class="setup-mark setup-mark--warn" aria-hidden="true">!</span>
     <div>
       <h2>IBM ULT3580-HH7 · LTO-7</h2>
-      <p class="small">
-        The drive is new, so it gets no jobs until you decide what it is for.&#32;
-        <a href="/settings/drives">Settings for drives</a>
-      </p>
+      <p class="small">Another drive gets the jobs. This one gets none.&#32;</p>
+      <button type="button" id="setup-drive-checks:post:/drives/IBM2/adopt:replace" class="btn btn--primary" hx-action="/drives/IBM2/adopt" hx-method="post" hx-target="#setup-drive-checks" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;mode&#34;:&#34;replace&#34;}" aria-label="Use this drive instead, IBM ULT3580-HH7">Use this drive instead</button>
     </div>
   </div>
   <div id="setup-drive-checks-ltfs" class="box setup-check">

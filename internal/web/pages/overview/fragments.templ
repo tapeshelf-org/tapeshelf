@@ -33,6 +33,9 @@ templ NewDrives(vm NewDrivesVM) {
 						<div class="grow">
 							<h2>{ d.Title }</h2>
 							<p>{ copy.OverviewNewDriveSerial } <code>{ d.Serial }</code> · { d.Text }</p>
+							if d.Warn != "" {
+								<p class="text-warn">{ d.Warn }</p>
+							}
 						</div>
 						<div class="row">
 							@ui.Btn(ui.BtnProps{Label: copy.OverviewNewDriveSee, Href: d.SeeURL, Kind: ui.BtnPrimary, Size: ui.Size40})

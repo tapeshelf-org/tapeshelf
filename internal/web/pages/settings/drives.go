@@ -35,11 +35,13 @@ type DrivesApp interface {
 	Tapes(ctx context.Context) ([]library.Tape, error)
 	DriveHistories(ctx context.Context) ([]app.DriveHistory, error)
 	DriveDevice() string
-	ManyDrives() bool
+	DirectCopies() bool
+	DriveWork(ctx context.Context) (app.DriveWork, error)
 	Settings(ctx context.Context) (config.Settings, error)
 	TryAdoptDrive(ctx context.Context, serial string, mode app.AdoptMode) (app.DriveChange, error)
 	AdoptDrive(ctx context.Context, serial string, mode app.AdoptMode) (drives.Drive, error)
 	SetDriveRole(ctx context.Context, serial string, version int64, role drives.Role) (drives.Drive, error)
+	CheckDrive(ctx context.Context, serial string, tapes []string) (*job.Job, error)
 }
 
 // The fragments. They are the ids of their elements.
@@ -67,7 +69,7 @@ type DrivesHandler struct {
 func NewDrives(rd render.Renderer, live *sse.Live, a DrivesApp, now func() time.Time) *DrivesHandler {
 	h := &DrivesHandler{render: rd, live: live, app: a, now: now}
 	live.Add(summaryID, access.Read, h.summary, events.DriveUpdated{})
-	live.Add(drivesID, access.Read, h.list, events.DriveUpdated{}, events.JobUpdated{}, events.TapeUpdated{})
+	live.Add(drivesID, access.Read, h.list, events.DriveUpdated{}, events.JobUpdated{}, events.TapeUpdated{}, events.QueueChanged{})
 	live.Add(ejectID, access.Read, func(ctx context.Context) (templ.Component, error) {
 		s, err := h.app.Settings(ctx)
 		if err != nil {
@@ -95,9 +97,7 @@ func (h *DrivesHandler) Page(w http.ResponseWriter, r *http.Request) {
 	status := live.Fragment(summaryID)
 	vm.Frame = newFrame(live, Drives)
 	vm.Frame.Status = status
-	if h.app.ManyDrives() {
-		vm.Frame.Action = ui.BtnProps{Label: copy.SettingsDriveBuy, Href: routes.Migration(), Size: ui.Size40}
-	}
+	vm.Frame.Action = ui.BtnProps{Label: copy.SettingsDriveBuy, Href: routes.Migration(), Size: ui.Size40}
 	h.render.OK(w, r, DrivesPage(vm))
 }
 
@@ -133,11 +133,21 @@ func (h *DrivesHandler) Adopt(w http.ResponseWriter, r *http.Request) {
 func (h *DrivesHandler) SetRole(w http.ResponseWriter, r *http.Request) {
 	version, _ := strconv.ParseInt(r.FormValue("version"), 10, 64) // 0 is refused like a missing one
 	_, err := h.app.SetDriveRole(r.Context(), r.PathValue("id"), version, drives.Role(r.FormValue("role")))
+	if app.IsStale(err) {
+		h.live.AnswerStale(w, r, drivesID, fault.New(fault.Conflict, copy.SettingsDriveStale)) // nothing is typed in this form
+		return
+	}
+	h.live.Answer(w, r, drivesID, err)
+}
+
+// Check queues the compatibility check with every tape that the drive has not read yet.
+func (h *DrivesHandler) Check(w http.ResponseWriter, r *http.Request) {
+	_, err := h.app.CheckDrive(r.Context(), r.PathValue("id"), nil)
 	h.live.Answer(w, r, drivesID, err)
 }
 
 func (h *DrivesHandler) summary(context.Context) (templ.Component, error) {
-	return Summary(newSummary(h.app.Drives(), len(h.app.RefusedDrives()), h.app.ManyDrives())), nil
+	return Summary(newSummary(h.app.Drives(), len(h.app.RefusedDrives()), h.app.DirectCopies())), nil
 }
 
 // begun are the states of a job that can have a drive.
@@ -156,21 +166,27 @@ func (h *DrivesHandler) list(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	list, many := h.app.Drives(), h.app.ManyDrives()
-	vm := newDriveList(list, histories, jobs.Items, len(tapes), h.now(), many)
+	work, err := h.app.DriveWork(ctx)
+	if err != nil {
+		return nil, err
+	}
+	list := h.app.Drives()
+	vm := newDriveList(list, histories, jobs.Items, len(tapes), work, h.now())
 	for i, d := range list {
-		if many || d.Chosen() || d.State == drives.StateGone {
+		if d.Chosen() || d.State == drives.StateGone {
 			continue
 		}
-		c, err := h.app.TryAdoptDrive(ctx, d.Serial, app.AdoptReplace)
+		instead, err := h.app.TryAdoptDrive(ctx, d.Serial, app.AdoptReplace)
 		busy, _ := errors.AsType[*fault.Error](err)
-		if errors.Is(err, tape.ErrDriveGone) {
-			continue // since a moment ago, and an event follows
+		if err == nil || busy != nil && busy.Code == fault.DriveBusy {
+			var together app.DriveChange
+			if together, err = h.app.TryAdoptDrive(ctx, d.Serial, app.AdoptAdd); err == nil {
+				vm.Cards[i].Decide = new(newDecide(instead, together, busy, app.HasPlan(d.Generation, list, tapes)))
+			}
 		}
-		if err != nil && (busy == nil || busy.Code != fault.DriveBusy) {
+		if err != nil && !errors.Is(err, tape.ErrDriveGone) { // since a moment ago, and an event follows
 			return nil, err
 		}
-		vm.Cards[i].Switch = new(newSwitch(c, busy))
 	}
 	vm.How = howToConnect(h.app.DriveDevice())
 	vm.Refused = newRefused(h.app.RefusedDrives())

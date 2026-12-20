@@ -1195,6 +1195,8 @@ The second row has its exception because otherwise each job would begin a new ta
 
 A new role counts for the next job. A job that has a drive keeps it, also while it waits or is paused, and ends by the old role.
 
+**Where somebody chooses.** Overview has a banner for a new drive, with the way to the plan of its generation, or to Settings › Drives if it is of no newer generation than the tapes. "It replaces the old drive" and "Later" are there too. Settings › Drives offers both choices, and says before the click which tapes the drive can write, read or not read. The menu with the roles is there as soon as a second drive has jobs, or if the only one has another role than "Write everything". Below the drives is what each role means, and each drive says which jobs in the queue it can run. Nothing stays unwritten without a word: the page warns if no drive begins new volumes, if an open tape gets nothing more although a drive here could write it, and if no drive may run a job in the queue.
+
 **Which job gets which drive.** There is one queue with one order, which the user sees and changes as before. Whenever a drive is free, the jobs are given out in that order:
 
 1. A job only gets a drive that can do what the job does next: the role allows it, and the drive can write the generation of the tape, or read it if the job only reads. So a drive never gets a job whose tape it cannot use while another one could. The job waits in the queue for the other drive, also if that is switched off, and the jobs behind it go on. The API says for each job which drives can run it.
@@ -1224,7 +1226,7 @@ With one drive that reads the original and another one that writes the copy, a t
 
 ### Another drive takes over
 
-This is about a drive that gets the jobs in place of the other one, and not next to it. Settings › Drives and the page Drive of the setup offer "Use this drive instead" for every other one that is connected. Settings › Drives says before the click which tapes the new drive can write, which it can only read, which it cannot read, and which are closed. During the setup there are no tapes yet.
+This is about a drive that gets the jobs in place of the other one, and not next to it. Settings › Drives and the page Drive of the setup offer "Use this drive instead" for every other one that is connected, and the banner on Overview offers "It replaces the old drive". Settings › Drives says before the click which tapes the new drive can write, which it can only read, which it cannot read, and which are closed. During the setup there are no tapes yet.
 
 - **A click is always needed.** tapeshelf cannot know whether a drive that is gone is broken, switched off or on its way to another port. A drive that somebody has borrowed or tries out must not begin to format tapes, and closing a tape cannot be undone. Nothing is lost while the jobs wait for the click. The only exception is a new instance: if the first drive that it ever sees is the only one, it gets the jobs. If there are two from the start, none gets any until somebody chooses.
 - The drive that was replaced stays in the list with its history and gets no jobs, also when it comes back, until it is chosen again. That is the same click in the other direction. A drive that is not connected, or that tapeshelf cannot use, cannot be chosen.
@@ -1444,11 +1446,13 @@ The page compares the NAS, as the last scan saw it, with the tapes. It answers t
 - A new drive is detected automatically. The user chooses "keep both drives" (old one finishes its volumes and makes copies) or "the new drive replaces it". Both work without a plan: see "Two drives at work" and "Another drive takes over".
 - Per collection the plan says what changes (e.g. open LTO-5 volume finishes on LTO-5, next volume on LTO-7; snapshot chains start fresh on the new generation). See "The plan and its choices".
 - Optional migration copies whole collections onto new-generation tapes, verifies every file against the catalog, then replaces the old tapes in the library. Old tapes get "replaced" in the cartridge chip, a `REPLACED.txt`, and a sticker; they can become copy 2 or be retired.
-- The plan can be looked at for every generation that is newer than the oldest tape, also without such a drive. The suggestion is the generation of a connected newer drive, or else the newest that still reads the old tapes. The choices are in the address of the page. Without such a drive, nothing can be applied or started.
-- A drive that cannot read the old tapes, such as LTO-8 for LTO-5, should replace the old drive only after everything is moved. The plan names the tapes that only the old drive reads, says how many missing copies nobody could make any more, and offers no move with the new drive alone. It can still be applied, because the old drive may be broken.
+- The plan can be looked at for every generation that is newer than the oldest tape, also without such a drive: Settings › Drives has the link "What if I buy another drive". Without any tape, the oldest drive that has jobs counts in place of the oldest tape, and then the new one. The suggestion is the generation of a connected newer drive, or else the newest that still reads the old tapes. The choices are in the address of the page. Without such a drive, nothing can be applied or started.
+- A drive that cannot read the old tapes, such as LTO-8 for LTO-5, should replace the old drive only after everything is moved. The plan names the tapes that only the old drive reads in a box of its own, above the choice of the drives, with what it means to give that drive away. It says how many missing copies nobody could make any more, and offers no move with the new drive alone. It can still be applied, because the old drive may be broken.
 - Merging is offered only if it needs fewer tapes than the collections have now. A volume is never divided between two new tapes, and what waits goes on the last one. Snapshot collections are not a part of it unless somebody ticks them.
 - One collection is moved at a time, and nobody has to finish: between two collections everything is in order. The page about a collection shows its state at any time: not started, in the queue, copying, waiting for a tape, checking, checked, replaced, or ended early.
 - Before the check is over and Replace is pressed, the old tapes are the ones that count, and no page says that one of them is not needed. Afterwards, an old tape becomes copy 2 where the collection wants two copies and has one. Any other one is retired, stays as it is, and the user decides whether to reuse it.
+
+Merging and moving whole collections is not built yet, so the real pages offer neither, and only the demo shows them.
 
 ### The plan and its choices
 
@@ -1464,9 +1468,10 @@ So there is a choice only where the drives leave one. If no drive that stays can
 **What "Apply plan" does.** All of it happens at once or not at all:
 
 - A new drive that has no jobs yet gets them. With "Keep both drives", that is the same as adding it, with the same roles. With "replaces it", it is the same as "Use this drive instead": open tapes that the new drive can only read are closed for good. Tapes that it cannot even read stay open, get nothing, and go on if the old drive comes back.
-- It is refused if a drive, a tape, a collection or a choice has changed since the plan was shown. Sizes that change all the time, such as what waits, do not count.
+- It is refused if a drive, a tape, a collection or a choice has changed since the plan was shown. Sizes that change all the time, such as what waits, do not count. The page then shows the new plan, with those of the choices that are still possible, and says beside the button that nothing was applied. A choice that has become impossible is named, and counts again if it becomes possible.
 - It is refused without a drive of that generation, if the role of that drive does not let it begin volumes, and, for "replaces it", while a job works on the old drive.
-- It can be applied again with other choices. The last choices are the suggestion then. Only a drive that was replaced has to be chosen again in Settings › Drives.
+- The page follows the drives, the jobs and the library while it is open, and keeps what somebody has just chosen.
+- It can be applied again with other choices. The page says when it was applied and which drives work since then, and has nothing to press until a choice is another one. The last choices are the suggestion then. Only a drive that was replaced has to be chosen again in Settings › Drives.
 
 | Job | After "Apply plan" |
 | --- | --- |

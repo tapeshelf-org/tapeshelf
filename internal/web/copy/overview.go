@@ -18,11 +18,12 @@ const (
 
 // The banner for a new drive.
 const (
-	OverviewNewDrive       = "New drive"
-	OverviewNewDriveSee    = "See what changes"
-	OverviewNewDriveSwap   = "It replaces the old drive"
-	OverviewNewDriveLater  = "Later"
-	OverviewNewDriveSerial = "Serial"
+	OverviewNewDrive        = "New drive"
+	OverviewNewDriveSee     = "See what changes"
+	OverviewNewDriveSwap    = "It replaces the old drive"
+	OverviewNewDriveSwapAll = "It replaces the old drives"
+	OverviewNewDriveLater   = "Later"
+	OverviewNewDriveSerial  = "Serial"
 )
 
 // OverviewNewDriveFound has the model with its maker, and the generation.
@@ -31,9 +32,12 @@ func OverviewNewDriveFound(model, generation string) string {
 }
 
 // OverviewNewDriveBeside has the generations of the other drives, or "".
-func OverviewNewDriveBeside(generations string) string {
-	if generations == "" {
+func OverviewNewDriveBeside(generations string, several bool) string {
+	switch {
+	case generations == "":
 		return "connected."
+	case several:
+		return "connected next to your " + generations + " drives."
 	}
 	return "connected next to your " + generations + " drive."
 }
@@ -49,7 +53,7 @@ func OverviewDriveReads(generation string) string {
 }
 
 func OverviewDriveCannotRead(generation string) string {
-	return "It can't read your " + generation + " tapes, so keep the old drive for them."
+	return "It can't read your " + generation + " tapes, so keep a drive that does for as long as you need them."
 }
 
 // The tiles.

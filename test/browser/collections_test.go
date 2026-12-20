@@ -43,12 +43,13 @@ import (
 
 // nas is the real application with a storage folder that a scanner can read.
 type nas struct {
-	t    *testing.T
-	app  *app.App
-	log  *slog.Logger
-	bus  *events.Bus
-	root string // the storage folder
-	jobs *job.Engine
+	t     *testing.T
+	app   *app.App
+	log   *slog.Logger
+	bus   *events.Bus
+	root  string // the storage folder
+	jobs  *job.Engine
+	tapes *library.Library
 }
 
 // newNAS has no collection, and the folder "work".
@@ -130,7 +131,7 @@ func newNASWith(t *testing.T, find drives.Source) *nas {
 		go func() { defer close(gone); registry.Run(ctx) }()
 		t.Cleanup(func() { stop(); <-gone })
 	}
-	return &nas{t, a, log, bus, root, jobs}
+	return &nas{t, a, log, bus, root, jobs, tapes}
 }
 
 // work starts the jobs in the queue.

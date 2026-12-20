@@ -40,9 +40,10 @@ type MigrationState struct {
 func PlanMigration(s MigrationState, r MigrationRequest) MigrationPlan {
 	m := migrator{MigrationState: s}
 	p := &m.plan
-	oldest := m.oldest()
+	oldest, tapes := oldestInUse(s.Tapes, s.Drives)
 	for _, g := range tape.Generations {
-		if g > oldest {
+		// Without a tape, a plan for the only drive that is left has been applied, and can be changed.
+		if g > oldest || !tapes && s.Applied != nil && g == s.Applied.Generation && g == oldest {
 			p.Generations = append(p.Generations, g)
 		}
 	}
@@ -50,8 +51,9 @@ func PlanMigration(s MigrationState, r MigrationRequest) MigrationPlan {
 	if len(p.Generations) == 0 {
 		return *p
 	}
+	p.Suggested = m.likeliest(oldest)
 	if !slices.Contains(p.Generations, r.Generation) {
-		r.Generation = m.likeliest(oldest)
+		r.Generation = p.Suggested
 	}
 	p.Request, m.to = r, r.Generation
 	m.before = collection.TapesFor(s.Drives).New
@@ -107,20 +109,29 @@ type migrator struct {
 	old        []drives.Drive  // that get jobs, and are older
 }
 
-// oldest is the generation of the oldest tapes that count, or of the newest drive if there
-// are no tapes.
-func (m *migrator) oldest() (g tape.Generation) {
-	for _, t := range m.Tapes {
+// oldestInUse is the generation from which somebody moves to another one: that of the oldest tapes that
+// count, or without any, of the oldest drive that gets jobs. If no drive does, it is the newest.
+func oldestInUse(tapes []library.Tape, all []drives.Drive) (g tape.Generation, fromTape bool) {
+	for _, t := range tapes {
 		if t.Condition == library.OK && (g == 0 || t.Generation < g) {
-			g = t.Generation
+			g, fromTape = t.Generation, true
 		}
 	}
-	if g == 0 {
-		for _, d := range m.Drives {
-			g = max(g, d.Generation)
+	if g > 0 {
+		return g, fromTape
+	}
+	for _, d := range drives.ChosenOf(all) {
+		if g == 0 || d.Generation < g {
+			g = d.Generation
 		}
 	}
-	return g
+	if g > 0 {
+		return g, false
+	}
+	for _, d := range all {
+		g = max(g, d.Generation)
+	}
+	return g, false
 }
 
 // likeliest is the generation of a new drive, or of the newest one, or the newest that
@@ -352,6 +363,7 @@ func (m *migrator) collection(c collection.Collection) MigratingCollection {
 		}
 	}
 	one.Stuck = old && !stays && !m.closes(one.Open.Generation)
+	one.Suggested = one.Choice
 	if wanted := m.plan.Request.Choices[c.ID]; slices.Contains(one.Options, wanted) {
 		one.Choice = wanted
 	}

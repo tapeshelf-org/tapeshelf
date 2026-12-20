@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strings"
@@ -88,19 +88,18 @@ func TestDriveStates(t *testing.T) {
 		return []app.DriveHistory{{Serial: "HU10427XJK", History: h}}
 	}
 	old := drive(t, 5, in(drives.StateGone))
-	second := drive(t, 7, func(d *drives.Drive) { d.State, d.Role = drives.StateNew, "" })
+	second := drive(t, 7, unchosen)
 	chosen := drive(t, 7, nil)
 	for name, tt := range map[string]struct {
 		drives    []drives.Drive
 		histories []app.DriveHistory
 		jobs      []job.Job
-		one       bool             // only one drive can work, as in the real application
 		change    *app.DriveChange // what the button of the drive with the state new changes
 		busy      int64            // the job that is in the way of that
 	}{
 		"none":  {},
 		"gone":  {drives: []drives.Drive{drive(t, 5, in(drives.StateGone))}, histories: history(drives.History{TapesWritten: 11, Reads: &drives.Reads{Since: months, Uses: 3, Corrected: new(int64(1204)), Failed: 2}})},
-		"first": {drives: []drives.Drive{drive(t, 5, func(d *drives.Drive) { d.State, d.Role = drives.StateNew, "" })}},
+		"first": {drives: []drives.Drive{drive(t, 5, unchosen)}, change: &app.DriveChange{Change: drives.Change{To: drive(t, 5, unchosen)}}},
 		"cleaning": {drives: []drives.Drive{drive(t, 5, func(d *drives.Drive) {
 			d.State, d.Alerts = drives.StateNeedsCleaning, []tape.Alert{tape.AlertCleanPeriodic}
 		})}},
@@ -129,14 +128,14 @@ func TestDriveStates(t *testing.T) {
 			d.Loaded = &drives.Loaded{Tape: "T001", LTFS: true, Cartridge: tape.Tape{Generation: 5, Content: tape.ContentVolume}}
 		})}},
 		// A newer drive in place of a broken one.
-		"second": {one: true, drives: []drives.Drive{old, second}, change: &app.DriveChange{
+		"second": {drives: []drives.Drive{old, second}, change: &app.DriveChange{
 			Change: drives.Change{From: []drives.Drive{old}, To: second}, Tapes: library.ForDrive{ReadsOnly: []string{"T001", "T008"}, Closes: []string{"T008"}}, CountBlank: true,
 		}},
 		// The old one has come back while a job works on the new one.
-		"replaced": {one: true, busy: 57, drives: []drives.Drive{drive(t, 5, func(d *drives.Drive) { d.State, d.Role, d.Version = drives.StateNew, "", 2 }), chosen}, change: &app.DriveChange{
-			Change: drives.Change{From: []drives.Drive{chosen}, To: drive(t, 5, nil)}, Tapes: library.ForDrive{Writes: []string{"T001"}, Unreadable: []string{"T009"}},
+		"replaced": {busy: 57, drives: []drives.Drive{drive(t, 5, func(d *drives.Drive) { d.State, d.Role, d.Version = drives.StateNew, "", 2 }), chosen}, change: &app.DriveChange{
+			Change: drives.Change{From: []drives.Drive{chosen}, To: drive(t, 5, func(d *drives.Drive) { d.State, d.Role, d.Version = drives.StateNew, "", 2 })}, Tapes: library.ForDrive{Writes: []string{"T001"}, Unreadable: []string{"T009"}},
 		}},
-		"replaced-gone": {one: true, drives: []drives.Drive{drive(t, 5, func(d *drives.Drive) { d.State, d.Role, d.Version = drives.StateGone, "", 2 }), chosen}},
+		"replaced-gone": {drives: []drives.Drive{drive(t, 5, func(d *drives.Drive) { d.State, d.Role, d.Version = drives.StateGone, "", 2 }), chosen}},
 		"checking": {
 			drives:    []drives.Drive{drive(t, 5, nil), drive(t, 7, func(d *drives.Drive) { d.State, d.Role = drives.StateBusy, drives.RoleNewVolumes })},
 			histories: check(3, "T004"),
@@ -149,15 +148,16 @@ func TestDriveStates(t *testing.T) {
 			jobs:   []job.Job{{ID: 57, State: job.Paused, HoldsDrive: true, Drive: "HU10427XJK"}},
 		},
 	} {
-		vm := newDriveList(tt.drives, tt.histories, tt.jobs, 11, golden.Now, !tt.one)
+		vm := newDriveList(tt.drives, tt.histories, tt.jobs, 11, app.DriveWork{}, golden.Now)
 		vm.How = howToConnect(config.AnyDrive)
 		for i, c := range vm.Cards {
-			if c.New && tt.change != nil {
+			if !c.Chosen && tt.change != nil {
 				var busy *fault.Error
 				if tt.busy > 0 {
 					busy = &fault.Error{Code: fault.DriveBusy, Details: map[string]any{"job": tt.busy}}
 				}
-				vm.Cards[i].Switch = new(newSwitch(*tt.change, busy))
+				together := app.DriveChange{Change: drives.Change{To: tt.change.To}, Roles: drives.RolesTogether(tt.change.To, tt.change.From)}
+				vm.Cards[i].Decide = new(newDecide(*tt.change, together, busy, tt.change.To.Generation > 5))
 			}
 		}
 		golden.Check(t, "drives-"+name, DriveList(vm))
@@ -167,111 +167,227 @@ func TestDriveStates(t *testing.T) {
 func TestSummary(t *testing.T) {
 	five, seven := drive(t, 5, nil), drive(t, 7, nil)
 	reads := drive(t, 5, func(d *drives.Drive) { d.Role = drives.RoleReadOnly })
-	for want, list := range map[string][]drives.Drive{
-		"No drive is connected": {drive(t, 5, in(drives.StateGone))},
-		"1 drive · copies of tapes go through the staging folder":                            {five, drive(t, 7, in(drives.StateGone))},
-		"2 drives · tape copies go straight from one to the other, no staging folder needed": {five, seven},
-		"2 drives · copies of tapes go through the staging folder":                           {reads, seven},
-		"2 drives · a new drive waits for your decision":                                     {five, drive(t, 7, in(drives.StateNew))},
-		"3 drives · tape copies go straight from one to the other, no staging folder needed": {reads, seven, five},
+	undecided := drive(t, 7, unchosen)
+	later := drive(t, 7, func(d *drives.Drive) { unchosen(d); d.Dismissed = true })
+	for _, tt := range []struct {
+		want   string
+		list   []drives.Drive
+		direct bool
+	}{
+		{"No drive is connected", []drives.Drive{drive(t, 5, in(drives.StateGone))}, true},
+		{"1 drive · copies of tapes go through the staging folder", []drives.Drive{five, drive(t, 7, in(drives.StateGone))}, true},
+		{"2 drives · tape copies go straight from one to the other, no staging folder needed", []drives.Drive{five, seven}, true},
+		{"2 drives · copies of tapes go through the staging folder", []drives.Drive{five, seven}, false},
+		{"2 drives · copies of tapes go through the staging folder", []drives.Drive{reads, seven}, true},
+		{"3 drives · tape copies go straight from one to the other, no staging folder needed", []drives.Drive{reads, seven, five}, true},
+		{"2 drives · a new drive waits for your decision", []drives.Drive{five, undecided}, true},
+		{"2 drives · only one of them gets jobs", []drives.Drive{five, later}, true},
+		{"3 drives · only 2 of them get jobs", []drives.Drive{five, seven, later}, true},
+		{"1 drive · it gets no jobs until you choose it", []drives.Drive{drive(t, 5, in(drives.StateGone)), undecided}, true},
+		{"2 drives · none of them gets jobs until you choose one", []drives.Drive{undecided, undecided}, true},
 	} {
-		if got := newSummary(list, 0, true); got != want {
-			t.Errorf("got %q, want %q", got, want)
+		if got := newSummary(tt.list, 0, tt.direct); got != tt.want {
+			t.Errorf("got %q, want %q", got, tt.want)
 		}
 	}
-}
-
-// TestOneDrive: as long as only one drive can work, another one can only take its place.
-func TestOneDrive(t *testing.T) {
-	first, second := drive(t, 5, nil), drive(t, 7, func(d *drives.Drive) { d.State, d.Role = drives.StateNew, "" })
-	for want, list := range map[string][]drives.Drive{
-		"1 drive": {first, drive(t, 7, in(drives.StateGone))},
-		"2 drives · tapeshelf works with one of them so far": {first, second},
-		"1 drive · it gets no jobs until you choose it":      {drive(t, 5, in(drives.StateGone)), second},
-		"2 drives": {first, drive(t, 7, nil)}, // both get jobs, which only the API can say so far
-		"2 drives · none of them gets jobs until you choose one": {second, second},
-	} {
-		if got := newSummary(list, 0, false); got != want {
-			t.Errorf("got %q, want %q", got, want)
-		}
-	}
-	if got := newSummary(nil, 1, false) + ", " + newSummary([]drives.Drive{first}, 2, false); got != "1 drive that cannot be used, 1 drive · 2 drives that cannot be used" {
+	if got := newSummary(nil, 1, false) + ", " + newSummary([]drives.Drive{five}, 2, false); got != "1 drive that cannot be used, 1 drive · 2 drives that cannot be used · copies of tapes go through the staging folder" {
 		t.Errorf("with refused drives: %q", got)
 	}
-	rec := ask(handlers(oneDrive{fixture.Open(fixture.Migration)}).drives.Page, "GET", "/settings/drives", nil)
-	for _, wrong := range []string{"/migration", copy.SettingsDriveRole + "<", `name="role"`, copy.SettingsDriveIsNew, copy.SettingsDriveKeep, copy.SettingsHotplugAuto} {
-		if strings.Contains(rec.Body.String(), wrong) {
-			t.Errorf("the page has %q", wrong)
-		}
-	}
-	for _, want := range []string{"/drives/CZ17HK2041/adopt", copy.SettingsDriveInstead + "<", copy.SettingsDriveSecond("HP Ultrium 3000"), "/dev/nst0</code>"} {
-		if !strings.Contains(rec.Body.String(), want) {
-			t.Errorf("the page does not have %q: %s", want, rec.Body)
-		}
-	}
 }
+
+// unchosen makes it a drive about which nobody has decided.
+func unchosen(d *drives.Drive) { d.State, d.Role, d.Version = drives.StateNew, "", 1 }
 
 func TestWhatAnotherDriveCanDo(t *testing.T) {
-	five, seven := drive(t, 5, nil), drive(t, 7, nil)
-	twin := drive(t, 5, func(d *drives.Drive) { d.Serial = "HU3" })
+	five, seven := drive(t, 5, nil), drive(t, 7, unchosen)
+	twin := drive(t, 5, func(d *drives.Drive) { unchosen(d); d.Serial = "HU3" })
+	six := drive(t, 5, func(d *drives.Drive) { d.Serial, d.Model, d.Generation = "HU6", "Ultrium 6250", 6 })
+	back := drive(t, 5, func(d *drives.Drive) { unchosen(d); d.Version = 3 })
 	many := []string{"T001", "T002", "T003", "T004", "T005", "T006"}
 	for name, tt := range map[string]struct {
-		change app.DriveChange
-		label  string
-		want   []string
+		to    drives.Drive
+		from  []drives.Drive
+		tapes library.ForDrive
+		blank bool
+		plan  bool
+		facts []string // about the drive, and then the two choices
+		keep  string
+		alone string
 	}{
-		"nothing was chosen": {app.DriveChange{Change: drives.Change{To: five}}, copy.SettingsDriveUse, []string{copy.SettingsDriveNoneYet}},
+		"nothing was chosen": {to: five, facts: []string{copy.SettingsDriveNoneYet}, alone: "Use this drive: "},
 		"the same model": {
-			app.DriveChange{Change: drives.Change{From: []drives.Drive{five}, To: twin}, Tapes: library.ForDrive{Writes: many}}, copy.SettingsDriveInstead,
-			[]string{copy.SettingsDriveSecond("HP Ultrium 3000 HU10427XJK"), copy.SettingsDriveMoves("HP Ultrium 3000 HU10427XJK"), "It can read and write all your 6 tapes."},
+			to: twin, from: []drives.Drive{five}, tapes: library.ForDrive{Writes: many},
+			facts: []string{copy.SettingsDriveIsNew, "It can read and write all your 6 tapes."},
+			keep:  "Keep both drives: Keep both: this drive gets all kinds of jobs, next to the HP Ultrium 3000 HU10427XJK.",
+			alone: "Use this drive instead: " + copy.SettingsDriveMoves("HP Ultrium 3000 HU10427XJK", false),
 		},
 		"newer": {
-			app.DriveChange{Change: drives.Change{From: []drives.Drive{five}, To: seven}, Tapes: library.ForDrive{Writes: many[:1], ReadsOnly: many, Unreadable: many[:2], Closes: many[:3]}, CountBlank: true}, copy.SettingsDriveInstead,
-			[]string{
-				copy.SettingsDriveSecond("HP Ultrium 3000"), copy.SettingsDriveMoves("HP Ultrium 3000"), "It can read and write T001.", "It can read 6 tapes, but not write there.",
-				"No more files go on T001, T002 and T003, which will be closed for good. What waits goes on new LTO-7 tapes.",
-				"It cannot read T001 and T002. Nothing changes there, but only another drive can read the files.", copy.SettingsDriveCountsNew,
+			to: seven, from: []drives.Drive{five}, blank: true, plan: true,
+			tapes: library.ForDrive{Writes: many[:1], ReadsOnly: many, Unreadable: many[:2], Closes: many[:3]},
+			facts: []string{
+				copy.SettingsDriveIsNew, "It can read and write T001.", "It can read 6 tapes, but not write there.",
+				"! It cannot read T001 and T002. Only another drive can read the files there, so keep one that does for as long as you need them.",
 			},
+			keep: "Keep both drives: Keep both: this drive begins the new volumes. The HP Ultrium 3000 finishes the open ones, makes copies and reads.",
+			alone: "Use this drive instead: " + copy.SettingsDriveMoves("HP Ultrium 3000", false) +
+				" No more files go on T001, T002 and T003, which will be closed for good. What waits goes on new LTO-7 tapes. " + copy.SettingsDriveCountsNew,
+		},
+		"the old one is back": {
+			to: back, from: []drives.Drive{drive(t, 7, nil)},
+			facts: []string{copy.SettingsDriveSecond("HP Ultrium 15000")},
+			keep:  "Keep both drives: Keep both: the HP Ultrium 15000 begins the new volumes. This drive finishes open ones, makes copies and reads.",
+			alone: "Use this drive instead: " + copy.SettingsDriveMoves("HP Ultrium 15000", false),
+		},
+		"a third one": {
+			to: seven, from: []drives.Drive{five, six},
+			facts: []string{copy.SettingsDriveIsNew},
+			keep:  "Keep all drives: Keep them all: this drive begins the new volumes. The HP Ultrium 3000 and HP Ultrium 6250 finish the open ones, make copies and read.",
+			alone: "Use this drive instead: " + copy.SettingsDriveMoves("HP Ultrium 3000 and HP Ultrium 6250", true),
 		},
 	} {
-		if vm := newSwitch(tt.change, nil); vm.Use.Label != tt.label || !slices.Equal(vm.Text, tt.want) || vm.Blocked != "" {
-			t.Errorf("%s: %+v", name, vm)
+		change := drives.Change{To: tt.to, From: tt.from}
+		together := app.DriveChange{Change: drives.Change{To: tt.to}, Roles: drives.RolesTogether(tt.to, tt.from)}
+		vm := newDecide(app.DriveChange{Change: change, Tapes: tt.tapes, CountBlank: tt.blank}, together, nil, tt.plan)
+		var facts, choices []string
+		for _, n := range vm.Text {
+			if n.Warn {
+				n.Text = "! " + n.Text
+			}
+			facts = append(facts, n.Text)
+		}
+		for _, c := range vm.Choices {
+			choices = append(choices, c.Use.Label+": "+strings.Join(c.Text, " "))
+			if c.Blocked != "" {
+				t.Errorf("%s: %s", name, c.Blocked)
+			}
+		}
+		if want := slices.DeleteFunc([]string{tt.keep, tt.alone}, func(s string) bool { return s == "" }); !slices.Equal(facts, tt.facts) || !slices.Equal(choices, want) {
+			t.Errorf("%s:\n%q\n%q\nwant\n%q\n%q", name, facts, choices, tt.facts, want)
+		}
+		if (vm.Changes.Href == "/migration?generation=7") != tt.plan {
+			t.Errorf("%s: the plan is at %q", name, vm.Changes.Href)
 		}
 	}
 }
 
-// adopting records what the page asks for.
-type adopting struct {
-	oneDrive
+// Nobody can write anything new must never be a state that the page keeps to itself.
+func TestWarningsAboutRoles(t *testing.T) {
+	for want, work := range map[string]app.DriveWork{
+		"":                                   {Queued: map[string][]int64{"HU1": {57}}},
+		"No drive begins new volumes.":       {NoNewVolumes: true},
+		"Nothing is added to T008 any more,": {Stuck: []string{"T008"}},
+		"Job #58 in the queue waits, because no drive that could run it":         {Nobody: []int64{58}},
+		"Jobs #58, #59, #60 and 2 more in the queue wait, because no drive that": {Nobody: []int64{58, 59, 60, 61, 62}},
+	} {
+		if got := strings.Join(newWarnings(work), " "); !strings.HasPrefix(got, want) || (got == "") != (want == "") {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+}
+
+// The role can be chosen as soon as it matters, and says what is in the queue for the drive.
+func TestRoles(t *testing.T) {
+	five, seven := drive(t, 5, func(d *drives.Drive) { d.Role = drives.RoleFinishVolumes }), drive(t, 7, nil)
+	work := app.DriveWork{Queued: map[string][]int64{five.Serial: {58, 61}}}
+	vm := newDriveList([]drives.Drive{five, seven}, nil, nil, 11, work, golden.Now)
+	if len(vm.Meanings) != 4 || vm.Cards[0].Role.Queue != "In the queue for this drive: jobs #58 and #61." || vm.Cards[1].Role.Queue != copy.SettingsDriveQueueNone {
+		t.Errorf("%+v, %+v, %+v", vm.Meanings, vm.Cards[0].Role, vm.Cards[1].Role)
+	}
+	if vm := newDriveList([]drives.Drive{seven, drive(t, 5, unchosen)}, nil, nil, 11, work, golden.Now); vm.Cards[0].Role != nil || vm.Cards[1].Role != nil || vm.Meanings != nil {
+		t.Errorf("with one drive that has all jobs: %+v", vm)
+	}
+	if vm := newDriveList([]drives.Drive{five}, nil, nil, 11, work, golden.Now); vm.Cards[0].Role == nil {
+		t.Error("nobody can give the only drive its other jobs back")
+	}
+	for _, m := range newMeanings() {
+		if m.Role == "" || m.Means == "" {
+			t.Errorf("a role without an explanation: %+v", m)
+		}
+	}
+}
+
+// The tapes that a drive has not read are offered only where a job could check them.
+func TestTapesToCheck(t *testing.T) {
+	left := func(next string) []app.DriveHistory {
+		h := app.DriveHistory{Serial: "CZ17HK2041", ToCheck: []string{"T001", "T002"}}
+		if next != "none" {
+			h.Check = &app.DriveCheck{Files: 20, Next: next, Total: 4}
+		}
+		return []app.DriveHistory{h}
+	}
+	for _, tt := range []struct {
+		drive drives.Drive
+		next  string // of the check, if there is one
+		want  bool
+	}{
+		{drive(t, 7, nil), "none", true},
+		{drive(t, 7, nil), "", true},
+		{drive(t, 7, nil), "T001", false},
+		{drive(t, 7, unchosen), "none", false},
+		{drive(t, 7, in(drives.StateGone)), "none", false},
+	} {
+		got := newDriveList([]drives.Drive{tt.drive}, left(tt.next), nil, 11, app.DriveWork{}, golden.Now).Cards[0].ToCheck
+		if (got.Start.URL == "/drives/CZ17HK2041/check") != tt.want || strings.HasPrefix(got.Text, "Another drive wrote T001 and T002.") != tt.want {
+			t.Errorf("%s, %s: %+v", tt.drive.State, tt.next, got)
+		}
+	}
+}
+
+// deciding records what the page asks for.
+type deciding struct {
+	*fixture.App
 	err   error
 	asked []string
 }
 
-func (a *adopting) AdoptDrive(_ context.Context, serial string, mode app.AdoptMode) (drives.Drive, error) {
+func (a *deciding) AdoptDrive(_ context.Context, serial string, mode app.AdoptMode) (drives.Drive, error) {
 	a.asked = append(a.asked, serial+" "+string(mode))
 	return drives.Drive{}, a.err
 }
 
-func TestUseThisDrive(t *testing.T) {
-	a := &adopting{oneDrive: oneDrive{fixture.Open(fixture.Migration)}}
-	press := func() *httptest.ResponseRecorder {
-		mux := http.NewServeMux()
-		mux.HandleFunc("POST /drives/{id}/adopt", handlers(a).drives.Adopt)
-		return ask(mux.ServeHTTP, "POST", "/drives/CZ17HK2041/adopt", url.Values{"mode": {"replace"}})
-	}
-	if rec := press(); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `id="settings-drives-list"`) || !slices.Equal(a.asked, []string{"CZ17HK2041 replace"}) {
-		t.Errorf("%d %s, asked for %v", rec.Code, rec.Body, a.asked)
-	}
-	a.err = fault.New(fault.DriveBusy, "Job 57 is in the way.")
-	if rec := press(); !strings.Contains(rec.Body.String(), "Job 57 is in the way.") {
-		t.Errorf("%d %s", rec.Code, rec.Body)
-	}
+func (a *deciding) SetDriveRole(_ context.Context, serial string, version int64, role drives.Role) (drives.Drive, error) {
+	a.asked = append(a.asked, fmt.Sprint(serial, " ", version, " ", role))
+	return drives.Drive{}, a.err
 }
 
-type oneDrive struct{ *fixture.App }
+func (a *deciding) CheckDrive(_ context.Context, serial string, tapes []string) (*job.Job, error) {
+	a.asked = append(a.asked, fmt.Sprint(serial, " check ", tapes == nil))
+	return nil, a.err
+}
 
-func (oneDrive) ManyDrives() bool    { return false }
-func (oneDrive) DriveDevice() string { return "/dev/nst0" }
+func TestDriveButtons(t *testing.T) {
+	a := &deciding{App: fixture.Open(fixture.Migration)}
+	h := handlers(a).drives
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /drives/{id}/adopt", h.Adopt)
+	mux.HandleFunc("PATCH /drives/{id}", h.SetRole)
+	mux.HandleFunc("POST /drives/{id}/check", h.Check)
+	for _, tt := range []struct {
+		method, url string
+		form        url.Values
+		asked       string
+	}{
+		{"POST", "/drives/CZ17HK2041/adopt", url.Values{"mode": {"replace"}}, "CZ17HK2041 replace"},
+		{"POST", "/drives/CZ17HK2041/adopt", url.Values{"mode": {"add"}}, "CZ17HK2041 add"},
+		{"PATCH", "/drives/CZ17HK2041", url.Values{"version": {"3"}, "role": {"read_only"}}, "CZ17HK2041 3 read_only"},
+		{"POST", "/drives/CZ17HK2041/check", nil, "CZ17HK2041 check true"},
+	} {
+		a.err, a.asked = nil, nil
+		if rec := ask(mux.ServeHTTP, tt.method, tt.url, tt.form); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `id="settings-drives-list"`) || !slices.Equal(a.asked, []string{tt.asked}) {
+			t.Errorf("%s %s: %d %s, asked for %v", tt.method, tt.url, rec.Code, rec.Body, a.asked)
+		}
+		a.err = fault.New(fault.DriveBusy, "Job 57 is in the way.")
+		if rec := ask(mux.ServeHTTP, tt.method, tt.url, tt.form); !strings.Contains(rec.Body.String(), "Job 57 is in the way.") {
+			t.Errorf("%s %s: %d %s", tt.method, tt.url, rec.Code, rec.Body)
+		}
+	}
+	// Somebody else was faster with the role: the page has the new one, and says so.
+	a.err = fault.CheckVersion(3, 4)
+	rec := ask(mux.ServeHTTP, "PATCH", "/drives/CZ17HK2041", url.Values{"version": {"3"}, "role": {"read_only"}})
+	if body := rec.Body.String(); !strings.Contains(body, `id="settings-drives-list"`) || !strings.Contains(body, copy.SettingsDriveStale) {
+		t.Errorf("an old version: %d %s", rec.Code, body)
+	}
+}
 
 func TestHowToConnect(t *testing.T) {
 	for device, want := range map[string]string{"": copy.SettingsDrivesNotSet, config.AnyDrive: copy.SettingsDrivesHow, "/dev/sg3": copy.SettingsDrivesAt("/dev/sg3")} {
@@ -361,7 +477,7 @@ func TestStateOfADrive(t *testing.T) {
 		{drive(t, 5, func(d *drives.Drive) { d.State, d.Cleaning = drives.StateBusy, true }), nil, "Cleaning now", ui.Info},
 		{drive(t, 5, in(drives.StateGone)), running(job.StepWrite), "Not connected", ui.Bad},
 	} {
-		card := newDriveList([]drives.Drive{tt.drive}, nil, tt.jobs, 11, golden.Now, true).Cards[0]
+		card := newDriveList([]drives.Drive{tt.drive}, nil, tt.jobs, 11, app.DriveWork{}, golden.Now).Cards[0]
 		if card.State != tt.state || card.Tone != tt.tone {
 			t.Errorf("got %q in %s, want %q in %s", card.State, card.Tone, tt.state, tt.tone)
 		}
@@ -453,7 +569,7 @@ func TestRefusedAndCalibrating(t *testing.T) {
 	info := tape.DriveInfo{Serial: "HU4", Vendor: "HP", Model: "Ultrium 1840", Generation: 4}
 	vm := newDriveList([]drives.Drive{drive(t, 7, func(d *drives.Drive) {
 		d.State, d.Generation, d.Calibrating = drives.StateBusy, 9, golden.Now.Add(-time.Hour)
-	})}, nil, nil, 0, golden.Now, false)
+	})}, nil, nil, 0, app.DriveWork{}, golden.Now)
 	vm.Refused = newRefused([]drives.Refused{{DriveInfo: info, Why: tape.Refusal(info, nil)}, {DriveInfo: tape.DriveInfo{Vendor: "HP", Model: "DAT 160"}, Why: "This is no LTO drive."}})
 	golden.Check(t, "drives-refused", DriveList(vm))
 
@@ -467,14 +583,23 @@ type refusing struct{ *fixture.App }
 
 func (refusing) RefusedDrives() []drives.Refused { return []drives.Refused{{Why: "Why not"}} }
 
-// The role is text for somebody who may not change it, and also where the application
-// cannot change it yet. Nobody but an administrator decides about a new drive.
+// The role is text for somebody who may not change it. Nobody but an administrator decides about a
+// new drive.
 func TestDrivesForReaders(t *testing.T) {
-	h := handlers(fixture.Open(fixture.Migration)).drives
+	h := handlers(finishing{fixture.Open(fixture.Migration)}).drives
 	body := askAs(access.Read, h.Page, "GET", "/settings/drives", nil).Body.String()
-	if strings.Contains(body, "<form") || strings.Contains(body, `hx-action="/`) || !strings.Contains(body, "Role: Write everything") {
+	if strings.Contains(body, "<form") || strings.Contains(body, `hx-action="/`) || !strings.Contains(body, "Role: Finish open volumes, copy and read") {
 		t.Errorf("a reader gets %s", body)
 	}
+}
+
+// finishing has a first drive that begins no new volumes.
+type finishing struct{ *fixture.App }
+
+func (a finishing) Drives() []drives.Drive {
+	all := slices.Clone(a.App.Drives())
+	all[0].Role = drives.RoleFinishVolumes
+	return all
 }
 
 func TestLastCleaning(t *testing.T) {

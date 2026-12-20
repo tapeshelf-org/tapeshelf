@@ -145,17 +145,23 @@ func (r *Registry) AddTo(serial string) (a Addition, err error) {
 	if err != nil || c.To.Chosen() {
 		return a, err
 	}
+	a.Roles = RolesTogether(a.To, a.With)
+	return a, nil
+}
+
+// RolesTogether returns the roles that change when a drive gets jobs next to others, its own last. Add
+// says why.
+func RolesTogether(to Drive, with []Drive) (roles []RoleOf) {
 	role := RoleAll
-	for _, d := range a.With {
+	for _, d := range with {
 		switch {
-		case d.Generation > a.To.Generation && d.Role.Allows(NewVolumes):
+		case d.Generation > to.Generation && d.Role.Allows(NewVolumes):
 			role = RoleFinishVolumes
-		case d.Generation < a.To.Generation && d.Role == RoleAll:
-			a.Roles = append(a.Roles, RoleOf{d.Serial, RoleFinishVolumes})
+		case d.Generation < to.Generation && d.Role == RoleAll:
+			roles = append(roles, RoleOf{d.Serial, RoleFinishVolumes})
 		}
 	}
-	a.Roles = append(a.Roles, RoleOf{serial, role})
-	return a, nil
+	return append(roles, RoleOf{to.Serial, role})
 }
 
 // Add gives jobs to a drive next to those that get some already. The newest generation begins the

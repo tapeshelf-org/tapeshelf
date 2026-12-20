@@ -56,10 +56,15 @@ func newEject(s config.Settings, e entry) EjectVM {
 
 // DriveListVM has a card for each drive. How says what to do if there is none.
 type DriveListVM struct {
-	Cards   []DriveCardVM
-	Refused []RefusedVM
-	How     string
+	Warnings []string // about the roles of all drives together
+	Cards    []DriveCardVM
+	Meanings []MeaningVM // of the roles, if somebody can choose one
+	Refused  []RefusedVM
+	How      string
 }
+
+// MeaningVM is what a role lets a drive do.
+type MeaningVM struct{ Role, Means string }
 
 // RefusedVM is a drive that tapeshelf cannot use, with the reason.
 type RefusedVM struct{ ID, Generation, Name, Why string }
@@ -84,21 +89,37 @@ type DriveCardVM struct {
 	Facts                        []FactVM
 	Gone                         bool
 	Chosen                       bool
-	New                          bool
-	Switch                       *SwitchVM   // for a drive that can take the place of another one
-	Decide                       []ui.Action // about a new drive, if several can work
-	ChangesURL                   string
-	Role                         *RoleVM  // nil if there is nothing to say about it
-	Limits                       []string // what cannot be done with the tape in the drive
+	Decide                       *DecideVM // for a drive that gets no jobs, and nil for the others
+	Role                         *RoleVM   // nil if there is nothing to say about it
+	Limits                       []string  // what cannot be done with the tape in the drive
 	Check                        *CheckVM
+	ToCheck                      ToCheckVM
 	Clean, Expired               bool
 }
 
-// SwitchVM says what changes if a drive gets the jobs.
-type SwitchVM struct {
+// DecideVM asks what a drive is for that gets no jobs.
+type DecideVM struct {
+	Text    []NoticeVM
+	Changes ui.Link // the page about the new generation, if there is something to say
+	Choices []AdoptVM
+}
+
+type NoticeVM struct {
+	Text string
+	Warn bool
+}
+
+// AdoptVM is one way to give jobs to a drive, with what it changes.
+type AdoptVM struct {
 	Text    []string
 	Use     ui.Action
 	Blocked string // why it cannot be now, or ""
+}
+
+// ToCheckVM offers to check the tapes that a drive has never read. It is empty without any.
+type ToCheckVM struct {
+	Text  string
+	Start ui.Action
 }
 
 type FactVM struct {
@@ -112,6 +133,7 @@ type RoleVM struct {
 	ID, URL, Target, Version string
 	Current                  string // in words, for somebody who may not change it
 	Options                  []OptionVM
+	Queue                    string // which jobs in the queue may go to the drive
 }
 
 type OptionVM struct {
@@ -157,8 +179,8 @@ type UseVM struct {
 }
 
 // newSummary is the line below the title.
-// refused is how many more drives cannot be used, and many whether more than one can work.
-func newSummary(list []drives.Drive, refused int, many bool) string {
+// refused is how many more drives cannot be used, and direct whether copies can do without the staging folder.
+func newSummary(list []drives.Drive, refused int, direct bool) string {
 	here := slices.DeleteFunc(slices.Clone(list), func(d drives.Drive) bool { return d.State == drives.StateGone })
 	var text []string
 	if refused > 0 {
@@ -168,18 +190,17 @@ func newSummary(list []drives.Drive, refused int, many bool) string {
 		return cmp.Or(strings.Join(text, ""), copy.SettingsDrivesNone)
 	}
 	text = slices.Insert(text, 0, format.CountOf(len(here), "drive", "drives"))
-	ready := slices.DeleteFunc(slices.Clone(here), func(d drives.Drive) bool { return d.State == drives.StateNew })
+	ready := slices.DeleteFunc(slices.Clone(here), func(d drives.Drive) bool { return !d.Chosen() })
 	switch {
-	case !many && len(ready) == 0 && len(here) == 1:
+	case len(ready) == 0 && len(here) == 1:
 		text = append(text, copy.SettingsDrivesUnused)
-	case !many && len(ready) == 0:
+	case len(ready) == 0:
 		text = append(text, copy.SettingsDrivesChoose)
-	case !many && len(here) > 1 && len(ready) == 1:
-		text = append(text, copy.SettingsDrivesOneUsed)
-	case !many:
-	case len(ready) < len(here):
+	case slices.ContainsFunc(here, func(d drives.Drive) bool { return !d.Chosen() && !d.Replaced() && !d.Dismissed }):
 		text = append(text, copy.SettingsDrivesNewOne)
-	case copiesDirectly(ready):
+	case len(ready) < len(here):
+		text = append(text, copy.SettingsDrivesSomeUsed(format.Count(len(ready)), len(ready) == 1))
+	case direct && copiesDirectly(ready):
 		text = append(text, copy.SettingsDrivesDirect)
 	default:
 		text = append(text, copy.SettingsDrivesStaging)
@@ -211,8 +232,14 @@ func howToConnect(device string) string {
 	return copy.SettingsDrivesAt(device)
 }
 
-func newDriveList(list []drives.Drive, histories []app.DriveHistory, under []job.Job, tapes int, now time.Time, many bool) DriveListVM {
-	var vm DriveListVM
+func newDriveList(list []drives.Drive, histories []app.DriveHistory, under []job.Job, tapes int, work app.DriveWork, now time.Time) DriveListVM {
+	vm := DriveListVM{Warnings: newWarnings(work)}
+	chosen := 0
+	for _, d := range list {
+		if d.Chosen() {
+			chosen++
+		}
+	}
 	states := jobs.NewDrives(list, under, now, drivesID).Drives
 	for i, d := range list {
 		history := app.DriveHistory{Serial: d.Serial}
@@ -221,18 +248,21 @@ func newDriveList(list []drives.Drive, histories []app.DriveHistory, under []job
 		}
 		c := DriveCardVM{
 			ID: drivesID + "-" + d.Serial, Generation: format.Generation(d.Generation), Name: strings.TrimSpace(d.Vendor + " " + d.Model),
-			Serial: d.Serial, Facts: newFacts(d, history, tapes, now), Gone: d.State == drives.StateGone, Chosen: d.Chosen(), New: d.State == drives.StateNew,
+			Serial: d.Serial, Facts: newFacts(d, history, tapes, now), Gone: d.State == drives.StateGone, Chosen: d.Chosen(),
 			Limits: newLimits(d), Check: newCheck(d, history.Check),
 			Clean:   d.WantsCleaning() && !d.Cleaning,
 			Expired: !d.Cleaning && slices.Contains(d.Alerts, tape.AlertCleaningExpired),
 		}
 		c.Note, c.Leaves = states[i].Note, states[i].Leaves
 		c.State, c.Tone = newState(states[i], d, history.Check, under)
-		if c.New && many {
-			c.Decide, c.ChangesURL = decisions(d, list), routes.Migration()
+		if d.Chosen() && (chosen > 1 || d.Role != drives.RoleAll) {
+			c.Role = new(newRole(d, work.Queued[d.Serial]))
+			vm.Meanings = newMeanings()
 		}
-		if many || d.Chosen() && d.Role != drives.RoleAll {
-			c.Role = new(newRole(d))
+		if d.Chosen() && !c.Gone && len(history.ToCheck) > 0 && (history.Check == nil || history.Check.Next == "") {
+			c.ToCheck = ToCheckVM{Text: copy.SettingsDriveToCheck(tapeNames(history.ToCheck)), Start: ui.Action{
+				Label: copy.SettingsDriveCheckStart, Of: d.Serial, URL: routes.DriveCheck(d.Serial), Target: "#" + drivesID,
+			}}
 		}
 		vm.Cards = append(vm.Cards, c)
 	}
@@ -385,12 +415,19 @@ func newLimits(d drives.Drive) []string {
 	return nil
 }
 
-func newRole(d drives.Drive) RoleVM {
+// roles are those that somebody can choose.
+var roles = []drives.Role{drives.RoleAll, drives.RoleNewVolumes, drives.RoleFinishVolumes, drives.RoleReadOnly}
+
+// newRole has the jobs in the queue that may go to the drive.
+func newRole(d drives.Drive, queued []int64) RoleVM {
 	vm := RoleVM{
 		ID: drivesID + "-" + d.Serial + "-role", URL: routes.Drive(d.Serial), Target: "#" + drivesID,
-		Version: strconv.FormatInt(d.Version, 10), Current: copy.SettingsDriveRoleNothing,
+		Version: strconv.FormatInt(d.Version, 10), Queue: copy.SettingsDriveQueueNone,
 	}
-	for _, role := range []drives.Role{drives.RoleAll, drives.RoleNewVolumes, drives.RoleFinishVolumes, drives.RoleReadOnly} {
+	if len(queued) > 0 {
+		vm.Queue = copy.SettingsDriveQueue(jobNumbers(queued), len(queued) == 1)
+	}
+	for _, role := range roles {
 		o := OptionVM{Value: string(role), Label: roleName(role), Selected: role == d.Role}
 		if o.Selected {
 			vm.Current = o.Label
@@ -412,57 +449,141 @@ func roleName(role drives.Role) string {
 	return copy.SettingsDriveRoleAll
 }
 
-// decisions are the buttons for a new drive.
-func decisions(d drives.Drive, all []drives.Drive) []ui.Action {
-	adopt := func(label, mode string, kind ui.BtnKind) ui.Action {
-		return ui.Action{Label: label, Of: d.Model, URL: routes.DriveAdopt(d.Serial), Name: "mode", Value: mode, Target: "#" + drivesID, Kind: kind}
+// newDecide describes what becomes of a drive that gets no jobs. Nothing asks again after its buttons, so
+// it says what they change. busy is the error if a job is in the way of instead, or nil. plan means that there is
+// a page about the new generation.
+func newDecide(instead, together app.DriveChange, busy *fault.Error, plan bool) DecideVM {
+	to, t := instead.To, instead.Tapes
+	var vm DecideVM
+	say := func(text string) { vm.Text = append(vm.Text, NoticeVM{Text: text}) }
+	others := otherNames(instead)
+	switch {
+	case len(instead.From) == 0:
+		say(copy.SettingsDriveNoneYet)
+	case to.Replaced() || to.Dismissed:
+		say(copy.SettingsDriveSecond(others))
+	default:
+		say(copy.SettingsDriveIsNew)
 	}
-	if !slices.ContainsFunc(all, func(other drives.Drive) bool { return other.Serial != d.Serial && other.State != drives.StateNew }) {
-		return []ui.Action{adopt(copy.SettingsDriveUse, "add", ui.BtnPrimary)}
+	if plan {
+		vm.Changes = ui.Link{Label: copy.SettingsDriveChanges, Href: routes.MigrationTo(int(to.Generation))}
 	}
-	return []ui.Action{adopt(copy.SettingsDriveKeep, "add", ""), adopt(copy.SettingsDriveReplace, "replace", "")}
-}
-
-// newSwitch describes a change that only needs a press of the button. busy is the error if a
-// job is in the way, or nil.
-func newSwitch(c app.DriveChange, busy *fault.Error) SwitchVM {
-	vm := SwitchVM{Use: ui.Action{
-		Label: copy.SettingsDriveUse, Of: c.To.Serial, URL: routes.DriveAdopt(c.To.Serial), Name: "mode", Value: string(app.AdoptReplace),
-		Target: "#" + drivesID, Kind: ui.BtnPrimary,
-	}}
-	if len(c.From) == 0 {
-		vm.Text = []string{copy.SettingsDriveNoneYet}
-	} else {
-		other := strings.TrimSpace(c.From[0].Vendor + " " + c.From[0].Model)
-		if c.From[0].Model == c.To.Model {
-			other += " " + c.From[0].Serial
-		}
-		vm.Use.Label = copy.SettingsDriveInstead
-		vm.Text = []string{copy.SettingsDriveSecond(other), copy.SettingsDriveMoves(other)}
-	}
-	t := c.Tapes
 	if len(t.Writes) > 1 && len(t.ReadsOnly)+len(t.Unreadable) == 0 {
-		vm.Text = append(vm.Text, copy.SettingsDriveWritesAll(format.CountOf(len(t.Writes), "tape", "tapes")))
+		say(copy.SettingsDriveWritesAll(format.CountOf(len(t.Writes), "tape", "tapes")))
 	} else if len(t.Writes) > 0 {
-		vm.Text = append(vm.Text, copy.SettingsDriveWrites(tapeNames(t.Writes)))
+		say(copy.SettingsDriveWrites(tapeNames(t.Writes)))
 	}
 	if len(t.ReadsOnly) > 0 {
-		vm.Text = append(vm.Text, copy.SettingsDriveOnlyReads(tapeNames(t.ReadsOnly)))
-	}
-	if len(t.Closes) > 0 {
-		vm.Text = append(vm.Text, copy.SettingsDriveCloses(tapeNames(t.Closes), format.Generation(c.To.Generation)))
+		say(copy.SettingsDriveOnlyReads(tapeNames(t.ReadsOnly)))
 	}
 	if len(t.Unreadable) > 0 {
-		vm.Text = append(vm.Text, copy.SettingsDriveCannotRead(tapeNames(t.Unreadable)))
+		vm.Text = append(vm.Text, NoticeVM{copy.SettingsDriveCannotRead(tapeNames(t.Unreadable)), true})
 	}
-	if c.CountBlank {
-		vm.Text = append(vm.Text, copy.SettingsDriveCountsNew)
+
+	use := func(label string, mode app.AdoptMode) ui.Action {
+		return ui.Action{Label: label, Of: to.Serial, URL: routes.DriveAdopt(to.Serial), Name: "mode", Value: string(mode), Target: "#" + drivesID}
+	}
+	one := AdoptVM{Use: use(copy.SettingsDriveInstead, app.AdoptReplace)}
+	if len(instead.From) == 0 {
+		one.Use.Label, one.Use.Kind = copy.SettingsDriveUse, ui.BtnPrimary
+		vm.Choices = []AdoptVM{one}
+		return vm
+	}
+	one.Text = []string{copy.SettingsDriveMoves(others, len(instead.From) > 1)}
+	if len(t.Closes) > 0 {
+		one.Text = append(one.Text, copy.SettingsDriveCloses(tapeNames(t.Closes), format.Generation(to.Generation)))
+	}
+	if instead.CountBlank {
+		one.Text = append(one.Text, copy.SettingsDriveCountsNew)
 	}
 	if busy != nil {
 		job, _ := busy.Details["job"].(int64)
-		vm.Blocked = copy.SettingsDriveBusy(strconv.FormatInt(job, 10))
+		one.Blocked = copy.SettingsDriveBusy(strconv.FormatInt(job, 10))
 	}
+	keep := AdoptVM{Use: use(copy.SettingsDriveKeep, app.AdoptAdd), Text: []string{allTogether(instead, together)}}
+	if len(instead.From) > 1 {
+		keep.Use.Label = copy.SettingsDriveKeepAll
+	}
+	if together.CountBlank {
+		keep.Text = append(keep.Text, copy.SettingsDriveCountsNew)
+	}
+	vm.Choices = []AdoptVM{keep, one}
 	return vm
+}
+
+// allTogether says what each drive does if all of them work. instead knows which ones there are.
+func allTogether(instead, together app.DriveChange) string {
+	role := drives.RoleAll
+	var finish []drives.Drive
+	for _, r := range together.Roles {
+		if r.Serial == instead.To.Serial {
+			role = r.Role
+			continue
+		}
+		for _, d := range instead.From {
+			if d.Serial == r.Serial {
+				finish = append(finish, d)
+			}
+		}
+	}
+	switch {
+	case role != drives.RoleAll:
+		begin := slices.DeleteFunc(slices.Clone(instead.From), func(d drives.Drive) bool { return !d.Role.Allows(drives.NewVolumes) })
+		return copy.SettingsDriveKeepOld(namesOf(begin, instead.To), len(begin) > 1)
+	case len(finish) > 0:
+		return copy.SettingsDriveKeepNew(namesOf(finish, instead.To), len(finish) > 1)
+	}
+	return copy.SettingsDriveKeepSame(otherNames(instead))
+}
+
+func otherNames(c app.DriveChange) string { return namesOf(c.From, c.To) }
+
+// namesOf names drives. Those of the same model as another one have their serial number, too.
+func namesOf(list []drives.Drive, to drives.Drive) string {
+	var names []string
+	for _, d := range list {
+		name := strings.TrimSpace(d.Vendor + " " + d.Model)
+		if slices.ContainsFunc(append([]drives.Drive{to}, list...), func(o drives.Drive) bool { return o.Model == d.Model && o.Serial != d.Serial }) {
+			name += " " + d.Serial
+		}
+		names = append(names, name)
+	}
+	return copy.And(names...)
+}
+
+// newWarnings say what nobody can write, with the role that helps.
+func newWarnings(w app.DriveWork) (all []string) {
+	if w.NoNewVolumes {
+		all = append(all, copy.SettingsRolesNoNew)
+	}
+	if len(w.Stuck) > 0 {
+		all = append(all, copy.SettingsRolesStuck(tapeNames(w.Stuck)))
+	}
+	if len(w.Nobody) > 0 {
+		all = append(all, copy.SettingsRolesNobody(jobNumbers(w.Nobody), len(w.Nobody) == 1))
+	}
+	return all
+}
+
+// newMeanings explain the roles in the order of the list.
+func newMeanings() (all []MeaningVM) {
+	for _, role := range roles {
+		all = append(all, MeaningVM{roleName(role), copy.SettingsRoleMeans(string(role))})
+	}
+	return all
+}
+
+// jobNumbers names a few jobs: "#58, #59, #60 and 4 more".
+func jobNumbers(ids []int64) string {
+	const some = 3
+	var names []string
+	for _, id := range ids {
+		names = append(names, "#"+strconv.FormatInt(id, 10))
+	}
+	if len(names) <= some+1 {
+		return copy.And(names...)
+	}
+	return copy.AndMore(names[:some], format.Count(len(names)-some))
 }
 
 // tapeNames names a few tapes, and counts more.

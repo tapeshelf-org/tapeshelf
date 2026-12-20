@@ -43,7 +43,7 @@ func sampleDrive() *drives.Drive {
 	}
 }
 
-var sampleShelf = simulator.State{Generation: 5, PoweredOn: true, Tapes: []fake.TapeState{
+var sampleShelf = simulator.State{Serial: simulator.Serial, Generation: 5, PoweredOn: true, Drives: []tape.DriveInfo{{Serial: simulator.Serial, Generation: 5}}, Tapes: []fake.TapeState{
 	{ID: "tape-1", Generation: 5, Capacity: 1_500_000, Content: tape.ContentBlank, WriteProtected: true, Drive: simulator.Serial},
 	{ID: "tape-2", Generation: 6, Capacity: 2_500_000, Content: tape.ContentVolume, Volume: tape.VolumeInfo{Name: "BACKUP"}, Faulty: true},
 	{ID: "tape-3", Generation: 4, Capacity: 800_000, Content: tape.ContentOther, WriteProtected: true},
@@ -52,6 +52,10 @@ var sampleShelf = simulator.State{Generation: 5, PoweredOn: true, Tapes: []fake.
 
 func TestPages(t *testing.T) {
 	golden.Check(t, "page", Page(newPage(layout.ShellVM{Title: copy.DevDrive, JobBadge: layout.JobBadge("")}, sampleDrive(), sampleShelf, "")))
+	two := sampleShelf
+	two.Serial, two.Generation = "SIMULATOR-LTO7", 7
+	two.Drives = append(slices.Clone(two.Drives), tape.DriveInfo{Serial: two.Serial, Generation: 7})
+	golden.Check(t, "second", Page(newPage(layout.ShellVM{Title: copy.DevDrive, JobBadge: layout.JobBadge("")}, nil, two, "")))
 	golden.Check(t, "empty", Page(newPage(layout.ShellVM{Title: copy.DevDrive, JobBadge: layout.JobBadge("")}, nil, simulator.State{Generation: 9}, "tape-1 is in the drive. Eject it first.")))
 }
 
@@ -241,6 +245,53 @@ func TestInsertAndEject(t *testing.T) {
 		if d := p.drive(); d.Loaded == nil || !d.Loaded.Foreign || !d.Loaded.WriteProtected {
 			p.Errorf("with the other tape: %+v", d)
 		}
+	})
+}
+
+// A second drive is found like a real one, and everything on the page can be done at it.
+func TestAnotherDrive(t *testing.T) {
+	withPanel(t, func(p *panel) {
+		const second = "SIMULATOR-LTO7"
+		if rec := p.post(p.AddDrive, form("generation", "7")); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/dev/drive?drive="+second {
+			t.Fatalf("%d to %s: %s", rec.Code, rec.Header().Get("Location"), rec.Body)
+		}
+		find := func() drives.Drive {
+			d, err := p.registry.Get(second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return d
+		}
+		if d := find(); d.State != drives.StateNew || d.Generation != 7 {
+			t.Errorf("tapeshelf found %+v", d)
+		}
+		p.refused(http.StatusConflict, "There is another LTO-7 drive already.", p.AddDrive, "generation", "7")
+		p.refused(http.StatusBadRequest, "generation must be from 5 to 10.", p.AddDrive, "generation", "4")
+
+		p.ok(p.AddTape, "kind", "blank", "generation", "7")
+		p.ok(p.AddTape, "kind", "blank", "generation", "5")
+		there := func(handler http.HandlerFunc, fields ...string) {
+			t.Helper()
+			if rec := p.post(handler, form(append(fields, "drive", second)...)); rec.Code != http.StatusSeeOther || !strings.HasSuffix(rec.Header().Get("Location"), second) {
+				t.Errorf("%v: %d to %s: %s", fields, rec.Code, rec.Header().Get("Location"), rec.Body)
+			}
+		}
+		there(p.Insert, "tape", "tape-1")
+		p.refused(http.StatusConflict, "tape-1 is in another drive.", p.Insert, "tape", "tape-1")
+		p.ok(p.Insert, "tape", "tape-2") // the first drive has room for its own
+		if d := find(); d.Loaded == nil || p.drive().Loaded == nil || d.Loaded.Cartridge.Generation != 7 {
+			t.Errorf("the tapes are %+v and %+v", d.Loaded, p.drive().Loaded)
+		}
+		if html := p.html(); !strings.Contains(html, "in the drive "+second) || !strings.Contains(html, "LTO-7 · "+second) {
+			t.Errorf("the page of the first drive: %s", html)
+		}
+		there(p.Eject)
+		there(p.TakeOut)
+		there(p.FailDrive, "fault", "power_off")
+		if d := find(); d.State != drives.StateGone || p.drive().State != drives.StateIdle {
+			t.Errorf("after it was switched off: %s, and the first one is %s", d.State, p.drive().State)
+		}
+		p.refused(http.StatusNotFound, "There is no such drive.", p.TakeOut, "drive", "SIMULATOR-LTO9")
 	})
 }
 

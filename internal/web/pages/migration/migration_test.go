@@ -2,6 +2,7 @@ package migration
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -20,10 +21,15 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
@@ -34,8 +40,14 @@ import (
 func TestMain(m *testing.M) { golden.Main(m) }
 
 func handler(s fixture.Scenario) *Handler {
-	a, rd := fixture.Open(s), render.New(slog.New(slog.DiscardHandler))
-	return New(rd, sse.New(rd, a, eventstream.New(events.New(), a.StillAllowed)), a, func() time.Time { return golden.Now })
+	a := fixture.Open(s)
+	return with(a, a)
+}
+
+// with is a handler without a mover if that is nil, as in the real application.
+func with(a *fixture.App, mover Mover) *Handler {
+	rd := render.New(slog.New(slog.DiscardHandler))
+	return New(rd, sse.New(rd, a, eventstream.New(events.New(), a.StillAllowed)), a, mover, func() time.Time { return golden.Now })
 }
 
 // get asks for a page in the way of the router.
@@ -112,7 +124,7 @@ func TestAddress(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got := readRequest(q)
+		got, _ := readRequest(q)
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: %+v, want %+v", query, got, want)
 		}
@@ -123,7 +135,7 @@ func TestAddress(t *testing.T) {
 	// What the form sends for the suggestion, and what nobody knows.
 	for _, query := range []string{"generation=0&drives=keep&old=&from=drives&choice-ps5=", "generation=70&drives=x&old=burn&from=x", "generation=seven"} {
 		q, _ := url.ParseQuery(query)
-		if got := readRequest(q); !reflect.DeepEqual(got, app.MigrationRequest{}) {
+		if got, _ := readRequest(q); !reflect.DeepEqual(got, app.MigrationRequest{}) {
 			t.Errorf("%s: %+v", query, got)
 		}
 	}
@@ -208,10 +220,6 @@ func TestDriveFooter(t *testing.T) {
 	}
 
 	d := of(t, fixture.Migration, "")
-	d.plan.AppliedAt = new(golden.Now.AddDate(0, 0, -3))
-	if vm := newDrive(d, golden.Now); vm.Footer.Do.Label != "Apply the changes" || vm.Form.Header.Sub != "You applied this plan on Dec 15. You can still change it." {
-		t.Errorf("an applied plan: %+v, %s", vm.Footer, vm.Form.Header.Sub)
-	}
 	d.plan.Generations = nil
 	vm := newDrive(d, golden.Now)
 	if vm.Form.Header.Title != "Nothing newer" || vm.Footer.Do.URL != "" || len(vm.Form.Rows) != 0 {
@@ -223,12 +231,178 @@ func TestDriveFooter(t *testing.T) {
 	golden.Check(t, "drive-nothing-newer", DriveForm(vm.Form))
 }
 
+// After a plan was applied, the page says what it was, and only a change can be applied.
+func TestAppliedPlan(t *testing.T) {
+	newer := func(query string, old bool) DrivePageVM {
+		d := of(t, fixture.Migration, query)
+		drive := *d.plan.Drive
+		drive.State, drive.Role = drives.StateIdle, drives.RoleAll
+		d.plan.Drive, d.plan.AppliedAt = &drive, new(golden.Now.AddDate(0, 0, -3))
+		if !old {
+			d.plan.OldDrive = nil
+		}
+		return newDrive(d, golden.Now)
+	}
+	vm := newer("", true)
+	if want := "You applied this plan on Dec 15, 21:24. The LTO-7 drive works next to your LTO-5 drive since then. You can still change it."; vm.Form.Header.Sub != want {
+		t.Errorf("the page begins with %q", vm.Form.Header.Sub)
+	}
+	if f := vm.Footer; !f.Do.Disabled || f.Do.Label != "Apply the changes" || !strings.HasSuffix(f.Text, ". This is what you applied") || f.Back.Label != "Back to Drives" {
+		t.Errorf("without a change: %+v", f)
+	}
+	for _, query := range []string{"choice-ps5=close_open", "drives=replace"} {
+		if f := newer(query, true).Footer; f.Do.Disabled || f.Do.Label != "Apply the changes" {
+			t.Errorf("%s: %+v", query, f)
+		}
+	}
+	if row := newer("choice-ps5=close_open", true).Form.Rows[0]; row.Note != "Until you apply it: Finish Vol. 3 on LTO-5, then Vol. 4 on LTO-7" {
+		t.Errorf("the row does not say what counts: %+v", row)
+	}
+	if vm := newer("", false); !strings.Contains(vm.Form.Header.Sub, "The LTO-7 drive gets all jobs since then.") || !vm.Footer.Do.Disabled {
+		t.Errorf("after the old drive was replaced: %s, %+v", vm.Form.Header.Sub, vm.Footer)
+	}
+	golden.Check(t, "drive-applied", templ.Join(DriveForm(newer("choice-ps5=close_open", true).Form), Footer(newer("", true).Footer)))
+}
+
+// A choice that something else made impossible is not forgotten, and is never applied.
+func TestChoiceThatIsNotPossible(t *testing.T) {
+	vm := newDrive(of(t, fixture.Migration, "drives=replace&choice-ps5=close_open&choice-photos=start_now"), golden.Now)
+	if row := vm.Form.Rows[0]; row.Note != copy.MigrationNotPossible || len(row.Options) != 0 {
+		t.Errorf("the row says %+v", row)
+	}
+	if want := []HiddenVM{{"before-ps5", "close_open"}}; !slices.Equal(vm.Form.Kept, want) {
+		t.Errorf("the form keeps %v", vm.Form.Kept)
+	}
+	vm = newDrive(of(t, fixture.Migration, "before-ps5=close_open&before-ps4=x"), golden.Now)
+	for _, o := range vm.Form.Rows[0].Options {
+		if o.Chosen != (o.Value == "close_open") {
+			t.Errorf("with both drives again: %+v", o)
+		}
+	}
+	if d := of(t, fixture.Migration, "before-ps5=close_open&choice-ps5=finish_open"); d.plan.Request.Choices["ps5"] != app.FinishOpen {
+		t.Errorf("a later choice does not count: %v", d.plan.Request.Choices)
+	}
+}
+
+// Every pair of generations: what only an old drive reads is at the top of the page, and no sentence
+// contradicts what the drives can do.
+func TestEveryPairOfGenerations(t *testing.T) {
+	for _, old := range tape.Generations {
+		for _, to := range tape.Generations {
+			if to <= old {
+				continue
+			}
+			for _, replaces := range []bool{false, true} {
+				before := drives.Drive{DriveInfo: tape.DriveInfo{Serial: "OLD", Generation: old}, Role: drives.RoleAll, State: drives.StateIdle, Version: 2}
+				state := app.MigrationState{
+					Drives: []drives.Drive{before}, Numbers: []string{"T003", "T004", "T005"}, Blank: new(2), Version: "1",
+					Tapes: []library.Tape{{ID: "T001", Collection: "ps5", Volume: 1, Copy: 1, Generation: old, Condition: library.OK, Usage: tape.Usage{Capacity: 10e9, Free: 5e9}}},
+				}
+				c := collection.Collection{ID: "ps5", Name: "PS5", Kind: collection.Archive, State: collection.Active, Copies: 1}
+				state.Collections = []collection.Collection{c}
+				for _, moves := range []bool{false, true} {
+					d := data{plan: app.PlanMigration(state, app.MigrationRequest{Generation: to, Replace: replaces}), collections: named(state.Collections), moves: moves}
+					vm := newDrive(d, golden.Now)
+					var body strings.Builder
+					if err := DriveForm(vm.Form).Render(t.Context(), &body); err != nil {
+						t.Fatal(err)
+					}
+					name := fmt.Sprintf("%s to %s, replaces: %t, moves: %t", old, to, replaces, moves)
+					if (vm.Form.OnlyOld != "") == to.Reads(old) || vm.Form.NobodyReads != (replaces && !to.Reads(old)) {
+						t.Errorf("%s: the box says %q, %t", name, vm.Form.OnlyOld, vm.Form.NobodyReads)
+					}
+					if says := strings.Contains(body.String(), "also writes"); says != to.Writes(old) {
+						t.Errorf("%s: the page says that the new drive writes: %t", name, says)
+					}
+					if says := strings.Contains(body.String(), "becomes read only"); says != (to.Reads(old) && !to.Writes(old)) {
+						t.Errorf("%s: the page says that tapes become read only: %t", name, says)
+					}
+					if says := strings.Contains(body.String(), "reads all of your tapes"); says != to.Reads(old) {
+						t.Errorf("%s: the page says that everything can be read: %t", name, says)
+					}
+					if offers := len(vm.Form.Old.Choices) > 0; offers != moves {
+						t.Errorf("%s: there is a choice for the old tapes: %t", name, offers)
+					}
+				}
+			}
+		}
+	}
+}
+
+// Old tapes of two generations, of which the new drive reads only one.
+func TestMixedGenerations(t *testing.T) {
+	tapes := []library.Tape{
+		{ID: "T001", Generation: 5, Condition: library.OK}, {ID: "T002", Generation: 5, Condition: library.OK}, {ID: "T003", Generation: 7, Condition: library.OK},
+	}
+	before := []drives.Drive{{DriveInfo: tape.DriveInfo{Serial: "A", Generation: 5}, Role: drives.RoleFinishVolumes}, {DriveInfo: tape.DriveInfo{Serial: "B", Generation: 7}, Role: drives.RoleAll}}
+	see := func(to tape.Generation) (DriveFormVM, string) {
+		p := app.PlanMigration(app.MigrationState{Drives: before, Tapes: tapes, Numbers: []string{"T004", "T005", "T006", "T007"}}, app.MigrationRequest{Generation: to, Replace: true})
+		f := newDrive(data{plan: p}, golden.Now).Form
+		var points []string
+		for _, point := range f.Drives.Points {
+			points = append(points, point.Text)
+		}
+		return f, strings.Join(points, " ")
+	}
+	f, points := see(8)
+	if want := "An LTO-8 drive cannot read 2 of your 3 older tapes: T001 and T002."; !strings.HasPrefix(f.OnlyOld, want) || strings.Contains(f.OnlyOld, "moved") {
+		t.Errorf("the box says %q", f.OnlyOld)
+	}
+	if want := copy.MigrationStopsReading("LTO-8", "LTO-5") + " " + copy.MigrationKeepsWriting("LTO-8", "LTO-7"); points != want {
+		t.Errorf("the points are %q, want %q", points, want)
+	}
+	if tile := f.Tiles[1]; tile.Value != "2" || tile.Small != "not readable" || !tile.Warn {
+		t.Errorf("the tile is %+v", tile)
+	}
+	if !strings.HasPrefix(f.Old.Text, "LTO-8 can't read LTO-5 tapes, so they need a drive that does. tapeshelf cannot move them") {
+		t.Errorf("the text about the old tapes is %q", f.Old.Text)
+	}
+	before, tapes = before[:1], []library.Tape{{ID: "T001", Generation: 5, Condition: library.OK}, {ID: "T003", Generation: 6, Condition: library.OK}}
+	if f, _ := see(7); f.Tiles[1].Value != "Readable" || f.Tiles[1].Small != "partly writable" || f.Tiles[1].Note != "on LTO-7, which adds only to the LTO-6 tapes" || f.OnlyOld != "" {
+		t.Errorf("the tile is %+v", f.Tiles[1])
+	}
+}
+
+// As long as nothing can be moved, the page offers it nowhere, also not to somebody with an address
+// from the sample data.
+func TestWithoutMoves(t *testing.T) {
+	h := with(fixture.Open(fixture.Migration), nil)
+	for name, query := range map[string]string{"real": "", "real-unreadable": "generation=8&drives=replace&old=merge&chosen=1&move=ps5&from=staging"} {
+		rec := httptest.NewRecorder()
+		accesstest.As(accesstest.Owner, http.HandlerFunc(h.Drive)).ServeHTTP(rec, httptest.NewRequest("GET", "/migration?"+query, nil))
+		body := rec.Body.String()
+		for _, word := range []string{"Merge", "merge", "/migration/collections", `name="old"`, `name="move"`, "until they are moved", "moved and checked", "Moving them"} {
+			if strings.Contains(body, word) {
+				t.Errorf("%s: the page has %q", name, word)
+			}
+		}
+		if !strings.Contains(body, "tapeshelf cannot move them to new tapes yet") {
+			t.Errorf("%s: the page does not say that nothing can be moved", name)
+		}
+		golden.Check(t, "page-drive-"+name, templ.Raw(dropStream.ReplaceAllString(body, "")))
+	}
+}
+
+// A library without tapes has nothing to lose, and the plan is as good for it.
+func TestWithoutTapes(t *testing.T) {
+	old := drives.Drive{DriveInfo: tape.DriveInfo{Serial: "OLD", Generation: 5}, Role: drives.RoleAll}
+	found := drives.Drive{DriveInfo: tape.DriveInfo{Serial: "NEW", Generation: 9, Model: "Ultrium 45000"}, State: drives.StateNew}
+	p := app.PlanMigration(app.MigrationState{Drives: []drives.Drive{old, found}, Numbers: []string{"T001"}}, app.MigrationRequest{})
+	vm := newDrive(data{plan: p}, golden.Now)
+	if p.Request.Generation != 9 || vm.Footer.Do.URL == "" || vm.Form.OnlyOld != "" || vm.Form.Old.Title != "" || len(vm.Form.Tiles) != 3 {
+		t.Errorf("the plan is for %s: %+v", p.Request.Generation, vm)
+	}
+}
+
 // A drive that cannot read the old tapes must not look like a good reason to give away
 // the one that can.
 func TestUnreadableOldTapes(t *testing.T) {
 	vm := newDrive(of(t, fixture.Everyday, "generation=8"), golden.Now)
-	if p := vm.Form.Drives.Points[0]; !p.Warn || !strings.Contains(p.Text, "Keep the old drive until everything on them is moved and checked.") {
+	if p := vm.Form.Drives.Points[0]; !p.Warn || !strings.Contains(p.Text, "nothing can read them any more") {
 		t.Errorf("the first point is %+v", p)
+	}
+	if want := "An LTO-8 drive cannot read your 11 older tapes: T001, T002, T003, T004, T005 and 6 more. Without an older drive that reads them, nobody can restore from them, check them or copy them. Keep the old drive until everything on them is moved and checked."; vm.Form.OnlyOld != want || vm.Form.NobodyReads {
+		t.Errorf("the box says %q, %t", vm.Form.OnlyOld, vm.Form.NobodyReads)
 	}
 	for _, p := range vm.Form.Drives.Points {
 		if strings.Contains(p.Text, "keep working") {
@@ -305,7 +479,7 @@ func TestChoicesStay(t *testing.T) {
 	if got := tapes.Header.Back.Href; got != routes.Migration()+"?"+query || tapes.Footer.Back.Href != got {
 		t.Errorf("the link back is %s", got)
 	}
-	if want := []HiddenVM{{"chosen", "1"}, {"move", "ps4"}}; !slices.Equal(drive.Form.Kept, want) {
+	if want := []HiddenVM{{"chosen", "1"}, {"move", "ps4"}, {"before-ps5", "close_open"}}; !slices.Equal(drive.Form.Kept, want) {
 		t.Errorf("the first form keeps %v", drive.Form.Kept)
 	}
 	if want := []HiddenVM{{"choice-ps5", "close_open"}, {"drives", "replace"}, {"generation", "7"}, {"old", "merge"}}; !slices.Equal(tapes.Form.Kept, want) {
@@ -497,11 +671,12 @@ type applying struct {
 	App
 	asked   app.MigrationRequest
 	version string
+	err     error
 }
 
 func (a *applying) ApplyMigration(_ context.Context, r app.MigrationRequest, version string) (app.MigrationPlan, error) {
 	a.asked, a.version = r, version
-	return app.MigrationPlan{}, nil
+	return app.MigrationPlan{}, a.err
 }
 
 // The button sends the whole form with the version of the plan that the page shows.
@@ -509,14 +684,39 @@ func TestApply(t *testing.T) {
 	h := handler(fixture.Migration)
 	a := &applying{App: h.app}
 	h.app = a
-	body := strings.NewReader("version=abc&drives=replace&generation=7&choice-ps5=close_open&choice-photos=")
-	r := httptest.NewRequest("POST", routes.MigrationApply(), body)
-	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	rec := httptest.NewRecorder()
-	accesstest.As(accesstest.Owner, http.HandlerFunc(h.Apply)).ServeHTTP(rec, r)
-	want := app.MigrationRequest{Generation: 7, Replace: true, Choices: map[string]app.MigrationChoice{"ps5": app.CloseOpen}}
+	press := func() *httptest.ResponseRecorder {
+		body := strings.NewReader("version=abc&drives=replace&generation=7&choice-ps5=close_open&choice-photos=&before-ps4=start_now&old=merge")
+		r := httptest.NewRequest("POST", routes.MigrationApply(), body)
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		accesstest.As(accesstest.Owner, http.HandlerFunc(h.Apply)).ServeHTTP(rec, r)
+		return rec
+	}
+	rec := press()
+	want := app.MigrationRequest{Generation: 7, Replace: true, OldTapes: app.MergeTapes, Choices: map[string]app.MigrationChoice{"ps5": app.CloseOpen}}
 	if rec.Code != http.StatusOK || a.version != "abc" || !reflect.DeepEqual(a.asked, want) {
 		t.Errorf("%d, %s, %+v", rec.Code, a.version, a.asked)
+	}
+	h.mover, want.OldTapes = nil, app.KeepOldTapes
+	if press(); !reflect.DeepEqual(a.asked, want) {
+		t.Errorf("without a mover, the page asks for %+v", a.asked)
+	}
+	// Without the changed element, nothing would make the form load the new plan.
+	const changed = `<div id="migration-changed" hidden></div>`
+	for _, tt := range []struct {
+		err    error
+		status int
+		text   string
+		loads  bool
+	}{
+		{collection.ErrGenerationChanged("new"), http.StatusConflict, copy.MigrationStale, true},
+		{fault.New(fault.DriveBusy, "Job 57 is working on the drive HU1."), http.StatusConflict, "Job 57 is working on the drive HU1.", false},
+		{nil, http.StatusOK, "", true},
+	} {
+		a.err = tt.err
+		if rec := press(); rec.Code != tt.status || !strings.Contains(rec.Body.String(), tt.text) || strings.Contains(rec.Body.String(), changed) != tt.loads {
+			t.Errorf("%v: %d %s", tt.err, rec.Code, rec.Body)
+		}
 	}
 	if do := newDrive(of(t, fixture.Migration, ""), golden.Now).Footer.Do; do.Name != "version" || do.Value != "demo" {
 		t.Errorf("the button sends %s=%s", do.Name, do.Value)
