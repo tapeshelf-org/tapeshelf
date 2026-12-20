@@ -152,18 +152,25 @@ func (s *Setup) Watch(ctx context.Context, log *slog.Logger, state func(context.
 		case <-ctx.Done():
 			return
 		case m, open := <-sub.C:
+			changed, known := false, false
+			if open {
+				open = sub.Rest(m, func(e events.Event) {
+					switch e.(type) {
+					case events.JobProgress, events.ScanProgress, events.PreviewsProgress:
+						// They come every second, and change nothing here.
+					case events.SetupUpdated:
+						known = true // everybody knows already
+					default:
+						changed = true
+					}
+				})
+			}
 			if !open { // it was too slow, so nobody knows what it has missed
 				sub = s.bus.Subscribe()
-				look(true)
-				continue
+				changed = true
 			}
-			switch m.Event.(type) {
-			case events.JobProgress, events.ScanProgress, events.PreviewsProgress:
-				// They come every second, and change nothing here.
-			case events.SetupUpdated:
-				look(false) // everybody knows already
-			default:
-				look(true)
+			if changed || known {
+				look(changed)
 			}
 		}
 	}

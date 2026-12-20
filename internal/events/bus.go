@@ -13,6 +13,7 @@ package events
 import (
 	"math/rand/v2"
 	"sync"
+	"time"
 )
 
 const (
@@ -137,6 +138,32 @@ type Subscription struct {
 	bus      *Bus
 	messages chan Message
 	dropped  bool // guarded by bus.mu
+}
+
+// moment is for how long Rest gathers events. One change has several, and those that follow
+// from each other come right after it.
+const moment = 2 * time.Millisecond
+
+// Rest waits a moment after a message and calls see with it and all that have come meanwhile.
+// So somebody who looks at a large state after each event looks at it once after a change.
+// Whatever happens later is in C.
+//
+// It returns false when C was closed, and then something is missing. see was not called with
+// what is missing, but with everything before it.
+func (s *Subscription) Rest(m Message, see func(Event)) (open bool) {
+	see(m.Event)
+	time.Sleep(moment)
+	for {
+		select {
+		case m, open := <-s.C:
+			if !open {
+				return false
+			}
+			see(m.Event)
+		default:
+			return true
+		}
+	}
 }
 
 // Dropped reports, after C was closed, whether the subscriber was too slow and

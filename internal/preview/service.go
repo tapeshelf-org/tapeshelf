@@ -220,6 +220,12 @@ func (s *Service) catchUp(ctx context.Context) error {
 	for {
 		var now hurry
 		now, asked = s.hurried()
+		// The scanner may read the last file after plan has looked for it, and be done before
+		// wait asks. Then nobody would say that there is more to do.
+		before, _, err := s.free(ctx)
+		if err != nil {
+			return err
+		}
 		w, err := s.plan(ctx)
 		if err != nil {
 			return err
@@ -263,7 +269,7 @@ func (s *Service) catchUp(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if waited {
+		if waited || !before {
 			continue // the scanner may have read more files meanwhile
 		}
 		if len(w.todo) == 0 {

@@ -139,14 +139,14 @@ func strip(ctx context.Context, path string, also []string) (err error) {
 	}
 	defer func() { err = errors.Join(err, db.Close()) }()
 	db.SetMaxOpenConns(1)
-	return inTx(ctx, db, func(tx *sql.Tx) error {
+	return inTx(ctx, db, "BEGIN", func(c *sql.Conn) error {
 		for _, table := range notInCopies {
-			if _, err := tx.ExecContext(ctx, "DELETE FROM "+table); err != nil {
+			if _, err := c.ExecContext(ctx, "DELETE FROM "+table); err != nil {
 				return err
 			}
 		}
 		for _, statement := range also {
-			if _, err := tx.ExecContext(ctx, statement); err != nil {
+			if _, err := c.ExecContext(ctx, statement); err != nil {
 				return err
 			}
 		}

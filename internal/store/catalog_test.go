@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
@@ -186,44 +185,4 @@ func TestWriteTxAddsTheTotals(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("after a rollback", "1 100 1 100 0")
-}
-
-func TestPreparedStatements(t *testing.T) {
-	s := mustOpen(t, t.TempDir(), nil)
-	err := inTx(t.Context(), s.writer, func(tx *sql.Tx) error {
-		ctx, cancel := context.WithCancel(t.Context())
-		defer cancel()
-		p := prepare(tx, true)
-		for i := range 3 {
-			if _, err := p.ExecContext(ctx, "INSERT INTO scans (started_at) VALUES (?)", i); err != nil {
-				return err
-			}
-			var n int
-			if err := p.QueryRowContext(ctx, "SELECT count(*) FROM scans").Scan(&n); err != nil || n != i+1 {
-				t.Errorf("%d rows, %v, want %d", n, err, i+1)
-			}
-			rows, err := p.QueryContext(ctx, "SELECT id FROM scans WHERE started_at = ?", i)
-			if err != nil {
-				return err
-			}
-			if !rows.Next() {
-				t.Errorf("row %d is missing", i)
-			}
-			if err := rows.Close(); err != nil {
-				return err
-			}
-			// A query that cannot be compiled says so each time.
-			if err := p.QueryRowContext(ctx, "SELECT x FROM scans").Scan(&n); err == nil || !strings.Contains(err.Error(), "no such column") {
-				t.Errorf("time %d: %v", i, err)
-			}
-		}
-		cancel()
-		if _, err := p.ExecContext(ctx, "INSERT INTO scans (started_at) VALUES (?)", 9); !errors.Is(err, context.Canceled) {
-			t.Errorf("after cancelling: %v", err)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Error(err)
-	}
 }

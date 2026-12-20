@@ -64,6 +64,7 @@ type rig struct {
 	opened map[string]bool // the paths
 	tapes  []library.Tape
 	begins int64                // the job that begins as soon as somebody asks for the tapes
+	onBusy func()               // is called when the Service asks whether a job runs
 	taken  map[string]time.Time // by the name of the photo
 }
 
@@ -93,6 +94,9 @@ func (r *rig) open() {
 			return fake{r}
 		},
 		Busy: func(_ context.Context, except int64) (int64, error) {
+			if hook := locked(r, func() func() { return r.onBusy }); hook != nil {
+				hook()
+			}
 			job := locked(r, func() int64 { return r.job })
 			if job == except {
 				job = 0
@@ -240,6 +244,13 @@ func (r *rig) write(files ...string) {
 // scan records what is in the folders of the collections, as the scanner does.
 func (r *rig) scan() {
 	r.t.Helper()
+	r.record()
+	r.bus.Publish(events.ScanDone{})
+}
+
+// record is scan without its event: the scanner reads the content of new files after it.
+func (r *rig) record() {
+	r.t.Helper()
 	ctx := r.t.Context()
 	number, err := r.catalog.StartScan(ctx, time.Now())
 	must(r.t, err)
@@ -272,7 +283,6 @@ func (r *rig) scan() {
 		must(r.t, err)
 		must(r.t, r.catalog.FinishScan(ctx, number, time.Now(), []int64{sources[0].ID}))
 	}
-	r.bus.Publish(events.ScanDone{})
 }
 
 func (r *rig) file(collection int64, path string) catalog.Known {
@@ -613,6 +623,27 @@ func TestAJobComesFirst(t *testing.T) {
 		if n < 4 || n > 12 {
 			t.Errorf("%d events for an hour with hardly any progress", n)
 		}
+	})
+}
+
+// The scanner reads the last new file while somebody makes the list of what is missing, and no
+// event follows.
+func TestAFileThatIsReadMeanwhile(t *testing.T) {
+	bubble(t, func(r *rig) {
+		r.write("photos/a.jpg=1")
+		r.scan()
+		r.noisy = true
+		r.onBusy = func() {
+			if r.Status().Files != 1 || !locked(r, func() bool { return r.noisy }) {
+				return // there is no list yet, or this has happened
+			}
+			r.write("photos/b.jpg=2")
+			r.record()
+			r.set(func() { r.noisy = false })
+		}
+		r.run()
+		later()
+		r.wantMade("after the scan", "a.jpg 256 details", "b.jpg 256 details")
 	})
 }
 

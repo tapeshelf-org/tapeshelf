@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
@@ -153,11 +154,12 @@ func TestWatch(t *testing.T) {
 		}()
 		synctest.Wait()
 		sub := bus.Subscribe()
-		defer sub.Close()
+		defer func() { sub.Close() }()
 		want := func(when string, to int64, e events.Event, updates int) {
 			t.Helper()
 			state.Store(to)
 			bus.Publish(e)
+			time.Sleep(time.Second) // it gathers what comes in the same moment
 			synctest.Wait()
 			got := 0
 			for range len(sub.C) {
@@ -181,6 +183,20 @@ func TestWatch(t *testing.T) {
 		if looked.Load() != before {
 			t.Error("it looks at every progress")
 		}
+		for range 10 {
+			bus.Publish(events.JobUpdated{Job: 1})
+		}
+		want("many events at once", 5, events.QueueChanged{}, 1)
+		if n := looked.Load() - before; n != 2 { // also after its own event
+			t.Errorf("it looked %d times after one change", n)
+		}
+		// It is too slow for so many, and must not forget that something has changed.
+		for range 2000 {
+			bus.Publish(events.JobProgress{Job: 1})
+		}
+		sub.Close() // and so was this one
+		sub = bus.Subscribe()
+		want("after lost events", 6, events.QueueChanged{}, 1)
 		stop()
 		<-ended
 	})

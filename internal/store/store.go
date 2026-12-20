@@ -5,6 +5,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -12,8 +13,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-
-	_ "modernc.org/sqlite" // the "sqlite" driver
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 )
@@ -70,7 +69,6 @@ func open(ctx context.Context, dir string, migrations fs.FS) (*Store, error) {
 	}
 	s := &Store{path: path}
 	if s.writer, err = openWriter(ctx, path, migrations, url.Values{
-		"_txlock": {"immediate"},
 		// 64 MB instead of 2 MB. Hashes go to random places of their index, and
 		// without this, writing becomes slower as soon as the index is larger than
 		// the cache. SQLite takes the memory only when it needs it.
@@ -116,7 +114,7 @@ func openPool(path string, size int, extra url.Values) (*sql.DB, error) {
 		settings[key] = values
 	}
 	dsn := url.URL{Scheme: "file", Path: path, RawQuery: settings.Encode()}
-	db, err := sql.Open("sqlite", dsn.String())
+	db, err := openDB(dsn.String())
 	if err != nil {
 		return nil, err
 	}
@@ -136,13 +134,13 @@ func (s *Store) Close() error {
 // write fail on it. It sees only committed data, so inside WriteTx use the
 // queries given to the function instead.
 func (s *Store) Read() *gen.Queries {
-	return gen.New(s.readers)
+	return gen.New(runner{s.readers, true})
 }
 
 // ReadTx runs fn with queries that all see the same state of the database. Keep
 // it short: the log cannot be reused while a read transaction is open.
 func (s *Store) ReadTx(ctx context.Context, fn func(*gen.Queries) error) error {
-	return inTx(ctx, s.readers, func(tx *sql.Tx) error { return fn(gen.New(prepare(tx, false))) })
+	return inTx(ctx, s.readers, "BEGIN", func(c *sql.Conn) error { return fn(gen.New(runner{c, true})) })
 }
 
 // WriteTx runs fn in the write transaction and commits if fn returns nil.
@@ -152,35 +150,51 @@ func (s *Store) ReadTx(ctx context.Context, fn func(*gen.Queries) error) error {
 // call WriteTx, which would wait for itself, and must not do slow work such as
 // reading files.
 func (s *Store) WriteTx(ctx context.Context, fn func(*gen.Queries) error) error {
-	return inTx(ctx, s.writer, func(tx *sql.Tx) error {
-		q := gen.New(prepare(tx, true))
+	return inTx(ctx, s.writer, "BEGIN IMMEDIATE", func(c *sql.Conn) error {
+		r := runner{c, false}
+		q := gen.New(r)
 		if err := fn(q); err != nil {
 			return err
 		}
 		if err := addPhotos(ctx, q); err != nil {
 			return err
 		}
-		return addTotals(ctx, tx)
+		return addTotals(ctx, r)
 	})
 }
 
-func inTx(ctx context.Context, db *sql.DB, fn func(*sql.Tx) error) error {
-	tx, err := db.BeginTx(ctx, nil)
+// inTx runs fn in a transaction on one connection. It does not use sql.Tx, because that
+// starts a goroutine for every transaction and for every query in it.
+func inTx(ctx context.Context, db *sql.DB, begin string, fn func(*sql.Conn) error) (err error) {
+	c, err := db.Conn(ctx)
 	if err != nil {
 		return fmt.Errorf("begin transaction: %w", err)
 	}
-	// This does nothing after a commit.
-	defer tx.Rollback()
-	if err := fn(tx); err != nil {
+	defer c.Close()
+	// These are short, and must not be half done.
+	whole := context.WithoutCancel(ctx)
+	if _, err := c.ExecContext(whole, begin); err != nil {
+		return fmt.Errorf("begin transaction: %w", err)
+	}
+	committed := false
+	defer func() { // also after a panic
+		if committed {
+			return
+		}
+		if _, err := c.ExecContext(whole, "ROLLBACK"); err != nil {
+			// SQLite has done it already, or the connection is of no use any more.
+			c.Raw(func(any) error { return driver.ErrBadConn })
+		}
+	}()
+	if err := fn(c); err != nil {
 		return err
 	}
-	if err := tx.Commit(); err != nil {
-		// A cancelled transaction may already be rolled back, and then Commit says
-		// only that it is done.
-		if errors.Is(err, sql.ErrTxDone) && ctx.Err() != nil {
-			err = ctx.Err()
-		}
+	if err = ctx.Err(); err == nil {
+		_, err = c.ExecContext(whole, "COMMIT")
+	}
+	if err != nil {
 		return fmt.Errorf("commit transaction: %w", err)
 	}
+	committed = true
 	return nil
 }

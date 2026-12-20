@@ -210,6 +210,28 @@ func (a *App) ResetPlan(ctx context.Context) (FirstPlan, error) {
 // FirstDay returns what Overview needs from the end of the setup until the first tape is
 // complete, or nil before and afterwards.
 func (a *App) FirstDay(ctx context.Context) (*FirstDay, error) {
+	d, err := a.firstDay(ctx)
+	if d == nil || err != nil {
+		return nil, err
+	}
+	// The jobs that have not ended are few, so one page has them all.
+	page, err := a.jobs.List(ctx, unfinished, paging.Request{Limit: paging.MaxLimit})
+	if err != nil {
+		return nil, err
+	}
+	for _, j := range page.Items {
+		for _, r := range d.Plan.Order {
+			if r.Collection == j.Collection {
+				d.Left -= passed(j, d.Plan.Generation)
+			}
+		}
+	}
+	d.Left = max(d.Left, 0)
+	return d, nil
+}
+
+// firstDay is FirstDay with the time for the whole plan in Left. The Checklist needs no more.
+func (a *App) firstDay(ctx context.Context) (*FirstDay, error) {
 	if done, err := a.setup.Done(ctx); err != nil || !done {
 		return nil, err
 	}
@@ -231,23 +253,8 @@ func (a *App) FirstDay(ctx context.Context) (*FirstDay, error) {
 		return nil, err
 	}
 	d := &FirstDay{Plan: p, Left: p.Time(), Hidden: state.ChecklistHidden, Tested: state.Tested}
-	if d.LabelsPrinted, err = a.library.HaveLabels(ctx, p.Labelled()-p.Begun); err != nil {
-		return nil, err
-	}
-	// The jobs that have not ended are few, so one page has them all.
-	page, err := a.jobs.List(ctx, unfinished, paging.Request{Limit: paging.MaxLimit})
-	if err != nil {
-		return nil, err
-	}
-	for _, j := range page.Items {
-		for _, r := range p.Order {
-			if r.Collection == j.Collection {
-				d.Left -= passed(j, p.Generation)
-			}
-		}
-	}
-	d.Left = max(d.Left, 0)
-	return d, nil
+	d.LabelsPrinted, err = a.library.HaveLabels(ctx, p.Labelled()-p.Begun)
+	return d, err
 }
 
 // unfinished are the states of the jobs that have not ended.

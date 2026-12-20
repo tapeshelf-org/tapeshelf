@@ -96,7 +96,7 @@ func (a *App) SetupState(ctx context.Context) (SetupState, error) {
 		return SetupState{Step: step}, err
 	}
 	s := SetupState{Done: true}
-	day, err := a.FirstDay(ctx)
+	day, err := a.firstDay(ctx)
 	if day != nil {
 		s.Checklist = &Checklist{Hidden: day.Hidden, Items: day.Checklist()}
 	}

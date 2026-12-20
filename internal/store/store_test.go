@@ -12,7 +12,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"testing"
 	"time"
 
@@ -179,15 +178,8 @@ func TestParallelWritersQueue(t *testing.T) {
 func TestWriteTxRollsBack(t *testing.T) {
 	failure := errors.New("failure")
 	for name, end := range map[string]func(s *Store, cancel func()) error{
-		"on an error": func(*Store, func()) error { return failure },
-		"on a cancel": func(s *Store, cancel func()) error {
-			cancel()
-			// Wait for the rollback, which runs in the background.
-			for s.writer.Stats().InUse > 0 {
-				runtime.Gosched()
-			}
-			return nil
-		},
+		"on an error":   func(*Store, func()) error { return failure },
+		"on a cancel":   func(_ *Store, cancel func()) error { cancel(); return nil },
 		"after a panic": func(*Store, func()) error { panic(failure) },
 	} {
 		t.Run(name, func(t *testing.T) {

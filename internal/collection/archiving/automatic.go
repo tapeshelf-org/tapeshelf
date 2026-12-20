@@ -53,23 +53,19 @@ func (a *Automatic) Run(ctx context.Context) {
 		case <-retry:
 			look = true
 		case m, open := <-sub.C:
-			for more := true; more; { // a change often has several events
-				if !open { // it was too slow
-					sub = a.Bus.Subscribe()
-					look, scanned = true, true
-					break
-				}
-				switch m.Event.(type) {
-				case events.ScanDone:
-					look, scanned = true, true
-				case events.CollectionUpdated, events.JobUpdated, events.QueueChanged, events.TapeUpdated, events.BlankTapesChanged, events.DriveUpdated, events.SetupUpdated:
-					look = true
-				}
-				select {
-				case m, open = <-sub.C:
-				default:
-					more = false
-				}
+			if open {
+				open = sub.Rest(m, func(e events.Event) {
+					switch e.(type) {
+					case events.ScanDone:
+						look, scanned = true, true
+					case events.CollectionUpdated, events.JobUpdated, events.QueueChanged, events.TapeUpdated, events.BlankTapesChanged, events.DriveUpdated, events.SetupUpdated:
+						look = true
+					}
+				})
+			}
+			if !open { // it was too slow
+				sub = a.Bus.Subscribe()
+				look, scanned = true, true
 			}
 			// An error before an event that does not matter must not be forgotten.
 			look = look || retry != nil

@@ -25,6 +25,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
 )
 
@@ -812,6 +813,75 @@ func TestScheduledJobs(t *testing.T) {
 		time.Sleep(11 * time.Minute)
 		r.wantState(later, job.Running) // before the queue
 		r.wantState(queued, job.Queued)
+	})
+}
+
+// asked counts how often the engine asks which drives there are, which it does each time when it
+// looks whether there is something to do.
+type asked struct {
+	*jobtest.Drives
+	times atomic.Int64
+}
+
+func (a *asked) List() []drives.Drive {
+	a.times.Add(1)
+	return a.Drives.List()
+}
+
+// While no job waits for anything, the engine looks once a minute. It still begins at once what
+// comes, and what was scheduled to the second.
+func TestTheEngineRests(t *testing.T) {
+	bubble(t, func(t *testing.T, _ *fake.Shelf, drive *fake.Drive) {
+		list := &asked{Drives: &jobtest.Drives{}}
+		list.Set(drive)
+		r := &rig{t: t, store: storetest.New(t), bus: events.New(), drives: list.Drives, log: &logBuffer{}}
+		var ready atomic.Bool
+		r.startWith(map[string]job.Kind{"test": &jobtest.Kind{}, "waits": &jobtest.Kind{
+			OnStep: func(context.Context, *job.Run) (job.Outcome, error) {
+				if !ready.Load() {
+					return job.WaitFor(job.Wait{Reason: job.ReasonBlankTape, Generation: 5}), nil
+				}
+				return job.End(), nil
+			},
+			OnLook: func(job.Record, tape.Status) (job.Sight, error) {
+				if !ready.Load() {
+					return job.NotYet, nil
+				}
+				return job.Right, nil
+			},
+		}}, list)
+		hour := func(when string, most int64) {
+			t.Helper()
+			before := list.times.Load()
+			time.Sleep(time.Hour)
+			if n := list.times.Load() - before; n == 0 || n > most {
+				t.Errorf("%s: the engine looked %d times in an hour, want at most %d", when, n, most)
+			}
+		}
+		hour("without jobs", 60*2+5)
+		for range 3 { // at any moment of its rest
+			time.Sleep(17 * time.Second)
+			r.wantState(r.queue("test"), job.Done)
+		}
+		at := time.Now().Add(5*time.Hour + 13*time.Second).Truncate(time.Second)
+		scheduled, err := r.Queue(t.Context(), job.Spec{Kind: "test", ScheduledAt: &at})
+		if err != nil {
+			t.Fatal(err)
+		}
+		hour("with a scheduled job", 60*2+5)
+		time.Sleep(time.Until(at) - 20*time.Millisecond)
+		r.wantState(scheduled.ID, job.Scheduled)
+		time.Sleep(time.Until(at))
+		r.wantState(scheduled.ID, job.Done)
+
+		// Nothing tells the engine that this one can go on.
+		id := r.queue("waits")
+		time.Sleep(time.Hour)
+		r.wantState(id, job.Waiting)
+		ready.Store(true)
+		time.Sleep(5 * time.Second)
+		r.wantState(id, job.Done)
+		hour("after the jobs", 60*2+5)
 	})
 }
 

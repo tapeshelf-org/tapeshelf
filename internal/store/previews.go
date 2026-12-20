@@ -66,7 +66,7 @@ func openPreviews(ctx context.Context, path string) (_ *Previews, err error) {
 	}
 	p := &Previews{dir: filepath.Dir(path)}
 	// A power cut may take the last previews, because they are made again.
-	if p.writer, err = openWriter(ctx, path, migrations, url.Values{"_txlock": {"immediate"}, "_synchronous": {"NORMAL"}}); err != nil {
+	if p.writer, err = openWriter(ctx, path, migrations, url.Values{"_synchronous": {"NORMAL"}}); err != nil {
 		return nil, err
 	}
 	if p.readers, err = openPool(path, 4, url.Values{"_query_only": {"1"}}); err != nil {
@@ -110,12 +110,12 @@ func (p *Previews) Room() (int64, error) {
 }
 
 // Read returns the queries for reading.
-func (p *Previews) Read() *previews.Queries { return previews.New(p.readers) }
+func (p *Previews) Read() *previews.Queries { return previews.New(runner{p.readers, true}) }
 
 // WriteTx runs fn in the write transaction and commits if fn returns nil. The rules of
 // Store.WriteTx hold here too.
 func (p *Previews) WriteTx(ctx context.Context, fn func(*previews.Queries) error) error {
-	return inTx(ctx, p.writer, func(tx *sql.Tx) error { return fn(previews.New(prepare(tx, true))) })
+	return inTx(ctx, p.writer, "BEGIN IMMEDIATE", func(c *sql.Conn) error { return fn(previews.New(runner{c, false})) })
 }
 
 // Clean deletes pictures that were dropped, and gives their room back to the disk. Each call

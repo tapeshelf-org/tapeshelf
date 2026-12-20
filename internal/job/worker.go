@@ -22,6 +22,7 @@ type worker struct {
 	*Engine
 	serial string
 	wake   chan struct{}
+	rest   time.Duration // until it looks again, as look has found
 	// waiting is the job that began to wait here last. It rests until
 	// waitingUntil: if its step cannot use what Look reports, it would otherwise
 	// run without a break, because using the drive is an event that wakes the
@@ -37,8 +38,9 @@ func (w *worker) work(ctx context.Context) {
 	for ctx.Err() == nil {
 		// A job that has left the drive makes room for the next one. Otherwise there
 		// is nothing to do, or a job waits.
+		w.rest = pollInterval
 		if !w.turn(ctx) {
-			pause(ctx, pollInterval, w.wake)
+			pause(ctx, w.rest, w.wake)
 		}
 	}
 }
@@ -117,6 +119,7 @@ func (w *worker) look(ctx context.Context, drive drives.Drive) (int64, map[int64
 	if err != nil {
 		return 0, nil, err
 	}
+	w.rest = restFor(jobs)
 	target := driveFor{drive.Serial, drive.Role}
 	// A drive that is switched off is no trouble if no job could use it.
 	if take, _ := next(jobs, target, func(*gen.Job) Sight { return Right }); take == nil {

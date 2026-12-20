@@ -410,6 +410,7 @@ for m := range sub.C { … } // m.ID, m.Event
 
 - `C` is closed when a subscriber falls 256 events behind; `sub.Dropped()` then returns true. End the stream, so that the client connects again.
 - `SubscribeAfter` continues after the given id, or reports that it cannot: the id is too old or from before a restart. The client must then load its state again. `LastID` is the id to continue after, for state that is loaded next. "The event stream" says how the pages use both.
+- One change often has several events. Who looks at a large state after each of them uses `sub.Rest`, which waits a moment and takes all of them together.
 - Events can be lost, also in a restart. What must not be missed, such as a notification or the next step of a job, is decided from the database; an event may only be the reason to look.
 
 ## Jobs
@@ -499,7 +500,7 @@ Rules:
 
 ### Test a kind
 
-Run the engine on the fake clock with `storetest.New(t)`, a fake drive in a `jobtest.Drives`, and `events.New()`. `jobtest.Drives` answers at once; `internal/job/registry_test.go` shows how to use the real registry instead. Wait with `jobtest.Settle()` and not with `synctest.Wait()`, which can return while SQLite sleeps for a moment between two tries. `storetest.AfterCrash(t, st)` returns the database as the next process would find it; start a second engine on it. `drive.OnPowerOff` is the place to call it for a power cut in the middle of a sync.
+Run the engine on the fake clock with `storetest.New(t)`, a fake drive in a `jobtest.Drives`, and `events.New()`. `jobtest.Drives` answers at once; `internal/job/registry_test.go` shows how to use the real registry instead. Wait with `jobtest.Settle()` and not with `synctest.Wait()`, which can return while SQLite sleeps for a moment between two tries, or while somebody gathers events with `sub.Rest`. `storetest.AfterCrash(t, st)` returns the database as the next process would find it; start a second engine on it. `drive.OnPowerOff` is the place to call it for a power cut in the middle of a sync.
 
 SQLite is slower under the race detector, even without it in the engine: a query takes about 0.2 milliseconds, and opening a store about 15. So do not ask for the state of a job every second, but wait for `events.JobUpdated`, and give a simulated drive a `Speed` of 10 or more if the test does not measure time. Otherwise the engine also looks at its queue hundreds of times. `follow` and `with` in `internal/tape/selftest/rig_test.go` show both.
 
@@ -599,7 +600,8 @@ The catalog is the SQLite file `catalog.db` in the data directory. `store.Open` 
 | `s.ReadTx(ctx, func(q *gen.Queries) error { … })` | several queries that must see the same state |
 | `s.WriteTx(ctx, func(q *gen.Queries) error { … })` | every write; commits when the function returns nil |
 
-- Inside a transaction, a query that runs more than once is prepared, so a loop of single-row queries is fast.
+- A connection keeps its queries compiled (`statements.go`), so a loop of single-row queries is fast, above all in one transaction. Give values as parameters; a text that differs each time is compiled each time.
+- When the context ends, no further query begins and no further row comes. A query that is slow before its first row also stops in the middle, except the first time that it is slow, and except in `WriteTx`.
 - Only one write transaction runs at a time, and readers never wait for it. Do not read files, wait or call `WriteTx` inside `WriteTx`.
 - A commit survives a power cut, because it is synced to disk, and that sync takes time. Write many rows in one transaction, for example a few thousand in a scan, but not so many that other writers wait long.
 - In tests, `storetest.New(t)` returns an empty database with all migrations in a few milliseconds.

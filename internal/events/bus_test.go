@@ -1,9 +1,11 @@
 package events
 
 import (
+	"slices"
 	"sync"
 	"testing"
 	"testing/synctest"
+	"time"
 )
 
 // publish publishes JobUpdated for the jobs from first to last.
@@ -274,4 +276,37 @@ func TestCloseWhilePublishing(t *testing.T) {
 	if len(b.subscribers) != 0 {
 		t.Errorf("%d subscriptions are left", len(b.subscribers))
 	}
+}
+
+func TestRest(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := New()
+		s := b.Subscribe()
+		defer s.Close()
+		var seen []int64
+		rest := func() bool {
+			seen = nil
+			return s.Rest(<-s.C, func(e Event) { seen = append(seen, e.(JobUpdated).Job) })
+		}
+		publish(b, 1, 2)
+		go func() {
+			time.Sleep(moment / 2)
+			publish(b, 3, 3)
+			time.Sleep(moment)
+			publish(b, 4, 4)
+		}()
+		if open := rest(); !open || !slices.Equal(seen, []int64{1, 2, 3}) {
+			t.Errorf("open %v, with %v", open, seen)
+		}
+		if open := rest(); !open || !slices.Equal(seen, []int64{4}) {
+			t.Errorf("open %v, with %v", open, seen)
+		}
+		wantNothing(t, s)
+
+		// It says that something is missing, after everything before that.
+		publish(b, 1, bufferSize+5)
+		if open := rest(); open || len(seen) != bufferSize || !s.Dropped() {
+			t.Errorf("open %v, with %d events, dropped %v", open, len(seen), s.Dropped())
+		}
+	})
 }

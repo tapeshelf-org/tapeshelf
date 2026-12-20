@@ -3,6 +3,7 @@ package job
 import (
 	"cmp"
 	"slices"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
@@ -128,6 +129,15 @@ func next(jobs []*gen.Job, drive driveFor, look func(*gen.Job) Sight) (take, giv
 		}
 	}
 	return nil, nil
+}
+
+// restFor returns how long everybody can rest who has found nothing to do. While a job is in
+// the queue or waits, something may happen outside that no event tells.
+func restFor(jobs []*gen.Job) time.Duration {
+	if slices.ContainsFunc(jobs, func(j *gen.Job) bool { return State(j.State) == Queued || State(j.State) == Waiting }) {
+		return pollInterval
+	}
+	return idleInterval
 }
 
 // mayRun reports whether the drive may get the job.

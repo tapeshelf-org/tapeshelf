@@ -18,9 +18,13 @@ import (
 )
 
 const (
-	// pollInterval is how often a worker looks at its drive while a job waits, and
-	// how late a scheduled job can be. Events only make it look sooner.
+	// pollInterval is how often a worker looks at its drive while a job waits. Events
+	// only make it look sooner.
 	pollInterval = 5 * time.Second
+	// idleInterval is how often a worker and the clock look while no job waits for
+	// anything that a drive or they could bring. Whatever gives them a job calls Wake, so this
+	// is only for what nobody thought of, such as a computer whose time was set.
+	idleInterval = time.Minute
 	// storeProgressEvery is how old the progress in the database can be. It is for
 	// display only, so a crash may lose it.
 	storeProgressEvery = 30 * time.Second
@@ -203,10 +207,11 @@ func pause(ctx context.Context, d time.Duration, wake <-chan struct{}) bool {
 func (e *Engine) watchClock(ctx context.Context) {
 	for {
 		e.startWorkers(ctx)
-		if err := e.checkTimes(ctx); err != nil && ctx.Err() == nil {
+		rest, err := e.checkTimes(ctx)
+		if err != nil && ctx.Err() == nil {
 			e.log.ErrorContext(ctx, "cannot check the scheduled jobs", "err", err)
 		}
-		if !pause(ctx, pollInterval, e.wakeClock) {
+		if !pause(ctx, rest, e.wakeClock) {
 			return
 		}
 	}
@@ -226,29 +231,33 @@ func (e *Engine) startWorkers(ctx context.Context) {
 	}
 }
 
-// checkTimes writes only when there is something to do.
-func (e *Engine) checkTimes(ctx context.Context) error {
-	isDue := func(j *gen.Job, now time.Time) bool {
+// checkTimes writes only when there is something to do. It returns how long nothing is due.
+func (e *Engine) checkTimes(ctx context.Context) (rest time.Duration, err error) {
+	due := func(j *gen.Job) (at time.Time, ok bool) {
 		if State(j.State) == Scheduled {
-			return *j.ScheduledAt <= now.Unix()
+			return time.Unix(*j.ScheduledAt, 0), true
 		}
-		w := waitOf(j)
-		return w != nil && w.SnoozedUntil != nil && !w.SnoozedUntil.After(now)
+		if w := waitOf(j); w != nil && w.SnoozedUntil != nil {
+			return *w.SnoozedUntil, true
+		}
+		return time.Time{}, false
 	}
 	jobs, err := unfinishedJobs(ctx, e.store.Read())
 	if err != nil {
-		return err
+		return pollInterval, err
 	}
-	due := false
+	rest = restFor(jobs) // for a drive that is new
 	for _, j := range jobs {
-		due = due || isDue(j, time.Now())
+		if at, ok := due(j); ok {
+			rest = min(rest, time.Until(at))
+		}
 	}
-	if !due {
-		return nil
+	if rest > 0 {
+		return rest, nil
 	}
 	err = e.change(ctx, func(c *change) error {
 		for _, j := range c.jobs { // the scheduled ones in the order of their time
-			if !isDue(j, c.now) {
+			if at, ok := due(j); !ok || at.After(c.now) {
 				continue
 			}
 			if State(j.State) == Scheduled {
@@ -267,10 +276,11 @@ func (e *Engine) checkTimes(ctx context.Context) error {
 		}
 		return nil
 	})
-	if err == nil {
-		e.Wake()
+	if err != nil {
+		return pollInterval, err
 	}
-	return err
+	e.Wake()
+	return 0, nil
 }
 
 // watchDrives wakes the workers when something was inserted, so that the user
