@@ -12,7 +12,11 @@ const (
 	StepFirstTape Step = "first_tape"
 )
 
-// Steps has all of them.
+// StepRecovery takes the place of all of them while the catalog comes back from the tapes; see
+// the package recovery.
+const StepRecovery Step = "recovery"
+
+// Steps has the steps of the setup itself.
 var Steps = []Step{StepDrive, StepStorage, StepData, StepPlan, StepFirstTape}
 
 // Facts are what the user has done so far. What happens by itself is not among them, such as

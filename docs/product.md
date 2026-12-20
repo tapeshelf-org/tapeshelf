@@ -511,7 +511,7 @@ What each kind does to its job, and what the user can answer:
 
 - The catalog lives in `/data` (SQLite) and knows every file ever archived, every version, where it is on tape and whether it is still on the NAS. Around 300 bytes per file; the sample install has 509,871 files and a 180 MB catalog.
 - Per file: path, item, size and mtime, sha256, tape location, versions, seen on the NAS, last check; optional owner and permissions, MIME type from contents, extended attributes (see "Owner, type and extended attributes"); photo and video details (date taken, camera, length, GPS optional) only in Photos collections.
-- The catalog is backed up nightly to the NAS (keep last 30) and copied to every tape. See "Backups of the catalog". If `/data` is lost, the newest catalog is rebuilt from any tape plus the tapes written after it (Recovery screen).
+- The catalog is backed up nightly to the NAS (keep last 30) and copied to every tape. See "Backups of the catalog". If `/data` is lost, the newest catalog is rebuilt from any tape plus the tapes written after it; see "Recovering the catalog".
 - Change detection by size and mtime, then sha256. Moved or renamed files with the same content are recorded in the catalog only, not written again.
 
 ### Owner, type and extended attributes
@@ -598,6 +598,24 @@ The pages "By collection" and "By tape" show the catalog, and "Find and restore"
 - **The folder** must exist and be writable. tapeshelf does not create it, and does not use a folder that has suddenly lost all its backups, because the share is then probably not mounted. "Back up now" uses it anyway, for somebody who has deleted them.
 - Settings shows when the last backup was, why the last try failed, and whether the folder is on the disk with the catalog, where it would be lost together with it. It can be on the same disk without tapeshelf noticing, for example in another subvolume.
 - **Room:** a backup of 300,000 files takes 43 MB. From that, we estimate about 720 MB for five million files; nobody has measured it yet. While it is made, `/data` needs as much free room as the catalog takes, and 200 MB more.
+
+### Recovering the catalog
+
+Without a backup, the catalog comes back from the tapes. Each has a list of its own files, and a copy of the whole catalog from when it was written.
+
+- **When it begins:** tapeshelf has started with an empty `/data`, nobody has begun with the setup, and a tape that looks like one of tapeshelf is in the drive. The name of the volume or the barcode says so. Every other page then leads to the page Recovery. Whoever does not want that writes FRESH there, or ejects the tape, and the normal setup is back.
+- **Tapes are only read**, always. A tape that needs a repair, because the power failed while it was in the drive, is ejected and asked for with its write-protect tab closed.
+- **Any order.** The user can begin with any tape. The newest copy of the catalog counts, whenever its tape is read. The times that the tapes say about themselves decide, not the order of inserting.
+- **Which tapes are asked for:** those to which something can have been written after that copy. That is every tape of an open volume that was not read. Nobody can know of tapes that were begun after the newest copy, so the page says: if you have a tape that is not in the list, read it too.
+- **Without a tape:** "Skip" goes on without one that is asked for. The catalog then says that it may lack files on this tape, and nothing more is written to the tape. A tape that cannot be read counts the same.
+- **A tape whose copy cannot be used**, because it is damaged or missing, adds its files from its own list. If the list is damaged too, what can be read of it counts, and the job ends with a warning. If a newer version of tapeshelf has written the tape, the page asks to update tapeshelf.
+- **Other tapes** change nothing: one of another program, of another library or a blank one. The page says which it is. A tape that has no usable copy does not say to which library it belongs. Before the end of the setup it is taken as one of the same, unless it has the number or the volume of another tape.
+- **When no tape is asked for any more**, tapeshelf stops everything for a moment, puts the recovered catalog in place in one step, and starts again by itself. After a power cut at any moment, either the recovery goes on or the recovered catalog is there. A tape that is even newer can still be read; then that happens once more.
+- **Jobs** that were not done when the copy was made are cancelled. What they were about waits for a tape again.
+- **What does not come back:** API tokens, so create new ones; the addresses for notifications and the command before a snapshot, because other people keep tapes; the previews, which can be loaded from their tapes; and what happened after the newest tape, such as a new place or a changed setting. The times of the newest tape itself can be some seconds earlier than before. The role of the drives is the one in the new installation.
+- **After the setup**, the catalog belongs to the user, and there is no FRESH any more. A tape that was left out, or one that the catalog does not know, can still be read. It only adds its own files. That also helps after a backup was restored that is older than the newest tape.
+- **FRESH** gives an empty catalog, also after tapes were read. The tapes stay as they are. The numbers of new tapes begin again, so a new tape can get the number of an old one.
+- **Room:** `/data` needs about three times the size of the catalog, and 200 MB more.
 
 ## Photos and previews
 
@@ -913,7 +931,7 @@ Both buttons end setup and open Overview in its first-day state: a "Setup is don
 **Until the setup has ended**
 
 - Every other page leads to the step with which the setup goes on. That step follows from what the user has done: it is not where somebody was last. Each step can be opened at any time, and two tabs can be at different ones.
-- What the steps lead to works already: the folders and their collections, the test of the drive with the page Jobs, the problems, the places, the labels, the settings and the recovery. A drive test is the only job that can write to a tape, and it asks for ERASE if there is data on it.
+- What the steps lead to works already: the folders and their collections, the test of the drive with the page Jobs, the problems, the places, the labels, the settings and the recovery. A drive test is the only job that can write to a tape, and it asks for ERASE if there is data on it. While the catalog comes back from tapes, every other page leads to the page Recovery; see "Recovering the catalog".
 - "Skip" always ends the setup: without a drive, without a blank tape, without a collection, and with everything kept for later.
 - "Start writing tape 1" ends the setup only together with the job. If the blank tape is gone, or if the plan begins with another collection than the one on the page, nothing ends and no job is added, and the page says why. Pressed twice, also in two tabs, it makes one job.
 - Tape 1 is for the first collection in the plan that gets a tape. If each has less than its threshold, the first one that has anything is taken all the same. If it cannot be written, because an item or a whole snapshot is too large for a tape, the page says so and leads to the plan. A collection whose folders no scan has seen yet is named there too, with "Scan now".

@@ -8,6 +8,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/recovery"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/cleaning"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/selftest"
 )
@@ -53,6 +54,7 @@ func (a *App) queueJob(ctx context.Context, spec job.Spec) (*job.Job, error) {
 // queue. POST /jobs creates every kind, so it would be a way around that scope.
 var kindScopes = map[string]access.Scope{
 	selftest.Name: access.Admin, // POST /drives/{id}/test
+	recovery.Name: access.Admin, // POST /recovery/read-tape
 }
 
 func scopeOf(kind string) access.Scope { return cmp.Or(kindScopes[kind], access.Queue) }

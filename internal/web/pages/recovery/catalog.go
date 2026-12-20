@@ -14,6 +14,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
@@ -24,12 +25,20 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
 
-// CatalogApp is what the page "Rebuild your catalog from tapes" needs. fixture.App has it,
-// and app.App will have it. Its buttons are actions that the application cannot do yet.
+// CatalogApp is what the page "Rebuild your catalog from tapes" needs.
 type CatalogApp interface {
 	CatalogRecovery(ctx context.Context) (app.CatalogRecovery, error)
 	Places(ctx context.Context) ([]library.Place, error)
+	StartCatalogRebuild(ctx context.Context) (*job.Job, error)
+	SkipRecoveryTape(ctx context.Context, number string) (app.CatalogRecovery, error)
+	StartFresh(ctx context.Context, confirm string) (app.CatalogRecovery, error)
 }
+
+// The names of the fields in the forms.
+const (
+	fieldTape    = "tape"
+	fieldConfirm = "confirm"
+)
 
 const (
 	stepsID  = "recovery-steps"
@@ -87,6 +96,27 @@ func (h *CatalogHandler) Page(w http.ResponseWriter, r *http.Request) {
 	}
 	vm.Shell = live.Recovery(copy.Recovery)
 	h.render.OK(w, r, Catalog(vm))
+}
+
+// ReadTape reads the tape in the drive.
+func (h *CatalogHandler) ReadTape(w http.ResponseWriter, r *http.Request) {
+	_, err := h.app.StartCatalogRebuild(r.Context())
+	h.live.Answer(w, r, stepsID, err)
+}
+
+// SkipTape goes on without a tape.
+func (h *CatalogHandler) SkipTape(w http.ResponseWriter, r *http.Request) {
+	_, err := h.app.SkipRecoveryTape(r.Context(), r.FormValue(fieldTape))
+	h.live.Answer(w, r, stepsID, err)
+}
+
+// StartFresh gives up and leads to the setup.
+func (h *CatalogHandler) StartFresh(w http.ResponseWriter, r *http.Request) {
+	if _, err := h.app.StartFresh(r.Context(), r.FormValue(fieldConfirm)); err != nil {
+		h.live.Answer(w, r, finishID, err)
+		return
+	}
+	w.Header().Set("HX-Redirect", routes.Setup())
 }
 
 // CatalogVM has the fragments, or none of them if there is a catalog.
@@ -224,6 +254,9 @@ func newSteps(p progress, now time.Time) StepsVM {
 		if i != done {
 			s.Actions = nil
 		}
+		if i == done && p.Problem != "" {
+			s.Texts = append(s.Texts, p.Problem)
+		}
 	}
 	return vm
 }
@@ -237,6 +270,18 @@ func (p progress) readable() bool {
 	return p.Found != nil && (p.Found.Kind == app.FoundUnread || p.Found.Kind == app.FoundDamaged)
 }
 
+// work says what the job does that reads a tape, or for what it waits.
+func (p progress) work(s *StepVM) {
+	text := copy.RecoveryReading
+	if p.Job.State == job.Waiting || p.Job.State == job.Stopped {
+		for _, one := range p.Job.Steps {
+			text = cmp.Or(one.Detail, text)
+		}
+		s.Links = []ui.Link{{Label: copy.Jobs, Href: routes.Jobs()}}
+	}
+	s.Texts = append(s.Texts, text)
+}
+
 func newReadStep(p progress, now time.Time) StepVM {
 	s := StepVM{}
 	switch {
@@ -245,7 +290,7 @@ func newReadStep(p progress, now time.Time) StepVM {
 			format.CountOf(p.Read.Tapes, "tape", "tapes"), files(p.Read.Files), format.CountOf(p.Read.Collections, "collection", "collections"),
 		), format.Duration(p.Read.Took))}
 	case p.Job != nil:
-		s.Texts = []string{copy.RecoveryReading}
+		p.work(&s)
 	case p.readable():
 		s.Texts, s.Actions = []string{copy.RecoveryReadReady}, []ui.Action{read(copy.RecoveryReadButton, "")}
 	default:
@@ -279,7 +324,7 @@ func newNewerStep(p progress, now time.Time) StepVM {
 		s.Texts = append(s.Texts, copy.RecoveryWentOn(numbers(missing), format.Date(p.Read.At, now), len(missing) > 1))
 	}
 	if p.Job != nil {
-		s.Texts = append(s.Texts, copy.RecoveryReading)
+		p.work(&s)
 		return s
 	}
 	insert := read(copy.RecoveryInsertedTape(first.ID), first.ID)
@@ -290,7 +335,7 @@ func newNewerStep(p progress, now time.Time) StepVM {
 	}
 	s.Actions = []ui.Action{
 		insert,
-		{Label: copy.RecoverySkip(first.ID), URL: routes.RecoverySkipTape(), Name: "tape", Value: first.ID, Target: "#" + stepsID, Size: ui.Size44},
+		{Label: copy.RecoverySkip(first.ID), URL: routes.RecoverySkipTape(), Name: fieldTape, Value: first.ID, Target: "#" + stepsID, Size: ui.Size44},
 	}
 	return s
 }
@@ -308,7 +353,7 @@ func newCheckStep(current bool) StepVM {
 
 func newTapes(p progress, now time.Time) TapesVM {
 	vm := TapesVM{ID: tapesID}
-	if p.Read == nil {
+	if len(p.Tapes) == 0 {
 		return vm
 	}
 	wanted := p.with(app.RecoveredWanted)

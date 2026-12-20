@@ -69,6 +69,8 @@ var inCopies = map[string]string{
 	"label_layouts":  "the sheets that the user has measured, and how far the one in the drawer is used",
 	"printed_labels": "without them, a recovered instance would want to print the labels of all tapes again",
 
+	"recovery_tapes": "they say what the catalog does not have, and the next recovery has to ask for them again",
+
 	"unreadable_files": "a recovered instance must not rely on what a check could not read",
 	"tape_readings":    "without them, it would ask for a damaged tape that was read already",
 

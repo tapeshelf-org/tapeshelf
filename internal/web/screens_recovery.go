@@ -3,12 +3,14 @@ package web
 import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/recovery"
 )
 
 // The real application can do everything on the pages about one tape, except to rebuild it.
-var _ recovery.App = (*app.App)(nil)
+var (
+	_ recovery.App        = (*app.App)(nil)
+	_ recovery.CatalogApp = (*app.App)(nil)
+)
 
 func recoveryScreens(s *site) {
 	if a, ok := appFor[recovery.App](s); ok {
@@ -25,10 +27,8 @@ func recoveryScreens(s *site) {
 	if a, ok := appFor[recovery.CatalogApp](s); ok {
 		h := recovery.NewCatalog(s.render, s.live, a, s.now)
 		s.mux.HandleFunc("GET /recovery", access.Read, h.Page)
-	} else {
-		s.mux.HandleFunc("GET /recovery", access.Read, s.soon.Recovery(copy.Recovery))
+		s.mux.HandleFunc("POST /recovery/read-tape", access.Admin, h.ReadTape)
+		s.mux.HandleFunc("POST /recovery/skip-tape", access.Admin, h.SkipTape)
+		s.mux.HandleFunc("POST /recovery/start-fresh", access.Admin, h.StartFresh)
 	}
-	s.mux.Later("POST /recovery/read-tape", access.Admin)
-	s.mux.Later("POST /recovery/skip-tape", access.Admin)
-	s.mux.Later("POST /recovery/start-fresh", access.Admin)
 }

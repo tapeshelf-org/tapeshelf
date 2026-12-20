@@ -27,12 +27,14 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/archiving"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label/printing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/checking"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/recovery"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
@@ -60,6 +62,7 @@ type workshop struct {
 	library  *library.Library
 	setup    *setup.Setup
 	exporter *summarytest.Exporter
+	data     string             // where the recovery keeps what it has read
 	staging  int64              // how much the staging folder has free
 	stop     context.CancelFunc // as a signal does
 }
@@ -157,6 +160,13 @@ func openWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, drive ...tape.Ge
 	if kinds[copying.Name] == nil {
 		engine.Register(copying.Name, copies)
 	}
+	w.setup, w.data = setup.New(w.store, w.bus), t.TempDir()
+	env, err := config.Load([]string{"TAPESHELF_DATA_DIR=" + w.data})
+	w.must(err)
+	recovered := recovery.New(recovery.Config{
+		Log: log, Bus: w.bus, Store: w.store, DataDir: w.data, Env: env, Free: storage.FreeSpace, Drives: w.registry.List, Again: func() {},
+	}, w.setup)
+	engine.Register(recovery.Name, &recovery.Kind{Recovery: recovered, Library: w.library})
 	registryEnded := make(chan struct{})
 	go func() { defer close(registryEnded); w.registry.Run(ctx) }()
 	w.must(engine.Start(ctx))
@@ -170,8 +180,8 @@ func openWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, drive ...tape.Ge
 	w.app.UseCopies(copies)
 	w.app.UseStorage(folders, nil)
 	w.app.UseLabels(printing.New(w.store, w.bus, w.library, current))
-	w.setup = setup.New(w.store, w.bus)
 	w.app.UseSetup(w.setup)
+	w.app.UseRecovery(recovered)
 	w.api = New(slog.New(slog.NewTextHandler(w.log, nil)), w.app, w.bus)
 	w.pass(6 * time.Second)
 	return w, func() {

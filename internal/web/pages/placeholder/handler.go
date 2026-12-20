@@ -28,8 +28,3 @@ func (h *Handler) Section(section layout.Section, title string) http.HandlerFunc
 func (h *Handler) Setup(step layout.SetupStep, title string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) { h.render.OK(w, r, SetupPage(step, title)) }
 }
-
-// Recovery answers with an empty page in the frame of recovery.
-func (h *Handler) Recovery(title string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) { h.render.OK(w, r, RecoveryPage(title)) }
-}

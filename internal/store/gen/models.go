@@ -435,6 +435,18 @@ type Problem struct {
 	Message    string
 }
 
+type RecoveryState struct {
+	ID     int64
+	State  string
+	MadeOf string
+}
+
+type RecoveryTape struct {
+	VolumeUuid string
+	State      string
+	Since      int64
+}
+
 type RestoreFile struct {
 	Job     int64
 	N       int64

@@ -220,6 +220,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/preview/loading` | the job kind `load_previews`, which brings previews back from a tape. Its package comment says what it reads, and what a damaged file costs |
 | `internal/setup` | what the setup and the first day have to remember: whether the setup has ended, the list of what is left to do, and whether a test message got through. `StepOf` says where it goes on, from what the user has done. `setuptest` ends it for tests |
 | `internal/slug` | makes the ids of collections and places from their names |
+| `internal/recovery` | brings the catalog back from the tapes after the data folder was lost, with the job kind `catalog_rebuild`. Its package comment has the steps and why they survive a power cut. See "Recover the catalog" |
 | `internal/scan` | compares the storage folder with the catalog, every night and on request, and reads new files in between. Its package comment says when a file counts as gone and what uses the disk. See "Scans" |
 | `internal/store` | the only package that touches SQL: opening the database, `migrations/`, `queries/` (sqlc input), generated code in `gen/`; `storetest/` gives tests a database, and SQLite memory without a lock that all of them share |
 | `internal/tape/ltfs` | the real tape drive: `Device` runs the LTFS programs, `Drive` and the mounted volume implement the contract of `internal/tape` with them and with `scsi`, `Discover` finds the drives in sysfs by their serial numbers. Its package comment says what can change a tape; `defaults.go` has every value that only a measurement can settle |
@@ -252,11 +253,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `tools/sqlc`, `tools/templ`, `tools/staticcheck` | separate modules without code that pin the versions of sqlc and templ for `make gen`, and of staticcheck for `make lint` |
 | `tools/htmx` | pins the npm packages of htmx and SortableJS, for the upgrade check and the comparison of the copies in `make lint`; nothing else uses npm |
 
-These are planned. Create a package when the task that needs it arrives, with this name and purpose. `docs/implementation-plan.md`, "Repository layout", has the full tree.
-
-| Path | Will contain |
-| --- | --- |
-| `internal/catalog` | also rebuild |
+`docs/implementation-plan.md`, "Repository layout", has the full tree, also with what is planned. Create a package when the task that needs it arrives, with that name and purpose.
 
 ### Import directions
 
@@ -1052,6 +1049,15 @@ After you add or change a query in `queries/catalog.sql`, `changes.sql`, `files.
 - For some minutes, a copy needs as much room in the data directory as the catalog. Writers do not wait for it, but the log grows meanwhile.
 - A rule that deletes a file in the backup folder needs a case in `TestDeletesOnlyItsOwn`.
 - Measured on an Apple M-series computer with 300,000 files, 85 MB: the copy takes 0.7 s and compressing it to 43 MB 0.3 s. While the copy was made, a write transaction took 0.3 ms in the middle and 19 ms at most, against 7 ms without a copy.
+
+### Recover the catalog
+
+`docs/product.md`, "Recovering the catalog", has the rules, and the package comment of `internal/recovery` the steps.
+
+- **The database is replaced while nothing uses it.** `server.Run` runs everything in rounds. `recovery.Settle` is at the beginning of each, before the settings, the drives and the jobs, and calls `store.Replace`. `recovery.Config.Again` asks for the next round. The listener stays open meanwhile. So a part of the application may keep what it has read from the database in memory: it is made anew.
+- **A new table** belongs into the recovered catalog unless `internal/store/copy.go` says otherwise. If rows of it belong to the instance and not to the library, such as the tokens, `settle.go` carries them over. `TestRecoverInAnyOrder` compares every table, and its `exceptions` need a reason.
+- **What a tape says is foreign input.** `ontape.Folder.Keep` keeps the list of files and `tape.json`, with limits and only what it could parse. Only `store.OpenCopy` opens such a database: it checks it, refuses one of a newer version, and adds missing migrations. `catalog.RecordDescribed` and `library.Tx.Describe` refuse what contradicts the catalog.
+- **Whoever adds a file to the description of a tape** decides whether the recovery needs it for a tape without a usable copy of the catalog, and adds it to `Keep` then.
 
 Something else that runs every day, such as the scan of the NAS, uses `schedule.Daily` and `schedule.Wait` in the same way. See the package comment.
 

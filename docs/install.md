@@ -599,7 +599,7 @@ None of them is needed. Put them under `environment` in `compose.yml`, and run `
 
 | What | Where | If it is lost |
 | --- | --- | --- |
-| the catalog, with the settings, the collections and the history | `catalog.db` in `/srv/tapeshelf/data`. While tapeshelf runs, `catalog.db-wal` and `catalog.db-shm` belong to it | restore a backup, see below |
+| the catalog, with the settings, the collections and the history | `catalog.db` in `/srv/tapeshelf/data`. While tapeshelf runs, `catalog.db-wal` and `catalog.db-shm` belong to it | restore a backup, or read the tapes, see below |
 | what exporters have sent besides their texts | the folder `summaries` there, and the small pictures in `previews.db` | press "Update now" in the settings of the collection. What only a tape still has loses its picture |
 | what a drive needs while it is in use | the folder `ltfs` there | nothing |
 | the backups of the catalog | the folder of step 6, 30 files | the next night makes a new one |
@@ -613,7 +613,7 @@ Never copy `catalog.db` while tapeshelf runs: the copy can be damaged. Use the b
 
 You need this when the disk with `data` is broken, when tapeshelf says that the database is damaged, or to move to another NAS. On a new NAS, do steps 1 to 4 and step 6 first, without starting tapeshelf.
 
-**What you lose:** everything since the backup. tapeshelf makes one every night, and one after each tape that it has finished. If a tape was written later, the catalog does not know it, and would give its number to the next tape. Do not write any tape then before that is repaired; nothing can read a tape back into the catalog yet.
+**What you lose:** everything since the backup. tapeshelf makes one every night, and one after each tape that it has finished. If a tape was written later, the catalog does not know it, and would give its number to the next tape. So do step 5 before anything else is written.
 
 1. Choose the backup. The time in its name is in UTC. The part before it, such as `3f9a1c02`, is the number of the installation. If there are several, some backups are from another tapeshelf, or from one that was started with an empty `data`.
 
@@ -650,9 +650,29 @@ You need this when the disk with `data` is broken, when tapeshelf says that the 
 
    It should say `listening`, and Collections should show your collections.
 
-5. Create new API tokens. They are not in a backup, so that one that you have revoked does not come back.
+5. If a tape was written after the backup, insert it and add it to the catalog. Nothing is written to it. Do this for each such tape:
 
-6. When everything is right, delete the old files: `sudo rm -r data/old`.
+   ```bash
+   curl -X POST http://localhost:8420/api/v1/recovery/read-tape
+   ```
+
+   With a sign-in, it needs a token with the scope `admin`, so do step 6 first. The page Jobs shows when the tape was read.
+
+6. Create new API tokens. They are not in a backup, so that one that you have revoked does not come back.
+
+7. When everything is right, delete the old files: `sudo rm -r data/old`.
+
+## Recover the catalog without a backup
+
+Every tape has a copy of the catalog from when it was written. Start tapeshelf with an empty `data`, and insert the tape that you wrote last. Open tapeshelf: it finds the tape within a minute, and leads you to the page Recovery. It only reads tapes. `docs/product.md`, "Recovering the catalog", says what comes back and what does not.
+
+When no tape is asked for any more, end the setup. The page has no button for that yet:
+
+```bash
+curl -d '{"start_first_tape":false}' http://localhost:8420/api/v1/setup/complete
+```
+
+Then create new API tokens, and type in the addresses for notifications again.
 
 ## Upgrade, and go back
 

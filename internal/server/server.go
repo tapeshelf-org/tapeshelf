@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
@@ -37,6 +38,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview/loading"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/recovery"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/schedule"
@@ -88,8 +90,45 @@ type Previews struct {
 
 // Run serves until ctx ends, and returns when everything that it has started has
 // stopped. Only then may the store be closed.
+//
+// When a catalog was recovered, everything stops and starts again once with that one, in the
+// same process and with the same listener. See the package recovery.
 func Run(ctx context.Context, o Options) error {
-	log, cfg, st, ln := o.Log, o.Config, o.Store, o.Listener
+	ln := keep(o.Listener)
+	for {
+		again, err := round(ctx, o, ln.lend())
+		if !again || ctx.Err() != nil {
+			return errors.Join(err, ln.Close())
+		}
+		if err != nil { // a request took too long, for example
+			o.Log.Warn("not everything has stopped in time before the catalog is replaced", "err", err)
+		}
+	}
+}
+
+// breath is how long everything goes on after somebody has asked for the next round, so that
+// the requests and the pages of that moment still get their answers.
+const breath = 200 * time.Millisecond
+
+// round runs everything once. again says that it has ended to begin with another catalog.
+func round(ctx context.Context, o Options, ln net.Listener) (again bool, err error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var asked atomic.Bool
+	lost := recovery.Config{
+		Log: o.Log, Store: o.Store, DataDir: o.Config.DataDir.Value, Env: o.Config, Free: storage.FreeSpace,
+		Again: func() { asked.Store(true); time.AfterFunc(breath, cancel) },
+	}
+	if lost.Failed = recovery.Settle(ctx, lost); lost.Failed != nil && ctx.Err() == nil {
+		o.Log.Error("cannot put the recovered catalog in place", "err", lost.Failed)
+	}
+	err = serve(ctx, o, ln, lost)
+	return asked.Load(), err
+}
+
+// serve runs everything with the catalog that is there.
+func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config) error {
+	log, cfg, st := o.Log, o.Config, o.Store
 	// Start-up fails before ln has an owner.
 	fail := func(err error) error { return errors.Join(err, ln.Close()) }
 	current, err := settings.Open(ctx, cfg, st)
@@ -189,6 +228,10 @@ func Run(ctx context.Context, o Options) error {
 		StagingDir: cfg.StagingDir.Value, Free: storage.FreeSpace, Boot: o.Boot,
 	})
 	jobs.Register(copying.Name, copies)
+	steps := setup.New(st, bus)
+	lost.Bus, lost.Drives = bus, registry.List
+	recovered := recovery.New(lost, steps)
+	jobs.Register(recovery.Name, &recovery.Kind{Recovery: recovered, Library: tapes})
 	if err := jobs.Start(ctx); err != nil {
 		return fail(err)
 	}
@@ -223,8 +266,9 @@ func Run(ctx context.Context, o Options) error {
 	a.UseBlankTapes(blank)
 	a.UseCopies(copies)
 	a.UseLabels(printing.New(st, bus, tapes, current))
-	steps := setup.New(st, bus)
 	a.UseSetup(steps)
+	a.UseRecovery(recovered)
+	defer runUntilReturn(ctx, recovered.Run)()
 	defer runUntilReturn(ctx, func(ctx context.Context) { a.WatchSetup(ctx, log) })()
 	a.UseScanner(scanner)
 	automatic := archiving.Automatic{Log: log, Bus: bus, Collections: collections, Drives: registry, Jobs: jobs, Also: copies.Add}

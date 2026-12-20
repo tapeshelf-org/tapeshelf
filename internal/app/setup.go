@@ -105,6 +105,11 @@ func (a *App) SetupState(ctx context.Context) (SetupState, error) {
 
 // setupStep returns the step with which the setup goes on.
 func (a *App) setupStep(ctx context.Context) (setup.Step, error) {
+	if a.recovery != nil {
+		if needed, err := a.recovery.Needed(ctx); needed || err != nil {
+			return setup.StepRecovery, err
+		}
+	}
 	var f setup.Facts
 	tests, err := a.DriveTests(ctx)
 	if err != nil {
@@ -145,6 +150,11 @@ func (a *App) WatchSetup(ctx context.Context, log *slog.Logger) {
 // start also works after the setup has ended without it, as long as the library has no tape.
 // Doing it twice returns the same job.
 func (a *App) CompleteSetup(ctx context.Context, start bool, collection string) (*job.Job, error) {
+	if a.recovery != nil {
+		if err := a.recovery.MayEnd(ctx); err != nil {
+			return nil, err
+		}
+	}
 	if !start {
 		return nil, a.setup.End(ctx)
 	}

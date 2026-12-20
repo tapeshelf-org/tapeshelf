@@ -3,6 +3,7 @@ package recovery
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -13,7 +14,9 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
 )
@@ -63,6 +66,10 @@ func TestSteps(t *testing.T) {
 		{"empty drive", recovered(t, fixture.FreshInstall), "current todo todo todo", "", "Insert any tape", "Finish: 4 steps left"},
 		{"a tape", recovered(t, fixture.FreshInstall, found(app.FoundUnread)), "current todo todo todo", "Read this tape", "The tape in the drive has one.", "Finish: 4 steps left"},
 		{"reads it", recovered(t, fixture.FreshInstall, found(app.FoundUnread), func(p *progress) { p.Job = &job.Job{ID: 1} }), "current todo todo todo", "", "Reading the tape in the drive.", "Finish: 4 steps left"},
+		{"waits", recovered(t, fixture.FreshInstall, found(app.FoundUnread), func(p *progress) {
+			p.Job = &job.Job{ID: 1, State: job.Waiting, Steps: []job.Step{{Detail: "The tape is worn out."}}}
+		}), "current todo todo todo", "", "The tape is worn out.", "Finish: 4 steps left"},
+		{"problem", recovered(t, fixture.Migration, set("T009", app.RecoveredOlder), func(p *progress) { p.Match, p.Problem = app.MatchWaits, "The disk is full." }), "done done current todo", "", "The disk is full.", "Finish: 2 steps left"},
 		{"reads the next", recovered(t, fixture.Everyday, func(p *progress) { p.Job = &job.Job{ID: 1} }), "done current todo todo", "", "Reading the tape in the drive.", "Finish: 3 steps left"},
 		{"in another order", recovered(t, fixture.Everyday, found(app.FoundUnread)), "done current todo todo", "Read this tape, Skip, T008 is not here", "T004 is in the drive and was not read yet.", "Finish: 3 steps left"},
 		{"skipped", recovered(t, fixture.Everyday, set("T008", app.RecoveredSkipped)), "done current todo todo", "I inserted T009, Skip, T009 is not here", "You go on without T008, so the catalog does not have what was written to it after Dec 12.", "Finish: 3 steps left"},
@@ -132,6 +139,60 @@ func TestNotNeeded(t *testing.T) {
 	h.app = intact{fixture.Open(fixture.Everyday)}
 	if body := checkPage(t, "page-catalog-not-needed", send(h.Page, "GET", "/recovery", "", "")); strings.Contains(body, "FRESH") || strings.Contains(body, `id="recovery-`) {
 		t.Error("a household with a catalog can start a fresh one")
+	}
+}
+
+// asked is an application that does what the buttons say, or refuses it.
+type asked struct {
+	*fixture.App
+	calls []string
+	err   error
+}
+
+func (a *asked) StartCatalogRebuild(context.Context) (*job.Job, error) {
+	a.calls = append(a.calls, "read")
+	return &job.Job{ID: 1}, a.err
+}
+
+func (a *asked) SkipRecoveryTape(_ context.Context, number string) (app.CatalogRecovery, error) {
+	a.calls = append(a.calls, "skip "+number)
+	return app.CatalogRecovery{}, a.err
+}
+
+func (a *asked) StartFresh(_ context.Context, confirm string) (app.CatalogRecovery, error) {
+	a.calls = append(a.calls, "fresh "+confirm)
+	return app.CatalogRecovery{}, a.err
+}
+
+func TestCatalogActions(t *testing.T) {
+	a := &asked{App: fixture.Open(fixture.Everyday)}
+	h := catalogHandler(fixture.Everyday)
+	h.app = a
+	actions := []struct {
+		do   http.HandlerFunc
+		url  string
+		form string
+		to   string
+	}{
+		{h.ReadTape, routes.RecoveryReadTape(), "", ""},
+		{h.SkipTape, routes.RecoverySkipTape(), "tape=T008", ""},
+		{h.StartFresh, routes.RecoveryStartFresh(), "confirm=FRESH", routes.Setup()},
+	}
+	for _, one := range actions {
+		rec := send(one.do, "POST", one.url, "", one.form)
+		if to := rec.Header().Get("HX-Redirect"); rec.Code != http.StatusOK || to != one.to {
+			t.Errorf("POST %s: %d, leads to %q, want %q", one.url, rec.Code, to, one.to)
+		}
+	}
+	a.err = fault.New(fault.Conflict, "The tape is stuck.")
+	for _, one := range actions {
+		rec := send(one.do, "POST", one.url, "", one.form)
+		if !strings.Contains(rec.Body.String(), "The tape is stuck.") || rec.Header().Get("HX-Redirect") != "" {
+			t.Errorf("POST %s: the page does not say why it was refused: %d %s", one.url, rec.Code, rec.Body)
+		}
+	}
+	if got := strings.Join(a.calls, ", "); got != "read, skip T008, fresh FRESH, read, skip T008, fresh FRESH" {
+		t.Errorf("the application was asked for %s", got)
 	}
 }
 

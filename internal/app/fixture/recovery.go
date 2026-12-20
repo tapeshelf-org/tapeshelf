@@ -183,6 +183,17 @@ func (a *App) CatalogRecovery(context.Context) (app.CatalogRecovery, error) {
 	return r, nil
 }
 
+// StartCatalogRebuild, SkipRecoveryTape and StartFresh refuse, because nothing can change here.
+func (a *App) StartCatalogRebuild(context.Context) (*job.Job, error) { return nil, Refused() }
+
+func (a *App) SkipRecoveryTape(context.Context, string) (app.CatalogRecovery, error) {
+	return app.CatalogRecovery{}, Refused()
+}
+
+func (a *App) StartFresh(context.Context, string) (app.CatalogRecovery, error) {
+	return app.CatalogRecovery{}, Refused()
+}
+
 // catalogOn is the copy of the catalog on a tape.
 func (h *household) catalogOn(id string) app.CatalogCopy {
 	t := h.tape(id)

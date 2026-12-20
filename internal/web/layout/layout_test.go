@@ -21,7 +21,6 @@ func TestShells(t *testing.T) {
 		"setup-first":   SetupShell("Setup", StepDrive),
 		"setup-third":   SetupShell("Setup", StepData),
 		"setup-live":    LiveSetupShell(SetupVM{Title: "Setup", Step: StepStorage, Stream: Stream{URL: "/events?show=setup-mounts", After: 42}}),
-		"recovery":      RecoveryShell("Recovery"),
 		"recovery-live": LiveRecoveryShell(SetupVM{Title: "Recovery", Stream: Stream{URL: "/events?show=recovery-steps", After: 42}}),
 		"escaping":      Shell(ShellVM{Title: `</title><script>alert("1")</script>`, JobBadge: JobBadge("")}),
 	} {

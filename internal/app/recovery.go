@@ -126,6 +126,8 @@ type CatalogRecovery struct {
 	Match MatchState
 	// Matched counts the files on the NAS that are in the catalog.
 	Matched catalog.Amount
+	// Problem says why the recovered catalog could not be put in place, or is "".
+	Problem string
 	// Example means that this is sample data.
 	Example bool
 }

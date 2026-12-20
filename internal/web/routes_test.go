@@ -35,6 +35,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label/printing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/recovery"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/schedule"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
@@ -80,7 +81,10 @@ func routesInSetup(t *testing.T) *Mux {
 		t.Fatal(err)
 	}
 	mux, a := routesWith(t, sim)
-	a.UseSetup(setup.New(storetest.New(t), events.New()))
+	st, bus := storetest.New(t), events.New()
+	steps := setup.New(st, bus)
+	a.UseSetup(steps)
+	a.UseRecovery(recovery.New(recovery.Config{Bus: bus, Store: st, DataDir: t.TempDir(), Drives: func() []drives.Drive { return nil }}, steps))
 	return mux
 }
 

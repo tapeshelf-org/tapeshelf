@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/recovery"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/cleaning"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/selftest"
@@ -88,7 +89,7 @@ func DuringSetup() []string { return slices.Sorted(maps.Keys(worksDuringSetup)) 
 
 // startsDuringSetup has the kinds of jobs that can begin before the setup has ended. None of
 // them writes anything of the user. The first tape is for CompleteSetup.
-var startsDuringSetup = map[string]bool{selftest.Name: true, cleaning.Name: true}
+var startsDuringSetup = map[string]bool{selftest.Name: true, cleaning.Name: true, recovery.Name: true}
 
 // Ready returns a fault.SetupIncomplete if the route with a pattern has to wait for the end of
 // the setup. Its details have the step with which the setup goes on.

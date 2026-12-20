@@ -19,14 +19,8 @@ templ LiveSetupShell(vm SetupVM) {
 	}
 }
 
-// RecoveryShell is the same frame for recovery, which has no steps.
-templ RecoveryShell(title string) {
-	@wizard(title, copy.RecoverySuffix, nil, Stream{}) {
-		{ children... }
-	}
-}
-
-// LiveRecoveryShell is RecoveryShell for a page that changes while somebody looks at it.
+// LiveRecoveryShell is the same frame for recovery, which has no steps, and changes while
+// somebody looks at it.
 templ LiveRecoveryShell(vm SetupVM) {
 	@wizard(vm.Title, copy.RecoverySuffix, nil, vm.Stream) {
 		{ children... }

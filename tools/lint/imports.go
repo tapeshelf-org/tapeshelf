@@ -64,6 +64,7 @@ var groups = map[string]string{
 	"internal/plan":             "domain",
 	"internal/preview":          "domain",
 	"internal/problem":          "domain",
+	"internal/recovery":         "domain",
 	"internal/scan":             "domain",
 	"internal/storage":          "domain",
 	"internal/tape":             "domain",

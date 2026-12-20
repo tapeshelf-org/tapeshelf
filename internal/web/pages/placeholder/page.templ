@@ -17,12 +17,6 @@ templ SetupPage(step layout.SetupStep, title string) {
 	}
 }
 
-templ RecoveryPage(title string) {
-	@layout.RecoveryShell(title) {
-		@content(title)
-	}
-}
-
 templ content(title string) {
 	<header>
 		<h1>{ title }</h1>

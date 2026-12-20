@@ -75,6 +75,105 @@ paths:
                     anyOf: [{ $ref: "#/components/schemas/Job" }, { type: "null" }]
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/recovery:
+    get:
+      operationId: getRecovery
+      security: [{ token: [read] }]
+      summary: How far the recovery of the catalog from the tapes is.
+      description: |
+        When the data folder is lost, the catalog comes back from the tapes: each has a list of
+        its own files, and a copy of the whole catalog from when it was written. The tapes can be
+        read in any order, and the newest copy counts.
+
+        When no tape in `tapes_missing` has the state `wanted` any more, everything stops for a
+        moment and starts again with the recovered catalog. The numbers of the jobs are those of
+        that catalog then, so follow this resource and not the job.
+      responses:
+        "200":
+          description: The state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecoveryState" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/recovery/read-tape:
+    post:
+      operationId: startCatalogRebuild
+      security: [{ token: [admin] }]
+      summary: Reads the catalog from the tape in the drive.
+      description: |
+        The same as `POST /jobs` with the kind `catalog_rebuild`. It reads whatever tape is in the
+        drive, and writes nothing to it. If the tape is of no use, the job ends with a warning,
+        and `found` in `GET /recovery` says why.
+
+        After the setup it reads a tape that was left out of the recovered catalog, or one that
+        the catalog does not know, and adds its files. It is refused with `conflict` while there
+        is another such job, and in the middle of a setup that has begun with a new catalog.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "202":
+          description: The new job.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/recovery/skip-tape:
+    post:
+      operationId: skipRecoveryTape
+      security: [{ token: [admin] }]
+      summary: Goes on without a tape that may have more than the catalog.
+      description: |
+        The recovered catalog then says that it may lack files on this tape, and nothing more is
+        written to the tape. `read-tape` can still read it later. It is refused with `conflict`
+        if the catalog has everything on the tape, before a tape was read, and while one is read.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tape]
+              properties:
+                tape: { type: string, description: Its number., examples: [T008] }
+      responses:
+        "200":
+          description: The state after that.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecoveryState" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/recovery/start-fresh:
+    post:
+      operationId: startFresh
+      security: [{ token: [admin] }]
+      summary: Gives up the recovery and begins with an empty catalog.
+      description: |
+        The setup follows. What was read from the tapes is gone from tapeshelf, and the tapes stay
+        as they are. The numbers of new tapes begin again, so they can be those of old ones.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirm]
+              properties:
+                confirm: { type: string, description: The word FRESH. Anything else is refused with `bad_request`., examples: [FRESH] }
+      responses:
+        "200":
+          description: The state after that.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecoveryState" }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/setup/suggestions:
     get:
       operationId: listSuggestions
@@ -3360,9 +3459,10 @@ components:
         step:
           description: |
             Where the setup goes on, or null when it has ended. It follows from what somebody
-            has done, such as a test of the drive or a collection.
+            has done, such as a test of the drive or a collection. `recovery` takes the place of
+            the steps while the catalog comes back from the tapes; see `GET /recovery`.
           type: [string, "null"]
-          enum: [drive, storage, data, plan, first_tape, null]
+          enum: [drive, storage, data, plan, first_tape, recovery, null]
         done: { type: boolean, description: The setup has ended. It never begins again. }
         checklist:
           description: |
@@ -4595,6 +4695,59 @@ components:
         label_printed: { type: boolean, description: "A cartridge label with this number was printed, also before there was the tape." }
         replaced_by: { type: string, description: The number of the tape that has its files now. Empty if there is none. }
         note: { type: string }
+
+    RecoveryState:
+      type: object
+      required: [needed, read, found, tapes_seen, tapes_missing, job, problem]
+      properties:
+        needed: { type: boolean, description: "The catalog comes from tapes, or could: there is none, and a tape of tapeshelf is in the drive. False as soon as the setup has ended." }
+        read:
+          description: The newest copy of the catalog that was read, or null.
+          anyOf:
+            - type: object
+              required: [tape, name, written_at, tapes, files, collections]
+              properties:
+                tape: { type: string, examples: [T007] }
+                name: { type: string, examples: [Retro Games Vol. 1] }
+                written_at: { type: string, format: date-time, description: Nothing that came later is in it. }
+                tapes: { type: integer }
+                files: { type: integer, format: int64 }
+                collections: { type: integer }
+            - { type: "null" }
+        found:
+          description: The tape in the drive, or null.
+          anyOf:
+            - type: object
+              required: [kind, tape, name, barcode, written_at]
+              properties:
+                kind:
+                  type: string
+                  enum: [unread, read, foreign, other_library, damaged, newer, blank]
+                  description: "`foreign` was written by another program, `other_library` by another tapeshelf, and `newer` by a newer version of tapeshelf. Of a `damaged` one, the description cannot be read."
+                tape: { type: string, description: Its number. Empty if it is not known. }
+                name: { type: string, description: Of the volume. }
+                barcode: { type: string }
+                written_at: { type: [string, "null"], format: date-time, description: Known only after the tape was read. }
+            - { type: "null" }
+        tapes_seen: { type: array, description: The tapes that were read., items: { $ref: "#/components/schemas/RecoveredTape" } }
+        tapes_missing: { type: array, description: "The tapes to which something can have been written after `read`. After the setup, they are those that were left out.", items: { $ref: "#/components/schemas/RecoveredTape" } }
+        job:
+          description: The unfinished job that reads a tape, or null.
+          anyOf: [{ $ref: "#/components/schemas/Job" }, { type: "null" }]
+        problem: { type: string, description: Why the recovered catalog could not be put in place. Usually empty. }
+
+    RecoveredTape:
+      type: object
+      required: [tape, name, place, written_at, state]
+      properties:
+        tape: { type: string, examples: [T008] }
+        name: { type: string, examples: [PS5 Vol. 3] }
+        place: { type: string, description: The id of the place where it was seen the last time. }
+        written_at: { type: [string, "null"], format: date-time, description: The last time of which the catalog knows. }
+        state:
+          type: string
+          enum: [source, older, wanted, skipped, damaged]
+          description: "The catalog comes from `source`. An `older` one was read too. A `wanted` one is asked for. Without a `skipped` one the recovery goes on, and a `damaged` one cannot be read."
 
     RecoveryPlan:
       type: object

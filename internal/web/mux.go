@@ -177,7 +177,7 @@ func (m *Mux) refuse(w http.ResponseWriter, r *http.Request, err error) {
 // setupPages has the page of each step.
 var setupPages = map[setup.Step]string{
 	setup.StepDrive: routes.Setup(), setup.StepStorage: routes.SetupStorage(), setup.StepData: routes.SetupData(),
-	setup.StepPlan: routes.SetupPlan(), setup.StepFirstTape: routes.SetupFirstTape(),
+	setup.StepPlan: routes.SetupPlan(), setup.StepFirstTape: routes.SetupFirstTape(), setup.StepRecovery: routes.Recovery(),
 }
 
 // toSetup leads to the step with which the setup goes on, in place of a page or an action that

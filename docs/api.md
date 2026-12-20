@@ -76,7 +76,7 @@ The answer is `401 unauthorized` if the row says so, and `403 forbidden_scope` i
 
 **Creating jobs.** `POST /jobs` with a `kind` is the single primitive. Buttons tied to one resource use fixed shortcuts (`POST /collections/{id}/archive`, `POST /tapes/{id}/check`, …); a shortcut is `POST /jobs` with `kind` and target filled in, and both call `app.QueueJob(spec)`. Restore spans tapes and collections, so it exists only on `POST /jobs`.
 
-The other fields of `POST /jobs` are the parameters of the kind, which checks them. A kind that this version does not know is `bad_request`, and the message names the known ones. If the shortcut of a kind needs a larger scope than `queue`, `POST /jobs` needs it for this kind too; otherwise it would be a way around the scope. So `drive_test` needs `admin`.
+The other fields of `POST /jobs` are the parameters of the kind, which checks them. A kind that this version does not know is `bad_request`, and the message names the known ones. If the shortcut of a kind needs a larger scope than `queue`, `POST /jobs` needs it for this kind too; otherwise it would be a way around the scope. So `drive_test` and `catalog_rebuild` need `admin`.
 
 ### Event stream
 
@@ -481,11 +481,11 @@ Scope: R = read, Q = queue, M = manage, A = admin. Of two, the first is for GET 
 | POST `/setup/complete` | end setup | `{start_first_tape: bool, collection?}` → `{job}`, with `null` if none was started | A | SetupFirstTape · Start writing tape 1, Skip |
 | POST `/setup/checklist/hide` | hide the first-day card | none | M | FirstDay · Hide this |
 
-**Before the setup has ended**, a page or an action that needs a finished setup is not available: the API answers `409 setup_incomplete`, with the step in `details.step`, a page redirects to that step, and a button leads there. Every `GET` of the API is answered at any time. `duringSetup` in `internal/app/setup_gate.go` is the only list of what works: the steps and what they lead to, such as the test of the drive with its job, the folders, the collections, the places, the settings, the labels and the recovery. An endpoint that is not in it is refused, so whoever adds one decides about it. `POST /jobs` accepts only `drive_test` and `clean` until then.
+**Before the setup has ended**, a page or an action that needs a finished setup is not available: the API answers `409 setup_incomplete`, with the step in `details.step`, a page redirects to that step, and a button leads there. Every `GET` of the API is answered at any time. `duringSetup` in `internal/app/setup_gate.go` is the only list of what works: the steps and what they lead to, such as the test of the drive with its job, the folders, the collections, the places, the settings, the labels and the recovery. An endpoint that is not in it is refused, so whoever adds one decides about it. `POST /jobs` accepts only `drive_test`, `clean` and `catalog_rebuild` until then.
 
 `SetupState` has `step`, `done` and `checklist`:
 
-- `step` is where the setup goes on: `drive`, `storage`, `data`, `plan` or `first_tape`, and `null` when it has ended. It is not stored, but follows from what somebody has done: a drive test leads to `storage`, a folder that is left out to `data`, a collection to `plan`, and an order of one's own, something for later or counted blank tapes to `first_tape`. Every step can be opened at any time.
+- `step` is where the setup goes on: `drive`, `storage`, `data`, `plan` or `first_tape`, and `null` when it has ended. It is not stored, but follows from what somebody has done: a drive test leads to `storage`, a folder that is left out to `data`, a collection to `plan`, and an order of one's own, something for later or counted blank tapes to `first_tape`. Every step can be opened at any time. While the catalog comes back from tapes, it is `recovery`, whatever else was done.
 - `done` never becomes `false` again.
 - `checklist` is `null` except on the first day, from the end of the setup until the first files count as on tape. It has `hidden` and `items`, each with an `id` and `done`: `notifications` when a test message got through, `labels` when the tapes of the plan that are there have one, `blank_tapes` when there are enough for the plan and one to spare. Nobody can tick an item. `labels` and `blank_tapes` are missing while the plan needs no tape.
 
@@ -977,12 +977,21 @@ A job that waits for something else or has stopped without a problem, and a fold
 | GET `/catalog` | size, counts, backups, preview usage | → `CatalogStatus` | R | SettingsCatalog |
 | POST `/catalog/backup` | back up now | → `202` `CatalogStatus` | A | SettingsCatalog |
 | GET `/catalog/backups/{name}` | download a backup | → `application/zstd` | A | SettingsCatalog · Download |
-| GET `/recovery` | state when `/data` is empty | → `RecoveryState{tapes_seen, tapes_missing}` | R | RebuildCatalog |
+| GET `/recovery` | state when `/data` was lost | → `RecoveryState` | R | RebuildCatalog |
 | POST `/recovery/read-tape` | read the catalog from the inserted tape | → Job (`catalog_rebuild`) | A | I inserted T008 |
-| POST `/recovery/skip-tape` | carry on without a tape | `{tape}` | A | Skip, T008 is not here |
-| POST `/recovery/start-fresh` | abandon recovery | `{confirm: "FRESH"}` | A | Start fresh instead |
+| POST `/recovery/skip-tape` | carry on without a tape | `{tape}` → `RecoveryState` | A | Skip, T008 is not here |
+| POST `/recovery/start-fresh` | abandon recovery | `{confirm: "FRESH"}` → `RecoveryState` | A | Start fresh instead |
 
-`/recovery` does not exist yet. `app.CatalogRecovery` has what the page shows, and the sample data fills it in: the newest copy of the catalog that was read, the tapes that it knows and whether each may be newer, and what is in the drive. `read-tape` reads whatever tape is in the drive, also if the page asks for another one.
+`RecoveryState` has `needed`, `read`, `found`, `tapes_seen`, `tapes_missing`, `job` and `problem`. `docs/product.md`, "Recovering the catalog", has the rules.
+
+- `needed` is true while the catalog comes from tapes, or could: there is none, and a tape that looks like one of tapeshelf is in the drive. Until the setup has ended, `step` in `GET /setup` is then `recovery`.
+- `read` is the newest copy of the catalog that was read: `tape`, `name`, `written_at`, `tapes`, `files` and `collections`, or null.
+- `found` is the tape in the drive: `kind` is `unread`, `read`, `foreign`, `other_library`, `damaged`, `newer` (than this version of tapeshelf) or `blank`. A tape that is of no use is no error: the job ends with a warning, and `kind` says why.
+- A tape in `tapes_seen` has the `state` `source` or `older`, and one in `tapes_missing` is `wanted`, `skipped` or `damaged`. They appear only after a tape was read.
+- `read-tape` reads whatever tape is in the drive, also if another one is asked for. It is the same as `POST /jobs` with `catalog_rebuild`.
+- **Follow `GET /recovery` and not the job.** When no tape is `wanted` any more, everything stops for a moment and starts again with the recovered catalog. The event stream ends and can be opened again, and the jobs are those of that catalog, so the number of the job may belong to another one, or to none.
+- `POST /setup/complete` ends the recovery too. It is refused with `conflict` while a tape is read or `wanted`.
+- After the setup, `read-tape` adds the files of a tape that was left out, or of one that the catalog does not know. `skip-tape` and `start-fresh` are refused with `conflict` then.
 
 `POST /catalog/backup` answers at once, with `running` true. There is no Job, because a job belongs to a drive. `catalog.backed_up` is sent when a backup has ended, **also when it has failed**: then `failed_at` and `problem` say so, and `last_at` stays. Without the event stream, ask for `GET /catalog` until `running` is false. A request during a backup adds one more after it, because the running one may lack the last changes. A backup folder that does not work is never an error of these two requests.
 

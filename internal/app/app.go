@@ -20,6 +20,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/recovery"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup"
@@ -50,8 +51,9 @@ type App struct {
 	summaries   *describing.Service // nil without UseSummaries
 	setup       *setup.Setup
 	store       *store.Store
-	blank       *blanktape.Finder // nil without UseBlankTapes
-	copies      *copying.Kind     // nil without UseCopies
+	blank       *blanktape.Finder  // nil without UseBlankTapes
+	copies      *copying.Kind      // nil without UseCopies
+	recovery    *recovery.Recovery // nil without UseRecovery
 }
 
 // New returns the application on top of st. The caller starts and stops the

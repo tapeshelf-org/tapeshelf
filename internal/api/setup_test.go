@@ -266,8 +266,8 @@ func TestWhatWorksDuringTheSetup(t *testing.T) {
 				continue
 			}
 			url := strings.NewReplacer("{id}", "1", "{fid}", "1", "{kind}", "case").Replace(path)
-			if rt.on == "POST "+completeURL {
-				continue
+			if rt.on == "POST "+completeURL || rt.on == "POST "+recoveryURL+"/read-tape" {
+				continue // the second one has no body, and adds a job
 			}
 			// The body is wrong on purpose, so nothing happens if the request gets through.
 			rec, _ := w.send(method, url, `{"no_such_field":1}`)

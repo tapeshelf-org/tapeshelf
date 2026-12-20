@@ -326,3 +326,8 @@ func (zeros) Read(p []byte) (int, error) {
 	clear(p)
 	return len(p), nil
 }
+
+// SizeAfter returns how large a pack is if it ends with a member of this size at offset. It is
+// for a catalog that is made from the list of files on a tape, which does not have the sizes of
+// the packs.
+func SizeAfter(offset, size int64) int64 { return offset + padded(size) + EndSize }
