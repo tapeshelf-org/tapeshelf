@@ -1,6 +1,7 @@
 package job
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -149,8 +150,14 @@ func (w *worker) lookAt(ctx context.Context, j *gen.Job, info tape.DriveInfo, st
 	if j.ID == w.waiting && time.Now().Before(w.waitingUntil) {
 		return NotYet, nil
 	}
-	if waitOf(j).Reason == ReasonDrive {
+	switch wait := waitOf(j); {
+	case wait.Reason == ReasonDrive:
 		return Right, nil // it has answered
+	case wait.RetryAt == nil:
+	case wait.Answer != "" || !time.Now().Before(*wait.RetryAt):
+		return Right, nil
+	default:
+		return NotYet, nil
 	}
 	kind := w.kinds[j.Kind]
 	if kind == nil {
@@ -198,7 +205,14 @@ func (w *worker) claim(ctx context.Context, drive tape.Drive, id int64, sights m
 		}
 		resuming = j.Interrupted == 1
 		waited := waitOf(j)
-		j.Drive, j.HoldsDrive, j.Interrupted, j.Problem = w.serial, 1, 1, nil
+		// A job that tries again by itself keeps its problem until it knows more, also if the
+		// drive or the server was gone in the middle of that.
+		retrying := j.Problem != nil && waited != nil && waited.Answer == "" && (waited.RetryAt != nil || waited.Reason == ReasonDrive)
+		skipped := retrying && j.HoldsDrive == 0
+		if !retrying {
+			j.Problem = nil
+		}
+		j.Drive, j.HoldsDrive, j.Interrupted = w.serial, 1, 1
 		if err := c.to(j, Running); err != nil {
 			return err
 		}
@@ -206,7 +220,7 @@ func (w *worker) claim(ctx context.Context, drive tape.Drive, id int64, sights m
 			return err
 		}
 		run = w.newRun(ctx, j, step, drive)
-		run.Wait = waited
+		run.Wait, run.retrying, run.skipped = waited, retrying, skipped
 		if waited != nil && waited.Outage != nil {
 			run.outage = *waited.Outage
 		}
@@ -273,7 +287,8 @@ func (w *worker) call(ctx context.Context, kind Kind, run *Run, resuming bool) (
 		out, err = WaitFor(Wait{Reason: ReasonDrive, Outage: &outage}), nil
 		if outage.Times >= maxOutages {
 			out = Stop(fmt.Sprintf("The drive was gone %d times at the same place of the job, and came back each time. Nothing that counts is lost. "+
-				"Look at the cable and the power of the drive, and at the log of the server. Then resume the job.", outage.Times), 0)
+				"Look at the cable and the power of the drive, and at the log of the server. Then continue with the job.", outage.Times), 0).
+				Opening(problem.New{Kind: problem.DriveGone, Drive: w.serial, Facts: problem.GoneFacts{Times: outage.Times}})
 		}
 		out.interrupted = true
 	}
@@ -347,6 +362,18 @@ func (w *worker) settleIn(c *change, j *gen.Job, run *Run, resuming bool, how en
 		}
 		last = false
 	}
+	before, err2 := c.openProblem(j)
+	if err2 != nil {
+		return "", nil, err2
+	}
+	// Whether this is the problem with which the job has tried again.
+	same := before != nil && out.opens != nil && before.Kind == out.opens.Kind
+	if r := out.retry; how == waits && r != nil {
+		out.message = r.Waiting
+		if same && c.now.Sub(before.OpenedAt) >= r.For {
+			how, out.message = stopped, r.GivenUp
+		}
+	}
 	state, stepState := after(State(j.State), j.Cancelling == 1, how, last)
 
 	line := ""
@@ -359,6 +386,12 @@ func (w *worker) settleIn(c *change, j *gen.Job, run *Run, resuming bool, how en
 		line = "Stopped: " + step.Detail
 	case Waiting:
 		line = "Waiting: " + waitLines[out.wait.Reason]
+		if out.retry != nil {
+			step.Detail = cut(out.message)
+		}
+		if same {
+			line = "" // the log has it already
+		}
 	case Paused:
 		line = "Paused."
 	case Done:
@@ -384,6 +417,9 @@ func (w *worker) settleIn(c *change, j *gen.Job, run *Run, resuming bool, how en
 			if err := c.setStep(step, StepRunning); err != nil {
 				return "", nil, err
 			}
+			if j.Problem != nil {
+				return state, step, c.solved(j)
+			}
 			c.updated = append(c.updated, j.ID)
 		}
 		return state, step, nil
@@ -398,25 +434,63 @@ func (w *worker) settleIn(c *change, j *gen.Job, run *Run, resuming bool, how en
 	if state == Waiting {
 		wait := out.wait
 		wait.Since, wait.SnoozedUntil = c.now, nil
+		if out.retry != nil {
+			wait.RetryAt = new(c.now.Add(out.retry.Every))
+			if run.skipped {
+				j.HoldsDrive = 0 // the others did not have to wait for it before
+			}
+		}
+		if same && run.Wait != nil {
+			wait.Since, wait.SnoozedUntil = before.OpenedAt, run.Wait.SnoozedUntil
+		}
 		setWait(j, &wait)
 	}
-	if (state == Waiting || state == Stopped) && out.problem != 0 {
-		j.Problem = &out.problem
-	}
-	if out.opens != nil && (state == Waiting && how == waits || state == Stopped) {
-		id, err := problem.Open(c.ctx, c.q, j.ID, *out.opens, c.now)
-		if err != nil {
+	if state == Waiting || state == Stopped {
+		if err := c.setProblem(j, out, step.Detail, same); err != nil {
 			return "", nil, err
 		}
-		j.Problem = &id
-		if state == Waiting {
-			wait := waitOf(j)
-			wait.Problem = id
-			setWait(j, wait)
-		}
-		c.events = append(c.events, events.ProblemOpened{Problem: id})
 	}
 	return state, step, c.to(j, state)
+}
+
+// openProblem returns the open problem of a job that runs, or nil. It has one only if it
+// tries again by itself.
+func (c *change) openProblem(j *gen.Job) (*problem.Problem, error) {
+	if j.Problem == nil {
+		return nil, nil
+	}
+	return problem.Get(c.ctx, c.q, *j.Problem)
+}
+
+// setProblem gives a job that waits or stops its problem, or takes the last one away. says is
+// what the step says, and same means that the one that is open goes on.
+func (c *change) setProblem(j *gen.Job, out Outcome, says string, same bool) error {
+	switch {
+	case out.opens != nil:
+		p := *out.opens
+		p.Message = cmp.Or(p.Message, says)
+		if same {
+			if err := problem.Update(c.ctx, c.q, *j.Problem, p); err != nil {
+				return err
+			}
+			break
+		}
+		id, err := problem.Open(c.ctx, c.q, j.ID, p, c.now)
+		if err != nil {
+			return err
+		}
+		j.Problem = &id
+		c.events = append(c.events, events.ProblemOpened{Problem: id})
+	case out.problem != 0:
+		j.Problem = &out.problem
+	case out.wait.Reason != ReasonDrive: // the drive was gone before anybody knew more
+		j.Problem = nil
+	}
+	if w := waitOf(j); w != nil && out.opens != nil {
+		w.Problem = *j.Problem
+		setWait(j, w)
+	}
+	return nil
 }
 
 // waitLines are for the log of the job.

@@ -35,8 +35,8 @@ type NotQueued struct {
 	Missing int64
 	// Later is what of it is kept for later.
 	Later catalog.ItemAmount
-	// Job is the one that has ended, for NotCancelled, NotFailed and NotWritten. It can be
-	// gone.
+	// Job is the one that has ended, for NotCancelled, NotFailed, NotWritten and NotReached.
+	// It can be gone.
 	Job int64
 
 	version int64
@@ -55,6 +55,9 @@ const (
 	NotCancelled WhyNot = "cancelled"  // the last job. The user did not want it
 	NotFailed    WhyNot = "failed"     // the last job
 	NotWritten   WhyNot = "nothing_written"
+	// NotReached means that the user has finished the last job without the files that it could
+	// not reach. They are added later by hand, or with whatever comes new.
+	NotReached WhyNot = "unreachable"
 	// NotBegun means that the setup has not ended, or that the library has no tape yet. The
 	// first job is for the user to start, after a look at the plan.
 	NotBegun WhyNot = "first_tape"
@@ -68,7 +71,7 @@ const (
 
 // WhyNots has all of them.
 var WhyNots = []WhyNot{
-	NotYet, NotStopped, NotLater, NotEnough, NotCancelled, NotFailed, NotWritten, NotBegun, NotSettled, NotBlank, NotDrivable, NotTapeSized,
+	NotYet, NotStopped, NotLater, NotEnough, NotCancelled, NotFailed, NotWritten, NotReached, NotBegun, NotSettled, NotBlank, NotDrivable, NotTapeSized,
 }
 
 // CanForce says whether a job can be started by hand all the same.
@@ -301,6 +304,7 @@ func (l *looking) why(row catalog.Collection) (*NotQueued, error) {
 		n.Job, n.Missing = hold.Job, hold.Waiting+max(start, 1)-s.WaitingBytes
 		n.Reason = map[catalog.HoldReason]WhyNot{
 			catalog.HoldCancelled: NotCancelled, catalog.HoldFailed: NotFailed, catalog.HoldNothingWritten: NotWritten,
+			catalog.HoldUnreachable: NotReached,
 		}[hold.Reason]
 	case !l.begun:
 		n.Reason = NotBegun
@@ -443,9 +447,9 @@ func notFound(err error) bool {
 	return ok && f.Code == fault.NotFound
 }
 
-// Ended is for the transaction in which a write job ends. written says that it has put
-// something on tape. If not, nothing starts by itself until something has changed.
-func (c *Collections) Ended(ctx context.Context, q *gen.Queries, id string, ended int64, state job.State, written bool) error {
+// Ended is for the transaction in which a write job ends. left says why nothing starts by
+// itself after a job that is done until something has changed, or is "".
+func (c *Collections) Ended(ctx context.Context, q *gen.Queries, id string, ended int64, state job.State, left catalog.HoldReason) error {
 	_, row, err := c.one(ctx, q, id)
 	if notFound(err) {
 		return nil
@@ -454,15 +458,13 @@ func (c *Collections) Ended(ctx context.Context, q *gen.Queries, id string, ende
 		return err
 	}
 	tx := catalog.In(ctx, q)
-	hold := catalog.Hold{Collection: row.ID, Job: ended, Waiting: row.Statistics.WaitingBytes}
+	hold := catalog.Hold{Collection: row.ID, Job: ended, Reason: left, Waiting: row.Statistics.WaitingBytes}
 	switch {
 	case state == job.Cancelled:
 		hold.Reason = catalog.HoldCancelled
 	case state == job.Failed:
 		hold.Reason = catalog.HoldFailed
-	case !written:
-		hold.Reason = catalog.HoldNothingWritten
-	default:
+	case left == "":
 		return tx.DropHold(row.ID)
 	}
 	return tx.SetHold(hold)

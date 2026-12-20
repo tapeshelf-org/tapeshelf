@@ -10,7 +10,7 @@ import (
 )
 
 const addProblem = `-- name: AddProblem :one
-INSERT INTO problems (kind, job, tape, drive, facts, opened_at) VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO problems (kind, job, tape, drive, message, facts, opened_at) VALUES (?, ?, ?, ?, ?, ?, ?)
 RETURNING id
 `
 
@@ -19,6 +19,7 @@ type AddProblemParams struct {
 	Job      *int64
 	Tape     string
 	Drive    string
+	Message  string
 	Facts    string
 	OpenedAt int64
 }
@@ -29,6 +30,7 @@ func (q *Queries) AddProblem(ctx context.Context, arg AddProblemParams) (int64, 
 		arg.Job,
 		arg.Tape,
 		arg.Drive,
+		arg.Message,
 		arg.Facts,
 		arg.OpenedAt,
 	)
@@ -75,7 +77,7 @@ func (q *Queries) CloseProblemsOfJob(ctx context.Context, arg CloseProblemsOfJob
 }
 
 const getProblem = `-- name: GetProblem :one
-SELECT id, kind, job, tape, drive, facts, opened_at, resolved_at, "action" FROM problems WHERE id = ?
+SELECT id, kind, job, tape, drive, facts, opened_at, resolved_at, "action", message FROM problems WHERE id = ?
 `
 
 func (q *Queries) GetProblem(ctx context.Context, id int64) (Problem, error) {
@@ -91,8 +93,122 @@ func (q *Queries) GetProblem(ctx context.Context, id int64) (Problem, error) {
 		&i.OpenedAt,
 		&i.ResolvedAt,
 		&i.Action,
+		&i.Message,
 	)
 	return i, err
+}
+
+const getProblemOfDrive = `-- name: GetProblemOfDrive :one
+SELECT id, kind, job, tape, drive, facts, opened_at, resolved_at, "action", message FROM problems WHERE resolved_at IS NULL AND job IS NULL AND kind = ? AND drive = ?
+`
+
+type GetProblemOfDriveParams struct {
+	Kind  string
+	Drive string
+}
+
+func (q *Queries) GetProblemOfDrive(ctx context.Context, arg GetProblemOfDriveParams) (Problem, error) {
+	row := q.db.QueryRowContext(ctx, getProblemOfDrive, arg.Kind, arg.Drive)
+	var i Problem
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.Job,
+		&i.Tape,
+		&i.Drive,
+		&i.Facts,
+		&i.OpenedAt,
+		&i.ResolvedAt,
+		&i.Action,
+		&i.Message,
+	)
+	return i, err
+}
+
+const listOpenProblems = `-- name: ListOpenProblems :many
+SELECT id, kind, job, tape, drive, facts, opened_at, resolved_at, "action", message FROM problems WHERE resolved_at IS NULL AND id < ?1 ORDER BY id DESC LIMIT ?2
+`
+
+type ListOpenProblemsParams struct {
+	Before int64
+	Limit  int64
+}
+
+func (q *Queries) ListOpenProblems(ctx context.Context, arg ListOpenProblemsParams) ([]Problem, error) {
+	rows, err := q.db.QueryContext(ctx, listOpenProblems, arg.Before, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Problem
+	for rows.Next() {
+		var i Problem
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Job,
+			&i.Tape,
+			&i.Drive,
+			&i.Facts,
+			&i.OpenedAt,
+			&i.ResolvedAt,
+			&i.Action,
+			&i.Message,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProblems = `-- name: ListProblems :many
+SELECT id, kind, job, tape, drive, facts, opened_at, resolved_at, "action", message FROM problems WHERE id < ?1 ORDER BY id DESC LIMIT ?2
+`
+
+type ListProblemsParams struct {
+	Before int64
+	Limit  int64
+}
+
+func (q *Queries) ListProblems(ctx context.Context, arg ListProblemsParams) ([]Problem, error) {
+	rows, err := q.db.QueryContext(ctx, listProblems, arg.Before, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Problem
+	for rows.Next() {
+		var i Problem
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Job,
+			&i.Tape,
+			&i.Drive,
+			&i.Facts,
+			&i.OpenedAt,
+			&i.ResolvedAt,
+			&i.Action,
+			&i.Message,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const resolveProblem = `-- name: ResolveProblem :execrows
@@ -112,4 +228,27 @@ func (q *Queries) ResolveProblem(ctx context.Context, arg ResolveProblemParams) 
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const updateProblem = `-- name: UpdateProblem :exec
+UPDATE problems SET tape = ?, drive = ?, message = ?, facts = ? WHERE id = ?
+`
+
+type UpdateProblemParams struct {
+	Tape    string
+	Drive   string
+	Message string
+	Facts   string
+	ID      int64
+}
+
+func (q *Queries) UpdateProblem(ctx context.Context, arg UpdateProblemParams) error {
+	_, err := q.db.ExecContext(ctx, updateProblem,
+		arg.Tape,
+		arg.Drive,
+		arg.Message,
+		arg.Facts,
+		arg.ID,
+	)
+	return err
 }

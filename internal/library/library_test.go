@@ -636,6 +636,35 @@ func TestCheckDue(t *testing.T) {
 	})
 }
 
+// A suspect tape still counts, but its check is due at once, and only that makes it a normal
+// tape again.
+func TestSuspect(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		s := newShelf(t)
+		defer s.events.Close()
+		s.write(ps5(0, 1))
+		time.Sleep(time.Hour)
+		begun := time.Now().UTC().Truncate(time.Second)
+		suspect := func(t *library.Tx) error { return t.Suspect("T001") }
+		s.do(suspect)
+		time.Sleep(time.Hour)
+		s.do(suspect) // the first time counts
+		s.do(func(t *library.Tx) error { return errors.Join(t.Written("T001", empty), t.Fill("T001")) })
+		got := s.tape("T001")
+		if !got.Suspect || got.State != library.StateCheckDue || got.Condition != library.OK || got.NextCheckAt == nil || !got.NextCheckAt.Equal(begun) {
+			t.Errorf("the suspect tape is %+v", got)
+		}
+		s.do(func(t *library.Tx) error { return t.Checked("T001") })
+		if got = s.tape("T001"); got.Suspect || got.State != library.StateFull || !got.NextCheckAt.After(time.Now().AddDate(0, 11, 0)) {
+			t.Errorf("after its check, the tape is %+v", got)
+		}
+		if err := s.Change(t.Context(), func(t *library.Tx) error { return t.Suspect("T099") }); err == nil {
+			t.Error("a tape that does not exist is suspect")
+		}
+	})
+}
+
 func TestEdit(t *testing.T) {
 	t.Parallel()
 	s := newShelf(t)

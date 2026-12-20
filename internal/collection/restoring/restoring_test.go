@@ -199,6 +199,15 @@ func TestWhichCopy(t *testing.T) {
 		cancel(ask(number)) // nobody can find the first one
 		r.must(r.library.Change(t.Context(), func(tx *library.Tx) error { return tx.Find(first) }))
 
+		// Nobody relies on the first one before it was checked.
+		r.must(r.library.Change(t.Context(), func(tx *library.Tx) error { return tx.Suspect(first) }))
+		cancel(ask(number))
+		r.must(r.library.Change(t.Context(), func(tx *library.Tx) error { return tx.Suspect(number) }))
+		cancel(ask(first))
+		r.must(r.library.Change(t.Context(), func(tx *library.Tx) error { return tx.Checked(first) }))
+		cancel(ask(first))
+		r.must(r.library.Change(t.Context(), func(tx *library.Tx) error { return tx.Checked(number) }))
+
 		r.insert(second) // now it needs no change
 		r.wait(time.Minute)
 		d, err := r.engine.DryRun(t.Context(), r.spec(object{"files": r.selected("g/one/large")}))

@@ -105,11 +105,12 @@ func openWaitingSite(t *testing.T) *waitingSite {
 	changes := bus.Subscribe()
 	defer changes.Close()
 	ctx, stop := context.WithCancel(context.Background())
-	ended := make(chan struct{}, 2)
-	for _, run := range []func(context.Context){registry.Run, scanner.Run} {
+	ended := make(chan struct{}, 3)
+	dirty := cleaning.Watcher{Log: log, Store: st, Bus: bus, Drives: registry}
+	for _, run := range []func(context.Context){registry.Run, scanner.Run, dirty.Run} {
 		go func() { run(ctx); ended <- struct{}{} }()
 	}
-	t.Cleanup(func() { stop(); <-ended; <-ended })
+	t.Cleanup(func() { stop(); <-ended; <-ended; <-ended })
 	s.must(s.jobs.Start(t.Context()))
 	t.Cleanup(s.jobs.Stop)
 	for found := false; !found; { // a test of the drive needs it

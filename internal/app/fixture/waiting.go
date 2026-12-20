@@ -108,17 +108,22 @@ func (a *App) Problems(context.Context) (app.Problems, error) {
 		j.State, j.Drive, j.Position = job.Stopped, h.drives[0].Serial, 0
 		return &j
 	}
+	waits := func(id int64) *job.Job {
+		j := stopped(id)
+		j.State, j.Wait = job.Waiting, &job.Wait{Reason: job.ReasonSource, Since: on(19, 40)}
+		return j
+	}
 	const emptied = "/storage/games/retro"
 	waiting, onTape := h.collection(retro).waiting, h.contents["T007"]
 	first := h.tape("T001")
 	p := app.Problems{Examples: true, All: []app.Problem{
 		{
-			ID: 1, Kind: app.ProblemPowerCut, OpenedAt: on(3, 12), SafeUntil: on(2, 58), Job: stopped(57),
+			ID: 1, Kind: app.ProblemPowerCut, OpenedAt: on(3, 12), StoppedAt: on(3, 12), SafeUntil: on(2, 58), Job: stopped(57),
 			Collection: ps5, Tape: "T008",
 		},
 		{
-			ID: 2, Kind: app.ProblemSource, OpenedAt: on(19, 40), Job: stopped(58),
-			Collection: family, Tape: "T010", Path: "/storage/home",
+			ID: 2, Kind: app.ProblemSource, OpenedAt: on(19, 40), Job: waits(58),
+			Collection: family, Tape: "T010", Path: "/storage/home", Why: "/storage/home is a network mount and stopped answering.",
 			Items: h.collection(family).waiting.items, ItemsLeft: 28, RetryEvery: 15 * time.Minute, RetryFor: 6 * time.Hour,
 		},
 		{
@@ -131,6 +136,8 @@ func (a *App) Problems(context.Context) (app.Problems, error) {
 		{
 			ID: 4, Kind: app.ProblemWriteError, OpenedAt: on(18, 5), Job: stopped(59), Drive: h.drives[0].Serial,
 			Collection: retro, Volume: h.volumeName(retro, 2), Tape: "T011", Written: 420 * gb,
+			Message: "The drive reported a media error at 420 GB. Everything written so far was read back and is fine. T011 is closed at 420 GB" +
+				" and marked suspect, so it gets a full check before restores rely on it. The rest goes to the next blank tape.",
 		},
 		{
 			ID: 5, Kind: app.ProblemTapeCheck, OpenedAt: on(16, 30), Collection: ps5, Volume: first.Name, Tape: first.ID,

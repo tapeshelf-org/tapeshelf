@@ -219,12 +219,13 @@ func (w *work) ready(ctx context.Context, p *plan.Part) (ready bool, out *job.Ou
 	if err != nil {
 		return false, nil, err
 	}
-	gone, err := s.look(ctx, f.Path, why)
+	none, err := s.look(ctx, f.Path, why)
 	if err != nil {
 		return false, nil, err
 	}
-	if gone != "" {
-		return false, new(job.Stop(gone, 0)), nil
+	if none.is() {
+		out, err := w.unreachable(ctx, none)
+		return false, &out, err
 	}
 	w.c.leave(p.Item)
 	reason, _ := reasonOf(why)
@@ -278,7 +279,7 @@ func (w *work) hash(ctx context.Context, f *bigFile) (why, err error) {
 		}
 		at = p.offset + p.length
 		r.At, r.State = at, p.state
-		return w.save(nil)
+		return errors.Join(w.run.Solved(), w.save(nil))
 	})
 	if errors.Is(err, pipeline.ErrUnreachable) {
 		return errors.Join(why, err), nil

@@ -8,6 +8,8 @@
 // writes to no tape.
 //
 // The date is stored by the registry of the drives, which sees every cleaning.
+//
+// Watcher stores as a problem that a drive asks for cleaning.
 package cleaning
 
 import (

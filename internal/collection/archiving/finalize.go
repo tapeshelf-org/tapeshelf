@@ -17,6 +17,11 @@ func (w *work) finalize(ctx context.Context) (job.Outcome, error) {
 	if w.c.Volume == 0 {
 		return job.End(), nil // there was nothing more to write
 	}
+	if w.dealt() {
+		// The tape is done, and the rest goes on the next one.
+		w.c = w.c.again()
+		return job.End(job.StepPlan), w.save(nil)
+	}
 	w.run.Progress(job.Amount{}, job.Amount{})
 	w.run.Detail("Writing the manifest and a copy of the catalog on the tape.")
 	if !w.c.Described {
@@ -35,7 +40,10 @@ func (w *work) finalize(ctx context.Context) (job.Outcome, error) {
 	w.Writer.Backups.StartAfterTape()
 	w.run.Detail("Manifest and catalog copy on the tape, catalog backup on the NAS")
 	if w.c.End == damaged || w.c.Undescribed {
-		w.run.Detail("The catalog has everything that is on the tape, and its backup is on the NAS. The tape had no room for a new manifest.")
+		w.run.Detail("The catalog has everything that is on the tape, and its backup is on the NAS. The tape did not take a new manifest.")
+	}
+	if w.c.End.suspect() {
+		return w.suspect(ctx)
 	}
 	more, err := w.goesOn(ctx)
 	if err != nil {
@@ -191,6 +199,9 @@ func (w *work) close(forget []int64, usage tape.Usage, full bool) error {
 			if err == nil && full {
 				err = tx.Fill(w.c.Tape)
 			}
+			if err == nil && w.c.End.suspect() {
+				err = tx.Suspect(w.c.Tape)
+			}
 			if err == nil {
 				err = tx.Complete(w.c.Tape)
 			}
@@ -230,6 +241,9 @@ func (w *work) summary() string {
 	}
 	if w.c.Left > 0 {
 		text += " " + count(w.c.Left, "file") + " could not be read and go on waiting."
+	}
+	if w.c.Again > 0 {
+		text += " " + count(w.c.Again, "file") + " had to be written a second time."
 	}
 	if w.c.Wrong == 1 {
 		text += " 1 file on the tape was not right, so it does not count and goes on waiting."

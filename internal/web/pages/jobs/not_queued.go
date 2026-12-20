@@ -96,6 +96,8 @@ func WhyNot(n collection.NotQueued) Why {
 		return ended(copy.NotQueuedFailed, copy.NotQueuedFailedNote, ui.Bad)
 	case collection.NotWritten:
 		return ended(copy.NotQueuedNotWritten, copy.NotQueuedNotWrittenNote, ui.Warn)
+	case collection.NotReached:
+		return ended(copy.NotQueuedNotReached, copy.NotQueuedNotReachedNote, ui.Warn)
 	case collection.NotBegun:
 		return Why{copy.NotQueuedBegun, copy.NotQueuedBegunNote, ui.Info}
 	case collection.NotSettled:

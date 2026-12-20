@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/a-h/templ"
 
@@ -53,6 +54,27 @@ func real(t *testing.T) []app.Problem {
 	}
 }
 
+// stored are the problems of jobs as the application has them: what is not known yet is empty.
+func stored(t *testing.T) map[string]app.Problem {
+	all := states(t)
+	stopped, waits, runs := all["stopped"], all["source"], all["stopped"]
+	runs.State = job.Running
+	unreachable := app.Problem{
+		ID: 11, Kind: app.ProblemSource, Job: &waits, Collection: "ps5", CollectionName: "PS5", Path: "/storage/ps5",
+		Why: "The share that was mounted at /storage/ps5 is not there. Mount it again.", RetryEvery: 15 * time.Minute, RetryFor: 6 * time.Hour,
+	}
+	trying, gaveUp := unreachable, unreachable
+	trying.Job, trying.Tape, trying.Items, trying.ItemsLeft = &runs, "T008", 2, 1
+	gaveUp.Job, gaveUp.Tape, gaveUp.Items, gaveUp.ItemsLeft = &stopped, "T008", 2, 1
+	write := app.Problem{ID: 12, Kind: app.ProblemWriteError, Job: &stopped, Drive: "HU1", Collection: "ps5", CollectionName: "PS5", Message: "The drive could not format the blank tape."}
+	verify := write
+	verify.ID, verify.Kind, verify.Tape, verify.Volume, verify.Message = 13, app.ProblemVerifyFailed, "T008", "PS5 Vol. 3", "T008 did not have what was written to it."
+	return map[string]app.Problem{
+		"unreachable": unreachable, "trying": trying, "gave up": gaveUp, "write": write, "verify": verify,
+		"drive": {ID: 14, Kind: app.ProblemDriveGone, Job: &stopped, Drive: "HU1", Message: "The drive was gone 3 times."},
+	}
+}
+
 func dirty(alerts ...tape.Alert) app.Problem {
 	info := tape.DriveInfo{Serial: "HU10427XJK", Vendor: "HP", Model: "Ultrium 5-SCSI", Generation: 5}
 	return app.Problem{Kind: app.ProblemDriveDirty, Drive: info.Serial, Dirty: &drives.Drive{DriveInfo: info, Alerts: alerts}}
@@ -82,7 +104,7 @@ func TestProblemCards(t *testing.T) {
 		buttons     string
 	}
 	sample := sampleProblems(t, fixture.Everyday).All
-	lost := sample[4]
+	stored, lost := stored(t), sample[4]
 	lost.Lost, lost.CopyPlace = 3, ""
 	changed := folder("/storage/new", scan.Changed, nil)
 	changed.CollectionName, changed.Collection = "", ""
@@ -103,6 +125,12 @@ func TestProblemCards(t *testing.T) {
 		{real(t)[4], card{"A folder can't be reached", "scan, Dec 18, 03:04 · Movies", ui.BoxWarn, "does not answer. Check the server or the disk from which it comes. The files that tapeshelf knows", "Look again"}},
 		{real(t)[5], card{"The drive asks for cleaning", "HP Ultrium 5-SCSI · HU10427XJK", ui.BoxWarn, "insert an LTO Universal cleaning cartridge", "Clean the drive first"}},
 		{dirty(20, 22), card{"The drive asks for cleaning", "HP Ultrium 5-SCSI · HU10427XJK", ui.BoxWarn, "was used up and has not cleaned the drive. Take another one. When no job", "Clean the drive first"}},
+		{stored["unreachable"], card{"A folder can't be reached", "job #57 · PS5", ui.BoxWarn, "Mount it again. tapeshelf tries again every 15 min for 6 h.", "Try now=retry, Finish without them, add them later=finish_without"}},
+		{stored["trying"], card{"A folder can't be reached", "job #57 · PS5 → T008", ui.BoxWarn, "1 of 2 items are left. tapeshelf is trying again now.", ""}},
+		{stored["gave up"], card{"A folder can't be reached", "job #57 · PS5 → T008", ui.BoxWarn, "tapeshelf has tried again for 6 h and has stopped the job", "Try now=retry, Finish without them, add them later=finish_without"}},
+		{stored["write"], card{"Write error on a blank tape", "job #57 · PS5", ui.BoxBad, "The drive could not format", "*Insert a blank tape=use_blank_tape, Clean the drive first"}},
+		{stored["verify"], card{"T008 does not keep what is written to it", "job #57 · PS5 Vol. 3", ui.BoxBad, "T008 did not have", "*Insert a blank tape=use_blank_tape, Clean the drive first"}},
+		{stored["drive"], card{"The drive was gone several times", "job #57 · PS5: 2 new items → Vol. 3", ui.BoxBad, "The drive was gone 3 times.", "*Continue=continue"}},
 		{changed, card{"A folder has changed during the scan", "scan, Dec 18, 03:04", ui.BoxWarn, "", "Look again"}},
 		{folder("/storage/x", scan.Forbidden, nil), card{"A folder could not be scanned", "scan, Dec 18, 03:04 · Movies", ui.BoxWarn, "", "Look again"}},
 	} {

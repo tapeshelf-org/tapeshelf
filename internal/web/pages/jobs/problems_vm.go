@@ -12,6 +12,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
@@ -119,10 +120,13 @@ func resolve(p app.Problem, title, label, action string) ui.Action {
 
 func newProblem(p app.Problem, now time.Time) ProblemVM {
 	vm := ProblemVM{ID: problemCardID(p), Box: ui.BoxWarn}
-	act := func(label, action string) ui.Action { return resolve(p, vm.Title, label, action) }
-	primary := func(a ui.Action) ui.Action {
-		a.Kind = ui.BtnPrimary
-		return a
+	// answer adds the button of an action, as long as the problem takes it.
+	answer := func(kind ui.BtnKind, label, action string) {
+		if slices.Contains(p.Actions(), action) {
+			a := resolve(p, vm.Title, label, action)
+			a.Kind = kind
+			vm.addActions(a)
+		}
 	}
 	number := ""
 	if p.Job != nil {
@@ -132,18 +136,26 @@ func newProblem(p app.Problem, now time.Time) ProblemVM {
 	switch p.Kind {
 	case app.ProblemPowerCut:
 		vm.Title, vm.Meta = copy.ProblemPowerCut, copy.JobMeta(number, copy.ProblemGoesTo(p.CollectionName, p.Tape))
-		vm.Text = []string{copy.ProblemPowerCutText(at(p.OpenedAt), at(p.SafeUntil), p.Tape)}
-		vm.addActions(primary(act(copy.ProblemContinue(p.Tape), "continue")), act(copy.ProblemLater, "later"))
+		vm.Text = []string{copy.ProblemPowerCutText(at(p.StoppedAt), at(p.SafeUntil), p.Tape)}
+		answer(ui.BtnPrimary, copy.ProblemContinue(p.Tape), problem.Continue)
+		answer(ui.BtnOutline, copy.ProblemLater, problem.Later)
 	case app.ProblemSource:
 		vm.Title, vm.Meta = copy.ProblemSource, copy.JobMeta(number, copy.ProblemGoesTo(p.CollectionName, p.Tape))
-		vm.Text = []string{copy.ProblemSourceText(p.Path, copy.ProblemLeftOf(format.Count(p.ItemsLeft), format.CountOf(p.Items, "item", "items")), format.Duration(p.RetryEvery), format.Duration(p.RetryFor))}
-		vm.addActions(act(copy.ProblemTryNow, "retry"), act(copy.ProblemFinishWithout, "finish_without"))
-	case app.ProblemWriteError:
+		vm.Text = []string{sourceText(p)}
+		answer(ui.BtnOutline, copy.ProblemTryNow, problem.Retry)
+		answer(ui.BtnOutline, copy.ProblemFinishWithout, problem.FinishWithout)
+	case app.ProblemWriteError, app.ProblemVerifyFailed:
 		vm.Title, vm.Meta = copy.ProblemWriteError(p.Tape), copy.JobMeta(number, cmp.Or(p.Volume, p.CollectionName))
-		vm.Box = ui.BoxBad
-		vm.Text = []string{copy.ProblemWriteErrorText(p.Tape, format.Bytes(p.Written))}
-		clean := ui.Action{Label: copy.ProblemClean, Of: vm.Title, URL: routes.DriveClean(p.Drive), Target: "#" + problemsID}
-		vm.addActions(primary(act(copy.ProblemBlankTape, "use_blank_tape")), clean)
+		if p.Kind == app.ProblemVerifyFailed {
+			vm.Title = copy.ProblemVerifyFailed(p.Tape)
+		}
+		vm.Box, vm.Text = ui.BoxBad, []string{p.Message}
+		answer(ui.BtnPrimary, copy.ProblemBlankTape, problem.UseBlankTape)
+		vm.addActions(ui.Action{Label: copy.ProblemClean, Of: vm.Title, URL: routes.DriveClean(p.Drive), Target: "#" + problemsID})
+	case app.ProblemDriveGone:
+		vm.Title, vm.Meta = copy.ProblemDriveGone, copy.JobMeta(number, cmp.Or(p.CollectionName, p.Job.Title))
+		vm.Box, vm.Text = ui.BoxBad, []string{p.Message}
+		answer(ui.BtnPrimary, copy.ProblemResume, problem.Continue)
 	case app.ProblemTapeCheck:
 		vm.Title, vm.Meta = copy.ProblemTapeCheck(p.Tape), copy.ProblemCheck+" · "+cmp.Or(p.Volume, p.CollectionName)
 		vm.Box = ui.BoxBad
@@ -153,7 +165,7 @@ func newProblem(p app.Problem, now time.Time) ProblemVM {
 			vm.Text = []string{copy.ProblemTapeCheckLost(unreadable, files, format.Count(p.Lost))}
 		}
 		vm.addLink(ui.BtnProps{Label: copy.ProblemRebuild, Href: routes.TapeRebuild(p.Tape), Kind: ui.BtnPrimary})
-		vm.addActions(act(copy.ProblemCheckAgain, "check_again"))
+		answer(ui.BtnOutline, copy.ProblemCheckAgain, problem.CheckAgain)
 	case app.ProblemFolder:
 		newFolderProblem(&vm, p, at(p.OpenedAt))
 	case app.ProblemDriveDirty:
@@ -172,6 +184,24 @@ func newProblem(p app.Problem, now time.Time) ProblemVM {
 		newJobProblem(&vm, *p.Job)
 	}
 	return vm
+}
+
+// sourceText says what cannot be reached, how much of the job is left, and what tapeshelf does
+// about it.
+func sourceText(p app.Problem) string {
+	text := p.Why
+	if p.ItemsLeft > 0 {
+		text += " " + copy.ProblemLeftOf(format.Count(p.ItemsLeft), format.CountOf(p.Items, "item", "items"))
+	}
+	switch every, limit := format.Duration(p.RetryEvery), format.Duration(p.RetryFor); {
+	case p.GaveUp():
+		text += " " + copy.ProblemSourceGivenUp(limit)
+	case p.Trying():
+		text += " " + copy.ProblemSourceTrying
+	default:
+		text += " " + copy.ProblemSourceRetry(every, limit)
+	}
+	return text
 }
 
 // problemCardID stays with a problem, so that the focus does.

@@ -121,7 +121,7 @@ func (c *change) to(j *gen.Job, state State) error {
 		}
 		j.Wait = nil
 	}
-	if state != Waiting && state != Stopped {
+	if state == Queued || state == Paused || state.Finished() {
 		j.Problem = nil
 	}
 	if err := c.closeProblems(j); err != nil {
@@ -157,6 +157,15 @@ func (c *change) closeProblems(j *gen.Job) error {
 		c.events = append(c.events, events.ProblemResolved{Problem: id})
 	}
 	return err
+}
+
+// solved closes the problem of a job that runs and has tried again by itself.
+func (c *change) solved(j *gen.Job) error {
+	j.Problem = nil
+	if err := c.closeProblems(j); err != nil {
+		return err
+	}
+	return c.save(j)
 }
 
 // ended gives up what is kept for a job, also by its kind.
@@ -211,6 +220,28 @@ func (c *change) front() int64 {
 		rank = min(rank, j.Rank)
 	}
 	return rank - 1
+}
+
+// goesOn puts a job with which the user goes on before the queue. Only a cleaning stays before
+// it: whoever cleans the drive first and then answers the problem of the job wants that order.
+func (c *change) goesOn(j *gen.Job) error {
+	j.Rank = c.front()
+	for _, other := range slices.Backward(c.jobs) {
+		if State(other.State) != Queued || other.ID == j.ID {
+			continue
+		}
+		step, _, err := c.currentStep(other.ID)
+		if err != nil {
+			return err
+		}
+		if step.Name == StepClean {
+			other.Rank = c.front()
+			if err := c.save(other); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func (c *change) end() int64 {

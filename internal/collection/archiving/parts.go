@@ -115,12 +115,12 @@ func (t *writing) pieceDone(ctx context.Context, u *unit, r pipeline.Result) (co
 		}
 		return false, nil
 	}
-	gone, err := t.sources.look(ctx, t.c.Part.Path, r.Err)
+	none, err := t.sources.look(ctx, t.c.Part.Path, r.Err)
 	switch {
 	case err != nil:
 		return false, err
-	case gone != "":
-		return false, goneError(gone)
+	case none.is():
+		return false, goneError{none}
 	case r.Err != nil:
 		return false, t.giveUp(ctx, u.item, r.Err)
 	}

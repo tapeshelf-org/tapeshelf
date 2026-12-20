@@ -45,10 +45,10 @@ func (l *library) finishScan() {
 }
 
 // ended ends a write job of a collection.
-func (l *library) ended(id string, state job.State, written bool) {
+func (l *library) ended(id string, state job.State, left catalog.HoldReason) {
 	l.t.Helper()
 	l.must(l.store.WriteTx(l.t.Context(), func(q *gen.Queries) error {
-		return l.Ended(l.t.Context(), q, id, 7, state, written)
+		return l.Ended(l.t.Context(), q, id, 7, state, left)
 	}))
 }
 
@@ -78,20 +78,21 @@ func TestNotQueued(t *testing.T) {
 
 	// How the last job has ended, and what makes it start again.
 	for _, tt := range []struct {
-		state   job.State
-		written bool
-		want    string
+		state job.State
+		left  catalog.HoldReason
+		want  string
 	}{
-		{job.Cancelled, true, "films cancelled 50"}, {job.Failed, true, "films failed 50"},
-		{job.Done, false, "films nothing_written 50"}, {job.Done, true, "films soon"},
+		{job.Cancelled, "", "films cancelled 50"}, {job.Failed, catalog.HoldUnreachable, "films failed 50"},
+		{job.Done, catalog.HoldNothingWritten, "films nothing_written 50"}, {job.Done, catalog.HoldUnreachable, "films unreachable 50"},
+		{job.Done, "", "films soon"},
 	} {
-		l.ended("films", tt.state, tt.written)
+		l.ended("films", tt.state, tt.left)
 		if got := l.notQueued(lto5); !strings.Contains(got, tt.want) {
-			t.Errorf("after a job that is %s, written %v: %s", tt.state, tt.written, got)
+			t.Errorf("after a job that is %s, left %q: %s", tt.state, tt.left, got)
 		}
 	}
-	l.ended("films", job.Failed, false)
-	l.ended("nothing", job.Failed, false) // the collection was deleted
+	l.ended("films", job.Failed, "")
+	l.ended("nothing", job.Failed, "") // the collection was deleted
 
 	// Items of a size that no tape has.
 	l.find("photos", "photos/0/g", 1300, "photos/1/g", 1300)
@@ -146,7 +147,7 @@ func TestNotQueuedForLater(t *testing.T) {
 	if err != nil || len(all) != 1 || all[0].Reason != collection.NotLater || all[0].Waiting != 0 || all[0].Later != (catalog.ItemAmount{Items: 2, Bytes: 40e9}) || all[0].CanForce() {
 		t.Errorf("%+v, %v", all, err)
 	}
-	l.ended("games", job.Cancelled, false)
+	l.ended("games", job.Cancelled, "")
 	choose(collection.ItemsNow)
 	if got := l.notQueued(lto5); got != "games too_little 10" {
 		t.Error(got)

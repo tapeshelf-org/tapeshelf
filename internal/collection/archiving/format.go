@@ -37,8 +37,9 @@ func (w *work) tapesHere(in *tape.Tape) collection.Tapes {
 // needless returns an outcome if the job does not need a blank tape any more. It can have
 // waited for weeks for this one. Otherwise it returns the plan for it.
 func (w *work) needless(ctx context.Context, in *tape.Tape) (*collection.Planned, *job.Outcome, error) {
-	if why, err := w.missing(ctx); why != "" || err != nil {
-		return nil, new(job.Stop(why, 0)), err
+	if none, err := w.missing(ctx); none.is() || err != nil {
+		out, err := w.orUnreachable(ctx, none, err)
+		return nil, &out, err
 	}
 	planned, v, err := w.next(ctx, w.p, &w.c, w.tapesHere(in))
 	switch {
@@ -88,6 +89,9 @@ func (w *work) format(ctx context.Context) (job.Outcome, error) {
 				return job.Outcome{}, err
 			}
 		}
+	}
+	if w.c.Without {
+		return w.without()
 	}
 	if blanktape.Answered(w.run) {
 		// Nothing is erased for a job that does not need the tape any more.

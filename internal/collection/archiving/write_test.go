@@ -18,6 +18,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
@@ -275,9 +276,9 @@ func TestShareGoesAwayDuringTheWrite(t *testing.T) {
 				}
 				r.insert(r.blank())
 				id := r.queue(g)
-				j := r.until(id, "stopped")
+				j := r.until(id, "waiting")
 				says := map[string]string{
-					"the folder is empty": "is not there or empty. Look whether its share is mounted, then resume the job.",
+					"the folder is empty": "is not there or empty. Look whether its share is mounted. tapeshelf tries again every 15 minutes for 6 hours.",
 					"every file fails":    "Many files one after the other could not be read",
 					"a read hangs":        "A file could not be read for a long time",
 				}[how]
@@ -298,7 +299,13 @@ func TestShareGoesAwayDuringTheWrite(t *testing.T) {
 					r.must(errors.Join(os.Remove(r.path("g")), os.Rename(r.path("away"), r.path("g"))))
 				}
 				mu.Unlock()
-				must(r.engine.Resume(t.Context(), id))
+				var facts problem.SourceFacts
+				if p := r.problem(id); p.Kind != problem.Source || p.Facts(&facts) != nil || facts.Items != 4 || facts.ItemsLeft != 2 || !strings.HasPrefix(facts.Path, r.path("g")) {
+					t.Errorf("the problem is %+v with %+v", p, facts)
+				}
+				if how != "every file fails" { // otherwise the job finds out by itself
+					r.answer(id, problem.Retry)
+				}
 				r.until(id, "done")
 				r.compare(g)
 				r.described(g)
@@ -532,11 +539,10 @@ func TestAnotherShareIsMounted(t *testing.T) {
 				r.insert(tp)
 				r.mounts = mounts
 				id := r.queue(g)
-				if j := r.until(id, "stopped"); !strings.Contains(current(j).Detail, says) || tp.State().Content != tape.ContentBlank {
+				if j := r.until(id, "waiting"); !strings.Contains(current(j).Detail, says) || r.problem(id).Kind != problem.Source || tp.State().Content != tape.ContentBlank {
 					t.Errorf("the job is %s", summary(j))
 				}
 				r.mounts = nil
-				must(r.engine.Resume(t.Context(), id))
 				r.until(id, "done")
 				r.compare(g)
 			})

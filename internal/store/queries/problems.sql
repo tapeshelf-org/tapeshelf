@@ -1,9 +1,21 @@
 -- name: AddProblem :one
-INSERT INTO problems (kind, job, tape, drive, facts, opened_at) VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO problems (kind, job, tape, drive, message, facts, opened_at) VALUES (?, ?, ?, ?, ?, ?, ?)
 RETURNING id;
 
 -- name: GetProblem :one
 SELECT * FROM problems WHERE id = ?;
+
+-- name: UpdateProblem :exec
+UPDATE problems SET tape = ?, drive = ?, message = ?, facts = ? WHERE id = ?;
+
+-- name: ListProblems :many
+SELECT * FROM problems WHERE id < sqlc.arg(before) ORDER BY id DESC LIMIT sqlc.arg(limit);
+
+-- name: ListOpenProblems :many
+SELECT * FROM problems WHERE resolved_at IS NULL AND id < sqlc.arg(before) ORDER BY id DESC LIMIT sqlc.arg(limit);
+
+-- name: GetProblemOfDrive :one
+SELECT * FROM problems WHERE resolved_at IS NULL AND job IS NULL AND kind = ? AND drive = ?;
 
 -- No row changes if it is over already.
 -- name: ResolveProblem :execrows

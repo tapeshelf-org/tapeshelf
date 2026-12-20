@@ -96,6 +96,9 @@ func (w *work) verify(ctx context.Context) (out job.Outcome, err error) {
 	if err == nil && r.wrong > maxTold {
 		err = w.log("%d files on %s were wrong in all.", r.wrong, w.c.Tape)
 	}
+	if err == nil && r.wrong > 0 {
+		return w.wrong(r)
+	}
 	return job.End(), err
 }
 
@@ -114,6 +117,7 @@ type reading struct {
 	right       []int64 // that of the items before it that is not stored yet
 	stored      time.Time
 	wrong       int
+	wrongBytes  int64
 	// gaps says from where on a file that is larger than a tape does not count any more,
 	// because a piece of it is wrong.
 	gaps  map[int64]int64
@@ -207,6 +211,7 @@ func (r *reading) compared(u catalog.Unverified, files int, shownAs string, err 
 		return nil
 	}
 	r.Log.Warn("a file on a tape is not what was written", "job", r.run.ID, "tape", r.c.Tape, "block", u.Block, "err", err)
+	r.wrongBytes += u.Size
 	if r.wrong++; r.wrong > maxTold {
 		return nil
 	}

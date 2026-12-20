@@ -36,6 +36,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/schedule"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
@@ -66,6 +67,8 @@ type guard struct {
 	answer func(*tape.Status)
 	// listError is the answer of every mounted volume to List, if it is set.
 	listError error
+	// formatError is the answer to the next Format, if it is set.
+	formatError error
 	// uuid is what every mounted volume says, if it is set.
 	uuid    string
 	formats int
@@ -114,6 +117,11 @@ func (g *guard) Format(ctx context.Context, opts tape.FormatOptions) error {
 				g.r.t.Errorf("the job uses the number %s twice", known.ID)
 			}
 		}
+	}
+	var failed error
+	g.set(func() { failed, g.formatError = g.formatError, nil })
+	if failed != nil {
+		return failed
 	}
 	return g.Drive.Format(ctx, opts)
 }
@@ -574,14 +582,45 @@ func (r *rig) until(id int64, what string) *job.Job {
 	return j
 }
 
-// untilNext waits for the moment when the job is done or asks for the next blank tape.
+// untilNext waits for the moment when the job is done or asks for the next blank tape. If it
+// has stopped because of a tape, the answer is to take another one.
 func (r *rig) untilNext(id int64) *job.Job {
 	r.t.Helper()
-	j := r.follow(id, func(j *job.Job) bool { return j.State.Finished() || j.State == job.Stopped || asksForBlank(j) })
+	next := func(j *job.Job) bool { return j.State.Finished() || j.State == job.Stopped || asksForBlank(j) }
+	j := r.follow(id, next)
+	if j.State == job.Stopped && j.Problem != nil {
+		if kind := r.problem(id).Kind; kind == problem.WriteError || kind == problem.VerifyFailed {
+			r.answer(id, problem.UseBlankTape)
+			j = r.follow(id, next)
+		}
+	}
 	if j.State != job.Done && !asksForBlank(j) {
 		r.t.Fatalf("the job is %s\n%s", summary(j), r.lines(id))
 	}
 	return j
+}
+
+// problem returns the open problem of a job.
+func (r *rig) problem(id int64) *problem.Problem {
+	r.t.Helper()
+	j := r.get(id)
+	if j.Problem == nil {
+		r.t.Fatalf("the job has no problem: %s\n%s", summary(j), r.lines(id))
+	}
+	p, err := problem.Get(r.t.Context(), r.store.Read(), *j.Problem)
+	r.must(err)
+	if p.Job != id || p.ResolvedAt != nil || p.Message == "" {
+		r.t.Errorf("the problem of job %d is %+v", id, p)
+	}
+	return p
+}
+
+// answer is what App.ResolveProblem does.
+func (r *rig) answer(id int64, action string) {
+	r.t.Helper()
+	p := r.problem(id)
+	r.must(p.Check(action))
+	must(r.engine.Answer(r.t.Context(), p.ID, action, nil))
 }
 
 func asksForBlank(j *job.Job) bool {

@@ -92,8 +92,8 @@ func TestTheProblemsOfAJob(t *testing.T) {
 		}
 		return nil
 	})
-	n := problem.New{Kind: "test"}
-	first, second, other, none := open(t, st, job, n), open(t, st, job, n), open(t, st, job-1, n), open(t, st, 0, n)
+	n := problem.New{Kind: problem.WriteError}
+	first, second, other, none := open(t, st, job, n), open(t, st, job, n), open(t, st, job-1, n), open(t, st, 0, problem.New{Kind: problem.TapeCheck})
 	write(t, st, func(q *gen.Queries) error {
 		closed, err := problem.CloseOfJob(t.Context(), q, job, second, now)
 		if !reflect.DeepEqual(closed, []int64{first}) {

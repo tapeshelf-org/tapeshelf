@@ -117,8 +117,11 @@ func (w *work) plan(ctx context.Context) (job.Outcome, error) {
 	if !current {
 		return job.Stop("Another job works on this collection. Resume this one when that is done.", 0), nil
 	}
-	if why, err := w.missing(ctx); why != "" || err != nil {
-		return job.Stop(why, 0), err
+	if w.c.Without {
+		return w.without()
+	}
+	if none, err := w.missing(ctx); none.is() || err != nil {
+		return w.orUnreachable(ctx, none, err)
 	}
 	in, err := tape.Inside(ctx, w.drive)
 	if err != nil {
@@ -188,7 +191,7 @@ func (w *work) choose(ctx context.Context, planned *collection.Planned, v *plan.
 
 // again returns what the next volume begins with.
 func (c *checkpoint) again() checkpoint {
-	return checkpoint{Before: c.Before, Leave: c.Leave, Dropped: c.Dropped}
+	return checkpoint{Before: c.Before, Leave: c.Leave, Dropped: c.Dropped, Without: c.Without}
 }
 
 // closing returns the tapes of the open volumes that the plan gives nothing any more: a
@@ -246,6 +249,16 @@ func (w *work) nothing(planned *collection.Planned) (job.Outcome, error) {
 	if f, ok := errors.AsType[*fault.Error](whyNot(planned)); ok {
 		why += " " + f.Message
 	}
+	return w.ends(why)
+}
+
+// without ends a job that has no volume and shall not read any more.
+func (w *work) without() (job.Outcome, error) {
+	return w.ends("Finished without the files that could not be reached. They go on waiting.")
+}
+
+// ends ends a job that writes no other volume.
+func (w *work) ends(why string) (job.Outcome, error) {
 	w.run.Detail(why)
 	if err := w.run.Log("%s", why); err != nil {
 		return job.Outcome{}, err
@@ -275,9 +288,24 @@ func (c *checkpoint) leave(item int64) {
 // that counts now: then something is wrong with the drive, the tapes or the files, and the job
 // must not use up one blank tape after the other.
 func (w *work) goesOn(ctx context.Context) (bool, error) {
+	if w.c.Without {
+		return false, nil
+	}
 	if w.c.New && w.c.Read == (job.Amount{}) && w.c.Partly == 0 || len(w.c.Leave) > maxLeave {
 		return false, nil
 	}
 	_, v, err := w.next(ctx, w.p, &w.c, w.tapesHere(nil))
+	return v != nil, err
+}
+
+// waitsStill says whether a job has something left for another volume after one that takes
+// nothing more because of an error. It is enough for a tape then, however little it is:
+// otherwise a part of what the job was for would wait for months.
+func (w *work) waitsStill(ctx context.Context) (bool, error) {
+	if w.c.Without {
+		return false, nil
+	}
+	c := w.c.again()
+	_, v, err := w.next(ctx, w.p, &c, w.tapesHere(nil))
 	return v != nil, err
 }

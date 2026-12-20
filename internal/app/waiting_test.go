@@ -26,6 +26,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/schedule"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
@@ -34,6 +35,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/cleaning"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
 )
@@ -47,6 +49,8 @@ type waitJob struct {
 	Wait  *job.Wait
 	// Stops and Fails are the two ways in which a job can go wrong.
 	Stops, Fails bool
+	// Problem is the kind of a stored problem. The job stops with it, or tries again.
+	Problem problem.Kind
 }
 
 func waitKind() *jobtest.Kind {
@@ -61,9 +65,15 @@ func waitKind() *jobtest.Kind {
 			if err := run.Params(&w); err != nil {
 				return job.Outcome{}, err
 			}
+			p := problem.New{Kind: w.Problem, Drive: "HU1", Message: "Why.", Facts: problem.SourceFacts{Path: "/storage/a", Why: "It is gone.", Items: 9, ItemsLeft: 4}}
 			switch {
+			case w.Problem == problem.Source:
+				return job.TryAgain(job.Retry{Every: 15 * time.Minute, For: time.Hour, Waiting: "Again.", GivenUp: "No more."}).Opening(p), nil
+			case w.Problem != "":
+				p.Tape, p.Facts = "T001", problem.WrittenFacts{Volume: 1, Bytes: 42}
+				return job.Stop("Why.", 0).Opening(p), nil
 			case w.Stops:
-				return job.Stop("The tape is full.", 7), nil
+				return job.Stop("The tape is full.", 0), nil
 			case w.Fails:
 				return job.Outcome{}, tape.ErrWrongTape
 			case w.Wait != nil:
@@ -218,7 +228,7 @@ func TestProblemsOfJobs(t *testing.T) {
 		}
 		source := &jobtest.Drives{}
 		var all []tape.Drive
-		for i := range 5 {
+		for i := range 6 {
 			d, err := shelf.AddDrive(fake.DriveOptions{Serial: fmt.Sprint("HU", i), Generation: 5})
 			if err != nil {
 				t.Fatal(err)
@@ -233,6 +243,7 @@ func TestProblemsOfJobs(t *testing.T) {
 		}
 		defer engine.Stop()
 		a := New(log, st, nil, engine, Versions{})
+		a.UseLibrary(newLibrary(t, st, bus))
 		a.UseSetup(setuptest.Done(t, st, bus))
 		want := func(step, want string) {
 			t.Helper()
@@ -243,7 +254,7 @@ func TestProblemsOfJobs(t *testing.T) {
 			}
 			var titles []string
 			for _, one := range p.All {
-				if one.Kind != ProblemJob || one.Job == nil {
+				if one.Job == nil || (one.ID == 0) != (one.Kind == ProblemJob) {
 					t.Errorf("%s: the problem is %+v", step, one)
 				}
 				titles = append(titles, one.Job.Title)
@@ -257,8 +268,9 @@ func TestProblemsOfJobs(t *testing.T) {
 		for _, w := range []waitJob{
 			{Title: "tape", Wait: &job.Wait{Reason: job.ReasonTape, Tape: "T001"}}, // only has to be inserted
 			{Title: "blank", Wait: &job.Wait{Reason: job.ReasonBlankTape}},
-			{Title: "source", Wait: &job.Wait{Reason: job.ReasonSource}},
+			{Title: "source", Problem: problem.Source},
 			{Title: "stops", Stops: true},
+			{Title: "media", Problem: problem.WriteError},
 			{Title: "fails", Fails: true}, // has ended, so there is nothing to decide
 		} {
 			params, err := json.Marshal(w)
@@ -271,8 +283,27 @@ func TestProblemsOfJobs(t *testing.T) {
 			}
 			ids[w.Title] = j.ID
 		}
-		want("two of five jobs have a problem", "source, stops")
-		for _, title := range []string{"stops", "source"} {
+		want("three of six jobs have a problem", "source, stops, media")
+		stored, err := a.ListProblems(ctx, true, paging.Request{Limit: 10})
+		if err != nil || len(stored.Items) != 2 {
+			t.Fatalf("the stored problems are %+v, %v", stored.Items, err)
+		}
+		media, gone := stored.Items[0], stored.Items[1]
+		if media.Kind != ProblemWriteError {
+			media, gone = gone, media
+		}
+		if media.Written != 42 || media.Tape != "T001" || media.Volume != "PS5 Vol. 1" || media.Collection != "ps5" || media.Message != "Why." || len(media.Actions()) != 1 || !media.GaveUp() || media.Trying() {
+			t.Errorf("the write error is %+v", media)
+		}
+		if gone.Path != "/storage/a" || gone.Why != "It is gone." || gone.Items != 9 || gone.ItemsLeft != 4 || len(gone.Actions()) != 2 || gone.GaveUp() || gone.Trying() {
+			t.Errorf("the folder is %+v", gone)
+		}
+		time.Sleep(2 * time.Hour)
+		want("after the last try", "source, stops, media")
+		if again, err := a.Problem(ctx, gone.ID); err != nil || !again.GaveUp() || len(again.Actions()) != 2 {
+			t.Errorf("after the last try, the problem is %+v, %v", again, err)
+		}
+		for _, title := range []string{"stops", "source", "media"} {
 			if _, err := a.CancelJob(ctx, ids[title]); err != nil {
 				t.Fatal(err)
 			}
@@ -299,7 +330,10 @@ func TestProblemsOfDrives(t *testing.T) {
 		}
 		done := make(chan struct{})
 		go func() { registry.Run(ctx); close(done) }()
-		defer func() { stop(); <-done }()
+		watched := make(chan struct{})
+		watcher := cleaning.Watcher{Log: log, Store: st, Bus: bus, Drives: registry}
+		go func() { watcher.Run(ctx); close(watched) }()
+		defer func() { stop(); <-done; <-watched }()
 		engine := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: Explain})
 		a := New(log, st, registry, engine, Versions{})
 		a.UseSetup(setuptest.Done(t, st, bus))
@@ -312,7 +346,7 @@ func TestProblemsOfDrives(t *testing.T) {
 				t.Fatalf("%s: %+v, %v", step, p.All, err)
 			}
 			for _, one := range p.All {
-				if one.Kind != ProblemDriveDirty || one.Drive != "HU1" || one.Dirty == nil || one.Dirty.Serial != "HU1" {
+				if one.Kind != ProblemDriveDirty || one.Drive != "HU1" || one.Dirty == nil || one.Dirty.Serial != "HU1" || one.ID == 0 || one.OpenedAt.IsZero() || len(one.Actions()) > 0 {
 					t.Errorf("%s: %+v", step, one)
 				}
 			}

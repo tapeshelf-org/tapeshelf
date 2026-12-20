@@ -173,6 +173,7 @@ type Tape struct {
     ID, Barcode, Generation string // "T007", "T00007L5", "lto5"
     Collection string; Volume, CopyNumber int
     State string // open|full|check_due|lost|damaged|destroyed|replaced|retired
+    Suspect bool // it must be checked before restores rely on it; next_check_at is the time when that was found out
     Version int
     Place string; Trip *int // Trip: the one on which it is on the way
     UsedBytes, CapacityBytes int64
@@ -351,9 +352,9 @@ type ChangedFile struct {
     OnTapes []OnTape  // {version, tape, copy_number, condition, written_at, verified}
 }
 type Problem struct {
-    ID int; Kind string // erase|power_cut|source_unreachable|write_error|verify_failed|tape_failed_check|drive_dirty
+    ID int; Kind string // erase|power_cut|source_unreachable|write_error|verify_failed|tape_failed_check|drive_dirty|drive_gone
     Job *int; Tape, Drive string; Message string
-    Actions []string // the verbs accepted by /problems/{id}/resolve; empty when it is resolved
+    Actions []string // the verbs accepted by /problems/{id}/resolve; empty when it is resolved, and while the job tries again
     Action string    // the answer; "" if there was none
     OpenedAt time.Time; ResolvedAt *time.Time
     Erase *EraseQuestion // only for the kind erase
@@ -786,8 +787,9 @@ How a write works (`POST /jobs` with `kind: "write"`, `collection` and optionall
 - What is left has to be enough by itself to start another volume, unless the job has `force`. Otherwise the job ends.
 - A file counts as archived from `verify` on, whole items at once. `progress` counts the bytes of `write` and then of `verify`.
 - Any tape that is not certainly the right one is ejected unchanged. The job waits with `tape`, and `wrong_tape` and `wrong_tape_number` say which one it was. For a blank tape, see above. If the tape is the right one but lacks a file that the catalog has on it, or a newer version of tapeshelf has described it, the job fails and writes nothing.
-- A file that changes, cannot be read or is gone is left out after a second try, and goes on waiting for another job; the log names the first 20. A file that is larger than a tape is not tried twice. If the share of the collection is not mounted, or many files in a row fail, the job is `stopped`, and `resume` goes on.
-- A tape that is full or damaged earlier than planned is closed. The item that did not fit is taken off it, or stays there without being counted if the tape takes no change any more, and the job writes it as a whole to the next one.
+- A file that changes, cannot be read or is gone is left out after a second try, and goes on waiting for another job; the log names the first 20. A file that is larger than a tape is not tried twice. If the share of the collection is not mounted, or many files in a row fail, the job waits with `source` and has the problem `source_unreachable`.
+- A tape that is full or damaged earlier than planned is closed. The item that did not fit is taken off it, or stays there without being counted if the tape takes no change any more, and the job writes it as a whole to the next one. If it was damaged, the tape is `suspect`, and the job is `stopped` with the problem `write_error` until somebody answers.
+- Files that were not right when they were read back are written to the same tape once more: after `verify` come `write` and `verify` again. If that does not help, the tape is closed and `suspect`, and the job is `stopped` with the problem `verify_failed`.
 - A file that is larger than a tape and whose hash the catalog does not know is read once in the step `plan`, with `progress` in bytes of the file. No tape is needed for that.
 
 How a restore works (`POST /jobs` with `kind: "restore"`; see "Worked examples"):
@@ -821,8 +823,8 @@ What is not queued (`GET /jobs/not-queued`):
 ```go
 type NotQueued struct {
     Kind, Collection string // the kind of the job that is missing: "write"
-    Reason string // soon|stopped|later|too_little|cancelled|failed|nothing_written|first_tape|scan|blank_tape|no_drive|too_large
-    WaitingBytes, MissingBytes int64 // MissingBytes is how much more has to wait for too_little, cancelled, failed and nothing_written
+    Reason string // soon|stopped|later|too_little|cancelled|failed|nothing_written|unreachable|first_tape|scan|blank_tape|no_drive|too_large
+    WaitingBytes, MissingBytes int64 // MissingBytes is how much more has to wait for too_little, cancelled, failed, nothing_written and unreachable
     Later ItemAmount
     Job *int64    // the one that has ended, if that is the reason
     CanForce bool // POST /collections/{id}/archive with force writes it now
@@ -836,7 +838,7 @@ type NotQueued struct {
 
 | Method and path | Purpose | Body | Scope | Screen · button |
 | --- | --- | --- | --- | --- |
-| GET `/problems?open=true`, GET `/problems/{id}` | list, one | → `Problem` | R | Problems |
+| GET `/problems?open=true`, GET `/problems/{id}` | list, the newest first, in pages; one | → `{items, next_cursor}`, `Problem` | R | Problems |
 | POST `/problems/{id}/resolve` | answer it | `{action, confirm}` → `Problem`. `action` is one of the problem's `actions`: `erase`, `continue`, `retry`, `finish_without`, `use_blank_tape`, `check_again`, `later` | Q | InsertTape · Erase; Continue, Try now, Finish without them, Insert a blank tape, Check again, Later |
 
 Erasing a tape that has data has no endpoint of its own. The job waits with the reason `decision`, and `POST /problems/{id}/resolve` needs `{"action": "erase", "confirm": "ERASE"}`:
@@ -846,16 +848,27 @@ Erasing a tape that has data has no endpoint of its own. The job waits with the 
 - A question can be answered once, and only while its job waits for it. After a skip, a pause, a cancel, a restart of the server or an earlier answer it is `409 conflict`.
 - The answer comes before the tape is erased. `GET /jobs/{id}` says how it goes on. The job checks the tape again and erases nothing if it is not the same one any more.
 
-A resolved problem stays readable under its id. Today the only stored problems are questions of the kind `erase`. `GET /problems` and the other kinds come with tapeshelf-89u.9.
+The other kinds, with their `actions`:
 
-`Message` is for scripts. The cards of the page Problems have texts of their own, so whoever stores the problems stores these facts too. `app.Problem` has a field for each of them, and only the sample data fills them in today. Besides the job, its collection and the tape, the card needs:
+- **`source_unreachable`**: `retry`, `finish_without`. The job waits with `source`, tries again every 15 minutes and is `stopped` after 6 hours; the problem stays the same one. `retry` tries now. `finish_without` ends the job with what it has. The files go on waiting, and `GET /jobs/not-queued` has the reason `unreachable` if they would be enough for a job.
+- **`write_error`**, **`verify_failed`**: `use_blank_tape`. The job is `stopped`, and its tape is closed and `suspect`. The answer puts the job into the queue again, and it asks for a blank tape. If nothing is left to write, there is no problem; the tape is `suspect` all the same. To clean the drive first, send `POST /drives/{id}/clean` before the answer: the cleaning stays before the job.
+- **`drive_gone`**: `continue`. The job is `stopped` after the drive was gone three times at the same place.
+- **`power_cut`**: `continue`, `later`. `later` takes the problem away and leaves the job `stopped`. Nothing opens this kind yet; tapeshelf-89u.10 does.
+- **`tape_failed_check`**: `check_again` adds a job of the kind `check` for the tape. Nothing opens this kind yet; tapeshelf-mwp.1 does, and adds the kind of job.
+- **`drive_dirty`**: none, and there is no `job`. It is over when the drive does not ask any more.
 
-- `power_cut`: when writing stopped, and the time of the last index on the tape (`SafeUntil`).
-- `source_unreachable`: the folder (`Path`), how many items are left of how many (`ItemsLeft`, `Items`), how often and how long tapeshelf tries again (`RetryEvery`, `RetryFor`).
-- `write_error`: the bytes that were written and read back (`Written`), the drive for "Clean the drive first".
-- `tape_failed_check`: the files on the tape, those that cannot be read, those of them that exist nowhere else (`Files`, `Unreadable`, `Lost`), and the place of another copy (`CopyPlace`).
+Answers:
 
-A job that has stopped or waits, and a folder that the last scan could not judge, are on the page without a stored problem: their buttons use `/jobs/{id}/…`, `POST /scan` and `POST /scan/confirm-deleted`.
+- An action that is not in the list of the kind is `400 bad_request` with `details.field` = `action`. For a kind without actions, every answer is `409 conflict`.
+- An answer is stored in the same transaction that changes the job. If the problem is over, because somebody has answered it, has cancelled, resumed or skipped the job, or because the job goes on by itself, it is `409 conflict` and changes nothing.
+- `POST /jobs/{id}/resume` of a job that has stopped with a problem goes on in the usual way: it tries again, or uses the next blank tape. The problem is over then, with an empty `action`.
+- The queue decides when a stopped job gets its drive after the answer. If the same thing happens again then, it is a new problem with a new id.
+
+A resolved problem stays readable under its id, and in `GET /problems` without `open`.
+
+`message` is for scripts and notifications. The page Problems also uses the facts that each kind stores; `app.Problem` has a field for each of them, and `internal/problem/kinds.go` says what they mean.
+
+A job that waits for something else or has stopped without a problem, and a folder that the last scan could not judge, are on the page without a stored problem: their buttons use `/jobs/{id}/…`, `POST /scan` and `POST /scan/confirm-deleted`.
 
 ### Catalog and recovery
 

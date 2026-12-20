@@ -155,7 +155,7 @@ func (q *Queries) ListPrintedLabels(ctx context.Context) ([]PrintedLabel, error)
 }
 
 const listTapes = `-- name: ListTapes :many
-SELECT id, prefix, number, digits, volume_id, copy, job_id, replaces, begun_at, cartridge, generation, barcode, volume_uuid, formatted_at, used_bytes, capacity_bytes, written_at, checked_at, full_at, condition, replaced_by, place, note, version, placed_at, erased_at FROM tapes ORDER BY prefix, number
+SELECT id, prefix, number, digits, volume_id, copy, job_id, replaces, begun_at, cartridge, generation, barcode, volume_uuid, formatted_at, used_bytes, capacity_bytes, written_at, checked_at, full_at, condition, replaced_by, place, note, version, placed_at, erased_at, suspect_at FROM tapes ORDER BY prefix, number
 `
 
 // All tape numbers that are reserved or used, also those that never became a tape.
@@ -195,6 +195,7 @@ func (q *Queries) ListTapes(ctx context.Context) ([]Tape, error) {
 			&i.Version,
 			&i.PlacedAt,
 			&i.ErasedAt,
+			&i.SuspectAt,
 		); err != nil {
 			return nil, err
 		}
@@ -210,7 +211,7 @@ func (q *Queries) ListTapes(ctx context.Context) ([]Tape, error) {
 }
 
 const listTapesByUUID = `-- name: ListTapesByUUID :many
-SELECT id, prefix, number, digits, volume_id, copy, job_id, replaces, begun_at, cartridge, generation, barcode, volume_uuid, formatted_at, used_bytes, capacity_bytes, written_at, checked_at, full_at, condition, replaced_by, place, note, version, placed_at, erased_at FROM tapes WHERE volume_uuid IN (/*SLICE:uuids*/?)
+SELECT id, prefix, number, digits, volume_id, copy, job_id, replaces, begun_at, cartridge, generation, barcode, volume_uuid, formatted_at, used_bytes, capacity_bytes, written_at, checked_at, full_at, condition, replaced_by, place, note, version, placed_at, erased_at, suspect_at FROM tapes WHERE volume_uuid IN (/*SLICE:uuids*/?)
 `
 
 func (q *Queries) ListTapesByUUID(ctx context.Context, uuids []*string) ([]Tape, error) {
@@ -259,6 +260,7 @@ func (q *Queries) ListTapesByUUID(ctx context.Context, uuids []*string) ([]Tape,
 			&i.Version,
 			&i.PlacedAt,
 			&i.ErasedAt,
+			&i.SuspectAt,
 		); err != nil {
 			return nil, err
 		}
@@ -301,7 +303,7 @@ func (q *Queries) ListVolumes(ctx context.Context) ([]Volume, error) {
 }
 
 const reserveTape = `-- name: ReserveTape :one
-INSERT INTO tapes (prefix, number, digits, volume_id, copy, job_id, replaces) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id, prefix, number, digits, volume_id, copy, job_id, replaces, begun_at, cartridge, generation, barcode, volume_uuid, formatted_at, used_bytes, capacity_bytes, written_at, checked_at, full_at, condition, replaced_by, place, note, version, placed_at, erased_at
+INSERT INTO tapes (prefix, number, digits, volume_id, copy, job_id, replaces) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id, prefix, number, digits, volume_id, copy, job_id, replaces, begun_at, cartridge, generation, barcode, volume_uuid, formatted_at, used_bytes, capacity_bytes, written_at, checked_at, full_at, condition, replaced_by, place, note, version, placed_at, erased_at, suspect_at
 `
 
 type ReserveTapeParams struct {
@@ -352,6 +354,7 @@ func (q *Queries) ReserveTape(ctx context.Context, arg ReserveTapeParams) (Tape,
 		&i.Version,
 		&i.PlacedAt,
 		&i.ErasedAt,
+		&i.SuspectAt,
 	)
 	return i, err
 }
@@ -379,7 +382,7 @@ func (q *Queries) SetBlankTapes(ctx context.Context, count int64) error {
 }
 
 const setTape = `-- name: SetTape :exec
-UPDATE tapes SET copy = ?, replaces = ?, used_bytes = ?, capacity_bytes = ?, written_at = ?, checked_at = ?, full_at = ?,
+UPDATE tapes SET copy = ?, replaces = ?, used_bytes = ?, capacity_bytes = ?, written_at = ?, checked_at = ?, suspect_at = ?, full_at = ?,
     condition = ?, replaced_by = ?, place = ?, note = ?, version = ?
 WHERE id = ?
 `
@@ -391,6 +394,7 @@ type SetTapeParams struct {
 	CapacityBytes int64
 	WrittenAt     *int64
 	CheckedAt     *int64
+	SuspectAt     *int64
 	FullAt        *int64
 	Condition     string
 	ReplacedBy    *int64
@@ -409,6 +413,7 @@ func (q *Queries) SetTape(ctx context.Context, arg SetTapeParams) error {
 		arg.CapacityBytes,
 		arg.WrittenAt,
 		arg.CheckedAt,
+		arg.SuspectAt,
 		arg.FullAt,
 		arg.Condition,
 		arg.ReplacedBy,

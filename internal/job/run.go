@@ -73,6 +73,9 @@ type Run struct {
 	// the kind has seen it.
 	pausing, asked bool
 	outage         outage
+	// retrying means that the job tries again by itself, and that its problem is still open.
+	// skipped means that it did not have a drive meanwhile.
+	retrying, skipped bool
 }
 
 // sample is the progress at one moment.
@@ -169,6 +172,32 @@ func (r *Run) SetTitle(title string) error {
 	return r.set("title", func(q *gen.Queries) error {
 		return q.SetJobTitle(r.ctx, gen.SetJobTitleParams{Title: title, ID: r.ID})
 	})
+}
+
+// Solved ends the problem because of which the job has tried again: it can read again. Call it
+// when the step does more than to find that out. Otherwise the problem stays open until the
+// step ends, and a share that is gone once more hours later would have no time left.
+func (r *Run) Solved() error {
+	r.mu.Lock()
+	retrying := r.retrying
+	r.mu.Unlock()
+	if !retrying {
+		return nil
+	}
+	err := r.engine.change(r.ctx, func(c *change) error {
+		j, err := c.find(r.ID)
+		if err != nil || j.Problem == nil {
+			return err
+		}
+		return c.solved(j)
+	})
+	if err != nil {
+		return fmt.Errorf("end the problem of job %d: %w", r.ID, err)
+	}
+	r.mu.Lock()
+	r.retrying, r.skipped = false, false
+	r.mu.Unlock()
+	return nil
 }
 
 func (r *Run) set(what string, store func(*gen.Queries) error) error {

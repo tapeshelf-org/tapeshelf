@@ -2,8 +2,8 @@ package catalog
 
 import "github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 
-// Hold keeps tapeshelf from writing a collection by itself after a job that has written
-// nothing. The catalog drops it when the state or the settings of the collection change.
+// Hold keeps tapeshelf from writing a collection by itself after a job that has left
+// something behind. The catalog drops it when the state or the settings of the collection change.
 type Hold struct {
 	Collection int64 // its number
 	Job        int64
@@ -18,6 +18,9 @@ const (
 	HoldCancelled      HoldReason = "cancelled"
 	HoldFailed         HoldReason = "failed"
 	HoldNothingWritten HoldReason = "nothing_written"
+	// HoldUnreachable is for a job that the user has finished without the files that it could
+	// not reach.
+	HoldUnreachable HoldReason = "unreachable"
 )
 
 // Holds returns all of them by the number of their collections.

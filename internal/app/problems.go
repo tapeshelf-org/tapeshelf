@@ -1,7 +1,10 @@
 package app
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -31,8 +34,8 @@ type Problems struct {
 // Problem is one of them. Each kind has facts of its own, so that the page and a
 // notification can each say it in their own way.
 type Problem struct {
-	// ID is for the action resolve of the API. It is 0 if the job or the scan has the
-	// actions itself.
+	// ID is for the action resolve of the API. It is 0 for one that is not stored, because the
+	// job or the scan has the actions itself.
 	ID       int64
 	Kind     ProblemKind
 	OpenedAt time.Time
@@ -46,22 +49,26 @@ type Problem struct {
 	ResolvedAt *time.Time
 	Action     string
 
+	// Message says in whole sentences what has happened. It is "" for a problem without an ID.
+	Message string
+
 	// Erase is set for ProblemErase.
 	Erase *blanktape.Question
-	// Dirty is set for ProblemDriveDirty.
+	// Dirty is set for ProblemDriveDirty, unless the drive is gone for good.
 	Dirty *drives.Drive
 	// Scan is set for ProblemFolder.
 	Scan *scan.Problem
 
-	// SafeUntil is for ProblemPowerCut: everything that was written before is in the index
-	// of the tape.
-	SafeUntil time.Time
-	// These are for ProblemSource. tapeshelf tries again by itself every RetryEvery, until
-	// RetryFor has passed.
-	Path                 string
+	// These are for ProblemPowerCut: when the job stopped, and until when everything that was
+	// written is in the index of the tape.
+	StoppedAt, SafeUntil time.Time
+	// These are for ProblemSource. Why says what is wrong with the folder Path. Until RetryFor
+	// has passed, tapeshelf tries again by itself every RetryEvery; then the job stops.
+	Path, Why            string
 	Items, ItemsLeft     int64
 	RetryEvery, RetryFor time.Duration
-	// Written is for ProblemWriteError: the bytes that are on the tape and were read back.
+	// Written is for ProblemWriteError and ProblemVerifyFailed: the bytes that are on the tape
+	// and were read back.
 	Written int64
 	// These are for ProblemTapeCheck. Lost are the files that cannot be read and exist
 	// nowhere else. CopyPlace is the place with another copy of the tape, or "".
@@ -72,55 +79,70 @@ type Problem struct {
 // ProblemKind says what has happened.
 type ProblemKind string
 
-// The kinds that exist.
+// The kinds. Those with a number are in the package problem, which says what they are, what
+// they do to a job and which answers they take.
 const (
-	// ProblemJob is a job that has stopped, or waits for something other than a tape. Its
-	// current step says what is wrong.
+	// ProblemJob is a job that has stopped, or waits for something other than a tape, without
+	// a problem of its own. Its current step says what is wrong.
 	ProblemJob ProblemKind = "job"
-	// ProblemErase is the question of a job whether it may erase the tape in the drive.
-	ProblemErase = ProblemKind(blanktape.Erase)
 	// ProblemFolder is a folder that the last scan could not judge.
 	ProblemFolder ProblemKind = "folder"
-	// ProblemDriveDirty is a drive that asks for a cleaning cartridge. It is over when the
-	// drive does not ask any more. It has no ID and no date, until tapeshelf-89u.9 stores
-	// the problems.
-	ProblemDriveDirty ProblemKind = "drive_dirty"
+
+	ProblemErase        = ProblemKind(problem.Erase)
+	ProblemPowerCut     = ProblemKind(problem.PowerCut)
+	ProblemSource       = ProblemKind(problem.Source)
+	ProblemWriteError   = ProblemKind(problem.WriteError)
+	ProblemVerifyFailed = ProblemKind(problem.VerifyFailed)
+	ProblemTapeCheck    = ProblemKind(problem.TapeCheck)
+	ProblemDriveDirty   = ProblemKind(problem.DriveDirty)
+	ProblemDriveGone    = ProblemKind(problem.DriveGone)
 )
 
-// Kinds of docs/api.md that nothing reports yet: only the sample data has them, until
-// tapeshelf-89u.9 stores them.
-const (
-	ProblemPowerCut   ProblemKind = "power_cut"
-	ProblemSource     ProblemKind = "source_unreachable"
-	ProblemWriteError ProblemKind = "write_error"
-	ProblemTapeCheck  ProblemKind = "tape_failed_check"
-)
-
-// Problems returns the jobs that have stopped or wait for more than a tape, then the
-// drives that ask for cleaning, and after them the folders that the last scan could not
-// judge, with the questions first.
+// Problems returns what waits for the user: the jobs that have stopped, wait for more than a
+// tape or try again, then what is wrong with tapes and drives, and after them the folders that
+// the last scan could not judge, with the questions first.
 func (a *App) Problems(ctx context.Context) (Problems, error) {
 	var p Problems
-	page, err := a.jobs.List(ctx, []job.State{job.Waiting, job.Stopped}, paging.Request{Limit: paging.MaxLimit})
+	page, err := a.jobs.List(ctx, []job.State{job.Running, job.Pausing, job.Waiting, job.Stopped}, paging.Request{Limit: paging.MaxLimit})
 	if err != nil {
 		return p, err
 	}
 	for _, j := range page.Items {
-		if j.Cancelling || waitsForTape(j) || j.Wait != nil && j.Wait.Answer != "" {
-			continue
-		}
 		one := Problem{Kind: ProblemJob, Job: &j, Collection: j.Collection, Drive: j.Drive}
-		if j.Wait != nil {
-			one.OpenedAt = j.Wait.Since
-		}
-		if asksToErase(j) {
+		switch {
+		case j.Cancelling:
+			continue
+		case j.Problem != nil:
 			if one, err = a.Problem(ctx, *j.Problem); err != nil {
 				return p, err
 			}
+			if one.ResolvedAt != nil {
+				continue // a moment ago
+			}
+		case j.State == job.Running, j.State == job.Pausing, waitsForTape(j), j.Wait != nil && j.Wait.Answer != "":
+			continue
+		case j.Wait != nil:
+			one.OpenedAt = j.Wait.Since
 		}
 		p.All = append(p.All, one)
 	}
-	p.All = append(p.All, a.dirtyDrives()...)
+	stored, err := problem.List(ctx, a.store.Read(), true, paging.Request{Limit: paging.MaxLimit})
+	if err != nil {
+		return p, err
+	}
+	for _, one := range slices.Backward(stored.Items) { // the oldest first
+		if one.Job != 0 {
+			continue
+		}
+		shown, err := a.toProblem(ctx, one)
+		if err != nil {
+			return p, err
+		}
+		// Nobody has to look after a drive that is switched off.
+		if shown.Kind != ProblemDriveDirty || shown.Dirty != nil && shown.Dirty.State != drives.StateGone {
+			p.All = append(p.All, shown)
+		}
+	}
 	if a.scanner == nil { // as in a test without a storage folder
 		return p, nil
 	}
@@ -155,70 +177,154 @@ func (a *App) Problems(ctx context.Context) (Problems, error) {
 	return p, nil
 }
 
+// ListProblems returns the problems that have a number, the newest first, or only those that
+// are open. The others are in Jobs and in ScanStatus.
+func (a *App) ListProblems(ctx context.Context, open bool, page paging.Request) (paging.Page[Problem], error) {
+	stored, err := problem.List(ctx, a.store.Read(), open, page)
+	if err != nil {
+		return paging.Page[Problem]{}, err
+	}
+	result := paging.Page[Problem]{Next: stored.Next}
+	for _, one := range stored.Items {
+		p, err := a.toProblem(ctx, one)
+		if err != nil {
+			return paging.Page[Problem]{}, err
+		}
+		result.Items = append(result.Items, p)
+	}
+	return result, nil
+}
+
 // Problem returns a problem that has a number, also one that is over.
 func (a *App) Problem(ctx context.Context, id int64) (Problem, error) {
 	stored, err := problem.Get(ctx, a.store.Read(), id)
 	if err != nil {
 		return Problem{}, err
 	}
+	return a.toProblem(ctx, *stored)
+}
+
+func (a *App) toProblem(ctx context.Context, stored problem.Problem) (Problem, error) {
 	p := Problem{
 		ID: stored.ID, Kind: ProblemKind(stored.Kind), OpenedAt: stored.OpenedAt, ResolvedAt: stored.ResolvedAt, Action: stored.Action,
-		Tape: stored.Tape, Drive: stored.Drive,
+		Tape: stored.Tape, Drive: stored.Drive, Message: stored.Message,
 	}
+	var err error
 	if stored.Job != 0 {
 		if p.Job, err = a.jobs.Get(ctx, stored.Job); err != nil {
 			return p, err
 		}
 		p.Collection = p.Job.Collection
 	}
-	if stored.Kind == blanktape.Erase {
-		p.Erase = &blanktape.Question{}
-		err = stored.Facts(p.Erase)
+	if p.Tape != "" && stored.Kind != problem.Erase { // that one asks about an old tape
+		t, err := a.library.Tape(ctx, p.Tape)
+		if f, ok := errors.AsType[*fault.Error](err); err != nil && (!ok || f.Code != fault.NotFound) {
+			return p, err
+		}
+		p.Volume, p.Collection = t.Name, cmp.Or(p.Collection, t.Collection)
 	}
-	return p, err
+	if p.Collection != "" && a.collections != nil {
+		c, err := a.collections.Get(ctx, p.Collection)
+		if f, ok := errors.AsType[*fault.Error](err); err != nil && (!ok || f.Code != fault.NotFound) {
+			return p, err
+		}
+		if err == nil {
+			p.CollectionName = c.Name
+		}
+	}
+	return p, p.setFacts(&stored, a.drives)
 }
 
-// Actions are the answers that ResolveProblem takes now.
-func (p Problem) Actions() []string {
-	if p.Kind == ProblemErase && p.ResolvedAt == nil {
-		return []string{blanktape.ActionErase}
+// setFacts takes over what the kind has stored.
+func (p *Problem) setFacts(stored *problem.Problem, all *drives.Registry) error {
+	switch stored.Kind {
+	case problem.Erase:
+		p.Erase = &blanktape.Question{}
+		err := stored.Facts(p.Erase)
+		p.Message = cmp.Or(p.Message, p.Erase.Text())
+		return err
+	case problem.PowerCut:
+		var f problem.PowerCutFacts
+		err := stored.Facts(&f)
+		p.StoppedAt, p.SafeUntil = f.StoppedAt, f.SafeUntil
+		return err
+	case problem.Source:
+		var f problem.SourceFacts
+		err := stored.Facts(&f)
+		p.Path, p.Why, p.Items, p.ItemsLeft, p.RetryEvery, p.RetryFor = f.Path, f.Why, f.Items, f.ItemsLeft, f.RetryEvery, f.RetryFor
+		return err
+	case problem.WriteError, problem.VerifyFailed:
+		var f problem.WrittenFacts
+		err := stored.Facts(&f)
+		p.Written = f.Bytes
+		return err
+	case problem.TapeCheck:
+		var f problem.CheckFacts
+		err := stored.Facts(&f)
+		p.Files, p.Unreadable, p.Lost, p.CopyPlace = f.Files, f.Unreadable, f.Lost, f.CopyPlace
+		return err
+	case problem.DriveDirty:
+		if all == nil { // as in a test without drives
+			return nil
+		}
+		for _, d := range all.List() {
+			if d.Serial == stored.Drive {
+				p.Dirty = &d
+			}
+		}
 	}
 	return nil
 }
+
+// Actions are the answers that ResolveProblem takes now. A job that tries again at this
+// moment takes none, because it finds out by itself whether there still is a problem.
+func (p Problem) Actions() []string {
+	if p.ResolvedAt != nil || p.ID == 0 || p.Trying() {
+		return nil
+	}
+	return problem.Kind(p.Kind).Actions()
+}
+
+// Trying says whether the job tries again at this moment, or will as soon as its drive is back.
+func (p Problem) Trying() bool {
+	if p.Job == nil {
+		return false
+	}
+	return p.Job.State == job.Running || p.Job.State == job.Pausing || p.Job.Wait != nil && p.Job.Wait.Reason == job.ReasonDrive
+}
+
+// GaveUp says whether tapeshelf does not try again by itself any more.
+func (p Problem) GaveUp() bool { return p.Job != nil && p.Job.State == job.Stopped }
+
+// checkJob is the kind of job that reads a whole tape. tapeshelf-mwp.1 adds it.
+const checkJob = "check"
 
 // ResolveProblem answers a problem with one of its actions. confirm is the word that the user
 // has typed, for an action that destroys something. An answer counts only as long as the
 // problem is open; afterwards it is a fault.Conflict, also if it is the same one again.
 func (a *App) ResolveProblem(ctx context.Context, id int64, action, confirm string) (Problem, error) {
-	p, err := a.Problem(ctx, id)
+	stored, err := problem.Get(ctx, a.store.Read(), id)
 	if err != nil {
-		return p, err
+		return Problem{}, err
 	}
-	if p.ResolvedAt != nil {
-		return p, problem.Over(id)
+	if err := stored.Check(action); err != nil {
+		return Problem{}, err
 	}
-	if !slices.Contains(p.Actions(), action) {
-		return p, fault.Invalid("action", "must be one of "+strings.Join(p.Actions(), ", ")+".")
+	switch action {
+	case problem.ActionErase:
+		_, err = a.blank.Answer(ctx, a.jobs, id, confirm)
+	case problem.CheckAgain:
+		var params []byte
+		if params, err = json.Marshal(map[string]string{"tape": stored.Tape}); err == nil {
+			_, err = a.QueueJob(ctx, job.Spec{Kind: checkJob, Params: params, Answers: &job.Answered{Problem: id, Action: action}})
+		}
+	default:
+		_, err = a.jobs.Answer(ctx, id, action, nil)
 	}
-	if _, err := a.blank.Answer(ctx, a.jobs, id, confirm); err != nil { // the only kind so far
-		return p, err
+	if err != nil {
+		return Problem{}, err
 	}
 	return a.Problem(ctx, id)
-}
-
-// dirtyDrives returns a problem for each drive that asks for cleaning, also while a job
-// uses it. Nobody has to look after one that is switched off or not accepted yet.
-func (a *App) dirtyDrives() []Problem {
-	if a.drives == nil { // as in a test without drives
-		return nil
-	}
-	var all []Problem
-	for _, d := range a.drives.List() {
-		if d.WantsCleaning() && d.State != drives.StateGone && d.State != drives.StateNew {
-			all = append(all, Problem{Kind: ProblemDriveDirty, Drive: d.Serial, Dirty: &d})
-		}
-	}
-	return all
 }
 
 // collectionAt returns the collection to which a folder belongs, or nil.

@@ -37,6 +37,16 @@ type Spec struct {
 	Still func(ctx context.Context, q *gen.Queries) error
 	// First puts the job before the whole queue.
 	First bool
+	// Answers is optional: the problem without a job to which this one is the answer. It is
+	// closed in the transaction that adds the job. If somebody has answered it already, the
+	// error is problem.Over, and there is no job.
+	Answers *Answered
+}
+
+// Answered is a problem and the action that the user has chosen.
+type Answered struct {
+	Problem int64
+	Action  string
 }
 
 // action is something that the user does with an existing job.
@@ -114,6 +124,12 @@ func (e *Engine) Queue(ctx context.Context, spec Spec) (*Job, error) {
 			if err := spec.Still(ctx, c.q); err != nil {
 				return err
 			}
+		}
+		if a := spec.Answers; a != nil {
+			if err := problem.Resolve(ctx, c.q, a.Problem, a.Action, c.now); err != nil {
+				return err
+			}
+			c.events = append(c.events, events.ProblemResolved{Problem: a.Problem})
 		}
 		params := gen.AddJobParams{
 			Kind: spec.Kind, Title: d.Title, Collection: d.Collection, Tapes: encode(append([]string{}, d.Tapes...)),
@@ -320,14 +336,17 @@ func (e *Engine) Pause(ctx context.Context, id int64) (*Job, error) {
 
 // Resume continues a job that was paused, or that has stopped with a problem. If
 // it still holds its drive, it goes on there at once. Otherwise it goes to the
-// front of the queue.
+// front of the queue. After a problem, the kind finds its number in Run.Wait, without an
+// answer.
 func (e *Engine) Resume(ctx context.Context, id int64) (*Job, error) {
 	return e.act(ctx, id, resuming, func(c *change, j *gen.Job) error {
 		if State(j.State) == Pausing {
 			return c.to(j, Running)
 		}
 		if j.HoldsDrive == 0 {
-			j.Rank = c.front()
+			if err := c.goesOn(j); err != nil {
+				return err
+			}
 		}
 		if State(j.State) == Stopped {
 			step, _, err := c.currentStep(id)
@@ -338,12 +357,17 @@ func (e *Engine) Resume(ctx context.Context, id int64) (*Job, error) {
 			if err := c.setStep(step, StepState(step.State)); err != nil {
 				return err
 			}
-			j.Problem = nil
 		}
 		if err := c.log(id, "Resumed by the user."); err != nil {
 			return err
 		}
-		return c.to(j, Queued)
+		dealt := j.Problem
+		if err := c.to(j, Queued); err != nil || dealt == nil {
+			return err
+		}
+		// The kind learns that somebody has seen the problem, but there is no answer.
+		setWait(j, &Wait{Reason: ReasonDecision, Problem: *dealt, Since: c.now})
+		return c.save(j)
 	})
 }
 
@@ -505,14 +529,18 @@ func (c *change) dropQuestion(job int64) error {
 	return c.setStep(step, StepState(step.State))
 }
 
-// Answer gives a job the answer to the problem for which it waits with ReasonDecision. The
-// job goes on at once, and its kind finds the action in Run.Wait. check gets the serial
-// number of the drive that the job holds. It decides in the same transaction whether the
-// answer is possible now, so it must be quick and must not call the engine. Its error means
-// that nothing has changed.
+// Answer gives a job the answer to the problem because of which it waits or has stopped. The
+// job goes on, at once or before the whole queue, and its kind finds the action in Run.Wait.
+// problem.Later only closes the problem. Whoever calls this has asked Problem.Check.
+//
+// check is optional. It gets the serial number of the drive that the job holds, or "". It
+// decides in the same transaction whether the answer is possible now, so it must be quick and
+// must not call the engine. Its error means that nothing has changed.
 //
 // Only the first answer counts, and only as long as the job waits for it: after a pause, a
-// skip, a cancel or a change of the tape, the error is problem.Over.
+// cancel, a change of the tape or if the job goes on by itself, the error is problem.Over. A
+// job that tries again at this moment takes no answer, because nobody knows whether there
+// still is a question.
 func (e *Engine) Answer(ctx context.Context, id int64, action string, check func(q *gen.Queries, p *problem.Problem, drive string) error) (*Job, error) {
 	p, err := problem.Get(ctx, e.store.Read(), id)
 	if err != nil {
@@ -526,23 +554,44 @@ func (e *Engine) Answer(ctx context.Context, id int64, action string, check func
 		if err != nil {
 			return err
 		}
-		w := waitOf(j)
-		if State(j.State) != Waiting || j.HoldsDrive == 0 || w.Reason != ReasonDecision || w.Problem != id || w.Answer != "" {
-			return problem.Over(id)
-		}
-		if err := check(c.q, p, j.Drive); err != nil {
+		if err := answerable(j, id); err != nil {
 			return err
+		}
+		drive := j.Drive
+		if j.HoldsDrive == 0 {
+			drive = ""
+		}
+		if check != nil {
+			if err := check(c.q, p, drive); err != nil {
+				return err
+			}
 		}
 		if err := problem.Resolve(ctx, c.q, id, action, c.now); err != nil {
 			return err
 		}
 		c.events = append(c.events, events.ProblemResolved{Problem: id})
-		w.Answer, w.SnoozedUntil = action, nil
-		setWait(j, w)
 		j.Problem = nil
+		if action == problem.Later {
+			return c.save(j)
+		}
 		if err := c.dropQuestion(j.ID); err != nil {
 			return err
 		}
+		w := waitOf(j)
+		if State(j.State) == Stopped {
+			if err := c.log(j.ID, "Resumed by the user."); err != nil {
+				return err
+			}
+			if err := c.goesOn(j); err != nil {
+				return err
+			}
+			if err := c.to(j, Queued); err != nil {
+				return err
+			}
+			w = &Wait{Reason: ReasonDecision, Problem: id, Since: c.now}
+		}
+		w.Answer, w.SnoozedUntil = action, nil
+		setWait(j, w)
 		return c.save(j)
 	})
 	if err != nil {
@@ -550,6 +599,28 @@ func (e *Engine) Answer(ctx context.Context, id int64, action string, check func
 	}
 	e.Wake()
 	return e.Get(ctx, p.Job)
+}
+
+// answerable returns an error if a job does not wait for the answer to a problem.
+func answerable(j *gen.Job, id int64) error {
+	if j.Problem == nil || *j.Problem != id {
+		return problem.Over(id)
+	}
+	w := waitOf(j)
+	switch State(j.State) {
+	case Stopped:
+		return nil
+	case Running, Pausing:
+		return fault.New(fault.Conflict, "Job %d tries again at this moment. Wait until it knows whether that helps.", j.ID)
+	case Waiting:
+		switch {
+		case w.Reason == ReasonDrive:
+			return fault.New(fault.Conflict, "Job %d waits for its drive, which is gone. Nobody knows yet whether the problem is over.", j.ID)
+		case w.Problem == id && w.Answer == "" && (w.RetryAt != nil || w.Reason == ReasonDecision && j.HoldsDrive == 1):
+			return nil
+		}
+	}
+	return problem.Over(id)
 }
 
 // Snooze delays the reminder for what a job waits for. The job goes on waiting,

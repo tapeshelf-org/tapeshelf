@@ -14,6 +14,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/cleaning"
@@ -59,6 +60,8 @@ type rig struct {
 	drive    *guard
 	registry *drives.Registry
 	engine   *job.Engine
+	store    *store.Store
+	bus      *events.Bus
 }
 
 func with(t *testing.T, f func(t *testing.T, r *rig)) {
@@ -72,6 +75,7 @@ func with(t *testing.T, f func(t *testing.T, r *rig)) {
 		r.must(err)
 		r.drive = &guard{Drive: drive, t: t}
 		log, bus, st := slog.New(slog.DiscardHandler), events.New(), storetest.New(t)
+		r.store, r.bus = st, bus
 		r.registry, err = drives.Open(t.Context(), log, st, bus, func(context.Context) ([]tape.Drive, error) { return []tape.Drive{r.drive}, nil })
 		r.must(err)
 		ctx, cancel := context.WithCancel(t.Context())

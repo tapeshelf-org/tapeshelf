@@ -146,7 +146,7 @@ Everything in a collection goes on tape. For an Archive or Photos collection, th
 - **Not before the setup has ended**, also if the library has tapes already because its catalog was read back from them.
 - **Not during a scan**, and not after one that was cancelled, interrupted or failed. Only at its end is it known which files are new and which have only moved. A scan that could not read some folders has come to its end.
 - **Not without a blank tape.** If all blank tapes that somebody has counted are promised to jobs, a collection that needs a new one waits, and says so. If nobody has counted them, tapeshelf does not know, and adds the job, which asks for a tape then. A blank tape in a drive counts in any case.
-- **A job that has ended without its work does not come back by itself.** It was cancelled or taken out of the queue, has failed, or could write nothing of what waits. Otherwise it would ask for a tape again a moment later. The collection waits until one of these has happened:
+- **A job that has ended without its work does not come back by itself.** It was cancelled or taken out of the queue, has failed, could write nothing of what waits, or was finished without files that could not be reached. Otherwise it would ask for a tape again a moment later. The collection waits until one of these has happened:
   - somebody presses "Add to queue" or "Start now anyway";
   - somebody saves another choice of its items or other settings, or it was "Later" or stopped and is active again;
   - as much again as the threshold has piled up on top of what waited then.
@@ -296,12 +296,14 @@ The cartridge memory (MAM) gets the volume name, e.g. "Retro Games Vol. 1". The 
 
 - One job runs per drive at a time. When the next job needs another tape, the job waits and the user gets a notification naming the tape.
 - A file whose size or date changes while it is written is not kept on the tape. It is written again at the end, once. If that fails too, it goes on waiting for the next job, like a file that is gone or cannot be read, and the log of the job says so. If its content is another one than the last scan has read, but its size and date are the same, the tape has what the file is now, and the catalog learns that.
-- If the share of a collection is not mounted, a write job stops before it touches a tape, or after what it has in hand, and the user can resume it. The same goes for many unreadable files in a row. Files never look deleted because of that.
+- If the share of a collection is not mounted, a write job waits before it touches a tape, or after what it has in hand. The same goes for many unreadable files in a row. The job tries again every 15 minutes for 6 hours and goes on by itself when the files are there. After that it stops, so that the drive is free for others. "Try now" tries at once. "Finish without them, add them later" ends the job with what it has: that counts, the rest goes on waiting, and no job begins for it by itself, as after a job that was cancelled. Files never look deleted because of a share that is gone.
 - A source that is too slow for the tape is copied to `/staging` first, and then written in one go. If that folder is missing, full or on the same disk, the file is written directly, and the tape stops more often.
 - The number next to Jobs in the sidebar counts the jobs that have begun and not ended, also while one waits for a tape or is paused. Jobs that are only in the queue do not count.
-- Every write is read back and compared with sha256 before the files count as archived. The tape is unmounted and mounted again before that. An item counts as a whole, so after an interruption its files are read once more. A file that is not right is taken off the tape, if that still takes changes, and goes on waiting.
+- Every write is read back and compared with sha256 before the files count as archived. The tape is unmounted and mounted again before that. An item counts as a whole, so after an interruption its files are read once more. A file that is not right is taken off the tape and written to it once more in the same job. If that is not right either, nobody can rely on the tape: it is closed and suspect, and the job asks before it goes on with the next blank tape. If the tape takes no change any more or has no room, the file goes to the next one or goes on waiting.
 - If a job is cancelled, what it has written stays on the tape. Files that were not read back do not count, so they go on waiting. They stay planned for that tape, also if it is full by now: the next job for it reads them back and does not write them again. The rest goes on the next tape.
-- A tape that ends earlier than it says, or that the drive cannot write any more, is closed with what is whole on it. The item that did not fit goes as a whole on the next tape. A drive that gives no warning before the end can leave a tape on which nothing can be changed any more. Then what the tape has of that item stays on it and does not count, and there is no room for a new manifest, so the one from before the job stays. The log says both, and the catalog has everything that counts.
+- A tape that ends earlier than it says, or that the drive cannot write any more, is closed with what is whole on it. The item that did not fit goes as a whole on the next tape. After an error of the drive, the tape is also suspect, and the job stops before it uses another blank tape, because the drive may be what is wrong: it can be cleaned first.
+- **A suspect tape** still counts, with what was read back from it. But its check of the whole tape is due at once, a restore takes another copy first if there is one, and only a check that finds nothing wrong makes it a normal tape again.
+- A drive that gives no warning before the end can leave a tape on which nothing can be changed any more. Then what the tape has of that item stays on it and does not count, and there is no room for a new manifest, so the one from before the job stays. The log says both, and the catalog has everything that counts.
 - A power cut loses at most what was written since the last LTFS index sync (`TAPESHELF_SYNC_EVERY_GB`); the job resumes from the last synced file. While many files are copied to staging, nothing is synced, so there it is the last batch.
 - A job writes as many volumes as it needs, one after the other. Each is read back and described before the job asks for the next blank tape, and each time the job looks again at what waits: what somebody has kept for later meanwhile is not written. What is left for another volume has to reach the threshold of the collection by itself, unless somebody has said "write now". Otherwise the job ends, and the rest waits.
 - The job says which tape of how many it is at. The number of tapes is what the plan says now, so it can change while the job runs. Only the tape in hand has its number; the next one gets it when it is its turn.
@@ -361,6 +363,23 @@ The page "Problems" (`/problems`) has what waits for a decision and is more than
 - Each card says what has happened, what is safe, and what to do. The questions about emptied folders are worded as questions; see "An emptied folder" below.
 - The page Jobs says how many there are, with a link. The number in the sidebar stays the number of jobs.
 - A problem that is solved in one tab disappears from all of them.
+
+What each kind does to its job, and what the user can answer:
+
+| What has happened | The job | Answers |
+| --- | --- | --- |
+| The tape in the drive has data of somebody else | waits and keeps its drive | type ERASE, or insert another tape |
+| A folder can't be reached | waits and tries again every 15 minutes, and stops after 6 hours | Try now; Finish without them, add them later |
+| Write error on a tape | has stopped. The tape is closed and suspect | Insert a blank tape; Clean the drive first |
+| A tape does not keep what is written to it, also the second time | the same | the same |
+| The drive was gone three times at the same place | has stopped | Continue |
+| Stopped by a power cut | has stopped | Continue, Later |
+| A tape has failed its check | is over | Rebuild the tape, Check again |
+| The drive asks for cleaning | goes on | Clean the drive first. It ends when the drive does not ask any more |
+
+- An answer counts once, and only as long as the problem is open. If somebody has answered in another window, or has cancelled the job, a second answer is refused and changes nothing.
+- While a job waits for an answer, it can be cancelled on the page Jobs like any other one. What is on a tape stays there.
+- What needs no answer is no problem: that a tape had no room for a new manifest, or which files could not be read, is in the log of the job.
 
 ## Catalog and metadata
 
@@ -427,7 +446,7 @@ The pages "By collection" and "By tape" show the catalog, and "Find and restore"
 - **What can be selected:** files, an older version of a file, whole items and whole folders. The selection stays while the user searches, opens folders and turns pages. It is in the address, too, so it has at most 100 entries; a folder counts as one.
 - What overlaps is restored once. An older version of a file is something of its own.
 - A file can be restored if a tape that counts has the version, with every part of it. One on no tape yet, or only on tapes that are lost, damaged, destroyed, replaced or retired, cannot be selected, and the page says why.
-- Of several copies, the one in the drive is read, then one at home, and then the one with the lowest number. A copy that was never read back is the last resort: the job takes it if no other tape has the file, because its checksum says whether it is right. The page does not offer such a file, and the API does.
+- Of several copies, the one in the drive is read, then one at home, and then the one with the lowest number. A suspect tape is read only if no other tape has the file. A copy that was never read back is the last resort: the job takes it if no other tape has the file, because its checksum says whether it is right. The page does not offer such a file, and the API does.
 - **Where it goes:** into a folder of its own, `/storage/restore/<date>`, with the paths below the storage folder; to the places where the files were; or into another folder. It never overwrites: a file that comes to a place where one is already gets another name, such as `x.restored`, also if both are the same. The API can also leave such files out or replace what is there.
 - **Where nothing is restored to:** into or around a folder of a collection, because the next scan would take the files for new ones; only the places where the files were are possible there. Nor outside the storage folder, through a link, into the folder of the backups, or onto a share that is mounted read-only or not at all. In the container, the folder has to come from the NAS.
 - **A file has its name only when it is complete.** Until then it is `.tapeshelf-restore-…` in the same folder, which no scan sees. After an interruption the job goes on, and a job that is cancelled deletes what is not complete.
@@ -563,10 +582,10 @@ With `TAPESHELF_DRIVE_DEVICE=auto`, tapeshelf looks every five seconds which tap
 - The first drive of an instance gets all jobs. One that appears later is new and gets none until somebody accepts it.
 - A drive without a serial number is not used. Of two with the same number, only one is: the one that is known already, or else the first.
 - A drive that nobody uses is asked every 10 seconds whether a tape is in it. Every 5 minutes, and after each job, each new tape and each cleaning, tapeshelf also reads the power-on hours, the number of loads and the TapeAlert flags. Nothing is asked while a job uses the drive.
-- A drive that asks for cleaning is on the page "Problems" until it does not ask any more. The date of the last cleaning is the time when tapeshelf noticed that a cleaning was over and the drive had counted it. A cleaning from before tapeshelf knew the drive has no date.
+- A drive that asks for cleaning is on the page "Problems" until it does not ask any more, except while it is switched off. The date of the last cleaning is the time when tapeshelf noticed that a cleaning was over and the drive had counted it. A cleaning from before tapeshelf knew the drive has no date.
 - **Cleaning.** A cleaning cartridge can be inserted at any time when no job uses the drive, also while a job waits for a tape. For a drive that has a queue there is "Clean the drive first" on the page "Problems": a job that goes before all others, ejects the tape that is in the drive, and asks for the cartridge. While another job keeps the drive, because it waits for a tape or is paused, the button is refused and says so; insert the cartridge directly then. A cartridge that is used up is ejected, and the job asks for another one.
 - **A drive that asks for cleaning still gets jobs.** Every file is read back before it counts, so a dirty drive cannot lose anything unnoticed: it gets slower, or the job stops. Waiting for a cleaning cartridge that somebody has to buy first would leave new files without any copy for days.
-- **A drive that is gone** during a job is waited for, and the job goes on when it is back. If that happens three times at the same place, the job stops and says so. Otherwise a drive or an LTFS that fails each time would keep it busy for ever. "Resume" tries again.
+- **A drive that is gone** during a job is waited for, and the job goes on when it is back. If that happens three times at the same place, the job stops and says so. Otherwise a drive or an LTFS that fails each time would keep it busy for ever. "Continue" on the page "Problems" tries again.
 
 What keeps tapeshelf from using a drive is in the log once, with what to do, and not again until it changes.
 

@@ -362,6 +362,7 @@ type Problem struct {
 	OpenedAt   int64
 	ResolvedAt *int64
 	Action     string
+	Message    string
 }
 
 type RestoreFile struct {
@@ -456,6 +457,7 @@ type Tape struct {
 	Version       int64
 	PlacedAt      *int64
 	ErasedAt      *int64
+	SuspectAt     *int64
 }
 
 type TapeFile struct {

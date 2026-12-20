@@ -42,7 +42,7 @@ type EraseQuestion struct {
 
 func toProblem(p app.Problem) Problem {
 	result := Problem{
-		ID: p.ID, Kind: p.Kind, Tape: p.Tape, Drive: p.Drive, Actions: each(p.Actions(), same[string]), Action: p.Action,
+		ID: p.ID, Kind: p.Kind, Tape: p.Tape, Drive: p.Drive, Actions: each(p.Actions(), same[string]), Action: p.Action, Message: p.Message,
 		OpenedAt: p.OpenedAt.UTC(), ResolvedAt: utc(p.ResolvedAt),
 	}
 	if p.Job != nil {
@@ -59,9 +59,25 @@ func toProblem(p app.Problem) Problem {
 		if k := q.Known; k != nil {
 			e.Tapeshelf, e.Number, e.State, e.OnlyFiles, e.OnlyBytes = true, k.Tape, k.Condition, k.OnlyFiles, k.OnlyBytes
 		}
-		result.Message, result.Erase = q.Text(), e
+		result.Erase = e
 	}
 	return result
+}
+
+func (a *API) listProblems(r *http.Request) (*response, error) {
+	page, err := readPage(r)
+	if err != nil {
+		return nil, err
+	}
+	open, err := readBool(r, "open")
+	if err != nil {
+		return nil, err
+	}
+	problems, err := a.app.ListProblems(r.Context(), open, page)
+	if err != nil {
+		return nil, err
+	}
+	return okPage(problems, toProblem)
 }
 
 func (a *API) getProblem(r *http.Request) (*response, error) {

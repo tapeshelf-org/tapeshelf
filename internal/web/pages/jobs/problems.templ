@@ -52,7 +52,7 @@ templ Problems(vm ProblemsVM) {
 			}
 		}
 		for _, p := range vm.Cards {
-			@problem(p)
+			@problemCard(p)
 		}
 		if vm.More != "" {
 			<p class="caption">{ vm.More }</p>
@@ -60,7 +60,7 @@ templ Problems(vm ProblemsVM) {
 	</section>
 }
 
-templ problem(vm ProblemVM) {
+templ problemCard(vm ProblemVM) {
 	<article id={ vm.ID } aria-label={ vm.Title }>
 		@ui.Box(ui.BoxProps{Kind: vm.Box}) {
 			@ui.H2(vm.Title, "") {

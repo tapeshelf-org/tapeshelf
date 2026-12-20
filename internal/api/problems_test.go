@@ -1,15 +1,22 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
 
 // problem returns the problem with a number.
@@ -164,4 +171,197 @@ func TestCleaningGoesFirst(t *testing.T) {
 			t.Errorf("after the cleaning, the queue does not go on: %+v", j)
 		}
 	})
+}
+
+// problems returns the list that a script gets.
+func (w *workshop) problems(query string) (all []Problem, next string) {
+	w.t.Helper()
+	rec := w.call("GET", problemsURL+query, "")
+	var page struct {
+		Items      []Problem `json:"items"`
+		NextCursor *string   `json:"next_cursor"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil || rec.Code != http.StatusOK {
+		w.t.Fatalf("GET %s%s = %d %s", problemsURL, query, rec.Code, rec.Body)
+	}
+	if page.NextCursor != nil {
+		next = *page.NextCursor
+	}
+	return page.Items, next
+}
+
+// opener is a kind of job that has a problem of a kind, and ends after the answer.
+func opener(kind *problem.Kind, answers *[]string) *jobtest.Kind {
+	return &jobtest.Kind{
+		OnLook: func(r job.Record, _ tape.Status) (job.Sight, error) {
+			if r.Wait.Answer != "" {
+				return job.Right, nil
+			}
+			return job.NotYet, nil
+		},
+		OnStep: func(_ context.Context, run *job.Run) (job.Outcome, error) {
+			if run.Wait != nil && run.Wait.Answer != "" {
+				*answers = append(*answers, run.Wait.Answer)
+				return job.End(), nil
+			}
+			p := problem.New{Kind: *kind, Drive: simulator.Serial, Message: "It went wrong.", Facts: struct{}{}}
+			switch kind.Effect() {
+			case problem.Waits:
+				return job.WaitFor(job.Wait{Reason: job.ReasonDecision, Otherwise: job.ReasonBlankTape}).Opening(p), nil
+			case problem.WaitsThenStops:
+				return job.TryAgain(job.Retry{Every: time.Hour, For: 2 * time.Hour, Waiting: p.Message, GivenUp: p.Message}).Opening(p), nil
+			}
+			return job.Stop(p.Message, 0).Opening(p), nil
+		},
+	}
+}
+
+// open makes a problem of a kind, and returns it.
+func (w *workshop) open(kind problem.Kind) Problem {
+	w.t.Helper()
+	if kind.Effect() != problem.Reports {
+		id := w.job("POST", jobsURL, writeJob).ID
+		w.pass(time.Minute)
+		j := w.job("GET", jobURL(id, ""), "")
+		if j.Problem == nil {
+			w.t.Fatalf("%s: the job is %+v", kind, j)
+		}
+		return w.problem(*j.Problem)
+	}
+	var id int64
+	w.must(w.store.WriteTx(w.t.Context(), func(q *gen.Queries) (err error) {
+		id, err = problem.Open(w.t.Context(), q, 0, problem.New{Kind: kind, Tape: "T001", Drive: simulator.Serial, Message: "It went wrong.", Facts: struct{}{}}, time.Now())
+		return err
+	}))
+	return w.problem(id)
+}
+
+// Each kind takes exactly the actions that its card has, and every other one changes nothing.
+func TestEveryKindTakesItsActionsOnly(t *testing.T) {
+	t.Parallel()
+	want := map[problem.Kind]string{ // the buttons of the screens, and docs/api.md
+		problem.Erase: "erase", problem.PowerCut: "continue later", problem.Source: "retry finish_without", problem.WriteError: "use_blank_tape",
+		problem.VerifyFailed: "use_blank_tape", problem.TapeCheck: "check_again", problem.DriveDirty: "", problem.DriveGone: "continue",
+	}
+	actions := []string{"erase", "continue", "retry", "finish_without", "use_blank_tape", "check_again", "later", "", "cancel", "Retry"}
+	var answers []string
+	var next problem.Kind
+	kinds := map[string]*jobtest.Kind{"write": opener(&next, &answers)}
+	withWorkshop(t, kinds, func(t *testing.T, w *workshop) {
+		if len(problem.Kinds()) != len(want) {
+			t.Fatalf("the kinds are %v", problem.Kinds())
+		}
+		for _, kind := range problem.Kinds() {
+			next = kind
+			p := w.open(kind)
+			if got := strings.Join(p.Actions, " "); got != want[kind] || p.Kind != app.ProblemKind(kind) || p.Message == "" {
+				t.Errorf("%s takes %q, want %q: %+v", kind, got, want[kind], p)
+			}
+			for _, action := range actions {
+				url, body := fmt.Sprintf("%s/%d/resolve", problemsURL, p.ID), fmt.Sprintf(`{"action":%q}`, action)
+				if !slices.Contains(p.Actions, action) {
+					if kind == problem.DriveDirty {
+						w.wantError(409, "conflict", "POST", url, body)
+					} else if details := w.wantError(400, "bad_request", "POST", url, body); details["field"] != "action" {
+						t.Errorf("%s: %s is refused with %v", kind, action, details)
+					}
+					if same := w.problem(p.ID); same.ResolvedAt != nil || len(same.Actions) != len(p.Actions) {
+						t.Errorf("%s: after the refused %s, the problem is %+v", kind, action, same)
+					}
+				}
+			}
+			// cancel ends the job, and with it the problem.
+			cancel := func() {
+				w.job("POST", jobURL(*p.Job, "/cancel"), "")
+				w.pass(time.Minute)
+				for _, action := range p.Actions {
+					body := fmt.Sprintf(`{"action":%q,"confirm":"ERASE"}`, action)
+					w.wantError(409, "conflict", "POST", fmt.Sprintf("%s/%d/resolve", problemsURL, p.ID), body)
+				}
+			}
+			holds := kind.Effect() == problem.Waits || kind.Effect() == problem.WaitsThenStops
+			if holds {
+				cancel() // the drive is needed for the next one
+			}
+			for _, action := range p.Actions {
+				if action == problem.ActionErase || action == problem.CheckAgain {
+					continue // these have tests of their own
+				}
+				one, before := w.open(kind), len(answers)
+				url, body := fmt.Sprintf("%s/%d/resolve", problemsURL, one.ID), fmt.Sprintf(`{"action":%q}`, action)
+				if answered := w.readProblem("POST", url, body); answered.ResolvedAt == nil || answered.Action != action || len(answered.Actions) > 0 {
+					t.Errorf("%s: the answered problem is %+v", kind, answered)
+				}
+				w.wantError(409, "conflict", "POST", url, body)
+				w.pass(time.Minute)
+				w.wantError(409, "conflict", "POST", url, body)
+				state := w.job("GET", jobURL(*one.Job, ""), "").State
+				if action == problem.Later {
+					if state != job.Stopped || len(answers) != before {
+						t.Errorf("%s: after %s, the job is %s and got %v", kind, action, state, answers[before:])
+					}
+				} else if state != job.Done || len(answers) != before+1 || answers[before] != action {
+					t.Errorf("%s: after %s, the job is %s and got %v", kind, action, state, answers[before:])
+				}
+				// The first problem of this kind is as it was.
+				if same := w.problem(p.ID); !holds && same.ResolvedAt != nil {
+					t.Errorf("%s: the answer to problem %d has closed problem %d", kind, one.ID, p.ID)
+				}
+			}
+			if p.Job != nil && !holds {
+				cancel()
+			}
+		}
+
+		// The list has the newest first, and goes on where it has stopped.
+		open, _ := w.problems("?open=true")
+		for _, p := range open {
+			if p.ResolvedAt != nil || p.Job != nil {
+				t.Errorf("an open problem is %+v", p)
+			}
+		}
+		all, _ := w.problems("")
+		first, next := w.problems("?limit=2")
+		second, _ := w.problems("?limit=2&cursor=" + next)
+		if len(open) != 2 || len(all) < 10 || len(first) != 2 || len(second) != 2 {
+			t.Fatalf("%d of %d problems are open, and the pages have %d and %d", len(open), len(all), len(first), len(second))
+		}
+		for i, p := range append(first, second...) {
+			if p.ID != all[i].ID || i > 0 && p.ID >= all[i-1].ID {
+				t.Errorf("number %d of the pages is %d, want %d", i, p.ID, all[i].ID)
+			}
+		}
+		w.wantError(400, "bad_request", "GET", problemsURL+"?open=yes", "")
+		w.wantError(404, "not_found", "GET", problemsURL+"/999", "")
+		w.wantError(404, "not_found", "POST", problemsURL+"/999/resolve", `{"action":"retry"}`)
+	})
+}
+
+// The answer is a new job, which comes together with the end of the problem or not at all.
+func TestCheckAgain(t *testing.T) {
+	t.Parallel()
+	for _, known := range []bool{false, true} {
+		kinds := map[string]*jobtest.Kind{}
+		if known {
+			kinds["check"] = &jobtest.Kind{}
+		}
+		withWorkshop(t, kinds, func(t *testing.T, w *workshop) {
+			p := w.open(problem.TapeCheck)
+			url := fmt.Sprintf("%s/%d/resolve", problemsURL, p.ID)
+			if !known { // as long as no version knows the kind
+				w.wantError(400, "bad_request", "POST", url, `{"action":"check_again"}`)
+				if p = w.problem(p.ID); p.ResolvedAt != nil {
+					t.Errorf("the problem is %+v", p)
+				}
+				return
+			}
+			if p = w.readProblem("POST", url, `{"action":"check_again"}`); p.ResolvedAt == nil || p.Action != "check_again" {
+				t.Errorf("the problem is %+v", p)
+			}
+			w.wantError(409, "conflict", "POST", url, `{"action":"check_again"}`)
+			if ids, _ := w.jobs(""); len(ids) != 1 {
+				t.Errorf("there are %d jobs, want one", len(ids))
+			}
+		})
+	}
 }

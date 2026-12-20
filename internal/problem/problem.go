@@ -1,8 +1,8 @@
 // Package problem keeps what waits for an answer of the user. It owns the table problems.
 //
-// The package knows no kind of problem. Whoever opens one gives it a Kind and facts of its
-// own, which are JSON in the table, and knows which answers are possible. So a new kind
-// changes nothing here.
+// The list in kinds.go says which kinds there are, what each does to a job, and which answers
+// it takes. Whoever opens a problem gives it the facts of its kind, which are JSON in the
+// table, and a message.
 //
 // # The problems of jobs
 //
@@ -11,6 +11,15 @@
 // begins to wait, and closes it in the one in which the job does anything else, such as go
 // on, pause or end. Nothing else may open or close the problem of a job. So an answer
 // always finds the job that has asked, or it is refused.
+//
+// Only a job that tries again by itself keeps its problem while it runs, until it knows
+// whether that has helped. Otherwise a share that is gone for a night would be a new problem,
+// with a new notification, every quarter of an hour. Nobody can answer it at that moment.
+//
+// # The others
+//
+// A problem without a job only reports something. Whoever opens it closes it when it is over:
+// package cleaning those about drives.
 package problem
 
 import (
@@ -19,15 +28,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 )
-
-// Kind says what has happened, in a word of the API. The constants are where the problems
-// are opened.
-type Kind string
 
 // Problem is something that the user has to decide, or had to.
 type Problem struct {
@@ -41,6 +48,9 @@ type Problem struct {
 	ResolvedAt  *time.Time // nil while it is open
 	// Action is the answer of the user. It is "" if the problem went away without one.
 	Action string
+	// Message says in whole sentences what has happened. It is for scripts and notifications;
+	// the pages have their own words. It is "" for an old one.
+	Message string
 
 	facts string
 }
@@ -57,6 +67,7 @@ func (p *Problem) Facts(v any) error {
 type New struct {
 	Kind        Kind
 	Tape, Drive string
+	Message     string
 	// Facts is what the kind wants to know later. It becomes a JSON object. The user can see
 	// it, and it is in the copies of the catalog, so it has no secret.
 	Facts any
@@ -64,11 +75,14 @@ type New struct {
 
 // Open stores a problem and returns its number. job is 0 for one without a job.
 func Open(ctx context.Context, q *gen.Queries, job int64, n New, now time.Time) (int64, error) {
-	facts, err := json.Marshal(n.Facts)
-	if err != nil {
-		return 0, fmt.Errorf("encode the facts of a problem: %w", err)
+	if e := n.Kind.Effect(); e == "" || (e == Reports) != (job == 0) {
+		return 0, fmt.Errorf("a problem of the kind %q, which %s, is opened for job %d", n.Kind, e, job)
 	}
-	params := gen.AddProblemParams{Kind: string(n.Kind), Tape: n.Tape, Drive: n.Drive, Facts: string(facts), OpenedAt: now.Unix()}
+	facts, err := n.facts()
+	if err != nil {
+		return 0, err
+	}
+	params := gen.AddProblemParams{Kind: string(n.Kind), Tape: n.Tape, Drive: n.Drive, Message: n.Message, Facts: facts, OpenedAt: now.Unix()}
 	if job != 0 {
 		params.Job = &job
 	}
@@ -77,6 +91,26 @@ func Open(ctx context.Context, q *gen.Queries, job int64, n New, now time.Time) 
 		return 0, fmt.Errorf("store a problem: %w", err)
 	}
 	return id, nil
+}
+
+func (n New) facts() (string, error) {
+	facts, err := json.Marshal(n.Facts)
+	if err != nil {
+		return "", fmt.Errorf("encode the facts of a problem: %w", err)
+	}
+	return string(facts), nil
+}
+
+// Update stores what is known about an open problem now. Its kind and its beginning stay.
+func Update(ctx context.Context, q *gen.Queries, id int64, n New) error {
+	facts, err := n.facts()
+	if err == nil {
+		err = q.UpdateProblem(ctx, gen.UpdateProblemParams{Tape: n.Tape, Drive: n.Drive, Message: n.Message, Facts: facts, ID: id})
+	}
+	if err != nil {
+		return fmt.Errorf("update problem %d: %w", id, err)
+	}
+	return nil
 }
 
 // Get returns a problem, or a fault.NotFound.
@@ -88,8 +122,14 @@ func Get(ctx context.Context, q *gen.Queries, id int64) (*Problem, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read problem %d: %w", id, err)
 	}
-	p := &Problem{
-		ID: row.ID, Kind: Kind(row.Kind), Tape: row.Tape, Drive: row.Drive, OpenedAt: time.Unix(row.OpenedAt, 0), Action: row.Action, facts: row.Facts,
+	p := fromRow(row)
+	return &p, nil
+}
+
+func fromRow(row gen.Problem) Problem {
+	p := Problem{
+		ID: row.ID, Kind: Kind(row.Kind), Tape: row.Tape, Drive: row.Drive, OpenedAt: time.Unix(row.OpenedAt, 0), Action: row.Action,
+		Message: row.Message, facts: row.Facts,
 	}
 	if row.Job != nil {
 		p.Job = *row.Job
@@ -97,7 +137,47 @@ func Get(ctx context.Context, q *gen.Queries, id int64) (*Problem, error) {
 	if row.ResolvedAt != nil {
 		p.ResolvedAt = new(time.Unix(*row.ResolvedAt, 0))
 	}
-	return p, nil
+	return p
+}
+
+// before is the position in a list.
+type before struct{ ID int64 }
+
+// List returns the problems, the newest first, or only those that are open.
+func List(ctx context.Context, q *gen.Queries, open bool, page paging.Request) (paging.Page[Problem], error) {
+	from := before{math.MaxInt64}
+	if err := page.After(&from); err != nil {
+		return paging.Page[Problem]{}, err
+	}
+	limit := int64(page.Limit) + 1
+	var rows []gen.Problem
+	var err error
+	if open {
+		rows, err = q.ListOpenProblems(ctx, gen.ListOpenProblemsParams{Before: from.ID, Limit: limit})
+	} else {
+		rows, err = q.ListProblems(ctx, gen.ListProblemsParams{Before: from.ID, Limit: limit})
+	}
+	if err != nil {
+		return paging.Page[Problem]{}, fmt.Errorf("list the problems: %w", err)
+	}
+	all := make([]Problem, len(rows))
+	for i, row := range rows {
+		all[i] = fromRow(row)
+	}
+	return paging.Cut(all, page.Limit, func(p Problem) any { return before{p.ID} }), nil
+}
+
+// OfDrive returns the open problem of a kind that has no job and is about a drive, or nil.
+func OfDrive(ctx context.Context, q *gen.Queries, kind Kind, drive string) (*Problem, error) {
+	row, err := q.GetProblemOfDrive(ctx, gen.GetProblemOfDriveParams{Kind: string(kind), Drive: drive})
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the problem of drive %s: %w", drive, err)
+	}
+	p := fromRow(row)
+	return &p, nil
 }
 
 // Over is the error for an answer that comes too late.
@@ -105,7 +185,8 @@ func Over(id int64) error {
 	return fault.New(fault.Conflict, "Problem %d is over: it was answered already, or something has changed since.", id)
 }
 
-// Resolve stores the answer of the user. It returns Over if the problem is not open any
+// Resolve stores the answer of the user, or that the problem is over without one if action is
+// "". It returns Over if the problem is not open any
 // more, so only one of several answers counts.
 func Resolve(ctx context.Context, q *gen.Queries, id int64, action string, now time.Time) error {
 	at := now.Unix()

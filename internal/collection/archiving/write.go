@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"iter"
 	"maps"
+	"path"
 	"slices"
 	"time"
 
@@ -31,8 +32,14 @@ func (w *work) write(ctx context.Context) (out job.Outcome, err error) {
 	if w.c.End != "" {
 		return job.End(), nil // the last call has met the end of the tape
 	}
-	if why, err := w.missing(ctx); why != "" || err != nil {
-		return job.Stop(why, 0), err
+	if w.c.Without {
+		if !w.c.Listed {
+			return w.without() // nothing of this job is on the tape
+		}
+		return w.finishWithout()
+	}
+	if none, err := w.missing(ctx); none.is() || err != nil {
+		return w.orUnreachable(ctx, none, err)
 	}
 	v, out, err := w.mount(ctx, tape.ReadWrite)
 	if v == nil {
@@ -55,6 +62,11 @@ func (w *work) write(ctx context.Context) (out job.Outcome, err error) {
 		if again {
 			w.c = w.c.again()
 			return job.End(job.StepPlan), w.save(nil)
+		}
+	}
+	if w.c.Rewrite == toRewrite {
+		if err := w.relist(ctx, v); err != nil {
+			return job.Outcome{}, err
 		}
 	}
 	t, err := w.newWriting(ctx, v)
@@ -287,11 +299,10 @@ func (w *work) newWriting(ctx context.Context, v *mounted) (*writing, error) {
 	return t, nil
 }
 
-// goneError ends the pipeline because the files of the NAS are not there. Its text is for
-// the user.
-type goneError string
+// goneError ends the pipeline because the files of the NAS are not there.
+type goneError struct{ gone }
 
-func (e goneError) Error() string { return string(e) }
+func (e goneError) Error() string { return e.Why }
 
 // all writes everything, and then says what follows.
 func (t *writing) all(ctx context.Context) (job.Outcome, error) {
@@ -339,7 +350,7 @@ func (t *writing) all(ctx context.Context) (job.Outcome, error) {
 // end stores what can be stored after an error and says what follows.
 func (t *writing) end(ctx context.Context, err error) (job.Outcome, error) {
 	_, storing := errors.AsType[storeError](err)
-	gone, isGone := errors.AsType[goneError](err)
+	reached, isGone := errors.AsType[goneError](err)
 	_, ofTape := errors.AsType[*pipeline.TapeError](err)
 	switch {
 	case err == nil:
@@ -351,14 +362,24 @@ func (t *writing) end(ctx context.Context, err error) (job.Outcome, error) {
 		// What is written must not be written again, so the sync is worth the wait.
 		return job.Outcome{}, errors.Join(ctx.Err(), t.flush(false))
 	case isGone:
-		return job.Stop(string(gone), 0), t.flush(false)
+		if err := t.flush(false); err != nil {
+			return t.end(ctx, err)
+		}
+		return t.unreachable(ctx, reached.gone)
 	case !ofTape && errors.Is(err, pipeline.ErrUnreachable):
 		// A read hangs, so nothing more can be read either.
-		why, err := t.sources.gone(ctx, t.around())
-		if why == "" {
-			why = "A file could not be read for a long time, so the disk or the share does not answer. Look at it, then resume the job."
+		near := t.around()
+		none, err := t.sources.gone(ctx, near)
+		if err != nil {
+			return job.Outcome{}, errors.Join(err, t.flush(false))
 		}
-		return job.Stop(why, 0), errors.Join(err, t.flush(false))
+		if !none.is() {
+			none = gone{path.Dir(path.Join(t.StorageDir, shown(near))), "A file could not be read for a long time, so the disk or the share does not answer. Look at it."}
+		}
+		if err := t.flush(false); err != nil {
+			return t.end(ctx, err)
+		}
+		return t.unreachable(ctx, none)
 	case errors.Is(err, tape.ErrNoSpace):
 		if err = t.full(ctx, err); err == nil {
 			return job.End(), nil
@@ -441,6 +462,9 @@ func (t *writing) done(ctx context.Context, r pipeline.Result) error {
 		}
 	}
 	if r.Err == nil {
+		if err := t.run.Solved(); err != nil {
+			return storeError{err}
+		}
 		t.pending = append(t.pending, f)
 		t.bytes += r.Size
 		t.completed += r.Size
@@ -456,12 +480,12 @@ func (t *writing) done(ctx context.Context, r pipeline.Result) error {
 // look decides what happens to a file after an error.
 func (t *writing) look(ctx context.Context, u *unit, i int, why error, source pipeline.Stamp) error {
 	f := u.files[i]
-	gone, err := t.sources.look(ctx, f.Path, why)
+	none, err := t.sources.look(ctx, f.Path, why)
 	switch {
 	case err != nil:
 		return err
-	case gone != "":
-		return goneError(gone)
+	case none.is():
+		return goneError{none}
 	case why == nil:
 		return nil
 	}

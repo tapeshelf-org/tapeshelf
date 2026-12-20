@@ -15,7 +15,8 @@
 // # From where
 //
 // Of several tapes that have a file, the one in the drive is taken, then one at home, then
-// the one with the lowest number. Only a tape that counts is ever asked for. A place on a tape
+// the one with the lowest number. A suspect tape comes after all others, see library.Tape.
+// Only a tape that counts is ever asked for. A place on a tape
 // that was never read back is the last resort: it is used if no other place has the version,
 // because the hash tells in any case whether it is right. If a file cannot be read or is not
 // what was written, the job takes another place for it, until there is none. Then it says so
@@ -344,8 +345,8 @@ func compareBool(a, b bool) int {
 	return 1
 }
 
-// better returns the order in which tapes are read: those in a drive, by their UUIDs, then
-// those at home.
+// better returns the order in which tapes are read: those that nobody doubts, then those in a
+// drive, by their UUIDs, then those at home.
 func (k *Kind) better(ctx context.Context, inDrive ...string) (func(a, b library.Tape) int, error) {
 	var home string
 	err := k.Store.ReadTx(ctx, func(q *gen.Queries) (err error) {
@@ -354,7 +355,9 @@ func (k *Kind) better(ctx context.Context, inDrive ...string) (func(a, b library
 	})
 	nearer := collection.Nearer(home)
 	in := func(t library.Tape) bool { return slices.Contains(inDrive, t.UUID) }
-	return func(a, b library.Tape) int { return cmp.Or(compareBool(in(b), in(a)), nearer(a, b)) }, err
+	return func(a, b library.Tape) int {
+		return cmp.Or(compareBool(a.Suspect, b.Suspect), compareBool(in(b), in(a)), nearer(a, b))
+	}, err
 }
 
 // places returns from where a version is read, or nil if that is not possible. failed are

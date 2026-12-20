@@ -161,6 +161,7 @@ type Outcome struct {
 	message string
 	problem int64
 	opens   *problem.New
+	retry   *Retry
 	// interrupted means that the call could not finish, so Resume comes next.
 	interrupted bool
 }
@@ -190,9 +191,28 @@ func Stop(message string, problem int64) Outcome {
 	return Outcome{how: stopped, message: message, problem: problem}
 }
 
-// Opening adds a new problem to WaitFor or Stop. It is stored together with the state of
-// the job, and is open as long as the job is in that state. With ReasonDecision, the answer
-// of the user comes in Wait.Answer; see Engine.Answer.
+// Retry says how a job tries again by itself.
+type Retry struct {
+	// Every is the time until the next try, and For how long the job goes on trying since the
+	// problem began.
+	Every, For time.Duration
+	// Waiting is what the user reads meanwhile, and GivenUp after the last try.
+	Waiting, GivenUp string
+}
+
+// TryAgain means that something from outside that comes back by itself is gone, such as a
+// share. The job waits with ReasonSource and calls the step again after Retry.Every, also
+// if the server was restarted meanwhile, and stops after Retry.For. Add the problem with
+// Opening. It stays the same one until the step ends in another way or calls Run.Solved. So
+// for how long the job has tried already is in the database.
+func TryAgain(r Retry) Outcome {
+	return Outcome{how: waits, wait: Wait{Reason: ReasonSource}, retry: &r}
+}
+
+// Opening adds a new problem to WaitFor, TryAgain or Stop. It is stored together with the
+// state of the job, and is open as long as the job is in that state. The answer of the user
+// comes in Wait.Answer of the next call; see Engine.Answer. Without a message, the problem
+// gets the one of the step.
 func (o Outcome) Opening(p problem.New) Outcome {
 	o.opens = &p
 	return o
@@ -249,8 +269,9 @@ type Wait struct {
 
 	// The engine sets the rest.
 
-	// Answer is the action that the user has chosen. The kind gets it once, in the first
-	// call after the wait. A call that is interrupted has to ask again.
+	// Answer is the action that the user has chosen for the problem of the job. The kind
+	// gets it once, in the first call after the wait or the stop. A call that is interrupted
+	// has to ask again.
 	Answer string    `json:"answer,omitempty"`
 	Since  time.Time `json:"since"`
 	// SnoozedUntil is when the user wants to be reminded. It changes nothing
@@ -258,6 +279,8 @@ type Wait struct {
 	SnoozedUntil *time.Time `json:"snoozed_until,omitempty"`
 	// Outage is for ReasonDrive.
 	Outage *outage `json:"outage,omitempty"`
+	// RetryAt is for TryAgain: when the step is called again without an answer.
+	RetryAt *time.Time `json:"retry_at,omitempty"`
 }
 
 // outage counts how often the drive was gone at the same place of a job.

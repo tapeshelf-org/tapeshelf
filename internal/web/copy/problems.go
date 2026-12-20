@@ -249,12 +249,27 @@ const (
 	ProblemDirty         = "The drive asks for cleaning"
 )
 
-func ProblemWriteError(tape string) string { return "Write error on " + tape }
-func ProblemTapeCheck(tape string) string  { return tape + " failed its check" }
+// ProblemWriteError has the number of the tape, or "" if it got none.
+func ProblemWriteError(tape string) string {
+	if tape == "" {
+		tape = "a blank tape"
+	}
+	return "Write error on " + tape
+}
+func ProblemVerifyFailed(tape string) string { return tape + " does not keep what is written to it" }
+func ProblemTapeCheck(tape string) string    { return tape + " failed its check" }
+
+const ProblemDriveGone = "The drive was gone several times"
 
 // What each is about: "PS5 → T008", "scan, 21:05 · Retro Games".
-func ProblemGoesTo(from, tape string) string { return from + " → " + tape }
-func ProblemScan(at string) string           { return "scan, " + at }
+// The tape can be "".
+func ProblemGoesTo(from, tape string) string {
+	if tape == "" {
+		return from
+	}
+	return from + " → " + tape
+}
+func ProblemScan(at string) string { return "scan, " + at }
 
 const ProblemCheck = "check"
 
@@ -264,14 +279,17 @@ func ProblemPowerCutText(at, safe, tape string) string {
 	return "Writing stopped on " + at + ". Everything up to the last saved index, on " + safe + ", is safe on the tape. When you insert " + tape +
 		", tapeshelf checks the end of the tape and writes only what's missing."
 }
-func ProblemSourceText(path, left, every, limit string) string {
-	return path + " is a network mount and stopped answering. " + left + " are left. tapeshelf tries again every " + every + " for " + limit + "."
+
+// What tapeshelf does about a folder that cannot be reached. The sentence before says which.
+func ProblemLeftOf(left, total string) string { return left + " of " + total + " are left." }
+func ProblemSourceRetry(every, limit string) string {
+	return "tapeshelf tries again every " + every + " for " + limit + "."
 }
-func ProblemLeftOf(left, total string) string { return left + " of " + total }
-func ProblemWriteErrorText(tape, written string) string {
-	return "The drive reported a media error at " + written + ". Everything written so far was read back and is fine. " + tape + " is closed at " + written +
-		" and marked suspect, so it gets a full check before restores rely on it. The rest goes to the next blank tape."
+func ProblemSourceGivenUp(limit string) string {
+	return "tapeshelf has tried again for " + limit + " and has stopped the job, so the drive is free for others."
 }
+
+const ProblemSourceTrying = "tapeshelf is trying again now."
 
 // ProblemTapeCheckText has the place of another copy, or "".
 func ProblemTapeCheckText(unreadable, files, copyPlace string) string {

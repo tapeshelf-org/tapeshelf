@@ -84,6 +84,10 @@ type Tape struct {
 	State     State
 	Condition Condition
 	Full      bool // nothing more is added
+	// Suspect means that the tape must be checked as a whole before anybody relies on it: a
+	// drive could not write on it, or it had something else than what was written. What was
+	// read back still counts. A restore takes another copy first if there is one.
+	Suspect bool
 	// Place is the id of the place where the tape was seen the last time. It is empty
 	// only for a destroyed tape whose place was deleted.
 	Place string
@@ -525,7 +529,7 @@ func (t *Tx) save(row *gen.Tape) error {
 	t.changed(row)
 	return t.q.SetTape(t.ctx, gen.SetTapeParams{
 		ID: row.ID, Copy: row.Copy, Replaces: row.Replaces, UsedBytes: row.UsedBytes, CapacityBytes: row.CapacityBytes,
-		WrittenAt: row.WrittenAt, CheckedAt: row.CheckedAt, FullAt: row.FullAt, Condition: row.Condition, ReplacedBy: row.ReplacedBy,
+		WrittenAt: row.WrittenAt, CheckedAt: row.CheckedAt, SuspectAt: row.SuspectAt, FullAt: row.FullAt, Condition: row.Condition, ReplacedBy: row.ReplacedBy,
 		Place: row.Place, Note: row.Note, Version: row.Version,
 	})
 }
@@ -549,7 +553,7 @@ func (t *Tx) view(row *gen.Tape) Tape {
 	result := Tape{
 		ID: id(row.Prefix, row.Number, row.Digits), Row: row.ID, Generation: tape.Generation(row.Generation), Cartridge: row.Cartridge,
 		Collection: t.slug(v.CollectionID), Volume: int(v.Number), Copy: int(row.Copy), Name: t.name(v),
-		State: t.state(row), Condition: Condition(row.Condition), Full: row.FullAt != nil,
+		State: t.state(row), Condition: Condition(row.Condition), Full: row.FullAt != nil, Suspect: row.SuspectAt != nil,
 		Place: t.at(row), PlacedAt: moment(row.PlacedAt),
 		Usage:     tape.Usage{Capacity: row.CapacityBytes, Free: row.CapacityBytes - row.UsedBytes},
 		WrittenAt: moment(row.WrittenAt), CheckedAt: moment(row.CheckedAt), NextCheckAt: t.nextCheck(row),

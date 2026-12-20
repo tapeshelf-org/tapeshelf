@@ -193,10 +193,10 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/pack` | tar files with many small files: how they are written, how one file is read back by its offset, their names. Its package comment has the format and the commands to unpack one by hand. See "Packs" |
 | `internal/filemeta` | owner, mode, type and extended attributes of a file: which are kept, how they are stored and written, and `Apply`, which gives them to a restored file. Its package comment has the limits; `filemetatest/` sets attributes in tests. See "Owner, type and extended attributes" |
 | `internal/pipeline` | moves files from the NAS to a volume through a buffer in memory, with SHA-256 and the detour through staging, and reads them back to compare them. See "Write files to a tape" |
-| `internal/problem` | what waits for an answer of the user, in the table `problems`. Its package comment says who opens and closes one |
+| `internal/problem` | what waits for an answer of the user, in the table `problems`. Its package comment says who opens and closes one, and `kinds.go` has the only list of the kinds, with what each does to its job and which answers it takes |
 | `internal/tape` | the interfaces `Drive` and `Volume` with their contract, errors, LTO generations |
 | `internal/tape/blanktape` | finds the blank tape for every job that formats one, and is the only place that erases the tape of somebody else, after the word ERASE. Its package comment has the rules |
-| `internal/tape/cleaning` | the job kind `clean` |
+| `internal/tape/cleaning` | the job kind `clean`, and the watcher that stores as a problem that a drive asks for cleaning |
 | `internal/tape/drives` | the registry of the drives: which ones there are, their state, who may use one; see its package comment |
 | `internal/tape/fake` | simulated drives and tapes in a directory, with faults; see its package comment |
 | `internal/tape/selftest` | the job kind `drive_test`; its package comment says when it may erase a tape |
@@ -429,7 +429,8 @@ A kind is a type with the five methods of `job.Kind`, in the package of its doma
 | `job.WaitFor(job.Wait{Reason: …})` | the user or the NAS must do something first. The job keeps the drive until the user skips it |
 | `job.Pause()` | the answer to `run.PauseRequested()`, which a step asks after every file |
 | `job.Stop(message, problem)` | the user must decide. The drive is free meanwhile |
-| one of these two with `.Opening(problem.New{…})` | the same, with a question that the user answers with `POST /problems/{id}/resolve`. The engine stores it in the same transaction, and closes it when the job does anything else. `Engine.Answer` gives the answer to the job, in `run.Wait.Answer`, for one call of `Step` |
+| `job.TryAgain(job.Retry{…})` | something outside is gone that comes back by itself, such as a share. The job waits and calls `Step` again every few minutes, also after a restart, and stops after some hours. The problem stays the same one, until the step ends in another way or calls `run.Solved()` |
+| `WaitFor`, `Stop` or `TryAgain` with `.Opening(problem.New{…})` | the same, with a question that the user answers with `POST /problems/{id}/resolve`. The engine stores it in the same transaction, and closes it when the job does anything else. `Engine.Answer` gives the answer to the job, in `run.Wait.Answer`, for one call of `Step` |
 | an error | the job has failed for good. The user sees the message of a `*fault.Error`, and only the log sees any other error |
 
 A job that must not be added next to another one, such as a second test of a drive, sets `Description.Refuse`. The engine calls it with all unfinished jobs in the transaction that adds the new one. A check anywhere else lets two requests at the same time pass. Code that adds a job because of something it has seen before, sets `Spec.Still`, which looks again in that transaction. `Engine.DryRun` gives the description and the refusal of a job without adding it.
@@ -642,7 +643,7 @@ The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_
 | `tape_files` | what lies in one place on a tape: a pack, a content, or a part of one |
 | `dir_tapes` | how much of a directory is on a tape |
 | `gone_totals` | what one scan found moved or deleted in a collection, as long as it is gone |
-| `write_holds` | a collection whose last write job has ended without its work, so that no other one is added by itself |
+| `write_holds` | a collection whose last write job has ended without its work, or was finished without files that could not be reached, so that no other one is added by itself |
 | `restore_files`, `restore_reads` | what an unfinished job still has to bring back, see "Restore files" |
 | `total_changes` | always empty outside a write transaction, see below |
 | `search`, `search_progress` | the pieces of the paths of 64 files, and how far that index goes. See "Lists and search" |
@@ -811,7 +812,7 @@ err = folder.Check(ctx)
 
 - **The decision is made twice.** `NotQueued` plans outside a transaction. `job.Spec.Still` then asks `Collections.StillDue` in the transaction that adds the job, and `Description.Refuse` looks for a second job there. Whoever adds jobs for another reason, such as copies or checks, does the same.
 - **`Automatic` listens to the bus** and looks at everything again after an event. It keeps nothing, so it does not matter which event it misses: after a start it looks anyway. A new thing on which a reason depends needs its event there.
-- **What a job leaves behind** when it was cancelled, has failed or has written nothing is a row in `write_holds`, stored in the transaction that ends it. A trigger deletes it when the state or the settings of the collection change, and `Collections.Choose` does the same.
+- **What a job leaves behind** when it was cancelled, has failed, has written nothing or was finished without files that could not be reached is a row in `write_holds`, stored in the transaction that ends it. A trigger deletes it when the state or the settings of the collection change, and `Collections.Choose` does the same.
 - **The first tape is the user's.** `NotBegun` is the reason until the setup has ended and the library has a tape. `App.CompleteSetup` starts the first one, and `Collections.StillFirst` and `Setup.EndWith` are its check in the transaction.
 - **It is quick.** The sums of the catalog answer for every collection that has too little. Only the others are planned, and `duePlans` keeps the answer until something changes on which the plan depends. `make test-scale`: 0.9 s for a million items, and under a millisecond afterwards.
 

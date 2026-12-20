@@ -247,13 +247,25 @@ func (t *Tx) Fill(id string) error {
 	return t.save(row)
 }
 
-// Checked records that a whole tape was read back without an error.
+// Suspect records that a tape must be checked as a whole before anybody relies on it. See
+// Tape.Suspect.
+func (t *Tx) Suspect(id string) error {
+	row, err := t.counting(id)
+	if err != nil || row.SuspectAt != nil {
+		return err
+	}
+	row.SuspectAt = new(t.now.Unix())
+	return t.save(row)
+}
+
+// Checked records that a whole tape was read back without an error. So it is not suspect any
+// more.
 func (t *Tx) Checked(id string) error {
 	row, err := t.counting(id)
 	if err != nil {
 		return err
 	}
-	row.CheckedAt = new(t.now.Unix())
+	row.CheckedAt, row.SuspectAt = new(t.now.Unix()), nil
 	return t.save(row)
 }
 
@@ -274,6 +286,9 @@ func (t *Tx) state(row *gen.Tape) State {
 func (t *Tx) nextCheck(row *gen.Tape) *time.Time {
 	if row.VolumeUuid == nil || Condition(row.Condition) != OK {
 		return nil
+	}
+	if row.SuspectAt != nil {
+		return moment(row.SuspectAt) // at once
 	}
 	last := moment(row.CheckedAt)
 	if last == nil {

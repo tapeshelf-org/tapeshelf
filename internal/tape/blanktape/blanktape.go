@@ -52,11 +52,11 @@ import (
 )
 
 // Erase is the kind of the question whether the tape in the drive may be erased.
-const Erase problem.Kind = "erase"
+const Erase = problem.Erase
 
 const (
 	// ActionErase is the only answer to it. Whoever does not want that inserts another tape.
-	ActionErase = "erase"
+	ActionErase = problem.ActionErase
 	// Word is what the user types.
 	Word = "ERASE"
 )
@@ -237,7 +237,7 @@ func (f *Finder) ask(ctx context.Context, run *job.Run, in *tape.Tape, known lib
 	q.Stay = stay
 
 	run.Detail(fmt.Sprintf("%s Type %s to erase it and use it, or insert a blank %s tape instead.", q.Text(), Word, info.Generation.Printed()))
-	question := problem.New{Kind: Erase, Drive: info.Serial, Facts: q}
+	question := problem.New{Kind: Erase, Drive: info.Serial, Message: q.Text(), Facts: q}
 	if q.Known != nil {
 		question.Tape = q.Known.Tape
 	}

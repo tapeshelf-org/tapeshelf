@@ -99,6 +99,8 @@ func Run(ctx context.Context, o Options) error {
 	registry.Recognize(tapes.Numbers)
 	tapes.WatchDrives(registry.Volumes)
 	defer runUntilReturn(ctx, registry.Run)()
+	dirty := cleaning.Watcher{Log: log, Store: st, Bus: bus, Drives: registry}
+	defer runUntilReturn(ctx, dirty.Run)()
 	jobs := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: app.Explain})
 	blank := blanktape.New(st, tapes, registry)
 	jobs.Register(selftest.Name, selftest.New(registry, blank))

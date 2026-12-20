@@ -28,6 +28,8 @@ func TestNewNotQueued(t *testing.T) {
 			"Films · 210 GB|job #57 failed, so it isn't tried again by itself until 20 GB more are waiting|job failed|bad||Add to queue"},
 		{collection.NotQueued{Reason: collection.NotWritten, Waiting: 210e9, Job: 57},
 			"Films · 210 GB|job #57 could write nothing of what waits, so it isn't tried again by itself|nothing written|warn||Add to queue"},
+		{collection.NotQueued{Reason: collection.NotReached, Waiting: 210e9, Job: 57},
+			"Films · 210 GB|job #57 was finished without the files that it couldn't reach, so they wait until you add them|folder not reached|warn||Add to queue"},
 		{collection.NotQueued{Reason: collection.NotBegun, Waiting: 210e9}, "Films · 210 GB|you start the first job yourself; later ones are added by themselves|ready to start|info||Add to queue"},
 		{collection.NotQueued{Reason: collection.NotSettled, Waiting: 210e9},
 			"Films · 210 GB|only a scan that gets to its end tells new files from files that were moved|waits for a scan|muted||Add to queue"},

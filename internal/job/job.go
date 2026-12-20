@@ -341,7 +341,7 @@ func (e *Engine) toJobs(ctx context.Context, q *gen.Queries, rows []*gen.Job, po
 	for _, r := range rows {
 		j := Job{
 			ID: r.ID, Kind: r.Kind, Title: r.Title, Collection: r.Collection, Drive: r.Drive, TapeIndex: int(r.TapeIndex), TapeCount: int(r.TapeCount),
-			State: State(r.State), Wait: waitOf(r), Position: positions[r.ID],
+			State: State(r.State), Wait: waitOfWaiting(r), Position: positions[r.ID],
 			AddedBy: r.AddedBy, Automatic: r.Automatic == 1, Steps: steps[r.ID], Problem: r.Problem,
 			CreatedAt: time.Unix(r.CreatedAt, 0), ScheduledAt: timeOf(r.ScheduledAt),
 			StartedAt: timeOf(r.StartedAt), FinishedAt: timeOf(r.FinishedAt),
@@ -376,6 +376,14 @@ func waitOf(j *gen.Job) *Wait {
 	w := &Wait{}
 	mustDecode(*j.Wait, w)
 	return w
+}
+
+// waitOfWaiting leaves out the answer that a stopped job takes with it into the queue.
+func waitOfWaiting(j *gen.Job) *Wait {
+	if State(j.State) != Waiting {
+		return nil
+	}
+	return waitOf(j)
 }
 
 func setWait(j *gen.Job, w *Wait) {

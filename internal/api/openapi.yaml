@@ -1783,6 +1783,35 @@ paths:
               schema: { $ref: "#/components/schemas/Job" }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/problems:
+    get:
+      operationId: listProblems
+      security: [{ token: [read] }]
+      summary: "All problems that are stored, the newest first, also those that are over."
+      description: |
+        A folder that the last scan could not judge is in `problems` of `GET /scan` instead. A
+        job can also wait or stop without a problem, for example because it needs a tape. Its
+        `state` and its current step say why.
+      parameters:
+        - name: open
+          in: query
+          description: With `true`, only those that are not over.
+          schema: { type: boolean, default: false }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Problem" } }
+                  next_cursor: { type: [string, "null"] }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/problems/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: integer } }
@@ -1806,8 +1835,15 @@ paths:
       security: [{ token: [queue] }]
       summary: Answers a problem.
       description: |
-        `action` is one of the `actions` of the problem. Only the first answer counts. After it,
-        and when the problem is over for another reason, the answer is `conflict`.
+        `action` is one of the `actions` of the problem; every other one is refused. Only the
+        first answer counts. After it, and when the problem is over for another reason, such as
+        a job that was cancelled or that goes on by itself, the answer is `conflict`.
+
+        `continue` goes on where the job has stopped. `retry` tries now instead of later.
+        `finish_without` ends the job without the files that cannot be reached; they go on
+        waiting, and no job is added for them by itself. `use_blank_tape` goes on with the next
+        blank tape. `check_again` adds a job that reads the whole tape once more. `later` takes
+        the problem away and leaves the job as it is, until `POST /jobs/{id}/resume`.
 
         `erase` destroys everything that is on the tape in the drive, so it needs `confirm` with
         the word `ERASE` in capital letters; without it, the answer is `confirm_required`. It
@@ -1826,7 +1862,7 @@ paths:
               type: object
               required: [action]
               properties:
-                action: { type: string, enum: [erase] }
+                action: { type: string, enum: [erase, continue, retry, finish_without, use_blank_tape, check_again, later] }
                 confirm: { type: string, description: "For `erase`: the word `ERASE`." }
       responses:
         "200":
@@ -2830,12 +2866,13 @@ components:
         collection: { type: string, examples: [photos] }
         reason:
           type: string
-          enum: [soon, stopped, later, too_little, cancelled, failed, nothing_written, first_tape, scan, blank_tape, no_drive, too_large]
+          enum: [soon, stopped, later, too_little, cancelled, failed, nothing_written, unreachable, first_tape, scan, blank_tape, no_drive, too_large]
           description: |
             `soon`: the job is added in a moment. `stopped`: the collection. `later`: the
             collection, or everything in it that waits. `too_little`: less waits than begins a
             volume; see `missing_bytes`. `cancelled`, `failed` and `nothing_written`: how the last
-            job has ended. `first_tape`: the first job of a library is for somebody to start.
+            job has ended. `unreachable`: it was finished without files that could not be
+            reached. `first_tape`: the first job of a library is for somebody to start.
             `scan`: one runs, or the last one did not come to its end. `blank_tape`: there is
             none that is not promised to another job. `no_drive`: none can write it. `too_large`:
             no tape has room for it.
@@ -3918,14 +3955,27 @@ components:
       required: [id, kind, job, tape, drive, message, actions, action, opened_at, resolved_at, erase]
       properties:
         id: { type: integer }
-        kind: { type: string, description: "More kinds will follow.", examples: [erase] }
-        job: { type: [integer, "null"], description: The job that waits for the answer. }
+        kind:
+          type: string
+          enum: [erase, power_cut, source_unreachable, write_error, verify_failed, tape_failed_check, drive_dirty, drive_gone]
+          description: |
+            `erase`: the tape in the drive is not blank; see `erase`. `power_cut`: a job was
+            writing when the server or the drive lost its power. `source_unreachable`: files on
+            the NAS cannot be reached. The job tries again every 15 minutes, and stops after 6
+            hours. `write_error`: a tape takes nothing more because of an error.
+            `verify_failed`: a tape does not have what was written to it, also when it was
+            written again. In both cases the tape is closed and `suspect`, and what was read
+            back counts. `tape_failed_check`: files on a tape could not be read in a check.
+            `drive_dirty`: the drive asks for cleaning, and no answer helps. It is over when the
+            drive does not ask any more. `drive_gone`: the drive was gone several times at the
+            same place of a job.
+        job: { type: [integer, "null"], description: "The job that waits or has stopped because of it, or null." }
         tape: { type: string, description: "The number of the tape that it is about, or empty." }
         drive: { type: string, description: "The serial number of the drive that it is about, or empty." }
-        message: { type: string }
+        message: { type: string, description: "What has happened, in whole sentences." }
         actions:
           type: array
-          description: What `POST /problems/{id}/resolve` takes. It is empty when the problem is over.
+          description: What `POST /problems/{id}/resolve` takes. It is empty when the problem is over, and while the job tries again.
           items: { type: string }
         action: { type: string, description: "The answer that it has got. Empty while it is open, and if it was over without an answer." }
         opened_at: { type: string, format: date-time }
@@ -4007,7 +4057,7 @@ components:
     Tape:
       type: object
       required:
-        [id, barcode, generation, collection, volume, copy_number, state, version, place, trip, used_bytes, capacity_bytes,
+        [id, barcode, generation, collection, volume, copy_number, state, suspect, version, place, trip, used_bytes, capacity_bytes,
          written_at, last_check_at, next_check_at, label_printed, replaced_by, note]
       properties:
         id: { type: string, description: The number on the label. It never changes., examples: [T007] }
@@ -4020,6 +4070,7 @@ components:
           type: string
           enum: [open, full, check_due, lost, damaged, destroyed, replaced, retired]
           description: "`check_due` comes before `open` and `full`, so such a tape can still get files."
+        suspect: { type: boolean, description: "The drive had an error on it, or it did not have what was written to it. It has to be checked before restores rely on it, so its check is due at once. A check of the whole tape that finds nothing wrong ends that." }
         version: { type: integer, format: int64, description: Send it back with a PATCH. Only the place and the note change it. }
         place: { type: string, description: "The id of the place where the tape was seen the last time. Empty only for a destroyed tape whose place was deleted." }
         trip: { type: [integer, "null"], format: int64, description: "The trip on which the tape is now. Until somebody confirms that it has arrived, `place` is where the trip began." }

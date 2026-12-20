@@ -22,6 +22,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
@@ -302,13 +303,9 @@ func TestReadBackFindsWhatIsWrong(t *testing.T) {
 		s.must(err)
 		s.must(tp.Corrupt(name, int64(len(content))-3000)) // in the last screenshot
 		s.wait(job, "done")
-		s.wantLog(job, "“games/Game 02 (Europe)/disc.iso” on T001 is not what was written", "“games/Game 03 (Europe)/pack-0003.tar", "2 files on the tape were not right")
-		s.wantWaiting(games, 1+19)
-		s.checkTapes()
-		s.checkDescribed()
-
-		s.wait(s.archive(games), "done")
+		s.wantLog(job, "“games/Game 02 (Europe)/disc.iso” on T001 is not what was written", "“games/Game 03 (Europe)/pack-0003.tar", "will be written to it once more", "had to be written a second time")
 		s.wantArchived(games)
+		s.wantSuspect()
 	})
 }
 
@@ -365,6 +362,12 @@ func TestTapeEndsEarly(t *testing.T) {
 				}
 				s.insert(tp)
 				job := s.archive(games)
+				if what == "it is damaged" {
+					p := s.problem(job, problem.WriteError)
+					s.wantSuspect("T001")
+					s.claimsNothingWrong()
+					s.answer(p, problem.UseBlankTape)
+				}
 				s.waitForBlank(job, 2)
 				s.wantLog(job, "Nothing more is written to it. “games/Game 04 (Europe)” and everything after it waits")
 				s.wantWaiting(games, 2*20) // the empty files are all the same
@@ -424,7 +427,8 @@ func TestSourceChangesDuringTheJob(t *testing.T) {
 	})
 }
 
-// A share that is gone leaves an empty folder. The job stops, and nothing looks deleted.
+// A share that is gone leaves an empty folder. The job waits and goes on when the share is
+// back, also after a restart, and nothing looks deleted.
 func TestShareIsGone(t *testing.T) {
 	play(t, setup{}, func(t *testing.T, s *scenario) {
 		s.nas.games("games", 3)
@@ -432,33 +436,35 @@ func TestShareIsGone(t *testing.T) {
 		s.scan()
 		tp := s.blank()
 		s.insert(tp)
-		unmount := func() {
-			s.must(os.Rename(s.nas.path("games"), s.nas.path("elsewhere")))
-			s.must(os.Mkdir(s.nas.path("games"), 0o755))
-		}
-		mount := func() {
-			s.must(os.Remove(s.nas.path("games")))
-			s.must(os.Rename(s.nas.path("elsewhere"), s.nas.path("games")))
-		}
-		unmount()
+		mount := s.unmount("games")
 		job := s.archive(games)
-		s.wait(job, "stopped")
+		first := s.problem(job, problem.Source)
 		if tp.State().Content != tape.ContentBlank {
 			t.Error("the tape was formatted although there is nothing to read")
 		}
+		// Three tries later it is still the same problem.
+		s.pass(40 * time.Minute)
+		s.restart()
+		s.pass(10 * time.Minute)
+		if p := s.problem(job, problem.Source); p.ID != first.ID || !p.OpenedAt.Equal(first.OpenedAt) {
+			t.Errorf("after some tries, the problem is %+v, and was %+v", p, first)
+		}
 		mount()
-		s.tell(job, "resume")
 		s.wait(job, "format")
-		unmount()
-		j := s.wait(job, "stopped")
-		if !strings.Contains(steps(j), "is not there or empty. Look whether its share is mounted") {
-			t.Errorf("the steps are\n%s", steps(j))
+		s.refused("conflict", resolve(first.ID), object{"action": problem.Retry}) // it is over
+		mount = s.unmount("games")
+		second := s.problem(job, problem.Source)
+		if j := s.job(job); !strings.Contains(steps(j), "is not there or empty. Look whether its share is mounted") || second.ID == first.ID {
+			t.Errorf("the problem is %+v, and the steps are\n%s", second, steps(j))
 		}
 		s.claimsNothingWrong()
 		mount()
-		s.tell(job, "resume")
+		s.answer(second, problem.Retry)
 		s.wait(job, "done")
 		s.wantArchived(games)
+		if open := s.problems(); len(open) > 0 {
+			t.Errorf("the open problems are %+v", open)
+		}
 	})
 }
 

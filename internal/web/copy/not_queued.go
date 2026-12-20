@@ -31,6 +31,7 @@ const (
 	NotQueuedCancelled  = "job cancelled"
 	NotQueuedFailed     = "job failed"
 	NotQueuedNotWritten = "nothing written"
+	NotQueuedNotReached = "folder not reached"
 )
 
 // NotQueuedMissing says how much more has to wait.
@@ -52,6 +53,9 @@ func NotQueuedFailedNote(job string) string {
 func NotQueuedNotWrittenNote(job string) string {
 	return "job #" + job + " could write nothing of what waits, so it isn't tried again by itself"
 }
+func NotQueuedNotReachedNote(job string) string {
+	return "job #" + job + " was finished without the files that it couldn't reach, so they wait until you add them"
+}
 
-// NotQueuedUnless is added to these three.
+// NotQueuedUnless is added to these four.
 func NotQueuedUnless(size string) string { return "until " + size + " more are waiting" }

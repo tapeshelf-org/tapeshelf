@@ -1,0 +1,176 @@
+package problem
+
+import (
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+)
+
+// Kind says what has happened, in a word of the API.
+type Kind string
+
+// The kinds that exist. What each does to the job is in the list kinds.
+const (
+	// Erase is the question whether the tape in the drive may be erased. See the package
+	// blanktape, which has its facts.
+	Erase Kind = "erase"
+	// PowerCut is a job that a power cut has ended while it wrote. Its facts are PowerCutFacts.
+	PowerCut Kind = "power_cut"
+	// Source means that files on the NAS that a job has to read cannot be reached. Its facts
+	// are SourceFacts.
+	Source Kind = "source_unreachable"
+	// WriteError means that a tape took nothing more because of an error. It is closed at
+	// the last good point and suspect. Its facts are WrittenFacts.
+	WriteError Kind = "write_error"
+	// VerifyFailed means that a tape still had something else than what was written after the
+	// job had written it a second time. It is closed and suspect. Its facts are WrittenFacts.
+	VerifyFailed Kind = "verify_failed"
+	// TapeCheck means that some files on a tape could not be read during a check of the whole
+	// tape. Its facts are CheckFacts.
+	TapeCheck Kind = "tape_failed_check"
+	// DriveDirty is a drive that asks for a cleaning cartridge. It ends when the drive does
+	// not ask any more. Its facts are DirtyFacts.
+	DriveDirty Kind = "drive_dirty"
+	// DriveGone means that the drive was gone several times at the same place of a job. Its
+	// facts are GoneFacts.
+	DriveGone Kind = "drive_gone"
+)
+
+// The answers. Erasing a tape and nothing else also needs a word that the user types.
+const (
+	ActionErase   = "erase"
+	Continue      = "continue"
+	Retry         = "retry"
+	FinishWithout = "finish_without"
+	UseBlankTape  = "use_blank_tape"
+	CheckAgain    = "check_again"
+	// Later takes the problem away and leaves the job as it is. Only resuming the job goes on
+	// with it then.
+	Later = "later"
+)
+
+// Effect is what a problem does to a job.
+type Effect string
+
+const (
+	// Reports means that there is no job that waits for the answer.
+	Reports Effect = "reports"
+	// Waits means that the job keeps its drive and goes on after the answer.
+	Waits Effect = "waits"
+	// Stops means that the job has stopped and has left its drive to the others.
+	Stops Effect = "stops"
+	// WaitsThenStops means that the job tries again by itself for some hours, and then stops.
+	WaitsThenStops Effect = "waits, then stops"
+)
+
+// kinds is the only place that says what a problem does, and which answers it takes. An answer
+// that is not here is refused.
+var kinds = []struct {
+	Kind    Kind
+	Effect  Effect
+	Actions []string
+}{
+	{Erase, Waits, []string{ActionErase}}, // or the user inserts another tape
+	{PowerCut, Stops, []string{Continue, Later}},
+	{Source, WaitsThenStops, []string{Retry, FinishWithout}},
+	{WriteError, Stops, []string{UseBlankTape}}, // or POST /drives/{id}/clean first
+	{VerifyFailed, Stops, []string{UseBlankTape}},
+	{TapeCheck, Reports, []string{CheckAgain}}, // or POST /tapes/{id}/rebuild
+	{DriveDirty, Reports, nil},                 // only POST /drives/{id}/clean helps
+	{DriveGone, Stops, []string{Continue}},
+}
+
+// Kinds returns all kinds.
+func Kinds() (all []Kind) {
+	for _, k := range kinds {
+		all = append(all, k.Kind)
+	}
+	return all
+}
+
+// Effect returns what the problem does to a job, or "" for a kind that nobody knows.
+func (k Kind) Effect() Effect {
+	for _, known := range kinds {
+		if known.Kind == k {
+			return known.Effect
+		}
+	}
+	return ""
+}
+
+// Actions returns the answers that the kind takes.
+func (k Kind) Actions() []string {
+	for _, known := range kinds {
+		if known.Kind == k {
+			return slices.Clone(known.Actions)
+		}
+	}
+	return nil
+}
+
+// Check refuses an answer that the problem does not take, or does not take any more.
+func (p *Problem) Check(action string) error {
+	if p.ResolvedAt != nil {
+		return Over(p.ID)
+	}
+	actions := p.Kind.Actions()
+	switch {
+	case len(actions) == 0:
+		return fault.New(fault.Conflict, "Problem %d takes no answer. It ends by itself when what it is about is over.", p.ID)
+	case !slices.Contains(actions, action):
+		return fault.Invalid("action", "must be one of "+strings.Join(actions, ", ")+".")
+	}
+	return nil
+}
+
+// PowerCutFacts are those of PowerCut.
+type PowerCutFacts struct {
+	// StoppedAt is when the job stopped, and SafeUntil the time of the last index on the tape.
+	// Everything that was written before that is on the tape.
+	StoppedAt time.Time `json:"stopped_at"`
+	SafeUntil time.Time `json:"safe_until"`
+}
+
+// SourceFacts are those of Source.
+type SourceFacts struct {
+	Path string `json:"path"` // the folder, as the user knows it
+	Why  string `json:"why"`  // in a sentence or two
+	// Items is how many items the job has now, and ItemsLeft how many of them it has not
+	// written.
+	Items     int64 `json:"items"`
+	ItemsLeft int64 `json:"items_left"`
+	// The job tries again every RetryEvery until RetryFor has passed since the problem began.
+	RetryEvery time.Duration `json:"retry_every"`
+	RetryFor   time.Duration `json:"retry_for"`
+}
+
+// WrittenFacts are those of WriteError and VerifyFailed.
+type WrittenFacts struct {
+	Volume int `json:"volume"`
+	// Bytes and Files were read back and are right.
+	Bytes int64 `json:"bytes"`
+	Files int64 `json:"files"`
+}
+
+// CheckFacts are those of TapeCheck.
+type CheckFacts struct {
+	Files      int64 `json:"files"` // on the tape
+	Unreadable int64 `json:"unreadable"`
+	// Lost are those of them that exist nowhere else.
+	Lost int64 `json:"lost"`
+	// CopyPlace is the place with another copy of the tape, or "".
+	CopyPlace string `json:"copy_place"`
+}
+
+// DirtyFacts are those of DriveDirty.
+type DirtyFacts struct {
+	// Expired means that the last cleaning cartridge was used up.
+	Expired bool `json:"expired"`
+}
+
+// GoneFacts are those of DriveGone.
+type GoneFacts struct {
+	Times int `json:"times"`
+}

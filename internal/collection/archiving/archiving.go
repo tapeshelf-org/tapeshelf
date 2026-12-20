@@ -13,6 +13,9 @@
 //	finalize  takes the files off the tape that were not right, describes the tape in
 //	          /_tapeshelf/, reads that back, and closes the volume if it gets no more.
 //
+// If verify finds something that is not what was written, write and verify come once more for
+// these files, on the same tape.
+//
 // If something is left for another volume, the steps begin again with plan. So the tape
 // before is always complete, checked and described, and the job has at most one number that
 // is promised for a blank tape.
@@ -37,6 +40,18 @@
 //   - An item with a file that could not be read is left out for the rest of the job, and the
 //     job ends after a new volume on which nothing was right. So neither a bad file nor a bad
 //     drive costs one tape after the other.
+//
+// # What goes wrong
+//
+// Files that cannot be reached are the problem source_unreachable. The job tries again by
+// itself; see source.go. Without them, it ends with what is on the tape.
+//
+// A tape that takes nothing more because of an error, or that has something else than what was
+// written also the second time, is closed at the last good point: what was read back counts,
+// and the rest waits. It is suspect then, so it must be checked as a whole before a restore
+// relies on it; see library.Tape. If something is left to write, the job stops with the
+// problem write_error or verify_failed, and goes on with the next blank tape after the answer.
+// suspect.go is about these.
 //
 // # What it may change on a tape
 //
@@ -96,6 +111,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/plan"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/blanktape"
@@ -383,8 +399,14 @@ func (k *Kind) Ended(ctx context.Context, q *gen.Queries, ended job.Record) (fun
 	}
 	// If the last volume got nothing, another job would only use up the next blank tape.
 	n := len(c.Before)
-	written := n > 0 && !c.Before[n-1].Empty
-	if err := k.Collections.Ended(ctx, q, p.Collection, ended.ID, ended.State, written); err != nil {
+	var left catalog.HoldReason
+	switch {
+	case c.Without:
+		left = catalog.HoldUnreachable
+	case n == 0 || c.Before[n-1].Empty:
+		left = catalog.HoldNothingWritten
+	}
+	if err := k.Collections.Ended(ctx, q, p.Collection, ended.ID, ended.State, left); err != nil {
 		return nil, err
 	}
 	return k.in(ctx, q, func(tx *library.Tx) error { return tx.Release(ended.ID) })
@@ -428,6 +450,9 @@ type checkpoint struct {
 	// Dropped is the volume for which the job has planned again because an item had no room
 	// there any more, or 0.
 	Dropped int
+	// Without means that the user has finished the job without the files that it could not
+	// reach. It reads nothing more from the NAS, and goes on with what is on the tape.
+	Without bool `json:",omitempty"`
 	// Reading is what the job has read of a file to find out its hash, or nil.
 	Reading *hashing
 
@@ -469,6 +494,10 @@ type checkpoint struct {
 	// not and are off it.
 	Read  job.Amount
 	Wrong int
+	// Rewrite is how far the job is with writing the files again that were wrong.
+	Rewrite rewrite
+	// Again is how many files that were.
+	Again int
 	// Partly is how much was read back of a file that goes on on the next tape.
 	Partly int64
 
@@ -491,8 +520,22 @@ type ending string
 const (
 	noSpace ending = "no_space"
 	// filled means that a file goes on on the next tape.
-	filled  ending = "filled"
+	filled ending = "filled"
+	// damaged means that the drive could not write on the tape any more.
 	damaged ending = "damaged"
+	// untrue means that the tape had something else than what was written, also the second
+	// time, or nothing that was right.
+	untrue ending = "untrue"
+)
+
+// suspect says whether nobody should rely on the tape before it was checked as a whole.
+func (e ending) suspect() bool { return e == damaged || e == untrue }
+
+type rewrite string
+
+const (
+	toRewrite rewrite = "wanted" // the list is still the old one
+	rewriting rewrite = "begun"  // the list has the items with files that were wrong
 )
 
 // Step implements job.Kind.
@@ -500,6 +543,12 @@ func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 	w := &work{Kind: k, run: run, drive: run.Drive()}
 	if err := errors.Join(run.Load(&w.c), run.Params(&w.p)); err != nil {
 		return job.Outcome{}, err
+	}
+	if a := run.Wait; a != nil && a.Answer == problem.FinishWithout && !w.c.Without {
+		w.c.Without = true
+		if err := w.save(nil); err != nil {
+			return w.explain(ctx, job.Outcome{}, err)
+		}
 	}
 	step := map[string]func(context.Context) (job.Outcome, error){
 		job.StepPlan: w.plan, job.StepFormat: w.format, job.StepWrite: w.write, job.StepVerify: w.verify, job.StepFinalize: w.finalize,
@@ -583,7 +632,18 @@ func (w *work) explain(ctx context.Context, out job.Outcome, err error) (job.Out
 			return blanktape.Wait(w.run, "The tape left the drive.", nil, w.becomes()), nil
 		}
 		return w.waitForOwn("The tape left the drive.", nil), nil
+	case errors.Is(err, tape.ErrMedia) && w.run.Step() == job.StepFormat && w.c.Cartridge != "":
+		if out, err := w.unformatted(ctx, err); err == nil {
+			return out, nil
+		}
+		fallthrough
 	case errors.Is(err, tape.ErrMedia):
+		if w.c.UUID != "" {
+			// What is on it stays, and the next job looks at it once more.
+			if stored := w.doubt(); stored != nil {
+				w.Log.WarnContext(ctx, "cannot mark a tape as suspect", "job", w.run.ID, "tape", w.c.Tape, "err", stored)
+			}
+		}
 		err = failure(err, "The drive reported an error on the tape. Try another tape. If that fails too, clean the drive or have it repaired. Nothing counts as archived that was not read back.")
 	}
 	return out, err
