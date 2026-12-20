@@ -37,21 +37,21 @@ func (l Layout) sheet(first int, labels []Label) (Sheet, error) {
 			if err := label.check(l); err != nil {
 				return Sheet{}, err
 			}
-			draw := l.drawCartridge
-			if l.Kind == Case {
-				draw = l.drawCase
-			}
+			draw := map[Kind]func(*pen, Rect, Label) error{Cartridge: l.drawCartridge, Case: l.drawCase, Insert: l.drawInsert}[l.Kind]
 			p := &pen{}
 			if err := draw(p, l.box(i), label); err != nil {
 				return Sheet{}, err
 			}
 			c.State, c.Tape, c.Lines = Now, label.Number, p.lines
-			if l.Kind == Case {
+			if l.Kind != Cartridge {
 				c.URL = label.URL
 			}
 			c.from = len(s.Shapes)
 			s.Shapes = append(s.Shapes, p.shapes...)
 			c.to = len(s.Shapes)
+			if l.Kind == Insert {
+				s.Shapes = append(s.Shapes, l.marks(label.Number)...)
+			}
 		}
 		s.Cells = append(s.Cells, c)
 	}
@@ -127,10 +127,18 @@ func (l Label) copy() string {
 	if l.CopyNumber < 2 {
 		return ""
 	}
-	if l.CopyOf == "" {
-		return fmt.Sprintf("%s · copy %d", l.Number, l.CopyNumber)
+	return l.Number + " · " + l.copyOf()
+}
+
+// copyOf is for next to the number.
+func (l Label) copyOf() string {
+	if l.CopyNumber < 2 {
+		return ""
 	}
-	return fmt.Sprintf("%s · copy %d of %s", l.Number, l.CopyNumber, l.CopyOf)
+	if l.CopyOf == "" {
+		return fmt.Sprintf("copy %d", l.CopyNumber)
+	}
+	return fmt.Sprintf("copy %d of %s", l.CopyNumber, l.CopyOf)
 }
 
 // join puts a dot between the parts that are not empty.

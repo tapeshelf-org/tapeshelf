@@ -9,8 +9,19 @@ import (
 	"context"
 )
 
+const getCaseForm = `-- name: GetCaseForm :one
+SELECT kind FROM case_form
+`
+
+func (q *Queries) GetCaseForm(ctx context.Context) (string, error) {
+	row := q.db.QueryRowContext(ctx, getCaseForm)
+	var kind string
+	err := row.Scan(&kind)
+	return kind, err
+}
+
 const listLabelLayouts = `-- name: ListLabelLayouts :many
-SELECT kind, width, height, columns, "rows", top, "left", gap_x, gap_y, shift_x, shift_y, barcode, next_free, version FROM label_layouts
+SELECT kind, width, height, columns, "rows", top, "left", gap_x, gap_y, shift_x, shift_y, barcode, next_free, version, spine, spine_up FROM label_layouts
 `
 
 func (q *Queries) ListLabelLayouts(ctx context.Context) ([]LabelLayout, error) {
@@ -37,6 +48,8 @@ func (q *Queries) ListLabelLayouts(ctx context.Context) ([]LabelLayout, error) {
 			&i.Barcode,
 			&i.NextFree,
 			&i.Version,
+			&i.Spine,
+			&i.SpineUp,
 		); err != nil {
 			return nil, err
 		}
@@ -51,10 +64,19 @@ func (q *Queries) ListLabelLayouts(ctx context.Context) ([]LabelLayout, error) {
 	return items, nil
 }
 
+const setCaseForm = `-- name: SetCaseForm :exec
+INSERT INTO case_form (id, kind) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET kind = excluded.kind
+`
+
+func (q *Queries) SetCaseForm(ctx context.Context, kind string) error {
+	_, err := q.db.ExecContext(ctx, setCaseForm, kind)
+	return err
+}
+
 const setLabelLayout = `-- name: SetLabelLayout :exec
 INSERT OR REPLACE INTO label_layouts
-    (kind, width, height, columns, rows, top, "left", gap_x, gap_y, shift_x, shift_y, barcode, next_free, version)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    (kind, width, height, columns, rows, top, "left", gap_x, gap_y, shift_x, shift_y, barcode, next_free, spine, spine_up, version)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type SetLabelLayoutParams struct {
@@ -71,6 +93,8 @@ type SetLabelLayoutParams struct {
 	ShiftY   float64
 	Barcode  int64
 	NextFree int64
+	Spine    float64
+	SpineUp  int64
 	Version  int64
 }
 
@@ -89,6 +113,8 @@ func (q *Queries) SetLabelLayout(ctx context.Context, arg SetLabelLayoutParams) 
 		arg.ShiftY,
 		arg.Barcode,
 		arg.NextFree,
+		arg.Spine,
+		arg.SpineUp,
 		arg.Version,
 	)
 	return err

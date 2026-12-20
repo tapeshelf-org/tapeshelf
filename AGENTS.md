@@ -191,8 +191,8 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/events` | the in-process event bus: a type for every event of the API, replay, the limit for progress events |
 | `internal/eventstream` | what `/events` and `/api/v1/events` share: continuing after `Last-Event-ID`, heartbeats, the check of access, slow clients, the end of the server |
 | `internal/job` | the queue, the states of a job, one worker for each drive, recovery after a restart; `jobtest/` has a kind, a list of drives and a drive that interrupts a job, for tests |
-| `internal/label` | lays out labels for cartridges and cases on A4 sheets; one list of shapes becomes the SVG of the preview and the PDF. Its package comment says how, `code39.go` has the geometry of the barcode, `colour.go` the palette of the collections |
-| `internal/label/printing` | which labels are printed, on which place of the sheets, and what was printed; the layouts of the sheets. The preview and the PDF come from its function `plan` |
+| `internal/label` | lays out labels for cartridges and cases, and the paper inserts of cases, on A4 sheets; one list of shapes becomes the SVG of the preview and the PDF. Its package comment says how, `insert.go` has the insert, `code39.go` the geometry of the barcode, `colour.go` the palette of the collections |
+| `internal/label/printing` | which labels are printed, on which place of the sheets, and what was printed; the layouts of the sheets; what an insert says about the tape (`contents.go`). The preview and the PDF come from its function `plan` |
 | `internal/storage` | what is mounted under the storage folder, how fast it reads, the advice about it, the folder tree, how a file comes back to it (`newfile.go`), and how fast the disk of the staging folder is (`diskspeed.go`, the only place that writes there for a test). Its package comment says how it deals with a share that does not answer and with symbolic links |
 | `internal/notify` | sends a message through ntfy, by email or to a service of shoutrrr; `explain.go` has a sentence for each kind of failure; `notifytest/` records messages in tests. See "Notifications" |
 | `internal/notify/notices` | when the user is told something: the quiet hours, the morning, what was told already, and new tries of a channel. Its package comment has the rules. `app.Notices` has the list of the events. See "Notifications" |
@@ -1408,6 +1408,8 @@ A form is a fragment of its own **without events**, so nothing replaces what the
 ```html
 <form id="tape-note" hx-post={ vm.SaveURL } hx-target="#tape-note" hx-swap="outerMorph" hx-sync="drop">
 ```
+
+Never name a field `form`. It would hide the property with which htmx finds the form of an element, and nothing would be sent; only a browser test sees that.
 
 Forms that save every change at once are for a page where somebody works through a list, such as the next trip: each field or group of fields is a form of its own inside the fragment, which sends only what it has and the hidden field `version`. All of them wait in one queue, also a button outside of the form that needs it:
 

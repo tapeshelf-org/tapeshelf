@@ -50,6 +50,7 @@ func site(app interface {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /labels", h.Page)
 	mux.HandleFunc("PUT /labels/layouts/{kind}", h.SetLayout)
+	mux.HandleFunc("PUT /labels/case-form", h.SetCaseForm)
 	mux.HandleFunc("POST /labels/pdf", h.Print)
 	mux.HandleFunc("POST /labels/test-print", h.TestPrint)
 	return accesstest.As(accesstest.Owner, mux)
@@ -130,6 +131,11 @@ func (a *recorder) PrintLabels(_ context.Context, r printing.Request) ([]byte, e
 	return []byte("%PDF-labels"), a.err
 }
 
+func (a *recorder) SetLabelCaseForm(_ context.Context, kind label.Kind) error {
+	a.did = append(a.did, kind)
+	return a.err
+}
+
 func (a *recorder) LabelTestPrint(_ context.Context, kind label.Kind) ([]byte, error) {
 	a.did = append(a.did, kind)
 	return []byte("%PDF-test"), a.err
@@ -148,6 +154,12 @@ func TestActions(t *testing.T) {
 	shifted.ShiftX = 0.9
 	typed := form(stored)
 	typed.Set("shift_x_mm", "0,9")
+	// The place on the sheet follows from the size: (297 − 228) / 2 mm from the left.
+	insert := layoutWith(label.Insert, func(l *label.Layout) { l.Width, l.Left, l.Spine, l.SpineUp = 228, 34.5, 24, true })
+	typedInsert := form(layoutWith(label.Insert, same))
+	typedInsert.Set("width_mm", "228 mm")
+	typedInsert.Set("spine_mm", "24")
+	typedInsert.Set("spine_up", "on")
 	for _, tt := range []struct {
 		method, url string
 		form        url.Values
@@ -155,10 +167,12 @@ func TestActions(t *testing.T) {
 		file        string
 	}{
 		{"PUT", "/labels/layouts/cartridge", typed, shifted, ""},
-		{"POST", "/labels/pdf", url.Values{"select": {"unprinted"}, "count": {"many"}, "kinds": {"cartridge case"}}, printing.Request{Select: printing.Unprinted, Kinds: printing.Kinds}, "tapeshelf-labels.pdf"},
+		{"POST", "/labels/pdf", url.Values{"select": {"unprinted"}, "count": {"many"}, "kinds": {"cartridge case"}}, printing.Request{Select: printing.Unprinted, Kinds: printing.Kinds[:2]}, "tapeshelf-labels.pdf"},
 		{"POST", "/labels/pdf", url.Values{"select": {"tapes"}, "tapes": {"T007", "T001"}, "kinds": {"case"}}, printing.Request{Select: printing.Chosen, Tapes: []string{"T007", "T001"}, Kinds: []label.Kind{label.Case}}, "tapeshelf-labels.pdf"},
 		{"POST", "/labels/pdf", url.Values{"select": {"next_blank"}, "count": {" 7 "}, "kinds": {"case"}}, printing.Request{Select: printing.NextBlank, Count: 7, Kinds: []label.Kind{label.Case}}, "tapeshelf-labels.pdf"},
 		{"POST", "/labels/test-print", nil, label.Kind(""), "tapeshelf-test-print.pdf"},
+		{"PUT", "/labels/case-form", url.Values{caseFormField: {"insert"}}, label.Insert, ""},
+		{"PUT", "/labels/layouts/insert", typedInsert, insert, ""},
 	} {
 		a := &recorder{App: fixture.Open(fixture.Everyday)}
 		rec := ask(site(a), tt.method, tt.url, tt.form)
@@ -166,7 +180,11 @@ func TestActions(t *testing.T) {
 			t.Errorf("%s %s = %d, and it did %+v, want %+v", tt.method, tt.url, rec.Code, a.did, tt.did)
 		}
 		if tt.file == "" {
-			if !strings.HasPrefix(rec.Body.String(), `<form id="labels-cartridge"`) {
+			want := `<form id="labels-cartridge"`
+			if tt.url != "/labels/layouts/cartridge" {
+				want = `<section id="labels-case"`
+			}
+			if !strings.HasPrefix(rec.Body.String(), want) {
 				t.Errorf("%s answers with %.200s", tt.url, rec.Body)
 			}
 		} else if h := rec.Header(); h.Get("Content-Type") != "application/pdf" || h.Get("Content-Disposition") != `attachment; filename="`+tt.file+`"` || !bytes.HasPrefix(rec.Body.Bytes(), []byte("%PDF")) {
@@ -344,6 +362,45 @@ func TestWithTheRealApplication(t *testing.T) {
 // More tapes than one print can have must not keep the page away.
 func TestManyTapes(t *testing.T) {
 	o := newOffice(t, 201)
-	o.has(page(t, o, ""), "These are labels for 201 tapes, and a request can have 200. Choose the tapes.", `class="choice-title">Not printed yet</span>`)
+	o.has(page(t, o, ""), "These are labels for 201 tapes, and a request can have 200. Choose the tapes.", "Not printed yet · 201")
 	o.has(page(t, o, "select=tapes&tapes=T001"), "PDF for 1 pair")
+}
+
+// Somebody chooses the insert, types in the size of another case and prints.
+func TestInsertWithTheRealApplication(t *testing.T) {
+	o := newOffice(t, 2)
+	o.has(page(t, o, ""), `name="case_form" value="case" checked`, "PDF for 2 pairs")
+	rec := ask(o, "PUT", "/labels/case-form", url.Values{caseFormField: {"insert"}})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("the choice gives %d %s", rec.Code, rec.Body)
+	}
+	o.has(rec.Body.String(), `name="case_form" value="insert" checked`, `name="spine_mm" value="22 mm"`)
+	html := page(t, o, "")
+	o.has(html, `name="case_form" value="insert" checked`, "225 × 108 mm, spine 22 mm · one per A4, on its side", "2 sheets of plain paper", `value="cartridge insert"`)
+	if strings.Count(html, `name="next_free"`) != 1 {
+		t.Error("an insert has a next free label")
+	}
+
+	values := form(o.layout(label.Insert))
+	values.Set("width_mm", "290")
+	rec = ask(o, "PUT", "/labels/layouts/insert", values)
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("an insert that is wider than the paper gives %d", rec.Code)
+	}
+	o.has(rec.Body.String(), `<section id="labels-case"`, `name="width_mm" value="290"`, `id="labels-insert-width_mm-error"`, "Width must be at most 278.4 mm. An insert that is 290 mm wide does not fit on an A4 sheet")
+	values.Set("width_mm", "230")
+	if rec := ask(o, "PUT", "/labels/layouts/insert", values); rec.Code != http.StatusOK || o.layout(label.Insert).Left != 33.5 {
+		t.Errorf("another case gives %d and %+v", rec.Code, o.layout(label.Insert))
+	}
+	if rec := ask(o, "PUT", "/labels/case-form", url.Values{caseFormField: {"box"}}); rec.Code != http.StatusBadRequest {
+		t.Errorf("a form that does not exist gives %d", rec.Code)
+	}
+
+	// A sticker that was printed before is no insert.
+	ask(o, "POST", "/labels/pdf", url.Values{"select": {"unprinted"}, "kinds": {"cartridge case"}})
+	o.has(page(t, o, ""), "Not printed yet · 2", "PDF for 2 inserts")
+	ask(o, "POST", "/labels/pdf", url.Values{"select": {"unprinted"}, "kinds": {"insert"}})
+	o.has(page(t, o, ""), "Not printed yet · 0")
+	ask(o, "PUT", "/labels/case-form", url.Values{caseFormField: {"case"}})
+	o.has(page(t, o, ""), `name="case_form" value="case" checked`, "Not printed yet · 0", "2 used on this sheet before")
 }

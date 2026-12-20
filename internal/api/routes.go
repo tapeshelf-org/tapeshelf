@@ -98,6 +98,8 @@ func (a *API) table() []route {
 
 		{on: "GET /api/v1/labels/layouts/{kind}", scope: access.Read, do: a.getLabelLayout},
 		{on: "PUT /api/v1/labels/layouts/{kind}", scope: access.Manage, do: a.setLabelLayout},
+		{on: "GET /api/v1/labels/case-form", scope: access.Read, do: a.getLabelCaseForm},
+		{on: "PUT /api/v1/labels/case-form", scope: access.Manage, do: a.setLabelCaseForm},
 		{on: "POST /api/v1/labels/sheet", scope: access.Read, do: a.labelSheets},
 		{on: "POST /api/v1/labels/pdf", scope: access.Manage, do: a.labelPDF},
 		{on: "POST /api/v1/labels/test-print", scope: access.Read, do: a.labelTestPrint},

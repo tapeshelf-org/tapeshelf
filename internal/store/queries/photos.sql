@@ -80,6 +80,10 @@ SELECT * FROM photo_months WHERE collection_id = ?;
 SELECT tape_id, CAST(min(month) AS INTEGER) AS oldest, CAST(max(month) AS INTEGER) AS newest
 FROM photo_months WHERE tape_id <> 0 GROUP BY tape_id;
 
+-- name: ListMonthsOnTape :many
+SELECT month, CAST(sum(files) AS INTEGER) AS files, CAST(sum(bytes) AS INTEGER) AS bytes
+FROM photo_months WHERE tape_id = ? GROUP BY month ORDER BY month;
+
 -- The newest and the oldest photo of each month; content_id is NULL if nobody has read it.
 -- name: ListPhotoMonthSamples :many
 SELECT m.month, m.tape_id,

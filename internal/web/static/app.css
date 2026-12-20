@@ -3220,6 +3220,10 @@ form:has(.trip-tape) + .trip-tapes { margin-top: calc(-1 * var(--space-6)); }
 	min-width: 0;
 	max-width: 360px;
 }
+.labels-kind--wide {
+	flex-basis: 320px;
+	max-width: 540px;
+}
 .labels-kind .labels-paper { margin-top: var(--space-8); }
 
 /* The pictures come from the package label. They have the colours of the paper, also
@@ -3241,6 +3245,7 @@ form:has(.trip-tape) + .trip-tapes { margin-top: calc(-1 * var(--space-6)); }
 	gap: var(--space-16);
 	max-width: 360px;
 }
+.labels-pair--wide { max-width: 760px; }
 .label-single {
 	outline: 1px dashed var(--line-strong);
 	outline-offset: 3px;
@@ -3251,6 +3256,8 @@ form:has(.trip-tape) + .trip-tapes { margin-top: calc(-1 * var(--space-6)); }
 	flex-direction: column;
 	gap: var(--space-10);
 }
+.labels-case form + form { margin-top: var(--space-14); }
+.labels-case form + .hint { margin-top: var(--space-12); }
 /* The choice of tapes can be long, and the buttons are below it. */
 .labels-tapes {
 	display: grid;

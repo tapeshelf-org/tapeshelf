@@ -170,6 +170,36 @@ func TestLabelsPreviewFollows(t *testing.T) {
 	}
 }
 
+// TestInsertsAreChosenWithTheKeyboard changes from stickers to inserts, and their sizes.
+// The page keeps the choice, and each form its own sizes.
+func TestInsertsAreChosenWithTheKeyboard(t *testing.T) {
+	t.Parallel()
+	s := openLabels(t)
+	s.waitUntil("the cases have stickers", shows(labelsPreview, "99.1 × 67.7 mm · 8 per A4 (2 × 4)"))
+	s.run(`window.same = true; document.querySelector('#labels-form input[value="case"]').focus()`)
+	s.do("press the arrow down", chromedp.KeyEvent(kb.ArrowDown))
+	s.waitUntil("the preview has inserts", shows(labelsPreview, "225 × 108 mm, spine 22 mm"))
+	s.waitUntil("their sizes can be changed", `document.querySelector("#labels-insert-spine_mm") && !document.querySelector("#labels-case-width_mm")`)
+	s.waitUntil("the button prints them", `document.querySelector('button[value="cartridge insert"]')`)
+	if !value[bool](s.page, `window.same === true && document.activeElement === document.querySelector('#labels-form input[value="insert"]')`) {
+		t.Error("the page was loaded again, or the focus is lost")
+	}
+
+	// Somebody has read off the test print that the spine is wider.
+	s.replace("#labels-insert-spine_mm", "24")
+	s.waitUntil("the preview has the new spine", shows(labelsPreview, "225 × 108 mm, spine 24 mm"))
+	s.expect("/labels/layouts/insert: status 400")
+	s.replace("#labels-insert-width_mm", "290")
+	s.waitUntil("the message is at the width", shows("#labels-insert-width_mm-error", "does not fit on an A4 sheet"))
+
+	s.do("load the page again", chromedp.Reload())
+	s.waitUntil("the inserts and their sizes are still there", `document.querySelector("#labels-insert-spine_mm")?.value === "24 mm" && document.querySelector("#labels-insert-width_mm").value === "225 mm"`)
+	s.waitUntil("the stream is open", `document.body._htmx?.sse?.status === 200`)
+
+	s.click(`#labels-form input[value="case"]`)
+	s.waitUntil("the stickers are as before", shows(labelsPreview, "99.1 × 67.7 mm · 8 per A4 (2 × 4)"))
+}
+
 // TestQuickChangesOfTheSheets changes a second field before the first one is saved. Both
 // are in one form with one version, so the second request must have the new one.
 func TestQuickChangesOfTheSheets(t *testing.T) {
@@ -213,7 +243,26 @@ func TestThePDFHasThePreview(t *testing.T) {
 	s.replace("#labels-cartridge-next_free", "6")
 	s.waitUntil("the preview begins at another label", shows(labelsPreview, "labels 6–7 of this sheet"))
 
-	sheets, err := s.app.LabelSheets(t.Context(), printing.Request{Select: printing.Unprinted, Kinds: printing.Kinds})
+	s.comparePDF("cartridge case", []label.Kind{label.Cartridge, label.Case},
+		"T001 on cartridge label 6, T002 on cartridge label 7, T001 on case label 1, T002 on case label 2")
+}
+
+// TestThePDFOfInsertsHasThePreview is the same for inserts, which have a sheet for each tape.
+func TestThePDFOfInsertsHasThePreview(t *testing.T) {
+	t.Parallel()
+	s := openLabels(t)
+	s.click(`#labels-form input[value="insert"]`)
+	s.waitUntil("the preview has inserts", shows(labelsPreview, "225 × 108 mm, spine 22 mm"))
+	s.waitUntil("the button prints them", `document.querySelector('button[value="cartridge insert"]')`)
+	s.comparePDF("cartridge insert", []label.Kind{label.Cartridge, label.Insert},
+		"T001 on cartridge label 1, T002 on cartridge label 2, T001 on insert label 1, T002 on insert label 1")
+}
+
+// comparePDF presses a button that prints, and compares its PDF with the preview before it.
+func (s *labelsSite) comparePDF(button string, kinds []label.Kind, want string) {
+	s.t.Helper()
+	t := s.t
+	sheets, err := s.app.LabelSheets(t.Context(), printing.Request{Select: printing.Unprinted, Kinds: kinds})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,11 +281,11 @@ func TestThePDFHasThePreview(t *testing.T) {
 			t.Errorf("the preview of sheet %d on the screen is another one", i+1)
 		}
 	}
-	if got, want := strings.Join(places, ", "), "T001 on cartridge label 6, T002 on cartridge label 7, T001 on case label 1, T002 on case label 2"; got != want {
-		t.Errorf("the preview has %s, want %s", got, want)
+	if places := strings.Join(places, ", "); places != want {
+		t.Errorf("the preview has %s, want %s", places, want)
 	}
 
-	path, err := s.tab.Download(t.TempDir(), func() { s.click(`button[value="cartridge case"]`) })
+	path, err := s.tab.Download(t.TempDir(), func() { s.click(`button[value="` + button + `"]`) })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,15 +293,15 @@ func TestThePDFHasThePreview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, err := label.PDF(sheets...)
+	pdf, err := label.PDF(sheets...)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.HasPrefix(got, []byte("%PDF-")) {
 		t.Errorf("the file is no PDF, it begins with %.20q", got)
 	}
-	if !bytes.Equal(got, want) {
-		t.Errorf("the PDF has other labels than the preview: %d bytes, want %d", len(got), len(want))
+	if !bytes.Equal(got, pdf) {
+		t.Errorf("the PDF has other labels than the preview: %d bytes, want %d", len(got), len(pdf))
 	}
 	s.waitUntil("the page knows that the labels are printed", shows("#labels-choice", "Every tape has its labels."))
 }
@@ -265,5 +314,10 @@ func TestLabelsOnAPhone(t *testing.T) {
 	const wide = `[...document.querySelectorAll("#shell-main *")].filter(e => e.getBoundingClientRect().right > 391).map(e => e.tagName + "." + e.className).join()`
 	if found := value[string](s.page, wide); found != "" {
 		t.Errorf("wider than the window: %s", found)
+	}
+	s.click(`#labels-form input[value="insert"]`)
+	s.waitUntil("the preview has inserts", shows(labelsPreview, "225 × 108 mm, spine 22 mm"))
+	if found := value[string](s.page, wide); found != "" {
+		t.Errorf("wider than the window with inserts: %s", found)
 	}
 }

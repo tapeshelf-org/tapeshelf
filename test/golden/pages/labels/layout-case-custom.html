@@ -1,75 +1,98 @@
-<form id="labels-case" class="box box--raised" hx-put="/labels/layouts/case" hx-trigger="change" hx-target="#labels-case" hx-swap="outerMorph" hx-sync="queue last">
+<section id="labels-case" class="box box--raised labels-case" aria-label="For the cases">
   <div class="heading">
     <div class="heading-text">
-      <h2>Case labels</h2>
+      <h2>For the cases</h2>
     </div>
   </div>
-  <input type="hidden" name="version" value="4">
-  &#32;
-  <input type="hidden" name="stock_before" value="custom">
-  <fieldset class="labels-layout">
-    <legend class="visually-hidden">Case labels</legend>
-    <label class="field">
-      A4 sheet
-      <select name="stock" id="labels-case-stock">
-        <option id="labels-case-stock-2x4" value="2x4">99.1 × 67.7 mm · 8 per sheet (2 × 4)</option>
-        <option id="labels-case-stock-2x4-large" value="2x4-large">105 × 74 mm · 8 per sheet (2 × 4)</option>
-        <option id="labels-case-stock-2x5" value="2x5">99.1 × 57 mm · 10 per sheet (2 × 5)</option>
-        <option id="labels-case-stock-plain" value="plain">Plain A4 · 90 × 60 mm, 6 to cut out (2 × 3)</option>
-        <option id="labels-case-stock-custom-chosen" value="custom" selected>Custom: the sizes below</option>
-      </select>
-    </label>
-    <div class="labels-row">
-      <label class="field">
-        Label width
-        <input id="labels-case-width_mm" class="control-36" inputmode="decimal" name="width_mm" value="99.1 mm" autocomplete="off">
+  <form id="labels-form" hx-put="/labels/case-form" hx-trigger="change" hx-target="#labels-case" hx-swap="outerMorph" hx-sync="replace">
+    <fieldset class="labels-options">
+      <legend class="visually-hidden">For the cases</legend>&#32;
+      <label class="choice">
+        <input type="radio" name="case_form" value="case" checked>
+        &#32;
+        <span class="choice-text">
+          <span class="choice-title">Sticker</span>&#32;
+          <span class="choice-note">one label on the front</span>
+        </span>
       </label>
-      <label class="field">
-        Label height
-        <input id="labels-case-height_mm" class="control-36" inputmode="decimal" name="height_mm" value="67.7 mm" autocomplete="off">
+      <label class="choice">
+        <input type="radio" name="case_form" value="insert">
+        &#32;
+        <span class="choice-text">
+          <span class="choice-title">Paper insert</span>&#32;
+          <span class="choice-note">goes around the case, with front, spine and back</span>
+        </span>
       </label>
+    </fieldset>
+  </form>
+  <form id="labels-case-sizes" hx-put="/labels/layouts/case" hx-trigger="change" hx-target="#labels-case" hx-swap="outerMorph" hx-sync="queue last">
+    <input type="hidden" name="version" value="4">
+    &#32;
+    <input type="hidden" name="stock_before" value="custom">
+    <fieldset class="labels-layout">
+      <legend class="visually-hidden">Case labels</legend>
       <label class="field">
-        Columns
-        <input id="labels-case-columns" class="control-36" inputmode="numeric" name="columns" value="2" autocomplete="off">
+        A4 sheet
+        <select name="stock" id="labels-case-sizes-stock">
+          <option id="labels-case-stock-2x4" value="2x4">99.1 × 67.7 mm · 8 per sheet (2 × 4)</option>
+          <option id="labels-case-stock-2x4-large" value="2x4-large">105 × 74 mm · 8 per sheet (2 × 4)</option>
+          <option id="labels-case-stock-2x5" value="2x5">99.1 × 57 mm · 10 per sheet (2 × 5)</option>
+          <option id="labels-case-stock-plain" value="plain">Plain A4 · 90 × 60 mm, 6 to cut out (2 × 3)</option>
+          <option id="labels-case-stock-custom-chosen" value="custom" selected>Custom: the sizes below</option>
+        </select>
       </label>
-      <label class="field">
-        Rows
-        <input id="labels-case-rows" class="control-36" inputmode="numeric" name="rows" value="4" autocomplete="off">
-      </label>
-    </div>
-    <div class="labels-row">
-      <label class="field">
-        Top margin
-        <input id="labels-case-top_mm" class="control-36" inputmode="decimal" name="top_mm" value="12 mm" autocomplete="off">
-      </label>
-      <label class="field">
-        Left margin
-        <input id="labels-case-left_mm" class="control-36" inputmode="decimal" name="left_mm" value="4.65 mm" autocomplete="off">
-      </label>
-      <label class="field">
-        Gap across
-        <input id="labels-case-gap_x_mm" class="control-36" inputmode="decimal" name="gap_x_mm" value="2.5 mm" autocomplete="off">
-      </label>
-      <label class="field">
-        Gap down
-        <input id="labels-case-gap_y_mm" class="control-36" inputmode="decimal" name="gap_y_mm" value="0 mm" autocomplete="off">
-      </label>
-    </div>
-    <div class="labels-row">
-      <label class="field">
-        Shift right
-        <input id="labels-case-shift_x_mm" class="control-36" inputmode="decimal" name="shift_x_mm" value="+0.3 mm" autocomplete="off">
-      </label>
-      <label class="field">
-        Shift down
-        <input id="labels-case-shift_y_mm" class="control-36" inputmode="decimal" name="shift_y_mm" value="−0.5 mm" autocomplete="off">
-      </label>
-    </div>
-    <div class="labels-row">
-      <label class="field">
-        Start at label
-        <input id="labels-case-next_free" class="control-36 labels-single" inputmode="numeric" name="next_free" value="1" autocomplete="off">
-      </label>
-    </div>
-  </fieldset>
-</form>
+      <div class="labels-row">
+        <label class="field">
+          Label width
+          <input id="labels-case-width_mm" class="control-36" inputmode="decimal" name="width_mm" value="99.1 mm" autocomplete="off">
+        </label>
+        <label class="field">
+          Label height
+          <input id="labels-case-height_mm" class="control-36" inputmode="decimal" name="height_mm" value="67.7 mm" autocomplete="off">
+        </label>
+        <label class="field">
+          Columns
+          <input id="labels-case-columns" class="control-36" inputmode="numeric" name="columns" value="2" autocomplete="off">
+        </label>
+        <label class="field">
+          Rows
+          <input id="labels-case-rows" class="control-36" inputmode="numeric" name="rows" value="4" autocomplete="off">
+        </label>
+      </div>
+      <div class="labels-row">
+        <label class="field">
+          Top margin
+          <input id="labels-case-top_mm" class="control-36" inputmode="decimal" name="top_mm" value="12 mm" autocomplete="off">
+        </label>
+        <label class="field">
+          Left margin
+          <input id="labels-case-left_mm" class="control-36" inputmode="decimal" name="left_mm" value="4.65 mm" autocomplete="off">
+        </label>
+        <label class="field">
+          Gap across
+          <input id="labels-case-gap_x_mm" class="control-36" inputmode="decimal" name="gap_x_mm" value="2.5 mm" autocomplete="off">
+        </label>
+        <label class="field">
+          Gap down
+          <input id="labels-case-gap_y_mm" class="control-36" inputmode="decimal" name="gap_y_mm" value="0 mm" autocomplete="off">
+        </label>
+      </div>
+      <div class="labels-row">
+        <label class="field">
+          Shift right
+          <input id="labels-case-shift_x_mm" class="control-36" inputmode="decimal" name="shift_x_mm" value="+0.3 mm" autocomplete="off">
+        </label>
+        <label class="field">
+          Shift down
+          <input id="labels-case-shift_y_mm" class="control-36" inputmode="decimal" name="shift_y_mm" value="−0.5 mm" autocomplete="off">
+        </label>
+      </div>
+      <div class="labels-row">
+        <label class="field">
+          Start at label
+          <input id="labels-case-next_free" class="control-36 labels-single" inputmode="numeric" name="next_free" value="1" autocomplete="off">
+        </label>
+      </div>
+    </fieldset>
+  </form>
+</section>

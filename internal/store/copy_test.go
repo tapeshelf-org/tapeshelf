@@ -78,6 +78,7 @@ var inCopies = map[string]string{
 	"generation_plan": "the user has chosen it, and the choices are in the collections and the tapes",
 
 	"label_layouts":  "the sheets that the user has measured, and how far the one in the drawer is used",
+	"case_form":      "the user has chosen it, and the cases in the cupboard have it",
 	"printed_labels": "without them, a recovered instance would want to print the labels of all tapes again",
 
 	"recovery_tapes": "they say what the catalog does not have, and the next recovery has to ask for them again",

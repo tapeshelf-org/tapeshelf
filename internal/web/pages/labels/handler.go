@@ -33,15 +33,19 @@ import (
 type App interface {
 	Tapes(ctx context.Context) ([]library.Tape, error)
 	LabelLayout(ctx context.Context, kind label.Kind) (label.Layout, error)
+	LabelCaseForm(ctx context.Context) (label.Kind, error)
+	UnprintedLabels(ctx context.Context, kinds []label.Kind) ([]string, error)
 	LabelSheets(ctx context.Context, r printing.Request) ([]label.Sheet, error)
 
 	SetLabelLayout(ctx context.Context, l label.Layout) (label.Layout, error)
+	SetLabelCaseForm(ctx context.Context, kind label.Kind) error
 	PrintLabels(ctx context.Context, r printing.Request) ([]byte, error)
 	LabelTestPrint(ctx context.Context, kind label.Kind) ([]byte, error)
 }
 
 // The fragments. The forms with the sheets change with every print, because it uses
-// labels of them.
+// labels of them. The one for cases has the sizes of the form that is chosen for them,
+// a sticker or an insert.
 //
 // changedID is an empty element. The choice of tapes and the preview depend on what
 // the caller has chosen, and the QR codes on the address of the page, so the stream
@@ -50,10 +54,12 @@ type App interface {
 const (
 	cartridgeID = "labels-cartridge"
 	caseID      = "labels-case"
-	changedID   = "labels-changed"
+
+	caseFormField = "case_form" // not "form", which would hide the property with which htmx finds the form
+	changedID     = "labels-changed"
 )
 
-var layoutIDs = map[label.Kind]string{label.Cartridge: cartridgeID, label.Case: caseID}
+var layoutIDs = map[label.Kind]string{label.Cartridge: cartridgeID, label.Case: caseID, label.Insert: caseID}
 
 type Handler struct {
 	render render.Renderer
@@ -64,18 +70,35 @@ type Handler struct {
 // New registers the fragments of the page.
 func New(rd render.Renderer, live *sse.Live, a App) *Handler {
 	h := &Handler{render: rd, live: live, app: a}
-	for kind, id := range layoutIDs {
-		live.Add(id, access.Read, func(ctx context.Context) (templ.Component, error) {
-			l, err := h.app.LabelLayout(ctx, kind)
-			if err != nil {
-				return nil, err
-			}
-			return LayoutForm(newLayoutForm(l)), nil
-		}, events.LabelLayoutUpdated{})
-	}
+	live.Add(cartridgeID, access.Read, func(ctx context.Context) (templ.Component, error) {
+		l, err := h.app.LabelLayout(ctx, label.Cartridge)
+		if err != nil {
+			return nil, err
+		}
+		return box(newLayoutForm(l)), nil
+	}, events.LabelLayoutUpdated{})
+	live.Add(caseID, access.Read, func(ctx context.Context) (templ.Component, error) {
+		form, err := h.app.LabelCaseForm(ctx)
+		if err != nil {
+			return nil, err
+		}
+		l, err := h.app.LabelLayout(ctx, form)
+		if err != nil {
+			return nil, err
+		}
+		return box(newLayoutForm(l)), nil
+	}, events.LabelLayoutUpdated{})
 	live.Add(changedID, access.Read, func(context.Context) (templ.Component, error) { return Changed(), nil },
 		events.LabelLayoutUpdated{}, events.TapeUpdated{}, events.CollectionUpdated{}, events.QueueChanged{})
 	return h
+}
+
+// box returns the fragment with a form.
+func box(vm LayoutVM) templ.Component {
+	if vm.Fragment == caseID {
+		return CaseBox(vm)
+	}
+	return LayoutForm(vm)
 }
 
 // Page is also the answer when somebody makes another choice: the form takes the
@@ -108,7 +131,7 @@ func (h *Handler) SetLayout(w http.ResponseWriter, r *http.Request) {
 	}
 	if field := fieldOf(err); layoutFields[field] && layoutIDs[kind] != "" {
 		h.render.FailPage(w, r, err, func(message string) templ.Component {
-			return LayoutForm(typedLayoutForm(kind, r.PostForm, field, message))
+			return box(typedLayoutForm(kind, r.PostForm, field, message))
 		})
 		return
 	}
@@ -117,6 +140,11 @@ func (h *Handler) SetLayout(w http.ResponseWriter, r *http.Request) {
 		id = cartridgeID // the error says that there is no such kind
 	}
 	h.live.Answer(w, r, id, err)
+}
+
+// SetCaseForm saves which labels the cases get. The preview follows.
+func (h *Handler) SetCaseForm(w http.ResponseWriter, r *http.Request) {
+	h.live.Answer(w, r, caseID, h.app.SetLabelCaseForm(r.Context(), label.Kind(r.FormValue(caseFormField))))
 }
 
 // Print answers with the PDF. The browser saves it and stays on the page, which gets
@@ -131,7 +159,7 @@ func (h *Handler) Print(w http.ResponseWriter, r *http.Request) {
 	h.answerPDF(w, r, "tapeshelf-labels.pdf", document, err)
 }
 
-// TestPrint answers with the outlines of both sheets.
+// TestPrint answers with the outlines of both sheets that are in use.
 func (h *Handler) TestPrint(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
 	document, err := h.app.LabelTestPrint(r.Context(), "")
@@ -238,8 +266,13 @@ func (h *Handler) load(ctx context.Context, c choice) (PageVM, error) {
 	if err != nil {
 		return PageVM{}, err
 	}
+	form, err := h.app.LabelCaseForm(ctx)
+	if err != nil {
+		return PageVM{}, err
+	}
 	var prints []sheets
-	for _, kind := range printing.Kinds {
+	kinds := []label.Kind{label.Cartridge, form}
+	for _, kind := range kinds {
 		one := sheets{kind: kind}
 		if one.layout, err = h.app.LabelLayout(ctx, kind); err != nil {
 			return PageVM{}, err
@@ -253,7 +286,7 @@ func (h *Handler) load(ctx context.Context, c choice) (PageVM, error) {
 		}
 		prints = append(prints, one)
 	}
-	unprinted, err := h.unprinted(ctx)
+	unprinted, err := h.app.UnprintedLabels(ctx, kinds)
 	if err != nil {
 		return PageVM{}, err
 	}
@@ -261,24 +294,7 @@ func (h *Handler) load(ctx context.Context, c choice) (PageVM, error) {
 	if err != nil {
 		return PageVM{}, err
 	}
-	return newPage(c, tapes, prints, unprinted, printed(next)[0]), nil
-}
-
-// unprinted returns how many tapes lack a label, or nil if they are too many for one
-// print.
-func (h *Handler) unprinted(ctx context.Context) (n *int, err error) {
-	tapes := map[string]bool{}
-	for _, kind := range printing.Kinds {
-		all, err := h.app.LabelSheets(ctx, printing.Request{Select: printing.Unprinted, Kinds: []label.Kind{kind}})
-		problem, err := forTheUser(err)
-		if problem != nil || err != nil {
-			return nil, err
-		}
-		for _, id := range printed(all) {
-			tapes[id] = true
-		}
-	}
-	return new(len(tapes)), nil
+	return newPage(c, tapes, prints, len(unprinted), printed(next)[0]), nil
 }
 
 // forTheUser separates the errors that the page explains from those that prevent it.

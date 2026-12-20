@@ -18,6 +18,9 @@ func (l Layout) TestSheet() (Sheet, error) {
 	if err := l.Validate(); err != nil {
 		return Sheet{}, err
 	}
+	if l.Kind == Insert {
+		return l.testInsert(), nil
+	}
 	sheet, err := l.sheet(1, nil)
 	if err != nil {
 		return Sheet{}, err

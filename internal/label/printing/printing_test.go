@@ -131,7 +131,7 @@ func (d *desk) print(r printing.Request) (where string, document []byte) {
 	}
 	document, err = d.PDF(d.Context(), r)
 	d.must(err)
-	want, err := label.PDF(slices.DeleteFunc(sheets, func(s label.Sheet) bool {
+	want, err := label.PDF(slices.DeleteFunc(slices.Clone(sheets), func(s label.Sheet) bool {
 		return !slices.ContainsFunc(s.Cells, func(c label.Cell) bool { return c.State == label.Now })
 	})...)
 	d.must(err)
@@ -527,8 +527,15 @@ func TestTheLargestDocumentIsSmallEnough(t *testing.T) {
 	if len(document) > 1<<20 {
 		t.Errorf("the PDF with %d pairs has %d bytes", printing.MaxTapes, len(document))
 	}
+	started = time.Now()
+	withInserts := []label.Kind{label.Cartridge, label.Insert}
+	_, document = d.print(printing.Request{Select: printing.All, Kinds: withInserts})
+	t.Logf("with inserts %d bytes, about %v", len(document), time.Since(started)/4)
+	if len(document) > 1<<20 {
+		t.Errorf("the PDF with %d inserts has %d bytes", printing.MaxTapes, len(document))
+	}
 	d.tapes(1, 0, 1)
 	d.refused(fault.BadRequest, "", printing.Request{Select: printing.All, Kinds: both})
 	where, _ := d.print(printing.Request{Select: printing.Unprinted, Kinds: both})
-	d.want("the last one", where, "cartridge 48:T601, case 1:T601")
+	d.want("the last one", where, "cartridge 44:T601, case 1:T601")
 }

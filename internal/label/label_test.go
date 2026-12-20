@@ -122,6 +122,13 @@ func TestStartAt(t *testing.T) {
 func bounds(s Shape) Rect {
 	switch s := s.(type) {
 	case Text:
+		width := s.Font.width(s.Text, s.Size)
+		switch s.Turn {
+		case Down:
+			return Rect{s.X, s.Y, capHeight * s.Size, width}
+		case Up:
+			return Rect{s.X - capHeight*s.Size, s.Y - width, capHeight * s.Size, width}
+		}
 		return Rect{s.X, s.Y - capHeight*s.Size, s.Font.width(s.Text, s.Size), capHeight * s.Size}
 	case Area:
 		r := s[0]
@@ -154,6 +161,10 @@ var layouts = map[string]Layout{
 	"case at the edge":  {Kind: Case, Width: 105, Height: 74, Columns: 2, Rows: 4, NextFree: 1},
 	"small case":        {Kind: Case, Width: 60, Height: 40, Columns: 3, Rows: 7, NextFree: 1},
 	"whole sheet":       {Kind: Case, Width: 210, Height: 297, Columns: 1, Rows: 1, NextFree: 1},
+	"insert":            Default(Insert),
+	"insert, spine up":  insertWith(func(l *Layout) { l.SpineUp, l.ShiftX, l.ShiftY = true, -3, 2 }),
+	"small insert":      insertWith(func(l *Layout) { l.Width, l.Height, l.Spine = 140+minSpine, 80, minSpine }),
+	"large insert":      insertWith(func(l *Layout) { l.Width, l.Height, l.Spine = 278, 191, 60 }),
 }
 
 // Everything must be on its label and where the printer reaches it, also on the
@@ -162,16 +173,29 @@ func TestEverythingFits(t *testing.T) {
 	t.Parallel()
 	for name, l := range layouts {
 		t.Run(name, func(t *testing.T) {
-			for _, label := range []Label{retro, second, blank, long} {
+			labels := []Label{retro, second, blank, long}
+			if l.Kind == Insert {
+				labels = insertLabels
+			}
+			for _, label := range labels {
 				for i := 1; i <= l.PerSheet(); i++ {
 					at := l
 					at.NextFree = i
 					var taken []Rect
 					var band Rect // only white text stands on it
-					for _, s := range sheets(t, at, label)[0].Shapes {
+					sheet := sheets(t, at, label)[0]
+					for j, s := range sheet.Shapes {
 						b := bounds(s)
-						if !contains(printable, b) || !contains(l.box(i), b) {
+						// The marks of an insert are around it.
+						mark := l.Kind == Insert && j >= sheet.Cells[0].to
+						if !contains(l.printable(), b) || !mark && !contains(l.box(i), b) {
 							t.Fatalf("%s at %d: %v of %v is outside the label %v or the printable area", label.Number, i, b, s, l.box(i))
+						}
+						if area, ok := s.(Area); mark && ok {
+							if slices.ContainsFunc(area, func(r Rect) bool { c := r.within(l.box(i)); return c.W > 0 && c.H > 0 }) {
+								t.Fatalf("%s: a mark is on the insert: %v", label.Number, s)
+							}
+							continue
 						}
 						for _, o := range taken {
 							if text, ok := s.(Text); ok && text.White && o == band {
@@ -196,10 +220,14 @@ func TestEverythingFits(t *testing.T) {
 
 func TestShiftMovesEverything(t *testing.T) {
 	t.Parallel()
-	for _, kind := range []Kind{Cartridge, Case} {
+	for _, kind := range []Kind{Cartridge, Case, Insert} {
 		// Label 5 does not touch the edge of the paper. A dot is 0.042 mm, so a
 		// shift of 12 dots does not change the rounding.
-		here := with(kind, func(l *Layout) { l.NextFree, l.Barcode = 5, kind == Cartridge })
+		here := with(kind, func(l *Layout) {
+			if kind != Insert {
+				l.NextFree, l.Barcode = 5, kind == Cartridge
+			}
+		})
 		there := here
 		there.ShiftX, there.ShiftY = 12*dot, -24*dot
 		a, b := sheets(t, here, retro)[0], sheets(t, there, retro)[0]

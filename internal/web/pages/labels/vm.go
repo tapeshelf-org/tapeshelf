@@ -34,7 +34,9 @@ type PreviewVM struct {
 	Summary string
 	Sheets  []KindVM
 	Pair    []string // pictures of both labels of the first tape
-	NoQR    bool
+	// WidePair is for a pair with an insert, which is more than twice as wide as a sticker.
+	WidePair bool
+	NoQR     bool
 }
 
 // KindVM are the sheets for one kind of label.
@@ -42,6 +44,7 @@ type KindVM struct {
 	Title, About, Place string
 	Pictures            []string
 	More                string // if there are sheets without a picture
+	Wide                bool   // for sheets that lie on their side
 	Error               string // in place of the pictures
 }
 
@@ -79,7 +82,11 @@ type ButtonVM struct {
 // same.
 const maxPictures = 3
 
-func newPage(c choice, tapes []library.Tape, prints []sheets, unprinted *int, next string) PageVM {
+// maxInserts is the same for inserts. They are not the same, but one is a whole sheet, and
+// the first one is below in a size that can be read.
+const maxInserts = 2
+
+func newPage(c choice, tapes []library.Tape, prints []sheets, unprinted int, next string) PageVM {
 	vm := PageVM{Preview: newPreview(prints), Choice: newChoiceForm(c, tapes, prints, unprinted, next)}
 	if vm.Choice.Error != "" {
 		// It is next to the choice, and once is enough.
@@ -95,12 +102,13 @@ func newPreview(prints []sheets) PreviewVM {
 	tapes := map[string]bool{}
 	for _, p := range prints {
 		vm.Sheets = append(vm.Sheets, newKind(p))
+		vm.WidePair = vm.WidePair || p.kind == label.Insert
 		for _, id := range printed(p.sheets) {
 			tapes[id] = true
 		}
 		for _, s := range p.sheets {
 			for _, c := range s.Cells {
-				vm.NoQR = vm.NoQR || p.kind == label.Case && c.State == label.Now && c.URL == ""
+				vm.NoQR = vm.NoQR || p.kind != label.Cartridge && c.State == label.Now && c.URL == ""
 			}
 		}
 	}
@@ -118,19 +126,31 @@ func newKind(p sheets) KindVM {
 		Title: heading(p.kind),
 		About: copy.LabelsSheet(format.Size(l.Width, l.Height), format.Count(l.PerSheet()), format.Count(l.Columns), format.Count(l.Rows)),
 	}
+	if p.kind == label.Insert {
+		vm.Wide = true
+		vm.About = copy.LabelsInsertSheet(format.Size(l.Width, l.Height), format.Millimetres(l.Spine))
+	}
 	if p.err != nil {
 		vm.Error = problem(p.err)
 		return vm
 	}
-	if n := len(p.sheets) - maxPictures; n > 0 {
+	shown := maxPictures
+	if p.kind == label.Insert {
+		shown = maxInserts
+	}
+	if n := len(p.sheets) - shown; n > 0 {
 		vm.More = copy.LabelsMoreSheets(format.CountOf(n, "sheet", "sheets"))
 	}
-	for _, s := range p.sheets[:min(len(p.sheets), maxPictures)] {
+	for _, s := range p.sheets[:min(len(p.sheets), shown)] {
 		vm.Pictures = append(vm.Pictures, string(s.SVG()))
 	}
 	n := len(printed(p.sheets))
 	if n == 0 {
 		vm.Place = copy.LabelsNoneOfKind
+		return vm
+	}
+	if p.kind == label.Insert {
+		vm.Place = copy.LabelsInsertsPlace(format.CountOf(len(p.sheets), "sheet", "sheets"))
 		return vm
 	}
 	first, last := l.NextFree, (l.NextFree+n-2)%l.PerSheet()+1
@@ -167,8 +187,11 @@ func pair(prints []sheets) []string {
 }
 
 func heading(kind label.Kind) string {
-	if kind == label.Case {
+	switch kind {
+	case label.Case:
 		return copy.LabelsCases
+	case label.Insert:
+		return copy.LabelsInserts
 	}
 	return copy.LabelsCartridges
 }
@@ -177,18 +200,15 @@ func problem(f *fault.Error) string { return copy.LabelsProblem(fieldOf(f), f.Me
 
 func countTapes(n int) string { return format.CountOf(n, "tape", "tapes") }
 
-func newChoiceForm(c choice, tapes []library.Tape, prints []sheets, unprinted *int, next string) ChoiceVM {
-	count, n := 0, ""
+func newChoiceForm(c choice, tapes []library.Tape, prints []sheets, unprinted int, next string) ChoiceVM {
+	count := 0
 	for _, t := range tapes {
 		if t.Condition == library.OK {
 			count++
 		}
 	}
-	if unprinted != nil {
-		n = format.Count(*unprinted)
-	}
 	vm := ChoiceVM{
-		Unprinted: Option{Value: string(printing.Unprinted), Title: copy.LabelsUnprinted(n)},
+		Unprinted: Option{Value: string(printing.Unprinted), Title: copy.LabelsUnprinted(format.Count(unprinted))},
 		All:       Option{Value: string(printing.All), Title: copy.TapesAll},
 		Picked:    Option{Value: string(printing.Chosen), Title: copy.LabelsPick},
 		NextBlank: Option{Value: string(printing.NextBlank), Title: copy.LabelsNextBlank, Note: copy.LabelsNextFrom(next)},
@@ -249,8 +269,11 @@ func newButtons(prints []sheets) []ButtonVM {
 	for _, p := range prints {
 		if tapes := printed(p.sheets); len(tapes) > 0 {
 			one := some{p.kind, tapes, copy.LabelsOnlyCartridges, format.CountOf(len(tapes), "cartridge label", "cartridge labels")}
-			if p.kind == label.Case {
+			switch p.kind {
+			case label.Case:
 				one.button, one.noun = copy.LabelsOnlyCases, format.CountOf(len(tapes), "case label", "case labels")
+			case label.Insert:
+				one.button, one.noun = copy.LabelsOnlyInserts, format.CountOf(len(tapes), "insert", "inserts")
 			}
 			all = append(all, one)
 		}
@@ -272,6 +295,10 @@ func newButtons(prints []sheets) []ButtonVM {
 // also comes back with what somebody has typed.
 type LayoutVM struct {
 	ID, Title, URL string
+	Fragment       string   // which a change replaces
+	Forms          []Option // only for a case: a sticker or an insert
+	Notes          []string
+	StockLabel     string
 	Stocks         []StockVM
 	Stock          string // the chosen one
 	StockBefore    string // the one that the sizes in the form belong to
@@ -281,6 +308,8 @@ type LayoutVM struct {
 	HasBarcode     bool
 	Barcode        bool
 	BarcodeError   string
+	HasSpine       bool
+	SpineUp        bool
 }
 
 // StockVM is a kind of sheet to choose.
@@ -308,10 +337,20 @@ var fieldRows = [][]string{
 	{"next_free"},
 }
 
+// insertRows are the numbers of an insert. Everything else follows from them.
+var insertRows = [][]string{{"width_mm", "height_mm", "spine_mm"}, {"shift_x_mm", "shift_y_mm"}}
+
+func rowsOf(kind label.Kind) [][]string {
+	if kind == label.Insert {
+		return insertRows
+	}
+	return fieldRows
+}
+
 // layoutFields are the fields that can have an error next to them.
 var layoutFields = func() map[string]bool {
 	all := map[string]bool{"barcode": true}
-	for _, row := range fieldRows {
+	for _, row := range slices.Concat(fieldRows, insertRows) {
 		for _, name := range row {
 			all[name] = true
 		}
@@ -323,7 +362,7 @@ var layoutFields = func() map[string]bool {
 func lengths(l *label.Layout) map[string]*float64 {
 	return map[string]*float64{
 		"width_mm": &l.Width, "height_mm": &l.Height, "top_mm": &l.Top, "left_mm": &l.Left,
-		"gap_x_mm": &l.GapX, "gap_y_mm": &l.GapY, "shift_x_mm": &l.ShiftX, "shift_y_mm": &l.ShiftY,
+		"gap_x_mm": &l.GapX, "gap_y_mm": &l.GapY, "shift_x_mm": &l.ShiftX, "shift_y_mm": &l.ShiftY, "spine_mm": &l.Spine,
 	}
 }
 
@@ -346,6 +385,9 @@ func newLayoutForm(l label.Layout) LayoutVM {
 	if l.Barcode {
 		values.Set("barcode", "on")
 	}
+	if l.SpineUp {
+		values.Set("spine_up", "on")
+	}
 	vm := typedLayoutForm(l.Kind, values, "", "")
 	if l.NextFree > 1 {
 		vm.Used = copy.LabelsUsedBefore(format.Count(l.NextFree - 1))
@@ -356,21 +398,34 @@ func newLayoutForm(l label.Layout) LayoutVM {
 // typedLayoutForm returns the form with what somebody has typed, and a message next to
 // one field.
 func typedLayoutForm(kind label.Kind, values url.Values, field, message string) LayoutVM {
-	id := layoutIDs[kind]
+	id := "labels-" + string(kind)
 	vm := LayoutVM{
-		ID: id, Title: heading(kind), URL: routes.LabelLayout(string(kind)), Version: values.Get("version"),
+		ID: id, Fragment: layoutIDs[kind], Title: heading(kind), URL: routes.LabelLayout(string(kind)), Version: values.Get("version"), StockLabel: copy.LabelsStock,
 		Stock: cmp.Or(values.Get("stock"), custom), StockBefore: cmp.Or(values.Get("stock_before"), custom), HasBarcode: kind == label.Cartridge, Barcode: values.Has("barcode"),
 	}
-	message = copy.LabelsProblem(field, message)
+	name := copy.LabelsField
+	if kind == label.Insert {
+		name = copy.LabelsInsertField
+		vm.StockLabel, vm.HasSpine, vm.SpineUp = copy.LabelsCaseModel, true, values.Has("spine_up")
+		vm.Notes = []string{copy.LabelsMeasure, copy.LabelsOpenTape}
+	}
+	if kind != label.Cartridge {
+		vm.ID += "-sizes"
+		vm.Forms = []Option{
+			{Value: string(label.Case), Title: copy.LabelsSticker, Note: copy.LabelsStickerAbt, Chosen: kind == label.Case},
+			{Value: string(label.Insert), Title: copy.LabelsInsert, Note: copy.LabelsInsertAbt, Chosen: kind == label.Insert},
+		}
+	}
+	message = copy.LabelsProblemWith(name(field), field, message)
 	if field == "barcode" {
 		vm.BarcodeError = message
 	}
-	for _, row := range fieldRows {
+	for _, row := range rowsOf(kind) {
 		var fields []FieldVM
-		for _, name := range row {
-			f := FieldVM{ID: id + "-" + name, Name: name, Label: copy.LabelsField(name), Value: values.Get(name), Alone: len(row) == 1}
-			_, f.Length = lengths(&label.Layout{})[name]
-			if name == field {
+		for _, one := range row {
+			f := FieldVM{ID: id + "-" + one, Name: one, Label: name(one), Value: values.Get(one), Alone: len(row) == 1}
+			_, f.Length = lengths(&label.Layout{})[one]
+			if one == field {
 				f.Error = message
 			}
 			fields = append(fields, f)
@@ -388,6 +443,10 @@ func typedLayoutForm(kind label.Kind, values url.Values, field, message string) 
 	}
 	for _, s := range kind.Stocks() {
 		l := s.Layout
+		if kind == label.Insert {
+			add(s.ID, copy.LabelsCaseOf(s.ID, format.Size(l.Width, l.Height), format.Millimetres(l.Spine)))
+			continue
+		}
 		add(s.ID, copy.LabelsStockOf(format.Size(l.Width, l.Height), format.Count(l.PerSheet()), format.Count(l.Columns), format.Count(l.Rows), s.Plain))
 	}
 	add(custom, copy.LabelsCustom)
@@ -407,7 +466,7 @@ func stockOf(l label.Layout) string {
 // readLayout returns the layout that somebody has typed. If other sheets were chosen,
 // these begin, whatever the sizes say.
 func readLayout(kind label.Kind, values url.Values) (label.Layout, error) {
-	l := label.Layout{Kind: kind, Barcode: values.Has("barcode")}
+	l := label.Layout{Kind: kind, Barcode: values.Has("barcode"), SpineUp: values.Has("spine_up")}
 	l.Version, _ = strconv.ParseInt(values.Get("version"), 10, 64) // app refuses 0
 	var begin *label.Stock
 	if stock := values.Get("stock"); stock != values.Get("stock_before") {
@@ -418,7 +477,7 @@ func readLayout(kind label.Kind, values url.Values) (label.Layout, error) {
 		}
 	}
 	sizes, counts := lengths(&l), numbers(&l)
-	for _, row := range fieldRows {
+	for _, row := range rowsOf(kind) {
 		for _, name := range row {
 			text := values.Get(name)
 			if begin != nil && name != "shift_x_mm" && name != "shift_y_mm" {
@@ -441,6 +500,9 @@ func readLayout(kind label.Kind, values url.Values) (label.Layout, error) {
 	}
 	if begin != nil {
 		l = begin.Begin(l)
+	}
+	if kind == label.Insert {
+		l = l.Centred()
 	}
 	return l, nil
 }

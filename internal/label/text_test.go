@@ -82,6 +82,8 @@ func TestWrap(t *testing.T) {
 		{"one two three four five", 3, []string{"one two three", "four five"}},
 		{"one two three four five", 1, []string{"one two thr…"}},
 		{"one two three", 0, nil},
+		{"one two · three four", 3, []string{"one two", "three four"}},
+		{"one two thre · four", 3, []string{"one two thre", "four"}},
 		{"one " + strings.Repeat("m", 30), 3, []string{"one", "mmmmmm…"}},
 	} {
 		var got []string

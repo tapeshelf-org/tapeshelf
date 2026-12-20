@@ -17,10 +17,7 @@ import (
 // layoutWith returns the layout of the mockup after a change.
 func layoutWith(kind label.Kind, change func(*label.Layout)) label.Layout {
 	l := label.Default(kind)
-	l.Version, l.NextFree, l.ShiftX, l.ShiftY = 4, 5, 0.3, -0.5
-	if kind == label.Case {
-		l.NextFree = 3
-	}
+	l.Version, l.NextFree, l.ShiftX, l.ShiftY = 4, map[label.Kind]int{label.Cartridge: 5, label.Case: 3, label.Insert: 1}[kind], 0.3, -0.5
 	change(&l)
 	return l
 }
@@ -66,7 +63,7 @@ func TestWhereTheLabelsGo(t *testing.T) {
 }
 
 func TestButtons(t *testing.T) {
-	cartridges, cases := layoutWith(label.Cartridge, same), layoutWith(label.Case, same)
+	cartridges, cases, inserts := layoutWith(label.Cartridge, same), layoutWith(label.Case, same), layoutWith(label.Insert, same)
 	failed := sheets{kind: label.Cartridge, layout: cartridges, err: fault.New(fault.Conflict, "No.")}
 	tests := []struct {
 		prints []sheets
@@ -81,6 +78,9 @@ func TestButtons(t *testing.T) {
 		{[]sheets{sheetsFor(t, cartridges, 0, ""), sheetsFor(t, cases, 2, "")}, "PDF for 2 case labels=case"},
 		{[]sheets{failed, sheetsFor(t, cases, 2, "")}, "PDF for 2 case labels=case"},
 		{[]sheets{sheetsFor(t, cartridges, 0, ""), sheetsFor(t, cases, 0, "")}, ""},
+		{[]sheets{sheetsFor(t, cartridges, 4, ""), sheetsFor(t, inserts, 4, "")},
+			"PDF for 4 pairs=cartridge insert, Only cartridge labels=cartridge, Only inserts=insert"},
+		{[]sheets{sheetsFor(t, cartridges, 0, ""), sheetsFor(t, inserts, 1, "")}, "PDF for 1 insert=insert"},
 	}
 	for _, tt := range tests {
 		var got []string
@@ -125,6 +125,9 @@ func form(l label.Layout) url.Values {
 	if vm.Barcode {
 		values.Set("barcode", "on")
 	}
+	if vm.SpineUp {
+		values.Set("spine_up", "on")
+	}
 	return values
 }
 
@@ -134,6 +137,8 @@ func TestLayoutsComeBackAsTheyWere(t *testing.T) {
 		layoutWith(label.Case, same),
 		layoutWith(label.Cartridge, func(l *label.Layout) { l.Barcode, l.Width, l.GapX = true, 69.987654321, 1.0/3 }),
 		label.Case.Stocks()[2].Layout,
+		layoutWith(label.Insert, same),
+		layoutWith(label.Insert, func(l *label.Layout) { l.SpineUp, l.Spine, l.Width, l.Left = true, 25, 230, 33.5 }),
 	} {
 		if got, err := readLayout(l.Kind, form(l)); err != nil || got != l {
 			t.Errorf("%+v, %v\nwant %+v", got, err, l)
@@ -198,7 +203,10 @@ func TestOtherSheetsSurviveAnError(t *testing.T) {
 
 func TestLayoutForms(t *testing.T) {
 	golden.Check(t, "layout-cartridge", LayoutForm(newLayoutForm(layoutWith(label.Cartridge, same))))
-	golden.Check(t, "layout-case-custom", LayoutForm(newLayoutForm(layoutWith(label.Case, func(l *label.Layout) { l.Top, l.NextFree = 12, 1 }))))
+	golden.Check(t, "layout-case-custom", CaseBox(newLayoutForm(layoutWith(label.Case, func(l *label.Layout) { l.Top, l.NextFree = 12, 1 }))))
+	insert := form(layoutWith(label.Insert, func(l *label.Layout) { l.SpineUp = true }))
+	insert.Set("width_mm", "300")
+	golden.Check(t, "layout-insert-typed", CaseBox(typedLayoutForm(label.Insert, insert, "width_mm", "width_mm must be at most 278.4 mm.")))
 	typed := form(layoutWith(label.Cartridge, same))
 	typed.Set("width_mm", `7"5`)
 	golden.Check(t, "layout-typed", LayoutForm(typedLayoutForm(label.Cartridge, typed, "width_mm", "width_mm must be a length in millimetres, such as 16.9.")))
@@ -214,6 +222,14 @@ func TestPreviews(t *testing.T) {
 	if !vm.NoQR || len(vm.Pair) != 2 {
 		t.Errorf("without an address: NoQR is %t, and the pair has %d pictures", vm.NoQR, len(vm.Pair))
 	}
+	inserts := sheetsFor(t, layoutWith(label.Insert, same), 5, "")
+	if k := newKind(inserts); k.About != "225 × 108 mm, spine 22 mm · one per A4, on its side" || k.Place != "5 sheets of plain paper · cut at the corner marks, fold at the dashes" ||
+		k.More != "and 3 sheets more" || !k.Wide {
+		t.Errorf("the sheets of inserts are %q, %q, %q", k.About, k.Place, k.More)
+	}
+	if vm := newPreview([]sheets{sheetsFor(t, cartridges, 1, ""), inserts}); !vm.NoQR || !vm.WidePair || len(vm.Pair) != 2 {
+		t.Errorf("with inserts: NoQR is %t, WidePair is %t, and the pair has %d pictures", vm.NoQR, vm.WidePair, len(vm.Pair))
+	}
 	if vm := newPreview([]sheets{sheetsFor(t, cartridges, 1, ""), sheetsFor(t, cases, 0, "")}); vm.NoQR || len(vm.Pair) != 1 {
 		t.Errorf("without case labels: NoQR is %t, and the pair has %d pictures", vm.NoQR, len(vm.Pair))
 	}
@@ -228,7 +244,7 @@ func TestNamesAreEscaped(t *testing.T) {
 		t.Fatal(err)
 	}
 	tapes := []library.Tape{{ID: "T001", Name: nasty}}
-	vm := newPage(choice{Select: printing.Chosen, Tapes: []string{"T001"}}, tapes, []sheets{{kind: label.Case, layout: l, sheets: made}}, nil, "T002")
+	vm := newPage(choice{Select: printing.Chosen, Tapes: []string{"T001"}}, tapes, []sheets{{kind: label.Case, layout: l, sheets: made}}, 0, "T002")
 	var b strings.Builder
 	if err := Preview(vm.Preview).Render(t.Context(), &b); err != nil {
 		t.Fatal(err)

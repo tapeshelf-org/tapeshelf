@@ -578,3 +578,22 @@ SELECT * FROM accepted_suggestions ORDER BY collection_id;
 
 -- name: AddAcceptedSuggestion :exec
 INSERT INTO accepted_suggestions (collection_id, suggestion, details) VALUES (?, ?, ?);
+
+-- What of each item a tape has, without what nobody has read back yet. The title and the
+-- edition are those of its entry in the summary of the collection, or empty.
+-- name: ListItemsOnTape :many
+SELECT i.id, CAST(iif(i.name = '', d.name, i.name) AS TEXT) AS name, CAST(parts.bytes AS INTEGER) AS bytes,
+    CAST(coalesce(e.title, '') AS TEXT) AS title, CAST(coalesce(e.edition, '') AS TEXT) AS edition
+FROM (SELECT x.item, sum(x.bytes) AS bytes FROM (
+        SELECT f.item_id AS item, t.size AS bytes FROM tape_files t CROSS JOIN files f ON f.id = t.file_id
+        WHERE t.tape_id = @tape AND t.verified_at IS NOT NULL
+        UNION ALL
+        SELECT p.item_id AS item, t.size AS bytes FROM tape_files t CROSS JOIN packs p ON p.id = t.pack_id
+        WHERE t.tape_id = @tape AND t.verified_at IS NOT NULL
+    ) x WHERE x.item IS NOT NULL GROUP BY x.item) parts
+    CROSS JOIN items i ON i.id = parts.item CROSS JOIN dirs d ON d.id = i.dir_id
+    LEFT JOIN summaries s ON s.collection_id = i.collection_id
+    LEFT JOIN files f ON i.name <> '' AND f.dir_id = i.dir_id AND f.name = i.name
+    LEFT JOIN summary_entries e ON e.id = iif(i.name = '',
+        (SELECT a.id FROM summary_entries a WHERE a.dir_id = i.dir_id AND a.run = s.run),
+        (SELECT a.id FROM summary_entries a WHERE a.file_id = f.id AND a.run = s.run));

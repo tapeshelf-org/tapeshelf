@@ -52,7 +52,7 @@ var duringSetup = []struct {
 	}},
 	{"Setup plan", []string{"PUT /plan", "POST /plan/reset", "PUT /inventory/blank-tapes"}},
 	{"Setup plan and Setup first tape lead to the notifications and the labels", []string{
-		"GET /labels", "PUT /labels/layouts/{kind}", "POST /labels/sheet",
+		"GET /labels", "PUT /labels/layouts/{kind}", "PUT /labels/case-form", "POST /labels/sheet",
 		"GET /labels/pdf", "POST /labels/pdf", "GET /labels/test-print", "POST /labels/test-print",
 	}},
 	{"the settings can be needed for any step, also the password of a share or a token", []string{

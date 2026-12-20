@@ -27,6 +27,11 @@ type BufferAnswer struct {
 	At     int64
 }
 
+type CaseForm struct {
+	ID   int64
+	Kind string
+}
+
 type CatalogBackup struct {
 	ID       int64
 	Owner    string
@@ -381,6 +386,8 @@ type LabelLayout struct {
 	Barcode  int64
 	NextFree int64
 	Version  int64
+	Spine    float64
+	SpineUp  int64
 }
 
 type MissingFile struct {
@@ -501,8 +508,9 @@ type Place struct {
 }
 
 type PrintedLabel struct {
-	Number string
-	Kind   string
+	Number   string
+	Kind     string
+	Complete int64
 }
 
 type Problem struct {

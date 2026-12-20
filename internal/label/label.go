@@ -1,4 +1,5 @@
-// Package label lays out the labels for cartridges and cases on A4 sheets.
+// Package label lays out the labels for cartridges and cases on A4 sheets, and the
+// paper insert that goes around a case; see insert.go.
 //
 // Layout.Sheets turns labels into sheets. A Sheet has one list of shapes, in
 // millimetres from the top left corner of the paper, and both SVG and PDF draw
@@ -15,12 +16,13 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
 
-// A4 in millimetres.
+// A4 in millimetres. A sheet with an insert lies on its side.
 const (
 	SheetWidth  = 210.0
 	SheetHeight = 297.0
@@ -52,7 +54,10 @@ type Kind string
 
 const (
 	Cartridge Kind = "cartridge"
-	Case      Kind = "case"
+	Case      Kind = "case" // a sticker
+	// Insert is the sheet of paper around a case, with its back, spine and front. It and
+	// Case are two forms for the same place.
+	Insert Kind = "insert"
 )
 
 // Layout describes the sheets with labels that the user has bought, and the
@@ -71,15 +76,23 @@ type Layout struct {
 	// NextFree is the first label of the first sheet that is not used yet. Labels
 	// count from 1, row by row.
 	NextFree int
+	// Spine is the width of the spine of an insert. The back and the front share the rest.
+	Spine float64
+	// SpineUp turns the text on the spine, so that it reads from the bottom to the top.
+	SpineUp bool
 	// Version counts the changes of a layout that is stored. It has no effect here.
 	Version int64
 }
 
 // Default returns the layout of the most common sheets: 70 × 16.9 mm, 51 per
-// sheet, for cartridges and 99.1 × 67.7 mm, 8 per sheet, for cases.
+// sheet, for cartridges and 99.1 × 67.7 mm, 8 per sheet, for cases. The insert is that of
+// the case of an HPE LTO-5 cartridge, as somebody has measured it with a tape measure.
 func Default(kind Kind) Layout {
-	if kind == Case {
+	switch kind {
+	case Case:
 		return Layout{Kind: Case, Width: 99.1, Height: 67.7, Columns: 2, Rows: 4, Top: 13.1, Left: 4.65, GapX: 2.5, NextFree: 1}
+	case Insert:
+		return Layout{Kind: Insert, Width: 225, Height: 108, Spine: 22}.Centred()
 	}
 	return Layout{Kind: Cartridge, Width: 70, Height: 16.9, Columns: 3, Rows: 17, Top: 4.85, NextFree: 1}
 }
@@ -98,8 +111,13 @@ func (l Layout) Validate() error {
 	case Cartridge:
 	case Case:
 		minWidth, minHeight, maxWidth, maxHeight = minCaseWidth, minCaseHeight, SheetWidth, SheetHeight
+	case Insert:
+		return l.validateInsert()
 	default:
-		return fault.Invalid("kind", `must be "cartridge" or "case".`)
+		return fault.Invalid("kind", `must be "cartridge", "case" or "insert".`)
+	}
+	if l.Spine != 0 || l.SpineUp {
+		return fault.Invalid("spine_mm", "is only for an insert.")
 	}
 	for _, f := range []struct {
 		name            string
@@ -174,9 +192,11 @@ type Label struct {
 	// has none of the two.
 	CopyNumber int
 	CopyOf     string // "T001", or "" if there is no original any more
-	// Contents says in a few words what is on the tape. Only for cases.
+	// Contents says in a few words what is on the tape. Only for cases and inserts.
 	Contents string
-	// URL is the address in the QR code. Only for cases; without it there is no
+	// Inside is for inserts, which have room for more.
+	Inside Inside
+	// URL is the address in the QR code. Not for cartridges; without it there is no
 	// code.
 	URL string
 }
@@ -257,7 +277,17 @@ type Text struct {
 	Text string
 	// White is for text on a Band. Numbers are always black.
 	White bool
+	// Turn is for the spine of an insert. The text turns around its start.
+	Turn Turn
 }
+
+// Turn is how far a text is turned, in degrees clockwise.
+type Turn int
+
+const (
+	Down Turn = 90  // it reads from the top to the bottom
+	Up   Turn = -90 // it reads from the bottom to the top
+)
 
 func (Area) shape() {}
 func (Band) shape() {}
@@ -278,5 +308,25 @@ func (r Rect) within(s Rect) Rect {
 	return Rect{x, y, max(0, min(r.right(), s.right())-x), max(0, min(r.bottom(), s.bottom())-y)}
 }
 
+// paper is the whole sheet.
+func (l Layout) paper() Rect {
+	if l.Kind == Insert {
+		return Rect{0, 0, SheetHeight, SheetWidth}
+	}
+	return Rect{0, 0, SheetWidth, SheetHeight}
+}
+
 // printable is the part of the paper that the printer reaches.
-var printable = Rect{0, 0, SheetWidth, SheetHeight}.inset(PrinterMargin, PrinterMargin)
+func (l Layout) printable() Rect { return l.paper().inset(PrinterMargin, PrinterMargin) }
+
+// printable is that of a sheet with labels.
+var printable = Layout{}.printable()
+
+// Thousands writes 1832 as "1,832".
+func Thousands[N int | int64](n N) string {
+	text := strconv.FormatInt(int64(n), 10)
+	for i := len(text) - 3; i > 0; i -= 3 {
+		text = text[:i] + "," + text[i:]
+	}
+	return text
+}

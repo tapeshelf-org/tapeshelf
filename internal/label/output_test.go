@@ -45,11 +45,28 @@ var (
 	svgRect     = regexp.MustCompile(`M(\S+) (\S+)h([0-9.]+)v([0-9.]+)h-([0-9.]+)z`)
 )
 
+// pageBoxes returns the width and the height of each page, which are those of the whole
+// document for a page without its own.
+func pageBoxes(pdf []byte) (boxes [][2]string) {
+	parts := bytes.Split(pdf, []byte("/Type /Page\n"))
+	whole := mediaBox.FindSubmatch(pdf[bytes.Index(pdf, []byte("/Type /Pages")):])
+	for _, part := range parts[1:] {
+		page, _, _ := bytes.Cut(part, []byte("endobj"))
+		box := mediaBox.FindSubmatch(page)
+		if box == nil {
+			box = whole
+		}
+		boxes = append(boxes, [2]string{string(box[1]), string(box[2])})
+	}
+	return boxes
+}
+
 // readPDF returns what each page of a PDF draws.
 func readPDF(t *testing.T, pdf []byte) []drawn {
 	t.Helper()
 	var pages []drawn
-	for _, at := range pageContent.FindAllIndex(pdf, -1) {
+	boxes := pageBoxes(pdf)
+	for i, at := range pageContent.FindAllIndex(pdf, -1) {
 		r, err := zlib.NewReader(bytes.NewReader(pdf[at[1]:]))
 		if err != nil {
 			t.Fatal(err)
@@ -58,19 +75,39 @@ func readPDF(t *testing.T, pdf []byte) []drawn {
 		if err != nil {
 			t.Fatal(err)
 		}
-		const height = 841.89 // the origin of a PDF is at the bottom
+		height := numbers(t, boxes[i][1])[0] // the origin of a PDF is at the bottom
 		var d drawn
+		unturned := []float64{1, 0, 0, 1, 0, 0}
+		matrix := unturned
 		text, colour := Text{}, black // with which every page begins
+		var before []string
 		for line := range strings.Lines(string(content)) {
-			f := strings.Fields(line)
+			f := append(before, strings.Fields(line)...)
+			if before = nil; len(line) > 1 && strings.Trim(f[len(f)-1], "-.0123456789") == "" {
+				before = f // the numbers of a matrix are on several lines
+				continue
+			}
 			switch {
 			case f[len(f)-1] == "TD":
 				v := numbers(t, f[0], f[1])
 				text.X, text.Y = v[0]*point, (height-v[1])*point
 			case len(f) > 2 && f[2] == "Tf":
 				text.Size = numbers(t, f[1])[0] * point
+			case f[len(f)-1] == "cm":
+				m, o := numbers(t, f[:6]...), matrix
+				matrix = []float64{
+					m[0]*o[0] + m[1]*o[2], m[0]*o[1] + m[1]*o[3], m[2]*o[0] + m[3]*o[2], m[2]*o[1] + m[3]*o[3],
+					m[4]*o[0] + m[5]*o[2] + o[4], m[4]*o[1] + m[5]*o[3] + o[5],
+				}
+			case f[0] == "Q":
+				matrix = unturned
 			case f[len(f)-1] == "TJ":
-				d.texts = append(d.texts, text)
+				// Where the text begins on the paper, and in which direction it goes.
+				turned, m := text, matrix
+				x, y := text.X/point, height-text.Y/point
+				turned.X, turned.Y = (m[0]*x+m[2]*y+m[4])*point, (height-m[1]*x-m[3]*y-m[5])*point
+				turned.Turn = Turn(math.Round(-math.Atan2(m[1], m[0]) * 180 / math.Pi))
+				d.texts = append(d.texts, turned)
 				d.hex = append(d.hex, strings.Trim(f[0], "[<>]"))
 				d.inks = append(d.inks, colour)
 			case f[len(f)-1] == "g":
@@ -81,7 +118,7 @@ func readPDF(t *testing.T, pdf []byte) []drawn {
 				v := numbers(t, f[:4]...)
 				d.rects = append(d.rects, Rect{v[0] * point, (height - v[1] - v[3]) * point, v[2] * point, v[3] * point})
 				d.fills = append(d.fills, colour)
-			case strings.Contains(" BT ET q Q ", " "+f[0]+" "):
+			case strings.Contains(" BT ET q ", " "+f[0]+" "):
 			default:
 				t.Fatalf("an operator that the test does not know: %s", line)
 			}
@@ -112,6 +149,7 @@ func readSVG(t *testing.T, svg []byte) drawn {
 				Family  string `xml:"font-family,attr"`
 				Weight  int    `xml:"font-weight,attr"`
 				Size    string `xml:"font-size,attr"`
+				Turn    string `xml:"transform,attr"`
 				Text    string `xml:",chardata"`
 			} `xml:",any"`
 		} `xml:"g"`
@@ -144,6 +182,12 @@ func readSVG(t *testing.T, svg []byte) drawn {
 			t.Errorf("%q has %d places for its characters", s.Text, len(x))
 		}
 		text := Text{X: numbers(t, x[0])[0], Y: numbers(t, s.Y)[0], Size: numbers(t, s.Size)[0], Text: s.Text}
+		if s.Turn != "" {
+			var x, y float64
+			if _, err := fmt.Sscanf(s.Turn, "rotate(%d %f %f)", &text.Turn, &x, &y); err != nil || x != text.X || y != text.Y {
+				t.Errorf("%q at %v, %v is turned with %s, %v", s.Text, text.X, text.Y, s.Turn, err)
+			}
+		}
 		for f, font := range fonts {
 			if font.family == s.Family && font.weight == s.Weight {
 				text.Font = Font(f)
@@ -171,6 +215,9 @@ func TestSVGAndPDFDrawTheSameShapes(t *testing.T) {
 			t.Fatal(name, err)
 		}
 		all = append(append(all, sheets(t, l, retro, second, blank, long)...), test)
+		if l.Kind == Insert {
+			all = append(all, sheets(t, l, insertLabels...)...)
+		}
 	}
 	pdf, err := PDF(all...)
 	if err != nil {
@@ -213,7 +260,7 @@ func TestSVGAndPDFDrawTheSameShapes(t *testing.T) {
 			}
 			for j, want := range texts {
 				got := d.texts[j]
-				if !same(got.X, want.X) || !same(got.Y, want.Y) || !same(got.Size, want.Size) {
+				if !same(got.X, want.X) || !same(got.Y, want.Y) || !same(got.Size, want.Size) || got.Turn != want.Turn {
 					t.Fatalf("%s: text %d is %v, want %v", name, j, got, want)
 				}
 				if name == "SVG" && (got.Text != want.Text || got.Font != want.Font) {

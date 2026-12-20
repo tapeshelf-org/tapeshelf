@@ -5,6 +5,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -19,9 +20,10 @@ import (
 // overrides; the classes are there for that.
 func (s Sheet) SVG() []byte {
 	var b bytes.Buffer
+	paper := s.Layout.paper()
 	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %g %g" class="label-sheet" role="img" aria-label="%s">`,
-		SheetWidth, SheetHeight, escape(description(s)))
-	fmt.Fprintf(&b, `<rect class="label-paper" width="%g" height="%g" fill="#f3f1ea"/>`, SheetWidth, SheetHeight)
+		paper.W, paper.H, escape(description(s)))
+	fmt.Fprintf(&b, `<rect class="label-paper" width="%g" height="%g" fill="#f3f1ea"/>`, paper.W, paper.H)
 	for _, c := range s.Cells {
 		attributes := `fill="#fbfaf7" stroke="#c9c4b8" stroke-width="0.25" stroke-dasharray="1.5 1"`
 		switch c.State {
@@ -38,9 +40,10 @@ func (s Sheet) SVG() []byte {
 			fmt.Fprintf(&b, `<text class="label-used-text" x="%s" y="%s" font-family="Inter, sans-serif" font-size="4" text-anchor="middle" fill="#55514a">used</text>`,
 				number(box.X+box.W/2), number(box.Y+box.H/2+1.4))
 		}
+		s.Layout.folds(&b, c.Box)
 	}
 	fmt.Fprintf(&b, `<path class="label-unprintable" fill="#e06c6c" fill-opacity="0.15" fill-rule="evenodd" d="%s%s"/>`,
-		path(Rect{0, 0, SheetWidth, SheetHeight}), path(printable))
+		path(paper), path(s.Layout.printable()))
 	draw(&b, s.Shapes)
 	b.WriteString(`</svg>`)
 	return b.Bytes()
@@ -52,11 +55,23 @@ func (s Sheet) SVG() []byte {
 // millimetres for which the container stands.
 func (s Sheet) LabelSVG(index int, widest float64) []byte {
 	c, box := s.Cells[index-1], s.Layout.box(index)
+	name, lines := string(s.Layout.Kind)+" label: ", c.Lines
+	if s.Layout.Kind == Insert {
+		name = "insert of the case: "
+		// Only the front, which comes first: a list of a hundred entries is no name. The
+		// back begins with the number again.
+		if i := slices.Index(lines, c.Tape); i >= 0 {
+			if back := slices.Index(lines[i+1:], c.Tape); back >= 0 {
+				lines = lines[:i+1+back]
+			}
+		}
+	}
 	var b bytes.Buffer
 	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="%s %s %s %s" width="%s%%" class="label-single" role="img" aria-label="%s">`,
 		number(box.X), number(box.Y), number(box.W), number(box.H), number(100*box.W/widest),
-		escape(fmt.Sprintf("%s label: %s", s.Layout.Kind, strings.Join(c.Lines, ", "))))
+		escape(name+strings.Join(lines, ", ")))
 	fmt.Fprintf(&b, `<rect class="label-blank" x="%s" y="%s" width="%s" height="%s" fill="#fbfaf7"/>`, number(box.X), number(box.Y), number(box.W), number(box.H))
+	s.Layout.folds(&b, box)
 	draw(&b, s.Shapes[c.from:c.to])
 	b.WriteString(`</svg>`)
 	return b.Bytes()
@@ -76,13 +91,16 @@ func draw(b *bytes.Buffer, shapes []Shape) {
 		case Band:
 			fmt.Fprintf(b, `<path class="label-band" fill="%s" d="%s"/>`, shape.Colour.Hex(), path(shape.Rect))
 		case Text:
-			font, colour := fonts[shape.Font], ""
+			font, more := fonts[shape.Font], ""
 			if shape.White {
-				colour = ` fill="#fff"`
+				more = ` fill="#fff"`
+			}
+			if shape.Turn != 0 {
+				more += fmt.Sprintf(` transform="rotate(%d %s %s)"`, shape.Turn, number(shape.X), number(shape.Y))
 			}
 			// One x for each character, so that the browser adds no kerning.
 			fmt.Fprintf(b, `<text x="%s" y="%s" font-family="%s" font-weight="%d" font-size="%s"%s>%s</text>`,
-				strings.Join(shape.positions(), " "), number(shape.Y), font.family, font.weight, number(shape.Size), colour, escape(shape.Text))
+				strings.Join(shape.positions(), " "), number(shape.Y), font.family, font.weight, number(shape.Size), more, escape(shape.Text))
 		}
 	}
 	b.WriteString(`</g>`)
@@ -109,10 +127,25 @@ func description(s Sheet) string {
 		}
 	}
 	text := fmt.Sprintf("A4 sheet with %d %s labels", len(s.Cells), s.Layout.Kind)
+	if s.Layout.Kind == Insert {
+		text = "A4 sheet on its side with the insert of a case"
+	}
 	if len(tapes) > 0 {
 		text += ", printed now: " + strings.Join(tapes, ", ")
 	}
 	return text
+}
+
+// folds shows where an insert is folded, which is not printed on it.
+func (l Layout) folds(b *bytes.Buffer, box Rect) {
+	if l.Kind != Insert {
+		return
+	}
+	_, spine, _ := l.panels(box)
+	for _, x := range []float64{spine.X, spine.right()} {
+		fmt.Fprintf(b, `<path class="label-fold" fill="none" stroke="#a9a49a" stroke-width="0.3" stroke-dasharray="1.5 1" d="M%s %sv%s"/>`,
+			number(x), number(box.Y), number(box.H))
+	}
 }
 
 // path returns a closed rectangle.

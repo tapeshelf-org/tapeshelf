@@ -1,0 +1,78 @@
+<section id="labels-case" class="box box--raised labels-case" aria-label="For the cases">
+  <div class="heading">
+    <div class="heading-text">
+      <h2>For the cases</h2>
+    </div>
+  </div>
+  <form id="labels-form" hx-put="/labels/case-form" hx-trigger="change" hx-target="#labels-case" hx-swap="outerMorph" hx-sync="replace">
+    <fieldset class="labels-options">
+      <legend class="visually-hidden">For the cases</legend>&#32;
+      <label class="choice">
+        <input type="radio" name="case_form" value="case">
+        &#32;
+        <span class="choice-text">
+          <span class="choice-title">Sticker</span>&#32;
+          <span class="choice-note">one label on the front</span>
+        </span>
+      </label>
+      <label class="choice">
+        <input type="radio" name="case_form" value="insert" checked>
+        &#32;
+        <span class="choice-text">
+          <span class="choice-title">Paper insert</span>&#32;
+          <span class="choice-note">goes around the case, with front, spine and back</span>
+        </span>
+      </label>
+    </fieldset>
+  </form>
+  <form id="labels-insert-sizes" hx-put="/labels/layouts/insert" hx-trigger="change" hx-target="#labels-case" hx-swap="outerMorph" hx-sync="queue last">
+    <input type="hidden" name="version" value="4">
+    &#32;
+    <input type="hidden" name="stock_before" value="hpe-lto5">
+    <fieldset class="labels-layout">
+      <legend class="visually-hidden">Case inserts</legend>
+      <label class="field">
+        Case
+        <select name="stock" id="labels-insert-sizes-stock">
+          <option id="labels-insert-stock-hpe-lto5-chosen" value="hpe-lto5" selected>HPE LTO-5 · 225 × 108 mm, spine 22 mm</option>
+          <option id="labels-insert-stock-custom" value="custom">Custom: the sizes below</option>
+        </select>
+      </label>
+      <div class="labels-row">
+        <label class="field">
+          Width
+          <input id="labels-insert-width_mm" class="control-36" inputmode="decimal" name="width_mm" value="300" autocomplete="off" aria-invalid="true" aria-describedby="labels-insert-width_mm-error">
+        </label>
+        <label class="field">
+          Height
+          <input id="labels-insert-height_mm" class="control-36" inputmode="decimal" name="height_mm" value="108 mm" autocomplete="off">
+        </label>
+        <label class="field">
+          Spine
+          <input id="labels-insert-spine_mm" class="control-36" inputmode="decimal" name="spine_mm" value="22 mm" autocomplete="off">
+        </label>
+        <p id="labels-insert-width_mm-error" class="labels-problem text-bad" role="alert">Width must be at most 278.4 mm.</p>
+      </div>
+      <div class="labels-row">
+        <label class="field">
+          Shift right
+          <input id="labels-insert-shift_x_mm" class="control-36" inputmode="decimal" name="shift_x_mm" value="+0.3 mm" autocomplete="off">
+        </label>
+        <label class="field">
+          Shift down
+          <input id="labels-insert-shift_y_mm" class="control-36" inputmode="decimal" name="shift_y_mm" value="−0.5 mm" autocomplete="off">
+        </label>
+      </div>
+      <label class="choice">
+        <input type="checkbox" name="spine_up" value="on" checked>
+        &#32;
+        <span class="choice-text">
+          <span class="choice-title">Spine reads upwards</span>&#32;
+          <span class="choice-note">From the bottom to the top. Without it, from the top to the bottom.</span>
+        </span>
+      </label>
+    </fieldset>
+  </form>
+  <p class="hint">Every case is a little different. Width: from the outer edge of the back, around the spine, to the outer edge of the front. Better 1 mm too small than too large. The test print has scales to hold to your case.</p>
+  <p class="hint">A tape that is not full gets an insert too. Its back says of which day the list is, and it is offered here again when the tape is full.</p>
+</section>

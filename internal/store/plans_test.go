@@ -106,10 +106,11 @@ var first = map[string]bool{"HasAttributeSets": true, "SumBeforeUnreadable": tru
 // sorts has queries that may sort. SumElsewhere adds up the files of one tape, into as many
 // rows as there are folders with files that exist nowhere else. SumBeforeUnreadable looks for
 // the first of the files that cannot be read. CountMissingOnTapes counts a file once for each tape.
-// ListTapesBelow keeps each tape once, of a few, and ListMonthsOnTapes sorts months.
+// ListTapesBelow keeps each tape once, of a few, and ListMonthsOnTape and ListMonthsOnTapes sort months.
 // CountSummaryEntries sorts the groups of one answer of an exporter, once after it arrived. FindSummariesByPath
 // and FindSummariesByTitle sort the few entries that a search may load; see fewEntries in catalog.
-var sorts = map[string]bool{"SumElsewhere": true, "SumUnreadableElsewhere": true, "SumUnverifiedByItem": true, "SumBeforeUnreadable": true, "CountMissingOnTapes": true, "ListTapesBelow": true, "ListMonthsOnTapes": true, "CountSummaryEntries": true, "FindSummariesByPath": true, "FindSummariesByTitle": true}
+// ListItemsOnTape adds up the files of one tape by item, for one print.
+var sorts = map[string]bool{"ListItemsOnTape": true, "ListMonthsOnTape": true, "SumElsewhere": true, "SumUnreadableElsewhere": true, "SumUnverifiedByItem": true, "SumBeforeUnreadable": true, "CountMissingOnTapes": true, "ListTapesBelow": true, "ListMonthsOnTapes": true, "CountSummaryEntries": true, "FindSummariesByPath": true, "FindSummariesByTitle": true}
 
 // These are the stand-ins for the benchmark with five million files.
 func TestCatalogQueryPlans(t *testing.T) {
@@ -266,6 +267,7 @@ func TestCatalogQueryPlans(t *testing.T) {
 	maps.Copy(want, map[string][]string{
 		"ListPhotoMonths":       {"SEARCH photo_months USING PRIMARY KEY (collection_id=?)"},
 		"ListMonthsOnTapes":     {"SCAN photo_months"}, // a row for each month, not for each photo
+		"ListMonthsOnTape":      {"SCAN photo_months"},
 		"ListPhotoMonthSamples": {"SEARCH m USING PRIMARY KEY (collection_id=?)", "SEARCH p USING INDEX " + inMonth + ")"},
 		"ListPhotosOfMonth":     {"SEARCH p USING INDEX " + inMonth + " AND taken<?)", "SEARCH f " + byID},
 		"ListPhotosByFile":      {"SEARCH f USING INTEGER PRIMARY KEY (rowid>? AND rowid<?)", "SEARCH p " + byID},
@@ -341,6 +343,9 @@ func TestCatalogQueryPlans(t *testing.T) {
 		// It begins with the files of the tape, of which it reads only the first.
 		"FindSummaryEntryNearTape": {"tape_files_by_position (tape_id=?)", "SEARCH m USING PRIMARY KEY (pack_id=?)", "SEARCH f " + byID, "SEARCH d " + byID,
 			"summary_entries_by_file (file_id=?)", "summary_entries_by_dir (dir_id=?)"},
+		// For an insert: everything on one tape, and a title by the index of each item.
+		"ListItemsOnTape": {"tape_files_by_position (tape_id=?)", "SEARCH f " + byID, "SEARCH p " + byID, "SEARCH i " + byID,
+			"files_by_name (dir_id=? AND name=?)", "summary_entries_by_dir (dir_id=?)", "summary_entries_by_file (file_id=?)"},
 		// The search in the summaries.
 		"FindSameSummaryText": {ofRun + " AND path=?)"}, "SetSummaryText": {byID},
 		"GetNextSummaryText":       {"SEARCH summary_entries USING COVERING INDEX summary_entries_by_search"},

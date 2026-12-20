@@ -167,8 +167,12 @@ func wrap(font Font, size, width float64, n int, text string) []fitted {
 		if len(lines) == n-1 {
 			count = len(words)
 		}
-		line := fitted{font, size, strings.Join(words[:count], " ")}.cut(width)
-		lines, words = append(lines, line), words[count:]
+		// The end of the line divides what a dot divides within one.
+		text := strings.TrimSuffix(strings.Join(words[:count], " "), " ·")
+		lines, words = append(lines, fitted{font, size, text}.cut(width)), words[count:]
+		if len(words) > 0 && words[0] == "·" {
+			words = words[1:]
+		}
 	}
 	return lines
 }

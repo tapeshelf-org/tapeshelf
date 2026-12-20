@@ -27,6 +27,8 @@ type LabelLayout struct {
 	ShiftY   float64    `json:"shift_y_mm"`
 	Barcode  bool       `json:"barcode"`
 	NextFree int        `json:"next_free"`
+	Spine    float64    `json:"spine_mm"`
+	SpineUp  bool       `json:"spine_up"`
 	Version  int64      `json:"version"`
 }
 
@@ -69,12 +71,17 @@ func (a *API) getLabelLayout(r *http.Request) (*response, error) {
 }
 
 func (a *API) setLabelLayout(r *http.Request) (*response, error) {
+	kind := label.Kind(r.PathValue("kind"))
 	// A shift that somebody has forgotten must not become 0.
-	if err := readAllFields(r, "version", "width_mm", "height_mm", "columns", "rows", "top_mm", "left_mm", "gap_x_mm", "gap_y_mm",
-		"shift_x_mm", "shift_y_mm", "barcode", "next_free"); err != nil {
+	required := []string{"version", "width_mm", "height_mm", "shift_x_mm", "shift_y_mm"}
+	if kind == label.Insert {
+		required = append(required, "spine_mm", "spine_up") // everything else follows from the size
+	} else {
+		required = append(required, "columns", "rows", "top_mm", "left_mm", "gap_x_mm", "gap_y_mm", "barcode", "next_free")
+	}
+	if err := readAllFields(r, required...); err != nil {
 		return nil, err
 	}
-	kind := label.Kind(r.PathValue("kind"))
 	body := LabelLayout{Kind: kind}
 	if err := readBody(r, &body); err != nil {
 		return nil, err
@@ -87,6 +94,30 @@ func (a *API) setLabelLayout(r *http.Request) (*response, error) {
 		return nil, err
 	}
 	return ok(LabelLayout(l))
+}
+
+// labelCaseForm is which labels the user wants on the cases, in JSON.
+type labelCaseForm struct {
+	Form label.Kind `json:"form"`
+}
+
+func (a *API) getLabelCaseForm(r *http.Request) (*response, error) {
+	form, err := a.app.LabelCaseForm(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	return ok(labelCaseForm{form})
+}
+
+func (a *API) setLabelCaseForm(r *http.Request) (*response, error) {
+	var body labelCaseForm
+	if err := readBody(r, &body); err != nil {
+		return nil, err
+	}
+	if err := a.app.SetLabelCaseForm(r.Context(), body.Form); err != nil {
+		return nil, err
+	}
+	return ok(body)
 }
 
 // readAllFields returns an error when a field is missing or null in the body, and

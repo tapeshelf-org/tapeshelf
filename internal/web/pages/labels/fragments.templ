@@ -21,7 +21,7 @@ templ Preview(vm PreviewVM) {
 			</div>
 			<div class="labels-sheets">
 				for _, k := range vm.Sheets {
-					<section class="labels-kind" aria-label={ k.Title }>
+					<section class={ "labels-kind", templ.KV("labels-kind--wide", k.Wide) } aria-label={ k.Title }>
 						<h3>{ k.Title }</h3>
 						<p class="hint">{ k.About }</p>
 						if k.Error != "" {
@@ -49,7 +49,7 @@ templ Preview(vm PreviewVM) {
 		if len(vm.Pair) > 0 {
 			@ui.Box(ui.BoxProps{}) {
 				@ui.H2(copy.LabelsPair, copy.LabelsPairNote)
-				<div class="labels-pair">
+				<div class={ "labels-pair", templ.KV("labels-pair--wide", vm.WidePair) }>
 					for _, picture := range vm.Pair {
 						@templ.Raw(picture)
 					}
@@ -150,26 +150,64 @@ templ pdfButton(b ButtonVM) {
 	}
 }
 
+// CaseBox has the two forms for a case, and the sizes of the chosen one. The choice is
+// saved at once, as the sizes are.
+templ CaseBox(vm LayoutVM) {
+	<section id={ caseID } class="box box--raised labels-case" aria-label={ copy.LabelsForCases }>
+		@ui.H2(copy.LabelsForCases, "")
+		@CaseForms(vm)
+		@LayoutForm(vm)
+		for _, text := range vm.Notes {
+			<p class="hint">{ text }</p>
+		}
+	</section>
+}
+
+// CaseForms is the choice between a sticker and an insert.
+templ CaseForms(vm LayoutVM) {
+	<form
+		id="labels-form"
+		if ui.May(ctx, "PUT", routes.LabelCaseForm()) {
+			hx-put={ routes.LabelCaseForm() }
+			hx-trigger="change"
+			hx-target={ "#" + caseID }
+			hx-swap="outerMorph"
+			hx-sync="replace"
+		}
+	>
+		<fieldset class="labels-options" disabled?={ !ui.May(ctx, "PUT", routes.LabelCaseForm()) }>
+			<legend class="visually-hidden">{ copy.LabelsForCases }</legend>
+			for _, o := range vm.Forms {
+				@ui.Choice(ui.ChoiceProps{Radio: true, Name: caseFormField, Value: o.Value, Title: o.Title, Note: o.Note, Checked: o.Chosen})
+			}
+		</fieldset>
+	</form>
+}
+
 // LayoutForm has the sheets of one kind. Every change is saved at once, and the preview
 // follows. It has no button, so Enter only ends the typing in a field.
 templ LayoutForm(vm LayoutVM) {
 	<form
 		id={ vm.ID }
-		class="box box--raised"
+		if len(vm.Forms) == 0 {
+			class="box box--raised"
+		}
 		if ui.May(ctx, "PUT", vm.URL) {
 			hx-put={ vm.URL }
 			hx-trigger="change"
-			hx-target={ "#" + vm.ID }
+			hx-target={ "#" + vm.Fragment }
 			hx-swap="outerMorph"
 			hx-sync="queue last"
 		}
 	>
-		@ui.H2(vm.Title, "")
+		if len(vm.Forms) == 0 {
+			@ui.H2(vm.Title, "")
+		}
 		<input type="hidden" name="version" value={ vm.Version }/>
 		<input type="hidden" name="stock_before" value={ vm.StockBefore }/>
 		<fieldset class="labels-layout" disabled?={ !ui.May(ctx, "PUT", vm.URL) }>
 			<legend class="visually-hidden">{ vm.Title }</legend>
-			@ui.Field(copy.LabelsStock, "") {
+			@ui.Field(vm.StockLabel, "") {
 				<select name="stock" id={ vm.ID + "-stock" }>
 					for _, s := range vm.Stocks {
 						<option id={ s.ID } value={ s.Value } selected?={ s.Chosen }>{ s.Text }</option>
@@ -190,6 +228,9 @@ templ LayoutForm(vm LayoutVM) {
 						}
 					}
 				</div>
+			}
+			if vm.HasSpine {
+				@ui.Choice(ui.ChoiceProps{Name: "spine_up", Value: "on", Title: copy.LabelsSpineUp, Note: copy.LabelsSpineUpAbt, Checked: vm.SpineUp})
 			}
 			if vm.HasBarcode {
 				@ui.Choice(ui.ChoiceProps{Name: "barcode", Value: "on", Title: copy.LabelsBarcode, Note: copy.LabelsBarcodeNote, Checked: vm.Barcode})

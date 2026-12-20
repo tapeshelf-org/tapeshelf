@@ -18,13 +18,21 @@
 // The same request prints the same bytes again, if it names the tapes and the
 // place where it began. So somebody who has lost a document needs nothing from
 // here.
+//
+// # The two forms for a case
+//
+// A case gets a sticker or a paper insert. CaseForm is the one that the user has chosen,
+// and only the page asks for it: a request names the kinds that it wants. An insert lists
+// what is on the tape (contents.go), so "not printed yet" offers it once more when the tape
+// is full; see library.Tx.NeedsLabel.
 package printing
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
@@ -94,9 +102,14 @@ func (p *Printing) Layout(ctx context.Context, kind label.Kind) (label.Layout, e
 // SetLayout replaces the layout of its kind, and returns it with its new version.
 // l.Version is the one on which the change is based. A print changes it too, so
 // nobody sets the next free label back without knowing it.
+//
+// Of an insert, only the sizes, the shift and the direction of the spine can be chosen.
 func (p *Printing) SetLayout(ctx context.Context, l label.Layout) (label.Layout, error) {
 	if !known(l.Kind) {
 		return label.Layout{}, noSuchKind(l.Kind)
+	}
+	if l.Kind == label.Insert {
+		l = l.Centred()
 	}
 	if err := l.Validate(); err != nil {
 		return label.Layout{}, err
@@ -118,6 +131,57 @@ func (p *Printing) SetLayout(ctx context.Context, l label.Layout) (label.Layout,
 		p.bus.Publish(events.LabelLayoutUpdated{Kind: string(l.Kind)})
 	}
 	return l, err
+}
+
+// CaseForm returns which labels the user wants on the cases: label.Case, the sticker, or
+// label.Insert.
+func (p *Printing) CaseForm(ctx context.Context) (label.Kind, error) {
+	return caseForm(ctx, p.store.Read())
+}
+
+func caseForm(ctx context.Context, q *gen.Queries) (label.Kind, error) {
+	kind, err := q.GetCaseForm(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return label.Case, nil
+	}
+	return label.Kind(kind), err
+}
+
+// SetCaseForm changes it. The layouts of both and what was printed stay as they are.
+func (p *Printing) SetCaseForm(ctx context.Context, kind label.Kind) error {
+	if kind != label.Case && kind != label.Insert {
+		return fault.Invalid("form", `must be "case" or "insert".`)
+	}
+	changed := false
+	err := p.store.WriteTx(ctx, func(q *gen.Queries) error {
+		before, err := caseForm(ctx, q)
+		if changed = before != kind; err != nil || !changed {
+			return err
+		}
+		return q.SetCaseForm(ctx, string(kind))
+	})
+	if err == nil && changed {
+		p.bus.Publish(events.LabelLayoutUpdated{Kind: string(kind)})
+	}
+	return err
+}
+
+// Unprinted returns the tapes for which the selection Unprinted has a label of any of these
+// kinds. There can be more than one request may print.
+func (p *Printing) Unprinted(ctx context.Context, kinds []label.Kind) (numbers []string, err error) {
+	err = p.store.ReadTx(ctx, func(q *gen.Queries) error {
+		tapes, err := p.library.In(ctx, q)
+		if err != nil {
+			return err
+		}
+		for _, t := range tapes.Tapes() {
+			if t.Condition == library.OK && slices.ContainsFunc(kinds, func(kind label.Kind) bool { return tapes.NeedsLabel(t, kind) }) {
+				numbers = append(numbers, t.ID)
+			}
+		}
+		return nil
+	})
+	return numbers, err
 }
 
 // Preview returns the sheets as PDF would print them now, and changes nothing. A
@@ -210,12 +274,12 @@ func (p *Printing) TestPrint(ctx context.Context, kinds []label.Kind) ([]byte, e
 }
 
 // Kinds are all kinds of labels, in the order in which they are printed.
-var Kinds = []label.Kind{label.Cartridge, label.Case}
+var Kinds = []label.Kind{label.Cartridge, label.Case, label.Insert}
 
 func known(kind label.Kind) bool { return slices.Contains(Kinds, kind) }
 
 func noSuchKind(kind label.Kind) error {
-	return fault.New(fault.NotFound, `There are no labels of the kind %q. There are "cartridge" and "case".`, kind)
+	return fault.New(fault.NotFound, `There are no labels of the kind %q. There are "cartridge", "case" and "insert".`, kind)
 }
 
 // onePrint is what a request prints of one kind.
@@ -225,8 +289,8 @@ type onePrint struct {
 	sheets []label.Sheet
 }
 
-// plan says which label goes where, first for cartridges and then for cases,
-// because the two are on different paper. here is access.Address, which the caller asks
+// plan says which label goes where, first for cartridges, then for cases and then inserts,
+// because they are on different paper. here is access.Address, which the caller asks
 // before the transaction, because it reads the settings too.
 func (p *Printing) plan(ctx context.Context, q *gen.Queries, tapes *library.Tx, r Request, here string) ([]onePrint, error) {
 	if err := r.Check(); err != nil {
@@ -255,15 +319,21 @@ func (p *Printing) plan(ctx context.Context, q *gen.Queries, tapes *library.Tx, 
 			}
 			one.layout.NextFree = at
 		}
-		for _, l := range all {
-			if r.Select == Unprinted && tapes.Printed(l.Number, kind) {
-				continue
-			}
-			l.URL = TapeURL(base, l.Number)
-			one.labels = append(one.labels, l)
+		some := slices.DeleteFunc(slices.Clone(all), func(c chosen) bool { return r.Select == Unprinted && !tapes.NeedsLabel(c.tape, kind) })
+		if len(some) > MaxTapes {
+			return nil, fault.New(fault.BadRequest, "These are labels for %d tapes, and a request can have %d. Choose the tapes.", len(some), MaxTapes)
 		}
-		if len(one.labels) > MaxTapes {
-			return nil, fault.New(fault.BadRequest, "These are labels for %d tapes, and a request can have %d. Choose the tapes.", len(one.labels), MaxTapes)
+		for _, c := range some {
+			l := c.label
+			l.URL = TapeURL(base, l.Number)
+			if kind == label.Insert && c.tape.ID != "" {
+				what, err := contentsOf(catalog.In(ctx, q), tapes, c.tape, c.kind)
+				if err != nil {
+					return nil, err
+				}
+				Describe(&l, c.tape, what)
+			}
+			one.labels = append(one.labels, l)
 		}
 		if r.Select == NextBlank && one.layout.Barcode {
 			return nil, fault.New(fault.Conflict, "A barcode contains the generation of the tape, which nobody knows before the tape is formatted. "+
@@ -295,7 +365,7 @@ func (r Request) Check() error {
 	case r.Select == NextBlank && (r.Count < 1 || r.Count > MaxTapes):
 		return fault.Invalid("count", fmt.Sprintf("must be between 1 and %d.", MaxTapes))
 	case len(r.Kinds) == 0:
-		return fault.Invalid("kinds", `must have "cartridge", "case" or both.`)
+		return fault.Invalid("kinds", `must have "cartridge", "case" or "insert".`)
 	}
 	for i, id := range r.Tapes {
 		if slices.Contains(r.Tapes[:i], id) {
@@ -304,7 +374,7 @@ func (r Request) Check() error {
 	}
 	for i, kind := range r.Kinds {
 		if !known(kind) || slices.Contains(r.Kinds[:i], kind) {
-			return fault.Invalid("kinds", `must have "cartridge", "case" or both, each once.`)
+			return fault.Invalid("kinds", `must have "cartridge", "case" or "insert", each once.`)
 		}
 	}
 	for kind := range r.StartAt {
@@ -315,17 +385,25 @@ func (r Request) Check() error {
 	return nil
 }
 
+// chosen is a tape that gets labels. Without the number of one, the label is printed in
+// advance.
+type chosen struct {
+	label label.Label
+	tape  library.Tape
+	kind  string // of its collection
+}
+
 // choose returns the labels that a request asks for, without their URL. For
 // Unprinted these are all, because it depends on the kind which ones were printed.
-func choose(ctx context.Context, q *gen.Queries, tapes *library.Tx, r Request) (labels []label.Label, err error) {
+func choose(ctx context.Context, q *gen.Queries, tapes *library.Tx, r Request) (all []chosen, err error) {
 	if r.Select == NextBlank {
 		numbers, err := tapes.NextNumbers(r.Count)
 		for _, n := range numbers {
-			labels = append(labels, label.Label{Number: n})
+			all = append(all, chosen{label: label.Label{Number: n}})
 		}
-		return labels, err
+		return all, err
 	}
-	var chosen []library.Tape
+	var some []library.Tape
 	if r.Select == Chosen {
 		for _, id := range r.Tapes {
 			t, err := tapes.Tape(id)
@@ -335,12 +413,12 @@ func choose(ctx context.Context, q *gen.Queries, tapes *library.Tx, r Request) (
 			if t.Condition == library.Destroyed {
 				return nil, fault.New(fault.Conflict, "%s is destroyed, so it needs no label.", id)
 			}
-			chosen = append(chosen, t)
+			some = append(some, t)
 		}
 	} else {
 		for _, t := range tapes.Tapes() {
 			if t.Condition == library.OK {
-				chosen = append(chosen, t)
+				some = append(some, t)
 			}
 		}
 	}
@@ -353,16 +431,16 @@ func choose(ctx context.Context, q *gen.Queries, tapes *library.Tx, r Request) (
 	if err != nil {
 		return nil, err
 	}
-	for _, t := range chosen {
-		l := LabelOf(t, tapes.Original(t), files[t.Row])
+	for _, t := range some {
+		one := chosen{label: LabelOf(t, tapes.Original(t), files[t.Row]), tape: t}
 		for _, c := range collections {
 			if c.Slug == t.Collection {
-				l.Collection, l.Colour = c.LabelName, label.Colour(c.Colour)
+				one.label.Collection, one.label.Colour, one.kind = c.LabelName, label.Colour(c.Colour), c.Kind
 			}
 		}
-		labels = append(labels, l)
+		all = append(all, one)
 	}
-	return labels, nil
+	return all, nil
 }
 
 // LabelOf returns what the label of a tape says, except for its collection and its
@@ -381,24 +459,7 @@ func contents(t library.Tape, files int64) string {
 	if !t.Full || t.WrittenAt == nil || files == 0 {
 		return ""
 	}
-	first, last := t.FormattedAt.Local().Year(), t.WrittenAt.Local().Year()
-	years := strconv.Itoa(last)
-	if first != last {
-		years = fmt.Sprintf("%d–%d", first, last)
-	}
-	if files == 1 {
-		return "1 file · " + years
-	}
-	return thousands(files) + " files · " + years
-}
-
-// thousands writes 1832 as "1,832".
-func thousands(n int64) string {
-	text := strconv.FormatInt(n, 10)
-	for i := len(text) - 3; i > 0; i -= 3 {
-		text = text[:i] + "," + text[i:]
-	}
-	return text
+	return count(files, "file", "files") + " · " + years(t.FormattedAt, *t.WrittenAt)
 }
 
 // address returns the address of tapeshelf for QR codes, or "" if it is not known. here is
@@ -431,7 +492,7 @@ func layout(ctx context.Context, q *gen.Queries, kind label.Kind) (label.Layout,
 			return label.Layout{
 				Kind: kind, Width: r.Width, Height: r.Height, Columns: int(r.Columns), Rows: int(r.Rows),
 				Top: r.Top, Left: r.Left, GapX: r.GapX, GapY: r.GapY, ShiftX: r.ShiftX, ShiftY: r.ShiftY,
-				Barcode: r.Barcode != 0, NextFree: int(r.NextFree), Version: r.Version,
+				Barcode: r.Barcode != 0, NextFree: int(r.NextFree), Spine: r.Spine, SpineUp: r.SpineUp != 0, Version: r.Version,
 			}, nil
 		}
 	}
@@ -444,10 +505,13 @@ func save(ctx context.Context, q *gen.Queries, l label.Layout) error {
 	row := gen.SetLabelLayoutParams{
 		Kind: string(l.Kind), Width: l.Width, Height: l.Height, Columns: int64(l.Columns), Rows: int64(l.Rows),
 		Top: l.Top, Left: l.Left, GapX: l.GapX, GapY: l.GapY, ShiftX: l.ShiftX, ShiftY: l.ShiftY,
-		NextFree: int64(l.NextFree), Version: l.Version,
+		NextFree: int64(l.NextFree), Spine: l.Spine, Version: l.Version,
 	}
 	if l.Barcode {
 		row.Barcode = 1
+	}
+	if l.SpineUp {
+		row.SpineUp = 1
 	}
 	return q.SetLabelLayout(ctx, row)
 }

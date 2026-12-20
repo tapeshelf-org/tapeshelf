@@ -101,4 +101,25 @@ func TestHaveLabels(t *testing.T) {
 	s.formatted(job, s.begin(job, "c").Barcode)
 	want("the first one is written", 1, true)
 	want("there is no label for T003", 2, false)
+
+	// An insert lists what is on the tape, so it does not hold when more was written.
+	needs := func(when string, kind label.Kind, want bool) {
+		t.Helper()
+		s.do(func(tx *library.Tx) error {
+			one, err := tx.Tape("T001")
+			if err == nil && tx.NeedsLabel(one, kind) != want {
+				t.Errorf("%s: T001 needs a label of the kind %s: %t", when, kind, !want)
+			}
+			return err
+		})
+	}
+	needs("without an insert", label.Insert, true)
+	printed(label.Insert, "T001")
+	needs("with an insert", label.Insert, false)
+	s.do(func(tx *library.Tx) error { return tx.Fill("T001") })
+	needs("when the tape is full", label.Insert, true)
+	needs("when the tape is full", label.Case, false)
+	printed(label.Insert, "T001")
+	printed(label.Insert, "T001")
+	needs("with the second insert", label.Insert, false)
 }

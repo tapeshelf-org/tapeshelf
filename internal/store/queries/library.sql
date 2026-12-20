@@ -42,7 +42,8 @@ WHERE id = ?;
 SELECT * FROM printed_labels;
 
 -- name: AddPrintedLabel :exec
-INSERT INTO printed_labels (number, kind) VALUES (?, ?) ON CONFLICT DO NOTHING;
+INSERT INTO printed_labels (number, kind, complete) VALUES (?, ?, ?)
+ON CONFLICT (number, kind) DO UPDATE SET complete = max(complete, excluded.complete);
 
 -- name: GetBlankTapes :one
 SELECT count FROM blank_tapes;

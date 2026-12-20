@@ -1,7 +1,8 @@
 package label
 
 // Stock is a kind of sheet to choose without measuring it: labels that many shops
-// sell under several brands, or plain paper from which the labels are cut.
+// sell under several brands, or plain paper from which the labels are cut. For an insert,
+// it is a case that somebody has measured.
 type Stock struct {
 	ID    string
 	Plain bool
@@ -11,7 +12,10 @@ type Stock struct {
 
 // Stocks are the sheets to choose from. The first one is Default.
 func (k Kind) Stocks() []Stock {
-	if k == Case {
+	switch k {
+	case Insert:
+		return []Stock{{ID: "hpe-lto5", Plain: true, Layout: Default(Insert)}}
+	case Case:
 		return []Stock{
 			{ID: "2x4", Layout: Default(Case)},
 			{ID: "2x4-large", Layout: Layout{Kind: Case, Width: 105, Height: 74, Columns: 2, Rows: 4, Top: 0.5, NextFree: 1}},
@@ -30,8 +34,8 @@ func (s Stock) Is(l Layout) bool {
 	return s.use(l) == l
 }
 
-// Begin returns l for a new sheet of this kind. The shift belongs to the printer, so
-// it stays.
+// Begin returns l for a new sheet of this kind. The shift belongs to the printer and the
+// direction of the spine to the shelf, so they stay.
 func (s Stock) Begin(l Layout) Layout {
 	l = s.use(l)
 	l.NextFree = 1
@@ -40,6 +44,6 @@ func (s Stock) Begin(l Layout) Layout {
 
 func (s Stock) use(l Layout) Layout {
 	of := s.Layout
-	of.ShiftX, of.ShiftY, of.Barcode, of.NextFree, of.Version = l.ShiftX, l.ShiftY, l.Barcode, l.NextFree, l.Version
+	of.ShiftX, of.ShiftY, of.Barcode, of.NextFree, of.SpineUp, of.Version = l.ShiftX, l.ShiftY, l.Barcode, l.NextFree, l.SpineUp, l.Version
 	return of
 }

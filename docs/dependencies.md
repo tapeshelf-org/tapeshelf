@@ -29,7 +29,7 @@ Indirect modules have a row like the direct ones, because they are in the binary
 | golang.org/x/net | v0.62.0 | BSD-3-Clause | through paho.golang; also in the golden tests | 2026-12-19 |
 | golang.org/x/sys | v0.50.0 | BSD-3-Clause | system calls: tape drives, mounts, free space | 2026-12-19 |
 | golang.org/x/term | v0.47.0 | BSD-3-Clause | through shoutrrr | 2026-12-19 |
-| golang.org/x/text | v0.43.0 | BSD-3-Clause | `internal/label` joins letters and accents with `unicode/norm` | 2026-12-19 |
+| golang.org/x/text | v0.43.0 | BSD-3-Clause | `internal/label` joins letters and accents with `unicode/norm`, and its package `printing` sorts the list on an insert with `collate` | 2026-12-19 |
 | modernc.org/libc | v1.80.1 | BSD-3-Clause; contains musl (MIT) and others, listed in its `LICENSE-3RD-PARTY.md` | through `modernc.org/sqlite`, which needs exactly this version. Tests also use it to give SQLite its memory | 2026-12-19 |
 | modernc.org/mathutil | v1.7.1 | BSD-3-Clause | through `modernc.org/libc` | 2026-12-19 |
 | modernc.org/memory | v1.12.1 | BSD-3-Clause, also the parts from Go and mmap-go | through `modernc.org/libc`, and in tests for the memory of SQLite | 2026-12-19 |

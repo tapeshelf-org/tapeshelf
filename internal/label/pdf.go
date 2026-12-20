@@ -22,7 +22,12 @@ func PDF(sheets ...Sheet) ([]byte, error) {
 	doc.SetInfo(gopdf.PdfInfo{Title: "Labels", Creator: "tapeshelf"})
 	loaded := map[Font]bool{} // only the fonts that the sheets use
 	for _, sheet := range sheets {
-		doc.AddPage()
+		// The same size as above, unless the sheet lies on its side.
+		option := gopdf.PageOption{}
+		if paper := sheet.Layout.paper(); paper.W > paper.H {
+			option.PageSize = &gopdf.Rect{W: paper.W / point, H: paper.H / point}
+		}
+		doc.AddPageWithOption(option)
 		for _, s := range sheet.Shapes {
 			// The colour stays in effect until the next one on the page, so every
 			// shape sets its own. After SetGrayFill, the library does not write
@@ -51,9 +56,15 @@ func PDF(sheets ...Sheet) ([]byte, error) {
 				if err := doc.SetFont(name, "", s.Size/point); err != nil {
 					return nil, fmt.Errorf("set the font in the PDF: %w", err)
 				}
+				if s.Turn != 0 {
+					doc.Rotate(-float64(s.Turn), s.X/point, s.Y/point) // it counts counterclockwise
+				}
 				doc.SetXY(s.X/point, s.Y/point)
 				if err := doc.Text(s.Text); err != nil {
 					return nil, fmt.Errorf("write text to the PDF: %w", err)
+				}
+				if s.Turn != 0 {
+					doc.RotateReset()
 				}
 			}
 		}

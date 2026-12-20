@@ -173,6 +173,40 @@ func (q *Queries) ListHashes(ctx context.Context, contents []int64) ([]ListHashe
 	return items, nil
 }
 
+const listMonthsOnTape = `-- name: ListMonthsOnTape :many
+SELECT month, CAST(sum(files) AS INTEGER) AS files, CAST(sum(bytes) AS INTEGER) AS bytes
+FROM photo_months WHERE tape_id = ? GROUP BY month ORDER BY month
+`
+
+type ListMonthsOnTapeRow struct {
+	Month int64
+	Files int64
+	Bytes int64
+}
+
+func (q *Queries) ListMonthsOnTape(ctx context.Context, tapeID int64) ([]ListMonthsOnTapeRow, error) {
+	rows, err := q.db.QueryContext(ctx, listMonthsOnTape, tapeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMonthsOnTapeRow
+	for rows.Next() {
+		var i ListMonthsOnTapeRow
+		if err := rows.Scan(&i.Month, &i.Files, &i.Bytes); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMonthsOnTapes = `-- name: ListMonthsOnTapes :many
 SELECT tape_id, CAST(min(month) AS INTEGER) AS oldest, CAST(max(month) AS INTEGER) AS newest
 FROM photo_months WHERE tape_id <> 0 GROUP BY tape_id

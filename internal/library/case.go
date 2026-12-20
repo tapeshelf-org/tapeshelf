@@ -46,7 +46,7 @@ const (
 // error, because the person with the case needs an answer too.
 func (t *Tx) Case(of string) (Case, error) {
 	result := Case{Number: of, Kind: CaseUnknown}
-	if t.Printed(of, label.Case) || t.Printed(of, label.Cartridge) {
+	if t.Printed(of, label.Case) || t.Printed(of, label.Insert) || t.Printed(of, label.Cartridge) {
 		result.Kind = CasePrinted
 	}
 	var row *gen.Tape

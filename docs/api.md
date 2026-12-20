@@ -89,7 +89,7 @@ The other fields of `POST /jobs` are the parameters of the kind, which checks th
 | `queue.changed` | the IDs of all unfinished jobs, in the order of `GET /jobs` |
 | `drive.updated` | `Drive` (tape in or out, TapeAlert, new drive found) |
 | `tape.updated` | `Tape` |
-| `label_layout.updated` | `LabelLayout` (changed, or a print has used labels of the sheet) |
+| `label_layout.updated` | `LabelLayout` (changed, or a print has used labels of the sheet; also of the form that was just chosen for the cases) |
 | `places.changed` | `[]Place`, all places as in `GET /places` (one was added, changed or deleted; not when only its number of tapes is another one) |
 | `blank_tapes.changed` | `{count}`, as in `GET /inventory/blank-tapes` (somebody has counted them, or one was formatted) |
 | `collection.updated` | `Collection`, as in `GET /collections` (also once at the end of a scan that has found changes in it) |
@@ -443,6 +443,7 @@ type Token struct { ID, Name string; Scopes []string; CreatedAt time.Time; LastU
 type LabelLayout struct {
     Kind string; WidthMM, HeightMM float64; Columns, Rows int
     TopMM, LeftMM, GapXMM, GapYMM, ShiftXMM, ShiftYMM float64; Barcode bool; NextFree int
+    SpineMM float64; SpineUp bool // only for an insert: the width of its spine, and the direction of the text on it
     Version int // a print changes it too, because it moves NextFree
 }
 type LabelSheet struct { Layout LabelLayout; Cells []LabelCell } // {index, state: used|now|free, tape, lines, url}
@@ -839,16 +840,17 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 
 | Method and path | Purpose | Body → response | Scope | Screen · button |
 | --- | --- | --- | --- | --- |
-| GET, PUT `/labels/layouts/{kind}` | sheet geometry; `cartridge` or `case` | `LabelLayout` | R / M | LabelsCol · size, margins, gaps, shift |
+| GET, PUT `/labels/layouts/{kind}` | sheet geometry; `cartridge`, `case` or `insert` | `LabelLayout` | R / M | LabelsCol · size, margins, gaps, shift; width, height and spine of an insert |
+| GET, PUT `/labels/case-form` | whether the cases get stickers (`case`) or paper inserts (`insert`) | `{form}` | R / M | LabelsCol · Sticker, Paper insert |
 | POST `/labels/sheet` | what would be printed where | `LabelRequest` → `[]LabelSheet` | R | live preview |
 | POST `/labels/pdf` | the PDF; marks tapes printed and advances "start at" | `LabelRequest` → `application/pdf` | M | PDF for 4 pairs, Print label(s) |
 | POST `/labels/test-print` | alignment sheet, records nothing | `{kind?}` → PDF, without `kind` one page for each | R | Test print |
 
-`LabelRequest` = `{select: "unprinted" | "all" | "tapes" | "next_blank", tapes?, count?, kinds: ["cartridge","case"], start_at?}`, such as `{"select": "unprinted", "kinds": ["cartridge", "case"], "start_at": {"cartridge": 5}}`. `docs/product.md`, "Labels", says which tapes these are and when a label counts as printed.
+`LabelRequest` = `{select: "unprinted" | "all" | "tapes" | "next_blank", tapes?, count?, kinds: ["cartridge","case","insert"], start_at?}`, such as `{"select": "unprinted", "kinds": ["cartridge", "case"], "start_at": {"cartridge": 5}}`. `docs/product.md`, "Labels", says which tapes these are and when a label counts as printed.
 
-- **The same request to `/labels/sheet` and `/labels/pdf`** gives the same labels in the same places, as long as nothing changes in between. The PDF has the sheets with a cell in the state `now`, those for cartridges first.
+- **The same request to `/labels/sheet` and `/labels/pdf`** gives the same labels in the same places, as long as nothing changes in between. The PDF has the sheets with a cell in the state `now`, those for cartridges first, then those for cases and inserts. An insert has a sheet of its own.
 - **`start_at`** is the first free label on the sheet of a kind, for this request. Without it, it is `next_free` of the layout. The PDF stores the label behind its last one as `next_free`.
-- **A lost answer of `/labels/pdf`:** repeat the request with the same `Idempotency-Key` within 24 hours. The PDF is small enough to be kept, and nothing is printed twice. Without a key, or if the server stopped in between, name the tapes (`"select": "tapes"`, or the same `next_blank` again) and where the print began (`start_at`). That gives the same PDF again and leaves everything as it was after the first one.
+- **A lost answer of `/labels/pdf`:** repeat the request with the same `Idempotency-Key` within 24 hours. The PDF is small enough to be kept, except for stickers together with inserts for more than about 150 tapes, and nothing is printed twice. Without a key, or if the server stopped in between, name the tapes (`"select": "tapes"`, or the same `next_blank` again) and where the print began (`start_at`). That gives the same PDF again and leaves everything as it was after the first one.
 - **PUT** needs all fields of the layout, and `version`. The version changes with every print, so nobody sets `next_free` back without having seen the print. Until the first change, the layout is that of the most common sheets, with the version 1.
 - **Refused** with `conflict`: nothing to print, a destroyed tape, and cartridge labels with a barcode for `next_blank`. At most 200 tapes in one request; more are `bad_request`.
 - **`url`** of a cell is the address in the QR code, or empty if there is none.

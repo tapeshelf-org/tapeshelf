@@ -4,7 +4,7 @@ import "testing"
 
 func TestStocks(t *testing.T) {
 	t.Parallel()
-	for _, kind := range []Kind{Cartridge, Case} {
+	for _, kind := range []Kind{Cartridge, Case, Insert} {
 		ids := map[string]bool{}
 		for i, stock := range kind.Stocks() {
 			l := stock.Layout
@@ -16,7 +16,7 @@ func TestStocks(t *testing.T) {
 			}
 			// Nobody sees a label in the middle of the paper that is not in the middle.
 			last := l.cell(l.PerSheet())
-			if right, below := SheetWidth-last.right(), SheetHeight-last.bottom(); abs(right-l.Left) > tolerance || abs(below-l.Top) > tolerance {
+			if right, below := l.paper().W-last.right(), l.paper().H-last.bottom(); abs(right-l.Left) > tolerance || abs(below-l.Top) > tolerance {
 				t.Errorf("%s %s has %.2f and %.2f mm on the left and on top, and %.2f and %.2f mm on the other side", kind, stock.ID, l.Left, l.Top, right, below)
 			}
 			if ids[stock.ID] {

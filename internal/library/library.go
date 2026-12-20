@@ -494,7 +494,7 @@ type Tx struct {
 	collections []collection
 	volumes     []gen.Volume
 	tapes       []*gen.Tape
-	printed     map[gen.PrintedLabel]bool
+	printed     map[printedLabel]bool // whether the tape was full then
 	places      []gen.Place
 	copyPlaces  map[int64][]string // see CopyPlaces
 	trips       []*trip
@@ -524,9 +524,9 @@ func in(ctx context.Context, q *gen.Queries, current config.Settings) (*Tx, erro
 		t.tapes = append(t.tapes, &rows[i])
 	}
 	labels, err := q.ListPrintedLabels(ctx)
-	t.printed = map[gen.PrintedLabel]bool{}
+	t.printed = map[printedLabel]bool{}
 	for _, l := range labels {
-		t.printed[l] = true
+		t.printed[printedLabel{l.Number, label.Kind(l.Kind)}] = l.Complete == 1
 	}
 	if err != nil {
 		return nil, err

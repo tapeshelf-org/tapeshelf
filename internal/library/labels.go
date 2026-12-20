@@ -8,23 +8,43 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 )
 
+// printedLabel is a label that was printed.
+type printedLabel struct {
+	number string
+	kind   label.Kind
+}
+
 // Printed says whether a label with this number was printed. There need not be a
 // tape with the number yet.
 func (t *Tx) Printed(number string, kind label.Kind) bool {
-	return t.printed[gen.PrintedLabel{Number: number, Kind: string(kind)}]
+	_, printed := t.printed[printedLabel{number, kind}]
+	return printed
+}
+
+// NeedsLabel says whether a tape has no label of this kind that still holds. An insert
+// lists what is on the tape, so one from before the tape was full is out of date.
+func (t *Tx) NeedsLabel(of Tape, kind label.Kind) bool {
+	complete, printed := t.printed[printedLabel{of.ID, kind}]
+	return !printed || kind == label.Insert && of.Full && !complete
 }
 
 // SetPrinted records that a label with this number was printed.
 func (t *Tx) SetPrinted(number string, kind label.Kind) error {
-	if t.Printed(number, kind) {
+	row, err := t.tape(number)
+	complete := err == nil && row.FullAt != nil
+	l := printedLabel{number, kind}
+	if before, printed := t.printed[l]; printed && (before || !complete) {
 		return nil
 	}
-	l := gen.PrintedLabel{Number: number, Kind: string(kind)}
-	if err := t.q.AddPrintedLabel(t.ctx, gen.AddPrintedLabelParams(l)); err != nil {
+	added := gen.AddPrintedLabelParams{Number: number, Kind: string(kind)}
+	if complete {
+		added.Complete = 1
+	}
+	if err := t.q.AddPrintedLabel(t.ctx, added); err != nil {
 		return err
 	}
-	t.printed[l] = true
-	if row, err := t.tape(number); err == nil && kind == label.Cartridge {
+	t.printed[l] = complete
+	if err == nil && kind == label.Cartridge {
 		t.changed(row)
 	}
 	return nil

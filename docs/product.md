@@ -1081,6 +1081,29 @@ The panel of an entry, the selection of several and the hits in Find and restore
 - **The QR code** has the address of the tape in tapeshelf, such as `https://tapes.example.org/tapes/T007`. It begins with `TAPESHELF_BASE_URL`. Without this setting, it is the address under which tapeshelf is open when the labels are printed, but only if nobody can forge it and a phone can use it: a private IP address, a name without a dot, one with a private ending or from `TAPESHELF_HOSTS`, not `localhost`, and not through a reverse proxy. Otherwise the labels have no QR code, because a wrong one would stay on the case for years. A change of the address makes the codes on old labels useless, so choose one that stays.
 - The test print has the outline of every label, marks with millimetres and a line of 100 mm to check the scale.
 
+**Paper inserts for the cases**
+
+An insert is one sheet of paper that goes around the case, with a front, a spine and a back.
+
+- **Sticker or insert:** a case gets one of the two. The page Print labels has the choice, and the instance remembers it. Each form has its own sizes, and changing the form keeps those of the other one. Stickers are the default, so nothing changes for somebody who already has a sheet of them.
+- **Sizes:** the default is 225 × 108 mm with a spine of 22 mm, so the front and the back have 101.5 mm each. This is the case of an LTO-5 cartridge from HPE, measured by hand, because we found no size that a maker publishes. Every case is a little different, so the width, the height and the spine can be set to a tenth of a millimetre. The front and the back are always equally wide, at least 70 mm. The spine has 18 to 60 mm, and the height is at least 80 mm. At most 278.4 × 191.4 mm fit on the paper with the marks, and less if the print is shifted. Any other size is refused with the reason.
+- **The sheet:** plain A4 on its side, with one insert in the middle, printed at 100 %. Marks at the corners, 1 mm outside the insert, say where to cut. Dashed marks above and below say where to fold. There are no lines on the insert itself. A line below it has the number and the sizes, and is cut off.
+- **The test print** of an insert has scales with millimetres along the edges and across the folds. Put it around the case, read off where the folds and the edges belong, and type that in.
+- **Nothing crosses a fold.** Text stays at least 3.5 mm away from each fold and each cut, and the bands of colour 2 mm. So 2 mm of error in the measures do no harm.
+- **The front** is a larger sticker: the collection on its colour, the number, the volume and the generation, the contents, and the QR code.
+- **The spine** has the number as large as possible, up to 15 mm high on the default insert, then the collection on its colour, the volume and the years. It is read from the top to the bottom; "Spine reads upwards" turns it. The front is always on the right of the spine.
+- **The back** lists what is on the tape, with sizes, in one, two or three columns:
+  - **Archive:** the items in the order of an index, with the title from the summary of the collection if it has one, and otherwise the name of the file or folder. Of an item on several tapes, the size is the part on this tape. If there are too many, the last line is "and 1,791 more".
+  - **Photos:** the months with the number of photos and videos, or the years if the months do not fit. A second copy has the numbers of its original.
+  - **Snapshots:** the date and the size of each one, and which one is a full copy.
+- **Reading the tape without tapeshelf:** the back ends with two lines that name the drives that can read the tape, the free program LTFS and `_tapeshelf/README.txt`.
+- **The smallest text** has a size of 2.75 mm, so its capital letters are 2 mm high. It is for long lists, the two lines at the end and narrow spines. A short list has 3.4 mm. A longer list never makes the text smaller; it says how many entries are missing. A name that does not fit is cut with "…".
+- **A copy** says "copy 2 of T001" on all three sides.
+- **A tape that is not full** gets an insert too. Its front and its spine have no sums and no years, which would soon be wrong. The back says of which day the list is: "On 18 Dec 2026: 34 items · 1.15 TB. More can follow."
+- **"Not printed yet" offers an insert again** when the tape has become full since its insert was printed. This happens once. A sticker is not offered again, because it lists nothing.
+- **An insert in advance** has only the number and the QR code. The tape counts as having its insert until it is full; then the one with the list is offered.
+- **Each form counts by itself.** After a change from stickers to inserts, every tape is offered once more. Going back offers no sticker that was printed before.
+
 ## Notifications
 
 - Channels: ntfy, email (SMTP), and any service via shoutrrr-style URLs.

@@ -1,14 +1,21 @@
 package fixture
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"path"
 	"slices"
+	"strings"
+	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label/printing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary"
 )
 
 // address is where the QR codes lead.
@@ -24,9 +31,29 @@ func (a *App) LabelLayout(_ context.Context, kind label.Kind) (label.Layout, err
 	l.Version = 1
 	if a.scenario != FreshInstall {
 		l.ShiftX, l.ShiftY, l.Version = 0.3, -0.5, 4
-		l.NextFree = map[label.Kind]int{label.Cartridge: 5, label.Case: 3}[kind]
+		l.NextFree = map[label.Kind]int{label.Cartridge: 5, label.Case: 3, label.Insert: 1}[kind]
 	}
 	return l, nil
+}
+
+// LabelCaseForm is the insert, except right after the setup, when nobody has chosen yet.
+func (a *App) LabelCaseForm(context.Context) (label.Kind, error) {
+	if a.scenario == FreshInstall {
+		return label.Case, nil
+	}
+	return label.Insert, nil
+}
+
+func (a *App) SetLabelCaseForm(context.Context, label.Kind) error { return Refused() }
+
+// UnprintedLabels looks at no kind, because both labels were printed together.
+func (a *App) UnprintedLabels(context.Context, []label.Kind) (numbers []string, err error) {
+	for _, t := range a.home.tapes {
+		if t.Condition == library.OK && !t.LabelPrinted {
+			numbers = append(numbers, t.ID)
+		}
+	}
+	return numbers, nil
 }
 
 // LabelSheets returns the sheets for a request, with the rules of the package printing.
@@ -51,7 +78,17 @@ func (a *App) LabelSheets(ctx context.Context, r printing.Request) ([]label.Shee
 		if err != nil {
 			return nil, err
 		}
-		sheets, err := layout.Sheets(labels)
+		some := slices.Clone(labels)
+		for i := range some {
+			if t, err := a.Tape(ctx, some[i].Number); err == nil && kind == label.Insert {
+				on, err := a.contentsOf(t)
+				if err != nil {
+					return nil, err
+				}
+				printing.Describe(&some[i], t, on)
+			}
+		}
+		sheets, err := layout.Sheets(some)
 		if err != nil {
 			return nil, err
 		}
@@ -100,11 +137,77 @@ func (h *household) label(t library.Tape) label.Label {
 	return l
 }
 
+// contentsOf returns what an insert lists, from the same data as the pages with files,
+// photos and snapshots. A copy has what its original has.
+func (a *App) contentsOf(t library.Tape) (c printing.Contents, err error) {
+	from := a.home.original(t)
+	of := a.home.collection(t.Collection)
+	switch of.Kind {
+	case collection.Snapshot:
+		for _, s := range slices.Backward(of.snapshots) {
+			if s.Tape == from {
+				c.Snapshots = append(c.Snapshots, catalog.Snapshot{ID: s.ID, TakenAt: s.TakenAt, Full: s.Full, Bytes: s.SizeBytes, Files: s.Files})
+			}
+		}
+	case collection.Photos:
+		runs, err := a.photoRuns(t.Collection)
+		if err != nil {
+			return c, err
+		}
+		for _, r := range slices.Backward(runs) {
+			if r.Tape == from {
+				month, err := time.ParseInLocation("2006-01", r.Month, time.Local)
+				if err != nil {
+					return c, err
+				}
+				c.Months = append(c.Months, catalog.TapeMonth{Month: month, Files: r.Files, Bytes: r.Bytes})
+			}
+		}
+	default:
+		root, err := a.folderAt(t.Collection, "")
+		if err != nil {
+			return c, err
+		}
+		titles := map[string]summary.Entry{}
+		for _, e := range a.home.entriesOnTape(t) {
+			titles[e.Path] = e.Entry
+		}
+		c.Items = itemsOn(root, from, titles)
+	}
+	return c, nil
+}
+
+func itemsOn(f found, tape string, titles map[string]summary.Entry) (all []catalog.TapeItem) {
+	for _, one := range f.list() {
+		if one.item == 0 {
+			all = append(all, itemsOn(one, tape, titles)...)
+			continue
+		}
+		has := facts{}
+		if one.leaf != nil {
+			has = one.leaf.facts
+		} else {
+			has = one.node.facts
+		}
+		for _, s := range has.on {
+			if s.tape == tape {
+				title := titles[strings.TrimPrefix(one.path, storageDir+"/")]
+				all = append(all, catalog.TapeItem{Name: cmp.Or(title.Title, path.Base(one.path)), Edition: title.Edition, Bytes: s.bytes})
+			}
+		}
+	}
+	return all
+}
+
 // LabelTestPrint returns the real document, which records nothing.
 func (a *App) LabelTestPrint(ctx context.Context, kind label.Kind) ([]byte, error) {
+	form, err := a.LabelCaseForm(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var sheets []label.Sheet
 	for _, k := range printing.Kinds {
-		if kind != "" && kind != k {
+		if kind != k && (kind != "" || k != label.Cartridge && k != form) {
 			continue
 		}
 		l, err := a.LabelLayout(ctx, k)

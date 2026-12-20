@@ -45,7 +45,7 @@ Starting or skipping the first tape both end setup on Overview; if skipped, the 
 | 19 | `Snapshots.html` | Projects & docs | snapshot chain on one tape, restore as of a date; the numbers lead to `RestoreAsOf.html` |
 | 20 | `CopyTape.html` | Copy a tape | tape-to-tape copy steps |
 | 21 | `Transfers.html` | Places & trips | next trip, packed / arrived, places, history |
-| 22 | `LabelsCol.html` | Print labels | A4 sheet layout, label sizes, what to buy, printer offset |
+| 22 | `LabelsCol.html` | Print labels | A4 sheet layout, label sizes, a sticker or a paper insert for the case, what to buy, printer offset |
 
 ## When something goes wrong
 

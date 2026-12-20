@@ -1919,15 +1919,18 @@ paths:
         Send all fields. To begin at another label of the sheet, change `next_free`.
         Each print changes it too, and with it `version`. So a change that is based on
         the layout from before the print is refused with `conflict`.
+
+        For `insert`, send `version`, `width_mm`, `height_mm`, `spine_mm`, `spine_up`,
+        `shift_x_mm` and `shift_y_mm`. There is one insert in the middle of each sheet,
+        so all other fields follow from these and have no effect. Other kinds have no
+        spine; they need all fields except `spine_mm` and `spine_up`.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required:
-                [version, width_mm, height_mm, columns, rows, top_mm, left_mm, gap_x_mm, gap_y_mm, shift_x_mm, shift_y_mm,
-                 barcode, next_free]
+              required: [version, width_mm, height_mm, shift_x_mm, shift_y_mm]
               properties:
                 kind: { $ref: "#/components/schemas/LabelKind", description: "The same as in the address, if it is there." }
                 width_mm: { type: number }
@@ -1942,6 +1945,8 @@ paths:
                 shift_y_mm: { type: number, minimum: -10, maximum: 10 }
                 barcode: { type: boolean }
                 next_free: { type: integer, minimum: 1 }
+                spine_mm: { type: number, minimum: 0, maximum: 60 }
+                spine_up: { type: boolean }
                 version: { type: integer, format: int64, description: The version that the change is based on. }
       responses:
         "200":
@@ -1949,6 +1954,39 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/LabelLayout" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/labels/case-form:
+    get:
+      operationId: getLabelCaseForm
+      security: [{ token: [read] }]
+      summary: Which labels the user wants on the cases.
+      description: |
+        The page Print labels offers this kind, besides the labels for the cartridges. It
+        has no effect on the API, where each request names its kinds.
+      responses:
+        "200":
+          description: The form. Until somebody chooses one, it is the sticker.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LabelCaseForm" }
+        default: { $ref: "#/components/responses/Error" }
+    put:
+      operationId: setLabelCaseForm
+      security: [{ token: [manage] }]
+      summary: Chooses between stickers and inserts for the cases.
+      description: Both keep their layouts, and what was printed stays recorded.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LabelCaseForm" }
+      responses:
+        "200":
+          description: The form.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LabelCaseForm" }
         default: { $ref: "#/components/responses/Error" }
 
   /api/v1/labels/sheet:
@@ -1966,7 +2004,7 @@ paths:
             schema: { $ref: "#/components/schemas/LabelRequest" }
       responses:
         "200":
-          description: The sheets for cartridges, then those for cases, at least one of each kind that was asked for.
+          description: The sheets for cartridges, then those for cases and then inserts, at least one of each kind that was asked for.
           content:
             application/json:
               schema: { type: array, items: { $ref: "#/components/schemas/LabelSheet" } }
@@ -1979,7 +2017,7 @@ paths:
       summary: The PDF with the labels.
       description: |
         Print it at 100 %. Each page is an A4 sheet: first those for cartridges, then
-        those for cases.
+        those for cases. Each insert has an A4 sheet on its side.
 
         The labels count as printed afterwards, and `next_free` of the layouts is
         behind the last one. If there is nothing to print, the answer is `conflict`.
@@ -2010,7 +2048,8 @@ paths:
       summary: A PDF that shows whether the printer hits the labels.
       description: |
         Print it at 100 % on plain paper and hold it against a label sheet. It has the
-        outline of every label of the layout. Nothing is recorded.
+        outline of every label of the layout. That of an insert has scales, to be held to
+        the case. Nothing is recorded.
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
       requestBody:
@@ -2019,7 +2058,7 @@ paths:
             schema:
               type: object
               properties:
-                kind: { $ref: "#/components/schemas/LabelKind", description: "Without it, the PDF has a page for each kind." }
+                kind: { $ref: "#/components/schemas/LabelKind", description: "Without it, the PDF has a page for cartridges and one for the chosen form for the cases." }
       responses:
         "200":
           description: The document.
@@ -6030,15 +6069,23 @@ components:
 
     LabelKind:
       type: string
-      enum: [cartridge, case]
+      enum: [cartridge, case, insert]
+      description: |
+        `case` is a sticker on the case. `insert` is a sheet of paper that goes around the
+        case, with a front, a spine and a back that lists what is on the tape.
+    LabelCaseForm:
+      type: object
+      required: [form]
+      properties:
+        form: { type: string, enum: [case, insert], description: "`case` for stickers, `insert` for paper inserts." }
     LabelLayout:
       type: object
       required:
         [kind, width_mm, height_mm, columns, rows, top_mm, left_mm, gap_x_mm, gap_y_mm, shift_x_mm, shift_y_mm, barcode,
-         next_free, version]
+         next_free, spine_mm, spine_up, version]
       properties:
         kind: { $ref: "#/components/schemas/LabelKind" }
-        width_mm: { type: number, description: Of one label., examples: [70] }
+        width_mm: { type: number, description: "Of one label. For an insert, from the edge of the back to the edge of the front, with the spine.", examples: [70] }
         height_mm: { type: number, examples: [16.9] }
         columns: { type: integer }
         rows: { type: integer }
@@ -6050,6 +6097,8 @@ components:
         shift_y_mm: { type: number, description: Moves everything down. }
         barcode: { type: boolean, description: "A barcode for a tape library, only for cartridges." }
         next_free: { type: integer, minimum: 1, description: "The first label of the sheet that is not used yet, row by row. Each print moves it." }
+        spine_mm: { type: number, description: "The width of the spine of an insert, or 0 for another kind. The back and the front share the rest equally.", examples: [22] }
+        spine_up: { type: boolean, description: "Whether the text on the spine of an insert reads from the bottom to the top, and not from the top to the bottom." }
         version: { type: integer, format: int64, description: Send it back with a PUT. A print changes it too. }
     LabelSheet:
       type: object
@@ -6079,7 +6128,8 @@ components:
           description: |
             `unprinted` and `all` are tapes that count, so not those that are lost, damaged,
             destroyed, replaced or retired. `unprinted` looks at each kind of label by
-            itself. `tapes` are the ones in `tapes`. `next_blank` are the numbers that the
+            itself. It has an insert once more when its tape is full, if it was printed
+            before that. `tapes` are the ones in `tapes`. `next_blank` are the numbers that the
             next new tapes get; their labels have only the number.
         tapes:
           type: [array, "null"]
@@ -6087,13 +6137,14 @@ components:
           items: { type: string, examples: [T007] }
           description: The tapes in the order of the labels, only for `tapes`. Any tape except a destroyed one.
         count: { type: integer, minimum: 0, maximum: 200, description: "How many numbers, only for `next_blank`." }
-        kinds: { type: array, minItems: 1, maxItems: 2, items: { $ref: "#/components/schemas/LabelKind" }, description: Both for pairs. }
+        kinds: { type: array, minItems: 1, maxItems: 3, items: { $ref: "#/components/schemas/LabelKind" }, description: "`cartridge` and `case`, or `cartridge` and `insert`, for pairs." }
         start_at:
           type: [object, "null"]
           description: The first free label on the sheet of a kind. Without it, `next_free` of the layout.
           properties:
             cartridge: { type: integer, minimum: 1 }
             case: { type: integer, minimum: 1 }
+            insert: { type: integer, minimum: 1, maximum: 1 }
 
     Drive:
       type: object

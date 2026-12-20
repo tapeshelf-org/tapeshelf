@@ -21,6 +21,20 @@ func (a *App) SetLabelLayout(ctx context.Context, l label.Layout) (label.Layout,
 	return a.labels.SetLayout(ctx, l)
 }
 
+// LabelCaseForm returns which labels the user wants on the cases: label.Case, the sticker,
+// or label.Insert.
+func (a *App) LabelCaseForm(ctx context.Context) (label.Kind, error) { return a.labels.CaseForm(ctx) }
+
+// SetLabelCaseForm changes it. Nothing else changes: both forms keep their sizes.
+func (a *App) SetLabelCaseForm(ctx context.Context, kind label.Kind) error {
+	return a.labels.SetCaseForm(ctx, kind)
+}
+
+// UnprintedLabels returns the tapes that lack a label of any of these kinds.
+func (a *App) UnprintedLabels(ctx context.Context, kinds []label.Kind) ([]string, error) {
+	return a.labels.Unprinted(ctx, kinds)
+}
+
 // LabelSheets returns what PrintLabels would print for the same request, and where.
 func (a *App) LabelSheets(ctx context.Context, r printing.Request) ([]label.Sheet, error) {
 	return a.labels.Preview(ctx, r)
@@ -32,10 +46,14 @@ func (a *App) PrintLabels(ctx context.Context, r printing.Request) ([]byte, erro
 }
 
 // LabelTestPrint returns a PDF that shows whether the printer hits the labels of
-// a kind, or of both for an empty one.
+// a kind. For an empty one, it has the cartridges and the chosen form for the cases.
 func (a *App) LabelTestPrint(ctx context.Context, kind label.Kind) ([]byte, error) {
 	if kind == "" {
-		return a.labels.TestPrint(ctx, printing.Kinds)
+		form, err := a.labels.CaseForm(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return a.labels.TestPrint(ctx, []label.Kind{label.Cartridge, form})
 	}
 	return a.labels.TestPrint(ctx, []label.Kind{kind})
 }

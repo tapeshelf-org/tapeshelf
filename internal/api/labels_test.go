@@ -81,7 +81,7 @@ func (c *client) pdf(url, body string, headers ...string) *httptest.ResponseReco
 }
 
 const cartridgeLayout = `{"kind":"cartridge","width_mm":70,"height_mm":16.9,"columns":3,"rows":17,"top_mm":4.85,"left_mm":0,"gap_x_mm":0,"gap_y_mm":0,` +
-	`"shift_x_mm":0,"shift_y_mm":0,"barcode":false,"next_free":1,"version":1}`
+	`"shift_x_mm":0,"shift_y_mm":0,"barcode":false,"next_free":1,"spine_mm":0,"spine_up":false,"version":1}`
 
 func TestLabelLayouts(t *testing.T) {
 	t.Parallel()
@@ -89,7 +89,7 @@ func TestLabelLayouts(t *testing.T) {
 	url := layoutsURL + "/cartridge"
 	c.want(200, cartridgeLayout, "GET", url, "")
 	c.want(200, `{"kind":"case","width_mm":99.1,"height_mm":67.7,"columns":2,"rows":4,"top_mm":13.1,"left_mm":4.65,"gap_x_mm":2.5,"gap_y_mm":0,`+
-		`"shift_x_mm":0,"shift_y_mm":0,"barcode":false,"next_free":1,"version":1}`, "GET", layoutsURL+"/case", "")
+		`"shift_x_mm":0,"shift_y_mm":0,"barcode":false,"next_free":1,"spine_mm":0,"spine_up":false,"version":1}`, "GET", layoutsURL+"/case", "")
 
 	// "Start at label 5" and a printer that prints too far to the left.
 	changed := strings.NewReplacer(`"next_free":1`, `"next_free":5`, `"shift_x_mm":0`, `"shift_x_mm":0.3`).Replace(cartridgeLayout)
@@ -121,6 +121,60 @@ func TestLabelLayouts(t *testing.T) {
 	c.wantError(404, "not_found", "GET", layoutsURL+"/box", "")
 	c.wantError(404, "not_found", "PUT", layoutsURL+"/box", strings.Replace(stored, `"cartridge"`, `"box"`, 1))
 	c.want(200, stored, "GET", url, "")
+}
+
+func TestInsertsForCases(t *testing.T) {
+	t.Parallel()
+	c := newLabelClient(t, 2)
+	const url, formURL = layoutsURL + "/insert", "/api/v1/labels/case-form"
+	const insert = `{"kind":"insert","width_mm":225,"height_mm":108,"columns":1,"rows":1,"top_mm":51,"left_mm":36,"gap_x_mm":0,"gap_y_mm":0,` +
+		`"shift_x_mm":0,"shift_y_mm":0,"barcode":false,"next_free":1,"spine_mm":22,"spine_up":false,"version":1}`
+	c.want(200, insert, "GET", url, "")
+	const mine = `{"width_mm":230,"height_mm":110,"spine_mm":25,"spine_up":true,"shift_x_mm":0.5,"shift_y_mm":0,"version":1}`
+	changed := strings.NewReplacer(`:225`, `:230`, `:108`, `:110`, `:51`, `:50`, `:36`, `:33.5`, `:22`, `:25`, `"shift_x_mm":0`, `"shift_x_mm":0.5`,
+		`up":false`, `up":true`, `"version":1`, `"version":2`).Replace(insert)
+	c.want(200, changed, "PUT", url, mine)
+	c.want(200, changed, "GET", url, "")
+	for body, field := range map[string]string{
+		strings.Replace(mine, `"spine_mm":25,`, "", 1):               "spine_mm",
+		strings.Replace(mine, `"spine_up":true,`, "", 1):             "spine_up",
+		strings.Replace(mine, `"width_mm":230`, `"width_mm":300`, 1): "width_mm",
+	} {
+		if details := c.wantError(400, "bad_request", "PUT", url, body); details["field"] != field {
+			t.Errorf("PUT %s names the field %v, want %s", body, details["field"], field)
+		}
+	}
+
+	pages := func(body string) int {
+		t.Helper()
+		return bytes.Count(c.pdf(testPrintURL, body).Body.Bytes(), []byte("/Type /Page\n"))
+	}
+	landscape := func(body string) bool {
+		t.Helper()
+		return bytes.Contains(c.pdf(testPrintURL, body).Body.Bytes(), []byte("/MediaBox [ 0 0 841.89 595.28 ]"))
+	}
+	c.want(200, `{"form":"case"}`, "GET", formURL, "")
+	if pages(`{}`) != 2 || landscape(`{}`) {
+		t.Error("the test print is not for stickers")
+	}
+	c.want(200, `{"form":"insert"}`, "PUT", formURL, `{"form":"insert"}`)
+	c.want(200, `{"form":"insert"}`, "GET", formURL, "")
+	if pages(`{}`) != 2 || !landscape(`{}`) || landscape(`{"kind":"case"}`) {
+		t.Error("the test print is not for inserts")
+	}
+	for _, body := range []string{"", "{}", `{"form":"cartridge"}`} {
+		c.wantError(400, "bad_request", "PUT", formURL, body)
+	}
+
+	const pairs = `{"select":"unprinted","kinds":["cartridge","insert"]}`
+	if got := c.labels(pairs); got != "cartridge 1:T001 2:T002, insert 1:T001, insert 1:T002" {
+		t.Errorf("not printed yet: %s", got)
+	}
+	c.pdf(pdfURL, pairs)
+	c.wantError(409, "conflict", "POST", pdfURL, pairs)
+	c.caller = withScope(access.Read)
+	c.want(200, `{"form":"insert"}`, "GET", formURL, "")
+	c.wantError(403, "forbidden_scope", "PUT", formURL, `{"form":"case"}`)
 }
 
 func TestPrintLabels(t *testing.T) {

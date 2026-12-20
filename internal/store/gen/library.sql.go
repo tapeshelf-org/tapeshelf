@@ -11,16 +11,18 @@ import (
 )
 
 const addPrintedLabel = `-- name: AddPrintedLabel :exec
-INSERT INTO printed_labels (number, kind) VALUES (?, ?) ON CONFLICT DO NOTHING
+INSERT INTO printed_labels (number, kind, complete) VALUES (?, ?, ?)
+ON CONFLICT (number, kind) DO UPDATE SET complete = max(complete, excluded.complete)
 `
 
 type AddPrintedLabelParams struct {
-	Number string
-	Kind   string
+	Number   string
+	Kind     string
+	Complete int64
 }
 
 func (q *Queries) AddPrintedLabel(ctx context.Context, arg AddPrintedLabelParams) error {
-	_, err := q.db.ExecContext(ctx, addPrintedLabel, arg.Number, arg.Kind)
+	_, err := q.db.ExecContext(ctx, addPrintedLabel, arg.Number, arg.Kind, arg.Complete)
 	return err
 }
 
@@ -212,7 +214,7 @@ func (q *Queries) ListCopyHolds(ctx context.Context) ([]CopyHold, error) {
 }
 
 const listPrintedLabels = `-- name: ListPrintedLabels :many
-SELECT number, kind FROM printed_labels
+SELECT number, kind, complete FROM printed_labels
 `
 
 func (q *Queries) ListPrintedLabels(ctx context.Context) ([]PrintedLabel, error) {
@@ -224,7 +226,7 @@ func (q *Queries) ListPrintedLabels(ctx context.Context) ([]PrintedLabel, error)
 	var items []PrintedLabel
 	for rows.Next() {
 		var i PrintedLabel
-		if err := rows.Scan(&i.Number, &i.Kind); err != nil {
+		if err := rows.Scan(&i.Number, &i.Kind, &i.Complete); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

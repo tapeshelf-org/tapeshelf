@@ -56,6 +56,18 @@ func TestColourOnLabels(t *testing.T) {
 		return all
 	}
 	for name, l := range layouts {
+		if l.Kind == Insert {
+			// One on the front, and one along the spine, next to the number.
+			got := bands(l, second)
+			_, spine, front := l.panels(l.box(1))
+			if len(got) != 2 || !contains(front, got[0].Rect) || !contains(spine, got[1].Rect) || got[1].W < 5 || got[1].H < 0.35*l.Height || got[0].Colour != "blue" || got[1].Colour != "blue" {
+				t.Errorf("%s has the colours %v", name, got)
+			}
+			if got := bands(l, blank); got != nil {
+				t.Errorf("%s: a blank tape has the colours %v", name, got)
+			}
+			continue
+		}
 		for i := 1; i <= l.PerSheet(); i++ {
 			l.NextFree = i
 			if got := bands(l, blank); got != nil {
