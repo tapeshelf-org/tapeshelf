@@ -8,18 +8,22 @@ import (
 	"net/http/httptest"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/a-h/templ"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
@@ -80,6 +84,49 @@ func TestPage(t *testing.T) {
 	}
 	if rec := get(t, broken{fixture.Open(fixture.Everyday)}, "projects-docs/snapshots"); rec.Code != 500 || strings.Contains(rec.Body.String(), "I/O") {
 		t.Errorf("without the tapes: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// taking records which snapshots somebody wants now.
+type taking struct {
+	*fixture.App
+	of  []string
+	err error
+}
+
+func (a *taking) TakeSnapshot(_ context.Context, id string) (*job.Job, error) {
+	a.of = append(a.of, id)
+	return nil, a.err
+}
+
+func TestTake(t *testing.T) {
+	a := &taking{App: fixture.Open(fixture.Everyday)}
+	rd := render.New(slog.New(slog.DiscardHandler))
+	live := sse.New(rd, a, eventstream.New(events.New(), a.StillAllowed))
+	h := New(rd, live, a, func() time.Time { return golden.Now })
+	live.Add("overview-collections", access.Read, func(context.Context) (templ.Component, error) {
+		return templ.Raw(`<section id="overview-collections"></section>`), nil
+	})
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /collections/{id}/snapshot", h.Take)
+	for _, tt := range []struct {
+		target string
+		err    error
+		status int
+		want   string
+	}{
+		{"div#snapshots-changed", nil, 200, `<div id="snapshots-changed" hidden></div>`},
+		{"section#overview-collections", nil, 200, `<section id="overview-collections"></section>`},
+		{"section#overview-collections", fault.New(fault.Conflict, "Job 62 takes one."), 409, `<hx-partial hx-target="#overview-collections-error"`},
+	} {
+		a.of, a.err = nil, tt.err
+		r := httptest.NewRequest(http.MethodPost, "/collections/projects-docs/snapshot", nil)
+		r.Header.Set("HX-Target", tt.target)
+		rec := httptest.NewRecorder()
+		accesstest.As(accesstest.Owner, mux).ServeHTTP(rec, r)
+		if body := rec.Body.String(); rec.Code != tt.status || !strings.HasPrefix(body, tt.want) || tt.err != nil && !strings.Contains(body, "Job 62 takes one.") || !slices.Equal(a.of, []string{"projects-docs"}) {
+			t.Errorf("%s: %d %s, and %q was asked for", tt.target, rec.Code, body, a.of)
+		}
 	}
 }
 

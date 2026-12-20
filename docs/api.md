@@ -93,6 +93,7 @@ The other fields of `POST /jobs` are the parameters of the kind, which checks th
 | `places.changed` | `[]Place`, all places as in `GET /places` (one was added, changed or deleted; not when only its number of tapes is another one) |
 | `blank_tapes.changed` | `{count}`, as in `GET /inventory/blank-tapes` (somebody has counted them, or one was formatted) |
 | `collection.updated` | `Collection`, as in `GET /collections` |
+| `snapshot.taken` | `Snapshot`, the new one (it was read back, and its tape describes it) |
 | `summary.updated` | `Summary` of a collection (its exporter is being asked, or that has ended, well or not, or some of its pictures were made) |
 | `scan.progress`, `scan.done` | `ScanStatus` |
 | `previews.progress` | `CatalogStatus`, when the work on the previews begins and ends, and at most once a second in between; also while a job loads some from a tape, and when some were deleted |
@@ -154,7 +155,7 @@ type SnapshotSettings struct {
     EveryMonths int    // 1 | 3 | 6
     Mode        string // "incremental" | "full"
     PreCommand  string
-    NextAt      time.Time
+    NextAt      *time.Time // null while nothing is scheduled
 }
 type PhotoSettings struct {
     PreviewPx int    // 96 | 160 | 256 | 400
@@ -264,7 +265,7 @@ type Location struct {
     PartOffset, SizeBytes int64 // a file larger than a tape has several parts
     WrittenAt time.Time; VerifiedAt *time.Time
 }
-type Snapshot struct { // planned; the catalog has all of it
+type Snapshot struct {
     ID int; Collection string; Tape string; TakenAt time.Time
     Kind string // "full" | "changes"
     SizeBytes int64; Files int
@@ -571,11 +572,20 @@ What `docs/product.md`, "Collections", does not say:
 - **`name`** is refused with `bad_request` if another collection has it, when a collection is created and when its name changes. `details.field` is `name`, and `details.collection` the id of the other one. `docs/product.md` says which names are the same. A PATCH that sends the name the collection already has is never refused for it.
 - **`color`** is a name, not a hex value. Without it, a new collection gets a colour that no other one has, as long as there is one. Any other name is `bad_request`.
 - **PATCH** changes the fields of a settings block one by one. A block of another kind is refused with `bad_request`. The answer has the same `version` if nothing has changed. Folders do not change the version, and `folders` is not a field of this request.
-- **Kind.** `409 kind_immutable` as soon as the collection has a tape, also one that is empty, lost or destroyed. `409 conflict` while a job of the collection has not ended. The new kind gets its defaults, and the settings that it does not have are lost. For a snapshot, the choice of the items is lost too.
+- **Kind.** `409 kind_immutable` as soon as the collection has a tape, also one that is empty, lost or destroyed. `409 conflict` while a job of the collection has not ended, except one that is only scheduled. The new kind gets its defaults, and the settings that it does not have are lost. For a snapshot, the choice of the items is lost too.
 - **Stop** sets the state `stopped`. The jobs of the collection stay: one that writes comes to its end. `PATCH` with `"state": "active"` goes on.
-- **Delete** is refused with `409 conflict` when the collection has a tape, as for the kind, and while a job of the collection has not ended.
+- **Delete** is refused with `409 conflict` when the collection has a tape, as for the kind, and while a job of the collection has not ended, except one that is only scheduled. That one leaves the queue.
 - **Folders.** `path` is an existing folder inside the storage folder, and no part of it is a link; otherwise the answer is `bad_request`. Without `include_subfolders` it has them. Who gets the files of folders inside each other is in `docs/product.md`. `409 conflict` if the folder is in a collection already or is left out, and if a job is writing a collection that would lose files.
-- **`copy_places`** has the places of copy 2 and copy 3, in this order, whatever `copies` says. `""` is a copy without a place, and what is left out at the end has none. An unknown place is `bad_request`. `next_at` is not there yet and is `null`. `size_bytes` of a folder is `null` until a scan has gone through all of it.
+- **`copy_places`** has the places of copy 2 and copy 3, in this order, whatever `copies` says. `""` is a copy without a place, and what is left out at the end has none. An unknown place is `bad_request`. `size_bytes` of a folder is `null` until a scan has gone through all of it.
+
+- **`next_at`** of a snapshot collection is when the next snapshot begins by itself. `docs/product.md`, "The schedule of the snapshots", has the rule. It cannot be sent. It is `null` before the first snapshot, while a job takes one, and while the collection is stopped, kept for later or without files.
+- **`POST /collections/{id}/snapshot`** is `POST /jobs` with `kind: "snapshot"`. If the next snapshot is scheduled, the answer is that job, which begins now, before the rest of the queue. Otherwise it is a new job at the end of the queue. `409 conflict` with `details.job` if one has joined the queue or runs already.
+- **`GET /collections/{id}/snapshots`** has the complete ones, the newest first. Those with the same `tape` are a chain. It is `404 not_found` for another kind.
+
+```json
+[{"id":2,"collection":"projects-docs","tape":"T009","taken_at":"2026-09-30T00:00:00Z","kind":"changes","size_bytes":31000000000,"files":22240,"new":312,"changed":1204,"deleted":88,"left_out":0},
+ {"id":1,"collection":"projects-docs","tape":"T009","taken_at":"2026-06-30T00:00:00Z","kind":"full","size_bytes":322000000000,"files":22016,"new":22016,"changed":0,"deleted":0,"left_out":0}]
+```
 
 - **Preview.** Send `collection` with what changes, or `kind` and `folders` for a collection that does not exist. `folders` replaces all folders. The numbers count everything on the NAS, also what is on tape, except `waiting_bytes`, `later_bytes` and `tapes_needed`. `later_bytes` is what is kept for later; files that would be new in the collection follow `archive.new_items`. `marked_items` is a part of `items`. The numbers are exact if `estimated` is `false`, which needs a complete scan of every folder. `known` says for each folder what there is instead: `totals` from the first three levels of the storage folder, the `part` that a scan has found so far, or `nothing`. A number that cannot be told is `null`: with `totals`, that is always `marked_items`, `items` when they begin below the third level, and `packs` when the limit for small files is none of 0, 64 KiB, 1 MiB and 16 MiB. `tapes_needed` follows the rules of "Filling tapes" in `docs/product.md` for everything that waits, whether enough waits or not, and counts only new tapes. With `estimated` it goes by size. `too_large_items` are the items that fit on no tape.
 - **Exporter.** The block `exporter` is `{address, time_limit_minutes, max_bundle_bytes}`, for the kinds `archive` and `photos`. It is `null` without an exporter, and `"exporter": null` in a PATCH removes it. `docs/exporters.md` says what an exporter is, and `docs/product.md`, "Summaries", what tapeshelf does with it. After a change of the block, a write job in the queue gets or loses its step `summary`.
@@ -871,10 +881,11 @@ How a write works (`POST /jobs` with `kind: "write"`, `collection` and optionall
 - Files that were not right when they were read back are written to the same tape once more: after `verify` come `write` and `verify` again. If that does not help, the tape is closed and `suspect`, and the job is `stopped` with the problem `verify_failed`.
 - A file that is larger than a tape and whose hash the catalog does not know is read once in the step `plan`, with `progress` in bytes of the file. No tape is needed for that.
 
-How a snapshot works (`POST /jobs` with `kind: "snapshot"` and `collection`, and no other parameter):
+How a snapshot works (`POST /collections/{id}/snapshot`, or `POST /jobs` with `kind: "snapshot"` and `collection`, and no other parameter):
 
 - It is a write job, so everything above about tapes, waiting, interruptions and reading back is true for it as well. "Taking a snapshot" in `docs/product.md` has the rules. The differences are here.
 - The answer is `conflict` with the reason if the collection is stopped or of another kind, nothing is in its folders, no tape has room for a whole copy of them, or another job of the collection that writes is not done.
+- The job of the next snapshot is in the queue with the state `scheduled` and its `scheduled_at`, and follows the collection. It may have no tape in `tapes` as long as it needs a new one.
 - The first step is `prepare`. It runs the `pre_command` of the collection, if there is one, and then scans the storage folder. `plan` freezes what that scan has found, and decides between the open tape and a new one.
 - If the command fails or takes longer than an hour, the job is `stopped` with the problem `command_failed`, and nothing was written. The log of the job has the end of its output.
 - `detail` of `prepare` says when the job waits for another one that reads files, because a scan does. It waits with `source` as long as one of the folders is not mounted, or empty although it had files.

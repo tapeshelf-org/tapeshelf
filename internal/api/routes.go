@@ -42,6 +42,8 @@ func (a *API) table() []route {
 		{on: "GET /api/v1/collections/{id}/items", scope: access.Read, do: a.listCollectionItems},
 		{on: "POST /api/v1/collections/{id}/choice", scope: access.Manage, do: a.chooseItems, dryRun: a.planChoice},
 		{on: "POST /api/v1/collections/{id}/archive", scope: access.Queue, do: a.archiveCollection, dryRun: a.planArchive},
+		{on: "GET /api/v1/collections/{id}/snapshots", scope: access.Read, do: a.listSnapshots},
+		{on: "POST /api/v1/collections/{id}/snapshot", scope: access.Queue, do: a.takeSnapshot},
 		{on: "GET /api/v1/collections/{id}/summary", scope: access.Read, do: a.getSummary},
 		{on: "POST /api/v1/collections/{id}/summary/update", scope: access.Queue, do: a.updateSummary},
 		{on: "POST /api/v1/collections/{id}/summary/test", scope: access.Manage, do: a.testExporter},

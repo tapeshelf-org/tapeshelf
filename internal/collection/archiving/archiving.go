@@ -319,6 +319,13 @@ func (k *Kind) describe(planned *collection.Planned, v *plan.Volume, c checkpoin
 			committed, err := k.in(ctx, q, func(tx *library.Tx) error { return tx.Release(id) })
 			return d.Tapes, both(started, committed), err
 		}
+		if planned.Snapshot != nil {
+			// The number and the blank tape are for the jobs before it. It gets its own when its
+			// time has come.
+			if later, err := job.IsScheduled(ctx, q, id); later || err != nil {
+				return c.written(), started, err
+			}
+		}
 		number, committed, err := k.reserve(ctx, q, id, slug)
 		return append(c.written(), number.ID), both(started, committed), err
 	}
@@ -346,6 +353,9 @@ func (k *Kind) Follow(ctx context.Context, r job.Record) (job.Description, error
 		return job.Description{}, err
 	case v == nil && planned.Plan.Reason == plan.NoDrive:
 		return job.Description{}, whyNot(planned, p) // something is left, and nobody knows how much of it fits
+	case v == nil && p.snapshot:
+		// The folders will have something again, and then it is their time that counts.
+		return job.Description{}, whyNot(planned, p)
 	case v == nil:
 		return job.Description{}, job.ErrNothingLeft
 	}
@@ -449,6 +459,9 @@ func (k *Kind) Ended(ctx context.Context, q *gen.Queries, ended job.Record) (fun
 	}
 	if p.snapshot {
 		if err := catalog.In(ctx, q).ForgetSnapshotOf(ended.ID); err != nil {
+			return nil, err
+		}
+		if err := k.Collections.SnapshotEnded(ctx, q, p.Collection, ended.Scheduled); err != nil {
 			return nil, err
 		}
 		return k.in(ctx, q, func(tx *library.Tx) error { return tx.Release(ended.ID) })

@@ -1,0 +1,127 @@
+package api
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/archiving"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+)
+
+const docsURL = "/api/v1/collections/docs"
+
+// docs creates a collection of snapshots with two files and a tape.
+func (w *workshop) docs() {
+	w.t.Helper()
+	w.waiting(1, "docs", "snapshot", 30, 10)
+	w.addTape(7, library.Target{Collection: "docs", Copy: 1}, tape.VolumeInfo{UUID: "a"})
+}
+
+// snapshot takes one with nothing on the tape, as it is when nobody could read a file.
+func (w *workshop) snapshot(full bool) {
+	w.t.Helper()
+	w.must(w.store.WriteTx(w.t.Context(), func(q *gen.Queries) error {
+		tx := catalog.In(w.t.Context(), q)
+		id, err := tx.Freeze("docs", 7, time.Now())
+		if err != nil {
+			return err
+		}
+		_, err = tx.PutSnapshotOnTape(id, 1, 1000*id, full)
+		return errors.Join(err, tx.SnapshotDone(id))
+	}))
+	w.bus.Publish(events.SnapshotTaken{Collection: "docs"})
+}
+
+func TestSnapshotsInJSON(t *testing.T) {
+	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
+		w.docs()
+		w.want(200, `[]`, "GET", docsURL+"/snapshots", "")
+		next := func() *time.Time {
+			t.Helper()
+			c := get[Collection](w, docsURL)
+			return c.Snapshot.NextAt
+		}
+		if at := next(); at != nil {
+			t.Errorf("before the first one, the next one is at %v", at)
+		}
+		stream := w.listen(fmt.Sprint(w.bus.LastID()))
+		defer stream.close()
+
+		w.snapshot(true)
+		at := time.Now()
+		first := `{"id":1,"collection":"docs","tape":"T001","taken_at":"` + at.UTC().Format(time.RFC3339) + `","kind":"full","size_bytes":1000,"files":0,"new":0,"changed":0,"deleted":0,"left_out":2}`
+		if e := stream.until("snapshot.taken"); e.data != first {
+			t.Errorf("the event has %s, want %s", e.data, first)
+		}
+		w.pass(48 * time.Hour)
+		w.snapshot(false)
+		second := strings.NewReplacer(`"id":1`, `"id":2`, "full", "changes", ":1000", ":2000", at.UTC().Format(time.RFC3339), time.Now().UTC().Format(time.RFC3339)).Replace(first)
+		w.want(200, "["+second+","+first+"]", "GET", docsURL+"/snapshots", "")
+		at = time.Now()
+		if got, want := next(), time.Date(at.Year(), at.Month()+3, at.Day(), 2, 0, 0, 0, time.Local); got == nil || !got.Equal(want) {
+			t.Errorf("the next one is at %v, want %v", got, want)
+		}
+
+		w.emptyGames()
+		w.wantError(404, "not_found", "GET", gamesURL+"/snapshots", "")
+		w.wantError(404, "not_found", "GET", "/api/v1/collections/nothing/snapshots", "")
+	})
+}
+
+// emptyGames creates the collection games without files.
+func (w *workshop) emptyGames() {
+	w.t.Helper()
+	w.call("POST", "/api/v1/collections", `{"name":"Games","kind":"archive","folders":[]}`)
+}
+
+func TestTakeASnapshot(t *testing.T) {
+	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
+		w.docs()
+		// As the schedule does it.
+		spec, at := archiving.SnapshotSpec("docs"), time.Now().AddDate(0, 3, 0)
+		spec.Automatic, spec.ScheduledAt = true, &at
+		scheduled, err := w.app.QueueJob(t.Context(), spec)
+		w.must(err)
+		jobtest.Settle()
+		if j := w.job("GET", jobURL(scheduled.ID, ""), ""); j.State != "scheduled" || j.Title != "docs: snapshot → Vol. 1" || fmt.Sprint(j.Tapes) != "[T001]" || j.Progress.TotalBytes != 40e9 {
+			t.Errorf("the scheduled job is %+v", j)
+		}
+		if first, err := w.app.FirstTape(t.Context()); err != nil || first.Job != nil {
+			t.Errorf("the page First tape shows the next snapshot: %+v, %v", first.Job, err)
+		}
+		for _, url := range []string{docsURL + "/snapshot", jobsURL} {
+			body := ""
+			if url == jobsURL {
+				body = `{"kind":"snapshot","collection":"docs"}`
+			}
+			if j := w.job("POST", url, body); j.ID != scheduled.ID || j.State == job.Scheduled {
+				t.Errorf("POST %s = %+v, want the scheduled job", url, j)
+			}
+			if details := w.wantError(409, "conflict", "POST", url, body); details["job"] != float64(scheduled.ID) {
+				t.Errorf("a second one: %v", details)
+			}
+			w.call("POST", jobURL(scheduled.ID, "/cancel"), "")
+			w.pass(time.Minute)
+			spec.ScheduledAt = new(time.Now().AddDate(0, 3, 0))
+			scheduled, err = w.app.QueueJob(t.Context(), spec)
+			w.must(err)
+		}
+		w.must(w.app.RemoveJob(t.Context(), scheduled.ID))
+		if j := w.job("POST", docsURL+"/snapshot", ""); j.ID <= scheduled.ID || j.Automatic || j.AddedBy == "" {
+			t.Errorf("without a scheduled job: %+v", j)
+		}
+
+		w.emptyGames()
+		w.wantError(409, "conflict", "POST", gamesURL+"/snapshot", "")
+		w.wantError(404, "not_found", "POST", "/api/v1/collections/nothing/snapshot", "")
+	})
+}

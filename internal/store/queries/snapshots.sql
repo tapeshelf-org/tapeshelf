@@ -96,3 +96,14 @@ WHERE s.collection_id = ? AND s.job_id IS NULL ORDER BY s.id DESC;
 -- Those of the volume on a tape, the oldest first, with the one that its job is about to finish.
 -- name: ListSnapshotsOnTape :many
 SELECT s.* FROM tapes t JOIN snapshots s ON s.volume_id = t.volume_id WHERE t.id = ? ORDER BY s.id;
+
+-- The last complete snapshot of each collection up to a time, and the last turn without one.
+-- name: ListLastSnapshots :many
+SELECT collection_id, CAST(max(taken_at) AS INTEGER) AS taken_at FROM snapshots
+WHERE job_id IS NULL AND taken_at <= ? GROUP BY collection_id;
+
+-- name: ListSnapshotSkips :many
+SELECT * FROM snapshot_skips WHERE skipped_at <= ?;
+
+-- name: SetSnapshotSkip :exec
+INSERT OR REPLACE INTO snapshot_skips (collection_id, skipped_at) VALUES (?, ?);

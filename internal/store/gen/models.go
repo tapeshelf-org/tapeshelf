@@ -563,6 +563,11 @@ type SnapshotFile struct {
 	Mtime      int64
 }
 
+type SnapshotSkip struct {
+	CollectionID int64
+	SkippedAt    int64
+}
+
 type Summary struct {
 	CollectionID    int64
 	Run             int64

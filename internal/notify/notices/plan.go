@@ -186,6 +186,9 @@ func (p *plan) begin(r *stored, channels []notify.Channel, mayBegin bool) {
 	if r.BegunAt != nil || !mayBegin || p.quiet && r.Loud == 0 {
 		return
 	}
+	if at := r.notice.NotBefore; r.Loud == 0 && !at.IsZero() && !p.due(at.Unix(), 24*time.Hour) {
+		return
+	}
 	if grace := r.notice.Grace; grace > 0 && !p.due(r.FoundAt+int64(grace/time.Second), grace) {
 		return
 	}

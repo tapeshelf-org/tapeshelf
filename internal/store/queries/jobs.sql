@@ -29,6 +29,9 @@ UPDATE jobs SET state = ?, wait = ?, rank = ?, drive = ?, holds_drive = ?, inter
     cancelling = ?, cleanup = ?, problem = ?, started_at = ?, finished_at = ?
 WHERE id = ?;
 
+-- name: SetJobTime :exec
+UPDATE jobs SET scheduled_at = ? WHERE id = ?;
+
 -- name: SetJobCheckpoint :exec
 UPDATE jobs SET checkpoint = ? WHERE id = ?;
 

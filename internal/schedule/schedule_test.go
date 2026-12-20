@@ -67,6 +67,76 @@ func TestOnceADay(t *testing.T) {
 	}
 }
 
+func TestMonthly(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name  string
+		every int
+		last  string
+		want  string
+	}{
+		{"one month", 1, "2026-11-12 02:00", "2026-12-12 02:00"},
+		{"three months", 3, "2026-09-30 02:00", "2026-12-30 02:00"},
+		{"six months", 6, "2026-09-01 02:00", "2027-03-01 02:00"},
+		{"by hand in the evening", 3, "2026-12-18 23:59", "2027-03-18 02:00"},
+		{"by hand right after midnight", 1, "2026-12-18 00:05", "2027-01-18 02:00"},
+		{"to a shorter month", 3, "2026-03-31 02:00", "2026-06-30 02:00"},
+		{"to February", 1, "2026-01-31 02:00", "2026-02-28 02:00"},
+		{"to February in a leap year", 1, "2028-01-31 02:00", "2028-02-29 02:00"},
+		{"from the end of February", 1, "2026-02-28 02:00", "2026-03-28 02:00"},
+		{"from February 29", 6, "2028-02-29 02:00", "2028-08-29 02:00"},
+		{"six months to February", 6, "2026-08-31 02:00", "2027-02-28 02:00"},
+		{"over the end of a year", 3, "2026-11-30 02:00", "2027-02-28 02:00"},
+		// 02:00 does not exist on March 29, and comes twice on October 25.
+		{"to the short night", 3, "2025-12-29 02:00", "2026-03-29 03:00"},
+		{"from the short night", 3, "2026-03-29 03:00", "2026-06-29 02:00"},
+		{"to the long night", 1, "2026-09-25 02:00", "2026-10-25 02:00"},
+	} {
+		got := Monthly{tt.every, Daily{Hour: 2}}.After(warsaw(t, tt.last))
+		if want := warsaw(t, tt.want); !got.Equal(want) {
+			t.Errorf("%s: %v, want %v", tt.name, got, want)
+		}
+	}
+}
+
+func TestNextMonthly(t *testing.T) {
+	t.Parallel()
+	every := Monthly{3, Daily{Hour: 2}}
+	for _, tt := range []struct{ name, last, now, want string }{
+		{"not yet", "2026-09-30 02:00", "2026-12-18 12:00", "2026-12-30 02:00"},
+		{"one second before", "2026-09-30 02:00", "2026-12-30 01:59", "2026-12-30 02:00"},
+		{"exactly then", "2026-09-30 02:00", "2026-12-30 02:00", "2026-12-31 02:00"},
+		{"late since last night", "2026-09-30 02:00", "2026-12-30 09:00", "2026-12-31 02:00"},
+		{"late for years", "2022-09-30 02:00", "2026-12-18 00:30", "2026-12-18 02:00"},
+	} {
+		now := warsaw(t, tt.now)
+		// What the database returns can be in another time zone.
+		if got, want := every.Next(warsaw(t, tt.last).UTC(), now), warsaw(t, tt.want); !got.Equal(want) {
+			t.Errorf("%s: %v, want %v", tt.name, got, want)
+		}
+	}
+}
+
+// Wherever the server is, a year has four times and each one is on the right day.
+func TestMonthlyInEveryZone(t *testing.T) {
+	t.Parallel()
+	for _, zone := range []string{"Europe/Warsaw", "America/Santiago", "Australia/Lord_Howe", "Asia/Beirut", "Pacific/Apia"} {
+		location, err := time.LoadLocation(zone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for hour := range 4 {
+			for day := range 366 {
+				last := time.Date(2026, 1, 1+day, hour, 0, 0, 0, location)
+				got := Monthly{3, Daily{Hour: hour}}.After(last)
+				if got.Day() != last.Day() && got.AddDate(0, 0, 1).Day() != 1 || (int(got.Month())-int(last.Month())+12)%12 != 3 {
+					t.Errorf("%s: %v follows %v", zone, got, last)
+				}
+			}
+		}
+	}
+}
+
 func warsaw(t *testing.T, s string) time.Time {
 	t.Helper()
 	location, err := time.LoadLocation("Europe/Warsaw")

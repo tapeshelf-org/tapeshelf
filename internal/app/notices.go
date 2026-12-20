@@ -90,7 +90,7 @@ func (a *App) tellsAboutTapes(ctx context.Context) (bool, error) {
 // Nothing ejects a tape by itself yet. When something does, "T007 is out, it goes in the case
 // marked T007" belongs here, as a notice of its own or in the text of the next tape; see
 // tapeshelf-7yd.4.
-func (a *App) tapeNotices(ctx context.Context, _ notices.Moment) (all []notices.Notice, err error) {
+func (a *App) tapeNotices(ctx context.Context, m notices.Moment) (all []notices.Notice, err error) {
 	// The jobs that have not ended are few, so one page has them all.
 	page, err := a.jobs.List(ctx, []job.State{job.Waiting}, paging.Request{Limit: paging.MaxLimit})
 	if err != nil {
@@ -110,6 +110,11 @@ func (a *App) tapeNotices(ctx context.Context, _ notices.Moment) (all []notices.
 		n := notices.Notice{
 			Key:     fmt.Sprintf("job/%d/tape/%d/%s/not/%s", j.ID, j.TapeIndex, cmp.Or(w.Tape, "blank"), w.WrongTape),
 			Returns: true, Job: j.ID, SnoozedUntil: w.SnoozedUntil, Page: routes.JobInsertTape(j.ID),
+		}
+		// A snapshot begins at night because of its schedule, and nobody has to get up for it. A
+		// job that somebody has run before its time has that time still ahead.
+		if at := j.ScheduledAt; j.Automatic && at != nil && !at.After(m.Now) {
+			n.NotBefore = m.Morning.Due(*at, *at)
 		}
 		title, text := copy.NoticeInsertTape(cmp.Or(w.Tape, want.Number)), []string{}
 		if w.WrongTape != "" {

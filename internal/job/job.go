@@ -257,6 +257,8 @@ type Unfinished struct {
 	// ItemsFixed is true from the moment when it has begun with its items. See Run.SetItems.
 	ItemsFixed bool
 	Tapes      []string
+	// Scheduled is when it joins the queue, or nil for one that is not scheduled for later.
+	Scheduled *time.Time
 }
 
 // OfCollection returns the unfinished jobs of a collection in the transaction of
@@ -272,10 +274,20 @@ func OfCollection(ctx context.Context, q *gen.Queries, collection string) ([]Unf
 		if j.Collection == collection {
 			one := Unfinished{ID: j.ID, Kind: j.Kind, Started: j.StartedAt != nil, ItemsFixed: j.ItemsFixed == 1}
 			mustDecode(j.Tapes, &one.Tapes)
+			if State(j.State) == Scheduled {
+				one.Scheduled = timeOf(j.ScheduledAt)
+			}
 			jobs = append(jobs, one)
 		}
 	}
 	return jobs, nil
+}
+
+// IsScheduled says in the transaction of the caller whether a job is there that is scheduled
+// for later. It is for Description.Added: such a job can wait for months.
+func IsScheduled(ctx context.Context, q *gen.Queries, id int64) (bool, error) {
+	j, err := findJob(ctx, q, id)
+	return err == nil && State(j.State) == Scheduled, err
 }
 
 // Writer is an unfinished job that has an item on its list.

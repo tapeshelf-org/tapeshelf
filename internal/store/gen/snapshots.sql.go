@@ -136,6 +136,40 @@ func (q *Queries) LeaveOutOfSnapshot(ctx context.Context, arg LeaveOutOfSnapshot
 	return err
 }
 
+const listLastSnapshots = `-- name: ListLastSnapshots :many
+SELECT collection_id, CAST(max(taken_at) AS INTEGER) AS taken_at FROM snapshots
+WHERE job_id IS NULL AND taken_at <= ? GROUP BY collection_id
+`
+
+type ListLastSnapshotsRow struct {
+	CollectionID int64
+	TakenAt      int64
+}
+
+// The last complete snapshot of each collection up to a time, and the last turn without one.
+func (q *Queries) ListLastSnapshots(ctx context.Context, takenAt int64) ([]ListLastSnapshotsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listLastSnapshots, takenAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLastSnapshotsRow
+	for rows.Next() {
+		var i ListLastSnapshotsRow
+		if err := rows.Scan(&i.CollectionID, &i.TakenAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSnapshotChanges = `-- name: ListSnapshotChanges :many
 SELECT c.file_id, c.snapshot_id, c.state, n.sha256 FROM snapshot_changes c LEFT JOIN contents n ON n.id = c.content_id
 WHERE c.snapshot_id <= ?1 AND c.file_id IN (/*SLICE:files*/?) ORDER BY c.file_id, c.snapshot_id
@@ -311,6 +345,33 @@ func (q *Queries) ListSnapshotItems(ctx context.Context, arg ListSnapshotItemsPa
 	return items, nil
 }
 
+const listSnapshotSkips = `-- name: ListSnapshotSkips :many
+SELECT collection_id, skipped_at FROM snapshot_skips WHERE skipped_at <= ?
+`
+
+func (q *Queries) ListSnapshotSkips(ctx context.Context, skippedAt int64) ([]SnapshotSkip, error) {
+	rows, err := q.db.QueryContext(ctx, listSnapshotSkips, skippedAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SnapshotSkip
+	for rows.Next() {
+		var i SnapshotSkip
+		if err := rows.Scan(&i.CollectionID, &i.SkippedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSnapshots = `-- name: ListSnapshots :many
 SELECT s.id, s.collection_id, s.job_id, s.taken_at, s.volume_id, s."full", s.bytes, s.files, s.new, s.changed, s.deleted, s.left_out, CAST(v.number AS INTEGER) AS volume FROM snapshots s JOIN volumes v ON v.id = s.volume_id
 WHERE s.collection_id = ? AND s.job_id IS NULL ORDER BY s.id DESC
@@ -465,6 +526,20 @@ func (q *Queries) SetSnapshotContent(ctx context.Context, arg SetSnapshotContent
 		arg.Size,
 		arg.Mtime,
 	)
+	return err
+}
+
+const setSnapshotSkip = `-- name: SetSnapshotSkip :exec
+INSERT OR REPLACE INTO snapshot_skips (collection_id, skipped_at) VALUES (?, ?)
+`
+
+type SetSnapshotSkipParams struct {
+	CollectionID int64
+	SkippedAt    int64
+}
+
+func (q *Queries) SetSnapshotSkip(ctx context.Context, arg SetSnapshotSkipParams) error {
+	_, err := q.db.ExecContext(ctx, setSnapshotSkip, arg.CollectionID, arg.SkippedAt)
 	return err
 }
 

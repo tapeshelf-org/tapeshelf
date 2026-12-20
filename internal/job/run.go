@@ -20,6 +20,9 @@ type Record struct {
 	Wait *Wait
 	// State tells Cleanup and Ended how the job has ended.
 	State State
+	// Scheduled is for Ended: the time for which a job was scheduled that has left the queue
+	// before that. It is nil for all others.
+	Scheduled *time.Time
 
 	kind       string
 	params     string

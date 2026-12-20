@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/archiving"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/recovery"
@@ -47,6 +48,9 @@ func (a *App) queueJob(ctx context.Context, spec job.Spec) (*job.Job, error) {
 		spec.AddedBy = caller.Name
 	}
 	spec.First = spec.First || spec.Kind == cleaning.Name // the same as with its own endpoint
+	if spec.Kind == archiving.SnapshotName && !spec.Automatic && spec.ScheduledAt == nil {
+		return a.snapshotNow(ctx, spec)
+	}
 	return a.jobs.Queue(ctx, spec)
 }
 

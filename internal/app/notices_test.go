@@ -210,6 +210,45 @@ func TestTellingWhichTape(t *testing.T) {
 	})
 }
 
+// A job that has begun at night by itself asks for its tape in the morning. One that somebody
+// has run before its time asks at once.
+func TestTellingInTheMorning(t *testing.T) {
+	whenTold(t, early, func(r *told) {
+		current, err := r.settings.Get(r.ctx)
+		if err == nil { // no quiet hours
+			_, err = r.settings.Update(r.ctx, current.Version, settings.Changes{"notify.quiet_from": "23:00", "notify.quiet_to": "23:00"}, nil)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.watching()
+		scheduled := func(drive, tape string, in time.Duration) int64 {
+			params, _ := json.Marshal(waitJob{Title: tape, Drive: drive, Wait: &job.Wait{Reason: job.ReasonTape, Tape: tape}})
+			j, err := r.QueueJob(r.ctx, job.Spec{Kind: "wait", Params: params, Automatic: true, ScheduledAt: new(time.Now().Add(in))})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return j.ID
+		}
+		id := scheduled("HU1", "T001", 10*time.Minute)
+		early := scheduled("HU2", "T002", 24*time.Hour)
+		r.pass(15 * time.Minute)
+		if request, err := r.TapeRequest(r.ctx, id); err != nil || request.Notified != nil {
+			t.Errorf("at night, the page says %+v, %v", request.Notified, err)
+		}
+		r.want("at night")
+		if _, err := r.RunJobNow(r.ctx, early); err != nil {
+			t.Fatal(err)
+		}
+		r.pass(time.Minute)
+		r.want("somebody has run it", "Insert T002 | Job #2, “T002”, waits for it. / Put it into the drive HP Ultrium 8-SCSI, HU2.")
+		r.pass(70 * time.Minute)
+		r.want("before seven")
+		r.pass(5 * time.Minute)
+		r.want("at seven", "Insert T001 | Job #1, “T001”, waits for it. / Put it into the drive HP Ultrium 8-SCSI, HU1.")
+	})
+}
+
 func TestTellingProblems(t *testing.T) {
 	whenTold(t, early, func(r *told) {
 		r.add("wait", waitJob{Title: "fails early", Fails: true})

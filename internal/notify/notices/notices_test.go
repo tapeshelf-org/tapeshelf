@@ -433,6 +433,27 @@ func TestWhatIsNotTold(t *testing.T) {
 	})
 }
 
+// Before its time, only a reminder that somebody has asked for is sent.
+func TestNotBefore(t *testing.T) {
+	inHome(t, func(h *home) {
+		at := func(key string, in time.Duration) Notice {
+			n := one(key)
+			n.NotBefore = time.Now().Add(in)
+			return n
+		}
+		later, reminded, wrong := at("later", 5*time.Hour), at("reminded", 5*time.Hour), at("wrong clock", 48*time.Hour)
+		reminded.SnoozedUntil = new(time.Now().Add(time.Hour))
+		h.set(&h.others, later, reminded, wrong, at("past", -time.Hour))
+		h.want("at first", "2 tapes"+phone)
+		h.pass(time.Hour)
+		h.want("the reminder", "about reminded"+phone)
+		h.pass(3 * time.Hour)
+		h.want("too early")
+		h.pass(time.Hour)
+		h.want("its time", "about later"+phone)
+	})
+}
+
 func TestOnceADay(t *testing.T) {
 	inHome(t, func(h *home) {
 		h.stop()

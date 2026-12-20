@@ -44,3 +44,5 @@ func (a *App) Snapshots(_ context.Context, id string) (app.Snapshots, error) {
 	}
 	return all, nil
 }
+
+func (a *App) TakeSnapshot(context.Context, string) (*job.Job, error) { return nil, Refused() }

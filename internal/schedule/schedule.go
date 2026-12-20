@@ -53,6 +53,33 @@ func (d Daily) on(now time.Time, days int) time.Time {
 	return at.Add(max(0, wanted.Sub(got)))
 }
 
+// Monthly is a time of the day on the same day of the month, every few months.
+type Monthly struct {
+	Every int // months
+	At    Daily
+}
+
+// After returns when the run after the one at last is, in the time zone of last. If the month
+// has no such day, it is the last day of the month. So January 31 is followed by February 28,
+// and that by March 28: nobody remembers a day that was not there.
+func (m Monthly) After(last time.Time) time.Time {
+	month := time.Date(last.Year(), last.Month()+time.Month(m.Every), 1, 12, 0, 0, 0, last.Location())
+	days := month.AddDate(0, 1, -1).Day()
+	return m.At.on(month, min(last.Day(), days)-1)
+}
+
+// Next is After, but never in the past: the run that is late is at the next time of the day, and
+// there is one, however many were missed.
+func (m Monthly) Next(last, now time.Time) time.Time {
+	if at := m.After(last.In(now.Location())); at.After(now) {
+		return at
+	}
+	if today := m.At.on(now, 0); today.After(now) {
+		return today
+	}
+	return m.At.on(now, 1)
+}
+
 // lookAgain is how long a change of the clock can stay unnoticed.
 const lookAgain = 10 * time.Minute
 

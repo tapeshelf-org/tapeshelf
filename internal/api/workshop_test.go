@@ -356,7 +356,7 @@ func (s *stream) next() event {
 	if e.at.Sub(s.opened) > time.Hour { // heartbeats come for ever
 		s.client.t.Fatal("what the test waits for has not come within an hour")
 	}
-	if schema := map[string]string{"job.updated": "Job", "job.progress": "Job", "drive.updated": "Drive", "tape.updated": "Tape", "collection.updated": "Collection", "summary.updated": "Summary", "trip.updated": "Trip", "problem.opened": "Problem", "problem.resolved": "Problem"}[e.name]; schema != "" {
+	if schema := map[string]string{"job.updated": "Job", "job.progress": "Job", "drive.updated": "Drive", "tape.updated": "Tape", "collection.updated": "Collection", "summary.updated": "Summary", "snapshot.taken": "Snapshot", "trip.updated": "Trip", "problem.opened": "Problem", "problem.resolved": "Problem"}[e.name]; schema != "" {
 		if err := s.client.spec.checkSchema(schema, e.data); err != nil {
 			s.client.t.Errorf("%s: %s\nis not what the OpenAPI document says: %v", e.name, e.data, err)
 		}

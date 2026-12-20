@@ -94,6 +94,12 @@ func (a *API) resource(ctx context.Context, e events.Event) (any, error) {
 			return nil, err
 		}
 		return toCollection(*c), nil
+	case events.SnapshotTaken:
+		all, err := a.app.Snapshots(ctx, e.Collection)
+		if err != nil || len(all.Taken) == 0 {
+			return nil, err
+		}
+		return toSnapshot(e.Collection, all.Taken[0]), nil
 	case events.SummaryUpdated:
 		s, err := a.app.Summary(ctx, e.Collection)
 		if err != nil {

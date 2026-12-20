@@ -57,12 +57,13 @@ type action struct {
 }
 
 var (
-	pausing    = action{"paused", []State{Running, Waiting}}
-	resuming   = action{"resumed", []State{Paused, Stopped, Pausing}}
-	cancelling = action{"cancelled", []State{Scheduled, Queued, Running, Pausing, Waiting, Paused, Stopped}}
-	removing   = action{"removed", []State{Scheduled, Queued}}
-	moving     = action{"moved", []State{Queued}}
-	runningNow = action{"started early", []State{Scheduled}}
+	pausing      = action{"paused", []State{Running, Waiting}}
+	resuming     = action{"resumed", []State{Paused, Stopped, Pausing}}
+	cancelling   = action{"cancelled", []State{Scheduled, Queued, Running, Pausing, Waiting, Paused, Stopped}}
+	removing     = action{"removed", []State{Scheduled, Queued}}
+	moving       = action{"moved", []State{Queued}}
+	runningNow   = action{"started early", []State{Scheduled}}
+	rescheduling = action{"scheduled for another time", []State{Scheduled}}
 	// Queued is for a job that was resumed and whose drive does not answer.
 	skipping = action{"skipped", []State{Waiting, Paused, Queued}}
 	snoozing = action{"snoozed", []State{Waiting}}
@@ -420,7 +421,7 @@ func (e *Engine) Remove(ctx context.Context, id int64) error {
 
 // remove deletes a job that has never started.
 func (c *change) remove(j *gen.Job) error {
-	if err := c.ended(j); err != nil {
+	if err := c.ended(j, State(j.State)); err != nil {
 		return err
 	}
 	if err := c.q.DeleteJob(c.ctx, j.ID); err != nil {
@@ -483,6 +484,38 @@ func (e *Engine) RunNow(ctx context.Context, id int64) (*Job, error) {
 		j.Rank = c.front()
 		return c.to(j, Queued)
 	})
+}
+
+// Reschedule gives a scheduled job another time, or takes it out of the queue if at is nil. It
+// is for whoever has scheduled it, when the reason for that has changed. still is as in Spec,
+// and can be nil. A job that has joined the queue in the meantime stays as it is, with an error.
+func (e *Engine) Reschedule(ctx context.Context, id int64, at *time.Time, still func(context.Context, *gen.Queries) error) error {
+	err := e.change(ctx, func(c *change) error {
+		j, err := c.find(id)
+		if err != nil {
+			return err
+		}
+		if err := rescheduling.check(j); err != nil {
+			return err
+		}
+		if still != nil {
+			if err := still(ctx, c.q); err != nil {
+				return err
+			}
+		}
+		if at == nil {
+			return c.remove(j)
+		}
+		c.updated = append(c.updated, id)
+		if err := c.q.SetJobTime(ctx, gen.SetJobTimeParams{ScheduledAt: new(at.Unix()), ID: id}); err != nil {
+			return fmt.Errorf("reschedule job %d: %w", id, err)
+		}
+		return nil
+	})
+	if err == nil {
+		e.Wake()
+	}
+	return err
 }
 
 // Skip takes the drive away from a job that waits or is paused, so that the next

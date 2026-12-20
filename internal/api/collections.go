@@ -64,10 +64,10 @@ type ArchiveSettings struct {
 
 // SnapshotSettings are the settings of the kind snapshot in JSON.
 type SnapshotSettings struct {
-	EveryMonths int     `json:"every_months"`
-	Mode        string  `json:"mode"`
-	PreCommand  string  `json:"pre_command"`
-	NextAt      *string `json:"next_at"` // null, until snapshots have a schedule
+	EveryMonths int        `json:"every_months"`
+	Mode        string     `json:"mode"`
+	PreCommand  string     `json:"pre_command"`
+	NextAt      *time.Time `json:"next_at"` // null while nothing is scheduled
 }
 
 // PhotoSettings are the settings of the kind photos in JSON.
@@ -170,6 +170,9 @@ func toCollection(c collection.Collection) Collection {
 		}
 	}
 	result.Snapshot = toSnapshotSettings(c.Settings.Snapshot)
+	if !c.NextSnapshot.IsZero() {
+		result.Snapshot.NextAt = utc(&c.NextSnapshot)
+	}
 	return result
 }
 

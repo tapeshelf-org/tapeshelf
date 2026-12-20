@@ -317,6 +317,9 @@ func (a *App) FirstTape(ctx context.Context) (FirstTape, error) {
 		return FirstTape{}, err
 	}
 	if i := slices.IndexFunc(page.Items, func(j job.Job) bool {
+		if j.State == job.Scheduled { // the second snapshot, months away
+			return false
+		}
 		return (j.Kind == archiving.Name || j.Kind == archiving.SnapshotName) && (!f.Begun || slices.Equal(begun, j.Tapes))
 	}); i >= 0 {
 		f.Job = &page.Items[i]

@@ -232,11 +232,22 @@ func TestTheWholeRecovery(t *testing.T) {
 	p.run(`document.querySelector('` + again + `').focus()`)
 	p.press(kb.Enter)
 	p.waitUntil("everything is there", shows("#recovery-steps", "New or changed since the last tape: 1 file,")+` && !document.querySelector('`+again+`') && !document.querySelector('`+finish+`').ariaDisabled`)
+	const jobs = `fetch("/api/v1/jobs?state=queued,waiting,running").then(r => r.json()).then(page => page.items.map(j => j.kind).join())`
+	if jobs := value[string](p, jobs); jobs != "" {
+		t.Errorf("the jobs %q have begun before Finish", jobs)
+	}
 	p.run(`document.querySelector('` + finish + `').focus()`)
 	p.press(kb.Enter)
 	p.waitUntil("Overview is there", `location.pathname === "/" && `+shows("h1", "Overview"))
-	if jobs := value[string](p, `fetch("/api/v1/jobs?state=queued,waiting,running").then(r => r.json()).then(page => page.items.map(j => j.kind).join())`); jobs != "" {
-		t.Errorf("the jobs %q have begun", jobs)
+	// Docs has no snapshot yet, and everything is as after any other setup.
+	if jobs := value[string](p, `(async () => {
+		for (;;) {
+			const jobs = await `+jobs+`;
+			if (jobs) return jobs;
+			await new Promise((done) => setTimeout(done, 50));
+		}
+	})()`); jobs != "snapshot" {
+		t.Errorf("the jobs %q have begun after Finish", jobs)
 	}
 	p.run(`location.href = "` + routes.Recovery() + `"`)
 	p.waitUntil("nothing is left to recover", at(routes.Recovery(), "h1")+` && document.body.innerText.includes("There is nothing to recover")`)

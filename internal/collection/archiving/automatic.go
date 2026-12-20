@@ -14,8 +14,8 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
 
-// Automatic adds the write jobs that nobody has to ask for. Collections.NotQueued has the
-// rules. This only finds the right moment, and whether a collection gets a job is decided
+// Automatic adds the write jobs that nobody has to ask for, and the jobs for the first snapshots.
+// Collections.ToQueue has the rules. This only finds the right moment, and whether a collection gets a job is decided
 // once more in the transaction that adds it. So it may look as often as it likes.
 type Automatic struct {
 	Log         *slog.Logger
@@ -23,9 +23,9 @@ type Automatic struct {
 	Collections *collection.Collections
 	Drives      Drives
 	Jobs        *job.Engine
-	// Also adds the jobs of another kind, which depend on the same events. It comes after the
-	// write jobs, so these get the blank tapes first. It may be nil.
-	Also func(context.Context, *job.Engine) error
+	// Also add the jobs of other kinds, which depend on the same events. They come after the
+	// write jobs, so these get the blank tapes first.
+	Also []func(context.Context, *job.Engine) error
 
 	// writes is the generation of the tapes of which the queue knows.
 	writes tape.Generation
@@ -90,15 +90,15 @@ func (a *Automatic) look(ctx context.Context, scanned bool) error {
 		}
 		a.writes = tapes.New
 	}
-	all, err := a.Collections.NotQueued(ctx, tapes)
+	all, err := a.Collections.ToQueue(ctx, tapes)
 	if err != nil {
 		return err
 	}
 	for _, n := range all {
-		if n.Reason != collection.NotYet {
-			continue
-		}
 		spec := Spec(n.Collection, false)
+		if n.Snapshot {
+			spec = SnapshotSpec(n.Collection)
+		}
 		spec.Automatic, spec.Still = true, a.Collections.StillDue(n, tapes)
 		j, err := a.Jobs.Queue(ctx, spec)
 		if f, ok := errors.AsType[*fault.Error](err); ok && f.Cause == nil {
@@ -109,12 +109,13 @@ func (a *Automatic) look(ctx context.Context, scanned bool) error {
 		if err != nil {
 			return err
 		}
-		a.Log.InfoContext(ctx, "added a job, because enough waits", "job", j.ID, "collection", n.Collection, "bytes", n.Waiting)
+		a.Log.InfoContext(ctx, "added a job, because it is time to write", "job", j.ID, "collection", n.Collection, "bytes", n.Waiting)
 	}
-	if a.Also == nil {
-		return nil
+	var errs []error
+	for _, also := range a.Also {
+		errs = append(errs, also(ctx, a.Jobs))
 	}
-	return a.Also(ctx, a.Jobs)
+	return errors.Join(errs...)
 }
 
 // follow brings the jobs up to date that have not begun.

@@ -816,6 +816,76 @@ func TestScheduledJobs(t *testing.T) {
 	})
 }
 
+// Whoever has scheduled a job can change its time or take it back, until it joins the queue. Who
+// asks in the same moment learns that it did.
+func TestReschedule(t *testing.T) {
+	bubble(t, func(t *testing.T, _ *fake.Shelf, drive *fake.Drive) {
+		kind := &leaves{Kind: files()}
+		r := start(t, storetest.New(t), one(kind), drive)
+		hour := func(n int) time.Time { return time.Now().Add(time.Duration(n) * time.Hour).Truncate(time.Second) }
+		schedule := func(at time.Time) int64 {
+			j, err := r.Queue(t.Context(), job.Spec{Kind: "test", ScheduledAt: &at, Automatic: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return j.ID
+		}
+		moved, removed, refused, run := schedule(hour(5)), schedule(hour(6)), schedule(hour(7)), schedule(hour(8))
+		sooner := hour(1)
+		if err := r.Reschedule(t.Context(), moved, &sooner, nil); err != nil {
+			t.Fatal(err)
+		}
+		if j := r.get(moved); j.State != job.Scheduled || !j.ScheduledAt.Equal(sooner) {
+			t.Errorf("the job is %s at %v, want %v", j.State, j.ScheduledAt, sooner)
+		}
+		if err := r.Reschedule(t.Context(), removed, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.Get(t.Context(), removed); err == nil {
+			t.Error("the job is there after it was taken back")
+		}
+		no := errors.New("no")
+		if err := r.Reschedule(t.Context(), refused, nil, func(context.Context, *gen.Queries) error { return no }); !errors.Is(err, no) || r.get(refused).State != job.Scheduled {
+			t.Errorf("the error is %v, want %v and no change", err, no)
+		}
+		time.Sleep(time.Hour + 5*time.Second)
+		r.wantState(moved, job.Running)
+		if err := r.Reschedule(t.Context(), moved, nil, nil); err == nil {
+			t.Error("a job that runs was rescheduled")
+		}
+		r.must(r.Cancel, moved)
+		jobtest.Settle()
+		r.must(r.RunNow, run)
+		jobtest.Settle()
+		r.must(r.Cancel, run)
+		jobtest.Settle()
+		if err := r.Remove(t.Context(), refused); err != nil {
+			t.Fatal(err)
+		}
+		// Its kind learns for when a job was scheduled that leaves the queue before that.
+		want := []string{fmt.Sprintf("%d true", removed), fmt.Sprintf("%d false", moved), fmt.Sprintf("%d false", run), fmt.Sprintf("%d true", refused)}
+		kind.Lock()
+		defer kind.Unlock()
+		if !slices.Equal(kind.ended, want) {
+			t.Errorf("the jobs that ended, and whether before their time: %q, want %q", kind.ended, want)
+		}
+	})
+}
+
+// leaves records which jobs ended, and whether before their time.
+type leaves struct {
+	*jobtest.Kind
+	sync.Mutex
+	ended []string
+}
+
+func (l *leaves) Ended(_ context.Context, _ *gen.Queries, ended job.Record) (func(), error) {
+	l.Lock()
+	defer l.Unlock()
+	l.ended = append(l.ended, fmt.Sprint(ended.ID, " ", ended.Scheduled != nil))
+	return nil, nil
+}
+
 // asked counts how often the engine asks which drives there are, which it does each time when it
 // looks whether there is something to do.
 type asked struct {

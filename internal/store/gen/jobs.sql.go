@@ -793,6 +793,20 @@ func (q *Queries) SetJobTapes(ctx context.Context, arg SetJobTapesParams) error 
 	return err
 }
 
+const setJobTime = `-- name: SetJobTime :exec
+UPDATE jobs SET scheduled_at = ? WHERE id = ?
+`
+
+type SetJobTimeParams struct {
+	ScheduledAt *int64
+	ID          int64
+}
+
+func (q *Queries) SetJobTime(ctx context.Context, arg SetJobTimeParams) error {
+	_, err := q.db.ExecContext(ctx, setJobTime, arg.ScheduledAt, arg.ID)
+	return err
+}
+
 const setJobTitle = `-- name: SetJobTitle :exec
 UPDATE jobs SET title = ? WHERE id = ?
 `

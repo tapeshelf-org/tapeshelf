@@ -57,6 +57,9 @@ type Collection struct {
 	Statistics catalog.Statistics
 	// Volumes are those that a job has begun or is going to.
 	Volumes []library.Volume
+	// NextSnapshot is when a collection of snapshots gets the next one by itself. It is zero as
+	// long as its schedule rests, such as before its first one or while a job takes one.
+	NextSnapshot time.Time
 }
 
 // State says whether tapeshelf archives a collection.
@@ -396,6 +399,7 @@ type state struct {
 	changed []string // slugs of other collections that lost files
 	// copyPlaces are those of each collection, by its number in the catalog.
 	copyPlaces map[int64][]string
+	snapshots  *snapshots // once somebody has asked for it
 }
 
 func (c *Collections) load(ctx context.Context, q *gen.Queries) (*state, error) {
@@ -422,14 +426,15 @@ func (c *Collections) one(ctx context.Context, q *gen.Queries, id string) (*stat
 }
 
 // withoutJobs refuses what cannot be done while a job of the collection has not
-// ended. With onlyStarted, a job that waits for its first run does not matter.
+// ended. With onlyStarted, a job that waits for its first run does not matter. The next
+// snapshot never does: its job leaves the queue when the collection has no schedule any more.
 func (s *state) withoutJobs(row catalog.Collection, onlyStarted bool, purpose string) error {
 	jobs, err := job.OfCollection(s.ctx, s.q, row.Slug)
 	if err != nil {
 		return err
 	}
 	for _, j := range jobs {
-		if j.Started || !onlyStarted {
+		if j.Started || !onlyStarted && j.Scheduled == nil {
 			refused := fault.New(fault.Conflict, "Job #%d for %s has not ended. Wait for it or cancel it, then %s.", j.ID, row.Name, purpose)
 			refused.Details = map[string]any{"job": j.ID}
 			return refused
@@ -462,7 +467,8 @@ func (s *state) view(row catalog.Collection) (*Collection, error) {
 			result.Volumes = append(result.Volumes, v)
 		}
 	}
-	return result, nil
+	result.NextSnapshot, err = s.nextSnapshot(row, time.Now())
+	return result, err
 }
 
 // apply puts changes into a row and checks them.
@@ -529,4 +535,10 @@ func checkName(field, name string) (string, error) {
 		return "", fault.Invalid(field, "must be one line with 1 to 120 bytes. A letter such as ę has 2.")
 	}
 	return name, nil
+}
+
+// unseen says whether the catalog came back from the tapes, and no scan has found the files of
+// some folder of a collection since.
+func (s *state) unseen(row catalog.Collection) bool {
+	return slices.ContainsFunc(s.sources, func(source catalog.Source) bool { return source.Collection == row.ID && source.Unseen })
 }

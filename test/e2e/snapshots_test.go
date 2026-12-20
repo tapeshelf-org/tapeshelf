@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
@@ -35,6 +36,24 @@ func (n *nas) content(folder string) map[string]string {
 func (s *scenario) snapshot(slug string) int64 {
 	s.t.Helper()
 	return s.queue("snapshot", object{"collection": slug})
+}
+
+// scheduled waits for the job of the next snapshot, and compares its time with the collection.
+func (s *scenario) scheduled(slug string) (next api.Job) {
+	s.t.Helper()
+	s.must(s.watch("/api/v1/jobs?state=scheduled", []string{"queue.changed"}, func([]byte) (bool, error) {
+		for _, j := range get[struct{ Items []api.Job }](s, "/api/v1/jobs?state=scheduled").Items {
+			if j.Collection == slug {
+				next = j
+				return true, nil
+			}
+		}
+		return false, nil
+	}))
+	if at := s.collection(slug).Snapshot.NextAt; at == nil || next.ScheduledAt == nil || !at.Equal(*next.ScheduledAt) {
+		s.t.Errorf("the collection has the next snapshot at %v, and the job is %+v", at, next)
+	}
+	return next
 }
 
 // wantSnapshots rebuilds every snapshot of a tape with nothing but the tape.
@@ -154,7 +173,8 @@ func TestSnapshotsGoOnANewTape(t *testing.T) {
 	})
 }
 
-// With "everything", each snapshot writes all files again.
+// With "everything", each snapshot writes all files again. The second one is the job that the
+// schedule has added, before its time.
 func TestSnapshotsOfEverything(t *testing.T) {
 	play(t, setup{}, func(t *testing.T, s *scenario) {
 		s.nas.projects("docs")
@@ -168,8 +188,21 @@ func TestSnapshotsOfEverything(t *testing.T) {
 		s.must(os.Remove(s.nas.path("docs/app/src/empty.go")))
 		want = append(want, s.nas.content("docs"))
 		s.restart()
-		s.wait(s.snapshot(docs), "done")
+		next := s.scheduled(docs)
+		if at, after := next.ScheduledAt.Local(), time.Now().AddDate(0, 2, 20); at.Before(after) || at.Hour() != 2 || !slices.Equal(next.Tapes, []string{"T001"}) {
+			t.Errorf("the next snapshot is %+v", next)
+		}
+		if j := send[api.Job](s, http.MethodPost, "/api/v1/collections/"+docs+"/snapshot", nil); j.ID != next.ID {
+			t.Errorf("“Snapshot now” is job %d, not the scheduled job %d", j.ID, next.ID)
+		}
+		s.wait(next.ID, "done")
+		if again := s.scheduled(docs); again.ID == next.ID {
+			t.Errorf("after the second snapshot, the next one is %+v", again)
+		}
 		s.wantSnapshots(tp, want...)
+		if taken := get[[]api.Snapshot](s, "/api/v1/collections/"+docs+"/snapshots"); len(taken) != 2 || taken[0].Kind != "full" || taken[0].Deleted != 1 || taken[0].Tape != "T001" {
+			t.Errorf("the snapshots are %+v", taken)
+		}
 		if twice := s.written(tp); len(twice) != 2*len(once) {
 			t.Errorf("the tape has %q, and after the first snapshot it had %q", twice, once)
 		}

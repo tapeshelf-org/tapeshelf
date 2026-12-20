@@ -2,17 +2,20 @@ package app
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/archiving"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 )
 
 // Snapshots is what the page Snapshots shows about a collection of the kind snapshot.
 type Snapshots struct {
 	Taken []Snapshot // the newest first
-	// Next is nil if nothing is scheduled.
+	// Next is nil if nothing is scheduled; see collection.Collection.NextSnapshot.
 	Next *NextSnapshot
 	// EachBytes is about how large the next ones are, or 0 if nobody can know yet. Room is
 	// how many more of these fit on the newest tape.
@@ -71,9 +74,49 @@ func (a *App) Snapshots(ctx context.Context, id string) (Snapshots, error) {
 	}
 	each := eachSnapshot(*c, taken)
 	if all.EachBytes = each.Bytes; each.Bytes > 0 {
-		all.Room, err = a.collections.RoomForSnapshots(ctx, id, each)
+		if all.Room, err = a.collections.RoomForSnapshots(ctx, id, each); err != nil {
+			return Snapshots{}, err
+		}
 	}
-	return all, err
+	if c.NextSnapshot.IsZero() {
+		return all, nil
+	}
+	tapesNow := collection.TapesFor(a.drives.List())
+	tapesNow.Snapshot = &collection.SnapshotWork{}
+	planned, err := a.collections.Plan(ctx, id, tapesNow, false)
+	if err != nil {
+		return Snapshots{}, err
+	}
+	all.Next = &NextSnapshot{At: c.NextSnapshot}
+	if planned.Snapshot != nil { // somebody may have stopped the collection in the meantime
+		all.Next.SizeBytes = planned.Snapshot.Bytes
+	}
+	return all, nil
+}
+
+// TakeSnapshot is "Snapshot now". If the next snapshot of the collection is scheduled, its job
+// begins now, before the rest of the queue. Either way, the schedule is counted from this
+// snapshot on.
+func (a *App) TakeSnapshot(ctx context.Context, id string) (*job.Job, error) {
+	if _, err := a.collections.Get(ctx, id); err != nil {
+		return nil, err
+	}
+	return a.QueueJob(ctx, archiving.SnapshotSpec(id))
+}
+
+// snapshotNow adds a job that takes a snapshot for somebody. A collection has one job at a time,
+// so the one that is scheduled for another day takes its place.
+func (a *App) snapshotNow(ctx context.Context, spec job.Spec) (*job.Job, error) {
+	j, err := a.jobs.Queue(ctx, spec)
+	f, ok := errors.AsType[*fault.Error](err)
+	if !ok || f.Code != fault.Conflict {
+		return j, err
+	}
+	id, _ := f.Details["job"].(int64)
+	if other, failed := a.jobs.Get(ctx, id); failed != nil || other.State != job.Scheduled {
+		return nil, err
+	}
+	return a.jobs.RunNow(ctx, id)
 }
 
 // eachSnapshot estimates the next snapshots: as large as everything if each one is a full copy,

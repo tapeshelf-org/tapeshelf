@@ -2,6 +2,7 @@ package archiving
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"maps"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
 )
@@ -341,6 +343,41 @@ func TestSnapshotOfAShareThatIsGone(t *testing.T) {
 		r.until(id, "done")
 		if all := r.snapshots(); len(all) != 2 || !strings.Contains(r.lines(id), "there is no snapshot") {
 			t.Errorf("the catalog has %+v, and the log\n%s", all, r.lines(id))
+		}
+	})
+}
+
+// The catalog came back from the tapes, and the NAS is not complete yet. The snapshot waits.
+func TestSnapshotAfterARecovery(t *testing.T) {
+	t.Parallel()
+	with(t, 1000, func(t *testing.T, r *rig) {
+		for i := range 4 {
+			r.put(fmt.Sprintf("docs/%d", i), 60_000)
+		}
+		r.docs(collection.SnapshotChanges{})
+		tp := r.blank()
+		r.insert(tp)
+		first := r.takes()
+
+		r.must(r.store.WriteTx(t.Context(), func(q *gen.Queries) error { return q.SetAllFoldersUnseen(t.Context()) }))
+		r.must(os.Mkdir(r.path(".away"), 0o755))
+		for i := range 3 {
+			r.must(os.Rename(r.path(fmt.Sprintf("docs/%d", i)), r.path(fmt.Sprintf(".away/%d", i))))
+		}
+		id := r.queueSnapshot()
+		r.until(id, "waiting")
+		p, facts := r.problem(id), problem.SourceFacts{}
+		r.must(p.Facts(&facts))
+		if !strings.HasPrefix(facts.Why, "The catalog came back from the tapes") || facts.Path != r.path("docs") {
+			t.Errorf("the problem is %+v", p)
+		}
+		for i := range 3 {
+			r.must(os.Rename(r.path(fmt.Sprintf(".away/%d", i)), r.path(fmt.Sprintf("docs/%d", i))))
+		}
+		r.finish(id)
+		r.check(tp, first, first)
+		if all := r.snapshots(); len(all) != 2 || counts(all[1]) != [5]int64{4, 0, 0, 0, 0} {
+			t.Errorf("the catalog has %+v", all)
 		}
 	})
 }

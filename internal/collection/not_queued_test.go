@@ -75,8 +75,17 @@ func TestNotQueued(t *testing.T) {
 	}
 	want("without a drive", collection.Tapes{}, "films no_drive | photos no_drive | ps5 no_drive")
 	want("with a drive again", lto5, "films soon | photos soon | ps5 soon")
-	l.must(l.tapes().SetBlankTapes(t.Context(), 1))
-	want("with one blank tape, and films has a tape with room", lto5, "films soon | photos soon | ps5 blank_tape")
+	l.must(l.tapes().SetBlankTapes(t.Context(), 2))
+	want("with two blank tapes, of which docs gets one, and films has a tape with room", lto5, "films soon | photos soon | ps5 blank_tape")
+	var queue []string
+	all, err := l.ToQueue(t.Context(), lto5)
+	l.must(err)
+	for _, n := range all {
+		queue = append(queue, fmt.Sprint(n.Collection, " ", n.Snapshot))
+	}
+	if got := strings.Join(queue, ", "); got != "films false, docs true, photos false" {
+		t.Errorf("the jobs are added in the order %s", got)
+	}
 	l.must(l.tapes().SetBlankTapes(t.Context(), 9))
 
 	end := l.writes("ps5", false)

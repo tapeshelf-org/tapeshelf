@@ -94,6 +94,9 @@ type Notice struct {
 	Once bool
 	// Grace is how long it has to be so before anybody is told.
 	Grace time.Duration
+	// NotBefore is when somebody may be told, at most a day away, also without quiet hours.
+	// Zero is at once. A reminder that the user has asked for does not wait for it.
+	NotBefore time.Time
 	// SnoozedUntil is when the user wants to be reminded of it, or nil.
 	SnoozedUntil *time.Time
 	// Page is the path of the page about it.

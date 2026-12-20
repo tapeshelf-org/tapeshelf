@@ -13,6 +13,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
@@ -23,6 +24,7 @@ import (
 type App interface {
 	Collection(ctx context.Context, id string) (*collection.Collection, error)
 	Snapshots(ctx context.Context, collection string) (app.Snapshots, error)
+	TakeSnapshot(ctx context.Context, collection string) (*job.Job, error)
 	Tapes(ctx context.Context) ([]library.Tape, error)
 	Places(ctx context.Context) ([]library.Place, error)
 }
@@ -58,6 +60,12 @@ func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
 	vm.Changed = live.Fragment(changedID)
 	vm.Shell = live.Shell(vm.Name, layout.Collections)
 	h.render.OK(w, r, Page(vm))
+}
+
+// Take is "Take a snapshot now", and "Snapshot now" on Overview.
+func (h *Handler) Take(w http.ResponseWriter, r *http.Request) {
+	_, err := h.app.TakeSnapshot(r.Context(), r.PathValue("id"))
+	h.live.Answer(w, r, changedID, err)
 }
 
 func (h *Handler) load(ctx context.Context, id, asOf string) (PageVM, error) {

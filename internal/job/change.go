@@ -111,6 +111,7 @@ func (c *change) to(j *gen.Job, state State) error {
 	if !State(j.State).canBecome(state) {
 		return fmt.Errorf("job %d cannot go from %s to %s", j.ID, j.State, state)
 	}
+	from := State(j.State)
 	j.State = string(state)
 	if state != Waiting {
 		// Nobody can answer the question any more, so nothing may ask it.
@@ -138,7 +139,7 @@ func (c *change) to(j *gen.Job, state State) error {
 		if j.StartedAt != nil {
 			j.Cleanup = 1
 		}
-		if err := c.ended(j); err != nil {
+		if err := c.ended(j, from); err != nil {
 			return err
 		}
 	}
@@ -168,8 +169,8 @@ func (c *change) solved(j *gen.Job) error {
 	return c.save(j)
 }
 
-// ended gives up what is kept for a job, also by its kind.
-func (c *change) ended(j *gen.Job) error {
+// ended gives up what is kept for a job, also by its kind. from is the state that it had.
+func (c *change) ended(j *gen.Job, from State) error {
 	if err := c.q.DeleteJobItems(c.ctx, j.ID); err != nil {
 		return fmt.Errorf("delete the items of job %d: %w", j.ID, err)
 	}
@@ -180,6 +181,9 @@ func (c *change) ended(j *gen.Job) error {
 	ended := recordOf(j)
 	if !ended.State.Finished() {
 		ended.State = Cancelled // it leaves the queue
+	}
+	if from == Scheduled {
+		ended.Scheduled = timeOf(j.ScheduledAt)
 	}
 	committed, err := ender.Ended(c.ctx, c.q, ended)
 	if err != nil {

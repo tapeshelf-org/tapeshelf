@@ -12,7 +12,6 @@ func snapshotScreens(s *site) {
 	if a, ok := appFor[snapshots.App](s); ok {
 		h := snapshots.New(s.render, s.live, a, s.now)
 		s.mux.HandleFunc("GET /collections/{id}/snapshots", access.Read, h.Page)
+		s.mux.HandleFunc("POST /collections/{id}/snapshot", access.Queue, h.Take)
 	}
-
-	s.mux.Later("POST /collections/{id}/snapshot", access.Queue)
 }

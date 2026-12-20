@@ -1118,6 +1118,52 @@ paths:
               schema: { $ref: "#/components/schemas/Job" }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/collections/{id}/snapshots:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string }, example: projects-docs }
+    get:
+      operationId: listSnapshots
+      security: [{ token: [read] }]
+      summary: The snapshots of a collection, the newest first.
+      description: |
+        Those with the same `tape` are a chain: the first one is a full copy, and each later one
+        has what had changed since the one before. A snapshot is in the list when it was read back
+        and its tape describes it. A collection of another kind is `not_found`.
+
+        `snapshot.next_at` of the collection says when the next one begins.
+      responses:
+        "200":
+          description: All of them.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Snapshot" } }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/collections/{id}/snapshot:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string }, example: projects-docs }
+    post:
+      operationId: takeSnapshot
+      security: [{ token: [queue] }]
+      summary: Takes a snapshot of a collection now.
+      description: |
+        This is `POST /jobs` with the kind `snapshot`. If the next snapshot of the collection is
+        scheduled, that job begins now, before the rest of the queue, and the answer is that job.
+        Otherwise it is a new one at the end of the queue. The schedule goes on from this
+        snapshot: the next one is one interval after it.
+
+        The answer is `conflict` with the reason if no snapshot can be taken, and if a job for one
+        has begun already or is in the queue; then `details.job` has its number.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "202":
+          description: The job.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/collections/{id}/summary:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string }, example: retro-games }
@@ -1853,7 +1899,7 @@ paths:
         too: `drive_test` needs admin.
 
         `snapshot` freezes the folders of a collection of that kind, and takes nothing besides
-        `collection`.
+        `collection`. It does the same as `POST /collections/{id}/snapshot`.
 
         `restore` brings files back with their paths in the storage folder, below the folder
         `to`. It needs something in `files`, `items` or `folders`, at most 10,000 entries
@@ -2380,7 +2426,7 @@ paths:
       summary: What changes, as a stream of server-sent events.
       description: |
         The data of `job.updated` and `job.progress` is a Job, that of
-        `collection.updated` a Collection, that of `summary.updated` a Summary, that of `tape.updated` a Tape, that of
+        `collection.updated` a Collection, that of `summary.updated` a Summary, that of `snapshot.taken` the new Snapshot, that of `tape.updated` a Tape, that of
         `trip.updated` a Trip, that of `problem.opened` and `problem.resolved` a Problem, that of `label_layout.updated` a LabelLayout and that of
         `drive.updated` a Drive, each as it is when the event is sent. That
         of `places.changed` is the list of `GET /places`, and that of
@@ -3170,7 +3216,13 @@ components:
         every_months: { type: integer, enum: [1, 3, 6] }
         mode: { type: string, enum: [incremental, full] }
         pre_command: { type: string, maxLength: 4096, description: "A line for /bin/sh that runs as root in the container before each snapshot. Empty for none." }
-        next_at: { type: "null", description: "When the next snapshot is due. Always null, because there is no schedule yet." }
+        next_at:
+          type: [string, "null"]
+          format: date-time
+          description: |
+            When the next snapshot begins by itself. Null before the first one, while a job takes
+            one, and while the collection is stopped, kept for later or without files. In a
+            suggestion it is always null.
     SnapshotChanges:
       type: object
       description: What is missing stays as it is, or gets its default in a new collection.
@@ -3393,6 +3445,22 @@ components:
           examples: ["http://films:8080"]
         time_limit_minutes: { type: integer, minimum: 1, maximum: 60, default: 10 }
         max_bundle_bytes: { type: integer, format: int64, minimum: 1048576, maximum: 100000000000, default: 2147483648 }
+    Snapshot:
+      type: object
+      description: The folders of a collection at one time.
+      required: [id, collection, tape, taken_at, kind, size_bytes, files, new, changed, deleted, left_out]
+      properties:
+        id: { type: integer, format: int64 }
+        collection: { type: string, examples: [projects-docs] }
+        tape: { type: string, description: "The number of the tape with the first copy.", examples: [T009] }
+        taken_at: { type: string, format: date-time, description: When the folders were frozen. }
+        kind: { type: string, enum: [full, changes], description: "`full` was written as a whole. `changes` needs the older snapshots on its tape." }
+        size_bytes: { type: integer, format: int64, description: How much was written for it. }
+        files: { type: integer, format: int64, description: In the folders at that time. }
+        new: { type: integer, format: int64, description: "`new`, `changed` and `deleted` compare it with the snapshot before, also if it is a full copy." }
+        changed: { type: integer, format: int64 }
+        deleted: { type: integer, format: int64 }
+        left_out: { type: integer, format: int64, description: Files that were there and that it does not have, because they changed meanwhile or could not be read. }
     Summary:
       type: object
       required: [collection, exporter, running, last, failure]

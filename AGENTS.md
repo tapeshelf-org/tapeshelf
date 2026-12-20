@@ -206,11 +206,12 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/lab` | `tapeshelf lab`: the measurements on real hardware of `docs/hardware-runs.md`. A prototype that will be deleted; nothing else uses it |
 | `internal/catalog` | collections, folders, items, files with their versions, and where each is on tape; the lists of files and the search. `catalogtest/` fills a catalog with realistic files. See "Catalog" and "Lists and search" |
 | `internal/catalog/backup` | the backups of the catalog, every night and on request, and the same export for a tape. Its package comment says what is in one and how it deals with a share that is gone. See "Backups of the catalog" |
-| `internal/schedule` | runs something every day at the same time, also after a night when the server was off |
+| `internal/schedule` | runs something every day at the same time, also after a night when the server was off, and the date that is some months after another one |
 | `internal/collection` | the rules for collections: settings of each kind, ids, which folder belongs to whom, what is not possible any more when there is a tape; which files are an item, and what goes into a pack; what to suggest for folders without a collection. It has no tables. See "Who a folder belongs to" and "Items and packs" |
 | `internal/collection/restoring` | the job kind `restore`, which brings files back from the tapes. Its package comment has from which tape a file is read, and what an interruption leaves. See "Restore files" |
 | `internal/collection/describing` | asks the exporters of collections, for a write job or on request, and has the answers stored. Whatever an exporter does, the last good answer stays. Afterwards it has small pictures made. See "Summaries" |
 | `internal/collection/archiving` | the job kind `write`, which puts what waits on one tape after the other, the kind `snapshot`, which is the same one with another plan (see "Snapshots"), and `Automatic`, which adds write jobs. Its package comment has what is true on the tape and in the catalog at every moment |
+| `internal/collection/snapshotting` | keeps the job for the next snapshot of each collection in the queue. `Collections.SnapshotTimes` says when that is. See "Snapshots" |
 | `internal/collection/copying` | the job kind `copy`, which makes another copy of a full tape through the staging folder, and which copies are missing. Its package comment has the way of the files and what is true after an interruption. See "Copy tapes" |
 | `internal/collection/rebuilding` | the job kind `rebuild`, which makes a new tape for a lost or damaged one out of everything that still has its files, and adds later what was missing then. Its package comment has the order of the sources and what is true after an interruption. See "Rebuild tapes" |
 | `internal/collection/relay` | what `copying` and `rebuilding` share: files go from one tape to another through the staging folder, with one drive. The folder of a job, writing the new tape and reading it back, and what happens when a tape is of no use |
@@ -578,7 +579,7 @@ A scenario that writes a collection ends with `s.wantArchived(id)`, or at least 
 
 `app.Notices` in `internal/app/notices.go` is the only list of what the user is told. Each event has its rule in the settings, and a method that returns what is so now as `notices.Notice` values. `notices.Watcher` asks these methods after every event of the bus, every ten minutes and when something is due, and compares the answer with the tables `notices` and `notice_sends`. So it finds out by itself what is new, and what is over and need not be sent any more.
 
-**Tell something new:** return one more `notices.Notice` from the method of its event.
+**Tell something new:** return one more `notices.Notice` from the method of its event. `NotBefore` is for what nobody should hear of at night although there are no quiet hours.
 
 - Its `Key` says which occurrence it is, such as `problem/12`, and must stay the same as long as it is so. That is what keeps the message from being sent twice. Set `Returns` if the same key can be something new later.
 - Ask the source that the page asks, such as `app.Problems`. Never store a second time what is due.
@@ -659,7 +660,7 @@ If a merge conflicts in `internal/store/gen`, take either side and run `make gen
 
 ## Catalog
 
-The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_collection_color`, `add_scan_results`, `add_item_rules`, `add_gone_totals`, `add_search`, `add_item_choice`, `add_accepted_suggestions`, `add_file_metadata`, `add_write_holds`, `add_summaries`, `add_snapshots` and, for `first_order`, `add_first_archive`, which have a comment for each. `internal/catalog` is the only package that uses them. `internal/collection` decides what may be stored in the first two rows of this table; it works in one `store.WriteTx` with `catalog.In(ctx, q)`, and asks `job.OfCollection(ctx, q, slug)` about jobs. So a rule and the change that depends on it are never apart, and each table still has one owner.
+The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_collection_color`, `add_scan_results`, `add_item_rules`, `add_gone_totals`, `add_search`, `add_item_choice`, `add_accepted_suggestions`, `add_file_metadata`, `add_write_holds`, `add_summaries`, `add_snapshots`, `add_snapshot_skips` and, for `first_order`, `add_first_archive`, which have a comment for each. `internal/catalog` is the only package that uses them. `internal/collection` decides what may be stored in the first two rows of this table; it works in one `store.WriteTx` with `catalog.In(ctx, q)`, and asks `job.OfCollection(ctx, q, slug)` about jobs. So a rule and the change that depends on it are never apart, and each table still has one owner.
 
 | Table | One row for |
 | --- | --- |
@@ -679,6 +680,7 @@ The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_
 | `tape_files` | what lies in one place on a tape: a pack, a content, or a part of one |
 | `dir_tapes` | how much of a directory is on a tape |
 | `gone_totals` | what one scan found moved or deleted in a collection, as long as it is gone |
+| `snapshot_skips` | when a collection of snapshots has missed its turn the last time, because the job was cancelled, has failed or was taken out of the queue |
 | `write_holds` | a collection whose last write job has ended without its work, or was finished without files that could not be reached, so that no other one is added by itself |
 | `snapshots`, `snapshot_changes` | a snapshot of a collection, and a file in which it differs from the one before. See "Snapshots" |
 | `unreadable_files` | a file on a tape, or in a pack there, that the last check could not read. See "Check tapes" |
@@ -858,10 +860,13 @@ err = folder.Check(ctx)
 - **`Collections.Plan` needs `Tapes.Snapshot`** for such a collection. The plan has the whole snapshot as one item, because an item is never divided. So there is no second rule for the room on a tape.
 - On the tape, the column `snapshots` of the manifest says it all; see "Tapes with snapshots" in `docs/tape-format.md`. `TestReadmeOfSnapshots` rebuilds each one with the README alone.
 - The command before a snapshot and the log of these jobs are in `notOnTapes`.
+- **`internal/collection/snapshot_schedule.go` is the only place that knows when the next one is.** It computes the date from the last snapshot and the table `snapshot_skips`, so nothing is stored that can be wrong after a restart. `Collection.NextSnapshot` is the same for the pages and the API. The scheduled job only follows it: `snapshotting.Schedule` compares the two after an event of the bus.
+- A kind that is scheduled gets `job.Record.Scheduled` in `Ended` when a job leaves the queue before its time. `Engine.Reschedule` is for whoever has scheduled it.
+- Tests of months use the fake clock and switch the server off in between (`r.to` in `snapshotting`), because the engine looks at the queue once a minute.
 
 ### When a job is added by itself
 
-`docs/product.md`, "When something starts by itself", has the rules. `Collections.NotQueued` is their only implementation: it returns what waits without a job, each with its reason, and the page Jobs and the API show that list. `archiving.Automatic` adds a job for those that are `NotYet`, so a page never gives another reason than the one that counts.
+`docs/product.md`, "When something starts by itself", has the rules. `Collections.NotQueued` is their only implementation: it returns what waits without a job, each with its reason, and the page Jobs and the API show that list. `Collections.ToQueue` is the same list with the first snapshots in it. `archiving.Automatic` adds a job for those that are `NotYet`, so a page never gives another reason than the one that counts.
 
 - **The decision is made twice.** `NotQueued` plans outside a transaction. `job.Spec.Still` then asks `Collections.StillDue` in the transaction that adds the job, and `Description.Refuse` looks for a second job there. Whoever adds jobs for another reason, such as copies or checks, does the same.
 - **`Automatic` listens to the bus** and looks at everything again after an event. It keeps nothing, so it does not matter which event it misses: after a start it looks anyway. A new thing on which a reason depends needs its event there.
@@ -901,7 +906,7 @@ err = folder.Check(ctx)
 `internal/collection/copying` is the job. `docs/product.md`, "Copying a tape", has the rules.
 
 - **Reading the original is `checking.Take`**, with a taker that also keeps the files. So a copy and a check cannot come to different results about a tape.
-- **`Kind.NotQueued` is the only place that says which copies are missing and why.** `archiving.Automatic` adds them after the write jobs, through its field `Also`, with `job.Spec.Still`.
+- **`Kind.NotQueued` is the only place that says which copies are missing and why.** `archiving.Automatic` adds them after the write jobs, through its field `Also`, with `job.Spec.Still`. The schedule of the snapshots is there too.
 - **A tape can become useless while the job rests**, because somebody marks it or another drive has the jobs. `relay.Base.Unusable` and `leave.go` decide that, for `Look`, `Resume` and each step.
 - **A copy counts only when the tape is complete.** `library.HoldCopy` and the table `copy_holds` keep what a job leaves behind. Before the end, the sizes and hashes of both tapes are compared once more in the catalog (`Tx.SumToCheck`).
 - **The staging folder** has one folder for each job, which `Kind.Cleanup` deletes. What belongs to no job is deleted once after a start, before the first copies are added. `relay.Needs` has the only formula for its room.

@@ -28,6 +28,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/rebuilding"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/relay"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/restoring"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/snapshotting"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
@@ -281,9 +282,8 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 	defer runUntilReturn(ctx, recovered.Run)()
 	defer runUntilReturn(ctx, func(ctx context.Context) { a.WatchSetup(ctx, log) })()
 	a.UseScanner(scanner)
-	automatic := archiving.Automatic{Log: log, Bus: bus, Collections: collections, Drives: registry, Jobs: jobs, Also: func(ctx context.Context, jobs *job.Engine) error {
-		return errors.Join(copies.Add(ctx, jobs), rebuilds.Add(ctx, jobs))
-	}}
+	schedule := snapshotting.Schedule{Log: log, Collections: collections, Drives: registry}
+	automatic := archiving.Automatic{Log: log, Bus: bus, Collections: collections, Drives: registry, Jobs: jobs, Also: []func(context.Context, *job.Engine) error{copies.Add, rebuilds.Add, schedule.Keep}}
 	defer runUntilReturn(ctx, automatic.Run)()
 	checked := make(chan struct{})
 	defer runUntilReturn(ctx, func(ctx context.Context) {

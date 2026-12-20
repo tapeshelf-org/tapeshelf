@@ -16,7 +16,6 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/plan"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 )
 
@@ -38,6 +37,10 @@ type NotQueued struct {
 	// Job is the one that has ended, for NotCancelled, NotFailed, NotWritten and NotReached.
 	// It can be gone.
 	Job int64
+
+	// Snapshot means that the job takes the first snapshot of the collection. Only ToQueue
+	// returns these.
+	Snapshot bool
 
 	version int64
 	newTape bool // the job is going to need a blank one
@@ -90,12 +93,26 @@ func (n NotQueued) CanForce() bool {
 // are NotYet come first, in the order in which their jobs have to be added: the first
 // archive follows its plan. Then come the others in the same order.
 //
-// Collections of snapshots are not among them. They have a schedule, and not a threshold.
+// Collections of snapshots are not among them. They have a schedule, and not a threshold; see
+// snapshot_schedule.go.
 //
 // It is quick also with millions of files: most answers come from the sums of the catalog.
 // Only a collection that has enough is planned, and the answer is kept until something
 // changes on which it depends.
 func (c *Collections) NotQueued(ctx context.Context, tapes Tapes) ([]NotQueued, error) {
+	all, err := c.notQueued(ctx, tapes)
+	return slices.DeleteFunc(all, func(n NotQueued) bool { return n.Snapshot }), err
+}
+
+// ToQueue returns what has to get a job now, in this order: those of NotQueued that are NotYet,
+// and the collections that have not got their first snapshot yet. That one has no date, so it
+// follows the plan for the first archive like everything else.
+func (c *Collections) ToQueue(ctx context.Context, tapes Tapes) ([]NotQueued, error) {
+	all, err := c.notQueued(ctx, tapes)
+	return slices.DeleteFunc(all, func(n NotQueued) bool { return n.Reason != NotYet }), err
+}
+
+func (c *Collections) notQueued(ctx context.Context, tapes Tapes) ([]NotQueued, error) {
 	type found struct {
 		NotQueued
 		row   catalog.Collection
@@ -154,6 +171,12 @@ func (c *Collections) NotQueued(ctx context.Context, tapes Tapes) ([]NotQueued, 
 				f.Reason = NotBlank
 			default:
 				p, err := c.due.plan(f.row.ID, f.key, func() (duePlan, error) {
+					if f.Snapshot {
+						// All of it goes on one tape, also if an older job has begun one.
+						all := f.row.Statistics
+						f.in.Items, f.in.Rules = []plan.Item{f.rules.asOne(catalog.Amount{Files: all.Files, Bytes: all.Bytes})}, plan.Rules{FillGaps: true}
+						return toDue(plan.Make(f.in)), nil
+					}
 					if err := c.itemsToPlan(ctx, f.row.ID, f.rules, f.open, nil, &f.in); err != nil {
 						return duePlan{}, err
 					}
@@ -217,8 +240,7 @@ type looking struct {
 	settled bool
 	// scanning means that it has not ended, or that the process was stopped meanwhile.
 	scanning bool
-	// begun means that the setup has ended and the library has a tape.
-	begun bool
+	mayBegin bool // see state.begun
 }
 
 func (s *state) looking(tapes Tapes) (*looking, error) {
@@ -236,11 +258,9 @@ func (s *state) looking(tapes Tapes) (*looking, error) {
 	if l.holds, err = s.tx.Holds(); err != nil {
 		return nil, err
 	}
-	// A catalog that was recovered from tapes has some before the setup ends.
-	if l.begun, err = setup.DoneIn(s.ctx, s.q); err != nil {
+	if l.mayBegin, err = s.begun(); err != nil {
 		return nil, err
 	}
-	l.begun = l.begun && slices.ContainsFunc(l.volumes, written)
 	blank, err := library.BlankTapes(s.ctx, s.q)
 	if err != nil {
 		return nil, err
@@ -274,7 +294,10 @@ func settled(s *catalog.ScanRecord) bool {
 // write it. NotYet means that only the plan can still find a reason.
 func (l *looking) why(row catalog.Collection) (*NotQueued, error) {
 	s := row.Statistics
-	if Kind(row.Kind) == Snapshot || s.WaitingItems+s.LaterItems == 0 {
+	if Kind(row.Kind) == Snapshot {
+		return l.firstSnapshot(row)
+	}
+	if s.WaitingItems+s.LaterItems == 0 {
 		return nil, nil
 	}
 	jobs, err := job.OfCollection(l.ctx, l.q, row.Slug)
@@ -309,14 +332,43 @@ func (l *looking) why(row catalog.Collection) (*NotQueued, error) {
 			catalog.HoldCancelled: NotCancelled, catalog.HoldFailed: NotFailed, catalog.HoldNothingWritten: NotWritten,
 			catalog.HoldUnreachable: NotReached,
 		}[hold.Reason]
-	case !l.begun:
+	case !l.mayBegin:
 		n.Reason = NotBegun
 	case !l.settled:
 		n.Reason = NotSettled
-	case slices.ContainsFunc(l.sources, func(s catalog.Source) bool { return s.Collection == row.ID && s.Unseen }):
+	case l.unseen(row):
 		n.Reason = NotSeen
 	default:
 		n.Reason = NotYet
+	}
+	return n, nil
+}
+
+// firstSnapshot is why for a collection of snapshots, which only asks for its first one. A turn
+// that has passed without a snapshot counts, so that a job that was cancelled does not come back.
+func (l *looking) firstSnapshot(row catalog.Collection) (*NotQueued, error) {
+	if !takesSnapshots(row) {
+		return nil, nil
+	}
+	all, err := l.snapshotting(time.Now())
+	if err != nil {
+		return nil, err
+	}
+	if _, had := all.turns[row.ID]; had {
+		return nil, nil
+	}
+	jobs, err := job.OfCollection(l.ctx, l.q, row.Slug)
+	if err != nil || slices.ContainsFunc(jobs, func(j job.Unfinished) bool { return j.Kind == SnapshotJob }) {
+		return nil, err
+	}
+	n := &NotQueued{Collection: row.Slug, Name: row.Name, Waiting: row.Statistics.WaitingBytes, Reason: NotYet, Snapshot: true, version: row.Version}
+	switch {
+	case !l.mayBegin:
+		n.Reason = NotBegun
+	case !l.settled:
+		n.Reason = NotSettled
+	case l.unseen(row):
+		n.Reason = NotSeen
 	}
 	return n, nil
 }

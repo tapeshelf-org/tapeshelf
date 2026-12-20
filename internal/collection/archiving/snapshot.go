@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"path"
 	"slices"
 	"time"
 
@@ -156,9 +157,12 @@ func (w *work) scan(ctx context.Context) (job.Outcome, error) {
 			switch s.Result {
 			case scan.Complete:
 				w.run.Detail("The storage folder has " + count(s.Found.Files, "file") + " now.")
-				return job.End(), nil
+				return w.seen(ctx)
 			case scan.Incomplete:
-				return job.End(), w.log("The scan before the snapshot could not look everywhere. Folders that it could not read are in the snapshot as they were before.")
+				if err := w.log("The scan before the snapshot could not look everywhere. Folders that it could not read are in the snapshot as they were before."); err != nil {
+					return job.Outcome{}, err
+				}
+				return w.seen(ctx)
 			}
 			return job.Stop("The scan before the snapshot did not come to its end, so nobody knows what has changed. Resume the job to scan again.", 0), nil
 		}
@@ -176,6 +180,19 @@ func (w *work) scan(ctx context.Context) (job.Outcome, error) {
 		case <-time.After(scanLook):
 		}
 	}
+}
+
+// seen ends the step, unless the catalog came back from the tapes and the scan has not found most
+// files of a folder. The catalog still has them, so the snapshot would have files that are not
+// there.
+func (w *work) seen(ctx context.Context) (job.Outcome, error) {
+	folder, unseen, err := w.Collections.UnseenFolder(ctx, w.p.Collection)
+	if err != nil || !unseen {
+		return job.End(), err
+	}
+	shown := path.Join(w.StorageDir, folder)
+	return w.unreachable(ctx, gone{shown, "The catalog came back from the tapes, and most files of " + shown + " have not been found since. " +
+		"Look whether the folder is complete. If you have deleted the files, scan the storage folder and say so there."})
 }
 
 // freeze decides what the snapshot has: what the last scan has found. A job can wait for weeks

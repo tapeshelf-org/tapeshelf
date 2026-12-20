@@ -1,6 +1,10 @@
 package catalog
 
-import "github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+import (
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+)
 
 // Hold keeps tapeshelf from writing a collection by itself after a job that has left
 // something behind. The catalog drops it when the state or the settings of the collection change.
@@ -40,6 +44,34 @@ func (t Tx) SetHold(h Hold) error {
 
 // DropHold does nothing if the collection has none.
 func (t Tx) DropHold(collection int64) error { return t.q.DeleteWriteHold(t.ctx, collection) }
+
+// SnapshotTurns returns when each collection had its last turn for a snapshot, by its number:
+// the newest complete snapshot, or the last turn that has passed without one. What can only be
+// from a clock that was wrong does not count, or it would keep the next one away for years.
+func (t Tx) SnapshotTurns(now time.Time) (map[int64]time.Time, error) {
+	taken, err := t.q.ListLastSnapshots(t.ctx, now.AddDate(0, 0, 1).Unix())
+	if err != nil {
+		return nil, err
+	}
+	// The user can remove one turn after the other that is still to come.
+	skips, err := t.q.ListSnapshotSkips(t.ctx, now.AddDate(5, 0, 0).Unix())
+	turns := map[int64]time.Time{}
+	for _, r := range taken {
+		turns[r.CollectionID] = time.Unix(r.TakenAt, 0)
+	}
+	for _, r := range skips {
+		if at := time.Unix(r.SkippedAt, 0); at.After(turns[r.CollectionID]) {
+			turns[r.CollectionID] = at
+		}
+	}
+	return turns, err
+}
+
+// SkipSnapshot records a turn of a collection that has passed without a snapshot, or that is not
+// going to have one.
+func (t Tx) SkipSnapshot(collection int64, at time.Time) error {
+	return t.q.SetSnapshotSkip(t.ctx, gen.SetSnapshotSkipParams{CollectionID: collection, SkippedAt: at.Unix()})
+}
 
 // LastScan returns the newest scan, or nil if there was none.
 func (t Tx) LastScan() (*ScanRecord, error) {

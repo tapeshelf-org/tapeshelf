@@ -169,6 +169,25 @@ func (c *Collections) FoldersWithFiles(ctx context.Context, id string) (folders 
 	return folders, err
 }
 
+// UnseenFolder returns a folder of a collection whose files no scan has found since the catalog
+// came back from the tapes, as a path below the storage folder. ok is false if there is none.
+func (c *Collections) UnseenFolder(ctx context.Context, id string) (folder string, ok bool, err error) {
+	err = c.store.ReadTx(ctx, func(q *gen.Queries) error {
+		folder, ok = "", false
+		s, row, err := c.one(ctx, q, id)
+		if err != nil {
+			return err
+		}
+		for _, source := range s.sources {
+			if source.Collection == row.ID && source.Unseen {
+				folder, ok = source.Path, true
+			}
+		}
+		return nil
+	})
+	return folder, ok, err
+}
+
 // RoomForSnapshots returns how many more snapshots fit on the newest tape of a collection if
 // each of them is as large as each. It looks at no drive, so it is an estimate from what the
 // library knows about the tape.
