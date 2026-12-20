@@ -12,8 +12,11 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
+
+	"modernc.org/sqlite"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 )
@@ -40,9 +43,41 @@ func testMigrations(t *testing.T, extra map[string]string) fs.FS {
 	return files
 }
 
-// mustOpen opens the store in dir with the real migrations and the given ones.
+// template returns the content of an empty database with the real migrations.
+// Applying them takes most of a second with the race detector. storetest has the
+// same for other packages, but it imports this one.
+var template = sync.OnceValues(func() ([]byte, error) {
+	dir, err := os.MkdirTemp("", "tapeshelf-store")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	s, err := Open(context.Background(), dir)
+	if err != nil {
+		return nil, err
+	}
+	// After this, the database is one file without a log.
+	if err := s.Close(); err != nil {
+		return nil, err
+	}
+	return os.ReadFile(filepath.Join(dir, FileName))
+})
+
+// mustOpen opens the store in dir with the real migrations and the given ones. If
+// there is none, it gets the real ones from the template. A test about migrations
+// that run in a new database calls Open or open.
 func mustOpen(t *testing.T, dir string, extra map[string]string) *Store {
 	t.Helper()
+	name := filepath.Join(dir, FileName)
+	if _, err := os.Stat(name); errors.Is(err, fs.ErrNotExist) {
+		content, err := template()
+		if err != nil {
+			t.Fatalf("create the template database: %v", err)
+		}
+		if err := os.WriteFile(name, content, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	s, err := open(t.Context(), dir, testMigrations(t, extra))
 	if err != nil {
 		t.Fatal(err)
@@ -152,6 +187,33 @@ func TestOpenTwiceChangesNothing(t *testing.T) {
 	}
 }
 
+// Every new connection reads the whole schema, which takes most of the time of Open.
+func TestOpenNeedsOneConnectionIfNothingIsMissing(t *testing.T) {
+	dir := t.TempDir()
+	mustClose(t, mustOpen(t, dir, nil))
+	mustOpenPreviews(t, dir).Close()
+	opened := 0
+	sqlite.RegisterConnectionHook(func(_ sqlite.ExecQuerierContext, dsn string) error {
+		if strings.Contains(dsn, dir) {
+			opened++
+		}
+		return nil
+	})
+	s, err := Open(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if opened != 1 {
+		t.Errorf("Open made %d connections, want 1", opened)
+	}
+	opened = 0
+	mustOpenPreviews(t, dir)
+	if opened != 1 {
+		t.Errorf("OpenPreviews made %d connections, want 1", opened)
+	}
+}
+
 func TestOpenRefusesANewerDatabaseAndLeavesItUsable(t *testing.T) {
 	newer := map[string]string{"900001010000_new.sql": "CREATE TABLE new (a INTEGER) STRICT;"}
 	dir := t.TempDir()
@@ -189,7 +251,11 @@ func TestAMigrationThatArrivesLateIsApplied(t *testing.T) {
 	}
 
 	// A new database gets the same migrations.
-	fresh := mustOpen(t, t.TempDir(), migrations)
+	fresh, err := open(t.Context(), t.TempDir(), testMigrations(t, migrations))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fresh.Close()
 	if got, want := appliedNames(t, s), appliedNames(t, fresh); !slices.Equal(got, want) {
 		t.Errorf("applied = %v, want %v as in a new database", got, want)
 	}

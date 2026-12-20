@@ -40,21 +40,27 @@ func settings(t *testing.T, q *gen.Queries) map[string]string {
 	return all
 }
 
+// The migrations run without foreign keys, so this looks at databases that were just
+// created and at those that had nothing missing.
 func TestEveryConnectionHasTheSettings(t *testing.T) {
-	s := mustOpen(t, t.TempDir(), nil)
-	common := map[string]string{
-		"journal_mode":       "wal",
-		"synchronous":        "2", // FULL
-		"foreign_keys":       "1",
-		"busy_timeout":       "5000",
-		"wal_autocheckpoint": "10000",
-		"journal_size_limit": "67108864",
-	}
-	for name, pool := range map[string]*sql.DB{"writer": s.writer, "readers": s.readers} {
+	const full, normal = "2", "1"
+	const large, usual = -65536, -2000
+	check := func(name string, pool *sql.DB, synchronous string, cache int, readOnly bool) {
 		t.Run(name, func(t *testing.T) {
+			wanted := map[string]string{
+				"journal_mode":       "wal",
+				"synchronous":        synchronous,
+				"foreign_keys":       "1",
+				"busy_timeout":       "5000",
+				"wal_autocheckpoint": "10000",
+				"journal_size_limit": "67108864",
+				"cache_size":         fmt.Sprint(cache),
+				"query_only":         map[bool]string{false: "0", true: "1"}[readOnly],
+			}
 			size := pool.Stats().MaxOpenConnections
-			// The second round uses new connections, because the first one breaks its
-			// own, as a cancelled query can.
+			// The first round begins with the connection that Open has used. The second
+			// one has only new ones, because the first one breaks its own, as a
+			// cancelled query can.
 			for round := range 2 {
 				var conns []*sql.Conn
 				for range size {
@@ -63,16 +69,10 @@ func TestEveryConnectionHasTheSettings(t *testing.T) {
 						t.Fatal(err)
 					}
 					conns = append(conns, conn)
-					for pragma, want := range common {
+					for pragma, want := range wanted {
 						if got := query[string](t, conn, "PRAGMA "+pragma); got != want {
 							t.Errorf("round %d, connection %d: %s = %s, want %s", round, len(conns), pragma, got, want)
 						}
-					}
-					if got := query[int](t, conn, "PRAGMA cache_size"); (got == -65536) != (name == "writer") {
-						t.Errorf("round %d, connection %d: cache_size = %d", round, len(conns), got)
-					}
-					if got := query[bool](t, conn, "PRAGMA query_only"); got != (name == "readers") {
-						t.Errorf("round %d, connection %d: query_only = %t", round, len(conns), got)
 					}
 				}
 				for _, conn := range conns {
@@ -83,6 +83,22 @@ func TestEveryConnectionHasTheSettings(t *testing.T) {
 				}
 			}
 		})
+	}
+	dir := t.TempDir()
+	for _, database := range []string{"new", "existing"} {
+		s, err := Open(t.Context(), dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(database+" catalog, writer", s.writer, full, large, false)
+		check(database+" catalog, readers", s.readers, full, usual, true)
+		mustClose(t, s)
+		p := mustOpenPreviews(t, dir)
+		check(database+" previews, writer", p.writer, normal, usual, false)
+		check(database+" previews, readers", p.readers, full, usual, true)
+		if err := p.Close(); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

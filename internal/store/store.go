@@ -68,19 +68,15 @@ func open(ctx context.Context, dir string, migrations fs.FS) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := migrateFile(ctx, path, migrations); err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
-	}
-
 	s := &Store{path: path}
-	if s.writer, err = openPool(path, 1, url.Values{
+	if s.writer, err = openWriter(ctx, path, migrations, url.Values{
 		"_txlock": {"immediate"},
 		// 64 MB instead of 2 MB. Hashes go to random places of their index, and
 		// without this, writing becomes slower as soon as the index is larger than
 		// the cache. SQLite takes the memory only when it needs it.
 		"_pragma": {"cache_size(-65536)"},
 	}); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	// A few more than a small NAS has cores, because a long export may keep one.
 	if s.readers, err = openPool(path, max(4, runtime.NumCPU()), url.Values{"_query_only": {"1"}}); err != nil {

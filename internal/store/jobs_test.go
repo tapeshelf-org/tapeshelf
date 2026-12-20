@@ -10,11 +10,7 @@ import (
 // The history of jobs grows for years, and the workers ask for the unfinished
 // jobs every few seconds. So these queries must not read the whole table.
 func TestJobQueriesUseTheirIndexes(t *testing.T) {
-	s, err := Open(t.Context(), t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
+	s := mustOpen(t, t.TempDir(), nil)
 	content, err := os.ReadFile("queries/jobs.sql")
 	if err != nil {
 		t.Fatal(err)

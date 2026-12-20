@@ -64,12 +64,9 @@ func openPreviews(ctx context.Context, path string) (_ *Previews, err error) {
 	if err := shrinkable(ctx, path); err != nil {
 		return nil, err
 	}
-	if err := migrateFile(ctx, path, migrations); err != nil {
-		return nil, err
-	}
 	p := &Previews{dir: filepath.Dir(path)}
 	// A power cut may take the last previews, because they are made again.
-	if p.writer, err = openPool(path, 1, url.Values{"_txlock": {"immediate"}, "_synchronous": {"NORMAL"}}); err != nil {
+	if p.writer, err = openWriter(ctx, path, migrations, url.Values{"_txlock": {"immediate"}, "_synchronous": {"NORMAL"}}); err != nil {
 		return nil, err
 	}
 	if p.readers, err = openPool(path, 4, url.Values{"_query_only": {"1"}}); err != nil {
