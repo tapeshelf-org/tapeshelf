@@ -212,6 +212,8 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/collection/describing` | asks the exporters of collections, for a write job or on request, and has the answers stored. Whatever an exporter does, the last good answer stays. Afterwards it has small pictures made. See "Summaries" |
 | `internal/collection/archiving` | the job kind `write`, which puts what waits on one tape after the other, the kind `snapshot`, which is the same one with another plan (see "Snapshots"), and `Automatic`, which adds write jobs. Its package comment has what is true on the tape and in the catalog at every moment |
 | `internal/collection/copying` | the job kind `copy`, which makes another copy of a full tape through the staging folder, and which copies are missing. Its package comment has the way of the files and what is true after an interruption. See "Copy tapes" |
+| `internal/collection/rebuilding` | the job kind `rebuild`, which makes a new tape for a lost or damaged one out of everything that still has its files, and adds later what was missing then. Its package comment has the order of the sources and what is true after an interruption. See "Rebuild tapes" |
+| `internal/collection/relay` | what `copying` and `rebuilding` share: files go from one tape to another through the staging folder, with one drive. The folder of a job, writing the new tape and reading it back, and what happens when a tape is of no use |
 | `internal/plan` | which items go on which volume, when a volume starts and when it is closed, and how much fits on a tape; pure functions. Its package comment has the rules. See "Planning volumes" |
 | `internal/library/checking` | the job kind `check`, which reads a whole tape and compares it with the catalog. Its package comment has what is compared and what is stored. See "Check tapes" |
 | `internal/library/worktape` | what every job that writes checks about its tape: is it blank, or its own, or somebody else's |
@@ -898,10 +900,21 @@ err = folder.Check(ctx)
 
 - **Reading the original is `checking.Take`**, with a taker that also keeps the files. So a copy and a check cannot come to different results about a tape.
 - **`Kind.NotQueued` is the only place that says which copies are missing and why.** `archiving.Automatic` adds them after the write jobs, through its field `Also`, with `job.Spec.Still`.
-- **A tape can become useless while the job rests**, because somebody marks it or another drive has the jobs. `leave.go` decides that, for `Look`, `Resume` and each step.
+- **A tape can become useless while the job rests**, because somebody marks it or another drive has the jobs. `relay.Base.Unusable` and `leave.go` decide that, for `Look`, `Resume` and each step.
 - **A copy counts only when the tape is complete.** `library.HoldCopy` and the table `copy_holds` keep what a job leaves behind. Before the end, the sizes and hashes of both tapes are compared once more in the catalog (`Tx.SumToCheck`).
-- **The staging folder** has one folder for each job, which `Kind.Cleanup` deletes. What belongs to no job is deleted once after a start, before the first copies are added. `Plan.Needed` has the only formula for its room.
+- **The staging folder** has one folder for each job, which `Kind.Cleanup` deletes. What belongs to no job is deleted once after a start, before the first copies are added. `relay.Needs` has the only formula for its room.
 - **The drive of the tests fails at a mount of the original that is not read-only**, and `TestPowerCutAnywhere` cuts the power at every operation of the drive. Change its number of operations when the job does more.
+
+### Rebuild tapes
+
+`internal/collection/rebuilding` is the job. `docs/product.md`, "Rebuilding a volume", has the rules.
+
+- **`missing_files` is the list of what the new tape still needs**, and what it lacks in the end. The checkpoint only says which sources were read. So nothing in the job has a list of files in memory, and a file that nobody has cannot be forgotten.
+- **Everything gets into the staging folder through `relay.Folder`**, which compares the sha256 while it copies. Do not write there in another way.
+- **The old tape is read by `checking.Take`**, and single files of it and of other tapes by `checking.Use`, which goes on after a file that cannot be read. A copy fails there instead.
+- **What is added later is the same kind of job**, with `missing_only`. `Kind.Add` finds out from the catalog and the drives whether there is something to do, so nothing has to be remembered over a restart. A hold (`library.HoldCopy`) keeps it from coming back after somebody has cancelled it.
+- **The old tape becomes replaced in the transaction that closes the new one**, in `relay.Work.Finalize`. `Kind.Whole` counts the files of both tapes before that.
+- **`TestPowerCutAnywhere` and `TestPowerCutLater`** cut the power after every second operation of the drive, and `make test-scale` after every one. Change their numbers of operations when the job does more.
 
 ### The first archive
 

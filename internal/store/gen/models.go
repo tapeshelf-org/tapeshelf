@@ -308,6 +308,14 @@ type LabelLayout struct {
 	Version  int64
 }
 
+type MissingFile struct {
+	TapeID   int64
+	TapeFile int64
+	Offset   int64
+	Own      int64
+	State    int64
+}
+
 type Notice struct {
 	ID           int64
 	Event        string

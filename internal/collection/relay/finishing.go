@@ -1,4 +1,4 @@
-package copying
+package relay
 
 import (
 	"context"
@@ -20,26 +20,26 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
-// errWrong means that the copy does not have what was written to it.
-var errWrong = errors.New("the copy is not what was written")
+// errWrong means that the new tape does not have what was written to it.
+var errWrong = errors.New("the tape does not have what was written")
 
 // storeEvery is how much reading a crash can cost, besides that of one file.
 const storeEvery = time.Minute
 
 // back is one call of the step verify with a mounted volume.
 type back struct {
-	*work
+	*Work
 	v      *worktape.Mounted
 	at     *worktape.Places
 	o      pipeline.Options
 	right  []int64 // what was read back and is not stored yet
 	stored time.Time
-	meter  meter
+	meter  *Meter
 }
 
-// verify reads back everything that nobody has read back yet. The volume was unmounted since, so
+// Verify reads back everything that nobody has read back yet. The volume was unmounted since, so
 // nothing comes from a buffer.
-func (w *work) verify(ctx context.Context) (out job.Outcome, err error) {
+func (w *Work) Verify(ctx context.Context) (out job.Outcome, err error) {
 	var left job.Amount
 	err = w.unverified(ctx, func(page []catalog.Unverified) error {
 		for _, u := range page {
@@ -50,7 +50,7 @@ func (w *work) verify(ctx context.Context) (out job.Outcome, err error) {
 	if err != nil || left.Files == 0 {
 		return job.End(), err
 	}
-	if _, err := w.open(); err != nil {
+	if _, err := w.Open(); err != nil {
 		return job.Outcome{}, err
 	}
 	v, out, err := w.mount(ctx, tape.ReadOnly)
@@ -58,15 +58,15 @@ func (w *work) verify(ctx context.Context) (out job.Outcome, err error) {
 		return out, err
 	}
 	defer func() { err = errors.Join(err, v.Unmount()) }()
-	b := &back{work: w, v: v, stored: time.Now(), meter: meter{run: w.run, what: "Everything on " + w.c.Tape + " is read again and compared", total: left, began: time.Now()}}
+	b := &back{Work: w, v: v, stored: time.Now(), meter: NewMeter(w.Run, "Everything on "+w.State.Tape+" is read again and compared", left)}
 	if b.at, err = worktape.PlacesOf(ctx, v); err != nil {
 		return job.Outcome{}, err
 	}
-	if b.o, err = w.options(ctx); err != nil {
+	if b.o, err = w.Options(ctx); err != nil {
 		return job.Outcome{}, err
 	}
-	b.meter.start(job.Amount{})
-	b.o.Progress = func(p pipeline.Progress) { b.meter.show(p.Bytes) }
+	b.meter.Start(job.Amount{})
+	b.o.Progress = func(p pipeline.Progress) { b.meter.Show(p.Bytes) }
 	err = w.unverified(ctx, func(page []catalog.Unverified) error { return b.page(ctx, page) })
 	// Also after an error, so that nothing is read twice.
 	if stored := b.store(); stored != nil {
@@ -78,12 +78,12 @@ func (w *work) verify(ctx context.Context) (out job.Outcome, err error) {
 	return job.End(), err
 }
 
-// unverified lists what is on the copy and was not read back, in the order of the tape.
-func (w *work) unverified(ctx context.Context, each func([]catalog.Unverified) error) error {
+// unverified lists what is on the new tape and was not read back, in the order of the tape.
+func (w *Work) unverified(ctx context.Context, each func([]catalog.Unverified) error) error {
 	for after := (catalog.Recorded{}); ; {
-		page, err := w.Catalog.Unverified(ctx, w.c.Row, after, atOnce)
+		page, err := w.Catalog.Unverified(ctx, w.State.Row, after, atOnce)
 		if err != nil {
-			return storeError{err}
+			return StoreError{err}
 		}
 		if len(page) == 0 {
 			return nil
@@ -95,8 +95,8 @@ func (w *work) unverified(ctx context.Context, each func([]catalog.Unverified) e
 	}
 }
 
-// page reads some files back. Each of them is compared as a whole with what came from the
-// original, also a pack.
+// page reads some files back. Each of them is compared as a whole with what is in the
+// folder, also a pack.
 func (b *back) page(ctx context.Context, page []catalog.Unverified) error {
 	expected := make([]pipeline.Expected, len(page))
 	for i, u := range page {
@@ -104,25 +104,25 @@ func (b *back) page(ctx context.Context, page []catalog.Unverified) error {
 		if !ok {
 			return fmt.Errorf("%w: nothing is in block %d", errWrong, u.Block)
 		}
-		read := b.files.named[f.Path]
+		read := b.Files.named[f.Path]
 		if read == nil {
-			return errStaged
+			return ErrFolder
 		}
 		expected[i] = pipeline.Expected{Name: f.Path, Size: read.Size, SHA256: read.hash()}
 	}
 	next := 0
-	b.meter.again()
-	_, err := b.pipeline(b.drive.Info().Serial).Verify(ctx, b.v, slices.Values(expected), b.o, func(v pipeline.Verified) error {
+	b.meter.Again()
+	_, err := b.Pipeline(b.Drive.Info().Serial).Verify(ctx, b.v, slices.Values(expected), b.o, func(v pipeline.Verified) error {
 		u := page[next]
 		next++
 		if v.Err != nil {
 			if errors.Is(v.Err, pipeline.ErrMismatch) {
-				drives.ReadWrong(b.drive) // it notices by itself what cannot be read
+				drives.ReadWrong(b.Drive) // it notices by itself what cannot be read
 			}
 			return fmt.Errorf("%w: %w", errWrong, v.Err)
 		}
 		b.right = append(b.right, u.ID)
-		b.meter.add(u.Size)
+		b.meter.Add(u.Size)
 		if time.Since(b.stored) < storeEvery {
 			return nil
 		}
@@ -139,26 +139,26 @@ func (b *back) store() error {
 	}
 	ids := b.right
 	b.right = nil
-	return b.save(func(ctx context.Context, q *gen.Queries) (func(), error) {
+	return b.Save(func(ctx context.Context, q *gen.Queries) (func(), error) {
 		return nil, catalog.In(ctx, q).Verified(ids, time.Now())
 	})
 }
 
-// finalize lets the copy describe itself, and lets it count as complete.
-func (w *work) finalize(ctx context.Context) (job.Outcome, error) {
-	w.run.Progress(job.Amount{}, job.Amount{})
-	if !w.c.Closed {
+// Finalize lets the tape describe itself, and lets it count as complete. is says what it is then.
+func (w *Work) Finalize(ctx context.Context, is func(library.Tape) string) (job.Outcome, error) {
+	w.Run.Progress(job.Amount{}, job.Amount{})
+	if !w.State.Closed {
 		if out, done, err := w.describe(ctx); !done || err != nil {
 			return out, err
 		}
 	}
-	if !w.c.Undescribed {
-		why, err := w.unusable(ctx, &w.c, w.drive.Info())
+	if !w.State.Undescribed {
+		why, err := w.Unusable(ctx, w.State, w.Drive.Info())
 		if err != nil {
-			return job.Outcome{}, storeError{err}
+			return job.Outcome{}, StoreError{err}
 		}
 		if why != "" {
-			if err := w.log("%s, so its description was not read back.", why); err != nil {
+			if err := w.Tell("%s, so its description was not read back.", why); err != nil {
 				return job.Outcome{}, err
 			}
 		} else if out, done, err := w.checkDescription(ctx); !done || err != nil {
@@ -166,20 +166,20 @@ func (w *work) finalize(ctx context.Context) (job.Outcome, error) {
 		}
 	}
 	w.Writer.Backups.StartAfterTape()
-	made, err := w.Library.Tape(ctx, w.c.Tape)
+	made, err := w.Library.Tape(ctx, w.State.Tape)
 	if err != nil {
 		return job.Outcome{}, err
 	}
-	text := fmt.Sprintf("%s is copy %d of %s now, with everything that is on %s.", made.ID, made.Copy, made.Name, w.r.Tape)
+	text := is(made)
 	if made.Condition != library.OK {
 		text = fmt.Sprintf("%s was complete, and somebody has marked it as %s since. So it does not count.", made.ID, made.Condition)
 	}
-	w.run.Detail(text)
-	return job.End(), w.log("%s", text)
+	w.Run.Detail(text)
+	return job.End(), w.Tell("%s", text)
 }
 
-// describe writes /_tapeshelf/ and closes the copy. done is false if the job has to wait.
-func (w *work) describe(ctx context.Context) (out job.Outcome, done bool, err error) {
+// describe writes /_tapeshelf/ and closes the tape. done is false if the job has to wait.
+func (w *Work) describe(ctx context.Context) (out job.Outcome, done bool, err error) {
 	c, err := w.described(ctx)
 	if err != nil {
 		return out, false, err
@@ -189,20 +189,20 @@ func (w *work) describe(ctx context.Context) (out job.Outcome, done bool, err er
 		return out, false, err
 	}
 	defer func() { err = errors.Join(err, v.Unmount()) }()
-	w.run.Detail("Writing the manifest and a copy of the catalog on the tape.")
-	if w.c.DescribedFrom.IsZero() {
-		w.c.DescribedFrom = time.Now()
-		if err := w.save(nil); err != nil {
+	w.Run.Detail("Writing the manifest and a copy of the catalog on the tape.")
+	if w.State.DescribedFrom.IsZero() {
+		w.State.DescribedFrom = time.Now()
+		if err := w.Save(nil); err != nil {
 			return out, false, err
 		}
 	}
-	v.Known.Full = true // nothing is ever added to a copy
+	v.Known.Full = true // nothing more is added
 	_, err = w.Writer.Write(ctx, v, *v.Known, c)
 	switch {
 	case errors.Is(err, tape.ErrNoSpace):
 		// Everything else is there and was read back, and the catalog knows it.
-		w.c.Undescribed = true
-		if err := w.log("%s has no room for its manifest, but it has everything that is on %s.", w.c.Tape, w.r.Tape); err != nil {
+		w.State.Undescribed = true
+		if err := w.Tell("%s has no room for its manifest, but it has everything that came from %s.", w.State.Tape, w.From); err != nil {
 			return out, false, err
 		}
 	case err != nil:
@@ -212,60 +212,59 @@ func (w *work) describe(ctx context.Context) (out job.Outcome, done bool, err er
 	if err != nil {
 		return out, false, err
 	}
-	w.c.Closed = true
-	err = w.save(func(ctx context.Context, q *gen.Queries) (func(), error) {
-		return w.in(ctx, q, func(tx *library.Tx) error {
-			return errors.Join(tx.Written(w.c.Tape, usage), tx.Fill(w.c.Tape), tx.Complete(w.c.Tape))
+	w.State.Closed = true
+	err = w.Save(func(ctx context.Context, q *gen.Queries) (func(), error) {
+		return w.In(ctx, q, func(tx *library.Tx) error {
+			return errors.Join(w.changed(tx, usage, nil), tx.Fill(w.State.Tape), w.Complete(ctx, q, tx), tx.Complete(w.State.Tape))
 		})
 	})
 	if err != nil {
-		w.c.Closed = false
+		w.State.Closed = false
 	}
 	return out, err == nil, err
 }
 
 // ofStore marks an error as one of the data folder, unless it is one of the tape: the copy of the
 // catalog needs room there.
-func (w *work) ofStore(ctx context.Context, err error) error {
+func (w *Work) ofStore(ctx context.Context, err error) error {
 	if _, told := errors.AsType[*fault.Error](err); told || ctx.Err() != nil || worktape.OfTape(err) {
 		return err
 	}
-	return storeError{err}
+	return StoreError{err}
 }
 
-// described returns the collection for the description. It is an error if the catalog does not have
-// as much for the copy as for the original: whatever the reason is, such a copy must not count.
-func (w *work) described(ctx context.Context) (c ontape.Collection, err error) {
-	from, err := w.Library.Tape(ctx, w.r.Tape)
+// described returns the collection for the description. It is an error if the tape has not everything.
+func (w *Work) described(ctx context.Context) (c ontape.Collection, err error) {
+	made, err := w.Library.Tape(ctx, w.State.Tape)
 	if err != nil {
 		return c, err
 	}
-	var original, made catalog.Amount
-	err = w.Store.ReadTx(ctx, func(q *gen.Queries) (err error) {
-		tx := catalog.In(ctx, q)
-		if original, err = tx.SumToCheck(from.Row); err != nil {
+	err = w.Store.ReadTx(ctx, func(q *gen.Queries) error {
+		if err := w.Whole(ctx, q); err != nil {
 			return err
 		}
-		if made, err = tx.SumToCheck(w.c.Row); err != nil {
-			return err
-		}
-		all, err := tx.Collections()
-		of := of(all, from)
+		all, err := catalog.In(ctx, q).Collections()
+		of := CollectionOf(all, made)
 		c = ontape.Collection{ID: of.Slug, Name: of.Name, Kind: of.Kind}
 		return err
 	})
-	switch {
-	case err != nil:
-		return c, storeError{err}
-	case original != made:
-		w.Log.ErrorContext(ctx, "a copy has not everything", "job", w.run.ID, "tape", w.c.Tape, "original", original, "copy", made)
-		return c, errStaged
+	if err != nil && !errors.Is(err, ErrFolder) {
+		err = StoreError{err}
 	}
-	return c, nil
+	return c, err
+}
+
+// CollectionOf returns the collection of a tape.
+func CollectionOf(all []catalog.Collection, t library.Tape) catalog.Collection {
+	i := slices.IndexFunc(all, func(c catalog.Collection) bool { return c.Slug == t.Collection })
+	if i < 0 {
+		return catalog.Collection{Slug: t.Collection, Name: t.Collection}
+	}
+	return all[i]
 }
 
 // checkDescription reads the description back.
-func (w *work) checkDescription(ctx context.Context) (out job.Outcome, done bool, err error) {
+func (w *Work) checkDescription(ctx context.Context) (out job.Outcome, done bool, err error) {
 	v, out, err := w.mount(ctx, tape.ReadOnly)
 	if v == nil {
 		return out, false, err
@@ -274,10 +273,10 @@ func (w *work) checkDescription(ctx context.Context) (out job.Outcome, done bool
 	var previews map[int64][]catalog.SHA256
 	folder, err := ontape.Open(ctx, v)
 	if err == nil {
-		previews, err = folder.CheckNew(ctx, w.c.DescribedFrom)
+		previews, err = folder.CheckNew(ctx, w.State.DescribedFrom)
 	}
 	if errors.Is(err, ontape.ErrDamaged) || errors.Is(err, ontape.ErrNone) {
-		return out, false, failure(err, "Everything on %s was read back, so it counts as a copy. But its description in /_tapeshelf/ is damaged.", w.c.Tape)
+		return out, false, Failure(err, "Everything on %s was read back, so it counts. But its description in /_tapeshelf/ is damaged.", w.State.Tape)
 	}
 	if err != nil {
 		return out, false, err
@@ -288,15 +287,15 @@ func (w *work) checkDescription(ctx context.Context) (out job.Outcome, done bool
 	for _, zip := range slices.Sorted(maps.Keys(previews)) {
 		// Without it, the previews only take room here, so an error ends nothing.
 		if err := w.Previews.OnTape(ctx, folder.Collection.ID, folder.VolumeUUID, zip, previews[zip]); err != nil {
-			w.Log.WarnContext(ctx, "cannot store which previews are on a tape, so they all stay here", "job", w.run.ID, "tape", w.c.Tape, "err", err)
+			w.Log.WarnContext(ctx, "cannot store which previews are on a tape, so they all stay here", "job", w.Run.ID, "tape", w.State.Tape, "err", err)
 			break
 		}
 	}
 	return out, true, nil
 }
 
-// meter tells the user how far a step is.
-type meter struct {
+// Meter tells the user how far a step is.
+type Meter struct {
 	run         *job.Run
 	what        string
 	done, total job.Amount
@@ -305,21 +304,31 @@ type meter struct {
 	began       time.Time
 }
 
-func (m *meter) start(done job.Amount) {
+// NewMeter returns one for a step that does what, with this much in all.
+func NewMeter(run *job.Run, what string, total job.Amount) *Meter {
+	return &Meter{run: run, what: what, total: total, began: time.Now()}
+}
+
+// Start is called once, with what was done before.
+func (m *Meter) Start(done job.Amount) {
 	m.done, m.before, m.from = done, done.Bytes, done.Bytes
-	m.show(0)
+	m.Show(0)
 }
 
-// again is called before the next call of the pipeline.
-func (m *meter) again() { m.before = m.done.Bytes }
+// Again is called before the next call of the pipeline.
+func (m *Meter) Again() { m.before = m.done.Bytes }
 
-func (m *meter) add(bytes int64) {
-	m.done.Files, m.done.Bytes = m.done.Files+1, m.done.Bytes+bytes
-	m.show(m.done.Bytes - m.before)
+// Add counts a file.
+func (m *Meter) Add(bytes int64) { m.Got(job.Amount{Files: 1, Bytes: bytes}) }
+
+// Got counts several files.
+func (m *Meter) Got(some job.Amount) {
+	m.done.Files, m.done.Bytes = m.done.Files+some.Files, m.done.Bytes+some.Bytes
+	m.Show(m.done.Bytes - m.before)
 }
 
-// show gets how much the present call of the pipeline has done.
-func (m *meter) show(bytes int64) {
+// Show gets how much the present call of the pipeline has done.
+func (m *Meter) Show(bytes int64) {
 	m.run.Progress(job.Amount{Bytes: min(max(m.before+bytes, m.done.Bytes), m.total.Bytes), Files: m.done.Files}, m.total)
 	m.run.Detail(m.what)
 	if spent := time.Since(m.began); spent >= time.Second && m.done.Bytes > m.from {

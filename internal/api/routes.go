@@ -69,6 +69,8 @@ func (a *API) table() []route {
 		{on: "POST /api/v1/tapes/{id}/check", scope: access.Queue, do: a.checkTape},
 		{on: "POST /api/v1/tapes/{id}/copy", scope: access.Queue, do: a.copyTape, dryRun: a.planCopy},
 		{on: "GET /api/v1/tapes/{id}/unreadable", scope: access.Read, do: a.listUnreadable},
+		{on: "POST /api/v1/tapes/{id}/rebuild", scope: access.Queue, do: a.rebuildTape},
+		{on: "GET /api/v1/tapes/{id}/missing", scope: access.Read, do: a.listMissing},
 		{on: "POST /api/v1/tapes/{id}/lost", scope: access.Manage, do: a.markTape},
 		{on: "POST /api/v1/tapes/{id}/found", scope: access.Manage, do: a.findTape},
 		{on: "GET /api/v1/inventory/blank-tapes", scope: access.Read, do: a.getBlankTapes},

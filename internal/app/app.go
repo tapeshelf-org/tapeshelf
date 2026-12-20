@@ -14,6 +14,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/rebuilding"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/idempotency"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label/printing"
@@ -54,6 +55,7 @@ type App struct {
 	blank       *blanktape.Finder  // nil without UseBlankTapes
 	copies      *copying.Kind      // nil without UseCopies
 	recovery    *recovery.Recovery // nil without UseRecovery
+	rebuilds    *rebuilding.Kind   // nil without UseRebuilds
 }
 
 // New returns the application on top of st. The caller starts and stops the

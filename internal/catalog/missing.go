@@ -1,0 +1,249 @@
+package catalog
+
+import (
+	"context"
+	"maps"
+	"slices"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+)
+
+// This file is for the rebuild of a volume. The table missing_files has what the job still needs,
+// and what the new tape lacks in the end. Each file there is known by the entry that an older tape
+// of the volume has.
+
+// MissingState says what a job has of a missing file.
+type MissingState int64
+
+const (
+	MissingWanted MissingState = iota // nothing
+	MissingLoose                      // it waits in the staging folder for the others of its pack
+	MissingFound                      // it is in the staging folder as it goes on the new tape
+)
+
+// Missing is a file that the volume should have.
+type Missing struct {
+	Unreadable       // Others is only for the user; see Places
+	MissingAt        // which one it is
+	Own        bool  // the entry is on the tape itself, and not on an older one
+	Failed     bool  // a check could not read the entry
+	Pack       int64 // the pack of the entry, or 0
+	PartSHA256 *SHA256
+	Recorded   Recorded // the entry
+	// Places are all entries that have the content.
+	Places []Location
+	// NAS are the paths below the storage folder at which the last scan has seen it.
+	NAS []string
+	// These are for a pack, as Version has them. ModTime is zero if nobody knows it.
+	ModTime    time.Time
+	Owner      *filemeta.Owner
+	Attributes filemeta.Attributes
+}
+
+// MissingAt is the position in the list.
+type MissingAt struct {
+	Entry  int64 // the number of the file on a tape, as returned by RecordWritten
+	Offset int64 // in the pack
+}
+
+// pathsAtMost is how many paths on the NAS Missing has. Thousands of files can be the same.
+const pathsAtMost = 5
+
+// ListMissing returns the next files that a tape lacks and that are in a state.
+func (c *Catalog) ListMissing(ctx context.Context, tape int64, state MissingState, after MissingAt, limit int) (files []Missing, err error) {
+	err = c.store.ReadTx(ctx, func(q *gen.Queries) error {
+		rows, err := q.ListMissingFiles(ctx, gen.ListMissingFilesParams{Tape: tape, File: after.Entry, Offset: after.Offset, State: int64(state), Own: 1, Count: int64(limit)})
+		if err != nil || len(rows) == 0 {
+			return err
+		}
+		entries := make([]lostEntry, len(rows))
+		ids, contentIDs := make([]int64, len(rows)), make([]int64, len(rows))
+		for i, r := range rows {
+			entries[i] = lostEntry{r.TapeFile, r.Offset, r.MemberFile, r.MemberContent}
+			ids[i], contentIDs[i] = entries[i].fileID(), entries[i].contentOf()
+		}
+		elsewhere, contents, err := elsewhereOf(ctx, q, entries)
+		if err != nil {
+			return err
+		}
+		nas := map[int64][]int64{}
+		wanted := distinct(contentIDs)
+		nullable := make([]*int64, len(wanted))
+		for i := range wanted {
+			nullable[i] = &wanted[i]
+		}
+		same, err := q.ListFilesOnNASWithContents(ctx, nullable)
+		if err != nil {
+			return err
+		}
+		for _, f := range same {
+			if content := value(f.ContentID); len(nas[content]) < pathsAtMost {
+				nas[content] = append(nas[content], f.ID)
+			}
+		}
+		paths, err := filePaths(ctx, q, slices.Concat(slices.Collect(maps.Values(nas))...))
+		if err != nil {
+			return err
+		}
+		known, err := In(ctx, q).FilesByID(ids)
+		if err != nil {
+			return err
+		}
+		versions := map[int64][]Version{}
+		for _, f := range known {
+			versions[f.ID] = f.Versions
+		}
+		files = make([]Missing, len(rows))
+		for i, r := range rows {
+			m := Missing{
+				Unreadable: elsewhere[i], MissingAt: MissingAt{r.TapeFile.ID, r.Offset}, Own: r.Own != 0, Failed: r.Unreadable != 0,
+				Pack: value(r.TapeFile.PackID), PartSHA256: hashOf(r.TapeFile.PartSha256), Recorded: toRecorded(r.TapeFile), Places: contents[contentIDs[i]].locations,
+			}
+			for _, id := range nas[contentIDs[i]] {
+				m.NAS = append(m.NAS, paths[id])
+			}
+			for _, v := range versions[ids[i]] {
+				if v.SHA256 != nil && *v.SHA256 == m.SHA256 {
+					m.ModTime, m.Owner, m.Attributes = v.ModTime, v.Owner, v.Attributes
+				}
+			}
+			files[i] = m
+		}
+		return nil
+	})
+	return files, err
+}
+
+// MissingFiles returns what a tape lacks for good, in pages, with every other place where each file
+// is now.
+func (c *Catalog) MissingFiles(ctx context.Context, tape int64, page paging.Request) (result paging.Page[Unreadable], err error) {
+	var from MissingAt
+	if err := page.After(&from); err != nil {
+		return result, err
+	}
+	err = c.store.ReadTx(ctx, func(q *gen.Queries) error {
+		rows, err := q.ListMissingFiles(ctx, gen.ListMissingFilesParams{Tape: tape, File: from.Entry, Offset: from.Offset, State: -1, Count: int64(page.Limit + 1)})
+		if err != nil {
+			return err
+		}
+		cut := paging.Cut(rows, page.Limit, func(r gen.ListMissingFilesRow) any { return MissingAt{r.TapeFile.ID, r.Offset} })
+		entries := make([]lostEntry, len(cut.Items))
+		for i, r := range cut.Items {
+			entries[i] = lostEntry{r.TapeFile, r.Offset, r.MemberFile, r.MemberContent}
+		}
+		result.Next = cut.Next
+		result.Items, _, err = elsewhereOf(ctx, q, entries)
+		return err
+	})
+	return result, err
+}
+
+// SumMissing returns how much a tape lacks that is in a state.
+func (c *Catalog) SumMissing(ctx context.Context, tape int64, state MissingState) (Amount, error) {
+	return In(ctx, c.store.Read()).SumMissing(tape, state)
+}
+
+// SumMissing is that of Catalog.
+func (t Tx) SumMissing(tape int64, state MissingState) (Amount, error) {
+	sum, err := t.q.SumMissingFiles(t.ctx, gen.SumMissingFilesParams{Tape: tape, State: int64(state)})
+	return Amount{Files: sum.Files, Bytes: sum.Bytes}, err
+}
+
+// Miss puts an entry of a tape on the list of what is missing there, with every file in it.
+func (t Tx) Miss(entry int64) error { return t.q.AddMissingEntry(t.ctx, entry) }
+
+// HasMissing says what a job has of a missing file.
+func (t Tx) HasMissing(tape int64, at MissingAt, state MissingState) error {
+	return t.q.SetMissingState(t.ctx, gen.SetMissingStateParams{State: int64(state), TapeID: tape, TapeFile: at.Entry, Offset: at.Offset})
+}
+
+// HasMissingPack says that a job has everything of a pack that was in one of some states.
+func (t Tx) HasMissingPack(tape, entry int64, before ...MissingState) error {
+	states := make([]int64, len(before))
+	for i, s := range before {
+		states[i] = int64(s)
+	}
+	return t.q.ChangeMissingState(t.ctx, gen.ChangeMissingStateParams{State: int64(MissingFound), Tape: tape, File: entry, Before: states})
+}
+
+// OfPack returns how many files of a pack a tape lacks, and how many of these the job has not found.
+func (t Tx) OfPack(tape, entry int64) (files, wanted int64, err error) {
+	n, err := t.q.CountMissingInPack(t.ctx, gen.CountMissingInPackParams{TapeID: tape, TapeFile: entry})
+	return n.Files, n.Wanted, err
+}
+
+// ResetMissing forgets what a job had of the files that a tape lacks. With own, it also forgets
+// what the job has put on the list.
+func (t Tx) ResetMissing(tape int64, own bool) error {
+	if own {
+		if err := t.q.DeleteOwnMissingFiles(t.ctx, tape); err != nil {
+			return err
+		}
+	}
+	return t.q.ResetMissingFiles(t.ctx, tape)
+}
+
+// FoundMissing removes what a tape has now from its list.
+func (t Tx) FoundMissing(tape int64) error { return t.q.DeleteFoundMissingFiles(t.ctx, tape) }
+
+// MissingIsThere removes what was found and read back on the tape since. It is for a job that has
+// ended before it was done.
+func (t Tx) MissingIsThere(tape int64) error { return t.q.DeleteMissingThatIsThere(t.ctx, tape) }
+
+// MissingOnTapes returns how many of the files that nobody has found yet are on each tape, also on
+// those that do not count. What the last check of a tape could not read is not on it.
+func (t Tx) MissingOnTapes(tape int64) (map[int64]int64, error) {
+	rows, err := t.q.CountMissingOnTapes(t.ctx, tape)
+	counts := map[int64]int64{}
+	for _, r := range rows {
+		counts[r.TapeID] = r.Files
+	}
+	return counts, err
+}
+
+// MoveMissing says that another tape has taken the place of one, and lacks what that one lacked and
+// the job has not found.
+func (t Tx) MoveMissing(tape, by int64) error {
+	if err := t.FoundMissing(tape); err != nil {
+		return err
+	}
+	return t.q.MoveMissingFiles(t.ctx, gen.MoveMissingFilesParams{By: by, Tape: tape})
+}
+
+// CopyMissing says that a copy of a tape lacks the same.
+func (t Tx) CopyMissing(tape, copy int64) error {
+	return t.q.CopyMissingFiles(t.ctx, gen.CopyMissingFilesParams{Copy: copy, Tape: tape})
+}
+
+// CountMissing returns how many files each tape lacks for good. A tape that lacks none is not there.
+func (t Tx) CountMissing() (map[int64]int64, error) {
+	rows, err := t.q.CountMissingFiles(t.ctx)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	counts := map[int64]int64{}
+	for _, r := range rows {
+		counts[r.TapeID] = r.Files
+	}
+	return counts, nil
+}
+
+// CountOnTape returns how many files a tape has, also those that nobody has read back, and how many
+// were. A file in a pack counts for itself.
+func (t Tx) CountOnTape(tape int64) (files, verified int64, err error) {
+	n, err := t.q.CountFilesOnTape(t.ctx, tape)
+	return n.Files, n.Verified, err
+}
+
+// PackItem returns the path of the item that a pack belongs to, or a fault.NotFound.
+func (c *Catalog) PackItem(ctx context.Context, pack int64) (string, error) {
+	p, err := c.store.Read().GetPack(ctx, pack)
+	if err != nil {
+		return "", unlessMissing(err, "There is no such pack.")
+	}
+	item, err := c.Item(ctx, p.ItemID)
+	return item.Path, err
+}

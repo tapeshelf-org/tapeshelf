@@ -57,7 +57,11 @@ type DoVM struct {
 	Note        string
 }
 
-const fieldReason = "reason"
+// The fields of the two forms.
+const (
+	fieldReason = "reason"
+	fieldWait   = "wait_for_copy"
+)
 
 func newHeader(d data, fragment string) ui.HeaderProps {
 	h := ui.HeaderProps{Back: ui.Link{Label: copy.Tapes, Href: show(d.plan.Tape.ID)}, Title: copy.TapeLost, Sub: copy.LostSub}

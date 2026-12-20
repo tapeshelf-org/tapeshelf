@@ -7,7 +7,8 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 )
 
-// UnreadableFile is a file that the last check of a tape could not read, in JSON.
+// UnreadableFile is a file that the last check of a tape could not read, or that a rebuilt tape
+// lacks, in JSON.
 type UnreadableFile struct {
 	Path       string      `json:"path"`
 	SHA256     string      `json:"sha256"`
@@ -47,6 +48,18 @@ func (a *API) listUnreadable(r *http.Request) (*response, error) {
 		return nil, err
 	}
 	files, err := a.app.UnreadableFiles(r.Context(), r.PathValue("id"), lost, page)
+	if err != nil {
+		return nil, err
+	}
+	return okPage(files, toUnreadable)
+}
+
+func (a *API) listMissing(r *http.Request) (*response, error) {
+	page, err := readPage(r)
+	if err != nil {
+		return nil, err
+	}
+	files, err := a.app.MissingFiles(r.Context(), r.PathValue("id"), page)
 	if err != nil {
 		return nil, err
 	}

@@ -3,19 +3,15 @@ package copying
 import (
 	"cmp"
 	"context"
-	"errors"
-	"io/fs"
-	"path/filepath"
-	"slices"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/relay"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/checking"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
 // Plan is what a copy of a tape would be at this moment.
@@ -68,11 +64,6 @@ const (
 	BlockSuspect    Block = "suspect"     // it has to be checked first
 )
 
-// Needs returns how much room the staging folder must have for a tape on which that much is used.
-// A write job collects files there too, at most 100 GB, and has to find some room meanwhile. But
-// it can do without, so a small tape is not refused because of that.
-func Needs(used int64) int64 { return used + min(used/10, 100e9) + 1e9 }
-
 // Plan says what a job for a request would do. A Request without a Copy means the first one that
 // is missing, or one more than the collection wants. An unknown tape is a fault.NotFound.
 func (k *Kind) Plan(ctx context.Context, r Request) (p *Plan, err error) {
@@ -92,7 +83,7 @@ func (k *Kind) Plan(ctx context.Context, r Request) (p *Plan, err error) {
 		if err != nil {
 			return err
 		}
-		p, err = k.plan(tx, of(all, from), from, r)
+		p, err = k.plan(tx, relay.CollectionOf(all, from), from, r)
 		return err
 	})
 	return p, err
@@ -162,34 +153,12 @@ func (k *Kind) plan(tx *library.Tx, c catalog.Collection, from library.Tape, r R
 		}
 	}
 	p.TooSmall = !p.NoDrive && !p.GoesOn && p.From.Usage.Used() > p.Room
-	p.Needed = Needs(from.Usage.Used())
-	if p.Free, err = k.free(); err != nil {
+	p.Needed = relay.Needs(from.Usage.Used())
+	if p.Free, err = k.FreeRoom(); err != nil {
 		p.Free = 0 // nothing can be written there, and the message names the folder
 	}
 	p.HasRoom = p.Free >= p.Needed
 	return p, nil
-}
-
-// free returns the room in the staging folder. The first job that needs the folder makes it.
-func (k *Kind) free() (int64, error) {
-	dir := k.StagingDir
-	for {
-		free, err := k.Free(dir)
-		if up := filepath.Dir(dir); errors.Is(err, fs.ErrNotExist) && up != dir {
-			dir = up
-			continue
-		}
-		return free, err
-	}
-}
-
-// of returns the collection of a tape.
-func of(all []catalog.Collection, t library.Tape) catalog.Collection {
-	i := slices.IndexFunc(all, func(c catalog.Collection) bool { return c.Slug == t.Collection })
-	if i < 0 {
-		return catalog.Collection{Slug: t.Collection, Name: t.Collection}
-	}
-	return all[i]
 }
 
 // of says which copy the plan is about.
@@ -223,33 +192,17 @@ func next(tx *library.Tx, v library.Volume) (int, error) {
 }
 
 // drive finds out which drive can read the original and write the copy. With one drive it has to
-// be the same one. One that is switched off counts only if there is no other.
+// be the same one.
 func (k *Kind) drive(p *Plan) {
-	var can []drives.Drive
-	writers := 0
-	for _, gone := range []bool{false, true} {
-		for _, d := range k.Drives.List() {
-			if d.Role != drives.RoleAll || d.Refusal() != "" || (d.State == drives.StateGone) != gone {
-				continue
-			}
-			if writers++; d.Generation.Reads(p.From.Generation) {
-				can = append(can, d)
-			}
-		}
-		if len(can) > 0 {
-			break
-		}
-	}
-	if p.NoDrive = len(can) == 0; p.NoDrive {
+	best, only := k.ChooseDrive(func(g tape.Generation) bool { return g.Reads(p.From.Generation) })
+	if p.NoDrive = best == nil; p.NoDrive {
 		return
 	}
-	best := slices.MaxFunc(can, func(a, b drives.Drive) int { return cmp.Compare(a.Generation, b.Generation) })
-	same := slices.IndexFunc(can, func(d drives.Drive) bool { return d.Generation != best.Generation }) < 0
-	if len(can) < writers || !same {
+	if only {
 		p.Drive = best.Serial
 	}
 	p.writes = best.Generation
-	p.Room = k.roomOn(best.Generation)
+	p.Room = k.RoomOn(best.Generation)
 }
 
 // Refused returns why there can be no job for the plan, or nil. The room in the staging folder is
@@ -278,7 +231,7 @@ func (p *Plan) Refused() error {
 	case p.NoDrive:
 		return refuse("No drive here can read %s and write its copy. Both happen in the same drive.", id)
 	case p.TooSmall:
-		return refuse("%s has %s on it, and a tape that this drive writes has room for %s. A copy is always on one tape.", id, size(p.From.Usage.Used()), size(p.Room))
+		return refuse("%s has %s on it, and a tape that this drive writes has room for %s. A copy is always on one tape.", id, relay.Size(p.From.Usage.Used()), relay.Size(p.Room))
 	}
 	return nil
 }
@@ -288,7 +241,7 @@ func (p *Plan) noRoom() error {
 	if p.HasRoom {
 		return nil
 	}
-	f := fault.New(fault.Conflict, "The staging folder must take everything that is on %s. With some room for other jobs, that needs %s, and it has %s free. Make room there, or give tapeshelf a larger one.", p.From.ID, size(p.Needed), size(p.Free))
+	f := fault.New(fault.Conflict, "The staging folder must take everything that is on %s. With some room for other jobs, that needs %s, and it has %s free. Make room there, or give tapeshelf a larger one.", p.From.ID, relay.Size(p.Needed), relay.Size(p.Free))
 	f.Details = map[string]any{"needed_bytes": p.Needed, "free_bytes": p.Free}
 	return f
 }

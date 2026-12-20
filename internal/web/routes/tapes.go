@@ -59,6 +59,14 @@ func TapeUnreadable(id string, lost bool, after string) string {
 	return Tape(id) + "/unreadable?" + q.Encode()
 }
 
+// TapeMissing is the list of what a rebuilt tape lacks, with after as for TapeUnreadable.
+func TapeMissing(id, after string) string {
+	if after == "" {
+		return Tape(id) + "/missing"
+	}
+	return Tape(id) + "/missing?" + url.Values{"after": {after}}.Encode()
+}
+
 // TapeLabels is the page Print labels with one tape chosen.
 func TapeLabels(id string) string {
 	return Labels() + "?" + url.Values{"select": {"tapes"}, "tapes": {id}}.Encode()

@@ -6,6 +6,7 @@ import (
 	"io"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pack"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
@@ -43,6 +44,35 @@ func (k *Kind) Take(ctx context.Context, run *job.Run, number string, s *State, 
 	out, err = w.explain(ctx, out, err)
 	return out, done && err == nil, err
 }
+
+// Use mounts a tape read-only for a job that needs only some of its files, and asks for it if it is
+// not in the drive. s is a State for this tape only, which Look needs, and save stores it. read gets
+// the volume, and says whether it is done. done is also true if the tape is the right one, but nothing
+// on it can be read in this drive. Otherwise the job has to do what the outcome says.
+func (k *Kind) Use(ctx context.Context, run *job.Run, t library.Tape, s *State, save func(also func(context.Context, *gen.Queries) error) error, read func(tape.Volume) (job.Outcome, bool, error)) (out job.Outcome, done bool, err error) {
+	w := &work{Kind: k, run: run, drive: run.Drive(), c: s, taker: saver{save: save}}
+	if s.Tape != t.ID {
+		*s = State{Tape: t.ID, Row: t.Row, UUID: t.UUID, Cartridge: t.Cartridge, Collection: t.Collection}
+		err = w.save()
+	}
+	if err == nil {
+		var v tape.Volume
+		if v, done, out, err = w.open(ctx, t); v != nil {
+			out, done, err = read(v)
+			err = errors.Join(err, v.Unmount())
+		}
+	}
+	out, err = w.explain(ctx, out, err)
+	return out, done && err == nil, err
+}
+
+// saver is a Taker that gets nothing.
+type saver struct {
+	Taker
+	save func(also func(context.Context, *gen.Queries) error) error
+}
+
+func (s saver) Save(also func(context.Context, *gen.Queries) error) error { return s.save(also) }
 
 // errPack means that a pack did not come as a whole, although each file in it can be read.
 var errPack = errors.New("the pack cannot be read in one piece")

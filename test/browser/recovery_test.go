@@ -62,11 +62,10 @@ func TestLostAndFound(t *testing.T) {
 	if got := value[string](other, safeNow); got != safe {
 		t.Errorf("at first, the page of T002 says %q", got)
 	}
-	// The application cannot rebuild a tape yet, so nothing offers it.
-	if got := value[string](p, `[...document.querySelectorAll("#recovery-lost-T001 button")].filter(b => b.checkVisibility()).map(b => b.textContent.trim()).join()`); got != "Mark as lost" {
+	if got := value[string](p, `[...document.querySelectorAll("#recovery-lost-T001 button")].filter(b => b.checkVisibility()).map(b => b.textContent.trim()).join()`); got != "Mark lost and rebuild,Only mark as lost" {
 		t.Errorf("the buttons are %q", got)
 	}
-	p.click(".recovery-for-lost .btn--primary")
+	p.click(".recovery-for-lost .btn:not(.btn--primary)")
 	p.waitUntil("the page says that the tape is lost", safeNow+`.startsWith("T001 is marked as lost")`)
 	is(library.Lost)
 	other.waitUntil("the files that are only on T002 are named", safeNow+` === "`+alone+`"`)
@@ -78,6 +77,11 @@ func TestLostAndFound(t *testing.T) {
 	if got := value[string](other, `fetch(location.pathname + "/files").then(r => r.text())`); got != "" {
 		t.Errorf("the list of T002 is %q", got)
 	}
+
+	// The other button marks the tape too, and leads to the plan for a new one.
+	p.click(".recovery-for-lost .btn--primary")
+	p.waitUntil("the plan for a new tape is there", `location.pathname === "`+routes.TapeRebuild("T001")+`" && !!document.querySelector("#recovery-rebuild-T001")`)
+	is(library.Lost)
 }
 
 // TestWhatHappened chooses with the keyboard. The steps and the buttons are those of the

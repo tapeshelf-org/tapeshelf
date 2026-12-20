@@ -647,6 +647,12 @@ func newNotices(d data, t library.Tape, now time.Time) (all []NoticeVM) {
 			Links: []ui.Link{{Label: copy.TapeSayArrived, Href: routes.Tape(t.ID)}},
 		})
 	}
+	if t.Missing > 0 {
+		all = append(all, NoticeVM{
+			Kind: ui.BoxWarn, Title: copy.RebuildLacks(t.ID, format.CountOf(t.Missing, "file", "files")), Text: copy.RebuildLacksNote,
+			Links: []ui.Link{{Label: copy.RebuildLacksList, Href: routes.TapeMissing(t.ID, "")}, {Label: copy.RebuildLacksLook, Href: routes.TapeRebuild(t.ID)}},
+		})
+	}
 	if !d.copies(t).unknown() {
 		all = append(all, newCopiesNotice(d, t))
 	}

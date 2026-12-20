@@ -1,0 +1,95 @@
+-- For the rebuild of a volume; see internal/catalog/missing.go.
+
+-- name: AddMissingEntry :exec
+INSERT OR IGNORE INTO missing_files (tape_id, tape_file, offset, own)
+SELECT t.tape_id, t.id, coalesce(m.offset, 0), 1 FROM tape_files t LEFT JOIN pack_members m ON m.pack_id = t.pack_id WHERE t.id = ?;
+
+-- state is -1 for all of them. Without own, only what is missing for good is listed.
+-- name: ListMissingFiles :many
+SELECT u.offset, u.own, u.state, sqlc.embed(t), m.content_id AS member_content, m.file_id AS member_file,
+    CAST(EXISTS (SELECT 1 FROM unreadable_files x WHERE x.tape_file = u.tape_file AND x.offset = u.offset) AS INTEGER) AS unreadable
+FROM missing_files u JOIN tape_files t ON t.id = u.tape_file
+LEFT JOIN pack_members m ON m.pack_id = t.pack_id AND m.offset = u.offset
+WHERE u.tape_id = @tape AND u.tape_file >= @file AND (u.tape_file, u.offset) > (@file, @offset)
+    AND (CAST(@state AS INTEGER) = -1 OR u.state = @state) AND u.own <= @own
+ORDER BY u.tape_file, u.offset LIMIT @count;
+
+-- name: SumMissingFiles :one
+SELECT count(*) AS files, CAST(coalesce(sum(CASE WHEN t.pack_id IS NULL THEN t.size ELSE c.size END), 0) AS INTEGER) AS bytes
+FROM missing_files u JOIN tape_files t ON t.id = u.tape_file
+LEFT JOIN pack_members m ON m.pack_id = t.pack_id AND m.offset = u.offset LEFT JOIN contents c ON c.id = m.content_id
+WHERE u.tape_id = @tape AND u.state = @state;
+
+-- name: CountMissingInPack :one
+SELECT count(*) AS files, CAST(coalesce(sum(CASE WHEN state = 0 THEN 1 ELSE 0 END), 0) AS INTEGER) AS wanted FROM missing_files WHERE tape_id = ? AND tape_file = ?;
+
+-- name: SetMissingState :exec
+UPDATE missing_files SET state = ? WHERE tape_id = ? AND tape_file = ? AND offset = ?;
+
+-- name: ChangeMissingState :exec
+UPDATE missing_files SET state = @state WHERE tape_id = @tape AND tape_file = @file AND state IN (sqlc.slice('before'));
+
+-- name: DeleteOwnMissingFiles :exec
+DELETE FROM missing_files WHERE tape_id = ? AND own = 1;
+
+-- name: ResetMissingFiles :exec
+UPDATE missing_files SET state = 0 WHERE tape_id = ? AND state <> 0;
+
+-- name: DeleteFoundMissingFiles :exec
+DELETE FROM missing_files WHERE tape_id = ? AND state = 2;
+
+-- The new tape still lacks them.
+-- name: MoveMissingFiles :exec
+UPDATE missing_files SET tape_id = @by, own = 0, state = 0 WHERE tape_id = @tape;
+
+-- name: CopyMissingFiles :exec
+INSERT OR IGNORE INTO missing_files (tape_id, tape_file, offset)
+SELECT CAST(@copy AS INTEGER), m.tape_file, m.offset FROM missing_files m WHERE m.tape_id = @tape AND m.own = 0;
+
+-- name: CountMissingFiles :many
+SELECT tape_id, count(*) AS files FROM missing_files WHERE own = 0 GROUP BY tape_id;
+
+-- Everything on a tape, a file in a pack for itself, and what of it was read back.
+-- name: CountFilesOnTape :one
+SELECT CAST(coalesce(sum(n), 0) AS INTEGER) AS files, CAST(coalesce(sum(CASE WHEN verified_at IS NULL THEN 0 ELSE n END), 0) AS INTEGER) AS verified
+FROM (SELECT t.verified_at, CASE WHEN t.pack_id IS NULL THEN 1 ELSE (SELECT count(*) FROM pack_members m WHERE m.pack_id = t.pack_id) END AS n
+    FROM tape_files t WHERE t.tape_id = @tape);
+
+-- name: GetPack :one
+SELECT * FROM packs WHERE id = ?;
+
+-- name: AddMovedPackMember :exec
+INSERT INTO pack_members (pack_id, offset, content_id, file_id)
+SELECT CAST(@pack AS INTEGER), CAST(@offset AS INTEGER), m.content_id, m.file_id FROM pack_members m WHERE m.pack_id = @old AND m.offset = @old_offset;
+
+-- The files of the NAS that have one of the contents, as the last scan has seen them.
+-- name: ListFilesOnNASWithContents :many
+SELECT content_id, id FROM files WHERE content_id IN (sqlc.slice(contents)) AND nas = 0 ORDER BY id;
+
+-- How many of the missing files that a job has not found yet are on each tape, as far as the last
+-- check could read them there. A part of a file counts only if one place has all of it.
+-- name: CountMissingOnTapes :many
+WITH wanted AS (
+    SELECT u.tape_file, u.offset, c.id AS content_id,
+        CASE WHEN t.pack_id IS NULL THEN t.part_offset ELSE 0 END AS begins,
+        CASE WHEN t.pack_id IS NULL THEN t.part_offset + t.size ELSE c.size END AS ends
+    FROM missing_files u JOIN tape_files t ON t.id = u.tape_file
+    LEFT JOIN pack_members m ON m.pack_id = t.pack_id AND m.offset = u.offset JOIN contents c ON c.id = coalesce(t.content_id, m.content_id)
+    WHERE u.tape_id = @tape AND u.state = 0
+), places AS (
+    SELECT w.tape_file, w.offset, x.tape_id FROM wanted w CROSS JOIN tape_files x ON x.content_id = w.content_id
+    WHERE x.part_offset <= w.begins AND x.part_offset + x.size >= w.ends
+        AND NOT EXISTS (SELECT 1 FROM unreadable_files b WHERE b.tape_file = x.id)
+    UNION
+    SELECT w.tape_file, w.offset, x.tape_id FROM wanted w CROSS JOIN pack_members n ON n.content_id = w.content_id CROSS JOIN tape_files x ON x.pack_id = n.pack_id
+    WHERE NOT EXISTS (SELECT 1 FROM unreadable_files b WHERE b.tape_file = x.id AND b.offset = n.offset)
+)
+SELECT tape_id, count(*) AS files FROM places GROUP BY tape_id;
+
+-- A job that adds to a tape has ended, and some of the files that it has found were read back.
+-- name: DeleteMissingThatIsThere :exec
+DELETE FROM missing_files AS u WHERE u.tape_id = @tape AND u.state = 2 AND EXISTS (
+    SELECT 1 FROM tape_files t LEFT JOIN pack_members m ON m.pack_id = t.pack_id AND m.offset = u.offset
+    WHERE t.id = u.tape_file AND (
+        EXISTS (SELECT 1 FROM tape_files x WHERE x.content_id = t.content_id AND x.tape_id = u.tape_id AND x.verified_at IS NOT NULL AND x.part_offset = t.part_offset AND x.size = t.size)
+        OR EXISTS (SELECT 1 FROM pack_members n CROSS JOIN tape_files x ON x.pack_id = n.pack_id WHERE n.content_id = m.content_id AND x.tape_id = u.tape_id AND x.verified_at IS NOT NULL)));

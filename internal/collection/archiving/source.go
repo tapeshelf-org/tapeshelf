@@ -86,25 +86,11 @@ func (k *Kind) unmounted(ctx context.Context, file string) (gone, error) {
 	if err != nil {
 		return gone{}, storeError{err}
 	}
-	mount, known := "", false
-	for at := range scanned {
-		if within(file, at) && (!known || len(at) > len(mount)) {
-			mount, known = at, true
-		}
+	mount, why := storage.Unmounted(places, scanned, k.StorageDir, file)
+	if why == "" {
+		return gone{}, nil
 	}
-	if !known {
-		return gone{}, nil // nothing was scanned, so there is nothing to compare
-	}
-	shown := path.Join(k.StorageDir, mount)
-	for _, p := range places {
-		if p.Path == mount && p.Identity == scanned[mount] {
-			return gone{}, nil
-		}
-		if p.Path == mount {
-			return gone{shown, "Something else than at the last scan is mounted at " + shown + ". If that is right, scan the storage folder."}, nil
-		}
-	}
-	return gone{shown, "The share that was mounted at " + shown + " is not there. Mount it again."}, nil
+	return gone{path.Join(k.StorageDir, mount), why}, nil
 }
 
 func (k *Kind) places(ctx context.Context) ([]storage.Place, gone) {

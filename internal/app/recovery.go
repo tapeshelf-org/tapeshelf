@@ -66,6 +66,9 @@ func (a *App) RecoveryPlan(ctx context.Context, id string) (RecoveryPlan, error)
 		return RecoveryPlan{}, err
 	}
 	p.Blank, p.BlankPlanned = blank.Count, blank.Promised
+	if p.Rebuild, err = a.rebuildOf(ctx, p.Tape.ID); err != nil {
+		return RecoveryPlan{}, err
+	}
 	if a.scanner == nil { // as in a test without a storage folder
 		return p, nil
 	}

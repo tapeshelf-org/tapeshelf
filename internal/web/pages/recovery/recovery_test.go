@@ -3,6 +3,7 @@ package recovery
 import (
 	"bufio"
 	"context"
+	"fmt"
 	"html"
 	"log/slog"
 	"net/http"
@@ -123,6 +124,57 @@ func TestPages(t *testing.T) {
 	}
 }
 
+func (f *fake) RebuildTape(_ context.Context, id string, wait bool) (*job.Job, error) {
+	f.did = append(f.did, fmt.Sprintf("rebuild %s %t", id, wait))
+	return nil, f.fail
+}
+
+func (f *fake) MissingFiles(_ context.Context, id string, page paging.Request) (paging.Page[app.UnreadableFile], error) {
+	if page.Cursor != "" {
+		return paging.Page[app.UnreadableFile]{}, nil
+	}
+	return paging.Page[app.UnreadableFile]{Next: "x", Items: []app.UnreadableFile{
+		{Unreadable: catalog.Unreadable{Path: "/storage/a", Size: 5, PartSize: 5}},
+		{Unreadable: catalog.Unreadable{Path: "/storage/b", Size: 5, PartSize: 5}, Tapes: []app.OtherCopy{{Tape: "T101", Place: "Office"}}},
+	}}, f.fail
+}
+
+// What a rebuilt tape lacks is a list like that of a check.
+func TestMissing(t *testing.T) {
+	h := handler(&fake{App: fixture.Open(fixture.Everyday)})
+	body := checkPage(t, "page-missing", send(h.Missing, "GET", routes.TapeMissing("T006", ""), "T006", ""))
+	for _, want := range []string{"Files that T006 lacks", "/storage/a", copy.RecoveryNowhere, "T101 at Office", `href="/tapes/T006/missing?after=x"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the list does not have %q", want)
+		}
+	}
+	if body := send(h.Missing, "GET", routes.TapeMissing("T006", "x"), "T006", "").Body.String(); !strings.Contains(body, copy.MissingNone) {
+		t.Error("an empty list says nothing")
+	}
+	h = handler(&fake{App: fixture.Open(fixture.Everyday), fail: fault.New(fault.NotFound, "There is no tape T999.")})
+	if rec := send(h.Missing, "GET", "/", "T999", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("a tape that does not exist: %d", rec.Code)
+	}
+}
+
+// The two buttons differ only in whether the job waits for a copy that is away.
+func TestRebuildButton(t *testing.T) {
+	a := &fake{App: fixture.Open(fixture.Everyday)}
+	h := handler(a)
+	for _, form := range []string{"wait_for_copy=false", "wait_for_copy=true", ""} {
+		if rec := send(h.Rebuild, "POST", routes.TapeRebuild("T001"), "T001", form); rec.Code != http.StatusOK {
+			t.Errorf("%s: %d %s", form, rec.Code, rec.Body)
+		}
+	}
+	if want := []string{"rebuild T001 false", "rebuild T001 true", "rebuild T001 false"}; !slices.Equal(a.did, want) {
+		t.Errorf("the application did %q", a.did)
+	}
+	a.fail = fault.New(fault.Conflict, "No drive here can write the tape.")
+	if rec := send(h.Rebuild, "POST", routes.TapeRebuild("T001"), "T001", ""); !strings.Contains(rec.Body.String(), "No drive here can write the tape.") {
+		t.Errorf("a refusal: %d %s", rec.Code, rec.Body)
+	}
+}
+
 // The list goes on until its end, and says where each file is.
 func TestUnreadable(t *testing.T) {
 	h := handler(&fake{App: fixture.Open(fixture.Everyday)})
@@ -221,6 +273,7 @@ func is(c library.Condition) func(*app.RecoveryPlan) {
 func inPlace(p *app.RecoveryPlan)    { p.Successor = "T012" }
 func inDrive(p *app.RecoveryPlan)    { p.InDrive = true }
 func needsJob(p *app.RecoveryPlan)   { p.Job = 58 }
+func lacks(p *app.RecoveryPlan)      { p.Tape.Missing = 3 }
 func rebuilds(p *app.RecoveryPlan)   { p.Rebuild = &job.Job{ID: 62, State: job.Queued, Position: 4} }
 func noEstimate(p *app.RecoveryPlan) { p.Write, p.Check, p.Blank, p.ScannedAt = 0, 0, nil, nil }
 
@@ -377,6 +430,7 @@ func TestRebuild(t *testing.T) {
 		{"retired", of(t, fixture.Everyday, "T001", is(library.Retired)), "There is nothing to rebuild", "", 0, 0},
 		{"under way", of(t, fixture.Everyday, "T005", is(library.Lost), rebuilds), "Job #62 rebuilds this volume", "", 0, 0},
 		{"waits", of(t, fixture.Everyday, "T005", is(library.Lost), rebuilds, func(p *app.RecoveryPlan) { p.Rebuild.State = job.Waiting }), "Job #62 rebuilds this volume", "", 0, 0},
+		{"lacks files", of(t, fixture.Everyday, "T006", lacks), "T006 lacks 3 files", "", 0, 0},
 		{"first tape", of(t, fixture.FreshInstall, "T001", is(library.Damaged)), "There is nothing to rebuild", "", 0, 0},
 	}
 	for _, tt := range tests {
@@ -395,6 +449,12 @@ func TestRebuild(t *testing.T) {
 		}
 		// A check is offered as long as it can find out something.
 		var offers []ui.Action
+		if tt.d.plan.Tape.Missing > 0 {
+			if a := vm.Stop.Actions; len(a) != 1 || a[0].URL != routes.TapeRebuild("T006") || a[0].Value != "true" || vm.Stop.Links[0].Href != "/tapes/T006/missing" {
+				t.Errorf("%s: %+v", tt.name, vm.Stop)
+			}
+			continue
+		}
 		for _, n := range []*NoticeVM{vm.Now, vm.Stop} {
 			if n != nil {
 				offers = append(offers, n.Actions...)
@@ -435,17 +495,13 @@ func TestWhoMayNot(t *testing.T) {
 	if strings.Contains(reader, "<input") || strings.Contains(reader, "<button") || !strings.Contains(reader, "109 of the 24,310 files") {
 		t.Error("a reader is asked what happened")
 	}
-	// The application can mark tapes before it can rebuild one.
 	marks := html(may(routes.TapeLost("T005")), Lost(newLost(d, golden.Now)))
 	if strings.Contains(marks, "and rebuild") || strings.Contains(marks, "Only mark") || !strings.Contains(marks, "Mark as lost") || strings.Contains(marks, "Show you the plan") {
 		t.Error("the page offers to rebuild, which nobody can do")
 	}
 	plan := newRebuild(of(t, fixture.Everyday, "T001"), golden.Now)
-	if page := html(may(routes.TapeLost("T001")), Rebuild(plan)); !strings.Contains(page, "cannot write the new tape yet") || strings.Contains(page, "<button") {
-		t.Error("the plan does not say that nobody can start it")
-	}
-	if page := html(may(), Rebuild(plan)); strings.Contains(page, "cannot write the new tape yet") || strings.Contains(page, "<button") {
-		t.Error("a reader is told that the version cannot rebuild a tape")
+	if page := html(may(), Rebuild(plan)); strings.Contains(page, "<button") || !strings.Contains(page, "Where the 12,903 files come from") {
+		t.Error("a reader does not see the plan, or is asked to start it")
 	}
 }
 

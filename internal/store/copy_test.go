@@ -70,6 +70,7 @@ var inCopies = map[string]string{
 	"printed_labels": "without them, a recovered instance would want to print the labels of all tapes again",
 
 	"recovery_tapes": "they say what the catalog does not have, and the next recovery has to ask for them again",
+	"missing_files":  "only this table says that a rebuilt tape lacks something, and what",
 
 	"unreadable_files": "a recovered instance must not rely on what a check could not read",
 	"tape_readings":    "without them, it would ask for a damaged tape that was read already",

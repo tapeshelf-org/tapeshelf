@@ -505,3 +505,29 @@ func (f *Folders) Measuring() bool {
 	}
 	return false
 }
+
+// Unmounted says why the files at a path below the storage folder cannot be those that the last scan
+// has seen, or returns "" twice. scanned is what was mounted where then, by the path. A share that is
+// not mounted leaves an empty folder behind, and another one may be in its place. Both must not look
+// like files that somebody has deleted or changed. mount is the path, as Place has it.
+func Unmounted(places []Place, scanned map[string]string, root, file string) (mount, why string) {
+	known := false
+	for at := range scanned {
+		if _, inside := within(at, file); (inside || at == "") && (!known || len(at) > len(mount)) {
+			mount, known = at, true
+		}
+	}
+	if !known {
+		return "", "" // nothing was scanned, so there is nothing to compare
+	}
+	shown := path.Join(root, mount)
+	for _, p := range places {
+		if p.Path == mount && p.Identity == scanned[mount] {
+			return "", ""
+		}
+		if p.Path == mount {
+			return mount, "Something else than at the last scan is mounted at " + shown + ". If that is right, scan the storage folder."
+		}
+	}
+	return mount, "The share that was mounted at " + shown + " is not there. Mount it again."
+}

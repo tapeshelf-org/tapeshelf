@@ -3,7 +3,6 @@ package copying
 import (
 	"context"
 	"errors"
-	"os"
 	"slices"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
@@ -183,8 +182,11 @@ func original(tx *library.Tx, v library.Volume) *library.Tape {
 // Add adds the jobs that nobody has to ask for, and which are missing now. Whether a copy gets one
 // is decided once more in the transaction that adds it, so it may be called as often as one likes.
 func (k *Kind) Add(ctx context.Context, jobs *job.Engine) error {
-	if err := k.sweep(ctx, jobs); err != nil {
-		return err
+	if !k.swept.Load() {
+		if err := k.Sweep(ctx, jobs, Name); err != nil {
+			return err
+		}
+		k.swept.Store(true)
 	}
 	all, err := k.NotQueued(ctx)
 	if err != nil {
@@ -225,32 +227,4 @@ func (k *Kind) still(n NotQueued) func(context.Context, *gen.Queries) error {
 		}
 		return fault.New(fault.Conflict, "Something about copy %d of %s has changed in the meantime.", n.Copy, n.From.Name)
 	}
-}
-
-// sweep deletes once what jobs have left in the staging folder that nobody knows any more. The
-// engine lets every job delete its own folder. But the catalog can be a copy from before it.
-func (k *Kind) sweep(ctx context.Context, jobs *job.Engine) error {
-	k.mu.Lock()
-	swept := k.swept
-	k.swept = true
-	k.mu.Unlock()
-	if swept {
-		return nil
-	}
-	for _, id := range k.leftovers() {
-		j, err := jobs.Get(ctx, id)
-		if f, ok := errors.AsType[*fault.Error](err); ok && f.Code == fault.NotFound {
-			err = nil
-		}
-		if err != nil {
-			return err
-		}
-		if j != nil && j.Kind == Name && !j.State.Finished() {
-			continue
-		}
-		if err := os.RemoveAll(k.folder(id)); err != nil {
-			k.Log.WarnContext(ctx, "cannot delete what a job has left in the staging folder", "job", id, "err", err)
-		}
-	}
-	return nil
 }

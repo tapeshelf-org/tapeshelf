@@ -1359,6 +1359,78 @@ paths:
                   next_cursor: { type: [string, "null"] }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/tapes/{id}/rebuild:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string }, example: T001 }
+    post:
+      operationId: rebuildTape
+      security: [{ token: [queue] }]
+      summary: Adds a job that makes a new tape for the volume of a lost or damaged one.
+      description: |
+        This is `POST /jobs` with the kind `rebuild`. The job reads what it still can from the old
+        tape, then takes files from the NAS, and then from other tapes. A file is only used if it
+        has the sha256 of the catalog. Then the job writes a new tape with the next free number and
+        reads it back. Only after that is the old tape `replaced`. If nothing is wrong with the old
+        tape after all, the job ends without a new one.
+
+        The new tape lacks files that nothing has any more, and those that are only on a tape which
+        is away. `missing_files` of the new tape says how many, and
+        `/tapes/{id}/missing` lists them. When a tape with such files is in a drive later, tapeshelf
+        adds a job that writes them to the new tape. With `wait_for_copy`, the job asks for the tapes
+        that are away instead.
+
+        For a tape that counts and has `missing_files`, the job looks for these once more and writes
+        no new tape.
+
+        The answer is `conflict` with the reason if nothing is wrong with the tape; if another tape
+        has its place already, or is being made for it; if it was never completed, or has snapshots;
+        if no drive can write a new one, or a new tape is too small; if the staging folder has not
+        enough room, then `details` has `needed_bytes` and `free_bytes`; and if a job rebuilds the
+        volume already, then `details.job` has its number.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                wait_for_copy: { type: boolean, default: false, description: Also ask for tapes that are away. }
+            example: { wait_for_copy: false }
+      responses:
+        "202":
+          description: The new job.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/tapes/{id}/missing:
+    get:
+      operationId: listMissingFiles
+      security: [{ token: [read] }]
+      summary: The files that a rebuilt tape lacks, and where else each of them is.
+      description: |
+        A file without any other place does not exist any more, as far as tapeshelf knows. The list
+        is empty for a tape that was never rebuilt.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string }, example: T010 }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/UnreadableFile" } }
+                  next_cursor: { type: [string, "null"] }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/tapes/{id}/lost:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string }, example: T005 }
@@ -1803,9 +1875,11 @@ paths:
                 kind: { $ref: "#/components/schemas/JobKind" }
                 drive: { type: string, description: "For `drive_test` and `clean`: the serial number of the drive." }
                 collection: { type: string, description: "For `write`, `snapshot` and `load_previews`: the id of the collection." }
-                tape: { type: string, description: "For `load_previews`, `check` and `copy`: the number of the tape." }
+                tape: { type: string, description: "For `load_previews`, `check`, `copy` and `rebuild`: the number of the tape." }
                 copy: { type: integer, enum: [2, 3], description: "For `copy`: the number of the copy to make. It is required here; `POST /tapes/{id}/copy` finds it out." }
                 place: { type: string, description: "For `copy`: the id of the place where the copy belongs, if it is not the one in the settings of the collection." }
+                wait_for_copy: { type: boolean, description: "For `rebuild`: also ask for tapes that are away." }
+                missing_only: { type: boolean, description: "For `rebuild`: the tape counts, and gets only the files that it lacks. `POST /tapes/{id}/rebuild` finds it out." }
                 force: { type: boolean, description: "For `write`: begin a volume however little waits." }
                 files:
                   type: array
@@ -4671,7 +4745,7 @@ components:
       type: object
       required:
         [id, barcode, generation, collection, volume, copy_number, state, suspect, version, place, trip, used_bytes, capacity_bytes,
-         written_at, last_check_at, next_check_at, label_printed, replaced_by, note]
+         written_at, last_check_at, next_check_at, label_printed, replaced_by, missing_files, note]
       properties:
         id: { type: string, description: The number on the label. It never changes., examples: [T007] }
         barcode: { type: string, minLength: 8, maxLength: 8, examples: [T00007L5] }
@@ -4694,6 +4768,7 @@ components:
         next_check_at: { type: [string, "null"], format: date-time, description: Null for a tape that does not count any more. }
         label_printed: { type: boolean, description: "A cartridge label with this number was printed, also before there was the tape." }
         replaced_by: { type: string, description: The number of the tape that has its files now. Empty if there is none. }
+        missing_files: { type: integer, format: int64, description: "How many files a rebuilt tape lacks. `GET /tapes/{id}/missing` lists them. 0 for a tape that was never rebuilt." }
         note: { type: string }
 
     RecoveryState:
@@ -4751,7 +4826,7 @@ components:
 
     RecoveryPlan:
       type: object
-      required: [tape, in_drive, job, scanned_at, files, on_nas, on_tapes, nowhere, other_tapes, nowhere_folders, more_folders, damage, successor, next_tape]
+      required: [tape, in_drive, job, scanned_at, files, on_nas, on_tapes, nowhere, other_tapes, nowhere_folders, more_folders, damage, successor, next_tape, rebuild_job]
       properties:
         tape: { $ref: "#/components/schemas/Tape" }
         in_drive: { type: boolean }
@@ -4778,6 +4853,7 @@ components:
           description: "What a tape that is damaged or has failed its check still has. Null for every other tape, and if no check has read it since something happened to it: `POST /tapes/{id}/check` does that."
         successor: { type: string, description: "The tape that has taken its place, or is being made for it. Empty if there is none." }
         next_tape: { type: string, description: "The number that a new tape in its place would get now.", examples: [T012] }
+        rebuild_job: { type: [integer, "null"], format: int64, description: The unfinished job that rebuilds the volume. }
 
     TapeDamage:
       type: object

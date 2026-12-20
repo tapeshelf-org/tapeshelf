@@ -1,0 +1,15 @@
+<section id="recovery-rebuild-T006" class="stack" aria-label="Rebuild a damaged tape">
+  <div class="box box--warn">
+    <div class="recovery-notice">
+      <div class="grow">
+        <h2>T006 lacks 3 files</h2>
+        <p>Nothing had them when the tape was rebuilt, or only a tape that was away. When a tape that has them is in the drive, a job adds them by itself.</p>
+      </div>
+      <div class="row">
+        <button type="button" id="recovery-rebuild-T006:post:/tapes/T006/rebuild:true" class="btn btn--40" hx-action="/tapes/T006/rebuild" hx-method="post" hx-target="#recovery-rebuild-T006" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;wait_for_copy&#34;:&#34;true&#34;}">Look for them now</button>
+        <a class="btn" href="/tapes/T006/missing">See which ones</a>
+        <a class="btn" href="/tapes?tape=T006">Show the tape</a>
+      </div>
+    </div>
+  </div>
+</section>

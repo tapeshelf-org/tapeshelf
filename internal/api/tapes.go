@@ -28,6 +28,7 @@ type Tape struct {
 	NextCheckAt   *time.Time    `json:"next_check_at"`
 	LabelPrinted  bool          `json:"label_printed"`
 	ReplacedBy    string        `json:"replaced_by"`
+	MissingFiles  int64         `json:"missing_files"`
 	Note          string        `json:"note"`
 }
 
@@ -56,7 +57,7 @@ func toTape(t library.Tape) Tape {
 		ID: t.ID, Barcode: t.Barcode, Generation: generation(t.Generation), Collection: t.Collection, Volume: t.Volume, CopyNumber: t.Copy,
 		State: t.State, Suspect: t.Suspect, Version: t.Version, Place: t.Place, UsedBytes: t.Usage.Used(), CapacityBytes: t.Usage.Capacity,
 		WrittenAt: utc(t.WrittenAt), LastCheckAt: utc(t.CheckedAt), NextCheckAt: utc(t.NextCheckAt),
-		LabelPrinted: t.LabelPrinted, ReplacedBy: t.ReplacedBy, Note: t.Note,
+		LabelPrinted: t.LabelPrinted, ReplacedBy: t.ReplacedBy, MissingFiles: t.Missing, Note: t.Note,
 	}
 	if t.Trip != 0 {
 		result.Trip = &t.Trip

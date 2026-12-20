@@ -149,31 +149,51 @@ func (c *Catalog) unreadable(ctx context.Context, tape int64, from unreadableAt,
 		if err != nil {
 			return err
 		}
-		ids, contentIDs := make([]int64, len(rows)), make([]int64, len(rows))
+		entries := make([]lostEntry, len(rows))
 		for i, r := range rows {
-			ids[i] = value(r.TapeFile.FileID) + value(r.MemberFile) // one of both
-			contentIDs[i] = value(r.TapeFile.ContentID) + value(r.MemberContent)
+			entries[i] = lostEntry{r.TapeFile, r.Offset, r.MemberFile, r.MemberContent}
+			at = append(at, unreadableAt{r.TapeFile.ID, r.Offset})
 		}
-		paths, err := filePaths(ctx, q, ids)
-		if err != nil {
-			return err
-		}
-		contents, err := loadContents(ctx, q, contentIDs)
-		if err != nil {
-			return err
-		}
-		for i, r := range rows {
-			content := contents[contentIDs[i]]
-			f := Unreadable{Path: paths[ids[i]], SHA256: *content.hash, Size: content.size, PartOffset: r.TapeFile.PartOffset, PartSize: content.size, OnNAS: content.onNAS}
-			if r.TapeFile.PackID == nil {
-				f.PartSize = r.TapeFile.Size
-			}
-			f.Others = covering(f.PartOffset, f.PartSize, r.TapeFile.ID, content.locations)
-			files, at = append(files, f), append(at, unreadableAt{r.TapeFile.ID, r.Offset})
-		}
-		return nil
+		files, _, err = elsewhereOf(ctx, q, entries)
+		return err
 	})
 	return files, at, err
+}
+
+// lostEntry is a file on a tape that somebody looks for elsewhere. member and content are set for one in a pack.
+type lostEntry struct {
+	gen.TapeFile
+	offset          int64
+	member, content *int64
+}
+
+func (e lostEntry) fileID() int64    { return value(e.FileID) + value(e.member) } // one of both
+func (e lostEntry) contentOf() int64 { return value(e.ContentID) + value(e.content) }
+
+// elsewhereOf says of some files on a tape where else they are.
+func elsewhereOf(ctx context.Context, q *gen.Queries, entries []lostEntry) ([]Unreadable, map[int64]content, error) {
+	ids, contentIDs := make([]int64, len(entries)), make([]int64, len(entries))
+	for i, e := range entries {
+		ids[i], contentIDs[i] = e.fileID(), e.contentOf()
+	}
+	paths, err := filePaths(ctx, q, ids)
+	if err != nil {
+		return nil, nil, err
+	}
+	contents, err := loadContents(ctx, q, contentIDs)
+	if err != nil {
+		return nil, nil, err
+	}
+	files := make([]Unreadable, len(entries))
+	for i, e := range entries {
+		content := contents[contentIDs[i]]
+		files[i] = Unreadable{Path: paths[ids[i]], SHA256: *content.hash, Size: content.size, PartOffset: e.PartOffset, PartSize: content.size, OnNAS: content.onNAS}
+		if e.PackID == nil {
+			files[i].PartSize = e.Size
+		}
+		files[i].Others = covering(files[i].PartOffset, files[i].PartSize, e.ID, content.locations)
+	}
+	return files, contents, nil
 }
 
 // covering returns the locations that have some of size bytes from offset on, in the order of

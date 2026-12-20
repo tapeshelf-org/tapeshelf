@@ -11,7 +11,8 @@ import (
 )
 
 // Written is one file on a tape: a file, a part of one, a pack, or the copy of
-// one of these from another tape. Exactly one of Content, Pack and CopyOf is set.
+// one of these from another tape. Exactly one of Content, Pack and CopyOf is set, and Repacked only
+// with the last one.
 type Written struct {
 	Partition string // as in tape.Position
 	Block     int64
@@ -30,6 +31,20 @@ type Written struct {
 
 	// CopyOf is the TapeFile on another tape that has the same.
 	CopyOf int64
+	// Repacked means that it is a new pack with files of that one.
+	Repacked *Repacked
+}
+
+// Repacked is a pack that was made of another one, for example because some of its files cannot be
+// read any more.
+type Repacked struct {
+	Files []Repositioned `json:"files"`
+}
+
+// Repositioned is a file that goes from one pack into another one.
+type Repositioned struct {
+	From int64 `json:"from"` // where it begins in the old pack
+	To   int64 `json:"to"`   // and in the new one
 }
 
 // WrittenContent is the content of a file as it was read from the NAS.
@@ -121,11 +136,36 @@ func recordWritten(ctx context.Context, q *gen.Queries, tape, job int64, at time
 		if err != nil {
 			return 0, fmt.Errorf("read the original %d: %w", w.CopyOf, err)
 		}
+		if w.Repacked != nil && original.PackID != nil {
+			if original.PackID, err = repack(ctx, q, *original.PackID, w.Repacked.Files); err != nil {
+				return 0, err
+			}
+			original.Size = w.Size
+		}
 		row.Size, row.PartOffset = original.Size, original.PartOffset
 		row.PartSha256, row.HashState = original.PartSha256, original.HashState
 		row.PackID, row.ContentID, row.FileID = original.PackID, original.ContentID, original.FileID
 	}
 	return q.AddTapeFile(ctx, row)
+}
+
+// repack adds a pack with files of another one, and returns its number.
+func repack(ctx context.Context, q *gen.Queries, old int64, files []Repositioned) (*int64, error) {
+	from, err := q.GetPack(ctx, old)
+	if err != nil {
+		return nil, err
+	}
+	pack, err := q.AddPack(ctx, from.ItemID)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range files {
+		// Nothing happens for a file that is gone from the catalog since.
+		if err := q.AddMovedPackMember(ctx, gen.AddMovedPackMemberParams{Pack: pack, Offset: f.To, Old: old, OldOffset: f.From}); err != nil {
+			return nil, err
+		}
+	}
+	return &pack, nil
 }
 
 // recordContent makes the content that was written known as a version of its

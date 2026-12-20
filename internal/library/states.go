@@ -273,6 +273,25 @@ func (t *Tx) Fill(id string) error {
 	return t.save(row)
 }
 
+// Reopened carries out f, which records files on a full tape. Nothing else may add to one: this is
+// for a tape that lacks some of what its volume has. It stays full.
+func (t *Tx) Reopened(id string, f func() error) error {
+	row, err := t.counting(id)
+	if err != nil {
+		return err
+	}
+	full := row.FullAt
+	row.FullAt = nil
+	if err := t.save(row); err != nil {
+		return err
+	}
+	if err := f(); err != nil {
+		return err
+	}
+	row.FullAt = full
+	return t.save(row)
+}
+
 // Suspect records that a tape must be checked as a whole before anybody relies on it, because
 // something is wrong that came after its last check. See Tape.Suspect.
 func (t *Tx) Suspect(id string) error {

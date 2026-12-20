@@ -345,6 +345,19 @@ func TestWhereACopyIsOffered(t *testing.T) {
 	}
 }
 
+// A tape that was rebuilt without some files says so, and leads to the list.
+func TestPanelSaysWhatIsMissing(t *testing.T) {
+	d := everyday(t)
+	for i := range d.tapes {
+		if d.tapes[i].ID == "T001" {
+			d.tapes[i].Missing = 1
+		}
+	}
+	if n := newPanel(d, "T001", now).Notices[0]; n.Title != "T001 lacks 1 file" || len(n.Links) != 2 || n.Links[0].Href != routes.TapeMissing("T001", "") || n.Links[1].Href != routes.TapeRebuild("T001") {
+		t.Errorf("the notice is %+v", n)
+	}
+}
+
 func TestFacts(t *testing.T) {
 	d := everyday(t)
 	text := func(id string) string {

@@ -25,13 +25,11 @@ type RebuildVM struct {
 	Sources []SourceVM
 	Away    NoticeVM // without a text if every source is there
 	New     NewTapeVM
-	// RebuildURL and MarkURL are to find out what the caller may do, and NotYet is what to
-	// say to somebody who may change tapes while the application cannot rebuild one.
-	RebuildURL, MarkURL string
-	NotYet              string
-	Actions             []ui.Action
-	Trips               ui.Link // for a copy that is away
-	Aside               []NoticeVM
+	// RebuildURL is to find out whether the caller may do it.
+	RebuildURL string
+	Actions    []ui.Action
+	Trips      ui.Link // for a copy that is away
+	Aside      []NoticeVM
 }
 
 // NewTapeVM is what the new tape is going to be.
@@ -43,7 +41,7 @@ type NewTapeVM struct {
 
 func newRebuild(d data, now time.Time) RebuildVM {
 	p, t := d.plan, d.plan.Tape
-	vm := RebuildVM{ID: sse.ID(rebuildID, t.ID), Now: newNow(d), RebuildURL: routes.TapeRebuild(t.ID), MarkURL: routes.TapeLost(t.ID)}
+	vm := RebuildVM{ID: sse.ID(rebuildID, t.ID), Now: newNow(d), RebuildURL: routes.TapeRebuild(t.ID)}
 	if vm.Now != nil {
 		vm.Now.Actions, vm.Now.Links = nil, []ui.Link{{Label: copy.RebuildAboutLoss, Href: routes.TapeLost(t.ID)}}
 	}
@@ -59,10 +57,6 @@ func newRebuild(d data, now time.Time) RebuildVM {
 	vm.Where = copy.RebuildWhere(files(p.Files.Files))
 	vm.Sources = newRebuildSources(d, now)
 	vm.New = newTape(d)
-	vm.NotYet = copy.RebuildNotYetGone
-	if hasTape(d) {
-		vm.NotYet = copy.RebuildNotYet(t.ID)
-	}
 	vm.Away, vm.Actions, vm.Trips = newActions(d)
 	vm.Aside = newAside(d, now)
 	return vm
@@ -142,6 +136,12 @@ func newStop(d data) *NoticeVM {
 		n := &NoticeVM{Kind: ui.BoxWarn, Title: copy.RebuildUnsure(t.ID), Text: copy.RebuildUnsureNote, Links: []ui.Link{tape}}
 		offerCheck(d, n)
 		return n
+	case t.Condition == library.OK && p.Damage == nil && t.Missing > 0:
+		return &NoticeVM{
+			Kind: ui.BoxWarn, Title: copy.RebuildLacks(t.ID, files(t.Missing)), Text: copy.RebuildLacksNote,
+			Actions: []ui.Action{{Label: copy.RebuildLacksLook, URL: routes.TapeRebuild(t.ID), Name: fieldWait, Value: "true", Target: "#" + sse.ID(rebuildID, t.ID), Kind: ui.BtnOutline, Size: ui.Size40}},
+			Links:   []ui.Link{{Label: copy.RebuildLacksList, Href: routes.TapeMissing(t.ID, "")}, tape},
+		}
 	case t.Condition == library.OK && p.Damage == nil:
 		return &NoticeVM{
 			Kind: ui.BoxPanel, Title: copy.RebuildFine(t.ID), Text: copy.RebuildFineNote,
@@ -228,7 +228,7 @@ func newTape(d data) NewTapeVM {
 // that nothing closer has.
 func newActions(d data) (away NoticeVM, actions []ui.Action, trips ui.Link) {
 	p, others := d.plan, d.others()
-	rebuild := ui.Action{Label: copy.RebuildNow, URL: routes.TapeRebuild(p.Tape.ID), Name: "wait_for_copy", Value: "false", Target: "#" + sse.ID(rebuildID, p.Tape.ID), Kind: ui.BtnPrimary, Size: ui.Size44}
+	rebuild := ui.Action{Label: copy.RebuildNow, URL: routes.TapeRebuild(p.Tape.ID), Name: fieldWait, Value: "false", Target: "#" + sse.ID(rebuildID, p.Tape.ID), Kind: ui.BtnPrimary, Size: ui.Size44}
 	actions = []ui.Action{rebuild}
 	var missing int64
 	var first library.Tape

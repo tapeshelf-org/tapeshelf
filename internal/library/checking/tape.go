@@ -69,53 +69,63 @@ func (w *work) check(ctx context.Context, number string) (out job.Outcome, done 
 
 // read mounts the tape and reads what is left of it. done is false if the job has to wait.
 func (w *work) read(ctx context.Context, t library.Tape) (out job.Outcome, done bool, err error) {
+	v, dead, out, err := w.open(ctx, t)
+	switch {
+	case v != nil:
+		out, done, err = w.mounted(ctx, v)
+		return out, done, errors.Join(err, v.Unmount())
+	case dead && err == nil:
+		return out, true, w.nothing(ctx)
+	}
+	return out, false, err
+}
+
+// open mounts the tape. Without a volume, the job has to do what the outcome says, or the tape is
+// dead: it is the right one, and nothing on it can be read.
+func (w *work) open(ctx context.Context, t library.Tape) (v tape.Volume, dead bool, out job.Outcome, err error) {
 	if !w.drive.Info().Generation.Reads(t.Generation) { // nobody has to insert it
-		return out, false, stopError{fmt.Sprintf("%s is an %s tape, which this drive cannot read. Nothing on the tape has changed.", t.ID, t.Generation.Printed())}
+		return nil, false, out, stopError{fmt.Sprintf("%s is an %s tape, which this drive cannot read. Nothing on the tape has changed.", t.ID, t.Generation.Printed())}
 	}
 	in, err := tape.Inside(ctx, w.drive)
 	switch {
 	case err != nil:
-		return out, false, err
+		return nil, false, out, err
 	case in == nil:
-		return w.wait(ctx, w.whereIs(ctx, t), nil), false, nil
+		return nil, false, w.wait(ctx, w.whereIs(ctx, t), nil), nil
 	case !w.c.is(in):
-		return w.wait(ctx, fmt.Sprintf("The tape in the drive was “%s”.", in.KnownAs()), in), false, w.drive.Eject()
+		return nil, false, w.wait(ctx, fmt.Sprintf("The tape in the drive was “%s”.", in.KnownAs()), in), w.drive.Eject()
 	case w.c.Locked && !in.WriteProtected:
-		return w.wait(ctx, w.locked(), nil), false, w.drive.Eject()
+		return nil, false, w.wait(ctx, w.locked(), nil), w.drive.Eject()
 	}
-	v, err := w.drive.Mount(ctx, tape.ReadOnly)
+	v, err = w.drive.Mount(ctx, tape.ReadOnly)
 	switch {
 	case err == nil && v.Info().UUID != w.c.UUID:
 		// The drive could not say which volume it was.
 		if err := v.Unmount(); err != nil {
-			return out, false, err
+			return nil, false, out, err
 		}
-		return w.wait(ctx, "The tape in the drive has another volume.", in), false, w.drive.Eject()
+		return nil, false, w.wait(ctx, "The tape in the drive has another volume.", in), w.drive.Eject()
 	case err == nil:
-		out, done, err = w.mounted(ctx, v)
-		return out, done, errors.Join(err, v.Unmount())
+		return v, false, out, nil
 	case errors.Is(err, tape.ErrNeedsRepair) && !w.c.Locked:
 		w.c.Locked = true
 		if err := w.save(); err != nil {
-			return out, false, err
+			return nil, false, out, err
 		}
 		if err := w.log("%s was in the drive when the power or tapeshelf went, so it needs a repair, which writes to it. This job only reads it, so it asks for the tape with its write-protect tab closed.", t.ID); err != nil {
-			return out, false, err
+			return nil, false, out, err
 		}
-		return w.wait(ctx, w.locked(), nil), false, w.drive.Eject()
+		return nil, false, w.wait(ctx, w.locked(), nil), w.drive.Eject()
 	case errors.Is(err, tape.ErrMedia), errors.Is(err, tape.ErrNoVolume):
 		// It is the right tape, and this is what its check is for.
-		w.Log.WarnContext(ctx, "cannot mount a tape to check it", "job", w.run.ID, "tape", t.ID, "err", err)
-		if err := w.log("LTFS cannot open %s any more, so nothing on it can be read in this drive.", t.ID); err != nil {
-			return out, false, err
-		}
-		return out, true, w.nothing(ctx)
+		w.Log.WarnContext(ctx, "cannot mount a tape to read it", "job", w.run.ID, "tape", t.ID, "err", err)
+		return nil, true, out, w.log("LTFS cannot open %s any more, so nothing on it can be read in this drive.", t.ID)
 	case errors.Is(err, tape.ErrNoTape), errors.Is(err, tape.ErrDriveGone), errors.Is(err, tape.ErrBusy), ctx.Err() != nil:
-		return out, false, err
+		return nil, false, out, err
 	}
 	// The tape may be fine, so this says nothing about it.
-	w.Log.WarnContext(ctx, "cannot mount a tape to check it", "job", w.run.ID, "tape", t.ID, "err", err)
-	return out, false, stopError{"LTFS could not mount " + t.ID + ", and the log of tapeshelf says why. Nothing on the tape has changed. Resume the job to try again."}
+	w.Log.WarnContext(ctx, "cannot mount a tape to read it", "job", w.run.ID, "tape", t.ID, "err", err)
+	return nil, false, out, stopError{"LTFS could not mount " + t.ID + ", and the log of tapeshelf says why. Nothing on the tape has changed. Resume the job to try again."}
 }
 
 func (w *work) locked() string {

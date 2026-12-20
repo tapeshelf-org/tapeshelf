@@ -1,0 +1,152 @@
+package rebuilding
+
+import (
+	"context"
+	"slices"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/relay"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+)
+
+// Plan is what a rebuild would be at this moment.
+type Plan struct {
+	Tape library.Tape // the old one
+	// Adds means that the tape counts and lacks files. It gets them, and there is no new tape.
+	Adds bool
+	To   string // the number of the new tape, if no other job takes it first
+	// Total is how much the job reads at first.
+	Total job.Amount
+	// Drive is the only one that can do it, or "" if every one can that writes tapes.
+	Drive string
+	// Needed is how much the staging folder must have free, and Free how much it has. HasRoom
+	// means that this is enough.
+	Needed, Free int64
+	HasRoom      bool
+
+	refused error
+}
+
+// Refused returns why there can be no job for the plan, or nil. The room in the staging folder is
+// for noRoom.
+func (p *Plan) Refused() error { return p.refused }
+
+// Plan says what a job for a tape would do. An unknown tape is a fault.NotFound.
+func (k *Kind) Plan(ctx context.Context, number string) (p *Plan, err error) {
+	err = k.Store.ReadTx(ctx, func(q *gen.Queries) error {
+		p, err = k.plan(ctx, q, number)
+		return err
+	})
+	return p, err
+}
+
+func (k *Kind) plan(ctx context.Context, q *gen.Queries, number string) (*Plan, error) {
+	refuse := func(p *Plan, format string, args ...any) (*Plan, error) {
+		p.refused = fault.New(fault.Conflict, format, args...)
+		return p, nil
+	}
+	tx, err := k.Library.In(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	t, err := tx.Tape(number)
+	if err != nil {
+		return nil, err
+	}
+	files := catalog.In(ctx, q)
+	collections, err := files.Collections()
+	if err != nil {
+		return nil, err
+	}
+	p := &Plan{Tape: t, Adds: t.Condition == library.OK && !t.Suspect && t.Missing > 0}
+	v, err := tx.VolumeOf(t)
+	if err != nil {
+		return nil, err
+	}
+	now := slices.IndexFunc(v.Copies, func(c library.Copy) bool {
+		return c.Number == t.Copy && c.State == library.CopyWritten && c.Tape != t.ID
+	})
+	switch {
+	case collection.Kind(relay.CollectionOf(collections, t).Kind) == collection.Snapshot:
+		return refuse(p, "%s is a tape of snapshots, and tapeshelf cannot rebuild these yet. Make a new snapshot from the NAS.", t.ID)
+	case t.WrittenAt == nil:
+		return refuse(p, "Nothing was written to %s yet, so there is nothing to rebuild.", t.ID)
+	case t.ReplacedBy != "":
+		return refuse(p, "%s has taken the place of %s already.", t.ReplacedBy, t.ID)
+	case t.Condition == library.Replaced || t.Condition == library.Retired:
+		return refuse(p, "%s is %s, so nobody misses it.", t.ID, t.Condition)
+	case t.Replaces != "":
+		return refuse(p, "%s was never completed, so it has nothing that could be rebuilt. Rebuild %s.", t.ID, t.Replaces)
+	case now >= 0:
+		return refuse(p, "%s is already copy %d of %s.", v.Copies[now].Tape, t.Copy, t.Name)
+	case t.Condition == library.OK && !t.Suspect && !p.Adds:
+		return refuse(p, "%s counts, and nothing is missing on it, so there is nothing to rebuild. Check it if you do not trust it.", t.ID)
+	}
+
+	// The job can do without the old tape, but not without one that gets files.
+	best, only := k.ChooseDrive(func(g tape.Generation) bool {
+		return g.Reads(t.Generation) && (!p.Adds || g.Writes(t.Generation))
+	})
+	if best == nil && !p.Adds {
+		best, only = k.ChooseDrive(func(tape.Generation) bool { return true })
+	}
+	if best == nil {
+		return refuse(p, "No drive here can write the tape.")
+	}
+	if only {
+		p.Drive = best.Serial
+	}
+	if p.Adds {
+		by, err := k.givers(ctx, q, tx, t)
+		if err != nil {
+			return nil, err
+		}
+		if len(by) > 0 {
+			p.Drive = by[0].drive.Serial // nobody has to move that tape to another drive
+		}
+	}
+	used := t.Usage.Used()
+	if p.Adds {
+		sum, err := files.SumMissing(t.Row, catalog.MissingWanted)
+		if err != nil {
+			return nil, err
+		}
+		p.To, p.Total, used = t.ID, job.Amount{Files: sum.Files, Bytes: sum.Bytes}, sum.Bytes
+		if sum.Bytes > t.Usage.Free {
+			return refuse(p, "%s lacks %s, and it has room for %s.", t.ID, relay.Size(sum.Bytes), relay.Size(t.Usage.Free))
+		}
+	} else {
+		sum, err := files.SumToCheck(t.Row)
+		if err != nil {
+			return nil, err
+		}
+		p.Total = job.Amount{Files: sum.Files, Bytes: sum.Bytes}
+		if p.To, err = tx.Preview(library.Target{Collection: t.Collection, Volume: t.Volume, Copy: t.Copy}); err != nil {
+			return nil, err
+		}
+		if room := k.RoomOn(best.Generation); used > room {
+			return refuse(p, "%s has %s on it, and a tape that this drive writes has room for %s. A volume is always on one tape.", t.ID, relay.Size(used), relay.Size(room))
+		}
+	}
+	p.Needed = relay.Needs(used)
+	if p.Free, err = k.FreeRoom(); err != nil {
+		p.Free = 0 // nothing can be written there, and the message names the folder
+	}
+	p.HasRoom = p.Free >= p.Needed
+	return p, nil
+}
+
+// noRoom returns why the staging folder cannot take the files, or nil.
+func (p *Plan) noRoom() error {
+	if p.HasRoom {
+		return nil
+	}
+	f := fault.New(fault.Conflict, "All files go through the staging folder. For %s, with some room for other jobs, that needs %s, and it has %s free. Make room there, or give tapeshelf a larger one.", p.Tape.ID, relay.Size(p.Needed), relay.Size(p.Free))
+	f.Details = map[string]any{"needed_bytes": p.Needed, "free_bytes": p.Free}
+	return f
+}

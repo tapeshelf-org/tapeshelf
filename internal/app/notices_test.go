@@ -19,6 +19,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/relay"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
@@ -323,7 +324,7 @@ func TestTellingWhatIsDue(t *testing.T) {
 
 		// A copy waits for something that only the user can change, and then for nobody.
 		connected, free := &jobtest.Drives{}, int64(0)
-		a.UseCopies(copying.New(copying.Config{Log: log, Store: st, Catalog: catalog.New(st), Library: a.library, Drives: connected, Free: func(string) (int64, error) { return free, nil }}))
+		a.UseCopies(copying.New(relay.Config{Log: log, Store: st, Catalog: catalog.New(st), Library: a.library, Drives: connected, Free: func(string) (int64, error) { return free, nil }}))
 		look("")
 		err = st.WriteTx(t.Context(), func(q *gen.Queries) error {
 			tx := catalog.In(t.Context(), q)

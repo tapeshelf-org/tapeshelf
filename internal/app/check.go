@@ -122,20 +122,25 @@ type OtherCopy struct {
 // the files that are nowhere else; then a page can have fewer files than its limit, although
 // another one follows.
 func (a *App) UnreadableFiles(ctx context.Context, id string, lost bool, page paging.Request) (paging.Page[UnreadableFile], error) {
-	var result paging.Page[UnreadableFile]
+	tape, err := a.library.Tape(ctx, id)
+	if err != nil {
+		return paging.Page[UnreadableFile]{}, err
+	}
+	files, err := a.catalog.catalog.Unreadable(ctx, tape.Row, lost, page)
+	if err != nil {
+		return paging.Page[UnreadableFile]{}, err
+	}
+	return a.elsewhere(ctx, files)
+}
+
+// elsewhere adds what the library knows of the other tapes with the files.
+func (a *App) elsewhere(ctx context.Context, files paging.Page[catalog.Unreadable]) (paging.Page[UnreadableFile], error) {
+	result := paging.Page[UnreadableFile]{Next: files.Next}
 	all, err := a.library.Tapes(ctx)
 	if err != nil {
 		return result, err
 	}
-	tape, err := a.library.Tape(ctx, id)
-	if err != nil {
-		return result, err
-	}
 	places, err := a.library.Places(ctx)
-	if err != nil {
-		return result, err
-	}
-	files, err := a.catalog.catalog.Unreadable(ctx, tape.Row, lost, page)
 	if err != nil {
 		return result, err
 	}
@@ -146,7 +151,6 @@ func (a *App) UnreadableFiles(ctx context.Context, id string, lost bool, page pa
 	for _, p := range places {
 		names[p.ID] = p.Name
 	}
-	result.Next = files.Next
 	for _, f := range files.Items {
 		f.Path = a.absolute(f.Path)
 		one := UnreadableFile{Unreadable: f}

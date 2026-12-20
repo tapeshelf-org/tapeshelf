@@ -89,3 +89,12 @@ func (a *App) CheckTape(context.Context, string) (*job.Job, error) { return nil,
 
 // CopyTape is refused, too.
 func (a *App) CopyTape(context.Context, copying.Request) (*job.Job, error) { return nil, Refused() }
+
+// RebuildTape is refused, too.
+func (a *App) RebuildTape(context.Context, string, bool) (*job.Job, error) { return nil, Refused() }
+
+// MissingFiles returns nothing, because no tape of the sample data was rebuilt.
+func (a *App) MissingFiles(ctx context.Context, id string, _ paging.Request) (paging.Page[app.UnreadableFile], error) {
+	_, err := a.Tape(ctx, id)
+	return paging.Page[app.UnreadableFile]{}, err
+}

@@ -180,6 +180,7 @@ type Tape struct {
     UsedBytes, CapacityBytes int64
     WrittenAt, LastCheckAt, NextCheckAt *time.Time
     LabelPrinted bool; ReplacedBy string; Note string // LabelPrinted: the one for the cartridge
+    MissingFiles int64 // what a rebuilt tape lacks
 }
 type Place struct { ID, Name string; HasDrive bool; DistanceKm *int; Tapes, Version int }
 type Trip struct {
@@ -704,6 +705,7 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 | POST `/tapes/{id}/lost` | mark lost, damaged or destroyed; `conflict` while a job that needs it is in the queue or at work | `{reason?: lost\|damaged\|destroyed}` → `Tape` | M | Mark lost and rebuild, Only mark as lost |
 | POST `/tapes/{id}/found` | undo "lost" | none → `Tape` | M | TapeLost · I found T005 |
 | POST `/tapes/{id}/rebuild` | rebuild the volume | `{wait_for_copy: bool}` → Job | Q | Rebuild now, Wait for T101; Problems · Rebuild the tape |
+| GET `/tapes/{id}/missing?cursor=` | what a rebuilt tape lacks, and where else it is | page of `UnreadableFile` | R | Tapes · See which ones |
 | POST `/tapes/{id}/retire` | after migration; `later` marks the tape the next time it is in the drive | `{disposition: keep\|later\|discard}` | M | MigrateVerify · Mark later |
 
 - **The list** has every tape that was ever formatted, by number. The number that a queued job has is not a tape yet; it is in the volumes of its collection.
@@ -731,6 +733,8 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
   ```
 - **`unreadable`** has the files that the last check could not read, in the order in which they were written. Each one says whether the NAS has the same content now, and which other tapes that count have it: their number, their place, when the file was read back there, and whether that tape is `suspect` itself. A file that is larger than a tape has one entry for each part; then `tapes` has all that are needed for that part. With `lost=true`, the list has only files that are nowhere else. A check that can read a file again takes it off the list.
 - **`lost`** only records what happened, and never queues a job. "Mark lost and rebuild" records it and opens the plan, from which `/tapes/{id}/rebuild` starts the job. It is refused while a job needs the tape. "Damaged" is undone by a check without errors, not by `found`.
+- **`rebuild`** adds a job that makes a new tape in place of a lost, damaged, destroyed or suspect one. `docs/product.md`, "Rebuilding a volume", says what it does and when it is refused with `conflict`: `details` has `needed_bytes` and `free_bytes` if the staging folder has not enough room, and `job` if one rebuilds the volume already. Without `wait_for_copy`, the new tape is made without the files that are only on tapes which are away. The job is `{"kind": "rebuild", "params": {"tape": "T001", "wait_for_copy": false}}`, its `tapes` are the old one and the new one, and `recovery-plan` has it as `rebuild_job`. For a tape that counts and has `missing_files`, the job has `"missing_only": true` and looks once more for these; tapeshelf adds such a job by itself when a tape that has some of them is in a drive.
+- **`missing`** has what a rebuilt tape lacks, with the same fields as `unreadable`. A file with `"on_nas": false` and no `tapes` does not exist any more. `missing_files` of a tape is the length of the list.
 - **`written_at`** is the last time, and `null` while the tape has no files. `last_check_at` is `null` until the whole tape was read back once more after it was written. `next_check_at` is `null` for a tape that does not count any more.
 
 ### Places and trips

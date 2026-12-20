@@ -104,8 +104,8 @@ var first = map[string]bool{"HasAttributeSets": true, "SumBeforeUnreadable": tru
 
 // sorts has queries that may sort. SumElsewhere adds up the files of one tape, into as many
 // rows as there are folders with files that exist nowhere else. SumBeforeUnreadable looks for
-// the first of the files that cannot be read.
-var sorts = map[string]bool{"SumElsewhere": true, "SumUnverifiedByItem": true, "SumBeforeUnreadable": true}
+// the first of the files that cannot be read. CountMissingOnTapes counts a file once for each tape.
+var sorts = map[string]bool{"SumElsewhere": true, "SumUnverifiedByItem": true, "SumBeforeUnreadable": true, "CountMissingOnTapes": true}
 
 // These are the stand-ins for the benchmark with five million files.
 func TestCatalogQueryPlans(t *testing.T) {
@@ -284,6 +284,22 @@ func TestCatalogQueryPlans(t *testing.T) {
 		"SumBeforeUnreadable":   {"SEARCH r " + byID, "unreadable_files_by_tape (tape_id=?)", "SEARCH t " + byID, "tape_files_by_position (tape_id=?)"},
 		"ListUnreadableFiles":   {"unreadable_files_by_tape (tape_id=? AND tape_file>?)", "SEARCH t " + byID, "PRIMARY KEY (pack_id=? AND offset=?)"},
 	})
+	// The rebuild of a volume. Each one reads only the list of one tape, or less.
+	const listOf, ofPack = "PRIMARY KEY (tape_id=?)", "missing_files_by_file (tape_file=? AND tape_id=?)"
+	maps.Copy(want, map[string][]string{
+		"ListMissingFiles":           {"SEARCH u USING PRIMARY KEY (tape_id=? AND tape_file>?)", "SEARCH t " + byID, "PRIMARY KEY (pack_id=? AND offset=?)", "PRIMARY KEY (tape_file=? AND offset=?)"},
+		"ListFilesOnNASWithContents": {"files_by_content (content_id=?)"},
+		"SumMissingFiles":            {listOf, "SEARCH t " + byID, "PRIMARY KEY (pack_id=? AND offset=?)", "SEARCH c " + byID},
+		"CountMissingInPack":         {ofPack},
+		"SetMissingState":            {"PRIMARY KEY (tape_id=? AND tape_file=? AND offset=?)"},
+		"ChangeMissingState":         {ofPack},
+		"DeleteOwnMissingFiles":      {listOf}, "ResetMissingFiles": {listOf}, "DeleteFoundMissingFiles": {listOf}, "MoveMissingFiles": {listOf},
+		"CountMissingFiles":        {"COVERING INDEX missing_files_for_good"},
+		"CountMissingOnTapes":      {listOf, "tape_files_by_content (content_id=?)", "pack_members_by_content (content_id=?)", "tape_files_by_pack (pack_id=?)"},
+		"DeleteMissingThatIsThere": {listOf, "tape_files_by_content (content_id=?)", "pack_members_by_content (content_id=?)", "tape_files_by_pack (pack_id=?)"},
+		"CountFilesOnTape":         {"tape_files_by_position (tape_id=?)", "PRIMARY KEY (pack_id=?)"},
+		"GetPack":                  {byID},
+	})
 	// Both look for every file of one tape, on the NAS and on the other tapes.
 	elsewhere := []string{"tape_files_by_position (tape_id=?)", "files_by_content (content_id=?)", "tape_files_by_content (content_id=?)", "tape_files_by_pack (pack_id=?)", "pack_members_by_content (content_id=?)"}
 	want["SumElsewhere"], want["ListNowhereElse"] = elsewhere, elsewhere
@@ -315,7 +331,7 @@ func TestCatalogQueryPlans(t *testing.T) {
 	})
 	s := mustOpen(t, t.TempDir(), nil)
 	queries := generated(t, "catalog")
-	for _, file := range []string{"changes", "manifest", "filemeta", "files", "search", "recovery", "photos", "summaries", "check"} {
+	for _, file := range []string{"changes", "manifest", "filemeta", "files", "search", "recovery", "photos", "summaries", "check", "missing"} {
 		maps.Copy(queries, generated(t, file))
 	}
 	for name, query := range queries {

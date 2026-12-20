@@ -201,8 +201,8 @@ func TestMoveAJobThatHasJustBegun(t *testing.T) {
 func TestCreateJobRefuses(t *testing.T) {
 	withWorkshop(t, testKinds(), func(t *testing.T, w *workshop) {
 		for body, want := range map[string]struct{ field, message string }{
-			`{}`:                    {"kind", "kind must be a kind of job that this version knows. Possible are catalog_rebuild, check, clean, copy, drive_test, write."},
-			`{"kind":"restore"}`:    {"kind", "kind must be a kind of job that this version knows. Possible are catalog_rebuild, check, clean, copy, drive_test, write."},
+			`{}`:                    {"kind", "kind must be a kind of job that this version knows. Possible are catalog_rebuild, check, clean, copy, drive_test, rebuild, write."},
+			`{"kind":"restore"}`:    {"kind", "kind must be a kind of job that this version knows. Possible are catalog_rebuild, check, clean, copy, drive_test, rebuild, write."},
 			`{"kind":7}`:            {"kind", "kind must be a text."},
 			`{"kind":"drive_test"}`: {"drive", "drive must be the serial number of a drive."},
 			`{"kind":"drive_test","drive":"HU1","files":[1]}`: {"", "A drive test has only the parameter drive, the serial number of the drive."},

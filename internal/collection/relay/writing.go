@@ -1,0 +1,393 @@
+package relay
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/worktape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/plan"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+)
+
+// Format makes a tape of the library out of a blank one.
+func (w *Work) Format(ctx context.Context) (job.Outcome, error) {
+	if w.State.UUID != "" {
+		return job.End(), nil
+	}
+	in, err := tape.Inside(ctx, w.Drive)
+	if err != nil {
+		return job.Outcome{}, err
+	}
+	if w.State.LeftFormatted(in) {
+		return w.formatted(ctx)
+	}
+	// The drive can be another one than the job was planned for.
+	if room := w.RoomOn(w.Drive.Info().Generation); w.Used > room {
+		return job.Outcome{}, Failure(nil, "%s has %s on it, and a tape that this drive writes has room for %s. All of it must go on one tape.", w.From, Size(w.Used), Size(room))
+	}
+	in, out, err := w.Blank.Find(ctx, w.Run, w.next())
+	if in == nil {
+		return out, err
+	}
+	if room := w.capacityOf(in); w.Used > room {
+		return w.OnTape().Eject(fmt.Sprintf("The tape has room for %s, and %s has %s on it.", Size(room), w.From, Size(w.Used)), in, w.next())
+	}
+	// The number is stored before it is on a tape, so no other tape ever gets it.
+	var begun library.Tape
+	err = w.Save(func(ctx context.Context, q *gen.Queries) (func(), error) {
+		return w.In(ctx, q, func(tx *library.Tx) (err error) {
+			if begun, err = tx.Begin(w.Run.ID, *in); err == nil {
+				w.State.Tape, w.State.Cartridge, w.State.Barcode = begun.ID, in.Cartridge, begun.Barcode
+			}
+			return err
+		})
+	})
+	if f, ok := errors.AsType[*fault.Error](err); ok && f.Code == fault.Conflict {
+		// The catalog counts on this cartridge, although it is blank.
+		return w.OnTape().Eject(f.Message, in, w.next())
+	}
+	if err != nil {
+		return job.Outcome{}, err
+	}
+	if err := w.setTapes(); err != nil {
+		return job.Outcome{}, err
+	}
+	if out, done, err := w.OnTape().Format(ctx, w.Blank, in, begun, w.next()); !done {
+		return out, err
+	}
+	return w.formatted(ctx)
+}
+
+// formatted puts the tape that the job has formatted into the registry.
+func (w *Work) formatted(ctx context.Context) (out job.Outcome, err error) {
+	v, usage, err := w.OnTape().Formatted(ctx)
+	if err != nil {
+		return job.Outcome{}, err
+	}
+	defer func() { err = errors.Join(err, v.Unmount()) }()
+	return job.End(), w.Save(func(ctx context.Context, q *gen.Queries) (func(), error) {
+		return w.In(ctx, q, func(tx *library.Tx) error {
+			made, err := tx.Formatted(w.Run.ID, v.Info(), usage)
+			w.State.UUID, w.State.Row = made.UUID, made.Row
+			return err
+		})
+	})
+}
+
+// mount opens the new tape; see worktape.Job.Mount.
+func (w *Work) mount(ctx context.Context, mode tape.MountMode) (*worktape.Mounted, job.Outcome, error) {
+	v, out, err := w.OnTape().Mount(ctx, mode, func() error {
+		w.Run.Detail(w.State.Beginning())
+		now := time.Now()
+		w.State.Session = &worktape.Session{Step: w.Run.Step(), Boot: w.Boot, Synced: now, Alive: now}
+		return w.Save(nil)
+	})
+	if v == nil || len(v.Lost) == 0 {
+		return v, out, err
+	}
+	err = w.Save(func(ctx context.Context, q *gen.Queries) (func(), error) {
+		return nil, catalog.In(ctx, q).Forget(v.Lost)
+	})
+	if err != nil {
+		return nil, job.Outcome{}, errors.Join(err, v.Unmount())
+	}
+	return v, out, nil
+}
+
+// Options are those of the pipeline.
+func (w *Work) Options(ctx context.Context) (pipeline.Options, error) {
+	s, err := w.Settings(ctx)
+	if err != nil {
+		return pipeline.Options{}, StoreError{err}
+	}
+	o := pipeline.Configured(s.Writing, "", 0)
+	o.StageBelow = 0 // it comes from the staging folder already
+	o.Stop = w.Run.PauseRequested
+	if w.Tune != nil {
+		w.Tune(&o)
+	}
+	return o, nil
+}
+
+// writing is one call of the step write with a mounted volume.
+type writing struct {
+	*Work
+	v       *worktape.Mounted
+	every   int64   // bytes between two syncs
+	pending []*File // on the tape since the last sync
+	bytes   int64   // of them
+	meter   *Meter
+}
+
+// atOnce is how many files a transaction records, and how many are listed at once. One that is
+// too long keeps the rest of the program waiting.
+const atOnce = 1000
+
+// ErrFolder means that the staging folder does not have a file any more as the tape has given it.
+// The job has to fill it again.
+var ErrFolder = errors.New("the staging folder has something else than what was read")
+
+// Write puts everything on the new tape that is not there yet.
+func (w *Work) Write(ctx context.Context) (out job.Outcome, err error) {
+	whole, err := w.Open()
+	if err != nil {
+		return job.Outcome{}, err
+	}
+	v, out, err := w.mount(ctx, tape.ReadWrite)
+	if v == nil {
+		return out, err
+	}
+	defer func() { err = errors.Join(err, v.Unmount()) }()
+	if w.Adds && !w.State.Named {
+		names, err := ontape.NamesAfter(ctx, v)
+		if err != nil {
+			return job.Outcome{}, err
+		}
+		if err := w.Files.rename(names); err != nil {
+			return job.Outcome{}, err
+		}
+		w.State.Named = true
+		if err := w.Save(nil); err != nil {
+			return job.Outcome{}, err
+		}
+	}
+	todo, adopted, err := w.compare(ctx, v)
+	if err != nil {
+		return job.Outcome{}, err
+	}
+	if len(w.Files.Files) < w.State.Files || !whole && len(todo) > 0 {
+		return job.Outcome{}, ErrFolder
+	}
+	s, err := w.Settings(ctx)
+	if err != nil {
+		return job.Outcome{}, StoreError{err}
+	}
+	t := &writing{Work: w, v: v, every: plan.SyncEvery(v.Known.Usage.Capacity, int64(s.Writing.SyncEveryGB.Value)*1e9)}
+	if len(adopted) > 0 {
+		t.pending = adopted
+		if err := t.record(); err != nil {
+			return job.Outcome{}, err
+		}
+		if err := w.Tell("%s had reached %s before the interruption. Nothing of that is written again.", Count(len(adopted), "file"), w.State.Tape); err != nil {
+			return job.Outcome{}, err
+		}
+	}
+	o, err := w.Options(ctx)
+	if err != nil {
+		return job.Outcome{}, err
+	}
+	var left int64
+	for _, f := range todo {
+		left += f.Size
+	}
+	t.meter = NewMeter(w.Run, "The files go from the staging folder to "+w.State.Tape, job.Amount{Bytes: w.Files.Bytes, Files: int64(len(w.Files.Files))})
+	t.meter.Start(job.Amount{Bytes: w.Files.Bytes - left, Files: int64(len(w.Files.Files) - len(todo))})
+	o.Progress = func(p pipeline.Progress) { t.meter.Show(p.Bytes); t.alive(ctx) }
+
+	next := 0
+	_, err = w.Pipeline(w.Drive.Info().Serial).Write(ctx, v, func(yield func(pipeline.File) bool) {
+		for _, f := range todo {
+			if !yield(pipeline.File{Name: f.Name, Source: pipeline.Disk{Path: w.Files.path(f.File)}}) {
+				return
+			}
+		}
+	}, o, func(r pipeline.Result) error {
+		f := todo[next]
+		next++
+		return t.written(f, r)
+	})
+	switch {
+	case errors.Is(err, ErrFolder):
+		if stored := t.sync(); stored != nil {
+			return job.Outcome{}, stored
+		}
+		return job.Outcome{}, err
+	case errors.Is(err, pipeline.ErrStopped):
+		return job.Pause(), t.sync()
+	case err != nil:
+		return job.Outcome{}, err
+	}
+	return job.End(), t.sync()
+}
+
+// compare finds out which files of the folder are not on the tape yet. adopted are there, but
+// the catalog does not know it.
+func (w *Work) compare(ctx context.Context, v *worktape.Mounted) (todo, adopted []*File, err error) {
+	at, err := worktape.PlacesOf(ctx, v)
+	if err != nil {
+		return nil, nil, err
+	}
+	recorded := map[string]bool{}
+	for after := (catalog.Recorded{}); ; {
+		page, err := w.Catalog.ToCheck(ctx, w.State.Row, after, atOnce)
+		if err != nil {
+			return nil, nil, StoreError{err}
+		}
+		if len(page) == 0 {
+			break
+		}
+		for _, f := range page {
+			after = f.Recorded
+			if on, ok := at.Find(f.Recorded, f.Path); ok {
+				recorded[on.Path] = true
+			}
+		}
+	}
+	there := map[string]tape.File{}
+	for _, f := range at.Files {
+		there[f.Path] = f
+	}
+	for _, f := range at.Empty {
+		there[f.Path] = f
+	}
+	removed := false
+	for name, f := range there {
+		mine := w.Files.named[name]
+		switch {
+		case recorded[name], mine != nil && mine.Size == f.Size, mine == nil && w.Adds:
+			continue // a tape that counted before can have files that nobody knows
+		case mine == nil:
+			return nil, nil, Failure(nil, "%s has files that are not on %s, such as “%s”. Nothing more was written to it. Mark it as lost if it must not become %s; then the next job takes a blank tape.", w.State.Tape, w.From, ontape.Original(name), w.Becomes)
+		}
+		if err := v.Remove(name); err != nil {
+			return nil, nil, err
+		}
+		delete(there, name)
+		removed = true
+	}
+	if removed {
+		if err := v.Sync(); err != nil {
+			return nil, nil, err
+		}
+	}
+	for _, f := range w.Files.Files {
+		if _, ok := there[f.Name]; !ok {
+			todo = append(todo, f)
+		} else if !recorded[f.Name] {
+			adopted = append(adopted, f)
+		}
+	}
+	return todo, adopted, nil
+}
+
+// written is called when the pipeline is done with a file.
+func (t *writing) written(f *File, r pipeline.Result) error {
+	switch {
+	case errors.Is(r.Err, tape.ErrInvalidPath):
+		return Failure(r.Err, "%s does not take the name “%s”, which is on %s.", t.State.Tape, ontape.Original(f.Name), t.From)
+	case r.Err != nil:
+		t.Log.Warn("a file in the staging folder cannot be read", "job", t.Run.ID, "err", r.Err)
+		return ErrFolder
+	case catalog.SHA256(r.SHA256) != f.hash():
+		// It is on the tape already. Nobody has recorded it, so it only has to go.
+		if err := t.v.Remove(f.Name); err != nil {
+			return err
+		}
+		return ErrFolder
+	}
+	t.pending, t.bytes = append(t.pending, f), t.bytes+f.Size
+	t.meter.Add(f.Size)
+	if t.bytes < t.every {
+		return nil
+	}
+	return t.sync()
+}
+
+// alive notes once a minute that the job is at work.
+func (w *Work) alive(ctx context.Context) {
+	s := w.State.Session
+	if s == nil || time.Since(s.Alive) < time.Minute {
+		return
+	}
+	s.Alive = time.Now()
+	if err := w.Save(nil); err != nil {
+		// The next transaction that matters says so to the user.
+		w.Log.WarnContext(ctx, "a job cannot store that it is at work", "job", w.Run.ID, "err", err)
+	}
+}
+
+// sync brings everything that was written to the tape, and records it.
+func (t *writing) sync() error {
+	if len(t.pending) == 0 {
+		return nil
+	}
+	if err := t.v.Sync(); err != nil {
+		return err
+	}
+	return t.record()
+}
+
+// changed stores that something was written to the tape. also may be nil.
+func (w *Work) changed(tx *library.Tx, usage tape.Usage, also func() error) error {
+	f := func() error {
+		if also != nil {
+			if err := also(); err != nil {
+				return err
+			}
+		}
+		return tx.Written(w.State.Tape, usage)
+	}
+	if w.Adds {
+		return tx.Reopened(w.State.Tape, f)
+	}
+	return f()
+}
+
+// record stores where the pending files are on the tape.
+func (t *writing) record() error {
+	usage, err := t.v.Usage()
+	if err != nil {
+		return err
+	}
+	synced := time.Now()
+	for page := range slices.Chunk(t.pending, atOnce) {
+		var all []catalog.Written
+		for _, f := range page {
+			on, err := t.v.Stat(f.Name)
+			if err != nil {
+				return &pipeline.TapeError{Name: f.Name, Err: err}
+			}
+			for _, id := range f.IDs {
+				all = append(all, catalog.Written{Partition: on.Position.Partition, Block: on.Position.Block, Size: f.Size, CopyOf: id, Repacked: f.Pack})
+			}
+		}
+		if s := t.State.Session; s != nil {
+			s.Synced, s.Alive = synced, synced
+		}
+		err := t.Save(func(ctx context.Context, q *gen.Queries) (func(), error) {
+			known := all[:0:0]
+			for _, w := range all {
+				// A folder was taken out of the collection meanwhile. On the tape, its files are
+				// something unknown.
+				if _, err := q.GetTapeFile(ctx, w.CopyOf); errors.Is(err, sql.ErrNoRows) {
+					continue
+				} else if err != nil {
+					return nil, err
+				}
+				known = append(known, w)
+			}
+			return t.In(ctx, q, func(tx *library.Tx) error {
+				return t.changed(tx, usage, func() error {
+					_, err := catalog.In(ctx, q).RecordWritten(t.State.Row, t.Run.ID, time.Now(), known)
+					return err
+				})
+			})
+		})
+		if err != nil {
+			return err
+		}
+	}
+	t.pending, t.bytes = nil, 0
+	return nil
+}

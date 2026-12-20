@@ -20,6 +20,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
@@ -29,12 +30,13 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
 )
 
-// App is what the two pages about one tape need. app.App has all of it. The job that
-// rebuilds a tape is an action that the application cannot do yet.
+// App is what the two pages about one tape need. app.App has all of it.
 type App interface {
 	RecoveryPlan(ctx context.Context, id string) (app.RecoveryPlan, error)
 	OnlyOnTape(ctx context.Context, id string) ([]catalog.NowhereElse, error)
 	UnreadableFiles(ctx context.Context, id string, lost bool, page paging.Request) (paging.Page[app.UnreadableFile], error)
+	MissingFiles(ctx context.Context, id string, page paging.Request) (paging.Page[app.UnreadableFile], error)
+	RebuildTape(ctx context.Context, id string, waitForCopy bool) (*job.Job, error)
 	MarkTape(ctx context.Context, id string, reason library.Condition) (library.Tape, error)
 	FindTape(ctx context.Context, id string) (library.Tape, error)
 	Collections(ctx context.Context) ([]collection.Collection, error)
@@ -141,6 +143,13 @@ func (h *Handler) Find(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	_, err := h.app.FindTape(r.Context(), id)
 	h.live.Answer(w, r, sse.ID(lostID, id), err)
+}
+
+// Rebuild adds the job that makes a new tape, or that looks for what a rebuilt one lacks.
+func (h *Handler) Rebuild(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	_, err := h.app.RebuildTape(r.Context(), id, r.FormValue(fieldWait) == "true")
+	h.live.Answer(w, r, sse.ID(rebuildID, id), err)
 }
 
 // Files answers with the files that only one tape has, as text: one in each line, with its

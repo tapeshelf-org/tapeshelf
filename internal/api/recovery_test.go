@@ -40,7 +40,7 @@ func TestRecoveryPlan(t *testing.T) {
 			return strings.NewReplacer(append(changed, "$", w.storage, "TAPE", tape)...).Replace(`{"tape":TAPE,"in_drive":false,"job":null,"scanned_at":null,` +
 				`"files":{"files":3,"bytes":6},"on_nas":{"files":1,"bytes":1},"on_tapes":{"files":1,"bytes":2},"nowhere":{"files":1,"bytes":3},` +
 				`"other_tapes":[{"tape":"T101","place":"home","files":1,"bytes":2}],"nowhere_folders":[{"path":"$/games","files":1,"bytes":3}],"more_folders":0,"damage":null,` +
-				`"successor":"","next_tape":"T002"}`)
+				`"successor":"","next_tape":"T002","rebuild_job":null}`)
 		}
 		w.want(200, plan(), "GET", url+"/recovery-plan", "")
 

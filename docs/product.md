@@ -260,7 +260,7 @@ The page Snapshots shows the tapes with their chains, and how many more snapshot
 **Copies that are made by themselves**
 
 - When a volume closes and its collection keeps more copies than there are, one job is added for each copy that is missing, the lower number first. The same goes for a copy that was lost, and for full volumes of a collection that keeps more copies from now on.
-- If the first copy itself is lost, that is a rebuild and no copy.
+- If the first copy itself is lost, that is a rebuild and no copy; see "Rebuilding a volume". A copy of a tape that lacks files lacks the same.
 - What has no job is under "Not queued yet" on the page Jobs, with its reason: no blank tape that is not planned, no drive that can do it, no room in `/staging`, a tape that is too large, or an original that is suspect.
 - What waits to be written gets the blank tapes before the copies do.
 - As for collections, a job that was cancelled or has failed does not come back by itself. "Add to queue" starts it again, and so does a change of the collection. After a job that has failed, a check of the original that finds nothing wrong does it too.
@@ -371,6 +371,24 @@ Its numbers are those of the other pages. What those do not explain:
 - A second check that is cancelled changes only what it has read. For the rest, the older one still holds, and the plan has the date of the older one.
 - **The plan trusts the last scan about the NAS**, which knows most files only by their size and date. The job compares each file with its sha256 when it copies it. One that has changed in secret comes from the next source.
 - **The old tape is kept until the new one was read back.** No page suggests to erase it or to throw it away before.
+
+### Rebuilding a volume
+
+"Rebuild now" adds a job that makes a new tape with the name and the copy number of the old one and the next free tape number. It works for a tape that is lost, damaged or destroyed, and for one that has failed its check.
+
+- **Only files with the right content get on the new tape.** Each one is compared with the sha256 of the catalog while it is copied. If it differs, the next source is asked, and the catalog says that a tape with a wrong file has to be checked.
+- **With one drive, every source is read once**, in this order: the old tape, the NAS, the other tapes, and then comes the blank tape. The other tape with the most missing files is asked for first. The job always says which tape it needs next.
+- The old tape is asked for unless it is lost or destroyed. If it cannot be found, mark it as lost while the job waits, and the job goes on without it. Reading it is a check at the same time. If nothing is wrong with it after all, it counts again, and no new tape is written.
+- A tape that cannot be read at all, or that gives nothing but errors, is given up, and the job goes on with the next source.
+- **A pack that is damaged in one place** is not lost as a whole. If another tape has the same pack, it is taken from there. Otherwise the files in it are collected one by one from all sources, and go into a new pack.
+- **The new tape counts when all of it was read back.** At the same moment, and not before, the old tape is replaced. If the job is cancelled or fails, the old tape is what it was.
+- **What no source has is missing on the new tape.** The job says how many files that are. The page of the tape says it as long as it is so, and has a list of them with every place where each one is now. They stay in the catalog.
+- **A copy that is away does not stop the job.** With "Rebuild now", the files that only that copy has are missing at first. When that tape is in the drive some other day, tapeshelf adds a job that writes them to the new tape, as long as there is room. If that job is cancelled or fails, it does not come back by itself; "Look for them now" adds it again. With "Wait for T101", the job asks for the copy instead, and writes the new tape only after that.
+- **`/staging` must take the whole tape at once**, as for a copy, and the job is refused without this room. The same holds for a new tape that is too small for what the old one has.
+- If the new tape turns out to be bad, the job asks for the next blank one. It does not need the sources again.
+- A rebuilt tape gets no more files of the collection, also if the old one was open. New files go on the next volume.
+- **Copies 2 and 3 are rebuilt in the same way.** If one is lost or damaged while another copy is complete, tapeshelf makes a new one from that copy by itself, so there is usually nothing to rebuild; see "Copying a tape". If that job is cancelled, "Rebuild now" is the other way.
+- Tapes with snapshots cannot be rebuilt yet. A tape that was never completed is not rebuilt either, because nothing was ever only there.
 
 ### Checking a tape
 

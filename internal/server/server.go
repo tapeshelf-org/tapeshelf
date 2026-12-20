@@ -25,6 +25,8 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/archiving"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/rebuilding"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/relay"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/restoring"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
@@ -223,11 +225,14 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 		Log: log, Store: st, Bus: bus, Catalog: files, Library: tapes, Drives: registry, Settings: current.Get, Previews: onTapes,
 	})
 	jobs.Register(checking.Name, checks)
-	copies := copying.New(copying.Config{
+	relayed := relay.Config{
 		Log: log, Store: st, Catalog: files, Library: tapes, Drives: registry, Checking: checks, Blank: blank, Writer: writer, Previews: previews, Settings: current.Get,
 		StagingDir: cfg.StagingDir.Value, Free: storage.FreeSpace, Boot: o.Boot,
-	})
+	}
+	copies := copying.New(relayed)
 	jobs.Register(copying.Name, copies)
+	rebuilds := rebuilding.New(rebuilding.Config{Config: relayed, StorageDir: cfg.StorageDir.Value, Folders: folders})
+	jobs.Register(rebuilding.Name, rebuilds)
 	steps := setup.New(st, bus)
 	lost.Bus, lost.Drives = bus, registry.List
 	recovered := recovery.New(lost, steps)
@@ -265,13 +270,16 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 	}
 	a.UseBlankTapes(blank)
 	a.UseCopies(copies)
+	a.UseRebuilds(rebuilds)
 	a.UseLabels(printing.New(st, bus, tapes, current))
 	a.UseSetup(steps)
 	a.UseRecovery(recovered)
 	defer runUntilReturn(ctx, recovered.Run)()
 	defer runUntilReturn(ctx, func(ctx context.Context) { a.WatchSetup(ctx, log) })()
 	a.UseScanner(scanner)
-	automatic := archiving.Automatic{Log: log, Bus: bus, Collections: collections, Drives: registry, Jobs: jobs, Also: copies.Add}
+	automatic := archiving.Automatic{Log: log, Bus: bus, Collections: collections, Drives: registry, Jobs: jobs, Also: func(ctx context.Context, jobs *job.Engine) error {
+		return errors.Join(copies.Add(ctx, jobs), rebuilds.Add(ctx, jobs))
+	}}
 	defer runUntilReturn(ctx, automatic.Run)()
 	checked := make(chan struct{})
 	defer runUntilReturn(ctx, func(ctx context.Context) {

@@ -106,7 +106,7 @@ func TestNewDriveWithSmallTapes(t *testing.T) {
 	with(t, func(t *testing.T, r *rig) {
 		tp, number := r.original()
 		id := r.staged(tp, number)
-		r.kind.capacity = 100_000
+		r.kind.Capacity = 100_000
 		blank := r.blank()
 		r.insert(blank)
 		if j := r.until(id, func(j *job.Job) bool { return j.State.Finished() }); j.State != job.Failed || blank.State().Content != tape.ContentBlank {

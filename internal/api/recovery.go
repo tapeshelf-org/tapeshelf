@@ -27,6 +27,7 @@ type RecoveryPlan struct {
 	Damage      *TapeDamage      `json:"damage"`
 	Successor   string           `json:"successor"`
 	NextTape    string           `json:"next_tape"`
+	RebuildJob  *int64           `json:"rebuild_job"`
 }
 
 // TapeDamage says in JSON what a damaged tape still has. Each file on it is in one of the first
@@ -71,6 +72,9 @@ func toRecoveryPlan(p app.RecoveryPlan) RecoveryPlan {
 	if p.Job != 0 {
 		result.Job = &p.Job
 	}
+	if p.Rebuild != nil {
+		result.RebuildJob = &p.Rebuild.ID
+	}
 	if d := p.Damage; d != nil {
 		result.Damage = &TapeDamage{
 			ReadAt: d.At.UTC(), Percent: d.Percent, Readable: d.Readable, Unreadable: d.Unreadable, NotRead: d.NotRead,
@@ -110,4 +114,14 @@ func (a *API) findTape(r *http.Request) (*response, error) {
 		return nil, err
 	}
 	return ok(toTape(t))
+}
+
+func (a *API) rebuildTape(r *http.Request) (*response, error) {
+	var body struct {
+		WaitForCopy bool `json:"wait_for_copy"`
+	}
+	if err := readBody(r, &body); err != nil {
+		return nil, err
+	}
+	return acceptedJob(a.app.RebuildTape(r.Context(), r.PathValue("id"), body.WaitForCopy))
 }

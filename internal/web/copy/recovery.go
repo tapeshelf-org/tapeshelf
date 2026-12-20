@@ -266,14 +266,6 @@ const (
 	RebuildNeedsNoBlank = "You have one on the shelf that no other job needs."
 )
 
-// RebuildNotYet is for an installation that can mark tapes and not yet write them again.
-func RebuildNotYet(tape string) string {
-	return "This version of tapeshelf shows the plan and cannot write the new tape yet. Keep " + tape + ", and do not erase it."
-}
-
-// RebuildNotYetGone is the same for a tape that is not there.
-const RebuildNotYetGone = "This version of tapeshelf shows the plan and cannot write the new tape yet. The files on the NAS wait for a tape in the usual way."
-
 func RebuildFailed(tape, volume string) string { return tape + " · " + volume + " failed its check" }
 
 // RebuildErrors says how bad it is. unreadable is "2,140 of 12,903 files".
@@ -419,6 +411,15 @@ func RebuildKeepOld(tape string) string {
 func RebuildFine(tape string) string { return tape + " is fine" }
 
 const RebuildFineNote = "tapeshelf knows of nothing that is wrong with this tape, so there is nothing to rebuild. If it is gone or does not read, say so first."
+
+// RebuildLacks is about a rebuilt tape without all files. files is "3 files".
+func RebuildLacks(tape, files string) string { return tape + " lacks " + files }
+
+const (
+	RebuildLacksNote = "Nothing had them when the tape was rebuilt, or only a tape that was away. When a tape that has them is in the drive, a job adds them by itself."
+	RebuildLacksList = "See which ones"
+	RebuildLacksLook = "Look for them now"
+)
 
 func RebuildUnderWay(job string) string { return "Job #" + job + " rebuilds this volume" }
 
@@ -605,3 +606,11 @@ func UnreadablePart(part, whole string) string { return part + " of " + whole }
 // UnreadableRead is added to RecoveryCopyAt.
 func UnreadableRead(where, day string) string { return where + ", read back on " + day }
 func UnreadableSuspect(where string) string   { return where + ", but suspect itself" }
+
+// The list of what a rebuilt tape lacks.
+const (
+	MissingSub  = "The volume should have them, and nothing that tapeshelf could read had them when the tape was made. Here is every other place where they are now."
+	MissingNone = "Nothing is missing on this tape."
+)
+
+func MissingTitle(tape string) string { return "Files that " + tape + " lacks" }

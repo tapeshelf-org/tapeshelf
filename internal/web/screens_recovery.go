@@ -6,7 +6,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/recovery"
 )
 
-// The real application can do everything on the pages about one tape, except to rebuild it.
+// The real application can do everything on the pages about one tape.
 var (
 	_ recovery.App        = (*app.App)(nil)
 	_ recovery.CatalogApp = (*app.App)(nil)
@@ -20,9 +20,10 @@ func recoveryScreens(s *site) {
 		s.mux.HandleFunc("POST /tapes/{id}/lost", access.Manage, h.Mark)
 		s.mux.HandleFunc("POST /tapes/{id}/found", access.Manage, h.Find)
 		s.mux.HandleFunc("GET /tapes/{id}/unreadable", access.Read, h.Unreadable)
+		s.mux.HandleFunc("GET /tapes/{id}/missing", access.Read, h.Missing)
 		s.mux.HandleFunc("GET /tapes/{id}/rebuild", access.Read, h.RebuildPage)
+		s.mux.HandleFunc("POST /tapes/{id}/rebuild", access.Queue, h.Rebuild)
 	}
-	s.mux.Later("POST /tapes/{id}/rebuild", access.Queue)
 
 	if a, ok := appFor[recovery.CatalogApp](s); ok {
 		h := recovery.NewCatalog(s.render, s.live, a, s.now)

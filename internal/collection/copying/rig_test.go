@@ -20,6 +20,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/relay"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
@@ -160,7 +161,7 @@ func (r *rig) start(st *store.Store) {
 	s := &server{store: st, bus: bus, catalog: catalog.New(st), library: library.New(st, bus, current), drives: &jobtest.Drives{}}
 	setuptest.Done(r.t, st, bus)
 	s.drives.Set(r.drive)
-	s.kind = New(Config{
+	s.kind = New(relay.Config{
 		Log: log, Store: st, Catalog: s.catalog, Library: s.library, Drives: s.drives, Settings: current.Get,
 		Checking:   checking.New(checking.Config{Log: log, Store: st, Bus: bus, Catalog: s.catalog, Library: s.library, Drives: s.drives, Settings: current.Get}),
 		Blank:      blanktape.New(st, s.library, s.drives),
@@ -168,8 +169,8 @@ func (r *rig) start(st *store.Store) {
 		Previews:   r,
 		StagingDir: r.staging, Free: func(string) (int64, error) { return r.free, nil }, Boot: fmt.Sprint("boot ", r.boot),
 	})
-	s.kind.tune = func(o *pipeline.Options) { o.Buffer, o.Block = 1_000_000, 10_000 }
-	s.kind.capacity = capacity
+	s.kind.Tune = func(o *pipeline.Options) { o.Buffer, o.Block = 1_000_000, 10_000 }
+	s.kind.Capacity = capacity
 	s.engine = job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: s.drives, Explain: func(err error) *fault.Error {
 		if f, ok := errors.AsType[*fault.Error](err); ok {
 			return f

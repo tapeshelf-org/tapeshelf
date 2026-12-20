@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/relay"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
@@ -149,7 +150,7 @@ func TestWrongTapes(t *testing.T) {
 			r.until(id, func(j *job.Job) bool { return j.State == job.Waiting && wrong.State().Ejected })
 			same()
 		}
-		r.kind.thisOne = 100_000
+		r.kind.ThisOne = 100_000
 		small := r.blank()
 		r.insert(small)
 		r.until(id, func(j *job.Job) bool { return j.State == job.Waiting && small.State().Ejected })
@@ -157,7 +158,7 @@ func TestWrongTapes(t *testing.T) {
 		if small.State().Content != tape.ContentBlank {
 			t.Error("a tape that is too small was formatted")
 		}
-		r.kind.thisOne = 0
+		r.kind.ThisOne = 0
 		good := r.blank()
 		r.insert(good)
 		r.until(id, func(j *job.Job) bool { return j.State == job.Done })
@@ -197,7 +198,7 @@ func TestCancel(t *testing.T) {
 						return slices.ContainsFunc(j.Steps, func(s job.Step) bool { return s.Name == job.StepVerify && s.State != job.StepPending })
 					})
 				}
-				if files, err := os.ReadDir(r.kind.folder(id)); err != nil || len(files) == 0 {
+				if files, err := os.ReadDir(r.kind.Folder(id)); err != nil || len(files) == 0 {
 					t.Fatalf("the staging folder has %v, %v", files, err)
 				}
 				if _, err := r.engine.Cancel(t.Context(), id); err != nil {
@@ -253,7 +254,7 @@ func TestStagingLosesFiles(t *testing.T) {
 			with(t, func(t *testing.T, r *rig) {
 				tp, number := r.original()
 				id := r.staged(tp, number)
-				r.must(change(filepath.Join(r.kind.folder(id), "2"))) // the first one is empty
+				r.must(change(filepath.Join(r.kind.Folder(id), "2"))) // the first one is empty
 				tape := r.blank()
 				r.insert(tape)
 				r.waitsFor(id, number)
@@ -297,7 +298,7 @@ func TestStagingIsBroken(t *testing.T) {
 	with(t, func(t *testing.T, r *rig) {
 		tp, number := r.original()
 		id := r.staged(tp, number)
-		spoil := func() { r.must(os.WriteFile(filepath.Join(r.kind.folder(id), "1"), make([]byte, 30_000), 0o600)) }
+		spoil := func() { r.must(os.WriteFile(filepath.Join(r.kind.Folder(id), "1"), make([]byte, 30_000), 0o600)) }
 		blank := r.blank()
 		for range maxAgain {
 			spoil()
@@ -319,7 +320,7 @@ func TestNoRoomInStaging(t *testing.T) {
 	with(t, func(t *testing.T, r *rig) {
 		tp, number := r.original()
 		used := r.tapeOf(number).Usage.Used()
-		r.free = Needs(used) - 1
+		r.free = relay.Needs(used) - 1
 		r.wantRefused(Request{Tape: number, Copy: 2}, fault.Conflict, "The staging folder must take everything that is on T001.")
 		r.wantNotQueued("T001/2 staging")
 		r.free++
@@ -375,10 +376,10 @@ func TestRefused(t *testing.T) {
 		r.wantRefused(Request{Tape: number, Copy: 1}, fault.BadRequest, "copy must be 2 or 3.")
 		r.wantRefused(Request{Tape: number, Copy: 4}, fault.BadRequest, "copy must be 2 or 3.")
 		r.wantRefused(Request{Tape: number, Copy: 2, Place: "moon"}, fault.BadRequest, "moon")
-		r.kind.capacity = 10
+		r.kind.Capacity = 10
 		r.wantRefused(first, fault.Conflict, "A copy is always on one tape.")
 		r.wantNotQueued("T001/2 too_large")
-		r.kind.capacity = capacity
+		r.kind.Capacity = capacity
 		r.drives.Set()
 		r.wantRefused(first, fault.Conflict, "No drive here can read T001 and write its copy.")
 		r.wantNotQueued("T001/2 no_drive")
@@ -412,14 +413,14 @@ func TestSweep(t *testing.T) {
 	with(t, func(t *testing.T, r *rig) {
 		tp, number := r.original()
 		id := r.staged(tp, number)
-		foreign, others := filepath.Join(r.staging, folderPrefix+"999"), filepath.Join(r.staging, "tapeshelf-123")
+		foreign, others := filepath.Join(r.staging, "tapeshelf-copy-999"), filepath.Join(r.staging, "tapeshelf-123")
 		r.must(errors.Join(os.Mkdir(foreign, 0o700), os.Mkdir(others, 0o700)))
 		r.must(r.kind.Add(t.Context(), r.engine))
 		var left []string
 		for _, e := range must(os.ReadDir(r.staging)) {
 			left = append(left, e.Name())
 		}
-		if want := []string{"tapeshelf-123", filepath.Base(r.kind.folder(id))}; !slices.Equal(left, want) {
+		if want := []string{"tapeshelf-123", filepath.Base(r.kind.Folder(id))}; !slices.Equal(left, want) {
 			t.Errorf("the staging folder has %v, want %v", left, want)
 		}
 	})

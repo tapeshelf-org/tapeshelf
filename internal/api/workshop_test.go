@@ -27,6 +27,8 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/archiving"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/rebuilding"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/relay"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
@@ -152,11 +154,13 @@ func openWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, drive ...tape.Ge
 	for name, kind := range kinds {
 		engine.Register(name, kind)
 	}
-	copies := copying.New(copying.Config{
+	relayed := relay.Config{
 		Log: log, Store: w.store, Catalog: catalog.New(w.store), Library: w.library, Drives: w.registry, Blank: blank, Settings: current.Get, StagingDir: t.TempDir(),
 		Checking: checking.New(checking.Config{Log: log, Store: w.store, Bus: w.bus, Catalog: catalog.New(w.store), Library: w.library, Drives: w.registry, Settings: current.Get}),
 		Free:     func(string) (int64, error) { return w.staging, nil },
-	})
+	}
+	copies, rebuilds := copying.New(relayed), rebuilding.New(rebuilding.Config{Config: relayed, StorageDir: w.storage, Folders: folders})
+	engine.Register(rebuilding.Name, rebuilds)
 	if kinds[copying.Name] == nil {
 		engine.Register(copying.Name, copies)
 	}
@@ -178,6 +182,7 @@ func openWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, drive ...tape.Ge
 	w.app.UseLibrary(w.library)
 	w.app.UseBlankTapes(blank)
 	w.app.UseCopies(copies)
+	w.app.UseRebuilds(rebuilds)
 	w.app.UseStorage(folders, nil)
 	w.app.UseLabels(printing.New(w.store, w.bus, w.library, current))
 	w.app.UseSetup(w.setup)

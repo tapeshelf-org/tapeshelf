@@ -25,6 +25,7 @@ var tapesBuilders = map[string]builder{
 	"TapeCopy": {"GET", routes.TapeCopy("a b/c"), "GET /tapes/{id}/copy"},
 
 	"TapeUnreadable": {"GET", routes.TapeUnreadable("a b/c", true, "x"), "GET /tapes/{id}/unreadable"},
+	"TapeMissing":    {"GET", routes.TapeMissing("a b/c", "x"), "GET /tapes/{id}/missing"},
 	"TapeCheck":      {"POST", routes.TapeCheck("a b/c"), "POST /tapes/{id}/check"},
 }
 

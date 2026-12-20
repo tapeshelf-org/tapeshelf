@@ -73,6 +73,8 @@ type Job struct {
 	Catalog *catalog.Catalog
 	Run     *job.Run
 	Own     *Own
+	// Adds means that the job adds to a tape that is full, because something is missing there.
+	Adds bool
 }
 
 // Number returns the number of a tape in the library, or "". It is only for a text, so an
@@ -150,7 +152,7 @@ func (j *Job) Mount(ctx context.Context, mode tape.MountMode, begins func() erro
 	if known == nil {
 		return nil, out, err
 	}
-	if known.Full && mode == tape.ReadWrite {
+	if known.Full && mode == tape.ReadWrite && !j.Adds {
 		return nil, job.Outcome{}, failure("%s was closed in the meantime, so nothing more is written to it.", known.ID)
 	}
 	if mode == tape.ReadWrite {
