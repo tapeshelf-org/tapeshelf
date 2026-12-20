@@ -6,7 +6,9 @@ import (
 	"database/sql"
 	"errors"
 	"maps"
+	"path"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
@@ -259,6 +261,25 @@ func (t Tx) FilesOfItem(item int64, page paging.Request) (paging.Page[File], err
 	}
 	files, err := load(t.ctx, t.q, []row{{f, r.CollectionID}})
 	return paging.Page[File]{Items: files}, err
+}
+
+// FileAt returns the file that a collection has or ever had at a path.
+func (t Tx) FileAt(collection int64, file string) (File, error) {
+	const unknown = "There is no such file in the catalog."
+	folder, name := path.Split(file)
+	dir, err := findDir(t.ctx, t.q, collection, strings.TrimSuffix(folder, "/"))
+	if err != nil {
+		return File{}, unlessMissing(err, unknown)
+	}
+	found, err := t.q.FindFile(t.ctx, gen.FindFileParams{DirID: dir.ID, Name: name})
+	if err != nil {
+		return File{}, unlessMissing(err, unknown)
+	}
+	files, err := load(t.ctx, t.q, []row{{found, collection}})
+	if err != nil {
+		return File{}, err
+	}
+	return files[0], nil
 }
 
 // walkFrom returns the first files of a walk below top that come after a place.

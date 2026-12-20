@@ -237,7 +237,7 @@ func (k *Kind) Describe(ctx context.Context, raw json.RawMessage) (job.Descripti
 	p.To = cmp.Or(r.To, p.Own)
 	to, at, err := k.destination(ctx, p.To)
 	if err != nil {
-		return job.Description{}, err
+		return job.Description{}, aboutFolder(err)
 	}
 	p.To = path.Join(k.StorageDir, to)
 	better, inside, err := k.first(ctx)
@@ -262,7 +262,7 @@ func (k *Kind) Describe(ctx context.Context, raw json.RawMessage) (job.Descripti
 	}
 	p.estimate(selected.Tapes, better, inside)
 	if err := k.room(ctx, p, to, at, &selected); err != nil {
-		return job.Description{}, err
+		return job.Description{}, aboutFolder(err)
 	}
 	p.Title = title(&selected)
 	d := job.Description{

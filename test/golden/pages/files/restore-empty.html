@@ -98,10 +98,13 @@
                   </div>
                 </div>&#32;
                 <p class="small">Tick files or folders to restore them.</p>&#32;
-                <fieldset class="stack">
+                <div>
+                  <p id="restore-files-error" class="field-error text-bad small" role="alert"></p>
+                </div>
+                <fieldset id="restore-to" class="stack restore-to">
                   <legend class="visually-hidden">Where to</legend>&#32;
                   <label class="choice choice--card">
-                    <input type="radio" name="to" value="/storage/restore/2026-12-18" checked>
+                    <input type="radio" name="to" value="" checked>
                     &#32;
                     <span class="choice-text">
                       <span class="choice-title">/storage/restore/2026-12-18/</span>&#32;
@@ -124,6 +127,13 @@
                       <span class="choice-note">A file that&#39;s already there is kept; the restored one gets .restored added.</span>
                     </span>
                   </label>
+                  <label class="field restore-other">
+                    The folder, such as /storage/from-tape&#32;
+                    <input id="restore-other" class="mono" name="other" value="" spellcheck="false" aria-describedby="restore-to-error">
+                  </label>
+                  <div>
+                    <p id="restore-to-error" class="field-error text-bad small" role="alert"></p>
+                  </div>
                 </fieldset>&#32;
               </div>
             </section>

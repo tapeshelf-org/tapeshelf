@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"hash/fnv"
 	"net/url"
-	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
@@ -32,6 +32,7 @@ type RestoreVM struct {
 	Collections []OptionVM
 	Include     []OptionVM
 	Hidden      []OptionVM // fields that nobody sees
+	Note        string     // about the path in the address
 	Wrong       string
 
 	Title   string // of the list; "" if there is none
@@ -59,14 +60,25 @@ type RestoreVM struct {
 	Tapes     []NeededVM
 	TapeTitle string
 
-	CanRestore bool // the application can
-	Ready      bool // and something is selected
-	To         []ui.ChoiceProps
-	OtherTo    bool
-	Other      string
-	When       string
-	Queue      ui.Action
-	Snapshots  []ui.Link
+	Ready     bool // something is selected that can be restored
+	To        []ui.ChoiceProps
+	OtherPath string
+	Other     string
+	Plan      *ui.LazyProps // what the restore needs; nil without a selection or a folder
+	PlanID    string        // of the place around it
+	Queue     ui.Action
+	Snapshots []ui.Link
+}
+
+// RestorePlanVM is what the drives and the disks say about a restore.
+type RestorePlanVM struct {
+	ID        string
+	Refused   string
+	Tapes     []NeededVM
+	TapeTitle string
+	Missing   string
+	Free      string
+	When      string
 }
 
 // LookingVM is an answer without a hit from a search that has not come to its end.
@@ -94,7 +106,7 @@ type NeededVM struct{ Tape, Text, Size string }
 func newRestore(d restoreData, now time.Time) RestoreVM {
 	ask := d.ask
 	vm := RestoreVM{
-		Text: ask.Text, Wrong: d.wrong, Tape: ask.Tape, CanRestore: d.canRestore,
+		Text: ask.Text, Note: d.note, Wrong: d.wrong, Tape: ask.Tape,
 		Collections: []OptionVM{{"", copy.RestoreAll, ask.Collection == ""}},
 		Include:     []OptionVM{{"", copy.RestoreGoneToo, ask.Include == ""}, {"nas", copy.RestoreNASOnly, ask.Include != ""}},
 	}
@@ -108,7 +120,7 @@ func newRestore(d restoreData, now time.Time) RestoreVM {
 	}
 	for _, f := range []OptionVM{
 		{Value: fieldWas, Label: ask.Collection}, {Value: fieldOf, Label: ask.listKey()}, {Value: fieldCursor, Label: ask.cursor},
-		{Value: "path", Label: ask.Path}, {Value: "tape", Label: ask.Tape}, {Value: "as_of", Label: ask.AsOf},
+		{Value: "path", Label: fieldPath(ask.Path)}, {Value: "tape", Label: ask.Tape}, {Value: "as_of", Label: ask.AsOf},
 	} {
 		// The server has to know that the form was sent once, so the first one is always there.
 		if f.Label != "" || f.Value == fieldWas {
@@ -136,10 +148,10 @@ func listOfHits(vm *RestoreVM, d restoreData, names map[string]string, now time.
 		above, name := crumbs(c, folder, func(folder string) string { return folder })
 		vm.Name = name
 		for _, one := range above {
-			vm.Crumbs = append(vm.Crumbs, OptionVM{Value: one.Href, Label: one.Label})
+			vm.Crumbs = append(vm.Crumbs, OptionVM{Value: fieldPath(one.Href), Label: one.Label})
 		}
 	} else if ask.Path != "" {
-		vm.Name = shown(ask.Path)
+		vm.Name = format.Path(ask.Path)
 		vm.Crumbs = []OptionVM{{Value: "/", Label: copy.FilesAllFolders}}
 	}
 	if d.wrong != "" {
@@ -187,9 +199,6 @@ func (r request) address(more url.Values) string {
 	if !strings.Contains(address, "?") {
 		sep = "?"
 	}
-	if r.other != "" {
-		more.Set(fieldOther, r.other)
-	}
 	return address + sep + more.Encode()
 }
 
@@ -203,7 +212,7 @@ func newHit(one hit, d restoreData, names map[string]string, now time.Time) HitV
 	case one.file != nil:
 		f := *one.file
 		vm.ID = "file-" + number(f.ID)
-		vm.Path, vm.Size, vm.Collection = shown(f.Path), format.Bytes(f.Size), names[f.Collection]
+		vm.Path, vm.Size, vm.Collection = format.Path(f.Path), format.Bytes(f.Size), names[f.Collection]
 		if !whole {
 			vm.Path = baseName(f.Path)
 		}
@@ -226,7 +235,7 @@ func newHit(one hit, d restoreData, names map[string]string, now time.Time) HitV
 		i := *one.item
 		entry := i.Select(d.home())
 		vm.ID = "item-" + number(i.ID)
-		vm.Path, vm.Size, vm.Collection = shown(i.Path)+"/", sizeOf(entry.Bytes, entry.About), names[i.Collection]
+		vm.Path, vm.Size, vm.Collection = format.Path(i.Path)+"/", sizeOf(entry.Bytes, entry.About), names[i.Collection]
 		vm.Note = copy.RestoreWholeItem(countFiles(entry.Files))
 		if vm.Value == "" {
 			vm.Size, vm.Note = format.Bytes(i.Bytes), cannot(i.Totals)
@@ -235,8 +244,8 @@ func newHit(one hit, d restoreData, names map[string]string, now time.Time) HitV
 	case one.folder != nil:
 		f := *one.folder
 		entry := f.Select(d.ask.Collection, d.home())
-		vm.ID, vm.Open = "folder-"+number(f.ID), f.Path
-		vm.Path, vm.Size, vm.Collection = shown(f.Name)+"/", sizeOf(entry.Bytes, entry.About), names[d.ask.Collection]
+		vm.ID, vm.Open = "folder-"+number(f.ID), fieldPath(f.Path)
+		vm.Path, vm.Size, vm.Collection = format.Path(f.Name)+"/", sizeOf(entry.Bytes, entry.About), names[d.ask.Collection]
 		vm.Note = countFiles(entry.Files)
 		if f.WaitingFiles+f.LaterFiles > 0 {
 			vm.Note = join(vm.Note, copy.FilesNew(format.Count(f.WaitingFiles+f.LaterFiles)))
@@ -291,7 +300,7 @@ func fileNote(f collection.File, version int64, restorable bool, now time.Time) 
 	nas := copy.RestoreSame
 	switch f.NAS {
 	case catalog.Moved:
-		nas = copy.RestoreMoved(shown(f.MovedTo))
+		nas = copy.RestoreMoved(format.Path(f.MovedTo))
 	case catalog.Deleted:
 		nas = copy.RestoreOnlyTape
 	case catalog.Left:
@@ -335,7 +344,9 @@ func selection(vm *RestoreVM, d restoreData, names map[string]string, now time.T
 		vm.Heading = countEntries(ask.selected())
 		vm.Summary = vm.Heading
 	}
-	// What the catalog does not know stays out, so that the next change drops it.
+	if d.notAll {
+		vm.TooMany = copy.RestoreNotAll(strconv.Itoa(routes.MaxSelected))
+	}
 	entries := map[string]collection.SelectedEntry{}
 	for _, e := range d.selected.Entries {
 		for _, value := range valuesOf(e) {
@@ -353,7 +364,7 @@ func selection(vm *RestoreVM, d restoreData, names map[string]string, now time.T
 			}
 			also := HitVM{ID: "also-" + list.name + "-" + hashOf(value), Name: list.name, Value: value, Checked: true, Path: value}
 			if known {
-				also.Path = shown(e.Path)
+				also.Path = format.Path(e.Path)
 				if e.File == nil {
 					also.Path += "/"
 				}
@@ -367,7 +378,7 @@ func selection(vm *RestoreVM, d restoreData, names map[string]string, now time.T
 					also.Note = copy.RestoreVersion(number(e.Version))
 				}
 				if e.Within != "" {
-					also.Note = copy.RestoreWithin(shown(e.Within))
+					also.Note = copy.RestoreWithin(format.Path(e.Within))
 				}
 			}
 			vm.Also = append(vm.Also, also)
@@ -392,44 +403,66 @@ func selection(vm *RestoreVM, d restoreData, names map[string]string, now time.T
 		vm.AsOf = copy.RestoreAsOf(at.In(now.Location()).Format("Jan 2, 2006"))
 		vm.Notes = append(vm.Notes, copy.RestoreAsOfNote)
 	}
-	var tapes []string
-	for _, on := range s.Tapes {
-		tapes = append(tapes, on.Tape.ID)
-		vm.Tapes = append(vm.Tapes, NeededVM{Tape: on.Tape.ID, Text: join(on.Tape.Name, where(on.Tape, d.places, d.trips)), Size: format.Bytes(on.Bytes)})
-	}
-	vm.TapeTitle = copy.RestoreTape
-	if len(tapes) > 1 {
-		vm.TapeTitle = copy.RestoreTapes
-	}
-	if !d.canRestore {
-		return
-	}
+	vm.Tapes, vm.TapeTitle = needed(s.Tapes, nil, d.places, d.trips)
 	vm.Ready = s.Files > 0
 	newDestination(vm, d)
-	if vm.Ready {
-		vm.When = copy.RestoreWhen(and(tapes), format.About(d.plan.Takes))
-		vm.Queue = ui.Action{Label: copy.RestoreButton, URL: routes.QueueJob(), Target: "#" + restoreID, Kind: ui.BtnPrimary, Size: ui.Size44}
+	if !vm.Ready {
+		return
+	}
+	vm.Queue = ui.Action{Label: copy.RestoreButton, URL: routes.QueueJob(), Target: "#" + restoreID, Kind: ui.BtnPrimary, Size: ui.Size44}
+	if !ask.noFolder() {
+		vm.Plan, vm.PlanID = &ui.LazyProps{ID: ask.planID(), URL: ask.plan()}, ask.planID()+"-place"
 	}
 }
 
+// needed are the tapes of a restore, in the order in which it asks for them. inside are the
+// numbers of those in a drive.
+func needed(tapes []collection.OnTapes, inside []string, places []library.Place, trips []library.Trip) (all []NeededVM, title string) {
+	for _, on := range tapes {
+		at := where(on.Tape, places, trips)
+		if slices.Contains(inside, on.Tape.ID) {
+			at = copy.RestoreInDrive
+		}
+		all = append(all, NeededVM{Tape: on.Tape.ID, Text: join(on.Tape.Name, at), Size: format.Bytes(on.Bytes)})
+	}
+	if len(all) > 1 {
+		return all, copy.RestoreTapes
+	}
+	return all, copy.RestoreTape
+}
+
 func newDestination(vm *RestoreVM, d restoreData) {
-	to := strings.TrimSuffix(d.ask.To, "/")
-	own, original := d.plan.Own, d.plan.Original
-	vm.Other = d.ask.other
-	switch to {
-	// The folder for restored files is the parent of the own one, with one for each day.
-	case "", own, path.Dir(own):
-		to = own
-	case original, otherFolder:
-	default: // a link from somewhere else
-		vm.Other, to = d.ask.To, otherFolder
-	}
+	to, root := d.ask.To, d.folders.Original
+	vm.Other, vm.OtherPath = d.ask.Other, copy.RestoreOtherPath(root)
 	vm.To = []ui.ChoiceProps{
-		{Radio: true, Card: true, Name: "to", Value: own, Title: own + "/", Note: copy.RestoreOwnNote, Checked: to == own},
-		{Radio: true, Card: true, Name: "to", Value: original, Title: copy.RestoreOriginal, Note: copy.RestoreConflict, Checked: to == original},
-		{Radio: true, Card: true, Name: "to", Value: otherFolder, Title: copy.RestoreOther, Note: copy.RestoreConflict, Checked: to == otherFolder},
+		{Radio: true, Card: true, Name: "to", Value: "", Title: d.folders.Own + "/", Note: copy.RestoreOwnNote, Checked: to == ""},
+		{Radio: true, Card: true, Name: "to", Value: root, Title: copy.RestoreOriginal, Note: copy.RestoreConflict, Checked: to == root},
+		{Radio: true, Card: true, Name: "to", Value: otherFolder, Title: copy.RestoreOther(root), Note: copy.RestoreConflict, Checked: to == otherFolder},
 	}
-	vm.OtherTo = to == otherFolder
+}
+
+func newPlan(d planData) RestorePlanVM {
+	vm := RestorePlanVM{ID: d.ask.planID(), Refused: d.refused}
+	if d.plan == nil {
+		vm.Tapes, vm.TapeTitle = needed(d.selected, nil, d.places, d.trips)
+		return vm
+	}
+	p := d.plan
+	vm.Tapes, vm.TapeTitle = needed(p.Tapes, p.InDrive, d.places, d.trips)
+	if p.Missing > 0 {
+		vm.Missing = copy.RestoreMissing(format.Count(p.Missing), p.Missing == 1)
+	}
+	if p.Free != nil {
+		vm.Free = copy.RestoreFree(format.Bytes(*p.Free), format.Path(p.To))
+	}
+	var bring []string
+	for _, on := range p.Tapes {
+		if !slices.Contains(p.InDrive, on.Tape.ID) {
+			bring = append(bring, on.Tape.ID)
+		}
+	}
+	vm.When = copy.RestoreWhen(and(bring), format.About(p.Takes))
+	return vm
 }
 
 // valuesOf are the fields that select an entry. The current version of a file has two.

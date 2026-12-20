@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -21,7 +22,9 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/restoring"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
@@ -50,6 +53,9 @@ type recorder struct {
 	err      error
 	broken   error
 	queued   []job.Spec
+	plans    []string        // the parameters of the dry runs
+	plan     *restoring.Plan // instead of that of the samples
+	refusal  error           // of a dry run
 	// attributes gives every file some, and nothing else that can be kept.
 	attributes bool
 }
@@ -142,24 +148,32 @@ func (a *recorder) QueueJob(_ context.Context, spec job.Spec) (*job.Job, error) 
 	return &job.Job{ID: 62}, a.err
 }
 
+func (a *recorder) DryRunJob(ctx context.Context, kind string, params json.RawMessage) (*restoring.Plan, error) {
+	a.plans = append(a.plans, kind+" "+string(params))
+	if a.refusal != nil {
+		return nil, a.refusal
+	}
+	if a.plan != nil {
+		return a.plan, nil
+	}
+	return a.App.DryRunJob(ctx, kind, params)
+}
+
 func newRecorder(s fixture.Scenario) *recorder { return &recorder{App: fixture.Open(s)} }
 
-func (a *recorder) serve(r *http.Request, canRestore bool) *httptest.ResponseRecorder {
+func (a *recorder) serve(r *http.Request) *httptest.ResponseRecorder {
 	rd := render.New(slog.New(slog.DiscardHandler))
 	live := sse.New(rd, a, eventstream.New(events.New(), a.StillAllowed))
 	now := func() time.Time { return golden.Now }
 	h := New(rd, live, a, now)
-	var restores RestoreApp
-	if canRestore {
-		restores = a
-	}
-	restore := NewRestore(rd, live, a, restores, now)
+	restore := NewRestore(rd, live, a, now)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /files", h.Page)
 	mux.HandleFunc("GET /collections/{id}/files", h.Page)
 	mux.HandleFunc("GET /files/tape", h.Tape)
 	mux.HandleFunc("GET /tapes/{id}/files", h.Tape)
 	mux.HandleFunc("GET /restore", restore.Page)
+	mux.HandleFunc("GET /restore/plan", restore.Plan)
 	mux.HandleFunc("POST /jobs", restore.Queue)
 	mux.HandleFunc("GET /frag/{name}", live.ServeFragment)
 	rec := httptest.NewRecorder()
@@ -168,14 +182,14 @@ func (a *recorder) serve(r *http.Request, canRestore bool) *httptest.ResponseRec
 }
 
 func (a *recorder) get(address string) *httptest.ResponseRecorder {
-	return a.serve(httptest.NewRequest("GET", address, nil), true)
+	return a.serve(httptest.NewRequest("GET", address, nil))
 }
 
 // form asks for the form of the page Find and restore only, as a change of it does.
 func (a *recorder) form(address string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest("GET", address, nil)
 	r.Header.Set("HX-Request", "true")
-	return a.serve(r, true)
+	return a.serve(r)
 }
 
 // dropStream removes the id of the last event, which is different every time.
@@ -214,6 +228,8 @@ func TestPages(t *testing.T) {
 		"tape-lost":          {fixture.Everyday, routes.TapeFiles("T001"), func(a *recorder) { a.lost = "T001" }},
 		"tape-none":          {fixture.Everyday, routes.FilesOnTape(), func(a *recorder) { a.noTapes = true }},
 		"restore":            {fixture.Everyday, routes.RestoreWith(routes.RestoreView{Text: "DSC_0144", Files: []string{raw2019, xmp2019}}), nil},
+		"restore-plan":       {fixture.Everyday, routes.RestorePlan(routes.RestoreView{Files: []string{raw2019, "3196267"}, To: "/storage"}), nil},
+		"restore-path":       {fixture.Everyday, routes.RestorePath("photos/2019/07/DSC_0144.NEF"), nil},
 		"restore-empty":      {fixture.FreshInstall, routes.Restore(), nil},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -399,6 +415,12 @@ func TestTooMany(t *testing.T) {
 	if n := strings.Count(ticked(body), "file="); n != routes.MaxSelected+1 {
 		t.Errorf("%d files are left of the selection", n)
 	}
+	// "Select all shown" never leads there. It selects everything or nothing more.
+	q["file"] = q["file"][:routes.MaxSelected-1]
+	body = a.form(routes.Restore() + "?q=dsc_0144&all=1&" + q.Encode()).Body.String()
+	if n := strings.Count(ticked(body), "file="); n != routes.MaxSelected-1 || !strings.Contains(body, copy.RestoreNotAll("100")) || !strings.Contains(body, copy.RestoreButton) {
+		t.Errorf("with everything shown, there would be too many, and %d are selected", n)
+	}
 	q.Del("file")
 	for i := range 40 {
 		q.Add("folder", "photos:/storage/"+strings.Repeat("long", 50)+strconv.Itoa(i))
@@ -510,7 +532,7 @@ func TestQueue(t *testing.T) {
 		a := newRecorder(fixture.Everyday)
 		r := httptest.NewRequest("POST", "/jobs", strings.NewReader(tt.form))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		rec := a.serve(r, true)
+		rec := a.serve(r)
 		if rec.Code != 200 || rec.Header().Get("HX-Redirect") != routes.Jobs() || len(a.queued) != 1 || a.queued[0].Kind != "restore" {
 			t.Errorf("%s: %d %s, queued %v", tt.name, rec.Code, rec.Body, a.queued)
 			continue
@@ -521,8 +543,131 @@ func TestQueue(t *testing.T) {
 	}
 	a := newRecorder(fixture.Everyday)
 	a.err = fault.New(fault.Conflict, "No room.")
-	if rec := a.serve(httptest.NewRequest("POST", "/jobs", nil), true); rec.Code != 409 || !strings.Contains(rec.Body.String(), "restore-form-error") || !strings.Contains(rec.Body.String(), "No room.") || rec.Header().Get("HX-Redirect") != "" {
+	if rec := a.serve(httptest.NewRequest("POST", "/jobs", nil)); rec.Code != 409 || !strings.Contains(rec.Body.String(), "restore-form-error") || !strings.Contains(rec.Body.String(), "No room.") || rec.Header().Get("HX-Redirect") != "" {
 		t.Errorf("a refusal answers %d %s", rec.Code, rec.Body)
+	}
+}
+
+// What is wrong with a field stands next to it.
+func TestRefused(t *testing.T) {
+	full := fault.New(fault.Conflict, "Only 3 MB are free at /storage.")
+	full.Details = map[string]any{"field": "to", "free_bytes": 3_000_000}
+	for name, tt := range map[string]struct {
+		form   string
+		err    error
+		place  string
+		text   string
+		queues bool
+	}{
+		"no folder typed": {"file=1&to=other&other=+", nil, toErrorID, copy.RestoreOtherMissing, false},
+		"a bad folder":    {"file=1&to=other&other=/storage/a%26b", fault.Invalid("to", "is in /storage/a, which is a folder of a collection."), toErrorID, "/storage/a&amp;b is in /storage/a, which", true},
+		"a full disk":     {"file=1&to=/storage", full, toErrorID, "Only 3 MB are free at /storage.", true},
+		"nothing":         {"to=/storage", fault.Invalid("files", "must have something, or items or folders."), filesErrorID, "must have something", true},
+		"a snapshot":      {"file=1&as_of=2026-09-30T00:00:00Z", fault.Invalid("as_of", "must be null."), filesErrorID, "cannot restore a folder as it was on a date yet", true},
+	} {
+		a := newRecorder(fixture.Everyday)
+		a.err = tt.err
+		r := httptest.NewRequest("POST", "/jobs", strings.NewReader(tt.form))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := a.serve(r)
+		body := rec.Body.String()
+		if rec.Code < 400 || !strings.Contains(body, `<p id="`+tt.place+`"`) || !strings.Contains(body, tt.text) || rec.Header().Get("X-Tapeshelf-Typed") == "" || (len(a.queued) > 0) != tt.queues {
+			t.Errorf("%s: %d %s, queued %v", name, rec.Code, body, a.queued)
+		}
+	}
+}
+
+var planOf = regexp.MustCompile(`<section id="(restore-plan-\w+)"[^>]* hx-get="([^"]+)"`)
+
+// The dry run asks the drives and the disks, so it runs once for each selection and folder.
+func TestPlan(t *testing.T) {
+	a := newRecorder(fixture.Everyday)
+	plan := func(query string) (id, address string) {
+		t.Helper()
+		m := planOf.FindStringSubmatch(a.form(routes.Restore() + "?" + query).Body.String())
+		if m == nil {
+			return "", ""
+		}
+		return m[1], html.UnescapeString(m[2])
+	}
+	id, address := plan("q=dsc&file=" + raw2019)
+	for query, same := range map[string]bool{
+		"q=dsc_01&file=" + raw2019: true,
+		"file=" + raw2019 + "&collection=retro-games&include=nas&to=/storage/restore/2026-12-18": true,
+		"file=" + raw2019 + "&other=/storage/typed":                                              true,
+		"file=" + raw2019 + "&file=99999999&item=12":                                             true, // these are in no catalog
+		"file=" + raw2019 + "&to=/storage":                                                       false,
+		"file=" + raw2019 + "&to=other&other=/storage/x":                                         false,
+		"file=" + raw2019 + "&file=" + xmp2019:                                                   false,
+	} {
+		if got, _ := plan(query); got == "" || (got == id) != same {
+			t.Errorf("%s: the plan is %q, and was %q", query, got, id)
+		}
+	}
+	for _, query := range []string{"q=dsc", "file=" + raw2019 + "&to=other", "q=umowa", "file=99999999"} {
+		if got, _ := plan(query); got != "" {
+			t.Errorf("%s loads a plan", query)
+		}
+	}
+	if len(a.plans) != 0 {
+		t.Errorf("the form itself asks for %v", a.plans)
+	}
+
+	body := a.form(address).Body.String()
+	if want := `restore {"files":[{"id":` + raw2019 + `}],"items":[],"folders":[],"as_of":null,"to":"","on_conflict":"rename"}`; len(a.plans) != 1 || a.plans[0] != want {
+		t.Errorf("the dry run is for %v, want %s", a.plans, want)
+	}
+	if !strings.Contains(body, `<section id="`+id+`"`) || !strings.Contains(body, "3.20 TB free at /storage/restore/2026-12-18") || !strings.Contains(body, "T003") {
+		t.Errorf("the plan is %s", body)
+	}
+
+	// The tapes are in the order of the job. Nobody has to bring the one in the drive.
+	tapes, err := a.Tapes(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	on := func(number string) collection.OnTapes {
+		i := slices.IndexFunc(tapes, func(one library.Tape) bool { return one.ID == number })
+		return collection.OnTapes{Tape: tapes[i], Amount: catalog.Amount{Files: 1, Bytes: 5_000_000}}
+	}
+	a.plan = &restoring.Plan{To: "/storage", Tapes: []collection.OnTapes{on("T008"), on("T001")}, InDrive: []string{"T008"}, Missing: 2}
+	body = a.form(address).Body.String()
+	if strings.Index(body, "<code>T008") > strings.Index(body, "<code>T001") || !strings.Contains(body, copy.RestoreInDrive) || !strings.Contains(body, "to insert T001;") || !strings.Contains(body, "2 of the selected entries are left out") || strings.Contains(body, "free at") {
+		t.Errorf("the plan for two tapes is %s", body)
+	}
+	a.plan.Tapes = a.plan.Tapes[:1]
+	if body = a.form(address).Body.String(); !strings.Contains(body, "begins by itself") {
+		t.Errorf("the plan for the tape in the drive is %s", body)
+	}
+
+	// A refusal still shows the tapes.
+	a.refusal = fault.Invalid("to", "must be a folder in /storage.")
+	_, address = plan("file=" + raw2019 + "&to=other&other=/tmp/%3Cb%3E")
+	rec := a.form(address)
+	if body = rec.Body.String(); rec.Code != 200 || !strings.Contains(body, "/tmp/&lt;b&gt; must be a folder in /storage.") || !strings.Contains(body, "T003") {
+		t.Errorf("a refused folder answers %d %s", rec.Code, body)
+	}
+	a.refusal = errors.New("disk on fire")
+	if rec = a.form(address); rec.Code != 500 || strings.Contains(rec.Body.String(), "fire") || !strings.Contains(rec.Body.String(), `id="restore-plan-`) {
+		t.Errorf("an error answers %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestPathLink(t *testing.T) {
+	a := newRecorder(fixture.Everyday)
+	for _, tt := range []struct{ path, ticked, text string }{
+		{"/storage/photos/2019/07/DSC_0144.NEF", "file=" + raw2019, "Restore 1 file"},
+		{"photos/2019/07/DSC_0144.NEF", "file=" + raw2019, "Restore 1 file"},
+		{psx + "/Metal Gear Solid (USA)/", "folder=retro-games:" + psx + "/Metal Gear Solid (USA)", "Restore 2 files"},
+		{"games/none/dsc_0144.xmp", "", "The catalog has nothing at games/none/dsc_0144.xmp."},
+		{"games/none/dsc_0144.xmp", "", `name="q" value="dsc_0144.xmp"`},
+		{"/elsewhere/<b>\n", "", "The catalog has nothing at /elsewhere/&lt;b&gt;␊."},
+		{"../..", "", "The catalog has nothing at"},
+	} {
+		body := a.get(routes.RestorePath(tt.path)).Body.String()
+		if got := ticked(body); got != tt.ticked || !strings.Contains(body, tt.text) {
+			t.Errorf("%q selects %q, want %q and %q", tt.path, got, tt.ticked, tt.text)
+		}
 	}
 }
 
@@ -530,38 +675,42 @@ func TestDestination(t *testing.T) {
 	a := newRecorder(fixture.Everyday)
 	chosen := regexp.MustCompile(`type="radio" name="to" value="([^"]*)" checked`)
 	for to, want := range map[string]string{
-		"": "/storage/restore/2026-12-18", "/storage/restore/": "/storage/restore/2026-12-18", "/storage": "/storage", "/storage/": "/storage",
+		"": "", "/storage/restore/": "", "/storage/restore/2026-12-18": "", "/storage": "/storage", "/storage/": "/storage",
 		"other": "other", "/storage/elsewhere/": "other",
 	} {
 		body := a.form(routes.RestoreWith(routes.RestoreView{To: to})).Body.String()
 		if m := chosen.FindStringSubmatch(body); m == nil || m[1] != want {
-			t.Errorf("%q chooses %v, want %s", to, m, want)
+			t.Errorf("%q chooses %v, want %q", to, m, want)
 		}
-		if strings.Contains(body, `id="restore-other"`) != (want == "other") || to == "/storage/elsewhere/" && !strings.Contains(body, `value="/storage/elsewhere/"`) {
-			t.Errorf("%q: the field for another folder is wrong", to)
+		if !strings.Contains(body, "/storage/restore/2026-12-18/") || to == "/storage/elsewhere/" && !strings.Contains(body, `name="other" value="/storage/elsewhere"`) {
+			t.Errorf("%q: the folders are wrong", to)
 		}
+	}
+	// What was typed waits for the choice.
+	if body := a.form(routes.Restore() + "?to=/storage&other=/storage/typed").Body.String(); !strings.Contains(body, `name="other" value="/storage/typed"`) {
+		t.Error("the typed folder is gone")
 	}
 
 	// A link from the snapshots.
-	body := a.get(routes.RestoreWith(routes.RestoreView{Collection: "projects-docs", AsOf: "2026-09-30T00:00:00Z", Path: "/storage/docs/", To: "/storage/restore/"})).Body.String()
+	address := routes.RestoreWith(routes.RestoreView{Collection: "projects-docs", AsOf: "2026-09-30T00:00:00Z", Path: "/storage/docs/", To: "/storage/restore/"})
+	body := a.get(address).Body.String()
 	if got := ticked(body); got != "folder=projects-docs:/storage/docs" || !strings.Contains(body, "As it was on Sep 30, 2026") || !strings.Contains(body, copy.RestoreAsOfNote) {
 		t.Errorf("a snapshot selects %q", got)
 	}
-
-	// The application of today cannot restore.
-	rec := a.serve(httptest.NewRequest("GET", routes.Restore()+"?q=dsc_0144&file="+raw2019, nil), false)
-	body = rec.Body.String()
-	if !strings.Contains(body, copy.RestoreNotPossible) || strings.Contains(body, copy.RestoreButton) || chosen.MatchString(body) || !strings.Contains(body, "Restore 1 file") || !strings.Contains(body, copy.RestoreTape) {
-		t.Error("without a restore, the page does not say what it would need, or offers it")
+	if body = a.form(address + "&was=projects-docs&latest=1&folder=projects-docs:/storage/docs").Body.String(); strings.Contains(body, "As it was on") || ticked(body) == "" {
+		t.Error("the time of the snapshot stays")
 	}
 }
 
 func TestFoldersWithAnyName(t *testing.T) {
 	// A path with bytes that are not UTF-8 comes back as it was.
-	for _, path := range []string{"/storage/a:b%c", "/storage/a\xffb ü%:", ""} {
+	for _, path := range []string{"/storage/a:b%c", "/storage/a\xffb ü%:", "/storage/two\r\nlines", "/storage/%2F", ""} {
 		value := selectFolder("retro", path)
 		if id, got := selectedFolder(value); id != "retro" || got != path || !utf8.ValidString(value) {
 			t.Errorf("%q becomes %q, and then %q of %s", path, value, got, id)
+		}
+		if field := fieldPath(path); pathOf(field) != path || strings.ContainsAny(field, "\r\n") {
+			t.Errorf("%q becomes the field %q, and then %q", path, field, pathOf(field))
 		}
 	}
 	if selectFolder("a", "/b") != "a:/b" {

@@ -205,10 +205,13 @@
                     <span class="caption">46 MB</span>
                   </div>
                 </div>&#32;
-                <fieldset class="stack">
+                <div>
+                  <p id="restore-files-error" class="field-error text-bad small" role="alert"></p>
+                </div>
+                <fieldset id="restore-to" class="stack restore-to">
                   <legend class="visually-hidden">Where to</legend>&#32;
                   <label class="choice choice--card">
-                    <input type="radio" name="to" value="/storage/restore/2026-12-18" checked>
+                    <input type="radio" name="to" value="" checked>
                     &#32;
                     <span class="choice-text">
                       <span class="choice-title">/storage/restore/2026-12-18/</span>&#32;
@@ -231,15 +234,27 @@
                       <span class="choice-note">A file that&#39;s already there is kept; the restored one gets .restored added.</span>
                     </span>
                   </label>
-                </fieldset>&#32;
-                <div class="box box--inset">
-                  <b>Tape needed</b>&#32;
-                  <div class="small">
-                    <code>T003</code>
-                    &#32;· Photos Vol. 1 · at Home ·&#32;
-                    <span class="nowrap">46 MB</span>
-                  </div>&#32;
-                  <p class="hint">It goes into the queue. When it&#39;s its turn you get a notification to insert T003; finding and reading the files takes about 2 min.</p>
+                  <label class="field restore-other">
+                    The folder, such as /storage/from-tape&#32;
+                    <input id="restore-other" class="mono" name="other" value="" spellcheck="false" aria-describedby="restore-to-error">
+                  </label>
+                  <div>
+                    <p id="restore-to-error" class="field-error text-bad small" role="alert"></p>
+                  </div>
+                </fieldset>
+                <div id="restore-plan-27pc7sw8opw6m-place" class="restore-plan" hx-morph-skip>
+                  <section id="restore-plan-27pc7sw8opw6m" class="lazy" aria-busy="true" hx-get="/restore/plan?file=4020208&amp;file=4020209" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="outerMorph">
+                    <div class="box box--inset">
+                      <b>Tape needed</b>&#32;
+                      <div class="small">
+                        <code>T003</code>
+                        &#32;· Photos Vol. 1 · at Home ·&#32;
+                        <span class="nowrap">46 MB</span>
+                      </div>&#32;
+                      <p class="hint">Looking at the drives and at the folder…</p>
+                    </div>
+                  </section>
+                  <div id="restore-plan-27pc7sw8opw6m-error" class="error action-error" role="alert"></div>
                 </div>&#32;
                 <div class="row">
                   <button type="button" id="restore-form:post:/jobs" class="btn btn--primary btn--44" hx-action="/jobs" hx-method="post" hx-target="#restore-form" hx-swap="outerMorph" hx-sync="drop">Restore · add to queue</button>

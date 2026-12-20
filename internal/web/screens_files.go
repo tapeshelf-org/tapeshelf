@@ -6,12 +6,11 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/files"
 )
 
-// The real application can show everything on these pages, so they need no placeholder. It
-// cannot restore yet, which the page Find and restore says.
-var _ files.App = (*app.App)(nil)
+// The real application can do everything on these pages, so they need no placeholder.
+var _ files.RestoreApp = (*app.App)(nil)
 
 func fileScreens(s *site) {
-	a, ok := appFor[files.App](s)
+	a, ok := appFor[files.RestoreApp](s)
 	if !ok {
 		return
 	}
@@ -21,10 +20,8 @@ func fileScreens(s *site) {
 	s.mux.HandleFunc("GET /files/tape", access.Read, h.Tape)
 	s.mux.HandleFunc("GET /tapes/{id}/files", access.Read, h.Tape)
 
-	restores, canRestore := appFor[files.RestoreApp](s)
-	restore := files.NewRestore(s.render, s.live, a, restores, s.now)
+	restore := files.NewRestore(s.render, s.live, a, s.now)
 	s.mux.HandleFunc("GET /restore", access.Read, restore.Page)
-	if canRestore {
-		s.mux.HandleFunc("POST /jobs", access.Queue, restore.Queue)
-	}
+	s.mux.HandleFunc("GET /restore/plan", access.Read, restore.Plan)
+	s.mux.HandleFunc("POST /jobs", access.Queue, restore.Queue)
 }

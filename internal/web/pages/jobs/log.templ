@@ -1,0 +1,27 @@
+package jobs
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// Log is the page with what a finished job has noted.
+templ Log(vm LogVM) {
+	@layout.Shell(vm.Shell) {
+		@ui.Header(ui.HeaderProps{Back: ui.Link{Label: copy.Jobs, Href: routes.Jobs()}, Title: vm.Job.Title, Sub: vm.Job.What})
+		@ui.Box(ui.BoxProps{}) {
+			@ui.H2(copy.JobLog, vm.Job.Result)
+			if len(vm.Lines) == 0 {
+				<p>{ copy.JobLogEmpty }</p>
+			} else {
+				<ol class="job-log">
+					for _, line := range vm.Lines {
+						<li><span class="nowrap soft">{ line.At }</span> <span>{ line.Text }</span></li>
+					}
+				</ol>
+			}
+		}
+	}
+}

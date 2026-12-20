@@ -60,14 +60,30 @@ type RestoreView struct {
 	Include    string // "nas" without the files that are gone from the NAS
 	Path, Tape string // only files in a folder or on a tape
 	AsOf       string // the time of a snapshot
-	To         string
+	To         string // "" for a folder of its own, and "other" for Other
+	Other      string
 	// Files are like "88213", or "88213:2" for the second version. Folders are like
-	// "retro-games:/storage/games/retro/psx".
+	// "retro-games:/storage/games/retro/psx", or "retro-games%2Fstorage%0A" with everything after
+	// the collection encoded, if the path has something in it that no field of a form can have.
 	Files, Items, Folders []string
 }
 
-func RestoreWith(v RestoreView) string {
-	url := with(Restore(), "q", v.Text, "collection", v.Collection, "include", v.Include, "path", v.Path, "tape", v.Tape, "as_of", v.AsOf, "to", v.To)
+func RestoreWith(v RestoreView) string { return restoreWith(Restore(), v) }
+
+// RestorePath selects a file or a folder by its path, as the catalog shows it or below the
+// storage folder: "/storage/games/retro/psx" or "games/retro/psx". Any page can lead to it
+// without knowing the number of the file. Of a file it is the newest version that a tape has.
+// If the catalog does not have the path, the page says so and looks for the last part of it.
+func RestorePath(path string) string { return with(Restore(), "select", path) }
+
+// RestorePlan is what a restore of the selection would need: the part of the page that asks
+// the drives and the disks. It is the same for the same selection and the same folder.
+func RestorePlan(v RestoreView) string {
+	return restoreWith(Restore()+"/plan", RestoreView{AsOf: v.AsOf, To: v.To, Other: v.Other, Files: v.Files, Items: v.Items, Folders: v.Folders})
+}
+
+func restoreWith(page string, v RestoreView) string {
+	url := with(page, "q", v.Text, "collection", v.Collection, "include", v.Include, "path", v.Path, "tape", v.Tape, "as_of", v.AsOf, "to", v.To, "other", v.Other)
 	for _, list := range []struct {
 		name   string
 		values []string

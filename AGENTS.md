@@ -829,7 +829,10 @@ err = folder.Check(ctx)
 
 - **Nothing writes below the storage folder except `storage.NewFile`.** Create gives a file a temporary name in its folder, Finish sets the time, the owner and the attributes, `Folders.Store` waits for the disk, and only `Folders.Settle` gives it its own name, in one step that cannot replace a file that appeared meanwhile. All paths are opened without following links. The scanner does not see temporary names. A job that writes there for another reason uses the same functions and cleans up in `Kind.Cleanup`.
 - **The list is in `restore_files` and `restore_reads`**, with the places in the order of each tape. `Collections.Chosen` returns the files of a selection page by page, so nothing has all of them in memory. Rows go when their files are done.
-- **`FileVersion.Reads` decides from where a version is read.** The dry run and the page use `Collections.Selected`, which calls it too; both read the totals of folders, so they can say only "about". `App.DryRunJob` has all that the page needs.
+- **`FileVersion.Reads` decides from where a version is read.** The dry run and the page use `Collections.Selected`, which calls it too; both read the totals of folders, so they can say only "about". `App.DryRunJob` has all that the page shows about the tapes and the folder. It asks the drives and the disks, so it is a fragment of its own whose id and address come from the selection and the folder: a search that somebody types keeps it.
+- **A fault about the destination has `"field": "to"` in its details**, also one that is no mistake in the request, such as a full disk. The page shows it there with `render.FailField`.
+- **To lead to a file or a folder from another page**, use `routes.RestorePath` with its path. It needs no number from the catalog.
+- **A path in a field of a form** goes through `fieldPath` in `pages/files`, because a browser changes line breaks and bytes that are not UTF-8. `format.Path` is for showing one.
 - **A restore changes no tape.** It mounts read-only, and the rig of its tests fails at anything else. `tape.ErrNeedsRepair` therefore never leads to a mount for writing.
 - **Errors of the disk** go through `storage.WhyNot`. Only a reason that belongs to one file leaves this file out; with any other the job stops.
 - **To test an interruption**, `Kind.reached` is called at each moment that matters.

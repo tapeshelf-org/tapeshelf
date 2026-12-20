@@ -76,6 +76,7 @@ type DoneVM struct {
 type DoneRowVM struct {
 	When, Title, What, Result string
 	Tone                      ui.Tone
+	LogURL                    string
 }
 
 // HistoryVM is one page of the whole history.
@@ -448,7 +449,7 @@ func newHistory(shell layout.ShellVM, page paging.Page[job.Job], now time.Time) 
 }
 
 func newDoneRow(j job.Job, now time.Time) DoneRowVM {
-	row := DoneRowVM{Title: j.Title, What: lastDetail(j)}
+	row := DoneRowVM{Title: j.Title, What: lastDetail(j), LogURL: routes.JobLog(j.ID)}
 	if j.FinishedAt != nil {
 		row.When = format.Date(*j.FinishedAt, now)
 		if row.What == "" && j.StartedAt != nil {

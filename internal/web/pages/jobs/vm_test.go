@@ -268,10 +268,10 @@ func TestDone(t *testing.T) {
 		job  job.Job
 		want DoneRowVM
 	}{
-		{job.Job{State: job.Done, StartedAt: at(20, 0), FinishedAt: at(20, 4)}, DoneRowVM{When: "Dec 18", What: "took 4 min", Result: "✓ done", Tone: ui.Ok}},
-		{job.Job{State: job.Cancelled, FinishedAt: at(20, 4)}, DoneRowVM{When: "Dec 18", Result: "cancelled"}},
+		{job.Job{State: job.Done, StartedAt: at(20, 0), FinishedAt: at(20, 4)}, DoneRowVM{When: "Dec 18", What: "took 4 min", Result: "✓ done", Tone: ui.Ok, LogURL: "/jobs/0/log"}},
+		{job.Job{State: job.Cancelled, FinishedAt: at(20, 4)}, DoneRowVM{When: "Dec 18", Result: "cancelled", LogURL: "/jobs/0/log"}},
 		{job.Job{State: job.Failed, FinishedAt: at(20, 4), Steps: []job.Step{{Name: job.StepWrite, State: job.StepFailed, Detail: "The tape is damaged."}, {Name: job.StepVerify}}},
-			DoneRowVM{When: "Dec 18", What: "The tape is damaged.", Result: "✕ failed", Tone: ui.Bad}},
+			DoneRowVM{When: "Dec 18", What: "The tape is damaged.", Result: "✕ failed", Tone: ui.Bad, LogURL: "/jobs/0/log"}},
 	} {
 		if got := newDoneRow(tt.job, golden.Now); got != tt.want {
 			t.Errorf("%s: %+v, want %+v", tt.job.State, got, tt.want)

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/restoring"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
@@ -20,20 +21,27 @@ type RestoreFile = restoring.File
 // RestoreFolder is a folder of a collection.
 type RestoreFolder = restoring.Folder
 
-// RestorePlan is what somebody wants to know before the job is in the queue.
-type RestorePlan struct {
+// RestoreFolders are the folders that a restore offers.
+type RestoreFolders struct {
 	// Own is the folder that a restore gets if nobody chooses another one, such as
 	// "/storage/restore/2026-12-19". Original is the storage folder.
 	Own, Original string
-	// Takes is an estimate, from the moment when the first tape is in the drive.
-	Takes time.Duration
+}
+
+// RestoreFolders returns them without a look at the disks.
+func (a *App) RestoreFolders() RestoreFolders {
+	root := a.storage.folders.Root
+	return RestoreFolders{Own: restoring.Own(root, time.Now()), Original: root}
+}
+
+// AtPath returns what a restore gets for a path of a file or a folder; see
+// collection.Collections.AtPath.
+func (a *App) AtPath(ctx context.Context, path string) (collection.SelectedEntry, error) {
+	return a.collections.AtPath(ctx, path)
 }
 
 // DryRunJob says what a job would do, and changes nothing. It returns the same errors as
 // QueueJob. Only restores have it: for what a collection would write, see PlanArchive.
-//
-// The page Find and restore does not use it yet. It is there as soon as App has the method
-// PlanRestore of files.RestoreApp, for which this has all answers (tapeshelf-96w.3).
 func (a *App) DryRunJob(ctx context.Context, kind string, params json.RawMessage) (*restoring.Plan, error) {
 	if kind != restoring.Name {
 		return nil, fault.Invalid("dry_run", "is only available for the kind restore.")

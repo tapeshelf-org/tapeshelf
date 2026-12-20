@@ -31,6 +31,8 @@ import (
 // data.
 type App interface {
 	Jobs(ctx context.Context, states []job.State, page paging.Request) (paging.Page[job.Job], error)
+	Job(ctx context.Context, id int64) (*job.Job, error)
+	JobLog(ctx context.Context, id int64) ([]job.LogLine, error)
 	Drives() []drives.Drive
 	NotQueued(ctx context.Context) ([]collection.NotQueued, error)
 

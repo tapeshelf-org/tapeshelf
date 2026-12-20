@@ -25,6 +25,10 @@ func JobCancel(id int64) string { return Job(id) + "/cancel" }
 func JobMove(id int64) string   { return Job(id) + "/move" }
 func JobRunNow(id int64) string { return Job(id) + "/run-now" }
 
+// JobLog is the page with what a job has noted, such as the names of files that it could not
+// read.
+func JobLog(id int64) string { return Job(id) + "/log" }
+
 // JobInsertTape is the page for a job that waits for a tape.
 func JobInsertTape(id int64) string { return Job(id) + "/insert-tape" }
 

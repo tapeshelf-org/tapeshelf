@@ -14,6 +14,7 @@ func jobScreens(s *site) {
 		job := jobs.New(s.render, s.live, a, s.now)
 		s.mux.HandleFunc("GET /jobs", access.Read, job.Page)
 		s.mux.HandleFunc("GET /jobs/history", access.Read, job.History)
+		s.mux.HandleFunc("GET /jobs/{id}/log", access.Read, job.Log)
 		s.mux.HandleFunc("POST /jobs/{id}/pause", access.Queue, job.Pause)
 		s.mux.HandleFunc("POST /jobs/{id}/resume", access.Queue, job.Resume)
 		s.mux.HandleFunc("POST /jobs/{id}/cancel", access.Queue, job.Cancel)

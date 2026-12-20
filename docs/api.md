@@ -799,7 +799,7 @@ How a write works (`POST /jobs` with `kind: "write"`, `collection` and optionall
 How a restore works (`POST /jobs` with `kind: "restore"`; see "Worked examples"):
 
 - **What:** `files` are files, each with an optional `version`; without it, it is the current one. `items` and `folders` come back with everything that is or was in them, each file in the last version that a tape has. There are at most 10,000 entries, and a folder counts as one. What is selected twice comes back once.
-- **Where:** `to` is a folder in the storage folder, and every file comes back below it with its path there. The storage folder itself means the places where the files were. Without `to`, it is `restore/<date>`. "Finding and restoring files" in `docs/product.md` says which folders are refused with `bad_request`, and which with `conflict` because nothing can be written there now.
+- **Where:** `to` is a folder in the storage folder, and every file comes back below it with its path there. The storage folder itself means the places where the files were. Without `to`, it is `restore/<date>`. "Finding and restoring files" in `docs/product.md` says which folders are refused with `bad_request`, and which with `conflict` because nothing can be written there now. In both cases, `details.field` is `to`.
 - **`on_conflict`** is `rename`, `skip` or `overwrite`. The default is `rename`: the file that comes back is `x.restored`, or `x.restored-2`. `skip` reads nothing for a file that is there. `overwrite` replaces only files, not folders or links.
 - **`as_of`** has to be `null`. It is for snapshots, which do not exist yet.
 - The answer is `conflict` if no tape that counts has any of it, and if there is certainly not enough room; then `details` has `free_bytes` and `needed_bytes`.

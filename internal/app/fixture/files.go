@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"path"
@@ -15,6 +16,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/restoring"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
@@ -687,8 +689,49 @@ func (a *App) Selected(ctx context.Context, selection collection.Selection) (res
 	return result, nil
 }
 
-// PlanRestore takes two minutes for each tape to find the files, and the time to read them.
-func (a *App) PlanRestore(ctx context.Context, restore app.Restore) (app.RestorePlan, error) {
+// AtPath finds a path in all collections. Those of the samples have no path twice.
+func (a *App) AtPath(_ context.Context, name string) (entry collection.SelectedEntry, err error) {
+	if !path.IsAbs(name) {
+		name = path.Join(storageDir, name)
+	}
+	name = path.Clean(name)
+	for _, c := range a.home.collections {
+		around, err := a.folderAt(c.ID, path.Dir(name))
+		if err != nil {
+			continue
+		}
+		inside := around.list()
+		i := slices.IndexFunc(inside, func(one found) bool { return one.path == name })
+		switch {
+		case i < 0:
+			continue
+		case inside[i].leaf != nil:
+			f := a.file(inside[i])
+			entry, _ = f.Select(0, home)
+			for _, v := range f.Versions {
+				if v.Restorable() {
+					entry, _ = f.Select(v.N, home)
+				}
+			}
+			return entry, nil
+		}
+		folder, err := a.Folder(context.Background(), c.ID, name)
+		return folder.Select(c.ID, home), err
+	}
+	return entry, fault.New(fault.NotFound, "The catalog has no such file or folder.")
+}
+
+// RestoreFolders are those of the storage folder of the samples.
+func (a *App) RestoreFolders() app.RestoreFolders {
+	return app.RestoreFolders{Own: restoring.Own(storageDir, Now), Original: storageDir}
+}
+
+// DryRunJob takes two minutes for each tape to find the files, and the time to read them.
+func (a *App) DryRunJob(ctx context.Context, _ string, params json.RawMessage) (*restoring.Plan, error) {
+	var restore app.Restore
+	if err := json.Unmarshal(params, &restore); err != nil {
+		return nil, err
+	}
 	selection := collection.Selection{Items: restore.Items}
 	for _, f := range restore.Files {
 		selection.Files = append(selection.Files, collection.SelectedFile(f))
@@ -697,10 +740,26 @@ func (a *App) PlanRestore(ctx context.Context, restore app.Restore) (app.Restore
 		selection.Folders = append(selection.Folders, collection.SelectedFolder(f))
 	}
 	s, err := a.Selected(ctx, selection)
-	return app.RestorePlan{
-		Own: "/storage/restore/" + Now.Format(time.DateOnly), Original: storageDir,
-		Takes: time.Duration(len(s.Tapes))*2*time.Minute + reading(s.Bytes),
-	}, err
+	if err != nil {
+		return nil, err
+	}
+	folders, free := a.RestoreFolders(), int64(3_200_000_000_000)
+	plan := &restoring.Plan{
+		To: cmp.Or(restore.To, folders.Own), Amount: s.Amount, About: s.About, Tapes: s.Tapes, Free: &free,
+		Takes: time.Duration(len(s.Tapes))*2*time.Minute + reading(s.Bytes), Own: folders.Own, Original: folders.Original,
+	}
+	// As from the real application, so that the demo shows where it stands.
+	if !path.IsAbs(plan.To) || plan.To != storageDir && !strings.HasPrefix(plan.To, storageDir+"/") {
+		return nil, fault.Invalid("to", "must be a folder in "+storageDir+".")
+	}
+	for _, c := range a.home.collections {
+		for _, f := range c.Folders {
+			if plan.To == f.Path || strings.HasPrefix(plan.To, f.Path+"/") {
+				return nil, fault.Invalid("to", "is in a folder of a collection, "+f.Path+". Choose a folder that is in none, or "+storageDir+" to have the files where they were.")
+			}
+		}
+	}
+	return plan, nil
 }
 
 func (a *App) QueueJob(context.Context, job.Spec) (*job.Job, error) { return nil, Refused() }

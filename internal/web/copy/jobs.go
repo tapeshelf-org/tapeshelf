@@ -16,6 +16,8 @@ const (
 	JobsDoneNote    = "last 30 days"
 	JobsDoneNone    = "No job has finished in the last 30 days."
 	JobsHistory     = "Finished jobs"
+	JobLog          = "What happened"
+	JobLogEmpty     = "Nothing was noted."
 	JobsHistoryNote = "The newest are first."
 	JobsHistoryNone = "No job has finished yet."
 	JobsOlder       = "Older jobs"

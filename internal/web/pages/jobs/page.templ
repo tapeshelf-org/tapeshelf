@@ -61,7 +61,7 @@ templ finishedJobs(rows []DoneRowVM) {
 			for _, row := range rows {
 				<tr>
 					<td class="nowrap soft">{ row.When }</td>
-					<th scope="row">{ row.Title }</th>
+					<th scope="row"><a href={ row.LogURL }>{ row.Title }</a></th>
 					<td class="soft">{ row.What }</td>
 					<td>
 						@ui.Pill(row.Result, row.Tone)

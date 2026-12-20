@@ -157,7 +157,7 @@ func TestUnmatchedRequests(t *testing.T) {
 		want         int
 	}{
 		{http.MethodGet, "/no-such-page", http.StatusNotFound},
-		{http.MethodPost, "/jobs", http.StatusMethodNotAllowed},
+		{http.MethodPost, "/files", http.StatusMethodNotAllowed},
 	}
 	mux := usersRoutes(t)
 	for _, tt := range tests {

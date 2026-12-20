@@ -13,6 +13,7 @@ var jobsBuilders = map[string]builder{
 	"JobMove":    {"POST", routes.JobMove(57), "POST /jobs/{id}/move"},
 	"JobRunNow":  {"POST", routes.JobRunNow(57), "POST /jobs/{id}/run-now"},
 
+	"JobLog":        {"GET", routes.JobLog(57), "GET /jobs/{id}/log"},
 	"JobInsertTape": {"GET", routes.JobInsertTape(57), "GET /jobs/{id}/insert-tape"},
 	"JobSkip":       {"POST", routes.JobSkip(57), "POST /jobs/{id}/skip"},
 	"JobSnooze":     {"POST", routes.JobSnooze(57), "POST /jobs/{id}/snooze"},

@@ -56,8 +56,13 @@ func (s *shelf) file(path string) collection.File {
 // tape adds a tape with a copy of a volume.
 func (s *shelf) tape(job int64, volume, copy int) (id string) {
 	s.t.Helper()
+	return s.tapeOf("games", job, volume, copy)
+}
+
+func (s *shelf) tapeOf(slug string, job int64, volume, copy int) (id string) {
+	s.t.Helper()
 	s.must(s.registry.Change(s.t.Context(), func(t *registry.Tx) error {
-		_, err1 := t.Reserve(job, registry.Target{Collection: "games", Volume: volume, Copy: copy})
+		_, err1 := t.Reserve(job, registry.Target{Collection: slug, Volume: volume, Copy: copy})
 		begun, err2 := t.Begin(job, tape.Tape{Cartridge: fmt.Sprint("C", job), Generation: 5})
 		_, err3 := t.Formatted(job, tape.VolumeInfo{UUID: fmt.Sprint("u", job), Barcode: begun.Barcode}, tape.Usage{Capacity: 1425 * gb, Free: 600 * gb})
 		id = begun.ID
@@ -191,6 +196,55 @@ func TestSelected(t *testing.T) {
 	want("on a lost tape", files(file("g/a/y", 0)), "0 files, 0 bytes:  | g/a/y 0")
 	want("a part on a lost tape", files(file("g/c/large", 0)), "0 files, 0 bytes:  | g/c/large 0")
 	want("the copy is left", files(file("g/a/x", 0)), "1 files, 4 bytes: "+copied+" 1+4 | g/a/x 4")
+}
+
+// A link has a path, and the page needs what a restore gets for it.
+func TestAtPath(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "g", "g/a")
+	l.create("Games", collection.Archive, "g")
+	s := &shelf{l, l.tapes()}
+	const odd = "g/a/two\nlines\xff"
+	s.found("g/a/x=four", "g/b/z=old", "g/w/new=waits", odd+"=odd")
+	s.put(s.tape(1, 0, 1), "g/a/x=four", "g/b/z=old")
+	s.found("g/b/z=changed")
+	want := func(name, want string) {
+		t.Helper()
+		e, err := s.AtPath(t.Context(), name)
+		got := fmt.Sprintf("%s %s %d", e.Collection, strings.TrimPrefix(e.Path, s.storage+"/"), e.Files)
+		if e.File != nil {
+			got += fmt.Sprintf(" version %d", e.Version)
+		}
+		if err != nil {
+			got = err.Error()
+		}
+		if got != want {
+			t.Errorf("%q is %s, want %s", name, got, want)
+		}
+	}
+	want(s.path("g/b/z"), "games g/b/z 1 version 1") // the newest that a tape has
+	want("g/b/z", "games g/b/z 1 version 1")
+	want("g/b/", "games g/b 1")
+	want("g/w/new", "games g/w/new 0 version 1")
+	want(odd, "games "+odd+" 0 version 1")
+
+	// The folder goes to another collection, whose tapes do not have it yet.
+	l.create("Docs", collection.Archive, "g/a")
+	l.record("games", nil, "g/a/x")
+	l.record("docs", []string{"g/a/x"})
+	want("g/a/x", "games g/a/x 1 version 1")
+	one, err := s.registry.Tape(t.Context(), s.tapeOf("docs", 2, 0, 1))
+	s.must(err)
+	ids, err := s.catalog.RecordWritten(t.Context(), one.Row, 1, catalogtest.Now, []catalog.Written{{Partition: "b", Block: 9, Size: 10, Content: &catalog.WrittenContent{
+		File: l.files("docs")["g/a/x"].ID, Size: 10, ModTime: catalogtest.Now, SHA256: *catalogtest.Hash("g/a/x"),
+	}}})
+	s.must(err)
+	s.must(s.catalog.Verified(t.Context(), ids, catalogtest.Now))
+	want("g/a/x", "docs g/a/x 1 version 1") // both have it, and here it belongs now
+	want("g", "games g 2")
+	for _, name := range []string{"", "/", s.storage, "g/b/none", "g/b/z/deeper", "../g/b/z", "/etc/passwd", "g/B/z", "none"} {
+		want(name, "The catalog has no such file or folder.")
+	}
 }
 
 func TestSearchInAFolderAndOnATape(t *testing.T) {

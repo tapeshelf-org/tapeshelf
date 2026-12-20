@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +19,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/restoring"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
@@ -38,6 +41,7 @@ import (
 
 // The pages with the real application, whose catalog has files in every state.
 func TestRealCatalog(t *testing.T) {
+	t.Parallel()
 	ctx := access.With(t.Context(), accesstest.Owner)
 	must := func(err error) {
 		t.Helper()
@@ -53,25 +57,32 @@ func TestRealCatalog(t *testing.T) {
 	must(err)
 	current, err := settings.Open(ctx, cfg, st)
 	must(err)
-	a := app.New(log, st, registry, job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry}), app.Versions{})
+	jobs := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry})
+	a := app.New(log, st, registry, jobs, app.Versions{})
 	a.UseSetup(setuptest.Done(t, st, bus))
 	tapes, files := library.New(st, bus, current), catalog.New(st)
 	a.UseLibrary(tapes)
 	folders := storage.New(storage.Config{Root: root, Log: log, Bus: bus})
 	a.UseStorage(folders, current.Get)
-	a.UseCollections(collection.New(st, bus, folders))
+	collections := collection.New(st, bus, folders)
+	a.UseCollections(collections)
+	jobs.Register(restoring.Name, restoring.New(restoring.Config{
+		Log: log, Store: st, Collections: collections, Catalog: files, Library: tapes,
+		Drives: registry, Folders: folders, Settings: current.Get, StorageDir: root,
+	}))
 
 	rd := render.New(log)
 	live := sse.New(rd, a, eventstream.New(bus, a.StillAllowed))
 	now := func() time.Time { return golden.Now }
 	h := New(rd, live, a, now)
-	restore := NewRestore(rd, live, a, nil, now)
+	restore := NewRestore(rd, live, a, now)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /files", h.Page)
 	mux.HandleFunc("GET /collections/{id}/files", h.Page)
 	mux.HandleFunc("GET /files/tape", h.Tape)
 	mux.HandleFunc("GET /tapes/{id}/files", h.Tape)
 	mux.HandleFunc("GET /restore", restore.Page)
+	mux.HandleFunc("GET /restore/plan", restore.Plan)
 	get := func(address string) string {
 		t.Helper()
 		rec := httptest.NewRecorder()
@@ -93,7 +104,7 @@ func TestRealCatalog(t *testing.T) {
 
 	has(routes.Files(), copy.FilesNoCollection)
 	has(routes.FilesOnTape(), copy.FilesNoTape)
-	has(routes.Restore(), copy.RestoreHow, copy.RestoreNotPossible)
+	has(routes.Restore(), copy.RestoreHow)
 
 	name, kind := "Games", collection.Archive
 	_, err = a.CreateCollection(ctx, collection.Changes{Name: &name, Kind: &kind}, nil)
@@ -123,8 +134,8 @@ func TestRealCatalog(t *testing.T) {
 			ids[f.File.Path] = f.ID
 		}
 	}
-	const odd = "games/Other/bad\xffname.bin"
-	scan(map[string]string{"games/Zelda/disc.iso": "disc", "games/Zelda/readme.txt": "readme", "games/Other/gone.bin": "gone", odd: "odd", "games/Waits/new.iso": "new"})
+	const odd, oddFolder = "games/Other/bad\xffname.bin", "games/Two\r\nlines\xff"
+	scan(map[string]string{"games/Zelda/disc.iso": "disc", "games/Zelda/readme.txt": "readme", "games/Other/gone.bin": "gone", odd: "odd", oddFolder + "/small.dat": "small", "games/Waits/new.iso": "new"})
 	var row int64
 	must(tapes.Change(ctx, func(t *library.Tx) error {
 		_, err1 := t.Reserve(1, library.Target{Collection: "games", Copy: 1})
@@ -133,7 +144,7 @@ func TestRealCatalog(t *testing.T) {
 		row = one.Row
 		return errors.Join(err1, err2, err3)
 	}))
-	for path, text := range map[string]string{"games/Zelda/disc.iso": "disc", "games/Zelda/readme.txt": "readme", "games/Other/gone.bin": "gone", odd: "odd"} {
+	for path, text := range map[string]string{"games/Zelda/disc.iso": "disc", "games/Zelda/readme.txt": "readme", "games/Other/gone.bin": "gone", odd: "odd", oddFolder + "/small.dat": "small"} {
 		written, err := files.RecordWritten(ctx, row, 1, catalogtest.Now, []catalog.Written{{Partition: "b", Block: 1234, Size: int64(len(text)), Content: &catalog.WrittenContent{
 			File: ids[path], Size: int64(len(text)), ModTime: catalogtest.Now, SHA256: *catalogtest.Hash(text),
 		}}})
@@ -154,7 +165,7 @@ func TestRealCatalog(t *testing.T) {
 	has(in("games/Other", routes.FilesView{File: ids[odd]}), "bad\uFFFDname.bin</h2>", "block 1,234", copy.FilesRestore)
 	has(in("games/Zelda", routes.FilesView{File: ids["games/Zelda/disc.iso"]}), copy.FilesOnlyEarlier, "Version 2, current", "Version 1")
 
-	has(routes.FilesOnTape(), "T001 · Games Vol. 1", "4 files", "Games Vol. 1")
+	has(routes.FilesOnTape(), "T001 · Games Vol. 1", "5 files", "Games Vol. 1")
 	has(routes.TapeFilesWith("T001", routes.TapeFilesView{Order: "written"}), "games/Zelda/disc.iso", "block 1,234", "version 1, not the last one")
 
 	look := func(v routes.RestoreView) string { return routes.RestoreWith(v) }
@@ -162,7 +173,52 @@ func TestRealCatalog(t *testing.T) {
 	has(look(routes.RestoreView{Text: "bin"}), "gone.bin", "2 results")
 	has(look(routes.RestoreView{Text: "bin", Include: "nas"}), "not: gone.bin", "1 result<")
 	has(look(routes.RestoreView{Text: "iso", Path: root + "/games/Waits"}), copy.RestoreNotYet, "not: type=\"checkbox\"")
-	has(look(routes.RestoreView{Files: []string{number(ids["games/Other/gone.bin"])}, Folders: []string{"games:" + root + "/games/Zelda"}}), "Restore 3 files", "T001", copy.RestoreEstimate, copy.RestoreNotPossible, "not: "+copy.RestoreButton)
+	has(look(routes.RestoreView{Files: []string{number(ids["games/Other/gone.bin"])}, Folders: []string{"games:" + root + "/games/Zelda"}}), "Restore 3 files", "T001", copy.RestoreEstimate, copy.RestoreButton)
+
+	// A browser changes line breaks and bytes that are not UTF-8 in a field, so the forms have
+	// such a folder encoded, and understand it.
+	encoded := fieldPath(root + "/" + oddFolder)
+	if encoded[0] != '%' {
+		t.Errorf("a field can have %q", encoded)
+	}
+	for _, address := range []string{in(oddFolder, routes.FilesView{}), routes.TapeFilesWith("T001", routes.TapeFilesView{Folder: root + "/" + oddFolder})} {
+		has(address, "small.dat", "Two␍␊lines\uFFFD", `name="folder" value="`+encoded+`"`)
+		path, _, _ := strings.Cut(address, "?")
+		has(path+"?folder="+url.QueryEscape(encoded), "small.dat")
+	}
+	has(in(oddFolder, routes.FilesView{}), `name="path" value="`+encoded+`"`)
+	has(look(routes.RestoreView{Collection: "games", Path: root + "/games"}), `name="open" value="`+encoded+`"`)
+	has(routes.Restore()+"?collection=games&was=games&open="+url.QueryEscape(encoded), "small.dat", `name="path" value="`+encoded+`"`)
+
+	// A link with a path. The folder of a name that no field can have is in the form encoded.
+	gone := "file=" + number(ids["games/Other/gone.bin"])
+	pathLinks := map[string][]string{
+		root + "/games/Other/gone.bin": {gone + ":1", "gone.bin"},
+		"games/Other/gone.bin":         {gone + ":1"},
+		"games/Zelda/disc.iso":         {"file=" + number(ids["games/Zelda/disc.iso"]) + ":1"}, // the current one is on no tape
+		odd:                            {"file=" + number(ids[odd]) + ":1", "bad\uFFFDname.bin"},
+		"games/Zelda/":                 {"folder=games:" + root + "/games/Zelda"},
+		"games/Waits":                  {"", copy.RestorePathCannot(root+"/games/Waits", copy.RestoreNotYet)},
+		"games/Waits/new.iso":          {"", copy.RestoreNotYet, `name="q" value="new.iso"`},
+		"games/Zelda/none.iso":         {"", copy.RestorePathUnknown("games/Zelda/none.iso"), `name="q" value="none.iso"`, copy.RestoreNothing},
+	}
+	for path, want := range pathLinks {
+		has(routes.RestorePath(path), want[1:]...)
+		if got := ticked(get(routes.RestorePath(path))); got != want[0] && got != strings.TrimSuffix(want[0], ":1") {
+			t.Errorf("%q selects %q, want %q", path, got, want[0])
+		}
+	}
+
+	// The plan comes from the kind of job. The folder for restored files is missing here.
+	must(os.MkdirAll(root+"/games", 0o755))
+	must(os.Mkdir(root+"/else", 0o755))
+	must(os.WriteFile(root+"/file", nil, 0o644))
+	plan := func(to string) string {
+		return routes.RestorePlan(routes.RestoreView{Files: []string{number(ids["games/Other/gone.bin"])}, To: to})
+	}
+	has(plan(root+"/else"), "T001", "free at "+root+"/else", "to insert T001")
+	has(plan(root+"/file/x"), root+"/file/x is a file, or is below one", "T001", "not: to insert")
+	has(plan("/elsewhere"), "/elsewhere must be ")
 
 	must(tapes.Change(ctx, func(t *library.Tx) error { return t.Lose("T001") }))
 	has(routes.TapeFiles("T001"), copy.TapeFilesLost, "not: "+copy.TapeFilesRestore)

@@ -139,7 +139,7 @@ func TestSelectForRestore(t *testing.T) {
 	again := open(t, address)
 	again.waitUntil("the link has the same", `document.querySelectorAll(".restore-pick input:checked").length === 2 && document.querySelector("#restore-q").value === "vagrant" && document.querySelectorAll('.restore-also `+pick(first)+`:checked').length === 1`)
 
-	p.click(`button[hx-action]`)
+	p.click(restoreButton)
 	p.waitUntil("the error is there", `document.querySelector(".action-error").textContent.trim() !== ""`)
 
 	p.click(`button[name="clear"]`)

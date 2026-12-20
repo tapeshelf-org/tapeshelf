@@ -117,9 +117,6 @@ func number(n int64) string { return strconv.FormatInt(n, 10) }
 func countFiles(n int64) string { return format.CountOf(n, "file", "files") }
 func countItems(n int64) string { return format.CountOf(n, "item", "items") }
 
-// shown is a name or a path for a page. Linux allows bytes in it that no page can have.
-func shown(name string) string { return strings.ToValidUTF8(name, "\uFFFD") }
-
 func join(parts ...string) string {
 	return strings.Join(slices.DeleteFunc(parts, func(p string) bool { return p == "" }), " · ")
 }
@@ -185,7 +182,7 @@ func newFolders(d foldersData) FoldersVM {
 		vm.AllURL, vm.All = link("/"), d.shown == "/"
 	}
 	row := func(f collection.FolderEntry, name string) FolderVM {
-		one := FolderVM{Name: shown(name) + "/", URL: link(f.Path), Count: countFiles(f.Files), Current: f.Path == d.shown}
+		one := FolderVM{Name: format.Path(name) + "/", URL: link(f.Path), Count: countFiles(f.Files), Current: f.Path == d.shown}
 		if f.Items > 0 && f.ListedFolder.Item == 0 {
 			one.Count = countItems(f.Items)
 		}
@@ -197,7 +194,7 @@ func newFolders(d foldersData) FoldersVM {
 		if below(d.around, f.Path) {
 			if d.around != f.Path {
 				top.Inside = append(top.Inside, FolderVM{
-					Name: shown(strings.TrimPrefix(d.around, strings.TrimSuffix(f.Path, "/")+"/")) + "/", URL: link(d.around), Current: d.around == d.shown,
+					Name: format.Path(strings.TrimPrefix(d.around, strings.TrimSuffix(f.Path, "/")+"/")) + "/", URL: link(d.around), Current: d.around == d.shown,
 				})
 			}
 			for _, e := range d.inside {
@@ -280,18 +277,18 @@ func crumbs(c collection.Collection, folder string, link func(folder string) str
 	}
 	i := slices.IndexFunc(c.Folders, func(f collection.Folder) bool { return below(folder, f.Path) })
 	if i < 0 {
-		return above, shown(folder)
+		return above, format.Path(folder)
 	}
 	top := c.Folders[i].Path
 	if folder == top {
-		return above, shown(path.Base(top))
+		return above, format.Path(path.Base(top))
 	}
-	above = append(above, ui.Link{Label: shown(path.Base(top)), Href: link(top)})
+	above = append(above, ui.Link{Label: format.Path(path.Base(top)), Href: link(top)})
 	names := strings.Split(strings.TrimPrefix(folder, strings.TrimSuffix(top, "/")+"/"), "/")
 	for i, one := range names[:len(names)-1] {
-		above = append(above, ui.Link{Label: shown(one), Href: link(path.Join(top, path.Join(names[:i+1]...)))})
+		above = append(above, ui.Link{Label: format.Path(one), Href: link(path.Join(top, path.Join(names[:i+1]...)))})
 	}
-	return above, shown(names[len(names)-1])
+	return above, format.Path(names[len(names)-1])
 }
 
 func newList(d listData, now time.Time) ListVM {
@@ -299,9 +296,9 @@ func newList(d listData, now time.Time) ListVM {
 	link := func(folder string) string {
 		return routes.CollectionFilesWith(id, routes.FilesView{Folder: folder, Status: v.Status})
 	}
-	vm := ListVM{URL: routes.CollectionFiles(id), Folder: d.shown, Status: statusOptions(v.Status), Wrong: d.wrong}
+	vm := ListVM{URL: routes.CollectionFiles(id), Folder: fieldPath(d.shown), Status: statusOptions(v.Status), Wrong: d.wrong}
 	vm.Crumbs, vm.Name = crumbs(d.collection, d.shown, link)
-	vm.Search = SearchVM{Label: copy.FilesIn(vm.Name), Collection: id, Folder: asked(d.shown)}
+	vm.Search = SearchVM{Label: copy.FilesIn(vm.Name), Collection: id, Folder: fieldPath(asked(d.shown))}
 	if d.wrong != "" {
 		return vm
 	}
@@ -364,7 +361,7 @@ func emptyList(entries int, next string, filtered bool) (empty, partly string) {
 func newRow(e collection.Entry, v routes.FilesView, id string) RowVM {
 	if e.File != nil {
 		f := *e.File
-		row := RowVM{ID: "files-row-" + number(f.ID), Name: shown(path.Base(f.Path)), Current: f.ID == v.File, Size: format.Bytes(f.Size)}
+		row := RowVM{ID: "files-row-" + number(f.ID), Name: format.Path(path.Base(f.Path)), Current: f.ID == v.File, Size: format.Bytes(f.Size)}
 		v.File = f.ID
 		row.URL = routes.CollectionFilesWith(id, v)
 		row.Tapes, row.OnTape = fileTapes(f)
@@ -372,11 +369,11 @@ func newRow(e collection.Entry, v routes.FilesView, id string) RowVM {
 		return row
 	}
 	f := *e.Folder
-	row := RowVM{ID: "files-folder-" + number(f.ID), Name: shown(f.Name) + "/", IsFolder: true, Size: format.Bytes(f.Bytes), Opened: v.Open == f.Name}
+	row := RowVM{ID: "files-folder-" + number(f.ID), Name: format.Path(f.Name) + "/", IsFolder: true, Size: format.Bytes(f.Bytes), Opened: v.Open == f.Name}
 	row.URL = routes.CollectionFilesWith(id, routes.FilesView{Folder: f.Path, Status: v.Status})
-	v.Open, row.OpenLabel = f.Name, copy.FilesOpenHere(shown(f.Name))
+	v.Open, row.OpenLabel = f.Name, copy.FilesOpenHere(format.Path(f.Name))
 	if row.Opened {
-		v.Open, row.OpenLabel = "", copy.FilesCloseHere(shown(f.Name))
+		v.Open, row.OpenLabel = "", copy.FilesCloseHere(format.Path(f.Name))
 	}
 	row.OpenURL = routes.CollectionFilesWith(id, v)
 	one := onOneCopy(f.Tapes)
@@ -567,11 +564,11 @@ type VersionVM struct {
 
 func newOne(d oneData, now time.Time) OneVM {
 	f := d.file
-	vm := OneVM{Name: shown(path.Base(f.Path))}
+	vm := OneVM{Name: format.Path(path.Base(f.Path))}
 	folder := path.Dir(f.Path)
 	in := FactVM{Label: copy.FilesItem, Text: copy.FilesNone}
 	if d.item != nil {
-		in.Text = shown(path.Base(d.item.Path))
+		in.Text = format.Path(path.Base(d.item.Path))
 		if d.item.Path != f.Path {
 			in.Text += "/"
 			in.Href = routes.CollectionFilesWith(f.Collection, routes.FilesView{Folder: d.item.Path})
@@ -636,7 +633,7 @@ func newOne(d oneData, now time.Time) OneVM {
 	vm.OnNAS = copy.FilesSame
 	switch {
 	case f.NAS == catalog.Moved:
-		vm.OnNAS = copy.FilesMovedTo(shown(f.MovedTo))
+		vm.OnNAS = copy.FilesMovedTo(format.Path(f.MovedTo))
 	case f.NAS == catalog.Left:
 		vm.OnNAS = copy.FilesLeft
 	case f.NAS == catalog.Deleted:
@@ -662,7 +659,7 @@ func newDetails(v catalog.Version) (all []FactVM) {
 	// The values can be secret, so they are not here. See api.FileDetails.
 	var attributes []string
 	for _, a := range v.Attributes.List {
-		attributes = append(attributes, copy.FilesAttribute(shown(a.Name), format.Bytes(int64(len(a.Value)))))
+		attributes = append(attributes, copy.FilesAttribute(format.Path(a.Name), format.Bytes(int64(len(a.Value)))))
 	}
 	if v.Attributes.LeftOut > 0 {
 		attributes = append(attributes, copy.FilesMoreAttributes(strconv.Itoa(v.Attributes.LeftOut)))
@@ -787,7 +784,7 @@ func newTapeList(d tapeListData) TapeListVM {
 		return routes.TapeFilesWith(id, routes.TapeFilesView{Folder: folder, Order: v.Order})
 	}
 	vm := TapeListVM{
-		URL: routes.TapeFiles(id), Folder: d.shown, Wrong: d.wrong,
+		URL: routes.TapeFiles(id), Folder: fieldPath(d.shown), Wrong: d.wrong,
 		Orders: []OptionVM{{"", copy.TapeFilesByFolder, v.Order == ""}, {inOrder, copy.TapeFilesWritten, v.Order != ""}},
 		Search: SearchVM{Label: copy.FilesIn(id), TapeOnly: id},
 	}
@@ -827,7 +824,7 @@ func newTapeList(d tapeListData) TapeListVM {
 func newTapeRow(e collection.OnTapeEntry, v routes.TapeFilesView, t library.Tape, folder string) RowVM {
 	if f := e.Folder; f != nil {
 		v.Folder, v.Cursor = f.Path, ""
-		row := RowVM{ID: "files-folder-" + number(f.ID), Name: shown(f.Name) + "/", IsFolder: true, URL: routes.TapeFilesWith(t.ID, v)}
+		row := RowVM{ID: "files-folder-" + number(f.ID), Name: format.Path(f.Name) + "/", IsFolder: true, URL: routes.TapeFilesWith(t.ID, v)}
 		for _, on := range f.Tapes {
 			if on.Tape.ID == t.ID {
 				row.Size, row.Note = format.Bytes(on.Bytes), countFiles(on.Files)
@@ -844,7 +841,7 @@ func newTapeRow(e collection.OnTapeEntry, v routes.TapeFilesView, t library.Tape
 		name = strings.TrimPrefix(f.Path, strings.TrimSuffix(folder, "/")+"/")
 	}
 	row := RowVM{
-		ID: "files-row-" + number(f.ID) + "-" + number(e.Version), Name: shown(name), Size: format.Bytes(f.Size),
+		ID: "files-row-" + number(f.ID) + "-" + number(e.Version), Name: format.Path(name), Size: format.Bytes(f.Size),
 		URL: routes.CollectionFilesWith(f.Collection, routes.FilesView{Folder: path.Dir(f.Path), File: f.ID}),
 	}
 	if f.NAS != catalog.Present {

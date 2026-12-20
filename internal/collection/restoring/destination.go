@@ -2,6 +2,8 @@ package restoring
 
 import (
 	"context"
+	"errors"
+	"maps"
 	"path"
 	"strings"
 	"time"
@@ -28,7 +30,9 @@ func (k *Kind) destination(ctx context.Context, folder string) (string, storage.
 		return "", at, err
 	}
 	// The next scan would take what comes back for new files.
-	if owner, ok := layout.Owner(to); ok {
+	if owner, ok := layout.Owner(to); ok && owner.Path == to {
+		return "", at, fault.Invalid("to", "is a folder of a collection. Choose a folder that is in none, or "+k.StorageDir+" to have the files where they were.")
+	} else if ok {
 		return "", at, fault.Invalid("to", "is in "+path.Join(k.StorageDir, owner.Path)+", which is a folder of a collection. Choose a folder that is in none, or "+k.StorageDir+" to have the files where they were.")
 	}
 	for _, s := range layout.Sources() {
@@ -50,6 +54,19 @@ func (k *Kind) destination(ctx context.Context, folder string) (string, storage.
 		return "", at, fault.New(fault.Conflict, "%s", why)
 	}
 	return to, at, nil
+}
+
+// aboutFolder names the field "to" in a fault, also in one that is no mistake in the request,
+// such as a full disk. So a form can show it where somebody can choose another folder.
+func aboutFolder(err error) error {
+	f, ok := errors.AsType[*fault.Error](err)
+	if !ok || f.Details["field"] != nil {
+		return err
+	}
+	about := *f
+	about.Details = map[string]any{"field": "to"}
+	maps.Copy(about.Details, f.Details)
+	return &about
 }
 
 // within says whether a path is a folder or something in it.

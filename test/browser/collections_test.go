@@ -21,6 +21,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/archiving"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/restoring"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
@@ -99,6 +100,9 @@ func newNASWith(t *testing.T, find drives.Source) *nas {
 		Log: log, Collections: collections, Catalog: catalog.New(st), Library: tapes, Drives: registry, Blank: blank, Folders: files, Settings: current.Get,
 		Writer:     &ontape.Writer{Catalog: catalog.New(st), Backups: backups, TempDir: data, Program: "tapeshelf test"},
 		StorageDir: root, StagingDir: filepath.Join(data, "staging"),
+	}))
+	jobs.Register(restoring.Name, restoring.New(restoring.Config{
+		Log: log, Store: st, Collections: collections, Catalog: catalog.New(st), Library: tapes, Drives: registry, Folders: files, Settings: current.Get, StorageDir: root,
 	}))
 	scanner := scan.New(scan.Config{
 		Log: log, Bus: bus, Catalog: catalog.New(st), Layout: collections.Layout, Arrange: collections.Arrange, Files: files, Root: root,

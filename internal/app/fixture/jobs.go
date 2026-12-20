@@ -30,6 +30,24 @@ func (a *App) Job(_ context.Context, id int64) (*job.Job, error) {
 	return nil, fault.New(fault.NotFound, "There is no job %d.", id)
 }
 
+// JobLog has what the steps of the job say.
+func (a *App) JobLog(ctx context.Context, id int64) (lines []job.LogLine, _ error) {
+	j, err := a.Job(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	at := j.CreatedAt
+	if j.FinishedAt != nil {
+		at = *j.FinishedAt
+	}
+	for _, s := range j.Steps {
+		if s.Detail != "" {
+			lines = append(lines, job.LogLine{At: at, Text: s.Detail})
+		}
+	}
+	return lines, nil
+}
+
 // JobsUnderWay returns how many jobs have begun and not ended.
 func (a *App) JobsUnderWay(context.Context) (int64, error) {
 	n := int64(0)

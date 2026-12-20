@@ -26,6 +26,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
 )
@@ -204,6 +205,29 @@ func TestHistory(t *testing.T) {
 }
 
 // A misspelt class does nothing in a browser.
+// The log has the names of files that could not be read, whatever is in them.
+func TestLog(t *testing.T) {
+	a := newRecorder()
+	done, err := a.Jobs(t.Context(), finished, paging.Request{Limit: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := done.Items[0].ID
+	h := a.handler(t)
+	if page := ask(h.Page, "GET", "/jobs", "/jobs"); !strings.Contains(page.Body.String(), `href="`+routes.JobLog(id)+`"`) {
+		t.Error("the page does not lead to the log")
+	}
+	if rec := ask(h.Log, "GET", "/jobs/{id}/log", routes.JobLog(id)); rec.Code != 200 || !strings.Contains(rec.Body.String(), done.Items[0].Title) {
+		t.Errorf("the log answers %d", rec.Code)
+	}
+	if rec := ask(h.Log, "GET", "/jobs/{id}/log", routes.JobLog(999)); rec.Code != 404 {
+		t.Errorf("the log of no job answers %d", rec.Code)
+	}
+	lines := []job.LogLine{{At: golden.Now, Text: "“a<b>\xff\n.iso” could not be read."}}
+	golden.Check(t, "log", Log(newLog(layout.ShellVM{JobBadge: layout.JobBadge("")}, done.Items[0], lines, golden.Now)))
+	golden.Check(t, "log-empty", Log(newLog(layout.ShellVM{JobBadge: layout.JobBadge("")}, done.Items[0], nil, golden.Now)))
+}
+
 func TestClassesHaveStyles(t *testing.T) {
 	css, err := os.ReadFile("../../static/app.css")
 	if err != nil {

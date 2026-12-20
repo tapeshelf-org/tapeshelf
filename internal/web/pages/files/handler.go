@@ -121,7 +121,7 @@ func explained(err error) (string, error) {
 
 func filesView(q url.Values) routes.FilesView {
 	file, _ := strconv.ParseInt(q.Get("file"), 10, 64) // no file has the number 0
-	return routes.FilesView{Folder: q.Get("folder"), Status: q.Get("status"), Open: q.Get("open"), File: file, Cursor: q.Get("cursor")}
+	return routes.FilesView{Folder: pathOf(q.Get("folder")), Status: q.Get("status"), Open: q.Get("open"), File: file, Cursor: q.Get("cursor")}
 }
 
 // argument is the address of a page without what is the same for all. The functions of the
@@ -317,7 +317,7 @@ func (h *Handler) one(ctx context.Context, arg string) (templ.Component, error) 
 // By tape.
 
 func tapeView(q url.Values) routes.TapeFilesView {
-	return routes.TapeFilesView{Folder: q.Get("folder"), Order: q.Get("order"), Cursor: q.Get("cursor")}
+	return routes.TapeFilesView{Folder: pathOf(q.Get("folder")), Order: q.Get("order"), Cursor: q.Get("cursor")}
 }
 
 // Tape shows the tape of the address, or of the field "tape", or the first one.

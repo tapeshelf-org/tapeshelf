@@ -2,6 +2,7 @@ package fixture
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
@@ -262,6 +263,7 @@ func TestEveryMethodWorksInEveryScenario(t *testing.T) {
 		reflect.TypeFor[context.Context]():      reflect.ValueOf(ctx),
 		reflect.TypeFor[paging.Request]():       reflect.ValueOf(paging.Request{Limit: 10}),
 		reflect.TypeFor[collection.NewFolder](): reflect.ValueOf(collection.NewFolder{Path: "/storage/games"}),
+		reflect.TypeFor[json.RawMessage]():      reflect.ValueOf(json.RawMessage("{}")),
 	}
 	for _, s := range Scenarios {
 		a := reflect.ValueOf(Open(s))

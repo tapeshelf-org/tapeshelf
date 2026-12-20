@@ -342,6 +342,10 @@ func TestRefused(t *testing.T) {
 			if !ok || f.Code != c.code || !strings.Contains(f.Message, c.says) {
 				t.Errorf("%s: %v, want %s with %q", name, err, c.code, c.says)
 			}
+			// The page shows it next to the folder.
+			if ok && c.params["to"] != nil && f.Details["field"] != "to" {
+				t.Errorf("%s: the fault has the details %v", name, f.Details)
+			}
 		}
 		r.put("a/b/c", 1)
 		r.collect("a/b")
@@ -350,7 +354,7 @@ func TestRefused(t *testing.T) {
 		}
 		r.free = func() int64 { return 299_999 }
 		_, err := r.engine.Queue(t.Context(), r.spec(object{"files": large}))
-		if f, ok := errors.AsType[*fault.Error](err); !ok || f.Code != fault.Conflict || f.Details["needed_bytes"] != int64(300_000) {
+		if f, ok := errors.AsType[*fault.Error](err); !ok || f.Code != fault.Conflict || f.Details["needed_bytes"] != int64(300_000) || f.Details["field"] != "to" {
 			t.Errorf("without room: %v", err)
 		}
 	})

@@ -190,6 +190,7 @@ const (
 	RestoreStop        = "Stop"
 	RestoreStopped     = "Nothing found so far, but not everything has been searched."
 	RestoreColumnPick  = "Select"
+	RestoreNeeds       = "What the restore needs"
 	RestoreColumnPath  = "Path"
 	RestoreSelectShown = "Select all shown"
 	RestoreOpen        = "Open"
@@ -203,25 +204,28 @@ const (
 	RestoreKeptForLater = "kept for later, so no tape has it"
 	RestoreLostTapes    = "cannot be restored: no tape that can be read has it"
 
-	RestoreAlso        = "Also selected"
-	RestoreGiveUp      = "Cannot be restored"
-	RestorePanel       = "What to restore"
-	RestoreNone        = "Nothing selected"
-	RestoreTick        = "Tick files or folders to restore them."
-	RestoreTo          = "Where to"
-	RestoreOwnNote     = "Nothing on the NAS is touched. You move the files yourself."
-	RestoreOriginal    = "Back where they were"
-	RestoreConflict    = "A file that's already there is kept; the restored one gets .restored added."
-	RestoreOther       = "Another folder in /storage"
-	RestoreOtherPath   = "The folder, such as /storage/from-tape"
-	RestoreTape        = "Tape needed"
-	RestoreTapes       = "Tapes needed"
-	RestoreEstimate    = "The size is an estimate, because the catalog keeps only totals for folders with deleted or older files."
-	RestoreButton      = "Restore · add to queue"
-	RestoreNotPossible = "This version of tapeshelf cannot start a restore yet. Until then, every tape can be read without it: its README in /_tapeshelf/ says how."
-	RestoreSnapshots   = "Snapshot collections"
-	RestoreSnapshotHow = "To get a folder back as it was on a date, open the collection and pick the snapshot."
-	RestoreAsOfNote    = "Files that the snapshot does not have are left out, and others come back in their version of that day. So the size can be another one."
+	RestoreAlso     = "Also selected"
+	RestoreGiveUp   = "Cannot be restored"
+	RestorePanel    = "What to restore"
+	RestoreNone     = "Nothing selected"
+	RestoreTick     = "Tick files or folders to restore them."
+	RestoreTo       = "Where to"
+	RestoreOwnNote  = "Nothing on the NAS is touched. You move the files yourself."
+	RestoreOriginal = "Back where they were"
+	RestoreConflict = "A file that's already there is kept; the restored one gets .restored added."
+	RestoreInDrive  = "in the drive"
+	RestoreTape     = "Tape needed"
+	RestoreTapes    = "Tapes needed"
+	RestoreEstimate = "The size is an estimate, because the catalog keeps only totals for folders with deleted or older files."
+	RestoreButton   = "Restore · add to queue"
+	RestoreChecking = "Looking at the drives and at the folder…"
+	RestoreLatest   = "Take the last versions instead"
+	RestoreNotAsOf  = "tapeshelf cannot restore a folder as it was on a date yet. Take the last versions instead, or select an earlier version of a single file on its page under Files."
+	// RestoreOtherMissing is the error next to the field for another folder.
+	RestoreOtherMissing = "Type the folder to which the files go."
+	RestoreSnapshots    = "Snapshot collections"
+	RestoreSnapshotHow  = "To get a folder back as it was on a date, open the collection and pick the snapshot."
+	RestoreAsOfNote     = "Files that the snapshot does not have are left out, and others come back in their version of that day. So the size can be another one."
 )
 
 // RestoreFound counts the results of a page. later says that others came before it.
@@ -267,7 +271,32 @@ func RestoreUnknown(n string, one bool) string {
 func RestoreTooMany(max string) string {
 	return "At most " + max + " files and folders can be selected one by one. Select a whole folder instead, or restore in two steps. Nothing is restored as it is."
 }
+func RestoreOther(root string) string     { return "Another folder in " + root }
+func RestoreOtherPath(root string) string { return "The folder, such as " + root + "/from-tape" }
+func RestoreFree(size, folder string) string {
+	return size + " free at " + folder
+}
+func RestoreMissing(n string, one bool) string {
+	if one {
+		return "1 of the selected entries is left out, because no tape that can be read has it."
+	}
+	return n + " of the selected entries are left out, because no tape that can be read has them."
+}
+func RestoreNotAll(max string) string {
+	return "Nothing more was selected: with what the page shows, there would be more than the " + max + " files and folders that can be selected one by one, or their names would be too long. Select a whole folder instead."
+}
+func RestorePathUnknown(path string) string {
+	return "The catalog has nothing at " + path + ". Below is what the search finds for the last part of it."
+}
+func RestorePathCannot(path, why string) string {
+	return path + ": " + why + "."
+}
+
+// RestoreWhen says what happens after the button. tapes are those that are in no drive.
 func RestoreWhen(tapes, takes string) string {
+	if tapes == "" {
+		return "It goes into the queue. When it's its turn it begins by itself, because the tape is in the drive; finding and reading the files takes " + takes + "."
+	}
 	return "It goes into the queue. When it's its turn you get a notification to insert " + tapes + "; finding and reading the files takes " + takes + "."
 }
 func RestoreAsOf(date string) string { return "As it was on " + date }

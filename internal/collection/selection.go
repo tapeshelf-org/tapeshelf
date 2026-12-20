@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"path"
 	"slices"
 	"strings"
 
@@ -131,6 +132,79 @@ func (c *Collections) Selected(ctx context.Context, selection Selection) (result
 	}
 	result.Sum()
 	return result, nil
+}
+
+// AtPath returns what a restore gets for a path: a file or a folder that is on the NAS or
+// ever was on a tape. The path is absolute, or begins below the storage folder. Of a file it
+// is the newest version that can be restored, or the last one if none can.
+//
+// Several collections can know a path, because a file can go to another one. Then it is the
+// one whose tapes have it, and of these the one to which the path belongs now.
+func (c *Collections) AtPath(ctx context.Context, name string) (entry SelectedEntry, err error) {
+	if !path.IsAbs(name) {
+		name = path.Join(c.folders.Root, name)
+	}
+	unknown := fault.New(fault.NotFound, "The catalog has no such file or folder.")
+	at, err := c.relative(name)
+	if err != nil || at == "" {
+		return entry, unknown
+	}
+	err = c.viewFiles(ctx, func(v files) error {
+		home, err := library.Home(ctx, v.q)
+		if err != nil {
+			return err
+		}
+		owner, _ := v.Owner(at)
+		best := -1
+		for _, row := range v.rows {
+			one, err := v.atPath(row, at, home)
+			if missing(err) {
+				continue
+			} else if err != nil {
+				return err
+			}
+			good := 0
+			if one.Files > 0 {
+				good = 2
+			}
+			if owner.Collection == row.ID {
+				good++
+			}
+			if good > best {
+				entry, best = one, good
+			}
+		}
+		if best < 0 {
+			return unknown
+		}
+		return nil
+	})
+	return entry, err
+}
+
+func (v files) atPath(row catalog.Collection, at, home string) (entry SelectedEntry, err error) {
+	found, err := v.tx.FileAt(row.ID, at)
+	if missing(err) {
+		folder, err := v.folder(row, at)
+		if err != nil {
+			return entry, err
+		}
+		return folder.Select(row.Slug, home), nil
+	} else if err != nil {
+		return entry, err
+	}
+	shown, err := v.all([]catalog.File{found})
+	if err != nil {
+		return entry, err
+	}
+	entry, _ = shown[0].Select(0, home)
+	for _, version := range slices.Backward(shown[0].Versions) {
+		if version.Restorable() {
+			entry, _ = shown[0].Select(version.N, home)
+			break
+		}
+	}
+	return entry, nil
 }
 
 const selectAtOnce = 500

@@ -13,30 +13,42 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/a-h/templ"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/restoring"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
 )
 
-// RestoreApp does the restore. The page shows files and what a restore needs without it.
+// RestoreApp is what the page Find and restore needs.
 type RestoreApp interface {
-	PlanRestore(ctx context.Context, restore app.Restore) (app.RestorePlan, error)
+	App
+	AtPath(ctx context.Context, path string) (collection.SelectedEntry, error)
+	RestoreFolders() app.RestoreFolders
+	DryRunJob(ctx context.Context, kind string, params json.RawMessage) (*restoring.Plan, error)
 	QueueJob(ctx context.Context, spec job.Spec) (*job.Job, error)
 }
 
 const (
 	restoreID = "restore-form"
+	// The places for what is wrong with a field when somebody presses the button. Its fault has
+	// the name of the field; see refuse.
+	filesErrorID = "restore-files-error"
+	toErrorID    = "restore-to-error"
 
 	maxAddress = 6000 // see routes.MaxSelected
 	// maxRounds is how often the page goes on looking by itself before it asks.
@@ -58,35 +70,38 @@ const (
 	fieldAnytape = "anywhere" // the button that looks on all tapes
 	fieldRound   = "round"    // how often the page has gone on by itself
 	fieldStop    = "stop"     // the button that stops that
-	fieldOther   = "other"    // the folder for the choice otherFolder
+	fieldLatest  = "latest"   // the button that forgets the time of a snapshot
 
-	otherFolder = "other"
+	otherFolder = "other" // of RestoreView.To
 )
 
 // RestoreHandler is the page Find and restore. It is one form, and everything in it is in
 // the address: what it looks for, what is selected and where that goes. Each change asks for
 // the form again, so the server adds up the selection.
+//
+// What a restore would need is a part of its own with its own address, because it asks the
+// drives and the disks. The form leaves it alone as long as neither the selection nor the
+// folder changes, so typing a search never asks again.
 type RestoreHandler struct {
 	render render.Renderer
 	live   *sse.Live
-	files  App
-	app    RestoreApp // nil if the application cannot restore
+	app    RestoreApp
 	now    func() time.Time
 }
 
-// NewRestore returns the page. restore may be nil.
-func NewRestore(rd render.Renderer, live *sse.Live, a App, restore RestoreApp, now func() time.Time) *RestoreHandler {
-	return &RestoreHandler{render: rd, live: live, files: a, app: restore, now: now}
+// NewRestore returns the page.
+func NewRestore(rd render.Renderer, live *sse.Live, a RestoreApp, now func() time.Time) *RestoreHandler {
+	return &RestoreHandler{render: rd, live: live, app: a, now: now}
 }
 
 // request is what the address of the page says.
 type request struct {
 	routes.RestoreView
+	at     string // the path of routes.RestorePath
 	cursor string
 	all    bool
 	round  int
 	stop   bool
-	other  string
 	moves  bool // to another list, so that the button Back has something to go back to
 }
 
@@ -99,9 +114,9 @@ func (r request) listKey() string {
 
 func readRequest(q url.Values) request {
 	r := request{RestoreView: routes.RestoreView{
-		Text: strings.TrimSpace(q.Get("q")), Collection: q.Get("collection"), Include: q.Get("include"), Path: q.Get("path"), Tape: q.Get("tape"),
-		AsOf: q.Get("as_of"), To: q.Get("to"), Files: q["file"], Items: q["item"], Folders: q["folder"],
-	}, other: strings.TrimSpace(q.Get(fieldOther))}
+		Text: strings.TrimSpace(q.Get("q")), Collection: q.Get("collection"), Include: q.Get("include"), Path: pathOf(q.Get("path")), Tape: q.Get("tape"),
+		AsOf: q.Get("as_of"), To: strings.TrimSuffix(q.Get("to"), "/"), Other: strings.TrimSpace(q.Get("other")), Files: q["file"], Items: q["item"], Folders: q["folder"],
+	}, at: q.Get("select")}
 	if r.Path != "" {
 		r.Path = asked(cleaned(r.Path))
 	}
@@ -114,7 +129,7 @@ func readRequest(q url.Values) request {
 		r.Folders = append(r.Folders, selectFolder(r.Collection, r.Path))
 	}
 	if q.Has(fieldOpen) {
-		r.Path, r.moves = asked(cleaned(q.Get(fieldOpen))), true
+		r.Path, r.moves = asked(cleaned(pathOf(q.Get(fieldOpen)))), true
 	}
 	if q.Has(fieldAnytape) {
 		r.Tape, r.moves = "", true
@@ -131,6 +146,9 @@ func readRequest(q url.Values) request {
 	}
 	if q.Has(fieldClear) {
 		r.Files, r.Items, r.Folders = nil, nil, nil
+	}
+	if q.Has(fieldLatest) {
+		r.AsOf, r.moves = "", true
 	}
 	r.all, r.stop = q.Has(fieldAll), q.Has(fieldStop)
 	r.round, _ = strconv.Atoi(q.Get(fieldRound))
@@ -155,14 +173,30 @@ func (r *request) unique() {
 	}
 }
 
-// selectFolder is a folder of a collection in a routes.RestoreView. It is also the value of a
-// checkbox, and a browser replaces bytes there that are not UTF-8. So such a path is
-// encoded, which the character after the collection says.
-func selectFolder(collection, path string) string {
-	if utf8.ValidString(path) {
-		return collection + ":" + path
+// fieldPath is a path as the value of a field. A browser changes bytes there that are not
+// UTF-8, and line breaks. So such a path is encoded, and begins with "%" and not with "/".
+func fieldPath(path string) string {
+	if utf8.ValidString(path) && !strings.ContainsFunc(path, unicode.IsControl) {
+		return path
 	}
-	return collection + "%" + url.QueryEscape(path)
+	return "%" + url.QueryEscape(path)
+}
+
+// pathOf is the opposite of fieldPath. It takes a path from an address as it is.
+func pathOf(value string) string {
+	if encoded, ok := strings.CutPrefix(value, "%"); ok {
+		value, _ = url.QueryUnescape(encoded) // what cannot be read is no folder
+	}
+	return value
+}
+
+// selectFolder is a folder of a collection in a routes.RestoreView, which is also the value of
+// a checkbox: "retro-games:/storage/games", or "retro-games%..." if the path is encoded.
+func selectFolder(collection, path string) string {
+	if value := fieldPath(path); strings.HasPrefix(value, "%") {
+		return collection + value
+	}
+	return collection + ":" + path
 }
 
 // selectedFolder is the opposite of selectFolder.
@@ -171,11 +205,10 @@ func selectedFolder(value string) (collection, path string) {
 	if i < 0 {
 		return value, ""
 	}
-	collection, path = value[:i], value[i+1:]
-	if value[i] == '%' {
-		path, _ = url.QueryUnescape(path) // what cannot be read is no folder
+	if value[i] == ':' {
+		return value[:i], value[i+1:]
 	}
-	return collection, path
+	return value[:i], pathOf(value[i:])
 }
 
 func (r request) selected() int { return len(r.Files) + len(r.Items) + len(r.Folders) }
@@ -224,10 +257,39 @@ func (r request) job() app.Restore {
 		result.AsOf = &at
 	}
 	if r.To == otherFolder {
-		result.To = r.other
+		result.To = r.Other
 	}
 	return result
 }
+
+// chooses makes the folder one of the three choices of the form, also if a link says it in
+// another way. The own one is "", so that it is the folder of the day when somebody presses the
+// button.
+func (r *request) chooses(f app.RestoreFolders) {
+	switch r.To {
+	case "", f.Own, path.Dir(f.Own): // which has a folder for each day
+		r.To = ""
+	case f.Original, otherFolder:
+	default:
+		r.To, r.Other = otherFolder, r.To
+	}
+}
+
+// plan is the address of what a restore of the selection would need.
+func (r request) plan() string {
+	v := r.RestoreView
+	if v.To != otherFolder {
+		v.Other = "" // it only waits in its field
+	}
+	return routes.RestorePlan(v)
+}
+
+// planID is another one for each selection and folder, so that the page loads the plan again
+// for another one, and keeps it otherwise.
+func (r request) planID() string { return "restore-plan-" + hashOf(r.plan()) }
+
+// noFolder says whether somebody still has to type the folder.
+func (r request) noFolder() bool { return r.To == otherFolder && r.Other == "" }
 
 // Page answers with the whole page, and a request of the form only with the form.
 func (h *RestoreHandler) Page(w http.ResponseWriter, r *http.Request) {
@@ -259,18 +321,102 @@ func (h *RestoreHandler) Page(w http.ResponseWriter, r *http.Request) {
 	h.render.OK(w, r, RestorePage(RestorePageVM{Form: form, Shell: live.Shell(copy.Restore, layout.Files)}))
 }
 
+// Plan answers with what a restore of the selection would need. What speaks against it is an
+// answer like any other, and stands below the choice of the folder.
+func (h *RestoreHandler) Plan(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	ask := readRequest(r.URL.Query())
+	d, err := h.plan(r.Context(), ask)
+	if err != nil {
+		h.render.FailLoad(w, r, ask.planID(), err)
+		return
+	}
+	h.render.OK(w, r, RestorePlan(newPlan(d)))
+}
+
+type planData struct {
+	ask      request
+	places   []library.Place
+	trips    []library.Trip
+	plan     *restoring.Plan // nil if the restore is refused
+	refused  string
+	selected []collection.OnTapes // the tapes, if it is refused
+}
+
+func (h *RestoreHandler) plan(ctx context.Context, ask request) (d planData, err error) {
+	d.ask = ask
+	if d.places, err = h.app.Places(ctx); err != nil {
+		return d, err
+	}
+	if d.trips, err = h.app.Trips(ctx); err != nil {
+		return d, err
+	}
+	params, err := json.Marshal(ask.job())
+	if err != nil {
+		return d, err
+	}
+	d.plan, err = h.app.DryRunJob(ctx, restoring.Name, params)
+	if err == nil {
+		return d, nil
+	}
+	f := app.Explain(err)
+	if f.Code == fault.Internal {
+		return d, err
+	}
+	d.refused = refusal(f, ask.job().To)
+	selected, err := h.app.Selected(ctx, ask.selection())
+	d.selected = selected.Tapes
+	return d, err
+}
+
+// refusal is the message of a fault. The folder takes the place of the name of its field.
+func refusal(f *fault.Error, folder string) string {
+	if f.Details["field"] == "as_of" {
+		return copy.RestoreNotAsOf
+	}
+	if reason, ok := strings.CutPrefix(f.Message, "to "); ok && f.Details["field"] == "to" {
+		return format.Path(folder) + " " + reason
+	}
+	return f.Message
+}
+
 // Queue adds the job and leads to it.
 func (h *RestoreHandler) Queue(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
-	params, err := json.Marshal(readRequest(r.PostForm).job())
+	ask := readRequest(r.PostForm)
+	if ask.noFolder() {
+		h.refuse(w, r, ask, fault.Invalid("to", copy.RestoreOtherMissing))
+		return
+	}
+	params, err := json.Marshal(ask.job())
 	if err == nil {
-		_, err = h.app.QueueJob(r.Context(), job.Spec{Kind: "restore", Params: params})
+		_, err = h.app.QueueJob(r.Context(), job.Spec{Kind: restoring.Name, Params: params})
 	}
 	if err != nil {
-		h.render.FailAction(w, r, restoreID, err)
+		h.refuse(w, r, ask, err)
 		return
 	}
 	w.Header().Set("HX-Redirect", routes.Jobs())
+}
+
+// refuse answers with an error next to the field that it names, or above the form.
+func (h *RestoreHandler) refuse(w http.ResponseWriter, r *http.Request, ask request, err error) {
+	f := app.Explain(err)
+	place := ""
+	switch f.Details["field"] {
+	case "to":
+		place = toErrorID
+	case "files", "as_of":
+		place = filesErrorID
+	default:
+		h.render.FailAction(w, r, restoreID, err)
+		return
+	}
+	message := refusal(f, ask.job().To)
+	if ask.noFolder() {
+		message = copy.RestoreOtherMissing
+	}
+	h.render.FailField(w, r, place, err, fieldError(place, message))
 }
 
 // hit is a line of the list. The others are nil.
@@ -285,52 +431,121 @@ type restoreData struct {
 	collections []collection.Collection
 	places      []library.Place
 	trips       []library.Trip
-	searches    bool // and does not show a folder
+	note        string // about the path of the address
+	searches    bool   // and does not show a folder
 	browses     bool
 	hits        []hit
 	next        string
 	wrong       string
 	tooMany     bool
+	notAll      bool // what the page shows was not added, because it would be too much
 	selected    collection.Selected
-	canRestore  bool
-	plan        app.RestorePlan
+	folders     app.RestoreFolders
 }
 
 func (h *RestoreHandler) load(ctx context.Context, ask request) (d restoreData, err error) {
-	d = restoreData{ask: ask, canRestore: h.app != nil}
-	if d.collections, err = h.files.Collections(ctx); err != nil {
+	folders := h.app.RestoreFolders()
+	ask.chooses(folders)
+	d = restoreData{ask: ask, folders: folders}
+	if d.collections, err = h.app.Collections(ctx); err != nil {
 		return d, err
 	}
-	if d.places, err = h.files.Places(ctx); err != nil {
+	if d.places, err = h.app.Places(ctx); err != nil {
 		return d, err
 	}
-	if d.trips, err = h.files.Trips(ctx); err != nil {
+	if d.trips, err = h.app.Trips(ctx); err != nil {
 		return d, err
+	}
+	if ask.at != "" {
+		if err = h.selectPath(ctx, &d); err != nil {
+			return d, err
+		}
 	}
 	err = h.find(ctx, &d)
 	if d.wrong, err = explained(err); err != nil {
 		return d, err
 	}
 	if ask.all {
+		before := d.ask
+		before.Files, before.Items, before.Folders = slices.Clone(before.Files), slices.Clone(before.Items), slices.Clone(before.Folders)
 		for _, one := range d.hits {
 			if name, value := valueOf(one, d.ask.Collection, d.home()); value != "" {
 				d.ask.add(name, value)
 			}
 		}
 		d.ask.unique()
+		// The address would become too long for a proxy, and then nothing works any more.
+		if d.ask.tooMany() && !before.tooMany() {
+			d.ask, d.notAll = before, true
+		}
 	}
 	if d.tooMany = d.ask.tooMany(); d.tooMany {
 		return d, nil // nothing is added up, and nothing dropped
 	}
 	if d.ask.selected() > 0 {
-		if d.selected, err = h.files.Selected(ctx, d.ask.selection()); err != nil {
+		if d.selected, err = h.app.Selected(ctx, d.ask.selection()); err != nil {
 			return d, err
 		}
-	}
-	if d.canRestore {
-		d.plan, err = h.app.PlanRestore(ctx, d.ask.job())
+		d.ask.keep(d.selected.Entries)
 	}
 	return d, err
+}
+
+// selectPath selects the file or the folder of routes.RestorePath, and shows the folder around
+// it or what is in it. For a path that the catalog does not have, or that cannot be restored,
+// it looks for the last part of it.
+func (h *RestoreHandler) selectPath(ctx context.Context, d *restoreData) error {
+	name := d.ask.at
+	entry, err := h.app.AtPath(ctx, name)
+	if unknown, err := explained(err); err != nil {
+		return err
+	} else if unknown != "" {
+		d.note = copy.RestorePathUnknown(format.Path(name))
+		if d.ask.Text == "" {
+			d.ask.Text = searchFor(name)
+		}
+		return nil
+	}
+	one := hit{file: entry.File, folder: entry.Folder}
+	d.ask.Collection, d.ask.Path = entry.Collection, entry.Path
+	if one.file != nil {
+		d.ask.Path = path.Dir(entry.Path)
+	}
+	field, value := valueOf(one, entry.Collection, d.home())
+	if value != "" {
+		d.ask.add(field, value)
+		d.ask.unique()
+		return nil
+	}
+	var why string
+	if one.file != nil {
+		why = fileNote(*one.file, one.file.N, false, h.now())
+		d.ask.Text, d.ask.Collection, d.ask.Path = searchFor(name), "", "" // a copy of it can be anywhere
+	} else {
+		why = cannot(one.folder.Totals)
+	}
+	d.note = copy.RestorePathCannot(format.Path(entry.Path), why)
+	return nil
+}
+
+// searchFor returns the last part of a path as the text of a search.
+func searchFor(name string) string {
+	words := strings.FieldsFunc(strings.ToValidUTF8(path.Base(path.Clean("/"+name)), " "), func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) || r == '/' })
+	text := []rune(strings.Join(words, " "))
+	return string(text[:min(len(text), catalog.MaxSearch)])
+}
+
+// keep drops what the catalog does not have any more.
+func (r *request) keep(known []collection.SelectedEntry) {
+	values := map[string]bool{}
+	for _, e := range known {
+		for _, value := range valuesOf(e) {
+			values[value] = true
+		}
+	}
+	for name, list := range map[string]*[]string{"file": &r.Files, "item": &r.Items, "folder": &r.Folders} {
+		*list = slices.DeleteFunc(slices.Clone(*list), func(value string) bool { return !values[name+"="+value] })
+	}
 }
 
 func (r *request) add(name, value string) {
@@ -385,7 +600,7 @@ func (h *RestoreHandler) find(ctx context.Context, d *restoreData) error {
 		search := collection.Search{Text: ask.Text, Collection: ask.Collection, Gone: ask.Include == "", Folder: ask.Path, Tape: ask.Tape}
 		var found paging.Page[collection.File]
 		found, err = fromCursor(&d.ask, func(page paging.Request) (paging.Page[collection.File], error) {
-			return h.files.Search(ctx, search, page)
+			return h.app.Search(ctx, search, page)
 		})
 		d.next = found.Next
 		for i := range found.Items {
@@ -397,7 +612,7 @@ func (h *RestoreHandler) find(ctx context.Context, d *restoreData) error {
 	case ask.Tape != "":
 		d.browses = true
 		if d.ask.Collection == "" {
-			all, err := h.files.Tapes(ctx)
+			all, err := h.app.Tapes(ctx)
 			if err != nil {
 				return err
 			}
@@ -410,7 +625,7 @@ func (h *RestoreHandler) find(ctx context.Context, d *restoreData) error {
 		d.ask.Path = cmp.Or(ask.Path, d.onlyFolder())
 		var found paging.Page[collection.OnTapeEntry]
 		found, err = fromCursor(&d.ask, func(page paging.Request) (paging.Page[collection.OnTapeEntry], error) {
-			return h.files.TapeFiles(ctx, ask.Tape, d.ask.Path, false, page)
+			return h.app.TapeFiles(ctx, ask.Tape, d.ask.Path, false, page)
 		})
 		d.next = found.Next
 		for _, e := range found.Items {
@@ -421,7 +636,7 @@ func (h *RestoreHandler) find(ctx context.Context, d *restoreData) error {
 		d.ask.Path = cmp.Or(ask.Path, d.onlyFolder())
 		var found paging.Page[collection.Entry]
 		found, err = fromCursor(&d.ask, func(page paging.Request) (paging.Page[collection.Entry], error) {
-			return h.files.Files(ctx, ask.Collection, collection.FolderFilter{Folder: d.ask.Path}, page)
+			return h.app.Files(ctx, ask.Collection, collection.FolderFilter{Folder: d.ask.Path}, page)
 		})
 		d.next = found.Next
 		for _, e := range found.Items {
@@ -460,7 +675,7 @@ func (h *RestoreHandler) wholeItems(ctx context.Context, d *restoreData, hits []
 		if seen = append(seen, f.File.Item); len(seen) > itemsOfHits {
 			break
 		}
-		item, err := h.files.Item(ctx, f.File.Item)
+		item, err := h.app.Item(ctx, f.File.Item)
 		if wrong, err := explained(err); err != nil {
 			return err
 		} else if wrong == "" && item.Path != f.Path {
@@ -471,4 +686,4 @@ func (h *RestoreHandler) wholeItems(ctx context.Context, d *restoreData, hits []
 }
 
 // baseName is the last part of a path.
-func baseName(p string) string { return shown(path.Base(p)) }
+func baseName(p string) string { return format.Path(path.Base(p)) }

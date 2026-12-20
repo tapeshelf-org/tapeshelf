@@ -1127,6 +1127,16 @@ a.small { color: var(--info); }
 	height: 8px;
 }
 
+.job-log {
+	display: grid;
+	gap: var(--space-8);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	font-size: var(--text-13);
+	overflow-wrap: anywhere;
+}
+
 /* LazySection. */
 .lazy {
 	color: var(--text-muted);
@@ -2415,6 +2425,11 @@ form:has([name="copies"] > [value="1"]:checked) .collection-second { display: no
 @media (pointer: coarse), (width < 780px) {
 	.restore-open { padding-block: var(--space-14); }
 }
+.restore-what code, .restore-also code, .files-name code { unicode-bidi: isolate; }
+/* The field for another folder belongs to its choice. */
+.restore-to:not(:has([value="other"]:checked)) .restore-other { display: none; }
+/* The answer to the button is newer than what the plan says. */
+.restore-to:has(.field-error:not(:empty)) ~ .restore-plan .restore-refused { display: none; }
 .restore-also {
 	display: grid;
 	gap: var(--space-8);
