@@ -388,7 +388,7 @@ func tapeEntries(ctx context.Context, q *gen.Queries, tape int64, after afterBlo
 	if err != nil {
 		return nil, nil, err
 	}
-	files, err := load(ctx, q, toRows(rows, func(r gen.ListFilesByIDRow) row { return row(r) }))
+	files, err := loadFor(ctx, q, toRows(rows, func(r gen.ListFilesByIDRow) row { return row(r) }), tape)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -606,6 +606,12 @@ func toRows[T any](rows []T, convert func(T) row) []row {
 // load completes files with their paths, versions and locations. The number of
 // queries does not depend on the number of files.
 func load(ctx context.Context, q *gen.Queries, rows []row) ([]File, error) {
+	return loadFor(ctx, q, rows, 0)
+}
+
+// loadFor is load for something about one tape, which is among the places of the files also if it does
+// not count yet.
+func loadFor(ctx context.Context, q *gen.Queries, rows []row, tape int64) ([]File, error) {
 	var dirs, changed, contents, items, photos, owners, attributes []int64
 	seen := func(owner, set *int64) {
 		if owner != nil {
@@ -648,7 +654,7 @@ func load(ctx context.Context, q *gen.Queries, rows []row) ([]File, error) {
 	if err != nil {
 		return nil, err
 	}
-	known, err := loadContents(ctx, q, contents)
+	known, err := loadContentsFor(ctx, q, contents, tape)
 	if err != nil {
 		return nil, err
 	}
@@ -706,6 +712,10 @@ func (c content) version(n, size, mtime int64) Version {
 }
 
 func loadContents(ctx context.Context, q *gen.Queries, ids []int64) (map[int64]content, error) {
+	return loadContentsFor(ctx, q, ids, 0)
+}
+
+func loadContentsFor(ctx context.Context, q *gen.Queries, ids []int64, tape int64) (map[int64]content, error) {
 	known := map[int64]content{}
 	ids = distinct(ids)
 	if len(ids) == 0 {
@@ -743,14 +753,14 @@ func loadContents(ctx context.Context, q *gen.Queries, ids []int64) (map[int64]c
 		c.locations = append(c.locations, l)
 		known[id] = c
 	}
-	direct, err := q.ListDirectLocations(ctx, nullable)
+	direct, err := q.ListDirectLocations(ctx, gen.ListDirectLocationsParams{Contents: nullable, Tape: tape})
 	if err != nil {
 		return nil, err
 	}
 	for _, t := range direct {
 		add(value(t.ContentID), toLocation(t, 0, value(t.FileID)))
 	}
-	packed, err := q.ListPackLocations(ctx, ids)
+	packed, err := q.ListPackLocations(ctx, gen.ListPackLocationsParams{Contents: ids, Tape: tape})
 	if err != nil {
 		return nil, err
 	}

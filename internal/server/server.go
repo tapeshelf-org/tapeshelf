@@ -269,6 +269,12 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 	jobs.Register(copying.Name, copies)
 	rebuilds := rebuilding.New(rebuilding.Config{Config: relayed, StorageDir: cfg.StorageDir.Value, Folders: folders})
 	jobs.Register(rebuilding.Name, rebuilds)
+	moving := rebuilding.Config{Config: relayed, StorageDir: cfg.StorageDir.Value, Folders: folders}
+	if pictures != nil {
+		moving.PreviewsOn = pictures.OnlyThere
+	}
+	moves := rebuilding.NewMover(moving)
+	jobs.Register(rebuilding.MoveName, moves)
 	lost.Bus, lost.Drives = bus, registry.List
 	lost.Compare = func(ctx context.Context) error {
 		_, err := scanner.Start(ctx, scan.Options{})
@@ -316,6 +322,7 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 	a.UseCopies(copies)
 	a.UseRestores(restores)
 	a.UseRebuilds(rebuilds)
+	a.UseMoves(moves)
 	a.UseLabels(printing.New(st, bus, tapes, current))
 	a.UseSetup(steps)
 	a.UseRecovery(recovered)
@@ -323,7 +330,7 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 	defer runUntilReturn(ctx, func(ctx context.Context) { a.WatchSetup(ctx, log) })()
 	a.UseScanner(scanner)
 	schedule := snapshotting.Schedule{Log: log, Collections: collections, Drives: registry}
-	automatic := archiving.Automatic{Log: log, Bus: bus, Collections: collections, Drives: registry, Jobs: jobs, Also: []func(context.Context, *job.Engine) error{writes.AddSnapshotCopies, copies.Add, rebuilds.Add, schedule.Keep}}
+	automatic := archiving.Automatic{Log: log, Bus: bus, Collections: collections, Drives: registry, Jobs: jobs, Also: []func(context.Context, *job.Engine) error{writes.AddSnapshotCopies, copies.Add, rebuilds.Add, moves.Tidy, schedule.Keep}}
 	defer runUntilReturn(ctx, automatic.Run)()
 	// After the jobs have started, which can end a job of the last process.
 	defer runUntilReturn(ctx, ejector.Run)()

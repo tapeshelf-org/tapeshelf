@@ -1426,18 +1426,26 @@ func (q *Queries) ListDirTree(ctx context.Context, arg ListDirTreeParams) ([]Lis
 }
 
 const listDirectLocations = `-- name: ListDirectLocations :many
-SELECT id, tape_id, "partition", start_block, size, pack_id, content_id, file_id, part_offset, job_id, written_at, verified_at, readable, part_sha256, hash_state FROM tape_files WHERE content_id IN (/*SLICE:contents*/?)
+SELECT id, tape_id, "partition", start_block, size, pack_id, content_id, file_id, part_offset, job_id, written_at, verified_at, readable, part_sha256, hash_state FROM tape_files WHERE tape_id NOT IN (SELECT x.id FROM tapes x WHERE x.moved_by IS NOT NULL AND x.id <> ?1)
+    AND content_id IN (/*SLICE:contents*/?)
 `
 
-// Where contents are on tape: on their own, and in packs.
-func (q *Queries) ListDirectLocations(ctx context.Context, contents []*int64) ([]TapeFile, error) {
+type ListDirectLocationsParams struct {
+	Tape     int64
+	Contents []*int64
+}
+
+// Where contents are on tape: on their own, and in packs. A tape that has not taken the place of the
+// old ones yet is not among them, unless somebody asks about exactly that one; see tapes.moved_by.
+func (q *Queries) ListDirectLocations(ctx context.Context, arg ListDirectLocationsParams) ([]TapeFile, error) {
 	query := listDirectLocations
 	var queryParams []interface{}
-	if len(contents) > 0 {
-		for _, v := range contents {
+	queryParams = append(queryParams, arg.Tape)
+	if len(arg.Contents) > 0 {
+		for _, v := range arg.Contents {
 			queryParams = append(queryParams, v)
 		}
-		query = strings.Replace(query, "/*SLICE:contents*/?", strings.Repeat(",?", len(contents))[1:], 1)
+		query = strings.Replace(query, "/*SLICE:contents*/?", strings.Repeat(",?", len(arg.Contents))[1:], 1)
 	} else {
 		query = strings.Replace(query, "/*SLICE:contents*/?", "NULL", 1)
 	}
@@ -2630,8 +2638,14 @@ func (q *Queries) ListMisplacedFiles(ctx context.Context, arg ListMisplacedFiles
 
 const listPackLocations = `-- name: ListPackLocations :many
 SELECT t.id, t.tape_id, t."partition", t.start_block, t.size, t.pack_id, t.content_id, t.file_id, t.part_offset, t.job_id, t.written_at, t.verified_at, t.readable, t.part_sha256, t.hash_state, m.offset, m.content_id, m.file_id FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id
-WHERE m.content_id IN (/*SLICE:contents*/?)
+WHERE t.tape_id NOT IN (SELECT x.id FROM tapes x WHERE x.moved_by IS NOT NULL AND x.id <> ?1)
+    AND m.content_id IN (/*SLICE:contents*/?)
 `
+
+type ListPackLocationsParams struct {
+	Tape     int64
+	Contents []int64
+}
 
 type ListPackLocationsRow struct {
 	TapeFile  TapeFile
@@ -2640,14 +2654,15 @@ type ListPackLocationsRow struct {
 	FileID    int64
 }
 
-func (q *Queries) ListPackLocations(ctx context.Context, contents []int64) ([]ListPackLocationsRow, error) {
+func (q *Queries) ListPackLocations(ctx context.Context, arg ListPackLocationsParams) ([]ListPackLocationsRow, error) {
 	query := listPackLocations
 	var queryParams []interface{}
-	if len(contents) > 0 {
-		for _, v := range contents {
+	queryParams = append(queryParams, arg.Tape)
+	if len(arg.Contents) > 0 {
+		for _, v := range arg.Contents {
 			queryParams = append(queryParams, v)
 		}
-		query = strings.Replace(query, "/*SLICE:contents*/?", strings.Repeat(",?", len(contents))[1:], 1)
+		query = strings.Replace(query, "/*SLICE:contents*/?", strings.Repeat(",?", len(arg.Contents))[1:], 1)
 	} else {
 		query = strings.Replace(query, "/*SLICE:contents*/?", "NULL", 1)
 	}
@@ -2735,7 +2750,7 @@ func (q *Queries) ListPackMembers(ctx context.Context, packID int64) ([]ListPack
 const listPartsOfItems = `-- name: ListPartsOfItems :many
 SELECT i.id, t.tape_id, t.part_offset, t.size, t.readable, t.hash_state
 FROM items i CROSS JOIN files f ON f.dir_id = i.dir_id AND f.name = i.name CROSS JOIN tape_files t ON t.content_id = f.content_id
-WHERE i.id IN (/*SLICE:ids*/?) AND (t.readable = 1 OR t.verified_at IS NULL)
+WHERE i.id IN (/*SLICE:ids*/?) AND (t.readable = 1 OR t.verified_at IS NULL AND t.tape_id NOT IN (SELECT id FROM tapes WHERE moved_by IS NOT NULL))
 `
 
 type ListPartsOfItemsRow struct {
@@ -2996,7 +3011,7 @@ func (q *Queries) ListTapeFiles(ctx context.Context, arg ListTapeFilesParams) ([
 }
 
 const listTapesOfDirs = `-- name: ListTapesOfDirs :many
-SELECT dir_id, tape_id FROM dir_tapes WHERE dir_id IN (/*SLICE:dirs*/?)
+SELECT dir_id, tape_id FROM dir_tapes WHERE dir_id IN (/*SLICE:dirs*/?) AND tape_id NOT IN (SELECT id FROM tapes WHERE moved_by IS NOT NULL)
 `
 
 type ListTapesOfDirsRow struct {
@@ -3634,16 +3649,19 @@ func (q *Queries) SetTapeFileReadable(ctx context.Context, arg SetTapeFileReadab
 }
 
 const setTapeFileVerified = `-- name: SetTapeFileVerified :exec
-UPDATE tape_files SET verified_at = coalesce(verified_at, ?), readable = 1 WHERE id = ?
+UPDATE tape_files SET verified_at = coalesce(verified_at, ?1),
+    readable = CASE WHEN EXISTS (SELECT 1 FROM tapes WHERE tapes.id = tape_files.tape_id AND tapes.moved_by IS NOT NULL) THEN readable ELSE 1 END
+WHERE tape_files.id = ?2
 `
 
 type SetTapeFileVerifiedParams struct {
-	VerifiedAt *int64
-	ID         int64
+	At *int64
+	ID int64
 }
 
+// A tape that has not taken the place of the old ones yet does not count; see tapes.moved_by.
 func (q *Queries) SetTapeFileVerified(ctx context.Context, arg SetTapeFileVerifiedParams) error {
-	_, err := q.db.ExecContext(ctx, setTapeFileVerified, arg.VerifiedAt, arg.ID)
+	_, err := q.db.ExecContext(ctx, setTapeFileVerified, arg.At, arg.ID)
 	return err
 }
 

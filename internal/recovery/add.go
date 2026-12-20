@@ -46,7 +46,7 @@ func add(ctx context.Context, st *store.Store, tapes *library.Library, c *collec
 	if err != nil {
 		return err
 	}
-	if t.Condition == library.OK {
+	if t.InUse() {
 		files := catalog.New(st)
 		var batch []catalog.Described
 		flush := func() error {

@@ -78,6 +78,8 @@ func whyKeep(row *gen.Tape) string {
 		return "This is " + number + ", which is marked as lost. Mark it as found on its page."
 	case Damaged:
 		return "This is " + number + ", which is marked as damaged. Some of its files may still be readable. If nobody needs it any more, mark it as destroyed first."
+	case Standby:
+		return "This is " + number + ", to which a collection moves. If nobody needs it any more, mark it as destroyed first."
 	case Replaced:
 		return "This is " + number + ". Another tape has taken its place, but it still has its files. If nobody needs it any more, mark it as destroyed first."
 	}

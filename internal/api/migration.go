@@ -164,3 +164,7 @@ func migrationPlan(p app.MigrationPlan, err error) (*response, error) {
 	}
 	return ok(toMigrationPlan(p))
 }
+
+func (a *API) moveCollection(r *http.Request) (*response, error) {
+	return acceptedJob(a.app.MoveCollection(r.Context(), r.PathValue("id")))
+}

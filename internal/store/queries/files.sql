@@ -12,11 +12,11 @@ WHERE f.dir_id = @dir AND f.name > @after ORDER BY f.name LIMIT @count;
 SELECT id FROM dirs WHERE parent_id = @parent AND name > @after AND gone_files > 0 ORDER BY name LIMIT 1;
 
 -- name: ListTapesIn :many
-SELECT * FROM dir_tapes WHERE dir_id IN (sqlc.slice(dirs));
+SELECT * FROM dir_tapes WHERE dir_id IN (sqlc.slice(dirs)) AND tape_id NOT IN (SELECT id FROM tapes WHERE moved_by IS NOT NULL);
 
 -- The same for what was written under another path.
 -- name: ListMovedTapesIn :many
-SELECT * FROM dir_moved_tapes WHERE dir_id IN (sqlc.slice(dirs));
+SELECT * FROM dir_moved_tapes WHERE dir_id IN (sqlc.slice(dirs)) AND tape_id NOT IN (SELECT id FROM tapes WHERE moved_by IS NOT NULL);
 
 -- name: ListItemsAtDirs :many
 SELECT id, dir_id FROM items WHERE dir_id IN (sqlc.slice(dirs)) AND name = '';

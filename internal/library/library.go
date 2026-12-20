@@ -79,6 +79,8 @@ type Tape struct {
 	Collection string // slug
 	Volume     int
 	Copy       int
+	// FirstVolume is set if the tape has several volumes, from this one to Volume.
+	FirstVolume int
 	// Name is the name of the volume, such as "PS5 Vol. 3". A tape keeps the one with
 	// which it was formatted.
 	Name string
@@ -86,6 +88,8 @@ type Tape struct {
 	State     State
 	Condition Condition
 	Full      bool // nothing more is added
+	// MovedBy is the job that makes a tape on Standby. Otherwise it is 0.
+	MovedBy int64
 	// Suspect means that the tape must be checked as a whole before anybody relies on it: a
 	// drive could not write on it, or it had something else than what was written. What was
 	// read back still counts. A restore takes another copy first if there is one.
@@ -521,7 +525,7 @@ func in(ctx context.Context, q *gen.Queries, current config.Settings) (*Tx, erro
 		return nil, err
 	}
 	for i := range rows {
-		t.tapes = append(t.tapes, &rows[i])
+		t.tapes = append(t.tapes, standby(&rows[i]))
 	}
 	labels, err := q.ListPrintedLabels(ctx)
 	t.printed = map[printedLabel]bool{}
@@ -594,9 +598,13 @@ func (t *Tx) volume(id *int64) gen.Volume {
 // save stores a formatted tape.
 func (t *Tx) save(row *gen.Tape) error {
 	t.changed(row)
+	condition := row.Condition
+	if Condition(condition) == Standby {
+		condition = string(OK) // see standby
+	}
 	return t.q.SetTape(t.ctx, gen.SetTapeParams{
 		ID: row.ID, Copy: row.Copy, Replaces: row.Replaces, UsedBytes: row.UsedBytes, CapacityBytes: row.CapacityBytes,
-		WrittenAt: row.WrittenAt, CheckedAt: row.CheckedAt, SuspectAt: row.SuspectAt, FullAt: row.FullAt, Condition: row.Condition, ReplacedBy: row.ReplacedBy,
+		WrittenAt: row.WrittenAt, CheckedAt: row.CheckedAt, SuspectAt: row.SuspectAt, FullAt: row.FullAt, Condition: condition, ReplacedBy: row.ReplacedBy,
 		Place: row.Place, Note: row.Note, Version: row.Version,
 	})
 }
@@ -619,7 +627,7 @@ func (t *Tx) view(row *gen.Tape) Tape {
 	v := t.volume(row.VolumeID)
 	result := Tape{
 		ID: id(row.Prefix, row.Number, row.Digits), Row: row.ID, Generation: tape.Generation(row.Generation), Cartridge: row.Cartridge,
-		Collection: t.slug(v.CollectionID), Volume: int(v.Number), Copy: int(row.Copy), Name: t.name(v),
+		Collection: t.slug(v.CollectionID), Volume: int(v.Number), Copy: int(row.Copy), Name: t.nameOf(row),
 		State: t.state(row), Condition: Condition(row.Condition), Full: row.FullAt != nil, Suspect: row.SuspectAt != nil, Leaving: row.Leaving == 1,
 		Place: t.at(row), PlacedAt: moment(row.PlacedAt),
 		Usage:     tape.Usage{Capacity: row.CapacityBytes, Free: row.CapacityBytes - row.UsedBytes},
@@ -633,6 +641,12 @@ func (t *Tx) view(row *gen.Tape) Tape {
 	}
 	if row.Barcode != nil {
 		result.Barcode = *row.Barcode
+	}
+	if row.FirstVolume != nil {
+		result.FirstVolume = int(*row.FirstVolume)
+	}
+	if row.MovedBy != nil && result.Condition == Standby {
+		result.MovedBy = *row.MovedBy
 	}
 	if row.VolumeUuid != nil {
 		result.UUID, result.FormattedAt = *row.VolumeUuid, *moment(row.FormattedAt)

@@ -381,6 +381,8 @@ func LostKeepNote(number string) string {
 
 func LostIsRetired(tape string) string { return tape + " was retired" }
 
+func LostIsStandby(tape string) string { return tape + " does not count yet" }
+
 const LostIsRetiredNote = "Nobody needs it any more, and its cartridge can be used again."
 
 // LostBeingReplaced is about the tape that is made in its place.
@@ -462,6 +464,7 @@ const (
 	RebuildHasSuccessorNote = "It is for the same volume, so nothing else has to be rebuilt."
 	RebuildReplacedNote     = "It has everything that was on this tape, so nothing has to be rebuilt."
 	RebuildNotNeededNote    = "Nobody needs the files on this tape, because another one has them."
+	RebuildStandbyNote      = "The old tapes of the collection have everything that is on it. If something is wrong with it, mark it as damaged and move the collection again."
 )
 
 // RebuildCopyIs says where the copy is.

@@ -452,7 +452,7 @@ func (w *work) describe(ctx context.Context, st *store.Store, c *collected) erro
 		return fmt.Errorf("%w: it does not know its own tape", errUseless)
 	}
 	for _, t := range tapes {
-		if t.UUID != "" && t.Condition == library.OK && !t.Full {
+		if t.UUID != "" && t.InUse() && !t.Full {
 			c.Open = append(c.Open, t.UUID)
 		}
 	}

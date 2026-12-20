@@ -107,7 +107,7 @@ func TestReasonsAndNotices(t *testing.T) {
 			t.Errorf("there is no text for the reason %s", r)
 		}
 	}
-	for _, condition := range []library.Condition{library.Lost, library.Damaged, library.Destroyed, library.Replaced, library.Retired} {
+	for _, condition := range []library.Condition{library.Lost, library.Damaged, library.Destroyed, library.Replaced, library.Retired, library.Standby} {
 		if text, _ := notice(library.Tape{Condition: condition}); text == "" {
 			t.Errorf("there is no text for a tape that is %s", condition)
 		}

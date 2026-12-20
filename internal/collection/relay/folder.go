@@ -142,11 +142,24 @@ func (s *Folder) add(f *File) {
 	}
 }
 
-// Clear deletes everything.
+// KeptFolder is a folder next to the files for what a job needs until its end.
+const KeptFolder = "kept"
+
+// Clear deletes everything but what is in KeptFolder.
 func (s *Folder) Clear() error {
 	err := s.Close()
 	*s = *newFolder(s.dir)
-	return errors.Join(err, os.RemoveAll(s.dir))
+	entries, listed := os.ReadDir(s.dir)
+	if listed != nil && !errors.Is(listed, os.ErrNotExist) {
+		return errors.Join(err, listed)
+	}
+	for _, e := range entries {
+		if e.Name() != KeptFolder {
+			err = errors.Join(err, os.RemoveAll(filepath.Join(s.dir, e.Name())))
+		}
+	}
+	_ = os.Remove(s.dir) // it can have the other folder
+	return err
 }
 
 // Close ends the writing. The folder can be used again.
@@ -392,7 +405,7 @@ func HasFiles(j job.Job) bool {
 }
 
 // kinds are the names of those that have a Base.
-var kinds = []string{"copy", "rebuild"}
+var kinds = []string{"copy", "rebuild", "migrate"}
 
 // Sync brings the files themselves to the disk, so that a power cut takes nothing away any more.
 func (s *Folder) Sync() error {
@@ -431,18 +444,31 @@ func (t onTape) List(context.Context) ([]tape.File, error) {
 	return all, nil
 }
 
-// rename gives every file the next name on a tape that has files already. The folder has either the
-// old names or the new ones, whatever happens.
-func (s *Folder) rename(names *ontape.Names) error {
+// nextName is the next name for a file on a tape that has files already.
+func nextName(names *ontape.Names, name string) string {
+	was := ontape.Original(name)
+	if pack.IsName(path.Base(was)) {
+		return names.Pack(strings.TrimPrefix(path.Dir(was), "."))
+	}
+	return names.File(was)
+}
+
+// rename gives every file the name on a tape that has files already. The folder has either the
+// old names or the new ones, whatever happens. Two empty files can get the same name, and then they
+// are one.
+func (s *Folder) rename(name func(*File) string) error {
 	var lines bytes.Buffer
-	s.named = map[string]*File{}
-	for _, f := range s.Files {
-		if was := ontape.Original(f.Name); pack.IsName(path.Base(was)) {
-			f.Name = names.Pack(strings.TrimPrefix(path.Dir(was), "."))
-		} else {
-			f.Name = names.File(was)
+	files := s.Files
+	s.Files, s.named = nil, map[string]*File{}
+	for _, f := range files {
+		f.Name = name(f)
+		if one := s.named[f.Name]; one != nil {
+			for _, id := range f.IDs {
+				s.byID[id] = one
+			}
+			continue
 		}
-		s.named[f.Name] = f
+		s.Files, s.named[f.Name] = append(s.Files, f), f
 		line, err := json.Marshal(f)
 		if err != nil {
 			return err

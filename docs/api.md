@@ -177,7 +177,7 @@ type Copy struct { Number int; Tape string; Place string; State string } // plan
 type Tape struct {
     ID, Barcode, Generation string // "T007", "T00007L5", "lto5"
     Collection string; Volume, CopyNumber int
-    State string // open|full|check_due|lost|damaged|destroyed|replaced|retired
+    State string // open|full|check_due|lost|damaged|destroyed|replaced|retired|standby
     Suspect bool // it must be checked before restores rely on it; next_check_at is the time when that was found out
     Version int
     Place string; Trip *int // Trip: the one on which it is on the way
@@ -916,8 +916,14 @@ How a migration works:
 - `apply` needs the `version` of the plan that you have read. If the drives, the tapes, the collections or the choices have changed since then, the answer is `conflict` with the new one in `details.version`. It is also `conflict` without a connected drive of the generation, and if the role of that drive does not let it begin volumes. With `keep_both: false`, it is `drive_busy` while a job works on the old drive. A choice that is not possible is `bad_request`.
 - `apply` gives the new drive its jobs if it has none, in the same transaction, as `POST /drives/{id}/adopt` does. `docs/product.md`, "The plan and its choices", says how choices and roles work together and what happens to the jobs. Merging old tapes is not a part of `apply`; the plan only says with `can_merge` and `tapes_to_buy_if_merged` what it would need.
 - Look at `only_old_drive_reads` before you give the old drive away: nobody can restore from these tapes without it.
-- `start` is for a collection whose old tapes are copied. It is `conflict` without a connected drive of the new generation, and while another collection is copied or checked. The old tapes are only read.
-- `replace` is `conflict` until the job is `done`, which means that every file on the new tapes was read back and has the `sha256` of the catalog. Until then, the old tapes are the ones that count.
+- `start` copies everything on the old tapes of a collection to new ones, and reads these back. It has no body, and the answer is the job. `tapes` of it has the old tapes of the first new one, and that one at the end. `docs/product.md`, "Moving a collection to new tapes", has the rules. It is `conflict` in these cases, and the message says why:
+  - no connected drive begins new volumes, nothing is on older tapes, or no drive here can read one of them
+  - everything was moved already, and the new tapes wait
+  - a collection of snapshots, or photos whose previews are only on the old tapes
+  - another collection moves, or a job writes to this one or rebuilds a tape of it; the number is in `details.job`
+  - with one drive, not enough room in the staging folder; `details.needed_bytes` and `details.free_bytes` have both sizes
+- A new tape has the state `standby` until something replaces the old ones, also during the job. It counts for nothing until then, and no file points to it. `GET /tapes/{id}/missing` lists what it lacks because nobody has the content any more; the job is `done` all the same. Meanwhile, nothing more of the collection is written: `GET /jobs/not-queued` has the reason `moving`, and a job for it is `conflict`.
+- `replace` is not built yet. It is `conflict` until the job is `done`, which means that every file on the new tapes was read back and has the `sha256` of the catalog. Until then, the old tapes are the ones that count.
 
 How drives work:
 
@@ -1040,7 +1046,7 @@ type NotQueued struct {
     Kind, Collection string // the kind of the job that is missing: "write", "snapshot_copy", "copy" or "check"
     Tape string   // for a copy or a check; for a copy, the original, and for a snapshot_copy the tape of copy 1
     Copy *int     // for a copy, its number
-    Reason string // soon|stopped|later|too_little|cancelled|failed|nothing_written|unreachable|first_tape|scan|not_seen|blank_tape|no_drive|too_large, for a copy also staging|suspect, for a snapshot_copy also away, and for a check check_due|suspect
+    Reason string // soon|stopped|later|too_little|cancelled|failed|nothing_written|unreachable|first_tape|scan|not_seen|blank_tape|no_drive|too_large|moving, for a copy also staging|suspect, for a snapshot_copy also away, and for a check check_due|suspect
     WaitingBytes, MissingBytes int64 // MissingBytes is how much more has to wait for too_little, cancelled, failed, nothing_written and unreachable
     Later ItemAmount
     Job *int64    // the one that has ended, if that is the reason

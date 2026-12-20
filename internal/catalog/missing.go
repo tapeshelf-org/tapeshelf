@@ -213,6 +213,31 @@ func (t Tx) MoveMissing(tape, by int64) error {
 	return t.q.MoveMissingFiles(t.ctx, gen.MoveMissingFilesParams{By: by, Tape: tape})
 }
 
+// MovedMissing ends the list for a tape whose files a job has brought to another one, which will take
+// its place later. What nobody had, the new tape lacks. The old one still lacks what it did before.
+func (t Tx) MovedMissing(tape, to int64) error {
+	if err := t.q.AddMissingToMoved(t.ctx, gen.AddMissingToMovedParams{By: to, Tape: tape}); err != nil {
+		return err
+	}
+	return t.ResetMissing(tape, true)
+}
+
+// MissUnlessOn puts everything on the list of what a tape lacks whose content another tape does not
+// have, read back or not.
+func (t Tx) MissUnlessOn(tape, other int64) error {
+	return t.q.AddMissingUnlessOn(t.ctx, gen.AddMissingUnlessOnParams{Tape: tape, Other: other})
+}
+
+// NotMoved returns how many contents a tape has that another one should have and does not: they were
+// not read back there, and it is not known to lack them. Those that the first tape lacks itself count
+// too.
+func (t Tx) NotMoved(tape, other int64) (int64, error) {
+	return t.q.CountNotMoved(t.ctx, gen.CountNotMovedParams{Tape: tape, Other: other})
+}
+
+// DropMissing forgets everything that a tape lacks, because nobody completes it any more.
+func (t Tx) DropMissing(tape int64) error { return t.q.DeleteMissingFiles(t.ctx, tape) }
+
 // CopyMissing says that a copy of a tape lacks the same.
 func (t Tx) CopyMissing(tape, copy int64) error {
 	return t.q.CopyMissingFiles(t.ctx, gen.CopyMissingFilesParams{Copy: copy, Tape: tape})

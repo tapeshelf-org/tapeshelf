@@ -143,6 +143,8 @@ func notice(t library.Tape) (text string, tone ui.BoxKind) {
 		return copy.CaseReplaced(t.ReplacedBy), ui.BoxInfo
 	case library.Retired:
 		return copy.CaseRetired, ui.BoxInfo
+	case library.Standby:
+		return copy.CaseStandby, ui.BoxInfo
 	}
 	return "", ""
 }

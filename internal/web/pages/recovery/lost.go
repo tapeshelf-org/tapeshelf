@@ -203,6 +203,8 @@ func newNow(d data) *NoticeVM {
 		} else {
 			n.Text = join2(n.Text, p.KeepRefused)
 		}
+	case library.Standby:
+		n.Kind, n.Title, n.Text = ui.BoxInfo, copy.LostIsStandby(t.ID), copy.CaseStandby
 	default: // library.Retired
 		n.Kind, n.Title, n.Text = ui.BoxInfo, copy.LostIsRetired(t.ID), copy.LostIsRetiredNote
 	}

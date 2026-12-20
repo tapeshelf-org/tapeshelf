@@ -15,7 +15,7 @@ SELECT * FROM tapes ORDER BY prefix, number;
 SELECT * FROM tapes WHERE volume_uuid IN (sqlc.slice('uuids'));
 
 -- name: ReserveTape :one
-INSERT INTO tapes (prefix, number, digits, volume_id, copy, job_id, replaces, kept_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING *;
+INSERT INTO tapes (prefix, number, digits, volume_id, copy, job_id, replaces, kept_at, moved_by, first_volume) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *;
 
 -- name: BeginTape :exec
 UPDATE tapes SET begun_at = ?, cartridge = ?, generation = ?, barcode = ? WHERE id = ?;
@@ -30,7 +30,11 @@ WHERE tapes.id = ?;
 DELETE FROM tapes WHERE job_id = ? AND begun_at IS NULL;
 
 -- name: GiveUpBegunTapes :exec
-UPDATE tapes SET job_id = NULL, volume_id = NULL, replaces = NULL WHERE job_id = ? AND begun_at IS NOT NULL;
+UPDATE tapes SET job_id = NULL, volume_id = NULL, replaces = NULL, moved_by = NULL, first_volume = NULL WHERE job_id = ? AND begun_at IS NOT NULL;
+
+-- From now on the tape counts like any other.
+-- name: SetTapeInPlace :exec
+UPDATE tapes SET moved_by = NULL WHERE id = ?;
 
 -- Everything that can change in a tape once it is formatted.
 -- name: SetTape :exec
@@ -87,3 +91,8 @@ SELECT generation, applied_at FROM generation_plan;
 -- name: SetGenerationPlan :exec
 INSERT INTO generation_plan (id, generation, applied_at) VALUES (1, ?, ?)
 ON CONFLICT (id) DO UPDATE SET generation = excluded.generation, applied_at = excluded.applied_at;
+
+-- The tapes that wait to take the place of others, also those that a job still writes.
+-- name: ListMovedTapes :many
+SELECT c.slug, t.prefix, t.number, t.digits FROM tapes t JOIN volumes v ON v.id = t.volume_id JOIN collections c ON c.id = v.collection_id
+WHERE t.moved_by IS NOT NULL AND t.condition = 'ok' AND t.volume_uuid IS NOT NULL ORDER BY t.id;

@@ -937,7 +937,7 @@ func (q *Queries) ListSummaryEntryPaths(ctx context.Context, arg ListSummaryEntr
 const listTapeStates = `-- name: ListTapeStates :many
 SELECT t.tape_id, t.files, t.bytes,
     (SELECT count(*) FROM (SELECT 1 FROM tape_files u WHERE u.tape_id = t.tape_id AND u.verified_at IS NULL LIMIT ?1)) AS unverified
-FROM dir_tapes t WHERE t.dir_id = ?2 ORDER BY t.tape_id
+FROM dir_tapes t WHERE t.dir_id = ?2 AND t.tape_id NOT IN (SELECT id FROM tapes WHERE moved_by IS NOT NULL) ORDER BY t.tape_id
 `
 
 type ListTapeStatesParams struct {
@@ -998,6 +998,7 @@ SELECT DISTINCT tape_id FROM (
     UNION ALL
     SELECT t.tape_id FROM content CROSS JOIN pack_members m ON m.content_id = content.id CROSS JOIN tape_files t ON t.pack_id = m.pack_id
     WHERE t.verified_at IS NOT NULL AND (content.written_as IS NULL OR m.file_id = content.written_as))
+WHERE tape_id NOT IN (SELECT id FROM tapes WHERE moved_by IS NOT NULL)
 `
 
 // The tapes that have content of a file below a directory, or in it, whatever path the content

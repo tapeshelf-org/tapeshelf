@@ -62,6 +62,7 @@ type App struct {
 	restores    *restoring.Kind    // nil without UseRestores
 	recovery    *recovery.Recovery // nil without UseRecovery
 	rebuilds    *rebuilding.Kind   // nil without UseRebuilds
+	moves       *rebuilding.Mover  // nil without UseMoves
 	ejector     *ejecting.Ejector  // nil without UseEjector
 	flows       *buffer.Records    // nil without UseFlows
 	bus         *events.Bus        // nil without UseEvents

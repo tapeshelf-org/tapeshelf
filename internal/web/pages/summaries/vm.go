@@ -192,6 +192,8 @@ func whereIs(t library.Tape, places []library.Place, trips []library.Trip) (is s
 		return copy.SummaryTapeReplacedBy(t.ReplacedBy), true
 	case library.Retired:
 		return join(copy.SummaryTapeRetired), false
+	case library.Standby:
+		return join(copy.SummaryTapeStandby), false
 	}
 	return at, false
 }

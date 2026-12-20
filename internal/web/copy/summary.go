@@ -47,6 +47,7 @@ const (
 	SummaryTapeReplaced = "was replaced"
 	SummaryTapeRetired  = "is not used any more"
 	SummaryTapeDamaged  = "is damaged"
+	SummaryTapeStandby  = "is not in use yet"
 	SummaryOnlyHere     = "This summary is only in tapeshelf. The tape was written before it existed."
 	SummaryTapeNone     = "The tape itself has no summary yet."
 	SummaryTapeNext     = "It gets this one when something is written to it the next time."

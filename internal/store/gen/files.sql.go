@@ -214,7 +214,7 @@ func (q *Queries) ListItemsAtDirs(ctx context.Context, dirs []int64) ([]ListItem
 }
 
 const listMovedTapesIn = `-- name: ListMovedTapesIn :many
-SELECT dir_id, tape_id, files, bytes FROM dir_moved_tapes WHERE dir_id IN (/*SLICE:dirs*/?)
+SELECT dir_id, tape_id, files, bytes FROM dir_moved_tapes WHERE dir_id IN (/*SLICE:dirs*/?) AND tape_id NOT IN (SELECT id FROM tapes WHERE moved_by IS NOT NULL)
 `
 
 // The same for what was written under another path.
@@ -257,7 +257,7 @@ func (q *Queries) ListMovedTapesIn(ctx context.Context, dirs []int64) ([]DirMove
 }
 
 const listTapesIn = `-- name: ListTapesIn :many
-SELECT dir_id, tape_id, files, bytes FROM dir_tapes WHERE dir_id IN (/*SLICE:dirs*/?)
+SELECT dir_id, tape_id, files, bytes FROM dir_tapes WHERE dir_id IN (/*SLICE:dirs*/?) AND tape_id NOT IN (SELECT id FROM tapes WHERE moved_by IS NOT NULL)
 `
 
 func (q *Queries) ListTapesIn(ctx context.Context, dirs []int64) ([]DirTape, error) {

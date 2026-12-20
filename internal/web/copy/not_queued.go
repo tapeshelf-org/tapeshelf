@@ -29,6 +29,8 @@ const (
 	NotQueuedDrive      = "needs a drive"
 	NotQueuedDriveNote  = "no drive here can write a new tape for it"
 	NotQueuedLarge      = "too large"
+	NotQueuedMoving     = "moves to new tapes"
+	NotQueuedMovingNote = "waits until the new tapes have taken the place of the old ones"
 	NotQueuedLargeNote  = "its items don't fit on a tape; a larger item depth makes smaller ones"
 	NotQueuedCancelled  = "job cancelled"
 	NotQueuedFailed     = "job failed"

@@ -8,7 +8,7 @@
 //	manifest.csv.zst  a line for each file
 //	catalog.db.zst    the whole catalog, from backup.Export
 //
-// Some tapes have more, see photos.go and summary.go.
+// Some tapes have more, see photos.go, summary.go and history.go.
 //
 // # Writing
 //
@@ -95,8 +95,13 @@ type Info struct {
 	FormattedAt time.Time       `json:"formatted_at"`
 	Collection  Collection      `json:"collection"`
 	Volume      int             `json:"volume"`
-	Copy        int             `json:"copy"`
-	Full        bool            `json:"full"` // nothing more was going to be added
+	// FirstVolume is set on a tape that has several volumes, from this one to Volume.
+	FirstVolume int  `json:"first_volume,omitempty"`
+	Copy        int  `json:"copy"`
+	Full        bool `json:"full"` // nothing more was going to be added
+	// Incomplete means that the files of older tapes were still moving to this one, so that it has
+	// not taken their place.
+	Incomplete bool `json:"incomplete,omitempty"`
 
 	Content       Content `json:"content"`
 	ManifestLines int64   `json:"manifest_lines"` // without the header
@@ -246,12 +251,12 @@ func open(ctx context.Context, v pack.Volume, name string) (*Folder, error) {
 }
 
 // ours says whether tape.json can list a name: one in the folder itself, or in that with the
-// photos, or one that a page with a summary can have.
+// photos or the old manifests, or one that a page with a summary can have.
 func ours(name string) bool {
 	if rest, ok := strings.CutPrefix(name, summaryFolder); ok {
 		return summary.IsViewFile(rest)
 	}
-	name = strings.TrimPrefix(name, photosFolder)
+	name = strings.TrimPrefix(strings.TrimPrefix(name, historyFolder), photosFolder)
 	return name != "" && !strings.Contains(name, "/")
 }
 

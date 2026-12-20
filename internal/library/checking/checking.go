@@ -145,6 +145,8 @@ func Check(t library.Tape, all []drives.Drive) error {
 		return fault.New(fault.Conflict, "Nothing was written to %s yet, so there is nothing to check.", t.ID)
 	case t.Condition == library.Lost:
 		return fault.New(fault.Conflict, "%s is lost. If you have it again, mark it as found first.", t.ID)
+	case t.Condition == library.Standby:
+		return fault.New(fault.Conflict, "%s has not taken the place of the old tapes yet, and the job that writes it reads all of it back, so it needs no other check.", t.ID)
 	case t.Condition != library.OK && t.Condition != library.Damaged:
 		return fault.New(fault.Conflict, "%s is %s, so nobody relies on it, and it needs no check.", t.ID, t.Condition)
 	case drives.NoneReads(all, t.Generation):

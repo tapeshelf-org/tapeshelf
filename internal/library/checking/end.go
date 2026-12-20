@@ -42,7 +42,7 @@ func (w *work) passed() error {
 		counts, err = tx.CheckPassed(w.c.Tape)
 		w.c.Result = fmt.Sprintf("%s was read back, %s. Nothing is wrong.", w.c.Tape, count(w.c.Done.Files, "file", "files"))
 		if !counts {
-			w.c.Result += " It stays marked as damaged, because another tape has taken its place."
+			w.c.Result += " It stays marked as damaged, because other tapes have its place."
 		}
 		return err
 	})

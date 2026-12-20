@@ -66,6 +66,14 @@ func (t *Tx) taken(prefix string, number int64) *gen.Tape {
 	return nil
 }
 
+// firstCopy returns the tape that is copy 1 of a volume or was it, or nil.
+func (t *Tx) firstCopy(volume int64) *gen.Tape {
+	if row := t.current(volume, 1); row != nil {
+		return row
+	}
+	return t.missing(volume, 1)
+}
+
 // following returns the first number for a new tape from a number on that free
 // accepts.
 func (t *Tx) following(from int64, free func(*gen.Tape) bool) (tapeNumber, error) {
@@ -83,10 +91,7 @@ func (t *Tx) following(from int64, free func(*gen.Tape) bool) (tapeNumber, error
 // choose returns the number for a new tape that will be a copy of a volume.
 func (t *Tx) choose(volume, copy int64) (tapeNumber, error) {
 	if copy > 1 && t.settings.Numbering.CopyScheme.Value == config.CopyPlus100 {
-		original := t.current(volume, 1)
-		if original == nil {
-			original = t.missing(volume, 1)
-		}
+		original := t.firstCopy(volume)
 		// The copy looks like its original, also when the settings have changed since.
 		if original != nil && forNew(original.Number) {
 			l := tapeNumber{original.Prefix, original.Number + block*(copy-1), original.Digits}
@@ -137,6 +142,10 @@ type Target struct {
 	// Place is the id of the place where the copy belongs, or "" for the one in the settings of
 	// the collection. The job that goes on with a tape cannot change it.
 	Place string
+	// Moves means that the tape is on Standby until TakePlace. From is the first volume that it
+	// gets, if that is not only Volume, and otherwise 0.
+	Moves bool
+	From  int
 }
 
 // Preview returns the number that Reserve would give, for a dialog.
@@ -199,9 +208,14 @@ func (t *Tx) Reserve(job int64, target Target) (Tape, error) {
 	if old == nil {
 		old = t.missing(v.ID, copy)
 	}
+	m := target.moved(job)
 	var replaces *int64
-	if old != nil {
-		replaces = &old.ID
+	switch first := t.firstCopy(v.ID); {
+	case target.Moves: // TakePlace finds the old ones
+	case old != nil:
+		replaces, m.first = &old.ID, old.FirstVolume
+	case first != nil:
+		m.first = first.FirstVolume
 	}
 	l, err := t.choose(v.ID, copy)
 	if err != nil {
@@ -213,17 +227,18 @@ func (t *Tx) Reserve(job int64, target Target) (Tape, error) {
 	} else if _, err := t.place(keptAt); keptAt != "" && err != nil {
 		return Tape{}, notAPlace("place", keptAt)
 	}
-	return t.reserve(job, l, v.ID, copy, replaces, keptAt)
+	return t.reserve(job, l, v.ID, copy, replaces, keptAt, m)
 }
 
-func (t *Tx) reserve(job int64, l tapeNumber, volume, copy int64, replaces *int64, keptAt string) (Tape, error) {
+func (t *Tx) reserve(job int64, l tapeNumber, volume, copy int64, replaces *int64, keptAt string, m moved) (Tape, error) {
 	row, err := t.q.ReserveTape(t.ctx, gen.ReserveTapeParams{
 		Prefix: l.prefix, Number: l.number, Digits: l.digits, VolumeID: &volume, Copy: copy, JobID: &job, Replaces: replaces, KeptAt: keptAt,
+		MovedBy: m.by, FirstVolume: m.first,
 	})
 	if err != nil {
 		return Tape{}, err
 	}
-	t.tapes = append(t.tapes, &row)
+	t.tapes = append(t.tapes, standby(&row))
 	t.changed(&row)
 	return t.view(&row), nil
 }
@@ -254,7 +269,7 @@ func (t *Tx) Begin(job int64, loaded tape.Tape) (Tape, error) {
 		if row.Cartridge != "" && row.Cartridge == loaded.Cartridge {
 			return t.view(row), nil
 		}
-		volume, copy, replaces, keptAt := *row.VolumeID, row.Copy, row.Replaces, row.KeptAt
+		volume, copy, replaces, keptAt, m := *row.VolumeID, row.Copy, row.Replaces, row.KeptAt, moved{row.MovedBy, row.FirstVolume}
 		if err := t.giveUp(job); err != nil {
 			return Tape{}, err
 		}
@@ -262,7 +277,7 @@ func (t *Tx) Begin(job int64, loaded tape.Tape) (Tape, error) {
 		if err != nil {
 			return Tape{}, err
 		}
-		if _, err := t.reserve(job, l, volume, copy, replaces, keptAt); err != nil {
+		if _, err := t.reserve(job, l, volume, copy, replaces, keptAt, m); err != nil {
 			return Tape{}, err
 		}
 		row = t.ofJob(job)
@@ -347,7 +362,7 @@ func (t *Tx) giveUp(job int64) error {
 	row := t.ofJob(job)
 	t.changed(row)
 	if row.BegunAt != nil {
-		row.JobID, row.VolumeID, row.Replaces = nil, nil, nil
+		row.JobID, row.VolumeID, row.Replaces, row.MovedBy, row.FirstVolume, row.Condition = nil, nil, nil, nil, nil, string(OK)
 		return t.q.GiveUpBegunTapes(t.ctx, &job)
 	}
 	for i := range t.tapes {
@@ -363,6 +378,25 @@ func (t *Tx) giveUp(job int64) error {
 // the name of its collection on labels.
 func VolumeName(label string, number int) string {
 	return tape.FitVolumeName(fmt.Sprintf("%s Vol. %d", label, number))
+}
+
+// MergedName is VolumeName for a tape that has several volumes, such as "PS5 Vol. 1–3".
+func MergedName(label string, first, last int) string {
+	if first == 0 || first == last {
+		return VolumeName(label, last)
+	}
+	return tape.FitVolumeName(fmt.Sprintf("%s Vol. %d–%d", label, first, last))
+}
+
+// nameOf is MergedName for a tape.
+func (t *Tx) nameOf(row *gen.Tape) string {
+	v := t.volume(row.VolumeID)
+	for _, c := range t.collections {
+		if c.ID == v.CollectionID && row.FirstVolume != nil {
+			return MergedName(c.LabelName, int(*row.FirstVolume), int(v.Number))
+		}
+	}
+	return t.name(v)
 }
 
 // name is VolumeName for a volume.

@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -78,12 +79,13 @@ type rig struct {
 	fake    *fake.Drive
 	drive   *guard
 	inside  *fake.Tape
+	second  *guard       // another drive, or nil; see moving_test.go
 	old     []*fake.Tape // those that were written by hand
 	made    []*fake.Tape // every tape that was blank when it came into the drive
 	entries []int64      // of T001 in the catalog
 	hands   int
 	boot    int
-	free    int64
+	free    atomic.Int64
 	mounted string // what is mounted on the NAS folder
 	*server
 }
@@ -106,12 +108,31 @@ func (l loaded) List() []drives.Drive {
 	return all
 }
 
+// seeing knows the numbers of the tapes in the drives too, as the real registry does.
+type seeing struct {
+	*jobtest.Drives
+	library *library.Library
+}
+
+func (s seeing) List() []drives.Drive {
+	all := loaded{s.Drives}.List()
+	for i, d := range all {
+		if d.Loaded != nil && d.Loaded.Cartridge.Volume.UUID != "" {
+			uuid := d.Loaded.Cartridge.Volume.UUID
+			numbers, _ := s.library.Numbers(context.Background(), []string{uuid})
+			all[i].Loaded.Tape = numbers[uuid]
+		}
+	}
+	return all
+}
+
 type server struct {
 	store   *store.Store
 	engine  *job.Engine
 	catalog *catalog.Catalog
 	library *library.Library
 	kind    *Kind
+	mover   *Mover
 	drives  *jobtest.Drives
 	stop    func()
 }
@@ -122,7 +143,8 @@ func with(t *testing.T, f func(*testing.T, *rig)) {
 	t.Helper()
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		r := &rig{t: t, dir: t.TempDir(), nas: t.TempDir(), staging: t.TempDir(), free: 1e15, mounted: "nas"}
+		r := &rig{t: t, dir: t.TempDir(), nas: t.TempDir(), staging: t.TempDir(), mounted: "nas"}
+		r.free.Store(1e15)
 		var err error
 		r.shelf, err = fake.Open(t.TempDir())
 		r.must(err)
@@ -195,22 +217,29 @@ func (r *rig) start(st *store.Store) {
 	s := &server{store: st, catalog: catalog.New(st), library: library.New(st, bus, current), drives: &jobtest.Drives{}}
 	setuptest.Done(r.t, st, bus)
 	s.drives.Set(r.drive)
-	s.kind = New(Config{StorageDir: r.nas, Folders: r, Config: relay.Config{
+	c := Config{StorageDir: r.nas, Folders: r, Config: relay.Config{
 		Log: log, Store: st, Catalog: s.catalog, Library: s.library, Drives: loaded{s.drives}, Settings: current.Get,
 		Checking:   checking.New(checking.Config{Log: log, Store: st, Bus: bus, Catalog: s.catalog, Library: s.library, Drives: s.drives, Settings: current.Get}),
 		Blank:      blanktape.New(st, s.library, s.drives),
 		Writer:     &ontape.Writer{Catalog: s.catalog, Backups: noBackups{}, TempDir: r.t.TempDir(), Program: "tapeshelf test"},
-		StagingDir: r.staging, Free: func(string) (int64, error) { return r.free, nil }, Boot: fmt.Sprint("boot ", r.boot),
-	}})
-	s.kind.Tune = func(o *pipeline.Options) { o.Buffer, o.Block = 1_000_000, 10_000 }
-	s.kind.Capacity = capacity
-	s.engine = job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: s.drives, Explain: func(err error) *fault.Error {
+		StagingDir: r.staging, Free: func(string) (int64, error) { return r.free.Load(), nil }, Boot: fmt.Sprint("boot ", r.boot),
+	}}
+	s.kind, s.mover = New(c), NewMover(c)
+	for _, base := range []*relay.Base{s.kind.Base, s.mover.Base} {
+		base.Tune = func(o *pipeline.Options) { o.Buffer, o.Block = 1_000_000, 10_000 }
+		base.Capacity = capacity
+	}
+	if r.second != nil {
+		s.drives.Set(r.drive, r.second)
+	}
+	s.engine = job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: seeing{s.drives, s.library}, Explain: func(err error) *fault.Error {
 		if f, ok := errors.AsType[*fault.Error](err); ok {
 			return f
 		}
 		return &fault.Error{Code: fault.Internal, Message: "internal: " + err.Error(), Cause: err}
 	}})
 	s.engine.Register(Name, s.kind)
+	s.engine.Register(MoveName, s.mover)
 	r.server = s
 	r.must(s.engine.Start(ctx))
 	s.stop = sync.OnceFunc(func() { s.engine.Stop(); cancel() })

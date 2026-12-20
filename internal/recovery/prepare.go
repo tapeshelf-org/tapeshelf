@@ -125,7 +125,7 @@ func hasOf(p plan, all []*collected, t library.Tape) Has {
 		return Damaged
 	case i >= 0:
 		return Read
-	case t.Condition == library.OK && (!t.Full || incomplete):
+	case t.InUse() && (!t.Full || incomplete):
 		return Wanted
 	}
 	return Known
@@ -223,7 +223,7 @@ func described(c *collected) library.Described {
 	i := &c.Info
 	return library.Described{
 		ID: i.Tape, Barcode: i.Barcode, Generation: i.Generation, Cartridge: c.Cartridge, UUID: i.VolumeUUID,
-		Collection: i.Collection.ID, Volume: i.Volume, Copy: i.Copy, Full: i.Full, FormattedAt: i.FormattedAt, WrittenAt: i.WrittenAt, Usage: c.Usage,
+		Collection: i.Collection.ID, Volume: i.Volume, FirstVolume: i.FirstVolume, Incomplete: i.Incomplete, Partly: c.Partly, Copy: i.Copy, Full: i.Full, FormattedAt: i.FormattedAt, WrittenAt: i.WrittenAt, Usage: c.Usage,
 	}
 }
 

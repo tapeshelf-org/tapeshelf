@@ -466,6 +466,8 @@ func conditionOf(t library.Tape) (pill string, tone ui.Tone, note string) {
 		return copy.TapesRetired, ui.Muted, copy.SnapshotsTapeGone
 	case library.Replaced:
 		return copy.TapesReplaced, ui.Muted, copy.SnapshotsTapeMoved
+	case library.Standby:
+		return copy.TapesStandby, ui.Muted, copy.SnapshotsTapeStandby
 	}
 	if t.Suspect {
 		return copy.TapesSuspect, ui.Bad, copy.SnapshotsTapeSuspect

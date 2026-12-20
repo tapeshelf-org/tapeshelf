@@ -76,6 +76,8 @@ func (k *Kind) plan(ctx context.Context, q *gen.Queries, number string) (*Plan, 
 		return refuse(p, "%s is a tape of snapshots, and these are not rebuilt. What is on the NAS goes on a tape with the next snapshot, and the older ones can be restored from every tape that still has them.", t.ID)
 	case t.WrittenAt == nil:
 		return refuse(p, "Nothing was written to %s yet, so there is nothing to rebuild.", t.ID)
+	case t.Condition == library.Standby:
+		return refuse(p, "%s has not taken the place of the old tapes yet, and these have everything that is on it. If something is wrong with it, mark it as damaged and move the collection again.", t.ID)
 	case t.ReplacedBy != "":
 		return refuse(p, "%s has taken the place of %s already.", t.ReplacedBy, t.ID)
 	case t.Condition == library.Replaced || t.Condition == library.Retired:

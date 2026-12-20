@@ -22,6 +22,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
@@ -34,6 +35,7 @@ type App interface {
 	Collections(ctx context.Context) ([]collection.Collection, error)
 	MigrationPlan(ctx context.Context, r app.MigrationRequest) (app.MigrationPlan, error)
 	ApplyMigration(ctx context.Context, r app.MigrationRequest, version string) (app.MigrationPlan, error)
+	MoveCollection(ctx context.Context, collection string) (*job.Job, error)
 }
 
 var _ App = (*app.App)(nil)
@@ -98,6 +100,13 @@ func (h *Handler) Apply(w http.ResponseWriter, r *http.Request) {
 		h.live.AnswerStale(w, r, changedID, fault.New(fault.Conflict, copy.MigrationStale))
 		return
 	}
+	h.live.Answer(w, r, changedID, err)
+}
+
+// Start adds the job that copies a collection to new tapes. The button is on the page with the new
+// tapes.
+func (h *Handler) Start(w http.ResponseWriter, r *http.Request) {
+	_, err := h.app.MoveCollection(r.Context(), r.PathValue("id"))
 	h.live.Answer(w, r, changedID, err)
 }
 

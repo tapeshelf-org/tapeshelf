@@ -46,6 +46,43 @@ UPDATE missing_files SET tape_id = @by, own = 0, state = 0 WHERE tape_id = @tape
 INSERT OR IGNORE INTO missing_files (tape_id, tape_file, offset)
 SELECT CAST(@copy AS INTEGER), m.tape_file, m.offset FROM missing_files m WHERE m.tape_id = @tape AND m.own = 0;
 
+-- What nobody has found for a tape that moves to a new one. The old tape still lacks what it did.
+-- name: AddMissingToMoved :exec
+INSERT OR IGNORE INTO missing_files (tape_id, tape_file, offset)
+SELECT CAST(@by AS INTEGER), m.tape_file, m.offset FROM missing_files m WHERE m.tape_id = @tape AND m.state = 0;
+
+-- Everything on a tape whose content another one does not have yet. The content of a part is told
+-- apart by where the part begins and how long it is.
+-- name: AddMissingUnlessOn :exec
+INSERT OR IGNORE INTO missing_files (tape_id, tape_file, offset, own)
+SELECT t.tape_id, t.id, coalesce(m.offset, 0), 1 FROM tape_files t
+LEFT JOIN pack_members m ON m.pack_id = t.pack_id LEFT JOIN contents c ON c.id = m.content_id
+WHERE t.tape_id = @tape
+    AND NOT (coalesce(t.content_id, m.content_id), CASE WHEN t.pack_id IS NULL THEN t.part_offset ELSE 0 END, CASE WHEN t.pack_id IS NULL THEN t.size ELSE c.size END) IN (
+        SELECT x.content_id, x.part_offset, x.size FROM tape_files x WHERE x.tape_id = @other AND x.content_id IS NOT NULL
+        UNION SELECT n.content_id, 0, k.size FROM tape_files x CROSS JOIN pack_members n ON n.pack_id = x.pack_id CROSS JOIN contents k ON k.id = n.content_id
+        WHERE x.tape_id = @other);
+
+-- How many contents a tape has, or lacks itself, that another one neither has read back nor is
+-- known to lack.
+-- name: CountNotMoved :one
+SELECT count(*) FROM (
+    SELECT t.content_id AS content, t.part_offset AS begins, t.size AS bytes FROM tape_files t WHERE t.tape_id = @tape AND t.content_id IS NOT NULL
+    UNION SELECT m.content_id, 0, c.size FROM tape_files t CROSS JOIN pack_members m ON m.pack_id = t.pack_id CROSS JOIN contents c ON c.id = m.content_id
+        WHERE t.tape_id = @tape
+    UNION SELECT coalesce(t.content_id, m.content_id), CASE WHEN t.pack_id IS NULL THEN t.part_offset ELSE 0 END, CASE WHEN t.pack_id IS NULL THEN t.size ELSE c.size END
+        FROM missing_files u JOIN tape_files t ON t.id = u.tape_file
+        LEFT JOIN pack_members m ON m.pack_id = t.pack_id AND m.offset = u.offset LEFT JOIN contents c ON c.id = m.content_id WHERE u.tape_id = @tape
+    EXCEPT SELECT x.content_id, x.part_offset, x.size FROM tape_files x WHERE x.tape_id = @other AND x.content_id IS NOT NULL AND x.verified_at IS NOT NULL
+    EXCEPT SELECT n.content_id, 0, k.size FROM tape_files x CROSS JOIN pack_members n ON n.pack_id = x.pack_id CROSS JOIN contents k ON k.id = n.content_id
+        WHERE x.tape_id = @other AND x.verified_at IS NOT NULL
+    EXCEPT SELECT coalesce(t.content_id, m.content_id), CASE WHEN t.pack_id IS NULL THEN t.part_offset ELSE 0 END, CASE WHEN t.pack_id IS NULL THEN t.size ELSE c.size END
+        FROM missing_files u JOIN tape_files t ON t.id = u.tape_file
+        LEFT JOIN pack_members m ON m.pack_id = t.pack_id AND m.offset = u.offset LEFT JOIN contents c ON c.id = m.content_id WHERE u.tape_id = @other);
+
+-- name: DeleteMissingFiles :exec
+DELETE FROM missing_files WHERE tape_id = ?;
+
 -- name: CountMissingFiles :many
 SELECT tape_id, count(*) AS files FROM missing_files WHERE own = 0 GROUP BY tape_id;
 

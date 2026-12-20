@@ -100,6 +100,7 @@ const (
 	SnapshotsTapeLost    = "Nobody knows where this tape is. What other tapes have of its snapshots can still come back, and everything if it is found."
 	SnapshotsTapeDamaged = "This tape cannot be read completely. What other tapes have of its snapshots can still come back."
 	SnapshotsTapeGone    = "This tape is not in use any more. What other tapes have of its snapshots can still come back."
+	SnapshotsTapeStandby = "It has not taken the place of the old tape yet, and a restore asks for that."
 	SnapshotsTapeMoved   = "Another tape has taken the place of this one, and a restore asks for that."
 	SnapshotsTapeSuspect = "Something on this tape could not be written or read. Let a check read all of it before you rely on it."
 )

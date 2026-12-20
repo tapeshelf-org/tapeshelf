@@ -1,0 +1,381 @@
+package rebuilding
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+)
+
+var threeOld = []string{"T001", "T002", "T003"}
+
+// until is for serve: it ends when a drive is held.
+func until(held <-chan struct{}) func(*job.Job) bool {
+	return func(*job.Job) bool {
+		select {
+		case <-held:
+			return true
+		default:
+			return false
+		}
+	}
+}
+
+// bothWays runs a test with one drive and with two.
+func bothWays(t *testing.T, f func(t *testing.T, m *moving, two bool)) {
+	t.Parallel()
+	for _, two := range []bool{false, true} {
+		t.Run(fmt.Sprintf("two drives %v", two), func(t *testing.T) {
+			withMoves(t, two, func(t *testing.T, m *moving) { f(t, m, two) })
+		})
+	}
+}
+
+// last is the number of the newest tape of a job.
+func (m *moving) last(id int64) string {
+	all := m.get(id).Tapes
+	return all[len(all)-1]
+}
+
+// The power fails after an operation of one of the drives, and the user brings the tapes again. The
+// result is always one complete new tape, and the old ones are the only ones that count.
+func TestPowerCutDuringAMove(t *testing.T) {
+	t.Parallel()
+	var adopted atomic.Int32
+	for _, of := range []struct {
+		drive        string
+		two          bool
+		from, to, by int
+	}{{"the only drive", false, 1, 60, 5}, {"the one that writes", true, 1, 34, 4}, {"the one that reads", true, 2, 14, 5}} {
+		for n := of.from; n <= of.to; n += max(of.by*step/2, 1) {
+			t.Run(fmt.Sprintf("%s %d", of.drive, n), func(t *testing.T) {
+				withMoves(t, of.two, func(t *testing.T, m *moving) {
+					m.three()
+					drive := m.drive
+					if of.drive == "the one that reads" {
+						drive = m.second
+					}
+					held, release := drive.HoldAfter(n)
+					id := m.start()
+					if j := m.serve(id, until(held)); j.State.Finished() {
+						t.Fatalf("the job has only %d operations", len(drive.Operations()))
+					}
+					restart := m.crash(func() {
+						if of.two {
+							m.other.PowerOff()
+							m.other.PowerOn()
+						}
+					})
+					go release()
+					restart()
+					m.done(id)
+					m.wantMoved(m.last(id), threeOld)
+					m.wantOld()
+					m.wantEmpty()
+					if strings.Contains(m.says(id), "Nothing of that is written again.") {
+						adopted.Add(1)
+					}
+				})
+			})
+		}
+	}
+}
+
+// Somebody cancels the job when a part of the second old tape is on the new one. Nothing is left of it,
+// and the next job begins again.
+func TestCancelAMove(t *testing.T) {
+	bothWays(t, func(t *testing.T, m *moving, two bool) {
+		m.three()
+		id := m.start()
+		m.serve(id, func(*job.Job) bool { return m.moved(id) != nil && m.moved(id).Tapes[0].Round == 1 })
+		m.refused(fault.Conflict, "Job 1 moves a collection already")
+		_, err := m.engine.Pause(t.Context(), id)
+		m.must(err)
+		m.until(id, func(j *job.Job) bool { return j.State == job.Paused })
+		m.wantOld()
+		_, err = m.engine.Cancel(t.Context(), id)
+		m.must(err)
+		m.until(id, func(j *job.Job) bool { return j.State == job.Cancelled })
+		m.wantEmpty()
+		m.wantOld()
+		if got := m.tapeOf("T004"); got.Condition != library.Retired {
+			t.Errorf("T004 is %+v", got)
+		}
+		if left, err := m.store.Read().ListMissingFiles(t.Context(), allMissing); err != nil || len(left) > 0 {
+			t.Errorf("the list still has %v, %v", left, err)
+		}
+		again := m.start()
+		m.done(again)
+		m.wantMoved("T005", threeOld)
+		m.wantOld()
+	})
+}
+
+// A new tape is of no use after some of the old ones are on it. All of them are read again for the next
+// one.
+func TestMoveToABadTape(t *testing.T) {
+	bothWays(t, func(t *testing.T, m *moving, two bool) {
+		m.three()
+		id := m.start()
+		m.serve(id, func(*job.Job) bool { return m.moved(id) != nil && m.moved(id).Tapes[0].Round == 2 })
+		m.must(m.tape("T004").FailWritesAt(600_000))
+		m.done(id)
+		m.wantMoved("T005", threeOld)
+		m.wantOld()
+		m.wantEmpty()
+		if got := m.tapeOf("T004"); got.Condition != library.Damaged {
+			t.Errorf("T004 is %+v", got)
+		}
+		m.wantSays(id, "The job reads everything again, and writes it on the next blank tape.")
+	})
+}
+
+// The drive with the old tapes does not come back, and the other one goes on alone. What is on the new
+// tape stays there.
+func TestTheOldDriveStaysAway(t *testing.T) {
+	withMoves(t, true, func(t *testing.T, m *moving) {
+		m.three()
+		id := m.start()
+		m.serve(id, func(*job.Job) bool { return m.moved(id) != nil && m.moved(id).Tapes[0].Round == 1 })
+		before, err := m.catalog.Unverified(t.Context(), m.tapeOf("T004").Row, catalog.Recorded{}, 100)
+		m.must(err)
+		m.other.PowerOff()
+		waits := time.Now()
+		m.serve(id, func(*job.Job) bool { return time.Since(waits) > 10*time.Second }) // the tape is in the other drive now
+		m.wait(10 * time.Minute)
+		if j := m.get(id); j.Pair == nil || j.State != job.Waiting {
+			t.Errorf("the job goes on without room in the staging folder: %s", m.says(id))
+		}
+		m.free.Store(1e15)
+		m.wait(10 * time.Minute)
+		if j := m.get(id); j.Pair != nil {
+			t.Errorf("the job still waits for the drive: %s", m.says(id))
+		}
+		m.done(id)
+		m.wantMoved("T004", threeOld)
+		m.wantOld()
+		m.wantEmpty()
+		m.wantSays(id, "The other drive is not free, so what is left goes through the staging folder")
+		if len(before) == 0 {
+			t.Error("nothing was on the new tape when the drive went")
+		}
+	})
+}
+
+// An old tape is lost when the job comes to it. What it had comes from the NAS and from its second copy.
+func TestAnOldTapeIsLostMeanwhile(t *testing.T) {
+	bothWays(t, func(t *testing.T, m *moving, two bool) {
+		m.free.Store(1e15)
+		m.volume(1, one("a/1"), packOf("b/one"), packOf("b/two"))
+		m.volume(2, one("a/2"), one("a/3"))
+		m.copy = 2
+		m.volume(2, one("a/2"), one("a/3"))
+		m.remember()
+		m.must(os.Remove(filepath.Join(m.nas, "a/3")))
+		id := m.start()
+		m.serve(id, func(j *job.Job) bool {
+			return j.State == job.Waiting && (j.Wait.Tape == "T002" || j.Wait.Also != nil && j.Wait.Also.Tape == "T002")
+		})
+		m.mark("T002", library.Lost)
+		m.done(id)
+		m.wantMoved("T003", []string{"T001", "T002"})
+		m.wantEmpty()
+		got := m.moved(id).Tapes[0].From[1]
+		if got.Tape != "T002" || got.Files != 2 || got.FromNAS != 1 || got.FromOthers != 1 || !slices.Equal(got.Others, []string{"T102"}) || got.Missing != 0 {
+			t.Errorf("the job says %+v", got)
+		}
+		m.wantSays(id, "1 file came from the NAS. 1 file came from T102.")
+	})
+}
+
+// The first copy of a volume does not count any more, so the second one is read. One that only the
+// first copy had is not copied.
+func TestMoveFromTheSecondCopy(t *testing.T) {
+	withMoves(t, false, func(t *testing.T, m *moving) {
+		m.volume(1, one("a/1"), one("a/2"))
+		m.copy = 2
+		m.volume(1, one("a/1"), one("a/2"))
+		m.copy = 0
+		m.volume(2, one("a/3"))
+		m.mark("T001", library.Damaged)
+		m.remember()
+		id := m.start()
+		m.done(id)
+		if from := m.moved(id).Tapes[0].From; from[0].Tape != "T101" || from[1].Tape != "T002" {
+			t.Errorf("the files come from %+v", from)
+		}
+		m.wantMoved("T003", []string{"T101", "T002"})
+	})
+}
+
+// The staging folder loses what it has. As long as the files have no names on the new tape, only the old
+// tape of the round is read again, and otherwise the job begins with another new tape.
+func TestStagingLosesFilesOfAMove(t *testing.T) {
+	t.Parallel()
+	for _, named := range []bool{false, true} {
+		t.Run(fmt.Sprintf("with names %v", named), func(t *testing.T) {
+			withMoves(t, false, func(t *testing.T, m *moving) {
+				m.three()
+				id := m.start()
+				lose := func() {
+					all, err := filepath.Glob(filepath.Join(m.mover.Folder(id), "[0-9]*"))
+					m.must(err)
+					if len(all) < 2 {
+						t.Fatalf("the folder has %v", all)
+					}
+					for _, file := range all {
+						m.must(os.Truncate(file, 0))
+					}
+				}
+				number, says := "T004", "The staging folder does not have everything any more that was read for T002. So that is read again."
+				if named {
+					number, says = "T005", "T004 does not have everything that it should, so the job goes on with another tape."
+					m.serve(id, func(j *job.Job) bool { return j.State == job.Waiting && j.Wait.Tape == "T004" })
+					lose()
+				} else {
+					m.serve(id, func(*job.Job) bool { return m.moved(id) != nil && m.moved(id).Tapes[0].Round == 1 })
+					held, release := m.drive.HoldAfter(5)
+					m.serve(id, until(held))
+					restart := m.crash(lose)
+					go release()
+					restart()
+				}
+				m.done(id)
+				m.wantSays(id, says)
+				m.wantMoved(number, threeOld)
+				m.wantOld()
+				m.wantEmpty()
+			})
+		})
+	}
+}
+
+// Whatever the reason is, a new tape that lacks something is never finished.
+func TestAMoveIsNotWhole(t *testing.T) {
+	withMoves(t, false, func(t *testing.T, m *moving) {
+		m.three()
+		id := m.start()
+		m.serve(id, func(*job.Job) bool { return m.moved(id) != nil && m.moved(id).Tapes[0].Round == 3 })
+		written, err := m.store.Read().ListToCheck(t.Context(), gen.ListToCheckParams{Tape: m.tapeOf("T004").Row, Count: 100})
+		m.must(err)
+		m.must(m.catalog.Forget(t.Context(), []int64{written[0].TapeFile.ID}))
+		m.done(id)
+		m.wantMoved("T005", threeOld)
+		m.wantOld()
+		if got := m.tapeOf("T004"); got.Condition != library.Retired {
+			t.Errorf("T004 is %+v", got)
+		}
+	})
+}
+
+// Not everything fits on one new tape. The job ends after the first one, which stays, and the next job
+// does only the rest.
+func TestSeveralNewTapes(t *testing.T) {
+	bothWays(t, func(t *testing.T, m *moving, two bool) {
+		m.three()
+		used := m.tapeOf("T001").Usage.Used() + m.tapeOf("T002").Usage.Used()
+		m.mover.Capacity = used + 1
+		id := m.start()
+		m.serve(id, func(*job.Job) bool { return m.moved(id) != nil && m.moved(id).At == 1 })
+		m.wantMoved("T004", []string{"T001", "T002"})
+		if tp := m.tapeOf("T004"); tp.Name != "Games Vol. 1–2" || !tp.Full {
+			t.Errorf("the first new tape is %+v", tp)
+		}
+		_, err := m.engine.Cancel(t.Context(), id)
+		m.must(err)
+		m.serve(id, nil)
+		m.wantOld()
+		if one, two := m.tapeOf("T004"), m.moved(id).Tapes[1].Tape; one.Condition != library.Standby || two == "" {
+			t.Errorf("T004 is %+v, and the other one %q", one, two)
+		}
+
+		again := m.start()
+		if j := m.get(again); !slices.Contains(j.Tapes, "T003") || slices.Contains(j.Tapes, "T001") {
+			t.Errorf("the second job has the tapes %v", j.Tapes)
+		}
+		m.done(again)
+		number := m.last(again)
+		m.wantMoved("T004", []string{"T001", "T002"})
+		m.wantMoved(number, []string{"T003"})
+		if tp := m.tapeOf(number); tp.Name != "Games Vol. 3" || tp.Full {
+			t.Errorf("the second new tape is %+v", tp)
+		}
+		m.wantOld()
+		m.wantEmpty()
+		m.refused(fault.Conflict, "Everything on the old tapes of Games was moved already.")
+
+		// The place of the old ones, as the button of the page Verify and replace is going to do it.
+		m.must(m.library.Change(t.Context(), func(tx *library.Tx) error { return errors.Join(tx.TakePlace("T004"), tx.TakePlace(number)) }))
+		for name, on := range m.counted() {
+			for row := range on {
+				if row <= 3 {
+					t.Errorf("%s still counts on %v", name, on)
+				}
+			}
+			if len(on) == 0 {
+				t.Errorf("%s is nowhere", name)
+			}
+		}
+		for old, by := range map[string]string{"T001": "T004", "T002": "T004", "T003": number} {
+			if tp := m.tapeOf(old); tp.Condition != library.Replaced || tp.ReplacedBy != by {
+				t.Errorf("%s is %+v", old, tp)
+			}
+		}
+		m.refused(fault.Conflict, "nothing on tapes that are older than LTO-7")
+	})
+}
+
+func TestMoveIsRefused(t *testing.T) {
+	withMoves(t, false, func(t *testing.T, m *moving) {
+		m.refused(fault.Conflict, "Games has nothing on tapes that are older than LTO-7")
+		_, err := m.catalog.AddCollection(t.Context(), catalog.Collection{Slug: "docs", Name: "Docs", Kind: "snapshot", LabelName: "Docs", Copies: 1, CreatedAt: time.Now()})
+		m.must(err)
+		m.three()
+		for slug, code := range map[string]fault.Code{"docs": fault.Conflict, "nothing": fault.NotFound, "": fault.BadRequest} {
+			_, err := m.engine.Queue(t.Context(), MoveRequest{Collection: slug}.Spec())
+			if f, ok := errors.AsType[*fault.Error](err); !ok || f.Code != code {
+				t.Errorf("%q gets %v", slug, err)
+			}
+		}
+		m.free.Store(1000)
+		m.refused(fault.Conflict, "With one drive, each old tape goes through the staging folder.")
+		m.free.Store(1e15)
+		m.mover.Capacity = 10_000
+		m.refused(fault.Conflict, "A volume is always on one tape.")
+		m.mover.Capacity = capacity
+		m.mover.c.PreviewsOn = func(_ context.Context, volume string) (all, missing int64, err error) { return 5, 2, nil }
+		m.refused(fault.Conflict, "T001 has 2 previews that tapeshelf does not keep itself")
+		m.mover.c.PreviewsOn = nil
+		m.drives.SetRole("HU1", drives.RoleFinishVolumes)
+		m.refused(fault.Conflict, "No connected drive here begins new volumes")
+		m.drives.SetRole("HU1", drives.RoleReadOnly)
+		m.refused(fault.Conflict, "No connected drive here begins new volumes")
+	})
+}
+
+// A drive of a generation that cannot read the old tapes needs the old drive next to it.
+func TestMoveNeedsTheOldDrive(t *testing.T) {
+	withMovesTo(t, 9, true, func(t *testing.T, m *moving) {
+		m.three()
+		m.drives.Set(m.drive)
+		m.refused(fault.Conflict, "The LTO-9 drive cannot read T001, which is an LTO-5 tape")
+		m.drives.Set(m.drive, m.second)
+		id := m.start()
+		m.done(id)
+		m.wantMoved("T004", threeOld)
+		m.wantOld()
+	})
+}

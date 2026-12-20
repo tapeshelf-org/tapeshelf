@@ -260,14 +260,14 @@ SELECT id, dir_id, waiting_files, waiting_bytes, CAST(name <> '' AS INTEGER) AS 
 FROM items WHERE collection_id = @collection AND state = 0 AND id > @after ORDER BY id LIMIT @count;
 
 -- name: ListTapesOfDirs :many
-SELECT dir_id, tape_id FROM dir_tapes WHERE dir_id IN (sqlc.slice(dirs));
+SELECT dir_id, tape_id FROM dir_tapes WHERE dir_id IN (sqlc.slice(dirs)) AND tape_id NOT IN (SELECT id FROM tapes WHERE moved_by IS NOT NULL);
 
 -- The parts of files that are items by themselves, as the files are now: those that count,
 -- and those that nobody has read back yet.
 -- name: ListPartsOfItems :many
 SELECT i.id, t.tape_id, t.part_offset, t.size, t.readable, t.hash_state
 FROM items i CROSS JOIN files f ON f.dir_id = i.dir_id AND f.name = i.name CROSS JOIN tape_files t ON t.content_id = f.content_id
-WHERE i.id IN (sqlc.slice(ids)) AND (t.readable = 1 OR t.verified_at IS NULL);
+WHERE i.id IN (sqlc.slice(ids)) AND (t.readable = 1 OR t.verified_at IS NULL AND t.tape_id NOT IN (SELECT id FROM tapes WHERE moved_by IS NOT NULL));
 
 -- name: FindContent :one
 SELECT * FROM contents WHERE sha256 = ? AND collection_id = ?;
@@ -405,8 +405,11 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id;
 -- name: GetTapeFile :one
 SELECT * FROM tape_files WHERE id = ?;
 
+-- A tape that has not taken the place of the old ones yet does not count; see tapes.moved_by.
 -- name: SetTapeFileVerified :exec
-UPDATE tape_files SET verified_at = coalesce(verified_at, ?), readable = 1 WHERE id = ?;
+UPDATE tape_files SET verified_at = coalesce(verified_at, @at),
+    readable = CASE WHEN EXISTS (SELECT 1 FROM tapes WHERE tapes.id = tape_files.tape_id AND tapes.moved_by IS NOT NULL) THEN readable ELSE 1 END
+WHERE tape_files.id = @id;
 
 -- name: SetTapeFileReadable :exec
 UPDATE tape_files SET readable = ? WHERE id = ?;
@@ -476,13 +479,16 @@ WHERE t.tape_id = @tape AND (t.partition <> @partition OR t.start_block >= @star
     AND (m.pack_id IS NOT NULL OR t.pack_id IS NULL AND t.id <> @id)
 ORDER BY t.partition, t.start_block, t.id, m.offset LIMIT @count;
 
--- Where contents are on tape: on their own, and in packs.
+-- Where contents are on tape: on their own, and in packs. A tape that has not taken the place of the
+-- old ones yet is not among them, unless somebody asks about exactly that one; see tapes.moved_by.
 -- name: ListDirectLocations :many
-SELECT * FROM tape_files WHERE content_id IN (sqlc.slice(contents));
+SELECT * FROM tape_files WHERE tape_id NOT IN (SELECT x.id FROM tapes x WHERE x.moved_by IS NOT NULL AND x.id <> @tape)
+    AND content_id IN (sqlc.slice(contents));
 
 -- name: ListPackLocations :many
 SELECT sqlc.embed(t), m.offset, m.content_id, m.file_id FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id
-WHERE m.content_id IN (sqlc.slice(contents));
+WHERE t.tape_id NOT IN (SELECT x.id FROM tapes x WHERE x.moved_by IS NOT NULL AND x.id <> @tape)
+    AND m.content_id IN (sqlc.slice(contents));
 
 -- What a scan compares with a folder on the NAS.
 -- name: ListKnownFiles :many

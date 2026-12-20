@@ -484,6 +484,8 @@ func (q tapeQueue) describe(c *TapeChange, j job.Job) {
 		if j.Wait.Tape != "" {
 			numbers = []string{j.Wait.Tape}
 		}
+	} else if j.Kind == collection.MoveJob && j.StartedAt == nil && len(j.Tapes) > 0 {
+		numbers = j.Tapes[:1] // it begins with the first of the old tapes
 	}
 	c.Name = j.Title
 	for _, number := range slices.Backward(numbers) { // a copy has the original first

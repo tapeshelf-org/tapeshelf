@@ -233,7 +233,7 @@ func (w *Work) Finalize(ctx context.Context, is func(library.Tape) string) (job.
 		return job.Outcome{}, err
 	}
 	text := is(made)
-	if made.Condition != library.OK {
+	if !made.InUse() {
 		text = fmt.Sprintf("%s was complete, and somebody has marked it as %s since. So it does not count.", made.ID, made.Condition)
 	}
 	w.Run.Detail(text)
@@ -258,13 +258,16 @@ func (w *Work) describe(ctx context.Context) (out job.Outcome, done bool, err er
 			return out, false, err
 		}
 	}
-	v.Known.Full = true // nothing more is added
-	_, err = w.Writer.Write(ctx, v, *v.Known, c)
+	if v.Known.Full = w.Joins == nil || !w.Joins.Open; w.Joins != nil {
+		_, err = w.Writer.WriteMoved(ctx, v, *v.Known, c, w.Joins.Manifests)
+	} else {
+		_, err = w.Writer.Write(ctx, v, *v.Known, c)
+	}
 	switch {
 	case errors.Is(err, tape.ErrNoSpace):
 		// Everything else is there and was read back, and the catalog knows it.
 		w.State.Undescribed = true
-		if err := w.Tell("%s has no room for its manifest, but it has everything that came from %s.", w.State.Tape, w.From); err != nil {
+		if err := w.Tell("%s has no room for its manifest, but it has everything that came from %s.", w.State.Tape, w.all()); err != nil {
 			return out, false, err
 		}
 	case err != nil:
@@ -277,7 +280,15 @@ func (w *Work) describe(ctx context.Context) (out job.Outcome, done bool, err er
 	w.State.Closed = true
 	err = w.Save(func(ctx context.Context, q *gen.Queries) (func(), error) {
 		return w.In(ctx, q, func(tx *library.Tx) error {
-			return errors.Join(w.changed(tx, usage, nil), tx.Fill(w.State.Tape), w.Complete(ctx, q, tx), tx.Complete(w.State.Tape))
+			if err := w.changed(tx, usage, nil); err != nil {
+				return err
+			}
+			if v.Known.Full {
+				if err := tx.Fill(w.State.Tape); err != nil {
+					return err
+				}
+			}
+			return errors.Join(w.Complete(ctx, q, tx), tx.Complete(w.State.Tape))
 		})
 	})
 	if err != nil {

@@ -228,7 +228,7 @@ func (c *Catalog) Verified(ctx context.Context, ids []int64, at time.Time) error
 func (t Tx) Verified(ids []int64, at time.Time) error {
 	verified := at.Unix()
 	for _, id := range ids {
-		if err := t.q.SetTapeFileVerified(t.ctx, gen.SetTapeFileVerifiedParams{VerifiedAt: &verified, ID: id}); err != nil {
+		if err := t.q.SetTapeFileVerified(t.ctx, gen.SetTapeFileVerifiedParams{At: &verified, ID: id}); err != nil {
 			return err
 		}
 	}

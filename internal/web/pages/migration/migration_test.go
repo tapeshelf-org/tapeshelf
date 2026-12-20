@@ -671,7 +671,13 @@ type applying struct {
 	App
 	asked   app.MigrationRequest
 	version string
+	moves   string // the collection that the last button moves
 	err     error
+}
+
+func (a *applying) MoveCollection(_ context.Context, collection string) (*job.Job, error) {
+	a.moves = collection
+	return nil, a.err
 }
 
 func (a *applying) ApplyMigration(_ context.Context, r app.MigrationRequest, version string) (app.MigrationPlan, error) {
@@ -720,5 +726,21 @@ func TestApply(t *testing.T) {
 	}
 	if do := newDrive(of(t, fixture.Migration, ""), golden.Now).Footer.Do; do.Name != "version" || do.Value != "demo" {
 		t.Errorf("the button sends %s=%s", do.Name, do.Value)
+	}
+}
+
+func TestStart(t *testing.T) {
+	h := handler(fixture.Migration)
+	a := &applying{App: h.app}
+	h.app = a
+	for _, err := range []error{nil, fault.New(fault.Conflict, "Job 57 moves a collection already.")} {
+		a.err = err
+		r := httptest.NewRequest("POST", routes.MigrationStart("ps5"), nil)
+		r.SetPathValue("id", "ps5")
+		rec := httptest.NewRecorder()
+		accesstest.As(accesstest.Owner, http.HandlerFunc(h.Start)).ServeHTTP(rec, r)
+		if (rec.Code == http.StatusOK) != (err == nil) || a.moves != "ps5" || err != nil && !strings.Contains(rec.Body.String(), err.Error()) {
+			t.Errorf("%v: %d %s", err, rec.Code, rec.Body)
+		}
 	}
 }

@@ -2,10 +2,13 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
@@ -95,5 +98,47 @@ func TestNothingNewer(t *testing.T) {
 			t.Errorf("the plan is %+v", p)
 		}
 		w.wantError(409, "conflict", "POST", "/api/v1/migration/apply", `{"version":"`+p.Version+`"}`)
+	})
+}
+
+// A drive of a newer generation is here, and an old tape has a whole volume.
+func TestMoveACollection(t *testing.T) {
+	t.Parallel()
+	withDrive(t, 7, func(t *testing.T, w *workshop) {
+		const url = "/api/v1/migration/collections/ps5/start"
+		s := &seed{workshop: w, catalog: catalog.New(w.store), files: map[string]int64{}}
+		w.call("POST", "/api/v1/collections", fmt.Sprintf(`{"name":"PS5","kind":"archive","folders":[{"path":%q}]}`, w.storage+"/games"))
+		w.staging = 1e15
+		if rec := w.call("POST", url, ""); rec.Code != 409 || !strings.Contains(rec.Body.String(), "nothing on tapes that are older than LTO-7") {
+			t.Errorf("without a tape: %d %s", rec.Code, rec.Body)
+		}
+		s.scan(map[int64][]string{1: {"games/a=a", "games/b=bb"}}, nil)
+		s.write(w.addTape(1, library.Target{Collection: "ps5", Copy: 1}, tape.VolumeInfo{UUID: "u1"}), true, "games/a=a")
+
+		w.wantError(404, "not_found", "POST", "/api/v1/migration/collections/ps9/start", "")
+		w.staging = 0
+		if details := w.wantError(409, "conflict", "POST", url, ""); details["free_bytes"] != float64(0) || details["needed_bytes"] == nil {
+			t.Errorf("without room: %v", details)
+		}
+		w.staging = 1e15
+		w.caller = withScope(access.Read)
+		w.wantError(403, "forbidden_scope", "POST", url, "")
+		w.caller = withScope(access.Queue)
+		j := w.job("POST", url, "")
+		if j.Kind != "migrate" || j.Title != "Move PS5 to LTO-7" || j.Collection != "ps5" || fmt.Sprint(j.Tapes) != "[T001 T002]" {
+			t.Errorf("the job is %+v", j)
+		}
+		if details := w.wantError(409, "conflict", "POST", jobsURL, `{"kind":"migrate","collection":"ps5"}`); details["job"] != float64(j.ID) {
+			t.Errorf("a second one: %v", details)
+		}
+		// Nothing is added to the old tapes meanwhile.
+		if rec := w.call("POST", "/api/v1/collections/ps5/archive", `{"force":true}`); rec.Code != 409 || !strings.Contains(rec.Body.String(), "moves PS5 to new tapes") {
+			t.Errorf("a job that writes: %d %s", rec.Code, rec.Body)
+		}
+		if got := w.call("GET", "/api/v1/jobs/not-queued", "").Body.String(); !strings.Contains(got, `"reason":"moving"`) {
+			t.Errorf("what waits: %s", got)
+		}
+		w.job("POST", jobURL(j.ID, "/cancel"), "")
+		w.job("POST", "/api/v1/collections/ps5/archive", `{"force":true}`)
 	})
 }

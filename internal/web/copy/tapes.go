@@ -123,6 +123,7 @@ const (
 	TapesDestroyed = "Destroyed"
 	TapesReplaced  = "Replaced"
 	TapesRetired   = "Retired"
+	TapesStandby   = "Not in use yet"
 	TapesSuspect   = "Suspect"
 	TapesLacks     = "Lacks files"
 )
@@ -452,6 +453,7 @@ const (
 	CaseDestroyed = "This tape is marked as destroyed or erased. Nothing on it counts any more, and a label with this number can go."
 	CaseDamaged   = "This tape is marked as damaged, so its files do not count as archived."
 	CaseRetired   = "Nobody needs this tape any more. Its cartridge can be used again."
+	CaseStandby   = "The collection moves to this tape, and it has not taken the place of the old ones yet. Until then, only the old tapes count."
 )
 
 func CaseReplaced(by string) string {
@@ -575,6 +577,8 @@ const CopySuspectNote = "Something on this tape could not be written or read. A 
 func CopyGoneTitle(tape string) string { return tape + " does not count any more" }
 
 const CopyGoneNote = "It is lost, damaged, destroyed, replaced or retired, so nothing is copied from it. Copy another tape with the same volume, or rebuild this one."
+
+func CopyStandbyTitle(tape string) string { return tape + " does not count yet" }
 
 func CopyEnoughTitle(volume, copies string) string { return volume + " has " + copies }
 

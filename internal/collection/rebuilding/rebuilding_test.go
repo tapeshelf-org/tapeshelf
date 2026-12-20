@@ -569,9 +569,9 @@ func TestRefused(t *testing.T) {
 		r.must(r.library.Change(t.Context(), func(tx *library.Tx) error { return tx.Retire("T101") }))
 		r.wantRefused(Request{Tape: "T101"}, fault.Conflict, "T101 is retired")
 		r.mark("T001", library.Lost)
-		r.free = 1000
+		r.free.Store(1000)
 		r.wantRefused(Request{Tape: "T001"}, fault.Conflict, "All files go through the staging folder.")
-		r.free = 1e15
+		r.free.Store(1e15)
 		r.kind.Capacity = 10_000
 		r.wantRefused(Request{Tape: "T001"}, fault.Conflict, "a tape that this drive writes has room for 10 kB.")
 		r.kind.Capacity = capacity
@@ -588,11 +588,11 @@ func TestNoRoom(t *testing.T) {
 		id, err := r.queue(Request{Tape: "T001"})
 		r.must(err)
 		r.waitsFor(id, "T001")
-		r.free = 1000
+		r.free.Store(1000)
 		r.insert(r.tape("T001"))
 		r.until(id, func(j *job.Job) bool { return j.State == job.Stopped })
 		r.wantSays(id, "to take what belongs on T001, and it has 1 kB. Make room there.")
-		r.free = 1e15
+		r.free.Store(1e15)
 		_, err = r.engine.Resume(t.Context(), id)
 		r.must(err)
 		r.done(id)

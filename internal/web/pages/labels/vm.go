@@ -203,7 +203,7 @@ func countTapes(n int) string { return format.CountOf(n, "tape", "tapes") }
 func newChoiceForm(c choice, tapes []library.Tape, prints []sheets, unprinted int, next string) ChoiceVM {
 	count := 0
 	for _, t := range tapes {
-		if t.Condition == library.OK {
+		if t.InUse() {
 			count++
 		}
 	}

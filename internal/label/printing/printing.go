@@ -417,7 +417,7 @@ func choose(ctx context.Context, q *gen.Queries, tapes *library.Tx, r Request) (
 		}
 	} else {
 		for _, t := range tapes.Tapes() {
-			if t.Condition == library.OK {
+			if t.InUse() {
 				some = append(some, t)
 			}
 		}

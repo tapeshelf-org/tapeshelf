@@ -30,6 +30,9 @@ const (
 // content, and the hash says whether it is still that.
 func (w *work) nas(ctx context.Context, old library.Tape) (out job.Outcome, done bool, err error) {
 	n := &nasReader{collector: collector{work: w, old: old}}
+	if w.c.Move != nil {
+		n.from = &w.c.Move.now().from().FromNAS
+	}
 	sum, err := w.Catalog.SumMissing(ctx, old.Row, catalog.MissingWanted)
 	if err != nil {
 		return out, false, relay.OfStore(err)
@@ -103,6 +106,9 @@ func (n *nasReader) came(ctx context.Context, file string, err error) (gone, err
 	}
 	if errors.Is(err, pipeline.ErrMismatch) || errors.Is(err, pipeline.ErrChanged) {
 		n.inRow = 0
+		if n.c.Move != nil {
+			n.c.Move.now().from().Changed++
+		}
 		if n.told++; n.told > maxTold {
 			return gone{}, nil
 		}

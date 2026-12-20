@@ -55,6 +55,10 @@ type Writer struct {
 // after a power cut, the old one or the new one is there, and whole. Whatever the result
 // is, it never touches a file outside its folder.
 func (w *Writer) Write(ctx context.Context, v tape.Volume, t library.Tape, c Collection) (Info, error) {
+	return w.writeAll(ctx, v, t, c, t.Condition == library.Standby, nil)
+}
+
+func (w *Writer) writeAll(ctx context.Context, v tape.Volume, t library.Tape, c Collection, incomplete bool, old Manifests) (Info, error) {
 	if uuid := v.Info().UUID; uuid != t.UUID || uuid == "" {
 		return Info{}, fmt.Errorf("%w: the volume %s is not that of %s", tape.ErrWrongTape, uuid, t.ID)
 	}
@@ -68,14 +72,14 @@ func (w *Writer) Write(ctx context.Context, v tape.Volume, t library.Tape, c Col
 	info := Info{
 		Format: format, FormatVersion: FormatVersion, WrittenBy: w.Program, WrittenAt: time.Now().UTC().Truncate(time.Second),
 		Tape: t.ID, Barcode: t.Barcode, Generation: t.Generation, VolumeUUID: t.UUID, VolumeName: t.Name,
-		FormattedAt: t.FormattedAt.UTC(), Collection: c, Volume: t.Volume, Copy: t.Copy, Full: t.Full,
+		FormattedAt: t.FormattedAt.UTC(), Collection: c, Volume: t.Volume, FirstVolume: t.FirstVolume, Copy: t.Copy, Full: t.Full, Incomplete: incomplete,
 	}
 	photos, err := w.newPhotos(v, c, before)
 	if err != nil {
 		return Info{}, err
 	}
 	defer photos.close()
-	facts, err := w.write(ctx, v, t.Row, &info, before, photos)
+	facts, err := w.write(ctx, v, t.Row, &info, before, photos, old)
 	if err != nil {
 		// The space is lost, but the names would be in the way of nobody else either.
 		return Info{}, errors.Join(err, removeUnfinished(ctx, v))
@@ -110,9 +114,9 @@ func (w *Writer) Write(ctx context.Context, v tape.Volume, t library.Tape, c Col
 	return info, w.Catalog.SetTapeSummary(ctx, t.Row, has)
 }
 
-// write writes everything that every tape has, and lists the files with photos and those of the
-// summary that are there already.
-func (w *Writer) write(ctx context.Context, v tape.Volume, row int64, info *Info, before *Folder, photos *photoWork) (*facts, error) {
+// write writes everything that every tape has and the manifests of old tapes, and lists the files with
+// photos and those of the summary and of other old tapes that are there already.
+func (w *Writer) write(ctx context.Context, v tape.Volume, row int64, info *Info, before *Folder, photos *photoWork, old Manifests) (*facts, error) {
 	add := func(name string, write func(io.Writer) error) error {
 		f, err := create(ctx, v, name, info.WrittenAt, write)
 		info.Files = append(info.Files, f)
@@ -168,9 +172,17 @@ func (w *Writer) write(ctx context.Context, v tape.Volume, row int64, info *Info
 	if photos != nil {
 		info.Files = append(info.Files, photos.carry...)
 	}
-	if old := before.carried(ofSummary); len(old) > 0 {
+	if there := before.carried(ofSummary); len(there) > 0 {
 		info.Summary = before.Summary
-		info.Files = append(info.Files, old...)
+		info.Files = append(info.Files, there...)
+	}
+	if err := addHistory(ctx, v, info, old); err != nil {
+		return nil, err
+	}
+	for _, f := range before.carried(ofHistory) {
+		if !slices.Contains(namesOf(info.Files), f.Name) {
+			info.Files = append(info.Files, f)
+		}
 	}
 	return facts, w.describe(ctx, v, info, facts)
 }
@@ -312,6 +324,8 @@ func tidy(ctx context.Context, v tape.Volume) (*Folder, error) {
 
 func removeUnfinished(ctx context.Context, v tape.Volume) error {
 	names, all := inFolder(context.WithoutCancel(ctx), v, firstSummaryFolder)
+	manifests, err := unfinishedHistory(context.WithoutCancel(ctx), v)
+	names, all = append(names, manifests...), errors.Join(all, err)
 	for _, name := range []string{infoFile, readmeFile, pageFile, previewsFile, entriesFile, manifestFile, catalogFile} {
 		names = append(names, first(name))
 	}

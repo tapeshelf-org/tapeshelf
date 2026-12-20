@@ -20,6 +20,8 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/archiving"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/rebuilding"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/relay"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
@@ -27,6 +29,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/checking"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/schedule"
@@ -68,6 +71,7 @@ type instance struct {
 	scanner     *scan.Scanner
 	setup       *setup.Setup
 	recovery    *Recovery
+	mover       *rebuilding.Mover
 	again       chan struct{}
 	rounds      int // how often it was started again by itself
 	stop        func()
@@ -195,7 +199,7 @@ func (r *rig) start() {
 	list := &jobtest.Drives{}
 	list.Set(r.drive)
 	c.Drives = func() []drives.Drive {
-		d, err := list.Get("HU1")
+		d, err := list.Get(r.drive.Info().Serial)
 		if err != nil {
 			return nil
 		}
@@ -214,11 +218,18 @@ func (r *rig) start() {
 		}
 		return &fault.Error{Code: fault.Internal, Message: "internal: " + err.Error(), Cause: err}
 	}})
+	blank, staging := blanktape.New(st, s.library, list), filepath.Join(r.data, "staging")
+	writer := &ontape.Writer{Catalog: files, Backups: backups, TempDir: r.data, Program: "tapeshelf test", Keep: keep}
 	s.engine.Register(archiving.Name, archiving.New(archiving.Config{
-		Log: log, Collections: s.collections, Catalog: files, Library: s.library, Drives: list, Folders: folders, Blank: blanktape.New(st, s.library, list),
-		Writer:   &ontape.Writer{Catalog: files, Backups: backups, TempDir: r.data, Program: "tapeshelf test", Keep: keep},
-		Settings: current.Get, StorageDir: r.nas, StagingDir: filepath.Join(r.data, "staging"),
+		Log: log, Collections: s.collections, Catalog: files, Library: s.library, Drives: list, Folders: folders, Blank: blank,
+		Writer: writer, Settings: current.Get, StorageDir: r.nas, StagingDir: staging,
 	}))
+	s.mover = rebuilding.NewMover(rebuilding.Config{StorageDir: r.nas, Folders: folders, Config: relay.Config{
+		Log: log, Store: st, Catalog: files, Library: s.library, Drives: list, Blank: blank, Writer: writer, Settings: current.Get, StagingDir: staging,
+		Checking: checking.New(checking.Config{Log: log, Store: st, Bus: bus, Catalog: files, Library: s.library, Drives: list, Settings: current.Get}),
+		Free:     func(string) (int64, error) { return 1e12, nil },
+	}})
+	s.engine.Register(rebuilding.MoveName, s.mover)
 	s.engine.Register(Name, &Kind{s.recovery, s.library})
 	var running sync.WaitGroup
 	running.Go(func() { s.scanner.Run(ctx) })

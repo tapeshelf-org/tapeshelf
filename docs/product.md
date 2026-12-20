@@ -1543,7 +1543,7 @@ The page compares the NAS, as the last scan saw it, with the tapes. It answers t
 - One collection is moved at a time, and nobody has to finish: between two collections everything is in order. The page about a collection shows its state at any time: not started, in the queue, copying, waiting for a tape, checking, checked, replaced, or ended early.
 - Before the check is over and Replace is pressed, the old tapes are the ones that count, and no page says that one of them is not needed. Afterwards, an old tape becomes copy 2 where the collection wants two copies and has one. Any other one is retired, stays as it is, and the user decides whether to reuse it.
 
-Merging and moving whole collections is not built yet, so the real pages offer neither, and only the demo shows them.
+The job that copies a collection to new tapes and reads them back is built, and can be started with the API; see "Moving a collection to new tapes". The step after it is not built yet: nothing can put the new tapes in the place of the old ones. So the real pages do not offer it, and only the demo shows them.
 
 ### The plan and its choices
 
@@ -1572,6 +1572,51 @@ So there is a choice only where the drives leave one. If no drive that stays can
 | Copies, checks and restores | Go on. Copies of old tapes go to the drive that finishes volumes. |
 
 **How tapes are counted.** With the space that files really get, which is less than the number on the box: 5.73 TB on LTO-7. "Buy" has the volumes that begin now, the chains that begin with the next snapshot, and the copies that are written with them, without the blank tapes on the shelf that fit. The old drive needs tapes of its own generation for copies, and the plan counts those separately. Blank tapes that no drive can write any more are named. The number comes from sizes alone, so large items that leave gaps can make it one more.
+
+### Moving a collection to new tapes
+
+One job copies everything that is on the old tapes of one collection to as few tapes of the newer generation as possible, and reads all of these back. The old tapes are only read. Collections of archives and of photos can be moved.
+
+**What goes where.**
+
+- The new generation is that of the newest connected drive that begins new volumes. Old is every tape of an earlier generation. No pair of generations is special: what counts is what the connected drives can read and write.
+- The volumes keep their order, and the files on each tape keep theirs. As many volumes as fit follow each other on one new tape. A volume is never divided, and so neither is an item. One that is larger than a new tape is refused.
+- A new tape with several volumes has a name that says which: "PS5 Vol. 1–3". If a volume in the middle is lost, the name ends before it, and the next volume begins another tape. The lost volume stays as it is.
+- Each volume comes from its first copy, or from another one if the first one is lost, damaged or incomplete.
+- Everything that counts on the old tapes goes along: files that are not on the NAS any more, and older versions of files.
+- The last new tape stays open for more files. The ones before it are full.
+- What waits on the NAS is not added by this job. It waits until the new tapes have taken the place of the old ones, and then a normal job puts it on the last new tape.
+
+**The order of the work.** The old tapes are read one after the other, in the order of the volumes. With two drives that fit together, the files go straight from one tape to the other, as in "A copy with two drives". With one drive, or if the other one has no time or stays away, each old tape goes through `/staging`, and the job asks for the old and the new tape by turns. `/staging` must then have room for the largest old tape, not for all of them. When every old tape is done, the new one is read back as a whole, and only then begins the next new tape.
+
+**A file that the old tape cannot give** is looked for as in "Rebuilding a volume", in this order:
+
+1. The rest of the old tape. A file that cannot be read does not stop the job.
+2. The NAS, but only with the sha256 of the catalog. A file with other content is not used, and the log names it.
+3. The other tapes that have the file, such as the second copy. The job asks for those that are at home. One that is away does not stop it.
+
+The job says for each old tape how many files came from it, from the NAS and from which other tapes, how many on the NAS had other content, and how many are missing. An old tape with a file that cannot be read has to be checked, as after every reading.
+
+**What nobody has is missing on the new tape.** That does not stop the job, because the old tape would not give it later either. The page of the new tape lists the files. The old tapes go on counting, so whoever reads this list can first bring a copy, or decide that the new tape is good enough. If nothing at all could be read, the job fails.
+
+**Until the new tapes take the place of the old ones, they count for nothing.** Their page says "Not in use yet". Restores, checks, second copies, the plan, the sizes on Overview and the page that says what is safe look only at the old tapes. A new tape can be marked as damaged or destroyed, and then it is out for good: no check and no repair makes it count.
+
+- Meanwhile, nothing is written to the collection, because files that are added to an old tape now would not be on the new one. The page Jobs says so next to what waits. Second copies of old tapes are still made.
+- Only one collection moves at a time, and not while a job writes to it or rebuilds one of its tapes.
+
+**If something happens:**
+
+- **A power cut, a pause, or a drive that disappears:** as for a copy. The job goes on where it was. After a power cut it asks first. What is on the new tape and in the catalog is not written again.
+- **The new tape is of no use,** because it is bad or too small, or somebody marked it as damaged: the job asks for another blank tape and reads the old tapes of this one again. New tapes that were complete before stay.
+- **An old tape is marked as lost while the job waits for it:** the job goes on without this tape, with the NAS and the other copies.
+- **Cancel, or a failure:** the new tape that was not complete is retired. Those that were complete wait, and the next move of the collection brings only the rest to more tapes. To begin from the start instead, mark them as destroyed.
+
+**What does not move:**
+
+- **Snapshots.** Each chain begins with a full snapshot on a new tape anyway; that is the choice "New chain" in the plan. The older snapshots stay on the old tapes.
+- **Photos whose previews are only on the old tapes.** The job writes the previews that tapeshelf has. If some are missing here, it is refused, and says from which tape to load them first.
+
+**What a new tape says about itself.** It has a manifest, a copy of the catalog and the manifests of its old tapes; see `history` in `docs/tape-format.md`. If the catalog is lost and comes back from the tapes, a new tape that was complete takes the place of its old ones at once, because it has all that they have, and nobody could press a button of a job that is gone. No file counts twice, in whatever order the tapes are read. A new tape that was not complete never counts in this way.
 
 ## Deliberately not in v1
 

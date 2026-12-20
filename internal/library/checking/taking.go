@@ -64,12 +64,17 @@ func (k *Kind) TakeBeside(ctx context.Context, run *job.Run, drive tape.Drive, n
 	return out, done && err == nil, err
 }
 
-// Use mounts a tape read-only for a job that needs only some of its files, and asks for it if it is
+// Use is UseIn for the drive of the job.
+func (k *Kind) Use(ctx context.Context, run *job.Run, t library.Tape, s *State, save func(also func(context.Context, *gen.Queries) error) error, read func(tape.Volume) (job.Outcome, bool, error)) (out job.Outcome, done bool, err error) {
+	return k.UseIn(ctx, run, run.Drive(), t, s, save, read)
+}
+
+// UseIn mounts a tape read-only for a job that needs only some of its files, and asks for it if it is
 // not in the drive. s is a State for this tape only, which Look needs, and save stores it. read gets
 // the volume, and says whether it is done. done is also true if the tape is the right one, but nothing
 // on it can be read in this drive. Otherwise the job has to do what the outcome says.
-func (k *Kind) Use(ctx context.Context, run *job.Run, t library.Tape, s *State, save func(also func(context.Context, *gen.Queries) error) error, read func(tape.Volume) (job.Outcome, bool, error)) (out job.Outcome, done bool, err error) {
-	w := &work{Kind: k, run: run, drive: run.Drive(), c: s, taker: saver{save: save}}
+func (k *Kind) UseIn(ctx context.Context, run *job.Run, drive tape.Drive, t library.Tape, s *State, save func(also func(context.Context, *gen.Queries) error) error, read func(tape.Volume) (job.Outcome, bool, error)) (out job.Outcome, done bool, err error) {
+	w := &work{Kind: k, run: run, drive: drive, c: s, taker: saver{save: save}}
 	if s.Tape != t.ID {
 		*s = State{Tape: t.ID, Row: t.Row, UUID: t.UUID, Cartridge: t.Cartridge, Collection: t.Collection}
 		err = w.save()

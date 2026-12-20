@@ -52,7 +52,7 @@ import (
 // can ask for both at once.
 func (w *Work) Straight(ctx context.Context, reads tape.Drive, read *checking.State, missing *int) (out job.Outcome, done bool, err error) {
 	s := &straight{
-		writing: &writing{Work: w}, reads: reads, read: *read, safe: read, missing: missing, idle: *missing > 0 || read.Unreadable > 0,
+		writing: &writing{Work: w}, reads: reads, read: *read, safe: read, missing: missing, idle: w.Joins == nil && (*missing > 0 || read.Unreadable > 0),
 		items: make(chan *arrival), opened: make(chan []tape.File, 1), begin: make(chan struct{}), over: make(chan struct{}), ended: make(chan struct{}),
 		passed: map[string]bool{}, device: maphash.String(deviceSeed, reads.Info().Serial) | 1,
 	}
@@ -69,7 +69,7 @@ func (w *Work) Straight(ctx context.Context, reads tape.Drive, read *checking.St
 	}
 	v, out, err := w.mount(ctx, tape.ReadWrite)
 	if v == nil {
-		return w.belongsIn(out, w.Drive), false, err
+		return w.BelongsIn(out, w.Drive), false, err
 	}
 	s.v = v
 
@@ -105,7 +105,7 @@ func (w *Work) Straight(ctx context.Context, reads tape.Drive, read *checking.St
 func (s *straight) result(ctx context.Context) (job.Outcome, bool, error) {
 	switch {
 	case s.err == nil:
-		return s.belongsIn(s.out, s.reads), s.done, nil
+		return s.BelongsIn(s.out, s.reads), s.done, nil
 	case ctx.Err() != nil:
 		return job.Outcome{}, false, ctx.Err()
 	case errors.Is(s.err, tape.ErrDriveGone):
@@ -114,9 +114,9 @@ func (s *straight) result(ctx context.Context) (job.Outcome, bool, error) {
 	return job.Outcome{}, false, oldTapeError{s.err}
 }
 
-// belongsIn says in which of the two drives a tape is missing. The job gives both back meanwhile.
-func (w *Work) belongsIn(out job.Outcome, d tape.Drive) job.Outcome {
-	if !out.WaitsForTape() {
+// BelongsIn says in which of the two drives a tape is missing. The job gives both back meanwhile.
+func (w *Work) BelongsIn(out job.Outcome, d tape.Drive) job.Outcome {
+	if !out.WaitsForTape() || w.Run.Second() == nil {
 		return out
 	}
 	w.Run.Detail(w.Run.Said() + " Use the drive " + NameOf(d) + " for it.")
@@ -259,10 +259,15 @@ func (s *straight) fill(ctx context.Context, cancel func()) error {
 
 // compare finds out what is on the new tape already.
 func (s *straight) compare(ctx context.Context, files []tape.File) (err error) {
+	if s.Joins != nil && !s.State.Named {
+		if err := s.nameAll(ctx, s.v, files); err != nil {
+			return err
+		}
+	}
 	sizes := map[string]int64{}
 	for _, f := range files {
 		if !ontape.Own(f.Path) {
-			sizes[f.Path] = f.Size
+			sizes[s.named(f.Path)] = f.Size
 		}
 	}
 	s.on, s.known, err = s.there(ctx, s.v, func(name string) (int64, bool) {
@@ -283,7 +288,7 @@ func (s *straight) files(yield func(pipeline.File) bool) {
 			if ok {
 				a.waited = time.Since(asked)
 			}
-			if !ok || !yield(pipeline.File{Name: a.Path, Source: a}) {
+			if !ok || !yield(pipeline.File{Name: s.named(a.Path), Source: a}) {
 				return
 			}
 		}
@@ -303,7 +308,7 @@ func (s *straight) written(r pipeline.Result) error {
 	}
 	s.mu.Lock()
 	s.flying = s.flying[1:] // they come in their order
-	s.pending = append(s.pending, &File{IDs: []int64{a.id}, Name: a.Path, Size: a.Size})
+	s.pending = append(s.pending, &File{IDs: []int64{a.id}, Name: s.named(a.Path), Size: a.Size})
 	s.wrote += a.Size
 	s.meter.At(job.Amount{Bytes: a.before.Bytes + a.Size, Files: a.before.Files}, s.wrote)
 	s.mu.Unlock()
@@ -456,7 +461,7 @@ func (s *straight) Save(also func(context.Context, *gen.Queries) error) error {
 // lacking says whether something on the old tape is missing, and lets the writing end then. The
 // caller has mu.
 func (s *straight) lacking() bool {
-	if *s.missing > 0 || s.read.Unreadable > 0 {
+	if s.Joins == nil && (*s.missing > 0 || s.read.Unreadable > 0) {
 		s.idle = true
 		s.close()
 	}
@@ -475,7 +480,7 @@ func (s *straight) To(f tape.File) (io.Writer, error) {
 		return io.Discard, nil
 	}
 	a := newArrival(f, s.device)
-	if _, there := s.on[f.Path]; there || s.passed[f.Path] || f.Size > 0 && f.Path == s.last.Path {
+	if _, there := s.on[s.named(f.Path)]; there || s.passed[f.Path] || f.Size > 0 && f.Path == s.last.Path {
 		a.there = true // or the catalog has the same file a second time
 	}
 	s.now = a
@@ -521,11 +526,11 @@ func (s *straight) Taken(id int64, f tape.File, wrong error) error {
 		a.id, a.before = id, s.read.Done
 		s.flying = append(s.flying, s.taken)
 		a.settle(nil)
-	case s.known[f.Path] > 0:
-		s.known[f.Path]--
+	case s.known[s.named(f.Path)] > 0:
+		s.known[s.named(f.Path)]--
 	default:
-		s.aside = append(s.aside, numbered{s.taken, &File{IDs: []int64{id}, Name: f.Path, Size: f.Size}})
-		if _, there := s.on[f.Path]; there && !s.told {
+		s.aside = append(s.aside, numbered{s.taken, &File{IDs: []int64{id}, Name: s.named(f.Path), Size: f.Size}})
+		if _, there := s.on[s.named(f.Path)]; there && !s.told {
 			s.told = true
 			return s.Tell("%s had reached %s before the interruption without an entry in the catalog. Nothing of that is written again.", "“"+ontape.Original(f.Path)+"”", s.State.Tape)
 		}

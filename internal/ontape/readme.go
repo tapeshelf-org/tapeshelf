@@ -45,6 +45,7 @@ type guide struct {
 	Outdated, Escaped, Unknown, Versions bool
 	Owners, Attributes                   bool
 	Page                                 bool       // the one with the photos
+	History                              bool       // manifests of older tapes
 	Zips, MoreZips                       bool       // with their previews
 	Newest                               []Snapshot // the last ones
 }
@@ -62,6 +63,7 @@ func newGuide(info *Info, f *facts) guide {
 	g.Newest = info.Snapshots[max(0, len(info.Snapshots)-maxSnapshots):]
 	for _, file := range info.Files {
 		g.Page = g.Page || file.Name == pageFile
+		g.History = g.History || ofHistory(file.Name)
 		if zipName.MatchString(file.Name) {
 			g.Zips, g.MoreZips = true, g.Zips
 		}

@@ -180,7 +180,8 @@ SELECT DISTINCT tape_id FROM (
     WHERE t.verified_at IS NOT NULL AND (content.written_as IS NULL OR t.file_id = content.written_as)
     UNION ALL
     SELECT t.tape_id FROM content CROSS JOIN pack_members m ON m.content_id = content.id CROSS JOIN tape_files t ON t.pack_id = m.pack_id
-    WHERE t.verified_at IS NOT NULL AND (content.written_as IS NULL OR m.file_id = content.written_as));
+    WHERE t.verified_at IS NOT NULL AND (content.written_as IS NULL OR m.file_id = content.written_as))
+WHERE tape_id NOT IN (SELECT id FROM tapes WHERE moved_by IS NOT NULL);
 
 -- An entry for one of the first files that were written to a tape, or for a folder above one. It
 -- says where to look first; what a tape has is for summaryontape.go to decide. One file of a pack
@@ -208,7 +209,7 @@ FROM dirs d WHERE d.collection_id = ? AND d.parent_id IS NULL;
 -- name: ListTapeStates :many
 SELECT t.tape_id, t.files, t.bytes,
     (SELECT count(*) FROM (SELECT 1 FROM tape_files u WHERE u.tape_id = t.tape_id AND u.verified_at IS NULL LIMIT @count)) AS unverified
-FROM dir_tapes t WHERE t.dir_id = @dir ORDER BY t.tape_id;
+FROM dir_tapes t WHERE t.dir_id = @dir AND t.tape_id NOT IN (SELECT id FROM tapes WHERE moved_by IS NOT NULL) ORDER BY t.tape_id;
 
 -- What the tapes say about the files on them; see internal/catalog/summaryontape.go.
 

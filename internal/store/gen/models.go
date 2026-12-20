@@ -836,6 +836,8 @@ type Tape struct {
 	SuspectAt     *int64
 	KeptAt        string
 	Leaving       int64
+	MovedBy       *int64
+	FirstVolume   *int64
 }
 
 type TapeFile struct {

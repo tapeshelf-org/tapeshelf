@@ -1,7 +1,6 @@
 package app
 
 import (
-	"fmt"
 	"slices"
 	"time"
 
@@ -228,32 +227,25 @@ func (m *migrator) lookAtTapes() {
 	}
 }
 
-// moves designs the new tapes. A volume is never divided, and what waits comes last.
+// moves designs the new tapes as the job does; see library.Merge. What waits comes last.
 func (m *migrator) moves() (all []Move) {
 	capacity := m.plan.PerTape
 	_, speed := m.to.Native()
 	made := 0
 	for _, c := range m.Collections {
 		move := Move{Collection: c.ID, Gone: c.Statistics.Gone, Usual: c.Kind != collection.Snapshot}
-		for _, t := range m.Tapes {
-			if t.Collection == c.ID && t.Copy == 1 && t.Condition == library.OK && t.Generation < m.to && t.Usage.Used() > 0 {
-				move.Old = append(move.Old, t)
-				move.Copy += takes(t.Usage.Used(), t.Generation)
+		for _, one := range library.Merge(m.Tapes, c.ID, c.LabelName, m.to, m.room) {
+			to := NewTape{Name: one.Name, Capacity: capacity}
+			for _, t := range one.Tapes {
+				move.Old, move.Copy = append(move.Old, t), move.Copy+takes(t.Usage.Used(), t.Generation)
+				to.Parts = append(to.Parts, TapePart{Tape: t.ID, Volume: t.Volume, Bytes: t.Usage.Used()})
 			}
+			move.New = append(move.New, to)
 		}
-		slices.SortFunc(move.Old, func(a, b library.Tape) int { return a.Volume - b.Volume })
 		move.Usual = move.Usual && len(move.Old) > 0
 		move.Chosen = move.Usual
 		if chosen := m.plan.Request.Move; chosen != nil {
 			move.Chosen = len(move.Old) > 0 && slices.Contains(chosen, c.ID)
-		}
-		for _, t := range move.Old {
-			last := len(move.New) - 1
-			if last < 0 || move.New[last].Bytes()+t.Usage.Used() > m.room {
-				move.New = append(move.New, NewTape{Capacity: capacity})
-				last++
-			}
-			move.New[last].Parts = append(move.New[last].Parts, TapePart{Tape: t.ID, Volume: t.Volume, Bytes: t.Usage.Used()})
 		}
 		// The next snapshot begins a chain of its own.
 		waiting := waitingIn(c)
@@ -266,14 +258,6 @@ func (m *migrator) moves() (all []Move) {
 			if move.Chosen && made < len(m.Numbers) {
 				move.New[i].ID, move.New[i].Barcode = m.Numbers[made], library.BarcodeOf(m.Numbers[made], m.to)
 				made++
-			}
-			first, last := move.New[i].Parts[0].Volume, 0
-			for _, part := range move.New[i].Parts {
-				last = max(last, part.Volume)
-			}
-			move.New[i].Name = library.VolumeName(c.LabelName, first)
-			if last > first {
-				move.New[i].Name += fmt.Sprintf("–%d", last)
 			}
 		}
 		rate := speed

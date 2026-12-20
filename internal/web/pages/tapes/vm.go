@@ -414,6 +414,8 @@ func status(t library.Tape) PillVM {
 		return PillVM{copy.TapesReplaced, ui.Muted}
 	case library.State(library.Retired):
 		return PillVM{copy.TapesRetired, ui.Muted}
+	case library.State(library.Standby):
+		return PillVM{copy.TapesStandby, ui.Info}
 	}
 	return PillVM{copy.TapesFull, ui.Muted}
 }
@@ -513,7 +515,7 @@ func filtered(v routes.TapesView) bool { return v != routes.TapesView{Tape: v.Ta
 // states are in the order in which the filter has them.
 var states = []library.State{
 	library.StateOpen, library.StateFull, library.StateCheckDue, library.State(library.Lost), library.State(library.Damaged),
-	library.State(library.Destroyed), library.State(library.Replaced), library.State(library.Retired),
+	library.State(library.Destroyed), library.State(library.Replaced), library.State(library.Retired), library.State(library.Standby),
 }
 
 // newFilter offers only what some tape has, and what is chosen now.
@@ -795,6 +797,8 @@ func newGone(t library.Tape, snapshots bool) NoticeVM {
 			n.Links = []ui.Link{{Label: copy.TapeSeeNew, Href: show(t.ReplacedBy)}}
 		}
 		n.Links = append(n.Links, ui.Link{Label: copy.TapeKeep, Href: routes.TapeLost(t.ID)})
+	case library.Standby:
+		n.Title, n.Text = copy.TapesStandby, copy.CaseStandby
 	default: // library.Retired
 		n.Text = copy.CaseRetired
 	}

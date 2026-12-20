@@ -253,6 +253,8 @@ func WhyNot(n collection.NotQueued) Why {
 		return Why{copy.NotQueuedDrive, copy.NotQueuedDriveNote, ui.Bad}
 	case collection.NotTapeSized:
 		return Why{copy.NotQueuedLarge, copy.NotQueuedLargeNote, ui.Bad}
+	case collection.NotMoved:
+		return Why{copy.NotQueuedMoving, copy.NotQueuedMovingNote, ui.Muted}
 	}
 	return Why{Short: strings.ReplaceAll(string(n.Reason), "_", " "), Tone: ui.Muted}
 }

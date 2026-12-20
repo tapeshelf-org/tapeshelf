@@ -115,7 +115,7 @@ func (j *Job) Inside(ctx context.Context) (*library.Tape, job.Outcome, error) {
 	if err != nil {
 		return nil, job.Outcome{}, err
 	}
-	if known.Condition != library.OK || known.UUID != j.Own.UUID {
+	if !known.InUse() || known.UUID != j.Own.UUID {
 		return nil, job.Outcome{}, failure("%s was marked as %s in the meantime, so the job does not use it any more.", known.ID, known.Condition)
 	}
 	drive := j.Run.Drive()

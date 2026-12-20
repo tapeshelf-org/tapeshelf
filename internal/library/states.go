@@ -23,6 +23,9 @@ const (
 	Destroyed Condition = "destroyed" // it does not exist any more, or was erased
 	Replaced  Condition = "replaced"  // another tape has everything; it can be kept as a copy
 	Retired   Condition = "retired"   // nobody needs it; its cartridge can be used again
+	// Standby is a tape to which a collection moves: it counts only when it takes the place of the
+	// old ones, also after everything on it was read back. See moving.go.
+	Standby Condition = "standby"
 )
 
 // State is what the user sees: the condition, or for a tape that counts, what to
@@ -68,12 +71,12 @@ type action struct {
 var (
 	lose    = action{[]Condition{OK}, Lost, "cannot be marked as lost"}
 	find    = action{[]Condition{Lost}, OK, "cannot be marked as found"}
-	damage  = action{[]Condition{OK, Lost}, Damaged, "cannot be marked as damaged"}
+	damage  = action{[]Condition{OK, Standby, Lost}, Damaged, "cannot be marked as damaged"}
 	repair  = action{[]Condition{Damaged}, OK, "cannot count as readable again"}
-	destroy = action{[]Condition{OK, Lost, Damaged, Replaced, Retired}, Destroyed, "cannot be marked as destroyed"}
+	destroy = action{[]Condition{OK, Standby, Lost, Damaged, Replaced, Retired}, Destroyed, "cannot be marked as destroyed"}
 	replace = action{[]Condition{OK, Lost, Damaged}, Replaced, "cannot be replaced"}
 	keep    = action{[]Condition{Replaced}, OK, "cannot be kept as a copy"}
-	retire  = action{[]Condition{OK, Damaged, Replaced}, Retired, "cannot be retired"}
+	retire  = action{[]Condition{OK, Standby, Damaged, Replaced}, Retired, "cannot be retired"}
 )
 
 // move carries out an action on a tape.
@@ -81,8 +84,11 @@ func (t *Tx) move(a action, row *gen.Tape) error {
 	before := Condition(row.Condition)
 	if !slices.Contains(a.from, before) {
 		is := "is " + string(before)
-		if before == OK {
+		switch before {
+		case OK:
 			is = "still counts"
+		case Standby:
+			is = "has not taken the place of the old tapes yet"
 		}
 		number := id(row.Prefix, row.Number, row.Digits)
 		refused := fault.New(fault.Conflict, "%s %s, so it %s.", number, is, a.refused)
@@ -90,6 +96,9 @@ func (t *Tx) move(a action, row *gen.Tape) error {
 		return refused
 	}
 	if a.to == OK {
+		if row.MovedBy != nil {
+			return fault.New(fault.Conflict, "%s never took the place of the old tapes of its collection, so it %s.", id(row.Prefix, row.Number, row.Digits), a.refused)
+		}
 		if other := t.inPlaceOf(row); other != nil {
 			return fault.New(fault.Conflict, "%s is already copy %d of %s.", id(other.Prefix, other.Number, other.Digits), row.Copy, t.name(t.volume(row.VolumeID)))
 		}
@@ -103,6 +112,13 @@ func (t *Tx) move(a action, row *gen.Tape) error {
 		if err := catalog.In(t.ctx, t.q).ForgetReading(row.ID); err != nil {
 			return err
 		}
+	}
+	if before == Standby {
+		// Nobody completes it any more, so it does not matter what it lacks.
+		if err := catalog.In(t.ctx, t.q).DropMissing(row.ID); err != nil {
+			return err
+		}
+		delete(t.lacks, row.ID)
 	}
 	row.Condition = string(a.to)
 	row.Version++ // who looks at a page from before must not change it again
@@ -190,11 +206,11 @@ func (t *Tx) Replace(id, by string) error {
 }
 
 // Complete says that a tape has everything that it was made for. If it was made in
-// place of another one, it takes that place now. Call it in the transaction that
-// records the last files as read back.
+// place of another one, it takes that place now, except for one on Standby, which waits for
+// TakePlace. Call it in the transaction that records the last files as read back.
 func (t *Tx) Complete(number string) error {
 	row, err := t.tape(number)
-	if err != nil || row.Replaces == nil {
+	if err != nil || row.Replaces == nil || Condition(row.Condition) == Standby {
 		return err
 	}
 	old := t.row(row.Replaces)
@@ -241,10 +257,10 @@ func (t *Tx) inPlaceOf(row *gen.Tape) *gen.Tape {
 	return nil
 }
 
-// counting returns a tape that counts, for a change that a job has made to it.
+// counting returns a tape that counts or is on Standby, for a change that a job has made to it.
 func (t *Tx) counting(id string) (*gen.Tape, error) {
 	row, err := t.tape(id)
-	if err == nil && Condition(row.Condition) != OK {
+	if err == nil && !inUse(row) {
 		return nil, fault.New(fault.Conflict, "%s is %s.", id, row.Condition)
 	}
 	return row, err
@@ -336,13 +352,16 @@ func (t *Tx) Checked(id string) error {
 // problem that an earlier one has found. A tape that was marked as damaged counts again, unless
 // another one has taken its place; then counts is false, and it stays damaged. Copies that could
 // not be made because of the tape are tried again.
+//
+// One to which a collection was moving when it was marked never counts, because it has not taken the
+// place of the old tapes. The collection is moved again.
 func (t *Tx) CheckPassed(id string) (counts bool, err error) {
 	row, err := t.tape(id)
 	if err != nil {
 		return false, err
 	}
 	if Condition(row.Condition) == Damaged {
-		if t.inPlaceOf(row) != nil {
+		if t.inPlaceOf(row) != nil || row.MovedBy != nil {
 			return false, t.endProblem(id)
 		}
 		if err := t.move(repair, row); err != nil {
@@ -394,7 +413,12 @@ func (t *Tx) nextCheck(row *gen.Tape) *time.Time {
 // exists says whether there can still be files on the cartridge that somebody
 // needs.
 func exists(row *gen.Tape) bool {
-	return slices.Contains([]Condition{OK, Lost, Damaged}, Condition(row.Condition))
+	return slices.Contains([]Condition{OK, Standby, Lost, Damaged}, Condition(row.Condition))
+}
+
+// inUse says whether a tape counts, or is on Standby and will.
+func inUse(row *gen.Tape) bool {
+	return Condition(row.Condition) == OK || Condition(row.Condition) == Standby
 }
 
 func isCopy(row *gen.Tape, volume, copy int64) bool {
@@ -414,7 +438,7 @@ func (t *Tx) current(volume, copy int64) *gen.Tape {
 // making returns the tape that is going to be a copy of a volume, or nil.
 func (t *Tx) making(volume, copy int64) *gen.Tape {
 	for _, row := range t.tapes {
-		if isCopy(row, volume, copy) && Condition(row.Condition) == OK && (row.VolumeUuid == nil || row.Replaces != nil) {
+		if isCopy(row, volume, copy) && inUse(row) && (row.VolumeUuid == nil || row.Replaces != nil || Condition(row.Condition) == Standby) {
 			return row
 		}
 	}

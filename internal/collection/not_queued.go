@@ -73,17 +73,20 @@ const (
 	NotBlank     WhyNot = "blank_tape" // there is none that is not promised to another job
 	NotDrivable  WhyNot = "no_drive"   // writes a tape for it
 	NotTapeSized WhyNot = "too_large"  // for a tape
+	// NotMoved means that the collection moves to new tapes, or has, and that these have not taken the
+	// place of the old ones yet. What is added to an old tape meanwhile would not be on the new one.
+	NotMoved WhyNot = "moving"
 )
 
 // WhyNots has all of them.
 var WhyNots = []WhyNot{
-	NotYet, NotStopped, NotLater, NotEnough, NotCancelled, NotFailed, NotWritten, NotReached, NotBegun, NotSettled, NotSeen, NotBlank, NotDrivable, NotTapeSized,
+	NotYet, NotStopped, NotLater, NotEnough, NotCancelled, NotFailed, NotWritten, NotReached, NotBegun, NotSettled, NotSeen, NotBlank, NotDrivable, NotTapeSized, NotMoved,
 }
 
 // CanForce says whether a job can be started by hand all the same.
 func (n NotQueued) CanForce() bool {
 	switch n.Reason {
-	case NotYet, NotStopped, NotDrivable, NotTapeSized:
+	case NotYet, NotStopped, NotDrivable, NotTapeSized, NotMoved:
 		return false
 	}
 	return n.Waiting > 0
@@ -244,6 +247,8 @@ type looking struct {
 	scanning bool
 	tapes    Tapes
 	mayBegin bool // see state.begun
+	// standby are the new tapes of collections that have moved; see NotMoved.
+	standby map[string][]string
 }
 
 func (s *state) looking(tapes Tapes) (*looking, error) {
@@ -262,6 +267,9 @@ func (s *state) looking(tapes Tapes) (*looking, error) {
 		return nil, err
 	}
 	if l.mayBegin, err = s.begun(); err != nil {
+		return nil, err
+	}
+	if l.standby, err = library.OnStandby(s.ctx, s.q); err != nil {
 		return nil, err
 	}
 	blank, err := library.BlankTapes(s.ctx, s.q)
@@ -328,6 +336,8 @@ func (l *looking) why(row catalog.Collection) (*NotQueued, error) {
 		n.Reason = NotStopped
 	case State(row.State) == Later || s.WaitingItems == 0:
 		n.Reason = NotLater
+	case len(l.standby[row.Slug]) > 0 || slices.ContainsFunc(jobs, func(j job.Unfinished) bool { return j.Kind == MoveJob }):
+		n.Reason = NotMoved
 	case s.WaitingBytes < start:
 		n.Reason, n.Missing = NotEnough, start-s.WaitingBytes
 	// What waited then, waits again for somebody. Only as much again as begins a volume is
@@ -497,7 +507,8 @@ func (c *Collections) Started(ctx context.Context, q *gen.Queries, id string) (c
 	return func() { c.publish(id) }, s.tx.Set(row)
 }
 
-// Writable returns an error unless the collection exists and is not stopped.
+// Writable returns an error unless the collection exists, is not stopped and does not move to new
+// tapes.
 func (c *Collections) Writable(ctx context.Context, q *gen.Queries, id string) error {
 	_, _, err := c.writable(ctx, q, id)
 	return err
@@ -510,8 +521,28 @@ func (c *Collections) writable(ctx context.Context, q *gen.Queries, id string) (
 		err = fault.New(fault.Conflict, "The collection %s was deleted in the meantime.", id)
 	case err == nil && State(row.State) == Stopped:
 		err = fault.New(fault.Conflict, "%s is stopped, so nothing more of it is written.", row.Name)
+	case err == nil:
+		err = moving(ctx, q, row)
 	}
 	return s, row, err
+}
+
+// moving refuses to write to a collection that moves to new tapes; see NotMoved.
+func moving(ctx context.Context, q *gen.Queries, row catalog.Collection) error {
+	jobs, err := job.OfCollection(ctx, q, row.Slug)
+	if err != nil {
+		return err
+	}
+	for _, j := range jobs {
+		if j.Kind == MoveJob {
+			return fault.New(fault.Conflict, "Job %d moves %s to new tapes. Until these have taken the place of the old ones, nothing more of it is written.", j.ID, row.Name)
+		}
+	}
+	standby, err := library.OnStandby(ctx, q)
+	if err != nil || len(standby[row.Slug]) == 0 {
+		return err
+	}
+	return fault.New(fault.Conflict, "%s has moved to new tapes, and %s has not taken the place of the old ones yet. Until then, nothing more of it is written.", row.Name, standby[row.Slug][0])
 }
 
 func notFound(err error) bool {

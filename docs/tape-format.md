@@ -80,7 +80,9 @@ The folder `versions` has content, see above. A program that copies a tape copie
 
 While tapeshelf writes a file, its name is `_tapeshelf/unfinished`. It gets its own name when it is complete, so no other file on the tape is a part of one. The file `unfinished` is left only when the writing was interrupted or the tape was full, and means nothing.
 
-These names are reserved for later: `REPLACED.txt` and `history`. A reader ignores every file that it does not know.
+A tape to which the files of older tapes have moved has the folder `history`. `history/T001.csv.zst` is the `manifest.csv.zst` of the tape T001 as it was then, with the places of the files on that tape. It is missing if that tape could not give it. A copy of the new tape does not have this folder. Nothing needs it to read the files.
+
+The name `REPLACED.txt` is reserved for later. A reader ignores every file that it does not know.
 
 ### When it is written
 
@@ -114,8 +116,10 @@ A JSON object. Times are in UTC, as in RFC 3339. A reader looks at `format` and 
 | `collection.name` | Its name, such as `Retro Games` |
 | `collection.kind` | `archive`, `snapshot` or `photos` |
 | `volume` | The number of the volume in the collection |
+| `first_volume` | Only on a tape with the files of several volumes that were on older tapes: the first of them. `volume` is the last one, and all between them are there |
 | `copy` | 1 for the first copy of the volume, 2 for the second one |
 | `full` | `true` if nothing more was going to be added. A volume can also be closed later, when the next one begins. Then its own tape still says `false` |
+| `incomplete` | Only on a tape to which the files of older tapes were still moving: `true`. These tapes are the ones that count, whatever this one has |
 | `content` | What is on the tape |
 | `content.files` | How many files, in packs or not. What the tape has of a file that goes on on other tapes counts as one |
 | `content.bytes` | How many bytes these files have |

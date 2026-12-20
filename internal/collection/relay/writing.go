@@ -34,15 +34,21 @@ func (w *Work) Format(ctx context.Context) (job.Outcome, error) {
 		return w.formatted(ctx)
 	}
 	// The drive can be another one than the job was planned for.
+	if why := w.unfit(w.Drive.Info().Generation, nil); why != "" {
+		return job.Outcome{}, Failure(nil, "%s", why)
+	}
 	if room := w.RoomOn(w.Drive.Info().Generation); w.Used > room {
-		return job.Outcome{}, Failure(nil, "%s has %s on it, and a tape that this drive writes has room for %s. All of it must go on one tape.", w.From, Size(w.Used), Size(room))
+		return job.Outcome{}, Failure(nil, "%s has %s on it, and a tape that this drive writes has room for %s. All of it must go on one tape.", w.all(), Size(w.Used), Size(room))
 	}
 	in, out, err := w.Blank.Find(ctx, w.Run, w.next())
 	if in == nil {
 		return out, err
 	}
+	if why := w.unfit(0, in); why != "" {
+		return w.OnTape().Eject(why, in, w.next())
+	}
 	if room := w.capacityOf(in); w.Used > room {
-		return w.OnTape().Eject(fmt.Sprintf("The tape has room for %s, and %s has %s on it.", Size(room), w.From, Size(w.Used)), in, w.next())
+		return w.OnTape().Eject(fmt.Sprintf("The tape has room for %s, and %s has %s on it.", Size(room), w.all(), Size(w.Used)), in, w.next())
 	}
 	// The number is stored before it is on a tape, so no other tape ever gets it.
 	var begun library.Tape
@@ -153,15 +159,21 @@ func (w *Work) Write(ctx context.Context) (out job.Outcome, err error) {
 		return out, err
 	}
 	defer func() { err = errors.Join(err, v.Unmount()) }()
-	if w.Adds && !w.State.Named {
+	if (w.Adds || w.Joins != nil) && !w.State.Named {
 		names, err := ontape.NamesAfter(ctx, v)
 		if err != nil {
 			return job.Outcome{}, err
 		}
-		if err := w.Files.rename(names); err != nil {
+		rename := func(f *File) string { return nextName(names, f.Name) }
+		if w.Joins != nil {
+			if rename, err = w.joined(ctx, v, names); err != nil {
+				return job.Outcome{}, err
+			}
+		}
+		if err := w.Files.rename(rename); err != nil {
 			return job.Outcome{}, err
 		}
-		w.State.Named = true
+		w.State.Named, w.State.Files = true, min(w.State.Files, len(w.Files.Files))
 		if err := w.Save(nil); err != nil {
 			return job.Outcome{}, err
 		}
@@ -286,6 +298,8 @@ func (w *Work) there(ctx context.Context, v *worktape.Mounted, expected func(nam
 		switch {
 		case recorded[name] > 0, mine && size == f.Size, !mine && w.Adds:
 			continue // a tape that counted before can have files that nobody knows
+		case !mine && w.left(ctx, name):
+			w.Log.WarnContext(ctx, "a file that was written before an interruption is removed, because the catalog does not know it", "job", w.Run.ID, "tape", w.State.Tape)
 		case !mine:
 			return nil, nil, Failure(nil, "%s has files that are not on %s, such as “%s”. Nothing more was written to it. Mark it as lost if it must not become %s; then the next job takes a blank tape.", w.State.Tape, w.From, ontape.Original(name), w.Becomes)
 		}

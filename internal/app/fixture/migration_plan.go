@@ -22,6 +22,9 @@ func (a *App) ApplyMigration(context.Context, app.MigrationRequest, string) (app
 	return app.MigrationPlan{}, Refused()
 }
 
+// MoveCollection is refused too.
+func (a *App) MoveCollection(context.Context, string) (*job.Job, error) { return nil, Refused() }
+
 // migrate collects what the household has, and leaves the rest to app.
 func (h *household) migrate(r app.MigrationRequest) app.MigrationPlan {
 	s := app.MigrationState{

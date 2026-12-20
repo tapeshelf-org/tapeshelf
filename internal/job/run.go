@@ -35,6 +35,16 @@ func recordOf(j *gen.Job) Record {
 	return Record{ID: j.ID, State: State(j.State), Wait: waitOf(j), kind: j.Kind, params: j.Params, checkpoint: j.Checkpoint}
 }
 
+// Record returns what is stored about a job, for whoever knows what its kind keeps there. An unknown
+// job is a fault.NotFound.
+func (e *Engine) Record(ctx context.Context, id int64) (r Record, err error) {
+	j, err := findJob(ctx, e.store.Read(), id)
+	if err != nil {
+		return r, err
+	}
+	return recordOf(j), nil
+}
+
 // Kind is the name of the kind, for one that is registered under several.
 func (r *Record) Kind() string { return r.kind }
 

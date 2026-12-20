@@ -2,6 +2,7 @@ package library
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,6 +26,9 @@ type Described struct {
 	UUID                   string // of the volume that is really on the tape
 	Collection             string // slug
 	Volume, Copy           int
+	FirstVolume            int  // see Tape.FirstVolume
+	Incomplete             bool // files were still moving to it from older tapes
+	Partly                 bool // the description is damaged, so more was on it than it says
 	Full                   bool
 	FormattedAt, WrittenAt time.Time
 	Usage                  tape.Usage // zero if nobody knows
@@ -39,7 +43,7 @@ func (t *Tx) Describe(d Described) (Tape, error) {
 		if id(row.Prefix, row.Number, row.Digits) != d.ID || t.slug(v.CollectionID) != d.Collection || v.Number != int64(d.Volume) {
 			return Tape{}, ErrNotOurs
 		}
-		if row.FullAt != nil && Condition(row.Condition) == OK {
+		if row.FullAt != nil && inUse(row) {
 			row.FullAt = nil
 			if err := t.save(row); err != nil {
 				return Tape{}, err
@@ -70,13 +74,20 @@ func (t *Tx) Describe(d Described) (Tape, error) {
 		old = t.missing(volume.ID, int64(d.Copy))
 	}
 	var replaces *int64
-	if old != nil {
+	var m moved
+	if several := d.FirstVolume > 0 && d.FirstVolume < d.Volume; several || d.Incomplete {
+		// It takes the place of everything between, and not only of one tape. CloseDescribed does it.
+		if m.by = new(int64(noJob)); several {
+			m.first = new(int64(d.FirstVolume))
+		}
+	} else if old != nil {
 		replaces = &old.ID
 	}
-	if t.making(volume.ID, int64(d.Copy)) != nil {
+	// A tape on Standby and the old one that it is going to replace are there together.
+	if other := t.making(volume.ID, int64(d.Copy)); other != nil && (Condition(other.Condition) == Standby) == (m.by != nil) {
 		return Tape{}, ErrNotOurs
 	}
-	if _, err := t.reserve(noJob, l, volume.ID, int64(d.Copy), replaces, ""); err != nil {
+	if _, err := t.reserve(noJob, l, volume.ID, int64(d.Copy), replaces, "", m); err != nil {
 		return Tape{}, err
 	}
 	row := t.ofJob(noJob)
@@ -114,7 +125,7 @@ func (t *Tx) CloseDescribed(d Described) error {
 	if row == nil {
 		return fault.New(fault.NotFound, "There is no tape with the volume %s.", d.UUID)
 	}
-	if Condition(row.Condition) != OK {
+	if !inUse(row) {
 		return nil // it was lost or replaced later
 	}
 	written := d.WrittenAt.Unix()
@@ -128,7 +139,19 @@ func (t *Tx) CloseDescribed(d Described) error {
 	if err := t.save(row); err != nil {
 		return err
 	}
-	return t.Complete(id(row.Prefix, row.Number, row.Digits))
+	number := id(row.Prefix, row.Number, row.Digits)
+	if Condition(row.Condition) == Standby {
+		if d.Incomplete || d.Partly && slices.ContainsFunc(t.covered(row), func(old *gen.Tape) bool { return Condition(old.Condition) == OK }) {
+			return nil // the old tapes are the ones that count
+		}
+		// Everything on it was read back before it has said that it is complete, so nothing is missing
+		// for it to take its place. The job that would have asked is gone with the catalog.
+		return t.TakePlace(number)
+	}
+	if by := t.coveredBy(row); by != nil {
+		return t.Replace(number, id(by.Prefix, by.Number, by.Digits))
+	}
+	return t.Complete(number)
 }
 
 func (t *Tx) byUUID(uuid string) *gen.Tape {
@@ -194,6 +217,9 @@ func OwnVolume(t *tape.Tape) bool {
 	}
 	digits := strings.TrimLeft(code[:characters], "ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 	_, number, found := strings.Cut(t.Volume.Name, " Vol. ")
+	if first, last, several := strings.Cut(number, "–"); several && first != "" && last != "" { // see MergedName
+		number = first + last
+	}
 	return found && number != "" && strings.Trim(number, "0123456789") == "" &&
 		len(digits) >= characters-2 && len(digits) < characters && strings.Trim(digits, "0123456789") == ""
 }

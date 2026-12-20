@@ -98,6 +98,9 @@ type Config struct {
 	Folders    interface {
 		Places(context.Context) ([]storage.Place, error)
 	}
+	// PreviewsOn returns how many previews a tape has, which is known by its volume, and how many of
+	// them are not here. It may be nil.
+	PreviewsOn func(ctx context.Context, volume string) (all, missing int64, err error)
 }
 
 // Kind implements job.Kind and job.Ender.
@@ -323,6 +326,9 @@ type checkpoint struct {
 	// Again is how many times the job had to begin from the start, because the staging folder had
 	// lost something.
 	Again int `json:",omitempty"`
+	// Move is set for a job that moves a collection; see moving.go. The rest is about the old tape of
+	// the present round then.
+	Move *move `json:",omitempty"`
 }
 
 // asks returns the tape that the step read waits for.
@@ -394,6 +400,8 @@ type work struct {
 	r     Request
 	c     checkpoint
 	names *ontape.Names // for the files that do not come from the old tape
+	// collection is set while a move is designed.
+	collection string
 }
 
 func (k *Kind) work(run *job.Run) (*work, error) {
@@ -420,6 +428,9 @@ func (w *work) Checkpoint() any { return &w.c }
 
 // Tapes implements relay.Owner.
 func (w *work) Tapes() []string {
+	if w.c.Move != nil {
+		return w.movedTapes()
+	}
 	if w.r.Adds {
 		return append([]string{w.r.Tape}, w.c.Passed...)
 	}
@@ -427,7 +438,12 @@ func (w *work) Tapes() []string {
 }
 
 // Reserve implements relay.Owner.
-func (w *work) Reserve(tx *library.Tx) (library.Tape, error) { return reserve(tx, w.Run.ID, w.r.Tape) }
+func (w *work) Reserve(tx *library.Tx) (library.Tape, error) {
+	if w.c.Move != nil {
+		return w.reserveMoved(tx)
+	}
+	return reserve(tx, w.Run.ID, w.r.Tape)
+}
 
 func (w *work) format(ctx context.Context) (job.Outcome, error) { return w.Format(ctx) }
 
@@ -436,6 +452,9 @@ const maxAgain = 2
 
 // Again implements relay.Owner.
 func (w *work) Again() (job.Outcome, error) {
+	if w.c.Move != nil {
+		return w.againMoved()
+	}
 	if w.c.Again++; w.c.Again > maxAgain || w.r.Adds && w.c.Named {
 		return job.Outcome{}, relay.Failure(nil, "The staging folder %s does not keep what is written to it, so nothing can be rebuilt through it.", w.StagingDir)
 	}
@@ -478,6 +497,9 @@ func (w *work) fromStart(why string) error {
 // Whole implements relay.Owner. Every file that the volume should have is on the new tape, or on the
 // list of what it lacks.
 func (w *work) Whole(ctx context.Context, q *gen.Queries) error {
+	if w.c.Move != nil {
+		return w.wholeMove(ctx, q)
+	}
 	tx, err := w.Library.In(ctx, q)
 	if err != nil {
 		return err
@@ -518,6 +540,10 @@ func (w *work) Whole(ctx context.Context, q *gen.Queries) error {
 
 // Complete implements relay.Owner.
 func (w *work) Complete(ctx context.Context, q *gen.Queries, tx *library.Tx) error {
+	if w.c.Move != nil {
+		w.c.Move.now().Done = true
+		return nil
+	}
 	old, err := tx.Tape(w.r.Tape)
 	if err != nil {
 		return err

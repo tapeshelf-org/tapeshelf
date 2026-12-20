@@ -385,7 +385,7 @@ func (w *work) format(ctx context.Context) (job.Outcome, error) {
 	}
 	w.Used = from.Usage.Used()
 	if w.c.Both {
-		if out, ok, err := w.bothThere(ctx); !ok || err != nil {
+		if out, ok, err := w.BothThere(ctx, &w.c.Read); !ok || err != nil {
 			return out, err
 		}
 	}

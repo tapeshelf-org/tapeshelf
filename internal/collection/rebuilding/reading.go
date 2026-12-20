@@ -46,10 +46,12 @@ func (t taker) Save(also func(context.Context, *gen.Queries) error) error { retu
 
 // saveRead stores the checkpoint after something was read.
 func (w *work) saveRead(also func(context.Context, *gen.Queries) error) error {
-	if err := w.Files.Flush(); err != nil {
-		return relay.FolderError{Err: err}
+	if w.Files != nil {
+		if err := w.Files.Flush(); err != nil {
+			return relay.FolderError{Err: err}
+		}
+		w.c.Files = len(w.Files.Files)
 	}
-	w.c.Files = len(w.Files.Files)
 	return w.Run.Save(&w.c, also)
 }
 
@@ -84,7 +86,12 @@ func (w *work) read(ctx context.Context) (job.Outcome, error) {
 		if err := w.Files.Clear(); err != nil {
 			return job.Outcome{}, relay.FolderError{Err: err}
 		}
-		if err := w.fromStart("The staging folder does not have everything any more that was read. So all of it is read again."); err != nil {
+		if w.c.Move != nil {
+			err = w.refill()
+		} else {
+			err = w.fromStart("The staging folder does not have everything any more that was read. So all of it is read again.")
+		}
+		if err != nil {
 			return job.Outcome{}, err
 		}
 	}
@@ -133,7 +140,10 @@ func (w *work) read(ctx context.Context) (job.Outcome, error) {
 
 func (w *work) room(ctx context.Context, old library.Tape) (job.Outcome, bool, error) {
 	w.Used = old.Usage.Used()
-	if w.r.Adds {
+	if m := w.c.Move; m != nil && m.Since != nil {
+		w.Used = max(w.Used-m.Since.Done.Bytes, 0) // that much is on the new tape
+	}
+	if w.r.Adds || w.c.Move != nil && w.c.Move.Over {
 		sum, err := w.Catalog.SumMissing(ctx, old.Row, catalog.MissingWanted)
 		if err != nil {
 			return job.Outcome{}, false, relay.OfStore(err)
@@ -148,7 +158,7 @@ func (w *work) old(ctx context.Context, old library.Tape) (job.Outcome, bool, er
 	if w.r.Adds {
 		return job.Outcome{}, true, nil
 	}
-	if w.k.reads(old, w.Drive.Info()) {
+	if w.k.reads(old, w.source().Info()) {
 		out, done, err := w.Checking.Take(ctx, w.Run, old.ID, &w.c.Read, taker{w.Files, w})
 		if !done || err != nil {
 			return out, false, err
@@ -157,12 +167,16 @@ func (w *work) old(ctx context.Context, old library.Tape) (job.Outcome, bool, er
 		if err != nil {
 			return job.Outcome{}, false, err
 		}
-		if now.Condition == library.OK && !now.Suspect {
+		if now.Condition == library.OK && !now.Suspect && w.c.Move == nil {
 			w.c.Fine = true
 			return job.Outcome{}, true, w.Save(nil)
 		}
-	} else if err := w.Tell("%s, so nothing is read from it.", relay.Unreadable(old, w.Drive.Info())); err != nil {
+	} else if err := w.Tell("%s, so nothing is read from it.", relay.Unreadable(old, w.source().Info())); err != nil {
 		return job.Outcome{}, false, err
+	}
+	if w.c.Move != nil {
+		err := w.missed(ctx, old)
+		return job.Outcome{}, err == nil, err
 	}
 	for after := (catalog.Recorded{}); ; {
 		page, err := w.Catalog.ToCheck(ctx, old.Row, after, listAtOnce)
@@ -211,12 +225,17 @@ func (w *work) rest(ctx context.Context, old library.Tape) (job.Outcome, bool, e
 	if err != nil {
 		return job.Outcome{}, false, err
 	}
-	if on[old.Row] > 0 && w.k.reads(old, w.Drive.Info()) {
+	if on[old.Row] > 0 && w.k.reads(old, w.source().Info()) {
 		if out, done, err := w.from(ctx, old, old); !done || err != nil {
 			return out, false, err
 		}
 	}
-	return job.Outcome{}, true, w.Eject(old.UUID)
+	if w.c.Move != nil && w.k.reads(old, w.source().Info()) {
+		if out, done, err := w.history(ctx, old); !done || err != nil {
+			return out, false, err
+		}
+	}
+	return job.Outcome{}, true, w.ejectFrom(w.source(), old.UUID)
 }
 
 func (w *work) missingOn(ctx context.Context, old library.Tape) (map[int64]int64, error) {
@@ -249,7 +268,7 @@ func (w *work) tapes(ctx context.Context, old library.Tape) (job.Outcome, bool, 
 		if err := w.storeRead(nil); err != nil {
 			return job.Outcome{}, false, err
 		}
-		if err := w.Eject(next.UUID); err != nil {
+		if err := w.ejectFrom(w.source(), next.UUID); err != nil {
 			return job.Outcome{}, false, err
 		}
 		if err := w.Run.SetTapes(w.Tapes()...); err != nil {
@@ -273,13 +292,13 @@ func (w *work) another(ctx context.Context, old library.Tape) (*library.Tape, er
 	if err != nil {
 		return nil, relay.OfStore(err)
 	}
-	in, err := tape.Inside(ctx, w.Drive)
+	in, err := tape.Inside(ctx, w.source())
 	if err != nil {
 		return nil, err
 	}
 	here := func(t library.Tape) bool { return in != nil && t.UUID != "" && in.Volume.UUID == t.UUID }
 	all = slices.DeleteFunc(all, func(t library.Tape) bool {
-		return on[t.Row] == 0 || t.Row == old.Row || slices.Contains(w.c.Passed, t.ID) || !w.k.reads(t, w.Drive.Info()) ||
+		return on[t.Row] == 0 || t.Row == old.Row || slices.Contains(w.c.Passed, t.ID) || !w.k.reads(t, w.source().Info()) ||
 			!w.r.WaitForCopy && away(t) && !here(t)
 	})
 	if len(all) == 0 {
@@ -311,7 +330,8 @@ func awayFrom(places []library.Place) func(library.Tape) bool {
 // found is a file that is in the staging folder now, and which the catalog does not know yet.
 type found struct {
 	catalog.Missing
-	whole bool // with its whole pack
+	whole bool  // with its whole pack
+	files int64 // for the numbers of a move
 }
 
 // collector collects missing files from one source.
@@ -322,6 +342,7 @@ type collector struct {
 	packs []int64 // the numbers of packs of which something was got since the last time
 	inRow int     // files in a row that could not be read
 	meter *relay.Meter
+	from  *int64 // what a move counts of this source, or nil
 }
 
 // begin shows how much of the volume the job has already. A source can have less than the rest.
@@ -373,6 +394,11 @@ func (m *metered) Write(p []byte) (int, error) {
 func (c *collector) store(ctx context.Context) error {
 	if len(c.got) == 0 {
 		return c.storeRead(nil)
+	}
+	if c.from != nil {
+		for _, f := range c.got {
+			*c.from += f.files
+		}
 	}
 	err := c.storeRead(func(tx catalog.Tx) error {
 		for _, f := range c.got {
@@ -434,7 +460,11 @@ func (c *collector) keep(m catalog.Missing, read relay.Source) (err error) {
 			return err
 		}
 	}
-	c.got = append(c.got, found{Missing: m})
+	one := found{Missing: m}
+	if m.PartSize > 0 { // an empty one needs no source
+		one.files = 1
+	}
+	c.got = append(c.got, one)
 	c.meter.Add(m.PartSize)
 	return nil
 }
@@ -469,7 +499,7 @@ type onTape struct {
 // wait.
 func (w *work) from(ctx context.Context, t, old library.Tape) (out job.Outcome, done bool, err error) {
 	wrong := 0
-	out, done, err = w.Checking.Use(ctx, w.Run, t, &w.c.Ask, w.saveRead, func(v tape.Volume) (out job.Outcome, done bool, err error) {
+	out, done, err = w.Checking.UseIn(ctx, w.Run, w.source(), t, &w.c.Ask, w.saveRead, func(v tape.Volume) (out job.Outcome, done bool, err error) {
 		at, err := worktape.PlacesOf(ctx, v)
 		if err != nil {
 			if tape.IsFinal(err) || ctx.Err() != nil {
@@ -479,7 +509,7 @@ func (w *work) from(ctx context.Context, t, old library.Tape) (out job.Outcome, 
 			wrong++
 			return out, true, nil
 		}
-		r := &reader{collector: collector{work: w, old: old}, v: v, at: at, t: t, tried: map[int64]bool{}}
+		r := &reader{collector: collector{work: w, old: old, from: w.cameFrom(t, old)}, v: v, at: at, t: t, tried: map[int64]bool{}}
 		out, done, err = r.all(ctx)
 		wrong = r.wrong
 		return out, done, err
@@ -595,7 +625,7 @@ func (r *reader) came(ctx context.Context, err error) error {
 		return err
 	}
 	if errors.Is(err, pipeline.ErrMismatch) {
-		drives.ReadWrong(r.Drive)
+		drives.ReadWrong(r.source())
 	}
 	r.Log.WarnContext(ctx, "a missing file cannot be read from a tape", "job", r.Run.ID, "tape", r.t.ID, "err", err)
 	r.wrong, r.inRow = r.wrong+1, r.inRow+1
@@ -645,7 +675,11 @@ func (s stopping) Read(p []byte) (int, error) {
 // pack takes a pack as it is. right is false if something about it is wrong.
 func (r *reader) pack(ctx context.Context, f onTape) (right bool, err error) {
 	if r.Files.Has(f.Entry) {
-		r.got = append(r.got, found{f.Missing, true})
+		members, _, err := catalog.In(ctx, r.Store.Read()).OfPack(r.old.Row, f.Entry)
+		if err != nil {
+			return false, relay.OfStore(err)
+		}
+		r.got = append(r.got, found{f.Missing, true, members})
 		return true, nil
 	}
 	file, ok := r.find(f)
@@ -696,7 +730,7 @@ func (r *reader) pack(ctx context.Context, f onTape) (right bool, err error) {
 	if err := r.Files.Keep(f.Entry, r.names.Pack(item), nil); err != nil {
 		return false, err
 	}
-	r.got, r.inRow = append(r.got, found{f.Missing, true}), 0
+	r.got, r.inRow = append(r.got, found{f.Missing, true, int64(len(members))}), 0
 	got := job.Amount{Files: int64(len(members))}
 	for _, m := range members {
 		got.Bytes += m.Size
@@ -809,7 +843,7 @@ func (w *work) staged(ctx context.Context, old library.Tape) (job.Outcome, error
 	if err != nil {
 		return job.Outcome{}, err
 	}
-	if len(w.Files.Files) == 0 || w.Files.Bytes == 0 && w.c.Lacks > 0 {
+	if w.c.Move == nil && (len(w.Files.Files) == 0 || w.Files.Bytes == 0 && w.c.Lacks > 0) {
 		w.c.NobodyHere = len(w.c.Passed) == 0
 		if err := w.Save(nil); err != nil {
 			return job.Outcome{}, err
@@ -841,7 +875,7 @@ func (w *work) lacks(ctx context.Context, old library.Tape) (string, error) {
 	}
 	byRow := map[int64]library.Tape{}
 	for _, t := range tapes {
-		if t.Row != old.Row && w.k.reads(t, w.Drive.Info()) && !slices.Contains(w.c.Passed, t.ID) {
+		if t.Row != old.Row && w.k.reads(t, w.source().Info()) && !slices.Contains(w.c.Passed, t.ID) {
 			byRow[t.Row] = t
 		}
 	}

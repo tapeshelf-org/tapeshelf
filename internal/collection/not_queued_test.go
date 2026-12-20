@@ -1,6 +1,7 @@
 package collection_test
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -10,9 +11,12 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	registry "github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
 
 // The package archiving tests the reasons with jobs that write and real scans.
@@ -168,4 +172,43 @@ func TestNotQueuedForLater(t *testing.T) {
 	if got := l.notQueued(lto5); got != "games too_little 10" {
 		t.Error(got)
 	}
+}
+
+// While a collection moves, and until the new tape has taken the place of the old ones, nothing is
+// added to these, because it would not be on the new one.
+func TestNothingIsWrittenDuringAMove(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "games")
+	l.create("Games", collection.Archive, "games")
+	l.sizes("games", 10, 300, 300)
+	l.finishScan()
+	l.addTape("games", 5, 1000)
+	l.write("games", "games/0")
+	want := func(when, reason, refusal string) {
+		t.Helper()
+		if got := l.notQueued(lto5); got != "games "+reason {
+			t.Errorf("%s: %s", when, got)
+		}
+		err := l.store.WriteTx(t.Context(), func(q *gen.Queries) error { return l.Writable(t.Context(), q, "games") })
+		if refusal == "" {
+			l.must(err)
+			return
+		}
+		wantFault(t, err, fault.Conflict, refusal)
+	}
+	want("before", "soon", "")
+	end := l.addJob("games", collection.MoveJob, true)
+	want("during the move", "moving", "Job 1 moves Games to new tapes.")
+	number := ""
+	l.must(l.tapes().Change(t.Context(), func(tx *registry.Tx) error {
+		_, err1 := tx.Reserve(1, registry.Target{Collection: "games", Volume: 1, Copy: 1, Instead: true, Moves: true})
+		begun, err2 := tx.Begin(1, tape.Tape{Cartridge: "C7", Generation: 7})
+		_, err3 := tx.Formatted(1, tape.VolumeInfo{UUID: "u7", Barcode: begun.Barcode}, tape.Usage{Capacity: 6000 * gb, Free: 6000 * gb})
+		number = begun.ID
+		return errors.Join(err1, err2, err3)
+	}))
+	end()
+	want("after the move", "moving", "Games has moved to new tapes, and "+number+" has not taken the place")
+	l.must(l.tapes().Change(t.Context(), func(tx *registry.Tx) error { return tx.TakePlace(number) }))
+	want("after the new tape counts", "soon", "")
 }

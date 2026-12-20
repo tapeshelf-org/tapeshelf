@@ -22,6 +22,9 @@ import (
 // WriteJob is the kind of the jobs that write what waits of a collection.
 const WriteJob = "write"
 
+// MoveJob is the kind of the jobs that bring a collection to tapes of a newer generation.
+const MoveJob = "migrate"
+
 // maxChoices limits the entries of one request. A folder or a whole collection is one entry.
 const maxChoices = 1000
 

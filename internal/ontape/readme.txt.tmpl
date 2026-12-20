@@ -6,10 +6,13 @@ file says how to get the files back with tools that every Linux or Mac has or ca
 install.
 
   Tape          {{.Tape}}, barcode {{.Barcode}}, LTO-{{printf "%d" .Generation}}
-  Collection    {{.Collection.Name}}, volume {{.Volume}}, copy {{.Copy}}
+  Collection    {{.Collection.Name}}, volume{{if .FirstVolume}}s {{.FirstVolume}} to{{end}} {{.Volume}}, copy {{.Copy}}
   Content       {{.Content.Files}} files, {{bytes .Content.Bytes}}
   As of         {{.WrittenAt.Format "2006-01-02 15:04 MST"}}
-{{- if .Full}}
+{{- if .Incomplete}}
+  Complete      no, the files of older tapes were still being copied to this one, and
+                these tapes are the ones that count
+{{- else if .Full}}
   Complete      yes, nothing more was going to be added
 {{- else}}
   Complete      no, there was room for more when this was written
@@ -83,6 +86,10 @@ What you see there then:
 {{- end}}
 {{- end}}
   _tapeshelf/previews.csv.zst   which photo has which preview
+{{- end}}
+{{- if .History}}
+  _tapeshelf/history            the lists of the older tapes from which the files came,
+                                as they were
 {{- end}}
 {{- if .Page}}
 
@@ -310,7 +317,7 @@ All tapes, and where they were kept:
 
     sqlite3 -header ../catalog.db "
       SELECT printf('%s%0' || digits || 'd', prefix, tapes.number) AS tape,
-        label_name || ' Vol. ' || volumes.number AS name, copy, place, condition,
+        label_name || ' Vol. ' || ifnull(first_volume || '-', '') || volumes.number AS name, copy, place, condition,
         date(formatted_at, 'unixepoch') AS since
       FROM tapes JOIN volumes ON volumes.id = volume_id
       JOIN collections ON collections.id = collection_id

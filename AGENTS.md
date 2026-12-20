@@ -222,8 +222,8 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/collection/archiving` | the job kind `write`, which puts what waits on one tape after the other, the kind `snapshot`, which is the same one with another plan (see "Snapshots"), the kind `snapshot_copy`, which writes a snapshot to the chain of copy 2 or 3, and `Automatic`, which adds write jobs. Its package comment has what is true on the tape and in the catalog at every moment |
 | `internal/collection/snapshotting` | keeps the job for the next snapshot of each collection in the queue. `Collections.SnapshotTimes` says when that is. See "Snapshots" |
 | `internal/collection/copying` | the job kind `copy`, which makes another copy of a full tape, through the staging folder or straight from one drive to another, and which copies are missing. Its package comment has the way of the files and what is true after an interruption. See "Copy tapes" |
-| `internal/collection/rebuilding` | the job kind `rebuild`, which makes a new tape for a lost or damaged one out of everything that still has its files, and adds later what was missing then. Its package comment has the order of the sources and what is true after an interruption. See "Rebuild tapes" |
-| `internal/collection/relay` | what `copying` and `rebuilding` share: files go from one tape to another, through the staging folder with one drive, or straight with two (`straight.go`). The folder of a job, writing the new tape and reading it back, and what happens when a tape is of no use |
+| `internal/collection/rebuilding` | the job kind `rebuild`, which makes a new tape for a lost or damaged one out of everything that still has its files, and adds later what was missing then; and the job kind `migrate` (`moving.go`), which brings the tapes of a collection to those of a newer generation, as one rebuild after the other. Its package comment has the order of the sources and what is true after an interruption. See "Rebuild tapes" |
+| `internal/collection/relay` | what `copying` and `rebuilding` share, also for a move to a newer generation: files go from one tape to another, through the staging folder with one drive, or straight with two (`straight.go`). The folder of a job, writing the new tape and reading it back, and what happens when a tape is of no use |
 | `internal/plan` | which items go on which volume, when a volume starts and when it is closed, and how much fits on a tape; pure functions. Its package comment has the rules. See "Planning volumes" |
 | `internal/library/checking` | the job kind `check`, which reads a whole tape and compares it with the catalog. Its package comment has what is compared and what is stored. See "Check tapes" |
 | `internal/library/checking/drivecheck` | the job kind `drive_check`, which reads a few files of the tapes that other drives have written; `Results` has what came of it |
@@ -971,6 +971,16 @@ err = folder.Check(ctx)
 - **What is added later is the same kind of job**, with `missing_only`. `Kind.Add` finds out from the catalog and the drives whether there is something to do, so nothing has to be remembered over a restart. A hold (`library.HoldCopy`) keeps it from coming back after somebody has cancelled it.
 - **The old tape becomes replaced in the transaction that closes the new one**, in `relay.Work.Finalize`. `Kind.Whole` counts the files of both tapes before that.
 - **`TestPowerCutAnywhere` and `TestPowerCutLater`** cut the power after every second operation of the drive, and `make test-scale` after every one. Change their numbers of operations when the job does more.
+
+### Move a collection to new tapes
+
+`internal/collection/rebuilding/moving.go` is the job, and `moving_plan.go` what goes where. `docs/product.md`, "Moving a collection to new tapes", has the rules.
+
+- **It is the rebuild once for each old tape**, and uses its lists, its sources and its steps. `relay.Joining` is what differs when several tapes become one. Do not write a third way to bring files from tape to tape.
+- **A new tape is on `library.Standby`**: its condition is `ok`, and `moved_by` has the number of the job. Every query that counts what is on tape leaves such tapes out. A new query on `tape_files` or `tapes` has to do it too, and asks `Tape.InUse` only where the cartridge matters, as for labels and blank tapes.
+- **Only `library.Tx.TakePlace` ends that state.** `Covered` has the tapes that it replaces. The recovery of the catalog does the same by itself for a tape that was complete.
+- **`collection.Writable` refuses jobs for a collection with such tapes**, and `NotMoved` is the reason that the pages show.
+- **`Mover.Moved` reads from the record of a job** what came from where. Keep old fields of the checkpoint readable, because the pages read those of jobs that are over.
 
 ### The first archive
 

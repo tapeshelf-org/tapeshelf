@@ -172,6 +172,8 @@ func newStop(d data, now time.Time) *NoticeVM {
 			Kind: ui.BoxPanel, Title: copy.RebuildNeverWhole, Text: copy.RecoveryNeverComplete(t.ID, t.Replaces),
 			Links: []ui.Link{{Label: copy.LostRebuild, Href: routes.TapeRebuild(t.Replaces)}, tape},
 		}
+	case t.Condition == library.Standby:
+		return &NoticeVM{Kind: ui.BoxPanel, Title: copy.RebuildNotNeeded, Text: copy.RebuildStandbyNote, Links: []ui.Link{tape}}
 	case t.Condition == library.Replaced || t.Condition == library.Retired:
 		return &NoticeVM{Kind: ui.BoxPanel, Title: copy.RebuildNotNeeded, Text: copy.RebuildNotNeededNote, Links: []ui.Link{tape}}
 	case d.snapshots() && p.Files.Files > 0 && (t.Condition != library.OK || t.Suspect):

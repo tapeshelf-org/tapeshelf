@@ -280,7 +280,7 @@ func whereIs(r app.TapeRequest) (lines []string, links []ui.Link) {
 	away := true
 	place, known := placeName(c.Tape.Place)
 	switch {
-	case c.Tape.Condition != library.OK:
+	case !c.Tape.InUse():
 		lines = []string{copy.InsertGone}
 	case c.Trip != nil:
 		to, _ := placeName(c.Trip.To)

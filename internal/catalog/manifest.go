@@ -54,7 +54,7 @@ func (c *Catalog) TapePaths(ctx context.Context, tape int64, each func(TapePath)
 		for part := range slices.Chunk(paths, manifestPage) {
 			var found []TapePath
 			err := c.store.ReadTx(ctx, func(q *gen.Queries) (err error) {
-				if found, err = tapePaths(ctx, q, entries, part); err != nil {
+				if found, err = tapePaths(ctx, q, tape, entries, part); err != nil {
 					return err
 				}
 				return markSnapshots(ctx, q, snapshots, found)
@@ -123,7 +123,7 @@ func pathsOf(ctx context.Context, q *gen.Queries, entries []TapeEntry, contents 
 }
 
 // tapePaths completes everything in paths but Outdated.
-func tapePaths(ctx context.Context, q *gen.Queries, entries []TapeEntry, paths []pathOf) ([]TapePath, error) {
+func tapePaths(ctx context.Context, q *gen.Queries, tape int64, entries []TapeEntry, paths []pathOf) ([]TapePath, error) {
 	var others []int64
 	for _, p := range paths {
 		if p.other != 0 {
@@ -136,7 +136,7 @@ func tapePaths(ctx context.Context, q *gen.Queries, entries []TapeEntry, paths [
 		if err != nil {
 			return nil, err
 		}
-		files, err := load(ctx, q, toRows(rows, func(r gen.ListFilesByIDRow) row { return row(r) }))
+		files, err := loadFor(ctx, q, toRows(rows, func(r gen.ListFilesByIDRow) row { return row(r) }), tape)
 		if err != nil {
 			return nil, err
 		}

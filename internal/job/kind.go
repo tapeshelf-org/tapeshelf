@@ -215,6 +215,9 @@ func (o Outcome) Aside() Outcome {
 // WaitsForTape reports whether the outcome asks somebody to insert a tape.
 func (o Outcome) WaitsForTape() bool { return o.how == waits && o.wait.Reason.forTape() }
 
+// Ends reports whether the step is over.
+func (o Outcome) Ends() bool { return o.how == ended }
+
 // Pause answers Run.PauseRequested. Use it only after that has returned true.
 func Pause() Outcome { return Outcome{how: paused} }
 

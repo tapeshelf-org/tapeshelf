@@ -178,6 +178,8 @@ func openWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, drive ...tape.Ge
 	}
 	copies, rebuilds := copying.New(relayed), rebuilding.New(rebuilding.Config{Config: relayed, StorageDir: w.storage, Folders: folders})
 	engine.Register(rebuilding.Name, rebuilds)
+	moves := rebuilding.NewMover(rebuilding.Config{Config: relayed, StorageDir: w.storage, Folders: folders})
+	engine.Register(rebuilding.MoveName, moves)
 	if kinds[copying.Name] == nil {
 		engine.Register(copying.Name, copies)
 	}
@@ -211,6 +213,7 @@ func openWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, drive ...tape.Ge
 		Log: log, Store: w.store, Collections: collections, Catalog: catalog.New(w.store), Library: w.library, Drives: w.registry, Folders: folders, Settings: current.Get, StorageDir: w.storage,
 	}))
 	w.app.UseRebuilds(rebuilds)
+	w.app.UseMoves(moves)
 	w.app.UseStorage(folders, current.Get)
 	w.app.UseFlows(w.flows)
 	w.app.UseDriveChecks(driveChecks)

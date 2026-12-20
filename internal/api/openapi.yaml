@@ -2779,6 +2779,44 @@ paths:
               schema: { $ref: "#/components/schemas/MigrationPlan" }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/migration/collections/{id}/start:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string }, example: ps5 }
+    post:
+      operationId: moveCollection
+      security: [{ token: [queue] }]
+      summary: Adds a job that copies a collection to tapes of a newer generation.
+      description: |
+        This is `POST /jobs` with the kind `migrate`. The new generation is that of the newest
+        connected drive which begins new volumes. The job copies everything on the older tapes of the
+        collection, also files that are not on the NAS any more. Several volumes go on one new tape,
+        in their order, and one volume is never divided. Then the job reads the whole new tape back
+        and compares every file with the catalog.
+
+        Nothing else changes: the old tapes are the ones that count until something replaces them. The
+        new ones are `standby`, and no other part of the library uses them. Until then, nothing else
+        of the collection is written.
+
+        A file that an old tape cannot read comes from the NAS if it has the `sha256` of the catalog
+        there, and else from another tape that has it. If nothing has it, the new tape lacks it, and
+        `GET /tapes/{id}/missing` lists it.
+
+        The answer is `conflict` with the reason if no connected drive begins volumes; if nothing of
+        the collection is on an older tape; if it has snapshots, which are not moved; if no drive can
+        read the old tapes, or a volume is too large for a new one; if previews of photos are only on
+        an old tape; if the staging folder has not enough room, then `details` has `needed_bytes` and
+        `free_bytes`; and if another job moves a collection or writes to the tapes of this one, then
+        `details.job` has its number.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "202":
+          description: The new job.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/problems:
     get:
       operationId: listProblems
@@ -4162,7 +4200,7 @@ components:
         copy: { type: [integer, "null"], description: "For the kinds `copy` and `snapshot_copy`, the number of the copy that is missing. Otherwise null." }
         reason:
           type: string
-          enum: [soon, stopped, later, too_little, cancelled, failed, nothing_written, unreachable, first_tape, scan, not_seen, blank_tape, no_drive, too_large, staging, away, check_due, suspect]
+          enum: [soon, stopped, later, too_little, cancelled, failed, nothing_written, unreachable, first_tape, scan, not_seen, blank_tape, no_drive, too_large, moving, staging, away, check_due, suspect]
           description: |
             `soon`: the job is added in a moment. `stopped`: the collection. `later`: the
             collection, or everything in it that waits. `too_little`: less waits than begins a
@@ -4172,7 +4210,8 @@ components:
             `scan`: one runs, or the last one did not come to its end. `not_seen`: the catalog
             came back from the tapes, and no scan has found the files of a folder since.
             `blank_tape`: there is none that is not promised to another job. `no_drive`: none can write it. `too_large`:
-            no tape has room for it. `staging`: the staging folder has no room for a copy.
+            no tape has room for it. `moving`: the collection moves to new tapes, and these have
+            not taken the place of the old ones yet. `staging`: the staging folder has no room for a copy.
             `away`: the tape that gets the snapshot is at another place, or on a trip. For a
             check, `check_due`: the last one, or the writing, is too long ago, see the settings.
             `suspect`: something on the tape could not be written or read. A copy of it waits for
@@ -5215,8 +5254,8 @@ components:
               copy_number: { type: integer, minimum: 1, maximum: 3 }
               condition:
                 type: string
-                enum: [ok, lost, damaged, destroyed, replaced, retired]
-                description: Of the tape. Only `ok` counts.
+                enum: [ok, lost, damaged, destroyed, replaced, retired, standby]
+                description: "Of the tape. Only `ok` counts. `standby` is a new one to which a collection moves, before it takes the place of the old ones."
               written_at: { type: string, format: date-time }
               verified: { type: boolean, description: Whether it was read back. }
 
@@ -5397,8 +5436,8 @@ components:
         verified_at: { type: [string, "null"], format: date-time, description: When it was read back first. }
     TapeCondition:
       type: string
-      enum: [ok, lost, damaged, destroyed, replaced, retired]
-      description: Of the tape. Only `ok` counts.
+      enum: [ok, lost, damaged, destroyed, replaced, retired, standby]
+      description: "Of the tape. Only `ok` counts. `standby` is a new one to which a collection moves, before it takes the place of the old ones."
     FolderStatus:
       type: string
       enum: [waiting, queued, later, on_tape, gone]
@@ -5848,8 +5887,8 @@ components:
         copy_number: { type: integer, minimum: 1, maximum: 3 }
         state:
           type: string
-          enum: [open, full, check_due, lost, damaged, destroyed, replaced, retired]
-          description: "`check_due` comes before `open` and `full`, so such a tape can still get files."
+          enum: [open, full, check_due, lost, damaged, destroyed, replaced, retired, standby]
+          description: "`check_due` comes before `open` and `full`, so such a tape can still get files. `standby` is a new tape to which a collection moves, before it takes the place of the old ones."
         suspect: { type: boolean, description: "The drive had an error on it, or it did not have what was written to it. It has to be checked before restores rely on it, so its check is due at once. A check of the whole tape that finds nothing wrong ends that." }
         version: { type: integer, format: int64, description: Send it back with a PATCH. Only the place and the note change it. }
         place: { type: string, description: "The id of the place where the tape was seen the last time. Empty only for a destroyed tape whose place was deleted." }

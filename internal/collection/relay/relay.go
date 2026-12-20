@@ -1,7 +1,8 @@
 // Package relay is what the jobs share that bring files from some tapes to a new one: the copy of a
-// tape (package copying) and the rebuild of a volume (package rebuilding). With one drive, such a
-// job first collects everything in a Folder in the staging folder, and needs the new tape only then.
-// With two, the files can go straight from one to the other; see straight.go.
+// tape (package copying), the rebuild of a volume, and the move of a collection to tapes of a newer
+// generation (both package rebuilding). With one drive, such a job first collects everything in a
+// Folder in the staging folder, and needs the new tape only then. With two, the files can go straight
+// from one to the other; see straight.go. A move does that once for each old tape; see Joining.
 //
 //	format    a blank tape becomes one of the library
 //	write     staging folder → new tape   every file is compared with what came into the folder
@@ -138,6 +139,9 @@ type State struct {
 	// they get on a tape which was not empty; see Work.Adds.
 	Files int
 	Named bool `json:",omitempty"`
+	// Names are the names on the new tape for the files of the old one that have another one there;
+	// see Joining.
+	Names map[string]string `json:",omitempty"`
 	// Session is the last mount of the tape for writing, or nil.
 	Session *worktape.Session
 	// DescribedFrom is when the job began to write the description of the tape.
@@ -185,6 +189,8 @@ type Work struct {
 	Used int64
 	// Adds means that the tape is not new: it is full, and gets what it still lacks.
 	Adds bool
+	// Joins is set if the tape gets the files of several old ones, one after the other.
+	Joins *Joining
 }
 
 // OnTape looks at the new tape.
@@ -298,7 +304,7 @@ func (w *Work) Explain(ctx context.Context, out job.Outcome, err error) (job.Out
 	case errors.Is(err, errWrong):
 		return w.giveUp(ctx, problem.VerifyFailed, (*library.Tx).Damage, number+" does not have what was written to it.", err)
 	case errors.Is(err, tape.ErrNoSpace):
-		return w.giveUp(ctx, problem.WriteError, (*library.Tx).Retire, number+" has no room for everything that is on "+w.From+".", err)
+		return w.giveUp(ctx, problem.WriteError, (*library.Tx).Retire, number+" has no room for everything that is on "+w.all()+".", err)
 	case errors.Is(err, tape.ErrMedia):
 		return w.giveUp(ctx, problem.WriteError, (*library.Tx).Damage, "The drive reported an error on "+number+".", err)
 	}
@@ -322,7 +328,9 @@ func (w *Work) giveUp(ctx context.Context, kind problem.Kind, mark func(*library
 	}
 	bad, cartridge := w.State.Tape, w.State.Cartridge
 	rest := w.Fine + " still in the staging folder. They go on the next blank tape."
-	if w.State.Direct || w.Run.Pair() != nil {
+	if w.Joins != nil {
+		rest = w.Joins.Rest
+	} else if w.State.Direct || w.Run.Pair() != nil {
 		rest = w.From + " is fine. The job reads it again, and writes everything on the next blank tape."
 	}
 	facts := problem.WrittenFacts{}
@@ -385,6 +393,7 @@ func (w *Work) suspect() error {
 func (w *Work) another(tx *library.Tx) error {
 	next, err := w.Reserve(tx)
 	w.State.Own, w.State.Session, w.State.DescribedFrom, w.State.Direct = worktape.Own{Tape: next.ID}, nil, time.Time{}, false
+	w.State.Named, w.State.Names = w.State.Named && w.Joins == nil, nil
 	return err
 }
 
@@ -409,7 +418,7 @@ func (w *Work) Leave(why string) error {
 			if err != nil {
 				return err
 			}
-			if known.Condition == library.OK {
+			if known.InUse() {
 				if err := tx.Retire(left); err != nil {
 					return err
 				}
@@ -435,7 +444,7 @@ func (b *Base) Unusable(ctx context.Context, s *State, drive tape.DriveInfo) (st
 	if err != nil {
 		return "", err
 	}
-	if !s.Closed && known.Condition == library.OK && !drive.Generation.Writes(known.Generation) {
+	if !s.Closed && known.InUse() && !drive.Generation.Writes(known.Generation) {
 		return notBy(known, drive, "write"), nil
 	}
 	return Unreadable(known, drive), nil
@@ -444,7 +453,7 @@ func (b *Base) Unusable(ctx context.Context, s *State, drive tape.DriveInfo) (st
 // Unreadable says why a drive cannot read a tape, or is "".
 func Unreadable(t library.Tape, drive tape.DriveInfo) string {
 	switch {
-	case t.Condition != library.OK:
+	case !t.InUse():
 		return fmt.Sprintf("%s is marked as %s", t.ID, t.Condition)
 	case !drive.Generation.Reads(t.Generation):
 		return notBy(t, drive, "read")
@@ -638,12 +647,15 @@ func (w *Work) Close(ctx context.Context, out job.Outcome, err error) (job.Outco
 
 // Eject ejects the tape with a UUID if it is in the drive, so that nobody has to ask which tape
 // that is.
-func (w *Work) Eject(uuid string) error {
-	in, err := tape.Inside(context.Background(), w.Drive)
+func (w *Work) Eject(uuid string) error { return EjectFrom(w.Drive, uuid) }
+
+// EjectFrom is Eject for any drive of a job.
+func EjectFrom(drive tape.Drive, uuid string) error {
+	in, err := tape.Inside(context.Background(), drive)
 	if err != nil || in == nil || in.Volume.UUID != uuid {
 		return nil // the next step looks by itself
 	}
-	if err := w.Drive.Eject(); err != nil && !errors.Is(err, tape.ErrNoTape) {
+	if err := drive.Eject(); err != nil && !errors.Is(err, tape.ErrNoTape) {
 		return err
 	}
 	return nil
