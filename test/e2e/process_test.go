@@ -402,11 +402,12 @@ func (p *process) watchStream(ctx context.Context, path string, events []string,
 	}
 }
 
-// logBuffer has the newest lines of the log of all processes. It is safe for
-// concurrent use.
+// logBuffer has the newest lines of the log of all processes, and every error. It is safe
+// for concurrent use.
 type logBuffer struct {
-	mu    sync.Mutex
-	lines []string
+	mu     sync.Mutex
+	lines  []string
+	errors []string
 }
 
 func (b *logBuffer) add(line string) {
@@ -414,6 +415,18 @@ func (b *logBuffer) add(line string) {
 	defer b.mu.Unlock()
 	b.lines = append(b.lines, strings.TrimSuffix(line, "\n"))
 	b.lines = b.lines[max(0, len(b.lines)-40):]
+	if strings.Contains(line, "level=ERROR") {
+		b.errors = append(b.errors, strings.TrimSuffix(line, "\n"))
+	}
+}
+
+// takeErrors returns the errors since the last time.
+func (b *logBuffer) takeErrors() []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	taken := b.errors
+	b.errors = nil
+	return taken
 }
 
 func (b *logBuffer) String() string {

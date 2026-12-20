@@ -56,7 +56,7 @@ func NoticeTook(job, duration string) string {
 // NoticeOn has "T007 and T008".
 func NoticeOn(tapes string) string { return "Tapes: " + tapes + "." }
 
-const NoticeVerified = "Everything was read back and compared."
+const NoticeVerified = "Everything that was written was read back and compared."
 
 // A tape that has to be read back.
 
@@ -122,6 +122,11 @@ func ChainAway(place string, travels bool) string {
 		return "on the way to " + place
 	}
 	return "at " + place
+}
+
+// NoticeAway is about a tape that a job waits for.
+func NoticeAway(tape, place string, travels bool) string {
+	return tape + " is " + ChainAway(place, travels) + ", so bring it to the drive first."
 }
 
 // An exporter that did not answer a job. The text begins with the reason.

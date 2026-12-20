@@ -20,6 +20,7 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+	_ "time/tzdata"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
@@ -27,11 +28,25 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify/notifytest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary/summarytest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
 )
+
+// The household lives in Warsaw, wherever the tests run: the year of TestAYear has two nights in
+// which the clocks change.
+func init() {
+	zone, err := time.LoadLocation("Europe/Warsaw")
+	if err != nil {
+		panic(err)
+	}
+	time.Local = zone
+	// As many as on a small NAS. Each one costs time when the application starts, and a computer
+	// with many cores would open more.
+	store.Readers = 4
+}
 
 const (
 	// tapeSize is what a blank tape holds. Writing it takes three hours on a real
@@ -60,6 +75,8 @@ type setup struct {
 	told *notifytest.Recorder
 	// share makes the NAS slow, with its speed in bytes per second.
 	share float64
+	// begins is the date of the scenario. The default is that of the fake clock, 2000-01-01.
+	begins time.Time
 }
 
 // scenario is a home with a NAS, tape drives and a shelf of tapes, in which
@@ -130,6 +147,7 @@ func onTwoGenerations(t *testing.T, f func(t *testing.T, s *scenario)) {
 
 func open(t *testing.T, with setup) *scenario {
 	t.Helper()
+	time.Sleep(time.Until(with.begins)) // before anything runs, so that it costs nothing
 	dir := t.TempDir()
 	s := &scenario{t: t, env: with.env, maker: with.maker, picture: with.picture, told: with.told, share: with.share, nas: newNAS(t), generation: cmp.Or(with.generation, 5)}
 	var err error

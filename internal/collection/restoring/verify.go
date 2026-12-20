@@ -153,19 +153,19 @@ func (w *work) result() (job.Outcome, error) {
 		return job.Outcome{}, fault.New(fault.Conflict, "None of the files could be restored. The log of the job says why.")
 	}
 	text := fmt.Sprintf("%s restored to %s.", count(r.Restored.Files, "file was", "files were"), to)
-	for _, one := range []struct {
-		n    int64
-		text string
+	for _, left := range []struct {
+		n         int64
+		one, many string
 	}{
-		{r.Renamed, "%d of them got another name, because there was a file already."},
-		{r.Skipped, "%d were left out, because there was a file already."},
-		{r.Unreadable, "%d could not be read."},
-		{r.Refused, "%d could not be written."},
-		{r.NotOnTape, "%d are on no tape that can be used."},
-		{r.LeftOut, "%d are not in the snapshot."},
+		{r.Renamed, "of them got another name, because there was a file already.", "of them got another name, because there was a file already."},
+		{r.Skipped, "was left out, because there was a file already.", "were left out, because there was a file already."},
+		{r.Unreadable, "could not be read.", "could not be read."},
+		{r.Refused, "could not be written.", "could not be written."},
+		{r.NotOnTape, "is on no tape that can be used.", "are on no tape that can be used."},
+		{r.LeftOut, "is not in the snapshot.", "are not in the snapshot."},
 	} {
-		if one.n > 0 {
-			text += " " + fmt.Sprintf(one.text, one.n)
+		if left.n > 0 {
+			text += " " + count(left.n, left.one, left.many)
 		}
 	}
 	w.run.Detail(text)

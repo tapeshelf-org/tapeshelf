@@ -126,7 +126,9 @@ Gating tests run with the race detector, because workers, the scheduler, the sca
 
 The engine of SQLite, the package `modernc.org/sqlite/lib`, is compiled without the race detector (`raceFlags` in `tools/testbudget/suite.go`). It is C that was translated to Go, and checking each of its memory accesses took most of the time: `internal/store` needs 22 seconds instead of 73, `internal/catalog` 32 instead of 72. What is lost is a race between our code and the inside of the engine, for example a byte slice that is changed while a query still reads it. All other code is checked as before. `go test -race` without this flag works too and takes longer.
 
-Never extend this to other packages. One that contains generic code of the standard library, such as `modernc.org/libc` or `modernc.org/sqlite`, brings its own copy of it without the detector, and the linker can use that copy for the whole program. Then the detector reports races that do not exist (30 of 30 runs of `test/e2e` with `modernc.org/...`, 0 of 45 with the engine alone) and can miss real ones.
+`modernc.org/libc` and `modernc.org/memory`, which the engine calls all the time, keep the race detector. Only the checks of unsafe pointers are off in them, which `-race` adds to every package: C code computes with pointers everywhere. A long scenario needs a fifth less computing time without them.
+
+Never compile other packages without the detector. One that contains generic code of the standard library, such as `modernc.org/libc` or `modernc.org/sqlite`, brings its own copy of it without the detector, and the linker can use that copy for the whole program. Then the detector reports races that do not exist (30 of 30 runs of `test/e2e` with `modernc.org/...`, 0 of 45 with the engine alone) and can miss real ones.
 
 `make ci` does not use the Go test cache, because a cached result hides the real duration. `make test` does.
 
@@ -587,7 +589,9 @@ A scenario that writes a collection ends with `s.wantArchived(id)`, or at least 
 - A failed scenario prints all jobs with their steps and logs, the drives, the files on the tapes and the end of the log of the server.
 - A scenario takes less than a second. What costs time is the number of queries, not the fake time itself: the application looks at its drives every two seconds, so an hour of waiting is 1,800 rounds. Drives are 100 times as fast as real ones; `setup{speed: 1000}` makes them faster.
 - `setup{generation: 8}` gives drives and tapes of another generation than LTO-5, and `onTwoGenerations` in place of `play` runs a scenario with both. Use it for what the capacity or the speed of a tape can change.
+- `setup{begins: date}` gives the scenario its date; without it, it is January 1, 2000. The zone is Europe/Warsaw on every computer, so the clocks change. Do not let days pass while the application runs: stop it, sleep, and start it again, as `goTo` in `a_year_rig_test.go` does.
 - `setup{share: 38e6}` gives the NAS a speed in bytes per second, for what depends on how steadily the files come. Use tapes of `longTape` with it, and let hours pass before `s.wait`.
+- **`TestAYear`** plays a whole year of one household, and is the only scenario that may take longer: about as long as the rest of the package, next to which it runs. Each of its phases brings features together that have their own scenarios, and `year.compare` then looks at everything: what the tapes really have, the number of copies, the messages, the pages, the errors in the log. A new feature that can get in the way of another one belongs into one of its phases, not into a new one. When it fails, read the first phase that it names.
 - Do not test here what a test of one package can show. The whole tier has two minutes.
 - With `setup{drives: 2}` both drives get jobs from the beginning. `s.connect(id, generation)` plugs one in that nobody has chosen, `drive.adopt()` gives it jobs next to the others, `drive.setRole(role)` changes which ones, and `drive.breaks()` switches off only one. `two_drives_test.go` has the examples.
 

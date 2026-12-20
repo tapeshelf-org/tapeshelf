@@ -103,6 +103,7 @@ func whenTold(t *testing.T, at schedule.Daily, f func(r *told)) {
 				case <-ctx.Done():
 					err = ctx.Err()
 				}
+				run.Detail("2 files could not be read and go on waiting.")
 				return job.End(), err
 			},
 		})
@@ -298,6 +299,23 @@ func TestTellingProblems(t *testing.T) {
 	})
 }
 
+// Whoever gets the message must not look for the tape at home.
+func TestTellingThatATapeIsAway(t *testing.T) {
+	whenTold(t, noon, func(r *told) {
+		r.watching()
+		name := "Family house"
+		family, err := r.library.AddPlace(r.ctx, library.PlaceChanges{Name: &name})
+		if err == nil {
+			_, err = r.library.Arrive(r.ctx, "T001", family.ID)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.add("wait", waitJob{Title: "old", Drive: "HU1", Wait: &job.Wait{Reason: job.ReasonTape, Tape: "T001"}})
+		r.want("at another place", "Insert T001 | T001 is at Family house, so bring it to the drive first. / Job #1, “old”, waits for it. / Put it into the drive HP Ultrium 8-SCSI, HU1.")
+	})
+}
+
 func TestTellingThatAJobIsDone(t *testing.T) {
 	whenTold(t, noon, func(r *told) {
 		r.watching()
@@ -307,7 +325,7 @@ func TestTellingThatAJobIsDone(t *testing.T) {
 		r.add("long", 65*time.Minute)
 		r.want("it runs")
 		r.pass(65 * time.Minute)
-		r.want("a long one", "Finished: PS5: 2 new items → Vol. 1 | Job #2 took 1 h 05 min. / Tapes: T001 and T002. / Everything was read back and compared.")
+		r.want("a long one", "Finished: PS5: 2 new items → Vol. 1 | Job #2 took 1 h 05 min. / Tapes: T001 and T002. / 2 files could not be read and go on waiting. / Everything that was written was read back and compared.")
 		last := r.add("long", 20*time.Minute)
 		r.pass(15 * time.Minute)
 		if _, err := r.CancelJob(r.ctx, last); err != nil {
@@ -344,6 +362,17 @@ func TestTellingWhatIsDue(t *testing.T) {
 		}
 		r.pass(10 * time.Second)
 		r.want("a suspect tape", "T001 is due for a check | Something went wrong with this tape, so the whole tape has to be read before you rely on it. No drive here can read it, so the check needs another one.")
+		// After a check, the problem says it, and the tape does not have to be read again for that.
+		if err := r.store.WriteTx(r.ctx, func(q *gen.Queries) error {
+			_, err := problem.Open(r.ctx, q, 0, problem.New{Kind: problem.TapeCheck, Tape: "T001", Message: "1 file cannot be read.", Facts: problem.CheckFacts{Unreadable: 1}}, time.Now())
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		m := notices.Moment{Now: time.Now(), Since: time.Now()}
+		if due, err := r.dueNotices(r.ctx, m); err != nil || len(due) > 0 {
+			t.Errorf("after a check that has failed: %+v, %v", due, err)
+		}
 	})
 	// Nothing runs in this one, because a year is long also on the fake clock.
 	synctest.Test(t, func(t *testing.T) {

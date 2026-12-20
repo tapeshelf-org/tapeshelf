@@ -107,8 +107,13 @@ func (s *suite) runTier(parent context.Context, t tier, gating bool) tierResult 
 
 // raceFlags turn the race detector on for everything except the engine of SQLite, where it
 // would take most of the time of the suite. "Gating tiers" in AGENTS.md has the reasons,
-// and why this must not be all of modernc.org. `make test` has the same flags.
-var raceFlags = []string{"-race", "-gcflags=modernc.org/sqlite/lib=-race=false"}
+// and why this must not be all of modernc.org. The library of C functions and the allocator,
+// which the engine calls all the time, keep the detector, but not the checks of pointers that
+// come with it. `make test` has the same flags.
+var raceFlags = []string{
+	"-race", "-gcflags=modernc.org/sqlite/lib=-race=false",
+	"-gcflags=modernc.org/libc=-d=checkptr=0", "-gcflags=modernc.org/memory=-d=checkptr=0",
+}
 
 func (s *suite) runGoTier(ctx context.Context, t tier, gating bool, r *tierResult) {
 	packages, err := s.tierPackages(ctx, t)

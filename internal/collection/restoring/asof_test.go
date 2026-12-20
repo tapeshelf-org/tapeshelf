@@ -462,7 +462,7 @@ func TestAsOfWithTwoChains(t *testing.T) {
 		wants("without its tape", whole, "T002:6", 1, "T002")
 		id = r.queue(whole)
 		r.until(id, job.Done)
-		r.says(id, "1 are on no tape that can be used.")
+		r.says(id, "1 file cannot come back, because no tape that can be used has it.", "1 is on no tape that can be used.")
 		delete(first.tree, "d/changes")
 		r.wantBack("the first snapshot without its tape", "restore/"+first.name, first.tree)
 		params := object{"files": r.selected("d/changes"), "as_of": first.at}

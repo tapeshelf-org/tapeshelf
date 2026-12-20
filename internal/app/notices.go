@@ -15,9 +15,11 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/checking"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify/notices"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
@@ -132,6 +134,15 @@ func (a *App) tapeNotices(ctx context.Context, m notices.Moment) (all []notices.
 		title, text := copy.NoticeInsertTape(cmp.Or(w.Tape, want.Number)), []string{}
 		if w.WrongTape != "" {
 			text = append(text, currentDetail(j)) // what was wrong with it, and that it was ejected
+		}
+		if w.Reason == job.ReasonTape && want.Kind == library.CaseTape && !want.InDrive && library.Away(want.Tape, want.Places) {
+			at := want.Tape.Place
+			if want.Trip != nil {
+				at = want.Trip.To
+			}
+			if i := slices.IndexFunc(want.Places, func(p library.Place) bool { return p.ID == at }); i >= 0 {
+				text = append(text, copy.NoticeAway(want.Number, want.Places[i].Name, want.Trip != nil))
+			}
 		}
 		if w.Reason == job.ReasonBlankTape {
 			generation := ""
@@ -310,6 +321,19 @@ func lastDetail(j job.Job) string {
 	return ""
 }
 
+// results says what a job has done: one line for each tape that it has written, or the last one.
+func results(j job.Job) (all []string) {
+	for _, s := range j.Steps {
+		if s.Name == job.StepFinalize && s.Detail != "" {
+			all = append(all, s.Detail)
+		}
+	}
+	if len(all) == 0 {
+		all = []string{lastDetail(j)}
+	}
+	return all
+}
+
 // endedSince returns the jobs that ended in a state not long ago, the newest first.
 func (a *App) endedSince(ctx context.Context, state job.State, m notices.Moment) ([]job.Job, error) {
 	page, err := a.jobs.List(ctx, []job.State{state}, paging.Request{Limit: 50})
@@ -337,7 +361,9 @@ func (a *App) finishedNotices(ctx context.Context, m notices.Moment) (all []noti
 		if len(j.Tapes) > 0 {
 			text = append(text, copy.NoticeOn(list(j.Tapes)))
 		}
-		if slices.ContainsFunc(j.Steps, func(s job.Step) bool { return s.Name == job.StepVerify && s.State == job.StepDone }) {
+		// What became of the work comes first, because files can have been left out.
+		text = append(text, results(j)...)
+		if j.Kind != checking.Name && slices.ContainsFunc(j.Steps, func(s job.Step) bool { return s.Name == job.StepVerify && s.State == job.StepDone }) {
 			text = append(text, copy.NoticeVerified)
 		}
 		all = append(all, notices.Notice{
@@ -365,6 +391,12 @@ func (a *App) dueNotices(ctx context.Context, m notices.Moment) (all []notices.N
 		return nil, err
 	}
 	for _, t := range due {
+		// If a check has just failed, the problem says what to do now.
+		if p, err := problem.OfTape(ctx, a.store.Read(), problem.TapeCheck, t.ID); err != nil {
+			return nil, err
+		} else if p != nil {
+			continue
+		}
 		day, text := t.FormattedAt, copy.NoticeNeverChecked
 		if t.CheckedAt != nil {
 			day, text = *t.CheckedAt, copy.NoticeChecked

@@ -68,7 +68,7 @@ func TestNotifications(t *testing.T) {
 		s.insert(s.blank())
 		s.wait(job, "done")
 		s.pass(5 * time.Second)
-		if m := s.wantTold("the job is done", "Finished: Games: 1 new item → Vol. 1")[0]; !strings.HasSuffix(m.Text, "\nTapes: T001.\nEverything was read back and compared.") {
+		if m := s.wantTold("the job is done", "Finished: Games: 1 new item → Vol. 1")[0]; !strings.HasSuffix(m.Text, ", on T001.\nEverything that was written was read back and compared.") {
 			t.Errorf("%+v", m)
 		}
 

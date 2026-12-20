@@ -109,7 +109,7 @@ func (w *work) plan(ctx context.Context) (job.Outcome, error) {
 		}
 	}
 	if n := w.c.Result.NotOnTape; n > 0 {
-		if err := w.log("%s cannot come back, because no tape that can be used has them.", count(n, "file", "files")); err != nil {
+		if err := w.log("%s.", count(n, "file cannot come back, because no tape that can be used has it", "files cannot come back, because no tape that can be used has them")); err != nil {
 			return job.Outcome{}, err
 		}
 	}

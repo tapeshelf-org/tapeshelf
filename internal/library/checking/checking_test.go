@@ -90,7 +90,7 @@ func TestUnreadableFiles(t *testing.T) {
 		})
 		check()
 		r.says(id, "“b/one” on T001 cannot be read", "1 file in the pack in block",
-			"T001 has failed its check. 4 of 7 files cannot be read. 1 of them exist on the NAS. 2 of them exist on other tapes. 1 of them exist nowhere else.")
+			"T001 has failed its check. 4 of 7 files cannot be read. 1 of them exists on the NAS. 2 of them exist on other tapes. 1 of them exists nowhere else.")
 		// a/1 and a/3 can be read, but their pack is one file on the tape.
 		if w := r.waiting(); w != "a/1 a/3 b/two c/large" {
 			t.Errorf("%s wait", w)

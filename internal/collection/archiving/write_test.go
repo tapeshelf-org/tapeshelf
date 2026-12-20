@@ -230,6 +230,29 @@ func TestFileThatNeverWorks(t *testing.T) {
 	}
 }
 
+// A folder was moved after the scan. The log has the first files of it, and says that there are more.
+func TestAMovedFolderIsLeftOut(t *testing.T) {
+	t.Parallel()
+	with(t, 1000, func(t *testing.T, r *rig) {
+		r.item("g/one")
+		for i := range maxTold + 1 {
+			r.put(fmt.Sprintf("g/two/%02d", i), 10)
+		}
+		g := r.collect("g")
+		r.scan()
+		r.insert(r.blank())
+		r.must(os.Rename(r.path("g/two"), r.path("g/three")))
+		id := r.queue(g)
+		r.until(id, "done")
+		if log := r.lines(id); strings.Count(log, "It is not there any more.") != maxTold || !strings.Contains(log, "It is not there any more. There are more such files.") {
+			t.Errorf("the log is\n%s", log)
+		}
+		if w := r.waiting(g); len(w) != maxTold+1 {
+			t.Errorf("%v wait", w)
+		}
+	})
+}
+
 // The share goes away while the job writes, in different ways. The job stops and goes on
 // later, and the files are never taken for deleted ones.
 func TestShareGoesAwayDuringTheWrite(t *testing.T) {

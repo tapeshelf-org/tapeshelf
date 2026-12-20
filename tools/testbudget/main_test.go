@@ -314,7 +314,7 @@ func TestMakeTestHasTheSameFlags(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "\ngo test " + raceFlags[0] + " '" + raceFlags[1] + "' ./...\n"; !strings.Contains(strings.ReplaceAll(string(makefile), "\t", ""), want) {
+	if want := "\ngo test " + raceFlags[0] + " '" + strings.Join(raceFlags[1:], "' '") + "' ./...\n"; !strings.Contains(strings.ReplaceAll(string(makefile), "\t", ""), want) {
 		t.Errorf("the target test of the Makefile does not run %s", want)
 	}
 }

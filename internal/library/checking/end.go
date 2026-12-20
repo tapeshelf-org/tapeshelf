@@ -152,7 +152,7 @@ func message(id string, f problem.CheckFacts) string {
 		says string
 	}{{f.OnNAS, "on the NAS"}, {f.OnTapes, "on other tapes"}, {f.Lost, "nowhere else"}} {
 		if where.n > 0 {
-			text += fmt.Sprintf(" %d of them exist %s.", where.n, where.says)
+			text += fmt.Sprintf(" %s %s.", count(where.n, "of them exists", "of them exist"), where.says)
 		}
 	}
 	return text
