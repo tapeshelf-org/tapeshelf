@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/a-h/templ"
 
@@ -19,10 +20,12 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify/notices"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/collections"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
 )
@@ -36,6 +39,7 @@ type App interface {
 	Collections(ctx context.Context) ([]collection.Collection, error)
 	Settings(ctx context.Context) (config.Settings, error)
 	Scan(ctx context.Context) (scan.Status, error)
+	LastMessages(ctx context.Context) ([]notices.Last, error)
 }
 
 // planID is the fragment with everything that depends on the plan, and the id of its
@@ -46,11 +50,12 @@ type Handler struct {
 	render render.Renderer
 	live   *sse.Live
 	app    App
+	now    func() time.Time
 }
 
 // New registers the fragments of the pages.
-func New(rd render.Renderer, live *sse.Live, a App) *Handler {
-	h := &Handler{render: rd, live: live, app: a}
+func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handler {
+	h := &Handler{render: rd, live: live, app: a, now: now}
 	// Its only field is the number of blank tapes. An event does not touch what somebody is
 	// typing there; see app.js.
 	live.Add(planID, access.Read, h.plan, events.CollectionUpdated{}, events.ScanDone{}, events.SetupUpdated{}, events.BlankTapesChanged{},
@@ -75,7 +80,11 @@ func (h *Handler) plan(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	settings, err := h.app.Settings(ctx)
+	current, err := h.app.Settings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	last, err := h.app.LastMessages(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -83,7 +92,10 @@ func (h *Handler) plan(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	vm := newPlan(p, all, settings)
+	vm := newPlan(p, all, current)
+	if vm.Phone.Topic != "" {
+		vm.Phone.Test = settings.PhoneTest(current.Notify, last, planID, h.now())
+	}
 	vm.Unscanned = collections.NewUnscanned(all, status, planID)
 	return Plan(vm), nil
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify/notices"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
@@ -54,6 +55,17 @@ func (a *App) ChangeSettings(context.Context, int64, map[string]json.RawMessage)
 // TestNotification is refused, so demo mode never sends anything.
 func (a *App) TestNotification(context.Context, notify.Channel) (notify.Result, error) {
 	return notify.Result{}, Refused()
+}
+
+// LastMessages has what the household was told on this evening and in the morning.
+func (a *App) LastMessages(context.Context) ([]notices.Last, error) {
+	if a.scenario == FreshInstall {
+		return nil, nil
+	}
+	return []notices.Last{
+		{Result: notify.Result{Channel: notify.Ntfy, Status: notify.Sent, Detail: "ntfy.sh has accepted the message."}, At: on(21, 14), Title: "Insert T008"},
+		{Result: notify.Result{Channel: notify.Email, Status: notify.Sent, Detail: "smtp.example.org has accepted the message."}, At: at(2026, 12, 14, 7, 0), Title: "Your tape archive this week"},
+	}, nil
 }
 
 // Messages returns what the channels get that the settings have.

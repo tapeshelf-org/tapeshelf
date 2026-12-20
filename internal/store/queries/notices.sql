@@ -36,3 +36,15 @@ SELECT tapes.prefix, tapes.number, tapes.digits, CAST(sum(tape_files.size) AS IN
 FROM tapes JOIN tape_files ON tape_files.tape_id = tapes.id
 WHERE tapes.written_at >= sqlc.arg(since) AND tape_files.written_at >= sqlc.arg(since) AND tape_files.verified_at IS NOT NULL
 GROUP BY tapes.id ORDER BY tapes.prefix, tapes.number;
+
+-- name: SetChannelMessage :exec
+INSERT INTO channel_messages (channel, at, title, status, detail) VALUES (?, ?, ?, ?, ?)
+ON CONFLICT (channel) DO UPDATE SET at = excluded.at, title = excluded.title, status = excluded.status, detail = excluded.detail;
+
+-- retries says whether a message that this channel did not take is going to be tried again.
+-- name: ListChannelMessages :many
+SELECT channel_messages.*, EXISTS (
+    SELECT 1 FROM notice_sends JOIN notices ON notices.id = notice_sends.notice
+    WHERE notice_sends.channel = channel_messages.channel AND notice_sends.state = 'waiting' AND notice_sends.tries > 0 AND notices.over_at IS NULL
+) AS retries
+FROM channel_messages;

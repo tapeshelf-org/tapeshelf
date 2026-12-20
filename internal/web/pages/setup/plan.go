@@ -16,6 +16,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/collections"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
@@ -78,7 +79,7 @@ type PhoneVM struct {
 	Locked bool   // it is from the environment
 	EnvVar string
 	Text   string
-	Link   string
+	Test   settings.TestVM // empty without a topic
 }
 
 func countTapes(n int) string  { return format.CountOf(n, "tape", "tapes") }
@@ -354,7 +355,7 @@ func piledUp(all []collection.Collection) string {
 }
 
 func newPhone(s config.NotificationSettings) PhoneVM {
-	vm := PhoneVM{Title: copy.PlanPhone, EnvVar: s.NtfyURL.EnvVar, Text: copy.PlanPhoneOther, Link: copy.PlanPhoneTest}
+	vm := PhoneVM{Title: copy.PlanPhone, EnvVar: s.NtfyURL.EnvVar, Text: copy.PlanPhoneOther}
 	vm.Topic = s.NtfyURL.Value
 	if _, rest, ok := strings.Cut(vm.Topic, "://"); ok {
 		vm.Topic = rest
@@ -362,9 +363,9 @@ func newPhone(s config.NotificationSettings) PhoneVM {
 	vm.Locked = s.NtfyURL.Source == config.FromEnv
 	switch {
 	case vm.Topic == "":
-		vm.Title, vm.Text, vm.Link = copy.PlanPhoneOff, "", copy.PlanPhoneChange
+		vm.Title, vm.Text = copy.PlanPhoneOff, ""
 	case !slices.ContainsFunc(s.Rules, func(r config.NotifyRule) bool { return r.Event == config.EventTapeNeeded && r.Phone }):
-		vm.Title, vm.Text, vm.Link = copy.PlanPhoneOff, copy.PlanPhoneRules, copy.PlanPhoneChange
+		vm.Title, vm.Text = copy.PlanPhoneOff, copy.PlanPhoneRules
 	}
 	return vm
 }

@@ -260,7 +260,11 @@ const (
 	SettingsNotifyPasswordEnd  = ", a Docker secret."
 	SettingsNotifyPorts        = "Port 465 is encrypted from the start, any other port with STARTTLS. To choose yourself, write smtps:// or smtp:// in front of the server."
 
-	SettingsNotifyTest     = "Send a test"
+	SettingsNotifyTest          = "Send a test"
+	SettingsNotifyAddress       = "Address of tapeshelf"
+	SettingsNotifyAddressSample = "https://tapes.example.org"
+	SettingsNotifyAddressNote   = "Links in messages begin with it, and so does the QR code on new labels. Without it, messages have no link."
+
 	SettingsNotifyTestNote = "A test goes to what is saved, so save a change first."
 
 	SettingsNotifyVariables    = "All notification variables"
@@ -285,6 +289,12 @@ func SettingsNotifyResult(ok bool, at, detail string) string {
 	}
 	return "✗ " + at + " · " + detail
 }
+
+// SettingsNotifyLast is about the last message of a channel: its title, and what answered.
+func SettingsNotifyLast(title, detail string) string { return "“" + title + "”: " + detail }
+
+// SettingsNotifyRetries follows the reason of a failure.
+const SettingsNotifyRetries = " tapeshelf tries it again by itself."
 
 // SettingsNotifyQuietUntil is about quiet hours that do not go over midnight.
 func SettingsNotifyQuietUntil(to string) string {
@@ -311,6 +321,8 @@ func SettingsNotifyEvent(event string) (name, note string) {
 		return "A job finished", ""
 	case "check_or_copy_due":
 		return "A check or copy is due", ""
+	case "exporter_failed":
+		return "An exporter has failed", "once, until it answers again · tapes are written without it"
 	case "weekly_summary":
 		return "Weekly summary", "what was written, what's waiting, blank tapes left"
 	}
@@ -519,8 +531,27 @@ const (
 	SettingsPreviewsOff    = "no previews · "
 	SettingsPreviewsKinds  = "Only collections of the kind Photos have previews. Every tape keeps its own previews, whatever is kept here."
 	SettingsPreviewsNobody = "None of your collections has previews."
-	SettingsPreviewsNewOne = "Add a collection"
 	SettingsPreviewsChoose = "see the collections"
+
+	// The dialog that deletes the previews of one collection.
+	SettingsPreviewsDelete  = "Delete…"
+	SettingsPreviewsGo      = "Deleted here"
+	SettingsPreviewsStay    = "Stay here"
+	SettingsPreviewsStayWhy = "No tape that tapeshelf can rely on has them, so nobody could load them back."
+	SettingsPreviewsNoneGo  = "No tape that tapeshelf can rely on has these previews, so they all stay. Write the photos to a tape first."
+	SettingsPreviewsEmpty   = "There are no previews of this collection in tapeshelf."
+	SettingsPreviewsAfter   = "The photos and the tapes stay as they are. Until you load the previews from a tape again, the page Photos shows only names for them."
+	SettingsPreviewsYes     = "Delete from tapeshelf"
+	SettingsPreviewsNo      = "Keep them"
+	SettingsPreviewsFailed  = "Delete previews"
+
+	SettingsDuties      = "Scans and checks"
+	SettingsScanAt      = "Scan every day at"
+	SettingsScanOff     = "never, only with “Scan now”"
+	SettingsScanNote    = "A scan looks for what is new on the NAS. The catalog is backed up at 04:00, so choose another time."
+	SettingsCheckEvery  = "Read every tape back after"
+	SettingsCheckMonths = "months"
+	SettingsCheckNote   = "Counted from the last time that the whole tape was read. You are told when a tape is due."
 
 	SettingsBrowse      = "Browse it"
 	SettingsBrowseAll   = "All of this is shown in "
@@ -576,6 +607,17 @@ func SettingsBackupOf(at string) string { return " the backup of " + at }
 // SettingsBackupFailed is about the last try. problem is a sentence.
 func SettingsBackupFailed(at, problem string) string {
 	return "The last backup, " + at + ", has failed. " + problem
+}
+
+func SettingsPreviewsTitle(collection string) string {
+	return "Delete the previews of " + collection + "?"
+}
+
+// SettingsPreviewsMany has "12,000 previews" and their size.
+func SettingsPreviewsMany(previews, size string) string { return previews + " · " + size }
+
+func SettingsPreviewsLoading(job string) string {
+	return "Job #" + job + " loads previews of this collection. Cancel it first, or wait until it has ended."
 }
 
 func SettingsPreviewsPixels(n string) string { return n + " px" }

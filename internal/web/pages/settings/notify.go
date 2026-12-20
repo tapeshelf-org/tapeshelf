@@ -10,6 +10,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify/notices"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
@@ -18,6 +19,9 @@ import (
 // NotifyApp is what the page Notifications needs.
 type NotifyApp interface {
 	Settings(ctx context.Context) (config.Settings, error)
+
+	// LastMessages has an entry for each channel that ever got a message, also a test.
+	LastMessages(ctx context.Context) ([]notices.Last, error)
 
 	TestNotification(ctx context.Context, channel notify.Channel) (notify.Result, error)
 }
@@ -56,13 +60,17 @@ func (h *NotifyHandler) form(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return NotifyForm(newNotify(s, entry{})), nil
+	return h.answer(ctx, s, entry{})
 }
 
 func (h *NotifyHandler) formID() string { return notifyID }
 
-func (h *NotifyHandler) answer(_ context.Context, s config.Settings, e entry) (templ.Component, error) {
-	return NotifyForm(newNotify(s, e)), nil
+func (h *NotifyHandler) answer(ctx context.Context, s config.Settings, e entry) (templ.Component, error) {
+	last, err := h.app.LastMessages(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return NotifyForm(newNotify(s, last, e, h.now())), nil
 }
 
 // Test sends a message to a channel as it is saved. That can take 15 seconds, in which

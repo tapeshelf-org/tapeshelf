@@ -18,7 +18,9 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/relay"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
@@ -33,11 +35,14 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/schedule"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary/summarytest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
 )
 
 // told is an application with two drives, with T001 on the shelf and T002 reserved for job 2,
@@ -46,6 +51,7 @@ type told struct {
 	*App
 	t        *testing.T
 	ctx      context.Context
+	bus      *events.Bus
 	recorder notifytest.Recorder
 	watching func() // starts the watcher
 }
@@ -57,6 +63,7 @@ func whenTold(t *testing.T, at schedule.Daily, f func(r *told)) {
 		r := &told{t: t, ctx: access.With(t.Context(), accesstest.Owner)}
 		time.Sleep(time.Until(at.Due(time.Now(), time.Now())))
 		log, st, bus := slog.New(slog.DiscardHandler), storetest.New(t), events.New()
+		r.bus = bus
 		must := func(err error) {
 			t.Helper()
 			if err != nil {
@@ -353,6 +360,90 @@ func TestTellingWhatIsDue(t *testing.T) {
 		time.Sleep(time.Until(*tp.NextCheckAt))
 		look(fmt.Sprintf("check/T001/%d | T001 is due for a check | PS5 Vol. 1. It was formatted on %s, and the whole tape was not read since.",
 			tp.NextCheckAt.Unix(), "Jan 1, 2000"))
+	})
+}
+
+// However often an exporter fails, it is one message until it gives a good answer.
+func TestTellingThatAnExporterHasFailed(t *testing.T) {
+	whenTold(t, noon, func(r *told) {
+		t := r.t // the exporter has to end in the bubble
+		must := func(err error) {
+			t.Helper()
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		log, exporter := slog.New(slog.DiscardHandler), summarytest.Start(t)
+		r.UseCollections(collection.New(r.store, r.bus, storage.New(storage.Config{Root: t.TempDir(), Log: log, Bus: r.bus})))
+		r.UseSummaries(describing.New(describing.Config{
+			Log: log, Collections: r.collections, Catalog: catalog.New(r.store), Bus: r.bus, Folder: filepath.Join(t.TempDir(), "summaries"),
+			Dial: exporter.Dial, Size: r.store.Size, Free: func(string) (int64, error) { return 1 << 40, nil },
+			Tapes: func(context.Context) ([]library.Tape, error) { return nil, nil },
+		}))
+		ctx, stop := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() { defer close(done); r.summaries.Run(ctx) }()
+		defer func() { stop(); <-done }()
+		change := func(to collection.ExporterChanges) {
+			t.Helper()
+			c, err := r.collections.Get(r.ctx, "ps5")
+			must(err)
+			_, err = r.UpdateCollection(r.ctx, "ps5", c.Version, collection.Changes{Exporter: &to})
+			must(err)
+		}
+		write := func() {
+			t.Helper()
+			_, err := r.summaries.ForWrite(r.ctx, "ps5", 1, func(string, time.Duration) {})
+			must(err)
+			r.pass(10 * time.Second)
+		}
+		byHand := func() {
+			t.Helper()
+			_, err := r.UpdateSummary(r.ctx, "ps5")
+			must(err)
+			r.pass(10 * time.Second)
+		}
+		const why = "No summary from the exporter at http://films:8080: nothing answers at this port; check the address, and whether the exporter is running."
+
+		change(collection.ExporterChanges{Address: new(summarytest.Address)})
+		exporter.Gone()
+		write()
+		r.pass(time.Minute)
+		r.watching()
+		r.want("what was before is no news")
+		exporter.Says()
+		write()
+		exporter.Gone()
+		byHand()
+		r.want("whoever asks by hand sees it on the page")
+		change(collection.ExporterChanges{Remove: true})
+		change(collection.ExporterChanges{Address: new(summarytest.Address)})
+
+		write()
+		r.want("a job has asked", "The exporter of PS5 has failed | "+why+" / It has never given a summary, so new tapes get none. They are written all the same.")
+		for range 3 {
+			write()
+			byHand()
+			r.pass(12 * time.Hour)
+		}
+		r.want("it fails again and again")
+
+		exporter.Says()
+		at := time.Now()
+		write()
+		r.pass(time.Hour)
+		exporter.Gone()
+		write()
+		r.want("it is night, and a tape is written all the same")
+		r.pass(8 * time.Hour)
+		last := "New tapes get the last good summary, from " + format.DateTime(at, time.Now()) + ". They are written all the same."
+		all := r.recorder.Take()
+		if len(all) != 1 || !strings.HasSuffix(all[0].Text, last) || !slices.Equal(all[0].To, []notify.Channel{notify.Email, notify.Extra}) {
+			t.Errorf("after a good answer, the messages are %+v, want one with %q", all, last)
+		}
+		change(collection.ExporterChanges{Remove: true})
+		r.pass(time.Hour)
+		r.want("the exporter was removed")
 	})
 }
 

@@ -22,6 +22,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify/notifytest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary"
@@ -266,7 +267,8 @@ func TestAJobAsksTheExporterFirst(t *testing.T) {
 	})
 }
 
-// Whatever an exporter does, the job writes everything, and the last good entries stay.
+// Whatever an exporter does, the job writes everything, the last good entries stay, and the
+// user is told.
 func TestAnExporterNeverStopsAWrite(t *testing.T) {
 	for _, bad := range []struct {
 		name   string
@@ -299,7 +301,8 @@ func TestAnExporterNeverStopsAWrite(t *testing.T) {
 		}, "the database is away", time.Second},
 	} {
 		t.Run(bad.name, func(t *testing.T) {
-			play(t, setup{}, func(t *testing.T, s *scenario) {
+			with := setup{told: &notifytest.Recorder{}, env: []string{"TAPESHELF_BASE_URL=" + baseURL, "TAPESHELF_QUIET_FROM=00:00", "TAPESHELF_QUIET_TO=00:00"}}
+			play(t, with, func(t *testing.T, s *scenario) {
 				games, blank := s.described(2)
 				s.describe(games, object{"time_limit_minutes": 2})
 				send[api.Summary](s, http.MethodPost, "/api/v1/collections/"+games+"/summary/update", nil)
@@ -330,6 +333,10 @@ func TestAnExporterNeverStopsAWrite(t *testing.T) {
 				s.wantSummary(blank, "The game 1", "The game 2")
 				if state := s.summary(games); state.Failure == nil || state.Failure.Reason != "write" || state.Last.Entries != 2 {
 					t.Errorf("the summary is %+v", state)
+				}
+				s.pass(10 * time.Second)
+				if m := s.wantTold("the job is done", "The exporter of PS5 has failed")[0]; !strings.Contains(m.Text, bad.warns) || !strings.Contains(m.Text, "the last good summary, from Jan 1") {
+					t.Errorf("the message is %+v", m)
 				}
 			})
 		})

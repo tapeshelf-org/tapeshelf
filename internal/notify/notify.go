@@ -150,6 +150,9 @@ func (n *Notifier) Reaches(s config.NotificationSettings, channel Channel) bool 
 	return len(services) > 0
 }
 
+// TestTitle is that of a test message.
+const TestTitle = "Test from tapeshelf"
+
 // Test sends a message that says that it is a test. It returns a *fault.Error if
 // there is no such channel.
 func (n *Notifier) Test(ctx context.Context, channel Channel) (Result, error) {
@@ -157,7 +160,7 @@ func (n *Notifier) Test(ctx context.Context, channel Channel) (Result, error) {
 		return Result{}, fault.Invalid("channel", "must be ntfy, email or extra.")
 	}
 	results, err := n.Send(ctx, Message{
-		Title: "Test from tapeshelf",
+		Title: TestTitle,
 		Text:  "This is a test. Messages from tapeshelf reach you here.",
 	}, channel)
 	if err != nil {

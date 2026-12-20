@@ -3,7 +3,6 @@ package settings
 import (
 	"fmt"
 	"net/url"
-	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,6 +17,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
 
@@ -28,11 +28,15 @@ const (
 
 	fieldBackupDir  = "catalog.backup_dir"
 	fieldBackupKeep = "catalog.backup_keep"
+
+	fieldScanAt = "scan.at"
+	fieldChecks = "checks.every_months"
 )
 
 type CatalogPageVM struct {
-	Frame FrameVM
-	Form  templ.Component
+	Frame  FrameVM
+	Form   templ.Component
+	Dialog *DeleteVM // nil unless the address is that of the dialog
 }
 
 // CatalogVM is the form.
@@ -51,11 +55,29 @@ type CatalogVM struct {
 	Backup    BackupVM
 	Dir, Keep FieldVM
 
-	Previews []PreviewVM
-	// The files with all previews, if there are any, and the collections without.
-	PreviewTotal, PreviewFile string
-	SummaryPictures           []KeyVM
-	Others                    string
+	ScanAt   SelectVM
+	ScanLock LockVM
+	Checks   FieldVM
+
+	Previews PreviewsVM
+}
+
+// PreviewsVM is the box about the previews of all collections.
+type PreviewsVM struct {
+	Rows []PreviewVM
+	// The file with all previews, if there are any, and the collections without.
+	Total, File     string
+	SummaryPictures []KeyVM
+	Others          string
+}
+
+// DeleteVM is the dialog that deletes the previews of a collection.
+type DeleteVM struct {
+	Dialog   ui.DialogProps
+	ID       string // of the part that the button replaces
+	Go, Stay string // how many, or empty for none
+	Why      string // nothing can be deleted
+	Delete   ui.Action
 }
 
 // KeptVM is a row of what tapeshelf keeps about a file.
@@ -87,7 +109,11 @@ type BackupFileVM struct{ Made, Name, Size, URL string }
 type KeyVM struct{ Name, Value string }
 
 // PreviewVM is a collection with previews.
-type PreviewVM struct{ Name, Href, Size, Kept, Uses string }
+type PreviewVM struct {
+	Name, Href, Size, Kept, Uses string
+	ActionURL                    string // deletes them; empty if there are none
+	Delete                       ui.DialogBtnProps
+}
 
 func keeping(c config.CatalogSettings) map[string]config.Setting[bool] {
 	return map[string]config.Setting[bool]{
@@ -95,7 +121,7 @@ func keeping(c config.CatalogSettings) map[string]config.Setting[bool] {
 	}
 }
 
-func newCatalog(s config.Settings, e entry, status app.CatalogStatus, collections []collection.Collection, now time.Time) CatalogVM {
+func newCatalog(s config.Settings, e entry, status app.CatalogStatus, now time.Time) CatalogVM {
 	n, c := s.Numbering, s.Catalog
 	vm := CatalogVM{
 		SaveURL: routes.SettingsChange(), Version: strconv.FormatInt(s.Version, 10), Saved: e.saved,
@@ -109,6 +135,9 @@ func newCatalog(s config.Settings, e entry, status app.CatalogStatus, collection
 		Backup: newBackup(status, now),
 		Dir:    newField(catalogID, fieldBackupDir, copy.SettingsBackupFolder, "", c.BackupDir, e),
 		Keep:   newNumber(catalogID, fieldBackupKeep, copy.SettingsBackupKeep, c.BackupKeep, e),
+
+		ScanAt: newScanAt(s.Scan.At, e), ScanLock: LockVM{s.Scan.At.EnvVar},
+		Checks: newNumber(catalogID, fieldChecks, copy.SettingsCheckEvery, s.Checks.EveryMonths, e),
 	}
 	switches := keeping(c)
 	for _, row := range copy.SettingsKeptRows {
@@ -121,7 +150,19 @@ func newCatalog(s config.Settings, e entry, status app.CatalogStatus, collection
 		}
 		vm.Kept = append(vm.Kept, one)
 	}
-	vm.addPreviews(status, collections)
+	return vm
+}
+
+// newScanAt is a time of the day, or "off".
+func newScanAt(setting config.Setting[string], e entry) SelectVM {
+	vm := newTimes(fieldScanAt, copy.SettingsScanAt, setting, e.typed, e.wrong)
+	vm.ID = fieldID(catalogID, "scan.scan_at")
+	vm.Options = slices.DeleteFunc(vm.Options, func(o OptionVM) bool { return o.Value == config.Off })
+	value := setting.Value
+	if again := e.typed.Get(fieldScanAt); again != "" && !vm.Locked {
+		value = again
+	}
+	vm.Options = append(vm.Options, OptionVM{Value: config.Off, Label: copy.SettingsScanOff, Selected: value == config.Off})
 	return vm
 }
 
@@ -177,9 +218,10 @@ func newBackup(s app.CatalogStatus, now time.Time) BackupVM {
 	return vm
 }
 
-func (vm *CatalogVM) addPreviews(status app.CatalogStatus, collections []collection.Collection) {
+func newPreviews(status app.PreviewsStatus, collections []collection.Collection) PreviewsVM {
+	var vm PreviewsVM
 	uses, total := map[string]int64{}, int64(0)
-	for _, p := range status.Previews {
+	for _, p := range status.Usage {
 		uses[p.Collection] = p.Bytes
 		total += p.Bytes + p.EntryBytes
 		i := slices.IndexFunc(collections, func(c collection.Collection) bool { return c.ID == p.Collection })
@@ -199,16 +241,46 @@ func (vm *CatalogVM) addPreviews(status app.CatalogStatus, collections []collect
 			Kept: strings.ToLower(copy.CollectionKeep(photos.KeepLocal)), Uses: copy.SettingsPreviewsNone,
 		}
 		if bytes := uses[c.ID]; bytes > 0 {
-			one.Uses = format.Bytes(bytes)
+			one.Uses, one.ActionURL = format.Bytes(bytes), routes.CollectionPreviews(c.ID)
+			one.Delete = ui.DialogBtnProps{Label: copy.SettingsPreviewsDelete, Of: c.Name, URL: routes.SettingsPreviews(c.ID), Place: placeID, Size: ui.Size32}
 		}
-		vm.Previews = append(vm.Previews, one)
+		vm.Rows = append(vm.Rows, one)
 	}
 	if total > 0 {
-		vm.PreviewTotal, vm.PreviewFile = format.Bytes(total), path.Join(path.Dir(status.File), copy.SettingsPreviewsFile)
+		vm.Total, vm.File = format.Bytes(total), status.File
 	}
 	if others > 0 {
 		vm.Others = copy.SettingsPreviewsOthers(format.Count(others))
 	}
+	return vm
+}
+
+func newDelete(id string, d app.PreviewsToDelete) DeleteVM {
+	vm := DeleteVM{ID: sse.ID(deleteID, id)}
+	vm.Dialog = ui.DialogProps{
+		ID: "settings-previews-dialog", Title: copy.SettingsPreviewsTitle(d.Collection), Close: copy.SettingsPreviewsNo,
+		Opener: ui.DialogBtnID(routes.SettingsPreviews(id)),
+	}
+	many := func(files, bytes int64) string {
+		if files == 0 {
+			return ""
+		}
+		return copy.SettingsPreviewsMany(format.CountOf(files, "preview", "previews"), format.Bytes(bytes))
+	}
+	vm.Go, vm.Stay = many(d.Files, d.Bytes), many(d.StayFiles, d.StayBytes)
+	switch {
+	case d.LoadedBy != 0:
+		vm.Why = copy.SettingsPreviewsLoading(strconv.FormatInt(d.LoadedBy, 10))
+	case vm.Go == "" && vm.Stay == "":
+		vm.Why = copy.SettingsPreviewsEmpty
+	case vm.Go == "":
+		vm.Why = copy.SettingsPreviewsNoneGo
+	}
+	vm.Delete = ui.Action{
+		Label: copy.SettingsPreviewsYes, Method: "DELETE", URL: routes.CollectionPreviews(id), Target: "#" + vm.ID,
+		Kind: ui.BtnSolid, Size: ui.Size40,
+	}
+	return vm
 }
 
 func (h *CatalogHandler) changes(before config.Settings, sent url.Values) changes {
@@ -218,6 +290,8 @@ func (h *CatalogHandler) changes(before config.Settings, sent url.Values) change
 	set.text(sent, fieldCopies, before.Numbering.CopyScheme)
 	set.text(sent, fieldBackupDir, c.BackupDir)
 	set.number(sent, fieldBackupKeep, c.BackupKeep)
+	set.text(sent, fieldScanAt, before.Scan.At)
+	set.number(sent, fieldChecks, before.Checks.EveryMonths)
 	for name, setting := range keeping(c) {
 		set.tick(sent, name, setting)
 	}
@@ -228,7 +302,8 @@ func (h *CatalogHandler) places() map[string]place {
 	all := map[string]place{
 		fieldPrefix: {fieldPrefix, copy.SettingsNumbersPrefix}, fieldDigits: {fieldDigits, copy.SettingsNumbersDigits},
 		fieldCopies: {fieldCopies, copy.SettingsNumbersCopies}, fieldBackupDir: {fieldBackupDir, copy.SettingsBackupFolder},
-		fieldBackupKeep: {fieldBackupKeep, copy.SettingsBackupKeep},
+		fieldBackupKeep: {fieldBackupKeep, copy.SettingsBackupKeep}, fieldScanAt: {fieldScanAt, copy.SettingsScanAt},
+		fieldChecks: {fieldChecks, copy.SettingsCheckEvery},
 	}
 	for _, row := range copy.SettingsKeptRows {
 		if row.Setting != "" {

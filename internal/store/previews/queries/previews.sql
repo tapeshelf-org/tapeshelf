@@ -54,6 +54,19 @@ WHERE p.sha256 > @after AND p.collection_id = @collection AND p.image_id IS NOT 
     AND EXISTS (SELECT 1 FROM on_tapes o WHERE o.sha256 = p.sha256 AND o.good = 1)
 ORDER BY p.sha256 LIMIT @count;
 
+-- How many pictures of a collection are here, and how many of them are on one of some volumes
+-- too. It reads all rows of the collection, and is for somebody who wants to delete them.
+-- name: CountPreviewsToDelete :one
+SELECT count(*) AS files, CAST(coalesce(sum(bytes), 0) AS INTEGER) AS bytes,
+    CAST(coalesce(sum(safe), 0) AS INTEGER) AS safe_files, CAST(coalesce(sum(bytes * safe), 0) AS INTEGER) AS safe_bytes
+FROM (
+    SELECT p.bytes, EXISTS (
+        SELECT 1 FROM on_tapes o CROSS JOIN tapes t ON t.id = o.tape
+        WHERE o.sha256 = p.sha256 AND o.good = 1 AND t.collection_id = @collection AND t.uuid IN (sqlc.slice(volumes))
+    ) AS safe
+    FROM previews p WHERE p.collection_id = @collection AND p.image_id IS NOT NULL
+);
+
 -- The row stays, so that nobody makes the picture again. A trigger notes the picture in
 -- dropped, and Previews.Clean deletes it.
 -- name: DropPreviewImage :exec

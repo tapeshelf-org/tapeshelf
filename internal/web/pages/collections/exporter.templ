@@ -34,6 +34,7 @@ templ exporterSettings(vm ExporterVM) {
 		@Said(vm.Said)
 		@ui.ActionError(vm.Said.ID, "")
 		<p class="caption">{ copy.ExporterHow }</p>
+		<p class="caption">{ copy.ExporterTrust }</p>
 		if vm.Remove != nil {
 			<div class="row">
 				@ui.ActionBtn(*vm.Remove)

@@ -84,12 +84,14 @@ func (c *Config) settingsFields() []field {
 	}
 }
 
-// defaultRules are the choices on the notifications mockup.
+// defaultRules are the choices on the notifications mockup. It has no exporters; a tape is
+// written without them too, so nobody has to run to the phone.
 var defaultRules = []NotifyRule{
 	{Event: EventTapeNeeded, Phone: true},
 	{Event: EventProblem, Phone: true, Email: true},
 	{Event: EventJobFinished, Phone: true, MinJobSeconds: 600},
 	{Event: EventCheckOrCopyDue, Email: true},
+	{Event: EventExporterFailed, Email: true},
 	{Event: EventWeeklySummary, Email: true},
 }
 

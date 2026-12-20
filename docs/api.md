@@ -426,7 +426,7 @@ type NotificationSettings struct {
     NtfyURL, SMTPURL, MailTo Setting[string]; ExtraURLs Setting[[]string]
     QuietFrom, QuietTo Setting[string] // "23:00"
     Rules []NotifyRule                 // {event, phone, email, min_job_seconds}
-                                       // event: tape_needed|problem|job_finished|check_or_copy_due|weekly_summary
+                                       // event: tape_needed|problem|job_finished|check_or_copy_due|exporter_failed|weekly_summary
     WeeklySummary Setting[bool]        // false: none, whatever its rule says
 }
 type Token struct { ID, Name string; Scopes []string; CreatedAt time.Time; LastUsedAt *time.Time; Secret string } // secret only on create

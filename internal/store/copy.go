@@ -33,7 +33,7 @@ var notInCopies = []string{
 	"tokens",
 	// What the user was told. A recovered instance tells once more what is still so. The
 	// rest is old news, and tapes are kept by other people too.
-	"notices", "notice_sends", "notices_since",
+	"notices", "notice_sends", "notices_since", "channel_messages",
 	// Whether this very instance was recovered, and from which tapes.
 	"recovery_state",
 }

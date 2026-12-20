@@ -3831,7 +3831,7 @@ components:
         env_var: { type: string }
     NotifyEvent:
       type: string
-      enum: [tape_needed, problem, job_finished, check_or_copy_due, weekly_summary]
+      enum: [tape_needed, problem, job_finished, check_or_copy_due, exporter_failed, weekly_summary]
     # A group that is there has at least one setting.
     SettingsChange:
       type: object

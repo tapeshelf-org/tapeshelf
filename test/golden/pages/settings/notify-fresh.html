@@ -101,6 +101,21 @@
               </p>
               <p class="hint">Port 465 is encrypted from the start, any other port with STARTTLS. To choose yourself, write smtps:// or smtp:// in front of the server.</p>
               <p class="hint">A test goes to what is saved, so save a change first.</p>
+              <div class="row row--end">
+                <label class="field">
+                  Address of tapeshelf
+                  <input id="settings-notify-base-url" class="mono settings-wide" inputmode="url" value="https://tapes.example.org" placeholder="https://tapes.example.org" autocomplete="off" autocapitalize="none" spellcheck="false" readonly>
+                </label>
+              </div>
+              <p class="row hint">
+                <span class="pill pill--small">🔒 set in compose.yml</span>
+                <span>
+                  from&#32;
+                  <code>TAPESHELF_BASE_URL</code>
+                  . Remove it from compose.yml to change it here.
+                </span>
+              </p>
+              <p class="hint">Links in messages begin with it, and so does the QR code on new labels. Without it, messages have no link.</p>
               <details open>
                 <summary class="small">All notification variables</summary>
                 <div class="settings-variables">
@@ -203,6 +218,22 @@
                         <input type="hidden" name="email.check_or_copy_due" value="false">
                         &#32;
                         <input type="checkbox" name="email.check_or_copy_due" value="true" aria-label="A check or copy is due, Email" checked>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">
+                        An exporter has failed&#32;
+                        <div class="hint">once, until it answers again · tapes are written without it</div>
+                      </th>
+                      <td class="settings-tick">
+                        <input type="hidden" name="phone.exporter_failed" value="false">
+                        &#32;
+                        <input type="checkbox" name="phone.exporter_failed" value="true" aria-label="An exporter has failed, Phone">
+                      </td>
+                      <td class="settings-tick">
+                        <input type="hidden" name="email.exporter_failed" value="false">
+                        &#32;
+                        <input type="checkbox" name="email.exporter_failed" value="true" aria-label="An exporter has failed, Email" checked>
                       </td>
                     </tr>
                     <tr>

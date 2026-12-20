@@ -104,7 +104,7 @@ func tapesSite(t *testing.T) (string, *changingTapes) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /tapes", h.Page)
 	mux.HandleFunc("PATCH /tapes/{id}", h.Edit)
-	mux.HandleFunc("PUT /inventory/blank-tapes", setup.New(rd, live, a).SetBlankTapes)
+	mux.HandleFunc("PUT /inventory/blank-tapes", setup.New(rd, live, a, now).SetBlankTapes)
 	mux.HandleFunc("GET /events", live.Events)
 	mux.Handle("/", web.DemoRoutes(log, web.Demo{App: a.App, Now: now, Refusal: fixture.Refused()}))
 	return serve(t, behindGate(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -12,7 +12,7 @@
     <script src="/static/VERSION/app.js" defer></script>
     <script src="/static/VERSION/htmax.min.js" defer></script>
   </head>&#32;
-  <body class="shell" hx-sse:connect="/events?show=settings-catalog,settings-backup,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+  <body class="shell" hx-sse:connect="/events?show=settings-catalog,settings-backup,settings-previews,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
     <nav class="sidebar" aria-label="Main">
       <div class="brand">
         <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -66,7 +66,7 @@
                   <thead>
                     <tr>
                       <th scope="col">Field</th>
-                      <th scope="col">Example</th>
+                      <th scope="col" class="settings-example">Example</th>
                       <th scope="col">Kept in</th>
                       <th scope="col">
                         <span class="visually-hidden">When</span>
@@ -76,7 +76,7 @@
                   <tbody>
                     <tr>
                       <th scope="row">Path</th>
-                      <td class="muted">
+                      <td class="muted settings-example">
                         <code class="small">psx/Final Fantasy VII (USA)/…Disc 1).cue</code>
                       </td>
                       <td class="small muted">catalog + tape manifest</td>
@@ -86,7 +86,7 @@
                     </tr>
                     <tr>
                       <th scope="row">Item</th>
-                      <td class="muted">
+                      <td class="muted settings-example">
                         <code class="small">psx/Final Fantasy VII (USA)/</code>
                       </td>
                       <td class="small muted">catalog + tape manifest</td>
@@ -96,7 +96,7 @@
                     </tr>
                     <tr>
                       <th scope="row">Size and modified time</th>
-                      <td class="muted">
+                      <td class="muted settings-example">
                         <code class="small">1.2 KB · 2018-08-14 21:40</code>
                       </td>
                       <td class="small muted">catalog + tape manifest</td>
@@ -106,7 +106,7 @@
                     </tr>
                     <tr>
                       <th scope="row">sha256</th>
-                      <td class="muted">
+                      <td class="muted settings-example">
                         <code class="small">9f2c…41ab</code>
                       </td>
                       <td class="small muted">catalog + tape manifest</td>
@@ -116,7 +116,7 @@
                     </tr>
                     <tr>
                       <th scope="row">Where on tape</th>
-                      <td class="muted">
+                      <td class="muted settings-example">
                         <code class="small">T007 · pack-0412.tar @ 18432</code>
                       </td>
                       <td class="small muted">catalog + tape manifest</td>
@@ -126,7 +126,7 @@
                     </tr>
                     <tr>
                       <th scope="row">Versions</th>
-                      <td class="muted">
+                      <td class="muted settings-example">
                         <code class="small">v1 written 2026-03-03, job #31</code>
                       </td>
                       <td class="small muted">catalog + tape manifest</td>
@@ -136,7 +136,7 @@
                     </tr>
                     <tr>
                       <th scope="row">Seen on the NAS</th>
-                      <td class="muted">
+                      <td class="muted settings-example">
                         <code class="small">present · last seen today 21:05</code>
                       </td>
                       <td class="small muted">catalog</td>
@@ -146,7 +146,7 @@
                     </tr>
                     <tr>
                       <th scope="row">Last check</th>
-                      <td class="muted">
+                      <td class="muted settings-example">
                         <code class="small">2026-12-12 OK</code>
                       </td>
                       <td class="small muted">catalog</td>
@@ -156,7 +156,7 @@
                     </tr>
                     <tr>
                       <th scope="row">Owner and permissions</th>
-                      <td class="muted">
+                      <td class="muted settings-example">
                         <code class="small">1000:100 0644</code>
                       </td>
                       <td class="small muted">catalog + tape manifest</td>
@@ -171,7 +171,7 @@
                     </tr>
                     <tr>
                       <th scope="row">Type from contents</th>
-                      <td class="muted">
+                      <td class="muted settings-example">
                         <code class="small">text/plain</code>
                       </td>
                       <td class="small muted">catalog</td>
@@ -186,7 +186,7 @@
                     </tr>
                     <tr>
                       <th scope="row">Extended attributes</th>
-                      <td class="muted">
+                      <td class="muted settings-example">
                         <code class="small">user.comment=…</code>
                       </td>
                       <td class="small muted">catalog + tape manifest</td>
@@ -201,7 +201,7 @@
                     </tr>
                     <tr>
                       <th scope="row">Photo and video details</th>
-                      <td class="muted">
+                      <td class="muted settings-example">
                         <code class="small">taken 2019-12-24 · 0:42</code>
                       </td>
                       <td class="small muted">catalog</td>
@@ -215,6 +215,50 @@
               <div class="box-part">
                 <p class="hint">Photo and video details (date taken, camera, length) and previews are kept only for collections of the kind Photos; GPS only where that collection allows it. Everything marked “tape manifest” is also on every tape, so a tape describes its files on its own. A change here does not rewrite tapes.</p>
               </div>
+            </div>
+            <div class="box box--raised">
+              <div class="heading">
+                <div class="heading-text">
+                  <h2>Scans and checks</h2>
+                </div>
+              </div>
+              <label class="field field--inline">
+                Scan every day at
+                <select id="settings-catalog-scan-at" class="control-36" name="scan.at">
+                  <option value="00:00">00:00</option>
+                  <option value="01:00">01:00</option>
+                  <option value="02:00">02:00</option>
+                  <option value="03:00" selected>03:00</option>
+                  <option value="04:00">04:00</option>
+                  <option value="05:00">05:00</option>
+                  <option value="06:00">06:00</option>
+                  <option value="07:00">07:00</option>
+                  <option value="08:00">08:00</option>
+                  <option value="09:00">09:00</option>
+                  <option value="10:00">10:00</option>
+                  <option value="11:00">11:00</option>
+                  <option value="12:00">12:00</option>
+                  <option value="13:00">13:00</option>
+                  <option value="14:00">14:00</option>
+                  <option value="15:00">15:00</option>
+                  <option value="16:00">16:00</option>
+                  <option value="17:00">17:00</option>
+                  <option value="18:00">18:00</option>
+                  <option value="19:00">19:00</option>
+                  <option value="20:00">20:00</option>
+                  <option value="21:00">21:00</option>
+                  <option value="22:00">22:00</option>
+                  <option value="23:00">23:00</option>
+                  <option value="off">never, only with “Scan now”</option>
+                </select>
+              </label>&#32;
+              <p class="hint">A scan looks for what is new on the NAS. The catalog is backed up at 04:00, so choose another time.</p>
+              <label class="field field--inline">
+                Read every tape back after
+                <input id="settings-catalog-every-months" class="mono settings-short" inputmode="numeric" value="12" placeholder="" autocomplete="off" autocapitalize="none" spellcheck="false" name="checks.every_months">
+                <span class="muted">months</span>
+              </label>
+              <p class="hint">Counted from the last time that the whole tape was read. You are told when a tape is due.</p>
             </div>
           </div>
           <aside>
@@ -311,37 +355,39 @@
                   <span class="caption">set in each collection</span>
                 </div>
               </div>
-              <div class="table-scroll">
-                <table class="table" aria-label="Previews">
-                  <thead>
-                    <tr>
-                      <th scope="col">Collection</th>
-                      <th scope="col">Size</th>
-                      <th scope="col">Kept here</th>
-                      <th scope="col" class="num">Uses</th>
-                    </tr>
-                  </thead>&#32;
-                  <tbody>
-                    <tr>
-                      <th scope="row">
-                        <a href="/collections/photos/photos">Photos</a>
-                      </th>
-                      <td class="muted">160 px</td>
-                      <td class="muted">last 10 years</td>
-                      <td class="num muted">none yet</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>&#32;
-              <dl class="kv">
-                &#32;
-                <dt>Other 5 collections</dt>
-                <dd>
-                  no previews ·&#32;
-                  <a href="/collections">see the collections</a>
-                </dd>
-              </dl>
-              <p class="hint">Only collections of the kind Photos have previews. Every tape keeps its own previews, whatever is kept here.</p>
+              <div id="settings-previews" class="stack">
+                <div class="table-scroll">
+                  <table class="table" aria-label="Previews">
+                    <thead>
+                      <tr>
+                        <th scope="col">Collection</th>
+                        <th scope="col">Size</th>
+                        <th scope="col">Kept here</th>
+                        <th scope="col" class="num">Uses</th>
+                      </tr>
+                    </thead>&#32;
+                    <tbody>
+                      <tr>
+                        <th scope="row">
+                          <a href="/collections/photos/photos">Photos</a>
+                        </th>
+                        <td class="muted">160 px</td>
+                        <td class="muted">last 10 years</td>
+                        <td class="num muted">none yet&#32;</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <dl class="kv">
+                  &#32;
+                  <dt>Other 5 collections</dt>
+                  <dd>
+                    no previews ·&#32;
+                    <a href="/collections">see the collections</a>
+                  </dd>
+                </dl>
+                <p class="hint">Only collections of the kind Photos have previews. Every tape keeps its own previews, whatever is kept here.</p>
+              </div>
             </div>
             <div class="box box--raised">
               <div class="heading">
@@ -365,6 +411,7 @@
         </div>
       </form>
       <div id="settings-catalog-error" class="error action-error" role="alert"></div>
+      <div id="settings-previews-place" hx-morph-skip></div>
     </main>
     <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>
   </body>

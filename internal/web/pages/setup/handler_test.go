@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
@@ -100,9 +101,9 @@ func TestPlanPage(t *testing.T) {
 	for _, s := range fixture.Scenarios {
 		a := fixture.Open(s)
 		rd, live := newLive(a)
-		rec := ask(New(rd, live, a).PlanPage, "GET", "/setup/plan")
+		rec := ask(New(rd, live, a, func() time.Time { return now }).PlanPage, "GET", "/setup/plan")
 		checkPage(t, "plan-page-"+string(s), rec, planID)
-		if strings.Count(rec.Body.String(), `role="status"`) != 1 {
+		if strings.Count(rec.Body.String(), `class="visually-hidden" role="status"`) != 1 {
 			t.Errorf("%s: want one status line", s)
 		}
 	}

@@ -19,6 +19,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/restoring"
@@ -104,10 +105,13 @@ func newLibrary50k(t *testing.T) library50k {
 	a.UseCollections(collections)
 	// Nothing makes previews here, because Run is not called.
 	a.UsePreviews(preview.NewService(preview.Config{Log: log, Bus: bus, Store: st, Catalog: files, Previews: pictures, Files: folders, Tapes: tapes.Tapes}))
+	backups, err := backup.Open(ctx, backup.Config{Log: log, Store: st, Bus: bus, DataDir: data, Settings: current.Get})
+	must(err)
+	a.UseCatalog(files, backups) // for the settings
 	jobs.Register(restoring.Name, restoring.New(restoring.Config{
 		Log: log, Store: st, Collections: collections, Catalog: files, Library: tapes, Drives: registry, Folders: folders, Settings: current.Get, StorageDir: root,
 	}))
-	seen := record(behindGate(t, web.DemoRoutes(log, web.Demo{App: a, Now: time.Now})))
+	seen := record(behindGate(t, web.Routes(log, a, bus, nil)))
 	return library50k{app: a, st: st, seen: seen, site: serve(t, seen)}
 }
 
@@ -164,6 +168,42 @@ func TestManyPhotos(t *testing.T) {
 	t.Run("select and restore", l.selectAndRestore)
 	t.Run("on a phone", l.onAPhone)
 	t.Run("photos that nobody needs", l.nobodyNeeds)
+	t.Run("delete the previews", l.deletePreviews)
+}
+
+// deletePreviews does that in the settings on a phone, with the keyboard, while the form has
+// something that is not saved. It is the last one, because the others need the previews.
+func (l library50k) deletePreviews(t *testing.T) {
+	p := openSized(t, l.site+routes.SettingsCatalog(), 390, 844)
+	const prefix, open, dialog = "#settings-catalog-prefix", "#settings-previews .btn", "#settings-previews-dialog"
+	p.run(`document.querySelector("` + prefix + `").select()`)
+	p.press("K")
+
+	ask := func() {
+		t.Helper()
+		p.run(`document.querySelector("` + open + `").focus()`)
+		p.press(kb.Enter)
+		p.waitUntil("the dialog says what would be deleted", `document.querySelector("`+dialog+`")?.open && document.querySelector("`+dialog+`").contains(document.activeElement)`)
+	}
+	ask()
+	if got := value[string](p, `document.querySelector("`+dialog+` dl").innerText.replace(/\s+/g, " ")`); !strings.HasPrefix(got, "Deleted here 17,695 previews · 18 MB Stay here 17,699 previews · 18 MB No tape ") {
+		t.Errorf("the dialog says %q", got)
+	}
+	if wide := value[int](p, `Math.max(document.documentElement.scrollWidth, document.querySelector("`+dialog+`").getBoundingClientRect().right)`); wide > 390 {
+		t.Errorf("the page is %d px wide", wide)
+	}
+	p.press(kb.Escape)
+	p.waitUntil("the dialog is closed, and the focus is back", `!document.querySelector("`+dialog+`")?.open && document.activeElement.matches("`+open+`")`)
+
+	ask()
+	p.run(`document.querySelector("` + dialog + ` .btn--solid").focus()`)
+	p.press(" ")
+	p.waitUntil("half of them are gone", `!document.querySelector("`+dialog+`")?.open && document.querySelector("#settings-previews").innerText.includes("18 MB in ")`)
+	if got := value[string](p, `document.querySelector("`+prefix+`").value`); got != "K" {
+		t.Errorf("after deleting, the prefix is %q", got)
+	}
+	ask()
+	p.waitUntil("nothing more can go", `document.querySelector("`+dialog+`").innerText.includes("17,699 previews") && !document.querySelector("`+dialog+` .btn--solid")`)
 }
 
 // selectAndRestore looks around, selects whole months and years, and restores them. The grid

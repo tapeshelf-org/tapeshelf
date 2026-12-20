@@ -1,5 +1,5 @@
 // Package notices decides when the user is told something, and through which channels. It
-// owns the tables notices, notice_sends and notices_since.
+// owns the tables notices, notice_sends, notices_since and channel_messages.
 //
 // It does not know what there is to tell. An Event is one rule of the settings with the
 // question what is so at this moment; app.Notices is the list of them. The Watcher asks these
@@ -41,6 +41,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/schedule"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 )
 
@@ -182,4 +183,53 @@ func AboutJob(ctx context.Context, q *gen.Queries, job int64) (*Told, error) {
 		return nil, fmt.Errorf("read what was told about job %d: %w", job, err)
 	}
 	return &Told{At: time.Unix(*row.SentAt, 0), Message: notify.Message{Title: row.Title, Text: row.Text, Link: row.Link}}, nil
+}
+
+// Last is the last message that a channel was given, and what became of it.
+type Last struct {
+	notify.Result
+	At    time.Time
+	Title string
+	// Retries means that the channel did not take a message, and gets it again by itself.
+	Retries bool
+}
+
+// Remember stores what became of a message, also of a test. It forgets a channel that is not set
+// up, because nothing was tried.
+func Remember(ctx context.Context, st *store.Store, title string, results []notify.Result) error {
+	now := time.Now().Unix()
+	err := st.WriteTx(ctx, func(q *gen.Queries) error {
+		for _, r := range results {
+			if r.Status == notify.NotConfigured {
+				continue
+			}
+			if err := q.SetChannelMessage(ctx, gen.SetChannelMessageParams{Channel: string(r.Channel), At: now, Title: title, Status: string(r.Status), Detail: r.Detail}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("store the last message of a channel: %w", err)
+	}
+	return nil
+}
+
+// LastOf returns the last message of each channel that ever got one.
+func LastOf(ctx context.Context, st *store.Store) ([]Last, error) {
+	var all []Last
+	err := st.ReadTx(ctx, func(q *gen.Queries) error {
+		rows, err := q.ListChannelMessages(ctx)
+		for _, r := range rows {
+			all = append(all, Last{
+				Result: notify.Result{Channel: notify.Channel(r.Channel), Status: notify.Status(r.Status), Detail: r.Detail},
+				At:     time.Unix(r.At, 0), Title: r.Title, Retries: r.Retries,
+			})
+		}
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read the last message of each channel: %w", err)
+	}
+	return all, nil
 }

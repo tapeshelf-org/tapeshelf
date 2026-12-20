@@ -170,7 +170,7 @@ func TestPreviewQueryPlans(t *testing.T) {
 	p := mustOpenPreviews(t, t.TempDir())
 	s := &Store{writer: p.writer}
 	readAll := []string{
-		"CountPreviewsOnTape", "DoubtPreviewsOnTape",
+		"CountPreviewsOnTape", "CountPreviewsToDelete", "DoubtPreviewsOnTape",
 		"ListPreviewUsage", "ListPreviewVolumes", // a row for each collection or tape
 		"DeleteDroppedImages", "ForgetDroppedImages", // they stop after the first ones
 	}

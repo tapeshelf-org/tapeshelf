@@ -58,6 +58,55 @@ func (q *Queries) CountPreviewsOnTape(ctx context.Context, uuid string) (CountPr
 	return i, err
 }
 
+const countPreviewsToDelete = `-- name: CountPreviewsToDelete :one
+SELECT count(*) AS files, CAST(coalesce(sum(bytes), 0) AS INTEGER) AS bytes,
+    CAST(coalesce(sum(safe), 0) AS INTEGER) AS safe_files, CAST(coalesce(sum(bytes * safe), 0) AS INTEGER) AS safe_bytes
+FROM (
+    SELECT p.bytes, EXISTS (
+        SELECT 1 FROM on_tapes o CROSS JOIN tapes t ON t.id = o.tape
+        WHERE o.sha256 = p.sha256 AND o.good = 1 AND t.collection_id = ?1 AND t.uuid IN (/*SLICE:volumes*/?)
+    ) AS safe
+    FROM previews p WHERE p.collection_id = ?1 AND p.image_id IS NOT NULL
+)
+`
+
+type CountPreviewsToDeleteParams struct {
+	Collection int64
+	Volumes    []string
+}
+
+type CountPreviewsToDeleteRow struct {
+	Files     int64
+	Bytes     int64
+	SafeFiles int64
+	SafeBytes int64
+}
+
+// How many pictures of a collection are here, and how many of them are on one of some volumes
+// too. It reads all rows of the collection, and is for somebody who wants to delete them.
+func (q *Queries) CountPreviewsToDelete(ctx context.Context, arg CountPreviewsToDeleteParams) (CountPreviewsToDeleteRow, error) {
+	query := countPreviewsToDelete
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.Collection)
+	if len(arg.Volumes) > 0 {
+		for _, v := range arg.Volumes {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:volumes*/?", strings.Repeat(",?", len(arg.Volumes))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:volumes*/?", "NULL", 1)
+	}
+	row := q.db.QueryRowContext(ctx, query, queryParams...)
+	var i CountPreviewsToDeleteRow
+	err := row.Scan(
+		&i.Files,
+		&i.Bytes,
+		&i.SafeFiles,
+		&i.SafeBytes,
+	)
+	return i, err
+}
+
 const deleteDroppedImages = `-- name: DeleteDroppedImages :execrows
 DELETE FROM images WHERE id IN (SELECT image_id FROM dropped ORDER BY image_id LIMIT ?)
 `

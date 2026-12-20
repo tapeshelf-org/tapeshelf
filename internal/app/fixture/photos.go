@@ -605,5 +605,25 @@ func mix(a, b color.RGBA, share float64) color.RGBA {
 // LoadPreviews is an action.
 func (a *App) LoadPreviews(context.Context, string, string) (*job.Job, error) { return nil, Refused() }
 
+// PreviewsToDelete has the previews of Previews. Those of photos that no tape has stay.
+func (a *App) PreviewsToDelete(ctx context.Context, id string) (d app.PreviewsToDelete, err error) {
+	c, err := a.Collection(ctx, id)
+	if err != nil {
+		return d, err
+	}
+	if c.Kind != collection.Photos {
+		return d, fault.New(fault.NotFound, "%s is not a collection of photos.", c.Name)
+	}
+	d.Collection = c.Name
+	uses, err := a.Previews(ctx)
+	for _, u := range uses.Usage {
+		if s := c.Statistics; u.Collection == id && u.Bytes > 0 && s.Files > 0 {
+			d.StayFiles, d.StayBytes = s.WaitingFiles, u.Bytes*s.WaitingFiles/s.Files
+			d.Files, d.Bytes = s.Files-d.StayFiles, u.Bytes-d.StayBytes
+		}
+	}
+	return d, err
+}
+
 // DeletePreviews is an action.
 func (a *App) DeletePreviews(context.Context, string) error { return Refused() }

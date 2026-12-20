@@ -98,6 +98,11 @@ templ channels(vm NotifyVM, may bool) {
 	if may {
 		<p class="hint">{ copy.SettingsNotifyTestNote }</p>
 	}
+	<div class="row row--end">
+		@textField(vm.Address, "settings-wide", "url", may)
+	</div>
+	@fieldNotes(vm.Address)
+	<p class="hint">{ copy.SettingsNotifyAddressNote }</p>
 }
 
 // TestResult is the line below a channel. It stays on the page while it is empty, so that

@@ -18,6 +18,8 @@ const (
 
 	ExporterHow = "tapeshelf asks it before every write, and each tape gets the summary of what is on it. " +
 		"If there is no answer in time, the last good summary is used, and the write goes on."
+	// ExporterTrust is what no browser prevents: a page can send data away with WebRTC.
+	ExporterTrust      = "Use only an exporter that you trust. It can bring a page of its own for the summary, and no browser can keep such a page from sending the titles and paths of this collection to another server."
 	ExporterRemove     = "Remove exporter"
 	ExporterRemoved    = "The exporter is removed."
 	ExporterRemoveNote = "Tapes keep the summary that is on them. docs/exporters.md says how exporters work."

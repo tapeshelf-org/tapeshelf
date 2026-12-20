@@ -361,6 +361,8 @@ func JobsNotifyEvent(event string) string {
 		return "finished jobs"
 	case "check_or_copy_due":
 		return "checks and copies that are due"
+	case "exporter_failed":
+		return "exporters that have failed"
 	case "weekly_summary":
 		return "weekly summary"
 	}

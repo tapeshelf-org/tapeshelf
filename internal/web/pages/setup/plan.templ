@@ -6,6 +6,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/collections"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
@@ -190,7 +191,13 @@ templ phone(vm PhoneVM) {
 				}
 				{ vm.Text }
 			}
+			<a href={ routes.SettingsNotify() }>{ copy.PlanPhoneChange }</a>
 		</p>
-		<a class="small" href={ routes.SettingsNotify() }>{ vm.Link }</a>
+		if vm.Test.Button.URL != "" {
+			<div class="row">
+				@ui.ActionBtn(vm.Test.Button)
+			</div>
+			@settings.TestResult(vm.Test.Result)
+		}
 	}
 }

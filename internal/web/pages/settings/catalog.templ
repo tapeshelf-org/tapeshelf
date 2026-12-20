@@ -9,6 +9,11 @@ import (
 templ CatalogPage(vm CatalogPageVM) {
 	@Frame(vm.Frame) {
 		@vm.Form
+		@ui.DialogPlace(placeID) {
+			if vm.Dialog != nil {
+				@DeleteDialog(*vm.Dialog)
+			}
+		}
 	}
 }
 
@@ -33,6 +38,7 @@ templ catalogFields(vm CatalogVM, may bool) {
 	@ui.Two(ui.Ratio32) {
 		<div>
 			@kept(vm, may)
+			@duties(vm, may)
 		</div>
 		<aside>
 			@numbers(vm, may)
@@ -46,7 +52,10 @@ templ catalogFields(vm CatalogVM, may bool) {
 					<a href={ routes.Recovery() }>{ copy.SettingsBackupHow }</a>
 				</p>
 			}
-			@previews(vm)
+			@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+				@ui.H2(copy.SettingsPreviews, copy.SettingsPreviewsSub)
+				@Previews(vm.Previews)
+			}
 			@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
 				@ui.H2(copy.SettingsBrowse, "")
 				<p>
@@ -66,7 +75,7 @@ templ kept(vm CatalogVM, may bool) {
 			<thead>
 				<tr>
 					<th scope="col">{ copy.SettingsKeptField }</th>
-					<th scope="col">{ copy.SettingsKeptExample }</th>
+					<th scope="col" class="settings-example">{ copy.SettingsKeptExample }</th>
 					<th scope="col">{ copy.SettingsKeptWhere }</th>
 					<th scope="col"><span class="visually-hidden">{ copy.SettingsKeptWhen }</span></th>
 				</tr>
@@ -75,7 +84,7 @@ templ kept(vm CatalogVM, may bool) {
 				for _, row := range vm.Kept {
 					<tr>
 						<th scope="row">{ row.Name }</th>
-						<td class="muted"><code class="small">{ row.Example }</code></td>
+						<td class="muted settings-example"><code class="small">{ row.Example }</code></td>
 						<td class="small muted">{ row.Where }</td>
 						<td>
 							if row.Tick.Name != "" {
@@ -217,10 +226,30 @@ templ backupFields(vm CatalogVM, may bool) {
 	}
 }
 
-templ previews(vm CatalogVM) {
+// duties is when tapeshelf does something by itself.
+templ duties(vm CatalogVM, may bool) {
 	@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
-		@ui.H2(copy.SettingsPreviews, copy.SettingsPreviewsSub)
-		if len(vm.Previews) > 0 {
+		@ui.H2(copy.SettingsDuties, "")
+		@ui.FieldInline(vm.ScanAt.Label, "") {
+			@selectField(vm.ScanAt, "control-36", may, "")
+		}
+		@fieldError(vm.ScanAt.ID+"-error", vm.ScanAt.Error)
+		if vm.ScanAt.Locked {
+			@Lock(vm.ScanLock)
+		}
+		<p class="hint">{ copy.SettingsScanNote }</p>
+		@ui.FieldInline(vm.Checks.Label, copy.SettingsCheckMonths) {
+			@textInput(vm.Checks, "settings-short", "numeric", may)
+		}
+		@fieldNotes(vm.Checks)
+		<p class="hint">{ copy.SettingsCheckNote }</p>
+	}
+}
+
+// Previews is what the previews take, with a button for each collection that deletes them.
+templ Previews(vm PreviewsVM) {
+	<div id="settings-previews" class="stack">
+		if len(vm.Rows) > 0 {
 			@ui.Table(ui.TableProps{Label: copy.SettingsPreviews}) {
 				<thead>
 					<tr>
@@ -231,12 +260,17 @@ templ previews(vm CatalogVM) {
 					</tr>
 				</thead>
 				<tbody>
-					for _, p := range vm.Previews {
+					for _, p := range vm.Rows {
 						<tr>
 							<th scope="row"><a href={ p.Href }>{ p.Name }</a></th>
 							<td class="muted">{ p.Size }</td>
 							<td class="muted">{ p.Kept }</td>
-							<td class="num muted">{ p.Uses }</td>
+							<td class="num muted">
+								{ p.Uses }
+								if p.ActionURL != "" && ui.May(ctx, "DELETE", p.ActionURL) {
+									@ui.DialogBtn(p.Delete)
+								}
+							</td>
 						</tr>
 					}
 				</tbody>
@@ -250,9 +284,9 @@ templ previews(vm CatalogVM) {
 					{ p.Value }
 				}
 			}
-			if vm.PreviewTotal != "" {
+			if vm.Total != "" {
 				@ui.KVRow(copy.SettingsPreviewsTotal) {
-					{ vm.PreviewTotal }{ copy.SettingsPreviewsIn }<code>{ vm.PreviewFile }</code>
+					{ vm.Total }{ copy.SettingsPreviewsIn }<code>{ vm.File }</code>
 				}
 			}
 			if vm.Others != "" {
@@ -262,5 +296,56 @@ templ previews(vm CatalogVM) {
 			}
 		}
 		<p class="hint">{ copy.SettingsPreviewsKinds }</p>
+	</div>
+}
+
+// DeleteDialog says how many previews go and how many stay, before anything is deleted.
+templ DeleteDialog(vm DeleteVM) {
+	@ui.Dialog(vm.Dialog) {
+		@DeletePreviews(vm)
+	}
+}
+
+// DeletePreviews is what the dialog has below its title.
+templ DeletePreviews(vm DeleteVM) {
+	<div id={ vm.ID } class="stack settings-delete">
+		if vm.Why == "" || vm.Stay != "" {
+			@ui.KV() {
+				if vm.Why == "" {
+					@ui.KVRow(copy.SettingsPreviewsGo) {
+						{ vm.Go }
+					}
+				}
+				if vm.Stay != "" {
+					@ui.KVRow(copy.SettingsPreviewsStay) {
+						{ vm.Stay }
+						if vm.Why == "" {
+							<div class="hint">{ copy.SettingsPreviewsStayWhy }</div>
+						}
+					}
+				}
+			}
+		}
+		if vm.Why != "" {
+			<p>{ vm.Why }</p>
+		} else {
+			<p class="small">{ copy.SettingsPreviewsAfter }</p>
+		}
+		@ui.ActionError(vm.ID, "")
+		<div class="row">
+			if vm.Why == "" {
+				@ui.ActionBtn(vm.Delete)
+			}
+			@ui.DialogClose(copy.SettingsPreviewsNo, ui.Size40)
+		</div>
+	</div>
+}
+
+// DeleteFailed is the dialog if nobody can say what would be deleted.
+templ DeleteFailed(dialog ui.DialogProps, message string) {
+	@ui.Dialog(dialog) {
+		@ui.BoxPart() {
+			<p class="error" role="alert">{ message }</p>
+		}
 	}
 }

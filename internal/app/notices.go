@@ -17,6 +17,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify/notices"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
@@ -60,6 +61,10 @@ func (a *App) Notices() []notices.Event {
 		{
 			Name: config.EventCheckOrCopyDue, OnceADay: true, Find: a.dueNotices,
 			Several: several(copy.NoticeDueTapes, "tape is", "tapes are"), Page: routes.Tapes(),
+		},
+		{
+			Name: config.EventExporterFailed, Find: a.exporterNotices,
+			Several: several(copy.NoticeExporters, "exporter has", "exporters have"), Page: routes.Collections(),
 		},
 		{
 			Name: config.EventWeeklySummary, Priority: notify.Low, Find: a.weeklyNotices,
@@ -363,6 +368,44 @@ func (a *App) dueNotices(ctx context.Context, m notices.Moment) (all []notices.N
 				Message: notices.Text(copy.NoticeCopy(format.Count(c.Copy), c.From.Name), copy.NoticeCopyNeeds(c.From.ID, string(c.Reason), format.Bytes(c.Plan.Needed), format.Bytes(c.Plan.Free))),
 			})
 		}
+	}
+	return all, nil
+}
+
+// exporterNotices returns the collections whose exporter did not answer a job that was about to
+// write. It is one notice until the exporter gives a good answer, however often it fails. Whoever
+// has asked by hand sees the answer on the page, so that alone is no news.
+func (a *App) exporterNotices(ctx context.Context, m notices.Moment) (all []notices.Notice, err error) {
+	if a.summaries == nil { // as in a test
+		return nil, nil
+	}
+	collections, err := a.collections.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range collections {
+		if c.Settings.Exporter == nil {
+			continue
+		}
+		s, err := a.summaries.Summary(ctx, c.ID)
+		if err != nil {
+			return nil, err
+		}
+		if s.Last == nil || s.Last.Failure == nil {
+			continue
+		}
+		key, failure := "exporter/"+c.ID, s.Last.Failure
+		if !slices.Contains(m.Open, key) && (failure.Reason != summary.ForWrite || failure.At.Before(m.Since)) {
+			continue
+		}
+		last := copy.NoticeExporterNever
+		if s.Last.Run != 0 {
+			last = copy.NoticeExporterLast(format.DateTime(s.Last.At, m.Now))
+		}
+		all = append(all, notices.Notice{
+			Key: key, Returns: true, Page: routes.CollectionSettings(c.ID),
+			Message: notices.Text(copy.NoticeExporter(c.Name), lines(failure.Message, last)),
+		})
 	}
 	return all, nil
 }

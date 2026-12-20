@@ -110,6 +110,54 @@ func (q *Queries) GetNoticesSince(ctx context.Context) (int64, error) {
 	return at, err
 }
 
+const listChannelMessages = `-- name: ListChannelMessages :many
+SELECT channel_messages.channel, channel_messages.at, channel_messages.title, channel_messages.status, channel_messages.detail, EXISTS (
+    SELECT 1 FROM notice_sends JOIN notices ON notices.id = notice_sends.notice
+    WHERE notice_sends.channel = channel_messages.channel AND notice_sends.state = 'waiting' AND notice_sends.tries > 0 AND notices.over_at IS NULL
+) AS retries
+FROM channel_messages
+`
+
+type ListChannelMessagesRow struct {
+	Channel string
+	At      int64
+	Title   string
+	Status  string
+	Detail  string
+	Retries bool
+}
+
+// retries says whether a message that this channel did not take is going to be tried again.
+func (q *Queries) ListChannelMessages(ctx context.Context) ([]ListChannelMessagesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listChannelMessages)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListChannelMessagesRow
+	for rows.Next() {
+		var i ListChannelMessagesRow
+		if err := rows.Scan(
+			&i.Channel,
+			&i.At,
+			&i.Title,
+			&i.Status,
+			&i.Detail,
+			&i.Retries,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listNoticeSends = `-- name: ListNoticeSends :many
 SELECT notice, channel, state, tries, at FROM notice_sends
 `
@@ -226,6 +274,30 @@ func (q *Queries) ListWrittenSince(ctx context.Context, since *int64) ([]ListWri
 		return nil, err
 	}
 	return items, nil
+}
+
+const setChannelMessage = `-- name: SetChannelMessage :exec
+INSERT INTO channel_messages (channel, at, title, status, detail) VALUES (?, ?, ?, ?, ?)
+ON CONFLICT (channel) DO UPDATE SET at = excluded.at, title = excluded.title, status = excluded.status, detail = excluded.detail
+`
+
+type SetChannelMessageParams struct {
+	Channel string
+	At      int64
+	Title   string
+	Status  string
+	Detail  string
+}
+
+func (q *Queries) SetChannelMessage(ctx context.Context, arg SetChannelMessageParams) error {
+	_, err := q.db.ExecContext(ctx, setChannelMessage,
+		arg.Channel,
+		arg.At,
+		arg.Title,
+		arg.Status,
+		arg.Detail,
+	)
+	return err
 }
 
 const setNotice = `-- name: SetNotice :exec

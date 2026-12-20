@@ -27,6 +27,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify/notices"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/token"
@@ -106,6 +107,7 @@ type household struct {
 	result notify.Result
 	err    error // of TestNotification
 	tested []notify.Channel
+	last   []notices.Last
 }
 
 func (a *household) Settings(ctx context.Context) (config.Settings, error) {
@@ -135,6 +137,8 @@ func (a *household) TestNotification(_ context.Context, channel notify.Channel) 
 	result.Channel = channel
 	return result, a.err
 }
+
+func (a *household) LastMessages(context.Context) ([]notices.Last, error) { return a.last, nil }
 
 func open(t *testing.T, env ...string) *household {
 	t.Helper()
@@ -241,6 +245,7 @@ func TestSave(t *testing.T) {
 	form.Set(fieldServer, "smtp.example.org:465")
 	form.Set(fieldUser, "me@example.org")
 	form.Set(fieldTo, "06:00")
+	form.Set(fieldAddress, "https://tapes.example.org")
 	form["phone.weekly_summary"] = []string{"false", "true"}
 	form["email.problem"] = []string{"false"}
 	rec := ask(h.Save, "PATCH", "/settings", form)
@@ -249,12 +254,15 @@ func TestSave(t *testing.T) {
 		t.Errorf("%d %s", rec.Code, body)
 	}
 	n := a.now(t).Notify
+	if a.now(t).Web.BaseURL.Value != "https://tapes.example.org" {
+		t.Errorf("stored the address %+v", a.now(t).Web)
+	}
 	if n.NtfyURL.Value != "https://ntfy.sh/my-topic" || n.MailTo.Value != "you@example.org" || n.SMTPURL.Value != "smtps://me%40example.org@smtp.example.org:465" ||
 		n.QuietTo.Value != "06:00" || n.QuietFrom.Source != config.FromDefault || n.WeeklySummary.Source != config.FromDefault {
 		t.Errorf("stored %+v", n)
 	}
 	want := config.NotifyRule{Event: config.EventProblem, Phone: true}
-	if n.Rules[1] != want || !n.Rules[4].Phone || !n.Rules[4].Email || n.Rules[2].MinJobSeconds != 600 {
+	if n.Rules[1] != want || !n.Rules[5].Phone || !n.Rules[5].Email || n.Rules[2].MinJobSeconds != 600 {
 		t.Errorf("stored the rules %+v", n.Rules)
 	}
 
@@ -293,19 +301,20 @@ func TestSaveWithMistakes(t *testing.T) {
 // TestLockedValues sends what the page never sends: a value that a variable has set.
 func TestLockedValues(t *testing.T) {
 	env := []string{"TAPESHELF_NTFY_URL=https://ntfy.sh/mine", "TAPESHELF_SMTP_URL=smtps://me@smtp.example.org:465", "TAPESHELF_MAIL_TO=you@example.org",
-		"TAPESHELF_QUIET_FROM=22:30", "TAPESHELF_QUIET_TO=06:30", "TAPESHELF_WEEKLY_SUMMARY=false"}
+		"TAPESHELF_QUIET_FROM=22:30", "TAPESHELF_QUIET_TO=06:30", "TAPESHELF_WEEKLY_SUMMARY=false", "TAPESHELF_BASE_URL=https://tapes.example.org"}
 	a := open(t, env...)
 	h := handlers(a)
 	form, before := load(t, h), a.now(t)
 	for name := range form {
-		if strings.HasPrefix(name, "notify.") || strings.HasSuffix(name, "weekly_summary") {
+		if strings.HasPrefix(name, "notify.") || name == fieldAddress || strings.HasSuffix(name, "weekly_summary") {
 			t.Errorf("the form sends the locked value %s", name)
 		}
 	}
 	for field, tt := range map[string]struct{ value, variable string }{
 		fieldTopic: {"https://ntfy.sh/theirs", "TAPESHELF_NTFY_URL"}, fieldMailTo: {"them@example.org", "TAPESHELF_MAIL_TO"},
 		fieldServer: {"evil.example.org", "TAPESHELF_SMTP_URL"}, fieldUser: {"them", "TAPESHELF_SMTP_URL"},
-		fieldFrom: {"01:00", "TAPESHELF_QUIET_FROM"}, fieldTo: {"02:00", "TAPESHELF_QUIET_TO"},
+		fieldAddress: {"https://evil.example.org", "TAPESHELF_BASE_URL"},
+		fieldFrom:    {"01:00", "TAPESHELF_QUIET_FROM"}, fieldTo: {"02:00", "TAPESHELF_QUIET_TO"},
 		"phone.weekly_summary": {"true", "TAPESHELF_WEEKLY_SUMMARY"},
 	} {
 		forged := maps.Clone(form)
@@ -335,8 +344,9 @@ func TestSecretsStayAway(t *testing.T) {
 		t.Errorf("the page has %s", body)
 	}
 	for field, typed := range map[string][]string{
-		fieldTopic:  {"https://me:verysecret@ntfy.sh/mine", "https://tk_verysecret@ntfy.sh/mine", "https://ntfy.sh/mine?auth=verysecret", "ntfy.sh/mine?auth=verysecret", "https://me:very@verysecret@ntfy.sh/mine"},
-		fieldServer: {"smtps://me:verysecret@smtp.example.org", "me:verysecret@smtp.example.org:465", "smtp.example.org#verysecret"},
+		fieldTopic:   {"https://me:verysecret@ntfy.sh/mine", "https://tk_verysecret@ntfy.sh/mine", "https://ntfy.sh/mine?auth=verysecret", "ntfy.sh/mine?auth=verysecret", "https://me:very@verysecret@ntfy.sh/mine"},
+		fieldAddress: {"https://me:verysecret@tapes.example.org", "https://tapes.example.org?token=verysecret"},
+		fieldServer:  {"smtps://me:verysecret@smtp.example.org", "me:verysecret@smtp.example.org:465", "smtp.example.org#verysecret"},
 	} {
 		for _, value := range typed {
 			form := maps.Clone(form)
@@ -363,13 +373,13 @@ func TestSwitchedOffSummary(t *testing.T) {
 	}
 	form.Set(fieldMailTo, "you@example.org")
 	ask(h.Save, "PATCH", "/settings", form)
-	if n := a.now(t).Notify; n.WeeklySummary.Value || !n.Rules[4].Email || n.MailTo.Value == "" {
+	if n := a.now(t).Notify; n.WeeklySummary.Value || !n.Rules[5].Email || n.MailTo.Value == "" {
 		t.Errorf("another change has touched the summary: %+v", n)
 	}
 	form.Set(fieldVersion, "3")
 	form["phone.weekly_summary"] = []string{"false", "true"}
 	ask(h.Save, "PATCH", "/settings", form)
-	if n := a.now(t).Notify; !n.WeeklySummary.Value || !n.Rules[4].Phone || n.Rules[4].Email {
+	if n := a.now(t).Notify; !n.WeeklySummary.Value || !n.Rules[5].Phone || n.Rules[5].Email {
 		t.Errorf("a tick does not switch it on: %+v", n)
 	}
 }
@@ -409,6 +419,25 @@ func TestTest(t *testing.T) {
 	}
 	if !strings.Contains(ask(h.notify.Page, "GET", "/settings/notifications", nil).Body.String(), `id="settings-notify-ntfy-test"`) {
 		t.Error("the page has no place for the result")
+	}
+}
+
+// The page shows the last message of each channel that is set up, also after something was saved.
+func TestLastMessages(t *testing.T) {
+	a := open(t, "TAPESHELF_NTFY_URL=https://ntfy.sh/ts-7f3a")
+	h := handlers(a)
+	yesterday := golden.Now.AddDate(0, 0, -1)
+	a.last = []notices.Last{
+		{Result: notify.Result{Channel: notify.Ntfy, Status: notify.Failed, Detail: "ntfy.sh did not answer within 15 seconds."}, At: yesterday, Title: "Insert T008", Retries: true},
+		{Result: notify.Result{Channel: notify.Email, Status: notify.Sent, Detail: "It was sent."}, At: yesterday, Title: "To nobody"},
+	}
+	for name, body := range map[string]string{
+		"the page": ask(h.notify.Page, "GET", "/settings/notifications", nil).Body.String(),
+		"a change": ask(h.Save, "PATCH", "/settings", url.Values{fieldForm: {notifyID}, "version": {"1"}, fieldFrom: {"22:00"}}).Body.String(),
+	} {
+		if want := `text-bad" role="status">✗ Dec 17, 21:24 · “Insert T008”: ntfy.sh did not answer within 15 seconds. tapeshelf tries it again by itself.</p>`; !strings.Contains(body, want) || strings.Contains(body, "To nobody") {
+			t.Errorf("%s does not have %q only: %s", name, want, body)
+		}
 	}
 }
 

@@ -56,7 +56,7 @@ var duringSetup = []struct {
 		"GET /labels/pdf", "POST /labels/pdf", "GET /labels/test-print", "POST /labels/test-print",
 	}},
 	{"the settings can be needed for any step, also the password of a share or a token", []string{
-		"GET /settings", "GET /settings/notifications", "GET /settings/catalog", "GET /settings/drives", "GET /settings/access",
+		"GET /settings", "GET /settings/notifications", "GET /settings/catalog", "GET /settings/catalog/previews/{id}", "GET /settings/drives", "GET /settings/access",
 		"PATCH /settings", "POST /settings/notifications/test", "POST /catalog/backup",
 		"POST /tokens", "DELETE /tokens/{id}",
 	}},

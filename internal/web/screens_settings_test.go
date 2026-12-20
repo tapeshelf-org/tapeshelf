@@ -23,8 +23,10 @@ var settingsBuilders = map[string]builder{
 	"Tokens":         {"POST", routes.Tokens(), "POST /tokens"},
 	"Token":          {"DELETE", routes.Token("a b/c"), "DELETE /tokens/{id}"},
 
-	"SettingsCatalog": {"GET", routes.SettingsCatalog(), "GET /settings/catalog"},
-	"CatalogBackup":   {"POST", routes.CatalogBackup(), "POST /catalog/backup"},
+	"SettingsCatalog":  {"GET", routes.SettingsCatalog(), "GET /settings/catalog"},
+	"SettingsPreviews": {"GET", routes.SettingsPreviews("a b/c"), "GET /settings/catalog/previews/{id}"},
+
+	"CatalogBackup": {"POST", routes.CatalogBackup(), "POST /catalog/backup"},
 
 	"CatalogBackupFile": {"GET", routes.CatalogBackupFile("a b/c"), "GET /settings/catalog/backups/{name}"},
 }

@@ -38,7 +38,7 @@ func setupScreens(s *site) {
 	}
 
 	if a, ok := appFor[setup.App](s); ok {
-		h := setup.New(s.render, s.live, a)
+		h := setup.New(s.render, s.live, a, s.now)
 		s.mux.HandleFunc("GET /setup/plan", access.Read, h.PlanPage)
 		s.mux.HandleFunc("PUT /plan", access.Manage, h.ChangePlan)
 		s.mux.HandleFunc("POST /plan/reset", access.Manage, h.ResetPlan)

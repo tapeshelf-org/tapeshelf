@@ -30,6 +30,14 @@ type CatalogBackup struct {
 	Problem  string
 }
 
+type ChannelMessage struct {
+	Channel string
+	At      int64
+	Title   string
+	Status  string
+	Detail  string
+}
+
 type Collection struct {
 	ID          int64
 	Slug        string

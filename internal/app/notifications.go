@@ -15,10 +15,18 @@ import (
 // recorded for the list of what is left to do after the setup.
 func (a *App) TestNotification(ctx context.Context, channel notify.Channel) (notify.Result, error) {
 	result, err := a.notifier.Test(ctx, channel)
+	if err == nil {
+		err = notices.Remember(ctx, a.store, notify.TestTitle, []notify.Result{result})
+	}
 	if err != nil || result.Status != notify.Sent {
 		return result, err
 	}
 	return result, a.setup.SetTested(ctx, channel)
+}
+
+// LastMessages returns the last message that each channel was given, and what became of it.
+func (a *App) LastMessages(ctx context.Context) ([]notices.Last, error) {
+	return notices.LastOf(ctx, a.store)
 }
 
 // Messages is what a channel tells somebody, in the order of the settings.

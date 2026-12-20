@@ -117,6 +117,7 @@ const (
 	EventProblem        NotifyEvent = "problem"
 	EventJobFinished    NotifyEvent = "job_finished"
 	EventCheckOrCopyDue NotifyEvent = "check_or_copy_due"
+	EventExporterFailed NotifyEvent = "exporter_failed"
 	EventWeeklySummary  NotifyEvent = "weekly_summary"
 )
 

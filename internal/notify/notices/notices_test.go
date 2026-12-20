@@ -512,3 +512,38 @@ func TestChannels(t *testing.T) {
 		t.Errorf("a rule without a tick goes to %s", got)
 	}
 }
+
+// What became of the last message is there after a restart, for each channel by itself.
+func TestTheLastMessageOfAChannel(t *testing.T) {
+	inHome(t, func(h *home) {
+		last := func(when string, want ...string) {
+			t.Helper()
+			all, err := LastOf(h.t.Context(), h.store)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for _, l := range all {
+				got = append(got, fmt.Sprintf("%s %s %s: %s, again %t", l.At.Format("15:04"), l.Channel, l.Status, l.Title, l.Retries))
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("%s: %q, want %q", when, got, want)
+			}
+		}
+		last("before the first message")
+		h.answer(notify.Email, notify.Failed)
+		h.answer(notify.Extra, notify.NotConfigured)
+		h.set(&h.problems, one("p"))
+		h.restart()
+		last("a channel fails", "12:00 email failed: about p, again true", "12:00 ntfy sent: about p, again false")
+		h.set(&h.problems)
+		last("nobody needs the message any more", "12:00 email failed: about p, again false", "12:00 ntfy sent: about p, again false")
+		h.pass(time.Hour)
+		if err := Remember(h.t.Context(), h.store, notify.TestTitle, []notify.Result{{Channel: notify.Email, Status: notify.Sent}}); err != nil {
+			t.Fatal(err)
+		}
+		last("a test", "13:00 email sent: Test from tapeshelf, again false", "12:00 ntfy sent: about p, again false")
+		h.pass(40 * 24 * time.Hour)
+		last("after the notices are forgotten", "13:00 email sent: Test from tapeshelf, again false", "12:00 ntfy sent: about p, again false")
+	})
+}

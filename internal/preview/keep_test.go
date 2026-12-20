@@ -107,10 +107,18 @@ func (r *rig) wantPlaces(when string, place preview.Place, want ...string) {
 	}
 }
 
+// delete deletes the previews, and checks that exactly what was announced has gone.
 func (r *rig) delete() {
 	r.t.Helper()
-	_, err := r.Delete(r.t.Context(), r.number("photos"))
+	before, err := r.Deletable(r.t.Context(), r.number("photos"))
 	must(r.t, err)
+	deleted, err := r.Delete(r.t.Context(), r.number("photos"))
+	must(r.t, err)
+	after, err := r.Deletable(r.t.Context(), r.number("photos"))
+	must(r.t, err)
+	if deleted != before.Files || after != (preview.Deletable{StayFiles: before.StayFiles, StayBytes: before.StayBytes}) {
+		r.t.Errorf("announced %+v, deleted %d, and now there are %+v", before, deleted, after)
+	}
 }
 
 func (r *rig) keep(setting string) {

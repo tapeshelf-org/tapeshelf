@@ -256,7 +256,7 @@ func (a *changing) SetBlankTapes(_ context.Context, n int) (int, error) {
 func TestPlanActions(t *testing.T) {
 	a := &changing{App: fixture.Open(fixture.FreshInstall)}
 	rd, live := newLive(a.App)
-	h := New(rd, live, a)
+	h := New(rd, live, a, func() time.Time { return now })
 	do := func(handler http.HandlerFunc, method string, fields url.Values, want, shown string) {
 		t.Helper()
 		a.asked = nil

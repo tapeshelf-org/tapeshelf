@@ -17,7 +17,6 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
@@ -26,6 +25,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
 )
 
@@ -33,6 +33,7 @@ import (
 var lockedCatalog = []string{
 	"TAPESHELF_TAPE_PREFIX=K", "TAPESHELF_TAPE_DIGITS=4", "TAPESHELF_COPY_SCHEME=next_free", "TAPESHELF_BACKUP_DIR=/mnt/backup",
 	"TAPESHELF_BACKUP_KEEP=7", "TAPESHELF_KEEP_OWNER=false", "TAPESHELF_KEEP_MIME=false", "TAPESHELF_KEEP_XATTRS=true",
+	"TAPESHELF_SCAN_AT=off", "TAPESHELF_CHECK_EVERY_MONTHS=6",
 }
 
 func TestCatalogPage(t *testing.T) {
@@ -55,7 +56,7 @@ func TestCatalogPage(t *testing.T) {
 
 func TestCatalogPageForReaders(t *testing.T) {
 	body := askAs(access.Read, handlers(fixture.Open(fixture.Everyday)).catalog.Page, "GET", "/settings/catalog", nil).Body.String()
-	for _, wrong := range []string{routes.CatalogBackupFile(""), copy.SettingsBackupGet, "<form", "hx-patch", `hx-action="/`, `type="submit"`, `type="hidden"`, ` name="numbering.prefix"`} {
+	for _, wrong := range []string{routes.CatalogBackupFile(""), copy.SettingsBackupGet, routes.SettingsPreviews(""), "<form", "hx-patch", `hx-action="/`, `type="submit"`, `type="hidden"`, ` name="numbering.prefix"`} {
 		if strings.Contains(body, wrong) {
 			t.Errorf("a reader gets %s", wrong)
 		}
@@ -80,6 +81,8 @@ func TestSaveCatalog(t *testing.T) {
 	form.Set(fieldDigits, " 4 ")
 	form.Set(fieldCopies, config.CopyNextFree)
 	form.Set(fieldBackupKeep, "14")
+	form.Set(fieldScanAt, "off")
+	form.Set(fieldChecks, "24")
 	form["catalog.keep_owner"] = []string{"false"}
 	form["catalog.keep_xattrs"] = []string{"false", "true"}
 	rec := ask(h.Save, "PATCH", "/settings", form)
@@ -91,6 +94,12 @@ func TestSaveCatalog(t *testing.T) {
 	s := a.now(t)
 	if n := s.Numbering; n.Prefix.Value != "K" || n.Digits.Value != 4 || n.CopyScheme.Value != config.CopyNextFree {
 		t.Errorf("stored %+v", n)
+	}
+	if s.Scan.At.Value != config.Off || s.Checks.EveryMonths.Value != 24 {
+		t.Errorf("stored %+v and %+v", s.Scan, s.Checks)
+	}
+	if !strings.Contains(body, `<option value="off" selected>`) {
+		t.Errorf("the form does not say that scans are off: %s", body)
 	}
 	if c := s.Catalog; c.BackupKeep.Value != 14 || c.KeepOwner.Value || !c.KeepXattrs.Value || c.KeepMime.Source != config.FromDefault || c.BackupDir.Source != config.FromDefault {
 		t.Errorf("stored %+v", c)
@@ -105,6 +114,8 @@ func TestCatalogMistakes(t *testing.T) {
 	form.Set(fieldDigits, "many")
 	form.Set(fieldBackupDir, "backup")
 	form.Set(fieldBackupKeep, "0")
+	form.Set(fieldChecks, "0")
+	form.Set(fieldScanAt, "noon")
 	form["catalog.keep_mime"] = []string{"false"}
 	rec := ask(h.Save, "PATCH", "/settings", form)
 	body := rec.Body.String()
@@ -113,6 +124,7 @@ func TestCatalogMistakes(t *testing.T) {
 	}
 	for _, want := range []string{
 		"Prefix must have 1 to 2 letters", "Digits must be a whole number from 3 to 4.", "Folder must be an absolute path.", "Keep must be a whole number from 1 to 365.",
+		"Read every tape back after must be a whole number from 1 to 120.", "Scan every day at must be",
 		`value="many"`, `value="tape"`, `<input type="checkbox" name="catalog.keep_mime" value="true" aria-label="Keep Type from contents">`,
 	} {
 		if !strings.Contains(body, want) {
@@ -132,6 +144,7 @@ func TestLockedCatalog(t *testing.T) {
 	for field, value := range map[string]string{
 		fieldPrefix: "X", fieldDigits: "3", fieldCopies: config.CopyPlus100, fieldBackupDir: "/elsewhere", fieldBackupKeep: "9",
 		"catalog.keep_owner": "true", "catalog.keep_mime": "true", "catalog.keep_xattrs": "false",
+		fieldScanAt: "05:00", fieldChecks: "24",
 	} {
 		forged := maps.Clone(form)
 		forged[field] = []string{value}
@@ -288,22 +301,88 @@ func TestPreviewsOfCollections(t *testing.T) {
 	}{
 		"nothing":     {nil, nil, nil, "", ""},
 		"no photos":   {nil, []collection.Collection{games}, nil, "", "The other collection"},
-		"not yet":     {nil, []collection.Collection{photos("a", "none")}, []PreviewVM{{"A", "/collections/a/photos", "256 px", "none, read from tape", "none yet"}}, "", ""},
-		"two of four": {[]preview.Usage{{Collection: "a", Bytes: 2_000_000}, {Collection: "b", Bytes: 3_000_000}}, []collection.Collection{photos("a", "5y"), games, photos("b", "1y"), games}, []PreviewVM{{"A", "/collections/a/photos", "256 px", "last 5 years", "2.0 MB"}, {"B", "/collections/b/photos", "256 px", "last year", "3.0 MB"}}, "5.0 MB", "Other 2 collections"},
+		"not yet":     {nil, []collection.Collection{photos("a", "none")}, []PreviewVM{{Name: "A", Href: "/collections/a/photos", Size: "256 px", Kept: "none, read from tape", Uses: "none yet"}}, "", ""},
+		"two of four": {[]preview.Usage{{Collection: "a", Bytes: 2_000_000}, {Collection: "b", Bytes: 3_000_000}}, []collection.Collection{photos("a", "5y"), games, photos("b", "1y"), games}, []PreviewVM{{Name: "A", Href: "/collections/a/photos", Size: "256 px", Kept: "last 5 years", Uses: "2.0 MB"}, {Name: "B", Href: "/collections/b/photos", Size: "256 px", Kept: "last year", Uses: "3.0 MB"}}, "5.0 MB", "Other 2 collections"},
 		"an exporter": {[]preview.Usage{{Collection: "games", EntryBytes: 4_000_000}}, []collection.Collection{games}, nil, "4.0 MB", "The other collection"},
 	} {
-		status := app.CatalogStatus{Overview: catalog.Overview{}, File: "/data/catalog.db", Previews: tt.used}
-		vm := newCatalog(config.Settings{}, entry{}, status, tt.collections, golden.Now)
-		if len(vm.Previews) != len(tt.rows) || vm.PreviewTotal != tt.total || vm.Others != tt.others || (vm.PreviewFile == "/data/previews.db") != (tt.total != "") {
+		vm := newPreviews(app.PreviewsStatus{File: "/data/previews.db", Usage: tt.used}, tt.collections)
+		if len(vm.Rows) != len(tt.rows) || vm.Total != tt.total || vm.Others != tt.others || (vm.File == "/data/previews.db") != (tt.total != "") {
 			t.Fatalf("%s: %+v", name, vm)
 		}
-		for i := range tt.rows {
-			if vm.Previews[i] != tt.rows[i] {
-				t.Errorf("%s: %+v, want %+v", name, vm.Previews[i], tt.rows[i])
+		for i, want := range tt.rows {
+			if want.Uses != copy.SettingsPreviewsNone { // there is something to delete
+				id := strings.ToLower(want.Name)
+				want.ActionURL = routes.CollectionPreviews(id)
+				want.Delete = ui.DialogBtnProps{Label: "Delete…", Of: want.Name, URL: "/settings/catalog/previews/" + id, Place: placeID, Size: ui.Size32}
+			}
+			if vm.Rows[i] != want {
+				t.Errorf("%s: %+v, want %+v", name, vm.Rows[i], want)
 			}
 		}
 		if got := fmt.Sprint(vm.SummaryPictures); (got == "[{Pictures in the summary of Games 4.0 MB}]") != (name == "an exporter") || name != "an exporter" && got != "[]" {
 			t.Errorf("%s: the pictures of summaries are %s", name, got)
+		}
+	}
+}
+
+// deleter has previews, and a job that may be in the way.
+type deleter struct {
+	*household
+	d   app.PreviewsToDelete
+	err error
+}
+
+func (a *deleter) PreviewsToDelete(context.Context, string) (app.PreviewsToDelete, error) {
+	return a.d, a.err
+}
+
+// The dialog says exactly what goes and what stays, and has a button only if something can go.
+func TestDialogToDeletePreviews(t *testing.T) {
+	a := &deleter{household: open(t)}
+	h := handlers(a)
+	get := func(target string) *httptest.ResponseRecorder {
+		return ask(func(w http.ResponseWriter, r *http.Request) {
+			r.SetPathValue("id", "photos")
+			if target != "" {
+				r.Header.Set("HX-Target", "div#"+target)
+			}
+			h.catalog.DeletePreviews(w, r)
+		}, "GET", "/settings/catalog/previews/photos", nil)
+	}
+	const button = `hx-action="/collections/photos/previews"`
+	for name, tt := range map[string]struct {
+		d      preview.Deletable
+		job    int64
+		want   []string
+		button bool
+	}{
+		"some stay": {preview.Deletable{Files: 12000, Bytes: 150_000_000, StayFiles: 1, StayBytes: 20_000}, 0,
+			[]string{"12,000 previews · 150 MB", "1 preview · 20 KB", "nobody could load them back", "only names"}, true},
+		"all go":        {preview.Deletable{Files: 3, Bytes: 1000}, 0, []string{"3 previews · 1.0 KB"}, true},
+		"all stay":      {preview.Deletable{StayFiles: 5, StayBytes: 1000}, 0, []string{"5 previews · 1.0 KB", "so they all stay"}, false},
+		"none":          {preview.Deletable{}, 0, []string{"There are no previews of this collection"}, false},
+		"a job is busy": {preview.Deletable{Files: 3, Bytes: 1000}, 12, []string{"Job #12 loads previews"}, false},
+	} {
+		a.d = app.PreviewsToDelete{Collection: "Photos", Deletable: tt.d, LoadedBy: tt.job}
+		body := get(placeID).Body.String()
+		for _, want := range append(tt.want, "<dialog", "Delete the previews of Photos?") {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s: the dialog does not have %q: %s", name, want, body)
+			}
+		}
+		if strings.Contains(body, button) != tt.button || strings.Contains(body, "Stay here") != (tt.d.StayFiles > 0) || strings.Contains(body, "data-page") {
+			t.Errorf("%s: %s", name, body)
+		}
+	}
+
+	a.d = app.PreviewsToDelete{Collection: "Photos", LoadedBy: 12}
+	if body := get("").Body.String(); !strings.Contains(body, `<nav class="sidebar"`) || !strings.Contains(body, `data-page="/settings/catalog"`) || !strings.Contains(body, "Job #12") {
+		t.Errorf("the address alone answers with %s", body)
+	}
+	a.err = fault.New(fault.NotFound, "There is no collection photos.")
+	for target, want := range map[string]string{placeID: "<dialog", "": `<nav class="sidebar"`} {
+		if rec := get(target); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "There is no collection photos.") || !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("without the collection: %d %s", rec.Code, rec.Body)
 		}
 	}
 }

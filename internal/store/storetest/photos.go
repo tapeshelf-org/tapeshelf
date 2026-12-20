@@ -79,14 +79,17 @@ INSERT INTO tapes (id, uuid, collection_id) VALUES (1, '$UUID', $COLLECTION);
 CREATE TEMP TABLE n AS WITH RECURSIVE c (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM c WHERE i < $PHOTOS)
 SELECT i, CAST(printf('%032d', i) AS BLOB) AS sha256, i % 5 = 0 OR 978307200 + (i * 7919 % 9000) * 86400 >= $SINCE AS here FROM c;
 INSERT INTO on_tapes (sha256, tape, zip, good) SELECT sha256, 1, 1, 1 FROM n WHERE i <= $PHOTOS / 2;
+INSERT INTO images (id, jpeg) SELECT i, jpeg FROM n JOIN samples ON number = i % $IMAGES WHERE here;
 INSERT INTO previews (sha256, collection_id, px, version, made_at, image_id, bytes)
-SELECT sha256, $COLLECTION, 64, 1, 1600000000, iif(here, 1 + i % $IMAGES, NULL), iif(here, 1000, 0) FROM n;
+SELECT sha256, $COLLECTION, 64, 1, 1600000000, iif(here, i, NULL), iif(here, 1000, 0) FROM n;
 DROP TABLE n;
+DROP TABLE samples;
 `
 
 // FillPreviews gives the photos of FillPhotos their previews, in the database previews.db of
 // a folder, which nobody else may have open. The tape has the previews of its photos, and those
-// of photos from before since are only there. There can be fewer images than photos.
+// of photos from before since are only there. There can be fewer images than photos, and then several have the
+// same one. Each preview has its own row with it, as always.
 func FillPreviews(t testing.TB, dir string, collection int64, volume string, count int, since time.Time, images [][]byte) {
 	t.Helper()
 	dsn := url.URL{Scheme: "file", Path: filepath.Join(dir, store.PreviewsFileName), RawQuery: "_txlock=immediate"}
@@ -100,8 +103,11 @@ func FillPreviews(t testing.TB, dir string, collection int64, volume string, cou
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
+	if _, err := tx.ExecContext(t.Context(), "CREATE TEMP TABLE samples (number INTEGER PRIMARY KEY, jpeg BLOB)"); err != nil {
+		t.Fatal(err)
+	}
 	for i, image := range images {
-		if _, err := tx.ExecContext(t.Context(), "INSERT INTO images (id, jpeg) VALUES (?, ?)", i+1, image); err != nil {
+		if _, err := tx.ExecContext(t.Context(), "INSERT INTO samples VALUES (?, ?)", i, image); err != nil {
 			t.Fatal(err)
 		}
 	}

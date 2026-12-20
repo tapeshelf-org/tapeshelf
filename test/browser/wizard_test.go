@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -23,7 +26,7 @@ import (
 )
 
 // freshInstallation is the whole program with a new data folder, and a folder of films on the NAS.
-func freshInstallation(t *testing.T, source drives.Source) (site string) {
+func freshInstallation(t *testing.T, source drives.Source, env ...string) (site string) {
 	t.Helper()
 	must := func(err error) {
 		t.Helper()
@@ -43,15 +46,15 @@ func freshInstallation(t *testing.T, source drives.Source) (site string) {
 		file := filepath.Join(film, "film.mkv")
 		must(errors.Join(os.WriteFile(file, make([]byte, 2000+n), 0o644), os.Chtimes(file, changed, changed)))
 	}
-	return program(t, root, source, nil)
+	return program(t, root, source, nil, env...)
 }
 
 // program is the whole program with a new data folder. maker makes the previews, if it is not
 // nil.
-func program(t *testing.T, root string, source drives.Source, maker preview.Maker) (site string) {
+func program(t *testing.T, root string, source drives.Source, maker preview.Maker, env ...string) (site string) {
 	t.Helper()
 	data := t.TempDir()
-	cfg, err := config.Load([]string{"TAPESHELF_DATA_DIR=" + data, "TAPESHELF_STORAGE_DIR=" + root, "TAPESHELF_STAGING_DIR=" + t.TempDir()})
+	cfg, err := config.Load(append(env, "TAPESHELF_DATA_DIR="+data, "TAPESHELF_STORAGE_DIR="+root, "TAPESHELF_STAGING_DIR="+t.TempDir()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +110,9 @@ func TestTheWholeSetup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := open(t, freshInstallation(t, sim.Find))
+	ntfy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, `{"id":"1"}`) }))
+	defer ntfy.Close()
+	p := open(t, freshInstallation(t, sim.Find, "TAPESHELF_NTFY_URL="+ntfy.URL+"/my-topic"))
 	p.waitUntil("Overview leads to the first step", at(routes.Setup(), "#setup-drive-checks")+" && "+shows("#setup-drive-checks", "SIMULATOR"))
 	p.next(routes.SetupStorage(), "#setup-storage-mounts")
 	p.next(routes.SetupData(), "#setup-data-collections")
@@ -116,6 +121,8 @@ func TestTheWholeSetup(t *testing.T) {
 	p.click(add)
 	p.waitUntil("it is there", `document.querySelector('#setup-data-collections button[hx-action$="/accept"][hx-method="delete"]')`)
 	p.next(routes.SetupPlan(), "#setup-plan")
+	p.click(`#setup-plan button[hx-action="/settings/notifications/test"]`)
+	p.waitUntil("a test has got to the phone", shows("#setup-plan", "has accepted the message"))
 	p.next(routes.SetupFirstTape(), "#setup-first-tape")
 
 	// The first scan was before the collection, so it has not counted its files.

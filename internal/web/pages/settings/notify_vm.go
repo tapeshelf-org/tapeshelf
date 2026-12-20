@@ -12,6 +12,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify/notices"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
@@ -34,6 +35,8 @@ const (
 	fieldRules  = "notify.rules" // only in errors
 	fieldWeekly = "notify.weekly_summary"
 
+	fieldAddress = "web.base_url" // here, because the links in messages begin with it
+
 	phone = "phone."
 	email = "email."
 )
@@ -55,6 +58,7 @@ type NotifyVM struct {
 	Extra                []string // the services, without their addresses
 	ExtraLock            LockVM
 	Phone, Email, Others TestVM
+	Address              FieldVM
 
 	Rules      []RuleVM
 	RulesError string
@@ -94,7 +98,7 @@ type TestVM struct {
 	Result ResultVM
 }
 
-// ResultVM is what became of a test. It is empty before there was one.
+// ResultVM is what became of the last message, or of a test. It is empty before there was one.
 type ResultVM struct {
 	ID, Text        string
 	Ok, Bad, Partly bool
@@ -116,7 +120,7 @@ type TickVM struct {
 	Error       string
 }
 
-func newNotify(s config.Settings, e entry) NotifyVM {
+func newNotify(s config.Settings, last []notices.Last, e entry, now time.Time) NotifyVM {
 	n, typed, wrong := s.Notify, e.typed, e.wrong
 	server, user := mailServer(n.SMTPURL.Value)
 	field := func(name, label, sample string, setting config.Setting[string], value string) FieldVM {
@@ -138,6 +142,8 @@ func newNotify(s config.Settings, e entry) NotifyVM {
 		User:   field(fieldUser, copy.SettingsNotifyUser, copy.SettingsNotifyUserSample, n.SMTPURL, user),
 		Extra:  n.ExtraURLs.Value, ExtraLock: LockVM{n.ExtraURLs.EnvVar},
 
+		Address: field(fieldAddress, copy.SettingsNotifyAddress, copy.SettingsNotifyAddressSample, s.Web.BaseURL, s.Web.BaseURL.Value),
+
 		Phone:  newTest(notify.Ntfy, copy.SettingsNotifyPhone, n.NtfyURL.Value != ""),
 		Email:  newTest(notify.Email, copy.SettingsNotifyEmail, mailReady(n)),
 		Others: newTest(notify.Extra, copy.SettingsNotifyExtra, true),
@@ -146,6 +152,9 @@ func newNotify(s config.Settings, e entry) NotifyVM {
 		To:         newTimes(fieldTo, copy.SettingsNotifyQuietEnd, n.QuietTo, typed, wrong),
 		QuietNote:  quietNote(n.QuietFrom.Value, n.QuietTo.Value),
 		RulesError: wrong[fieldRules],
+	}
+	for _, t := range []*TestVM{&vm.Phone, &vm.Email, &vm.Others} {
+		t.addLast(last, now)
 	}
 	vm.MailLocks = locks(n.MailTo, n.SMTPURL)
 	vm.MailHere = len(vm.MailLocks) == 0
@@ -167,7 +176,7 @@ func newNotify(s config.Settings, e entry) NotifyVM {
 }
 
 func idOf(name string) string {
-	return notifyID + "-" + strings.NewReplacer("notify.", "", ".", "-", "_", "-").Replace(name)
+	return notifyID + "-" + strings.NewReplacer("notify.", "", "web.", "", ".", "-", "_", "-").Replace(name)
 }
 
 func mailReady(n config.NotificationSettings) bool {
@@ -195,8 +204,39 @@ func newTest(channel notify.Channel, name string, ready bool) TestVM {
 	}
 }
 
+// addLast shows what became of the last message, if the channel is still set up.
+func (t *TestVM) addLast(last []notices.Last, now time.Time) {
+	i := slices.IndexFunc(last, func(m notices.Last) bool { return testID(m.Channel) == t.Result.ID })
+	if i >= 0 && !t.Button.Disabled {
+		t.Result = newLast(last[i], now)
+	}
+}
+
+// PhoneTest is the button for the phone with its result, for a fragment of another page. Its
+// template has TestResult, too.
+func PhoneTest(s config.NotificationSettings, last []notices.Last, fragment string, now time.Time) TestVM {
+	t := newTest(notify.Ntfy, copy.SettingsNotifyPhone, s.NtfyURL.Value != "")
+	t.Button.Target = "#" + fragment
+	t.addLast(last, now)
+	return t
+}
+
+// newResult is for a test that has just ended.
 func newResult(r notify.Result, now time.Time) ResultVM {
-	vm := ResultVM{ID: testID(r.Channel), Text: r.Detail}
+	return resultOf(r, timeOf(now), r.Detail)
+}
+
+// newLast is for the message that a channel got last, which nobody has to have watched.
+func newLast(m notices.Last, now time.Time) ResultVM {
+	text := copy.SettingsNotifyLast(m.Title, m.Detail)
+	if m.Retries {
+		text += copy.SettingsNotifyRetries
+	}
+	return resultOf(m.Result, format.DateTime(m.At, now), text)
+}
+
+func resultOf(r notify.Result, at, text string) ResultVM {
+	vm := ResultVM{ID: testID(r.Channel), Text: text}
 	switch r.Status {
 	case notify.Sent:
 		vm.Ok = true
@@ -207,7 +247,7 @@ func newResult(r notify.Result, now time.Time) ResultVM {
 	default: // notify.NotConfigured: nothing was tried
 		return vm
 	}
-	vm.Text = copy.SettingsNotifyResult(vm.Ok, timeOf(now), r.Detail)
+	vm.Text = copy.SettingsNotifyResult(vm.Ok, at, text)
 	return vm
 }
 
@@ -283,6 +323,7 @@ func (h *NotifyHandler) changes(all config.Settings, v url.Values) changes {
 	before, set := all.Notify, changes{}
 	set.text(v, fieldTopic, before.NtfyURL)
 	set.text(v, fieldMailTo, before.MailTo)
+	set.text(v, fieldAddress, all.Web.BaseURL)
 	set.text(v, fieldFrom, before.QuietFrom)
 	set.text(v, fieldTo, before.QuietTo)
 
@@ -382,7 +423,7 @@ func (h *NotifyHandler) places() map[string]place {
 		fieldTopic: {fieldTopic, copy.SettingsNotifyTopic}, fieldMailTo: {fieldMailTo, copy.SettingsNotifyMailTo},
 		fieldSMTP: {fieldServer, copy.SettingsNotifyServer}, fieldFrom: {fieldFrom, copy.SettingsNotifyQuiet},
 		fieldTo: {fieldTo, copy.SettingsNotifyQuietEnd}, fieldRules: {fieldRules, copy.SettingsNotifyWhat},
-		fieldWeekly: {fieldRules, weeklyName()},
+		fieldWeekly: {fieldRules, weeklyName()}, fieldAddress: {fieldAddress, copy.SettingsNotifyAddress},
 	}
 }
 

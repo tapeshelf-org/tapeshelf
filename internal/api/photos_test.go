@@ -16,8 +16,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
@@ -337,6 +339,16 @@ func TestLoadAndDeletePreviews(t *testing.T) {
 		g.addTape(1, library.Target{Collection: "photos", Copy: 1}, tape.VolumeInfo{UUID: "u1"})
 		g.must(g.service.OnTape(g.t.Context(), "photos", "u1", 1, []catalog.SHA256{*catalogtest.Hash("one")}))
 
+		// What the settings say before somebody deletes them.
+		announced := func(job int64, want preview.Deletable) {
+			t.Helper()
+			if got, err := g.app.PreviewsToDelete(g.t.Context(), "photos"); err != nil || got != (app.PreviewsToDelete{Collection: "Photos", Deletable: want, LoadedBy: job}) {
+				t.Errorf("announced %+v, %v, want %+v", got, err, want)
+			}
+		}
+		both := preview.Deletable{Files: 1, Bytes: 9, StayFiles: 1, StayBytes: 7}
+		announced(0, both)
+
 		j := g.job("POST", load, `{"tape":"T001"}`)
 		if j.Kind != "load_previews" || j.Title != `{"collection":"photos","tape":"T001"}` {
 			t.Errorf("the job is %+v", j)
@@ -346,6 +358,7 @@ func TestLoadAndDeletePreviews(t *testing.T) {
 		if want := fmt.Sprintf("Job #%d loads previews of this collection. Cancel it first.", j.ID); rec.Code != 409 || !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("%d %s, want %q", rec.Code, rec.Body, want)
 		}
+		announced(j.ID, both)
 		g.job("POST", jobURL(j.ID, "/cancel"), "")
 
 		g.want(204, "", "DELETE", address, "")
@@ -363,10 +376,14 @@ func TestLoadAndDeletePreviews(t *testing.T) {
 			t.Errorf("after deleting, there are %s", got)
 		}
 		// Nothing is left that can go, but something is here.
+		announced(0, preview.Deletable{StayFiles: 1, StayBytes: 7})
 		g.wantError(409, "conflict", "DELETE", address, "")
 
 		for _, other := range []string{"nothing", "ps5"} {
 			g.wantError(404, "not_found", "DELETE", strings.Replace(address, "/photos", "/"+other, 1), "")
+			if _, err := g.app.PreviewsToDelete(g.t.Context(), other); app.Explain(err).Code != fault.NotFound {
+				t.Errorf("%s has previews: %v", other, err)
+			}
 		}
 		g.wantError(400, "bad_request", "POST", load, `{"tapes":["T001"]}`)
 	})

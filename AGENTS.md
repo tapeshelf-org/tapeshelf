@@ -587,6 +587,8 @@ A scenario that writes a collection ends with `s.wantArchived(id)`, or at least 
 
 A new event needs a value in `internal/config` with its default rule, its name in `copy/settings.go`, its value in `openapi.yaml`, and an entry in `app.Notices`.
 
+The table `channel_messages` has the last message of each channel for the settings, also a test. It is separate from `notice_sends`, whose rows go away, and it is not in the copies of the catalog.
+
 `notify.Sender` sends one `notify.Message` with a title, a text, a priority and a link through the channels that it is given, and returns a result for each one. In tests, use `notifytest.Recorder`; a scenario takes one as `setup{told: …}`.
 
 - `Send` returns after 15 seconds at the latest. Do not call it in a transaction or in the worker of a drive.

@@ -52,9 +52,10 @@ func (a *App) Catalog(ctx context.Context) (CatalogStatus, error) {
 	return status, err
 }
 
-// PreviewsStatus says how it is with the previews of all collections. Both fields are nil
+// PreviewsStatus says how it is with the previews of all collections. All fields are empty
 // if this instance makes none.
 type PreviewsStatus struct {
+	File     string // that has them all
 	Progress *preview.Status
 	Usage    []preview.Usage // the collections with previews
 }
@@ -66,6 +67,9 @@ func (a *App) Previews(ctx context.Context) (status PreviewsStatus, err error) {
 	}
 	progress := a.previews.Status()
 	status.Progress = &progress
+	if a.catalog.backups != nil { // a test can be without them
+		status.File = filepath.Join(a.catalog.backups.DataDir, store.PreviewsFileName)
+	}
 	status.Usage, err = a.previews.Usage(ctx)
 	return status, err
 }

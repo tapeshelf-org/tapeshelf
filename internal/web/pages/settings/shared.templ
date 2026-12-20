@@ -72,26 +72,31 @@ templ saveRow(saved string) {
 // textField has no name if its value is locked, so that the form does not send it.
 templ textField(f FieldVM, class, keyboard string, may bool) {
 	@ui.Field(f.Label, "") {
-		<input
-			id={ f.ID }
-			class={ "mono", class }
-			inputmode={ keyboard }
-			value={ f.Value }
-			placeholder={ f.Sample }
-			autocomplete="off"
-			autocapitalize="none"
-			spellcheck="false"
-			if f.Locked || !may {
-				readonly
-			} else {
-				name={ f.Name }
-			}
-			if f.Error != "" {
-				aria-invalid="true"
-				aria-describedby={ f.ErrorID() }
-			}
-		/>
+		@textInput(f, class, keyboard, may)
 	}
+}
+
+// textInput is the control of a textField alone, for a FieldInline.
+templ textInput(f FieldVM, class, keyboard string, may bool) {
+	<input
+		id={ f.ID }
+		class={ "mono", class }
+		inputmode={ keyboard }
+		value={ f.Value }
+		placeholder={ f.Sample }
+		autocomplete="off"
+		autocapitalize="none"
+		spellcheck="false"
+		if f.Locked || !may {
+			readonly
+		} else {
+			name={ f.Name }
+		}
+		if f.Error != "" {
+			aria-invalid="true"
+			aria-describedby={ f.ErrorID() }
+		}
+	/>
 }
 
 // tick sends "false" without a tick, because a browser would send nothing.

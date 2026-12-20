@@ -162,7 +162,6 @@ const (
 	PlanLocked       = "🔒 compose.yml"
 	PlanPhoneFrom    = "From"
 	PlanPhoneOther   = "Email and other services are in Settings."
-	PlanPhoneTest    = "Test it in Settings"
 	PlanPhoneChange  = "Open Settings"
 	PlanSecondCopies = "Want a second copy kept somewhere else? Once tapes are full you can copy them with one click, or set a collection to keep 2 copies and pick the place where copy 2 lives."
 )

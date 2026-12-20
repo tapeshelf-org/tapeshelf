@@ -89,6 +89,17 @@ func NoticeCopyNeeds(tape, reason, needed, free string) string {
 	return ""
 }
 
+// An exporter that did not answer a job. The text begins with the reason.
+
+func NoticeExporters(n string) string         { return n + " failed" }
+func NoticeExporter(collection string) string { return "The exporter of " + collection + " has failed" }
+
+const NoticeExporterNever = "It has never given a summary, so new tapes get none. They are written all the same."
+
+func NoticeExporterLast(at string) string {
+	return "New tapes get the last good summary, from " + at + ". They are written all the same."
+}
+
 // The weekly summary has a line for each of these.
 const (
 	NoticeWeekly        = "Your tape archive this week"

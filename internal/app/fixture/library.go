@@ -100,6 +100,7 @@ func (a *App) Catalog(ctx context.Context) (app.CatalogStatus, error) {
 
 // Previews returns how much the previews take. Nobody makes any in the demo.
 func (a *App) Previews(context.Context) (s app.PreviewsStatus, err error) {
+	s.File = "/data/previews.db"
 	for _, c := range a.home.collections {
 		if c.Kind == collection.Photos {
 			one := preview.Usage{Collection: c.ID}

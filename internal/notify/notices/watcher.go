@@ -120,6 +120,9 @@ func (w *Watcher) work(ctx context.Context) time.Time {
 			w.Log.ErrorContext(ctx, "cannot store what has become of a notification", "err", err)
 			return time.Now().Add(retryAfter)
 		}
+		if err := Remember(context.WithoutCancel(ctx), w.Store, m.Title, results); err != nil {
+			w.Log.ErrorContext(ctx, "the page about notifications does not know the last one", "err", err)
+		}
 	}
 }
 

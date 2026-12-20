@@ -105,7 +105,7 @@ input.control-44, select.control-44 {
 	padding: 0 var(--space-14);
 	font-size: var(--text-14);
 }
-input:read-only:not([type="checkbox"], [type="radio"]), input:disabled, select:disabled, textarea:read-only {
+input:is(:read-only, :disabled):not([type="checkbox"], [type="radio"]), select:disabled, textarea:read-only {
 	border: 1px dashed var(--line-strong);
 	background: var(--raised);
 	color: var(--text-body);
@@ -3113,6 +3113,7 @@ form:has(.trip-tape) + .trip-tapes { margin-top: calc(-1 * var(--space-6)); }
 }
 .settings-facts dd { margin-top: 2px; }
 .settings-result:empty { margin-top: calc(-1 * var(--space-12)); } /* it takes no room */
+.box .box .settings-result:empty { margin-top: calc(-1 * var(--space-6)); }
 .settings-app { width: 120px; }
 .settings-wide { width: 340px; }
 .settings-mail { width: 260px; }
@@ -3129,9 +3130,16 @@ form:has(.trip-tape) + .trip-tapes { margin-top: calc(-1 * var(--space-6)); }
 }
 details > .settings-token { margin-top: var(--space-12); }
 .settings-backups .rows .grow { flex-basis: 0; } /* the link stays beside a short text */
+#settings-previews .num .btn { display: flex; width: fit-content; margin: var(--space-6) 0 0 auto; }
+.settings-delete { padding: var(--space-18) var(--space-20); }
+.dialog:has(> .settings-delete) { width: min(560px, 100vw - 2 * var(--space-16)); }
 .table .settings-tick {
 	width: 80px;
 	text-align: center;
+}
+@media (width < 600px) { /* so that what can be pressed at the end of a row is in sight */
+	:is(#settings-tokens, #settings-catalog) :is(th, td) { padding-inline: var(--space-6); }
+	.table .settings-example { display: none; }
 }
 
 /* Lost tapes and recovery. */

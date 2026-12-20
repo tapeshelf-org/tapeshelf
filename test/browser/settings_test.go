@@ -111,6 +111,8 @@ func TestNotifications(t *testing.T) {
 			t.Errorf("after a test, the email address is %q", got)
 		}
 	}
+	p.run(`location.reload()`)
+	p.waitUntil("the result is still there", text(result)+`?.includes("“Test from tapeshelf”")`)
 }
 
 // TestCopy presses the button below an example for compose.yml. A page without HTTPS has

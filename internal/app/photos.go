@@ -325,6 +325,40 @@ func (a *App) LoadPreviews(ctx context.Context, id, tape string) (*job.Job, erro
 	return a.QueueJob(ctx, spec)
 }
 
+// PreviewsToDelete says what DeletePreviews would do now.
+type PreviewsToDelete struct {
+	Collection string // its name
+	preview.Deletable
+	// LoadedBy is the number of a job that loads previews of the collection, or 0. Nothing can
+	// be deleted until it has ended.
+	LoadedBy int64
+}
+
+// PreviewsToDelete counts the previews of a collection that DeletePreviews would delete, and
+// those that would stay.
+func (a *App) PreviewsToDelete(ctx context.Context, id string) (d PreviewsToDelete, err error) {
+	if a.previews == nil {
+		return d, noPreviews()
+	}
+	c, err := a.collections.Get(ctx, id)
+	if err != nil {
+		return d, err
+	}
+	if c.Kind != collection.Photos {
+		return d, fault.New(fault.NotFound, "%s is not a collection of photos.", c.Name)
+	}
+	d.Collection = c.Name
+	if d.LoadedBy, err = loading.Unfinished(ctx, a.store, c.ID); err != nil {
+		return d, err
+	}
+	row, err := a.previews.Row(ctx, c.ID)
+	if err != nil {
+		return d, err
+	}
+	d.Deletable, err = a.previews.Deletable(ctx, row)
+	return d, err
+}
+
 // DeletePreviews deletes the previews of a collection here, as far as a tape has them. The
 // others stay, because nobody could load them back. Nothing else changes, neither in the
 // catalog nor on the tapes.
@@ -351,7 +385,7 @@ func (a *App) DeletePreviews(ctx context.Context, id string) error {
 		return err
 	}
 	usage, err := a.previews.Usage(ctx)
-	if slices.ContainsFunc(usage, func(u preview.Usage) bool { return u.Collection == c.ID }) {
+	if slices.ContainsFunc(usage, func(u preview.Usage) bool { return u.Collection == c.ID && u.Bytes > 0 }) {
 		return fault.New(fault.Conflict, "No tape that tapeshelf can rely on has these previews, so they all stay.")
 	}
 	return err

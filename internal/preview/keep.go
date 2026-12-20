@@ -176,6 +176,28 @@ func (s *Service) Delete(ctx context.Context, collection int64) (deleted int64, 
 	return deleted, err
 }
 
+// Deletable says what Delete would do now.
+type Deletable struct {
+	Files, Bytes         int64 // that go, because they are safe on a tape
+	StayFiles, StayBytes int64 // the others here
+}
+
+// Deletable counts the previews of a collection by the rule of Delete.
+func (s *Service) Deletable(ctx context.Context, collection int64) (Deletable, error) {
+	tapes, err := s.tapesThatCount(ctx)
+	if err != nil {
+		return Deletable{}, err
+	}
+	var volumes []string
+	for volume, t := range tapes {
+		if !t.Suspect {
+			volumes = append(volumes, volume)
+		}
+	}
+	n, err := s.Previews.Read().CountPreviewsToDelete(ctx, previews.CountPreviewsToDeleteParams{Collection: collection, Volumes: volumes})
+	return Deletable{Files: n.SafeFiles, Bytes: n.SafeBytes, StayFiles: n.Files - n.SafeFiles, StayBytes: n.Bytes - n.SafeBytes}, err
+}
+
 // drop deletes pictures of a collection that are safe on a tape. which chooses some of them.
 // Those that were loaded after a time stay. It writes page by page, so that others can
 // write in between.
