@@ -38,6 +38,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label/printing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/checking"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/checking/drivecheck"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/recovery"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
@@ -144,6 +145,11 @@ func openWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, drive ...tape.Ge
 	blank := blanktape.New(w.store, w.library, w.registry)
 	engine.Register(selftest.Name, selftest.New(w.registry, blank))
 	engine.Register(cleaning.Name, cleaning.New(w.registry))
+	driveChecks := drivecheck.New(drivecheck.Config{
+		Log: log, Store: w.store, Bus: w.bus, Catalog: catalog.New(w.store), Library: w.library, Drives: w.registry,
+		Checking: checking.New(checking.Config{Log: log, Store: w.store, Bus: w.bus, Catalog: catalog.New(w.store), Library: w.library, Drives: w.registry, Settings: current.Get}),
+	})
+	engine.Register(drivecheck.Name, driveChecks)
 	folders := storage.New(storage.Config{Root: w.storage, Staging: "/staging", Log: log, Bus: w.bus})
 	collections := collection.New(w.store, w.bus, folders)
 	w.flows = buffer.New(log, w.store, w.bus, func(context.Context) string { return "" })
@@ -207,6 +213,7 @@ func openWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, drive ...tape.Ge
 	w.app.UseRebuilds(rebuilds)
 	w.app.UseStorage(folders, current.Get)
 	w.app.UseFlows(w.flows)
+	w.app.UseDriveChecks(driveChecks)
 	w.app.UseLabels(printing.New(w.store, w.bus, w.library, current))
 	w.app.UseSetup(w.setup)
 	w.app.UseRecovery(recovered)

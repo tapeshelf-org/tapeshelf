@@ -148,6 +148,16 @@ type Drive struct {
 	CleanedAt    *int64
 	PowerOnHours *int64
 	Loads        *int64
+	Dismissed    int64
+}
+
+type DriveCheck struct {
+	Drive      string
+	VolumeUuid string
+	CheckedAt  int64
+	Files      int64
+	Unreadable int64
+	Readable   int64
 }
 
 type DriveRead struct {
@@ -292,6 +302,8 @@ type Job struct {
 	ItemsFixed  int64
 	TapeIndex   int64
 	TapeCount   int64
+	NextTapes   *string
+	DriveRole   string
 }
 
 type JobFlow struct {

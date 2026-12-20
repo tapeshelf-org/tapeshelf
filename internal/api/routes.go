@@ -118,10 +118,13 @@ func (a *API) table() []route {
 
 		{on: "GET /api/v1/drives", scope: access.Read, do: a.listDrives},
 		{on: "GET /api/v1/drives/{id}", scope: access.Read, do: a.getDrive},
+		{on: "PATCH /api/v1/drives/{id}", scope: access.Admin, do: a.changeDrive},
+		{on: "POST /api/v1/drives/{id}/dismiss", scope: access.Admin, do: a.dismissDrive},
 		{on: "POST /api/v1/drives/{id}/adopt", scope: access.Admin, do: a.adoptDrive, dryRun: a.planDrive},
 		{on: "POST /api/v1/drives/{id}/eject", scope: access.Queue, do: a.ejectDrive},
 		{on: "POST /api/v1/drives/{id}/keep", scope: access.Queue, do: a.keepTape},
 		{on: "POST /api/v1/drives/{id}/clean", scope: access.Queue, do: a.cleanDrive},
+		{on: "POST /api/v1/drives/{id}/check", scope: access.Queue, do: a.checkDrive},
 
 		{on: "GET /api/v1/problems", scope: access.Read, do: a.listProblems},
 		{on: "GET /api/v1/problems/{id}", scope: access.Read, do: a.getProblem},

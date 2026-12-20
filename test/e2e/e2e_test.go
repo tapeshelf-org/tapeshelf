@@ -147,7 +147,7 @@ func open(t *testing.T, with setup) *scenario {
 	}
 	s.drive = s.drives[0]
 	first := newProcess(s, filepath.Join(dir, "run1"))
-	first.acceptDrives()
+	first.acceptDrive()
 	if !with.fresh {
 		first.endSetup()
 	}
@@ -155,6 +155,9 @@ func open(t *testing.T, with setup) *scenario {
 	first.start()
 	// The registry finds the drives, and the first scan of the empty NAS is done.
 	s.pass(3 * time.Second)
+	for _, d := range s.drives[1:] {
+		d.adopt()
+	}
 	for _, d := range get[[]api.Drive](s, "/api/v1/drives") {
 		if d.State != drives.StateIdle {
 			t.Fatalf("the drive %s is %s at the beginning", d.ID, d.State)
@@ -170,6 +173,7 @@ func (s *scenario) connect(id string, g tape.Generation) *drive {
 	var err error
 	d.Drive, err = s.shelf.AddDrive(fake.DriveOptions{Serial: id, Generation: g, Speed: 100})
 	s.must(err)
+	d.OnPowerOff(func() { s.process.losePower() })
 	s.plugging.Lock()
 	s.drives = append(s.drives, d)
 	s.plugging.Unlock()

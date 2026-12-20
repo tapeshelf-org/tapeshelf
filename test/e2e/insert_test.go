@@ -270,7 +270,7 @@ func TestTapeOfAnotherTapeshelf(t *testing.T) {
 		s.drive.eject()
 		s.must(s.process.stop())
 		s.process = newProcess(s, filepath.Join(filepath.Dir(s.process.dir), "run9"))
-		s.process.acceptDrives()
+		s.process.acceptDrive()
 		s.process.endSetup()
 		s.process.start()
 		s.pass(3 * time.Second)

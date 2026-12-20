@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
 
 	"github.com/a-h/templ"
@@ -38,6 +39,7 @@ type DrivesApp interface {
 	Settings(ctx context.Context) (config.Settings, error)
 	TryAdoptDrive(ctx context.Context, serial string, mode app.AdoptMode) (app.DriveChange, error)
 	AdoptDrive(ctx context.Context, serial string, mode app.AdoptMode) (drives.Drive, error)
+	SetDriveRole(ctx context.Context, serial string, version int64, role drives.Role) (drives.Drive, error)
 }
 
 // The fragments. They are the ids of their elements.
@@ -124,6 +126,13 @@ var ejectPlaces = map[string]place{fieldEjectAfter: {fieldEjectAfter, copy.Setti
 // Adopt gives the jobs to a drive. The setup has the same button.
 func (h *DrivesHandler) Adopt(w http.ResponseWriter, r *http.Request) {
 	_, err := h.app.AdoptDrive(r.Context(), r.PathValue("id"), app.AdoptMode(r.FormValue("mode")))
+	h.live.Answer(w, r, drivesID, err)
+}
+
+// SetRole changes the role of a drive.
+func (h *DrivesHandler) SetRole(w http.ResponseWriter, r *http.Request) {
+	version, _ := strconv.ParseInt(r.FormValue("version"), 10, 64) // 0 is refused like a missing one
+	_, err := h.app.SetDriveRole(r.Context(), r.PathValue("id"), version, drives.Role(r.FormValue("role")))
 	h.live.Answer(w, r, drivesID, err)
 }
 

@@ -111,7 +111,7 @@ func (k *Kind) canGet(ctx context.Context, q *gen.Queries) ([]library.Tape, erro
 func (k *Kind) givers(ctx context.Context, q *gen.Queries, tx *library.Tx, t library.Tape) (found []giver, err error) {
 	var in []giver
 	for _, d := range k.Drives.List() {
-		if d.Loaded == nil || d.Role != drives.RoleAll || d.Loaded.Cartridge.Volume.UUID == "" || !d.Generation.Writes(t.Generation) {
+		if d.Loaded == nil || !d.Role.Allows(drives.OpenVolumes) || d.Loaded.Cartridge.Volume.UUID == "" || !d.Generation.Writes(t.Generation) {
 			continue
 		}
 		for _, other := range tx.Tapes() {

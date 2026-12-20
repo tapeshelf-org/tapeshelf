@@ -2049,7 +2049,8 @@ paths:
               required: [kind]
               properties:
                 kind: { $ref: "#/components/schemas/JobKind" }
-                drive: { type: string, description: "For `drive_test` and `clean`: the serial number of the drive." }
+                drive: { type: string, description: "For `drive_test`, `clean` and `drive_check`: the serial number of the drive." }
+                tapes: { type: array, items: { type: string }, description: "For `drive_check`: the numbers of the tapes. Without it, every tape that the drive has neither written nor checked." }
                 collection: { type: string, description: "For `write`, `snapshot`, `snapshot_copy` and `load_previews`: the id of the collection." }
                 tape: { type: string, description: "For `load_previews`, `check`, `copy` and `rebuild`: the number of the tape." }
                 copy: { type: integer, enum: [2, 3], description: "For `copy`: the number of the copy to make. It is required here; `POST /tapes/{id}/copy` finds it out. For `snapshot_copy`: the number of the copy that gets the snapshot." }
@@ -2361,6 +2362,53 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Drive" }
         default: { $ref: "#/components/responses/Error" }
+    patch:
+      operationId: changeDrive
+      security: [{ token: [admin] }]
+      summary: Changes the role of a drive.
+      description: |
+        The role counts for the next job. A job that has the drive goes on as before, also while
+        it waits or is paused. A drive in the state `new` has no role; that is `conflict`.
+        `version` is the one that you have read. If it is another one by now, the answer is
+        `conflict`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, role]
+              properties:
+                version: { type: integer }
+                role: { $ref: "#/components/schemas/DriveRole" }
+            example: { version: 2, role: finish_volumes }
+      responses:
+        "200":
+          description: The drive.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Drive" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/drives/{id}/dismiss:
+    parameters:
+      - { name: id, in: path, required: true, description: The serial number., schema: { type: string }, example: HU10427XJK }
+    post:
+      operationId: dismissDrive
+      security: [{ token: [admin] }]
+      summary: Hides the question about a new drive.
+      description: |
+        The drive stays `new` and gets no jobs, and it can still be chosen. It is `conflict` for a
+        drive that gets jobs. The same request again changes nothing.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "200":
+          description: The drive.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Drive" }
+        default: { $ref: "#/components/responses/Error" }
 
   /api/v1/drives/{id}/adopt:
     parameters:
@@ -2368,13 +2416,18 @@ paths:
     post:
       operationId: adoptDrive
       security: [{ token: [admin] }]
-      summary: Gives all jobs to this drive, in place of the one that has them now.
+      summary: Gives jobs to this drive, in place of the others or next to them.
       description: |
-        One drive at a time gets jobs. A drive that is connected later, and one that has been
-        replaced, has the state `new` until this request. The old drive gets no job any more,
-        also if it comes back, until somebody chooses it again.
+        A drive that is connected later, and one that has been replaced, has the state `new` and
+        gets no jobs until this request.
 
-        The jobs that have begun with the old drive or wait for it go on with this one. An open
+        With `add`, all drives get jobs. The newest generation begins the new volumes: an older
+        drive with the role `all` gets the role `finish_volumes`. Two drives of the same
+        generation both have `all`. Every other role stays, and so does each job where it is.
+        `PATCH /drives/{id}` changes the roles.
+
+        With `replace`, the old drive gets no job any more, also if it comes back, until somebody
+        chooses it again. The jobs that have begun with the old drive or wait for it go on with this one. An open
         tape that this drive can only read is closed, and what waits goes on new tapes. With
         `dry_run`, the answer is which tapes that is about. All of it happens at once, and the
         same request again changes nothing.
@@ -2392,7 +2445,7 @@ paths:
               type: object
               required: [mode]
               properties:
-                mode: { type: string, enum: [replace], description: "`replace` takes the jobs from every other drive. Two drives cannot work at the same time yet." }
+                mode: { type: string, enum: [replace, add], description: "`replace` takes the jobs from every other drive. `add` lets all of them work." }
             example: { mode: replace }
       responses:
         "200":
@@ -2487,6 +2540,45 @@ paths:
         cleaning of the drive is not done, the answer is `conflict`.
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "202":
+          description: The new job.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/drives/{id}/check:
+    parameters:
+      - { name: id, in: path, required: true, description: The serial number., schema: { type: string }, example: HU10427XJK }
+    post:
+      operationId: checkDrive
+      security: [{ token: [queue] }]
+      summary: Finds out whether the drive can read the tapes that other drives have written.
+      description: |
+        The same as `POST /jobs` with the kind `drive_check`. The job reads the index and 20 files
+        of each tape and compares them with the catalog. It takes whichever of its tapes is
+        inserted, and other jobs get the drive while it waits. Each result is in `check` of the
+        drive at once, so you can cancel the job at any time and go on later with a new one.
+
+        A tape that cannot be read keeps its state. `POST /tapes/{id}/check` finds out what is
+        wrong with it.
+
+        It is refused with `conflict` if the drive gets no jobs, if another job checks the tapes in
+        it already, if it cannot read one of `tapes`, and if there is nothing left to check.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                tapes:
+                  type: array
+                  items: { type: string }
+                  description: The numbers of the tapes, also of some that the drive has checked before. Without it, the job has all of `check.left`.
+                  examples: [[T001, T002]]
       responses:
         "202":
           description: The new job.
@@ -5195,7 +5287,7 @@ components:
     Job:
       type: object
       required:
-        [id, kind, title, collection, tapes, tape_index, tape_count, drive, state, wait, position, added_by,
+        [id, kind, title, collection, tapes, tape_index, tape_count, drive, drives, state, wait, position, added_by,
          automatic, steps, progress, problem, created_at, started_at, finished_at, scheduled_at]
       properties:
         id: { type: integer }
@@ -5212,7 +5304,14 @@ components:
         tape_count:
           type: integer
           description: How many tapes it takes as far as anybody knows now. It can change with each tape. 0 if it does not count them.
-        drive: { type: string, description: "The serial number, or empty." }
+        drive: { type: string, description: "The serial number of the drive that runs the job or ran it last, or empty." }
+        drives:
+          type: [array, "null"]
+          items: { type: string }
+          description: |
+            The serial numbers of the drives that may run the job next, by their roles and by the
+            generation of the tape that it needs. If the list is empty, the job waits until
+            somebody changes a role. Null for a job that has ended.
         state: { $ref: "#/components/schemas/JobState" }
         wait: { anyOf: [{ $ref: "#/components/schemas/JobWait" }, { type: "null" }] }
         position:
@@ -5229,7 +5328,7 @@ components:
         scheduled_at: { type: [string, "null"], format: date-time }
     JobKind:
       type: string
-      enum: [write, snapshot, snapshot_copy, copy, check, restore, rebuild, migrate, load_previews, catalog_rebuild, drive_test, clean]
+      enum: [write, snapshot, snapshot_copy, copy, check, restore, rebuild, migrate, load_previews, catalog_rebuild, drive_test, clean, drive_check]
     JobState:
       type: string
       enum: [scheduled, queued, waiting, running, pausing, paused, stopped, done, cancelled, failed]
@@ -5736,8 +5835,8 @@ components:
     Drive:
       type: object
       required:
-        [id, vendor, model, generation, device, firmware, role, version, state, loaded, job, cleaning, tape_alerts, power_on_hours,
-         loads, last_cleaned_at, added_at, tapes_written, reads, calibrating_since, refusal]
+        [id, vendor, model, generation, device, firmware, role, version, dismissed, state, loaded, job, cleaning, tape_alerts, power_on_hours,
+         loads, last_cleaned_at, added_at, tapes_written, reads, check, calibrating_since, refusal]
       properties:
         id: { type: string, description: The serial number., examples: [HU10427XJK] }
         vendor: { type: string }
@@ -5746,10 +5845,10 @@ components:
         device: { type: string, description: Where the drive is attached now., examples: [/dev/sg3] }
         firmware: { type: string }
         role:
-          type: string
-          enum: ["", all, new_volumes, read_only]
+          anyOf: [{ $ref: "#/components/schemas/DriveRole" }, { const: "" }]
           description: "Which jobs the drive gets. Empty for one that gets none, because nobody has chosen it or another one has replaced it."
-        version: { type: integer, description: Changes when somebody changes the drive. }
+        version: { type: integer, description: Changes when somebody changes the role. }
+        dismissed: { type: boolean, description: "Somebody has answered `later` to the question about this new drive." }
         state:
           type: string
           enum: [new, idle, busy, needs_cleaning, gone, unusable]
@@ -5767,6 +5866,7 @@ components:
         added_at: { type: [string, "null"], format: date-time, description: When the drive was connected for the first time. Null for a drive that tapeshelf cannot use. }
         tapes_written: { type: integer, description: How many tapes of the library have files that this drive has written. }
         reads: { anyOf: [{ $ref: "#/components/schemas/DriveReads" }, { type: "null" }], description: Null if no job had a tape in the drive yet. }
+        check: { anyOf: [{ $ref: "#/components/schemas/DriveCheck" }, { type: "null" }], description: "Whether the drive can read the tapes of other drives. Null if it has checked none and no job is going to." }
         calibrating_since:
           type: [string, "null"]
           format: date-time
@@ -5774,12 +5874,50 @@ components:
             When tapeshelf noticed that the drive measures a new LTO-9 tape, or null. That is normal, happens once for
             each new tape and can take up to two hours. The drive is `busy` meanwhile, and `loaded` is null.
         refusal: { type: string, description: "Why tapeshelf cannot use the drive, for the user, or empty.", examples: ["This is an LTO-4 drive. tapeshelf keeps everything in LTFS, which needs LTO-5 or newer."] }
+    DriveCheck:
+      type: object
+      description: What came of reading a few files of each tape that another drive has written.
+      required: [files_per_tape, job, next, checked, left]
+      properties:
+        files_per_tape: { type: integer, description: How many files are read from a tape that has so many., examples: [20] }
+        job: { type: [integer, "null"], description: The job that checks the tapes now. }
+        next: { type: string, description: "The number of a tape that the job has still to read. Any other one will do as well. Empty without a job." }
+        checked:
+          type: array
+          description: The tapes that the drive has tried, the oldest result first.
+          items:
+            type: object
+            required: [tape, readable, files, unreadable, checked_at]
+            properties:
+              tape: { type: string, examples: [T001] }
+              readable: { type: boolean, description: "Whether the index and every file that was tried came back as written." }
+              files: { type: integer, description: "How many files were tried. With `readable` false and 0 files, LTFS could not open the tape." }
+              unreadable: { type: integer, description: How many of them did not come back as written. After three the job goes on with the next tape. }
+              checked_at: { type: string, format: date-time }
+        left: { type: array, items: { type: string }, description: "The tapes that the drive should be able to read and has neither written nor checked.", examples: [[T002]] }
+    DriveRole:
+      type: string
+      enum: [all, new_volumes, finish_volumes, read_only]
+      description: |
+        `new_volumes` begins new volumes, makes copies and reads. It adds only to open tapes that
+        no other drive can write. `finish_volumes` adds to open tapes, makes copies and reads, but
+        begins no new volume. `read_only` writes nothing. A job goes only to a drive that can also
+        read or write the generation of its tape.
     DriveChange:
       type: object
       description: What is different when a drive gets the jobs. The tapes are those that count, with their numbers.
-      required: [replaces, writes, only_reads, cannot_read, closes, count_blank_tapes]
+      required: [replaces, roles, writes, only_reads, cannot_read, closes, count_blank_tapes]
       properties:
         replaces: { type: array, items: { type: string }, description: The serial numbers of the drives that get no jobs any more. There is one at most., examples: [[HU10427XJK]] }
+        roles:
+          type: array
+          items:
+            type: object
+            required: [drive, role]
+            properties:
+              drive: { type: string, description: The serial number. }
+              role: { $ref: "#/components/schemas/DriveRole" }
+          description: The roles that change, without the drives in `replaces`.
         writes: { type: array, items: { type: string }, description: Tapes that the drive can read and write., examples: [[T012]] }
         only_reads: { type: array, items: { type: string }, description: Tapes that it can only read., examples: [[T001, T008]] }
         cannot_read: { type: array, items: { type: string }, description: Tapes that it cannot even read. Nothing changes there. }

@@ -351,6 +351,7 @@ func (f *facts) drive() Drive {
 	if f.row.Role != nil {
 		v.Role = Role(*f.row.Role)
 	}
+	v.Dismissed = f.row.Dismissed != 0
 	if f.row.CleanedAt != nil {
 		v.CleanedAt = time.Unix(*f.row.CleanedAt, 0)
 	}

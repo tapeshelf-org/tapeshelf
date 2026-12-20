@@ -30,11 +30,12 @@
 //
 // # Which drive gets the jobs
 //
-// One drive at a time. An instance that finds exactly one drive when it looks for the
-// first time takes that one. From then on only Registry.Choose changes it, so only a
-// person does: a drive that is gone may just be switched off, and one that appears may be
-// there for something else. A drive without a role gets no job. docs/product.md, "Another
-// drive takes over", has the rules for the user.
+// Those with a role. An instance that finds exactly one drive when it looks for the
+// first time takes that one. From then on only Registry.Choose, Add and SetRole change it,
+// so only a person does: a drive that is gone may just be switched off, and one that appears
+// may be there for something else. A drive without a role gets no job. What the roles mean
+// for one job is decided in the package job. docs/product.md, "Two drives at work" and
+// "Another drive takes over", has the rules for the user.
 package drives
 
 import (
@@ -51,6 +52,8 @@ type Drive struct {
 	// Role is empty for a drive that gets no jobs: nobody has chosen it yet, or another one
 	// was chosen in its place.
 	Role Role
+	// Dismissed means that nobody wants to be asked about this drive, which has no role.
+	Dismissed bool
 	// Version counts the changes of the user, see fault.CheckVersion.
 	Version int64
 	State   State
@@ -156,10 +159,57 @@ func NoneReads(all []Drive, g tape.Generation) bool {
 type Role string
 
 const (
-	RoleAll        Role = "all"
+	RoleAll Role = "all"
+	// RoleNewVolumes is for a new drive next to an old one. It leaves open volumes to the other
+	// drive, but for those on tapes that the other one cannot write. See Adds.
 	RoleNewVolumes Role = "new_volumes"
-	RoleReadOnly   Role = "read_only"
+	// RoleFinishVolumes is for the old drive then: it fills the tapes that are open, makes copies
+	// of old ones and reads, and begins no new volume.
+	RoleFinishVolumes Role = "finish_volumes"
+	RoleReadOnly      Role = "read_only"
 )
+
+// Roles returns all roles.
+func Roles() []Role { return []Role{RoleAll, RoleNewVolumes, RoleFinishVolumes, RoleReadOnly} }
+
+// Work is what a job does with a drive.
+type Work int
+
+const (
+	Reading     Work = iota
+	OpenVolumes      // adds to a tape that has files
+	NewVolumes       // begins a tape for a new volume
+	Copies           // writes all of a tape for a volume that is there: a copy or a rebuild
+)
+
+// Allows says whether a drive with this role does a kind of work. Without a role, it does nothing.
+func (r Role) Allows(w Work) bool {
+	switch r {
+	case RoleAll:
+		return true
+	case RoleNewVolumes:
+		return w != OpenVolumes
+	case RoleFinishVolumes:
+		return w != NewVolumes
+	case RoleReadOnly:
+		return w == Reading
+	}
+	return false
+}
+
+// Adds reports whether a drive adds to open volumes on tapes of a generation, next to all others.
+// One for new volumes does so if no drive whose task it is can write them. Otherwise each job
+// would begin a new tape, because nobody filled the last one.
+func Adds(all []Drive, d Drive, g tape.Generation) bool {
+	if !d.Generation.Writes(g) {
+		return false
+	}
+	if d.Role != RoleNewVolumes {
+		return d.Role.Allows(OpenVolumes)
+	}
+	chosen := ChosenOf(all)
+	return len(chosen) > 1 && !slices.ContainsFunc(chosen, func(d Drive) bool { return d.Role.Allows(OpenVolumes) && d.Generation.Writes(g) })
+}
 
 // Loaded is a short description of the tape in a drive.
 type Loaded struct {

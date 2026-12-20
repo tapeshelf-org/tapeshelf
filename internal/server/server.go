@@ -38,6 +38,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label/printing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/checking"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/checking/drivecheck"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify/notices"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
@@ -257,6 +258,9 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 		Log: log, Store: st, Bus: bus, Catalog: files, Library: tapes, Drives: registry, Settings: current.Get, Previews: onTapes,
 	})
 	jobs.Register(checking.Name, checks)
+	driveChecks := drivecheck.New(drivecheck.Config{Log: log, Store: st, Bus: bus, Catalog: files, Library: tapes, Checking: checks, Drives: registry})
+	jobs.Register(drivecheck.Name, driveChecks)
+	a.UseDriveChecks(driveChecks)
 	relayed := relay.Config{
 		Log: log, Store: st, Catalog: files, Library: tapes, Drives: registry, Checking: checks, Blank: blank, Writer: writer, Previews: previews, Settings: current.Get, Flows: flows,
 		StagingDir: cfg.StagingDir.Value, Free: storage.FreeSpace, Boot: o.Boot,

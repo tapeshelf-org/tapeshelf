@@ -290,8 +290,9 @@ type MonthBucket struct { // the photos of one month that are on the same tape, 
 }
 
 type Job struct {
-    ID int; Kind string // write|snapshot|snapshot_copy|copy|check|restore|rebuild|migrate|load_previews|catalog_rebuild|drive_test|clean
+    ID int; Kind string // write|snapshot|snapshot_copy|copy|check|restore|rebuild|migrate|load_previews|catalog_rebuild|drive_test|clean|drive_check
     Title string; Collection string; Tapes []string; Drive string
+    Drives []string // that may run it next, by role and generation; empty: none may, until a role changes; null: it has ended
     TapeIndex, TapeCount int // at which of how many tapes the job is, from 1 on; 0 if it does not count them
     State string // scheduled|queued|waiting|running|pausing|paused|stopped|done|cancelled|failed
     Wait *JobWait // {reason: tape|blank_tape|drive|source|cleaning|decision, tape, generation, wrong_tape, wrong_tape_number, since, snoozed_until}
@@ -302,8 +303,9 @@ type Job struct {
 }
 type Drive struct {
     ID, Vendor, Model, Generation, Device, Firmware string
-    Role   string // "all" | "new_volumes" | "read_only"; "" for one that gets no jobs, because nobody has chosen it or another one has replaced it
+    Role   string // "all" | "new_volumes" | "finish_volumes" | "read_only"; "" for one that gets no jobs, because nobody has chosen it or another one has replaced it
     Version int   // for PATCH
+    Dismissed bool // a new drive about which nobody wants to be asked
     State  string // "new" | "idle" | "busy" | "needs_cleaning" | "gone" | "unusable"
     Loaded *LoadedTape // {tape, blank, write_protected, ltfs, foreign, refusal, stay, ejects_at, kept, stuck}
     Job *int               // that uses the drive now; not one that only waits for a tape
@@ -314,6 +316,7 @@ type Drive struct {
     AddedAt *time.Time     // null for a drive that tapeshelf cannot use
     TapesWritten int       // of the library, with files that this drive has written
     Reads *DriveReads      // of the last 90 days: {counted_since, uses, corrected, failed}; null if no job had a tape in the drive yet
+    Check *DriveCheck      // whether it can read the tapes of other drives: {files_per_tape, job, next, checked: [{tape, readable, files, unreadable, checked_at}], left}; null if nobody has asked for it
     CalibratingSince *time.Time // since when it has been measuring a new LTO-9 tape, or null
     Refusal string // why it is "unusable", for the user, or ""
 }
@@ -860,7 +863,7 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 
 How the queue works:
 
-- One job runs per drive. A free drive takes the first job of the queue that its role allows: `read_only` gets only jobs that write nothing, `new_volumes` also those that write only to new tapes, and a drive in the state `new` gets none. `position` counts the queue from 1, then the scheduled jobs in the order of their time; all other jobs have `0`.
+- One job runs per drive. A free drive takes the first job of the queue that is for it. `drives` has the drives that may run a job next: their role allows it, and they can read or write the tape that it needs. If the list is empty, the job waits in the queue, and the others go on. `docs/product.md`, "Two drives at work", says which of two drives gets a job. `position` counts the queue from 1, then the scheduled jobs in the order of their time; all other jobs have `0`.
 - A job that waits or is paused keeps its drive, so nothing else starts there. `skip` frees the drive for the next job. A skipped job that waits goes on before the whole queue when a drive is free and what it needs is there. If its tape is inserted while the next job waits for another one, it gets the drive, and that job returns to its place in the queue.
 - `pause` works on a running job, which is `pausing` until the current file is done, and on a waiting one. `resume` continues on the same drive, or at the front of the queue if the job was skipped or has `stopped`. While a job is `pausing`, `resume` takes the pause back.
 - `cancel` works on every job that is not finished. A running one ends a moment later. `DELETE` is for a job that has never started.
@@ -879,12 +882,13 @@ How the queue works:
 | Method and path | Purpose | Body → response | Scope | Screen · button |
 | --- | --- | --- | --- | --- |
 | GET `/drives`, GET `/drives/{id}` | drives with health | → `Drive` | R | Drives, SetupDrive |
-| PATCH `/drives/{id}` | role | `{role}` | A | Drives · Role |
+| PATCH `/drives/{id}` | role | `{version, role}` → `Drive` | A | Drives · Role |
 | POST `/drives/{id}/eject` | eject | `{stay}`, optional: `loaded.stay` as you have seen it. Another tape in the drive is `conflict` and stays in | Q | InsertTape · Eject now |
 | POST `/drives/{id}/keep` | leave a tape in that would come out by itself | `{stay}`, optional, as for `eject` | Q | Jobs, Home, Drives · Keep it in |
 | POST `/drives/{id}/clean` | wait for a cleaning cartridge | → Job | Q | Problems · Clean the drive first |
-| POST `/drives/{id}/adopt` | give all jobs to this drive | `{mode: "replace"}` → `Drive`, with `dry_run` → `DriveChange` | A | Drives, SetupDrive · Use this drive instead; HomeDrive · It replaces the old drive |
-| POST `/drives/{id}/dismiss` | hide the banner | none | A | HomeDrive · Later |
+| POST `/drives/{id}/check` | read a few files of the tapes that other drives have written | `{tapes}`, optional → Job | Q | HomeDrive · Check the tapes |
+| POST `/drives/{id}/adopt` | give jobs to this drive, in place of the others or next to them | `{mode: "replace"\|"add"}` → `Drive`, with `dry_run` → `DriveChange` | A | Drives, SetupDrive · Use this drive instead; HomeDrive · It replaces the old drive |
+| POST `/drives/{id}/dismiss` | hide the banner | → `Drive` | A | HomeDrive · Later |
 | POST `/migration/plan` | what-if; needs no drive | `{generation, keep_both, choices}` → `MigrationPlan` | R | DriveChange, HomeDrive · See what changes |
 | POST `/migration/apply` | apply per-collection choices | same body | A | DriveChange · Apply plan |
 | POST `/migration/collections/{id}/start` | copy a collection to new tapes | → Job (`migrate`) | Q | MigratePlan · Start with PS5 |
@@ -901,12 +905,16 @@ How drives work:
 - `GET /drives` lists every drive that was ever connected, also one that is `gone`. After them come the drives that are connected but cannot be used, such as an LTO-4 drive: `state` is `unusable`, and `refusal` says why. tapeshelf remembers nothing about them, so one that is disconnected is not in the list any more. Every other endpoint answers `not_found` for them.
 - `refusal` of `loaded` says why tapeshelf never writes to this kind of tape in this drive, such as "This is an LTO-4 tape. tapeshelf keeps everything in LTFS, which needs LTO-5 or newer." The pages, the jobs and the log have the same sentences.
 - A new LTO-9 tape is calibrated when it is loaded for the first time, which usually takes 40 minutes and can take two hours. `calibrating_since` has the time when tapeshelf noticed it, `state` is `busy` and `loaded` is null. `drive.updated` tells you when it begins and ends. A job that waits for a blank tape goes on waiting, and goes on by itself afterwards. `eject` is `drive_busy` meanwhile.
-- One drive gets the jobs and has the role `all`. Every other one is `new`, has the role `""` and gets none until `adopt`. A drive gets the role by itself only if it is the first and only one that the instance has ever seen.
-- `adopt` takes the jobs from the other drive, which is `new` from then on, also if it comes back. `docs/product.md`, "Another drive takes over", says what happens to each job and tape. The same request again changes nothing. `mode: "add"` comes with the second drive and is `invalid` until then. The answer is `drive_busy` while a job works on the old drive, with its number in `details.job`, and `no_drive` if this one is not connected.
-- `adopt` with `?dry_run=true` answers with what would change: `{"replaces": ["HU10427XJK"], "writes": [], "only_reads": ["T001", "T008"], "cannot_read": [], "closes": ["T008"], "count_blank_tapes": true}`. The lists have the tapes that count. `count_blank_tapes` means that the drive cannot write the blank tapes that were counted for the old one, so `GET /inventory/blank-tapes` is 0 afterwards, until somebody counts again.
+- A drive that gets jobs has a role. Every other one is `new`, has the role `""` and gets none until `adopt`. A drive gets the role by itself only if it is the first and only one that the instance has ever seen.
+- The roles are `all`, `new_volumes`, `finish_volumes` and `read_only`; `docs/product.md`, "Two drives at work", says what each one does. A new role counts for the next job of the drive. `PATCH` needs the `version` that you have read; an old one is `conflict`.
+- `adopt` with `mode: "add"` lets the drive work next to the others. An older drive with `all` gets `finish_volumes`, because new volumes go on the newest generation. No job is touched, so it works also while one runs. `roles` of `?dry_run=true` has every role that changes.
+- `dismiss` is for a new drive that shall get no jobs for now. It sets `dismissed`, which ends the question on Overview. `adopt` works as before.
+- `adopt` with `mode: "replace"` takes the jobs from every other drive, which is `new` from then on, also if it comes back. `docs/product.md`, "Another drive takes over", says what happens to each job and tape. The same request again changes nothing. The answer is `drive_busy` while a job works on the old drive, with its number in `details.job`, and `no_drive` if this one is not connected.
+- `adopt` with `?dry_run=true` answers with what would change: `{"replaces": ["HU10427XJK"], "roles": [{"drive": "CZ17HK2041", "role": "all"}], "writes": [], "only_reads": ["T001", "T008"], "cannot_read": [], "closes": ["T008"], "count_blank_tapes": true}`. The lists have the tapes that count. `count_blank_tapes` means that the drive cannot write the blank tapes that were counted for the old one, so `GET /inventory/blank-tapes` is 0 afterwards, until somebody counts again.
 - What a drive does not say is `null`, never 0. `reads.corrected` are the read errors that the drive has put right by itself; some drives do not count them, and the numbers of two makers do not compare. `reads.failed` is what tapeshelf has noticed: files that could not be read or came back wrong. Both begin with the first job that had a tape in the drive, at `counted_since`.
 - `eject` answers when the tape is out, which can take some minutes. If you stop waiting, the drive goes on, and `drive.updated` tells you the result. Without a tape it does nothing.
 - `clean` adds a job before all others in the queue, with the one step `clean`. It ejects the tape that is in the drive, waits with the reason `cleaning`, and is done when the drive has counted the cleaning. It is the same as `POST /jobs` with `kind: "clean"` and `drive`. It is `drive_busy` while a job holds the drive, also one that waits or is paused, and `conflict` while another cleaning of the drive is not done; `details.job` names that job. A cleaning cartridge also works without it, at any time when no job uses the drive.
+- `check` finds out whether a drive can read what others have written, usually once after `adopt`. The job reads the index and 20 files of each tape. `tapes` are the ones to check; without it, they are all in `check.left` of the drive. The job asks for one of them, takes whichever is inserted, and other jobs get the drive while it waits. `GET /drives/{id}` has each result at once, in `check.checked`, so cancel the job whenever you like: the next one has only those that are left. It is the same as `POST /jobs` with `kind: "drive_check"`, `drive` and `tapes`. It is `conflict` while another check of the drive is not done, with its number in `details.job`.
 - `eject` is `drive_busy` while a job uses the drive, with the job in `details.job`, and while another `eject` runs. It is allowed while a job only waits for a tape. A drive that is gone, or that has not answered for six minutes, is `no_drive`.
 - With `drives.eject_after_minutes`, a tape that no job needs comes out by itself. `loaded.ejects_at` says when, and is null while a job needs the tape. `docs/product.md`, "A tape that no job needs", has the rules. After `keep`, it stays in, and `loaded.kept` is true. `loaded.stuck` is true if the drive did not give it out, which is not tried again. `keep` is `conflict` while the setting is 0 or the drive is empty, and `drive_busy` once the tape is on its way out.
 

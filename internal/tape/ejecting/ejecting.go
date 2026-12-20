@@ -243,7 +243,7 @@ func (e *Ejector) follow(ctx context.Context, d drives.Drive, after time.Duratio
 		w = wait{stay, after, now}
 	}
 	due := w.since.Add(after)
-	needed, err := job.NeedsTape(ctx, e.Store.Read(), d, due.Add(Ahead))
+	needed, err := job.NeedsTape(ctx, e.Store.Read(), e.Drives.List(), d, due.Add(Ahead))
 	if err != nil {
 		return idle, err
 	}
@@ -291,7 +291,7 @@ func (e *Ejector) eject(ctx context.Context, d drives.Drive, after time.Duration
 			if err != nil || before != nil && before.State != out {
 				return err // somebody has just said that it stays in
 			}
-			needed, err := job.NeedsTape(ctx, q, d, time.Now().Add(Ahead))
+			needed, err := job.NeedsTape(ctx, q, e.Drives.List(), d, time.Now().Add(Ahead))
 			if err != nil || needed != 0 {
 				return err
 			}

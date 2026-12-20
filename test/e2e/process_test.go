@@ -78,21 +78,16 @@ func newProcess(s *scenario, dir string) *process {
 	return p
 }
 
-// acceptDrives gives every drive the role all. The only drive of a new instance has it by
-// itself, and the API takes it from the others when it gives it to one.
-func (p *process) acceptDrives() {
+// acceptDrive gives the first drive the role all, as the only drive of a new instance gets it by
+// itself.
+func (p *process) acceptDrive() {
 	p.s.must(p.store.WriteTx(p.s.t.Context(), func(q *gen.Queries) error {
-		for _, d := range p.s.drives {
-			i, role := d.Info(), string(drives.RoleAll)
-			_, err := q.AddDrive(p.s.t.Context(), gen.AddDriveParams{
-				Serial: i.Serial, Vendor: i.Vendor, Model: i.Model, Firmware: i.Firmware, Device: i.Device,
-				Generation: int64(i.Generation), Simulated: 1, Role: &role, AddedAt: time.Now().Unix(),
-			})
-			if err != nil {
-				return err
-			}
-		}
-		return nil
+		i, role := p.s.drives[0].Info(), string(drives.RoleAll)
+		_, err := q.AddDrive(p.s.t.Context(), gen.AddDriveParams{
+			Serial: i.Serial, Vendor: i.Vendor, Model: i.Model, Firmware: i.Firmware, Device: i.Device,
+			Generation: int64(i.Generation), Simulated: 1, Role: &role, AddedAt: time.Now().Unix(),
+		})
+		return err
 	}))
 }
 

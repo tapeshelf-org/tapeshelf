@@ -108,8 +108,8 @@ func TestPowerCutKeepsWhatWasCommitted(t *testing.T) {
 	})
 }
 
-// Only one drive can work before the epic about a second one is done, so nothing may lead to
-// the pages for that, not even with two drives.
+// The plan of a migration does not exist yet, so nothing may lead to its page, also not with two
+// drives.
 func TestNothingLeadsToTheMigration(t *testing.T) {
 	play(t, setup{drives: 2}, func(t *testing.T, s *scenario) {
 		page, err := s.process.request("GET", "/settings/drives", nil)

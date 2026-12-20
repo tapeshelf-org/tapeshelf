@@ -1,6 +1,7 @@
 package restoring
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
 // This file decides which tape is read next.
@@ -29,6 +31,9 @@ func (w *work) read(ctx context.Context) (job.Outcome, error) {
 		needs, err := w.needs(ctx)
 		if err != nil || len(needs) == 0 {
 			return job.End(), err
+		}
+		if !w.reads(needs[0]) {
+			return w.wait(ctx, needs[0], "", nil), nil // the engine gives the job to another drive
 		}
 		in, err := tape.Inside(ctx, w.drive)
 		if err != nil {
@@ -157,6 +162,7 @@ func (w *work) wait(ctx context.Context, n need, why string, wrong *tape.Tape) j
 // needs returns the tapes that the job still has to read, and stores them for Look. It finds
 // another tape for what is on one that does not count any more or that this drive cannot read.
 func (w *work) needs(ctx context.Context) ([]need, error) {
+	chosen := drives.ChosenOf(w.Drives.List())
 	for {
 		sums, err := w.Store.Read().SumRestoreReads(ctx, w.run.ID)
 		if err != nil {
@@ -177,8 +183,9 @@ func (w *work) needs(ctx context.Context) ([]need, error) {
 				gone, why = s.TapeID, "its tape does not count any more"
 				break
 			}
-			// The job can have begun with another drive, or be older than this one.
-			if g := all[i].Generation; !w.drive.Info().Generation.Reads(g) {
+			// The job can have begun with another drive, or be older than this one. One that
+			// another drive reads is for later.
+			if g := all[i].Generation; !w.drive.Info().Generation.Reads(g) && (len(chosen) < 2 || drives.NoneReads(chosen, g)) {
 				gone, why = s.TapeID, fmt.Sprintf("%s is an %s tape, which this drive cannot read", all[i].ID, g.Printed())
 				break
 			}
@@ -194,11 +201,12 @@ func (w *work) needs(ctx context.Context) ([]need, error) {
 		if err != nil {
 			return nil, storeError{err}
 		}
-		slices.SortFunc(tapes, better)
+		here := func(t library.Tape) bool { return w.drive.Info().Generation.Reads(t.Generation) }
+		slices.SortFunc(tapes, func(a, b library.Tape) int { return cmp.Or(compareBool(!here(a), !here(b)), better(a, b)) })
 		needs := make([]need, len(tapes))
 		ids := make([]string, len(tapes))
 		for i, t := range tapes {
-			needs[i], ids[i] = need{ID: t.ID, Row: t.Row, UUID: t.UUID, Cartridge: t.Cartridge}, t.ID
+			needs[i], ids[i] = need{ID: t.ID, Row: t.Row, UUID: t.UUID, Cartridge: t.Cartridge, Generation: t.Generation}, t.ID
 			needs[i].Locked = slices.ContainsFunc(w.c.Tapes, func(n need) bool { return n.ID == t.ID && n.Locked })
 		}
 		if slices.Equal(needs, w.c.Tapes) {
@@ -216,6 +224,12 @@ func (w *work) needs(ctx context.Context) ([]need, error) {
 		}
 		return w.c.Tapes, nil
 	}
+}
+
+// reads says whether the drive of the job can read a tape. Each of them can with one drive, because
+// needs leaves out the others then. A checkpoint from before there were two does not say it.
+func (w *work) reads(n need) bool {
+	return n.Generation == 0 || w.drive.Info().Generation.Reads(n.Generation)
 }
 
 // withoutTape finds other places for everything that was to be read from a tape.

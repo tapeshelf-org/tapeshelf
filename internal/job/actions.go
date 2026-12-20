@@ -138,6 +138,9 @@ func (e *Engine) Queue(ctx context.Context, spec Spec) (*Job, error) {
 			TotalBytes: d.Total.Bytes, TotalFiles: d.Total.Files, TapeIndex: int64(d.TapeIndex), TapeCount: int64(d.TapeCount),
 			CreatedAt: c.now.Unix(),
 		}
+		if d.Next != nil {
+			params.NextTapes = new(encode(d.Next))
+		}
 		if spec.First {
 			params.Rank = c.front()
 		}
@@ -205,7 +208,7 @@ func (e *Engine) mayAdd(ctx context.Context, q *gen.Queries, jobs []*gen.Job, d 
 	if d.Refuse == nil {
 		return nil
 	}
-	unfinished, err := e.toJobs(ctx, q, jobs, positions(jobs))
+	unfinished, err := e.toJobs(ctx, q, nil, jobs, positions(jobs)) // nobody asks here which drives may run them
 	if err != nil {
 		return err
 	}

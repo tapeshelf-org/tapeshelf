@@ -223,6 +223,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/collection/relay` | what `copying` and `rebuilding` share: files go from one tape to another through the staging folder, with one drive. The folder of a job, writing the new tape and reading it back, and what happens when a tape is of no use |
 | `internal/plan` | which items go on which volume, when a volume starts and when it is closed, and how much fits on a tape; pure functions. Its package comment has the rules. See "Planning volumes" |
 | `internal/library/checking` | the job kind `check`, which reads a whole tape and compares it with the catalog. Its package comment has what is compared and what is stored. See "Check tapes" |
+| `internal/library/checking/drivecheck` | the job kind `drive_check`, which reads a few files of the tapes that other drives have written; `Results` has what came of it |
 | `internal/library/worktape` | what every job that writes checks about its tape: is it blank, or its own, or somebody else's |
 | `internal/library` | the tapes: numbers and barcodes, states, the volumes of a collection and their copies; places, trips, and what has every copy in one place. See "Tape registry" and "Places and trips" |
 | `internal/preview` | previews and details of the photos and videos in Photos collections, through `exiftool`, `vipsthumbnail` and `ffmpeg`; `previewtest/` makes small photos for tests, and programs that misbehave. `entries.go` makes and keeps the pictures of the entries of summaries. See "Previews" and "Summaries" |
@@ -363,7 +364,7 @@ err := registry.Use(ctx, serial, job.ID, func(drive tape.Drive) error {
 - The job engine calls `Use` for every job. A kind of job gets the drive from `run.Drive()` and never calls `Use` itself.
 - Code that waits for a person, for example for another tape, must return from the function first. Otherwise nobody can eject the tape. `registry.Status(serial)` has the last answer of the drive without asking it; look there every few seconds, because events can be lost.
 - `List` and `Get` return a `drives.Drive` with the state and the loaded tape in the words of the API. A busy drive is not a lost one: check for `drives.StateGone`. `Loaded.Tape` is looked up in the tape registry at every call, so it is right also after a job has made a tape of a blank one.
-- One drive gets the jobs, and only a person gives them to another one: `App.AdoptDrive`. Every other drive has the state `new` and no role. Plan for `drives.ChosenOf(list)`, not for every drive of `List`. Ask `drives.NoneReads(list, generation)`, in a page `App.CannotRead(tape)`, before something is offered for which a tape has to be read. `docs/product.md`, "Another drive takes over", has the rules.
+- The first drive gets the jobs. Only a person gives them to another one, instead of the first or next to it: `App.AdoptDrive`. Every other drive has the state `new` and no role. `App.SetDriveRole` changes what a drive gets; ask `Role.Allows` and `drives.Adds`, and compare no roles. Plan for `drives.ChosenOf(list)`, not for every drive of `List`. Ask `drives.NoneReads(list, generation)`, in a page `App.CannotRead(tape)`, before something is offered for which a tape has to be read. `docs/product.md`, "Two drives at work" and "Another drive takes over", has the rules.
 - A job can get another drive whenever it waits, is paused or has stopped. The new one can be of another generation, and the tape can be gone for good. So a step asks `run.Drive()` and `library.Tape` each time what is possible, and `Look` returns `job.Right` when the tape that the job asks for is of no use any more. `archiving/leave.go` is the example.
 - What a drive does not say is nil in `tape.Status` and `drives.Drive`, and `AlertsKnown` is false. Show it as unknown, never as 0 or as healthy.
 - When a job gives the drive back, the registry stores the read errors and which volumes were written. A job that reads a file and finds other content than it should have calls `drives.ReadWrong(drive)`; failed reads are counted without it.
@@ -427,7 +428,7 @@ for m := range sub.C { … } // m.ID, m.Event
 
 ## Jobs
 
-Everything that takes longer than a moment is a job. `internal/job` keeps the queue, gives each drive one job at a time, and carries on after a restart. `state.go` has the table of states and transitions and the function `after`, which decides what follows a step; `next` in `queue.go` decides which job a drive takes. Change the rules only there.
+Everything that takes longer than a moment is a job. `internal/job` keeps the queue, gives each drive one job at a time, and carries on after a restart. `state.go` has the table of states and transitions and the function `after`, which decides what follows a step; `fleet.go` decides which job a drive takes. Change the rules only there.
 
 A button or an endpoint that starts long work has a method of `app` that calls `QueueJob` with a `job.Spec`. It returns at once, and fills in who has added the job. A job that nobody asked for has `Automatic: true`.
 
@@ -470,9 +471,13 @@ A kind whose jobs do what there is to do when they begin, and not what there was
 
 | `Access` | Roles of the drives that can get the job |
 | --- | --- |
-| `job.ReadTape` | `all`, `new_volumes`, `read_only` |
+| `job.ReadTape` | every one |
 | `job.WriteNewTape`, for jobs that write only to tapes that they format | `all`, `new_volumes` |
-| `job.AppendToTape` | `all` |
+| `job.AppendToTape` | `all`, `finish_volumes`, and `new_volumes` for a tape that no drive with the other two can write |
+
+With several drives, the generation of the tapes counts too: `Description.Tapes`, or `Description.Next` if the job begins with only some of them. A job with a `Description.Drive` gets that one, whatever its tapes are, and a drive that only reads never gets one that writes.
+
+**What a job needs can change on its way.** When a step knows what comes next, it calls `run.SetNext(access, tapes…)`: `archiving` when it has chosen a volume, and `copying` when everything is in the staging folder. If the drive cannot do that and another one can, the engine gives the job to the other one after the step. So `Step` may return `WaitFor` with a tape that only another drive reads, and `Look` must not call that `Right`; `restoring` does so. What the role was when the job got its drive is `run.Role()`, and it holds until the job leaves the drive.
 
 The engine calls `Step` and `Resume` inside `Use` of the drive registry, so nobody else can use the drive then. When one of them returns because the job waits, is paused or has ended, `Use` is over, `run.Drive()` does not work any more and a person can eject the tape.
 
@@ -584,7 +589,7 @@ A scenario that writes a collection ends with `s.wantArchived(id)`, or at least 
 - `setup{generation: 8}` gives drives and tapes of another generation than LTO-5, and `onTwoGenerations` in place of `play` runs a scenario with both. Use it for what the capacity or the speed of a tape can change.
 - `setup{share: 38e6}` gives the NAS a speed in bytes per second, for what depends on how steadily the files come. Use tapes of `longTape` with it, and let hours pass before `s.wait`.
 - Do not test here what a test of one package can show. The whole tier has two minutes.
-- With `setup{drives: 2}` both drives get jobs from the beginning, which nobody can choose yet. `s.connect(id, generation)` plugs one in that nobody has chosen, and `drive.breaks()` switches off only one.
+- With `setup{drives: 2}` both drives get jobs from the beginning. `s.connect(id, generation)` plugs one in that nobody has chosen, `drive.adopt()` gives it jobs next to the others, `drive.setRole(role)` changes which ones, and `drive.breaks()` switches off only one. `two_drives_test.go` has the examples.
 
 ## Notifications
 

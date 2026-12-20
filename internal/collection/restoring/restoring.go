@@ -588,7 +588,9 @@ func (k *Kind) Look(ctx context.Context, r job.Record, drive tape.DriveInfo, sta
 	}
 	// If it was lost meanwhile, or if the drive is another one now that cannot read it, Step
 	// looks for another tape.
-	if t, err := k.Library.Tape(ctx, r.Wait.Tape); err != nil || t.Condition != library.OK || !drive.Generation.Reads(t.Generation) {
+	all := k.Drives.List()
+	if t, err := k.Library.Tape(ctx, r.Wait.Tape); err != nil || t.Condition != library.OK ||
+		!drive.Generation.Reads(t.Generation) && (len(drives.ChosenOf(all)) < 2 || drives.NoneReads(all, t.Generation)) {
 		return job.Right, err
 	}
 	if status.Tape == nil {
@@ -716,6 +718,7 @@ type need struct {
 	ID              string
 	Row             int64
 	UUID, Cartridge string
+	Generation      tape.Generation `json:",omitempty"`
 	// Locked means that the tape must come with its write-protect tab closed.
 	Locked bool `json:",omitempty"`
 }

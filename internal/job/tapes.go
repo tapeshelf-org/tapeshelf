@@ -35,7 +35,7 @@ func TapesInUse(ctx context.Context, q *gen.Queries) (map[string]Use, error) {
 			continue
 		}
 		rests := state == Waiting || state == Paused || state == Stopped
-		works := (state == Running || state == Pausing) && Access(j.Access) != ReadTape
+		works := (state == Running || state == Pausing) && writesLater(j)
 		for _, t := range tapesOf(j) {
 			use, again := needed[t]
 			if !again {
@@ -53,7 +53,8 @@ func TapesInUse(ctx context.Context, q *gen.Queries) (map[string]Use, error) {
 // that keeps the drive, waits for its turn there, names the tape, or takes a blank one. Of the
 // jobs that are scheduled for later, only those that begin before a time count. In the
 // transaction of the caller, no job can be added before the caller has stored what it decides.
-func NeedsTape(ctx context.Context, q *gen.Queries, d drives.Drive, before time.Time) (int64, error) {
+// all are the drives, d among them.
+func NeedsTape(ctx context.Context, q *gen.Queries, all []drives.Drive, d drives.Drive, before time.Time) (int64, error) {
 	if d.Loaded == nil {
 		return 0, nil
 	}
@@ -61,7 +62,11 @@ func NeedsTape(ctx context.Context, q *gen.Queries, d drives.Drive, before time.
 	if err != nil {
 		return 0, err
 	}
-	return needs(jobs, driveFor{d.Serial, d.Role}, d.Loaded.Tape, d.Loaded.Blank, before), nil
+	f, err := fleetOf(ctx, q, all)
+	if err != nil {
+		return 0, err
+	}
+	return f.needs(jobs, d.Serial, d.Loaded.Tape, d.Loaded.Blank, before), nil
 }
 
 // presentTapes is Job.PresentTapes. A job that only reads takes its tapes in the order that
@@ -71,6 +76,19 @@ func presentTapes(j *gen.Job) []string {
 	if j.TapeIndex > 0 && len(tapes) > 0 && Access(j.Access) != ReadTape {
 		return tapes[len(tapes)-1:]
 	}
+	return tapes
+}
+
+// writesLater reports whether a job writes to a tape now or later. One that has said what it goes
+// on with can be reading for that.
+func writesLater(j *gen.Job) bool { return Access(j.Access) != ReadTape || j.NextTapes != nil }
+
+// nextTapes returns the tapes that the job can go on with, see Run.SetNext.
+func nextTapes(j *gen.Job) (tapes []string) {
+	if j.NextTapes == nil {
+		return presentTapes(j)
+	}
+	mustDecode(*j.NextTapes, &tapes)
 	return tapes
 }
 

@@ -187,3 +187,168 @@ func TestNoneReads(t *testing.T) {
 		}
 	}
 }
+
+func TestWhatTheRolesAllow(t *testing.T) {
+	t.Parallel()
+	for role, want := range map[Role]string{
+		RoleAll:           "reads opens begins copies",
+		RoleNewVolumes:    "reads begins copies",
+		RoleFinishVolumes: "reads opens copies",
+		RoleReadOnly:      "reads",
+		"":                "",
+	} {
+		var got []string
+		for _, w := range []struct {
+			work Work
+			name string
+		}{{Reading, "reads"}, {OpenVolumes, "opens"}, {NewVolumes, "begins"}, {Copies, "copies"}} {
+			if role.Allows(w.work) {
+				got = append(got, w.name)
+			}
+		}
+		if got := strings.Join(got, " "); got != want {
+			t.Errorf("%q: %s, want %s", role, got, want)
+		}
+	}
+}
+
+func TestWhoAddsToOpenVolumes(t *testing.T) {
+	t.Parallel()
+	drive := func(g tape.Generation, role Role) Drive {
+		return Drive{DriveInfo: tape.DriveInfo{Serial: fmt.Sprint(int(g)), Generation: g}, Role: role}
+	}
+	for _, tt := range []struct {
+		all  []Drive
+		on   tape.Generation
+		want string
+	}{
+		{[]Drive{drive(5, RoleAll)}, 5, "5"},
+		{[]Drive{drive(5, RoleNewVolumes)}, 5, ""}, // as it always was with one drive
+		{[]Drive{drive(5, RoleFinishVolumes), drive(7, RoleNewVolumes)}, 5, "5"},
+		{[]Drive{drive(5, RoleFinishVolumes), drive(7, RoleNewVolumes)}, 7, "7"},
+		{[]Drive{drive(6, RoleFinishVolumes), drive(7, RoleNewVolumes)}, 6, "6"},
+		{[]Drive{drive(5, RoleReadOnly), drive(6, RoleNewVolumes)}, 5, "6"},
+		{[]Drive{drive(5, RoleReadOnly), drive(6, RoleAll)}, 5, "6"},
+		{[]Drive{drive(5, ""), drive(6, RoleNewVolumes)}, 6, ""},
+	} {
+		var got []string
+		for _, d := range tt.all {
+			if Adds(tt.all, d, tt.on) {
+				got = append(got, d.Serial)
+			}
+		}
+		if got := strings.Join(got, " "); got != tt.want {
+			t.Errorf("on LTO-%d: %s, want %s", int(tt.on), got, tt.want)
+		}
+	}
+}
+
+// stored runs the transaction of Add and SetRole with nothing else in it.
+func (r *room) stored(store Store) error {
+	return r.store.WriteTx(r.Context(), func(q *gen.Queries) error { return store(r.Context(), q) })
+}
+
+func codeOf(err error) fault.Code {
+	if f, ok := errors.AsType[*fault.Error](err); ok {
+		return f.Code
+	}
+	return ""
+}
+
+func (r *room) roles() string {
+	var all []string
+	for _, d := range r.List() {
+		all = append(all, fmt.Sprintf("%s:%s", d.Serial, d.Role))
+	}
+	slices.Sort(all)
+	return strings.Join(all, " ")
+}
+
+func TestAddSetRoleAndDismiss(t *testing.T) {
+	t.Parallel()
+	bubble(t, func(t *testing.T, r *room) {
+		r.withDrive() // HU1, LTO-5
+		newer := deviceOf(r.addDrive("HU2"))
+		newer.info.Generation = 7
+		r.connect(r.connected[0], newer)
+		settle(scanEvery)
+		add := func(serial string) error {
+			_, err := r.Add(serial, func(_ Addition, store Store) error { return r.stored(store) })
+			return err
+		}
+		wantRoles := func(when, want string) {
+			t.Helper()
+			if got := r.roles(); got != want {
+				t.Errorf("%s: %s, want %s", when, got, want)
+			}
+			rows, err := r.store.Read().ListDrives(t.Context())
+			must(t, err)
+			for _, row := range rows {
+				role := ""
+				if row.Role != nil {
+					role = *row.Role
+				}
+				if !strings.Contains(want, row.Serial+":"+role) {
+					t.Errorf("%s: the catalog has %s as %q", when, row.Serial, role)
+				}
+			}
+		}
+
+		// Later, and then yes after all.
+		for range 2 {
+			d, err := r.Dismiss(t.Context(), "HU2")
+			must(t, err)
+			if !d.Dismissed || d.State != StateNew || d.Replaced() {
+				t.Errorf("a drive for later: %+v", d)
+			}
+		}
+		if _, err := r.Dismiss(t.Context(), "HU1"); codeOf(err) != fault.Conflict {
+			t.Errorf("a drive with jobs can be dismissed: %v", err)
+		}
+		if _, err := r.SetRole("HU2", 1, RoleAll, r.stored); codeOf(err) != fault.Conflict {
+			t.Errorf("a drive without jobs gets a role: %v", err)
+		}
+		failed := errors.New("the disk is full")
+		_, err := r.Add("HU2", func(Addition, Store) error { return failed })
+		wantError(t, "Add without its transaction", err, failed)
+		wantRoles("after a failure", "HU1:all HU2:")
+
+		r.forget()
+		must(t, add("HU2"))
+		wantRoles("a newer drive", "HU1:finish_volumes HU2:all")
+		r.wantEvents("a newer drive", "HU1", "HU2")
+		if d := r.get("HU2"); d.Dismissed {
+			t.Error("a drive with jobs is still for later")
+		}
+		must(t, add("HU2"))
+		r.wantEvents("the second time")
+
+		version := r.get("HU1").Version
+		_, err = r.SetRole("HU1", version-1, RoleReadOnly, r.stored)
+		if codeOf(err) != fault.Conflict {
+			t.Errorf("a role for an old version: %v", err)
+		}
+		if _, err = r.SetRole("HU1", version, "some", r.stored); codeOf(err) != fault.BadRequest {
+			t.Errorf("a role that does not exist: %v", err)
+		}
+		d, err := r.SetRole("HU1", version, RoleReadOnly, r.stored)
+		must(t, err)
+		if d.Role != RoleReadOnly || d.Version != version+1 {
+			t.Errorf("with a new role: %+v", d)
+		}
+
+		// The other way round: the newer one works alone, and the older one comes back. A role
+		// that somebody has chosen stays.
+		_, err = r.choose("HU2")
+		must(t, err)
+		wantRoles("the newer one alone", "HU1: HU2:all")
+		must(t, add("HU1"))
+		wantRoles("an older drive", "HU1:finish_volumes HU2:all")
+		_, err = r.choose("HU1")
+		must(t, err)
+		_, err = r.SetRole("HU1", r.get("HU1").Version, RoleNewVolumes, r.stored)
+		must(t, err)
+		must(t, add("HU2"))
+		wantRoles("a role of the user", "HU1:new_volumes HU2:all")
+	})
+}

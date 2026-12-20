@@ -75,10 +75,12 @@ type Description struct {
 	// TapeIndex and TapeCount are those of Job. Run.SetTapeCount changes them.
 	TapeIndex, TapeCount int
 	// Access is what the job does with its tapes. It decides with the role of a
-	// drive whether the drive gets the job.
+	// drive whether the drive gets the job. Run.SetNext changes it.
 	Access Access
+	// Next are the tapes with which the job begins, if those are not all Tapes. See Run.SetNext.
+	Next []string
 	// Drive is the serial number of the only drive that may run the job. Usually
-	// it is "", for any drive.
+	// it is "", for any drive that can use the tapes.
 	Drive string
 	Steps []string // at least one
 	Total Amount   // zero when it is not known yet

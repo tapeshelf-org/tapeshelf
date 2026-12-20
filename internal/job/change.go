@@ -204,7 +204,7 @@ func (c *change) after(f func()) {
 // changes.
 func (c *change) save(j *gen.Job) error {
 	err := c.q.UpdateJob(c.ctx, gen.UpdateJobParams{
-		State: j.State, Wait: j.Wait, Rank: j.Rank, Drive: j.Drive, HoldsDrive: j.HoldsDrive,
+		State: j.State, Wait: j.Wait, Rank: j.Rank, Drive: j.Drive, HoldsDrive: j.HoldsDrive, DriveRole: j.DriveRole,
 		Interrupted: j.Interrupted, Cancelling: j.Cancelling, Cleanup: j.Cleanup, Problem: j.Problem,
 		StartedAt: j.StartedAt, FinishedAt: j.FinishedAt, ID: j.ID,
 	})

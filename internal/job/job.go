@@ -24,6 +24,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
 // Job is a job as the API shows it.
@@ -51,6 +52,10 @@ type Job struct {
 	ScheduledAt *time.Time
 	StartedAt   *time.Time
 	FinishedAt  *time.Time
+
+	// Drives are the serial numbers of the drives that may run the job next, for one that has
+	// not ended. It is empty if none may, so the job waits until somebody changes a role.
+	Drives []string
 
 	// These four are not in the API.
 
@@ -107,6 +112,7 @@ type LogLine struct {
 // Get returns one job.
 func (e *Engine) Get(ctx context.Context, id int64) (*Job, error) {
 	var job *Job
+	all := e.allDrives()
 	err := e.store.ReadTx(ctx, func(q *gen.Queries) error {
 		row, err := findJob(ctx, q, id)
 		if err != nil {
@@ -116,7 +122,7 @@ func (e *Engine) Get(ctx context.Context, id int64) (*Job, error) {
 		if err != nil {
 			return err
 		}
-		jobs, err := e.toJobs(ctx, q, []*gen.Job{row}, positions(unfinished))
+		jobs, err := e.toJobs(ctx, q, all, []*gen.Job{row}, positions(unfinished))
 		if err == nil {
 			job = &jobs[0]
 		}
@@ -151,6 +157,7 @@ func (e *Engine) List(ctx context.Context, states []State, page paging.Request) 
 	}
 
 	var result paging.Page[Job]
+	all := e.allDrives()
 	err := e.store.ReadTx(ctx, func(q *gen.Queries) error {
 		unfinished, err := unfinishedJobs(ctx, q)
 		if err != nil {
@@ -177,10 +184,18 @@ func (e *Engine) List(ctx context.Context, states []State, page paging.Request) 
 		}
 		cut := paging.Cut(rows, page.Limit, func(j *gen.Job) any { return placeOf(j) })
 		result.Next = cut.Next
-		result.Items, err = e.toJobs(ctx, q, cut.Items, positions(unfinished))
+		result.Items, err = e.toJobs(ctx, q, all, cut.Items, positions(unfinished))
 		return err
 	})
 	return result, err
+}
+
+// allDrives returns the drives for toJobs. An engine that is never started may have none.
+func (e *Engine) allDrives() []drives.Drive {
+	if e.drives == nil {
+		return nil
+	}
+	return e.drives.List()
 }
 
 // Order returns the ids of the unfinished jobs in the order of List. QueueChanged
@@ -334,8 +349,8 @@ func pointers(rows []gen.Job) []*gen.Job {
 	return jobs
 }
 
-// toJobs adds the steps and the progress of running jobs to the rows.
-func (e *Engine) toJobs(ctx context.Context, q *gen.Queries, rows []*gen.Job, positions map[int64]int) ([]Job, error) {
+// toJobs adds the steps and the progress of running jobs to the rows. all are the drives.
+func (e *Engine) toJobs(ctx context.Context, q *gen.Queries, all []drives.Drive, rows []*gen.Job, positions map[int64]int) ([]Job, error) {
 	var ids []int64
 	for _, r := range rows {
 		ids = append(ids, r.ID)
@@ -352,6 +367,10 @@ func (e *Engine) toJobs(ctx context.Context, q *gen.Queries, rows []*gen.Job, po
 		})
 	}
 
+	fleet, err := fleetOf(ctx, q, all)
+	if err != nil {
+		return nil, err
+	}
 	var jobs []Job
 	for _, r := range rows {
 		j := Job{
@@ -363,6 +382,9 @@ func (e *Engine) toJobs(ctx context.Context, q *gen.Queries, rows []*gen.Job, po
 			OnlyDrive: r.OnlyDrive, HoldsDrive: r.HoldsDrive == 1, Cancelling: r.Cancelling == 1, ItemsFixed: r.ItemsFixed == 1,
 		}
 		mustDecode(r.Tapes, &j.Tapes)
+		if !j.State.Finished() {
+			j.Drives = fleet.candidates(r)
+		}
 		done, total := Amount{r.DoneBytes, r.DoneFiles}, Amount{r.TotalBytes, r.TotalFiles}
 		if done != (Amount{}) || total != (Amount{}) {
 			j.Progress = &Progress{Done: done, Total: total}

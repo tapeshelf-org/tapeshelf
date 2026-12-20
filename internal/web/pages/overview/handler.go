@@ -40,6 +40,7 @@ type App interface {
 	Drives() []drives.Drive
 	Scan(ctx context.Context) (scan.Status, error)
 	HideChecklist(ctx context.Context) error
+	DismissDrive(ctx context.Context, serial string) (drives.Drive, error)
 	askbuffer.App
 }
 
@@ -127,6 +128,12 @@ func (h *Handler) overview(ctx context.Context) (app.Overview, error) {
 // HideChecklist closes the card "Setup is done" for good.
 func (h *Handler) HideChecklist(w http.ResponseWriter, r *http.Request) {
 	h.live.Answer(w, r, firstDayID, h.app.HideChecklist(r.Context()))
+}
+
+// DismissDrive hides the banner of a new drive.
+func (h *Handler) DismissDrive(w http.ResponseWriter, r *http.Request) {
+	_, err := h.app.DismissDrive(r.Context(), r.PathValue("id"))
+	h.live.Answer(w, r, newDrivesID, err)
 }
 
 // What the fragments load.

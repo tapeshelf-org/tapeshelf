@@ -114,6 +114,16 @@ func (a *App) TryAdoptDrive(_ context.Context, serial string, _ app.AdoptMode) (
 	return c, nil
 }
 
+// SetDriveRole is refused.
+func (a *App) SetDriveRole(context.Context, string, int64, drives.Role) (drives.Drive, error) {
+	return drives.Drive{}, Refused()
+}
+
+// DismissDrive is refused.
+func (a *App) DismissDrive(context.Context, string) (drives.Drive, error) {
+	return drives.Drive{}, Refused()
+}
+
 // AdoptDrive is refused.
 func (a *App) AdoptDrive(context.Context, string, app.AdoptMode) (drives.Drive, error) {
 	return drives.Drive{}, Refused()

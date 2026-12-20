@@ -308,7 +308,7 @@ With 2 copies in the settings, each snapshot goes on two tapes, and each of them
 ### Copying a tape
 
 - **A copy has every file of the original that counts**, with the same name, the same content and the same time. It says on the tape and on both labels which copy it is, and has its own description in `/_tapeshelf/`. Each of its files counts as soon as it was read back, and the tape counts as a copy when all of them have.
-- **The job reads the original, asks for the other tape, writes it and reads it back.** In between, the files are in `/staging`. The same drive does both, so it has to read the one tape and write the other.
+- **The job reads the original, asks for the other tape, writes it and reads it back.** In between, the files are in `/staging`. One drive does both if it can read the one tape and write the other. With two drives that can only do one part each, see "Two drives at work".
 - **The original is only read.** Reading it is a check at the same time: each file is compared with the catalog, what is wrong with the tape has the same consequences, and if nothing is wrong, its next check is a full interval away.
 - **If a file on the original cannot be read, there is no copy**, also if the NAS or another tape has that file, because a copy without it would pass for a whole one. The job reads to the end, says how many files are missing, and fails before it needs a blank tape. The original is suspect, and the problem lists the files. No copy is made of a suspect tape until a check has read everything on it.
 - **`/staging` must take the whole tape at once.** The job needs as much room as the tape has data, and about 10 % more but at most 100 GB, so that write jobs keep theirs. For a full LTO-5 tape that is about 1.5 TB. With less room, the job is refused and the message has both numbers. tapeshelf does not copy a tape in several rounds: each round would need two more changes of tapes, and a person for them. The room is looked at again when the job begins; if it is gone by then, the job stops and asks.
@@ -1139,7 +1139,7 @@ With `TAPESHELF_DRIVE_DEVICE=auto`, tapeshelf looks every five seconds which tap
 
 - The kernel says in `/sys` which device is a tape drive, of which generation and with which serial number. tapeshelf never opens another device, such as a disk or the robot of a tape library, and no drive that it cannot use; see "Generations". The first command to a drive is INQUIRY, which changes nothing.
 - A drive is its serial number. It keeps its role and its history when it gets another device name, also when two drives swap their names. While a job uses a drive, it keeps the device that it began with; if the drive is gone, the job notices that itself.
-- One drive gets all jobs, and another one only takes its place after a click; see "Another drive takes over". Two drives that work at the same time, the roles of drives and the migration come after version 1.
+- The first drive gets all jobs by itself. Another one gets jobs only after a click: in place of the first one, see "Another drive takes over", or next to it, see "Two drives at work".
 - A drive without a serial number is not used. Of two with the same number, only one is: the one that is known already, or else the first.
 - A drive that nobody uses is asked every 10 seconds whether a tape is in it. Every 5 minutes, and after each job, each new tape and each cleaning, tapeshelf also reads the power-on hours, the number of loads and the TapeAlert flags. Nothing is asked while a job uses the drive.
 - **What the drive does not say is unknown**, on the pages and in the API, never 0 and never "healthy". Some drives have no counters, and some do not say whether they raise a TapeAlert.
@@ -1176,9 +1176,53 @@ A tape stays in the drive until somebody ejects it or a job wants another one. S
 - If the drive does not give the tape out, one message says so, and the pages too. tapeshelf does not try it again with this tape. A drive that is switched off, or that has no role, is left alone.
 - Nothing is ejected before the setup has ended, which includes the first tape, the test of the drive and the recovery of the catalog. A cleaning cartridge is none of these tapes: the drive ejects it itself.
 
+### Two drives at work
+
+A second drive works next to the first one after somebody has said so ("keep both drives"). Until then it is new and gets no jobs. Any generation from LTO-5 on can be the first or the second one. Nothing here changes anything for a household with one drive.
+
+**Roles.** They say what a drive gets. A drive that is added gets all jobs, and an older one next to it that had all jobs finishes its volumes from then on. If the added drive is the older one, it is the one that only finishes. Two drives of the same generation both get everything. A role that somebody has chosen stays, and each one can be changed.
+
+| Role | New volumes | Open volumes | Copies and rebuilds | Reading |
+| --- | --- | --- | --- | --- |
+| Write everything, `all` | yes | yes | yes | yes |
+| Write new volumes, `new_volumes` | yes | only on tapes that no other drive of those that add to volumes can write | yes | yes |
+| Finish open volumes, `finish_volumes` | no | yes | yes, and before the others | yes |
+| Read only, `read_only` | no | no | no | yes |
+
+The second row has its exception because otherwise each job would begin a new tape: nobody could add to the one that this drive has begun. Copies of old tapes go to the drive that finishes, because a copy is always one tape, and an old volume would leave most of a newer one empty.
+
+A new role counts for the next job. A job that has a drive keeps it, also while it waits or is paused, and ends by the old role.
+
+**Which job gets which drive.** There is one queue with one order, which the user sees and changes as before. Whenever a drive is free, the jobs are given out in that order:
+
+1. A job only gets a drive that can do what the job does next: the role allows it, and the drive can write the generation of the tape, or read it if the job only reads. So a drive never gets a job whose tape it cannot use while another one could. The job waits in the queue for the other drive, also if that is switched off, and the jobs behind it go on. The API says for each job which drives can run it.
+2. Of the free drives that can, it gets the one that has its tape already, or a blank one if it needs that. A blank tape in the old drive is used, as long as that drive begins new volumes. Who does not want that gives it the role "Finish open volumes".
+3. Otherwise it gets an empty drive, then one whose tape no other job wants, then any.
+4. If there is still a choice, a job that reads takes the drive that does not write new volumes, and then the older one, and a new volume takes the newest generation.
+5. A job whose only tape another job has in its hands is passed over until that one is done. So two jobs never ask for the same tape. Two jobs that write to the same collection cannot be in the queue at the same time anyway.
+
+If no drive with a fitting role can use the tape at all, the role alone decides, as with one drive: the job gets the drive, takes another tape if it can, or ends and says why. If no role allows the job, it stays in the queue until somebody changes one.
+
+**While a job runs:**
+
+- **It waits for a tape.** It keeps its drive, and the other drive goes on with the rest of the queue. If somebody puts the tape, or a blank one, into the other drive, and that one is free and can use it, the job goes on there.
+- **It takes several tapes.** It keeps its drive for the next one as long as this drive can use that. The next blank tape can go into either drive.
+- **It needs another drive for the next part**, such as a restore from tapes of several generations, or an old volume that is full and a new one that begins. It leaves its drive and is in the queue again at its old place, so it is the first one for the other drive. A restore reads everything that one drive can read before it goes to the other one.
+- **Its drive is gone.** It waits for that drive. It goes on in the other one if somebody inserts its tape there, if somebody skips it, or if the other drive replaces the broken one. Then everything is as after a power cut: what was read back counts.
+
+**Can it read the old tapes?** Drives differ a little, and it is better to notice that now than on the day of a restore. The check of a drive reads the index of a tape and 20 files from its beginning to its end, and compares them with the catalog. That takes some minutes for each tape.
+
+- It is for the tapes that count, that the drive has not written, and whose generation it can read: for all of them, or for some that somebody names.
+- Nobody has to fetch fifty tapes in one day. The job takes whichever of its tapes is inserted, in any order, and ejects it when it is done. Other jobs get the drive while it waits. It can be cancelled at any time, and the next check has only the tapes that are left.
+- Of a file over 1 GB, only the first gigabyte is read. Then the drive says that it can read it, and nothing is compared.
+- After three files that cannot be read, the answer is clear, and the next tape follows.
+- A tape that this drive cannot read keeps its state, because the drive can be what is wrong. The job ends with a warning that names such tapes. An ordinary check says what is wrong with a tape.
+
+With one drive that reads the original and another one that writes the copy, a tape is copied through `/staging` as before: the first one reads everything, and then the second one writes.
+
 ### Another drive takes over
 
-Exactly one drive gets jobs. Settings › Drives and the page Drive of the setup offer "Use this drive instead" for every other one that is connected. Settings › Drives says before the click which tapes the new drive can write, which it can only read, which it cannot read, and which are closed. During the setup there are no tapes yet.
+This is about a drive that gets the jobs in place of the other one, and not next to it. Settings › Drives and the page Drive of the setup offer "Use this drive instead" for every other one that is connected. Settings › Drives says before the click which tapes the new drive can write, which it can only read, which it cannot read, and which are closed. During the setup there are no tapes yet.
 
 - **A click is always needed.** tapeshelf cannot know whether a drive that is gone is broken, switched off or on its way to another port. A drive that somebody has borrowed or tries out must not begin to format tapes, and closing a tape cannot be undone. Nothing is lost while the jobs wait for the click. The only exception is a new instance: if the first drive that it ever sees is the only one, it gets the jobs. If there are two from the start, none gets any until somebody chooses.
 - The drive that was replaced stays in the list with its history and gets no jobs, also when it comes back, until it is chosen again. That is the same click in the other direction. A drive that is not connected, or that tapeshelf cannot use, cannot be chosen.
@@ -1395,7 +1439,7 @@ The page compares the NAS, as the last scan saw it, with the tapes. It answers t
 
 ## Drive changes and migration
 
-- A new drive is detected automatically. The user chooses "keep both drives" (old one finishes its volumes and makes copies) or "the new drive replaces it". Only the second one works in version 1, without a plan: see "Another drive takes over".
+- A new drive is detected automatically. The user chooses "keep both drives" (old one finishes its volumes and makes copies) or "the new drive replaces it". Both work without a plan: see "Two drives at work" and "Another drive takes over".
 - Per collection the plan says what changes (e.g. open LTO-5 volume finishes on LTO-5, next volume on LTO-7; snapshot chains start fresh on the new generation).
 - Optional migration copies whole collections onto new-generation tapes, verifies every file against the catalog, then replaces the old tapes in the library. Old tapes get "replaced" in the cartridge chip, a `REPLACED.txt`, and a sticker; they can become copy 2 or be retired.
 - The plan can be looked at for every generation that is newer than the oldest tape, also without such a drive. The suggestion is the generation of a connected newer drive, or else the newest that still reads the old tapes. The choices are in the address of the page. Without such a drive, nothing can be applied or started.

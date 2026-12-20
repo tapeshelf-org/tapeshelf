@@ -290,6 +290,13 @@ func (w *work) chosen(ctx context.Context) (job.Outcome, error) {
 	if err := w.run.SetTapeCount(len(w.c.Before)+1, w.c.Count); err != nil {
 		return job.Outcome{}, err
 	}
+	access := job.AppendToTape
+	if w.c.UUID == "" {
+		access = job.WriteNewTape
+	}
+	if err := w.run.SetNext(access); err != nil {
+		return job.Outcome{}, err
+	}
 	if n := len(w.c.Before); n > 0 {
 		// The tape before has done its work. Otherwise the next step would say that somebody
 		// has inserted a wrong one.

@@ -202,13 +202,14 @@ func TestTapeRequest(t *testing.T) {
 		want(old, "HU2 wants tape T001, next for the other drive, others [blank], before nothing")
 		want(next, "no drive wants tape T001, next nothing, others [blank old], before nothing")
 
-		// After skip, the job waits without a drive, and the next one has run in between.
+		// After skip, the job waits without a drive. The next one does not ask for T001 in the
+		// drive that is free now, because the job in the other one already does.
 		if _, err := a.SkipJob(ctx, blank, nil); err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(5 * time.Second)
 		jobtest.Settle()
-		want(blank, "no drive wants reserved T002, next nothing, others [old], before nothing")
+		want(blank, "no drive wants reserved T002, next next, others [old], before nothing")
 		want(old, "HU2 wants tape T001, next for the other drive, others [], before nothing")
 
 		// An old notification leads to a job that is done.

@@ -128,6 +128,7 @@ type CheckVM struct {
 	Before   string      // how many there were before them, or ""
 	Next     string
 	Done     bool
+	All      bool   // the drive can read every tape that it should
 	Bad      string // what to do about the tapes that the drive cannot read, or ""
 }
 
@@ -173,7 +174,7 @@ func newSummary(list []drives.Drive, refused int, many bool) string {
 		text = append(text, copy.SettingsDrivesUnused)
 	case !many && len(ready) == 0:
 		text = append(text, copy.SettingsDrivesChoose)
-	case !many && len(here) > 1:
+	case !many && len(here) > 1 && len(ready) == 1:
 		text = append(text, copy.SettingsDrivesOneUsed)
 	case !many:
 	case len(ready) < len(here):
@@ -230,7 +231,7 @@ func newDriveList(list []drives.Drive, histories []app.DriveHistory, under []job
 		if c.New && many {
 			c.Decide, c.ChangesURL = decisions(d, list), routes.Migration()
 		}
-		if many || d.Role == drives.RoleNewVolumes || d.Role == drives.RoleReadOnly {
+		if many || d.Chosen() && d.Role != drives.RoleAll {
 			c.Role = new(newRole(d))
 		}
 		vm.Cards = append(vm.Cards, c)
@@ -389,7 +390,7 @@ func newRole(d drives.Drive) RoleVM {
 		ID: drivesID + "-" + d.Serial + "-role", URL: routes.Drive(d.Serial), Target: "#" + drivesID,
 		Version: strconv.FormatInt(d.Version, 10), Current: copy.SettingsDriveRoleNothing,
 	}
-	for _, role := range []drives.Role{drives.RoleAll, drives.RoleNewVolumes, drives.RoleReadOnly} {
+	for _, role := range []drives.Role{drives.RoleAll, drives.RoleNewVolumes, drives.RoleFinishVolumes, drives.RoleReadOnly} {
 		o := OptionVM{Value: string(role), Label: roleName(role), Selected: role == d.Role}
 		if o.Selected {
 			vm.Current = o.Label
@@ -403,6 +404,8 @@ func roleName(role drives.Role) string {
 	switch role {
 	case drives.RoleNewVolumes:
 		return copy.SettingsDriveRoleNew
+	case drives.RoleFinishVolumes:
+		return copy.SettingsDriveRoleFinish
 	case drives.RoleReadOnly:
 		return copy.SettingsDriveRoleRead
 	}
@@ -490,6 +493,7 @@ func newCheck(d drives.Drive, c *app.DriveCheck) *CheckVM {
 	if len(bad) > 0 {
 		vm.Bad = copy.SettingsDriveCheckBad(strings.Join(bad, ", "))
 	}
+	vm.All = vm.Done && len(bad) == 0 && len(c.Left) == 0
 	last := c.Checked
 	if before := len(last) - checkedShown; before > 0 {
 		last, vm.Before = last[before:], copy.SettingsDriveCheckMore(format.Count(before))

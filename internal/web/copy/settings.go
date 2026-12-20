@@ -74,6 +74,7 @@ const (
 	SettingsDriveRole        = "Role"
 	SettingsDriveRoleAll     = "Write everything"
 	SettingsDriveRoleNew     = "Write new volumes"
+	SettingsDriveRoleFinish  = "Finish open volumes, copy and read"
 	SettingsDriveRoleRead    = "Read only"
 	SettingsDriveRoleNothing = "Not decided yet"
 
@@ -91,9 +92,9 @@ const (
 	SettingsDriveKeep    = "Keep both drives"
 	SettingsDriveReplace = "It replaces the old drive"
 
-	// For as long as only one drive can work.
+	// For as long as these pages can only choose one drive.
 	SettingsDriveInstead   = "Use this drive instead"
-	SettingsDriveNoneYet   = "No drive gets jobs yet. tapeshelf works with one at a time, and you choose which one."
+	SettingsDriveNoneYet   = "No drive gets jobs yet. You choose which one does."
 	SettingsDriveCountsNew = "It cannot write the blank tapes that you have counted for the old drive, so count the ones for this drive again."
 
 	SettingsDriveTapeUnread = "This drive cannot read the tape that is in it. tapeshelf changes nothing on such a tape."
@@ -106,7 +107,7 @@ const (
 
 // SettingsDriveSecond is about a drive that gets no jobs, and names the one that gets them.
 func SettingsDriveSecond(other string) string {
-	return "This drive gets no jobs. tapeshelf works with one drive at a time, and that is the " + other + "."
+	return "This drive gets no jobs. They go to the " + other + "."
 }
 
 // SettingsDriveMoves says what becomes of the other one.

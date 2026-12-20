@@ -29,6 +29,7 @@ var inCopies = map[string]string{
 	"drives":            "the user has accepted them and given them a role",
 	"drive_reads":       "the history of the drives, which a recovered instance goes on with",
 	"drive_writes":      "it belongs to that history",
+	"drive_checks":      "it belongs to that history; nobody wants to fetch all tapes again",
 	"catalog_backup":    "a recovered instance goes on with the backups of the lost one",
 
 	"collections": "the catalog", "folders": "the catalog", "scans": "the catalog", "dirs": "the catalog",

@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
@@ -61,20 +62,45 @@ func (r *Registry) Choose(serial string, commit func(c Change, store Store) erro
 	if err != nil || c.Nothing() {
 		return c, err
 	}
+	var roles []RoleOf
+	for _, d := range c.From {
+		roles = append(roles, RoleOf{Serial: d.Serial})
+	}
+	roles = append(roles, RoleOf{serial, RoleAll})
+	if err := r.setRoles(roles, func(store Store) error { return commit(c, store) }); err != nil {
+		return c, err
+	}
+	r.log.Info("another tape drive gets the jobs", "serial", serial)
+	if c.To, err = r.get(serial); err != nil {
+		return c, err
+	}
+	return c, nil
+}
+
+// RoleOf is the role that a drive gets. Without one, it gets no jobs.
+type RoleOf struct {
+	Serial string
+	Role   Role
+}
+
+// setRoles stores roles with everything that commit does, as Choose describes it. The caller has
+// Registry.changing.
+func (r *Registry) setRoles(roles []RoleOf, commit func(Store) error) error {
 	type next struct {
 		*drive
 		role   *string
 		before gen.Drive
 	}
 	var all []next
-	for _, d := range c.From {
-		all = append(all, next{drive: r.find(d.Serial)})
+	for _, one := range roles {
+		n := next{drive: r.find(one.Serial)}
+		n.before = n.row
+		if one.Role != "" {
+			n.role = new(string(one.Role))
+		}
+		all = append(all, n)
 	}
-	all = append(all, next{drive: r.find(serial), role: new(string(RoleAll))})
-	for i := range all {
-		all[i].before = all[i].row
-	}
-	err = commit(c, func(ctx context.Context, q *gen.Queries) error {
+	err := commit(func(ctx context.Context, q *gen.Queries) error {
 		for _, d := range all {
 			if err := q.SetDriveRole(ctx, gen.SetDriveRoleParams{Role: d.role, Serial: d.serial}); err != nil {
 				return fmt.Errorf("store which drive gets the jobs: %w", err)
@@ -84,7 +110,7 @@ func (r *Registry) Choose(serial string, commit func(c Change, store Store) erro
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		for _, d := range all {
-			d.row.Role, d.row.Version = d.role, d.before.Version+1
+			d.row.Role, d.row.Dismissed, d.row.Version = d.role, 0, d.before.Version+1
 		}
 		return nil
 	})
@@ -92,17 +118,115 @@ func (r *Registry) Choose(serial string, commit func(c Change, store Store) erro
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		for _, d := range all {
-			d.row.Role, d.row.Version = d.before.Role, d.before.Version
+			d.row.Role, d.row.Dismissed, d.row.Version = d.before.Role, d.before.Dismissed, d.before.Version
 		}
-		return c, err
+		return err
 	}
 	for _, d := range all {
-		d.stored.Role, d.stored.Version = d.row.Role, d.row.Version
+		d.stored.Role, d.stored.Dismissed, d.stored.Version = d.row.Role, d.row.Dismissed, d.row.Version
 		r.bus.Publish(events.DriveUpdated{Drive: d.serial})
 	}
-	r.log.Info("another tape drive gets the jobs", "serial", serial)
-	if c.To, err = r.get(serial); err != nil {
-		return c, err
+	return nil
+}
+
+// Addition is a drive that gets jobs next to others.
+type Addition struct {
+	To Drive
+	// With are the others that get jobs, as they are before.
+	With []Drive
+	// Roles are those that change. There are none if the drive gets jobs already.
+	Roles []RoleOf
+}
+
+// AddTo returns what Add would do, or its error.
+func (r *Registry) AddTo(serial string) (a Addition, err error) {
+	c, err := r.ChangeTo(serial)
+	a.To, a.With = c.To, c.From
+	if err != nil || c.To.Chosen() {
+		return a, err
 	}
-	return c, nil
+	role := RoleAll
+	for _, d := range a.With {
+		switch {
+		case d.Generation > a.To.Generation && d.Role.Allows(NewVolumes):
+			role = RoleFinishVolumes
+		case d.Generation < a.To.Generation && d.Role == RoleAll:
+			a.Roles = append(a.Roles, RoleOf{d.Serial, RoleFinishVolumes})
+		}
+	}
+	a.Roles = append(a.Roles, RoleOf{serial, role})
+	return a, nil
+}
+
+// Add gives jobs to a drive next to those that get some already. The newest generation begins the
+// new volumes from then on, and an older one only finishes what it can; two of the same generation
+// do the same. A role that somebody has chosen stays. Nothing happens to a drive that gets jobs
+// already. commit and the errors are as for Choose.
+func (r *Registry) Add(serial string, commit func(a Addition, store Store) error) (Addition, error) {
+	r.changing <- struct{}{}
+	defer func() { <-r.changing }()
+	a, err := r.AddTo(serial)
+	if err != nil || len(a.Roles) == 0 {
+		return a, err
+	}
+	if err := r.setRoles(a.Roles, func(store Store) error { return commit(a, store) }); err != nil {
+		return a, err
+	}
+	r.log.Info("one more tape drive gets jobs", "serial", serial)
+	a.To, err = r.get(serial)
+	return a, err
+}
+
+// SetRole changes the role of a drive that gets jobs. version is the one that the caller has seen,
+// see fault.CheckVersion. A job that holds the drive goes on as before, so the role counts for the
+// next one. commit is as for Choose.
+func (r *Registry) SetRole(serial string, version int64, role Role, commit func(store Store) error) (Drive, error) {
+	r.changing <- struct{}{}
+	defer func() { <-r.changing }()
+	d, err := r.get(serial)
+	if err != nil {
+		return d, err
+	}
+	if !slices.Contains(Roles(), role) {
+		return d, fault.Invalid("role", "must be all, new_volumes, finish_volumes or read_only.")
+	}
+	if err := fault.CheckVersion(d.Version, version); err != nil {
+		return d, err
+	}
+	if !d.Chosen() {
+		return d, fault.New(fault.Conflict, "The drive %s gets no jobs, so it has no role. Choose it first.", serial)
+	}
+	if d.Role == role {
+		return d, nil
+	}
+	if err := r.setRoles([]RoleOf{{serial, role}}, commit); err != nil {
+		return d, err
+	}
+	r.log.Info("a tape drive has another role", "serial", serial, "role", role)
+	return r.get(serial)
+}
+
+// Dismiss notes that nobody wants to be asked about a drive that gets no jobs. It can still be
+// chosen. Doing it twice changes nothing more.
+func (r *Registry) Dismiss(ctx context.Context, serial string) (Drive, error) {
+	r.changing <- struct{}{}
+	defer func() { <-r.changing }()
+	d, err := r.get(serial)
+	if err != nil || d.Dismissed {
+		return d, err
+	}
+	if d.Chosen() {
+		return d, fault.New(fault.Conflict, "The drive %s gets jobs already, so there is no question about it.", serial)
+	}
+	err = r.store.WriteTx(ctx, func(q *gen.Queries) error { return q.DismissDrive(ctx, serial) })
+	if err != nil {
+		return d, fmt.Errorf("store that nobody asks about a drive: %w", err)
+	}
+	one := r.find(serial)
+	r.mu.Lock()
+	one.row.Dismissed = 1 // the version stays, because it says whether the drive ever had a role
+	r.mu.Unlock()
+	one.stored.Dismissed = 1
+	r.bus.Publish(events.DriveUpdated{Drive: serial})
+	return r.get(serial)
 }

@@ -186,8 +186,9 @@ func TestOneDrive(t *testing.T) {
 	first, second := drive(t, 5, nil), drive(t, 7, func(d *drives.Drive) { d.State, d.Role = drives.StateNew, "" })
 	for want, list := range map[string][]drives.Drive{
 		"1 drive": {first, drive(t, 7, in(drives.StateGone))},
-		"2 drives · tapeshelf works with one of them so far":     {first, second},
-		"1 drive · it gets no jobs until you choose it":          {drive(t, 5, in(drives.StateGone)), second},
+		"2 drives · tapeshelf works with one of them so far": {first, second},
+		"1 drive · it gets no jobs until you choose it":      {drive(t, 5, in(drives.StateGone)), second},
+		"2 drives": {first, drive(t, 7, nil)}, // both get jobs, which only the API can say so far
 		"2 drives · none of them gets jobs until you choose one": {second, second},
 	} {
 		if got := newSummary(list, 0, false); got != want {

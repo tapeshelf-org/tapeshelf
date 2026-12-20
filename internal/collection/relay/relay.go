@@ -446,15 +446,16 @@ func notBy(t library.Tape, drive tape.DriveInfo, what string) string {
 // it can do without, so a small tape is not refused because of that.
 func Needs(used int64) int64 { return used + min(used/10, 100e9) + 1e9 }
 
-// ChooseDrive returns the best drive that writes tapes and can do what a job needs besides, or nil.
-// One that is switched off counts only if there is no other. only means that some of the drives
+// ChooseDrive returns the best drive that writes copies and can do what a job needs besides, or nil.
+// One that only finishes old tapes comes first, so that a copy stays on the same generation and the
+// other drive is free. One that is switched off counts only if there is no other. only means that some of the drives
 // cannot do it, or not as well, so that the job has to have this one.
 func (b *Base) ChooseDrive(can func(tape.Generation) bool) (best *drives.Drive, only bool) {
 	var able []drives.Drive
 	writers := 0
 	for _, gone := range []bool{false, true} {
 		for _, d := range b.Drives.List() {
-			if d.Role != drives.RoleAll || d.Refusal() != "" || (d.State == drives.StateGone) != gone {
+			if !d.Role.Allows(drives.Copies) || d.Refusal() != "" || (d.State == drives.StateGone) != gone {
 				continue
 			}
 			if writers++; can(d.Generation) {
@@ -468,9 +469,46 @@ func (b *Base) ChooseDrive(can func(tape.Generation) bool) (best *drives.Drive, 
 	if len(able) == 0 {
 		return nil, false
 	}
-	found := slices.MaxFunc(able, func(a, b drives.Drive) int { return cmp.Compare(a.Generation, b.Generation) })
-	other := slices.ContainsFunc(able, func(d drives.Drive) bool { return d.Generation != found.Generation })
+	found := slices.MaxFunc(able, func(a, b drives.Drive) int {
+		if first := a.Role == drives.RoleFinishVolumes; first != (b.Role == drives.RoleFinishVolumes) {
+			if first {
+				return 1
+			}
+			return -1
+		}
+		return cmp.Compare(a.Generation, b.Generation)
+	})
+	other := slices.ContainsFunc(able, func(d drives.Drive) bool {
+		return d.Generation != found.Generation || found.Role == drives.RoleFinishVolumes && d.Role != found.Role
+	})
 	return &found, len(able) < writers || other
+}
+
+// writer returns the drive that a new tape would be for, if not that of the job: one that can write
+// a tape of this generation, or the own one without any.
+func (b *Base) writer(own tape.DriveInfo, g tape.Generation) tape.DriveInfo {
+	if own.Generation.Writes(g) {
+		return own
+	}
+	for _, d := range b.Drives.List() {
+		if d.Role.Allows(drives.NewVolumes) && d.Generation.Writes(g) {
+			return d.DriveInfo
+		}
+	}
+	return own
+}
+
+// UnusableLater is Unusable for a job that does not need the new tape yet, and that may write it in
+// another drive than the one in which it reads.
+func (b *Base) UnusableLater(ctx context.Context, s *State, drive tape.DriveInfo) (string, error) {
+	if s.UUID == "" {
+		return "", nil
+	}
+	known, err := b.Library.Tape(ctx, s.Tape)
+	if err != nil {
+		return "", err
+	}
+	return b.Unusable(ctx, s, b.writer(drive, known.Generation))
 }
 
 // FreeRoom returns the room in the staging folder. The first job that needs the folder makes it.

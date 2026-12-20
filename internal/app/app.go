@@ -22,6 +22,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label/printing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/checking/drivecheck"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/recovery"
@@ -64,6 +65,7 @@ type App struct {
 	ejector     *ejecting.Ejector  // nil without UseEjector
 	flows       *buffer.Records    // nil without UseFlows
 	bus         *events.Bus        // nil without UseEvents
+	driveChecks *drivecheck.Kind   // nil without UseDriveChecks
 }
 
 // New returns the application on top of st. The caller starts and stops the
@@ -101,6 +103,9 @@ func (a *App) UseBlankTapes(f *blanktape.Finder) { a.blank = f }
 
 // UseEjector sets what ejects a tape that no job needs. Call it before anything else.
 func (a *App) UseEjector(e *ejecting.Ejector) { a.ejector = e }
+
+// UseDriveChecks sets what knows which tapes a drive has checked. Call it before anything else.
+func (a *App) UseDriveChecks(k *drivecheck.Kind) { a.driveChecks = k }
 
 // Versions are the versions of the installed programs.
 type Versions struct {

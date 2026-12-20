@@ -61,7 +61,13 @@ func (t *Tx) TakeOver(g, before tape.Generation) error {
 			return err
 		}
 	}
-	if before == 0 || g.Writes(before) {
+	return t.WritesNow(g, before)
+}
+
+// WritesNow says that new tapes are of another generation from now on. See TakeOver for the blank
+// ones.
+func (t *Tx) WritesNow(g, before tape.Generation) error {
+	if g == 0 || before == 0 || g.Writes(before) {
 		return nil
 	}
 	n, err := t.q.ForgetBlankTapes(t.ctx)
@@ -72,12 +78,29 @@ func (t *Tx) TakeOver(g, before tape.Generation) error {
 // TakingOver returns TakeOver for the transaction of somebody else, with what store does after
 // it. What it returns is called after the transaction.
 func (l *Library) TakingOver(g, before tape.Generation, store func(context.Context, *gen.Queries) error) func(context.Context, *gen.Queries) (func(), error) {
+	return l.with(store, func(t *Tx) error { return t.TakeOver(g, before) })
+}
+
+// WritingNow is WritesNow with what store does after it, in one transaction.
+func (l *Library) WritingNow(ctx context.Context, g, before tape.Generation, store func(context.Context, *gen.Queries) error) error {
+	var committed func()
+	err := l.store.WriteTx(ctx, func(q *gen.Queries) (err error) {
+		committed, err = l.with(store, func(t *Tx) error { return t.WritesNow(g, before) })(ctx, q)
+		return err
+	})
+	if err == nil {
+		committed()
+	}
+	return err
+}
+
+func (l *Library) with(store func(context.Context, *gen.Queries) error, f func(*Tx) error) func(context.Context, *gen.Queries) (func(), error) {
 	return func(ctx context.Context, q *gen.Queries) (func(), error) {
 		t, err := l.In(ctx, q)
 		if err != nil {
 			return nil, err
 		}
-		if err := t.TakeOver(g, before); err != nil {
+		if err := f(t); err != nil {
 			return nil, err
 		}
 		return func() { l.Publish(t) }, store(ctx, q)

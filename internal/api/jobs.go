@@ -13,14 +13,16 @@ import (
 
 // Job is a job in JSON.
 type Job struct {
-	ID          int64      `json:"id"`
-	Kind        string     `json:"kind"`
-	Title       string     `json:"title"`
-	Collection  string     `json:"collection"`
-	Tapes       []string   `json:"tapes"`
-	TapeIndex   int        `json:"tape_index"`
-	TapeCount   int        `json:"tape_count"`
-	Drive       string     `json:"drive"`
+	ID         int64    `json:"id"`
+	Kind       string   `json:"kind"`
+	Title      string   `json:"title"`
+	Collection string   `json:"collection"`
+	Tapes      []string `json:"tapes"`
+	TapeIndex  int      `json:"tape_index"`
+	TapeCount  int      `json:"tape_count"`
+	Drive      string   `json:"drive"`
+	// Drives may run it next. It is null once the job has ended.
+	Drives      []string   `json:"drives"`
 	State       job.State  `json:"state"`
 	Wait        *JobWait   `json:"wait"`
 	Position    int        `json:"position"`
@@ -75,7 +77,7 @@ type JobLogLine struct {
 
 func toJob(j job.Job) Job {
 	result := Job{
-		ID: j.ID, Kind: j.Kind, Title: j.Title, Collection: j.Collection, Tapes: each(j.Tapes, same[string]), TapeIndex: j.TapeIndex, TapeCount: j.TapeCount,
+		ID: j.ID, Kind: j.Kind, Title: j.Title, Collection: j.Collection, Tapes: each(j.Tapes, same[string]), Drives: j.Drives, TapeIndex: j.TapeIndex, TapeCount: j.TapeCount,
 		Drive: j.Drive, State: j.State, Position: j.Position, AddedBy: j.AddedBy, Automatic: j.Automatic,
 		Steps: each(j.Steps, toJobStep), Problem: j.Problem, CreatedAt: j.CreatedAt.UTC(),
 		StartedAt: utc(j.StartedAt), FinishedAt: utc(j.FinishedAt), ScheduledAt: utc(j.ScheduledAt),

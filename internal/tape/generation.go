@@ -30,6 +30,11 @@ func (g Generation) Printed() string { return fmt.Sprintf("LTO-%d", int(g)) }
 
 // Writes reports whether a drive of generation g can write a volume on a tape
 // of another generation: its own and the one before, but LTO-10 only its own.
+//
+// Writes and Reads are from https://www.lto.org/roadmap/ ("up to the 7th generation … writing back
+// one generation and reading back two"; the 8th and 9th "write back and read back one"; the 10th
+// "does not support backwards compatibility") and https://www.lto.org/faqs-about-lto/. Everybody
+// who has to know what fits together asks these two.
 func (g Generation) Writes(tape Generation) bool {
 	return tape >= firstLTFS && (tape == g || g < 10 && tape == g-1)
 }

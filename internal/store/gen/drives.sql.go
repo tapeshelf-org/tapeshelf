@@ -12,7 +12,7 @@ import (
 const addDrive = `-- name: AddDrive :one
 INSERT INTO drives (serial, vendor, model, firmware, device, generation, simulated, role, added_at, tape_alerts)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'null')
-RETURNING serial, vendor, model, firmware, device, generation, simulated, role, version, tape_alerts, added_at, cleaned_at, power_on_hours, loads
+RETURNING serial, vendor, model, firmware, device, generation, simulated, role, version, tape_alerts, added_at, cleaned_at, power_on_hours, loads, dismissed
 `
 
 type AddDriveParams struct {
@@ -55,6 +55,7 @@ func (q *Queries) AddDrive(ctx context.Context, arg AddDriveParams) (Drive, erro
 		&i.CleanedAt,
 		&i.PowerOnHours,
 		&i.Loads,
+		&i.Dismissed,
 	)
 	return i, err
 }
@@ -105,6 +106,15 @@ func (q *Queries) CountTapesWritten(ctx context.Context, drive string) (int64, e
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const dismissDrive = `-- name: DismissDrive :exec
+UPDATE drives SET dismissed = 1 WHERE serial = ?
+`
+
+func (q *Queries) DismissDrive(ctx context.Context, serial string) error {
+	_, err := q.db.ExecContext(ctx, dismissDrive, serial)
+	return err
 }
 
 const getDriveReads = `-- name: GetDriveReads :one
@@ -163,8 +173,69 @@ func (q *Queries) HasReadOthersWell(ctx context.Context, arg HasReadOthersWellPa
 	return column_1, err
 }
 
+const listDriveChecks = `-- name: ListDriveChecks :many
+SELECT drive, volume_uuid, checked_at, files, unreadable, readable FROM drive_checks WHERE drive = ? ORDER BY checked_at, volume_uuid
+`
+
+func (q *Queries) ListDriveChecks(ctx context.Context, drive string) ([]DriveCheck, error) {
+	rows, err := q.db.QueryContext(ctx, listDriveChecks, drive)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DriveCheck
+	for rows.Next() {
+		var i DriveCheck
+		if err := rows.Scan(
+			&i.Drive,
+			&i.VolumeUuid,
+			&i.CheckedAt,
+			&i.Files,
+			&i.Unreadable,
+			&i.Readable,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDriveWrites = `-- name: ListDriveWrites :many
+SELECT volume_uuid FROM drive_writes WHERE drive = ?
+`
+
+func (q *Queries) ListDriveWrites(ctx context.Context, drive string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listDriveWrites, drive)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var volume_uuid string
+		if err := rows.Scan(&volume_uuid); err != nil {
+			return nil, err
+		}
+		items = append(items, volume_uuid)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDrives = `-- name: ListDrives :many
-SELECT serial, vendor, model, firmware, device, generation, simulated, role, version, tape_alerts, added_at, cleaned_at, power_on_hours, loads FROM drives ORDER BY added_at, serial
+SELECT serial, vendor, model, firmware, device, generation, simulated, role, version, tape_alerts, added_at, cleaned_at, power_on_hours, loads, dismissed FROM drives ORDER BY added_at, serial
 `
 
 func (q *Queries) ListDrives(ctx context.Context) ([]Drive, error) {
@@ -191,6 +262,7 @@ func (q *Queries) ListDrives(ctx context.Context) ([]Drive, error) {
 			&i.CleanedAt,
 			&i.PowerOnHours,
 			&i.Loads,
+			&i.Dismissed,
 		); err != nil {
 			return nil, err
 		}
@@ -249,8 +321,34 @@ func (q *Queries) ListReadsOfChecks(ctx context.Context, tape string) ([]ListRea
 	return items, nil
 }
 
+const setDriveCheck = `-- name: SetDriveCheck :exec
+INSERT INTO drive_checks (drive, volume_uuid, checked_at, files, unreadable, readable) VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT (drive, volume_uuid) DO UPDATE SET checked_at = excluded.checked_at, files = excluded.files, unreadable = excluded.unreadable, readable = excluded.readable
+`
+
+type SetDriveCheckParams struct {
+	Drive      string
+	VolumeUuid string
+	CheckedAt  int64
+	Files      int64
+	Unreadable int64
+	Readable   int64
+}
+
+func (q *Queries) SetDriveCheck(ctx context.Context, arg SetDriveCheckParams) error {
+	_, err := q.db.ExecContext(ctx, setDriveCheck,
+		arg.Drive,
+		arg.VolumeUuid,
+		arg.CheckedAt,
+		arg.Files,
+		arg.Unreadable,
+		arg.Readable,
+	)
+	return err
+}
+
 const setDriveRole = `-- name: SetDriveRole :exec
-UPDATE drives SET role = ?, version = version + 1 WHERE serial = ?
+UPDATE drives SET role = ?, dismissed = 0, version = version + 1 WHERE serial = ?
 `
 
 type SetDriveRoleParams struct {
@@ -258,6 +356,7 @@ type SetDriveRoleParams struct {
 	Serial string
 }
 
+// Who gets the jobs again was not dismissed.
 func (q *Queries) SetDriveRole(ctx context.Context, arg SetDriveRoleParams) error {
 	_, err := q.db.ExecContext(ctx, setDriveRole, arg.Role, arg.Serial)
 	return err

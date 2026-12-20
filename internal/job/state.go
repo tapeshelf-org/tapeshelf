@@ -60,7 +60,7 @@ var transitions = map[State][]State{
 	},
 	Waiting: {
 		Running,   // what it needs is there
-		Queued,    // it gives the drive to a skipped job whose tape was inserted
+		Queued,    // it gives the drive to a skipped job whose tape was inserted, or needs another one
 		Paused,    // by the user
 		Cancelled, // by the user
 	},

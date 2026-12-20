@@ -12,8 +12,12 @@ UPDATE drives SET vendor = ?, model = ?, firmware = ?, device = ?, generation = 
     power_on_hours = ?, loads = ?, tape_alerts = ?, cleaned_at = ?
 WHERE serial = ?;
 
+-- Who gets the jobs again was not dismissed.
 -- name: SetDriveRole :exec
-UPDATE drives SET role = ?, version = version + 1 WHERE serial = ?;
+UPDATE drives SET role = ?, dismissed = 0, version = version + 1 WHERE serial = ?;
+
+-- name: DismissDrive :exec
+UPDATE drives SET dismissed = 1 WHERE serial = ?;
 
 -- name: AddDriveReads :exec
 INSERT INTO drive_reads (drive, job, at, corrected, failed) VALUES (?, ?, ?, ?, ?);
@@ -46,3 +50,13 @@ SELECT CAST(EXISTS (SELECT 1 FROM drive_reads r JOIN jobs j ON j.id = r.job
 
 -- name: CountTapesWritten :one
 SELECT count(*) FROM drive_writes JOIN tapes ON tapes.volume_uuid = drive_writes.volume_uuid WHERE drive = ?;
+
+-- name: SetDriveCheck :exec
+INSERT INTO drive_checks (drive, volume_uuid, checked_at, files, unreadable, readable) VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT (drive, volume_uuid) DO UPDATE SET checked_at = excluded.checked_at, files = excluded.files, unreadable = excluded.unreadable, readable = excluded.readable;
+
+-- name: ListDriveChecks :many
+SELECT * FROM drive_checks WHERE drive = ? ORDER BY checked_at, volume_uuid;
+
+-- name: ListDriveWrites :many
+SELECT volume_uuid FROM drive_writes WHERE drive = ?;

@@ -22,17 +22,17 @@ func TapesFor(all []drives.Drive) Tapes {
 	}
 	return Tapes{New: writesTo(all), Blank: blank, Append: func(tape tape.Generation) bool {
 		return slices.ContainsFunc(all, func(d drives.Drive) bool {
-			return d.Role != drives.RoleReadOnly && d.Role != drives.RoleNewVolumes && d.Generation.Writes(tape)
+			return !d.Chosen() && d.Generation.Writes(tape) || drives.Adds(all, d, tape)
 		})
 	}}
 }
 
-// writesTo returns the newest generation of tape that a drive writes, or 0. A drive that is
+// writesTo returns the newest generation of tape on which a drive begins new volumes, or 0. A drive that is
 // switched off counts only if there is no other.
 func writesTo(all []drives.Drive) (newest tape.Generation) {
 	for _, gone := range []bool{false, true} {
 		for _, d := range all {
-			if d.Role != drives.RoleReadOnly && (d.State == drives.StateGone) == gone {
+			if (!d.Chosen() || d.Role.Allows(drives.NewVolumes)) && (d.State == drives.StateGone) == gone {
 				newest = max(newest, d.Generation)
 			}
 		}

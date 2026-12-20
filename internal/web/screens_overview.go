@@ -15,6 +15,6 @@ func overviewScreens(s *site) {
 		h := overview.New(s.render, s.live, a, s.now)
 		s.mux.HandleFunc("GET /{$}", access.Read, h.Page)
 		s.mux.HandleFunc("POST /setup/checklist/hide", access.Manage, h.HideChecklist)
+		s.mux.HandleFunc("POST /drives/{id}/dismiss", access.Admin, h.DismissDrive)
 	}
-	s.mux.Later("POST /drives/{id}/dismiss", access.Admin)
 }

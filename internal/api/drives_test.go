@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -244,8 +245,8 @@ func TestDriveInJSON(t *testing.T) {
 	}{
 		{ // a new one that has not answered yet
 			drives.Drive{DriveInfo: tape.DriveInfo{Serial: "HU1"}, Version: 1, State: drives.StateNew, AddedAt: added}, app.DriveHistory{},
-			`{"id":"HU1","vendor":"","model":"","generation":"","device":"","firmware":"","role":"","version":1,"state":"new","loaded":null,"job":null,` +
-				`"cleaning":false,"tape_alerts":null,"power_on_hours":null,"loads":null,"last_cleaned_at":null,"added_at":"2026-12-18T20:00:00Z","tapes_written":0,"reads":null,"calibrating_since":null,"refusal":""}`,
+			`{"id":"HU1","vendor":"","model":"","generation":"","device":"","firmware":"","role":"","version":1,"dismissed":false,"state":"new","loaded":null,"job":null,` +
+				`"cleaning":false,"tape_alerts":null,"power_on_hours":null,"loads":null,"last_cleaned_at":null,"added_at":"2026-12-18T20:00:00Z","tapes_written":0,"reads":null,"check":null,"calibrating_since":null,"refusal":""}`,
 		},
 		{
 			drives.Drive{
@@ -253,9 +254,9 @@ func TestDriveInJSON(t *testing.T) {
 				Alerts: []tape.Alert{20, 40}, AlertsKnown: true, PowerOnHours: new(0), Loads: new(7),
 			},
 			app.DriveHistory{History: drives.History{TapesWritten: 3, Reads: &drives.Reads{Since: added, Uses: 4, Corrected: new(int64(12)), Failed: 1}}},
-			`{"id":"HU1","vendor":"","model":"","generation":"lto7","device":"","firmware":"","role":"all","version":1,"state":"busy","loaded":null,"job":null,` +
+			`{"id":"HU1","vendor":"","model":"","generation":"lto7","device":"","firmware":"","role":"all","version":1,"dismissed":false,"state":"busy","loaded":null,"job":null,` +
 				`"cleaning":true,"tape_alerts":["Clean Now","TapeAlert 40"],"power_on_hours":0,"loads":7,"last_cleaned_at":null,"added_at":"2026-12-18T20:00:00Z","tapes_written":3,` +
-				`"reads":{"counted_since":"2026-12-18T20:00:00Z","uses":4,"corrected":12,"failed":1},"calibrating_since":null,"refusal":""}`,
+				`"reads":{"counted_since":"2026-12-18T20:00:00Z","uses":4,"corrected":12,"failed":1},"check":null,"calibrating_since":null,"refusal":""}`,
 		},
 	} {
 		if got, err := json.Marshal(toDrive(tt.drive, tt.history)); err != nil || string(got) != tt.want {
@@ -357,13 +358,13 @@ func TestAnotherDrive(t *testing.T) {
 		w.wantError(409, "drive_busy", "POST", adopt+"?dry_run=true", replace)
 		w.must(w.sim.FailDrive(simulator.FaultPowerOff, 0))
 		w.pass(time.Minute)
-		plan := `{"replaces":["SIMULATOR"],"writes":[],"only_reads":["T001"],"cannot_read":[],"closes":["T001"],"count_blank_tapes":true}`
+		plan := `{"replaces":["SIMULATOR"],"roles":[{"drive":"NEW","role":"all"}],"writes":[],"only_reads":["T001"],"cannot_read":[],"closes":["T001"],"count_blank_tapes":true}`
 		w.want(200, plan, "POST", adopt+"?dry_run=true", replace)
 		if details := w.wantError(400, "bad_request", "POST", adopt, `{"mode":"replace","x":1}`); details["field"] != "x" {
 			t.Errorf("the details are %v", details)
 		}
-		if rec, _ := w.send("POST", adopt, `{"mode":"add"}`); rec.Code != 400 || !strings.Contains(rec.Body.String(), "one drive at a time") {
-			t.Errorf("a second drive: %d %s", rec.Code, rec.Body)
+		if rec, _ := w.send("POST", adopt, `{"mode":"swap"}`); rec.Code != 400 || !strings.Contains(rec.Body.String(), "replace or add") {
+			t.Errorf("an unknown mode: %d %s", rec.Code, rec.Body)
 		}
 
 		for range 2 { // the second time changes nothing
@@ -392,6 +393,53 @@ func TestAnotherDrive(t *testing.T) {
 		w.wantError(409, "conflict", "POST", driveURL+"/test", "")
 		w.job("POST", jobURL(id, "/cancel"), "")
 		w.pass(time.Minute)
-		w.want(200, `{"replaces":["NEW"],"writes":["T001"],"only_reads":[],"cannot_read":[],"closes":[],"count_blank_tapes":false}`, "POST", driveURL+"/adopt?dry_run=true", replace)
+		w.want(200, `{"replaces":["NEW"],"roles":[{"drive":"SIMULATOR","role":"all"}],"writes":["T001"],"only_reads":[],"cannot_read":[],"closes":[],"count_blank_tapes":false}`, "POST", driveURL+"/adopt?dry_run=true", replace)
+
+		// Or both work: the older one finishes what it can.
+		w.want(200, `{"replaces":[],"roles":[{"drive":"SIMULATOR","role":"finish_volumes"}],"writes":["T001"],"only_reads":[],"cannot_read":[],"closes":[],"count_blank_tapes":false}`,
+			"POST", driveURL+"/adopt?dry_run=true", `{"mode":"add"}`)
+		drive := func(method, url, body string) (d Drive) {
+			t.Helper()
+			w.must(json.Unmarshal(w.call(method, url, body).Body.Bytes(), &d))
+			return d
+		}
+		if d := drive("POST", driveURL+"/dismiss", ""); !d.Dismissed || d.Role != "" {
+			t.Errorf("a drive that nobody wants to be asked about: %+v", d)
+		}
+		d := drive("POST", driveURL+"/adopt", `{"mode":"add"}`)
+		if d.Role != "finish_volumes" || d.Dismissed {
+			t.Errorf("the drive next to the new one: %+v", d)
+		}
+		if got := states(); !strings.Contains(got, "NEW idle all,") || !strings.Contains(got, "SIMULATOR idle finish_volumes,") {
+			t.Errorf("both drives: %s", got)
+		}
+		w.wantError(409, "conflict", "POST", driveURL+"/dismiss", "")
+		w.wantError(409, "conflict", "PATCH", driveURL, fmt.Sprintf(`{"version":%d,"role":"all"}`, d.Version-1))
+		if details := w.wantError(400, "bad_request", "PATCH", driveURL, fmt.Sprintf(`{"version":%d,"role":"any"}`, d.Version)); details["field"] != "role" {
+			t.Errorf("the details are %v", details)
+		}
+		if next := drive("PATCH", driveURL, fmt.Sprintf(`{"version":%d,"role":"read_only"}`, d.Version)); next.Role != "read_only" || next.Version != d.Version+1 {
+			t.Errorf("the drive with another role: %+v", next)
+		}
+
+		// Can the new one read what the old one has written?
+		old := w.addTape(102, library.Target{Collection: "ps5", Copy: 1}, tape.VolumeInfo{UUID: "u2"})
+		w.must(w.library.Change(t.Context(), func(tx *library.Tx) error {
+			return tx.Written(old, tape.Usage{Capacity: 1_000_000, Free: 500_000})
+		}))
+		const check = drivesURL + "/NEW/check"
+		w.wantError(404, "not_found", "POST", check, `{"tapes":["T009"]}`)
+		if got := drive("GET", drivesURL+"/NEW", ""); got.Check != nil {
+			t.Errorf("nobody has asked for a check: %+v", got.Check)
+		}
+		j := w.job("POST", check, "")
+		w.pass(time.Minute)
+		got := drive("GET", drivesURL+"/NEW", "").Check
+		if got == nil || got.Job == nil || *got.Job != j.ID || got.Next != old || len(got.Checked) != 0 || !slices.Equal(got.Left, []string{old}) || got.FilesPerTape != 20 {
+			t.Errorf("the job waits for %s: %+v", old, got)
+		}
+		if details := w.wantError(409, "conflict", "POST", check, fmt.Sprintf(`{"tapes":[%q]}`, old)); details["job"] != float64(j.ID) {
+			t.Errorf("the details are %v", details)
+		}
 	})
 }

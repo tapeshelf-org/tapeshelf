@@ -118,7 +118,7 @@ func (k *Kind) Describe(ctx context.Context, raw json.RawMessage) (job.Descripti
 	}
 	d := job.Description{
 		Title: fmt.Sprintf("Copy %d of %s", r.Copy, p.From.Name), Collection: p.From.Collection, Drive: p.Drive,
-		Tapes: []string{p.From.ID, p.To}, Access: job.WriteNewTape,
+		Tapes: []string{p.From.ID, p.To}, Access: job.ReadTape, Next: []string{p.From.ID},
 		Steps:   []string{job.StepRead, job.StepFormat, job.StepWrite, job.StepVerify, job.StepFinalize},
 		Total:   job.Amount{Bytes: sum.Bytes, Files: sum.Files},
 		Details: p,
@@ -137,7 +137,7 @@ func (k *Kind) Describe(ctx context.Context, raw json.RawMessage) (job.Descripti
 		},
 	}
 	if p.GoesOn {
-		d.Access, d.Steps = job.AppendToTape, slices.Delete(d.Steps, 1, 2)
+		d.Steps = slices.Delete(d.Steps, 1, 2)
 	}
 	of := p.of()
 	d.Added = func(ctx context.Context, q *gen.Queries, id int64) (tapes []string, committed func(), err error) {
@@ -202,7 +202,7 @@ func (k *Kind) Look(ctx context.Context, r job.Record, drive tape.DriveInfo, sta
 	}
 	why, err := k.uncopyable(ctx, of.Tape, &c, drive)
 	if why == "" && err == nil {
-		why, err = k.Unusable(ctx, &c.State, drive)
+		why, err = k.unusable(ctx, &c, drive)
 	}
 	if why != "" || err != nil {
 		return job.Right, err // Step goes on without the tape, or says why it ends
@@ -254,7 +254,24 @@ func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 		job.StepRead: w.read, job.StepFormat: w.format, job.StepWrite: w.Write, job.StepVerify: w.Verify, job.StepFinalize: w.finalize,
 	}[name]
 	out, err := step(ctx)
-	return w.Close(ctx, out, err)
+	// Close can change what comes next: it reads the original again, or gives up the new tape.
+	if out, err = w.Close(ctx, out, err); err != nil {
+		return out, err
+	}
+	if err := w.sayNext(); err != nil {
+		return w.Explain(ctx, out, relay.OfStore(err))
+	}
+	return out, nil
+}
+
+// sayNext says which tape the job needs from now on: the original until all of it is in the staging
+// folder, and then the new one. Another drive can go on with that.
+func (w *work) sayNext() error {
+	access, next := job.ReadTape, w.r.Tape
+	if w.c.Staged {
+		access, next = job.WriteNewTape, w.c.Tape
+	}
+	return w.Run.SetNext(access, next)
 }
 
 // Resume implements job.Kind. Every step finds out by itself where it was. Only after a power cut

@@ -12,6 +12,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/checking"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
 // Plan is what a copy of a tape would be at this moment.
@@ -40,10 +41,11 @@ type Plan struct {
 	// Job makes this copy already, or 0.
 	Job int64
 
-	// Drive is the only drive that can do it, or "" if every one can that writes tapes.
-	// NoDrive means that none can.
+	// Drive is the only drive that can do it, or "" if every one can that writes tapes, or if one
+	// has to read and another one to write. NoDrive means that nobody can.
 	Drive   string
 	NoDrive bool
+	alone   bool            // and there is only one that gets jobs
 	writes  tape.Generation // of the best drive
 	// Room is how much a new tape has room for, and TooSmall means that this is not enough.
 	Room     int64
@@ -202,14 +204,23 @@ func next(tx *library.Tx, v library.Volume) (int, error) {
 	return cmp.Or(underWay, len(v.Copies)+1), nil
 }
 
-// drive finds out which drive can read the original and write the copy. With one drive it has to
-// be the same one.
+// drive finds out which drive can read the original and write the copy. If none can do both, one
+// reads into the staging folder and another one writes from there.
 func (k *Kind) drive(p *Plan) {
 	best, only := k.ChooseDrive(func(g tape.Generation) bool { return g.Reads(p.From.Generation) })
-	if p.NoDrive = best == nil; p.NoDrive {
-		return
-	}
-	if only {
+	if best == nil {
+		// No drive has to have the whole job then: its parts go to different ones.
+		chosen := drives.ChosenOf(k.Drives.List())
+		for i, d := range chosen {
+			if d.Role.Allows(drives.NewVolumes) && d.Refusal() == "" && (best == nil || d.Generation > best.Generation) {
+				best = &chosen[i]
+			}
+		}
+		p.alone = len(chosen) < 2
+		if p.NoDrive = best == nil || drives.NoneReads(chosen, p.From.Generation); p.NoDrive {
+			return
+		}
+	} else if only {
 		p.Drive = best.Serial
 	}
 	p.writes = best.Generation
@@ -239,6 +250,8 @@ func (p *Plan) Refused() error {
 	switch {
 	case p.Job != 0:
 		return beingMade(p, p.Job)
+	case p.NoDrive && !p.alone:
+		return refuse("No drive here can read %s, or none that gets such jobs can write its copy.", id)
 	case p.NoDrive:
 		return refuse("No drive here can read %s and write its copy. Both happen in the same drive.", id)
 	case p.TooSmall:

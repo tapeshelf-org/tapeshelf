@@ -248,7 +248,7 @@ templ driveCheck(c CheckVM) {
 			}
 			if !c.Done {
 				{ copy.SettingsDriveCheckOnce }
-			} else if c.Bad == "" {
+			} else if c.All {
 				· { copy.SettingsDriveCheckDone }
 			}
 		</p>

@@ -10,6 +10,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
 // Record is what is stored about a job for its kind.
@@ -57,13 +58,15 @@ func (r *Record) Load(v any) error {
 
 // Run is a job while a worker runs it. A kind uses it for everything that the
 // job tells the user and must remember. All methods may be called from several
-// goroutines, except Save and Load.
+// goroutines, except Save, Load and SetNext.
 type Run struct {
 	Record
 	engine *Engine
 	// ctx does not end with the job, so that a step can store where it stopped.
 	ctx      context.Context
 	drive    tape.Drive
+	role     drives.Role
+	next     gen.SetJobNextParams // what SetNext has stored
 	wake     chan struct{}
 	progress *events.Progress
 	// listed is true after SetItems has fixed the list, until Save has stored that.
@@ -98,7 +101,7 @@ const rateSamples = 30
 
 func (e *Engine) newRun(ctx context.Context, j *gen.Job, step *gen.JobStep, drive tape.Drive) *Run {
 	return &Run{
-		Record: recordOf(j), engine: e, ctx: context.WithoutCancel(ctx), drive: drive, step: *step, detail: step.Detail, rate: step.Rate,
+		Record: recordOf(j), engine: e, ctx: context.WithoutCancel(ctx), drive: drive, role: drives.Role(j.DriveRole), next: gen.SetJobNextParams{Access: j.Access, NextTapes: j.NextTapes, ID: j.ID}, step: *step, detail: step.Detail, rate: step.Rate,
 		done: Amount{j.DoneBytes, j.DoneFiles}, total: Amount{j.TotalBytes, j.TotalFiles},
 		wake: make(chan struct{}, 1), progress: events.NewProgress(e.bus, events.JobProgress{Job: j.ID}),
 	}
@@ -115,6 +118,9 @@ func (r *Run) Step() string {
 // is paused or ends, and it does not work any more then. The user may have
 // inserted another tape since.
 func (r *Run) Drive() tape.Drive { return r.drive }
+
+// Role is the role that the drive had when the job got it. A new one counts for the next job.
+func (r *Run) Role() drives.Role { return r.role }
 
 // PauseRequested reports whether the user wants a pause. Ask after each file or
 // at another place where the step can go on later, and return Pause.
@@ -166,6 +172,25 @@ func (r *Run) SetTapes(numbers ...string) error {
 	return r.set("tapes", func(q *gen.Queries) error {
 		return q.SetJobTapes(r.ctx, gen.SetJobTapesParams{Tapes: encode(append([]string{}, numbers...)), ID: r.ID})
 	})
+}
+
+// SetNext says what the job does from its next step on, and with which tapes: any of them if it
+// reads, and the last one if it writes. Without tapes, they are those of SetTapes. Call it when
+// that changes, before the step that needs the old ones returns, so that the job can go on in
+// another drive if its own cannot do it; see docs/product.md, "Two drives at work".
+func (r *Run) SetNext(access Access, numbers ...string) error {
+	params := gen.SetJobNextParams{Access: string(access), ID: r.ID}
+	if len(numbers) > 0 {
+		params.NextTapes = new(encode(numbers))
+	}
+	if params.Access == r.next.Access && (params.NextTapes == nil) == (r.next.NextTapes == nil) && (params.NextTapes == nil || *params.NextTapes == *r.next.NextTapes) {
+		return nil
+	}
+	err := r.set("next tapes", func(q *gen.Queries) error { return q.SetJobNext(r.ctx, params) })
+	if err == nil {
+		r.next = params
+	}
+	return err
 }
 
 // SetTapeCount says at which of its tapes the job is, from 1 on, and how many it takes as far

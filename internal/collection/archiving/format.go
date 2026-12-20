@@ -19,19 +19,23 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
-// tapesHere says what this drive can write, with the tape that is in it.
+// tapesHere says what this drive can write, with the tape that is in it, and what others can write
+// besides it.
 func (w *work) tapesHere(in *tape.Tape) collection.Tapes {
-	info := w.drive.Info()
-	role := drives.RoleAll
-	for _, d := range w.Drives.List() {
-		if d.Serial == info.Serial {
-			role = d.Role
-		}
-	}
+	info, role := w.drive.Info(), w.run.Role()
 	t := collection.Tapes{New: info.Generation, Capacity: w.capacity, Append: func(g tape.Generation) bool {
 		return role != drives.RoleNewVolumes && info.Generation.Writes(g)
 	}}
-	if in != nil && tape.Unfit(in, info) == "" {
+	begins := true
+	if all := drives.ChosenOf(w.Drives.List()); len(all) > 1 {
+		// What this drive cannot do is for another one, and the job goes there.
+		here := collection.TapesFor(all)
+		t.Append = here.Append
+		if begins = role.Allows(drives.NewVolumes); !begins {
+			t.New = here.New
+		}
+	}
+	if begins && in != nil && tape.Unfit(in, info) == "" {
 		t.New = in.Generation
 		if t.Capacity == 0 { // a test says it otherwise
 			t.Capacity = plan.CapacityOf(in)

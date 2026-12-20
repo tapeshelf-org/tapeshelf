@@ -21,6 +21,7 @@ type Drive struct {
 	Firmware   string       `json:"firmware"`
 	Role       drives.Role  `json:"role"`
 	Version    int64        `json:"version"`
+	Dismissed  bool         `json:"dismissed"`
 	State      drives.State `json:"state"`
 	Loaded     *LoadedTape  `json:"loaded"`
 	Job        *int64       `json:"job"`
@@ -34,6 +35,8 @@ type Drive struct {
 	TapesWritten  int        `json:"tapes_written"`
 	// Reads is null if no job had a tape in the drive yet.
 	Reads *DriveReads `json:"reads"`
+	// Check is null if the drive has checked no tape and no job is going to.
+	Check *DriveCheck `json:"check"`
 	// CalibratingSince is when tapeshelf noticed that the drive measures a new tape.
 	CalibratingSince *time.Time `json:"calibrating_since"`
 	// Refusal says why tapeshelf cannot use the drive. Its State is stateUnusable then.
@@ -46,6 +49,24 @@ type DriveReads struct {
 	Uses         int       `json:"uses"`
 	Corrected    *int64    `json:"corrected"`
 	Failed       int64     `json:"failed"`
+}
+
+// DriveCheck is whether a drive can read the tapes that others have written, in JSON.
+type DriveCheck struct {
+	FilesPerTape int           `json:"files_per_tape"`
+	Job          *int64        `json:"job"`
+	Next         string        `json:"next"`
+	Checked      []CheckedTape `json:"checked"`
+	Left         []string      `json:"left"`
+}
+
+// CheckedTape is what came of one tape in JSON.
+type CheckedTape struct {
+	Tape       string    `json:"tape"`
+	Readable   bool      `json:"readable"`
+	Files      int       `json:"files"`
+	Unreadable int       `json:"unreadable"`
+	CheckedAt  time.Time `json:"checked_at"`
 }
 
 // stateUnusable is for the drives that the registry leaves out.
@@ -72,7 +93,7 @@ type LoadedTape struct {
 func toDrive(d drives.Drive, h app.DriveHistory) Drive {
 	result := Drive{
 		ID: d.Serial, Vendor: d.Vendor, Model: d.Model, Generation: generation(d.Generation), Device: d.Device, Firmware: d.Firmware,
-		Role: d.Role, Version: d.Version, State: d.State, PowerOnHours: d.PowerOnHours, Loads: d.Loads,
+		Role: d.Role, Version: d.Version, Dismissed: d.Dismissed, State: d.State, PowerOnHours: d.PowerOnHours, Loads: d.Loads,
 		Cleaning: d.Cleaning, TapesWritten: h.TapesWritten,
 	}
 	if !d.AddedAt.IsZero() {
@@ -84,6 +105,14 @@ func toDrive(d drives.Drive, h app.DriveHistory) Drive {
 	}
 	if r := h.Reads; r != nil {
 		result.Reads = &DriveReads{CountedSince: r.Since.UTC(), Uses: r.Uses, Corrected: r.Corrected, Failed: r.Failed}
+	}
+	if c := h.Check; c != nil {
+		result.Check = &DriveCheck{FilesPerTape: c.Files, Next: c.Next, Left: append([]string{}, c.Left...), Checked: each(c.Checked, func(t app.CheckedTape) CheckedTape {
+			return CheckedTape{Tape: t.Tape, Readable: t.Readable, Files: t.Files, Unreadable: t.Unreadable, CheckedAt: t.At.UTC()}
+		})}
+		if c.Job != 0 {
+			result.Check.Job = &c.Job
+		}
 	}
 	if l := d.Loaded; l != nil {
 		result.Loaded = &LoadedTape{Tape: l.Tape, Blank: l.Blank, WriteProtected: l.WriteProtected, LTFS: l.LTFS, Foreign: l.Foreign, Refusal: d.Refusal(), Stay: l.Stay, Kept: l.Leaving.Kept, Stuck: l.Leaving.Stuck}
@@ -190,15 +219,33 @@ func (a *API) cleanDrive(r *http.Request) (*response, error) {
 	return acceptedJob(a.app.CleanDrive(r.Context(), r.PathValue("id")))
 }
 
+func (a *API) checkDrive(r *http.Request) (*response, error) {
+	var body struct {
+		Tapes []string `json:"tapes"`
+	}
+	if err := readBody(r, &body); err != nil {
+		return nil, err
+	}
+	return acceptedJob(a.app.CheckDrive(r.Context(), r.PathValue("id"), body.Tapes))
+}
+
 // DriveChange is what is different when a drive gets the jobs, in JSON.
 type DriveChange struct {
 	// Replaces are serial numbers. The lists of tapes have their numbers.
-	Replaces    []string `json:"replaces"`
-	Writes      []string `json:"writes"`
-	OnlyReads   []string `json:"only_reads"`
-	CannotRead  []string `json:"cannot_read"`
-	Closes      []string `json:"closes"`
-	CountsBlank bool     `json:"count_blank_tapes"`
+	Replaces []string `json:"replaces"`
+	// Roles are those that change, without the drives in Replaces.
+	Roles       []DriveRole `json:"roles"`
+	Writes      []string    `json:"writes"`
+	OnlyReads   []string    `json:"only_reads"`
+	CannotRead  []string    `json:"cannot_read"`
+	Closes      []string    `json:"closes"`
+	CountsBlank bool        `json:"count_blank_tapes"`
+}
+
+// DriveRole is the role that a drive gets, in JSON.
+type DriveRole struct {
+	Drive string      `json:"drive"`
+	Role  drives.Role `json:"role"`
 }
 
 func readMode(r *http.Request) (app.AdoptMode, error) {
@@ -209,12 +256,24 @@ func readMode(r *http.Request) (app.AdoptMode, error) {
 	return body.Mode, err
 }
 
-func (a *API) adoptDrive(r *http.Request) (*response, error) {
-	mode, err := readMode(r)
-	if err != nil {
+func (a *API) changeDrive(r *http.Request) (*response, error) {
+	var body struct {
+		Version int64       `json:"version"`
+		Role    drives.Role `json:"role"`
+	}
+	if err := readBody(r, &body); err != nil {
 		return nil, err
 	}
-	d, err := a.app.AdoptDrive(r.Context(), r.PathValue("id"), mode)
+	d, err := a.app.SetDriveRole(r.Context(), r.PathValue("id"), body.Version, body.Role)
+	return a.changedDrive(r, d, err)
+}
+
+func (a *API) dismissDrive(r *http.Request) (*response, error) {
+	d, err := a.app.DismissDrive(r.Context(), r.PathValue("id"))
+	return a.changedDrive(r, d, err)
+}
+
+func (a *API) changedDrive(r *http.Request, d drives.Drive, err error) (*response, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -223,6 +282,15 @@ func (a *API) adoptDrive(r *http.Request) (*response, error) {
 		return nil, err
 	}
 	return ok(one)
+}
+
+func (a *API) adoptDrive(r *http.Request) (*response, error) {
+	mode, err := readMode(r)
+	if err != nil {
+		return nil, err
+	}
+	d, err := a.app.AdoptDrive(r.Context(), r.PathValue("id"), mode)
+	return a.changedDrive(r, d, err)
 }
 
 func (a *API) planDrive(r *http.Request) (*response, error) {
@@ -236,7 +304,7 @@ func (a *API) planDrive(r *http.Request) (*response, error) {
 	}
 	list := func(ids []string) []string { return append([]string{}, ids...) }
 	return ok(DriveChange{
-		Replaces: each(c.From, func(d drives.Drive) string { return d.Serial }), Writes: list(c.Tapes.Writes), OnlyReads: list(c.Tapes.ReadsOnly),
+		Replaces: each(c.From, func(d drives.Drive) string { return d.Serial }), Roles: each(c.Roles, func(r drives.RoleOf) DriveRole { return DriveRole{r.Serial, r.Role} }), Writes: list(c.Tapes.Writes), OnlyReads: list(c.Tapes.ReadsOnly),
 		CannotRead: list(c.Tapes.Unreadable), Closes: list(c.Tapes.Closes), CountsBlank: c.CountBlank,
 	})
 }
