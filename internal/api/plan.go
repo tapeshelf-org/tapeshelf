@@ -52,14 +52,16 @@ func toPlan(p app.FirstPlan) Plan {
 	return result
 }
 
-func plan(p app.FirstPlan, err error) (*response, error) {
+func firstPlan(p app.FirstPlan, err error) (*response, error) {
 	if err != nil {
 		return nil, err
 	}
 	return ok(toPlan(p))
 }
 
-func (a *API) getPlan(r *http.Request) (*response, error) { return plan(a.app.FirstPlan(r.Context())) }
+func (a *API) getPlan(r *http.Request) (*response, error) {
+	return firstPlan(a.app.FirstPlan(r.Context()))
+}
 
 func (a *API) changePlan(r *http.Request) (*response, error) {
 	var body struct {
@@ -77,11 +79,11 @@ func (a *API) changePlan(r *http.Request) (*response, error) {
 	case body.Later == nil:
 		return nil, fault.Invalid("later", "is required. It can be empty.")
 	}
-	return plan(a.app.ChangePlan(r.Context(), body.Version, *body.Order, body.Later))
+	return firstPlan(a.app.ChangePlan(r.Context(), body.Version, *body.Order, body.Later))
 }
 
 func (a *API) resetPlan(r *http.Request) (*response, error) {
-	return plan(a.app.ResetPlan(r.Context()))
+	return firstPlan(a.app.ResetPlan(r.Context()))
 }
 
 func (a *API) hideChecklist(r *http.Request) (*response, error) {

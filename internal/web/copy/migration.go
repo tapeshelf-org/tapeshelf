@@ -97,6 +97,23 @@ func MigrationCloses(name, tape, free, next, to string) string {
 	return name + " (" + tape + ") closes with " + free + " unused, and " + next + " starts on " + to + "."
 }
 
+// MigrationStays is for an open tape that the new drive cannot even read.
+func MigrationStays(name, tape, old, to string) string {
+	return name + " (" + tape + ") stays as it is, because only an " + old + " drive can read it or add to it. What is new starts on " + to + "."
+}
+
+func MigrationUncopied(copies string, one bool) string {
+	is := " are"
+	if one {
+		is = " is"
+	}
+	return copies + is + " missing that nobody can make without the old drive. Let it make them before you sell it."
+}
+
+func MigrationStuck(volume, next, to string) string {
+	return volume + " stays as it is and gets nothing new, and " + next + " starts on " + to
+}
+
 func MigrationChainEnds(name, tape, to string) string {
 	return "The " + name + " chain on " + tape + " ends. The next snapshot starts a new chain on " + to + " with a full copy."
 }
@@ -162,6 +179,13 @@ func MigrationBuyNote(volumes []string, ifMerged string) string {
 		parts = append(parts, ifMerged+" in all if you merge the old tapes")
 	}
 	return strings.Join(parts, " · ")
+}
+
+func MigrationChainOf(collection string) string { return "the new chain of " + collection }
+
+// MigrationBuyOld has tapes such as "2 LTO-5 tapes".
+func MigrationBuyOld(tapes string) string {
+	return "Buy " + tapes + " too, for the copies that the old drive makes"
 }
 
 // MigrationFrees has "2" and "3 blank LTO-5 tapes", or an empty string in place of the
@@ -298,7 +322,15 @@ func MigrationMergeAndKeep(old string) string {
 }
 
 func MigrationOldOnly(old string) string { return "Keep writing to " + old + " only" }
-func MigrationNeeds(tapes string) string { return "Needs " + tapes + " now" }
+
+// MigrationNeeds is also for a chain, which begins with the next snapshot.
+func MigrationNeeds(tapes string, chain bool) string {
+	if chain {
+		return "Needs " + tapes + " by the next snapshot"
+	}
+	return "Needs " + tapes + " now"
+}
+
 func MigrationNoDrive(to string) string {
 	return "There is nothing to apply before an " + to + " drive is connected."
 }
@@ -350,8 +382,9 @@ func MoveDesign(old, tapes, size string) string {
 	return old + " → " + tapes + " · " + size + " · each collection still on its own tape"
 }
 
-func MoveUsed(used, capacity, free string) string {
-	return used + " of " + capacity + " · " + free + " free for new items"
+// MoveUsed has how much is used of the capacity, such as "4.20 of 5.73 TB".
+func MoveUsed(used, free string) string {
+	return used + " · " + free + " free for new items"
 }
 
 func MovePart(volume, tape string) string { return volume + " · " + tape }

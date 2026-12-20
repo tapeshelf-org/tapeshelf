@@ -29,6 +29,9 @@ type Collection struct {
 	// ItemsBehind is above 0 while the files are not in the items that the settings and
 	// the markers ask for. Every change that matters adds 1.
 	ItemsBehind int64
+	// StartOn is the generation of tapes on which the next volume begins however little waits, or
+	// 0. See Tx.StartOn.
+	StartOn int
 	// Statistics are as they were before the transaction.
 	Statistics Statistics
 }
@@ -55,7 +58,7 @@ func (t Tx) Collections() ([]Collection, error) {
 		c := r.Collection
 		all[i] = Collection{
 			ID: c.ID, Slug: c.Slug, Name: c.Name, Kind: c.Kind, State: c.State, LabelName: c.LabelName, Copies: int(c.Copies),
-			Colour: c.Color, Settings: c.Settings, Version: c.Version, CreatedAt: time.Unix(c.CreatedAt, 0), ItemsBehind: c.ItemsBehind,
+			Colour: c.Color, Settings: c.Settings, Version: c.Version, CreatedAt: time.Unix(c.CreatedAt, 0), ItemsBehind: c.ItemsBehind, StartOn: int(c.StartOn),
 			Statistics: statisticsOf(r.Dir, c.OnTapeBytes),
 		}
 	}
@@ -87,6 +90,12 @@ func (t Tx) Set(c Collection) error {
 		ID: c.ID, Name: c.Name, Kind: c.Kind, State: c.State, LabelName: c.LabelName, Copies: int64(c.Copies),
 		Color: c.Colour, Settings: c.Settings, Version: c.Version,
 	})
+}
+
+// StartOn says that the next volume of a collection begins with whatever waits, if it is on a tape of
+// a generation. With 0, enough has to wait for it as always.
+func (t Tx) StartOn(collection int64, generation int) error {
+	return t.q.SetCollectionStartOn(t.ctx, gen.SetCollectionStartOnParams{StartOn: int64(generation), ID: collection})
 }
 
 // Delete removes a collection with everything that the catalog knows of it. It

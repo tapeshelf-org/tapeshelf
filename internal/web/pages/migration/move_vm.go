@@ -185,7 +185,7 @@ func newMove(p app.MoveProgress, all map[string]collection.Collection, now time.
 	vm.Steps = newSteps(p, old, oldIDs, tapes, copy.And(newNames...), added, to)
 	for _, t := range m.New {
 		vm.New = append(vm.New, NewVM{
-			Label: t.Name + " · " + to, Code: t.Barcode, Used: usedOf(t.Bytes(), p.Generation) + " of " + capacity(p.Generation), Folder: copy.MovedWhat(partsOf(t)),
+			Label: t.Name + " · " + to, Code: t.Barcode, Used: format.BytesOf(t.Bytes(), t.Capacity), Folder: copy.MovedWhat(partsOf(t)),
 		})
 	}
 	vm.Rest = newRest(p, d, to)

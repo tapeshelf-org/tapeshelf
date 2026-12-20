@@ -81,6 +81,9 @@ type Open struct {
 	// Empty means that it is as good as new. It was formatted for what waits now, so it gets
 	// that however small its tape is, and a file that is larger than a tape can begin on it.
 	Empty bool
+	// Leaving means that somebody has chosen to begin the next volume instead. Like one that has to be
+	// closed, it gets only the rest of what was begun there.
+	Leaving bool
 }
 
 // Rules are the settings of a collection.
@@ -321,7 +324,7 @@ func (p *planner) openSpaces() []*space {
 	for i, o := range open {
 		s := p.space(Volume{Number: o.Number, Capacity: o.Capacity, Free: o.Free}, o.Files, o.Empty)
 		// Nothing can fill the gaps before the newest volume any more.
-		s.Closes = !o.Empty && Closes(o.Capacity, o.Free, p.Rules.KeepOpenAbove) || !p.Rules.FillGaps && i < len(open)-1
+		s.Closes = o.Leaving || !o.Empty && Closes(o.Capacity, o.Free, p.Rules.KeepOpenAbove) || !p.Rules.FillGaps && i < len(open)-1
 		s.empty = o.Empty
 		spaces = append(spaces, s)
 	}

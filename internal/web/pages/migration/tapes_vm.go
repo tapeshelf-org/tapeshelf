@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/a-h/templ"
@@ -13,7 +12,6 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
@@ -147,7 +145,7 @@ func newTapes(d data) TapesPageVM {
 			next = &p.Moves[i]
 		}
 	}
-	f.Naming = copy.MoveNaming(capacity(p.Request.Generation))
+	f.Naming = copy.MoveNaming(format.Bytes(p.PerTape))
 	oldGeneration := oldName(p)
 	movable := slices.ContainsFunc(p.Moves, func(m app.Move) bool { return len(m.Old) > 0 })
 	readable := p.Direct || p.Reads()
@@ -234,7 +232,7 @@ func newTape(d data, m app.Move, t app.NewTape) TapeVM {
 	c := d.collections[m.Collection]
 	vm := TapeVM{
 		Name: t.Name, Code: t.Barcode, Generation: format.Generation(d.plan.Request.Generation), URL: routes.MigrationVerify(m.Collection),
-		Used: copy.MoveUsed(usedOf(t.Bytes(), d.plan.Request.Generation), capacity(d.plan.Request.Generation), format.Bytes(t.Capacity-t.Bytes())),
+		Used: copy.MoveUsed(format.BytesOf(t.Bytes(), t.Capacity), format.Bytes(t.Capacity-t.Bytes())),
 	}
 	if m.Begun() {
 		vm.State, vm.Tone = stateOf(m)
@@ -302,13 +300,6 @@ func newTape(d data, m app.Move, t app.NewTape) TapeVM {
 		vm.Notes = append(vm.Notes, copy.MoveDuplicates(c.Name))
 	}
 	return vm
-}
-
-// usedOf writes a size without its unit if the capacity has the same one: "4.20" of 6 TB.
-func usedOf(n int64, g tape.Generation) string {
-	size, _ := g.Native()
-	text, _, _ := strings.Cut(format.BytesOf(n, size), " of ")
-	return text
 }
 
 func percent(part, whole int64) string {

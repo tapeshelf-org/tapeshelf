@@ -38,6 +38,28 @@ func (k *Kind) unusable(ctx context.Context, c *checkpoint, drive tape.DriveInfo
 	return "", nil
 }
 
+// leavesOpen says whether somebody has chosen that the tape gets nothing new any more since the job
+// has chosen it. The job can have waited for weeks for this tape. Nothing of it is there yet, so it
+// plans again. A tape on which something was begun still gets the rest of that.
+func (w *work) leavesOpen(ctx context.Context) (bool, error) {
+	if w.c.Listed || w.c.UUID == "" || w.c.New {
+		return false, nil
+	}
+	known, err := w.Library.Tape(ctx, w.c.Tape)
+	if err != nil || !known.Leaving {
+		return false, err
+	}
+	_, v, err := w.next(ctx, w.p, &w.c, w.tapesHere(nil))
+	if err != nil || v != nil && v.Number == w.c.Volume {
+		return false, err
+	}
+	if err := w.log("%s gets nothing new any more, so the job looks for another tape.", w.c.Tape); err != nil {
+		return false, err
+	}
+	w.c = w.c.again()
+	return true, w.save(nil)
+}
+
 // leaveTape lets the job plan again, for another tape. What was read back on this one counts
 // as long as the tape does. The rest never counted and is written again.
 func (w *work) leaveTape(why string) error {

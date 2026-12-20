@@ -111,8 +111,8 @@
           </div>
           <div class="tile">
             <div class="caption">Blank tapes</div>
-            <div class="tile-value">Buy 2 × LTO-7&#32;</div>
-            <div class="hint">for Retro Games Vol. 2 and Family archive Vol. 1 · 5 in all if you merge the old tapes. The jobs in the queue then don&#39;t need 2 of your 3 blank LTO-5 tapes.</div>
+            <div class="tile-value">Buy 3 × LTO-7&#32;</div>
+            <div class="hint">for Retro Games Vol. 2, Family archive Vol. 1 and the new chain of Projects &amp; docs · 6 in all if you merge the old tapes. The jobs in the queue then don&#39;t need 2 of your 3 blank LTO-5 tapes.</div>
           </div>
         </section>
         <div class="box box--flush">
@@ -172,7 +172,7 @@
                     </span>
                   </th>
                   <td class="muted">Vol. 1 full, 630 GB waiting</td>
-                  <td>Vol. 2 starts on LTO-7, room for 6 TB</td>
+                  <td>Vol. 2 starts on LTO-7, room for 5.73 TB</td>
                   <td>
                     <span class="text-ok">No decision needed</span>&#32;
                   </td>
@@ -185,7 +185,7 @@
                     </span>
                   </th>
                   <td class="muted">2 full volumes, 74 GB waiting</td>
-                  <td>Vol. 3 starts on LTO-7, room for 6 TB</td>
+                  <td>Vol. 3 starts on LTO-7, room for 5.73 TB</td>
                   <td>
                     <select id="migration-choice-photos" class="migration-select" name="choice-photos" aria-label="Your choice: Photos">
                       <option id="migration-choice-photos-start_at_amount" value="start_at_amount" selected>Start Vol. 3 on LTO-7 at 200 GB</option>
@@ -276,8 +276,8 @@
       <div id="migration-footer">
         <footer class="footer">
           <a class="btn btn--40" href="/settings/drives">Keep writing to LTO-5 only</a>
-          <p class="grow caption" role="status">Needs 2 blank LTO-7 tapes now</p>&#32;
-          <button type="button" id="migration-changed:post:/migration/apply" class="btn btn--primary btn--40" hx-action="/migration/apply" hx-method="post" hx-target="#migration-changed" hx-swap="outerMorph" hx-sync="#migration-changed:queue all" form="migration-drive">Apply plan</button>
+          <p class="grow caption" role="status">Needs 3 blank LTO-7 tapes by the next snapshot</p>&#32;
+          <button type="button" id="migration-changed:post:/migration/apply:plan" class="btn btn--primary btn--40" hx-action="/migration/apply" hx-method="post" hx-target="#migration-changed" hx-swap="outerMorph" hx-sync="#migration-changed:queue all" form="migration-drive" hx-vals="{&#34;version&#34;:&#34;demo&#34;}">Apply plan</button>
         </footer>
       </div>
     </main>

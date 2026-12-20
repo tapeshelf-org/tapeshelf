@@ -100,7 +100,7 @@ func (c *Collections) Plan(ctx context.Context, id string, tapes Tapes, force bo
 	if err != nil {
 		return nil, err
 	}
-	in.Force = force
+	in.Force = in.Force || force
 	state, kind := State(row.State), Kind(row.Kind)
 	if kind == Snapshot && tapes.Snapshot != nil && state != Stopped {
 		work := *tapes.Snapshot
@@ -148,6 +148,7 @@ func (s *state) planInput(row catalog.Collection, tapes Tapes) (in plan.Input, o
 	}
 	if tapes.New != 0 {
 		in.Capacity = cmp.Or(tapes.Capacity, plan.Capacity(tapes.New))
+		in.Force = startsNow(row, tapes)
 	}
 	if settings.Photos != nil {
 		in.PreviewBytes = previewBytes[settings.Photos.PreviewPx]
@@ -180,7 +181,7 @@ func (s *state) planInput(row catalog.Collection, tapes Tapes) (in plan.Input, o
 		}
 		in.Taken = append(in.Taken, v.Number)
 		// Only the first copy gets files. The others are made from it when it is closed.
-		if v.GetsMore() && v.Copies[0].State == library.CopyWritten &&
+		if v.CanGetMore() && v.Copies[0].State == library.CopyWritten &&
 			tapes.Append != nil && tapes.Append(v.Generation) {
 			usage := v.Usage
 			if mounted, ok := tapes.Usage[v.Number]; ok {
@@ -188,12 +189,18 @@ func (s *state) planInput(row catalog.Collection, tapes Tapes) (in plan.Input, o
 			}
 			in.Open = append(in.Open, plan.Open{
 				Number: v.Number, Capacity: usage.Capacity, Free: usage.Free, Files: files[v.Row],
-				Empty: plan.Empty(usage.Capacity, usage.Free, files[v.Row]),
+				Empty: plan.Empty(usage.Capacity, usage.Free, files[v.Row]), Leaving: v.Leaving,
 			})
 			open[v.Row] = v.Number
 		}
 	}
 	return in, open, nil
+}
+
+// startsNow says whether the next volume of a collection begins however little waits, because somebody
+// has chosen that for the move to the tapes that are written now.
+func startsNow(row catalog.Collection, tapes Tapes) bool {
+	return row.StartOn != 0 && tape.Generation(row.StartOn) == tapes.New
 }
 
 // chainInput is the part of planInput about the volumes for one chain of snapshots. Only its last
@@ -221,7 +228,7 @@ func (s *state) chainInput(row catalog.Collection, tapes Tapes, files map[int64]
 		in.Taken = append(in.Taken, number)
 	}
 	for _, t := range own {
-		if !t.GetsMore() || tapes.Append == nil || !tapes.Append(t.Generation) {
+		if !t.CanGetMore() || tapes.Append == nil || !tapes.Append(t.Generation) {
 			continue
 		}
 		usage := t.Usage
@@ -229,7 +236,7 @@ func (s *state) chainInput(row catalog.Collection, tapes Tapes, files map[int64]
 			usage = mounted
 		}
 		in.Open = append(in.Open, plan.Open{
-			Number: t.Volume, Capacity: usage.Capacity, Free: usage.Free, Files: files[t.Row], Empty: plan.Empty(usage.Capacity, usage.Free, files[t.Row]),
+			Number: t.Volume, Capacity: usage.Capacity, Free: usage.Free, Files: files[t.Row], Empty: plan.Empty(usage.Capacity, usage.Free, files[t.Row]), Leaving: t.Leaving,
 		})
 		if t.Volume == newest(own) {
 			open[t.Row] = t.Volume

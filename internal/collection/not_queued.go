@@ -242,11 +242,12 @@ type looking struct {
 	settled bool
 	// scanning means that it has not ended, or that the process was stopped meanwhile.
 	scanning bool
+	tapes    Tapes
 	mayBegin bool // see state.begun
 }
 
 func (s *state) looking(tapes Tapes) (*looking, error) {
-	l := &looking{state: s, settled: true}
+	l := &looking{state: s, settled: true, tapes: tapes}
 	first, err := s.firstOrder()
 	if err != nil {
 		return nil, err
@@ -318,6 +319,9 @@ func (l *looking) why(row catalog.Collection) (*NotQueued, error) {
 		Later: catalog.ItemAmount{Items: s.LaterItems, Bytes: s.LaterBytes},
 	}
 	start := cmp.Or(settings.Archive, defaults(Archive).Archive).StartVolumeAt
+	if startsNow(row, l.tapes) {
+		start = 0
+	}
 	hold, held := l.holds[row.ID]
 	switch {
 	case State(row.State) == Stopped:
@@ -413,7 +417,13 @@ func dueKey(row catalog.Collection, scan int64, in plan.Input) string {
 
 // dueRules is the part of the key that no scan and no job changes while it runs.
 func dueRules(row catalog.Collection, in plan.Input) string {
-	return fmt.Sprint(row.ID, row.Version, in.Capacity, len(in.Open), ":")
+	leaving := 0
+	for _, o := range in.Open {
+		if o.Leaving {
+			leaving++
+		}
+	}
+	return fmt.Sprint(row.ID, row.Version, in.Capacity, len(in.Open), leaving, in.Force, ":")
 }
 
 // duePlans has the last plan for each collection, by its number in the catalog.

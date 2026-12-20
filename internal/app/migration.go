@@ -24,10 +24,11 @@ type MigrationRequest struct {
 	// the newest that reads the old tapes.
 	Generation tape.Generation
 	// Replace means that the new drive takes the place of the old ones. Otherwise both
-	// stay.
+	// stay. It changes nothing if no old drive gets jobs.
 	Replace  bool
 	OldTapes OldTapes
-	// Choices are by collection. One that is not possible counts as none.
+	// Choices are by collection. One that is not possible counts as none, and for a collection
+	// without one counts what was applied before.
 	Choices map[string]MigrationChoice
 	// Move are the collections that are copied, and nil the usual ones.
 	Move []string
@@ -74,12 +75,21 @@ type MigrationPlan struct {
 	// Drive is a connected drive of this generation, or nil. Nothing can be applied or
 	// started without one.
 	Drive *drives.Drive
-	// OldDrive is the newest one of those that were there before, or nil.
+	// OldDrive is the newest one of the older ones that get jobs, or nil.
 	OldDrive *drives.Drive
-	// AppliedAt is when these choices were applied, or nil.
+	// AppliedAt is when a plan for this generation was applied the last time, or nil. What was
+	// chosen then is the suggestion now.
 	AppliedAt *time.Time
+	// Version is for ApplyMigration, which refuses a plan that was made for another state of the
+	// library.
+	Version string
 
 	Old []OldGeneration // the tapes that count, the oldest first; none for a library without tapes
+	// PerTape is how much fits on a new tape. The box says more.
+	PerTape int64
+	// OnlyOldDrive are the tapes that the new drive cannot read. Without a drive of before, nobody
+	// can restore from them, check them or copy them.
+	OnlyOldDrive []string
 	// NextBarcode is the one of the next new tape.
 	NextBarcode string
 
@@ -88,12 +98,24 @@ type MigrationPlan struct {
 	Source         int64
 	ThroughStaging bool
 
-	// Blank are the tapes on the shelf, which are of the old generation, and Freed how many
-	// of them the jobs in the queue do not need any more.
-	Blank, Freed int
-	// Buy are the tapes of the new generation that are needed now. IfMerged is the same
-	// number with the old tapes merged.
-	Buy, IfMerged int
+	// Blank are the tapes on the shelf, which are of the generation that is written now, BlankOf.
+	// They are 0 if nobody has counted them; NotCounted says so. Freed is how many of them the jobs in
+	// the queue do not need any more, and Useless how many nothing can be written to that the plan
+	// knows of.
+	Blank          int
+	BlankOf        tape.Generation // 0 without a drive that writes new tapes
+	NotCounted     bool
+	Freed, Useless int
+	// Needed are the tapes of the new generation that are written now or with the next snapshot:
+	// for volumes that begin, for chains, and for second copies. Buy is the part of them that is
+	// not on the shelf. IfMerged is the same number with the old tapes merged, if that is possible.
+	Needed, Buy, IfMerged int
+	// OldNeeded are the tapes of the old generation that the old drive still takes for copies, and
+	// BuyOld the part of them that is not on the shelf.
+	OldNeeded, BuyOld int
+	// Uncopied is how many copies are missing that nobody can make any more, because no drive
+	// reads the originals.
+	Uncopied int
 
 	Collections []MigratingCollection
 	// Moves has every collection. Those with the mark Chosen are copied.
@@ -133,6 +155,12 @@ type MigratingCollection struct {
 	// Options are the choices that somebody has. Without any, Choice just happens.
 	Options []MigrationChoice
 	Choice  MigrationChoice
+	// Stuck means that no drive adds to the tape of the open volume any more, but that it is not
+	// closed either: the new drive cannot even read it, or the old one goes on and only reads.
+	Stuck bool
+	// Begins is how many volumes begin on the new generation now, or with the next snapshot, and
+	// Copies how many of their second and third copies are written with them.
+	Begins, Copies int
 }
 
 // Move is a collection whose old tapes are copied onto new ones.

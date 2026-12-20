@@ -126,6 +126,8 @@ func (a *API) table() []route {
 		{on: "POST /api/v1/drives/{id}/keep", scope: access.Queue, do: a.keepTape},
 		{on: "POST /api/v1/drives/{id}/clean", scope: access.Queue, do: a.cleanDrive},
 		{on: "POST /api/v1/drives/{id}/check", scope: access.Queue, do: a.checkDrive},
+		{on: "POST /api/v1/migration/plan", scope: access.Read, do: a.planMigration},
+		{on: "POST /api/v1/migration/apply", scope: access.Admin, do: a.applyMigration},
 
 		{on: "GET /api/v1/problems", scope: access.Read, do: a.listProblems},
 		{on: "GET /api/v1/problems/{id}", scope: access.Read, do: a.getProblem},

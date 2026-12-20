@@ -75,6 +75,8 @@ var inCopies = map[string]string{
 	"blank_tapes":    "the user has counted them, and does not count them again only because the NAS has burned",
 	"setup_state":    "a recovered instance must not ask again for what was done or closed",
 
+	"generation_plan": "the user has chosen it, and the choices are in the collections and the tapes",
+
 	"label_layouts":  "the sheets that the user has measured, and how far the one in the drawer is used",
 	"printed_labels": "without them, a recovered instance would want to print the labels of all tapes again",
 

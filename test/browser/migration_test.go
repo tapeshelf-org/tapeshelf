@@ -32,7 +32,7 @@ func TestMigrationFollowsTheChoices(t *testing.T) {
 	p.waitUntil("PS5 has no choice any more", `!document.querySelector("#migration-choice-ps5")`)
 	p.waitUntil("the address has the drives", `new URLSearchParams(location.search).get("drives") === "replace"`)
 	p.click(`input[name="old"][value="merge"]`)
-	p.waitUntil("the footer says what is needed", shows("#migration-footer", "Needs 5 blank LTO-7 tapes now"))
+	p.waitUntil("the footer says what is needed", shows("#migration-footer", "Needs 6 blank LTO-7 tapes by the next snapshot"))
 	p.waitUntil("the address has the old tapes", `new URLSearchParams(location.search).get("old") === "merge"`)
 	if !value[bool](p, `document.activeElement.value === "merge"`) {
 		t.Error("the focus is lost")

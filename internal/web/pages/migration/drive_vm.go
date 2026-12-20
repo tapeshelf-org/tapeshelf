@@ -142,13 +142,16 @@ func newDrive(d data, now time.Time) DrivePageVM {
 	}
 	vm.Footer.Text = copy.MigrationNeedsNothing
 	if p.Buy > 0 {
-		vm.Footer.Text = copy.MigrationNeeds(format.CountOf(p.Buy, "blank "+to+" tape", "blank "+to+" tapes"))
+		chain := slices.ContainsFunc(p.Collections, func(m app.MigratingCollection) bool {
+			return m.Begins > 0 && d.collections[m.Collection].Kind == collection.Snapshot
+		})
+		vm.Footer.Text = copy.MigrationNeeds(format.CountOf(p.Buy, "blank "+to+" tape", "blank "+to+" tapes"), chain)
 	}
 	if p.Drive == nil {
 		vm.Footer.Text += ". " + copy.MigrationNoDrive(to)
 		return vm
 	}
-	vm.Footer.Do = ui.Action{Label: copy.MigrationApply, URL: routes.MigrationApply(), Target: "#" + changedID, Form: driveFormID, Kind: ui.BtnPrimary, Size: ui.Size40}
+	vm.Footer.Do = ui.Action{Label: copy.MigrationApply, URL: routes.MigrationApply(), Name: "version", Value: p.Version, Key: "plan", Target: "#" + changedID, Form: driveFormID, Kind: ui.BtnPrimary, Size: ui.Size40}
 	if p.AppliedAt != nil {
 		vm.Footer.Do.Label = copy.MigrationApplyAgain
 	}
@@ -232,14 +235,19 @@ func newDrives(d data) (vm DrivesVM) {
 		}
 		for _, m := range p.Collections {
 			switch {
-			case m.Open == nil:
+			case m.Open == nil || m.Open.Generation >= p.Request.Generation:
+			case !p.Request.Generation.Reads(m.Open.Generation):
+				say(copy.MigrationStays(m.Open.Name, m.Open.ID, format.Generation(m.Open.Generation), to))
 			case d.collections[m.Collection].Kind == collection.Snapshot:
 				say(copy.MigrationChainEnds(d.name(m.Collection), m.Open.ID, to))
 			default:
 				say(copy.MigrationCloses(m.Open.Name, m.Open.ID, format.Bytes(m.Free), volume(m.Next), to))
 			}
 		}
-		if p.Blank > 0 {
+		if p.Uncopied > 0 {
+			vm.Points = append(vm.Points, PointVM{copy.MigrationUncopied(format.CountOf(p.Uncopied, "copy", "copies"), p.Uncopied == 1), true})
+		}
+		if p.Blank > 0 && p.BlankOf == p.OldDrive.Generation {
 			say(copy.MigrationBlankOld(format.CountOf(p.Blank, "blank "+old+" tape", "blank "+old+" tapes"), old))
 		}
 	}
@@ -288,6 +296,10 @@ func newTiles(d data) (tiles []TileVM) {
 		merged = format.Count(p.IfMerged)
 	}
 	blank.Note = copy.MigrationBuyNote(begins(d), merged)
+	if p.BuyOld > 0 && p.OldDrive != nil {
+		old := format.Generation(p.OldDrive.Generation)
+		blank.Note += ". " + copy.MigrationBuyOld(format.CountOf(p.BuyOld, old+" tape", old+" tapes"))
+	}
 	if p.Freed > 0 && p.OldDrive != nil {
 		old := format.Generation(p.OldDrive.Generation)
 		freed := format.Count(p.Freed)
@@ -299,21 +311,29 @@ func newTiles(d data) (tiles []TileVM) {
 	return append(tiles, blank)
 }
 
-// begins returns the new volumes for which a tape is needed now.
-func begins(d data) (volumes []string) {
+// begins returns what the new tapes are for.
+func begins(d data) (tapes []string) {
+	copies := d.plan.Needed // the rest of them
 	for _, m := range d.plan.Collections {
-		moved := d.plan.Merged(m.Collection)
-		switch {
-		case moved != nil:
+		if moved := d.plan.Merged(m.Collection); moved != nil {
 			for _, t := range moved.New {
-				volumes = append(volumes, t.Name)
+				tapes = append(tapes, t.Name)
 			}
-		case m.Choice == app.StartNow, m.Choice == "" && m.Waiting > 0 && d.collections[m.Collection].Kind != collection.Snapshot,
-			m.Choice == app.CloseOpen && m.Waiting > 0 && m.Waiting >= m.StartAt:
-			volumes = append(volumes, d.name(m.Collection)+" "+volume(m.Next))
+			copies -= len(moved.New)
+		}
+		copies -= m.Begins
+		switch {
+		case m.Begins == 0:
+		case d.collections[m.Collection].Kind == collection.Snapshot:
+			tapes = append(tapes, copy.MigrationChainOf(d.name(m.Collection)))
+		default:
+			tapes = append(tapes, d.name(m.Collection)+" "+volumes(m.Next, m.Next+m.Begins-1))
 		}
 	}
-	return volumes
+	if copies > 0 {
+		tapes = append(tapes, format.CountOf(copies, "second copy", "second copies"))
+	}
+	return tapes
 }
 
 func newRow(d data, m app.MigratingCollection, now time.Time) RowVM {
@@ -362,12 +382,14 @@ func newRow(d data, m app.MigratingCollection, now time.Time) RowVM {
 		row.With = copy.MigrationEither(open)
 	case m.Open != nil && len(m.Options) > 0:
 		row.With = copy.MigrationOnlyOld(open, old)
+	case m.Stuck:
+		row.With = copy.MigrationStuck(open, next, to)
 	case m.Open != nil:
 		row.With = copy.MigrationClosed(open, next, to)
 	case m.Full == 0:
 		row.With = copy.MigrationStraight(next, to)
 	case m.Waiting > 0:
-		row.With = copy.MigrationStarts(next, to, capacity(g))
+		row.With = copy.MigrationStarts(next, to, format.Bytes(p.PerTape))
 	default:
 		row.With = copy.MigrationNext(to)
 	}

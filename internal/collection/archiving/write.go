@@ -47,6 +47,9 @@ func (w *work) write(ctx context.Context) (out job.Outcome, err error) {
 	if out, ready, err := w.waitForPreviews(ctx); !ready || err != nil {
 		return out, err
 	}
+	if leaves, err := w.leavesOpen(ctx); leaves || err != nil {
+		return job.End(job.StepPlan), err
+	}
 	v, out, err := w.mount(ctx, tape.ReadWrite)
 	if v == nil {
 		return out, err

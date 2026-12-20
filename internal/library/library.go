@@ -90,6 +90,9 @@ type Tape struct {
 	// drive could not write on it, or it had something else than what was written. What was
 	// read back still counts. A restore takes another copy first if there is one.
 	Suspect bool
+	// Leaving means that somebody has chosen that the tape gets nothing new any more, although it is
+	// open. It is closed when the next volume begins. See Tx.Leave.
+	Leaving bool
 	// Place is the id of the place where the tape was seen the last time. It is empty
 	// only for a destroyed tape whose place was deleted.
 	Place string
@@ -120,15 +123,19 @@ type Tape struct {
 
 // GetsMore says whether jobs add files to the tape of a chain of snapshots, if it is the last one
 // there. It is like Volume.GetsMore.
-func (t Tape) GetsMore() bool { return t.Condition == OK && !t.Full && !t.Suspect }
+func (t Tape) GetsMore() bool { return t.CanGetMore() && !t.Leaving }
+
+// CanGetMore is GetsMore, also for a tape that is Leaving. What a job has begun to write there is
+// still completed.
+func (t Tape) CanGetMore() bool { return t.Condition == OK && !t.Full && !t.Suspect }
 
 // Volume is Vol. 1, 2 or 3 of a collection.
 type Volume struct {
 	Collection string // slug
 	Number     int
 	State      VolumeState
-	// Suspect is that of the first copy that counts; see Tape.Suspect.
-	Suspect bool
+	// Suspect and Leaving are those of the first copy that counts; see Tape.
+	Suspect, Leaving bool
 	// Usage is that of the first copy that counts.
 	Usage tape.Usage
 	// Row and Generation are those of the tape of that copy. They are 0 if no copy counts.
@@ -146,8 +153,12 @@ type Volume struct {
 }
 
 // GetsMore says whether jobs add files to the volume. They add nothing to a suspect tape: it
-// may be a good one, so it is not closed, but first a check has to read all of it.
-func (v Volume) GetsMore() bool { return v.State == VolumeOpen && !v.Suspect }
+// may be a good one, so it is not closed, but first a check has to read all of it. And they add
+// nothing new to a tape that is Leaving.
+func (v Volume) GetsMore() bool { return v.CanGetMore() && !v.Leaving }
+
+// CanGetMore is like Tape.CanGetMore.
+func (v Volume) CanGetMore() bool { return v.State == VolumeOpen && !v.Suspect }
 
 // MissingCopies returns the copies that somebody has to make and that no job makes yet:
 // those that were lost, and those that a full volume does not have so far. A volume without
@@ -609,7 +620,7 @@ func (t *Tx) view(row *gen.Tape) Tape {
 	result := Tape{
 		ID: id(row.Prefix, row.Number, row.Digits), Row: row.ID, Generation: tape.Generation(row.Generation), Cartridge: row.Cartridge,
 		Collection: t.slug(v.CollectionID), Volume: int(v.Number), Copy: int(row.Copy), Name: t.name(v),
-		State: t.state(row), Condition: Condition(row.Condition), Full: row.FullAt != nil, Suspect: row.SuspectAt != nil,
+		State: t.state(row), Condition: Condition(row.Condition), Full: row.FullAt != nil, Suspect: row.SuspectAt != nil, Leaving: row.Leaving == 1,
 		Place: t.at(row), PlacedAt: moment(row.PlacedAt),
 		Usage:     tape.Usage{Capacity: row.CapacityBytes, Free: row.CapacityBytes - row.UsedBytes},
 		WrittenAt: moment(row.WrittenAt), CheckedAt: moment(row.CheckedAt), NextCheckAt: t.nextCheck(row),

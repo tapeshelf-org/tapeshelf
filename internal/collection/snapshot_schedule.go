@@ -230,7 +230,7 @@ func (s *state) snapshotKey(row catalog.Collection) string {
 	fmt.Fprint(&key, row.Version, row.Name, row.Statistics)
 	for _, v := range s.volumes {
 		if v.Collection == row.Slug && v.State != library.VolumePlanned {
-			fmt.Fprint(&key, " ", v.Number, v.State, v.Usage, v.Copies[0].Tape, v.Copies[0].State)
+			fmt.Fprint(&key, " ", v.Number, v.State, v.Leaving, v.Usage, v.Copies[0].Tape, v.Copies[0].State)
 		}
 	}
 	return key.String()

@@ -1442,13 +1442,40 @@ The page compares the NAS, as the last scan saw it, with the tapes. It answers t
 ## Drive changes and migration
 
 - A new drive is detected automatically. The user chooses "keep both drives" (old one finishes its volumes and makes copies) or "the new drive replaces it". Both work without a plan: see "Two drives at work" and "Another drive takes over".
-- Per collection the plan says what changes (e.g. open LTO-5 volume finishes on LTO-5, next volume on LTO-7; snapshot chains start fresh on the new generation).
+- Per collection the plan says what changes (e.g. open LTO-5 volume finishes on LTO-5, next volume on LTO-7; snapshot chains start fresh on the new generation). See "The plan and its choices".
 - Optional migration copies whole collections onto new-generation tapes, verifies every file against the catalog, then replaces the old tapes in the library. Old tapes get "replaced" in the cartridge chip, a `REPLACED.txt`, and a sticker; they can become copy 2 or be retired.
 - The plan can be looked at for every generation that is newer than the oldest tape, also without such a drive. The suggestion is the generation of a connected newer drive, or else the newest that still reads the old tapes. The choices are in the address of the page. Without such a drive, nothing can be applied or started.
-- A drive that cannot read the old tapes, such as LTO-8 for LTO-5, can replace the old drive only after everything is moved. Until then the plan warns, and with that drive alone it offers no move.
+- A drive that cannot read the old tapes, such as LTO-8 for LTO-5, should replace the old drive only after everything is moved. The plan names the tapes that only the old drive reads, says how many missing copies nobody could make any more, and offers no move with the new drive alone. It can still be applied, because the old drive may be broken.
 - Merging is offered only if it needs fewer tapes than the collections have now. A volume is never divided between two new tapes, and what waits goes on the last one. Snapshot collections are not a part of it unless somebody ticks them.
 - One collection is moved at a time, and nobody has to finish: between two collections everything is in order. The page about a collection shows its state at any time: not started, in the queue, copying, waiting for a tape, checking, checked, replaced, or ended early.
 - Before the check is over and Replace is pressed, the old tapes are the ones that count, and no page says that one of them is not needed. Afterwards, an old tape becomes copy 2 where the collection wants two copies and has one. Any other one is retired, stays as it is, and the user decides whether to reuse it.
+
+### The plan and its choices
+
+The plan depends only on the library, the drives and the choices. It needs no drive of the new generation, and looking at it changes nothing. "Apply plan" stores the choices. Any generation from LTO-5 on can be the old one, and any later one the new one.
+
+**Roles come first.** The generation and the role of a drive decide what it can do; see "Two drives at work". A choice never gives a drive a job that its role does not allow. It can only do two things:
+
+- **Take an old tape away from the next jobs.** "Close Vol. 3 now" and "New chain" mark the open tapes of the collection. A marked tape gets nothing new, although a drive could still write it. It is closed when the next volume or chain has begun. Until then the choice can be taken back, and the tape goes on.
+- **Begin the next volume with less than its threshold.** "Start Vol. 3 now" counts once, and only while new tapes are of that generation. The volume after it waits for the threshold again. If the last job of the collection was cancelled or has failed, so that no new one came by itself, one comes now.
+
+So there is a choice only where the drives leave one. If no drive that stays can add to an open tape, the plan says what happens without asking. A collection whose next volume has begun on a new tape has nothing left to choose.
+
+**What "Apply plan" does.** All of it happens at once or not at all:
+
+- A new drive that has no jobs yet gets them. With "Keep both drives", that is the same as adding it, with the same roles. With "replaces it", it is the same as "Use this drive instead": open tapes that the new drive can only read are closed for good. Tapes that it cannot even read stay open, get nothing, and go on if the old drive comes back.
+- It is refused if a drive, a tape, a collection or a choice has changed since the plan was shown. Sizes that change all the time, such as what waits, do not count.
+- It is refused without a drive of that generation, if the role of that drive does not let it begin volumes, and, for "replaces it", while a job works on the old drive.
+- It can be applied again with other choices. The last choices are the suggestion then. Only a drive that was replaced has to be chosen again in Settings › Drives.
+
+| Job | After "Apply plan" |
+| --- | --- |
+| In the queue, or planned for later | Follows the choices, with another tape if needed. |
+| Waits for a tape and has written nothing | Plans again, and may ask for another tape. |
+| Has begun to write | Ends as it was planned, also on a marked tape. The job after it follows the choices. |
+| Copies, checks and restores | Go on. Copies of old tapes go to the drive that finishes volumes. |
+
+**How tapes are counted.** With the space that files really get, which is less than the number on the box: 5.73 TB on LTO-7. "Buy" has the volumes that begin now, the chains that begin with the next snapshot, and the copies that are written with them, without the blank tapes on the shelf that fit. The old drive needs tapes of its own generation for copies, and the plan counts those separately. Blank tapes that no drive can write any more are named. The number comes from sizes alone, so large items that leave gaps can make it one more.
 
 ## Deliberately not in v1
 

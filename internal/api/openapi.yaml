@@ -2634,6 +2634,82 @@ paths:
               schema: { $ref: "#/components/schemas/Job" }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/migration/plan:
+    post:
+      operationId: planMigration
+      security: [{ token: [read] }]
+      summary: What another generation of tapes would change.
+      description: |
+        It changes nothing and needs no such drive. The answer depends only on the library and on the
+        choices, so the same question has the same answer.
+
+        Every field can be missing. Then the answer has the suggestion, or what was applied before.
+        The same is true for a generation that is not newer than the oldest tapes, and for a choice
+        that is not among the `options` of its collection.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MigrationChoices" }
+            example: { generation: lto7, keep_both: true, choices: { ps5: close_open } }
+      responses:
+        "200":
+          description: The plan.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MigrationPlan" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/migration/apply:
+    post:
+      operationId: applyMigration
+      security: [{ token: [admin] }]
+      summary: Applies the choices of a plan.
+      description: |
+        Everything happens at once or not at all. The drive of the new generation gets its jobs, if it
+        has none yet: next to the others with `keep_both`, as with `POST /drives/{id}/adopt` and
+        `add`, and in place of them without it, as with `replace`. The choices then decide about
+        the next volumes and chains. Jobs that have not begun follow at once. One that writes
+        already ends as it was planned.
+
+        It can be repeated with other choices, and what has not begun on a new tape follows them. Only
+        `keep_both: false` closes tapes for good: the open ones that the new drive can only read.
+
+        The answer is `conflict`, and nothing changes, if
+
+        - `version` is not the one of the current plan. `details.version` has that one. Load the plan
+          and look at it again;
+        - no drive of the generation is connected, or its role does not let it begin volumes.
+
+        A choice that is not possible is `bad_request`. With `keep_both: false`, it is
+        `drive_busy` while a job works on the old drive.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              properties:
+                version: { type: string, description: The one of the plan that you have read. }
+                generation: { type: string, description: "As for `POST /migration/plan`, and so are the others.", examples: [lto7] }
+                keep_both: { type: boolean, default: true }
+                choices:
+                  type: object
+                  additionalProperties: { $ref: "#/components/schemas/MigrationChoice" }
+            example: { version: 5f0c9a31d2b7e846, generation: lto7, keep_both: true, choices: { ps5: close_open } }
+      responses:
+        "200":
+          description: The plan as it is now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MigrationPlan" }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/problems:
     get:
       operationId: listProblems
@@ -4085,6 +4161,100 @@ components:
                           there are enough of them for the plan and one to spare. The last two
                           are missing while there is nothing to label or to buy.
                       done: { type: boolean }
+    MigrationChoices:
+      type: object
+      properties:
+        generation: { type: string, description: Of the new tapes., examples: [lto7] }
+        keep_both: { type: boolean, default: true, description: "false if the new drive takes the place of the old ones." }
+        choices:
+          type: object
+          description: By collection.
+          additionalProperties: { $ref: "#/components/schemas/MigrationChoice" }
+          examples: [{ ps5: close_open, projects-docs: new_chain }]
+    MigrationChoice:
+      type: string
+      enum: [finish_open, close_open, start_at_amount, start_now, new_chain, keep_chain]
+      description: |
+        - `finish_open`: the open volume is filled, and the next one begins on a new tape.
+        - `close_open`: the open volume gets nothing more. It is closed when the next one begins.
+        - `start_at_amount`: the next volume begins when `start_volume_at_bytes` are waiting.
+        - `start_now`: it begins with what is waiting. The one after it waits for enough again.
+        - `new_chain`: the next snapshot is a full copy on a new tape.
+        - `keep_chain`: the snapshots go on in the chain on the old tape until it is full.
+    MigrationPlan:
+      type: object
+      description: |
+        What another generation of tapes would change. If there is no newer one, `generation` is null
+        and the lists are empty. All sizes of tapes are what fits on them, which is less than what is
+        printed on the box.
+      required: [version, generation, generations, connected, keep_both, drive, old_drive, applied_at, tape_bytes, old_tapes, only_old_drive_reads, tapes_needed, tapes_to_buy, can_merge, tapes_to_buy_if_merged, old_tapes_needed, old_tapes_to_buy, impossible_copies, blank_tapes, source_bytes_per_second, through_staging, collections]
+      properties:
+        version: { type: string, description: "For `POST /migration/apply`. It is another one when the tapes, the collections, the drives or the choices have changed, but not when only sizes have." }
+        generation: { type: [string, "null"], examples: [lto7] }
+        generations: { type: array, items: { type: string }, description: All that are newer than the oldest tapes., examples: [[lto6, lto7, lto8]] }
+        connected: { type: array, items: { type: string }, description: Those of them of which a drive is connected. }
+        keep_both: { type: boolean }
+        drive: { type: [string, "null"], description: The serial number of the new drive. Null if none is connected. }
+        old_drive: { type: [string, "null"], description: The serial number of the newest of the older drives that get jobs. }
+        applied_at: { type: [string, "null"], format: date-time, description: When a plan for this generation was applied the last time. }
+        tape_bytes: { type: integer, format: int64, description: How much fits on a new tape., examples: [5731000000000] }
+        old_tapes:
+          type: array
+          description: The tapes of older generations that count.
+          items:
+            type: object
+            required: [generation, tapes, readable, writable]
+            properties:
+              generation: { type: string, examples: [lto5] }
+              tapes: { type: integer }
+              readable: { type: boolean, description: The new drive reads them. }
+              writable: { type: boolean, description: It also writes to them. }
+        only_old_drive_reads: { type: array, items: { type: string }, description: "The tapes that the new drive cannot read. Without the old drive, nobody can restore from them, check them or copy them.", examples: [[T001, T002]] }
+        tapes_needed: { type: integer, description: "New tapes for the volumes that begin now, the chains that begin with the next snapshot, and second copies." }
+        tapes_to_buy: { type: integer, description: Those of them that are not on the shelf. }
+        can_merge: { type: boolean, description: The old tapes would fit on fewer new ones. }
+        tapes_to_buy_if_merged: { type: integer, description: "`tapes_to_buy` if the old tapes are merged too." }
+        old_tapes_needed: { type: integer, description: Tapes of the old generation for copies that the old drive makes. }
+        old_tapes_to_buy: { type: integer, description: Those of them that are not on the shelf. }
+        impossible_copies: { type: integer, description: Missing copies that nobody can make without the old drive. }
+        blank_tapes:
+          type: object
+          required: [count, generation, freed, useless]
+          properties:
+            count: { type: [integer, "null"], description: Null if nobody has counted them. }
+            generation: { type: [string, "null"], description: "Of the tapes that are written now, which are the ones that were counted." }
+            freed: { type: integer, description: How many of them the jobs in the queue do not need any more. }
+            useless: { type: integer, description: How many of them the plan has no use for. }
+        source_bytes_per_second: { type: [integer, "null"], description: "How fast the folders give their files. Null if nobody knows, also if the drive was slower." }
+        through_staging: { type: boolean, description: "The folders are too slow for the new drive, so files go through the staging folder." }
+        collections:
+          type: array
+          items: { $ref: "#/components/schemas/Migrating" }
+    Migrating:
+      type: object
+      description: What changes for a collection.
+      required: [collection, full_volumes, open_tape, free_bytes, waiting_bytes, next_volume, start_volume_at_bytes, next_snapshot_at, options, choice, stuck, new_volumes, new_copies]
+      properties:
+        collection: { type: string, examples: [ps5] }
+        full_volumes: { type: integer }
+        open_tape: { type: [string, "null"], description: The tape of the open volume or of the chain., examples: [T008] }
+        free_bytes: { type: integer, format: int64, description: What a running job leaves free there. }
+        waiting_bytes: { type: integer, format: int64, description: What no job is writing yet. }
+        next_volume: { type: integer }
+        start_volume_at_bytes: { type: integer, format: int64 }
+        next_snapshot_at: { type: [string, "null"], format: date-time }
+        options:
+          type: array
+          items: { $ref: "#/components/schemas/MigrationChoice" }
+          description: What somebody can choose. With none, `choice` just happens.
+        choice:
+          oneOf:
+            - { $ref: "#/components/schemas/MigrationChoice" }
+            - { type: "null" }
+          description: Null if nothing has to be decided.
+        stuck: { type: boolean, description: "No drive that stays adds to the open tape, and it is not closed either. The new drive cannot even read it, or the old one has the role `read_only`." }
+        new_volumes: { type: integer, description: "How many volumes or chains begin now, or with the next snapshot. They are counted by size, so an item that does not fit on the rest of a tape can make it one more." }
+        new_copies: { type: integer, description: Their second and third copies that are written with them. }
     Plan:
       type: object
       required: [order, later, suggested, tapes_needed, tape_generation, begun_tapes, blank_tapes, tapes_to_buy, total_bytes, write_seconds, version]

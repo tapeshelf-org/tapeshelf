@@ -59,6 +59,7 @@ type Collection struct {
 	Settings    string
 	Color       string
 	ItemsBehind int64
+	StartOn     int64
 }
 
 type Content struct {
@@ -228,6 +229,12 @@ type FolderStat struct {
 	Files   int64
 	Bytes   int64
 	Details string
+}
+
+type GenerationPlan struct {
+	ID         int64
+	Generation int64
+	AppliedAt  int64
 }
 
 type GoneTotal struct {
@@ -771,6 +778,7 @@ type Tape struct {
 	ErasedAt      *int64
 	SuspectAt     *int64
 	KeptAt        string
+	Leaving       int64
 }
 
 type TapeFile struct {

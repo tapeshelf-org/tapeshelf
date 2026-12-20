@@ -588,7 +588,8 @@ func (t *Tx) volumeView(v gen.Volume) Volume {
 		result.State = VolumeOpen
 	}
 	if first != nil {
-		result.Row, result.Generation, result.Suspect = first.ID, tape.Generation(first.Generation), first.SuspectAt != nil
+		result.Row, result.Generation = first.ID, tape.Generation(first.Generation)
+		result.Suspect, result.Leaving = first.SuspectAt != nil, first.Leaving == 1
 	} else {
 		first = last
 	}

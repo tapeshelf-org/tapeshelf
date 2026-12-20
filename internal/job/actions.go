@@ -317,6 +317,29 @@ func (e *Engine) Follow(ctx context.Context, id int64) (left bool, err error) {
 	return left, nil
 }
 
+// LookAgain lets a job that waits for a tape look anew at which one it needs, because the user has
+// decided something about that. Nothing happens to one that has begun with its items, or that
+// does not wait for a tape.
+func (e *Engine) LookAgain(ctx context.Context, id int64) error {
+	err := e.change(ctx, func(c *change) error {
+		j, err := c.find(id)
+		if err != nil || !follows(j) || State(j.State) != Waiting {
+			return err
+		}
+		if w := waitOf(j); w.Reason != ReasonTape && w.Reason != ReasonBlankTape {
+			return nil
+		}
+		if err := c.withdraw(j); err != nil {
+			return err
+		}
+		return c.callAgain(j)
+	})
+	if err == nil {
+		e.Wake()
+	}
+	return err
+}
+
 // follows says whether a job can still follow a change.
 func follows(j *gen.Job) bool {
 	s := State(j.State)

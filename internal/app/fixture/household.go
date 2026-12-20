@@ -300,7 +300,7 @@ func (h *household) volumes(id string) []library.Volume {
 		}
 		if first := v.Copies[0]; first.State == library.CopyWritten {
 			t := h.tape(first.Tape)
-			v.State, v.Usage = library.VolumeOpen, t.Usage
+			v.State, v.Usage, v.Row, v.Generation = library.VolumeOpen, t.Usage, t.Row, t.Generation
 			if t.Full {
 				v.State = library.VolumeClosed
 			}

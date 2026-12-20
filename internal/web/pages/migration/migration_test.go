@@ -144,8 +144,8 @@ func TestRows(t *testing.T) {
 		"": {
 			"PS5":            {"Vol. 3 filling on LTO-5, 254 GB free", "Vol. 3 can only be finished in the LTO-5 drive", "Finish Vol. 3 on LTO-5, then Vol. 4 on LTO-7", "Possible because you keep both drives"},
 			"PS4":            {"2 full volumes", "Next volume goes to LTO-7", "No decision needed", ""},
-			"Retro Games":    {"Vol. 1 full, 630 GB waiting", "Vol. 2 starts on LTO-7, room for 6 TB", "No decision needed", ""},
-			"Photos":         {"2 full volumes, 74 GB waiting", "Vol. 3 starts on LTO-7, room for 6 TB", "Start Vol. 3 on LTO-7 at 200 GB", ""},
+			"Retro Games":    {"Vol. 1 full, 630 GB waiting", "Vol. 2 starts on LTO-7, room for 5.73 TB", "No decision needed", ""},
+			"Photos":         {"2 full volumes, 74 GB waiting", "Vol. 3 starts on LTO-7, room for 5.73 TB", "Start Vol. 3 on LTO-7 at 200 GB", ""},
 			"Family archive": {"nothing on tape yet", "Vol. 1 straight on LTO-7", "No decision needed", ""},
 			"Projects & docs": {"chain on LTO-5 T009, 1.12 TB free", "A chain can't continue on LTO-7. A new one starts with a full copy", "New chain on LTO-7 from Dec 30",
 				"T009 stays as history, readable on both drives"},
@@ -156,7 +156,7 @@ func TestRows(t *testing.T) {
 				"T009 stays as history, readable in the LTO-7 drive"},
 		},
 		"generation=8&choice-projects-docs=keep_chain&choice-photos=start_now": {
-			"Photos":          {"2 full volumes, 74 GB waiting", "Vol. 3 starts on LTO-8, room for 12 TB", "Start Vol. 3 on LTO-8 now", ""},
+			"Photos":          {"2 full volumes, 74 GB waiting", "Vol. 3 starts on LTO-8, room for 11.7 TB", "Start Vol. 3 on LTO-8 now", ""},
 			"Projects & docs": {"chain on LTO-5 T009, 1.12 TB free", "A chain can't continue on LTO-8. A new one starts with a full copy", "Keep adding to T009 on LTO-5", "Possible because you keep both drives"},
 		},
 		"generation=8": {
@@ -196,10 +196,10 @@ func TestDriveFooter(t *testing.T) {
 		query       string
 		text, apply string
 	}{
-		{fixture.Migration, "", "Needs 2 blank LTO-7 tapes now", "Apply plan"},
-		{fixture.Migration, "old=merge", "Needs 5 blank LTO-7 tapes now", "Apply plan"},
-		{fixture.Migration, "generation=8", "Needs 2 blank LTO-8 tapes now. There is nothing to apply before an LTO-8 drive is connected.", ""},
-		{fixture.Everyday, "", "Needs 2 blank LTO-7 tapes now. There is nothing to apply before an LTO-7 drive is connected.", ""},
+		{fixture.Migration, "", "Needs 3 blank LTO-7 tapes by the next snapshot", "Apply plan"},
+		{fixture.Migration, "old=merge", "Needs 6 blank LTO-7 tapes by the next snapshot", "Apply plan"},
+		{fixture.Migration, "generation=8", "Needs 3 blank LTO-8 tapes by the next snapshot. There is nothing to apply before an LTO-8 drive is connected.", ""},
+		{fixture.Everyday, "", "Needs 3 blank LTO-7 tapes by the next snapshot. There is nothing to apply before an LTO-7 drive is connected.", ""},
 	} {
 		vm := newDrive(of(t, tt.scenario, tt.query), golden.Now)
 		if vm.Footer.Text != tt.text || vm.Footer.Do.Label != tt.apply || vm.Footer.Back != (ui.Link{Label: "Keep writing to LTO-5 only", Href: routes.SettingsDrives()}) {
@@ -258,8 +258,8 @@ func TestTapes(t *testing.T) {
 		t.Errorf("the footer is %+v", vm.Footer)
 	}
 	first := vm.Form.Tapes[0]
-	if first.Used != "4.20 of 6 TB · 1.80 TB free for new items" || first.PartsLabel != "Vol. 1 · T001, 1.46 TB; Vol. 2 · T006, 1.49 TB; Vol. 3 · T008, 1.15 TB; 96 GB new" ||
-		first.Parts[3].Label != "" || first.Parts[1].X != "24.33%" || first.Replaces != "Replaces T001, T006 and T008 (LTO-5 Vol. 1–3) after every file is checked" {
+	if first.Used != "4.20 of 5.73 TB · 1.53 TB free for new items" || first.PartsLabel != "Vol. 1 · T001, 1.46 TB; Vol. 2 · T006, 1.49 TB; Vol. 3 · T008, 1.15 TB; 96 GB new" ||
+		first.Parts[3].Label != "" || first.Parts[1].X != "25.48%" || first.Replaces != "Replaces T001, T006 and T008 (LTO-5 Vol. 1–3) after every file is checked" {
 		t.Errorf("the first tape is %+v", first)
 	}
 
@@ -489,5 +489,36 @@ func TestClassesHaveStyles(t *testing.T) {
 				t.Errorf("app.css has no rule for .%s", class)
 			}
 		}
+	}
+}
+
+// applying notes what the button sends.
+type applying struct {
+	App
+	asked   app.MigrationRequest
+	version string
+}
+
+func (a *applying) ApplyMigration(_ context.Context, r app.MigrationRequest, version string) (app.MigrationPlan, error) {
+	a.asked, a.version = r, version
+	return app.MigrationPlan{}, nil
+}
+
+// The button sends the whole form with the version of the plan that the page shows.
+func TestApply(t *testing.T) {
+	h := handler(fixture.Migration)
+	a := &applying{App: h.app}
+	h.app = a
+	body := strings.NewReader("version=abc&drives=replace&generation=7&choice-ps5=close_open&choice-photos=")
+	r := httptest.NewRequest("POST", routes.MigrationApply(), body)
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	accesstest.As(accesstest.Owner, http.HandlerFunc(h.Apply)).ServeHTTP(rec, r)
+	want := app.MigrationRequest{Generation: 7, Replace: true, Choices: map[string]app.MigrationChoice{"ps5": app.CloseOpen}}
+	if rec.Code != http.StatusOK || a.version != "abc" || !reflect.DeepEqual(a.asked, want) {
+		t.Errorf("%d, %s, %+v", rec.Code, a.version, a.asked)
+	}
+	if do := newDrive(of(t, fixture.Migration, ""), golden.Now).Footer.Do; do.Name != "version" || do.Value != "demo" {
+		t.Errorf("the button sends %s=%s", do.Name, do.Value)
 	}
 }

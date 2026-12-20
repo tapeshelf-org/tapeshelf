@@ -1164,7 +1164,7 @@ func (q *Queries) ListChangedSinceWritten(ctx context.Context, dirs []int64) ([]
 }
 
 const listCollections = `-- name: ListCollections :many
-SELECT collections.id, collections.slug, collections.name, collections.kind, collections.state, collections.label_name, collections.copies, collections.version, collections.created_at, collections.items, collections.on_tape_bytes, collections.settings, collections.color, collections.items_behind, d.id, d.parent_id, d.collection_id, d.name, d.files, d.bytes, d.waiting_files, d.waiting_bytes, d.gone_files, d.later_files, d.later_bytes, d.items, d.waiting_items, d.later_items
+SELECT collections.id, collections.slug, collections.name, collections.kind, collections.state, collections.label_name, collections.copies, collections.version, collections.created_at, collections.items, collections.on_tape_bytes, collections.settings, collections.color, collections.items_behind, collections.start_on, d.id, d.parent_id, d.collection_id, d.name, d.files, d.bytes, d.waiting_files, d.waiting_bytes, d.gone_files, d.later_files, d.later_bytes, d.items, d.waiting_items, d.later_items
 FROM collections CROSS JOIN dirs d ON d.collection_id = collections.id AND d.parent_id IS NULL
 ORDER BY collections.id
 `
@@ -1199,6 +1199,7 @@ func (q *Queries) ListCollections(ctx context.Context) ([]ListCollectionsRow, er
 			&i.Collection.Settings,
 			&i.Collection.Color,
 			&i.Collection.ItemsBehind,
+			&i.Collection.StartOn,
 			&i.Dir.ID,
 			&i.Dir.ParentID,
 			&i.Dir.CollectionID,
@@ -3348,6 +3349,20 @@ func (q *Queries) SetCollection(ctx context.Context, arg SetCollectionParams) er
 		arg.Version,
 		arg.ID,
 	)
+	return err
+}
+
+const setCollectionStartOn = `-- name: SetCollectionStartOn :exec
+UPDATE collections SET start_on = ? WHERE id = ?
+`
+
+type SetCollectionStartOnParams struct {
+	StartOn int64
+	ID      int64
+}
+
+func (q *Queries) SetCollectionStartOn(ctx context.Context, arg SetCollectionStartOnParams) error {
+	_, err := q.db.ExecContext(ctx, setCollectionStartOn, arg.StartOn, arg.ID)
 	return err
 }
 

@@ -12,6 +12,9 @@ ORDER BY collections.id;
 -- name: SetCollection :exec
 UPDATE collections SET name = ?, kind = ?, state = ?, label_name = ?, copies = ?, color = ?, settings = ?, version = ? WHERE id = ?;
 
+-- name: SetCollectionStartOn :exec
+UPDATE collections SET start_on = ? WHERE id = ?;
+
 -- Its folders go with it. Everything else must be gone before.
 -- name: DeleteCollection :exec
 DELETE FROM collections WHERE id = ?;

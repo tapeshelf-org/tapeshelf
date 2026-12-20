@@ -145,6 +145,16 @@ job too_little, 180 GB more`},
 V1 | 0 GB closes too_little, 199 GB more
 V2 new 1 | 1 GB too_little, 199 GB more
 job too_little, 199 GB more`},
+		{"somebody has chosen to begin the next volume", Input{Rules: rules, Open: []Open{{Number: 1, Capacity: 1000 * gb, Free: 600 * gb, Leaving: true}}, Taken: []int{1}, Items: games(210)}, `
+V1 | 0 GB closes enough
+V2 new 1 | 210 GB enough
+job enough`},
+		{"only what was begun there is completed", Input{
+			Rules: rules, Open: []Open{{Number: 1, Capacity: 1000 * gb, Free: 600 * gb, Leaving: true}}, Taken: []int{1}, Items: games(250, 210), Begun: map[int64]Begun{1: {Volume: 1, Left: &games(10)[0]}},
+		}, `
+V1 1 | 250 GB enough
+V2 new 2 | 210 GB enough
+job enough`},
 		{"an addition goes to the tape of its item", Input{
 			Rules: rules, Open: []Open{open(1, 100), open(2, 400)}, Taken: []int{1, 2}, Items: games(80, 30, 350), Begun: map[int64]Begun{2: {Volume: 2}, 3: {Volume: 2}},
 		}, `
@@ -496,7 +506,7 @@ func check(t *testing.T, in Input, p Plan) {
 		if more && v.Free < endReserve(capacity) {
 			t.Errorf("Vol. %d has only %d bytes free", v.Number, v.Free)
 		}
-		if closes := Closes(capacity, v.Free, in.Rules.KeepOpenAbove) && (!o.Empty || v.Used()); closes && !v.Closes || !closes && v.Closes && in.Rules.FillGaps {
+		if closes := Closes(capacity, v.Free, in.Rules.KeepOpenAbove) && (!o.Empty || v.Used()) || o.Leaving && !v.Used(); closes && !v.Closes || !closes && v.Closes && in.Rules.FillGaps {
 			t.Errorf("Vol. %d with %d bytes free: closes is %t", v.Number, v.Free, v.Closes)
 		}
 		if v.New && !v.Used() {
@@ -557,7 +567,7 @@ func TestProperties(t *testing.T) {
 			if r.IntN(2) == 0 {
 				size := []int64{base, base * 4}[r.IntN(2)]
 				o := Open{Number: number*2 + 1, Capacity: size, Free: r.Int64N(size), Files: max(r.Int64N(60)-10, 0)}
-				o.Empty = Empty(o.Capacity, o.Free, o.Files)
+				o.Empty, o.Leaving = Empty(o.Capacity, o.Free, o.Files), r.IntN(8) == 0
 				in.Open = append(in.Open, o)
 			}
 		}

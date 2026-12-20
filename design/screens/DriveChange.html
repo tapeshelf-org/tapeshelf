@@ -54,8 +54,8 @@ select{height:40px;padding:0 10px;border-radius:8px;border:1px solid #2E3542;bac
 <section aria-label="What changes" style="display: flex; flex-wrap: wrap; gap: 14px">
 <div style="flex: 1 1 220px; padding: 16px 18px; border-radius: 12px; background: #161A21; border: 1px solid #262C36"><div style="color: #9AA3AF; font-size: 13px">Per tape</div><div style="font-size: 24px; font-weight: 600; margin-top: 4px">6 TB <span style="color: #9AA3AF; font-size: 15px; font-weight: 400">was 1.5 TB</span></div><div style="color: #9AA3AF; font-size: 12px">new labels end in L7, e.g. T00012L7</div></div>
 <div style="flex: 1 1 220px; padding: 16px 18px; border-radius: 12px; background: #161A21; border: 1px solid #262C36"><div style="color: #9AA3AF; font-size: 13px">Your 11 LTO-5 tapes</div><div style="font-size: 24px; font-weight: 600; margin-top: 4px">Readable <span style="color: #9AA3AF; font-size: 15px; font-weight: 400">not writable</span></div><div style="color: #9AA3AF; font-size: 12px">on LTO-7; the LTO-5 drive can still add to them</div></div>
-<div style="flex: 1 1 220px; padding: 16px 18px; border-radius: 12px; background: #1C1710; border: 1px solid #5A4120"><div style="color: #F5C27F; font-size: 13px">Speed</div><div style="font-size: 24px; font-weight: 600; margin-top: 4px">300 MB/s</div><div style="color: #C9A77A; font-size: 12px">your network gives about 108 MB/s. LTO-7 can only slow to about a third of its top speed, so network data goes through /staging first.</div></div>
-<div style="flex: 1 1 220px; padding: 16px 18px; border-radius: 12px; background: #161A21; border: 1px solid #262C36"><div style="color: #9AA3AF; font-size: 13px">Blank tapes</div><div style="font-size: 24px; font-weight: 600; margin-top: 4px">Buy 2 × LTO-7</div><div style="color: #9AA3AF; font-size: 12px">for new volumes · 4 more if you merge the old tapes. Retro Vol. 2 and Family Vol. 1 move to LTO-7, which frees 2 of your 3 blank LTO-5 tapes for copies.</div></div>
+<div style="flex: 1 1 220px; padding: 16px 18px; border-radius: 12px; background: #161A21; border: 1px solid #262C36"><div style="color: #9AA3AF; font-size: 13px">Speed</div><div style="font-size: 24px; font-weight: 600; margin-top: 4px">300 MB/s</div><div style="color: #9AA3AF; font-size: 12px">your network gives about 108 MB/s. LTO-7 can slow down to about a third of its top speed, so network data goes straight to tape.</div></div>
+<div style="flex: 1 1 220px; padding: 16px 18px; border-radius: 12px; background: #161A21; border: 1px solid #262C36"><div style="color: #9AA3AF; font-size: 13px">Blank tapes</div><div style="font-size: 24px; font-weight: 600; margin-top: 4px">Buy 3 × LTO-7</div><div style="color: #9AA3AF; font-size: 12px">for Retro Games Vol. 2, Family archive Vol. 1 and the new chain of Projects &amp; docs · 6 in all if you merge the old tapes. The jobs in the queue then don't need 2 of your 3 blank LTO-5 tapes.</div></div>
 </section>
 <section aria-label="Plan per collection" style="border-radius: 14px; border: 1px solid #262C36; background: #13161C; overflow-x: auto">
 <div style="padding: 14px 16px 4px"><h2 style="margin: 0; font-size: 16px; font-weight: 600">Plan per collection</h2></div>
@@ -77,7 +77,7 @@ select{height:40px;padding:0 10px;border-radius:8px;border:1px solid #2E3542;bac
 <tr>
 <th scope="row" style="padding: 12px; text-align: left; vertical-align: top; white-space: nowrap; border-top: 1px solid #222832"><span style="display: inline-block; width: 4px; height: 14px; margin-right: 8px; border-radius: 2px; background: #4CC38A; vertical-align: -2px"></span>Retro Games</th>
 <td style="padding: 12px; vertical-align: top; color: #AEB6C2; font-size: 13px; border-top: 1px solid #222832">Vol. 1 full, 0.63 TB waiting</td>
-<td style="padding: 12px; vertical-align: top; font-size: 13px; border-top: 1px solid #222832">Vol. 2 starts on LTO-7, room for 6 TB</td>
+<td style="padding: 12px; vertical-align: top; font-size: 13px; border-top: 1px solid #222832">Vol. 2 starts on LTO-7, room for 5.73 TB</td>
 <td style="padding: 12px; vertical-align: top; border-top: 1px solid #222832; min-width: 340px"><span style="color: #7FE0AE; font-size: 13px">No decision needed</span><div style="color: #9AA3AF; font-size: 12px; margin-top: 4px"></div></td>
 </tr>
 <tr>
@@ -113,7 +113,7 @@ select{height:40px;padding:0 10px;border-radius:8px;border:1px solid #2E3542;bac
 </section>
 <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; padding-top: 6px; border-top: 1px solid #262C36">
 <a href="Drives.html" style="display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border-radius: 8px; border: 1px solid #39414E; color: #E7EAEE; font-weight: 500; font-size: 14px; white-space: nowrap">Keep writing to LTO-5 only</a>
-<div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center"><span style="color: #9AA3AF; font-size: 13px">Needs 2 blank LTO-7 tapes now</span><a href="MigratePlan.html" style="display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border-radius: 8px; background: #F5A54A; color: #1A1205; font-weight: 600; font-size: 14px; white-space: nowrap">Apply plan</a></div>
+<div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center"><span style="color: #9AA3AF; font-size: 13px">Needs 3 blank LTO-7 tapes by the next snapshot</span><a href="MigratePlan.html" style="display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border-radius: 8px; background: #F5A54A; color: #1A1205; font-weight: 600; font-size: 14px; white-space: nowrap">Apply plan</a></div>
 </div>
 
 </main>

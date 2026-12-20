@@ -118,6 +118,7 @@ func TestCatalogQueryPlans(t *testing.T) {
 		"GetCollectionTotals":     {"dirs_roots (collection_id=?)", byID},
 		"ListCollections":         {"dirs_roots (collection_id=?)"},
 		"SetCollection":           {byID},
+		"SetCollectionStartOn":    {byID},
 		"DeleteCollection":        {byID, "folders_by_collection (collection_id=?)"},
 		"ListAllFolders":          {},
 		"DeleteFolder":            {byID},

@@ -76,3 +76,13 @@ DELETE FROM copy_holds WHERE volume_id = ? AND copy = ?;
 
 -- name: DeleteFailedCopyHolds :exec
 DELETE FROM copy_holds WHERE volume_id = ? AND reason = 'failed';
+
+-- name: SetTapeLeaving :exec
+UPDATE tapes SET leaving = ? WHERE id = ?;
+
+-- name: GetGenerationPlan :one
+SELECT generation, applied_at FROM generation_plan;
+
+-- name: SetGenerationPlan :exec
+INSERT INTO generation_plan (id, generation, applied_at) VALUES (1, ?, ?)
+ON CONFLICT (id) DO UPDATE SET generation = excluded.generation, applied_at = excluded.applied_at;

@@ -898,13 +898,17 @@ How the queue works:
 | POST `/drives/{id}/adopt` | give jobs to this drive, in place of the others or next to them | `{mode: "replace"\|"add"}` → `Drive`, with `dry_run` → `DriveChange` | A | Drives, SetupDrive · Use this drive instead; HomeDrive · It replaces the old drive |
 | POST `/drives/{id}/dismiss` | hide the banner | → `Drive` | A | HomeDrive · Later |
 | POST `/migration/plan` | what-if; needs no drive | `{generation, keep_both, choices}` → `MigrationPlan` | R | DriveChange, HomeDrive · See what changes |
-| POST `/migration/apply` | apply per-collection choices | same body | A | DriveChange · Apply plan |
+| POST `/migration/apply` | apply per-collection choices | `{version, generation, keep_both, choices}` → `MigrationPlan` | A | DriveChange · Apply plan |
 | POST `/migration/collections/{id}/start` | copy a collection to new tapes | → Job (`migrate`) | Q | MigratePlan · Start with PS5 |
 | POST `/jobs/{id}/replace` | swap verified new tapes into the library | → `[]Tape` | A | MigrateVerify · Replace in library |
 
 How a migration works:
 
 - A plan is a function of what the library has and what somebody has chosen. `generation`, `keep_both` and `choices` may be missing; the answer has the suggestion for each, also for a choice that is not possible. `POST /migration/plan` changes nothing. The pages in the browser have the choices in their address instead, so they need no such request.
+- `choices` is by collection: `finish_open` or `close_open` for an open volume, `start_at_amount` or `start_now` for the next one, and `new_chain` or `keep_chain` for snapshots. `options` of a collection has those that are possible. If it is empty, `choice` says what happens anyway.
+- `apply` needs the `version` of the plan that you have read. If the drives, the tapes, the collections or the choices have changed since then, the answer is `conflict` with the new one in `details.version`. It is also `conflict` without a connected drive of the generation, and if the role of that drive does not let it begin volumes. With `keep_both: false`, it is `drive_busy` while a job works on the old drive. A choice that is not possible is `bad_request`.
+- `apply` gives the new drive its jobs if it has none, in the same transaction, as `POST /drives/{id}/adopt` does. `docs/product.md`, "The plan and its choices", says how choices and roles work together and what happens to the jobs. Merging old tapes is not a part of `apply`; the plan only says with `can_merge` and `tapes_to_buy_if_merged` what it would need.
+- Look at `only_old_drive_reads` before you give the old drive away: nobody can restore from these tapes without it.
 - `start` is for a collection whose old tapes are copied. It is `conflict` without a connected drive of the new generation, and while another collection is copied or checked. The old tapes are only read.
 - `replace` is `conflict` until the job is `done`, which means that every file on the new tapes was read back and has the `sha256` of the catalog. Until then, the old tapes are the ones that count.
 

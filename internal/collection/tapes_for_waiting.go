@@ -47,7 +47,8 @@ func (c *Collections) TapesForWaiting(ctx context.Context, tapes Tapes) (needed 
 			return err
 		}
 		for _, row := range s.rows {
-			if State(row.State) != Active || row.Statistics.WaitingBytes == 0 {
+			// A chain that leaves its tape begins another one also if nothing has changed.
+			if State(row.State) != Active || row.Statistics.WaitingBytes == 0 && !(Kind(row.Kind) == Snapshot && s.leaves(row)) {
 				continue
 			}
 			w := waiting{row: row}
@@ -71,7 +72,7 @@ func (c *Collections) TapesForWaiting(ctx context.Context, tapes Tapes) (needed 
 			if w.in, w.open, err = s.planInput(row, tapes); err != nil {
 				return err
 			}
-			if row.Statistics.WaitingBytes < cmp.Or(settings.Archive, defaults(Archive).Archive).StartVolumeAt {
+			if !startsNow(row, tapes) && row.Statistics.WaitingBytes < cmp.Or(settings.Archive, defaults(Archive).Archive).StartVolumeAt {
 				continue
 			}
 			w.rules = settings.Items()
@@ -103,6 +104,11 @@ func (c *Collections) TapesForWaiting(ctx context.Context, tapes Tapes) (needed 
 	return needed, blank, nil
 }
 
+// leaves says whether nothing new goes on an open volume of a collection any more.
+func (s *state) leaves(row catalog.Collection) bool {
+	return slices.ContainsFunc(s.volumes, func(v library.Volume) bool { return v.Collection == row.Slug && v.CanGetMore() && v.Leaving })
+}
+
 // waitingKey is dueKey, except while a job writes. Then the space on the tape and the numbers
 // of the collection change all the time, and the plan for the tapes after this one does not:
 // what the job writes was in it before. So the key has only what somebody or a scan changes,
@@ -126,7 +132,7 @@ func (l *looking) waitingKey(row catalog.Collection, in plan.Input) (string, err
 // see ChainsDue.
 func (l *looking) tapesForSnapshot(row catalog.Collection, tapes Tapes) (needed int, err error) {
 	in, _, err := l.planInput(row, tapes)
-	if err != nil || in.Capacity == 0 || in.TapesFor(row.Statistics.WaitingBytes) == 0 {
+	if err != nil || in.Capacity == 0 || in.TapesFor(row.Statistics.WaitingBytes) == 0 && !l.leaves(row) {
 		return 0, err
 	}
 	jobs, err := job.OfCollection(l.ctx, l.q, row.Slug)

@@ -152,6 +152,9 @@ func (w *work) formatted(ctx context.Context) (out job.Outcome, err error) {
 				return err
 			}
 			w.c.UUID, w.c.Row = made.UUID, made.Row
+			if err := w.Collections.VolumeBegan(ctx, q, w.p.Collection); err != nil {
+				return err
+			}
 			for _, older := range w.c.Closing {
 				known, err := tx.Tape(older)
 				if err != nil || known.Condition != library.OK {

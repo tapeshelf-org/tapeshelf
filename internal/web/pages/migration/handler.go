@@ -33,6 +33,7 @@ import (
 type App interface {
 	Collections(ctx context.Context) ([]collection.Collection, error)
 	MigrationPlan(ctx context.Context, r app.MigrationRequest) (app.MigrationPlan, error)
+	ApplyMigration(ctx context.Context, r app.MigrationRequest, version string) (app.MigrationPlan, error)
 	MigrationMove(ctx context.Context, collection string) (app.MoveProgress, error)
 }
 
@@ -73,6 +74,14 @@ func (h *Handler) Drive(w http.ResponseWriter, r *http.Request) {
 	vm.Changed = live.Fragment(changedID)
 	vm.Shell = live.Shell(copy.Migration, layout.Settings)
 	h.render.OK(w, r, DrivePage(vm))
+}
+
+// Apply stores the choices of the form. The page loads itself again when they have changed
+// something; see Changed.
+func (h *Handler) Apply(w http.ResponseWriter, r *http.Request) {
+	version := r.FormValue("version") // which also reads the form
+	_, err := h.app.ApplyMigration(r.Context(), readRequest(r.PostForm), version)
+	h.live.Answer(w, r, changedID, err)
 }
 
 // Tapes is the page with the new tapes as they are designed.
