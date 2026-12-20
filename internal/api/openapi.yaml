@@ -965,6 +965,74 @@ paths:
               schema: { $ref: "#/components/schemas/Job" }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/collections/{id}/summary:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string }, example: retro-games }
+    get:
+      operationId: getSummary
+      security: [{ token: [read] }]
+      summary: What the exporter of a collection has said, and whether it is being asked.
+      description: |
+        Every collection has a summary. Without an exporter, and before the first answer, most
+        of it is null.
+      responses:
+        "200":
+          description: The state.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Summary" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/collections/{id}/summary/update:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string }, example: retro-games }
+    post:
+      operationId: updateSummary
+      security: [{ token: [queue] }]
+      summary: Asks the exporter of a collection now.
+      description: |
+        The answer comes at once. Follow `summary.updated`, or ask for the summary, until
+        `running` is null. It is `conflict` if the collection has no exporter, and if the
+        exporter is being asked already, also by a write job.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "202":
+          description: The exporter is being asked.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Summary" }
+        default: { $ref: "#/components/responses/Error" }
+
+  /api/v1/collections/{id}/summary/test:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string }, example: retro-games }
+    post:
+      operationId: testExporter
+      security: [{ token: [manage] }]
+      summary: Asks an exporter who it is.
+      description: |
+        It changes nothing, and takes at most 10 seconds. An exporter that does not answer is no
+        error of the request: `ok` is `false`, and `detail` says why.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                address: { type: string, description: "One that is not stored yet. Without it, that of the collection." }
+            example: { address: "http://romm-exporter:8080" }
+      responses:
+        "200":
+          description: Who has answered, or why nobody has.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ExporterTest" }
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/tapes:
     get:
       operationId: listTapes
@@ -1899,7 +1967,7 @@ paths:
       summary: What changes, as a stream of server-sent events.
       description: |
         The data of `job.updated` and `job.progress` is a Job, that of
-        `collection.updated` a Collection, that of `tape.updated` a Tape, that of
+        `collection.updated` a Collection, that of `summary.updated` a Summary, that of `tape.updated` a Tape, that of
         `trip.updated` a Trip, that of `problem.opened` and `problem.resolved` a Problem, that of `label_layout.updated` a LabelLayout and that of
         `drive.updated` a Drive, each as it is when the event is sent. That
         of `places.changed` is the list of `GET /places`, and that of
@@ -2524,7 +2592,7 @@ components:
       enum: [magenta, blue, orange, violet, green, teal, red, gray]
     Collection:
       type: object
-      required: [id, name, kind, state, version, folders, copies, copy_places, label_name, color, archive, snapshot, photos, stats, volumes, too_large]
+      required: [id, name, kind, state, version, folders, copies, copy_places, label_name, color, archive, snapshot, photos, exporter, stats, volumes, too_large]
       properties:
         id: { type: string, description: Made from the first name. It never changes. }
         name: { type: string }
@@ -2545,6 +2613,9 @@ components:
         photos:
           description: Null for the other kinds.
           anyOf: [{ $ref: "#/components/schemas/PhotoSettings" }, { type: "null" }]
+        exporter:
+          description: The program that says what the files are. Null for a collection without one.
+          anyOf: [{ $ref: "#/components/schemas/ExporterSettings" }, { type: "null" }]
         stats:
           type: object
           required: [on_tape_bytes, waiting_bytes, later_items, later_bytes, items, files, volumes]
@@ -2723,6 +2794,7 @@ components:
         archive: { $ref: "#/components/schemas/ArchiveChanges" }
         snapshot: { $ref: "#/components/schemas/SnapshotChanges" }
         photos: { $ref: "#/components/schemas/PhotoChanges" }
+        exporter: { $ref: "#/components/schemas/ExporterChanges" }
         folders: { type: array, items: { $ref: "#/components/schemas/NewFolder" } }
     PlanRequest:
       type: object
@@ -2861,6 +2933,104 @@ components:
         write_seconds: { type: integer, format: int64, description: "How long the drive writes at its full speed, without formatting and winding, and without calibrating a new LTO-9 tape. 0 if nobody knows." }
         verify_seconds: { type: integer, format: int64, description: How long it takes to read it back. }
         closes: { type: boolean, description: Nothing more is added to the volume afterwards. }
+    ExporterSettings:
+      type: object
+      required: [address, time_limit_minutes, max_bundle_bytes]
+      properties:
+        address: { type: string, examples: ["http://films:8080"] }
+        time_limit_minutes: { type: integer, minimum: 1, maximum: 60, description: How long the whole answer may take. A write job never waits longer for it. }
+        max_bundle_bytes: { type: integer, format: int64, description: How large the whole answer may be. }
+    ExporterChanges:
+      type: [object, "null"]
+      description: |
+        Only for the kinds `archive` and `photos`. Null removes the exporter: what is known
+        about files that a tape has stays, and the rest is deleted. What another exporter has
+        said stays until the new one has answered.
+      properties:
+        address:
+          type: string
+          maxLength: 500
+          description: |
+            Begins with `http://` or `https://`, and has no password. Required for a collection
+            without an exporter. Every tape has a copy of the catalog with it.
+          examples: ["http://films:8080"]
+        time_limit_minutes: { type: integer, minimum: 1, maximum: 60, default: 10 }
+        max_bundle_bytes: { type: integer, format: int64, minimum: 1048576, maximum: 100000000000, default: 2147483648 }
+    Summary:
+      type: object
+      required: [collection, exporter, running, last, failure]
+      properties:
+        collection: { type: string, examples: [retro-games] }
+        exporter:
+          description: Null for a collection without one.
+          anyOf: [{ $ref: "#/components/schemas/ExporterSettings" }, { type: "null" }]
+        running:
+          description: Null while nobody asks the exporter.
+          anyOf:
+            - type: "null"
+            - type: object
+              required: [since, reason, job, time_limit_seconds]
+              properties:
+                since: { type: string, format: date-time }
+                reason: { $ref: "#/components/schemas/SummaryReason" }
+                job: { type: [integer, "null"], format: int64, description: The write job that asks. }
+                time_limit_seconds: { type: integer, format: int64 }
+        last:
+          description: The last good answer, also that of another exporter. Null if there was none.
+          anyOf: [{ $ref: "#/components/schemas/SummaryResult" }, { type: "null" }]
+        failure:
+          description: The last run, if it has failed. Nothing has changed then. Null if it was good.
+          anyOf:
+            - type: "null"
+            - type: object
+              required: [at, reason, took_seconds, message]
+              properties:
+                at: { type: string, format: date-time }
+                reason: { $ref: "#/components/schemas/SummaryReason" }
+                took_seconds: { type: number }
+                message: { type: string, examples: [No answer from the exporter romm after 10 minutes.] }
+    SummaryReason:
+      type: string
+      enum: [write, update]
+      description: A write job has asked, or somebody with `POST /collections/{id}/summary/update`.
+    SummaryResult:
+      type: object
+      required: [at, reason, took_seconds, exporter, exporter_version, generated_at, entry_one, entry_many, entries, kept_entries, pictures, entries_without_path, left_out_entries, items_without_entry, problems, more_problems]
+      properties:
+        at: { type: string, format: date-time, description: When the answer was complete. }
+        reason: { $ref: "#/components/schemas/SummaryReason" }
+        took_seconds: { type: number }
+        exporter: { type: string, examples: [romm], description: As it calls itself. }
+        exporter_version: { type: string, examples: ["0.1"] }
+        generated_at: { type: string, format: date-time, description: When the exporter has looked. The same as `at` if it does not say. }
+        entry_one: { type: string, examples: [game] }
+        entry_many: { type: string, examples: [games] }
+        entries: { type: integer, format: int64, description: The files and folders that the answer describes. }
+        kept_entries: { type: integer, format: int64, description: "Entries of earlier answers for what only tapes have. They are not among `entries`." }
+        pictures: { type: integer, format: int64, description: How many entries have a picture. }
+        entries_without_path: { type: integer, format: int64, description: Entries for a path that the collection does not have. They are not stored. }
+        left_out_entries: { type: integer, format: int64, description: Entries that break a rule of the contract. }
+        items_without_entry: { type: integer, format: int64, description: Items on the NAS about which the answer says nothing. }
+        problems:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [line, file, reason]
+            properties:
+              line: { type: [integer, "null"], description: "Of `summary.jsonl`. Null if the problem is a file." }
+              file: { type: string, description: "In the bundle, or empty." }
+              reason: { type: string }
+        more_problems: { type: integer, format: int64, description: How many there were besides. }
+    ExporterTest:
+      type: object
+      required: [ok, detail, exporter, exporter_version, contracts]
+      properties:
+        ok: { type: boolean, description: It is an exporter that this tapeshelf understands. }
+        detail: { type: string, examples: ["romm, version 0.1, has answered."], description: A sentence for the user. It says what is wrong. }
+        exporter: { type: string, examples: [romm] }
+        exporter_version: { type: string, examples: ["0.1"] }
+        contracts: { type: array, items: { type: integer }, description: The versions of the contract that it knows. }
     NotQueued:
       type: object
       required: [kind, collection, reason, waiting_bytes, missing_bytes, later, job, can_force]
@@ -2899,6 +3069,7 @@ components:
         archive: { $ref: "#/components/schemas/ArchiveChanges" }
         snapshot: { $ref: "#/components/schemas/SnapshotChanges" }
         photos: { $ref: "#/components/schemas/PhotoChanges" }
+        exporter: { $ref: "#/components/schemas/ExporterChanges" }
     SetupState:
       type: object
       required: [step, done, checklist]
@@ -4012,15 +4183,18 @@ components:
         only_bytes: { type: integer }
     JobStep:
       type: object
-      required: [name, state, started_at, finished_at, detail, rate_bytes_per_second]
+      required: [name, state, started_at, finished_at, detail, warning, rate_bytes_per_second]
       properties:
-        name: { type: string, enum: [plan, format, read, write, verify, finalize, clean] }
+        name: { type: string, enum: [summary, plan, format, read, write, verify, finalize, clean] }
         state: { type: string, enum: [pending, running, done, cancelled, failed] }
         started_at: { type: [string, "null"], format: date-time }
         finished_at: { type: [string, "null"], format: date-time }
         detail:
           type: string
           description: What the step does now. For a step that has failed, the reason. For one that waits, what to do.
+        warning:
+          type: boolean
+          description: The step is done, but not as it should be, and the job went on. `detail` says what was wrong.
         rate_bytes_per_second:
           type: integer
           description: How fast the step has moved its data. 0 if it has not measured that.

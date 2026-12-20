@@ -12,6 +12,7 @@ import (
 	"log/slog"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/idempotency"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label/printing"
@@ -44,7 +45,8 @@ type App struct {
 	library     *library.Library
 	labels      *printing.Printing
 	scanner     *scan.Scanner
-	previews    *preview.Service // nil without UsePreviews
+	previews    *preview.Service    // nil without UsePreviews
+	summaries   *describing.Service // nil without UseSummaries
 	setup       *setup.Setup
 	store       *store.Store
 	blank       *blanktape.Finder // nil without UseBlankTapes

@@ -74,6 +74,9 @@ type Step struct {
 	// Detail is a short text about the progress, such as "item 2 of 5". For a step
 	// that has failed or met a problem, it is the message for the user.
 	Detail string
+	// Warning means that the step is done, but not as it should be, and the job went on.
+	// Detail says what was wrong.
+	Warning bool
 	// Rate is how fast the step has moved its data, in bytes per second, and 0 if
 	// it has not measured that. It is an average over the transfer of the data
 	// alone: without formatting, mounting, positioning and Volume.Sync. Unlike
@@ -332,7 +335,7 @@ func (e *Engine) toJobs(ctx context.Context, q *gen.Queries, rows []*gen.Job, po
 	steps := map[int64][]Step{}
 	for _, s := range stepRows {
 		steps[s.Job] = append(steps[s.Job], Step{
-			Name: s.Name, State: StepState(s.State), Detail: s.Detail, Rate: s.Rate,
+			Name: s.Name, State: StepState(s.State), Detail: s.Detail, Warning: s.Warning != 0, Rate: s.Rate,
 			StartedAt: timeOf(s.StartedAt), FinishedAt: timeOf(s.FinishedAt),
 		})
 	}

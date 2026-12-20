@@ -21,6 +21,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/archiving"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/restoring"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
@@ -91,6 +92,10 @@ func newNASWith(t *testing.T, find drives.Source) *nas {
 	a.UseStorage(files, current.Get)
 	collections := collection.New(st, bus, files)
 	a.UseCollections(collections)
+	summaries := describing.New(describing.Config{
+		Log: log, Collections: collections, Catalog: catalog.New(st), Bus: bus, Folder: filepath.Join(cfg.DataDir.Value, "summaries"), Free: storage.FreeSpace, Size: st.Size,
+	})
+	a.UseSummaries(summaries)
 	data := cfg.DataDir.Value
 	backups, err := backup.Open(t.Context(), backup.Config{Log: log, Store: st, Bus: bus, DataDir: data, Settings: current.Get})
 	if err != nil {
@@ -113,7 +118,9 @@ func newNASWith(t *testing.T, find drives.Source) *nas {
 	ctx, stop := context.WithCancel(t.Context())
 	ended := make(chan struct{})
 	go func() { defer close(ended); scanner.Run(ctx) }()
-	t.Cleanup(func() { stop(); <-ended })
+	described := make(chan struct{})
+	go func() { defer close(described); summaries.Run(ctx) }()
+	t.Cleanup(func() { stop(); <-ended; <-described })
 	if find != nil {
 		gone := make(chan struct{})
 		go func() { defer close(gone); registry.Run(ctx) }()

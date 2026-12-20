@@ -323,7 +323,7 @@ job no_drive`},
 // What fits exactly, fits, and one byte more does not.
 func TestExactFit(t *testing.T) {
 	t.Parallel()
-	in := Input{Capacity: Capacity(5), Rules: Rules{KeepOpenAbove: 50 * gb}, CatalogFiles: 500_000}
+	in := Input{Capacity: Capacity(5), Rules: Rules{KeepOpenAbove: 50 * gb}, CatalogFiles: 500_000, SummaryBytes: 30e6}
 	s := (&planner{Input: in}).newSpace(1)
 	in.Items = []Item{{ID: 1, Bytes: s.room - 3*s.perFile - 2*s.perEntry - 7, Extra: 7, Files: 3, Entries: 2}}
 	p := Make(in)
@@ -413,7 +413,7 @@ func check(t *testing.T, in Input, p Plan) {
 		if !v.New {
 			capacity, free = o.Capacity, o.Free
 		}
-		overhead := newOverhead(capacity, o.Files, in.CatalogFiles, in.PreviewBytes)
+		overhead := newOverhead(capacity, o.Files, in.CatalogFiles, in.SummaryBytes, in.PreviewBytes)
 		size, bytes, more := int64(0), int64(0), v.Part != nil
 		if v.Used() {
 			size = overhead.fixed
@@ -520,7 +520,7 @@ func TestProperties(t *testing.T) {
 		capacity := []int64{0, 10_000_000, 1000 * gb, Capacity(5), Capacity(9)}[r.IntN(5)]
 		base := max(capacity, 1_000_000)
 		in := Input{
-			Capacity: capacity, CatalogFiles: r.Int64N(5_000_000) * base / (1000 * gb), PreviewBytes: r.Int64N(2) * 12_000, Force: r.IntN(4) == 0, Begun: map[int64]Begun{},
+			Capacity: capacity, CatalogFiles: r.Int64N(5_000_000) * base / (1000 * gb), SummaryBytes: r.Int64N(2) * r.Int64N(capacity/100+1), PreviewBytes: r.Int64N(2) * 12_000, Force: r.IntN(4) == 0, Begun: map[int64]Begun{},
 			Rules: Rules{StartAt: r.Int64N(base * 3 / 2), KeepOpenAbove: r.Int64N(base / 5), FillGaps: r.IntN(3) > 0},
 		}
 		for number := range r.IntN(6) {
@@ -675,7 +675,7 @@ func TestCapacity(t *testing.T) {
 	}
 	// Small files under their own names cost much more than in packs.
 	in := Input{Capacity: Capacity(5)}
-	loose := newOverhead(in.Capacity, 0, 0, 0)
+	loose := newOverhead(in.Capacity, 0, 0, 0, 0)
 	if files := int64(1_000_000); files*loose.perEntry < 40*gb || files*loose.perEntry > 60*gb {
 		t.Errorf("a million files take %d bytes in the indexes", files*loose.perEntry)
 	}

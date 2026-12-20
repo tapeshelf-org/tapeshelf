@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"io"
@@ -13,101 +12,13 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
-	"syscall"
 	"testing"
-	"time"
 
 	"go.yaml.in/yaml/v4"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary/summarytest"
 )
-
-// python is a running exporter.
-type python struct {
-	t       *testing.T
-	address string
-	cmd     *exec.Cmd
-	mu      sync.Mutex
-	log     strings.Builder
-	written chan struct{} // something was added to log
-}
-
-// startExporter runs a Python program that says on which port it listens.
-func startExporter(t *testing.T, program string, environ ...string) *python {
-	t.Helper()
-	program, err := filepath.Abs(program)
-	if err != nil {
-		t.Fatal(err)
-	}
-	kit, err := filepath.Abs("../../exporters/kit")
-	if err != nil {
-		t.Fatal(err)
-	}
-	p := &python{t: t, cmd: exec.Command("python3", "-u", program), written: make(chan struct{}, 1)}
-	// Only these variables, so that nothing of this computer matters.
-	p.cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "PYTHONPATH=" + kit, "PYTHONDONTWRITEBYTECODE=1", "TMPDIR=" + t.TempDir(),
-		"HOST=127.0.0.1", "PORT=0"}, environ...)
-	out, in, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	p.cmd.Stdout, p.cmd.Stderr = in, in
-	if err := p.cmd.Start(); err != nil {
-		t.Fatalf("this test runs an exporter, which needs Python 3: %v", err)
-	}
-	in.Close()
-	ended := make(chan struct{})
-	go func() {
-		defer close(ended)
-		lines := bufio.NewScanner(out)
-		for lines.Scan() {
-			p.mu.Lock()
-			p.log.WriteString(lines.Text() + "\n")
-			p.mu.Unlock()
-			select {
-			case p.written <- struct{}{}:
-			default:
-			}
-		}
-	}()
-	t.Cleanup(func() {
-		p.cmd.Process.Signal(syscall.SIGTERM)
-		kill := time.AfterFunc(10*time.Second, func() { p.cmd.Process.Kill() })
-		defer kill.Stop()
-		p.cmd.Wait()
-		<-ended
-		out.Close()
-		if t.Failed() {
-			t.Logf("the log of the exporter:\n%s", p.text())
-		}
-	})
-	port := p.waitFor(`on port ([0-9]+)\n`)
-	p.address = "http://127.0.0.1:" + port[1]
-	return p
-}
-
-func (p *python) text() string {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.log.String()
-}
-
-// waitFor waits until the log has something.
-func (p *python) waitFor(pattern string) []string {
-	p.t.Helper()
-	limit := time.After(30 * time.Second)
-	for {
-		if found := regexp.MustCompile(pattern).FindStringSubmatch(p.text()); found != nil {
-			return found
-		}
-		select {
-		case <-p.written:
-		case <-limit:
-			p.t.Fatalf("the log of the exporter never had %s", pattern)
-		}
-	}
-}
 
 func check(args ...string) (string, error) {
 	var out strings.Builder
@@ -147,8 +58,8 @@ func export(t *testing.T, address, id string) ([]summary.Entry, map[string]strin
 
 func TestTheSampleExporter(t *testing.T) {
 	t.Parallel()
-	sample := startExporter(t, "../../exporters/sample/exporter.py")
-	out, err := check("--folder", "films", sample.address)
+	sample := summarytest.Python(t, "../../exporters/sample/exporter.py")
+	out, err := check("--folder", "films", sample.Address)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +67,7 @@ func TestTheSampleExporter(t *testing.T) {
 		"fields     director, genre (filter), minutes\n", "entries    5, and 0 left out; 0 are not in the folder films\n",
 		"pictures   3 with ", "view       none", "No problems.\n")
 
-	entries, files, err := export(t, sample.address, "films")
+	entries, files, err := export(t, sample.Address, "films")
 	if err != nil || len(entries) != 5 || len(files) != 3 {
 		t.Fatalf("%d entries, %d files, %v", len(entries), len(files), err)
 	}
@@ -179,7 +90,7 @@ func TestTheTablesOfTheSampleExporter(t *testing.T) {
 	}
 	tables := regexp.MustCompile("(?s)\n```csv\n(.*?)```").FindAllSubmatch(readme, -1)
 	folder := t.TempDir()
-	sample := startExporter(t, "../../exporters/sample/exporter.py", "FOLDER="+folder, "CALLED=document documents")
+	sample := summarytest.Python(t, "../../exporters/sample/exporter.py", "FOLDER="+folder, "CALLED=document documents")
 	table := func(text string) {
 		t.Helper()
 		if err := os.WriteFile(filepath.Join(folder, "entries.csv"), []byte(text), 0o600); err != nil {
@@ -188,7 +99,7 @@ func TestTheTablesOfTheSampleExporter(t *testing.T) {
 	}
 	for i, want := range []string{"fields     director, genre, minutes\n", "fields     kind, person (filter), place, pages\n"} {
 		table("\ufeff" + string(tables[i][1])) // as Excel writes it
-		out, err := check(sample.address)
+		out, err := check(sample.Address)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -206,12 +117,12 @@ func TestTheTablesOfTheSampleExporter(t *testing.T) {
 		"path\nb,c,d": "",
 	} {
 		table(text)
-		if _, err := check(sample.address); (err == nil) != (want == "") || err != nil && !strings.Contains(err.Error(), want) {
+		if _, err := check(sample.Address); (err == nil) != (want == "") || err != nil && !strings.Contains(err.Error(), want) {
 			t.Errorf("the table %q: %v, want %q", text, err, want)
 		}
 	}
 	os.Remove(filepath.Join(folder, "entries.csv"))
-	if _, err := check(sample.address); err == nil || !strings.Contains(err.Error(), "entries.csv cannot be read") {
+	if _, err := check(sample.Address); err == nil || !strings.Contains(err.Error(), "entries.csv cannot be read") {
 		t.Errorf("without a table: %v", err)
 	}
 }
@@ -274,9 +185,9 @@ func TestTheKit(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	kit := startExporter(t, program, "VIEW="+view, "GATE="+gate)
+	kit := summarytest.Python(t, program, "VIEW="+view, "GATE="+gate)
 
-	entries, files, err := export(t, kit.address, "good")
+	entries, files, err := export(t, kit.Address, "good")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -297,12 +208,12 @@ func TestTheKit(t *testing.T) {
 		t.Errorf("the files are %q, want %q", slices.Sorted(maps.Keys(files)), want)
 	}
 	for _, text := range []string{`left out the picture 'svg': it is not`, `left out the picture 'large': it has more`, `left out the picture 'gone': `, `left out 'left out': `, `left out 'left \udcff out': `, `left out b'left out': `} {
-		if !strings.Contains(kit.text(), text) {
+		if !strings.Contains(kit.Text(), text) {
 			t.Errorf("the log has no %q", text)
 		}
 	}
 
-	if entries, _, err := export(t, kit.address, "empty"); err != nil || len(entries) != 0 {
+	if entries, _, err := export(t, kit.Address, "empty"); err != nil || len(entries) != 0 {
 		t.Errorf("a bundle without entries: %v", err)
 	}
 	for id, want := range map[string]string{
@@ -310,16 +221,16 @@ func TestTheKit(t *testing.T) {
 		"secret": "500 Internal Server Error: ValueError; the log of the exporter says more",
 		"leaves": "500 Internal Server Error: SystemExit; the log of the exporter says more",
 	} {
-		if entries, _, err := export(t, kit.address, id); err == nil || err.Error() != "the exporter answered "+want || len(entries) > 0 {
+		if entries, _, err := export(t, kit.Address, id); err == nil || err.Error() != "the exporter answered "+want || len(entries) > 0 {
 			t.Errorf("%s: %d entries, %v, want %q", id, len(entries), err, want)
 		}
 	}
-	if !strings.Contains(kit.text(), "secret-token") {
+	if !strings.Contains(kit.Text(), "secret-token") {
 		t.Error("the log does not say more")
 	}
 
 	// One bundle at a time, and GET is answered all the same.
-	e, err := summary.At(kit.address)
+	e, err := summary.At(kit.Address)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -329,9 +240,9 @@ func TestTheKit(t *testing.T) {
 	}
 	results := make(chan error, 2)
 	go func() { results <- waits(t.Context()) }()
-	kit.waitFor("it waits")
+	kit.WaitFor("it waits")
 	go func() {
-		entries, _, err := export(t, kit.address, "count")
+		entries, _, err := export(t, kit.Address, "count")
 		if err == nil && entries[0].Fields["running"] != 1.0 {
 			err = errors.New("two bundles were made at the same time")
 		}
@@ -353,19 +264,19 @@ func TestTheKit(t *testing.T) {
 	os.Remove(gate)
 	ctx, cancel := context.WithCancel(t.Context())
 	go func() { results <- waits(ctx) }()
-	kit.waitFor("(?s)it waits.*it waits")
+	kit.WaitFor("(?s)it waits.*it waits")
 	cancel()
 	if err := <-results; !errors.Is(err, context.Canceled) {
 		t.Errorf("after a cancel: %v", err)
 	}
-	kit.waitFor("tapeshelf did not wait for the end")
-	if _, _, err := export(t, kit.address, "count"); err != nil {
+	kit.WaitFor("tapeshelf did not wait for the end")
+	if _, _, err := export(t, kit.Address, "count"); err != nil {
 		t.Error(err)
 	}
 
 	// The process ends while it sends.
 	_, err = e.Export(t.Context(), summary.Request{Collection: summary.Collection{ID: "many"}}, madeUp("films"), summary.DefaultLimits(), summary.Handler{
-		File: func(string, int64, io.Reader) error { return kit.cmd.Process.Kill() },
+		File: func(string, int64, io.Reader) error { return kit.Kill() },
 	})
 	if !errors.Is(err, summary.ErrRefused) && (err == nil || !strings.Contains(err.Error(), "reset")) {
 		t.Errorf("an exporter that was killed: %v, want that the bundle was refused", err)
@@ -374,7 +285,7 @@ func TestTheKit(t *testing.T) {
 
 func TestTheKitRefusesWrongRequests(t *testing.T) {
 	t.Parallel()
-	sample := startExporter(t, "../../exporters/sample/exporter.py")
+	sample := summarytest.Python(t, "../../exporters/sample/exporter.py")
 	for _, c := range []struct{ args, want string }{
 		{"-d {\"contract\":2} URL/export", `{"error": "this exporter knows contract 1, and not 2"}` + "\n400"},
 		{"-d {\"contract\":\"1\"} URL/export", `{"error": "this exporter knows contract 1, and not '1'"}` + "\n400"},
@@ -386,13 +297,13 @@ func TestTheKitRefusesWrongRequests(t *testing.T) {
 		{"-d x URL/", `{"error": "there is only GET / and POST /export"}` + "\n404"},
 		{"URL/export", `{"error": "there is only GET / and POST /export"}` + "\n404"},
 	} {
-		args := strings.Fields(strings.ReplaceAll(c.args, "URL", sample.address))
+		args := strings.Fields(strings.ReplaceAll(c.args, "URL", sample.Address))
 		out, err := exec.CommandContext(t.Context(), "curl", append([]string{"-sS", "-m", "20", "-w", "%{http_code}"}, args...)...).Output()
 		if err != nil || !strings.HasSuffix(string(out), c.want) {
 			t.Errorf("curl %s = %q, %v, want %q", c.args, out, err, c.want)
 		}
 	}
-	if _, _, err := export(t, sample.address, "films"); err != nil {
+	if _, _, err := export(t, sample.Address, "films"); err != nil {
 		t.Errorf("after that: %v", err)
 	}
 }
@@ -424,20 +335,20 @@ func TestTheExamplesOfExporters(t *testing.T) {
 	if len(blocks["python"]) != 2 || len(blocks["sh"]) != 2 {
 		t.Fatalf("docs/exporters.md has %d programs and %d lists of commands", len(blocks["python"]), len(blocks["sh"]))
 	}
-	start := func(text string) *python {
+	start := func(text string) *summarytest.Program {
 		program := filepath.Join(t.TempDir(), "exporter.py")
 		if err := os.WriteFile(program, []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		return startExporter(t, program)
+		return summarytest.Python(t, program)
 	}
 
 	smallest := start(strings.Replace(blocks["python"][0], `("", 8080)`, `("127.0.0.1", 0)`, 1))
-	out, err := exec.CommandContext(t.Context(), "sh", "-ec", strings.ReplaceAll(blocks["sh"][0], "http://localhost:8080", smallest.address)).Output()
+	out, err := exec.CommandContext(t.Context(), "sh", "-ec", strings.ReplaceAll(blocks["sh"][0], "http://localhost:8080", smallest.Address)).Output()
 	if err != nil || !strings.Contains(string(out), `"contracts": [1]}`) || !strings.Contains(string(out), `"title": "Metropolis"`) {
 		t.Errorf("the commands print %s, %v", out, err)
 	}
-	args := strings.Fields(strings.ReplaceAll(blocks["sh"][1], "http://localhost:8080", smallest.address))
+	args := strings.Fields(strings.ReplaceAll(blocks["sh"][1], "http://localhost:8080", smallest.Address))
 	if !slices.Equal(args[:3], []string{"tapeshelf", "exporter", "check"}) {
 		t.Fatalf("the command is %q", args)
 	}
@@ -447,7 +358,7 @@ func TestTheExamplesOfExporters(t *testing.T) {
 	}
 	wantLines(t, answer, "entries    1, and 0 left out; 0 are not in the folder films\n", "No problems.\n")
 
-	sizes := start(blocks["python"][1]).address
+	sizes := start(blocks["python"][1]).Address
 	answer, err = check("--folder", "films", sizes)
 	if err != nil {
 		t.Error(err)
@@ -511,7 +422,7 @@ kit.serve(export, name="wrong")
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := check(startExporter(t, program).address)
+	out, err := check(summarytest.Python(t, program).Address)
 	if err != nil {
 		t.Errorf("the bundle can be used, but the command says %v", err)
 	}
@@ -539,17 +450,17 @@ kit.serve(export, name="wrong")
 `), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	wrong := startExporter(t, program)
+	wrong := summarytest.Python(t, program)
 	for _, c := range []struct {
 		args []string
 		want string
 	}{
-		{[]string{wrong.address}, "the bundle was refused: view/ has no index.html"},
-		{[]string{"--timeout", "100ms", "--folder", "never", wrong.address}, "the exporter was not done after 100ms"},
-		{[]string{wrong.address + "/export"}, "the exporter answered 404 Not Found: there is only GET / and POST /export"},
+		{[]string{wrong.Address}, "the bundle was refused: view/ has no index.html"},
+		{[]string{"--timeout", "100ms", "--folder", "never", wrong.Address}, "the exporter was not done after 100ms"},
+		{[]string{wrong.Address + "/export"}, "the exporter answered 404 Not Found: there is only GET / and POST /export"},
 		{[]string{"films"}, "the address of an exporter looks like http://films:8080"},
 		{nil, "one address is needed"},
-		{[]string{wrong.address, "--timeout", "1s"}, "one address is needed, after the flags"},
+		{[]string{wrong.Address, "--timeout", "1s"}, "one address is needed, after the flags"},
 		{[]string{"--wrong"}, "flag provided but not defined"},
 	} {
 		if out, err := check(c.args...); err == nil || !strings.Contains(err.Error(), c.want) {

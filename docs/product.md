@@ -91,6 +91,7 @@ Two collections never have the same name, because their tapes would look the sam
 | Snapshot | every 1, 3 or 6 months; only changes or everything | every 3 months, only changes |
 | Previews, only of the kind Photos | 96, 160, 256 or 400 px; keep all, 10, 5 or 1 years, or none on the NAS | 256 px, all |
 | GPS position of photos | saved or not | not saved |
+| Exporter, not of the kind Snapshot | none, or an address; how long to wait, 1 to 60 minutes; how large its answer may be, only through the API | none; 10 minutes; 2 GiB |
 
 - Two collections may have the same colour. When all eight are taken, a new collection gets the one that the fewest collections have, and of several the first in the order of the table. A stopped collection counts too, because its tapes stay on the shelf. The colour of a collection changes only when the user changes it; labels that are printed already keep theirs.
 - "Stop archiving" writes nothing new. A job that is writing comes to its end. It can be undone.
@@ -559,6 +560,36 @@ Photos collections also keep the camera and the length of videos. Positions are 
 - Other files, such as the `.xmp` next to a photo, are neither there nor counted. The page Files has them.
 - The numbers above the grid follow by themselves. The grid waits until nobody has scrolled or typed for a second, and what somebody looks at or has selected stays in its place.
 - While previews are missing, the page says how many are made, or what they wait for. These numbers are for all Photos collections together.
+
+## Summaries
+
+tapeshelf knows the names of files, but not what they are. A collection of the kind Archive or Photos can have one **exporter**: a small program of somebody, beside tapeshelf, that says it. `docs/exporters.md` is the contract with such programs. tapeshelf itself knows nothing about films or games.
+
+**When it is asked.** A write job begins with the step "Summary", before it plans what goes on the tape, and only once, however many tapes it writes. It also happens with "Update now" in the settings of the collection. Nothing is asked at night or after a scan.
+
+**A write never depends on an exporter.** If it does not answer in time, sends nonsense or breaks off, the step ends with a warning that says why, and the job goes on with the last good summary.
+
+- The time limit is for everything from the question to the last byte of the answer, so an exporter that sends one byte a minute is stopped too. The drive is kept during this time, because the job has begun.
+- An exporter that was changed in the settings while it was asked counts as no answer.
+- If "Update now" is under way when a job begins, the job waits for that answer and does not ask again. While a job asks, "Update now" is refused.
+- When the job is cancelled or paused, or the server stops, the question ends at once. A job that goes on after a restart asks again if it had no answer yet.
+- The last good summary stays until the next one is complete, whatever happens in between, also a power cut. Nobody ever sees half of a new one.
+
+**What is kept.** The entries go into the catalog, and the pictures and the page of the exporter into the data directory.
+
+- An entry belongs to a file or a folder of the collection, compared byte by byte. Only if there is none, the same name in another Unicode form counts, because a Mac writes "é" in another way; and only if exactly one has it.
+- An entry for a path that the collection does not have is counted and not kept. So is the number of items without any entry, which no exporter has to avoid.
+- **An entry stays when its files are only on a tape.** If a path is gone from the NAS and the exporter does not name it any more, its last entry stays as long as a tape has something of it. If files are still on the NAS, the exporter decides, and an entry that it leaves out is gone.
+- A file that was moved is a new path. The entry of the old one stays with what the tape has.
+- Another exporter takes the place of the first one at its first good answer, by the same rules. "Remove" deletes the entries at once, except those whose files a tape has.
+
+**What the settings show:** when the exporter was asked last and by what, how many entries and pictures there are, what was left out and why, and, if the last question failed, why. "Test" only asks who answers at an address, and stores nothing.
+
+**The address** is `http://` or `https://`. An exporter normally runs beside tapeshelf, so addresses of the own network are allowed on purpose, also that of the NAS itself. tapeshelf therefore tells nobody more than it has to about what answers there: it follows no redirect, and shows of a foreign answer only what `docs/exporters.md`, "Errors", says. Only the scope `manage` can set or test an address. There is no field for a password, because each tape has a copy of the catalog.
+
+**Room on the disk.** On the disk with the catalog, as much as the catalog takes and 2 GB more always stay free. An answer that would need that room is refused. While a new answer arrives, the old one is still there, so an exporter needs twice the room of its pictures.
+
+**On the tapes**, the entries are in the copy of the catalog. The planning leaves room for them. The pictures are not there yet.
 
 ## Labels
 

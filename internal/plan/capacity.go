@@ -79,6 +79,10 @@ const (
 	// catalogRow is what a file takes in the compressed copy of the catalog. Measured:
 	// 43 MB for 300,000 files; see "Backups of the catalog" in docs/product.md.
 	catalogRow = 150
+	// The texts of summaries count in full, although zstd makes less than half of most. They
+	// are so little of a tape that nothing is gained by a guess: 50,000 descriptions of 600
+	// bytes are 30 MB.
+
 	// manifestLine is what a file takes in manifest.csv.zst. Measured: 75 bytes for each of
 	// 100,000 files, of which 32 are the hash, which cannot be compressed. The rest is for
 	// longer names, and for the lines of files that have the same content as another one.
@@ -122,7 +126,7 @@ type overhead struct {
 	perFile, perEntry int64 // see Item
 }
 
-func newOverhead(capacity, files, catalogFiles, previewBytes int64) overhead {
+func newOverhead(capacity, files, catalogFiles, summaryBytes, previewBytes int64) overhead {
 	// What a tape says about a file is written again each time, but a preview is not.
 	base, line := int64(directoryBase), int64(manifestLine)
 	if previewBytes > 0 {
@@ -132,7 +136,7 @@ func newOverhead(capacity, files, catalogFiles, previewBytes int64) overhead {
 	// simulated one of some megabytes, an index does not grow with the files.
 	indexes := min(max(capacity/10e9, 1), maxIndexes)
 	return overhead{
-		fixed:    descriptions * (base + catalogFiles*catalogRow + files*line),
+		fixed:    descriptions * (base + catalogFiles*catalogRow + summaryBytes + files*line),
 		perFile:  line + previewBytes*pictureTimes/10,
 		perEntry: indexEntry * (indexes + 1) / 2,
 	}
@@ -150,5 +154,5 @@ func (in *Input) TapesFor(bytes int64) int64 {
 
 // Room returns how much content a new tape takes, without what depends on the items.
 func (in *Input) Room() int64 {
-	return max(in.Capacity-endReserve(in.Capacity)-newOverhead(in.Capacity, 0, in.CatalogFiles, 0).fixed, 0)
+	return max(in.Capacity-endReserve(in.Capacity)-newOverhead(in.Capacity, 0, in.CatalogFiles, in.SummaryBytes, 0).fixed, 0)
 }

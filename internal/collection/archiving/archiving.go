@@ -138,6 +138,8 @@ type Config struct {
 	// Blank finds the tapes that the jobs format.
 	Blank   *blanktape.Finder
 	Folders Folders
+	// Summaries asks the exporters. nil is for tests without one.
+	Summaries Summaries
 	// Writer describes the tapes. Its backups are also asked for one after each tape.
 	Writer *ontape.Writer
 	// Previews may be nil.
@@ -258,6 +260,9 @@ func (k *Kind) describe(planned *collection.Planned, v *plan.Volume, c checkpoin
 		Total:  job.Amount{Bytes: v.Bytes},
 		Items:  itemsOf(v),
 		Refuse: func(unfinished []job.Job) error { return refuse(&planned.Collection, unfinished) },
+	}
+	if planned.Collection.Settings.Exporter != nil && k.Summaries != nil {
+		d.Steps = append([]string{job.StepSummary}, d.Steps...)
 	}
 	c.Volume = v.Number
 	d.TapeIndex, d.TapeCount = c.tapes(&planned.Plan, force)
@@ -560,7 +565,8 @@ func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 		}
 	}
 	step := map[string]func(context.Context) (job.Outcome, error){
-		job.StepPlan: w.plan, job.StepFormat: w.format, job.StepWrite: w.write, job.StepVerify: w.verify, job.StepFinalize: w.finalize,
+		job.StepSummary: w.ask,
+		job.StepPlan:    w.plan, job.StepFormat: w.format, job.StepWrite: w.write, job.StepVerify: w.verify, job.StepFinalize: w.finalize,
 	}[run.Step()]
 	out, err := step(ctx)
 	if err == nil && run.Step() != job.StepFinalize {

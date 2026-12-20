@@ -161,9 +161,64 @@ func TestAnswersThatAreNoBundle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := export(t.Context(), gone); err == nil || !strings.Contains(err.Error(), "the exporter does not answer: ") {
+	if _, err := export(t.Context(), gone); err == nil || !strings.Contains(err.Error(), "nothing answers at this port") {
 		t.Errorf("without a server: %v", err)
 	}
+}
+
+// The address can belong to something else by mistake, or on purpose. What that sends is
+// nobody's matter.
+func TestNothingOfAnotherServiceIsShown(t *testing.T) {
+	for name, c := range map[string]struct{ sent, want string }{
+		"SSH":               {"SSH-2.0-secret\r\n", "does not speak HTTP"},
+		"a strange status":  {"HTTP/1.1 secret\r\n\r\n", "does not speak HTTP"},
+		"a strange header":  {"HTTP/1.1 200 OK\r\nsecret\r\n\r\n", "does not speak HTTP"},
+		"nothing":           {"", "closed the connection"},
+		"a redirect":        {"HTTP/1.1 302 Found\r\nLocation: https://me:secret@login.example/in?token=secret#secret\r\n\r\n", `"https://login.example/in"`},
+		"a short redirect":  {"HTTP/1.1 302 Found\r\nLocation: /in?token=secret\r\n\r\n", `/in"; use that`},
+		"a broken redirect": {"HTTP/1.1 302 Found\r\nLocation: ://secret\r\n\r\n", "does not speak HTTP"},
+		"strange chunks":    {"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nsecret\r\n", "the connection broke"},
+		"a page":            {"HTTP/1.1 404 Not Found\r\n\r\n<html>secret", "it does not say why"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := exporterAt(t, func(w http.ResponseWriter, _ *http.Request) {
+				conn, out, err := w.(http.Hijacker).Hijack()
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				out.WriteString(c.sent)
+				out.Flush()
+				conn.Close()
+			})
+			_, err := export(t.Context(), e)
+			if err == nil || strings.Contains(err.Error(), "secret") || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("the error is %v, want %q", err, c.want)
+			}
+			if _, err := e.About(t.Context()); err == nil || strings.Contains(err.Error(), "secret") {
+				t.Errorf("the question who it is gives %v", err)
+			}
+		})
+	}
+	for address, want := range map[string]string{
+		"http://films.invalid":                                    "no server with this name",
+		"http://127.0.0.1:99999":                                  "cannot be reached",
+		strings.Replace(plainServer(t), "http://", "https://", 1): "begin with http://",
+	} {
+		e, err := At(address)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := export(t.Context(), e); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %q", address, err, want)
+		}
+	}
+}
+
+func plainServer(t *testing.T) string {
+	server := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(server.Close)
+	return server.URL
 }
 
 // Wherever an exporter stops, everything ends with the context, and the connection is

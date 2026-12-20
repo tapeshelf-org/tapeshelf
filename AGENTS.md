@@ -194,7 +194,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/filemeta` | owner, mode, type and extended attributes of a file: which are kept, how they are stored and written, and `Apply`, which gives them to a restored file. Its package comment has the limits; `filemetatest/` sets attributes in tests. See "Owner, type and extended attributes" |
 | `internal/pipeline` | moves files from the NAS to a volume through a buffer in memory, with SHA-256 and the detour through staging, and reads them back to compare them. See "Write files to a tape" |
 | `internal/problem` | what waits for an answer of the user, in the table `problems`. Its package comment says who opens and closes one, and `kinds.go` has the only list of the kinds, with what each does to its job and which answers it takes |
-| `internal/summary` | the contract with exporters: asks an exporter, reads its bundle as foreign input with limits, writes `summary.jsonl` for a tape. `docs/exporters.md` is the specification, also for views; a test compares its tables with the code. It is a promise, so only add to it |
+| `internal/summary` | the contract with exporters: asks an exporter, reads its bundle as foreign input with limits, writes `summary.jsonl` for a tape. `docs/exporters.md` is the specification, also for views; a test compares its tables with the code. It is a promise, so only add to it. `summarytest/` has an exporter for tests, in memory or on a port, and starts those in Python |
 | `internal/tape` | the interfaces `Drive` and `Volume` with their contract, errors, LTO generations |
 | `internal/tape/blanktape` | finds the blank tape for every job that formats one, and is the only place that erases the tape of somebody else, after the word ERASE. Its package comment has the rules |
 | `internal/tape/cleaning` | the job kind `clean`, and the watcher that stores as a problem that a drive asks for cleaning |
@@ -208,6 +208,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/schedule` | runs something every day at the same time, also after a night when the server was off |
 | `internal/collection` | the rules for collections: settings of each kind, ids, which folder belongs to whom, what is not possible any more when there is a tape; which files are an item, and what goes into a pack; what to suggest for folders without a collection. It has no tables. See "Who a folder belongs to" and "Items and packs" |
 | `internal/collection/restoring` | the job kind `restore`, which brings files back from the tapes. Its package comment has from which tape a file is read, and what an interruption leaves. See "Restore files" |
+| `internal/collection/describing` | asks the exporters of collections, for a write job or on request, and has the answers stored. Whatever an exporter does, the last good answer stays. See "Summaries" |
 | `internal/collection/archiving` | the job kind `write`, which puts what waits on one tape after the other, and `Automatic`, which adds such jobs. Its package comment has what is true on the tape and in the catalog at every moment |
 | `internal/plan` | which items go on which volume, when a volume starts and when it is closed, and how much fits on a tape; pure functions. Its package comment has the rules. See "Planning volumes" |
 | `internal/library` | the tapes: numbers and barcodes, states, the volumes of a collection and their copies; places, trips, and what has every copy in one place. See "Tape registry" and "Places and trips" |
@@ -433,6 +434,7 @@ A kind is a type with the five methods of `job.Kind`, in the package of its doma
 
 | `Step` returns | Meaning |
 | --- | --- |
+| `job.EndWithWarning(…)` | the step is over and could not do what it should, but the job goes on. The text becomes the detail of the step |
 | `job.End()` | the step is over. `job.End("format", "write")` also replaces the steps that are still pending, for example with those for the next tape |
 | `job.WaitFor(job.Wait{Reason: …})` | the user or the NAS must do something first. The job keeps the drive until the user skips it |
 | `job.Pause()` | the answer to `run.PauseRequested()`, which a step asks after every file |
@@ -632,7 +634,7 @@ If a merge conflicts in `internal/store/gen`, take either side and run `make gen
 
 ## Catalog
 
-The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_collection_color`, `add_scan_results`, `add_item_rules`, `add_gone_totals`, `add_search`, `add_item_choice`, `add_accepted_suggestions`, `add_file_metadata`, `add_write_holds` and, for `first_order`, `add_first_archive`, which have a comment for each. `internal/catalog` is the only package that uses them. `internal/collection` decides what may be stored in the first two rows of this table; it works in one `store.WriteTx` with `catalog.In(ctx, q)`, and asks `job.OfCollection(ctx, q, slug)` about jobs. So a rule and the change that depends on it are never apart, and each table still has one owner.
+The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_collection_color`, `add_scan_results`, `add_item_rules`, `add_gone_totals`, `add_search`, `add_item_choice`, `add_accepted_suggestions`, `add_file_metadata`, `add_write_holds`, `add_summaries` and, for `first_order`, `add_first_archive`, which have a comment for each. `internal/catalog` is the only package that uses them. `internal/collection` decides what may be stored in the first two rows of this table; it works in one `store.WriteTx` with `catalog.In(ctx, q)`, and asks `job.OfCollection(ctx, q, slug)` about jobs. So a rule and the change that depends on it are never apart, and each table still has one owner.
 
 | Table | One row for |
 | --- | --- |
@@ -654,6 +656,7 @@ The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_
 | `gone_totals` | what one scan found moved or deleted in a collection, as long as it is gone |
 | `write_holds` | a collection whose last write job has ended without its work, or was finished without files that could not be reached, so that no other one is added by itself |
 | `restore_files`, `restore_reads` | what an unfinished job still has to bring back, see "Restore files" |
+| `summaries`, `summary_entries` | what the exporter of a collection has answered last, and one thing that it has said about a file or a folder. Read the entries from the view `current_summaries`. See "Summaries" |
 | `total_changes` | always empty outside a write transaction, see below |
 | `search`, `search_progress` | the pieces of the paths of 64 files, and how far that index goes. See "Lists and search" |
 | `photos`, `photo_months` | a photo on the page Photos, and how many one month and tape have. See "Photos by month" |
@@ -916,11 +919,32 @@ err = folder.Check(ctx)
 - **A filter by text reads a part per request**, like the search: the blocks of the index with all words, at most 400, and then only these files. So the months come in several pages, and the client adds them up.
 - Measured with 500,000 photos on an Apple M-series computer (`make test-scale`), while the computer was busy with other things: all months take 36 ms, or 18 ms on a quieter one. A page of 1,000 photos takes 25 ms on average and 77 ms at most, and a part of the months with a text 53 ms at most. Writing files into collections of other kinds is not measurably slower for the triggers. After an update from a version without these tables, and when a collection becomes one of photos, 100,000 photos take about 2 seconds in one transaction.
 
+### Summaries
+
+`docs/exporters.md` is the contract with exporters, and `docs/product.md`, "Summaries", has the rules. `internal/summary` speaks with an exporter, `internal/collection/describing` decides when one is asked and what its answer changes, and `catalog/summaries.go` stores it.
+
+```go
+result, err := summaries.ForWrite(ctx, "retro-games", job, asking) // waits for the answer; result.Failure says why there is none
+state, err := summaries.Update(ctx, "retro-games")                 // returns at once; events.SummaryUpdated at the end
+summaries.Settle(ctx, "retro-games")                               // after the block exporter of a collection has changed, or the collection is gone
+```
+
+- **An exporter is never a reason for an error.** `ForWrite` returns an error only if the job has to stop anyway. Everything else is a sentence for the user in `Result`, and the step ends with a warning.
+- **Read entries from `current_summaries`**, or with `Tx` in `catalog/summaries.go`. The table also has rows that do not count: those of a run that is being stored, or was interrupted.
+- **A run is stored beside the old one and counts at once.** `SummaryRun.Add` and `Keep` work in transactions of 500 entries, `Finish` changes one number, and `DropSummaryRuns` deletes the old entries in small steps. So nobody waits, and a crash leaves either the old entries or the new ones. `Run` tidies up at the start.
+- **The pictures and the view** are in `/data/summaries/<collection>/<run>/`, with the same number as in `summaries.run`. `pictures/` has files with the SHA-256 of their content as the name, as the exporter sent them; nobody has decoded them yet, and only their first bytes were looked at. The folder is complete before `Finish`.
+- **An entry refers to a row of `files` or `dirs`** and goes with it. `entryOnTape` decides what stays although the exporter does not name it any more.
+- **The disk belongs to the catalog.** `disk` in `describing/run.go` looks at the free room after every 16 MB, and before the entries go into the catalog. `docs/install.md` has the number.
+- **What an exporter says is foreign text**, also in error messages and in the names of files. `internal/summary` limits its length and its characters; templ escapes it.
+- The copy of the catalog on a tape has all entries. `plan.Input.SummaryBytes` keeps room for them: `Tx.SummaryTexts` counts the bytes of the texts and 100 for each entry.
+- In tests, `summarytest.Start(t)` is an exporter whose connections are in memory, so it works in a `synctest` bubble: give its `Dial` to the service. `Hangs`, `Sends` and `Answer` make it fail. With `URL` it has a port.
+- Measured with `make test-scale` on an Apple M-series computer that was busy with other things: replacing 50,000 entries with descriptions of 1,000 bytes, in a catalog of a million files, takes 6 to 9 seconds with the matching, and another writer waits for 0.14 seconds at most. The compressed copy of the catalog on a tape grows by 27 MB for them, and the planning counts 57 MB for each of the two descriptions that it keeps room for.
+
 ### Size
 
 Width matters: five million files make 1.5 GB at 300 bytes each. `TestBytesPerFile` prints what every table and index takes, and fails above 320 bytes. Before you add a column or an index to `files`, `contents` or `pack_members`, look for a place with fewer rows. An index needs a query that uses it.
 
-After you add or change a query in `queries/catalog.sql`, `changes.sql`, `files.sql`, `photos.sql` or `search.sql`, add the index that it must use to `TestCatalogQueryPlans` in `internal/store`. The test fails for a query without a line, for a scan of a large table, and for a sort. SQLite may start a join from the wrong table, because it has no statistics; `CROSS JOIN` fixes the order.
+After you add or change a query in `queries/catalog.sql`, `changes.sql`, `files.sql`, `photos.sql`, `search.sql` or `summaries.sql`, add the index that it must use to `TestCatalogQueryPlans` in `internal/store`. The test fails for a query without a line, for a scan of a large table, and for a sort. SQLite may start a join from the wrong table, because it has no statistics; `CROSS JOIN` fixes the order.
 
 `EXPLAIN` shows a plan, not a speed. `catalogtest.Fill` makes a catalog of any size to measure.
 
@@ -1155,7 +1179,7 @@ Screens are composed from the functions in `internal/web/ui`. Run `make run` and
 | `KV`, `KVRow` | a list of facts |
 | `Code` | text to copy into a file or a terminal |
 | `Rows` | `<li>` entries with lines between them |
-| `StepList`, `Step` | what happens one after the other: plain, todo, current or done, with a marker or a number, with or without lines |
+| `StepList`, `Step` | what happens one after the other: plain, todo, current, done or done with a warning, with a marker or a number, with or without lines |
 | `Table` | the frame of a table that is written out; `Compact`. Set `aria-current="true"` on the selected `<tr>`, and the class `num` on cells with numbers |
 | `Pill`, `PillSmall` | a state; a kind or an origin next to a name. Tones: `Muted`, `Ok`, `Warn`, `Bad`, `Info`, `Violet` |
 | `Bar` | a `<progress>` with a label. Fills: `FillAccent`, `FillGrey`, `FillGreen`, `FillBlue`, `FillViolet`, `FillRed` |

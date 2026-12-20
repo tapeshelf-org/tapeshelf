@@ -52,6 +52,7 @@ type JobStep struct {
 	StartedAt  *time.Time    `json:"started_at"`
 	FinishedAt *time.Time    `json:"finished_at"`
 	Detail     string        `json:"detail"`
+	Warning    bool          `json:"warning"`
 	Rate       int64         `json:"rate_bytes_per_second"`
 }
 
@@ -92,7 +93,7 @@ func toJob(j job.Job) Job {
 }
 
 func toJobStep(s job.Step) JobStep {
-	return JobStep{Name: s.Name, State: s.State, StartedAt: utc(s.StartedAt), FinishedAt: utc(s.FinishedAt), Detail: s.Detail, Rate: s.Rate}
+	return JobStep{Name: s.Name, State: s.State, StartedAt: utc(s.StartedAt), FinishedAt: utc(s.FinishedAt), Detail: s.Detail, Warning: s.Warning, Rate: s.Rate}
 }
 
 func toJobLogLine(l job.LogLine) JobLogLine { return JobLogLine{At: l.At.UTC(), Text: l.Text} }

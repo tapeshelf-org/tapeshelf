@@ -174,6 +174,7 @@ const (
 	StepTodo    StepState = "todo"
 	StepCurrent StepState = "current"
 	StepDone    StepState = "done"
+	StepWarned  StepState = "warned" // done, but not as it should be
 )
 
 // StepProps describes a step of StepList. Its children are what the step says.

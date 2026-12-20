@@ -90,6 +90,7 @@ var large = map[string]bool{
 	"dirs": true, "d": true, "p": true, "items": true, "contents": true, "c": true, "files": true, "f": true, "a": true,
 	"past_versions": true, "v": true, "packs": true, "pack_members": true, "m": true, "tape_files": true, "t": true, "u": true,
 	"dir_tapes": true, "photos": true, "photo_details": true, "attribute_sets": true,
+	"summary_entries": true, "o": true, "n": true,
 }
 
 // rare has queries that may read a whole table. DeleteCollection does it to check
@@ -273,9 +274,30 @@ func TestCatalogQueryPlans(t *testing.T) {
 	// Both look for every file of one tape, on the NAS and on the other tapes.
 	elsewhere := []string{"tape_files_by_position (tape_id=?)", "files_by_content (content_id=?)", "tape_files_by_content (content_id=?)", "tape_files_by_pack (pack_id=?)", "pack_members_by_content (content_id=?)"}
 	want["SumElsewhere"], want["ListNowhereElse"] = elsewhere, elsewhere
+	// The summaries. The view is read through the table of its entries.
+	const ofRun = "summary_entries_by_path (collection_id=? AND run=?"
+	onTape := []string{"PRIMARY KEY (file_id=?)", "tape_files_by_content (content_id=?)", "pack_members_by_content (content_id=?)", "tape_files_by_pack (pack_id=?)"}
+	maps.Copy(want, map[string][]string{
+		"GetSummary": {byID}, "DeleteSummary": {byID}, "SetSummaryKept": {byID}, "ListSummaries": {}, "SumSummaryTexts": {},
+		"GetLastSummaryRun":       {"summary_entries_by_path (collection_id=?"},
+		"ListSummaryEntriesNotIn": {ofRun + " AND path>?)", ofRun + " AND path=?)"},
+		"SetSummaryEntryKept":     {byID}, "DeleteSummaryEntry": {byID},
+		"DeleteOtherSummaryRuns": {byID, "summary_entries_by_path (collection_id=? AND run<?)", "summary_entries_by_path (collection_id=? AND run>?)"},
+		"CountSummaryEntries":    {ofRun + ")"},
+		"ListSummaryEntryPaths":  {ofRun + " AND path>?)"},
+		"ListCurrentSummaries":   {"SEARCH s " + byID, ofRun + " AND path>?)"},
+		"FindCurrentSummary":     {"SEARCH s " + byID, ofRun + " AND path=?)"},
+		"FileIsOnTape":           append([]string{"SEARCH f " + byID}, onTape...),
+		"FindFileOnTapeBelow":    append([]string{"dirs_by_name (parent_id=?)", "files_by_name (dir_id=?)"}, onTape...),
+		"ListFilesOddlyNamed":    {"files_by_name (dir_id=?)"},
+		"ListDirsOddlyNamed":     {"dirs_by_name (parent_id=?)"},
+		"ListPresentItems":       {"SEARCH items USING INTEGER PRIMARY KEY (rowid>?)"},
+		"GetFileTime":            {"files_by_name (dir_id=? AND name=?)"},
+		"GetLastFileTimeBelow":   {"dirs_by_name (parent_id=?)", "files_by_name (dir_id=?)"},
+	})
 	s := mustOpen(t, t.TempDir(), nil)
 	queries := generated(t, "catalog")
-	for _, file := range []string{"changes", "manifest", "filemeta", "files", "search", "recovery", "photos"} {
+	for _, file := range []string{"changes", "manifest", "filemeta", "files", "search", "recovery", "photos", "summaries"} {
 		maps.Copy(queries, generated(t, file))
 	}
 	for name, query := range queries {

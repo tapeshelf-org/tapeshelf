@@ -84,6 +84,7 @@ type Changes struct {
 	Archive    *ArchiveChanges
 	Snapshot   *SnapshotChanges
 	Photos     *PhotoChanges
+	Exporter   *ExporterChanges
 }
 
 // Collections are the collections in a store. It is safe for concurrent use.

@@ -24,6 +24,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
@@ -57,6 +58,8 @@ type recorder struct {
 	change  func(c *collection.Collection) // to every collection that is returned, if it is set
 	version int64                          // of UpdateCollection
 	asked   collection.PreviewRequest      // of PreviewCollection
+	summary func(s *describing.Summary)    // to what Summary returns, if it is set
+	tested  *describing.Tested             // what TestExporter returns
 }
 
 func newRecorder() *recorder { return &recorder{App: fixture.Open(fixture.Everyday)} }
@@ -461,6 +464,7 @@ func newShelf(t *testing.T, folders ...string) *shelf {
 	a.UseStorage(files, current.Get)
 	collections := collection.New(st, bus, files)
 	a.UseCollections(collections)
+	a.UseSummaries(describing.New(describing.Config{Log: log, Collections: collections, Catalog: catalog.New(st), Bus: bus, Folder: filepath.Join(t.TempDir(), "summaries")}))
 	scanner := scan.New(scan.Config{
 		Log: log, Bus: bus, Catalog: catalog.New(st), Layout: collections.Layout, Arrange: collections.Arrange, Files: files, Root: root,
 		Nightly: func(context.Context) (*schedule.Daily, error) { return nil, nil },

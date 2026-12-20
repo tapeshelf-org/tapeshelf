@@ -4,7 +4,7 @@ tapeshelf archives files to tape, and knows their names, sizes and places, but n
 
 This is contract 1 between tapeshelf and an exporter, and between tapeshelf and a view, which is a page of your own for the summary. It is a promise: what it says never changes, because nobody can change the exporters of other people, and a view stays on a tape for decades. Until a version of tapeshelf with summaries is released, the promise has not begun.
 
-Today there are the reader of a bundle, the kit, the sample exporter and `tapeshelf exporter check`. The server does not ask exporters yet.
+Today, tapeshelf asks exporters and keeps their entries in its catalog. It does not show them on a page and does not write them beside the files on a tape yet. The kit, the sample exporter and `tapeshelf exporter check` are for whoever writes an exporter.
 
 | You want to | Read |
 | --- | --- |
@@ -159,7 +159,9 @@ If something goes wrong later, the status 200 is out already. **A bundle is comp
 
 tapeshelf reads nothing after the end. It closes the connection when the time is over, and an exporter should stop its work then.
 
-tapeshelf follows no redirect. An address with a user and a password is not possible, because every tape has a copy of the catalog with the address.
+tapeshelf follows no redirect, and says where the redirect goes, without its query. Of an answer that is no bundle it shows nothing else but the status, the first 500 bytes of `error`, and the first 12 bytes of something that is not a tar stream. Of a bundle that breaks a rule, it shows the name or the beginning of the text that breaks it.
+
+An address with a user and a password is not possible, because every tape has a copy of the catalog with the address.
 
 ## `summary.jsonl`
 

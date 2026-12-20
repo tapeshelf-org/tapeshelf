@@ -25,9 +25,17 @@ func TestNewReturnsSeparateMigratedDatabases(t *testing.T) {
 	}
 }
 
-// Hundreds of tests will call New. The fastest of several calls is measured, so
-// that a busy machine does not fail the test.
+// Hundreds of tests call New, so it must not migrate each time. A limit in milliseconds
+// would fail on a busy machine, so this compares with a migration at the same time.
 func TestNewIsFast(t *testing.T) {
+	dir := t.TempDir()
+	started := time.Now()
+	s, err := store.Open(t.Context(), dir)
+	migrating := time.Since(started)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
 	New(t) // migrates the template
 	fastest := time.Hour
 	for range 10 {
@@ -35,9 +43,9 @@ func TestNewIsFast(t *testing.T) {
 		New(t)
 		fastest = min(fastest, time.Since(started))
 	}
-	t.Logf("fastest call: %s", fastest)
-	if fastest >= 50*time.Millisecond {
-		t.Errorf("New takes %s, want less than 50ms", fastest)
+	t.Logf("fastest call: %s, and %s with the migrations", fastest, migrating)
+	if fastest > migrating/5 {
+		t.Errorf("New takes %s, and the migrations take %s; want less than a fifth of it", fastest, migrating)
 	}
 }
 

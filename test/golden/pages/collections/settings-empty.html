@@ -12,7 +12,7 @@
     <script src="/static/VERSION/app.js" defer></script>
     <script src="/static/VERSION/htmax.min.js" defer></script>
   </head>&#32;
-  <body class="shell" hx-sse:connect="/events?show=collections-head-_ZmFtaWx5LWFyY2hpdmU,collections-folders-_ZmFtaWx5LWFyY2hpdmU,collections-settings-_ZmFtaWx5LWFyY2hpdmU,collections-side-_ZmFtaWx5LWFyY2hpdmU,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+  <body class="shell" hx-sse:connect="/events?show=collections-exporter-_ZmFtaWx5LWFyY2hpdmU,collections-head-_ZmFtaWx5LWFyY2hpdmU,collections-folders-_ZmFtaWx5LWFyY2hpdmU,collections-settings-_ZmFtaWx5LWFyY2hpdmU,collections-side-_ZmFtaWx5LWFyY2hpdmU,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
     <nav class="sidebar" aria-label="Main">
       <div class="brand">
         <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -120,6 +120,10 @@
             <input type="hidden" name="was.photos.keep_local" value="all">
             &#32;
             <input type="hidden" name="was.photos.save_gps" value="false">
+            &#32;
+            <input type="hidden" name="was.exporter.address" value="">
+            &#32;
+            <input type="hidden" name="was.exporter.time_limit_minutes" value="10">
             &#32;
             <input type="hidden" name="was.label_name" value="Family archive">
             &#32;
@@ -413,6 +417,42 @@
                   </div>
                 </div>
                 <p class="caption">Each tape also gets the previews of its files. One that is no longer in tapeshelf is read from there when you open it.</p>
+              </div>
+            </div>
+            <div class="for-archive">
+              <div class="box">
+                <div class="heading">
+                  <div class="heading-text">
+                    <h2>Exporter</h2>
+                    <span class="caption">a small program beside tapeshelf that knows what your files are</span>
+                  </div>
+                </div>
+                <div class="row">
+                  <div class="grow collection-exporter">
+                    <label class="field field--inline">
+                      Address
+                      <input id="collections-settings-_ZmFtaWx5LWFyY2hpdmU-exporter-address" class="mono" name="exporter.address" value="" placeholder="http://films:8080" inputmode="url" autocomplete="off" spellcheck="false">
+                    </label>
+                  </div>
+                  <div>
+                    <label class="field field--inline">
+                      Wait at most
+                      <select id="collections-settings-_ZmFtaWx5LWFyY2hpdmU-exporter-minutes" name="exporter.time_limit_minutes">
+                        <option value="1">1 minute</option>
+                        <option value="5">5 minutes</option>
+                        <option value="10" selected>10 minutes</option>
+                        <option value="30">30 minutes</option>
+                        <option value="60">60 minutes</option>
+                      </select>
+                    </label>
+                  </div>
+                  <button type="button" id="collections-tested-_ZmFtaWx5LWFyY2hpdmU:post:/collections/family-archive/summary/test" class="btn" hx-action="/collections/family-archive/summary/test" hx-method="post" hx-target="#collections-tested-_ZmFtaWx5LWFyY2hpdmU" hx-swap="outerMorph" hx-sync="drop">Test</button>
+                </div>
+                <p id="collections-tested-_ZmFtaWx5LWFyY2hpdmU" role="status" class="small collection-tested text-ok"></p>
+                <div id="collections-tested-_ZmFtaWx5LWFyY2hpdmU-error" class="error action-error" role="alert"></div>
+                <div id="collections-exporter-_ZmFtaWx5LWFyY2hpdmU" class="collection-said"></div>
+                <div id="collections-exporter-_ZmFtaWx5LWFyY2hpdmU-error" class="error action-error" role="alert"></div>
+                <p class="caption">tapeshelf asks it before every write and keeps the answer in the catalog, of which each tape gets a copy. If there is no answer in time, the last good summary is used, and the write goes on.</p>
               </div>
             </div>
             <div class="box">

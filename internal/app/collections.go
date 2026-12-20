@@ -55,7 +55,14 @@ func (a *App) PreviewCollection(ctx context.Context, request collection.PreviewR
 // UpdateCollection changes a collection. version is the one that the user has
 // seen.
 func (a *App) UpdateCollection(ctx context.Context, id string, version int64, set collection.Changes) (*collection.Collection, error) {
-	return a.collections.Update(ctx, id, version, set)
+	c, err := a.collections.Update(ctx, id, version, set)
+	if err != nil {
+		return nil, err
+	}
+	if set.Exporter != nil || set.Kind != nil {
+		err = a.exporterChanged(ctx, id)
+	}
+	return c, err
 }
 
 // StopCollection ends the archiving of a collection. Its tapes remain.
@@ -65,7 +72,13 @@ func (a *App) StopCollection(ctx context.Context, id string) error {
 
 // DeleteCollection removes a collection of which nothing is on tape.
 func (a *App) DeleteCollection(ctx context.Context, id string) error {
-	return a.collections.Delete(ctx, id)
+	if err := a.collections.Delete(ctx, id); err != nil {
+		return err
+	}
+	if a.summaries != nil {
+		a.summaries.Settle(ctx, id)
+	}
+	return nil
 }
 
 // AddFolder adds a folder to a collection.

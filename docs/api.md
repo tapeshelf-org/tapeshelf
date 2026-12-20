@@ -93,6 +93,7 @@ The other fields of `POST /jobs` are the parameters of the kind, which checks th
 | `places.changed` | `[]Place`, all places as in `GET /places` (one was added, changed or deleted; not when only its number of tapes is another one) |
 | `blank_tapes.changed` | `{count}`, as in `GET /inventory/blank-tapes` (somebody has counted them, or one was formatted) |
 | `collection.updated` | `Collection`, as in `GET /collections` |
+| `summary.updated` | `Summary` of a collection (its exporter is being asked, or that has ended, well or not) |
 | `scan.progress`, `scan.done` | `ScanStatus` |
 | `previews.progress` | `CatalogStatus`, when the work on the previews begins and ends, and at most once a second in between |
 | `problem.opened`, `problem.resolved` | `Problem` (resolved also means that the question went away without an answer; then `action` is empty) |
@@ -284,7 +285,7 @@ type Job struct {
     State string // scheduled|queued|waiting|running|pausing|paused|stopped|done|cancelled|failed
     Wait *JobWait // {reason: tape|blank_tape|drive|source|cleaning|decision, tape, generation, wrong_tape, wrong_tape_number, snoozed_until}
     Position int; AddedBy string; Automatic bool
-    Steps    []JobStep // {name: plan|format|read|write|verify|finalize|clean, state: pending|running|done|cancelled|failed, started_at, finished_at, detail, rate_bytes_per_second}
+    Steps    []JobStep // {name: summary|plan|format|read|write|verify|finalize|clean, state: pending|running|done|cancelled|failed, started_at, finished_at, detail, warning, rate_bytes_per_second}
     Progress *Progress // {done_bytes, total_bytes, rate_bytes_per_second, eta_seconds, files_done, files_total}
     Problem *int; CreatedAt time.Time; StartedAt, FinishedAt, ScheduledAt *time.Time
 }
@@ -538,6 +539,9 @@ In `GET /storage/tree`, a path outside the storage folder is `bad_request`, one 
 | POST `/collections/{id}/stop` | stop archiving; tapes remain | none | M | CollectionEdit · Stop archiving |
 | DELETE `/collections/{id}` | only when nothing is on tape | none | M | SetupSources · ⋯ |
 | POST `/collections/{id}/archive` | queue what is waiting; `?dry_run=true` says what the job would write | `{force: bool}` → `Job`, or `ArchivePlan` | Q | Home, Collections, JobsSimple · Start now anyway, Add to queue |
+| GET `/collections/{id}/summary` | what the exporter has said, and whether it is being asked | → `Summary` | R | CollectionEdit · Exporter |
+| POST `/collections/{id}/summary/update` | ask the exporter now | → `Summary` | Q | CollectionEdit · Update now |
+| POST `/collections/{id}/summary/test` | ask an exporter who it is | `{address}` → `{ok, detail, exporter, exporter_version, contracts}` | M | CollectionEdit · Test |
 | POST `/collections/{id}/snapshot` | snapshot now | → Job | Q | Home · Snapshot now; Snapshots · Take a snapshot now |
 | GET `/collections/{id}/volumes` | volumes and copies | → `[]Volume` | R | Collections, Home |
 | GET `/collections/{id}/snapshots` | snapshot chain | → `[]Snapshot` | R | Snapshots |
@@ -556,6 +560,20 @@ What `docs/product.md`, "Collections", does not say:
 - **`copy_places`** has the places of copy 2 and copy 3, in this order, whatever `copies` says. `""` is a copy without a place, and what is left out at the end has none. An unknown place is `bad_request`. `next_at` is not there yet and is `null`. `size_bytes` of a folder is `null` until a scan has gone through all of it.
 
 - **Preview.** Send `collection` with what changes, or `kind` and `folders` for a collection that does not exist. `folders` replaces all folders. The numbers count everything on the NAS, also what is on tape, except `waiting_bytes`, `later_bytes` and `tapes_needed`. `later_bytes` is what is kept for later; files that would be new in the collection follow `archive.new_items`. `marked_items` is a part of `items`. The numbers are exact if `estimated` is `false`, which needs a complete scan of every folder. `known` says for each folder what there is instead: `totals` from the first three levels of the storage folder, the `part` that a scan has found so far, or `nothing`. A number that cannot be told is `null`: with `totals`, that is always `marked_items`, `items` when they begin below the third level, and `packs` when the limit for small files is none of 0, 64 KiB, 1 MiB and 16 MiB. `tapes_needed` follows the rules of "Filling tapes" in `docs/product.md` for everything that waits, whether enough waits or not, and counts only new tapes. With `estimated` it goes by size. `too_large_items` are the items that fit on no tape.
+- **Exporter.** The block `exporter` is `{address, time_limit_minutes, max_bundle_bytes}`, for the kinds `archive` and `photos`. It is `null` without an exporter, and `"exporter": null` in a PATCH removes it. `docs/exporters.md` says what an exporter is, and `docs/product.md`, "Summaries", what tapeshelf does with it. After a change of the block, a write job in the queue gets or loses its step `summary`.
+- **`POST /collections/{id}/summary/update`** answers `202` before the exporter does; `running` in the answer says so, and `summary.updated` comes at the end. It is `409 conflict` without an exporter, and while the exporter is being asked already, also by a write job. It needs `queue`, like `POST /scan` and `archive`: it begins work that changes no setting and nothing of the user.
+- **`POST /collections/{id}/summary/test`** asks `GET /` of the exporter and stores nothing. An exporter that does not answer within 10 seconds is no error of the request: `ok` is `false`, and `detail` says why. It needs `manage`, because it opens a connection to any `address` that the body has, and only who may set the address may do that too. Without `address`, it is the one of the collection.
+- **A summary** is `{collection, exporter, running, last, failure}`. `last` is the last good answer and stays when a run fails; then `failure` is `{at, reason, took_seconds, message}`, until a run is good. `reason` is `write` or `update`.
+
+```json
+{"collection":"retro-games","exporter":{"address":"http://romm-exporter:8080","time_limit_minutes":10,"max_bundle_bytes":2147483648},
+ "running":null,
+ "last":{"at":"2026-12-18T18:00:00Z","reason":"update","took_seconds":48,"exporter":"romm","exporter_version":"0.1",
+   "generated_at":"2026-12-18T18:00:00Z","entry_one":"game","entry_many":"games","entries":1790,"kept_entries":0,"pictures":1716,
+   "entries_without_path":0,"left_out_entries":0,"items_without_entry":256,"problems":[],"more_problems":0},
+ "failure":null}
+```
+
 - **Volumes** are those that a job has begun or is going to write. `GET /collections/{id}` and `GET /collections/{id}/volumes` also have those that are only planned for what waits, without a job. Their state is `planned`, `capacity_bytes` is that of a tape that the drives write, and the copies are `planned`. `planned_bytes` is what a volume gets, also an open one, and `missing_bytes` is how much more has to wait before that happens by itself: "needs 37 GB more". `too_large` lists the first 100 items that fit on no tape. `GET /collections`, the answers to a change and the event `collection.updated` make no plan, because it goes through all items that wait: there `planned_bytes`, `missing_bytes` and `too_large` are `null`. A plan is made for each answer and stored nowhere. Nothing is planned without a drive that writes, for a collection that is stopped or for later, and for snapshots.
 - `stats.volumes` counts only those that have a tape. `used_bytes` and `capacity_bytes` are those of the first copy that counts. A copy is `queued` as soon as a job has a number for its tape, also while the tape that it replaces is lost; `GET /tapes/{id}` still says so. The tape of a `lost` copy is lost, damaged or destroyed.
 
@@ -737,6 +755,7 @@ How the queue works:
 - `snooze` changes only `wait.snoozed_until`, which becomes `null` again at that time. `seconds` is 1 to 604800.
 - An action that does not fit the state of the job, such as removing a running one, is `conflict`, and the message says what the state is. The same happens if the job has begun since you read it.
 - A step that has failed or has met a problem has the message in `detail`. A job has no other field for it: the reason why a job has `failed` is the `detail` of its step with the state `failed`.
+- `warning` of a step that is `done` means that it could not do what it should, and the job went on; `detail` says what was wrong. Today only the step `summary` has one, if the exporter gives no new summary.
 - `rate_bytes_per_second` of a step is how fast it has moved its data, and stays in the history; `0` means that it has not measured anything. It is the average over the transfer alone, without formatting, mounting, positioning and the final sync. Because of that, the last part of a write may still be in the buffer of the drive (256 MB to 1 GB), and a short write looks a little faster than the tape is. The field of the same name in `progress` is the current rate of the last 30 seconds.
 - `GET /jobs` lists first the unfinished jobs, then the history, the newest first. Jobs that finish while you read the history page by page do not shift it. Read all unfinished jobs in one page, because they can change their order.
 

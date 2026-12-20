@@ -137,6 +137,7 @@ func JobStatus(title, state string) string { return title + ": " + state + "." }
 
 // The steps of a job.
 const (
+	JobSummary  = "Summary"
 	JobPlan     = "Plan"
 	JobFormat   = "Format the tape"
 	JobRead     = "Read from the tape"
@@ -145,6 +146,12 @@ const (
 	JobFinalize = "Finish"
 	JobClean    = "Clean the drive"
 )
+
+// JobAfterSummary is when a job begins to write while it asks the exporter.
+const JobAfterSummary = "Starts as soon as the exporter has answered, or its time is up"
+
+// JobNothingWritten has the amount that a job is going to write.
+func JobNothingWritten(size string) string { return "nothing is written yet · " + size + " to write" }
 
 func JobWriteTo(tape string) string { return "Write to " + tape }
 

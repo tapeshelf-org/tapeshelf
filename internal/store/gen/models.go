@@ -67,6 +67,25 @@ type CopyPlace struct {
 	Place        string
 }
 
+type CurrentSummary struct {
+	ID            int64
+	CollectionID  int64
+	Run           int64
+	Path          string
+	FileID        *int64
+	DirID         *int64
+	Kept          int64
+	Title         string
+	Subtitle      string
+	Year          int64
+	Description   string
+	Picture       string
+	PictureSha256 []byte
+	Tags          string
+	Fields        string
+	Links         string
+}
+
 type Dir struct {
 	ID           int64
 	ParentID     *int64
@@ -262,6 +281,7 @@ type JobStep struct {
 	StartedAt  *int64
 	FinishedAt *int64
 	Rate       int64
+	Warning    int64
 }
 
 type LabelLayout struct {
@@ -442,6 +462,53 @@ type SetupState struct {
 	ChecklistHidden int64
 	TestedChannel   string
 	EndedAt         *int64
+}
+
+type Summary struct {
+	CollectionID    int64
+	Run             int64
+	At              int64
+	Reason          string
+	TookMs          int64
+	Address         string
+	Exporter        string
+	ExporterVersion string
+	GeneratedAt     int64
+	EntryOne        string
+	EntryMany       string
+	Fields          string
+	Entries         int64
+	Kept            int64
+	Pictures        int64
+	WithoutPath     int64
+	LeftOut         int64
+	ItemsWithout    int64
+	TextBytes       int64
+	Problems        string
+	ProblemCount    int64
+	FailedAt        int64
+	FailedReason    string
+	FailedTookMs    int64
+	Failure         string
+}
+
+type SummaryEntry struct {
+	ID            int64
+	CollectionID  int64
+	Run           int64
+	Path          string
+	FileID        *int64
+	DirID         *int64
+	Kept          int64
+	Title         string
+	Subtitle      string
+	Year          int64
+	Description   string
+	Picture       string
+	PictureSha256 []byte
+	Tags          string
+	Fields        string
+	Links         string
 }
 
 type Tape struct {

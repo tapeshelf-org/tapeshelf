@@ -279,7 +279,7 @@ func (c *change) setStep(s *gen.JobStep, state StepState) error {
 		s.FinishedAt = &now
 	}
 	err := c.q.UpdateJobStep(c.ctx, gen.UpdateJobStepParams{
-		State: s.State, Detail: s.Detail, StartedAt: s.StartedAt, FinishedAt: s.FinishedAt, Job: s.Job, N: s.N,
+		State: s.State, Detail: s.Detail, Warning: s.Warning, StartedAt: s.StartedAt, FinishedAt: s.FinishedAt, Job: s.Job, N: s.N,
 	})
 	if err != nil {
 		return fmt.Errorf("store a step of job %d: %w", s.Job, err)

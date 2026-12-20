@@ -141,6 +141,7 @@ const (
 
 // The names of steps.
 const (
+	StepSummary  = "summary" // asks the exporter of the collection
 	StepPlan     = "plan"
 	StepFormat   = "format"
 	StepRead     = "read"
@@ -150,7 +151,7 @@ const (
 	StepClean    = "clean"
 )
 
-var stepNames = []string{StepPlan, StepFormat, StepRead, StepWrite, StepVerify, StepFinalize, StepClean}
+var stepNames = []string{StepSummary, StepPlan, StepFormat, StepRead, StepWrite, StepVerify, StepFinalize, StepClean}
 
 // Outcome is how a call of Step or Resume ended. Make it with End, Continue,
 // WaitFor, Pause or Stop.
@@ -159,6 +160,7 @@ type Outcome struct {
 	steps   []string
 	wait    Wait
 	message string
+	warning bool // the step ended, and message says what was wrong
 	problem int64
 	opens   *problem.New
 	retry   *Retry
@@ -172,6 +174,12 @@ type Outcome struct {
 // can choose the steps, and the last step of one volume can add those of the
 // next.
 func End(steps ...string) Outcome { return Outcome{how: ended, steps: steps} }
+
+// EndWithWarning is End for a step that could not do what it should, and that is no reason to
+// stop the job. message is for the user, like that of Stop.
+func EndWithWarning(message string) Outcome {
+	return Outcome{how: ended, warning: true, message: message}
+}
 
 // Continue is for Resume only: the checkpoint is right again, call Step.
 func Continue() Outcome { return Outcome{how: goesOn} }

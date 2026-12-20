@@ -106,7 +106,7 @@ func TestLists(t *testing.T) {
 	golden.Check(t, "rows", with(Rows(), templ.Raw("<li>entry</li>")))
 	golden.Check(t, "step-list", with(StepList(false), Step(StepProps{Title: "Plan"})))
 	golden.Check(t, "step-list-lines", with(StepList(true), Step(StepProps{Title: "Swap tapes", Number: "2", Aside: "1 min"})))
-	for _, state := range []StepState{"", StepTodo, StepCurrent, StepDone} {
+	for _, state := range []StepState{"", StepTodo, StepCurrent, StepDone, StepWarned} {
 		golden.Check(t, name("step", state, StepPlain), with(Step(StepProps{Title: "Plan", State: state}), text("2 new items")))
 		golden.Check(t, name("step-number", state, StepPlain), with(Step(StepProps{Title: "Plan", Number: "1", State: state}), text("2 new items")))
 	}

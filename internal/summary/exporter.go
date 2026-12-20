@@ -4,15 +4,19 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"iter"
+	"net"
 	"net/http"
 	"net/url"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -79,6 +83,11 @@ func At(address string) (*Exporter, error) {
 		Transport:     &http.Transport{DisableKeepAlives: true, MaxResponseHeaderBytes: maxAnswer},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}, nil
+}
+
+// DialWith replaces how connections are opened, for tests without a network.
+func (e *Exporter) DialWith(dial func(ctx context.Context, network, address string) (net.Conn, error)) {
+	e.client.Transport.(*http.Transport).DialContext = dial
 }
 
 // About asks an exporter who it is, and fails if it does not know this contract.
@@ -163,22 +172,54 @@ func (e *Exporter) ask(ctx context.Context, method, path string, body io.Reader)
 	return res.Body, nil
 }
 
+// unreachable says why there is no answer. It uses the type of err and never its text: the
+// address can belong to something else, and the text can have a part of what that has sent.
 func unreachable(ctx context.Context, err error) error {
 	if ctx.Err() != nil {
 		return context.Cause(ctx)
 	}
-	var in *url.Error
-	if errors.As(err, &in) {
-		err = in.Err // without the address, which the user knows
+	var (
+		name      *net.DNSError
+		errno     syscall.Errno
+		authority x509.UnknownAuthorityError
+		otherName x509.HostnameError
+		untrusted *tls.CertificateVerificationError
+		noTLS     tls.RecordHeaderError
+		network   *net.OpError
+	)
+	switch {
+	case errors.As(err, &name):
+		return errors.New("there is no server with this name; check the address, and whether tapeshelf and the exporter are in the same Docker network")
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return errors.New("nothing answers at this port; check the address, and whether the exporter is running")
+	case errors.As(err, &authority):
+		return errors.New("its certificate is from an authority that is not known here")
+	case errors.As(err, &otherName):
+		return errors.New("its certificate is for another name")
+	case errors.As(err, &untrusted):
+		return errors.New("its certificate is not valid")
+	case errors.As(err, &noTLS), errors.Is(err, http.ErrSchemeMismatch):
+		return errors.New("it does not speak https at this port; perhaps the address has to begin with http://")
+	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, syscall.ECONNRESET), errors.Is(err, syscall.EPIPE):
+		return errors.New("it has closed the connection without an answer")
+	case errors.As(err, &errno): // its text is a constant
+		return fmt.Errorf("it cannot be reached: %s", errno.Error())
+	case errors.As(err, &network) && network.Op == "dial":
+		return errors.New("it cannot be reached; check the address")
 	}
-	return fmt.Errorf("the exporter does not answer: %w", err)
+	return errors.New("something answers at this address, but it does not speak HTTP")
 }
 
 // answered explains an answer with another status. The text is from the exporter.
 func answered(res *http.Response) error {
 	status := strings.TrimSpace(fmt.Sprint(res.StatusCode, " ", http.StatusText(res.StatusCode)))
 	if to := res.Header.Get("Location"); to != "" && res.StatusCode/100 == 3 {
-		return fmt.Errorf("the exporter answered %s and has moved to %s; use that address", status, quote(to))
+		where := "another address"
+		if u, err := res.Location(); err == nil && u.Host != "" {
+			// Without a query, which can be something secret.
+			where = quote((&url.URL{Scheme: u.Scheme, Host: u.Host, Path: u.Path}).String())
+		}
+		return fmt.Errorf("the exporter answered %s and has moved to %s; use that address", status, where)
 	}
 	text, _ := io.ReadAll(io.LimitReader(res.Body, maxAnswer)) // what there is
 	var why string

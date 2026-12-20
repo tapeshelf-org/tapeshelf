@@ -339,14 +339,15 @@ func TestWrongStreams(t *testing.T) {
 	}
 
 	// What comes after the end does not matter, and is not read.
-	after := iotest.ErrReader(errors.New("nobody should read this"))
+	broken := errors.New("nobody should read this")
+	after := iotest.ErrReader(broken)
 	for _, in := range []io.Reader{bytes.NewReader(whole), iotest.DataErrReader(bytes.NewReader(whole)), io.MultiReader(bytes.NewReader(whole), after)} {
 		if _, err := ReadBundle(t.Context(), in, DefaultLimits(), Handler{}); err != nil {
 			t.Error(err)
 		}
 	}
 	_, err := ReadBundle(t.Context(), io.MultiReader(bytes.NewReader(whole[:end]), after), DefaultLimits(), Handler{})
-	if err == nil || errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), "nobody should read this") {
+	if errors.Is(err, ErrRefused) || !errors.Is(err, broken) || !strings.Contains(err.Error(), "the connection broke after") {
 		t.Errorf("a broken connection = %v, want its error", err)
 	}
 }

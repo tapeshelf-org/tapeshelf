@@ -145,6 +145,7 @@ type SettingsVM struct {
 	CopyWhy, CopyFewer string
 	Places             []FieldVM
 
+	Exporter            ExporterVM // not for a collection of snapshots
 	NextLabel, NextTape string
 }
 
@@ -168,6 +169,7 @@ func valuesOfCollection(k known) url.Values {
 	v.Set(fieldColour, string(c.Colour))
 	v.Set(fieldCopies, strconv.Itoa(c.Copies))
 	v[fieldCopyPlaces] = c.CopyPlaces
+	exporterValues(v, c)
 	if k.choice == nil {
 		v.Del(fieldNew) // a default, which the page does not show
 	}
@@ -203,6 +205,8 @@ func settingFields() []ui.Link {
 		{Href: fieldPreview, Label: copy.CollectionFieldPreview},
 		{Href: fieldKeep, Label: copy.CollectionFieldKeep},
 		{Href: fieldGPS, Label: copy.CollectionFieldGPS},
+		{Href: fieldAddress, Label: copy.Exporter},
+		{Href: fieldMinutes, Label: copy.ExporterWait},
 		{Href: fieldLabelName, Label: copy.CollectionSettingsLabelName},
 		{Href: fieldColour, Label: copy.CollectionFieldColour},
 	}
@@ -279,6 +283,9 @@ func settingsChanges(v url.Values) collection.Changes {
 	if places, ok := v[fieldCopyPlaces]; ok {
 		set.CopyPlaces = &places
 	}
+	if kind != collection.Snapshot {
+		set.Exporter = exporterChanges(v)
+	}
 	return set
 }
 
@@ -316,6 +323,7 @@ func newSettings(k known, typed url.Values, wrong problem) SettingsVM {
 	vm.choice(k, v, wrong)
 	vm.copies(k, v, wrong)
 	vm.next(c)
+	vm.Exporter = newExporter(id, v, k.summary, wrong, k.now)
 	if wrong.field != "" {
 		vm.Wrong = vm.linkTo(wrong)
 	}
@@ -475,7 +483,7 @@ func (vm *SettingsVM) linkTo(wrong problem) *ui.Link {
 	}
 	for _, field := range append([]FieldVM{
 		f.Name, f.Copies, f.Depth, f.Pack, f.PackMax, f.Start, f.KeepOpen, f.Fill, f.Every, f.Mode, f.Command, f.PreviewSize, f.KeepPreviews, f.GPS,
-		vm.LabelName,
+		vm.LabelName, vm.Exporter.Address, vm.Exporter.Minutes,
 	}, vm.Places...) {
 		if field.Name == wrong.field {
 			return &ui.Link{Label: field.Error, Href: "#" + field.ID}

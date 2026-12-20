@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 )
 
 // Handler gets what ReadBundle finds, in the order of the stream. An error of one of the
@@ -353,13 +354,25 @@ func (r *reader) broken(err error) error {
 		return refused("it has more than %d bytes", r.limits.Bytes)
 	case errors.Is(err, io.EOF) && r.in.read == 0:
 		return refused("it is empty")
-	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, syscall.ECONNRESET):
 		return refused("it ends in the middle; perhaps the exporter has stopped, or the connection was cut")
 	case errors.Is(err, tar.ErrHeader), errors.Is(err, tar.ErrFieldTooLong):
 		return refused("its tar stream is damaged after %d bytes", r.in.read)
 	}
-	return fmt.Errorf("read the bundle: %w", err)
+	return &connectionError{err, r.in.read}
 }
+
+// connectionError is for the user, who has no use for the text of the cause: it is for
+// programmers, and can have addresses in it.
+type connectionError struct {
+	cause error
+	read  int64
+}
+
+func (e *connectionError) Error() string {
+	return fmt.Sprintf("the connection broke after %d bytes", e.read)
+}
+func (e *connectionError) Unwrap() error { return e.cause }
 
 // tarBlock is what a tar stream consists of. The first one names the first file.
 const tarBlock = 512

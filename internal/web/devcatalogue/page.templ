@@ -432,6 +432,9 @@ templ steps() {
 						@ui.Step(ui.StepProps{Title: "Plan", State: ui.StepDone}) {
 							2 new items, 96 GB
 						}
+						@ui.Step(ui.StepProps{Title: "Summary", State: ui.StepWarned}) {
+							Done, but without an answer
+						}
 						@ui.Step(ui.StepProps{Title: "Write to T008 · PS5 Vol. 3", State: ui.StepCurrent}) {
 							Item 1 of 2 done, writing the second
 							@ui.Bar(62, "62% written", ui.FillAccent)

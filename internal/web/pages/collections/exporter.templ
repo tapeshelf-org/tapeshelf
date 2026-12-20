@@ -1,0 +1,83 @@
+package collections
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// exporterSettings is the section in the form of the settings.
+templ exporterSettings(vm ExporterVM) {
+	@ui.Box(ui.BoxProps{}) {
+		@ui.H2(copy.Exporter, copy.ExporterNote)
+		<div class="row">
+			<div class="grow collection-exporter">
+				@ui.FieldInline(vm.Address.Label, "") {
+					<input
+						id={ vm.Address.ID }
+						class="mono"
+						name={ vm.Address.Name }
+						value={ vm.Address.Value }
+						placeholder={ copy.ExporterExample }
+						inputmode="url"
+						autocomplete="off"
+						spellcheck="false"
+						{ invalid(vm.Address)... }
+					/>
+				}
+				@fieldError(vm.Address)
+			</div>
+			@sentence(vm.Minutes, "")
+			@ui.ActionBtn(vm.Test)
+		</div>
+		@Tested(vm.Tested)
+		@ui.ActionError(vm.Tested.ID, "")
+		@Said(vm.Said)
+		@ui.ActionError(vm.Said.ID, "")
+		<p class="caption">{ copy.ExporterHow }</p>
+		if vm.Remove != nil {
+			<div class="row">
+				@ui.ActionBtn(*vm.Remove)
+				<span class="caption grow">{ copy.ExporterRemoveNote }</span>
+			</div>
+		}
+	}
+}
+
+// Tested is the answer of the exporter whose address is in the form.
+templ Tested(vm TestedVM) {
+	<p id={ vm.ID } role="status" class={ "small", "collection-tested", templ.KV("text-bad", vm.Bad), templ.KV("text-ok", !vm.Bad) }>{ vm.Text }</p>
+}
+
+// Said is what the exporter has said, and whether it is being asked.
+templ Said(vm SaidVM) {
+	<div id={ vm.ID } class="collection-said">
+		if vm.Update != nil {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
+				<div class="row">
+					<div class="grow stack stack--tight" role="status">
+						if vm.Asked != "" {
+							<div>{ vm.Asked }</div>
+						}
+						if vm.Counts != "" {
+							<div class="muted">{ vm.Counts }</div>
+						}
+						if vm.Failed != "" {
+							<div class="text-warn">{ vm.Failed }</div>
+						}
+					</div>
+					@ui.ActionBtn(*vm.Update)
+				</div>
+				if len(vm.Problems) > 0 {
+					<details id={ vm.ID + "-problems" }>
+						<summary>{ copy.ExporterProblems }</summary>
+						<ul class="list small">
+							for _, p := range vm.Problems {
+								<li>{ p }</li>
+							}
+						</ul>
+					</details>
+				}
+			}
+		}
+	</div>
+}

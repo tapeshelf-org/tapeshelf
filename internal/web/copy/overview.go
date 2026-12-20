@@ -174,6 +174,7 @@ const (
 
 // What a collection is doing. The first ones are the steps of a job.
 const (
+	OverviewAsking      = "Asking the exporter"
 	OverviewPreparing   = "Preparing"
 	OverviewFormatting  = "Formatting"
 	OverviewReading     = "Reading"

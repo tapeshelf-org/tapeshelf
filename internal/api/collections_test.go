@@ -19,7 +19,7 @@ import (
 const archiveDefaults = `{"item_depth":1,"pack_below_bytes":1048576,"pack_max_bytes":1073741824,` +
 	`"start_volume_at_bytes":50000000000,"keep_open_above_bytes":50000000000,"fill_gaps":true,"new_items":"now"}`
 
-const noStats = `"stats":{"on_tape_bytes":0,"waiting_bytes":0,"later_items":0,"later_bytes":0,"items":0,"files":0,"volumes":0},"volumes":[],"too_large":null}`
+const noStats = `"exporter":null,"stats":{"on_tape_bytes":0,"waiting_bytes":0,"later_items":0,"later_bytes":0,"items":0,"files":0,"volumes":0},"volumes":[],"too_large":null}`
 
 func TestCollections(t *testing.T) {
 	c := newClient(t, app.Versions{})

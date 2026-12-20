@@ -23,6 +23,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary/summarytest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
@@ -65,6 +66,8 @@ type scenario struct {
 	drive  *drive
 	drives []*drive
 	nas    *nas
+	// exporter answers at every address, if it is set. Real connections are for real ones.
+	exporter *summarytest.Exporter
 	// process is the application that runs now.
 	process *process
 	log     logBuffer
@@ -84,6 +87,12 @@ type drive struct {
 func play(t *testing.T, with setup, f func(t *testing.T, s *scenario)) {
 	t.Helper()
 	t.Parallel()
+	playNow(t, with, f)
+}
+
+// playNow is play for a test that is parallel already.
+func playNow(t *testing.T, with setup, f func(t *testing.T, s *scenario)) {
+	t.Helper()
 	synctest.Test(t, func(t *testing.T) {
 		s := open(t, with)
 		defer s.close()

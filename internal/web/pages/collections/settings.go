@@ -14,6 +14,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
@@ -34,12 +35,16 @@ type SettingsApp interface {
 	Places(ctx context.Context) ([]library.Place, error)
 	Changes(ctx context.Context) (*collection.NASChanges, error)
 
+	Summary(ctx context.Context, id string) (*describing.Summary, error)
+
 	PreviewCollection(ctx context.Context, request collection.PreviewRequest) (*app.CollectionPreview, error)
 	UpdateCollection(ctx context.Context, id string, version int64, set collection.Changes) (*collection.Collection, error)
 	StopCollection(ctx context.Context, id string) error
 	DeleteCollection(ctx context.Context, id string) error
 	AddFolder(ctx context.Context, id string, folder collection.NewFolder) (*collection.Folder, error)
 	RemoveFolder(ctx context.Context, id string, folder int64) error
+	UpdateSummary(ctx context.Context, id string) (*describing.Summary, error)
+	TestExporter(ctx context.Context, id string, address *string) (*describing.Tested, error)
 }
 
 // The fragments of the page. The argument of each is the id of the collection. The folders
@@ -51,6 +56,8 @@ const (
 	settingsID = "collections-settings"
 	countsID   = "collections-counts"
 	sideID     = "collections-side"
+	saidID     = "collections-exporter" // in the form
+	testedID   = "collections-tested"   // the same
 )
 
 // SettingsHandler is the page Collection settings.
@@ -68,6 +75,8 @@ func NewSettings(rd render.Renderer, live *sse.Live, a SettingsApp, now func() t
 	live.AddFor(foldersID, access.Read, h.folders, events.CollectionUpdated{}, events.ScanDone{})
 	live.AddFor(settingsID, access.Read, h.form) // a form, so without events
 	live.AddFor(countsID, access.Read, h.counts) // it can belong to settings that are not saved
+	live.AddFor(saidID, access.Read, h.said, events.CollectionUpdated{}, events.SummaryUpdated{})
+	live.AddFor(testedID, access.Read, h.untested) // the answer to a button
 	live.AddFor(sideID, access.Read, h.side, events.CollectionUpdated{}, events.TapeUpdated{}, events.QueueChanged{}, events.JobUpdated{})
 	return h
 }
@@ -79,6 +88,7 @@ func (h *SettingsHandler) Page(w http.ResponseWriter, r *http.Request) {
 		live.Fail(w, layout.Collections, err)
 		return
 	}
+	live.Inside(sse.ID(saidID, c.ID))
 	h.render.OK(w, r, SettingsPage(SettingsPageVM{
 		Head:    live.Fragment(sse.ID(headID, c.ID)),
 		Folders: live.Fragment(sse.ID(foldersID, c.ID)),
@@ -117,6 +127,8 @@ type known struct {
 	all        []collection.Collection
 	places     []library.Place
 	choice     *app.ItemChoice // nil for a collection of snapshots
+	summary    describing.Summary
+	now        time.Time
 }
 
 func (h *SettingsHandler) load(ctx context.Context, id string) (k known, err error) {
@@ -124,13 +136,18 @@ func (h *SettingsHandler) load(ctx context.Context, id string) (k known, err err
 	if err != nil {
 		return k, err
 	}
-	k.collection = *c
+	k.collection, k.now = *c, h.now()
 	if k.all, err = h.app.Collections(ctx); err != nil {
 		return k, err
 	}
 	if k.places, err = h.app.Places(ctx); err != nil {
 		return k, err
 	}
+	said, err := h.app.Summary(ctx, id)
+	if err != nil {
+		return k, err
+	}
+	k.summary = *said
 	if choice, ok := app.ItemChoiceOf(*c); ok {
 		k.choice = &choice
 	}
@@ -203,6 +220,19 @@ func (h *SettingsHandler) read(ctx context.Context, id string, typed url.Values,
 	if s.known, err = h.load(ctx, id); err != nil {
 		return s, err
 	}
+	if typed.Has(fieldNoExporter) {
+		// The question named the exporter, so it has to be the same. Everything else in the
+		// form stays as it was typed, and waits for Save.
+		only := url.Values{fieldAddress: {typed.Get(wasPrefix + fieldAddress)}, wasPrefix + fieldAddress: typed[wasPrefix+fieldAddress]}
+		if len(changedSince(only, s.known)) == 0 {
+			s.version = s.collection.Version
+		}
+		s.typed = maps.Clone(typed)
+		s.typed.Del(fieldAddress)
+		s.typed.Del(fieldMinutes)
+		s.set.Exporter = &collection.ExporterChanges{Remove: true}
+		return s, nil
+	}
 	if atOnce {
 		if both := changedByBoth(typed, s.known); len(both) > 0 {
 			stale := fault.New(fault.Conflict, "%s", copy.QuickClash(strings.Join(both, ", "), lostName(typed, s.known)))
@@ -246,6 +276,10 @@ func (h *SettingsHandler) saved(w http.ResponseWriter, r *http.Request, s submit
 	if err == nil {
 		vm := newSettings(now, nil, problem{})
 		vm.Saved = savedAt(h.now())
+		if s.typed.Has(fieldNoExporter) {
+			vm = newSettings(now, s.typed, problem{})
+			vm.Saved = copy.ExporterRemoved
+		}
 		h.render.OK(w, r, SettingsForm(vm))
 		return
 	}

@@ -28,6 +28,8 @@ func collectionScreens(s *site) {
 		s.mux.HandleFunc("DELETE /collections/{id}", access.Manage, h.Delete)
 		s.mux.HandleFunc("POST /collections/{id}/stop", access.Manage, h.Stop)
 		s.mux.HandleFunc("DELETE /collections/{id}/folders/{fid}", access.Manage, h.RemoveFolder)
+		s.mux.HandleFunc("POST /collections/{id}/summary/update", access.Queue, h.UpdateSummary)
+		s.mux.HandleFunc("POST /collections/{id}/summary/test", access.Manage, h.TestExporter)
 		addFolder, preview = h.AddFolder, h.Preview
 	}
 

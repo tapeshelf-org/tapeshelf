@@ -1736,3 +1736,32 @@ func TestTheRateOfAStep(t *testing.T) {
 		rates(140e6, 150e6, 0)
 	})
 }
+
+// A step that could not do what it should says so for good, and the job goes on.
+func TestAStepEndsWithAWarning(t *testing.T) {
+	bubble(t, func(t *testing.T, _ *fake.Shelf, drive *fake.Drive) {
+		st := storetest.New(t)
+		r := start(t, st, one(&jobtest.Kind{
+			Steps: []string{job.StepSummary, job.StepWrite},
+			OnStep: func(_ context.Context, run *job.Run) (job.Outcome, error) {
+				if run.Step() == job.StepSummary {
+					run.Detail("asking")
+					return job.EndWithWarning("It does not answer."), nil
+				}
+				return job.End(), nil
+			},
+		}), drive)
+		id := r.queue("test")
+		j := r.wantState(id, job.Done)
+		if s := j.Steps[0]; s.State != job.StepDone || !s.Warning || s.Detail != "It does not answer." {
+			t.Errorf("the step is %+v", s)
+		}
+		if j.Steps[1].Warning {
+			t.Error("the next step has a warning too")
+		}
+		lines, err := r.Log(t.Context(), id)
+		if err != nil || !slices.ContainsFunc(lines, func(l job.LogLine) bool { return l.Text == "Warning: It does not answer." }) {
+			t.Errorf("the log has %v, %v", lines, err)
+		}
+	})
+}

@@ -27,6 +27,7 @@ type Collection struct {
 	Archive    *ArchiveSettings  `json:"archive"`
 	Snapshot   *SnapshotSettings `json:"snapshot"`
 	Photos     *PhotoSettings    `json:"photos"`
+	Exporter   *ExporterSettings `json:"exporter"` // null without one
 	Stats      CollectionStats   `json:"stats"`
 	Volumes    []Volume          `json:"volumes"`
 	TooLarge   *[]TooLargeItem   `json:"too_large"` // null where nobody makes a plan
@@ -102,6 +103,7 @@ type collectionBody struct {
 	Archive    *archiveChanges   `json:"archive"`
 	Snapshot   *snapshotChanges  `json:"snapshot"`
 	Photos     *photoChanges     `json:"photos"`
+	Exporter   exporterChanges   `json:"exporter"`
 }
 
 // These have the fields of the structs in collection, so that Go converts them.
@@ -131,6 +133,7 @@ func (c collectionBody) toDomain() collection.Changes {
 	return collection.Changes{
 		Name: c.Name, LabelName: c.LabelName, Colour: c.Color, Kind: c.Kind, State: c.State, Copies: c.Copies, CopyPlaces: c.CopyPlaces,
 		Archive: (*collection.ArchiveChanges)(c.Archive), Snapshot: (*collection.SnapshotChanges)(c.Snapshot), Photos: (*collection.PhotoChanges)(c.Photos),
+		Exporter: c.Exporter.ExporterChanges,
 	}
 }
 
@@ -153,6 +156,7 @@ func toCollection(c collection.Collection) Collection {
 		ID: c.ID, Name: c.Name, Kind: c.Kind, State: c.State, Version: c.Version, Folders: each(c.Folders, toFolder),
 		Copies: c.Copies, CopyPlaces: each(c.CopyPlaces, same[string]), LabelName: c.LabelName, Color: c.Colour,
 		Archive: (*ArchiveSettings)(c.Settings.Archive), Photos: (*PhotoSettings)(c.Settings.Photos),
+		Exporter: (*ExporterSettings)(c.Settings.Exporter),
 		Stats: CollectionStats{
 			OnTapeBytes: c.Statistics.OnTapeBytes, WaitingBytes: c.Statistics.WaitingBytes,
 			LaterItems: c.Statistics.LaterItems, LaterBytes: c.Statistics.LaterBytes,

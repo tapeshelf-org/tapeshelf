@@ -988,6 +988,26 @@ a.small { color: var(--info); }
 	background: var(--accent);
 	color: var(--on-accent);
 }
+.step--warned .step-marker {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 14px;
+	height: 14px;
+	margin: 3px 4px 0 0;
+	border: 0;
+	border-radius: var(--radius-round);
+	background: var(--warn);
+	color: var(--on-accent);
+	font-size: var(--text-12);
+	line-height: 1;
+}
+.step--warned .step-marker--number {
+	width: 28px;
+	height: 28px;
+	margin: 0;
+}
+.step--warned .step-text { color: var(--warn-strong); }
 .step-text {
 	flex: 1;
 	min-width: 0;
@@ -1813,6 +1833,10 @@ input:not([type]).collection-title { /* as specific as the rule for all inputs *
 }
 .collection-settings .field select { max-width: 100%; }
 .collection-settings .field code { font-size: var(--text-12); }
+.collection-exporter { flex-basis: 260px; }
+.collection-exporter .field { width: 100%; }
+.collection-exporter input { flex: 1 1 200px; min-width: 0; }
+.collection-tested:empty, .collection-said:empty { display: none; }
 .collection-next { padding-bottom: var(--space-10); }
 .collection-counts {
 	padding-top: var(--space-8);

@@ -230,6 +230,8 @@ func working(j job.Job) (string, ui.Tone) {
 		return state, tone
 	}
 	switch jobs.CurrentStep(j).Name {
+	case job.StepSummary:
+		state = copy.OverviewAsking
 	case job.StepFormat:
 		state = copy.OverviewFormatting
 	case job.StepRead:

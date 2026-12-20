@@ -140,6 +140,9 @@ func (s *state) planInput(row catalog.Collection, tapes Tapes) (in plan.Input, o
 	for _, other := range s.rows {
 		in.CatalogFiles += other.Statistics.Files + other.Statistics.Gone
 	}
+	if in.SummaryBytes, err = s.tx.SummaryTexts(); err != nil {
+		return in, nil, err
+	}
 	files, err := s.tx.FilesOnTapes()
 	if err != nil {
 		return in, nil, err

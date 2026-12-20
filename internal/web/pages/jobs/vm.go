@@ -179,6 +179,7 @@ func newCard(j job.Job, now time.Time) CardVM {
 		c.Actions = []ui.Action{cancel}
 	}
 
+	asks := CurrentStep(j).Name == job.StepSummary
 	// Between two steps, the progress is still that of the step before.
 	if p := j.Progress; p != nil && p.Total.Bytes > 0 && CurrentStep(j).Name != "" {
 		c.HasProgress = true
@@ -196,14 +197,20 @@ func newCard(j job.Job, now time.Time) CardVM {
 			amounts = append(amounts, copy.JobLeft(format.About(p.Remaining)))
 		}
 		c.Amounts = strings.Join(amounts, " · ")
+		if asks {
+			c.Amounts = copy.JobNothingWritten(format.Bytes(p.Total.Bytes))
+		}
 	}
 	for _, s := range stepsNow(j) {
 		step := newStep(s, j)
 		if step.State == ui.StepCurrent {
-			step.ShowBar = c.HasProgress
+			step.ShowBar = c.HasProgress && !asks
 			if step.Detail == c.Instruction {
 				step.Detail = "" // it is above, where the user looks first
 			}
+		}
+		if asks && s.Name == job.StepWrite {
+			step.Detail = copy.JobAfterSummary
 		}
 		c.Steps = append(c.Steps, step)
 	}
@@ -301,6 +308,9 @@ func newStep(s job.Step, j job.Job) StepVM {
 		if s.Rate > 0 {
 			vm.Aside = format.Rate(s.Rate)
 		}
+		if s.Warning {
+			vm.State = ui.StepWarned
+		}
 	}
 	return vm
 }
@@ -314,10 +324,14 @@ func whichTape(j job.Job) []string {
 	return where
 }
 
-// stepsNow returns the steps for the present tape. For each one, a job plans again.
+// stepsNow returns the steps for the present tape. For each one, a job plans again. What comes
+// before the first plan stays with the first tape.
 func stepsNow(j job.Job) []job.Step {
 	for i, s := range slices.Backward(j.Steps) {
 		if s.Name == job.StepPlan && s.State != job.StepPending {
+			if !slices.ContainsFunc(j.Steps[:i], func(s job.Step) bool { return s.Name == job.StepPlan }) {
+				return j.Steps
+			}
 			return j.Steps[i:]
 		}
 	}
@@ -326,6 +340,8 @@ func stepsNow(j job.Job) []job.Step {
 
 func stepTitle(name string, tapes []string) string {
 	switch name {
+	case job.StepSummary:
+		return copy.JobSummary
 	case job.StepPlan:
 		return copy.JobPlan
 	case job.StepFormat:

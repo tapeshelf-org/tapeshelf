@@ -10,6 +10,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -23,6 +24,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/archiving"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
@@ -33,6 +35,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary/summarytest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/blanktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/cleaning"
@@ -51,6 +54,7 @@ type workshop struct {
 	registry *drives.Registry
 	library  *library.Library
 	setup    *setup.Setup
+	exporter *summarytest.Exporter
 	stop     context.CancelFunc // as a signal does
 }
 
@@ -116,9 +120,16 @@ func openWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, drive ...tape.Ge
 	engine.Register(cleaning.Name, cleaning.New(w.registry))
 	folders := storage.New(storage.Config{Root: w.storage, Log: log, Bus: w.bus})
 	collections := collection.New(w.store, w.bus, folders)
+	w.exporter = summarytest.Start(t)
+	summaries := describing.New(describing.Config{
+		Log: log, Collections: collections, Catalog: catalog.New(w.store), Bus: w.bus, Folder: filepath.Join(t.TempDir(), "summaries"),
+		Dial: w.exporter.Dial, Free: storage.FreeSpace, Size: w.store.Size,
+	})
+	summariesEnded := make(chan struct{})
+	go func() { defer close(summariesEnded); summaries.Run(ctx) }()
 	if kinds[archiving.Name] == nil {
 		engine.Register(archiving.Name, archiving.New(archiving.Config{
-			Log: log, Collections: collections, Catalog: catalog.New(w.store), Library: w.library, Drives: w.registry, Blank: blank, Folders: folders, Settings: current.Get, StorageDir: w.storage,
+			Log: log, Collections: collections, Catalog: catalog.New(w.store), Library: w.library, Drives: w.registry, Blank: blank, Folders: folders, Summaries: summaries, Settings: current.Get, StorageDir: w.storage,
 		}))
 	}
 	for name, kind := range kinds {
@@ -129,6 +140,7 @@ func openWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, drive ...tape.Ge
 	w.must(engine.Start(ctx))
 	w.app = app.New(log, w.store, w.registry, engine, app.Versions{})
 	w.app.UseCollections(collections)
+	w.app.UseSummaries(summaries)
 	w.app.UseScanner(newScanner(log, w.store, w.bus, collections, folders, w.storage))
 	w.app.UseLibrary(w.library)
 	w.app.UseBlankTapes(blank)
@@ -142,6 +154,7 @@ func openWorkshop(t *testing.T, kinds map[string]*jobtest.Kind, drive ...tape.Ge
 		engine.Stop()
 		stop()
 		<-registryEnded
+		<-summariesEnded
 	}
 }
 
@@ -304,7 +317,7 @@ func (s *stream) next() event {
 	if e.at.Sub(s.opened) > time.Hour { // heartbeats come for ever
 		s.client.t.Fatal("what the test waits for has not come within an hour")
 	}
-	if schema := map[string]string{"job.updated": "Job", "job.progress": "Job", "drive.updated": "Drive", "tape.updated": "Tape", "collection.updated": "Collection", "trip.updated": "Trip", "problem.opened": "Problem", "problem.resolved": "Problem"}[e.name]; schema != "" {
+	if schema := map[string]string{"job.updated": "Job", "job.progress": "Job", "drive.updated": "Drive", "tape.updated": "Tape", "collection.updated": "Collection", "summary.updated": "Summary", "trip.updated": "Trip", "problem.opened": "Problem", "problem.resolved": "Problem"}[e.name]; schema != "" {
 		if err := s.client.spec.checkSchema(schema, e.data); err != nil {
 			s.client.t.Errorf("%s: %s\nis not what the OpenAPI document says: %v", e.name, e.data, err)
 		}

@@ -423,7 +423,7 @@ func (q *Queries) ListJobLog(ctx context.Context, job int64) ([]ListJobLogRow, e
 }
 
 const listJobSteps = `-- name: ListJobSteps :many
-SELECT job, n, name, state, detail, started_at, finished_at, rate FROM job_steps WHERE job IN (/*SLICE:jobs*/?) ORDER BY job, n
+SELECT job, n, name, state, detail, started_at, finished_at, rate, warning FROM job_steps WHERE job IN (/*SLICE:jobs*/?) ORDER BY job, n
 `
 
 func (q *Queries) ListJobSteps(ctx context.Context, jobs []int64) ([]JobStep, error) {
@@ -454,6 +454,7 @@ func (q *Queries) ListJobSteps(ctx context.Context, jobs []int64) ([]JobStep, er
 			&i.StartedAt,
 			&i.FinishedAt,
 			&i.Rate,
+			&i.Warning,
 		); err != nil {
 			return nil, err
 		}
@@ -819,12 +820,13 @@ func (q *Queries) UpdateJob(ctx context.Context, arg UpdateJobParams) error {
 }
 
 const updateJobStep = `-- name: UpdateJobStep :exec
-UPDATE job_steps SET state = ?, detail = ?, started_at = ?, finished_at = ? WHERE job = ? AND n = ?
+UPDATE job_steps SET state = ?, detail = ?, warning = ?, started_at = ?, finished_at = ? WHERE job = ? AND n = ?
 `
 
 type UpdateJobStepParams struct {
 	State      string
 	Detail     string
+	Warning    int64
 	StartedAt  *int64
 	FinishedAt *int64
 	Job        int64
@@ -835,6 +837,7 @@ func (q *Queries) UpdateJobStep(ctx context.Context, arg UpdateJobStepParams) er
 	_, err := q.db.ExecContext(ctx, updateJobStep,
 		arg.State,
 		arg.Detail,
+		arg.Warning,
 		arg.StartedAt,
 		arg.FinishedAt,
 		arg.Job,

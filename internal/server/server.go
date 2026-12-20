@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"path/filepath"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
@@ -20,6 +21,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/archiving"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/restoring"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
@@ -56,6 +58,8 @@ type Options struct {
 	Drives drives.Source
 	// Previews makes the previews of photos. nil means that there are none.
 	Previews *Previews
+	// DialExporter opens the connections to the exporters of summaries. nil is for real ones.
+	DialExporter func(ctx context.Context, network, address string) (net.Conn, error)
 	// Simulator adds the pages for developers. nil leaves them out.
 	Simulator *simulator.Simulator
 }
@@ -130,8 +134,13 @@ func Run(ctx context.Context, o Options) error {
 		})
 		photos.Previews, previews = pictures, pictures
 	}
+	summaries := describing.New(describing.Config{
+		Log: log, Collections: collections, Catalog: files, Bus: bus, Folder: filepath.Join(cfg.DataDir.Value, "summaries"),
+		Dial: o.DialExporter, Free: storage.FreeSpace, Size: st.Size,
+	})
+	defer runUntilReturn(ctx, summaries.Run)()
 	jobs.Register(archiving.Name, archiving.New(archiving.Config{
-		Log: log, Collections: collections, Catalog: files, Library: tapes, Drives: registry, Blank: blank, Folders: folders, Settings: current.Get,
+		Log: log, Collections: collections, Catalog: files, Library: tapes, Drives: registry, Blank: blank, Folders: folders, Summaries: summaries, Settings: current.Get,
 		Writer:     &ontape.Writer{Catalog: files, Backups: backups, TempDir: cfg.DataDir.Value, Program: "tapeshelf " + o.Versions.Tapeshelf, Keep: keep, Photos: photos},
 		Previews:   previews,
 		StorageDir: cfg.StorageDir.Value, StagingDir: cfg.StagingDir.Value,
@@ -164,6 +173,7 @@ func Run(ctx context.Context, o Options) error {
 	a.UseSettings(current)
 	a.UseStorage(folders, current.Get)
 	a.UseCollections(collections)
+	a.UseSummaries(summaries)
 	defer runUntilReturn(ctx, func(ctx context.Context) { collections.Run(ctx, log) })()
 	a.UseLibrary(tapes)
 	a.UseDriveDevice(cfg.DriveDevice.Value)

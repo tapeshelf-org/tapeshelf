@@ -23,6 +23,10 @@
   &#32;
   <input type="hidden" name="was.copy_places" value="">
   &#32;
+  <input type="hidden" name="was.exporter.address" value="http://romm-exporter:8080">
+  &#32;
+  <input type="hidden" name="was.exporter.time_limit_minutes" value="10">
+  &#32;
   <input type="hidden" name="was.label_name" value="Retro Games">
   &#32;
   <input type="hidden" name="was.color" value="magenta">
@@ -199,6 +203,56 @@
       </div>
     </div>
     <p class="caption">Small pictures of images and videos come with the kind Photos, and this collection has another one.</p>
+  </div>
+  <div class="for-archive">
+    <div class="box">
+      <div class="heading">
+        <div class="heading-text">
+          <h2>Exporter</h2>
+          <span class="caption">a small program beside tapeshelf that knows what your files are</span>
+        </div>
+      </div>
+      <div class="row">
+        <div class="grow collection-exporter">
+          <label class="field field--inline">
+            Address
+            <input id="collections-settings-_cmV0cm8tZ2FtZXM-exporter-address" class="mono" name="exporter.address" value="http://romm-exporter:8080" placeholder="http://films:8080" inputmode="url" autocomplete="off" spellcheck="false">
+          </label>
+        </div>
+        <div>
+          <label class="field field--inline">
+            Wait at most
+            <select id="collections-settings-_cmV0cm8tZ2FtZXM-exporter-minutes" name="exporter.time_limit_minutes">
+              <option value="1">1 minute</option>
+              <option value="5">5 minutes</option>
+              <option value="10" selected>10 minutes</option>
+              <option value="30">30 minutes</option>
+              <option value="60">60 minutes</option>
+            </select>
+          </label>
+        </div>
+        <button type="button" id="collections-tested-_cmV0cm8tZ2FtZXM:post:/collections/retro-games/summary/test" class="btn" hx-action="/collections/retro-games/summary/test" hx-method="post" hx-target="#collections-tested-_cmV0cm8tZ2FtZXM" hx-swap="outerMorph" hx-sync="drop">Test</button>
+      </div>
+      <p id="collections-tested-_cmV0cm8tZ2FtZXM" role="status" class="small collection-tested text-ok"></p>
+      <div id="collections-tested-_cmV0cm8tZ2FtZXM-error" class="error action-error" role="alert"></div>
+      <div id="collections-exporter-_cmV0cm8tZ2FtZXM" class="collection-said">
+        <div class="box box--inset">
+          <div class="row">
+            <div class="grow stack stack--tight" role="status">
+              <div>Last asked Dec 18, 19:00, by hand · took 48 s</div>
+              <div class="muted">1,790 games, 1,716 with a picture · 256 items have no entry</div>
+            </div>
+            <button type="button" id="collections-exporter-_cmV0cm8tZ2FtZXM:post:/collections/retro-games/summary/update" class="btn" hx-action="/collections/retro-games/summary/update" hx-method="post" hx-target="#collections-exporter-_cmV0cm8tZ2FtZXM" hx-swap="outerMorph" hx-sync="drop">Update now</button>
+          </div>
+        </div>
+      </div>
+      <div id="collections-exporter-_cmV0cm8tZ2FtZXM-error" class="error action-error" role="alert"></div>
+      <p class="caption">tapeshelf asks it before every write and keeps the answer in the catalog, of which each tape gets a copy. If there is no answer in time, the last good summary is used, and the write goes on.</p>
+      <div class="row">
+        <button type="button" id="collections-settings-_cmV0cm8tZ2FtZXM:patch:/collections/retro-games:true" class="btn" hx-action="/collections/retro-games" hx-method="patch" hx-target="#collections-settings-_cmV0cm8tZ2FtZXM" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;no_exporter&#34;:&#34;true&#34;}" hx-confirm="Remove the exporter at http://romm-exporter:8080? What it has said about files that a tape has stays in the catalog, and the rest is deleted.">Remove exporter</button>
+        <span class="caption grow">Tapes keep the summary that is on them. docs/exporters.md says how exporters work.</span>
+      </div>
+    </div>
   </div>
   <div class="box">
     <div class="heading">

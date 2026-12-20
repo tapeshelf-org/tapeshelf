@@ -119,10 +119,19 @@ func (p *process) start() {
 		p.result <- server.Run(ctx, server.Options{
 			Previews: previews,
 			Log:      slog.New(slog.NewTextHandler(p, &slog.HandlerOptions{ReplaceAttr: onlyTheTime})), Config: p.config, Store: p.store, Listener: ln,
-			Versions: app.Versions{Tapeshelf: "e2e", LTFS: "simulated"},
-			Drives:   func(context.Context) ([]tape.Drive, error) { return found, nil },
+			Versions:     app.Versions{Tapeshelf: "e2e", LTFS: "simulated"},
+			Drives:       func(context.Context) ([]tape.Drive, error) { return found, nil },
+			DialExporter: p.s.dialExporter,
 		})
 	}()
+}
+
+func (s *scenario) dialExporter(ctx context.Context, network, address string) (net.Conn, error) {
+	if s.exporter != nil {
+		return s.exporter.Dial(ctx, network, address)
+	}
+	var real net.Dialer
+	return real.DialContext(ctx, network, address)
 }
 
 // stop ends the application as SIGTERM does, and waits for it. A second call does

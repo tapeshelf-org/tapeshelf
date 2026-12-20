@@ -57,7 +57,7 @@ INSERT INTO job_steps (job, n, name, state) VALUES (?, ?, ?, ?);
 SELECT * FROM job_steps WHERE job IN (sqlc.slice(jobs)) ORDER BY job, n;
 
 -- name: UpdateJobStep :exec
-UPDATE job_steps SET state = ?, detail = ?, started_at = ?, finished_at = ? WHERE job = ? AND n = ?;
+UPDATE job_steps SET state = ?, detail = ?, warning = ?, started_at = ?, finished_at = ? WHERE job = ? AND n = ?;
 
 -- name: SetJobStepProgress :exec
 UPDATE job_steps SET detail = ?, rate = ? WHERE job = ? AND n = ?;

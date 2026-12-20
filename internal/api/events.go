@@ -94,6 +94,12 @@ func (a *API) resource(ctx context.Context, e events.Event) (any, error) {
 			return nil, err
 		}
 		return toCollection(*c), nil
+	case events.SummaryUpdated:
+		s, err := a.app.Summary(ctx, e.Collection)
+		if err != nil {
+			return nil, err
+		}
+		return toSummary(*s), nil
 	case events.TapeUpdated:
 		t, err := a.app.Tape(ctx, e.Tape)
 		return toTape(t), err

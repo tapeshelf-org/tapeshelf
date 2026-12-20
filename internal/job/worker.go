@@ -376,6 +376,12 @@ func (w *worker) settleIn(c *change, j *gen.Job, run *Run, resuming bool, how en
 	}
 	state, stepState := after(State(j.State), j.Cancelling == 1, how, last)
 
+	if out.warning {
+		step.Detail, step.Warning = cut(out.message), 1
+		if err := c.log(j.ID, "Warning: %s", step.Detail); err != nil {
+			return "", nil, err
+		}
+	}
 	line := ""
 	switch state {
 	case Failed:

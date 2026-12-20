@@ -144,12 +144,13 @@ type target struct {
 func New(c Config) *Folders {
 	return &Folders{
 		Config: c,
-		system: system{table: readTable, resolve: filepath.EvalSymlinks, free: freeSpace, measure: defaultMeter.measure},
+		system: system{table: readTable, resolve: filepath.EvalSymlinks, free: FreeSpace, measure: defaultMeter.measure},
 		wake:   make(chan struct{}, 1), speeds: map[identity]Speed{}, problems: map[string]string{},
 	}
 }
 
-func freeSpace(path string) (int64, error) {
+// FreeSpace returns how many bytes tapeshelf can still write to the disk of a path.
+func FreeSpace(path string) (int64, error) {
 	for {
 		var s unix.Statfs_t
 		err := unix.Statfs(path, &s)

@@ -27,6 +27,7 @@ func everyday() *household {
 	h.collection(ps4).laterSince = new(at(2026, time.December, 2, 2, 0))
 	h.collection(retro).waiting = contents{630 * gb, 214, 41_589}
 	h.collection(retro).gone = 4
+	h.describe(retro)
 	h.collection(photos).waiting = contents{74 * gb, 3, 318}
 	h.collection(photos).gone = 109
 	h.collection(photos).moved = contents{22 * gb, 1, 12}

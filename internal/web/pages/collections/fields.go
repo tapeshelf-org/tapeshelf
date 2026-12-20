@@ -110,6 +110,7 @@ func problemOf(err error, folders []string) (problem, bool) {
 	case slices.Contains([]string{
 		fieldName, fieldColour, fieldCopies, fieldDepth, fieldPack, fieldPackMax, fieldStart, fieldOpen, fieldFill, fieldNew,
 		fieldEvery, fieldMode, fieldCommand, fieldPreview, fieldKeep, fieldGPS, fieldLabelName, fieldCopyPlaces,
+		fieldAddress, fieldMinutes,
 	}, field):
 		return problem{field, f.Message}, true
 	case slices.ContainsFunc(folders, func(folder string) bool { return strings.Contains(f.Message, folder) }):

@@ -29,7 +29,7 @@ This page is for somebody who has a NAS with Docker and an LTO drive, and has ne
 - **Docker** with Compose 2 or newer, and with Buildx, which builds the image. Both come with the packages of Docker.
 - **A tape drive** of LTO-5 or newer, from HP, HPE, IBM or Quantum, on SAS or Fibre Channel. An LTO-10 drive has to be from IBM. Older drives and tapes cannot use LTFS, in which tapeshelf keeps everything. You can install tapeshelf without it and connect it later.
 - **Memory:** 4 GB that are free. tapeshelf takes up to 2 GB of them for each drive, and only while it writes a tape. `TAPESHELF_BUFFER_MB` changes that.
-- **A local disk** for the catalog. A network share does not work, because SQLite cannot lock files there. The catalog takes about 300 bytes for each of your files.
+- **A local disk** for the catalog. A network share does not work, because SQLite cannot lock files there. The catalog takes about 300 bytes for each of your files. If a collection has an exporter (`docs/product.md`, "Summaries"), add twice the room of its pictures, which is at most 4 GiB for each such collection, because the new ones arrive while the old ones are still there. An answer is refused if it would leave less free than the catalog takes and 2 GB more.
 - **Room for one whole tape on a disk**, from 1.5 TB for LTO-5 to 18 TB for LTO-9, if you want to copy tapes with only one drive. A small folder is enough for the beginning.
 - **With LTO-8 or newer and a network of one gigabit: a fast disk for `staging`.** Such a drive cannot write slowly enough for the 110 MB/s of the network. So tapeshelf collects files in `staging` first, up to 100 GB at a time, and writes them from there. The disk has to read faster than 112 MB/s for LTO-8, 177 for LTO-9 and 162 for LTO-10, while tapeshelf writes to it; an SSD does. LTO-5 to LTO-7 take files directly from the network. If your data is on disks in the same computer, look at the step Storage of the setup: it measures them.
 - **About 5 GB** for Docker to build the image. The image itself takes 1.1 GB.
@@ -579,6 +579,7 @@ None of them is needed. Put them under `environment` in `compose.yml`, and run `
 | What | Where | If it is lost |
 | --- | --- | --- |
 | the catalog, with the settings, the collections and the history | `catalog.db` in `/srv/tapeshelf/data`. While tapeshelf runs, `catalog.db-wal` and `catalog.db-shm` belong to it | restore a backup, see below |
+| what exporters have sent besides their texts, such as pictures | the folder `summaries` there | press "Update now" in the settings of the collection. What only a tape still has loses its picture |
 | what a drive needs while it is in use | the folder `ltfs` there | nothing |
 | the backups of the catalog | the folder of step 6, 30 files | the next night makes a new one |
 | copies of tapes that are under way | `/srv/tapeshelf/staging` | the copy has to begin again |

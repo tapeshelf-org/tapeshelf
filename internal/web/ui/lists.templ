@@ -25,10 +25,13 @@ templ Step(p StepProps) {
 		}
 	>
 		<span class={ classes("step-marker", when(p.Number != "", "step-marker--number")) }>
-			if p.State == StepDone {
-				✓
-			} else {
-				{ p.Number }
+			switch p.State {
+				case StepDone:
+					✓
+				case StepWarned:
+					!
+				default:
+					{ p.Number }
 			}
 		</span>
 		<div class="step-text">

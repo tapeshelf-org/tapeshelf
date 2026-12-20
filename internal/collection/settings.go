@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pack"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary"
 )
 
 // Kind says how a collection is archived.
@@ -31,6 +33,8 @@ type Settings struct {
 	Archive  *ArchiveSettings  `json:"archive,omitempty"` // Archive and Photos
 	Snapshot *SnapshotSettings `json:"snapshot,omitempty"`
 	Photos   *PhotoSettings    `json:"photos,omitempty"`
+	// Exporter is nil for a collection without one. Archive and Photos can have it.
+	Exporter *ExporterSettings `json:"exporter,omitempty"`
 }
 
 // ArchiveSettings say what stays together and when a tape is written.
@@ -75,6 +79,42 @@ type PhotoSettings struct {
 	SaveGPS   bool   `json:"save_gps"`
 }
 
+// ExporterSettings are for the program that says what the files are. See docs/exporters.md.
+type ExporterSettings struct {
+	Address string `json:"address"`
+	// TimeLimit is how many minutes the whole answer may take, from 1 to 60.
+	TimeLimit int   `json:"time_limit_minutes"`
+	MaxBundle int64 `json:"max_bundle_bytes"`
+}
+
+// Time returns the time limit.
+func (s ExporterSettings) Time() time.Duration { return time.Duration(s.TimeLimit) * time.Minute }
+
+// Limits returns the limits for a bundle.
+func (s ExporterSettings) Limits() summary.Limits {
+	limits := summary.DefaultLimits()
+	limits.Bytes = s.MaxBundle
+	return limits
+}
+
+// Check returns an error for the user, whose fields begin with "exporter.".
+func (s ExporterSettings) Check() error {
+	if _, err := summary.At(s.Address); err != nil || len(s.Address) > maxAddress {
+		return fault.Invalid("exporter.address", "must be an address without a password, such as http://films:8080.")
+	}
+	if s.TimeLimit < 1 || s.TimeLimit > 60 {
+		return fault.Invalid("exporter.time_limit_minutes", "must be from 1 to 60.")
+	}
+	if s.MaxBundle < minBundle || s.MaxBundle > maxBundle {
+		return fault.Invalid("exporter.max_bundle_bytes", fmt.Sprintf("must be from %d to %d.", int64(minBundle), int64(maxBundle)))
+	}
+	return nil
+}
+
+func defaultExporter() ExporterSettings {
+	return ExporterSettings{TimeLimit: int(summary.DefaultTime / time.Minute), MaxBundle: summary.DefaultLimits().Bytes}
+}
+
 // The same with a nil field for what stays as it is.
 type (
 	ArchiveChanges struct {
@@ -96,6 +136,13 @@ type (
 		KeepLocal *string
 		SaveGPS   *bool
 	}
+	// ExporterChanges set the exporter of a collection, and add it if there is none.
+	ExporterChanges struct {
+		Remove    bool // and nothing else
+		Address   *string
+		TimeLimit *int
+		MaxBundle *int64
+	}
 )
 
 const (
@@ -107,6 +154,9 @@ const (
 	maxPackMax   = 4096 * mib
 	maxThreshold = 100_000 * gb // more than any tape has
 	maxCommand   = 4096
+	maxAddress   = 500
+	minBundle    = mib
+	maxBundle    = 100 * gb
 )
 
 // defaults are the settings of a new collection.
@@ -140,7 +190,7 @@ func decode(kind Kind, stored string) (Settings, error) {
 		return Settings{}, fmt.Errorf("decode the settings of a collection: %w", err)
 	}
 	if kind == Snapshot {
-		s.Archive = nil
+		s.Archive, s.Exporter = nil, nil
 	} else {
 		s.Snapshot = nil
 	}
@@ -167,6 +217,8 @@ func (s *Settings) apply(kind Kind, set Changes) error {
 		return fault.Invalid("snapshot", "is only for the kind snapshot.")
 	case set.Photos != nil && s.Photos == nil:
 		return fault.Invalid("photos", "is only for the kind photos.")
+	case set.Exporter != nil && !set.Exporter.Remove && kind == Snapshot:
+		return fault.Invalid("exporter", "is only for the kinds archive and photos.")
 	}
 	if to, from := s.Archive, set.Archive; from != nil {
 		replace(&to.ItemDepth, from.ItemDepth)
@@ -192,7 +244,28 @@ func (s *Settings) apply(kind Kind, set Changes) error {
 		replace(&to.PreviewPx, from.PreviewPx)
 		replace(&to.KeepLocal, from.KeepLocal)
 		replace(&to.SaveGPS, from.SaveGPS)
-		return to.check()
+		if err := to.check(); err != nil {
+			return err
+		}
+	}
+	switch from := set.Exporter; {
+	case from == nil:
+	case from.Remove:
+		s.Exporter = nil
+	default:
+		to := defaultExporter()
+		if s.Exporter != nil {
+			to = *s.Exporter
+		}
+		if from.Address != nil {
+			to.Address = strings.TrimSpace(*from.Address)
+		}
+		replace(&to.TimeLimit, from.TimeLimit)
+		replace(&to.MaxBundle, from.MaxBundle)
+		if err := to.Check(); err != nil {
+			return err
+		}
+		s.Exporter = &to
 	}
 	return nil
 }

@@ -66,6 +66,12 @@ func CollectionFolder(id string, folder int64) string {
 	return CollectionFolders(id) + "/" + strconv.FormatInt(folder, 10)
 }
 
+// CollectionSummaryUpdate asks the exporter of a collection now.
+func CollectionSummaryUpdate(id string) string { return collection(id) + "/summary/update" }
+
+// CollectionSummaryTest asks the exporter at an address who it is.
+func CollectionSummaryTest(id string) string { return collection(id) + "/summary/test" }
+
 // CollectionArchive writes what waits now, whatever the settings say about when.
 func CollectionArchive(id string) string { return collection(id) + "/archive" }
 

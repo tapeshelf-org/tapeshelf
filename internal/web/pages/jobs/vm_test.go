@@ -34,6 +34,23 @@ func running(t *testing.T, change func(j *job.Job)) job.Job {
 	return j
 }
 
+// describing is the job of the mockup whose collection has an exporter.
+func describing(t *testing.T, change func(j *job.Job)) job.Job {
+	t.Helper()
+	return running(t, func(j *job.Job) {
+		j.ID, j.Title, j.Collection, j.Tapes = 59, "Retro Games: 214 new items → Vol. 2", "retro-games", []string{"T011"}
+		j.Progress = &job.Progress{Total: job.Amount{Bytes: 630e9, Files: 41_589}}
+		j.Steps = []job.Step{
+			{Name: job.StepSummary}, {Name: job.StepPlan, Detail: "214 new items, 0.63 TB"}, {Name: job.StepFormat}, {Name: job.StepWrite},
+			{Name: job.StepVerify, Detail: "Every new file is read again from the tape"}, {Name: job.StepFinalize, Detail: "Manifest and catalog copy on the tape, catalog backup on the NAS"},
+		}
+		for i := range j.Steps {
+			j.Steps[i].State = job.StepPending
+		}
+		change(j)
+	})
+}
+
 func at(hour, minute int) *time.Time {
 	t := time.Date(2026, time.December, 18, hour, minute, 0, 0, golden.Now.Location())
 	return &t
@@ -123,6 +140,38 @@ func TestCardStates(t *testing.T) {
 	}
 	if len(all) != 13 {
 		t.Error("a state has no line in this test")
+	}
+}
+
+// A collection with an exporter has one more step, before the first plan and never again.
+func TestSummaryStep(t *testing.T) {
+	cards := map[string]job.Job{
+		"summary": describing(t, func(j *job.Job) {
+			j.Steps[0].State, j.Steps[0].Detail = job.StepRunning, "Asking the exporter romm, 0:42 of 10:00"
+		}),
+		"summary-warning": describing(t, func(j *job.Job) {
+			j.Steps[0].State, j.Steps[0].Warning = job.StepDone, true
+			j.Steps[0].Detail = "No answer from the exporter romm after 10 minutes. The job goes on with the summary from Dec 12."
+			j.Steps[1].State, j.Steps[2].State = job.StepDone, job.StepDone
+			j.Steps[3].State, j.Steps[3].Detail = job.StepRunning, "Item 17 of 214 done, writing the next"
+			j.Progress.Done.Bytes, j.Progress.Rate = 50e9, 117e6
+		}),
+	}
+	for name, j := range cards {
+		golden.Check(t, "running-card-"+name, RunningCard(newRunningCard([]job.Job{j}, nil, golden.Now)))
+	}
+	asks, warned := newCard(cards["summary"], golden.Now), newCard(cards["summary-warning"], golden.Now)
+	if asks.Amounts != "nothing is written yet · 630 GB to write" || asks.Percent != "0%" || asks.Steps[0].Title != "Summary" || asks.Steps[0].ShowBar ||
+		asks.Steps[3].Detail != "Starts as soon as the exporter has answered, or its time is up" {
+		t.Errorf("while it asks, the card is %+v", asks)
+	}
+	if warned.Steps[0].State != ui.StepWarned || warned.Steps[1].State != ui.StepDone || !warned.Steps[3].ShowBar {
+		t.Errorf("without an answer, the card is %+v", warned)
+	}
+	second := cards["summary-warning"]
+	second.Steps = append(slices.Clone(second.Steps), job.Step{Name: job.StepPlan, State: job.StepRunning})
+	if got := newCard(second, golden.Now).Steps; len(got) != 1 || got[0].Title != "Plan" {
+		t.Errorf("with the second tape, the steps are %+v", got)
 	}
 }
 

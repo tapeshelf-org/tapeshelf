@@ -162,6 +162,11 @@ templ settingsFields(vm SettingsVM) {
 			<p class="caption">{ copy.CollectionSettingsNoPreviews }</p>
 		}
 	}
+	if vm.Archive {
+		<div class="for-archive">
+			@exporterSettings(vm.Exporter)
+		</div>
+	}
 	@ui.Box(ui.BoxProps{}) {
 		@ui.H2(copy.CollectionSettingsLabels, "")
 		<div class="row row--end">

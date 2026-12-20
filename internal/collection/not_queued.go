@@ -346,6 +346,7 @@ func toDue(p plan.Plan) duePlan {
 // changes these changes the numbers of the collection, its version or the last scan.
 func dueKey(row catalog.Collection, scan int64, in plan.Input) string {
 	in.CatalogFiles /= filesStep
+	in.SummaryBytes /= summariesStep
 	return fmt.Sprint(dueRules(row, in), row, scan, in)
 }
 

@@ -104,6 +104,8 @@ type Input struct {
 	Capacity int64
 	// CatalogFiles is how many files the whole catalog has, because each tape gets a copy.
 	CatalogFiles int64
+	// SummaryBytes is how long the texts of all summaries in that copy are.
+	SummaryBytes int64
 	// PreviewBytes is the size of the preview that each file has on the tape, or 0.
 	PreviewBytes int64
 	// Force begins every volume, however little waits: "Start now anyway".
@@ -530,7 +532,7 @@ func (p *planner) newSpace(number int) *space {
 }
 
 func (p *planner) space(v Volume, files int64) *space {
-	o := newOverhead(v.Capacity, files, p.CatalogFiles, p.PreviewBytes)
+	o := newOverhead(v.Capacity, files, p.CatalogFiles, p.SummaryBytes, p.PreviewBytes)
 	v.Keeps = endReserve(v.Capacity) + o.fixed
 	return &space{
 		Volume: v, room: v.Free - endReserve(v.Capacity) - o.fixed, fixed: o.fixed, perFile: o.perFile, perEntry: o.perEntry,
