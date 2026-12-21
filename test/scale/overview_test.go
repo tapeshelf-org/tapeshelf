@@ -127,8 +127,9 @@ func checkOverview(t *testing.T, st *store.Store, bus *events.Bus, collections *
 		must(err)
 	})
 	t.Logf("while a job writes %d files, it takes %v at most", batches*inBatch, longest)
-	if longest > 100*time.Millisecond || during.Volumes != before.Volumes+1 || during.ForWaiting > before.ForWaiting {
-		t.Errorf("%d volumes, and %d tapes for what waits", during.Volumes, during.ForWaiting)
+	// Nothing on the tape counts before it was read back, so it is one that was begun.
+	if longest > 100*time.Millisecond || during.Volumes != before.Volumes || during.Begun != before.Begun+1 || during.ForWaiting > before.ForWaiting {
+		t.Errorf("%d volumes, %d begun, and %d tapes for what waits", during.Volumes, during.Begun, during.ForWaiting)
 	}
 
 	// A scan finds new files meanwhile.

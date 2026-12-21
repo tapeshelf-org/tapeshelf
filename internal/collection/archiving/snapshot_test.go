@@ -268,8 +268,14 @@ func TestTapeEndsDuringSnapshot(t *testing.T) {
 				}
 				files := must(tp.Files())
 				files = slices.DeleteFunc(files, func(f tape.File) bool { return ontape.Own(f.Path) })
-				if len(files) != 1 {
-					t.Errorf("the first tape has %v", files)
+				want, stays := 1, ""
+				if how == "full without warning" {
+					// Nothing can be taken off such a tape. What the job has written stays there, and
+					// counts nowhere; r.check has the files that do.
+					want, stays = 2, "1 file that should go stays on it and does not count."
+				}
+				if len(files) != want || !strings.Contains(r.lines(id), stays) {
+					t.Errorf("the first tape has %v\n%s", files, r.lines(id))
 				}
 			})
 		})

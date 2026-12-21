@@ -627,7 +627,8 @@ func TestCancelWhileAnItemIsReadBack(t *testing.T) {
 
 // A tape ends before anybody expects it, and the job is cancelled afterwards. The catalog
 // still believes that there is room, so the next job goes to the same tape. It reads back
-// what is there, and closes the tape. Nothing is written a second time.
+// what is there, and closes the tape. Nothing is written a second time. A cancel in the last
+// step lets the job close the tape itself, so the next one begins with a new tape.
 func TestCancelOnATapeThatHasEnded(t *testing.T) {
 	t.Parallel()
 	type kind struct{ step, what string }
@@ -652,15 +653,22 @@ func TestCancelOnATapeThatHasEnded(t *testing.T) {
 				must(r.engine.Cancel(t.Context(), id))
 				r.until(id, "cancelled")
 
+				tapes, index := "[T001 T002]", 2
+				if step == job.StepFinalize {
+					if !r.tapes()[0].Full {
+						t.Error("the cancelled job has not closed the tape")
+					}
+					tapes, index = "[T002]", 1
+				}
 				id = r.queue(g)
-				if j := r.untilNext(id); fmt.Sprint(j.Tapes) != "[T001 T002]" || j.TapeIndex != 2 || j.TapeCount != 2 {
+				if j := r.untilNext(id); fmt.Sprint(j.Tapes) != tapes || j.TapeIndex != index || j.TapeCount != index {
 					t.Errorf("the next job has %v: %s", j.Tapes, summary(j))
 				}
 				left := r.waiting(g)
 				if len(left) == 0 || len(left)%4 != 0 || slices.Contains(left, "g/0") {
 					t.Errorf("%v wait", left)
 				}
-				if j := r.finish(id); fmt.Sprint(j.Tapes) != "[T001 T002]" || len(r.waiting(g)) > 0 {
+				if j := r.finish(id); fmt.Sprint(j.Tapes) != tapes || len(r.waiting(g)) > 0 {
 					t.Errorf("the last job has %v: %s, and %v wait", j.Tapes, summary(j), r.waiting(g))
 				}
 				r.compare(g)
@@ -813,7 +821,10 @@ func (r *rig) course(random *rand.Rand) {
 	var id int64
 	var story []string
 	for round := 0; len(r.waiting(g)) > 0 || id != 0; round++ {
-		if round == 40 {
+		// Only a job that never ends comes so far. Of the 800 courses in the tier scale, the
+		// longest needs 46 rounds: 13 of its 17 tapes end early or are damaged, and a file
+		// larger than a tape changes when parts of it are on tapes, so it begins again.
+		if round == 60 {
 			t.Fatalf("after %v, these still wait: %v", story, r.waiting(g))
 		}
 		tell := func(format string, args ...any) { story = append(story, fmt.Sprintf(format, args...)) }

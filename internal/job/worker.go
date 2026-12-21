@@ -357,7 +357,7 @@ func (w *worker) claim(ctx context.Context, drive tape.Drive, second *held, next
 // run calls the kind until the job leaves the state Running, and returns the new
 // state. It is empty if the server stops before the state is stored.
 func (w *worker) run(ctx context.Context, run *Run, resuming bool) State {
-	stepCtx, cancel := context.WithCancelCause(ctx)
+	stepCtx, cancel := context.WithCancelCause(context.WithValue(ctx, serverKey{}, ctx))
 	w.mu.Lock()
 	w.runs[run.ID] = run
 	w.mu.Unlock()

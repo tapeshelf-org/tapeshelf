@@ -456,3 +456,19 @@ var errCancelled = errors.New("the user has cancelled the job")
 // EndedByUser says why the context of a step has ended: true if the user has cancelled the job, and
 // false if the server stops, so that the next one goes on with the job.
 func EndedByUser(ctx context.Context) bool { return errors.Is(context.Cause(ctx), errCancelled) }
+
+// serverKey has the context of a step without the cancel of the user, which ends when the server stops.
+type serverKey struct{}
+
+// ThroughCancel returns a context for work that a cancel by the user must not cut short, because what
+// the job has done counts only with it. It ends when the server stops, as ctx does then. Outside a
+// step, it ends with ctx.
+func ThroughCancel(ctx context.Context) (context.Context, context.CancelFunc) {
+	server, ok := ctx.Value(serverKey{}).(context.Context)
+	if !ok {
+		return context.WithCancel(ctx)
+	}
+	through, cancel := context.WithCancelCause(context.WithoutCancel(ctx))
+	stop := context.AfterFunc(server, func() { cancel(context.Cause(server)) })
+	return through, func() { stop(); cancel(nil) }
+}

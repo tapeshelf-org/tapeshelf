@@ -26,7 +26,16 @@ func (w *work) finalize(ctx context.Context) (job.Outcome, error) {
 	}
 	w.run.Progress(job.Amount{}, job.Amount{})
 	if !w.c.Described {
-		if out, done, err := w.settle(ctx); !done || err != nil {
+		// What is on the tape counts already, and only now does the tape say so. No later job
+		// comes back to it for that alone, so a cancel waits until it has. A chain of snapshots
+		// goes on on this tape, and its next snapshot describes it.
+		settling, settled := ctx, func() {}
+		if !w.p.snapshot {
+			settling, settled = job.ThroughCancel(ctx)
+		}
+		out, done, err := w.settle(settling)
+		settled()
+		if !done || err != nil {
 			return out, err
 		}
 	}

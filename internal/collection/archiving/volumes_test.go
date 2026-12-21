@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -45,13 +46,13 @@ func (r *rig) rules(slug string, set collection.ArchiveChanges) {
 }
 
 // wantAll fails the test unless everything is archived and nothing is wrong.
-func (r *rig) wantAll(slug string) map[string]onTape {
+func (r *rig) wantAll(slug string, old ...string) map[string]onTape {
 	r.t.Helper()
 	if w := r.waiting(slug); len(w) > 0 {
 		r.t.Errorf("%v wait", w)
 	}
 	found := r.compare(slug)
-	r.described(slug)
+	r.described(slug, old...)
 	r.wholeItems(slug, nil)
 	return found
 }
@@ -514,10 +515,11 @@ func TestWrongPiece(t *testing.T) {
 }
 
 // A job is cancelled at different steps while it is at the second tape. The next one goes on
-// there, and nothing is written twice.
+// there, and nothing is written twice. A cancel in the last step waits until the tape describes
+// what counts on it, because no other job may come back to it.
 func TestCancelOnTheSecondTape(t *testing.T) {
 	t.Parallel()
-	for _, step := range cases([]string{"plan", "waiting", "format", "write", "verify", "finalize"}, "write") {
+	for _, step := range cases([]string{"plan", "waiting", "format", "write", "verify", "finalize"}, "write", "finalize") {
 		t.Run(step, func(t *testing.T) {
 			t.Parallel()
 			with(t, 100, func(t *testing.T, r *rig) {
@@ -670,6 +672,9 @@ func TestEnoughForTheNextVolume(t *testing.T) {
 	}
 }
 
+// noRoom finds the tapes of which a job says that they keep their old description.
+var noRoom = regexp.MustCompile(`(T\d+) has no room for a new manifest\.`)
+
 // Several volumes with the parts of a large file, interrupted at any operation of the drive.
 // The tier scale has all of them.
 func TestSeveralVolumesInterrupted(t *testing.T) { interruptVolumes(t, 250) }
@@ -714,7 +719,13 @@ func interruptVolumes(t *testing.T, every int) {
 				r.strike(how, release, func() { r.compare(g) })
 			}
 			j := r.finish(id)
-			for number, found := range r.wantAll(g) {
+			// A power cut while a tape is described costs room, which a small tape of the tests does
+			// not have twice. Then the tape keeps its old description, as the log says.
+			var old []string
+			for _, m := range noRoom.FindAllStringSubmatch(r.lines(id), -1) {
+				old = append(old, m[1])
+			}
+			for number, found := range r.wantAll(g, old...) {
 				if len(found.unknown) > 0 {
 					t.Errorf("%s has %v twice", number, found.unknown)
 				}

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"maps"
 	"os"
 	"os/exec"
@@ -32,6 +33,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/spool"
 )
 
 // summary is what a line says, without what is the same everywhere.
@@ -722,6 +724,47 @@ func TestNoSpace(t *testing.T) {
 	w.wantFolder(t)
 	if lines := w.lines(); len(lines) != 1 {
 		t.Errorf("the tape describes %d files", len(lines))
+	}
+}
+
+// The same with a spool, which learns of the end only when it writes a file that the description
+// has closed already. The spool is larger than the copy of the catalog, and not than that and the
+// README, so the tape gets the copy while the README waits. The spool tells of the end at once, and
+// not again at the Unmount, and the names of the new description are not left on the tape.
+func TestNoSpaceBehindASpool(t *testing.T) {
+	t.Parallel()
+	h := newHousehold(t)
+	h.scan(map[string]string{"A/one": "1", "A/two": "2"})
+	w := h.newTape()
+	w.add("A/one")
+	w.finish()
+	described, err := w.volume.Stat(folder + catalogFile)
+	h.ok(err)
+	w.add("A/two")
+	w.record()
+	usage, err := w.volume.Usage()
+	h.ok(errors.Join(err, w.volume.Unmount()))
+	h.ok(w.tape.EndAt(usage.Used() + described.Size/2))
+	o := spool.Options{Dir: t.TempDir(), Size: described.Size + 2_000, Least: 1000, Reserve: 1, Memory: 4096, Log: slog.New(slog.DiscardHandler)}
+	v, err := spool.New(w.drive, o).Mount(t.Context(), tape.ReadWrite)
+	h.ok(err)
+	if _, err := w.describe(t.Context(), v); !errors.Is(err, tape.ErrNoSpace) {
+		t.Fatalf("error = %v, want ErrNoSpace", err)
+	}
+	if err := v.Unmount(); err != nil {
+		t.Errorf("the unmount says %v", err)
+	}
+	w.mount()
+	w.wantFolder(t)
+	if lines := w.lines(); len(lines) != 1 {
+		t.Errorf("the tape describes %d files", len(lines))
+	}
+	files, err := w.volume.List(t.Context())
+	h.ok(err)
+	for _, f := range files {
+		if strings.HasSuffix(f.Path, unfinished) {
+			t.Errorf("%s is left on the tape", f.Path)
+		}
 	}
 }
 

@@ -716,6 +716,35 @@ func TestCancel(t *testing.T) {
 	})
 }
 
+// What a step does through a cancel goes on after it, and ends when the server stops.
+func TestThroughCancel(t *testing.T) {
+	t.Parallel()
+	bubble(t, func(t *testing.T, _ *fake.Shelf, drive *fake.Drive) {
+		type contexts struct{ step, through context.Context }
+		began := make(chan contexts, 1)
+		kind := &jobtest.Kind{OnStep: func(ctx context.Context, _ *job.Run) (job.Outcome, error) {
+			through, done := job.ThroughCancel(ctx)
+			defer done()
+			began <- contexts{ctx, through}
+			<-through.Done()
+			return job.Outcome{}, through.Err()
+		}}
+		r := start(t, storetest.New(t), one(kind), drive)
+		id := r.queue("test")
+		c := <-began
+		r.must(r.Cancel, id)
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if !job.EndedByUser(c.step) || c.through.Err() != nil {
+			t.Fatalf("after the cancel, the step has %v and the work %v", context.Cause(c.step), c.through.Err())
+		}
+		r.Stop()
+		if err := c.through.Err(); err == nil || job.EndedByUser(c.through) {
+			t.Errorf("after the stop, the work has %v", context.Cause(c.through))
+		}
+	})
+}
+
 func TestAFailureEndsOnlyItsJob(t *testing.T) {
 	t.Parallel()
 	for name, tt := range map[string]struct {

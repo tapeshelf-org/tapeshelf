@@ -81,6 +81,14 @@ func (w *Writer) writeAll(ctx context.Context, v tape.Volume, t library.Tape, c 
 	defer photos.close()
 	facts, err := w.write(ctx, v, t.Row, &info, before, photos, old)
 	if err != nil {
+		if errors.Is(err, tape.ErrNoSpace) {
+			// A volume with a spool tells once more that it has dropped files, at the next Sync or
+			// at the Unmount, and refuses removals until then. Those files are of this set, which
+			// the error says already.
+			if synced := v.Sync(); !errors.Is(synced, tape.ErrNoSpace) {
+				err = errors.Join(err, synced)
+			}
+		}
 		// The space is lost, but the names would be in the way of nobody else either.
 		return Info{}, errors.Join(err, removeUnfinished(ctx, v))
 	}

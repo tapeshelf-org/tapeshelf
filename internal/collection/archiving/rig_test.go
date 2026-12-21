@@ -882,8 +882,9 @@ func (r *rig) compare(slug string) map[string]onTape {
 }
 
 // described fails the test unless the tapes of a collection describe themselves with
-// exactly the files that they have.
-func (r *rig) described(slug string) {
+// exactly the files that they have. Those in old had no room for a new description, so they
+// keep the one from before: it has only files that are there, and the tape is full.
+func (r *rig) described(slug string, old ...string) {
 	r.t.Helper()
 	for _, known := range r.tapes() {
 		i := slices.IndexFunc(r.shelf.Tapes(), func(t *fake.Tape) bool { return t.State().Volume.UUID == known.UUID })
@@ -903,8 +904,12 @@ func (r *rig) described(slug string) {
 		r.must(folder.Manifest(r.t.Context(), func(l ontape.Line) error { names[l.Name] = true; return nil }))
 		files, err := v.Files()
 		r.must(err)
+		kept := slices.Contains(old, known.ID)
+		if kept && !known.Full {
+			r.t.Errorf("%s keeps its old description, and is not full", known.ID)
+		}
 		for _, f := range files {
-			if !ontape.Own(f.Path) && !names[f.Path] {
+			if !ontape.Own(f.Path) && !names[f.Path] && !kept {
 				r.t.Errorf("the manifest of %s does not have %q", known.ID, f.Path)
 			}
 			delete(names, f.Path)
