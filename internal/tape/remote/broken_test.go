@@ -332,6 +332,45 @@ func TestHang(t *testing.T) {
 	})
 }
 
+// When a ping has no answer, net/http ends every call with an error of its own, and closes the
+// connection only after that. The user reads that the other side does not answer, however long the
+// closing takes.
+func TestSilentWhicheverComesFirst(t *testing.T) {
+	t.Parallel()
+	in(t, func(t *testing.T) {
+		tm := usual
+		tm.closing = time.Second
+		r := newRig(t, tm, fake.DriveOptions{}, 0, nil)
+		l := newLine()
+		r.connect(l.way)
+		l.hold(true) // the call /drives waits
+		<-r.conn.Done()
+		if !r.conn.Silent() || !strings.Contains(r.conn.Err().Error(), errSilent.Error()) {
+			t.Errorf("the end is not silent: %v", r.conn.Err())
+		}
+		time.Sleep(tm.closing) // until net/http has closed it, also when the test fails
+	})
+}
+
+// A frame that breaks the rules of HTTP/2 makes net/http close the connection as well. The other side
+// has said something, so the end is not silent, and the user reads what was wrong.
+func TestABrokenFrameIsNoSilence(t *testing.T) {
+	t.Parallel()
+	in(t, func(t *testing.T) {
+		r := newRig(t, usual, fake.DriveOptions{}, 0, nil)
+		l := newLine()
+		r.connect(l.way)
+		synctest.Wait() // between two frames
+		time.Sleep(time.Second)
+		// The header of a frame that is larger than the main program reads.
+		l.down.set(func(p *pipe) { p.data = append(p.data, 0xff, 0xff, 0xff, 0, 0, 0, 0, 0, 0) })
+		<-r.conn.Done()
+		if r.conn.Silent() || strings.Contains(r.conn.Err().Error(), errSilent.Error()) {
+			t.Errorf("the end is silent: %v", r.conn.Err())
+		}
+	})
+}
+
 // Closing a connection ends a Read that waits, with an error that says nothing. It must not take the
 // place of the reason.
 func TestReasonOfTheEnd(t *testing.T) {

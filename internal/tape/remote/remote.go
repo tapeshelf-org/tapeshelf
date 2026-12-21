@@ -76,6 +76,9 @@ type timing struct {
 	// scan is how often the Agent looks for drives, watch how often it looks at a spool and says how
 	// far Digest is, and usage how often it asks a volume for its room.
 	scan, watch, usage time.Duration
+	// closing is how long net/http takes from giving up a connection until it closes it. Only tests
+	// make it longer than nothing, to show that the order does not matter; see Connection.fail.
+	closing time.Duration
 }
 
 var usual = timing{

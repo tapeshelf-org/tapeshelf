@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
@@ -31,6 +32,13 @@ type Connection struct {
 	// has a lock of its own, because net/http waits for it.
 	hearing sync.Mutex
 	heard   error
+	// arrived is when something has last arrived, as the time since born, and ping is how long
+	// net/http waits before it asks whether the Agent is there.
+	born    time.Time
+	arrived atomic.Int64
+	ping    time.Duration
+	// shut is closed when net/http has closed the network connection.
+	shut chan struct{}
 
 	mu     sync.Mutex
 	err    error // why the connection has ended
@@ -64,10 +72,20 @@ func Connect(ctx context.Context, conn net.Conn, log *slog.Logger) (*Connection,
 }
 
 func connect(ctx context.Context, conn net.Conn, log *slog.Logger, t timing) (*Connection, error) {
-	c := &Connection{log: log, drives: map[int64]*drive{}, lists: make(chan struct{}, 1)}
+	c := &Connection{log: log, born: time.Now(), ping: t.ping, shut: make(chan struct{}), drives: map[int64]*drive{}, lists: make(chan struct{}, 1)}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	once := make(chan net.Conn, 1)
-	once <- watchedConn{conn, c.hear, func() {}}
+	hear := c.hear
+	if t.closing > 0 {
+		var late atomic.Bool
+		hear = func(err error) {
+			if errors.Is(err, errSilent) && !late.Swap(true) {
+				time.Sleep(t.closing)
+			}
+			c.hear(err)
+		}
+	}
+	once <- watchedConn{arrivals{conn, c}, hear, sync.OnceFunc(func() { close(c.shut) })}
 	transport := &http.Transport{
 		// The window of the connection is the usual one, because every stream has an end that reads.
 		Protocols: protocols(), HTTP2: settings(t), DisableCompression: true, MaxResponseHeaderBytes: mostHeaders,
@@ -216,6 +234,11 @@ func (c *Connection) Close() { c.fail(errClosed) }
 
 // hear notes what happens to the network connection, before net/http hears it.
 func (c *Connection) hear(err error) {
+	if errors.Is(err, errSilent) && time.Since(c.born)-time.Duration(c.arrived.Load()) < c.ping {
+		// net/http closes it for a reason of its own, such as a frame that breaks the rules, which the
+		// calls hear. Before a ping counts as lost, nothing has arrived for twice as long.
+		return
+	}
 	c.hearing.Lock()
 	defer c.hearing.Unlock()
 	if c.heard == nil {
@@ -233,6 +256,16 @@ func (c *Connection) Silent() bool {
 
 // fail ends the connection. The first reason counts. It returns the error for everybody.
 func (c *Connection) fail(why error) error {
+	if c.Err() == nil && c.http.Err() != nil {
+		// net/http has given the connection up, and ends every call before it closes the network
+		// connection. Only then is it known whether the Agent has stopped answering, so the error of a
+		// call that comes first must wait. It is not long: nothing in between waits for anything. The
+		// bound is for a net/http that would one day keep a connection it has given up.
+		select {
+		case <-c.shut:
+		case <-time.After(c.ping):
+		}
+	}
 	c.hearing.Lock()
 	heard := c.heard
 	c.hearing.Unlock()
@@ -268,6 +301,20 @@ func (c *Connection) lost(err error) error {
 	c.http.Close() // it ends /drives, if that has not ended yet
 	<-c.ctx.Done()
 	return c.Err()
+}
+
+// arrivals notes when something has arrived on the connection.
+type arrivals struct {
+	net.Conn
+	c *Connection
+}
+
+func (a arrivals) Read(p []byte) (int, error) {
+	n, err := a.Conn.Read(p)
+	if n > 0 {
+		a.c.arrived.Store(int64(time.Since(a.c.born)))
+	}
+	return n, err
 }
 
 // running is a call that the Agent has got.

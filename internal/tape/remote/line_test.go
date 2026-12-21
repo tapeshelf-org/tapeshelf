@@ -80,7 +80,7 @@ type end struct {
 func (e *end) Write(p []byte) (int, error) {
 	e.out.mu.Lock()
 	n, cut := len(p), false
-	if e.out.err != nil {
+	if e.out.err != nil && !e.out.held { // a held line hides that the other side has closed it
 		e.out.mu.Unlock()
 		return 0, errBroken
 	}
