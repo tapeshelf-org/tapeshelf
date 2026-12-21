@@ -3,6 +3,7 @@ package e2e
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -66,7 +67,7 @@ func newProcess(s *scenario, dir string) *process {
 	p.config, err = config.Load(append([]string{
 		"TAPESHELF_DATA_DIR=" + filepath.Join(dir, "data"),
 		"TAPESHELF_STAGING_DIR=" + filepath.Join(dir, "staging"),
-		"TAPESHELF_BACKUP_DIR=" + filepath.Join(dir, "backup"),
+		"TAPESHELF_BACKUP_DIR=" + cmp.Or(s.backupDir, filepath.Join(dir, "backup")),
 		"TAPESHELF_STORAGE_DIR=" + s.nas.root,
 	}, s.env...))
 	s.must(err)

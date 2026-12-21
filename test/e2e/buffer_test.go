@@ -37,7 +37,48 @@ func (s *scenario) smallDisks() *server.Small {
 			o.StageBelow, o.StagingLimit, o.Fastest, o.Slowest, o.DriveMemory = o.StageBelow/shrunk, o.StagingLimit/shrunk, o.Fastest/shrunk, o.Slowest/shrunk, o.DriveMemory/shrunk
 		}
 	}
+	if s.reading != nil {
+		inner := with.Source
+		if inner == nil {
+			inner = func(d pipeline.Disk) pipeline.Source { return d }
+		}
+		with.Source = func(d pipeline.Disk) pipeline.Source {
+			name, err := filepath.Rel(s.nas.root, d.Path)
+			if err != nil {
+				return inner(d)
+			}
+			return watched{inner(d), func() { s.reading(s, filepath.ToSlash(name)) }}
+		}
+	}
 	return with
+}
+
+// watched is a source that says when somebody begins to read it.
+type watched struct {
+	pipeline.Source
+	read func()
+}
+
+func (w watched) Open() (pipeline.Content, error) {
+	c, err := w.Source.Open()
+	if err != nil {
+		return c, err
+	}
+	return &watchedContent{Content: c, read: w.read}, nil
+}
+
+type watchedContent struct {
+	pipeline.Content
+	read func() // nil after the first call
+}
+
+func (c *watchedContent) Read(p []byte) (int, error) {
+	n, err := c.Content.Read(p)
+	if n > 0 && c.read != nil {
+		c.read()
+		c.read = nil
+	}
+	return n, err
 }
 
 // share is a source with a speed, on another device than the staging folder.

@@ -281,6 +281,58 @@ func largeFile(t *testing.T, known bool) {
 	})
 }
 
+// A file whose name a tape cannot hold is always in a pack, and a pack is never split. So such a
+// file that is larger than a tape is reported, like a folder of that size: it is never written,
+// does not count as waiting for the threshold, and everything else is written.
+func TestUnstorableNameLargerThanATape(t *testing.T) {
+	t.Parallel()
+	with(t, 1000, func(t *testing.T, r *rig) {
+		r.known()
+		const odd = "g/a name\x01that LTFS refuses.iso" // a control character
+		r.put(odd, 3*capacity)
+		r.item("g/small")
+		g := r.collect("g")
+		r.setThreshold(g, 160_000) // the small item has 153,700 bytes
+		r.scan()
+		tapes := r.tapesNow()
+		tapes.Capacity = capacity
+		planned := func(when string, want string) {
+			t.Helper()
+			p := must(r.collections.Plan(t.Context(), g, tapes, false))
+			var tooLarge []string
+			for _, i := range p.TooLarge {
+				tooLarge = append(tooLarge, strings.TrimPrefix(i.Path, r.nas+"/"))
+			}
+			if got := fmt.Sprintf("%s %d, too large %q", p.Plan.Reason, p.Plan.Waiting, tooLarge); got != want {
+				t.Errorf("%s: the plan is %s, want %s", when, got, want)
+			}
+		}
+		planned("before the job", fmt.Sprintf("too_little 153700, too large [%q]", odd))
+		r.setThreshold(g, 150_000)
+		planned("with a lower threshold", fmt.Sprintf("enough 153700, too large [%q]", odd))
+		id := r.queue(g)
+		r.insert(r.blank())
+		j := r.finish(id)
+		if len(j.Tapes) != 1 || !strings.Contains(r.lines(id), "1 item of g cannot be written, because no tape has room for it as a whole.") {
+			t.Errorf("the job has written %v:\n%s", j.Tapes, r.lines(id))
+		}
+		for _, tp := range r.shelf.Tapes() {
+			for _, f := range must(tp.Files()) {
+				if f.Size > capacity/2 {
+					t.Errorf("%s is on the tape, with %d bytes", f.Path, f.Size)
+				}
+			}
+		}
+		if waiting := r.waiting(g); !slices.Equal(waiting, []string{odd}) {
+			t.Errorf("after the job, %q wait", waiting)
+		}
+		planned("after the job", fmt.Sprintf("nothing 0, too large [%q]", odd))
+		if _, err := r.engine.Queue(t.Context(), Spec(g, true)); err == nil || !strings.Contains(err.Error(), "larger than a tape") {
+			t.Errorf("another job is added: %v", err)
+		}
+	})
+}
+
 // The large file changes at different moments. What was written of it before is worthless, so
 // it begins again, and nothing claims to have it meanwhile.
 func TestLargeFileChanges(t *testing.T) {

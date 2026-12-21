@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -22,6 +21,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage/storagetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
@@ -587,35 +587,6 @@ func TestIDs(t *testing.T) {
 	l.get("same-10")
 }
 
-// snapshotOf describes every file and folder in a directory.
-func snapshotOf(t *testing.T, root string) []string {
-	t.Helper()
-	var all []string
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		info, err := d.Info()
-		if err != nil {
-			return err
-		}
-		content := ""
-		if info.Mode().IsRegular() {
-			b, err := os.ReadFile(path)
-			if err != nil {
-				return err
-			}
-			content = string(b)
-		}
-		all = append(all, fmt.Sprint(path, info.Mode(), info.Size(), info.ModTime(), content))
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return all
-}
-
 // No operation may write below the storage directory. Every one works while the
 // directories are read-only, and leaves all files as they were.
 func TestTheStorageStaysAsItIs(t *testing.T) {
@@ -636,7 +607,7 @@ func TestTheStorageStaysAsItIs(t *testing.T) {
 			l.must(os.Chmod(dir, 0o755)) // so that the test can delete them
 		}
 	})
-	before := snapshotOf(t, l.storage)
+	before := storagetest.Take(t, l.storage)
 
 	l.create("Games", collection.Archive, "games")
 	l.scan("games", "games/retro", "games/new")
@@ -653,7 +624,5 @@ func TestTheStorageStaysAsItIs(t *testing.T) {
 	l.must(l.Delete(t.Context(), "retro"))
 	l.must(l.Delete(t.Context(), "games"))
 
-	if after := snapshotOf(t, l.storage); !slices.Equal(after, before) {
-		t.Errorf("the storage directory was\n%s\nand is\n%s", strings.Join(before, "\n"), strings.Join(after, "\n"))
-	}
+	storagetest.Same(t, l.storage, before)
 }

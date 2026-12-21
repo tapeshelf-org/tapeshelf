@@ -712,6 +712,23 @@ func TestCapacity(t *testing.T) {
 	if c := Capacity(4); c != 0 {
 		t.Errorf("a tape without LTFS has room for %d bytes", c)
 	}
+	// LTO-10 has two tapes, of 30 and of 40 TB. A plan counts the smaller one until the larger one
+	// is in the drive, because nobody knows before which one comes.
+	ordinary, large := &tape.Tape{Generation: 10}, &tape.Tape{Generation: 10, Variant: tape.VariantP}
+	if c := Capacity(10); c >= 30e12 || c < 27e12 || CapacityOf(ordinary) != c {
+		t.Errorf("an LTO-10 tape of 30 TB has %d bytes for files, or %d in the drive", c, CapacityOf(ordinary))
+	}
+	if c := CapacityOf(large); c >= 40e12 || c < 36e12 {
+		t.Errorf("an LTO-10 tape of 40 TB in the drive has %d bytes for files", c)
+	}
+	if native, _ := tape.Generation(10).Native(); native != 30e12 {
+		t.Errorf("the data sheet of LTO-10 is taken as %d bytes", native)
+	}
+	for g := tape.Generation(5); g <= 9; g++ { // only LTO-10 has a larger tape
+		if c := CapacityOf(&tape.Tape{Generation: g, Variant: tape.VariantP}); c != Capacity(g) {
+			t.Errorf("a tape of %s has %d bytes for files in the drive, and %d before", g, c, Capacity(g))
+		}
+	}
 	// Small files under their own names cost much more than in packs.
 	in := Input{Capacity: Capacity(5)}
 	loose := newOverhead(in.Capacity, 0, 0, 0, 0, 0)

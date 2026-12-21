@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 21, 2026: 1327 decisions; 1230 with a test, 84 with an issue (some of them also with a test that proves a part), 22 not testable here.
+As of December 21, 2026: 1327 decisions; 1235 with a test, 79 with an issue (some of them also with a test that proves a part), 22 not testable here.
 
 ## Who it is for
 
@@ -167,13 +167,13 @@ As of December 21, 2026: 1327 decisions; 1230 with a test, 84 with an issue (som
 | The threshold must wait before tapeshelf adds to an open volume by itself. | `internal/plan` `TestRules` (case "too little for an open volume") |
 | Each new volume needs the threshold for itself. | `internal/plan` `TestRules` (case "a new volume is judged by what is left"), `TestCanonicalSample`; `internal/collection/archiving` `TestEnoughForTheNextVolume` |
 | tapeshelf looks again after a scan, a save, a job end, a tape or drive, and every start. | `internal/collection/archiving` `TestAJobBeginsByItself`, `TestAutomaticMissesEvents` |
-| It never asks every few minutes. | tapeshelf-cqg.36 |
+| It never asks every few minutes. | `internal/collection/archiving` `TestNeverAsksEveryFewMinutes` |
 | One write job per collection at most; the next is added when enough is left. | `internal/collection/archiving` `TestNeverTwoJobs`, `TestAJobBeginsByItself`, `TestDescribe` (second job refused) |
 | A job that has not begun follows later scans. | `internal/collection/archiving` `TestAJobBeginsByItself`, `TestChoiceWhileTheJobIsInTheQueue` |
 | The first tape of the library is for the user to start. | `internal/collection` `TestNotQueued` ("a fresh installation"); `test/e2e` `TestSkipTheFirstTape` |
 | Nothing starts by itself before the setup has ended, also with recovered tapes. | `internal/collection` `TestNothingIsDueDuringTheSetup` |
 | Nothing starts during a scan or after a cancelled or failed one. | `internal/collection/archiving` `TestNothingBeginsDuringAScan`; `internal/collection` `TestNotQueued` ("during a scan") |
-| A scan that could not read some folders has come to its end. | tapeshelf-cqg.36 |
+| A scan that could not read some folders has come to its end. | `internal/collection/archiving` `TestNothingBeginsDuringAScan` (the scan with the result "incomplete") |
 | Nothing starts after a recovery until a scan has found the collection's files. | `internal/collection` `TestNotQueued` ("not_seen") |
 | No job without a blank tape; uncounted tapes do not stop it; one in the drive counts. | `internal/collection/archiving` `TestBlankTapesAndTheOrder`, `TestUnknownBlankTapes` |
 | A job ended without its work returns only after Add, a change, or the threshold again. | `internal/collection/archiving` `TestAJobDoesNotComeBack`, `TestARemovedJobDoesNotComeBack`; `internal/collection` `TestNotQueued` |
@@ -184,9 +184,9 @@ As of December 21, 2026: 1327 decisions; 1230 with a test, 84 with an issue (som
 | A file larger than a tape begins a new tape and goes on at once; other items follow its last part. | `internal/plan` `TestRules` (cases "a large file begins on a new tape, and others follow its last part", "the last part does not wait for the threshold") |
 | Its pieces limit a loss to the last piece; what was written is read back first. | `internal/collection/archiving` `TestTapeEndsInALargeFile`, `TestLargeFile`; `internal/plan` `TestRules` (case "what nobody has read back of a large file...") |
 | An item larger than an empty tape is not written, is reported, does not count as waiting. | `internal/plan` `TestRules` (cases "a folder that is larger than a tape does not hold up the others", "also without gap filling..."); `internal/collection` `TestNotQueued` ("too_large") |
-| A file with a name a tape cannot hold that is larger than a tape is reported the same way. | tapeshelf-cqg.36 |
+| A file with a name a tape cannot hold that is larger than a tape is reported the same way. | `internal/collection/archiving` `TestUnstorableNameLargerThanATape`; `internal/collection` `TestPlan` (case "what is too large") |
 | A tape holds what LTFS leaves, 1,425 GB on LTO-5. | `internal/plan` `TestCapacity`, `TestCanonicalSample` ("on real tapes") |
-| LTO-10 is planned at 30 TB, and at 40 TB once such a tape is in the drive. | tapeshelf-cqg.36 |
+| LTO-10 is planned at 30 TB, and at 40 TB once such a tape is in the drive. | `internal/plan` `TestCapacity` |
 | 0.5 % is never planned; indexes, `/_tapeshelf/` and pack headers are counted; compression is not. | `internal/plan` `TestExactFit`, `TestCapacity`; `internal/collection` `TestPlanCountsWhatTapeshelfWrites` |
 | A job plans again before each volume. | `internal/collection/archiving` `TestEnoughForTheNextVolume`, `TestChoiceBetweenTwoVolumes` |
 
@@ -553,7 +553,7 @@ As of December 21, 2026: 1327 decisions; 1230 with a test, 84 with an issue (som
 | A file larger than a tape is hashed first if unknown, read once while written, and begins again if its parts differ. | `internal/collection/archiving` `TestLargeFile`, `TestHashOfALargeFile`, `TestWrongPiece` |
 | If it changes before the last part, earlier parts are worthless; if it only cannot be read, its parts stay. | `internal/collection/archiving` `TestLargeFileChanges`, `TestLargeFileThatCannotBeRead` |
 | A tape with data is never overwritten unless the user types ERASE. | `internal/collection/archiving` `TestErasesOnlyWithTheWord`; `internal/tape/blanktape` `TestTapesThatAreAskedAbout` |
-| tapeshelf never deletes files from the NAS. | tapeshelf-cqg.45 |
+| tapeshelf never deletes files from the NAS. | `test/e2e` `TestWritingLeavesTheNASAsItWas` (power cut, tape ends early, write error, read-back error, cancel, a file that changes while it is read), `TestCopiesChecksAndRebuildsLeaveTheNASAsItWas` (with the backups of the catalog on the NAS), `TestRecoveryLeavesTheNASAsItWas`, `TestSnapshotsLeaveTheNASAsItWas`, `TestRestoreAddsOnlyWhereItIsSent`; `internal/collection` `TestTheStorageStaysAsItIs` |
 
 ### Which tape a job takes
 

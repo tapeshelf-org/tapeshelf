@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"sync"
@@ -18,6 +19,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
@@ -228,6 +230,31 @@ func TestAutomaticMissesEvents(t *testing.T) {
 			synctest.Wait()
 		})
 		r.wantJob(id, "g: 2 new items → Vol. 1", "T002", 2*itemSize)
+	})
+}
+
+// tapeshelf looks again when something has happened, and never every few minutes. A change that
+// nobody announces stays unseen for hours, and the first event after it is enough.
+func TestNeverAsksEveryFewMinutes(t *testing.T) {
+	t.Parallel()
+	itself(t, func(t *testing.T, r *rig) {
+		r.begin()
+		r.item("g/1")
+		g := r.collect("g")
+		r.setThreshold(g, 1e9)
+		r.scan()
+		r.wantJobs("below the threshold", "first done")
+		// The same change as setThreshold, with an event that nobody hears.
+		nobody := events.New()
+		silent := collection.New(r.store, nobody, storage.New(storage.Config{Root: r.nas, Data: t.TempDir(), Log: slog.New(slog.DiscardHandler), Bus: nobody}))
+		c := must(silent.Get(t.Context(), g))
+		must(silent.Update(t.Context(), g, c.Version, collection.Changes{Archive: &collection.ArchiveChanges{StartVolumeAt: new(int64(1))}}))
+		r.wantWhy("after the change", "g soon")
+		r.wait(6 * time.Hour)
+		r.wantJobs("hours later", "first done")
+		r.bus.Publish(events.QueueChanged{})
+		r.wait(0)
+		r.wantJobs("after an event", "g waiting", "first done")
 	})
 }
 
@@ -547,9 +574,13 @@ func TestNothingBeginsDuringAScan(t *testing.T) {
 			r.wantJobs("a scan "+result, "first done")
 			r.setThreshold(g, 1e9)
 		}
+		// A scan that could not read some folders has come to its end all the same.
+		id := must(r.catalog.StartScan(t.Context(), time.Now()))
+		r.must(r.catalog.SetScanResult(t.Context(), id, `{"result":"`+string(scan.Incomplete)+`"}`))
+		r.must(r.catalog.FinishScan(t.Context(), id, time.Now(), nil))
 		r.setThreshold(g, 1)
-		r.scan()
-		r.wantJobs("after a whole scan", "g waiting", "first done")
+		r.wait(0)
+		r.wantJobs("after a scan that could not read some folders", "g waiting", "first done")
 	})
 }
 

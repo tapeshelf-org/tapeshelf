@@ -78,6 +78,12 @@ type setup struct {
 	share float64
 	// begins is the date of the scenario. The default is that of the fake clock, 2000-01-01.
 	begins time.Time
+	// reading is called when a write job begins to read a file of the NAS, with its path below
+	// the NAS. It runs on a goroutine of the application, and must not end the test.
+	reading func(s *scenario, name string)
+	// backupsOnNAS puts the backups of the catalog into backup/tapeshelf on the NAS, as the
+	// default of TAPESHELF_BACKUP_DIR does in the container.
+	backupsOnNAS bool
 }
 
 // scenario is a home with a NAS, tape drives and a shelf of tapes, in which
@@ -91,7 +97,10 @@ type scenario struct {
 	picture func(context.Context, *os.File) ([]byte, string, error)
 	told    *notifytest.Recorder
 	share   float64
-	shelf   *fake.Shelf
+	reading func(s *scenario, name string)
+	// backupDir is the backup folder on the NAS, or "".
+	backupDir string
+	shelf     *fake.Shelf
 	// generation is that of the drives and of new tapes.
 	generation tape.Generation
 	// drive is the first of drives.
@@ -153,7 +162,11 @@ func open(t *testing.T, with setup) *scenario {
 	t.Helper()
 	time.Sleep(time.Until(with.begins)) // before anything runs, so that it costs nothing
 	dir := t.TempDir()
-	s := &scenario{t: t, env: with.env, maker: with.maker, picture: with.picture, told: with.told, share: with.share, nas: newNAS(t), generation: cmp.Or(with.generation, 5)}
+	s := &scenario{t: t, env: with.env, maker: with.maker, picture: with.picture, told: with.told, share: with.share, reading: with.reading, nas: newNAS(t), generation: cmp.Or(with.generation, 5)}
+	if with.backupsOnNAS {
+		s.backupDir = s.nas.path("backup/tapeshelf")
+		s.must(os.MkdirAll(s.backupDir, 0o755))
+	}
 	var err error
 	s.shelf, err = fake.Open(filepath.Join(dir, "shelf"))
 	s.must(err)
