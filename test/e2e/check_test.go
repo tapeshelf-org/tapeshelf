@@ -93,6 +93,43 @@ func TestCheckOfATape(t *testing.T) {
 	})
 }
 
+// Moving a tape by hand is allowed while a job needs it; the job keeps waiting for that tape.
+func TestMoveATapeNeededByAJob(t *testing.T) {
+	play(t, setup{}, func(t *testing.T, s *scenario) {
+		s.nas.write("games/disc.iso", []byte("a small disc image"))
+		games := s.collectSmall("Games", collection.Archive, "games")
+		s.scan()
+		tp := s.first(games)
+		s.drive.eject()
+		send[api.Place](s, http.MethodPost, "/api/v1/places", object{"name": "Family house"})
+		id := s.check()
+		s.waitFor(id, "tape", "T001")
+
+		move := func(place string) api.Tape {
+			t.Helper()
+			one := get[api.Tape](s, "/api/v1/tapes/T001")
+			return send[api.Tape](s, http.MethodPatch, "/api/v1/tapes/T001", object{"version": one.Version, "place": place})
+		}
+		away := move("family-house")
+		if away.Place != "family-house" {
+			t.Fatalf("the tape was moved to %q", away.Place)
+		}
+		s.pass(3 * time.Second)
+		waiting := s.waitFor(id, "tape", "T001")
+		if waiting.Wait.Tape != "T001" || !slices.Equal(waiting.Tapes, []string{"T001"}) {
+			t.Fatalf("the job no longer waits for T001: %+v", waiting)
+		}
+		stillAway := get[api.Tape](s, "/api/v1/tapes/T001")
+		if stillAway.Place != "family-house" || !reflect.DeepEqual(stillAway.LastCheckAt, away.LastCheckAt) {
+			t.Errorf("the waiting job changed the tape: before %+v, after %+v", away, stillAway)
+		}
+		move("home")
+		s.insert(tp)
+		s.wait(id, "done")
+		s.wantArchived(games)
+	})
+}
+
 // Two files cannot be read. The NAS has one of them, and the other one is nowhere else. It was
 // only the drive, so the next check takes everything back.
 func TestCheckFindsUnreadableFiles(t *testing.T) {

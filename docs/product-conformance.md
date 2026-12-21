@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 21, 2026: 1363 decisions; 1311 with a test, 36 with an issue (some of them also with a test that proves a part), 23 not testable here.
+As of December 21, 2026: 1363 decisions; 1314 with a test, 32 with an issue (some of them also with a test that proves a part), 23 not testable here.
 
 ## Who it is for
 
@@ -221,7 +221,7 @@ As of December 21, 2026: 1363 decisions; 1311 with a test, 36 with an issue (som
 | Decision | Proved by |
 | --- | --- |
 | The command runs first, then a scan, and its result is frozen; nothing later gets in. | `internal/collection/archiving` `TestCommandBeforeSnapshot`, `TestScanDuringSnapshot` |
-| The time of a snapshot is when its scan began. | tapeshelf-cqg.37 |
+| The time of a snapshot is when its scan began. | `internal/collection/archiving` `TestSnapshotTimeIsScanStart` |
 | Deletions come from the scan alone, never from a file the job cannot find. | `internal/collection/archiving` `TestSnapshotOfAShareThatIsGone`, `TestSnapshotWithoutOneFolder` |
 | It waits for a missing or emptied folder, retrying for 6 hours; "Finish without a snapshot" ends it. | `internal/collection/archiving` `TestSnapshotWithoutOneFolder`, `TestSnapshotOfAShareThatIsGone`, `TestShareGoesAwayDuringTheWrite` (6 hours) |
 | After a catalog recovery it waits until a scan found half of each folder's files. | `internal/collection/archiving` `TestSnapshotAfterARecovery` |
@@ -252,7 +252,7 @@ As of December 21, 2026: 1363 decisions; 1311 with a test, 36 with an issue (som
 | A chain on a lost, damaged, suspect or away tape says so, without "more fit". | `internal/web/pages/snapshots` `TestTapeOfAChain` |
 | Above the chains stands why there is no next snapshot. | `internal/web/pages/snapshots` `TestStatus` |
 | The second chain has its own place with "copy 2" and its missing files. | `internal/web/pages/snapshots` `TestChains`, `TestOtherChains` |
-| "Take a snapshot now" rests while a snapshot job is queued, on Snapshots and on Overview. | `internal/web/pages/snapshots` `TestStatus`; Overview: tapeshelf-cqg.37 |
+| "Take a snapshot now" rests while a snapshot job is queued, on Snapshots and on Overview. | `internal/web/pages/snapshots` `TestStatus`; `internal/web/pages/overview` `TestStateOfACollection` (case "a queued snapshot") |
 | An open page shows each new snapshot, and the restore form keeps its choice. | `test/browser` `TestSnapshots` |
 | Every number links to its files; a full copy is compared with the one before. | `internal/web/pages/snapshots` `TestNumbers` |
 
@@ -335,11 +335,11 @@ As of December 21, 2026: 1363 decisions; 1311 with a test, 36 with an issue (som
 | A new installation has one place, "Home", with the drive; exactly one place has it, and new tapes begin there. | `internal/library` `TestPlaces`, `TestTheDriveMoves` |
 | A tape's place changes only when somebody says so; time, jobs and planned trips never change it. | `internal/library` `TestATripFromProposalToArrival` ("stays on the way"), `TestArriveWithoutATrip` |
 | A change by hand is an arrival or takes the tape off its trip; a tape in the drive is only where the drive is; lost or destroyed tapes cannot move. | `internal/library` `TestAccidentsOnTheWay`, `TestArriveWithoutATrip` |
-| A tape that a job needs may be moved by hand, and the job waits for it. | tapeshelf-cqg.40 |
+| A tape that a job needs may be moved by hand, and the job waits for it. | `test/e2e` `TestMoveATapeNeededByAJob` |
 | A tape belongs at the drive if an unfinished job needs it; a job scheduled for later does not count. | `internal/library` `TestTapesComeBack` ("home job"), `TestWhatCanTravel` (scheduled job, T103 may go) |
 | A tape belongs at the drive while something is missing, not read back, or it still gets files; chain copies until they have the newest snapshot. | `internal/library` `TestWhereTapesBelong` ("home more"), `TestChains` |
 | A tape belongs at the drive when its check is due within 30 days. | `internal/library` `TestTapesComeBack` ("home check") |
-| With checks more often than every 4 months, that window is a quarter of the interval. | tapeshelf-cqg.40 |
+| With checks more often than every 4 months, that window is a quarter of the interval. | `internal/library` `TestFrequentChecksShortenTheReturnWindow` |
 | Otherwise copies 2 and 3 belong at their chosen place or the collection's place; a full first copy stays where it is. | `internal/library` `TestWhereTapesBelong`, `TestChosenPlaceOfACopy` |
 | A collection can name places for copies 2 and 3 in advance, and two copies may share a place. | `internal/library` `TestSetCopyPlaces` |
 | A tape made in place of a lost one belongs where that one did, once complete. | `internal/library` `TestWhereTapesBelong` ("when it is complete"), `TestChosenPlaceOfACopy` |

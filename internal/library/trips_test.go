@@ -431,6 +431,39 @@ func TestTapesComeBack(t *testing.T) {
 	})
 }
 
+// Frequent checks shorten the return window, so a copy can stay away between checks.
+func TestFrequentChecksShortenTheReturnWindow(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		s := newShelfWithPlaces(t)
+		defer s.events.Close()
+		s.set("checks.every_months", 2)
+		s.pairs(1)
+		s.pack(1)
+		s.must(s.arrived(1))
+		s.at("T101 family-house")
+		due := s.tape("T101").NextCheckAt
+		if due == nil {
+			t.Fatal("the copy has no next check")
+		}
+		for _, tt := range []struct {
+			before time.Duration
+			want   string
+		}{
+			{16 * 24 * time.Hour, "family-house copy"},
+			{15*24*time.Hour + time.Second, "family-house copy"},
+			{15*24*time.Hour - time.Second, "home check"},
+			{0, "home check"},
+		} {
+			time.Sleep(time.Until(due.Add(-tt.before)))
+			s.want(fmt.Sprintf("%s before the check", tt.before), s.belongs("T101"), tt.want)
+			s.at("T101 family-house") // a return recommendation does not move it
+		}
+		s.do(func(tx *library.Tx) error { return tx.Checked("T101") })
+		s.want("after the check", s.belongs("T101"), "family-house copy")
+	})
+}
+
 // belongs returns where a tape should be and why.
 func (s *shelf) belongs(id string) string {
 	s.Helper()

@@ -244,6 +244,10 @@ func TestStateOfACollection(t *testing.T) {
 		{"stopped", waits("retro-games", 50*gb, func(c *collection.Collection) { c.State = collection.Stopped }), nil, collection.NotQueued{Reason: collection.NotStopped, Waiting: 50 * gb}, "Stopped / nothing more is written; the tapes stay / "},
 		{"a snapshot without a date", waits("projects-docs", 0, nil), nil, collection.NotQueued{}, "Nothing changed / no snapshot is scheduled / Snapshot now"},
 		{
+			"a queued snapshot", waits("projects-docs", gb, nil), []job.Job{{ID: 60, Kind: "snapshot", Collection: "projects-docs", State: job.Queued, Position: 2}}, collection.NotQueued{},
+			"1.0 GB to add / waits for its turn / Queued · 2nd",
+		},
+		{
 			"a snapshot with one", waits("projects-docs", gb, nil), []job.Job{{Collection: "projects-docs", State: job.Scheduled, ScheduledAt: day(time.December, 20)}}, collection.NotQueued{},
 			"1.0 GB changed / next snapshot Dec 20, in 2 days / Snapshot now",
 		},

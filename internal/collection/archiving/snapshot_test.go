@@ -589,6 +589,35 @@ func TestScanDuringSnapshot(t *testing.T) {
 	})
 }
 
+// Freezing uses the scan's start, even when the scan and the later job take time.
+func TestSnapshotTimeIsScanStart(t *testing.T) {
+	t.Parallel()
+	with(t, 1000, func(t *testing.T, r *rig) {
+		r.put("docs/plan.txt", 100)
+		r.docs(collection.SnapshotChanges{})
+		r.scan()
+		// The files are known. Supply scan times directly to isolate the freeze from
+		// the scanner, whose fast test filesystem could finish within the same second.
+		r.kind.Scanner = nil
+		takenAt := time.Now().Truncate(time.Second)
+		id, err := r.catalog.StartScan(t.Context(), takenAt)
+		r.must(err)
+		r.wait(5 * time.Second)
+		r.must(r.catalog.FinishScan(t.Context(), id, time.Now(), nil))
+		r.wait(5 * time.Second)
+
+		tp := r.blank()
+		r.insert(tp)
+		want := r.onNAS()
+		r.finish(r.queueSnapshot())
+		all := r.snapshots()
+		if len(all) != 1 || !all[0].TakenAt.Equal(takenAt) {
+			t.Errorf("the catalog has %+v, want TakenAt %s", all, takenAt)
+		}
+		r.check(tp, want)
+	})
+}
+
 // A job can wait for a blank tape for weeks. Its snapshot then has what the last scan has found.
 func TestSnapshotWaitsForATape(t *testing.T) {
 	t.Parallel()
