@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 21, 2026: 1363 decisions; 1330 with a test, 15 with an issue (some of them also with a test that proves a part), 23 not testable here.
+As of December 21, 2026: 1363 decisions; 1334 with a test, 11 with an issue (some of them also with a test that proves a part), 23 not testable here.
 
 ## Who it is for
 
@@ -382,7 +382,7 @@ As of December 21, 2026: 1363 decisions; 1330 with a test, 15 with an issue (som
 | "Next up" lists jobs that need a tape, with earliest times for one drive; no times with several drives or a waiting job. | `internal/app` `TestTapeChanges` |
 | A Photos collection that waits shows how far its own previews are ("being made now, 31%", or "the rest after job #57"), and nothing once they are made or could not be read, or while its own job writes. | `internal/preview` `TestEachCollectionHasItsOwnProgress`; `internal/web/pages/overview` `TestPreviewsOfAWaitingCollection`, `TestFirstCollections`, `TestEventsUpdateThePage` (`PreviewsProgress`) |
 | The page follows jobs, scans and drives by itself. | `internal/web/pages/overview` `TestEventsUpdateThePage` |
-| During a scan the number to buy can be stale, at most 50 times as long as computing it takes. | tapeshelf-cqg.41 |
+| During a scan the number to buy can be stale, at most 50 times as long as computing it takes. | `internal/collection` `TestFirstPlanDuringScan` |
 
 ### The page behind the code on a case
 
@@ -391,7 +391,7 @@ As of December 21, 2026: 1363 decisions; 1330 with a test, 15 with an issue (som
 | It says what the cartridge holds, where the tape is and should be; "It is here now" uses the trip's end or where it belongs. | `internal/web/pages/tapecase` `TestNewPage` |
 | Opening the page changes nothing; only the button does. | `internal/web/pages/tapecase` `TestPageChangesNothing` |
 | It works without scripts. | `internal/web/pages/tapecase` `TestPageChangesNothing` ("the page has a script") |
-| Somebody who may only look sees no button. | tapeshelf-cqg.42 |
+| Somebody who may only look sees no button. | `internal/web/pages/tapecase` `TestReadOnlyCaseHasNoActions` |
 | A label without a tape says why: printed in advance, reserved by a job, format failed, or unknown. | `internal/web/pages/tapecase` `TestStatesOfThePage`; `internal/library` `TestCase` |
 | A tape that no longer counts names its successor; an old tape that still counts says so as a copy. | `internal/web/pages/tapecase` `TestReasonsAndNotices` |
 
@@ -634,7 +634,7 @@ As of December 21, 2026: 1363 decisions; 1330 with a test, 15 with an issue (som
 | A foreign tape needs ERASE typed; field and button name the tape; the page shows its file count and first folders. | `internal/web/pages/jobs` `TestErasingNeedsAWord` (golden `insert-foreign.html`); `test/browser` `TestEraseIsTyped` |
 | The second copy of a snapshot waits without the drive, and the user is still asked for its tape. | `internal/collection/archiving` `TestSecondWriteWaits`; `test/e2e` `TestSecondChainAndATapeThatNoJobNeeds` |
 | For copy 2 or 3 the page says which copy the tape is, and where it belongs. | `internal/web/pages/jobs` `TestInsertPage` (golden `insert-elsewhere.html`) |
-| For a blank tape that becomes copy 2 or 3, the page says which copy it becomes. | tapeshelf-cqg.46 |
+| For a blank tape that becomes copy 2 or 3, the page says which copy it becomes. | `internal/web/pages/jobs` `TestInsertStates` (cases "blank-copy-2" and "blank-copy-3") |
 | Skip frees the drive; the skipped job goes on when its tape comes while the drive is idle, and drops its question. | `internal/job` `TestSkip`, `TestASkippedJobStartsWhenTheDriveIsFree`; `internal/tape/blanktape` `TestSnoozeAndSkip` |
 | "Remind me in 1 h" changes nothing; the job goes on with its tape and a question stays open. | `internal/tape/blanktape` `TestSnoozeAndSkip`; `internal/job` `TestSnoozeEndsByItself` |
 | "Eject now" works while no job uses the tape, and takes a question about it back. | `internal/web/pages/jobs` `TestEject`; `internal/tape/blanktape` `TestAnswersThatComeTooLate` (case "the tape is ejected") |
@@ -728,7 +728,7 @@ As of December 21, 2026: 1363 decisions; 1330 with a test, 15 with an issue (som
 | Owners are kept as numbers. | `internal/api` `TestFiles` (`"owner":{"uid":…,"gid":…}`) |
 | The details of a file show the owner as numbers with the mode, and the whole sha256 (owner, 2026-12-21). | `internal/web/pages/files` `TestTheDetailsOfAFile` (golden `test/golden/pages/files/collection.html`) |
 | Only `user.` attributes; never `security.*`, `trusted.*`, `system.*`, nor `user.DOSATTRIB`. | `internal/filemeta` `TestWanted`, `TestRead` |
-| `user.org.netatalk.Metadata` is left out too. | tapeshelf-cqg.48 |
+| `user.org.netatalk.Metadata` is left out too. | `internal/filemeta` `TestWanted` (case `user.org.netatalk.Metadata`) |
 | Of a file with an ACL the mode is kept, its group digit being the mask. | Not testable here: Linux reports the ACL mask in the mode; tapeshelf stores the mode as it is |
 | At most 32 attributes and 4096 bytes, by name order; one that does not fit is left out whole and counted. | `internal/filemeta` `TestCollect` |
 | Attribute values are never shown on Files or in the API, only names and sizes. | `internal/api` `TestFiles`; `internal/web/pages/files` `TestPages` (golden `test/golden/pages/files/details.html`) |

@@ -117,6 +117,7 @@ func TestWanted(t *testing.T) {
 		"user.comment": true, "user.DosStream.x": true,
 		"user.": false, "userx": false, "security.capability": false, "trusted.overlay": false,
 		"system.posix_acl_access": false, "com.apple.quarantine": false, "user.DOSATTRIB": false, "": false,
+		"user.org.netatalk.Metadata": false,
 	} {
 		if wanted(name) != want {
 			t.Errorf("%q: %v", name, !want)

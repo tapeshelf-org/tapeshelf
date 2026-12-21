@@ -171,6 +171,23 @@ func TestInsertTapeLeaves(t *testing.T) {
 
 func TestInsertStates(t *testing.T) {
 	all := requests(t)
+	forCopy := map[string]string{
+		"blank-copy-2": "For copy 2 of “PS5 Vol. 2”, which belongs at Family house.",
+		"blank-copy-3": "For copy 3 of “PS5 Vol. 2”, which belongs at Home.",
+	}
+	for name := range forCopy {
+		all[name] = waitsFor(t, func(r *app.TapeRequest) {
+			r.Job.Kind = "copy"
+			var err error
+			r.Want, err = fixture.Open(fixture.Everyday).TapeCase(t.Context(), "T106")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if name == "blank-copy-3" {
+				r.Want.Tape.Copy, r.Want.Keep = 3, "home"
+			}
+		})
+	}
 	for name, want := range map[string]struct {
 		title   string
 		says    string // a part of where the tape is, or of the note
@@ -180,6 +197,8 @@ func TestInsertStates(t *testing.T) {
 		"mockup":            {"Insert a blank LTO-5 tape", "3 blank tapes on the shelf.", "Skip, run the next job, Remind me in 1 h", 6},
 		"foreign":           {"This tape belongs to another program", "Use this drive: LTO-5 · Ultrium 3000, serial number HU10427XJK.", "Skip, run the next job, Remind me in 1 h", 6},
 		"blank":             {"Insert a blank LTO-5 tape", "Waiting since Dec 18, 21:23.", "Skip, run the next job, Remind me in 1 h", 6},
+		"blank-copy-2":      {"Insert a blank LTO-5 tape", "Waiting since Dec 18, 21:23.", "Skip, run the next job, Remind me in 1 h", 6},
+		"blank-copy-3":      {"Insert a blank LTO-5 tape", "Waiting since Dec 18, 21:23.", "Skip, run the next job, Remind me in 1 h", 6},
 		"no-blank":          {"Insert a blank LTO-5 tape", "No blank tape is left", "Skip, run the next job, Remind me in 1 h", 6},
 		"ejected":           {"Insert a blank LTO-5 tape", "", "Skip, run the next job, Remind me in 1 h", 6},
 		"own":               {"Insert T006", "It is here (Home), in the case marked T006.", "Skip, run the next job, Remind me in 1 h", 7},
@@ -199,6 +218,9 @@ func TestInsertStates(t *testing.T) {
 		"done":              {"There is nothing to insert now", "The job is over.", "", 0},
 	} {
 		vm := newRequest(all[name], golden.Now)
+		if wantFor, ok := forCopy[name]; ok && vm.For != wantFor {
+			t.Errorf("%s: the blank tape is %q, want %q", name, vm.For, wantFor)
+		}
 		var buttons []string
 		for _, a := range vm.Actions {
 			buttons = append(buttons, a.Label)
