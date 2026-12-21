@@ -185,17 +185,27 @@ type UseVM struct {
 }
 
 // newSummary is the line below the title.
-// refused is how many more drives cannot be used.
-func newSummary(list []drives.Drive, refused int) string {
+// refused is how many more drives cannot be used. A drive on the card of another computer counts
+// also while it is gone, because it comes back when that computer is on, and the line names the
+// computer. What the drives do is only about those that are here.
+func newSummary(hub remote.HubState, list []drives.Drive, refused int) string {
 	here := slices.DeleteFunc(slices.Clone(list), func(d drives.Drive) bool { return d.State == drives.StateGone })
+	on := onComputers(hub, list)
+	counted := slices.DeleteFunc(slices.Clone(list), func(d drives.Drive) bool {
+		_, elsewhere := on[d.Serial]
+		return d.State == drives.StateGone && !elsewhere
+	})
 	var text []string
 	if refused > 0 {
 		text = append(text, copy.SettingsDrivesRefused(format.CountOf(refused, "drive", "drives")))
 	}
-	if len(here) == 0 {
+	if len(counted) == 0 {
 		return cmp.Or(strings.Join(text, ""), copy.SettingsDrivesNone)
 	}
-	text = slices.Insert(text, 0, format.CountOf(len(here), "drive", "drives"))
+	text = slices.Insert(text, 0, newWhere(hub, list, counted, on))
+	if len(here) == 0 {
+		return strings.Join(text, " · ")
+	}
 	ready := slices.DeleteFunc(slices.Clone(here), func(d drives.Drive) bool { return !d.Chosen() })
 	switch {
 	case len(ready) == 0 && len(here) == 1:
@@ -212,6 +222,41 @@ func newSummary(list []drives.Drive, refused int) string {
 		text = append(text, copy.SettingsDrivesStaging)
 	}
 	return strings.Join(text, " · ")
+}
+
+// newWhere is how many drives counted has, and on which other computers they are: "2 drives, 1 on the
+// computer workshop". on is onComputers.
+func newWhere(hub remote.HubState, list, counted []drives.Drive, on map[string]int) string {
+	text := []string{format.CountOf(len(counted), "drive", "drives")}
+	var names [2][]string // of the computers that are connected, and of those that are not
+	var n [2]int
+	for i, c := range computersOf(hub, list) {
+		k := 0
+		for _, d := range counted {
+			if at, ok := on[d.Serial]; ok && at == i {
+				k++
+			}
+		}
+		if k == 0 {
+			continue
+		}
+		off, name := 1, c.name
+		if c.agent != nil {
+			off, name = 0, cmp.Or(c.name, c.agent.From)
+		}
+		names[off], n[off] = append(names[off], name), n[off]+k
+	}
+	for off := range names {
+		if n[off] == 0 {
+			continue
+		}
+		some := ""
+		if n[off] < len(counted) {
+			some = format.Count(n[off])
+		}
+		text = append(text, copy.SettingsDrivesOn(some, copy.ElsewhereJoin(names[off]), len(names[off]) > 1, off == 1))
+	}
+	return strings.Join(text, ", ")
 }
 
 // howToConnect is for a page without drives. device is app.App.DriveDevice.

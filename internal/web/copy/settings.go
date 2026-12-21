@@ -44,7 +44,7 @@ const (
 	SettingsDrivesNotSet  = "TAPESHELF_DRIVE_DEVICE is not set, so tapeshelf does not look for a drive. The box below has the lines that compose.yml needs. Then start the container again."
 	SettingsDrivesChoose  = "none of them gets jobs until you choose one"
 	SettingsDrivesUnused  = "it gets no jobs until you choose it"
-	SettingsDrivesStaging = "copies of tapes go through the staging folder"
+	SettingsDrivesStaging = "tape copies go through the staging folder"
 	SettingsDrivesDirect  = "tape copies go straight from one to the other, no staging folder needed"
 	SettingsDrivesNewOne  = "a new drive waits for your decision"
 	SettingsDriveBuy      = "What if I buy another drive…"
@@ -227,6 +227,26 @@ func SettingsDriveSince(n, day string) string  { return n + ", since " + day }
 // SettingsDrivesAt is for an installation that looks at one device only.
 func SettingsDrivesAt(device string) string {
 	return "tapeshelf looks only at " + device + ", as TAPESHELF_DRIVE_DEVICE says, and finds no tape drive there. Connect the drive, or switch it on. The name can be another one now; with the lines in the box below, that does not matter."
+}
+
+// SettingsDrivesOn says on which other computers n of the drives are: "on the computer workshop", or
+// "1 on the computers workshop and garage". n is "" when all of them are there. off is for computers
+// that are not connected.
+func SettingsDrivesOn(n, computers string, several, off bool) string {
+	text := "on the computer " + computers
+	if several {
+		text = "on the computers " + computers
+	}
+	if n != "" {
+		text = n + " " + text
+	}
+	switch {
+	case off && several:
+		text += ", which are not connected"
+	case off:
+		text += ", which is not connected"
+	}
+	return text
 }
 
 // SettingsDrivesRefused is about "1 drive" or "2 drives".

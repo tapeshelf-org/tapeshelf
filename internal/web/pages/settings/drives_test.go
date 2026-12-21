@@ -24,6 +24,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/remote"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
@@ -48,7 +49,10 @@ func drive(t *testing.T, generation tape.Generation, change func(d *drives.Drive
 func in(state drives.State) func(*drives.Drive) { return func(d *drives.Drive) { d.State = state } }
 
 func TestDrivesPage(t *testing.T) {
-	for name, scenario := range map[string]fixture.Scenario{"drives": fixture.Everyday, "drives-fresh": fixture.FreshInstall, "drives-migration": fixture.Migration} {
+	for name, scenario := range map[string]fixture.Scenario{
+		"drives": fixture.Everyday, "drives-fresh": fixture.FreshInstall, "drives-migration": fixture.Migration,
+		"drives-another-computer": fixture.AnotherComputer, "drives-computer-off": fixture.ComputerOff,
+	} {
 		h := handlers(fixture.Open(scenario)).drives
 		rec := ask(h.Page, "GET", "/settings/drives", nil)
 		if rec.Code != http.StatusOK {
@@ -174,10 +178,10 @@ func TestSummary(t *testing.T) {
 		list []drives.Drive
 	}{
 		{"No drive is connected", []drives.Drive{drive(t, 5, in(drives.StateGone))}},
-		{"1 drive · copies of tapes go through the staging folder", []drives.Drive{five, drive(t, 7, in(drives.StateGone))}},
+		{"1 drive · tape copies go through the staging folder", []drives.Drive{five, drive(t, 7, in(drives.StateGone))}},
 		{"2 drives · tape copies go straight from one to the other, no staging folder needed", []drives.Drive{five, seven}},
 		{"2 drives · tape copies go straight from one to the other, no staging folder needed", []drives.Drive{reads, seven}},
-		{"2 drives · copies of tapes go through the staging folder", []drives.Drive{reads, reads}},
+		{"2 drives · tape copies go through the staging folder", []drives.Drive{reads, reads}},
 		{"3 drives · tape copies go straight from one to the other, no staging folder needed", []drives.Drive{reads, seven, five}},
 		{"2 drives · a new drive waits for your decision", []drives.Drive{five, undecided}},
 		{"2 drives · only one of them gets jobs", []drives.Drive{five, later}},
@@ -185,12 +189,61 @@ func TestSummary(t *testing.T) {
 		{"1 drive · it gets no jobs until you choose it", []drives.Drive{drive(t, 5, in(drives.StateGone)), undecided}},
 		{"2 drives · none of them gets jobs until you choose one", []drives.Drive{undecided, undecided}},
 	} {
-		if got := newSummary(tt.list, 0); got != tt.want {
+		if got := newSummary(remote.HubState{}, tt.list, 0); got != tt.want {
 			t.Errorf("got %q, want %q", got, tt.want)
 		}
 	}
-	if got := newSummary(nil, 1) + ", " + newSummary([]drives.Drive{five}, 2); got != "1 drive that cannot be used, 1 drive · 2 drives that cannot be used · copies of tapes go through the staging folder" {
+	if got := newSummary(remote.HubState{}, nil, 1) + ", " + newSummary(remote.HubState{}, []drives.Drive{five}, 2); got != "1 drive that cannot be used, 1 drive · 2 drives that cannot be used · tape copies go through the staging folder" {
 		t.Errorf("with refused drives: %q", got)
+	}
+}
+
+// A drive on another computer is counted while that computer has its card, also when it is not
+// connected, and the line names the computer, as design/screens/DrivesAgent.html does.
+func TestSummaryElsewhere(t *testing.T) {
+	five := drive(t, 5, func(d *drives.Drive) { d.Serial = "HU1" }) // in the NAS
+	there := drives.Drive{DriveInfo: workshopDrive, State: drives.StateBusy, Role: drives.RoleAll, Job: 57}
+	gone := there
+	gone.State, gone.Job = drives.StateGone, 0
+	garageDrive := workshopDrive
+	garageDrive.Serial, garageDrive.Computer = "HU2", "garage"
+	garage := remote.AgentState{Name: "Garage drive", From: "192.0.2.41:50100", Computer: remote.Computer{Name: "garage"}, Drives: []remote.OfferState{{Info: garageDrive}}}
+	inGarage := drives.Drive{DriveInfo: garageDrive, State: drives.StateIdle, Role: drives.RoleAll}
+	ended := &remote.Event{Computer: "workshop", Reason: "the other side does not answer"}
+	busy := workshop
+	busy.Drives = []remote.OfferState{{Info: workshopDrive, Work: remote.Writing}}
+	nameless := workshop
+	nameless.Computer.Name = ""
+	for _, tt := range []struct {
+		name, want string
+		hub        remote.HubState
+		list       []drives.Drive
+		refused    int
+	}{
+		{"", "1 drive, on the computer workshop · tape copies go through the staging folder", remote.HubState{Agents: []remote.AgentState{workshop}}, []drives.Drive{there}, 0},
+		{"summary-both", "2 drives, 1 on the computer workshop · tape copies go straight from one to the other, no staging folder needed", remote.HubState{Agents: []remote.AgentState{workshop}}, []drives.Drive{five, there}, 0},
+		{"", "2 drives, on the computers workshop and garage · tape copies go straight from one to the other, no staging folder needed", remote.HubState{Agents: []remote.AgentState{workshop, garage}}, []drives.Drive{there, inGarage}, 0},
+		{"", "3 drives, 2 on the computers workshop and garage · tape copies go straight from one to the other, no staging folder needed", remote.HubState{Agents: []remote.AgentState{workshop, garage}}, []drives.Drive{there, five, inGarage}, 0},
+		// The computer is off, or has lost the network.
+		{"summary-off", "1 drive, on the computer workshop, which is not connected", remote.HubState{Ended: ended}, []drives.Drive{gone}, 0},
+		{"", "1 drive, on the computer workshop, which is not connected", remote.HubState{}, []drives.Drive{gone}, 0},
+		{"", "1 drive, on the computer workshop, which is not connected · 1 drive that cannot be used", remote.HubState{}, []drives.Drive{gone}, 1},
+		{"summary-off-and-here", "2 drives, 1 on the computer workshop, which is not connected · tape copies go through the staging folder", remote.HubState{Ended: ended}, []drives.Drive{five, gone}, 0},
+		{"", "2 drives, on the computers workshop and garage, which are not connected", remote.HubState{}, []drives.Drive{gone, {DriveInfo: garageDrive, State: drives.StateGone}}, 0},
+		{"", "2 drives, 1 on the computer garage, 1 on the computer workshop, which is not connected · tape copies go through the staging folder", remote.HubState{Agents: []remote.AgentState{garage}}, []drives.Drive{gone, inGarage}, 0},
+		// It is back, and its drive still finishes what it did before.
+		{"", "1 drive, on the computer workshop", remote.HubState{Agents: []remote.AgentState{busy}}, []drives.Drive{gone}, 0},
+		{"", "1 drive, on the computer 192.0.2.40:50112 · tape copies go through the staging folder", remote.HubState{Agents: []remote.AgentState{nameless}}, []drives.Drive{there}, 0},
+		// A drive of the NAS that is gone is not counted.
+		{"", "No drive is connected", remote.HubState{}, []drives.Drive{drive(t, 5, in(drives.StateGone))}, 0},
+	} {
+		got := newSummary(tt.hub, tt.list, tt.refused)
+		if got != tt.want {
+			t.Errorf("got %q, want %q", got, tt.want)
+		}
+		if tt.name != "" {
+			golden.Check(t, tt.name, Summary(got))
+		}
 	}
 }
 

@@ -153,7 +153,7 @@ func (h *DrivesHandler) Check(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *DrivesHandler) summary(context.Context) (templ.Component, error) {
-	return Summary(newSummary(h.app.Drives(), len(h.app.RefusedDrives()))), nil
+	return Summary(newSummary(h.app.DriveAgents(), h.app.Drives(), len(h.app.RefusedDrives()))), nil
 }
 
 // begun are the states of a job that can have a drive.
