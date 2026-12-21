@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/a-h/templ"
 
@@ -146,6 +147,25 @@ func TestInsertFragments(t *testing.T) {
 	}
 	for name, r := range map[string]app.TapeRequest{"mockup": sampleRequest(t, fixture.Everyday, 58), "nothing": sampleRequest(t, fixture.Everyday, 59)} {
 		golden.Check(t, "insert-side-"+name, Side(newSide(r, golden.Now)))
+	}
+}
+
+func TestInsertTapeLeaves(t *testing.T) {
+	t.Parallel()
+	r := waitsFor(t, inDrive(drives.Loaded{
+		Tape: "T008", Stay: "abc", Leaving: drives.Leaving{At: golden.Now.Add(30 * time.Minute)},
+	}))
+	r.Drive.Serial = "HU 1"
+	body := html(t, Side(newSide(r, golden.Now)))
+	for _, want := range []string{
+		"Comes out at 21:54, because no job needs it.",
+		`hx-action="/drives/HU%201/keep" hx-method="post" hx-target="#jobs-insert-side-2"`,
+		`hx-vals="{&#34;stay&#34;:&#34;abc&#34;}"`,
+		`aria-label="Keep it in, HU 1">Keep it in</button>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("Insert a tape lacks %q:\n%s", want, body)
+		}
 	}
 }
 

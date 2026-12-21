@@ -422,6 +422,7 @@ func TestLimits(t *testing.T) {
 }
 
 func TestReadErrors(t *testing.T) {
+	t.Parallel()
 	long, lately := golden.Now.AddDate(-1, 0, 0), golden.Now.AddDate(0, 0, -20)
 	for _, tt := range []struct {
 		reads *drives.Reads
@@ -432,11 +433,35 @@ func TestReadErrors(t *testing.T) {
 		{&drives.Reads{Since: long}, "nothing read", false},
 		{&drives.Reads{Since: long, Uses: 3, Corrected: new(int64)}, "0 corrected", false},
 		{&drives.Reads{Since: lately, Uses: 3, Corrected: new(int64)}, "0 corrected, since Nov 28", false},
+		{&drives.Reads{Since: long, Uses: 3, Corrected: new(int64(1204))}, "1,204 corrected", false},
 		{&drives.Reads{Since: long, Uses: 3, Corrected: new(int64(1204)), Failed: 2}, "1,204 corrected, 2 failed", true},
 		{&drives.Reads{Since: long, Uses: 3}, "corrected: unknown, 0 failed", false},
 	} {
 		if got := readErrors(tt.reads, golden.Now); got.Value != tt.want || got.Bad != tt.bad {
 			t.Errorf("%+v: %+v, want %q", tt.reads, got, tt.want)
+		}
+	}
+}
+
+func TestTapeLeaves(t *testing.T) {
+	t.Parallel()
+	d := drive(t, 5, func(d *drives.Drive) {
+		d.Serial = "HU 1"
+		d.Loaded = &drives.Loaded{Tape: "T008", Stay: "abc", Leaving: drives.Leaving{At: golden.Now.Add(30 * time.Minute)}}
+	})
+	vm := newDriveList(driveData{list: []drives.Drive{d}}, golden.Now)
+	var body strings.Builder
+	if err := DriveList(vm).Render(t.Context(), &body); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"Comes out at 21:54, because no job needs it.",
+		`hx-action="/drives/HU%201/keep" hx-method="post" hx-target="#settings-drives-list"`,
+		`hx-vals="{&#34;stay&#34;:&#34;abc&#34;}"`,
+		`aria-label="Keep it in, HU 1">Keep it in</button>`,
+	} {
+		if !strings.Contains(body.String(), want) {
+			t.Errorf("the drive card lacks %q:\n%s", want, body.String())
 		}
 	}
 }

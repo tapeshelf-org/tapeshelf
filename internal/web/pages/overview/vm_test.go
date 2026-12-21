@@ -88,6 +88,28 @@ func TestFragments(t *testing.T) {
 	golden.Check(t, "next-due", Next(newNext(app.Overview{TapeChanges: []app.TapeChange{{Job: 57, Due: true, Tape: "T008", Name: "PS5 Vol. 3", Copy: 1}}}, golden.Now)))
 }
 
+func TestTapeLeaves(t *testing.T) {
+	t.Parallel()
+	d := drives.Drive{
+		DriveInfo: tape.DriveInfo{Serial: "HU 1", Generation: 5}, State: drives.StateIdle, Role: drives.RoleAll,
+		Loaded: &drives.Loaded{Tape: "T008", Stay: "abc", Leaving: drives.Leaving{At: golden.Now.Add(30 * time.Minute)}},
+	}
+	var body strings.Builder
+	if err := Drives(newDrives([]drives.Drive{d}, nil, golden.Now)).Render(t.Context(), &body); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"Comes out at 21:54, because no job needs it.",
+		`hx-action="/drives/HU%201/keep" hx-method="post" hx-target="#overview-drives"`,
+		`hx-vals="{&#34;stay&#34;:&#34;abc&#34;}"`,
+		`aria-label="Keep it in, HU 1">Keep it in</button>`,
+	} {
+		if !strings.Contains(body.String(), want) {
+			t.Errorf("Overview lacks %q:\n%s", want, body.String())
+		}
+	}
+}
+
 func TestStatus(t *testing.T) {
 	done := scan.Status{State: scan.Idle, FinishedAt: day(time.December, 17)}
 	busy := done

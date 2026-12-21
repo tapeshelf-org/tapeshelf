@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 21, 2026: 1363 decisions; 1314 with a test, 32 with an issue (some of them also with a test that proves a part), 23 not testable here.
+As of December 21, 2026: 1363 decisions; 1318 with a test, 27 with an issue (some of them also with a test that proves a part), 23 not testable here.
 
 ## Who it is for
 
@@ -1245,17 +1245,17 @@ As of December 21, 2026: 1363 decisions; 1314 with a test, 32 with an issue (som
 | A job keeps the device it began with; if the drive is gone, the job notices that itself. | `internal/tape/ltfs` `TestDriveInUseKeepsItsDevice`, `TestDriveVanishesDuringAJob` |
 | The first drive gets all jobs by itself; any other one, or two at the start, get jobs only after a click. | `internal/tape/drives` `TestLaterDriveIsNew`, `TestTheFirstScanChoosesOnlyASingleDrive` |
 | A drive without a serial number is not used; of two with the same number, only the known one, or else the first. | `internal/tape/ltfs` `TestSerialNumbers`; `internal/tape/drives` `TestUselessDrivesAreIgnored` |
-| A drive that nobody uses is asked every 10 seconds whether a tape is in it. | tapeshelf-cqg.59 |
+| A drive that nobody uses is asked every 10 seconds whether a tape is in it. | `internal/tape/ltfs` `TestIdleDriveIsAskedEveryTenSeconds` |
 | Every 5 minutes, and after each job, new tape and cleaning, the counters and TapeAlert flags are read again. | `internal/tape/ltfs` `TestCleaned` (part "a cleaning while another program had the drive"), `TestCorrectedReads`; `internal/tape/drives` `TestCalmDrive` |
 | Nothing is asked of a drive while a job uses it. | `internal/tape/ltfs` `TestNoCommandsWhileMounted`; `internal/tape/drives` `TestCalmDrive` |
 | What the drive does not say is unknown, never 0 and never "healthy". | `internal/tape/ltfs` `TestUnknownHealth`; `internal/tape/drives` `TestSilentDrive`; `internal/web/pages/settings` `TestUsedDrive` (case "unknown") |
 | Corrected read errors come from the drive's log page, counted per tape, so they are read before each eject and after each job. | `internal/tape/ltfs` `TestCorrectedReads` |
 | Failed reads are files tapeshelf could not read or got wrong, over 90 days, counted from the first job, with "since" on the page. | `internal/tape/drives` `TestHistory`; `internal/web/pages/settings` `TestReadErrors` |
-| No number of corrected read errors is called good or bad. | tapeshelf-cqg.59 |
+| No number of corrected read errors is called good or bad. | `internal/web/pages/settings` `TestReadErrors` (1,204 corrected, no failed reads) |
 | "Tapes it wrote" counts library tapes with files this drive wrote; formatting alone does not count. | `internal/tape/drives` `TestTapesWritten` |
 | A drive that asks for cleaning is on Problems until it stops asking, except while it is switched off. | `internal/app` `TestProblemsOfDrives`; `internal/tape/cleaning` `TestADirtyDriveIsStored` |
 | The last cleaning date is when tapeshelf saw a cleaning end that the drive counted; a used-up cartridge gives no date. | `internal/tape/ltfs` `TestCleaned`; `internal/tape/drives` `TestCleaning` |
-| A cleaning from before tapeshelf knew the drive has no date. | tapeshelf-cqg.59 |
+| A cleaning from before tapeshelf knew the drive has no date. | `internal/tape/ltfs` `TestEarlierCleaningsHaveNoDate` |
 | A cleaning cartridge can be inserted whenever no job uses the drive, also while a job waits for a tape. | `internal/tape/cleaning` `TestDirtyDriveGetsJobs`; `internal/tape/drives` `TestCleaningDuringAJob` |
 | "Clean the drive first" goes before all other jobs, ejects the tape in the drive and asks for the cartridge. | `internal/api` `TestCleaningGoesFirst`; `internal/tape/cleaning` `TestCleaning` |
 | The cleaning button is refused while another job keeps the drive, and says to insert the cartridge directly. | `internal/tape/cleaning` `TestRefusedCleanings` |
@@ -1282,9 +1282,9 @@ As of December 21, 2026: 1363 decisions; 1314 with a test, 32 with an issue (som
 | A tape is needed by a job that runs, keeps or waits in the drive, names the tape, could start there, or wants a blank one. | `internal/job` `TestWhoNeedsTheTapeInADrive` |
 | A scheduled job counts only if it begins within 24 hours after the tape would come out. | `internal/job` `TestWhoNeedsTheTapeInADrive` (cases "soon", "later"); `internal/tape/ejecting` `TestJobsThatComeAndGo` |
 | The second copy of a snapshot does not keep the tape of the first in; each tape gets its own message. | `test/e2e` `TestSecondChainAndATapeThatNoJobNeeds` |
-| A check or copy that is only due, and not queued, does not keep the tape in. | tapeshelf-cqg.60 |
+| A check or copy that is only due, and not queued, does not keep the tape in. | `internal/tape/ejecting` `TestDueWorkDoesNotKeepATape` (cases "check", "copy") |
 | Right before ejecting, jobs and setting are read again; a job added then keeps the tape or asks for it. | `internal/tape/ejecting` `TestAJobIsAddedBeforeTheDecision`, `TestAJobIsAddedAfterTheDecision`, `TestTheSettingChangesInTheLastMoment` |
-| Overview, Jobs, "Insert a tape" and Settings › Drives say when the tape comes out, with "Keep it in". | `internal/web/pages/jobs` `TestLeaves` (golden `drives-leaving`) for Jobs only; tapeshelf-cqg.60 for the others |
+| Overview, Jobs, "Insert a tape" and Settings › Drives say when the tape comes out, with "Keep it in". | `internal/web/pages/jobs` `TestLeaves` (golden `drives-leaving`), `TestInsertTapeLeaves`; `internal/web/pages/overview` `TestTapeLeaves`; `internal/web/pages/settings` `TestTapeLeaves` |
 | "Keep it in" lasts until a person or a job ejects it, also after jobs and a restart; switching the setting off forgets it. | `internal/tape/ejecting` `TestKeeping` |
 | A tape the drive does not give out is told once, shown on the pages, and never tried again with that tape. | `internal/tape/ejecting` `TestATapeThatTheDriveDoesNotGiveOut`; `internal/app` `TestTellingWhatIsOut` |
 | A drive that is switched off or has no role is left alone. | `internal/tape/ejecting` `TestADriveThatWasAwayOrGetsNoJobs` |
