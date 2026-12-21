@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 21, 2026: 1363 decisions; 1300 with a test, 47 with an issue (some of them also with a test that proves a part), 23 not testable here.
+As of December 21, 2026: 1363 decisions; 1303 with a test, 44 with an issue (some of them also with a test that proves a part), 23 not testable here.
 
 ## Who it is for
 
@@ -1556,9 +1556,9 @@ As of December 21, 2026: 1363 decisions; 1300 with a test, 47 with an issue (som
 | "Deleted from the NAS" counts again apart those that no tape has in their last version. | `internal/scan` `TestWhatChanged` (case "deleted", and the sums in `changes`) |
 | "Not in a collection" lists ownerless folders not left out, with files directly in `/storage` apart. | `internal/scan` `TestChangesSayWhatIsOutOfDate`; `internal/collection` `TestUnassigned` (case "files directly in the storage folder"); `internal/web/pages/collections` `TestUndecidedTile` |
 | A scan that had not ended when the last tape was written still counts; without a tape everything counts. | `internal/scan` `TestWhatChanged` (case "a tape written during a scan hides nothing of it") |
-| Of a volume with several copies, the first copy that counts decides "since a tape was written". | tapeshelf-cqg.67 |
+| Of a volume with several copies, the first copy that counts decides "since a tape was written". | `internal/scan` `TestWhatChangedSinceTheFirstCountingCopy` |
 | Numbers count files: a moved folder is as many moves as files. | `internal/scan` `TestWhatChanged` (case "a moved folder") |
-| A duplicate that waits counts each time. | tapeshelf-cqg.67 |
+| A duplicate that waits counts each time. | `internal/scan` `TestWhatChangedCountsWaitingDuplicates` |
 | The table of file histories (changed back, moved twice, deleted and back, and so on) counts as listed. | `internal/scan` `TestWhatChanged` (all cases) |
 | A file written but not read back is "Unverified"; one whose only tape was lost is new again with "Lost". | `internal/collection` `TestTapeState`; `internal/web/pages/collections` `TestChangedRow` |
 | A file moved into another collection is moved in the old one and new in the other. | `internal/scan` `TestCollectionsInsideEachOther` |
@@ -1608,7 +1608,7 @@ As of December 21, 2026: 1363 decisions; 1300 with a test, 47 with an issue (som
 | A choice never gives a drive a job that its role does not allow. | `internal/app` `TestPlanWithRoles` |
 | "Close now" and "New chain" mark open tapes, which get nothing new until the next volume begins, and can be taken back. | `test/e2e` `TestChoicesForANewGeneration`; `internal/collection` `TestTapesForWaitingAfterChoices` |
 | "Start Vol. now" counts once and only for that generation; the next volume waits for the threshold again. | `test/e2e` `TestStartNow`; `internal/collection` `TestTapesForWaitingAfterChoices` |
-| If the collection's last job was cancelled or failed, "Start now" brings a new job. | tapeshelf-cqg.68 |
+| If the collection's last job was cancelled or failed, "Start now" brings a new job. | `internal/collection/archiving` `TestStartNowAfterAnEndedJob` (cases "cancelled", "failed") |
 | There is a choice only where the drives leave one. | `internal/app` `TestLimitedByTheDrive`; `internal/app/fixture` `TestMigrationChoices` |
 | "Apply plan" is all or nothing; with "replaces it" open tapes the new drive only reads are closed, unreadable ones stay open. | `test/e2e` `TestReplacingTheDrive`; `internal/collection` `TestChoicesAreForOneState` |
 | Apply is refused if drives, tapes, collections or choices changed since shown, but not for waiting sizes; the new plan is shown. | `internal/collection` `TestChoicesAreForOneState`; `internal/app` `TestPlanChanges`; `test/e2e` `TestThePagesAboutANewDrive` |

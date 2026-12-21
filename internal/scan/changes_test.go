@@ -11,9 +11,14 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
 
 // tapeWritten is what a job does when it has written files of the NAS to a tape.
@@ -261,6 +266,113 @@ func TestChangesSayWhatIsOutOfDate(t *testing.T) {
 		settle()
 		if c = changes(); c.NotInCollection.Amount != (catalog.Amount{Files: 3, Bytes: 7}) || len(c.NotInCollection.Folders) != 1 {
 			t.Errorf("with the cloud mount: %+v", c.NotInCollection)
+		}
+	})
+}
+
+// A later copy knows only what the first copy had, even if a scan has found changes since.
+// Once the first copy no longer counts, the next counting copy supplies the boundary.
+func TestWhatChangedSinceTheFirstCountingCopy(t *testing.T) {
+	t.Parallel()
+	test(t, func(r *rig) {
+		t := r.t
+		ctx := r.t.Context()
+		cfg, err := config.Load([]string{"TAPESHELF_DATA_DIR=" + t.TempDir()})
+		r.must(err)
+		current, err := settings.Open(ctx, cfg, r.store)
+		r.must(err)
+		lib := library.New(r.store, events.New(), current)
+		usage := tape.Usage{Capacity: 1000, Free: 900}
+		format := func(copy int) (formatted library.Tape) {
+			t.Helper()
+			r.must(lib.Change(ctx, func(tx *library.Tx) error {
+				job := int64(copy)
+				if _, err := tx.Reserve(job, library.Target{Collection: "all", Volume: 1, Copy: copy}); err != nil {
+					return err
+				}
+				begun, err := tx.Begin(job, tape.Tape{Cartridge: fmt.Sprint("cartridge", copy), Generation: 5})
+				if err != nil {
+					return err
+				}
+				formatted, err = tx.Formatted(job, tape.VolumeInfo{UUID: fmt.Sprint("volume", copy), Barcode: begun.Barcode}, usage)
+				return err
+			}))
+			return formatted
+		}
+		r.write("a/x=x", "a/y=yy", "a/z=zzz")
+		r.scan()
+		first := format(1)
+		r.tape = first.Row
+		r.archive("a/x", "a/y", "a/z")
+		var copies []catalog.Written
+		for _, path := range []string{"a/x", "a/y", "a/z"} {
+			f := r.file(path)
+			at := f.Locations[0]
+			copies = append(copies, catalog.Written{Partition: at.Partition, Block: at.Block, Size: at.Size, CopyOf: at.TapeFile})
+		}
+		time.Sleep(time.Second)
+		written := time.Now().Truncate(time.Second)
+		r.must(lib.Change(ctx, func(tx *library.Tx) error {
+			if err := tx.Written(first.ID, usage); err != nil {
+				return err
+			}
+			return tx.Fill(first.ID)
+		}))
+		time.Sleep(time.Second)
+		r.rename("a/x", "a/x2")
+		r.remove("a/y")
+		r.scan()
+		time.Sleep(time.Second)
+		second := format(2)
+		ids, err := r.Catalog.RecordWritten(ctx, second.Row, 2, time.Now(), copies)
+		r.must(err)
+		r.must(r.Catalog.Verified(ctx, ids, time.Now()))
+		copied := time.Now().Truncate(time.Second)
+		r.must(lib.Change(ctx, func(tx *library.Tx) error {
+			if err := tx.Written(second.ID, usage); err != nil {
+				return err
+			}
+			return tx.Fill(second.ID)
+		}))
+		// A later scan must not hide these changes either.
+		time.Sleep(time.Second)
+		r.scan()
+		if got := r.changes(); got != "moved a/x to a/x2 saved, deleted a/y saved" {
+			t.Errorf("after copy 2: %s", got)
+		}
+		changes, err := r.collections.Changes(ctx)
+		r.must(err)
+		if since := changes.Collections[0].Since; since == nil || !since.Equal(written) {
+			t.Errorf("changes count since %v, want copy 1 at %v", since, written)
+		}
+
+		r.must(lib.Change(ctx, func(tx *library.Tx) error { return tx.Lose(first.ID) }))
+		if got := r.changes(); got != "" {
+			t.Errorf("after copy 1 was lost: %s", got)
+		}
+		changes, err = r.collections.Changes(ctx)
+		r.must(err)
+		if since := changes.Collections[0].Since; since == nil || !since.Equal(copied) {
+			t.Errorf("changes count since %v, want the first counting copy at %v", since, copied)
+		}
+	})
+}
+
+// Equal content on the NAS is still two waiting files until a tape has it.
+func TestWhatChangedCountsWaitingDuplicates(t *testing.T) {
+	t.Parallel()
+	test(t, func(r *rig) {
+		t := r.t
+		r.write("a/x=same", "a/y=same")
+		r.scan()
+		if got := r.changes(); got != "new a/x never, new a/y never" {
+			t.Errorf("waiting duplicates: %s", got)
+		}
+		changes, err := r.collections.Changes(r.t.Context())
+		r.must(err)
+		want := collection.Amounts{NewOrChanged: catalog.Amount{Files: 2, Bytes: 8}, Items: 2}
+		if changes.Amounts != want || changes.Collections[0].Amounts != want {
+			t.Errorf("waiting duplicates: total %+v, collection %+v, want %+v", changes.Amounts, changes.Collections[0].Amounts, want)
 		}
 	})
 }

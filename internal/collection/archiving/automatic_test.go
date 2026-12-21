@@ -634,3 +634,58 @@ func TestDryRun(t *testing.T) {
 		}
 	})
 }
+
+// Applying Start now clears the last job's hold and wakes Automatic, which queues a new write.
+func TestStartNowAfterAnEndedJob(t *testing.T) {
+	t.Parallel()
+	for _, state := range []job.State{job.Cancelled, job.Failed} {
+		t.Run(string(state), func(t *testing.T) {
+			t.Parallel()
+			itself(t, func(t *testing.T, r *rig) {
+				r.begin()
+				r.item("g/1")
+				g := r.collect("g")
+				r.setThreshold(g, itemSize)
+				r.scan()
+				page := must(r.engine.List(t.Context(), []job.State{job.Queued, job.Waiting}, paging.Request{Limit: paging.MaxLimit}))
+				if len(page.Items) != 1 {
+					t.Fatalf("before ending the job: %+v", page.Items)
+				}
+				previous := page.Items[0].ID
+				r.until(previous, "waiting")
+				if state == job.Cancelled {
+					must(r.engine.Cancel(t.Context(), previous))
+				} else {
+					r.drive.set(func() { r.drive.formatError = errors.New("format failed") })
+					r.insert(r.blank())
+				}
+				r.until(previous, string(state))
+				r.insert(nil)
+				r.wait(0)
+				r.wantJobs("the ended job stays ended", "g "+string(state), "first done")
+				r.wantWhy("the last job prevents a new one", "g "+string(state)+fmt.Sprint(" ", itemSize))
+
+				facts := must(r.collections.GenerationFacts(t.Context(), r.drives.List()))
+				choices := r.collections.Choosing(r.library, r.drives.List, collection.GenerationChoices{
+					Generation: 5, Version: facts.Version, StartNow: map[string]bool{g: true},
+				})
+				r.must(choices.Alone(t.Context()))
+				if !choices.Publish() {
+					t.Fatal("Start now did not publish the choices")
+				}
+				r.wait(0)
+				page = must(r.engine.List(t.Context(), []job.State{job.Queued, job.Waiting}, paging.Request{Limit: paging.MaxLimit}))
+				if len(page.Items) != 1 {
+					t.Fatalf("Start now queued %d jobs, want one", len(page.Items))
+				}
+				next := page.Items[0]
+				if next.ID <= previous || next.Kind != Name || next.Collection != g || !next.Automatic {
+					t.Errorf("Start now queued %+v after job %d", next, previous)
+				}
+				if ended := r.get(previous); ended.State != state {
+					t.Errorf("Start now changed the old job to %s", ended.State)
+				}
+			})
+		})
+	}
+}
