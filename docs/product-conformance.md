@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 21, 2026: 1363 decisions; 1334 with a test, 11 with an issue (some of them also with a test that proves a part), 23 not testable here.
+As of December 21, 2026: 1363 decisions; 1338 with a test, 6 with an issue (some of them also with a test that proves a part), 23 not testable here.
 
 ## Who it is for
 
@@ -915,7 +915,7 @@ As of December 21, 2026: 1363 decisions; 1334 with a test, 11 with an issue (som
 | A job that uses NAS files, and the scanner, come first: previews stop at once, also mid-file, and resume afterwards. | `internal/preview` `TestAJobComesFirst` |
 | After a restart, making previews goes on where it stopped. | `internal/preview` `TestARestart` |
 | Without `TAPESHELF_PREVIEW_WORKERS` two previews are made at once; the variable sets the shared limit with summary pictures. | `internal/preview` `TestWorkers`; `internal/preview` `TestAtOnce`; `internal/preview` `TestSlots` |
-| The programs that make previews run with the lowest priority. | tapeshelf-cqg.53 |
+| The programs that make previews run with the lowest priority. | `internal/preview` `TestProgramsRunAtLowestPriority` (Linux: nice 19 and idle I/O class, through the shared program launcher) |
 | The type of a file comes from its name; files beginning with `._` are none. | `internal/preview` `TestKindOf` |
 | Files on a cloud mount get no previews. | `internal/preview` `TestTroubleThatPasses` (file `4.jpg` on the cloud place) |
 | A file that cannot be read costs only its own preview; the reason is noted and it is retried only after a change of content, size or version. | `internal/preview` `TestAFailureIsNotedOnce`; `internal/preview` `TestAnotherVersion`; `internal/preview` `TestBrokenFiles` |
@@ -926,7 +926,7 @@ As of December 21, 2026: 1363 decisions; 1334 with a test, 11 with an issue (som
 | After `previews.db` is lost, previews of gone photos load from tapes, and the page offers every volume that may have them. | `internal/preview/loading` `TestTheDatabaseIsLost`; `internal/api` `TestWhereToLoadPreviewsFrom` (case "nobody knows what the tapes have") |
 | After `previews.db` is lost, summary pictures come with the next answer of the exporter. | `internal/collection/describing` `TestPicturesAfterAPowerCut` |
 | A damaged `previews.db` is replaced by itself. | `internal/store` `TestPreviewsThatAreDamagedAreReplaced` |
-| `previews.db` is in no backup of the catalog. | tapeshelf-cqg.53 |
+| `previews.db` is in no backup of the catalog. | `internal/catalog/backup` `TestCatalogCopiesContainNoPreviews` (backup and tape export: no preview bytes or tables) |
 | A tape with photos gets `previews.zip` by hash and an `index.html` that shows them by month without tapeshelf or internet. | `internal/ontape` `TestPhotos`; `internal/web/pages/phototape` `TestThePageNeedsNothingElse`; `test/browser` `TestThePageOnATapeWithPhotos` |
 | Before writing, a job waits for previews that can still come, says how many, and they are made before other collections. | `internal/collection/archiving` `TestWaitingForPreviews`; `internal/preview` `TestAJobWaitsForPreviews` |
 | The wait is one hour at most, and none when nothing can be made (programs missing). | `internal/collection/archiving` `TestWaitingForPreviews` (case "they take for ever"); `internal/preview` `TestAJobWaitsForPreviews` ("The programs are gone") |
@@ -937,7 +937,7 @@ As of December 21, 2026: 1363 decisions; 1334 with a test, 11 with an issue (som
 | After writing, the job records which previews it read back, so they may be pruned. | `test/e2e` `TestPruneAndLoadPreviews` |
 | Preview files on a tape hold no position; the catalog copy has positions only if the collection keeps them. | `internal/ontape` `TestPhotos`; `internal/ontape` `TestManifestWithAndWithoutDetails`; `test/e2e` `TestPreviewsOnTheTape` |
 | "Kept here" goes by the photo's date in whole calendar years of the NAS clock. | `internal/preview` `TestWhatStays`; `internal/preview` `TestAYearEnds` |
-| A photo without a known date keeps its preview unless the setting is "none". | tapeshelf-cqg.53 |
+| A photo without a known date keeps its preview unless the setting is "none". | `internal/preview` `TestWhatStaysWithoutADate` (all retention settings) |
 | A preview goes only if read back from a tape that is not lost, damaged, destroyed, replaced or suspect. | `internal/preview` `TestTheOnlyPreviewStays` |
 | A check reads the previews too; those in a damaged file are not safe any more and stay or are made again. | `test/e2e` `TestPruneAndLoadPreviews` (part "A check finds"); `internal/preview/loading` `TestDamaged` |
 | Pruning runs after scans and setting changes, never while a job needs the disk, and the file shrinks. | `internal/preview` `TestNothingGoesDuringAJob`; `internal/preview` `TestDeleteGivesRoomBack`; `internal/store` `TestPreviewsGiveRoomBack` |
@@ -953,7 +953,7 @@ As of December 21, 2026: 1363 decisions; 1334 with a test, 11 with an issue (som
 | The date of a photo or video comes from the listed tags in order, then the file time. | `internal/preview` `TestWhenAPhotoWasTaken` |
 | The date is wall-clock time where it was taken, with the zone kept, not converted. | `internal/preview` `TestWhenAPhotoWasTaken` (cases "with its zone", "a phone") |
 | Only UTC times and file times are converted to the container's zone. | `internal/preview` `TestWhenAPhotoWasTaken` (cases "a video in UTC", "nothing"); `internal/preview` `TestMake` |
-| Impossible dates are ignored: zeros, nonexistent days, over a day ahead, before 1826, and unset-clock starts. | `internal/preview` `TestWhenAPhotoWasTaken` (zeros, no such day, future, 1904, 1970, 2000); tapeshelf-cqg.53 |
+| Impossible dates are ignored: zeros, nonexistent days, over a day ahead, before 1826, and unset-clock starts. | `internal/preview` `TestWhenAPhotoWasTaken` (zeros, no such day, future, before 1826, 1904, 1970, 1980, 2000; valid dates at the 1826 boundary and one second after the 1980 clock start) |
 | A date taken from the file time is marked as such. | `internal/preview` `TestWhenAPhotoWasTaken` (suffix "file") |
 | Photos collections keep the camera and video length; positions are not even read unless allowed. | `internal/preview` `TestCamera`; `internal/preview` `TestMake`; `internal/preview` `TestPosition` |
 | Each photo on the NAS appears once, current version, with the first copy that counts, or the next if lost. | `internal/catalog` `TestWhichPhotosAreShown` (cases "on two tapes", "on two tapes, and the first is lost") |
@@ -996,7 +996,7 @@ As of December 21, 2026: 1363 decisions; 1334 with a test, 11 with an issue (som
 | Another exporter takes over at its first good answer; "Remove" deletes entries at once except those a tape has. | `internal/catalog` `TestTheExporterIsRemoved`; `test/e2e` `TestTheStepFollowsTheSettings` |
 | Pictures become JPEGs of at most 400 px, transparency white, with no metadata kept. | `internal/preview` `TestEntryPicture` |
 | Pictures are made in the background, nothing waits for them, and what the page shows first (by title) is made first. | `internal/collection/describing` `TestNobodyWaitsForPictures`; `internal/collection/describing` `TestTheOrderOfThePictures`; `test/e2e` `TestAJobDoesNotWaitForPictures` |
-| Summary pictures run at the lowest priority. | tapeshelf-cqg.53 |
+| Summary pictures run at the lowest priority. | `internal/preview` `TestProgramsRunAtLowestPriority` (Linux: nice 19 and idle I/O class, through the launcher shared with previews) |
 | One picture per processor, 8 at most; `TAPESHELF_PREVIEW_WORKERS` overrides, and photo previews share the limit. | `internal/preview` `TestAtOnce`; `internal/preview` `TestSlots` |
 | While a job uses NAS files, pictures are made one at a time and do not stop. | `internal/collection/describing` `TestPicturesDuringAJob` |
 | An unchanged picture is not made again, and a shared one is made once. | `internal/collection/describing` `TestPicturesAreMade` |
