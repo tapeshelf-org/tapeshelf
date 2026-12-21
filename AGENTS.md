@@ -215,7 +215,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/tape/tapetest` | the conformance suite that every implementation of `Drive` must pass |
 | `internal/lab` | `tapeshelf lab`: the measurements on real hardware of `docs/hardware-runs.md`. A prototype that will be deleted; nothing else uses it |
 | `internal/buffer` | whether the tape keeps running while files are written, kept for each job and source, and what a buffer in the staging folder would change. `advice.go` is the only place that decides when the tape stops too often, and what is news about it; `spool.go` does the same for the spool of a drive in another computer, with the same model. See "Write files to a tape" |
-| `internal/catalog` | collections, folders, items, files with their versions, and where each is on tape; the lists of files and the search. `catalogtest/` fills a catalog with realistic files. See "Catalog" and "Lists and search" |
+| `internal/catalog` | collections, folders, items, files with their versions, and where each is on tape; the lists of files and the search. `catalogtest/` fills a catalog with realistic files: `Fill` one collection, `FillHousehold` four with past versions, deleted and renamed folders and second copies. See "Catalog" and "Lists and search" |
 | `internal/catalog/backup` | the backups of the catalog, every night and on request, and the same export for a tape. Its package comment says what is in one and how it deals with a share that is gone. See "Backups of the catalog" |
 | `internal/schedule` | runs something every day at the same time, also after a night when the server was off, and the date that is some months after another one |
 | `internal/collection` | the rules for collections: settings of each kind, ids, which folder belongs to whom, what is not possible any more when there is a tape; which files are an item, and what goes into a pack; what to suggest for folders without a collection. It has no tables. See "Who a folder belongs to" and "Items and packs" |
@@ -1065,7 +1065,7 @@ err = folder.Check(ctx)
   | blocks of 64 files, the whole path | 6 to 9.6 | everything |
 
   Blocks of 256 would take 2.3 to 5.6 bytes, but a search would compare four times as many files for the same result.
-- Measured on an Apple M-series computer with five million files (`make test-scale`): a search takes 28 ms at most for a page, and the usual ones less than 10 ms; a page of a folder or of a tape 7 ms. The index has 6.1 of the 300 bytes for each file. It adds 5 seconds to the 19 that recording a million new files takes, and an older catalog gets it at about the same speed, while other writers wait for 0.13 s at most.
+- Measured on an Apple M-series computer with five million files (`make test-scale`, `docs/performance.md`): a search takes 15 ms at most for a page, and the usual ones less than 5 ms; a page of a folder or of a tape 5 ms. The index has 5.9 of the 322 bytes for each file. It adds 5 seconds to the 19 that recording a million new files takes, and an older catalog gets it in 16 seconds, while other writers wait for 0.1 s at most.
 
 ### Photos by month
 
@@ -1149,7 +1149,7 @@ Width matters: five million files make 1.5 GB at 300 bytes each. `TestBytesPerFi
 
 After you add or change a query in `queries/catalog.sql`, `changes.sql`, `files.sql`, `photos.sql`, `search.sql`, `summaries.sql` or `summary_search.sql`, add the index that it must use to `TestCatalogQueryPlans` in `internal/store`. The test fails for a query without a line, for a scan of a large table, and for a sort. SQLite may start a join from the wrong table, because it has no statistics; `CROSS JOIN` fixes the order.
 
-`EXPLAIN` shows a plan, not a speed. `catalogtest.Fill` makes a catalog of any size to measure.
+`EXPLAIN` shows a plan, not a speed. `catalogtest.Fill` and `FillHousehold` make a catalog of any size to measure. `TestCatalogOfFiveMillionFiles` in `test/scale` measures a household with five million files: the thresholds and the results are in `docs/performance.md`.
 
 ### Backups of the catalog
 
@@ -1166,7 +1166,7 @@ After you add or change a query in `queries/catalog.sql`, `changes.sql`, `files.
 - A copy has no API tokens and no answers to requests. It has the jobs as they were: the job that wrote the tape is still running in the copy on that tape.
 - For some minutes, a copy needs as much room in the data directory as the catalog. Writers do not wait for it, but the log grows meanwhile.
 - A rule that deletes a file in the backup folder needs a case in `TestDeletesOnlyItsOwn`.
-- Measured on an Apple M-series computer with 300,000 files, 85 MB: the copy takes 0.7 s and compressing it to 43 MB 0.3 s. While the copy was made, a write transaction took 0.3 ms in the middle and 19 ms at most, against 7 ms without a copy.
+- Measured on an Apple M-series computer with 300,000 files, 85 MB: the copy takes 0.7 s and compressing it to 43 MB 0.3 s. While the copy was made, a write transaction took 0.3 ms in the middle and 19 ms at most, against 7 ms without a copy. With five million files, 1.6 GB, the copy for a tape takes 7.8 s and has 773 MB, and another writer waited for 5 ms at most (`docs/performance.md`).
 
 ### Recover the catalog
 
@@ -1726,7 +1726,7 @@ func TestPauseChangesTheCard(t *testing.T) {
 
 ### Lint rules
 
-`make lint` reports everything in one run. It runs gofmt, `templ fmt`, `go vet`, [staticcheck](https://staticcheck.dev/docs/checks), the upgrade check of htmx, a comparison of the vendored scripts with their npm packages, and these rules of `tools/lint`:
+`make lint` reports everything in one run. It runs gofmt, `templ fmt`, `go vet` (also on the files of the extended tiers, with the tags of `test/budget.yml`), [staticcheck](https://staticcheck.dev/docs/checks), the upgrade check of htmx, a comparison of the vendored scripts with their npm packages, and these rules of `tools/lint`:
 
 | Rule | Fails on |
 | --- | --- |

@@ -81,12 +81,19 @@ func firstDifference(a, b string) int {
 	return min(len(as), len(bs))
 }
 
+// vet compiles the files of the extended tiers too, which have build tags. Each of them has
+// one, so one run with all of them leaves out no file.
 func vet(ctx context.Context, root string) (string, error) {
+	tags, err := tierTags(root)
+	if err != nil {
+		return "", err
+	}
+	args := []string{"vet", "-tags=" + strings.Join(tags, ","), "./..."}
 	outs, errs := make([]string, len(systems)), make([]error, len(systems))
 	var wg sync.WaitGroup
 	for i, system := range systems {
 		wg.Go(func() {
-			cmd := command(ctx, root, "go", "vet", "./...")
+			cmd := command(ctx, root, "go", args...)
 			cmd.Env = append(cmd.Env, "GOOS="+system)
 			outs[i], errs[i] = output(cmd)
 		})
@@ -100,6 +107,24 @@ func vet(ctx context.Context, root string) (string, error) {
 		}
 	}
 	return problems.String(), errors.Join(errs...)
+}
+
+// tierTags returns the build tags of the tiers in test/budget.yml, or none if there is no such
+// file.
+func tierTags(root string) ([]string, error) {
+	limits, err := os.ReadFile(filepath.Join(root, "test", "budget.yml"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	var tags []string
+	for line := range strings.Lines(string(limits)) {
+		if tag, ok := strings.CutPrefix(strings.TrimSpace(line), "tag:"); ok {
+			tags = append(tags, strings.TrimSpace(tag))
+		}
+	}
+	return tags, nil
 }
 
 // staticcheck checks all systems in one run. So it knows that code is used if

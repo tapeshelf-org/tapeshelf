@@ -30,9 +30,12 @@ func project(t *testing.T, files map[string]string) string {
 func TestToolSteps(t *testing.T) {
 	const printf = "package p\n\nimport \"fmt\"\n\nfunc init() { fmt.Printf(\"%d\", \"x\") }\n"
 	bad := project(t, map[string]string{
-		"a.go":                     "package p\n\nfunc same(a int)  bool { return a == a }\n\nvar _ = same\n",
-		"b_linux.go":               printf,
-		"b_darwin.go":              "package p\n\n" + strings.TrimPrefix(printf, "package p\n"),
+		"a.go":        "package p\n\nfunc same(a int)  bool { return a == a }\n\nvar _ = same\n",
+		"b_linux.go":  printf,
+		"b_darwin.go": "package p\n\n" + strings.TrimPrefix(printf, "package p\n"),
+		// Only a tier of test/budget.yml compiles it.
+		"c_scale_test.go":          "//go:build scale\n\n" + strings.Replace(printf, "init", "Init", 1),
+		"test/budget.yml":          "extended:\n  - name: scale\n    tag: scale\n    limit: 30m\n",
 		"internal/web/jobs.templ":  "package web\n\ntempl Jobs(x string) {\n\t<p hx-vars={ x }>a</p>\n}\n",
 		"internal/web/files.templ": "package web\n\ntempl Files() {\n\t<p>a</p>\n  <p>b</p>\n}\n",
 
@@ -54,7 +57,7 @@ func TestToolSteps(t *testing.T) {
 	}{
 		{step{"gofmt", gofmt}, []string{"gofmt -w", "a.go\n"}},
 		{step{"templ fmt", templFmt}, []string{"internal/web/files.templ:5: ", "tool templ fmt"}},
-		{step{"go vet", vet}, []string{"b_linux.go:5", "b_darwin.go:6"}},
+		{step{"go vet", vet}, []string{"b_linux.go:5", "b_darwin.go:6", "c_scale_test.go:7"}},
 		{step{"staticcheck", staticcheck}, []string{"a.go:3", "SA4000"}},
 		{step{"htmx", htmxCheck(false)}, []string{"internal/web/jobs.templ:4: ", "hx-vars is removed"}},
 		{step{"vendored scripts", vendoredCheck(false)}, []string{"internal/web/static/htmax.min.js differs from htmx.org"}},

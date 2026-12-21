@@ -1,6 +1,8 @@
 package storetest
 
 import (
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -71,5 +73,34 @@ func TestAfterCrashHasWhatWasCommitted(t *testing.T) {
 		if err != nil || len(settings) != 1 || settings[0].Value != tt.want {
 			t.Errorf("%s: the store has %v, %v, want %s", name, settings, err, tt.want)
 		}
+	}
+}
+
+// make test-scale times the migration with it, and then the schema must be the one of today.
+func TestWithoutMovedTapes(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	const schema = "SELECT type, name, sql FROM sqlite_schema ORDER BY name"
+	s, err := store.Open(t.Context(), dir)
+	if err == nil {
+		err = s.Close()
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := Query(t, dir, schema)
+	WithoutMovedTapes(t, dir)
+	if older := Query(t, dir, schema); len(older) >= len(before) {
+		t.Fatalf("the schema has %d entries without the moved tapes, and %d with them", len(older), len(before))
+	}
+	s, err = store.Open(t.Context(), dir)
+	if err == nil {
+		err = s.Close()
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after := Query(t, dir, schema); !slices.Equal(after, before) {
+		t.Errorf("the schema after the migrations differs:\n%s\nwant\n%s", strings.Join(after, "\n"), strings.Join(before, "\n"))
 	}
 }

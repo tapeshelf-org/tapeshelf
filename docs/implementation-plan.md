@@ -345,7 +345,7 @@ The first four risks need the real HP Ultrium 3000 and come first; only the firs
 2. **Resume after power loss.** What LTFS guarantees at a sync point, how to force a sync from outside, and how long `ltfsck` takes on a full tape.
 3. **SG_IO while LTFS holds the drive.** Whether MAM and TapeAlert reads work alongside the mount, and whether reading TapeAlert clears flags LTFS needs.
 4. **LTFS in the container.** Source build on current Debian, FUSE permissions, HP LTO-5 with its actual firmware.
-5. **Catalog scale.** 5 million synthetic rows; time folder listing, "where is this sha256", and export to tape.
+5. **Catalog scale.** 5 million synthetic rows; time folder listing, "where is this sha256", and export to tape. Measured with `make test-scale`: every request well under 100 ms, the export in 8 s, 322 bytes for each file; `docs/performance.md` has the numbers.
 6. **Preview throughput.** 1,000 NEF files and 100 videos on the target CPU.
 7. **One screen end to end** (Jobs with live progress) to fix the templ, htmx and SSE conventions before agents produce the other 34, including `hx-sse:connect` with `<hx-partial>`.
 

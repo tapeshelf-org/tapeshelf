@@ -186,51 +186,15 @@ func Fill(t testing.TB, st *store.Store, n int) Catalog {
 	}
 	must(c.FinishScan(ctx, result.Scan, Now, nil))
 
-	perTape := max(n/10, 5000)
-	var onTape, copies []catalog.Written
-	var block int64
-	files, waiting := 0, 0
-	flush := func() {
-		if len(onTape) == 0 {
-			return
-		}
-		if files > perTape*len(result.Tapes) {
-			result.Tapes = append(result.Tapes, Tape(t, st, result.Collection))
-		}
-		started := time.Now()
-		ids, err := c.RecordWritten(ctx, result.Tapes[len(result.Tapes)-1], 1, Now, onTape)
-		must(err)
-		result.Writing += time.Since(started)
-		started = time.Now()
-		must(c.Verified(ctx, ids, Now))
-		result.Verifying += time.Since(started)
-		for i, id := range ids {
-			copies = append(copies, catalog.Written{Partition: "b", Block: onTape[i].Block, CopyOf: id})
-		}
-		onTape = nil
-	}
-	items := All(t, 1000, func(page paging.Request) (paging.Page[catalog.Item], error) {
-		return c.WaitingItems(ctx, result.Collection, page)
-	})
-	for _, item := range items {
-		content := All(t, 1000, func(page paging.Request) (paging.Page[catalog.File], error) {
-			return c.ItemFiles(ctx, item.ID, page)
-		})
-		entries := Pack(item.ID, content)
-		for i := range entries {
-			entries[i].Partition, entries[i].Block = "b", block
-			block += 1 + entries[i].Size/(512<<10)
-		}
-		onTape = append(onTape, entries...)
-		files += len(content)
-		if waiting += len(content); waiting >= batch {
-			flush()
-			waiting = 0
-		}
-	}
-	flush()
+	w := newWriter(t, st, result.Collection, max(n/10, 5000), func(f catalog.File) catalog.SHA256 { return *Hash(f.Path) })
+	w.writeWaiting()
+	result.Tapes, result.Writing, result.Verifying = w.tapes, w.writing, w.verifying
 
 	last := Tape(t, st, result.Collection)
+	var copies []catalog.Written
+	for _, tape := range w.tapes {
+		copies = append(copies, w.copies[tape]...)
+	}
 	for part := range slices.Chunk(copies, batch) {
 		ids, err := c.RecordWritten(ctx, last, 2, Now, part)
 		must(err)
@@ -288,9 +252,13 @@ func WrittenAt(t testing.TB, st *store.Store, tape int64, at time.Time) {
 // Pack returns what a job writes for an item: large files as they are, and the
 // small ones in packs, with the hashes from Hash and without places on the tape.
 func Pack(item int64, files []catalog.File) []catalog.Written {
+	return pack(item, files, func(f catalog.File) catalog.SHA256 { return *Hash(f.Path) })
+}
+
+func pack(item int64, files []catalog.File, hash func(catalog.File) catalog.SHA256) []catalog.Written {
 	var large, packs []catalog.Written
 	for _, f := range files {
-		content := catalog.WrittenContent{File: f.ID, Size: f.Size, ModTime: f.ModTime, SHA256: *Hash(f.Path), Type: Type(f.Path)}
+		content := catalog.WrittenContent{File: f.ID, Size: f.Size, ModTime: f.ModTime, SHA256: hash(f), Type: Type(f.Path)}
 		if f.Size >= packed {
 			large = append(large, catalog.Written{Size: f.Size, Content: &content})
 			continue

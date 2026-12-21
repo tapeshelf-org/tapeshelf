@@ -2,8 +2,10 @@ package storetest
 
 import (
 	"database/sql"
+	"fmt"
 	"net/url"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
@@ -104,6 +106,35 @@ func WithoutSummaryIndex(t testing.TB, dir string) {
 	defer db.Close()
 	const clear = "INSERT INTO summary_search (summary_search) VALUES ('delete-all'); UPDATE summary_entries SET search_id = NULL, title_key = ''"
 	if _, err := db.ExecContext(t.Context(), clear); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// WithoutMovedTapes turns the catalog in dir back into one before the migration
+// 202612202200_add_moved_tapes, and before the one that repaired a trigger of it. Opening it
+// applies both again, as for a catalog of an older version. No store may have it open.
+func WithoutMovedTapes(t testing.TB, dir string) {
+	t.Helper()
+	db, err := sql.Open("sqlite", filepath.Join(dir, store.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var undo strings.Builder
+	undo.WriteString("BEGIN;\n")
+	for _, trigger := range strings.Fields(`share_tapes_of_content count_moved_file files_added_moved files_change_moved
+		files_changed_moved files_remove_moved past_versions_add_moved past_versions_added_moved past_versions_remove_moved
+		past_versions_removed_moved count_moved_at_place tape_files_add_moved tape_files_added_moved tape_files_remove_moved
+		tape_files_removed_moved`) {
+		fmt.Fprintf(&undo, "DROP TRIGGER %s;\n", trigger)
+	}
+	undo.WriteString(`DROP VIEW share_tapes; DROP VIEW count_moved; DROP VIEW count_moved_at;
+		DROP TABLE dir_moved_tapes; DROP TABLE moved_tape_changes; DROP TABLE shared_tapes;
+		DROP INDEX pack_members_by_content; CREATE INDEX pack_members_by_content ON pack_members (content_id);
+		DROP INDEX tape_files_by_content; CREATE INDEX tape_files_by_content ON tape_files (content_id) WHERE content_id IS NOT NULL;
+		DELETE FROM schema_migrations WHERE name IN ('202612202200_add_moved_tapes', '202612202230_repair_triggers');
+		COMMIT;`)
+	if _, err := db.ExecContext(t.Context(), undo.String()); err != nil {
 		t.Fatal(err)
 	}
 }
