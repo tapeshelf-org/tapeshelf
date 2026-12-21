@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 21, 2026: 1363 decisions; 1318 with a test, 27 with an issue (some of them also with a test that proves a part), 23 not testable here.
+As of December 21, 2026: 1363 decisions; 1330 with a test, 15 with an issue (some of them also with a test that proves a part), 23 not testable here.
 
 ## Who it is for
 
@@ -1121,7 +1121,7 @@ As of December 21, 2026: 1363 decisions; 1318 with a test, 27 with an issue (som
 | The test print has outlines, millimetre marks, a 100 mm line, and a page for each sheet form in use. | `internal/label` `TestTestSheet`; `internal/api` `TestReplaceTapesAndRetireThem` (pages of the test print) |
 | An old tape's sticker says "T003 · COPY 2", "REPLACED" or "RETIRED", with the main tape and its volumes. | `internal/api` `TestReplaceTapesAndRetireThem` |
 | The sticker is its own kind, counts as printed by itself, and is offered again when the tape changes role. | `internal/library` `TestMarksOfOldTapes` |
-| The sticker never has a barcode. | tapeshelf-cqg.56 |
+| The sticker never has a barcode. | `internal/label` `TestValidate` (case "barcode on an old tape sticker") |
 | Stickers are only for old tapes, never in advance; chosen old tapes get only stickers, others their labels. | `internal/api` `TestReplaceTapesAndRetireThem`; `internal/web/pages/labels` `TestButtons`; `test/browser` `TestMoveAndReplace` |
 | The sticker sheet has its own form while the library has an old tape. | `internal/web/pages/labels` `TestButtons`; `internal/api` `TestReplaceTapesAndRetireThem` |
 | Stickers have no QR code and never bring the no-QR warning. | `internal/web/pages/labels` `TestPreviews` |
@@ -1139,8 +1139,8 @@ As of December 21, 2026: 1363 decisions; 1318 with a test, 27 with an issue (som
 | A copy says "copy 2 of T001" on the insert. | `internal/label` `TestTextOnTheSpine` |
 | An open tape's insert has no sums or years on front and spine, and its back is dated "More can follow". | `internal/label/printing` `TestWhatInsertsSay` (cases "an open tape", "an open chain") |
 | An insert is offered once more when its tape becomes full; a sticker is not. | `internal/label/printing` `TestInsertsOfATapeThatBecomesFull` |
-| An insert in advance has only number and QR, and counts until the tape is full. | tapeshelf-cqg.56 |
-| Each case form counts by itself: switching to inserts offers every tape once more, switching back offers no printed sticker. | tapeshelf-cqg.56 |
+| An insert in advance has only number and QR, and counts until the tape is full. | `internal/label/printing` `TestInsertsInAdvance` |
+| Each case form counts by itself: switching to inserts offers every tape once more, switching back offers no printed sticker. | `internal/label/printing` `TestCaseFormsCountByThemselves` |
 
 ## Notifications
 
@@ -1155,26 +1155,26 @@ As of December 21, 2026: 1363 decisions; 1318 with a test, 27 with an issue (som
 | The morning is the end of the quiet hours, or 07:00 without them; what waited is sent only if still so. | `internal/notify/notices` `TestClock`, `TestQuietHours` (notice "over in the night") |
 | One message for each tape a job asks for, and another when a wrong tape was inserted. | `internal/app` `TestTellingWhichTape` (case "another tape was inserted") |
 | The tape of the job before is not a wrong tape. | `test/e2e` `TestTheTapeOfTheJobBeforeIsNoWrongOne` |
-| A blank tape of another generation is a new message; the same tape in another drive is not. | tapeshelf-cqg.57 |
+| A blank tape of another generation is a new message; the same tape in another drive is not. | `internal/app` `TestTapeMessagesFollowTheGenerationButNotTheDrive` |
 | A job that was skipped asks for no tape. | `internal/app` `TestTellingWhichTape` (case "it was skipped") |
 | The text names the tape, or the generation of the blank one with the number it gets, and the job. | `internal/app` `TestTellingWhichTape`, `TestTellingAboutBothTapes` |
 | If the tape is at another place, the text says where. | `internal/app` `TestTellingThatATapeIsAway` |
-| If the tape is on the way to a place, the text says where it goes. | tapeshelf-cqg.57 |
+| If the tape is on the way to a place, the text says where it goes. | `internal/app` `TestTellingThatATapeIsAway` (case "on a trip=true") |
 | A scheduled job that begins at night asks for its tape in the morning, even without quiet hours; one run by hand asks at once. | `internal/app` `TestTellingInTheMorning` |
-| The second copy of a night-time snapshot also asks for its tape in the morning. | tapeshelf-cqg.57 |
+| The second copy of a night-time snapshot also asks for its tape in the morning. | `internal/app` `TestTellingAboutTheSecondChainInTheMorning` |
 | Jobs waiting for a drive on a computer that is off give one "Switch on workshop" message after ten minutes. | `test/e2e` `TestTheComputerWithTheDriveIsOff`; `internal/app` `TestAwayFor` |
-| That message is not repeated for one more job, and comes again only after the computer was back. | tapeshelf-cqg.57 |
+| That message is not repeated for one more job, and comes again only after the computer was back. | `test/e2e` `TestTheComputerWithTheDriveIsOff` |
 | Sent together with tape messages, the title counts only tapes: "2 tapes to insert, and switch on workshop". | `internal/app` `TestSwitchOnIsNoTape`; `internal/notify/notices` `TestANoticeApart` |
 | A job waiting for its drive or a cleaning cartridge becomes a problem after five minutes. | `internal/app` `TestTellingProblems` (case "after a while") |
 | A failed job is told once and never repeated. | `internal/app` `TestTellingProblems` (case "a job has failed"); `internal/notify/notices` `TestAProblemIsRepeatedEveryMorning` |
 | A catalog without a new backup for two days is a problem; one night is not. | `internal/app` `TestTellingProblems` (backup cases 47 h and 48 h) |
 | Each morning all open problems go in one message; one told less than an hour before waits a day. | `internal/notify/notices` `TestAProblemIsRepeatedEveryMorning` |
 | A finished job is told only if it ran longer than the rule's limit, with what it did on each tape and files left out. | `internal/app` `TestTellingThatAJobIsDone` |
-| The run time of a finished job counts from start to end, including the time it waited for tapes. | tapeshelf-cqg.57 |
+| The run time of a finished job counts from start to end, including the time it waited for tapes. | `test/e2e` `TestNotifications` (a short write after waiting 65 minutes for its tape) |
 | Nothing is told about a cancelled job, or one that ended more than a day ago. | `internal/app` `TestTellingThatAJobIsDone` (case "a cancelled one"), `TestTellingThatAJobWasDoneLongAgo` |
 | Checks due: at most one message a day, with the tapes that became due since the last one. | `internal/notify/notices` `TestOnceADay`; `internal/app` `TestTellingWhatIsDue` |
 | A tape whose check has just failed is a problem, not due for another check. | `internal/app` `TestTellingWhatIsDue` (case "after a check that has failed") |
-| The weekly summary names a due tape until it is checked. | tapeshelf-cqg.57 |
+| The weekly summary names a due tape until it is checked. | `test/e2e` `TestNotifications` (two summaries before the check, one after it) |
 | A missing copy is told once for each reason only the user can change. | `internal/app` `TestTellingWhatIsDue` (keys `no_drive` and `staging`) |
 | A failed exporter is told once per collection with the reason, waits for the morning, and stays silent until a good answer. | `internal/app` `TestTellingThatAnExporterHasFailed` |
 | "Update now" and "Test" of an exporter send no message. | `internal/app` `TestTellingThatAnExporterHasFailed` (case "whoever asks by hand sees it on the page") |
@@ -1209,12 +1209,12 @@ As of December 21, 2026: 1363 decisions; 1318 with a test, 27 with an issue (som
 | shoutrrr URLs are secrets: never stored in the catalog, shown only as the service, such as `gotify://…`. | `internal/config` `TestServiceURLs`, `TestSecretsAreReadFromFiles`; `internal/settings` `TestSecretsCannotBeStoredOrReturned` |
 | Every channel and service is sent to by itself within 15 seconds; one that hangs holds up no other. | `internal/notify` `TestEveryMessageHasATimeLimit`, `TestOneDeadServiceDoesNotStopTheOthers` |
 | `smtps://` encrypts from the start; `smtp://` uses STARTTLS if offered; a password is never sent unencrypted. | `internal/notify` `TestMailServers` (cases "TLS from the start", "STARTTLS", "password without TLS") |
-| `smtps://` defaults to port 465 and `smtp://` to 587. | tapeshelf-cqg.57 |
+| `smtps://` defaults to port 465 and `smtp://` to 587. | `internal/notify` `TestDefaultSMTPPorts` |
 | Mail comes from the SMTP user if it is an email address, else from `TAPESHELF_MAIL_TO`. | `internal/notify` `TestMailServers` (cases "STARTTLS" and "TLS from the start") |
 | An ntfy token goes unencrypted over an `http://` address. | Not testable here: a property of plain HTTP, stated as advice |
 | Redirects are not followed, for ntfy and for every shoutrrr service. | `internal/notify` `TestRedirectsAreNotFollowed`, `TestEveryServiceOfShoutrrr` |
 | An unknown certificate authority fails with advice to use `SSL_CERT_DIR`. | `internal/notify` `TestFailuresOfNtfy` (case "unknown authority"), `TestMailServers` (case "unknown authority") |
-| shoutrrr URL parameters that turn off certificate checks have no effect for HTTP services. | tapeshelf-cqg.57 |
+| shoutrrr URL parameters that turn off certificate checks have no effect for HTTP services. | `internal/notify` `TestShoutrrrCannotDisableCertificateChecks` |
 | `TAPESHELF_TRUSTED_PROXY` must name the proxy alone, never a whole network; a network is accepted, but the log at every start and Settings › Access warn about it. | `internal/config` `TestAProxyNetworkIsAcceptedButNamed`; `internal/access` `TestAnnounce` (the log at every start); `internal/web/pages/settings` `TestAProxyNetworkIsNamed` and `test/golden/pages/settings/access-network.html` (Settings › Access) |
 | The event streams send `X-Accel-Buffering: no`. | `internal/eventstream` `TestContinuing` |
 | The event streams send something every 25 seconds. | `internal/eventstream` `TestHeartbeats` |
@@ -1432,7 +1432,7 @@ As of December 21, 2026: 1363 decisions; 1318 with a test, 27 with an issue (som
 | Every page says "Demo data" and links to the other scenarios. | `internal/web/demo` `TestEveryLinkStaysInItsScenario`, `TestJobs` (golden `test/golden/demo/jobs.html`) |
 | The scenario is part of the address; an address without one leads to Everyday. | `internal/web/demo` `TestOtherAddresses` (case "GET /") |
 | Nothing real is touched: no catalog, drive, file or share; the data directory is neither read nor written. | `cmd/tapeshelf` `TestDemoModeTouchesNothing` |
-| Demo mode sends no notification. | tapeshelf-cqg.58 |
+| Demo mode sends no notification. | `cmd/tapeshelf` `TestDemoModeSendsNoNotification` |
 | A button answers "This is demo data, so nothing happens." | `cmd/tapeshelf` `TestDemoModeTouchesNothing`; `internal/web/demo` `TestEveryLinkStaysInItsScenario` |
 | The API is off and says so; `/healthz` works. | `internal/web/demo` `TestOtherAddresses`; `cmd/tapeshelf` `TestDemoModeTouchesNothing` |
 | Sign-in and the check of host names work as always, but only from environment variables; there are no API tokens. | `cmd/tapeshelf` `TestDemoModeHasTheSameGate`; `internal/web/demo` `TestNobodyGetsInWithoutAccess` |

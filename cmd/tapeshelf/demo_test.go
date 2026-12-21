@@ -3,9 +3,11 @@ package main
 import (
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
@@ -136,4 +138,29 @@ func TestDemoModeNeedsTheVariable(t *testing.T) {
 			t.Errorf("the real page Jobs has sample data: %s", body)
 		}
 	})
+}
+
+// Not parallel: runUntilSIGTERM sends a signal to this process.
+func TestDemoModeSendsNoNotification(t *testing.T) {
+	var requests atomic.Int64
+	phone := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer phone.Close()
+	environ := append(environment("127.0.0.1:0", t.TempDir()), "TAPESHELF_DEMO=1", "TAPESHELF_NTFY_URL="+phone.URL+"/tapes")
+	runUntilSIGTERM(t, environ, func(addr string) {
+		for _, scenario := range []string{"everyday", "fresh-install", "migration"} {
+			base := "http://" + addr + "/demo/" + scenario
+			if code, _ := answerOf(t, "GET", base+"/settings/notifications"); code != 200 {
+				t.Errorf("%s notifications: status %d", scenario, code)
+			}
+			if code, body := answerOf(t, "POST", base+"/settings/notifications/test?channel=ntfy", "HX-Request", "true"); code != 409 || !strings.Contains(body, "This is demo data, so nothing happens.") {
+				t.Errorf("%s test notification: %d %s", scenario, code, body)
+			}
+		}
+	})
+	if got := requests.Load(); got != 0 {
+		t.Errorf("demo mode sent %d requests to ntfy", got)
+	}
 }

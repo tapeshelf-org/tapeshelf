@@ -51,6 +51,17 @@ func TestTheComputerWithTheDriveIsOff(t *testing.T) {
 			t.Errorf("the message says %q", m.Text)
 		}
 
+		// One more waiting job changes the count, but is no new reason to switch it on.
+		s.nas.games("more", 1)
+		more := s.collectSmall("PS4", collection.Archive, "more")
+		s.scan()
+		second := s.archive(more)
+		s.pass(5 * time.Second)
+		s.pass(11 * time.Minute)
+		s.wantPage("/", "2 jobs wait. Switch on the computer with the drive.")
+		s.wantTold("one more job while the same computer is off")
+		s.tell(second, "cancel")
+
 		// It is back, and the job runs there.
 		workshop.start()
 		s.pass(10 * time.Second)
@@ -61,5 +72,19 @@ func TestTheComputerWithTheDriveIsOff(t *testing.T) {
 		if page, err := s.process.request("GET", "/jobs", nil); err != nil || strings.Contains(string(page), waits) {
 			t.Errorf("after the job, Jobs still says that it waits: %v", err)
 		}
+		s.pass(10 * time.Second)
+		s.told.Take() // the requests for tapes while it was connected
+		workshop.stop()
+		s.pass(10 * time.Second)
+		second = s.archive(more)
+		s.pass(5 * time.Second)
+		s.wantTold("off again, within the grace")
+		s.pass(10 * time.Minute)
+		s.wantTold("off again after having returned", "Switch on workshop")
+		workshop.start()
+		s.pass(10 * time.Second)
+		workshop.drive.insert(s.blank())
+		s.ranOn("the second write job", second, workshop.drive)
+		s.wantArchived(more)
 	})
 }

@@ -230,6 +230,9 @@ func drawBack(p *pen, box Rect, label Label) {
 	const step = capHeight + lineGap
 	number := fitWhole(Mono, 6, content.W/2, label.Number)
 	p.text(content.X, content.Y, number)
+	if label.Generation == 0 { // a number printed before a tape has taken it
+		return
+	}
 	// The volume is never cut, so it comes first.
 	left := content.X + number.width() + 3
 	volume := fitted{Bold, 4, label.volume()}

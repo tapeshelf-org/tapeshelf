@@ -326,6 +326,7 @@ func TestValidate(t *testing.T) {
 		{"barcode at the edge of the paper", Cartridge, func(l *Layout) { l.Barcode, l.Top = true, 0 }, "barcode"},
 		{"barcode shifted off the label", Cartridge, func(l *Layout) { l.Barcode, l.ShiftX = true, 5 }, "barcode"},
 		{"barcode on a case", Case, func(l *Layout) { l.Barcode = true }, "barcode"},
+		{"barcode on an old tape sticker", OldTape, func(l *Layout) { l.Barcode = true }, "barcode"},
 		{"too many columns", Cartridge, func(l *Layout) { l.Left = 1 }, "columns"},
 		{"too many rows", Case, func(l *Layout) { l.GapY = 5 }, "rows"},
 		{"no columns", Case, func(l *Layout) { l.Columns = 0 }, "columns"},

@@ -12,6 +12,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify/notifytest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
 )
 
 const baseURL = "https://tapes.example.org"
@@ -39,12 +40,12 @@ func (s *scenario) wantTold(when string, titles ...string) []notifytest.Message 
 // The user is told which tape to insert, that the job is done, and on Monday what has happened.
 func TestNotifications(t *testing.T) {
 	with := setup{told: &notifytest.Recorder{}, generation: 8, env: []string{
-		"TAPESHELF_BASE_URL=" + baseURL, "TAPESHELF_QUIET_FROM=00:00", "TAPESHELF_QUIET_TO=00:00",
+		"TAPESHELF_BASE_URL=" + baseURL, "TAPESHELF_CHECK_EVERY_MONTHS=1", "TAPESHELF_QUIET_FROM=00:00", "TAPESHELF_QUIET_TO=00:00",
 	}}
 	play(t, with, func(t *testing.T, s *scenario) {
 		current := get[struct{ Version int64 }](s, "/api/v1/settings")
 		send[struct{}](s, http.MethodPatch, "/api/v1/settings", object{"version": current.Version, "notify": object{
-			"rules": []config.NotifyRule{{Event: config.EventJobFinished, Phone: true}},
+			"rules": []config.NotifyRule{{Event: config.EventJobFinished, Phone: true, MinJobSeconds: 3600}},
 		}})
 		s.nas.games("games", 1)
 		games := s.collect("Games", collection.Archive, "games")
@@ -65,10 +66,24 @@ func TestNotifications(t *testing.T) {
 		s.pass(10 * time.Second)
 		s.wantTold("after a restart")
 
-		s.insert(s.blank())
+		// The actual write takes seconds, but the job waits for its tape past the
+		// one-hour notification threshold. That wait belongs to its run time.
+		s.pass(time.Until(s.job(job).StartedAt.Add(65 * time.Minute)))
+		s.wantTold("still waiting for the same tape")
+		written := s.blank()
+		insertedAt := time.Now()
+		s.insert(written)
 		s.wait(job, "done")
 		s.pass(5 * time.Second)
-		if m := s.wantTold("the job is done", "Finished: Games: 1 new item → Vol. 1")[0]; !strings.HasSuffix(m.Text, ", on T001.\nEverything that was written was read back and compared.") {
+		finished := s.job(job)
+		elapsed := finished.FinishedAt.Sub(*finished.StartedAt)
+		if active := finished.FinishedAt.Sub(insertedAt); active >= time.Hour {
+			t.Fatalf("the write itself took %s, so the wait did not decide the threshold", active)
+		}
+		if elapsed < 65*time.Minute {
+			t.Fatalf("the job ran only %s, including its wait", elapsed)
+		}
+		if m := s.wantTold("the job is done", "Finished: Games: 1 new item → Vol. 1")[0]; !strings.HasPrefix(m.Text, "Job #1 took "+format.Duration(elapsed)+".\n") || !strings.HasSuffix(m.Text, ", on T001.\nEverything that was written was read back and compared.") {
 			t.Errorf("%+v", m)
 		}
 
@@ -101,5 +116,41 @@ func TestNotifications(t *testing.T) {
 		s.restart()
 		s.pass(10 * time.Second)
 		s.wantTold("the same week")
+
+		// A second collection needs a new tape. Nobody has any blank ones left.
+		s.nas.games("next", 1)
+		next := s.collect("Next", collection.Archive, "next")
+		s.scan()
+		nextJob := s.archive(next)
+		s.waitUntil(nextJob, "the next tape request", func(j api.Job) bool { return j.Wait != nil && j.Wait.Reason == "blank_tape" })
+		s.tell(nextJob, "skip")
+		s.pass(5 * time.Second)
+		s.told.Take() // asking for its tape happened before this summary
+		send[struct{}](s, http.MethodPut, "/api/v1/inventory/blank-tapes", object{"count": 0})
+		current = get[struct{ Version int64 }](s, "/api/v1/settings")
+		send[struct{}](s, http.MethodPatch, "/api/v1/settings", object{"version": current.Version, "notify": object{
+			"rules": []config.NotifyRule{{Event: config.EventJobFinished, Phone: true, MinJobSeconds: 3600}, {Event: config.EventCheckOrCopyDue}},
+		}})
+		wantDue := func(when string, due bool) {
+			t.Helper()
+			m := s.wantTold(when, "Your tape archive this week")[0]
+			lines := strings.Split(m.Text, "\n")
+			if slices.Contains(lines, "Due for a check: T001.") != due {
+				t.Errorf("due tape in the summary: %q, want due=%v", m.Text, due)
+			}
+			if !slices.Contains(lines, "0 blank tapes left, 1 needed. Buy 2 more.") {
+				t.Errorf("the summary does not say how many tapes to buy: %q", m.Text)
+			}
+		}
+		offFor(20 * 24 * time.Hour)
+		wantDue("a tape is due for a check", true)
+		offFor(7 * 24 * time.Hour)
+		wantDue("still due the next week", true)
+		s.insert(written)
+		s.wait(s.check(), "done")
+		s.pass(5 * time.Second)
+		s.wantTold("the short check is done")
+		offFor(7 * 24 * time.Hour)
+		wantDue("after its check", false)
 	})
 }

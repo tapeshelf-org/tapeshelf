@@ -11,6 +11,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label/printing"
@@ -219,4 +220,65 @@ func TestChoiceBetweenStickerAndInsert(t *testing.T) {
 	if l, err := d.Layout(t.Context(), label.Case); err != nil || l.ShiftX != 1 {
 		t.Errorf("the sticker is %+v, %v", l, err)
 	}
+}
+
+// Switching case forms keeps the record of each form, including across reloads.
+func TestCaseFormsCountByThemselves(t *testing.T) {
+	t.Parallel()
+	d := newDesk(t)
+	d.tapes(2, 0, 1)
+	printForm := func(want label.Kind, places string) {
+		t.Helper()
+		kind, err := d.CaseForm(t.Context())
+		d.must(err)
+		if kind != want {
+			t.Fatalf("case form = %s, want %s", kind, want)
+		}
+		r := printing.Request{Select: printing.Unprinted, Kinds: []label.Kind{kind}}
+		got, _ := d.print(r)
+		d.want("printed", got, places)
+	}
+	printForm(label.Case, "case 1:T001 2:T002")
+	d.must(d.SetCaseForm(t.Context(), label.Insert))
+	d.Printing = printing.New(d.store, events.New(), d.library, d.settings)
+	numbers, err := d.Unprinted(t.Context(), inserts)
+	d.must(err)
+	d.want("after switching to inserts", strings.Join(numbers, " "), "T001 T002")
+	printForm(label.Insert, "insert 1:T001 / 1:T002")
+	d.must(d.SetCaseForm(t.Context(), label.Case))
+	d.Printing = printing.New(d.store, events.New(), d.library, d.settings)
+	numbers, err = d.Unprinted(t.Context(), []label.Kind{label.Case})
+	d.must(err)
+	d.want("back to stickers", strings.Join(numbers, " "), "")
+	numbers, err = d.Unprinted(t.Context(), inserts)
+	d.must(err)
+	d.want("inserts were printed too", strings.Join(numbers, " "), "")
+}
+
+func TestInsertsInAdvance(t *testing.T) {
+	t.Parallel()
+	d := newDesk(t)
+	r := printing.Request{Select: printing.NextBlank, Count: 1, Kinds: inserts}
+	sheets, err := d.Preview(t.Context(), r)
+	d.must(err)
+	if c := sheets[0].Cells[0]; !slices.Equal(c.Lines, []string{"T001", "T001", "T001"}) || c.URL != baseURL+"/tapes/T001" {
+		t.Errorf("the insert in advance is %+v, want only the number and QR code", c)
+	}
+	where, _ := d.print(r)
+	d.want("in advance", where, "insert 1:T001")
+	d.tapes(1, 0, 1)
+	unprinted := func(when, want string) {
+		t.Helper()
+		numbers, err := d.Unprinted(t.Context(), inserts)
+		d.must(err)
+		d.want(when, strings.Join(numbers, " "), want)
+	}
+	unprinted("after formatting", "")
+	d.change(func(tx *library.Tx) error { return tx.Written("T001", tape.Usage{Capacity: 100, Free: 10}) })
+	unprinted("while it is open", "")
+	d.change(func(tx *library.Tx) error { return tx.Fill("T001") })
+	unprinted("when it becomes full", "T001")
+	where, _ = d.print(printing.Request{Select: printing.Unprinted, Kinds: inserts})
+	d.want("with its final contents", where, "insert 1:T001")
+	unprinted("offered only once more", "")
 }

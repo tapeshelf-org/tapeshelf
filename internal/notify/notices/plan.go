@@ -131,7 +131,7 @@ func (p *plan) rowOf(e Event, n *Notice, rows []*stored) (*stored, []*stored) {
 		if n.Unsure {
 			return nil, rows
 		}
-		if gone := p.now.Sub(time.Unix(*r.OverAt, 0)); !n.Returns || gone < sameWithin {
+		if gone := p.now.Sub(time.Unix(*r.OverAt, 0)); !n.Returns || !n.ReturnsAtOnce && gone < sameWithin {
 			r.OverAt, r.changed = nil, true
 			return r, rows
 		}

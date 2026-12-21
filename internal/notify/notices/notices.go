@@ -85,7 +85,10 @@ type Notice struct {
 	// Returns means that the same key can be a new occurrence later, such as a job that needs
 	// the same tape again. What was gone for a few minutes only is still the same.
 	Returns bool
-	Job     int64 // that it is about, or 0
+	// ReturnsAtOnce gives each return its own occurrence, even after a short
+	// absence. A computer that connected and went away again needs a new message.
+	ReturnsAtOnce bool
+	Job           int64 // that it is about, or 0
 	// Untold means that the rule does not want a message about this one. It is stored anyway,
 	// so it stays untold when the rule changes.
 	Untold bool

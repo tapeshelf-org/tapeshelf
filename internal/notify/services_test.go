@@ -1,6 +1,7 @@
 package notify
 
 import (
+	"bufio"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -9,6 +10,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"errors"
+	"fmt"
 	"io"
 	"math/big"
 	"net"
@@ -16,6 +18,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -135,6 +138,83 @@ func TestEveryServiceOfShoutrrr(t *testing.T) {
 			if !slices.Contains(tested, name) {
 				t.Errorf("there is no URL for %s", name)
 			}
+		}
+	}
+}
+
+// A service's TLS switch must not replace tapeshelf's certificate checks. Both
+// trusted and untrusted cases reach a real TLS handshake over an in-memory pipe.
+func TestShoutrrrCannotDisableCertificateChecks(t *testing.T) {
+	t.Parallel()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	template := &x509.Certificate{SerialNumber: big.NewInt(1), DNSNames: []string{"example.com"},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert := tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
+	roots := x509.NewCertPool()
+	roots.AddCert(parsed)
+	for _, u := range []string{
+		"gotify://example.com/A" + extraSecret[:14] + "?insecureskipverify=yes",
+		"ntfy://example.com/topic?scheme=https&disabletlsverification=yes",
+	} {
+		for _, trusted := range []bool{false, true} {
+			t.Run(u+"/trusted="+fmt.Sprint(trusted), func(t *testing.T) {
+				t.Parallel()
+				n := newNotifier(t, "TAPESHELF_NOTIFY_URLS="+u)
+				if trusted {
+					n.roots = roots
+				} else {
+					n.roots = x509.NewCertPool()
+				}
+				var serving sync.WaitGroup
+				dialed := make(chan struct{}, 1)
+				n.dial = func(ctx context.Context, network, address string) (net.Conn, error) {
+					ours, theirs := net.Pipe()
+					dialed <- struct{}{}
+					serving.Add(1)
+					go func() {
+						defer serving.Done()
+						conn := tls.Server(theirs, &tls.Config{Certificates: []tls.Certificate{cert}})
+						defer theirs.Close()
+						if err := conn.HandshakeContext(ctx); err != nil {
+							return
+						}
+						r, err := http.ReadRequest(bufio.NewReader(conn))
+						if err != nil {
+							return
+						}
+						io.Copy(io.Discard, r.Body)
+						r.Body.Close()
+						io.WriteString(conn, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+					}()
+					return ours, nil
+				}
+				got := send(t, n, message, Extra)[0]
+				serving.Wait()
+				select {
+				case <-dialed:
+				default:
+					t.Fatalf("no TLS connection was tried: %+v", got)
+				}
+				if trusted {
+					if got.Status != Sent {
+						t.Errorf("trusted authority: %+v", got)
+					}
+				} else if got.Status != Failed || !strings.Contains(got.Detail, "SSL_CERT_DIR") {
+					t.Errorf("untrusted authority with TLS checks disabled in URL: %+v", got)
+				}
+			})
 		}
 	}
 }

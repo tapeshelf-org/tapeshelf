@@ -282,6 +282,7 @@ func (r *told) noQuietHours() {
 // The second chain of a snapshot that was taken at night asks for its tape in the morning, as the
 // first one does, also without quiet hours. One that somebody adds asks at once.
 func TestTellingAboutTheSecondChainInTheMorning(t *testing.T) {
+	t.Parallel()
 	whenTold(t, early, func(r *told) {
 		r.noQuietHours()
 		r.watching()
@@ -297,9 +298,9 @@ func TestTellingAboutTheSecondChainInTheMorning(t *testing.T) {
 		r.want("at night")
 		second("HU2", "T002", false)
 		r.want("somebody has added one", "Insert T002 | Job #2, “T002”, waits for it. / Put it into the drive HP Ultrium 8-SCSI, HU2.")
-		r.pass(80 * time.Minute)
+		r.pass(time.Until(time.Date(2000, 1, 1, 6, 59, 59, 0, time.Now().Location())))
 		r.want("before seven")
-		r.pass(10 * time.Minute)
+		r.pass(5 * time.Second)
 		r.want("at seven", "Insert T001 | Job #1, “T001”, waits for it. / Put it into the drive HP Ultrium 8-SCSI, HU1.")
 	})
 }
@@ -435,19 +436,38 @@ func TestTellingProblems(t *testing.T) {
 
 // Whoever gets the message must not look for the tape at home.
 func TestTellingThatATapeIsAway(t *testing.T) {
-	whenTold(t, noon, func(r *told) {
-		r.watching()
-		name := "Family house"
-		family, err := r.library.AddPlace(r.ctx, library.PlaceChanges{Name: &name})
-		if err == nil {
-			_, err = r.library.Arrive(r.ctx, "T001", family.ID)
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-		r.add("wait", waitJob{Title: "old", Drive: "HU1", Wait: &job.Wait{Reason: job.ReasonTape, Tape: "T001"}})
-		r.want("at another place", "Insert T001 | T001 is at Family house, so bring it to the drive first. / Job #1, “old”, waits for it. / Put it into the drive HP Ultrium 8-SCSI, HU1.")
-	})
+	t.Parallel()
+	for _, travels := range []bool{false, true} {
+		t.Run(fmt.Sprint("on a trip=", travels), func(t *testing.T) {
+			t.Parallel()
+			whenTold(t, noon, func(r *told) {
+				r.watching()
+				name := "Family house"
+				family, err := r.library.AddPlace(r.ctx, library.PlaceChanges{Name: &name})
+				if err != nil {
+					t.Fatal(err)
+				}
+				where := "at Family house"
+				if travels {
+					trip, err := r.library.NextTrip(r.ctx)
+					if err == nil {
+						trip, err = r.library.EditTrip(r.ctx, trip.ID, trip.Version, library.TripChanges{To: &family.ID, Tapes: &[]string{"T001"}})
+					}
+					if err == nil {
+						_, err = r.library.Pack(r.ctx, trip.ID, trip.Version, nil)
+					}
+					if err != nil {
+						t.Fatal(err)
+					}
+					where = "on the way to Family house"
+				} else if _, err := r.library.Arrive(r.ctx, "T001", family.ID); err != nil {
+					t.Fatal(err)
+				}
+				r.add("wait", waitJob{Title: "old", Drive: "HU1", Wait: &job.Wait{Reason: job.ReasonTape, Tape: "T001"}})
+				r.want(where, "Insert T001 | T001 is "+where+", so bring it to the drive first. / Job #1, “old”, waits for it. / Put it into the drive HP Ultrium 8-SCSI, HU1.")
+			})
+		})
+	}
 }
 
 func TestTellingThatAJobIsDone(t *testing.T) {
@@ -763,4 +783,34 @@ func TestNotifiesOnlyWithAWay(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A job's persisted wait is the input to the notifier. Stop its engine before
+// changing that input, so it cannot overwrite the wait being tested.
+func TestTapeMessagesFollowTheGenerationButNotTheDrive(t *testing.T) {
+	t.Parallel()
+	whenTold(t, noon, func(r *told) {
+		id := r.add("wait", waitJob{Title: "new", Drive: "HU1", Tapes: []string{"T002"}, Wait: &job.Wait{Reason: job.ReasonBlankTape, Generation: 5}})
+		r.jobs.Stop()
+		r.watching()
+		r.want("the first generation", "Insert a blank LTO-5 tape | It becomes T002. / Job #1, “new”, waits for it. / Put it into the drive HP Ultrium 8-SCSI, HU1.")
+		change := func(generation tape.Generation, drive string) {
+			t.Helper()
+			w, err := json.Marshal(job.Wait{Reason: job.ReasonBlankTape, Generation: generation, Drive: drive})
+			if err == nil {
+				err = r.store.WriteTx(r.ctx, func(q *gen.Queries) error {
+					return q.UpdateJob(r.ctx, gen.UpdateJobParams{ID: id, State: string(job.Waiting), Wait: new(string(w)), Drive: drive, HoldsDrive: 1})
+				})
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.bus.Publish(events.JobUpdated{Job: id})
+			r.pass(10 * time.Second)
+		}
+		change(8, "HU1")
+		r.want("another blank generation", "Insert a blank LTO-8 tape | It becomes T002. / Job #1, “new”, waits for it. / Put it into the drive HP Ultrium 8-SCSI, HU1.")
+		change(8, "HU2")
+		r.want("the same blank tape in another drive")
+	})
 }

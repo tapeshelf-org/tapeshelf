@@ -216,7 +216,7 @@ func awayNotices(away Away) []notices.Notice {
 	}
 	text := lines(copy.ElsewhereWait(format.CountOf(n, "job", "jobs"), n == 1), copy.ElsewhereWhere(copy.ElsewhereJoin(away.Computers), "", takes), copy.ElsewhereLeaveOn)
 	return []notices.Notice{{
-		Key: "away/" + strings.Join(computers, "/"), Returns: true, Grace: awayGrace, Page: routes.Jobs(),
+		Key: "away/" + strings.Join(computers, "/"), Returns: true, ReturnsAtOnce: true, Grace: awayGrace, Page: routes.Jobs(),
 		Message: notices.Text(copy.ElsewhereNotice(copy.ElsewhereJoin(away.Computers)), text),
 		// It is no tape, so the title of several messages names the computers apart.
 		Apart: copy.ElsewhereJoin(away.Computers),

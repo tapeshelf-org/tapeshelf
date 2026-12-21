@@ -519,3 +519,30 @@ func TestReaches(t *testing.T) {
 		}
 	}
 }
+
+// The dial boundary proves the default ports without opening privileged ports.
+func TestDefaultSMTPPorts(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct{ scheme, port string }{{"smtp", "587"}, {"smtps", "465"}} {
+		t.Run(tt.scheme, func(t *testing.T) {
+			t.Parallel()
+			n := newNotifier(t, "TAPESHELF_SMTP_URL="+tt.scheme+"://mail.example.org", "TAPESHELF_MAIL_TO=you@example.org")
+			called := make(chan string, 1)
+			n.dial = func(_ context.Context, network, address string) (net.Conn, error) {
+				called <- network + " " + address
+				return nil, syscall.ECONNREFUSED
+			}
+			if result := send(t, n, message, Email)[0]; result.Status != Failed {
+				t.Errorf("the refused connection returned %+v", result)
+			}
+			select {
+			case got := <-called:
+				if want := "tcp mail.example.org:" + tt.port; got != want {
+					t.Errorf("dial = %q, want %q", got, want)
+				}
+			default:
+				t.Error("no connection was tried")
+			}
+		})
+	}
+}
