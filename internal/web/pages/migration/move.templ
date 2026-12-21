@@ -73,7 +73,7 @@ templ steps(vm MoveVM) {
 		@ui.StepList(false) {
 			for _, s := range vm.Steps {
 				@ui.Step(s.StepProps) {
-					{ s.Text }
+					@together(s.Text, s.Kept)
 					if s.Bar {
 						@ui.Bar(s.Pct, s.Title, s.Fill)
 					}
@@ -153,7 +153,9 @@ templ marks(vm MarksVM) {
 			}
 			@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
 				<h3 class="hint">{ copy.MovedSticker }</h3>
-				<p>{ vm.Sticker }</p>
+				<p>
+					@together(vm.Sticker, vm.StickerKept)
+				</p>
 			}
 		</div>
 		<ul class="migration-rows">
@@ -221,6 +223,17 @@ templ newTapeFacts(vm NewVM) {
 			@ui.KVRow(copy.MovedFolder) {
 				{ vm.Folder }
 			}
+		}
+	}
+}
+
+// together keeps the name of a tape on one line.
+templ together(text, kept string) {
+	for _, p := range keptApart(text, kept) {
+		if p.Kept {
+			<span class="nowrap">{ p.Text }</span>
+		} else {
+			{ p.Text }
 		}
 	}
 }

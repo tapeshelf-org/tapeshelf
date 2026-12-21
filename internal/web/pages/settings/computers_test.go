@@ -13,6 +13,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/remote"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
 )
 
@@ -33,7 +34,7 @@ func TestComputers(t *testing.T) {
 	gone := drives.Drive{DriveInfo: workshopDrive, State: drives.StateGone}
 	here := drives.Drive{DriveInfo: workshopDrive, State: drives.StateBusy, Role: drives.RoleAll, Job: 57, Loaded: &drives.Loaded{Tape: "T008", Cartridge: tape.Tape{Generation: 5}}}
 	waiting := []job.Job{{ID: 58, State: job.Queued, Drives: []string{workshopDrive.Serial}}, {ID: 59, State: job.Queued, Drives: []string{workshopDrive.Serial}}}
-	ended := &remote.Event{At: golden.Now.Add(2*time.Hour + 16*time.Minute), Name: "Workshop drive", From: "192.0.2.40:50112", Computer: "workshop", Reason: "the other side does not answer"}
+	ended := &remote.Event{At: golden.Now.Add(2*time.Hour + 16*time.Minute), Name: "Workshop drive", From: "192.0.2.40:50112", Computer: "workshop", Reason: "the other side does not answer", Silent: true}
 	busy := workshop
 	busy.Computer.Scheme = "https"
 	busy.Drives = []remote.OfferState{
@@ -63,8 +64,38 @@ func TestComputers(t *testing.T) {
 			[]drives.Drive{here}, app.Away{}, nil,
 		},
 	} {
-		d := driveData{hub: c.hub, list: c.list, jobs: c.running, tapes: 11}
+		d := driveData{hub: c.hub, list: c.list, jobs: c.running, tapes: 11, version: "0.9.0"}
 		golden.Check(t, name, Computers(newComputers(d, c.away, config.SpoolInTime, golden.Now.Add(3*time.Hour))))
+	}
+}
+
+// The computer says which version it has, and the card compares it with this one. Only a computer that
+// did not answer any more was perhaps switched off, and only a drive with a job says which goes on.
+func TestComputerTexts(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct{ there, here, want string }{
+		{"0.9.0", "0.9.0", "0.9.0, the same as here"}, {"1.2.0", "0.9.0", "1.2.0, here 0.9.0"}, {"1.2.0", "", "1.2.0"}, {"", "0.9.0", ""},
+	} {
+		there := workshop
+		there.Computer.Version = tt.there
+		vm := newComputers(driveData{hub: remote.HubState{Agents: []remote.AgentState{there}}, version: tt.here}, app.Away{}, config.SpoolInTime, golden.Now)
+		if got := vm.Cards[0].Facts[2]; got != (FactVM{Label: copy.ElsewhereVersion, Value: tt.want}) {
+			t.Errorf("%+v: %+v", tt, got)
+		}
+	}
+	for _, silent := range []bool{false, true} {
+		ended := &remote.Event{At: golden.Now, Name: "Workshop drive", Computer: "workshop", Reason: "its token was revoked", Silent: silent}
+		text := newComputers(driveData{hub: remote.HubState{Ended: ended}}, app.Away{}, config.SpoolInTime, golden.Now).Cards[0].Text[0]
+		if strings.HasSuffix(text, copy.ElsewhereSilent) != silent {
+			t.Errorf("silent %t: %s", silent, text)
+		}
+	}
+	busy := workshop
+	busy.Drives = []remote.OfferState{{Info: workshopDrive, Work: remote.Ejecting}}
+	idle := drives.Drive{DriveInfo: workshopDrive, State: drives.StateBusy}
+	note := newComputers(driveData{hub: remote.HubState{Agents: []remote.AgentState{busy}}, list: []drives.Drive{idle}}, app.Away{}, config.SpoolInTime, golden.Now).Cards[0].Drives[0].Note
+	if note != "The computer is connected. Its drive still ejects a tape, from before the connection ended. After that it comes back by itself." {
+		t.Error(note)
 	}
 }
 

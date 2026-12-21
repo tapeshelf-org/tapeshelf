@@ -1,6 +1,6 @@
 # tapeshelf API v1
 
-API v1 covers every button in the mockups. HTML action routes are the same paths without the `/api/v1` prefix and call the same `app` method. The one URL already shown in a mockup (`POST /api/v1/collections/ps5/archive` on Settings › Access & API) is kept.
+API v1 covers every button in the mockups. HTML action routes are the same paths without the `/api/v1` prefix and call the same `app` method. The one URL that a mockup shows, `POST /api/v1/collections/ps5/archive` on Settings › Access & API, is kept as an endpoint. The page itself has `POST /api/v1/scan` as its example, because a test runs the example as it is, and it must work on every instance, also on one without collections (`docs/ui-differences.md`).
 
 ## Conventions
 

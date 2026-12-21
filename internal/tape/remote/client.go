@@ -26,8 +26,15 @@ type Connection struct {
 	ctx    context.Context // ends with the connection
 	cancel context.CancelFunc
 
+	// heard is the first thing that happened to the network connection itself; see watchedConn.
+	// errSilent there means that net/http has closed it because the Agent did not answer a ping. It
+	// has a lock of its own, because net/http waits for it.
+	hearing sync.Mutex
+	heard   error
+
 	mu     sync.Mutex
 	err    error // why the connection has ended
+	silent bool  // the connection has ended because the Agent did not answer; see heard
 	list   driveList
 	drives map[int64]*drive // all that were ever in the list
 	listed bool             // the call /drives runs, until the connection ends
@@ -60,7 +67,7 @@ func connect(ctx context.Context, conn net.Conn, log *slog.Logger, t timing) (*C
 	c := &Connection{log: log, drives: map[int64]*drive{}, lists: make(chan struct{}, 1)}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	once := make(chan net.Conn, 1)
-	once <- conn
+	once <- watchedConn{conn, c.hear, func() {}}
 	transport := &http.Transport{
 		// The window of the connection is the usual one, because every stream has an end that reads.
 		Protocols: protocols(), HTTP2: settings(t), DisableCompression: true, MaxResponseHeaderBytes: mostHeaders,
@@ -207,10 +214,34 @@ func (c *Connection) Err() error {
 // Close ends the connection.
 func (c *Connection) Close() { c.fail(errClosed) }
 
+// hear notes what happens to the network connection, before net/http hears it.
+func (c *Connection) hear(err error) {
+	c.hearing.Lock()
+	defer c.hearing.Unlock()
+	if c.heard == nil {
+		c.heard = err
+	}
+}
+
+// Silent says whether the connection has ended because the computer with the drive did not answer
+// any more: it was switched off, or has lost the network.
+func (c *Connection) Silent() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.silent
+}
+
 // fail ends the connection. The first reason counts. It returns the error for everybody.
 func (c *Connection) fail(why error) error {
+	c.hearing.Lock()
+	heard := c.heard
+	c.hearing.Unlock()
 	c.mu.Lock()
 	first := c.err == nil
+	if first && errors.Is(heard, errSilent) {
+		// net/http only says that the connection is lost.
+		why, c.silent = errSilent, true
+	}
 	if first {
 		// Without its type: an io.EOF or a context.Canceled of the connection must not look like one of
 		// the tape.

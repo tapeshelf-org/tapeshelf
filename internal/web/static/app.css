@@ -3431,9 +3431,6 @@ form:has(.trip-tape) + .trip-tapes { margin-top: calc(-1 * var(--space-6)); }
 }
 .settings-buffer-table thead th { white-space: normal; } /* so that a phone shows all columns */
 .settings-buffer-others {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-10);
 	padding: 0;
 	list-style: none;
 }
@@ -3443,6 +3440,18 @@ form:has(.trip-tape) + .trip-tapes { margin-top: calc(-1 * var(--space-6)); }
 	align-items: center;
 	justify-content: space-between;
 	gap: var(--space-4) var(--space-12);
+	padding-block: var(--space-8);
+	border-top: 1px solid var(--line);
+}
+/* The facts of the buffer with lines between them, and the values on the right, as in Your folders. */
+.settings-buffer-facts .kv { gap: 0; }
+.settings-buffer-facts .kv > * {
+	padding-block: var(--space-8);
+	border-top: 1px solid var(--line);
+}
+.settings-buffer-facts .kv dd {
+	padding-left: var(--space-12);
+	text-align: right;
 }
 .settings-app { width: 120px; }
 .settings-wide { width: 340px; }

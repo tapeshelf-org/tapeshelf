@@ -472,9 +472,12 @@ func MoveNaming(capacity string) string {
 	return "Each new tape becomes the open volume of its collection, so new items keep going there until " + capacity + " is full."
 }
 
-// MoveNamingExample is about the first collection with several old tapes.
-func MoveNamingExample(name, next string) string {
-	return "A merged tape is named after the volumes it holds, like " + name + ", so old notes still make sense. The next new volume is " + next + "."
+// MoveNamingLike, the name of the new tape of the first collection with several old tapes, and
+// MoveNamingAfter are one sentence.
+const MoveNamingLike = "A merged tape is named after the volumes it holds, like "
+
+func MoveNamingAfter(next string) string {
+	return ", so old notes still make sense. The next new volume is " + next + "."
 }
 
 // MoveNeeds has the new tapes, such as "4 blank LTO-7 tapes".

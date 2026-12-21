@@ -94,6 +94,21 @@ func ElsewhereWhere(computers, since, takes string) string {
 // ElsewhereNotice is the title of the message.
 func ElsewhereNotice(computers string) string { return "Switch on " + computers }
 
+// ElsewhereSilent follows ElsewhereOffSince when the computer did not answer any more.
+const ElsewhereSilent = "It was switched off, or has lost the network."
+
+// ElsewhereVersionOf is the version of tapeshelf on the computer with the drive, next to the one of
+// this tapeshelf. Either may be "".
+func ElsewhereVersionOf(there, here string) string {
+	switch {
+	case there == "" || here == "":
+		return there
+	case there == here:
+		return there + ", the same as here"
+	}
+	return there + ", here " + here
+}
+
 // ElsewhereOffSince is the card of a computer that is not connected. reason may be "".
 func ElsewhereOffSince(since, reason string) string {
 	if since == "" {
@@ -123,9 +138,18 @@ func ElsewhereToken(name string) string { return ElsewhereComputer + " · token 
 // ElsewhereRate is how much was sent, and how fast.
 func ElsewhereRate(bytes, rate string) string { return bytes + " at " + rate }
 
-// ElsewhereBusyIs is a drive that still does what it was doing before the connection ended.
-func ElsewhereBusyIs(work string) string {
-	return "The computer is connected. Its drive still " + work + ", from before the connection ended. After that it comes back by itself."
+// ElsewhereBusyIs is a drive that still does what it was doing before the connection ended: work is
+// a remote.Work. job is the number of the job that goes on afterwards, or "".
+func ElsewhereBusyIs(work, job string) string {
+	text := "The computer is connected. Its drive still " + ElsewhereWork(work) + ", from before the connection ended"
+	if work == "write" { // and then it unmounts the tape
+		text += ", and then gets its index"
+	}
+	text += ". After that it comes back by itself"
+	if job != "" {
+		text += ", and job #" + job + " goes on"
+	}
+	return text + "."
 }
 
 // ElsewhereWork is what a drive still does, see remote.Work.
@@ -142,7 +166,7 @@ func ElsewhereWork(work string) string {
 	case "chip":
 		return "writes to the chip of a tape"
 	case "write":
-		return "writes what waited in its spool to the tape"
+		return "writes what waited in its spool"
 	case "unmount":
 		return "writes the index of a tape"
 	}

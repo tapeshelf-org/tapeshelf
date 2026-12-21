@@ -6,30 +6,32 @@
         <h2>The buffer</h2>
       </div>
     </div>
-    <dl class="kv">
-      <dt>Folder</dt>
-      <dd>
-        <code>/staging</code>
-      </dd>
-      <dt>Disk</dt>
-      <dd>
-        <span class="text-ok">
-          <span aria-hidden="true">✓</span>
-          &#32;mounted, ext4
-        </span>
-      </dd>
-      <dt>Free</dt>
-      <dd>
-        <span class="text-ok">
-          <span aria-hidden="true">✓</span>
-          &#32;900 GB, 101 GB needed
-        </span>
-      </dd>
-      <dt>Speed</dt>
-      <dd>measuring, for about ten seconds</dd>
-      <dt>Size</dt>
-      <dd>100 GB</dd>
-    </dl>&#32;
+    <div class="settings-buffer-facts">
+      <dl class="kv">
+        <dt>Folder</dt>
+        <dd>
+          <code>/staging</code>
+        </dd>
+        <dt>Disk</dt>
+        <dd>
+          <span class="text-ok">
+            <span aria-hidden="true">✓</span>
+            &#32;mounted, ext4
+          </span>
+        </dd>
+        <dt>Free</dt>
+        <dd>
+          <span class="text-ok">
+            <span aria-hidden="true">✓</span>
+            &#32;900 GB, 101 GB needed
+          </span>
+        </dd>
+        <dt>Speed</dt>
+        <dd>measuring, for about ten seconds</dd>
+        <dt>Size</dt>
+        <dd>100 GB</dd>
+      </dl>
+    </div>&#32;
     <div class="row">
       <button type="button" id="settings-buffer-folder:post:/storage/buffer/check" class="btn btn--40" hx-action="/storage/buffer/check" hx-method="post" hx-target="#settings-buffer-folder" hx-swap="outerMorph" hx-sync="drop" aria-busy="true" aria-disabled="true">Checking…</button>
     </div>

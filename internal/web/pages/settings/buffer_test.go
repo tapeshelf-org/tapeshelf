@@ -166,6 +166,10 @@ func TestBufferSteps(t *testing.T) {
 			if b.Sources[i].Reason != c.reason || !slices.Equal(titles, c.want) || len(vm.Happens) != 1 {
 				t.Errorf("the reason is %s and the steps are %q, want %s and %q", b.Sources[i].Reason, titles, c.reason, c.want)
 			}
+			// The intro of the page says what a buffer does. Only a buffer that is too slow is news.
+			if with := vm.Happens[0].Story.With; with == copy.BufferWith || (with == copy.BufferWithFast) != (name == "copy") {
+				t.Errorf("the story says %q", with)
+			}
 			all := strings.Join(texts, "\n")
 			for _, text := range c.has {
 				if !strings.Contains(all, text) {

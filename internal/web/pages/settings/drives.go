@@ -43,6 +43,7 @@ type DrivesApp interface {
 	SetDriveRole(ctx context.Context, serial string, version int64, role drives.Role) (drives.Drive, error)
 	CheckDrive(ctx context.Context, serial string, tapes []string) (*job.Job, error)
 	DriveAgents() remote.HubState
+	Versions() app.Versions
 	Away(ctx context.Context) (app.Away, error)
 }
 
@@ -190,7 +191,7 @@ func (h *DrivesHandler) load(ctx context.Context, hub remote.HubState, list []dr
 	if err != nil {
 		return driveData{}, err
 	}
-	d := driveData{hub: hub, list: list, histories: histories, jobs: jobs.Items, tapes: len(tapes), work: work, decide: map[string]decision{}}
+	d := driveData{hub: hub, list: list, histories: histories, jobs: jobs.Items, tapes: len(tapes), work: work, decide: map[string]decision{}, version: h.app.Versions().Tapeshelf}
 	for _, one := range list {
 		if one.Chosen() || one.State == drives.StateGone || !show(one) {
 			continue

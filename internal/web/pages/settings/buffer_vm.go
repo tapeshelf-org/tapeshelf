@@ -131,6 +131,10 @@ func newHappens(s buffer.Source, b app.Buffer, now time.Time) HappensVM {
 	if s.Last == nil {
 		vm.Title, vm.Without = copy.BufferAheadTitle, copy.BufferTableWould
 	}
+	// The intro of the page says what a buffer is. Only that the buffer is too slow is news here.
+	if vm.Story.With == copy.BufferWith {
+		vm.Story.With = ""
+	}
 	if p.Size == 0 {
 		vm.With = copy.BufferTableFaster
 	}
@@ -395,10 +399,10 @@ func bufferSpeed(s storage.DiskSpeed, least int64, slow bool) (string, ui.Tone) 
 	return text, tone
 }
 
-// OtherVM is a folder in the list of all of them.
+// OtherVM is a folder in the list of all of them. Its state is plain text: the boxes above say what
+// is wrong.
 type OtherVM struct {
 	Path, State string
-	Tone        ui.Tone
 	Said        string
 	Again       ui.Action
 }
@@ -408,16 +412,16 @@ func newBufferOthers(all []buffer.Source, now time.Time) (list []OtherVM) {
 		vm := OtherVM{Path: s.Path, State: copy.BufferUnknown, Said: said(s, now)}
 		switch s.State {
 		case buffer.Steady:
-			vm.State, vm.Tone = copy.BufferIsSteady, ui.Ok
+			vm.State = copy.BufferIsSteady
 		case buffer.Buffered:
-			vm.State, vm.Tone = copy.BufferIsUsed, ui.Ok
+			vm.State = copy.BufferIsUsed
 		case buffer.Stops:
-			vm.State, vm.Tone = copy.BufferIsStop, ui.Warn
+			vm.State = copy.BufferIsStop
 			if !s.Proposal.Worth {
 				vm.State = copy.BufferNoUse
 			}
 		case buffer.Expected:
-			vm.State, vm.Tone = copy.BufferIsWould, ui.Warn
+			vm.State = copy.BufferIsWould
 		}
 		if vm.Said != "" {
 			vm.Again = askAgain(s.Path, bufferOthersID)

@@ -86,6 +86,9 @@ type Event struct {
 	// Code is the code of a refusal.
 	Code   fault.Code
 	Reason string
+	// Silent says that a connection has ended because the computer did not answer any more, which
+	// is then the Reason.
+	Silent bool
 }
 
 // HubState is what the main program knows of the computers with drives.
@@ -295,12 +298,16 @@ func (h *Hub) serve(c *connected, conn net.Conn) {
 	c.mu.Lock()
 	reason := c.why
 	c.mu.Unlock()
-	if reason == "" {
+	silent := reason == "" && made != nil && made.Silent()
+	switch {
+	case silent:
+		reason = errSilent.Error()
+	case reason == "":
 		reason = err.Error()
 	}
 	h.mu.Lock()
 	h.agents = slices.DeleteFunc(h.agents, func(other *connected) bool { return other == c })
-	h.ended = &Event{At: time.Now(), Name: c.Name, From: c.From, Computer: computer, Reason: reason}
+	h.ended = &Event{At: time.Now(), Name: c.Name, From: c.From, Computer: computer, Reason: reason, Silent: silent}
 	h.mu.Unlock()
 	h.changed()
 	if h.ctx.Err() == nil {

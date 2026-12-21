@@ -59,8 +59,7 @@
                 &#32;do not come steadily enough.
               </p>
               <p>On average they come at 95 MB/s, which is enough. But they stop now and then, for example while many small files are read, or while something else uses the disk. So tapeshelf does not use a buffer for them by itself.</p>
-              <p>Each time, the drive brakes, winds the tape back a little and starts again. That wears the tape and the drive. Nothing is lost, and the job goes on.</p>
-              <p>With a buffer, tapeshelf first copies files to a fast disk, and then writes them to the tape from there at full speed.</p>&#32;
+              <p>Each time, the drive brakes, winds the tape back a little and starts again. That wears the tape and the drive. Nothing is lost, and the job goes on.</p>&#32;
               <div class="settings-buffer-table">
                 <div class="table-scroll">
                   <table class="table table--compact" aria-label="A full LTO-5 tape, about">
@@ -272,16 +271,18 @@
                   <h2>The buffer</h2>
                 </div>
               </div>
-              <dl class="kv">
-                <dt>Folder</dt>
-                <dd>
-                  <code>/staging</code>
-                </dd>
-                <dt>Disk</dt>
-                <dd>nothing is mounted yet</dd>
-                <dt>Size</dt>
-                <dd>100 GB</dd>
-              </dl>&#32;
+              <div class="settings-buffer-facts">
+                <dl class="kv">
+                  <dt>Folder</dt>
+                  <dd>
+                    <code>/staging</code>
+                  </dd>
+                  <dt>Disk</dt>
+                  <dd>nothing is mounted yet</dd>
+                  <dt>Size</dt>
+                  <dd>100 GB</dd>
+                </dl>
+              </div>&#32;
               <div class="row">
                 <button type="button" id="settings-buffer-folder:post:/storage/buffer/check" class="btn btn--40" hx-action="/storage/buffer/check" hx-method="post" hx-target="#settings-buffer-folder" hx-swap="outerMorph" hx-sync="drop">Check again</button>
               </div>
@@ -298,31 +299,31 @@
               <ul class="settings-buffer-others">
                 <li>
                   <code>/storage/cloud</code>&#32;
-                  <span class="small text-warn">would stop the tape</span>&#32;
+                  <span class="small">would stop the tape</span>&#32;
                 </li>
                 <li>
                   <code>/storage/docs</code>&#32;
-                  <span class="small text-ok">keeps the tape running</span>&#32;
+                  <span class="small">keeps the tape running</span>&#32;
                 </li>
                 <li>
                   <code>/storage/games</code>&#32;
-                  <span class="small text-ok">keeps the tape running</span>&#32;
+                  <span class="small">keeps the tape running</span>&#32;
                 </li>
                 <li>
                   <code>/storage/home</code>&#32;
-                  <span class="small text-ok">keeps the tape running</span>&#32;
+                  <span class="small">keeps the tape running</span>&#32;
                 </li>
                 <li>
                   <code>/storage/movies</code>&#32;
-                  <span class="small text-ok">keeps the tape running</span>&#32;
+                  <span class="small">keeps the tape running</span>&#32;
                 </li>
                 <li>
                   <code>/storage/photos</code>&#32;
-                  <span class="small text-ok">keeps the tape running</span>&#32;
+                  <span class="small">keeps the tape running</span>&#32;
                 </li>
                 <li>
                   <code>/storage/projects</code>&#32;
-                  <span class="small text-warn">stops the tape</span>&#32;
+                  <span class="small">stops the tape</span>&#32;
                 </li>
               </ul>
             </div>

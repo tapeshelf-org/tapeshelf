@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/a-h/templ"
@@ -58,6 +59,7 @@ type StateVM struct {
 type StepVM struct {
 	ui.StepProps
 	Text string
+	Kept string // the name of a tape in Text, which stays on one line
 	Fill ui.Fill
 	Pct  int
 	Bar  bool
@@ -95,6 +97,7 @@ type MarksVM struct {
 	Title, Why         string
 	Chip, ChipStrong   string
 	Txt, Sticker, Note string
+	StickerKept        string // as StepVM.Kept
 	StickerOnly        bool
 	Rows               []MarkVM
 	Print              ui.Link
@@ -293,7 +296,7 @@ func newSteps(p app.MoveProgress, old string, oldIDs []string, tapes, name, adde
 			items = format.CountOf(p.Items, "item", "items")
 		}
 		steps[0].Title, steps[1].Title, steps[2].Title, steps[3].Title = copy.MovedCopied(size, from), copy.MovedReadBack, copy.MovedCompared, copy.MovedWrote
-		steps[1].Text, steps[3].Text = copy.MovedEveryByte(tapes, to), copy.MovedWroteWhat(old, name)
+		steps[1].Text, steps[3].Text, steps[3].Kept = copy.MovedEveryByte(tapes, to), copy.MovedWroteWhat(old, name), name
 		steps[2].Text = copy.MovedMatches(format.CountOf(p.Files, "file", "files"), items)
 	}
 	if m.Job == nil { // replaced long ago, and the job is not in the history any more
@@ -419,7 +422,7 @@ func newMarks(p app.MoveProgress, name, tapes, newName, target string, now time.
 		if t.KeepAs > 0 {
 			n := strconv.Itoa(t.KeepAs)
 			vm.ChipStrong, vm.Txt = copy.MovedCopyOf(n, what), copy.MovedTxt(what, copy.MovedCopyOf(n, volume(t.Volume)))
-			vm.Sticker = copy.MovedStickerCopy(n, newName, tapes) + " "
+			vm.Sticker, vm.StickerKept = copy.MovedStickerCopy(n, newName, tapes)+" ", newName
 		}
 	}
 	if len(retired) > 0 {
@@ -509,4 +512,20 @@ func newRest(p app.MoveProgress, d data, to string) RestVM {
 	vm.Title = copy.MovedOf(strconv.Itoa(at), format.Count(len(p.All)))
 	vm.Pct, vm.SoFar = format.Percent(done, total), copy.MovedSoFar(format.BytesOf(done, total))
 	return vm
+}
+
+// piece is a part of a text, and Kept one that must not break, such as "PS5 Vol. 1–3", which a
+// browser would break after the dash.
+type piece struct {
+	Text string
+	Kept bool
+}
+
+// keptApart cuts the first kept out of text.
+func keptApart(text, kept string) []piece {
+	before, after, found := strings.Cut(text, kept)
+	if kept == "" || !found {
+		return []piece{{Text: text}}
+	}
+	return slices.DeleteFunc([]piece{{Text: before}, {kept, true}, {Text: after}}, func(p piece) bool { return p.Text == "" })
 }

@@ -147,16 +147,20 @@ func newComputers(d driveData, away app.Away, start string, now time.Time) Compu
 	for i, c := range computersOf(d.hub, d.list) {
 		cards := d.cards(func(one drives.Drive) bool { at, ok := on[one.Serial]; return ok && at == i }, computersID, now)
 		if c.agent != nil {
-			vm.Cards = append(vm.Cards, newComputer(i, *c.agent, cards, d.list, running, start, now))
+			vm.Cards = append(vm.Cards, newComputer(i, *c.agent, cards, d, running, start, now))
 			continue
 		}
 		card := ComputerVM{ID: computersID + "-off-" + format.Count(i+1), Name: c.name, Sub: copy.ElsewhereComputer, State: copy.ElsewhereOff, Tone: ui.Bad, Drives: cards}
-		since, reason := "", ""
+		since, reason, silent := "", "", false
 		if e := d.hub.Ended; e != nil && e.Computer == c.name {
-			since, reason = format.DateTime(e.At, now), e.Reason
+			since, reason, silent = format.DateTime(e.At, now), e.Reason, e.Silent
 			card.Sub = copy.ElsewhereToken(e.Name)
 		}
-		card.Text = append(card.Text, copy.ElsewhereOffSince(since, reason))
+		off := copy.ElsewhereOffSince(since, reason)
+		if silent {
+			off += " " + copy.ElsewhereSilent
+		}
+		card.Text = append(card.Text, off)
 		n := 0
 		for _, j := range away.Jobs {
 			if waitsFor(j, d.list, c.name) {
@@ -190,7 +194,8 @@ func waitsFor(j job.Job, list []drives.Drive, computer string) bool {
 // newComputer is a computer that is connected. cards are the drives of the registry that it has, and
 // each drive that it offers gets its spool there. One that the registry does not have, because the
 // jobs do not get it, has a short card of its own.
-func newComputer(i int, a remote.AgentState, cards []DriveCardVM, list []drives.Drive, running []job.Job, start string, now time.Time) ComputerVM {
+func newComputer(i int, a remote.AgentState, cards []DriveCardVM, data driveData, running []job.Job, start string, now time.Time) ComputerVM {
+	list := data.list
 	name := cmp.Or(a.Computer.Name, a.From)
 	c := ComputerVM{ID: computersID + "-" + format.Count(i+1), Name: name, Sub: copy.ElsewhereToken(a.Name), State: copy.ElsewhereConnected, Tone: ui.Ok}
 	c.Facts = []FactVM{{Label: copy.ElsewhereAddress, Value: a.From, Code: true}, {Label: copy.ElsewhereSince, Value: format.DateTime(a.Since, now)}}
@@ -200,7 +205,7 @@ func newComputer(i int, a remote.AgentState, cards []DriveCardVM, list []drives.
 		c.Drives = cards
 		return c
 	}
-	c.Facts = append(c.Facts, FactVM{Label: copy.ElsewhereVersion, Value: a.Computer.Version})
+	c.Facts = append(c.Facts, FactVM{Label: copy.ElsewhereVersion, Value: copy.ElsewhereVersionOf(a.Computer.Version, data.version)})
 	if a.Computer.LTFS != "" {
 		c.Facts = append(c.Facts, FactVM{Label: copy.ElsewhereLTFS, Value: a.Computer.LTFS})
 	}
@@ -230,7 +235,11 @@ func newComputer(i int, a remote.AgentState, cards []DriveCardVM, list []drives.
 		card := &cards[at]
 		switch {
 		case o.Work != "":
-			card.State, card.Tone, card.Note, card.Gone = copy.ElsewhereBusy, ui.Warn, copy.ElsewhereBusyIs(copy.ElsewhereWork(string(o.Work))), false
+			goesOn := ""
+			if i := slices.IndexFunc(list, func(d drives.Drive) bool { return d.Serial == o.Info.Serial && d.Job > 0 }); i >= 0 {
+				goesOn = format.Count(list[i].Job)
+			}
+			card.State, card.Tone, card.Note, card.Gone = copy.ElsewhereBusy, ui.Warn, copy.ElsewhereBusyIs(string(o.Work), goesOn), false
 		case o.Left != "":
 			card.State, card.Tone, card.Note = copy.SettingsDriveRefused, ui.Bad, o.Left
 		}

@@ -41,9 +41,13 @@ type TapesFormVM struct {
 	Tapes       []TapeVM
 	Empty       BlockVM
 	Naming      string
-	Example     string
+	Example     NamingVM
 	Kept        []HiddenVM
 }
+
+// NamingVM is the example after Naming, with the name of a merged tape in bold. It is empty when no
+// collection has several old tapes.
+type NamingVM struct{ Name, After string }
 
 // PickVM is a collection that can be moved. Begun ones cannot be taken out again.
 type PickVM struct {
@@ -131,8 +135,8 @@ func newTapes(d data) TapesPageVM {
 			f.Tapes = append(f.Tapes, newTape(d, m, t))
 		}
 		old, tapes, size = old+len(m.Old), tapes+len(m.New), size+m.Bytes()
-		if f.Example == "" && len(m.Old) > 1 {
-			f.Example = copy.MoveNamingExample(m.New[0].Name, volume(m.Old[len(m.Old)-1].Volume+1))
+		if f.Example.Name == "" && len(m.Old) > 1 {
+			f.Example = NamingVM{Name: m.New[0].Name, After: copy.MoveNamingAfter(volume(m.Old[len(m.Old)-1].Volume + 1))}
 		}
 		if m.Begun() {
 			if !m.Checked() && busy == nil {
@@ -247,8 +251,8 @@ func newTape(d data, m app.Move, t app.NewTape) TapeVM {
 		}
 		part.Titled = copy.MovePartOf(part.Label, format.Bytes(p.Bytes))
 		if p.Tape == "" {
-			part.Kind, part.Label, added = PartNew, format.Bytes(p.Bytes), p.Bytes
-			part.Titled = copy.MoveNew(part.Label)
+			part.Kind, part.Label, added = PartNew, copy.MoveNew(format.Bytes(p.Bytes)), p.Bytes
+			part.Titled = part.Label
 		} else {
 			ids, last = append(ids, p.Tape), p.Volume
 			if first == 0 {

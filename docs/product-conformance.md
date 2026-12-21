@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 21, 2026: 1365 decisions; 1342 with a test, 23 not testable here; none waits for an issue.
+As of December 21, 2026: 1367 decisions; 1344 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -1228,14 +1228,16 @@ As of December 21, 2026: 1365 decisions; 1342 with a test, 23 not testable here;
 | --- | --- |
 | With `TAPESHELF_DRIVE_DEVICE=auto`, tapeshelf looks for drives every five seconds, so a drive connected later is found. | `internal/tape/drives` `TestLaterDriveIsNew` |
 | Settings › Drives shows each computer with a drive: address, connected since, versions, and how much was sent at which speed. | `internal/web/pages/settings` `TestComputers` (golden `computers-writing`) |
+| The version of tapeshelf on the computer stands next to the one of this tapeshelf. | `internal/web/pages/settings` `TestComputerTexts` |
 | Each drive of such a computer has one full card below the card of its computer, with its state and spool, and the list of the drives has only the others (owner, 2026-12-21). | `internal/web/pages/settings` `TestEveryDriveOnce`, `TestComputers` (golden `computers-writing`, `computers-off`, `computers-back`) |
 | The warning about `http://` comes only when the computer itself says it uses http, never from the address tapeshelf sees. | `internal/web/pages/settings` `TestPlainHTTP` |
 | Each drive of such a computer shows its spool: size, what waits, when the tape starts, disk speed alone and while files arrive. | `internal/web/pages/settings` `TestSpoolOfADrive` |
-| A drive that still finishes work from before the connection ended says "Still busy". | `internal/web/pages/settings` `TestComputers` (golden `computers-back`) |
+| A drive that still finishes work from before the connection ended says "Still busy", what it finishes and which job goes on afterwards. | `internal/web/pages/settings` `TestComputers` (golden `computers-back`), `TestComputerTexts` |
 | While a job writes there, the slowest part of the way is named, with hours and stops for a full tape of the generation. | `internal/buffer` `TestTheSlowestPartOfTheWay`; `internal/web/pages/elsewhere` `TestWay` |
 | A larger spool is advised only when it would keep the tape from stopping more than 100 times. | `internal/buffer` `TestTheSlowestPartOfTheWay` (case "a disk that takes turns, with a spool that is too small for LTO-9") |
 | Only measured speeds count; without one of them, no part is named and no advice is given. | `internal/web/pages/elsewhere` `TestWayOnlyMeasured`; `internal/buffer` `TestTheSlowestPartOfTheWay` (cases "without ...") |
 | A computer that is off shows "Not connected" with the time and reason of the end, and how many jobs wait for its drive. | `internal/web/pages/settings` `TestComputers` (golden `computers-off`, `computers-ended`) |
+| A computer that stopped answering was switched off or has lost the network, and its card says so. | `internal/tape/remote` `TestAComputerThatSleeps`, `TestHang`; `internal/web/pages/settings` `TestComputerTexts` |
 | The drives of a computer that is off stay in the list as gone, with its name, also after a restart. | `internal/tape/drives` `TestDriveOnAnotherComputer` |
 | Overview and Jobs say "N jobs wait. Switch on the computer with the drive." with about how long they take. | `internal/web/pages/elsewhere` `TestCard` (golden `away`, `away-one`) |
 | A refused computer is shown with its reason in plain words: token, older version, dropped upgrade, same token, same serial number. | `internal/tape/remote` `TestTheHubRefusesWhatItDoesNotSpeak`, `TestEachDriveOnce` |

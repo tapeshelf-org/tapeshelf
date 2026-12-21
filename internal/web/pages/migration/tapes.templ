@@ -91,7 +91,12 @@ templ TapesForm(vm TapesFormVM) {
 						</li>
 					</ul>
 					@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
-						<p>{ vm.Naming } { vm.Example }</p>
+						<p>
+							{ vm.Naming }
+							if vm.Example.Name != "" {
+								{ copy.MoveNamingLike }<b>{ vm.Example.Name }</b>{ vm.Example.After }
+							}
+						</p>
 					}
 				}
 			</div>

@@ -6,35 +6,37 @@
         <h2>The buffer</h2>
       </div>
     </div>
-    <dl class="kv">
-      <dt>Folder</dt>
-      <dd>
-        <code>/staging</code>
-      </dd>
-      <dt>Disk</dt>
-      <dd>
-        <span class="text-ok">
-          <span aria-hidden="true">✓</span>
-          &#32;mounted, ext4
-        </span>
-      </dd>
-      <dt>Free</dt>
-      <dd>
-        <span class="text-ok">
-          <span aria-hidden="true">✓</span>
-          &#32;900 GB, 101 GB needed
-        </span>
-      </dd>
-      <dt>Speed</dt>
-      <dd>
-        <span class="text-warn">
-          <span aria-hidden="true">!</span>
-          &#32;reads 31 MB/s while it writes 30 MB/s, 47 MB/s needed
-        </span>
-      </dd>
-      <dt>Size</dt>
-      <dd>100 GB</dd>
-    </dl>
+    <div class="settings-buffer-facts">
+      <dl class="kv">
+        <dt>Folder</dt>
+        <dd>
+          <code>/staging</code>
+        </dd>
+        <dt>Disk</dt>
+        <dd>
+          <span class="text-ok">
+            <span aria-hidden="true">✓</span>
+            &#32;mounted, ext4
+          </span>
+        </dd>
+        <dt>Free</dt>
+        <dd>
+          <span class="text-ok">
+            <span aria-hidden="true">✓</span>
+            &#32;900 GB, 101 GB needed
+          </span>
+        </dd>
+        <dt>Speed</dt>
+        <dd>
+          <span class="text-warn">
+            <span aria-hidden="true">!</span>
+            &#32;reads 31 MB/s while it writes 30 MB/s, 47 MB/s needed
+          </span>
+        </dd>
+        <dt>Size</dt>
+        <dd>100 GB</dd>
+      </dl>
+    </div>
     <p class="small text-warn">This disk is too slow to be read and written at the same time. So tapeshelf fills the buffer and empties it in turns. The tape does not stop for that, but a job takes longer. With a faster disk, it would not.</p>&#32;
     <div class="row">
       <button type="button" id="settings-buffer-folder:post:/storage/buffer/check" class="btn btn--40" hx-action="/storage/buffer/check" hx-method="post" hx-target="#settings-buffer-folder" hx-swap="outerMorph" hx-sync="drop">Check again</button>

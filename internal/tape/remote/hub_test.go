@@ -191,9 +191,26 @@ func TestARevokedTokenEndsTheConnection(t *testing.T) {
 			t.Fatal("the connection goes on")
 		}
 		synctest.Wait()
-		if s := h.hub.State(); len(s.Agents) != 0 || s.Ended == nil || s.Ended.Reason != "its token was revoked" || s.Ended.Name != "name t" {
+		if s := h.hub.State(); len(s.Agents) != 0 || s.Ended == nil || s.Ended.Reason != "its token was revoked" || s.Ended.Name != "name t" || s.Ended.Silent {
 			t.Errorf("the state is %+v", s)
 		}
+	})
+}
+
+// A computer that sleeps ends its connection with a reason that Settings › Drives can explain.
+func TestAComputerThatSleeps(t *testing.T) {
+	t.Parallel()
+	in(t, func(t *testing.T) {
+		h := newHubRig(t)
+		v, err := h.arrive("t", h.fake("HU1"))
+		h.ok(err)
+		v.line.hold(true)
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if s := h.hub.State(); len(s.Agents) != 0 || s.Ended == nil || !s.Ended.Silent || s.Ended.Reason != errSilent.Error() || s.Ended.Computer != "pc t" {
+			t.Errorf("the state is %+v", s.Ended)
+		}
+		v.line.hold(false)
 	})
 }
 

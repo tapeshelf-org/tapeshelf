@@ -8,7 +8,7 @@
 
 - **The box "Demo data"** in the sidebar, or above a wizard, with the links to the other scenarios. Only demo mode has it.
 - **The sample data of the fixture**, not that of the mockup, where they differ in what does not matter: made-up file names, the covers of the summaries (plain shapes in the fixture, drawn titles in the mockups), the order of a list. The numbers of the household are the same; `internal/app/fixture/fixture_test.go` compares them with the mockups.
-- **Numbers with three digits**, such as "1.30 TB" where a mockup has "1.3 TB": `format.Bytes` gives every size three significant digits, and below 1 TB in GB, so the drive on 13 has "350 GB free before this job, 254 GB after" where the mockup has "0.35 TB" and "0.25 TB". Only the box of a tape on 01 is quoted as the maker prints it, "1.5 TB" and "3 TB", as in the mockup.
+- **Numbers with three digits**, such as "1.30 TB" where a mockup has "1.3 TB": `format.Bytes` gives every size three significant digits, and below 1 TB in GB, so the drive on 13 has "350 GB free before this job, 254 GB after" where the mockup has "0.35 TB" and "0.25 TB", and the plan on 34 has "630 GB" where it has "0.63 TB". Only the box of a tape on 01 is quoted as the maker prints it, "1.5 TB" and "3 TB", as in the mockup.
 - **Dates in native fields**, such as the date of the next trip, look as the browser and its language show them.
 - **Buttons with an outline are 2 px higher**, because all sizes include their border (`AGENTS.md`, "Styles").
 - **Texts.** The words of a page are in `internal/web/copy`. Where they differ from the mockup, they were changed with the rule in `docs/product.md` that they explain.
@@ -64,6 +64,7 @@ Behaviour that `docs/product.md` added after the mockup was drawn. The page show
 | Screen | What the page has, and why |
 | --- | --- |
 | 32 Overview | "New" for a drive that is not set up yet is violet, as on Jobs and Settings, where the mockup has the blue of Info: on 32 the drive next to it says "Writing" in that blue, and a new drive that does nothing should not look like one at work |
+| 30 Settings · access & API | the example calls `POST /api/v1/scan`, "look for new files now", where the mockup queues what waits in PS5: a test runs the example as it is, so it has to work on every instance, also on a fresh install without collections |
 | 09 Collections | "48,211 files" for Photos where the mockup has "48,211 photos and videos": the catalog counts every file of a collection, also sidecars and other files in its folders, and the page Photos counts its photos and videos; no "+ 3 marked" after "items 2 levels deep" for Retro Games, because the catalog keeps no count of the items marked by hand, and counting them would read the table of files each time the list is loaded, which is every second while a job runs |
 
 ## Mockups without a page
@@ -80,4 +81,4 @@ The crawl in `internal/web/demo` starts at Overview and at the setup of each sce
 
 ## Differences still to fix
 
-The review of all pages against their mockups in December 2026 found small mistakes that are not fixed yet. Each is listed, with its file, in one of these issues, which say when it is done: tapeshelf-cqg.17 (Files, Find and restore, What changed, Tapes, Photos), tapeshelf-cqg.18 (Settings, the buffer, the migration) and tapeshelf-cqg.19 (Summary). Questions for the owner are tapeshelf-cqg.22 to tapeshelf-cqg.32. Until then, a difference named there counts as known.
+The review of all pages against their mockups in December 2026 found small mistakes that are not fixed yet. Each is listed, with its file, in one of these issues, which say when it is done: tapeshelf-cqg.17 (Files, Find and restore, What changed, Tapes, Photos) and tapeshelf-cqg.19 (Summary). Questions for the owner are tapeshelf-cqg.22 to tapeshelf-cqg.32. Until then, a difference named there counts as known.

@@ -162,7 +162,8 @@ func NewWay(m Measured) WayVM {
 		drive.Slowest = true
 		vm.Slowest, vm.Means = copy.ElsewhereSlowest(copy.ElsewhereDrive), copy.ElsewhereDriveRuns
 	}
-	vm.Parts = []PartVM{network, nas, disk, drive}
+	// The network and what is at the computer with the drive first, then the NAS, as on the mockup.
+	vm.Parts = []PartVM{network, disk, drive, nas}
 	stops := ""
 	if advice.Full.Stops > 0 {
 		stops = aboutTimes(advice.Full.Stops)

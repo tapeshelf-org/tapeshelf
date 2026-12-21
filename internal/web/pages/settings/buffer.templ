@@ -65,7 +65,7 @@ templ bufferHappens(h HappensVM) {
 	@ui.Box(ui.BoxProps{}) {
 		@ui.H2Large(h.Title, "")
 		@askbuffer.Happens(h.Story, !h.Short)
-		if !h.Short {
+		if !h.Short && h.Story.With != "" {
 			<p>{ h.Story.With }</p>
 		}
 		<div class="settings-buffer-table">
@@ -149,21 +149,23 @@ templ BufferFolder(vm BufferFolderVM) {
 		<p class="visually-hidden" role="status">{ vm.Status }</p>
 		@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
 			@ui.H2(copy.BufferBox, "")
-			@ui.KV() {
-				for _, r := range vm.Rows {
-					@ui.KVRow(r.Label) {
-						if r.Code {
-							<code>{ r.Value }</code>
-						} else if r.Tone == ui.Ok {
-							<span class="text-ok"><span aria-hidden="true">✓</span> { r.Value }</span>
-						} else if r.Tone != "" {
-							<span class="text-warn"><span aria-hidden="true">!</span> { r.Value }</span>
-						} else {
-							{ r.Value }
+			<div class="settings-buffer-facts">
+				@ui.KV() {
+					for _, r := range vm.Rows {
+						@ui.KVRow(r.Label) {
+							if r.Code {
+								<code>{ r.Value }</code>
+							} else if r.Tone == ui.Ok {
+								<span class="text-ok"><span aria-hidden="true">✓</span> { r.Value }</span>
+							} else if r.Tone != "" {
+								<span class="text-warn"><span aria-hidden="true">!</span> { r.Value }</span>
+							} else {
+								{ r.Value }
+							}
 						}
 					}
 				}
-			}
+			</div>
 			if vm.Verdict != "" {
 				<p class={ "small", templ.KV("text-ok", vm.Tone == ui.Ok), templ.KV("text-warn", vm.Tone == ui.Warn) }>{ vm.Verdict }</p>
 			}
@@ -184,9 +186,7 @@ templ BufferOthers(list []OtherVM) {
 					for _, o := range list {
 						<li>
 							<code>{ o.Path }</code>
-							<span
-								class={ "small", templ.KV("text-ok", o.Tone == ui.Ok), templ.KV("text-warn", o.Tone == ui.Warn) }
-							>{ o.State }</span>
+							<span class="small">{ o.State }</span>
 							if o.Said != "" {
 								<span class="hint">{ o.Said }</span>
 								@ui.ActionBtn(o.Again)

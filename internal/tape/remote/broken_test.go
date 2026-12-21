@@ -325,6 +325,10 @@ func TestHang(t *testing.T) {
 		}
 		<-r.conn.Done()
 		r.is(r.conn.Err(), tape.ErrDriveGone)
+		// net/http says only that the connection is lost. The user reads why.
+		if !r.conn.Silent() || !strings.Contains(r.conn.Err().Error(), errSilent.Error()) {
+			t.Errorf("the end is not silent: %v", r.conn.Err())
+		}
 	})
 }
 
@@ -464,6 +468,9 @@ func TestCloseOnASlowConnection(t *testing.T) {
 		r.is(<-written, tape.ErrDriveGone)
 		r.agent.Shutdown(t.Context())
 		synctest.Wait()
+		if r.conn.Silent() {
+			t.Error("a connection that was closed counts as silent")
+		}
 		if d := time.Since(start); d > 0 {
 			t.Errorf("it has taken %v", d)
 		}

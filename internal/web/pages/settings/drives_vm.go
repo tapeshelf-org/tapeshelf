@@ -233,6 +233,7 @@ type driveData struct {
 	histories []app.DriveHistory
 	jobs      []job.Job // that have begun
 	tapes     int       // how many the library has
+	version   string    // of this tapeshelf, beside that of a computer with drives
 	work      app.DriveWork
 	decide    map[string]decision // by serial, for those that get no jobs
 }
