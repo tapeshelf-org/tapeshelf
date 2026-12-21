@@ -240,6 +240,71 @@ func (s *scenario) tapeNamed(id string) library.Tape {
 	return known[i]
 }
 
+// A scan, including the scheduled night scan, must not ask for a summary.
+func TestScansAndANightDoNotAskExporters(t *testing.T) {
+	play(t, setup{begins: time.Date(2026, 12, 18, 2, 59, 0, 0, time.Local), env: []string{"TAPESHELF_SCAN_AT=03:00"}}, func(t *testing.T, s *scenario) {
+		games, _ := s.described(1)
+		if requests := s.exporter.Requests(); len(requests) != 0 {
+			t.Fatalf("the first scan asked the exporter: %+v", requests)
+		}
+		s.nas.games("games", 2)
+		s.scan()
+		if requests := s.exporter.Requests(); len(requests) != 0 {
+			t.Fatalf("a scan with new files asked the exporter: %+v", requests)
+		}
+		// Run only the few seconds around the night work, not hours of idle polling.
+		before := get[api.ScanStatus](s, "/api/v1/scan")
+		s.must(s.process.stop())
+		time.Sleep(time.Until(time.Date(2026, 12, 18, 2, 59, 59, 0, time.Local)))
+		s.process = newProcess(s, s.process.dir)
+		s.process.start()
+		s.nas.games("games", 3)
+		s.pass(3 * time.Second)
+		after := get[api.ScanStatus](s, "/api/v1/scan")
+		if after.FinishedAt == nil || before.FinishedAt == nil || !after.FinishedAt.After(*before.FinishedAt) || after.Changes.New == 0 || after.State != "idle" {
+			t.Fatalf("the night scan did not finish: before %+v, after %+v", before, after)
+		}
+		if requests := s.exporter.Requests(); len(requests) != 0 {
+			t.Errorf("the night asked the exporter: %+v", requests)
+		}
+		// A working exporter is wired in; an explicit update does ask it.
+		send[api.Summary](s, http.MethodPost, "/api/v1/collections/"+games+"/summary/update", nil)
+		s.pass(time.Second)
+		if requests := s.exporter.Requests(); len(requests) != 1 || requests[0].Reason != "update" {
+			t.Errorf("Update now asked %+v", requests)
+		}
+	})
+}
+
+// The Summary step has begun the job and owns its drive even before a tape is written.
+func TestTheSummaryStepKeepsTheDrive(t *testing.T) {
+	play(t, setup{}, func(t *testing.T, s *scenario) {
+		games, blank := s.described(1)
+		s.nas.write("other/disc.iso", noise("other", 100_000))
+		other := s.collect("Other", collection.Archive, "other")
+		s.scan()
+		s.exporter.Hangs(nil)
+		s.insert(blank)
+		first := s.archive(games)
+		s.wait(first, job.StepSummary)
+		s.pass(time.Second)
+		second := s.archive(other)
+		s.pass(3 * time.Second) // more than one scheduler poll, while the answer stays blocked
+		one, two := s.job(first), s.job(second)
+		if one.State != job.Running || one.Drive != s.drive.id || s.asking(first).State != "running" || len(s.exporter.Requests()) != 1 || s.exporter.Ended() != 0 {
+			t.Fatalf("the first job is not holding the drive while asking:\n%s", describeJob(one))
+		}
+		if two.State != job.Queued || two.StartedAt != nil {
+			t.Fatalf("the second job took the drive during Summary:\n%s", describeJob(two))
+		}
+		// Once the first job leaves, the very same queued job can take this drive.
+		s.tell(first, "cancel")
+		s.wait(first, "cancelled")
+		s.wait(second, "done")
+		s.wantArchived(other)
+	})
+}
+
 func TestAJobAsksTheExporterFirst(t *testing.T) {
 	play(t, setup{}, func(t *testing.T, s *scenario) {
 		games, blank := s.described(3)

@@ -37,15 +37,24 @@ func TestMain(m *testing.M) { golden.Main(m) }
 // changed is the sample data after a change.
 type changed struct {
 	*fixture.App
-	summary func(*describing.Summary)
-	tape    func(*describing.OfTape)
-	tapes   []library.Tape // in the menu, besides those of the sample data
-	gone    bool           // the tape of the page is no longer there when its view is read
-	file    func(key, name string) (*app.SummaryFile, error)
-	broken  bool
-	asked   []string // the paths of entries
-	entry   func(*app.EntryDetails)
-	reading func(*restoring.Reading)
+	summary    func(*describing.Summary)
+	collection func(*collection.Collection)
+	tape       func(*describing.OfTape)
+	tapes      []library.Tape // in the menu, besides those of the sample data
+	gone       bool           // the tape of the page is no longer there when its view is read
+	file       func(key, name string) (*app.SummaryFile, error)
+	broken     bool
+	asked      []string // the paths of entries
+	entry      func(*app.EntryDetails)
+	reading    func(*restoring.Reading)
+}
+
+func (a *changed) Collection(ctx context.Context, id string) (*collection.Collection, error) {
+	c, err := a.App.Collection(ctx, id)
+	if err == nil && a.collection != nil {
+		a.collection(c)
+	}
+	return c, err
 }
 
 func (a *changed) Summary(ctx context.Context, id string) (*describing.Summary, error) {
@@ -155,6 +164,34 @@ func TestPage(t *testing.T) {
 	}
 	if rec := get(everyday(), routes.CollectionSummary("none")); rec.Code != http.StatusNotFound {
 		t.Errorf("a collection that does not exist: status %d", rec.Code)
+	}
+}
+
+// A good summary before any tape names the reserved first tape, when there is one.
+func TestSummaryBeforeTheFirstTape(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name    string
+		volumes []library.Volume
+		want    string
+	}{
+		{"not queued", nil, "None of it is on tape yet."},
+		{"queued", []library.Volume{{Number: 1, State: library.VolumePlanned, Copies: []library.Copy{{State: library.CopyQueued, Tape: "T011"}}}},
+			"None of it is on tape yet: Vol. 1 is queued as T011, and the tape gets this summary too."},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			a := everyday()
+			a.collection = func(c *collection.Collection) { c.Volumes = tt.volumes }
+			rec := get(a, routes.CollectionSummary("retro-games"))
+			body := rec.Body.String()
+			if rec.Code != http.StatusOK || !strings.Contains(body, tt.want) || !strings.Contains(body, "<iframe") {
+				t.Errorf("status %d, want the summary with %q:\n%s", rec.Code, tt.want, body)
+			}
+			if len(tt.volumes) == 0 && strings.Contains(body, "is queued as") {
+				t.Error("the page invents a queued tape")
+			}
+		})
 	}
 }
 

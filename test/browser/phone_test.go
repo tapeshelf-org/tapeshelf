@@ -1,11 +1,14 @@
 package browser
 
 import (
+	"context"
 	"log/slog"
 	"slices"
 	"strconv"
 	"testing"
 
+	"github.com/chromedp/cdproto/cdp"
+	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/chromedp"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
@@ -146,4 +149,45 @@ func TestTheMenuOnAPhone(t *testing.T) {
 	p.press("\t")
 	p.press("\r")
 	p.waitUntil("the keyboard leads to another page", `location.pathname.endsWith("/collections") && document.querySelector(".sidebar [aria-current=page]").textContent.trim() === "Collections"`)
+}
+
+// The compact search puts its first hit in sight; without scripts it still has a submit button.
+func TestFindAndRestoreOnAPhone(t *testing.T) {
+	t.Parallel()
+	server := serve(t, behindGate(t, demo.New(slog.New(slog.DiscardHandler), false)))
+	address := server + demo.URL(fixture.Everyday, routes.RestoreWith(routes.RestoreView{Text: "tomb"}))
+	p := openSized(t, address, 390, 844)
+	for _, width := range []int{390, 320} {
+		p.resize(width)
+		if value[bool](p, `document.querySelector(".header-text p").checkVisibility()`) {
+			t.Errorf("at %d px the introduction is visible", width)
+		}
+		if !value[bool](p, `(() => {
+			const collection = document.querySelector('.restore-search [name="collection"]').getBoundingClientRect();
+			const include = document.querySelector('.restore-search [name="include"]').getBoundingClientRect();
+			return Math.abs(collection.top - include.top) < 1 && collection.right <= include.left && collection.width > 0 && include.width > 0;
+		})()`) {
+			t.Errorf("at %d px the two menus are not side by side", width)
+		}
+		if !value[bool](p, `(() => {
+			const hit = document.querySelector(".found-card"), r = hit.getBoundingClientRect();
+			return scrollY === 0 && r.top >= 0 && r.bottom <= innerHeight && hit.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+		})()`) {
+			t.Errorf("at %d px the first hit is not in sight without scrolling", width)
+		}
+		if value[bool](p, `document.querySelector(".restore-search-button button").checkVisibility()`) {
+			t.Errorf("at %d px Search is visible with scripts", width)
+		}
+	}
+	// Disable page scripts before navigating. DevTools can still inspect the rendered page.
+	p.do("disable scripts", chromedp.Func(func(ctx context.Context, target *chromedp.Target) error {
+		_, err := cdp.Call(ctx, target, emulation.SetScriptExecutionDisabled, emulation.SetScriptExecutionDisabledParams{Value: true})
+		return err
+	}))
+	if err := p.tab.Open(address); err != nil {
+		t.Fatal(err)
+	}
+	if !value[bool](p, `document.querySelector('.restore-search-button button[type="submit"]').checkVisibility()`) {
+		t.Error("without scripts a phone has no Search button to submit the form")
+	}
 }

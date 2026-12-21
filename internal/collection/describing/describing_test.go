@@ -441,6 +441,50 @@ func TestAJobIsCancelled(t *testing.T) {
 	})
 }
 
+// Update now cannot start another question while a write owns the current one.
+func TestUpdateIsRefusedWhileAWriteAsks(t *testing.T) {
+	bubble(t, func(t *testing.T, r *rig) {
+		r.files("films/a")
+		entered, release := make(chan struct{}), make(chan struct{})
+		r.exporter.Answer(func(w http.ResponseWriter, req *http.Request) {
+			close(entered)
+			select {
+			case <-release:
+				w.Write(summarytest.Bundle(t, []string{entry("A", "films/a")}))
+			case <-req.Context().Done():
+			}
+		})
+		defer close(release)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			result, err := r.ForWrite(t.Context(), "films", 57, quiet)
+			if err != nil || result.Failure != "" || result.Summary == nil || result.Summary.Entries != 1 {
+				t.Errorf("the write got %+v, %v", result, err)
+			}
+		}()
+		<-entered
+		before, err := r.Summary(t.Context(), "films")
+		r.must(err)
+		if before.Running == nil || before.Running.Reason != summary.ForWrite || before.Running.Job != 57 {
+			t.Fatalf("the write is not asking: %+v", before)
+		}
+		_, err = r.Update(t.Context(), "films")
+		if f, ok := errors.AsType[*fault.Error](err); !ok || f.Code != fault.Conflict {
+			t.Errorf("Update now while the write asks: %v", err)
+		}
+		after, err := r.Summary(t.Context(), "films")
+		r.must(err)
+		if after.Running == nil || *after.Running != *before.Running || len(r.exporter.Requests()) != 1 {
+			t.Errorf("Update now changed the write's question: %+v, requests %+v", after.Running, r.exporter.Requests())
+		}
+		// Release the answer before waiting, also on an assertion failure.
+		release <- struct{}{}
+		<-done
+		r.want("after the write's answer", "A")
+	})
+}
+
 func TestUpdate(t *testing.T) {
 	bubble(t, func(t *testing.T, r *rig) {
 		r.files("films/a")

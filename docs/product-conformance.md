@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 21, 2026: 1363 decisions; 1303 with a test, 44 with an issue (some of them also with a test that proves a part), 23 not testable here.
+As of December 21, 2026: 1363 decisions; 1311 with a test, 36 with an issue (some of them also with a test that proves a part), 23 not testable here.
 
 ## Who it is for
 
@@ -979,13 +979,13 @@ As of December 21, 2026: 1363 decisions; 1303 with a test, 44 with an issue (som
 | tapeshelf itself knows nothing about films or games. | Not testable here: a statement of intent |
 | A write job asks first, in a step before the plan, once however many tapes it writes. | `test/e2e` `TestAJobAsksTheExporterFirst`; `test/e2e` `TestTheSummariesOfTwoTapes` (asked once) |
 | "Update now" on the Summary page and in settings asks too. | `internal/collection/describing` `TestUpdate`; `internal/web/pages/collections` `TestTestAndUpdate` |
-| Nothing is asked at night or after a scan. | tapeshelf-cqg.54 |
+| Nothing is asked at night or after a scan. | `test/e2e` `TestScansAndANightDoNotAskExporters` |
 | A write never depends on an exporter: silence, nonsense or a break end the step with a warning and the last good summary. | `internal/collection/describing` `TestNothingIsLostWhenAnExporterFails`; `test/e2e` `TestAnExporterNeverStopsAWrite` |
 | The time limit covers the whole answer, so a trickling exporter is stopped too. | `internal/collection/describing` `TestNothingIsLostWhenAnExporterFails` (case "a byte each minute") |
-| The drive stays with the job while the exporter is asked. | tapeshelf-cqg.54 |
+| The drive stays with the job while the exporter is asked. | `test/e2e` `TestTheSummaryStepKeepsTheDrive` |
 | An exporter changed in settings while asked counts as no answer. | `internal/collection/describing` `TestTheSettingsChange`; `internal/collection/describing` `TestTheSettingsChangeInTheLastMoment` |
 | A job that starts during "Update now" waits for that answer and does not ask again; a second update is refused. | `internal/collection/describing` `TestUpdate` |
-| "Update now" is refused while a job asks. | tapeshelf-cqg.54 |
+| "Update now" is refused while a job asks. | `internal/collection/describing` `TestUpdateIsRefusedWhileAWriteAsks` |
 | Cancel, pause or server stop end the question at once; a resumed job asks again if it had no answer. | `internal/collection/describing` `TestAJobIsCancelled`; `internal/collection/describing` `TestTheServerStops`; `test/e2e` `TestAJobStopsAsking` |
 | The last good summary stays until a new one is complete, also across a power cut; nobody sees half of one. | `internal/collection/describing` `TestAfterACrash`; `internal/catalog` `TestAnInterruptedSummary`; `internal/catalog` `TestSummaryState` |
 | Entries go into the catalog; pictures and the exporter page go into the data directory. | `internal/collection/describing` `TestAnExporterIsAsked` |
@@ -1007,7 +1007,7 @@ As of December 21, 2026: 1363 decisions; 1303 with a test, 44 with an issue (som
 | "Test" only asks who answers and stores nothing. | `internal/collection/describing` `TestTheQuestionWhoItIs`; `internal/web/pages/collections` `TestTestAndUpdate` |
 | Collections, Files and settings link to the Summary only if the collection has an exporter. | `internal/web/pages/collections` `TestPage` (golden `test/golden/pages/collections/page.html`) |
 | The Summary page shows exporter, time, items without entry and "Update now". | `internal/web/pages/summaries` `TestPage` (golden `grid.html`) |
-| If nothing is on tape yet, the page says so and names the first tape. | tapeshelf-cqg.54 |
+| If nothing is on tape yet, the page says so and names the first tape. | `internal/web/pages/summaries` `TestSummaryBeforeTheFirstTape` |
 | After a failure the page says why, the date of the shown summary, that writing goes on, and offers "Try again". | `internal/web/pages/summaries` `TestPage` (golden `failed.html`, `first-failed.html`) |
 | Without an exporter, kept entries still show with a note; with none at all, the page explains exporters. | `internal/web/pages/summaries` `TestPage` (golden `removed.html`, `none.html`) |
 | The frame holds named and kept entries, in tapeshelf's page or the exporter's own. | `internal/collection/describing` `TestTheDataOfAView`; `internal/web/pages/summaries` `TestFilesOfTheFrame` |
@@ -1064,11 +1064,11 @@ As of December 21, 2026: 1363 decisions; 1303 with a test, 44 with an issue (som
 | No job waits for a picture; a missing one comes with the next write to that tape. | `test/e2e` `TestAJobDoesNotWaitForPictures` |
 | A picture already on a tape is never written again. | `internal/ontape` `TestSummary`; `test/e2e` `TestTheSummariesOfTwoTapes` |
 | Without room, the last pictures by title are missing, and a summary problem never costs files, description or job. | `internal/ontape` `TestNoRoomForASummary`; `internal/ontape` `TestASummaryThatCannotBeRead` |
-| On a Photos tape, previews get the room the summary leaves. | tapeshelf-cqg.54 |
+| On a Photos tape, previews get the room the summary leaves. | `internal/ontape` `TestPhotosPreviewsUseWhatTheSummaryLeaves` |
 | No entries means nothing on tapes; after removal tapes keep theirs, and new tapes get kept entries with tapeshelf's page. | `internal/collection/describing` `TestWhatATapeGets`; `internal/ontape` `TestSummary` |
 | The photo page on a Photos tape links to the summary. | `test/browser` `TestThePageOnATapeWithPhotos` |
 | Planning keeps room on each tape for the entries and pictures of the whole collection. | `test/e2e` `TestLongSummariesFitOnAFullTape`; `internal/plan` `TestExactFit` |
-| An exporter page over 100 kB has its room in the end reserve. | tapeshelf-cqg.54 |
+| An exporter page over 100 kB has its room in the end reserve. | `internal/ontape` `TestALargeExporterPageFitsTheEndReserve` |
 | tapeshelf knows which tapes have a summary; a tape full before the exporter came gets none. | `internal/catalog` `TestWhetherATapeHasASummary`; `internal/web/pages/summaries` `TestPageOfATape` (case "written before") |
 
 ### From a summary to a restore
@@ -1087,11 +1087,11 @@ As of December 21, 2026: 1363 decisions; 1303 with a test, 44 with an issue (som
 | "Details" opens the Summary with that entry's panel. | `internal/web/pages/summaries` `TestALinkToAnEntry`; `test/browser` `TestFromAWordToARestore` |
 | Without a picture a card shows the title's first letter; if none of six has one, there is no place. | `internal/web/pages/files` `TestStateOfHits`; `internal/web/pages/files` `TestStrip` |
 | No fitting entry means no strip, and the strip does not wait for the file search. | `internal/web/pages/files` `TestStrip`; `internal/web/pages/files` `TestStripDoesNotWaitForFiles` |
-| If only the strip has hits, the list still says no file matches, and says "Still looking" while it searches. | tapeshelf-cqg.55 |
+| If only the strip has hits, the list still says no file matches, and says "Still looking" while it searches. | `internal/web/pages/files` `TestSummaryHitsWithoutFileMatches` |
 | After the update, summaries are indexed without asking exporters; meanwhile the strip warns and links have no numbers. | `internal/web/pages/files` `TestStripOfAnUnfinishedIndex`; `internal/catalog` `TestTheIndexOfSummariesIsRight` |
 | The API has the same search, `GET /summaries`, answering with entries. | `internal/api` `TestSearchInSummaries` |
 | On a phone, the selection box sits at the bottom with tape, place and "Restore", which leads to the plan. | `test/browser` `TestHitsInANarrowWindow` |
-| On a phone, Find and restore drops its introduction and puts the menus side by side; "Search" exists only without scripts. | tapeshelf-cqg.55 |
+| On a phone, Find and restore drops its introduction and puts the menus side by side; "Search" exists only without scripts. | `test/browser` `TestFindAndRestoreOnAPhone` |
 | Keyboard: Tab goes from search to cards, Space ticks, and a focus-only "Go to the restore" link skips the files. | `test/browser` `TestFromAWordToARestore` |
 
 ## Labels

@@ -271,6 +271,27 @@ func TestStripDoesNotWaitForFiles(t *testing.T) {
 	}
 }
 
+// Titles can match only summaries. The file list still reports its own search state.
+func TestSummaryHitsWithoutFileMatches(t *testing.T) {
+	t.Parallel()
+	now := golden.Now
+	a := newRecorder(fixture.Everyday)
+	a.empty = 8
+	w := &summaries{recorder: a, slow: func() { now = now.Add(200 * time.Millisecond) }, now: func() time.Time { return now }}
+	body := w.form(routes.Restore() + "?q=LODZ").Body.String()
+	strip, rest := parts(body)
+	if titles(strip) == "" || w.pages != 2 || !strings.Contains(rest, copy.RestoreLooking) || strings.Contains(rest, copy.RestoreNothing) {
+		t.Fatalf("while the files are being searched, strip %q, pages %d, rest:\n%s", titles(strip), w.pages, rest)
+	}
+	q := hidden(body)
+	q.Set("q", "LODZ")
+	q.Set("round", "1")
+	strip, rest = parts(w.form(routes.Restore() + "?" + q.Encode()).Body.String())
+	if titles(strip) == "" || !strings.Contains(rest, copy.RestoreNothing) || strings.Contains(rest, copy.RestoreLooking) {
+		t.Errorf("after the files were searched, strip %q, rest:\n%s", titles(strip), rest)
+	}
+}
+
 func TestStateOfHits(t *testing.T) {
 	good, lost := library.Tape{ID: "T001", Condition: library.OK}, library.Tape{ID: "T002", Condition: library.Lost}
 	folder := func(f collection.FolderEntry) collection.Entry { return collection.Entry{Folder: &f} }

@@ -2648,8 +2648,11 @@ input.tapes-count {
 	.found-open, .found-details { padding-block: var(--space-12); }
 	.found-text > .found-open, .found-text > .found-details { margin-block: calc(-1 * var(--space-4)); }
 }
+@media (scripting: enabled) and (width < 600px) {
+	.restore-search-button { display: none; }
+}
 @media (width < 600px) { /* so that the first hit is in sight */
-	.restore-search-button, .shell-main:has(#restore-form) .header-text p { display: none; }
+	.shell-main:has(#restore-form) .header-text p { display: none; }
 	.restore-search .field:nth-child(n + 2) { flex: 1 1 calc(50% - var(--space-12)); min-width: 0; }
 	.restore-search .grow { flex-basis: 100%; }
 	.restore-search select { width: 100%; }

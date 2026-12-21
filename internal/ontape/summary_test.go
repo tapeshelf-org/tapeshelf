@@ -21,6 +21,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/plan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
@@ -631,5 +632,122 @@ func TestTheReadmeOfATapeWithASummary(t *testing.T) {
 	first.finish()
 	if !strings.Contains(text(first), foreign) {
 		t.Error("the README does not say who has made the page")
+	}
+}
+
+// almostFullVolume models the last free megabytes of a larger LTFS volume. Its free
+// space and every write are real; the already consumed gigabyte needs no test file.
+type almostFullVolume struct {
+	tape.Volume
+	capacity int64
+}
+
+func (v almostFullVolume) Usage() (tape.Usage, error) {
+	u, err := v.Volume.Usage()
+	u.Capacity = v.capacity
+	return u, err
+}
+
+// A large exporter page uses the end reserve, even when the last planned item just fits.
+func TestALargeExporterPageFitsTheEndReserve(t *testing.T) {
+	t.Parallel()
+	s := newTold(t)
+	s.scan(map[string]string{"one": "1"})
+	s.tell(map[string]string{"one": "One"})
+	s.own = true
+	s.view = map[string][]byte{"index.html": bytes.Repeat([]byte("page "), 600_000)} // 3 MB, well over 100 kB
+	w := s.newTape()
+	w.add("one")
+	w.record()
+	w.volume = almostFullVolume{Volume: w.volume, capacity: 1_000_000_000}
+	u, err := w.volume.Usage()
+	s.ok(err)
+	in := plan.Input{Force: true, CatalogFiles: 2, SummaryBytes: 1024,
+		Open:  []plan.Open{{Number: 1, Capacity: u.Capacity, Free: u.Free, Files: 1}},
+		Items: []plan.Item{{ID: 2, Files: 1, Entries: 1}}}
+	// Find the largest whole item accepted by the real planner, without copying its arithmetic.
+	low, high := int64(1), u.Free
+	for low < high {
+		mid := low + (high-low+1)/2
+		in.Items[0].Bytes = mid
+		p := plan.Make(in)
+		if len(p.Volumes) == 1 && slices.Contains(p.Volumes[0].Items, int64(2)) {
+			low = mid
+		} else {
+			high = mid - 1
+		}
+	}
+	in.Items[0].Bytes = low
+	p := plan.Make(in)
+	if len(p.Volumes) != 1 || !slices.Equal(p.Volumes[0].Items, []int64{2}) {
+		t.Fatalf("the last item has no place: %+v", p)
+	}
+	in.Items[0].Bytes++
+	if more := plan.Make(in); len(more.Homeless) != 1 {
+		t.Fatalf("one more byte still fits: %+v", more)
+	}
+	s.scan(map[string]string{"payload.bin": strings.Repeat("x", int(low))})
+	w.add("payload.bin")
+	info := w.finish()
+	f := s.wantEntries("at the planning limit", w, "one")
+	if info.Content.Files != 2 || f.Summary == nil || !f.Summary.OwnView || !bytes.Equal(f.read(t, SummaryPage), s.view["index.html"]) {
+		t.Errorf("the full tape did not keep its exporter page: content %+v, summary %+v", info.Content, f.Summary)
+	}
+}
+
+// Summary entries and pictures take their space before Photos chooses its previews.
+func TestPhotosPreviewsUseWhatTheSummaryLeaves(t *testing.T) {
+	t.Parallel()
+	a := newAlbum(t)
+	s := &told{household: a.household, entries: map[string]string{}, pictures: map[catalog.SHA256][]byte{},
+		view: map[string][]byte{"index.html": []byte("the summary page")}}
+	s.writer.Summaries = &Summaries{Log: slog.New(slog.DiscardHandler), Of: s.of}
+	var paths []string
+	for i := range 20 {
+		paths = append(paths, fmt.Sprintf("2019/%02d.jpg", i))
+	}
+	a.shoot(paths...)
+	for _, path := range paths {
+		a.previews[a.hash(path)] = bytes.Repeat([]byte(path), 50_000/len(path))
+	}
+	s.tell(map[string]string{"2019": "Album|" + strings.Repeat("s", 100_000)})
+	var counts []int64
+	for _, withSummary := range []bool{false, true} {
+		s.none = !withSummary
+		w := s.newTape()
+		w.add(paths...)
+		u, err := w.volume.Usage()
+		s.ok(err)
+		w.put("filler.bin", noon, make([]byte, u.Free-600_000))
+		info := w.finish()
+		f, err := Open(t.Context(), w.volume)
+		s.ok(err)
+		s.ok(f.Check(t.Context()))
+		if info.Content.Files != 20 || info.Photos == nil || info.Photos.Files != 20 || info.Photos.Previews == 0 || info.Photos.Previews >= 20 {
+			t.Fatalf("with summary %t: content %+v, photos %+v", withSummary, info.Content, info.Photos)
+		}
+		counts = append(counts, info.Photos.Previews)
+		shown, have := w.onTape(), int64(0)
+		for _, photo := range shown {
+			if photo.missing == "" {
+				have++
+			} else if photo.missing != string(NoRoom) {
+				t.Errorf("a preview was lost for another reason: %+v", photo)
+			}
+		}
+		if len(shown) != 20 || have != info.Photos.Previews {
+			t.Errorf("the Photos page has %d photos, %d previews; tape.json has %+v", len(shown), have, info.Photos)
+		}
+		if withSummary {
+			if entries := entriesOf(t, f); len(entries) != 1 || entries["2019"] != s.entries["2019"] {
+				t.Errorf("the summary did not keep its entry and complete picture; paths %v", slices.Sorted(maps.Keys(entries)))
+			}
+			if f.Summary == nil || f.Summary.Entries != 1 || f.Summary.Pictures != 1 {
+				t.Errorf("previews cost the summary its room: %+v", f.Summary)
+			}
+		}
+	}
+	if counts[1] >= counts[0] {
+		t.Errorf("previews did not give room to the summary: without %d, with %d", counts[0], counts[1])
 	}
 }
