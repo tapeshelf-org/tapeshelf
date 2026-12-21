@@ -224,7 +224,7 @@ func TestWhatAnotherDriveCanDo(t *testing.T) {
 			to: seven, from: []drives.Drive{five}, blank: true, plan: true,
 			tapes: library.ForDrive{Writes: many[:1], ReadsOnly: many, Unreadable: many[:2], Closes: many[:3]},
 			facts: []string{
-				copy.SettingsDriveIsNew, "It can read and write T001.", "It can read 6 tapes, but not write there.",
+				copy.SettingsDriveIsNew, "It can read and write T001.", "It can read 6 tapes, but cannot write to them.",
 				"! It cannot read T001 and T002. Only another drive can read the files there, so keep one that does for as long as you need them.",
 			},
 			keep: "Keep both drives: Keep both: this drive begins the new volumes. The HP Ultrium 3000 finishes the open ones, makes copies and reads.",

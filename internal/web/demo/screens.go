@@ -115,8 +115,8 @@ var Screens = []Section{
 			Changes: `[{"path":"/storage/projects/old-2015","choice":"later"},{"item":1,"path":"/storage/movies/family/2026","choice":"later"}]`,
 		})),
 		served(37, "CollectionSummary", "Summary of a collection", fixture.Everyday, routes.CollectionSummary("retro-games")),
-		served(38, "CollectionSummaryFailed", "Summary · the exporter failed", fixture.Migration, routes.CollectionSummary("retro-games")),
-		served(39, "CollectionSummaryList", "Summary · a list", fixture.Everyday, routes.CollectionSummary("family-archive")),
+		served(38, "CollectionSummaryFailed", "Summary · the exporter failed", fixture.Migration, routes.CollectionSummaryEntryOpen("retro-games", "", "games/retro/psx/Tomba! (USA)")),
+		served(39, "CollectionSummaryList", "Summary · a list", fixture.Everyday, routes.CollectionSummaryEntryOpen("family-archive", "", "home/scans/scan-2207.tif")),
 		served(40, "CollectionSummaryNone", "Summary · no exporter", fixture.Everyday, routes.CollectionSummary("ps4")).
 			unlinked("Pages link to the summary of a collection only if it has an exporter (docs/product.md, \"The page Summary\"), and PS4 has none."),
 		notServed(41, "TapeSummary", "Summary on a tape",

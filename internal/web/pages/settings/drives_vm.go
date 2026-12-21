@@ -468,7 +468,7 @@ func newDecide(instead, together app.DriveChange, busy *fault.Error, plan bool) 
 		say(copy.SettingsDriveWrites(tapeNames(t.Writes)))
 	}
 	if len(t.ReadsOnly) > 0 {
-		say(copy.SettingsDriveOnlyReads(tapeNames(t.ReadsOnly)))
+		say(copy.SettingsDriveOnlyReads(tapeNames(t.ReadsOnly), len(t.ReadsOnly) > 1))
 	}
 	if len(t.Unreadable) > 0 {
 		vm.Text = append(vm.Text, NoticeVM{copy.SettingsDriveCannotRead(tapeNames(t.Unreadable)), true})
@@ -551,7 +551,7 @@ func newWarnings(w app.DriveWork) (all []string) {
 		all = append(all, copy.SettingsRolesNoNew)
 	}
 	if len(w.Stuck) > 0 {
-		all = append(all, copy.SettingsRolesStuck(tapeNames(w.Stuck)))
+		all = append(all, copy.SettingsRolesStuck(tapeNames(w.Stuck), len(w.Stuck) > 1))
 	}
 	if len(w.Nobody) > 0 {
 		all = append(all, copy.SettingsRolesNobody(jobNumbers(w.Nobody), len(w.Nobody) == 1))

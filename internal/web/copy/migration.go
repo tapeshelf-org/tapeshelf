@@ -120,10 +120,14 @@ func MigrationBothNote(old string) string {
 	return "The " + old + " drive finishes open " + old + " tapes and makes copies between the two."
 }
 
-func MigrationOne(to string) string    { return "The " + to + " drive replaces it" }
-func MigrationIfOne(to string) string  { return "If the " + to + " drive replaces it" }
+func MigrationOne(to string) string   { return "The " + to + " drive replaces it" }
+func MigrationIfOne(to string) string { return "If the " + to + " drive replaces it" }
+
 func MigrationWith(to string) string   { return "With " + to }
 func MigrationYours(old string) string { return "Your " + old }
+
+// MigrationNoTapes is what replacing the drive changes when there is no tape yet.
+const MigrationNoTapes = "Nothing changes for your tapes, because there are none yet."
 
 func MigrationReadOnly(old string) string {
 	return "Every " + old + " tape becomes read only, including the open ones."
@@ -449,7 +453,7 @@ func MoveComesAlong(size string) string {
 }
 
 func MoveInstead(size, volume string) string {
-	return "The " + size + " waiting for " + volume + " go here after the replacement, no " + volume + " needed"
+	return "The " + size + " waiting for " + volume + " goes here after the replacement, no " + volume + " needed"
 }
 
 // MoveKeptFiles has a number such as "9 files".

@@ -317,6 +317,10 @@ func newDrives(d data) (vm DrivesVM) {
 	if len(p.Old) > 0 && p.Reads() {
 		say(copy.MigrationKeepsReading(to))
 	}
+	if len(vm.Points) == 0 {
+		// Without tapes the box would have only its heading.
+		say(copy.MigrationNoTapes)
+	}
 	return vm
 }
 

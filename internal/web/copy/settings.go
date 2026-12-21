@@ -128,8 +128,12 @@ func SettingsRoleMeans(role string) string {
 }
 
 // SettingsRolesStuck has open tapes, such as "T008".
-func SettingsRolesStuck(tapes string) string {
-	return "Nothing is added to " + tapes + " any more, because no drive that can write there has a role for it. Give one the role “Write everything” or “Finish open volumes, copy and read”."
+func SettingsRolesStuck(tapes string, several bool) string {
+	it := "it"
+	if several {
+		it = "them"
+	}
+	return "Nothing is added to " + tapes + " any more, because no drive that can write to " + it + " has a role for that. Give one the role “Write everything” or “Finish open volumes, copy and read”."
 }
 
 // SettingsRolesNobody has jobs such as "#58 and #59".
@@ -196,8 +200,11 @@ func SettingsDriveMoves(others string, several bool) string {
 // These have the numbers of tapes, such as "T001 and T002", or "12 tapes".
 func SettingsDriveWritesAll(n string) string  { return "It can read and write all your " + n + "." }
 func SettingsDriveWrites(tapes string) string { return "It can read and write " + tapes + "." }
-func SettingsDriveOnlyReads(tapes string) string {
-	return "It can read " + tapes + ", but not write there."
+func SettingsDriveOnlyReads(tapes string, several bool) string {
+	if several {
+		return "It can read " + tapes + ", but cannot write to them."
+	}
+	return "It can read " + tapes + ", but cannot write to it."
 }
 func SettingsDriveCloses(tapes, generation string) string {
 	return "No more files go on " + tapes + ", which will be closed for good. What waits goes on new " + generation + " tapes."

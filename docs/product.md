@@ -1,6 +1,6 @@
 # tapeshelf — product spec
 
-tapeshelf is a self-hosted manager for a home LTO tape archive. It runs as one Docker container on a NAS, decides what goes on which tape, writes and verifies tapes, keeps a catalog of every file ever archived, tracks copies and where they physically are, and restores files. This file records the product decisions made while designing the UI. The mockups in `design/` show every screen; where this file and a mockup disagree, this file wins.
+tapeshelf is a self-hosted manager for a home LTO tape archive. It runs as one Docker container on a NAS, decides what goes on which tape, writes and verifies tapes, keeps a catalog of every file ever archived, tracks copies and where they physically are, and restores files. This file records the product decisions made while designing the UI. The mockups in `design/` show every screen; where this file and a mockup disagree, this file wins. `docs/product-conformance.md` names the test that proves each decision, or the issue that adds one; change it with this file.
 
 ## Who it is for
 

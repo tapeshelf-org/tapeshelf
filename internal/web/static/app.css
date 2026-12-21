@@ -3621,9 +3621,11 @@ details > .settings-token { margin-top: var(--space-12); }
 	background: var(--panel);
 }
 .summary-empty { max-width: 720px; }
-/* What stands beside the frame. It is as high as the frame at most, and scrolls by itself. */
+/* What stands beside the frame. It is as high as the frame at most, and scrolls by itself.
+   It is relative, so that what is visually hidden in it stays inside the scroller and does
+   not make the page longer. */
 .summary-side {
-	position: static;
+	position: relative;
 	width: auto;
 	max-height: max(480px, calc(100vh - 250px));
 	margin: 0;

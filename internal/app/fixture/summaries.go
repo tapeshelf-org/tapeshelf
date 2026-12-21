@@ -258,15 +258,6 @@ func pictureHash(p *summary.ViewPicture) *catalog.SHA256 {
 	return &hash
 }
 
-// EntryPictures says that all pictures are there.
-func (a *App) EntryPictures(_ context.Context, _ string, hashes []catalog.SHA256) (map[catalog.SHA256]string, error) {
-	tags := map[catalog.SHA256]string{}
-	for _, h := range hashes {
-		tags[h] = "demo"
-	}
-	return tags, nil
-}
-
 // EntryPicture returns the same picture as the frame gets.
 func (a *App) EntryPicture(_ context.Context, id, hash string) (app.PreviewImage, error) {
 	if raw, err := hex.DecodeString(hash); err == nil && len(raw) == 32 && a.home.summaries[id] != nil {

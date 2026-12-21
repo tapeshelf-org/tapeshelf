@@ -367,6 +367,10 @@ func TestWithoutTapes(t *testing.T) {
 	if p.Request.Generation != 9 || vm.Footer.Do.URL == "" || vm.Form.OnlyOld != "" || vm.Form.Old.Title != "" || len(vm.Form.Tiles) != 3 {
 		t.Errorf("the plan is for %s: %+v", p.Request.Generation, vm)
 	}
+	// The box about replacing the drive is not left with only its heading.
+	if points := vm.Form.Drives.Points; len(points) != 1 || points[0].Text != copy.MigrationNoTapes {
+		t.Errorf("replacing the drive says %+v", points)
+	}
 }
 
 // A drive that cannot read the old tapes must not look like a good reason to give away

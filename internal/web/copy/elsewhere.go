@@ -6,7 +6,7 @@ import "strings"
 // computer is off, the computers in Settings › Drives, and what a spool says about the way of the
 // files there, on Jobs and in Settings › Drives.
 const (
-	ElsewhereLeaveOn = "Leave it on until they are done, without sleep: a computer that sleeps breaks the connection."
+	ElsewhereLeaveOn = "Leave it on until they are done, without sleep: a computer that sleeps breaks the connection. You are told when jobs wait for it."
 
 	ElsewhereComputers    = "Computers with drives"
 	ElsewhereComputer     = "The computer with the drive"
