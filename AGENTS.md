@@ -1444,6 +1444,8 @@ A form is a fragment of its own **without events**, so nothing replaces what the
 <form id="tape-note" hx-post={ vm.SaveURL } hx-target="#tape-note" hx-swap="outerMorph" hx-sync="drop">
 ```
 
+The answer knows only what was sent. htmx would put it over what somebody has typed since then into a field without the focus, so `app.js` gives that back.
+
 Never name a field `form`. It would hide the property with which htmx finds the form of an element, and nothing would be sent; only a browser test sees that.
 
 Forms that save every change at once are for a page where somebody works through a list, such as the next trip: each field or group of fields is a form of its own inside the fragment, which sends only what it has and the hidden field `version`. All of them wait in one queue, also a button outside of the form that needs it:

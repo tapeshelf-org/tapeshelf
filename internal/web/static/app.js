@@ -145,6 +145,36 @@ new MutationObserver((changes) => {
 	}
 }).observe(document, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ["checked", "selected", "value"] });
 
+// What somebody types while a request is on its way, such as after Save, is not in its answer.
+// htmx puts the value of the answer into every field that does not have the focus, so such a
+// field gets back what was typed. The form then holds still, as after any other typing.
+const typedAt = new WeakMap(); // for each field, how many requests were made when somebody last typed into it
+document.addEventListener("input", (e) => typedAt.set(e.target, steps), true);
+const textFields = "input:not([type=checkbox], [type=radio], [type=hidden]), textarea";
+const typedMeanwhile = new Map(); // by the element that an answer replaces: its fields that were typed into, with their values
+const replacedBy = new Map(); // the elements, by the request
+document.addEventListener("htmx:before:swap", (e) => {
+	const made = madeAt.get(e.detail.ctx);
+	if (made === undefined || e.detail.ctx.sourceElement === document.body) return; // a message of the stream
+	for (const task of e.detail.tasks) {
+		const target = typeof task.target === "string" ? document.querySelector(task.target) : task.target;
+		if (!target) continue;
+		const fields = [...target.querySelectorAll(textFields)].filter((field) => typedAt.get(field) >= made);
+		if (!fields.length) continue;
+		typedMeanwhile.set(target, fields.map((field) => [field, field.value]));
+		replacedBy.set(e.detail.ctx, [...(replacedBy.get(e.detail.ctx) ?? []), target]);
+	}
+});
+document.addEventListener("htmx:before:settle", (e) => {
+	for (const [field, value] of typedMeanwhile.get(e.target) ?? []) {
+		if (field.value !== value && field !== document.activeElement) field.value = value;
+	}
+});
+document.addEventListener("htmx:finally:swap", (e) => {
+	for (const target of replacedBy.get(e.detail.ctx) ?? []) typedMeanwhile.delete(target);
+	replacedBy.delete(e.detail.ctx);
+});
+
 // The forms of the settings follow what somebody changes in another tab. One in which something
 // was typed or is wrong holds still until it is sent: htmx would put the new value over what was
 // typed. The server then still refuses a change that would take back the one of the other tab.

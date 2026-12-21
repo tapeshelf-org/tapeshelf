@@ -51,7 +51,10 @@ func TestExporterSettings(t *testing.T) {
 		t.Fatalf("a test has stored something: %+v, %v", c.Settings.Exporter, err)
 	}
 	press("the exporter is saved", save, shows(said, "It was not asked yet."))
-	press("the exporter was asked", button("/summary/update"), shows(said, "2 films, 1 with a picture · 1 item has no entry · 1 entry is for a file that the collection does not have"))
+	// The summary is stored before the run ends, and until then the button Update is busy and does
+	// nothing. An answer can come in between.
+	ended := `!document.querySelector("` + said + ` [aria-busy]")`
+	press("the exporter was asked", button("/summary/update"), shows(said, "2 films, 1 with a picture · 1 item has no entry · 1 entry is for a file that the collection does not have")+" && "+ended)
 
 	exporter.Answer(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(500) })
 	p.click(form + ` [name="label_name"]`)

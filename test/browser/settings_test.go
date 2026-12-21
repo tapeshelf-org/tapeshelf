@@ -338,3 +338,43 @@ func TestSettingsFollow(t *testing.T) {
 		t.Error("an update has taken the mistake and its message away")
 	}
 }
+
+// TestTypingWhileSaving types into a form while the answer to its Save is on the way. The answer
+// knows only what was sent, and leaves what was typed since then, in a field that was sent and
+// in one that was not.
+func TestTypingWhileSaving(t *testing.T) {
+	t.Parallel()
+	site, a, _ := siteWithSettings(t)
+	save := hold(site, "PATCH "+routes.Settings())
+	url := serve(t, save)
+	t.Cleanup(func() { close(save.release) }) // an answer that is still held goes with the test
+	p := open(t, url+routes.SettingsDrives())
+	const form, memory, repeat = "#settings-writing", "#settings-writing-buffer-mb", "#settings-writing-sync-every-gb"
+	typed := func(field, value string) {
+		t.Helper()
+		p.run(fmt.Sprintf(`document.querySelector(%q).select()`, field))
+		p.press(value)
+	}
+	values := `[...document.querySelectorAll("` + memory + `, ` + repeat + `")].map((field) => field.value).join(" ")`
+
+	typed(memory, "500\r")
+	save.wait(t)
+	typed(memory, "600\t")
+	typed(repeat, "20\t")
+	save.release <- struct{}{}
+	p.waitUntil("the form is saved", `document.querySelector("`+form+`").innerText.includes("Saved ")`)
+	if got := value[string](p, values); got != "600 20" {
+		t.Errorf("after the answer, the fields have %q, want what was typed", got)
+	}
+	p.click(form + " button")
+	save.wait(t)
+	save.release <- struct{}{}
+	p.waitUntil("what was typed is saved", values+` === "600 20" && document.querySelector("`+memory+`").defaultValue === "600"`)
+	now, err := a.Settings(access.With(t.Context(), accesstest.Owner))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := now.Writing; got.BufferMB.Value != 600 || got.SyncEveryGB.Value != 20 {
+		t.Errorf("stored %+v", got)
+	}
+}
