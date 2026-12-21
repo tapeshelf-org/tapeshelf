@@ -1,6 +1,7 @@
 package fixture
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -18,6 +19,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/label"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary"
 )
 
 // TestNothingRefersToWhatIsNotThere looks for tapes, collections, places, drives and
@@ -317,5 +319,39 @@ func TestNothingIsShared(t *testing.T) {
 	tapesAgain, _ := a.Tapes(t.Context())
 	if again.Items[0].State != job.Running || tapesAgain[0].ID != "T001" {
 		t.Error("a page can change the sample data of the others")
+	}
+}
+
+// TestSummaries has the numbers of the summary of Retro Games on its mockups: 37 and 46 in
+// Everyday, 38 in Migration, where the exporter has failed, and 42 for T007. Things are entries
+// with the same group taken together, as the frame stacks them.
+func TestSummaries(t *testing.T) {
+	type numbers struct{ things, entries, thingsOnT007, entriesOnT007 int }
+	count := func(entries []summary.ViewEntry) (things int) {
+		seen := map[string]bool{}
+		for _, e := range entries {
+			if g := cmp.Or(e.Group, e.Path); !seen[g] {
+				seen[g], things = true, things+1
+			}
+		}
+		return things
+	}
+	want := map[Scenario]numbers{Everyday: {1594, 1790, 1501, 1671}, Migration: {1533, 1722, 0, 0}}
+	for s, want := range want {
+		a := Open(s)
+		got := numbers{}
+		all := a.home.entriesOf(retro)
+		got.things, got.entries = count(all), len(all)
+		if s == Everyday {
+			on := a.home.entriesOnTape(*a.home.tape(t007))
+			got.thingsOnT007, got.entriesOnT007 = count(on), len(on)
+		}
+		if got != want {
+			t.Errorf("%s: %+v, want %+v", s, got, want)
+		}
+		last, err := a.Summary(t.Context(), retro)
+		if err != nil || last.Last.Things != int64(want.things) {
+			t.Errorf("%s: Summary counts %d games, %v", s, last.Last.Things, err)
+		}
 	}
 }

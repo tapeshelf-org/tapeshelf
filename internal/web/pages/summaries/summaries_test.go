@@ -167,7 +167,8 @@ func TestPage(t *testing.T) {
 	}
 }
 
-// A good summary before any tape names the reserved first tape, when there is one.
+// A good summary before any tape names the reserved first tape, when there is one, on a line of
+// its own.
 func TestSummaryBeforeTheFirstTape(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -185,7 +186,7 @@ func TestSummaryBeforeTheFirstTape(t *testing.T) {
 			a.collection = func(c *collection.Collection) { c.Volumes = tt.volumes }
 			rec := get(a, routes.CollectionSummary("retro-games"))
 			body := rec.Body.String()
-			if rec.Code != http.StatusOK || !strings.Contains(body, tt.want) || !strings.Contains(body, "<iframe") {
+			if rec.Code != http.StatusOK || !strings.Contains(body, ".\n"+tt.want) || !strings.Contains(body, "<iframe") {
 				t.Errorf("status %d, want the summary with %q:\n%s", rec.Code, tt.want, body)
 			}
 			if len(tt.volumes) == 0 && strings.Contains(body, "is queued as") {

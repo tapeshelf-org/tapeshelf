@@ -238,7 +238,7 @@ func sub(c collection.Collection, s describing.Summary, now time.Time) string {
 	}
 	text += "."
 	if !c.HasTape() && s.Exporter != nil {
-		text += " " + copy.SummaryNothingOnTape(queued(c))
+		text += "\n" + copy.SummaryNothingOnTape(queued(c)) // on a line of its own, as .summary-head shows it
 	}
 	return text
 }

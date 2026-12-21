@@ -24,7 +24,7 @@ templ Page(vm PageVM) {
 
 // Head is the title, the buttons, and what went wrong.
 templ Head(vm HeadVM) {
-	<div id={ vm.ID } class="stack">
+	<div id={ vm.ID } class="stack summary-head">
 		@ui.Header(ui.HeaderProps{Back: ui.Link{Label: copy.Collections, Href: routes.Collections()}, Title: vm.Name, Sub: vm.Sub}) {
 			<div class="row">
 				@ui.Btn(ui.BtnProps{Label: copy.SummarySettings, Href: vm.SettingsURL, Size: ui.Size44})
@@ -98,16 +98,25 @@ templ Body(vm BodyVM) {
 			<iframe id={ vm.ID + "-frame" } class="summary-frame" title={ vm.FrameTitle } sandbox={ vm.Sandbox } referrerpolicy="no-referrer" src={ vm.FrameURL } data-summary-frame></iframe>
 		} else {
 			@ui.Box(ui.BoxProps{}) {
-				@ui.H2(vm.Empty.Title, "")
-				<p class="summary-empty">{ vm.Empty.Text }</p>
-				if vm.Empty.AddURL != "" {
-					<div class="row">
-						@ui.Btn(ui.BtnProps{Label: copy.SummaryAdd, Href: vm.Empty.AddURL, Kind: ui.BtnPrimary, Size: ui.Size40})
+				<div class="summary-empty">
+					<div class="summary-empty-tiles" aria-hidden="true">
+						for range 5 {
+							<span></span>
+						}
 					</div>
-				}
-				if vm.Empty.How != "" {
-					<p class="hint">{ vm.Empty.How }</p>
-				}
+					@ui.H2Large(vm.Empty.Title, "")
+					<p>{ vm.Empty.Text }</p>
+					if vm.Empty.AddURL != "" || vm.Empty.How != "" {
+						<div class="summary-empty-do">
+							if vm.Empty.AddURL != "" {
+								@ui.Btn(ui.BtnProps{Label: copy.SummaryAdd, Href: vm.Empty.AddURL, Kind: ui.BtnPrimary, Size: ui.Size44})
+							}
+							if vm.Empty.How != "" {
+								<p class="hint">{ vm.Empty.How }</p>
+							}
+						</div>
+					}
+				</div>
 			}
 		}
 	</div>

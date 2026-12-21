@@ -1,5 +1,5 @@
 <main id="shell-main" class="shell-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-select-oob="#shell-job-badge" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
-  <div id="summary-head-ps4" class="stack">
+  <div id="summary-head-ps4" class="stack summary-head">
     <header class="header">
       <div class="header-text">
         <a class="header-back" href="/collections">← Collections</a>
@@ -17,12 +17,21 @@
     <div class="stack">
       <div id="summary-body-ps4" class="stack">
         <div class="box">
-          <div class="heading">
-            <div class="heading-text">
-              <h2>There is no summary yet</h2>
+          <div class="summary-empty">
+            <div class="summary-empty-tiles" aria-hidden="true">
+              <span></span>
+              <span></span>
+              <span></span>
+              <span></span>
+              <span></span>
             </div>
+            <div class="heading heading--large">
+              <div class="heading-text">
+                <h2>There is no summary yet</h2>
+              </div>
+            </div>
+            <p>tapeshelf asks the exporter before the next write to tape, or when you press “Update now”. Then its answer is here.</p>
           </div>
-          <p class="summary-empty">tapeshelf asks the exporter before the next write to tape, or when you press “Update now”. Then its answer is here.</p>&#32;
         </div>
       </div>
       <div id="summary-body-ps4-error" class="error action-error" role="alert"></div>

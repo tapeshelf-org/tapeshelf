@@ -121,7 +121,7 @@ var Screens = []Section{
 			unlinked("Pages link to the summary of a collection only if it has an exporter (docs/product.md, \"The page Summary\"), and PS4 has none."),
 		notServed(41, "TapeSummary", "Summary on a tape",
 			"The page /_tapeshelf/summary/index.html on the tape itself, which a browser opens without tapeshelf. Summary of a collection has the same page in its frame."),
-		served(42, "CollectionSummaryTape", "Summary · one tape", fixture.Everyday, routes.CollectionSummaryOfTape("retro-games", "T007")),
+		served(42, "CollectionSummaryTape", "Summary · one tape", fixture.Everyday, routes.CollectionSummaryEntryOpen("retro-games", "T007", "games/retro/psx/Final Fantasy VII (USA)")),
 		served(43, "TapeCase", "The code on a case", fixture.Everyday, routes.Tape("T007")).
 			unlinked("The code on the case of the tape leads there. Pages link to the same page of a few other tapes, such as T009 from Projects & docs."),
 		served(46, "CollectionSummaryPanel", "Summary · the panel of an entry", fixture.Everyday, routes.CollectionSummaryEntryOpen("retro-games", "", "games/retro/psx/Final Fantasy VII (USA)")),

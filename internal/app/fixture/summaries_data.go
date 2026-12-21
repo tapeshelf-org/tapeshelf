@@ -166,9 +166,15 @@ func games(n, pictures int, volume string) []summary.ViewEntry {
 			title += fmt.Sprintf(" %d", round+1)
 		}
 		editions := []string{"USA", "Europe", "Japan"}
+		// The answer of Dec 12 has the first 1,722 entries. It ends with both versions of
+		// Sleeping Alley 2 and without Tidal Anvil 2, so it has the 1,533 games of mockup 38.
+		two := i%11 == 4
+		if title == "Sleeping Alley 2" || title == "Tidal Anvil 2" {
+			two = !two
+		}
 		switch { // how many versions
 		case i%61 == 4 && i > 100:
-		case i%11 == 4:
+		case two:
 			editions = editions[:2]
 		default:
 			editions = editions[:1]
@@ -178,12 +184,14 @@ func games(n, pictures int, volume string) []summary.ViewEntry {
 		}
 	}
 	// What is not on tape yet is spread evenly, besides those above. After Dec 12 more of it came.
-	waits := 119 - 5
+	// The shift moves the first 18 marks one entry earlier. Two of them then take a game with one
+	// version instead of one of two versions, so T007 has the 1,501 games of mockup 42.
+	waits, shift := 119-5, 18
 	if n < 1790 {
 		waits = 118 - 5
 	}
 	for i := range n - shown {
-		if i*waits/(n-shown) != (i+1)*waits/(n-shown) {
+		if (i*waits+shift)/(n-shown) != ((i+1)*waits+shift)/(n-shown) {
 			all[shown+i].Tapes = nil
 		}
 	}

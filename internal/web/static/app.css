@@ -3692,7 +3692,44 @@ details > .settings-token { margin-top: var(--space-12); }
 	border-radius: var(--radius-14);
 	background: var(--panel);
 }
-.summary-empty { max-width: 720px; }
+/* Head: the sentence about the first tape is on a line of its own. */
+.summary-head .header-text p { white-space: pre-line; }
+/* What is there in place of the frame, below five empty tiles. */
+.summary-empty {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--space-14);
+	padding: var(--space-24) var(--space-4) var(--space-20);
+	text-align: center;
+}
+.summary-empty > p {
+	max-width: 560px;
+	font-size: var(--text-14);
+}
+.summary-empty-tiles, .summary-empty-do {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	align-items: center;
+}
+.summary-empty-tiles {
+	gap: var(--space-10);
+	margin-bottom: var(--space-6);
+}
+.summary-empty-tiles > span {
+	width: 62px;
+	height: 82px;
+	border: 1px dashed var(--line-strong);
+	border-radius: var(--radius-6);
+	background: var(--panel);
+}
+.summary-empty-tiles > span:is(:nth-child(2), :nth-child(4)) { background: var(--raised); }
+.summary-empty-tiles > span:nth-child(3) { background: var(--control); }
+.summary-empty-do {
+	gap: var(--space-10) var(--space-16);
+	margin-top: var(--space-6);
+}
 /* What stands beside the frame. It is as high as the frame at most, and scrolls by itself.
    It is relative, so that what is visually hidden in it stays inside the scroller and does
    not make the page longer. */

@@ -1,5 +1,5 @@
 <main id="shell-main" class="shell-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-select-oob="#shell-job-badge" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
-  <div id="summary-head-ps4" class="stack">
+  <div id="summary-head-ps4" class="stack summary-head">
     <header class="header">
       <div class="header-text">
         <a class="header-back" href="/collections">← Collections</a>
@@ -16,16 +16,25 @@
     <div class="stack">
       <div id="summary-body-ps4" class="stack">
         <div class="box">
-          <div class="heading">
-            <div class="heading-text">
-              <h2>Nothing describes these files yet</h2>
+          <div class="summary-empty">
+            <div class="summary-empty-tiles" aria-hidden="true">
+              <span></span>
+              <span></span>
+              <span></span>
+              <span></span>
+              <span></span>
+            </div>
+            <div class="heading heading--large">
+              <div class="heading-text">
+                <h2>Nothing describes these files yet</h2>
+              </div>
+            </div>
+            <p>An exporter is a small program that runs beside tapeshelf and knows what your files are: the titles and covers of games from RomM, or the rows of a spreadsheet. tapeshelf asks it before every write, shows its answer here, and puts it on each tape, so that you can look through the tape in a browser years from now.</p>
+            <div class="summary-empty-do">
+              <a class="btn btn--primary btn--44" href="/collections/ps4/settings">Add an exporter</a>
+              <p class="hint">The file docs/exporters.md of tapeshelf says how exporters work.</p>
             </div>
           </div>
-          <p class="summary-empty">An exporter is a small program that runs beside tapeshelf and knows what your files are: the titles and covers of games from RomM, or the rows of a spreadsheet. tapeshelf asks it before every write, shows its answer here, and puts it on each tape, so that you can look through the tape in a browser years from now.</p>
-          <div class="row">
-            <a class="btn btn--primary btn--40" href="/collections/ps4/settings">Add an exporter</a>
-          </div>&#32;
-          <p class="hint">The file docs/exporters.md of tapeshelf says how exporters work.</p>
         </div>
       </div>
       <div id="summary-body-ps4-error" class="error action-error" role="alert"></div>

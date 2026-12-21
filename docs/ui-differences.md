@@ -54,7 +54,7 @@ Behaviour that `docs/product.md` added after the mockup was drawn. The page show
 | 33 Moving to LTO-7 | texts that fit every pair of generations ("The drive can slow down that far", "room for 5.73 TB"); every newer generation in "New drive"; the link to the new tapes as designed |
 | 34, 35 Move collections, Verify and replace | the sizes of the old tapes only, because what waits goes on the last new tape after the replacement, and the texts say so; snapshots are never moved, without a box to tick ("Drive changes and migration"); the state before Replace: "in catalog" not struck through, "is not needed after that" for an old tape, and "Mark later" and "Print stickers" only after the replacement |
 | 36 Choose items | the list in pages of 50, not "Show the other 9" ("Choosing what goes on tape") |
-| 37–42, 46 Summary | the frame shows its first screen in a picture, because it scrolls by itself, and starts without a search or a filter; the panel of an entry is beside the frame (38, 39, 46) and has the path, so the line with the path and "Find and restore" above the frame is gone |
+| 37–42, 46 Summary | the frame shows its first screen in a picture, because it scrolls by itself, and starts without a search or a filter; the panel of an entry is beside the frame (38, 39, 42, 46) and has the path, so the line with the path and "Find and restore" above the frame is gone; on 42 the panel also lists the version that T007 does not have, below "Not on T007" ("Summaries", "The panel of an entry") |
 | 38 Summary · the exporter failed | the reason in the words in which tapeshelf records it, as a sentence of its own after "The exporter failed on Dec 18." |
 | 40 Summary · no exporter | "The file docs/exporters.md of tapeshelf says how exporters work." instead of the link, because tapeshelf serves no documentation |
 | 44, 45 Buffer | the queue and the drive of the fresh install around the card; the drive says how much room T001 had before job #1 and keeps after it, as on 13 |
@@ -81,4 +81,4 @@ The crawl in `internal/web/demo` starts at Overview and at the setup of each sce
 
 ## Differences still to fix
 
-The review of all pages against their mockups in December 2026 found small mistakes that are not fixed yet. Each is listed, with its file, in one of these issues, which say when it is done: tapeshelf-cqg.17 (Files, Find and restore, What changed, Tapes, Photos) and tapeshelf-cqg.19 (Summary). Questions for the owner are tapeshelf-cqg.22 to tapeshelf-cqg.32. Until then, a difference named there counts as known.
+The review of all pages against their mockups in December 2026 found small mistakes that are not fixed yet. Each is listed, with its file, in this issue, which says when it is done: tapeshelf-cqg.17 (Files, Find and restore, What changed, Tapes, Photos). Questions for the owner are tapeshelf-cqg.22 to tapeshelf-cqg.32. Until then, a difference named there counts as known.
