@@ -49,6 +49,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/devcatalogue"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
@@ -212,6 +213,7 @@ var builders = allBuilders(
 		"Static":   {"GET", routes.Static("a b?c/d.css"), "GET /static/{version}/{path...}"},
 
 		"DevUI":        {"GET", routes.DevUI(), "GET /dev/ui"},
+		"DevScreens":   {"GET", routes.DevScreens(), "GET /dev/screens"},
 		"DevUIQueue":   {"PUT", routes.DevUIQueue(), "PUT /dev/ui/queue"},
 		"DevUIEntry":   {"DELETE", routes.DevUIEntry("5/8"), "DELETE /dev/ui/{id}"},
 		"DevUIAction":  {"POST", routes.DevUIAction("5/8", "step"), "POST /dev/ui/{id}/{verb}"},
@@ -244,6 +246,7 @@ func allBuilders(areas ...map[string]builder) map[string]builder {
 func demoRoutes() *Mux {
 	return DemoRoutes(slog.New(slog.DiscardHandler), Demo{
 		App: fixture.Open(fixture.Everyday), Now: func() time.Time { return fixture.Now }, Refusal: fixture.Refused(), Catalogue: true,
+		Screens: []devcatalogue.ScreenSection{{Title: "Setup", Screens: []devcatalogue.ScreenVM{{Number: "1", File: "SetupDrive", Title: "Setup: drive"}}}},
 	})
 }
 
@@ -264,13 +267,17 @@ func TestEveryURLBuilderResolvesToItsRoute(t *testing.T) {
 
 // The routes for developers are the ones under /dev/.
 func TestDevRoutes(t *testing.T) {
-	mux, users := developerRoutes(t), usersRoutes(t)
+	developer, users := developerRoutes(t), usersRoutes(t)
 	found := 0
 	for name, b := range builders {
 		if !strings.HasPrefix(b.url, "/dev/") {
 			continue
 		}
 		found++
+		mux := developer
+		if b.url == routes.DevScreens() { // it lists the pages of demo mode
+			mux = demoRoutes()
+		}
 		// An action without its form is refused, but TestEveryURLBuilderResolvesToItsRoute
 		// shows that it exists.
 		if got := ask(mux, b.method, b.url).Code; b.method == http.MethodGet && got != http.StatusOK {

@@ -2094,8 +2094,12 @@ input.tapes-count {
 }
 .tapes .tapes-one { flex-basis: 300px; }
 .tapes code { font-size: var(--text-12); }
-/* A click anywhere in a row opens its tape. */
-.tapes-row { position: relative; }
+/* A click anywhere in a row opens its tape. In a long list, the details of a tape stay in
+   sight, and so does its row. */
+.tapes-row {
+	position: relative;
+	scroll-margin-top: 40vh;
+}
 .tapes-row:hover > * { background: var(--raised); }
 .tapes-open {
 	color: var(--text-body);
@@ -2123,8 +2127,7 @@ input.tapes-count {
 	gap: var(--space-6);
 	margin-top: var(--space-2);
 }
-/* The details of a tape in a long list stay in sight, and so does its row. */
-.tapes-row { scroll-margin-top: 40vh; }
+/* The details of a tape in a long list stay in sight. */
 .tapes-all:has(.tapes-long) + .tapes-one {
 	position: sticky;
 	top: var(--space-16);
@@ -2924,9 +2927,11 @@ input.tapes-count {
 }
 .photos-selection .btn { width: 100%; }
 .photos-selection .heading .btn { width: auto; }
-.photos-selection .kv dd { overflow-wrap: anywhere; }
 .photos-selection .kv dt { grid-column: 1; }
-.photos-selection .kv dd { grid-column: 2; }
+.photos-selection .kv dd {
+	grid-column: 2;
+	overflow-wrap: anywhere;
+}
 .photos-settings .btn { width: 100%; }
 /* The button that failed can be far down in the grid. */
 .shell-main:has(.photos-page) .action-error {

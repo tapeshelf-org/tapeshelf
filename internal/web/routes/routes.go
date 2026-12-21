@@ -28,6 +28,10 @@ func Fragment(name string) string { return "/frag/" + url.PathEscape(name) }
 // DevUI is the component catalogue. The route exists only with TAPESHELF_DEV=1.
 func DevUI() string { return "/dev/ui" }
 
+// DevScreens lists the mockups with their pages. The route exists only in demo mode with
+// TAPESHELF_DEV=1.
+func DevScreens() string { return "/dev/screens" }
+
 // The demo on that page. DevUIAction is something that the entry id can do.
 
 func DevUIQueue() string                 { return DevUI() + "/queue" }

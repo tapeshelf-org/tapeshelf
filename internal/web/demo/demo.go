@@ -32,12 +32,13 @@ const root = "/demo/"
 func URL(s fixture.Scenario, page string) string { return root + string(s) + page }
 
 // New returns the whole server of demo mode. It must be behind an access.Gate, as the
-// real one. catalogue adds /dev/ui to every scenario.
+// real one. catalogue adds /dev/ui and /dev/screens to every scenario.
 func New(log *slog.Logger, catalogue bool) http.Handler {
-	mux := http.NewServeMux()
+	mux, screens := http.NewServeMux(), screenList()
 	for _, s := range fixture.Scenarios {
 		pages := web.DemoRoutes(log, web.Demo{
-			App: fixture.Open(s), Now: func() time.Time { return fixture.Now }, Refusal: fixture.Refused(), Catalogue: catalogue,
+			App: fixture.Open(s), Now: func() time.Time { return fixture.Now }, Refusal: fixture.Refused(),
+			Catalogue: catalogue, Screens: screens,
 		})
 		prefix := URL(s, "")
 		mux.Handle(prefix+"/", http.StripPrefix(prefix, inScenario(s, pages)))

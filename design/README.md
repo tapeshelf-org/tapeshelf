@@ -82,14 +82,14 @@ Starting or skipping the first tape both end setup on Overview; if skipped, the 
 | 41 | `TapeSummary.html` | Summary on a tape | the page `/_tapeshelf/summary/index.html` of T007, opened from the tape without tapeshelf; a search |
 | 42 | `CollectionSummaryTape.html` | Summary · one tape | T007 chosen in the menu above the frame: the entries that the tape has, where it is, and which summary is on the tape itself; no drive is needed |
 | 43 | `TapeCase.html` | The code on a case | what a phone shows after scanning the code of T007: where the tape is and belongs, and the link “Summary” |
-| 46 | `CollectionSummaryPanel.html` | Summary · the panel of an entry | planned: tapeshelf shows the chosen game beside the frame, with its versions, its tape and “Restore”; the frame only marks it |
-| 47 | `SummaryPanelStates.html` | Summary · the states of the panel | planned: the panel for one tape, two copies, a lost tape, no tape yet, a game that is gone from the NAS, a folder on two tapes, and several selected; a sheet, not a page |
-| 48 | `RestoreSummaries.html` | Find and restore · summaries | planned: the strip “In summaries” above the files, with a game ticked; below, an opened stack, hits in two collections, and entries without pictures |
-| 49 | `SummaryPhone.html` | Find and restore on a phone | planned: three windows of 390 px, from “tomba” to the last button, and the panel over the page Summary; a sheet, not a page |
+| 46 | `CollectionSummaryPanel.html` | Summary · the panel of an entry | tapeshelf shows the chosen game beside the frame, with its versions, its tape and “Restore”; the frame only marks it |
+| 47 | `SummaryPanelStates.html` | Summary · the states of the panel | the panel for one tape, two copies, a lost tape, no tape yet, a game that is gone from the NAS, a folder on two tapes, and several selected; a sheet, not a page |
+| 48 | `RestoreSummaries.html` | Find and restore · summaries | the strip “In summaries” above the files, with a game ticked; below, an opened stack, hits in two collections, and entries without pictures |
+| 49 | `SummaryPhone.html` | Find and restore on a phone | three windows of 390 px, from “tomba” to the last button, and the panel over the page Summary; a sheet, not a page |
 | 50 | `RestoreAsOf.html` | Files → Search, in the past | Projects & docs as it was on Jun 30: what was deleted by Sep 30, by folder, selected and restored without knowing a name |
 | 51 | `DrivesAgent.html` | Settings · a drive on another computer | the computer with the drive (address, since when, versions, what was sent), its spool and when the tape starts, the slowest part of the way and what it means for a full tape, how to connect one; below the line, the computer off, back while its drive still finishes, and a computer that was refused, with the other reasons |
 | 52 | `JobsAgent.html` | Jobs · the computer with the drive is off | “3 jobs wait. Switch on the computer with the drive.” with the time they take; the same card is on Overview; below the line, a job with what the tape has and what waits in the spool, and the job after the connection has ended |
 
-46 to 49 are not built yet; `docs/product.md`, "Planned: from a summary to a restore", has their rules. Until then, 18 and 37 are what the pages look like.
+47 and 49 are sheets with several states and windows, and 41 is the page on the tape itself, so no address of tapeshelf shows them; nor 51 and 52, because no scenario of demo mode has a drive on another computer. `internal/web/demo/screens.go` has the reason for each, and the page of every other mockup. With `TAPESHELF_DEMO=1 make run`, http://localhost:8420/dev/screens lists them with links.
 
 The summary screens have notes in violet that begin with “mockup:”, and a dashed line of the same colour around what is inside the frame. Both are only in the mockups. The covers are drawn from plain shapes; no real cover art is used.

@@ -1,0 +1,49 @@
+package devcatalogue
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// Screens is /dev/screens: every mockup of design/screens with the page of demo mode
+// that shows it, as design/screens/index.html lists them.
+templ Screens(vm ScreensVM) {
+	@layout.Shell(vm.Shell) {
+		@ui.Header(ui.HeaderProps{Title: vm.Shell.Title, Sub: "Every mockup of design/screens, and the page of demo mode that was ported from it. make screenshots puts the two side by side."})
+		for _, s := range vm.Sections {
+			<section class="stack" aria-label={ s.Title }>
+				@ui.H2(s.Title, "")
+				@ui.Box(ui.BoxProps{Flush: true}) {
+					@ui.Table(ui.TableProps{Label: s.Title, Compact: true}) {
+						<thead>
+							<tr>
+								<th scope="col" class="num">#</th>
+								<th scope="col">Screen</th>
+								<th scope="col">Scenario</th>
+								<th scope="col">Note</th>
+							</tr>
+						</thead>
+						<tbody>
+							for _, e := range s.Screens {
+								<tr id={ "screens-" + e.File }>
+									<td class="num">{ e.Number }</td>
+									<th scope="row">
+										if e.URL != "" {
+											<a href={ e.URL }>{ e.Title }</a>
+										} else {
+											{ e.Title }
+										}
+										<br/>
+										<code class="small soft">{ e.File }.html</code>
+									</th>
+									<td class="soft">{ e.Scenario }</td>
+									<td class="soft">{ e.Note }</td>
+								</tr>
+							}
+						</tbody>
+					}
+				}
+			</section>
+		}
+	}
+}

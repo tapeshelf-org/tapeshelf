@@ -54,36 +54,16 @@ func TestScreenshots(t *testing.T) {
 	}
 }
 
-// TestScreens finds a name in the list that is wrong, and a mockup or a page that is
-// missing. `make screenshots` renders the list, but not in the gating suite.
+// TestScreens finds a page of the list that is missing. `make screenshots` renders the
+// list, but not in the gating suite. The tests of the package demo compare its mockups
+// with design/.
 func TestScreens(t *testing.T) {
-	mockups, err := filepath.Glob("../../design/screenshots/*.png")
-	if err != nil {
-		t.Fatal(err)
-	}
-	pages, shown := accesstest.As(accesstest.Owner, demo.New(slog.New(slog.DiscardHandler), true)), map[string]bool{}
+	t.Parallel()
+	pages := accesstest.As(accesstest.Owner, demo.New(slog.New(slog.DiscardHandler), true))
 	for _, s := range screenshots.Screens {
 		rec := httptest.NewRecorder()
 		if pages.ServeHTTP(rec, httptest.NewRequest("GET", s.URL, nil)); rec.Code != 200 {
 			t.Errorf("%s answers %d", s.URL, rec.Code)
-		}
-		if s.Mockup == "" {
-			continue
-		}
-		shown[s.Mockup+".png"] = true
-		if _, err := os.Stat(filepath.Join("../../design/screenshots", s.Mockup+".png")); err != nil {
-			t.Errorf("the mockup of %s: %v", s.URL, err)
-		}
-	}
-	for _, name := range screenshots.NotServed {
-		if shown[name+".png"] {
-			t.Errorf("%s is in Screens, so an address shows it", name)
-		}
-		shown[name+".png"] = true
-	}
-	for _, path := range mockups {
-		if !shown[filepath.Base(path)] {
-			t.Errorf("%s is not in the list", path)
 		}
 	}
 }

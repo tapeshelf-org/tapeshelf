@@ -88,7 +88,9 @@ var (
 const mostAlike = 4
 
 // TestEveryLinkStaysInItsScenario opens every page that has a fixed address, and
-// everything to which the pages lead. It also presses every button.
+// everything to which the pages lead. It also presses every button. It begins with
+// Overview and the setup, and every page of Screens must be among those that these
+// lead to, unless the table says why no link leads there.
 func TestEveryLinkStaysInItsScenario(t *testing.T) {
 	t.Parallel()
 	// The scenarios ask each other for the same pages.
@@ -96,9 +98,26 @@ func TestEveryLinkStaysInItsScenario(t *testing.T) {
 	for _, s := range fixture.Scenarios {
 		t.Run(string(s), func(t *testing.T) {
 			t.Parallel()
-			walk(t, answers, s)
+			reached := walk(t, answers, s)
+			for _, screen := range AllScreens() {
+				if screen.Scenario != s {
+					continue
+				}
+				switch linked := reached[pathOf(screen.URL())]; {
+				case !linked && screen.Unlinked == "":
+					t.Errorf("%s at %s: no link leads there from Overview or the setup", screen.Mockup(), screen.URL())
+				case linked && screen.Unlinked != "":
+					t.Errorf("%s at %s: a link leads there now, so Screens must not say why none does", screen.Mockup(), screen.URL())
+				}
+			}
 		})
 	}
+}
+
+// pathOf returns a URL without its query, which only chooses something on the page.
+func pathOf(url string) string {
+	path, _, _ := strings.Cut(url, "?")
+	return path
 }
 
 // answers keeps every answer, because thousands of links and buttons lead to the same one,
@@ -121,10 +140,12 @@ func (a *answers) to(method, url string, headers ...string) *httptest.ResponseRe
 	return answer()
 }
 
-// walk opens the pages of one scenario in rounds: first those with a fixed address, then
-// those to which they lead, and so on. The pages of a round are opened at the same time,
-// and what they lead to is looked at in their order, so every run visits the same pages.
-func walk(t *testing.T, answers *answers, s fixture.Scenario) {
+// walk opens the pages of one scenario in rounds: first Overview and the setup, then
+// those to which they lead, and so on; then the same from every page with a fixed
+// address. It returns the paths that the first part has reached. The pages of a round
+// are opened at the same time, and what they lead to is looked at in their order, so
+// every run visits the same pages.
+func walk(t *testing.T, answers *answers, s fixture.Scenario) (reached map[string]bool) {
 	seen, alike := map[string]bool{}, map[string]int{}
 	var pages []string
 	visit := func(url string) {
@@ -142,38 +163,50 @@ func walk(t *testing.T, answers *answers, s fixture.Scenario) {
 		}
 		pages = append(pages, url)
 	}
+	buttons := 0
+	crawl := func() {
+		for len(pages) > 0 {
+			round := pages
+			pages = nil
+			found := make([]content, len(round))
+			turn := make(chan struct{}, runtime.GOMAXPROCS(0))
+			var all sync.WaitGroup
+			for i, url := range round {
+				turn <- struct{}{}
+				all.Go(func() {
+					defer func() { <-turn }()
+					found[i] = check(t, answers, s, url)
+				})
+			}
+			all.Wait()
+			for _, c := range found {
+				buttons += c.buttons
+				for _, address := range c.links {
+					visit(address)
+				}
+			}
+		}
+	}
+	// First what a user finds by following links, then every other page with a fixed
+	// address, and what they lead to.
+	visit(URL(s, routes.Overview()))
+	visit(URL(s, routes.Setup()))
+	crawl()
+	reached = map[string]bool{}
+	for url := range seen {
+		reached[pathOf(url)] = true
+	}
 	web.DemoRoutes(slog.New(slog.DiscardHandler), web.Demo{App: fixture.Open(s)}).Walk(func(pattern string, _ access.Scope, _ ...any) {
 		if path, isPage := strings.CutPrefix(pattern, "GET "); isPage && !strings.Contains(path, "{") {
 			visit(URL(s, path))
 		}
 	})
-	visit(URL(s, routes.Overview()))
 	visit(URL(s, routes.DevUI()))
-	buttons := 0
-	for len(pages) > 0 {
-		round := pages
-		pages = nil
-		found := make([]content, len(round))
-		turn := make(chan struct{}, runtime.GOMAXPROCS(0))
-		var all sync.WaitGroup
-		for i, url := range round {
-			turn <- struct{}{}
-			all.Go(func() {
-				defer func() { <-turn }()
-				found[i] = check(t, answers, s, url)
-			})
-		}
-		all.Wait()
-		for _, c := range found {
-			buttons += c.buttons
-			for _, address := range c.links {
-				visit(address)
-			}
-		}
-	}
+	crawl()
 	if buttons == 0 {
 		t.Errorf("%s has no button", s)
 	}
+	return reached
 }
 
 // content is what the walk needs to know about a page.
@@ -282,8 +315,10 @@ func TestOtherAddresses(t *testing.T) {
 			t.Errorf("%s %s: %d to %q: %s", tt.method, tt.url, rec.Code, rec.Header().Get("Location"), rec.Body)
 		}
 	}
-	if rec := ask(accesstest.As(accesstest.Owner, New(slog.New(slog.DiscardHandler), false)), "GET", URL(fixture.Everyday, routes.DevUI())); rec.Code != 404 {
-		t.Errorf("without the catalogue, its page answers %d", rec.Code)
+	for _, page := range []string{routes.DevUI(), routes.DevScreens()} {
+		if rec := ask(accesstest.As(accesstest.Owner, New(slog.New(slog.DiscardHandler), false)), "GET", URL(fixture.Everyday, page)); rec.Code != 404 {
+			t.Errorf("without TAPESHELF_DEV=1, %s answers %d", page, rec.Code)
+		}
 	}
 }
 

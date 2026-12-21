@@ -33,6 +33,16 @@ func sample() PageVM {
 
 func TestPage(t *testing.T) { golden.Check(t, "page", Page(sample())) }
 
+func TestScreens(t *testing.T) {
+	golden.Check(t, "screens", Screens(ScreensVM{
+		Shell: layout.ShellVM{Title: "Screens", JobBadge: layout.JobBadge(""), Stream: layout.Stream{URL: routes.Events(layout.JobBadgeID), After: 1}},
+		Sections: []ScreenSection{{Title: "Setup: a fresh install", Screens: []ScreenVM{
+			{Number: "1", File: "SetupDrive", Title: "Setup: drive", Scenario: "Fresh install", URL: "/demo/fresh-install/setup"},
+			{Number: "41", File: "TapeSummary", Title: "Summary on a tape", Note: "Not served. It is on the tape."},
+		}}},
+	}))
+}
+
 // TestEveryPrimitiveIsListed reads the package ui, because a primitive that is
 // missing here would otherwise not be noticed.
 func TestEveryPrimitiveIsListed(t *testing.T) {

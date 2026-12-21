@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Screens · tapeshelf</title>
+    <link rel="icon" type="image/svg+xml" href="/static/VERSION/favicon.svg">
+    <link rel="stylesheet" href="/static/VERSION/tokens.css">
+    <link rel="stylesheet" href="/static/VERSION/app.css">
+    <meta name="htmx-config" content="{&#34;extensions&#34;: &#34;sse&#34;, &#34;morphIgnore&#34;: [&#34;data-htmx-powered&#34;, &#34;open&#34;], &#34;sse&#34;: {&#34;reconnectMaxDelay&#34;: 10000}}">
+    <script src="/static/VERSION/sortable.min.js" defer></script>
+    <script src="/static/VERSION/app.js" defer></script>
+    <script src="/static/VERSION/htmax.min.js" defer></script>
+  </head>&#32;
+  <body class="shell" hx-sse:connect="/events?show=shell-job-badge" hx-config="{&#34;headers&#34;: {&#34;Last-Event-ID&#34;: &#34;1&#34;}}" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+    <nav class="sidebar" aria-label="Main">
+      <div class="brand">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="2" y="6" width="24" height="16" rx="3"></rect>&#32;
+          <circle cx="9" cy="14" r="3"></circle>&#32;
+          <circle cx="19" cy="14" r="3"></circle>&#32;
+          <path d="M9 17h10"></path>
+        </svg>&#32;
+        <span class="brand-name">tapeshelf</span>&#32;
+      </div>
+      <a class="sidebar-link" href="/">Overview&#32;</a>
+      <a class="sidebar-link" href="/collections">Collections&#32;</a>
+      <a class="sidebar-link" href="/tapes">Tapes&#32;</a>
+      <a class="sidebar-link" href="/files">Files&#32;</a>
+      <a class="sidebar-link" href="/jobs">
+        Jobs&#32;
+        <span id="shell-job-badge" class="sidebar-badge" hidden></span>
+      </a>
+      <a class="sidebar-link" href="/settings">Settings&#32;</a>
+    </nav>
+    <main id="shell-main" class="shell-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-select-oob="#shell-job-badge" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
+      <header class="header">
+        <div class="header-text">
+          <h1>Screens</h1>
+          <p>Every mockup of design/screens, and the page of demo mode that was ported from it. make screenshots puts the two side by side.&#32;</p>
+        </div>
+      </header>
+      <section class="stack" aria-label="Setup: a fresh install">
+        <div class="heading">
+          <div class="heading-text">
+            <h2>Setup: a fresh install</h2>
+          </div>
+        </div>
+        <div class="box box--flush">
+          <div class="table-scroll">
+            <table class="table table--compact" aria-label="Setup: a fresh install">
+              <thead>
+                <tr>
+                  <th scope="col" class="num">#</th>
+                  <th scope="col">Screen</th>
+                  <th scope="col">Scenario</th>
+                  <th scope="col">Note</th>
+                </tr>
+              </thead>&#32;
+              <tbody>
+                <tr id="screens-SetupDrive">
+                  <td class="num">1</td>
+                  <th scope="row">
+                    <a href="/demo/fresh-install/setup">Setup: drive</a>
+                    <br>
+                    <code class="small soft">SetupDrive.html</code>
+                  </th>
+                  <td class="soft">Fresh install</td>
+                  <td class="soft"></td>
+                </tr>
+                <tr id="screens-TapeSummary">
+                  <td class="num">41</td>
+                  <th scope="row">
+                    Summary on a tape
+                    <br>
+                    <code class="small soft">TapeSummary.html</code>
+                  </th>
+                  <td class="soft"></td>
+                  <td class="soft">Not served. It is on the tape.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+    <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>
+  </body>
+</html>

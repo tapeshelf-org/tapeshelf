@@ -4,7 +4,7 @@
 
 Self-hosted manager for a home LTO tape archive: one Docker container on a NAS that plans, writes, verifies, copies and restores LTFS tapes, and keeps a catalog of every file ever archived.
 
-**Status:** UI design is finished (36 mockups), the stack and API are decided, and the code has started: a runnable server that writes tapes on a simulated drive, the UI primitives at `/dev/ui`, and a few pages that are still empty; `README.md`, "What works today", says which. The remaining work is planned as beads issues (`bd ready`).
+**Status:** UI design is finished (52 mockups), the stack and API are decided, and the code has started: a runnable server that writes tapes on a simulated drive, the UI primitives at `/dev/ui`, and a few pages that are still empty; `README.md`, "What works today", says which. The remaining work is planned as beads issues (`bd ready`).
 
 The owner writes to you in Polish; answer in Polish. Everything in the repo (code, UI text, docs, commit messages) stays in English.
 
@@ -13,7 +13,7 @@ The owner writes to you in Polish; answer in Polish. Everything in the repo (cod
 Before you write code, read `AGENTS.md`: package map, import directions, conventions, forbidden list and anti-patterns.
 
 1. `docs/product.md` — what the product does and every decision made so far. Wins over the mockups when they disagree.
-2. `design/README.md` — index of the 36 screens. Open `design/screens/index.html` in a browser, or view the PNGs in `design/screenshots/`.
+2. `design/README.md` — index of the 52 screens. Open `design/screens/index.html` in a browser, or view the PNGs in `design/screenshots/`.
 3. `docs/implementation-plan.md` — stack, architecture, repo layout, template conventions, guardrails, risks.
 4. `docs/api.md` — `/api/v1`: conventions, resource structs, every endpoint mapped to its button.
 
@@ -148,7 +148,7 @@ make image                             # the production image, with LTFS; compos
 
 - `TAPESHELF_LISTEN` sets the listen address (default `:8420`): `TAPESHELF_LISTEN=127.0.0.1:9000 make run`. For the container, set the host port with `HOST_PORT` instead.
 - `make run` keeps its data in `.dev/`, which git ignores, and sets `TAPESHELF_DEV=1`. That turns on the component catalogue at http://localhost:8420/dev/ui and the simulated drive at http://localhost:8420/dev/drive. Delete `.dev/` to start afresh. The development container keeps its data in a volume; `docker compose -f compose.dev.yml down -v` deletes it. `docs/install.md`, "All variables", lists all variables.
-- `TAPESHELF_DEMO=1 make run` serves the screens with the sample data of the mockups and touches nothing real. `docs/product.md`, "Demo mode", describes the three scenarios.
+- `TAPESHELF_DEMO=1 make run` serves the screens with the sample data of the mockups and touches nothing real. `docs/product.md`, "Demo mode", describes the three scenarios. http://localhost:8420/dev/screens lists every mockup with a link to its page; `docs/ui-differences.md` says where a page differs from its mockup on purpose.
 - `make run` has no sign-in and warns about it. To try tokens, create one: `curl -d '{"name":"test","scopes":["read"]}' localhost:8420/api/v1/tokens`, then send `-H "Authorization: Bearer ts_…"`.
 - `make ci` fails when `make gen` changes a file. It leaves the regenerated files in place; review and commit them.
 - `make ci-linux` needs only Docker, git and `make`. Run it when a change starts programs, or depends on files, rights or time zones, because macOS and Linux differ there. The `Makefile` says how to run a single test that way, or as root.

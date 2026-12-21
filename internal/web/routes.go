@@ -65,7 +65,7 @@ func appFor[T any](s *site) (a T, ok bool) {
 func Routes(log *slog.Logger, a *app.App, bus *events.Bus, sim *simulator.Simulator) *Mux {
 	s := newSite(log, a, bus, time.Now, nil)
 	if sim != nil {
-		s.catalogue(bus)
+		s.catalogue(bus, nil)
 
 		drive := devdrive.New(s.render, s.live, a, sim)
 		s.mux.HandleFunc("GET /dev/drive", access.Read, drive.Page)
@@ -88,8 +88,9 @@ type Demo struct {
 	// Refusal is the error of every action that the application cannot do yet. The
 	// other actions get theirs from App.
 	Refusal error
-	// Catalogue adds /dev/ui.
+	// Catalogue adds /dev/ui, and /dev/screens with these mockups.
 	Catalogue bool
+	Screens   []devcatalogue.ScreenSection
 }
 
 // DemoRoutes returns the same pages as Routes, with sample data. Only the package
@@ -98,7 +99,7 @@ func DemoRoutes(log *slog.Logger, d Demo) *Mux {
 	bus := events.New()
 	s := newSite(log, d.App, bus, d.Now, d.Refusal)
 	if d.Catalogue {
-		s.catalogue(bus)
+		s.catalogue(bus, d.Screens)
 	}
 	return s.mux
 }
@@ -122,7 +123,9 @@ func newSite(log *slog.Logger, a App, bus *events.Bus, now func() time.Time, ref
 	return s
 }
 
-func (s *site) catalogue(bus *events.Bus) {
+// catalogue adds the routes of /dev/ui, and /dev/screens if there are screens: only demo
+// mode has the pages of the mockups.
+func (s *site) catalogue(bus *events.Bus, screens []devcatalogue.ScreenSection) {
 	ui := devcatalogue.New(s.render, s.live, bus)
 	s.mux.HandleFunc("GET /dev/ui", access.Read, ui.Page)
 	s.mux.HandleFunc("POST /dev/ui/{id}/{verb}", access.Admin, ui.Act)
@@ -131,4 +134,7 @@ func (s *site) catalogue(bus *events.Bus) {
 	s.mux.HandleFunc("GET /dev/ui/dialog", access.Read, ui.Dialog)
 	s.mux.HandleFunc("GET /dev/ui/folders", access.Read, ui.Folders)
 	s.mux.HandleFunc("GET /dev/ui/chosen", access.Read, ui.Chosen)
+	if screens != nil {
+		s.mux.HandleFunc("GET /dev/screens", access.Read, ui.ScreenList(screens))
+	}
 }
