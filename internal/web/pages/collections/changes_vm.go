@@ -132,7 +132,7 @@ func newUndecidedTile(u collection.Unassigned) ui.TileProps {
 	unknown := false
 	for i, f := range u.Folders {
 		if i < shownNames {
-			names = append(names, path.Base(f.Path))
+			names = append(names, format.Folder(u.Storage, f.Path))
 		}
 		unknown = unknown || f.Amount == nil
 	}

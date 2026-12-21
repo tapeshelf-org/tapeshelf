@@ -1,6 +1,7 @@
 package format
 
 import (
+	"path"
 	"strings"
 	"unicode"
 )
@@ -18,4 +19,16 @@ func Path(name string) string {
 		}
 		return r
 	}, strings.ToValidUTF8(name, string(unicode.ReplacementChar)))
+}
+
+// Folder is the short name of a folder in a list of names: its path below the storage folder,
+// such as "home/shared" for /storage/home/shared, or only its last part if that path has more
+// than two, such as "Downloads" for /storage/home/mikolaj/Downloads. A folder outside of storage
+// has its last part too.
+func Folder(storage, folder string) string {
+	below, inside := strings.CutPrefix(folder, strings.TrimSuffix(storage, "/")+"/")
+	if parts := strings.Split(below, "/"); !inside || storage == "" || len(parts) > 2 {
+		return Path(path.Base(folder))
+	}
+	return Path(below)
 }

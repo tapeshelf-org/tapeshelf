@@ -223,7 +223,7 @@ func newFirstCollections(o app.Overview, d rowData) CollectionsVM {
 		next := false // it gets the next blank tape
 		for n := range r.Tapes {
 			if v := slices.IndexFunc(c.Volumes, func(v library.Volume) bool { return v.Number == n+1 && v.State != library.VolumePlanned }); v >= 0 {
-				row.Volumes = append(row.Volumes, newVolume(c.Volumes[v], c.Copies, d.drives))
+				row.Volumes = append(row.Volumes, newVolume(c.Volumes[v], c.Copies, d))
 				continue
 			}
 			number := numbers[volumeOf{r.Collection, n + 1}]

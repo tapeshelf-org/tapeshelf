@@ -147,8 +147,8 @@
             </div>
           </section>
           <div id="overview-buffer-error" class="error action-error" role="alert"></div>
-          <section id="overview-collections" aria-label="Collections">
-            <div class="box box--flush">
+          <div class="box box--flush">
+            <section id="overview-collections" aria-label="Collections">
               <div class="box-part">
                 <div class="heading heading--large">
                   <div class="heading-text">
@@ -194,7 +194,7 @@
                   <div class="overview-state stack stack--tight">
                     <div>
                       <b class="text-info">Writing now · 38%</b>&#32;
-                      <div class="hint">Projects &amp; docs · Vol. 1 · about 35 min left, then read-back</div>
+                      <div class="hint">Vol. 1 · about 35 min left, then read-back</div>
                     </div>
                     <a class="btn" href="/jobs">Open job</a>
                   </div>
@@ -392,21 +392,19 @@
                   </div>
                 </li>
               </ul>
-            </div>
-          </section>
-          <div id="overview-collections-error" class="error action-error" role="alert"></div>
-          <section id="overview-undecided" aria-label="Folders without a collection">
-            <div class="box box--warn">
+            </section>
+            <div id="overview-collections-error" class="error action-error" role="alert"></div>
+            <section id="overview-undecided" class="overview-undecided" aria-label="Folders without a collection">
               <div class="row">
                 <p class="grow">
-                  <b>4 folders aren&#39;t in any collection</b>
-                  &#32;· Downloads, recordings, shared, cloud · 1.27 TB
+                  <b>4 folders in /storage aren&#39;t in any collection</b>
+                  &#32;· Downloads, recordings, home/shared, cloud · 1.27 TB
                 </p>
                 <a class="small" href="/collections">Decide</a>
               </div>
-            </div>
-          </section>
-          <div id="overview-undecided-error" class="error action-error" role="alert"></div>
+            </section>
+            <div id="overview-undecided-error" class="error action-error" role="alert"></div>
+          </div>
         </div>
         <aside>
           <section id="overview-drives" aria-label="Drives">
@@ -419,7 +417,7 @@
                 <span class="pill pill--info">Writing</span>
               </div>
               <div>
-                <p>LTO-5 · Ultrium 3000</p>
+                <p>HP Ultrium 3000 · LTO-5</p>
                 <p class="overview-drive">
                   <b>Projects &amp; docs Vol. 1</b>&#32;
                   <code>T001</code>

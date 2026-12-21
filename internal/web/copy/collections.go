@@ -21,6 +21,7 @@ const (
 	CollectionOpen      = "Open"
 	CollectionBrowse    = "Browse"
 	CollectionOpenJob   = "Open job"
+	CollectionJob       = "Job"
 	CollectionItem      = "item"
 	CollectionItems     = "items"
 	CollectionFile      = "file"
@@ -60,6 +61,9 @@ func CollectionCopies(count string, one bool) string {
 }
 func CollectionKeeps(copies string) string { return "keeps " + copies }
 
+// CollectionCopyAt is where a copy belongs: "copy 2 at Family house".
+func CollectionCopyAt(copy, place string) string { return "copy " + copy + " at " + place }
+
 func CollectionEvery(months string, one bool) string {
 	if one {
 		return "every month"
@@ -67,7 +71,19 @@ func CollectionEvery(months string, one bool) string {
 	return "every " + months + " months"
 }
 
-func CollectionPreviews(keep string) string { return "previews kept here: " + strings.ToLower(keep) }
+// CollectionPreviews says which previews stay on the NAS: "previews: last 10 years kept here,
+// 160 MB". code is the value of the setting, and label its name from CollectionKeep. size is
+// "" if nobody knows it.
+func CollectionPreviews(code, label, size string) string {
+	text := "previews: " + strings.ToLower(label) + " kept here"
+	if code == "none" {
+		text = "previews: none kept here, read from tape"
+	}
+	if size != "" {
+		text += ", " + size
+	}
+	return text
+}
 
 // CollectionKeep says which previews stay on the NAS.
 func CollectionKeep(keep string) string {
@@ -173,6 +189,23 @@ func CollectionVolumeCopyMaking(copy string) string  { return "copy " + copy + "
 func CollectionVolumeCopyBegun(copy string) string   { return "copy " + copy + " not finished" }
 func CollectionVolumeCopyLater(copy string) string   { return "copy " + copy + " when full" }
 func CollectionVolumeCopyMissing(copy string) string { return "copy " + copy + " missing" }
+func CollectionVolumeCopyNeedsBlank(copy string) string {
+	return "copy " + copy + " needs a blank tape"
+}
+
+// CollectionVolumeOfSnapshots marks the note of a tape of snapshots: "0.38 TB · open · snapshots".
+func CollectionVolumeOfSnapshots(note string) string { return note + " · snapshots" }
+
+// CollectionVolumeSnapshots adds how many snapshots a tape has: "1 copy · 3 snapshots".
+func CollectionVolumeSnapshots(copies, n string, one bool) string {
+	if one {
+		return copies + " · " + n + " snapshot"
+	}
+	return copies + " · " + n + " snapshots"
+}
+
+// CollectionDone adds how much of a step a job has done: "Writing now · 62%".
+func CollectionDone(state, percent string) string { return state + " · " + percent }
 
 func CollectionVolumesMore(count string, one bool) string {
 	if one {

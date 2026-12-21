@@ -52,7 +52,7 @@ func TestNumbers(t *testing.T) {
 		}, "0 folders false Every folder is in a collection"},
 		{"more folders than fit", func(n *collection.NASChanges) { n.NotInCollection.More = 3 }, func(vm NumbersVM) string {
 			return vm.Undecided.Value + " " + vm.UndecidedNote
-		}, "7 folders 1.27 TB · Downloads, cloud, shared, recordings, and 3 more"},
+		}, "7 folders 1.27 TB · Downloads, cloud, home/shared, recordings, and 3 more"},
 		{"not all folders counted", func(n *collection.NASChanges) { n.NotInCollection.Folders[0].Amount = nil }, func(vm NumbersVM) string { return vm.UndecidedNote }, "not all of them were scanned"},
 		{"never scanned whole", func(n *collection.NASChanges) { n.Collections[0].ScannedAt = nil }, func(vm NumbersVM) string { return vm.Rows[0].Seen + vm.Rows[0].ProblemsURL + "." }, "Not all of its folders were scanned yet.."},
 		{"not seen by the last scan", func(n *collection.NASChanges) { n.Collections[0].ScannedAt = new(n.ScannedAt.AddDate(0, 0, -2)) }, func(vm NumbersVM) string { return vm.Rows[0].Seen }, "All its folders were last seen "},
@@ -184,6 +184,7 @@ func TestUndecidedTile(t *testing.T) {
 		{collection.Unassigned{}, "", false},
 		{collection.Unassigned{Loose: catalog.Amount{Files: 1}}, "1 file directly in /storage", true},
 		{collection.Unassigned{Folders: folders, Loose: catalog.Amount{Files: 2}}, "a, b, 2 files directly in /storage", true},
+		{collection.Unassigned{Storage: "/storage", Folders: []collection.UnassignedFolder{{Path: "/storage/home/shared"}, {Path: "/storage/a/b/c"}}}, "home/shared, c", true},
 	} {
 		tile := newUndecidedTile(tt.u)
 		if !strings.Contains(tile.Note, tt.want) || tile.Warn != tt.warn {

@@ -632,7 +632,7 @@ func newTape(c collection.Collection, v library.Volume) TapeVM {
 		library.VolumeOpen: copy.CollectionVolumeOpen, library.VolumeReplaced: copy.CollectionVolumeReplaced,
 	}[v.State]
 	parts := []string{format.Bytes(v.Usage.Used()), cmp.Or(state, copy.CollectionSideFull)}
-	if badge, _ := copiesBadge(c, v); badge != "" {
+	if badge, _ := copiesBadge(c, v, nil); badge != "" {
 		parts = append(parts, badge)
 	}
 	vm.Text = strings.Join(parts, " · ")

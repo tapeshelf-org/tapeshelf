@@ -56,6 +56,7 @@ func (h *household) since(id string) (at *time.Time) {
 func (a *App) Changes(context.Context) (*collection.NASChanges, error) {
 	h := a.home
 	all := &collection.NASChanges{ScannedAt: h.scan.StartedAt}
+	all.NotInCollection.Storage = storageDir
 	for _, c := range h.collections {
 		c.Volumes = h.volumes(c.ID)
 		one := collection.CollectionChanges{Collection: &c.Collection, ScannedAt: h.scan.StartedAt, Since: h.since(c.ID)}

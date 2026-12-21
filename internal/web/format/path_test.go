@@ -16,3 +16,19 @@ func TestPath(t *testing.T) {
 		}
 	}
 }
+
+func TestFolder(t *testing.T) {
+	for _, tt := range []struct{ storage, folder, want string }{
+		{"/storage", "/storage/cloud", "cloud"},
+		{"/storage", "/storage/home/shared", "home/shared"},
+		{"/storage", "/storage/home/mikolaj/Downloads", "Downloads"},
+		{"/storage/", "/storage/home/shared", "home/shared"},
+		{"/storage", "/storagex/home", "home"}, // not inside
+		{"", "/storage/home/shared", "shared"},
+		{"/storage", "/storage/a\nb/c", "a␊b/c"},
+	} {
+		if got := Folder(tt.storage, tt.folder); got != tt.want {
+			t.Errorf("Folder(%q, %q) = %q, want %q", tt.storage, tt.folder, got, tt.want)
+		}
+	}
+}

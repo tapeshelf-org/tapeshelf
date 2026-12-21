@@ -12,6 +12,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
@@ -55,13 +56,13 @@ func TestStates(t *testing.T) {
 		jobs             func([]job.Job) []job.Job
 		want             string // state, tone, note, pill, links and actions
 	}{
-		{"writes", "ps5", nil, nil, "Writing now|info|PS5: 2 new items → Vol. 3||Open job"},
-		{"pausing", "ps5", nil, in(job.Pausing, "write"), "Writing now|info|PS5: 2 new items → Vol. 3||Open job"},
-		{"copies", "ps5", nil, in(job.Running, "copy"), "Copying now|info|PS5: 2 new items → Vol. 3||Open job"},
-		{"checks", "ps5", nil, in(job.Running, "check"), "Checking now|info|PS5: 2 new items → Vol. 3||Open job"},
-		{"waits for the user", "ps5", nil, in(job.Waiting, "write"), "Waits for you|warn|PS5: 2 new items → Vol. 3||Open job"},
-		{"paused", "ps5", nil, in(job.Paused, "write"), "Job paused|muted|PS5: 2 new items → Vol. 3||Open job"},
-		{"stopped by an error", "ps5", nil, in(job.Stopped, "write"), "Job stopped|bad|PS5: 2 new items → Vol. 3||Open job"},
+		{"writes", "ps5", nil, nil, "Writing now · 62%|info|2 new items → Vol. 3 · about 6 min left, then read-back||Open job"},
+		{"pausing", "ps5", nil, in(job.Pausing, "write"), "Writing now · 62%|info|2 new items → Vol. 3||Open job"},
+		{"copies", "ps5", nil, in(job.Running, "copy"), "Copying now · 62%|info|2 new items → Vol. 3 · about 6 min left, then read-back||Open job"},
+		{"checks", "ps5", nil, in(job.Running, "check"), "Checking now · 62%|info|2 new items → Vol. 3 · about 6 min left, then read-back||Open job"},
+		{"waits for the user", "ps5", nil, in(job.Waiting, "write"), "Waits for you · 62%|warn|2 new items → Vol. 3||Open job"},
+		{"paused", "ps5", nil, in(job.Paused, "write"), "Job paused · 62%|muted|2 new items → Vol. 3||Open job"},
+		{"stopped by an error", "ps5", nil, in(job.Stopped, "write"), "Job stopped · 62%|bad|2 new items → Vol. 3||Open job"},
 		{"only a copy in the queue", "ps5", func(c *collection.Collection) { c.Statistics.WaitingBytes = 0 }, func(jobs []job.Job) []job.Job { return jobs[1:] },
 			"Nothing new|ok|Copy 2 of PS5 Vol. 2 → new tape T106|Queued · 3rd|"},
 		{"nothing new", "ps4", func(c *collection.Collection) { c.Statistics.LaterItems = 0 }, nil, "Nothing new|ok|||"},
@@ -107,7 +108,7 @@ func TestStates(t *testing.T) {
 			n.Collection, n.Name, n.Waiting = c.ID, c.Name, c.Statistics.WaitingBytes
 			waits = append(waits, n)
 		}
-		card := newCard(c, all, app.ItemChoice{}, jobs, waits, nil, golden.Now)
+		card := newCard(c, all, app.ItemChoice{}, jobs, waits, nil, listFacts{}, golden.Now)
 		var buttons []string
 		for _, l := range card.Links {
 			buttons = append(buttons, l.Label)
@@ -127,7 +128,7 @@ func TestSettingsLine(t *testing.T) {
 		change                        func(c *collection.Collection)
 	}{
 		{"ps5", "4.20 TB · 214 items", "items 1 level deep · keeps 2 copies", nil},
-		{"photos", "3.02 TB · 217 items · 48,211 files", "items 2 levels deep · previews kept here: last 10 years · keeps 1 copy", nil},
+		{"photos", "3.02 TB · 217 items · 48,211 files", "items 2 levels deep · previews: last 10 years kept here · keeps 1 copy", nil},
 		{"projects-docs", "322 GB", "every 3 months, only changes · keeps 1 copy", nil},
 		{"projects-docs", "322 GB", "every month, a full copy each time · keeps 1 copy", func(c *collection.Collection) {
 			c.Settings.Snapshot = &collection.SnapshotSettings{EveryMonths: 1, Mode: "full"}
@@ -139,7 +140,7 @@ func TestSettingsLine(t *testing.T) {
 	}
 	for _, tt := range tests {
 		c, _ := sample(t, tt.collection, tt.change)
-		card := newCard(c, nil, app.ItemChoice{}, nil, nil, nil, golden.Now)
+		card := newCard(c, nil, app.ItemChoice{}, nil, nil, nil, listFacts{}, golden.Now)
 		if card.Amounts != tt.amounts || card.Settings != tt.settings {
 			t.Errorf("%s: %q, %q\nwant %q, %q", tt.collection, card.Amounts, card.Settings, tt.amounts, tt.settings)
 		}
@@ -168,7 +169,7 @@ func TestCardWithLaterItems(t *testing.T) {
 			c.Settings.Archive.NewItems, c.Statistics.WaitingBytes = tt.newItems, tt.waiting
 			c.Settings.Archive.StartVolumeAt = 50e9
 		})
-		card := newCard(c, nil, tt.choice, nil, nil, nil, golden.Now)
+		card := newCard(c, nil, tt.choice, nil, nil, nil, listFacts{}, golden.Now)
 		next := card.Volumes[len(card.Volumes)-1].Note
 		if got := strings.Join([]string{card.Later, card.LaterAmount, card.Settings, next}, "|"); got != tt.want {
 			t.Errorf("%s:\n got %s\nwant %s", tt.name, got, tt.want)
@@ -184,7 +185,7 @@ func TestProblemsOfFolders(t *testing.T) {
 	card := newCard(c, nil, app.ItemChoice{}, nil, nil, []scan.Problem{
 		{Path: "/storage/home/scans", Message: "the folder"}, {Path: "/storage/movies/family/2012", Message: "inside"},
 		{Path: "/storage/home/scans2", Message: "another"}, {Path: "/storage/games", Message: "not here"},
-	}, golden.Now)
+	}, listFacts{}, golden.Now)
 	if !slices.Equal(card.Problems, []string{"the folder", "inside"}) {
 		t.Errorf("the problems are %q", card.Problems)
 	}
@@ -248,9 +249,61 @@ func TestVolumes(t *testing.T) {
 		}{2, more.volume, more.want})
 	}
 	for _, tt := range tests {
-		v := newVolume(collection.Collection{Copies: tt.copies}, tt.volume, nil)
+		v := newVolume(collection.Collection{Copies: tt.copies}, tt.volume, nil, listFacts{})
 		if got := strings.Join([]string{v.Note, v.Badge, string(v.BadgeTone), string(v.State), string(v.Fill)}, "|"); got != tt.want {
 			t.Errorf("%+v:\n got %s\nwant %s", tt.volume, got, tt.want)
+		}
+	}
+}
+
+// A tape of snapshots says how many it has, and a copy that waits for a blank tape says so.
+func TestVolumeFacts(t *testing.T) {
+	chains := func(v library.Volume) library.Volume { v.Chains = true; return v }
+	blank := []app.CopyDue{{NotQueued: copying.NotQueued{Collection: "c", From: library.Tape{ID: "T001"}, Copy: 2, Reason: collection.NotBlank}}}
+	for _, tt := range []struct {
+		name   string
+		copies int
+		volume library.Volume
+		f      listFacts
+		want   string // badge and tone
+	}{
+		{"snapshots", 1, chains(volume(1, library.VolumeOpen, library.CopyWritten)), listFacts{snapshots: map[string]int{"T001": 3}}, "1 copy · 3 snapshots|muted"},
+		{"one snapshot", 1, chains(volume(1, library.VolumeOpen, library.CopyWritten)), listFacts{snapshots: map[string]int{"T001": 1}}, "1 copy · 1 snapshot|muted"},
+		{"two copies", 2, chains(volume(1, library.VolumeClosed, library.CopyWritten, library.CopyWritten)), listFacts{snapshots: map[string]int{"T001": 5}}, "2 copies · 5 snapshots|ok"},
+		{"nobody counted", 1, chains(volume(1, library.VolumeOpen, library.CopyWritten)), listFacts{}, "1 copy|muted"},
+		{"not snapshots", 1, volume(1, library.VolumeOpen, library.CopyWritten), listFacts{snapshots: map[string]int{"T001": 3}}, "1 copy|muted"},
+		{"a copy is missing", 2, chains(volume(1, library.VolumeClosed, library.CopyWritten, library.CopyPlanned)), listFacts{snapshots: map[string]int{"T001": 3}}, "copy 2 missing|bad"},
+		{"needs a blank tape", 2, volume(1, library.VolumeClosed, library.CopyWritten, library.CopyPlanned), listFacts{copies: blank}, "copy 2 needs a blank tape|bad"},
+	} {
+		v := newVolume(collection.Collection{ID: "c", Copies: tt.copies}, tt.volume, nil, tt.f)
+		if got := v.Badge + "|" + string(v.BadgeTone); got != tt.want {
+			t.Errorf("%s: %s, want %s", tt.name, got, tt.want)
+		}
+		if strings.HasSuffix(v.Note, " · snapshots") != tt.volume.Chains {
+			t.Errorf("%s: the note is %q", tt.name, v.Note)
+		}
+	}
+}
+
+// The settings say where the other copies are and how much the previews take here.
+func TestSettingsFacts(t *testing.T) {
+	f := listFacts{places: map[string]string{"family": "Family house", "office": "Office"}, previews: map[string]int64{"photos": 160e6}}
+	for _, tt := range []struct {
+		collection string
+		change     func(c *collection.Collection)
+		want       string
+	}{
+		{"ps5", func(c *collection.Collection) { c.CopyPlaces = []string{"family"} }, "items 1 level deep · keeps 2 copies, copy 2 at Family house"},
+		{"ps5", func(c *collection.Collection) { c.Copies, c.CopyPlaces = 3, []string{"family", "office"} }, "items 1 level deep · keeps 3 copies, copy 2 at Family house, copy 3 at Office"},
+		{"ps5", func(c *collection.Collection) { c.CopyPlaces = []string{"family", "office"} }, "items 1 level deep · keeps 2 copies, copy 2 at Family house"},
+		{"ps5", func(c *collection.Collection) { c.CopyPlaces = []string{"gone"} }, "items 1 level deep · keeps 2 copies"},
+		{"photos", nil, "items 2 levels deep · previews: last 10 years kept here, 160 MB · keeps 1 copy"},
+		{"photos", func(c *collection.Collection) { c.Settings.Photos.KeepLocal = "none" }, "items 2 levels deep · previews: none kept here, read from tape, 160 MB · keeps 1 copy"},
+		{"photos", func(c *collection.Collection) { c.ID = "other" }, "items 2 levels deep · previews: last 10 years kept here · keeps 1 copy"},
+	} {
+		c, _ := sample(t, tt.collection, tt.change)
+		if got := settings(c, f); got != tt.want {
+			t.Errorf("%s:\n got %s\nwant %s", tt.collection, got, tt.want)
 		}
 	}
 }
@@ -302,7 +355,7 @@ func many(c *collection.Collection) {
 
 func TestManyVolumes(t *testing.T) {
 	c, _ := sample(t, "ps4", many)
-	card := newCard(c, nil, app.ItemChoice{}, nil, nil, nil, golden.Now)
+	card := newCard(c, nil, app.ItemChoice{}, nil, nil, nil, listFacts{}, golden.Now)
 	var shown []string
 	for _, v := range card.Volumes {
 		shown = append(shown, strings.TrimPrefix(v.Title, "Vol. "))
@@ -318,10 +371,10 @@ func TestGoldenList(t *testing.T) {
 		many(c)
 	})
 	for name, vm := range map[string]ListVM{
-		"list-empty": newList(nil, nil, nil, nil, nil, golden.Now),
+		"list-empty": newList(nil, nil, nil, nil, nil, listFacts{}, golden.Now),
 		"list-long": newList([]collection.Collection{longName}, nil, jobs, nil, []scan.Problem{{
 			Path: "/storage/games/ps5", Message: "/storage/games/ps5 does not answer. Check the server or the disk from which it comes.",
-		}}, golden.Now),
+		}}, listFacts{}, golden.Now),
 	} {
 		golden.Check(t, name, List(vm))
 	}

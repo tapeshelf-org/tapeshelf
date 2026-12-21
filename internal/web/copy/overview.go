@@ -164,6 +164,10 @@ const (
 	// Of a tape on which nothing counts yet.
 	OverviewIsWritten = "being written"
 	OverviewIsEmpty   = "nothing on it yet"
+
+	// How many snapshots a tape has, short, because a volume has little room.
+	OverviewSnap  = "snap"
+	OverviewSnaps = "snaps"
 )
 
 func OverviewVolume(number string) string          { return "Vol. " + number }
@@ -244,6 +248,10 @@ func OverviewOneCopyMissing(volume, copy string) string {
 }
 func OverviewCopiesMissing(n string) string { return n + " still missing" }
 
+// Copies that no job makes because there is no blank tape for them.
+func OverviewOneCopyBlank(volume string) string { return volume + " copy waits for a blank tape" }
+func OverviewCopiesBlank(n string) string       { return n + " wait for blank tapes" }
+
 // The buttons of a collection.
 const (
 	OverviewOpenJob     = "Open job"
@@ -258,9 +266,20 @@ const (
 	OverviewDecide    = "Decide"
 )
 
-func OverviewUndecidedOne(folders string) string { return folders + " isn't in any collection" }
-func OverviewUndecidedMany(folders string) string {
-	return folders + " aren't in any collection"
+// OverviewUndecidedOne is "1 folder in /storage isn't in any collection". storage is "" if
+// nobody knows it.
+func OverviewUndecidedOne(folders, storage string) string {
+	return inStorage(folders, storage) + " isn't in any collection"
+}
+func OverviewUndecidedMany(folders, storage string) string {
+	return inStorage(folders, storage) + " aren't in any collection"
+}
+
+func inStorage(folders, storage string) string {
+	if storage == "" {
+		return folders
+	}
+	return folders + " in " + storage
 }
 func OverviewAndMore(n string) string { return n + " more" }
 
@@ -271,8 +290,12 @@ const (
 	OverviewManageDrives = "Manage"
 	OverviewOpenJobs     = "Open Jobs"
 	OverviewNotSetUp     = "not set up yet"
+	OverviewDriveEmpty   = "Empty"
 	OverviewReplaced     = "gets no jobs"
 )
+
+// OverviewDriveModel is the name of the only drive: "HP Ultrium 3000 · LTO-5".
+func OverviewDriveModel(name, generation string) string { return name + " · " + generation }
 
 // OverviewDriveJob is the job of a drive: "job #57".
 func OverviewDriveJob(number string) string { return "job #" + number }

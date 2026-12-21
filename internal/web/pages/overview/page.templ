@@ -20,8 +20,10 @@ templ Page(vm PageVM) {
 		@ui.Two(ui.RatioSide) {
 			<div>
 				@vm.Buffer
-				@vm.Collections
-				@vm.Undecided
+				@ui.Box(ui.BoxProps{Flush: true}) {
+					@vm.Collections
+					@vm.Undecided
+				}
 			</div>
 			<aside>
 				@vm.Drives

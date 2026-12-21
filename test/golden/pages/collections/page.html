@@ -12,7 +12,7 @@
     <script src="/static/VERSION/app.js" defer></script>
     <script src="/static/VERSION/htmax.min.js" defer></script>
   </head>&#32;
-  <body class="shell" hx-sse:connect="/events?show=collections-list,collections-undecided,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+  <body class="shell" hx-sse:connect="/events?show=collections-list,collections-undecided,collections-job-ps5,collections-job-ps4,collections-job-_cmV0cm8tZ2FtZXM,collections-job-photos,collections-job-_ZmFtaWx5LWFyY2hpdmU,collections-job-_cHJvamVjdHMtZG9jcw,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
     <nav class="sidebar" aria-label="Main">
       <div class="brand">
         <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -60,7 +60,7 @@
                       &#32;· 4.20 TB · 214 items
                     </div>
                     <div class="hint">
-                      items 1 level deep · keeps 2 copies ·&#32;
+                      items 1 level deep · keeps 2 copies, copy 2 at Family house ·&#32;
                       <a href="/collections/ps5/files" aria-label="Files, PS5">Files</a>
                       &#32;·&#32;
                       <a href="/collections/ps5/items" aria-label="Choose items, PS5">Choose items</a>
@@ -70,8 +70,10 @@
                   </div>
                   <div class="collection-state">
                     <div>
-                      <div class="text-info">Writing now</div>
-                      <div class="caption">PS5: 2 new items → Vol. 3</div>
+                      <div id="collections-job-ps5" aria-label="Job">
+                        <div class="text-info">Writing now · 62%</div>
+                        <div class="caption">2 new items → Vol. 3 · about 6 min left, then read-back</div>
+                      </div>
                     </div>
                     <a class="btn btn--44" href="/jobs">Open job</a>
                   </div>
@@ -135,7 +137,7 @@
                       &#32;· 2.94 TB · 341 items
                     </div>
                     <div class="hint">
-                      items 1 level deep · new items wait until you tick them · keeps 2 copies ·&#32;
+                      items 1 level deep · new items wait until you tick them · keeps 2 copies, copy 2 at Family house ·&#32;
                       <a href="/collections/ps4/files" aria-label="Files, PS4">Files</a>
                       &#32;·&#32;
                       <a href="/collections/ps4/items" aria-label="Choose items, PS4">Choose items</a>
@@ -145,6 +147,7 @@
                   </div>
                   <div class="collection-state">
                     <div>
+                      <div id="collections-job-ps4" aria-label="Job"></div>
                       <div class="text-ok">Nothing waiting</div>
                       <div class="caption">
                         <a href="/collections/ps4/items" aria-label="1 item for later, PS4">1 item for later</a>
@@ -173,7 +176,7 @@
                     <progress class="bar fill--grey" max="100" value="96" aria-label="Used on Vol. 2"></progress>
                     <div class="volume-foot">
                       <span>1.45 TB · full · closed&#32;</span>&#32;
-                      <span class="pill pill--bad">copy 2 missing</span>
+                      <span class="pill pill--bad">copy 2 needs a blank tape</span>
                     </div>
                   </li>
                   <li class="volume volume--planned volume--large">
@@ -202,9 +205,9 @@
                     </div>
                     <div class="hint">
                       items 2 levels deep · keeps 1 copy ·&#32;
-                      <a href="/collections/retro-games/files" aria-label="Files, Retro Games">Files</a>
-                      &#32;·&#32;
                       <a href="/collections/retro-games/summary" aria-label="Summary, Retro Games">Summary</a>
+                      &#32;·&#32;
+                      <a href="/collections/retro-games/files" aria-label="Files, Retro Games">Files</a>
                       &#32;·&#32;
                       <a href="/collections/retro-games/items" aria-label="Choose items, Retro Games">Choose items</a>
                       &#32;·&#32;
@@ -213,6 +216,7 @@
                   </div>
                   <div class="collection-state">
                     <div>
+                      <div id="collections-job-_cmV0cm8tZ2FtZXM" aria-label="Job"></div>
                       <div class="text-warn">630 GB waiting</div>
                       <div class="caption">more than 200 GB, so it&#39;s queued</div>
                     </div>
@@ -256,7 +260,7 @@
                       &#32;· 3.02 TB · 217 items · 48,211 files
                     </div>
                     <div class="hint">
-                      items 2 levels deep · previews kept here: last 10 years · keeps 1 copy ·&#32;
+                      items 2 levels deep · previews: last 10 years kept here, 160 MB · keeps 1 copy ·&#32;
                       <a href="/collections/photos/files" aria-label="Files, Photos">Files</a>
                       &#32;·&#32;
                       <a href="/collections/photos/items" aria-label="Choose items, Photos">Choose items</a>
@@ -266,6 +270,7 @@
                   </div>
                   <div class="collection-state">
                     <div>
+                      <div id="collections-job-photos" aria-label="Job"></div>
                       <div class="soft">74 GB waiting</div>
                       <div class="caption">a new volume starts at 200 GB</div>
                     </div>
@@ -322,9 +327,9 @@
                     </div>
                     <div class="hint">
                       items 1 level deep · keeps 1 copy ·&#32;
-                      <a href="/collections/family-archive/files" aria-label="Files, Family archive">Files</a>
-                      &#32;·&#32;
                       <a href="/collections/family-archive/summary" aria-label="Summary, Family archive">Summary</a>
+                      &#32;·&#32;
+                      <a href="/collections/family-archive/files" aria-label="Files, Family archive">Files</a>
                       &#32;·&#32;
                       <a href="/collections/family-archive/items" aria-label="Choose items, Family archive">Choose items</a>
                       &#32;·&#32;
@@ -333,6 +338,7 @@
                   </div>
                   <div class="collection-state">
                     <div>
+                      <div id="collections-job-_ZmFtaWx5LWFyY2hpdmU" aria-label="Job"></div>
                       <div class="text-warn">474 GB waiting</div>
                       <div class="caption">starts when PS5 is done</div>
                     </div>
@@ -375,6 +381,7 @@
                   </div>
                   <div class="collection-state">
                     <div>
+                      <div id="collections-job-_cHJvamVjdHMtZG9jcw" aria-label="Job"></div>
                       <div class="soft">31 GB changed</div>
                       <div class="caption">next snapshot Dec 30</div>
                     </div>
@@ -389,8 +396,8 @@
                     </div>
                     <progress class="bar" max="100" value="25" aria-label="Used on Vol. 1"></progress>
                     <div class="volume-foot">
-                      <span>381 GB · open&#32;</span>&#32;
-                      <span class="pill">1 copy</span>
+                      <span>381 GB · open · snapshots&#32;</span>&#32;
+                      <span class="pill">1 copy · 3 snapshots</span>
                     </div>
                   </li>
                 </ul>

@@ -81,8 +81,8 @@
         <div>
           <section id="overview-buffer" class="visually-hidden" aria-label="A buffer for slow folders"></section>
           <div id="overview-buffer-error" class="error action-error" role="alert"></div>
-          <section id="overview-collections" aria-label="Collections">
-            <div class="box box--flush">
+          <div class="box box--flush">
+            <section id="overview-collections" aria-label="Collections">
               <div class="box-part">
                 <div class="heading heading--large">
                   <div class="heading-text">
@@ -156,7 +156,7 @@
                   <div class="overview-state stack stack--tight">
                     <div>
                       <b class="text-info">Writing now · 62%</b>&#32;
-                      <div class="hint">PS5: 2 new items → Vol. 3 · about 6 min left, then read-back · Vol. 2 copy queued</div>
+                      <div class="hint">2 new items → Vol. 3 · about 6 min left, then read-back · Vol. 2 copy queued</div>
                     </div>
                     <a class="btn" href="/jobs">Open job</a>
                   </div>
@@ -208,7 +208,7 @@
                     <div>
                       <b class="text-ok">Nothing to add</b>&#32;
                       <div class="hint">
-                        Vol. 2 still needs copy 2 ·&#32;
+                        Vol. 2 copy waits for a blank tape ·&#32;
                         <a href="/collections/ps4/items" aria-label="1 item for later, PS4">1 item for later</a>
                       </div>
                     </div>
@@ -369,7 +369,7 @@
                         </div>
                         <progress class="bar" max="100" value="25" aria-label="25% full"></progress>
                         <div class="volume-foot">
-                          <span>381 GB · open&#32;</span>&#32;
+                          <span>381 GB · 3 snaps&#32;</span>&#32;
                           <span class="pill" title="1 of 1 copy">
                             <span aria-hidden="true">1/1</span>&#32;
                             <span class="visually-hidden">1 of 1 copy</span>
@@ -387,21 +387,19 @@
                   </div>
                 </li>
               </ul>
-            </div>
-          </section>
-          <div id="overview-collections-error" class="error action-error" role="alert"></div>
-          <section id="overview-undecided" aria-label="Folders without a collection">
-            <div class="box box--warn">
+            </section>
+            <div id="overview-collections-error" class="error action-error" role="alert"></div>
+            <section id="overview-undecided" class="overview-undecided" aria-label="Folders without a collection">
               <div class="row">
                 <p class="grow">
-                  <b>4 folders aren&#39;t in any collection</b>
-                  &#32;· Downloads, recordings, shared, cloud · 1.27 TB
+                  <b>4 folders in /storage aren&#39;t in any collection</b>
+                  &#32;· Downloads, recordings, home/shared, cloud · 1.27 TB
                 </p>
                 <a class="small" href="/collections">Decide</a>
               </div>
-            </div>
-          </section>
-          <div id="overview-undecided-error" class="error action-error" role="alert"></div>
+            </section>
+            <div id="overview-undecided-error" class="error action-error" role="alert"></div>
+          </div>
         </div>
         <aside>
           <section id="overview-drives" aria-label="Drives">
@@ -414,7 +412,7 @@
                 <span class="pill pill--info">Writing</span>
               </div>
               <div>
-                <p>LTO-5 · Ultrium 3000</p>
+                <p>HP Ultrium 3000 · LTO-5</p>
                 <p class="overview-drive">
                   <b>PS5 Vol. 3</b>&#32;
                   <code>T008</code>

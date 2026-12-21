@@ -1738,6 +1738,14 @@ a.small { color: var(--info); }
 .overview-state { flex: 1 1 200px; }
 .overview-state,
 .overview-drive { font-variant-numeric: tabular-nums; }
+/* The folders without a collection, as the last row of the box with the collections. */
+.overview-undecided {
+	--text-body: var(--warn-muted);
+	padding: var(--space-12) var(--space-16);
+	border-top: 1px solid var(--line);
+	background: var(--warn-panel);
+}
+.overview-undecided b { color: var(--warn-strong); }
 
 /* Collections, and what changed. */
 .collection-head {

@@ -68,6 +68,8 @@ type Unassigned struct {
 	// Loose are the files directly in the storage folder. No collection can have them
 	// there, and nobody can leave them out, so there is nothing to decide about them.
 	Loose catalog.Amount
+	// Storage is the storage folder, in which the paths of Folders are.
+	Storage string
 }
 
 const maxUnassigned = 100
@@ -298,6 +300,7 @@ func (s *state) lastScan(stats []catalog.FolderStats) (last *time.Time) {
 // unassigned finds the topmost folders of which no collection has anything, and what
 // is left over in the folders above those of collections.
 func (s *state) unassigned(stats []catalog.FolderStats, places []storage.Place) (result Unassigned, err error) {
+	result.Storage = s.storage
 	known := map[string]*catalog.FolderStats{}
 	inside := map[string][]string{} // the folders directly in another one
 	for i, f := range stats {

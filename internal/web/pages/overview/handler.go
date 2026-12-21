@@ -20,6 +20,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
@@ -42,6 +43,8 @@ type App interface {
 	Drives() []drives.Drive
 	Scan(ctx context.Context) (scan.Status, error)
 	PreviewProgress(ctx context.Context) (*preview.Status, error)
+	TapeContents(ctx context.Context) (map[string]app.TapeContents, error)
+	CopiesNotQueued(ctx context.Context) ([]app.CopyDue, error)
 	HideChecklist(ctx context.Context) error
 	DismissDrive(ctx context.Context, serial string) (drives.Drive, error)
 	askbuffer.App
@@ -262,10 +265,40 @@ func (h *Handler) collections(ctx context.Context) (templ.Component, error) {
 		return nil, err
 	}
 	d := rowData{all: all, jobs: jobs, waits: waits, drives: h.app.Drives(), previews: previews, now: h.now()}
+	if d.snapshots, err = h.snapshots(ctx, all); err != nil {
+		return nil, err
+	}
+	if d.copies, err = h.copies(ctx, all); err != nil {
+		return nil, err
+	}
 	if o, is := h.onFirstDay(ctx); is {
 		return Collections(newFirstCollections(o, d)), nil
 	}
 	return Collections(newCollections(d)), nil
+}
+
+// snapshots returns how many each tape has, but only if a collection of snapshots has a volume:
+// it is loaded every second while a job runs.
+func (h *Handler) snapshots(ctx context.Context, all []collection.Collection) (map[string]int, error) {
+	if !slices.ContainsFunc(all, func(c collection.Collection) bool { return c.Kind == collection.Snapshot && len(c.Volumes) > 0 }) {
+		return nil, nil
+	}
+	contents, err := h.app.TapeContents(ctx)
+	n := map[string]int{}
+	for tape, c := range contents {
+		n[tape] = c.Snapshots
+	}
+	return n, err
+}
+
+// copies returns why copies are not made, but only if a volume misses one.
+func (h *Handler) copies(ctx context.Context, all []collection.Collection) ([]app.CopyDue, error) {
+	if !slices.ContainsFunc(all, func(c collection.Collection) bool {
+		return slices.ContainsFunc(c.Volumes, func(v library.Volume) bool { return len(v.MissingCopies()) > 0 })
+	}) {
+		return nil, nil
+	}
+	return h.app.CopiesNotQueued(ctx)
 }
 
 func (h *Handler) drives(ctx context.Context) (templ.Component, error) {

@@ -2,7 +2,6 @@ package overview
 
 import (
 	"cmp"
-	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -309,7 +308,13 @@ type rowData struct {
 	waits    []collection.NotQueued
 	drives   []drives.Drive
 	previews *preview.Status // nil if this instance makes none
-	now      time.Time
+	// snapshots are how many each tape has, by its number. They are only loaded if a collection
+	// of snapshots has a volume.
+	snapshots map[string]int
+	// copies are those that no job makes, with the reason. They are only loaded if a volume
+	// misses a copy.
+	copies []app.CopyDue
+	now    time.Time
 }
 
 func newCollections(d rowData) CollectionsVM {
@@ -352,7 +357,7 @@ func newRow(c collection.Collection, d rowData) RowVM {
 		default:
 			written++
 		}
-		row.Volumes = append(row.Volumes, newVolume(v, c.Copies, d.drives))
+		row.Volumes = append(row.Volumes, newVolume(v, c.Copies, d))
 	}
 	if next, ok := nextVolume(c); ok {
 		row.Volumes = append(row.Volumes, next)
@@ -373,7 +378,8 @@ func newRow(c collection.Collection, d rowData) RowVM {
 }
 
 // newVolume has how many copies there are. keeps is how many the collection keeps.
-func newVolume(v library.Volume, keeps int, connected []drives.Drive) ui.VolumeProps {
+func newVolume(v library.Volume, keeps int, d rowData) ui.VolumeProps {
+	connected := d.drives
 	p := ui.VolumeProps{Title: copy.OverviewVolume(v.Numbers())}
 	have, lost, making, queued := v.GoodCopies(), false, false, ""
 	for _, c := range v.Copies {
@@ -439,11 +445,15 @@ func newVolume(v library.Volume, keeps int, connected []drives.Drive) ui.VolumeP
 	}
 	p.Pct = format.Percent(v.Usage.Used(), v.Usage.Capacity)
 	p.BarLabel = copy.OverviewFull(strconv.Itoa(p.Pct))
-	state := copy.OverviewIsOpen
+	state, snaps := copy.OverviewIsOpen, ""
+	if n := d.snapshots[p.Code]; v.Chains && n > 0 {
+		// The number of snapshots says more than "open", and the bar says how full it is.
+		state, snaps = "", format.CountOf(n, copy.OverviewSnap, copy.OverviewSnaps)
+	}
 	if closed {
 		state, p.Fill = copy.OverviewIsFull, ui.FillGrey
 	}
-	p.Note = join(format.Bytes(v.Usage.Used()), state)
+	p.Note = join(format.Bytes(v.Usage.Used()), state, snaps)
 	if p.NoteStrong != "" {
 		p.Note = format.Bytes(v.Usage.Used()) + " · "
 	}
@@ -494,10 +504,10 @@ func newState(c collection.Collection, d rowData) StateVM {
 		}
 	}
 
-	waits, copies := c.Statistics.WaitingBytes, copiesNote(c)
+	waits, copies := c.Statistics.WaitingBytes, copiesNote(c, d.copies)
 	switch {
 	case mine != nil:
-		return stateOfJob(*mine, copies)
+		return stateOfJob(*mine, c.Name, copies)
 	case c.State == collection.Stopped:
 		return StateVM{State: copy.OverviewStopped, Note: copy.OverviewStoppedNote, Tone: ui.Muted}
 	case queued != nil:
@@ -574,22 +584,17 @@ func previewsNote(c collection.Collection, s *preview.Status) string {
 	return "" // what is left could not be read, which the page Photos explains
 }
 
-func stateOfJob(j job.Job, copies string) StateVM {
+// stateOfJob is about the job of the collection with the name, which the row has already.
+func stateOfJob(j job.Job, name, copies string) StateVM {
 	state, tone, percent := doing(j)
 	if working(j) {
 		state = copy.OverviewNow(state)
 	}
-	vm := StateVM{State: state, Tone: tone, Note: j.Title, Link: ui.Link{Label: copy.OverviewOpenJob, Href: routes.Jobs()}}
+	vm := StateVM{State: state, Tone: tone, Note: jobs.TitleIn(j.Title, name), Link: ui.Link{Label: copy.OverviewOpenJob, Href: routes.Jobs()}}
 	if percent != "" {
 		vm.State = copy.OverviewAt(state, percent)
 	}
-	if p := j.Progress; working(j) && percent != "" && p.Remaining > 0 {
-		left := copy.JobLeft(format.About(p.Remaining))
-		if slices.ContainsFunc(j.Steps, func(s job.Step) bool { return s.Name == job.StepVerify && s.State == job.StepPending }) {
-			left += copy.OverviewThenReadBack
-		}
-		vm.Note = join(vm.Note, left)
-	}
+	vm.Note = join(vm.Note, jobs.Left(j))
 	if waitsForTape(j) {
 		vm.Link = ui.Link{Label: copy.OverviewInsertTape, Href: routes.JobInsertTape(j.ID)}
 	}
@@ -607,17 +612,13 @@ func waitsForTape(j job.Job) bool {
 // doing returns what a job does, in one or two words, and how much of it is done.
 func doing(j job.Job) (state string, tone ui.Tone, percent string) {
 	state, tone = jobs.StateOf(j)
-	step := jobs.CurrentStep(j).Name
-	// Between two steps, the progress is still that of the step before.
-	if p := j.Progress; p != nil && p.Total.Bytes > 0 && step != "" {
-		percent = strconv.Itoa(format.Percent(p.Done.Bytes, p.Total.Bytes)) + "%"
-	}
+	step, percent := jobs.CurrentStep(j).Name, jobs.DonePart(j)
 	if !working(j) {
 		return state, tone, percent
 	}
 	switch step {
 	case job.StepSummary:
-		state, percent = copy.OverviewAsking, ""
+		state = copy.OverviewAsking
 	case job.StepPrepare, job.StepPlan:
 		state = copy.OverviewPreparing
 	case job.StepFormat:
@@ -648,9 +649,10 @@ func whyQueued(c collection.Collection, all []collection.Collection, j job.Job, 
 	return copy.OverviewInTurn
 }
 
-// copiesNote says what happens to the copies that a full volume should have.
-func copiesNote(c collection.Collection) string {
-	var queued, missing []string // each has the sentence for one
+// copiesNote says what happens to the copies that a full volume should have. due are the
+// copies that no job makes, with the reason.
+func copiesNote(c collection.Collection, due []app.CopyDue) string {
+	var queued, blank, missing []string // each has the sentence for one
 	for _, v := range c.Volumes {
 		volume := copy.OverviewVolume(v.Numbers())
 		for _, one := range v.Copies {
@@ -659,7 +661,11 @@ func copiesNote(c collection.Collection) string {
 			}
 		}
 		for _, one := range v.MissingCopies() {
-			missing = append(missing, copy.OverviewOneCopyMissing(volume, format.Count(one.Number)))
+			if jobs.NeedsBlank(due, c.ID, v, one.Number) {
+				blank = append(blank, copy.OverviewOneCopyBlank(volume))
+			} else {
+				missing = append(missing, copy.OverviewOneCopyMissing(volume, format.Count(one.Number)))
+			}
 		}
 	}
 	note := func(sentences []string, several func(string) string) string {
@@ -668,7 +674,7 @@ func copiesNote(c collection.Collection) string {
 		}
 		return strings.Join(sentences, "")
 	}
-	return join(note(queued, copy.OverviewCopiesQueued), note(missing, copy.OverviewCopiesMissing))
+	return join(note(queued, copy.OverviewCopiesQueued), note(blank, copy.OverviewCopiesBlank), note(missing, copy.OverviewCopiesMissing))
 }
 
 // namedFolders is how many folders are named.
@@ -688,7 +694,7 @@ func newUndecided(o app.Overview) UndecidedVM {
 	}
 	var names []string
 	for _, f := range u.Folders[:min(namedFolders, len(u.Folders))] {
-		names = append(names, path.Base(f.Path))
+		names = append(names, format.Folder(u.Storage, f.Path))
 	}
 	if more := count - len(names); more > 0 {
 		names = append(names, copy.OverviewAndMore(format.Count(more)))
@@ -696,7 +702,7 @@ func newUndecided(o app.Overview) UndecidedVM {
 	if u.Loose.Files > 0 {
 		names = append(names, copy.ChangesLoose(format.CountOf(u.Loose.Files, copy.CollectionFile, copy.CollectionFileMany)))
 	}
-	vm := UndecidedVM{Title: say(format.CountOf(count, "folder", "folders")), Facts: strings.Join(names, ", ")}
+	vm := UndecidedVM{Title: say(format.CountOf(count, "folder", "folders"), format.Path(u.Storage)), Facts: strings.Join(names, ", ")}
 	if u.Bytes > 0 {
 		vm.Facts = join(vm.Facts, format.Bytes(u.Bytes))
 	}
@@ -712,8 +718,15 @@ func newDrives(list []drives.Drive, under []job.Job, now time.Time) DrivesVM {
 	var vm DrivesVM
 	for i, d := range jobs.NewDrives(list, under, now, drivesID).Drives {
 		one := DriveVM{DriveVM: d}
+		if len(list) == 1 {
+			// The card of one drive has room for its whole name.
+			one.Model = copy.OverviewDriveModel(strings.TrimSpace(list[i].Vendor+" "+list[i].Model), format.Generation(list[i].Generation))
+		}
 		if list[i].State == drives.StateNew {
-			one.Tape, one.Code, one.Job = "", "", copy.OverviewNotSetUp
+			one.Job = copy.OverviewNotSetUp
+			if list[i].Loaded == nil {
+				one.Tape = copy.OverviewDriveEmpty
+			}
 			if list[i].Replaced() {
 				one.Job = copy.OverviewReplaced
 			}

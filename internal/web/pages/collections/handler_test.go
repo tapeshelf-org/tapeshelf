@@ -202,6 +202,31 @@ func TestPage(t *testing.T) {
 	golden.Check(t, "page", templ.Raw(dropStream.ReplaceAllString(rec.Body.String(), "")))
 }
 
+// The job of a card comes every second, alone, and says the same as the list.
+func TestJobFragment(t *testing.T) {
+	h := handler(newRecorder())
+	page := ask(h.Page, "GET", "/collections", "/collections", nil).Body.String()
+	for _, tt := range []struct{ collection, name string }{{"ps5", "job-writing"}, {"ps4", "job-none"}, {"gone", "job-gone"}} {
+		part, err := h.job(t.Context(), tt.collection)
+		if err != nil {
+			t.Fatal(err)
+		}
+		golden.Check(t, tt.name, part)
+		var html strings.Builder
+		if err := part.Render(t.Context(), &html); err != nil {
+			t.Fatal(err)
+		}
+		if tt.collection != "gone" && !strings.Contains(page, html.String()) {
+			t.Errorf("the list has another job for %s than\n%s", tt.collection, html.String())
+		}
+		_, stream, _ := strings.Cut(page, "/events?show=")
+		stream, _, _ = strings.Cut(stream, `"`)
+		if id := sse.ID(jobID, tt.collection); slices.Contains(strings.Split(stream, ","), id) == (tt.collection == "gone") {
+			t.Errorf("the stream of the page is %s, and %s", stream, id)
+		}
+	}
+}
+
 func TestPageWithoutItsData(t *testing.T) {
 	a := newRecorder()
 	a.broken = errors.New("disk I/O error")

@@ -16,6 +16,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
@@ -37,6 +38,10 @@ type App interface {
 	Suggestions(ctx context.Context) (*collection.Suggestions, error)
 	Exclusions(ctx context.Context) (*app.Exclusions, error)
 	StorageTree(ctx context.Context, path string) ([]storage.Node, error)
+	Places(ctx context.Context) ([]library.Place, error)
+	Previews(ctx context.Context) (app.PreviewsStatus, error)
+	TapeContents(ctx context.Context) (map[string]app.TapeContents, error)
+	CopiesNotQueued(ctx context.Context) ([]app.CopyDue, error)
 
 	AddFolder(ctx context.Context, id string, folder collection.NewFolder) (*collection.Folder, error)
 	SetExclusions(ctx context.Context, change app.ExclusionsChange) (*app.Exclusions, error)
@@ -48,6 +53,7 @@ type App interface {
 // The fragments. They are the ids of their elements.
 const (
 	listID      = "collections-list"
+	jobID       = "collections-job" // inside the list, once for each collection
 	undecidedID = "collections-undecided"
 	newID       = "collections-new"
 )
@@ -62,10 +68,11 @@ type Handler struct {
 // New registers the fragments of the pages. now is time.Now, except in tests.
 func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handler {
 	h := &Handler{render: rd, live: live, app: a, now: now}
-	// The progress of a job comes every second, and this list is long. So it says that a
-	// job writes, and Jobs says how far it is.
+	// The progress of a job comes every second, and this list is long. So only the job of
+	// each card is loaded again then.
 	live.Add(listID, access.Read, h.list, events.CollectionUpdated{}, events.JobUpdated{}, events.QueueChanged{}, events.TapeUpdated{}, events.ScanDone{},
-		events.DriveUpdated{}, events.BlankTapesChanged{})
+		events.DriveUpdated{}, events.BlankTapesChanged{}, events.PlacesChanged{})
+	live.AddFor(jobID, access.Read, h.job, events.JobUpdated{}, events.JobProgress{})
 	live.Add(undecidedID, access.Read, h.undecided, events.CollectionUpdated{}, events.ScanDone{}, events.SetupUpdated{})
 	live.Add(newID, access.Read, h.newForm)
 	return h
@@ -73,11 +80,15 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 
 func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
 	live := h.live.Page(r)
-	h.render.OK(w, r, Page(PageVM{
-		List:      live.Fragment(listID),
-		Undecided: live.Fragment(undecidedID),
-		Shell:     live.Shell(copy.Collections, layout.Collections),
-	}))
+	vm := PageVM{List: live.Fragment(listID), Undecided: live.Fragment(undecidedID)}
+	// Without them, the list has the error.
+	if all, err := h.app.Collections(r.Context()); err == nil {
+		for _, c := range all {
+			live.Inside(sse.ID(jobID, c.ID))
+		}
+	}
+	vm.Shell = live.Shell(copy.Collections, layout.Collections)
+	h.render.OK(w, r, Page(vm))
 }
 
 // NewPage has the form for a new collection. The query may fill in its fields, such as
@@ -119,9 +130,76 @@ func (h *Handler) list(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	vm := newList(all, choices, jobs.Items, waits, last.Problems, h.now())
+	f, err := h.facts(ctx, all)
+	if err != nil {
+		return nil, err
+	}
+	vm := newList(all, choices, jobs.Items, waits, last.Problems, f, h.now())
 	vm.Unscanned = NewUnscanned(all, last, listID)
 	return List(vm), nil
+}
+
+// job is the job of one collection, which comes every second while it runs. So it loads
+// only the collections and the jobs, as Overview does.
+func (h *Handler) job(ctx context.Context, id string) (templ.Component, error) {
+	all, err := h.app.Collections(ctx)
+	if err != nil {
+		return nil, err
+	}
+	jobs, err := h.app.Jobs(ctx, notEnded, paging.Request{Limit: paging.MaxLimit})
+	if err != nil {
+		return nil, err
+	}
+	c := collection.Collection{ID: id}
+	if i := slices.IndexFunc(all, func(c collection.Collection) bool { return c.ID == id }); i >= 0 {
+		c = all[i]
+	} else {
+		jobs.Items = nil // a collection that is gone has no job here
+	}
+	return Job(newJob(c, jobs.Items)), nil
+}
+
+// facts loads what the cards say besides the collections: where the copies are, how large the
+// previews are, how many snapshots a tape has and why a copy is not made. Each is only loaded if
+// a card needs it.
+func (h *Handler) facts(ctx context.Context, all []collection.Collection) (f listFacts, err error) {
+	some := func(is func(c collection.Collection) bool) bool { return slices.ContainsFunc(all, is) }
+	if some(func(c collection.Collection) bool { return len(c.CopyPlaces) > 0 }) {
+		places, err := h.app.Places(ctx)
+		if err != nil {
+			return f, err
+		}
+		f.places = map[string]string{}
+		for _, p := range places {
+			f.places[p.ID] = p.Name
+		}
+	}
+	if some(func(c collection.Collection) bool { return c.Settings.Photos != nil }) {
+		previews, err := h.app.Previews(ctx)
+		if err != nil {
+			return f, err
+		}
+		f.previews = map[string]int64{}
+		for _, u := range previews.Usage {
+			f.previews[u.Collection] = u.Bytes
+		}
+	}
+	if some(func(c collection.Collection) bool { return c.Kind == collection.Snapshot && len(c.Volumes) > 0 }) {
+		contents, err := h.app.TapeContents(ctx)
+		if err != nil {
+			return f, err
+		}
+		f.snapshots = map[string]int{}
+		for tape, c := range contents {
+			f.snapshots[tape] = c.Snapshots
+		}
+	}
+	if some(func(c collection.Collection) bool {
+		return slices.ContainsFunc(c.Volumes, func(v library.Volume) bool { return len(v.MissingCopies()) > 0 })
+	}) {
+		f.copies, err = h.app.CopiesNotQueued(ctx)
+	}
+	return f, err
 }
 
 func (h *Handler) undecided(ctx context.Context) (templ.Component, error) {

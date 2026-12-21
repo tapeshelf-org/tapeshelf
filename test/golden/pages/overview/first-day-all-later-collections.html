@@ -1,134 +1,132 @@
 <section id="overview-collections" aria-label="Collections">
-  <div class="box box--flush">
-    <div class="box-part">
-      <div class="heading heading--large">
-        <div class="heading-text">
-          <h2>Collections</h2>
-        </div>
-        <a class="small" href="/collections">Manage collections</a>
+  <div class="box-part">
+    <div class="heading heading--large">
+      <div class="heading-text">
+        <h2>Collections</h2>
       </div>
+      <a class="small" href="/collections">Manage collections</a>
     </div>
-    <ul class="rows">
-      <li id="overview-collections-projects-docs">
-        <div class="overview-name">
-          <span class="stripe" aria-hidden="true"></span>
-          <div>
-            <a href="/collections/projects-docs/snapshots">Projects &amp; docs</a>
-            <div class="hint overview-facts">
-              <span class="pill pill--small pill--warn">Snapshot</span>
-              <span>every 3 months · 322 GB</span>
-            </div>
-          </div>
-        </div>
-        <div class="overview-volumes"></div>
-        <div class="overview-state stack stack--tight">
-          <div>
-            <b class="">Later</b>&#32;
-            <div class="hint">no snapshot is taken until you start it</div>
-          </div>
-          <button type="button" id="overview-collections:post:/collections/projects-docs/snapshot" class="btn" hx-action="/collections/projects-docs/snapshot" hx-method="post" hx-target="#overview-collections" hx-swap="outerMorph" hx-sync="drop" aria-label="Snapshot now, Projects &amp; docs">Snapshot now</button>
-        </div>
-      </li>
-      <li id="overview-collections-family-archive">
-        <div class="overview-name">
-          <span class="stripe fill--green" aria-hidden="true"></span>
-          <div>
-            <a href="/collections">Family archive</a>
-            <div class="hint overview-facts">
-              <span class="pill pill--small pill--ok">Archive</span>
-              <span>new · 474 GB</span>
-            </div>
-          </div>
-        </div>
-        <div class="overview-volumes"></div>
-        <div class="overview-state stack stack--tight">
-          <div>
-            <b class="">Later</b>&#32;
-            <div class="hint">no tape is planned until you start it</div>
-          </div>
-          <button type="button" id="overview-collections:post:/collections/family-archive/archive:true" class="btn" hx-action="/collections/family-archive/archive" hx-method="post" hx-target="#overview-collections" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;force&#34;:&#34;true&#34;}" aria-label="Add to queue, Family archive">Add to queue</button>
-        </div>
-      </li>
-      <li id="overview-collections-photos">
-        <div class="overview-name">
-          <span class="stripe fill--violet" aria-hidden="true"></span>
-          <div>
-            <a href="/collections/photos/photos">Photos</a>
-            <div class="hint overview-facts">
-              <span class="pill pill--small pill--violet">Photos</span>
-              <span>new · 3.00 TB</span>
-            </div>
-          </div>
-        </div>
-        <div class="overview-volumes"></div>
-        <div class="overview-state stack stack--tight">
-          <div>
-            <b class="">Later</b>&#32;
-            <div class="hint">no tape is planned until you start it</div>
-          </div>
-          <button type="button" id="overview-collections:post:/collections/photos/archive:true" class="btn" hx-action="/collections/photos/archive" hx-method="post" hx-target="#overview-collections" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;force&#34;:&#34;true&#34;}" aria-label="Add to queue, Photos">Add to queue</button>
-        </div>
-      </li>
-      <li id="overview-collections-ps5">
-        <div class="overview-name">
-          <span class="stripe fill--green" aria-hidden="true"></span>
-          <div>
-            <a href="/collections">PS5</a>
-            <div class="hint overview-facts">
-              <span class="pill pill--small pill--ok">Archive</span>
-              <span>new · 4.10 TB · keeps 2 copies</span>
-            </div>
-          </div>
-        </div>
-        <div class="overview-volumes"></div>
-        <div class="overview-state stack stack--tight">
-          <div>
-            <b class="">Later</b>&#32;
-            <div class="hint">no tape is planned until you start it</div>
-          </div>
-          <button type="button" id="overview-collections:post:/collections/ps5/archive:true" class="btn" hx-action="/collections/ps5/archive" hx-method="post" hx-target="#overview-collections" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;force&#34;:&#34;true&#34;}" aria-label="Add to queue, PS5">Add to queue</button>
-        </div>
-      </li>
-      <li id="overview-collections-ps4">
-        <div class="overview-name">
-          <span class="stripe fill--green" aria-hidden="true"></span>
-          <div>
-            <a href="/collections">PS4</a>
-            <div class="hint overview-facts">
-              <span class="pill pill--small pill--ok">Archive</span>
-              <span>new · 2.90 TB · keeps 2 copies</span>
-            </div>
-          </div>
-        </div>
-        <div class="overview-volumes"></div>
-        <div class="overview-state stack stack--tight">
-          <div>
-            <b class="">Later</b>&#32;
-            <div class="hint">no tape is planned until you start it</div>
-          </div>
-          <button type="button" id="overview-collections:post:/collections/ps4/archive:true" class="btn" hx-action="/collections/ps4/archive" hx-method="post" hx-target="#overview-collections" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;force&#34;:&#34;true&#34;}" aria-label="Add to queue, PS4">Add to queue</button>
-        </div>
-      </li>
-      <li id="overview-collections-retro-games">
-        <div class="overview-name">
-          <span class="stripe fill--green" aria-hidden="true"></span>
-          <div>
-            <a href="/collections">Retro Games</a>
-            <div class="hint overview-facts">
-              <span class="pill pill--small pill--ok">Archive</span>
-              <span>new · 2.10 TB</span>
-            </div>
-          </div>
-        </div>
-        <div class="overview-volumes"></div>
-        <div class="overview-state stack stack--tight">
-          <div>
-            <b class="">Later</b>&#32;
-            <div class="hint">no tape is planned until you start it</div>
-          </div>
-          <button type="button" id="overview-collections:post:/collections/retro-games/archive:true" class="btn" hx-action="/collections/retro-games/archive" hx-method="post" hx-target="#overview-collections" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;force&#34;:&#34;true&#34;}" aria-label="Add to queue, Retro Games">Add to queue</button>
-        </div>
-      </li>
-    </ul>
   </div>
+  <ul class="rows">
+    <li id="overview-collections-projects-docs">
+      <div class="overview-name">
+        <span class="stripe" aria-hidden="true"></span>
+        <div>
+          <a href="/collections/projects-docs/snapshots">Projects &amp; docs</a>
+          <div class="hint overview-facts">
+            <span class="pill pill--small pill--warn">Snapshot</span>
+            <span>every 3 months · 322 GB</span>
+          </div>
+        </div>
+      </div>
+      <div class="overview-volumes"></div>
+      <div class="overview-state stack stack--tight">
+        <div>
+          <b class="">Later</b>&#32;
+          <div class="hint">no snapshot is taken until you start it</div>
+        </div>
+        <button type="button" id="overview-collections:post:/collections/projects-docs/snapshot" class="btn" hx-action="/collections/projects-docs/snapshot" hx-method="post" hx-target="#overview-collections" hx-swap="outerMorph" hx-sync="drop" aria-label="Snapshot now, Projects &amp; docs">Snapshot now</button>
+      </div>
+    </li>
+    <li id="overview-collections-family-archive">
+      <div class="overview-name">
+        <span class="stripe fill--green" aria-hidden="true"></span>
+        <div>
+          <a href="/collections">Family archive</a>
+          <div class="hint overview-facts">
+            <span class="pill pill--small pill--ok">Archive</span>
+            <span>new · 474 GB</span>
+          </div>
+        </div>
+      </div>
+      <div class="overview-volumes"></div>
+      <div class="overview-state stack stack--tight">
+        <div>
+          <b class="">Later</b>&#32;
+          <div class="hint">no tape is planned until you start it</div>
+        </div>
+        <button type="button" id="overview-collections:post:/collections/family-archive/archive:true" class="btn" hx-action="/collections/family-archive/archive" hx-method="post" hx-target="#overview-collections" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;force&#34;:&#34;true&#34;}" aria-label="Add to queue, Family archive">Add to queue</button>
+      </div>
+    </li>
+    <li id="overview-collections-photos">
+      <div class="overview-name">
+        <span class="stripe fill--violet" aria-hidden="true"></span>
+        <div>
+          <a href="/collections/photos/photos">Photos</a>
+          <div class="hint overview-facts">
+            <span class="pill pill--small pill--violet">Photos</span>
+            <span>new · 3.00 TB</span>
+          </div>
+        </div>
+      </div>
+      <div class="overview-volumes"></div>
+      <div class="overview-state stack stack--tight">
+        <div>
+          <b class="">Later</b>&#32;
+          <div class="hint">no tape is planned until you start it</div>
+        </div>
+        <button type="button" id="overview-collections:post:/collections/photos/archive:true" class="btn" hx-action="/collections/photos/archive" hx-method="post" hx-target="#overview-collections" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;force&#34;:&#34;true&#34;}" aria-label="Add to queue, Photos">Add to queue</button>
+      </div>
+    </li>
+    <li id="overview-collections-ps5">
+      <div class="overview-name">
+        <span class="stripe fill--green" aria-hidden="true"></span>
+        <div>
+          <a href="/collections">PS5</a>
+          <div class="hint overview-facts">
+            <span class="pill pill--small pill--ok">Archive</span>
+            <span>new · 4.10 TB · keeps 2 copies</span>
+          </div>
+        </div>
+      </div>
+      <div class="overview-volumes"></div>
+      <div class="overview-state stack stack--tight">
+        <div>
+          <b class="">Later</b>&#32;
+          <div class="hint">no tape is planned until you start it</div>
+        </div>
+        <button type="button" id="overview-collections:post:/collections/ps5/archive:true" class="btn" hx-action="/collections/ps5/archive" hx-method="post" hx-target="#overview-collections" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;force&#34;:&#34;true&#34;}" aria-label="Add to queue, PS5">Add to queue</button>
+      </div>
+    </li>
+    <li id="overview-collections-ps4">
+      <div class="overview-name">
+        <span class="stripe fill--green" aria-hidden="true"></span>
+        <div>
+          <a href="/collections">PS4</a>
+          <div class="hint overview-facts">
+            <span class="pill pill--small pill--ok">Archive</span>
+            <span>new · 2.90 TB · keeps 2 copies</span>
+          </div>
+        </div>
+      </div>
+      <div class="overview-volumes"></div>
+      <div class="overview-state stack stack--tight">
+        <div>
+          <b class="">Later</b>&#32;
+          <div class="hint">no tape is planned until you start it</div>
+        </div>
+        <button type="button" id="overview-collections:post:/collections/ps4/archive:true" class="btn" hx-action="/collections/ps4/archive" hx-method="post" hx-target="#overview-collections" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;force&#34;:&#34;true&#34;}" aria-label="Add to queue, PS4">Add to queue</button>
+      </div>
+    </li>
+    <li id="overview-collections-retro-games">
+      <div class="overview-name">
+        <span class="stripe fill--green" aria-hidden="true"></span>
+        <div>
+          <a href="/collections">Retro Games</a>
+          <div class="hint overview-facts">
+            <span class="pill pill--small pill--ok">Archive</span>
+            <span>new · 2.10 TB</span>
+          </div>
+        </div>
+      </div>
+      <div class="overview-volumes"></div>
+      <div class="overview-state stack stack--tight">
+        <div>
+          <b class="">Later</b>&#32;
+          <div class="hint">no tape is planned until you start it</div>
+        </div>
+        <button type="button" id="overview-collections:post:/collections/retro-games/archive:true" class="btn" hx-action="/collections/retro-games/archive" hx-method="post" hx-target="#overview-collections" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;force&#34;:&#34;true&#34;}" aria-label="Add to queue, Retro Games">Add to queue</button>
+      </div>
+    </li>
+  </ul>
 </section>

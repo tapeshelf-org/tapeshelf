@@ -16,7 +16,7 @@ import (
 // Overview derives everything from the household.
 func (a *App) Overview(context.Context) (app.Overview, error) {
 	h := a.home
-	var undecided collection.Unassigned // in the order of the mockup
+	undecided := collection.Unassigned{Storage: storageDir} // in the order of the mockup
 	for _, n := range h.undecided {
 		amount := catalog.Amount{Files: n.Totals.Files, Bytes: n.Totals.Bytes}
 		undecided.Add(amount)

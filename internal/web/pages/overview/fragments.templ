@@ -61,28 +61,27 @@ templ Tiles(vm TilesVM) {
 	</div>
 }
 
-// Collections has a row for each collection, with its volumes and what it is doing.
+// Collections has a row for each collection, with its volumes and what it is doing. The page
+// puts it into a box, whose last row is Undecided.
 templ Collections(vm CollectionsVM) {
 	<section id="overview-collections" aria-label={ copy.Collections }>
-		@ui.Box(ui.BoxProps{Flush: true}) {
-			@ui.BoxPart() {
-				@ui.H2Large(copy.Collections, vm.Note) {
-					<a class="small" href={ vm.Link.Href }>{ vm.Link.Label }</a>
-				}
-				if len(vm.Rows) == 0 {
-					<p>{ copy.OverviewCollectionsNone }</p>
-					<div class="row">
-						@ui.Btn(ui.BtnProps{Label: copy.CollectionNew, Href: routes.CollectionNew()})
-					</div>
-				}
+		@ui.BoxPart() {
+			@ui.H2Large(copy.Collections, vm.Note) {
+				<a class="small" href={ vm.Link.Href }>{ vm.Link.Label }</a>
 			}
-			if len(vm.Rows) > 0 {
-				@ui.Rows() {
-					for _, row := range vm.Rows {
-						<li id={ row.ID }>
-							@collectionRow(row)
-						</li>
-					}
+			if len(vm.Rows) == 0 {
+				<p>{ copy.OverviewCollectionsNone }</p>
+				<div class="row">
+					@ui.Btn(ui.BtnProps{Label: copy.CollectionNew, Href: routes.CollectionNew()})
+				</div>
+			}
+		}
+		if len(vm.Rows) > 0 {
+			@ui.Rows() {
+				for _, row := range vm.Rows {
+					<li id={ row.ID }>
+						@collectionRow(row)
+					</li>
 				}
 			}
 		}
@@ -139,17 +138,15 @@ templ collectionRow(row RowVM) {
 	</div>
 }
 
-// Undecided are the folders that somebody should put into a collection or leave out. It
-// is hidden if there is none.
+// Undecided are the folders that somebody should put into a collection or leave out, as the
+// last row of the box with the collections. It is hidden if there is none.
 templ Undecided(vm UndecidedVM) {
-	<section id="overview-undecided" aria-label={ copy.OverviewUndecided } hidden?={ vm.Title == "" }>
+	<section id="overview-undecided" class="overview-undecided" aria-label={ copy.OverviewUndecided } hidden?={ vm.Title == "" }>
 		if vm.Title != "" {
-			@ui.Box(ui.BoxProps{Kind: ui.BoxWarn}) {
-				<div class="row">
-					<p class="grow"><b>{ vm.Title }</b> · { vm.Facts }</p>
-					<a class="small" href={ routes.Collections() }>{ copy.OverviewDecide }</a>
-				</div>
-			}
+			<div class="row">
+				<p class="grow"><b>{ vm.Title }</b> · { vm.Facts }</p>
+				<a class="small" href={ routes.Collections() }>{ copy.OverviewDecide }</a>
+			</div>
 		}
 	</section>
 }

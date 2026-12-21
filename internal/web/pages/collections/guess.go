@@ -136,7 +136,7 @@ func NewSuggestion(s collection.Suggestion, all *collection.Suggestions, target 
 	vm := SuggestionVM{
 		ID: target + "-" + s.ID, Kind: copy.CollectionKind(string(s.Kind)), KindTone: kindTone(s.Kind),
 		Name: s.Name, Amount: folderAmounts(s.Facts.Files, s.Facts.Bytes), Why: Why(s.Reason, s.Facts),
-		Settings: settings(collection.Collection{Settings: s.Settings, Copies: 1}),
+		Settings: settings(collection.Collection{Settings: s.Settings, Copies: 1}, listFacts{}),
 		Add:      ui.Action{Label: copy.SuggestAdd, Of: s.Name, URL: routes.SuggestionAccept(s.ID), Target: "#" + target, Kind: ui.BtnSolid},
 	}
 	if a := s.Settings.Archive; a != nil {

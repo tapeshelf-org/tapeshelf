@@ -61,10 +61,10 @@ templ card(c CardVM) {
 					</div>
 					<div class="hint">
 						{ c.Settings }
-						· <a href={ c.FilesURL } aria-label={ copy.CollectionOf(copy.CollectionFiles, c.Name) }>{ copy.CollectionFiles }</a>
 						if c.SummaryURL != "" {
 							· <a href={ c.SummaryURL } aria-label={ copy.CollectionOf(copy.Summary, c.Name) }>{ copy.Summary }</a>
 						}
+						· <a href={ c.FilesURL } aria-label={ copy.CollectionOf(copy.CollectionFiles, c.Name) }>{ copy.CollectionFiles }</a>
 						if c.ItemsURL != "" {
 							· <a href={ c.ItemsURL } aria-label={ copy.CollectionOf(copy.CollectionChoose, c.Name) }>{ copy.CollectionChoose }</a>
 						}
@@ -73,9 +73,12 @@ templ card(c CardVM) {
 				</div>
 				<div class="collection-state">
 					<div>
-						<div class={ c.StateClass() }>{ c.State }</div>
-						if c.Note != "" {
-							<div class="caption">{ c.Note }</div>
+						@Job(c.Job)
+						if c.Job.State == "" {
+							<div class={ c.StateClass() }>{ c.State }</div>
+							if c.Note != "" {
+								<div class="caption">{ c.Note }</div>
+							}
 						}
 						if c.Later != "" {
 							<div class="caption"><a href={ c.ItemsURL } aria-label={ copy.CollectionOf(c.Later, c.Name) }>{ c.Later }</a> · { c.LaterAmount }</div>
@@ -371,4 +374,17 @@ templ preview(vm PreviewVM) {
 	if vm.Text != "" {
 		<p>{ vm.Text }</p>
 	}
+}
+
+// Job is what the job of a collection does, inside its card. It is empty if no job of the
+// collection has begun.
+templ Job(vm JobVM) {
+	<div id={ vm.ID } aria-label={ copy.CollectionJob }>
+		if vm.State != "" {
+			<div class={ vm.StateClass() }>{ vm.State }</div>
+			if vm.Note != "" {
+				<div class="caption">{ vm.Note }</div>
+			}
+		}
+	</div>
 }

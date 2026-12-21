@@ -59,6 +59,13 @@ Behaviour that `docs/product.md` added after the mockup was drawn. The page show
 | 40 Summary · no exporter | "The file docs/exporters.md of tapeshelf says how exporters work." instead of the link, because tapeshelf serves no documentation |
 | 44, 45 Buffer | the queue and the drive of the fresh install around the card |
 
+## Less than the mockup shows, or other words
+
+| Screen | What the page has, and why |
+| --- | --- |
+| 32 Overview | "New" for a drive that is not set up yet is violet, as on Jobs and Settings, where the mockup has the blue of Info: on 32 the drive next to it says "Writing" in that blue, and a new drive that does nothing should not look like one at work |
+| 09 Collections | "48,211 files" for Photos where the mockup has "48,211 photos and videos": the catalog counts every file of a collection, also sidecars and other files in its folders, and the page Photos counts its photos and videos; no "+ 3 marked" after "items 2 levels deep" for Retro Games, because the catalog keeps no count of the items marked by hand, and counting them would read the table of files each time the list is loaded, which is every second while a job runs |
+
 ## Mockups without a page
 
 They are in the table of `internal/web/demo/screens.go`, which `/dev/screens` shows:
@@ -73,4 +80,4 @@ The crawl in `internal/web/demo` starts at Overview and at the setup of each sce
 
 ## Differences still to fix
 
-The review of all pages against their mockups in December 2026 found small mistakes that are not fixed yet. Each is listed, with its file, in one of these issues, which say when it is done: tapeshelf-cqg.14 (Overview and Collections), tapeshelf-cqg.15 (Setup), tapeshelf-cqg.16 (Jobs, Insert a tape, Problems), tapeshelf-cqg.17 (Files, Find and restore, What changed, Tapes, Photos), tapeshelf-cqg.18 (Settings, the buffer, the migration) and tapeshelf-cqg.19 (Summary). Questions for the owner are tapeshelf-cqg.22 to tapeshelf-cqg.32. Until then, a difference named there counts as known.
+The review of all pages against their mockups in December 2026 found small mistakes that are not fixed yet. Each is listed, with its file, in one of these issues, which say when it is done: tapeshelf-cqg.15 (Setup), tapeshelf-cqg.16 (Jobs, Insert a tape, Problems), tapeshelf-cqg.17 (Files, Find and restore, What changed, Tapes, Photos), tapeshelf-cqg.18 (Settings, the buffer, the migration) and tapeshelf-cqg.19 (Summary). Questions for the owner are tapeshelf-cqg.22 to tapeshelf-cqg.32. Until then, a difference named there counts as known.
