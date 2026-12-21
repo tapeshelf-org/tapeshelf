@@ -1405,6 +1405,10 @@ With `TAPESHELF_DEMO=1`, tapeshelf shows every finished screen with sample data,
 | Everyday | `/demo/everyday/` | a library after one year; job #57 writes to T008 |
 | Fresh install | `/demo/fresh-install/` | the setup is done, and job #1 writes the first tape, which stops too often, because nothing is mounted at `/staging`; the pages of the setup show the same data |
 | Migration | `/demo/migration/` | Everyday with a second drive, LTO-7, and the plan to move the collections to T012 to T015. Nothing has begun; only the pages about one collection are an example from some weeks later, and say so |
+| Another computer | `/demo/another-computer/` | Everyday with its drive in the computer workshop, which is connected; job #57 writes to T008 through the spool there |
+| Computer off | `/demo/computer-off/` | Another computer after workshop was switched off while job #57 wrote: that job and the three after it wait for the drive |
+
+The last two have the household of Everyday, with the same tapes, jobs and numbers; only the place of the drive and what follows from it differ. Each is a scenario of its own, because the computer is either connected or not, and the pages show that on Overview, Jobs and Settings alike.
 
 - Every page says "Demo data" and has links to the other scenarios. The scenario is a part of the address, so every browser tab can show another one. An address without a scenario leads to Everyday.
 - Nothing real is touched. The catalog is not opened, no drive, file or share is looked at, and no notification is sent. The data directory must exist, but nothing is read from it or written to it.

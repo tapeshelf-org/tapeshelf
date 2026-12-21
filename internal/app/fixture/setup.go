@@ -16,8 +16,11 @@ import (
 // The pages of the setup. In the fresh install they show the household as it was one
 // evening earlier, as FirstPlan does: no job has begun, and the drive is free.
 
+// version is that of tapeshelf in the mockups, also on another computer.
+const version = "1.0.0"
+
 // Versions are those of the mockups.
-func (a *App) Versions() app.Versions { return app.Versions{Tapeshelf: "1.0.0", LTFS: "2.4.9.0"} }
+func (a *App) Versions() app.Versions { return app.Versions{Tapeshelf: version, LTFS: "2.4.9.0"} }
 
 // duringSetup returns the drives as the setup sees them.
 func (a *App) duringSetup() []drives.Drive {

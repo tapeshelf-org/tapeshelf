@@ -17,6 +17,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/remote"
 )
 
 const (
@@ -66,6 +67,9 @@ type household struct {
 	// what is in it.
 	cloudUnseen bool
 	noStaging   bool // nothing is mounted at the staging folder
+	// agents are the computers with drives that are connected, and what happened last to
+	// one; see another_computer.go.
+	agents remote.HubState
 }
 
 // collected is a collection with the facts that its statistics come from.

@@ -193,7 +193,8 @@ func TestTotals(t *testing.T) {
 			Begun: 1, Waiting: 12_896 * gb, WaitingIn: 6, NewVolumes: 10, BlankTapes: app.BlankTapes{Blank: 5, Planned: 10, ToBuy: 5},
 		},
 	}
-	tests[Migration] = tests[Everyday]
+	// A drive on another computer changes no number.
+	tests[Migration], tests[AnotherComputer], tests[ComputerOff] = tests[Everyday], tests[Everyday], tests[Everyday]
 	for s, want := range tests {
 		if got := Open(s).Totals(); got != want {
 			t.Errorf("%s: %+v\nwant %+v", s, got, want)

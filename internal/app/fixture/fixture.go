@@ -2,7 +2,7 @@
 // in demo mode, in golden tests and for `make screenshots`. "Sample data and demo
 // mode" in AGENTS.md explains how a page gets it.
 //
-// There are three scenarios. Each is a household, whose facts are written down once,
+// There are five scenarios. Each is a household, whose facts are written down once,
 // in the file with the name of the scenario: tapes, jobs, collections, what waits,
 // places and drives. Everything else follows from them, in household.go: titles,
 // states, volumes with their copies, and all totals. So two screens cannot
@@ -37,14 +37,21 @@ const (
 	// Migration is Everyday on the day when an LTO-7 drive is connected, with the
 	// plan to copy the collections to the LTO-7 tapes T012 to T015.
 	Migration Scenario = "migration"
+	// AnotherComputer is Everyday with the drive in the computer workshop, which is
+	// connected. Job 57 writes through the spool there.
+	AnotherComputer Scenario = "another-computer"
+	// ComputerOff is AnotherComputer after workshop was switched off. Job 57 and the
+	// jobs after it wait for the drive.
+	ComputerOff Scenario = "computer-off"
 )
 
 // Scenarios has all of them, in the order of the switch. Another one needs a line
 // here, one in households and a name in web/copy.
-var Scenarios = []Scenario{Everyday, FreshInstall, Migration}
+var Scenarios = []Scenario{Everyday, FreshInstall, Migration, AnotherComputer, ComputerOff}
 
 var households = map[Scenario]func() *household{
 	Everyday: everyday, FreshInstall: freshInstall, Migration: migration,
+	AnotherComputer: anotherComputer, ComputerOff: computerOff,
 }
 
 // App has the methods of app.App that pages use, with the same signatures, and

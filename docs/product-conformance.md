@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 21, 2026: 1369 decisions; 1346 with a test, 23 not testable here; none waits for an issue.
+As of December 21, 2026: 1370 decisions; 1347 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -1431,6 +1431,7 @@ As of December 21, 2026: 1369 decisions; 1346 with a test, 23 not testable here;
 | Fresh install: the setup is done and job #1 writes the first tape, which stops too often without `/staging`. | `internal/web/pages/overview` `TestPage` (golden `test/golden/pages/overview/page-fresh-install.html`); `internal/app/fixture` `TestTheFirstDayEnds` |
 | Migration is Everyday with a second LTO-7 drive and the plan to move collections to T012 to T015. | `internal/app/fixture` `TestMigrationPlan`, `TestTotals` |
 | In Migration, the pages about one moved collection are an example from weeks later, and say so. | `internal/web/pages/migration` `TestPages` (golden `test/golden/pages/migration/page-move.html`) |
+| Another computer and Computer off are Everyday with its drive in workshop, connected or switched off, with the same numbers. | `internal/app/fixture` `TestDriveOnAnotherComputer`, `TestTotals` |
 | Every page says "Demo data" and links to the other scenarios. | `internal/web/demo` `TestEveryLinkStaysInItsScenario`, `TestJobs` (golden `test/golden/demo/jobs.html`) |
 | The scenario is part of the address; an address without one leads to Everyday. | `internal/web/demo` `TestOtherAddresses` (case "GET /") |
 | Nothing real is touched: no catalog, drive, file or share; the data directory is neither read nor written. | `cmd/tapeshelf` `TestDemoModeTouchesNothing` |

@@ -133,10 +133,8 @@ var Screens = []Section{
 		served(50, "RestoreAsOf", "Files → Search, in the past", fixture.Everyday, routes.RestoreWith(routes.RestoreView{
 			Collection: "projects-docs", AsOf: "2026-06-30T01:00:00Z", Only: "deleted", Files: []string{"6500004", "6500005"},
 		})),
-		notServed(51, "DrivesAgent", "Settings · a drive on another computer",
-			"No scenario has a drive on another computer. The golden tests of the packages settings and elsewhere render its states."),
-		notServed(52, "JobsAgent", "Jobs · the computer with the drive is off",
-			"No scenario has a drive on another computer. The golden tests of the packages jobs and elsewhere render its states."),
+		served(51, "DrivesAgent", "Settings · a drive on another computer", fixture.AnotherComputer, routes.SettingsDrives()),
+		served(52, "JobsAgent", "Jobs · the computer with the drive is off", fixture.ComputerOff, routes.Jobs()),
 	}},
 }
 

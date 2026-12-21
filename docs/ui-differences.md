@@ -2,11 +2,11 @@
 
 `make screenshots` puts every page of demo mode next to its mockup in `test/screenshots/index.html`. The pages differ from the mockups in the ways below, on purpose. `docs/product.md` wins over a mockup, so a page that follows it is right; the mockups are not redrawn for each such change. A difference that is not listed here is a mistake.
 
-`internal/web/demo/screens.go` maps each mockup to its page and scenario, and says why 41, 47, 49, 51 and 52 have no page.
+`internal/web/demo/screens.go` maps each mockup to its page and scenario, and says why 41, 47 and 49 have no page.
 
 ## On every page
 
-- **The box "Demo data"** in the sidebar, or above a wizard, with the links to the other scenarios. Only demo mode has it.
+- **The box "Demo data"** in the sidebar, or above a wizard, with the links to the other scenarios. Only demo mode has it. In a window narrower than 780 px the links are one row that scrolls sideways, so that the page still begins in the first screen.
 - **The sample data of the fixture**, not that of the mockup, where they differ in what does not matter: made-up file names, the covers of the summaries (plain shapes in the fixture, drawn titles in the mockups), the order of a list. The numbers of the household are the same; `internal/app/fixture/fixture_test.go` compares them with the mockups.
 - **Numbers with three digits**, such as "1.30 TB" where a mockup has "1.3 TB": `format.Bytes` gives every size three significant digits, and below 1 TB in GB, so the drive on 13 has "350 GB free before this job, 254 GB after" where the mockup has "0.35 TB" and "0.25 TB", and the plan on 34 has "630 GB" where it has "0.63 TB". Only the box of a tape on 01 is quoted as the maker prints it, "1.5 TB" and "3 TB", as in the mockup.
 - **Dates in native fields**, such as the date of the next trip, look as the browser and its language show them.
@@ -58,6 +58,8 @@ Behaviour that `docs/product.md` added after the mockup was drawn. The page show
 | 38 Summary · the exporter failed | the reason in the words in which tapeshelf records it, as a sentence of its own after "The exporter failed on Dec 18." |
 | 40 Summary · no exporter | "The file docs/exporters.md of tapeshelf says how exporters work." instead of the link, because tapeshelf serves no documentation |
 | 44, 45 Buffer | the queue and the drive of the fresh install around the card; the drive says how much room T001 had before job #1 and keeps after it, as on 13 |
+| 51 Settings · a drive on another computer | the scenario Another computer. The way of the files says "when enough has come" where the mockup has "when the spool is full", because the tape starts as soon as it can run without stopping ("Tape drives"). The computer of a drive is a fact of its own, "Computer workshop", not "· in workshop" after the serial number, and a drive that is still busy has a full card below its computer, as the drive that writes has, instead of a short one inside the card of the computer; the card of a computer that is off is followed by the cards of its drives, which are gone (the decision of the owner of 2026-12-21, "Tape drives"). The address has its port, and "Sent to it" counts what job #57 has sent, 94 GB, where the mockup has 1.21 TB. The states below the dashed line are the scenario Computer off and the golden tests of `internal/web/pages/settings` |
+| 52 Jobs · the computer with the drive is off | the scenario Computer off. Job #57 waited for its drive when workshop was switched off, so its card, which the mockup has below the dashed line, is on the page, and 4 jobs wait for about 14 h where the mockup has 3 and about 12 h. The job that writes through the spool, the other state below the line, is the page Jobs of the scenario Another computer |
 
 ## Less than the mockup shows, or other words
 
@@ -77,7 +79,6 @@ They are in the table of `internal/web/demo/screens.go`, which `/dev/screens` sh
 
 - 41 Summary on a tape: the page on the tape itself, opened without tapeshelf.
 - 47 and 49: sheets with several states or windows; golden tests and the test for phones cover them.
-- 51 and 52: no scenario of demo mode has a drive on another computer; golden tests render their states. The way of the files there says "when enough has come" where the mockup has "when the spool is full", because the tape starts as soon as it can run without stopping ("Tape drives"). In 51, the drive that is still busy has a full card below its computer, as the drive that writes has, instead of a short one inside the card of the computer, and the card of a computer that is off is followed by the cards of its drives, which are gone; the computer of a drive is a fact of its own, "Computer workshop", not "· in workshop" after the serial number (the decision of the owner of 2026-12-21, "Tape drives").
 
 ## Pages that no link leads to
 

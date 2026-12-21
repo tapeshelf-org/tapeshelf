@@ -28,6 +28,9 @@ var others = []Screen{
 	{URL: in(fixture.Everyday, routes.CollectionSummary("projects-docs"))},  // a collection that cannot have an exporter
 	{URL: in(fixture.Everyday, routes.CollectionSummaryEntryOpen("retro-games", "", "games/retro/psx/Tomba! (USA)")+
 		"&folder=retro-games:/storage/games/retro/psx/Tomba!+(USA)")}, // with a selection
+	{URL: in(fixture.AnotherComputer, routes.Jobs())},       // the job of 52 that writes through the spool
+	{URL: in(fixture.ComputerOff, routes.SettingsDrives())}, // the computer of 51 is off
+	{URL: in(fixture.ComputerOff, routes.Overview())},       // the card of 52 is on Overview too
 }
 
 func mockups() []Screen {

@@ -85,6 +85,10 @@ func DemoScenario(scenario string) string {
 		return "Fresh install"
 	case "migration":
 		return "Migration"
+	case "another-computer":
+		return "Another computer"
+	case "computer-off":
+		return "Computer off"
 	}
 	return scenario
 }

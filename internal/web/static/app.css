@@ -342,12 +342,22 @@ a.small { color: var(--info); }
 	}
 	.demo > p { display: inline; }
 	.demo-title { margin-right: var(--space-8); }
+	/* One row that scrolls sideways, so that the page still begins high enough. */
+	.demo-links {
+		flex-wrap: nowrap;
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+	.demo-links li { flex: none; }
 }
 /* What leads to another page is 44 px high for a thumb. */
 @media (pointer: coarse), (width < 780px) {
 	.sidebar-link, .tabs > .tab { padding-block: var(--space-12); }
-	.demo-links a {
+	/* In a wizard the box is in main, whose links reach into the room around them. On a
+	   tablet they can wrap into rows, which must not cover each other. */
+	.demo .demo-links a {
 		display: block;
+		margin-block: 0;
 		padding-block: var(--space-12);
 		line-height: var(--space-20);
 	}

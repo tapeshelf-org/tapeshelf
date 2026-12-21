@@ -121,9 +121,12 @@ func TestTheMenuOnAPhone(t *testing.T) {
 		if (at(".sidebar .demo").top > 160) wrong.push("its links end at " + at(".sidebar .demo").top + " px");
 		if (at("h1").top > 300) wrong.push("the page begins at " + at("h1").top + " px");
 		for (const a of document.querySelectorAll(".sidebar a")) {
+			// The links to the scenarios are a row that scrolls sideways.
+			a.scrollIntoView({block: "nearest", inline: "nearest"});
 			const r = a.getBoundingClientRect();
 			if (r.height < 44 || !a.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) wrong.push("a thumb misses " + a.textContent);
 		}
+		document.querySelector(".demo-links").scrollLeft = 0;
 		return wrong.join(", ");
 	})()`
 	for _, width := range []int{320, 390, 400, 600, 779} {
