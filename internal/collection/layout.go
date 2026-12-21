@@ -15,12 +15,18 @@ import (
 type Layout struct {
 	sources  []catalog.Source
 	excluded []string
+	patterns []pattern // of names; see patterns.go
 }
 
 func layoutIn(tx catalog.Tx) (Layout, error) {
 	sources, err := tx.Sources()
 	excluded, err2 := tx.Exclusions()
-	return Layout{sources, excluded}, errors.Join(err, err2)
+	texts, err3 := tx.Patterns()
+	patterns := make([]pattern, len(texts))
+	for i, text := range texts {
+		patterns[i] = patternOf(text)
+	}
+	return Layout{sources, excluded, patterns}, errors.Join(err, err2, err3)
 }
 
 // Layout returns the folders of all collections, for work that takes long and goes
@@ -46,25 +52,59 @@ func (l *Layout) Owner(folder string) (catalog.Source, bool) {
 }
 
 // LeftOut says whether the files directly in a folder are left out on purpose: no
-// collection has them, because the nearest of the folders that count is an exclusion.
+// collection has them, because the nearest of the folders that count is an exclusion, or
+// one that a pattern of names matches.
 func (l *Layout) LeftOut(folder string) bool { return l.leftOutAt(folder) != "" }
 
-// leftOutAt returns that exclusion, or "".
+// LeftOutBy returns the pattern of names that leaves out the files directly in a folder, or
+// "" if none does: then they are in a collection, in none, or left out on purpose by an
+// exclusion that is nearer.
+func (l *Layout) LeftOutBy(folder string) string {
+	if at := l.leftOutAt(folder); at != "" && !slices.Contains(l.excluded, at) {
+		return l.folderPattern(at)
+	}
+	return ""
+}
+
+// leftOutAt returns that exclusion or folder, or "".
 func (l *Layout) leftOutAt(folder string) string {
 	for path := folder; path != ""; path = path[:max(strings.LastIndexByte(path, '/'), 0)] {
 		if f := l.at(path); f != nil && (path == folder || f.IncludeSubfolders) {
 			return ""
 		}
-		if slices.Contains(l.excluded, path) {
+		if l.leavesOut(path) {
 			return path
 		}
 	}
 	return ""
 }
 
+// Excluded says whether a folder is inside one that is left out on purpose, or is one: no
+// folder of a collection in between has it. Patterns of names do not count there.
+func (l *Layout) Excluded(folder string) bool {
+	for path := folder; path != ""; path = path[:max(strings.LastIndexByte(path, '/'), 0)] {
+		if f := l.at(path); f != nil && (path == folder || f.IncludeSubfolders) {
+			return false
+		}
+		if slices.Contains(l.excluded, path) {
+			return true
+		}
+	}
+	return false
+}
+
+// leavesOut says whether a folder is left out on purpose, or by a pattern of names, unless
+// a collection has it.
+func (l *Layout) leavesOut(folder string) bool {
+	return slices.Contains(l.excluded, folder) || l.folderPattern(folder) != ""
+}
+
 // SameIn says whether a folder and everything inside it belong to the same
-// collections in another Layout.
+// collections in another Layout. Other patterns of names can change that anywhere.
 func (l *Layout) SameIn(folder string, other *Layout) bool {
+	if !slices.Equal(l.patterns, other.patterns) {
+		return false
+	}
 	has := func(a, b *Layout) bool {
 		for _, s := range a.sources {
 			if s.Path != folder && !below(s.Path, folder) {
@@ -106,12 +146,12 @@ func Owns(collection int64) func(catalog.Tx) (catalog.Belongs, bool, error) {
 				items.depth, later = settings.Items().Depth, settings.newItemsLater()
 			}
 		}
-		return func(folder string) (func(string) (string, error), error) {
+		return func(folder, name string) (func() (string, error), error) {
 			s := layout.nearest(folder)
-			if s == nil || s.Collection != collection {
+			if s == nil || s.Collection != collection || layout.FileLeftOut(name) != "" {
 				return nil, nil
 			}
-			return func(name string) (string, error) { return items.of(s.Path, folder, name) }, nil
+			return func() (string, error) { return items.of(s.Path, folder, name) }, nil
 		}, later, nil
 	}
 }

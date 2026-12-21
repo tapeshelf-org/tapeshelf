@@ -141,7 +141,7 @@ func (s *scanWriter) describedVersion(l *Described) error {
 	if err != nil {
 		return err
 	}
-	noItem := func(string) (string, error) { return "", nil }
+	noItem := func() (string, error) { return "", nil }
 	found := Found{Path: l.Path, Size: l.Size, ModTime: l.ModTime, SHA256: &l.SHA256, Type: l.Type, Seen: l.Seen, Item: l.Item}
 	f, err := s.q.FindFile(s.ctx, gen.FindFileParams{DirID: dir, Name: name})
 	switch {

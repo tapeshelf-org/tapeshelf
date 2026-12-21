@@ -140,14 +140,6 @@ func (a *App) PlanChoice(ctx context.Context, id string, request collection.Choi
 	return a.collections.Choose(ctx, id, request, collection.TapesFor(a.drives.List()), true)
 }
 
-// Exclusions returns the folders that are left out on purpose.
-func (a *App) Exclusions(ctx context.Context) ([]string, error) { return a.collections.Exclusions(ctx) }
-
-// SetExclusions replaces the folders that are left out on purpose.
-func (a *App) SetExclusions(ctx context.Context, paths []string) ([]string, error) {
-	return a.collections.SetExclusions(ctx, paths)
-}
-
 // Changes returns what the NAS has and the tapes do not know yet, as of the last scan.
 func (a *App) Changes(ctx context.Context) (*collection.NASChanges, error) {
 	return a.collections.Changes(ctx)

@@ -42,6 +42,7 @@ var inCopies = map[string]string{
 	"owners": "they belong to the files", "content_types": "they belong to the contents",
 	"attribute_sets":       "they belong to the files; whoever does not want them anywhere else switches them off, and then they are deleted",
 	"exclusions":           "a recovered catalog must not archive folders that the user has left out on purpose",
+	"left_out_patterns":    "nor names that the user leaves out everywhere",
 	"total_changes":        "it is always empty",
 	"moved_tape_changes":   "it is always empty",
 	"accepted_suggestions": "they belong to the collections, and say nothing that their folders do not say",

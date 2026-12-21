@@ -126,6 +126,8 @@ func TestCatalogQueryPlans(t *testing.T) {
 		"ListExclusions":          {},
 		"ListAcceptedSuggestions": {},
 		"DeleteExclusions":        {},
+		"ListLeftOutPatterns":     {},
+		"DeleteLeftOutPatterns":   {},
 		"ListFirstOrder":          {},
 		"DeleteFirstOrder":        {},
 		"ListWriteHolds":          {},

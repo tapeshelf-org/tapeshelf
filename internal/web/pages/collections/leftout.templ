@@ -1,0 +1,62 @@
+package collections
+
+import (
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+)
+
+// LeftOutBox is the box "Always left out". list is the fragment LeftOutID.
+templ LeftOutBox(list templ.Component) {
+	@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
+		@ui.H2(copy.LeftOutTitle, "")
+		@list
+		if ui.May(ctx, "PUT", routes.Exclusions()) {
+			@AddPattern()
+		}
+		<p class="hint">{ copy.LeftOutHow }</p>
+	}
+}
+
+// Patterns are the chips of the patterns and how much they left out.
+templ Patterns(vm PatternsVM) {
+	<div id={ vm.ID } class="left-out">
+		if len(vm.Patterns) > 0 {
+			<ul class="left-out-patterns" aria-label={ copy.LeftOutTitle }>
+				for _, p := range vm.Patterns {
+					<li>
+						@ui.Chip("", p.Pattern, "") {
+							if ui.May(ctx, "PUT", p.Remove.URL) {
+								@ui.ActionBtn(p.Remove)
+							}
+						}
+					</li>
+				}
+			</ul>
+		} else {
+			<p>{ vm.None }</p>
+		}
+		if vm.Amount != "" {
+			<p class="small muted">{ vm.Amount }</p>
+		}
+		if vm.Later != "" {
+			<p class="small muted">{ vm.Later }</p>
+		}
+	</div>
+}
+
+// AddPattern is outside of the list, so that no update touches what somebody types.
+templ AddPattern() {
+	<form
+		id="left-out-add"
+		class="left-out-add"
+		hx-put={ routes.Exclusions() }
+		hx-target={ "#" + LeftOutID }
+		hx-swap="outerMorph"
+		hx-sync="drop"
+		data-reset
+	>
+		<input class="grow" name={ fieldAddPattern } required maxlength="255" autocomplete="off" spellcheck="false" placeholder={ copy.LeftOutAddExample } aria-label={ copy.LeftOutAddLabel }/>
+		@ui.Btn(ui.BtnProps{Label: copy.LeftOutAdd, Submit: true, Size: ui.Size40})
+	</form>
+}

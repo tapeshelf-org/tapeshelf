@@ -491,10 +491,12 @@ type LeftOutVM struct {
 	PutBack  ui.Action
 }
 
-// The fields of the list of folders that are left out.
+// The fields of the list of folders that are left out, and of the patterns of names.
 const (
-	fieldLeaveOut = "leave_out"
-	fieldPutBack  = "put_back"
+	fieldLeaveOut      = "leave_out"
+	fieldPutBack       = "put_back"
+	fieldAddPattern    = "add_pattern"
+	fieldRemovePattern = "remove_pattern"
 )
 
 // UndecidedOn makes the list for a page. id is the name of its fragment, which the buttons

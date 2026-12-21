@@ -117,11 +117,12 @@ func (w *walker) folder(ctx context.Context, path string, known, collection int6
 	}
 	found := w.stats.add(path, entries)
 	w.update(func(s *Status) { s.Found.Add(found) })
+	entries = w.withoutLeftOut(path, entries, found)
 
 	var inside []catalog.KnownFolder
 	if owned {
 		region := w.regionOf(source, w.place)
-		region.files += found.Files
+		region.files += countFiles(entries)
 		if collection != source.Collection {
 			folder, err := w.Catalog.FindFolder(ctx, source.Collection, path)
 			if err != nil {
@@ -164,6 +165,9 @@ func (w *walker) folder(ctx context.Context, path string, known, collection int6
 		var id int64 // 0 for a new folder
 		if at, ok := slices.BinarySearchFunc(inside, name, compareFolder); ok {
 			id = inside[at].ID
+			if inside[at].Files > 0 && w.layout.LeftOutBy(below) != "" {
+				w.leaveFolder(collection, below) // a new pattern matches it
+			}
 		}
 		if err := w.folder(ctx, below, id, collection); err != nil {
 			return err
@@ -174,6 +178,10 @@ func (w *walker) folder(ctx context.Context, path string, known, collection int6
 	}
 	for _, folder := range inside {
 		if _, there := slices.BinarySearch(folders, folder.Name); !there && folder.Files > 0 {
+			if below := join(path, folder.Name); w.layout.LeftOutBy(below) != "" {
+				w.leaveFolder(collection, below) // a new pattern matches it, so it is not missing
+				continue
+			}
 			if err := w.missingBelow(ctx, w.place, join(path, folder.Name), folder.ID, collection); err != nil {
 				return err
 			}
@@ -272,7 +280,9 @@ func (w *walker) files(ctx context.Context, path string, region *region, known i
 			return nil
 		}
 		if f != nil && (i == len(entries) || f.Path < entries[i].Name) {
-			if f.Present {
+			if f.Present && w.layout.FileLeftOut(f.Path) != "" {
+				w.leaveFile(region.source.Collection, f.ID) // a new pattern matches it
+			} else if f.Present {
 				region.missing = append(region.missing, f.ID)
 			}
 			page = page[1:]

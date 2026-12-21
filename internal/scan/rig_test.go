@@ -179,7 +179,7 @@ func newRig(t *testing.T) *rig {
 // make creates the scanner of a new process.
 func (r *rig) make() {
 	r.Scanner = New(Config{
-		Log: slog.New(slog.DiscardHandler), Bus: events.New(), Catalog: catalog.New(r.store), Layout: r.collections.Layout, Arrange: r.collections.Arrange, Files: r.nas, Root: "/storage",
+		Log: slog.New(slog.DiscardHandler), Bus: events.New(), Catalog: catalog.New(r.store), Layout: r.collections.Layout, Arrange: r.collections.Arrange, LeaveOut: r.collections.LeaveOut, Files: r.nas, Root: "/storage",
 		Nightly: func(context.Context) (*schedule.Daily, error) {
 			r.mu.Lock()
 			defer r.mu.Unlock()

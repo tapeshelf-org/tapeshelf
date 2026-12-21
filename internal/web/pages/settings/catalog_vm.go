@@ -37,6 +37,9 @@ type CatalogPageVM struct {
 	Frame  FrameVM
 	Form   templ.Component
 	Dialog *DeleteVM // nil unless the address is that of the dialog
+	// LeftOut is the fragment collections.LeftOutID. It is outside of the form, which has no
+	// place for a form of its own.
+	LeftOut templ.Component
 }
 
 // CatalogVM is the form.

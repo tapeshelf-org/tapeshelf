@@ -338,31 +338,60 @@ func (a *API) removeFolder(r *http.Request) (*response, error) {
 	return done()
 }
 
-// exclusions are the folders that are left out on purpose.
+// exclusions are what no collection gets: folders by their paths, and names by patterns.
 type exclusions struct {
-	Paths []string `json:"paths"`
+	Paths    []string `json:"paths"`
+	Patterns []string `json:"patterns"`
+	LeftOut  leftOut  `json:"left_out"`
+}
+
+// leftOut is what the patterns left out at the last scan that has counted it.
+type leftOut struct {
+	CountedAt *time.Time       `json:"counted_at"`
+	Patterns  []leftOutPattern `json:"patterns"`
+}
+
+type leftOutPattern struct {
+	Pattern string `json:"pattern"`
+	Files   int64  `json:"files"`
+	Bytes   int64  `json:"bytes"`
+}
+
+func toExclusions(e *app.Exclusions) exclusions {
+	out := exclusions{Paths: append([]string{}, e.Paths...), Patterns: append([]string{}, e.Patterns...), LeftOut: leftOut{Patterns: []leftOutPattern{}}}
+	if e.CountedAt != nil {
+		at := e.CountedAt.UTC()
+		out.LeftOut.CountedAt = &at
+	}
+	for _, c := range e.Counted {
+		out.LeftOut.Patterns = append(out.LeftOut.Patterns, leftOutPattern{Pattern: c.Pattern, Files: c.Files, Bytes: c.Bytes})
+	}
+	return out
 }
 
 func (a *API) getExclusions(r *http.Request) (*response, error) {
-	paths, err := a.app.Exclusions(r.Context())
+	e, err := a.app.Exclusions(r.Context())
 	if err != nil {
 		return nil, err
 	}
-	return ok(exclusions{append([]string{}, paths...)})
+	return ok(toExclusions(e))
 }
 
 func (a *API) setExclusions(r *http.Request) (*response, error) {
-	var body exclusions
+	var body struct {
+		Paths    []string `json:"paths"`
+		Patterns []string `json:"patterns"`
+	}
 	if err := readBody(r, &body); err != nil {
 		return nil, err
 	}
-	if body.Paths == nil {
-		// An empty body must not clear the list.
-		return nil, fault.Invalid("paths", "is required. Send [] to leave out nothing.")
+	if body.Paths == nil && body.Patterns == nil {
+		// An empty body must not look as if it had done something.
+		return nil, fault.Invalid("paths", "or patterns is required. Send [] to leave out nothing.")
 	}
-	paths, err := a.app.SetExclusions(r.Context(), body.Paths)
+	e, err := a.app.SetExclusions(r.Context(), app.ExclusionsChange{Paths: body.Paths, Patterns: body.Patterns})
 	if err != nil {
 		return nil, err
 	}
-	return ok(exclusions{append([]string{}, paths...)})
+	return ok(toExclusions(e))
 }

@@ -35,7 +35,7 @@ type DataApp interface {
 	Collections(ctx context.Context) ([]collection.Collection, error)
 	Places(ctx context.Context) ([]library.Place, error)
 	Changes(ctx context.Context) (*collection.NASChanges, error)
-	Exclusions(ctx context.Context) ([]string, error)
+	Exclusions(ctx context.Context) (*app.Exclusions, error)
 	FolderInfo(ctx context.Context, folder collection.NewFolder) (*collection.FolderInfo, error)
 	PreviewCollection(ctx context.Context, request collection.PreviewRequest) (*app.CollectionPreview, error)
 
@@ -87,7 +87,8 @@ func (h *DataHandler) page(w http.ResponseWriter, r *http.Request, dialog *Folde
 	vm := DataPageVM{
 		Kinds: collections.KindsShort(),
 		Scan:  p.Fragment(scanID), Collections: p.Fragment(collectionsID), Undecided: p.Fragment(dataUndecidedID), Left: p.Fragment(leftID),
-		Dialog: dialog,
+		LeftOut: p.Fragment(collections.LeftOutID),
+		Dialog:  dialog,
 	}
 	vm.Shell = shell(p, copy.SetupData, layout.StepData)
 	h.render.OK(w, r, DataPage(vm))
@@ -147,9 +148,11 @@ func (h *DataHandler) collections(ctx context.Context) (templ.Component, error) 
 	if with.Places, err = h.app.Places(ctx); err != nil {
 		return nil, err
 	}
-	if with.Excluded, err = h.app.Exclusions(ctx); err != nil {
+	excluded, err := h.app.Exclusions(ctx)
+	if err != nil {
 		return nil, err
 	}
+	with.Excluded = excluded.Paths
 	status, err := h.app.Scan(ctx)
 	if err != nil {
 		return nil, err
@@ -210,7 +213,7 @@ func (h *DataHandler) undecided(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return collections.Undecided(newDataUndecided(changes, all, excluded, s, known.Mounts)), nil
+	return collections.Undecided(newDataUndecided(changes, all, excluded.Paths, s, known.Mounts)), nil
 }
 
 func (h *DataHandler) left(ctx context.Context) (templ.Component, error) {
@@ -226,7 +229,8 @@ type DataPageVM struct {
 	Shell                              layout.SetupVM
 	Kinds                              []collections.KindVM
 	Scan, Collections, Undecided, Left templ.Component
-	Dialog                             *FoldersVM // nil unless the address is that of the dialog
+	LeftOut                            templ.Component // collections.LeftOutID
+	Dialog                             *FoldersVM      // nil unless the address is that of the dialog
 }
 
 // DataScanVM is the line about the scan.

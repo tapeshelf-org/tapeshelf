@@ -21,6 +21,7 @@ func TestUnassigned(t *testing.T) {
 		stats    string
 		sources  string // "-" in front of one without its subfolders
 		excluded string
+		patterns string // of names
 		mounts   string
 		want     string // "~" in front of one that is not whole
 	}{
@@ -37,6 +38,9 @@ func TestUnassigned(t *testing.T) {
 		{name: "in a collection inside what is left out", stats: "=10/100 a=10/100 a/b=3/30 a/b/c=1/1", sources: "-a/b", excluded: "a"},
 		{name: "a share that was not there", stats: "=2/20 a=2/20 nas=9/90@old", want: "/storage/nas=9/90@old /storage/a=2/20"},
 		{name: "a mount that nobody has listed", stats: "=2/20 a=2/20", mounts: "a/cloud c", sources: "c/own", want: "/storage/a=2/20 /storage/a/cloud=? ~/storage/c=?"},
+		{name: "a folder that a pattern leaves out", stats: "=10/100 node_modules=4/40 a=6/60", patterns: "node_modules/", want: "/storage/a=6/60"},
+		{name: "a pattern inside a folder of nobody", stats: "=10/100 a=10/100 a/node_modules=4/40", patterns: "node_modules/", want: "/storage/a=10/100"},
+		{name: "a pattern above a collection", stats: "=10/100 cache=10/100 cache/b=3/30 cache/c=5/50", sources: "cache/b", patterns: "cache/"},
 		{name: "mounts that belong to somebody", stats: "=2/20 a=2/20", mounts: "b/cloud c", sources: "b", excluded: "c", want: "/storage/a=2/20"},
 	} {
 		s := &state{storage: "/storage"}
@@ -45,6 +49,9 @@ func TestUnassigned(t *testing.T) {
 			s.sources = append(s.sources, catalog.Source{Path: bare, IncludeSubfolders: bare == path})
 		}
 		s.excluded = strings.Fields(c.excluded)
+		for _, p := range strings.Fields(c.patterns) {
+			s.patterns = append(s.patterns, patternOf(p))
+		}
 		var stats []catalog.FolderStats
 		for _, one := range strings.Fields(c.stats) {
 			one, old := strings.CutSuffix(one, "@old")

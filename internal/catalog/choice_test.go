@@ -321,8 +321,8 @@ func TestAMovedItemKeepsItsChoice(t *testing.T) {
 // owns is for a batch in which every file belongs to one item.
 func owns(later bool, item string) func(catalog.Tx) (catalog.Belongs, bool, error) {
 	return func(catalog.Tx) (catalog.Belongs, bool, error) {
-		return func(string) (func(string) (string, error), error) {
-			return func(string) (string, error) { return item, nil }, nil
+		return func(string, string) (func() (string, error), error) {
+			return func() (string, error) { return item, nil }, nil
 		}, later, nil
 	}
 }

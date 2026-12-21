@@ -52,11 +52,11 @@ type Batch struct {
 	Belongs func(Tx) (of Belongs, later bool, err error)
 }
 
-// Belongs returns nil for a folder whose files do not belong to the collection, and
-// otherwise a function that returns the path of the item for a file directly in it. It
-// is asked for the item only if the file needs one: if it is new or comes back, and no
-// item that a tape has contains it already.
-type Belongs func(folder string) (func(name string) (item string, err error), error)
+// Belongs returns nil for a file that does not belong to the collection, because of its
+// folder or of its name, and otherwise a function that returns the path of its item. That
+// is asked only if the file needs one: if it is new or comes back, and no item that a tape
+// has contains it already.
+type Belongs func(folder, name string) (itemOf func() (item string, err error), err error)
 
 // Changes count what a batch changed.
 type Changes struct {
@@ -103,8 +103,8 @@ func (c *Catalog) RecordScan(ctx context.Context, batch Batch) (Changes, error) 
 		changes = Changes{}
 		s := scanWriter{ctx: ctx, q: q, batch: batch, dirs: map[string]int64{}, items: map[string]int64{}, owners: map[filemeta.Owner]int64{}, changes: &changes}
 		s.newItems = newItems{madeBy: s.batch.Scan, from: map[int64]bool{}}
-		belongs := func(string) (func(string) (string, error), error) {
-			return func(string) (string, error) { return "", nil }, nil
+		belongs := func(string, string) (func() (string, error), error) {
+			return func() (string, error) { return "", nil }, nil
 		}
 		if batch.Belongs != nil {
 			var err error
@@ -119,7 +119,7 @@ func (c *Catalog) RecordScan(ctx context.Context, batch Batch) (Changes, error) 
 				if (name == Marker) != markers {
 					continue
 				}
-				itemOf, err := belongs(folder)
+				itemOf, err := belongs(folder, name)
 				if err == nil && itemOf != nil {
 					err = s.found(f, itemOf)
 				}
@@ -158,7 +158,7 @@ type scanWriter struct {
 	newItems
 }
 
-func (s *scanWriter) found(f Found, itemOf func(string) (string, error)) error {
+func (s *scanWriter) found(f Found, itemOf func() (string, error)) error {
 	if err := checkPath(f.Path); err != nil {
 		return err
 	}
@@ -194,7 +194,7 @@ func (s *scanWriter) found(f Found, itemOf func(string) (string, error)) error {
 	}
 	if needs {
 		var err error
-		if f.Item, err = itemOf(name); err != nil {
+		if f.Item, err = itemOf(); err != nil {
 			return err
 		}
 	}

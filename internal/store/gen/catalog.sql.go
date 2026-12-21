@@ -178,6 +178,20 @@ func (q *Queries) AddItem(ctx context.Context, arg AddItemParams) (int64, error)
 	return id, err
 }
 
+const addLeftOutPattern = `-- name: AddLeftOutPattern :exec
+INSERT INTO left_out_patterns (position, pattern) VALUES (?, ?)
+`
+
+type AddLeftOutPatternParams struct {
+	Position int64
+	Pattern  string
+}
+
+func (q *Queries) AddLeftOutPattern(ctx context.Context, arg AddLeftOutPatternParams) error {
+	_, err := q.db.ExecContext(ctx, addLeftOutPattern, arg.Position, arg.Pattern)
+	return err
+}
+
 const addPack = `-- name: AddPack :one
 INSERT INTO packs (item_id) VALUES (?) RETURNING id
 `
@@ -416,12 +430,19 @@ func (q *Queries) DeleteExclusions(ctx context.Context) error {
 
 const deleteFilesWithoutTape = `-- name: DeleteFilesWithoutTape :many
 DELETE FROM files
-WHERE files.dir_id IN (/*SLICE:dirs*/?) AND NOT EXISTS (SELECT 1 FROM past_versions v WHERE v.file_id = files.id)
+WHERE (CAST(?1 AS INTEGER) = 0 OR files.id IN (/*SLICE:files*/?)) AND files.dir_id IN (/*SLICE:dirs*/?)
+    AND NOT EXISTS (SELECT 1 FROM past_versions v WHERE v.file_id = files.id)
     AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = files.content_id)
     AND NOT EXISTS (SELECT 1 FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = files.content_id)
     AND NOT EXISTS (SELECT 1 FROM snapshot_changes s WHERE s.file_id = files.id)
 RETURNING content_id, item_id
 `
+
+type DeleteFilesWithoutTapeParams struct {
+	Only  int64
+	Files []int64
+	Dirs  []int64
+}
 
 type DeleteFilesWithoutTapeRow struct {
 	ContentID *int64
@@ -430,14 +451,23 @@ type DeleteFilesWithoutTapeRow struct {
 
 // The files without a version that a tape has. What a snapshot knows stays too, or its numbers
 // would not be those of its files any more.
-func (q *Queries) DeleteFilesWithoutTape(ctx context.Context, dirs []int64) ([]DeleteFilesWithoutTapeRow, error) {
+func (q *Queries) DeleteFilesWithoutTape(ctx context.Context, arg DeleteFilesWithoutTapeParams) ([]DeleteFilesWithoutTapeRow, error) {
 	query := deleteFilesWithoutTape
 	var queryParams []interface{}
-	if len(dirs) > 0 {
-		for _, v := range dirs {
+	queryParams = append(queryParams, arg.Only)
+	if len(arg.Files) > 0 {
+		for _, v := range arg.Files {
 			queryParams = append(queryParams, v)
 		}
-		query = strings.Replace(query, "/*SLICE:dirs*/?", strings.Repeat(",?", len(dirs))[1:], 1)
+		query = strings.Replace(query, "/*SLICE:files*/?", strings.Repeat(",?", len(arg.Files))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:files*/?", "NULL", 1)
+	}
+	if len(arg.Dirs) > 0 {
+		for _, v := range arg.Dirs {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:dirs*/?", strings.Repeat(",?", len(arg.Dirs))[1:], 1)
 	} else {
 		query = strings.Replace(query, "/*SLICE:dirs*/?", "NULL", 1)
 	}
@@ -534,6 +564,15 @@ func (q *Queries) DeleteItemsWithoutFiles(ctx context.Context, ids []int64) erro
 		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
 	}
 	_, err := q.db.ExecContext(ctx, query, queryParams...)
+	return err
+}
+
+const deleteLeftOutPatterns = `-- name: DeleteLeftOutPatterns :exec
+DELETE FROM left_out_patterns
+`
+
+func (q *Queries) DeleteLeftOutPatterns(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, deleteLeftOutPatterns)
 	return err
 }
 
@@ -791,21 +830,36 @@ func (q *Queries) FinishScan(ctx context.Context, arg FinishScanParams) error {
 
 const forgetMovesWithoutTape = `-- name: ForgetMovesWithoutTape :exec
 UPDATE files SET nas = 1, moved_to = NULL WHERE files.moved_to IN (
-    SELECT f.id FROM files f WHERE f.dir_id IN (/*SLICE:dirs*/?)
+    SELECT f.id FROM files f WHERE (CAST(?1 AS INTEGER) = 0 OR f.id IN (/*SLICE:files*/?)) AND f.dir_id IN (/*SLICE:dirs*/?)
     AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = f.content_id)
     AND NOT EXISTS (SELECT 1 FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = f.content_id)
     AND NOT EXISTS (SELECT 1 FROM snapshot_changes s WHERE s.file_id = f.id))
 `
 
+type ForgetMovesWithoutTapeParams struct {
+	Only  int64
+	Files []int64
+	Dirs  []int64
+}
+
 // Files that were moved to one that DeleteFilesWithoutTape is going to delete.
-func (q *Queries) ForgetMovesWithoutTape(ctx context.Context, dirs []int64) error {
+func (q *Queries) ForgetMovesWithoutTape(ctx context.Context, arg ForgetMovesWithoutTapeParams) error {
 	query := forgetMovesWithoutTape
 	var queryParams []interface{}
-	if len(dirs) > 0 {
-		for _, v := range dirs {
+	queryParams = append(queryParams, arg.Only)
+	if len(arg.Files) > 0 {
+		for _, v := range arg.Files {
 			queryParams = append(queryParams, v)
 		}
-		query = strings.Replace(query, "/*SLICE:dirs*/?", strings.Repeat(",?", len(dirs))[1:], 1)
+		query = strings.Replace(query, "/*SLICE:files*/?", strings.Repeat(",?", len(arg.Files))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:files*/?", "NULL", 1)
+	}
+	if len(arg.Dirs) > 0 {
+		for _, v := range arg.Dirs {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:dirs*/?", strings.Repeat(",?", len(arg.Dirs))[1:], 1)
 	} else {
 		query = strings.Replace(query, "/*SLICE:dirs*/?", "NULL", 1)
 	}
@@ -1113,21 +1167,37 @@ func (q *Queries) ListAllFolders(ctx context.Context) ([]ListAllFoldersRow, erro
 
 const listChangedSinceWritten = `-- name: ListChangedSinceWritten :many
 SELECT id, dir_id, name, item_id, nas, n, size, mtime, content_id, moved_to, scan_id, owner_id, attributes_id FROM files f
-WHERE f.dir_id IN (/*SLICE:dirs*/?) AND EXISTS (SELECT 1 FROM past_versions v WHERE v.file_id = f.id)
+WHERE (CAST(?1 AS INTEGER) = 0 OR f.id IN (/*SLICE:files*/?)) AND f.dir_id IN (/*SLICE:dirs*/?) AND EXISTS (SELECT 1 FROM past_versions v WHERE v.file_id = f.id)
     AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = f.content_id)
     AND NOT EXISTS (SELECT 1 FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = f.content_id)
 `
 
+type ListChangedSinceWrittenParams struct {
+	Only  int64
+	Files []int64
+	Dirs  []int64
+}
+
 // The files whose current content no tape has, not even one that is lost, but that
-// have versions before it.
-func (q *Queries) ListChangedSinceWritten(ctx context.Context, dirs []int64) ([]File, error) {
+// have versions before it. This and the next three queries are about all files in
+// some directories, or with only, about some files there.
+func (q *Queries) ListChangedSinceWritten(ctx context.Context, arg ListChangedSinceWrittenParams) ([]File, error) {
 	query := listChangedSinceWritten
 	var queryParams []interface{}
-	if len(dirs) > 0 {
-		for _, v := range dirs {
+	queryParams = append(queryParams, arg.Only)
+	if len(arg.Files) > 0 {
+		for _, v := range arg.Files {
 			queryParams = append(queryParams, v)
 		}
-		query = strings.Replace(query, "/*SLICE:dirs*/?", strings.Repeat(",?", len(dirs))[1:], 1)
+		query = strings.Replace(query, "/*SLICE:files*/?", strings.Repeat(",?", len(arg.Files))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:files*/?", "NULL", 1)
+	}
+	if len(arg.Dirs) > 0 {
+		for _, v := range arg.Dirs {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:dirs*/?", strings.Repeat(",?", len(arg.Dirs))[1:], 1)
 	} else {
 		query = strings.Replace(query, "/*SLICE:dirs*/?", "NULL", 1)
 	}
@@ -2596,6 +2666,33 @@ func (q *Queries) ListLaterItems(ctx context.Context, ids []int64) ([]int64, err
 	return items, nil
 }
 
+const listLeftOutPatterns = `-- name: ListLeftOutPatterns :many
+SELECT pattern FROM left_out_patterns ORDER BY position
+`
+
+func (q *Queries) ListLeftOutPatterns(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listLeftOutPatterns)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var pattern string
+		if err := rows.Scan(&pattern); err != nil {
+			return nil, err
+		}
+		items = append(items, pattern)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMisplacedFiles = `-- name: ListMisplacedFiles :many
 SELECT f.id, f.name, f.item_id FROM files f
 WHERE f.dir_id = ?1 AND f.name > ?2 AND f.nas = 0
@@ -3499,17 +3596,32 @@ func (q *Queries) SetFileItem(ctx context.Context, arg SetFileItemParams) error 
 }
 
 const setFilesLeft = `-- name: SetFilesLeft :exec
-UPDATE files SET nas = 3 WHERE dir_id IN (/*SLICE:dirs*/?) AND nas = 0
+UPDATE files SET nas = 3 WHERE (CAST(?1 AS INTEGER) = 0 OR id IN (/*SLICE:files*/?)) AND dir_id IN (/*SLICE:dirs*/?) AND nas = 0
 `
 
-func (q *Queries) SetFilesLeft(ctx context.Context, dirs []int64) error {
+type SetFilesLeftParams struct {
+	Only  int64
+	Files []int64
+	Dirs  []int64
+}
+
+func (q *Queries) SetFilesLeft(ctx context.Context, arg SetFilesLeftParams) error {
 	query := setFilesLeft
 	var queryParams []interface{}
-	if len(dirs) > 0 {
-		for _, v := range dirs {
+	queryParams = append(queryParams, arg.Only)
+	if len(arg.Files) > 0 {
+		for _, v := range arg.Files {
 			queryParams = append(queryParams, v)
 		}
-		query = strings.Replace(query, "/*SLICE:dirs*/?", strings.Repeat(",?", len(dirs))[1:], 1)
+		query = strings.Replace(query, "/*SLICE:files*/?", strings.Repeat(",?", len(arg.Files))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:files*/?", "NULL", 1)
+	}
+	if len(arg.Dirs) > 0 {
+		for _, v := range arg.Dirs {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:dirs*/?", strings.Repeat(",?", len(arg.Dirs))[1:], 1)
 	} else {
 		query = strings.Replace(query, "/*SLICE:dirs*/?", "NULL", 1)
 	}

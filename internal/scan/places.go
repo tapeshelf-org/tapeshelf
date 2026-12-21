@@ -39,6 +39,10 @@ type run struct {
 	replaced map[string]bool
 	// touched are files with the known size and another time.
 	touched []int64
+	// leftOut is what each pattern of names has left out, and leaving what the catalog has
+	// of it in each collection, by its number; see leftout.go.
+	leftOut map[string]*catalog.Amount
+	leaving map[int64]*leaving
 }
 
 // place is a mount in a scan. The folders below it that are places too are left to
@@ -100,6 +104,7 @@ func newRun(s *Scanner, id int64, started time.Time, o Options) *run {
 	return &run{
 		Scanner: s, id: id, started: started, options: o, leads: map[string]bool{}, regions: map[regionKey]*region{},
 		visited: map[string]bool{}, replaced: map[string]bool{}, stats: newStats(started),
+		leftOut: map[string]*catalog.Amount{}, leaving: map[int64]*leaving{},
 	}
 }
 
@@ -130,6 +135,9 @@ func (r *run) do(ctx context.Context) (changed bool, err error) {
 		}
 	}
 	if err := r.walkAll(ctx); err != nil {
+		return false, err
+	}
+	if err := r.leaveOut(ctx); err != nil {
 		return false, err
 	}
 	if err := r.judgeSources(ctx); err != nil {

@@ -1801,6 +1801,30 @@ form:has([name="kind"][value="snapshot"]:checked) :is(.for-archive, .for-photos)
 	gap: var(--space-10);
 }
 details > .collection-folders { margin-top: var(--space-10); }
+/* The patterns of names that are always left out, on the step Your data and on Settings ›
+   Catalog. */
+.left-out {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-8);
+}
+.left-out > p { margin: 0; }
+.left-out-patterns {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-6);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.left-out-add {
+	display: flex;
+	gap: var(--space-8);
+}
+.left-out-add > input { flex: 1 1 100px; min-width: 0; }
+@media (pointer: coarse), (width < 600px) {
+	.left-out-add > input { font-size: var(--text-16); }
+}
 .collection-fields {
 	display: flex;
 	flex-wrap: wrap;

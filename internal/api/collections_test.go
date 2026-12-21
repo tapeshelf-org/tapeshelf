@@ -89,18 +89,24 @@ func TestExclusions(t *testing.T) {
 	t.Parallel()
 	c := newClient(t, app.Versions{})
 	const url = "/api/v1/storage/exclusions"
-	c.want(200, `{"paths":[]}`, "GET", url, "")
-	list := fmt.Sprintf(`{"paths":[%q,%q]}`, c.storage+"/games", c.storage+"/movies")
-	c.want(200, list, "PUT", url, fmt.Sprintf(`{"paths":[%[1]q,%[2]q,%[1]q]}`, c.storage+"/movies", c.storage+"/games/"))
-	c.want(200, list, "GET", url, "")
-	for _, wrong := range []string{``, `{}`, `{"paths":null}`, `{"paths":["movies"]}`, `{"paths":"/movies"}`} {
+	const defaults = `"patterns":["node_modules/",".cache/",".Trash*/","*.tmp","Thumbs.db",".DS_Store"],"left_out":{"counted_at":null,"patterns":[]}`
+	c.want(200, `{"paths":[],`+defaults+`}`, "GET", url, "")
+	list := fmt.Sprintf(`{"paths":[%q,%q],`, c.storage+"/games", c.storage+"/movies")
+	c.want(200, list+defaults+`}`, "PUT", url, fmt.Sprintf(`{"paths":[%[1]q,%[2]q,%[1]q]}`, c.storage+"/movies", c.storage+"/games/"))
+	c.want(200, list+defaults+`}`, "GET", url, "")
+	for _, wrong := range []string{``, `{}`, `{"paths":null}`, `{"paths":["movies"]}`, `{"paths":"/movies"}`,
+		`{"patterns":["a/b"]}`, `{"patterns":["*/"]}`, `{"patterns":[""]}`, `{"patterns":"*.tmp"}`, `{"paths":[],"patterns":["?"]}`} {
 		// The document does not allow most of them either.
 		if rec, _ := c.send("PUT", url, wrong); rec.Code != http.StatusBadRequest {
 			t.Errorf("PUT %s = %d %s", wrong, rec.Code, rec.Body)
 		}
 	}
-	c.want(200, list, "GET", url, "")
-	c.want(200, `{"paths":[]}`, "PUT", url, `{"paths":[]}`)
+	c.want(200, list+defaults+`}`, "GET", url, "")
+	// The patterns alone, with spaces and a duplicate; the folders stay.
+	const patterns = `"patterns":["*.iso","cache/"],"left_out":{"counted_at":null,"patterns":[]}`
+	c.want(200, list+patterns+`}`, "PUT", url, `{"patterns":[" *.iso","cache/","*.iso"]}`)
+	c.want(200, `{"paths":[],`+patterns+`}`, "PUT", url, `{"paths":[]}`)
+	c.want(200, `{"paths":[],"patterns":[],"left_out":{"counted_at":null,"patterns":[]}}`, "PUT", url, `{"patterns":[]}`)
 }
 
 // Every refusal leaves everything as it was.

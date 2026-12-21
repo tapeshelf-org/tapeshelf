@@ -21,6 +21,9 @@ func collectionScreens(s *site) {
 	// Two buttons are on the pages of the list and on the settings. Where there is a list,
 	// its handlers answer both.
 	var addFolder, preview http.HandlerFunc
+	if a, ok := appFor[collections.LeftOutApp](s); ok {
+		collections.AddLeftOut(s.live, a, s.now) // the setup and the settings have it
+	}
 	if a, ok := appFor[collections.SettingsApp](s); ok {
 		h := collections.NewSettings(s.render, s.live, a, s.now)
 		s.mux.HandleFunc("GET /collections/{id}/settings", access.Read, h.Page)

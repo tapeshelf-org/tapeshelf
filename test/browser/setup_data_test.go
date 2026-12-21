@@ -187,7 +187,7 @@ func TestYourData(t *testing.T) {
 	// What is left out is off the list, and can come back.
 	p.click(`#setup-data-undecided button[aria-label="Leave out, ` + music + `"]`)
 	p.waitUntil("one is left", shows("#setup-data-left", "1 folder"))
-	if out, err := n.app.Exclusions(t.Context()); err != nil || len(out) != 1 || out[0] != music {
+	if out, err := n.app.Exclusions(t.Context()); err != nil || len(out.Paths) != 1 || out.Paths[0] != music {
 		t.Errorf("left out are %v, %v", out, err)
 	}
 }

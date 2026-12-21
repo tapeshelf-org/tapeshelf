@@ -56,6 +56,15 @@ INSERT INTO exclusions (path) VALUES (?);
 -- name: DeleteExclusions :exec
 DELETE FROM exclusions;
 
+-- name: ListLeftOutPatterns :many
+SELECT pattern FROM left_out_patterns ORDER BY position;
+
+-- name: AddLeftOutPattern :exec
+INSERT INTO left_out_patterns (position, pattern) VALUES (?, ?);
+
+-- name: DeleteLeftOutPatterns :exec
+DELETE FROM left_out_patterns;
+
 -- name: SetFolderScan :exec
 UPDATE folders SET scan_id = ? WHERE id = ?;
 
@@ -309,17 +318,18 @@ INSERT INTO files (dir_id, name, item_id, size, mtime, content_id, scan_id, owne
 UPDATE files SET item_id = ?, nas = ?, n = ?, size = ?, mtime = ?, content_id = ?, moved_to = ?, scan_id = ? WHERE id = ?;
 
 -- The files whose current content no tape has, not even one that is lost, but that
--- have versions before it.
+-- have versions before it. This and the next three queries are about all files in
+-- some directories, or with only, about some files there.
 -- name: ListChangedSinceWritten :many
 SELECT * FROM files f
-WHERE f.dir_id IN (sqlc.slice(dirs)) AND EXISTS (SELECT 1 FROM past_versions v WHERE v.file_id = f.id)
+WHERE (CAST(@only AS INTEGER) = 0 OR f.id IN (sqlc.slice(files))) AND f.dir_id IN (sqlc.slice(dirs)) AND EXISTS (SELECT 1 FROM past_versions v WHERE v.file_id = f.id)
     AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = f.content_id)
     AND NOT EXISTS (SELECT 1 FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = f.content_id);
 
 -- Files that were moved to one that DeleteFilesWithoutTape is going to delete.
 -- name: ForgetMovesWithoutTape :exec
 UPDATE files SET nas = 1, moved_to = NULL WHERE files.moved_to IN (
-    SELECT f.id FROM files f WHERE f.dir_id IN (sqlc.slice(dirs))
+    SELECT f.id FROM files f WHERE (CAST(@only AS INTEGER) = 0 OR f.id IN (sqlc.slice(files))) AND f.dir_id IN (sqlc.slice(dirs))
     AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = f.content_id)
     AND NOT EXISTS (SELECT 1 FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = f.content_id)
     AND NOT EXISTS (SELECT 1 FROM snapshot_changes s WHERE s.file_id = f.id));
@@ -328,14 +338,15 @@ UPDATE files SET nas = 1, moved_to = NULL WHERE files.moved_to IN (
 -- would not be those of its files any more.
 -- name: DeleteFilesWithoutTape :many
 DELETE FROM files
-WHERE files.dir_id IN (sqlc.slice(dirs)) AND NOT EXISTS (SELECT 1 FROM past_versions v WHERE v.file_id = files.id)
+WHERE (CAST(@only AS INTEGER) = 0 OR files.id IN (sqlc.slice(files))) AND files.dir_id IN (sqlc.slice(dirs))
+    AND NOT EXISTS (SELECT 1 FROM past_versions v WHERE v.file_id = files.id)
     AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = files.content_id)
     AND NOT EXISTS (SELECT 1 FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = files.content_id)
     AND NOT EXISTS (SELECT 1 FROM snapshot_changes s WHERE s.file_id = files.id)
 RETURNING content_id, item_id;
 
 -- name: SetFilesLeft :exec
-UPDATE files SET nas = 3 WHERE dir_id IN (sqlc.slice(dirs)) AND nas = 0;
+UPDATE files SET nas = 3 WHERE (CAST(@only AS INTEGER) = 0 OR id IN (sqlc.slice(files))) AND dir_id IN (sqlc.slice(dirs)) AND nas = 0;
 
 -- name: ListFilesByID :many
 SELECT sqlc.embed(f), d.collection_id FROM files f JOIN dirs d ON d.id = f.dir_id WHERE f.id IN (sqlc.slice(ids));

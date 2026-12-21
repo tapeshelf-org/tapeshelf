@@ -12,7 +12,7 @@
     <script src="/static/VERSION/app.js" defer></script>
     <script src="/static/VERSION/htmax.min.js" defer></script>
   </head>
-  <body class="setup" hx-sse:connect="/events?show=setup-data-scan,setup-data-collections,setup-data-undecided,setup-data-left,setup-recovery" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+  <body class="setup" hx-sse:connect="/events?show=setup-data-scan,setup-data-collections,setup-data-undecided,setup-data-left,left-out-patterns,setup-recovery" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
     <main id="shell-main" class="setup-main stack" hx-action="" hx-method="get" hx-trigger="stale from:body" hx-select="#shell-main" hx-swap="outerMorph" hx-status:404="swap:outerMorph" hx-status:4xx="swap:none" hx-status:5xx="swap:none">
       <header class="setup-header">
         <div class="brand">
@@ -1208,6 +1208,60 @@
               </li>
             </ul>
             <p class="hint">The type of a file alone never decides. Where the numbers say little, we don&#39;t guess. Nothing is created or left out before you say so.</p>
+          </div>
+          <div class="box box--raised">
+            <div class="heading">
+              <div class="heading-text">
+                <h2>Always left out</h2>
+              </div>
+            </div>
+            <div id="left-out-patterns" class="left-out">
+              <ul class="left-out-patterns" aria-label="Always left out">
+                <li>
+                  <span class="chip">
+                    <code class="chip-text">node_modules/</code>&#32;
+                    <button type="button" id="left-out-patterns:put:/storage/exclusions:node_modules/" class="btn btn--bare btn--glyph" hx-action="/storage/exclusions" hx-method="put" hx-target="#left-out-patterns" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;remove_pattern&#34;:&#34;node_modules/&#34;}" aria-label="Remove, node_modules/">×</button>
+                  </span>
+                </li>
+                <li>
+                  <span class="chip">
+                    <code class="chip-text">.cache/</code>&#32;
+                    <button type="button" id="left-out-patterns:put:/storage/exclusions:.cache/" class="btn btn--bare btn--glyph" hx-action="/storage/exclusions" hx-method="put" hx-target="#left-out-patterns" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;remove_pattern&#34;:&#34;.cache/&#34;}" aria-label="Remove, .cache/">×</button>
+                  </span>
+                </li>
+                <li>
+                  <span class="chip">
+                    <code class="chip-text">.Trash*/</code>&#32;
+                    <button type="button" id="left-out-patterns:put:/storage/exclusions:.Trash*/" class="btn btn--bare btn--glyph" hx-action="/storage/exclusions" hx-method="put" hx-target="#left-out-patterns" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;remove_pattern&#34;:&#34;.Trash*/&#34;}" aria-label="Remove, .Trash*/">×</button>
+                  </span>
+                </li>
+                <li>
+                  <span class="chip">
+                    <code class="chip-text">*.tmp</code>&#32;
+                    <button type="button" id="left-out-patterns:put:/storage/exclusions:*.tmp" class="btn btn--bare btn--glyph" hx-action="/storage/exclusions" hx-method="put" hx-target="#left-out-patterns" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;remove_pattern&#34;:&#34;*.tmp&#34;}" aria-label="Remove, *.tmp">×</button>
+                  </span>
+                </li>
+                <li>
+                  <span class="chip">
+                    <code class="chip-text">Thumbs.db</code>&#32;
+                    <button type="button" id="left-out-patterns:put:/storage/exclusions:Thumbs.db" class="btn btn--bare btn--glyph" hx-action="/storage/exclusions" hx-method="put" hx-target="#left-out-patterns" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;remove_pattern&#34;:&#34;Thumbs.db&#34;}" aria-label="Remove, Thumbs.db">×</button>
+                  </span>
+                </li>
+                <li>
+                  <span class="chip">
+                    <code class="chip-text">.DS_Store</code>&#32;
+                    <button type="button" id="left-out-patterns:put:/storage/exclusions:.DS_Store" class="btn btn--bare btn--glyph" hx-action="/storage/exclusions" hx-method="put" hx-target="#left-out-patterns" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;remove_pattern&#34;:&#34;.DS_Store&#34;}" aria-label="Remove, .DS_Store">×</button>
+                  </span>
+                </li>
+              </ul>
+              <p class="small muted">3.2 GB left out this way, counted at 18:40.</p>
+            </div>
+            <div id="left-out-patterns-error" class="error action-error" role="alert"></div>
+            <form id="left-out-add" class="left-out-add" hx-put="/storage/exclusions" hx-target="#left-out-patterns" hx-swap="outerMorph" hx-sync="drop" data-reset>
+              <input class="grow" name="add_pattern" required maxlength="255" autocomplete="off" spellcheck="false" placeholder="Add a pattern, e.g. *.iso" aria-label="Add a pattern">
+              <button class="btn btn--40" type="submit">Add</button>
+            </form>&#32;
+            <p class="hint">A name that ends with / leaves out folders, any other one files, at any depth. * stands for any characters, ? for one.</p>
           </div>
         </aside>
       </div>

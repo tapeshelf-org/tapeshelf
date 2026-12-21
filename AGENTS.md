@@ -708,12 +708,13 @@ If a merge conflicts in `internal/store/gen`, take either side and run `make gen
 
 ## Catalog
 
-The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_collection_color`, `add_scan_results`, `add_item_rules`, `add_gone_totals`, `add_search`, `add_item_choice`, `add_accepted_suggestions`, `add_file_metadata`, `add_write_holds`, `add_summaries`, `add_summary_groups`, `add_summary_group_index`, `add_summary_search`, `add_snapshots`, `add_snapshot_skips`, `add_snapshot_copies`, `add_snapshot_folders` and, for `first_order`, `add_first_archive`, which have a comment for each. `internal/catalog` is the only package that uses them. `internal/collection` decides what may be stored in the first two rows of this table; it works in one `store.WriteTx` with `catalog.In(ctx, q)`, and asks `job.OfCollection(ctx, q, slug)` about jobs. So a rule and the change that depends on it are never apart, and each table still has one owner.
+The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_collection_color`, `add_scan_results`, `add_item_rules`, `add_gone_totals`, `add_search`, `add_item_choice`, `add_accepted_suggestions`, `add_file_metadata`, `add_write_holds`, `add_summaries`, `add_summary_groups`, `add_summary_group_index`, `add_summary_search`, `add_snapshots`, `add_snapshot_skips`, `add_snapshot_copies`, `add_snapshot_folders`, `add_left_out_patterns` and, for `first_order`, `add_first_archive`, which have a comment for each. `internal/catalog` is the only package that uses them. `internal/collection` decides what may be stored in the first two rows of this table; it works in one `store.WriteTx` with `catalog.In(ctx, q)`, and asks `job.OfCollection(ctx, q, slug)` about jobs. So a rule and the change that depends on it are never apart, and each table still has one owner.
 
 | Table | One row for |
 | --- | --- |
 | `collections`, `folders`, `scans` | a collection, a folder of the NAS that belongs to it, a run of the scanner |
 | `exclusions` | a folder that is left out on purpose |
+| `left_out_patterns` | a pattern of names that is always left out, at its place in the list |
 | `first_order` | a collection in the order that the user has chosen for the first archive |
 | `scanned_mounts` | what was mounted at a path when its files were last seen |
 | `folder_stats` | the totals of a folder near the top of the storage folder, in a collection or not |
@@ -817,7 +818,7 @@ The places of the copies of a collection are written with `library.SetCopyPlaces
 
 ### Who a folder belongs to
 
-`docs/product.md`, "Folders", has the rule: the nearest folder above a file decides, whether it belongs to a collection or is left out. `nearest` in `internal/collection/folders.go` is its only implementation. After any change of folders or exclusions, `leave` applies it to the files that the catalog has. The collection that a folder goes to gets the files with the next scan.
+`docs/product.md`, "Folders", has the rule: the nearest folder above a file decides, whether it belongs to a collection or is left out. `nearest` in `internal/collection/folders.go` is its only implementation. After any change of folders or exclusions, `leave` applies it to the files that the catalog has. The collection that a folder goes to gets the files with the next scan. A folder that a pattern of names matches (`internal/collection/patterns.go`) ends the search as an exclusion does, but a change of the patterns changes nothing at once: the next scan notes what the catalog has of them, and `Collections.LeaveOut` takes it out after the walk.
 
 The settings of a kind are one JSON value in `collections.settings`, because only `internal/collection` looks into it. A new setting needs a field and a default in `settings.go`, and no migration. Read them through `Collections.Get`, never from the column.
 

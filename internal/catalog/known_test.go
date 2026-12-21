@@ -199,11 +199,11 @@ func TestWhatDoesNotBelongIsLeftOut(t *testing.T) {
 		if _, err := tx.Sources(); err != nil {
 			return nil, false, err
 		}
-		return func(folder string) (func(string) (string, error), error) {
+		return func(folder, _ string) (func() (string, error), error) {
 			if folder != "in" {
 				return nil, nil
 			}
-			return func(string) (string, error) { return "in", nil }, nil
+			return func() (string, error) { return "in", nil }, nil
 		}, false, nil
 	}
 	changes, err := l.RecordScan(t.Context(), batch)

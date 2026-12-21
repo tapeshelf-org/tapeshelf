@@ -119,6 +119,10 @@ type Config struct {
 	Nightly func(context.Context) (*schedule.Daily, error)
 	// Busy returns the number of a job that uses files of the user now, or 0.
 	Busy func(context.Context) (int64, error)
+	// LeaveOut takes out of a collection what the patterns of names leave out now and the
+	// catalog still has, and says whether it could. *collection.Collections has it; nil
+	// leaves everything as it is.
+	LeaveOut func(ctx context.Context, collection int64, folders []string, files []int64) (bool, error)
 }
 
 // Scanner runs one scan at a time. It is safe for concurrent use.
@@ -137,6 +141,7 @@ type Scanner struct {
 	stop     context.CancelCauseFunc
 	changed  map[int64]bool // the collections in which the scan that runs has found something new
 	quiet    bool           // every file that can be read has been read since the last scan
+	counted  *Counted       // see Status.Counted
 	progress *events.Progress
 }
 
@@ -186,6 +191,9 @@ type Status struct {
 	// Unread are the files in collections that nobody has read yet, so that their hash
 	// is not known. They are read between the scans, except those of cloud mounts.
 	Unread catalog.Amount
+	// Counted is what the patterns of names left out at the last scan that has counted it,
+	// or nil before that one.
+	Counted *Counted
 }
 
 // Report is what is stored about a scan.
@@ -206,6 +214,9 @@ type Report struct {
 	// Problems are the first hundred, those of collections first.
 	Problems     []Problem `json:"problems"`
 	MoreProblems int       `json:"more_problems"`
+	// LeftOut is what each pattern of names has left out. It is nil in a report from
+	// before the patterns.
+	LeftOut []LeftOut `json:"left_out"`
 }
 
 // Problem is something that the scan could not judge. The files that the catalog has
@@ -295,6 +306,7 @@ func (s *Scanner) Status(ctx context.Context) (Status, error) {
 	s.mu.Lock()
 	status, last := s.status, s.last
 	status.Problems = slices.Clone(status.Problems)
+	status.Counted = s.counted
 	s.mu.Unlock()
 	nightly, err := s.Nightly(ctx)
 	if err != nil {
@@ -410,7 +422,9 @@ func (s *Scanner) due(ctx context.Context, now time.Time) time.Time {
 // is repeated at once. If that was already the repetition, the scan may be what stops
 // the server, so the next one waits for the night.
 func (s *Scanner) restore(ctx context.Context) error {
-	scans, err := s.Catalog.LastScans(ctx, 2)
+	// Two say how the last one has ended; the others are for the last count of the patterns,
+	// which a few scans that were cancelled in a row do not lose.
+	scans, err := s.Catalog.LastScans(ctx, 10)
 	if err != nil || len(scans) == 0 {
 		return err
 	}
@@ -438,6 +452,19 @@ func (s *Scanner) restore(ctx context.Context) error {
 	s.lastID = newest.ID
 	if s.status.State != Idle {
 		return nil // somebody was faster
+	}
+	s.counted = nil
+	for i, one := range scans {
+		var r Report
+		if i == 0 {
+			r = report
+		} else if one.Result == "" || json.Unmarshal([]byte(one.Result), &r) != nil {
+			break
+		}
+		if counts(r) {
+			s.counted = &Counted{At: one.StartedAt, Patterns: r.LeftOut}
+			break
+		}
 	}
 	s.status.StartedAt, s.status.FinishedAt, s.status.Report = &newest.StartedAt, newest.FinishedAt, report
 	if !again {
@@ -498,6 +525,7 @@ func (s *Scanner) scan(ctx context.Context) (again bool) {
 	if r != nil {
 		report.Problems, report.MoreProblems = r.problems.list()
 		report.Emptied = r.emptied
+		report.LeftOut = r.leftOutReport()
 		if err := r.finish(ctx, finished, report); err != nil && ctx.Err() == nil {
 			s.Log.ErrorContext(ctx, "cannot record the end of the scan", "err", err)
 			report.Result = Failed
@@ -528,6 +556,9 @@ func (s *Scanner) scan(ctx context.Context) (again bool) {
 	s.stop = nil
 	s.status.State, s.status.FinishedAt, s.status.WaitsForJob, s.status.Report = Idle, &finished, 0, report
 	s.status.Unread = catalog.Amount{Files: files, Bytes: bytes}
+	if counts(report) {
+		s.counted = &Counted{At: started, Patterns: report.LeftOut}
+	}
 	// Their numbers are others now. One event for each is enough, however many files there are.
 	for _, slug := range changedIn {
 		s.Bus.Publish(events.CollectionUpdated{Collection: slug})

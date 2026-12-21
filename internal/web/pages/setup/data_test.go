@@ -19,6 +19,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/collections"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
@@ -80,9 +81,9 @@ func (a *dataApp) Changes(ctx context.Context) (*collection.NASChanges, error) {
 	return a.App.Changes(ctx)
 }
 
-func (a *dataApp) Exclusions(ctx context.Context) ([]string, error) {
+func (a *dataApp) Exclusions(ctx context.Context) (*app.Exclusions, error) {
 	if a.none {
-		return nil, nil
+		return &app.Exclusions{}, nil
 	}
 	return a.App.Exclusions(ctx)
 }
@@ -126,6 +127,7 @@ func evening() time.Time { return time.Date(2026, time.December, 18, 19, 50, 0, 
 
 func newDataHandler(a *dataApp) *DataHandler {
 	rd, live := newLive(a.App)
+	collections.AddLeftOut(live, a, evening)
 	return NewData(rd, live, a, evening)
 }
 

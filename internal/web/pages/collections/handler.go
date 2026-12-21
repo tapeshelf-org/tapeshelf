@@ -35,11 +35,11 @@ type App interface {
 	Scan(ctx context.Context) (scan.Status, error)
 	Changes(ctx context.Context) (*collection.NASChanges, error)
 	Suggestions(ctx context.Context) (*collection.Suggestions, error)
-	Exclusions(ctx context.Context) ([]string, error)
+	Exclusions(ctx context.Context) (*app.Exclusions, error)
 	StorageTree(ctx context.Context, path string) ([]storage.Node, error)
 
 	AddFolder(ctx context.Context, id string, folder collection.NewFolder) (*collection.Folder, error)
-	SetExclusions(ctx context.Context, paths []string) ([]string, error)
+	SetExclusions(ctx context.Context, change app.ExclusionsChange) (*app.Exclusions, error)
 	PreviewCollection(ctx context.Context, request collection.PreviewRequest) (*app.CollectionPreview, error)
 	ArchiveCollection(ctx context.Context, id string, force bool) (*job.Job, error)
 	CreateCollection(ctx context.Context, set collection.Changes, folders []collection.NewFolder) (*collection.Collection, error)
@@ -141,7 +141,7 @@ func (h *Handler) undecided(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	vm := UndecidedOn(undecidedID, changes.NotInCollection, all, excluded)
+	vm := UndecidedOn(undecidedID, changes.NotInCollection, all, excluded.Paths)
 	for i := range vm.Rows {
 		vm.Rows[i].Guess = Guess(vm.Rows[i].Path, s, all)
 	}
@@ -220,29 +220,47 @@ func (h *Handler) AddFolder(w http.ResponseWriter, r *http.Request) {
 	h.live.Answer(w, r, undecidedID, err)
 }
 
-// LeaveOut takes a folder to the list of those that are left out on purpose, or off it. The
-// list is the one of now and not that of the page, which can be old: otherwise the button
-// would undo what somebody has done in another tab.
+// LeaveOut takes a folder to the list of those that are left out on purpose, or off it, and
+// a pattern of names to its list, or off it. The lists are those of now and not those of the
+// page, which can be old: otherwise the button would undo what somebody has done in another
+// tab. A list that the request does not touch stays as it is.
 func (h *Handler) LeaveOut(w http.ResponseWriter, r *http.Request) {
-	all, err := h.exclusions(r)
+	change, err := h.exclusions(r)
 	if err == nil {
-		_, err = h.app.SetExclusions(r.Context(), all)
+		_, err = h.app.SetExclusions(r.Context(), change)
 	}
-	h.live.Answer(w, r, undecidedID, err)
+	id := undecidedID
+	if change.Paths == nil && change.Patterns != nil {
+		id = LeftOutID
+	}
+	h.live.Answer(w, r, id, err)
 }
 
-func (h *Handler) exclusions(r *http.Request) ([]string, error) {
-	all, err := h.app.Exclusions(r.Context())
+func (h *Handler) exclusions(r *http.Request) (app.ExclusionsChange, error) {
+	var change app.ExclusionsChange
+	now, err := h.app.Exclusions(r.Context())
 	if err != nil {
-		return nil, err
+		return change, err
 	}
-	out, v := slices.Clone(all), fields(r)
-	for _, path := range v[fieldLeaveOut] {
-		if !slices.Contains(out, path) {
-			out = append(out, path)
+	v := fields(r)
+	if v.Has(fieldLeaveOut) || v.Has(fieldPutBack) {
+		change.Paths = edited(now.Paths, v[fieldLeaveOut], v[fieldPutBack])
+	}
+	if v.Has(fieldAddPattern) || v.Has(fieldRemovePattern) {
+		change.Patterns = edited(now.Patterns, v[fieldAddPattern], v[fieldRemovePattern])
+	}
+	return change, nil
+}
+
+// edited is a list with some entries added at its end, and others taken out.
+func edited(list, add, remove []string) []string {
+	out := slices.Clone(list)
+	for _, entry := range add {
+		if !slices.Contains(out, entry) {
+			out = append(out, entry)
 		}
 	}
-	return slices.DeleteFunc(out, func(path string) bool { return slices.Contains(v[fieldPutBack], path) }), nil
+	return slices.DeleteFunc(out, func(entry string) bool { return slices.Contains(remove, entry) })
 }
 
 // Preview returns the form with what it would do, and with the lines of folders that

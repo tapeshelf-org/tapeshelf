@@ -199,9 +199,11 @@ func (h *DataHandler) tree(ctx context.Context) (*tree, error) {
 	for _, c := range all {
 		t.names[c.ID], t.kinds[c.ID] = c.Name, c.Kind
 	}
-	if t.excluded, err = h.app.Exclusions(ctx); err != nil {
+	excluded, err := h.app.Exclusions(ctx)
+	if err != nil {
 		return nil, err
 	}
+	t.excluded = excluded.Paths
 	status, err := h.app.Scan(ctx)
 	if err != nil {
 		return nil, err

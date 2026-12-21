@@ -241,10 +241,10 @@ paths:
     get:
       operationId: getExclusions
       security: [{ token: [read] }]
-      summary: The folders that are left out on purpose.
+      summary: The folders that are left out on purpose, and the names that are always left out.
       responses:
         "200":
-          description: The list, by path.
+          description: The folders by path, the patterns in their order, and what these left out at the last scan.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Exclusions" }
@@ -252,19 +252,24 @@ paths:
     put:
       operationId: setExclusions
       security: [{ token: [manage] }]
-      summary: Replaces the folders that are left out on purpose.
+      summary: Replaces the folders that are left out on purpose, the patterns of names, or both.
       description: |
         Nothing in these folders is archived, also inside a folder of a collection. A
         folder of a collection inside one of them is archived. The folders need not
         exist. One that belongs to a collection is refused with `conflict`.
+
+        A pattern is a name that is left out at any depth: one that ends with `/`
+        matches folders, any other one files, and `*` and `?` stand for any characters
+        and for one. A change of the patterns counts from the next scan, which this does
+        not start. A list that is not in the body stays as it is; one of the two is required.
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/Exclusions" }
+            schema: { $ref: "#/components/schemas/ExclusionsChange" }
       responses:
         "200":
-          description: The new list, by path and without duplicates.
+          description: The new lists, without duplicates.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Exclusions" }
@@ -4539,9 +4544,31 @@ components:
         count: { type: integer, minimum: 0, maximum: 9999 }
     Exclusions:
       type: object
-      required: [paths]
+      required: [paths, patterns, left_out]
       properties:
         paths: { type: array, items: { type: string }, examples: [[/storage/movies, /storage/projects/vm-images]] }
+        patterns: { type: array, maxItems: 100, items: { type: string, minLength: 1, maxLength: 255 }, examples: [[node_modules/, .cache/, .Trash*/, "*.tmp", Thumbs.db, .DS_Store]] }
+        left_out:
+          type: object
+          description: What the patterns left out at the last scan that ended complete or incomplete. A pattern that was added since is not in `patterns` here.
+          required: [counted_at, patterns]
+          properties:
+            counted_at: { type: [string, "null"], format: date-time, description: When that scan began; null before the first one. }
+            patterns:
+              type: array
+              items:
+                type: object
+                required: [pattern, files, bytes]
+                properties:
+                  pattern: { type: string, examples: [node_modules/] }
+                  files: { type: integer, minimum: 0 }
+                  bytes: { type: integer, minimum: 0 }
+    ExclusionsChange:
+      type: object
+      minProperties: 1
+      properties:
+        paths: { type: array, items: { type: string }, examples: [[/storage/movies, /storage/projects/vm-images]] }
+        patterns: { type: array, maxItems: 100, items: { type: string }, examples: [[node_modules/, "*.iso"]] }
     Error:
       type: object
       required: [error]

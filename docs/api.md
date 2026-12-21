@@ -355,6 +355,14 @@ type ScanStatus struct {
     Unread Amount     // files in collections that nobody has read yet
     NextAt *time.Time // the next scan by itself; null if it is switched off
 }
+type Exclusions struct {   // what no collection gets; docs/product.md, "Names that are always left out"
+    Paths    []string      // folders left out on purpose
+    Patterns []string      // names at any depth, in their order: "node_modules/" for folders, "*.tmp" for files; at most 100
+    LeftOut  struct {      // what the patterns left out at the last scan that ended complete or incomplete
+        CountedAt *time.Time // when it began; null before the first one
+        Patterns  []struct{ Pattern string; Files, Bytes int64 } // without a pattern that was added since
+    }
+}
 type Changes struct {
     ScannedAt *time.Time
     ChangeAmounts
@@ -522,7 +530,7 @@ Scope: R = read, Q = queue, M = manage, A = admin. Of two, the first is for GET 
 | GET `/setup/suggestions` | suggested collections, and a guess for each folder without one | → `[]Suggestion` | R | SetupSources, Collections |
 | POST `/setup/suggestions/{id}/accept` | create the collection as suggested | → `201` `Collection`, or `200` if it was accepted before | A | SetupSources · Add |
 | DELETE `/setup/suggestions/{id}/accept` | remove that collection again | none | A | SetupSources · Undo |
-| GET, PUT `/storage/exclusions` | folders left out on purpose; PUT replaces the whole list | `{paths}` → `{paths}` | R / M | SetupSources, Collections · Leave out |
+| GET, PUT `/storage/exclusions` | folders left out on purpose, and the patterns of names that are always left out, with what these left out at the last scan; PUT replaces a whole list, and leaves one that it does not have as it is | `{paths?, patterns?}` → `Exclusions` | R / M | SetupSources, Collections · Leave out; SetupSources, SettingsCatalog · Always left out |
 | GET `/plan` | first-archive plan | → `Plan` | R | SetupPlan, FirstDay |
 | PUT `/plan` | order and "Later" | `{version, order: [ids], later: [ids]}` → `Plan` | M | SetupPlan · drag, ↑ ↓, Later; FirstDay · Change the order |
 | POST `/plan/reset` | back to the suggested order | → `Plan` | M | SetupPlan · Reset to our order |

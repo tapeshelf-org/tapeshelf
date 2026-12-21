@@ -435,6 +435,11 @@ type LabelLayout struct {
 	SpineUp  int64
 }
 
+type LeftOutPattern struct {
+	Position int64
+	Pattern  string
+}
+
 type MissingFile struct {
 	TapeID   int64
 	TapeFile int64

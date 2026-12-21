@@ -19,6 +19,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/collections"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
@@ -89,7 +90,7 @@ func (h *CatalogHandler) Page(w http.ResponseWriter, r *http.Request) { h.page(w
 // page has a dialog over it, or nil.
 func (h *CatalogHandler) page(w http.ResponseWriter, r *http.Request, dialog *DeleteVM) {
 	live := h.live.Page(r)
-	vm := CatalogPageVM{Form: live.Fragment(catalogID), Dialog: dialog}
+	vm := CatalogPageVM{Form: live.Fragment(catalogID), Dialog: dialog, LeftOut: live.Fragment(collections.LeftOutID)}
 	live.Inside(backupID)
 	live.Inside(previewsID)
 	vm.Frame = newFrame(live, Catalog)

@@ -24,6 +24,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/collections"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
@@ -67,7 +68,13 @@ func TestCatalogPageForReaders(t *testing.T) {
 }
 
 func catalogForm(h site) url.Values {
-	return sent(ask(h.catalog.Page, "GET", "/settings/catalog", nil).Body.String())
+	return sent(settingsForm(ask(h.catalog.Page, "GET", "/settings/catalog", nil).Body.String()))
+}
+
+// settingsForm is the page without the box of the patterns of names, which is another form.
+func settingsForm(page string) string {
+	before, _, _ := strings.Cut(page, `id="`+collections.LeftOutID+`"`)
+	return before
 }
 
 func TestSaveCatalog(t *testing.T) {
@@ -137,7 +144,7 @@ func TestLockedCatalog(t *testing.T) {
 	a := open(t, lockedCatalog...)
 	h := handlers(a)
 	body := ask(h.catalog.Page, "GET", "/settings/catalog", nil).Body.String()
-	form := sent(body)
+	form := sent(settingsForm(body))
 	if len(form) != 2 {
 		t.Errorf("the form sends %v, although everything is locked", form)
 	}

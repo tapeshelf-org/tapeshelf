@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 21, 2026: 1330 decisions; 1239 with a test, 78 with an issue (some of them also with a test that proves a part), 22 not testable here.
+As of December 21, 2026: 1355 decisions; 1263 with a test, 78 with an issue (some of them also with a test that proves a part), 23 not testable here.
 
 ## Who it is for
 
@@ -77,6 +77,31 @@ As of December 21, 2026: 1330 decisions; 1239 with a test, 78 with an issue (som
 | A folder that leaves stops waiting in the old collection, its tape files stay there, and the new one writes its own tapes. | `internal/collection` `TestFilesFollowTheirFolder` |
 | Folder changes are refused while a job of a collection that would lose files runs. | `internal/collection` `TestAFolderStaysWhileAJobRuns` |
 | Nothing of this changes a file on the NAS. | `internal/collection` `TestTheStorageStaysAsItIs` |
+| Some names are left out wherever they are, by patterns. | `internal/collection` `TestPatternsInTheLayout` |
+
+### Names that are always left out
+
+| Decision | Proved by |
+| --- | --- |
+| One list for all collections, on Your data and on Settings › Catalog, as chips that can be removed and a field to add one. | `internal/web/pages/setup` `TestDataPage`; `internal/web/pages/settings` `TestCatalogPage` (golden files `data-page-*.html`, `catalog*.html`); `internal/web/pages/collections` `TestFolderActions`, `TestPatternsBox` |
+| A new catalog, and one from before this rule, has `node_modules/`, `.cache/`, `.Trash*/`, `*.tmp`, `Thumbs.db` and `.DS_Store`. | `internal/catalog` `TestPatternsAreKept` (the migration adds them to every catalog); `internal/api` `TestExclusions` |
+| The list keeps its order, has at most 100 patterns, and can be empty. | `internal/catalog` `TestPatternsAreKept`; `internal/collection` `TestCheckPatterns`; `internal/api` `TestExclusions` |
+| No environment variable sets the list. | Not testable here: the absence of a feature. |
+| A pattern is a name at any depth; `/` at its end for folders; `*` and `?`; everything else literal; capital letters differ. | `internal/collection` `TestPatternsInTheLayout` |
+| No `/` except at the end, not `.` or `..`, at most 255 bytes, a character besides `*` and `?`; spaces at the ends go, duplicates are not added. | `internal/collection` `TestCheckPatterns`; `internal/api` `TestExclusions` |
+| A matched folder is left out with everything in it; a folder of a collection inside it, or chosen by its path, is archived; the marker `.tapeshelf-item` never is left out. | `internal/collection` `TestPatternsInTheLayout`, `TestUnassigned` (cases "a folder that a pattern leaves out", "a pattern above a collection") |
+| A scan does not record what a pattern matches, but lists it to count it, and folders in no collection keep its files in their totals. | `internal/scan` `TestPatternsInAScan`; `internal/collection` `TestUnassigned` (case "a pattern inside a folder of nobody") |
+| A change counts from the next scan and starts none; until then the catalog stays, and the box says that the next scan counts the new pattern. | `internal/collection` `TestLeaveOut`; `internal/scan` `TestPatternsInAScan`; `internal/api` `TestLeftOutCount`; `internal/web/pages/collections` `TestPatternsBox` |
+| A change of the patterns during a scan leads to another scan. | `internal/collection` `TestPatternsInTheLayout` (`SameIn`); `internal/scan` `TestAPatternThatChangesDuringTheScan` |
+| What a new pattern matches leaves its collection: what a tape has stays as its version on tape and is "left", the rest is forgotten, nothing counts as deleted, also a matched folder that is gone. | `internal/catalog` `TestLeaveFiles`; `internal/collection` `TestLeaveOut`; `internal/scan` `TestPatternsInAScan`, `TestAPatternForAFolderThatIsGone` |
+| The next snapshot does not have these files, and the snapshots before keep them. | `internal/catalog` `TestPastOfAFolderThatHasLeft` (the same state as a folder that leaves) |
+| While a job of the collection runs, nothing leaves it, and a later scan tries again. | `internal/collection` `TestLeaveOut` |
+| What a removed pattern matched comes back: new without a tape, with nothing to write if a tape has it. | `internal/catalog` `TestLeaveFiles`; `internal/scan` `TestPatternsInAScan`; `test/e2e` `TestPatternsChangeNothingOnTheNASOrOnATape` |
+| Nothing on the NAS or on a tape changes because of a pattern. | `test/e2e` `TestPatternsChangeNothingOnTheNASOrOnATape`; `internal/scan` `TestPatternsInAScan` |
+| A restore does not ask the patterns. | `test/e2e` `TestPatternsChangeNothingOnTheNASOrOnATape` |
+| Every complete or incomplete scan counts, in the whole storage folder but not in folders left out on purpose; a file counts once, for the nearest matched folder or the first pattern. | `internal/scan` `TestPatternsInAScan` |
+| The box has the bytes of all patterns and when that scan began; a new pattern is "counted at the next scan", a removed one does not count; the API has each pattern. | `internal/web/pages/collections` `TestPatternsBox`; `internal/api` `TestLeftOutCount` |
+| A cancelled or interrupted scan keeps the numbers of the one before, also after a restart. | `internal/scan` `TestTheCountStays` |
 
 ### Settings and their defaults
 
@@ -772,6 +797,7 @@ As of December 21, 2026: 1330 decisions; 1239 with a test, 78 with an issue (som
 | Several versions come back side by side as `x.version-2`. | `internal/collection/restoring` `TestVersions` |
 | A folder size with deleted files or old versions is an estimate, and says "about". | `internal/collection` `TestSelected` (case "a folder with an old version") |
 | Bad UTF-8 and direction marks show as `�`, a line break as `␊`; the file comes back with its real name. | `internal/web/format` `TestPath`; `test/browser` `TestRestoreByPath`; `internal/catalog` `TestNamesAreKeptExactly` |
+| A file that a pattern matches now comes back like any other that a tape has. | `test/e2e` `TestPatternsChangeNothingOnTheNASOrOnATape` |
 
 ### Looking at the past
 
@@ -1434,6 +1460,7 @@ As of December 21, 2026: 1330 decisions; 1239 with a test, 78 with an issue (som
 | Beside the tree the dialog says what is in the chosen folder and why a collection cannot have it. | `internal/web/pages/setup` `TestChosenFolder` |
 | A folder belongs to one collection: a folder of another must be removed there first, folders inside move, those inside a new outer one stay, none twice. | `internal/collection` `TestWhichFoldersCanBeAdded`, `TestFoldersAtTheSameTime`; `internal/web/pages/setup` `TestChosenFolder` (cases "owned", "around") |
 | What is left out stays out until put back, but a folder inside it can be added. | `internal/collection` `TestExclusions`; `internal/web/pages/setup` `TestTreeNotes` |
+| The box "Always left out" has the patterns, a field to add one, and how much they left out at the last scan. | `internal/web/pages/setup` `TestDataPage` (golden files `data-page-*.html`); `internal/web/pages/collections` `TestPatternsBox` |
 | The dialog says that a file on a cloud mount must be downloaded to go on tape. | `internal/web/pages/setup` `TestChosenFolder` (case "cloud") |
 | The number of tapes in the dialog is an estimate from sizes. | `internal/web/pages/setup` `TestSummary` |
 | "Add" creates a suggested collection as shown, and "Undo" removes it again. | `internal/collection` `TestAcceptAndUndo`; `internal/web/pages/setup` `TestSuggestionsOnThePage` |
@@ -1510,6 +1537,7 @@ As of December 21, 2026: 1330 decisions; 1239 with a test, 78 with an issue (som
 | Cloud mounts outside collections are not listed unless asked; inside a collection they are listed but not read. | `internal/scan` `TestACloudMount`; `internal/scan` `TestChangesSayWhatIsOutOfDate` |
 | Folders in no collection keep only totals by age, size and kind, down to three levels. | `internal/scan` `TestFolderStatistics`; `internal/collection` `TestUnassignedFarDown` |
 | A disk missing from a pool looks like deleted files, and they count as back when it returns. | `internal/scan` `TestAPoolThatHasLostADisk` |
+| Names that are always left out are not recorded; the scan counts them, and a new pattern takes its files out at the next scan. | `internal/scan` `TestPatternsInAScan` |
 
 ### What changed
 
@@ -1530,6 +1558,8 @@ As of December 21, 2026: 1330 decisions; 1239 with a test, 78 with an issue (som
 | For folders in no collection: a cloud number is missing until listed, a silent share keeps an old dated number, deep folders count above. | `internal/collection` `TestUnassigned` (cases "a share that was not there", "a mount that nobody has listed"), `TestUnassignedFarDown` |
 | After a confirmed deletion, files no tape has are "never written", or "an older version". | `internal/scan` `TestAnEmptiedFolderThatIsNotOnTape`; `internal/web/pages/collections` `TestChangedRow` |
 | A stopped collection still has its line. | `internal/web/pages/collections` `TestWaitsFor` (case "archiving is stopped") |
+| A file that a pattern added since matches counts nowhere, also not as "not in a collection"; what a tape has of it is "left". | `internal/scan` `TestPatternsInAScan`; `internal/collection` `TestUnassigned` (case "a folder that a pattern leaves out") |
+| A file that a removed pattern matched counts as one that comes back. | `internal/scan` `TestPatternsInAScan` |
 
 ### Drive test
 

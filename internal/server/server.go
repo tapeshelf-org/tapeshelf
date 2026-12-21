@@ -244,7 +244,7 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 		return own.Disk
 	})
 	scanner = scan.New(scan.Config{
-		Log: log, Bus: bus, Catalog: files, Layout: collections.Layout, Arrange: collections.Arrange, Files: folders, Root: cfg.StorageDir.Value,
+		Log: log, Bus: bus, Catalog: files, Layout: collections.Layout, Arrange: collections.Arrange, LeaveOut: collections.LeaveOut, Files: folders, Root: cfg.StorageDir.Value,
 		Nightly: scanTime(current), Busy: func(ctx context.Context) (int64, error) { return a.JobWithFiles(ctx) }, Keep: keep,
 	})
 	writes := archiving.New(archiving.Config{

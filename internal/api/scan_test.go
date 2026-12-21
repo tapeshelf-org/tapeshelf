@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -176,4 +177,30 @@ func TestScanInJSON(t *testing.T) {
 	if err != nil || string(got) != want {
 		t.Errorf("got  %s, %v\nwant %s", got, err, want)
 	}
+}
+
+// The patterns of names come with what they left out at the last scan, without one that
+// was added since.
+func TestLeftOutCount(t *testing.T) {
+	t.Parallel()
+	root := storageFolder(t)
+	for path, text := range map[string]string{"/games/x.tmp": "temp!", "/home/ann/node_modules/a/b.js": "abc"} {
+		if err := os.MkdirAll(root+path[:strings.LastIndexByte(path, '/')], 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(root+path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c, bus := newStorageClient(t, root)
+	changes := bus.Subscribe()
+	defer changes.Close()
+	const url = "/api/v1/storage/exclusions"
+	s := c.scanStatus(changes, "POST", scanURL, "", 202)
+	at := s.StartedAt.UTC().Format(time.RFC3339Nano)
+	counted := `"left_out":{"counted_at":"` + at + `","patterns":[`
+	c.want(200, `{"paths":[],"patterns":["node_modules/",".cache/",".Trash*/","*.tmp","Thumbs.db",".DS_Store"],`+counted+
+		`{"pattern":"node_modules/","files":1,"bytes":3},{"pattern":".cache/","files":0,"bytes":0},{"pattern":".Trash*/","files":0,"bytes":0},`+
+		`{"pattern":"*.tmp","files":1,"bytes":5},{"pattern":"Thumbs.db","files":0,"bytes":0},{"pattern":".DS_Store","files":0,"bytes":0}]}}`, "GET", url, "")
+	c.want(200, `{"paths":[],"patterns":["*.zip","*.tmp"],`+counted+`{"pattern":"*.tmp","files":1,"bytes":5}]}}`, "PUT", url, `{"patterns":["*.zip","*.tmp"]}`)
 }

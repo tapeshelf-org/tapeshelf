@@ -133,9 +133,14 @@ func (a *recorder) AddFolder(_ context.Context, id string, f collection.NewFolde
 	return nil, a.err
 }
 
-func (a *recorder) SetExclusions(_ context.Context, paths []string) ([]string, error) {
-	a.did = append(a.did, fmt.Sprint("leave out ", paths))
-	return paths, a.err
+func (a *recorder) SetExclusions(_ context.Context, change app.ExclusionsChange) (*app.Exclusions, error) {
+	if change.Paths != nil {
+		a.did = append(a.did, fmt.Sprint("leave out ", change.Paths))
+	}
+	if change.Patterns != nil {
+		a.did = append(a.did, fmt.Sprintf("patterns %q", change.Patterns))
+	}
+	return &app.Exclusions{Paths: change.Paths, Patterns: change.Patterns}, a.err
 }
 
 func (a *recorder) CreateCollection(_ context.Context, set collection.Changes, folders []collection.NewFolder) (*collection.Collection, error) {
@@ -158,6 +163,7 @@ type pages interface {
 
 func handler(a pages) *Handler {
 	rd, live := parts(a)
+	AddLeftOut(live, a, now)
 	return New(rd, live, a, now)
 }
 
@@ -263,32 +269,42 @@ func TestListsForReaders(t *testing.T) {
 func TestFolderActions(t *testing.T) {
 	a := newRecorder()
 	h := handler(a)
-	out, err := a.Exclusions(t.Context())
-	if err != nil || len(out) < 2 {
-		t.Fatalf("left out are %v, %v", out, err)
+	e, err := a.Exclusions(t.Context())
+	if err != nil || len(e.Paths) < 2 || len(e.Patterns) < 2 {
+		t.Fatalf("left out are %v, %v", e, err)
 	}
+	out, patterns := e.Paths, e.Patterns
+	const undecided, leftOut = "collections-undecided", LeftOutID
 	for _, tt := range []struct {
 		handler               http.HandlerFunc
 		method, pattern, path string
 		form                  url.Values
 		did                   string
+		fragment              string
 	}{
-		{h.AddFolder, "POST", "/collections/{id}/folders", "/collections/ps5/folders", url.Values{fieldFolder: {"/storage/cloud"}}, "add ps5{/storage/cloud true}"},
+		{h.AddFolder, "POST", "/collections/{id}/folders", "/collections/ps5/folders", url.Values{fieldFolder: {"/storage/cloud"}}, "add ps5{/storage/cloud true}", undecided},
 		{h.LeaveOut, "PUT", "/storage/exclusions", "/storage/exclusions",
-			url.Values{fieldLeaveOut: {"/storage/cloud"}}, fmt.Sprint("leave out ", append(slices.Clone(out), "/storage/cloud"))},
+			url.Values{fieldLeaveOut: {"/storage/cloud"}}, fmt.Sprint("leave out ", append(slices.Clone(out), "/storage/cloud")), undecided},
 		{h.LeaveOut, "PUT", "/storage/exclusions", "/storage/exclusions",
-			url.Values{fieldLeaveOut: out[:1]}, fmt.Sprint("leave out ", out)},
+			url.Values{fieldLeaveOut: out[:1]}, fmt.Sprint("leave out ", out), undecided},
 		{h.LeaveOut, "PUT", "/storage/exclusions", "/storage/exclusions",
-			url.Values{fieldPutBack: out[:1]}, fmt.Sprint("leave out ", out[1:])},
+			url.Values{fieldPutBack: out[:1]}, fmt.Sprint("leave out ", out[1:]), undecided},
+		// The patterns of names are another list, and the folders stay as they are.
+		{h.LeaveOut, "PUT", "/storage/exclusions", "/storage/exclusions",
+			url.Values{fieldAddPattern: {"*.iso"}}, fmt.Sprintf("patterns %q", append(slices.Clone(patterns), "*.iso")), leftOut},
+		{h.LeaveOut, "PUT", "/storage/exclusions", "/storage/exclusions",
+			url.Values{fieldAddPattern: patterns[1:2]}, fmt.Sprintf("patterns %q", patterns), leftOut},
+		{h.LeaveOut, "PUT", "/storage/exclusions", "/storage/exclusions",
+			url.Values{fieldRemovePattern: patterns[:1]}, fmt.Sprintf("patterns %q", patterns[1:]), leftOut},
 	} {
 		a.did, a.err = nil, nil
 		rec := ask(tt.handler, tt.method, tt.pattern, tt.path, tt.form)
-		if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Body.String(), `<section id="collections-undecided"`) || !slices.Equal(a.did, []string{tt.did}) {
-			t.Errorf("%d %q, want %q and the fragment", rec.Code, a.did, tt.did)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), ` id="`+tt.fragment+`"`) || !slices.Equal(a.did, []string{tt.did}) {
+			t.Errorf("%d %q, want %q and the fragment %s:\n%s", rec.Code, a.did, tt.did, tt.fragment, rec.Body)
 		}
 		a.err = fault.New(fault.Conflict, "/storage/cloud belongs to PS4. Remove it there first.")
 		rec = ask(tt.handler, tt.method, tt.pattern, tt.path, tt.form)
-		if body := rec.Body.String(); rec.Code != http.StatusConflict || !strings.HasPrefix(body, `<hx-partial hx-target="#collections-undecided-error"`) || !strings.Contains(body, "belongs to PS4") {
+		if body := rec.Body.String(); rec.Code != http.StatusConflict || !strings.HasPrefix(body, `<hx-partial hx-target="#`+tt.fragment+`-error"`) || !strings.Contains(body, "belongs to PS4") {
 			t.Errorf("%s: an error is %d %s", tt.did, rec.Code, body)
 		}
 	}
@@ -533,8 +549,8 @@ func TestWithTheRealApplication(t *testing.T) {
 		t.Errorf("a folder for a collection: %d %s", rec.Code, rec.Body)
 	}
 	rec = ask(h.LeaveOut, "PUT", "/storage/exclusions", "/storage/exclusions", url.Values{fieldLeaveOut: {root + "/photos/tmp", root + "/work/tmp"}})
-	if out, err := a.Exclusions(t.Context()); rec.Code != 200 || err != nil || len(out) != 2 {
-		t.Errorf("left out are %q, %v: %d %s", out, err, rec.Code, rec.Body)
+	if out, err := a.Exclusions(t.Context()); rec.Code != 200 || err != nil || len(out.Paths) != 2 {
+		t.Errorf("left out are %v, %v: %d %s", out, err, rec.Code, rec.Body)
 	}
 	body := ask(h.Page, "GET", "/collections", "/collections", nil).Body.String()
 	if !strings.Contains(body, "Not scanned yet") || !strings.Contains(body, path) || !strings.Contains(body, "2 folders left out on purpose") {

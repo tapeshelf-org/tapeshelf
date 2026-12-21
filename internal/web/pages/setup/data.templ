@@ -75,6 +75,7 @@ templ dataHelp(vm DataPageVM) {
 		</ul>
 		<p class="hint">{ copy.SuggestHowNot }</p>
 	}
+	@collections.LeftOutBox(vm.LeftOut)
 }
 
 // DataScan says what the last scan has found, or how far the one is that runs.

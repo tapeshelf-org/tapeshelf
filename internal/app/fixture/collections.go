@@ -41,16 +41,6 @@ func (h *household) unassigned() []storage.Node {
 	return all
 }
 
-// Exclusions returns the folders that are left out on purpose, as in the mockup of the
-// setup.
-func (a *App) Exclusions(context.Context) ([]string, error) {
-	var paths []string
-	for _, n := range leftOut() {
-		paths = append(paths, n.Path)
-	}
-	return paths, nil
-}
-
 // folders returns every folder that the household knows about.
 func (h *household) folders() []storage.Node {
 	all := slices.Concat(h.unassigned(), []storage.Node{scans}, leftOut(), insideRecordings())
@@ -151,4 +141,3 @@ func (a *App) CreateCollection(context.Context, collection.Changes, []collection
 func (a *App) AddFolder(context.Context, string, collection.NewFolder) (*collection.Folder, error) {
 	return nil, Refused()
 }
-func (a *App) SetExclusions(context.Context, []string) ([]string, error) { return nil, Refused() }

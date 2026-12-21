@@ -183,7 +183,7 @@ func (c *Collections) withFolders(now Layout, collection int64, folders []NewFol
 			sources = append(sources, s)
 		}
 	}
-	return Layout{sources, now.excluded}, nil
+	return Layout{sources, now.excluded, now.patterns}, nil
 }
 
 // previewer adds up the folders of a collection.

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -172,6 +173,23 @@ func (t Tx) SetExclusions(paths []string) error {
 	return nil
 }
 
+// Patterns returns the patterns of names that are always left out, in their order.
+// The package collection checks them and knows what they mean.
+func (t Tx) Patterns() ([]string, error) { return t.q.ListLeftOutPatterns(t.ctx) }
+
+// SetPatterns replaces the patterns of names. None may come twice.
+func (t Tx) SetPatterns(patterns []string) error {
+	if err := t.q.DeleteLeftOutPatterns(t.ctx); err != nil {
+		return err
+	}
+	for i, p := range patterns {
+		if err := t.q.AddLeftOutPattern(t.ctx, gen.AddLeftOutPatternParams{Position: int64(i + 1), Pattern: p}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // FilesOnTapes is Tx.FilesOnTapes in a transaction of its own.
 func (c *Catalog) FilesOnTapes(ctx context.Context) (files map[int64]int64, err error) {
 	err = c.store.ReadTx(ctx, func(q *gen.Queries) error {
@@ -234,40 +252,79 @@ const atOnce = 500
 // scan finds them again. So nothing here waits for a tape any more.
 func (t Tx) Leave(folders []int64) error {
 	for dirs := range slices.Chunk(folders, atOnce) {
-		if err := t.backToTape(dirs); err != nil {
-			return err
-		}
-		if err := t.q.ForgetMovesWithoutTape(t.ctx, dirs); err != nil {
-			return err
-		}
-		deleted, err := t.q.DeleteFilesWithoutTape(t.ctx, dirs)
-		if err != nil {
-			return err
-		}
-		if err := t.q.SetFilesLeft(t.ctx, dirs); err != nil {
-			return err
-		}
-		contents, items := map[int64]bool{}, map[int64]bool{}
-		for _, f := range deleted {
-			contents[value(f.ContentID)], items[value(f.ItemID)] = true, true
-		}
-		if err := inParts(t.ctx, contents, t.q.DeleteUnusedContents); err != nil {
-			return err
-		}
-		if err := inParts(t.ctx, items, t.q.DeleteItemsWithoutFiles); err != nil {
+		if err := t.leave(dirs, nil); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// backToTape undoes the changes of files since they were written to a tape.
-func (t Tx) backToTape(dirs []int64) error {
-	files, err := t.q.ListChangedSinceWritten(t.ctx, dirs)
+// LeaveFiles is Leave for single files of a collection, by their numbers, such as those
+// that a pattern of names leaves out. Only the files are taken whose name leaves says
+// yes to; one that is not there any more, or in another collection now, does not
+// matter. It returns how many it has taken.
+func (t Tx) LeaveFiles(collection int64, ids []int64, leaves func(name string) bool) (int, error) {
+	taken := 0
+	for part := range slices.Chunk(ids, atOnce) {
+		rows, err := t.q.ListFilesByID(t.ctx, part)
+		if err != nil {
+			return taken, err
+		}
+		var files []int64
+		dirs := map[int64]bool{}
+		for _, r := range rows {
+			if r.CollectionID == collection && leaves(r.File.Name) {
+				files, dirs[r.File.DirID] = append(files, r.File.ID), true
+			}
+		}
+		if len(files) == 0 {
+			continue
+		}
+		if err := t.leave(slices.Collect(maps.Keys(dirs)), files); err != nil {
+			return taken, err
+		}
+		taken += len(files)
+	}
+	return taken, nil
+}
+
+// leave does the work of Leave for the files in dirs, or of LeaveFiles for those in
+// only if it is not nil. There are at most atOnce of each.
+func (t Tx) leave(dirs, only []int64) error {
+	which := int64(0)
+	if only != nil {
+		which = 1
+	}
+	if err := t.backToTape(dirs, which, only); err != nil {
+		return err
+	}
+	if err := t.q.ForgetMovesWithoutTape(t.ctx, gen.ForgetMovesWithoutTapeParams{Dirs: dirs, Only: which, Files: only}); err != nil {
+		return err
+	}
+	deleted, err := t.q.DeleteFilesWithoutTape(t.ctx, gen.DeleteFilesWithoutTapeParams{Dirs: dirs, Only: which, Files: only})
 	if err != nil {
 		return err
 	}
-	for _, f := range files {
+	if err := t.q.SetFilesLeft(t.ctx, gen.SetFilesLeftParams{Dirs: dirs, Only: which, Files: only}); err != nil {
+		return err
+	}
+	contents, items := map[int64]bool{}, map[int64]bool{}
+	for _, f := range deleted {
+		contents[value(f.ContentID)], items[value(f.ItemID)] = true, true
+	}
+	if err := inParts(t.ctx, contents, t.q.DeleteUnusedContents); err != nil {
+		return err
+	}
+	return inParts(t.ctx, items, t.q.DeleteItemsWithoutFiles)
+}
+
+// backToTape undoes the changes of files since they were written to a tape.
+func (t Tx) backToTape(dirs []int64, only int64, files []int64) error {
+	changed, err := t.q.ListChangedSinceWritten(t.ctx, gen.ListChangedSinceWrittenParams{Dirs: dirs, Only: only, Files: files})
+	if err != nil {
+		return err
+	}
+	for _, f := range changed {
 		for recorded := int64(0); recorded == 0; {
 			v, err := t.q.GetNewestPastVersion(t.ctx, f.ID)
 			if errors.Is(err, sql.ErrNoRows) {

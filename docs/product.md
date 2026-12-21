@@ -74,6 +74,22 @@ Two collections never have the same name, because their tapes would look the sam
 - When a folder leaves a collection, or goes to another one, nothing of it waits for a tape in the old collection any more. What is on tape stays in its catalog. The new collection writes the files to its own tapes, also those that a tape of the old one has.
 - This is not possible while a job of a collection that would lose files is running.
 - Nothing of this changes a file on the NAS.
+- Some names are left out wherever they are, by patterns; see the next section.
+
+### Names that are always left out
+
+Caches of programs, the bins of desktops and the notes that file browsers leave behind are never worth a tape. A list of patterns leaves them out of every collection.
+
+- **One list for all collections.** It is on the step Your data of the setup and on Settings › Catalog, as chips that can be removed and a field to add one. A new catalog has `node_modules/`, `.cache/`, `.Trash*/`, `*.tmp`, `Thumbs.db` and `.DS_Store`, and so has one from before this rule. The list keeps its order, has at most 100 patterns, and can be empty. No environment variable sets it, as none sets the folders that are left out on purpose.
+- **A pattern is a name, not a path, and matches at any depth** below the storage folder. One that ends with `/` matches folders, any other one files. `*` stands for any number of characters, also none, and `?` for one; every other character stands for itself, also `[` and `\`. Capital letters are not the same as small ones. A pattern has no `/` except at its end, is not `.` or `..`, has at most 255 bytes, and has a character besides `*` and `?`, so that no pattern leaves out everything. Spaces at its ends are removed, and a pattern that is there already is not added again.
+- **A folder that a pattern matches is left out with everything in it**, as a folder that is left out on purpose, and the nearest folder above a file still decides. So a folder of a collection inside it is archived, and so is a folder of a collection that a pattern matches, because somebody has chosen it by its path. A file that a pattern matches is left out in any folder. The marker `.tapeshelf-item` is never left out.
+- **A scan does not record what a pattern matches**: it gets no place in the catalog, no item, and nothing of it waits for a tape. The scan still lists these folders, to count them, and the totals of folders in no collection, from which suggestions are made, have their files, as they have those of folders that are left out on purpose.
+- **A change counts from the next scan**, as a new folder does, and starts none. Until then, nothing in the catalog changes, and the box says that the next scan counts the new pattern.
+- **What a new pattern matches leaves its collection at that scan**, as the files of a folder that leaves it: nothing of it waits any more. What a tape has stays in the catalog, in the version that the tape has, and is "not in the collection any more"; what no tape has is forgotten. These files are not deleted, moved or changed in "What changed", and the next snapshot does not have them, while the snapshots before keep them. While a job writes the collection, the scan leaves its files as they are, and the first scan after the job takes them out.
+- **What a pattern does not match any more**, because somebody has removed it, comes back with the next scan, as files come back to a folder: new if no tape has its content, and with nothing to write if a tape has it.
+- **Nothing on the NAS or on a tape changes because of a pattern.** tapeshelf never deletes, moves or rewrites a file that a pattern matches.
+- **A restore does not ask the patterns.** What a tape has can come back, also a file that a pattern matches now. Restored into its old place, the next scan leaves it out again.
+- **How much they leave out** is counted by every scan that ends complete or incomplete, in the whole storage folder: also in folders of no collection, but not in folders that are left out on purpose and not on cloud mounts that the scan has not listed. A file counts once: in a folder that a pattern leaves out, for the pattern of the nearest such folder; otherwise for the first pattern in the list that matches its name. The box shows the bytes of all patterns together, and when that scan began. A pattern that was added since then is "counted at the next scan", and one that was removed does not count any more. A scan that was cancelled or interrupted keeps the numbers of the one before. The API has them for each pattern.
 
 ### Settings and their defaults
 
@@ -761,6 +777,7 @@ The pages "By collection" and "By tape" show the catalog, and "Find and restore"
 
   A path without anything written under it is in nothing that can be restored: not in the manifest and the README of a tape, not in its summary, and not under "Only on tape". But nobody loses sight of it. The search and the lists of files still have the old path and say where the file is now, and who wants to restore it is sent there. If a tape has an earlier version of the file under the old path, that comes back too. A restore as of a snapshot brings the paths that the snapshot had, and so its tape lists them.
 - Two files with the same content that were never moved are two files, and both come back, also if only one of them was written.
+- The names that are always left out do not matter here: a file that a pattern matches now comes back like any other that a tape has.
 - A file can be restored if a tape that counts has the version, with every part of it. One on no tape yet, or only on tapes that are lost, damaged, destroyed, replaced or retired, cannot be selected, and the page says why.
 - Of several copies, the one in the drive is read, then one at home, and then the one with the lowest number. A suspect tape is read only if no other tape has the file. A copy that was never read back is the last resort: the job takes it if no other tape has the file, because its checksum says whether it is right. The page does not offer such a file, and the API does.
 - **Where it goes:** into a folder of its own, `/storage/restore/<date>`, with the paths below the storage folder; to the places where the files were; or into another folder. It never overwrites: a file that comes to a place where one is already gets another name, such as `x.restored`, also if both are the same. The API can also leave such files out or replace what is there.
@@ -1425,6 +1442,7 @@ Both buttons end setup and open Overview in its first-day state: a "Setup is don
 - The number of tapes in the dialog is an estimate from the sizes. The plan and the page of the collection count the items.
 - tapeshelf suggests collections from the scan; see "Suggestions". "Add" creates one as it is shown there, and "Undo" removes it again.
 - Nobody has to decide about every folder to go on. The button "Next" says how many are left.
+- The box "Always left out" has the patterns of names that no collection gets, with a field to add one, and how much they left out at the last scan; see "Names that are always left out".
 
 **Suggestions**
 
@@ -1510,6 +1528,7 @@ A scan compares the files in `/storage` with the catalog. It runs every night at
 - **New files are read in the background** after the scan, so that they can be recognised when they are moved. One file at a time is read from each disk or server, and none while a job uses files of the user.
 - **Cloud mounts** outside of the collections are not even listed, unless the user asks for it. Inside a collection, their files are listed but not read in the background, because that costs time and sometimes money.
 - **Folders in no collection:** only their totals are stored, down to three levels below `/storage`, by age, size and kind of file.
+- **Names that are always left out** are not recorded, and the scan counts what they leave out. A pattern that is new takes its files out of their collections at the next scan; see "Names that are always left out".
 - **What it cannot see:** a file that was changed without another size or time. A disk that is missing in a pool such as mergerfs looks like deleted files, if others of the same folder are still there; they count as back when the disk is back. The same goes for an empty share into which something writes a file before the next scan. Nobody is asked then, but "What changed" counts the files that no tape has on their own.
 
 ### What changed
@@ -1541,6 +1560,8 @@ The page compares the NAS, as the last scan saw it, with the tapes. It answers t
 | deleted, then back with the same content | not at all, or new if no tape has it |
 | deleted, then back with another content | changed, or new if no tape had it |
 | in a folder that was taken out of its collection | not at all. It counts as "not in a collection", if the folder belongs to nobody else |
+| matched by a pattern of names that was added | not at all, and not as "not in a collection" either. What a tape has of it stays "not in the collection any more" |
+| matched by a pattern that was removed again | as a file that comes back: new if no tape has its content, and not at all if a tape has it |
 
 - **Scans that did not see everything.** Files on a share that did not answer, or in a folder that is suddenly empty although not all of it is on tape, are not deleted; they stay as they were, and the scan has a problem that says so. Each collection has the time at which all its folders were seen the last time. If it is older than the last scan, the page says so, and leads to the problems if the last scan had some. What a cancelled or interrupted scan has recorded counts.
 - **What is not known about folders in no collection:** which files are new there. The number for a cloud mount is missing until a scan has listed it, and for a share that did not answer it is an old one, with its date. Folders more than three levels below `/storage` count for the one above. If a part of such a folder is left out on purpose, its files are still in the number.

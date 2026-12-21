@@ -32,6 +32,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/token"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/collections"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
@@ -43,6 +44,7 @@ func TestMain(m *testing.M) { golden.Main(m) }
 
 // application is an App with what all pages and the sidebar need.
 type application interface {
+	collections.LeftOutApp
 	DrivesApp
 	BufferApp
 	NotifyApp
@@ -67,6 +69,7 @@ func handlers(a application) site {
 	rd := render.New(slog.New(slog.DiscardHandler))
 	live := sse.New(rd, a, eventstream.New(events.New(), func(context.Context) error { return nil }))
 	now := func() time.Time { return golden.Now }
+	collections.AddLeftOut(live, a, now)
 	s := site{
 		live: live, drives: NewDrives(rd, live, a, now), buffer: NewBuffer(rd, live, a, now), notify: NewNotify(rd, live, a, now),
 		access: NewAccess(rd, live, a, now), catalog: NewCatalog(rd, live, a, now),

@@ -206,7 +206,7 @@ func (s *state) fits(row catalog.Collection, path string, includeSubfolders bool
 	}
 	// The same rule the other way round: the new folder must not cover one that the
 	// collection already has.
-	then := Layout{append(slices.Clone(s.sources), catalog.Source{Collection: row.ID, Path: path, IncludeSubfolders: includeSubfolders}), s.excluded}
+	then := Layout{append(slices.Clone(s.sources), catalog.Source{Collection: row.ID, Path: path, IncludeSubfolders: includeSubfolders}), s.excluded, s.patterns}
 	for _, inside := range s.sources {
 		if inside.Collection != row.ID || !below(inside.Path, path) {
 			continue
@@ -230,12 +230,12 @@ func (l *Layout) at(path string) *catalog.Source {
 
 // nearest returns the folder to which the files directly in path belong, or nil:
 // path itself, or the nearest folder above with its subfolders. An exclusion in
-// between ends the search.
+// between ends the search, and so does a folder that a pattern of names matches.
 func (l *Layout) nearest(path string) *catalog.Source {
 	if f := l.at(path); f != nil {
 		return f
 	}
-	if slices.Contains(l.excluded, path) {
+	if l.leavesOut(path) {
 		return nil
 	}
 	return l.above(path)
@@ -248,7 +248,7 @@ func (l *Layout) above(path string) *catalog.Source {
 		if f := l.at(path); f != nil && f.IncludeSubfolders {
 			return f
 		}
-		if slices.Contains(l.excluded, path) {
+		if l.leavesOut(path) {
 			return nil
 		}
 	}
@@ -262,33 +262,41 @@ func below(path, folder string) bool { return strings.HasPrefix(path, folder+"/"
 // any more. Call it after a change of the folders.
 func (s *state) leave(path string) error {
 	for _, row := range s.rows {
-		tree, err := s.tx.FolderTree(row.ID, path)
-		if err != nil {
+		if _, err := s.leaveIn(row, path); err != nil {
 			return err
-		}
-		var lost []int64
-		files := false
-		for _, folder := range tree {
-			if f := s.nearest(folder.Path); f == nil || f.Collection != row.ID {
-				lost = append(lost, folder.ID)
-				files = files || folder.Files > 0
-			}
-		}
-		if !files {
-			continue
-		}
-		// A job that writes has already listed the files and records them later.
-		if err := s.withoutJobs(row, true, "change the folders"); err != nil {
-			return err
-		}
-		if err := s.tx.Leave(lost); err != nil {
-			return err
-		}
-		if !slices.Contains(s.changed, row.Slug) {
-			s.changed = append(s.changed, row.Slug)
 		}
 	}
 	return nil
+}
+
+// leaveIn is leave for one collection. It says whether the collection has lost files.
+func (s *state) leaveIn(row catalog.Collection, path string) (bool, error) {
+	tree, err := s.tx.FolderTree(row.ID, path)
+	if err != nil {
+		return false, err
+	}
+	var lost []int64
+	files := false
+	for _, folder := range tree {
+		if f := s.nearest(folder.Path); f == nil || f.Collection != row.ID {
+			lost = append(lost, folder.ID)
+			files = files || folder.Files > 0
+		}
+	}
+	if !files {
+		return false, nil
+	}
+	// A job that writes has already listed the files and records them later.
+	if err := s.withoutJobs(row, true, "change the folders"); err != nil {
+		return false, err
+	}
+	if err := s.tx.Leave(lost); err != nil {
+		return false, err
+	}
+	if !slices.Contains(s.changed, row.Slug) {
+		s.changed = append(s.changed, row.Slug)
+	}
+	return true, nil
 }
 
 func (s *state) folder(source catalog.Source) (Folder, error) {

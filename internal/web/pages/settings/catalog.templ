@@ -2,6 +2,7 @@ package settings
 
 import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/collections"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
@@ -9,6 +10,7 @@ import (
 templ CatalogPage(vm CatalogPageVM) {
 	@Frame(vm.Frame) {
 		@vm.Form
+		@collections.LeftOutBox(vm.LeftOut)
 		@ui.DialogPlace(placeID) {
 			if vm.Dialog != nil {
 				@DeleteDialog(*vm.Dialog)
