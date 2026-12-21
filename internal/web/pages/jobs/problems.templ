@@ -10,7 +10,7 @@ import (
 // ProblemsPage has everything that waits for a decision.
 templ ProblemsPage(vm ProblemsPageVM) {
 	@layout.Shell(vm.Shell) {
-		@ui.Header(ui.HeaderProps{Back: ui.Link{Label: copy.Jobs, Href: routes.Jobs()}, Title: copy.Problems, Sub: copy.ProblemsIntro})
+		@ui.Header(ui.HeaderProps{Back: ui.Link{Label: copy.Jobs, Href: routes.Jobs()}, Title: copy.Problems, Sub: vm.Sub})
 		@ui.Two(ui.Ratio31) {
 			<div>
 				@vm.List

@@ -9,11 +9,13 @@ import (
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/checking"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
@@ -26,7 +28,15 @@ func TestChecksDue(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		st, bus := storetest.New(t), events.New()
 		tapes := newLibrary(t, st, bus)
-		a := &App{library: tapes, jobs: job.New(job.Config{Store: st, Bus: bus}), catalog: catalogUse{catalog: catalog.New(st)}}
+		cfg, err := config.Load([]string{"TAPESHELF_DATA_DIR=" + t.TempDir(), "TAPESHELF_CHECK_EVERY_MONTHS=12"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		current, err := settings.Open(t.Context(), cfg, st)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a := &App{library: tapes, jobs: job.New(job.Config{Store: st, Bus: bus}), catalog: catalogUse{catalog: catalog.New(st)}, settings: current}
 		do := func(change func(*library.Tx) error) {
 			t.Helper()
 			if err := tapes.Change(t.Context(), change); err != nil {
@@ -42,7 +52,7 @@ func TestChecksDue(t *testing.T) {
 			var got []string
 			for _, c := range due {
 				got = append(got, c.ID)
-				if c.At != "" || c.Takes < 2*time.Minute {
+				if c.At != "" || c.Takes < 2*time.Minute || c.Every != 12 {
 					t.Errorf("%s: the check is %+v", when, c)
 				}
 			}

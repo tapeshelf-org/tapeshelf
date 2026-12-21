@@ -13,7 +13,14 @@ import (
 // ProblemsPage is the page with everything that waits for a decision.
 func (h *Handler) ProblemsPage(w http.ResponseWriter, r *http.Request) {
 	live := h.live.Page(r)
+	// Only the sample data have examples, and they stay so.
+	p, err := h.app.Problems(r.Context())
+	if err != nil {
+		live.Fail(w, layout.Jobs, err)
+		return
+	}
 	h.render.OK(w, r, ProblemsPage(ProblemsPageVM{
+		Sub:   problemsSub(p),
 		List:  live.Fragment(problemsID),
 		Shell: live.Shell(copy.Problems, layout.Jobs),
 	}))

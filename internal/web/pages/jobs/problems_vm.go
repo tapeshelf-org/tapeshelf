@@ -26,7 +26,16 @@ import (
 // ProblemsPageVM has the list, which loads itself.
 type ProblemsPageVM struct {
 	Shell layout.ShellVM
+	Sub   string // below the title
 	List  templ.Component
+}
+
+// problemsSub says what the page is for, and that the problems are examples in the sample data.
+func problemsSub(p app.Problems) string {
+	if p.Examples {
+		return copy.ProblemsIntro + " " + copy.ProblemsExamples
+	}
+	return copy.ProblemsIntro
 }
 
 // ProblemsVM has a card for every problem.
@@ -98,10 +107,7 @@ func newProblemNote(p app.Problems) ProblemNoteVM {
 func newProblems(p app.Problems, now time.Time) ProblemsVM {
 	n := count(p)
 	vm := ProblemsVM{Examples: p.Examples, Scanning: p.Scanning, None: n == 0 && !p.Scanning, Summary: openProblems(n)}
-	switch {
-	case p.Examples:
-		vm.Summary = copy.ProblemsExamples
-	case n == 0:
+	if n == 0 {
 		vm.Summary = ""
 	}
 	vm.Status = cmp.Or(vm.Summary, copy.ProblemsNone+".")
@@ -346,7 +352,7 @@ func newJobProblem(vm *ProblemVM, j job.Job) {
 
 // problemStatusClass shows the status line only if nothing else says the same.
 func problemStatusClass(vm ProblemsVM) string {
-	if vm.None || vm.Scanning {
+	if vm.None || vm.Scanning || vm.Examples { // the examples say so below the title
 		return "visually-hidden"
 	}
 	return "soft"

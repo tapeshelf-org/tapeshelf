@@ -95,6 +95,7 @@ type SideVM struct {
 	Notified *NotifiedVM
 	Drive    *DriveVM
 	Before   string // what the drive did before
+	Wrong    string // what a wrong tape sends, below the notification
 }
 
 type NotifiedVM struct{ At, Title, Text string }
@@ -487,10 +488,35 @@ func tapeKinds(r app.TapeRequest, blank bool) []TapeKindVM {
 	return kinds
 }
 
+// wrongSends says that a wrong tape sends a second notification, and what it says about the tape
+// of the catalog that is in the drive, or was. It is "" for a job that waits for no tape.
+func wrongSends(r app.TapeRequest) string {
+	j := r.Job
+	if j.State != job.Waiting || j.Cancelling || j.Wait == nil || j.Wait.Reason != job.ReasonTape && j.Wait.Reason != job.ReasonBlankTape {
+		return ""
+	}
+	number := j.Wait.WrongNumber
+	if r.Drive != nil && r.Drive.Loaded != nil && r.Drive.Loaded.Tape != "" && r.Drive.Loaded.Tape != r.Want.Number {
+		number = r.Drive.Loaded.Tape
+	}
+	instead := copy.InsertNotBlank
+	if j.Wait.Reason == job.ReasonTape {
+		instead = ""
+		if want := cmp.Or(j.Wait.Tape, r.Want.Number); want != "" {
+			instead = copy.InsertNot(want)
+		}
+	}
+	if number == "" || instead == "" {
+		return copy.InsertWrongSends
+	}
+	return copy.InsertWrongSendsOne(number, instead)
+}
+
 func newSide(r app.TapeRequest, now time.Time) SideVM {
 	vm := SideVM{ID: sideID(r.Job.ID)}
 	if n := r.Notified; n != nil {
 		vm.Notified = &NotifiedVM{At: format.DateTime(n.At, now), Title: n.Title, Text: n.Text}
+		vm.Wrong = wrongSends(r)
 	}
 	if r.Drive == nil {
 		return vm

@@ -248,6 +248,18 @@ const (
 	InsertNotifiedWho = "tapeshelf"
 )
 
+// InsertWrongSends is below the notification. InsertWrongSendsOne quotes what the second one says
+// about a tape of the catalog: instead is InsertNotBlank or InsertNot.
+const InsertWrongSends = "A wrong tape sends a second one."
+
+func InsertWrongSendsOne(tape, instead string) string {
+	return "A wrong tape sends a second one: “That's " + tape + ", " + instead + ". " + WrongPutBack(tape) + "”"
+}
+
+const InsertNotBlank = "not blank"
+
+func InsertNot(tape string) string { return "not " + tape }
+
 func InsertBefore(job, title, at, result string) string {
 	return "Job #" + job + ", " + title + ", finished on " + at + ", " + result + "."
 }

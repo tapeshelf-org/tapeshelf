@@ -35,6 +35,9 @@ type CheckDue struct {
 	Takes time.Duration // about
 	// CannotRead means that no drive here can read the tape, so a check would be refused.
 	CannotRead bool
+	// Every is after how many months a tape is read back, from the settings. It is 0 without
+	// the settings.
+	Every int
 }
 
 // ChecksDue returns the tapes to check: first the suspect ones, then those that have waited the
@@ -65,7 +68,16 @@ func (a *App) ChecksDue(ctx context.Context) ([]CheckDue, error) {
 	if err != nil {
 		return nil, err
 	}
+	every := 0
+	if a.settings != nil {
+		current, err := a.settings.Get(ctx)
+		if err != nil {
+			return nil, err
+		}
+		every = current.Checks.EveryMonths.Value
+	}
 	for i, t := range due {
+		due[i].Every = every
 		_, s.best = t.Generation.Native()
 		due[i].CannotRead = drives.NoneReads(list, t.Generation)
 		due[i].Takes = checking.Takes(t.Tape, s.of(job.Pass{Kind: checking.Name, Step: job.StepVerify}))

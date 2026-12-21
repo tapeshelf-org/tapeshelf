@@ -445,3 +445,39 @@ func TestInsertPage(t *testing.T) {
 		}
 	}
 }
+
+// Below the notification, the page says that a wrong tape sends a second one, and quotes it for a
+// tape of the catalog.
+func TestWrongSends(t *testing.T) {
+	t.Parallel()
+	told := func(change func(r *app.TapeRequest)) func(r *app.TapeRequest) {
+		return func(r *app.TapeRequest) {
+			r.Notified = &app.Notified{At: golden.Now}
+			change(r)
+		}
+	}
+	for name, tt := range map[string]struct {
+		r    app.TapeRequest
+		want string
+	}{
+		"the mockup":    {sampleRequest(t, fixture.Everyday, 58), "A wrong tape sends a second one: “That's T004, not blank. It goes back into the case marked T004.”"},
+		"nothing wrong": {waitsFor(t, told(func(*app.TapeRequest) {})), "A wrong tape sends a second one."},
+		"another tape for one of the catalog": {waitsFor(t, told(func(r *app.TapeRequest) {
+			wants(t, "T008", nothing)(r)
+			inDrive(drives.Loaded{Tape: "T004", Used: true})(r)
+		})), "A wrong tape sends a second one: “That's T004, not T008. It goes back into the case marked T004.”"},
+		"the right one": {waitsFor(t, told(func(r *app.TapeRequest) {
+			wants(t, "T008", nothing)(r)
+			inDrive(drives.Loaded{Tape: "T008"})(r)
+		})), "A wrong tape sends a second one."},
+		"ejected before": {waitsFor(t, told(func(r *app.TapeRequest) { r.Job.Wait.WrongTape, r.Job.Wait.WrongNumber = "PS4 Vol. 2", "T004" })),
+			"A wrong tape sends a second one: “That's T004, not blank. It goes back into the case marked T004.”"},
+		"a question":        {waitsFor(t, told(asks(foreign, asIs))), ""},
+		"without a message": {waitsFor(t, func(*app.TapeRequest) {}), ""},
+		"waits for a drive": {waitsFor(t, told(func(r *app.TapeRequest) { r.Job.Wait = &job.Wait{Reason: job.ReasonDrive} })), ""},
+	} {
+		if got := newSide(tt.r, golden.Now).Wrong; got != tt.want {
+			t.Errorf("%s:\n got %s\nwant %s", name, got, tt.want)
+		}
+	}
+}

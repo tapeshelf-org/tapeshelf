@@ -8,7 +8,9 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
@@ -84,9 +86,9 @@ func states(t *testing.T) map[string]job.Job {
 
 func TestFragments(t *testing.T) {
 	for name, j := range states(t) {
-		golden.Check(t, "running-card-"+name, RunningCard(newRunningCard([]job.Job{j}, nil, nil, golden.Now)))
+		golden.Check(t, "running-card-"+name, RunningCard(newRunningCard([]job.Job{j}, nil, nil, nil, golden.Now)))
 	}
-	golden.Check(t, "running-card-none", RunningCard(newRunningCard(nil, nil, nil, golden.Now)))
+	golden.Check(t, "running-card-none", RunningCard(newRunningCard(nil, nil, nil, nil, golden.Now)))
 	golden.Check(t, "queue-empty", Queue(newQueue(nil, coming{}, golden.Now)))
 	golden.Check(t, "done-empty", Done(newDone(paging.Page[job.Job]{}, nil, golden.Now)))
 	golden.Check(t, "drives-none", Drives(NewDrives(nil, nil, golden.Now, drivesID)))
@@ -116,7 +118,7 @@ func TestCardStates(t *testing.T) {
 		"cleaning":   {"Waiting for a cleaning", ui.Warn, "Insert a cleaning cartridge. The job goes on by itself after it.", "60 of 96 GB", "The drive is kept for this job, so no other job starts on it.", "Skip, run the next job, Remind me in 1 h, Cancel job"},
 		"decision":   {"Waiting for your decision", ui.Warn, "The job cannot decide by itself how to go on.", "60 of 96 GB", "The drive is kept for this job, so no other job starts on it.", "Skip, run the next job, Remind me in 1 h, Cancel job"},
 	} {
-		c := newCard(all[name], app.JobTime{}, golden.Now)
+		c := newCard(all[name], app.JobTime{}, false, golden.Now)
 		var buttons []string
 		for _, a := range c.Actions {
 			label := a.Label
@@ -158,9 +160,9 @@ func TestSummaryStep(t *testing.T) {
 		}),
 	}
 	for name, j := range cards {
-		golden.Check(t, "running-card-"+name, RunningCard(newRunningCard([]job.Job{j}, nil, nil, golden.Now)))
+		golden.Check(t, "running-card-"+name, RunningCard(newRunningCard([]job.Job{j}, nil, nil, nil, golden.Now)))
 	}
-	asks, warned := newCard(cards["summary"], app.JobTime{}, golden.Now), newCard(cards["summary-warning"], app.JobTime{}, golden.Now)
+	asks, warned := newCard(cards["summary"], app.JobTime{}, false, golden.Now), newCard(cards["summary-warning"], app.JobTime{}, false, golden.Now)
 	if asks.Amounts != "nothing is written yet · 630 GB to write" || asks.Percent != "0%" || asks.Steps[0].Title != "Summary" || asks.Steps[0].ShowBar ||
 		asks.Steps[3].Detail != "Starts as soon as the exporter has answered, or its time is up" {
 		t.Errorf("while it asks, the card is %+v", asks)
@@ -170,31 +172,31 @@ func TestSummaryStep(t *testing.T) {
 	}
 	second := cards["summary-warning"]
 	second.Steps = append(slices.Clone(second.Steps), job.Step{Name: job.StepPlan, State: job.StepRunning})
-	if got := newCard(second, app.JobTime{}, golden.Now).Steps; len(got) != 1 || got[0].Title != "Plan" {
+	if got := newCard(second, app.JobTime{}, false, golden.Now).Steps; len(got) != 1 || got[0].Title != "Plan" {
 		t.Errorf("with the second tape, the steps are %+v", got)
 	}
 }
 
 // The numbers come only from what the job knows.
 func TestCardWithLittleInformation(t *testing.T) {
-	c := newCard(job.Job{ID: 5, Title: "Test of the drive", State: job.Running}, app.JobTime{}, golden.Now)
+	c := newCard(job.Job{ID: 5, Title: "Test of the drive", State: job.Running}, app.JobTime{}, false, golden.Now)
 	if c.HasProgress || c.Meta != "job #5" || c.Note != "" || len(c.Steps) != 0 {
 		t.Errorf("%+v", c)
 	}
 	// A drive test has no collection, so its data does not come from the NAS.
 	test := running(t, func(j *job.Job) { j.Collection = "" })
-	if c := newCard(test, app.JobTime{}, golden.Now); c.Amounts != "60 of 96 GB · 108 MB/s · about 6 min left" {
+	if c := newCard(test, app.JobTime{}, false, golden.Now); c.Amounts != "60 of 96 GB · 108 MB/s · about 6 min left" {
 		t.Errorf("a drive test says %q", c.Amounts)
 	}
 	// The next step has not begun, and 100% would look as if the job were done.
 	between := running(t, func(j *job.Job) {
 		j.State, j.Steps[1].State, j.Progress.Done = job.Paused, job.StepDone, j.Progress.Total
 	})
-	if c := newCard(between, app.JobTime{}, golden.Now); c.HasProgress {
+	if c := newCard(between, app.JobTime{}, false, golden.Now); c.HasProgress {
 		t.Errorf("between two steps it says %s", c.Percent)
 	}
 	waiting := running(t, func(j *job.Job) { j.State, j.Wait = job.Waiting, nil })
-	if c := newCard(waiting, app.JobTime{}, golden.Now); c.State != "Waiting for your decision" {
+	if c := newCard(waiting, app.JobTime{}, false, golden.Now); c.State != "Waiting for your decision" {
 		t.Errorf("without a reason: %q", c.State)
 	}
 }
@@ -230,7 +232,7 @@ func TestSeveralTapes(t *testing.T) {
 			step(job.StepPlan, job.StepDone), step(job.StepFormat, job.StepDone), step(job.StepWrite, job.StepRunning), step(job.StepVerify, job.StepPending), step(job.StepFinalize, job.StepPending),
 		}
 	})
-	c := newCard(j, app.JobTime{}, golden.Now)
+	c := newCard(j, app.JobTime{}, false, golden.Now)
 	var titles []string
 	for _, s := range c.Steps {
 		titles = append(titles, s.Title)
@@ -243,7 +245,7 @@ func TestSeveralTapes(t *testing.T) {
 	}
 	// The plan for the next tape is still to come.
 	j.Steps = append(j.Steps[:4], step(job.StepPlan, job.StepPending))
-	if c := newCard(j, app.JobTime{}, golden.Now); len(c.Steps) != 5 {
+	if c := newCard(j, app.JobTime{}, false, golden.Now); len(c.Steps) != 5 {
 		t.Errorf("%d steps between two tapes", len(c.Steps))
 	}
 
@@ -255,7 +257,7 @@ func TestSeveralTapes(t *testing.T) {
 
 func TestSeveralDrives(t *testing.T) {
 	second := running(t, func(j *job.Job) { j.ID, j.Title, j.Drive, j.Tapes, j.State = 58, "Photos", "HU2", nil, job.Paused })
-	vm := newRunningCard([]job.Job{running(t, func(*job.Job) {}), second}, nil, nil, golden.Now)
+	vm := newRunningCard([]job.Job{running(t, func(*job.Job) {}), second}, nil, nil, nil, golden.Now)
 	if len(vm.Cards) != 2 || vm.Cards[0].Meta != "job #57 · T008 · drive HU10427XJK" || vm.Cards[1].Meta != "job #58 · drive HU2" {
 		t.Errorf("%+v", vm.Cards)
 	}
@@ -456,18 +458,18 @@ func TestCalibration(t *testing.T) {
 		ID: 7, Title: "PS5 Vol. 1", State: job.Waiting, HoldsDrive: true, Drive: "HU9", Wait: &job.Wait{Reason: job.ReasonBlankTape, Generation: 9, Since: *at(20, 30)},
 		Steps: []job.Step{{Name: job.StepFormat, State: job.StepRunning, Detail: "Insert a blank LTO-9 tape."}},
 	}
-	card := newRunningCard([]job.Job{waits}, list, nil, golden.Now).Cards[0]
+	card := newRunningCard([]job.Job{waits}, list, nil, nil, golden.Now).Cards[0]
 	if card.State != "Calibrating a new tape" || card.Tone != ui.Info || !strings.Contains(card.Instruction, "since Dec 18, 20:35. That is normal") {
 		t.Errorf("the card of the job: %+v", card)
 	}
-	golden.Check(t, "running-card-calibrating", RunningCard(newRunningCard([]job.Job{waits}, list, nil, golden.Now)))
+	golden.Check(t, "running-card-calibrating", RunningCard(newRunningCard([]job.Job{waits}, list, nil, nil, golden.Now)))
 	vm := NewDrives(list, []job.Job{waits}, golden.Now, drivesID)
 	if d := vm.Drives[0]; d.Eject.URL != "" || d.State != "Calibrating a new tape" || d.Job != "kept for job #7" {
 		t.Errorf("the drive: %+v", d)
 	}
 	golden.Check(t, "drives-calibrating", Drives(vm))
 	waits.Drive, waits.State = "HU1", job.Running
-	if card := newRunningCard([]job.Job{waits}, list, nil, golden.Now).Cards[0]; card.State == "Calibrating a new tape" {
+	if card := newRunningCard([]job.Job{waits}, list, nil, nil, golden.Now).Cards[0]; card.State == "Calibrating a new tape" {
 		t.Error("a job at another drive waits for the calibration")
 	}
 }
@@ -502,7 +504,7 @@ func TestTwoDrivesOfAJob(t *testing.T) {
 	if got := states(copying); got != "Writing, Reading, used by job #7" {
 		t.Errorf("the drives say %q", got)
 	}
-	if c := newRunningCard([]job.Job{copying}, list, nil, golden.Now).Cards[0]; !strings.Contains(c.Meta, "drive HU1, and HU2 reads for it") {
+	if c := newRunningCard([]job.Job{copying}, list, nil, nil, golden.Now).Cards[0]; !strings.Contains(c.Meta, "drive HU1, and HU2 reads for it") {
 		t.Errorf("the card says %q", c.Meta)
 	}
 	list[0].State, list[0].Job, list[1].State, list[1].Job = drives.StateIdle, 0, drives.StateIdle, 0
@@ -510,11 +512,11 @@ func TestTwoDrivesOfAJob(t *testing.T) {
 	if got := states(copying); got != "Busy, Busy, kept for job #7" {
 		t.Errorf("after a pause, the drives say %q", got)
 	}
-	if c := newCard(copying, app.JobTime{}, golden.Now); c.Note != "Both drives are kept for this job, so no other job starts on them." {
+	if c := newCard(copying, app.JobTime{}, false, golden.Now); c.Note != "Both drives are kept for this job, so no other job starts on them." {
 		t.Errorf("after a pause, the card says %q", c.Note)
 	}
 	copying.State, copying.Wait = job.Waiting, &job.Wait{Reason: job.ReasonDrive, Drive: "HU2"}
-	if c := newCard(copying, app.JobTime{}, golden.Now); !strings.HasPrefix(c.Instruction, "The drive HU2 does not answer. It reads the tape that is copied.") {
+	if c := newCard(copying, app.JobTime{}, false, golden.Now); !strings.HasPrefix(c.Instruction, "The drive HU2 does not answer. It reads the tape that is copied.") {
 		t.Errorf("without the second drive, the card says %q", c.Instruction)
 	}
 }
@@ -581,5 +583,53 @@ func TestLeaves(t *testing.T) {
 func TestSampleTime(t *testing.T) {
 	if !fixture.Now.Equal(golden.Now) {
 		t.Errorf("the sample data is from %v, the golden tests are from %v", fixture.Now, golden.Now)
+	}
+}
+
+// The running card says that its end is told, with the rule of app.Notices: a job that takes
+// longer than the setting.
+func TestToldWhenDone(t *testing.T) {
+	t.Parallel()
+	if toldAfter(nil) != nil || toldAfter([]app.Messages{{Channel: notify.Email, Events: []config.NotifyEvent{config.EventWeeklySummary}}}) != nil {
+		t.Error("nobody is told, but the card says so")
+	}
+	ten := 10 * time.Minute
+	told := toldAfter([]app.Messages{{Channel: notify.Email}, {Channel: notify.Ntfy, Events: []config.NotifyEvent{config.EventProblem, config.EventJobFinished}, Longer: ten}})
+	if told == nil || *told != ten {
+		t.Fatalf("the rule is %v", told)
+	}
+	j := running(t, func(*job.Job) {}) // began 11 minutes ago
+	left := app.JobTime{Write: 5 * time.Minute, Verify: 10 * time.Minute}
+	for name, tt := range map[string]struct {
+		left app.JobTime
+		told *time.Duration
+		want string
+	}{
+		"told":         {left, told, "Started Dec 18, 21:13. No tape change needed. Done in about 15 min with read-back; you get a notification."},
+		"nobody":       {left, nil, "Started Dec 18, 21:13. No tape change needed. Done in about 15 min with read-back."},
+		"too short":    {app.JobTime{Write: time.Minute}, new(30 * time.Minute), "Started Dec 18, 21:13. No tape change needed. Done in about 1 min."},
+		"nobody knows": {app.JobTime{}, told, "Started Dec 18, 21:13."},
+	} {
+		c := newRunningCard([]job.Job{j}, nil, map[int64]app.JobTime{j.ID: tt.left}, tt.told, golden.Now).Cards[0]
+		if c.Note != tt.want {
+			t.Errorf("%s:\n got %s\nwant %s", name, c.Note, tt.want)
+		}
+	}
+}
+
+// The drive says how much room its tape had before the job that writes to it, and has after.
+func TestRoomInTheDrive(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		room app.TapeRoom
+		want string
+	}{
+		{app.TapeRoom{Free: 350e9, Known: true, Writing: true, Before: 350e9, After: 254e9}, "350 GB free before this job, 254 GB after"},
+		{app.TapeRoom{Free: 350e9, Known: true}, "350 GB free"},
+		{app.TapeRoom{}, ""},
+	} {
+		if got := roomOf(tt.room); got != tt.want {
+			t.Errorf("%+v: %q, want %q", tt.room, got, tt.want)
+		}
 	}
 }

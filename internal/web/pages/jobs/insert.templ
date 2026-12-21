@@ -202,6 +202,9 @@ templ Side(vm SideVM) {
 					<b>{ vm.Notified.Title }</b>
 					<p class="small">{ vm.Notified.Text }</p>
 				}
+				if vm.Wrong != "" {
+					<p class="caption">{ vm.Wrong }</p>
+				}
 			}
 		}
 		if vm.Drive != nil {

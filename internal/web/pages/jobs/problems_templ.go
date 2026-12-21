@@ -46,7 +46,7 @@ func ProblemsPage(vm ProblemsPageVM) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = ui.Header(ui.HeaderProps{Back: ui.Link{Label: copy.Jobs, Href: routes.Jobs()}, Title: copy.Problems, Sub: copy.ProblemsIntro}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = ui.Header(ui.HeaderProps{Back: ui.Link{Label: copy.Jobs, Href: routes.Jobs()}, Title: copy.Problems, Sub: vm.Sub}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

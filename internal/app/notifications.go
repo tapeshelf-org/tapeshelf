@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"slices"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
@@ -33,6 +34,9 @@ func (a *App) LastMessages(ctx context.Context) ([]notices.Last, error) {
 type Messages struct {
 	Channel notify.Channel
 	Events  []config.NotifyEvent
+	// Longer is how long a job has to take for config.EventJobFinished: a shorter one is not
+	// told.
+	Longer time.Duration
 }
 
 // Messages returns what each channel gets that is set up. Without one, nobody is told anything.
@@ -57,6 +61,9 @@ func MessagesOf(s config.Settings, reaches func(notify.Channel) bool) (all []Mes
 		for _, rule := range s.Notify.Rules {
 			if s.Occurs(rule.Event) && slices.Contains(notices.Channels(notices.RuleOf(s.Notify, rule.Event)), channel) {
 				m.Events = append(m.Events, rule.Event)
+				if rule.Event == config.EventJobFinished {
+					m.Longer = time.Duration(rule.MinJobSeconds) * time.Second
+				}
 			}
 		}
 		if len(m.Events) > 0 {

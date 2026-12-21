@@ -17,6 +17,7 @@ import (
 	"github.com/a-h/templ"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
@@ -43,6 +44,14 @@ type recorder struct {
 	asked     []paging.Request // of Jobs
 	broken    error            // what Jobs returns when it is asked for brokenFor
 	brokenFor job.State
+	noProblem error // what Problems returns
+}
+
+func (a *recorder) Problems(ctx context.Context) (app.Problems, error) {
+	if a.noProblem != nil {
+		return app.Problems{}, a.noProblem
+	}
+	return a.App.Problems(ctx)
 }
 
 func newRecorder() *recorder { return &recorder{App: fixture.Open(fixture.Everyday)} }
@@ -284,6 +293,25 @@ func TestClassesHaveStyles(t *testing.T) {
 			if !regexp.MustCompile(`\.` + class + `[^\w-]`).Match(css) {
 				t.Errorf("app.css has no rule for .%s", class)
 			}
+		}
+	}
+}
+
+// The drive of the first job of a fresh install has an empty tape before the job, which takes
+// 322 GB of it, as the job says. The sample data count nothing of a job on its tape yet.
+func TestRoomOfTheFirstTape(t *testing.T) {
+	t.Parallel()
+	for scenario, want := range map[fixture.Scenario]string{
+		fixture.FreshInstall: "1.50 TB free before this job, 1.18 TB after",
+		fixture.Everyday:     "350 GB free before this job, 254 GB after",
+	} {
+		a := &recorder{App: fixture.Open(scenario)}
+		c, err := a.handler(t).drives(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if body := html(t, c); !strings.Contains(body, want) {
+			t.Errorf("%v: the drive says\n%s", scenario, body)
 		}
 	}
 }

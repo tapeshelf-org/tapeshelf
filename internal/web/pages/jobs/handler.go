@@ -21,13 +21,11 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/remote"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/askbuffer"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/elsewhere"
@@ -44,7 +42,7 @@ type App interface {
 	JobSetbacks(ctx context.Context, jobs []job.Job) (map[int64][]app.Setback, error)
 	JobLog(ctx context.Context, id int64) ([]job.LogLine, error)
 	Drives() []drives.Drive
-	Tape(ctx context.Context, id string) (library.Tape, error)
+	TapeRoom(ctx context.Context, id string, writer *job.Job) (app.TapeRoom, error)
 	Overview(ctx context.Context) (app.Overview, error)
 	Messages(ctx context.Context) ([]app.Messages, error)
 	NotQueuedYet(ctx context.Context) (app.NotQueuedYet, error)
@@ -107,7 +105,7 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 	h := &Handler{render: rd, live: live, app: a, now: now}
 	// The progress of a job comes every second, so this card loads nothing about other jobs. The
 	// queue says when the next tape is needed, which changes with it.
-	live.Add(runningCardID, access.Read, h.runningCard, events.JobUpdated{}, events.JobProgress{}, events.DriveUpdated{})
+	live.Add(runningCardID, access.Read, h.runningCard, events.JobUpdated{}, events.JobProgress{}, events.DriveUpdated{}, events.SettingsUpdated{})
 	live.Add(queueID, access.Read, h.queue, events.QueueChanged{}, events.JobUpdated{}, events.JobProgress{}, events.DriveUpdated{}, events.TapeUpdated{}, events.TripUpdated{})
 	live.Add(notQueuedID, access.Read, h.notQueued, events.JobUpdated{}, events.QueueChanged{}, events.CollectionUpdated{}, events.ScanDone{},
 		events.TapeUpdated{}, events.DriveUpdated{}, events.BlankTapesChanged{}, events.SnapshotTaken{}, events.TripUpdated{})
@@ -189,8 +187,12 @@ func (h *Handler) runningCard(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	list := h.app.Drives()
-	return RunningCard(withSpools(newRunningCard(page.Items, list, times, h.now()), page.Items, list, h.app.DriveAgents())), nil
+	told, err := h.app.Messages(ctx)
+	if err != nil {
+		return nil, err
+	}
+	list, now := h.app.Drives(), h.now()
+	return RunningCard(withSpools(newRunningCard(page.Items, list, times, toldAfter(told), now), page.Items, list, h.app.DriveAgents(), now)), nil
 }
 
 func (h *Handler) queue(ctx context.Context) (templ.Component, error) {
@@ -236,15 +238,17 @@ func (h *Handler) drives(ctx context.Context) (templ.Component, error) {
 		if d.Loaded == nil || d.Loaded.Tape == "" || d.State == drives.StateGone {
 			continue
 		}
-		t, err := h.app.Tape(ctx, d.Loaded.Tape)
+		var writer *job.Job
+		if k := slices.IndexFunc(page.Items, func(j job.Job) bool { return j.Drive == d.Serial && j.Holds(d.Serial) }); k >= 0 {
+			writer = &page.Items[k]
+		}
+		room, err := h.app.TapeRoom(ctx, d.Loaded.Tape, writer)
 		if err != nil {
 			return nil, err
 		}
-		if t.Usage.Capacity > 0 {
-			vm.Drives[i].Room = copy.JobRoom(format.Bytes(t.Usage.Free))
-		}
+		vm.Drives[i].Room = roomOf(room)
 	}
-	return Drives(vm), nil
+	return Drives(withComputers(vm, list, h.app.DriveAgents())), nil
 }
 
 // The actions. Each has a twin in the API that calls the same method of app.

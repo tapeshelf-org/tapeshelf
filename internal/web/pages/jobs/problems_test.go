@@ -13,6 +13,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
@@ -260,12 +261,40 @@ func TestProblemCount(t *testing.T) {
 	}
 }
 
+// The examples of the sample data say so below the title, so that the cards begin at the top of
+// the page, beside the side column.
+func TestProblemsExamples(t *testing.T) {
+	t.Parallel()
+	examples := app.Problems{All: real(t), Examples: true}
+	if got := problemsSub(examples); got != "When something goes wrong, the job stops in a safe place and waits here for you. These are examples of what that looks like." {
+		t.Errorf("with examples: %s", got)
+	}
+	if got := problemsSub(app.Problems{All: real(t)}); got != "When something goes wrong, the job stops in a safe place and waits here for you." {
+		t.Errorf("without examples: %s", got)
+	}
+	vm := newProblems(examples, golden.Now)
+	if problemStatusClass(vm) != "visually-hidden" || vm.Status == "" {
+		t.Errorf("with examples, the status line is %q in %q", vm.Status, problemStatusClass(vm))
+	}
+	if vm := newProblems(app.Problems{All: real(t)}, golden.Now); problemStatusClass(vm) != "soft" {
+		t.Errorf("a real list has its status line: %+v", vm)
+	}
+}
+
 func TestProblemsPage(t *testing.T) {
 	rec := ask(newRecorder().handler(t).ProblemsPage, "GET", "/problems", "/problems")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d", rec.Code)
 	}
 	golden.Check(t, "problems-page", templ.Raw(dropStream.ReplaceAllString(rec.Body.String(), "")))
+
+	// Without the problems, the page has the menu and the message.
+	a := newRecorder()
+	a.noProblem = fault.New(fault.SourceUnreachable, "The catalog is being replaced.")
+	rec = ask(a.handler(t).ProblemsPage, "GET", "/problems", "/problems")
+	if rec.Code == http.StatusOK || !strings.Contains(rec.Body.String(), "The catalog is being replaced.") {
+		t.Errorf("status %d:\n%s", rec.Code, rec.Body.String())
+	}
 }
 
 func TestLargeCheckCardUsesStoredFacts(t *testing.T) {

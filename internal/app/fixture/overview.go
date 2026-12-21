@@ -133,4 +133,10 @@ func (h *household) missingCopies() []app.MissingCopy {
 	return all
 }
 
-func (h *household) checksDue() []app.CheckDue { return app.DueChecks(h.tapes, h.jobs, h.places) }
+func (h *household) checksDue() []app.CheckDue {
+	due := app.DueChecks(h.tapes, h.jobs, h.places)
+	for i := range due {
+		due[i].Every = checkEveryMonths
+	}
+	return due
+}

@@ -72,6 +72,30 @@ func TestNewCheckRow(t *testing.T) {
 	}
 }
 
+// The row of a check says first how often a tape is read back, which is a setting.
+func TestCheckEvery(t *testing.T) {
+	t.Parallel()
+	last := time.Date(2025, time.December, 9, 14, 20, 0, 0, golden.Now.Location())
+	for months, want := range map[int]string{
+		0:  "last read back on Dec 9, 2025 · about 3 h · insert T001",
+		1:  "read T001 back once a month · last read back on Dec 9, 2025 · about 3 h · insert T001",
+		6:  "read T001 back every 6 months · last read back on Dec 9, 2025 · about 3 h · insert T001",
+		12: "read T001 back once a year · last read back on Dec 9, 2025 · about 3 h · insert T001",
+		18: "read T001 back every 18 months · last read back on Dec 9, 2025 · about 3 h · insert T001",
+		24: "read T001 back every 2 years · last read back on Dec 9, 2025 · about 3 h · insert T001",
+	} {
+		check := app.CheckDue{Tape: library.Tape{ID: "T001", Name: "PS5 Vol. 1", Copy: 1, CheckedAt: &last}, Takes: 3 * time.Hour, Every: months}
+		if got := newCheckRow(check, golden.Now).Caption; got != want {
+			t.Errorf("%d months:\n got %s\nwant %s", months, got, want)
+		}
+	}
+	// A suspect tape is due at once, whatever the setting says.
+	suspect := app.CheckDue{Tape: library.Tape{ID: "T001", Copy: 1, Suspect: true, FormattedAt: golden.Now}, Takes: 3 * time.Hour, Every: 12}
+	if got := newCheckRow(suspect, golden.Now).Caption; strings.Contains(got, "once a year") {
+		t.Errorf("a suspect tape: %s", got)
+	}
+}
+
 // Every reason has words.
 func TestEveryReason(t *testing.T) {
 	for _, reason := range collection.WhyNots {

@@ -12,6 +12,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/checking"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
@@ -56,10 +57,11 @@ type CardVM struct {
 	Note            string
 	InsertURL       string // the page about the tape that the job waits for, or ""
 	Actions         []ui.Action
-	// Spool says what waits on another computer with the drive, see docs/drive-agent.md, and Way
-	// what was measured on the way of the files there. Both are only for such a drive.
-	Spool string
-	Way   *elsewhere.WayVM
+	// Spool says what waits on another computer with the drive, see docs/drive-agent.md, after
+	// SpoolLead, and Way what was measured on the way of the files there. They are only for
+	// such a drive.
+	SpoolLead, Spool string
+	Way              *elsewhere.WayVM
 }
 
 type StepVM struct {
@@ -120,15 +122,16 @@ type LeavesVM struct {
 	Keep ui.Action
 }
 
-// newRunningCard gets about how long the jobs still take, by their numbers.
-func newRunningCard(jobs []job.Job, list []drives.Drive, times map[int64]app.JobTime, now time.Time) RunningCardVM {
+// newRunningCard gets about how long the jobs still take, by their numbers. A job that takes
+// longer than told gets a message when it has finished; nobody gets one if told is nil.
+func newRunningCard(jobs []job.Job, list []drives.Drive, times map[int64]app.JobTime, told *time.Duration, now time.Time) RunningCardVM {
 	if len(jobs) == 0 {
 		return RunningCardVM{Status: copy.JobsNone}
 	}
 	var vm RunningCardVM
 	var states []string
 	for _, j := range jobs {
-		c := newCard(j, times[j.ID], now)
+		c := newCard(j, times[j.ID], tells(j, times[j.ID], told, now), now)
 		switch {
 		case j.SecondDrive != "":
 			c.Meta += " · " + copy.JobOnDrives(j.Drive, j.SecondDrive)
@@ -148,9 +151,29 @@ func newRunningCard(jobs []job.Job, list []drives.Drive, times map[int64]app.Job
 	return vm
 }
 
+// toldAfter says how long a job has to take to be told when it has finished, or is nil if
+// nobody is told.
+func toldAfter(all []app.Messages) *time.Duration {
+	for _, m := range all {
+		if slices.Contains(m.Events, config.EventJobFinished) {
+			return &m.Longer
+		}
+	}
+	return nil
+}
+
+// tells says whether the end of a job that runs is told, with the rule of app.Notices.
+func tells(j job.Job, left app.JobTime, told *time.Duration, now time.Time) bool {
+	if told == nil || j.StartedAt == nil || left.Sum() == 0 {
+		return false
+	}
+	return now.Sub(*j.StartedAt)+left.Sum() > *told
+}
+
 // withSpools adds to the cards what waits in the spool of a drive on another computer. A job whose
-// drive has gone with its computer hears that the computer goes on alone.
-func withSpools(vm RunningCardVM, jobs []job.Job, list []drives.Drive, hub remote.HubState) RunningCardVM {
+// drive has gone with its computer hears when and why the connection has ended, and that the
+// computer goes on alone.
+func withSpools(vm RunningCardVM, jobs []job.Job, list []drives.Drive, hub remote.HubState, now time.Time) RunningCardVM {
 	for i, j := range jobs {
 		k := slices.IndexFunc(list, func(d drives.Drive) bool { return d.Serial == j.Drive })
 		if i >= len(vm.Cards) || k < 0 || list[k].Computer == "" {
@@ -159,14 +182,21 @@ func withSpools(vm RunningCardVM, jobs []job.Job, list []drives.Drive, hub remot
 		d, c := list[k], &vm.Cards[i]
 		switch {
 		case j.Spool != nil:
-			c.Spool = copy.ElsewhereWaitsThere(format.Bytes(j.Spool.Waiting), d.Computer)
+			c.SpoolLead, c.Spool = copy.ElsewhereWaitsOn(format.Bytes(j.Spool.Waiting), d.Computer), copy.ElsewhereWaitsThere
 			if m, ok := elsewhere.MeasuredOf(hub, d, j.ID, j.Spool); ok {
 				if way := elsewhere.NewWay(m); way.Full != "" {
 					c.Way = &way
 				}
 			}
 		case d.State == drives.StateGone && j.State == job.Waiting:
-			c.Spool = copy.ElsewhereGoesOn(d.Computer)
+			if c.Instruction == copy.JobConnectDrive { // the job says nothing of its own
+				at, why := "", ""
+				if e := hub.Ended; e != nil && e.Computer == d.Computer {
+					at, why = format.At(e.At, now), e.Reason
+				}
+				c.Instruction = copy.ElsewhereEnded(d.Computer, at, why)
+			}
+			c.SpoolLead, c.Spool = copy.ElsewhereAlone, copy.ElsewhereGoesOn
 		}
 	}
 	return vm
@@ -185,7 +215,7 @@ func nameTape(steps []StepVM, l *drives.Loaded) {
 	}
 }
 
-func newCard(j job.Job, left app.JobTime, now time.Time) CardVM {
+func newCard(j job.Job, left app.JobTime, told bool, now time.Time) CardVM {
 	number := strconv.FormatInt(j.ID, 10)
 	c := CardVM{
 		ID: runningCardID + "-" + number, Title: j.Title, Meta: copy.JobMeta(number, whichTape(j)...),
@@ -207,7 +237,7 @@ func newCard(j job.Job, left app.JobTime, now time.Time) CardVM {
 		if j.StartedAt != nil {
 			c.Note = copy.JobStarted(format.DateTime(*j.StartedAt, now))
 		}
-		c.Note = strings.TrimSpace(c.Note + " " + doneIn(j, left))
+		c.Note = strings.TrimSpace(c.Note + " " + doneIn(j, left, told))
 		c.Actions = []ui.Action{pause, cancel}
 	case job.Pausing:
 		moving = true
@@ -289,8 +319,9 @@ func newCard(j job.Job, left app.JobTime, now time.Time) CardVM {
 }
 
 // doneIn says when a job that runs is done, or "" if nobody knows. While it moves the data of
-// the tape that it writes or checks, it needs no other one.
-func doneIn(j job.Job, left app.JobTime) string {
+// the tape that it writes or checks, it needs no other one. told says whether somebody gets a
+// message then.
+func doneIn(j job.Job, left app.JobTime, told bool) string {
 	if left.Sum() == 0 {
 		return ""
 	}
@@ -298,7 +329,7 @@ func doneIn(j job.Job, left app.JobTime) string {
 	if j.TapeCount > 1 {
 		return copy.JobTapeDoneIn(about)
 	}
-	text := copy.JobDoneIn(about, left.Verify > 0 && left.Read+left.Write > 0)
+	text := copy.JobDoneIn(about, left.Verify > 0 && left.Read+left.Write > 0, told)
 	if step := CurrentStep(j).Name; writes(j) && (step == job.StepWrite || step == job.StepVerify) || j.Kind == checking.Name && step == job.StepVerify {
 		text = copy.JobNoTapeChange + " " + text
 	}
@@ -766,6 +797,33 @@ func NewDrives(list []drives.Drive, jobs []job.Job, now time.Time, fragment stri
 			one.Eject = ejectTape(d, fragment)
 		}
 		vm.Drives = append(vm.Drives, one)
+	}
+	return vm
+}
+
+// roomOf says how much room the tape in a drive has, and around the job that writes to it.
+func roomOf(r app.TapeRoom) string {
+	switch {
+	case r.Writing:
+		return copy.JobRoomAround(format.Bytes(r.Before), format.Bytes(r.After))
+	case r.Known:
+		return copy.JobRoom(format.Bytes(r.Free))
+	}
+	return ""
+}
+
+// withComputers names the computer of a drive that is in another one, and says why such a drive
+// is not connected while its computer is not.
+func withComputers(vm DrivesVM, list []drives.Drive, hub remote.HubState) DrivesVM {
+	for i, d := range list {
+		if d.Computer == "" || i >= len(vm.Drives) {
+			continue
+		}
+		vm.Drives[i].Model = copy.JobDriveOn(vm.Drives[i].Model, d.Computer)
+		on := slices.ContainsFunc(hub.Agents, func(a remote.AgentState) bool { return a.Computer.Name == d.Computer })
+		if d.State == drives.StateGone && !on && vm.Drives[i].Note == "" {
+			vm.Drives[i].Note = copy.JobDriveComputerOff
+		}
 	}
 	return vm
 }

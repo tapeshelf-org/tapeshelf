@@ -52,7 +52,7 @@ templ card(c CardVM) {
 				}
 			}
 			if c.Spool != "" {
-				<p class="small">{ c.Spool }</p>
+				<p class="small"><b>{ c.SpoolLead }</b> { c.Spool }</p>
 			}
 			if c.Way != nil {
 				@elsewhere.Way(*c.Way)

@@ -37,8 +37,9 @@ func freshInstall() *household {
 
 	rate := int64(95e6)
 	written := job.Amount{Bytes: all.bytes * 38 / 100, Files: all.files * 38 / 100}
+	// The title is that of the mockup 44, as the titles of the queue are those of the mockups.
 	h.jobs = []job.Job{{
-		ID: 1, Kind: collection.SnapshotJob, Title: "Projects & docs · Vol. 1", Collection: docs, Tapes: []string{"T001"}, Drive: "HU10427XJK",
+		ID: 1, Kind: collection.SnapshotJob, Title: "Projects & docs: the first full copy", Collection: docs, Tapes: []string{"T001"}, Drive: "HU10427XJK",
 		State: job.Running, HoldsDrive: true, ItemsFixed: true, AddedBy: user, CreatedAt: on(20, 47), StartedAt: new(on(20, 47)),
 		Progress: &job.Progress{
 			Done: written, Total: job.Amount{Bytes: all.bytes, Files: all.files}, Rate: rate,

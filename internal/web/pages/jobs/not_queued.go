@@ -200,6 +200,9 @@ func newCheckRow(c app.CheckDue, now time.Time) NotQueuedRowVM {
 		last, read = *c.CheckedAt, true
 	}
 	row.Caption = copy.NotQueuedDueNote(format.Date(last, now), read)
+	if every := checkEvery(c.Every); every != "" {
+		row.Caption = copy.NotQueuedEvery(c.ID, every) + " · " + row.Caption
+	}
 	if c.Suspect {
 		row.Pill, row.Tone, row.Caption = copy.NotQueuedSuspect, ui.Bad, copy.NotQueuedSuspectNote
 	}
@@ -213,6 +216,21 @@ func newCheckRow(c app.CheckDue, now time.Time) NotQueuedRowVM {
 	}
 	row.Caption = strings.Join([]string{row.Caption, copy.NotQueuedTakes(takes), first}, " · ")
 	return row
+}
+
+// checkEvery says how often tapes are read back, or "" if nobody has said.
+func checkEvery(months int) string {
+	switch {
+	case months <= 0:
+		return ""
+	case months == 1:
+		return copy.NotQueuedMonthly
+	case months == 12:
+		return copy.NotQueuedYearly
+	case months%12 == 0:
+		return copy.NotQueuedYears(format.Count(months / 12))
+	}
+	return copy.NotQueuedMonths(format.Count(months))
 }
 
 // Archive is the button that adds the job all the same. Every page that has it names its

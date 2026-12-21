@@ -105,12 +105,16 @@ func JobWaitsForSecond(serial string) string {
 const JobNoTapeChange = "No tape change needed."
 
 // JobDoneIn has a time such as "about 15 min". readBack means that the job has to read back then
-// what it has written.
-func JobDoneIn(about string, readBack bool) string {
+// what it has written, and told that somebody gets a message when it is done.
+func JobDoneIn(about string, readBack, told bool) string {
+	text := "Done in " + about
 	if readBack {
-		return "Done in " + about + " with read-back."
+		text += " with read-back"
 	}
-	return "Done in " + about + "."
+	if told {
+		text += "; you get a notification"
+	}
+	return text + "."
 }
 
 // JobTapeDoneIn is for a job with several tapes.
@@ -327,6 +331,17 @@ func JobDriveUsed(number string) string { return "used by job #" + number }
 
 // JobRoom is how much more a tape takes.
 func JobRoom(size string) string { return size + " free" }
+
+// JobRoomAround is the room on a tape that a job writes to: before it began, and when it is done.
+func JobRoomAround(before, after string) string {
+	return before + " free before this job, " + after + " after"
+}
+
+// JobDriveOn names the computer of a drive that is in another one than tapeshelf.
+func JobDriveOn(model, computer string) string { return model + " in " + computer }
+
+// JobDriveComputerOff is a drive whose computer is not connected.
+const JobDriveComputerOff = "The computer is off. Its drive comes back when it is on."
 
 // The box with the blank tapes.
 const (

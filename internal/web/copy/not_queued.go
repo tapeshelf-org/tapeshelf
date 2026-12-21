@@ -120,6 +120,18 @@ func NotQueuedDueNote(day string, read bool) string {
 	}
 	return "last read back on " + day
 }
+
+// NotQueuedEvery says how often a tape is read back: interval is NotQueuedYearly,
+// NotQueuedMonthly, NotQueuedYears or NotQueuedMonths.
+func NotQueuedEvery(tape, interval string) string { return "read " + tape + " back " + interval }
+
+const (
+	NotQueuedYearly  = "once a year"
+	NotQueuedMonthly = "once a month"
+)
+
+func NotQueuedYears(n string) string     { return "every " + n + " years" }
+func NotQueuedMonths(n string) string    { return "every " + n + " months" }
 func NotQueuedTakes(time string) string  { return "about " + time }
 func NotQueuedInsert(tape string) string { return "insert " + tape }
 func NotQueuedCannotRead(tape string) string {

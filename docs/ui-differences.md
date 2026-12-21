@@ -8,7 +8,7 @@
 
 - **The box "Demo data"** in the sidebar, or above a wizard, with the links to the other scenarios. Only demo mode has it.
 - **The sample data of the fixture**, not that of the mockup, where they differ in what does not matter: made-up file names, the covers of the summaries (plain shapes in the fixture, drawn titles in the mockups), the order of a list. The numbers of the household are the same; `internal/app/fixture/fixture_test.go` compares them with the mockups.
-- **Numbers with three digits**, such as "1.30 TB" where a mockup has "1.3 TB": `format.Bytes` gives every size three significant digits. Only the box of a tape on 01 is quoted as the maker prints it, "1.5 TB" and "3 TB", as in the mockup.
+- **Numbers with three digits**, such as "1.30 TB" where a mockup has "1.3 TB": `format.Bytes` gives every size three significant digits, and below 1 TB in GB, so the drive on 13 has "350 GB free before this job, 254 GB after" where the mockup has "0.35 TB" and "0.25 TB". Only the box of a tape on 01 is quoted as the maker prints it, "1.5 TB" and "3 TB", as in the mockup.
 - **Dates in native fields**, such as the date of the next trip, look as the browser and its language show them.
 - **Buttons with an outline are 2 px higher**, because all sizes include their border (`AGENTS.md`, "Styles").
 - **Texts.** The words of a page are in `internal/web/copy`. Where they differ from the mockup, they were changed with the rule in `docs/product.md` that they explain.
@@ -46,7 +46,7 @@ Behaviour that `docs/product.md` added after the mockup was drawn. The page show
 | 20 Copy a tape | the box "One blank tape": how many blank tapes the queue needs with this copy, and that the original is only read ("Tapes") |
 | 21 Places & trips | a field to put a tape on the list of the trip; a copy that no job makes yet has no number and no tick, but "Make this copy" ("Tape numbers"); "Mark as packed" is off while nothing on the list is ready ("Trips"); each place opens to change its name and distance, to move the drive there, or to delete it |
 | 22 Print labels | a shift for each sheet in place of one for the printer, no field for the resolution, no sheet larger than a cartridge label, and when a label counts as printed ("Labels") |
-| 23 Insert a tape | the title of the page, the jobs after this one, when the reminder comes, the blank tapes on the shelf, since when the job waits |
+| 23 Insert a tape | the title of the page, the jobs after this one, when the reminder comes, the blank tapes on the shelf, since when the job waits; the caption below the notification quotes the second one when a wrong tape of the catalog is in the drive or was ejected, and says "A wrong tape sends a second one." otherwise |
 | 24 Problems | the page is called Problems, and each problem has "Show the files"; an emptied folder counts files and bytes, not items ("Scans") |
 | 25–27 Lost, rebuild, recovery | how many files are safe elsewhere, the plan of the spare tapes, the tapes that may be newer than the copy; a link to plan the trip for a copy that is away; the time of every step of a rebuild, also of reading the sources, which 26 now says too ("Rebuilding a volume") |
 | 28 Settings · drives | the drive that is new and waits for a decision (scenario Migration), the generations from LTO-5 on, how to connect a computer with a drive; ejecting by itself is off at first ("A tape that no job needs"); when the tape starts in a drive on another computer, under "Writing to a tape" |
@@ -57,7 +57,7 @@ Behaviour that `docs/product.md` added after the mockup was drawn. The page show
 | 37–42, 46 Summary | the frame shows its first screen in a picture, because it scrolls by itself, and starts without a search or a filter; the panel of an entry is beside the frame (38, 39, 46) and has the path, so the line with the path and "Find and restore" above the frame is gone |
 | 38 Summary · the exporter failed | the reason in the words in which tapeshelf records it, as a sentence of its own after "The exporter failed on Dec 18." |
 | 40 Summary · no exporter | "The file docs/exporters.md of tapeshelf says how exporters work." instead of the link, because tapeshelf serves no documentation |
-| 44, 45 Buffer | the queue and the drive of the fresh install around the card |
+| 44, 45 Buffer | the queue and the drive of the fresh install around the card; the drive says how much room T001 had before job #1 and keeps after it, as on 13 |
 
 ## Less than the mockup shows, or other words
 
@@ -80,4 +80,4 @@ The crawl in `internal/web/demo` starts at Overview and at the setup of each sce
 
 ## Differences still to fix
 
-The review of all pages against their mockups in December 2026 found small mistakes that are not fixed yet. Each is listed, with its file, in one of these issues, which say when it is done: tapeshelf-cqg.16 (Jobs, Insert a tape, Problems), tapeshelf-cqg.17 (Files, Find and restore, What changed, Tapes, Photos), tapeshelf-cqg.18 (Settings, the buffer, the migration) and tapeshelf-cqg.19 (Summary). Questions for the owner are tapeshelf-cqg.22 to tapeshelf-cqg.32. Until then, a difference named there counts as known.
+The review of all pages against their mockups in December 2026 found small mistakes that are not fixed yet. Each is listed, with its file, in one of these issues, which say when it is done: tapeshelf-cqg.17 (Files, Find and restore, What changed, Tapes, Photos), tapeshelf-cqg.18 (Settings, the buffer, the migration) and tapeshelf-cqg.19 (Summary). Questions for the owner are tapeshelf-cqg.22 to tapeshelf-cqg.32. Until then, a difference named there counts as known.

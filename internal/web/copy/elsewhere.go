@@ -214,15 +214,30 @@ func ElsewhereStopped(job, times string) string {
 	return "In job #" + job + ", the tape has stopped " + times + " so far."
 }
 
-// ElsewhereWaitsThere is the line of a job that writes to a drive with a spool.
-func ElsewhereWaitsThere(bytes, computer string) string {
-	return bytes + " wait in the spool on " + computer + "."
+// ElsewhereWaitsOn is the beginning of the line of a job that writes to a drive with a spool, and
+// ElsewhereWaitsThere its end.
+func ElsewhereWaitsOn(bytes, computer string) string { return bytes + " wait on " + computer }
+
+const ElsewhereWaitsThere = "in the spool of the drive, and go to the tape from there. The bar counts what the tape has, with an index."
+
+// ElsewhereEnded is a job whose drive has gone with its computer. at is such as "at 23:40", and
+// both at and why may be "".
+func ElsewhereEnded(computer, at, why string) string {
+	text := "The connection to " + computer + " has ended"
+	if at != "" {
+		text += " " + at
+	}
+	if why != "" {
+		text += ": " + why
+	}
+	return text + "."
 }
 
-// ElsewhereGoesOn is a job whose drive has gone with its computer.
-func ElsewhereGoesOn(computer string) string {
-	return "The connection to " + computer + " has ended. The computer goes on alone with what waits in its spool, and the job goes on when it is back."
-}
+// ElsewhereAlone and ElsewhereGoesOn say what follows.
+const (
+	ElsewhereAlone  = "The computer goes on alone"
+	ElsewhereGoesOn = "with what waited in its spool, up to the last place that tapeshelf knows. The job goes on by itself when the drive is back; what the tape did not get comes from the NAS again."
+)
 
 // ElsewhereJoin names several computers.
 func ElsewhereJoin(names []string) string {
