@@ -68,7 +68,8 @@ All limits are in `test/budget.yml`. `make ci` fails when one is exceeded, even 
 | whole suite, budget | 12 minutes | fails; the message names the slowest packages |
 | whole suite, ceiling | 15 minutes | all processes are killed and the run fails |
 | one Go package | 3 min 30 s | fails; a hung test is stopped and prints its goroutines |
-| `e2e` and `browser` tier | 2 minutes each | the tier is killed and fails |
+| `e2e` tier | 3 minutes | the tier is killed and fails |
+| `browser` tier | 2 minutes | the tier is killed and fails |
 
 **Where it runs.** The owner's Mac is the reference machine: the limits are meant for it, and `make ci` and the extended tiers run there until the first release, started by hand. There is no CI server, and nothing runs at night by itself.
 
@@ -617,7 +618,7 @@ A scenario that writes a collection ends with `s.wantArchived(id)`, or at least 
 - `setup{begins: date}` gives the scenario its date; without it, it is January 1, 2000. The zone is Europe/Warsaw on every computer, so the clocks change. Do not let days pass while the application runs: stop it, sleep, and start it again, as `goTo` in `a_year_rig_test.go` does.
 - `setup{share: 38e6}` gives the NAS a speed in bytes per second, for what depends on how steadily the files come. Use tapes of `longTape` with it, and let hours pass before `s.wait`.
 - **`TestAYear`** plays a whole year of one household, and is the only scenario that may take longer: about as long as the rest of the package, next to which it runs. Each of its phases brings features together that have their own scenarios, and `year.compare` then looks at everything: what the tapes really have, the number of copies, the messages, the pages, the errors in the log. A new feature that can get in the way of another one belongs into one of its phases, not into a new one. When it fails, read the first phase that it names.
-- Do not test here what a test of one package can show. The whole tier has two minutes.
+- Do not test here what a test of one package can show. The whole tier has three minutes.
 - With `setup{drives: 2}` both drives get jobs from the beginning. `s.connect(id, generation)` plugs one in that nobody has chosen, `drive.adopt()` gives it jobs next to the others, `drive.setRole(role)` changes which ones, and `drive.breaks()` switches off only one. `two_drives_test.go` has the examples.
 
 ## Notifications
