@@ -4,15 +4,19 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/kb"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/demo"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 )
 
@@ -215,4 +219,16 @@ func TestJobsQueue(t *testing.T) {
 	}
 	p.click(`[aria-label="Remove, Ann"]`)
 	wait("1 · Cleo, 2 · Bob")
+}
+
+// TestLongPathOfAFinishedJob looks at a desktop, where the folder of a restore must not push the
+// result of a finished job out of the box. The pages on the data of TestAYear showed it.
+func TestLongPathOfAFinishedJob(t *testing.T) {
+	t.Parallel()
+	base := serve(t, behindGate(t, demo.New(slog.New(slog.DiscardHandler), false)))
+	p := openSized(t, base+demo.URL(fixture.Everyday, routes.Jobs()), 1440, 900)
+	p.run(`document.querySelector("` + jobsDone + ` td.jobs-what").textContent = "2 files were restored to /storage/restore/` + strings.Repeat("a", 120) + `."`)
+	if !value[bool](p, `[...document.querySelectorAll("`+jobsDone+` table")].every(t => t.scrollWidth <= t.parentElement.clientWidth)`) {
+		t.Error("a long path makes the table of finished jobs wider than its box")
+	}
 }

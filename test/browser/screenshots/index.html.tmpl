@@ -8,6 +8,7 @@
 	body { margin: 24px; background: black; color: white; font: 14px/1.5 system-ui, sans-serif; }
 	a { color: lightskyblue; }
 	section { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin-bottom: 48px; }
+	section.beside { grid-template-columns: 1fr 1fr 1fr; }
 	h2 { grid-column: 1 / -1; margin: 0; font-size: 18px; }
 	img { display: block; width: 100%; outline: 1px solid gray; }
 </style>
@@ -15,12 +16,15 @@
 <body>
 <h1>Screens and mockups</h1>
 {{- range .}}
-<section>
+<section{{if .DemoImage}} class="beside"{{end}}>
 	<h2>{{.URL}}, {{.Width}} px wide</h2>
 	{{- if .Mockup}}
 	<div>Mockup: {{.Mockup}} <a href="{{.MockupImage}}"><img src="{{.MockupImage}}" alt="mockup"></a></div>
 	{{- else}}
 	<div>This page has no mockup.</div>
+	{{- end}}
+	{{- if .DemoImage}}
+	<div>Demo mode: {{.Demo}} <a href="{{.DemoImage}}"><img src="{{.DemoImage}}" alt="demo mode"></a></div>
 	{{- end}}
 	<div>tapeshelf <a href="{{.Image}}"><img src="{{.Image}}" alt="tapeshelf"></a></div>
 </section>

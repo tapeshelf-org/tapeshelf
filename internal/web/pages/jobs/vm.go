@@ -894,6 +894,9 @@ func newDrive(d drives.Drive, holder *job.Job, now time.Time, fragment string) D
 		} else if holder != nil && holder.ID == d.Job {
 			vm.State = cmp.Or(workOf(*holder, d.Serial), vm.State)
 		}
+		if !d.Cleaning {
+			vm.Tape = copy.JobDriveMoving // until the tape is known, if there is one
+		}
 	}
 	if l := d.Loaded; l != nil {
 		switch {

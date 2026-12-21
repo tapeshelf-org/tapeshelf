@@ -24,8 +24,10 @@
 # The VM of `make test-vtl`
 /test/vm/.cache/
 
-# Written by `make screenshots`
+# Written by `make screenshots` and `make screenshots-year`
 /test/screenshots/
+/test/screenshots-year/
+/.year/
 
 # Python, in exporters/
 __pycache__/

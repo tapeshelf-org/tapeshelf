@@ -138,6 +138,7 @@ make lint    # formatting, go vet, staticcheck and the rules of this project
 make gen     # regenerate generated code (sqlc, templ); needs no installed tools
 make golden-update   # write the HTML that the templates render now to test/golden
 make screenshots     # render screens next to their mockups in test/screenshots/index.html
+make screenshots-year   # the same on a real server with the data of TestAYear, in test/screenshots-year/index.html
 make ci      # the gating suite: gen check, lint and all tests; must pass before a task is done
 make ci-linux   # the same on Debian, in a container
 make test-extended   # the checks that do not fit into make ci, without those that need hardware
@@ -149,6 +150,7 @@ make image                             # the production image, with LTFS; compos
 - `TAPESHELF_LISTEN` sets the listen address (default `:8420`): `TAPESHELF_LISTEN=127.0.0.1:9000 make run`. For the container, set the host port with `HOST_PORT` instead.
 - `make run` keeps its data in `.dev/`, which git ignores, and sets `TAPESHELF_DEV=1`. That turns on the component catalogue at http://localhost:8420/dev/ui and the simulated drive at http://localhost:8420/dev/drive. Delete `.dev/` to start afresh. The development container keeps its data in a volume; `docker compose -f compose.dev.yml down -v` deletes it. `docs/install.md`, "All variables", lists all variables.
 - `TAPESHELF_DEMO=1 make run` serves the screens with the sample data of the mockups and touches nothing real. `docs/product.md`, "Demo mode", describes the five scenarios. http://localhost:8420/dev/screens lists every mockup with a link to its page; `docs/ui-differences.md` says where a page differs from its mockup on purpose.
+- `make screenshots-year` runs `TestAYear` of `test/e2e` once more, keeps what it leaves in `.year/`, starts the program on that with the simulated drive, and puts each page of `test/browser/screenshots/year.go` next to its mockup and to demo mode. It takes about a minute and is not part of `make ci`. The program counts from today, so dates of the year may be in the future or long ago. To click through the same data: `env $(grep -v '^#' .year/TestAYear/tapeshelf.env) TAPESHELF_LISTEN=127.0.0.1:9000 bin/tapeshelf` after `make build`. "Scenarios" in `AGENTS.md` says how to keep another scenario.
 - `make run` has no sign-in and warns about it. To try tokens, create one: `curl -d '{"name":"test","scopes":["read"]}' localhost:8420/api/v1/tokens`, then send `-H "Authorization: Bearer ts_…"`.
 - `make ci` fails when `make gen` changes a file. It leaves the regenerated files in place; review and commit them.
 - `make ci-linux` needs only Docker, git and `make`. Run it when a change starts programs, or depends on files, rights or time zones, because macOS and Linux differ there. The `Makefile` says how to run a single test that way, or as root.

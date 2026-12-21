@@ -2316,6 +2316,10 @@ input.tapes-count {
 
 /* Jobs that wait, and problems. */
 
+/* What a finished job did can have a path, such as the folder of a restore, which must not
+   push the result out of the box of a table. */
+.jobs-what { overflow-wrap: anywhere; }
+
 /* Somebody reads this page next to the drive, so what to do is the largest text. The
    block for phones is below. */
 .insert-title {
@@ -2511,6 +2515,8 @@ input.tapes-count {
 	white-space: nowrap;
 }
 .files-tapes code + .caption { margin-left: var(--space-4); }
+/* A folder can have two states, such as "on NAS · 20 deleted from NAS". */
+.files-status .pill { white-space: normal; }
 .files-title {
 	font-family: var(--font-mono);
 	font-size: var(--text-14);

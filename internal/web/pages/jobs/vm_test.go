@@ -434,6 +434,8 @@ func TestDrives(t *testing.T) {
 	}{
 		{fixture.Open(fixture.Everyday).Drives()[0], DriveVM{State: "Busy", Tone: ui.Info, Tape: "PS5 Vol. 3", Code: "T008", Job: "used by job #57"}},
 		{drive(drives.StateIdle, nil), DriveVM{State: "Idle", Tone: ui.Ok, Tape: "No tape is in the drive"}},
+		// For a while after a tape went in, and after a start of tapeshelf.
+		{drive(drives.StateBusy, nil), DriveVM{State: "Busy", Tone: ui.Info, Tape: "It loads or ejects a tape, or looks at what is on it"}},
 		{drive(drives.StateNeedsCleaning, &drives.Loaded{Blank: true}), DriveVM{State: "Needs cleaning", Tone: ui.Warn, Tape: "Blank tape"}},
 		{drive(drives.StateNew, &drives.Loaded{Foreign: true}), DriveVM{State: "New", Tone: ui.Violet, Tape: "A tape that is not in the catalog"}},
 		{replaced, DriveVM{State: "Not in use", Tone: ui.Muted, Tape: "No tape is in the drive"}},

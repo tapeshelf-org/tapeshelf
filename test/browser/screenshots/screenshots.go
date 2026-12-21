@@ -21,6 +21,8 @@ import (
 type Screen struct {
 	URL    string
 	Mockup string // empty if there is none
+	// Demo is the same page in demo mode, for a page of another server, or "".
+	Demo string
 }
 
 const (
@@ -37,8 +39,8 @@ var index = template.Must(template.New("index").Parse(indexSource))
 // entry is what the template shows for a screen.
 type entry struct {
 	Screen
-	Width              int
-	Image, MockupImage string // relative to the page
+	Width                         int
+	Image, MockupImage, DemoImage string // relative to the page
 }
 
 // Write renders the screens of the server at base and replaces the directory out
@@ -46,6 +48,12 @@ type entry struct {
 // PNG files of the mockups. A screen that reports a problem, such as a console
 // error, is in the page as well, and the error says what it was.
 func Write(b *chromium.Browser, base string, screens []Screen, mockups, out string) error {
+	return WriteBeside(b, base, "", screens, mockups, out)
+}
+
+// WriteBeside is Write for the screens of a real server at base, each also next to the page
+// of demo mode at demo plus its Demo.
+func WriteBeside(b *chromium.Browser, base, demo string, screens []Screen, mockups, out string) error {
 	if err := os.RemoveAll(out); err != nil {
 		return err
 	}
@@ -54,19 +62,32 @@ func Write(b *chromium.Browser, base string, screens []Screen, mockups, out stri
 	}
 	var entries []entry
 	var problems []error
-	for _, s := range screens {
-		e, err := newEntry(s, mockups, out)
-		if err != nil {
-			return err
-		}
-		picture, err := render(b, base+s.URL, e.Width)
+	shoot := func(url, image string, width int) error {
+		picture, err := render(b, url, width)
 		if picture == nil {
 			return err
 		}
 		if err != nil {
-			problems = append(problems, fmt.Errorf("%s: %w", s.URL, err))
+			problems = append(problems, fmt.Errorf("%s: %w", url, err))
 		}
-		if err := os.WriteFile(filepath.Join(out, e.Image), picture, 0o644); err != nil {
+		return os.WriteFile(filepath.Join(out, image), picture, 0o644)
+	}
+	for i, s := range screens {
+		e, err := newEntry(s, mockups, out)
+		if err != nil {
+			return err
+		}
+		if demo != "" {
+			// Two pages can have the same mockup, and their URLs are long.
+			e.Image = fmt.Sprintf("%02d.png", i+1)
+		}
+		if s.Demo != "" {
+			e.DemoImage = fmt.Sprintf("%02d-demo.png", i+1)
+			if err := shoot(demo+s.Demo, e.DemoImage, e.Width); err != nil {
+				return err
+			}
+		}
+		if err := shoot(base+s.URL, e.Image, e.Width); err != nil {
 			return err
 		}
 		entries = append(entries, e)

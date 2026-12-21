@@ -18,6 +18,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/demo"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 )
 
@@ -229,4 +230,16 @@ func TestFilesOnAPhone(t *testing.T) {
 	}
 	p.click(pick("4020209"))
 	p.waitUntil("the summary has two files", panelSays("Restore 2 files"))
+}
+
+// TestFolderWithTwoStates looks at a desktop, where the state of a folder can be long, as on the
+// pages on the data of TestAYear, and must not leave the box of the list.
+func TestFolderWithTwoStates(t *testing.T) {
+	t.Parallel()
+	base := serve(t, behindGate(t, demo.New(slog.New(slog.DiscardHandler), false)))
+	p := openSized(t, base+demo.URL(fixture.Everyday, routes.CollectionFilesWith("retro-games", routes.FilesView{Folder: "/storage/games/retro/psx"})), 1440, 900)
+	p.run(`document.querySelector("td.files-status .pill").textContent = "on NAS · 2,046 deleted from NAS · 1,832 moved on the NAS"`)
+	if !value[bool](p, `[...document.querySelectorAll("main table")].every(t => t.scrollWidth <= t.parentElement.clientWidth)`) {
+		t.Error("a long state makes the list of files wider than its box")
+	}
 }

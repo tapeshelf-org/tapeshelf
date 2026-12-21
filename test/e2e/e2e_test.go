@@ -24,6 +24,7 @@ import (
 	_ "time/tzdata"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
@@ -84,6 +85,8 @@ type setup struct {
 	// backupsOnNAS puts the backups of the catalog into backup/tapeshelf on the NAS, as the
 	// default of TAPESHELF_BACKUP_DIR does in the container.
 	backupsOnNAS bool
+	// keep is a directory in which the scenario leaves everything, in place of keepVariable.
+	keep string
 }
 
 // scenario is a home with a NAS, tape drives and a shelf of tapes, in which
@@ -100,7 +103,9 @@ type scenario struct {
 	reading func(s *scenario, name string)
 	// backupDir is the backup folder on the NAS, or "".
 	backupDir string
-	shelf     *fake.Shelf
+	// kept is the directory of the scenario if it stays after the test, or "".
+	kept  string
+	shelf *fake.Shelf
 	// generation is that of the drives and of new tapes.
 	generation tape.Generation
 	// drive is the first of drives.
@@ -161,8 +166,18 @@ func onTwoGenerations(t *testing.T, f func(t *testing.T, s *scenario)) {
 func open(t *testing.T, with setup) *scenario {
 	t.Helper()
 	time.Sleep(time.Until(with.begins)) // before anything runs, so that it costs nothing
-	dir := t.TempDir()
-	s := &scenario{t: t, env: with.env, maker: with.maker, picture: with.picture, told: with.told, share: with.share, reading: with.reading, nas: newNAS(t), generation: cmp.Or(with.generation, 5)}
+	dir, kept := scenarioDir(t, with.keep)
+	root := t.TempDir()
+	if kept {
+		root = filepath.Join(dir, "nas")
+		if err := os.Mkdir(root, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := &scenario{t: t, env: with.env, maker: with.maker, picture: with.picture, told: with.told, share: with.share, reading: with.reading, nas: &nas{t, root}, generation: cmp.Or(with.generation, 5)}
+	if kept {
+		s.kept = dir
+	}
 	if with.backupsOnNAS {
 		s.backupDir = s.nas.path("backup/tapeshelf")
 		s.must(os.MkdirAll(s.backupDir, 0o755))
@@ -175,6 +190,11 @@ func open(t *testing.T, with setup) *scenario {
 	}
 	for n := range max(with.drives, 1) {
 		d := &drive{s: s, id: fmt.Sprintf("DRIVE%d", n+1)}
+		if kept && n == 0 {
+			// The serial number of the simulated drive, so that the program with TAPESHELF_DEV=1 finds
+			// this drive with its tape on the kept shelf, and not a new one.
+			d.id = simulator.Serial
+		}
 		d.Drive, err = s.shelf.AddDrive(fake.DriveOptions{Serial: d.id, Generation: s.generation, Speed: with.speed})
 		s.must(err)
 		d.OnPowerOff(func() { s.process.losePower() })
@@ -240,6 +260,7 @@ func (s *scenario) close() {
 	if err := s.process.stop(); err != nil {
 		s.t.Errorf("the server did not stop properly: %v", err)
 	}
+	s.keep()
 }
 
 func (s *scenario) must(err error) {

@@ -1,6 +1,6 @@
 .PHONY: gen gen-check golden-update lint lint-tools lint-rules test build image run ci
 .PHONY: test-extended test-scale test-image test-vtl test-hw
-.PHONY: screenshots ci-linux
+.PHONY: screenshots screenshots-year ci-linux
 
 # Runs tiers within the limits in test/budget.yml. The clock starts before the
 # tool is compiled, so that counts too. `exec` lets the tool receive the signals
@@ -69,6 +69,14 @@ golden-update: gen
 # test/screenshots/index.html, to look at. Nothing compares the pictures.
 screenshots:
 	go run ./tools/screenshots
+
+# The same with real data: TestAYear (test/e2e) keeps what it leaves in .year/, and the
+# program runs on that; each page is next to its mockup and to demo mode in
+# test/screenshots-year/index.html. "Scenarios" in AGENTS.md says how to keep another scenario.
+screenshots-year:
+	rm -rf .year
+	TAPESHELF_E2E_KEEP=$(CURDIR)/.year go test -count=1 -run '^TestAYear$$' ./test/e2e
+	go run ./tools/screenshots -year .year/TestAYear
 
 # gofmt, templ fmt, go vet, staticcheck, the htmx upgrade check and the rules of
 # tools/lint, all at the same time. "Lint rules" in AGENTS.md explains them. The

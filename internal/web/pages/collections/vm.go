@@ -403,6 +403,10 @@ func newVolume(c collection.Collection, v library.Volume, jobs []job.Job, f list
 	if len(v.Copies) > 0 {
 		first = v.Copies[0]
 	}
+	// The tape of the first copy that counts, whose Usage the volume has. A lost one is no copy.
+	if i := slices.IndexFunc(v.Copies, func(c library.Copy) bool { return c.State == library.CopyWritten }); i >= 0 && v.State != library.VolumePlanned {
+		first = v.Copies[i]
+	}
 	if v.State == library.VolumePlanned {
 		chip.State, chip.Note = ui.VolumePlanned, copy.CollectionVolumeQueued
 		if first.Tape != "" {

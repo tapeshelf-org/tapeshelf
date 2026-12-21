@@ -285,9 +285,12 @@ func JobWriteTo(tape string) string { return "Write to " + tape }
 
 // The drives.
 const (
-	JobDrive         = "Drive"
-	JobDriveNone     = "No drive is connected."
-	JobDriveEmpty    = "No tape is in the drive"
+	JobDrive      = "Drive"
+	JobDriveNone  = "No drive is connected."
+	JobDriveEmpty = "No tape is in the drive"
+	// JobDriveMoving is what a busy drive has while nobody knows its tape yet: a real one needs up
+	// to a minute to load a tape and read what is on it, also after a start of tapeshelf.
+	JobDriveMoving   = "It loads or ejects a tape, or looks at what is on it"
 	JobDriveBlank    = "Blank tape"
 	JobDriveNewTape  = "A new tape"
 	JobDriveForeign  = "A tape that is not in the catalog"

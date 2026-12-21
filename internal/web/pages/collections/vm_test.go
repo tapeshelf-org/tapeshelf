@@ -285,6 +285,21 @@ func TestVolumeFacts(t *testing.T) {
 	}
 }
 
+// A volume names the tape of the first copy that counts, as Overview does, and not a lost one. Of
+// a tape of snapshots, that is the only hint that the other one is lost.
+func TestVolumeOfALostTape(t *testing.T) {
+	chains := volume(1, library.VolumeOpen, library.CopyLost, library.CopyWritten)
+	chains.Chains = true
+	f := listFacts{snapshots: map[string]int{"T001": 3, "T101": 5}}
+	if v := newVolume(collection.Collection{ID: "c", Copies: 2}, chains, nil, f); v.Code != "T101" || v.Badge != "1 copy · 5 snapshots" {
+		t.Errorf("a chain whose first tape is lost: %s, %q", v.Code, v.Badge)
+	}
+	archive := volume(1, library.VolumeClosed, library.CopyLost, library.CopyWritten)
+	if v := newVolume(collection.Collection{ID: "c", Copies: 2}, archive, nil, listFacts{}); v.Code != "T101" || v.Badge != "copy 1 lost" {
+		t.Errorf("a volume whose copy 1 is lost: %s, %q", v.Code, v.Badge)
+	}
+}
+
 // The settings say where the other copies are and how much the previews take here.
 func TestSettingsFacts(t *testing.T) {
 	f := listFacts{places: map[string]string{"family": "Family house", "office": "Office"}, previews: map[string]int64{"photos": 160e6}}

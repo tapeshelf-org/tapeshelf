@@ -20,8 +20,6 @@ type nas struct {
 	root string
 }
 
-func newNAS(t *testing.T) *nas { return &nas{t, t.TempDir()} }
-
 // path returns the path on this computer, for os.Rename and the like.
 func (n *nas) path(name string) string { return filepath.Join(n.root, filepath.FromSlash(name)) }
 
