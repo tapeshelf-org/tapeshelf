@@ -169,3 +169,42 @@ func TestRebuild(t *testing.T) {
 		s.wantEmptyStaging()
 	})
 }
+
+// Rebuilding closes an open volume; files arriving afterwards start the next one.
+func TestRebuiltOpenVolumeGetsNoMoreFiles(t *testing.T) {
+	play(t, setup{}, func(t *testing.T, s *scenario) {
+		s.nas.games("games", 1)
+		games := s.collectSmall("Games", collection.Archive, "games")
+		s.scan()
+		s.first(games)
+		if old := get[api.Tape](s, "/api/v1/tapes/T001"); old.State != library.StateOpen {
+			t.Fatalf("the original tape is %+v, want an open volume", old)
+		}
+		s.drive.eject()
+		send[api.Tape](s, http.MethodPost, "/api/v1/tapes/T001/lost", object{"reason": library.Lost})
+		rebuild := send[api.Job](s, http.MethodPost, "/api/v1/tapes/T001/rebuild", nil).ID
+		s.waitFor(rebuild, "blank_tape", "T002")
+		made := s.blank()
+		s.insert(made)
+		s.wait(rebuild, "done")
+		if tape := get[api.Tape](s, "/api/v1/tapes/T002"); tape.State != library.StateFull || tape.Volume != 1 {
+			t.Errorf("the rebuilt tape is %+v, want full volume 1", tape)
+		}
+		same := s.untouched(made)
+		s.nas.games("games", 2)
+		s.scan()
+		write := s.archive(games)
+		s.waitForBlank(write, 1)
+		next := s.blank()
+		s.insert(next)
+		s.wait(write, "done")
+		if tape := get[api.Tape](s, "/api/v1/tapes/T003"); tape.Volume != 2 || tape.CopyNumber != 1 {
+			t.Errorf("the new files went to %+v, want volume 2", tape)
+		}
+		if got := s.written(next); !slices.Contains(got, "games/Game 02 (Europe)/disc.iso") {
+			t.Errorf("the next volume has %v, want the new disc", got)
+		}
+		same()
+		s.wantArchived(games)
+	})
+}

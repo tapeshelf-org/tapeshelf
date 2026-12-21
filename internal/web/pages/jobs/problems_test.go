@@ -267,3 +267,21 @@ func TestProblemsPage(t *testing.T) {
 	}
 	golden.Check(t, "problems-page", templ.Raw(dropStream.ReplaceAllString(rec.Body.String(), "")))
 }
+
+func TestLargeCheckCardUsesStoredFacts(t *testing.T) {
+	t.Parallel()
+	p := app.Problem{
+		ID: 1, Kind: app.ProblemTapeCheck, Tape: "T001", Volume: "Games Vol. 1",
+		Check: problem.CheckFacts{Files: 30_000, Unreadable: 20_001, OnNAS: 20_000, Lost: 1},
+	}
+	vm := newProblem(p, golden.Now)
+	text := strings.Join(vm.Text, " ")
+	for _, want := range []string{
+		"The last check has found this, and the NAS or the other tapes may have changed since.",
+		"20,001 of 30,000 files can't be read. 1 of them exists nowhere else, and the others do.",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the card says %q, want %q", text, want)
+		}
+	}
+}

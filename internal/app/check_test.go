@@ -13,6 +13,8 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/checking"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 )
@@ -96,5 +98,40 @@ func TestDueChecks(t *testing.T) {
 	}
 	if want := []string{"T101 Office 3h0m0s", "T003  3h0m0s", "T001  3h0m0s"}; !slices.Equal(got, want) {
 		t.Errorf("due are %q, want %q", got, want)
+	}
+}
+
+// A large failed check keeps its recorded facts; exactly 20,000 still gets current facts.
+func TestLargeFailedCheckKeepsStoredFacts(t *testing.T) {
+	t.Parallel()
+	for _, unreadable := range []int64{20_000, 20_001} {
+		t.Run(fmt.Sprint(unreadable), func(t *testing.T) {
+			t.Parallel()
+			st, bus := storetest.New(t), events.New()
+			a := &App{store: st, library: newLibrary(t, st, bus)}
+			// The catalog has no unreadable files now, so a fresh lookup differs from the check.
+			facts := problem.CheckFacts{Files: 30_000, Unreadable: unreadable, OnNAS: unreadable - 1, Lost: 1}
+			var id int64
+			if err := st.WriteTx(t.Context(), func(q *gen.Queries) (err error) {
+				id, err = problem.Open(t.Context(), q, 0, problem.New{Kind: problem.TapeCheck, Tape: "T001", Facts: facts}, time.Now())
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			p, err := a.Problem(t.Context(), id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if p.ResolvedAt != nil || p.Check != facts {
+				t.Fatalf("the open problem is %+v, want the stored facts %+v", p, facts)
+			}
+			if unreadable > 20_000 {
+				if p.CheckNow != nil {
+					t.Errorf("the large check looked up current facts: %+v", p.CheckNow)
+				}
+			} else if p.CheckNow == nil || p.CheckNow.Unreadable != 0 {
+				t.Errorf("at the limit, current facts are %+v, want no unreadable files in this catalog", p.CheckNow)
+			}
+		})
 	}
 }

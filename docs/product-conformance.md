@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 21, 2026: 1363 decisions; 1292 with a test, 56 with an issue (some of them also with a test that proves a part), 23 not testable here.
+As of December 21, 2026: 1363 decisions; 1297 with a test, 50 with an issue (some of them also with a test that proves a part), 23 not testable here.
 
 ## Who it is for
 
@@ -473,18 +473,18 @@ As of December 21, 2026: 1363 decisions; 1292 with a test, 56 with an issue (som
 | With one drive every source is read once, in order, and the job says which tape it needs next. | `internal/collection/rebuilding` `TestRebuild` (four operations on T101) |
 | The time of the plan has every step: reading the old tape, the NAS and the other tapes into `/staging`, writing, and reading back; a tape at the speed of the drive or of its older generation, the NAS at that of its slowest measured mount or 110 MB/s; a copy that is away only in what waiting for it adds (owner, 2026-12-21). | `internal/app` `TestTimeReads`, `TestReadingSpeed`, `TestSlowestOf`; `internal/web/pages/recovery` `TestTimes` (golden `rebuild-mockup`); `internal/api` `TestRecoveryPlan` (`rebuild_reads`) |
 | Two drives change nothing in the time of a rebuild: it reads everything into `/staging` first. | `internal/app` `TestTimeReads` (the estimate has no case for two drives); the job: `internal/collection/rebuilding` `TestRebuild` |
-| The other tape with the most missing files is asked for first. | tapeshelf-cqg.43 |
+| The other tape with the most missing files is asked for first. | `internal/collection/rebuilding` `TestMostMissingFilesFirst` |
 | The old tape is asked for unless lost or destroyed; reading it is a check; if nothing is wrong it counts and no tape is written. | `internal/collection/rebuilding` `TestWithoutTheOldTape`, `TestNothingWrong` |
-| A source that cannot be read at all, or gives only errors, is given up and the job goes on. | tapeshelf-cqg.43 |
+| A source that cannot be read at all, or gives only errors, is given up and the job goes on. | `internal/collection/rebuilding` `TestDeadOldSource`, `TestDeadCopyGivesWayToTheNextSource` |
 | A pack damaged in one place comes from another tape's pack, or its files are gathered into a new pack. | `internal/collection/rebuilding` `TestPackAnew` |
 | The new tape counts when fully read back, and only then replaces the old; a cancel or failure leaves the old as it was. | `internal/collection/rebuilding` `TestRebuild`, `TestCancel`, `TestNewTapeIsNotWhole` |
 | What no source has is missing on the new tape; the job counts it and the page lists each file's places. | `internal/collection/rebuilding` `TestCopyComesLater`; `internal/web/pages/recovery` `TestMissing` |
 | An away copy does not stop the job; a later job adds its files, does not come back if cancelled; "Wait for T101" waits instead. | `internal/collection/rebuilding` `TestCopyComesLater`, `TestLaterIsCancelled`, `TestRebuild` (WaitForCopy) |
 | `/staging` must hold the whole tape and the new tape must be large enough, or the job is refused. | `internal/collection/rebuilding` `TestRefused`, `TestNoRoom` |
 | A bad new tape makes the job ask for the next blank tape without the sources. | `internal/collection/rebuilding` `TestBadNewTape` |
-| A rebuilt tape gets no more files of the collection, also if the old one was open. | tapeshelf-cqg.43 |
+| A rebuilt tape gets no more files of the collection, also if the old one was open. | `test/e2e` `TestRebuiltOpenVolumeGetsNoMoreFiles` |
 | Copies 2 and 3 are rebuilt the same way; a lost copy is usually remade from another complete copy by itself. | `internal/collection/rebuilding` `TestSecondCopy`; `internal/collection/copying` `TestAutomatic` |
-| Tapes with snapshots and never-completed tapes are not rebuilt; the page says what there is instead. | `internal/web/pages/recovery` `TestRebuildSays` (cases "snapshots", "unfinished new tape"); job refusal: tapeshelf-cqg.43 |
+| Tapes with snapshots and never-completed tapes are not rebuilt; the page says what there is instead. | `internal/web/pages/recovery` `TestRebuildSays` (cases "snapshots", "unfinished new tape"); `internal/collection/rebuilding` `TestATapeOfSnapshots`, `TestNeverCompletedTapeIsRefused` |
 
 ### When a tape of snapshots is lost or damaged
 
@@ -506,13 +506,13 @@ As of December 21, 2026: 1363 decisions; 1292 with a test, 56 with an issue (som
 | A check reads everything once and compares each file, pack member, part and the tape's description with the catalog. | `internal/library/checking` `TestACleanCheck`, `TestAnUnreadablePart`; `test/e2e` `TestCheckFindsADamagedDescription` |
 | A check never writes; if LTFS would repair the tape, the job asks to close the write-protect tab. | `internal/library/checking` `TestATapeThatNeedsARepair`; `test/e2e` `TestCheckOfATape` |
 | Due checks are listed with suspect tapes first; lost, destroyed, replaced and retired tapes are never due. | `internal/app` `TestChecksDue`, `TestDueChecks` |
-| No check begins by itself. | tapeshelf-cqg.44 |
+| No check begins by itself. | `test/e2e` `TestDueCheckWaitsForTheUser` |
 | A tape in another place is due like any other, and its row says where it is. | `internal/app` `TestDueChecks` ("T101 Office") |
 | A check can be paused, skipped and cancelled, and goes on where it was, also after a power cut. | `internal/library/checking` `TestTheCheckGoesOn` |
 | The result is for the whole tape; per file only the unreadable ones and the progress are kept. | `internal/library/checking` `TestCancel`, `TestUnreadableFiles` |
 | Unreadable files stop counting at once: NAS files wait again, the tape is suspect and gets nothing, a pack with one is not whole. | `internal/library/checking` `TestUnreadableFiles`; `test/e2e` `TestCheckFindsUnreadableFiles`; `internal/library` `TestResultsOfChecks` |
 | A check that could not read everything is a problem whose card says how many files and where each is now. | `internal/api` `TestWhatSpeaksAgainstThePlan`; `internal/web/pages/jobs` `TestProblemCards`; `internal/web/pages/recovery` `TestUnreadable` |
-| With more than 20,000 such files, the card says what the check found and that it may have changed. | tapeshelf-cqg.44 |
+| With more than 20,000 such files, the card says what the check found and that it may have changed. | `internal/app` `TestLargeFailedCheckKeepsStoredFacts`; `internal/web/pages/jobs` `TestLargeCheckCardUsesStoredFacts` |
 | "Check again" may take findings back; a full clean read makes the tape normal, also a damaged one; a closed tape stays closed. | `internal/library/checking` `TestUnreadableFiles`, `TestADamagedTape`; `internal/library` `TestResultsOfChecks` |
 | The card ends after a clean check, a replacement, or a mark as lost or destroyed; it stays for a damaged tape. | `internal/library` `TestResultsOfChecks`, `TestChainGoesOn` |
 | A cancelled check leaves no open problem, but the tape stays suspect and due. | `internal/library/checking` `TestCancel` |

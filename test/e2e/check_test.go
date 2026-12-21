@@ -206,3 +206,37 @@ func TestCheckFindsADamagedDescription(t *testing.T) {
 		s.wantWaiting(games, 0)
 	})
 }
+
+// A check becoming due is a reminder, even while the tape is already in the drive.
+func TestDueCheckWaitsForTheUser(t *testing.T) {
+	play(t, setup{}, func(t *testing.T, s *scenario) {
+		s.nas.games("games", 1)
+		games := s.collectSmall("Games", collection.Archive, "games")
+		s.scan()
+		s.first(games)
+		before := get[api.Tape](s, "/api/v1/tapes/T001")
+		if before.NextCheckAt == nil || len(s.toCheck()) != 0 {
+			t.Fatalf("before the due date the tape is %+v, reminders %v", before, s.toCheck())
+		}
+		// Stop pollers during the long jump; the full server catches up when it starts again.
+		s.must(s.process.stop())
+		time.Sleep(time.Until(*before.NextCheckAt) + time.Minute)
+		s.process = newProcess(s, s.process.dir)
+		s.process.start()
+		s.pass(10 * time.Second)
+		after := get[api.Tape](s, "/api/v1/tapes/T001")
+		if after.State != library.StateCheckDue || after.LastCheckAt != nil {
+			t.Errorf("the due tape was checked by itself: %+v", after)
+		}
+		if got := s.toCheck(); !slices.Equal(got, []string{"T001 check_due"}) {
+			t.Errorf("the reminders are %v, want T001 check_due", got)
+		}
+		// Look at the queue and the history: an automatic check could already have ended.
+		for _, j := range get[struct{ Items []api.Job }](s, "/api/v1/jobs").Items {
+			if j.Kind == "check" {
+				t.Errorf("a check was added without the user: %+v", j)
+			}
+		}
+		s.wantArchived(games)
+	})
+}

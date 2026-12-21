@@ -84,6 +84,7 @@ type rig struct {
 	old     []*fake.Tape // those that were written by hand
 	made    []*fake.Tape // every tape that was blank when it came into the drive
 	entries []int64      // of T001 in the catalog
+	extra   []string     // additional single files on every source tape
 	hands   int
 	boot    int
 	free    atomic.Int64
@@ -150,9 +151,15 @@ func with(t *testing.T, f func(*testing.T, *rig)) {
 // withSpool is with for a drive that has a spool with room for size bytes, if that is not 0.
 func withSpool(t *testing.T, size int64, f func(*testing.T, *rig)) {
 	t.Helper()
+	withFiles(t, size, nil, f)
+}
+
+// withFiles adds single files to every source tape, for sources that fail many reads in a row.
+func withFiles(t *testing.T, size int64, extra []string, f func(*testing.T, *rig)) {
+	t.Helper()
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		r := &rig{t: t, dir: t.TempDir(), nas: t.TempDir(), staging: t.TempDir(), mounted: "nas"}
+		r := &rig{t: t, dir: t.TempDir(), nas: t.TempDir(), staging: t.TempDir(), mounted: "nas", extra: extra}
 		r.free.Store(1e15)
 		var err error
 		r.shelf, err = fake.Open(t.TempDir())
@@ -166,10 +173,10 @@ func withSpool(t *testing.T, size int64, f func(*testing.T, *rig)) {
 		_, err = r.catalog.AddCollection(t.Context(), catalog.Collection{Slug: "games", Name: "Games", Kind: "archive", LabelName: "Games", Copies: 2, CreatedAt: time.Now()})
 		r.must(err)
 		r.must(r.catalog.SetScannedMount(t.Context(), "", "nas"))
-		for _, name := range files {
+		for _, name := range slices.Concat(files, extra) {
 			r.put(name, content(name))
 		}
-		r.scan(files...)
+		r.scan(slices.Concat(files, extra)...)
 		_, err = r.library.AddPlace(t.Context(), library.PlaceChanges{Name: new("Family house")})
 		r.must(err)
 		r.write(1)
@@ -408,6 +415,9 @@ func (r *rig) write(n int) {
 	part := content("c/large")[:partSize]
 	put("c/large.part-0", part, catalog.Written{PartSHA256: new(catalog.SHA256(sha256.Sum256(part))), Content: new(of("c/large"))})
 	put("a/3", content("a/3"), catalog.Written{Content: new(of("a/3"))})
+	for _, name := range r.extra {
+		put(name, content(name), catalog.Written{Content: new(of(name))})
+	}
 
 	r.must(v.Sync())
 	for i, name := range names {
@@ -622,7 +632,7 @@ func (r *rig) wantOn(number string, lacks ...string) {
 		}
 	}
 	used := map[string]bool{}
-	for _, name := range files {
+	for _, name := range slices.Concat(files, r.extra) {
 		want := content(name)
 		if name == "c/large" {
 			want = want[:partSize]

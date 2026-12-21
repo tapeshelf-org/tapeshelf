@@ -752,7 +752,7 @@ func TestATapeOfSnapshots(t *testing.T) {
 			return tx.Set(all[0])
 		}))
 		r.mark("T001", library.Lost)
-		r.wantRefused(Request{Tape: "T001"}, fault.Conflict, "T001 is a tape of snapshots, and these are not rebuilt.")
+		r.wantRefused(Request{Tape: "T001"}, fault.Conflict, "T001 is a tape of snapshots, and these are not rebuilt. What is on the NAS goes on a tape with the next snapshot, and the older ones can be restored from every tape that still has them.")
 		if p, err := r.kind.Plan(t.Context(), "T001"); err != nil || p.Refused() == nil {
 			t.Errorf("the plan is %+v, %v", p, err)
 		}
