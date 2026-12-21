@@ -371,6 +371,27 @@ func TestColour(t *testing.T) {
 	wantFault(t, err, fault.BadRequest, "must be one of magenta, blue, ")
 }
 
+// docs/product.md: a stopped collection counts for the colour of a new one, because its tapes
+// stay on the shelf.
+func TestAStoppedCollectionKeepsItsColour(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t)
+	all := label.Colours()
+	l.create("Old", collection.Archive)
+	if err := l.Stop(t.Context(), "old"); err != nil || l.get("old").State != collection.Stopped || l.get("old").Colour != all[0] {
+		t.Fatalf("stopped: %+v, %v", l.get("old"), err)
+	}
+	for i := 1; i < len(all); i++ {
+		if c := l.create(fmt.Sprint("New ", i), collection.Archive); c.Colour != all[i] {
+			t.Errorf("new collection %d has the colour %s, want %s, which nobody has", i, c.Colour, all[i])
+		}
+	}
+	// All are taken once now, so the first one comes again, the stopped one with it.
+	if c := l.create("Again", collection.Archive); c.Colour != all[0] {
+		t.Errorf("when all are taken, a new collection has %s, want %s", c.Colour, all[0])
+	}
+}
+
 // Collections that are created at the same time do not get the same colour.
 func TestColoursAtTheSameTime(t *testing.T) {
 	t.Parallel()

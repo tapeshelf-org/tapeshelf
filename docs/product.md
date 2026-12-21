@@ -1178,7 +1178,7 @@ An insert is one sheet of paper that goes around the case, with a front, a spine
 - Redirects are not followed, so that a token does not get to another server. Set the final address.
 - For a server with a certificate of your own authority, put the certificate of the authority into a directory as a PEM file, mount the directory into the container, and name it in the variable `SSL_CERT_DIR`. The public authorities still work. Parameters of shoutrrr URLs that turn off the check of certificates have no effect for services that use HTTP.
 
-The address in `TAPESHELF_TRUSTED_PROXY` must be that of the proxy alone. In Docker, name the address of its container and never the whole network: Docker passes on some connections to a published port from its own gateway address, such as `172.20.0.1`, which is in the same network as the proxy. Everybody who reaches the port that way could then name any user.
+The address in `TAPESHELF_TRUSTED_PROXY` must be that of the proxy alone. In Docker, name the address of its container and never the whole network: Docker passes on some connections to a published port from its own gateway address, such as `172.20.0.1`, which is in the same network as the proxy. Everybody who reaches the port that way could then name any user. A network is accepted all the same, so that a setup from an earlier version still starts, but the server log warns about it at every start, and Settings › Access says so below the field.
 
 **Reverse proxy.** `docs/install.md`, "Sign-in through a reverse proxy", has the examples for nginx and Traefik, which were tried with the real programs. Open pages get their updates through one long response, `/events`, and scripts through `/api/v1/events`. The proxy must pass them on at once:
 

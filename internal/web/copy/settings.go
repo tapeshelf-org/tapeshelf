@@ -489,7 +489,8 @@ const (
 
 	SettingsProxy           = "Trusted proxy"
 	SettingsProxySample     = "172.20.0.5"
-	SettingsProxyHint       = "The address from which the proxy connects. Whatever comes from there may name any user, so this must be the proxy alone: its address, or a network that has nothing else in it. Leave it empty for no sign-in."
+	SettingsProxyHint       = "The address from which the proxy connects. Whatever comes from there may name any user, so this must be the address of the proxy alone, never a whole network. Leave it empty for no sign-in."
+	SettingsProxyNetwork    = "This is a whole network. Every address in it may name any user, also the gateway through which Docker passes on connections to a published port. Name the address of the proxy alone."
 	SettingsProxyHeader     = "Header with the user"
 	SettingsProxyHeaderName = "Remote-User"
 	SettingsProxyOnly       = "Only accept requests that come through the proxy"

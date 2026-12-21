@@ -68,10 +68,12 @@ type SignInVM struct {
 	SaveURL, Version, Saved string
 
 	Proxy, Header FieldVM
-	Only          TickVM
-	OnlyNote      string
-	Off           bool // there is no proxy yet
-	Open          bool // something is not locked, so there is something to save
+	// ProxyNetwork warns that the trusted proxy is a whole network. It is empty otherwise.
+	ProxyNetwork string
+	Only         TickVM
+	OnlyNote     string
+	Off          bool // there is no proxy yet
+	Open         bool // something is not locked, so there is something to save
 }
 
 func newSignIn(s config.Settings, e entry) SignInVM {
@@ -84,6 +86,9 @@ func newSignIn(s config.Settings, e entry) SignInVM {
 		Off:    a.TrustedProxy.Value == "",
 	}
 	vm.Open = !vm.Proxy.Locked || !vm.Header.Locked || !vm.Only.Locked
+	if a.TrustsNetwork() {
+		vm.ProxyNetwork = copy.SettingsProxyNetwork
+	}
 	if vm.Off {
 		vm.OnlyNote = copy.SettingsProxyOnlyNone
 	}

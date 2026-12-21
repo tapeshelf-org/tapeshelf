@@ -47,7 +47,9 @@ type Settings struct {
 // AccessSettings control sign-in through a reverse proxy.
 type AccessSettings struct {
 	// TrustedProxy is an IP address or a network in CIDR form. Only requests
-	// from there may name the user. It is empty when there is no proxy.
+	// from there may name the user. It is empty when there is no proxy. A network
+	// is accepted, as it always was, but TrustsNetwork makes the start and
+	// Settings › Access warn about it.
 	TrustedProxy Setting[string] `json:"trusted_proxy"`
 	UserHeader   Setting[string] `json:"user_header"`
 	// ProxyOnly refuses requests that neither come from TrustedProxy nor have a
@@ -73,6 +75,16 @@ func (a AccessSettings) TrustedNetwork() netip.Prefix {
 		return netip.PrefixFrom(network.Addr().Unmap(), network.Bits()-mapped)
 	}
 	return network
+}
+
+// TrustsNetwork says whether TrustedProxy has more than one address. docs/product.md
+// asks for the address of the proxy alone: Docker passes on some connections to a
+// published port from its gateway, which is in the network of the proxy, and whoever
+// sends them could then name any user. It is no error, because a stored value that an
+// earlier version accepted must not stop the start.
+func (a AccessSettings) TrustsNetwork() bool {
+	network := a.TrustedNetwork()
+	return network.IsValid() && network.Bits() < network.Addr().BitLen()
 }
 
 // check refuses settings with which the owner would believe to be protected, or

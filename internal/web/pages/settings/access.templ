@@ -88,6 +88,9 @@ templ signInFields(vm SignInVM, may bool) {
 		@textField(vm.Header, "settings-user", "text", may)
 	</div>
 	@fieldNotes(vm.Proxy)
+	if vm.ProxyNetwork != "" {
+		<p class="text-warn small">{ vm.ProxyNetwork }</p>
+	}
 	@fieldNotes(vm.Header)
 	if may && !vm.Proxy.Locked {
 		<p class="hint">{ copy.SettingsProxyHint }</p>

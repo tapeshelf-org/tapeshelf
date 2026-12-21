@@ -4801,7 +4801,7 @@ components:
           type: object
           minProperties: 1
           properties:
-            trusted_proxy: { type: [string, "null"], description: "The address or network of the reverse proxy. Empty means that there is none.", examples: [172.20.0.5] }
+            trusted_proxy: { type: [string, "null"], description: "The address of the reverse proxy. A network is accepted, but every address in it may name any user, so the log and Settings › Access warn about it. Empty means that there is none.", examples: [172.20.0.5] }
             user_header: { type: [string, "null"] }
             proxy_only: { type: [boolean, "null"], description: "true needs a trusted proxy." }
         notify:

@@ -283,6 +283,32 @@ func TestNewItems(t *testing.T) {
 	}
 }
 
+// docs/product.md: a folder can be ticked as a whole. Afterwards the items in it have the
+// choice, not the folder, so a new item follows the setting of the collection.
+func TestANewItemInAFolderThatWasChosenAsAWhole(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "g")
+	l.create("Games", collection.Archive, "g")
+	l.setDepth(2)
+	l.record("games", []string{"g/ps5/a/x", "g/ps5/b/x", "g/ps4/a/x"})
+	l.arrange()
+	l.choose(l.later("g/ps5"))
+	l.wantChosen("the folder is later", "g/ps4/a now, g/ps5/a later, g/ps5/b later")
+	if s := l.get("games").Settings.Archive.NewItems; s != collection.ItemsNow {
+		t.Fatalf("new items are %s, want %s, the default", s, collection.ItemsNow)
+	}
+	l.record("games", []string{"g/ps5/c/x", "g/ps5/a/y"})
+	l.arrange()
+	l.wantChosen("a new item in the later folder", "g/ps4/a now, g/ps5/a later, g/ps5/b later, g/ps5/c now")
+
+	// The other way round: the folder goes on tape, and new items are kept for later.
+	l.setNewItems(collection.ItemsLater)
+	l.choose(l.now("g/ps5"))
+	l.record("games", []string{"g/ps5/d/x"})
+	l.arrange()
+	l.wantChosen("a new item in the folder that goes on tape", "g/ps4/a now, g/ps5/a now, g/ps5/b now, g/ps5/c now, g/ps5/d later")
+}
+
 // An item that other rules make is later if any item was that it takes files from.
 func TestTheChoiceAfterOtherRules(t *testing.T) {
 	t.Parallel()

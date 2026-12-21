@@ -63,7 +63,7 @@ As of December 21, 2026: 1327 decisions; 1216 with a test, 100 with an issue (so
 | A stopped collection keeps its name; a deleted one frees it. | `internal/collection` `TestNamesAreUnique` |
 | The message about a taken name is next to the field, and what was typed stays. | `internal/web/pages/collections` `TestCreateFails` |
 | A catalog from before the rule may have equal names; everything works, only a new name must be free. | `internal/collection` `TestEqualNamesOfAnOldCatalog` |
-| The name on the labels is a setting of its own and is not checked. | tapeshelf-cqg.33 |
+| The name on the labels is a setting of its own and is not checked. | `internal/collection` `TestLabelNamesAreNotChecked` |
 
 ### Folders
 
@@ -84,7 +84,7 @@ As of December 21, 2026: 1327 decisions; 1216 with a test, 100 with an issue (so
 | Copies: pages offer 1 and 2, 3 only through the API; default 1. | `internal/collection` `TestCreateWithDefaults`, `TestSettingsAreChecked` (0 and 4 refused); `internal/web/pages/collections` `TestThreeCopies` |
 | The user interface suggests 2 copies for what cannot be replaced. | `internal/web/pages/collections` `TestNewPage` (golden `test/golden/pages/collections/new.html`) |
 | Label colour is one of eight; a new collection gets the first unused, then the least used in table order. | `internal/collection` `TestColour`, `TestColoursAtTheSameTime` |
-| A stopped collection's colour counts; the colour changes only when the user changes it. | `internal/collection` `TestColour` (another kind keeps the colour); stopped: tapeshelf-cqg.34 |
+| A stopped collection's colour counts; the colour changes only when the user changes it. | `internal/collection` `TestColour` (another kind keeps the colour), `TestAStoppedCollectionKeepsItsColour` |
 | Item depth 1 to 3, default 1. | `internal/collection` `TestSettingsAreChecked`, `TestCreateWithDefaults` |
 | Packs: files below up to 16 MB or off, default 1 MB; pack size 256 MB to 4 GB, default 1 GB. | `internal/collection` `TestSettingsAreChecked` (pack cases), `TestCreateWithDefaults` |
 | New items go on tape by themselves by default. | `internal/collection` `TestCreateWithDefaults` |
@@ -138,7 +138,7 @@ As of December 21, 2026: 1327 decisions; 1216 with a test, 100 with an issue (so
 | The choice applies to queued jobs not begun, also waiting for a blank tape; a writing job keeps its items. | `internal/collection` `TestJobsFollowAChoice`, `TestAChoiceLeavesAloneWhatAJobWrites`; `internal/collection/archiving` `TestChoiceWhileTheJobWaitsForItsTape`, `TestChoiceWhileTheJobWrites` |
 | "Start now anyway" writes only what is ticked. | `internal/collection` `TestTheChoiceOfACollectionThatWaits` (by hand) |
 | A job left with nothing leaves the queue, frees its number, shows cancelled if waiting; a job with something stays. | `internal/collection/archiving` `TestChoiceWhileTheJobIsInTheQueue`, `TestChoiceWhileTheJobWaitsForItsTape`; `test/e2e` `TestNumberOfARemovedJobIsFree` |
-| After ticking a folder as a whole, its items hold the choice, so a new item follows the collection setting. | tapeshelf-cqg.35 |
+| After ticking a folder as a whole, its items hold the choice, so a new item follows the collection setting. | `internal/collection` `TestANewItemInAFolderThatWasChosenAsAWhole` |
 | A choice saved by somebody else is never overwritten; a scan is no conflict, and finds in a ticked folder follow it. | `internal/collection` `TestTheVersionOfAChoice`; `internal/web/pages/itemchoice` `TestSomebodyElseHasSaved` |
 | Nothing changes before Save; the page shows the amount, the amount before, tapes, and that the job follows. | `internal/web/pages/itemchoice` `TestSave`, `TestSummary` |
 | The choice survives rename, move and return; an item made anew is later if any item it replaces was. | `internal/catalog` `TestAMovedItemKeepsItsChoice`, `TestAnItemThatComesBackKeepsItsChoice`; `internal/collection` `TestTheChoiceAfterOtherRules` |
@@ -1181,7 +1181,7 @@ As of December 21, 2026: 1327 decisions; 1216 with a test, 100 with an issue (so
 | Redirects are not followed, for ntfy and for every shoutrrr service. | `internal/notify` `TestRedirectsAreNotFollowed`, `TestEveryServiceOfShoutrrr` |
 | An unknown certificate authority fails with advice to use `SSL_CERT_DIR`. | `internal/notify` `TestFailuresOfNtfy` (case "unknown authority"), `TestMailServers` (case "unknown authority") |
 | shoutrrr URL parameters that turn off certificate checks have no effect for HTTP services. | tapeshelf-cqg.57 |
-| `TAPESHELF_TRUSTED_PROXY` must name the proxy alone, never a whole network. | tapeshelf-cqg.72 |
+| `TAPESHELF_TRUSTED_PROXY` must name the proxy alone, never a whole network; a network is accepted, but the log at every start and Settings › Access warn about it. | `internal/config` `TestAProxyNetworkIsAcceptedButNamed`; `internal/access` `TestAnnounce` (the log at every start); `internal/web/pages/settings` `TestAProxyNetworkIsNamed` and `test/golden/pages/settings/access-network.html` (Settings › Access) |
 | The event streams send `X-Accel-Buffering: no`. | `internal/eventstream` `TestContinuing` |
 | The event streams send something every 25 seconds. | `internal/eventstream` `TestHeartbeats` |
 | Compression, HTTP/2 and timeouts of nginx and Traefik. | Not testable here: configuration of the reverse proxy, tried by hand for `docs/install.md` |

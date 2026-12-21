@@ -202,6 +202,10 @@ func isPrivateName(host string) bool {
 
 // Announce writes to the log who can use tapeshelf with these settings.
 func Announce(log *slog.Logger, settings config.AccessSettings) {
+	if settings.TrustsNetwork() {
+		log.Warn("the trusted proxy is a whole network: every address in it may name any user, also the gateway through which Docker passes on connections to a published port",
+			"proxy", settings.TrustedProxy.Value, "help", "set "+settings.TrustedProxy.EnvVar+" to the address of the reverse proxy alone, such as 172.20.0.5")
+	}
 	switch {
 	case settings.TrustedProxy.Value == "":
 		log.Warn("there is no sign-in: everybody who can reach this address can do everything, also erase tapes",

@@ -28,6 +28,7 @@ import (
 func TestAccessPage(t *testing.T) {
 	for name, a := range map[string]application{
 		"access": fixture.Open(fixture.Everyday), "access-fresh": fixture.Open(fixture.FreshInstall), "access-nothing": open(t),
+		"access-network": open(t, "TAPESHELF_TRUSTED_PROXY=172.20.0.0/24"),
 	} {
 		rec := ask(handlers(a).access.Page, "GET", "/settings/access", nil)
 		if rec.Code != http.StatusOK {
@@ -175,6 +176,41 @@ func TestTurnOnTheSignIn(t *testing.T) {
 	if s := a.now(t).Access; rec.Code != http.StatusOK || s.TrustedProxy.Value != "" || s.ProxyOnly.Source != config.FromDefault || !strings.HasPrefix(words(rec.Body.String()), copy.SettingsNoSignIn) {
 		t.Errorf("%d %+v %s", rec.Code, s, rec.Body)
 	}
+}
+
+// docs/product.md asks for the address of the proxy alone, never the whole network. A network
+// still works, as it did, and the form says what it means, also to whoever may only read it.
+func TestAProxyNetworkIsNamed(t *testing.T) {
+	t.Parallel()
+	a := open(t)
+	h := handlers(a)
+	warning := `<p class="text-warn small">` + html.EscapeString(copy.SettingsProxyNetwork) + `</p>`
+	shown := func(when string, want bool) {
+		t.Helper()
+		for _, scope := range []access.Scope{access.Admin, access.Read} {
+			if body := askAs(scope, h.access.Page, "GET", "/settings/access", nil).Body.String(); strings.Contains(body, warning) != want {
+				t.Errorf("%s, for %s: the page has the warning: %t, want %t", when, scope, !want, want)
+			}
+		}
+	}
+	shown("without a proxy", false)
+
+	form := sent(gated(a, h.access.Page, "GET", "/settings/access", desk, nil).Body.String())
+	form.Set(fieldProxy, "172.20.0.0/24")
+	form[fieldProxyOnly] = []string{"false"}
+	rec := gated(a, h.Save, "PATCH", "/settings", desk, form)
+	if body := rec.Body.String(); rec.Code != http.StatusOK || !strings.Contains(body, warning) || a.now(t).Access.TrustedProxy.Value != "172.20.0.0/24" {
+		t.Errorf("a network: %d %s", rec.Code, body)
+	}
+	shown("with a network", true)
+
+	form = sent(rec.Body.String())
+	form.Set(fieldProxy, proxy+"/32")
+	rec = gated(a, h.Save, "PATCH", "/settings", desk, form)
+	if body := rec.Body.String(); rec.Code != http.StatusOK || strings.Contains(body, warning) {
+		t.Errorf("one address: %d %s", rec.Code, body)
+	}
+	shown("with one address", false)
 }
 
 func TestLockedSignIn(t *testing.T) {

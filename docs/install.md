@@ -331,7 +331,7 @@ networks:
 - Put the sign-in program into the same network, with `networks: [proxy]`.
 - Without `ip_range`, another container can get the address of the proxy while the proxy is off. tapeshelf would then believe that container.
 - If Docker says that the network overlaps with another one, choose other numbers, such as `10.83.0.0/24`.
-- **Never name the whole network**, such as `172.20.0.0/24`. Docker passes on some connections to a published port from an address of its own in this network. We have tried it: from the NAS itself, `curl -H 'Remote-User: anybody'` was signed in as anybody.
+- **Never name the whole network**, such as `172.20.0.0/24`. Docker passes on some connections to a published port from an address of its own in this network. We have tried it: from the NAS itself, `curl -H 'Remote-User: anybody'` was signed in as anybody. tapeshelf still starts with a network, but warns about it in the log at every start and on Settings › Access.
 
 ### 2. Put tapeshelf into the network
 
@@ -614,7 +614,7 @@ None of them is needed. Put them under `environment` in `compose.yml`, and run `
 | `TAPESHELF_QUIET_FROM` | `23:00` | when the quiet hours begin. Problems are sent anyway, and everything else waits for their end |
 | `TAPESHELF_QUIET_TO` | `07:00` | when they end. The same time twice means no quiet hours |
 | `TAPESHELF_WEEKLY_SUMMARY` | `true` | send the weekly summary, on Monday at the end of the quiet hours |
-| `TAPESHELF_TRUSTED_PROXY` | none | address of the reverse proxy, e.g. `172.20.0.5`, or a network in which nobody else is. Everything that connects from there may name any user; see "Sign-in through a reverse proxy" |
+| `TAPESHELF_TRUSTED_PROXY` | none | address of the reverse proxy alone, e.g. `172.20.0.5`. Everything that connects from there may name any user; see "Sign-in through a reverse proxy". A network such as `172.20.0.0/24` works too, but the log and Settings › Access warn about it, because every address in it may name any user |
 | `TAPESHELF_USER_HEADER` | `Remote-User` | header in which the proxy names the user |
 | `TAPESHELF_PROXY_ONLY` | `true` | refuse requests that bypass the proxy and have no token. The default has no effect without a trusted proxy; setting it to `true` without one stops start-up |
 | `TAPESHELF_TAPE_PREFIX` | `T` | start of tape numbers: 1 or 2 capital letters |
@@ -799,6 +799,7 @@ To remove everything, run `docker compose down`, then `docker image rm tapeshelf
 | `address already in use` or `port is already allocated` | Another program has the port. Change the first number of `8420:8420`. |
 | `tapeshelf does not know the name "nas.example.org"` | Without sign-in, tapeshelf opens only under its IP address and under names that no website can have. Add the name to `TAPESHELF_HOSTS`. |
 | `Sign in through the reverse proxy, or send an API token` | You are past the proxy, or the proxy has another address than `TAPESHELF_TRUSTED_PROXY`. The log has the address. |
+| `the trusted proxy is a whole network` in the log | `TAPESHELF_TRUSTED_PROXY` names a network, and everything in it may name any user. Give the proxy a fixed address and name that alone; see "1. Give the proxy a fixed address". |
 | `The reverse proxy did not say who is signed in` | The proxy does not send `Remote-User`, or sends another header. `TAPESHELF_USER_HEADER` names it. |
 | the page says that it may be out of date, and a reload does not help | The proxy holds back `/events`. See "What every proxy has to do". |
 | a summary is "loading" for ever | The proxy asks the frame for a sign-in, or replaces the header `Content-Security-Policy`. See "What every proxy has to do". |

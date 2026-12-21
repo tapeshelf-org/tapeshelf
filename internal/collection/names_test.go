@@ -51,6 +51,34 @@ func TestNamesAreUnique(t *testing.T) {
 	l.must(l.tryCreate("other"))
 }
 
+// docs/product.md: the name on the labels is a setting of its own and is not checked. Only
+// the name of a collection is.
+func TestLabelNamesAreNotChecked(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t)
+	kind := collection.Archive
+	for _, c := range []struct{ name, label string }{
+		{"PS5 Games", "Games"},
+		{"PS4 Games", "Games"},
+		{"Retro", "games"},
+		{"Others", "PS5 Games"}, // the name of another collection
+	} {
+		made, err := l.Create(t.Context(), collection.Changes{Name: new(c.name), LabelName: new(c.label), Kind: &kind}, nil)
+		if err != nil || made.Name != c.name || made.LabelName != c.label {
+			t.Errorf("%s with the label %s: %+v, %v", c.name, c.label, made, err)
+		}
+	}
+	changed, err := l.Update(t.Context(), "others", l.get("others").Version, collection.Changes{LabelName: new("Games")})
+	if err != nil || changed.LabelName != "Games" {
+		t.Errorf("another label: %+v, %v", changed, err)
+	}
+	// Without its own, a collection has its name on the labels, which may be another's too.
+	if made := l.create("Games", collection.Archive); made.LabelName != "Games" {
+		t.Errorf("the label of Games is %q", made.LabelName)
+	}
+	wantFault(t, l.tryCreate("ps5 games"), fault.BadRequest, "is already taken by the collection PS5 Games.")
+}
+
 func TestNamesAtTheSameTime(t *testing.T) {
 	t.Parallel()
 	l := newLibrary(t)

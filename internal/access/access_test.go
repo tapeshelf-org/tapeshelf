@@ -148,6 +148,8 @@ func TestAddressOfTheProxy(t *testing.T) {
 		{"::ffff:172.20.0.5", "172.20.0.5:4000", true},
 		{"::ffff:172.20.0.0/112", "172.20.3.4:4000", true},
 		{"::ffff:172.20.0.0/112", "172.21.3.4:4000", false},
+		// A network is trusted as a whole, as it always was; Announce and Settings › Access
+		// warn about it.
 		{"172.20.0.0/16", "172.20.255.1:4000", true},
 		{"172.20.0.0/16", "[::ffff:172.20.1.1]:4000", true},
 		{"172.20.0.7/16", "172.20.1.1:4000", true},
@@ -331,14 +333,19 @@ func TestNoFrames(t *testing.T) {
 }
 
 func TestAnnounce(t *testing.T) {
+	const network = "the trusted proxy is a whole network"
 	for _, tt := range []struct {
-		environ []string
-		want    []string
+		environ   []string
+		want, not []string
 	}{
-		{nil, []string{"level=WARN", "there is no sign-in: everybody", "TAPESHELF_TRUSTED_PROXY"}},
-		{[]string{"TAPESHELF_PROXY_ONLY=false"}, []string{"level=WARN", "there is no sign-in: everybody"}},
-		{[]string{"TAPESHELF_TRUSTED_PROXY=172.20.0.5", "TAPESHELF_PROXY_ONLY=false"}, []string{"level=WARN", "bypass the reverse proxy", "TAPESHELF_PROXY_ONLY"}},
-		{[]string{"TAPESHELF_TRUSTED_PROXY=172.20.0.5"}, []string{"level=INFO", "proxy=172.20.0.5", "header=Remote-User"}},
+		{nil, []string{"level=WARN", "there is no sign-in: everybody", "TAPESHELF_TRUSTED_PROXY"}, []string{network}},
+		{[]string{"TAPESHELF_PROXY_ONLY=false"}, []string{"level=WARN", "there is no sign-in: everybody"}, nil},
+		{[]string{"TAPESHELF_TRUSTED_PROXY=172.20.0.5", "TAPESHELF_PROXY_ONLY=false"}, []string{"level=WARN", "bypass the reverse proxy", "TAPESHELF_PROXY_ONLY"}, []string{network}},
+		{[]string{"TAPESHELF_TRUSTED_PROXY=172.20.0.5"}, []string{"level=INFO", "proxy=172.20.0.5", "header=Remote-User"}, []string{"level=WARN"}},
+		{[]string{"TAPESHELF_TRUSTED_PROXY=172.20.0.5/32"}, []string{"level=INFO"}, []string{"level=WARN"}},
+		// docs/product.md: the proxy alone, never the whole network.
+		{[]string{"TAPESHELF_TRUSTED_PROXY=172.20.0.0/24"}, []string{"level=WARN msg=\"" + network, "proxy=172.20.0.0/24", "help=\"set TAPESHELF_TRUSTED_PROXY to the address of the reverse proxy alone", "level=INFO"}, nil},
+		{[]string{"TAPESHELF_TRUSTED_PROXY=fd00::/64", "TAPESHELF_PROXY_ONLY=false"}, []string{network, "bypass the reverse proxy"}, nil},
 	} {
 		var log strings.Builder
 		settings, err := gate(t, tt.environ...).settings(t.Context())
@@ -349,6 +356,11 @@ func TestAnnounce(t *testing.T) {
 		for _, part := range tt.want {
 			if !strings.Contains(log.String(), part) {
 				t.Errorf("%v: the log has no %q: %s", tt.environ, part, &log)
+			}
+		}
+		for _, part := range tt.not {
+			if strings.Contains(log.String(), part) {
+				t.Errorf("%v: the log has %q: %s", tt.environ, part, &log)
 			}
 		}
 	}

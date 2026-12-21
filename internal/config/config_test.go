@@ -89,7 +89,7 @@ var settingCases = []struct {
 	env, fromEnv      string // text of the variable and the value that it gives
 	ui                string // empty when the user interface cannot set the field
 }{
-	{"access.trusted_proxy", "TAPESHELF_TRUSTED_PROXY", `""`, "172.20.0.0/16", `"172.20.0.0/16"`, `"fd00::1"`},
+	{"access.trusted_proxy", "TAPESHELF_TRUSTED_PROXY", `""`, "172.20.0.5", `"172.20.0.5"`, `"fd00::1"`},
 	{"access.user_header", "TAPESHELF_USER_HEADER", `"Remote-User"`, "X-User", `"X-User"`, `"X-Name"`},
 	{"access.proxy_only", "TAPESHELF_PROXY_ONLY", `true`, "true", `true`, `false`},
 	{"notify.ntfy_url", "TAPESHELF_NTFY_URL", `""`, "https://ntfy.sh/ts-7f3a", `"https://ntfy.sh/ts-7f3a"`, `"http://nas:8080/tapes"`},
@@ -289,6 +289,46 @@ func TestAccessSettingsMustGoTogether(t *testing.T) {
 		}
 		if invalid, ok := errors.AsType[*InvalidError](err); !ok || invalid.Field != tt.field || !strings.Contains(err.Error(), "TAPESHELF_TRUSTED_PROXY") {
 			t.Errorf("%v and %v: %v, want an InvalidError for %s that names TAPESHELF_TRUSTED_PROXY", tt.environ, tt.stored, err, tt.field)
+		}
+	}
+}
+
+// docs/product.md asks for the address of the proxy alone. A network still works, as it
+// did, from the environment and from the user interface; the start and Settings › Access
+// warn about it.
+func TestAProxyNetworkIsAcceptedButNamed(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		proxy   string
+		network bool
+	}{
+		{"", false},
+		{"172.20.0.5", false},
+		{"172.20.0.5/32", false},
+		{"::ffff:172.20.0.5", false},
+		{"::ffff:172.20.0.5/128", false},
+		{"fd00::1", false},
+		{"fd00::1/128", false},
+		{"172.20.0.4/31", true},
+		{"172.20.0.0/24", true},
+		{"172.20.0.7/16", true},
+		{"::ffff:172.20.0.0/120", true},
+		{"fd00::/64", true},
+	} {
+		fromEnv, err := mustParse(t, "TAPESHELF_TRUSTED_PROXY="+tt.proxy).WithUI(nil)
+		if err != nil {
+			t.Errorf("%s from the environment: %v", tt.proxy, err)
+			continue
+		}
+		stored, err := mustParse(t).WithUI(map[string]string{"access.trusted_proxy": `"` + tt.proxy + `"`})
+		if err != nil {
+			t.Errorf("%s from the user interface: %v", tt.proxy, err)
+			continue
+		}
+		for _, s := range []Settings{fromEnv, stored} {
+			if got := s.Access.TrustsNetwork(); got != tt.network {
+				t.Errorf("%s from %s: TrustsNetwork() = %t, want %t", tt.proxy, s.Access.TrustedProxy.Source, got, tt.network)
+			}
 		}
 	}
 }
