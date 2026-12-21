@@ -29,5 +29,5 @@
 /test/screenshots-year/
 /.year/
 
-# Python, in exporters/
+# Python, in test/exporters/
 __pycache__/

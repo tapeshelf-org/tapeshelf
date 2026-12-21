@@ -58,7 +58,7 @@ func export(t *testing.T, address, id string) ([]summary.Entry, map[string]strin
 
 func TestTheSampleExporter(t *testing.T) {
 	t.Parallel()
-	sample := summarytest.Python(t, "../../exporters/sample/exporter.py")
+	sample := summarytest.Python(t, summarytest.Exporters(t, "sample", "exporter.py"))
 	out, err := check("--folder", "films", sample.Address)
 	if err != nil {
 		t.Fatal(err)
@@ -84,32 +84,26 @@ func TestTheSampleExporter(t *testing.T) {
 	}
 }
 
-// The README of the sample exporter has two tables.
-func TestTheTablesOfTheSampleExporter(t *testing.T) {
+// Other tables than the one beside the program, also wrong ones. The examples in the README
+// of the sample exporter are tested in tapeshelf-org/exporters, which has the README.
+func TestTheSampleExporterWithOtherTables(t *testing.T) {
 	t.Parallel()
-	readme, err := os.ReadFile("../../exporters/sample/README.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	tables := regexp.MustCompile("(?s)\n```csv\n(.*?)```").FindAllSubmatch(readme, -1)
 	folder := t.TempDir()
-	sample := summarytest.Python(t, "../../exporters/sample/exporter.py", "FOLDER="+folder, "CALLED=document documents")
+	sample := summarytest.Python(t, summarytest.Exporters(t, "sample", "exporter.py"), "FOLDER="+folder, "CALLED=document documents")
 	table := func(text string) {
 		t.Helper()
 		if err := os.WriteFile(filepath.Join(folder, "entries.csv"), []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for i, want := range []string{"fields     director, genre, minutes\n", "fields     kind, person (filter), place, pages\n"} {
-		table("\ufeff" + string(tables[i][1])) // as Excel writes it
-		out, err := check(sample.Address)
-		if err != nil {
-			t.Fatal(err)
-		}
-		wantLines(t, out, want, "view")
-		if !strings.Contains(out, "one document, many documents") {
-			t.Errorf("there are no documents in\n%s", out)
-		}
+	table("\ufeffpath,title,Person,Pages\nhome/a.tif,A letter,Helena; Maria,31\nhome/b.tif,,Helena,2\n") // as Excel writes it
+	out, err := check(sample.Address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantLines(t, out, "fields     person (filter), pages\n", "entries    2, and 0 left out", "view")
+	if !strings.Contains(out, "one document, many documents") {
+		t.Errorf("there are no documents in\n%s", out)
 	}
 	for text, want := range map[string]string{
 		"title\na\n":  "500 Internal Server Error: entries.csv has no column with the name path",
@@ -287,7 +281,7 @@ func TestTheKit(t *testing.T) {
 
 func TestTheKitRefusesWrongRequests(t *testing.T) {
 	t.Parallel()
-	sample := summarytest.Python(t, "../../exporters/sample/exporter.py")
+	sample := summarytest.Python(t, summarytest.Exporters(t, "sample", "exporter.py"))
 	for _, c := range []struct{ args, want string }{
 		{"-d {\"contract\":2} URL/export", `{"error": "this exporter knows contract 1, and not 2"}` + "\n400"},
 		{"-d {\"contract\":\"1\"} URL/export", `{"error": "this exporter knows contract 1, and not '1'"}` + "\n400"},
@@ -313,7 +307,7 @@ func TestTheKitRefusesWrongRequests(t *testing.T) {
 // The kit promises to run with this version, and the one here is probably newer.
 func TestThePythonFilesAreForPython39(t *testing.T) {
 	t.Parallel()
-	files, err := filepath.Glob("../../exporters/*/*.py")
+	files, err := filepath.Glob(summarytest.Exporters(t, "*", "*.py"))
 	if err != nil || len(files) < 2 {
 		t.Fatal(files, err)
 	}
@@ -372,15 +366,12 @@ func TestTheExamplesOfExporters(t *testing.T) {
 	}
 }
 
-// The examples for docker-compose run an exporter that is in the repository, and close it in.
-func TestTheExamplesOfComposeForExporters(t *testing.T) {
-	wantClosedIn(t, "docs/exporters.md", "films")
-	wantClosedIn(t, "exporters/romm/README.md", "romm-exporter")
-}
-
-func wantClosedIn(t *testing.T, document, service string) {
-	t.Helper()
-	text, err := os.ReadFile(filepath.Join("../..", document))
+// The example for docker-compose runs an exporter of tapeshelf-org/exporters, which is in the
+// folder exporters, and closes it in. That repository tests the example in the README of the
+// exporter for RomM.
+func TestTheExampleOfComposeForExporters(t *testing.T) {
+	t.Parallel()
+	text, err := os.ReadFile("../../docs/exporters.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -400,13 +391,16 @@ func wantClosedIn(t *testing.T, document, service string) {
 	if err := yaml.Unmarshal([]byte(example), &file); err != nil {
 		t.Fatal(err)
 	}
-	s := file.Services[service]
+	s := file.Services["films"]
 	if !s.ReadOnly || !slices.Equal(s.CapDrop, []string{"ALL"}) || len(s.Ports) > 0 || len(s.Secrets) != 1 || file.Secrets[s.Secrets[0]].File == "" || len(s.Volumes) != 2 {
-		t.Fatalf("%s: the service is %+v", document, s)
+		t.Fatalf("the service is %+v", s)
 	}
 	folder, _, _ := strings.Cut(s.Volumes[0], ":/exporter:ro")
 	for _, path := range []string{filepath.Join(s.Build, "Dockerfile"), filepath.Join(folder, "exporter.py")} {
-		if _, err := os.Stat(filepath.Join("../..", path)); err != nil {
+		inside, ok := strings.CutPrefix(path, "exporters/")
+		if !ok {
+			t.Errorf("%s is not in the folder exporters", path)
+		} else if _, err := os.Stat(summarytest.Exporters(t, inside)); err != nil {
 			t.Error(err)
 		}
 	}

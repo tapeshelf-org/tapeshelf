@@ -1,6 +1,6 @@
 .PHONY: gen gen-check golden-update lint lint-tools lint-rules test build image run ci
 .PHONY: test-extended test-scale test-image test-vtl test-hw
-.PHONY: screenshots screenshots-year ci-linux
+.PHONY: screenshots screenshots-year ci-linux test-exporters
 
 # Runs tiers within the limits in test/budget.yml. The clock starts before the
 # tool is compiled, so that counts too. `exec` lets the tool receive the signals
@@ -96,6 +96,15 @@ lint-rules:
 # of raceFlags in tools/testbudget/suite.go.
 test:
 	go test -race '-gcflags=modernc.org/sqlite/lib=-race=false' '-gcflags=modernc.org/libc=-d=checkptr=0' '-gcflags=modernc.org/memory=-d=checkptr=0' ./...
+
+# The tests that run exporters, with those in the folder EXPORTERS. make ci runs them with
+# the copies in test/exporters. tapeshelf-org/exporters runs them with its own, against a
+# pinned version of tapeshelf: make test-exporters EXPORTERS=../exporters
+test-exporters: EXPORTERS ?= test/exporters
+test-exporters:
+	TAPESHELF_TEST_EXPORTERS=$(abspath $(EXPORTERS)) go test -count=1 \
+		-run '^(TestTheSampleExporter.*|TestTheKit.*|TestThePythonFilesAreForPython39|TestTheExamplesOfExporters|TestTheExampleOfComposeForExporters|TestExporterCheck.*|TestTheExporterForRomM|TestWhatRomMCanDoWrong|TestWithTheExportersOfTheRepository)$$' \
+		./cmd/tapeshelf ./test/e2e
 
 # The gating suite: the tiers under `gating` in test/budget.yml, one after
 # another. They include gen-check and lint.

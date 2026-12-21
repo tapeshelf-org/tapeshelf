@@ -27,14 +27,14 @@ services:
     volumes:
       - /mnt/nas/films:/storage/films:ro
   films: &exporter
-    build: ./exporters/kit
+    build: ./test/exporters/kit
     image: tapeshelf/exporter
     pull_policy: build
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     volumes:
-      - ./exporters/sample:/exporter:ro
+      - ./test/exporters/sample:/exporter:ro
       - /srv/films:/table:ro
       - /tmp
     environment:
@@ -107,7 +107,7 @@ runpy.run_path("/exporter/exporter.py")
 func (m machine) summaries() {
 	m.run(`rm -rf /srv/films /mnt/nas/films
 		mkdir -p /srv/films /srv/out /mnt/nas/films/'Metropolis (1927)'
-		cp -r /srv/repo/exporters/sample/entries.csv /srv/repo/exporters/sample/pictures /srv/films
+		cp -r /srv/repo/test/exporters/sample/entries.csv /srv/repo/test/exporters/sample/pictures /srv/films
 		cd /mnt/nas/films
 		head -c 1500000 /dev/urandom > 'Metropolis (1927)/Metropolis.mkv'
 		echo subtitles > 'Metropolis (1927)/Metropolis.srt'

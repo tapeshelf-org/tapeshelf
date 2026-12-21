@@ -174,7 +174,7 @@ Packages are organised by domain, not by layer. These exist today:
 
 | Path | Contains |
 | --- | --- |
-| `cmd/tapeshelf` | `main.go`: what the program has and a test has not (signals, the network, the store, the installed programs, the simulated drive), then `server.Run`; the subcommands `version`, `healthcheck`, `lab`, in `agent.go` `drive-agent` for a computer with a drive (see "Drives in another computer"), and, in `exporter.go`, `exporter check`, which also has the tests of `exporters/`; `routes_test.go` compares the user interface with the API, `access_test.go` tests who may do what |
+| `cmd/tapeshelf` | `main.go`: what the program has and a test has not (signals, the network, the store, the installed programs, the simulated drive), then `server.Run`; the subcommands `version`, `healthcheck`, `lab`, in `agent.go` `drive-agent` for a computer with a drive (see "Drives in another computer"), and, in `exporter.go`, `exporter check`, which also has the tests of the exporters in `test/exporters`; `routes_test.go` compares the user interface with the API, `access_test.go` tests who may do what |
 | `internal/server` | the wiring: `Run` creates every part of the application, connects them, and stops them in the right order. The program and `test/e2e` use it, so a new part goes there. `RunDemo` serves demo mode, without any of them |
 | `internal/app` | use cases: the only thing `web` and `api` call. `errors.go` says what the user may know about an error |
 | `internal/app/fixture` | the sample data of the mockups, in place of `app.App` for demo mode, golden tests and `make screenshots`. See "Sample data and demo mode" |
@@ -254,9 +254,6 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/web/sse` | the fragments that stay current: one registration for the page, the answer of an action, `GET /frag/<name>` and the stream `/events`. See "Live fragments" |
 | `internal/web/format`, `internal/web/copy` | all formatting; all wording |
 | `internal/web/static` | `tokens.css`, `app.css`, `app.js`, `photogrid.js` for the photos by month, which also goes on tapes and so knows nothing of the application, `phototape.js`, which is only on tapes and finds the photos there, `summaryview/` with the page that shows a summary in its frame and on tapes, the fonts, the icon, and the copies of htmx and SortableJS, embedded in the binary |
-| `exporters/kit` | one Python file with which an exporter is a function, and the image that runs one. Python 3.9, only the standard library, because other people copy it |
-| `exporters/sample` | the exporter that reads a table. Tests use it as an exporter that has nothing to do with games |
-| `exporters/romm` | the exporter for the games of a RomM server. Nothing in Go knows RomM, except for the tests. `madeup.py` plays RomM for them: the first part of an address, such as `/endless`, says what it does wrong |
 | `test/browser` | the `browser` tier, and the helpers for its tests in `browser_test.go` |
 | `test/browser/chromium` | starts the browser, opens tabs and records their problems. Only tests and tools import it, and chromedp |
 | `test/browser/screenshots` | the list of screens for `make screenshots`, and in `year.go` for `make screenshots-year`, and the page that compares them with the mockups |
@@ -265,6 +262,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `test/scale` | the `scale` tier: what a catalog with hundreds of thousands of files must still do |
 | `test/image` | the `image` tier: builds the production image and runs it with `compose.yml` |
 | `test/vm` | the `vtl` tier: the VM with virtual tape drives, and the tests that run the production image in it |
+| `test/exporters` | no package: copies of exporters of [tapeshelf-org/exporters](https://github.com/tapeshelf-org/exporters), where they are made, for the tests of the contract. `kit` is the Python file with which an exporter is a function (Python 3.9, only the standard library, because other people copy it), and the image that `test/vm` builds; `sample` reads a table and has nothing to do with games; `romm` describes the games of a RomM server, and `madeup.py` plays RomM: the first part of an address, such as `/endless`, says what it does wrong. Nothing in Go knows RomM, except for the tests. Change an exporter there and copy it here unchanged. `summarytest.Exporters` finds the folder, and `TAPESHELF_TEST_EXPORTERS` names another one: that repository tests its exporters against a pinned version of tapeshelf with `make test-exporters EXPORTERS=<its checkout>`, so a new test that runs an exporter goes into the list of that target |
 | `tools/screenshots` | the command behind `make screenshots` and `make screenshots-year`, which starts the program on the data that a scenario has kept |
 | `tools/scsiredact` | removes serial numbers and names from recorded SCSI commands before they become fixtures |
 | `tools/testbudget` | runs the test tiers within the limits in `test/budget.yml` |

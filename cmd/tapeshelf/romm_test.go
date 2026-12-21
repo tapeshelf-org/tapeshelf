@@ -17,7 +17,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary/summarytest"
 )
 
-// rommToken is the one that exporters/romm/madeup.py knows.
+// rommToken is the one that romm/madeup.py, the made-up RomM, knows.
 const rommToken = "rmm_madeup"
 
 func write(t *testing.T, name, text string) string {
@@ -45,8 +45,8 @@ func wantNoToken(t *testing.T, romm *summarytest.Program, texts ...string) {
 
 func TestTheExporterForRomM(t *testing.T) {
 	t.Parallel()
-	romm := summarytest.Python(t, "../../exporters/romm/madeup.py")
-	exporter := summarytest.Python(t, "../../exporters/romm/exporter.py", "ROMM_URL="+romm.Address+"/",
+	romm := summarytest.Python(t, summarytest.Exporters(t, "romm", "madeup.py"))
+	exporter := summarytest.Python(t, summarytest.Exporters(t, "romm", "exporter.py"), "ROMM_URL="+romm.Address+"/",
 		"ROMM_TOKEN_FILE="+write(t, "token", rommToken+"\n"), "ROMM_LIBRARY_PREFIX=/games/retro/", "ROMM_PUBLIC_URL=https://romm.example/")
 	out, err := check("--folder", "games/retro", exporter.Address)
 	if err != nil {
@@ -111,7 +111,7 @@ func TestTheExporterForRomM(t *testing.T) {
 	wantNoToken(t, romm, out, exporter.Text(), fmt.Sprint(entries), fmt.Sprint(files))
 	// Everybody on the computer can read the list of processes. The program has no arguments there.
 	processes, err := exec.CommandContext(t.Context(), "ps", "axww", "-o", "command=").Output()
-	if err != nil || !regexp.MustCompile(`(?m)/exporters/romm/exporter\.py *$`).Match(processes) {
+	if err != nil || !regexp.MustCompile(`(?m)/romm/exporter\.py *$`).Match(processes) {
 		t.Errorf("the exporter is not in the list of processes: %v", err)
 	}
 }
@@ -140,11 +140,8 @@ runpy.run_path(os.environ["EXPORTER"])
 
 func TestWhatRomMCanDoWrong(t *testing.T) {
 	t.Parallel()
-	program, err := filepath.Abs("../../exporters/romm/exporter.py")
-	if err != nil {
-		t.Fatal(err)
-	}
-	romm := summarytest.Python(t, "../../exporters/romm/madeup.py")
+	program := summarytest.Exporters(t, "romm", "exporter.py")
+	romm := summarytest.Python(t, summarytest.Exporters(t, "romm", "madeup.py"))
 	token := write(t, "token", rommToken)
 	exporter := summarytest.Python(t, write(t, "exporter.py", withSettings), "EXPORTER="+program)
 	type settings map[string]string

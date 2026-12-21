@@ -126,7 +126,7 @@ func (m machine) install() {
 		systemctl restart vtltape@12
 		systemctl restart vtltape@13
 		rm -rf /var/lib/mhvtl/*L5 /var/lib/mhvtl/*L9 /var/lib/mhvtl/*[LP]A`)
-	host(`COPYFILE_DISABLE=1 tar cz Dockerfile .dockerignore Makefile compose.yml go.mod go.sum cmd internal exporters |
+	host(`COPYFILE_DISABLE=1 tar cz Dockerfile .dockerignore Makefile compose.yml go.mod go.sum cmd internal test/exporters |
 		test/vm/vm.sh ssh tar xz -C /srv/repo`)
 
 	binary := filepath.Join(m.t.TempDir(), "ltfs.test")

@@ -6,10 +6,12 @@ This is contract 1 between tapeshelf and an exporter, and between tapeshelf and 
 
 tapeshelf asks an exporter before it writes to a tape, keeps the entries in its catalog and shows them on the page Summary of the collection. Each tape gets the entries of the files that are on it, with their pictures and the page that shows them. `docs/tape-format.md`, "Tapes with a summary", says how they are there. The kit, the sample exporter and `tapeshelf exporter check` are for whoever writes an exporter.
 
+The exporters that are ready to use, the kit and its image are in their own repository, [tapeshelf-org/exporters](https://github.com/tapeshelf-org/exporters). This document is the contract that they follow. The tests of tapeshelf run copies of some of them, in `test/exporters`; those are not meant for use.
+
 | You want to | Read |
 | --- | --- |
-| describe files from a table, without programming | [the sample exporter](../exporters/sample/README.md) |
-| describe the games of a RomM server | [the exporter for RomM](../exporters/romm/README.md) |
+| describe files from a table, without programming | [the sample exporter](https://github.com/tapeshelf-org/exporters/blob/main/sample/README.md) |
+| describe the games of a RomM server | [the exporter for RomM](https://github.com/tapeshelf-org/exporters/blob/main/romm/README.md) |
 | write an exporter in Python | "The kit", then "An entry" |
 | write one in another language | everything up to "Limits" |
 | make a page of your own | "A view" |
@@ -384,7 +386,7 @@ To try a view, put a `data.js` and a `pictures-001.js` as above beside it and op
 
 ## The kit
 
-`exporters/kit/tapeshelf_exporter.py` does everything above except for the part that only you know. It is one file for Python 3.9 or newer, without any other package. Copy it beside your program, or use its image.
+`kit/tapeshelf_exporter.py` of [tapeshelf-org/exporters](https://github.com/tapeshelf-org/exporters) does everything above except for the part that only you know. It is one file for Python 3.9 or newer, without any other package. Copy it beside your program, or use its image.
 
 ```python
 from tapeshelf_exporter import Error, serve
@@ -416,7 +418,7 @@ serve(export, name="sizes", version="1")
 
 An exporter runs in its own container beside tapeshelf. tapeshelf itself never runs code of an exporter: its own container can use the tape drive and read all files.
 
-`exporters/kit/Dockerfile` makes an image that runs `/exporter/exporter.py`. So an exporter on the kit needs no image of its own, only a folder:
+`kit/Dockerfile` of tapeshelf-org/exporters makes an image that runs `/exporter/exporter.py`. So an exporter on the kit needs no image of its own, only a folder. Here, the repository is in the folder `exporters` beside `docker-compose.yml`, as `git clone https://github.com/tapeshelf-org/exporters` puts it:
 
 ```yaml
 services:
@@ -447,4 +449,4 @@ secrets:
 
 ## RomM
 
-`exporters/romm` describes the games of a [RomM](https://github.com/rommapp/romm) server, with their covers. It is an ordinary exporter on the kit: tapeshelf knows nothing about RomM and never gets its token. [Its README](../exporters/romm/README.md) says which token it needs and how to run it beside tapeshelf. It was tried with a real server of 26,000 games.
+`romm` of [tapeshelf-org/exporters](https://github.com/tapeshelf-org/exporters) describes the games of a [RomM](https://github.com/rommapp/romm) server, with their covers. It is an ordinary exporter on the kit: tapeshelf knows nothing about RomM and never gets its token. [Its README](https://github.com/tapeshelf-org/exporters/blob/main/romm/README.md) says which token it needs and how to run it beside tapeshelf. It was tried with a real server of 26,000 games.

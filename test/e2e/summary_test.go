@@ -611,16 +611,17 @@ func TestTheStepFollowsTheSettings(t *testing.T) {
 }
 
 // The sample exporter is the one that users copy, and the one for RomM is the first that asks
-// another server. A server with invented games plays RomM.
+// another server. A server with invented games plays RomM. All three are copies of those in
+// tapeshelf-org/exporters, which runs this test with its own.
 func TestWithTheExportersOfTheRepository(t *testing.T) {
 	t.Parallel()
-	sample := summarytest.Python(t, "../../exporters/sample/exporter.py")
+	sample := summarytest.Python(t, summarytest.Exporters(t, "sample", "exporter.py"))
 	token := filepath.Join(t.TempDir(), "token")
 	if err := os.WriteFile(token, []byte("rmm_madeup\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	romm := summarytest.Python(t, "../../exporters/romm/exporter.py", "ROMM_TOKEN_FILE="+token, "ROMM_LIBRARY_PREFIX=games/retro",
-		"ROMM_URL="+summarytest.Python(t, "../../exporters/romm/madeup.py").Address)
+	romm := summarytest.Python(t, summarytest.Exporters(t, "romm", "exporter.py"), "ROMM_TOKEN_FILE="+token, "ROMM_LIBRARY_PREFIX=games/retro",
+		"ROMM_URL="+summarytest.Python(t, summarytest.Exporters(t, "romm", "madeup.py")).Address)
 	playNow(t, setup{}, func(t *testing.T, s *scenario) {
 		for _, name := range []string{"Metropolis (1927)/film.mkv", "Nosferatu (1922).mkv", "Nosferatu (1922) 1995.mkv", "Podróż na Księżyc (1902).mkv", "The General (1926).mkv", "Other.mkv"} {
 			s.nas.write("films/"+name, noise(name, 200_000))

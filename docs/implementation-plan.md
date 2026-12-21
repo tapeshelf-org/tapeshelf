@@ -166,12 +166,12 @@ internal/
   api/                         # /api/v1 handlers, openapi.yaml
   access/                      # who may do what: proxy header, tokens, scopes
   token/                       # the API tokens
-exporters/                     # programs beside tapeshelf that say what files are: kit/, sample/ and romm/, in Python
 test/
   golden/                      # rendered HTML snapshots and their harness
   e2e/                         # whole jobs on tape/fake
   browser/                     # tests in a headless browser, and the screens for make screenshots
   vm/                          # VM with virtual drives (mhvtl), for make test-vtl
+  exporters/                   # copies of exporters of tapeshelf-org/exporters for the tests: kit/, sample/ and romm/
 design/                        # the 52 mockups, frozen as reference
 tools/lint/                    # custom lint rules
 tools/screenshots/             # screens next to their mockups

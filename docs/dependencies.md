@@ -95,7 +95,7 @@ The image has 364 packages from 255 source packages. All come from the section `
 
 ## The image for exporters
 
-`exporters/kit/Dockerfile` is for people who run an exporter beside tapeshelf; see `docs/exporters.md`. They build it themselves, and nothing of it is in the image of tapeshelf.
+`kit/Dockerfile` of [tapeshelf-org/exporters](https://github.com/tapeshelf-org/exporters) is for people who run an exporter beside tapeshelf; see `docs/exporters.md`. They build it themselves, and nothing of it is in the image of tapeshelf. Its copy in `test/exporters/kit` is what `make test-vtl` builds; keep the two the same.
 
 | Program | Version | Licence | How it is used | Checked |
 | --- | --- | --- | --- | --- |

@@ -23,19 +23,33 @@ type Program struct {
 	written chan struct{} // something was added to log
 }
 
-// Python runs an exporter that is written in Python, on the kit, and says on which port it
-// listens. The path of the program is seen from the folder of the test, which is two
-// levels below the root of the repository. Call it outside of a bubble.
+// Exporters returns the path of a file in the folder with the exporters that tests run:
+// test/exporters, where this repository keeps copies of those of tapeshelf-org/exporters, or
+// the folder that TAPESHELF_TEST_EXPORTERS names, such as a checkout of that repository. Its
+// CI runs the tests of the exporters this way, against a pinned version of tapeshelf. The
+// test runs in a folder two levels below the root of the repository.
+func Exporters(t *testing.T, path ...string) string {
+	t.Helper()
+	folder := os.Getenv("TAPESHELF_TEST_EXPORTERS")
+	if folder == "" {
+		folder = "../../test/exporters"
+	}
+	folder, err := filepath.Abs(filepath.Join(append([]string{folder}, path...)...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return folder
+}
+
+// Python runs an exporter that is written in Python, on the kit of Exporters, and says on
+// which port it listens. Call it outside of a bubble.
 func Python(t *testing.T, program string, environ ...string) *Program {
 	t.Helper()
 	program, err := filepath.Abs(program)
 	if err != nil {
 		t.Fatal(err)
 	}
-	kit, err := filepath.Abs("../../exporters/kit")
-	if err != nil {
-		t.Fatal(err)
-	}
+	kit := Exporters(t, "kit")
 	p := &Program{t: t, cmd: exec.Command("python3", "-u", program), written: make(chan struct{}, 1)}
 	// Only these variables, so that nothing of this computer matters.
 	p.cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "PYTHONPATH=" + kit, "PYTHONDONTWRITEBYTECODE=1", "TMPDIR=" + t.TempDir(),
