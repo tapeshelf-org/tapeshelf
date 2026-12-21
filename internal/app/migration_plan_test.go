@@ -273,3 +273,17 @@ func TestLimitedByTheDrive(t *testing.T) {
 		}
 	}
 }
+
+// The files that a move keeps of what is gone from the NAS are those on tapes that count, not all that
+// are gone: one on a lost tape, or one that was never written, has nothing to copy.
+func TestMoveKeepsWhatTheTapesHave(t *testing.T) {
+	t.Parallel()
+	s := home(5)
+	s.Collections[0].Statistics.Gone = 21
+	s.GoneOnTape = map[string]int64{"ps5": 19}
+	for _, m := range PlanMigration(s, MigrationRequest{Generation: 7}).Moves {
+		if want := s.GoneOnTape[m.Collection]; m.Gone != want {
+			t.Errorf("%s keeps %d files that are gone, want %d", m.Collection, m.Gone, want)
+		}
+	}
+}

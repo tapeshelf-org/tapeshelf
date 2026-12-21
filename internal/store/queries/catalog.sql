@@ -579,6 +579,23 @@ SELECT t.tape_id, t.files FROM collections
     CROSS JOIN dirs d ON d.collection_id = collections.id AND d.parent_id IS NULL
     CROSS JOIN dir_tapes t ON t.dir_id = d.id;
 
+-- How many files of a collection are gone from the NAS while readable tapes have a version of them.
+-- Only folders with gone files below them are looked at. A file that was moved (nas = 2) before
+-- anything was written under its path counts for no tape: this is File.NeverHere of internal/catalog.
+-- name: CountGoneOnTapes :one
+WITH RECURSIVE down (id) AS (
+    SELECT d.id FROM dirs d WHERE d.collection_id = @collection AND d.parent_id IS NULL AND d.gone_files > 0
+    UNION ALL
+    SELECT d.id FROM down CROSS JOIN dirs d ON d.parent_id = down.id WHERE d.gone_files > 0
+)
+SELECT count(*) AS files FROM down CROSS JOIN files f ON f.dir_id = down.id
+WHERE f.nas <> 0 AND (
+    EXISTS (SELECT 1 FROM past_versions v CROSS JOIN contents c ON c.id = v.content_id WHERE v.file_id = f.id AND c.archived = 1)
+    OR EXISTS (SELECT 1 FROM contents c WHERE c.id = f.content_id AND c.archived = 1) AND (f.nas <> 2
+        OR EXISTS (SELECT 1 FROM past_versions v WHERE v.file_id = f.id)
+        OR EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = f.content_id AND t.file_id = f.id)
+        OR EXISTS (SELECT 1 FROM pack_members m WHERE m.content_id = f.content_id AND m.file_id = f.id)));
+
 -- name: ListFirstOrder :many
 SELECT collection_id FROM first_order ORDER BY turn;
 

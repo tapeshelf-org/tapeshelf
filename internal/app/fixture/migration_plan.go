@@ -39,11 +39,13 @@ func (h *household) migrate(r app.MigrationRequest) app.MigrationPlan {
 	s := app.MigrationState{
 		Drives: h.drives, Tapes: h.tapes, Writing: map[string]int64{}, Snapshots: map[string]time.Time{}, Version: "demo",
 		Blank: &h.blank, Staging: app.Staging{Dir: stagingDir, Free: h.stagingFree()}, Numbers: h.newNumbers(len(h.tapes) + 1),
+		GoneOnTape: map[string]int64{},
 	}
 	for _, c := range h.collections {
 		c.Volumes = h.volumes(c.ID)
 		s.Collections = append(s.Collections, c.Collection)
 		s.Files += c.Statistics.Files
+		s.GoneOnTape[c.ID] = c.gone // every tape of the household counts
 	}
 	for _, j := range h.jobs {
 		switch j.State {

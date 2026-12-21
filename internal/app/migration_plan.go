@@ -31,6 +31,9 @@ type MigrationState struct {
 	// Numbers are free numbers for new tapes. There must be one for each tape and one more.
 	Numbers []string
 	Files   int64 // in the catalog, of which every tape gets a copy
+	// GoneOnTape is how many files of a collection are gone from the NAS while a tape that counts
+	// has them, by collection: those that a move keeps. See collection.Collections.GoneOnTape.
+	GoneOnTape map[string]int64
 }
 
 // PlanMigration says what another generation of tapes changes. It is a function of what it gets, and
@@ -236,7 +239,7 @@ func (m *migrator) moves() (all []Move) {
 	_, speed := m.to.Native()
 	made := 0
 	for _, c := range m.Collections {
-		move := Move{Collection: c.ID, Gone: c.Statistics.Gone, Usual: c.Kind != collection.Snapshot}
+		move := Move{Collection: c.ID, Gone: m.GoneOnTape[c.ID], Usual: c.Kind != collection.Snapshot}
 		for _, one := range library.Merge(m.Tapes, c.ID, c.LabelName, m.to, m.room) {
 			to := NewTape{Name: one.Name, Capacity: capacity}
 			for _, t := range one.Tapes {

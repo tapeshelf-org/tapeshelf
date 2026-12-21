@@ -210,6 +210,12 @@ func (t Tx) FilesOnTapes() (map[int64]int64, error) {
 	return files, err
 }
 
+// GoneOnTape returns how many files of a collection are gone from the NAS while a tape that counts
+// has a version of them, read back. A file with File.NeverHere is not among them.
+func (t Tx) GoneOnTape(collection int64) (int64, error) {
+	return t.q.CountGoneOnTapes(t.ctx, collection)
+}
+
 // FolderTree returns a folder of a collection and all folders below it, of the
 // totals only Files. It is empty if the collection never had a file there.
 func (t Tx) FolderTree(collection int64, path string) ([]Folder, error) {

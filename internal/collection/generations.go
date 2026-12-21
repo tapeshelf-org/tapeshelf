@@ -41,6 +41,28 @@ func (c *Collections) GenerationFacts(ctx context.Context, all []drives.Drive) (
 	return f, err
 }
 
+// GoneOnTape returns, by slug, how many files of each collection are gone from the NAS while a tape
+// that counts has a version of them, read back. A move to new tapes keeps those and no others. A
+// collection without such a file is missing.
+func (c *Collections) GoneOnTape(ctx context.Context) (map[string]int64, error) {
+	kept := map[string]int64{}
+	err := c.store.ReadTx(ctx, func(q *gen.Queries) error {
+		tx := catalog.In(ctx, q)
+		rows, err := tx.Collections()
+		for _, row := range rows {
+			n, err := tx.GoneOnTape(row.ID)
+			if err != nil {
+				return err
+			}
+			if n > 0 {
+				kept[row.Slug] = n
+			}
+		}
+		return err
+	})
+	return kept, err
+}
+
 func generationFacts(ctx context.Context, q *gen.Queries, all []drives.Drive) (f GenerationFacts, err error) {
 	rows, err := catalog.In(ctx, q).Collections()
 	if err != nil {

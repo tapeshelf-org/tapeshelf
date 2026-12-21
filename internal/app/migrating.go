@@ -52,6 +52,9 @@ func (a *App) migrationState(ctx context.Context) (s MigrationState, err error) 
 	for _, c := range s.Collections {
 		s.Files += c.Statistics.Files + c.Statistics.Gone
 	}
+	if s.GoneOnTape, err = a.collections.GoneOnTape(ctx); err != nil {
+		return s, err
+	}
 	page, err := a.jobs.List(ctx, unfinished, paging.Request{Limit: paging.MaxLimit})
 	if err != nil {
 		return s, err

@@ -1647,7 +1647,7 @@ One job copies everything that is on the old tapes of one collection to as few t
 - The volumes keep their order, and the files on each tape keep theirs. As many volumes as fit follow each other on one new tape. A volume is never divided, and so neither is an item. One that is larger than a new tape is refused.
 - A new tape with several volumes has a name that says which: "PS5 Vol. 1–3". If a volume in the middle is lost, the name ends before it, and the next volume begins another tape. The lost volume stays as it is.
 - Each volume comes from its first copy, or from another one if the first one is lost, damaged or incomplete.
-- Everything that counts on the old tapes goes along: files that are not on the NAS any more, and older versions of files.
+- Everything that counts on the old tapes goes along: files that are not on the NAS any more, and older versions of files. The plan says how many files that are not on the NAS any more it keeps, and counts only those that a tape that counts has, in any version: not those of a lost tape, nor those that were never written.
 - The last new tape stays open for more files. The ones before it are full.
 - What waits on the NAS is not added by this job. It waits until the new tapes have taken the place of the old ones, and then a normal job puts it on the last new tape.
 

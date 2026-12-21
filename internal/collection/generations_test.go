@@ -3,10 +3,12 @@ package collection_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"testing"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	registry "github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
@@ -118,5 +120,33 @@ func TestChoicesAreForOneState(t *testing.T) {
 	refused("another tape", l.Choosing(l.tapes(), noDrives, set))
 	if now := l.facts(); now.Applied != nil {
 		t.Errorf("it is applied: %+v", now)
+	}
+}
+
+// A move keeps a file that is gone from the NAS only while a tape that counts has it: neither one on
+// a lost tape nor one that was never written.
+func TestGoneOnTape(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "g", "docs")
+	l.create("Games", collection.Archive, "g")
+	l.create("Docs", collection.Archive, "docs")
+	s := &shelf{l, l.tapes()}
+	s.found("g/a/kept=kept", "g/a/lost=lost", "g/b/never=never", "g/b/here=here")
+	first, second := s.tape(1, 0, 1), s.tape(2, 2, 1)
+	s.put(first, "g/a/kept=kept", "g/b/here=here")
+	s.put(second, "g/a/lost=lost")
+	s.found("g/a/kept", "g/a/lost", "g/b/never")
+	want := func(when string, kept map[string]int64) {
+		t.Helper()
+		got, err := s.GoneOnTape(t.Context())
+		if err != nil || !maps.Equal(got, kept) {
+			t.Errorf("%s: %v, %v, want %v", when, got, err, kept)
+		}
+	}
+	want("both tapes count", map[string]int64{"games": 2})
+	s.change(func(t *registry.Tx) error { _, err := t.Mark(second, registry.Lost); return err })
+	want("the second tape is lost", map[string]int64{"games": 1})
+	if gone := s.get("games").Statistics.Gone; gone != 3 {
+		t.Errorf("%d files are gone, want 3", gone)
 	}
 }

@@ -146,3 +146,52 @@ func TestDeleteTouchesNoOtherCollection(t *testing.T) {
 		t.Errorf("the other collection has %d files", len(files))
 	}
 }
+
+// A move to new tapes keeps what is gone from the NAS only if a tape that counts has it: a lost tape
+// and a file that was never written or not read back do not count, and neither does a file that was
+// moved before anything was written under its path. An older version does.
+func TestGoneOnTape(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t)
+	other := l.addCollection("films")
+	paths := []string{"a/kept", "a/never", "a/lost", "a/old", "a/unverified", "b/here", "c/deep/kept", "e/early", "e/late"}
+	var all []catalog.Found
+	for _, path := range paths {
+		all = append(all, found(path, path, 0))
+	}
+	l.record(all...)
+	for _, path := range []string{"a/kept", "a/old", "b/here", "c/deep/kept", "e/late"} {
+		l.archive(1, path, path)
+	}
+	l.archive(2, "a/lost", "a/lost")
+	l.write(1, "a/unverified", "a/unverified")
+	l.nextScan()
+	early, late := found("f/early", "e/early", 0), found("f/late", "e/late", 0)
+	early.MovedFrom, late.MovedFrom = l.at("e/early").ID, l.at("e/late").ID
+	l.record(found("a/old", "a/old v2", 1), early, late)
+	l.archive(1, "f/early", "e/early") // only under its new path
+	var gone []int64
+	for _, path := range []string{"a/kept", "a/never", "a/lost", "a/old", "a/unverified", "c/deep/kept"} {
+		gone = append(gone, l.at(path).ID)
+	}
+	l.gone(gone...)
+	want := func(when string, files int64) {
+		t.Helper()
+		l.read(func(tx catalog.Tx) error {
+			if got, err := tx.GoneOnTape(l.collection); err != nil || got != files {
+				t.Errorf("%s: %d, %v files are gone and on a tape that counts, want %d", when, got, err, files)
+			}
+			if got, err := tx.GoneOnTape(other); err != nil || got != 0 {
+				t.Errorf("%s: the other collection has %d, %v", when, got, err)
+			}
+			return nil
+		})
+	}
+	want("all tapes count", 5)
+	l.setReadable(2, false)
+	want("T2 is lost", 4)
+	if s, err := l.Statistics(t.Context(), l.collection); err != nil || s.Gone != 8 {
+		t.Errorf("%d, %v are gone, want 8", s.Gone, err)
+	}
+	l.checkTotals(true)
+}

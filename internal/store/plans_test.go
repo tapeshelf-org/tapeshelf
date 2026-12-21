@@ -215,6 +215,7 @@ func TestCatalogQueryPlans(t *testing.T) {
 		"ListPackLocations":       {"pack_members_by_content (content_id=?)", "tape_files_by_pack (pack_id=?)"},
 		"GetCatalogTotals":        {"SCAN collections", "dirs_roots (collection_id=?)"},
 		"CountFilesOnTapes":       {"SCAN collections", "dirs_roots (collection_id=?)", "PRIMARY KEY (dir_id=?)"},
+		"CountGoneOnTapes":        {"dirs_roots (collection_id=?)", "dirs_by_name (parent_id=?)", "files_by_name (dir_id=?)", "PRIMARY KEY (file_id=?)", byID},
 		"ListFiles": {
 			"files_by_name (dir_id=? AND name>?)",
 			"SEARCH t USING INDEX tape_files_by_content (content_id=? AND file_id=?)",

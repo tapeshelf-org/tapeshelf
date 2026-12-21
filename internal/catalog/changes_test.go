@@ -51,6 +51,17 @@ func (l *library) checkGone(files []catalog.File) {
 				l.t.Errorf("after scan %d, %+v are gone, want %+v", since, got, want)
 			}
 		}
+		// What a move to new tapes keeps of what is gone: each file with a version that counts, unless
+		// it was moved before anything was written under its path.
+		var kept int64
+		for _, f := range files {
+			if f.NAS != catalog.Present && !f.NeverHere && slices.ContainsFunc(f.Versions, func(v catalog.Version) bool { return catalog.Copies(v.Size, v.Locations) > 0 }) {
+				kept++
+			}
+		}
+		if got, err := t.GoneOnTape(l.collection); err != nil || got != kept {
+			l.t.Errorf("%d, %v files are gone and on a tape that counts, want %d", got, err, kept)
+		}
 		return nil
 	})
 }

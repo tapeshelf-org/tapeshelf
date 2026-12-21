@@ -179,7 +179,8 @@ type Move struct {
 	New []NewTape
 	// Added is what waits and goes on the last new tape with the next ordinary job, after the
 	// replacement: the move does not copy it. Gone is how many files of the old tapes are not on the
-	// NAS any more. They are copied.
+	// NAS any more. They are copied. Files that no tape that counts has are not among them, because
+	// the move cannot keep them.
 	Added int64
 	Gone  int64
 	// Copy and Check are estimates.
