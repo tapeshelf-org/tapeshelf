@@ -86,7 +86,7 @@
           <ol class="list">
             <li>Mark T102 as lost. It does not count as a copy any more, and restores do not ask for it.</li>
             <li>Keep T102 and its files in the catalog. If it turns up, mark it as found, and it is what it was.</li>
-            <li>Show you the plan for a new PS4 Vol. 1 on T012, the next free number: about 4 h, then about 3 h to read it back. The name stays the same, so labels and notes keep making sense.</li>
+            <li>Show you the plan for a new PS4 Vol. 1 on T012, the next free number: about 4 h to read the NAS, then about 4 h to write, then about 3 h to read it back. The name stays the same, so labels and notes keep making sense.</li>
           </ol>
           <div class="row">
             <button type="button" id="recovery-lost-T102:post:/tapes/T102/lost?rebuild:lost" class="btn btn--primary btn--44" hx-action="/tapes/T102/lost?rebuild" hx-method="post" hx-target="#recovery-lost-T102" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;lost&#34;,&#34;version&#34;:&#34;1&#34;}">Mark lost and rebuild</button>
@@ -105,7 +105,7 @@
           <ol class="list">
             <li>Mark T102 as damaged. It does not count as a copy any more, and restores do not ask for it.</li>
             <li>Keep its files in the catalog. Do not throw T102 away yet: what still reads can go on the new tape.</li>
-            <li>Show you the plan for a new PS4 Vol. 1 on T012, the next free number: about 4 h, then about 3 h to read it back. The name stays the same, so labels and notes keep making sense.</li>
+            <li>Show you the plan for a new PS4 Vol. 1 on T012, the next free number: about 7 h to read T102 and the NAS, then about 4 h to write, then about 3 h to read it back. The name stays the same, so labels and notes keep making sense.</li>
           </ol>
           <div class="row">
             <button type="button" id="recovery-lost-T102:post:/tapes/T102/lost?rebuild:damaged" class="btn btn--primary btn--44" hx-action="/tapes/T102/lost?rebuild" hx-method="post" hx-target="#recovery-lost-T102" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;damaged&#34;,&#34;version&#34;:&#34;1&#34;}" hx-confirm="Mark T102 as damaged? It counts again only after a check has read all of it without an error.">Mark damaged and rebuild</button>
@@ -124,7 +124,7 @@
           <ol class="list">
             <li>Mark T102 as destroyed. It does not count as a copy any more, and restores do not ask for it.</li>
             <li>Keep T102 and its files in the catalog as history. The number is never used again.</li>
-            <li>Show you the plan for a new PS4 Vol. 1 on T012, the next free number: about 4 h, then about 3 h to read it back. The name stays the same, so labels and notes keep making sense.</li>
+            <li>Show you the plan for a new PS4 Vol. 1 on T012, the next free number: about 4 h to read the NAS, then about 4 h to write, then about 3 h to read it back. The name stays the same, so labels and notes keep making sense.</li>
           </ol>
           <div class="row">
             <button type="button" id="recovery-lost-T102:post:/tapes/T102/lost?rebuild:destroyed" class="btn btn--primary btn--44" hx-action="/tapes/T102/lost?rebuild" hx-method="post" hx-target="#recovery-lost-T102" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;destroyed&#34;,&#34;version&#34;:&#34;1&#34;}" hx-confirm="Mark T102 as destroyed? Nothing can undo this.">Mark destroyed and rebuild</button>

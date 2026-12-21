@@ -30,8 +30,20 @@ type RecoveryPlan struct {
 	NextTape    string           `json:"next_tape"`
 	RebuildJob  *int64           `json:"rebuild_job"`
 	Refused     string           `json:"rebuild_refused"`
+	// Reads are what a rebuild reads before it writes the new tape; see app.RecoveryPlan.
+	Reads         []RebuildRead `json:"rebuild_reads"`
+	WriteSeconds  int64         `json:"write_seconds"`
+	VerifySeconds int64         `json:"verify_seconds"`
 	// Snapshots is null for a tape without them.
 	Snapshots *SnapshotsElsewhere `json:"snapshots"`
+}
+
+// RebuildRead is a source of a rebuild, in JSON.
+type RebuildRead struct {
+	Tape    string `json:"tape"` // empty for the NAS
+	Bytes   int64  `json:"bytes"`
+	Seconds int64  `json:"seconds"`
+	Away    bool   `json:"away"`
 }
 
 // SnapshotsElsewhere says in JSON what the other tapes have of the snapshots on a tape, and when the
@@ -92,6 +104,10 @@ func toRecoveryPlan(p app.RecoveryPlan) RecoveryPlan {
 		Others:  each(p.Others, toOtherTape),
 		Folders: each(shown, func(f catalog.ElsewhereFolder) RecoveryFolder { return RecoveryFolder(f) }), MoreFolders: len(p.Folders) - len(shown),
 		Successor: p.Successor, NextTape: p.Next, Refused: p.Refused,
+		Reads: each(p.Read, func(r app.RebuildRead) RebuildRead {
+			return RebuildRead{Tape: r.Tape, Bytes: r.Bytes, Seconds: int64(r.Takes / time.Second), Away: r.Away}
+		}),
+		WriteSeconds: int64(p.Write / time.Second), VerifySeconds: int64(p.Check / time.Second),
 	}
 	if p.Job != 0 {
 		result.Job = &p.Job

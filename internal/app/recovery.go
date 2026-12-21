@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/buffer"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/archiving"
@@ -19,6 +21,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
@@ -39,7 +42,11 @@ type RecoveryPlan struct {
 	// errors, or nil. OthersRead means that it has read other tapes without an error since.
 	CleanedAt  *time.Time
 	OthersRead bool
-	// Write and Check are estimates for the new tape, or 0 if nobody can say.
+	// Read are the sources that a rebuild reads into the staging folder, in its order. Write and
+	// Check are estimates for writing the new tape afterwards and reading it back, or 0 if nobody
+	// can say. The job does one after the other, so it takes about ReadTime, Write and Check
+	// together, and the time in which somebody changes a tape.
+	Read         []RebuildRead
 	Write, Check time.Duration
 	// Refused is the message for the user if RebuildTape would refuse the tape now, or "".
 	Refused string
@@ -55,6 +62,61 @@ type RecoveryPlan struct {
 	// Again is the next snapshot, for a tape that has some. Nothing rebuilds such a tape, so this
 	// is what puts the folders on a tape again. It is nil for every other tape.
 	Again *SnapshotAgain
+}
+
+// RebuildRead is a source that a rebuild reads into the staging folder before it writes the new
+// tape. With two drives too, because the files come from several sources and each one is compared
+// with its sha256 there; only a copy and a move go straight from one drive to the other.
+type RebuildRead struct {
+	Tape  string // the number of the tape, or "" for the NAS
+	Bytes int64
+	// Takes is about how long reading it takes, or 0 if nobody can say.
+	Takes time.Duration
+	// Away means that somebody has to bring the tape. "Rebuild now" reads it later, and only
+	// "Wait for" before the new tape is written.
+	Away bool
+}
+
+// ReadTime is about how long the job reads before it writes, without the tapes that are away. It is 0
+// if nobody can say.
+func (p RecoveryPlan) ReadTime() (sum time.Duration) {
+	for _, r := range p.Read {
+		if r.Away {
+			continue
+		}
+		if r.Takes == 0 {
+			return 0
+		}
+		sum += r.Takes
+	}
+	return sum
+}
+
+// TimeReads fills Read from the amounts of the plan. oldReads says whether a drive here can read the
+// old tape, tapeSpeed how fast a tape of a generation is read, and nas how fast the NAS gives files,
+// in bytes per second.
+//
+// The old tape is read as a whole, because reading it is a check, unless it is lost or destroyed. The
+// NAS and the other tapes are read for what the old tape does not have. Where nobody knows that yet,
+// because no check has read the tape, they count for every file that they have, as the page does.
+func (p *RecoveryPlan) TimeReads(oldReads bool, tapeSpeed func(tape.Generation) int64, nas int64) {
+	p.Read = nil
+	onNAS, others := p.OnNAS, p.Others
+	if p.Damage != nil {
+		onNAS, others = p.Damage.OnNAS, p.Damage.Others
+	}
+	if c := p.Tape.Condition; oldReads && (c == library.OK || c == library.Damaged) {
+		used := p.Tape.Usage.Used()
+		p.Read = append(p.Read, RebuildRead{Tape: p.Tape.ID, Bytes: used, Takes: atSpeed(used, tapeSpeed(p.Tape.Generation))})
+	}
+	if onNAS.Bytes > 0 {
+		p.Read = append(p.Read, RebuildRead{Bytes: onNAS.Bytes, Takes: atSpeed(onNAS.Bytes, nas)})
+	}
+	for _, o := range others {
+		if !slices.Contains(p.CannotRead, o.Tape.ID) {
+			p.Read = append(p.Read, RebuildRead{Tape: o.Tape.ID, Bytes: o.Bytes, Takes: atSpeed(o.Bytes, tapeSpeed(o.Tape.Generation)), Away: o.Away})
+		}
+	}
 }
 
 // SnapshotAgain says when a collection gets its next snapshot.
@@ -160,6 +222,7 @@ func notSeen(all []collection.Collection, slug string, last scan.Report) (folder
 func (a *App) timeRebuild(ctx context.Context, p *RecoveryPlan) error {
 	_, best := p.Tape.Generation.Native()
 	s := speeds{best: best}
+	oldReads := true
 	if a.drives != nil { // it is nil in tests without a drive
 		all := a.drives.List()
 		measured, err := a.speeds(ctx, all)
@@ -167,6 +230,7 @@ func (a *App) timeRebuild(ctx context.Context, p *RecoveryPlan) error {
 			return err
 		}
 		s.measured, p.New = measured.measured, collection.TapesFor(all).New
+		oldReads = !drives.NoneReads(all, p.Tape.Generation)
 		for _, o := range slices.Concat(p.Others, p.damagedOthers()) {
 			if drives.NoneReads(all, o.Tape.Generation) && !slices.Contains(p.CannotRead, o.Tape.ID) {
 				p.CannotRead = append(p.CannotRead, o.Tape.ID)
@@ -183,7 +247,60 @@ func (a *App) timeRebuild(ctx context.Context, p *RecoveryPlan) error {
 	for step, takes := range map[string]*time.Duration{job.StepWrite: &p.Write, job.StepVerify: &p.Check} {
 		*takes = atSpeed(p.Tape.Usage.Used(), s.of(job.Pass{Kind: rebuilding.Name, Step: step}))
 	}
+	nas, err := a.nasSpeed(ctx, p.Tape.Collection)
+	if err != nil {
+		return err
+	}
+	p.TimeReads(oldReads, s.reading, nas)
 	return nil
+}
+
+// reading is how fast the drive reads a tape of a generation for a rebuild. Reading back the new tape
+// is reading a tape and nothing else, and a tape of an older generation is no faster than that
+// generation is.
+func (s speeds) reading(g tape.Generation) int64 {
+	_, best := g.Native()
+	return min(s.of(job.Pass{Kind: rebuilding.Name, Step: job.StepVerify}), cmp.Or(best, s.best))
+}
+
+// nasSpeed is how fast the job reads the files of a collection on the NAS, in bytes per second: the
+// slowest of its mounts as the last jobs and measurements have found it, or what a network of one
+// gigabit gives if nothing is known.
+func (a *App) nasSpeed(ctx context.Context, slug string) (int64, error) {
+	if a.flows == nil || a.storage == nil || a.drives == nil { // as in a test
+		return storage.Gigabit, nil
+	}
+	c, err := a.collections.Get(ctx, slug)
+	if f, ok := errors.AsType[*fault.Error](err); ok && f.Code == fault.NotFound {
+		return storage.Gigabit, nil // its folders are gone with it
+	} else if err != nil {
+		return 0, err
+	}
+	b, err := a.Buffer(ctx)
+	if err != nil {
+		if ctx.Err() != nil {
+			return 0, err
+		}
+		return storage.Gigabit, nil // the plan does not wait for a share that is gone
+	}
+	return cmp.Or(slowestOf(c.Folders, b.Sources), storage.Gigabit), nil
+}
+
+// slowestOf returns the speed of the slowest source that has a folder, as far as it is known, or 0.
+// The source of a folder is the deepest one above it or at it.
+func slowestOf(folders []collection.Folder, sources []buffer.Source) (slowest int64) {
+	for _, f := range folders {
+		var at *buffer.Source
+		for i, s := range sources {
+			if buffer.Within(f.Path, s.Path) && (at == nil || len(s.Path) > len(at.Path)) {
+				at = &sources[i]
+			}
+		}
+		if at != nil && at.Speed > 0 && (slowest == 0 || at.Speed < slowest) {
+			slowest = at.Speed
+		}
+	}
+	return slowest
 }
 
 func (p RecoveryPlan) damagedOthers() []library.OtherTape {

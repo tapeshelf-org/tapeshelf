@@ -321,9 +321,22 @@ func RecoveryNeverComplete(tape, old string) string {
 	return tape + " was never complete, so nothing was ever only there. Rebuild " + old + " instead, in whose place it was made."
 }
 
-// RecoveryTimes is "about 4 h, then about 3 h to read it back".
-func RecoveryTimes(write, check string) string {
-	return write + ", then " + check + " to read it back"
+// RecoveryTimes is "about 2 h to read T001 and the NAS, then about 4 h to write, then about 3 h to
+// read it back". read and from are empty if nothing is read before.
+func RecoveryTimes(read, from, write, check string) string {
+	text := write + " to write, then " + check + " to read it back"
+	if read != "" {
+		text = read + " to read " + from + ", then " + text
+	}
+	return text
+}
+
+// RecoveryTheNAS is a source in RecoveryTimes.
+const RecoveryTheNAS = "the NAS"
+
+// RecoveryWaitTime is about the tapes that are away: "Waiting for T101 adds about 5 min of reading."
+func RecoveryWaitTime(tapes, more string) string {
+	return "Waiting for " + tapes + " adds " + more + " of reading."
 }
 
 // The buttons of each reason, such as "Mark lost and rebuild" and "Only mark as lost".

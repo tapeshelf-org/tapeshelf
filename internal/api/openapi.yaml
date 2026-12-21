@@ -6195,7 +6195,7 @@ components:
 
     RecoveryPlan:
       type: object
-      required: [tape, in_drive, job, scanned_at, not_seen, files, on_nas, on_tapes, nowhere, other_tapes, nowhere_folders, more_folders, damage, successor, next_tape, rebuild_job, rebuild_refused, snapshots]
+      required: [tape, in_drive, job, scanned_at, not_seen, files, on_nas, on_tapes, nowhere, other_tapes, nowhere_folders, more_folders, damage, successor, next_tape, rebuild_job, rebuild_refused, rebuild_reads, write_seconds, verify_seconds, snapshots]
       properties:
         tape: { $ref: "#/components/schemas/Tape" }
         in_drive: { type: boolean }
@@ -6225,6 +6225,12 @@ components:
         next_tape: { type: string, description: "The number that a new tape in its place would get now.", examples: [T012] }
         rebuild_job: { type: [integer, "null"], format: int64, description: The unfinished job that rebuilds the volume. }
         rebuild_refused: { type: string, description: "Why `POST /tapes/{id}/rebuild` would refuse the tape now. Empty if it would not, and while there is a `rebuild_job`, because only one at a time can do it." }
+        rebuild_reads:
+          type: array
+          description: "What a rebuild reads into the staging folder before it writes the new tape, in its order: the old tape unless it is lost or destroyed, the NAS, and the other tapes. The whole job takes about the `seconds` of those that are not `away`, `write_seconds` and `verify_seconds`, one after the other, also with two drives."
+          items: { $ref: "#/components/schemas/RebuildRead" }
+        write_seconds: { type: integer, format: int64, description: "How long a rebuild writes the new tape at full speed. 0 if nobody knows." }
+        verify_seconds: { type: integer, format: int64, description: How long it takes to read the new tape back. }
         snapshots:
           anyOf: [{ $ref: "#/components/schemas/SnapshotsElsewhere" }, { type: "null" }]
           description: "What the other tapes have of the snapshots on this one. Null for a tape of another kind of collection."
@@ -6266,6 +6272,15 @@ components:
         only_here: { $ref: "#/components/schemas/Amount", description: "Of `not_read`: nothing else has them, so a check has to find out whether the tape still does." }
         nowhere: { $ref: "#/components/schemas/Amount", description: "Of `unreadable`: nothing else has them." }
         other_tapes: { type: array, description: The tapes behind `on_tapes`., items: { $ref: "#/components/schemas/OtherTape" } }
+    RebuildRead:
+      type: object
+      required: [tape, bytes, seconds, away]
+      properties:
+        tape: { type: string, description: "The number of the tape. Empty for the NAS.", examples: [T001] }
+        bytes: { type: integer, format: int64 }
+        seconds: { type: integer, format: int64, description: "About how long reading it takes: a tape at the speed of the drive, the NAS as fast as its mount was measured or, without a measurement, as a network of one gigabit. 0 if nobody knows." }
+        away: { type: boolean, description: "Somebody has to bring the tape. Without `wait_for_copy`, the job reads it later, when it is in a drive." }
+
     OtherTape:
       type: object
       required: [tape, place, away, files, bytes]

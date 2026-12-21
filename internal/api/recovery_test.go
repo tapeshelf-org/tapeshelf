@@ -44,10 +44,14 @@ func TestRecoveryPlan(t *testing.T) {
 			return strings.NewReplacer(append(changed, "$", w.storage, "TAPE", tape)...).Replace(`{"tape":TAPE,"in_drive":false,"job":null,"scanned_at":null,"not_seen":[],` +
 				`"files":{"files":3,"bytes":6},"on_nas":{"files":1,"bytes":1},"on_tapes":{"files":1,"bytes":2},"nowhere":{"files":1,"bytes":3},` +
 				`"other_tapes":[{"tape":"T101","place":"home","away":false,"files":1,"bytes":2}],"nowhere_folders":[{"path":"$/games","files":1,"bytes":3}],"more_folders":0,"damage":null,` +
-				`"successor":"","next_tape":"T002","rebuild_job":null,"rebuild_refused":"REFUSED","snapshots":null}`)
+				`"successor":"","next_tape":"T002","rebuild_job":null,"rebuild_refused":"REFUSED",` +
+				// One drive reads the whole old tape, then what the NAS and the copy have, at the
+				// speeds of LTO-5 and of a network of one gigabit, and writes 1 GB.
+				`"rebuild_reads":[{"tape":"T001","bytes":1000000000,"seconds":7,"away":false},{"tape":"","bytes":1,"seconds":0,"away":false}COPY],` +
+				`"write_seconds":7,"verify_seconds":7,"snapshots":null}`)
 		}
 		const fine = "T001 counts, and nothing is missing on it, so there is nothing to rebuild. Check it if you do not trust it."
-		w.want(200, plan("REFUSED", fine), "GET", url+"/recovery-plan", "")
+		w.want(200, plan("REFUSED", fine, "COPY", `,{"tape":"T101","bytes":2,"seconds":0,"away":false}`), "GET", url+"/recovery-plan", "")
 
 		stream := w.listen(fmt.Sprint(w.bus.LastID()))
 		defer stream.close()
@@ -66,7 +70,7 @@ func TestRecoveryPlan(t *testing.T) {
 			t.Errorf("lost: %d %s", rec.Code, rec.Body)
 		}
 		w.staging = 1e15
-		w.want(200, plan("REFUSED", "", `"on_tapes":{"files":1,"bytes":2},"nowhere":{"files":1,"bytes":3}`, `"on_tapes":{"files":0,"bytes":0},"nowhere":{"files":2,"bytes":5}`,
+		w.want(200, plan("REFUSED", "", "COPY", "", `"on_tapes":{"files":1,"bytes":2},"nowhere":{"files":1,"bytes":3}`, `"on_tapes":{"files":0,"bytes":0},"nowhere":{"files":2,"bytes":5}`,
 			`[{"tape":"T101","place":"home","away":false,"files":1,"bytes":2}]`, `[]`, `games","files":1,"bytes":3`, `games","files":2,"bytes":5`), "GET", url+"/recovery-plan", "")
 		// Somebody has looked at a tape that counted.
 		for _, what := range []string{"/lost", "/found"} {

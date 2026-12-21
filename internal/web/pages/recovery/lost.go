@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
@@ -314,7 +315,12 @@ func newDo(d data, is library.Condition, r reason, now time.Time) DoVM {
 	do.MarkAlone.Kind, do.MarkAlone.Key = ui.BtnPrimary, string(is)+"-alone"
 	if p.Successor == "" && p.Rebuild == nil && p.Nowhere.Files < p.Files.Files && !d.snapshots() && t.Replaces == "" {
 		do.RebuildURL = routes.TapeRebuild(t.ID)
-		do.RebuildStep = copy.LostStepRebuild(t.Name, p.Next, times(p))
+		// The job reads the old tape only if it is damaged, as app.RecoveryPlan.TimeReads says.
+		after := p
+		if is != library.Damaged {
+			after.Read = slices.DeleteFunc(slices.Clone(p.Read), func(r app.RebuildRead) bool { return r.Tape == t.ID })
+		}
+		do.RebuildStep = copy.LostStepRebuild(t.Name, p.Next, times(after))
 		do.Rebuild = mark
 		do.Rebuild.Label, do.Rebuild.URL, do.Rebuild.Kind = copy.LostAndRebuild(r.verb), routes.TapeLostAndRebuild(t.ID), ui.BtnPrimary
 	}

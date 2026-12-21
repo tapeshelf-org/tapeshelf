@@ -1,6 +1,7 @@
 package recovery
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -122,12 +123,46 @@ func filesOrNone(a catalog.Amount) string {
 	return files(a.Files)
 }
 
-// times is "about 4 h, then about 3 h to read it back", or empty if nobody can say.
+// times is "about 2 h to read T001 and the NAS, then about 4 h to write, then about 3 h to read it
+// back", or empty if nobody can say. One drive does one after the other.
 func times(p app.RecoveryPlan) string {
 	if p.Write == 0 || p.Check == 0 {
 		return ""
 	}
-	return copy.RecoveryTimes(format.About(p.Write), format.About(p.Check))
+	var from []string
+	for _, r := range p.Read {
+		if !r.Away {
+			from = append(from, cmp.Or(r.Tape, copy.RecoveryTheNAS))
+		}
+	}
+	if len(from) == 0 {
+		return copy.RecoveryTimes("", "", format.About(p.Write), format.About(p.Check))
+	}
+	read := p.ReadTime()
+	if read == 0 {
+		return ""
+	}
+	return copy.RecoveryTimes(format.About(read), copy.And(from...), format.About(p.Write), format.About(p.Check))
+}
+
+// timesWithWait is times with what waiting for the tapes that are away adds, which only the plan of
+// the rebuild offers.
+func timesWithWait(p app.RecoveryPlan) string {
+	text := times(p)
+	var away []string
+	var more time.Duration
+	for _, r := range p.Read {
+		if r.Away {
+			away, more = append(away, r.Tape), more+r.Takes
+		}
+		if r.Away && r.Takes == 0 {
+			return text
+		}
+	}
+	if text == "" || len(away) == 0 {
+		return text
+	}
+	return text + ". " + copy.RecoveryWaitTime(copy.And(away...), format.About(more))
 }
 
 func day(t *time.Time, now time.Time) string {

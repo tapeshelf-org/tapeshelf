@@ -16,6 +16,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/remote"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/scsi"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
@@ -55,13 +56,16 @@ func newEject(s config.Settings, e entry) EjectVM {
 	return vm
 }
 
-// DriveListVM has a card for each drive. How says what to do if there is none.
+// DriveListVM has a card for each drive that is not shown with its computer. How says what to
+// do if there is no drive at all.
 type DriveListVM struct {
 	Warnings []string // about the roles of all drives together
 	Cards    []DriveCardVM
 	Meanings []MeaningVM // of the roles, if somebody can choose one
 	Refused  []RefusedVM
 	How      string
+	// Elsewhere means that the cards of other computers show drives, so there is one.
+	Elsewhere bool
 }
 
 // MeaningVM is what a role lets a drive do.
@@ -96,6 +100,7 @@ type DriveCardVM struct {
 	Check                        *CheckVM
 	ToCheck                      ToCheckVM
 	Clean, Expired               bool
+	Spool                        *SpoolVM // of a drive in another computer that is connected, or nil
 }
 
 // DecideVM asks what a drive is for that gets no jobs.
@@ -220,41 +225,88 @@ func howToConnect(device string) string {
 	return copy.SettingsDrivesAt(device)
 }
 
-func newDriveList(list []drives.Drive, histories []app.DriveHistory, under []job.Job, tapes int, work app.DriveWork, now time.Time) DriveListVM {
-	vm := DriveListVM{Warnings: newWarnings(work)}
-	chosen := 0
-	for _, d := range list {
-		if d.Chosen() {
-			chosen++
-		}
-	}
-	states := jobs.NewDrives(list, under, now, drivesID).Drives
-	for i, d := range list {
-		history := app.DriveHistory{Serial: d.Serial}
-		if at := slices.IndexFunc(histories, func(h app.DriveHistory) bool { return h.Serial == d.Serial }); at >= 0 {
-			history = histories[at]
-		}
-		c := DriveCardVM{
-			ID: drivesID + "-" + d.Serial, Generation: format.Generation(d.Generation), Name: strings.TrimSpace(d.Vendor + " " + d.Model),
-			Serial: d.Serial, Facts: newFacts(d, history, tapes, now), Gone: d.State == drives.StateGone, Chosen: d.Chosen(),
-			Limits: newLimits(d), Check: newCheck(d, history.Check),
-			Clean:   d.WantsCleaning() && !d.Cleaning,
-			Expired: !d.Cleaning && slices.Contains(d.Alerts, tape.AlertCleaningExpired),
-		}
-		c.Note, c.Leaves = states[i].Note, states[i].Leaves
-		c.State, c.Tone = newState(states[i], d, history.Check, under)
-		if d.Chosen() && (chosen > 1 || d.Role != drives.RoleAll) {
-			c.Role = new(newRole(d, work.Queued[d.Serial]))
-			vm.Meanings = newMeanings()
-		}
-		if d.Chosen() && !c.Gone && len(history.ToCheck) > 0 && (history.Check == nil || history.Check.Next == "") {
-			c.ToCheck = ToCheckVM{Text: copy.SettingsDriveToCheck(tapeNames(history.ToCheck)), Start: ui.Action{
-				Label: copy.SettingsDriveCheckStart, Of: d.Serial, URL: routes.DriveCheck(d.Serial), Target: "#" + drivesID,
-			}}
-		}
-		vm.Cards = append(vm.Cards, c)
+// driveData is what the cards of the drives need. A drive is either on the card of its computer, in
+// the fragment of the computers, or in the list; see onComputers.
+type driveData struct {
+	hub       remote.HubState
+	list      []drives.Drive
+	histories []app.DriveHistory
+	jobs      []job.Job // that have begun
+	tapes     int       // how many the library has
+	work      app.DriveWork
+	decide    map[string]decision // by serial, for those that get no jobs
+}
+
+// decision is what newDecide needs.
+type decision struct {
+	instead, together app.DriveChange
+	busy              *fault.Error
+	plan              bool
+}
+
+func newDriveList(d driveData, now time.Time) DriveListVM {
+	vm := DriveListVM{Warnings: newWarnings(d.work)}
+	elsewhere := onComputers(d.hub, d.list)
+	vm.Cards = d.cards(func(one drives.Drive) bool { _, ok := elsewhere[one.Serial]; return !ok }, drivesID, now)
+	vm.Elsewhere = len(elsewhere) > 0
+	if chosen := chosenOf(d.list); slices.ContainsFunc(d.list, func(one drives.Drive) bool { return hasRole(one, chosen) }) {
+		vm.Meanings = newMeanings()
 	}
 	return vm
+}
+
+// chosenOf counts the drives that get jobs.
+func chosenOf(list []drives.Drive) (n int) {
+	for _, d := range list {
+		if d.Chosen() {
+			n++
+		}
+	}
+	return n
+}
+
+// hasRole says whether the role of a drive matters, so that somebody can choose it.
+func hasRole(d drives.Drive, chosen int) bool {
+	return d.Chosen() && (chosen > 1 || d.Role != drives.RoleAll)
+}
+
+// cards are the full cards of the drives that show says, in the order of the registry. fragment
+// is the one that they are in, for their buttons.
+func (d driveData) cards(show func(drives.Drive) bool, fragment string, now time.Time) []DriveCardVM {
+	chosen := chosenOf(d.list)
+	states := jobs.NewDrives(d.list, d.jobs, now, fragment).Drives
+	var all []DriveCardVM
+	for i, one := range d.list {
+		if !show(one) {
+			continue
+		}
+		history := app.DriveHistory{Serial: one.Serial}
+		if at := slices.IndexFunc(d.histories, func(h app.DriveHistory) bool { return h.Serial == one.Serial }); at >= 0 {
+			history = d.histories[at]
+		}
+		c := DriveCardVM{
+			ID: fragment + "-" + one.Serial, Generation: format.Generation(one.Generation), Name: strings.TrimSpace(one.Vendor + " " + one.Model),
+			Serial: one.Serial, Facts: newFacts(one, history, d.tapes, now), Gone: one.State == drives.StateGone, Chosen: one.Chosen(),
+			Limits: newLimits(one), Check: newCheck(one, history.Check),
+			Clean:   one.WantsCleaning() && !one.Cleaning,
+			Expired: !one.Cleaning && slices.Contains(one.Alerts, tape.AlertCleaningExpired),
+		}
+		c.Note, c.Leaves = states[i].Note, states[i].Leaves
+		c.State, c.Tone = newState(states[i], one, history.Check, d.jobs)
+		if hasRole(one, chosen) {
+			c.Role = new(newRole(one, d.work.Queued[one.Serial], fragment))
+		}
+		if one.Chosen() && !c.Gone && len(history.ToCheck) > 0 && (history.Check == nil || history.Check.Next == "") {
+			c.ToCheck = ToCheckVM{Text: copy.SettingsDriveToCheck(tapeNames(history.ToCheck)), Start: ui.Action{
+				Label: copy.SettingsDriveCheckStart, Of: one.Serial, URL: routes.DriveCheck(one.Serial), Target: "#" + fragment,
+			}}
+		}
+		if x, ok := d.decide[one.Serial]; ok {
+			c.Decide = new(newDecide(x.instead, x.together, x.busy, x.plan, fragment))
+		}
+		all = append(all, c)
+	}
+	return all
 }
 
 // newState is the state of a drive with what it works on: "Writing · T008, job #57".
@@ -412,10 +464,10 @@ func newLimits(d drives.Drive) []string {
 // roles are those that somebody can choose.
 var roles = []drives.Role{drives.RoleAll, drives.RoleNewVolumes, drives.RoleFinishVolumes, drives.RoleReadOnly}
 
-// newRole has the jobs in the queue that may go to the drive.
-func newRole(d drives.Drive, queued []int64) RoleVM {
+// newRole has the jobs in the queue that may go to the drive. fragment is the one of its card.
+func newRole(d drives.Drive, queued []int64, fragment string) RoleVM {
 	vm := RoleVM{
-		ID: drivesID + "-" + d.Serial + "-role", URL: routes.Drive(d.Serial), Target: "#" + drivesID,
+		ID: fragment + "-" + d.Serial + "-role", URL: routes.Drive(d.Serial), Target: "#" + fragment,
 		Version: strconv.FormatInt(d.Version, 10), Queue: copy.SettingsDriveQueueNone,
 	}
 	if len(queued) > 0 {
@@ -445,8 +497,8 @@ func roleName(role drives.Role) string {
 
 // newDecide describes what becomes of a drive that gets no jobs. Nothing asks again after its buttons, so
 // it says what they change. busy is the error if a job is in the way of instead, or nil. plan means that there is
-// a page about the new generation.
-func newDecide(instead, together app.DriveChange, busy *fault.Error, plan bool) DecideVM {
+// a page about the new generation, and fragment is the one of its card.
+func newDecide(instead, together app.DriveChange, busy *fault.Error, plan bool, fragment string) DecideVM {
 	to, t := instead.To, instead.Tapes
 	var vm DecideVM
 	say := func(text string) { vm.Text = append(vm.Text, NoticeVM{Text: text}) }
@@ -475,7 +527,7 @@ func newDecide(instead, together app.DriveChange, busy *fault.Error, plan bool) 
 	}
 
 	use := func(label string, mode app.AdoptMode) ui.Action {
-		return ui.Action{Label: label, Of: to.Serial, URL: routes.DriveAdopt(to.Serial), Name: "mode", Value: string(mode), Target: "#" + drivesID}
+		return ui.Action{Label: label, Of: to.Serial, URL: routes.DriveAdopt(to.Serial), Name: "mode", Value: string(mode), Target: "#" + fragment}
 	}
 	one := AdoptVM{Use: use(copy.SettingsDriveInstead, app.AdoptReplace)}
 	if len(instead.From) == 0 {

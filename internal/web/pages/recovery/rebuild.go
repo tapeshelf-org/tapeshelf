@@ -264,7 +264,7 @@ func newRebuildSources(d data, now time.Time) []SourceVM {
 
 func newTape(d data) NewTapeVM {
 	p, t := d.plan, d.plan.Tape
-	vm := NewTapeVM{Label: t.Name, Number: p.Next, NumberNote: copy.RebuildNumberNote(t.ID), Time: times(p), Old: t.ID, OldNote: copy.RebuildOldDestroyed}
+	vm := NewTapeVM{Label: t.Name, Number: p.Next, NumberNote: copy.RebuildNumberNote(t.ID), Time: timesWithWait(p), Old: t.ID, OldNote: copy.RebuildOldDestroyed}
 	switch t.Condition {
 	case library.OK, library.Damaged:
 		vm.OldNote = copy.RebuildOldDamaged(p.Next)

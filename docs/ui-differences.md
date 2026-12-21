@@ -48,7 +48,7 @@ Behaviour that `docs/product.md` added after the mockup was drawn. The page show
 | 22 Print labels | a shift for each sheet in place of one for the printer, no field for the resolution, no sheet larger than a cartridge label, and when a label counts as printed ("Labels") |
 | 23 Insert a tape | the title of the page, the jobs after this one, when the reminder comes, the blank tapes on the shelf, since when the job waits |
 | 24 Problems | the page is called Problems, and each problem has "Show the files"; an emptied folder counts files and bytes, not items ("Scans") |
-| 25–27 Lost, rebuild, recovery | how many files are safe elsewhere, the plan of the spare tapes, the tapes that may be newer than the copy; a link to plan the trip for a copy that is away |
+| 25–27 Lost, rebuild, recovery | how many files are safe elsewhere, the plan of the spare tapes, the tapes that may be newer than the copy; a link to plan the trip for a copy that is away; the time of every step of a rebuild, also of reading the sources, which 26 now says too ("Rebuilding a volume") |
 | 28 Settings · drives | the drive that is new and waits for a decision (scenario Migration), the generations from LTO-5 on, how to connect a computer with a drive; ejecting by itself is off at first ("A tape that no job needs"); when the tape starts in a drive on another computer, under "Writing to a tape" |
 | 29–31 Settings | a test message for each channel, the address of tapeshelf, scans and checks, the backups of the catalog with their state; the events of exporters and of a tape that keeps stopping; how the port of the mail server chooses the encryption; a button "Save"; the sign-in as fields with the lock of compose.yml, and when each token was created; deleting the previews of a collection; the box "Always left out" of 03 below the settings of the catalog, outside their form ("Names that are always left out") |
 | 33 Moving to LTO-7 | texts that fit every pair of generations ("The drive can slow down that far", "room for 5.73 TB"); every newer generation in "New drive"; the link to the new tapes as designed |
@@ -65,7 +65,7 @@ They are in the table of `internal/web/demo/screens.go`, which `/dev/screens` sh
 
 - 41 Summary on a tape: the page on the tape itself, opened without tapeshelf.
 - 47 and 49: sheets with several states or windows; golden tests and the test for phones cover them.
-- 51 and 52: no scenario of demo mode has a drive on another computer; golden tests render their states. The way of the files there says "when enough has come" where the mockup has "when the spool is full", because the tape starts as soon as it can run without stopping ("Tape drives").
+- 51 and 52: no scenario of demo mode has a drive on another computer; golden tests render their states. The way of the files there says "when enough has come" where the mockup has "when the spool is full", because the tape starts as soon as it can run without stopping ("Tape drives"). In 51, the drive that is still busy has a full card below its computer, as the drive that writes has, instead of a short one inside the card of the computer, and the card of a computer that is off is followed by the cards of its drives, which are gone; the computer of a drive is a fact of its own, "Computer workshop", not "· in workshop" after the serial number (the decision of the owner of 2026-12-21, "Tape drives").
 
 ## Pages that no link leads to
 

@@ -3,6 +3,7 @@ package recovery
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/a-h/templ"
 
@@ -215,5 +216,48 @@ func TestKeepTwoCopies(t *testing.T) {
 	}
 	if ps5 := newKeepTwo(of(t, fixture.Everyday, "T001")); ps5.Title != "" {
 		t.Errorf("a collection with two copies: %+v", ps5)
+	}
+}
+
+// The time of a rebuild has every step, because one drive does one after the other
+// (tapeshelf-cqg.30).
+func TestTimes(t *testing.T) {
+	t.Parallel()
+	read := func(tape string, minutes int, away bool) app.RebuildRead {
+		return app.RebuildRead{Tape: tape, Takes: time.Duration(minutes) * time.Minute, Away: away}
+	}
+	plan := func(reads ...app.RebuildRead) app.RecoveryPlan {
+		return app.RecoveryPlan{Read: reads, Write: 4 * time.Hour, Check: 3 * time.Hour}
+	}
+	for _, tt := range []struct {
+		name string
+		plan app.RecoveryPlan
+		want string
+	}{
+		{"every source", plan(read("T001", 170, false), read("", 35, false), read("T101", 2, false)), "about 3 h to read T001, the NAS and T101, then about 4 h to write, then about 3 h to read it back"},
+		{"only the NAS", plan(read("", 35, false)), "about 35 min to read the NAS, then about 4 h to write, then about 3 h to read it back"},
+		{"a copy that is away", plan(read("", 35, false), read("T101", 5, true)), "about 35 min to read the NAS, then about 4 h to write, then about 3 h to read it back"},
+		{"nothing to read before", plan(), "about 4 h to write, then about 3 h to read it back"},
+		{"a source that nobody can time", plan(read("T050", 0, false), read("", 35, false)), ""},
+		{"no drive", app.RecoveryPlan{Read: []app.RebuildRead{read("", 35, false)}}, ""},
+	} {
+		if got := times(tt.plan); got != tt.want {
+			t.Errorf("%s: %q, want %q", tt.name, got, tt.want)
+		}
+	}
+	// Only the plan of the rebuild offers to wait for a copy, so only it says what that adds.
+	for _, tt := range []struct {
+		name string
+		plan app.RecoveryPlan
+		want string
+	}{
+		{"a copy that is away", plan(read("", 35, false), read("T101", 5, true), read("T102", 3, true)), "about 35 min to read the NAS, then about 4 h to write, then about 3 h to read it back. Waiting for T101 and T102 adds about 8 min of reading."},
+		{"nothing away", plan(read("", 35, false)), "about 35 min to read the NAS, then about 4 h to write, then about 3 h to read it back"},
+		{"a copy away that nobody can time", plan(read("", 35, false), read("T050", 0, true)), "about 35 min to read the NAS, then about 4 h to write, then about 3 h to read it back"},
+		{"no drive", app.RecoveryPlan{Read: []app.RebuildRead{read("T101", 5, true)}}, ""},
+	} {
+		if got := timesWithWait(tt.plan); got != tt.want {
+			t.Errorf("%s: %q, want %q", tt.name, got, tt.want)
+		}
 	}
 }

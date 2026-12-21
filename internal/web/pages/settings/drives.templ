@@ -106,7 +106,7 @@ templ DriveList(vm DriveListVM) {
 				}
 			</div>
 		}
-		if len(vm.Cards)+len(vm.Refused) == 0 {
+		if len(vm.Cards)+len(vm.Refused) == 0 && !vm.Elsewhere {
 			@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
 				@ui.H2(copy.SettingsDrivesNone, "")
 				<p class="small">{ vm.How }</p>
@@ -138,30 +138,20 @@ templ driveCard(c DriveCardVM) {
 					<h2>{ c.Name }</h2>
 					<p class="caption">{ copy.SettingsDriveSerial } <code>{ c.Serial }</code></p>
 				</div>
-				@ui.Pill(c.State, c.Tone)
+				if c.State != "" {
+					@ui.Pill(c.State, c.Tone)
+				}
 			</div>
 			if c.Note != "" {
 				<p class="small">{ c.Note }</p>
 			}
 			@jobs.Leaves(c.Leaves)
-			<dl class="settings-facts">
-				for _, f := range c.Facts {
-					<div>
-						<dt>{ f.Label }</dt>
-						<dd
-							if f.Bad {
-								class="text-bad"
-							}
-						>
-							if f.Code {
-								<code>{ f.Value }</code>
-							} else {
-								{ f.Value }
-							}
-						</dd>
-					</div>
-				}
-			</dl>
+			if len(c.Facts) > 0 {
+				@facts(c.Facts)
+			}
+			if c.Spool != nil {
+				@spool(*c.Spool)
+			}
 			if c.Decide != nil {
 				@driveDecide(*c.Decide)
 			} else if c.Role != nil {

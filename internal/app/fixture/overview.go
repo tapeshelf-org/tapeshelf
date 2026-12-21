@@ -89,12 +89,19 @@ func reading(bytes int64) time.Duration {
 // writing is how long it writes. That is as fast as the job that writes now gets the data
 // from the NAS.
 func (h *household) writing(bytes int64) time.Duration {
+	return time.Duration(bytes/h.fromNAS()) * time.Second
+}
+
+// fromNAS is how fast the job that writes now gets the data from the NAS, in bytes per second, or
+// how fast the drive reads a tape if no job writes.
+func (h *household) fromNAS() int64 {
 	for _, j := range h.jobs {
 		if j.State == job.Running {
-			return time.Duration(bytes/j.Progress.Rate) * time.Second
+			return j.Progress.Rate
 		}
 	}
-	return reading(bytes)
+	_, speed := tape.Generation(5).Native()
+	return speed
 }
 
 // left is how long a job that writes still needs the drive, with reading back.

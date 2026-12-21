@@ -148,7 +148,7 @@ func TestDriveStates(t *testing.T) {
 			jobs:   []job.Job{{ID: 57, State: job.Paused, HoldsDrive: true, Drive: "HU10427XJK"}},
 		},
 	} {
-		vm := newDriveList(tt.drives, tt.histories, tt.jobs, 11, app.DriveWork{}, golden.Now)
+		vm := newDriveList(driveData{list: tt.drives, histories: tt.histories, jobs: tt.jobs, tapes: 11}, golden.Now)
 		vm.How = howToConnect(config.AnyDrive)
 		for i, c := range vm.Cards {
 			if !c.Chosen && tt.change != nil {
@@ -157,7 +157,7 @@ func TestDriveStates(t *testing.T) {
 					busy = &fault.Error{Code: fault.DriveBusy, Details: map[string]any{"job": tt.busy}}
 				}
 				together := app.DriveChange{Change: drives.Change{To: tt.change.To}, Roles: drives.RolesTogether(tt.change.To, tt.change.From)}
-				vm.Cards[i].Decide = new(newDecide(*tt.change, together, busy, tt.change.To.Generation > 5))
+				vm.Cards[i].Decide = new(newDecide(*tt.change, together, busy, tt.change.To.Generation > 5, drivesID))
 			}
 		}
 		golden.Check(t, "drives-"+name, DriveList(vm))
@@ -246,7 +246,7 @@ func TestWhatAnotherDriveCanDo(t *testing.T) {
 	} {
 		change := drives.Change{To: tt.to, From: tt.from}
 		together := app.DriveChange{Change: drives.Change{To: tt.to}, Roles: drives.RolesTogether(tt.to, tt.from)}
-		vm := newDecide(app.DriveChange{Change: change, Tapes: tt.tapes, CountBlank: tt.blank}, together, nil, tt.plan)
+		vm := newDecide(app.DriveChange{Change: change, Tapes: tt.tapes, CountBlank: tt.blank}, together, nil, tt.plan, drivesID)
 		var facts, choices []string
 		for _, n := range vm.Text {
 			if n.Warn {
@@ -288,14 +288,14 @@ func TestWarningsAboutRoles(t *testing.T) {
 func TestRoles(t *testing.T) {
 	five, seven := drive(t, 5, func(d *drives.Drive) { d.Role = drives.RoleFinishVolumes }), drive(t, 7, nil)
 	work := app.DriveWork{Queued: map[string][]int64{five.Serial: {58, 61}}}
-	vm := newDriveList([]drives.Drive{five, seven}, nil, nil, 11, work, golden.Now)
+	vm := newDriveList(driveData{list: []drives.Drive{five, seven}, tapes: 11, work: work}, golden.Now)
 	if len(vm.Meanings) != 4 || vm.Cards[0].Role.Queue != "In the queue for this drive: jobs #58 and #61." || vm.Cards[1].Role.Queue != copy.SettingsDriveQueueNone {
 		t.Errorf("%+v, %+v, %+v", vm.Meanings, vm.Cards[0].Role, vm.Cards[1].Role)
 	}
-	if vm := newDriveList([]drives.Drive{seven, drive(t, 5, unchosen)}, nil, nil, 11, work, golden.Now); vm.Cards[0].Role != nil || vm.Cards[1].Role != nil || vm.Meanings != nil {
+	if vm := newDriveList(driveData{list: []drives.Drive{seven, drive(t, 5, unchosen)}, tapes: 11, work: work}, golden.Now); vm.Cards[0].Role != nil || vm.Cards[1].Role != nil || vm.Meanings != nil {
 		t.Errorf("with one drive that has all jobs: %+v", vm)
 	}
-	if vm := newDriveList([]drives.Drive{five}, nil, nil, 11, work, golden.Now); vm.Cards[0].Role == nil {
+	if vm := newDriveList(driveData{list: []drives.Drive{five}, tapes: 11, work: work}, golden.Now); vm.Cards[0].Role == nil {
 		t.Error("nobody can give the only drive its other jobs back")
 	}
 	for _, m := range newMeanings() {
@@ -325,7 +325,7 @@ func TestTapesToCheck(t *testing.T) {
 		{drive(t, 7, unchosen), "none", false},
 		{drive(t, 7, in(drives.StateGone)), "none", false},
 	} {
-		got := newDriveList([]drives.Drive{tt.drive}, left(tt.next), nil, 11, app.DriveWork{}, golden.Now).Cards[0].ToCheck
+		got := newDriveList(driveData{list: []drives.Drive{tt.drive}, histories: left(tt.next), tapes: 11}, golden.Now).Cards[0].ToCheck
 		if (got.Start.URL == "/drives/CZ17HK2041/check") != tt.want || strings.HasPrefix(got.Text, "Another drive wrote T001 and T002.") != tt.want {
 			t.Errorf("%s, %s: %+v", tt.drive.State, tt.next, got)
 		}
@@ -476,7 +476,7 @@ func TestStateOfADrive(t *testing.T) {
 		{drive(t, 5, func(d *drives.Drive) { d.State, d.Cleaning = drives.StateBusy, true }), nil, "Cleaning now", ui.Info},
 		{drive(t, 5, in(drives.StateGone)), running(job.StepWrite), "Not connected", ui.Bad},
 	} {
-		card := newDriveList([]drives.Drive{tt.drive}, nil, tt.jobs, 11, app.DriveWork{}, golden.Now).Cards[0]
+		card := newDriveList(driveData{list: []drives.Drive{tt.drive}, jobs: tt.jobs, tapes: 11}, golden.Now).Cards[0]
 		if card.State != tt.state || card.Tone != tt.tone {
 			t.Errorf("got %q in %s, want %q in %s", card.State, card.Tone, tt.state, tt.tone)
 		}
@@ -566,9 +566,9 @@ func TestDeviceInTheExample(t *testing.T) {
 
 func TestRefusedAndCalibrating(t *testing.T) {
 	info := tape.DriveInfo{Serial: "HU4", Vendor: "HP", Model: "Ultrium 1840", Generation: 4}
-	vm := newDriveList([]drives.Drive{drive(t, 7, func(d *drives.Drive) {
+	vm := newDriveList(driveData{list: []drives.Drive{drive(t, 7, func(d *drives.Drive) {
 		d.State, d.Generation, d.Calibrating = drives.StateBusy, 9, golden.Now.Add(-time.Hour)
-	})}, nil, nil, 0, app.DriveWork{}, golden.Now)
+	})}}, golden.Now)
 	vm.Refused = newRefused([]drives.Refused{{DriveInfo: info, Why: tape.Refusal(info, nil)}, {DriveInfo: tape.DriveInfo{Vendor: "HP", Model: "DAT 160"}, Why: "This is no LTO drive."}})
 	golden.Check(t, "drives-refused", DriveList(vm))
 

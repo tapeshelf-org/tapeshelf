@@ -98,6 +98,8 @@ func (a *App) RecoveryPlan(ctx context.Context, id string) (app.RecoveryPlan, er
 			}
 		}
 	}
+	// The drive of the household is LTO-5 and reads every tape.
+	p.TimeReads(true, func(g tape.Generation) int64 { _, speed := g.Native(); return speed }, h.fromNAS())
 	return p, nil
 }
 

@@ -21,6 +21,9 @@ templ Computers(vm ComputersVM) {
 	>
 		for _, c := range vm.Cards {
 			@computerCard(c)
+			for _, d := range c.Drives {
+				@driveCard(d)
+			}
 		}
 		if vm.Refused != nil {
 			@ui.Box(ui.BoxProps{Kind: ui.BoxWarn}) {
@@ -51,42 +54,29 @@ templ computerCard(c ComputerVM) {
 					<p class="hint">{ c.Plain }</p>
 				}
 			}
-			for _, d := range c.Drives {
-				@offer(d)
-			}
 		}
 	</article>
 }
 
-templ offer(d OfferVM) {
+// spool is that of a drive in another computer, on the card of the drive.
+templ spool(s SpoolVM) {
 	@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
-		<div class="row">
-			<code class="settings-generation">{ d.Generation }</code>
-			<div class="grow">
-				<h3>{ d.Name }</h3>
-				<p class="caption">{ copy.SettingsDriveSerial } <code>{ d.Serial }</code></p>
+		if s.Facts != nil {
+			<div class="row">
+				<h3 class="grow">{ copy.ElsewhereSpool }</h3>
+				<p class="caption">{ copy.ElsewhereSpoolIs }</p>
 			</div>
-			if d.State != "" {
-				@ui.Pill(d.State, d.Tone)
-			}
-		</div>
-		if d.Note != "" {
-			<p class="small">{ d.Note }</p>
-		}
-		if d.Spool != nil {
-			<h3>{ copy.ElsewhereSpool }</h3>
-			<p class="caption">{ copy.ElsewhereSpoolIs }</p>
-			@facts(d.Spool)
+			@facts(s.Facts)
 			<p class="hint">
 				@askbuffer.Text(copy.ElsewhereSpoolSet)
 				{ " " + copy.ElsewhereSpoolStartSet }
 			</p>
 		} else {
-			<p class="small"><b>{ copy.ElsewhereNoSpool }.</b> { d.NoSpool }</p>
+			<p class="small"><b>{ copy.ElsewhereNoSpool }.</b> { s.Without }</p>
 		}
-		if d.Way != nil {
-			@elsewhere.Way(*d.Way)
-		}
+	}
+	if s.Way != nil {
+		@elsewhere.Way(*s.Way)
 	}
 }
 

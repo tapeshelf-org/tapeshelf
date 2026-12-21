@@ -23,6 +23,10 @@ type Speed struct {
 	MeasuredAt     time.Time // when the last test ended, whatever came of it
 }
 
+// Gigabit is about what a network of one gigabit per second gives, in bytes per second. It stands for
+// a share whose speed nobody has measured yet.
+const Gigabit = 110e6
+
 // SpeedState is how far the test of a mount is.
 type SpeedState string
 

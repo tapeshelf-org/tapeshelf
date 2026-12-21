@@ -87,8 +87,9 @@ func NewDrives(rd render.Renderer, live *sse.Live, a DrivesApp, now func() time.
 		return WritingForm(newWriting(s, entry{})), nil
 	}, events.SettingsUpdated{})
 	live.Add(tapesID, access.Read, h.tapes, events.DriveUpdated{}, events.TapeUpdated{})
-	// The progress of a job says how much waits in the spool.
-	live.Add(computersID, access.Read, h.computers, events.DriveUpdated{}, events.JobUpdated{}, events.JobProgress{}, events.QueueChanged{}, events.SettingsUpdated{})
+	// The drives of other computers are below the cards of these, and the progress of a job says how
+	// much waits in a spool.
+	live.Add(computersID, access.Read, h.computers, events.DriveUpdated{}, events.JobUpdated{}, events.JobProgress{}, events.TapeUpdated{}, events.QueueChanged{}, events.SettingsUpdated{})
 	return h
 }
 
@@ -158,43 +159,55 @@ func (h *DrivesHandler) summary(context.Context) (templ.Component, error) {
 var begun = []job.State{job.Running, job.Pausing, job.Waiting, job.Paused, job.Stopped}
 
 func (h *DrivesHandler) list(ctx context.Context) (templ.Component, error) {
-	jobs, err := h.app.Jobs(ctx, begun, paging.Request{Limit: paging.MaxLimit})
+	hub, list := h.app.DriveAgents(), h.app.Drives()
+	elsewhere := onComputers(hub, list)
+	d, err := h.load(ctx, hub, list, func(one drives.Drive) bool { _, ok := elsewhere[one.Serial]; return !ok })
 	if err != nil {
 		return nil, err
 	}
-	histories, err := h.app.DriveHistories(ctx)
-	if err != nil {
-		return nil, err
-	}
-	tapes, err := h.app.Tapes(ctx)
-	if err != nil {
-		return nil, err
-	}
-	work, err := h.app.DriveWork(ctx)
-	if err != nil {
-		return nil, err
-	}
-	list := h.app.Drives()
-	vm := newDriveList(list, histories, jobs.Items, len(tapes), work, h.now())
-	for i, d := range list {
-		if d.Chosen() || d.State == drives.StateGone {
-			continue
-		}
-		instead, err := h.app.TryAdoptDrive(ctx, d.Serial, app.AdoptReplace)
-		busy, _ := errors.AsType[*fault.Error](err)
-		if err == nil || busy != nil && busy.Code == fault.DriveBusy {
-			var together app.DriveChange
-			if together, err = h.app.TryAdoptDrive(ctx, d.Serial, app.AdoptAdd); err == nil {
-				vm.Cards[i].Decide = new(newDecide(instead, together, busy, app.HasPlan(d.Generation, list, tapes)))
-			}
-		}
-		if err != nil && !errors.Is(err, tape.ErrDriveGone) { // since a moment ago, and an event follows
-			return nil, err
-		}
-	}
+	vm := newDriveList(d, h.now())
 	vm.How = howToConnect(h.app.DriveDevice())
 	vm.Refused = newRefused(h.app.RefusedDrives())
 	return DriveList(vm), nil
+}
+
+// load gets what the cards of the drives need. Only those that show says can get a question about
+// what they are for, because that costs a dry run of the change.
+func (h *DrivesHandler) load(ctx context.Context, hub remote.HubState, list []drives.Drive, show func(drives.Drive) bool) (driveData, error) {
+	jobs, err := h.app.Jobs(ctx, begun, paging.Request{Limit: paging.MaxLimit})
+	if err != nil {
+		return driveData{}, err
+	}
+	histories, err := h.app.DriveHistories(ctx)
+	if err != nil {
+		return driveData{}, err
+	}
+	tapes, err := h.app.Tapes(ctx)
+	if err != nil {
+		return driveData{}, err
+	}
+	work, err := h.app.DriveWork(ctx)
+	if err != nil {
+		return driveData{}, err
+	}
+	d := driveData{hub: hub, list: list, histories: histories, jobs: jobs.Items, tapes: len(tapes), work: work, decide: map[string]decision{}}
+	for _, one := range list {
+		if one.Chosen() || one.State == drives.StateGone || !show(one) {
+			continue
+		}
+		instead, err := h.app.TryAdoptDrive(ctx, one.Serial, app.AdoptReplace)
+		busy, _ := errors.AsType[*fault.Error](err)
+		if err == nil || busy != nil && busy.Code == fault.DriveBusy {
+			var together app.DriveChange
+			if together, err = h.app.TryAdoptDrive(ctx, one.Serial, app.AdoptAdd); err == nil {
+				d.decide[one.Serial] = decision{instead, together, busy, app.HasPlan(one.Generation, list, tapes)}
+			}
+		}
+		if err != nil && !errors.Is(err, tape.ErrDriveGone) { // since a moment ago, and an event follows
+			return driveData{}, err
+		}
+	}
+	return d, nil
 }
 
 func (h *DrivesHandler) tapes(ctx context.Context) (templ.Component, error) {

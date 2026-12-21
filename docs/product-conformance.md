@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 21, 2026: 1355 decisions; 1263 with a test, 78 with an issue (some of them also with a test that proves a part), 23 not testable here.
+As of December 21, 2026: 1358 decisions; 1266 with a test, 78 with an issue (some of them also with a test that proves a part), 23 not testable here.
 
 ## Who it is for
 
@@ -469,6 +469,8 @@ As of December 21, 2026: 1355 decisions; 1263 with a test, 78 with an issue (som
 | "Rebuild now" makes a tape with the old name and copy number and the next free number, for lost, damaged, destroyed or failed tapes. | `internal/collection/rebuilding` `TestRebuild`, `TestNothingLeft`; `internal/library` `TestRebuild` |
 | Only files with the right sha256 go on the new tape; a wrong one comes from the next source and its tape must be checked. | `internal/collection/rebuilding` `TestChangedOnTheNAS`, `TestCopyIsBadToo` |
 | With one drive every source is read once, in order, and the job says which tape it needs next. | `internal/collection/rebuilding` `TestRebuild` (four operations on T101) |
+| The time of the plan has every step: reading the old tape, the NAS and the other tapes into `/staging`, writing, and reading back; a tape at the speed of the drive or of its older generation, the NAS at that of its slowest measured mount or 110 MB/s; a copy that is away only in what waiting for it adds (owner, 2026-12-21). | `internal/app` `TestTimeReads`, `TestReadingSpeed`, `TestSlowestOf`; `internal/web/pages/recovery` `TestTimes` (golden `rebuild-mockup`); `internal/api` `TestRecoveryPlan` (`rebuild_reads`) |
+| Two drives change nothing in the time of a rebuild: it reads everything into `/staging` first. | `internal/app` `TestTimeReads` (the estimate has no case for two drives); the job: `internal/collection/rebuilding` `TestRebuild` |
 | The other tape with the most missing files is asked for first. | tapeshelf-cqg.43 |
 | The old tape is asked for unless lost or destroyed; reading it is a check; if nothing is wrong it counts and no tape is written. | `internal/collection/rebuilding` `TestWithoutTheOldTape`, `TestNothingWrong` |
 | A source that cannot be read at all, or gives only errors, is given up and the job goes on. | tapeshelf-cqg.43 |
@@ -1223,6 +1225,7 @@ As of December 21, 2026: 1355 decisions; 1263 with a test, 78 with an issue (som
 | --- | --- |
 | With `TAPESHELF_DRIVE_DEVICE=auto`, tapeshelf looks for drives every five seconds, so a drive connected later is found. | `internal/tape/drives` `TestLaterDriveIsNew` |
 | Settings › Drives shows each computer with a drive: address, connected since, versions, and how much was sent at which speed. | `internal/web/pages/settings` `TestComputers` (golden `computers-writing`) |
+| Each drive of such a computer has one full card below the card of its computer, with its state and spool, and the list of the drives has only the others (owner, 2026-12-21). | `internal/web/pages/settings` `TestEveryDriveOnce`, `TestComputers` (golden `computers-writing`, `computers-off`, `computers-back`) |
 | The warning about `http://` comes only when the computer itself says it uses http, never from the address tapeshelf sees. | `internal/web/pages/settings` `TestPlainHTTP` |
 | Each drive of such a computer shows its spool: size, what waits, when the tape starts, disk speed alone and while files arrive. | `internal/web/pages/settings` `TestSpoolOfADrive` |
 | A drive that still finishes work from before the connection ended says "Still busy". | `internal/web/pages/settings` `TestComputers` (golden `computers-back`) |
