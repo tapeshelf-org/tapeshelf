@@ -505,8 +505,8 @@ func TestReaches(t *testing.T) {
 		want     []Channel
 	}{
 		{"nothing is set up", config.NotificationSettings{}, nil},
-		{"ntfy", config.NotificationSettings{NtfyURL: config.Setting[string]{Value: "https://ntfy.example.org/tapes"}}, []Channel{Ntfy}},
-		{"a server without an address", config.NotificationSettings{SMTPURL: config.Setting[string]{Value: "smtp.example.org:465"}}, nil},
+		{"ntfy", config.NotificationSettings{NtfyURL: config.Address{Setting: config.Setting[string]{Value: "https://ntfy.example.org/tapes"}}}, []Channel{Ntfy}},
+		{"a server without an address", config.NotificationSettings{SMTPURL: config.Address{Setting: config.Setting[string]{Value: "smtp.example.org:465"}}}, nil},
 	} {
 		var got []Channel
 		for _, c := range []Channel{Ntfy, Email, Extra} {

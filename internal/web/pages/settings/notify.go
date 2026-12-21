@@ -14,7 +14,9 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify/notices"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
 
 // NotifyApp is what the page Notifications needs.
@@ -71,7 +73,18 @@ func (h *NotifyHandler) answer(ctx context.Context, s config.Settings, e entry) 
 	if err != nil {
 		return nil, err
 	}
-	return NotifyForm(newNotify(s, last, e, h.now())), nil
+	return NotifyForm(newNotify(Shown(ctx, s), last, e, h.now())), nil
+}
+
+// Shown returns the settings as the caller of ctx may see them: whole for whoever may
+// save them, and otherwise as the API shows them to a token below admin
+// (config.Settings.ForReaders). A fragment is loaded without a caller, so app cannot
+// tell; the rendering of each scope is apart.
+func Shown(ctx context.Context, s config.Settings) config.Settings {
+	if ui.May(ctx, http.MethodPatch, routes.SettingsChange()) {
+		return s
+	}
+	return s.ForReaders()
 }
 
 // Test sends a message to a channel as it is saved. That can take 15 seconds, in which

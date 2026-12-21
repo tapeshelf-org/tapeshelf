@@ -88,14 +88,14 @@ func (g groups) want(t *testing.T, name, value string) {
 func TestGetSettings(t *testing.T) {
 	t.Parallel()
 	c := newSettingsClient(t, storetest.New(t), "TAPESHELF_NTFY_URL=https://ntfy.sh/ts-7f3a", "TAPESHELF_NOTIFY_URLS=gotify://host/hunter2")
-	c.caller = withScope(access.Read)
+	c.caller = withScope(access.Admin)
 	c.want(200, `{"version":1,`+
 		`"access":{"trusted_proxy":{"value":"","source":"default","env_var":"TAPESHELF_TRUSTED_PROXY"},`+
 		`"user_header":{"value":"Remote-User","source":"default","env_var":"TAPESHELF_USER_HEADER"},`+
 		`"proxy_only":{"value":true,"source":"default","env_var":"TAPESHELF_PROXY_ONLY"}},`+
-		`"notify":{"ntfy_url":{"value":"https://ntfy.sh/ts-7f3a","source":"env","env_var":"TAPESHELF_NTFY_URL"},`+
-		`"smtp_url":{"value":"","source":"default","env_var":"TAPESHELF_SMTP_URL"},`+
-		`"mail_to":{"value":"","source":"default","env_var":"TAPESHELF_MAIL_TO"},`+
+		`"notify":{"ntfy_url":{"value":"https://ntfy.sh/ts-7f3a","source":"env","env_var":"TAPESHELF_NTFY_URL","set":true},`+
+		`"smtp_url":{"value":"","source":"default","env_var":"TAPESHELF_SMTP_URL","set":false},`+
+		`"mail_to":{"value":"","source":"default","env_var":"TAPESHELF_MAIL_TO","set":false},`+
 		`"extra_urls":{"value":["gotify://…"],"source":"env","env_var":"TAPESHELF_NOTIFY_URLS"},`+
 		`"quiet_from":{"value":"23:00","source":"default","env_var":"TAPESHELF_QUIET_FROM"},`+
 		`"quiet_to":{"value":"07:00","source":"default","env_var":"TAPESHELF_QUIET_TO"},`+
@@ -127,6 +127,37 @@ func TestGetSettings(t *testing.T) {
 		`"spool_start":{"value":"in_time","source":"default","env_var":"TAPESHELF_SPOOL_START"}},`+
 		`"web":{"base_url":{"value":"","source":"default","env_var":"TAPESHELF_BASE_URL"}}}`,
 		"GET", settingsURL, "")
+}
+
+// TestAddressesBelowAdmin: on ntfy.sh the topic works as a password, and a token with read is
+// the kind that a dashboard gets. Only whoever may change the settings sees the addresses
+// whole; the others see where messages go.
+func TestAddressesBelowAdmin(t *testing.T) {
+	t.Parallel()
+	c := newSettingsClient(t, storetest.New(t), "TAPESHELF_NTFY_URL=https://ntfy.sh/ts-7f3a")
+	version, _ := c.settings("PATCH", `{"version":1,"notify":{"smtp_url":"smtps://nas-mailer@smtp.example.org:465","mail_to":"household@example.org"}}`)
+	for _, scope := range access.Scopes {
+		c.caller = withScope(scope)
+		got, g := c.settings("GET", "")
+		ntfy, smtp, mailTo := `"https://ntfy.sh/…"`, `"smtps://…@smtp.example.org:465"`, `"…@example.org"`
+		if scope == access.Admin {
+			ntfy, smtp, mailTo = `"https://ntfy.sh/ts-7f3a"`, `"smtps://nas-mailer@smtp.example.org:465"`, `"household@example.org"`
+		}
+		g.want(t, "notify.ntfy_url", `{"value":`+ntfy+`,"source":"env","env_var":"TAPESHELF_NTFY_URL","set":true}`)
+		g.want(t, "notify.smtp_url", `{"value":`+smtp+`,"source":"ui","env_var":"TAPESHELF_SMTP_URL","set":true}`)
+		g.want(t, "notify.mail_to", `{"value":`+mailTo+`,"source":"ui","env_var":"TAPESHELF_MAIL_TO","set":true}`)
+		if got != version {
+			t.Errorf("%s: version %d, want %d", scope, got, version)
+		}
+	}
+
+	// A mail server without a user has nothing to hide, and nothing is no address.
+	c.caller = withScope(access.Admin)
+	c.settings("PATCH", fmt.Sprintf(`{"version":%d,"notify":{"smtp_url":"smtp://smtp.example.org","mail_to":""}}`, version))
+	c.caller = withScope(access.Read)
+	_, g := c.settings("GET", "")
+	g.want(t, "notify.smtp_url", `{"value":"smtp://smtp.example.org","source":"ui","env_var":"TAPESHELF_SMTP_URL","set":true}`)
+	g.want(t, "notify.mail_to", `{"value":"","source":"ui","env_var":"TAPESHELF_MAIL_TO","set":false}`)
 }
 
 // Extended attributes can be secret, so they go at once when they are switched off.
@@ -176,7 +207,11 @@ func TestChangeSettings(t *testing.T) {
 		if version++; got != version {
 			t.Errorf("after the change of %s.%s, the version is %d, want %d", tt.group, tt.field, got, version)
 		}
-		want[tt.group][tt.field] = json.RawMessage(`{"value":` + tt.value + `,"source":"ui","env_var":"` + tt.envVar + `"}`)
+		setting := `{"value":` + tt.value + `,"source":"ui","env_var":"` + tt.envVar + `"}`
+		if tt.field == "mail_to" {
+			setting = strings.TrimSuffix(setting, "}") + `,"set":true}`
+		}
+		want[tt.group][tt.field] = json.RawMessage(setting)
 		if fmt.Sprintf("%s", after) != fmt.Sprintf("%s", want) {
 			t.Errorf("after the change of %s.%s:\n%s\nwant\n%s", tt.group, tt.field, after, want)
 		}
@@ -185,7 +220,7 @@ func TestChangeSettings(t *testing.T) {
 	// null returns to the default. The rules are replaced as a whole.
 	_, after := c.settings("PATCH", `{"version":10,"numbering":{"prefix":null},"notify":{"mail_to":"","rules":[{"event":"problem","phone":true}]}}`)
 	after.want(t, "numbering.prefix", `{"value":"T","source":"default","env_var":"TAPESHELF_TAPE_PREFIX"}`)
-	after.want(t, "notify.mail_to", `{"value":"","source":"ui","env_var":"TAPESHELF_MAIL_TO"}`)
+	after.want(t, "notify.mail_to", `{"value":"","source":"ui","env_var":"TAPESHELF_MAIL_TO","set":false}`)
 	if rules := string(after["notify"]["rules"]); !strings.Contains(rules, `{"event":"problem","phone":true,"email":false,"min_job_seconds":0}`) ||
 		!strings.Contains(rules, `{"event":"tape_needed","phone":true,`) {
 		t.Errorf("the rules are %s, want the new one and the defaults", rules)
@@ -340,6 +375,7 @@ func TestRefusedChangesOfSettings(t *testing.T) {
 		c.caller = withScope(scope)
 		c.wantError(403, "forbidden_scope", "PATCH", settingsURL, `{"version":2,"access":{"proxy_only":false}}`)
 	}
+	c.caller = withScope(access.Admin) // who sees the settings as they are
 	if after := c.call("GET", settingsURL, "").Body.String(); after != before {
 		t.Errorf("a refused request has changed the settings:\n%s\nwant\n%s", after, before)
 	}

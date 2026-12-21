@@ -16,8 +16,17 @@ import (
 )
 
 // Settings returns the settings in effect, each with its source. They contain no
-// secret.
-func (a *App) Settings(ctx context.Context) (config.Settings, error) { return a.settings.Get(ctx) }
+// secret. A caller who may not change them, below admin, gets the addresses for
+// messages only in part; see config.Settings.ForReaders. Work without a caller gets
+// them whole: that is work that nobody has asked for, and the fragments of pages,
+// which mask them by themselves for whoever may not save them.
+func (a *App) Settings(ctx context.Context) (config.Settings, error) {
+	s, err := a.settings.Get(ctx)
+	if caller, unknown := access.From(ctx); unknown == nil && !caller.Scope.Includes(access.Admin) {
+		return s.ForReaders(), err
+	}
+	return s, err
+}
 
 // ChangeSettings stores new values in JSON by the name of the setting, such as
 // "numbering.digits", either all or none. null returns a setting to its default.

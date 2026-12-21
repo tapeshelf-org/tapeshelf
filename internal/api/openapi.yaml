@@ -200,7 +200,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string }, example: 5f0c1d2e3a4b5c6d }
     post:
       operationId: acceptSuggestion
-      security: [{ token: [admin] }]
+      security: [{ token: [manage] }]
       summary: Creates the collection of a suggestion.
       description: |
         It gets exactly the name, the folders and the settings of the suggestion. If they would
@@ -225,7 +225,7 @@ paths:
         default: { $ref: "#/components/responses/Error" }
     delete:
       operationId: undoSuggestion
-      security: [{ token: [admin] }]
+      security: [{ token: [manage] }]
       summary: Removes the collection of an accepted suggestion.
       description: |
         The suggestion is there again after that. It is refused with `conflict` when the
@@ -3412,6 +3412,9 @@ paths:
       operationId: getSettings
       security: [{ token: [read] }]
       summary: All settings, each with its source.
+      description: |
+        A caller below `admin` gets the addresses for messages only in part; see
+        `AddressSetting`.
       responses:
         "200":
           description: The settings in effect.
@@ -4708,9 +4711,9 @@ components:
           type: object
           required: [ntfy_url, smtp_url, mail_to, extra_urls, quiet_from, quiet_to, rules, weekly_summary]
           properties:
-            ntfy_url: { $ref: "#/components/schemas/TextSetting" }
-            smtp_url: { $ref: "#/components/schemas/TextSetting" }
-            mail_to: { $ref: "#/components/schemas/TextSetting" }
+            ntfy_url: { $ref: "#/components/schemas/AddressSetting" }
+            smtp_url: { $ref: "#/components/schemas/AddressSetting" }
+            mail_to: { $ref: "#/components/schemas/AddressSetting" }
             extra_urls:
               type: object
               description: Only a variable can set it, because the URLs contain tokens.
@@ -4794,6 +4797,22 @@ components:
         value: { type: string }
         source: { $ref: "#/components/schemas/SettingSource" }
         env_var: { type: string, description: The variable that sets the value or could set it. }
+    AddressSetting:
+      type: object
+      required: [value, source, env_var, set]
+      description: |
+        An address for messages. Only a caller with `admin`, who may change it, sees it whole.
+        Everybody else sees where messages go and not more, because on ntfy.sh the topic works
+        as a password: the topic of ntfy, the user of the mail server and the part before the
+        `@` of the mailbox become `…`.
+      properties:
+        value:
+          type: string
+          description: Empty when there is none.
+          examples: ["https://ntfy.sh/ts-7f3a", "https://ntfy.sh/…", "smtps://…@smtp.example.org:465", "…@example.org"]
+        source: { $ref: "#/components/schemas/SettingSource" }
+        env_var: { type: string, description: The variable that sets the value or could set it. }
+        set: { type: boolean, description: "Whether there is an address, also when `value` is masked." }
     ListSetting:
       type: object
       required: [value, source, env_var]

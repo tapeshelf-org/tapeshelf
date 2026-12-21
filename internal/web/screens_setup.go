@@ -38,8 +38,8 @@ func setupScreens(s *site) {
 		s.mux.HandleFunc("GET /setup/data/folders/chosen", access.Read, h.FolderChosen)
 		s.mux.HandleFunc("POST /scan", access.Queue, h.StartScan)
 		s.mux.HandleFunc("POST /scan/cancel", access.Queue, h.CancelScan)
-		s.mux.HandleFunc("POST /setup/suggestions/{id}/accept", access.Admin, h.Accept)
-		s.mux.HandleFunc("DELETE /setup/suggestions/{id}/accept", access.Admin, h.Undo)
+		s.mux.HandleFunc("POST /setup/suggestions/{id}/accept", access.Manage, h.Accept)
+		s.mux.HandleFunc("DELETE /setup/suggestions/{id}/accept", access.Manage, h.Undo)
 	}
 
 	if a, ok := appFor[setup.App](s); ok {

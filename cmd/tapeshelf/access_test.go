@@ -332,6 +332,40 @@ func TestLifeOfATokenThroughTheAPI(t *testing.T) {
 	}
 }
 
+// TestAddressesForTokensBelowAdmin: on ntfy.sh the topic works as a password, and a token with
+// read is the kind that a dashboard gets. No way that such a token may go has the topic, the user
+// of the mail server or the mailbox: neither the API nor a page or a fragment, which a token may
+// open as well. Whoever may change the settings sees them. The plan of the setup, which has the
+// topic too, needs a scanner, which this instance has not; internal/web/pages/setup tests it.
+func TestAddressesForTokensBelowAdmin(t *testing.T) {
+	t.Parallel()
+	i := newInstance(t, "TAPESHELF_TRUSTED_PROXY="+proxyAddress, "TAPESHELF_NTFY_URL=https://ntfy.sh/ts-7f3a",
+		"TAPESHELF_SMTP_URL=smtps://nas-mailer@smtp.example.org:465", "TAPESHELF_MAIL_TO=household@example.org")
+	hidden := []string{"ts-7f3a", "nas-mailer", "household@"}
+	paths := []string{"/api/v1/settings", "/settings/notifications", "/frag/settings-notify"}
+	for _, scope := range access.Scopes {
+		_, secret := i.token(string(scope), scope)
+		for _, path := range paths {
+			rec := i.ask(otherAddress, "GET", path, "", "Authorization", "Bearer "+secret)
+			body := rec.Body.String()
+			if rec.Code != http.StatusOK || !strings.Contains(body, "ntfy.sh/") {
+				t.Errorf("%s: GET %s = %d %s", scope, path, rec.Code, body)
+			}
+			for _, address := range hidden {
+				if strings.Contains(body, address) != (scope == access.Admin) {
+					t.Errorf("%s: GET %s has %s: %t", scope, path, address, scope == access.Admin)
+				}
+			}
+		}
+	}
+	for _, path := range paths {
+		body := i.ask(proxyAddress, "GET", path, "", "Remote-User", "alex").Body.String()
+		if !strings.Contains(body, "ts-7f3a") {
+			t.Errorf("the owner does not see the topic in %s: %s", path, body)
+		}
+	}
+}
+
 // TestLifeOfATokenOnThePage is the same with the buttons of Settings. The secret is in the
 // answer of the button, and neither on a page, nor in a fragment, nor in the log.
 func TestLifeOfATokenOnThePage(t *testing.T) {

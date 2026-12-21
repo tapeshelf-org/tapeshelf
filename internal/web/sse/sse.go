@@ -47,7 +47,8 @@ const maxShown = 50
 
 // Load returns a fragment as it is now. It is the same for everybody who may see it,
 // so ctx has no caller. Only buttons that the caller may not use are left out, which
-// ui.ActionBtn does by itself.
+// ui.ActionBtn does by itself, and what only those may see who may change it, such as
+// the addresses of settings.Shown. Each scope has a rendering of its own.
 type Load func(ctx context.Context) (templ.Component, error)
 
 // LoadFor is Load for a fragment that exists once for each argument.

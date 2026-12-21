@@ -1,11 +1,14 @@
 package config
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
 	"net/netip"
+	"net/url"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -105,12 +108,13 @@ func (a AccessSettings) check() error {
 }
 
 // NotificationSettings say where messages go and when. The credentials are in
-// Secrets.
+// Secrets. Only whoever may change the settings sees the addresses whole; see
+// Settings.ForReaders.
 type NotificationSettings struct {
-	NtfyURL Setting[string] `json:"ntfy_url"`
+	NtfyURL Address `json:"ntfy_url"`
 	// SMTPURL may name a user but never holds a password.
-	SMTPURL Setting[string] `json:"smtp_url"`
-	MailTo  Setting[string] `json:"mail_to"`
+	SMTPURL Address `json:"smtp_url"`
+	MailTo  Address `json:"mail_to"`
 	// ExtraURLs shows only the service of each URL, such as "gotify://…",
 	// because the rest usually contains a token. Secrets has the full URLs.
 	ExtraURLs Setting[[]string] `json:"extra_urls"`
@@ -121,6 +125,54 @@ type NotificationSettings struct {
 	// always be changed in the user interface.
 	Rules         []NotifyRule  `json:"rules"`
 	WeeklySummary Setting[bool] `json:"weekly_summary"`
+}
+
+// Address is a setting with an address for messages. Its JSON has "set" in
+// addition, which says whether there is one, also when the value is masked.
+type Address struct{ Setting[string] }
+
+func (a Address) MarshalJSON() ([]byte, error) {
+	return json.Marshal(struct {
+		Setting[string]
+		Set bool `json:"set"`
+	}{a.Setting, a.Value != ""})
+}
+
+// ForReaders returns the settings for somebody who may not change them: the
+// addresses for messages only in part, such as "https://ntfy.sh/…". On ntfy.sh the
+// topic works as a password, because whoever knows it reads every message and can
+// send some. The user of the mail server is half of what signs in there, and the
+// mailbox that gets the messages is nobody's business either. What stays says where
+// messages go. An empty address stays empty.
+func (s Settings) ForReaders() Settings {
+	n := &s.Notify
+	n.NtfyURL.Value = masked(n.NtfyURL.Value, func(u *url.URL) string { return u.Scheme + "://" + u.Host + "/…" })
+	n.SMTPURL.Value = masked(n.SMTPURL.Value, func(u *url.URL) string {
+		if u.User == nil {
+			return u.String()
+		}
+		return u.Scheme + "://…@" + u.Host
+	})
+	// The part before the last @ can have one of its own, in quotes.
+	if at := strings.LastIndex(n.MailTo.Value, "@"); at >= 0 {
+		n.MailTo.Value = "…" + n.MailTo.Value[at:]
+	} else if n.MailTo.Value != "" {
+		n.MailTo.Value = "…"
+	}
+	return s
+}
+
+// masked returns what part keeps of an address. The checks let only addresses
+// through, but a value that is none is masked whole.
+func masked(address string, part func(*url.URL) string) string {
+	if address == "" {
+		return ""
+	}
+	u, err := url.Parse(address)
+	if err != nil || u.Host == "" {
+		return "…"
+	}
+	return part(u)
 }
 
 // NotifyEvent is a kind of notification.

@@ -84,6 +84,7 @@ func (h *Handler) plan(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
+	current = settings.Shown(ctx, current)
 	last, err := h.app.LastMessages(ctx)
 	if err != nil {
 		return nil, err

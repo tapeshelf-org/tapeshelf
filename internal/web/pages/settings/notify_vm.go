@@ -135,10 +135,10 @@ func newNotify(s config.Settings, last []notices.Last, e entry, now time.Time) N
 	vm := NotifyVM{
 		SaveURL: routes.SettingsChange(), Version: versionOf(s, notifyPlaces), Saved: e.saved,
 
-		Topic:  field(fieldTopic, copy.SettingsNotifyTopic, copy.SettingsNotifyTopicSample, n.NtfyURL, n.NtfyURL.Value),
-		MailTo: field(fieldMailTo, copy.SettingsNotifyMailTo, copy.SettingsNotifyMailSample, n.MailTo, n.MailTo.Value),
-		Server: field(fieldServer, copy.SettingsNotifyServer, copy.SettingsNotifyServerSample, n.SMTPURL, server),
-		User:   field(fieldUser, copy.SettingsNotifyUser, copy.SettingsNotifyUserSample, n.SMTPURL, user),
+		Topic:  field(fieldTopic, copy.SettingsNotifyTopic, copy.SettingsNotifyTopicSample, n.NtfyURL.Setting, n.NtfyURL.Value),
+		MailTo: field(fieldMailTo, copy.SettingsNotifyMailTo, copy.SettingsNotifyMailSample, n.MailTo.Setting, n.MailTo.Value),
+		Server: field(fieldServer, copy.SettingsNotifyServer, copy.SettingsNotifyServerSample, n.SMTPURL.Setting, server),
+		User:   field(fieldUser, copy.SettingsNotifyUser, copy.SettingsNotifyUserSample, n.SMTPURL.Setting, user),
 		Extra:  n.ExtraURLs.Value, ExtraLock: LockVM{n.ExtraURLs.EnvVar},
 
 		Address: field(fieldAddress, copy.SettingsNotifyAddress, copy.SettingsNotifyAddressSample, s.Web.BaseURL, s.Web.BaseURL.Value),
@@ -155,7 +155,7 @@ func newNotify(s config.Settings, last []notices.Last, e entry, now time.Time) N
 	for _, t := range []*TestVM{&vm.Phone, &vm.Email, &vm.Others} {
 		t.addLast(last, now)
 	}
-	vm.MailLocks = locks(n.MailTo, n.SMTPURL)
+	vm.MailLocks = locks(n.MailTo.Setting, n.SMTPURL.Setting)
 	vm.MailHere = len(vm.MailLocks) == 0
 	vm.QuietLocks = locks(n.QuietFrom, n.QuietTo)
 
@@ -323,8 +323,8 @@ func newRule(rule config.NotifyRule, n config.NotificationSettings, typed url.Va
 
 func (h *NotifyHandler) changes(all config.Settings, v url.Values) changes {
 	before, set := all.Notify, changes{}
-	set.text(v, fieldTopic, before.NtfyURL)
-	set.text(v, fieldMailTo, before.MailTo)
+	set.text(v, fieldTopic, before.NtfyURL.Setting)
+	set.text(v, fieldMailTo, before.MailTo.Setting)
 	set.text(v, fieldAddress, all.Web.BaseURL)
 	set.text(v, fieldFrom, before.QuietFrom)
 	set.text(v, fieldTo, before.QuietTo)
@@ -363,13 +363,18 @@ func (h *NotifyHandler) changes(all config.Settings, v url.Values) changes {
 // mailServer divides the address of a mail server, which has no password. The server has
 // its scheme only if its port does not imply it; see mailURL.
 func mailServer(address string) (server, user string) {
-	u, err := url.Parse(address)
+	// A user that is masked (config.Settings.ForReaders) is no valid part of a URL.
+	const masked = "://…@"
+	u, err := url.Parse(strings.Replace(address, masked, "://masked@", 1))
 	if err != nil || address == "" {
 		return "", ""
 	}
 	server = u.Host
 	if mailScheme(server) != u.Scheme {
 		server = u.Scheme + "://" + server
+	}
+	if strings.Contains(address, masked) {
+		return server, "…"
 	}
 	return server, u.User.Username()
 }

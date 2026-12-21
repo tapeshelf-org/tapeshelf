@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 21, 2026: 1370 decisions; 1347 with a test, 23 not testable here; none waits for an issue.
+As of December 21, 2026: 1372 decisions; 1349 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -1207,6 +1207,7 @@ As of December 21, 2026: 1370 decisions; 1347 with a test, 23 not testable here;
 | Other settings can be changed in the UI, except secret files and extra URLs. | `internal/config` `TestPrecedenceOfEverySetting` (cases with `ui` empty) |
 | A value changed in the UI is kept while a variable overrides it, and returns without it. | `internal/settings` `TestUpdateOfALockedSettingChangesNothing` |
 | shoutrrr URLs are secrets: never stored in the catalog, shown only as the service, such as `gotify://…`. | `internal/config` `TestServiceURLs`, `TestSecretsAreReadFromFiles`; `internal/settings` `TestSecretsCannotBeStoredOrReturned` |
+| The addresses for messages are whole only for `admin`; everybody else sees where they go, such as `https://ntfy.sh/…`, on the pages as in the API. | `internal/config` `TestForReaders`; `internal/api` `TestAddressesBelowAdmin`, `TestSettingsEvents`; `internal/web/pages/settings` `TestNotifyPageForReaders`; `internal/web/pages/setup` `TestPlanHasTheTopicOnlyForAdministrators`; `cmd/tapeshelf` `TestAddressesForTokensBelowAdmin` |
 | Every channel and service is sent to by itself within 15 seconds; one that hangs holds up no other. | `internal/notify` `TestEveryMessageHasATimeLimit`, `TestOneDeadServiceDoesNotStopTheOthers` |
 | `smtps://` encrypts from the start; `smtp://` uses STARTTLS if offered; a password is never sent unencrypted. | `internal/notify` `TestMailServers` (cases "TLS from the start", "STARTTLS", "password without TLS") |
 | `smtps://` defaults to port 465 and `smtp://` to 587. | `internal/notify` `TestDefaultSMTPPorts` |
@@ -1474,6 +1475,7 @@ As of December 21, 2026: 1370 decisions; 1347 with a test, 23 not testable here;
 | The dialog says that a file on a cloud mount must be downloaded to go on tape. | `internal/web/pages/setup` `TestChosenFolder` (case "cloud") |
 | The number of tapes in the dialog is an estimate from sizes. | `internal/web/pages/setup` `TestSummary` |
 | "Add" creates a suggested collection as shown, and "Undo" removes it again. | `internal/collection` `TestAcceptAndUndo`; `internal/web/pages/setup` `TestSuggestionsOnThePage` |
+| "Add" and "Undo" need the scope `manage`, as a new collection does. | `internal/api` `TestSuggestions`, `TestScopesMatchTheDocument`; `cmd/tapeshelf` `TestRoutes` |
 | Nobody has to decide about every folder; "Next" says how many are left. | `internal/web/pages/setup` `TestLeftOver` |
 | Nothing is created, added or left out before somebody says so; where numbers say little there is no suggestion, and the page says why. | `internal/collection` `TestSuggestions` (case "the numbers say little"); `internal/web/pages/setup` `TestSuggestNote` |
 | Suggestions come only from folder totals of the first three levels; the folder name never decides. | `internal/collection` `TestRulesIgnoreNames`, `TestFactsFarDown` |

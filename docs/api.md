@@ -445,12 +445,13 @@ type Settings struct {
     Web       struct{ BaseURL Setting[string] } // base_url, "https://tapes.example.org"
 }
 type NotificationSettings struct {
-    NtfyURL, SMTPURL, MailTo Setting[string]; ExtraURLs Setting[[]string]
+    NtfyURL, SMTPURL, MailTo Address; ExtraURLs Setting[[]string]
     QuietFrom, QuietTo Setting[string] // "23:00"
     Rules []NotifyRule                 // {event, phone, email, min_job_seconds}
                                        // event: tape_needed|problem|job_finished|check_or_copy_due|exporter_failed|tape_ejected|buffer_needed|weekly_summary
     WeeklySummary Setting[bool]        // false: none, whatever its rule says
 }
+type Address struct { Setting[string]; Set bool } // set: there is one; below admin the value is "https://ntfy.sh/…", "smtps://…@smtp.example.org:465", "…@example.org"
 type Token struct { ID, Name string; Scopes []string; CreatedAt time.Time; LastUsedAt *time.Time; Secret string } // secret only on create
 
 type LabelLayout struct {
@@ -528,8 +529,8 @@ Scope: R = read, Q = queue, M = manage, A = admin. Of two, the first is for GET 
 | POST `/scan/cancel` | end the scan that runs | → `202` `ScanStatus` | Q | SetupSources · Stop the scan |
 | POST `/scan/confirm-deleted` | the files of an empty folder were deleted on purpose | `{path, version}` → `202` `ScanStatus` | M | Problems · I deleted them |
 | GET `/setup/suggestions` | suggested collections, and a guess for each folder without one | → `[]Suggestion` | R | SetupSources, Collections |
-| POST `/setup/suggestions/{id}/accept` | create the collection as suggested | → `201` `Collection`, or `200` if it was accepted before | A | SetupSources · Add |
-| DELETE `/setup/suggestions/{id}/accept` | remove that collection again | none | A | SetupSources · Undo |
+| POST `/setup/suggestions/{id}/accept` | create the collection as suggested | → `201` `Collection`, or `200` if it was accepted before | M | SetupSources · Add |
+| DELETE `/setup/suggestions/{id}/accept` | remove that collection again | none | M | SetupSources · Undo |
 | GET, PUT `/storage/exclusions` | folders left out on purpose, and the patterns of names that are always left out, with what these left out at the last scan; PUT replaces a whole list, and leaves one that it does not have as it is | `{paths?, patterns?}` → `Exclusions` | R / M | SetupSources, Collections · Leave out; SetupSources, SettingsCatalog · Always left out |
 | GET `/plan` | first-archive plan | → `Plan` | R | SetupPlan, FirstDay |
 | PUT `/plan` | order and "Later" | `{version, order: [ids], later: [ids]}` → `Plan` | M | SetupPlan · drag, ↑ ↓, Later; FirstDay · Change the order |
@@ -1168,7 +1169,7 @@ A job that waits for something else or has stopped without a problem, and a fold
 
 | Method and path | Purpose | Body → response | Scope | Screen · button |
 | --- | --- | --- | --- | --- |
-| GET `/settings` | everything, with `source` per field | → `Settings` | R | all Settings screens |
+| GET `/settings` | everything, with `source` per field; the addresses for messages only in part below `admin` | → `Settings` | R | all Settings screens |
 | PATCH `/settings` | change UI-owned fields; an env-owned field → `409 locked_by_env`. See "Changing settings" | partial + `version` → `Settings` | A | SettingsNotify, SettingsAccess, SettingsCatalog · Prefix, Digits, Copies, keep, Folder |
 | POST `/settings/notifications/test` | send a test | `{channel: "ntfy" \| "email" \| "extra"}` → `{ok, detail}` | A | Send a test (also SetupPlan) |
 | GET `/tokens` | list, no secrets | → `[]Token` | A | SettingsAccess |
@@ -1179,6 +1180,8 @@ A job that waits for something else or has stopped without a problem, and a fold
 | GET `/healthz` | liveness, no auth, not under `/api/v1` | `{ok}` | none | Docker healthcheck |
 | GET `/version` | the build of tapeshelf and the LTFS version, `null` when LTFS is not installed or does not answer | → `{version, ltfs_version}` | R | SetupDrive |
 | GET `/openapi.yaml` | spec | | R | none |
+
+**The addresses for messages** are whole only for a caller with `admin`, who may change them. Everybody else gets where messages go and not more: the topic of `ntfy_url`, the user of `smtp_url` and the part of `mail_to` before the `@` are `…`, and `set` says whether there is an address. On ntfy.sh the topic works as a password: whoever knows it reads every message and can send some. A token with `read` is the kind that a dashboard gets, which needs none of them. `settings.updated` in `/events` has the settings as `GET` has them for the same caller.
 
 #### Changing settings
 

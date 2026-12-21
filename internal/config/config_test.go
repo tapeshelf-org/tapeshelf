@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -171,8 +172,16 @@ func TestPrecedenceOfEverySetting(t *testing.T) {
 					t.Errorf("%s: %s\nwant %s", what, got, want)
 				}
 			}
-			byDefault := settingJSON(tt.def, FromDefault, tt.envVar)
-			byEnv := settingJSON(tt.fromEnv, FromEnv, tt.envVar)
+			setting := func(value string, source Source) string {
+				json := settingJSON(value, source, tt.envVar)
+				// An address says also whether there is one.
+				if slices.Contains([]string{"notify.ntfy_url", "notify.smtp_url", "notify.mail_to"}, tt.name) {
+					json = strings.TrimSuffix(json, "}") + `,"set":` + strconv.FormatBool(value != `""`) + "}"
+				}
+				return json
+			}
+			byDefault := setting(tt.def, FromDefault)
+			byEnv := setting(tt.fromEnv, FromEnv)
 			check("nothing set", get(unset, nil), byDefault)
 			check("environment", get(set, nil), byEnv)
 
@@ -189,7 +198,7 @@ func TestPrecedenceOfEverySetting(t *testing.T) {
 					t.Fatal(err)
 				}
 				stored := map[string]string{tt.name: value}
-				check("user interface", get(unset, stored), settingJSON(tt.ui, FromUI, tt.envVar))
+				check("user interface", get(unset, stored), setting(tt.ui, FromUI))
 				check("both", get(set, stored), byEnv)
 			}
 
@@ -755,5 +764,37 @@ func TestTheAgent(t *testing.T) {
 	_, err = LoadAgent(nil)
 	if err == nil || !strings.Contains(err.Error(), "TAPESHELF_AGENT_SERVER must") || !strings.Contains(err.Error(), "TAPESHELF_AGENT_TOKEN_FILE must") {
 		t.Errorf("LoadAgent without the two = %v", err)
+	}
+}
+
+// TestForReaders: on ntfy.sh the topic works as a password, so somebody who may not change the
+// settings sees where messages go, and not more.
+func TestForReaders(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		ntfy, smtp, mailTo string
+		want               [3]string
+	}{
+		{"https://ntfy.sh/ts-7f3a", "smtps://me%40example.org@smtp.example.org:465", "you@example.org",
+			[3]string{"https://ntfy.sh/…", "smtps://…@smtp.example.org:465", "…@example.org"}},
+		{"http://ntfy.lan:8080/tapes/", "smtp://smtp.example.org", "tapes+home@mail.example.org",
+			[3]string{"http://ntfy.lan:8080/…", "smtp://smtp.example.org", "…@mail.example.org"}},
+		{"", "", "", [3]string{}},
+	} {
+		c := mustParse(t, "TAPESHELF_NTFY_URL="+tt.ntfy, "TAPESHELF_SMTP_URL="+tt.smtp, "TAPESHELF_MAIL_TO="+tt.mailTo, "TAPESHELF_QUIET_TO=06:30")
+		whole := c.settings
+		shown := whole.ForReaders()
+		n := shown.Notify
+		if got := [3]string{n.NtfyURL.Value, n.SMTPURL.Value, n.MailTo.Value}; got != tt.want {
+			t.Errorf("%s: shown are %q, want %q", tt.ntfy, got, tt.want)
+		}
+		if whole.Notify.NtfyURL.Value != tt.ntfy || n.QuietTo.Value != "06:30" || n.NtfyURL.Source != whole.Notify.NtfyURL.Source || n.MailTo.EnvVar != "TAPESHELF_MAIL_TO" {
+			t.Errorf("%s: the settings are %+v, and in part %+v", tt.ntfy, whole.Notify, n)
+		}
+		encoded, err := json.Marshal(n.NtfyURL)
+		set := `,"set":` + strconv.FormatBool(tt.ntfy != "") + "}"
+		if err != nil || !strings.HasSuffix(string(encoded), set) {
+			t.Errorf("%s: the JSON is %s, want %s at the end", tt.ntfy, encoded, set)
+		}
 	}
 }

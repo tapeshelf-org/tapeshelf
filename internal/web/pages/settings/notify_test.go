@@ -186,18 +186,29 @@ func TestNotifyPage(t *testing.T) {
 	}
 }
 
-// A reader sees the values, and nothing that changes them or sends something.
+// A reader sees the values, and nothing that changes them or sends something. The addresses
+// are there only in part, as the API shows them to a token below admin: on ntfy.sh the topic
+// works as a password.
 func TestNotifyPageForReaders(t *testing.T) {
 	h := handlers(fixture.Open(fixture.Everyday))
 	rec := askAs(access.Read, h.notify.Page, "GET", "/settings/notifications", nil)
 	body := rec.Body.String()
-	for _, wrong := range []string{"<form", "hx-patch", `hx-action="/`, `type="submit"`, `type="hidden"`, ` name="notify.mail_to"`} {
+	for _, wrong := range []string{"<form", "hx-patch", `hx-action="/`, `type="submit"`, `type="hidden"`, ` name="notify.mail_to"`,
+		"ts-7f3a", `value="you@example.org"`, "tapeshelf@example.org", "tapeshelf%40"} {
 		if strings.Contains(body, wrong) {
 			t.Errorf("a reader gets %s", wrong)
 		}
 	}
-	if !strings.Contains(body, "you@example.org") || !strings.Contains(body, copy.SettingsReadOnly) {
-		t.Errorf("%d %s", rec.Code, body)
+	for _, shown := range []string{`value="https://ntfy.sh/…"`, `value="…@example.org"`, `value="smtp.example.org:465"`, `value="…"`, copy.SettingsReadOnly} {
+		if !strings.Contains(body, shown) {
+			t.Errorf("a reader does not get %s: %d %s", shown, rec.Code, body)
+		}
+	}
+	whole := askAs(access.Admin, h.notify.Page, "GET", "/settings/notifications", nil).Body.String()
+	for _, shown := range []string{`value="https://ntfy.sh/ts-7f3a"`, `value="you@example.org"`, `value="tapeshelf@example.org"`} {
+		if !strings.Contains(whole, shown) {
+			t.Errorf("an administrator does not get %s: %s", shown, whole)
+		}
 	}
 	golden.Check(t, "notify-reader", templ.Raw(dropStream.ReplaceAllString(body, "")))
 }
@@ -492,7 +503,7 @@ func TestNotificationVariables(t *testing.T) {
 	}
 	var want []string
 	n := open(t).now(t).Notify
-	for _, s := range []config.Setting[string]{n.NtfyURL, n.SMTPURL, n.MailTo, n.QuietFrom, n.QuietTo} {
+	for _, s := range []config.Setting[string]{n.NtfyURL.Setting, n.SMTPURL.Setting, n.MailTo.Setting, n.QuietFrom, n.QuietTo} {
 		want = append(want, s.EnvVar)
 	}
 	// The services are in a file, because their addresses have tokens in them.

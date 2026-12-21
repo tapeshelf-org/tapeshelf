@@ -62,11 +62,12 @@ func TestSuggestions(t *testing.T) {
 		t.Errorf("the guess is %+v", guess)
 	}
 
+	// Both need manage, as a new collection does.
 	accept := suggestionsURL + "/" + *one.ID + "/accept"
-	c.caller = withScope(access.Manage)
+	c.caller = withScope(access.Queue)
 	c.wantError(403, "forbidden_scope", "POST", accept, "")
 	c.wantError(403, "forbidden_scope", "DELETE", accept, "")
-	c.caller = withScope(access.Admin)
+	c.caller = withScope(access.Manage)
 
 	first := c.call("POST", accept, "")
 	var made Collection

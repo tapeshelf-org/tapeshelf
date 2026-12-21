@@ -15,6 +15,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
@@ -107,6 +108,24 @@ func TestPlanPage(t *testing.T) {
 		checkPage(t, "plan-page-"+string(s), rec, planID)
 		if strings.Count(rec.Body.String(), `class="visually-hidden" role="status"`) != 1 {
 			t.Errorf("%s: want one status line", s)
+		}
+	}
+}
+
+// On ntfy.sh the topic works as a password, so the plan has it only for whoever may change the
+// settings, as the API does.
+func TestPlanHasTheTopicOnlyForAdministrators(t *testing.T) {
+	a := fixture.Open(fixture.FreshInstall)
+	rd, live := newLive(a)
+	h := New(rd, live, a, func() time.Time { return now })
+	for mayChange, want := range map[bool]string{true: "ntfy.sh/ts-7f3a", false: "ntfy.sh/…"} {
+		rec := ask(func(w http.ResponseWriter, r *http.Request) {
+			h.PlanPage(w, r.WithContext(ui.WithMay(r.Context(), func(method, url string) bool {
+				return mayChange || method != http.MethodPatch || url != routes.SettingsChange()
+			})))
+		}, "GET", "/setup/plan")
+		if body := rec.Body.String(); rec.Code != http.StatusOK || !strings.Contains(body, want) || !mayChange && strings.Contains(body, "ts-7f3a") {
+			t.Errorf("may change the settings %t: %d, want %s in %s", mayChange, rec.Code, want, body)
 		}
 	}
 }

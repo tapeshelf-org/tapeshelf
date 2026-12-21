@@ -1194,6 +1194,7 @@ An insert is one sheet of paper that goes around the case, with a front, a spine
 - An unknown `TAPESHELF_*` variable or a malformed value stops start-up. The message lists every problem and never shows a value.
 - The folders, `TAPESHELF_LISTEN`, `TAPESHELF_HOSTS`, `TAPESHELF_DRIVE_DEVICE`, `TAPESHELF_DEV…` and `TAPESHELF_DEMO` belong to the process and are not in Settings. The rest can also be changed in the UI, except for the files and the extra URLs. A value changed in the UI is kept while a variable overrides it.
 - shoutrrr URLs usually contain a token, so all of them are treated as secrets: they are never stored in the catalog, and the UI and the API show only the service, such as `gotify://…`.
+- The addresses for messages are whole only for whoever may change the settings, with the scope `admin`. Everybody else, such as a dashboard with a token that may only read, sees where messages go and not more: `https://ntfy.sh/…`, `smtps://…@smtp.example.org:465` and `…@example.org`, on the pages as in the API. On ntfy.sh the topic works as a password: whoever knows it reads every message and can send some.
 
 **How messages are sent**
 
@@ -1454,7 +1455,7 @@ Both buttons end setup and open Overview in its first-day state: a "Setup is don
 - The folder belongs to one collection. One that is inside a folder of another collection moves from there. The folder itself has to be removed from its collection first. When somebody adds a folder around those of others, the others keep theirs, and a collection cannot have a folder twice. What is left out on purpose stays out until somebody puts it back, but a folder inside of it can be added.
 - A file on a cloud mount has to be downloaded to go on tape. The dialog says so, and the scan looks into such a mount only if somebody asks for it, or a collection has a folder there.
 - The number of tapes in the dialog is an estimate from the sizes. The plan and the page of the collection count the items.
-- tapeshelf suggests collections from the scan; see "Suggestions". "Add" creates one as it is shown there, and "Undo" removes it again.
+- tapeshelf suggests collections from the scan; see "Suggestions". "Add" creates one as it is shown there, and "Undo" removes it again. Both need the scope `manage`, as a new collection does.
 - Nobody has to decide about every folder to go on. The button "Next" says how many are left.
 - The box "Always left out" has the patterns of names that no collection gets, with a field to add one, and how much they left out at the last scan; see "Names that are always left out".
 

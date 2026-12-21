@@ -59,9 +59,9 @@ func (c *Config) settingsFields() []field {
 		text("access.user_header", "TAPESHELF_USER_HEADER", &s.Access.UserHeader, "Remote-User", headerName),
 		toggle("access.proxy_only", "TAPESHELF_PROXY_ONLY", &s.Access.ProxyOnly, true),
 
-		text("notify.ntfy_url", "TAPESHELF_NTFY_URL", &s.Notify.NtfyURL, "", optional(ntfyURL)),
-		text("notify.smtp_url", "TAPESHELF_SMTP_URL", &s.Notify.SMTPURL, "", optional(smtpURL)),
-		text("notify.mail_to", "TAPESHELF_MAIL_TO", &s.Notify.MailTo, "", optional(mailAddress)),
+		text("notify.ntfy_url", "TAPESHELF_NTFY_URL", &s.Notify.NtfyURL.Setting, "", optional(ntfyURL)),
+		text("notify.smtp_url", "TAPESHELF_SMTP_URL", &s.Notify.SMTPURL.Setting, "", optional(smtpURL)),
+		text("notify.mail_to", "TAPESHELF_MAIL_TO", &s.Notify.MailTo.Setting, "", optional(mailAddress)),
 		secretURLs("notify.extra_urls", "TAPESHELF_NOTIFY_URLS", &s.Notify.ExtraURLs, &c.Secrets.NotifyURLs),
 		text("notify.quiet_from", "TAPESHELF_QUIET_FROM", &s.Notify.QuietFrom, "23:00", timeOfDay),
 		text("notify.quiet_to", "TAPESHELF_QUIET_TO", &s.Notify.QuietTo, "07:00", timeOfDay),
