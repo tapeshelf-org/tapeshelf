@@ -1418,6 +1418,7 @@ The last two have the household of Everyday, with the same tapes, jobs and numbe
 - Every page says "Demo data" and has links to the other scenarios. The scenario is a part of the address, so every browser tab can show another one. An address without a scenario leads to Everyday.
 - Nothing real is touched. The catalog is not opened, no drive, file or share is looked at, and no notification is sent. The data directory must exist, but nothing is read from it or written to it.
 - A button answers "This is demo data, so nothing happens."
+- The previews of photos are real photos that their authors have given away under CC0, small, without metadata, and each in the season of its month; `internal/app/fixture/previews/CREDITS.md` names them. The covers of the summaries are drawn shapes.
 - The API is off and says so. A script could otherwise take made-up tapes for real ones. `/healthz` works.
 - The sign-in and the check of host names work as always, but only with the variables of the environment, because settings from the UI are in the catalog. There are no API tokens; those on the page "Access & API" are made up.
 - Only the variable turns it on, and the process serves either the demo or the real data, never both.

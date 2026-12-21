@@ -141,7 +141,7 @@ func TestTooManyPhotos(t *testing.T) {
 func TestPicturesOfHits(t *testing.T) {
 	a := newRecorder(fixture.Everyday)
 	body := a.form(routes.Restore() + "?q=castlevania&file=" + raw2019).Body.String()
-	if n := strings.Count(body, `class="restore-picture"`); n != 1 || !strings.Contains(body, `src="/previews/`+raw2019+`?px=160&amp;v=demo"`) {
+	if n := strings.Count(body, `class="restore-picture"`); n != 1 || !strings.Contains(body, `src="/previews/`+raw2019+`?px=160&amp;v=photo"`) {
 		t.Errorf("there are %d pictures, want that of the photo", n)
 	}
 	// The previews of 2014 are only on a tape.

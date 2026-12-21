@@ -71,6 +71,10 @@ Embedded in the binary, in `internal/web/static/fonts` for the user interface an
 | [Inter](https://github.com/rsms/inter) | 4.1 | OFL-1.1 | all words; a label PDF has only the letters that it uses | 2026-12-19 |
 | [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | 2.304 | OFL-1.1 | numbers and names of tapes | 2026-12-19 |
 
+## Photos of demo mode
+
+Embedded in the binary, in `internal/app/fixture/previews`: 20 photos from Wikimedia Commons as previews of 160 px, 96 KB in all, for the page Photos of demo mode and the screenshots of the site. Each one is CC0 1.0, which asks for nothing; Commons was the place where the licence of each was read, on 2026-12-21. `CREDITS.md` next to them names the page, the author and the change of each, and `TestEveryPreviewHasCredits` fails for a picture without a line there or with another licence. Only CC0 and the public domain are allowed, so that neither the repository nor the site owes a credit next to each picture. The covers of the summaries in demo mode stay drawn, because real cover art is not free.
+
 ## Programs in the image
 
 `Dockerfile` pins the base images by digest and LTFS by commit. It takes Debian packages in the version that Debian has on the day of the build, on purpose, so that a rebuild gets security fixes. The versions below are those of the day of the check, for `linux/amd64`. `dpkg-query --show` in the image prints those of a build.

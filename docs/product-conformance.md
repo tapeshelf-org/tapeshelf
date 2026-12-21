@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 22, 2026: 1373 decisions; 1350 with a test, 23 not testable here; none waits for an issue.
+As of December 22, 2026: 1374 decisions; 1351 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -1439,6 +1439,7 @@ As of December 22, 2026: 1373 decisions; 1350 with a test, 23 not testable here;
 | Nothing real is touched: no catalog, drive, file or share; the data directory is neither read nor written. | `cmd/tapeshelf` `TestDemoModeTouchesNothing` |
 | Demo mode sends no notification. | `cmd/tapeshelf` `TestDemoModeSendsNoNotification` |
 | A button answers "This is demo data, so nothing happens." | `cmd/tapeshelf` `TestDemoModeTouchesNothing`; `internal/web/demo` `TestEveryLinkStaysInItsScenario` |
+| The previews of photos are real photos under CC0, small, without metadata, each in the season of its month, and named in a list of credits; the covers of the summaries are drawn. | `internal/app/fixture` `TestEveryPreviewHasCredits`, `TestPreviewPictures`, `TestPreview` |
 | The API is off and says so; `/healthz` works. | `internal/web/demo` `TestOtherAddresses`; `cmd/tapeshelf` `TestDemoModeTouchesNothing` |
 | Sign-in and the check of host names work as always, but only from environment variables; there are no API tokens. | `cmd/tapeshelf` `TestDemoModeHasTheSameGate`; `internal/web/demo` `TestNobodyGetsInWithoutAccess` |
 | Only the variable turns demo mode on, and a process serves either demo or real data, never both. | `cmd/tapeshelf` `TestDemoModeNeedsTheVariable`, `TestDemoModeTouchesNothing` |

@@ -3,7 +3,6 @@ package fixture
 import (
 	"bytes"
 	"errors"
-	"image/jpeg"
 	"reflect"
 	"slices"
 	"strings"
@@ -274,15 +273,14 @@ func TestPreview(t *testing.T) {
 	if _, err := a.Preview(t.Context(), 1, 160); err == nil {
 		t.Error("there is a preview of a file that does not exist")
 	}
-	size := 0
-	for i, p := range pictures() {
-		size += len(p)
-		if c, err := jpeg.DecodeConfig(bytes.NewReader(p)); err != nil || max(c.Width, c.Height) != 160 {
-			t.Errorf("picture %d: %+v, %v", i, c, err)
-		}
+	december, err := a.Photos(t.Context(), "photos", app.PhotoFilter{Month: "2019-12"}, paging.Request{Limit: 50})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if size > 60_000 {
-		t.Errorf("all pictures have %d bytes", size)
+	for _, p := range december.Items {
+		if picture, err := a.Preview(t.Context(), p.ID, 160); err != nil || !slices.ContainsFunc(slices.Concat(pictures()["any"], pictures()["winter"]), func(b []byte) bool { return bytes.Equal(b, picture.Content) }) {
+			t.Errorf("%s has a picture of another season: %v", p.Path, err)
+		}
 	}
 	if !slices.IsSorted([]string{firstPreview("5y"), firstPreview("1y"), firstPreview("none")}) || firstPreview("10y") != "2016-01" || firstPreview("all") != "" {
 		t.Error("the first months with previews are wrong")
