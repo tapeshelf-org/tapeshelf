@@ -391,7 +391,7 @@ func newRow(e collection.Entry, v routes.FilesView, id string) RowVM {
 	if f.Files == 0 && f.Gone > 0 {
 		row.Size = format.Bytes(one.Bytes) // nothing of it is on the NAS
 	}
-	for _, t := range f.Tapes {
+	for _, t := range inCopyOrder(f.Tapes, func(on collection.OnTapes) library.Tape { return on.Tape }) {
 		if t.Tape.Condition == library.OK {
 			row.Tapes = append(row.Tapes, t.Tape.ID)
 		}
@@ -433,6 +433,28 @@ func onOneCopy(all []collection.OnTapes) (sum catalog.Amount) {
 		}
 	}
 	return sum
+}
+
+// inCopyOrder returns the tapes of a file or a folder in the order in which the pages list them:
+// copy 1 first, then copy 2 and 3, each by its volume. The order in which they were written would
+// put copy 2 first where copy 1 was rebuilt or moved to new tapes later. The pieces of a file on
+// one tape keep their order.
+func inCopyOrder[T any](all []T, tape func(T) library.Tape) []T {
+	sorted := slices.Clone(all)
+	slices.SortStableFunc(sorted, func(a, b T) int {
+		x, y := tape(a), tape(b)
+		return cmp.Or(cmp.Compare(x.Copy, y.Copy), cmp.Compare(x.Volume, y.Volume), cmp.Compare(x.ID, y.ID))
+	})
+	return sorted
+}
+
+func tapeOf(l collection.Location) library.Tape { return l.Tape }
+
+func unreadable(l collection.Location) int {
+	if l.Readable {
+		return 0
+	}
+	return 1
 }
 
 // folderStatus says what no tape has, and otherwise whether the NAS still has it. What was moved is
@@ -499,7 +521,7 @@ func fileTapes(f collection.File) (tapes []string, text string) {
 			continue
 		}
 		packed := false
-		for _, l := range v.Locations {
+		for _, l := range inCopyOrder(v.Locations, tapeOf) {
 			switch {
 			case l.Readable && !slices.Contains(tapes, l.Tape.ID):
 				tapes, packed = append(tapes, l.Tape.ID), packed || l.Pack != 0
@@ -625,7 +647,7 @@ func newOne(d oneData, now time.Time) OneVM {
 		one := VersionVM{Name: copy.FilesVersion(number(v.N)), Text: join(format.Bytes(v.Size), format.Date(v.ModTime, now))}
 		selected := routes.RestoreWith(routes.RestoreView{Files: []string{selectFile(f, v.N)}})
 		var tapes []string
-		for _, l := range v.Locations {
+		for _, l := range inCopyOrder(v.Locations, tapeOf) {
 			if l.Readable && !slices.Contains(tapes, l.Tape.ID) {
 				tapes = append(tapes, l.Tape.ID)
 			}
@@ -744,7 +766,9 @@ func seenAt(c collection.Collection, file string) (at *time.Time) {
 }
 
 func newWhere(f collection.File, v collection.FileVersion, places []library.Place, trips []library.Trip, now time.Time) (all []WhereVM) {
-	for _, l := range together(v.Locations) {
+	at := inCopyOrder(together(v.Locations), tapeOf)
+	slices.SortStableFunc(at, func(a, b collection.Location) int { return cmp.Compare(unreadable(a), unreadable(b)) }) // what counts first
+	for _, l := range at {
 		one := WhereVM{Tape: l.Tape.ID, URL: routes.TapesWith(routes.TapesView{Tape: l.Tape.ID})}
 		one.Text = join(l.Tape.Name, where(l.Tape, places, trips))
 		parts := []string{copy.FilesVersionOf(number(v.N), strconv.Itoa(len(f.Versions)))}

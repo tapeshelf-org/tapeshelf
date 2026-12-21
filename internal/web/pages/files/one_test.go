@@ -1,6 +1,7 @@
 package files
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 )
 
 // The details of a file show the owner as numbers with the mode, and the whole sha256 (the
@@ -75,5 +77,58 @@ func TestWhereAFileIs(t *testing.T) {
 	c.Folders[1].ScannedAt = nil
 	if vm := newOne(oneData{file: f, collection: c, places: places}, now); vm.OnNAS != "same content" {
 		t.Errorf("before a scan, the NAS has %q", vm.OnNAS)
+	}
+}
+
+// Every list of the tapes of a file or a folder has copy 1 first, then copy 2 and 3, each by its
+// volume, whatever order they were written in: copy 1 of a volume that was rebuilt or moved is
+// newer than its copy 2. A tape that does not count any more comes last ("Looking at the
+// catalog" in docs/product.md).
+func TestCopyOneComesFirst(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 18, 21, 24, 0, 0, time.UTC)
+	tape := func(id string, volume, n int) library.Tape {
+		return library.Tape{ID: id, Collection: "games", Volume: volume, Copy: n, Condition: library.OK}
+	}
+	// As the catalog has them: in the order in which they were written. T004 was copy 1 of
+	// volume 1 until T008 took its place.
+	replaced := tape("T004", 1, 1)
+	replaced.Condition = library.Replaced
+	written := []library.Tape{replaced, tape("T105", 2, 2), tape("T104", 1, 2), tape("T006", 2, 1), tape("T008", 1, 1)}
+	want := []string{"T008", "T006", "T104", "T105"}
+
+	f := collection.File{Path: "/storage/games/a.iso", Collection: "games", TapeStatus: catalog.OnTape}
+	f.N, f.Size, f.NAS = 2, 1200, catalog.Present
+	for n := range int64(2) { // an earlier one too, so that the panel lists the versions
+		v := collection.FileVersion{Version: f.Version}
+		v.N, v.Size = n+1, 1200
+		for i, t := range written {
+			v.Locations = append(v.Locations, collection.Location{Tape: t, Location: catalog.Location{Size: 1200, Readable: t.Condition == library.OK, WrittenAt: now.AddDate(0, i, -400)}})
+		}
+		f.Versions = append(f.Versions, v)
+	}
+	if row := newRow(collection.Entry{File: &f}, routes.FilesView{}, "games"); !slices.Equal(row.Tapes, want) {
+		t.Errorf("the row of the file has %v, want %v", row.Tapes, want)
+	}
+
+	vm := newOne(oneData{file: f, collection: collection.Collection{ID: "games", Kind: collection.Archive}}, now)
+	var where []string
+	for _, w := range vm.Where {
+		where = append(where, w.Tape)
+	}
+	if want := append(want, "T004"); !slices.Equal(where, want) { // what does not count comes last
+		t.Errorf("the panel On tape has %v, want %v", where, want)
+	}
+	if on := copy.FilesOn(strings.Join(want, ", ")); len(vm.Versions) != 2 || vm.Versions[0].Where != on || vm.Versions[1].Where != on {
+		t.Errorf("the versions say %+v, want %q", vm.Versions, on)
+	}
+
+	folder := collection.FolderEntry{Path: "/storage/games/b"}
+	folder.Name, folder.Files, folder.Bytes = "b", 2, 2400
+	for _, t := range written {
+		folder.Tapes = append(folder.Tapes, collection.OnTapes{Tape: t, Amount: catalog.Amount{Files: 2, Bytes: 2400}})
+	}
+	if row := newRow(collection.Entry{Folder: &folder}, routes.FilesView{}, "games"); !slices.Equal(row.Tapes, want) {
+		t.Errorf("the row of the folder has %v, want %v", row.Tapes, want)
 	}
 }
