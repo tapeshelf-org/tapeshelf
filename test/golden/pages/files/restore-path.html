@@ -47,40 +47,38 @@
       </nav>
       <div id="restore-form-error" class="error action-error" role="alert"></div>
       <form id="restore-form" class="stack" aria-label="Find files and restore them" autocomplete="off" action="/restore" hx-get="/restore" hx-trigger="submit, change, input changed delay:400ms from:#restore-q" hx-target="#restore-form" hx-swap="outerMorph" hx-sync="replace" hx-replace-url="true">
-        <div class="box">
-          <div class="restore-search" role="search">
-            <label class="field grow">
-              Title, name, folder or part of a path&#32;
-              <input id="restore-q" type="search" name="q" value="" spellcheck="false" maxlength="200">
-            </label>
-            <label class="field">
-              Collection
-              <select name="collection">
-                <option value="">All collections</option>
-                <option value="ps5">PS5</option>
-                <option value="ps4">PS4</option>
-                <option value="retro-games">Retro Games</option>
-                <option value="photos" selected>Photos</option>
-                <option value="family-archive">Family archive</option>
-                <option value="projects-docs">Projects &amp; docs</option>
-              </select>
-            </label>
-            <label class="field">
-              Include
-              <select name="include">
-                <option value="" selected>Also files deleted from the NAS</option>
-                <option value="nas">Only files still on the NAS</option>
-              </select>
-            </label>
-            <div class="restore-search-button">
-              <button class="btn btn--40" type="submit">Search</button>
-            </div>
+        <div class="restore-search" role="search">
+          <label class="field grow">
+            Name, folder or part of a path&#32;
+            <input id="restore-q" type="search" name="q" value="" spellcheck="false" maxlength="200">
+          </label>
+          <label class="field">
+            Collection
+            <select name="collection">
+              <option value="">All collections</option>
+              <option value="ps5">PS5</option>
+              <option value="ps4">PS4</option>
+              <option value="retro-games">Retro Games</option>
+              <option value="photos" selected>Photos</option>
+              <option value="family-archive">Family archive</option>
+              <option value="projects-docs">Projects &amp; docs</option>
+            </select>
+          </label>
+          <label class="field">
+            Include
+            <select name="include">
+              <option value="" selected>Also files deleted from the NAS</option>
+              <option value="nas">Only files still on the NAS</option>
+            </select>
+          </label>
+          <div class="restore-search-button">
+            <button class="btn btn--40" type="submit">Search</button>
           </div>
-          <input type="hidden" name="was" value="photos">
-          <input type="hidden" name="of" value="1k1ykwx">
-          <input type="hidden" name="path" value="/storage/photos/2019/07">
         </div>
-        <div class="two two--side">
+        <input type="hidden" name="was" value="photos">
+        <input type="hidden" name="of" value="1k1ykwx">
+        <input type="hidden" name="path" value="/storage/photos/2019/07">
+        <div class="two two--32">
           <div>
             <section aria-label="Results">
               <div class="box box--flush">
@@ -1065,7 +1063,11 @@
                     &#32;
                     <span class="choice-text">
                       <span class="choice-title">Back where they were</span>&#32;
-                      <span class="choice-note">A file that&#39;s already there is kept; the restored one gets .restored added.</span>
+                      <span class="choice-note">
+                        A file that&#39;s already there is kept; the restored one gets&#32;
+                        <code>.restored</code>
+                        &#32;added.
+                      </span>
                     </span>
                   </label>
                   <label class="choice choice--card">
@@ -1073,7 +1075,11 @@
                     &#32;
                     <span class="choice-text">
                       <span class="choice-title">Another folder in /storage</span>&#32;
-                      <span class="choice-note">A file that&#39;s already there is kept; the restored one gets .restored added.</span>
+                      <span class="choice-note">
+                        A file that&#39;s already there is kept; the restored one gets&#32;
+                        <code>.restored</code>
+                        &#32;added.
+                      </span>
                     </span>
                   </label>
                   <label class="field restore-other">
@@ -1098,11 +1104,13 @@
                   </section>
                   <div id="restore-plan-fmutfol5le58-error" class="error action-error" role="alert"></div>
                 </div>&#32;
-                <div class="row">
+                <div class="restore-buttons">
                   <span class="restore-queue">
                     <button type="button" id="restore-form:post:/jobs" class="btn btn--primary btn--44" hx-action="/jobs" hx-method="post" hx-target="#restore-form" hx-swap="outerMorph" hx-sync="drop">Restore · add to queue</button>
                   </span>
-                  <button class="btn" type="submit" name="clear" value="1">Select nothing</button>
+                  <div>
+                    <button class="btn" type="submit" name="clear" value="1">Select nothing</button>
+                  </div>
                 </div>
               </div>
             </section>

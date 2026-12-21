@@ -176,7 +176,7 @@ templ fileRow(row RowVM) {
 						}
 					</a>
 				}
-				<a href={ row.URL }><code>{ row.Name }</code></a>
+				<a class="files-cut" href={ row.URL } title={ row.Name }><code>{ row.Name }</code></a>
 			</div>
 		</td>
 		<td class="num">{ row.Size }</td>
@@ -213,6 +213,7 @@ templ One(vm OneVM) {
 							if w.Hint != "" {
 								<div class="hint">{ w.Hint }</div>
 							}
+							<div class="hint">{ w.Details }</div>
 						</div>
 					}
 					if vm.Nowhere != "" {
@@ -268,6 +269,9 @@ templ facts(all []FactVM) {
 				switch  {
 					case f.Href != "":
 						<a href={ f.Href }>{ f.Text }</a>
+						if f.After != "" {
+							· { f.After }
+						}
 					case f.Code:
 						<code class="files-hash">{ f.Text }</code>
 					default:
@@ -309,7 +313,9 @@ templ TapeList(vm TapeListVM) {
 						<tr>
 							<th scope="col">{ copy.TapeFilesPath }</th>
 							<th scope="col" class="num">{ copy.FilesColumnSize }</th>
-							<th scope="col">{ copy.TapeFilesWhere }</th>
+							if vm.Where {
+								<th scope="col">{ copy.TapeFilesWhere }</th>
+							}
 						</tr>
 					</thead>
 					<tbody>
@@ -320,7 +326,9 @@ templ TapeList(vm TapeListVM) {
 									<div class="hint">{ copy.TapeFilesOwnNote }</div>
 								</td>
 								<td></td>
-								<td></td>
+								if vm.Where {
+									<td></td>
+								}
 							</tr>
 						}
 						for _, row := range vm.Rows {
@@ -332,7 +340,9 @@ templ TapeList(vm TapeListVM) {
 									}
 								</td>
 								<td class="num">{ row.Size }</td>
-								<td class="small muted">{ row.Where }</td>
+								if vm.Where {
+									<td class="small muted">{ row.Where }</td>
+								}
 							</tr>
 						}
 					</tbody>
@@ -358,7 +368,7 @@ templ TapePanel(vm TapePanelVM) {
 			if vm.RestoreURL != "" || vm.SummaryURL != "" {
 				<div class="row">
 					if vm.RestoreURL != "" {
-						@ui.Btn(ui.BtnProps{Label: copy.TapeFilesRestore, Href: vm.RestoreURL, Kind: ui.BtnPrimary})
+						@ui.Btn(ui.BtnProps{Label: copy.TapeFilesRestore, Href: vm.RestoreURL})
 						if vm.Check.Label != "" {
 							@ui.ActionBtn(vm.Check)
 						}

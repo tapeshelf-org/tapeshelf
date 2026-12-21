@@ -35,52 +35,50 @@ templ RestoreForm(vm RestoreVM) {
 		hx-sync="replace"
 		hx-replace-url="true"
 	>
-		@ui.Box(ui.BoxProps{}) {
-			<div class="restore-search" role="search">
-				<label class="field grow">
-					{ copy.RestoreFind }
-					<input id="restore-q" type="search" name="q" value={ vm.Text } spellcheck="false" maxlength="200"/>
-				</label>
-				@ui.Field(copy.FilesCollection, "") {
-					<select name="collection">
-						@options(vm.Collections)
+		<div class="restore-search" role="search">
+			<label class="field grow">
+				{ vm.Find }
+				<input id="restore-q" type="search" name="q" value={ vm.Text } spellcheck="false" maxlength="200"/>
+			</label>
+			@ui.Field(copy.FilesCollection, "") {
+				<select name="collection">
+					@options(vm.Collections)
+				</select>
+			}
+			if len(vm.AsOfs) > 0 {
+				<div
+					if vm.Past != nil {
+						class="restore-as-of"
+					}
+				>
+					@ui.Field(copy.RestoreTime, "") {
+						<select name="as_of" autocomplete="off">
+							@options(vm.AsOfs)
+						</select>
+					}
+				</div>
+			}
+			if vm.Past == nil {
+				@ui.Field(copy.RestoreInclude, "") {
+					<select name="include">
+						@options(vm.Include)
 					</select>
 				}
-				if len(vm.AsOfs) > 0 {
-					<div
-						if vm.Past != nil {
-							class="restore-as-of"
-						}
-					>
-						@ui.Field(copy.RestoreTime, "") {
-							<select name="as_of" autocomplete="off">
-								@options(vm.AsOfs)
-							</select>
-						}
-					</div>
+			} else {
+				@ui.Field(copy.RestoreShow, "") {
+					<select name="only" autocomplete="off">
+						@options(vm.Only)
+					</select>
 				}
-				if vm.Past == nil {
-					@ui.Field(copy.RestoreInclude, "") {
-						<select name="include">
-							@options(vm.Include)
-						</select>
-					}
-				} else {
-					@ui.Field(copy.RestoreShow, "") {
-						<select name="only" autocomplete="off">
-							@options(vm.Only)
-						</select>
-					}
-				}
-				<div class="restore-search-button">
-					@ui.Btn(ui.BtnProps{Label: copy.FilesSearch, Kind: searchKind(ctx, vm), Size: ui.Size40, Submit: true})
-				</div>
-			</div>
-			for _, f := range vm.Hidden {
-				<input type="hidden" name={ f.Value } value={ f.Label }/>
 			}
+			<div class="restore-search-button">
+				@ui.Btn(ui.BtnProps{Label: copy.FilesSearch, Kind: searchKind(ctx, vm), Size: ui.Size40, Submit: true})
+			</div>
+		</div>
+		for _, f := range vm.Hidden {
+			<input type="hidden" name={ f.Value } value={ f.Label }/>
 		}
-		@ui.Two(ui.RatioSide) {
+		@ui.Two(ui.Ratio32) {
 			<div>
 				if vm.Strip != nil {
 					@inSummaries(*vm.Strip)
@@ -324,13 +322,15 @@ templ panel(vm RestoreVM) {
 				@tapesNeeded(vm.Tapes, vm.TapeTitle)
 			}
 			if vm.Ready || len(vm.Also) > 0 || len(vm.Tapes) > 0 {
-				<div class="row">
+				<div class="restore-buttons">
 					if vm.Ready {
 						<span class="restore-queue">
 							@ui.ActionBtn(vm.Queue)
 						</span>
 					}
-					@ui.Btn(ui.BtnProps{Label: copy.RestoreClear, Submit: true, Name: "clear", Value: "1"})
+					<div>
+						@ui.Btn(ui.BtnProps{Label: copy.RestoreClear, Submit: true, Name: "clear", Value: "1"})
+					</div>
 				</div>
 			}
 		}
@@ -343,7 +343,11 @@ templ destination(vm RestoreVM) {
 	<fieldset id="restore-to" class="stack restore-to">
 		<legend class="visually-hidden">{ copy.RestoreTo }</legend>
 		for _, choice := range vm.To {
-			@ui.Choice(choice)
+			@ui.Choice(choice.ChoiceProps) {
+				if choice.Conflict {
+					<span class="choice-note">{ copy.RestoreConflict } <code>{ copy.RestoreConflictEnd }</code> { copy.RestoreConflictAdded }</span>
+				}
+			}
 		}
 		<label class="field restore-other">
 			{ vm.OtherPath }

@@ -100,7 +100,7 @@ func TestSelectForRestore(t *testing.T) {
 	before := value[int](p, `history.length`)
 	p.click("#restore-q")
 	p.press("_0144")
-	p.results("3 results")
+	p.results("5 results")
 	p.waitUntil("the address has the text", `location.search.includes("q=_0144")`) // it changes after the list
 	if got := value[string](p, `(history.length - `+strconv.Itoa(before)+`) + " " + document.activeElement.id + " " + document.activeElement.value`); got != "0 restore-q _0144" {
 		t.Errorf("after typing, there is %s", got)
@@ -121,7 +121,7 @@ func TestSelectForRestore(t *testing.T) {
 
 	// Another search does not show the files, so they are in the panel.
 	p.search("vagrant bin") // no summary has this, so all boxes are in the list
-	p.results("1 result")
+	p.results("2 results")
 	p.waitUntil("both are still selected", panelSays("Restore 2 files")+` && document.querySelectorAll(".restore-also li").length === 2`)
 	p.click(`.restore-also ` + pick(second))
 	p.waitUntil("one is left", panelSays("Restore 1 file")+` && document.querySelectorAll(".restore-also li").length === 1`)
@@ -193,7 +193,7 @@ func TestLateAnswers(t *testing.T) {
 	p.search("cast")
 	p.waitUntil("the search has begun", `document.querySelector("#restore-form.htmx-request")`)
 	p.search("vagrant")
-	p.results("1 result")
+	p.results("2 results")
 	given("the browser still waits for the first answer")
 	if got := value[string](p, `document.querySelector("#restore-q").value + " " + location.search.includes("q=vagrant")`); got != "vagrant true" {
 		t.Errorf("after the second answer, the page has %s", got)
@@ -210,7 +210,7 @@ func TestLateAnswers(t *testing.T) {
 
 	a.set(false, "")
 	p.click(`button[name="next"]`)
-	p.results("4 results on this page")
+	p.results("5 results on this page")
 }
 
 func TestFilesOnAPhone(t *testing.T) {

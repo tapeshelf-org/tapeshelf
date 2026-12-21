@@ -176,6 +176,8 @@ type Location struct {
 	// Offset is where the first byte of the content is in the pack.
 	Pack   int64
 	Offset int64
+	// PackSize is the size of that pack on the tape, or 0.
+	PackSize int64
 	// A file that is larger than a tape has a location for each part: Size bytes
 	// from PartOffset on. Otherwise that is the whole content.
 	PartOffset int64

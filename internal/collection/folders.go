@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
@@ -26,6 +27,9 @@ type Folder struct {
 	// Unseen means that the catalog came back from the tapes, and that no scan has found the
 	// files of the folder since.
 	Unseen bool
+	// ScannedAt is when the last complete scan of the folder began. Every file in it that is
+	// on the NAS was seen then or later. It is nil before the first one.
+	ScannedAt *time.Time
 
 	relative string // as the catalog has it
 }
@@ -300,7 +304,7 @@ func (s *state) leaveIn(row catalog.Collection, path string) (bool, error) {
 }
 
 func (s *state) folder(source catalog.Source) (Folder, error) {
-	folder := Folder{ID: source.ID, Path: s.absolute(source.Path), IncludeSubfolders: source.IncludeSubfolders, Unseen: source.Unseen, relative: source.Path}
+	folder := Folder{ID: source.ID, Path: s.absolute(source.Path), IncludeSubfolders: source.IncludeSubfolders, Unseen: source.Unseen, ScannedAt: source.ScannedAt, relative: source.Path}
 	if source.ScannedAt != nil {
 		totals, err := s.tx.FolderTotals(source.Collection, source.Path)
 		if err != nil {

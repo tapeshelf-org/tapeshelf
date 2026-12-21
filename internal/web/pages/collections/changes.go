@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -35,6 +36,7 @@ type ChangesApp interface {
 	Jobs(ctx context.Context, states []job.State, page paging.Request) (paging.Page[job.Job], error)
 	NotQueued(ctx context.Context) ([]collection.NotQueued, error)
 	Scan(ctx context.Context) (scan.Status, error)
+	SnapshotList(ctx context.Context, id string) ([]catalog.Snapshot, error)
 }
 
 const (
@@ -133,6 +135,9 @@ func (h *ChangesHandler) files(ctx context.Context, query string) (templ.Compone
 	if err == nil {
 		d.lists, err = h.lists(ctx, filter, v.Cursor)
 	}
+	if err == nil {
+		d.snapshots, err = h.snapshots(ctx, all, d.lists)
+	}
 	if err != nil {
 		// A folder that somebody has typed can be wrong, and then the filter has to stay.
 		f := app.Explain(err)
@@ -145,6 +150,28 @@ func (h *ChangesHandler) files(ctx context.Context, query string) (templ.Compone
 	// The element has the name that was asked for, also if somebody has made it up.
 	vm.ID = sse.ID(changesFilesID, query)
 	return ChangedFiles(vm), nil
+}
+
+// snapshots returns the time of the newest snapshot of each collection with snapshots that has a
+// deleted file in the lists.
+func (h *ChangesHandler) snapshots(ctx context.Context, all []collection.Collection, lists []paging.Page[collection.ChangedFile]) (map[string]time.Time, error) {
+	newest := map[string]time.Time{}
+	for _, c := range all {
+		deleted := slices.ContainsFunc(lists, func(list paging.Page[collection.ChangedFile]) bool {
+			return slices.ContainsFunc(list.Items, func(f collection.ChangedFile) bool { return f.Collection == c.ID && f.Kind == catalog.Gone })
+		})
+		if c.Kind != collection.Snapshot || !deleted {
+			continue
+		}
+		taken, err := h.app.SnapshotList(ctx, c.ID)
+		if err != nil {
+			return nil, err
+		}
+		if len(taken) > 0 {
+			newest[c.ID] = taken[0].TakenAt // the newest first
+		}
+	}
+	return newest, nil
 }
 
 // lists returns a page of one kind of change, or the beginning of each.

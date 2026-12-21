@@ -215,7 +215,12 @@ func TestChangedRow(t *testing.T) {
 		goesOn bool
 		want   string // path, change, size and tape
 		back   bool   // whether it can be restored
+		waits  *waiting
 	}{
+		{files: []collection.ChangedFile{changedFile(catalog.NewOrChanged, "/s/a/x", 1, collection.Never)}, want: "/s/a/x|New|1.0 GB|writing now · T008, job #57",
+			waits: &waiting{text: "writing now · T008, job #57", writing: true}},
+		{files: []collection.ChangedFile{changedFile(catalog.Gone, "/s/a/x", 1, collection.Saved, 1)}, want: "/s/a/x|Deleted from NAS|1.0 GB|still in snapshot Sep 30", back: true,
+			waits: &waiting{text: "soon", newest: "Sep 30"}},
 		{files: []collection.ChangedFile{changedFile(catalog.NewOrChanged, "/s/a/x", 1, collection.Never)}, want: "/s/a/x|New|1.0 GB|not yet · soon"},
 		{files: []collection.ChangedFile{changedFile(catalog.NewOrChanged, "/s/a/x", 3, collection.OlderVersion, 1, 2)}, want: "/s/a/x|Changed · v3|1.0 GB|v1, v2 on T001 · soon"},
 		{files: []collection.ChangedFile{changedFile(catalog.NewOrChanged, "/s/a/x", 1, collection.Unverified, 1)}, want: "/s/a/x|New|1.0 GB|written, but not read back yet"},
@@ -234,7 +239,11 @@ func TestChangedRow(t *testing.T) {
 		}, want: "/s/a/|Deleted from NAS · 2 files|2.0 GB|not the same for all; open the folder to see each"},
 		{files: []collection.ChangedFile{moved, moved}, want: "/s/a/|Moved · 2 files|2.0 GB|now /s/b/ · already on T001 · catalog only"},
 	} {
-		row := newChangedRow(tt.files, tt.goesOn, routes.ChangesView{}, "soon")
+		waits := waiting{text: "soon"}
+		if tt.waits != nil {
+			waits = *tt.waits
+		}
+		row := newChangedRow(tt.files, tt.goesOn, routes.ChangesView{}, waits)
 		if got := strings.Join([]string{row.Path, row.Change, row.Size, row.OnTape}, "|"); got != tt.want || (row.RestoreURL != "") != tt.back {
 			t.Errorf("%q, restore %q, want %q, %v", got, row.RestoreURL, tt.want, tt.back)
 		}
@@ -255,7 +264,7 @@ func TestRestoreOfDeletedFiles(t *testing.T) {
 		{[]collection.ChangedFile{saved, older}, true, ""},
 		{slices.Repeat([]collection.ChangedFile{saved}, routes.MaxSelected+1), false, ""},
 	} {
-		if got, want := newChangedRow(tt.files, tt.goesOn, routes.ChangesView{}, "").RestoreURL, "/restore?collection=x&path=%2Fs%2Fa"+tt.want; got != want {
+		if got, want := newChangedRow(tt.files, tt.goesOn, routes.ChangesView{}, waiting{}).RestoreURL, "/restore?collection=x&path=%2Fs%2Fa"+tt.want; got != want {
 			t.Errorf("%d files lead to %s, want %s", len(tt.files), got, want)
 		}
 	}

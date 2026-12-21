@@ -83,7 +83,7 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 	live.AddFor(filesFoldersID, access.Read, h.folders, changes...)
 	// Jobs get and lose items, and begin to write them.
 	live.AddFor(filesListID, access.Read, h.list, append(slices.Clone(changes), events.QueueChanged{}, events.JobUpdated{})...)
-	live.AddFor(filesOneID, access.Read, h.one, append(slices.Clone(changes), events.QueueChanged{}, events.JobUpdated{})...)
+	live.AddFor(filesOneID, access.Read, h.one, append(slices.Clone(changes), events.QueueChanged{}, events.JobUpdated{}, events.TripUpdated{})...)
 	live.AddFor(tapeListID, access.Read, h.tapeList, changes...)
 	live.AddFor(tapePanelID, access.Read, h.tapePanel, append(slices.Clone(changes), events.TripUpdated{}, events.SummaryUpdated{}, events.DriveUpdated{})...)
 	return h
@@ -309,6 +309,12 @@ func (h *Handler) one(ctx context.Context, arg string) (templ.Component, error) 
 			return nil, err
 		}
 		d.collection, _ = find(all, f.Collection)
+		if d.places, err = h.app.Places(ctx); err != nil {
+			return nil, err
+		}
+		if d.trips, err = h.app.Trips(ctx); err != nil {
+			return nil, err
+		}
 		if f.File.Item != 0 {
 			item, err := h.app.Item(ctx, f.File.Item)
 			// The next scan can take the item away at any time.

@@ -327,6 +327,31 @@ type changesData struct {
 	folders     collection.ChangedFolders
 	lists       []paging.Page[collection.ChangedFile] // see ChangesHandler.lists
 	wrong       string
+	// snapshots has the time of the newest snapshot of each collection with snapshots of which
+	// the list has a deleted file.
+	snapshots map[string]time.Time
+}
+
+// waiting says what happens with the files of a collection that no tape has.
+type waiting struct {
+	text    string
+	writing bool   // a job writes them now, and text says which one
+	newest  string // the date of the newest snapshot, if the collection has snapshots
+}
+
+// writingNow returns the job that writes what waits in a collection now, or nil.
+func writingNow(c collection.Collection, jobs []job.Job) *job.Job {
+	var writes []job.Job
+	for _, j := range jobs {
+		if j.Collection == c.ID && (j.Kind == collection.WriteJob || j.Kind == collection.SnapshotJob) {
+			writes = append(writes, j)
+		}
+	}
+	j := jobOf(c.ID, writes)
+	if j == nil || slices.Contains([]job.State{job.Queued, job.Scheduled, job.Waiting, job.Paused, job.Stopped}, j.State) {
+		return nil
+	}
+	return j
 }
 
 func newChangedFiles(d changesData, now time.Time) ChangedFilesVM {
@@ -341,9 +366,20 @@ func newChangedFiles(d changesData, now time.Time) ChangedFilesVM {
 	}
 	vm.Of = []OptionVM{{Label: copy.ChangesFilterAnyOf, Selected: v.Collection == ""}}
 	names := map[string]string{}
-	waits := map[string]string{}
+	waits := map[string]waiting{}
 	for _, c := range d.collections {
-		names[c.ID], waits[c.ID] = c.Name, waitsFor(c, d.jobs, d.waits, now)
+		w := waiting{text: waitsFor(c, d.jobs, d.waits, now)}
+		if j := writingNow(c, d.jobs); j != nil {
+			tape := ""
+			if len(j.Tapes) > 0 {
+				tape = j.Tapes[0]
+			}
+			w = waiting{text: copy.ChangesWritingOn(tape, format.Count(j.ID)), writing: true}
+		}
+		if at, ok := d.snapshots[c.ID]; ok {
+			w.newest = format.Date(at, now)
+		}
+		names[c.ID], waits[c.ID] = c.Name, w
 		vm.Of = append(vm.Of, OptionVM{c.ID, c.Name, c.ID == v.Collection})
 	}
 	if v.Path != "" && path.Dir(v.Path) != "/" && path.Dir(v.Path) != "." {
@@ -398,7 +434,7 @@ const fewFiles = 3
 
 // newChangedRows makes lines of files that are in the order of their folders. waits says
 // for each collection when what waits there is written.
-func newChangedRows(page paging.Page[collection.ChangedFile], v routes.ChangesView, waits map[string]string) []ChangedRowVM {
+func newChangedRows(page paging.Page[collection.ChangedFile], v routes.ChangesView, waits map[string]waiting) []ChangedRowVM {
 	var rows []ChangedRowVM
 	for files := page.Items; len(files) > 0; {
 		n := 1
@@ -448,7 +484,7 @@ func restoreURL(files []collection.ChangedFile, goesOn bool) string {
 
 // newChangedRow makes a line of files from one folder. waits says when those that no tape
 // has are written.
-func newChangedRow(files []collection.ChangedFile, goesOn bool, v routes.ChangesView, waits string) ChangedRowVM {
+func newChangedRow(files []collection.ChangedFile, goesOn bool, v routes.ChangesView, waits waiting) ChangedRowVM {
 	first := files[0]
 	row := ChangedRowVM{Path: first.Path, Change: changeOf(first), Size: format.Bytes(first.Size), OnTape: onTape(first, waits)}
 	if first.Kind == catalog.Gone && restorable(files) {
@@ -526,7 +562,7 @@ func tapesOf(f collection.ChangedFile, last bool) []string {
 }
 
 // onTape says what the tapes have of a file, and what happens next.
-func onTape(f collection.ChangedFile, waits string) string {
+func onTape(f collection.ChangedFile, waits waiting) string {
 	var versions []string
 	for _, on := range f.OnTapes {
 		if name := "v" + format.Count(on.Version); on.Tape.Condition == library.OK && !slices.Contains(versions, name) {
@@ -537,7 +573,7 @@ func onTape(f collection.ChangedFile, waits string) string {
 	return tapeText(f, waits, older)
 }
 
-func onTapeTogether(files []collection.ChangedFile, waits string) string {
+func onTapeTogether(files []collection.ChangedFile, waits waiting) string {
 	older := copy.ChangesVersionsOn(copy.ChangesDeletedBefore, strings.Join(tapesOf(files[0], false), ", "))
 	f := files[0]
 	if f.MovedTo != "" {
@@ -547,7 +583,7 @@ func onTapeTogether(files []collection.ChangedFile, waits string) string {
 }
 
 // tapeText gets the text for a file of which only older versions are on tape.
-func tapeText(f collection.ChangedFile, waits, older string) string {
+func tapeText(f collection.ChangedFile, waits waiting, older string) string {
 	on := strings.Join(tapesOf(f, true), ", ")
 	saved := f.TapeState == collection.Saved || f.TapeState == collection.CopiesMissing
 	switch f.Kind {
@@ -573,17 +609,24 @@ func tapeText(f collection.ChangedFile, waits, older string) string {
 		case collection.Unverified:
 			return copy.ChangesUnverified
 		}
+		// The newest snapshot has what was deleted after it, and a restore takes it from there.
+		if waits.newest != "" {
+			return copy.ChangesStillInSnapshot(waits.newest)
+		}
 		return copy.ChangesStillOn(on)
 	}
 	switch {
 	case saved:
 		return copy.ChangesAlreadyOn(on)
 	case f.TapeState == collection.OlderVersion:
-		return older + " · " + waits
+		return older + " · " + waits.text
 	case f.TapeState == collection.Unverified:
 		return copy.ChangesUnverified
 	case f.TapeState == collection.Lost:
 		return copy.ChangesWasLost
 	}
-	return copy.ChangesNotYetBecause(waits)
+	if waits.writing {
+		return waits.text
+	}
+	return copy.ChangesNotYetBecause(waits.text)
 }

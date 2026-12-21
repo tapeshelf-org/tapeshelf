@@ -776,7 +776,7 @@ func loadContentsFor(ctx context.Context, q *gen.Queries, ids []int64, tape int6
 	for _, c := range known {
 		for i, l := range c.locations {
 			if l.Pack != 0 {
-				c.locations[i].Size = c.size // and not that of the pack
+				c.locations[i].PackSize, c.locations[i].Size = l.Size, c.size // and not that of the pack
 			}
 		}
 		slices.SortFunc(c.locations, func(a, b Location) int { return cmp.Compare(a.TapeFile, b.TapeFile) })

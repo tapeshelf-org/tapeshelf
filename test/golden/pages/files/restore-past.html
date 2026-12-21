@@ -47,55 +47,53 @@
       </nav>
       <div id="restore-form-error" class="error action-error" role="alert"></div>
       <form id="restore-form" class="stack" aria-label="Find files and restore them" autocomplete="off" action="/restore" hx-get="/restore" hx-trigger="submit, change, input changed delay:400ms from:#restore-q" hx-target="#restore-form" hx-swap="outerMorph" hx-sync="replace" hx-replace-url="true">
-        <div class="box">
-          <div class="restore-search" role="search">
-            <label class="field grow">
-              Title, name, folder or part of a path&#32;
-              <input id="restore-q" type="search" name="q" value="" spellcheck="false" maxlength="200">
-            </label>
+        <div class="restore-search" role="search">
+          <label class="field grow">
+            Name, folder or part of a path&#32;
+            <input id="restore-q" type="search" name="q" value="" spellcheck="false" maxlength="200">
+          </label>
+          <label class="field">
+            Collection
+            <select name="collection">
+              <option value="">All collections</option>
+              <option value="ps5">PS5</option>
+              <option value="ps4">PS4</option>
+              <option value="retro-games">Retro Games</option>
+              <option value="photos">Photos</option>
+              <option value="family-archive">Family archive</option>
+              <option value="projects-docs" selected>Projects &amp; docs</option>
+            </select>
+          </label>
+          <div class="restore-as-of">
             <label class="field">
-              Collection
-              <select name="collection">
-                <option value="">All collections</option>
-                <option value="ps5">PS5</option>
-                <option value="ps4">PS4</option>
-                <option value="retro-games">Retro Games</option>
-                <option value="photos">Photos</option>
-                <option value="family-archive">Family archive</option>
-                <option value="projects-docs" selected>Projects &amp; docs</option>
+              As of
+              <select name="as_of" autocomplete="off">
+                <option value="">Now, the last versions</option>
+                <option value="2026-09-30T01:00:00Z">Sep 30, 2026</option>
+                <option value="2026-06-30T01:00:00Z" selected>Jun 30, 2026</option>
+                <option value="2026-03-31T01:00:00Z">Mar 31, 2026</option>
               </select>
             </label>
-            <div class="restore-as-of">
-              <label class="field">
-                As of
-                <select name="as_of" autocomplete="off">
-                  <option value="">Now, the last versions</option>
-                  <option value="2026-09-30T01:00:00Z">Sep 30, 2026</option>
-                  <option value="2026-06-30T01:00:00Z" selected>Jun 30, 2026</option>
-                  <option value="2026-03-31T01:00:00Z">Mar 31, 2026</option>
-                </select>
-              </label>
-            </div>
-            <label class="field">
-              Show
-              <select name="only" autocomplete="off">
-                <option value="">All files it had · 22,016</option>
-                <option value="new">New since Mar 31, 2026 · 410</option>
-                <option value="changed">Changed since Mar 31, 2026 · 977</option>
-                <option value="deleted" selected>Deleted by Sep 30, 2026 · 88</option>
-                <option value="replaced">Replaced by Sep 30, 2026 · 1,204</option>
-              </select>
-            </label>
-            <div class="restore-search-button">
-              <button class="btn btn--40" type="submit">Search</button>
-            </div>
           </div>
-          <input type="hidden" name="was" value="projects-docs">
-          <input type="hidden" name="of" value="2akkou">
-          <input type="hidden" name="path" value="/storage/docs">
-          <input type="hidden" name="then" value="2026-06-30T01:00:00Z">
+          <label class="field">
+            Show
+            <select name="only" autocomplete="off">
+              <option value="">All files it had · 22,016</option>
+              <option value="new">New since Mar 31, 2026 · 410</option>
+              <option value="changed">Changed since Mar 31, 2026 · 977</option>
+              <option value="deleted" selected>Deleted by Sep 30, 2026 · 88</option>
+              <option value="replaced">Replaced by Sep 30, 2026 · 1,204</option>
+            </select>
+          </label>
+          <div class="restore-search-button">
+            <button class="btn btn--40" type="submit">Search</button>
+          </div>
         </div>
-        <div class="two two--side">
+        <input type="hidden" name="was" value="projects-docs">
+        <input type="hidden" name="of" value="2akkou">
+        <input type="hidden" name="path" value="/storage/docs">
+        <input type="hidden" name="then" value="2026-06-30T01:00:00Z">
+        <div class="two two--32">
           <div>
             <section class="restore-past" aria-label="As of">
               <div class="box box--warn">
@@ -294,7 +292,11 @@
                     &#32;
                     <span class="choice-text">
                       <span class="choice-title">Back where they were</span>&#32;
-                      <span class="choice-note">A file that&#39;s already there is kept; the restored one gets .restored added.</span>
+                      <span class="choice-note">
+                        A file that&#39;s already there is kept; the restored one gets&#32;
+                        <code>.restored</code>
+                        &#32;added.
+                      </span>
                     </span>
                   </label>
                   <label class="choice choice--card">
@@ -302,7 +304,11 @@
                     &#32;
                     <span class="choice-text">
                       <span class="choice-title">Another folder in /storage</span>&#32;
-                      <span class="choice-note">A file that&#39;s already there is kept; the restored one gets .restored added.</span>
+                      <span class="choice-note">
+                        A file that&#39;s already there is kept; the restored one gets&#32;
+                        <code>.restored</code>
+                        &#32;added.
+                      </span>
                     </span>
                   </label>
                   <label class="field restore-other">
@@ -322,11 +328,13 @@
                   </section>
                   <div id="restore-plan-30kfdwnf0185y-error" class="error action-error" role="alert"></div>
                 </div>&#32;
-                <div class="row">
+                <div class="restore-buttons">
                   <span class="restore-queue">
                     <button type="button" id="restore-form:post:/jobs" class="btn btn--primary btn--44" hx-action="/jobs" hx-method="post" hx-target="#restore-form" hx-swap="outerMorph" hx-sync="drop">Restore as of Jun 30, 2026</button>
                   </span>
-                  <button class="btn" type="submit" name="clear" value="1">Select nothing</button>
+                  <div>
+                    <button class="btn" type="submit" name="clear" value="1">Select nothing</button>
+                  </div>
                 </div>
               </div>
             </section>

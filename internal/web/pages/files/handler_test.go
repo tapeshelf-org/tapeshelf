@@ -328,7 +328,7 @@ func TestWhatDoesNotExist(t *testing.T) {
 		routes.TapeFilesWith("T007", routes.TapeFilesView{Folder: "/storage/none"}):              {200, "There is no such folder in the catalog."},
 		routes.RestoreWith(routes.RestoreView{Collection: "retro-games", Path: "/storage/none"}): {200, "There is no such folder in the catalog."},
 		routes.RestoreWith(routes.RestoreView{Files: []string{"12", "x"}, Items: []string{"y"}}): {200, "3 of the selected entries are not in the catalog any more."},
-		routes.RestoreWith(routes.RestoreView{Text: "dsc_0144"}) + "&cursor=wrong":               {200, "3 results"},
+		routes.RestoreWith(routes.RestoreView{Text: "dsc_0144"}) + "&cursor=wrong":               {200, "5 results"},
 		routes.Files() + "?collection=photos":                                                    {200, `<option value="photos" selected>`},
 		routes.FilesOnTape() + "?tape=T009":                                                      {200, `<option value="T009" selected>`},
 	} {
@@ -368,7 +368,7 @@ func TestEmptyPagesAreNotTheEnd(t *testing.T) {
 	if got := body(a, list); !strings.Contains(got, "Tomba!") {
 		t.Error("the list does not go on by itself")
 	}
-	if got := body(a, routes.Restore()+"?q=tomba"); !strings.Contains(got, "4 results") {
+	if got := body(a, routes.Restore()+"?q=tomba"); !strings.Contains(got, "5 results") {
 		t.Error("the search does not go on by itself")
 	}
 
@@ -560,7 +560,7 @@ func TestListOfRestore(t *testing.T) {
 	if body := a.form(routes.RestoreWith(routes.RestoreView{Tape: "T005", Text: "dsc_0144"})).Body.String(); !strings.Contains(body, copy.RestoreNothing) {
 		t.Error("the search on T005 finds files of T003")
 	}
-	if body := a.form(routes.RestoreWith(routes.RestoreView{Tape: "T005", Text: "dsc_0144"}) + "&anywhere=1").Body.String(); !strings.Contains(body, "3 results") {
+	if body := a.form(routes.RestoreWith(routes.RestoreView{Tape: "T005", Text: "dsc_0144"}) + "&anywhere=1").Body.String(); !strings.Contains(body, "5 results") {
 		t.Error("the search everywhere finds nothing")
 	}
 }
@@ -760,6 +760,11 @@ func TestPlanAsOf(t *testing.T) {
 	body := a.form(address("2026-12-01T00:00:00Z")).Body.String()
 	if !strings.Contains(body, "from the snapshot of Sep 30, 02:00.") || !strings.Contains(body, "free at /storage/restore/projects-docs-2026-09-30-020000") || strings.Contains(body, "<details") {
 		t.Errorf("the plan is %s", body)
+	}
+	// The time is in the zone of the page, as every other time on it, and not in that of the process.
+	east := func() time.Time { return golden.Now.In(time.FixedZone("UTC+5", 5*60*60)) }
+	if body := serve(a, east, httptest.NewRequest("GET", address("2026-12-01T00:00:00Z"), nil)).Body.String(); !strings.Contains(body, "from the snapshot of Sep 30, 06:00.") {
+		t.Errorf("the plan in another zone is %s", body)
 	}
 	if body = a.form(address("2020-01-01T00:00:00Z")).Body.String(); !strings.Contains(body, "The date is before the first snapshot") {
 		t.Errorf("the plan for a time before the first one is %s", body)

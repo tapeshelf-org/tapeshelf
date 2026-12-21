@@ -556,6 +556,8 @@ type oneData struct {
 	file       collection.File
 	collection collection.Collection
 	item       *collection.Item // nil if it is in none
+	places     []library.Place
+	trips      []library.Trip
 }
 
 // OneVM is the details of a file, or only Hint.
@@ -578,13 +580,15 @@ type OneVM struct {
 type FactVM struct {
 	Label, Text string
 	Href        string
+	After       string // after the link
 	Code        bool
 }
 
 type WhereVM struct {
 	Tape, URL string
-	Text      string
-	Hint      string
+	Text      string // the volume, and where the tape is
+	Hint      string // the pack
+	Details   string // the version, and when it was written and checked
 	Out       string // why the tape does not count
 }
 
@@ -632,7 +636,7 @@ func newOne(d oneData, now time.Time) OneVM {
 		}
 		if v.N == f.N {
 			one.Name += ", " + copy.FilesCurrent
-			vm.Where = newWhere(f, v, now)
+			vm.Where = newWhere(f, v, d.places, d.trips, now)
 			copies = len(tapes)
 		}
 		if v.Restorable() {
@@ -665,6 +669,9 @@ func newOne(d oneData, now time.Time) OneVM {
 		vm.Why = copy.FilesCannot
 	}
 	vm.OnNAS = copy.FilesSame
+	if at := seenAt(d.collection, f.Path); at != nil {
+		vm.OnNAS = join(vm.OnNAS, copy.FilesSeen(format.DateTime(*at, now)))
+	}
 	switch {
 	case f.NAS == catalog.Moved:
 		vm.OnNAS = copy.FilesMovedTo(format.Path(f.MovedTo))
@@ -725,22 +732,30 @@ func together(pieces []collection.Location) (all []collection.Location) {
 	return all
 }
 
-func newWhere(f collection.File, v collection.FileVersion, now time.Time) (all []WhereVM) {
+// seenAt returns when a scan saw the folder of a file the last time, or nil.
+func seenAt(c collection.Collection, file string) (at *time.Time) {
+	deepest := ""
+	for _, f := range c.Folders {
+		if below(path.Dir(file), f.Path) && len(f.Path) > len(deepest) {
+			deepest, at = f.Path, f.ScannedAt
+		}
+	}
+	return at
+}
+
+func newWhere(f collection.File, v collection.FileVersion, places []library.Place, trips []library.Trip, now time.Time) (all []WhereVM) {
 	for _, l := range together(v.Locations) {
 		one := WhereVM{Tape: l.Tape.ID, URL: routes.TapesWith(routes.TapesView{Tape: l.Tape.ID})}
-		parts := []string{l.Tape.Name}
+		one.Text = join(l.Tape.Name, where(l.Tape, places, trips))
+		parts := []string{copy.FilesVersionOf(number(v.N), strconv.Itoa(len(f.Versions)))}
 		if l.Partition != "" {
 			parts = append(parts, copy.FilesBlock(format.Count(l.Block)))
 		}
 		if l.Pack != 0 {
-			parts = append(parts, copy.FilesInPackAt(format.Count(l.Offset)))
-			one.Hint = copy.FilesOnlyThese(format.Bytes(l.Size))
+			one.Hint = copy.FilesInPackOf(format.Bytes(l.PackSize), format.Count(l.Offset), format.Bytes(l.Size))
 		}
 		if l.Size < v.Size {
 			parts = append(parts, copy.FilesPart(format.Bytes(l.Size)))
-		}
-		if len(f.Versions) > 1 {
-			parts = append(parts, copy.FilesVersionOf(number(v.N), strconv.Itoa(len(f.Versions))))
 		}
 		written := copy.FilesWritten(format.Date(l.WrittenAt, now))
 		if l.Job != 0 {
@@ -755,7 +770,7 @@ func newWhere(f collection.File, v collection.FileVersion, now time.Time) (all [
 		if checked != nil {
 			parts = append(parts, copy.FilesChecked(format.Date(*checked, now)))
 		}
-		one.Text = join(parts...)
+		one.Details = join(parts...)
 		if !l.Readable {
 			one.Out = copy.FilesUnreadable
 			if l.Tape.Condition == library.Lost {
@@ -777,19 +792,21 @@ type TapePageVM struct {
 }
 
 type TapeListVM struct {
-	ID        string
-	URL       string
-	Count     string
-	Folder    string
-	Orders    []OptionVM
-	Search    SearchVM
-	Crumbs    []ui.Link
-	Name      string
-	Wrong     string
-	Empty     string
-	Partly    string
-	Own       bool // the folder of tapeshelf itself
-	Rows      []RowVM
+	ID     string
+	URL    string
+	Count  string
+	Folder string
+	Orders []OptionVM
+	Search SearchVM
+	Crumbs []ui.Link
+	Name   string
+	Wrong  string
+	Empty  string
+	Partly string
+	Own    bool // the folder of tapeshelf itself
+	Rows   []RowVM
+	// Where says whether a row has a place on the tape. The catalog has none for a folder.
+	Where     bool
 	Note      string
 	FirstURL  string
 	NextURL   string
@@ -831,7 +848,8 @@ func newTapeList(d tapeListData) TapeListVM {
 	}
 	vm.Own = v.Cursor == "" && (d.shown == "/" || isTop(d.collection, d.shown))
 	for _, e := range d.page.Items {
-		vm.Rows = append(vm.Rows, newTapeRow(e, v, d.tape, d.shown))
+		row := newTapeRow(e, v, d.tape, d.shown)
+		vm.Rows, vm.Where = append(vm.Rows, row), vm.Where || row.Where != ""
 	}
 	if d.collection.Kind == collection.Snapshot && v.Order == "" {
 		vm.Note = copy.TapeFilesSnapshot
@@ -861,8 +879,11 @@ func newTapeRow(e collection.OnTapeEntry, v routes.TapeFilesView, t library.Tape
 		row := RowVM{ID: "files-folder-" + number(f.ID), Name: format.Path(f.Name) + "/", IsFolder: true, URL: routes.TapeFilesWith(t.ID, v)}
 		for _, on := range f.Tapes {
 			if on.Tape.ID == t.ID {
-				row.Size, row.Note = format.Bytes(on.Bytes), countFiles(on.Files)
+				row.Size, row.Note = format.Bytes(on.Bytes), join(itemsOnTape(*f, t), countFiles(on.Files))
 			}
+		}
+		if f.Items > 0 && f.ListedFolder.Item == 0 && f.WaitingItems > 0 {
+			row.Note = join(row.Note, copy.FilesNew(format.Count(f.WaitingItems)))
 		}
 		switch {
 		case f.MovedAway():
@@ -898,6 +919,24 @@ func newTapeRow(e collection.OnTapeEntry, v routes.TapeFilesView, t library.Tape
 		row.Where = join(row.Where, copy.FilesInPackAt(format.Count(e.Location.Offset)))
 	}
 	return row
+}
+
+// itemsOnTape counts the items of a folder that a tape has. The catalog knows only how many of
+// them are on some tape, so they are counted only if no other volume has files of the folder.
+func itemsOnTape(f collection.FolderEntry, t library.Tape) string {
+	if f.Items == 0 || f.ListedFolder.Item != 0 {
+		return ""
+	}
+	for _, on := range f.Tapes {
+		if on.Tape.Condition == library.OK && on.Files > 0 && on.Tape.Volume != t.Volume {
+			return ""
+		}
+	}
+	written := f.Items - f.WaitingItems - f.LaterItems
+	if written == f.Items {
+		return countItems(f.Items)
+	}
+	return copy.TapeFilesItemsOf(format.Count(written), countItems(f.Items))
 }
 
 // TapePanelVM is the tape next to its files.
@@ -960,6 +999,9 @@ func newTapePanel(d panelData, now time.Time) TapePanelVM {
 	in := FactVM{Label: copy.FilesCollection, Text: cmp.Or(c.Name, t.Name)}
 	if c.ID != "" {
 		in.Href = routes.CollectionFiles(c.ID)
+		if t.Volume > 0 {
+			in.After = copy.CollectionVolumeName(t.Volumes())
+		}
 	}
 	state := copy.TapeFilesOpen
 	if t.Full {
@@ -988,6 +1030,10 @@ func newTapePanel(d panelData, now time.Time) TapePanelVM {
 	checked := FactVM{Label: copy.TapeFilesChecked, Text: copy.TapeFilesNever}
 	if t.CheckedAt != nil {
 		checked.Text = format.Date(*t.CheckedAt, now)
+		// A check that cannot read a file makes the tape suspect.
+		if t.Condition == library.OK && !t.Suspect {
+			checked.Text = copy.TapeFilesAllOK(checked.Text)
+		}
 	}
 	vm.Facts = append(vm.Facts, copies, checked)
 	switch t.Condition {

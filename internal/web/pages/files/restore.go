@@ -407,7 +407,7 @@ func (h *RestoreHandler) Plan(w http.ResponseWriter, r *http.Request) {
 		h.render.FailLoad(w, r, ask.planID(), err)
 		return
 	}
-	h.render.OK(w, r, RestorePlan(newPlan(d, time.Now())))
+	h.render.OK(w, r, RestorePlan(newPlan(d, h.now())))
 }
 
 type planData struct {

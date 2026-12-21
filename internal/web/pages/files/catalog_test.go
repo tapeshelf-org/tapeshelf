@@ -170,8 +170,8 @@ func TestRealCatalog(t *testing.T) {
 
 	look := func(v routes.RestoreView) string { return routes.RestoreWith(v) }
 	has(look(routes.RestoreView{Text: "name.bin"}), "bad\uFFFDname.bin", `value="`+number(ids[odd])+`"`)
-	has(look(routes.RestoreView{Text: "bin"}), "gone.bin", "2 results")
-	has(look(routes.RestoreView{Text: "bin", Include: "nas"}), "not: gone.bin", "1 result<")
+	has(look(routes.RestoreView{Text: "bin"}), "gone.bin", "3 results") // two files and their item
+	has(look(routes.RestoreView{Text: "bin", Include: "nas"}), "not: gone.bin", "2 results<")
 	has(look(routes.RestoreView{Text: "iso", Path: root + "/games/Waits"}), copy.RestoreNotYet, "not: type=\"checkbox\"")
 	has(look(routes.RestoreView{Files: []string{number(ids["games/Other/gone.bin"])}, Folders: []string{"games:" + root + "/games/Zelda"}}), "Restore 3 files", "T001", copy.RestoreEstimate, copy.RestoreButton)
 

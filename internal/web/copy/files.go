@@ -68,8 +68,10 @@ const (
 func FilesNotes(levels string) string {
 	return "Items are " + levels + " deep, and each is kept whole on one tape."
 }
-func FilesOnlyThese(size string) string {
-	return "A restore reads only these " + size + " of the pack."
+
+// FilesInPackOf says where a file is in a pack. The catalog does not keep the name of the pack.
+func FilesInPackOf(pack, offset, size string) string {
+	return "inside a pack of " + pack + ", at byte " + offset + ". A restore reads only these " + size + "."
 }
 func FilesIn(name string) string              { return "Search in " + name }
 func FilesShown(n string) string              { return n + " shown · sorted by name" }
@@ -105,7 +107,7 @@ const (
 	FilesNowhere     = "No tape has this version."
 	FilesNowhereYet  = "No tape has this version yet. It is " // and what a job does
 	FilesNASLabel    = "On the NAS"
-	FilesSame        = "still there"
+	FilesSame        = "same content"
 	FilesNASGone     = "not there any more"
 	FilesCopies      = "Copies"
 	FilesVersions    = "Versions"
@@ -120,12 +122,13 @@ const (
 
 func FilesMovedTo(path string) string        { return "moved to " + path }
 func FilesVersion(n string) string           { return "Version " + n }
-func FilesVersionOf(n, all string) string    { return "version " + n + " of " + all }
+func FilesVersionOf(n, all string) string    { return "Version " + n + " of " + all }
 func FilesBlock(block string) string         { return "block " + block }
 func FilesInPackAt(offset string) string     { return "in a pack, at byte " + offset }
 func FilesPart(size string) string           { return "a part of it, " + size }
 func FilesWritten(date string) string        { return "written " + date }
-func FilesWrittenBy(date, job string) string { return "written " + date + " by job #" + job }
+func FilesWrittenBy(date, job string) string { return "written " + date + ", job #" + job }
+func FilesSeen(at string) string             { return "seen " + at }
 func FilesChecked(date string) string        { return "checked " + date }
 func FilesShowOn(tape string) string         { return "Show on " + tape }
 
@@ -175,11 +178,14 @@ func TapeFilesUnknown(id string) string {
 func TapeFilesOlder(n string) string           { return "version " + n + ", not the last one" }
 func TapeFilesSince(first, last string) string { return first + " – " + last }
 func TapeFilesWanted(n string) string          { return "none, the collection keeps " + n }
+func TapeFilesAllOK(date string) string        { return date + ", all files OK" }
+func TapeFilesItemsOf(n, all string) string    { return n + " of " + all }
 
 // Find and restore.
 const (
 	RestoreForm        = "Find files and restore them"
 	RestoreFind        = "Title, name, folder or part of a path"
+	RestoreFindFiles   = "Name, folder or part of a path" // where no summary has a title
 	RestoreAll         = "All collections"
 	RestoreInclude     = "Include"
 	RestoreGoneToo     = "Also files deleted from the NAS"
@@ -187,6 +193,7 @@ const (
 	RestoreResults     = "Results"
 	RestoreBrowsing    = "Files"
 	RestoreNoTape      = "searched the catalog, no tape needed"
+	RestorePreviews    = "photo previews come from tapeshelf"
 	RestoreHow         = "Type a part of a name, or choose a collection to go through its folders. What you tick stays selected while you look for more."
 	RestoreNothing     = "No file matches. Every word must be somewhere in the path; capital letters and accents do not matter."
 	RestoreNothingGone = "Files that are deleted from the NAS are left out."
@@ -224,24 +231,27 @@ const (
 	RestoreGoTo      = "Go to the restore"
 	RestoreGo        = "Restore"
 
-	RestoreAlso       = "Also selected"
-	RestoreInPhotos   = "already in the selected months"
-	RestoreGiveUp     = "Cannot be restored"
-	RestorePanel      = "What to restore"
-	RestoreNone       = "Nothing selected"
-	RestoreTick       = "Tick files or folders to restore them."
-	RestoreTo         = "Where to"
-	RestoreOwnNote    = "Nothing on the NAS is touched. You move the files yourself."
-	RestoreOriginal   = "Back where they were"
-	RestoreConflict   = "A file that's already there is kept; the restored one gets .restored added."
-	RestoreInDrive    = "in the drive"
-	RestoreCannotRead = "no drive here can read it"
-	RestoreTape       = "Tape needed"
-	RestoreTapes      = "Tapes needed"
-	RestoreEstimate   = "The size is an estimate, because the catalog keeps only totals for folders with deleted or older files."
-	RestoreButton     = "Restore · add to queue"
-	RestoreChecking   = "Looking at the drives and at the folder…"
-	RestoreLatest     = "Take the last versions instead"
+	RestoreAlso     = "Also selected"
+	RestoreInPhotos = "already in the selected months"
+	RestoreGiveUp   = "Cannot be restored"
+	RestorePanel    = "What to restore"
+	RestoreNone     = "Nothing selected"
+	RestoreTick     = "Tick files or folders to restore them."
+	RestoreTo       = "Where to"
+	RestoreOwnNote  = "Nothing on the NAS is touched. You move the files yourself."
+	RestoreOriginal = "Back where they were"
+	// RestoreConflict is a sentence with RestoreConflictEnd in it, which is a name.
+	RestoreConflict      = "A file that's already there is kept; the restored one gets"
+	RestoreConflictEnd   = ".restored"
+	RestoreConflictAdded = "added."
+	RestoreInDrive       = "in the drive"
+	RestoreCannotRead    = "no drive here can read it"
+	RestoreTape          = "Tape needed"
+	RestoreTapes         = "Tapes needed"
+	RestoreEstimate      = "The size is an estimate, because the catalog keeps only totals for folders with deleted or older files."
+	RestoreButton        = "Restore · add to queue"
+	RestoreChecking      = "Looking at the drives and at the folder…"
+	RestoreLatest        = "Take the last versions instead"
 	// RestoreDate begins the reason why a date is refused, such as "is before the first snapshot".
 	RestoreDate = "The date"
 	// RestoreOtherMissing is the error next to the field for another folder.

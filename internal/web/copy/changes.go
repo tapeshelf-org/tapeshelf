@@ -181,4 +181,13 @@ func ChangesNotYetBecause(how string) string          { return "not yet · " + h
 func ChangesMovedTo(path string) string               { return "now " + path }
 func ChangesAlreadyOn(tapes string) string            { return "already on " + tapes }
 func ChangesStillOn(tapes string) string              { return "still on " + tapes }
-func ChangesOpenFolder(folder string) string          { return "Show the files in " + folder }
+func ChangesStillInSnapshot(date string) string       { return "still in snapshot " + date }
+
+// ChangesWritingOn is about a file that a job writes now. tape is "" while the job does not know it.
+func ChangesWritingOn(tape, job string) string {
+	if tape == "" {
+		return ChangesWriting + " · job #" + job
+	}
+	return ChangesWriting + " · " + tape + ", job #" + job
+}
+func ChangesOpenFolder(folder string) string { return "Show the files in " + folder }

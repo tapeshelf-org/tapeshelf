@@ -32,6 +32,7 @@ type RestorePageVM struct {
 
 // RestoreVM is the form.
 type RestoreVM struct {
+	Find        string // the label of the field
 	Text        string
 	Collections []OptionVM
 	Include     []OptionVM
@@ -72,7 +73,7 @@ type RestoreVM struct {
 	Bar       string // the tapes in short, for the lower edge of a narrow window
 
 	Ready     bool // something is selected that can be restored
-	To        []ui.ChoiceProps
+	To        []DestinationVM
 	OtherPath string
 	Other     string
 	Plan      *ui.LazyProps // what the restore needs; nil without a selection or a folder
@@ -125,6 +126,13 @@ type HitVM struct {
 
 type NeededVM struct{ Tape, Text, Size string }
 
+// DestinationVM is a choice of where the files go. Conflict adds what happens to a file of the
+// same name.
+type DestinationVM struct {
+	ui.ChoiceProps
+	Conflict bool
+}
+
 func newRestore(d restoreData, now time.Time) RestoreVM {
 	ask := d.ask
 	vm := RestoreVM{
@@ -133,8 +141,13 @@ func newRestore(d restoreData, now time.Time) RestoreVM {
 		Include:     []OptionVM{{"", copy.RestoreGoneToo, ask.Include == ""}, {"nas", copy.RestoreNASOnly, ask.Include != ""}},
 	}
 	names := map[string]string{}
+	vm.Find = copy.RestoreFindFiles
 	for _, c := range d.collections {
 		names[c.ID] = c.Name
+		// Only the summary of a collection with an exporter has titles.
+		if c.Settings.Exporter != nil && (ask.Collection == "" || ask.Collection == c.ID) {
+			vm.Find = copy.RestoreFind
+		}
 		vm.Collections = append(vm.Collections, OptionVM{c.ID, c.Name, c.ID == ask.Collection})
 		if c.Kind == collection.Snapshot {
 			vm.Snapshots = append(vm.Snapshots, ui.Link{Label: c.Name, Href: routes.Snapshots(c.ID)})
@@ -189,7 +202,9 @@ func listOfHits(vm *RestoreVM, d restoreData, names map[string]string, now time.
 	if d.past.is() {
 		pastHits(vm, d, now)
 	}
-	files := 0
+	// Items count for the title, but not for whether the search goes on, because a page has an
+	// item only if it has one of its files.
+	files, items, pictures := 0, 0, false
 	for _, one := range d.hits {
 		if one.past != nil {
 			files++
@@ -202,11 +217,17 @@ func listOfHits(vm *RestoreVM, d restoreData, names map[string]string, now time.
 		}
 		if one.item == nil {
 			files++
+		} else {
+			items++
 		}
+		pictures = pictures || hit.Picture != ""
 	}
 	vm.First = ask.cursor != ""
 	if d.searches && files > 0 {
-		vm.Title = copy.RestoreFound(format.Count(files), vm.First, d.next != "")
+		vm.Title = copy.RestoreFound(format.Count(files+items), vm.First, d.next != "")
+	}
+	if d.searches && pictures {
+		vm.Sub = join(vm.Sub, copy.RestorePreviews)
 	}
 	vm.Next = d.next
 	switch {
@@ -545,10 +566,10 @@ func newDestination(vm *RestoreVM, d restoreData) {
 		own = copy.RestoreOwnSnapshot(path.Dir(d.folders.Own) + "/") // the plan says which one
 	}
 	vm.Other, vm.OtherPath = d.ask.Other, copy.RestoreOtherPath(root)
-	vm.To = []ui.ChoiceProps{
-		{Radio: true, Card: true, Name: "to", Value: "", Title: own, Note: copy.RestoreOwnNote, Checked: to == ""},
-		{Radio: true, Card: true, Name: "to", Value: root, Title: copy.RestoreOriginal, Note: copy.RestoreConflict, Checked: to == root},
-		{Radio: true, Card: true, Name: "to", Value: otherFolder, Title: copy.RestoreOther(root), Note: copy.RestoreConflict, Checked: to == otherFolder},
+	vm.To = []DestinationVM{
+		{ChoiceProps: ui.ChoiceProps{Radio: true, Card: true, Name: "to", Value: "", Title: own, Note: copy.RestoreOwnNote, Checked: to == ""}},
+		{ChoiceProps: ui.ChoiceProps{Radio: true, Card: true, Name: "to", Value: root, Title: copy.RestoreOriginal, Checked: to == root}, Conflict: true},
+		{ChoiceProps: ui.ChoiceProps{Radio: true, Card: true, Name: "to", Value: otherFolder, Title: copy.RestoreOther(root), Checked: to == otherFolder}, Conflict: true},
 	}
 }
 

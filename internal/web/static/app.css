@@ -2208,6 +2208,21 @@ input.tapes-count {
 }
 .tapes-head h2 b { font-weight: 600; }
 .tapes-head code { color: var(--text-muted); }
+/* The folder stays on the line of the heading, which wraps first. */
+.tapes-readable {
+	display: flex;
+	align-items: baseline;
+	gap: var(--space-8);
+}
+.tapes-readable h3 {
+	flex: 1;
+	min-width: 0;
+	font-size: var(--text-13);
+}
+.tapes-readable code {
+	flex: none;
+	color: var(--text-muted);
+}
 .tapes-files {
 	display: grid;
 	gap: var(--space-6);
@@ -2382,7 +2397,7 @@ input.tapes-count {
 .files code { font-size: var(--text-12); }
 .files {
 	display: grid;
-	grid-template-columns: minmax(210px, 250px) minmax(0, 1fr) minmax(260px, 300px);
+	grid-template-columns: minmax(200px, 220px) minmax(0, 1fr) minmax(260px, 290px);
 	align-items: start;
 	gap: var(--space-20);
 }
@@ -2446,6 +2461,23 @@ input.tapes-count {
 	align-items: baseline;
 }
 .files-name .files-inside { padding-left: var(--space-24); }
+/* The name is 44 px high to touch, and the row keeps its height. */
+.files-cut {
+	min-width: 0;
+	padding-block: 11px;
+	margin-block: -11px;
+}
+/* With three columns, a long name ends with an ellipsis, so that each row stays one line
+   high; its title has all of it. A narrower list wraps it, or little of it would be left. */
+@media (width > 1280px) {
+	.files-cut {
+		max-width: 190px;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+	.files-inside .files-cut { max-width: 166px; }
+}
 .files-open {
 	flex: none;
 	width: 24px;
@@ -2468,7 +2500,7 @@ input.tapes-count {
 	background: var(--raised);
 	white-space: nowrap;
 }
-.files-tapes .caption { display: block; }
+.files-tapes code + .caption { margin-left: var(--space-4); }
 .files-title {
 	font-family: var(--font-mono);
 	font-size: var(--text-14);
@@ -2657,7 +2689,7 @@ input.tapes-count {
 	box-shadow: var(--shadow);
 }
 #restore-panel { scroll-margin-top: var(--space-12); }
-@media (width <= 1220px) { /* here .two--side puts the panel below the list */
+@media (width <= 1260px) { /* here .two--32 puts the panel below the list */
 	.restore-bar { display: block; }
 	:root:has(.restore-bar) { scroll-padding-bottom: 160px; } /* what has the focus is above it */
 }
@@ -2730,8 +2762,16 @@ input.tapes-count {
 .restore-inside .restore-what { padding-left: var(--space-24); }
 /* The field for another folder belongs to its choice. */
 .restore-to:not(:has([value="other"]:checked)) .restore-other { display: none; }
+/* The button to queue spans the panel, and the one that clears the selection is below it. */
+.restore-buttons {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-12);
+}
+.restore-queue { display: block; }
+.restore-queue .btn { width: 100%; }
 /* The plan comes after the form, and can say that there is nothing to queue. */
-.restore-plan:has(.restore-never) ~ .row .restore-queue { display: none; }
+.restore-plan:has(.restore-never) ~ .restore-buttons .restore-queue { display: none; }
 /* The answer to the button is newer than what the plan says. */
 .restore-to:has(.field-error:not(:empty)) ~ .restore-plan .restore-refused { display: none; }
 .restore-also {

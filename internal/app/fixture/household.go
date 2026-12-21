@@ -196,6 +196,11 @@ func (h *household) finish() *household {
 	}
 	for i := range h.collections {
 		c := &h.collections[i]
+		if h.scan.Report.Result == scan.Complete {
+			for j := range c.Folders {
+				c.Folders[j].ScannedAt = h.scan.StartedAt
+			}
+		}
 		var onTape contents
 		for _, t := range h.tapes {
 			if t.Collection == c.ID && t.Copy == 1 {

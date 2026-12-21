@@ -293,5 +293,5 @@ func TestRestoreByPath(t *testing.T) {
 	p = open(t, url+routes.RestorePath(a.root+"/elsewhere/film.mkv"))
 	p.waitUntil("the page says that it is not there, and looks for the name", shows("#restore-form", copy.RestorePathUnknown(a.root+"/elsewhere/film.mkv"))+
 		` && document.querySelector("#restore-q").value === "film.mkv" && `+panelSays(copy.RestoreNone))
-	p.results("2 results")
+	p.results("4 results")
 }

@@ -379,6 +379,9 @@ var wroteBy = map[string]int64{
 // packBelow is the limit for small files, as in the settings of the household.
 const packBelow = 1 << 20
 
+// packSize is that of every pack of the samples.
+const packSize = 1_000_000_000
+
 func (a *App) file(f found) collection.File {
 	l, all := f.leaf, f.leaf.all()
 	size := all.bytes
@@ -420,7 +423,7 @@ func (a *App) file(f found) collection.File {
 				}}
 				if size < packBelow && size > 0 {
 					one.Block = 400 + 4*(local-local%64)
-					one.Pack, one.Offset = 1+one.Block, cmp.Or(l.offset, 1024*(1+local%64))
+					one.Pack, one.Offset, one.PackSize = 1+one.Block, cmp.Or(l.offset, 1024*(1+local%64)), packSize
 				}
 				v.Locations = append(v.Locations, one)
 				if one.Readable && n == current {
