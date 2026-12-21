@@ -33,6 +33,28 @@ func closed(number int, second library.CopyState) library.Volume {
 	return v
 }
 
+// The levels of items have an example with the name of the folder. With several folders, it
+// is each of them.
+func TestDepthExample(t *testing.T) {
+	for _, tt := range []struct {
+		folders []string
+		want    string
+	}{
+		{nil, "2 levels deep · …/<folder>/<item>"},
+		{[]string{"/storage/games/ps5"}, "2 levels deep · ps5/<folder>/<item>"},
+		{[]string{"/storage/home/scans", "/storage/movies/family"}, "2 levels deep · each folder/<folder>/<item>"},
+	} {
+		c := collection.Collection{Kind: collection.Archive}
+		for _, f := range tt.folders {
+			c.Folders = append(c.Folders, collection.Folder{Path: f})
+		}
+		vm := newSettings(known{collection: c}, nil, problem{})
+		if got := vm.Fields.Depth.Options[1].Label; got != tt.want {
+			t.Errorf("%v: %q, want %q", tt.folders, got, tt.want)
+		}
+	}
+}
+
 // What a second copy means for what is on tape already.
 func TestWorkOfCopies(t *testing.T) {
 	five := []library.Volume{closed(1, ""), closed(2, ""), closed(3, ""), closed(4, ""), closed(5, "")}

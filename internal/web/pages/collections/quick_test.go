@@ -16,6 +16,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 )
 
 func quickContext(all []collection.Collection) QuickContext {
@@ -130,6 +131,27 @@ func TestQuickAmount(t *testing.T) {
 		c := collection.Collection{Folders: tt.folders, Statistics: catalog.Statistics{Totals: catalog.Totals{Bytes: 4_100_000_000_000}}}
 		if got := quickAmount(c, tt.scanning); !strings.HasPrefix(got, tt.want) {
 			t.Errorf("%d folders, scanning %t: %q, want %q", len(tt.folders), tt.scanning, got, tt.want)
+		}
+	}
+}
+
+// A card that no suggestion made says how it fills its volumes, where a suggestion says why.
+func TestQuickGrows(t *testing.T) {
+	vol := func(n int, s library.VolumeState) library.Volume { return library.Volume{Number: n, State: s} }
+	for _, tt := range []struct {
+		kind    collection.Kind
+		volumes []library.Volume
+		want    string
+	}{
+		{collection.Archive, nil, "New files are added to Vol. 1 until it's full, then Vol. 2 continues with new files only."},
+		{collection.Photos, []library.Volume{vol(1, library.VolumePlanned)}, "New files are added to Vol. 1 until it's full, then Vol. 2"},
+		{collection.Archive, []library.Volume{vol(1, library.VolumeClosed), vol(2, library.VolumeOpen)}, "added to Vol. 2 until it's full, then Vol. 3"},
+		{collection.Archive, []library.Volume{vol(1, library.VolumeClosed), vol(2, library.VolumeReplaced)}, "added to Vol. 3 until it's full, then Vol. 4"},
+		{collection.Snapshot, nil, "Vol. 1 starts with a full copy, then gets only the changes. When the next snapshot doesn't fit, Vol. 2 starts"},
+	} {
+		c := collection.Collection{ID: "x", Name: "X", Kind: tt.kind, Copies: 1, Volumes: tt.volumes, Settings: collection.Defaults(tt.kind)}
+		if got := NewQuick(c, quickContext(nil)).Grows; !strings.Contains(got, tt.want) {
+			t.Errorf("%s with %v: %q, want %q", tt.kind, tt.volumes, got, tt.want)
 		}
 	}
 }

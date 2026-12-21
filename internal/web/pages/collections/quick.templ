@@ -66,6 +66,8 @@ templ Quick(vm QuickVM) {
 					<div class="quick-end">
 						if vm.Why != "" {
 							<p class="caption"><b>{ copy.QuickWhy }</b> { vm.Why }</p>
+						} else {
+							<p class="caption">{ vm.Grows }</p>
 						}
 						if vm.Undo != nil {
 							@ui.ActionBtn(*vm.Undo)

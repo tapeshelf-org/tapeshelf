@@ -1637,15 +1637,29 @@ a.small { color: var(--info); }
 	}
 }
 
-/* A piece of the paper that is on the cartridge. */
+/* A piece of the paper that is on the cartridge, with a square that stands for its code. */
 .setup-label {
 	display: flex;
-	flex-direction: column;
-	gap: var(--space-4);
-	padding: var(--space-14) var(--space-16);
+	align-items: center;
+	gap: var(--space-12);
+	padding: var(--space-12);
 	border-radius: var(--radius-8);
 	background: var(--paper);
 	color: var(--ink);
+}
+.setup-label-code {
+	flex: none;
+	width: 54px;
+	height: 54px;
+	border: 3px solid var(--ink);
+	background: repeating-conic-gradient(var(--ink) 0 25%, var(--paper) 0 50%) 0 0 / 12px 12px;
+}
+.setup-label-text {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+	min-width: 0;
+	overflow-wrap: anywhere;
 }
 .setup-label b { color: inherit; }
 .setup-label code { font-size: var(--text-12); }

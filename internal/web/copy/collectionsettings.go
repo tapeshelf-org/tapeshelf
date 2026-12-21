@@ -18,6 +18,7 @@ const (
 	CollectionSettingsItemsPart = "Another level or size counts for what isn't on tape yet. An item of which a tape has something stays together, and nothing is written again."
 	CollectionSettingsFolder    = "<folder>"
 	CollectionSettingsItem      = "<item>"
+	CollectionSettingsEach      = "each folder" // in place of the name of one, if there are several
 	CollectionSettingsPack      = "Pack files smaller than"
 	CollectionSettingsPackMax   = "into packs up to"
 
@@ -252,3 +253,12 @@ func QuickWithout(size, folders string) string {
 	return size + " without " + folders + " not scanned yet"
 }
 func QuickInside(collection string) string { return "in " + collection }
+
+// QuickGrows says how a collection that nobody suggested fills its volumes, where a suggestion
+// says why. this is the number of the volume that new files go to, and next the one after it.
+func QuickGrows(kind, this, next string) string {
+	if kind == "snapshot" {
+		return "Vol. " + this + " starts with a full copy, then gets only the changes. When the next snapshot doesn't fit, Vol. " + next + " starts with a full copy again."
+	}
+	return "New files are added to Vol. " + this + " until it's full, then Vol. " + next + " continues with new files only."
+}

@@ -80,4 +80,4 @@ The crawl in `internal/web/demo` starts at Overview and at the setup of each sce
 
 ## Differences still to fix
 
-The review of all pages against their mockups in December 2026 found small mistakes that are not fixed yet. Each is listed, with its file, in one of these issues, which say when it is done: tapeshelf-cqg.15 (Setup), tapeshelf-cqg.16 (Jobs, Insert a tape, Problems), tapeshelf-cqg.17 (Files, Find and restore, What changed, Tapes, Photos), tapeshelf-cqg.18 (Settings, the buffer, the migration) and tapeshelf-cqg.19 (Summary). Questions for the owner are tapeshelf-cqg.22 to tapeshelf-cqg.32. Until then, a difference named there counts as known.
+The review of all pages against their mockups in December 2026 found small mistakes that are not fixed yet. Each is listed, with its file, in one of these issues, which say when it is done: tapeshelf-cqg.16 (Jobs, Insert a tape, Problems), tapeshelf-cqg.17 (Files, Find and restore, What changed, Tapes, Photos), tapeshelf-cqg.18 (Settings, the buffer, the migration) and tapeshelf-cqg.19 (Summary). Questions for the owner are tapeshelf-cqg.22 to tapeshelf-cqg.32. Until then, a difference named there counts as known.

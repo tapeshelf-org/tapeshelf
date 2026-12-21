@@ -336,7 +336,10 @@ func newSettings(k known, typed url.Values, wrong problem) SettingsVM {
 func (f *FieldsVM) inSentences(c collection.Collection, wrong problem) {
 	f.Depth.Label, f.Depth.Hint, f.Depth.Error = copy.CollectionSettingsItems, "", wrong.in(fieldDepth, copy.CollectionSettingsItems)
 	base := "…"
-	if len(c.Folders) > 0 {
+	switch {
+	case len(c.Folders) > 1:
+		base = copy.CollectionSettingsEach
+	case len(c.Folders) == 1:
 		base = path.Base(c.Folders[0].Path)
 	}
 	for i, o := range f.Depth.Options {

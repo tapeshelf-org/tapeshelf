@@ -59,3 +59,24 @@ func TestChangesAgree(t *testing.T) {
 		}
 	}
 }
+
+// Your data shows the largest item of every collection that has items, as its mockup does,
+// and each of them fits on a tape.
+func TestLargestItems(t *testing.T) {
+	for _, scenario := range Scenarios {
+		a := Open(scenario)
+		all, err := a.Collections(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range all {
+			p, err := a.PreviewCollection(t.Context(), collection.PreviewRequest{Collection: c.ID})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (p.LargestItem != nil) != (p.Items != nil) || p.LargestItem != nil && (*p.LargestItem <= 0 || *p.LargestItem > lto5) {
+				t.Errorf("%s: %s has %v items, the largest %v", scenario, c.ID, p.Items, p.LargestItem)
+			}
+		}
+	}
+}

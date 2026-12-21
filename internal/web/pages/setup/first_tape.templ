@@ -95,8 +95,11 @@ templ FirstLabel(vm FirstTapeVM) {
 			@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
 				@ui.H2(copy.FirstTapeLabel, "")
 				<div class="setup-label">
-					<b>{ vm.Next.Name }</b>
-					<code>{ vm.Next.Label }</code>
+					<span class="setup-label-code" aria-hidden="true"></span>
+					<div class="setup-label-text">
+						<b>{ vm.Next.Name }</b>
+						<code>{ vm.Next.Label }</code>
+					</div>
 				</div>
 				<p class="small">{ copy.FirstTapeLabelFrom } <a href={ routes.Labels() }>{ copy.Labels }</a> { copy.FirstTapeLabelStick }</p>
 			}

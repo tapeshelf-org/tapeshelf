@@ -32,8 +32,11 @@ func (a *App) previewSettings(id string) (*app.CollectionPreview, error) {
 	if c.Kind != collection.Snapshot {
 		p.Items = &c.Statistics.Items
 	}
+	if largest, ok := largestItems[id]; ok {
+		p.LargestItem = new(largest)
+	}
 	if id == retro {
-		p.LargestItem, p.Marked = new(42*gb/10), new(int64(3))
+		p.Marked = new(int64(3))
 		p.Packed, p.Packs = new(int64(412_906)), new(int64(1961))
 	}
 	for _, f := range c.Folders {
@@ -41,6 +44,10 @@ func (a *App) previewSettings(id string) (*app.CollectionPreview, error) {
 	}
 	return p, nil
 }
+
+// largestItems are the largest item of each collection, as the mockup of Your data has them.
+// A snapshot has no items.
+var largestItems = map[string]int64{ps5: 98 * gb, ps4: 71 * gb, retro: 42 * gb / 10, photos: 38 * gb, family: 12 * gb / 10}
 
 // since returns when a tape of a collection was written the last time.
 func (h *household) since(id string) (at *time.Time) {

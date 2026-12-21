@@ -1,6 +1,7 @@
 package collections
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
@@ -37,6 +38,7 @@ type QuickVM struct {
 	Inside           []InsideVM
 	SettingsURL      string
 	Delete           *ui.Action
+	Grows            string // how it fills its volumes, where a suggestion has Why
 
 	// What the page adds.
 	AddFolder   ui.DialogBtnProps
@@ -84,7 +86,22 @@ func NewQuick(c collection.Collection, with QuickContext) QuickVM {
 	}
 	vm.SuggestTwo = newSuggestTwo(c.Kind, c.Copies)
 	vm.Inside = insideOf(c, with)
+	this := currentVolume(c.Volumes)
+	vm.Grows = copy.QuickGrows(string(c.Kind), strconv.Itoa(this), strconv.Itoa(this+1))
 	return vm
+}
+
+// currentVolume is the number of the volume that new files go to: the last one that is not
+// full, or the one after the last.
+func currentVolume(volumes []library.Volume) int {
+	last := 0
+	for _, v := range volumes {
+		if v.State == library.VolumeOpen || v.State == library.VolumePlanned {
+			return v.Number
+		}
+		last = max(last, v.Number)
+	}
+	return last + 1
 }
 
 // quickAmount is the size on the NAS, as far as anybody knows it.

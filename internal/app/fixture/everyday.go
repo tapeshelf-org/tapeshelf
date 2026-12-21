@@ -158,7 +158,7 @@ func undecided() []storage.Node {
 	}
 	return []storage.Node{
 		folder("/storage/home/mikolaj/Downloads", "Downloads", 620*gb, 9_412),
-		folder("/storage/home/mikolaj/recordings", "recordings", 38*gb, 214),
+		folder("/storage/home/mikolaj/recordings", "recordings", 38*gb, 412),
 		folder("/storage/home/shared", "shared", 300*gb, 12_880),
 		folder(cloud, "cloud", 310*gb, 5_827),
 	}
