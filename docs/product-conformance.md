@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 21, 2026: 1327 decisions; 1216 with a test, 100 with an issue (some of them also with a test that proves a part), 22 not testable here.
+As of December 21, 2026: 1327 decisions; 1230 with a test, 84 with an issue (some of them also with a test that proves a part), 22 not testable here.
 
 ## Who it is for
 
@@ -815,7 +815,7 @@ As of December 21, 2026: 1327 decisions; 1216 with a test, 100 with an issue (so
 | Decision | Proved by |
 | --- | --- |
 | A backup every day at 04:00 local time, also when nothing changed, and with "Back up now". | `internal/catalog/backup` `TestEveryNight`, `TestAsking` |
-| A backup after every finished tape. | tapeshelf-cqg.51 |
+| A backup after every finished tape. | `test/e2e` `TestABackupAfterEveryTape` (a write job, and a rebuild, which ends its tape in `internal/collection/relay` as a copy and a move do), `TestFirstWriteToABlankTape` |
 | Off at 04:00: one backup soon after the start; after a failure, a retry every hour. | `internal/catalog/backup` `TestMissedNights`, `TestTriesAgain` |
 | One consistent file with the instance id and UTC time in its name, which `zstd -d` unpacks to SQLite. | `internal/catalog/backup` `TestConsistentDuringWrites`, `TestExportAndUnpack`, `TestTwoInstancesShareTheFolder` |
 | Tokens and kept idempotency answers are not in a backup; addresses and snapshot commands are. | `internal/store` `TestCopyForTape`, `TestCopyDecidesAboutEveryTable` |
@@ -828,7 +828,7 @@ As of December 21, 2026: 1327 decisions; 1216 with a test, 100 with an issue (so
 | A download can resume, still arrives if deleted meanwhile, and fails visibly if the folder fails. | `internal/api` `TestCatalogBackup`; `internal/catalog/backup` `TestDownloadOfADeletedBackup`, `TestDownloadFromAFolderThatFails` |
 | The folder must exist and be writable; one that suddenly lost all backups is not used, except by "Back up now". | `internal/catalog/backup` `TestFoldersThatCannotBeUsed`, `TestShareNotMounted` |
 | Settings shows the last backup and why the last try failed. | `internal/web/pages/settings` `TestBackupStates` |
-| Settings warns when the folder is on the disk of the catalog. | tapeshelf-cqg.51 |
+| Settings warns when the folder is on the disk of the catalog. | `internal/catalog/backup` `TestFolderOnTheDiskOfTheCatalog` (another device is `/dev`, so a second disk or subvolume is not tried); `internal/web/pages/settings` `TestBackupStates` |
 | `/data` needs the catalog's size plus 200 MB free while a backup is made. | `internal/catalog/backup` `TestFoldersThatCannotBeUsed` (case "without room in the data directory") |
 | A backup of 300,000 files takes 43 MB, five million about 720 MB. | Not testable here: measured and estimated sizes, see `docs/performance.md` |
 
@@ -859,7 +859,7 @@ As of December 21, 2026: 1327 decisions; 1216 with a test, 100 with an issue (so
 | "Finish" works once the catalog is in place, also during the comparison; nothing starts by itself before. | `test/browser` `TestTheWholeRecovery`; `internal/collection` `TestNothingIsDueDuringTheSetup` |
 | After a restart the page is at the same step, and an interrupted comparison begins again. | `internal/recovery` `TestComparesAfterARestart`, `TestGoesOnAfterAPowerCut` |
 | Tokens, addresses and snapshot commands do not come back. | `internal/store` `TestCopyForTape`; `internal/recovery` `TestTokensAndDrives` |
-| Previews are made again from the NAS or loaded from a tape. | tapeshelf-cqg.52 |
+| Previews are made again from the NAS or loaded from a tape. | `test/e2e` `TestPreviewsAfterARecovery` |
 | From a list alone come files, tapes and the collection with its kind, nothing more; the page names collections without folders. | `internal/recovery` `TestRecoverWithoutCopies`, `TestRecoverPartsAndVersions`; `internal/web/pages/recovery` `TestSteps` (case "lists") |
 | After the setup there is no FRESH; a left-out or unknown tape still adds its own files. | `internal/recovery` `TestStartFresh`, `TestUnknownTapesAfterTheSetup` |
 | FRESH gives an empty catalog also after tapes were read, and changes no tape. | `internal/recovery` `TestStartFresh` |

@@ -8,6 +8,8 @@ import (
 	"image/jpeg"
 	"io"
 	"maps"
+	"net/http"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -17,6 +19,7 @@ import (
 
 	"github.com/klauspost/compress/zstd"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
@@ -276,4 +279,111 @@ func (s *scenario) wantPreviews(t *fake.Tape, slug string, n int) {
 	if !page || !maps.Equal(got, want) {
 		s.t.Errorf("the page is there: %t, and the previews are %q, want %q", page, got, want)
 	}
+}
+
+// photoList is what the page Photos gets about each photo of a collection.
+type photoList []struct {
+	File    struct{ Path string }
+	Preview struct{ Available, URL string }
+}
+
+func (s *scenario) photoList(slug string) photoList {
+	s.t.Helper()
+	return get[struct{ Items photoList }](s, "/api/v1/collections/"+slug+"/photos?limit=200").Items
+}
+
+// where counts the previews by where they are.
+func (l photoList) where() map[string]int {
+	n := map[string]int{}
+	for _, p := range l {
+		n[p.Preview.Available]++
+	}
+	return n
+}
+
+// pictures returns the previews that are here, by the names of their photos.
+func (s *scenario) pictures(slug string) map[string]string {
+	s.t.Helper()
+	pictures := map[string]string{}
+	for _, p := range s.photoList(slug) {
+		if p.Preview.URL != "" {
+			picture, err := s.process.request("GET", p.Preview.URL, nil)
+			s.must(err)
+			pictures[filepath.Base(p.File.Path)] = string(picture)
+		}
+	}
+	return pictures
+}
+
+// previewsBecome waits for the events of the previews, as the page Photos does, until they are
+// where want says.
+func (s *scenario) previewsBecome(slug string, want map[string]int) {
+	s.t.Helper()
+	if err := s.watch("/api/v1/collections/"+slug, []string{"previews.progress"}, func([]byte) (bool, error) {
+		return maps.Equal(s.photoList(slug).where(), want), nil
+	}); err != nil {
+		s.t.Fatalf("the previews are %v, want %v: %v", s.photoList(slug).where(), want, err)
+	}
+}
+
+// The data folder is lost, and previews.db with it. The catalog comes back from the tape. Then the
+// previews of the photos that are still on the NAS are made again from them, and the page offers
+// the tape for those that only the tape has. A job loads them from there.
+func TestPreviewsAfterARecovery(t *testing.T) {
+	play(t, setup{maker: camera{damaged: "DSC_0003.NEF"}}, func(t *testing.T, s *scenario) {
+		s.nas.photos("photos", 2)
+		photos := s.collect("Photos", collection.Photos, "photos")
+		s.scan()
+		tp := s.blank()
+		s.insert(tp)
+		s.wait(s.archive(photos), "done")
+		s.wantPreviews(tp, photos, 15)
+		s.previewsBecome(photos, map[string]int{"local": 15, "none": 1})
+		before := s.pictures(photos)
+		gone := []string{"DSC_0014.NEF", "DSC_0015.NEF", "DSC_0016.NEF"}
+		for _, name := range gone {
+			s.must(os.Remove(s.nas.path("photos/2010/02-trip/" + name)))
+		}
+
+		s.loseData()
+		s.readCatalog(tp)
+		s.wantRecovery(true, "T001 source")
+		send[struct{}](s, http.MethodPost, completeURL, object{"start_first_tape": false})
+		s.previewsBecome(photos, map[string]int{"local": 12, "none": 4})
+		made := s.pictures(photos)
+		for name, picture := range before {
+			if slices.Contains(gone, name) {
+				if _, ok := made[name]; ok {
+					t.Errorf("%s is gone from the NAS, and has a preview before it was loaded", name)
+				}
+			} else if made[name] != picture {
+				t.Errorf("the preview of %s was not made again from the NAS", name)
+			}
+		}
+		var offered []string
+		for _, b := range get[struct{ Items []api.MonthBucket }](s, "/api/v1/collections/"+photos+"/photos/months").Items {
+			if b.PreviewsTape != "" {
+				offered = append(offered, b.Month+" "+b.PreviewsTape)
+			}
+		}
+		if len(offered) != 1 || !strings.HasSuffix(offered[0], " T001") {
+			t.Errorf("the page offers to load previews from %q, want T001 once", offered)
+		}
+
+		unchanged := s.untouched(tp)
+		s.insert(tp)
+		load := send[struct{ ID int64 }](s, http.MethodPost, "/api/v1/collections/"+photos+"/previews/load", object{"tape": "T001"}).ID
+		if j := s.job(load); j.Kind != "load_previews" {
+			t.Errorf("the job is %+v", j)
+		}
+		s.wait(load, "done")
+		s.wantLog(load, "Loaded 3 previews from T001.")
+		s.previewsBecome(photos, map[string]int{"local": 15, "none": 1})
+		if back := s.pictures(photos); !maps.Equal(back, before) {
+			t.Errorf("%d previews are here, want the same %d as before the loss", len(back), len(before))
+		}
+		s.drive.eject()
+		unchanged()
+		s.wantArchived(photos)
+	})
 }

@@ -1037,3 +1037,42 @@ func TestReadOnlyFolder(t *testing.T) {
 		}
 	})
 }
+
+// Settings says whether the backup folder is on the disk of the catalog, where both would be lost
+// together. That is whether the folder is on the file system of the data directory. A file system
+// of its own needs root to be made, so the other device is one that Linux and macOS have
+// everywhere, also in a container: /dev, which only has to be listed for that.
+func TestFolderOnTheDiskOfTheCatalog(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, storetest.New(t), t.TempDir(), 5)
+		data, err := os.Stat(r.DataDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		other, err := os.Stat("/dev")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if other.Sys().(*syscall.Stat_t).Dev == data.Sys().(*syscall.Stat_t).Dev {
+			t.Fatalf("/dev is on the file system of %s here, so this computer has no folder on another device for the test", r.DataDir)
+		}
+		inside := filepath.Join(r.DataDir, "backups")
+		if err := os.Mkdir(inside, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range []struct {
+			name, folder string
+			same         bool
+		}{
+			{"in the data directory", inside, true},
+			{"beside it, in the same temporary folder", r.folder, true},
+			{"on another device", "/dev", false},
+		} {
+			r.choose(c.folder, 5)
+			if s := r.status(); s.SameDisk != c.same || s.Files == nil {
+				t.Errorf("%s: the folder %s is on the disk of the catalog: %t, want %t; it has %v", c.name, c.folder, s.SameDisk, c.same, s.Files)
+			}
+		}
+	})
+}
