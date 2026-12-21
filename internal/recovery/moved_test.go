@@ -2,6 +2,8 @@ package recovery
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -9,6 +11,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/rebuilding"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
 )
 
@@ -119,6 +122,47 @@ func TestRecoverAfterAMove(t *testing.T) {
 					}
 				})
 			})
+		}
+	}
+}
+
+// The library needs the tape of a move that was not done after those of the moves before it; see
+// TestDescribeAnUnfinishedSecondMove in internal/library. So the tapes are added the oldest first,
+// whatever the order of reading was.
+func TestAddsTheOldestFirst(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	for _, tt := range []struct {
+		base string // the tape with a copy of the catalog
+		want string
+	}{
+		{"", "T001 T002 T003 T004"},
+		{"T002", "T003 T004"},
+	} {
+		dir := t.TempDir()
+		for _, n := range []int{4, 1, 3, 2} {
+			c := collected{Info: ontape.Info{Tape: fmt.Sprintf("T%03d", n), VolumeUUID: fmt.Sprint("uuid ", n), WrittenAt: at.Add(time.Duration(n) * time.Hour)}}
+			if c.Info.Tape == tt.base {
+				c.Copy = &Copy{Tape: c.Info.Tape}
+			}
+			folder := in(dir, tapesFolder, nameOf(c.Info.VolumeUUID))
+			if err := os.MkdirAll(folder, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := writeJSON(filepath.Join(folder, collectedFile), &c); err != nil {
+				t.Fatal(err)
+			}
+		}
+		all, err := collectedIn(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, c := range planOf(all).adds {
+			got = append(got, c.Info.Tape)
+		}
+		if text := strings.Join(got, " "); text != tt.want {
+			t.Errorf("with the base %q, the tapes are added in the order %s, want %s", tt.base, text, tt.want)
 		}
 	}
 }

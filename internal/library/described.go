@@ -36,7 +36,8 @@ type Described struct {
 
 // Describe returns the tape with this description, and adds it if the registry does not have
 // it. Then files can be added to it, until CloseDescribed, also if it was full. The error is ErrNotOurs
-// if it does not fit to what the registry has.
+// if it does not fit to what the registry has. The order of the tapes does not matter, with one
+// exception that is below.
 func (t *Tx) Describe(d Described) (Tape, error) {
 	if row := t.byUUID(d.UUID); row != nil {
 		v := t.volume(row.VolumeID)
@@ -83,7 +84,10 @@ func (t *Tx) Describe(d Described) (Tape, error) {
 	} else if old != nil {
 		replaces = &old.ID
 	}
-	// A tape on Standby and the old one that it is going to replace are there together.
+	// A tape on Standby and the old one that it is going to replace are there together. The tapes may
+	// come in any order, except here: each copy of a volume has one tape on Standby at most, so the tape
+	// of a move that was not done has to come after those of the moves before it. internal/recovery adds
+	// the oldest first.
 	if other := t.making(volume.ID, int64(d.Copy)); other != nil && (Condition(other.Condition) == Standby) == (m.by != nil) {
 		return Tape{}, ErrNotOurs
 	}
@@ -144,21 +148,30 @@ func (t *Tx) CloseDescribed(d Described) error {
 		return err
 	}
 	number := id(row.Prefix, row.Number, row.Digits)
-	if Condition(row.Condition) == Standby {
-		if d.Incomplete || d.Partly && slices.ContainsFunc(first(t.covered(row)), func(old *gen.Tape) bool { return Condition(old.Condition) == OK }) {
-			return nil // the old tapes are the ones that count
-		}
-		// Everything on it was read back before it has said that it is complete, so nothing is missing
-		// for it to take its place. The job that would have asked is gone with the catalog.
-		return t.TakePlace(number, false)
-	}
-	if by := t.coveredBy(row); by != nil && row.PartOf == nil {
+	by := t.coveredBy(row)
+	giveWay := func() error {
 		row.Replaces = nil // Describe has seen only that the place is taken
 		complete := map[int64]bool{row.ID: t.complete(row)}
 		if row.Copy == 1 {
 			return t.settle(by, []*gen.Tape{row}, nil, complete, false)
 		}
 		return t.settle(by, nil, []*gen.Tape{row}, complete, false)
+	}
+	if Condition(row.Condition) == Standby {
+		if d.Incomplete || d.Partly && slices.ContainsFunc(first(t.covered(row)), func(old *gen.Tape) bool { return Condition(old.Condition) == OK }) {
+			return nil // the old tapes are the ones that count
+		}
+		if by != nil {
+			// The tape of a later move was described first, and has taken the place of this one and of
+			// its old tapes already. This one takes the place of nothing then, and gives way at once.
+			return t.inPlace(row, giveWay)
+		}
+		// Everything on it was read back before it has said that it is complete, so nothing is missing
+		// for it to take its place. The job that would have asked is gone with the catalog.
+		return t.TakePlace(number, false)
+	}
+	if by != nil && row.PartOf == nil {
+		return giveWay()
 	}
 	return t.Complete(number)
 }

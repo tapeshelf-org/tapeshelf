@@ -874,7 +874,7 @@ As of December 21, 2026: 1370 decisions; 1347 with a test, 23 not testable here;
 | Other pages lead to Recovery; an open setup step says so with a link. | `test/browser` `TestTheWholeRecovery`; `internal/web/pages/setup` `TestTheSetupLeadsToTheRecovery` |
 | FRESH or ejecting the tape gives the normal setup back. | `internal/recovery` `TestStartFresh`; `test/e2e` `TestStartFreshWithAUsedTape` |
 | Tapes are only read; a tape that needs a repair is ejected and asked for write-protected. | `internal/recovery` `TestNeedsRepair`, `TestRecoverInAnyOrder` |
-| Any order: the newest copy counts by the times on the tapes. | `internal/recovery` `TestRecoverInAnyOrder` |
+| Any order: the newest copy counts by the times on the tapes. | `internal/recovery` `TestRecoverInAnyOrder`, `TestAddsTheOldestFirst`; `internal/library` `TestOlderCopiesAfterARecovery` (the tapes of two moves in every order), `TestDescribeAnUnfinishedSecondMove` |
 | Every unread tape of an open volume is asked for; the page says to read tapes not in the list. | `internal/recovery` `TestAsksForNewerTapes`; `internal/web/pages/recovery` `TestSteps` (golden `tapes-another-tape.html`) |
 | Skip, or an unreadable tape: the catalog says files may be missing, and nothing more is written to it. | `internal/recovery` `TestSkip`, `TestDamagedTape`; `test/e2e` `TestRecoverWithoutATape` |
 | Without a usable copy, a tape adds files from its list; a damaged list gives what it can, with a warning. | `internal/recovery` `TestRecoverWithoutCopies`, `TestDamagedList` |
@@ -1678,7 +1678,7 @@ As of December 21, 2026: 1370 decisions; 1347 with a test, 23 not testable here;
 | An older copy counts for its files in restores, exposure and trips, but gets no files and is not copied or rebuilt. | `internal/library` `TestOlderCopiesAreSomewhereElse`, `TestOldTapesAfterTheReplacement` ("can still get files") |
 | Older copies with every volume of the new tape are a whole copy until it gets more files; then a copy is made when it is full. | `internal/library` `TestOlderCopiesAreNoWholeCopyForever` |
 | If the new tape has only the same volume and is full, the old one is an ordinary copy. | `internal/library` `TestOldTapesAfterTheReplacement` (case "the same volume on a full tape") |
-| After a catalog recovery older copies are no whole copy, and a copy is made when the tape is full. | `internal/library` `TestOlderCopiesAfterARecovery` |
+| After a catalog recovery older copies are no whole copy, and a copy is made when the tape is full. | `internal/library` `TestOlderCopiesAfterARecovery` (also "after a rebuild") |
 | "Keep it" makes a replaced tape the missing first copy, with its check due at once. | `internal/library` `TestDecideAboutAnOldTape`, `TestKeepReplaced`; `internal/tape/marking` `TestMark` |
 | "Later" writes the note the next time the tape is inserted. | `internal/library` `TestDecideAboutAnOldTape`; `internal/tape/marking` `TestMarkLater` |
 | "Nobody needs it" retires the tape without erasing; refused while a job needs it or if its files are nowhere else, unless counted. | `internal/library` `TestDecideAboutAnOldTape`, `TestATapeThatAJobNeedsIsNotDiscarded` |

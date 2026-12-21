@@ -3,6 +3,7 @@ package library_test
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -197,5 +198,43 @@ func TestDescribeAMovedTape(t *testing.T) {
 			}
 			s.want(fmt.Sprint(tt.name, order), strings.Join(got, ", "), tt.want)
 		}
+	}
+}
+
+// The second move of PS5 was not done: T004 says that it is incomplete, so T003 of the first move counts
+// and T004 waits on Standby. The tapes may come in any order, except that T003 has to come before T004,
+// because each copy of a volume has one tape on Standby at most. internal/recovery adds the tapes the
+// oldest first; in the other order T003 is refused.
+func TestDescribeAnUnfinishedSecondMove(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	of := func(n, first, volume int) library.Described {
+		return library.Described{
+			ID: fmt.Sprintf("T%03d", n), Barcode: fmt.Sprintf("T%05dL5", n), Generation: 5, Cartridge: fmt.Sprint("HU", n), UUID: fmt.Sprint("uuid ", n), Collection: "ps5",
+			FirstVolume: first, Volume: volume, Copy: 1, Full: n < 4, FormattedAt: at, WrittenAt: at.Add(time.Duration(n) * time.Hour), Usage: empty,
+		}
+	}
+	all := []library.Described{of(1, 0, 1), of(2, 0, 2), of(3, 1, 2), of(4, 1, 2)}
+	all[3].Incomplete = true
+	for _, order := range orders([][]int{{0, 1}, {1, 0}}, []int{2, 3}) {
+		t.Run(fmt.Sprint(order), func(t *testing.T) {
+			t.Parallel()
+			s := newShelf(t)
+			for _, i := range order {
+				_, err := s.describe(all[i])
+				if i == 2 && slices.Index(order, 3) < slices.Index(order, 2) {
+					if !errors.Is(err, library.ErrNotOurs) {
+						t.Fatalf("T003 after T004: %v", err)
+					}
+					return
+				}
+				s.must(err)
+			}
+			var got []string
+			for _, d := range all {
+				got = append(got, d.ID+" "+string(s.tape(d.ID).Condition))
+			}
+			s.want("the tapes", strings.Join(got, ", "), "T001 replaced, T002 replaced, T003 ok, T004 standby")
+		})
 	}
 }

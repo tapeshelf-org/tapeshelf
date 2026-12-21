@@ -158,12 +158,18 @@ func (t *Tx) TakePlace(id string, keep bool) error {
 	for _, one := range slices.Concat(firsts, further) {
 		complete[one.ID] = t.complete(one)
 	}
+	return t.inPlace(row, func() error { return t.settle(row, firsts, further, complete, keep) })
+}
+
+// inPlace lets a tape on Standby count. settle decides meanwhile what becomes of the old tapes; it
+// sees the tape as one that counts, and the database still sees it on Standby.
+func (t *Tx) inPlace(row *gen.Tape, settle func() error) error {
 	// The files are on both for a moment, so none of them begins to wait.
 	if err := catalog.In(t.ctx, t.q).SetReadable(row.ID, true); err != nil {
 		return err
 	}
 	row.Condition, row.MovedBy, row.Replaces = string(OK), nil, nil
-	if err := t.settle(row, firsts, further, complete, keep); err != nil {
+	if err := settle(); err != nil {
 		return err
 	}
 	// The last volume has only one tape for each copy, so the new one comes after that.
