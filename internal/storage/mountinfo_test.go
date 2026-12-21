@@ -27,20 +27,20 @@ func recorded(t *testing.T) table {
 func TestRecordedMounts(t *testing.T) {
 	const nvme = "/dev/nvme0n1p3"
 	want := []mountPoint{
-		{720, 836, "/", "/storage/back\\slash\ttab", false, "tmpfs", "odd", ""},
-		{717, 836, "/", "/storage/cloud", true, "fuse.rclone", "gdrive:", ""},
-		{711, 836, "/old, docs", "/storage/docs", false, "btrfs", nvme, "/old, docs"},
-		{714, 836, "/", "/storage/games", true, "nfs4", "192.168.1.20:/Games", ""},
-		{713, 836, "/c//deleted", "/storage/gone", false, "tmpfs", "tmpfs", ""},
-		{724, 836, "/", "/storage/hidden", false, "tmpfs", "b", ""},
-		{712, 836, "/", "/storage/home", false, "cifs", "//192.168.1.20/homes share", ""},
-		{719, 718, "/", "/storage/photos", true, "tmpfs", "above", ""},
-		{709, 836, "/projects", "/storage/projects", true, "btrfs", nvme, "/projects"},
-		{716, 836, "/", "/storage/retro games", true, "nfs4", "192.168.1.20:/Games/retro", ""},
-		{721, 836, "/", "/storage/shared", false, "tmpfs", "tmpfs", ""},
-		{722, 721, "/", "/storage/shared/deep", false, "tmpfs", "tmpfs", ""},
+		{720, 836, "/", "/storage/back\\slash\ttab", false, "tmpfs", "odd", "", "0:263"},
+		{717, 836, "/", "/storage/cloud", true, "fuse.rclone", "gdrive:", "", "0:260"},
+		{711, 836, "/old, docs", "/storage/docs", false, "btrfs", nvme, "/old, docs", "0:217"},
+		{714, 836, "/", "/storage/games", true, "nfs4", "192.168.1.20:/Games", "", "0:259"},
+		{713, 836, "/c//deleted", "/storage/gone", false, "tmpfs", "tmpfs", "", "0:216"},
+		{724, 836, "/", "/storage/hidden", false, "tmpfs", "b", "", "0:267"},
+		{712, 836, "/", "/storage/home", false, "cifs", "//192.168.1.20/homes share", "", "0:252"},
+		{719, 718, "/", "/storage/photos", true, "tmpfs", "above", "", "0:262"},
+		{709, 836, "/projects", "/storage/projects", true, "btrfs", nvme, "/projects", "0:217"},
+		{716, 836, "/", "/storage/retro games", true, "nfs4", "192.168.1.20:/Games/retro", "", "0:259"},
+		{721, 836, "/", "/storage/shared", false, "tmpfs", "tmpfs", "", "0:264"},
+		{722, 721, "/", "/storage/shared/deep", false, "tmpfs", "tmpfs", "", "0:265"},
 		// The bind mount of a folder in a subvolume.
-		{725, 836, "/projects/2026", "/storage/year", true, "btrfs", nvme, "/projects"},
+		{725, 836, "/projects/2026", "/storage/year", true, "btrfs", nvme, "/projects", "0:217"},
 	}
 	got := recorded(t).below("/storage")
 	if len(got) != len(want) {
@@ -59,19 +59,19 @@ func TestParseMount(t *testing.T) {
 		want       mountPoint
 	}{
 		{"several optional fields", "1 2 8:1 / /a rw shared:1 master:2 propagate_from:3 unbindable - xfs /dev/sda1 rw",
-			mountPoint{1, 2, "/", "/a", false, "xfs", "/dev/sda1", ""}},
-		{"no optional field", "1 2 8:1 /b /a rw - xfs /dev/sda1 rw", mountPoint{1, 2, "/b", "/a", false, "xfs", "/dev/sda1", ""}},
-		{"a hyphen as the source", "1 2 8:1 / /a rw - tmpfs - rw", mountPoint{1, 2, "/", "/a", false, "tmpfs", "-", ""}},
-		{"no source", "1 2 8:1 / /a rw - tmpfs  rw", mountPoint{1, 2, "/", "/a", false, "tmpfs", "", ""}},
-		{"only the mount is read-only", "1 2 8:1 / /a ro,noatime - ext4 /dev/sda1 rw", mountPoint{1, 2, "/", "/a", true, "ext4", "/dev/sda1", ""}},
-		{"only the file system is read-only", "1 2 8:1 / /a rw - ext4 /dev/sda1 ro", mountPoint{1, 2, "/", "/a", true, "ext4", "/dev/sda1", ""}},
-		{"an option that looks like ro", "1 2 8:1 / /a rw - ext4 /dev/sda1 rw,errors=remount-ro", mountPoint{1, 2, "/", "/a", false, "ext4", "/dev/sda1", ""}},
-		{"letters and a line break", `1 2 8:1 / /\303\263\012x rw - zfs tank/a#b rw,xattr`, mountPoint{1, 2, "/", "/ó\nx", false, "zfs", "tank/a#b", ""}},
-		{"a backslash at the end", `1 2 8:1 / /a\13 rw - ext4 x rw`, mountPoint{1, 2, "/", `/a\13`, false, "ext4", "x", ""}},
+			mountPoint{1, 2, "/", "/a", false, "xfs", "/dev/sda1", "", "8:1"}},
+		{"no optional field", "1 2 8:1 /b /a rw - xfs /dev/sda1 rw", mountPoint{1, 2, "/b", "/a", false, "xfs", "/dev/sda1", "", "8:1"}},
+		{"a hyphen as the source", "1 2 8:1 / /a rw - tmpfs - rw", mountPoint{1, 2, "/", "/a", false, "tmpfs", "-", "", "8:1"}},
+		{"no source", "1 2 8:1 / /a rw - tmpfs  rw", mountPoint{1, 2, "/", "/a", false, "tmpfs", "", "", "8:1"}},
+		{"only the mount is read-only", "1 2 8:1 / /a ro,noatime - ext4 /dev/sda1 rw", mountPoint{1, 2, "/", "/a", true, "ext4", "/dev/sda1", "", "8:1"}},
+		{"only the file system is read-only", "1 2 8:1 / /a rw - ext4 /dev/sda1 ro", mountPoint{1, 2, "/", "/a", true, "ext4", "/dev/sda1", "", "8:1"}},
+		{"an option that looks like ro", "1 2 8:1 / /a rw - ext4 /dev/sda1 rw,errors=remount-ro", mountPoint{1, 2, "/", "/a", false, "ext4", "/dev/sda1", "", "8:1"}},
+		{"letters and a line break", `1 2 8:1 / /\303\263\012x rw - zfs tank/a#b rw,xattr`, mountPoint{1, 2, "/", "/ó\nx", false, "zfs", "tank/a#b", "", "8:1"}},
+		{"a backslash at the end", `1 2 8:1 / /a\13 rw - ext4 x rw`, mountPoint{1, 2, "/", `/a\13`, false, "ext4", "x", "", "8:1"}},
 		{"a comma in the subvolume, as older kernels write it", "1 2 0:1 /a,ro /a rw - btrfs /dev/sda1 rw,subvolid=5,subvol=/a,b",
-			mountPoint{1, 2, "/a,ro", "/a", false, "btrfs", "/dev/sda1", "/a,b"}},
-		{"a password", "1 2 0:1 / /a rw - fuse ftp://me:pa@ss@nas/x rw", mountPoint{1, 2, "/", "/a", false, "fuse", "ftp://me@nas/x", ""}},
-		{"a URL without a password", "1 2 0:1 / /a rw - fuse https://me@nas/x:y@z rw", mountPoint{1, 2, "/", "/a", false, "fuse", "https://me@nas/x:y@z", ""}},
+			mountPoint{1, 2, "/a,ro", "/a", false, "btrfs", "/dev/sda1", "/a,b", "0:1"}},
+		{"a password", "1 2 0:1 / /a rw - fuse ftp://me:pa@ss@nas/x rw", mountPoint{1, 2, "/", "/a", false, "fuse", "ftp://me@nas/x", "", "0:1"}},
+		{"a URL without a password", "1 2 0:1 / /a rw - fuse https://me@nas/x:y@z rw", mountPoint{1, 2, "/", "/a", false, "fuse", "https://me@nas/x:y@z", "", "0:1"}},
 	} {
 		got, err := parseMount(tt.line)
 		if err != nil || got != tt.want {

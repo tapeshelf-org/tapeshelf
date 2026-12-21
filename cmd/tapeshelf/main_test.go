@@ -25,9 +25,10 @@ import (
 )
 
 // environment returns the variables for a server on addr with its data in dir. There
-// is no storage folder, so that a test never reads the one of this computer.
+// is no storage folder, so that a test never reads the one of this computer. It is next to
+// dir, because one inside would be refused.
 func environment(addr, dir string) []string {
-	return []string{"TAPESHELF_LISTEN=" + addr, "TAPESHELF_DATA_DIR=" + dir, "TAPESHELF_STORAGE_DIR=" + filepath.Join(dir, "none")}
+	return []string{"TAPESHELF_LISTEN=" + addr, "TAPESHELF_DATA_DIR=" + dir, "TAPESHELF_STORAGE_DIR=" + filepath.Join(filepath.Dir(dir), "none")}
 }
 
 // logWatcher sends the address from the "listening" log line to addr, and keeps
@@ -323,6 +324,45 @@ func TestRunRefusesAnInvalidStoredSetting(t *testing.T) {
 	err = run(environment("127.0.0.1:0", dir), io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "TAPESHELF_TAPE_DIGITS") {
 		t.Errorf("run = %v, want an error that names TAPESHELF_TAPE_DIGITS", err)
+	}
+}
+
+// tapeshelf writes and deletes files in its own folders, so none of them may be a part of the
+// storage folder, nor have it inside, also not through a link. Demo mode touches none of them;
+// TestDemoModeTouchesNothing has all of them in one.
+func TestRunRefusesFoldersInsideTheStorageFolder(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"data", "storage/staging", "elsewhere/staging"} {
+		if err := os.MkdirAll(filepath.Join(root, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(filepath.Join(root, "storage", "staging"), filepath.Join(root, "link")); err != nil {
+		t.Fatal(err)
+	}
+	data, storage := filepath.Join(root, "data"), filepath.Join(root, "storage")
+	// The check comes first. Without it, run fails here instead of serving.
+	taken, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer taken.Close()
+	for _, tt := range []struct {
+		name, data, staging, storage, want string
+	}{
+		{"staging inside", data, filepath.Join(storage, "staging"), storage, "the staging folder " + filepath.Join(storage, "staging") + " is inside the storage folder"},
+		{"staging through a link", data, filepath.Join(root, "link"), storage, "the staging folder " + filepath.Join(root, "link") + " is inside the storage folder"},
+		{"data is the storage folder", data, filepath.Join(root, "elsewhere", "staging"), data, "the data folder " + data + " is the storage folder"},
+		{"storage inside data", root, filepath.Join(root, "elsewhere", "staging"), storage, "the storage folder " + storage + " is inside the data folder"},
+	} {
+		environ := []string{"TAPESHELF_LISTEN=" + taken.Addr().String(), "TAPESHELF_DATA_DIR=" + tt.data, "TAPESHELF_STAGING_DIR=" + tt.staging, "TAPESHELF_STORAGE_DIR=" + tt.storage}
+		err := run(environ, io.Discard)
+		if err == nil || !strings.Contains(err.Error(), tt.want) || !strings.Contains(err.Error(), "TAPESHELF_STORAGE_DIR") {
+			t.Errorf("%s: run = %v, want an error with %q", tt.name, err, tt.want)
+		}
+		if _, err := os.Stat(filepath.Join(tt.data, store.FileName)); err == nil {
+			t.Errorf("%s: run has created the catalog", tt.name)
+		}
 	}
 }
 

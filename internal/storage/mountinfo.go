@@ -20,6 +20,9 @@ type mountPoint struct {
 	filesystem string // such as nfs4 or fuse.rclone
 	source     string // such as 192.168.1.20:/Games or /dev/sda1
 	subvolume  string // only for btrfs
+	// device is the number of the file system, such as 8:1. Two mounts with the same one show
+	// parts of the same file system, whatever their paths are.
+	device string
 }
 
 // table has everything that is mounted.
@@ -64,7 +67,7 @@ func parseMount(line string) (m mountPoint, err error) {
 		return m, err
 	}
 	options := fields[hyphen+3]
-	m.root, m.path = unescape(fields[3]), unescape(fields[4])
+	m.device, m.root, m.path = fields[2], unescape(fields[3]), unescape(fields[4])
 	m.filesystem, m.source = unescape(fields[hyphen+1]), withoutPassword(unescape(fields[hyphen+2]))
 	// The first options belong to this mount, the others to the file system. It can
 	// be written to only if both allow it.

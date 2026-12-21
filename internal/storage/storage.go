@@ -112,6 +112,8 @@ type Config struct {
 	Bus                 *events.Bus
 	// Trial is how many bytes CheckStaging writes at most. 0 is the default, 1 GB.
 	Trial int64
+	// Power is for tests that cut the power; nil is for real ones. See Power.
+	Power *Power
 }
 
 // Folders is the storage folder and tapeshelf's own folders. It is safe for

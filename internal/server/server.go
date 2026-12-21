@@ -88,6 +88,9 @@ type Options struct {
 	Sender notify.Sender
 	// Small is for tests, whose tapes and disks have a few megabytes. nil is for real ones.
 	Small *Small
+	// Power is for tests that cut the power while the process goes on for a moment: after its
+	// Cut, nothing below the storage folder changes. nil is for real ones.
+	Power *storage.Power
 }
 
 // Small makes reading and measuring fit a small tape.
@@ -196,7 +199,7 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 	files := catalog.New(st)
 	small := cmp.Or(o.Small, &Small{})
 	folders := storage.New(storage.Config{
-		Root: cfg.StorageDir.Value, Data: cfg.DataDir.Value, Staging: cfg.StagingDir.Value, Log: log, Bus: bus, Trial: small.Trial,
+		Root: cfg.StorageDir.Value, Data: cfg.DataDir.Value, Staging: cfg.StagingDir.Value, Log: log, Bus: bus, Trial: small.Trial, Power: o.Power,
 	})
 	collections := collection.New(st, bus, folders)
 	keep := func(ctx context.Context) (filemeta.Keep, error) {

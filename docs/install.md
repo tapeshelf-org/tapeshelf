@@ -145,6 +145,7 @@ services:
 Change these lines:
 
 - **`/mnt/nas/photos` and `/mnt/nas/projects`** are examples of folders with files that you want to archive. Put your own on the left. Choose a name for each on the right, under `/storage`. Keep `:ro`, so that tapeshelf cannot change your files.
+- **`/srv/tapeshelf/data` and `/srv/tapeshelf/staging`** are folders of tapeshelf's own. Keep them apart from the folders under `/storage`: not one of them, not inside one, and none of those inside them. tapeshelf writes and deletes files in its own folders, and does not start otherwise; the log says which folders overlap.
 - **`TZ`** is your time zone, for the quiet hours, the nightly scan and the nightly backup. Without it, all times are UTC.
 - **`8420:8420`**: if the port is in use already, change the first number.
 
@@ -654,6 +655,7 @@ None of them is needed. Put them under `environment` in `compose.yml`, and run `
 
 - An empty variable counts as unset. Write numbers, times and `true` in quotation marks, such as `"30"`.
 - tapeshelf does not start with a `TAPESHELF_*` variable that it does not know, or with a wrong value. The log lists every problem, and never shows a value.
+- tapeshelf does not start either when `TAPESHELF_DATA_DIR` or `TAPESHELF_STAGING_DIR` is the folder of `TAPESHELF_STORAGE_DIR`, lies inside it, or has it or a part of it inside. Links count, and so do two paths of the container to the same folder of a disk or share.
 - Leave `TAPESHELF_DATA_DIR`, `TAPESHELF_STORAGE_DIR`, `TAPESHELF_STAGING_DIR` and `TAPESHELF_LISTEN` alone in the container. Change the left side of `volumes` and `ports` instead.
 
 ## Where your data is

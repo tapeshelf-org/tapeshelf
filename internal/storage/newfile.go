@@ -183,7 +183,46 @@ func (f *Folders) newFile(ctx context.Context, at Place, file string, folders bo
 
 // writing makes a call that changes something. Those for one place take turns.
 func writing[T any](ctx context.Context, f *Folders, at Place, limit time.Duration, do func(context.Context) (T, error)) (T, error) {
-	return guard.Within(ctx, &f.guard, writingKey(at), limit, do)
+	return guard.Within(ctx, &f.guard, writingKey(at), limit, func(ctx context.Context) (T, error) {
+		release, err := f.Power.hold()
+		if err != nil {
+			var nothing T
+			return nothing, err
+		}
+		defer release()
+		return do(ctx)
+	})
+}
+
+// Power is for tests that cut the power of a server whose process goes on for a moment, as
+// those of test/e2e do. After Cut, the Folders that have it change nothing below the storage
+// folder any more, as nothing changes there after a real power cut. Its zero value is on.
+type Power struct {
+	mu  sync.RWMutex
+	off bool
+}
+
+// ErrPowerOff is the error of every change after Power.Cut.
+var ErrPowerOff = errors.New("the power is off")
+
+// Cut waits for the changes that have begun, and refuses all later ones.
+func (p *Power) Cut() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.off = true
+}
+
+// hold returns the function that ends a change, or ErrPowerOff. A nil Power is always on.
+func (p *Power) hold() (release func(), err error) {
+	if p == nil {
+		return func() {}, nil
+	}
+	p.mu.RLock()
+	if p.off {
+		p.mu.RUnlock()
+		return nil, ErrPowerOff
+	}
+	return p.mu.RUnlock, nil
 }
 
 func writingKey(at Place) string { return fmt.Sprint("new ", at.ID) }
@@ -371,7 +410,13 @@ func (n *NewFile) Close() error {
 		n.folders.closeAfter(context.Background(), writingKey(n.at), guard.ErrNoAnswer, n.file)
 		return guard.ErrNoAnswer
 	}
-	return n.do(context.Background(), scanLimit, n.file.Close)
+	err := n.do(context.Background(), scanLimit, n.file.Close)
+	if errors.Is(err, ErrPowerOff) {
+		// Only in a test, whose process would keep the file open otherwise. Its disk is local,
+		// so closing changes nothing there.
+		return n.file.Close()
+	}
+	return err
 }
 
 // Remove deletes a file under its temporary name, if it is there.

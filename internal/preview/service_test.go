@@ -920,7 +920,17 @@ func TestAJobWaitsForPreviews(t *testing.T) {
 		r.write("photos/a.jpg=1", "photos/b.jpg=2", "family/c.jpg=3", "family/broken.jpg=4")
 		r.scan()
 		r.set(func() { r.job, r.noisy = 57, true })
-		r.onMake = func(context.Context, string) (string, error) { time.Sleep(4 * time.Second); return "", nil }
+		// A program ends when the work is interrupted, as those of preview.Tools do. One that
+		// went on would deliver its picture, which would be kept or not depending on whether
+		// the check of the file came before the end of its context.
+		r.onMake = func(ctx context.Context, _ string) (string, error) {
+			select {
+			case <-time.After(4 * time.Second):
+				return "", nil
+			case <-ctx.Done():
+				return "", context.Cause(ctx)
+			}
+		}
 		r.faults["family/broken.jpg"] = os.ErrPermission
 		r.run()
 		later()

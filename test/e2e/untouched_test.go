@@ -76,36 +76,6 @@ func changeWhileRead(name string) func(*scenario, string) {
 	}
 }
 
-// cutPowerOfTheNAS is cutPower for a job that writes to the NAS. The process of the harness goes on
-// for a moment after the cut, until it is stopped, and a real one does not. So what it does to the
-// NAS meanwhile is undone: a file that it has given its name has its temporary name again, and
-// what it has made is gone.
-func (s *scenario) cutPowerOfTheNAS() {
-	s.t.Helper()
-	s.process.losePower()
-	atCut := s.nasNow()
-	s.dark = func() {
-		changes := storagetest.Diff(atCut, s.nasNow())
-		renamed := map[uint64]string{}
-		for _, c := range changes {
-			if c.After == nil && c.Before.Mode.IsRegular() {
-				renamed[c.Before.Inode] = c.Path
-			}
-		}
-		for _, c := range slices.Backward(changes) { // what is in a folder before the folder
-			switch {
-			case c.Before != nil:
-				continue
-			case renamed[c.After.Inode] != "" && c.After.Mode.IsRegular():
-				s.must(os.Rename(s.nas.path(c.Path), s.nas.path(renamed[c.After.Inode])))
-			default:
-				s.must(os.Remove(s.nas.path(c.Path)))
-			}
-		}
-	}
-	s.awaitPowerCut()
-}
-
 // Every way in which a write can go wrong leaves the NAS as it was. After the job, the tape is
 // read back by a check, and the NAS is scanned.
 func TestWritingLeavesTheNASAsItWas(t *testing.T) {
@@ -465,7 +435,7 @@ func TestRestoreAddsOnlyWhereItIsSent(t *testing.T) {
 		id = s.queue("restore", object{"folders": everything, "to": s.nas.path("cut")})
 		s.wait(id, "running")
 		s.pass(5 * time.Second)
-		s.cutPowerOfTheNAS()
+		s.cutPower()
 		s.wait(id, "done")
 		added = storagetest.OnlyNew(t, s.nas.root, before, "cancelled", "cut")
 		wantRestored("after a cancel", added, "cancelled", true)

@@ -29,6 +29,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/server"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
@@ -54,6 +55,9 @@ type process struct {
 	dark     context.CancelFunc
 	cutting  atomic.Bool
 	afterCut error // of losePower, before power ends
+	// nas is cut with the power, so that the process, which goes on until it is stopped,
+	// changes nothing on the NAS any more.
+	nas storage.Power
 }
 
 func newProcess(s *scenario, dir string) *process {
@@ -124,6 +128,7 @@ func (p *process) start() {
 			Drives:       p.s.connected,
 			DialExporter: p.s.dialExporter,
 			Small:        p.s.smallDisks(),
+			Power:        &p.nas,
 		})
 	}()
 }
@@ -169,13 +174,16 @@ func (p *process) next() string {
 //
 // Nobody can commit meanwhile, so the copy is what SQLite finds after a real power
 // cut: every transaction that was committed, and nothing of the others. Of other
-// files, everything is there that was written, also what was not synced.
+// files, everything is there that was written, also what was not synced. The NAS
+// stays as it is from then on: the process can change nothing there any more, so the
+// next one finds the files as a real power cut would have left them.
 func (p *process) losePower() {
 	if !p.cutting.CompareAndSwap(false, true) {
 		return // this is the next drive, or the power is off already
 	}
 	defer p.dark()
 	p.afterCut = p.store.WriteTx(context.WithoutCancel(p.power), func(*gen.Queries) error {
+		p.nas.Cut()
 		for _, d := range p.s.drives {
 			d.PowerOff()
 		}

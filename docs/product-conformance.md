@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 21, 2026: 1362 decisions; 1270 with a test, 78 with an issue (some of them also with a test that proves a part), 23 not testable here.
+As of December 21, 2026: 1363 decisions; 1271 with a test, 78 with an issue (some of them also with a test that proves a part), 23 not testable here.
 
 ## Who it is for
 
@@ -794,7 +794,7 @@ As of December 21, 2026: 1362 decisions; 1270 with a test, 78 with an issue (som
 | Never overwritten: a file in the way makes `x.restored`, also if equal; the API can skip or overwrite. | `internal/collection/restoring` `TestConflicts` |
 | Never into or around a collection folder, outside storage, through a link, or to an unmounted or read-only share. | `internal/collection/restoring` `TestRefused`, `TestShareIsGone`, `TestLinkOnTheWay` |
 | Never into the folder of the catalog backups. | tapeshelf-cqg.49 |
-| A file gets its name only when complete; temporary names are invisible to scans; a cancel deletes partial files. | `internal/collection/restoring` `TestInterrupted`, `TestCancelAndPause`, `TestCancelAfterACrash`; `internal/storage` `TestTemporaryFilesAreNotListed` |
+| A file gets its name only when complete; temporary names are invisible to scans; a cancel deletes partial files. | `internal/collection/restoring` `TestInterrupted`, `TestCancelAndPause`, `TestCancelAfterACrash`; `internal/storage` `TestTemporaryFilesAreNotListed`; `test/e2e` `TestRestoreFromTwoTapes` (a power cut, after which each file comes once) |
 | What one tape cannot give comes from another; the rest comes back; the job fails only if nothing came back. | `internal/collection/restoring` `TestUnreadable`, `TestUnreadablePart`, `TestNothingIsReadable` |
 | The log names at most the first 100 unreadable files. | tapeshelf-cqg.49 |
 | Tapes are only read: a tape that needs a repair is ejected and asked for with its tab closed. | `internal/collection/restoring` `TestTapeThatNeedsARepair` |
@@ -1518,6 +1518,7 @@ As of December 21, 2026: 1362 decisions; 1270 with a test, 78 with an issue (som
 | A mount that would stop the tape too often is named first with a link, and does not block the first tape. | `internal/web/pages/setup` `TestNeedsBuffer` |
 | A share that does not answer is shown as unreachable and holds up nothing else. | `internal/storage` `TestDeadMountStopsNothingElse`, `TestTreeOfADeadMount` |
 | Symbolic links under `/storage` are neither listed nor followed. | `internal/storage` `TestTreeStaysInside`, `TestExchangedLinkNeverLeadsOutside`, `TestSpeedTestReadsOnlyItsOwnFiles` |
+| `/data` and `/staging` are apart from `/storage`, also through links and other paths to the same folder; tapeshelf does not start otherwise, except in demo mode. | `internal/storage` `TestApartOnTheDisk`, `TestApartInAContainer`; `cmd/tapeshelf` `TestRunRefusesFoldersInsideTheStorageFolder`, `TestDemoModeTouchesNothing` |
 
 ### Scans
 

@@ -1509,6 +1509,7 @@ Both buttons end setup and open Overview in its first-day state: a "Setup is don
 - A mount that would stop the tape too often, without a buffer that can help, is named first, with how often and a link to the steps. Nobody has to set one up before the first tape.
 - A share that does not answer is shown as unreachable and holds up nothing else.
 - Symbolic links under `/storage` are neither listed nor followed. Mount the folder that a link points to instead.
+- **`/data` and `/staging` are apart from `/storage`.** Neither is the same folder, lies inside it, or has it or a part of it inside, also not through a link, and in a container not as another path to the same folder of a disk or share. tapeshelf writes and deletes files in its own folders and changes nothing in `/storage` but what it restores, so it does not start otherwise, and says which folders overlap. Demo mode touches none of them and does not look.
 
 ### Scans
 

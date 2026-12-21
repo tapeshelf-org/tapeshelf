@@ -289,3 +289,43 @@ func TestWhyNot(t *testing.T) {
 		}
 	}
 }
+
+// After the power of a test is cut, nothing below the storage folder changes any more, and a
+// file that was open can still be closed.
+func TestNothingChangesAfterAPowerCut(t *testing.T) {
+	root := tree(t, "old.txt")
+	f, at := realFolders(t, root)
+	var power Power
+	f.Power = &power
+	if _, err := bring(t, f, at, "before.txt", "before", Rename); err != nil {
+		t.Fatal(err)
+	}
+	open, err := f.Create(t.Context(), at, Temporary("open.txt", 7, 2), true)
+	must(t, err)
+	must(t, open.WriteAt(t.Context(), []byte("half"), 0))
+	ready, err := f.Create(t.Context(), at, Temporary("ready.txt", 7, 3), true)
+	must(t, err)
+	must(t, f.Store(t.Context(), []*NewFile{ready}))
+	was := below(t, root)
+
+	power.Cut()
+	_, err = f.Create(t.Context(), at, Temporary("after.txt", 7, 4), true)
+	refused := map[string]error{
+		"create": err,
+		"write":  open.WriteAt(t.Context(), []byte("more"), 4),
+		"remove": f.Remove(t.Context(), at, Temporary("open.txt", 7, 2)),
+	}
+	_, refused["finish"] = open.Finish(t.Context(), Details{ModTime: time.Unix(1e9, 0)})
+	_, refused["name"] = f.Settle(t.Context(), at, Temporary("ready.txt", 7, 3), "ready.txt", Rename)
+	for what, err := range refused {
+		if !errors.Is(err, ErrPowerOff) {
+			t.Errorf("%s: %v, want %v", what, err, ErrPowerOff)
+		}
+	}
+	if err := open.Close(); err != nil {
+		t.Errorf("close: %v", err)
+	}
+	if now := below(t, root); !slices.Equal(now, was) {
+		t.Errorf("after the cut, there are %q, want %q", now, was)
+	}
+}

@@ -2,8 +2,10 @@ package e2e
 
 import (
 	"bytes"
+	"io/fs"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
 )
 
 // file returns the number of a file on the NAS.
@@ -166,20 +169,42 @@ func TestRestoreFromTwoTapes(t *testing.T) {
 		s.must(os.MkdirAll(s.nas.path("video"), 0o755))
 
 		s.drive.eject()
+		before := int64(0) // what is read on the tape of two.mkv before it
 		for _, tp := range tapes {
 			if name := "video/Extras/two.mkv"; slices.Contains(s.written(tp), name) {
 				s.must(tp.MakeUnreadable(name, 300_000))
+				files, err := tp.Files()
+				s.must(err)
+				for _, f := range files {
+					if !ontape.Own(f.Path) && f.Path != name {
+						before += f.Size
+					}
+				}
 			}
 		}
 		same := []func(){s.untouched(tapes[0]), s.untouched(tapes[1])}
 		s.insert(tapes[1])
 		id := s.queue("restore", object{"folders": []object{{"collection": video, "path": s.nas.path("video")}}, "to": s.nas.path("back")})
+		// The power fails while the drive tries to read the file that cannot be read, after the
+		// others on its tape. Those are complete, but have no name yet.
+		s.waitUntil(id, "two.mkv", func(j api.Job) bool { return j.Progress != nil && j.Progress.DoneBytes >= before })
+		s.pass(2 * time.Second)
+		s.cutPower()
 		s.waitFor(id, "tape", "Insert the tape T001")
 		s.insert(tapes[0])
-		s.wait(id, "running")
-		s.pass(5 * time.Second)
-		s.cutPower()
 		s.wait(id, "done")
+		// Each file came once: the old process gave none its name after the power cut, which
+		// the next one would have restored again, as x.restored. No temporary file is left.
+		var restored []string
+		s.must(filepath.WalkDir(s.nas.path("back"), func(name string, e fs.DirEntry, err error) error {
+			if err == nil && !e.IsDir() {
+				restored = append(restored, strings.TrimPrefix(name, s.nas.root+"/"))
+			}
+			return err
+		}))
+		if want := []string{"back/video/Extras/one.mkv", "back/video/Wedding.mkv"}; !slices.Equal(restored, want) {
+			t.Errorf("the restore has made %q, want %q", restored, want)
+		}
 		s.wantSame("back/video/Wedding.mkv", wedding, changed.ModTime())
 		s.wantSame("back/video/Extras/one.mkv", noise("one", 1_100_000), changed.ModTime())
 		if _, err := os.Stat(s.nas.path("back/video/Extras/two.mkv")); err == nil {

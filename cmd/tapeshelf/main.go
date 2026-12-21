@@ -20,6 +20,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/lab"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/server"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
@@ -67,6 +68,14 @@ func run(environ []string, logOutput io.Writer) error {
 	cfg, err := config.Load(environ)
 	if err != nil {
 		return err
+	}
+	// Before anything is written to them. Demo mode touches none of them.
+	if !cfg.Demo.Value {
+		folders := storage.New(storage.Config{Root: cfg.StorageDir.Value, Data: cfg.DataDir.Value, Staging: cfg.StagingDir.Value})
+		if err := folders.Apart(ctx); err != nil {
+			return fmt.Errorf("the configuration has problems:\n%s and %s must name folders apart from %s: %w; in a container, mount other folders of the computer there",
+				cfg.DataDir.EnvVar, cfg.StagingDir.EnvVar, cfg.StorageDir.EnvVar, err)
+		}
 	}
 
 	// Before the store, so that a second instance fails here and does not migrate
