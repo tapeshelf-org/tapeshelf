@@ -4864,7 +4864,7 @@ components:
           type: object
           minProperties: 1
           properties:
-            backup_dir: { type: [string, "null"], description: An absolute path. }
+            backup_dir: { type: [string, "null"], description: "An absolute path, apart from the data and the staging folder: not one of them, not inside one, and neither of them inside it." }
             backup_keep: { type: [integer, "null"], minimum: 1, maximum: 365 }
             keep_owner: { type: [boolean, "null"] }
             keep_mime: { type: [boolean, "null"] }

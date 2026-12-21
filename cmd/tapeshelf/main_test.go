@@ -366,6 +366,96 @@ func TestRunRefusesFoldersInsideTheStorageFolder(t *testing.T) {
 	}
 }
 
+// The data folder has the catalog, and the staging folder only what tapeshelf deletes, so neither
+// may be inside the other. A backup of the catalog must be apart from both, also when it was
+// chosen in Settings.
+func TestRunRefusesOwnFoldersInsideEachOther(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"data", "staging/data", "storage/backup", "nas"} {
+		if err := os.MkdirAll(filepath.Join(root, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	data, staging, storage := filepath.Join(root, "data"), filepath.Join(root, "staging"), filepath.Join(root, "storage")
+	taken, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer taken.Close()
+	for _, tt := range []struct {
+		name, data, staging, backups, want string
+	}{
+		{"staging inside data", data, filepath.Join(data, "staging"), "", "the staging folder " + filepath.Join(data, "staging") + " is inside the data folder " + data},
+		{"data inside staging", filepath.Join(staging, "data"), staging, "", "the data folder " + filepath.Join(staging, "data") + " is inside the staging folder " + staging},
+		{"backups in the data folder", data, staging, filepath.Join(data, "backup"), "TAPESHELF_BACKUP_DIR must name a folder apart from TAPESHELF_DATA_DIR and TAPESHELF_STAGING_DIR: " +
+			"the backup folder " + filepath.Join(data, "backup") + " is inside the data folder " + data},
+		{"backups in the staging folder", data, staging, staging, "the backup folder " + staging + " is the staging folder " + staging},
+	} {
+		// The data and the staging folder are compared before the server listens, and the
+		// backups when the catalog is open, which is later.
+		addr := taken.Addr().String()
+		if tt.backups != "" {
+			addr = "127.0.0.1:0"
+		}
+		environ := []string{"TAPESHELF_LISTEN=" + addr, "TAPESHELF_DATA_DIR=" + tt.data, "TAPESHELF_STAGING_DIR=" + tt.staging, "TAPESHELF_STORAGE_DIR=" + storage}
+		if tt.backups != "" {
+			environ = append(environ, "TAPESHELF_BACKUP_DIR="+tt.backups)
+		}
+		err := refusedAtStart(t, environ)
+		if err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%s: run = %v, want an error with %q", tt.name, err, tt.want)
+		}
+		if _, err := os.Stat(filepath.Join(tt.data, store.FileName)); err == nil && tt.backups == "" {
+			t.Errorf("%s: run has created the catalog", tt.name)
+		}
+	}
+
+	// A folder chosen in Settings, which a link has later put into the data folder. Only the
+	// variable can replace it, because the server does not start.
+	link := filepath.Join(root, "link")
+	if err := os.Symlink(filepath.Join(root, "nas"), link); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(t.Context(), data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = st.WriteTx(t.Context(), func(q *gen.Queries) error {
+		return q.SetSetting(t.Context(), gen.SetSettingParams{Key: "catalog.backup_dir", Value: `"` + link + `"`})
+	})
+	if err := errors.Join(err, st.Close(), os.Remove(link), os.Symlink(data, link)); err != nil {
+		t.Fatal(err)
+	}
+	environ := []string{"TAPESHELF_LISTEN=127.0.0.1:0", "TAPESHELF_DATA_DIR=" + data, "TAPESHELF_STAGING_DIR=" + staging, "TAPESHELF_STORAGE_DIR=" + storage}
+	err = refusedAtStart(t, environ)
+	if want := "the backup folder " + link + " is the data folder " + data; err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "chosen in Settings, so set TAPESHELF_BACKUP_DIR") {
+		t.Errorf("chosen in Settings: run = %v, want an error with %q", err, want)
+	}
+	if entries, err := os.ReadDir(data); err != nil || slices.ContainsFunc(entries, func(e os.DirEntry) bool { return strings.HasPrefix(e.Name(), "tapeshelf-catalog-") }) {
+		t.Errorf("the data folder has %v, %v", entries, err)
+	}
+	// The variable wins over Settings.
+	runUntilSIGTERM(t, append(environ, "TAPESHELF_BACKUP_DIR="+filepath.Join(storage, "backup")), func(string) {})
+}
+
+// refusedAtStart returns the error of run, or stops the server and returns nil if it has started.
+func refusedAtStart(t *testing.T, environ []string) error {
+	t.Helper()
+	log := &logWatcher{addr: make(chan string, 1)}
+	result := make(chan error, 1)
+	go func() { result <- run(environ, log) }()
+	select {
+	case err := <-result:
+		return err
+	case <-log.addr:
+		if err := syscall.Kill(syscall.Getpid(), syscall.SIGTERM); err != nil {
+			t.Fatal(err)
+		}
+		<-result
+		return nil
+	}
+}
+
 // The engine of the jobs starts with the server and puts the jobs in order that
 // the last process left behind.
 func TestRunRecoversJobs(t *testing.T) {

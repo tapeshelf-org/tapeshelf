@@ -3,6 +3,7 @@ package storage
 import (
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -24,10 +25,16 @@ func TestApartOnTheDisk(t *testing.T) {
 		{"a link to the storage folder in the data folder", data, staging, data + "/storage/photos", nil},
 		{"the same folder", data, storage, storage, []string{"the staging folder " + storage + " is the storage folder " + storage}},
 		{"inside", data, storage + "/photos/tmp", storage, []string{"the staging folder " + storage + "/photos/tmp is inside the storage folder " + storage}},
-		{"the storage folder inside", data, root, storage, []string{"the storage folder " + storage + " is inside the staging folder " + root}},
+		{"the storage folder inside", data, root, storage, []string{"the storage folder " + storage + " is inside the staging folder " + root, "the data folder " + data + " is inside the staging folder " + root, whyOwn}},
 		{"through a link", root + "/photos/new", staging, storage, []string{"the data folder " + root + "/photos/new is inside the storage folder " + storage, "without links"}},
 		{"the storage folder through a link", data, staging, root + "/data-link/archive", []string{"the storage folder " + root + "/data-link/archive is inside the data folder " + data}},
-		{"both", storage, storage + "/x", storage, []string{"the data folder " + storage + " is the storage folder", "the staging folder " + storage + "/x is inside"}},
+		// The data and the staging folder against each other.
+		{"the staging folder is the data folder", data, data, storage, []string{"the data folder " + data + " is the staging folder " + data, whyOwn}},
+		{"the staging folder inside the data folder", data, data + "/staging", storage, []string{"the staging folder " + data + "/staging is inside the data folder " + data, whyOwn}},
+		{"the data folder inside the staging folder", staging + "/data", staging, storage, []string{"the data folder " + staging + "/data is inside the staging folder " + staging, whyOwn}},
+		{"the staging folder in the data folder through a link", data, root + "/data-link/tmp", storage, []string{"the staging folder " + root + "/data-link/tmp is inside the data folder " + data, "without links", whyOwn}},
+		{"a name that only begins like the data folder", data, root + "/data2", storage, nil},
+		{"all three", storage, storage + "/x", storage, []string{"the data folder " + storage + " is the storage folder", "the staging folder " + storage + "/x is inside the storage", "the staging folder " + storage + "/x is inside the data folder " + storage, whyOwn}},
 	} {
 		for _, known := range []table{disk, nil} {
 			f := New(Config{Root: tt.storage, Data: tt.data, Staging: tt.staging})
@@ -75,6 +82,15 @@ func TestApartInAContainer(t *testing.T) {
 			[]string{"the staging folder /staging is also at /storage/.staging, in the storage folder /storage"}},
 		{"a mount in the staging folder", table{overlay, photos, disk(4, "/staging/fast", "/volume1/photos/2026")},
 			[]string{"/staging/fast in the staging folder /staging is also at /storage/photos/2026, in the storage folder /storage"}},
+		{"the staging folder in the data folder", table{overlay, photos, disk(4, "/data", "/volume1/tapeshelf"), disk(5, "/staging", "/volume1/tapeshelf/staging")},
+			[]string{"the staging folder /staging is also at /data/staging, in the data folder /data", whyOwn}},
+		{"the data folder in the staging folder", table{overlay, photos, disk(4, "/data", "/volume1/scratch/db"), disk(5, "/staging", "/volume1/scratch")},
+			[]string{"the data folder /data is also at /staging/db, in the staging folder /staging", whyOwn}},
+		{"the data and the staging folder are one", table{overlay, photos, disk(4, "/data", "/volume1/tapeshelf"), disk(5, "/staging", "/volume1/tapeshelf")},
+			[]string{"the data folder /data is also at /staging, in the staging folder /staging", whyOwn}},
+		{"a mount in the data folder from the staging folder", table{overlay, photos, disk(4, "/staging", "/volume1/scratch"), disk(5, "/data/previews", "/volume1/scratch/previews")},
+			[]string{"/data/previews in the data folder /data is also at /staging/previews, in the staging folder /staging", whyOwn}},
+		{"the data and the staging folder on one share", table{overlay, nfs(4, "/data", "/tapeshelf/data"), nfs(5, "/staging", "/tapeshelf/staging")}, nil},
 		{"another export of the same server", table{overlay, games, nfs(4, "/staging", "/Staging")}, nil},
 		{"an export inside one of the storage folder", table{overlay, games, nfs(4, "/staging", "/Games/tmp")},
 			[]string{"the staging folder /staging is also at /storage/games/tmp, in the storage folder /storage"}},
@@ -109,9 +125,67 @@ func TestApartInAContainer(t *testing.T) {
 	}
 }
 
+// The backups of the catalog are compared with the data and the staging folder, and not with
+// the storage folder, where they usually are.
+func TestBackupApart(t *testing.T) {
+	root := tree(t, "data/", "staging/", "storage/backup/", "elsewhere/")
+	must(t, os.Symlink(root+"/data", root+"/data-link"))
+	data, staging, storage := root+"/data", root+"/staging", root+"/storage"
+	for _, tt := range []struct {
+		name, backups string
+		want          []string
+	}{
+		{"in the storage folder", storage + "/backup/tapeshelf", nil},
+		{"the storage folder", storage, nil},
+		{"elsewhere", root + "/elsewhere", nil},
+		{"none", "", nil},
+		{"a name that only begins like the data folder", root + "/data-backup", nil},
+		{"the data folder", data, []string{"the backup folder " + data + " is the data folder " + data, whyBackup}},
+		{"in the data folder", data + "/backup", []string{"the backup folder " + data + "/backup is inside the data folder " + data, whyBackup}},
+		{"in the data folder through a link", root + "/data-link/backup", []string{"the backup folder " + root + "/data-link/backup is inside the data folder " + data, "without links", whyBackup}},
+		{"in the staging folder", staging + "/backup", []string{"the backup folder " + staging + "/backup is inside the staging folder " + staging, whyBackup}},
+		{"around both", root, []string{"the data folder " + data + " is inside the backup folder " + root, "the staging folder " + staging + " is inside the backup folder " + root, whyBackup}},
+	} {
+		f := New(Config{Root: storage, Data: data, Staging: staging})
+		f.table = func() (table, error) { return nil, errors.New("there is no /proc") }
+		wantApartWith(t, tt.name, f.BackupApart(t.Context(), tt.backups), tt.want)
+	}
+
+	// In a container, where /storage/backup/tapeshelf is mounted from the computer.
+	overlay := mountPoint{id: 1, path: "/", root: "/", filesystem: "overlay", source: "overlay", device: "0:50"}
+	disk := func(id int, at, folder string) mountPoint {
+		return mountPoint{id: id, parent: 1, path: at, root: folder, filesystem: "ext4", source: "/dev/sda1", device: "8:1"}
+	}
+	own := table{overlay, disk(2, "/data", "/volume1/tapeshelf/data"), disk(3, "/staging", "/volume1/tapeshelf/staging")}
+	for _, tt := range []struct {
+		name   string
+		backup mountPoint
+		want   []string
+	}{
+		{"on the NAS", mountPoint{id: 4, parent: 1, path: "/storage/backup/tapeshelf", root: "/", filesystem: "nfs4", source: "nas:/backup/tapeshelf", device: "0:59"}, nil},
+		{"on the disk of the data folder, apart", disk(4, "/storage/backup/tapeshelf", "/volume1/backup/tapeshelf"), nil},
+		{"in the data folder", disk(4, "/storage/backup/tapeshelf", "/volume1/tapeshelf/data/backup"),
+			[]string{"the backup folder /storage/backup/tapeshelf is also at /data/backup, in the data folder /data", whyBackup}},
+		{"around the staging folder", disk(4, "/storage/backup/tapeshelf", "/volume1/tapeshelf"),
+			[]string{"the data folder /data is also at /storage/backup/tapeshelf/data, in the backup folder", "the staging folder /staging is also at /storage/backup/tapeshelf/staging, in the backup folder", whyBackup}},
+	} {
+		f := New(Config{Root: "/storage", Data: "/data", Staging: "/staging"})
+		f.table = func() (table, error) { return append(own, tt.backup), nil }
+		f.resolve = func(p string) (string, error) { return p, nil }
+		wantApartWith(t, "in a container, "+tt.name, f.BackupApart(t.Context(), "/storage/backup/tapeshelf"), tt.want)
+	}
+}
+
 func wantApart(t *testing.T, name string, f *Folders, want []string) {
 	t.Helper()
-	err := f.Apart(t.Context())
+	wantApartWith(t, name, f.Apart(t.Context()), want)
+}
+
+// wantApartWith checks that err has the parts of want, and the reasons for them and no other.
+// Those of the data and the staging folder and of the backups are in want; that of the storage
+// folder goes with every part that names it.
+func wantApartWith(t *testing.T, name string, err error, want []string) {
+	t.Helper()
 	if (err != nil) != (len(want) > 0) {
 		t.Errorf("%s: %v, want %q", name, err, want)
 		return
@@ -121,7 +195,13 @@ func wantApart(t *testing.T, name string, f *Folders, want []string) {
 			t.Errorf("%s: %v, want %q in it", name, err, part)
 		}
 	}
-	if err != nil && !strings.HasSuffix(err.Error(), "tapeshelf writes and deletes files in its own folders, and never changes the storage folder") {
-		t.Errorf("%s: %v does not say why", name, err)
+	expected := map[string]bool{whyStorage: slices.ContainsFunc(want, func(part string) bool { return strings.Contains(part, "the storage folder") })}
+	for _, why := range []string{whyOwn, whyBackup} {
+		expected[why] = slices.Contains(want, why)
+	}
+	for why, yes := range expected {
+		if err != nil && strings.Contains(err.Error(), why) != yes {
+			t.Errorf("%s: %v, want the reason %q: %t", name, err, why, yes)
+		}
 	}
 }

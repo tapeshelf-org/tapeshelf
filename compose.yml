@@ -43,7 +43,8 @@ services:
       # What can be archived: one line for each folder, read-only.
       - /mnt/nas/photos:/storage/photos:ro
       - /mnt/nas/projects:/storage/projects:ro
-      # The nightly backup of the catalog. Use another disk than for /data. The
+      # The nightly backup of the catalog. Use another disk than for /data, and
+      # never a folder in /srv/tapeshelf/data or /srv/tapeshelf/staging. The
       # folder must exist: Docker would create an empty one on the wrong disk if the
       # share is not mounted yet.
       - /mnt/nas/backup/tapeshelf:/storage/backup/tapeshelf

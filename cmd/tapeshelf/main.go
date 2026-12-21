@@ -20,6 +20,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/lab"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/server"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
@@ -70,10 +71,10 @@ func run(environ []string, logOutput io.Writer) error {
 		return err
 	}
 	// Before anything is written to them. Demo mode touches none of them.
+	folders := storage.New(storage.Config{Root: cfg.StorageDir.Value, Data: cfg.DataDir.Value, Staging: cfg.StagingDir.Value})
 	if !cfg.Demo.Value {
-		folders := storage.New(storage.Config{Root: cfg.StorageDir.Value, Data: cfg.DataDir.Value, Staging: cfg.StagingDir.Value})
 		if err := folders.Apart(ctx); err != nil {
-			return fmt.Errorf("the configuration has problems:\n%s and %s must name folders apart from %s: %w; in a container, mount other folders of the computer there",
+			return fmt.Errorf("the configuration has problems:\n%s, %s and %s must name folders apart from one another: %w; in a container, mount other folders of the computer there",
 				cfg.DataDir.EnvVar, cfg.StagingDir.EnvVar, cfg.StorageDir.EnvVar, err)
 		}
 	}
@@ -94,6 +95,9 @@ func run(environ []string, logOutput io.Writer) error {
 	st, err := store.Open(ctx, cfg.DataDir.Value)
 	if err != nil {
 		return errors.Join(err, ln.Close())
+	}
+	if err := backupsApart(ctx, cfg, st, folders); err != nil {
+		return errors.Join(err, st.Close(), ln.Close())
 	}
 	previews, err := openPreviews(ctx, log, cfg.DataDir.Value)
 	if err != nil {
@@ -143,6 +147,31 @@ func run(environ []string, logOutput io.Writer) error {
 	}
 	log.Info("stopped")
 	return nil
+}
+
+// backupsApart refuses a folder for the backups of the catalog in the data or the staging folder,
+// or around one of them, whether the environment or the settings name it. Before the first
+// backup, which could otherwise be written there.
+func backupsApart(ctx context.Context, cfg *config.Config, st *store.Store, folders *storage.Folders) error {
+	current, err := settings.Open(ctx, cfg, st)
+	if err != nil {
+		return err
+	}
+	s, err := current.Get(ctx)
+	if err != nil {
+		return err
+	}
+	dir := s.Catalog.BackupDir
+	err = folders.BackupApart(ctx, dir.Value)
+	if err == nil {
+		return nil
+	}
+	fix := "in a container, mount another folder of the computer there"
+	if dir.Source == config.FromUI {
+		fix = "it was chosen in Settings, so set " + dir.EnvVar + " to replace it"
+	}
+	return fmt.Errorf("the configuration has problems:\n%s must name a folder apart from %s and %s: %w; %s",
+		dir.EnvVar, cfg.DataDir.EnvVar, cfg.StagingDir.EnvVar, err, fix)
 }
 
 // bootID is new after each start of the computer, and the same in a container that was started

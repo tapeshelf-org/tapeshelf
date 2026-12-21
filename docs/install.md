@@ -145,7 +145,7 @@ services:
 Change these lines:
 
 - **`/mnt/nas/photos` and `/mnt/nas/projects`** are examples of folders with files that you want to archive. Put your own on the left. Choose a name for each on the right, under `/storage`. Keep `:ro`, so that tapeshelf cannot change your files.
-- **`/srv/tapeshelf/data` and `/srv/tapeshelf/staging`** are folders of tapeshelf's own. Keep them apart from the folders under `/storage`: not one of them, not inside one, and none of those inside them. tapeshelf writes and deletes files in its own folders, and does not start otherwise; the log says which folders overlap.
+- **`/srv/tapeshelf/data` and `/srv/tapeshelf/staging`** are folders of tapeshelf's own. Keep them apart from the folders under `/storage` and from each other: not one of them, not inside one, and none of those inside them. tapeshelf writes and deletes files in its own folders, and does not start otherwise; the log says which folders overlap. The folder for the backups of the catalog must be apart from these two in the same way.
 - **`TZ`** is your time zone, for the quiet hours, the nightly scan and the nightly backup. Without it, all times are UTC.
 - **`8420:8420`**: if the port is in use already, change the first number.
 
@@ -621,7 +621,7 @@ None of them is needed. Put them under `environment` in `compose.yml`, and run `
 | `TAPESHELF_TAPE_PREFIX` | `T` | start of tape numbers: 1 or 2 capital letters |
 | `TAPESHELF_TAPE_DIGITS` | `3` | digits in tape numbers: 3 or 4 |
 | `TAPESHELF_COPY_SCHEME` | `plus_100` | numbers of copies: `plus_100` or `next_free` |
-| `TAPESHELF_BACKUP_DIR` | `/storage/backup/tapeshelf` | folder for the nightly catalog backup, which must exist and be writable; the default is inside `TAPESHELF_STORAGE_DIR` |
+| `TAPESHELF_BACKUP_DIR` | `/storage/backup/tapeshelf` | folder for the nightly catalog backup, which must exist and be writable; the default is inside `TAPESHELF_STORAGE_DIR`. It must be apart from `TAPESHELF_DATA_DIR` and `TAPESHELF_STAGING_DIR`, or tapeshelf does not start |
 | `TAPESHELF_BACKUP_KEEP` | `30` | how many catalog backups to keep, up to 365 |
 | `TAPESHELF_KEEP_OWNER` | `true` | keep owner and permissions in the catalog and on tapes |
 | `TAPESHELF_KEEP_MIME` | `true` | keep the type from contents in the catalog |

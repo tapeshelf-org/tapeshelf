@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 21, 2026: 1363 decisions; 1340 with a test, 23 not testable here; none waits for an issue.
+As of December 21, 2026: 1365 decisions; 1342 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -1519,6 +1519,8 @@ As of December 21, 2026: 1363 decisions; 1340 with a test, 23 not testable here;
 | A share that does not answer is shown as unreachable and holds up nothing else. | `internal/storage` `TestDeadMountStopsNothingElse`, `TestTreeOfADeadMount` |
 | Symbolic links under `/storage` are neither listed nor followed. | `internal/storage` `TestTreeStaysInside`, `TestExchangedLinkNeverLeadsOutside`, `TestSpeedTestReadsOnlyItsOwnFiles` |
 | `/data` and `/staging` are apart from `/storage`, also through links and other paths to the same folder; tapeshelf does not start otherwise, except in demo mode. | `internal/storage` `TestApartOnTheDisk`, `TestApartInAContainer`; `cmd/tapeshelf` `TestRunRefusesFoldersInsideTheStorageFolder`, `TestDemoModeTouchesNothing` |
+| `/data` and `/staging` are apart from each other in the same way; tapeshelf does not start otherwise. | `internal/storage` `TestApartOnTheDisk`, `TestApartInAContainer` (the cases of the data and the staging folder); `cmd/tapeshelf` `TestRunRefusesOwnFoldersInsideEachOther` |
+| The backup folder is apart from `/data` and `/staging`, also through links and mounts, but may be in `/storage`; the start and Settings refuse it otherwise, the answer of Settings without the typed value, and only a change of the folder is checked. | `internal/storage` `TestBackupApart`; `internal/app` `TestABackupFolderApart`; `cmd/tapeshelf` `TestRunRefusesOwnFoldersInsideEachOther` (also one chosen in Settings and moved by a link) |
 
 ### Scans
 
