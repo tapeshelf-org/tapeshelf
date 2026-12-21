@@ -162,3 +162,15 @@ func TestCheckStaging(t *testing.T) {
 		<-ended
 	})
 }
+
+// The two steps share the product's total limits, including the default used by New.
+func TestDiskSpeedLimits(t *testing.T) {
+	t.Parallel()
+	m := defaultDiskMeter
+	if bytes := 2 * m.part; m.part <= 0 || bytes > 1e9 {
+		t.Errorf("the measurement writes %d bytes, want at most 1 GB", bytes)
+	}
+	if took := 2 * m.limit; m.limit <= 0 || took > 10*time.Second {
+		t.Errorf("the measurement allows %s, want at most 10 seconds", took)
+	}
+}

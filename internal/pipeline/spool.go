@@ -135,5 +135,10 @@ func freeSpace(f *os.File) (int64, error) {
 	if err := unix.Fstatfs(int(f.Fd()), &s); err != nil {
 		return 0, err
 	}
-	return max(0, int64(s.Bavail)*int64(s.Bsize)-StagingReserve), nil
+	return freeSpaceOf(s), nil
+}
+
+// freeSpaceOf leaves room for other programs, also when the disk has less than the reserve.
+func freeSpaceOf(s unix.Statfs_t) int64 {
+	return max(0, int64(s.Bavail)*int64(s.Bsize)-StagingReserve)
 }

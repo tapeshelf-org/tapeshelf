@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"golang.org/x/sys/unix"
 )
 
 // Chunks never lie on each other and never beyond the limit, also if the limit changes and files
@@ -547,4 +548,40 @@ func TestASpeedCloseToTheLimit(t *testing.T) {
 		}
 		r.ok(r.volume.Unmount())
 	})
+}
+
+// The disk has a known amount of free room; the setting is much larger. The real reserve
+// calculation limits growth, rather than a test double that has already subtracted it.
+func TestStagingLeavesOneGBFree(t *testing.T) {
+	t.Parallel()
+	for _, free := range []int64{999e6, 1e9, 1e9 + 100*kB} {
+		t.Run(fmt.Sprint(free), func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				r := newRig(t)
+				r.know(slowShare, 18*kB)
+				d := r.onDisk(1e9)
+				r.p.space = func(*os.File) (int64, error) {
+					return freeSpaceOf(unix.Statfs_t{Bavail: uint64(free - d.size), Bsize: 1}), nil
+				}
+				o := staging(t)
+				o.StagingLimit = 1e9
+				_, err := r.write(o, file("a", slow(400*kB)))
+				r.ok(err)
+				room := max(int64(0), free-1e9)
+				if d.size > room {
+					t.Errorf("the spool took %d of %d free bytes, leaving less than 1 GB", d.size, free)
+				}
+				if room > 0 && d.size != room {
+					t.Errorf("the spool used %d bytes, want the available %d", d.size, room)
+				}
+				if result := r.results[0]; result.Err != nil || result.Staged != (room > 0) {
+					t.Errorf("%+v", result)
+				}
+				r.check()
+				r.ok(r.volume.Unmount())
+				r.empty(o.Staging)
+			})
+		})
+	}
 }

@@ -881,3 +881,48 @@ func TestSlowSecondDrive(t *testing.T) {
 		}
 	})
 }
+
+// There is no source folder to advise about when the other drive feeds the tape,
+// including when a slow drive makes the pipeline use its staging buffer.
+func TestTwoDriveCopyKeepsNoBufferRecords(t *testing.T) {
+	t.Parallel()
+	for _, slow := range []bool{false, true} {
+		t.Run(fmt.Sprintf("slow reader %t", slow), func(t *testing.T) {
+			withTwoAndSpool(t, 0, func(t *testing.T, r *rig) {
+				used := false
+				if slow {
+					r.second.speed = 30_000
+					r.kind.Tune = func(o *pipeline.Options) {
+						o.Buffer, o.Block, o.StageBelow = 100_000, 10_000, 1_000_000
+						before := o.Progress
+						o.Progress = func(p pipeline.Progress) {
+							used = used || p.Phase == pipeline.Staging
+							if before != nil {
+								before(p)
+							}
+						}
+					}
+				}
+				tp, number := r.original()
+				blank := r.blank()
+				r.insert(blank)
+				r.insert2(tp)
+				id, err := r.queue(Request{Tape: number, Copy: 2})
+				r.must(err)
+				if j := r.both(id, tp, nil); j.State != job.Done {
+					t.Fatal(r.says(id))
+				}
+				if slow && !used {
+					t.Error("the slow reader never used the buffer")
+				}
+				r.wantStraight(id)
+				records, err := r.flows.OfJob(t.Context(), id)
+				r.must(err)
+				if len(records) != 0 {
+					t.Errorf("a copy without a source folder stored buffer advice records: %+v", records)
+				}
+				r.wantCopyOf(tp, number, blank, "T101")
+			})
+		})
+	}
+}

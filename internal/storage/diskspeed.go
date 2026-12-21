@@ -143,7 +143,7 @@ type diskMeter struct {
 }
 
 // defaultDiskMeter writes 1 GB at most, in up to ten seconds.
-var defaultDiskMeter = diskMeter{part: 512e6, limit: 5 * time.Second, reserve: 1e9, block: 4 << 20, sync: 32 << 20}
+var defaultDiskMeter = diskMeter{part: 500e6, limit: 5 * time.Second, reserve: 1e9, block: 4 << 20, sync: 32 << 20}
 
 // trialPattern is for the name of the file, which nobody but this test uses.
 const trialPattern = "tapeshelf-speed-*.tmp"

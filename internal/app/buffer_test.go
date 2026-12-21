@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/buffer"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify/notices"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
@@ -132,4 +134,48 @@ func TestCheckBuffer(t *testing.T) {
 			t.Errorf("%+v, %v", b, err)
 		}
 	})
+}
+
+// Old records stay in the catalog, but neither a card nor a notification asks about them.
+func TestBufferAdviceExpiresAfter180Days(t *testing.T) {
+	t.Parallel()
+	for _, days := range []int{179, 181} {
+		t.Run(fmt.Sprintf("%d days", days), func(t *testing.T) {
+			t.Parallel()
+			whenTold(t, noon, func(r *told) {
+				flows, _ := r.withFlows()
+				id := r.counted(flows, badFlow)
+				// Age the committed record without running months of drive polling.
+				err := r.store.WriteTx(r.ctx, func(q *gen.Queries) error {
+					f := gen.AddJobFlowParams{Job: id, Source: movies, At: time.Now().Add(-time.Duration(days) * 24 * time.Hour).Unix(), Generation: 8, Capacity: buffer.TapeFor(8).Capacity}
+					return q.AddJobFlow(r.ctx, f)
+				})
+				if err != nil {
+					r.t.Fatal(err)
+				}
+				if kept, err := flows.OfJob(r.ctx, id); err != nil || len(kept) != 1 || kept[0].Stops != badFlow.Stops {
+					r.t.Fatalf("stored record: %+v, %v", kept, err)
+				}
+				b, err := r.Buffer(r.ctx)
+				if err != nil {
+					r.t.Fatal(err)
+				}
+				news, err := r.BufferNews(r.ctx)
+				if err != nil {
+					r.t.Fatal(err)
+				}
+				messages, err := r.bufferNotices(r.ctx, notices.Moment{})
+				if err != nil {
+					r.t.Fatal(err)
+				}
+				want := 0
+				if days == 179 {
+					want = 1
+				}
+				if len(b.Sources) != want || len(news.Sources) != want || len(messages) != want {
+					r.t.Errorf("after %d days: %d sources, %d cards, %d messages; want %d", days, len(b.Sources), len(news.Sources), len(messages), want)
+				}
+			})
+		})
+	}
 }

@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 21, 2026: 1363 decisions; 1338 with a test, 6 with an issue (some of them also with a test that proves a part), 23 not testable here.
+As of December 21, 2026: 1363 decisions; 1340 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -670,13 +670,13 @@ As of December 21, 2026: 1363 decisions; 1338 with a test, 6 with an issue (some
 | Stops are counted per job and source; syncs, tape changes, pauses, missing shares and refills are not stops. | `internal/pipeline` `TestWhatIsNoStop`, `TestASyncFillsTheMemoryOfTheDrive`, `TestRefillsAreCounted`; `internal/collection/archiving` `TestTheJobSaysWhyTheTapeStops` |
 | Too often: over 100 per full tape, at least 10 in the job, and at least a thirtieth of a tape written. | `internal/buffer` `TestNoReason`, `TestTheLimitIsForAFullTape` |
 | The newest such job decides. | `internal/buffer` `TestWhetherItHelped` |
-| Only records of the last 180 days count. | tapeshelf-cqg.47 |
+| Only records of the last 180 days count. | `internal/app` `TestBufferAdviceExpiresAfter180Days` |
 | Before the first tape, the storage check names a source that would stop the tape too often. | `internal/buffer` `TestBeforeTheFirstTape` |
 | Each reason why staging does not help is found and named. | `internal/buffer` `TestReasons`; `internal/pipeline` `TestObstacles` |
 | The proposal is 100 GB, 150 for LTO-8, 200 for LTO-9, 300 for LTO-10, or less if that is enough. | `internal/buffer` `TestModel`, `TestProposal` |
 | The buffer is filled, then emptied and refilled together; the tape starts early if the rest comes in time; order is kept. | `internal/pipeline` `TestTheSpoolInCircles`, `TestTheLastRunBeginsInTime`, `TestAFileLargerThanTheSpool`; `internal/collection/archiving` `TestASmallJobDoesNotWaitForAFullBuffer` |
 | The buffer never takes more than its size. | `internal/pipeline` `TestStagingIsFilledToTheLimit`, `TestACrampedStagingFolder` |
-| The buffer always leaves 1 GB of the disk free. | tapeshelf-cqg.47 |
+| The buffer always leaves 1 GB of the disk free. | `internal/pipeline` `TestStagingLeavesOneGBFree` |
 | A disk too slow for both at once switches to turns within seconds; too slow even then, files go direct. | `internal/pipeline` `TestTheDiskDoesWhatItCan`, `TestTheDiskIsTooSlow` |
 | Nothing counts as written because it is in the buffer; after a cut, pause or error it is read from the source again. | `internal/pipeline` `TestAnEndInTheMiddleOfBoth`; `internal/collection/archiving` `TestTheBufferIsFilledWhileItIsEmptied` |
 | Up to 100,000 small files wait in the buffer. | `internal/pipeline` `TestSmallFilesFillTheSpool` |
@@ -685,14 +685,14 @@ As of December 21, 2026: 1363 decisions; 1338 with a test, 6 with an issue (some
 | A source found slow in the middle of a large file goes through the buffer from there on. | `internal/pipeline` `TestFoundLate`, `TestSlowSourceIsFoundOut` |
 | A calm card on Overview and Jobs, only for a source that stopped the tape; one message per source. | `internal/web/pages/askbuffer` `TestCard`, `TestStory`; `internal/app` `TestTellingAboutTheBuffer`; `internal/buffer` `TestNews` |
 | `/settings/buffer` has only the steps for this case, with buttons or compose lines. | `internal/web/pages/settings` `TestBufferSteps`, `TestBufferButtons`; `test/e2e` `TestABufferForASlowShare` |
-| A running job takes a new setting with its next tape, a pause or a restart. | tapeshelf-cqg.47 |
+| A running job takes a new setting with its next tape, a pause or a restart. | `internal/collection/archiving` `TestWritingSettingsChangeAtTheNextSession` |
 | The page checks the folder: mounted, free room, speed; a folder in the container or on the source disk is no buffer. | `internal/web/pages/settings` `TestBufferFolder`, `TestCheckBuffer` |
 | The disk is measured only when it matters, never while a job runs, and stops when one begins. | `internal/app` `TestCheckBuffer`; `internal/storage` `TestCheckStaging`; `internal/buffer` `TestNeeded` |
 | The measurement leaves no file behind if the process dies. | `internal/storage` `TestDiskSpeedAfterACrash` |
-| The measurement writes at most 1 GB and takes at most 10 seconds. | tapeshelf-cqg.47 |
+| The measurement writes at most 1 GB and takes at most 10 seconds. | `internal/storage` `TestDiskSpeedLimits` |
 | Whether it helped is said once after the next job: a card for three days and one message. | `internal/buffer` `TestWhetherItHelped`, `TestNews`; `internal/web/pages/settings` `TestBufferWorks` |
 | Copies and rebuilt tapes come from `/staging`, so only its own disk can be too slow. | `internal/buffer` `TestTheStagingFolderItself` |
-| A copy with two drives counts nothing for the advice. | tapeshelf-cqg.47 |
+| A copy with two drives counts nothing for the advice. | `internal/collection/copying` `TestTwoDriveCopyKeepsNoBufferRecords` |
 | "Not now" lasts 30 days, "never" is per source, and the answers can be taken back. | `internal/buffer` `TestAnswers`; `internal/web/pages/settings` `TestBufferAnswers` |
 | None of this ever stops or fails a job. | `internal/buffer` `TestKeepCannotStore` |
 
@@ -1510,7 +1510,7 @@ As of December 21, 2026: 1363 decisions; 1338 with a test, 6 with an issue (some
 | Every mount under `/storage` is listed with kind, source and whether it can be frozen. | `internal/storage` `TestMounts`, `TestKinds` |
 | `/storage` itself is listed only if files lie directly in it or in a folder that is not a mount. | `internal/storage` `TestStorageFolderItself` |
 | Speed is measured with "Check again", but not while a job reads files of the user. | `internal/app` `TestStorage`; `internal/web/pages/setup` `TestCheckAgain` |
-| Speed is measured once when the server starts, and results are not kept over a restart. | tapeshelf-cqg.64 |
+| Speed is measured once when the server starts, unless a job waits or runs, and results are not kept over a restart. | `test/e2e` `TestStorageIsCheckedOncePerServerStart` |
 | The test reads real files of 1 MB or more, at most 20 seconds or 4 GB per mount, one mount after another. | `internal/storage` `TestSpeedTest`, `TestSearchIsLimited`, `TestCheckMeasuresOneAfterTheOther` |
 | The speed test never writes and changes no file, name or time. | `internal/storage` `TestSpeedTestChangesNothing` |
 | On Linux the test first drops its own files from the page cache. | Not testable here: the effect on a measured speed is not observable in a test; `docs/hardware-runs.md` does not cover it |
