@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 21, 2026: 1363 decisions; 1297 with a test, 50 with an issue (some of them also with a test that proves a part), 23 not testable here.
+As of December 21, 2026: 1363 decisions; 1300 with a test, 47 with an issue (some of them also with a test that proves a part), 23 not testable here.
 
 ## Who it is for
 
@@ -1476,7 +1476,7 @@ As of December 21, 2026: 1363 decisions; 1297 with a test, 50 with an issue (som
 | Suggestions come only from folder totals of the first three levels; the folder name never decides. | `internal/collection` `TestRulesIgnoreNames`, `TestFactsFarDown` |
 | A suggested name that is taken gets another one, such as "Games 2". | `internal/collection` `TestSuggestionWithATakenName`, `TestSuggestions` (case "names that are taken") |
 | Before the first scan has ended there are no suggestions, and the page says whether none ran or it was interrupted. | `internal/collection` `TestSuggestions` (case "nothing scanned"); `internal/web/pages/setup` `TestSuggestNote` |
-| A later scan that does not end keeps the suggestions of the scan before. | tapeshelf-cqg.66 |
+| A later scan that does not end keeps the suggestions of the scan before. | `internal/scan` `TestUnfinishedScanKeepsSuggestions` |
 | The first matching rule of the table (`few_files` to `unclear`) decides about a folder. | `internal/collection` `TestRules` |
 | Where no rule is clear, or a quarter differs, the folders inside are judged (`mixed`). | `internal/collection` `TestLook`, `TestSuggestions` (case "what is inside differs") |
 | A folder of 200 GB or more gets its own collection; up to ten small ones of one kind share one or join an existing small one; at most ten, largest first. | `internal/collection` `TestSuggestions`, `TestManyFolders`, `TestSnapshotsFitOnATape` |
@@ -1537,11 +1537,11 @@ As of December 21, 2026: 1363 decisions; 1297 with a test, 50 with an issue (som
 | A confirmation covers exactly the files seen; it is refused if a file is back, a tape lost or the share gone, and otherwise starts a scan. | `internal/scan` `TestAConfirmationThatIsTooLate`, `TestWhatCannotBeConfirmed`, `TestAConfirmationWaitsForAJob` |
 | A share that lost its disk: files count as deleted, then present again when back, with nothing read or written twice. | `internal/scan` `TestAnEmptiedFolder` |
 | A snapshot waits while a folder that had files is empty. | `internal/collection/archiving` `TestSnapshotOfAShareThatIsGone` |
-| A snapshot after files counted as deleted lacks them, the next has them without writing; no copy is deleted because a file is gone. | tapeshelf-cqg.65 |
+| A snapshot after files counted as deleted lacks them, the next has them without writing; no copy is deleted because a file is gone. | `internal/collection/archiving` `TestSnapshotsAfterAnEmptiedFolderReturns` |
 | After a catalog recovery, missing files are asked about even if tapes have them all. | `internal/scan` `TestTheNASIsNotThereAfterARecovery`, `TestSomeFoldersAreNotThereAfterARecovery` |
 | Another share at the same place is accepted if at least half the known files are there. | `internal/scan` `TestAMountThatIsReplaced`, `TestAnEmptiedShareWithOtherFiles` |
 | New files are read in the background, and not while a job uses files of the user. | `internal/scan` `TestJobsComeFirst`, `TestAJobInterruptsReading` |
-| The background reading takes one file at a time from each disk or server. | tapeshelf-cqg.65 |
+| The background reading takes one file at a time from each disk or server. | `internal/scan` `TestBackgroundReadsOneFilePerDisk` |
 | Cloud mounts outside collections are not listed unless asked; inside a collection they are listed but not read. | `internal/scan` `TestACloudMount`; `internal/scan` `TestChangesSayWhatIsOutOfDate` |
 | Folders in no collection keep only totals by age, size and kind, down to three levels. | `internal/scan` `TestFolderStatistics`; `internal/collection` `TestUnassignedFarDown` |
 | A disk missing from a pool looks like deleted files, and they count as back when it returns. | `internal/scan` `TestAPoolThatHasLostADisk` |

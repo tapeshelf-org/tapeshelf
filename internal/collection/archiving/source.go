@@ -107,6 +107,11 @@ func (k *Kind) places(ctx context.Context) ([]storage.Place, gone) {
 // missing says why nothing of the collection can be read. It is for the time before a tape is
 // changed.
 func (w *work) missing(ctx context.Context) (gone, error) {
+	if w.p.snapshot {
+		// Only the scan decides that files are gone. A snapshot can be empty
+		// after a scan has counted every file as deleted.
+		return w.incomplete(ctx)
+	}
 	c, err := w.Collections.Get(ctx, w.p.Collection)
 	if err != nil {
 		return gone{}, err
