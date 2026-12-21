@@ -634,6 +634,55 @@ func TestAJobComesFirst(t *testing.T) {
 	})
 }
 
+// Overview says how far the previews of each collection are that waits to be written.
+func TestEachCollectionHasItsOwnProgress(t *testing.T) {
+	t.Parallel()
+	bubble(t, func(r *rig) {
+		hold := true
+		r.onMake = func(ctx context.Context, name string) (string, error) {
+			if name == "b.jpg" && locked(r, func() bool { return hold }) {
+				<-ctx.Done()
+				return "", ctx.Err()
+			}
+			return "", nil
+		}
+		r.create("family", collection.Photos)
+		r.create("games", collection.Archive)
+		r.write("photos/a.jpg=1", "photos/copy of a.jpg=1", "photos/b.jpg=2", "photos/c.jpg=3", "family/d.jpg=4", "family/e.mp4=5", "games/cover.jpg=6")
+		r.scan()
+		r.run()
+		later()
+		s := r.Status()
+		if got, want := s.Of("photos"), (preview.CollectionStatus{Collection: "photos", Files: 3, Done: 2}); got != want {
+			t.Errorf("photos at work: %+v, want %+v", got, want)
+		}
+		if got, want := s.Of("family"), (preview.CollectionStatus{Collection: "family", Files: 2, Done: 2}); got != want {
+			t.Errorf("family at work: %+v, want %+v", got, want)
+		}
+		if got := s.Of("games"); got != (preview.CollectionStatus{}) {
+			t.Errorf("an archive has %+v", got)
+		}
+		if s.State != preview.Making || s.Files != 5 || s.Done != 4 {
+			t.Errorf("all at work: %+v", s)
+		}
+		r.set(func() { r.job, hold = 57, false })
+		later()
+		r.set(func() { r.job = 0 })
+		later()
+		// Each collection counts what Status counts, so the numbers add up.
+		end := r.Status()
+		end.Collections[0].Done = -1 // a caller cannot change the numbers of the service
+		end = r.Status()
+		photos, family := end.Of("photos"), end.Of("family")
+		if photos.Done != photos.Files || photos.Files < 3 || family != (preview.CollectionStatus{Collection: "family", Files: 2, Done: 2}) {
+			t.Errorf("at the end: photos %+v, family %+v", photos, family)
+		}
+		if end.Files != photos.Files+family.Files || end.Done != photos.Done+family.Done {
+			t.Errorf("at the end: all %d of %d, collections %+v", end.Done, end.Files, end.Collections)
+		}
+	})
+}
+
 // The scanner reads the last new file while somebody makes the list of what is missing, and no
 // event follows.
 func TestAFileThatIsReadMeanwhile(t *testing.T) {

@@ -175,6 +175,14 @@ func OverviewCopiesShort(have, want string) string { return have + "/" + want }
 // OverviewCopiesOf is "1 of 2 copies".
 func OverviewCopiesOf(have, want string) string { return have + " of " + want }
 
+// How far the previews of a Photos collection are that waits to be written.
+func OverviewPreviewsMaking(percent string) string {
+	return "previews are being made now, " + percent + "%"
+}
+func OverviewPreviewsAfter(percent, job string) string {
+	return "previews are " + percent + "% made, the rest after job #" + job
+}
+
 const (
 	OverviewCopyWhenFull = "the others are made from a full tape"
 	OverviewCopyQueued   = "the next one is queued"

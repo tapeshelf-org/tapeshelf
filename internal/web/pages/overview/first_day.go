@@ -246,6 +246,7 @@ func newFirstCollections(o app.Overview, d rowData) CollectionsVM {
 			case next:
 				row.Note = copy.FirstDayWhenInserted
 			}
+			row.Note = join(row.Note, previewsNote(c, d.previews))
 		}
 		vm.Rows = append(vm.Rows, row)
 	}

@@ -131,3 +131,12 @@ func NotQueuedAway(tape, place string) string {
 
 // NotQueuedUnless is added to these four.
 func NotQueuedUnless(size string) string { return "until " + size + " more are waiting" }
+
+// NotQueuedBlankAfter is for a copy that somebody adds while every blank tape is planned: it goes
+// to the end of the queue, and the jobs before it get the blank tapes first.
+func NotQueuedBlankAfter(tapes []string) string {
+	if len(tapes) == 0 {
+		return "queued now, it comes after the jobs in the queue, which get the blank tapes first"
+	}
+	return "queued now, it comes after the jobs for " + and(tapes) + ", which get the blank tapes first"
+}

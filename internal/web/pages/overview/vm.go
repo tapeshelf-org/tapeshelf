@@ -14,6 +14,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
@@ -303,11 +304,12 @@ func onlyForOneCopy(o app.Overview) (app.MissingCopy, bool) {
 
 // rowData is what the rows are made from.
 type rowData struct {
-	all    []collection.Collection
-	jobs   []job.Job // that have not ended
-	waits  []collection.NotQueued
-	drives []drives.Drive
-	now    time.Time
+	all      []collection.Collection
+	jobs     []job.Job // that have not ended
+	waits    []collection.NotQueued
+	drives   []drives.Drive
+	previews *preview.Status // nil if this instance makes none
+	now      time.Time
 }
 
 func newCollections(d rowData) CollectionsVM {
@@ -503,7 +505,7 @@ func newState(c collection.Collection, d rowData) StateVM {
 		if queued.Position <= 1 {
 			vm.Pill = copy.OverviewQueuedNext
 		}
-		vm.Note = join(whyQueued(c, d.all, *queued, begun), copies)
+		vm.Note = join(whyQueued(c, d.all, *queued, begun), previewsNote(c, d.previews), copies)
 		return vm
 	case c.Kind == collection.Snapshot:
 		vm := StateVM{State: copy.OverviewChanged(format.Bytes(waits)), Note: copy.OverviewNoSnapshot}
@@ -546,11 +548,30 @@ func newState(c collection.Collection, d rowData) StateVM {
 			vm.Tone = why.Tone
 		}
 	}
-	vm.Note = join(vm.Note, copies)
+	vm.Note = join(vm.Note, previewsNote(c, d.previews), copies)
 	if n.CanForce() {
 		vm.Action = jobs.Archive(n, collectionsID)
 	}
 	return vm
+}
+
+// previewsNote says how far the previews of a Photos collection are, or "" if all are there.
+func previewsNote(c collection.Collection, s *preview.Status) string {
+	if s == nil {
+		return ""
+	}
+	p := s.Of(c.ID) // only collections of the kind Photos have numbers
+	if p.Done >= p.Files {
+		return ""
+	}
+	percent := strconv.Itoa(format.Percent(p.Done, p.Files))
+	switch {
+	case s.WaitsForJob != 0:
+		return copy.OverviewPreviewsAfter(percent, strconv.FormatInt(s.WaitsForJob, 10))
+	case s.State == preview.Making:
+		return copy.OverviewPreviewsMaking(percent)
+	}
+	return "" // what is left could not be read, which the page Photos explains
 }
 
 func stateOfJob(j job.Job, copies string) StateVM {

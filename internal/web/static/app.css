@@ -1611,6 +1611,20 @@ a.small { color: var(--info); }
 	gap: var(--space-8);
 }
 .setup-new .field-error { scroll-margin-bottom: 160px; } /* above the buttons, which cover the end */
+/* The collections that probably do not get the folder: only their names, in rows. */
+.setup-to-others {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--space-6) var(--space-14);
+	padding: var(--space-4) var(--space-2) 0;
+}
+.setup-to-others .choice { align-items: center; }
+.setup-to-others .choice:has(.choice-note) { flex-basis: 100%; } /* a reason needs the room */
+@media (pointer: coarse), (width < 780px) {
+	/* The radios of two lines do not overlap, and the label reaches past the radio. */
+	.setup-to-others .choice { min-height: calc(var(--control-44) + var(--space-4)); }
+}
 @media (width < 760px) {
 	.setup-folders { grid-template-columns: minmax(0, 1fr); }
 	.setup-folders-path label { flex: 1 1 100%; }

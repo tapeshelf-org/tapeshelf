@@ -74,6 +74,16 @@ func (a *App) Previews(ctx context.Context) (status PreviewsStatus, err error) {
 	return status, err
 }
 
+// PreviewProgress returns how far the previews are, and nil if this instance makes none.
+// Unlike Previews, it reads nothing from a disk, so a page may ask every second.
+func (a *App) PreviewProgress(context.Context) (*preview.Status, error) {
+	if a.previews == nil {
+		return nil, nil
+	}
+	progress := a.previews.Status()
+	return &progress, nil
+}
+
 // DownloadBackup opens a backup of the catalog by the name that it has in Catalog. The caller
 // closes it.
 func (a *App) DownloadBackup(ctx context.Context, name string) (*backup.Download, error) {

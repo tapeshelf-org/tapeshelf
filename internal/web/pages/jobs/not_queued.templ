@@ -20,7 +20,7 @@ templ NotQueued(vm NotQueuedVM) {
 							<div class="grow">
 								<b>{ row.Title }</b>
 								<div class="caption">
-									{ row.Caption }
+									{ row.Caption }{ ifAdded(ctx, row) }
 									if row.Later.Label != "" {
 										· <a href={ row.Later.Href }>{ row.Later.Label }</a>
 									}

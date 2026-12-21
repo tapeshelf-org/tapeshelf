@@ -29,6 +29,9 @@ type NotQueuedRowVM struct {
 	Tone               ui.Tone
 	Link               ui.Link // in place of the actions; its label is "" without any
 	Actions            []ui.Action
+	// IfAdded is what the first action does besides, for the caption of somebody who may use
+	// it, or "".
+	IfAdded string
 }
 
 func (h *Handler) notQueued(ctx context.Context) (templ.Component, error) {
@@ -43,13 +46,29 @@ func (h *Handler) notQueued(ctx context.Context) (templ.Component, error) {
 		if err != nil {
 			return nil, err
 		}
-		for i := range vm.Rows {
-			if vm.Rows[i].Link.Href != "" {
-				vm.Rows[i].Link.Label = copy.JobsBlankCount(countOfBlank(o.BlankTapes))
-			}
-		}
+		withBlank(&vm, o)
 	}
 	return NotQueued(vm), nil
+}
+
+// withBlank completes the rows that wait for a blank tape: the button says how many there are,
+// and a row that can be added all the same says that the jobs in the queue get them first,
+// because a job that somebody adds goes to the end of the queue.
+func withBlank(vm *NotQueuedVM, o app.Overview) {
+	for i := range vm.Rows {
+		row := &vm.Rows[i]
+		if row.Link.Href == "" {
+			continue
+		}
+		row.Link.Label = copy.JobsBlankCount(countOfBlank(o.BlankTapes))
+		if len(row.Actions) > 0 && !o.NotCounted && o.Planned > 0 {
+			numbers := plannedFor(o)
+			if len(numbers) != o.Planned {
+				numbers = nil // some jobs have no number yet
+			}
+			row.IfAdded = copy.NotQueuedBlankAfter(numbers)
+		}
+	}
 }
 
 func newNotQueued(all app.NotQueuedYet, now time.Time) NotQueuedVM {
@@ -257,6 +276,14 @@ func WhyNot(n collection.NotQueued) Why {
 		return Why{copy.NotQueuedMoving, copy.NotQueuedMovingNote, ui.Muted}
 	}
 	return Why{Short: strings.ReplaceAll(string(n.Reason), "_", " "), Tone: ui.Muted}
+}
+
+// ifAdded is the text of IfAdded, if somebody may press the button.
+func ifAdded(ctx context.Context, row NotQueuedRowVM) string {
+	if row.IfAdded == "" || len(row.Actions) == 0 || !ui.May(ctx, "POST", row.Actions[0].URL) {
+		return ""
+	}
+	return " · " + row.IfAdded
 }
 
 func notQueuedClass(vm NotQueuedVM) string {

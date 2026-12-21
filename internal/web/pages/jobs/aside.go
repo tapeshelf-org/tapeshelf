@@ -61,13 +61,7 @@ func newBlank(o app.Overview) BlankVM {
 		return vm
 	}
 	vm.Count = strconv.Itoa(o.Blank)
-	// The numbers are known for the next volume of each job only.
-	var numbers []string
-	for _, c := range o.TapeChanges {
-		if c.Blank && c.Tape != "" {
-			numbers = append(numbers, c.Tape)
-		}
-	}
+	numbers := plannedFor(o)
 	switch {
 	case o.Planned == 0 && o.Blank > 0:
 		note(copy.JobsBlankUnplanned)
@@ -91,6 +85,17 @@ func newBlank(o app.Overview) BlankVM {
 		note(copy.JobsBlankBuy(format.Count(o.ToBuy), what))
 	}
 	return vm
+}
+
+// plannedFor returns the numbers of the blank tapes that the jobs in the queue were promised, in
+// the order of the queue. They are known for the next volume of each job only.
+func plannedFor(o app.Overview) (numbers []string) {
+	for _, c := range o.TapeChanges {
+		if c.Blank && c.Tape != "" {
+			numbers = append(numbers, c.Tape)
+		}
+	}
+	return numbers
 }
 
 func newNotify(all []app.Messages) NotifyVM {

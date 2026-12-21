@@ -73,7 +73,7 @@ templ RestoreForm(vm RestoreVM) {
 					}
 				}
 				<div class="restore-search-button">
-					@ui.Btn(ui.BtnProps{Label: copy.FilesSearch, Kind: ui.BtnSolid, Size: ui.Size40, Submit: true})
+					@ui.Btn(ui.BtnProps{Label: copy.FilesSearch, Kind: searchKind(ctx, vm), Size: ui.Size40, Submit: true})
 				</div>
 			</div>
 			for _, f := range vm.Hidden {

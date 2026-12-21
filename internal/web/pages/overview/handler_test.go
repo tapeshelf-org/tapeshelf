@@ -138,6 +138,7 @@ func TestEventsUpdateThePage(t *testing.T) {
 		{events.SetupUpdated{}, []string{collectionsID, drivesID, firstDayID, nextID, statusID, tilesID}},
 		{events.ScanDone{}, []string{collectionsID, firstDayID, nextID, statusID, tilesID, undecidedID}},
 		{events.CollectionUpdated{}, []string{collectionsID, firstDayID, nextID, statusID, tilesID, undecidedID}},
+		{events.PreviewsProgress{}, []string{collectionsID}},
 	} {
 		a := &sample{App: fixture.Open(fixture.Everyday)}
 		h := a.handler(t)

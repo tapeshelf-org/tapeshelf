@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
 )
 
 const recordings = "/storage/home/mikolaj/recordings"
@@ -108,7 +110,7 @@ func TestChosenFolder(t *testing.T) {
 			t.Errorf("%s: it says %q, want %q", tt.name, said, tt.says)
 		}
 		to := ""
-		for _, o := range vm.To {
+		for _, o := range append(slices.Clone(vm.To), vm.Others...) {
 			if o.Checked {
 				to += o.Value
 				if o.Disabled {
@@ -129,6 +131,39 @@ func TestChosenFolder(t *testing.T) {
 		vm := chosenWith(t, a, choice{folder: "/storage/games", from: "ps5", to: "ps5", top: top})
 		if vm.Action.Disabled == top {
 			t.Errorf("without subfolders %t: the button is %+v", top, vm.Action)
+		}
+	}
+}
+
+// The collection of the dialog, the guess and a new one are on top with what they are; the
+// others are a short list of names, so that the question about the subfolders stays in sight
+// in a window 800 px high.
+func TestOnlyTheLikelyOnesAreOnTop(t *testing.T) {
+	a := &dataApp{App: fixture.Open(fixture.FreshInstall)}
+	values := func(all []ui.ChoiceProps, cards bool) (list []string) {
+		for _, c := range all {
+			list = append(list, c.Value)
+			if c.Card != cards || cards && c.Note == "" {
+				t.Errorf("%s: a card is %t, with the note %q", c.Value, c.Card, c.Note)
+			}
+		}
+		return list
+	}
+	for _, tt := range []struct {
+		name        string
+		choice      choice
+		top, others string
+	}{
+		{"the guess", choice{folder: recordings}, "family-archive new", "ps5 ps4 retro-games photos projects-docs"},
+		{"the guess and the collection of the dialog", choice{folder: recordings, from: "ps5"}, "ps5 family-archive new", "ps4 retro-games photos projects-docs"},
+		{"chosen from the others", choice{folder: recordings, to: "ps4"}, "family-archive new", "ps5 ps4 retro-games photos projects-docs"},
+		{"a new one first", choice{folder: "/storage/home/shared"}, "new", "ps5 ps4 retro-games photos family-archive projects-docs"},
+	} {
+		vm := chosenWith(t, a, tt.choice)
+		top, others := strings.Join(values(vm.To, true), " "), strings.Join(values(vm.Others, false), " ")
+		top = strings.ReplaceAll(top, routes.FoldersToNew, "new")
+		if top != tt.top || others != tt.others {
+			t.Errorf("%s: on top %q, then %q; want %q, then %q", tt.name, top, others, tt.top, tt.others)
 		}
 	}
 }

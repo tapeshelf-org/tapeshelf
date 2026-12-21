@@ -325,7 +325,7 @@ func RestoreForm(vm RestoreVM) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = ui.Btn(ui.BtnProps{Label: copy.FilesSearch, Kind: ui.BtnSolid, Size: ui.Size40, Submit: true}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = ui.Btn(ui.BtnProps{Label: copy.FilesSearch, Kind: searchKind(ctx, vm), Size: ui.Size40, Submit: true}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

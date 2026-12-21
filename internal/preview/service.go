@@ -81,6 +81,25 @@ type Status struct {
 	Files, Done int64
 	// WaitsForJob is the number of the job that has to end before it goes on, or 0.
 	WaitsForJob int64
+	// Collections has the same numbers for each collection of the kind Photos, in the order of
+	// the collections. A content that two of them have counts for each.
+	Collections []CollectionStatus
+}
+
+// CollectionStatus is how far the previews of one collection are.
+type CollectionStatus struct {
+	Collection  string // slug
+	Files, Done int64
+}
+
+// Of returns the numbers of a collection, or the zero value if it has none.
+func (s Status) Of(slug string) CollectionStatus {
+	for _, c := range s.Collections {
+		if c.Collection == slug {
+			return c
+		}
+	}
+	return CollectionStatus{}
 }
 
 // Service makes the previews in the background, and deletes those that a collection does not
@@ -107,7 +126,9 @@ func NewService(c Config) *Service {
 func (s *Service) Status() Status {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.status
+	status := s.status
+	status.Collections = slices.Clone(status.Collections) // update changes them in place
+	return status
 }
 
 // Usage is how much the previews of a collection take.
@@ -232,6 +253,7 @@ func (s *Service) catchUp(ctx context.Context) error {
 		}
 		s.update(func(st *Status) {
 			st.State, st.Files, st.Done = Idle, w.files, w.files-int64(len(w.todo))
+			st.Collections = w.counts()
 			if len(w.todo) > 0 {
 				st.State = Making
 			}
@@ -377,6 +399,18 @@ func (s *Service) sweep(ctx context.Context) error {
 	return nil
 }
 
+// counts returns how far each collection is, before anything of w is done.
+func (w *work) counts() []CollectionStatus {
+	all := make([]CollectionStatus, len(w.collections))
+	for i, c := range w.collections {
+		all[i] = CollectionStatus{Collection: c.Slug, Files: w.perFiles[i], Done: w.perFiles[i]}
+	}
+	for _, t := range w.todo {
+		all[t.collection].Done--
+	}
+	return all
+}
+
 // todo is a file of which something is missing.
 type todo struct {
 	file, content int64
@@ -390,6 +424,7 @@ type work struct {
 	*Service
 	collections []collection.PhotoCollection
 	files       int64
+	perFiles    []int64 // files, by the index in collections
 	todo        []todo
 	progress    *events.Progress
 	places      []storage.Place
@@ -418,6 +453,7 @@ func (s *Service) plan(ctx context.Context) (*work, error) {
 	if w.places, err = s.Files.Places(ctx); err != nil {
 		return w, err
 	}
+	w.perFiles = make([]int64, len(w.collections))
 	for i := range w.collections {
 		if err := w.planCollection(ctx, i); err != nil {
 			return w, fmt.Errorf("collection %s: %w", w.collections[i].Slug, err)
@@ -459,9 +495,15 @@ func (w *work) planCollection(ctx context.Context, index int) error {
 				return err
 			}
 			w.files += int64(len(page))
+			if w.perFiles != nil { // Missing plans one collection alone
+				w.perFiles[index] += int64(len(page))
+			}
 			for _, t := range missing {
 				if planned[t.content] {
 					w.files-- // its content is worked on once
+					if w.perFiles != nil {
+						w.perFiles[index]--
+					}
 					continue
 				}
 				planned[t.content] = true
@@ -750,7 +792,13 @@ func (w *work) keep(ctx context.Context, f finished) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.done = append(w.done, f)
-	w.update(func(st *Status) { st.Done++ })
+	w.update(func(st *Status) {
+		st.Done++
+		slug := w.collections[f.collection].Slug
+		if i := slices.IndexFunc(st.Collections, func(c CollectionStatus) bool { return c.Collection == slug }); i >= 0 {
+			st.Collections[i].Done++
+		}
+	})
 	w.progress.Report()
 	if len(w.done) < keepFiles && time.Since(w.stored) < keepFor {
 		return nil

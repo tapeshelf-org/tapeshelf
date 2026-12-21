@@ -107,6 +107,7 @@ const (
 	FoldersTo         = "Add to"
 	FoldersToNew      = "New collection…"
 	FoldersToNewHow   = "With its own tapes"
+	FoldersOthers     = "Other collections:"
 	FoldersGuess      = "our guess"
 	FoldersInclude    = "Include the subfolders"
 	FoldersIncludeNot = "Without this, only the files directly in it belong to the collection."

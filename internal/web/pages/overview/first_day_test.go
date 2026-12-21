@@ -12,6 +12,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
@@ -23,6 +24,7 @@ type firstDay struct {
 	collections []collection.Collection
 	jobs        []job.Job
 	drives      []drives.Drive
+	previews    *preview.Status
 }
 
 // writing is the sample data, where job 1 writes the first tape.
@@ -42,6 +44,9 @@ func writing(t *testing.T) firstDay {
 		t.Fatal(err)
 	}
 	d.jobs, d.drives = page.Items, a.Drives()
+	if d.previews, err = a.PreviewProgress(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	return d
 }
 
@@ -80,7 +85,7 @@ func (d firstDay) list() CollectionsVM {
 			waits = append(waits, collection.NotQueued{Collection: c.ID, Name: c.Name, Reason: collection.NotLater, Waiting: c.Statistics.WaitingBytes})
 		}
 	}
-	return newFirstCollections(d.o, rowData{all: d.collections, jobs: d.jobs, waits: waits, drives: d.drives, now: golden.Now})
+	return newFirstCollections(d.o, rowData{all: d.collections, jobs: d.jobs, waits: waits, drives: d.drives, previews: d.previews, now: golden.Now})
 }
 
 // keepForLater takes the collections out of the plan.
@@ -269,7 +274,7 @@ func TestFirstCollections(t *testing.T) {
 	want := []string{
 		"Projects & docs: current T001being written · , Writing now · 38% / Projects & docs · Vol. 1 · about 35 min left, then read-back / Open job",
 		"Family archive: planned tape 2 · next, 474 GB to write / when you insert the next blank tape / Planned · 2nd",
-		"Photos: planned tape 3, planned tape 4, 3.00 TB to write /  / Planned · 3rd",
+		"Photos: planned tape 3, planned tape 4, 3.00 TB to write / previews are being made now, 31% / Planned · 3rd",
 		"PS5: planned tape 5, planned tape 6, planned tape 7, 4.10 TB to write /  / Planned · 4th",
 		"PS4: planned tape 8, planned tape 9, 2.90 TB to write /  / Planned · 5th",
 		"Retro Games: planned tape 10, planned tape 11, 2.10 TB to write /  / Planned · 6th",

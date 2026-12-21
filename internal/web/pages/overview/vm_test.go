@@ -13,6 +13,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
@@ -254,6 +255,49 @@ func TestStateOfACollection(t *testing.T) {
 		}
 		vm := newState(tt.c, d)
 		if got := vm.State + " / " + vm.Note + " / " + vm.Pill + vm.Link.Label + vm.Action.Label; got != tt.want {
+			t.Errorf("%s:\ngot  %s\nwant %s", tt.name, got, tt.want)
+		}
+	}
+}
+
+// A Photos collection that waits says how far its previews are, also while it waits for its
+// turn in the queue, and says nothing once they are there or while its own job runs.
+func TestPreviewsOfAWaitingCollection(t *testing.T) {
+	t.Parallel()
+	photos := sampleCollection(t, "photos")
+	photos.Statistics.WaitingBytes = 300 * gb
+	ps5 := sampleCollection(t, "ps5")
+	ps5.Statistics.WaitingBytes = 96 * gb
+	making := &preview.Status{State: preview.Making, Files: 1000, Done: 310, Collections: []preview.CollectionStatus{{Collection: "photos", Files: 1000, Done: 310}}}
+	with := func(change func(s *preview.Status)) *preview.Status {
+		s := *making
+		s.Collections = slices.Clone(making.Collections)
+		change(&s)
+		return &s
+	}
+	notYet := collection.NotQueued{Collection: "photos", Reason: collection.NotYet, Waiting: 300 * gb}
+	queued := []job.Job{{ID: 60, Kind: "write", Collection: "photos", State: job.Queued, Position: 2}}
+	for _, tt := range []struct {
+		name     string
+		c        collection.Collection
+		jobs     []job.Job
+		previews *preview.Status
+		want     string
+	}{
+		{"being made", photos, nil, making, "enough is waiting, so its job is about to be added · previews are being made now, 31%"},
+		{"in the queue", photos, queued, making, "waits for its turn · previews are being made now, 31%"},
+		{"after a job", photos, nil, with(func(s *preview.Status) { s.WaitsForJob = 57 }), "enough is waiting, so its job is about to be added · previews are 31% made, the rest after job #57"},
+		{"all made", photos, nil, with(func(s *preview.Status) { s.State, s.Done, s.Collections[0].Done = preview.Idle, 1000, 1000 }), "enough is waiting, so its job is about to be added"},
+		{"some cannot be read", photos, nil, with(func(s *preview.Status) { s.State = preview.Idle }), "enough is waiting, so its job is about to be added"},
+		{"another collection is at work", photos, nil, with(func(s *preview.Status) { s.Collections[0].Done = 1000 }), "enough is waiting, so its job is about to be added"},
+		{"no previews here", photos, nil, nil, "enough is waiting, so its job is about to be added"},
+		{"an archive", ps5, nil, making, "enough is waiting, so its job is about to be added · Vol. 2 copy queued"},
+		{"its own job writes", photos, []job.Job{running(t, func(j *job.Job) { j.Collection = "photos" })}, making, "PS5: 2 new items → Vol. 3 · about 6 min left, then read-back"},
+	} {
+		why := notYet
+		why.Collection = tt.c.ID
+		d := rowData{all: []collection.Collection{tt.c}, jobs: tt.jobs, waits: []collection.NotQueued{why}, previews: tt.previews, now: golden.Now}
+		if got := newState(tt.c, d).Note; got != tt.want {
 			t.Errorf("%s:\ngot  %s\nwant %s", tt.name, got, tt.want)
 		}
 	}

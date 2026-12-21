@@ -323,7 +323,10 @@ type ChosenVM struct {
 	Notes   []NoteVM
 	Refused string // why no collection can have it
 	To      []ui.ChoiceProps
-	New     *NewVM // the fields of a new collection
+	// Others are the collections that probably do not get the folder, in a shorter list
+	// below To, so that the question about the subfolders stays in sight.
+	Others []ui.ChoiceProps
+	New    *NewVM // the fields of a new collection
 	// AskInclude is false for a folder that has none in it.
 	AskInclude, Include bool
 	Summary             string
@@ -501,8 +504,9 @@ func (vm *ChosenVM) offer(c choice, info *collection.FolderInfo, guess *collecti
 		to = ""
 	}
 
-	// What probably gets it comes first, so that nobody has to look for it in a long list.
-	// The order does not depend on the choice, or the options would move under the pointer.
+	// What probably gets it comes first, with what it is, and the others follow in a short
+	// list with only their names. Neither depends on the choice, or the options would move
+	// under the pointer.
 	likely := slices.Clone(all)
 	slices.SortStableFunc(likely, func(a, b collection.Collection) int {
 		return rank(wishes, a.ID) - rank(wishes, b.ID)
@@ -511,14 +515,19 @@ func (vm *ChosenVM) offer(c choice, info *collection.FolderInfo, guess *collecti
 		if o.State == collection.Stopped {
 			continue
 		}
-		note := copy.CollectionKind(string(o.Kind)) + " · " + format.Bytes(o.Statistics.Bytes)
-		if guess != nil && guess.To == o.ID {
-			note += " · " + copy.FoldersGuess
+		choice := ui.ChoiceProps{Radio: true, Name: fieldTo, Value: o.ID, Title: o.Name, Note: info.Refused[o.ID], Checked: to == o.ID, Disabled: !can(o.ID)}
+		if !slices.Contains(wishes, o.ID) {
+			vm.Others = append(vm.Others, choice)
+			continue
 		}
-		if reason := info.Refused[o.ID]; reason != "" {
-			note = reason
+		choice.Card = true
+		if choice.Note == "" {
+			choice.Note = copy.CollectionKind(string(o.Kind)) + " · " + format.Bytes(o.Statistics.Bytes)
+			if guess != nil && guess.To == o.ID {
+				choice.Note += " · " + copy.FoldersGuess
+			}
 		}
-		vm.To = append(vm.To, ui.ChoiceProps{Radio: true, Card: true, Name: fieldTo, Value: o.ID, Title: o.Name, Note: note, Checked: to == o.ID, Disabled: !can(o.ID)})
+		vm.To = append(vm.To, choice)
 	}
 	fresh := ui.ChoiceProps{Radio: true, Card: true, Name: fieldTo, Value: routes.FoldersToNew, Title: copy.FoldersToNew, Note: copy.FoldersToNewHow, Checked: to == routes.FoldersToNew, Disabled: !can(routes.FoldersToNew)}
 	if reason := info.Refused[""]; reason != "" {

@@ -98,9 +98,10 @@ func (a *App) Catalog(ctx context.Context) (app.CatalogStatus, error) {
 	return s, err
 }
 
-// Previews returns how much the previews take. Nobody makes any in the demo.
-func (a *App) Previews(context.Context) (s app.PreviewsStatus, err error) {
+// Previews returns how much the previews take, and how far they are.
+func (a *App) Previews(ctx context.Context) (s app.PreviewsStatus, err error) {
 	s.File = "/data/previews.db"
+	s.Progress, _ = a.PreviewProgress(ctx)
 	for _, c := range a.home.collections {
 		if c.Kind == collection.Photos {
 			one := preview.Usage{Collection: c.ID}
@@ -111,6 +112,28 @@ func (a *App) Previews(context.Context) (s app.PreviewsStatus, err error) {
 		}
 	}
 	return s, nil
+}
+
+// madePreviews is how far the previews are on the first day, as in the mockup FirstDay (07).
+const madePreviews = 31 // percent
+
+// PreviewProgress returns the previews of the fresh install while they are being made, right
+// after the setup. The other scenarios have all of them.
+func (a *App) PreviewProgress(context.Context) (*preview.Status, error) {
+	if a.scenario != FreshInstall {
+		return nil, nil
+	}
+	s := preview.Status{State: preview.Making}
+	for _, c := range a.home.collections {
+		if c.Kind == collection.Photos {
+			files := c.waiting.files
+			// Rounded up, so that format.Percent, which rounds down, says the same number.
+			done := (files*madePreviews + 99) / 100
+			s.Files, s.Done = s.Files+files, s.Done+done
+			s.Collections = append(s.Collections, preview.CollectionStatus{Collection: c.ID, Files: files, Done: done})
+		}
+	}
+	return &s, nil
 }
 
 // DownloadBackup is refused, because there is no file behind the names.

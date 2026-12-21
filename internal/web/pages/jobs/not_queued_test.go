@@ -162,3 +162,50 @@ func TestNotQueuedFragment(t *testing.T) {
 		t.Errorf("a reader gets %v\n%s", err, page.String())
 	}
 }
+
+// A copy that waits for a blank tape can be added all the same. It goes to the end of the
+// queue, so the row names the jobs that get the blank tapes before it, as the plan has them.
+func TestCopyThatNeedsABlankTape(t *testing.T) {
+	t.Parallel()
+	due, err := fixture.Open(fixture.Everyday).CopiesNotQueued(t.Context())
+	if err != nil || len(due) != 1 || due[0].Reason != collection.NotBlank || !due[0].CanQueue() {
+		t.Fatalf("the household lacks copy 2 of T004: %+v, %v", due, err)
+	}
+	c := due[0]
+	stuck := c
+	stuck.Reason = collection.NotDrivable
+	queue := []app.TapeChange{{Job: 58, Tape: "T010", Blank: true}, {Job: 60, From: "T006", Tape: "T106", Blank: true}, {Job: 61, Tape: "T008"}}
+	with := func(blank app.BlankTapes, changes []app.TapeChange) app.Overview {
+		return app.Overview{Totals: app.Totals{BlankTapes: blank}, TapeChanges: changes}
+	}
+	for _, tt := range []struct {
+		name string
+		due  app.CopyDue
+		o    app.Overview
+		want string
+	}{
+		{"every blank tape is planned", c, with(app.BlankTapes{Blank: 2, Planned: 2}, queue), "queued now, it comes after the jobs for T010 and T106, which get the blank tapes first"},
+		{"a job needs more than its number", c, with(app.BlankTapes{Blank: 2, Planned: 3}, queue), "queued now, it comes after the jobs in the queue, which get the blank tapes first"},
+		{"none is planned", c, with(app.BlankTapes{}, nil), ""},
+		{"nobody has counted them", c, with(app.BlankTapes{NotCounted: true, Planned: 2}, queue), ""},
+		{"no button", stuck, with(app.BlankTapes{Blank: 2, Planned: 2}, queue), ""},
+	} {
+		vm := newNotQueued(app.NotQueuedYet{Copies: []app.CopyDue{tt.due}}, golden.Now)
+		vm.Rows[0].Link.Href = "#" + blankID // as for a copy without a blank tape
+		withBlank(&vm, tt.o)
+		row := vm.Rows[0]
+		if row.IfAdded != tt.want {
+			t.Errorf("%s:\n got %q\nwant %q", tt.name, row.IfAdded, tt.want)
+		}
+		if tt.want == "" {
+			continue
+		}
+		if got := ifAdded(t.Context(), row); got != " · "+tt.want {
+			t.Errorf("%s: the owner reads %q", tt.name, got)
+		}
+		reader := ui.WithMay(t.Context(), func(method, _ string) bool { return method == "GET" })
+		if got := ifAdded(reader, row); got != "" {
+			t.Errorf("%s: whoever may only read gets %q", tt.name, got)
+		}
+	}
+}

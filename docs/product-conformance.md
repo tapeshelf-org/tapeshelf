@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 21, 2026: 1358 decisions; 1266 with a test, 78 with an issue (some of them also with a test that proves a part), 23 not testable here.
+As of December 21, 2026: 1362 decisions; 1270 with a test, 78 with an issue (some of them also with a test that proves a part), 23 not testable here.
 
 ## Who it is for
 
@@ -319,6 +319,7 @@ As of December 21, 2026: 1358 decisions; 1266 with a test, 78 with an issue (som
 | When a volume closes, each missing copy gets one job, lower number first; also lost copies and newly kept copies. | `internal/collection/copying` `TestAutomatic`, `TestAutomaticNeedsBlankTapes`, `TestHold` (keep 2 again) |
 | A lost first copy is a rebuild, not a copy; a copy of a tape that lacks files lacks the same. | `internal/collection/copying` `TestALostFirstCopy`; `internal/collection/rebuilding` `TestACopyLacksWhatItsOriginalLacks` |
 | Missing copies without a job are under "Not queued yet" with their reason (blank tape, drive, staging, too large, suspect). | `internal/collection/copying` `TestRefused`, `TestNoRoomInStaging`, `TestUnreadableOriginal`, `TestAutomaticNeedsBlankTapes`; `internal/web/pages/jobs` `TestNewMissingCopies` |
+| "Add to queue" stays for a copy that needs a blank tape; its line names the jobs that get the blank tapes first, for whoever may add it. | `internal/web/pages/jobs` `TestCopyThatNeedsABlankTape`, `TestPage` (golden `page`) |
 | What waits to be written gets the blank tapes before the copies do. | `test/e2e` `TestWritesComeBeforeCopies` |
 | A cancelled or failed copy job does not come back by itself; "Add to queue", a collection change or a clean check restart it. | `internal/collection/copying` `TestHold`, `TestUnreadableOriginal` (CheckPassed makes it "soon") |
 | Nothing is copied by itself for a stopped collection or before the setup has ended. | `internal/collection/copying` `TestStoppedCollection`, `TestNoCopyDuringSetup` |
@@ -379,6 +380,7 @@ As of December 21, 2026: 1358 decisions; 1266 with a test, 78 with an issue (som
 | Blank tapes needed: promised, waiting and missing copies; to buy is what is missing plus one spare, nothing if none is needed. | `internal/app` `TestBuyingAdvice`; `internal/api` `TestOverviewAgrees` |
 | Uncounted blank tapes are not 0 and get no advice; blank tapes in drives are certain. | `internal/app` `TestBuyingAdvice` (cases "nobody has counted", "more than somebody has counted") |
 | "Next up" lists jobs that need a tape, with earliest times for one drive; no times with several drives or a waiting job. | `internal/app` `TestTapeChanges` |
+| A Photos collection that waits shows how far its own previews are ("being made now, 31%", or "the rest after job #57"), and nothing once they are made or could not be read, or while its own job writes. | `internal/preview` `TestEachCollectionHasItsOwnProgress`; `internal/web/pages/overview` `TestPreviewsOfAWaitingCollection`, `TestFirstCollections`, `TestEventsUpdateThePage` (`PreviewsProgress`) |
 | The page follows jobs, scans and drives by itself. | `internal/web/pages/overview` `TestEventsUpdateThePage` |
 | During a scan the number to buy can be stale, at most 50 times as long as computing it takes. | tapeshelf-cqg.41 |
 
@@ -775,6 +777,7 @@ As of December 21, 2026: 1358 decisions; 1266 with a test, 78 with an issue (som
 | The API takes up to 10,000 entries. | `internal/collection/restoring` `TestRefused` (case "too many exceptions") |
 | Below the selection: tapes in order with places or "in the drive", time and room; asked again only on change. | `internal/web/pages/files` `TestPlan`; `internal/collection/restoring` `TestReads` |
 | A photo with a preview has its small picture. | `internal/web/pages/files` `TestPicturesOfHits` |
+| "Search" is orange until "Restore · add to queue" is there, then grey; whoever may not restore keeps it orange. | `internal/web/pages/files` `TestSearchIsTheMainButtonUntilRestore` |
 | A refusal stands next to what it concerns and keeps what was typed. | `internal/web/pages/files` `TestRefused`, `TestRefusedOnAnotherPage` |
 | A path link selects a file or folder, also gone; absolute or below storage; newest version on tape; unknown paths are searched. | `internal/web/pages/files` `TestPathLink`; `internal/collection` `TestAtPath`; `test/browser` `TestRestoreByPath` |
 | Of several collections with the path, the one whose tapes have it wins, then the current owner. | `internal/collection` `TestAtPath` |
@@ -1460,6 +1463,7 @@ As of December 21, 2026: 1358 decisions; 1266 with a test, 78 with an issue (som
 | "Scan now" starts the first scan; a scan can include cloud mounts when asked. | `internal/web/pages/setup` `TestDataActions` |
 | Each collection card saves every change at once; a change of another field is kept, the same field is refused, showing what is stored and what was typed. | `internal/web/pages/collections` `TestQuickAfterSomebodyElse`; `internal/collection` `TestUpdatesAtTheSameTime` |
 | Each folder in the dialog's tree says to whom it belongs, or that it is left out, not scanned or unreadable. | `internal/web/pages/setup` `TestTreeNotes` |
+| The folder dialog has the collection of the dialog, the guess and a new collection on top as cards, and the others as a short list of names, so that "Include the subfolders" stays in sight at 800 px. | `internal/web/pages/setup` `TestOnlyTheLikelyOnesAreOnTop`, `TestChosenFolder` (goldens `folder-chosen-*`) |
 | Beside the tree the dialog says what is in the chosen folder and why a collection cannot have it. | `internal/web/pages/setup` `TestChosenFolder` |
 | A folder belongs to one collection: a folder of another must be removed there first, folders inside move, those inside a new outer one stay, none twice. | `internal/collection` `TestWhichFoldersCanBeAdded`, `TestFoldersAtTheSameTime`; `internal/web/pages/setup` `TestChosenFolder` (cases "owned", "around") |
 | What is left out stays out until put back, but a folder inside it can be added. | `internal/collection` `TestExclusions`; `internal/web/pages/setup` `TestTreeNotes` |

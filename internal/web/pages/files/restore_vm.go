@@ -1,6 +1,8 @@
 package files
 
 import (
+	"cmp"
+	"context"
 	"fmt"
 	"hash/fnv"
 	"net/url"
@@ -507,6 +509,15 @@ func selection(vm *RestoreVM, d restoreData, names map[string]string, now time.T
 	if !ask.noFolder() {
 		vm.Plan, vm.PlanID = &ui.LazyProps{ID: ask.planID(), URL: ask.plan()}, ask.planID()+"-place"
 	}
+}
+
+// searchKind makes Search the main button of the page until "Restore · add to queue" is there,
+// which is the next thing to do then. Somebody who may not restore never gets that button.
+func searchKind(ctx context.Context, vm RestoreVM) ui.BtnKind {
+	if vm.Ready && ui.May(ctx, strings.ToUpper(cmp.Or(vm.Queue.Method, "POST")), vm.Queue.URL) {
+		return ui.BtnOutline
+	}
+	return ui.BtnPrimary
 }
 
 // needed are the tapes of a restore, in the order in which it asks for them. inside are the

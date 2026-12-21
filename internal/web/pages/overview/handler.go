@@ -21,6 +21,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
@@ -40,6 +41,7 @@ type App interface {
 	Jobs(ctx context.Context, states []job.State, page paging.Request) (paging.Page[job.Job], error)
 	Drives() []drives.Drive
 	Scan(ctx context.Context) (scan.Status, error)
+	PreviewProgress(ctx context.Context) (*preview.Status, error)
 	HideChecklist(ctx context.Context) error
 	DismissDrive(ctx context.Context, serial string) (drives.Drive, error)
 	askbuffer.App
@@ -83,7 +85,8 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 	// These three show how far a job is, so they are loaded every second while one
 	// runs. They must not need anything that takes long.
 	live.Add(collectionsID, access.Read, h.collections, events.JobProgress{}, events.JobUpdated{}, events.QueueChanged{},
-		events.CollectionUpdated{}, events.ScanDone{}, events.TapeUpdated{}, events.DriveUpdated{}, events.SetupUpdated{}, events.BlankTapesChanged{})
+		events.CollectionUpdated{}, events.ScanDone{}, events.TapeUpdated{}, events.DriveUpdated{}, events.SetupUpdated{}, events.BlankTapesChanged{},
+		events.PreviewsProgress{})
 	live.Add(drivesID, access.Read, h.drives, events.JobProgress{}, events.JobUpdated{}, events.DriveUpdated{}, events.TapeUpdated{}, events.SetupUpdated{})
 	live.Add(nextID, access.Read, h.next, events.JobProgress{}, events.JobUpdated{}, events.QueueChanged{},
 		events.TapeUpdated{}, events.TripUpdated{}, events.CollectionUpdated{}, events.ScanDone{}, events.DriveUpdated{}, events.SetupUpdated{}, events.BlankTapesChanged{})
@@ -254,7 +257,11 @@ func (h *Handler) collections(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := rowData{all: all, jobs: jobs, waits: waits, drives: h.app.Drives(), now: h.now()}
+	previews, err := h.app.PreviewProgress(ctx)
+	if err != nil {
+		return nil, err
+	}
+	d := rowData{all: all, jobs: jobs, waits: waits, drives: h.app.Drives(), previews: previews, now: h.now()}
 	if o, is := h.onFirstDay(ctx); is {
 		return Collections(newFirstCollections(o, d)), nil
 	}

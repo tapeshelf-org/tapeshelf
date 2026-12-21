@@ -156,6 +156,14 @@ templ folderTo(vm ChosenVM) {
 					@folderNew(*vm.New)
 				}
 			}
+			if len(vm.Others) > 0 {
+				<div class="setup-to-others" role="group" aria-labelledby="setup-to-others">
+					<span id="setup-to-others" class="small muted">{ copy.FoldersOthers }</span>
+					for _, c := range vm.Others {
+						@ui.Choice(c)
+					}
+				</div>
+			}
 		</fieldset>
 		if vm.AskInclude {
 			<div>
