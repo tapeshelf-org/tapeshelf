@@ -58,6 +58,54 @@ func TestUnreadable(t *testing.T) {
 	})
 }
 
+// The log names the first 100 files that could not be read, and only counts the others. Some are
+// lost together with their pack and some one by one, and all count together.
+func TestManyUnreadable(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		const named = 100 // docs/product.md, "Finding and restoring files"
+		var names []string
+		for i := range named + 1 {
+			name := fmt.Sprintf("g/one/%03d", i)
+			r.put(name, 300)
+			names = append(names, name)
+		}
+		r.put("g/fine", 2000)
+		g := r.collect("g")
+		r.scan()
+		packed, single := names[:named-1], names[named-1:]
+		tp, _ := r.tape(g, 1, 1, func(h *hand) {
+			h.files("g/fine")
+			h.pack("g/one/pack-0001.tar", packed...)
+			h.files(single...)
+		})
+		r.must(tp.MakeUnreadable("g/one/pack-0001.tar", 0))
+		for _, name := range single {
+			r.must(tp.Corrupt(name, 10))
+		}
+		before := r.tree()
+		r.insert(tp)
+		id := r.queue(object{"folders": []object{{"collection": g, "path": r.path("g")}}, "to": r.path("back")})
+		r.until(id, job.Done)
+		r.wantNew(before, below("back", "g/fine"))
+		var told []string
+		for line := range strings.Lines(r.lines(id)) {
+			if strings.Contains(line, "could not be restored") {
+				told = append(told, line)
+			}
+		}
+		if len(told) != named || !strings.Contains(told[len(told)-1], "More files like this are only counted.") {
+			t.Errorf("the log names %d files, want %d, and then says that the others are counted:\n%s", len(told), named, strings.Join(told, ""))
+		}
+		// The tape has the pack first, so the 100th is a single file, and the 101st is not named.
+		r.says(id, "“back/g/one/000” could not be restored: T001 cannot be read there, and there is no other place to read it from.",
+			"“back/g/one/099” could not be restored: T001 does not have what was written to it, and there is no other place to read it from. More files like this are only counted.",
+			"1 file was restored", "101 could not be read.")
+		if log := r.lines(id); strings.Contains(log, "g/one/100") {
+			t.Errorf("the log names the 101st file:\n%s", log)
+		}
+	})
+}
+
 // A job of which nothing came back has failed.
 func TestNothingIsReadable(t *testing.T) {
 	with(t, func(t *testing.T, r *rig) {

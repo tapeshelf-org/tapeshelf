@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 21, 2026: 1363 decisions; 1271 with a test, 78 with an issue (some of them also with a test that proves a part), 23 not testable here.
+As of December 21, 2026: 1363 decisions; 1276 with a test, 73 with an issue (some of them also with a test that proves a part), 23 not testable here.
 
 ## Who it is for
 
@@ -793,10 +793,10 @@ As of December 21, 2026: 1363 decisions; 1271 with a test, 78 with an issue (som
 | By default files go to `/storage/restore/<date>`; or back where they were; or another folder. | `internal/collection/restoring` `TestWhichCopy`, `TestConflicts` |
 | Never overwritten: a file in the way makes `x.restored`, also if equal; the API can skip or overwrite. | `internal/collection/restoring` `TestConflicts` |
 | Never into or around a collection folder, outside storage, through a link, or to an unmounted or read-only share. | `internal/collection/restoring` `TestRefused`, `TestShareIsGone`, `TestLinkOnTheWay` |
-| Never into the folder of the catalog backups. | tapeshelf-cqg.49 |
+| Never into the folder of the catalog backups. | `internal/collection/restoring` `TestRefused` (cases "the folder of the backups", "in the folder of backups") |
 | A file gets its name only when complete; temporary names are invisible to scans; a cancel deletes partial files. | `internal/collection/restoring` `TestInterrupted`, `TestCancelAndPause`, `TestCancelAfterACrash`; `internal/storage` `TestTemporaryFilesAreNotListed`; `test/e2e` `TestRestoreFromTwoTapes` (a power cut, after which each file comes once) |
 | What one tape cannot give comes from another; the rest comes back; the job fails only if nothing came back. | `internal/collection/restoring` `TestUnreadable`, `TestUnreadablePart`, `TestNothingIsReadable` |
-| The log names at most the first 100 unreadable files. | tapeshelf-cqg.49 |
+| The log names at most the first 100 unreadable files. | `internal/collection/restoring` `TestManyUnreadable` |
 | Tapes are only read: a tape that needs a repair is ejected and asked for with its tab closed. | `internal/collection/restoring` `TestTapeThatNeedsARepair` |
 | A restore that certainly does not fit is refused; a full disk stops the job, which resumes later. | `internal/collection/restoring` `TestRefused`, `TestNoRoom` |
 | Several versions come back side by side as `x.version-2`. | `internal/collection/restoring` `TestVersions` |
@@ -836,12 +836,12 @@ As of December 21, 2026: 1363 decisions; 1271 with a test, 78 with an issue (som
 | A folder that has left the collection comes back; the storage folder means everything. | `internal/collection/restoring` `TestAsOf`; `internal/catalog` `TestPastOfAFolderThatHasLeft` |
 | One part of a folder can be chosen; two parts give each file once, and the plan says "about". | `internal/collection/restoring` `TestAPartOfASnapshot` |
 | What the snapshot left out does not come back, and no other version replaces it; plan and log name it. | `internal/collection/restoring` `TestAsOfNamesWhatIsLeftOut`; `internal/web/pages/files` `TestPlanAsOf` |
-| Plan and log name at most 100 left-out files. | tapeshelf-cqg.49 |
-| No empty folders or links; a touched file gets the time of its content; owner and mode are the last with that content. | tapeshelf-cqg.50 |
+| Plan and log name at most 100 left-out files. | `internal/collection/restoring` `TestAsOfNamesAtMost100LeftOut` |
+| No empty folders or links; a touched file gets the time of its content; owner and mode are the last with that content. | `internal/collection/restoring` `TestAsOfWhatDoesNotComeBack` |
 | The tape with most of the selection is read; ties use the usual order; suspect last. | `internal/collection/restoring` `TestAsOfWithTwoChains` |
 | With a chain tape lost, the rest still comes back, and the plan counts what no tape has. | `internal/collection/restoring` `TestAsOfWithLostTapes` |
 | By default into `/storage/restore/<collection>-<date>-<time>`. | `internal/collection/restoring` `TestAsOf` |
-| `/staging` is not used for a restore. | tapeshelf-cqg.50 |
+| `/staging` is not used for a restore. | `test/e2e` `TestSnapshotsOfAFolder` (the staging folder is gone while it restores) |
 | Back where files were, existing files stay and the restored one is `x.restored`; even with overwrite, newer files stay. | `internal/collection/restoring` `TestAsOfToWhereTheFilesWere` |
 
 ### Backups of the catalog

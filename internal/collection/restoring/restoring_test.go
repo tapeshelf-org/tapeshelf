@@ -389,6 +389,8 @@ func TestRefused(t *testing.T) {
 			"a file":                     {object{"files": large, "to": r.path("other/file")}, fault.BadRequest, ""},
 			"in a collection":            {object{"files": large, "to": r.path("g/back")}, fault.BadRequest, "folder of a collection"},
 			"the folder of a collection": {object{"files": large, "to": r.path("g")}, fault.BadRequest, "folder of a collection"},
+			"the folder of the backups":  {object{"files": large, "to": r.path("backup/tapeshelf")}, fault.BadRequest, "where the backups of the catalog are"},
+			"in the folder of backups":   {object{"files": large, "to": r.path("backup/tapeshelf/back")}, fault.BadRequest, "where the backups of the catalog are"},
 		} {
 			_, err := r.engine.Queue(t.Context(), r.spec(c.params))
 			f, ok := errors.AsType[*fault.Error](err)
@@ -399,6 +401,10 @@ func TestRefused(t *testing.T) {
 			if ok && c.params["to"] != nil && f.Details["field"] != "to" {
 				t.Errorf("%s: the fault has the details %v", name, f.Details)
 			}
+		}
+		// Beside the backups is no place of theirs.
+		if _, err := r.engine.DryRun(t.Context(), r.spec(object{"files": large, "to": r.path("backup/other")})); err != nil {
+			t.Errorf("beside the folder of the backups: %v", err)
 		}
 		r.put("a/b/c", 1)
 		r.collect("a/b")

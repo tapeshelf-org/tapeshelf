@@ -244,7 +244,9 @@ func (r *rig) start(st *store.Store) {
 	ctx, cancel := context.WithCancel(r.t.Context())
 	log, bus := slog.New(slog.DiscardHandler), events.New()
 	data := r.t.TempDir()
-	cfg, err := config.Load([]string{"TAPESHELF_DATA_DIR=" + data, "TAPESHELF_KEEP_OWNER=true", "TAPESHELF_KEEP_XATTRS=true"})
+	// The NAS is the storage folder, so the backups of the catalog are below it, as they are by
+	// default.
+	cfg, err := config.Load([]string{"TAPESHELF_DATA_DIR=" + data, "TAPESHELF_STORAGE_DIR=" + r.nas, "TAPESHELF_KEEP_OWNER=true", "TAPESHELF_KEEP_XATTRS=true"})
 	r.must(err)
 	current, err := settings.Open(ctx, cfg, st)
 	r.must(err)

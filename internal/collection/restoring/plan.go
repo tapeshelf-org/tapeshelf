@@ -140,7 +140,7 @@ func (w *work) snapshot(then *collection.SelectedAsOf) error {
 		}
 	}
 	if more := then.LeftOut - int64(len(then.LeftOutFiles)); more > 0 {
-		return w.log("%s like this are not in the snapshot either.", count(more, "more file", "more files"))
+		return w.log("%s not in the snapshot either.", count(more, "more file like this is", "more files like this are"))
 	}
 	return nil
 }

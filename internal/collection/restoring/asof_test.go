@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"slices"
@@ -12,9 +13,12 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta/filemetatest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
@@ -80,7 +84,11 @@ func (c *chain) finish(id, job int64, leaveOut ...string) {
 	var entries []catalog.Written
 	r.fill(c.tape, c.made, job, func(h *hand) {
 		var small []string
-		for _, name := range slices.Sorted(maps.Keys(r.docs("d"))) {
+		docs := r.docs("d")
+		for _, name := range slices.Sorted(maps.Keys(docs)) {
+			if strings.HasPrefix(docs[name], "link to ") {
+				continue // no collection has links
+			}
 			content := r.content(name)
 			if hash := sha256.Sum256(content); c.has[hash] || slices.Contains(leaveOut, name) {
 				continue
@@ -413,6 +421,157 @@ func TestAsOfNamesWhatIsLeftOut(t *testing.T) {
 			}
 		}
 	})
+}
+
+// The plan and the log name the first 100 files that a snapshot left out, and count the others.
+// They are in two folders, so that no folder alone has more than 100.
+func TestAsOfNamesAtMost100LeftOut(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		const named = 100 // docs/product.md, "Restoring a snapshot"
+		r.put("d/a", 100)
+		var out, want []string
+		for i := range named + 1 {
+			name := fmt.Sprintf("d/%s/%03d", map[bool]string{true: "busy", false: "more"}[i < 60], i)
+			r.put(name, 50)
+			out = append(out, name)
+			if i < named {
+				want = append(want, r.path(name))
+			}
+		}
+		r.collectAs("d", collection.Snapshot)
+		c := r.chain(1)
+		s := c.take(out...)
+		r.insert(c.tape)
+
+		params := object{"folders": []object{{"collection": "d", "path": r.path("d/busy")}, {"collection": "d", "path": r.path("d/more")}},
+			"files": r.selected("d/a"), "as_of": s.at, "to": r.path("back")}
+		if p := r.plan(params); p.Files != 1 || p.LeftOut != named+1 || !slices.Equal(p.LeftOutFiles, want) {
+			t.Errorf("the plan has %d files, %d left out, and names %d of them, want 1, %d and the first %d", p.Files, p.LeftOut, len(p.LeftOutFiles), named+1, named)
+		}
+		id := r.queue(params)
+		r.until(id, job.Done)
+		var told []string
+		for line := range strings.Lines(r.lines(id)) {
+			if strings.Contains(line, "is not in the snapshot, because") {
+				told = append(told, line)
+			}
+		}
+		for i, name := range want {
+			if i >= len(told) || !strings.HasPrefix(told[i], "“"+name+"”") {
+				t.Errorf("line %d of the log about what was left out is not about %s", i+1, name)
+				break
+			}
+		}
+		if len(told) != named {
+			t.Errorf("the log names %d files that were left out, want %d", len(told), named)
+		}
+		r.says(id, "1 more file like this is not in the snapshot either.", "1 file was restored", "101 are not in the snapshot.")
+		r.wantBack("the snapshot", "back", s.below("d/a"))
+	})
+}
+
+// Empty folders and links do not come back, because no snapshot has them. A file that only got
+// another time has the time at which a snapshot first had its content. Owner, permissions and
+// attributes are the last that the file had with its content, also those of a scan between two
+// snapshots.
+func TestAsOfWhatDoesNotComeBack(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		first, second := noise("first", 900), noise("second", 950)
+		r.write("d/kept", first, day)
+		r.put("d/touched", 800)
+		r.must(os.MkdirAll(r.path("d/hollow/deeper"), 0o755))
+		r.must(os.Symlink("kept", r.path("d/link")))
+		filemetatest.Set(t, r.path("d/kept"), "user.colour", []byte("red"))
+		own := group(t, r.path("d/kept"))
+		r.collectAs("d", collection.Snapshot)
+		c := r.chain(1)
+		var all []taken
+		all = append(all, c.take())
+
+		// Only the time of one and the details of the other change, twice.
+		later := day.Add(time.Hour)
+		r.must(os.Chtimes(r.path("d/touched"), later, later))
+		r.must(os.Chmod(r.path("d/kept"), 0o600))
+		filemetatest.Set(t, r.path("d/kept"), "user.colour", []byte("blue"))
+		all = append(all, c.take())
+		r.must(os.Chmod(r.path("d/kept"), 0o604))
+		filemetatest.Set(t, r.path("d/kept"), "user.colour", []byte("green"))
+		other := otherGroup(t, r.path("d/kept"))
+		r.scan()
+		// Then the content changes, with other details again.
+		r.write("d/kept", second, day.Add(2*time.Hour))
+		filemetatest.Set(t, r.path("d/kept"), "user.colour", []byte("yellow"))
+		if other >= 0 {
+			r.must(os.Lchown(r.path("d/kept"), -1, own))
+		}
+		all = append(all, c.take())
+		r.insert(c.tape)
+
+		touched := fmt.Sprintf("%x %v %v", sha256.Sum256(noise("d/touched", 800)), day.UTC(), fs.FileMode(0o640))
+		for i, s := range all {
+			what := fmt.Sprintf("snapshot %d", i+1)
+			want := map[string]string{"d/touched": touched}
+			colour, gid := "green", other
+			if i < 2 {
+				want["d/kept"] = fmt.Sprintf("%x %v %v", sha256.Sum256(first), day.UTC(), fs.FileMode(0o604))
+			} else {
+				want["d/kept"] = fmt.Sprintf("%x %v %v", sha256.Sum256(second), day.Add(2*time.Hour).UTC(), fs.FileMode(0o640))
+				colour, gid = "yellow", own
+			}
+			if s.tree["d/link"] != "link to kept" {
+				t.Errorf("%s: the folder did not have the link, but %q", what, s.tree["d/link"])
+			}
+			params := r.folderOf("d", s.at)
+			params["to"] = r.path("back")
+			r.until(r.queue(params), job.Done)
+			value := make([]byte, 10)
+			if n, err := unix.Getxattr(r.path("back/d/kept"), "user.colour", value); err != nil || string(value[:n]) != colour {
+				t.Errorf("%s: the attribute is %q, %v, want %q", what, value[:max(n, 0)], err, colour)
+			}
+			if got := group(t, r.path("back/d/kept")); other >= 0 && got != gid {
+				t.Errorf("%s: the group is %d, want %d", what, got, gid)
+			}
+			if _, err := os.Lstat(r.path("back/d/hollow")); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("%s: an empty folder has come back: %v", what, err)
+			}
+			r.wantBack(what, "back", want)
+		}
+	})
+}
+
+// group is that of a file.
+func group(t *testing.T, name string) int {
+	t.Helper()
+	var info unix.Stat_t
+	if err := unix.Lstat(name, &info); err != nil {
+		t.Fatal(err)
+	}
+	return int(info.Gid)
+}
+
+// otherGroup gives a file another group, and returns it. A user who is not root can only choose
+// one of his groups; with only one, it returns -1. Then the permissions stand for the group,
+// because the catalog keeps them together, as one owner.
+func otherGroup(t *testing.T, name string) int {
+	t.Helper()
+	own := group(t, name)
+	if os.Getuid() == 0 {
+		next := own + 1000
+		if err := os.Lchown(name, -1, next); err != nil {
+			t.Fatal(err)
+		}
+		return next
+	}
+	groups, err := os.Getgroups()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range groups {
+		if g != own && os.Lchown(name, -1, g) == nil {
+			return g
+		}
+	}
+	return -1
 }
 
 // What a newer chain has of an older snapshot is read from there, if no drive here can read the

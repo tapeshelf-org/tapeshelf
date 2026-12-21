@@ -1,11 +1,13 @@
 package e2e
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -153,9 +155,17 @@ func TestSnapshotsOfAFolder(t *testing.T) {
 		s.wantPage("/tapes?tape=T001", "Projects & docs Vol. 1 Snapshot 3 snapshots", "In the drive now")
 		s.wantPage("/tapes/T001/copy", "Projects & docs has a chain of snapshots")
 
-		// Each one comes back as a whole and in part, after everything on the NAS is gone.
+		// Each one comes back as a whole and in part, after everything on the NAS is gone. The
+		// staging folder is gone too, because a restore can be larger than it, so it never uses it.
 		s.must(os.RemoveAll(s.nas.path("docs")))
 		s.must(os.Mkdir(s.nas.path("docs"), 0o755))
+		staging := filepath.Join(s.process.dir, "staging")
+		s.must(os.Remove(staging))
+		defer func() {
+			if _, err := os.Lstat(staging); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("a restore has made the staging folder: %v", err)
+			}
+		}()
 		for i, tree := range want {
 			s.restoreAsOf(docs, "docs", taken[i].TakenAt, tree)
 			part := maps.Clone(tree)
