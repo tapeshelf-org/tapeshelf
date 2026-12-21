@@ -554,3 +554,16 @@ func (f *fleet) needs(jobs []*gen.Job, serial, tape string, blank bool, before t
 	}
 	return 0
 }
+
+// soon returns the first job that is scheduled to begin before a time and that the drive may run,
+// whatever its tapes are, or 0. Whoever keeps the drive busy for minutes lets such a job go first.
+func (f *fleet) soon(jobs []*gen.Job, serial string, before time.Time) int64 {
+	drive := f.find(serial)
+	for _, j := range jobs {
+		if drive != nil && State(j.State) == Scheduled && j.HoldsDrive == 0 && time.Unix(*j.ScheduledAt, 0).Before(before) &&
+			(f.mayRun(drive, j) || f.pairs(f.pair(j), drive)) {
+			return j.ID
+		}
+	}
+	return 0
+}

@@ -462,3 +462,85 @@ func timeless(fates []library.Fate) []library.Fate {
 	}
 	return fates
 }
+
+// After a recovery of the catalog from the tapes, nobody knows whether the new tape has got files since
+// its older copies were made. So they are no whole copy of it, in whatever order the tapes are read, and
+// a copy is due as soon as the new tape is full. PS5 wants two copies. Its volumes 1 and 2 have moved to
+// T003, and in some cases from there to T004.
+func TestOlderCopiesAfterARecovery(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	of := func(n, first, volume, copy int, full bool) library.Described {
+		return library.Described{
+			ID: fmt.Sprintf("T%03d", n), Barcode: fmt.Sprintf("T%05dL5", n), Generation: 5, Cartridge: fmt.Sprint("HU", n), UUID: fmt.Sprint("uuid ", n), Collection: "ps5",
+			FirstVolume: first, Volume: volume, Copy: copy, Full: full, FormattedAt: at, WrittenAt: at.Add(time.Duration(n) * time.Hour), Usage: empty,
+		}
+	}
+	// read adds tapes as internal/recovery does: the files come between the two calls.
+	read := func(s *shelf, all ...library.Described) {
+		for _, d := range all {
+			s.do(func(t *library.Tx) error { _, err := t.Describe(d); return err })
+			s.onTape(d.ID, "games/"+d.ID)
+			s.do(func(t *library.Tx) error { return t.CloseDescribed(d) })
+		}
+	}
+	// after looks at the older copies of the last new tape, which is open, and fills it.
+	after := func(s *shelf, first, second, last string) {
+		s.Helper()
+		s.want("the old tapes", s.roles(first, second), strings.ReplaceAll(first+" copy 2 of N, "+second+" copy 2 of N", "N", last))
+		if got := s.sets(2); got != 0 {
+			s.Errorf("the older copies are %d whole ones", got)
+		}
+		// The copy is wanted, and missing as soon as the tape is full.
+		missing := func() (n int) {
+			volumes, err := s.Volumes(s.Context(), "ps5")
+			s.must(err)
+			for _, v := range volumes {
+				if v.Number == 2 {
+					n = len(v.MissingCopies())
+				}
+			}
+			return n
+		}
+		s.want("the open volume", fmt.Sprint(s.volume(2), ", missing ", missing()), "open "+last+" written, planned, missing 0")
+		s.do(func(t *library.Tx) error { return t.Fill(last) })
+		s.want("the full volume", fmt.Sprint(s.volume(2), ", missing ", missing()), "closed "+last+" written, planned, missing 1")
+	}
+
+	// Nothing is left of the catalog, and every tape is read. internal/recovery adds them the oldest
+	// first; the library does not need that, except that T003 comes before T004.
+	for _, tt := range []struct {
+		last   string
+		orders [][]int // of T001, T101, T002, T102, T003 and T004
+	}{
+		{"T003", [][]int{{0, 1, 2, 3, 4}, {4, 0, 1, 2, 3}, {1, 3, 4, 2, 0}}},
+		{"T004", [][]int{{0, 1, 2, 3, 4, 5}, {4, 5, 0, 1, 2, 3}, {1, 3, 4, 2, 5, 0}}},
+	} {
+		for _, order := range tt.orders {
+			t.Run(fmt.Sprint(tt.last, order), func(t *testing.T) {
+				t.Parallel()
+				s := newShelf(t)
+				all := []library.Described{of(1, 0, 1, 1, true), of(101, 0, 1, 2, true), of(2, 0, 2, 1, true), of(102, 0, 2, 2, true), of(3, 1, 2, 1, tt.last != "T003"), of(4, 1, 2, 1, false)}
+				for _, i := range order {
+					read(s, all[i])
+				}
+				s.want("the first copies", s.roles("T001", "T002"), "T001 replaced, T002 replaced")
+				after(s, "T101", "T102", tt.last)
+			})
+		}
+	}
+	// The catalog comes from a copy on a tape that was made after the first move, when the old first
+	// copies had become whole older copies of T003. Then the tape of the second move adds its files.
+	t.Run("from a copy of the catalog", func(t *testing.T) {
+		t.Parallel()
+		s := newShelf(t)
+		number := s.moved(1, 2, "1", "2")
+		s.do(func(t *library.Tx) error { return errors.Join(t.Fill(number), t.TakePlace(number, true)) })
+		if s.sets(2) != 1 {
+			t.Fatalf("before the recovery, the older copies are %d whole ones", s.sets(2))
+		}
+		read(s, of(4, 1, 2, 1, false))
+		s.want("the tape of the first move", s.roles(number), number+" replaced")
+		after(s, "T001", "T002", "T004")
+	})
+}

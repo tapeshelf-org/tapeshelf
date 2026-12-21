@@ -55,6 +55,17 @@ func TapesInUse(ctx context.Context, q *gen.Queries) (map[string]Use, error) {
 // transaction of the caller, no job can be added before the caller has stored what it decides.
 // all are the drives, d among them.
 func NeedsTape(ctx context.Context, q *gen.Queries, all []drives.Drive, d drives.Drive, before time.Time) (int64, error) {
+	return needsTape(ctx, q, all, d, before, false)
+}
+
+// NeedsDrive is NeedsTape for somebody who wants the drive with its tape for some minutes. A job that
+// is scheduled to begin before the time and that the drive may run needs it too, also if it names
+// another tape: it would have to wait for the drive.
+func NeedsDrive(ctx context.Context, q *gen.Queries, all []drives.Drive, d drives.Drive, before time.Time) (int64, error) {
+	return needsTape(ctx, q, all, d, before, true)
+}
+
+func needsTape(ctx context.Context, q *gen.Queries, all []drives.Drive, d drives.Drive, before time.Time, drive bool) (int64, error) {
 	if d.Loaded == nil {
 		return 0, nil
 	}
@@ -66,7 +77,10 @@ func NeedsTape(ctx context.Context, q *gen.Queries, all []drives.Drive, d drives
 	if err != nil {
 		return 0, err
 	}
-	return f.needs(jobs, d.Serial, d.Loaded.Tape, d.Loaded.Blank, before), nil
+	if id := f.needs(jobs, d.Serial, d.Loaded.Tape, d.Loaded.Blank, before); id != 0 || !drive {
+		return id, nil
+	}
+	return f.soon(jobs, d.Serial, before), nil
 }
 
 // presentTapes is Job.PresentTapes. A job that only reads takes its tapes in the order that

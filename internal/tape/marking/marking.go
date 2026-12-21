@@ -4,8 +4,9 @@
 //
 // # When
 //
-// By itself, as soon as such a tape is in a drive that has nothing to do, and that no job needs. Nobody
-// is asked to insert a tape for that. A drive that only reads by its role writes no note. The drive is reserved first, then everything is looked at once
+// By itself, as soon as such a tape is in a drive that has nothing to do, and that no job needs, also
+// none that is scheduled to begin within 15 minutes, with this tape or another one. Nobody is asked to
+// insert a tape for that. A drive that only reads by its role writes no note. The drive is reserved first, then everything is looked at once
 // more, in one transaction with the record that it begins. A job that is added meanwhile waits for the
 // few minutes, as it waits for an eject.
 //
@@ -167,7 +168,7 @@ func (m *Marker) follow(ctx context.Context, d drives.Drive) error {
 	if err != nil || one == nil || m.failed[d.Serial] == (attempt{in.Stay, one.MarkText()}) {
 		return err
 	}
-	if needed, err := job.NeedsTape(ctx, m.Store.Read(), m.Drives.List(), d, time.Now().Add(ahead)); needed != 0 || err != nil {
+	if needed, err := job.NeedsDrive(ctx, m.Store.Read(), m.Drives.List(), d, time.Now().Add(ahead)); needed != 0 || err != nil {
 		return err
 	}
 	err = m.Drives.UseStay(ctx, d.Serial, in.Stay, doing, func(drive tape.Drive) error { return m.mark(ctx, d, drive) })
@@ -183,7 +184,7 @@ func (m *Marker) mark(ctx context.Context, d drives.Drive, drive tape.Drive) err
 	var again bool
 	err := m.change(ctx, func(q *gen.Queries, tx *library.Tx) (err error) {
 		of = nil
-		if needed, err := job.NeedsTape(ctx, q, m.Drives.List(), d, time.Now().Add(ahead)); needed != 0 || err != nil {
+		if needed, err := job.NeedsDrive(ctx, q, m.Drives.List(), d, time.Now().Add(ahead)); needed != 0 || err != nil {
 			return err
 		}
 		of, again, err = tx.BeginMark(d.Loaded.Cartridge.Volume.UUID, d.Loaded.Stay)

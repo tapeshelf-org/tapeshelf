@@ -379,3 +379,31 @@ func TestWhoNeedsTheTapeInADrive(t *testing.T) {
 		}
 	}
 }
+
+// Which scheduled job begins so soon in the drive A, with any tape, that a note on an old tape waits.
+func TestWhoWantsTheDriveSoon(t *testing.T) {
+	before := time.Unix(1000, 0)
+	for _, tt := range []struct {
+		name, jobs, of string // of is what the job does, and its tape
+		at             int64
+		role           drives.Role
+		soon           int64
+	}{
+		{name: "soon, on another tape", jobs: "1:scheduled", of: "append T002", at: 999, soon: 1},
+		{name: "soon, to read", jobs: "1:scheduled", of: "read T002", at: 999, soon: 1},
+		{name: "later", jobs: "1:scheduled", of: "append T002", at: 1000},
+		{name: "in another drive", jobs: "1:scheduled=B", of: "append T002", at: 999},
+		{name: "the drive may not run it", jobs: "1:scheduled", of: "append T002", at: 999, role: drives.RoleReadOnly},
+		{name: "in the queue, which is not for later", jobs: "1:queued", of: "append T002", at: 999},
+	} {
+		jobs := queueOf(t, tt.jobs)
+		words := strings.Fields(tt.of)
+		jobs[0].Access, jobs[0].Tapes = string(map[string]Access{"append": AppendToTape, "read": ReadTape}[words[0]]), encode(words[1:])
+		if State(jobs[0].State) == Scheduled {
+			jobs[0].ScheduledAt = &tt.at
+		}
+		if got := (driveFor{"A", cmp.Or(tt.role, drives.RoleAll)}).fleet().soon(jobs, "A", before); got != tt.soon {
+			t.Errorf("%s: job %d begins soon, want %d", tt.name, got, tt.soon)
+		}
+	}
+}

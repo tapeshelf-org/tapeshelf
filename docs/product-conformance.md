@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 21, 2026: 1363 decisions; 1276 with a test, 73 with an issue (some of them also with a test that proves a part), 23 not testable here.
+As of December 21, 2026: 1363 decisions; 1280 with a test, 68 with an issue (some of them also with a test that proves a part), 23 not testable here.
 
 ## Who it is for
 
@@ -1587,7 +1587,7 @@ As of December 21, 2026: 1363 decisions; 1276 with a test, 73 with an issue (som
 | Migration copies whole collections to new tapes, verifies every file, replaces the old tapes and marks them. | `test/e2e` `TestMoveACollection`; `test/browser` `TestMoveAndReplace` |
 | The plan is shown for every newer generation even without such a drive, linked from Settings › Drives; the choices are in the address. | `test/e2e` `TestThePagesAboutANewDrive`; `internal/web/pages/migration` `TestAddress`, `TestDriveFooter` |
 | Without any tape, the oldest drive that has jobs counts in place of the oldest tape. | `internal/app` `TestPlanWithoutTapes`; `internal/web/pages/migration` `TestWithoutTapes` |
-| Without a drive of that generation nothing can be applied or started. | `internal/web/pages/migration` `TestDriveFooter`; tapeshelf-cqg.71 |
+| Without a drive of that generation nothing can be applied or started. | `internal/web/pages/migration` `TestDriveFooter`; `internal/api` `TestApplyNeedsADriveOfThatGeneration`; `internal/collection/rebuilding` `TestMoveIsRefused` |
 | A drive that cannot read the old tapes gets a box with those tapes and the consequences, and offers no move alone. | `internal/web/pages/migration` `TestUnreadableOldTapes`, `TestEveryPairOfGenerations`; `internal/collection/rebuilding` `TestMoveNeedsTheOldDrive` |
 | Merging is offered only if it needs fewer tapes; a volume is never divided; what waits is not part of the move. | `internal/app/fixture` `TestMigrationCounts`; `internal/library` `TestMerge`; `internal/web/pages/migration` `TestTapes` |
 | Snapshot collections are never moved; the plan shows their chain without a box. | `internal/collection/rebuilding` `TestMoveIsRefused`; `internal/web/pages/migration` `TestReplaceAndMarks` (snapshots) |
@@ -1635,9 +1635,9 @@ As of December 21, 2026: 1363 decisions; 1276 with a test, 73 with an issue (som
 | An unreadable file comes from the rest of the tape, the NAS only with the catalog's sha256, then other tapes; a lost tape does not stop it. | `internal/collection/rebuilding` `TestMoveWithUnreadableFiles`, `TestAnOldTapeIsLostMeanwhile`; `test/e2e` `TestMoveACollection` |
 | The job reports per old tape where files came from, which NAS files differed, and what is missing. | `test/e2e` `TestMoveACollection` (`wantLog`) |
 | Files nobody has are missing on the new tape without stopping the job, and the new tape lists them. | `test/e2e` `TestMoveACollection` (`lacks`); `internal/collection/rebuilding` `TestMoveWithUnreadableFiles` |
-| If nothing at all could be read, the move fails. | tapeshelf-cqg.69 |
+| If nothing at all could be read, the move fails. | `internal/collection/rebuilding` `TestNothingToMove` |
 | Until they replace the old ones, new tapes count for nothing in restores, checks, copies, the plan and sizes. | `internal/library` `TestAMovedTapeWaits`; `test/e2e` `TestMoveACollection` |
-| The page of such a tape says "Not in use yet". | tapeshelf-cqg.69 |
+| The page of such a tape says "Not in use yet". | `internal/web/pages/tapes` `TestANewTapeOfAMove` (golden `test/golden/pages/tapes/panel-standby.html`) |
 | A new tape marked damaged or destroyed is out for good. | `internal/library` `TestADamagedMovedTape` |
 | Meanwhile nothing is written to the collection, and Jobs says so; second copies of old tapes are still made. | `internal/collection` `TestNothingIsWrittenDuringAMove`; `test/e2e` `TestMoveACollection` (not queued) |
 | Only one collection moves at a time, and not while a job writes to it or rebuilds one of its tapes. | `internal/collection/rebuilding` `TestCancelAMove` ("moves a collection already") |
@@ -1671,13 +1671,13 @@ As of December 21, 2026: 1363 decisions; 1276 with a test, 73 with an issue (som
 | An older copy counts for its files in restores, exposure and trips, but gets no files and is not copied or rebuilt. | `internal/library` `TestOlderCopiesAreSomewhereElse`, `TestOldTapesAfterTheReplacement` ("can still get files") |
 | Older copies with every volume of the new tape are a whole copy until it gets more files; then a copy is made when it is full. | `internal/library` `TestOlderCopiesAreNoWholeCopyForever` |
 | If the new tape has only the same volume and is full, the old one is an ordinary copy. | `internal/library` `TestOldTapesAfterTheReplacement` (case "the same volume on a full tape") |
-| After a catalog recovery older copies are no whole copy, and a copy is made when the tape is full. | tapeshelf-cqg.70 |
+| After a catalog recovery older copies are no whole copy, and a copy is made when the tape is full. | `internal/library` `TestOlderCopiesAfterARecovery` |
 | "Keep it" makes a replaced tape the missing first copy, with its check due at once. | `internal/library` `TestDecideAboutAnOldTape`, `TestKeepReplaced`; `internal/tape/marking` `TestMark` |
 | "Later" writes the note the next time the tape is inserted. | `internal/library` `TestDecideAboutAnOldTape`; `internal/tape/marking` `TestMarkLater` |
 | "Nobody needs it" retires the tape without erasing; refused while a job needs it or if its files are nowhere else, unless counted. | `internal/library` `TestDecideAboutAnOldTape`, `TestATapeThatAJobNeedsIsNotDiscarded` |
 | The note is the chip name, `/_tapeshelf/REPLACED.txt` and a sticker from Labels. | `internal/tape/marking` `TestMark`; `test/e2e` `TestMoveToTwoNewTapes` (stickers) |
 | tapeshelf writes the note by itself in an idle drive; a job that needs the tape or drive goes first; a read-only drive writes none. | `internal/tape/marking` `TestMarkWaitsForJobs`, `TestDriveThatOnlyReadsWritesNoNote` |
-| A job planned for the next 15 minutes also goes first. | tapeshelf-cqg.70 |
+| A job planned for the next 15 minutes also goes first. | `internal/tape/marking` `TestMarkWaitsForAJobThatBeginsSoon`; `internal/job` `TestWhoWantsTheDriveSoon` |
 | The note is the only thing written to an old tape; other files stay, and the file is named only when complete. | `internal/tape/marking` `TestMark`, `TestPowerCutWhileMarking` |
 | Write-protected, read-only, erroneous, nearly full or badly ejected tapes get only the chip; the API says what is missing. | `internal/tape/marking` `TestMarkOfAProtectedTape`, `TestMarkOfABadTape`, `TestMarkOfAFullTape`, `TestMarkWithoutTheChip` |
 | A failed write is rolled back at once, after a power cut when the tape is back; files are not affected. | `internal/tape/marking` `TestMarkOfATapeThatCannotBeWritten`, `TestPowerCutWhileMarking` |

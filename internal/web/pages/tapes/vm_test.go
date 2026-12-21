@@ -595,3 +595,21 @@ func TestTheNoteOnAnOldTape(t *testing.T) {
 		t.Errorf("a tape without a note has %+v", notices)
 	}
 }
+
+// A tape to which a collection moves says that it does not count yet, in the list and in its panel,
+// and offers nothing that would treat it as one that counts.
+func TestANewTapeOfAMove(t *testing.T) {
+	d := everyday(t)
+	gone(d, "T008", library.Standby)
+	if got := row(t, newList(d, routes.TapesView{}, now), "T008").Status; got != (PillVM{"Not in use yet", ui.Info}) {
+		t.Errorf("the row says %+v", got)
+	}
+	vm := newPanel(d, "T008", now)
+	if len(vm.Notices) != 1 || vm.Notices[0].Title != "Not in use yet" || !strings.Contains(vm.Notices[0].Text, "only the old tapes count") {
+		t.Errorf("the panel says %+v", vm.Notices)
+	}
+	if vm.Check.Label != "" || vm.LostURL != "" || vm.LabelURL != "" {
+		t.Errorf("the panel has the buttons %+v, %q, %q", vm.Check, vm.LostURL, vm.LabelURL)
+	}
+	golden.Check(t, "panel-standby", Panel(vm))
+}

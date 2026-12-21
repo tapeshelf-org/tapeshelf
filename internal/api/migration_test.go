@@ -11,6 +11,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
 )
 
@@ -79,6 +80,59 @@ func TestMigration(t *testing.T) {
 		rec, _ := w.send("POST", applyURL, `{"version":"`+ask(planURL, `{}`).Version+`"}`)
 		if rec.Code != 409 || !strings.Contains(rec.Body.String(), "begins no new volumes") {
 			t.Errorf("a drive that only reads: %d %s", rec.Code, rec.Body)
+		}
+	})
+}
+
+// Without a drive of the generation of the plan, the plan is not applied, and nothing of it is stored:
+// the plan has the same version afterwards, and was never applied. First there is no newer drive at all,
+// then one of another generation.
+func TestApplyNeedsADriveOfThatGeneration(t *testing.T) {
+	t.Parallel()
+	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
+		w.call("POST", "/api/v1/collections", `{"name":"PS5","kind":"archive"}`)
+		w.addTape(101, library.Target{Collection: "ps5", Copy: 1}, tape.VolumeInfo{UUID: "u1"})
+		plan := func(generation string) (p MigrationPlan) {
+			t.Helper()
+			rec := w.call("POST", "/api/v1/migration/plan", `{"generation":"`+generation+`"}`)
+			if rec.Code != 200 {
+				t.Fatalf("the plan for %s: %d %s", generation, rec.Code, rec.Body)
+			}
+			w.must(json.Unmarshal(rec.Body.Bytes(), &p))
+			return p
+		}
+		refused := func(generation, says string) {
+			t.Helper()
+			before := plan(generation)
+			if before.Drive != nil || len(before.CollectionChanges) != 1 || before.CollectionChanges[0].Choice == nil {
+				t.Fatalf("the plan for %s is %+v", generation, before)
+			}
+			body := fmt.Sprintf(`{"version":%q,"generation":%q,"choices":{"ps5":%q}}`, before.Version, generation, *before.CollectionChanges[0].Choice)
+			rec := w.call("POST", "/api/v1/migration/apply", body)
+			var answer errorBody
+			if err := json.Unmarshal(rec.Body.Bytes(), &answer); err != nil || rec.Code != 409 || answer.Error.Code != "conflict" || answer.Error.Message != says {
+				t.Errorf("%s: the answer is %d %s", generation, rec.Code, rec.Body)
+			}
+			if after := plan(generation); after.Version != before.Version || after.AppliedAt != nil || *after.CollectionChanges[0].Choice != *before.CollectionChanges[0].Choice {
+				t.Errorf("%s: before %+v, and after %+v", generation, before, after)
+			}
+		}
+		refused("lto7", "No LTO-7 drive is connected, so there is nothing to apply yet.")
+
+		shelf, err := fake.Open(t.TempDir())
+		w.must(err)
+		newer, err := shelf.AddDrive(fake.DriveOptions{Serial: "NEW", Generation: 7})
+		w.must(err)
+		w.plugged.Store(newer)
+		w.pass(6 * time.Second)
+		if p := plan("lto7"); p.Drive == nil || *p.Drive != "NEW" {
+			t.Fatalf("the LTO-7 drive is not there: %+v", p)
+		}
+		refused("lto8", "No LTO-8 drive is connected, so there is nothing to apply yet.")
+		var d Drive
+		w.must(json.Unmarshal(w.call("GET", drivesURL+"/NEW", "").Body.Bytes(), &d))
+		if d.State != drives.StateNew || d.Role != "" {
+			t.Errorf("the LTO-7 drive was given jobs: %+v", d)
 		}
 	})
 }

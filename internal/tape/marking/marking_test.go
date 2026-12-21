@@ -473,3 +473,38 @@ func TestWhoWantsTheDriveWhileMarking(t *testing.T) {
 		}
 	})
 }
+
+// A job that begins within 15 minutes goes first, whether it needs the tape or only the drive. One that
+// begins later does not.
+func TestMarkWaitsForAJobThatBeginsSoon(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name  string
+		tapes string
+		in    time.Duration
+		note  bool
+	}{
+		{"the tape in 10 minutes", `["T001"]`, 10 * time.Minute, false},
+		{"the drive in 10 minutes", `["T002"]`, 10 * time.Minute, false},
+		{"the tape in 20 minutes", `["T001"]`, 20 * time.Minute, true},
+		{"the drive in 20 minutes", `["T002"]`, 20 * time.Minute, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			with(t, func(t *testing.T, r *rig) {
+				r.must(r.store.WriteTx(t.Context(), func(q *gen.Queries) error {
+					_, err := q.AddJob(t.Context(), gen.AddJobParams{Kind: "x", Tapes: tt.tapes, Params: "{}", State: "scheduled", Rank: 1, Access: "read",
+						ScheduledAt: new(time.Now().Add(tt.in).Unix())})
+					return err
+				}))
+				r.replace()
+				r.must(r.drive.Insert(r.old))
+				r.wait(time.Minute) // the tape is ready, and the job is 9 or 19 minutes ahead
+				if tt.note {
+					r.is("before the job", "done", "Games Vol. 1 · replaced by T002", true)
+				} else {
+					r.is("before the job", "waiting", "Games Vol. 1", false)
+				}
+			})
+		})
+	}
+}

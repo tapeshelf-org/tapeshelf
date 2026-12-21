@@ -405,3 +405,40 @@ func TestMoveNeedsTheOldDrive(t *testing.T) {
 		m.wantOld()
 	})
 }
+
+// Not one file of the old tapes can be read, the NAS has none of them any more, and no other tape has
+// them. The job fails, as a cancelled one does: the new tape, which has nothing, is retired, and the
+// old tapes are the ones that count.
+func TestNothingToMove(t *testing.T) {
+	bothWays(t, func(t *testing.T, m *moving, two bool) {
+		m.free.Store(1e15)
+		m.volume(1, one("a/1"), one("a/2"), packOf("b/one"), packOf("b/two"))
+		m.volume(2, one("a/3"))
+		m.must(errors.Join(m.tape("T001").MakeUnreadable("a/1", 0), m.tape("T001").MakeUnreadable("a/2", 0),
+			m.tape("T001").MakeUnreadable("b/pack-0001.tar", 0), m.tape("T002").MakeUnreadable("a/3", 0)))
+		m.deletes("a/1", "a/2", "a/3", "b/one", "b/two")
+		id := m.start()
+		if j := m.serve(id, nil); j.State != job.Failed {
+			t.Fatalf("the job has not failed: %s", m.says(id))
+		}
+		m.wantSays(id, "Nothing that is on T001 and T002 could be read, here or elsewhere, so there is nothing to move. The old tapes count as before.")
+		m.wantEmpty()
+		all, err := m.library.Tapes(t.Context())
+		m.must(err)
+		for _, tp := range all {
+			switch {
+			case tp.Generation != m.to:
+				if tp.Condition != library.OK || tp.ReplacedBy != "" {
+					t.Errorf("an old tape is %+v", tp)
+				}
+			case tp.Condition != library.Retired:
+				t.Errorf("a new tape is left: %+v", tp)
+			default:
+				m.must(m.catalog.Recorded(t.Context(), tp.Row, func(one catalog.Recorded) error {
+					t.Errorf("%s has %+v", tp.ID, one)
+					return nil
+				}))
+			}
+		}
+	})
+}
