@@ -100,7 +100,7 @@ The other fields of `POST /jobs` are the parameters of the kind, which checks th
 | `problem.opened`, `problem.resolved` | `Problem` (resolved also means that the question went away without an answer; then `action` is empty). Not for a folder that a scan could not judge: that has no number, and is in `problems` of `scan.done` |
 | `trip.updated` | `Trip` (somebody has changed or packed it, or a tape on it has arrived; not for a proposal, which changes with its tapes) |
 | `catalog.backed_up` | `CatalogStatus` (a backup has ended, also one that failed) |
-| `setup.updated` | `SetupState` (also after a change of the plan, and when `/data` or `/staging` answers again after it did not) |
+| `setup.updated` | `SetupState` (also after a change of the plan, and when `/data`, `/staging` or a mount under `/storage` answers again after it did not, or that mount is no longer there; not when one stops answering) |
 | `buffer.updated` | `Buffer`, as in `GET /storage/buffer` (a tape has waited for data, told with the next sync, or somebody has answered the question about a buffer, or `/staging` answers again after it did not) |
 | `settings.updated` | `Settings` (somebody has changed one of them) |
 | `tokens.changed` | `[]Token`, as in `GET /tokens` (one was made or revoked; not when one was only used). Only for `admin`, which that request needs too |

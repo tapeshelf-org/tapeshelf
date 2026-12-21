@@ -9,8 +9,8 @@
 // ever, and nothing can interrupt it. So every call goes through the package guard, which
 // gives up after a moment. At most one goroutine for each mount and each of the
 // three uses (its state, its folders, its speed) is left behind, however often
-// somebody asks. When the server comes back, they end by themselves. An own folder that
-// does not answer is asked again by Run until it does, and the pages are told then.
+// somebody asks. When the server comes back, they end by themselves. An own folder or a
+// mount that does not answer is asked again by Run until it does, and the pages are told then.
 //
 // # Symbolic links
 //
@@ -104,8 +104,8 @@ const (
 	listLimit = 10 * time.Second
 	// speedLimit stops a test whose last read does not return.
 	speedLimit = 30 * time.Second
-	// lookAgainEvery is how often Run asks an own folder again that did not answer, so that the
-	// pages follow when it does.
+	// lookAgainEvery is how often Run asks an own folder or a mount again that did not answer, so
+	// that the pages follow when it does.
 	lookAgainEvery = 5 * time.Second
 )
 
@@ -130,7 +130,7 @@ type Folders struct {
 	system
 	guard guard.Guard
 	wake  chan struct{}
-	// lost wakes the goroutine of Run that looks at unreachable own folders again.
+	// lost wakes the goroutine of Run that looks at unreachable folders and mounts again.
 	lost chan struct{}
 
 	mu       sync.Mutex // never held while waiting
@@ -141,6 +141,9 @@ type Folders struct {
 	// unreachable are the own folders that did not answer when somebody looked last, or
 	// answered with an error.
 	unreachable map[string]bool
+	// lostMounts are the mounts under the storage folder that did not answer when somebody
+	// looked last.
+	lostMounts map[string]bool
 }
 
 // system is what the operating system says. Tests replace parts of it.
@@ -179,7 +182,7 @@ func New(c Config) *Folders {
 	return &Folders{
 		Config: c,
 		system: system{table: readTable, resolve: filepath.EvalSymlinks, free: free, measure: defaultMeter.measure, trial: disk.measure},
-		wake:   make(chan struct{}, 1), lost: make(chan struct{}, 1), speeds: map[identity]Speed{}, problems: map[string]string{}, unreachable: map[string]bool{},
+		wake:   make(chan struct{}, 1), lost: make(chan struct{}, 1), speeds: map[identity]Speed{}, problems: map[string]string{}, unreachable: map[string]bool{}, lostMounts: map[string]bool{},
 	}
 }
 
@@ -246,6 +249,7 @@ func (f *Folders) look(ctx context.Context) ([]target, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, context.Cause(ctx)
 	}
+	f.followMounts(targets)
 
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -381,8 +385,8 @@ func (f *Folders) Check(ctx context.Context) ([]Mount, error) {
 
 // Run measures the mounts that Check has found, one after the other, because they
 // often share a network, and the folder of CheckStaging. Meanwhile it asks an own folder
-// that did not answer again until it does. It returns soon after ctx ends, also while a
-// share hangs.
+// or mount that did not answer again until it does. It returns soon after ctx ends, also
+// while a share hangs.
 func (f *Folders) Run(ctx context.Context) {
 	var again sync.WaitGroup
 	again.Go(func() { f.lookAgain(ctx) })
@@ -433,9 +437,9 @@ func (f *Folders) next() (target, bool) {
 	return t, true
 }
 
-// lookAgain looks at the own folders while one of them does not answer. Otherwise a page
-// that has shown such a folder would stay so, because nothing else changes when it
-// answers again.
+// lookAgain looks at the own folders while one of them does not answer, and at the mounts
+// while one of them does not. Otherwise a page that has shown such a folder would stay so,
+// because nothing else changes when it answers again.
 func (f *Folders) lookAgain(ctx context.Context) {
 	for {
 		select {
@@ -443,21 +447,73 @@ func (f *Folders) lookAgain(ctx context.Context) {
 			return
 		case <-f.lost:
 		}
-		for f.anyUnreachable() {
+		for {
+			own, mounts := f.anyUnreachable()
+			if !own && !mounts {
+				break
+			}
 			select {
 			case <-ctx.Done():
 				return
 			case <-time.After(lookAgainEvery):
 			}
-			_, _ = f.Own(ctx) // lookAt says what has changed
+			// lookAt and followMounts say what has changed.
+			if own {
+				_, _ = f.Own(ctx)
+			}
+			if mounts {
+				_, _ = f.look(ctx)
+			}
 		}
 	}
 }
 
-func (f *Folders) anyUnreachable() bool {
+// anyUnreachable says whether an own folder and whether a mount did not answer.
+func (f *Folders) anyUnreachable() (own, mounts bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return len(f.unreachable) > 0
+	return len(f.unreachable) > 0, len(f.lostMounts) > 0
+}
+
+// followMounts notes which of the mounts that look has found are unreachable, as follow does
+// for an own folder. Only the setup shows the state of a mount. One that is no longer mounted
+// counts as one that answers, because a page may still show it.
+func (f *Folders) followMounts(targets []target) {
+	lost := map[string]bool{}
+	for _, t := range targets {
+		if t.State == Unreachable {
+			lost[t.Path] = true
+		}
+	}
+	f.mu.Lock()
+	var back, newly bool
+	for p := range f.lostMounts {
+		if !lost[p] {
+			delete(f.lostMounts, p)
+			back = true
+		}
+	}
+	for p := range lost {
+		if !f.lostMounts[p] {
+			f.lostMounts[p] = true
+			newly = true
+		}
+	}
+	f.mu.Unlock()
+	if newly {
+		f.wakeLookAgain()
+	}
+	if back {
+		f.Bus.Publish(events.SetupUpdated{})
+	}
+}
+
+// wakeLookAgain has Run look again at what does not answer.
+func (f *Folders) wakeLookAgain() {
+	select {
+	case f.lost <- struct{}{}:
+	default: // Run will look anyway
+	}
 }
 
 // follow notes whether an own folder is unreachable. While it is, Run looks at it again; when
@@ -473,10 +529,7 @@ func (f *Folders) follow(path string, unreachable bool) {
 	f.mu.Unlock()
 	switch {
 	case unreachable && !was:
-		select {
-		case f.lost <- struct{}{}:
-		default: // Run will look anyway
-		}
+		f.wakeLookAgain()
 	case was && !unreachable:
 		f.Bus.Publish(events.SetupUpdated{})
 		f.Bus.Publish(events.BufferUpdated{})

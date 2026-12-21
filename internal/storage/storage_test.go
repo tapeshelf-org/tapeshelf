@@ -536,6 +536,75 @@ func TestOwnFolderAnswersAgain(t *testing.T) {
 	})
 }
 
+// A page that has shown a mount under the storage folder that did not answer is told when it
+// answers again, or when it is no longer mounted, although nobody looks at it in the meantime.
+func TestMountAnswersAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		n := newNAS(threeShares)
+		sub := n.Bus.Subscribe()
+		defer sub.Close()
+		stop := n.run(t)
+		defer stop()
+		told := func(when string, want ...events.Event) {
+			t.Helper()
+			synctest.Wait()
+			var got []events.Event
+			for len(sub.C) > 0 {
+				got = append(got, (<-sub.C).Event)
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("%s: the events are %v, want %v", when, got, want)
+			}
+		}
+
+		comeBack := n.hang("/storage/games")
+		start := time.Now()
+		if got := n.states(t)["/storage/games"]; got != Unreachable || time.Since(start) != answerLimit {
+			t.Errorf("a mount that does not answer is %s after %v", got, time.Since(start))
+		}
+		// It is asked again and again, by one call at a time, and nothing changes for the pages.
+		time.Sleep(time.Minute)
+		told("while it does not answer")
+		if calls := n.guard.Running(); calls != 1 {
+			t.Errorf("%d calls hang, want 1", calls)
+		}
+
+		comeBack()
+		time.Sleep(lookAgainEvery)
+		told("when it answers again", events.SetupUpdated{})
+		time.Sleep(time.Minute)
+		told("afterwards")
+		if got := n.states(t)["/storage/games"]; got != Available {
+			t.Errorf("then it is %s", got)
+		}
+
+		// One that is taken away while it does not answer is no longer asked.
+		defer n.hang("/storage/photos")()
+		if got := n.states(t)["/storage/photos"]; got != Unreachable {
+			t.Errorf("the second mount is %s", got)
+		}
+		n.mu.Lock()
+		n.mounts = slices.DeleteFunc(slices.Clone(n.mounts), func(m mountPoint) bool { return m.path == "/storage/photos" })
+		n.mu.Unlock()
+		time.Sleep(lookAgainEvery)
+		told("when it is no longer mounted", events.SetupUpdated{})
+		time.Sleep(time.Minute)
+		told("after it was taken away")
+
+		// The server can stop while a mount hangs.
+		defer n.hang("/storage/projects")()
+		if got := n.states(t)["/storage/projects"]; got != Unreachable {
+			t.Errorf("the third mount is %s", got)
+		}
+		time.Sleep(lookAgainEvery + time.Second)
+		start = time.Now()
+		stop()
+		if time.Since(start) != 0 {
+			t.Errorf("Run ended after %v", time.Since(start))
+		}
+	})
+}
+
 // The real calls, on a folder of this computer.
 func TestRealFolders(t *testing.T) {
 	root := tree(t, "storage/games/x", "data/")

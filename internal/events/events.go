@@ -48,7 +48,7 @@ type (
 	CatalogBackedUp  struct{}
 	// SetupUpdated means that something changed that the setup shows: a check of the
 	// storage, the order of the first archive, the list of what is left to do, or an own
-	// folder that answers again.
+	// folder or a mount under the storage folder that answers again.
 	SetupUpdated struct{}
 	// BufferUpdated means that a tape has waited for data, that the user has answered the
 	// question whether a source needs a buffer, or that the staging folder answers again.
