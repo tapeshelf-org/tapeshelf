@@ -1,6 +1,7 @@
 package browser
 
 import (
+	"encoding/json"
 	"os"
 	"slices"
 	"testing"
@@ -8,6 +9,8 @@ import (
 
 	"github.com/chromedp/chromedp/kb"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/buffer"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
@@ -103,4 +106,37 @@ func TestSetUpABuffer(t *testing.T) {
 	p.run(`document.querySelector('` + notNow + `').focus()`)
 	p.press(kb.Enter)
 	p.waitUntil("nobody asks any more", `document.querySelector("`+card+`").textContent.trim() === ""`)
+}
+
+// TestBufferCardFollowsTheFolder: a staging folder that does not answer for a moment makes the
+// card ask for a change, and when the folder answers again, the card follows without a reload.
+func TestBufferCardFollowsTheFolder(t *testing.T) {
+	t.Parallel()
+	s := openWaitingSite(t)
+	s.must(os.Mkdir(s.staging, 0o700))
+	owner := access.With(t.Context(), accesstest.Owner)
+	now, err := s.app.Settings(owner)
+	s.must(err)
+	always, err := json.Marshal([]string{s.movies})
+	s.must(err)
+	_, err = s.app.ChangeSettings(owner, now.Version, map[string]json.RawMessage{"writing.stage_always": always})
+	s.must(err)
+	id := s.queue("Movies Vol. 1", job.Wait{Reason: job.ReasonTape, Tape: "T007"})
+	unsteady := pipeline.Flow{Bytes: 200e9, Took: time.Hour, Stops: 150, Read: 200e9, ReadTime: 2000 * time.Second}
+	s.flows.Keep(t.Context(), id, buffer.TapeFor(5), map[string]pipeline.Flow{s.movies: unsteady, "/storage/tv": unsteady})
+
+	// The folder is a buffer for the movies already, so the card asks only about the other one.
+	const card = "#jobs-buffer"
+	p := s.open(routes.Jobs(), 1280, 900)
+	notNow := button(routes.BufferAnswer("/storage/tv", "not_now"))
+	p.waitUntil("the question appears", `document.querySelector('`+notNow+`')`)
+	if value[bool](p, shows(card, "needs a change")) {
+		t.Fatal("the card asks for a change of a folder that works")
+	}
+
+	answer := s.hangStaging()
+	p.click(notNow)
+	p.waitUntil("the card asks for a change", shows(card, "needs a change")+` && !document.querySelector('`+notNow+`')`)
+	answer()
+	p.waitUntil("the card follows the folder", `document.querySelector("`+card+`").textContent.trim() === ""`)
 }

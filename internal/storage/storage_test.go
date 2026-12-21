@@ -464,6 +464,78 @@ func TestOwnFolders(t *testing.T) {
 	})
 }
 
+// A page that has shown an own folder that did not answer is told when it answers again,
+// although nobody looks at it in the meantime.
+func TestOwnFolderAnswersAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		n := newNAS(threeShares)
+		sub := n.Bus.Subscribe()
+		defer sub.Close()
+		stop := n.run(t)
+		defer stop()
+		told := func(when string, want ...events.Event) {
+			t.Helper()
+			synctest.Wait()
+			var got []events.Event
+			for len(sub.C) > 0 {
+				got = append(got, (<-sub.C).Event)
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("%s: the events are %v, want %v", when, got, want)
+			}
+		}
+		state := func() State {
+			t.Helper()
+			own, err := n.OwnStaging(t.Context())
+			must(t, err)
+			return own.State
+		}
+
+		comeBack := n.hang("/staging")
+		start := time.Now()
+		if got := state(); got != Unreachable || time.Since(start) != answerLimit {
+			t.Errorf("a folder that does not answer is %s after %v", got, time.Since(start))
+		}
+		// It is asked again and again, by one call at a time, and nothing changes for the pages.
+		time.Sleep(time.Minute)
+		told("while it does not answer")
+		if calls := n.guard.Running(); calls != 1 {
+			t.Errorf("%d calls hang, want 1", calls)
+		}
+
+		comeBack()
+		time.Sleep(lookAgainEvery)
+		told("when it answers again", events.SetupUpdated{}, events.BufferUpdated{})
+		time.Sleep(time.Minute)
+		told("afterwards")
+		if got := state(); got != ReadOnly {
+			t.Errorf("then it is %s", got)
+		}
+
+		// A folder that is missing is no reason to ask again.
+		n.mu.Lock()
+		n.missing["/staging"] = true
+		n.mu.Unlock()
+		if got := state(); got != Missing {
+			t.Errorf("a missing folder is %s", got)
+		}
+		time.Sleep(time.Minute)
+		told("while it is missing")
+
+		// The server can stop while the folder hangs.
+		defer n.hang("/staging")()
+		if got := state(); got != Unreachable {
+			t.Errorf("the second time, it is %s", got)
+		}
+		time.Sleep(lookAgainEvery + time.Second)
+		start = time.Now()
+		stop()
+		if time.Since(start) != 0 {
+			t.Errorf("Run ended after %v", time.Since(start))
+		}
+	})
+}
+
 // The real calls, on a folder of this computer.
 func TestRealFolders(t *testing.T) {
 	root := tree(t, "storage/games/x", "data/")

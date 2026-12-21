@@ -9,7 +9,8 @@
 // ever, and nothing can interrupt it. So every call goes through the package guard, which
 // gives up after a moment. At most one goroutine for each mount and each of the
 // three uses (its state, its folders, its speed) is left behind, however often
-// somebody asks. When the server comes back, they end by themselves.
+// somebody asks. When the server comes back, they end by themselves. An own folder that
+// does not answer is asked again by Run until it does, and the pages are told then.
 //
 // # Symbolic links
 //
@@ -103,6 +104,9 @@ const (
 	listLimit = 10 * time.Second
 	// speedLimit stops a test whose last read does not return.
 	speedLimit = 30 * time.Second
+	// lookAgainEvery is how often Run asks an own folder again that did not answer, so that the
+	// pages follow when it does.
+	lookAgainEvery = 5 * time.Second
 )
 
 // Config has what a Folders needs.
@@ -114,6 +118,9 @@ type Config struct {
 	Trial int64
 	// Power is for tests that cut the power; nil is for real ones. See Power.
 	Power *Power
+	// Free is for tests whose folders answer late: it returns what FreeSpace does, which it is
+	// when nil.
+	Free func(path string) (int64, error)
 }
 
 // Folders is the storage folder and tapeshelf's own folders. It is safe for
@@ -123,12 +130,17 @@ type Folders struct {
 	system
 	guard guard.Guard
 	wake  chan struct{}
+	// lost wakes the goroutine of Run that looks at unreachable own folders again.
+	lost chan struct{}
 
 	mu       sync.Mutex // never held while waiting
 	speeds   map[identity]Speed
 	queue    []target
 	staging  diskTest
 	problems map[string]string // the last one of each mount, so that the log has it once
+	// unreachable are the own folders that did not answer when somebody looked last, or
+	// answered with an error.
+	unreachable map[string]bool
 }
 
 // system is what the operating system says. Tests replace parts of it.
@@ -160,10 +172,14 @@ func New(c Config) *Folders {
 	if c.Trial > 0 {
 		disk.part = c.Trial / 2
 	}
+	free := FreeSpace
+	if c.Free != nil {
+		free = c.Free
+	}
 	return &Folders{
 		Config: c,
-		system: system{table: readTable, resolve: filepath.EvalSymlinks, free: FreeSpace, measure: defaultMeter.measure, trial: disk.measure},
-		wake:   make(chan struct{}, 1), speeds: map[identity]Speed{}, problems: map[string]string{},
+		system: system{table: readTable, resolve: filepath.EvalSymlinks, free: free, measure: defaultMeter.measure, trial: disk.measure},
+		wake:   make(chan struct{}, 1), lost: make(chan struct{}, 1), speeds: map[identity]Speed{}, problems: map[string]string{}, unreachable: map[string]bool{},
 	}
 }
 
@@ -364,9 +380,13 @@ func (f *Folders) Check(ctx context.Context) ([]Mount, error) {
 }
 
 // Run measures the mounts that Check has found, one after the other, because they
-// often share a network, and the folder of CheckStaging. It returns soon after ctx ends,
-// also while a share hangs.
+// often share a network, and the folder of CheckStaging. Meanwhile it asks an own folder
+// that did not answer again until it does. It returns soon after ctx ends, also while a
+// share hangs.
 func (f *Folders) Run(ctx context.Context) {
+	var again sync.WaitGroup
+	again.Go(func() { f.lookAgain(ctx) })
+	defer again.Wait()
 	for ctx.Err() == nil {
 		f.measureStaging(ctx)
 		t, ok := f.next()
@@ -413,6 +433,56 @@ func (f *Folders) next() (target, bool) {
 	return t, true
 }
 
+// lookAgain looks at the own folders while one of them does not answer. Otherwise a page
+// that has shown such a folder would stay so, because nothing else changes when it
+// answers again.
+func (f *Folders) lookAgain(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-f.lost:
+		}
+		for f.anyUnreachable() {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(lookAgainEvery):
+			}
+			_, _ = f.Own(ctx) // lookAt says what has changed
+		}
+	}
+}
+
+func (f *Folders) anyUnreachable() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.unreachable) > 0
+}
+
+// follow notes whether an own folder is unreachable. While it is, Run looks at it again; when
+// it answers again, the pages are told, whatever the answer is.
+func (f *Folders) follow(path string, unreachable bool) {
+	f.mu.Lock()
+	was := f.unreachable[path]
+	if unreachable {
+		f.unreachable[path] = true
+	} else {
+		delete(f.unreachable, path)
+	}
+	f.mu.Unlock()
+	switch {
+	case unreachable && !was:
+		select {
+		case f.lost <- struct{}{}:
+		default: // Run will look anyway
+		}
+	case was && !unreachable:
+		f.Bus.Publish(events.SetupUpdated{})
+		f.Bus.Publish(events.BufferUpdated{})
+	}
+}
+
 // Own returns the state of tapeshelf's own folders.
 func (f *Folders) Own(ctx context.Context) ([]OwnFolder, error) {
 	t, err := f.table()
@@ -449,6 +519,9 @@ func (f *Folders) lookAt(ctx context.Context, t table, o *OwnFolder) {
 	}
 	m, _ := t.at(real)
 	o.Kind, o.Filesystem, o.Disk, o.InContainer = kindOf(m.filesystem), m.filesystem, diskOf(m), m.filesystem == "overlay"
+	if ctx.Err() == nil { // a client that leaves says nothing about the folder
+		f.follow(o.Path, err != nil && !errors.Is(err, fs.ErrNotExist))
+	}
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		*o = OwnFolder{Path: o.Path, Use: o.Use, Kind: Local, State: Missing}

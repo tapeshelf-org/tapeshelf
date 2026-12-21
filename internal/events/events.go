@@ -47,10 +47,11 @@ type (
 	TripUpdated      struct{ Trip int64 }
 	CatalogBackedUp  struct{}
 	// SetupUpdated means that something changed that the setup shows: a check of the
-	// storage, the order of the first archive, or the list of what is left to do.
+	// storage, the order of the first archive, the list of what is left to do, or an own
+	// folder that answers again.
 	SetupUpdated struct{}
-	// BufferUpdated means that a tape has waited for data, or that the user has answered the
-	// question whether a source needs a buffer.
+	// BufferUpdated means that a tape has waited for data, that the user has answered the
+	// question whether a source needs a buffer, or that the staging folder answers again.
 	BufferUpdated struct{}
 	// SettingsUpdated means that somebody has changed a setting.
 	SettingsUpdated struct{}

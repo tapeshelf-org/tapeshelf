@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -59,6 +60,8 @@ type waitingSite struct {
 	// flows has what jobs have counted, and staging is the folder for the buffer, which is missing.
 	flows   *buffer.Records
 	staging string
+	// hangs keeps the staging folder from answering while it holds an open channel.
+	hangs atomic.Pointer[chan struct{}]
 }
 
 func openWaitingSite(t *testing.T) *waitingSite {
@@ -132,7 +135,7 @@ func openWaitingSite(t *testing.T) *waitingSite {
 	s.app.UseBlankTapes(blank)
 	s.jobs.Register(selftest.Name, selftest.New(registry, blank))
 	s.jobs.Register(cleaning.Name, cleaning.New(registry))
-	files := storage.New(storage.Config{Root: root, Staging: s.staging, Log: log, Bus: bus, Trial: 2 << 20})
+	files := storage.New(storage.Config{Root: root, Staging: s.staging, Log: log, Bus: bus, Trial: 2 << 20, Free: s.free})
 	s.app.UseCatalog(catalog.New(st), nil)
 	s.app.UseStorage(files, current.Get)
 	s.flows = buffer.New(log, st, bus, func(context.Context) string { return "" })
@@ -169,6 +172,29 @@ func openWaitingSite(t *testing.T) *waitingSite {
 	}
 	s.url = serve(t, behindGate(t, web.Routes(log, s.app, bus, nil)))
 	return s
+}
+
+// free is storage.FreeSpace, which the staging folder answers only when hangStaging lets it.
+func (s *waitingSite) free(path string) (int64, error) {
+	if c := s.hangs.Load(); c != nil && filepath.Base(path) == filepath.Base(s.staging) {
+		<-*c
+	}
+	return storage.FreeSpace(path)
+}
+
+// hangStaging keeps the staging folder from answering until the returned function is called.
+func (s *waitingSite) hangStaging() (answer func()) {
+	c := make(chan struct{})
+	s.hangs.Store(&c)
+	var once sync.Once
+	answer = func() {
+		once.Do(func() {
+			s.hangs.Store(nil)
+			close(c)
+		})
+	}
+	s.t.Cleanup(answer)
+	return answer
 }
 
 func (s *waitingSite) must(err error) {
