@@ -427,6 +427,29 @@ func (t *Tx) nextCheck(row *gen.Tape) *time.Time {
 	return new(last.AddDate(0, t.settings.Checks.EveryMonths.Value, 0))
 }
 
+// checkFailed returns when the last check of a tape began, if it has failed and came after the
+// last one that passed. The reading of the tape says when it began. It has failed if a file in
+// front of the place up to which it has read cannot be read, or if the tape became suspect
+// while it read: CheckFailed, as when only the description of the tape cannot be read. Nothing
+// else makes a tape suspect without forgetting its reading first, except a keep or a giveWay;
+// after a check that has passed, the comparison with CheckedAt leaves those out.
+//
+// A check that cannot read only the description of a tape that was suspect before it began is
+// not told here, because nothing of that is stored but its problem.
+func (t *Tx) checkFailed(row *gen.Tape) *time.Time {
+	r, ok := t.readings[row.ID]
+	if !ok {
+		return nil
+	}
+	if checked := moment(row.CheckedAt); checked != nil && !r.At.After(*checked) {
+		return nil // it has passed, or a later one has
+	}
+	if r.Unreadable || row.SuspectAt != nil && *row.SuspectAt >= r.At.Unix() {
+		return &r.At
+	}
+	return nil // it reads now, or was stopped before it found anything
+}
+
 // exists says whether there can still be files on the cartridge that somebody
 // needs.
 func exists(row *gen.Tape) bool {

@@ -555,6 +555,39 @@ func TestFacts(t *testing.T) {
 	}
 }
 
+// "Last check" is the last check that has passed, and a check that has failed after it has its
+// day beside it.
+func TestTheLastCheckAndOneThatFailed(t *testing.T) {
+	day := func(month time.Month, d int) *time.Time {
+		return new(time.Date(2026, month, d, 20, 0, 0, 0, now.Location()))
+	}
+	for _, tt := range []struct {
+		golden          string
+		checked, failed *time.Time
+		want            string
+	}{
+		{"facts-never-checked", nil, nil, "none of the whole tape yet; each file was read back after it was written"},
+		{"facts-passed", day(time.March, 2), nil, "Mar 2 · read back, 157 of 157 items OK"},
+		{"facts-failed-after-a-pass", day(time.March, 2), day(time.July, 3), "Mar 2 · read back · failed on Jul 3. The next one has been due since Jul 3."},
+		{"facts-failed-without-a-pass", nil, day(time.July, 3), "none of the whole tape yet · failed on Jul 3. The next one has been due since Jul 3."},
+		{"facts-passed-after-a-failure", day(time.August, 1), nil, "Aug 1 · read back, 157 of 157 items OK"},
+	} {
+		d := everyday(t)
+		d.change("T003", func(one *library.Tape) {
+			one.CheckedAt, one.CheckFailedAt = tt.checked, tt.failed
+			if tt.failed != nil {
+				// What a check that fails does; see library.Tx.CheckFailed.
+				one.Suspect, one.State, one.NextCheckAt = true, library.StateCheckDue, tt.failed
+			}
+		})
+		vm := newPanel(d, "T003", now)
+		if got := vm.Facts[1]; got.Label != "Last check" || got.Text != tt.want {
+			t.Errorf("%s: %+v\nwant %q", tt.golden, got, tt.want)
+		}
+		golden.Check(t, tt.golden, facts(vm.Facts))
+	}
+}
+
 func TestEdit(t *testing.T) {
 	d := mixed(t)
 	for id, want := range map[string]string{"T001": "", "T006": "", "T002": "Nobody knows", "T004": "nowhere", "T008": "in the drive"} {

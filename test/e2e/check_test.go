@@ -76,7 +76,7 @@ func TestCheckOfATape(t *testing.T) {
 		s.wait(job, "done")
 		check()
 		one := get[api.Tape](s, "/api/v1/tapes/T001")
-		if one.LastCheckAt == nil || one.Suspect || one.State != library.StateOpen || !one.NextCheckAt.Equal(one.LastCheckAt.AddDate(1, 0, 0)) {
+		if one.LastCheckAt == nil || one.FailedCheckAt != nil || one.Suspect || one.State != library.StateOpen || !one.NextCheckAt.Equal(one.LastCheckAt.AddDate(1, 0, 0)) {
 			t.Errorf("after the check, the tape is %+v", one)
 		}
 		if open := s.problems(); len(open) > 0 {
@@ -164,6 +164,14 @@ func TestCheckFindsUnreadableFiles(t *testing.T) {
 			t.Errorf("nowhere else are %v", got)
 		}
 		s.wantSuspect("T001")
+		failedAt := func() *time.Time {
+			t.Helper()
+			return get[api.Tape](s, "/api/v1/tapes/T001").FailedCheckAt
+		}
+		first := failedAt()
+		if first == nil {
+			t.Error("the tape does not say that its check has failed")
+		}
 		if got := s.waiting(games); !slices.Equal(got, []string{one}) {
 			t.Errorf("after the check, %v wait", got)
 		}
@@ -190,6 +198,9 @@ func TestCheckFindsUnreadableFiles(t *testing.T) {
 		if now := left(); !reflect.DeepEqual(now, found) {
 			t.Errorf("after the tape was marked as damaged, the plan says %+v, want %+v", now, found)
 		}
+		if now := failedAt(); !reflect.DeepEqual(now, first) {
+			t.Errorf("after the tape was marked as damaged, its check failed at %v, want %v", now, first)
+		}
 
 		// The next check is the answer, and has to find the same as long as the fault is there.
 		again := func() int64 {
@@ -206,6 +217,9 @@ func TestCheckFindsUnreadableFiles(t *testing.T) {
 		if next := s.failed(); next.ID == p.ID || *next.Check != *p.Check {
 			t.Errorf("the second check says %+v", *next.Check)
 		}
+		if now := failedAt(); now == nil || !now.After(*first) {
+			t.Errorf("the second check failed at %v, the first one at %v", now, first)
+		}
 		p = s.failed()
 		s.outside(tp, tp.ClearFaults)
 		s.wait(again(), "done")
@@ -217,8 +231,8 @@ func TestCheckFindsUnreadableFiles(t *testing.T) {
 		}
 		s.wantSuspect()
 		s.wantArchived(games)
-		if one := get[api.Tape](s, "/api/v1/tapes/T001"); one.State != library.StateFull {
-			t.Errorf("the tape that was closed is %s", one.State)
+		if one := get[api.Tape](s, "/api/v1/tapes/T001"); one.State != library.StateFull || one.LastCheckAt == nil || one.FailedCheckAt != nil {
+			t.Errorf("the tape that was closed is %+v", one)
 		}
 		s.restore(object{"files": []object{{"id": lost}}, "to": s.nas.root})
 		s.checkTapes()
@@ -240,6 +254,9 @@ func TestCheckFindsADamagedDescription(t *testing.T) {
 		}
 		s.wantLog(job, "The description of T001", "is not what was written")
 		s.wantSuspect("T001")
+		if one := get[api.Tape](s, "/api/v1/tapes/T001"); one.FailedCheckAt == nil {
+			t.Errorf("the tape does not say that its check has failed: %+v", one)
+		}
 		s.wantWaiting(games, 0)
 	})
 }

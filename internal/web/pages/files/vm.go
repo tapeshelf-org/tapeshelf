@@ -1055,9 +1055,12 @@ func newTapePanel(d panelData, now time.Time) TapePanelVM {
 	if t.CheckedAt != nil {
 		checked.Text = format.Date(*t.CheckedAt, now)
 		// A check that cannot read a file makes the tape suspect.
-		if t.Condition == library.OK && !t.Suspect {
+		if t.Condition == library.OK && !t.Suspect && t.CheckFailedAt == nil {
 			checked.Text = copy.TapeFilesAllOK(checked.Text)
 		}
+	}
+	if t.CheckFailedAt != nil {
+		checked.Text = copy.TapeCheckFailed(checked.Text, format.Date(*t.CheckFailedAt, now))
 	}
 	vm.Facts = append(vm.Facts, copies, checked)
 	switch t.Condition {

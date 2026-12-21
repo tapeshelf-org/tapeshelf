@@ -116,6 +116,9 @@ type Tape struct {
 	WrittenAt   *time.Time // the last time; nil before the first
 	CheckedAt   *time.Time // when the whole tape was read back the last time
 	NextCheckAt *time.Time // nil for a tape that does not count
+	// CheckFailedAt is when the last check began that has failed, if that was after CheckedAt.
+	// Otherwise it is nil. See Tx.checkFailed.
+	CheckFailedAt *time.Time
 
 	// Missing is how many files the volume should have and the tape lacks, because it was rebuilt
 	// without them. See catalog.Catalog.MissingFiles.
@@ -542,7 +545,8 @@ type Tx struct {
 	trips       []*trip
 	drives      func() []string // can be nil
 	facts       facts
-	lacks       map[int64]int64 // see Tape.Missing
+	lacks       map[int64]int64         // see Tape.Missing
+	readings    map[int64]catalog.Began // see Tape.CheckFailedAt
 	marks       map[int64]gen.TapeMark
 	recovering  bool // the tapes say what they have, and nobody knows in which order it was written
 
@@ -582,6 +586,9 @@ func in(ctx context.Context, q *gen.Queries, current config.Settings) (*Tx, erro
 		return nil, err
 	}
 	if t.lacks, err = catalog.In(ctx, q).CountMissing(); err != nil {
+		return nil, err
+	}
+	if t.readings, err = catalog.In(ctx, q).Readings(); err != nil {
 		return nil, err
 	}
 	if err := t.loadMarks(); err != nil {
@@ -676,8 +683,9 @@ func (t *Tx) view(row *gen.Tape) Tape {
 		Place: t.at(row), PlacedAt: moment(row.PlacedAt),
 		Usage:     tape.Usage{Capacity: row.CapacityBytes, Free: row.CapacityBytes - row.UsedBytes},
 		WrittenAt: moment(row.WrittenAt), CheckedAt: moment(row.CheckedAt), NextCheckAt: t.nextCheck(row), InPlaceAt: moment(row.InPlaceAt),
-		Missing: t.lacks[row.ID],
-		Note:    row.Note, Version: row.Version,
+		CheckFailedAt: t.checkFailed(row),
+		Missing:       t.lacks[row.ID],
+		Note:          row.Note, Version: row.Version,
 	}
 	result.LabelPrinted = t.Printed(result.ID, label.Cartridge)
 	if trip := t.travelling(row); trip != nil {

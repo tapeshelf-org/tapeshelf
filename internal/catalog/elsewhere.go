@@ -127,6 +127,27 @@ func (c *Catalog) WasRead(ctx context.Context, tape int64) (bool, error) {
 	return err == nil, err
 }
 
+// Began is a reading without its files.
+type Began struct {
+	At time.Time // when the check began
+	// Unreadable says that a file in front of the place up to which it has read cannot be read.
+	Unreadable bool
+}
+
+// Readings returns what the reading of each tape that has one says, by the row of the tape. It
+// is quick, because a tape has one reading at most; see Reading for one with its files.
+func (t Tx) Readings() (map[int64]Began, error) {
+	rows, err := t.q.ListTapeReadings(t.ctx)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	all := make(map[int64]Began, len(rows))
+	for _, r := range rows {
+		all[r.TapeID] = Began{At: time.Unix(r.BeganAt, 0), Unreadable: r.Unreadable != 0}
+	}
+	return all, nil
+}
+
 // ForgetReading says that something has happened to a tape since it was read, so that nobody
 // knows any more what can be read. The list of what could not be read stays.
 func (t Tx) ForgetReading(tape int64) error { return t.q.DeleteTapeReading(t.ctx, tape) }

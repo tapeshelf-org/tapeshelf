@@ -186,6 +186,13 @@ func (l *library) wantReading(tape int64, want string) {
 		if got != want {
 			l.t.Errorf("tape %d: %s\nwant %s", tape, got, want)
 		}
+		// The list of all readings says the same without the files.
+		all, err := tx.Readings()
+		if began, ok := all[tape]; err != nil || ok != (e.Reading != nil) {
+			l.t.Errorf("the readings are %v, %v", all, err)
+		} else if r := e.Reading; ok && (!began.At.Equal(r.At) || began.Unreadable != (r.Percent < 100)) {
+			l.t.Errorf("the reading of tape %d is %+v, but it began at %v and has read until %d%%", tape, began, r.At, r.Percent)
+		}
 		return nil
 	})
 }

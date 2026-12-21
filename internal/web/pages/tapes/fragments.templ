@@ -142,13 +142,7 @@ templ Panel(vm PanelVM) {
 				for _, n := range vm.Notices {
 					@notice(n)
 				}
-				@ui.KV() {
-					for _, f := range vm.Facts {
-						@ui.KVRow(f.Label) {
-							@fact(f)
-						}
-					}
-				}
+				@facts(vm.Facts)
 				@files(vm.Files)
 				<div class="row">
 					@ui.Btn(ui.BtnProps{Label: copy.TapeBrowse, Href: vm.BrowseURL, Size: ui.Size44})
@@ -199,6 +193,16 @@ templ notice(n NoticeVM) {
 					@ui.Btn(ui.BtnProps{Label: l.Label, Href: l.Href, Kind: ui.BtnSolid})
 				}
 			</div>
+		}
+	}
+}
+
+templ facts(all []FactVM) {
+	@ui.KV() {
+		for _, f := range all {
+			@ui.KVRow(f.Label) {
+				@fact(f)
+			}
 		}
 	}
 }

@@ -43,6 +43,16 @@ SELECT * FROM tape_readings WHERE tape_id = ?;
 -- name: DeleteTapeReading :exec
 DELETE FROM tape_readings WHERE tape_id = ?;
 
+-- Every reading without its files: when the check began, and whether a file in front of the
+-- place up to which it has read cannot be read. There is one row for each tape at most.
+-- name: ListTapeReadings :many
+SELECT r.tape_id, r.began_at,
+    CAST(EXISTS (
+        SELECT 1 FROM unreadable_files u CROSS JOIN tape_files t ON t.id = u.tape_file
+        WHERE u.tape_id = r.tape_id AND (t.partition, t.start_block, t.id) <= (r.partition, r.start_block, r.tape_file)
+    ) AS INTEGER) AS unreadable
+FROM tape_readings r;
+
 -- How much of a tape is in front of the first file that the last reading could not read, or
 -- nothing at all if there is none.
 -- name: SumBeforeUnreadable :one

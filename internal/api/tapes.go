@@ -25,6 +25,7 @@ type Tape struct {
 	CapacityBytes int64         `json:"capacity_bytes"`
 	WrittenAt     *time.Time    `json:"written_at"`
 	LastCheckAt   *time.Time    `json:"last_check_at"`
+	FailedCheckAt *time.Time    `json:"failed_check_at"` // null unless a check has failed after last_check_at
 	NextCheckAt   *time.Time    `json:"next_check_at"`
 	LabelPrinted  bool          `json:"label_printed"`
 	ReplacedBy    string        `json:"replaced_by"`
@@ -69,7 +70,7 @@ func toTape(t library.Tape) Tape {
 	result := Tape{
 		ID: t.ID, Barcode: t.Barcode, Generation: generation(t.Generation), Collection: t.Collection, Volume: t.Volume, CopyNumber: t.Copy,
 		State: t.State, Suspect: t.Suspect, Version: t.Version, Place: t.Place, UsedBytes: t.Usage.Used(), CapacityBytes: t.Usage.Capacity,
-		WrittenAt: utc(t.WrittenAt), LastCheckAt: utc(t.CheckedAt), NextCheckAt: utc(t.NextCheckAt),
+		WrittenAt: utc(t.WrittenAt), LastCheckAt: utc(t.CheckedAt), FailedCheckAt: utc(t.CheckFailedAt), NextCheckAt: utc(t.NextCheckAt),
 		LabelPrinted: t.LabelPrinted, ReplacedBy: t.ReplacedBy, MissingFiles: t.Missing, Note: t.Note,
 	}
 	if t.Trip != 0 {

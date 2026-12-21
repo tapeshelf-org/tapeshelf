@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 21, 2026: 1372 decisions; 1349 with a test, 23 not testable here; none waits for an issue.
+As of December 22, 2026: 1373 decisions; 1350 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -518,6 +518,7 @@ As of December 21, 2026: 1372 decisions; 1349 with a test, 23 not testable here;
 | A cancelled check leaves no open problem, but the tape stays suspect and due. | `internal/library/checking` `TestCancel` |
 | If LTFS cannot open the right tape nothing reads; errors of the drive or computer fail the job and leave the tape as it was. | `internal/library/checking` `TestATapeThatCannotBeMounted` |
 | An unreadable description alone is a problem too. | `test/e2e` `TestCheckFindsADamagedDescription` |
+| The day on which a check began that failed after the last one that passed is beside "Last check", and on Files by tape and in the API; it stays after the card has ended, and goes after a check without an error or anything that happens to the tape. | `internal/library` `TestTheDateOfAFailedCheck`; `internal/catalog` `TestReading`; `internal/web/pages/tapes` `TestTheLastCheckAndOneThatFailed` (golden `facts-*`); `internal/web/pages/files` `TestTapePanel`; `test/e2e` `TestCheckFindsUnreadableFiles`, `TestCheckFindsADamagedDescription`, `TestCheckOfATape` |
 | Files on the tape that the catalog does not know do no harm, and the log names some. | `internal/library/checking` `TestACleanCheck` |
 
 ### What is on every tape

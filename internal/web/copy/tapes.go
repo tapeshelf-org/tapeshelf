@@ -344,6 +344,10 @@ func TapeItemsOfItems(count, items string) string { return count + " of " + item
 
 func TapeCheckDue(since string) string { return "The next one has been due since " + since + "." }
 
+// TapeCheckFailed adds the day of a check that has failed after the last one that passed, such
+// as "Mar 2 · read back · failed on Jul 3". The Files pages say it in the same way.
+func TapeCheckFailed(last, day string) string { return last + " · failed on " + day }
+
 // What is on the tape for a time without tapeshelf. The names are those of the files in
 // /_tapeshelf/; see docs/product.md, "What is on every tape".
 const (

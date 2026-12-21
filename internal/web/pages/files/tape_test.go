@@ -90,4 +90,14 @@ func TestTapePanel(t *testing.T) {
 	if got := facts(newTapePanel(d, now))[copy.TapeFilesChecked].Text; got != "Dec 12" {
 		t.Errorf("a suspect tape says %q", got)
 	}
+	// A check that has failed after the last one that passed, as on the page Tapes.
+	failed := now.AddDate(0, 0, -2)
+	d.tape.CheckFailedAt = &failed
+	if got := facts(newTapePanel(d, now))[copy.TapeFilesChecked].Text; got != "Dec 12 · failed on Dec 16" {
+		t.Errorf("a tape whose check has failed says %q", got)
+	}
+	d.tape.CheckedAt = nil
+	if got := facts(newTapePanel(d, now))[copy.TapeFilesChecked].Text; got != "not since it was written · failed on Dec 16" {
+		t.Errorf("a tape whose only check has failed says %q", got)
+	}
 }

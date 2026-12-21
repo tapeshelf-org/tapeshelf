@@ -183,7 +183,7 @@ type Tape struct {
     Version int
     Place string; Trip *int // Trip: the one on which it is on the way
     UsedBytes, CapacityBytes int64
-    WrittenAt, LastCheckAt, NextCheckAt *time.Time
+    WrittenAt, LastCheckAt, FailedCheckAt, NextCheckAt *time.Time
     LabelPrinted bool; ReplacedBy string; Note string // LabelPrinted: the one for the cartridge
     MissingFiles int64 // what a rebuilt tape lacks
     FirstVolume *int; OlderCopyOf string // as for Volume; the tape that has all that is on this one and maybe more
@@ -832,7 +832,7 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 - **`lost`** only records what happened, and never queues a job. "Mark lost and rebuild" records it and opens the plan, from which `/tapes/{id}/rebuild` starts the job. It is refused while a job needs the tape. "Damaged" is undone by a check without errors, not by `found`.
 - **`rebuild`** adds a job that makes a new tape in place of a lost, damaged, destroyed or suspect one. `docs/product.md`, "Rebuilding a volume", says what it does and when it is refused with `conflict`: `details` has `needed_bytes` and `free_bytes` if the staging folder has not enough room, and `job` if one rebuilds the volume already. Without `wait_for_copy`, the new tape is made without the files that are only on tapes which are away. The job is `{"kind": "rebuild", "params": {"tape": "T001", "wait_for_copy": false}}`, its `tapes` are the old one and the new one, and `recovery-plan` has it as `rebuild_job`. For a tape that counts and has `missing_files`, the job has `"missing_only": true` and looks once more for these; tapeshelf adds such a job by itself when a tape that has some of them is in a drive.
 - **`missing`** has what a rebuilt tape lacks, with the same fields as `unreadable`. A file with `"on_nas": false` and no `tapes` does not exist any more. `missing_files` of a tape is the length of the list.
-- **`written_at`** is the last time, and `null` while the tape has no files. `last_check_at` is `null` until the whole tape was read back once more after it was written. `next_check_at` is `null` for a tape that does not count any more.
+- **`written_at`** is the last time, and `null` while the tape has no files. `last_check_at` is `null` until the whole tape was read back once more after it was written. `failed_check_at` is when the last check began that has failed after `last_check_at`; it is `null` if there is none, also after a check that has passed since, and after something has happened to the tape that makes nobody know what the check has found, such as a write error. `next_check_at` is `null` for a tape that does not count any more.
 
 ### Places and trips
 

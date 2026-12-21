@@ -61,6 +61,46 @@ func (q *Queries) GetTapeReading(ctx context.Context, tapeID int64) (TapeReading
 	return i, err
 }
 
+const listTapeReadings = `-- name: ListTapeReadings :many
+SELECT r.tape_id, r.began_at,
+    CAST(EXISTS (
+        SELECT 1 FROM unreadable_files u CROSS JOIN tape_files t ON t.id = u.tape_file
+        WHERE u.tape_id = r.tape_id AND (t.partition, t.start_block, t.id) <= (r.partition, r.start_block, r.tape_file)
+    ) AS INTEGER) AS unreadable
+FROM tape_readings r
+`
+
+type ListTapeReadingsRow struct {
+	TapeID     int64
+	BeganAt    int64
+	Unreadable int64
+}
+
+// Every reading without its files: when the check began, and whether a file in front of the
+// place up to which it has read cannot be read. There is one row for each tape at most.
+func (q *Queries) ListTapeReadings(ctx context.Context) ([]ListTapeReadingsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listTapeReadings)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTapeReadingsRow
+	for rows.Next() {
+		var i ListTapeReadingsRow
+		if err := rows.Scan(&i.TapeID, &i.BeganAt, &i.Unreadable); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listToCheck = `-- name: ListToCheck :many
 
 SELECT t.id, t.tape_id, t."partition", t.start_block, t.size, t.pack_id, t.content_id, t.file_id, t.part_offset, t.job_id, t.written_at, t.verified_at, t.readable, t.part_sha256, t.hash_state, c.sha256, c.size AS content_size,

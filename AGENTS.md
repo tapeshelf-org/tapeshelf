@@ -962,6 +962,7 @@ err = folder.Check(ctx)
 - **`tape_files.readable` is the only thing that says whether a place on a tape counts**, after a check too. `catalog.Tx.Checked` sets it, with the rows in `unreadable_files`, which only say which files these are. Do not ask that table whether something is safe.
 - **`Tx.SetReadable` leaves out what a check could not read**, so a tape that is found again does not become better by that.
 - **There is no time for each file.** `Tape.CheckedAt` holds for the whole tape.
+- **`Tape.CheckFailedAt` is the only thing that says when the last check failed**: `checkFailed` in `internal/library/states.go` takes it from `tape_readings`, `unreadable_files` and the time of `Suspect`, so nothing else is stored. Pages and the API show it beside `CheckedAt`.
 - **What a damaged tape still has is in `catalog.Reading`**, which `Library.Recovery` returns as `Damage`: everything up to the place in `tape_readings` that was once read back and is not in `unreadable_files`. `SumElsewhere` has this rule in SQL; whoever needs the files themselves uses the same one. It is nil if nobody knows.
 - **A reading is void as soon as something happens to the tape.** `Tx.move` and `Tx.Suspect` call `catalog.Tx.ForgetReading`. Whoever adds another way in which a tape gets worse does that too.
 - **`library.Tx.CheckFailed` and `CheckPassed` are the results for the tape.** The first one is called at the first file that cannot be read, so a cancelled check leaves the tape suspect. The last transaction of the job opens or closes the problem.

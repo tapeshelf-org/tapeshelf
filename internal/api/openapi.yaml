@@ -6109,7 +6109,7 @@ components:
       type: object
       required:
         [id, barcode, generation, collection, volume, copy_number, state, suspect, version, place, trip, used_bytes, capacity_bytes,
-         written_at, last_check_at, next_check_at, label_printed, replaced_by, first_volume, older_copy_of, mark, missing_files, note]
+         written_at, last_check_at, failed_check_at, next_check_at, label_printed, replaced_by, first_volume, older_copy_of, mark, missing_files, note]
       properties:
         id: { type: string, description: The number on the label. It never changes., examples: [T007] }
         barcode: { type: string, minLength: 8, maxLength: 8, examples: [T00007L5] }
@@ -6129,6 +6129,7 @@ components:
         capacity_bytes: { type: integer, format: int64 }
         written_at: { type: [string, "null"], format: date-time, description: The last time. Null while the tape has no files. }
         last_check_at: { type: [string, "null"], format: date-time, description: When the whole tape was read back. Null before the first time. }
+        failed_check_at: { type: [string, "null"], format: date-time, description: "When the last check began that has failed, if that was after `last_check_at`. Null otherwise, also after a check that has passed since." }
         next_check_at: { type: [string, "null"], format: date-time, description: Null for a tape that does not count any more. }
         label_printed: { type: boolean, description: "A cartridge label with this number was printed, also before there was the tape." }
         replaced_by: { type: string, description: The number of the tape that has its files now. Empty if there is none. }

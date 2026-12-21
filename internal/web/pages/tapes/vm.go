@@ -941,13 +941,16 @@ func newFacts(d data, t library.Tape, now time.Time) []FactVM {
 	} else if t.CheckedAt != nil {
 		items := ""
 		// Else more came after it, or something has gone wrong since.
-		whole := (t.WrittenAt == nil || !t.CheckedAt.Before(*t.WrittenAt)) && !t.Suspect
+		whole := (t.WrittenAt == nil || !t.CheckedAt.Before(*t.WrittenAt)) && !t.Suspect && t.CheckFailedAt == nil
 		if n := contents.Items; n > 0 && whole {
 			items = copy.TapeItemsOfItems(format.Count(n), countItems(n))
 		} else if n := contents.Files; n > 0 && whole {
 			items = copy.TapeItemsOfItems(format.Count(n), countFiles(n))
 		}
 		check.Text = copy.TapeChecked(format.Date(*t.CheckedAt, now), items, t.WrittenAt != nil && t.CheckedAt.Equal(*t.WrittenAt))
+	}
+	if t.CheckFailedAt != nil {
+		check.Text = copy.TapeCheckFailed(check.Text, format.Date(*t.CheckFailedAt, now))
 	}
 	if t.State == library.StateCheckDue && t.NextCheckAt != nil {
 		check.Text += ". " + copy.TapeCheckDue(format.Date(*t.NextCheckAt, now))

@@ -297,6 +297,7 @@ func TestCatalogQueryPlans(t *testing.T) {
 		"DeleteUnreadableFiles": {"PRIMARY KEY (tape_file=?)"},
 		"GetTapeReading":        {byID},
 		"DeleteTapeReading":     {byID},
+		"ListTapeReadings":      {"unreadable_files_by_tape (tape_id=?)", "SEARCH t " + byID}, // one row for each tape
 		"SumBeforeUnreadable":   {"SEARCH r " + byID, "unreadable_files_by_tape (tape_id=?)", "SEARCH t " + byID, "tape_files_by_position (tape_id=?)"},
 		"ListUnreadableFiles":   {"unreadable_files_by_tape (tape_id=? AND tape_file>?)", "SEARCH t " + byID, "PRIMARY KEY (pack_id=? AND offset=?)"},
 	})
