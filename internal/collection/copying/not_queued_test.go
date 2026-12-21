@@ -7,9 +7,12 @@ import (
 	"testing"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
 )
@@ -57,13 +60,19 @@ func (r *rig) wantAdded(want string) {
 // keep changes how many copies the collection keeps.
 func (r *rig) keep(copies int) {
 	r.t.Helper()
+	r.change(func(c *catalog.Collection) { c.Copies = copies })
+}
+
+// change changes the collection in the catalog, as Collections.Update would.
+func (r *rig) change(f func(*catalog.Collection)) {
+	r.t.Helper()
 	r.must(r.store.WriteTx(r.t.Context(), func(q *gen.Queries) error {
 		tx := catalog.In(r.t.Context(), q)
 		all, err := tx.Collections()
 		if err != nil {
 			return err
 		}
-		all[0].Copies = copies
+		f(&all[0])
 		return tx.Set(all[0])
 	}))
 }
@@ -138,5 +147,73 @@ func TestHold(t *testing.T) {
 		r.wantNotQueued("")
 		r.keep(2)
 		r.wantAdded("T001→T101")
+	})
+}
+
+// A lost first copy is a matter for a rebuild. No copy takes its place, by itself or by hand: a copy
+// of the second tape is one more.
+func TestALostFirstCopy(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		tp, number := r.original()
+		r.wantAdded("T001→T101")
+		if j := r.serve(1, tp, nil); j.State != job.Done {
+			t.Fatal(r.says(1))
+		}
+		r.must(r.library.Change(t.Context(), func(tx *library.Tx) error { _, err := tx.Mark(number, library.Lost); return err }))
+		r.wantNotQueued("")
+		r.wantAdded("")
+		if p, err := r.kind.Plan(t.Context(), Request{Tape: "T101"}); err != nil || p.Copy != 3 || p.Wanted {
+			t.Errorf("a copy of T101 would be %+v, %v", p, err)
+		}
+	})
+}
+
+// Nothing is copied by itself for a stopped collection. "Copy just this tape" works all the same.
+func TestStoppedCollection(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		tp, number := r.original()
+		r.change(func(c *catalog.Collection) { c.State = string(collection.Stopped) })
+		r.wantNotQueued("T001/2 stopped")
+		r.wantAdded("")
+		all, err := r.kind.NotQueued(t.Context())
+		r.must(err)
+		if len(all) != 1 || !all[0].CanQueue() {
+			t.Error("a copy of a stopped collection cannot be added by hand")
+		}
+		p, err := r.kind.Plan(t.Context(), Request{Tape: number})
+		if err != nil || p.Copy != 2 || p.Refused() != nil {
+			t.Fatalf("the plan is %+v, %v", p, err)
+		}
+		id, err := r.queue(Request{Tape: number, Copy: p.Copy})
+		r.must(err)
+		if j := r.serve(id, tp, nil); j.State != job.Done {
+			t.Fatal(r.says(id))
+		}
+		r.wantCopyOf(tp, number, r.copies[0], "T101")
+		r.wantNotQueued("")
+		r.wantAdded("")
+	})
+}
+
+// Nothing is copied by itself before the setup has ended, also if the library has tapes.
+func TestNoCopyDuringSetup(t *testing.T) {
+	duringSetup(t, func(t *testing.T, r *rig) {
+		r.original()
+		r.wantNotQueued("T001/2 first_tape")
+		r.wantAdded("")
+		setuptest.Done(t, r.store, r.bus)
+		r.wantNotQueued("T001/2 soon")
+		r.wantAdded("T001→T101")
+	})
+}
+
+// A tape with snapshots is never copied: each chain is written from the NAS.
+func TestATapeOfSnapshots(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		_, number := r.original()
+		r.change(func(c *catalog.Collection) { c.Kind = string(collection.Snapshot) })
+		r.wantRefused(Request{Tape: number, Copy: 2}, fault.Conflict, "T001 is a tape of snapshots. Each copy of them is written from the NAS, so a tape cannot be copied.")
+		r.wantNotQueued("")
+		r.wantAdded("")
 	})
 }

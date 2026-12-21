@@ -11,6 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
@@ -702,3 +705,56 @@ func TestPowerCutLater(t *testing.T) {
 
 // laterOperations is how many the drive has in the job that adds what T101 has.
 const laterOperations = 29
+
+// A copy of a tape that lacks files lacks the same, and its list says so. No tape of the volume
+// has them, so a copy cannot bring them back.
+func TestACopyLacksWhatItsOriginalLacks(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.must(r.tape("T001").Corrupt("b/pack-0001.tar", 40_000))
+		r.deletes("b/two")
+		r.mark("T101", library.Destroyed)
+		r.suspect("T001")
+		id, err := r.queue(Request{Tape: "T001", WaitForCopy: true})
+		r.must(err)
+		r.insert(r.tape("T001"))
+		r.done(id)
+		r.wantOn("T002", "b/two")
+
+		same := r.untouched(r.tape("T002"))
+		all, err := r.copies.NotQueued(t.Context())
+		if err != nil || len(all) != 1 || all[0].From.ID != "T002" || all[0].Copy != 2 {
+			t.Fatalf("without a job are %+v, %v", all, err)
+		}
+		j, err := r.engine.Queue(t.Context(), copying.Request{Tape: "T002", Copy: 2}.Spec())
+		r.must(err)
+		if j := r.serve(j.ID, nil); j.State != job.Done {
+			t.Fatal(r.says(j.ID))
+		}
+		r.wantOn(j.Tapes[1], "b/two")
+		if c := r.tapeOf(j.Tapes[1]); c.Copy != 2 {
+			t.Errorf("the copy is %+v", c)
+		}
+		same()
+		r.wantEmpty()
+	})
+}
+
+// A tape with snapshots is not rebuilt. The next snapshot puts what is on the NAS on a new tape.
+func TestATapeOfSnapshots(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.must(r.store.WriteTx(t.Context(), func(q *gen.Queries) error {
+			tx := catalog.In(t.Context(), q)
+			all, err := tx.Collections()
+			if err != nil {
+				return err
+			}
+			all[0].Kind = string(collection.Snapshot)
+			return tx.Set(all[0])
+		}))
+		r.mark("T001", library.Lost)
+		r.wantRefused(Request{Tape: "T001"}, fault.Conflict, "T001 is a tape of snapshots, and these are not rebuilt.")
+		if p, err := r.kind.Plan(t.Context(), "T001"); err != nil || p.Refused() == nil {
+			t.Errorf("the plan is %+v, %v", p, err)
+		}
+	})
+}

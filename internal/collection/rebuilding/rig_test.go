@@ -21,6 +21,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/relay"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
@@ -134,6 +135,7 @@ type server struct {
 	library *library.Library
 	kind    *Kind
 	mover   *Mover
+	copies  *copying.Kind // for a copy of a tape that a job has made
 	drives  *jobtest.Drives
 	stop    func()
 }
@@ -235,8 +237,8 @@ func (r *rig) start(st *store.Store) {
 		Writer:     &ontape.Writer{Catalog: s.catalog, Backups: noBackups{}, TempDir: r.t.TempDir(), Program: "tapeshelf test"},
 		StagingDir: r.staging, Free: func(string) (int64, error) { return r.free.Load(), nil }, Boot: fmt.Sprint("boot ", r.boot),
 	}}
-	s.kind, s.mover = New(c), NewMover(c)
-	for _, base := range []*relay.Base{s.kind.Base, s.mover.Base} {
+	s.kind, s.mover, s.copies = New(c), NewMover(c), copying.New(c.Config)
+	for _, base := range []*relay.Base{s.kind.Base, s.mover.Base, s.copies.Base} {
 		base.Tune = func(o *pipeline.Options) { o.Buffer, o.Block = 1_000_000, 10_000 }
 		base.Capacity = capacity
 	}
@@ -251,6 +253,7 @@ func (r *rig) start(st *store.Store) {
 	}})
 	s.engine.Register(Name, s.kind)
 	s.engine.Register(MoveName, s.mover)
+	s.engine.Register(copying.Name, s.copies)
 	r.server = s
 	r.must(s.engine.Start(ctx))
 	s.stop = sync.OnceFunc(func() { s.engine.Stop(); cancel() })

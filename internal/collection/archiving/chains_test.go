@@ -195,6 +195,52 @@ func TestSecondChainLater(t *testing.T) {
 	})
 }
 
+// With 1 copy again, the second tape keeps what it has and gets no more: neither the snapshot that
+// was taken with two copies, nor the next one.
+func TestBackToOneCopy(t *testing.T) {
+	t.Parallel()
+	with(t, 1000, func(t *testing.T, r *rig) {
+		r.item("docs/one")
+		r.docs(collection.SnapshotChanges{})
+		r.keeps(2)
+		one, two := r.blank(), r.blank()
+		r.insert(one)
+		first := r.takes()
+		r.copies(two)
+		r.put("docs/new", 1000)
+		r.insert(one)
+		second := r.takes()
+		r.wantDue(collection.NotYet)
+
+		r.keeps(1)
+		none := func(when string) {
+			t.Helper()
+			if due := r.due(); len(due) != 0 {
+				t.Errorf("%s, %+v is missing", when, due)
+			}
+			r.must(r.kind.AddSnapshotCopies(t.Context(), r.engine))
+			for _, j := range must(r.engine.List(t.Context(), nil, paging.Request{Limit: 100})).Items {
+				if j.Kind == SnapshotCopyName && !j.State.Finished() {
+					t.Errorf("%s, there is the job %s", when, summary(&j))
+				}
+			}
+		}
+		none("with one copy")
+		r.put("docs/newer", 1000)
+		r.insert(one)
+		third := r.takes()
+		none("after the next snapshot")
+		if _, err := r.engine.Queue(t.Context(), SnapshotCopySpec("docs", 2)); err == nil || !strings.Contains(err.Error(), "keeps 1 of each snapshot") {
+			t.Errorf("by hand: %v", err)
+		}
+		r.check(one, first, second, third)
+		r.check(two, first)
+		if second := r.chainTape(1, 2); second.ID != "T101" || second.Condition != library.OK {
+			t.Errorf("the second tape is %+v", second)
+		}
+	})
+}
+
 // One chain needs a new tape, and the other one goes on where it is, in both directions.
 func TestChainsRollOverAlone(t *testing.T) {
 	t.Parallel()

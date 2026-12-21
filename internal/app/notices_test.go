@@ -91,6 +91,7 @@ func whenTold(t *testing.T, at schedule.Daily, f func(r *told)) {
 		run(registry.Run)
 		engine := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: Explain})
 		engine.Register("wait", waitKind())
+		engine.Register(collection.SnapshotCopyJob, waitKind()) // what is told about it depends on its kind
 		engine.Register("long", &jobtest.Kind{
 			OnDescribe: func(params json.RawMessage) (job.Description, error) {
 				return job.Description{Title: "PS5: 2 new items → Vol. 1", Drive: "HU1", Tapes: []string{"T001", "T002"}, Access: job.ReadTape, Steps: []string{job.StepVerify}}, nil
@@ -237,13 +238,7 @@ func TestTellingWhichTape(t *testing.T) {
 // has run before its time asks at once.
 func TestTellingInTheMorning(t *testing.T) {
 	whenTold(t, early, func(r *told) {
-		current, err := r.settings.Get(r.ctx)
-		if err == nil { // no quiet hours
-			_, err = r.settings.Update(r.ctx, current.Version, settings.Changes{"notify.quiet_from": "23:00", "notify.quiet_to": "23:00"}, nil)
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
+		r.noQuietHours()
 		r.watching()
 		scheduled := func(drive, tape string, in time.Duration) int64 {
 			params, _ := json.Marshal(waitJob{Title: tape, Drive: drive, Wait: &job.Wait{Reason: job.ReasonTape, Tape: tape}})
@@ -269,6 +264,123 @@ func TestTellingInTheMorning(t *testing.T) {
 		r.want("before seven")
 		r.pass(5 * time.Minute)
 		r.want("at seven", "Insert T001 | Job #1, “T001”, waits for it. / Put it into the drive HP Ultrium 8-SCSI, HU1.")
+	})
+}
+
+// noQuietHours makes the night a time like any other for the settings.
+func (r *told) noQuietHours() {
+	r.t.Helper()
+	current, err := r.settings.Get(r.ctx)
+	if err == nil {
+		_, err = r.settings.Update(r.ctx, current.Version, settings.Changes{"notify.quiet_from": "23:00", "notify.quiet_to": "23:00"}, nil)
+	}
+	if err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+// The second chain of a snapshot that was taken at night asks for its tape in the morning, as the
+// first one does, also without quiet hours. One that somebody adds asks at once.
+func TestTellingAboutTheSecondChainInTheMorning(t *testing.T) {
+	whenTold(t, early, func(r *told) {
+		r.noQuietHours()
+		r.watching()
+		second := func(drive, tape string, automatic bool) {
+			t.Helper()
+			params, _ := json.Marshal(waitJob{Title: tape, Drive: drive, Wait: &job.Wait{Reason: job.ReasonTape, Tape: tape}})
+			if _, err := r.QueueJob(r.ctx, job.Spec{Kind: collection.SnapshotCopyJob, Params: params, Automatic: automatic}); err != nil {
+				t.Fatal(err)
+			}
+			r.pass(time.Minute)
+		}
+		second("HU1", "T001", true)
+		r.want("at night")
+		second("HU2", "T002", false)
+		r.want("somebody has added one", "Insert T002 | Job #2, “T002”, waits for it. / Put it into the drive HP Ultrium 8-SCSI, HU2.")
+		r.pass(80 * time.Minute)
+		r.want("before seven")
+		r.pass(10 * time.Minute)
+		r.want("at seven", "Insert T001 | Job #1, “T001”, waits for it. / Put it into the drive HP Ultrium 8-SCSI, HU1.")
+	})
+}
+
+// The second chain of snapshots waits for something that only the user can change. Each reason is
+// one message, and the next reason is another one, in the next morning as for every copy or check
+// that is due.
+func TestTellingWhyTheSecondChainWaits(t *testing.T) {
+	whenTold(t, early, func(r *told) {
+		t := r.t
+		r.noQuietHours()
+		must := func(err error) {
+			t.Helper()
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		log, files := slog.New(slog.DiscardHandler), catalog.New(r.store)
+		r.UseCollections(collection.New(r.store, r.bus, storage.New(storage.Config{Root: t.TempDir(), Log: log, Bus: r.bus})))
+		docs, err := files.AddCollection(r.ctx, catalog.Collection{Slug: "docs", Name: "Docs", LabelName: "Docs", Kind: string(collection.Snapshot), Copies: 2, CreatedAt: time.Now()})
+		must(err)
+		scan, err := files.StartScan(r.ctx, time.Now())
+		must(err)
+		_, err = files.RecordScan(r.ctx, catalog.Batch{Scan: scan, Collection: docs, Found: []catalog.Found{{Path: "docs/plan.txt", Item: "docs/plan.txt", Size: 1000, ModTime: time.Now()}}})
+		must(err)
+		// chain makes the tape of a chain for volume 1, as the job does.
+		chain := func(job int64, copy int) (made library.Tape) {
+			t.Helper()
+			must(r.library.Change(r.ctx, func(tx *library.Tx) (err error) {
+				_, err1 := tx.Reserve(job, library.Target{Collection: "docs", Volume: 1, Copy: copy})
+				begun, err2 := tx.Begin(job, tape.Tape{Generation: 8})
+				made, err = tx.Formatted(job, tape.VolumeInfo{UUID: fmt.Sprint("docs ", copy), Barcode: begun.Barcode}, tape.Usage{Capacity: 1e12, Free: 1e12})
+				return errors.Join(err1, err2, err)
+			}))
+			return made
+		}
+		first := chain(10, 1)
+		// snapshot takes one on the first chain, and returns its number.
+		snapshot := func(job int64) (id int64) {
+			t.Helper()
+			must(r.store.WriteTx(r.ctx, func(q *gen.Queries) (err error) {
+				tx := catalog.In(r.ctx, q)
+				if id, err = tx.Freeze("docs", job, time.Now()); err != nil {
+					return err
+				}
+				_, err = tx.PutSnapshotOnTape(id, first.Row, 1000, false)
+				return errors.Join(err, tx.SnapshotDone(id))
+			}))
+			r.bus.Publish(events.SnapshotTaken{Collection: "docs"})
+			r.pass(10 * time.Second)
+			return id
+		}
+		const title = "The last snapshot of Docs has no copy 2 yet"
+
+		must(r.library.SetBlankTapes(r.ctx, 1)) // T002 is promised to job 2
+		taken := snapshot(10)
+		r.watching()
+		r.want("no blank tape", title+" | The job that writes it is added as soon as there is a blank tape that isn't planned for something else.")
+		r.pass(time.Hour)
+		r.want("an hour later")
+		must(r.library.SetBlankTapes(r.ctx, 2))
+		r.pass(10 * time.Second)
+		r.want("there is one")
+
+		// The second chain has the first snapshot, and is at another place when the next one is taken.
+		second := chain(11, 2)
+		must(r.store.WriteTx(r.ctx, func(q *gen.Queries) error {
+			tx := catalog.In(r.ctx, q)
+			_, err := tx.PutSnapshotCopy(taken, second.Row, 11, 1000, false)
+			return errors.Join(err, tx.SnapshotCopyDone(11))
+		}))
+		_, err = r.library.AddPlace(r.ctx, library.PlaceChanges{Name: new("Office")})
+		must(err)
+		_, err = r.library.Arrive(r.ctx, second.ID, "office")
+		must(err)
+		snapshot(12)
+		r.want("the same night") // one message a day is enough for what is due
+		r.pass(40 * time.Minute)
+		r.want("in the morning", title+" | It goes on T103, which is at Office. Bring this tape to the drive, and the job is added. Until then only one tape has this snapshot.")
+		r.pass(time.Hour)
+		r.want("an hour later again")
 	})
 }
 

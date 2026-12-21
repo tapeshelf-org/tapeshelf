@@ -161,6 +161,7 @@ type rig struct {
 	previews   []string              // what Previews was told
 	spool      *jobtest.SpooledDrive // around the drive that writes, or nil
 	small      int64                 // the capacity of blank tapes, if it is not the usual one
+	during     bool                  // the setup has not ended
 	*server
 }
 
@@ -208,21 +209,29 @@ func eitherWay(t *testing.T, test string, f func(t *testing.T, spool int64)) {
 func with(t *testing.T, f func(*testing.T, *rig), env ...string) {
 	t.Helper()
 	t.Parallel()
-	synctest.Test(t, func(t *testing.T) { inBubble(t, jobtest.Everywhere, f, env) })
+	synctest.Test(t, func(t *testing.T) { inBubble(t, jobtest.Everywhere, f, env, false) })
+}
+
+// duringSetup is with for an instance whose setup has not ended, although its library has tapes,
+// as after a recovery of the catalog.
+func duringSetup(t *testing.T, f func(*testing.T, *rig)) {
+	t.Helper()
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) { inBubble(t, jobtest.Everywhere, f, nil, true) })
 }
 
 // withSpool is with for a drive that has a spool with room for size bytes, if that is not 0.
 func withSpool(t *testing.T, size int64, f func(*testing.T, *rig), env ...string) {
 	t.Helper()
 	t.Parallel()
-	synctest.Test(t, func(t *testing.T) { inBubble(t, size, f, env) })
+	synctest.Test(t, func(t *testing.T) { inBubble(t, size, f, env, false) })
 }
 
-// inBubble is the body of both. The rules of tools/testbudget see a bubble only in a function that
-// calls synctest.Test itself.
-func inBubble(t *testing.T, size int64, f func(*testing.T, *rig), env []string) {
+// inBubble is the body of all three. The rules of tools/testbudget see a bubble only in a function
+// that calls synctest.Test itself.
+func inBubble(t *testing.T, size int64, f func(*testing.T, *rig), env []string, during bool) {
 
-	r := &rig{t: t, dir: t.TempDir(), staging: t.TempDir(), free: 1e15, env: env, generation: 5}
+	r := &rig{t: t, dir: t.TempDir(), staging: t.TempDir(), free: 1e15, env: env, generation: 5, during: during}
 	var err error
 	r.shelf, err = fake.Open(t.TempDir())
 	r.must(err)
@@ -280,7 +289,9 @@ func (r *rig) start(st *store.Store) {
 	if r.second != nil || r.sees {
 		s.drives = seeing{&jobtest.Drives{}, s.library}
 	}
-	setuptest.Done(r.t, st, bus)
+	if !r.during {
+		setuptest.Done(r.t, st, bus)
+	}
 	if r.spool != nil {
 		r.spool.Free()
 	}

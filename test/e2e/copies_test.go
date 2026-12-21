@@ -187,3 +187,53 @@ func TestCopies(t *testing.T) {
 		s.wantEmptyStaging()
 	})
 }
+
+// notQueued describes what has no job, such as "write games too_little" or "copy T001/2 blank_tape".
+func (s *scenario) notQueued() (all []string) {
+	s.t.Helper()
+	for _, n := range get[[]api.NotQueued](s, "/api/v1/jobs/not-queued") {
+		what := n.Collection
+		if n.Copy != nil {
+			what = fmt.Sprintf("%s/%d", n.Tape, *n.Copy)
+		}
+		all = append(all, n.Kind+" "+what+" "+string(n.Reason))
+	}
+	return all
+}
+
+// What waits to be written gets the blank tapes before the copies do. A full tape needs its copy
+// at the moment when the next volume begins, and the only blank tape goes to the write job.
+func TestWritesComeBeforeCopies(t *testing.T) {
+	play(t, setup{}, func(t *testing.T, s *scenario) {
+		s.nas.games("games", 1)
+		games := s.collect("PS5", collection.Archive, "games")
+		s.change(games, object{"keep_open_above_bytes": tapeSize - 1_000_000}) // so it is full after one job
+		s.scan()
+		s.first(games)
+		s.nas.games("games", 2)
+		s.scan()
+		send[struct{}](s, http.MethodPut, "/api/v1/inventory/blank-tapes", object{"count": 1})
+		s.want("before", s.notQueued(), "write ps5 too_little")
+
+		// Both are due after the same change.
+		send[api.Collection](s, http.MethodPatch, "/api/v1/collections/"+games, object{
+			"version": s.collection(games).Version, "copies": 2, "archive": object{"start_volume_at_bytes": 1},
+		})
+		jobs := s.waitForJobs(1)
+		if j := jobs[0]; j.Kind != "write" || !j.Automatic || !slices.Equal(j.Tapes, []string{"T002"}) {
+			t.Errorf("the job is %+v", j)
+		}
+		s.want("with one blank tape", s.notQueued(), "copy T001/2 blank_tape")
+		s.waitForBlank(jobs[0].ID, 1)
+		s.insert(s.blank())
+		s.wait(jobs[0].ID, "done")
+		s.wantArchived(games)
+		s.want("after the write", s.notQueued(), "copy T001/2 blank_tape", "copy T002/2 blank_tape")
+
+		send[struct{}](s, http.MethodPut, "/api/v1/inventory/blank-tapes", object{"count": 1})
+		if jobs := s.waitForJobs(1); jobs[0].Kind != "copy" || !slices.Equal(jobs[0].Tapes, []string{"T001", "T101"}) {
+			t.Errorf("then the job is %+v", jobs[0])
+		}
+		s.want("with the next blank tape", s.notQueued(), "copy T002/2 blank_tape")
+	})
+}

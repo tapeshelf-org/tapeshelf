@@ -245,11 +245,11 @@ As of December 21, 2026: 1327 decisions; 1216 with a test, 100 with an issue (so
 | Only the newest snapshot goes on the second chain; a begun write finishes its own first. | `internal/collection/archiving` `TestSecondWriteWaits`, `TestNextSnapshotDuringSecondWrite` |
 | A second write stopped halfway holds nothing up, unless the first chain has lost its tape. | `internal/collection/archiving` `TestItemsChangeWhileSecondWriteRests`; `internal/collection` `TestItemsMoveWhileAJobRests` |
 | Switching to 2 copies later begins the second chain with a full copy of the next snapshot. | `internal/collection/archiving` `TestSecondChainLater` |
-| Back to 1 copy, the second tape keeps what it has and gets no more. | tapeshelf-cqg.38 |
+| Back to 1 copy, the second tape keeps what it has and gets no more. | `internal/collection/archiving` `TestBackToOneCopy` |
 | Why there is no second-copy job is under "Not queued yet"; the job is added when the reason is gone. | `internal/collection/archiving` `TestWhyTheSecondCopyIsMissing`; `internal/web/pages/jobs` `TestWhyChainsAreNotQueued` |
-| The user gets one message for each reason why the second copy waits. | tapeshelf-cqg.38 |
+| The user gets one message for each reason why the second copy waits. | `internal/app` `TestTellingWhyTheSecondChainWaits` |
 | A cancelled or failed second write does not come back for this snapshot; "Add to queue" restarts it. | `internal/collection/archiving` `TestSecondWriteIsCancelled` |
-| After a night snapshot, the message asking for the second tape waits for the morning. | tapeshelf-cqg.38 |
+| After a night snapshot, the message asking for the second tape waits for the morning. | `internal/app` `TestTellingAboutTheSecondChainInTheMorning` |
 | Each chain moves to a new tape by itself; the other goes on with changes. | `internal/collection/archiving` `TestChainsRollOverAlone` |
 | Every snapshot needs only its tape, so either chain is enough. | `internal/collection/archiving` `TestTwoChains`; `test/e2e` `TestTwoChainsOfSnapshots` |
 | If the second-chain tape is lost, nothing is written at once. | `internal/collection/archiving` `TestWhyTheSecondCopyIsMissing` ("after the loss"), `TestSecondTapeIsLost` |
@@ -259,7 +259,7 @@ As of December 21, 2026: 1327 decisions; 1216 with a test, 100 with an issue (so
 | A restore takes either chain by the usual order, and switches chain if a tape is unreadable or lost. | `internal/collection/restoring` `TestWhichCopy`, `TestAsOfWithTwoChains`; `test/e2e` `TestTwoChainsOfSnapshots` |
 | A check is for one tape; unreadable files on one chain are still on the other. | `internal/collection/archiving` `TestUnreadableSecondChain`, `TestNextSnapshotEndsTheCard` |
 | Each tape has the catalog with both chains, so a recovery can begin with either. | `test/e2e` `TestTwoChainsOfSnapshots` |
-| "Copy just this tape" and "Rebuild now" refuse a tape with snapshots, and say so. | `internal/web/pages/tapecopy` `TestBlocked`; `internal/web/pages/recovery` `TestSnapshotsInsteadOfARebuild`; domain: tapeshelf-cqg.38 |
+| "Copy just this tape" and "Rebuild now" refuse a tape with snapshots, and say so. | `internal/web/pages/tapecopy` `TestBlocked`; `internal/web/pages/recovery` `TestSnapshotsInsteadOfARebuild`; domain: `internal/collection/copying` `TestATapeOfSnapshots`, `internal/collection/rebuilding` `TestATapeOfSnapshots` |
 
 ### Copies, places, trips
 
@@ -282,7 +282,7 @@ As of December 21, 2026: 1327 decisions; 1216 with a test, 100 with an issue (so
 | The original is only read, and reading it counts as its check. | `internal/collection/copying` `TestCopy` (untouched, `CheckedAt` set), `TestTheDriveOfACopyMayOnlyRead` |
 | An unreadable file on the original means no copy: the job fails before a blank tape, the original is suspect until a clean check. | `internal/collection/copying` `TestUnreadableOriginal` |
 | `/staging` must hold the whole tape unless two drives copy; otherwise refused with both numbers, and checked again at start. | `internal/collection/copying` `TestNoRoomInStaging`; `internal/app` `TestTellingWhatIsDue` (message with needed and free) |
-| The room needed is the tape's data plus about 10 %, at most 100 GB. | tapeshelf-cqg.39 |
+| The room needed is the tape's data plus about 10 %, at most 100 GB. | `internal/collection/relay` `TestRoomInStaging` |
 | `/staging` is emptied when the job ends, however it ends; a paused or interrupted job keeps its files. | `internal/collection/copying` `TestCancel`, `TestPowerCutAnywhere` |
 | Staging files lost after a power cut make the job ask for the original again, twice at most. | `internal/collection/copying` `TestStagingLosesFiles`, `TestStagingIsBroken` |
 | A copy can be on another generation; refused at once if it cannot fit; a blank tape too small is ejected unwritten. | `internal/collection/copying` `TestRefused` ("A copy is always on one tape."), `TestWrongTapes` |
@@ -291,13 +291,13 @@ As of December 21, 2026: 1327 decisions; 1216 with a test, 100 with an issue (so
 | Once all is in `/staging` the original is not needed; before that the job fails; it fails if the new drive's tapes are too small. | `internal/collection/copying` `TestLosesTheOriginal`, `TestNewDriveWithSmallTapes` |
 | A cancelled or failed copy never counts; the next job for that copy goes on with its tape. | `internal/collection/copying` `TestCancel` |
 | When a volume closes, each missing copy gets one job, lower number first; also lost copies and newly kept copies. | `internal/collection/copying` `TestAutomatic`, `TestAutomaticNeedsBlankTapes`, `TestHold` (keep 2 again) |
-| A lost first copy is a rebuild, not a copy; a copy of a tape that lacks files lacks the same. | tapeshelf-cqg.39 |
+| A lost first copy is a rebuild, not a copy; a copy of a tape that lacks files lacks the same. | `internal/collection/copying` `TestALostFirstCopy`; `internal/collection/rebuilding` `TestACopyLacksWhatItsOriginalLacks` |
 | Missing copies without a job are under "Not queued yet" with their reason (blank tape, drive, staging, too large, suspect). | `internal/collection/copying` `TestRefused`, `TestNoRoomInStaging`, `TestUnreadableOriginal`, `TestAutomaticNeedsBlankTapes`; `internal/web/pages/jobs` `TestNewMissingCopies` |
-| What waits to be written gets the blank tapes before the copies do. | tapeshelf-cqg.39 |
+| What waits to be written gets the blank tapes before the copies do. | `test/e2e` `TestWritesComeBeforeCopies` |
 | A cancelled or failed copy job does not come back by itself; "Add to queue", a collection change or a clean check restart it. | `internal/collection/copying` `TestHold`, `TestUnreadableOriginal` (CheckPassed makes it "soon") |
-| Nothing is copied by itself for a stopped collection or before the setup has ended. | tapeshelf-cqg.39 |
+| Nothing is copied by itself for a stopped collection or before the setup has ended. | `internal/collection/copying` `TestStoppedCollection`, `TestNoCopyDuringSetup` |
 | "Copy just this tape" makes the first missing copy or one more, up to 3. | `internal/collection/copying` `TestRefused` (copy 1 and 4 refused, plan gives copy 2) |
-| "Copy just this tape" also works for a stopped collection. | tapeshelf-cqg.39 |
+| "Copy just this tape" also works for a stopped collection. | `internal/collection/copying` `TestStoppedCollection` |
 | A hand-made copy can have its own place; a job that has begun a tape goes on with it and keeps its place. | `internal/collection/copying` `TestCancel` (place of the begun tape); `internal/web/pages/tapecopy` `TestPlanThatGoesOn` |
 | The page shows the plan first: number, place, what is ahead, step times, and no times nobody knows. | `internal/web/pages/tapecopy` `TestPlan`, `TestPlanWithoutNumbers` |
 
