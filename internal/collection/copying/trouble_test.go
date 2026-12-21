@@ -136,20 +136,27 @@ func TestBadCopyTape(t *testing.T) {
 }
 
 // Nothing but a blank tape that is large enough gets into the job, and nobody writes to another.
+// A tape of the catalog stays in the drive until somebody ejects it.
 func TestWrongTapes(t *testing.T) {
 	with(t, func(t *testing.T, r *rig) {
 		tp, number := r.original()
-		other, _ := r.original()
+		other, second := r.original()
 		id, err := r.queue(Request{Tape: number, Copy: 2})
 		r.must(err)
 		r.insert(other)
 		r.until(id, func(j *job.Job) bool { return j.Wait != nil && j.Wait.WrongNumber == "T002" })
 		r.insert(tp)
 		r.waitsFor(id, "")
-		for _, wrong := range []*fake.Tape{tp, other} {
+		for wrong, its := range map[*fake.Tape]string{tp: number, other: second} {
 			same := r.untouched(wrong)
 			r.insert(wrong)
-			r.until(id, func(j *job.Job) bool { return j.State == job.Waiting && wrong.State().Ejected })
+			r.until(id, func(j *job.Job) bool {
+				return j.State == job.Waiting && j.Wait.WrongNumber == its && j.Wait.Kept != ""
+			})
+			r.wait(time.Minute)
+			if wrong.State().Ejected {
+				t.Errorf("%s was ejected", its)
+			}
 			same()
 		}
 		r.kind.ThisOne = 100_000

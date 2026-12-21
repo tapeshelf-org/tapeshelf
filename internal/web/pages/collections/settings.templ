@@ -276,8 +276,10 @@ templ copySettings(vm SettingsVM) {
 				<p>{ vm.CopyWork }</p>
 			}
 		}
+		if s := vm.SuggestTwo; s != nil && vm.Archive {
+			<p class="caption for-archive"><b>{ s.Title }</b> { s.Why }</p>
+		}
 		<p class="caption">
-			{ vm.CopyWhy }
 			if vm.Archive {
 				<span class="for-archive">{ copy.CollectionSettingsCopiesHow }</span>
 			}

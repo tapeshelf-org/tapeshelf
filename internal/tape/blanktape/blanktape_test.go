@@ -32,7 +32,9 @@ func TestBlankTapeIsUsedAtOnce(t *testing.T) {
 	})
 }
 
-// Every tape that is not blank and is worth no question comes out as it went in.
+// Every tape that is not blank and is worth no question comes out as it went in. A tape of the
+// catalog stays in the drive until somebody ejects it (the decision of the owner of 2026-12-21);
+// every other one is ejected.
 func TestTapesThatAreEjected(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
@@ -84,17 +86,31 @@ func TestTapesThatAreEjected(t *testing.T) {
 				r.insert(tp)
 				j := r.want(id, "waiting blank_tape")
 				detail := j.Steps[0].Detail
-				if !strings.Contains(detail, tt.says) || !strings.Contains(detail, "It was ejected, and nothing was written to it. Insert a blank LTO-5 tape.") {
+				stays := tt.number != ""
+				went := "It was ejected, and nothing was written to it."
+				if stays {
+					went = "It was left in the drive, and nothing was written to it."
+				}
+				if !strings.Contains(detail, tt.says) || !strings.Contains(detail, went+" Insert a blank LTO-5 tape.") {
 					t.Errorf("the job says %q, want %q", detail, tt.says)
 				}
 				if j.Wait.WrongTape == "" && tt.name != "with an unreadable chip" || j.Wait.WrongNumber != tt.number {
 					t.Errorf("the wrong tape is %q with the number %q, want %q", j.Wait.WrongTape, j.Wait.WrongNumber, tt.number)
 				}
-				r.wantEjected(tp, true)
+				r.wait(time.Minute) // the job does not look at it again and again
+				r.wantEjected(tp, !stays)
 				check()
+				ejectNow := func() {
+					if stays {
+						r.must(r.drive.Eject())
+						r.wait(settled)
+					}
+				}
 				// The same one again changes nothing, and a blank one is taken.
+				ejectNow()
 				r.insert(tp)
 				check()
+				ejectNow()
 				r.drive.set(func() { r.drive.answer = nil })
 				blank := r.add(fake.TapeOptions{})
 				r.insert(blank)
@@ -380,7 +396,7 @@ func TestTapeThatCountsAgain(t *testing.T) {
 		r.must(r.answer(p, blanktape.Word))
 		r.wait(settled)
 		r.want(id, "waiting blank_tape")
-		r.wantEjected(tp, true)
+		r.wantEjected(tp, false) // it counts again, so it stays as a tape of the catalog does
 		check()
 	})
 }

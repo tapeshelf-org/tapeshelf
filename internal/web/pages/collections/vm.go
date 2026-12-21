@@ -564,9 +564,11 @@ type NewVM struct {
 	FolderError    string
 	// OtherID is another one for each number of folders, so that the field is empty again
 	// after its folder has got a line.
-	OtherID     string
-	Add         ui.Action
-	TapesOpen   bool // because an error is there
+	OtherID   string
+	Add       ui.Action
+	TapesOpen bool // because an error is there
+	// SuggestTwo is for the kinds Archive and Photos, which have the same suggestion.
+	SuggestTwo  *SuggestVM
 	Preview     PreviewVM
 	ShowPreview ui.Action
 }
@@ -604,6 +606,7 @@ func newNew(v url.Values, chosen []folder, undecided []collection.UnassignedFold
 		FolderError: wrong.in(fieldFolder, ""),
 		OtherID:     newID + "-other-" + strconv.Itoa(len(chosen)),
 		Preview:     newPreview(preview, kindOf(v)),
+		SuggestTwo:  newSuggestTwo(collection.Archive, 1),
 	}
 	if preview == nil && len(chosen) > 0 { // there was an error
 		vm.Preview.Text = copy.CollectionPreviewStale

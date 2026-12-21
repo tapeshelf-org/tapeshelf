@@ -314,7 +314,6 @@ const (
 	CollectionFieldColourAuto = "Automatic"
 	CollectionFieldColourNote = "the first one that is free"
 	CollectionFieldCopies     = "Copies"
-	CollectionFieldCopiesHint = "Keep at least 2 of what you cannot get again, and one of them in another place."
 
 	CollectionFieldDepth     = "An item is a file or folder"
 	CollectionFieldDepthHint = "Counted from each folder of the collection"

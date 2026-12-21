@@ -40,9 +40,13 @@ const (
 	CollectionSettingsCopiesHow   = "Full volumes are copied from tape to tape, and an open one when it is full."
 	CollectionSettingsCopiesChain = "The second copy of a snapshot collection is a chain of its own. Each snapshot is written there from the NAS, after the first copy. It begins with the next snapshot, so the older ones stay on one tape."
 	CollectionSettingsCopiesFewer = "With 1 copy, tapes that exist stay and still count. Only missing copies are no longer made."
-	CollectionSettingsProtects    = "A second copy in another place protects against fire or theft."
-	CollectionSettingsPlaces      = "Places of the copies"
-	CollectionSettingsPlaceOpen   = "not chosen yet"
+
+	// The suggestion of a second copy, for the kinds that get one (collection.SuggestedCopies).
+	CollectionSuggestTwo    = "Suggested: 2 copies."
+	CollectionSuggestTwoWhy = "What this collection keeps may exist nowhere else. A second copy in another place protects against a broken tape, fire or theft."
+
+	CollectionSettingsPlaces    = "Places of the copies"
+	CollectionSettingsPlaceOpen = "not chosen yet"
 
 	CollectionSettingsPreviews     = "Previews"
 	CollectionSettingsPreviewsNote = "small pictures, so that you can find files by looking at them"

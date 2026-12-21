@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 21, 2026: 1327 decisions; 1235 with a test, 79 with an issue (some of them also with a test that proves a part), 22 not testable here.
+As of December 21, 2026: 1330 decisions; 1239 with a test, 78 with an issue (some of them also with a test that proves a part), 22 not testable here.
 
 ## Who it is for
 
@@ -37,6 +37,7 @@ As of December 21, 2026: 1327 decisions; 1235 with a test, 79 with an issue (som
 | What LTFS leaves for files per generation, as in the table (1,425 GB on LTO-5). | `internal/plan` `TestCapacity` |
 | Which tapes each drive generation reads and writes, as in the table. | `internal/tape` `TestGenerationCompatibility`, `TestRefusal` |
 | Barcodes end with L5 to L9, LA or PA. | `internal/library` `TestBarcode`; `internal/tape` `TestWhatAGenerationIs` |
+| The setup quotes the box of a tape as the maker prints it, "1.5 TB" and "3 TB" with compression (owner, 2026-12-21). | `internal/web/format` `TestBoxed`; `internal/web/pages/setup` `TestTheBoxOfATape` |
 | Capacities and speeds come from data sheets; nobody has measured them here. | Not testable here: data-sheet facts; `docs/hardware-runs.md` run 2 measures the LTO-5 speed. |
 | A refusal is the same sentence with its reason everywhere; a refused tape is never formatted, erased or written. | `internal/tape` `TestRefusal`; `test/e2e` `TestRefusedTapes` |
 | LTO-4 and older drives and tapes are refused, because they have no partitions. | `internal/tape` `TestRefusedDrives`, `TestRefusal` ("-" columns) |
@@ -82,7 +83,7 @@ As of December 21, 2026: 1327 decisions; 1235 with a test, 79 with an issue (som
 | Decision | Proved by |
 | --- | --- |
 | Copies: pages offer 1 and 2, 3 only through the API; default 1. | `internal/collection` `TestCreateWithDefaults`, `TestSettingsAreChecked` (0 and 4 refused); `internal/web/pages/collections` `TestThreeCopies` |
-| The user interface suggests 2 copies for what cannot be replaced. | `internal/web/pages/collections` `TestNewPage` (golden `test/golden/pages/collections/new.html`) |
+| A new collection has 1 copy; New collection, the settings and the card suggest 2 for Archive and Photos as long as they keep 1, and nothing for Snapshot (owner, 2026-12-21). | `internal/collection` `TestTwoCopiesAreOnlySuggested`; `internal/web/pages/collections` `TestSuggestsTwoCopies`, `TestNewPage` (golden `test/golden/pages/collections/new.html`) |
 | Label colour is one of eight; a new collection gets the first unused, then the least used in table order. | `internal/collection` `TestColour`, `TestColoursAtTheSameTime` |
 | A stopped collection's colour counts; the colour changes only when the user changes it. | `internal/collection` `TestColour` (another kind keeps the colour), `TestAStoppedCollectionKeepsItsColour` |
 | Item depth 1 to 3, default 1. | `internal/collection` `TestSettingsAreChecked`, `TestCreateWithDefaults` |
@@ -559,9 +560,10 @@ As of December 21, 2026: 1327 decisions; 1235 with a test, 79 with an issue (som
 
 | Decision | Proved by |
 | --- | --- |
-| A job that needs its own tape takes only that cartridge with that volume; anything else is ejected untouched. | `internal/collection/archiving` `TestAppendsOnlyToTheRightTape`, `TestVolumeIsComparedAfterTheMount`; `test/e2e` `TestInsertedWhenAnotherTapeIsWanted` |
+| A job that needs its own tape takes only that cartridge with that volume; nothing is written to any other one. | `internal/collection/archiving` `TestAppendsOnlyToTheRightTape`, `TestVolumeIsComparedAfterTheMount`; `test/e2e` `TestInsertedWhenAnotherTapeIsWanted` |
+| A wrong tape of the catalog stays in the drive with "Eject now" on the page "Insert a tape", and the job does not look at it again until it has left; any other tape is ejected (owner, 2026-12-21). | `internal/job` `TestAWrongTapeOfTheCatalogStays`; `internal/library/checking` `TestWhichTape`; `internal/collection/copying` `TestWrongTapes`; `internal/web/pages/jobs` `TestInsertPage` (golden `test/golden/pages/jobs/insert-page.html`); `test/e2e` `TestInsertedWhenAnotherTapeIsWanted` |
 | A blank tape the drive can write is used; any doubt counts as not blank. | `internal/tape/blanktape` `TestBlankTapeIsUsedAtOnce`; `internal/collection/archiving` `TestFormatsOnlyABlankTape` |
-| A library tape, or a blank cartridge the catalog counts on, is ejected and named. | `internal/tape/blanktape` `TestTapesThatAreEjected` (cases "of the catalog", "of the catalog, erased by somebody else") |
+| A library tape, or a blank cartridge the catalog counts on, stays in the drive untouched and is named. | `internal/tape/blanktape` `TestTapesThatAreEjected` (cases "of the catalog", "of the catalog, erased by somebody else") |
 | Unknown data: the job asks for ERASE or another tape. | `internal/tape/blanktape` `TestTapesThatAreAskedAbout` (case "a volume of another program") |
 | A write-protected tape is ejected with a note about the red tab. | `internal/tape/blanktape` `TestTapesThatAreEjected` (case "write-protected") |
 | A tape with an unreadable chip, unknown content or an unusable generation is ejected without a question. | `internal/tape/blanktape` `TestTapesThatAreEjected` (cases "with an unreadable chip", "with unknown content", "too old to write") |
@@ -695,6 +697,7 @@ As of December 21, 2026: 1327 decisions; 1235 with a test, 79 with an issue (som
 | After switching on, the next scan brings owners and attributes; types come only when a file is read anyway. | `internal/scan` `TestOwnersAreNoChange`, `TestTypesComeWithTheHash`, `TestAttributesOfFiles` |
 | After switching off nothing more is collected or written; attributes are deleted from the catalog at once. | `internal/collection/archiving` `TestSwitchedOffAfterTheScan`; `internal/scan` `TestAttributesSwitchedOffDuringTheScan`; `internal/catalog` `TestDetailsOfVersions` |
 | Owners are kept as numbers. | `internal/api` `TestFiles` (`"owner":{"uid":…,"gid":…}`) |
+| The details of a file show the owner as numbers with the mode, and the whole sha256 (owner, 2026-12-21). | `internal/web/pages/files` `TestTheDetailsOfAFile` (golden `test/golden/pages/files/collection.html`) |
 | Only `user.` attributes; never `security.*`, `trusted.*`, `system.*`, nor `user.DOSATTRIB`. | `internal/filemeta` `TestWanted`, `TestRead` |
 | `user.org.netatalk.Metadata` is left out too. | tapeshelf-cqg.48 |
 | Of a file with an ACL the mode is kept, its group digit being the mask. | Not testable here: Linux reports the ACL mask in the mode; tapeshelf stores the mode as it is |
@@ -1082,7 +1085,7 @@ As of December 21, 2026: 1327 decisions; 1235 with a test, 79 with an issue (som
 | A label counts as printed once its PDF exists; cartridge and case count separately, and "Label printed" means the cartridge. | `internal/label/printing` `TestKindsArePrintedByThemselves`; `internal/label/printing` `TestNothingIsRecordedWithoutADocument` |
 | Labels in advance have only the number (case also QR), count for the future tapes, repeat until used, and refuse barcodes. | `internal/label/printing` `TestLabelsInAdvance` |
 | The next free label per kind is kept, can be set by hand, never reused by two prints, and a lost PDF can be reprinted. | `internal/label/printing` `TestSecondPrintContinuesOnTheSheet`; `internal/label/printing` `TestLayouts`; `internal/label/printing` `TestTwoPrintsAtTheSameTime`; `internal/label/printing` `TestTheSamePrintAgain` |
-| Contents such as "1,832 files · 2026" appear on the case label only for a full tape. | `internal/label/printing` `TestWhatLabelsSay` |
+| Contents such as "168 items · 1.45 TB · 2025–2026", the line of the insert, appear on the case label only for a full tape (owner, 2026-12-21). | `internal/label/printing` `TestWhatLabelsSay`; `internal/app/fixture` `TestLabelSheets` |
 | The QR code holds `/tapes/T007` under `TAPESHELF_BASE_URL`, or a safe own address, otherwise none. | `internal/label/printing` `TestAddressInTheQRCode`; `internal/access` `TestAddress` |
 | The test print has outlines, millimetre marks, a 100 mm line, and a page for each sheet form in use. | `internal/label` `TestTestSheet`; `internal/api` `TestReplaceTapesAndRetireThem` (pages of the test print) |
 | An old tape's sticker says "T003 · COPY 2", "REPLACED" or "RETIRED", with the main tape and its volumes. | `internal/api` `TestReplaceTapesAndRetireThem` |
@@ -1658,4 +1661,4 @@ As of December 21, 2026: 1327 decisions; 1235 with a test, 79 with an issue (som
 | --- | --- |
 | The sample data (Dec 18, 2026: 11 tapes, 6 collections) agrees with the numbers on the mockups. | `internal/app/fixture` `TestTotals`, `TestCollections`, `TestStatesOfTapes`, `TestOverview` |
 | PS4 has 341 items, 340 on tape, with one of 38 GB kept back; the choice page shows an unsaved Family archive choice. | `internal/app/fixture` `TestItemsAddUpToTheirCollection`, `TestTheChoiceOfTheMockup` |
-| Default to 2 copies for what cannot be replaced (Photos, Family archive). | tapeshelf-cqg.73 |
+| A new collection has 1 copy; the user interface suggests 2 for Archive and Photos (owner, 2026-12-21). | `internal/collection` `TestTwoCopiesAreOnlySuggested`; `internal/web/pages/collections` `TestSuggestsTwoCopies` |

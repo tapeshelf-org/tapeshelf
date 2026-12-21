@@ -366,7 +366,9 @@ func (p *Printing) plan(ctx context.Context, q *gen.Queries, tapes *library.Tx, 
 		for _, c := range some {
 			l := c.label
 			l.URL = TapeURL(base, l.Number)
-			if kind == label.Insert && c.tape.ID != "" {
+			// A case says what is on a full tape in the same words as an insert: what changes
+			// on any other one is not printed on a case.
+			if c.tape.ID != "" && (kind == label.Insert || kind == label.Case && c.tape.Full) {
 				what, err := contentsOf(catalog.In(ctx, q), tapes, c.tape, c.kind)
 				if err != nil {
 					return nil, err
@@ -469,12 +471,8 @@ func choose(ctx context.Context, q *gen.Queries, tapes *library.Tx, r Request) (
 	if err != nil {
 		return nil, err
 	}
-	files, err := in.FilesOnTapes()
-	if err != nil {
-		return nil, err
-	}
 	for _, t := range some {
-		one := chosen{label: LabelOf(t, tapes.Original(t), files[t.Row]), tape: t}
+		one := chosen{label: LabelOf(t, tapes.Original(t)), tape: t}
 		if main, err := tapes.Tape(mainOf(t)); err == nil {
 			one.label.Main, one.label.MainName, one.label.Retired = main.ID, main.Name, t.Condition == library.Retired
 		}
@@ -488,23 +486,14 @@ func choose(ctx context.Context, q *gen.Queries, tapes *library.Tx, r Request) (
 	return all, nil
 }
 
-// LabelOf returns what the label of a tape says, except for its collection and its
-// URL. original is library.Tx.Original, and files how many files are on the tape.
-// The sample data of demo mode has its labels from here too.
-func LabelOf(t library.Tape, original string, files int64) label.Label {
+// LabelOf returns what the label of a tape says, except for its collection, its URL and
+// what is on the tape, which Describe adds. original is library.Tx.Original. The sample data
+// of demo mode has its labels from here too.
+func LabelOf(t library.Tape, original string) label.Label {
 	return label.Label{
 		Number: t.ID, Barcode: t.Barcode, Generation: t.Generation, Volume: t.Volume,
-		CopyNumber: t.Copy, CopyOf: original, Contents: contents(t, files),
+		CopyNumber: t.Copy, CopyOf: original,
 	}
-}
-
-// contents says what is on a tape to which nothing is added any more. On any other
-// tape, it would soon be wrong.
-func contents(t library.Tape, files int64) string {
-	if !t.Full || t.WrittenAt == nil || files == 0 {
-		return ""
-	}
-	return count(files, "file", "files") + " · " + years(t.FormattedAt, *t.WrittenAt)
 }
 
 // address returns the address of tapeshelf for QR codes, or "" if it is not known. here is

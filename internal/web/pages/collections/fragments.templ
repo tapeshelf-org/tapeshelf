@@ -238,6 +238,9 @@ templ NewForm(vm NewVM) {
 							<span class="for-snapshot">{ copy.CollectionNewTapesNoteSnapshot }</span>
 							{ copy.CollectionNewTapesChange }
 						</p>
+						if s := vm.SuggestTwo; s != nil {
+							<p class="caption for-archive"><b>{ s.Title }</b> { s.Why }</p>
+						}
 						@chooseFirst(vm.Fields.ChooseFirst)
 						<details open?={ vm.TapesOpen }>
 							<summary class="small">{ copy.CollectionNewTapesShow }</summary>

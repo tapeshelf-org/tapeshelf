@@ -401,8 +401,8 @@ func newWrong(r app.TapeRequest, erase *EraseVM) *WrongVM {
 		if name := j.Wait.OutTape; name != "" {
 			return newOther(copy.OtherOut, j.Wait.OutNumber, name)
 		}
-		if j.Wait.WrongTape == "" {
-			return nil
+		if j.Wait.WrongTape == "" || j.Wait.Kept != "" {
+			return nil // nothing was wrong, or somebody has taken out the tape that the job left in
 		}
 		title := copy.WrongOther(j.Wait.WrongTape)
 		if number := j.Wait.WrongNumber; number != "" {
@@ -439,7 +439,7 @@ func newWrong(r app.TapeRequest, erase *EraseVM) *WrongVM {
 		if wantsBlank {
 			vm.Title += " " + copy.WrongNotBlank
 		}
-		vm.Text = copy.WrongCatalogNote + untouched + " " + copy.WrongPutBack(loaded.Tape)
+		vm.Text = copy.WrongCatalogNote + untouched + " " + copy.WrongStays + " " + copy.WrongPutBack(loaded.Tape)
 	case refusal != "" && (wantsBlank || !r.Drive.Generation.Reads(generation)):
 		vm.Title, vm.Text = copy.WrongRefused, refusal+untouched
 	case loaded.Foreign:

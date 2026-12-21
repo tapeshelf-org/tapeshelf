@@ -79,6 +79,17 @@ func Bytes(n int64) string {
 	}
 }
 
+// Boxed writes a capacity as makers print it on the box of a tape, so that the user finds the
+// same words there: "1.5 TB", "3 TB", "6.25 TB". Only whole hundredths of a terabyte are
+// written; a smaller size looks as with Bytes.
+func Boxed(n int64) string {
+	if n < tB {
+		return Bytes(n)
+	}
+	hundredths := round(n, tB/100)
+	return strings.TrimSuffix(strings.TrimRight(strconv.FormatFloat(float64(hundredths)/100, 'f', 2, 64), "0"), ".") + " TB"
+}
+
 // BinaryBytes writes a size that is set in units of 1024, such as the size of a pack, as
 // the user knows it: "64 KB", "1 MB", "4 GB". Any other size looks as with Bytes.
 func BinaryBytes(n int64) string {

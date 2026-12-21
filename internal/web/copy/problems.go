@@ -150,6 +150,7 @@ const (
 	WrongEjected       = "It was ejected."
 	WrongRefused       = "tapeshelf cannot write to this tape."
 	WrongUntouched     = "Nothing was written."
+	WrongStays         = "It stays in the drive until you eject it."
 )
 
 // A tape that is in the drive because a job has used it, and not because somebody has made a mistake.
@@ -221,7 +222,7 @@ const (
 	KindBlankNote     = "Formatted and named in the cartridge chip, then writing starts."
 	KindBlankWrong    = "Ejected, nothing written. tapeshelf asks for the right one again."
 	KindCatalog       = "A tape from your catalog"
-	KindCatalogNote   = "Ejected, nothing written. tapeshelf asks for the right one again."
+	KindCatalogNote   = "Stays in the drive, nothing written. Eject it, and insert the right one."
 	KindOther         = "Another tape from your catalog"
 	KindProtected     = "Write-protected"
 	KindProtectedNote = "Ejected, nothing written. The red tab on the cartridge is set. Slide it back and insert it again."

@@ -135,7 +135,8 @@ func (j *Job) Inside(ctx context.Context) (*library.Tape, job.Outcome, error) {
 		return nil, j.Wait("", nil), nil
 	}
 	if why := j.Own.Foreign(in); why != "" {
-		return nil, j.Wait(why, in), drive.Eject()
+		out := j.Wait(why, in)
+		return nil, out, out.Eject(drive)
 	}
 	if in.WriteProtected {
 		wait := job.Wait{Reason: job.ReasonTape, Tape: j.Own.Tape}

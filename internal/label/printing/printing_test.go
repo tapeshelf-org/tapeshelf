@@ -336,14 +336,16 @@ func TestWhatLabelsSay(t *testing.T) {
 			return catalog.In(t.Context(), q).Set(catalog.Collection{ID: filled.Collection, Name: "All", LabelName: "All", Kind: "archive", State: "active", Copies: 1, Colour: "blue", Settings: "{}"})
 		}))
 		d.change(func(t *library.Tx) error {
-			return errors.Join(t.Written("T001", tape.Usage{Capacity: 100, Free: 5}), t.Fill("T001"), t.Written("T002", tape.Usage{Capacity: 100, Free: 5}))
+			full := tape.Usage{Capacity: 1_500_000_000_000, Free: 50_000_000_000}
+			return errors.Join(t.Written("T001", full), t.Fill("T001"), t.Written("T002", full))
 		})
 		d.tapes(1, 0, 1)
 		d.tapes(1, 1, 2)
 		sheets, err := d.Preview(t.Context(), printing.Request{Select: printing.All, Kinds: both[1:]})
 		d.must(err)
 		for i, want := range []string{
-			"All | T001 | Vol. 1 · LTO-5 | 1,832 files · 2026–2027",
+			// The items and their size, as on the insert (the decision of the owner of 2026-12-21).
+			"All | T001 | Vol. 1 · LTO-5 | 23 items · 1.45 TB · 2026–2027",
 			"All | T002 | Vol. 2 · LTO-5", // still open
 			"Retro Games | T003 | Vol. 1 · LTO-5",
 			"Retro Games | T103 | Vol. 1 · LTO-5 | T103 · copy 2 of T003",

@@ -175,3 +175,28 @@ func TestSide(t *testing.T) {
 		t.Errorf("without a tape: %+v", vm)
 	}
 }
+
+// A new collection has 1 copy, and the pages suggest 2 for Archive and Photos, but not for
+// Snapshot (the decision of the owner of 2026-12-21).
+func TestSuggestsTwoCopies(t *testing.T) {
+	if vm := newNew(defaults(), nil, nil, nil, nil, problem{}); vm.SuggestTwo == nil || vm.Fields.Copies.Value != "1" {
+		t.Errorf("New collection suggests %+v, with %q copies chosen", vm.SuggestTwo, vm.Fields.Copies.Value)
+	}
+	for _, tt := range []struct {
+		collection string
+		copies     int
+		suggests   bool
+	}{
+		{"retro-games", 1, true}, // Archive
+		{"photos", 1, true},
+		{"retro-games", 2, false}, // it keeps two already
+		{"projects-docs", 1, false},
+	} {
+		c, _ := sample(t, tt.collection, func(c *collection.Collection) { c.Copies = tt.copies })
+		settings := settingsOf(t, tt.collection, nil, func(c *collection.Collection) { c.Copies = tt.copies })
+		quick := NewQuick(c, quickContext(nil))
+		if (settings.SuggestTwo != nil) != tt.suggests || (quick.SuggestTwo != nil) != tt.suggests {
+			t.Errorf("%s with %d copies: the settings suggest %+v, the card %+v, want %v", tt.collection, tt.copies, settings.SuggestTwo, quick.SuggestTwo, tt.suggests)
+		}
+	}
+}

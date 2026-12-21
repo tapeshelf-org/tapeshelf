@@ -297,7 +297,7 @@ func (c *change) skipped(j *gen.Job, to drives.Change) error {
 	if w.Reason != ReasonBlankTape {
 		return c.save(j)
 	}
-	w.Generation, w.WrongTape, w.WrongNumber, w.OutTape, w.OutNumber = to.To.Generation, "", "", "", ""
+	w.Generation, w.WrongTape, w.WrongNumber, w.OutTape, w.OutNumber, w.Kept = to.To.Generation, "", "", "", "", ""
 	setWait(j, w)
 	step, _, err := c.currentStep(j.ID)
 	if err != nil {

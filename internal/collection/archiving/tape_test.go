@@ -330,31 +330,33 @@ func TestUnknownFilesStay(t *testing.T) {
 }
 
 // A new volume gets only a tape that is blank in every respect and that the catalog does
-// not count on.
+// not count on. A tape of the catalog stays in the drive until somebody ejects it (the decision
+// of the owner of 2026-12-21); every other one is ejected.
 func TestFormatsOnlyABlankTape(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
 		name    string
 		prepare func(r *rig, own, blank *fake.Tape) *fake.Tape
 		says    string
+		stays   bool
 	}{
-		{"the catalog counts on it", func(_ *rig, own, _ *fake.Tape) *fake.Tape { return own }, "This is T001, and the catalog counts on it"},
+		{"the catalog counts on it", func(_ *rig, own, _ *fake.Tape) *fake.Tape { return own }, "This is T001, and the catalog counts on it", true},
 		{"it has something else, and the red tab is set", func(r *rig, _, _ *fake.Tape) *fake.Tape {
 			return must(r.shelf.AddTape(fake.TapeOptions{Generation: 5, Capacity: capacity, Content: tape.ContentOther, WriteProtected: true}))
-		}, "is not blank, and it is write-protected"},
+		}, "is not blank, and it is write-protected", false},
 		{"it cannot be read", func(r *rig, _, blank *fake.Tape) *fake.Tape {
 			r.drive.answer = func(s *tape.Status) { s.Tape.Content = tape.ContentUnknown }
 			return blank
-		}, "may hold data"},
+		}, "may hold data", false},
 		{"its chip cannot be read", func(r *rig, _, blank *fake.Tape) *fake.Tape {
 			r.drive.answer = func(s *tape.Status) { s.Tape.Cartridge = "" }
 			return blank
-		}, "cannot tell this tape from others"},
+		}, "cannot tell this tape from others", false},
 		{"it looks blank, but the catalog counts on the cartridge", func(r *rig, own, blank *fake.Tape) *fake.Tape {
 			cartridge := r.tapes()[0].Cartridge
 			r.drive.answer = func(s *tape.Status) { s.Tape.Cartridge = cartridge }
 			return blank
-		}, "T001"},
+		}, "T001", true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -373,14 +375,21 @@ func TestFormatsOnlyABlankTape(t *testing.T) {
 				id := r.queue(other)
 				j := r.until(id, "waiting")
 				r.wait(time.Minute)
-				if detail := current(r.get(id)).Detail; !strings.Contains(detail, tt.says) || !strings.HasSuffix(detail, "nothing was written to it. Insert a blank LTO-5 tape. It becomes T002.") {
+				went := "It was ejected, and nothing was written to it."
+				if tt.stays {
+					went = "It was left in the drive, and nothing was written to it."
+				}
+				if detail := current(r.get(id)).Detail; !strings.Contains(detail, tt.says) || !strings.HasSuffix(detail, went+" Insert a blank LTO-5 tape. It becomes T002.") {
 					t.Errorf("the job says %q", detail)
 				}
-				if j.Wait.Reason != job.ReasonBlankTape || !in.State().Ejected || r.print(in) != before || r.drive.formats != formats {
+				if j.Wait.Reason != job.ReasonBlankTape || in.State().Ejected == tt.stays || r.print(in) != before || r.drive.formats != formats {
 					t.Errorf("the job waits for %+v, and the tape is %+v", j.Wait, in.State())
 				}
 				// The right one, and everything goes on.
 				r.drive.set(func() { r.drive.answer = nil })
+				if tt.stays {
+					r.must(r.drive.Drive.Eject()) // what "Eject now" does
+				}
 				r.insert(r.blank())
 				r.until(id, "done")
 				if w := r.waiting(other); len(w) > 0 || len(r.numbers(other)) != 1 || r.numbers(other)[0] != "T002" {

@@ -350,18 +350,23 @@ func TestWhichTape(t *testing.T) {
 		id := r.queue(number)
 		r.until(id, job.Waiting)
 		r.says(id, "Insert the tape T001.")
+		// A tape of the catalog stays in the drive, any other one is ejected.
 		for _, wrong := range []struct {
-			tape *fake.Tape
-			says string
-		}{{other, "T101"}, {blank, "It was ejected, and nothing was written to it."}} {
+			tape  *fake.Tape
+			says  string
+			stays bool
+		}{{other, "It was left in the drive, and nothing was written to it.", true}, {blank, "It was ejected, and nothing was written to it.", false}} {
 			r.insert(wrong.tape)
 			for range 100 {
 				r.wait(time.Second)
-				if w := r.get(id).Wait; w != nil && w.WrongTape != "" {
+				if w := r.get(id).Wait; w != nil && w.WrongTape != "" && (w.Kept != "") == wrong.stays {
 					break
 				}
 			}
 			r.says(id, wrong.says, "nothing was written")
+			if wrong.tape.State().Ejected == wrong.stays {
+				t.Errorf("%s: the tape is %+v", wrong.says, wrong.tape.State())
+			}
 			r.insert(nil)
 		}
 		untouched()

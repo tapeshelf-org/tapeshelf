@@ -44,7 +44,8 @@ func contentsOf(in catalog.Tx, tapes *library.Tx, t library.Tape, kind string) (
 	return c, err
 }
 
-// Describe adds to a label what an insert says about the contents of its tape. What is on
+// Describe adds to a label what an insert says about the contents of its tape, and what a
+// case label says about a full one: "168 items · 1.45 TB · 2025–2026". What is on
 // a tape stays on it, so the list of a tape that is not full yet is right for the day that
 // stands there, but not complete for long. Its years and its sums are not on the spine and
 // the front, which have no room to say so.

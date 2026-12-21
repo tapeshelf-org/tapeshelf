@@ -80,7 +80,7 @@ func (a *App) LabelSheets(ctx context.Context, r printing.Request) ([]label.Shee
 		}
 		some := slices.Clone(labels)
 		for i := range some {
-			if t, err := a.Tape(ctx, some[i].Number); err == nil && kind == label.Insert {
+			if t, err := a.Tape(ctx, some[i].Number); err == nil && (kind == label.Insert || kind == label.Case && t.Full) {
 				on, err := a.contentsOf(t)
 				if err != nil {
 					return nil, err
@@ -132,7 +132,7 @@ func (h *household) label(t library.Tape) label.Label {
 	if t.Copy > 1 {
 		original = h.copyOf(t.Collection, t.Volume, 1).Tape
 	}
-	l, c := printing.LabelOf(t, original, h.contents[t.ID].files), h.collection(t.Collection)
+	l, c := printing.LabelOf(t, original), h.collection(t.Collection)
 	l.Collection, l.Colour, l.URL = c.LabelName, c.Colour, printing.TapeURL(address, t.ID)
 	return l
 }

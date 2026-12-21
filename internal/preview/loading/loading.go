@@ -272,7 +272,8 @@ func (w *work) read(ctx context.Context) (job.Outcome, error) {
 	case in == nil:
 		return w.wait(ctx, "", nil), nil
 	case !w.c.is(in):
-		return w.wait(ctx, fmt.Sprintf("The tape in the drive was “%s”.", in.KnownAs()), in), w.drive.Eject()
+		out := w.wait(ctx, fmt.Sprintf("The tape in the drive was “%s”.", in.KnownAs()), in)
+		return out, out.Eject(w.drive)
 	case w.c.Locked && !in.WriteProtected:
 		return w.wait(ctx, locked(w.tape.ID), nil), w.drive.Eject()
 	}
@@ -286,7 +287,8 @@ func (w *work) read(ctx context.Context) (job.Outcome, error) {
 		if err := v.Unmount(); err != nil {
 			return job.Outcome{}, err
 		}
-		return w.wait(ctx, "The tape in the drive has another volume.", in), w.drive.Eject()
+		out := w.wait(ctx, "The tape in the drive has another volume.", in)
+		return out, out.Eject(w.drive)
 	case err == nil:
 		drives.Uses(w.drive)
 		out, err := w.load(ctx, v)

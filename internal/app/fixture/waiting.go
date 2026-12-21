@@ -92,7 +92,9 @@ func (h *household) passOn(r *app.TapeRequest, in Scenario) {
 		}
 	case Everyday:
 		h.load("T004", 0)
+		// The job has left it in the drive, as job.Another does with a tape of the catalog.
 		d.State, j.Wait.WrongTape, j.Wait.WrongNumber = drives.StateIdle, d.Loaded.Cartridge.Volume.Name, d.Loaded.Tape
+		j.Wait.Kept = d.Loaded.Cartridge.Cartridge + " " + d.Loaded.Cartridge.Volume.UUID
 	}
 }
 

@@ -190,7 +190,8 @@ func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 			number, name = l.Tape, l.Tape+", "+name+","
 		}
 		run.Detail(strings.TrimSpace(job.Another(run.Drive(), &wait, in, number, "The tape "+name+" was in the drive.") + " " + ask))
-		return job.WaitFor(wait), drive.Eject()
+		out := job.WaitFor(wait)
+		return out, out.Eject(drive)
 	}
 	if c.Expired != expired(status) {
 		c.Expired = !c.Expired

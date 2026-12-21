@@ -289,7 +289,7 @@ func newFields(idPrefix string, v url.Values, used map[string][]string, wrong pr
 
 	vm := FieldsVM{
 		Name: field(fieldName, copy.CollectionFieldName, ""),
-		Copies: choice(fieldCopies, copy.CollectionFieldCopies, copy.CollectionFieldCopiesHint, func(n int64) string {
+		Copies: choice(fieldCopies, copy.CollectionFieldCopies, "", func(n int64) string {
 			return copy.CollectionCopies(format.Count(n), n == 1)
 		}, 1, 2), // a third one only if the API has set it; see docs/product.md
 

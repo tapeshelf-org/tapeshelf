@@ -1630,6 +1630,7 @@ All of them give the same status and message as the API; see "Errors". Where a m
 | `Percent` | `62`, rounded down, so 100 means done |
 | `Generation` | `LTO-5` |
 | `Bytes` | `1.46 TB`, `11.8 TB`, `74 GB`, `4.2 GB` (decimal units) |
+| `Boxed`, for a quote of the box of a tape | `1.5 TB`, `3 TB`, `6.25 TB` |
 | `BinaryBytes`, for a setting in units of 1024 | `64 KB`, `1 MB`, `4 GB` |
 | `Ordinal` | `2nd`, `13th` |
 | `Rate` | `108 MB/s` |

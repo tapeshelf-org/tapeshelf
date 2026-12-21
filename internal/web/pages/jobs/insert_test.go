@@ -253,7 +253,7 @@ func TestWrongTapes(t *testing.T) {
 	}{
 		"nothing":            {func(*app.TapeRequest) {}, "", "", false, ""},
 		"a blank one":        {inDrive(drives.Loaded{Blank: true, Cartridge: tape.Tape{Generation: 5}}), "", "", false, ""},
-		"an own one":         {inDrive(ours("T004")), "That's T004, PS4 Vol. 2. It isn't blank.", "Nothing was written. It goes back into the case marked T004.", true, ""},
+		"an own one":         {inDrive(ours("T004")), "That's T004, PS4 Vol. 2. It isn't blank.", "Nothing was written. It stays in the drive until you eject it. It goes back into the case marked T004.", true, ""},
 		"an own one, asked":  {asks(ours("T004"), asIs), "That's T004, PS4 Vol. 2. It isn't blank.", "never writes over a tape from your catalog", true, ""},
 		"another own, asked": {asks(ours("T005"), givenUp), "That's T005, PS4 Vol. 2. It isn't blank.", "never writes over a tape from your catalog", true, ""},
 		"given up":           {asks(ours("T004"), givenUp), "That's T004, which is marked as destroyed.", "You have given it up", true, "/problems/6/resolve"},
@@ -280,6 +280,10 @@ func TestWrongTapes(t *testing.T) {
 		}, "", "", false, ""},
 		"one of ours, ejected": {func(r *app.TapeRequest) { r.Job.Wait.WrongTape, r.Job.Wait.WrongNumber = "PS4 Vol. 2", "T004" }, "That's T004, PS4 Vol. 2.", "It was ejected.", false, ""},
 		"ejected":              {func(r *app.TapeRequest) { r.Job.Wait.WrongTape = "PS4" }, "That was “PS4”, not the right tape.", "It was ejected.", false, ""},
+		// The job left it in the drive, and somebody has pressed "Eject now".
+		"one of ours, kept and taken out": {func(r *app.TapeRequest) {
+			r.Job.Wait.WrongTape, r.Job.Wait.WrongNumber, r.Job.Wait.Kept = "PS4 Vol. 2", "T004", "HU1 uuid"
+		}, "", "", false, ""},
 		// A job has used these, so nobody has inserted a wrong one.
 		"used, of ours": {func(r *app.TapeRequest) {
 			l := ours("T004")

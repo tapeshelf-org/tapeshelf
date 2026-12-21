@@ -93,7 +93,8 @@ func (w *work) open(ctx context.Context, t library.Tape) (v tape.Volume, dead bo
 	case in == nil:
 		return nil, false, w.wait(ctx, w.whereIs(ctx, t), nil), nil
 	case !w.c.is(in):
-		return nil, false, w.wait(ctx, fmt.Sprintf("The tape in the drive was “%s”.", in.KnownAs()), in), w.drive.Eject()
+		waits := w.wait(ctx, fmt.Sprintf("The tape in the drive was “%s”.", in.KnownAs()), in)
+		return nil, false, waits, waits.Eject(w.drive)
 	case w.c.Locked && !in.WriteProtected:
 		return nil, false, w.wait(ctx, w.locked(), nil), w.drive.Eject()
 	}
@@ -107,7 +108,8 @@ func (w *work) open(ctx context.Context, t library.Tape) (v tape.Volume, dead bo
 		if err := v.Unmount(); err != nil {
 			return nil, false, out, err
 		}
-		return nil, false, w.wait(ctx, "The tape in the drive has another volume.", in), w.drive.Eject()
+		waits := w.wait(ctx, "The tape in the drive has another volume.", in)
+		return nil, false, waits, waits.Eject(w.drive)
 	case err == nil:
 		drives.Uses(w.drive)
 		return v, false, out, nil

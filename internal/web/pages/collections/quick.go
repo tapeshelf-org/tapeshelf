@@ -32,6 +32,7 @@ type QuickVM struct {
 	Counts           ui.LazyProps
 	CountsID         string // of the element around Counts, which no update touches
 	CopiesNote       string
+	SuggestTwo       *SuggestVM
 	PlacesURL        string
 	Inside           []InsideVM
 	SettingsURL      string
@@ -75,13 +76,13 @@ func NewQuick(c collection.Collection, with QuickContext) QuickVM {
 		vm.Counts, vm.CountsID = ui.LazyProps{ID: id, URL: routes.Fragment(id)}, id+"-place"
 	}
 	if c.Copies == 1 {
-		vm.CopiesNote = copy.CollectionSettingsProtects
 		for _, p := range with.Places {
 			if p.HasDrive {
-				vm.CopiesNote = copy.CollectionSettingsOnlyAt(p.Name) + " " + vm.CopiesNote
+				vm.CopiesNote = copy.CollectionSettingsOnlyAt(p.Name)
 			}
 		}
 	}
+	vm.SuggestTwo = newSuggestTwo(c.Kind, c.Copies)
 	vm.Inside = insideOf(c, with)
 	return vm
 }

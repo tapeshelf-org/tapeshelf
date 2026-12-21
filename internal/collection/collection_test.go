@@ -247,6 +247,23 @@ func TestCreateWithDefaults(t *testing.T) {
 	}
 }
 
+// A new collection has 1 copy of every kind; the pages suggest 2 for Archive and Photos, and
+// none for Snapshot (the decision of the owner of 2026-12-21).
+func TestTwoCopiesAreOnlySuggested(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "games", "photos", "docs")
+	for kind, folder := range map[collection.Kind]string{collection.Archive: "games", collection.Photos: "photos", collection.Snapshot: "docs"} {
+		if c := l.create(string(kind), kind, folder); c.Copies != 1 {
+			t.Errorf("a new %s collection has %d copies, want 1", kind, c.Copies)
+		}
+	}
+	for kind, want := range map[collection.Kind]int{collection.Archive: 2, collection.Photos: 2, collection.Snapshot: 1} {
+		if got := collection.SuggestedCopies(kind); got != want {
+			t.Errorf("for %s, %d copies are suggested, want %d", kind, got, want)
+		}
+	}
+}
+
 func TestSettingsAreChecked(t *testing.T) {
 	t.Parallel()
 	l := newLibrary(t)

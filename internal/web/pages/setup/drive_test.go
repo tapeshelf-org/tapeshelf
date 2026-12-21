@@ -130,6 +130,22 @@ func TestDriveChecks(t *testing.T) {
 	}
 }
 
+// The page quotes the box of a tape with the numbers of the maker, as the box has them (the
+// decision of the owner of 2026-12-21).
+func TestTheBoxOfATape(t *testing.T) {
+	t.Parallel()
+	for g, want := range map[tape.Generation]string{
+		5: "Buy LTO-5 tapes labelled 1.5 TB. The “3 TB” on the box",
+		6: "Buy LTO-6 tapes labelled 2.5 TB. The “6.25 TB” on the box",
+		9: "Buy LTO-9 tapes labelled 18 TB. The “45 TB” on the box",
+	} {
+		can := newDriveCan([]app.TestedDrive{{Drive: drive(func(d *drives.Drive) { d.Generation = g })}})
+		if len(can.Drives) != 1 || !strings.HasPrefix(can.Drives[0].Buy, want) {
+			t.Errorf("LTO-%d: %+v, want %q", g, can.Drives, want)
+		}
+	}
+}
+
 // TestWhereToLookForADrive: the help begins with what is wrong, and only one drive works.
 func TestWhereToLookForADrive(t *testing.T) {
 	for device, want := range map[string]string{"": copy.SetupDriveNotSet, config.AnyDrive: copy.SetupDriveNoneNow, "/dev/sg3": copy.SetupDriveNotAt("/dev/sg3")} {

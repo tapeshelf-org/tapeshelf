@@ -20,6 +20,19 @@ type KeepTwoVM struct {
 	Button ui.Action // without a label if there is nothing to offer
 }
 
+// SuggestVM suggests a second copy.
+type SuggestVM struct{ Title, Why string }
+
+// newSuggestTwo returns the suggestion for a collection of a kind with a number of copies, or nil
+// if the kind gets none or keeps as many already. A new collection has 1 copy all the same; see
+// "Settings and their defaults" in docs/product.md.
+func newSuggestTwo(kind collection.Kind, copies int) *SuggestVM {
+	if copies >= app.SuggestedCopies(kind) {
+		return nil
+	}
+	return &SuggestVM{Title: copy.CollectionSuggestTwo, Why: copy.CollectionSuggestTwoWhy}
+}
+
 // CanKeepTwo says whether a collection has the button. A stopped one gets no new tapes. The
 // second copy of snapshots is a chain of its own, so its settings explain that.
 func CanKeepTwo(c collection.Collection) bool {

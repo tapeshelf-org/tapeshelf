@@ -31,7 +31,7 @@ tapeshelf is a self-hosted manager for a home LTO tape archive. It runs as one D
 | Writes | 5 | 5, 6 | 6, 7 | 7, 8 | 8, 9 | 10 |
 | Barcode ends with | L5 | L6 | L7 | L8 | L9 | LA or PA |
 
-The speeds are from data sheets, without compression. Makers differ, and the table has the more careful number. What LTFS leaves of LTO-10 is calculated; the others are from IBM. Nobody has measured any of this here yet.
+The setup says which tapes to buy in the words of the box, "1.5 TB", and that the "3 TB" there counts on compression; every other page has three digits, such as "1.50 TB". The speeds are from data sheets, without compression. Makers differ, and the table has the more careful number. What LTFS leaves of LTO-10 is calculated; the others are from IBM. Nobody has measured any of this here yet.
 
 **What cannot be used.** Everything is LTFS, so tapeshelf uses nothing that LTFS cannot. The log, the API, the pages and the jobs say the same sentence about it, with the reason. tapeshelf never formats, erases or writes a tape that it refuses.
 
@@ -79,7 +79,7 @@ Two collections never have the same name, because their tapes would look the sam
 
 | Setting | Choices | Default |
 | --- | --- | --- |
-| Copies | 1 or 2; 3 only through the API | 1. The user interface suggests 2 for what cannot be replaced |
+| Copies | 1 or 2; 3 only through the API | 1. For Archive and Photos, whose files may exist nowhere else, New collection, the settings of a collection and its card on Collections suggest 2 as long as it keeps 1; Snapshot gets no suggestion |
 | Colour on the labels | magenta, blue, orange, violet, green, teal, red, gray | the first that no other collection has |
 | Item depth | 1 to 3 | 1 |
 | Files that go into packs | off, or below a size up to 16 MB | below 1 MB |
@@ -562,15 +562,15 @@ The cartridge memory (MAM) gets the volume name, e.g. "Retro Games Vol. 1". The 
 
 ### Which tape a job takes
 
-A job that needs its own tape takes only that one: the same cartridge with the same volume on it, whatever the labels say. Everything else is ejected, and nothing is written to it. "Whose tape is in the drive" below says when that is a mistake to talk about.
+A job that needs its own tape takes only that one: the same cartridge with the same volume on it, whatever the labels say. Nothing is written to any other tape. A tape of the catalog stays in the drive until somebody ejects it: the page "Insert a tape" names it, says into which case it goes, and has "Eject now". Every other tape is ejected. "Whose tape is in the drive" below says when that is a mistake to talk about.
 
 A job that needs a blank tape, also a drive test, does this:
 
 | In the drive | What happens |
 | --- | --- |
 | a blank tape that the drive can write | It is used. Blank means that the drive has proved it. Any doubt, such as an error while reading, counts as "not blank". |
-| a tape of the library | Ejected. If somebody has inserted it by mistake, the message names it and its number. |
-| a blank tape on a cartridge of the library | Ejected, as long as the catalog counts on that cartridge. |
+| a tape of the library | It stays in the drive, and nothing is written to it. If somebody has inserted it by mistake, the message names it and its number, and the page "Insert a tape" has "Eject now". |
+| a blank tape on a cartridge of the library | The same, as long as the catalog counts on that cartridge. |
 | a tape with data that nobody here counts on | The job asks. The user types ERASE, or inserts another tape. |
 | a write-protected tape | Ejected, with a note about the red tab. |
 | a tape whose chip or data the drive cannot identify, or one that cannot be used, see "Generations" | Ejected. There is no question about it. |
@@ -593,7 +593,7 @@ A job that needs a blank tape, also a drive test, does this:
 **Whose tape is in the drive.** The tape of the job before is usually still there when the next job needs another one. That is no mistake, so the job ejects it and only asks for its own tape: no message, no page and no log says a word about a wrong tape. The page "Insert a tape" says that this one is out of the drive and into which case it goes.
 
 - A tape is "done with" as soon as a job has used it: written, formatted or erased it, or read it because it was the right one. It stays that until it leaves the drive. A job that has only looked at a tape to see whether it is blank has not used it.
-- Any other tape is one that somebody has inserted, so the job names it and says that nothing was written to it. The same goes for a tape that was ejected and is inserted again, and for one that is taken out and put back between two looks of tapeshelf at the drive.
+- Any other tape is one that somebody has inserted, so the job names it and says that nothing was written to it. A tape of the catalog stays in the drive then, and the job does not look at it again until it has left the drive. The same goes for a tape that was ejected and is inserted again, and for one that is taken out and put back between two looks of tapeshelf at the drive.
 - Each drive has its own answer. It is stored, so it survives a restart of tapeshelf, and of the drive.
 - **What nobody can know:** while tapeshelf or the drive is off, somebody can take a tape out and put the same one in again. It counts as done with then, like the tape that is in the drive when a version without this rule is updated. The sentences are true in both cases, because they only say that the job needs another tape.
 - If a tape cannot be used for a reason that matters, such as the red tab, the job says that in any case. It says "nothing was written to it" only if no job has used the tape since it was inserted.
@@ -700,7 +700,7 @@ Three switches in the settings decide what else tapeshelf keeps about a file.
 - **None of it is a change of the file.** After `chmod` or `chown`, the catalog has the new owner and mode with the next scan. There is no new version, nothing under "What changed", and nothing goes on tape again. The tape keeps what it got.
 - **After a switch is turned on:** the owner, the mode and the attributes of all files are there after the next scan. The type comes only when a file is read anyway, because it is new, was touched or goes on tape. Nothing is read again just for its type, so old files stay without one.
 - **After a switch is turned off,** tapeshelf collects nothing more and writes nothing more of it to tapes. Owners, modes and types that the catalog has stay there as they were last seen. Extended attributes are deleted from the catalog at once, because they can be secret. The database file in `/data` can have remains of them until it uses the space again; new backups and the copies on tapes have none. Tapes and backups that exist stay as they are.
-- **Owners are numbers.** A container does not know the users of the NAS, and a wrong name would be worse than none.
+- **Owners are numbers.** A container does not know the users of the NAS, and a wrong name would be worse than none. The details of a file on the page Files show them with the mode, such as `1000:100 0644`, and the whole sha256, which can be compared with what `sha256sum` says.
 - **Which attributes.** Never those of the system: `security.*`, `trusted.*` and `system.*`, which also has the ACLs. Of a file with an ACL, the mode is kept, and its group digit is the mask. Two in `user.` that Samba and Netatalk write by themselves are left out too: `user.DOSATTRIB` and `user.org.netatalk.Metadata`.
 - **Limits:** 32 attributes of a file, and 4096 bytes for all names and values together. They are taken in the order of their names; one that does not fit is left out whole, and the details of the file say how many those are.
 - **Values are never shown,** neither on the page Files nor in the API, only names and sizes. They are in the catalog, in its backups and on the tapes. Nothing there is encrypted.
@@ -1101,7 +1101,7 @@ The panel of an entry, the selection of several and the hits in Find and restore
 - **What counts as printed:** a label counts as soon as its PDF was made, because tapeshelf does not see the printer. Labels for cartridges and for cases count by themselves, so "Not printed yet" offers the case label of a tape whose cartridge label was printed alone. "Label printed" of a tape is the label on the cartridge.
 - **Labels in advance** ("Next blank numbers") have only the number, and on the case also the QR code. They count as the labels of the tapes that get these numbers later, because they are on the cartridge and the case by then. To get labels with the collection, choose the tape. Asking again prints the same numbers again, until tapes have got them. They cannot have a barcode, because it contains the generation of the tape, which is not known before the tape is formatted; printing is refused then.
 - **The next free label** of a sheet is remembered for each kind, and every print moves it. It can be set by hand, for a new sheet or one that was used elsewhere. Two prints never get the same label of a sheet. If a PDF was lost, the same tapes can be printed again from the same label.
-- **What is on the tape** ("1,832 files · 2026") is on the case label only when the tape is full. On any other tape, it would soon be wrong.
+- **What is on the tape** ("168 items · 1.45 TB · 2025–2026") is on the case label only when the tape is full. On any other tape, it would soon be wrong. It is the line of the insert: the items and their size, for Photos the photos and videos, for snapshots their number.
 - **The QR code** has the address of the tape in tapeshelf, such as `https://tapes.example.org/tapes/T007`. It begins with `TAPESHELF_BASE_URL`. Without this setting, it is the address under which tapeshelf is open when the labels are printed, but only if nobody can forge it and a phone can use it: a private IP address, a name without a dot, one with a private ending or from `TAPESHELF_HOSTS`, not `localhost`, and not through a reverse proxy. Otherwise the labels have no QR code, because a wrong one would stay on the case for years. A change of the address makes the codes on old labels useless, so choose one that stays.
 - The test print has the outline of every label, marks with millimetres and a line of 100 mm to check the scale. It has a page for each sheet that has a form on the page: the cartridges, the cases, and the stickers for old tapes.
 
@@ -1549,7 +1549,7 @@ The page compares the NAS, as the last scan saw it, with the tapes. It answers t
 
 ### Drive test
 
-- It uses only a tape that is certainly blank. For any other one the rules of "Which tape a job takes" hold: it is ejected unchanged, or the test asks, and somebody types ERASE.
+- It uses only a tape that is certainly blank. For any other one the rules of "Which tape a job takes" hold: it stays in the drive or is ejected, unchanged, or the test asks, and somebody types ERASE.
 - At the end it erases only the volume that it has made itself, and only if nothing else was added to it. If somebody has used the tape for something else during a pause or a restart, the test ends and leaves the tape alone.
 - If it fails, is cancelled, or is interrupted while it formats or erases, the tape is not blank. tapeshelf never erases such a tape by itself, also not in the next test. The user is told, and makes it blank like any tape with data: insert it when a job or a test asks for a blank tape, and type ERASE.
 - One test per drive at a time, and only while no job holds the drive.
@@ -1700,4 +1700,4 @@ Nothing changes in the library until somebody presses "Replace in library". Then
 
 ## About the sample data
 
-The mockups show an install that has run for a year (Dec 18, 2026): 11 tapes, 6 collections (PS5, PS4, Retro Games, Photos, Family archive, Projects & docs). PS4 shows the choice of items: its new items wait until they are ticked, and one of 38 GB does, so PS4 has 341 items, 340 of them on tape. The page of the choice shows Family archive with a choice that is not saved, so no other screen has it. PS5 and PS4 keep 2 copies only to show the feature. When implementing, default to 2 copies for what can't be replaced (Photos, Family archive), and treat all sample names and numbers as fixtures, not product rules.
+The mockups show an install that has run for a year (Dec 18, 2026): 11 tapes, 6 collections (PS5, PS4, Retro Games, Photos, Family archive, Projects & docs). PS4 shows the choice of items: its new items wait until they are ticked, and one of 38 GB does, so PS4 has 341 items, 340 of them on tape. The page of the choice shows Family archive with a choice that is not saved, so no other screen has it. PS5 and PS4 keep 2 copies only to show the feature. A new collection has 1 copy, and the user interface suggests 2 for Archive and Photos, as "Settings and their defaults" says. Treat all sample names and numbers as fixtures, not product rules.

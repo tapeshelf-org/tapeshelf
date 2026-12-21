@@ -44,7 +44,8 @@ func (w *work) read(ctx context.Context) (job.Outcome, error) {
 		}
 		at := slices.IndexFunc(needs, func(n need) bool { return n.is(in) })
 		if at < 0 {
-			return w.wait(ctx, needs[0], fmt.Sprintf("The tape in the drive was “%s”.", in.KnownAs()), in), w.drive.Eject()
+			out := w.wait(ctx, needs[0], fmt.Sprintf("The tape in the drive was “%s”.", in.KnownAs()), in)
+			return out, out.Eject(w.drive)
 		}
 		n := &needs[at] // in the checkpoint
 		if n.Locked && !in.WriteProtected {
@@ -60,7 +61,8 @@ func (w *work) read(ctx context.Context) (job.Outcome, error) {
 			if err := v.Unmount(); err != nil {
 				return job.Outcome{}, err
 			}
-			return w.wait(ctx, *n, "The tape in the drive has another volume.", in), w.drive.Eject()
+			out := w.wait(ctx, *n, "The tape in the drive has another volume.", in)
+			return out, out.Eject(w.drive)
 		case err == nil:
 			drives.Uses(w.drive)
 		case errors.Is(err, tape.ErrNeedsRepair) && !n.Locked:

@@ -32,6 +32,10 @@ func LabelColourNamed(name string) *label.Colour { return new(label.Colour(name)
 // DefaultSettings returns what a new collection of a kind has if nobody says otherwise.
 func DefaultSettings(kind collection.Kind) collection.Settings { return collection.Defaults(kind) }
 
+// SuggestedCopies is how many copies the pages suggest for a collection of a kind. A new one
+// has 1 all the same.
+func SuggestedCopies(kind collection.Kind) int { return collection.SuggestedCopies(kind) }
+
 // ItemChoice is what is known about the items of a collection that no tape has completely.
 // See "Choosing what goes on tape" in docs/product.md.
 type ItemChoice struct {

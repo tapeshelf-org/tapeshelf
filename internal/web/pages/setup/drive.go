@@ -390,7 +390,7 @@ func newDriveCan(list []app.TestedDrive) DriveCanVM {
 			c.Speed = copy.SetupDriveUpTo(format.Rate(speed), format.About(atSpeed(capacity, speed)))
 			slowest := g.Slowest()
 			c.Needs = copy.SetupDriveNeedsSpeed(format.Generation(g), format.Rate(slowest), format.Rate(gigabit), slowest <= gigabit)
-			c.Buy = copy.SetupDriveBuy(format.Generation(g), format.Bytes(capacity), format.Bytes(promised(g, capacity)))
+			c.Buy = copy.SetupDriveBuy(format.Generation(g), format.Boxed(capacity), format.Boxed(promised(g, capacity)))
 		}
 		vm.Drives = append(vm.Drives, c)
 	}

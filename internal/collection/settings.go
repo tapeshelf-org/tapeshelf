@@ -178,6 +178,17 @@ func defaults(kind Kind) Settings {
 // otherwise.
 func Defaults(kind Kind) Settings { return defaults(kind) }
 
+// SuggestedCopies is how many copies the user interface suggests for a collection of a kind.
+// A new collection has 1 all the same, until somebody chooses more. An archive and photos may
+// be all there is of their files, so 2 are suggested. A snapshot collection keeps the states of
+// work that is still on the NAS, and its second copy is a chain of its own; it gets no suggestion.
+func SuggestedCopies(kind Kind) int {
+	if kind == Snapshot {
+		return 1
+	}
+	return 2
+}
+
 // decode reads stored settings. What another kind has is dropped, so it also
 // turns the settings of one kind into those of another.
 func decode(kind Kind, stored string) (Settings, error) {

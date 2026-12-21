@@ -158,7 +158,8 @@ func (f *Finder) find(ctx context.Context, run *job.Run, becomes string) (*tape.
 		return nil, Wait(run, "", nil, becomes), nil
 	}
 	another := func(why string, number string) (*tape.Tape, job.Outcome, error) {
-		return nil, Another(run, why, in, number, becomes), drive.Eject()
+		out := Another(run, why, in, number, becomes)
+		return nil, out, out.Eject(drive)
 	}
 	// Only a tape that the drive can identify, and that tapeshelf would use, is worth a question.
 	erasable := in.Cartridge != "" && tape.Refusal(drive.Info(), in) == "" && (in.Content == tape.ContentVolume || in.Content == tape.ContentOther)

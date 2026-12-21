@@ -140,10 +140,12 @@ type SettingsVM struct {
 
 	CopiesAt string // where the tapes are
 	CopyWork string // what the second copy means for volumes that are full
-	// CopyWhy and CopyFewer are notes for one copy and for more. Between them is how a copy
-	// is made, which depends on the kind that is chosen.
-	CopyWhy, CopyFewer string
-	Places             []FieldVM
+	// SuggestTwo is above the notes, and only for the kinds that get it. CopyFewer is the note for
+	// more than one copy. Between them is how a copy is made, which depends on the kind that is
+	// chosen.
+	SuggestTwo *SuggestVM
+	CopyFewer  string
+	Places     []FieldVM
 
 	Exporter            ExporterVM // not for a collection of snapshots
 	NextLabel, NextTape string
@@ -435,9 +437,13 @@ func (vm *SettingsVM) copies(k known, v url.Values, wrong problem) {
 			vm.CopyWork = copy.CollectionSettingsCopyWork(names, n == 1, format.Bytes(bytes))
 		}
 	}
-	if c.Copies == 1 {
-		vm.CopyWhy = copy.CollectionSettingsProtects
-	} else {
+	kind := c.Kind
+	if !c.HasTape() {
+		// The kind can still change on the page, which hides the suggestion for snapshots.
+		kind = collection.Archive
+	}
+	vm.SuggestTwo = newSuggestTwo(kind, c.Copies)
+	if c.Copies > 1 {
 		vm.CopyFewer = copy.CollectionSettingsCopiesFewer
 	}
 

@@ -203,12 +203,16 @@ func TestCleaning(t *testing.T) {
 		}
 		r.want(id, "waiting cleaning", "was ejected")
 
-		// A tape of the library has a number, and people look for that on its label.
+		// A tape of the library has a number, and people look for that on its label. It stays in
+		// the drive until somebody ejects it, as with every job.
 		r.ours.Store(true)
-		r.insert(fake.TapeOptions{Content: tape.ContentVolume})
-		if j = r.want(id, "waiting cleaning", "The tape T001, “BACKUP”, was in the drive. It was ejected, "); j.Wait.WrongTape != "BACKUP" || j.Wait.WrongNumber != "T001" {
-			t.Errorf("the wait for the cartridge is %+v", j.Wait)
+		ours := r.insert(fake.TapeOptions{Content: tape.ContentVolume})
+		r.wait(time.Minute)
+		if j = r.want(id, "waiting cleaning", "The tape T001, “BACKUP”, was in the drive. It was left in the drive, "); j.Wait.WrongTape != "BACKUP" || j.Wait.WrongNumber != "T001" || ours.State().Ejected {
+			t.Errorf("the wait for the cartridge is %+v, and the tape %+v", j.Wait, ours.State())
 		}
+		r.must(r.drive.Eject())
+		r.wait(time.Minute)
 
 		before := time.Now().Truncate(time.Second)
 		r.insert(fake.TapeOptions{Cleaning: true})

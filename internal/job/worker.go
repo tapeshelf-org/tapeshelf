@@ -227,6 +227,9 @@ func (w *worker) lookAtBoth(ctx context.Context, j *gen.Job, writes InDrive, rea
 	if err != nil || !ok {
 		return NotYet, err
 	}
+	if wait := waitOf(j); keeps(wait, writes.Status) || keeps(wait, status) {
+		return NotYet, nil // the tape that the job has left in one of the drives, see Another
+	}
 	return guard(func() (Sight, error) {
 		return pairer.LookAtBoth(ctx, recordOf(j), writes, InDrive{reads, status})
 	})
@@ -257,6 +260,9 @@ func (w *worker) lookAt(ctx context.Context, j *gen.Job, info tape.DriveInfo, st
 		return Right, nil
 	default:
 		return NotYet, nil
+	}
+	if keeps(waitOf(j), status) {
+		return NotYet, nil // the tape that the job has left in the drive, see Another
 	}
 	kind := w.kinds[j.Kind]
 	if kind == nil {

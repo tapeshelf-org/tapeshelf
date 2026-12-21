@@ -46,7 +46,8 @@ func TestLabelSheets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "[PS5 T101 Vol. 1 · LTO-5 T101 · copy 2 of T001] https://tapes.example.org/tapes/T101"
+	// A full tape says what is on it in the words of its insert (the decision of the owner of 2026-12-21).
+	want := "[PS5 T101 Vol. 1 · LTO-5 T101 · copy 2 of T001 96 items · 1.46 TB · 2026] https://tapes.example.org/tapes/T101"
 	if c := sheets[0].Cells[2]; fmt.Sprint(c.Lines, " ", c.URL) != want {
 		t.Errorf("the case label is %q %s, want %s", c.Lines, c.URL, want)
 	}

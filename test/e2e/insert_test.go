@@ -99,7 +99,7 @@ func TestInsertedWhenABlankTapeIsWanted(t *testing.T) {
 			tp := s.first(photos)
 			s.drive.eject()
 			return tp
-		}, "blank_tape", "and the catalog counts on it. It was ejected, and nothing was written to it.", "Photos Vol. 1", "T001"},
+		}, "blank_tape", "and the catalog counts on it. It was left in the drive, and nothing was written to it.", "Photos Vol. 1", "T001"},
 		{"a write-protected blank tape", func(s *scenario) *fake.Tape { return s.tape(fake.TapeOptions{WriteProtected: true}) },
 			"blank_tape", "write-protected", "", ""},
 		{"a write-protected tape with data", func(s *scenario) *fake.Tape {
@@ -139,9 +139,11 @@ func TestInsertedWhenABlankTapeIsWanted(t *testing.T) {
 				if j.Wait.WrongNumber != tt.number || tt.wrong != "" && j.Wait.WrongTape != tt.wrong || j.Wait.WrongTape == "" && tt.reason != "decision" && !cleans {
 					t.Errorf("the job waits for %+v, want the wrong tape %q with the number %q", j.Wait, tt.wrong, tt.number)
 				}
-				if tt.reason == "decision" {
+				// A tape in a question stays in the drive, and so does a tape of the catalog, until
+				// somebody presses "Eject now".
+				if tt.reason == "decision" || tt.number != "" {
 					if d.Loaded == nil {
-						t.Error("the tape in the question is not in the drive")
+						t.Error("the tape is not in the drive")
 					}
 					s.drive.eject()
 				}
@@ -158,7 +160,8 @@ func TestInsertedWhenABlankTapeIsWanted(t *testing.T) {
 	}
 }
 
-// The same for a job that needs its own tape, which is never a question.
+// The same for a job that needs its own tape, which is never a question. A tape of the catalog
+// stays in the drive until somebody presses "Eject now" (the decision of the owner of 2026-12-21).
 func TestInsertedWhenAnotherTapeIsWanted(t *testing.T) {
 	play(t, setup{}, func(t *testing.T, s *scenario) {
 		games := s.games()
@@ -178,23 +181,30 @@ func TestInsertedWhenAnotherTapeIsWanted(t *testing.T) {
 			says        string
 			wrong, name string
 		}{
-			{other, "was “Photos Vol. 1” with the barcode T00002L5, and not T001", "T002", "Photos Vol. 1"},
+			{other, "was “Photos Vol. 1” with the barcode T00002L5, and not T001. It was left in the drive, and nothing was written to it.", "T002", "Photos Vol. 1"},
 			{s.blank(), "and not T001", "", ""},
 			{s.someoneElses(), "BACKUP", "", "BACKUP"},
 			{s.tape(fake.TapeOptions{Content: tape.ContentOther}), "", "", ""},
 		} {
 			check := s.untouched(tt.tape)
 			s.insert(tt.tape)
-			s.waitUntil(job, "the ejected tape", func(j api.Job) bool {
-				return j.State == "waiting" && j.Wait.WrongTape != "" && tt.tape.State().Ejected
+			stays := tt.wrong != ""
+			s.waitUntil(job, "the wrong tape", func(j api.Job) bool {
+				return j.State == "waiting" && j.Wait.WrongTape != "" && j.Wait.WrongNumber == tt.wrong && tt.tape.State().Ejected != stays
 			})
 			s.pass(time.Minute)
+			if tt.tape.State().Ejected == stays {
+				t.Errorf("the tape %s is %+v", tt.tape.ID(), tt.tape.State())
+			}
 			j := s.job(job)
 			if j.State != "waiting" || j.Wait.Reason != "tape" || j.Wait.Tape != "T001" || j.Wait.WrongNumber != tt.wrong ||
 				tt.name != "" && j.Wait.WrongTape != tt.name || !strings.Contains(steps(j), tt.says) || j.Problem != nil {
 				t.Errorf("after the tape %s, the job is\n%s%+v", tt.tape.ID(), describeJob(j), j.Wait)
 			}
 			check()
+			if stays {
+				s.drive.eject()
+			}
 		}
 		s.insert(own)
 		s.wait(job, "done")

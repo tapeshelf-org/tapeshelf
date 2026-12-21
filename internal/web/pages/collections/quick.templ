@@ -49,6 +49,9 @@ templ Quick(vm QuickVM) {
 						if vm.CopiesNote != "" {
 							<p class="caption">{ vm.CopiesNote }</p>
 						}
+						if s := vm.SuggestTwo; s != nil {
+							<p class="caption"><b>{ s.Title }</b> { s.Why }</p>
+						}
 					}
 					if len(vm.Inside) > 0 {
 						<div class="quick-inside">

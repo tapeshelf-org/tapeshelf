@@ -238,6 +238,15 @@ func (o Outcome) Aside() Outcome {
 	return o
 }
 
+// Eject takes the tape out of the drive for a step that waits for another one, unless Another has
+// left it there. Call it after Another, in place of d.Eject.
+func (o Outcome) Eject(d tape.Drive) error {
+	if o.wait.Kept != "" {
+		return nil
+	}
+	return d.Eject()
+}
+
 // WaitsForTape reports whether the outcome asks somebody to insert a tape.
 func (o Outcome) WaitsForTape() bool { return o.how == waits && o.wait.Reason.forTape() }
 
@@ -327,6 +336,10 @@ type Wait struct {
 	// has made a mistake, because a job had used it before. See Another.
 	OutTape   string `json:"out_tape,omitempty"`
 	OutNumber string `json:"out_number,omitempty"`
+	// Kept is the wrong tape if it is one of the catalog, which the job has left in the drive: its
+	// cartridge and the UUID of its volume, see Another. As long as that tape is in the drive, the
+	// engine does not ask Look, so nothing looks at it again and again.
+	Kept string `json:"kept,omitempty"`
 	// Problem is the id of the problem that the user must answer, or 0.
 	Problem int64 `json:"problem,omitempty"`
 	// Otherwise is for ReasonDecision, if the question is about the tape in the drive: the

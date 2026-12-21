@@ -208,6 +208,20 @@ func TestBinaryBytes(t *testing.T) {
 	}
 }
 
+// The box of a tape says "1.5 TB / 3 TB", and the setup quotes it so (the decision of the
+// owner of 2026-12-21).
+func TestBoxed(t *testing.T) {
+	for n, want := range map[int64]string{
+		1_500_000_000_000: "1.5 TB", 3_000_000_000_000: "3 TB", 6_250_000_000_000: "6.25 TB", 2_500_000_000_000: "2.5 TB",
+		45_000_000_000_000: "45 TB", 100_000_000_000_000: "100 TB", 1_464_999_999_999: "1.46 TB", 1_000_000_000_000: "1 TB",
+		999_000_000_000: "999 GB",
+	} {
+		if got := Boxed(n); got != want {
+			t.Errorf("Boxed(%d) = %q, want %q", n, got, want)
+		}
+	}
+}
+
 func TestBytesOf(t *testing.T) {
 	for want, n := range map[string][2]int64{
 		"60 of 96 GB":       {60e9, 96e9},

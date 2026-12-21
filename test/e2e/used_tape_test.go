@@ -109,12 +109,16 @@ func TestTheTapeOfTheJobBeforeIsNoWrongOne(t *testing.T) {
 				j := s.waitUntil(id, "the tape that somebody has inserted by mistake", func(j api.Job) bool {
 					return j.State == "waiting" && j.Wait.WrongNumber == "T002"
 				})
-				if !strings.Contains(steps(j), "It was ejected, and nothing was written to it.") || j.Wait.OutNumber != "" {
+				// It stays in the drive until somebody presses "Eject now".
+				if !strings.Contains(steps(j), "It was left in the drive, and nothing was written to it.") || j.Wait.OutNumber != "" || second.State().Ejected {
 					t.Errorf("%s: after the mistake, the job is\n%s%+v", tt.name, describeJob(j), j.Wait)
 				}
 				check()
 			}
 			if tt.wantsT001 {
+				if !second.State().Ejected {
+					s.drive.eject()
+				}
 				s.insert(first)
 				s.wait(id, "done")
 				s.insertAgain(second)
