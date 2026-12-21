@@ -85,7 +85,13 @@ func ChangesDeletedUnsaved(size string) string {
 func ChangesFolders(sizes, names string) string { return sizes + " · " + names }
 
 // ChangesLoose is about files that are in no folder. It is one of the names in ChangesFolders.
-func ChangesLoose(files string) string { return files + " directly in /storage" }
+// storage is the storage folder.
+func ChangesLoose(files, storage string) string {
+	if storage == "" {
+		return files + " directly in the storage folder"
+	}
+	return files + " directly in " + storage
+}
 
 func ChangesAndMore(count string) string { return "and " + count + " more" }
 

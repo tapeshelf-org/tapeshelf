@@ -295,14 +295,11 @@ func newList(d data, now time.Time) ListVM {
 	return vm
 }
 
-// listTitle is the way to the open folder, without the part that every folder of the
-// storage begins with.
+// listTitle is the way to the open folder below the storage folder, or the whole way if
+// the folder is not in it.
 func listTitle(d data) string {
-	parts := strings.Split(strings.Trim(d.Folder, "/"), "/")
-	if len(parts) > 1 {
-		parts = parts[1:]
-	}
-	return strings.Join(parts, " / ") + " /"
+	below, _ := strings.CutPrefix(d.Folder, strings.TrimSuffix(d.root, "/")+"/")
+	return strings.ReplaceAll(strings.Trim(below, "/"), "/", " / ") + " /"
 }
 
 func whyEmpty(d data) []string {

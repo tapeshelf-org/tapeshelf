@@ -18,6 +18,7 @@ import (
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
@@ -44,7 +45,16 @@ type sample struct {
 	gone     []int64 // items that are not there any more
 	scanning bool
 	saved    []collection.ChoiceRequest
-	refused  error // what ChooseItems returns
+	refused  error  // what ChooseItems returns
+	root     string // the storage folder, if not that of the samples
+}
+
+func (a *sample) RestoreFolders() app.RestoreFolders {
+	f := a.App.RestoreFolders()
+	if a.root != "" {
+		f.Original = a.root
+	}
+	return f
 }
 
 func (a *sample) Collection(ctx context.Context, id string) (*collection.Collection, error) {
@@ -455,6 +465,13 @@ func TestFolders(t *testing.T) {
 	v.wantText("games / retro / Amiga /", "disc-0005/")
 	v.tick(itemKey(5, "/storage/games/retro/Amiga/disc-0005"))
 	v.wantText("1 of 27 items", `data-mixed`)
+
+	// The way to the folder begins below the storage folder, whatever that is.
+	other := everyday()
+	other.root = "/storage/games"
+	v = visitAs(t, accesstest.Owner, other, "retro-games", url.Values{fieldFolder: {"/storage/games/retro/Amiga"}})
+	v.wantText("retro / Amiga /")
+	v.wantNo("games / retro")
 
 	// A folder that is not there opens the first one.
 	v = visitAs(t, accesstest.Owner, everyday(), "retro-games", url.Values{fieldFolder: {"/storage/elsewhere"}})

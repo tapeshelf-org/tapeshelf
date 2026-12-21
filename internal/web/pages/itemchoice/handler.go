@@ -44,6 +44,7 @@ type App interface {
 	Jobs(ctx context.Context, states []job.State, page paging.Request) (paging.Page[job.Job], error)
 	Scan(ctx context.Context) (scan.Status, error)
 	Drives() []drives.Drive
+	RestoreFolders() app.RestoreFolders // Original is the storage folder
 }
 
 const (
@@ -303,6 +304,7 @@ func (st state) request() collection.ChoiceRequest {
 // data is everything that the form shows.
 type data struct {
 	state
+	root       string // the storage folder
 	collection collection.Collection
 	tree       []folder
 	more       int // folders that are not in tree
@@ -367,7 +369,7 @@ func (h *Handler) loadOnce(ctx context.Context, id string, st state) (data, erro
 	}
 	st.Draft = st.Draft.in(c.Folders)
 
-	d := data{collection: *c, state: st}
+	d := data{collection: *c, state: st, root: h.app.RestoreFolders().Original}
 	choice, err := h.app.PlanChoice(ctx, id, st.request())
 	if err != nil {
 		return data{}, err

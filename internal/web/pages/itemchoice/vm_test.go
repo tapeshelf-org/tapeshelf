@@ -57,6 +57,23 @@ func TestFolderBox(t *testing.T) {
 	}
 }
 
+func TestListTitle(t *testing.T) {
+	for _, tt := range []struct{ root, folder, want string }{
+		{"/storage", "/storage/games/retro", "games / retro /"},
+		{"/storage", "/storage/games", "games /"},
+		{"/Users/me/nas", "/Users/me/nas/games/retro", "games / retro /"},
+		{"/srv/nas/", "/srv/nas/games", "games /"},
+		{"/", "/games/retro", "games / retro /"},
+		{"/storage", "/storage-old/games", "storage-old / games /"}, // not in it
+		{"/storage", "/mnt/games", "mnt / games /"},
+	} {
+		d := data{root: tt.root, state: state{Folder: tt.folder}}
+		if got := listTitle(d); got != tt.want {
+			t.Errorf("%s in %s: %q, want %q", tt.folder, tt.root, got, tt.want)
+		}
+	}
+}
+
 func TestRow(t *testing.T) {
 	queued := []job.Job{{ID: 58, Collection: "c", Kind: collection.WriteJob, State: job.Queued, Tapes: []string{"T010"}}}
 	waiting := collection.Item{Item: catalog.Item{ID: 4, Totals: catalog.Totals{Bytes: 5 * gb, WaitingFiles: 1, WaitingBytes: 5 * gb}}}

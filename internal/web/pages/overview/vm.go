@@ -700,7 +700,7 @@ func newUndecided(o app.Overview) UndecidedVM {
 		names = append(names, copy.OverviewAndMore(format.Count(more)))
 	}
 	if u.Loose.Files > 0 {
-		names = append(names, copy.ChangesLoose(format.CountOf(u.Loose.Files, copy.CollectionFile, copy.CollectionFileMany)))
+		names = append(names, copy.ChangesLoose(format.CountOf(u.Loose.Files, copy.CollectionFile, copy.CollectionFileMany), format.Path(u.Storage)))
 	}
 	vm := UndecidedVM{Title: say(format.CountOf(count, "folder", "folders"), format.Path(u.Storage)), Facts: strings.Join(names, ", ")}
 	if u.Bytes > 0 {

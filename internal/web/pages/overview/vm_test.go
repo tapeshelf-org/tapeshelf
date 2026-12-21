@@ -417,7 +417,7 @@ func TestUndecided(t *testing.T) {
 		{"", 0, 3, " / "}, // nobody can decide about files outside of every folder
 		{"a", 0, 0, "1 folder isn't in any collection / a · 1.0 GB"},
 		{"a b c d e", 0, 0, "5 folders aren't in any collection / a, b, c, d, 1 more · 5.0 GB"},
-		{"a b c d e", 7, 3, "12 folders aren't in any collection / a, b, c, d, 8 more, 3 files directly in /storage · 5.0 GB"},
+		{"a b c d e", 7, 3, "12 folders aren't in any collection / a, b, c, d, 8 more, 3 files directly in the storage folder · 5.0 GB"},
 		{"a b?", 0, 0, "2 folders aren't in any collection / a, b · 1.0 GB · not all of them were scanned"},
 	} {
 		u := collection.Unassigned{More: tt.more, Loose: catalog.Amount{Files: tt.loose}}
@@ -439,6 +439,12 @@ func TestUndecided(t *testing.T) {
 	// it, unless that is long.
 	if vm := newUndecided(facts(t)); vm.Title+" / "+vm.Facts != "4 folders in /storage aren't in any collection / Downloads, recordings, home/shared, cloud · 1.27 TB" {
 		t.Errorf("the sample data: %+v", vm)
+	}
+
+	// Another storage folder is named as it is.
+	u := collection.Unassigned{Storage: "/srv/nas", Folders: []collection.UnassignedFolder{{Path: "/srv/nas/a/b", Amount: &catalog.Amount{}}}, Loose: catalog.Amount{Files: 2}}
+	if vm := newUndecided(app.Overview{Undecided: u}); vm.Title+" / "+vm.Facts != "1 folder in /srv/nas isn't in any collection / a/b, 2 files directly in /srv/nas" {
+		t.Errorf("in /srv/nas: %+v", vm)
 	}
 }
 

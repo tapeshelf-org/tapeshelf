@@ -137,7 +137,7 @@ func newUndecidedTile(u collection.Unassigned) ui.TileProps {
 		unknown = unknown || f.Amount == nil
 	}
 	if u.Loose.Files > 0 {
-		names = append(names, copy.ChangesLoose(countFiles(u.Loose.Files)))
+		names = append(names, copy.ChangesLoose(countFiles(u.Loose.Files), format.Path(u.Storage)))
 	}
 	if more := count - min(len(u.Folders), shownNames); more > 0 {
 		names = append(names, copy.ChangesAndMore(format.Count(more)))

@@ -182,8 +182,9 @@ func TestUndecidedTile(t *testing.T) {
 		warn bool
 	}{
 		{collection.Unassigned{}, "", false},
-		{collection.Unassigned{Loose: catalog.Amount{Files: 1}}, "1 file directly in /storage", true},
-		{collection.Unassigned{Folders: folders, Loose: catalog.Amount{Files: 2}}, "a, b, 2 files directly in /storage", true},
+		{collection.Unassigned{Storage: "/storage", Loose: catalog.Amount{Files: 1}}, "1 file directly in /storage", true},
+		{collection.Unassigned{Storage: "/srv/nas", Folders: []collection.UnassignedFolder{{Path: "/srv/nas/a/b"}}, Loose: catalog.Amount{Files: 1}}, "a/b, 1 file directly in /srv/nas", true},
+		{collection.Unassigned{Folders: folders, Loose: catalog.Amount{Files: 2}}, "a, b, 2 files directly in the storage folder", true},
 		{collection.Unassigned{Storage: "/storage", Folders: []collection.UnassignedFolder{{Path: "/storage/home/shared"}, {Path: "/storage/a/b/c"}}}, "home/shared, c", true},
 	} {
 		tile := newUndecidedTile(tt.u)
