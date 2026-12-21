@@ -184,7 +184,7 @@ func (f *Folders) newFile(ctx context.Context, at Place, file string, folders bo
 // writing makes a call that changes something. Those for one place take turns.
 func writing[T any](ctx context.Context, f *Folders, at Place, limit time.Duration, do func(context.Context) (T, error)) (T, error) {
 	return guard.Within(ctx, &f.guard, writingKey(at), limit, func(ctx context.Context) (T, error) {
-		release, err := f.Power.hold()
+		release, err := f.Power.Hold()
 		if err != nil {
 			var nothing T
 			return nothing, err
@@ -195,8 +195,8 @@ func writing[T any](ctx context.Context, f *Folders, at Place, limit time.Durati
 }
 
 // Power is for tests that cut the power of a server whose process goes on for a moment, as
-// those of test/e2e do. After Cut, the Folders that have it change nothing below the storage
-// folder any more, as nothing changes there after a real power cut. Its zero value is on.
+// those of test/e2e do. After Cut, the Folders and catalog backups that have it change nothing
+// below the storage folder any more, as after a real power cut. Its zero value is on.
 type Power struct {
 	mu  sync.RWMutex
 	off bool
@@ -212,8 +212,9 @@ func (p *Power) Cut() {
 	p.off = true
 }
 
-// hold returns the function that ends a change, or ErrPowerOff. A nil Power is always on.
-func (p *Power) hold() (release func(), err error) {
+// Hold begins a change and returns the function that ends it, or ErrPowerOff. Call the
+// returned function before Cut. A nil Power is always on. Catalog backups use it too.
+func (p *Power) Hold() (release func(), err error) {
 	if p == nil {
 		return func() {}, nil
 	}

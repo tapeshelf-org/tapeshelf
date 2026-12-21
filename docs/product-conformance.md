@@ -851,11 +851,11 @@ As of December 21, 2026: 1365 decisions; 1342 with a test, 23 not testable here;
 | A backup every day at 04:00 local time, also when nothing changed, and with "Back up now". | `internal/catalog/backup` `TestEveryNight`, `TestAsking` |
 | A backup after every finished tape. | `test/e2e` `TestABackupAfterEveryTape` (a write job, and a rebuild, which ends its tape in `internal/collection/relay` as a copy and a move do), `TestFirstWriteToABlankTape` |
 | Off at 04:00: one backup soon after the start; after a failure, a retry every hour. | `internal/catalog/backup` `TestMissedNights`, `TestTriesAgain` |
-| One consistent file with the instance id and UTC time in its name, which `zstd -d` unpacks to SQLite. | `internal/catalog/backup` `TestConsistentDuringWrites`, `TestExportAndUnpack`, `TestTwoInstancesShareTheFolder` |
+| One consistent file with the instance id and UTC time in its name, which `zstd -d` unpacks to SQLite. | `internal/catalog/backup` `TestConsistentDuringWrites`, `TestExportAndUnpack`, `TestTwoInstancesShareTheFolder`; `test/e2e` `TestPowerCutDuringACatalogBackup` (unpack into a fresh data folder, start and read the restored catalog through the API) |
 | Tokens and kept idempotency answers are not in a backup; addresses and snapshot commands are. | `internal/store` `TestCopyForTape`, `TestCopyDecidesAboutEveryTable` |
 | A backup is readable only by its owner. | `internal/catalog/backup` `TestEveryNight` (file mode) |
 | Secrets from `*_FILE` are never stored. | `internal/settings` `TestSecretsCannotBeStoredOrReturned` |
-| A new backup is read back before counting; then the oldest beyond the keep count are deleted; a failure deletes nothing. | `internal/catalog/backup` `TestReadsBack`, `TestFailures` |
+| A new backup is read back before counting; then the oldest beyond the keep count are deleted; a failure deletes nothing. | `internal/catalog/backup` `TestReadsBack`, `TestFailures`; `test/e2e` `TestPowerCutDuringACatalogBackup` (power cut during writing and before rename on the NAS; the earlier backup stays, the next backup removes the unfinished file and rotates) |
 | Only files with its own names and instance number are deleted; a renamed backup stays. | `internal/catalog/backup` `TestDeletesOnlyItsOwn`, `TestTwoInstancesShareTheFolder` |
 | The default keep count is 30. | `internal/config` `TestPrecedenceOfEverySetting` (case "catalog.backup_keep") |
 | Settings lists backups with "Download", only for `admin`. | `internal/web/pages/settings` `TestDownload`, `TestCatalogPageForReaders` |

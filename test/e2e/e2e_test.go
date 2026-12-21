@@ -437,7 +437,7 @@ func (s *scenario) awaitPowerCut() {
 	select {
 	case <-old.power.Done():
 	case <-time.After(patience):
-		s.t.Fatal("no drive has cut the power; prepare one before the job gets there")
+		s.t.Fatal("no power cut; prepare a drive or backup before the operation gets there")
 	}
 	old.stop() // it has lost everything, so what it says does not matter
 	s.must(old.afterCut)

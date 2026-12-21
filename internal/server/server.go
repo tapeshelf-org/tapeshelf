@@ -91,6 +91,8 @@ type Options struct {
 	// Power is for tests that cut the power while the process goes on for a moment: after its
 	// Cut, nothing below the storage folder changes. nil is for real ones.
 	Power *storage.Power
+	// BeforeBackupStep lets tests cut the power during a backup. nil is for real ones.
+	BeforeBackupStep func(use, step string)
 }
 
 // Small makes reading and measuring fit a small tape.
@@ -173,7 +175,8 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 	bus := events.New()
 	// Before the jobs, because it deletes old copies of the catalog, and a job can
 	// make one.
-	backups, err := backup.Open(ctx, backup.Config{Log: log, Store: st, Bus: bus, DataDir: cfg.DataDir.Value, Settings: current.Get})
+	backups, err := backup.Open(ctx, backup.Config{Log: log, Store: st, Bus: bus, DataDir: cfg.DataDir.Value, Settings: current.Get,
+		Power: o.Power, BeforeStep: o.BeforeBackupStep})
 	if err != nil {
 		return fail(err)
 	}

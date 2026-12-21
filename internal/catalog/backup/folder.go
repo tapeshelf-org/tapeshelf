@@ -11,6 +11,8 @@ import (
 	"slices"
 	"syscall"
 	"time"
+
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
 )
 
 var (
@@ -51,7 +53,8 @@ type folder struct {
 	root  *os.Root
 	owner string
 	// step is called before every call to the file system that can fail or hang.
-	step func(name string) error
+	step  func(name string) error
+	power *storage.Power
 }
 
 func openFolder(dir, owner string, step func(string) error) (*folder, error) {
@@ -68,7 +71,7 @@ func openFolder(dir, owner string, step func(string) error) (*folder, error) {
 		}
 		return nil, err
 	}
-	return &folder{root, owner, step}, nil
+	return &folder{root: root, owner: owner, step: step}, nil
 }
 
 func (f *folder) close() { f.root.Close() }
@@ -157,7 +160,7 @@ func (f *folder) prepare(now time.Time, expectEarlier bool) error {
 		return err
 	}
 	// Also if the context has ended in the meantime, so without a step.
-	return errors.Join(file.Close(), f.root.Remove(probe))
+	return errors.Join(file.Close(), f.discard(probe))
 }
 
 func (f *folder) name(made time.Time) string {
@@ -168,6 +171,11 @@ func (f *folder) create(name string) (*os.File, error) {
 	if err := f.step("create"); err != nil {
 		return nil, err
 	}
+	release, err := f.power.Hold()
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	// Only the owner may read it: the names of all files say a lot about a person.
 	// O_EXCL also refuses a link with this name.
 	return f.root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
@@ -177,6 +185,16 @@ func (f *folder) remove(name string) error {
 	if err := f.step("remove"); err != nil {
 		return err
 	}
+	return f.discard(name)
+}
+
+// discard also guards cleanup, which deliberately does not call step after cancellation.
+func (f *folder) discard(name string) error {
+	release, err := f.power.Hold()
+	if err != nil {
+		return err
+	}
+	defer release()
 	if err := f.root.Remove(name); !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
@@ -208,12 +226,12 @@ func (f *folder) save(ctx context.Context, path string, made time.Time) (file Fi
 	}
 	defer func() {
 		if err != nil {
-			w.Close()           // again, if it was closed
-			f.root.Remove(part) // without a step, as in prepare
+			w.Close()       // again, if it was closed
+			f.discard(part) // without a step, as in prepare
 		}
 	}()
 
-	size, err := pack(ctx, &steady{w: w, step: f.step}, path)
+	size, err := pack(ctx, &steady{w: w, step: f.step, power: f.power}, path)
 	if err == nil {
 		err = f.step("sync")
 	}
@@ -235,10 +253,19 @@ func (f *folder) save(ctx context.Context, path string, made time.Time) (file Fi
 	if err := f.step("rename"); err != nil {
 		return File{}, err
 	}
-	if err := f.root.Rename(part, name); err != nil {
+	if err := f.rename(part, name); err != nil {
 		return File{}, err
 	}
 	return File{name, stored, made}, f.syncFolder()
+}
+
+func (f *folder) rename(from, to string) error {
+	release, err := f.power.Hold()
+	if err != nil {
+		return err
+	}
+	defer release()
+	return f.root.Rename(from, to)
 }
 
 // readBack checks that the file has a database of this size in it. zstd compares the
@@ -333,13 +360,14 @@ type steady struct {
 	w        *os.File
 	step     func(string) error
 	unsynced int
+	power    *storage.Power
 }
 
 func (s *steady) Write(p []byte) (int, error) {
 	if err := s.step("write"); err != nil {
 		return 0, err
 	}
-	n, err := s.w.Write(p)
+	n, err := s.write(p)
 	if s.unsynced += n; err == nil && s.unsynced >= syncEvery {
 		s.unsynced = 0
 		if err := s.step("sync"); err != nil {
@@ -348,6 +376,15 @@ func (s *steady) Write(p []byte) (int, error) {
 		err = s.w.Sync()
 	}
 	return n, err
+}
+
+func (s *steady) write(p []byte) (int, error) {
+	release, err := s.power.Hold()
+	if err != nil {
+		return 0, err
+	}
+	defer release()
+	return s.w.Write(p)
 }
 
 // steadyReader remembers whether reading has failed, because a decoder does not say

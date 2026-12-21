@@ -58,6 +58,14 @@ type process struct {
 	// nas is cut with the power, so that the process, which goes on until it is stopped,
 	// changes nothing on the NAS any more.
 	nas storage.Power
+	// backupCut is the next write step of a backup at which the whole house loses power.
+	backupCut atomic.Pointer[backupCut]
+}
+
+type backupCut struct {
+	step string
+	// skip lets the first write reach the NAS before the next one cuts the power.
+	skip atomic.Int64
 }
 
 func newProcess(s *scenario, dir string) *process {
@@ -129,6 +137,11 @@ func (p *process) start() {
 			DialExporter: p.s.dialExporter,
 			Small:        p.s.smallDisks(),
 			Power:        &p.nas,
+			BeforeBackupStep: func(use, step string) {
+				if at := p.backupCut.Load(); use == "write" && at != nil && step == at.step && at.skip.Add(-1) < 0 && p.backupCut.CompareAndSwap(at, nil) {
+					p.losePower()
+				}
+			},
 		})
 	}()
 }
