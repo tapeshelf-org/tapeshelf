@@ -10,8 +10,10 @@ import (
 	"time"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
 )
 
 // This file is about a copy that has chosen its drive, and then that one may only read.
@@ -214,5 +216,45 @@ func TestTheTapeInsideTheNewDriveDoesNotMatter(t *testing.T) {
 		if r.kind.drive(p); p.NoDrive { // also without both at the same time
 			t.Errorf("no drive can make the copy: %+v", p)
 		}
+	})
+}
+
+// A copy is added while there is one drive, for later, and then a second one gets jobs that could read
+// the original for it. Both are free when the copy begins, and still it goes through the staging
+// folder: it was planned so. docs/product.md, "A copy with two drives", has the rule.
+func TestACopyFromBeforeTheSecondDrive(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.sees = true
+		r.stop()
+		r.start(r.store)
+		tp, number := r.original()
+		spec, later := Request{Tape: number, Copy: 2}.Spec(), time.Now().Add(2*time.Hour)
+		spec.ScheduledAt = &later
+		added, err := r.engine.Queue(t.Context(), spec)
+		r.must(err)
+		id := added.ID
+
+		// The new drive may only read, so the copy could use it only together with the other one.
+		r.other, err = r.shelf.AddDrive(fake.DriveOptions{Serial: "HU2", Generation: 5, Speed: 1000})
+		r.must(err)
+		r.second = &guard{Drive: jobtest.Watch(r.other), r: r, serial: "HU2"}
+		r.must(r.engine.ChangeRoles(t.Context(), func(context.Context, *gen.Queries) (func(), error) {
+			r.drives.Set(r.drive, r.second)
+			r.drives.SetRole("HU2", drives.RoleReadOnly)
+			return nil, nil
+		}))
+		if j := r.get(id); j.State != job.Scheduled || j.Pair != nil {
+			t.Fatalf("with two drives, the copy is %s for %+v", j.State, j.Pair)
+		}
+		r.insert2(tp) // where it is read with two drives
+		r.wait(2 * time.Hour)
+		if j := r.serve(id, tp, nil); j.State != job.Done || j.Pair != nil || !slices.ContainsFunc(j.Steps, func(s job.Step) bool { return s.Name == job.StepRead }) {
+			t.Fatalf("the copy did not go through the staging folder: %s", r.says(id))
+		}
+		if strings.Contains(r.says(id), "reads for it") {
+			t.Errorf("the copy had two drives: %s", r.says(id))
+		}
+		r.wantCopyOf(tp, number, r.copies[0], "T101")
+		r.wantEmpty()
 	})
 }

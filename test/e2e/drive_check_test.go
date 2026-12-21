@@ -40,6 +40,14 @@ func (d *drive) wantChecked(when, want string) {
 	}
 }
 
+// wantEmpty checks that the drive has ejected its tape.
+func (d *drive) wantEmpty(when string) {
+	d.s.t.Helper()
+	if in := get[api.Drive](d.s, "/api/v1/drives/"+d.id).Loaded; in != nil {
+		d.s.t.Errorf("%s: %s still has %+v", when, d.id, in)
+	}
+}
+
 // A new drive gets three old tapes, over several days and in no order. It cannot read one of them,
 // and the old drive can, so nothing happens to that tape.
 func TestCanTheNewDriveReadTheOldTapes(t *testing.T) {
@@ -73,6 +81,7 @@ func TestCanTheNewDriveReadTheOldTapes(t *testing.T) {
 		same := s.untouched(tapes[1])
 		next.insert(tapes[1])
 		j := s.waitFor(id, "tape", "T002 is done. Insert T001.")
+		next.wantEmpty("after T002")
 		same()
 		next.wantChecked("after one tape", "T002 20/0, left T001 T003 T004")
 		next.insert2(tapes[2])
@@ -103,8 +112,10 @@ func TestCanTheNewDriveReadTheOldTapes(t *testing.T) {
 		s.must(tapes[3].FailMounts())
 		next.insert2(tapes[3])
 		s.waitFor(id, "tape", "T004 is done. Insert T003.")
+		next.wantEmpty("after T004")
 		next.insert2(tapes[2])
 		j = s.wait(id, "done")
+		next.wantEmpty("after the last tape")
 		if text := steps(j); !strings.Contains(text, "This drive cannot read T001, T004 well.") {
 			t.Errorf("the job says %s", text)
 		}

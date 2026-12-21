@@ -364,11 +364,15 @@ func TestWhoNeedsTheTapeInADrive(t *testing.T) {
 		{name: "soon, on another tape", jobs: "1:scheduled", of: []string{"append 0 T002"}, tape: "T001", at: 999},
 		{name: "soon, on a blank one", jobs: "1:scheduled", of: []string{"new 0"}, at: 999, needs: 1},
 		{name: "the second one", jobs: "1:running@B 2:stopped", of: []string{"append 0 T002", "read 0 T001"}, tape: "T001", needs: 2},
+		// A copy with two drives: A has read the original, and B reads the copy back.
+		{name: "the original of a copy that is read back", jobs: "1:running@B", of: []string{"copy 0 T001 T101"}, tape: "T001", needs: 1},
+		{name: "while the copy is paused", jobs: "1:paused@B", of: []string{"copy 0 T001 T101"}, tape: "T001", needs: 1},
+		{name: "while it reads both", jobs: "1:running@B+A", of: []string{"read 0 T001 T101"}, tape: "T001", needs: 1},
 	} {
 		jobs := queueOf(t, tt.jobs)
 		for i, j := range jobs {
 			words := strings.Fields(tt.of[i])
-			j.Access = string(map[string]Access{"append": AppendToTape, "new": WriteNewTape, "read": ReadTape}[words[0]])
+			j.Access = string(map[string]Access{"append": AppendToTape, "new": WriteNewTape, "read": ReadTape, "copy": WriteCopy}[words[0]])
 			j.TapeIndex, _ = strconv.ParseInt(words[1], 10, 64)
 			if j.Tapes = encode(words[2:]); State(j.State) == Scheduled {
 				j.ScheduledAt = &tt.at

@@ -108,3 +108,36 @@ func TestAnotherDriveTakesOver(t *testing.T) {
 		})
 	}
 }
+
+// An LTO-8 drive takes the place of an LTO-5 one, which cannot read the open tape. That stays open,
+// and when the old drive gets the jobs again, it adds to it as before.
+func TestTheOldDriveIsChosenAgain(t *testing.T) {
+	play(t, setup{}, func(t *testing.T, s *scenario) {
+		s.nas.games("games", 1)
+		games := s.collectSmall("PS5", "archive", "games")
+		s.scan()
+		old, first := s.drive, s.blank()
+		old.insert(first)
+		s.wait(s.archive(games), "done")
+		number := s.numberOf(first)
+
+		s.connect("NEW", 8)
+		send[api.Drive](s, http.MethodPost, "/api/v1/drives/NEW/adopt", object{"mode": "replace"})
+		s.wantDrives("with the new drive", "DRIVE1 new", "NEW idle all")
+		if got := s.volumes(games); got != "open" {
+			t.Errorf("with the new drive, the volumes are %s", got)
+		}
+
+		send[api.Drive](s, http.MethodPost, "/api/v1/drives/DRIVE1/adopt", object{"mode": "replace"})
+		s.wantDrives("with the old drive again", "DRIVE1 idle all", "NEW new")
+		s.nas.games("games", 2)
+		s.scan()
+		if j := s.wait(s.archive(games), "done"); j.Drive != old.id || !slices.Equal(j.Tapes, []string{number}) {
+			t.Errorf("the next job:\n%s", describeJob(j))
+		}
+		if got := s.volumes(games); got != "open" {
+			t.Errorf("the volumes are %s", got)
+		}
+		s.wantArchived(games)
+	})
+}

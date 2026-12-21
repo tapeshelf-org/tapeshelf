@@ -158,3 +158,39 @@ func TestThePlanMovesAWaitingSnapshotCopy(t *testing.T) {
 		s.wantBlankIn(next, id)
 	})
 }
+
+// A job waits for a blank tape in a drive that only begins new volumes. Then the drive may add to
+// open volumes too. It may still run the job, so the job keeps it, and asks for the tape of the open
+// volume in place of a blank one.
+func TestNewRolesOpenAVolumeForAWaitingJob(t *testing.T) {
+	play(t, setup{}, func(t *testing.T, s *scenario) {
+		s.nas.games("games", 1)
+		games := s.collectSmall("PS5", collection.Archive, "games")
+		s.scan()
+		first := s.blank()
+		s.insert(first)
+		s.wait(s.archive(games), "done")
+		s.drive.eject()
+		s.must(s.drive.TakeOut())
+
+		s.drive.setRole(drives.RoleNewVolumes)
+		s.nas.games("games", 2)
+		s.scan()
+		id := s.archive(games)
+		s.waitUntil(id, "a blank tape", func(j api.Job) bool {
+			return j.State == job.Waiting && j.Wait != nil && j.Wait.Reason == job.ReasonBlankTape
+		})
+		s.drive.setRole(drives.RoleAll)
+		if j := s.waitFor(id, "tape", s.numberOf(first)); j.Drive != s.drive.id {
+			t.Errorf("the job asks in another drive:\n%s", describeJob(j))
+		}
+		s.insert(first)
+		if j := s.wait(id, "done"); !slices.Equal(j.Tapes, []string{s.numberOf(first)}) {
+			t.Errorf("the job has written to %v", j.Tapes)
+		}
+		if got := s.volumes(games); got != "open" {
+			t.Errorf("the volumes are %s", got)
+		}
+		s.wantArchived(games)
+	})
+}

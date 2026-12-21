@@ -18,6 +18,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
@@ -200,6 +201,9 @@ func TestCopyWithTwoDrives(t *testing.T) {
 			r.wantStraight(id)
 			r.wantSays(id, "Started on drive HU1, and HU2 reads for it.", "Everything on T001 is on T101: 7 files", "T101 is copy 2 of Games Vol. 1 now")
 			same()
+			if tp.State().Ejected {
+				t.Error("the original was ejected before the job had ended") // the rule for idle tapes decides
+			}
 			if known := r.tapeOf(number); known.CheckedAt == nil || known.Suspect {
 				t.Error("reading the whole original does not count as a check")
 			}
@@ -600,6 +604,35 @@ func TestUnreadableOriginalWithTwoDrives(t *testing.T) {
 			})
 		})
 	}
+}
+
+// Two files far apart cannot be read. Nothing is written after the first one, but the original is
+// read to its end, so that the problem lists both.
+func TestEverythingUnreadableIsListedWithTwoDrives(t *testing.T) {
+	withTwo(t, func(t *testing.T, r *rig) {
+		tp, number := r.original()
+		blank := r.blank()
+		r.insert(blank)
+		r.insert2(tp)
+		r.must(errors.Join(tp.MakeUnreadable("a/1", 5_000), tp.MakeUnreadable("a/3", 5_000)))
+		id, err := r.queue(Request{Tape: number, Copy: 2})
+		r.must(err)
+		r.until(id, func(j *job.Job) bool { return j.State == job.Failed })
+		r.wantSays(id, "because 2 files on it cannot be read", "The page about "+number+" lists them")
+		listed, err := r.catalog.Unreadable(t.Context(), r.tapeOf(number).Row, false, paging.Request{Limit: 10})
+		r.must(err)
+		var paths []string
+		for _, u := range listed.Items {
+			paths = append(paths, u.Path)
+		}
+		if want := []string{"a/1", "a/3"}; !slices.Equal(paths, want) {
+			t.Errorf("the page about %s lists %v, want %v", number, paths, want)
+		}
+		if p := r.problem(problem.TapeCheck, number); p == nil {
+			t.Error("there is no problem")
+		}
+		r.wantHonest(blank, "T101")
+	})
 }
 
 // The new tape is of no use. The original is needed again then, because nothing is in a folder.

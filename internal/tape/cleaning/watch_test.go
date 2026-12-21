@@ -10,6 +10,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/cleaning"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
@@ -140,5 +141,34 @@ func TestADirtyDriveIsReplaced(t *testing.T) {
 		r.bus.Publish(events.DriveUpdated{Drive: serial})
 		r.wait(time.Minute)
 		r.wantProblems("after another one was chosen", 1, 0)
+	})
+}
+
+// A drive waits for a cleaning cartridge, and another one gets its jobs. Nobody is asked any more to
+// clean the old one: its cleaning is cancelled, and its problem is over. docs/product.md, "Another
+// drive takes over", has the rule.
+func TestAnotherDriveTakesOverACleaning(t *testing.T) {
+	t.Parallel()
+	with(t, func(t *testing.T, r *rig) {
+		defer r.watch()()
+		r.drive.RaiseAlert(tape.AlertCleanNow)
+		r.wait(time.Minute)
+		r.wantProblems("a dirty drive", 1, 1)
+		id := r.queue(cleaning.Spec(serial))
+		r.want(id, "waiting cleaning", "Insert a cleaning cartridge.")
+
+		next, err := r.shelf.AddDrive(fake.DriveOptions{Serial: "HU2", Generation: 5})
+		r.must(err)
+		r.next.Store(next)
+		r.wait(10 * time.Second)
+		_, err = r.registry.Choose("HU2", func(c drives.Change, store func(context.Context, *gen.Queries) error) error {
+			return r.engine.TakeOver(t.Context(), c, func(ctx context.Context, q *gen.Queries) (func(), error) { return nil, store(ctx, q) })
+		})
+		r.must(err)
+		r.wait(time.Minute)
+		if j := r.want(id, "cancelled", ""); j.Wait != nil || j.Problem != nil {
+			t.Errorf("the cleaning still waits for %+v, with the problem %v", j.Wait, j.Problem)
+		}
+		r.wantProblems("after another drive was chosen", 1, 0)
 	})
 }

@@ -62,7 +62,8 @@ type rig struct {
 	engine   *job.Engine
 	store    *store.Store
 	bus      *events.Bus
-	ours     atomic.Bool // every tape with a volume is T001
+	ours     atomic.Bool                // every tape with a volume is T001
+	next     atomic.Pointer[fake.Drive] // one that is plugged in later, or nil
 }
 
 func with(t *testing.T, f func(t *testing.T, r *rig)) {
@@ -77,7 +78,12 @@ func with(t *testing.T, f func(t *testing.T, r *rig)) {
 		r.drive = &guard{Drive: drive, t: t}
 		log, bus, st := slog.New(slog.DiscardHandler), events.New(), storetest.New(t)
 		r.store, r.bus = st, bus
-		r.registry, err = drives.Open(t.Context(), log, st, bus, func(context.Context) ([]tape.Drive, error) { return []tape.Drive{r.drive}, nil })
+		r.registry, err = drives.Open(t.Context(), log, st, bus, func(context.Context) ([]tape.Drive, error) {
+			if next := r.next.Load(); next != nil {
+				return []tape.Drive{r.drive, next}, nil
+			}
+			return []tape.Drive{r.drive}, nil
+		})
 		r.must(err)
 		r.registry.Recognize(func(_ context.Context, uuids []string) (map[string]string, error) {
 			if !r.ours.Load() {

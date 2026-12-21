@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 21, 2026: 1363 decisions; 1280 with a test, 68 with an issue (some of them also with a test that proves a part), 23 not testable here.
+As of December 21, 2026: 1363 decisions; 1292 with a test, 56 with an issue (some of them also with a test that proves a part), 23 not testable here.
 
 ## Who it is for
 
@@ -1306,10 +1306,10 @@ As of December 21, 2026: 1363 decisions; 1280 with a test, 68 with an issue (som
 | A new role counts for the next job; a job that has begun to write keeps its drive and ends by the old role. | `test/e2e` `TestTheNextTapeIsInTheOtherDrive`; `internal/job` `TestJobsAfterAChangeOfRoles` (case "it has begun") |
 | A waiting job that has written nothing follows new roles at once: a role change, an added drive, a plan for a newer generation. | `internal/job` `TestJobsAfterAChangeOfRoles`; `test/e2e` `TestNewRolesMoveAWaitingJob`; `test/e2e` `TestThePlanMovesAWaitingJob` |
 | If its drive may no longer do it, the job gives the drive back and asks for its tape in the new drive, with that generation. | `test/e2e` `TestNewRolesMoveAWaitingJob` (`wantBlankIn` checks drive and generation); `internal/job` `TestJobsAfterAChangeOfRoles` (case "a blank tape") |
-| A job that gives its drive back returns to its old place in the queue. | tapeshelf-cqg.61 |
+| A job that gives its drive back returns to its old place in the queue. | `internal/job` `TestAJobKeepsItsPlaceInTheQueue` |
 | If no role allows the job any more, it stays in the queue. | `internal/job` `TestChooseAgain` (case "no drive"); `internal/collection/copying` `TestNoDriveMayMakeTheCopy` |
-| If its drive still may do it, the job keeps the drive; if an open volume can take its files, it asks for that tape instead of a blank one. | `internal/job` `TestJobsAfterAChangeOfRoles` (case "something else"); open volume: tapeshelf-cqg.61 |
-| The same goes for a skipped job, a job that waits without a drive, and a two-drive copy whose pair no longer works. | `internal/job` `TestJobsAfterAChangeOfRoles` (case "it was skipped"); `test/e2e` `TestNewRolesMoveAWaitingJob` (the snapshot chain); pair: tapeshelf-cqg.61 |
+| If its drive still may do it, the job keeps the drive; if an open volume can take its files, it asks for that tape instead of a blank one. | `internal/job` `TestJobsAfterAChangeOfRoles` (case "something else"); open volume: `test/e2e` `TestNewRolesOpenAVolumeForAWaitingJob` |
+| The same goes for a skipped job, a job that waits without a drive, and a two-drive copy whose pair no longer works. | `internal/job` `TestJobsAfterAChangeOfRoles` (case "it was skipped"); `test/e2e` `TestNewRolesMoveAWaitingJob` (the snapshot chain); pair: `internal/job` `TestAPairWaitsAndTheRolesChange` |
 | A copy or rebuild stays in a drive that makes copies, even without new volumes, and moves only if that drive may only read. | `internal/job` `TestAJobLeavesItsDrive` (cases "a copy stays with the generation of the original", "unless the drive only reads"); `internal/collection/copying` `TestTheDriveOfACopyMayOnlyRead` |
 | Copies, rebuilds and moves choose a drive when added and again on a role change; nothing is read for a tape no drive may write. | `internal/job` `TestChooseAgain`; `internal/collection/copying` `TestNoDriveMayMakeTheCopy` (`StartedAt` stays nil) |
 | A paused job follows the new roles when resumed; one at work when its step ends, unless it has begun to write. | `internal/job` `TestTheRoleOfAJobThatStays`; `internal/collection/copying` `TestTheDriveOfACopyMayOnlyRead` (cases "it is paused", "it is at work", "it has begun to write") |
@@ -1335,13 +1335,13 @@ As of December 21, 2026: 1363 decisions; 1280 with a test, 68 with an issue (som
 | A job that waits for a tape keeps its drive, and the other drive goes on with the queue. | `internal/job` `TestWhichDriveGetsWhichJob` (case "it waits, and the other drive works") |
 | If its tape or a blank goes into the other drive, which is free and can use it, the job goes on there. | `internal/job` `TestWhichDriveGetsWhichJob` (cases "its tape is in the other drive", "not if the other one cannot use it", "nor if the other one is at work"); `test/e2e` `TestTheNextTapeIsInTheOtherDrive` |
 | A job over several tapes keeps its drive while that can use the next; the next blank can go into either drive. | `test/e2e` `TestTheNextTapeIsInTheOtherDrive`; `internal/job` `TestAJobLeavesItsDrive` (case "it goes on with its volume") |
-| A job that needs another drive for its next part leaves its drive and goes back into the queue. | `internal/job` `TestAJobLeavesItsDrive` (cases "a new volume begins", "a tape for the other one comes next"); `internal/job` `TestWhichDriveGetsWhichJob` (case "a restore from two generations"); queue place: tapeshelf-cqg.61 |
+| A job that needs another drive for its next part leaves its drive and goes back into the queue. | `internal/job` `TestAJobLeavesItsDrive` (cases "a new volume begins", "a tape for the other one comes next"); `internal/job` `TestWhichDriveGetsWhichJob` (case "a restore from two generations"); queue place: `internal/job` `TestAJobKeepsItsPlaceInTheQueue` (case "the next part needs the other drive") |
 | A restore reads everything that one drive can read before it goes to the other one. | `internal/job` `TestAJobLeavesItsDrive` (case "there is still one that it can read"); `test/e2e` `TestTwoGenerations` (the restore) |
 | A job whose drive is gone waits for it, and goes on in the other drive with its tape or a replacement, as after a power cut. | `internal/job` `TestWhichDriveGetsWhichJob` (cases "its drive is gone", "and the tape is in the other one"); `test/e2e` `TestTheNextTapeIsInTheOtherDrive`; `internal/job` `TestAnotherDriveForACopy` |
 | A drive check reads the index and 20 files spread over a tape and compares them with the catalog. | `internal/library/checking/drivecheck` `TestSpread`; `test/e2e` `TestCanTheNewDriveReadTheOldTapes` ("T002 20/0") |
-| A drive check is for all tapes that count, that the drive did not write and whose generation it reads, or for named ones. | `test/e2e` `TestCanTheNewDriveReadTheOldTapes` (named and all); which tapes: tapeshelf-cqg.61 |
+| A drive check is for all tapes that count, that the drive did not write and whose generation it reads, or for named ones. | `test/e2e` `TestCanTheNewDriveReadTheOldTapes` (named and all); which tapes: `internal/library/checking/drivecheck` `TestWhichTapesADriveChecks` |
 | The check takes its tapes in any order, other jobs use the drive while it waits, it can be cancelled, and the next one has only what is left. | `test/e2e` `TestCanTheNewDriveReadTheOldTapes` |
-| The check ejects each tape when it is done with it. | tapeshelf-cqg.61 |
+| The check ejects each tape when it is done with it. | `test/e2e` `TestCanTheNewDriveReadTheOldTapes` (`wantEmpty`, also after the last tape) |
 | Of a file over 1 GB only the first gigabyte is read, and nothing is compared. | `internal/library/checking/drivecheck` `TestALargeFileIsReadInPart` |
 | After three files that cannot be read, the check goes on with the next tape. | `test/e2e` `TestCanTheNewDriveReadTheOldTapes` ("T001 3/3") |
 | A tape that the drive cannot read keeps its state; the job ends with a warning that names such tapes. | `test/e2e` `TestCanTheNewDriveReadTheOldTapes` ("This drive cannot read T001, T004 well.", no tape `check_due` or `damaged`) |
@@ -1354,13 +1354,13 @@ As of December 21, 2026: 1363 decisions; 1280 with a test, 68 with an issue (som
 | The same files, the same check of the original and the same reading back as a copy with one drive. | `internal/collection/copying` `TestCopyWithTwoDrives` |
 | The reader may have any role, also `read_only`; the writer needs a role for copies and must write the copy's tape (blank with room, or begun). | `internal/tape/drives` `TestWhichDrivesCanCopyTogether` |
 | With a choice, the tapes already inside decide, then the drive that finishes open volumes writes. | `internal/job` `TestWhichDrivesGetAJobForBoth` (cases "the original is inside", "a blank tape is inside", "the old one writes") |
-| After that, the newest drive writes the copy. | tapeshelf-cqg.62 |
+| After that, the newest drive writes the copy. | `internal/collection/relay` `TestWhichDriveWritesTheCopy`; `internal/job` `TestWhichDrivesGetAJobForBoth` (cases "the newer one writes", "of two that can write") |
 | A copy is planned for two drives whenever such a pair exists, and is then not refused for too little room in `/staging`. | `internal/collection/copying` `TestAutomaticWithTwoDrives` |
 | Both drives free: the job takes both at once and copies straight from tape to tape. | `internal/job` `TestWhichDrivesGetAJobForBoth` (case "both are free"); `internal/collection/copying` `TestCopyWithTwoDrives` |
 | One drive busy or switched off: the job does not wait, and goes through `/staging` with the free drive if it can and there is room. | `internal/collection/copying` `TestTheOtherDriveWorks` (room 1e15); `internal/job` `TestWhichDrivesGetAJobForBoth` (cases "one is busy", "one is switched off") |
 | A copy that has gone through `/staging` stays on that way to its end, also when the other drive is free later. | `internal/collection/copying` `TestTheOtherDriveWorks` (room 1e15) |
 | Without a second drive and without room in `/staging`, the copy is passed over, keeps its place and starts when both drives are free. | `internal/collection/copying` `TestTheOtherDriveWorks` (room 0); `internal/job` `TestWhichDrivesGetAJobForBoth` (case "one is busy, and it cannot go on alone") |
-| A copy that was added before the second drive goes through `/staging`. | tapeshelf-cqg.62 |
+| A copy that was added before the second drive goes through `/staging`. | `internal/collection/copying` `TestACopyFromBeforeTheSecondDrive` |
 | A job gets two drives in one step or none, and nobody who has a drive waits for another one. | `internal/job` `TestNoTwoJobsWaitForEachOther` |
 | When one drive disappears, the job keeps the other one for at most five minutes. | `internal/job` `TestOneOfTwoDrivesIsGone`, `TestOneOfTwoDrivesIsGoneMeanwhile` |
 | The job asks for both tapes at once, names the drive for each, keeps no drive meanwhile, and the queue goes on. | `internal/collection/copying` `TestAsksForBothTapes`; `internal/app` `TestTellingAboutBothTapes` |
@@ -1373,7 +1373,7 @@ As of December 21, 2026: 1363 decisions; 1280 with a test, 68 with an issue (som
 | Each file is compared on arrival, enters the catalog after the next sync, and counts only after it was read back. | `internal/collection/copying` `TestPowerCutWithTwoDrives`, `TestUnreadableOriginalWithTwoDrives` |
 | After a power cut, the job finds what is on the copy and reads the original from the first missing file; nothing is written twice. | `internal/collection/copying` `TestPowerCutWithTwoDrives`, `TestTwoPowerCuts` |
 | An unreadable file on the original ends the writing and fails the job; the begun copy does not count, keeps its number, and the next job continues it. | `internal/collection/copying` `TestUnreadableOriginalWithTwoDrives` |
-| The original is still read to its end, so that the problem lists every unreadable file. | tapeshelf-cqg.62 |
+| The original is still read to its end, so that the problem lists every unreadable file. | `internal/collection/copying` `TestEverythingUnreadableIsListedWithTwoDrives` |
 | A reader slower than the writer sends the files through the buffer in `/staging`, as for a slow folder. | `internal/collection/copying` `TestSlowSecondDrive` |
 | Files are copied in their order on the original, so it is read from beginning to end. | `internal/collection/copying` `TestCopyWithTwoDrives` |
 | A drive that is back within five minutes lets the job go on by itself. | `internal/collection/copying` `TestADriveIsGoneForAMoment`; `internal/job` `TestOneOfTwoDrivesIsGone` (case "for 1m0s") |
@@ -1382,7 +1382,7 @@ As of December 21, 2026: 1363 decisions; 1280 with a test, 68 with an issue (som
 | Another drive can take the place of a broken one of the pair. | `internal/job` `TestAnotherDriveTakesThePlaceOfTwo` |
 | A new tape of no use is given up, and everything is read again from the original, with both tapes. | `internal/collection/copying` `TestBadCopyTapeWithTwoDrives` |
 | When everything is on the copy, the reading drive is free for other jobs, and the copy is read back in the writing drive. | `internal/collection/copying` `TestCopyWithTwoDrives`; `internal/job` `TestAJobUsesTwoDrives` |
-| The original stays in its drive until the job ends; after that the rule for idle tapes decides about both tapes. | tapeshelf-cqg.62 |
+| The original stays in its drive until the job ends; after that the rule for idle tapes decides about both tapes. | `internal/collection/copying` `TestCopyWithTwoDrives` (the original is not ejected); `internal/job` `TestWhoNeedsTheTapeInADrive` (cases "the original of a copy that is read back", "while the copy is paused", "while it reads both") |
 
 ### Another drive takes over
 
@@ -1401,7 +1401,7 @@ As of December 21, 2026: 1363 decisions; 1280 with a test, 68 with an issue (som
 | A job waiting for a tape, a blank tape or the drive moves over and looks anew at what it needs. | `internal/job` `TestAnotherDriveTakesOver` (case "tape", and the skipped job waiting for a blank tape) |
 | A job in the middle of writing continues as after a power cut, on its tape or on another if the new drive cannot write it. | `internal/collection/archiving` `TestTheDriveBreaks`; `test/e2e` `TestAnotherDriveTakesOver` |
 | A question about the tape in the old drive is withdrawn. | `internal/job` `TestAnotherDriveTakesOver` (case "asks") |
-| A question about cleaning the old drive is withdrawn too. | tapeshelf-cqg.63 |
+| A question about cleaning the old drive is withdrawn too. | `internal/tape/cleaning` `TestAnotherDriveTakesOverACleaning` |
 | A job stopped because the old drive was gone again and again goes on by itself. | `internal/job` `TestAnotherDriveTakesOver` (job "gone") |
 | A job stopped for another reason keeps its question, and the answer is carried out with the new drive. | `internal/job` `TestAnotherDriveTakesOver` (job "full") |
 | A paused job stays paused and goes on with the new drive. | `internal/job` `TestAnotherDriveTakesOver` (case "paused") |
@@ -1412,7 +1412,7 @@ As of December 21, 2026: 1363 decisions; 1280 with a test, 68 with an issue (som
 | "Lost" can be undone, and "damaged" ends with a good check. | `internal/library` `TestConditions` (action "find"), `TestResultsOfChecks` |
 | Open tapes that the new drive can only read are closed for good; files not read back wait for a new tape. | `internal/library` `TestAnotherDriveTakesOver` (LTO-7); `internal/collection/archiving` `TestTheDriveBreaks` (case "a newer one that only reads it") |
 | Open tapes that the new drive cannot read stay open, and the page says only another drive can read them. | `internal/library` `TestAnotherDriveTakesOver` (LTO-8); `internal/web/pages/settings` `TestWhatAnotherDriveCanDo` (case "newer") |
-| If the old drive is chosen again, it adds to those unreadable open tapes as before. | tapeshelf-cqg.63 |
+| If the old drive is chosen again, it adds to those unreadable open tapes as before. | `test/e2e` `TestTheOldDriveIsChosenAgain` |
 | New tapes are of the new drive's generation, plans use its capacity, and queued jobs get new plans at once. | `internal/collection/archiving` `TestTheDriveBreaks`; `internal/collection/copying` `TestNewDriveWithSmallTapes`, `TestPlansForTheNewDrive` |
 | The count of blank tapes is forgotten if the new drive cannot write the old generation. | `internal/library` `TestAnotherDriveTakesOver`, `TestTheFirstDriveKeepsTheBlankTapes` |
 | A check of a tape that only the old drive reads stays due but cannot be added; pages and the message say so. | `internal/api` `TestCheckWithoutTheOldDrive`; `internal/web/pages/files` `TestNoDriveCanCheck`; `internal/app` `TestTellingWhatIsDue` |

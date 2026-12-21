@@ -297,11 +297,12 @@ func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 		if err := w.keep(at, t, found); err != nil {
 			return job.Outcome{}, err
 		}
-		if len(w.c.Left) == 0 {
-			break
-		}
+		// Also the last one comes out, so that whoever fetched it sees that it is done.
 		if err := drive.Eject(); err != nil {
 			return job.Outcome{}, err
+		}
+		if len(w.c.Left) == 0 {
+			break
 		}
 		w.ask(t.ID + " is done.")
 		return job.WaitFor(job.Wait{Reason: job.ReasonTape, Tape: w.c.Left[0].Tape}).Aside(), nil

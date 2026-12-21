@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -347,6 +348,147 @@ func TestTheRoleOfAJobThatStays(t *testing.T) {
 				time.Sleep(time.Minute)
 				if j := r.wantState(id, job.Waiting); j.Drive != "HU1" || !j.HoldsDrive || found.Load() != want {
 					t.Errorf("it waits in %s and has found the role %v", j.Drive, found.Load())
+				}
+			})
+		})
+	}
+}
+
+// A job that gives its drive back goes to its old place in the queue, so it is the first one for the
+// other drive, before the jobs that were added after it. Either the roles change while it waits for a
+// blank tape, or its next part needs the other drive.
+func TestAJobKeepsItsPlaceInTheQueue(t *testing.T) {
+	t.Parallel()
+	for _, how := range []string{"the roles change", "the next part needs the other drive"} {
+		t.Run(how, func(t *testing.T) {
+			twoDrives(t, func(t *testing.T, first, second *fake.Drive) {
+				// "waits" waits for a blank tape. "next" adds to an open volume for half an hour, and
+				// then waits for a blank tape for a new one. "long" works for two hours, and "new" is over at once.
+				r, registry, _ := startWithRegistry(t, one(&jobtest.Kind{
+					OnDescribe: func(raw json.RawMessage) (d job.Description, err error) {
+						err = json.Unmarshal(raw, &d.Title)
+						d.Access, d.Steps = job.WriteNewTape, []string{job.StepWrite, job.StepVerify}
+						d.Tapes, d.TapeIndex, d.TapeCount = []string{"T050"}, 1, 1 // not formatted yet
+						if d.Title == "next" {
+							d.Access = job.AppendToTape
+						}
+						return d, err
+					},
+					OnStep: func(ctx context.Context, run *job.Run) (job.Outcome, error) {
+						var does string
+						if err := run.Params(&does); err != nil {
+							return job.Outcome{}, err
+						}
+						switch {
+						case does == "next" && run.Step() == job.StepWrite:
+							if err := sleep(ctx, 30*time.Minute); err != nil {
+								return job.Outcome{}, err
+							}
+							return job.End(), run.SetNext(job.WriteNewTape)
+						case does == "waits", does == "next":
+							return job.WaitFor(job.Wait{Reason: job.ReasonBlankTape, Generation: 5}), nil
+						case does == "long" && run.Step() == job.StepWrite:
+							return job.End(), sleep(ctx, 2*time.Hour)
+						}
+						return job.End(), nil
+					},
+				}), real{first}, real{second})
+				r.addAll(t, registry)
+				queue := func(does string) int64 {
+					t.Helper()
+					j, err := r.Queue(t.Context(), job.Spec{Kind: "test", Params: json.RawMessage(fmt.Sprintf("%q", does))})
+					if err != nil {
+						t.Fatal(err)
+					}
+					time.Sleep(time.Minute)
+					jobtest.Settle()
+					return j.ID
+				}
+				var id int64
+				if how == "the roles change" {
+					r.setRole(registry, "HU2", drives.RoleReadOnly)
+					id = queue("waits")
+					r.wantHolds(id, "HU1")
+				} else {
+					r.setRole(registry, "HU1", drives.RoleFinishVolumes)
+					r.wantHolds(queue("long"), "HU2")
+					id = queue("next")
+				}
+				behind := []int64{queue("new"), queue("new")}
+				if how == "the roles change" {
+					r.setRole(registry, "HU1", drives.RoleReadOnly)
+					time.Sleep(time.Minute)
+					r.wantHolds(id, "")
+					r.wantState(id, job.Queued)
+					r.setRole(registry, "HU2", drives.RoleAll)
+				} else {
+					r.wantHolds(id, "HU1")
+					time.Sleep(30 * time.Minute)
+					r.wantHolds(id, "")
+					r.wantState(id, job.Queued)
+					time.Sleep(2 * time.Hour)
+				}
+				time.Sleep(time.Minute)
+				if j := r.wantHolds(id, "HU2"); j.State != job.Waiting {
+					t.Errorf("the job is %s in HU2", j.State)
+				}
+				for _, other := range behind {
+					r.wantState(other, job.Queued) // HU2 took the job before them
+				}
+			})
+		})
+	}
+}
+
+// A job waits for its tapes in two drives without having either of them, and then the drive that was
+// to write may only read. It asks again, in two drives that can do it together.
+func TestAPairWaitsAndTheRolesChange(t *testing.T) {
+	t.Parallel()
+	for _, readOnly := range []string{"writes", "reads"} {
+		t.Run("the drive that "+readOnly, func(t *testing.T) {
+			twoDrives(t, func(t *testing.T, first, second *fake.Drive) {
+				var mu sync.Mutex
+				var steps []string
+				r, registry, _ := startWithRegistry(t, one(bothKind(func(_ context.Context, run *job.Run, _ bothParams) (job.Outcome, error) {
+					writes, reads := run.Drive().Info().Serial, ""
+					if run.Second() != nil {
+						reads = run.Second().Info().Serial
+					}
+					mu.Lock()
+					steps = append(steps, writes+"+"+reads)
+					n := len(steps)
+					mu.Unlock()
+					if n > 1 {
+						return job.End(), nil
+					}
+					return job.WaitFor(job.Wait{Reason: job.ReasonTape, Tape: "T001"}).InBoth(reads, &job.Wanted{Reason: job.ReasonBlankTape, Generation: 5, Drive: writes}), nil
+				})), real{first}, real{second})
+				r.addAll(t, registry)
+				id := r.queueBoth(bothParams{Both: true, Does: "copies"})
+				time.Sleep(time.Minute)
+				j := r.wantHolds(id, "")
+				if j.State != job.Waiting || j.Wait.Also == nil {
+					t.Fatalf("the job is %s and waits for %+v", j.State, j.Wait)
+				}
+				writer, reader := j.Wait.Also.Drive, j.Wait.Drive
+				role := map[string]string{"writes": writer, "reads": reader}[readOnly]
+				r.setRole(registry, role, drives.RoleReadOnly)
+				time.Sleep(time.Minute)
+				mu.Lock()
+				defer mu.Unlock()
+				want := []string{writer + "+" + reader}
+				if readOnly == "writes" {
+					// The other way round: the drive that was to write reads now.
+					want = append(want, reader+"+"+writer)
+					r.wantState(id, job.Done)
+				} else if r.wantState(id, job.Waiting).Wait.Also == nil {
+					t.Error("the job does not ask for both tapes any more")
+				}
+				if len(steps) > len(want) {
+					steps = steps[:len(want)] // the step after it has both drives too
+				}
+				if !slices.Equal(steps, want) {
+					t.Errorf("the job had the drives %v, want %v", steps, want)
 				}
 			})
 		})

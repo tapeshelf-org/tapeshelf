@@ -31,6 +31,9 @@ func TestWhichDrivesGetAJobForBoth(t *testing.T) {
 		{name: "the copy is inside", drives: "A5:all B5:all/T015", jobs: "1:queued", of: "both T005,T015", want: "A- B1+A"},
 		{name: "the old one writes", drives: finish, jobs: "1:queued", of: "both T005", want: "A1+B B-"},
 		{name: "unless it cannot", drives: far, jobs: "1:queued", of: "both T005", want: "A- B1+A"},
+		{name: "the newer one writes", drives: "A5:all B7:all", jobs: "1:queued", of: "both T005", want: "A- B1+A"},
+		{name: "also if it is the older one", drives: "A7:all B5:all", jobs: "1:queued", of: "both T005", want: "A1+B B-"},
+		{name: "of two that can write", drives: "A5:read_only B6:all C7:all", jobs: "1:queued", of: "both T005", want: "A- B- C1+A"},
 		{name: "the next job has to wait", drives: same, jobs: "1:queued 2:queued", of: "both T005; new T050", want: "A1+B B-"},
 
 		{name: "one is busy", drives: same, jobs: "1:running@A 2:queued", of: "new T050; both T005", alone: true, want: "A- B2"},
