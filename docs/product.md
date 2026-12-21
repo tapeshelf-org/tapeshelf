@@ -1657,7 +1657,14 @@ One job copies everything that is on the old tapes of one collection to as few t
 
 The job says for each old tape how many files came from it, from the NAS and from which other tapes, how many on the NAS had other content, and how many are missing. An old tape with a file that cannot be read has to be checked, as after every reading.
 
-**What nobody has is missing on the new tape.** That does not stop the job, because the old tape would not give it later either. The page of the new tape lists the files. The old tapes go on counting, so whoever reads this list can first bring a copy, or decide that the new tape is good enough. If nothing at all could be read, the job fails.
+**What nobody has is missing on the new tape.** That does not stop the job, because the old tape would not give it later either. The page of the new tape lists the files. The old tapes go on counting, so whoever reads this list can first bring a copy, or decide that the new tape is good enough.
+
+**A blank tape is formatted only when something can be written to it,** as for a rebuild (the decision of the owner of 2026-12-21). The job looks at the sources of an old tape first: the old tape itself, the NAS, and the other tapes.
+
+- With one drive, an old tape of which nothing could be found needs no blank tape. The job goes on with the next old tape, and the new tape, when it is formatted, lacks the files of the old one.
+- With two drives, the job reads the old tape first, until its first file is right, because the files go straight from there. If the first file cannot be read, nothing would go straight, so the job reads that old tape to its end, and its files go through `/staging` with those of the NAS and the other tapes, as with one drive.
+- If nothing at all could be read, the job fails without a new tape, and says which files are nowhere any more and which are only on tapes that nobody has brought. No blank tape was used, and the old tapes count as before.
+- If the sources vanish after the blank tape was formatted, the job fails as well, and the new tape, which is not complete, is retired as below.
 
 **Until the new tapes take the place of the old ones, they count for nothing.** Their page says "Not in use yet". Restores, checks, second copies, the plan, the sizes on Overview and the page that says what is safe look only at the old tapes. A new tape can be marked as damaged or destroyed, and then it is out for good: no check and no repair makes it count.
 

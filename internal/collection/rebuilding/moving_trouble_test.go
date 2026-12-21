@@ -18,6 +18,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
 )
 
@@ -64,7 +65,7 @@ func TestPowerCutDuringAMove(t *testing.T) {
 	}{
 		{"the only drive", false, 1, 60, 5, jobtest.Everywhere},
 		{"the one that writes", true, 1, 34, 4, jobtest.Everywhere},
-		{"the one that reads", true, 2, 14, 5, jobtest.Everywhere},
+		{"the one that reads", true, 2, 18, 5, jobtest.Everywhere},
 		{"the only drive, with a spool", false, 4, 60, 14, 5_000_000},
 		{"the one that writes, with a spool", true, 5, 34, 5, 5_000_000},
 	} {
@@ -406,14 +407,21 @@ func TestMoveNeedsTheOldDrive(t *testing.T) {
 	})
 }
 
-// Not one file of the old tapes can be read, the NAS has none of them any more, and no other tape has
-// them. The job fails, as a cancelled one does: the new tape, which has nothing, is retired, and the
-// old tapes are the ones that count.
+// Not one file of the old tapes can be read, the NAS has none of them any more, and only a copy at
+// another place has one. The job fails as a rebuild does, before it has formatted a blank tape: no new
+// tape is left, and the old tapes are the ones that count.
 func TestNothingToMove(t *testing.T) {
 	bothWays(t, func(t *testing.T, m *moving, two bool) {
 		m.free.Store(1e15)
 		m.volume(1, one("a/1"), one("a/2"), packOf("b/one"), packOf("b/two"))
 		m.volume(2, one("a/3"))
+		m.copy = 2
+		m.volume(2, one("a/3"))
+		m.copy = 0
+		_, err := m.library.AddPlace(t.Context(), library.PlaceChanges{Name: new("Family house")})
+		m.must(err)
+		_, err = m.library.Edit(t.Context(), "T102", m.tapeOf("T102").Version, library.Changes{Place: new("family-house")})
+		m.must(err)
 		m.must(errors.Join(m.tape("T001").MakeUnreadable("a/1", 0), m.tape("T001").MakeUnreadable("a/2", 0),
 			m.tape("T001").MakeUnreadable("b/pack-0001.tar", 0), m.tape("T002").MakeUnreadable("a/3", 0)))
 		m.deletes("a/1", "a/2", "a/3", "b/one", "b/two")
@@ -421,24 +429,82 @@ func TestNothingToMove(t *testing.T) {
 		if j := m.serve(id, nil); j.State != job.Failed {
 			t.Fatalf("the job has not failed: %s", m.says(id))
 		}
-		m.wantSays(id, "Nothing that is on T001 and T002 could be read, here or elsewhere, so there is nothing to move. The old tapes count as before.")
+		m.wantSays(id, "Nothing that is on T001 could be read now. 4 files are nowhere any more.", "Nothing that is on T002 could be read now. 1 file is only on T102",
+			"Nothing that is on T001 and T002 could be read now, so there is nothing to move. 1 file is only on T102, which nobody has brought. 4 files are nowhere any more. No blank tape was used, and the old tapes count as before.")
+		if two { // and the second one after the round of the first one has found nothing
+			m.wantSays(id, "The first file of T001 could not be read, so nothing goes straight to the new tape.", "The first file of T002 could not be read")
+		}
 		m.wantEmpty()
+		m.wantOld()
 		all, err := m.library.Tapes(t.Context())
 		m.must(err)
 		for _, tp := range all {
-			switch {
-			case tp.Generation != m.to:
-				if tp.Condition != library.OK || tp.ReplacedBy != "" {
-					t.Errorf("an old tape is %+v", tp)
-				}
-			case tp.Condition != library.Retired:
+			if tp.Generation == m.to {
 				t.Errorf("a new tape is left: %+v", tp)
-			default:
-				m.must(m.catalog.Recorded(t.Context(), tp.Row, func(one catalog.Recorded) error {
-					t.Errorf("%s has %+v", tp.ID, one)
-					return nil
-				}))
 			}
+		}
+		if want := map[bool]int{false: 0, true: 1}[two]; len(m.made) != want { // two drives look at both tapes
+			t.Errorf("the job has asked for %d blank tapes, want %d", len(m.made), want)
+		}
+		for _, tp := range m.made {
+			if tp.State().Content != tape.ContentBlank {
+				t.Errorf("a blank tape has %v now", tp.State().Content)
+			}
+		}
+		if left, err := m.store.Read().ListMissingFiles(t.Context(), allMissing); err != nil || len(left) > 0 {
+			t.Errorf("the list still has %v, %v", left, err)
+		}
+	})
+}
+
+// The first old tape gives nothing, and the second one does. The new tape is formatted only then, and
+// lacks what the first one had.
+func TestMoveBeginsWithNothing(t *testing.T) {
+	bothWays(t, func(t *testing.T, m *moving, two bool) {
+		m.free.Store(1e15)
+		m.volume(1, one("a/1"), one("a/2"))
+		m.volume(2, one("a/3"), packOf("b/one"), packOf("b/two"))
+		m.must(errors.Join(m.tape("T001").MakeUnreadable("a/1", 0), m.tape("T001").MakeUnreadable("a/2", 0)))
+		m.deletes("a/1", "a/2")
+		id := m.start()
+		m.done(id)
+		m.wantMoved("T003", []string{"T001", "T002"}, "a/1", "a/2")
+		m.wantOld() // their conditions only: a/1 and a/2 do not count any more, because they cannot be read
+		m.wantEmpty()
+		m.wantSays(id, "Nothing that is on T001 could be read now. 2 files are nowhere any more.", "Everything on T002 is on T003: 3 files.",
+			"T003 has what could be read of T001 and T002, and all of it was read back. 2 files are missing")
+		if len(m.made) != 1 {
+			t.Errorf("the job has asked for %d blank tapes", len(m.made))
+		}
+		for i, want := range []MovedFrom{{Tape: "T001", Volume: 1, Files: 2, Missing: 2}, {Tape: "T002", Volume: 2, Files: 3}} {
+			if got := m.moved(id).Tapes[0].From[i]; fmt.Sprint(got) != fmt.Sprint(want) {
+				t.Errorf("the job says %+v, want %+v", got, want)
+			}
+		}
+		_, err := m.mover.Replace(t.Context(), id, Replacement{Missing: 2})
+		m.must(err)
+		if tp := m.tapeOf("T003"); tp.Condition != library.OK || tp.Missing != 2 {
+			t.Errorf("the new tape is %+v", tp)
+		}
+	})
+}
+
+// With two drives, the first file of the old tape cannot be read, so nothing would go straight to the new
+// tape. The rest of the old tape goes through the staging folder, and only then is a blank tape formatted.
+func TestMoveWithoutTheFirstFile(t *testing.T) {
+	withMoves(t, true, func(t *testing.T, m *moving) {
+		m.free.Store(1e15)
+		m.volume(1, one("a/1"), one("a/2"), packOf("b/one"), packOf("b/two"))
+		m.volume(2, one("a/3"))
+		m.must(m.tape("T001").MakeUnreadable("a/1", 0))
+		m.deletes("a/1")
+		id := m.start()
+		m.done(id)
+		m.wantMoved("T003", []string{"T001", "T002"}, "a/1")
+		m.wantEmpty()
+		m.wantSays(id, "The first file of T001 could not be read, so nothing goes straight to the new tape.", "3 files of T001 are on T003.", "Everything on T002 is on T003: 1 file.")
+		if len(m.made) != 1 {
+			t.Errorf("the job has asked for %d blank tapes", len(m.made))
 		}
 	})
 }

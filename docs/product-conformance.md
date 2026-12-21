@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 21, 2026: 1367 decisions; 1344 with a test, 23 not testable here; none waits for an issue.
+As of December 21, 2026: 1369 decisions; 1346 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -1639,7 +1639,9 @@ As of December 21, 2026: 1367 decisions; 1344 with a test, 23 not testable here;
 | An unreadable file comes from the rest of the tape, the NAS only with the catalog's sha256, then other tapes; a lost tape does not stop it. | `internal/collection/rebuilding` `TestMoveWithUnreadableFiles`, `TestAnOldTapeIsLostMeanwhile`; `test/e2e` `TestMoveACollection` |
 | The job reports per old tape where files came from, which NAS files differed, and what is missing. | `test/e2e` `TestMoveACollection` (`wantLog`) |
 | Files nobody has are missing on the new tape without stopping the job, and the new tape lists them. | `test/e2e` `TestMoveACollection` (`lacks`); `internal/collection/rebuilding` `TestMoveWithUnreadableFiles` |
-| If nothing at all could be read, the move fails. | `internal/collection/rebuilding` `TestNothingToMove` |
+| A blank tape is formatted only when something can be written: with one drive, an old tape that gave nothing needs none, and the new tape lacks its files when it is formatted. | `internal/collection/rebuilding` `TestMoveBeginsWithNothing`, `TestNothingToMove` |
+| With two drives, the old tape is read until its first file is right; if that cannot be read, the old tape goes through `/staging` before a blank tape is formatted. | `internal/collection/rebuilding` `TestMoveWithoutTheFirstFile`, `TestNothingToMove`, `TestPowerCutDuringAMove` |
+| If nothing at all could be read, the move fails without a new tape, says where the files are, and no blank tape was used. | `internal/collection/rebuilding` `TestNothingToMove` |
 | Until they replace the old ones, new tapes count for nothing in restores, checks, copies, the plan and sizes. | `internal/library` `TestAMovedTapeWaits`; `test/e2e` `TestMoveACollection` |
 | The page of such a tape says "Not in use yet". | `internal/web/pages/tapes` `TestANewTapeOfAMove` (golden `test/golden/pages/tapes/panel-standby.html`) |
 | A new tape marked damaged or destroyed is out for good. | `internal/library` `TestADamagedMovedTape` |

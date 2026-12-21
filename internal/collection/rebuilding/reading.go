@@ -839,16 +839,19 @@ func (w *work) packOf(ctx context.Context, entry int64, all []catalog.Missing) e
 
 // staged ends the collecting, and says what nobody has.
 func (w *work) staged(ctx context.Context, old library.Tape) (job.Outcome, error) {
-	lost, err := w.lacks(ctx, old)
+	nobody, err := w.lacks(ctx, old)
 	if err != nil {
 		return job.Outcome{}, err
 	}
-	if w.c.Move == nil && (len(w.Files.Files) == 0 || w.Files.Bytes == 0 && w.c.Lacks > 0) {
+	if m := w.c.Move; m != nil {
+		f := m.now().from()
+		f.Away, f.AwayOn = nobody.elsewhere, nobody.on
+	} else if len(w.Files.Files) == 0 || w.Files.Bytes == 0 && w.c.Lacks > 0 {
 		w.c.NobodyHere = len(w.c.Passed) == 0
 		if err := w.Save(nil); err != nil {
 			return job.Outcome{}, err
 		}
-		return job.Outcome{}, relay.Failure(nil, "Nothing that is missing could be read now, so there is nothing to write. %s No blank tape was used.", lost)
+		return job.Outcome{}, relay.Failure(nil, "Nothing that is missing could be read now, so there is nothing to write. %s No blank tape was used.", nobody)
 	}
 	if err := w.Files.Sync(); err != nil {
 		return job.Outcome{}, err
@@ -862,16 +865,16 @@ func (w *work) staged(ctx context.Context, old library.Tape) (job.Outcome, error
 	if err := w.storeRead(nil); err != nil {
 		return job.Outcome{}, err
 	}
-	text := fmt.Sprintf("Everything that could be found is in the staging folder: %s. %s", relay.Size(w.Files.Bytes), lost)
+	text := fmt.Sprintf("Everything that could be found is in the staging folder: %s. %s", relay.Size(w.Files.Bytes), nobody)
 	w.Run.Detail(text)
 	return job.End(), w.Tell("%s", text)
 }
 
 // lacks says which files no source had.
-func (w *work) lacks(ctx context.Context, old library.Tape) (string, error) {
+func (w *work) lacks(ctx context.Context, old library.Tape) (lost, error) {
 	tapes, err := w.Library.Tapes(ctx)
 	if err != nil {
-		return "", relay.OfStore(err)
+		return lost{}, relay.OfStore(err)
 	}
 	byRow := map[int64]library.Tape{}
 	for _, t := range tapes {
@@ -884,7 +887,7 @@ func (w *work) lacks(ctx context.Context, old library.Tape) (string, error) {
 	for after := (catalog.MissingAt{}); ; {
 		page, err := w.Catalog.ListMissing(ctx, old.Row, catalog.MissingWanted, after, atOnce)
 		if err != nil {
-			return "", relay.OfStore(err)
+			return lost{}, relay.OfStore(err)
 		}
 		if len(page) == 0 {
 			break
@@ -912,21 +915,44 @@ func (w *work) lacks(ctx context.Context, old library.Tape) (string, error) {
 				text = fmt.Sprintf("“%s” is only on %s.", shown(m.Path), where)
 			}
 			if err := w.Tell("%s", text); err != nil {
-				return "", err
+				return lost{}, err
 			}
 		}
 	}
-	if w.c.Lacks == 0 {
-		return "Nothing is missing.", nil
+	return lost{elsewhere: elsewhere, on: on, nowhere: nowhere}, nil
+}
+
+// lost is what no source has: files that are only on tapes which nobody has brought, and those that
+// are nowhere any more.
+type lost struct {
+	elsewhere int64
+	on        []string // the tapes of those elsewhere
+	nowhere   int64
+}
+
+func (l *lost) add(more lost) {
+	l.elsewhere, l.nowhere = l.elsewhere+more.elsewhere, l.nowhere+more.nowhere
+	for _, t := range more.on {
+		if !slices.Contains(l.on, t) {
+			l.on = append(l.on, t)
+		}
+	}
+}
+
+func (l lost) files() int64 { return l.elsewhere + l.nowhere }
+
+func (l lost) String() string {
+	if l.files() == 0 {
+		return "Nothing is missing."
 	}
 	var text []string
-	if elsewhere > 0 {
-		text = append(text, fmt.Sprintf("%s only on %s, which nobody has brought.", are(elsewhere), strings.Join(on, ", ")))
+	if l.elsewhere > 0 {
+		text = append(text, fmt.Sprintf("%s only on %s, which nobody has brought.", are(l.elsewhere), strings.Join(l.on, ", ")))
 	}
-	if nowhere > 0 {
-		text = append(text, are(nowhere)+" nowhere any more.")
+	if l.nowhere > 0 {
+		text = append(text, are(l.nowhere)+" nowhere any more.")
 	}
-	return strings.Join(text, " "), nil
+	return strings.Join(text, " ")
 }
 
 func are(files int64) string {

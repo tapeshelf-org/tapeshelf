@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,6 +20,7 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/checking"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/worktape"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/pack"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
@@ -41,6 +43,12 @@ import (
 // A new tape that turns out to be of no use costs all of its rounds, because the folder has only the
 // files of one old tape. Those that were finished before stay, also when the job ends early: the next
 // job for the collection moves the rest.
+//
+// A blank tape is formatted only when something can be written to it, as for a rebuild. With one drive,
+// a round that has found nothing anywhere ends without it, and the next round asks for the next old
+// tape. With two drives, probe reads the old tape first, until a file of it is right. If none is, the
+// round goes through the staging folder. If the new tape is formatted after such rounds, it gets their
+// lists of what it lacks then (Spared). A job that could read nothing at all fails without a new tape.
 
 // MoveName is the name of the kind in the API.
 const MoveName = collection.MoveJob
@@ -120,6 +128,10 @@ type MovedFrom struct {
 	// Changed is how many files on the NAS had other content than the catalog, so that they were not
 	// used.
 	Changed int64 `json:",omitempty"`
+	// Away are those of Missing that are only on AwayOn, tapes at another place that nobody has
+	// brought.
+	Away   int64    `json:",omitempty"`
+	AwayOn []string `json:",omitempty"`
 }
 
 // move is the part of the checkpoint that only a move has. The other parts are about the present round.
@@ -135,6 +147,9 @@ type move struct {
 	Unread int `json:",omitempty"`
 	// Since is where reading into the folder began, if the first files went straight to the new tape.
 	Since *checking.State `json:",omitempty"`
+	// Spared is how many rounds of the present new tape have ended before it was formatted, because
+	// nothing of them could be read. The new tape gets their lists of what it lacks when it is.
+	Spared int `json:",omitempty"`
 }
 
 func (m *Moved) now() *MovedTo { return &m.Tapes[min(m.At, len(m.Tapes)-1)] }
@@ -338,6 +353,9 @@ func (w *work) step(ctx context.Context) (job.Outcome, error) {
 			return job.Outcome{}, err
 		}
 	}
+	if err := w.lackSpared(); err != nil {
+		return job.Outcome{}, err
+	}
 	if m.Both && !m.now().read() && w.Run.Pair() == nil {
 		if err := w.alone(); err != nil {
 			return job.Outcome{}, err
@@ -360,10 +378,16 @@ func (w *work) step(ctx context.Context) (job.Outcome, error) {
 			return job.WaitFor(job.Wait{Reason: job.ReasonTape, Tape: number}).InBoth("", nil), nil
 		}
 		out, err := w.read(ctx)
+		if err == nil && w.c.Staged && w.c.Files == 0 && w.c.UUID == "" {
+			return w.nextRound(ctx) // nothing was found that needs a blank tape
+		}
 		return w.BelongsIn(out, w.source()), w.ofSource(err)
 	case job.StepFormat:
 		if m.Both && !m.Over {
 			if out, ok, err := w.BothThere(ctx, &w.c.Read); !ok || err != nil {
+				return out, err
+			}
+			if out, ok, err := w.probe(ctx); !ok || err != nil {
 				return out, err
 			}
 		}
@@ -527,7 +551,7 @@ func (w *work) movedTapes() (all []string) {
 func (w *work) reserveMoved(tx *library.Tx) (library.Tape, error) {
 	t := w.c.Move.now()
 	if w.c.UUID != "" {
-		t.Round = 0
+		t.Round, w.c.Move.Spared = 0, 0
 		for i, f := range t.From {
 			t.From[i] = MovedFrom{Tape: f.Tape, Volume: f.Volume}
 		}
@@ -742,7 +766,7 @@ func (w *work) nextRound(ctx context.Context) (job.Outcome, error) {
 	if err != nil {
 		return job.Outcome{}, err
 	}
-	f, has := t.from(), int64(0)
+	f, has, spared := t.from(), int64(0), w.c.Row == 0 // no blank tape was formatted for it yet
 	err = w.Save(func(ctx context.Context, q *gen.Queries) (func(), error) {
 		files := catalog.In(ctx, q)
 		on, _, err := files.CountOnTape(old.Row)
@@ -760,6 +784,10 @@ func (w *work) nextRound(ctx context.Context) (job.Outcome, error) {
 		t.Round++
 		w.forget()
 		w.NextTape()
+		if spared {
+			m.Spared = t.Round
+			return nil, files.ResetMissing(old.Row, true) // see lackSpared
+		}
 		return nil, files.MovedMissing(old.Row, w.c.Row)
 	})
 	if err != nil {
@@ -773,19 +801,127 @@ func (w *work) nextRound(ctx context.Context) (job.Outcome, error) {
 	}
 	w.aim()
 	if t.read() && has == 0 {
-		return job.Outcome{}, relay.Failure(nil, "Nothing that is on %s could be read, here or elsewhere, so there is nothing to move. The old tapes count as before.", t.old())
+		return job.Outcome{}, relay.Failure(nil, "%s", t.nothing(spared))
 	}
 	if err := w.Run.SetTapes(w.Tapes()...); err != nil {
 		return job.Outcome{}, relay.OfStore(err)
 	}
-	w.Run.Detail(fmt.Sprintf("%d of %d old tapes are on %s.", t.Round, len(t.From), m.now().Tape))
+	if spared {
+		w.Run.Detail(fmt.Sprintf("%d of %d old tapes are done, and nothing of them could be read, so no blank tape was used yet.", t.Round, len(t.From)))
+	} else {
+		w.Run.Detail(fmt.Sprintf("%d of %d old tapes are on %s.", t.Round, len(t.From), m.now().Tape))
+	}
 	return job.End(w.c.moveSteps()...), nil
 }
+
+// nothing says why a job fails that could read nothing of the old tapes of a new one. spared means that
+// no blank tape was formatted for it.
+func (t *MovedTo) nothing(spared bool) string {
+	var l lost
+	for _, f := range t.From {
+		l.add(lost{elsewhere: f.Away, on: f.AwayOn, nowhere: f.Missing - f.Away})
+	}
+	text := fmt.Sprintf("Nothing that is on %s could be read now, so there is nothing to move.", t.old())
+	if l.files() > 0 {
+		text += " " + l.String()
+	}
+	if spared {
+		return text + " No blank tape was used, and the old tapes count as before."
+	}
+	return text + " The old tapes count as before."
+}
+
+// lackSpared gives the new tape, as soon as it is formatted, what the rounds before lacked, which had
+// nothing for it. That is every file of their old tapes, because the tape was empty then.
+func (w *work) lackSpared() error {
+	m := w.c.Move
+	if m.Spared == 0 || w.c.Row == 0 {
+		return nil
+	}
+	spared := m.now().From[:m.Spared]
+	m.Spared = 0
+	return w.Save(func(ctx context.Context, q *gen.Queries) (func(), error) {
+		return w.In(ctx, q, func(tx *library.Tx) error {
+			files := catalog.In(ctx, q)
+			for _, f := range spared {
+				old, err := tx.Tape(f.Tape)
+				if err != nil {
+					return err
+				}
+				if err := errors.Join(files.MissUnlessOn(old.Row, w.c.Row), files.MovedMissing(old.Row, w.c.Row)); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+	})
+}
+
+// errRight ends a probe: a file of the old tape is right, so the way straight to the new tape writes it.
+var errRight = errors.New("the first file of the old tape is right")
+
+// probe reads the old tape in the other drive before a blank tape is formatted for it, as the way
+// straight to the new tape does: as a check, which stops as soon as the first file is right. Then ok is
+// true, and the job formats the tape. Otherwise, the way straight would write nothing, so the old tape
+// is read to its end, and the round goes through the staging folder, which asks the NAS and the other
+// tapes before a blank tape is needed.
+func (w *work) probe(ctx context.Context) (out job.Outcome, ok bool, err error) {
+	old, err := w.Library.Tape(ctx, w.r.Tape)
+	if err != nil {
+		return job.Outcome{}, false, err
+	}
+	out, done, err := w.Checking.TakeBeside(ctx, w.Run, w.source(), old.ID, &w.c.Read, &prober{w: w})
+	if errors.Is(err, errRight) {
+		// The way straight reads it again from its beginning.
+		if w.c.Read, err = w.Checking.StateOf(ctx, old); err != nil {
+			return job.Outcome{}, false, err
+		}
+		return job.Outcome{}, true, w.Save(nil)
+	}
+	if !done || err != nil {
+		return w.BelongsIn(out, w.source()), false, w.ofSource(err)
+	}
+	if err := w.Tell("The first file of %s could not be read, so nothing goes straight to the new tape. What can be found goes through the staging folder first, and a blank tape is formatted only if something is there.", old.ID); err != nil {
+		return job.Outcome{}, false, err
+	}
+	if err := w.over(ctx, old); err != nil {
+		return job.Outcome{}, false, err
+	}
+	return job.Instead(w.c.moveSteps()...), false, nil
+}
+
+// prober is the checking.Beside of probe. It keeps nothing.
+type prober struct {
+	w     *work
+	wrong bool // a file before was not right
+}
+
+func (p *prober) Save(also func(context.Context, *gen.Queries) error) error {
+	return p.w.Run.Save(&p.w.c, also)
+}
+
+func (p *prober) To(tape.File) (io.Writer, error) { return io.Discard, nil }
+
+func (p *prober) Taken(_ int64, _ tape.File, wrong error) error {
+	if p.wrong = p.wrong || wrong != nil || p.w.c.Read.Unreadable > 0; p.wrong {
+		return nil
+	}
+	return errRight
+}
+
+func (p *prober) Volume() pack.Volume { return nil } // packs are compared on the way
+
+func (p *prober) Opened(context.Context, []tape.File) error { return nil }
+
+func (p *prober) Tells() bool { return false }
 
 // says tells what came of an old tape.
 func (f *MovedFrom) says(to string) string {
 	if f.FromNAS == 0 && f.FromOthers == 0 && f.Missing == 0 {
 		return fmt.Sprintf("Everything on %s is on %s: %s.", f.Tape, to, relay.Count(f.Files, "file"))
+	}
+	if f.Missing == f.Files {
+		return fmt.Sprintf("Nothing that is on %s could be read now. %s", f.Tape, lost{elsewhere: f.Away, on: f.AwayOn, nowhere: f.Missing - f.Away})
 	}
 	var parts []string
 	if f.FromNAS > 0 {
