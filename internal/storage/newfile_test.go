@@ -243,6 +243,19 @@ func TestWhatCanBeWritten(t *testing.T) {
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("read-only and in the container are %v, want %v", got, want)
 	}
+	staging, err := n.OwnStaging(t.Context())
+	if err != nil || !staging.InContainer {
+		t.Errorf("the staging folder: %+v, %v", staging, err)
+	}
+	// A test that runs in a container counts it as the host.
+	n.NoContainer = true
+	places, err = n.Places(t.Context())
+	must(t, err)
+	staging, err = n.OwnStaging(t.Context())
+	if at, _ := PlaceOf(places, "photos2"); at.InContainer || err != nil || staging.InContainer {
+		t.Errorf("with NoContainer: %+v and %+v, %v", at, staging, err)
+	}
+	n.NoContainer = false
 	// Without mounts, the storage folder is a folder like others, as in development.
 	places, err = newNAS(mounts[:1]).Places(t.Context())
 	must(t, err)

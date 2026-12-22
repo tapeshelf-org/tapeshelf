@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/tapeshelf-org/tapeshelf/internal/filemeta/filemetatest"
 )
 
@@ -27,6 +29,13 @@ func tree(t *testing.T) string {
 	must(t, os.Mkdir(filepath.Join(root, "empty"), 0o700))
 	must(t, os.Symlink("../top", filepath.Join(root, "a/link")))
 	filemetatest.Set(t, filepath.Join(root, "a/one"), "user.colour", []byte("red"))
+	// The link and the folders are old too, so that what a test changes gets another time. Linux
+	// takes the time from a clock that moves only every few milliseconds, so a change soon after
+	// would often keep it.
+	at := []unix.Timespec{unix.NsecToTimespec(old.UnixNano()), unix.NsecToTimespec(old.UnixNano())}
+	for _, name := range []string{"a/link", "a", "b/c", "b", "empty", "."} { // a folder after what is in it
+		must(t, unix.UtimesNanoAt(unix.AT_FDCWD, filepath.Join(root, name), at, unix.AT_SYMLINK_NOFOLLOW))
+	}
 	return root
 }
 
@@ -81,8 +90,10 @@ func TestDiff(t *testing.T) {
 			return nil
 		}, "a/one: attributes"},
 		{"another target of a link", func(root string) error {
-			name := filepath.Join(root, "a/link")
-			return errors.Join(os.Remove(name), os.Symlink("../empty", name))
+			// As ln -sf does. Removing the link first would let Linux give the new one the number
+			// of its inode, which only APFS never does.
+			name, made := filepath.Join(root, "a/link"), filepath.Join(root, "a/.link")
+			return errors.Join(os.Symlink("../empty", made), os.Rename(made, name))
 		}, "a: time\na/link: size, time, target, inode"},
 		{"a file is gone and another one is new", func(root string) error {
 			return os.Rename(filepath.Join(root, "a/one"), filepath.Join(root, "empty/one"))

@@ -28,7 +28,7 @@ func (r *told) withFlows() (flows *buffer.Records, staging string) {
 	staging = filepath.Join(root, "staging")
 	log := slog.New(slog.DiscardHandler)
 	flows = buffer.New(log, r.store, r.bus, func(context.Context) string { return "" })
-	r.UseStorage(storage.New(storage.Config{Root: root, Data: root, Staging: staging, Log: log, Bus: r.bus}), r.settings.Get)
+	r.UseStorage(storage.New(storage.Config{Root: root, Data: root, Staging: staging, Log: log, Bus: r.bus, NoContainer: true}), r.settings.Get)
 	r.UseFlows(flows)
 	return flows, staging
 }

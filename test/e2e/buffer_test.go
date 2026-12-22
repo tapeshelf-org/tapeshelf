@@ -29,7 +29,8 @@ const (
 // share, the NAS its speed and everything that a drive needs the size of the tapes. So the job
 // counts as many stops as with a real tape.
 func (s *scenario) smallDisks() *server.Small {
-	with := &server.Small{Trial: 2 << 20}
+	// The tests may run in a container, where the folders of the server would count as its own.
+	with := &server.Small{Trial: 2 << 20, NoContainer: true}
 	if s.share > 0 {
 		with.Source = func(d pipeline.Disk) pipeline.Source { return share{d, s.share / shrunk} }
 		with.Tune = func(o *pipeline.Options) {

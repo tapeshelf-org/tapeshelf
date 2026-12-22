@@ -5,8 +5,10 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+	"unsafe"
 
 	"modernc.org/libc"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 // TestShortSleep has somebody who waits for a mutex while SQLite sleeps, and who has it. On
@@ -44,4 +46,9 @@ func TestShortSleep(t *testing.T) {
 			})
 		})
 	}
+}
+
+// sleepOf is how SQLite gets the function, in _sqlite3OsSleep.
+func sleepOf(vfs *sqlite3.Tsqlite3_vfs) func(*libc.TLS, uintptr, int32) int32 {
+	return *(*func(*libc.TLS, uintptr, int32) int32)(unsafe.Pointer(&struct{ uintptr }{vfs.FxSleep}))
 }

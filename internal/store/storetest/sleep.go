@@ -15,17 +15,16 @@ import (
 // that sleeps has this mutex, the test never ends.
 //
 // So in tests such a short sleep takes real time. The longer ones, with which SQLite waits
-// for another transaction to end, stay on the clock of the bubble.
+// for another transaction to end, are on the clock of the bubble. SQLite's own sleep is not:
+// on Linux, modernc.org/libc sleeps with a system call, and only on macOS with time.Sleep.
 
 // shortSleep is below the first wait for another transaction, which is a millisecond.
 const shortSleep = 1000 // microseconds
 
-// sleepLonger is how SQLite sleeps without this package.
-var sleepLonger func(*libc.TLS, uintptr, int32) int32
-
-func sleep(tls *libc.TLS, vfs uintptr, microseconds int32) int32 {
+func sleep(_ *libc.TLS, _ uintptr, microseconds int32) int32 {
 	if microseconds >= shortSleep {
-		return sleepLonger(tls, vfs, microseconds)
+		time.Sleep(time.Duration(microseconds) * time.Microsecond)
+		return microseconds
 	}
 	wait := unix.NsecToTimeval(int64(microseconds) * int64(time.Microsecond))
 	unix.Select(0, nil, nil, nil, &wait) // a signal can end it early, and SQLite tries again anyway
@@ -39,16 +38,10 @@ func useSleep(tls *libc.TLS) {
 	if vfs == nil {
 		panic("storetest: SQLite has no file system")
 	}
-	sleepLonger = sleepOf(vfs)
 	vfs.FxSleep = function(sleep)
 }
 
 func fileSystem(tls *libc.TLS) *sqlite3.Tsqlite3_vfs {
 	p := sqlite3.Xsqlite3_vfs_find(tls, 0)
 	return *(**sqlite3.Tsqlite3_vfs)(unsafe.Pointer(&p))
-}
-
-// sleepOf is how SQLite gets the function, in _sqlite3OsSleep.
-func sleepOf(vfs *sqlite3.Tsqlite3_vfs) func(*libc.TLS, uintptr, int32) int32 {
-	return *(*func(*libc.TLS, uintptr, int32) int32)(unsafe.Pointer(&struct{ uintptr }{vfs.FxSleep}))
 }

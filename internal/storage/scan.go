@@ -60,7 +60,7 @@ func (f *Folders) Places(ctx context.Context) ([]Place, error) {
 	inContainer := false
 	if len(mounted) == 0 || mounted[0].path != v.root {
 		if on, ok := v.at(v.root); ok {
-			inContainer = on.filesystem == "overlay" && len(mounted) > 0
+			inContainer = f.inContainer(on) && len(mounted) > 0
 			rest, _ := within(on.path, v.root)
 			on.root, on.path = path.Join(on.root, rest), v.root
 			mounted = slices.Insert(mounted, 0, on)

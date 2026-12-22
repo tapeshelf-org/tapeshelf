@@ -100,6 +100,8 @@ type Small struct {
 	Source func(pipeline.Disk) pipeline.Source // see archiving.Config
 	Tune   func(*pipeline.Options)
 	Trial  int64 // see storage.Config
+	// NoContainer is for tests; see storage.Config.
+	NoContainer bool
 }
 
 // Previews is what the previews need besides the rest of the application.
@@ -202,7 +204,7 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 	files := catalog.New(st)
 	small := cmp.Or(o.Small, &Small{})
 	folders := storage.New(storage.Config{
-		Root: cfg.StorageDir.Value, Data: cfg.DataDir.Value, Staging: cfg.StagingDir.Value, Log: log, Bus: bus, Trial: small.Trial, Power: o.Power,
+		Root: cfg.StorageDir.Value, Data: cfg.DataDir.Value, Staging: cfg.StagingDir.Value, Log: log, Bus: bus, Trial: small.Trial, Power: o.Power, NoContainer: small.NoContainer,
 	})
 	collections := collection.New(st, bus, folders)
 	keep := func(ctx context.Context) (filemeta.Keep, error) {

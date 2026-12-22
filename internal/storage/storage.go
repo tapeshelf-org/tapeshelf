@@ -121,6 +121,10 @@ type Config struct {
 	// Free is for tests whose folders answer late: it returns what FreeSpace does, which it is
 	// when nil.
 	Free func(path string) (int64, error)
+	// NoContainer is for tests, which may run in a container themselves: their folders are then
+	// in the files of that container, but count as mounted from the host, as tapeshelf's own are
+	// in production.
+	NoContainer bool
 }
 
 // Folders is the storage folder and tapeshelf's own folders. It is safe for
@@ -563,6 +567,11 @@ func (f *Folders) OwnStaging(ctx context.Context) (OwnFolder, error) {
 	return own[1], nil
 }
 
+// inContainer says whether what is on a mount goes when the container is made anew.
+func (f *Folders) inContainer(m mountPoint) bool {
+	return m.filesystem == "overlay" && !f.NoContainer
+}
+
 func (f *Folders) lookAt(ctx context.Context, t table, o *OwnFolder) {
 	real, err := f.withoutLinks(ctx, t, o.Path)
 	if err != nil {
@@ -571,7 +580,7 @@ func (f *Folders) lookAt(ctx context.Context, t table, o *OwnFolder) {
 		o.FreeBytes, err = guard.Within(ctx, &f.guard, "own "+real, answerLimit, func(context.Context) (int64, error) { return f.free(real) })
 	}
 	m, _ := t.at(real)
-	o.Kind, o.Filesystem, o.Disk, o.InContainer = kindOf(m.filesystem), m.filesystem, diskOf(m), m.filesystem == "overlay"
+	o.Kind, o.Filesystem, o.Disk, o.InContainer = kindOf(m.filesystem), m.filesystem, diskOf(m), f.inContainer(m)
 	if ctx.Err() == nil { // a client that leaves says nothing about the folder
 		f.follow(o.Path, err != nil && !errors.Is(err, fs.ErrNotExist))
 	}
