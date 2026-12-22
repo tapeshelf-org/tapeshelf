@@ -11,8 +11,8 @@ Read them in this order. [Install](../install.md) comes first; it has the comman
 | [Collections](collections.md) | you want to choose what goes on tape, when a tape starts, and how many copies there are |
 | [Snapshots](snapshots.md) | you work in a folder, and want to see it again as it was on a date |
 | [Photos](photos.md) | you want to find photos and videos by looking, also those that are only on tape |
-| Writing and checking tapes | not written yet |
-| Copies, places and trips | not written yet |
+| [Writing and checking tapes](tapes.md) | you want to know which tapes to buy, what to insert when tapeshelf asks, and whether an old tape can still be read |
+| [Copies, places and trips](copies.md) | you want a second copy in another house, and labels on your tapes |
 | [Find and restore](restore.md) | you want something back: a file, a folder, a photo, or a folder as it was on a date |
 | [Reading a tape without tapeshelf](without-tapeshelf.md) | tapeshelf is gone, and you have only the tapes; [tape-format.md](../tape-format.md) has the details |
 | Summaries and exporters | not written yet; [exporters.md](../exporters.md) has the contract |
