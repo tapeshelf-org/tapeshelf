@@ -166,7 +166,7 @@ paths:
               type: object
               required: [confirm]
               properties:
-                confirm: { type: string, description: The word FRESH. Anything else is refused with `bad_request`., examples: [FRESH] }
+                confirm: { type: string, description: "The word FRESH. Anything else is refused with `confirm_required`.", examples: [FRESH] }
       responses:
         "200":
           description: The state after that.

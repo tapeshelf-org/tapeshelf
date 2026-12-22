@@ -247,7 +247,7 @@ func TestStartFresh(t *testing.T) {
 		r.insert(games)
 		r.has(true, "") // it looks like one of ours
 		for _, word := range []string{"", "fresh", "FRESH "} {
-			r.fails(r.recovery.StartFresh(r.Context(), word), fault.BadRequest, "confirm must be FRESH")
+			r.fails(r.recovery.StartFresh(r.Context(), word), fault.ConfirmRequired, "confirm must be FRESH")
 		}
 		r.has(true, "")
 		r.must(r.recovery.StartFresh(r.Context(), "FRESH"))

@@ -250,7 +250,7 @@ func TestStartFreshWithAUsedTape(t *testing.T) {
 		s.pass(time.Minute)
 		s.wantStep(wizard.StepRecovery)
 		for _, word := range []string{"", "fresh", "ERASE"} {
-			s.refused("bad_request", recoveryURL+"/start-fresh", object{"confirm": word})
+			s.refused("confirm_required", recoveryURL+"/start-fresh", object{"confirm": word})
 		}
 		s.wantStep(wizard.StepRecovery)
 		send[api.RecoveryState](s, http.MethodPost, recoveryURL+"/start-fresh", object{"confirm": "FRESH"})

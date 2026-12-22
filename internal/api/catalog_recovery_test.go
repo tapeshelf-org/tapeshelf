@@ -20,7 +20,8 @@ func TestCatalogRecoveryIsNotNeeded(t *testing.T) {
 	t.Parallel()
 	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
 		w.want(200, notNeeded, "GET", recoveryURL, "")
-		w.wantError(400, "bad_request", "POST", recoveryURL+"/start-fresh", `{"confirm":"fresh"}`)
+		w.wantError(400, "confirm_required", "POST", recoveryURL+"/start-fresh", `{"confirm":"fresh"}`)
+		w.wantError(400, "confirm_required", "POST", recoveryURL+"/start-fresh", `{}`)
 		w.wantError(409, "conflict", "POST", recoveryURL+"/start-fresh", `{"confirm":"FRESH"}`)
 		w.wantError(409, "conflict", "POST", recoveryURL+"/skip-tape", `{"tape":"T001"}`)
 

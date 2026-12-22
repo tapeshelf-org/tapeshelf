@@ -450,7 +450,9 @@ func (r *Recovery) Skip(ctx context.Context, number string) error {
 // was read from tapes is gone from it.
 func (r *Recovery) StartFresh(ctx context.Context, word string) error {
 	if word != Word {
-		return fault.Invalid("confirm", "must be "+Word+", because the numbers of the tapes begin again.")
+		refused := fault.Invalid("confirm", "must be "+Word+", because the numbers of the tapes begin again.")
+		refused.Code = fault.ConfirmRequired
+		return refused
 	}
 	p, err := r.changeable(ctx)
 	if err != nil {

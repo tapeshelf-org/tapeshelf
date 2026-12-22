@@ -1390,7 +1390,7 @@ The error codes of v1. Each one always comes with the same HTTP status. New code
 | Code | Status | Means |
 | --- | --- | --- |
 | `bad_request` | 400 | the request is wrong; `details.field` names the field or parameter |
-| `confirm_required` | 400 | the answer `erase` to a problem needs the word `ERASE` in `confirm`. `POST /recovery/start-fresh` without its word `FRESH` is `bad_request` |
+| `confirm_required` | 400 | an action that loses something needs a word in `confirm`: `ERASE` for the answer `erase` to a problem, `FRESH` for `POST /recovery/start-fresh` |
 | `unauthorized` | 401 | no sign-in or no valid token; see "Access" |
 | `forbidden_scope` | 403 | the scope of the token is too small; `details.scope` has the one that is needed |
 | `not_found` | 404 | there is no such resource, or no such endpoint |
