@@ -1,0 +1,12 @@
+# The limits on GitHub Actions, in place of the ones in test/budget.yml, which are for
+# the owner's Mac. A runner has 4 slow processors, so .github/workflows/ci.yml divides
+# the gating tiers among several jobs. The list of tiers is only in test/budget.yml.
+#
+# The owner decided these values on 2026-12-22. Raising one is the owner's decision
+# here too. The limits of single tiers do not apply; the ceiling is the limit of a job.
+
+# For each job. The tool refuses more than 15m.
+budget: 15m
+ceiling: 15m
+# For each Go package.
+package: 8m

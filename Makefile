@@ -109,9 +109,15 @@ test-exporters:
 # The gating suite: the tiers under `gating` in test/budget.yml, one after
 # another. They include gen-check and lint. The first line says how many sentences
 # of the docs for users still wait for the real drive; that fails nothing yet.
+# TIERS runs only some of the tiers, and LIMITS names a file with other limits. GitHub runs
+# each job that way ("Where it runs" in AGENTS.md):
+# make ci-linux LINUX_RUN="make ci TIERS='gen lint rules' LIMITS=test/budget-github.yml"
+# They count only on the command line, so that nothing in the environment makes a run smaller.
+TIERS :=
+LIMITS :=
 ci:
 	@echo "docs/user: $$(cat docs/user/*.md | grep -o '<!-- hardware:' | wc -l | tr -d ' ') sentences wait for the real drive; make hardware-comments lists them"
-	$(testbudget) gating
+	$(testbudget) $(if $(LIMITS),-override $(LIMITS)) gating $(TIERS)
 
 # The sentences of the docs for users that wait for the real drive ("Docs for users"
 # in AGENTS.md), with their files and lines.

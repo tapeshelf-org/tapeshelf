@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -43,6 +44,36 @@ func loadConfig(path string) (config, error) {
 		return config{}, fmt.Errorf("%s: %w", path, err)
 	}
 	return cfg, nil
+}
+
+// overrides is the content of a file such as test/budget-github.yml: limits for another
+// computer. It cannot name tiers, so test/budget.yml has the only list of them.
+type overrides struct {
+	Budget  time.Duration `yaml:"budget"`
+	Ceiling time.Duration `yaml:"ceiling"`
+	Package time.Duration `yaml:"package"`
+}
+
+// override replaces the limits of c with those of the file at path. The gating tiers lose
+// the limits of their own, which are for the computer of the limits file.
+func (c config) override(path string) (config, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return config{}, err
+	}
+	var o overrides
+	if err := yaml.Load(data, &o, yaml.WithKnownFields()); err != nil {
+		return config{}, fmt.Errorf("%s: %w", path, err)
+	}
+	c.Budget, c.Ceiling, c.Package = o.Budget, o.Ceiling, o.Package
+	c.Gating = slices.Clone(c.Gating)
+	for i := range c.Gating {
+		c.Gating[i].Limit = 0
+	}
+	if err := c.validate(); err != nil {
+		return config{}, fmt.Errorf("%s: %w", path, err)
+	}
+	return c, nil
 }
 
 func parseConfig(data []byte) (config, error) {

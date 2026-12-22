@@ -19,6 +19,7 @@ import (
 
 const usage = `usage:
   testbudget [flags] gating              run every gating tier within the budget
+  testbudget [flags] gating <tier>...    run only the named gating tiers
   testbudget [flags] extended            run every extended tier that needs no hardware
   testbudget [flags] extended <tier>...  run the named extended tiers
 `
@@ -49,6 +50,8 @@ func run(ctx context.Context, dir string, args []string, out io.Writer) int {
 		flags.PrintDefaults()
 	}
 	configPath := flags.String("config", "test/budget.yml", "limits file, relative to the module root")
+	overridePath := flags.String("override", "",
+		"file with other limits for the gating tiers, relative to the module root; without it, those of -config apply")
 	started := flags.Int64("started", now.Unix(),
 		"Unix time at which the run began, so that compiling this tool counts too")
 	if err := flags.Parse(args); err != nil {
@@ -60,6 +63,12 @@ func run(ctx context.Context, dir string, args []string, out io.Writer) int {
 		fmt.Fprintln(out, "testbudget:", err)
 		return exitUsage
 	}
+	if *overridePath != "" {
+		if cfg, err = cfg.override(filepath.Join(dir, *overridePath)); err != nil {
+			fmt.Fprintln(out, "testbudget:", err)
+			return exitUsage
+		}
+	}
 	s := suite{dir: dir, out: &lockedWriter{w: out}, cfg: cfg, started: now}
 	// Subtracting keeps the monotonic clock reading, so later changes to the
 	// system clock do not matter.
@@ -68,8 +77,13 @@ func run(ctx context.Context, dir string, args []string, out io.Writer) int {
 	}
 
 	switch names := flags.Args(); {
-	case len(names) == 1 && names[0] == "gating":
-		return s.runGating(ctx)
+	case len(names) >= 1 && names[0] == "gating":
+		tiers, err := cfg.gatingTiers(names[1:])
+		if err != nil {
+			fmt.Fprintln(out, "testbudget:", err)
+			return exitUsage
+		}
+		return s.runGating(ctx, tiers)
 	case len(names) >= 1 && names[0] == "extended":
 		tiers, err := cfg.extendedTiers(names[1:])
 		if err != nil {
@@ -94,6 +108,19 @@ func (l *lockedWriter) Write(data []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.w.Write(data)
+}
+
+// gatingTiers returns the named tiers in the order of the limits file, or all.
+func (c config) gatingTiers(names []string) ([]tier, error) {
+	if len(names) == 0 {
+		return c.Gating, nil
+	}
+	for _, name := range names {
+		if !slices.ContainsFunc(c.Gating, func(t tier) bool { return t.Name == name }) {
+			return nil, fmt.Errorf("there is no gating tier %q in the limits file", name)
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(c.Gating), func(t tier) bool { return !slices.Contains(names, t.Name) }), nil
 }
 
 // extendedTiers returns the named tiers, or all that need no hardware.
