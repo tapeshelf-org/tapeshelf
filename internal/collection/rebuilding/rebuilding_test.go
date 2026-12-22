@@ -583,6 +583,29 @@ func TestRefused(t *testing.T) {
 	})
 }
 
+// After a recovery of the catalog, a newer tape can lack files of an older copy, so the answer does not say
+// that it has all of them. A first copy is an older one only for that reason.
+func TestRefusesAnOlderCopy(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.must(r.store.WriteTx(t.Context(), func(q *gen.Queries) error {
+			tapes, err := q.ListTapes(t.Context())
+			if err != nil {
+				return err
+			}
+			for _, one := range tapes {
+				other := tapes[slices.IndexFunc(tapes, func(o gen.Tape) bool { return o.ID != one.ID })].ID
+				err = errors.Join(err, q.SetTape(t.Context(), gen.SetTapeParams{
+					ID: one.ID, Copy: one.Copy, UsedBytes: one.UsedBytes, CapacityBytes: one.CapacityBytes, WrittenAt: one.WrittenAt,
+					FullAt: one.FullAt, Condition: one.Condition, PartOf: &other, Place: one.Place, Version: one.Version,
+				}))
+			}
+			return err
+		}))
+		r.wantRefused(Request{Tape: "T001"}, fault.Conflict, "T001 is an older copy of T101, and older copies are not rebuilt. The catalog does not have every file of T001 on T101, so it is still needed.")
+		r.wantRefused(Request{Tape: "T101"}, fault.Conflict, "T101 is an older copy of T001, and older copies are not rebuilt. If the collection needs another copy, copy T001 when it is full.")
+	})
+}
+
 // Room that was there when the job was added can be gone when it begins.
 func TestNoRoom(t *testing.T) {
 	with(t, func(t *testing.T, r *rig) {

@@ -14,7 +14,8 @@ import (
 // replacement" in docs/product.md has the rules.
 //
 // An old tape can go on counting as an older copy: part_of names the tape that has everything that it
-// has, and maybe more, such as other volumes or files that were added later. So it is no copy of a
+// has, and maybe more, such as other volumes or files that were added later. It can lack
+// something only after a recovery of the catalog, or if somebody has kept a replaced tape. So it is no copy of a
 // volume like the others. It keeps its volume, its name and its place, it gets no more files, and
 // current, making and missing do not see it, because nobody makes such a tape again. Older copies
 // that have everything together are as good as one more copy of the new tape, until that gets

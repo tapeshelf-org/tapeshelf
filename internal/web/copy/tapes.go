@@ -601,7 +601,12 @@ const CopyEnoughNote = "A volume cannot have more."
 
 func CopyOlderTitle(tape string) string { return tape + " is an older copy" }
 func CopyOlderNote(whole string) string {
-	return whole + " has everything that is on it. Copy that one when it is full."
+	return "Copies are made only of " + whole + ", which is newer. Copy that one when it is full."
+}
+
+// CopyKeptNote is about a tape as in TapeKept.
+func CopyKeptNote(whole string) string {
+	return TapeKeptNote(whole) + " Copies are made only of the newer tape, so this one is still needed."
 }
 
 const (

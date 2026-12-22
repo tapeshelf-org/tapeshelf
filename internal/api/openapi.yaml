@@ -6140,7 +6140,7 @@ components:
         label_printed: { type: boolean, description: "A cartridge label with this number was printed, also before there was the tape." }
         replaced_by: { type: string, description: The number of the tape that has its files now. Empty if there is none. }
         first_volume: { type: [integer, "null"], description: "If the tape has several volumes, the first one of them. `volume` is the last one." }
-        older_copy_of: { type: string, description: "The number of the tape that has everything that is on this one, and maybe more. Such a tape counts, but gets no more files and is never made again. Empty for every other tape." }
+        older_copy_of: { type: string, description: "The number of the newer tape of which this one is an older copy. After a move to new tapes, that one has everything that is on this one, and maybe more. After a recovery of the catalog, or if somebody has kept a replaced tape, it may lack some files. Such a tape counts, but gets no more files and is never made again. Empty for every other tape." }
         mark:
           description: "The note on an old tape that says what has become of it, or null for a tape that needs none. tapeshelf writes it by itself when the tape is in a drive that nobody needs."
           anyOf:

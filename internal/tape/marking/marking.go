@@ -369,6 +369,9 @@ func Text(of library.Tape) string {
 	line("%s, %s.", of.Mark.Main, of.Mark.MainName)
 	line("")
 	switch {
+	case of.Condition == library.OK && of.Kept():
+		line("This tape is still good, and it is still needed: tapeshelf does not know of every")
+		line("file of it on the new one.")
 	case of.Condition == library.OK:
 		line("This tape is still good. It is an older copy: the new one has everything that is")
 		line("on it, and maybe more.")

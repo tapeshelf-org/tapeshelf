@@ -133,14 +133,19 @@ type Tape struct {
 	// Replaces is the tape whose place this one takes when it is complete.
 	Replaces   string
 	ReplacedBy string
-	// PartOf is set on an older copy: the tape that has everything that this one has, and maybe more.
-	// See older.go.
+	// PartOf is set on an older copy: the newer tape in whose place it once was, or of which it was a
+	// copy. After a move, that one has everything that this one has, and maybe more. After a recovery of
+	// the catalog, or if somebody has kept a replaced tape, it may lack something. See older.go.
 	PartOf string
 	// Mark is the note that says on an old tape what has become of it, or nil if it needs none.
 	Mark    *Mark
 	Note    string
 	Version int64 // of Place, Note and Condition
 }
+
+// Kept says that a recovery of the catalog has kept an old first copy beside PartOf, because the catalog
+// does not have every file of it on that one. No other older copy has this number; see recovered.go.
+func (t Tape) Kept() bool { return t.PartOf != "" && t.Copy == 1 }
 
 // GetsMore says whether jobs add files to the tape of a chain of snapshots, if it is the last one
 // there. It is like Volume.GetsMore.

@@ -142,6 +142,21 @@ func TestJob(t *testing.T) {
 	}
 }
 
+// An older copy never says that the newer tape has all of it: after a recovery, that can be wrong. A first
+// copy that the recovery has kept for that reason says so.
+func TestAnOlderCopy(t *testing.T) {
+	for number, want := range map[int]string{
+		1: "The catalog does not have every file of this tape on T012, which is newer. Copies are made only of the newer tape, so this one is still needed.",
+		2: "Copies are made only of T012, which is newer. Copy that one when it is full.",
+	} {
+		d := of(t, "T006")
+		d.plan.Block, d.plan.From.PartOf, d.plan.From.Copy = app.CopyOlder, "T012", number
+		if got := newPlan(d, golden.Now).Block; got.Title != "T006 is an older copy" || got.Text != want || len(got.Links) != 1 {
+			t.Errorf("copy %d: %+v", number, got)
+		}
+	}
+}
+
 // Whatever cannot be copied has no button that would do it, and no steps.
 func TestBlocked(t *testing.T) {
 	d := of(t, "T006")

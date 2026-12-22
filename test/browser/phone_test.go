@@ -26,6 +26,13 @@ func (p *page) resize(width int) {
 	p.run(`new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))`)
 }
 
+// widen gives the window another width, without a touch screen.
+func (p *page) widen(width int) {
+	p.t.Helper()
+	p.do("change the width of the window", chromedp.EmulateViewport(int64(width), 844))
+	p.waitUntil("the page is "+strconv.Itoa(width)+" px wide", `innerWidth === `+strconv.Itoa(width))
+}
+
 // tooWide says how wide the page is and which elements are the cause, or "" if it fits into
 // the window. What is in a box that scrolls by itself is fine.
 const tooWide = `(() => {
@@ -71,6 +78,30 @@ const tooSmall = `(() => {
 	return small.join("\n");
 })()`
 
+// cutLists says which lists are wider than their box, so that somebody has to scroll sideways to see the
+// end of a row, or "" if none is.
+const cutLists = `[...document.querySelectorAll(".table-scroll")].filter(e => e.scrollWidth > e.clientWidth)
+	.map(e => [...e.querySelectorAll("thead th")].map(h => h.textContent.trim()).join(" ") + ": " + (e.scrollWidth - e.clientWidth) + " px too wide").join(", ")`
+
+// TestListsAreWhole looks at the lists with a status or a button at the end of each row, in the windows
+// between a phone and a large screen. TestEveryPageFitsAPhone looks at all lists at 1300 px.
+func TestListsAreWhole(t *testing.T) {
+	t.Parallel()
+	server := serve(t, behindGate(t, demo.New(slog.New(slog.DiscardHandler), false)))
+	for _, page := range []string{
+		routes.Tapes(), routes.TapesWith(routes.TapesView{Tape: "T101"}), routes.SettingsCatalog(), routes.CollectionFiles("ps5"), routes.Snapshots("projects-docs"),
+	} {
+		p := openSized(t, server+demo.URL(fixture.Everyday, page), 1440, 844)
+		// On both sides of the widths where the layout changes, and where a list has the least room.
+		for _, width := range []int{1440, 1361, 1360, 1300, 1270, 1262, 1242, 1101, 1100, 1000, 901} {
+			p.widen(width)
+			if got := value[string](p, `document.querySelector(".table-scroll") ? `+cutLists+` : "no list"`); got != "" {
+				t.Errorf("%s in a window of %d px has %s", page, width, got)
+			}
+		}
+	}
+}
+
 // TestEveryPageFitsAPhone opens every screen of the list for make screenshots on two phones
 // and a tablet, also with everything that can be unfolded. A new screen is in that list, so
 // it needs no test of its own for this.
@@ -101,6 +132,10 @@ func TestEveryPageFitsAPhone(t *testing.T) {
 					if got := value[string](p, tooSmall); got != "" {
 						t.Errorf("%s in a window of %d px is hard to touch:\n%s", screen.URL, width, got)
 					}
+				}
+				p.widen(1300) // beside the details, a list has the least room here
+				if got := value[string](p, cutLists); got != "" {
+					t.Errorf("%s in a window of 1300 px has %s", screen.URL, got)
 				}
 			}
 		})

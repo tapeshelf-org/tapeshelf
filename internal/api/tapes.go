@@ -31,7 +31,7 @@ type Tape struct {
 	LabelPrinted  bool          `json:"label_printed"`
 	ReplacedBy    string        `json:"replaced_by"`
 	FirstVolume   *int          `json:"first_volume"`  // of several, up to volume
-	OlderCopyOf   string        `json:"older_copy_of"` // the tape that has everything that is on this one
+	OlderCopyOf   string        `json:"older_copy_of"` // the newer tape of which this one is an older copy
 	Mark          *Mark         `json:"mark"`          // null for a tape that needs no note
 	MissingFiles  int64         `json:"missing_files"`
 	Note          string        `json:"note"`

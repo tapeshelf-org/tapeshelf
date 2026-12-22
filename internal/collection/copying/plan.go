@@ -71,7 +71,7 @@ const (
 	BlockNotCounted Block = "not_counted" // it is lost, damaged, destroyed, replaced or retired
 	BlockEnough     Block = "enough"      // the volume has all copies that it can have
 	BlockSuspect    Block = "suspect"     // it has to be checked first
-	BlockOlder      Block = "older"       // another tape has everything that is on it, and gets the copies
+	BlockOlder      Block = "older"       // copies are made only of the newer tape, library.Tape.PartOf
 )
 
 // Plan says what a job for a request would do. A Request without a Copy means the first one that
@@ -303,7 +303,10 @@ func (p *Plan) Refused() error {
 	case BlockOpen:
 		return refuse("%s is still open: more files go on it. It can be copied when it is full.", id)
 	case BlockOlder:
-		return refuse("%s is an older copy: %s has everything that is on it. Copy that one when it is full.", id, p.From.PartOf)
+		if by := p.From.PartOf; p.From.Kept() {
+			return refuse("%s is an older copy of %s, and copies are made only of the newer tape. The catalog does not have every file of %s on %s, so it is still needed.", id, by, id, by)
+		}
+		return refuse("%s is an older copy of %s, and copies are made only of the newer tape. Copy that one when it is full.", id, p.From.PartOf)
 	case BlockSuspect:
 		return refuse("%s is suspect, so it has to be checked first.", id)
 	case BlockEnough:

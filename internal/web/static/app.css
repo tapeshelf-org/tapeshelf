@@ -1081,6 +1081,11 @@ a.small { color: var(--info); }
 .table--compact { font-size: var(--text-13); }
 .table--compact th, .table--compact td { padding: var(--space-10) var(--space-12); }
 .table--compact thead th { background: none; }
+/* Long rows get closer columns where the details are beside the list, and in a narrow window. Otherwise
+   the last column, with the status or a button, would be out of sight. */
+@media (width <= 1360px) {
+	:is(.tapes .table, .choose .table, .table:has(> .snapshots-rows)) :is(th, td):not(.choose-box) { padding-inline: var(--space-6); }
+}
 
 /* Field and FieldInline. */
 .field {
@@ -2556,9 +2561,12 @@ input.tapes-count {
 	}
 	.files:not(.files--chosen) .files-one { display: none; }
 }
+/* Here, the list needs the whole width for that, so the folders are above it. */
+@media (max-width: 1100px) {
+	.files { grid-template-columns: minmax(0, 1fr); }
+}
 /* There is no room for both, so the file stands in place of the list. */
 @media (max-width: 900px) {
-	.files { grid-template-columns: minmax(0, 1fr); }
 	.files--chosen :is(.files-tree, .files-all) { display: none; }
 	.files-back { display: block; }
 }
@@ -3195,6 +3203,9 @@ input.tapes-count {
 	min-width: 115px;
 	white-space: normal;
 }
+@media (width <= 940px) {
+	.snapshots-rows > tr > .snapshots-wrap { min-width: 100px; }
+}
 .snapshots-rows td {
 	color: var(--text-body);
 	font-size: var(--text-13);
@@ -3545,6 +3556,11 @@ form:has(.trip-tape) + .trip-tapes { margin-top: calc(-1 * var(--space-6)); }
 }
 details > .settings-token { margin-top: var(--space-12); }
 .settings-backups .rows .grow { flex-basis: 0; } /* the link stays beside a short text */
+@media (width <= 1440px) { /* so that the button at the end of a row is in sight */
+	#settings-previews :is(th, td) { padding-inline: var(--space-6); }
+	#settings-previews :is(th, td):first-child { padding-left: 0; }
+	#settings-previews :is(th, td):last-child { padding-right: 0; }
+}
 #settings-previews .num .btn { display: flex; width: fit-content; margin: var(--space-6) 0 0 auto; }
 .settings-delete { padding: var(--space-18) var(--space-20); }
 .dialog:has(> .settings-delete) { width: min(560px, 100vw - 2 * var(--space-16)); }

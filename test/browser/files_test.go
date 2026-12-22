@@ -77,8 +77,9 @@ func TestTheStatusOfAFileIsInSight(t *testing.T) {
 	chosen := view
 	chosen.File = 3_196_255
 	for _, v := range []routes.FilesView{view, chosen} {
-		for _, width := range []int{1300, 1400, 1401, 1440} {
-			p := openSized(t, server+routes.CollectionFilesWith("retro-games", v), width, 800)
+		p := openSized(t, server+routes.CollectionFilesWith("retro-games", v), 1440, 800)
+		for _, width := range []int{901, 1000, 1100, 1101, 1300, 1400, 1401, 1440} {
+			p.widen(width)
 			if got := value[string](p, `(() => {
 				const box = document.querySelector(".files-all .table-scroll"), inside = box.getBoundingClientRect();
 				const cut = [...box.querySelectorAll("thead th:last-child, .files-status .pill")].filter(e => e.getBoundingClientRect().right > inside.right);

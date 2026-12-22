@@ -51,3 +51,17 @@ func TestACopyBesideAnOlderOne(t *testing.T) {
 		want("after the copy "+made, 0, 2)
 	})
 }
+
+// After a recovery of the catalog, a newer tape can lack files of an older copy, so the answer does not say
+// that it has all of them. A first copy is an older one only for that reason.
+func TestRefusesAnOlderCopy(t *testing.T) {
+	for number, want := range map[int]string{
+		1: "T001 is an older copy of T012, and copies are made only of the newer tape. The catalog does not have every file of T001 on T012, so it is still needed.",
+		2: "T001 is an older copy of T012, and copies are made only of the newer tape. Copy that one when it is full.",
+	} {
+		p := Plan{Block: BlockOlder, From: library.Tape{ID: "T001", Copy: number, PartOf: "T012"}}
+		if err := p.Refused(); err == nil || err.Error() != want {
+			t.Errorf("copy %d: %v, want %s", number, err, want)
+		}
+	}
+}

@@ -873,7 +873,7 @@ Without a backup, the catalog comes back from the tapes. Each has a list of its 
 - **Any order.** The user can begin with any tape. The newest copy of the catalog counts, whenever its tape is read. The times that the tapes say about themselves decide, not the order of inserting.
 - **What the tapes are afterwards** depends only on which ones were read. That matters for a collection that has moved to new tapes, and for copies that were made again:
   - An old tape is replaced only if a tape that counts has everything that the catalog knows on it. So every file on a tape that was read counts, and no replaced tape has the only copy of one.
-  - If the new tape lacks something, the old first copy goes on counting beside it, as an older copy. That happens if the list of files on the new tape is damaged, or if somebody has moved the volume without a file that nobody could read. The details of the old tape on the page Tapes say why it still counts.
+  - If the new tape lacks something, the old first copy goes on counting beside it, as an older copy. That happens if the list of files on the new tape is damaged, or if somebody has moved the volume without a file that nobody could read. The details of the old tape on the page Tapes say why it still counts, and so does the answer to a request to copy or rebuild it.
   - The note on a replaced tape names the first tape that has taken its place, as the sticker does. If that one was not read, it names the next one that was.
   - A copy 2 or 3 counts as a copy of the new tape only if it has everything that is on it. Otherwise it is an older copy, and a new one is made.
   - If there is only the copy of a new tape, it counts for all of its volumes, and the old tapes are replaced by it.

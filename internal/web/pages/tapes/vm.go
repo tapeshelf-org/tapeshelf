@@ -774,8 +774,7 @@ func newNotices(d data, t library.Tape, now time.Time) (all []NoticeVM) {
 			Links: []ui.Link{{Label: copy.RebuildLacksList, Href: routes.TapeMissing(t.ID, "")}, {Label: copy.RebuildLacksLook, Href: routes.TapeRebuild(t.ID)}},
 		})
 	}
-	if t.PartOf != "" && t.Copy == 1 {
-		// Only a recovery leaves this number to an older copy; see recovered.go in library.
+	if t.Kept() {
 		all = append(all, NoticeVM{
 			Kind: ui.BoxRaised, Title: copy.TapeKept(t.PartOf), Text: copy.TapeKeptNote(t.PartOf),
 			Links: []ui.Link{{Label: copy.TapeSeeNew, Href: show(t.PartOf)}},

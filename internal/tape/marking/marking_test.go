@@ -536,3 +536,17 @@ func TestMarkWaitsForAJobThatBeginsSoon(t *testing.T) {
 		})
 	}
 }
+
+// The note on a first copy that a recovery of the catalog has kept does not say that the new tape has all
+// of it.
+func TestTheNoteOfAnOlderCopy(t *testing.T) {
+	for number, want := range map[int]string{
+		1: "This tape is still good, and it is still needed: tapeshelf does not know of every\nfile of it on the new one.\n",
+		2: "This tape is still good. It is an older copy: the new one has everything that is\non it, and maybe more.\n",
+	} {
+		one := library.Tape{ID: "T001", Copy: number, Condition: library.OK, PartOf: "T012", Mark: &library.Mark{Main: "T012", MainName: "Games Vol. 1–2"}}
+		if got := marking.Text(one); !strings.Contains(got, want) {
+			t.Errorf("copy %d: %s", number, got)
+		}
+	}
+}
