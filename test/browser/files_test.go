@@ -68,6 +68,28 @@ func filesSite(t *testing.T) (string, *slowFiles) {
 	})), a
 }
 
+// TestTheStatusOfAFileIsInSight: the list of Files by collection does not scroll sideways, so its last column
+// is there at once, whether a file is open beside it or not.
+func TestTheStatusOfAFileIsInSight(t *testing.T) {
+	t.Parallel()
+	server, _ := filesSite(t)
+	view := routes.FilesView{Folder: "/storage/games/retro/psx", Open: "Final Fantasy VII (USA)"}
+	chosen := view
+	chosen.File = 3_196_255
+	for _, v := range []routes.FilesView{view, chosen} {
+		for _, width := range []int{1300, 1400, 1401, 1440} {
+			p := openSized(t, server+routes.CollectionFilesWith("retro-games", v), width, 800)
+			if got := value[string](p, `(() => {
+				const box = document.querySelector(".files-all .table-scroll"), inside = box.getBoundingClientRect();
+				const cut = [...box.querySelectorAll("thead th:last-child, .files-status .pill")].filter(e => e.getBoundingClientRect().right > inside.right);
+				return cut.length + " cut, " + (box.scrollWidth - box.clientWidth) + " px too wide, " + (box.querySelectorAll(".files-status .pill").length > 10);
+			})()`); got != "0 cut, 0 px too wide, true" {
+				t.Errorf("at %d px, with the file %d, the list has %s", width, v.File, got)
+			}
+		}
+	}
+}
+
 const restoreHeading = `document.querySelector("#restore-form aside h2").textContent`
 
 func panelSays(heading string) string { return restoreHeading + ` === "` + heading + `"` }

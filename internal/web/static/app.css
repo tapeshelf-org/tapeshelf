@@ -2497,7 +2497,7 @@ input.tapes-count {
 }
 /* With three columns, a long name ends with an ellipsis, so that each row stays one line
    high; its title has all of it. A narrower list wraps it, or little of it would be left. */
-@media (width > 1280px) {
+@media (width > 1400px) {
 	.files-cut {
 		max-width: 190px;
 		overflow: hidden;
@@ -2545,7 +2545,8 @@ input.tapes-count {
 	font-size: var(--text-12);
 	overflow-wrap: anywhere;
 }
-@media (max-width: 1280px) {
+/* In a narrower window, the list beside both others would hide its last column, the status. */
+@media (max-width: 1400px) {
 	.files { grid-template-columns: minmax(200px, 230px) minmax(0, 1fr); }
 	.files-one {
 		position: static;

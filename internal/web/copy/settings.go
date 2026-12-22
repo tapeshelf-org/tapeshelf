@@ -731,7 +731,7 @@ var SettingsKeptRows = []SettingsKeptRow{
 	{Name: "Size and modified time", Example: "1.2 KB · 2018-08-14 21:40", Tape: true},
 	{Name: "sha256", Example: "9f2c…41ab", Tape: true},
 	{Name: "Where on tape", Example: "T007 · block 785296 · byte 18432 of a pack", Tape: true},
-	{Name: "Versions", Example: "v1 written 2026-03-03, job #31", Tape: true},
+	{Name: "Versions", Example: "v1 written 2026-03-03", Tape: true},
 	{Name: "Seen on the NAS", Example: "present · last seen today 21:05"},
 	{Name: "Last check", Example: "2026-12-12 OK"},
 	{Name: "Owner and permissions", Example: "1000:100 0644", Tape: true, Setting: "catalog.keep_owner"},
