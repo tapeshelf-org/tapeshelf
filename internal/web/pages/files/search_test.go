@@ -92,3 +92,19 @@ func TestAPageOfASearchIsFullWithItsFiles(t *testing.T) {
 		}
 	}
 }
+
+func TestPathsAreBrokenAtFolders(t *testing.T) {
+	t.Parallel()
+	for file, want := range map[string]string{
+		"/storage/photos/a&b.NEF": "/storage/<wbr>photos/<wbr>a&amp;b.NEF",
+		"/storage/photos/":        "/storage/<wbr>photos/",
+		"DSC_0144.NEF":            "DSC_0144.NEF",
+		"/":                       "/",
+		"":                        "",
+	} {
+		var got strings.Builder
+		if err := brokenAtFolders(file).Render(t.Context(), &got); err != nil || got.String() != want {
+			t.Errorf("%q is %q, %v, want %q", file, got.String(), err, want)
+		}
+	}
+}

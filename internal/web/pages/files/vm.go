@@ -828,7 +828,9 @@ type TapeListVM struct {
 	Empty  string
 	Partly string
 	Own    bool // the folder of tapeshelf itself
-	Rows   []RowVM
+	// OwnSize is that of the folder, or "" if nobody knows it yet.
+	OwnSize string
+	Rows    []RowVM
 	// Where says whether a row has a place on the tape. The catalog has none for a folder.
 	Where     bool
 	Note      string
@@ -871,6 +873,9 @@ func newTapeList(d tapeListData) TapeListVM {
 		return vm
 	}
 	vm.Own = v.Cursor == "" && (d.shown == "/" || isTop(d.collection, d.shown))
+	if own := d.tape.OwnBytes; own != nil {
+		vm.OwnSize = format.Bytes(*own)
+	}
 	for _, e := range d.page.Items {
 		row := newTapeRow(e, v, d.tape, d.shown)
 		vm.Rows, vm.Where = append(vm.Rows, row), vm.Where || row.Where != ""

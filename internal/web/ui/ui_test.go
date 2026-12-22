@@ -73,6 +73,7 @@ func TestPageParts(t *testing.T) {
 		Sub:     "T006 · 1.49 TB",
 		SubLink: Link{Label: "What changed", Href: "/changes"},
 	}), text("actions")))
+	golden.Check(t, "header-pill", Header(HeaderProps{Title: "Photos", Pill: "Photos", Tone: Violet, Sub: "48,211 photos and videos"}))
 	golden.Check(t, "footer", with(Footer(), text("buttons")))
 	golden.Check(t, "tabs", Tabs("Files", []Tab{
 		{Link: Link{Label: "By collection", Href: "/files"}, Current: true},

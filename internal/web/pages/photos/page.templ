@@ -48,7 +48,7 @@ templ Page(vm PageVM) {
 // Head is the top of the page, with the numbers of the collection.
 templ Head(vm PageVM) {
 	<div id={ vm.HeadID }>
-		@ui.Header(ui.HeaderProps{Back: ui.Link{Label: copy.Collections, Href: routes.Collections()}, Title: vm.Name, Sub: vm.Intro}) {
+		@ui.Header(ui.HeaderProps{Back: ui.Link{Label: copy.Collections, Href: routes.Collections()}, Title: vm.Name, Pill: copy.CollectionKind("photos"), Tone: ui.Violet, Sub: vm.Intro}) {
 			@ui.Btn(ui.BtnProps{Label: copy.PhotosSet, Href: vm.SettingsURL, Size: ui.Size44})
 		}
 	</div>

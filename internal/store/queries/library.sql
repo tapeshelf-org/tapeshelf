@@ -42,6 +42,10 @@ UPDATE tapes SET copy = ?, replaces = ?, used_bytes = ?, capacity_bytes = ?, wri
     condition = ?, replaced_by = ?, part_of = ?, part_at = ?, place = ?, note = ?, version = ?
 WHERE id = ?;
 
+-- How much its own description takes on a tape.
+-- name: SetTapeOwnBytes :exec
+UPDATE tapes SET own_bytes = ? WHERE id = ?;
+
 -- name: ListTapeMarks :many
 SELECT * FROM tape_marks;
 

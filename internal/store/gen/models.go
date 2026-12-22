@@ -879,6 +879,7 @@ type Tape struct {
 	PartOf        *int64
 	PartAt        *int64
 	InPlaceAt     *int64
+	OwnBytes      *int64
 }
 
 type TapeFile struct {

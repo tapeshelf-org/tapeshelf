@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"hash/fnv"
+	"io"
 	"net/url"
 	"path"
 	"slices"
@@ -655,4 +656,21 @@ func hashOf(value string) string {
 	h := fnv.New64a()
 	fmt.Fprint(h, value)
 	return strconv.FormatUint(h.Sum64(), 36)
+}
+
+// brokenAtFolders is a path that is broken behind a folder where it is too long for one line, and
+// inside of a name only if the name alone is too long. It is no template, because that would put
+// spaces between the parts, and somebody who copies the path would have them too.
+func brokenAtFolders(file string) templ.Component {
+	return templ.ComponentFunc(func(_ context.Context, w io.Writer) error {
+		var all strings.Builder
+		for i, part := range strings.SplitAfter(file, "/") {
+			if i > 1 && part != "" { // never behind the first slash alone
+				all.WriteString("<wbr>")
+			}
+			all.WriteString(templ.EscapeString(part))
+		}
+		_, err := io.WriteString(w, all.String())
+		return err
+	})
 }

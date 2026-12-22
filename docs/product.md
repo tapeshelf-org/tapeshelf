@@ -547,6 +547,7 @@ So the pages say which snapshots are safe, and offer what helps:
 The cartridge memory (MAM) gets the volume name, e.g. "Retro Games Vol. 1". The on-tape format has its own `format_version`, and `docs/tape-format.md` describes it. tapeshelf does not touch a tape that a newer version has written.
 
 - It is written right after the format and again at the end of every job that adds something. At every moment, the tape has a whole description, also after a power cut.
+- Files by tape says how large this folder is. The catalog has the number from the job that wrote the description, from a recovery, or from a check, which also gives it to a tape from before the catalog kept it.
 - The files of the user are in their folders, as on the NAS. A later version of a file goes to `/_tapeshelf/versions/2/` and so on, because nothing is overwritten.
 - A folder `_tapeshelf` of the user at the top of the storage folder is archived too, in packs.
 - A file that has the same content as another one is not written, but it has its line in the manifest. A path that a file has left, and under which nothing was ever written, has none; see "Finding and restoring files".

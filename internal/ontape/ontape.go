@@ -114,6 +114,14 @@ type Info struct {
 	Files     []File     `json:"files"` // of the folder, except for tape.json
 }
 
+// OwnBytes returns how many bytes the files of the folder have, without the little of tape.json.
+func (i *Info) OwnBytes() (sum int64) {
+	for _, f := range i.Files {
+		sum += f.Size
+	}
+	return sum
+}
+
 // Collection is the collection on a tape.
 type Collection struct {
 	ID   string `json:"id"`

@@ -95,6 +95,8 @@ const (
 type HeaderProps struct {
 	Back    Link // above the title; empty for a page of the sidebar
 	Title   string
+	Pill    string // next to the title, such as the kind of a collection; empty for none
+	Tone    Tone   // of Pill
 	Sub     string
 	SubLink Link // at the end of Sub
 }

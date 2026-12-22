@@ -730,6 +730,9 @@ func (r *rig) wantCopy(original *fake.Tape, from string, tp *fake.Tape, number s
 		r.t.Errorf("the library has %+v", t)
 	}
 	info := r.describes(tp)
+	if t.OwnBytes == nil || *t.OwnBytes != info.OwnBytes() || info.OwnBytes() == 0 {
+		r.t.Errorf("the library does not have the %d bytes of the description of %s", info.OwnBytes(), number)
+	}
 	if info.Tape != number || info.Copy != n || !info.Full || info.Volume != r.tapeOf(from).Volume || info.VolumeUUID != t.UUID {
 		r.t.Errorf("the copy says %+v", info)
 	}

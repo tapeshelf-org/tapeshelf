@@ -111,6 +111,10 @@ type Tape struct {
 	// where it was before.
 	Trip  int64
 	Usage tape.Usage
+	// OwnBytes is how much of Usage the files have with which the tape describes itself, in
+	// /_tapeshelf/. nil if nobody knows it yet. The descriptions before the last one take room too,
+	// because nothing on a tape is overwritten; they are not in it.
+	OwnBytes *int64
 
 	FormattedAt time.Time
 	WrittenAt   *time.Time // the last time; nil before the first
@@ -682,6 +686,7 @@ func (t *Tx) view(row *gen.Tape) Tape {
 		State: t.state(row), Condition: Condition(row.Condition), Full: row.FullAt != nil, Suspect: row.SuspectAt != nil, Leaving: row.Leaving == 1,
 		Place: t.at(row), PlacedAt: moment(row.PlacedAt),
 		Usage:     tape.Usage{Capacity: row.CapacityBytes, Free: row.CapacityBytes - row.UsedBytes},
+		OwnBytes:  row.OwnBytes,
 		WrittenAt: moment(row.WrittenAt), CheckedAt: moment(row.CheckedAt), NextCheckAt: t.nextCheck(row), InPlaceAt: moment(row.InPlaceAt),
 		CheckFailedAt: t.checkFailed(row),
 		Missing:       t.lacks[row.ID],

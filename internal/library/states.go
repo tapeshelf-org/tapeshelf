@@ -300,6 +300,24 @@ func (t *Tx) Measured(id string, usage tape.Usage) error {
 	return t.save(row)
 }
 
+// Describes records how many bytes the description of a tape has, from ontape.Info.OwnBytes.
+func (t *Tx) Describes(id string, bytes int64) error {
+	row, err := t.tape(id)
+	if err != nil {
+		return err
+	}
+	return t.describes(row, bytes)
+}
+
+func (t *Tx) describes(row *gen.Tape, bytes int64) error {
+	if row.OwnBytes != nil && *row.OwnBytes == bytes {
+		return nil
+	}
+	row.OwnBytes = &bytes
+	t.changed(row)
+	return t.q.SetTapeOwnBytes(t.ctx, gen.SetTapeOwnBytesParams{OwnBytes: row.OwnBytes, ID: row.ID})
+}
+
 // Fill records that nothing more is added to a tape. A volume is closed when its
 // first copy is full.
 func (t *Tx) Fill(id string) error {

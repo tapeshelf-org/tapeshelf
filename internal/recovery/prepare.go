@@ -223,7 +223,7 @@ func described(c *collected) library.Described {
 	i := &c.Info
 	return library.Described{
 		ID: i.Tape, Barcode: i.Barcode, Generation: i.Generation, Cartridge: c.Cartridge, UUID: i.VolumeUUID,
-		Collection: i.Collection.ID, Volume: i.Volume, FirstVolume: i.FirstVolume, Incomplete: i.Incomplete, Partly: c.Partly, Copy: i.Copy, Full: i.Full, FormattedAt: i.FormattedAt, WrittenAt: i.WrittenAt, Usage: c.Usage,
+		Collection: i.Collection.ID, Volume: i.Volume, FirstVolume: i.FirstVolume, Incomplete: i.Incomplete, Partly: c.Partly, Copy: i.Copy, Full: i.Full, FormattedAt: i.FormattedAt, WrittenAt: i.WrittenAt, Usage: c.Usage, OwnBytes: c.Bytes,
 	}
 }
 

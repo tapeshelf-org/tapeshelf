@@ -32,6 +32,7 @@ type Described struct {
 	Full                   bool
 	FormattedAt, WrittenAt time.Time
 	Usage                  tape.Usage // zero if nobody knows
+	OwnBytes               int64      // of the description itself; see Tape.OwnBytes
 }
 
 // Describe returns the tape with this description, and adds it if the registry does not have
@@ -140,7 +141,7 @@ func (t *Tx) CloseDescribed(d Described) error {
 	if d.Full && row.FullAt == nil {
 		row.FullAt = &written
 	}
-	if err := t.save(row); err != nil {
+	if err := errors.Join(t.save(row), t.describes(row, d.OwnBytes)); err != nil {
 		return err
 	}
 	t.recovering = true

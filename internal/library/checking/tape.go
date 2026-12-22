@@ -280,6 +280,13 @@ func (w *work) description(ctx context.Context, v tape.Volume) error {
 	if err == nil && f.VolumeUUID != w.c.UUID {
 		err = fmt.Errorf("%w: it is that of another volume", ontape.ErrDamaged)
 	}
+	if err == nil {
+		// A tape from before the catalog had this gets it here.
+		err := w.Library.Change(ctx, func(tx *library.Tx) error { return tx.Describes(w.c.Tape, f.OwnBytes()) })
+		if err != nil {
+			return err
+		}
+	}
 	var zips ontape.ZipsRead
 	switch {
 	case err == nil:

@@ -58,7 +58,7 @@ func TestTapes(t *testing.T) {
 		formatted := time.Now().UTC()
 		w.addTape(1, library.Target{Collection: "ps5", Copy: 1}, tape.VolumeInfo{UUID: "u1"})
 		one := `{"id":"T001","barcode":"T00001L5","generation":"lto5","collection":"ps5","volume":1,"copy_number":1,"state":"open","suspect":false,` +
-			`"version":1,"place":"home","trip":null,"used_bytes":1000000000,"capacity_bytes":1400000000000,"written_at":null,"last_check_at":null,` +
+			`"version":1,"place":"home","trip":null,"used_bytes":1000000000,"capacity_bytes":1400000000000,"own_bytes":null,"written_at":null,"last_check_at":null,` +
 			`"failed_check_at":null,"next_check_at":"` + formatted.AddDate(1, 0, 0).Format("2006-01-02T15:04:05Z") + `","label_printed":false,"replaced_by":"","first_volume":null,"older_copy_of":"","mark":null,"missing_files":0,"note":""}`
 		w.want(200, one, "GET", tapesURL+"/T001", "")
 		w.want(200, `[`+one+`]`, "GET", tapesURL, "")

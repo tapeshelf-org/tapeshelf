@@ -895,6 +895,10 @@ func (r *rig) described(slug string, old ...string) {
 		folder, err := ontape.Open(r.t.Context(), v)
 		if err == nil {
 			err = folder.Check(r.t.Context())
+			// Also of an old one, because the job for that has recorded it.
+			if known.OwnBytes == nil || *known.OwnBytes != folder.OwnBytes() {
+				r.t.Errorf("the catalog does not have the %d bytes of the description of %s", folder.OwnBytes(), known.ID)
+			}
 		}
 		if err != nil {
 			r.t.Errorf("%s: %v", known.ID, err)

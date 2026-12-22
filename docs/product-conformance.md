@@ -528,6 +528,7 @@ As of December 22, 2026: 1374 decisions; 1351 with a test, 23 not testable here;
 | `README.txt` says how to get files back without tapeshelf, with commands for this tape. | `internal/ontape` `TestReadme` |
 | `manifest.csv.zst` has one line per file with path, size, date, sha256, item and place. | `internal/ontape` `TestManifest`, `TestTheSpecificationIsComplete` |
 | `catalog.db.zst` is the whole catalog without tokens, notification addresses and snapshot commands with their output. | `internal/store` `TestCopyForTape`; `internal/ontape` `TestCatalog` |
+| The catalog has the size of the folder from the job that wrote it, from a recovery, or from a check; Files by tape shows it. | `internal/collection/archiving` and `internal/collection/copying`: `described` and `wantCopy` in `rig_test.go`, for every tape; `internal/recovery` `TestRecoverInAnyOrder`; `internal/library/checking` `TestTheSizeOfTheDescription`; `internal/web/pages/files` `TestSizeOfTheOwnFolder` |
 | `tape.json` says which tape this is and the format version. | `internal/ontape` `TestManifest` (tape.json fields), `TestANewerFormatIsRefused` |
 | Only tapes with Photos get `previews.zip` and a standalone `index.html`. | `internal/ontape` `TestPhotos`, `TestNoPageForAnotherKind`; `test/browser` `TestThePageOnATapeWithPhotos` |
 | Tapes of a collection with an exporter get `summary.jsonl.zst` and `summary/index.html`. | `internal/ontape` `TestSummary` |

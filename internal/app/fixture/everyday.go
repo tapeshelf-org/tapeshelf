@@ -68,6 +68,13 @@ func everyday() *household {
 	for _, id := range []string{"T004", "T007", "T008", "T009"} {
 		h.tape(id).LabelPrinted = false
 	}
+	// The manifest, the copy of the catalog as it was then, and the previews of the photos.
+	for id, own := range map[string]int64{
+		"T001": 12 * mb, "T002": 12 * mb, "T003": 174 * mb, "T004": 47 * mb, "T005": 131 * mb, "T006": 38 * mb, "T007": 51 * mb,
+		"T008": 45 * mb, "T009": 63 * mb, "T101": 48 * mb, "T102": 48 * mb,
+	} {
+		h.tape(id).OwnBytes = new(own)
+	}
 	h.contents = map[string]contents{
 		"T001": {items: 96, files: 12_903}, "T006": {items: 82, files: 4_310}, "T008": {items: 34, files: 2_218},
 		"T002": {items: 172, files: 178}, "T004": {items: 168, files: 173},

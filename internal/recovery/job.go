@@ -289,11 +289,8 @@ func (w *work) keepDescription(ctx context.Context, v tape.Volume, in *tape.Tape
 	if err := errors.Join(w.run.SetTitle("Read the catalog from "+i.Tape), w.run.SetTapes(i.Tape)); err != nil {
 		return out, true, err
 	}
-	c := &collected{dir: w.path(tapesFolder, nameOf(i.VolumeUUID)+unfinished), Info: *i, Cartridge: in.Cartridge, Files: len(i.Files) + 1}
+	c := &collected{dir: w.path(tapesFolder, nameOf(i.VolumeUUID)+unfinished), Info: *i, Cartridge: in.Cartridge, Files: len(i.Files) + 1, Bytes: i.OwnBytes()}
 	c.Info.Files, c.Info.Photos = nil, nil
-	for _, file := range i.Files {
-		c.Bytes += file.Size
-	}
 	if c.Usage, err = v.Usage(); err != nil {
 		return out, true, err
 	}

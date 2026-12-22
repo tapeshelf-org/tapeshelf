@@ -258,10 +258,11 @@ func (w *Work) describe(ctx context.Context) (out job.Outcome, done bool, err er
 			return out, false, err
 		}
 	}
+	var info ontape.Info
 	if v.Known.Full = w.Joins == nil || !w.Joins.Open; w.Joins != nil {
-		_, err = w.Writer.WriteMoved(ctx, v, *v.Known, c, w.Joins.Manifests)
+		info, err = w.Writer.WriteMoved(ctx, v, *v.Known, c, w.Joins.Manifests)
 	} else {
-		_, err = w.Writer.Write(ctx, v, *v.Known, c)
+		info, err = w.Writer.Write(ctx, v, *v.Known, c)
 	}
 	switch {
 	case errors.Is(err, tape.ErrNoSpace):
@@ -282,6 +283,11 @@ func (w *Work) describe(ctx context.Context) (out job.Outcome, done bool, err er
 		return w.In(ctx, q, func(tx *library.Tx) error {
 			if err := w.changed(tx, usage, nil); err != nil {
 				return err
+			}
+			if !w.State.Undescribed {
+				if err := tx.Describes(w.State.Tape, info.OwnBytes()); err != nil {
+					return err
+				}
 			}
 			if v.Known.Full {
 				if err := tx.Fill(w.State.Tape); err != nil {

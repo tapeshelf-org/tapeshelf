@@ -502,7 +502,7 @@ func TestTooMany(t *testing.T) {
 func TestListOfRestore(t *testing.T) {
 	a := newRecorder(fixture.Everyday)
 	names := func(body string) (all []string) {
-		for _, m := range regexp.MustCompile(`<th scope="row" class="restore-what">.*?<code>([^<]*)</code>`).FindAllStringSubmatch(strings.ReplaceAll(body, "\n", ""), -1) {
+		for _, m := range regexp.MustCompile(`<th scope="row" class="restore-what">.*?<code>([^<]*)</code>`).FindAllStringSubmatch(strings.NewReplacer("\n", "", "<wbr>", "").Replace(body), -1) {
 			all = append(all, m[1])
 		}
 		return all

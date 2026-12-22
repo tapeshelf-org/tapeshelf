@@ -234,11 +234,11 @@ templ hitRow(one HitVM, of bool) {
 		</td>
 		<th scope="row" class="restore-what">
 			if one.Open != "" {
-				<button type="submit" class="restore-open" name="open" value={ one.Open } aria-label={ copy.RestoreOpen + " " + one.Path }><code>{ one.Path }</code></button>
+				<button type="submit" class="restore-open" name="open" value={ one.Open } aria-label={ copy.RestoreOpen + " " + one.Path }><code>@brokenAtFolders(one.Path)</code></button>
 			} else {
 				<label for={ one.ID + "-pick" }>
 					@picture(one.Picture)
-					<code>{ one.Path }</code>
+					<code>@brokenAtFolders(one.Path)</code>
 				</label>
 			}
 			if one.Note != "" {

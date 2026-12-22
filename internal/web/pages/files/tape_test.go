@@ -66,6 +66,19 @@ func TestWhereOnTapeOnlyWithFiles(t *testing.T) {
 	}
 }
 
+// The size of the own folder is there as soon as the catalog has it, and never as 0 bytes before.
+func TestSizeOfTheOwnFolder(t *testing.T) {
+	t.Parallel()
+	d := tapeListData{tape: library.Tape{ID: "T007"}, shown: "/"}
+	if vm := newTapeList(d); !vm.Own || vm.OwnSize != "" {
+		t.Errorf("a size that nobody knows is %q", vm.OwnSize)
+	}
+	d.tape.OwnBytes = new(int64(51e6))
+	if vm := newTapeList(d); vm.OwnSize != "51 MB" {
+		t.Errorf("51 MB are %q", vm.OwnSize)
+	}
+}
+
 func TestTapePanel(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 18, 21, 0, 0, 0, time.UTC)

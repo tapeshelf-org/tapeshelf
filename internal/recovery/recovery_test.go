@@ -115,7 +115,7 @@ func (r *rig) onTapes() string {
 	), named AS (SELECT f.*, at.path || '/' || f.name AS path FROM files f JOIN at ON at.id = f.dir_id) `
 	var all []string
 	for _, query := range []string{
-		`SELECT t.prefix, t.number, t.volume_uuid, t.formatted_at, t.written_at, t.generation, t.cartridge, t.used_bytes, t.full_at, v.number AS volume, c.slug
+		`SELECT t.prefix, t.number, t.volume_uuid, t.formatted_at, t.written_at, t.generation, t.cartridge, t.used_bytes, t.own_bytes, t.full_at, v.number AS volume, c.slug
 			FROM tapes t JOIN volumes v ON v.id = t.volume_id JOIN collections c ON c.id = v.collection_id`,
 		`SELECT t.number, tf.partition, tf.start_block, tf.size, tf.part_offset, hex(tf.part_sha256) AS part, tf.written_at, tf.verified_at, n.path, hex(c.sha256) AS sha, c.size AS whole
 			FROM tape_files tf JOIN tapes t ON t.id = tf.tape_id JOIN named n ON n.id = tf.file_id JOIN contents c ON c.id = tf.content_id`,
@@ -146,6 +146,9 @@ func TestRecoverWithoutCopies(t *testing.T) {
 				var tapes [3]*fake.Tape
 				tapes[0], tapes[1], tapes[2] = r.three()
 				want := r.onTapes()
+				if none := r.rows("SELECT number FROM tapes WHERE coalesce(own_bytes, 0) = 0"); len(none) > 0 {
+					r.Errorf("nobody knows how large the descriptions of these tapes are: %v", none)
+				}
 				for _, i := range damaged {
 					r.must(tapes[i].Corrupt(copied, 100))
 				}

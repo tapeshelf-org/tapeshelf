@@ -549,6 +549,20 @@ a.small { color: var(--info); }
 	flex: 1 1 420px;
 	min-width: 0;
 }
+/* The title and its pill share a line, below the link back. */
+.header-text > h1:has(+ .pill) {
+	display: inline;
+	overflow-wrap: anywhere;
+}
+.header-text > h1 + .pill {
+	margin-left: var(--space-8);
+	font-size: var(--text-13);
+	vertical-align: 4px;
+}
+.header-back:has(+ h1 + .pill) {
+	display: block;
+	width: fit-content;
+}
 .header-text p {
 	max-width: 820px;
 	margin-top: var(--space-4);
@@ -2514,7 +2528,12 @@ input.tapes-count {
 	background: var(--raised);
 	white-space: nowrap;
 }
-.files-tapes code + .caption { margin-left: var(--space-4); }
+/* What is next to the tapes, such as "in a pack", goes to the next line as a whole. */
+.files-tapes code:has(+ .caption) { margin-right: var(--space-4); }
+.files-tapes .caption {
+	display: inline-block;
+	white-space: nowrap;
+}
 /* A folder can have two states, such as "on NAS · 20 deleted from NAS". */
 .files-status .pill { white-space: normal; }
 .files-title {

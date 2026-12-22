@@ -214,11 +214,16 @@ func (w *work) describe(ctx context.Context, v *mounted) (ontape.Info, error) {
 		return ontape.Info{}, err
 	}
 	info, err := w.Writer.Write(ctx, v, *v.known, ontape.Collection{ID: c.ID, Name: c.Name, Kind: string(c.Kind)})
-	if err == nil || worktape.OfTape(err) || ctx.Err() != nil {
+	if err == nil {
+		if err = w.Library.Change(ctx, func(tx *library.Tx) error { return tx.Describes(w.c.Tape, info.OwnBytes()) }); err == nil {
+			return info, nil
+		}
+	}
+	if worktape.OfTape(err) || ctx.Err() != nil {
 		return info, err
 	}
 	if _, told := errors.AsType[*fault.Error](err); told {
 		return info, err
 	}
-	return info, storeError{err} // the copy of the catalog needs room in the data folder
+	return info, storeError{err} // or the copy of the catalog needs room in the data folder
 }

@@ -224,6 +224,34 @@ func TestFilesOnAPhone(t *testing.T) {
 	p.waitUntil("the summary has two files", panelSays("Restore 2 files"))
 }
 
+// TestNamesStayWhole looks at what must not break in the middle: the caption next to a tape, also
+// where the list has little room, and the name of a file next to its picture.
+func TestNamesStayWhole(t *testing.T) {
+	t.Parallel()
+	base := serve(t, behindGate(t, demo.New(slog.New(slog.DiscardHandler), false)))
+	folder := routes.CollectionFilesWith("retro-games", routes.FilesView{Folder: "/storage/games/retro/psx", Open: "Final Fantasy VII (USA)"})
+	for _, width := range []int{1440, 1300} {
+		p := openSized(t, base+demo.URL(fixture.Everyday, folder), width, 900)
+		if got := value[string](p, `(() => {
+			const all = [...document.querySelectorAll("td.files-tapes .caption")].filter(e => e.textContent);
+			const broken = all.filter(e => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].map(b => b.top)).size !== 1; });
+			return all.length ? broken.map(e => e.textContent).join() : "no captions";
+		})()`); got != "" {
+			t.Errorf("at %d px these captions take two lines: %s", width, got)
+		}
+	}
+	for _, width := range []int{1440, 390} {
+		p := openSized(t, base+demo.URL(fixture.Everyday, routes.RestoreWith(routes.RestoreView{Text: "DSC_0144"})), width, 900)
+		if got := value[string](p, `(() => {
+			const names = [...document.querySelectorAll("main code")].flatMap(e => [...e.childNodes]).filter(n => n.nodeType === 3 && n.data.startsWith("DSC_0144."));
+			const broken = names.filter(n => { const r = document.createRange(); r.selectNode(n); return r.getClientRects().length !== 1; });
+			return names.length ? broken.map(n => n.data).join() : "no names";
+		})()`); got != "" {
+			t.Errorf("at %d px these names take two lines: %s", width, got)
+		}
+	}
+}
+
 // TestFolderWithTwoStates looks at a desktop, where the state of a folder can be long, as on the
 // pages on the data of TestAYear, and must not leave the box of the list.
 func TestFolderWithTwoStates(t *testing.T) {

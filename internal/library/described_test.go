@@ -65,13 +65,13 @@ func TestDescribe(t *testing.T) {
 	at := time.Date(2026, 5, 1, 12, 0, 0, 0, time.UTC)
 	d := library.Described{
 		ID: "T007", Barcode: "T00007L5", Generation: 5, Cartridge: "HU7", UUID: "seven", Collection: "ps5", Volume: 3, Copy: 2,
-		FormattedAt: at, WrittenAt: at.AddDate(0, 1, 0), Usage: tape.Usage{Capacity: 1000, Free: 400},
+		FormattedAt: at, WrittenAt: at.AddDate(0, 1, 0), Usage: tape.Usage{Capacity: 1000, Free: 400}, OwnBytes: 51,
 	}
 	for range 2 { // the second time, nothing changes
 		got, err := s.describe(d)
 		s.must(err)
 		if got.Volume != 3 || got.Copy != 2 || got.Collection != "ps5" || got.UUID != "seven" || got.Full || got.Usage.Used() != 600 ||
-			!got.FormattedAt.Equal(at) || got.WrittenAt == nil || !got.WrittenAt.Equal(d.WrittenAt) || got.Barcode != "T00007L5" || got.Cartridge != "HU7" {
+			!got.FormattedAt.Equal(at) || got.WrittenAt == nil || !got.WrittenAt.Equal(d.WrittenAt) || got.OwnBytes == nil || *got.OwnBytes != 51 || got.Barcode != "T00007L5" || got.Cartridge != "HU7" {
 			t.Errorf("the tape is %+v", got)
 		}
 	}

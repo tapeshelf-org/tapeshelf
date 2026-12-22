@@ -1,8 +1,10 @@
 package checking
 
 import (
+	"context"
 	"crypto/sha256"
 	"errors"
+	"io"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -14,6 +16,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
+	"github.com/tapeshelf-org/tapeshelf/internal/ontape"
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	"github.com/tapeshelf-org/tapeshelf/internal/problem"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
@@ -64,6 +67,36 @@ func TestACleanCheck(t *testing.T) {
 		}
 		if r.away && r.cable.Bytes() > size/10 { // with everything else that was said about the drive
 			t.Errorf("%d bytes have come from the other computer", r.cable.Bytes())
+		}
+	})
+}
+
+// noBackups stands for the copies of the catalog.
+type noBackups struct{}
+
+func (noBackups) StartAfterTape()                             {}
+func (noBackups) Export(_ context.Context, w io.Writer) error { return nil }
+
+// The catalog of a tape that was written before it knew how large the descriptions are learns it
+// from the first check.
+func TestTheSizeOfTheDescription(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		tp, number := r.tape(1, all)
+		drive, err := r.shelf.AddDrive(fake.DriveOptions{Serial: "OTHER", Generation: 5, Speed: fake.Instant})
+		r.must(err)
+		r.must(errors.Join(drive.Insert(tp), drive.Load(t.Context())))
+		v, err := drive.Mount(t.Context(), tape.ReadWrite)
+		r.must(err)
+		writer := &ontape.Writer{Catalog: r.catalog, Backups: noBackups{}, TempDir: t.TempDir(), Program: "by hand"}
+		info, err := writer.Write(t.Context(), v, r.tapeOf(number), ontape.Collection{ID: "games", Name: "Games", Kind: "archive"})
+		r.must(errors.Join(err, v.Unmount(), drive.Eject(), drive.TakeOut()))
+		if own := r.tapeOf(number).OwnBytes; own != nil {
+			t.Fatalf("the catalog knows %d bytes before the check", *own)
+		}
+		r.check(tp, number)
+		r.wantPassed(number)
+		if own := r.tapeOf(number).OwnBytes; own == nil || *own != info.OwnBytes() || *own == 0 {
+			t.Errorf("after the check the catalog does not have the %d bytes of the description", info.OwnBytes())
 		}
 	})
 }

@@ -1422,7 +1422,7 @@ Screens are composed from the functions in `internal/web/ui`. Run `make run` and
 
 | Primitive | What it is, and its variants |
 | --- | --- |
-| `Header` | the top of a page: a link back, the title, a sentence that may end with a link. Children: the actions of the page |
+| `Header` | the top of a page: a link back, the title with or without a `Pill`, a sentence that may end with a link. Children: the actions of the page |
 | `Footer` | the end of a wizard or a box: back on the left, forward on the right |
 | `Tabs` | links to the other pages of the same group |
 | `StepTrail` | the pages of a wizard as pills; small in the sidebar shell |

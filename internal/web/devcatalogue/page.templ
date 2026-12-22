@@ -182,6 +182,13 @@ templ headers() {
 			Sub:     "T006 · 1.49 TB · 82 items",
 			SubLink: ui.Link{Label: "What changed", Href: routes.DevUI()},
 		})
+		@ui.Header(ui.HeaderProps{
+			Back:  ui.Link{Label: "Collections", Href: routes.DevUI()},
+			Title: "Photos",
+			Pill:  "Photos",
+			Tone:  ui.Violet,
+			Sub:   "3.0 TB · 48,211 photos and videos · 2010–2026",
+		})
 	}
 	@entry("Footer", "the way back on the left, the way forward on the right") {
 		@ui.Footer() {

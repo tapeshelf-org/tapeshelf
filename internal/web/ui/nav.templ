@@ -55,6 +55,9 @@ templ Header(p HeaderProps) {
 				<a class="header-back" href={ p.Back.Href }>← { p.Back.Label }</a>
 			}
 			<h1>{ p.Title }</h1>
+			if p.Pill != "" {
+				@PillSmall(p.Pill, p.Tone)
+			}
 			if p.Sub != "" {
 				<p>
 					{ p.Sub }
