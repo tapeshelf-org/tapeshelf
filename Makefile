@@ -109,9 +109,15 @@ test-exporters:
 # The gating suite: the tiers under `gating` in test/budget.yml, one after
 # another. They include gen-check and lint. The first line says how many sentences
 # of the docs for users still wait for the real drive; that fails nothing yet.
+# TIERS runs only some of the tiers, and LIMITS names a file with other limits. GitHub runs
+# each job that way ("Where it runs" in AGENTS.md):
+# make ci-linux LINUX_RUN="make ci TIERS='gen lint rules' LIMITS=test/budget-github.yml"
+# They count only on the command line, so that nothing in the environment makes a run smaller.
+TIERS :=
+LIMITS :=
 ci:
 	@echo "docs/user: $$(cat docs/user/*.md | grep -o '<!-- hardware:' | wc -l | tr -d ' ') sentences wait for the real drive; make hardware-comments lists them"
-	$(testbudget) gating
+	$(testbudget) $(if $(LIMITS),-override $(LIMITS)) gating $(TIERS)
 
 # The sentences of the docs for users that wait for the real drive ("Docs for users"
 # in AGENTS.md), with their files and lines.
@@ -123,8 +129,11 @@ hardware-comments:
 # a pipe, and the caches stay in a Docker volume. LINUX_RUN can be another command,
 # such as 'go test ./internal/ontape', and LINUX_USER can be root. LINUX_FLAGS are
 # for `docker run`, such as '--cpus 6 --memory 5g'.
+# LINUX_CACHE can be the absolute path of a folder that belongs to the user in the
+# container. .github/workflows/ci.yml runs this target.
 ci-linux: LINUX_RUN ?= make ci
 ci-linux: LINUX_USER ?= ci
+ci-linux: LINUX_CACHE ?= tapeshelf-ci-$(LINUX_USER)
 ci-linux: export GIT_INDEX_FILE := $(CURDIR)/bin/ci-linux-index
 ci-linux:
 	docker build --tag tapeshelf-ci test/linux
@@ -132,7 +141,7 @@ ci-linux:
 	cp "$$(env -u GIT_INDEX_FILE git rev-parse --git-path index)" "$$GIT_INDEX_FILE"; \
 	git add -A; tree=$$(git write-tree); \
 	git archive "$$tree" | docker run --rm --interactive --init --user $(LINUX_USER) \
-		--volume tapeshelf-ci-$(LINUX_USER):/cache $(LINUX_FLAGS) tapeshelf-ci $(LINUX_RUN)
+		--volume $(LINUX_CACHE):/cache $(LINUX_FLAGS) tapeshelf-ci $(LINUX_RUN)
 
 # Checks that do not fit into the gating suite. "Test budget" in AGENTS.md says
 # what belongs in each.

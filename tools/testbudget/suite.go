@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 )
 
@@ -30,16 +31,25 @@ func (r *tierResult) fail(format string, args ...any) {
 	r.failures = append(r.failures, "tier "+r.Name+": "+fmt.Sprintf(format, args...))
 }
 
-// runGating runs every gating tier, also after one has failed, so that one run
-// shows all problems.
-func (s *suite) runGating(ctx context.Context) int {
+// runGating runs gating tiers, also after one has failed, so that one run shows all
+// problems. The budget and the ceiling are for all of them together.
+func (s *suite) runGating(ctx context.Context, tiers []tier) int {
 	ctx, cancel := context.WithDeadline(ctx, s.started.Add(s.cfg.Ceiling))
 	defer cancel()
 
-	r := s.newReport("gating", "test/budget-report.json")
+	name := "gating"
+	if len(tiers) < len(s.cfg.Gating) {
+		// A part must not look like the whole suite.
+		var names []string
+		for _, t := range tiers {
+			names = append(names, t.Name)
+		}
+		name = "only the " + strings.Join(names, ", ")
+	}
+	r := s.newReport(name, "test/budget-report.json")
 	r.BudgetSeconds = s.cfg.Budget.Seconds()
 	r.CeilingSeconds = s.cfg.Ceiling.Seconds()
-	s.runTiers(ctx, &r, s.cfg.Gating, true)
+	s.runTiers(ctx, &r, tiers, true)
 
 	elapsed := time.Since(s.started)
 	switch {

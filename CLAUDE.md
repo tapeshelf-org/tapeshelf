@@ -157,7 +157,7 @@ make image                             # the production image, with LTFS; compos
 - A golden test fails when a template renders other HTML than before. If the change is intended, run `make golden-update` and review the diff.
 - The browser tests start a browser of their own without a window; they never touch one that is open. `CHROME_PATH` names the program if it is not found or if you want another one. Without a browser, `make ci` fails.
 - New behaviour comes with its tests in the same change. Tests listen on port 0, never on a fixed port.
-- The full test suite must never take more than 15 minutes. `make ci` fails above 12 minutes; the limits are in `test/budget.yml`, and raising one is the owner's decision. `AGENTS.md`, "Test budget", says what to do with a check that does not fit. Until the first release, the owner's Mac is the reference machine.
+- The full test suite must never take more than 15 minutes. `make ci` fails above 12 minutes; the limits are in `test/budget.yml`, and raising one is the owner's decision. `AGENTS.md`, "Test budget", says what to do with a check that does not fit. Until the first release, the owner's Mac is the reference machine. GitHub Actions runs the same tiers on Debian for each push to main and each pull request, in four jobs with the limits of `test/budget-github.yml`; `AGENTS.md`, "Where it runs", says how to repeat one of them.
 
 ## Architecture Overview
 

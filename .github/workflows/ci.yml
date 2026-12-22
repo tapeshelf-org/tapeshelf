@@ -1,0 +1,117 @@
+# Runs `make ci` for each push to main and for each pull request, also one from a
+# fork. "Where it runs" in AGENTS.md says what a red run can mean.
+#
+# The tiers are divided among jobs, because a runner is too slow for all of them in one.
+# Each job is `make ci-linux` with some of the tiers, so a failure here can be repeated on
+# any computer with Docker, and test/linux/Dockerfile is the only list of the tools.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  # Never pull_request_target: that would run the code of a stranger with the rights
+  # of this repository.
+  pull_request:
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels the run of the older one. Each run of main is
+# a group of its own, so none is cancelled.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  tiers:
+    name: ${{ matrix.job }}
+    strategy:
+      # One run shows all problems.
+      fail-fast: false
+      matrix:
+        # Every gating tier of test/budget.yml is in exactly one job; a test in
+        # tools/testbudget checks that.
+        #
+        # There are two caches, because a repository has room for 10 GB: `lint` has the
+        # programs that check and generate code, `race` the packages compiled with the
+        # race detector. The jobs e2e and browser use most of what unit has compiled, and
+        # compile the rest again each time.
+        include:
+          - {job: lint, tiers: gen lint rules, cache: lint, saves: true}
+          - {job: unit, tiers: unit, cache: race, saves: true}
+          - {job: e2e, tiers: e2e, cache: race, saves: false}
+          - {job: browser, tiers: browser, cache: race, saves: false}
+    runs-on: ubuntu-24.04
+    # `make ci` stops itself at the ceiling in test/budget-github.yml. The rest is for the
+    # image and the cache, which the budget does not count. Each job builds the image, in
+    # less than two minutes: passing it on would take as long, and the jobs would wait.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The Go build and module caches and the one of npm. A run takes the newest one of
+      # main; only main saves one, so nothing from a pull request gets into it.
+      - name: Restore the caches
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/ci-cache
+          key: ci-${{ matrix.cache }}-${{ hashFiles('test/linux/Dockerfile') }}-${{ github.sha }}
+          restore-keys: ci-${{ matrix.cache }}-${{ hashFiles('test/linux/Dockerfile') }}-
+
+      # 1000 is the user `ci` of the image.
+      - name: Give the caches to the user of the container
+        run: mkdir -p ~/ci-cache && sudo chown -R 1000:1000 ~/ci-cache
+
+      # The container stays, for the report in it.
+      - name: make ci
+        id: ci
+        run: >-
+          make ci-linux LINUX_CACHE="$HOME/ci-cache" LINUX_FLAGS='--rm=false --name ci'
+          LINUX_RUN="make ci TIERS='${{ matrix.tiers }}' LIMITS=test/budget-github.yml"
+
+      # Also after a failure: the report says which limit was exceeded.
+      - name: Get the report out of the container
+        if: always() && steps.ci.outcome != 'skipped'
+        run: docker cp ci:/src/test/budget-report.json test/budget-report.json
+
+      - name: Keep the report
+        if: always() && steps.ci.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: budget-report-${{ matrix.job }}-${{ github.run_attempt }}
+          path: test/budget-report.json
+          if-no-files-found: error
+
+      # Go sets the time of a file in its cache when it uses one that is older than an
+      # hour, so this removes what no build of this run needed. Otherwise the cache would
+      # grow with every commit.
+      - name: Remove old files from the build cache
+        if: ${{ !cancelled() && matrix.saves && github.ref == 'refs/heads/main' && steps.ci.outcome != 'skipped' }}
+        run: sudo find ~/ci-cache/build -type f -mmin +120 -delete
+
+      # Also after a failure: without a cache, a run may take too long to pass.
+      - name: Save the caches
+        if: ${{ !cancelled() && matrix.saves && github.ref == 'refs/heads/main' && steps.ci.outcome != 'skipped' && steps.cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/ci-cache
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  # The one check to require for main. GitHub takes a required check that was skipped for
+  # a passed one, so this always runs, and it passes only if every job above has passed.
+  all:
+    name: make ci
+    needs: [tiers]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job has passed
+        env:
+          RESULT: ${{ needs.tiers.result }}
+        run: |
+          echo "The jobs together: $RESULT"
+          test "$RESULT" = success

@@ -57,7 +57,7 @@ make image                             # the production image, with LTFS; compos
 - A golden test fails when a template renders other HTML than before. If the change is intended, run `make golden-update` and review the diff.
 - The browser tests start a browser of their own without a window; they never touch one that is open. `CHROME_PATH` names the program if it is not found or if you want another one. Without a browser, `make ci` fails.
 - New behaviour comes with its tests in the same change. Tests listen on port 0, never on a fixed port.
-- The full test suite must never take more than 15 minutes. `make ci` fails above 12 minutes; the limits are in `test/budget.yml`, and raising one is the owner's decision. `AGENTS.md`, "Test budget", says what to do with a check that does not fit. Until the first release, the owner's Mac is the reference machine.
+- The full test suite must never take more than 15 minutes. `make ci` fails above 12 minutes; the limits are in `test/budget.yml`, and raising one is the owner's decision. `AGENTS.md`, "Test budget", says what to do with a check that does not fit. Until the first release, the owner's Mac is the reference machine. GitHub Actions runs the same tiers on Debian for each push to main and each pull request, in four jobs with the limits of `test/budget-github.yml`; `AGENTS.md`, "Where it runs", says how to repeat one of them.
 
 ## Test budget
 
@@ -73,11 +73,26 @@ All limits are in `test/budget.yml`. `make ci` fails when one is exceeded, even 
 | `e2e` tier | 3 minutes | the tier is killed and fails |
 | `browser` tier | 2 minutes | the tier is killed and fails |
 
-**Where it runs.** The owner's Mac is the reference machine: the limits are meant for it, and `make ci` and the extended tiers run there until the first release, started by hand. There is no CI server, and nothing runs at night by itself.
+**Where it runs.** The owner's Mac is the reference machine until the first release: the limits are meant for it. `make ci` runs there before a task is done, and the extended tiers run there too. Both are started by hand, and nothing runs at night by itself.
+
+GitHub Actions runs the same tiers for each push to main and for each pull request (`.github/workflows/ci.yml`). A runner has 4 slow processors, so four jobs divide the tiers, and `test/budget-github.yml` has other limits, only for them:
+
+| Job | Tiers | Limits |
+| --- | --- | --- |
+| `lint` | `gen`, `lint`, `rules` | 15 minutes for the job |
+| `unit` | `unit` | 15 minutes for the job, 8 minutes for one package |
+| `e2e` | `e2e` | the same |
+| `browser` | `browser` | the same |
+| `make ci` | none | passes only if the four have passed, so it is the one check to require |
+
+- The last lines of a red job say whether a test failed or a limit was exceeded. Each job keeps its report as the artifact `budget-report-<job>-<attempt>`.
+- To repeat a job, take its tiers: `make ci-linux LINUX_RUN="make ci TIERS='gen lint rules' LIMITS=test/budget-github.yml"`. Without `LIMITS`, the limits of `test/budget.yml` apply.
+- `test/budget-github.yml` has no list of tiers, so there is only the one in `test/budget.yml`. The limits of single tiers do not apply on GitHub.
+- Only runs of main save the Go caches, also when they fail: one from `lint`, and one from `unit` that `e2e` and `browser` use too. Pull requests use the newest ones.
 
 Rules:
 
-- Raising a limit in `test/budget.yml` is the owner's decision, never a side effect of another change. If your change does not fit, make it faster or ask.
+- Raising a limit in `test/budget.yml` or `test/budget-github.yml` is the owner's decision, never a side effect of another change. If your change does not fit, make it faster or ask.
 - A test that needs more than a few seconds uses the fake clock ("Time in tests" below) or smaller data. It does not sleep: the `time.Sleep` calls with constant arguments in one test file may add up to 100 ms, not counting those on the fake clock.
 - A check that cannot fit moves to an extended tier and leaves a fast stand-in in the gating suite. Example: the 5-million-row catalog run is in `scale`, and the gating suite asserts that the queries use their indexes.
 - A test file uses no build tags except those of the tiers in `test/budget.yml` and the platform ones (`linux`, `darwin`, `unix`, `amd64`, `arm64`). Another tag would mean that no tier runs the file.
@@ -166,7 +181,7 @@ What differs from a real drive: a tape has 393 MB, so tapeshelf finds each one f
 - **A lint rule** goes into `tools/lint`; see "Lint rules" below.
 - **The first test of an empty tier:** put it in the tier's directory, or start the file with the tier's tag, such as `//go:build scale`. Then remove `no_checks_yet` from that tier in `test/budget.yml`; the run fails until you do. Without that line, the run also fails if the tier ever loses its tests.
 - **A tagged tier** runs the whole package that contains a tagged test, so give slow tests a package of their own. Write them as `Test` functions: benchmarks do not run.
-- **A new tier** is an entry in `test/budget.yml`, where the comments explain the fields, and a row in the tables above. An extended tier also needs a `test-<name>` target in the `Makefile`.
+- **A new tier** is an entry in `test/budget.yml`, where the comments explain the fields, and a row in the tables above. A gating tier also needs a job in `.github/workflows/ci.yml`; a test fails until exactly one runs it. An extended tier also needs a `test-<name>` target in the `Makefile`.
 
 ## Package map
 
