@@ -12,6 +12,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection/copying"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 	"github.com/tapeshelf-org/tapeshelf/test/golden"
@@ -603,6 +604,20 @@ func TestEdit(t *testing.T) {
 	golden.Check(t, "edit-in-drive", Edit(newEdit(d, one)))
 }
 
+// The panel of a tape in a drive says where the button "Eject now" is, but not while a job uses it.
+func TestTheTapeIsInTheDrive(t *testing.T) {
+	d := mixed(t)
+	text := func() string { return newPanel(d, "T008", now).Notices[0].Text }
+	if got := text(); got != "Job #57 uses it, so leave it there." {
+		t.Errorf("while a job uses it: %q", got)
+	}
+	d.drives = slices.Clone(d.drives)
+	d.drive("T008").Job = 0
+	if got := text(); got != "No job uses it. You can eject it on the page Jobs." {
+		t.Errorf("afterwards: %q", got)
+	}
+}
+
 // The panel of an old tape says what its note says, and whether the note is there yet.
 func TestTheNoteOnAnOldTape(t *testing.T) {
 	d := mixed(t)
@@ -624,6 +639,31 @@ func TestTheNoteOnAnOldTape(t *testing.T) {
 			t.Errorf("%s: the notices are %+v", tt.mark.State, notices)
 		}
 	}
+	// The state "writing" stays after an interruption, so what the panel says depends on the drive.
+	d.change("T005", func(t *library.Tape) {
+		t.Mark = &library.Mark{State: library.MarkWriting, Stay: "a", Main: "T012", MainName: "PS5 Vol. 1–3"}
+	})
+	shelf := d.drives
+	in := func(state drives.State, stay string) []drives.Drive {
+		return []drives.Drive{{State: state, Loaded: &drives.Loaded{Tape: "T005", Stay: stay}}}
+	}
+	for _, tt := range []struct {
+		name   string
+		drives []drives.Drive
+		want   string
+	}{
+		{"in the drive", in(drives.StateBusy, "a"), "It is being written now."},
+		{"on the shelf", shelf, "The last try to write it was interrupted. It is written the next time the tape is in a drive that has time for it."},
+		{"still in the drive", in(drives.StateIdle, "a"), "The last try to write it was interrupted. Eject the tape and insert it again, and tapeshelf writes it."},
+		{"inserted again", in(drives.StateIdle, "b"), "The last try to write it was interrupted. It is written the next time the tape is in a drive that has time for it."},
+	} {
+		d.drives = tt.drives
+		notices := newPanel(d, "T005", now).Notices
+		if got := notices[len(notices)-1].Text; got != tt.want {
+			t.Errorf("%s: %q, want %q", tt.name, got, tt.want)
+		}
+	}
+	d.drives = shelf
 	if notices := newPanel(d, "T001", now).Notices; slices.ContainsFunc(notices, func(n NoticeVM) bool { return strings.HasPrefix(n.Title, "Note on") }) {
 		t.Errorf("a tape without a note has %+v", notices)
 	}

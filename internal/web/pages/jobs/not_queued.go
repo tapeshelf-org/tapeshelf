@@ -253,7 +253,10 @@ type Why struct {
 func WhyNot(n collection.NotQueued) Why {
 	ended := func(short string, note func(job string) string, tone ui.Tone) Why {
 		text := note(strconv.FormatInt(n.Job, 10))
-		if n.Missing > 0 {
+		switch {
+		case n.Missing == 1: // any amount is enough
+			text += " " + copy.NotQueuedUnlessAny
+		case n.Missing > 0:
 			text += " " + copy.NotQueuedUnless(format.Bytes(n.Missing))
 		}
 		return Why{short, text, tone}

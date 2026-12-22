@@ -266,6 +266,8 @@ func InsertBefore(job, title, at, result string) string {
 
 const (
 	InsertBeforeVerified = "read back and verified"
+	InsertBeforeBadTape  = "and the tape is not healthy"
+	InsertBeforeWarned   = "but not without a problem"
 	InsertBeforeDone     = "without a problem"
 )
 

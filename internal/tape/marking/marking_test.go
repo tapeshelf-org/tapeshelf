@@ -457,6 +457,34 @@ func TestPowerCutWhileMarking(t *testing.T) {
 	}
 }
 
+// If the tape cannot be brought back after an interruption, it is not tried again while the tape stays in
+// the drive, and Mark.Rests says so. The pages tell the user to insert it again.
+func TestInterruptedMarkRests(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		r.drive.PowerOffAtSync(1, fake.BeforeIndex)
+		r.replace()
+		r.insert()
+		if m := r.tape().Mark; m.State != library.MarkWriting {
+			t.Fatalf("the note is %+v", m)
+		}
+		r.must(r.old.FailMounts())
+		r.drive.PowerOn()
+		r.wait(enough)
+		if m := r.tape().Mark; m.State != library.MarkWriting || !m.Rests(r.drives.List()[0].Loaded.Stay) {
+			t.Fatalf("after the second interruption, the note is %+v", m)
+		}
+		r.must(r.old.ClearFaults())
+		r.drive.used()
+		r.wait(time.Hour)
+		if got := r.drive.used(); got != "[] chip 0" {
+			t.Errorf("it tries again in the same stay: %s", got)
+		}
+		r.takeOut()
+		r.insert()
+		r.is("inserted again", "done", "Games Vol. 1 · replaced by T002", true)
+	})
+}
+
 // Whoever wants the drive meanwhile hears what is going on.
 func TestWhoWantsTheDriveWhileMarking(t *testing.T) {
 	with(t, func(t *testing.T, r *rig) {

@@ -6144,7 +6144,7 @@ components:
                 state:
                   type: string
                   enum: [waiting, later, writing, done, partly]
-                  description: "`later` is like `waiting`, after somebody has said so. `partly` means that something could not be written; a missing file is tried again when the tape is inserted the next time."
+                  description: "`later` is like `waiting`, after somebody has said so. `writing` also stays after an interruption; the note is tried again after a restart of tapeshelf or of the drive, or when the tape is inserted the next time. `partly` means that something could not be written; a missing file is tried again when the tape is inserted the next time."
                 text: { type: string, description: "What the chip says, or will say.", examples: ["PS5 Vol. 3 · copy 2 of T012"] }
                 missing: { type: array, items: { type: string, enum: [chip, file] }, description: "What could not be written, if the state is `partly`. With a write-protected tape, that is at least the file." }
                 at: { type: string, format: date-time, description: Since when it is in this state. }

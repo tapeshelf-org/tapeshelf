@@ -27,6 +27,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/job/jobtest"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
+	"github.com/tapeshelf-org/tapeshelf/internal/library/checking/drivecheck"
 	"github.com/tapeshelf-org/tapeshelf/internal/notify"
 	"github.com/tapeshelf-org/tapeshelf/internal/notify/notices"
 	"github.com/tapeshelf-org/tapeshelf/internal/notify/notifytest"
@@ -92,7 +93,7 @@ func whenTold(t *testing.T, at schedule.Daily, f func(r *told)) {
 		engine := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: Explain})
 		engine.Register("wait", waitKind())
 		engine.Register(collection.SnapshotCopyJob, waitKind()) // what is told about it depends on its kind
-		engine.Register("long", &jobtest.Kind{
+		long := &jobtest.Kind{
 			OnDescribe: func(params json.RawMessage) (job.Description, error) {
 				return job.Description{Title: "PS5: 2 new items → Vol. 1", Drive: "HU1", Tapes: []string{"T001", "T002"}, Access: job.ReadTape, Steps: []string{job.StepVerify}}, nil
 			},
@@ -107,7 +108,9 @@ func whenTold(t *testing.T, at schedule.Daily, f func(r *told)) {
 				run.Detail("2 files could not be read and go on waiting.")
 				return job.End(), err
 			},
-		})
+		}
+		engine.Register("long", long)
+		engine.Register(drivecheck.Name, long)
 		must(engine.Start(r.ctx))
 		defer func() {
 			stop()
@@ -480,6 +483,10 @@ func TestTellingThatAJobIsDone(t *testing.T) {
 		r.want("it runs")
 		r.pass(65 * time.Minute)
 		r.want("a long one", "Finished: PS5: 2 new items → Vol. 1 | Job #2 took 1 h 05 min. / Tapes: T001 and T002. / 2 files could not be read and go on waiting. / Everything that was written was read back and compared.")
+		// This one only reads tapes, so it has written nothing that could be read back.
+		r.add(drivecheck.Name, 65*time.Minute)
+		r.pass(66 * time.Minute)
+		r.want("the check of a drive", "Finished: PS5: 2 new items → Vol. 1 | Job #3 took 1 h 05 min. / Tapes: T001 and T002. / 2 files could not be read and go on waiting.")
 		last := r.add("long", 20*time.Minute)
 		r.pass(15 * time.Minute)
 		if _, err := r.CancelJob(r.ctx, last); err != nil {

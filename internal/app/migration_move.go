@@ -185,11 +185,28 @@ func marker(all []drives.Drive, old []library.Tape) (g tape.Generation) {
 	return g
 }
 
-// writesNote says whether the note on a tape with the state library.MarkWriting is being written now. The
-// state also stays after a power cut, and then the tape is in no drive, or in one that is idle or has a job.
-func writesNote(t library.Tape, all []drives.Drive) bool {
-	return slices.ContainsFunc(all, func(d drives.Drive) bool {
-		return d.State == drives.StateBusy && d.Job == 0 && d.Loaded != nil && d.Loaded.Tape == t.ID
+// setNote says how far the note on an old tape is. The state library.MarkWriting also stays after an
+// interruption, so the drive says whether the note is being written now.
+func (t *OldTape) setNote(all []drives.Drive) {
+	m := t.Mark
+	if m == nil {
+		return
+	}
+	switch m.State {
+	case library.MarkDone:
+		t.MarkedAt = &m.At
+	case library.MarkPartly:
+		if !slices.Contains(m.Missing, library.MarkChip) { // the chip is what somebody sees first
+			t.MarkedAt, t.ChipOnly = &m.At, true
+		}
+	case library.MarkLater:
+		t.Later = true
+	case library.MarkWriting:
+		t.Writing = slices.ContainsFunc(all, func(d drives.Drive) bool { return d.BusyWithoutJob(t.ID) })
+		t.Interrupted = !t.Writing
+	}
+	t.Rests = !t.Writing && slices.ContainsFunc(all, func(d drives.Drive) bool {
+		return d.Loaded != nil && d.Loaded.Tape == t.ID && m.Rests(d.Loaded.Stay)
 	})
 }
 
@@ -239,20 +256,7 @@ func (a *App) oldFates(ctx context.Context, p MoveProgress, tapes []library.Tape
 				}
 			}
 		}
-		if m := one.Tape.Mark; m != nil {
-			switch m.State {
-			case library.MarkDone:
-				one.MarkedAt = &m.At
-			case library.MarkPartly:
-				if !slices.Contains(m.Missing, library.MarkChip) { // the chip is what somebody sees first
-					one.MarkedAt, one.ChipOnly = &m.At, true
-				}
-			case library.MarkLater:
-				one.Later = true
-			case library.MarkWriting:
-				one.Writing = writesNote(t, a.drives.List())
-			}
-		}
+		one.setNote(a.drives.List())
 		all = append(all, one)
 	}
 	return all, nil

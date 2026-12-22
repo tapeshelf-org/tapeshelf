@@ -28,6 +28,8 @@ func TestNewNotQueued(t *testing.T) {
 		{collection.NotQueued{Reason: collection.NotEnough, Waiting: 74e9, Missing: 126e9, Later: later}, "Films · 74 GB|waits for 200 GB|126 GB to go|muted|1 item for later · 38 GB|Start now anyway"},
 		{collection.NotQueued{Reason: collection.NotCancelled, Waiting: 210e9, Missing: 200e9, Job: 57},
 			"Films · 210 GB|job #57 was cancelled, so it doesn't come back by itself until 200 GB more are waiting|job cancelled|muted||Add to queue"},
+		{collection.NotQueued{Reason: collection.NotCancelled, Waiting: 210e9, Missing: 1, Job: 57}, // volumes begin with any amount
+			"Films · 210 GB|job #57 was cancelled, so it doesn't come back by itself until something more is waiting|job cancelled|muted||Add to queue"},
 		{collection.NotQueued{Reason: collection.NotFailed, Waiting: 210e9, Missing: 20e9, Job: 57},
 			"Films · 210 GB|job #57 failed, so it isn't tried again by itself until 20 GB more are waiting|job failed|bad||Add to queue"},
 		{collection.NotQueued{Reason: collection.NotWritten, Waiting: 210e9, Job: 57},

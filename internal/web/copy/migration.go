@@ -707,6 +707,11 @@ func MovedBeingMarked(old string) string {
 	return "in the " + old + " drive, its note is being written now"
 }
 
+// MovedInterrupted is for a tape that is still in the drive after its note was interrupted.
+func MovedInterrupted(old string) string {
+	return "in the " + old + " drive, but its note was interrupted: eject the tape and insert it again"
+}
+
 func MovedInsert(old string) string { return "insert it in the " + old + " drive" }
 
 const (

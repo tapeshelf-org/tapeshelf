@@ -812,6 +812,25 @@ func TestReplaceAndMarks(t *testing.T) {
 		}
 	}
 
+	// While the tape is in the drive, "as soon as it is free" is only true if tapeshelf tries it then.
+	for _, tt := range []struct {
+		interrupted, rests, later bool
+		name                      string
+		tone                      ui.Tone
+	}{
+		{false, false, false, "in the LTO-7 drive, marked as soon as it is free", ui.Info},
+		{true, false, false, "in the LTO-7 drive, marked as soon as it is free", ui.Info}, // tapeshelf has started again since
+		{true, true, false, "in the LTO-7 drive, but its note was interrupted: eject the tape and insert it again", ui.Warn},
+		{false, true, true, "marked the next time it is in a drive", ui.Muted},
+	} {
+		p, day := app.MoveProgress{Marker: 7}, golden.Now
+		p.ReplacedAt = &day
+		one := app.OldTape{Tape: library.Tape{ID: "T001", Name: "PS5 Vol. 1"}, Drive: "HU1", Interrupted: tt.interrupted, Rests: tt.rests, Later: tt.later}
+		if row := newMark(p, one, "x", golden.Now); row.Name != "PS5 Vol. 1 · "+tt.name || row.Tone != tt.tone || row.Later != nil {
+			t.Errorf("%+v: %+v", tt, row)
+		}
+	}
+
 	// Snapshots are not moved, so their page offers nothing.
 	snapshots, err := h.app.MigrationMove(t.Context(), "projects-docs")
 	if err != nil {

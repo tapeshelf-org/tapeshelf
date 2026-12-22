@@ -44,6 +44,16 @@ type Mark struct {
 	Main, MainName string
 }
 
+// Rests reports whether nothing more is tried with the note as long as the tape stays in the drive. stay is
+// that of the tape in the drive. With MarkWriting, the note is being written, or that was interrupted.
+func (m Mark) Rests(stay string) bool {
+	switch m.State {
+	case MarkLater, MarkPartly, MarkWriting:
+		return m.Stay == stay
+	}
+	return false
+}
+
 // MarkText is what the chip of an old tape says, such as "PS5 Vol. 3 · copy 2 of T012". It is "" for a
 // tape that needs no note.
 func (t Tape) MarkText() string {

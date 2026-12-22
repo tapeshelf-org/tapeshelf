@@ -166,7 +166,7 @@ func TapeUnknown(tape string) string { return "tapeshelf knows no tape " + tape 
 // TapeInDriveWorks is for a job that uses the tape.
 func TapeInDriveWorks(job string) string { return "Job #" + job + " uses it, so leave it there." }
 
-const TapeInDriveIdle = "No job uses it. You can eject it on the page " + Overview + "."
+const TapeInDriveIdle = "No job uses it. You can eject it on the page " + Jobs + "."
 
 func TapeOnTheWay(from, to string) string { return "On the way from " + from + " to " + to }
 
@@ -721,7 +721,7 @@ func CopyBlankNoneNote(tape string) string { return "The copy goes on with " + t
 const CopyBlankBuy = "Buy one more before this copy."
 
 func CopyBlankSafe(tape string) string {
-	return tape + " is only read, and nothing on it changes. The copy never goes on a tape from your catalog: tapeshelf ejects it and asks for a blank one again. A tape with data of another program is only erased if you type ERASE."
+	return tape + " is only read, and nothing on it changes. The copy never goes on a tape from your catalog: one that you insert by mistake stays in the drive until you eject it, and the job goes on waiting for a blank one. A tape with data of another program is only erased if you type ERASE."
 }
 
 // The staging folder.
@@ -755,7 +755,10 @@ func TapeMarkTitle(text string) string { return "Note on the tape: " + text }
 
 const (
 	TapeMarkWriting = "It is being written now."
-	TapeMarkWaiting = "It is written into the chip and onto the tape the next time the tape is in a drive that has time for it."
+	// After an interruption: while the tape is still in the same drive, and at any other time.
+	TapeMarkAgain       = "The last try to write it was interrupted. Eject the tape and insert it again, and tapeshelf writes it."
+	TapeMarkInterrupted = "The last try to write it was interrupted. It is written the next time the tape is in a drive that has time for it."
+	TapeMarkWaiting     = "It is written into the chip and onto the tape the next time the tape is in a drive that has time for it."
 )
 
 // TapeMarkDone has the day on which the note was written.

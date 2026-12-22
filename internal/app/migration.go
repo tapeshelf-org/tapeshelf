@@ -284,6 +284,11 @@ type OldTape struct {
 	Later bool
 	// Writing means that the note is being written at this moment.
 	Writing bool
+	// Interrupted means that the last time ended before the note was complete.
+	Interrupted bool
+	// Rests means that the tape does not get its note before it is taken out of its drive and inserted
+	// again.
+	Rests bool
 	// Drive is the serial number of the drive that has the tape now, or "".
 	Drive string
 }

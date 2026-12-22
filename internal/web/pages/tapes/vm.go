@@ -749,9 +749,9 @@ func show(tape string) string { return routes.TapesWith(routes.TapesView{Tape: t
 // newNotices says where the tape is if that matters now, and how its copies are.
 func newNotices(d data, t library.Tape, now time.Time) (all []NoticeVM) {
 	if !counts(t) {
-		return append([]NoticeVM{newGone(t, d.collection(t.Collection).Kind == collection.Snapshot)}, newMarkNotice(t, now)...)
+		return append([]NoticeVM{newGone(t, d.collection(t.Collection).Kind == collection.Snapshot)}, newMarkNotice(d, t, now)...)
 	}
-	defer func() { all = append(all, newMarkNotice(t, now)...) }()
+	defer func() { all = append(all, newMarkNotice(d, t, now)...) }()
 	if drive := d.drive(t.ID); drive != nil {
 		n := NoticeVM{Kind: ui.BoxInfo, Title: copy.TapeNowInDrive, Text: copy.TapeInDriveIdle}
 		if drive.Job != 0 {
@@ -781,7 +781,7 @@ func newNotices(d data, t library.Tape, now time.Time) (all []NoticeVM) {
 }
 
 // newMarkNotice says what the note on an old tape says, and whether it is there, if the tape has one.
-func newMarkNotice(t library.Tape, now time.Time) []NoticeVM {
+func newMarkNotice(d data, t library.Tape, now time.Time) []NoticeVM {
 	text := t.MarkText()
 	if text == "" {
 		return nil
@@ -793,7 +793,17 @@ func newMarkNotice(t library.Tape, now time.Time) []NoticeVM {
 	case library.MarkPartly:
 		n.Text = copy.TapeMarkPartly(format.Date(m.At, now), slices.Contains(m.Missing, library.MarkChip), slices.Contains(m.Missing, library.MarkFile))
 	case library.MarkWriting:
-		n.Text = copy.TapeMarkWriting
+		// The state stays after a power cut, so the drive says whether that is still true.
+		switch drive := d.drive(t.ID); {
+		case drive == nil:
+			n.Text = copy.TapeMarkInterrupted
+		case drive.BusyWithoutJob(t.ID):
+			n.Text = copy.TapeMarkWriting
+		case m.Rests(drive.Loaded.Stay):
+			n.Text = copy.TapeMarkAgain
+		default: // tapeshelf has started again since, and writes it as soon as nobody needs the drive
+			n.Text = copy.TapeMarkInterrupted
+		}
 	default:
 		n.Text = copy.TapeMarkWaiting
 	}

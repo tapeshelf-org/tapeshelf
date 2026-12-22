@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
@@ -288,23 +289,39 @@ func TestMoveKeepsWhatTheTapesHave(t *testing.T) {
 	}
 }
 
-// The state of the note stays "writing" after a power cut, so it is only being written while the drive
-// that has the tape works without a job.
-func TestTheNoteIsBeingWritten(t *testing.T) {
-	loaded := func(number string) *drives.Loaded { return &drives.Loaded{Tape: number} }
+// The state of the note stays "writing" after an interruption, so it is only being written while the
+// drive that has the tape works without a job. Nothing more is tried in the same stay.
+func TestTheNoteOfAnOldTape(t *testing.T) {
+	loaded := func(number, stay string) *drives.Loaded { return &drives.Loaded{Tape: number, Stay: stay} }
 	for _, tt := range []struct {
 		name  string
+		state library.MarkState
 		drive drives.Drive
-		want  bool
+		want  string
 	}{
-		{"the marker has the drive", drives.Drive{State: drives.StateBusy, Loaded: loaded("T001")}, true},
-		{"nobody has it", drives.Drive{State: drives.StateIdle, Loaded: loaded("T001")}, false},
-		{"a job has it", drives.Drive{State: drives.StateBusy, Job: 57, Loaded: loaded("T001")}, false},
-		{"another tape is in it", drives.Drive{State: drives.StateBusy, Loaded: loaded("T002")}, false},
-		{"it is empty", drives.Drive{State: drives.StateBusy}, false},
+		{"the marker has the drive", library.MarkWriting, drives.Drive{State: drives.StateBusy, Loaded: loaded("T001", "a")}, "writing"},
+		{"interrupted, and still in the drive", library.MarkWriting, drives.Drive{State: drives.StateIdle, Loaded: loaded("T001", "a")}, "interrupted rests"},
+		{"interrupted, and a job has the drive", library.MarkWriting, drives.Drive{State: drives.StateBusy, Job: 57, Loaded: loaded("T001", "a")}, "interrupted rests"},
+		{"interrupted, and inserted again", library.MarkWriting, drives.Drive{State: drives.StateIdle, Loaded: loaded("T001", "b")}, "interrupted"},
+		{"interrupted, with another tape in the drive", library.MarkWriting, drives.Drive{State: drives.StateBusy, Loaded: loaded("T002", "a")}, "interrupted"},
+		{"interrupted, and the drive is empty", library.MarkWriting, drives.Drive{State: drives.StateBusy}, "interrupted"},
+		{"later, and still in the drive", library.MarkLater, drives.Drive{State: drives.StateIdle, Loaded: loaded("T001", "a")}, "later rests"},
+		{"later, and inserted again", library.MarkLater, drives.Drive{State: drives.StateIdle, Loaded: loaded("T001", "b")}, "later"},
+		{"waiting", library.MarkWaiting, drives.Drive{State: drives.StateIdle, Loaded: loaded("T001", "")}, ""},
 	} {
-		if got := writesNote(library.Tape{ID: "T001"}, []drives.Drive{tt.drive}); got != tt.want {
-			t.Errorf("%s: %t, want %t", tt.name, got, tt.want)
+		one := OldTape{Tape: library.Tape{ID: "T001", Mark: &library.Mark{State: tt.state, Stay: map[bool]string{true: "a"}[tt.state != library.MarkWaiting]}}}
+		one.setNote([]drives.Drive{tt.drive})
+		var got []string
+		for _, s := range []struct {
+			is   bool
+			name string
+		}{{one.Writing, "writing"}, {one.Interrupted, "interrupted"}, {one.Later, "later"}, {one.Rests, "rests"}} {
+			if s.is {
+				got = append(got, s.name)
+			}
+		}
+		if strings.Join(got, " ") != tt.want {
+			t.Errorf("%s: %q, want %q", tt.name, got, tt.want)
 		}
 	}
 }

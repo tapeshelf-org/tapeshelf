@@ -463,6 +463,12 @@ func newMark(p app.MoveProgress, t app.OldTape, target string, now time.Time) Ma
 		vm.State, vm.Tone, vm.Next = copy.MovedMarkWriting, ui.Info, true
 	case p.Marker == 0:
 		vm.Name += copy.MovedNeedsMark
+	case t.Rests && t.Interrupted:
+		vm.Name += copy.MovedInterrupted(marker)
+		vm.State, vm.Tone = copy.MovedMarkWaiting, ui.Warn
+	case t.Rests:
+		vm.Name += copy.MovedMarkedLater
+		vm.State, vm.Tone = copy.MovedMarkWaiting, ui.Muted
 	case t.Drive != "":
 		vm.Name += copy.MovedInDrive(marker, p.ReplacedAt != nil)
 		vm.State, vm.Tone, vm.Next = copy.MovedMarkNext, ui.Info, true

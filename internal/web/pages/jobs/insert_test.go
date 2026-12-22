@@ -11,11 +11,15 @@ import (
 
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/app/fixture"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
+	"github.com/tapeshelf-org/tapeshelf/internal/library/checking"
+	"github.com/tapeshelf-org/tapeshelf/internal/library/checking/drivecheck"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/blanktape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/test/golden"
 )
@@ -243,6 +247,35 @@ func TestInsertStates(t *testing.T) {
 	gone := waitsFor(t, func(r *app.TapeRequest) { r.Want, r.Job.Wait.Generation, r.Drive = library.Case{}, 0, nil })
 	if vm := newRequest(gone, golden.Now); vm.Title != "Insert a blank tape" || vm.Becomes != "" || vm.For != "For “"+gone.Job.Title+"”." {
 		t.Errorf("without any details: %+v", vm)
+	}
+}
+
+// What the drive did before is there in one sentence, and only what was read back without an error is
+// called verified.
+func TestInsertAfterAnotherJob(t *testing.T) {
+	verify := func(warning bool) []job.Step {
+		return []job.Step{{Name: job.StepVerify, State: job.StepDone, Warning: warning}}
+	}
+	for name, tt := range map[string]struct {
+		kind  string
+		steps []job.Step
+		want  string
+	}{
+		"a write":                      {collection.WriteJob, verify(false), "read back and verified"},
+		"a write without a summary":    {collection.WriteJob, append([]job.Step{{Name: job.StepSummary, State: job.StepDone, Warning: true}}, verify(false)...), "read back and verified"},
+		"a check":                      {checking.Name, verify(false), "read back and verified"},
+		"a check of a damaged tape":    {checking.Name, verify(true), "and the tape is not healthy"},
+		"a drive that reads all tapes": {drivecheck.Name, verify(false), "without a problem"},
+		"a drive that does not":        {drivecheck.Name, verify(true), "but not without a problem"},
+		"something short":              {"clean", nil, "without a problem"},
+	} {
+		at := golden.Now.Add(-time.Hour)
+		r := waitsFor(t, func(r *app.TapeRequest) {
+			r.Before = &job.Job{ID: 5, Kind: tt.kind, Title: "Check Games Vol. 2", State: job.Done, FinishedAt: &at, Steps: tt.steps}
+		})
+		if got, want := newSide(r, golden.Now).Before, "Job #5, Check Games Vol. 2, finished on "+format.DateTime(at, golden.Now)+", "+tt.want+"."; got != want {
+			t.Errorf("%s: %q, want %q", name, got, want)
+		}
 	}
 }
 

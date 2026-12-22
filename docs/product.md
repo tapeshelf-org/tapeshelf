@@ -1738,6 +1738,7 @@ Nothing changes in the library until somebody presses "Replace in library". Then
 - It is the only thing that is ever written to an old tape. It changes no other file, and the file gets its name only when it is complete.
 - **Some tapes get only the chip:** a write-protected one, one that the drive can only read, one that has errors or has to be checked first, and one that is almost full or was not ejected properly the last time. A write can do harm there, and the note is not worth it. The API says what is missing, in `mark` of the tape, and tapeshelf tries again when the tape is inserted the next time. Some drives may refuse to write to the chip of a write-protected cartridge; then that is missing too.
 - If writing fails, the tape is brought back to its last good state at once. After a power cut, that happens as soon as tapeshelf runs again and has the tape in a drive. The files of the tape are not affected by either.
+- **If the note was interrupted**, tapeshelf tries it again after a restart, its own or that of the drive, or when the tape is inserted the next time, and not before. While such a tape is still in the drive, Tapes and Move collections say what to do: eject it and insert it again.
 - When the tape becomes something else, for example because it is kept, the note is written again.
 
 ## Deliberately not in v1

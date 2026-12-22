@@ -355,6 +355,8 @@ func TestDone(t *testing.T) {
 			DoneRowVM{When: "Dec 18", What: "T001 is as it was written.", Result: "✓ healthy", Tone: ui.Ok, LogURL: "/jobs/0/log"}},
 		{job.Job{Kind: "check", State: job.Done, FinishedAt: at(20, 4), Steps: []job.Step{{Name: job.StepVerify, State: job.StepDone, Warning: true, Detail: "T001 has failed its check."}}}, nil,
 			DoneRowVM{When: "Dec 18", What: "T001 has failed its check.", Result: "✕ not healthy", Tone: ui.Bad, LogURL: "/jobs/0/log"}},
+		{job.Job{Kind: "drive_check", State: job.Done, FinishedAt: at(20, 4), Steps: []job.Step{{Name: job.StepVerify, State: job.StepDone, Warning: true, Detail: "This drive cannot read T001 well."}}}, nil,
+			DoneRowVM{When: "Dec 18", What: "This drive cannot read T001 well.", Result: "✓ done", Tone: ui.Ok, LogURL: "/jobs/0/log"}},
 		{job.Job{Kind: "write", State: job.Done, FinishedAt: at(20, 4), TapeCount: 3, Steps: []job.Step{{Name: job.StepVerify, State: job.StepDone}, {Name: job.StepFinalize, State: job.StepDone, Detail: "Archived 2 files, 3 GB, on T003."}}}, nil,
 			DoneRowVM{When: "Dec 18", What: "3 tapes. The last one: Archived 2 files, 3 GB, on T003.", Result: "✓ verified", Tone: ui.Ok, LogURL: "/jobs/0/log"}},
 		{job.Job{Kind: "write", State: job.Done, FinishedAt: at(20, 4), Steps: []job.Step{{Name: job.StepVerify, State: job.StepDone, Detail: "All of it."}}},

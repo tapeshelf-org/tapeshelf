@@ -202,7 +202,7 @@ const LabelsMixUps = "So tapes don't end up in the wrong case"
 // LabelsMixUpList says what keeps a tape and its case together.
 var LabelsMixUpList = []string{
 	"Where a tape lives is not printed: it changes with every trip. The QR code on the case shows it.",
-	"Every ejected tape gets a notification: “T007 is out, it goes in the case marked T007”.",
+	"When a job needs another tape than the one in the drive, the page " + InsertTape + " says which one is out and into which case it goes.",
 	"tapeshelf knows which tape is in the drive from the cartridge chip, not from the label, so a swapped label is caught the moment you insert the tape.",
 	"Scan the QR code on a case with your phone to see which tape should be inside.",
 	"A copy says so on both labels: “T101 · copy 2 of T001”. Copies are numbered original + 100 (T106 is copy 2 of T006, T206 would be copy 3); this can be changed in Settings › Catalog.",

@@ -12,6 +12,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
+	"github.com/tapeshelf-org/tapeshelf/internal/library/checking"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
@@ -528,8 +529,13 @@ func newSide(r app.TapeRequest, now time.Time) SideVM {
 	vm.Drive = new(newDrive(*r.Drive, holder, now, vm.ID))
 	if b := r.Before; b != nil && b.FinishedAt != nil {
 		result := copy.InsertBeforeDone
-		if verified(*b) {
+		switch {
+		case badTape(*b):
+			result = copy.InsertBeforeBadTape
+		case b.Kind == checking.Name || verified(*b):
 			result = copy.InsertBeforeVerified
+		case slices.ContainsFunc(b.Steps, func(s job.Step) bool { return s.Warning }):
+			result = copy.InsertBeforeWarned
 		}
 		vm.Before = copy.InsertBefore(strconv.FormatInt(b.ID, 10), b.Title, format.DateTime(*b.FinishedAt, now), result)
 	}

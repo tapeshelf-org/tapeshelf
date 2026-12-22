@@ -123,6 +123,12 @@ const (
 	StateIdle          State = "idle"
 )
 
+// BusyWithoutJob says whether the drive works with a tape of the catalog and no job does that. For an old
+// tape whose note has begun, that means that the note is being written.
+func (d Drive) BusyWithoutJob(tape string) bool {
+	return d.State == StateBusy && d.Job == 0 && d.Loaded != nil && d.Loaded.Tape == tape
+}
+
 // Chosen says whether the drive gets jobs.
 func (d Drive) Chosen() bool { return d.Role != "" }
 

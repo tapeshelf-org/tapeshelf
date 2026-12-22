@@ -16,6 +16,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/library/checking"
+	"github.com/tapeshelf-org/tapeshelf/internal/library/checking/drivecheck"
 	"github.com/tapeshelf-org/tapeshelf/internal/notify"
 	"github.com/tapeshelf-org/tapeshelf/internal/notify/notices"
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
@@ -423,7 +424,7 @@ func (a *App) finishedNotices(ctx context.Context, m notices.Moment) (all []noti
 		}
 		// What became of the work comes first, because files can have been left out.
 		text = append(text, results(j)...)
-		if j.Kind != checking.Name && slices.ContainsFunc(j.Steps, func(s job.Step) bool { return s.Name == job.StepVerify && s.State == job.StepDone }) {
+		if j.Kind != checking.Name && j.Kind != drivecheck.Name && slices.ContainsFunc(j.Steps, func(s job.Step) bool { return s.Name == job.StepVerify && s.State == job.StepDone }) {
 			text = append(text, copy.NoticeVerified)
 		}
 		all = append(all, notices.Notice{

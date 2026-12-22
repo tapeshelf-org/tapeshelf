@@ -15,6 +15,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/config"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library/checking"
+	"github.com/tapeshelf-org/tapeshelf/internal/library/checking/drivecheck"
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
@@ -706,9 +707,8 @@ func newDoneRow(j job.Job, late []app.Setback, now time.Time) DoneRowVM {
 		row.Result, row.Tone = copy.JobResultDone, ui.Ok
 		switch {
 		case j.Kind == checking.Name:
-			// Such a job is done too when the tape has failed. Its step has a warning then.
 			row.Result = copy.JobResultHealthy
-			if slices.ContainsFunc(j.Steps, func(s job.Step) bool { return s.Warning }) {
+			if badTape(j) {
 				row.Result, row.Tone = copy.JobResultBadTape, ui.Bad
 			}
 		case len(late) > 0:
@@ -720,9 +720,17 @@ func newDoneRow(j job.Job, late []app.Setback, now time.Time) DoneRowVM {
 	return row
 }
 
-// verified reports whether a job has read back what it has written.
+// badTape reports whether a check has found something wrong with its tape. Such a job is done too, and
+// only the warning of its step says so.
+func badTape(j job.Job) bool {
+	return j.Kind == checking.Name && slices.ContainsFunc(j.Steps, func(s job.Step) bool { return s.Warning })
+}
+
+// verified reports whether a job has read back what it has written. The two kinds that only read tapes
+// have a step with this name too, and it is also done when it has found something wrong.
 func verified(j job.Job) bool {
-	return slices.ContainsFunc(j.Steps, func(s job.Step) bool { return s.Name == job.StepVerify && s.State == job.StepDone })
+	return j.Kind != checking.Name && j.Kind != drivecheck.Name &&
+		slices.ContainsFunc(j.Steps, func(s job.Step) bool { return s.Name == job.StepVerify && s.State == job.StepDone && !s.Warning })
 }
 
 // whyLate says what has held up a job, and until when. If that was more than one thing, the first
