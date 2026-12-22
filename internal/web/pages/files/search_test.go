@@ -5,9 +5,11 @@ import (
 	"testing"
 
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
+	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
 	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
 )
 
 // Search is orange until "Restore · add to queue" is there, so a view has one orange button.
@@ -56,5 +58,37 @@ func TestWordsOfTheSearch(t *testing.T) {
 	}
 	if body := newRecorder(fixture.FreshInstall).form(routes.Restore()).Body.String(); !strings.Contains(body, copy.RestoreFindFiles) {
 		t.Error("without an exporter, the field names titles")
+	}
+}
+
+// A page of a search that ended early because the catalog is large says so, also when the items
+// of its files fill it up to a page. Only a page of files is full.
+func TestAPageOfASearchIsFullWithItsFiles(t *testing.T) {
+	t.Parallel()
+	page := func(files, items int) RestoreVM {
+		d := restoreData{searches: true, next: "on", ask: request{RestoreView: routes.RestoreView{Text: "a"}}}
+		for range files {
+			d.hits = append(d.hits, hit{file: &collection.File{}})
+		}
+		for range items {
+			d.hits = append(d.hits, hit{item: &collection.Item{}})
+		}
+		var vm RestoreVM
+		listOfHits(&vm, d, nil, golden.Now)
+		return vm
+	}
+	for _, tt := range []struct {
+		files, items int
+		title        string
+		partly       bool
+	}{
+		{atOnce, itemsOfHits, "55 results so far", false},
+		{atOnce - itemsOfHits, itemsOfHits, "50 results so far", true},
+		{atOnce - 1, 0, "49 results so far", true},
+	} {
+		vm := page(tt.files, tt.items)
+		if vm.Title != tt.title || (vm.Partly != "") != tt.partly {
+			t.Errorf("%d files and %d items: %q, partly %q; want %q, partly %v", tt.files, tt.items, vm.Title, vm.Partly, tt.title, tt.partly)
+		}
 	}
 }

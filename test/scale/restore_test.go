@@ -130,7 +130,8 @@ func TestRestoreFromALargeCollection(t *testing.T) {
 	}
 	media := root + "/media"
 	ask("the folder with 2,000 folders", routes.RestoreWith(routes.RestoreView{Collection: "media", Path: media}), "folder 0049/", `name="next"`)
-	ask("a search with 100,000 hits", routes.RestoreWith(routes.RestoreView{Text: "needle"}), "50 results", `name="next"`)
+	// A page has 50 files and the first 5 items to which they belong, and counts both.
+	ask("a search with 100,000 hits", routes.RestoreWith(routes.RestoreView{Text: "needle"}), "<h2>55 results so far</h2>", `name="next"`)
 	ask("a search without a hit", routes.RestoreWith(routes.RestoreView{Text: "needle nothing"}))
 	everything := routes.RestoreView{Folders: []string{"media:" + media}}
 	ask("everything selected", routes.RestoreWith(everything), "Restore 300,000 files")

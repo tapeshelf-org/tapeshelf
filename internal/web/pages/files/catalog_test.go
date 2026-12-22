@@ -2,6 +2,7 @@ package files
 
 import (
 	"errors"
+	"fmt"
 	"html"
 	"io"
 	"log/slog"
@@ -39,6 +40,105 @@ import (
 	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
 )
 
+// realApp is the application with an empty catalog. Root is the storage folder.
+func realApp(t *testing.T) (a *app.App, files *catalog.Catalog, tapes *library.Library, root string) {
+	t.Helper()
+	ctx := access.With(t.Context(), accesstest.Owner)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	root = t.TempDir()
+	log, st, bus := slog.New(slog.NewTextHandler(io.Discard, nil)), storetest.New(t), events.New()
+	registry, err := drives.Open(ctx, log, st, bus, nil)
+	must(err)
+	cfg, err := config.Load([]string{"TAPESHELF_DATA_DIR=" + t.TempDir()})
+	must(err)
+	current, err := settings.Open(ctx, cfg, st)
+	must(err)
+	jobs := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry})
+	a = app.New(log, st, registry, jobs, app.Versions{})
+	a.UseSetup(setuptest.Done(t, st, bus))
+	tapes, files = library.New(st, bus, current), catalog.New(st)
+	a.UseLibrary(tapes)
+	folders := storage.New(storage.Config{Root: root, Log: log, Bus: bus})
+	a.UseStorage(folders, current.Get)
+	collections := collection.New(st, bus, folders)
+	a.UseCollections(collections)
+	jobs.Register(restoring.Name, restoring.New(restoring.Config{
+		Log: log, Store: st, Collections: collections, Catalog: files, Library: tapes,
+		Drives: registry, Folders: folders, Settings: current.Get, StorageDir: root,
+	}))
+	return a, files, tapes, root
+}
+
+// A search with more hits than a page shows a page of files and the first items to which they
+// belong, and its title counts both, as the mockup counts a whole item as a result. The scale
+// test asks the same of 100,000 hits, but is not in make ci.
+func TestPagesOfALargeSearch(t *testing.T) {
+	t.Parallel()
+	ctx := access.With(t.Context(), accesstest.Owner)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, files, _, _ := realApp(t)
+	name, kind := "Games", collection.Archive
+	_, err := a.CreateCollection(ctx, collection.Changes{Name: &name, Kind: &kind}, nil)
+	must(err)
+	scan, err := files.StartScan(ctx, catalogtest.Now)
+	must(err)
+	// Two full pages and 10 hits more, in 8 items that take turns, so every page has hits in
+	// more items than it shows.
+	batch := catalog.Batch{Scan: scan, Collection: 1}
+	for i := range 110 {
+		item := fmt.Sprintf("games/Game %d", i%8)
+		path := fmt.Sprintf("%s/needle-%03d.bin", item, i)
+		batch.Found = append(batch.Found, catalog.Found{Path: path, Item: item, Size: 1, ModTime: catalogtest.Now, SHA256: catalogtest.Hash(path)})
+	}
+	batch.Found = append(batch.Found, catalog.Found{Path: "games/Game 0/other.bin", Item: "games/Game 0", Size: 1, ModTime: catalogtest.Now})
+	_, err = files.RecordScan(ctx, batch)
+	must(err)
+	must(files.FinishScan(ctx, scan, catalogtest.Now, nil))
+
+	address := routes.RestoreWith(routes.RestoreView{Text: "needle"})
+	for n, want := range []struct {
+		title        string
+		files, items int
+	}{
+		{"55 results so far", 50, 5},
+		{"55 results on this page", 50, 5},
+		{"15 results on this page", 10, 5},
+	} {
+		r := httptest.NewRequest("GET", address, nil)
+		r.Header.Set("HX-Request", "true")
+		body := serve(a, func() time.Time { return golden.Now }, r).Body.String()
+		if !strings.Contains(body, "<h2>"+want.title+"</h2>") {
+			_, title, _ := strings.Cut(body, "<h2>")
+			title, _, _ = strings.Cut(title, "</h2>")
+			t.Errorf("page %d is titled %q, want %q", n+1, title, want.title)
+		}
+		if got := strings.Count(body, `<tr id="file-`); got != want.files {
+			t.Errorf("page %d has %d files, want %d", n+1, got, want.files)
+		}
+		if got := strings.Count(body, `<tr id="item-`); got != want.items {
+			t.Errorf("page %d has %d items, want %d", n+1, got, want.items)
+		}
+		if strings.Contains(body, copy.FilesPartly) {
+			t.Errorf("page %d says that it is not complete", n+1)
+		}
+		_, next, ok := strings.Cut(body, `name="next" value="`)
+		if next, _, _ = strings.Cut(next, `"`); ok != (n < 2) {
+			t.Fatalf("page %d goes on: %v", n+1, ok)
+		}
+		address = routes.RestoreWith(routes.RestoreView{Text: "needle"}) + "&next=" + url.QueryEscape(html.UnescapeString(next))
+	}
+}
+
 // The pages with the real application, whose catalog has files in every state.
 func TestRealCatalog(t *testing.T) {
 	t.Parallel()
@@ -49,30 +149,12 @@ func TestRealCatalog(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	root := t.TempDir()
-	log, st, bus := slog.New(slog.NewTextHandler(io.Discard, nil)), storetest.New(t), events.New()
-	registry, err := drives.Open(ctx, log, st, bus, nil)
-	must(err)
-	cfg, err := config.Load([]string{"TAPESHELF_DATA_DIR=" + t.TempDir()})
-	must(err)
-	current, err := settings.Open(ctx, cfg, st)
-	must(err)
-	jobs := job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry})
-	a := app.New(log, st, registry, jobs, app.Versions{})
-	a.UseSetup(setuptest.Done(t, st, bus))
-	tapes, files := library.New(st, bus, current), catalog.New(st)
-	a.UseLibrary(tapes)
-	folders := storage.New(storage.Config{Root: root, Log: log, Bus: bus})
-	a.UseStorage(folders, current.Get)
-	collections := collection.New(st, bus, folders)
-	a.UseCollections(collections)
-	jobs.Register(restoring.Name, restoring.New(restoring.Config{
-		Log: log, Store: st, Collections: collections, Catalog: files, Library: tapes,
-		Drives: registry, Folders: folders, Settings: current.Get, StorageDir: root,
-	}))
+	a, files, tapes, root := realApp(t)
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	var err error
 
 	rd := render.New(log)
-	live := sse.New(rd, a, eventstream.New(bus, a.StillAllowed))
+	live := sse.New(rd, a, eventstream.New(events.New(), a.StillAllowed))
 	now := func() time.Time { return golden.Now }
 	h := New(rd, live, a, now)
 	restore := NewRestore(rd, live, a, now)

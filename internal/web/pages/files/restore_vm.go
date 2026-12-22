@@ -202,8 +202,9 @@ func listOfHits(vm *RestoreVM, d restoreData, names map[string]string, now time.
 	if d.past.is() {
 		pastHits(vm, d, now)
 	}
-	// Items count for the title, but not for whether the search goes on, because a page has an
-	// item only if it has one of its files.
+	// Items count for the title, which counts the rows as the mockup does: a full page of a
+	// search has atOnce files and up to itemsOfHits items. They do not count for whether the
+	// page is full, because a page has an item only if it has one of its files.
 	files, items, pictures := 0, 0, false
 	for _, one := range d.hits {
 		if one.past != nil {
@@ -231,7 +232,7 @@ func listOfHits(vm *RestoreVM, d restoreData, names map[string]string, now time.
 	}
 	vm.Next = d.next
 	switch {
-	case files > 0 && d.next != "" && len(d.hits) < atOnce:
+	case files > 0 && d.next != "" && files < atOnce:
 		vm.Partly = copy.FilesPartly
 	case files > 0:
 	case d.next == "" && !d.searches:
