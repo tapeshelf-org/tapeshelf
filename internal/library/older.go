@@ -1,7 +1,6 @@
 package library
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -94,41 +93,13 @@ func (t *Tx) covered(by *gen.Tape) (firsts, further []*gen.Tape) {
 		}
 		switch v := t.volume(row.VolumeID); {
 		case v.CollectionID != t.volume(by.VolumeID).CollectionID || v.Number < from || v.Number > to:
-		case row.Copy == 1:
+		case row.Copy == 1 && row.PartOf == nil:
 			firsts = append(firsts, row)
 		default:
 			further = append(further, row)
 		}
 	}
 	return firsts, further
-}
-
-// coveredBy returns the tape with several volumes that has taken the place of a tape, or nil. It is
-// for a tape that the catalog learns of only after that one. A tape with several volumes itself can
-// only have given way to a first copy that was written after it: that of a later move.
-func (t *Tx) coveredBy(row *gen.Tape) (found *gen.Tape) {
-	v := t.volume(row.VolumeID)
-	for _, by := range t.tapes {
-		if by.FirstVolume != nil && by.VolumeUuid != nil && by != row && Condition(by.Condition) == OK && by.PartOf == nil &&
-			(row.FirstVolume == nil || row.Copy == 1 && by.Copy == 1 && newer(by, row)) &&
-			t.volume(by.VolumeID).CollectionID == v.CollectionID && t.has(by, v.Number) && (found == nil || by.Copy < found.Copy) {
-			found = by
-		}
-	}
-	return found
-}
-
-// newer says whether a tape was written after another one, by what both say: the last time that each
-// was written, and then when each was formatted. A tape of a move was formatted after the old tapes
-// were written the last time, and so is one that was made from it, so this is the order of the moves.
-func newer(a, b *gen.Tape) bool {
-	at := func(p *int64) int64 {
-		if p == nil {
-			return 0
-		}
-		return *p
-	}
-	return cmp.Or(cmp.Compare(at(a.WrittenAt), at(b.WrittenAt)), cmp.Compare(at(a.FormattedAt), at(b.FormattedAt))) > 0
 }
 
 // copyNumber returns the first number from 2 on that no tape has that is a copy of the same volume,
@@ -151,7 +122,7 @@ func (t *Tx) follow(old, by *gen.Tape) error {
 		if row.PartOf == nil || *row.PartOf != old.ID || row == by {
 			continue
 		}
-		known := same(row, old) && !t.recovering
+		known := same(row, old)
 		if row.PartOf, row.PartAt = &by.ID, nil; known {
 			row.PartAt = by.WrittenAt
 		}
@@ -279,7 +250,7 @@ func (t *Tx) setOlder(row, by *gen.Tape, known bool) error {
 	row.Replaces, row.ReplacedBy, row.PartOf, row.PartAt = nil, nil, nil, nil
 	if !equal(row, by) || by.FullAt == nil || !known {
 		row.PartOf = &by.ID
-		if known && !t.recovering {
+		if known {
 			row.PartAt = by.WrittenAt
 		}
 	}

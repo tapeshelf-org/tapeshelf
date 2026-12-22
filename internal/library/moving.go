@@ -173,9 +173,7 @@ func (t *Tx) inPlace(row *gen.Tape, settle func() error) error {
 		return err
 	}
 	// The last volume has only one tape for each copy, so the new one comes after that.
-	if !t.recovering {
-		row.InPlaceAt = new(t.now.Unix())
-	}
+	row.InPlaceAt = new(t.now.Unix())
 	if err := t.q.SetTapeInPlace(t.ctx, gen.SetTapeInPlaceParams{InPlaceAt: row.InPlaceAt, ID: row.ID}); err != nil {
 		return err
 	}

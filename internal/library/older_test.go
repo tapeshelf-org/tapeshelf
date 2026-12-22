@@ -469,21 +469,6 @@ func timeless(fates []library.Fate) []library.Fate {
 // T003, and in some cases from there to T004.
 func TestOlderCopiesAfterARecovery(t *testing.T) {
 	t.Parallel()
-	at := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
-	of := func(n, first, volume, copy int, full bool) library.Described {
-		return library.Described{
-			ID: fmt.Sprintf("T%03d", n), Barcode: fmt.Sprintf("T%05dL5", n), Generation: 5, Cartridge: fmt.Sprint("HU", n), UUID: fmt.Sprint("uuid ", n), Collection: "ps5",
-			FirstVolume: first, Volume: volume, Copy: copy, Full: full, FormattedAt: at, WrittenAt: at.Add(time.Duration(n) * time.Hour), Usage: empty,
-		}
-	}
-	// read adds tapes as internal/recovery does: the files come between the two calls.
-	read := func(s *shelf, all ...library.Described) {
-		for _, d := range all {
-			s.do(func(t *library.Tx) error { _, err := t.Describe(d); return err })
-			s.onTape(d.ID, "games/"+d.ID)
-			s.do(func(t *library.Tx) error { return t.CloseDescribed(d) })
-		}
-	}
 	// after looks at the older copies of the last new tape, which is open, and fills it.
 	after := func(s *shelf, first, second, last string) {
 		s.Helper()
@@ -507,46 +492,24 @@ func TestOlderCopiesAfterARecovery(t *testing.T) {
 		s.want("the full volume", fmt.Sprint(s.volume(2), ", missing ", missing()), "closed "+last+" written, planned, missing 1")
 	}
 
-	// Nothing is left of the catalog, and every tape is read. internal/recovery adds them the oldest
-	// first, but the library does not need that: the old tapes come in two orders, and the tapes of the
-	// moves at every place among them, also T004 before T003.
-	for _, tt := range []struct {
-		last, notes string // the notes on the old tapes; T00N is T003 or T004
-	}{
-		{"T003", "T001 PS5 Vol. 1 · replaced by T00N, T002 PS5 Vol. 2 · replaced by T00N"},
-		{"T004", "T001 PS5 Vol. 1 · replaced by T00N, T002 PS5 Vol. 2 · replaced by T00N, T003 PS5 Vol. 1–2 · replaced by T004"},
-	} {
-		old := [][]int{{0, 1, 2, 3}, {1, 3, 2, 0}} // of T001, T101, T002 and T102
-		moves := []int{4, 5}                       // T003 and T004
-		if tt.last == "T003" {
-			moves = moves[:1]
-		}
-		for _, order := range orders(old, moves) {
-			t.Run(fmt.Sprint(tt.last, order), func(t *testing.T) {
+	// Nothing is left of the catalog, and every tape is read. TestTheOrderOfRecoveredTapes has more orders.
+	for _, last := range []string{"T003", "T004"} {
+		for _, back := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, the newest first: %t", last, back), func(t *testing.T) {
 				t.Parallel()
 				s := newShelf(t)
-				all := []library.Described{of(1, 0, 1, 1, true), of(101, 0, 1, 2, true), of(2, 0, 2, 1, true), of(102, 0, 2, 2, true), of(3, 1, 2, 1, tt.last != "T003"), of(4, 1, 2, 1, false)}
-				for _, i := range order {
-					read(s, all[i])
+				all := []said{says("T001", "1-1/1", 1), says("T002", "2-2/1", 2), says("T101", "1-1/2", 3), says("T102", "2-2/2", 4), says("T003", "1-2/1", 5)}
+				if last == "T004" {
+					all = append(all, says("T004", "1-2/1", 6))
 				}
-				firsts, want := []string{"T001", "T002"}, "T001 replaced, T002 replaced"
-				if tt.last == "T004" {
-					firsts, want = append(firsts, "T003"), want+", T003 replaced"
+				all[len(all)-1] = all[len(all)-1].open()
+				if back {
+					slices.Reverse(all)
 				}
-				s.want("the first copies", s.roles(firsts...), want)
-				// A first copy names the tape of the first move if that was read before it, and otherwise
-				// the tape of the second one, which has its files too.
-				var notes []string
-				for _, id := range []string{"T001", "T002", "T003", "T101", "T102"} {
-					if text := s.tape(id).MarkText(); text != "" {
-						if id != "T003" {
-							text = strings.ReplaceAll(strings.ReplaceAll(text, "T003", "T00N"), "T004", "T00N")
-						}
-						notes = append(notes, id+" "+text)
-					}
+				for _, d := range all {
+					s.readsTape(d)
 				}
-				s.want("the notes", strings.Join(notes, ", "), tt.notes)
-				after(s, "T101", "T102", tt.last)
+				after(s, "T101", "T102", last)
 			})
 		}
 	}
@@ -562,7 +525,7 @@ func TestOlderCopiesAfterARecovery(t *testing.T) {
 			if s.sets(2) != 1 {
 				t.Fatalf("before the recovery, the older copies are %d whole ones", s.sets(2))
 			}
-			read(s, of(4, 1, 2, 1, false))
+			s.readsTape(says("T004", "1-2/1", 6, "games/new").open())
 			s.want("the tape of the first move", s.roles(number), number+" replaced")
 			after(s, "T001", "T002", "T004")
 		})
@@ -578,7 +541,7 @@ func TestOlderCopiesAfterARecovery(t *testing.T) {
 			if s.sets(1) != 1 {
 				t.Fatalf("before the recovery, the older copies are %d whole ones", s.sets(1))
 			}
-			read(s, of(3, 0, 1, 1, false))
+			s.readsTape(says("T003", "1-1/1", 6, "games/new").open())
 			s.want("the tapes", s.roles("T001", "T002", "T003"), "T001 copy 2 of T003, T002 replaced, T003 copy 1")
 			if got := s.sets(1); got != 0 {
 				t.Errorf("the older copies are %d whole ones", got)
@@ -587,23 +550,4 @@ func TestOlderCopiesAfterARecovery(t *testing.T) {
 			s.want("the full volume", s.volume(1), "closed T003 written, planned")
 		})
 	})
-}
-
-// orders returns orders in which to read tapes: those of each list in old in the order of the list, and
-// those in moves at every place among them, in every order among each other.
-func orders(old [][]int, moves []int) (all [][]int) {
-	var place func(order []int, left []int)
-	place = func(order []int, left []int) {
-		if len(left) == 0 {
-			all = append(all, order)
-			return
-		}
-		for i := range len(order) + 1 {
-			place(slices.Insert(slices.Clone(order), i, left[0]), left[1:])
-		}
-	}
-	for _, o := range old {
-		place(o, moves)
-	}
-	return all
 }

@@ -28,7 +28,6 @@ type Described struct {
 	Volume, Copy           int
 	FirstVolume            int  // see Tape.FirstVolume
 	Incomplete             bool // files were still moving to it from older tapes
-	Partly                 bool // the description is damaged, so more was on it than it says
 	Full                   bool
 	FormattedAt, WrittenAt time.Time
 	Usage                  tape.Usage // zero if nobody knows
@@ -37,8 +36,7 @@ type Described struct {
 
 // Describe returns the tape with this description, and adds it if the registry does not have
 // it. Then files can be added to it, until CloseDescribed, also if it was full. The error is ErrNotOurs
-// if it does not fit to what the registry has. The order of the tapes does not matter, with one
-// exception that is below.
+// if it does not fit to what the registry has. The order of the tapes does not matter.
 func (t *Tx) Describe(d Described) (Tape, error) {
 	if row := t.byUUID(d.UUID); row != nil {
 		v := t.volume(row.VolumeID)
@@ -75,21 +73,22 @@ func (t *Tx) Describe(d Described) (Tape, error) {
 	if old == nil {
 		old = t.missing(volume.ID, int64(d.Copy))
 	}
+	// Until CloseDescribed, somebody else can have its place, whichever of them is newer.
 	var replaces *int64
 	var m moved
-	if several := d.FirstVolume > 0 && d.FirstVolume < d.Volume; several || d.Incomplete {
-		// It takes the place of everything between, and not only of one tape. CloseDescribed does it.
-		if m.by = new(int64(noJob)); several {
-			m.first = new(int64(d.FirstVolume))
-		}
+	if d.FirstVolume > 0 && d.FirstVolume < d.Volume {
+		m.first = new(int64(d.FirstVolume))
+	}
+	if d.Incomplete {
+		m.by = new(int64(noJob))
 	} else if old != nil {
 		replaces = &old.ID
 	}
-	// A tape on Standby and the old one that it is going to replace are there together. The tapes may
-	// come in any order, except here: each copy of a volume has one tape on Standby at most, so the tape
-	// of a move that was not done has to come after those of the moves before it. internal/recovery adds
-	// the oldest first.
-	if other := t.making(volume.ID, int64(d.Copy)); other != nil && (Condition(other.Condition) == Standby) == (m.by != nil) {
+	// A tape on Standby and one that is made in the place of another are there together, but no two of a kind.
+	if slices.ContainsFunc(t.tapes, func(other *gen.Tape) bool {
+		standby := Condition(other.Condition) == Standby
+		return isCopy(other, volume.ID, int64(d.Copy)) && standby == d.Incomplete && (standby || Condition(other.Condition) == OK && other.PartOf == nil && (other.VolumeUuid == nil || other.Replaces != nil))
+	}) {
 		return Tape{}, ErrNotOurs
 	}
 	if _, err := t.reserve(noJob, l, volume.ID, int64(d.Copy), replaces, "", m); err != nil {
@@ -120,8 +119,8 @@ func (t *Tx) Describe(d Described) (Tape, error) {
 const noJob = -1
 
 // CloseDescribed records what a tape says about its end, when the catalog has all its files: when it was
-// written the last time, how much is on it, and whether it is full. A tape that was made in the
-// place of another one takes that place now.
+// written the last time, how much is on it, and whether it is full. Then it decides what the tape is, and
+// the others with its volumes; see recovered.go.
 //
 // The copy of the catalog on a tape is older than that, because it was made before the job was
 // done that has written it.
@@ -144,40 +143,14 @@ func (t *Tx) CloseDescribed(d Described) error {
 	if err := errors.Join(t.save(row), t.describes(row, d.OwnBytes)); err != nil {
 		return err
 	}
-	t.recovering = true
-	if err := t.prepare(); err != nil {
-		return err
+	if d.Incomplete && Condition(row.Condition) == Standby {
+		return nil // the old tapes are the ones that count
 	}
-	number := id(row.Prefix, row.Number, row.Digits)
-	by := t.coveredBy(row)
-	giveWay := func() error {
-		row.Replaces = nil // Describe has seen only that the place is taken
-		complete := map[int64]bool{row.ID: t.complete(row)}
-		if row.Copy == 1 {
-			return t.settle(by, []*gen.Tape{row}, nil, complete, false)
-		}
-		return t.settle(by, nil, []*gen.Tape{row}, complete, false)
+	if t.isChain(t.volume(row.VolumeID)) { // it has snapshots of its own, and no tape has several volumes
+		return t.Complete(id(row.Prefix, row.Number, row.Digits))
 	}
-	if Condition(row.Condition) == Standby {
-		if d.Incomplete || d.Partly && slices.ContainsFunc(first(t.covered(row)), func(old *gen.Tape) bool { return Condition(old.Condition) == OK }) {
-			return nil // the old tapes are the ones that count
-		}
-		if by != nil {
-			// The tape of a later move was described first, and has taken the place of this one and of
-			// its old tapes already. This one takes the place of nothing then, and gives way at once.
-			return t.inPlace(row, giveWay)
-		}
-		// Everything on it was read back before it has said that it is complete, so nothing is missing
-		// for it to take its place. The job that would have asked is gone with the catalog.
-		return t.TakePlace(number, false)
-	}
-	if by != nil && row.PartOf == nil {
-		return giveWay()
-	}
-	return t.Complete(number)
+	return t.settleDescribed(row)
 }
-
-func first(firsts, _ []*gen.Tape) []*gen.Tape { return firsts }
 
 func (t *Tx) byUUID(uuid string) *gen.Tape {
 	for _, row := range t.tapes {

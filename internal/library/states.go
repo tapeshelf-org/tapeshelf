@@ -200,9 +200,7 @@ func (t *Tx) Replace(id, by string) error {
 	}
 	before := *row
 	// KeepReplaced needs to know whether the other one gets more files from now on.
-	if row.ReplacedBy, row.PartOf, row.PartAt = &other.ID, nil, nil; !t.recovering {
-		row.PartAt = other.WrittenAt
-	}
+	row.ReplacedBy, row.PartOf, row.PartAt = &other.ID, nil, other.WrittenAt
 	if Condition(row.Condition) == Destroyed {
 		return t.save(row) // it stays destroyed, but nobody misses it any more
 	}
@@ -675,7 +673,7 @@ func (t *Tx) volumeView(v gen.Volume) Volume {
 	case !formatted:
 		result.State = VolumePlanned
 		return result
-	case t.current(v.ID, 1) == nil && t.missing(v.ID, 1) == nil && replaced != nil:
+	case t.current(v.ID, 1) == nil && t.missing(v.ID, 1) == nil && replaced != nil && first == nil:
 		result.State = VolumeReplaced
 	case first == nil || first.FullAt != nil:
 		result.State = VolumeClosed

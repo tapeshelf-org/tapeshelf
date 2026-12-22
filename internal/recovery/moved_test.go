@@ -73,19 +73,26 @@ func (r *rig) counts() (tapes, archived string) {
 }
 
 // Two old tapes and the new one that has everything of them come back in any order, from the copy of
-// the catalog and from the lists of files. No file counts twice.
+// the catalog and from the lists of files. No file counts twice, and none is missing. When the setup has
+// ended, each tape is added at once, in the order of reading. If the list of the new tape is damaged, the
+// old ones go on counting for what it lacks.
 func TestRecoverAfterAMove(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
 		name   string
 		rounds int // that the job does
 		lists  bool
-		orders [][]int
-		want   string
+		// The list of the new tape is damaged, and the setup ends after the first tape.
+		damaged, ends bool
+		orders        [][]int
+		want          string
 	}{
-		{"all of it", 9, false, [][]int{{0, 1, 2}, {2}}, "T001 replaced with 0, T002 replaced with 0, T003 ok with 4"},
-		{"all of it, from the lists", 9, true, [][]int{{0, 1, 2}, {2, 1, 0}, {1, 2, 0}}, "T001 replaced with 0, T002 replaced with 0, T003 ok with 4"},
-		{"a half, which has no description yet", 1, true, [][]int{{0, 1, 2}, {2, 1, 0}}, "T001 ok with 2, T002 ok with 2"},
+		{"all of it", 9, false, false, false, [][]int{{0, 1, 2}, {2}}, "T001 replaced with 0, T002 replaced with 0, T003 ok with 4"},
+		{"all of it, from the lists", 9, true, false, false, [][]int{{0, 1, 2}, {2, 1, 0}, {1, 2, 0}}, "T001 replaced with 0, T002 replaced with 0, T003 ok with 4"},
+		{"a half, which has no description yet", 1, true, false, false, [][]int{{0, 1, 2}, {2, 1, 0}}, "T001 ok with 2, T002 ok with 2"},
+		{"after the setup", 9, false, false, true, [][]int{{0, 2, 1}}, "T001 replaced with 0, T002 replaced with 0, T003 ok with 4"},
+		{"with a damaged list", 9, true, true, false, [][]int{{0, 1, 2}}, "T001 ok with 2, T002 ok with 2, T003 ok with 0"},
+		{"with a damaged list, after the setup", 9, false, true, true, [][]int{{0, 2, 1}}, "T001 ok with 2, T002 ok with 2, T003 ok with 0"},
 	} {
 		for _, order := range tt.orders {
 			t.Run(fmt.Sprint(tt.name, " ", order), func(t *testing.T) {
@@ -109,8 +116,14 @@ func TestRecoverAfterAMove(t *testing.T) {
 							}
 						}
 					}
+					if tt.damaged {
+						r.must(made.Corrupt(manifest, 100))
+					}
 					r.lose()
-					for _, i := range order {
+					for n, i := range order {
+						if n == 1 && tt.ends {
+							r.must(r.setup.End(r.Context()))
+						}
 						r.read(all[i])
 					}
 					tapes, after := r.counts()
@@ -126,9 +139,8 @@ func TestRecoverAfterAMove(t *testing.T) {
 	}
 }
 
-// The library needs the tape of a move that was not done after those of the moves before it; see
-// TestDescribeAnUnfinishedSecondMove in internal/library. So the tapes are added the oldest first,
-// whatever the order of reading was.
+// The tapes are added the oldest first, whatever the order of reading was. The library does not need that,
+// but so the same tapes give the same catalog, down to the numbers of its rows.
 func TestAddsTheOldestFirst(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
