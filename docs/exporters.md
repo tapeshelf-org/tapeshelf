@@ -267,6 +267,8 @@ This part is fixed more firmly than any other, because nobody can repair a page 
 
 Beside `index.html`, tapeshelf puts files with the data. They are scripts, because a page that was opened from a file can load scripts and nothing else. Each of them calls one function, which the view has to define before it loads the file with `<script src>`.
 
+**Define `tapeshelfSummary` in `index.html` itself**, as the smallest view below does, and not only in a script beside it. Any file beside `index.html` can fail to load: on an old tape it can be damaged, and in tapeshelf a new answer can take the place of the old one while the view still loads. The browser then goes on with the next script. If that is `data.js` and nobody has defined `tapeshelfSummary`, the page stops with an error and shows nothing. If a view needs another script, let `index.html` keep the data, and say on the page when that script or `data.js` is missing. In tapeshelf, the next view follows by itself. A view that defines it only in another file works as before, except in that case.
+
 | File | What it does |
 | --- | --- |
 | `data.js` | Calls `tapeshelfSummary({…})` once |
@@ -384,8 +386,8 @@ It searches, shows an entry with its picture, path, tapes and links, and does ev
 <script src="data.js"></script>
 <script>
   at("search").value = new URLSearchParams(location.hash.slice(1)).get("q") || "";
-  at("search").oninput = list;
-  list();
+  if (data) { at("search").oninput = list; list(); }
+  else add(at("opened"), "p", "The file data.js beside this page is missing or damaged. In tapeshelf, load the page again.");
 </script>
 ```
 

@@ -56,6 +56,20 @@ func TestTheExampleViewFromAFile(t *testing.T) {
 	}
 }
 
+// The example says so if its data is missing, as it asks of every view.
+func TestTheExampleViewWithoutItsData(t *testing.T) {
+	t.Parallel()
+	dir := exampleView(t, func(text string) string { return text })
+	if err := os.Remove(filepath.Join(dir, "data.js")); err != nil {
+		t.Fatal(err)
+	}
+	p := open(t, "file://"+filepath.ToSlash(dir)+"/index.html")
+	p.expect("data.js")
+	if got := value[string](p, `document.body.innerText`); !strings.Contains(got, "data.js beside this page is missing") {
+		t.Errorf("the page says %q", got)
+	}
+}
+
 // The picture of an entry comes later than its texts, and with a slow NAS much later. A click
 // on a link reaches it all the same, even if the picture comes while the button is down.
 func TestThePictureMovesNoLink(t *testing.T) {

@@ -357,3 +357,30 @@ func TestTheOwnViewOfATape(t *testing.T) {
 		t.Errorf("without the data, the page says %s", got)
 	}
 }
+
+// A tape can lose any file. Without the script, the browser goes on with the data, and nothing
+// but the page itself is there to say what is wrong.
+func TestTheOwnViewWithoutItsScript(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		damage  func(script string) error
+		problem string
+	}{
+		"missing":    {os.Remove, "summaryview.js"},
+		"cut off":    {func(script string) error { return os.Truncate(script, 20_000) }, "SyntaxError"},
+		"only zeros": {func(script string) error { return os.WriteFile(script, make([]byte, 20_000), 0o600) }, "SyntaxError"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			folder := ownView(t, games(), []summary.ViewEntry{{Entry: summary.Entry{Path: "a", Title: "A"}}}, nil)
+			if err := tt.damage(filepath.Join(folder, "summaryview.js")); err != nil {
+				t.Fatal(err)
+			}
+			p := open(t, fileURL(folder))
+			p.expect(tt.problem)
+			if got := value[string](p, `document.body.innerText`); !strings.HasPrefix(got, "The page could not be shown, because the file summaryview.js beside it is missing or damaged.") {
+				t.Errorf("the page says %s", got)
+			}
+		})
+	}
+}

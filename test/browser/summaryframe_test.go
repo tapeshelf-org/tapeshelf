@@ -371,6 +371,86 @@ func TestAnOpenSummaryIsReplaced(t *testing.T) {
 	}
 }
 
+// heldStream calls wait before each message of an event stream.
+type heldStream struct {
+	http.ResponseWriter
+	wait func()
+}
+
+func (s heldStream) Unwrap() http.ResponseWriter { return s.ResponseWriter }
+
+func (s heldStream) Write(p []byte) (int, error) {
+	s.wait()
+	return s.ResponseWriter.Write(p)
+}
+
+// A new summary can come while the frame still loads the one before. Its address counts no more
+// then, so a script can be refused although the browser has the entries already, and it runs
+// those all the same. The page says so without an error, until the next frame takes its place.
+func TestASummaryThatIsReplacedWhileItLoads(t *testing.T) {
+	t.Parallel()
+	s := newSummarySite(t, "work/a")
+	s.exporter.Says(`{"path":"work/a","title":"First"}`)
+	s.ask()
+
+	// The script of the view waits before the program sees the request, and the next frame waits
+	// in the event stream.
+	var holdsScript, holdsStream atomic.Bool
+	scriptAsked, dataSent := make(chan struct{}, 10), make(chan struct{}, 10)
+	script, stream := make(chan struct{}), make(chan struct{})
+	wait := func(r *http.Request, until <-chan struct{}) {
+		select {
+		case <-until:
+		case <-r.Context().Done():
+		}
+	}
+	// The frame tells the page around it what it says, because nobody can look into it.
+	const tells = `<script>addEventListener("load", () => {
+		const state = document.getElementById("state");
+		parent.postMessage({ type: "says", text: state.hidden ? document.getElementById("entries").innerText : state.textContent }, "*");
+	})</script>`
+	url := serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		view := strings.Contains(r.URL.Path, "/summary/view/")
+		switch {
+		case view && strings.HasSuffix(r.URL.Path, "/"+summary.ViewIndex):
+			s.requests.ServeHTTP(w, r)
+			io.WriteString(w, tells)
+			return
+		case view && strings.HasSuffix(r.URL.Path, "/summaryview.js") && holdsScript.Load():
+			scriptAsked <- struct{}{}
+			wait(r, script)
+		case view && strings.HasSuffix(r.URL.Path, "/"+summary.ViewData) && holdsScript.Load():
+			s.requests.ServeHTTP(w, r)
+			dataSent <- struct{}{}
+			return
+		case r.URL.Path == "/events":
+			w = heldStream{w, func() {
+				if holdsStream.Load() {
+					wait(r, stream)
+				}
+			}}
+		}
+		s.requests.ServeHTTP(w, r)
+	}))
+	p := open(t, url+routes.CollectionSummary("work"))
+	p.run(`window.said = ""; addEventListener("message", (e) => { if (e.data.type === "says") said = e.data.text })`)
+
+	holdsScript.Store(true)
+	s.exporter.Says(`{"path":"work/a","title":"Second"}`)
+	s.ask()
+	receive(t, "the request for the script of the view", scriptAsked)
+	receive(t, "the answer with the entries", dataSent)
+	holdsStream.Store(true)
+	s.exporter.Says(`{"path":"work/a","title":"Third"}`)
+	s.ask()
+	holdsScript.Store(false)
+	p.expect("/summaryview.js: ") // the browser says it in one of two ways
+	close(script)
+	p.waitUntil("the frame says what is wrong", `said.includes("summaryview.js beside it is missing or damaged")`)
+	close(stream)
+	p.waitUntil("the next summary is there", `said.includes("Third")`)
+}
+
 // The example of docs/exporters.md works in tapeshelf itself, with the data that tapeshelf
 // writes: the search in the address is the only thing that differs from a tape.
 func TestTheExampleViewInTapeshelf(t *testing.T) {

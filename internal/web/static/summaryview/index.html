@@ -33,6 +33,16 @@
 </main>
 <p id="state" class="state" role="status">The summary is loading…</p>
 <noscript><p class="state">This page needs JavaScript. The entries are also in the file data.js, which any text editor opens.</p></noscript>
+<script>
+	// The next file puts its own function in the place of this one. If it is missing or damaged,
+	// data.js still finds a function, and the page says what is wrong.
+	function tapeshelfSummary() {}
+	(function (none) {
+		document.addEventListener("DOMContentLoaded", function () {
+			if (window.tapeshelfSummary === none) document.getElementById("state").textContent = "The page could not be shown, because the file summaryview.js beside it is missing or damaged. The entries are also in the file data.js, which any text editor opens. If you see this in tapeshelf, load the page again.";
+		});
+	})(tapeshelfSummary);
+</script>
 <script src="summaryview.js"></script>
 <script src="data.js"></script>
 </body>
