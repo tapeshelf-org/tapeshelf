@@ -10,6 +10,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/test/golden"
 )
 
 // settingsOf returns the form of a collection of the sample data after a change.
@@ -217,8 +218,9 @@ func TestSuggestsTwoCopies(t *testing.T) {
 		c, _ := sample(t, tt.collection, func(c *collection.Collection) { c.Copies = tt.copies })
 		settings := settingsOf(t, tt.collection, nil, func(c *collection.Collection) { c.Copies = tt.copies })
 		quick := NewQuick(c, quickContext(nil))
-		if (settings.SuggestTwo != nil) != tt.suggests || (quick.SuggestTwo != nil) != tt.suggests {
-			t.Errorf("%s with %d copies: the settings suggest %+v, the card %+v, want %v", tt.collection, tt.copies, settings.SuggestTwo, quick.SuggestTwo, tt.suggests)
+		card := newCard(c, nil, app.ItemChoice{}, nil, nil, nil, listFacts{}, golden.Now) // on Collections
+		if (settings.SuggestTwo != nil) != tt.suggests || (quick.SuggestTwo != nil) != tt.suggests || (card.SuggestTwo != nil) != tt.suggests {
+			t.Errorf("%s with %d copies: the settings suggest %+v, the card of the setup %+v, the card on Collections %+v, want %v", tt.collection, tt.copies, settings.SuggestTwo, quick.SuggestTwo, card.SuggestTwo, tt.suggests)
 		}
 	}
 }

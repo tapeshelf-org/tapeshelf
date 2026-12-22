@@ -185,6 +185,14 @@ func marker(all []drives.Drive, old []library.Tape) (g tape.Generation) {
 	return g
 }
 
+// writesNote says whether the note on a tape with the state library.MarkWriting is being written now. The
+// state also stays after a power cut, and then the tape is in no drive, or in one that is idle or has a job.
+func writesNote(t library.Tape, all []drives.Drive) bool {
+	return slices.ContainsFunc(all, func(d drives.Drive) bool {
+		return d.State == drives.StateBusy && d.Job == 0 && d.Loaded != nil && d.Loaded.Tape == t.ID
+	})
+}
+
 // oldFates says what becomes of each old tape: what it is after the replacement, or before it what it
 // would be. Nothing decides it here: library.Fates asks TakePlace.
 func (a *App) oldFates(ctx context.Context, p MoveProgress, tapes []library.Tape) ([]OldTape, error) {
@@ -241,6 +249,8 @@ func (a *App) oldFates(ctx context.Context, p MoveProgress, tapes []library.Tape
 				}
 			case library.MarkLater:
 				one.Later = true
+			case library.MarkWriting:
+				one.Writing = writesNote(t, a.drives.List())
 			}
 		}
 		all = append(all, one)

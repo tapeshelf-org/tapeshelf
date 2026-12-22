@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -87,6 +88,23 @@ func TestThePlanOnAPhone(t *testing.T) {
 	}
 }
 
+// noteHeld is a drive that writes the note into the chip of an old tape only when the test allows it.
+type noteHeld struct {
+	*fake.Drive
+	release chan struct{}
+}
+
+func (d noteHeld) WriteChip(ctx context.Context, cartridge, text string) error {
+	if strings.Contains(text, "replaced by") {
+		select {
+		case <-d.release:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return d.Drive.WriteChip(ctx, cartridge, text)
+}
+
 // TestMoveAndReplace moves a small collection from an LTO-5 tape to an LTO-7 one, with a drive for
 // each, from the plan to the replacement. The old tape gets its note by itself when it is in a drive
 // that writes to it again, and Print labels has a sticker for it.
@@ -112,7 +130,8 @@ func TestMoveAndReplace(t *testing.T) {
 		t.Fatal(err)
 	}
 	var plugged sync.Mutex
-	connected := []tape.Drive{old}
+	release := make(chan struct{})
+	connected := []tape.Drive{noteHeld{old, release}}
 	source := func(context.Context) ([]tape.Drive, error) {
 		plugged.Lock()
 		defer plugged.Unlock()
@@ -169,8 +188,9 @@ func TestMoveAndReplace(t *testing.T) {
 	if err := errors.Join(old.PullOut(), old.Insert(blank)); err != nil {
 		t.Fatal(err)
 	}
-	// Only the state: while the note is written, the text next to the number says that the tape is
-	// "marked as soon as it is free".
+	// The marker has begun and is held, and the row says so. Then the state alone tells that it is done.
+	p.waitUntil("the note is being written", row(`row.querySelector(".grow").textContent.includes("in the LTO-5 drive, its note is being written now") && row.querySelector(".grow + .small")?.textContent === "marking"`))
+	close(release)
 	p.waitUntil("the old tape is marked", row(`row.querySelector(".grow + .small")?.textContent === "marked"`))
 	if got := value[string](p, `fetch("/api/v1/tapes/T001").then(r => r.json()).then(t => t.state + " " + t.mark.state)`); got != "replaced done" {
 		t.Errorf("the old tape is %q", got)

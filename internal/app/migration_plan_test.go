@@ -287,3 +287,24 @@ func TestMoveKeepsWhatTheTapesHave(t *testing.T) {
 		}
 	}
 }
+
+// The state of the note stays "writing" after a power cut, so it is only being written while the drive
+// that has the tape works without a job.
+func TestTheNoteIsBeingWritten(t *testing.T) {
+	loaded := func(number string) *drives.Loaded { return &drives.Loaded{Tape: number} }
+	for _, tt := range []struct {
+		name  string
+		drive drives.Drive
+		want  bool
+	}{
+		{"the marker has the drive", drives.Drive{State: drives.StateBusy, Loaded: loaded("T001")}, true},
+		{"nobody has it", drives.Drive{State: drives.StateIdle, Loaded: loaded("T001")}, false},
+		{"a job has it", drives.Drive{State: drives.StateBusy, Job: 57, Loaded: loaded("T001")}, false},
+		{"another tape is in it", drives.Drive{State: drives.StateBusy, Loaded: loaded("T002")}, false},
+		{"it is empty", drives.Drive{State: drives.StateBusy}, false},
+	} {
+		if got := writesNote(library.Tape{ID: "T001"}, []drives.Drive{tt.drive}); got != tt.want {
+			t.Errorf("%s: %t, want %t", tt.name, got, tt.want)
+		}
+	}
+}

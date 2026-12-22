@@ -70,6 +70,9 @@ templ card(c CardVM) {
 						}
 						· <a href={ c.SettingsURL } aria-label={ copy.CollectionOf(copy.Settings, c.Name) }>{ copy.Settings }</a>
 					</div>
+					if s := c.SuggestTwo; s != nil {
+						<p class="caption"><b>{ s.Title }</b> { s.Why }</p>
+					}
 				</div>
 				<div class="collection-state">
 					<div>

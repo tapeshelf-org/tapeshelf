@@ -523,6 +523,10 @@ func TestMove(t *testing.T) {
 		p.OldTapes[2].Drive, p.OldTapes[2].MarkedAt = "", &day
 		p.OldTapes[0].MarkedAt, p.OldTapes[0].ChipOnly = &day, true
 	}
+	writing := func(t app.OldTape) app.OldTape {
+		t.Drive, t.MarkedAt, t.Writing = "HU1", nil, true
+		return t
+	}
 	for _, tt := range []struct {
 		name    string
 		change  func(*app.MoveProgress)
@@ -554,6 +558,8 @@ func TestMove(t *testing.T) {
 		{"failed", working(job.Failed, job.StepWrite, nil),
 			"PS5 → LTO-7: ended early", "2 · New tapes", "ended early", "The move ended early. Nothing has changed: the old tapes are in the catalog as before, and you can start again.", "todo todo todo todo", "next: insert T001 + blank LTO-7"},
 		{"replaced", replaced, "PS5 → LTO-7: moved", "", "", "", "done done done done", "replaced"},
+		{"marking", func(p *app.MoveProgress) { replaced(p); p.OldTapes[2] = writing(p.OldTapes[2]) },
+			"PS5 → LTO-7: moved", "", "", "", "done done done done", "replaced"},
 		{"replaced long ago", func(p *app.MoveProgress) { replaced(p); p.Job = nil }, "PS5 → LTO-7: moved", "", "", "", "done done done done", "replaced"},
 	} {
 		p := moving(t, tt.change)

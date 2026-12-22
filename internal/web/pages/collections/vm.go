@@ -51,6 +51,7 @@ type CardVM struct {
 	ItemsURL              string   // where the user chooses items, or "" without a choice
 	Later, LaterAmount    string   // what is kept for later, or ""
 	Problems              []string // of the folders, from the last scan
+	SuggestTwo            *SuggestVM
 
 	State   string
 	Tone    ui.Tone
@@ -124,7 +125,7 @@ func newCard(c collection.Collection, all []collection.Collection, choice app.It
 		ID: listID + "-" + c.ID, Name: c.Name, Kind: copy.CollectionKind(string(c.Kind)), KindTone: kindTone(c.Kind),
 		Amounts: amounts(c), Settings: settings(c, f),
 		FilesURL: routes.CollectionFiles(c.ID), SettingsURL: routes.CollectionSettings(c.ID),
-		VolumesLabel: copy.CollectionVolumes(c.Name),
+		VolumesLabel: copy.CollectionVolumes(c.Name), SuggestTwo: newSuggestTwo(c.Kind, c.Copies),
 	}
 	if c.Settings.Exporter != nil {
 		card.SummaryURL = routes.CollectionSummary(c.ID)

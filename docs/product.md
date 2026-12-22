@@ -1613,7 +1613,7 @@ The job that copies a collection to new tapes and reads them back is built, and 
 - The page about a collection follows the newest move job of the collection, also after the replacement. Before the replacement it says what each old tape will become, as the library would decide it at that moment.
 - Files that no new tape has, because nobody had them any more, are listed with a link to them. Replace then asks first, and sends their number, which the server wants.
 - "change" next to what becomes of the old tapes switches to a replacement that keeps no old tape as a copy. It is in the address of the page, and the button sends it.
-- After the replacement, every old tape has a row with the state of its note. "Mark later" for a tape that is not in a drive stops the page from asking for it; the note is then written whenever the tape is in a drive. "Print stickers" leads to Print labels with these tapes.
+- After the replacement, every old tape has a row with the state of its note, also while it is being written. "Mark later" for a tape that is not in a drive stops the page from asking for it; the note is then written whenever the tape is in a drive. "Print stickers" leads to Print labels with these tapes.
 - The panel of a tape on the page Tapes shows the note of an old tape and whether it is written.
 
 ### The plan and its choices

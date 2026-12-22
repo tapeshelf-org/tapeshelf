@@ -458,6 +458,9 @@ func newMark(p app.MoveProgress, t app.OldTape, target string, now time.Time) Ma
 		if t.ChipOnly {
 			vm.Name += " · " + copy.MovedChipOnly
 		}
+	case t.Writing:
+		vm.Name += copy.MovedBeingMarked(marker)
+		vm.State, vm.Tone, vm.Next = copy.MovedMarkWriting, ui.Info, true
 	case p.Marker == 0:
 		vm.Name += copy.MovedNeedsMark
 	case t.Drive != "":

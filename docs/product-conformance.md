@@ -108,7 +108,7 @@ As of December 22, 2026: 1374 decisions; 1351 with a test, 23 not testable here;
 | Decision | Proved by |
 | --- | --- |
 | Copies: pages offer 1 and 2, 3 only through the API; default 1. | `internal/collection` `TestCreateWithDefaults`, `TestSettingsAreChecked` (0 and 4 refused); `internal/web/pages/collections` `TestThreeCopies` |
-| A new collection has 1 copy; New collection, the settings and the card suggest 2 for Archive and Photos as long as they keep 1, and nothing for Snapshot (owner, 2026-12-21). | `internal/collection` `TestTwoCopiesAreOnlySuggested`; `internal/web/pages/collections` `TestSuggestsTwoCopies`, `TestNewPage` (golden `test/golden/pages/collections/new.html`) |
+| A new collection has 1 copy; New collection, the settings, the card on Collections and the one of the setup suggest 2 for Archive and Photos as long as they keep 1, and nothing for Snapshot (owner, 2026-12-21). | `internal/collection` `TestTwoCopiesAreOnlySuggested`; `internal/web/pages/collections` `TestSuggestsTwoCopies`, `TestNewPage` (golden `test/golden/pages/collections/new.html`), `TestPage` (golden `test/golden/pages/collections/page.html`) |
 | Label colour is one of eight; a new collection gets the first unused, then the least used in table order. | `internal/collection` `TestColour`, `TestColoursAtTheSameTime` |
 | A stopped collection's colour counts; the colour changes only when the user changes it. | `internal/collection` `TestColour` (another kind keeps the colour), `TestAStoppedCollectionKeepsItsColour` |
 | Item depth 1 to 3, default 1. | `internal/collection` `TestSettingsAreChecked`, `TestCreateWithDefaults` |
@@ -1606,7 +1606,7 @@ As of December 22, 2026: 1374 decisions; 1351 with a test, 23 not testable here;
 | The page of a collection follows its newest move job, also after the replacement, and says before what each old tape becomes. | `internal/web/pages/migration` `TestMove` (case "replaced long ago"); `internal/library` `TestOldTapesAfterTheReplacement` |
 | Files that no new tape has are listed with a link; Replace asks first and sends their number. | `internal/web/pages/migration` `TestReplaceAndMarks` |
 | "change" switches to a replacement that keeps no old tape as a copy, in the address and in what the button sends. | `internal/web/pages/migration` `TestReplaceAndMarks` |
-| After the replacement every old tape has a row with its note; "Mark later" and "Print stickers" exist only then. | `internal/web/pages/migration` `TestReplaceAndMarks`; `test/e2e` `TestMoveToTwoNewTapes` (labels) |
+| After the replacement every old tape has a row with its note, also while it is being written; "Mark later" and "Print stickers" exist only then. | `internal/web/pages/migration` `TestReplaceAndMarks`, `TestMove` (case "marking"); `internal/app` `TestTheNoteIsBeingWritten`; `test/browser` `TestMoveAndReplace`; `test/e2e` `TestMoveToTwoNewTapes` (labels) |
 | The tape panel shows the note of an old tape and whether it is written. | `internal/web/pages/tapes` `TestTheNoteOnAnOldTape` |
 
 ### The plan and its choices

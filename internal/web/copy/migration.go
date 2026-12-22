@@ -545,6 +545,7 @@ const (
 	MovedSticker     = "Sticker over the old label"
 	MovedMarkLater   = "Mark later"
 	MovedMarkNext    = "next"
+	MovedMarkWriting = "marking"
 	MovedMarkWaiting = "waiting"
 	MovedMarkDone    = "marked"
 	MovedMarkNote    = "Only the small index area is written; the data stays exactly as it was. A write-protected tape gets only the chip name and the sticker. If you'd rather not insert them now, they're marked the next time they're in the drive, for example at the yearly check."
@@ -700,6 +701,10 @@ func MovedInDrive(old string, replaced bool) string {
 		return "in the " + old + " drive, marked as soon as it is free"
 	}
 	return "still in the " + old + " drive, marked right after Replace"
+}
+
+func MovedBeingMarked(old string) string {
+	return "in the " + old + " drive, its note is being written now"
 }
 
 func MovedInsert(old string) string { return "insert it in the " + old + " drive" }

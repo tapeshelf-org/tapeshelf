@@ -282,6 +282,8 @@ type OldTape struct {
 	// Later means that nobody wants to insert it only for the note. It gets the note the next time
 	// that it is in a drive.
 	Later bool
+	// Writing means that the note is being written at this moment.
+	Writing bool
 	// Drive is the serial number of the drive that has the tape now, or "".
 	Drive string
 }
