@@ -212,7 +212,8 @@ func (r *Run) SetTapes(numbers ...string) error {
 
 // SetPresent says which of its tapes the job uses from now on, for a kind that does not count them: a
 // copy reads one tape and writes another one. The one that it writes is the last one. The pages name
-// these while the job runs, is paused or has stopped. It costs nothing if that has not changed, and
+// these while the job runs, is paused or has stopped. What a step begins with is the matter of Presenter:
+// before the first call of Step, somebody can look already. It costs nothing if that has not changed, and
 // says nothing about what the job needs later: see SetTapes and SetNext.
 func (r *Run) SetPresent(numbers ...string) error {
 	now := encode(append([]string{}, numbers...))

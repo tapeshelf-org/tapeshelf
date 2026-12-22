@@ -2032,6 +2032,69 @@ func TestTheTapesInUse(t *testing.T) {
 	})
 }
 
+// The engine stores the tapes that a Presenter uses together with the step. In each call, they are right
+// before the kind has said anything, and what it says there holds until the step is over.
+func TestPresenter(t *testing.T) {
+	bubble(t, func(t *testing.T, _ *fake.Shelf, drive *fake.Drive) {
+		var r *rig
+		look := func(when string, id int64, want ...string) {
+			if j := r.get(id); !slices.Equal(j.TapesInUse(), want) {
+				t.Errorf("%s, the job uses %v, want %v", when, j.TapesInUse(), want)
+			}
+		}
+		kind := jobtest.Presenter{
+			Kind: &jobtest.Kind{
+				OnDescribe: func(json.RawMessage) (job.Description, error) {
+					return job.Description{Title: "Test", Access: job.ReadTape, Tapes: []string{"T001", "T002", "T101"}, Steps: []string{job.StepRead, job.StepWrite, job.StepVerify}}, nil
+				},
+				OnStep: func(_ context.Context, run *job.Run) (job.Outcome, error) {
+					var done string
+					if err := run.Load(&done); err != nil {
+						return job.Outcome{}, err
+					}
+					switch run.Step() {
+					case job.StepRead:
+						look("at the first call", run.ID, "T001")
+						if err := run.SetPresent("T002"); err != nil {
+							return job.Outcome{}, err
+						}
+						err := run.Save("read", nil)
+						look("before the end of read", run.ID, "T002")
+						return job.End(), err
+					case job.StepWrite:
+						look("at the begin of write", run.ID, "T101")
+						// The engine has changed what is stored, so this is a change too.
+						if err := run.SetPresent("T002"); err != nil {
+							return job.Outcome{}, err
+						}
+						look("in write", run.ID, "T002")
+						return job.End(), run.Save("broken", nil)
+					}
+					look("without an answer of the kind", run.ID, "T002")
+					return job.End(), nil
+				},
+			},
+			OnPresent: func(r job.Record, tapes []string, two bool) ([]string, error) {
+				var done string
+				if err := r.Load(&done); err != nil || two {
+					return nil, fmt.Errorf("two is %v, %w", two, err)
+				}
+				switch done {
+				case "":
+					return tapes[:1], nil
+				case "read":
+					return tapes[2:], nil
+				}
+				panic("broken")
+			},
+		}
+		r = start(t, storetest.New(t), one(kind), drive)
+		id := r.queue("test")
+		r.wantState(id, job.Done)
+		look("at the end", id, "T002")
+	})
+}
+
 // The tapes and the place among them change at once, so nobody ever reads the new list with the old place.
 func TestSetTapesAt(t *testing.T) {
 	bubble(t, func(t *testing.T, _ *fake.Shelf, drive *fake.Drive) {

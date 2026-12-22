@@ -90,6 +90,7 @@ type rig struct {
 	free    atomic.Int64
 	mounted string                // what is mounted on the NAS folder
 	spool   *jobtest.SpooledDrive // around the drive that writes, or nil
+	calls   *jobtest.InUse        // looks at the job around every call of Step, if it is not nil
 	*server
 }
 
@@ -222,6 +223,31 @@ func (noBackups) Export(_ context.Context, w io.Writer) error {
 	return err
 }
 
+// watched is the kind with somebody who looks at the job around every call; see rig.calls.
+type watched struct {
+	*Kind
+	r *rig
+}
+
+func (w watched) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
+	if w.r.calls == nil {
+		return w.Kind.Step(ctx, run)
+	}
+	return w.r.calls.Step(ctx, run, w.r.get, w.Kind.Step)
+}
+
+type watchedMover struct {
+	*Mover
+	r *rig
+}
+
+func (w watchedMover) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
+	if w.r.calls == nil {
+		return w.Mover.Step(ctx, run)
+	}
+	return w.r.calls.Step(ctx, run, w.r.get, w.Mover.Step)
+}
+
 // start starts a server on st.
 func (r *rig) start(st *store.Store) {
 	r.t.Helper()
@@ -258,8 +284,8 @@ func (r *rig) start(st *store.Store) {
 		}
 		return &fault.Error{Code: fault.Internal, Message: "internal: " + err.Error(), Cause: err}
 	}})
-	s.engine.Register(Name, s.kind)
-	s.engine.Register(MoveName, s.mover)
+	s.engine.Register(Name, watched{s.kind, r})
+	s.engine.Register(MoveName, watchedMover{s.mover, r})
 	s.engine.Register(copying.Name, s.copies)
 	r.server = s
 	r.must(s.engine.Start(ctx))

@@ -35,10 +35,23 @@ type Kind struct {
 	OnAlone      func(r job.Record) (bool, error)
 }
 
+// Presenter is a Kind that says which tapes its jobs use.
+type Presenter struct {
+	*Kind
+	OnPresent func(r job.Record, tapes []string, two bool) ([]string, error)
+}
+
+// Present implements job.Presenter.
+func (p Presenter) Present(r job.Record, tapes []string, two bool) ([]string, error) {
+	return p.OnPresent(r, tapes, two)
+}
+
 var (
 	_ job.Kind     = (*Kind)(nil)
 	_ job.Follower = (*Kind)(nil)
 	_ job.Pairer   = (*Kind)(nil)
+
+	_ job.Presenter = Presenter{}
 )
 
 // LookAtBoth implements job.Pairer. By default, the job waits for ever.

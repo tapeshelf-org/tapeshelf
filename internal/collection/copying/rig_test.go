@@ -162,6 +162,7 @@ type rig struct {
 	spool      *jobtest.SpooledDrive // around the drive that writes, or nil
 	small      int64                 // the capacity of blank tapes, if it is not the usual one
 	during     bool                  // the setup has not ended
+	calls      *jobtest.InUse        // looks at the job around every call of Step, if it is not nil
 	*server
 }
 
@@ -276,6 +277,19 @@ func (noBackups) Export(_ context.Context, w io.Writer) error {
 	return err
 }
 
+// watched is the kind with somebody who looks at the job around every call; see rig.calls.
+type watched struct {
+	*Kind
+	r *rig
+}
+
+func (w watched) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
+	if w.r.calls == nil {
+		return w.Kind.Step(ctx, run)
+	}
+	return w.r.calls.Step(ctx, run, w.r.get, w.Kind.Step)
+}
+
 // start starts a server on st.
 func (r *rig) start(st *store.Store) {
 	r.t.Helper()
@@ -316,7 +330,7 @@ func (r *rig) start(st *store.Store) {
 		}
 		return &fault.Error{Code: fault.Internal, Message: "internal: " + err.Error(), Cause: err}
 	}})
-	s.engine.Register(Name, s.kind)
+	s.engine.Register(Name, watched{s.kind, r})
 	s.engine.Register("busy", &jobtest.Kind{OnStep: func(ctx context.Context, run *job.Run) (job.Outcome, error) {
 		select { // some other job that needs a drive
 		case <-ctx.Done():

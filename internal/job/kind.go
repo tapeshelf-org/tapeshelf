@@ -129,6 +129,17 @@ type Chooser interface {
 	Fits(role drives.Role) bool
 }
 
+// Presenter is an optional part of a Kind, for one that does not count its tapes and does not use all of
+// them at once, such as a copy.
+type Presenter interface {
+	// Present returns which of its tapes the job uses in the step that begins or goes on now, the one that it
+	// writes last. The engine stores that in the transaction that changes the step, so nobody ever sees
+	// a step with the tapes of another one. It goes by the last checkpoint, which a new job does not
+	// have. tapes are those of the job, and two means that it has a Pair. It must be quick, and must not
+	// call the engine. Run.SetPresent is for a change within a step.
+	Present(job Record, tapes []string, two bool) ([]string, error)
+}
+
 // Choice is what Description says about the drives.
 type Choice struct {
 	Drive string

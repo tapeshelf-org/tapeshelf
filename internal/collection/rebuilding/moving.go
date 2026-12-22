@@ -67,14 +67,15 @@ func (r MoveRequest) Spec() job.Spec {
 	return job.Spec{Kind: MoveName, Params: content}
 }
 
-// Mover implements job.Kind, job.Ender, job.Pairer and job.Chooser.
+// Mover implements job.Kind, job.Ender, job.Pairer, job.Chooser and job.Presenter.
 type Mover struct{ *Kind }
 
 var (
-	_ job.Kind    = (*Mover)(nil)
-	_ job.Ender   = (*Mover)(nil)
-	_ job.Pairer  = (*Mover)(nil)
-	_ job.Chooser = (*Mover)(nil)
+	_ job.Kind      = (*Mover)(nil)
+	_ job.Ender     = (*Mover)(nil)
+	_ job.Pairer    = (*Mover)(nil)
+	_ job.Chooser   = (*Mover)(nil)
+	_ job.Presenter = (*Mover)(nil)
 )
 
 // NewMover returns the kind. Register it as MoveName.
@@ -341,7 +342,22 @@ func (k *Mover) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 	if err := w.sayNext(); err != nil {
 		return w.Explain(ctx, out, relay.OfStore(err))
 	}
-	return w.Explain(ctx, out, w.name())
+	return out, nil
+}
+
+// Present implements job.Presenter.
+func (k *Mover) Present(r job.Record, tapes []string, two bool) ([]string, error) {
+	var c checkpoint
+	if err := r.Load(&c); err != nil {
+		return nil, err
+	}
+	switch {
+	case c.Move != nil:
+		return c.present(c.Move.now().from().Tape), nil
+	case two: // the job is new, see design
+		return []string{tapes[0], tapes[len(tapes)-1]}, nil
+	}
+	return tapes[:1], nil
 }
 
 func (w *work) step(ctx context.Context) (job.Outcome, error) {
@@ -366,12 +382,12 @@ func (w *work) step(ctx context.Context) (job.Outcome, error) {
 			return job.Outcome{}, err
 		}
 	}
-	if err := w.name(); err != nil {
-		return job.Outcome{}, err
-	}
 	name := w.Run.Step()
 	if want := w.c.moveSteps(); name != want[0] && (name != job.StepFinalize || want[0] != job.StepVerify) {
 		return job.Instead(want...), nil
+	}
+	if err := w.name(); err != nil {
+		return job.Outcome{}, err
 	}
 	switch name {
 	case job.StepRead:

@@ -42,3 +42,42 @@ func TestTheTapesInUse(t *testing.T) {
 		})
 	})
 }
+
+// Nobody ever sees a step with the tapes of another one, and not all tapes of the job before its first
+// step has begun to work either.
+func TestTheTapesInUseAroundEveryCall(t *testing.T) {
+	t.Parallel()
+	t.Run("one drive", func(t *testing.T) {
+		with(t, func(t *testing.T, r *rig) {
+			tp, number := r.original()
+			r.calls = &jobtest.InUse{}
+			id, err := r.queue(Request{Tape: number, Copy: 2})
+			r.must(err)
+			if j := r.get(id); len(j.TapesInUse()) != 2 {
+				t.Errorf("in the queue, the job names %q", j.TapesInUse())
+			}
+			r.waitsFor(id, number)
+			r.insert(tp)
+			r.waitsFor(id, "")
+			r.insert(r.blank())
+			r.until(id, func(j *job.Job) bool { return j.State == job.Done })
+			if !r.calls.Has("read T001", "format T101", "write T101", "verify T101", "finalize T101") {
+				t.Errorf("the job has used %q", r.calls.Steps)
+			}
+		})
+	})
+	t.Run("two drives", func(t *testing.T) {
+		withTwo(t, func(t *testing.T, r *rig) {
+			tp, number := r.original()
+			r.insert(r.blank())
+			r.insert2(tp)
+			r.calls = &jobtest.InUse{}
+			id, err := r.queue(Request{Tape: number, Copy: 2})
+			r.must(err)
+			r.until(id, func(j *job.Job) bool { return j.State == job.Done })
+			if !r.calls.Has("format T001 T101", "write T001 T101", "verify T101", "finalize T101") {
+				t.Errorf("the job has used %q", r.calls.Steps)
+			}
+		})
+	})
+}

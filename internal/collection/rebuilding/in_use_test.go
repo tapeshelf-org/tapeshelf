@@ -65,3 +65,42 @@ func TestTheTapesInUse(t *testing.T) {
 		})
 	}
 }
+
+// Nobody ever sees a step with the tapes of another one, and not all tapes of the job before its first
+// step has begun to work either.
+func TestTheTapesInUseAroundEveryCall(t *testing.T) {
+	t.Parallel()
+	t.Run("rebuild", func(t *testing.T) {
+		with(t, func(t *testing.T, r *rig) {
+			r.damaged()
+			r.calls = &jobtest.InUse{}
+			id, err := r.queue(Request{Tape: "T001", WaitForCopy: true})
+			r.must(err)
+			for _, number := range []string{"T001", "T101"} {
+				r.until(id, func(j *job.Job) bool { return j.Wait != nil && j.Wait.Tape == number })
+				r.insert(r.tape(number))
+			}
+			r.until(id, func(j *job.Job) bool { return j.Wait != nil && j.Wait.Reason == job.ReasonBlankTape })
+			r.insert(r.blank())
+			r.until(id, func(j *job.Job) bool { return j.State == job.Done })
+			if !r.calls.Has("read T001", "read T101", "format T002", "write T002", "verify T002", "finalize T002") {
+				t.Errorf("the job has used %q", r.calls.Steps)
+			}
+		})
+	})
+	for two, want := range map[bool][]string{
+		false: {"read T001", "format T004", "write T004", "read T002", "write T004", "read T003", "write T004", "verify T004", "finalize T004"},
+		true:  {"format T001 T004", "write T001 T004", "write T002 T004", "write T003 T004", "verify T004", "finalize T004"},
+	} {
+		t.Run(fmt.Sprintf("move, two drives %v", two), func(t *testing.T) {
+			withMoves(t, two, func(t *testing.T, m *moving) {
+				m.three()
+				m.calls = &jobtest.InUse{}
+				m.done(m.start())
+				if !m.calls.Has(want...) {
+					t.Errorf("the job has used %q", m.calls.Steps)
+				}
+			})
+		})
+	}
+}

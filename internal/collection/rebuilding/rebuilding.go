@@ -112,9 +112,10 @@ type Kind struct {
 }
 
 var (
-	_ job.Kind    = (*Kind)(nil)
-	_ job.Ender   = (*Kind)(nil)
-	_ job.Chooser = (*Kind)(nil)
+	_ job.Kind      = (*Kind)(nil)
+	_ job.Ender     = (*Kind)(nil)
+	_ job.Chooser   = (*Kind)(nil)
+	_ job.Presenter = (*Kind)(nil)
 )
 
 // New returns the kind. Register it as Name.
@@ -367,27 +368,37 @@ func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 		job.StepRead: w.read, job.StepFormat: w.format, job.StepWrite: w.Write, job.StepVerify: w.Verify, job.StepFinalize: w.finalize,
 	}[name]
 	out, err := step(ctx)
-	if out, err = w.Close(ctx, out, err); err != nil {
-		return out, err
-	}
-	return w.Explain(ctx, out, w.name())
+	return w.Close(ctx, out, err)
 }
 
-// name says on the pages which tapes the job works with now: the one that it reads, the new one, or
-// both if it has two drives for them. While it reads the NAS, that is the tape whose files it looks for.
-func (w *work) name() error {
-	from := cmp.Or(w.c.asks().Tape, w.r.Tape)
-	reads := !w.c.Staged
-	if m := w.c.Move; m != nil {
+// name says on the pages which tapes the job works with now, if this call has changed that.
+func (w *work) name() error { return w.Uses(w.c.present(w.r.Tape)...) }
+
+// present returns the tapes that the job works with now: the one that it reads, the new one, or both if
+// it has two drives for them. While it reads the NAS, that is the tape whose files it looks for.
+func (c *checkpoint) present(old string) []string {
+	from := cmp.Or(c.asks().Tape, old)
+	reads := !c.Staged
+	if m := c.Move; m != nil {
 		if m.Both && !m.Over && !m.now().read() {
-			return w.Uses(from, w.c.State.Tape)
+			return []string{from, c.State.Tape}
 		}
-		reads = w.c.moveSteps()[0] == job.StepRead
+		reads = c.moveSteps()[0] == job.StepRead
 	}
 	if reads {
-		return w.Uses(from)
+		return []string{from}
 	}
-	return w.Uses(w.c.State.Tape)
+	return []string{c.State.Tape}
+}
+
+// Present implements job.Presenter.
+func (k *Kind) Present(r job.Record, _ []string, _ bool) ([]string, error) {
+	var c checkpoint
+	var of Request
+	if err := errors.Join(r.Load(&c), r.Params(&of)); err != nil {
+		return nil, err
+	}
+	return c.present(of.Tape), nil
 }
 
 // leaveUnusable looks at the new tape before a step. Nobody has to bring one that is of no use.

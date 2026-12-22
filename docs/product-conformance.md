@@ -623,7 +623,7 @@ As of December 22, 2026: 1374 decisions; 1351 with a test, 23 not testable here;
 | A queued job says what it moves, when to insert which tapes, and how long, reading back included. | `internal/app` `TestTapeChanges` |
 | "Blank tapes" shows the counted number, what they are planned for and what to buy; typing corrects it; each format takes one. | `internal/web/pages/jobs` `TestBlank`; `internal/library` `TestBlankTapes` |
 | "Notifications" says what each channel tells and links to the settings. | `internal/web/pages/jobs` `TestPage` (golden `test/golden/pages/jobs/page.html`) |
-| The card of a job names the tape that it uses now: a copy, a rebuild and a move the one that they read, then the new one, or both with two drives; while it waits, only the tape to insert. | `internal/collection/copying` and `internal/collection/rebuilding` `TestTheTapesInUse`; `internal/web/pages/jobs` `TestNamesTheTapeToInsert` |
+| The card of a job names the tape that it uses now: a copy, a rebuild and a move the one that they read, then the new one, or both with two drives; while it waits, only the tape to insert. | `internal/collection/copying` and `internal/collection/rebuilding` `TestTheTapesInUse`, `TestTheTapesInUseAroundEveryCall`; `internal/job` `TestPresenter`; `internal/web/pages/jobs` `TestNamesTheTapeToInsert` |
 | "Done" says verified, healthy or not healthy, not all readable for the check of a drive, finished late with the reason, and how far a cancelled job came. | `internal/web/pages/jobs` `TestDone`, `TestHowFarACancelledJobCame` |
 | A button acts only on what its card shows; if things changed, nothing happens and the card shows the new state. | `internal/web/pages/jobs` `TestActions`; `internal/tape/blanktape` `TestAnswersThatComeTooLate` |
 

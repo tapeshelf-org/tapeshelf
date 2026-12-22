@@ -346,6 +346,9 @@ func (w *worker) claim(ctx context.Context, drive tape.Drive, second *held, next
 		if err := c.setStep(step, StepRunning); err != nil {
 			return err
 		}
+		if err := w.present(c, j); err != nil {
+			return err
+		}
 		run = w.newRun(ctx, j, step, drive)
 		run.second, run.pair = second, pairOf(j)
 		run.Wait, run.retrying, run.skipped = waited, retrying, skipped
@@ -442,6 +445,7 @@ func (w *worker) settle(ctx context.Context, run *Run, resuming bool, out Outcom
 	}
 	for {
 		var step *gen.JobStep
+		var present *string
 		left, second := false, ""
 		storeErr := w.change(run.ctx, func(c *change) error {
 			j, err2 := c.find(run.ID)
@@ -453,7 +457,7 @@ func (w *worker) settle(ctx context.Context, run *Run, resuming bool, out Outcom
 				return run.storeProgress(c.ctx, c.q)
 			}
 			state, step, err2 = w.settleIn(c, j, run, resuming, how, out, err)
-			second = j.SecondDrive
+			second, present = j.SecondDrive, j.PresentTapes
 			return err2
 		})
 		if storeErr == nil {
@@ -467,6 +471,9 @@ func (w *worker) settle(ctx context.Context, run *Run, resuming bool, out Outcom
 			if second == "" {
 				run.second.giveBack()
 				run.second = nil
+			}
+			if present != nil {
+				run.present = *present
 			}
 			run.begin(step)
 			return state, true
@@ -597,6 +604,11 @@ func (w *worker) settleIn(c *change, j *gen.Job, run *Run, resuming bool, how en
 	if err := c.setStep(step, stepState); err != nil {
 		return "", nil, err
 	}
+	if how != failed {
+		if err := w.present(c, j); err != nil {
+			return "", nil, err
+		}
+	}
 	if line != "" {
 		if err := c.log(j.ID, "%s", line); err != nil {
 			return "", nil, err
@@ -659,6 +671,32 @@ func (w *worker) settleIn(c *change, j *gen.Job, run *Run, resuming bool, how en
 		}
 	}
 	return state, step, c.to(j, state)
+}
+
+// present stores which tapes a job uses from now on, if its kind is a Presenter.
+func (w *worker) present(c *change, j *gen.Job) error {
+	kind, ok := w.kinds[j.Kind].(Presenter)
+	if !ok {
+		return nil
+	}
+	tapes, err := guard(func() ([]string, error) { return kind.Present(recordOf(j), tapesOf(j), j.Pair != nil) })
+	if err != nil {
+		// It is only for the pages. If the checkpoint is broken, the step says so.
+		w.log.ErrorContext(c.ctx, "cannot say which tapes a job uses", "job", j.ID, "err", err)
+		return nil
+	}
+	now := encode(append([]string{}, tapes...))
+	if j.PresentTapes != nil && *j.PresentTapes == now {
+		return nil
+	}
+	if err := c.q.SetJobPresentTapes(c.ctx, gen.SetJobPresentTapesParams{PresentTapes: &now, ID: j.ID}); err != nil {
+		return fmt.Errorf("store the present tapes of job %d: %w", j.ID, err)
+	}
+	j.PresentTapes = &now
+	if !slices.Contains(c.updated, j.ID) {
+		c.updated = append(c.updated, j.ID)
+	}
+	return nil
 }
 
 // openProblem returns the open problem of a job that runs, or nil. It has one only if it

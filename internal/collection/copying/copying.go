@@ -81,10 +81,11 @@ type Kind struct {
 }
 
 var (
-	_ job.Kind    = (*Kind)(nil)
-	_ job.Ender   = (*Kind)(nil)
-	_ job.Pairer  = (*Kind)(nil)
-	_ job.Chooser = (*Kind)(nil)
+	_ job.Kind      = (*Kind)(nil)
+	_ job.Ender     = (*Kind)(nil)
+	_ job.Pairer    = (*Kind)(nil)
+	_ job.Chooser   = (*Kind)(nil)
+	_ job.Presenter = (*Kind)(nil)
 )
 
 // New returns the kind. Register it as Name.
@@ -321,22 +322,35 @@ func (w *work) sayNext(ctx context.Context) error {
 	if err := w.Run.SetPair(pair); err != nil {
 		return err
 	}
-	if err := w.Run.SetNext(access, next); err != nil {
-		return err
-	}
-	return w.name()
+	return w.Run.SetNext(access, next)
 }
 
-// name says on the pages which tapes the job works with now: the one that it reads, the copy, or both
-// if it has two drives for them.
-func (w *work) name() error {
+// name says on the pages which tapes the job works with now, if this call has changed that.
+func (w *work) name() error { return w.Uses(w.c.present(w.r.Tape)...) }
+
+// present returns the tapes that the job works with now: the original, the copy, or both if it has two
+// drives for them.
+func (c *checkpoint) present(original string) []string {
 	switch {
-	case w.c.taken():
-		return w.Uses(w.c.Tape)
-	case w.c.Both:
-		return w.Uses(w.r.Tape, w.c.Tape)
+	case c.taken():
+		return []string{c.Tape}
+	case c.Both:
+		return []string{original, c.Tape}
 	}
-	return w.Uses(w.r.Tape)
+	return []string{original}
+}
+
+// Present implements job.Presenter.
+func (k *Kind) Present(r job.Record, tapes []string, two bool) ([]string, error) {
+	var c checkpoint
+	var of Request
+	if err := errors.Join(r.Load(&c), r.Params(&of)); err != nil {
+		return nil, err
+	}
+	if c.Tape == "" { // the job is new, see begin
+		c.Tape, c.Both = tapes[len(tapes)-1], two
+	}
+	return c.present(of.Tape), nil
 }
 
 // Resume implements job.Kind. Every step finds out by itself where it was. Only after a power cut
