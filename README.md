@@ -2,7 +2,10 @@
 
 A self-hosted manager for a home LTO tape archive. One Docker container on your NAS decides what goes on which tape, writes and verifies LTFS tapes, keeps a catalog of every file ever archived, tracks where each copy physically is, and restores files.
 
-The design and the plan are finished, and the application is being built. It writes collections to tapes of a simulated drive. It has never used a real one, so do not trust it with data yet.
+> [!WARNING]
+> **Do not use tapeshelf yet.** There is no version 1.0, and it has never been tested with a real tape drive, only with simulated ones. It may lose data or write tapes that cannot be read back. Until 1.0, anything may change without notice, also the catalog and the format of the tapes.
+
+The design and the plan are finished, and the application is being built. The code is public so that you can read it and follow the work.
 
 **[Install tapeshelf](docs/install.md)** on a NAS, step by step, then go through the **[first setup](docs/user/first-setup.md)**. [docs/user](docs/user/README.md) has all pages for users.
 
