@@ -30,7 +30,7 @@ Each scope includes those above it.
 | **Manage collections and tapes** | `manage` | make a collection, move a tape to another place. It can also run commands in the container; [Install](../install.md#tokens-for-scripts) says why |
 | **Everything** | `admin` | change the settings, make other tokens |
 
-There is one more scope, `drive`, only for [a computer with a tape drive](../install.md#a-drive-in-another-computer). The page does not offer it. Send `POST /api/v1/tokens` with `{"name": "workshop", "scopes": ["drive"]}` and a token that can do **Everything**; the answer has the new token in `secret`.
+**Connect a tape drive** is the scope `drive`. It stands alone: no other scope includes it, not even **Everything**, and it includes none. It is no scope for a script, but for [a computer with a tape drive](another-computer.md). Whoever has such a token gets the files that jobs write to that drive.
 
 ## Try it
 
@@ -96,6 +96,16 @@ data: {"id":57,"kind":"write","title":"Films: 7 new items → Vol. 1", …
 ```
 
 `job.updated` comes when a job goes on to its next step, waits for a tape or is done; `state` in the data says which. `problem.opened` comes when tapeshelf needs an answer. A `heartbeat` comes every 25 seconds, so if you hear nothing for a minute, connect again. [api.md](../api.md#event-stream) lists all events.
+
+## A token for a tape drive
+
+A script that sets up [a computer with a tape drive](another-computer.md) can make its token too. That takes a token in `TOKEN` that can do **Everything**:
+
+```sh
+curl -H "Authorization: Bearer $TOKEN" -d '{"name": "Workshop drive", "scopes": ["drive"]}' "$NAS/api/v1/tokens"
+```
+
+You should see the new token in `secret`. It is shown only this once. Revoke the one with **Everything** afterwards, if the script does not need it any more.
 
 ## Home Assistant
 

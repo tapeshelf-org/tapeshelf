@@ -45,7 +45,7 @@ services:
 
     secrets: [drive_token]
 
-# A token with the scope drive, from Settings › Access of tapeshelf.
+# A token that can "Connect a tape drive", from Settings › Access & API of tapeshelf.
 secrets:
   drive_token:
     file: ./secrets/drive_token

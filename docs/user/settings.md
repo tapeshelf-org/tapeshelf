@@ -49,7 +49,7 @@ A new drive gets no jobs until you decide. Its box says what would change, with 
 
 A new role counts from the next job on. **What if I buy another drive…** shows what another generation would change, before you buy it.
 
-A drive in another computer is in the same list. [Install](../install.md#a-drive-in-another-computer) has the steps. The token for it has the scope `drive`, which the dialog **New token** does not offer: [Scripts and the API](scripts.md#what-a-token-can-do) says how to make one.
+A drive in another computer is in the same list. [Install](../install.md#a-drive-in-another-computer) has the steps. Its token is made on the page [Access & API](#access--api), with **Connect a tape drive**.
 
 ### Writing and ejecting
 

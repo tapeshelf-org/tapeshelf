@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/jpeg"
 	"io"
@@ -45,8 +46,8 @@ func TestTheExamplesForScripts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(blocks) != 4 {
-		t.Fatalf("the page has %d blocks of commands, want 4: the token, the scan, the job and the events", len(blocks))
+	if len(blocks) != 5 {
+		t.Fatalf("the page has %d blocks of commands, want 5: the token, the scan, the job, the events and the token for a drive", len(blocks))
 	}
 	const nas, token = "NAS=http://nas:8420\n", "TOKEN=ts_...\n"
 	variables, me, ok := strings.Cut(blocks[0], token)
@@ -90,12 +91,13 @@ func TestTheExamplesForScripts(t *testing.T) {
 		send("/scan", `{}`, &ignored)
 		waitForAnswer(t, address+"/api/v1/scan", `"state":"(done|idle)"`)
 
+		secret := created.Secret
 		start := func(block string) *exec.Cmd {
 			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 			t.Cleanup(cancel)
 			command := exec.CommandContext(ctx, "sh", "-e")
 			// The shell becomes curl, so that stopping it stops curl.
-			command.Stdin = strings.NewReader("NAS=" + address + "\nTOKEN=" + created.Secret + "\n" + block)
+			command.Stdin = strings.NewReader("NAS=" + address + "\nTOKEN=" + secret + "\n" + block)
 			command.Env = append(command.Environ(), "no_proxy=*")
 			return command
 		}
@@ -151,6 +153,17 @@ func TestTheExamplesForScripts(t *testing.T) {
 		}
 		events.Process.Kill()
 		events.Wait()
+
+		// The page says that the last one needs a token that can do everything.
+		if got := answers(blocks[4]); len(got) != 1 || !strings.Contains(fmt.Sprint(got[0]["error"]), "forbidden_scope") {
+			t.Errorf("a token for a drive, made with one that can only queue jobs: %v", got)
+		}
+		send("/tokens", `{"name":"installer","scopes":["admin"]}`, &created)
+		secret = created.Secret
+		got = answers(blocks[4])
+		if len(got) != 1 || !strings.HasPrefix(fmt.Sprint(got[0]["secret"]), "ts_") || fmt.Sprint(got[0]["scopes"]) != "[drive]" {
+			t.Errorf("the example of a token for a drive answers %v", got)
+		}
 	})
 }
 

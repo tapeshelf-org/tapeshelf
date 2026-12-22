@@ -543,7 +543,7 @@ func newCounts(id string, p *app.CollectionPreview, unsaved bool) CountsVM {
 	}
 	if p.Packed != nil && p.Packs != nil && *p.Packs > 0 {
 		packs := format.CountOf(*p.Packs, copy.CollectionPreviewPack, copy.CollectionPreviewPackN)
-		vm.Packs = copy.CollectionCountsPacks(format.Count(*p.Packed), packs)
+		vm.Packs = copy.CollectionCountsPacks(format.CountOf(*p.Packed, copy.CollectionSmallFile, copy.CollectionSmallFiles), packs)
 	}
 	if p.Waiting != nil && *p.Waiting > 0 && p.TapesNeeded != nil && p.Generation > 0 {
 		tapes := format.CountOf(*p.TapesNeeded, copy.CollectionPreviewTape, copy.CollectionPreviewTapeN)

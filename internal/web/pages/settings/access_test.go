@@ -20,6 +20,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/access"
 	"github.com/tapeshelf-org/tapeshelf/internal/app/fixture"
 	"github.com/tapeshelf-org/tapeshelf/internal/config"
+	"github.com/tapeshelf-org/tapeshelf/internal/token"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 	"github.com/tapeshelf-org/tapeshelf/test/golden"
@@ -270,21 +271,37 @@ func TestNewToken(t *testing.T) {
 		t.Errorf("the page has %s", body)
 	}
 
+	// A computer with a tape drive needs a token of its own kind, which the form offers last,
+	// says what it gives away, and never chooses by itself.
+	scopes := newNewToken(entry{}).Scopes
+	last := scopes[len(scopes)-1]
+	if len(scopes) != len(access.Scopes)+1 || last.Value != string(access.Drive) || last.Checked || !scopes[0].Checked || !strings.Contains(last.Note, "gets the files") {
+		t.Errorf("the choices are %+v", scopes)
+	}
+	body = create(url.Values{fieldName: {"Workshop drive"}, fieldScopes: {last.Value}}).Body.String()
+	if caller, err := a.real.CallerWithToken(t.Context(), regexp.MustCompile(`ts_[A-Z0-9]{26}`).FindString(body)); err != nil || caller.Scope != access.Drive {
+		t.Errorf("the token for a drive belongs to %+v, %v", caller, err)
+	}
+	if !strings.Contains(body, "connect a tape drive, nothing else") {
+		t.Errorf("the list does not say what the token for a drive can do: %s", body)
+	}
+
 	// Another token is revoked while the secret is still on the page.
 	if _, _, err := a.CreateToken(t.Context(), "old", []string{"read"}); err != nil {
 		t.Fatal(err)
 	}
 	all, _ := a.Tokens(t.Context())
+	id := all[slices.IndexFunc(all, func(t token.Token) bool { return t.Name == "old" })].ID
 	revoke := func(id string) *httptest.ResponseRecorder {
 		return ask(func(w http.ResponseWriter, r *http.Request) {
 			r.SetPathValue("id", id)
 			h.access.RevokeToken(w, r)
 		}, "DELETE", "/tokens/"+id, nil)
 	}
-	if rec := revoke(all[1].ID); rec.Code != http.StatusOK || !strings.HasPrefix(rec.Body.String(), `<section id="settings-tokens"`) || strings.Contains(rec.Body.String(), `settings-token"`) || strings.Contains(rec.Body.String(), ">old") {
+	if rec := revoke(id); rec.Code != http.StatusOK || !strings.HasPrefix(rec.Body.String(), `<section id="settings-tokens"`) || strings.Contains(rec.Body.String(), `settings-token"`) || strings.Contains(rec.Body.String(), ">old") {
 		t.Errorf("%d %s", rec.Code, rec.Body)
 	}
-	if rec := revoke(all[1].ID); rec.Code != http.StatusNotFound || !strings.HasPrefix(rec.Body.String(), `<hx-partial hx-target="#settings-tokens-error"`) {
+	if rec := revoke(id); rec.Code != http.StatusNotFound || !strings.HasPrefix(rec.Body.String(), `<hx-partial hx-target="#settings-tokens-error"`) {
 		t.Errorf("%d %s", rec.Code, rec.Body)
 	}
 
@@ -313,7 +330,7 @@ func TestTokenList(t *testing.T) {
 	if r := rows[0].Revoke; r.Method != "DELETE" || !strings.Contains(r.Confirm, "nas-cron") || !strings.Contains(r.Confirm, "cannot be undone") || r.Of != "nas-cron" {
 		t.Errorf("revoking is %+v", r)
 	}
-	for _, scope := range access.Scopes {
+	for _, scope := range append(slices.Clone(access.Scopes), access.Drive) {
 		if name, note := copy.SettingsTokenScope(string(scope)); name == string(scope) || note == "" || copy.SettingsTokenCan(string(scope)) == string(scope) {
 			t.Errorf("nothing explains the scope %s", scope)
 		}

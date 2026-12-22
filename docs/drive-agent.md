@@ -2,7 +2,7 @@
 
 tapeshelf runs all day on the NAS, and the tape drive is in another computer, which is on only for backups. That computer runs `tapeshelf drive-agent`, called the agent here. For the main program on the NAS, the agent is a tape drive: one more implementation of `tape.Drive` and `tape.Volume`. The catalog, the plan and the queue stay in the main program. The agent knows drives, tapes and files, and nothing about collections.
 
-This is the design, for whoever builds it. **Three parts exist: the spool**, in `internal/tape/spool`, **the protocol**, in `internal/tape/remote`, with the check of a tape, **and the jobs that use a spool**. No drive has one yet, because the command `drive-agent` is missing. The epic is `tapeshelf-63w`, and "What is built where" at the end says which issue has which part.
+This is the design, for whoever works on it. **All of it is built**: the command `drive-agent`, the spool in `internal/tape/spool`, the protocol in `internal/tape/remote` with the check of a tape, the jobs that use a spool, and the pages. It has run only with simulated drives; "Assumptions" says what a real drive has to confirm. The epic is `tapeshelf-63w`, and "What is built where" at the end says which issue has which part. To connect a computer, follow [Install](install.md#a-drive-in-another-computer).
 
 ## The decisions
 

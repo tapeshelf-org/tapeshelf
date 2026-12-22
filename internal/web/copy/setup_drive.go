@@ -26,6 +26,9 @@ const (
 	SetupDriveModule  = "If not, load the kernel module with"
 	SetupDriveCompose = "Pass the tape devices into the container, and let tapeshelf look for drives. compose.yml needs these lines:"
 	SetupDriveRestart = "After a change of compose.yml, start the container again with"
+	// SetupDriveElsewhere is followed by a link to Settings › Drives.
+	SetupDriveElsewhere     = "Is the drive in another computer? Then compose.yml needs none of these lines: that computer connects to tapeshelf, and its drive appears here."
+	SetupDriveElsewhereLink = "Connect a computer with a drive"
 
 	SetupDriveHostPath   = "/dev/sg0"
 	SetupDriveHostLoad   = "modprobe sg"

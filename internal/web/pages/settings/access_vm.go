@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"time"
 
 	"github.com/a-h/templ"
@@ -169,7 +170,7 @@ func newNewToken(e entry) NewTokenVM {
 	if chosen == "" {
 		chosen = string(access.Read)
 	}
-	for _, scope := range access.Scopes {
+	for _, scope := range append(slices.Clone(access.Scopes), access.Drive) {
 		name, note := copy.SettingsTokenScope(string(scope))
 		vm.Scopes = append(vm.Scopes, ui.ChoiceProps{
 			Radio: true, Name: fieldScopes, Value: string(scope), Title: name, Note: note, Checked: string(scope) == chosen,

@@ -52,7 +52,7 @@ type AccessSettings struct {
 	// TrustedProxy is an IP address or a network in CIDR form. Only requests
 	// from there may name the user. It is empty when there is no proxy. A network
 	// is accepted, as it always was, but TrustsNetwork makes the start and
-	// Settings › Access warn about it.
+	// Settings › Access & API warn about it.
 	TrustedProxy Setting[string] `json:"trusted_proxy"`
 	UserHeader   Setting[string] `json:"user_header"`
 	// ProxyOnly refuses requests that neither come from TrustedProxy nor have a

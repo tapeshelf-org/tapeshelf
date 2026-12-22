@@ -56,7 +56,7 @@ type agentRun struct {
 }
 
 // computerWith connects a computer with a drive of the generation of the scenario. Its token is
-// made in the API, as a person does it in Settings › Access.
+// made in the API, as a person does it in Settings › Access & API.
 func (s *scenario) computerWith(serial string) *computer {
 	s.t.Helper()
 	return s.newComputer(serial, false)

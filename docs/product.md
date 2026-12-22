@@ -7,7 +7,7 @@ tapeshelf is a self-hosted manager for a home LTO tape archive. It runs as one D
 - One household per instance. There are no user accounts, roles or passwords.
 - Sign-in is handled by an external reverse proxy (Authelia, Authentik, oauth2-proxy) that passes `Remote-User`. tapeshelf only trusts that header from `TAPESHELF_TRUSTED_PROXY`.
 - Scripts and home automation use API tokens with scopes.
-- Without `TAPESHELF_TRUSTED_PROXY`, as on a fresh install, there is no sign-in: everybody who can reach the address can do everything. The server log warns about it at every start, and Settings › Access says so. Websites that the owner visits are still kept out. `docs/api.md`, "Access", has the table of all decisions.
+- Without `TAPESHELF_TRUSTED_PROXY`, as on a fresh install, there is no sign-in: everybody who can reach the address can do everything. The server log warns about it at every start, and Settings › Access & API says so. Websites that the owner visits are still kept out. `docs/api.md`, "Access", has the table of all decisions.
 - A change of the sign-in in Settings is refused if it would lock out whoever makes it. `docs/api.md`, "Changing settings", says how to turn the sign-in on.
 - Someone who wants two separate libraries runs two instances at different addresses, each with its own tape-number prefix so their tapes never share a number.
 - The tool is generic. It never assumes what the files are (games, photos, documents); the sample data in the mockups is only sample data.
@@ -1207,7 +1207,7 @@ An insert is one sheet of paper that goes around the case, with a front, a spine
 - Redirects are not followed, so that a token does not get to another server. Set the final address.
 - For a server with a certificate of your own authority, put the certificate of the authority into a directory as a PEM file, mount the directory into the container, and name it in the variable `SSL_CERT_DIR`. The public authorities still work. Parameters of shoutrrr URLs that turn off the check of certificates have no effect for services that use HTTP.
 
-The address in `TAPESHELF_TRUSTED_PROXY` must be that of the proxy alone. In Docker, name the address of its container and never the whole network: Docker passes on some connections to a published port from its own gateway address, such as `172.20.0.1`, which is in the same network as the proxy. Everybody who reaches the port that way could then name any user. A network is accepted all the same, so that a setup from an earlier version still starts, but the server log warns about it at every start, and Settings › Access says so below the field.
+The address in `TAPESHELF_TRUSTED_PROXY` must be that of the proxy alone. In Docker, name the address of its container and never the whole network: Docker passes on some connections to a published port from its own gateway address, such as `172.20.0.1`, which is in the same network as the proxy. Everybody who reaches the port that way could then name any user. A network is accepted all the same, so that a setup from an earlier version still starts, but the server log warns about it at every start, and Settings › Access & API says so below the field.
 
 **Reverse proxy.** `docs/install.md`, "Sign-in through a reverse proxy", has the examples for nginx and Traefik, which were tried with the real programs. Open pages get their updates through one long response, `/events`, and scripts through `/api/v1/events`. The proxy must pass them on at once:
 
@@ -1434,7 +1434,7 @@ The last two have the household of Everyday, with the same tapes, jobs and numbe
 
 Nothing in the setup erases a tape or offers to:
 
-- The page Drive shows what can be used and what not: no drive (with the lines for `compose.yml`), one that is not connected, one that only reads, a new one that has no role yet. The test of each drive says which tape it takes, and what it would do with the one that is in the drive now. Without a drive, the user can go on.
+- The page Drive shows what can be used and what not: no drive (with the lines for `compose.yml`, and a link to where a computer that has the drive is connected), one that is not connected, one that only reads, a new one that has no role yet. The test of each drive says which tape it takes, and what it would do with the one that is in the drive now. Without a drive, the user can go on.
 - On the page First tape, "Start writing tape 1" can be used only while a blank tape is in the drive. For any other tape the page says what is wrong and that nothing on it is changed. With several drives it is about the one with the blank tape.
 
 Both buttons end setup and open Overview in its first-day state: a "Setup is done" card with a short checklist (notifications tested, print labels, buy tapes), the plan shown as dashed volumes, and the drive card writing T001 (or, if skipped, saying "Insert a blank tape to start").

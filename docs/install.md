@@ -332,7 +332,7 @@ networks:
 - Put the sign-in program into the same network, with `networks: [proxy]`.
 - Without `ip_range`, another container can get the address of the proxy while the proxy is off. tapeshelf would then believe that container.
 - If Docker says that the network overlaps with another one, choose other numbers, such as `10.83.0.0/24`.
-- **Never name the whole network**, such as `172.20.0.0/24`. Docker passes on some connections to a published port from an address of its own in this network. We have tried it: from the NAS itself, `curl -H 'Remote-User: anybody'` was signed in as anybody. tapeshelf still starts with a network, but warns about it in the log at every start and on Settings › Access.
+- **Never name the whole network**, such as `172.20.0.0/24`. Docker passes on some connections to a published port from an address of its own in this network. We have tried it: from the NAS itself, `curl -H 'Remote-User: anybody'` was signed in as anybody. tapeshelf still starts with a network, but warns about it in the log at every start and on Settings › Access & API.
 
 ### 2. Put tapeshelf into the network
 
@@ -538,7 +538,7 @@ The tape drive does not have to be in the NAS. A computer that is on only for ba
 
 ### 1. Make a token
 
-Create a token with the scope `drive`, one for each such computer. It can do nothing else. The form in Settings › Access & API does not offer this scope yet; [Connect it](user/another-computer.md#connect-it) has the command. Put its secret into a file next to `compose.agent.yml` on that computer:
+In Settings › Access & API, press "New token", choose "Connect a tape drive" and create it, one for each such computer. Whoever has this token can act as a drive and gets the files that jobs write to it, so keep it as safe as your files. It can do nothing else. A script makes one with the scope `drive`; [Scripts and the API](user/scripts.md#a-token-for-a-tape-drive) has the command. Put its secret into a file next to `compose.agent.yml` on that computer:
 
 ```bash
 mkdir -p secrets && (umask 077 && printf '%s' 'ts_…' > secrets/drive_token)
@@ -556,7 +556,7 @@ Keep `stop_grace_period: 10m`: when the computer shuts down, LTFS still writes t
 
 **Switch off automatic sleep**, at least while jobs run. A computer that sleeps ends the connection, and whether a drive and LTFS survive sleep is not known yet. While the computer is off, jobs that need its drive wait. Everything else works. Overview and Jobs say "1 job waits. Switch on the computer with the drive.", with about how long the jobs take, and after ten minutes a message says the same, by the rule "A tape needs changing" in Settings › Notifications.
 
-Start it with `docker compose -f compose.agent.yml up -d`. Within a few seconds, Settings › Drives shows the computer, and its drive as a new one: give it a role there.
+Start it with `docker compose -f compose.agent.yml up -d`. Within a few seconds, Settings › Drives shows the computer and its drive. If it is the only drive that tapeshelf has ever seen, it gets all jobs by itself. Otherwise it is new and gets no jobs until you give it a role there.
 
 ### 3. Let the upgrade through the proxy
 
@@ -615,7 +615,7 @@ None of them is needed. Put them under `environment` in `compose.yml`, and run `
 | `TAPESHELF_QUIET_FROM` | `23:00` | when the quiet hours begin. Problems are sent anyway, and everything else waits for their end |
 | `TAPESHELF_QUIET_TO` | `07:00` | when they end. The same time twice means no quiet hours |
 | `TAPESHELF_WEEKLY_SUMMARY` | `true` | send the weekly summary, on Monday at the end of the quiet hours |
-| `TAPESHELF_TRUSTED_PROXY` | none | address of the reverse proxy alone, e.g. `172.20.0.5`. Everything that connects from there may name any user; see "Sign-in through a reverse proxy". A network such as `172.20.0.0/24` works too, but the log and Settings › Access warn about it, because every address in it may name any user |
+| `TAPESHELF_TRUSTED_PROXY` | none | address of the reverse proxy alone, e.g. `172.20.0.5`. Everything that connects from there may name any user; see "Sign-in through a reverse proxy". A network such as `172.20.0.0/24` works too, but the log and Settings › Access & API warn about it, because every address in it may name any user |
 | `TAPESHELF_USER_HEADER` | `Remote-User` | header in which the proxy names the user |
 | `TAPESHELF_PROXY_ONLY` | `true` | refuse requests that bypass the proxy and have no token. The default has no effect without a trusted proxy; setting it to `true` without one stops start-up |
 | `TAPESHELF_TAPE_PREFIX` | `T` | start of tape numbers: 1 or 2 capital letters |

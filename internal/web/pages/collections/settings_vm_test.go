@@ -149,6 +149,8 @@ func TestCounts(t *testing.T) {
 		{app.CollectionPreview{Preview: collection.Preview{Items: n(2), Waiting: n(2e9)}}, "2 items"},
 		{app.CollectionPreview{Preview: collection.Preview{Items: n(2), Marked: n(1), Packed: n(500), Packs: n(1)}},
 			"2 items; +1; 500 small files → 1 pack · a pack never mixes items"},
+		{app.CollectionPreview{Preview: collection.Preview{Items: n(1), Packed: n(1), Packs: n(1)}},
+			"1 item; 1 small file → 1 pack · a pack never mixes items"},
 		{app.CollectionPreview{Preview: collection.Preview{Items: n(2), TooLarge: n(1)}}, "2 items; 1 item is too large for every tape and is left out."},
 		{app.CollectionPreview{Preview: collection.Preview{Items: n(9), TooLarge: n(3)}}, "9 items; 3 items are too large for every tape and are left out."},
 	} {

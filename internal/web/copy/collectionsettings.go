@@ -131,12 +131,17 @@ const (
 	CollectionCountsUnknown  = "No scan has gone through all folders yet, so nobody knows the items."
 	CollectionCountsTooLarge = "A larger number of levels helps, or a file "
 	CollectionCountsTooEnd   = " in the folders inside."
+	CollectionSmallFile      = "small file"
+	CollectionSmallFiles     = "small files"
 )
 
 func CollectionCountsItems(items, largest string) string { return items + " · largest " + largest }
+
+// CollectionCountsPacks gets a CollectionSmallFile or CollectionSmallFiles with its number.
 func CollectionCountsPacks(files, packs string) string {
-	return files + " small files → " + packs + " · a pack never mixes items"
+	return files + " → " + packs + " · a pack never mixes items"
 }
+
 func CollectionCountsTapes(size, tapes string) string {
 	return size + " not on tape yet, for which one copy takes " + tapes
 }

@@ -588,7 +588,8 @@ func SettingsTokenCall(address string) string {
 }
 
 // SettingsTokenCan says in a few words what a token is for, and SettingsTokenScope explains
-// it for the choice. The argument is an access.Scope; each includes those before it.
+// it for the choice. The argument is an access.Scope; each includes those before it, except
+// access.Drive, which stands alone.
 func SettingsTokenCan(scope string) string {
 	switch scope {
 	case "read":
@@ -599,6 +600,8 @@ func SettingsTokenCan(scope string) string {
 		return "manage collections and tapes, queue jobs, read status"
 	case "admin":
 		return "everything, also settings and tokens"
+	case "drive":
+		return "connect a tape drive, nothing else"
 	}
 	return scope
 }
@@ -613,6 +616,8 @@ func SettingsTokenScope(scope string) (name, note string) {
 		return "Manage collections and tapes", "Also changes collections, places, trips and labels. A collection can have a command that runs before each snapshot, so this token can run programs in the container."
 	case "admin":
 		return "Everything", "Also changes the settings, creates tokens and recovers the catalog."
+	case "drive":
+		return "Connect a tape drive", "Only for another computer with a tape drive; Settings › Drives has the steps. Whoever has this token can act as a drive and gets the files that jobs write to it, so keep the token as safe as your files. It can do nothing else, and opens no page."
 	}
 	return scope, ""
 }

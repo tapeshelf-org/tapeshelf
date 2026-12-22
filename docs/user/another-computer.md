@@ -32,14 +32,7 @@ The small program on that computer is called the drive agent. It is the same ima
 
 [Install](../install.md#a-drive-in-another-computer) has the files and the commands. In short:
 
-1. Make a token for the computer. It has the scope `drive`, which can do nothing else than connect a drive. The form in **Settings › Access & API** does not offer this scope yet, so make the token with a command on the NAS:
-
-   ```sh
-   NAS=http://nas:8420
-   curl -d '{"name": "Workshop drive", "scopes": ["drive"]}' $NAS/api/v1/tokens
-   ```
-
-   Replace the address by yours. The answer has the token behind `"secret"`; it begins with `ts_`, and is shown only this once. If your tapeshelf has a sign-in, first make a token with **Everything** in **Settings › Access & API**, and add `-H "Authorization: Bearer ts_…"` with it to the command. Revoke that one afterwards.
+1. Make a token for the computer. Open **Settings › Access & API**, press **New token**, type a name such as "Workshop drive", choose **Connect a tape drive**, and press **Create the token**. The text that begins with `ts_` is the token. Copy it now, because it is shown only this once, and press **I have copied it**. This token can do nothing else than connect a drive.
 2. On the computer with the drive, build the image from the same version as on the NAS. Put the token into `secrets/drive_token`, next to `compose.agent.yml`.
 3. In `compose.agent.yml`, set the address of tapeshelf, the name of the computer and the folder for the spool. The name is what the pages show later, so choose one that you know, such as `workshop`.
 4. Switch off automatic sleep on that computer, at least while jobs run. A computer that sleeps breaks the connection. <!-- hardware: whether the drive and LTFS survive sleep -->
@@ -126,7 +119,7 @@ The agent tries again by itself, at least once a minute. You restart it only aft
 
 ## What was tried
 
-On 2026-12-22, tapeshelf and the drive agent ran as two programs on one computer, the agent with its simulated LTO-5 drive. The token was made with the command of this page, and a test of tapeshelf runs that command too. The computer appeared in **Settings › Drives**, its drive got all jobs, and a small tape was written through the spool. The agent was stopped in the middle of it and started again, and the job went on by itself. Then it was killed, which showed **Stopped by a power cut**, and **Continue** worked. The token was revoked, and the page said why the computer was refused. The slowest part, the card of a computer that is off and the pictures were seen in the demo mode of tapeshelf. Not tried:
+On 2026-12-22, tapeshelf and the drive agent ran as two programs on one computer, the agent with its simulated LTO-5 drive. The token was made with **New token** as on this page, and a test of tapeshelf connects a simulated drive with such a token too. The computer appeared in **Settings › Drives**, its drive got all jobs, and a small tape was written through the spool. The agent was stopped in the middle of it and started again, and the job went on by itself. Then it was killed, which showed **Stopped by a power cut**, and **Continue** worked. The token was revoked, and the page said why the computer was refused. The slowest part, the card of a computer that is off and the pictures were seen in the demo mode of tapeshelf. Not tried:
 
 | What | Why |
 | --- | --- |

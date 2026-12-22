@@ -15,7 +15,7 @@ As of December 22, 2026: 1374 decisions; 1351 with a test, 23 not testable here;
 | One household per instance: no user accounts, roles or passwords. | Not testable here: the absence of a feature. |
 | `Remote-User` is trusted only from `TAPESHELF_TRUSTED_PROXY`; forwarded addresses do not count. | `internal/access` `TestAddressOfTheProxy`, `TestForwardedAddressesDoNotCount` |
 | Scripts and home automation use API tokens with scopes. | `internal/access` `TestScopesAreNested`; `cmd/tapeshelf` `TestLifeOfATokenThroughTheAPI` |
-| Without a trusted proxy everybody can do everything; the log warns at every start and Settings › Access says so. | `internal/access` `TestAnnounce`; `cmd/tapeshelf` `TestRunWarnsWithoutSignIn`; `internal/web/pages/settings` `TestWhoLooks` (case "no proxy") |
+| Without a trusted proxy everybody can do everything; the log warns at every start and Settings › Access & API says so. | `internal/access` `TestAnnounce`; `cmd/tapeshelf` `TestRunWarnsWithoutSignIn`; `internal/web/pages/settings` `TestWhoLooks` (case "no proxy") |
 | Websites the owner visits are kept out, also without sign-in. | `internal/access` `TestRequestsFromOtherWebsites`; `cmd/tapeshelf` `TestOtherWebsitesCanDoNothing` |
 | A change of the sign-in that would lock out whoever makes it is refused. | `cmd/tapeshelf` `TestNobodyLocksThemselvesOut` |
 | A second library is a second instance with its own tape-number prefix. | `internal/library` `TestBarcode` (prefix "AB"); `internal/settings` `TestUpdateStoresValuesAndResetsThem` |
@@ -1217,7 +1217,7 @@ As of December 22, 2026: 1374 decisions; 1351 with a test, 23 not testable here;
 | Redirects are not followed, for ntfy and for every shoutrrr service. | `internal/notify` `TestRedirectsAreNotFollowed`, `TestEveryServiceOfShoutrrr` |
 | An unknown certificate authority fails with advice to use `SSL_CERT_DIR`. | `internal/notify` `TestFailuresOfNtfy` (case "unknown authority"), `TestMailServers` (case "unknown authority") |
 | shoutrrr URL parameters that turn off certificate checks have no effect for HTTP services. | `internal/notify` `TestShoutrrrCannotDisableCertificateChecks` |
-| `TAPESHELF_TRUSTED_PROXY` must name the proxy alone, never a whole network; a network is accepted, but the log at every start and Settings › Access warn about it. | `internal/config` `TestAProxyNetworkIsAcceptedButNamed`; `internal/access` `TestAnnounce` (the log at every start); `internal/web/pages/settings` `TestAProxyNetworkIsNamed` and `test/golden/pages/settings/access-network.html` (Settings › Access) |
+| `TAPESHELF_TRUSTED_PROXY` must name the proxy alone, never a whole network; a network is accepted, but the log at every start and Settings › Access & API warn about it. | `internal/config` `TestAProxyNetworkIsAcceptedButNamed`; `internal/access` `TestAnnounce` (the log at every start); `internal/web/pages/settings` `TestAProxyNetworkIsNamed` and `test/golden/pages/settings/access-network.html` (Settings › Access & API) |
 | The event streams send `X-Accel-Buffering: no`. | `internal/eventstream` `TestContinuing` |
 | The event streams send something every 25 seconds. | `internal/eventstream` `TestHeartbeats` |
 | Compression, HTTP/2 and timeouts of nginx and Traefik. | Not testable here: configuration of the reverse proxy, tried by hand for `docs/install.md` |
@@ -1451,7 +1451,7 @@ As of December 22, 2026: 1374 decisions; 1351 with a test, 23 not testable here;
 | The setup has the steps Drive, Storage, Your data, Plan and First tape, and each step follows from what the user has done. | `internal/setup` `TestStepOf`; `internal/api` `TestTheStepsOfTheSetup` |
 | The drive test is optional: it writes up to 2 GB to a blank tape, reads it back, reports both speeds and erases the tape. | `internal/tape/selftest` `TestADriveThatWorks` |
 | Nothing in the setup erases a tape or offers to. | `internal/web/pages/setup` `TestNothingErases` |
-| The page Drive shows no drive (with lines for `compose.yml`), a gone one, a read-only one and a new one without a role; the user can go on without a drive. | `internal/web/pages/setup` `TestDriveChecks` (golden `drive-checks-none`, `drive-checks-gone`, `drive-checks-read-only`, `drive-checks-two`); `internal/web/pages/setup` `TestWhereToLookForADrive` |
+| The page Drive shows no drive (with lines for `compose.yml` and a link for a drive in another computer), a gone one, a read-only one and a new one without a role; the user can go on without a drive. | `internal/web/pages/setup` `TestDriveChecks` (golden `drive-checks-none`, `drive-checks-gone`, `drive-checks-read-only`, `drive-checks-two`); `internal/web/pages/setup` `TestWhereToLookForADrive` |
 | The test of each drive says which tape it takes and what it would do with the tape in the drive now. | `internal/web/pages/setup` `TestInspect`, `TestDriveTests` |
 | "Start writing tape 1" works only with a blank tape in a drive; any other tape is named as the problem and left unchanged. | `internal/api` `TestTheSetupEndsWithTheFirstTape` (cases "without a tape", "with a tape of somebody else"); `internal/web/pages/setup` `TestNothingErases` |
 | Both buttons end the setup and open Overview in its first-day state with a checklist (notifications, labels, blank tapes). | `test/e2e` `TestSetupUntilTheFirstTape`, `TestSkipTheFirstTape`; `internal/api` `TestTheStepsOfTheSetup` |

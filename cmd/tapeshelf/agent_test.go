@@ -1,17 +1,18 @@
 package main
 
 import (
-	"encoding/json"
 	"io"
+	"net/http"
+	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"slices"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/tapeshelf-org/tapeshelf/test/userdocs"
+	"github.com/tapeshelf-org/tapeshelf/internal/access"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 )
 
 // tapeshelf and tapeshelf drive-agent with the same program, as two containers would run them. One
@@ -29,7 +30,7 @@ func TestTheDriveAgent(t *testing.T) {
 	agentLog := &logWatcher{addr: make(chan string, 1)}
 	stopped := make(chan error, 1)
 	runUntilSIGTERM(t, server, func(addr string) {
-		secret := tokenAsDocumented(t, addr)
+		secret := tokenFromTheForm(t, addr)
 		file := filepath.Join(dir, "token")
 		if err := os.WriteFile(file, []byte(secret+"\n"), 0o600); err != nil {
 			t.Fatal(err)
@@ -63,35 +64,32 @@ func TestTheDriveAgent(t *testing.T) {
 	}
 }
 
-// tokenAsDocumented makes the token with the command of docs/user/another-computer.md.
-func tokenAsDocumented(t *testing.T, addr string) string {
+// tokenFromTheForm makes the token as somebody does it in Settings › Access & API: it takes the
+// choice from the page, and the secret from the answer.
+func tokenFromTheForm(t *testing.T, addr string) string {
 	t.Helper()
-	if _, err := exec.LookPath("curl"); err != nil {
-		t.Fatal("this test runs an example with curl: install it")
+	body := func(res *http.Response, err error) string {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		content, err := io.ReadAll(res.Body)
+		if err != nil || res.StatusCode != http.StatusOK {
+			t.Fatalf("%s = %d %s, %v", res.Request.URL.Path, res.StatusCode, content, err)
+		}
+		return string(content)
 	}
-	blocks, err := userdocs.Commands("../../docs/user/another-computer.md")
-	if err != nil {
-		t.Fatal(err)
+	_, choice, ok := strings.Cut(body(http.Get("http://"+addr+"/settings/access")), copy.SettingsTokenNew)
+	if name, _ := copy.SettingsTokenScope(string(access.Drive)); !ok || !strings.Contains(choice, name) || !strings.Contains(choice, `name="scopes" value="drive"`) {
+		t.Fatalf("the form does not offer %q:\n%s", name, choice)
 	}
-	const address = "NAS=http://nas:8420\n"
-	if len(blocks) != 1 || !strings.Contains(blocks[0], address) {
-		t.Fatalf("the page should have one block of commands, with %s: %q", address, blocks)
+	made := body(http.PostForm("http://"+addr+"/tokens", url.Values{"name": {"Workshop drive"}, "scopes": {"drive"}}))
+	secret := regexp.MustCompile(`ts_[A-Z0-9]{26}`).FindString(made)
+	if secret == "" {
+		t.Fatalf("the answer has no secret:\n%s", made)
 	}
-	command := exec.CommandContext(t.Context(), "sh", "-e")
-	command.Stdin = strings.NewReader(strings.Replace(blocks[0], address, "NAS=http://"+addr+"\n", 1))
-	command.Env = append(command.Environ(), "no_proxy=*")
-	out, err := command.Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var token struct {
-		Secret string
-		Scopes []string
-	}
-	if err := json.Unmarshal(out, &token); err != nil || !strings.HasPrefix(token.Secret, "ts_") || !slices.Equal(token.Scopes, []string{"drive"}) {
-		t.Fatalf("the command of the page gives a token with the scopes %q, %v", token.Scopes, err)
-	}
-	return token.Secret
+	return secret
 }
 
 func waitFor(t *testing.T, what string, f func() bool) {
