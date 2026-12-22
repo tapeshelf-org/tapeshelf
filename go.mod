@@ -2,9 +2,10 @@ module github.com/tapeshelf-org/tapeshelf
 
 go 1.26.0
 
-// Before 1.26.5, a program with the race detector could hang on a Mac while it
-// started another one (go.dev/issue/79804). An older Go downloads this one.
-toolchain go1.26.8
+// Before 1.27, the race detector could crash a test on the fake clock
+// (go.dev/issue/76691); "Gating tiers" in AGENTS.md has more. An older Go
+// downloads this one. The go.mod of tools/staticcheck names the same.
+toolchain go1.27.5
 
 require (
 	github.com/a-h/parse v0.0.42

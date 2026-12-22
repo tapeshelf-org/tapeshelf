@@ -137,8 +137,20 @@ func status(t *testing.T, url string) int {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res.Body.Close()
+	discard(t, res)
 	return res.StatusCode
+}
+
+// discard reads the rest of an answer. Without that, the next request can open a second
+// connection because the first is still busy, and then use the first after all. The server
+// waits for a connection without a request as long as for a running one, so it would not
+// stop in time.
+func discard(t *testing.T, res *http.Response) {
+	t.Helper()
+	defer res.Body.Close()
+	if _, err := io.Copy(io.Discard, res.Body); err != nil {
+		t.Error(err)
+	}
 }
 
 // The first run leaves the simulated drive in the directory and in the catalog.

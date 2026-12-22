@@ -143,7 +143,12 @@ func TestRetriesEvery15Minutes(t *testing.T) {
 
 Gating tests run with the race detector, because workers, the scheduler, the scanner and SSE share state, and no assertion finds a data race reliably. It makes tests several times slower and adds one second to every package; the budget counts that. `make test` uses it too, so a failure in `make ci` can be repeated there. Extended tiers run without it, because some of them measure speed.
 
-`go.mod` names a toolchain for the sake of the race detector. With Go 1.26.0 to 1.26.4 on a Mac, some starts of a program hung or crashed (9 of 39,000 in a trial that did nothing else), between the fork and the program itself (go.dev/issue/79804), and a test that runs `curl` then stood still without an output. So do not set `GOTOOLCHAIN=local` with one of those versions.
+`go.mod` names a toolchain for the sake of the race detector, so do not set `GOTOOLCHAIN=local` with an older Go. Two faults of Go are the reason:
+
+- Before 1.27, also in 1.26.12, two timers of one `synctest` bubble that fire at the same time could crash the test binary: `SIGSEGV`, `SIGBUS` or `ThreadSanitizer: CHECK failed`, on every system and without a failed test (go.dev/issue/76691). `TestTimersOfABubble` in `tools/testbudget` crashes with such a Go.
+- With Go 1.26.0 to 1.26.4 on a Mac, some starts of a program hung or crashed (9 of 39,000 in a trial that did nothing else), between the fork and the program itself (go.dev/issue/79804), and a test that runs `curl` then stood still without an output.
+
+The images of Go in `Dockerfile`, `Dockerfile.dev` and `test/linux/Dockerfile` do not download a toolchain. Change them together with `go.mod`, so that the tests run with the Go that builds the program.
 
 The engine of SQLite, the package `modernc.org/sqlite/lib`, is compiled without the race detector (`raceFlags` in `tools/testbudget/suite.go`). It is C that was translated to Go, and checking each of its memory accesses took most of the time: `internal/store` needs 22 seconds instead of 73, `internal/catalog` 32 instead of 72. What is lost is a race between our code and the inside of the engine, for example a byte slice that is changed while a query still reads it. All other code is checked as before. `go test -race` without this flag works too and takes longer.
 

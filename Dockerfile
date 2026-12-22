@@ -34,7 +34,7 @@ RUN make install-strip DESTDIR=/out && cd /out/usr/local && \
     install -D -m 644 /src/src/libltfs/uthash_submodule/LICENSE share/doc/ltfs/LICENSE.uthash
 
 # Runs on the machine's own platform and cross-compiles.
-FROM --platform=$BUILDPLATFORM golang:1.26-alpine@sha256:4d2cf55d41880773be5cf6ad35fbdd53d3555d44e476a7892594482eac973bbe AS tapeshelf
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS tapeshelf
 WORKDIR /src
 COPY go.mod go.sum ./
 COPY cmd cmd

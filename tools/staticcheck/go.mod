@@ -6,6 +6,10 @@ module github.com/tapeshelf-org/tapeshelf/tools/staticcheck
 
 go 1.26.0
 
+// staticcheck reads the standard library of the Go in the go.mod of the
+// application, so it must be compiled with the same one or a newer one.
+toolchain go1.27.5
+
 tool honnef.co/go/tools/cmd/staticcheck
 
 require (

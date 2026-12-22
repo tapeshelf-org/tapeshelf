@@ -3,7 +3,7 @@
 #
 # The base image is the one of Dockerfile.dev, and the packages are those that
 # "Build & Test" in AGENTS.md names.
-FROM golang:1.26-trixie@sha256:d4ca7b1da911392371dfaa6475e733b7a6426da36ab8d28ccc7b0899c8191cf9
+FROM golang:1.27-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50
 RUN apt-get update && apt-get install -y --no-install-recommends \
         procps npm python3 zstd sqlite3 \
         libimage-exiftool-perl libvips-tools ffmpeg chromium && \

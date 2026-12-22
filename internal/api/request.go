@@ -40,8 +40,11 @@ func readBody(r *http.Request, into any) error {
 }
 
 func bodyError(err error) error {
+	if named, ok := errors.AsType[*fault.Error](err); ok {
+		return named // from inField
+	}
 	if wrongType, ok := errors.AsType[*json.UnmarshalTypeError](err); ok {
-		return fault.Invalid(wrongType.Field, "has the wrong type ("+wrongType.Value+").")
+		return isWrongType(wrongType.Field, wrongType)
 	}
 	// encoding/json has no type for this error.
 	if quoted, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
@@ -54,6 +57,23 @@ func bodyError(err error) error {
 	}
 	// From a type with its own decoder, such as time.Time.
 	return fault.New(fault.BadRequest, "A value in the body does not have the expected form.")
+}
+
+func isWrongType(field string, err *json.UnmarshalTypeError) error {
+	return fault.Invalid(field, "has the wrong type ("+err.Value+").")
+}
+
+// inField gives an error of a type with its own decoder the name of the field that has
+// this type. Since Go 1.27, encoding/json does not add it.
+func inField(name string, err error) error {
+	wrongType, ok := errors.AsType[*json.UnmarshalTypeError](err)
+	if !ok {
+		return err
+	}
+	if wrongType.Field != "" {
+		name += "." + wrongType.Field
+	}
+	return isWrongType(name, wrongType)
 }
 
 // checkQuery refuses parameters that would be ignored in a request that changes

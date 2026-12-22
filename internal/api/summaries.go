@@ -41,7 +41,7 @@ func (e *exporterChanges) UnmarshalJSON(text []byte) error {
 	decoder := json.NewDecoder(bytes.NewReader(text))
 	decoder.DisallowUnknownFields() // the one of the body does not reach this far
 	if err := decoder.Decode(&fields); err != nil {
-		return err
+		return inField("exporter", err)
 	}
 	e.ExporterChanges = &collection.ExporterChanges{Address: fields.Address, TimeLimit: fields.TimeLimit, MaxBundle: fields.MaxBundle}
 	return nil

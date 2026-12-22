@@ -35,7 +35,7 @@ Indirect modules have a row like the direct ones, because they are in the binary
 | modernc.org/memory | v1.12.1 | BSD-3-Clause, also the parts from Go and mmap-go | through `modernc.org/libc`, and in tests for the memory of SQLite | 2026-12-19 |
 | modernc.org/sqlite | v1.64.0 | BSD-3-Clause; SQLite itself is in the public domain. `vec`, which is MIT, is not compiled | the database. `LICENSE-3RD-PARTY.md` has the texts of everything that it brings into the binary | 2026-12-19 |
 
-The binary also contains the runtime and the standard library of Go, which are BSD-3-Clause. Their version is the one of the `golang` image in `Dockerfile`, 1.26.12.
+The binary also contains the runtime and the standard library of Go, which are BSD-3-Clause. Their version is the one of the `golang` image in `Dockerfile`, 1.27.5.
 
 `go version -m` prints the modules in a binary. `barcode`, `gopdf` and what they bring are missing there until the program uses `internal/label`.
 
@@ -111,7 +111,7 @@ Nothing here is in the image. The modules of `sqlc`, `templ` and `staticcheck` a
 
 | Tool | Version | Licence | How it is used | Checked |
 | --- | --- | --- | --- | --- |
-| [Go](https://go.dev) | 1.26.12 in the containers, by digest; any version from 1.26.0 on elsewhere | BSD-3-Clause | compiles everything. `gofmt` and `go vet` come with it | 2026-12-19 |
+| [Go](https://go.dev) | 1.27.5 in the containers, by digest; any version from 1.26.0 on elsewhere | BSD-3-Clause | compiles everything. `gofmt` and `go vet` come with it | 2026-12-19 |
 | [actions/checkout](https://github.com/actions/checkout) | v7.0.1, commit `3d3c42e5aac5ba805825da76410c181273ba90b1` | MIT | gets the source in `.github/workflows/ci.yml` | 2026-12-22 |
 | [actions/cache](https://github.com/actions/cache) | v6.1.0, commit `55cc8345863c7cc4c66a329aec7e433d2d1c52a9` | MIT | keeps the caches of Go and npm between the runs of that workflow | 2026-12-22 |
 | [actions/upload-artifact](https://github.com/actions/upload-artifact) | v7.0.2, commit `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | MIT | keeps the budget report of each run of that workflow | 2026-12-22 |

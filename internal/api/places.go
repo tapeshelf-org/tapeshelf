@@ -86,23 +86,24 @@ func toExposure(e library.Exposure) Exposure {
 	}
 }
 
-// nullable is a field of a change for which null means something else than no field.
-type nullable[T any] struct {
-	set   bool
-	value *T
+// distanceChange is the field distance_km of a request, for which null means something else
+// than no field.
+type distanceChange struct {
+	set bool
+	km  *int
 }
 
-func (n *nullable[T]) UnmarshalJSON(data []byte) error {
-	n.set = true
-	return json.Unmarshal(data, &n.value)
+func (d *distanceChange) UnmarshalJSON(data []byte) error {
+	d.set = true
+	return inField("distance_km", json.Unmarshal(data, &d.km))
 }
 
 // change returns what library.PlaceChanges wants.
-func (n nullable[T]) change() **T {
-	if !n.set {
+func (d distanceChange) change() **int {
+	if !d.set {
 		return nil
 	}
-	return &n.value
+	return &d.km
 }
 
 func (a *API) listPlaces(r *http.Request) (*response, error) {
@@ -115,8 +116,8 @@ func (a *API) listPlaces(r *http.Request) (*response, error) {
 
 func (a *API) createPlace(r *http.Request) (*response, error) {
 	var body struct {
-		Name       *string       `json:"name"`
-		DistanceKm nullable[int] `json:"distance_km"`
+		Name       *string        `json:"name"`
+		DistanceKm distanceChange `json:"distance_km"`
 	}
 	if err := readBody(r, &body); err != nil {
 		return nil, err
@@ -130,10 +131,10 @@ func (a *API) createPlace(r *http.Request) (*response, error) {
 
 func (a *API) updatePlace(r *http.Request) (*response, error) {
 	var body struct {
-		Version    int64         `json:"version"`
-		Name       *string       `json:"name"`
-		DistanceKm nullable[int] `json:"distance_km"`
-		HasDrive   *bool         `json:"has_drive"`
+		Version    int64          `json:"version"`
+		Name       *string        `json:"name"`
+		DistanceKm distanceChange `json:"distance_km"`
+		HasDrive   *bool          `json:"has_drive"`
 	}
 	if err := readBody(r, &body); err != nil {
 		return nil, err

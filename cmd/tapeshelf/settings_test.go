@@ -184,7 +184,7 @@ func TestRunUsesChangedSettingsAtOnce(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		res.Body.Close()
+		discard(t, res)
 		if res.StatusCode != 200 {
 			t.Fatalf("PATCH %s = %d", body, res.StatusCode)
 		}
@@ -216,7 +216,7 @@ func testNotificationAgain(t *testing.T, addr string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res.Body.Close()
+	discard(t, res)
 	if res.StatusCode != 200 {
 		t.Errorf("the test message gets %d", res.StatusCode)
 	}
