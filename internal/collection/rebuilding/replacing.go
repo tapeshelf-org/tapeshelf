@@ -64,7 +64,7 @@ func replace(ctx context.Context, q *gen.Queries, tx *library.Tx, id int64, r Re
 		for _, one := range slices.Concat(firsts, further) {
 			old[one.ID] = true
 		}
-		if err := hasAll(catalog.In(ctx, q), t, firsts); err != nil {
+		if err := hasAll(catalog.In(ctx, q), t, slices.Concat(firsts, further)); err != nil {
 			return nil, err
 		}
 	}
@@ -134,7 +134,9 @@ func replacing(ctx context.Context, q *gen.Queries, tx *library.Tx, id int64) ([
 		covered := slices.ContainsFunc(made, func(by library.Tape) bool {
 			return cmp.Or(by.FirstVolume, by.Volume) <= cmp.Or(t.FirstVolume, t.Volume) && t.Volume <= by.Volume
 		})
-		if t.Collection == slug && t.Condition == library.OK && t.PartOf == "" && t.WrittenAt != nil && t.Generation < made[0].Generation && !covered {
+		// An older copy came along with its tape, unless that one is lost.
+		older := slices.ContainsFunc(all, func(whole library.Tape) bool { return whole.ID == t.PartOf && whole.Condition == library.OK })
+		if t.Collection == slug && t.Condition == library.OK && !older && t.WrittenAt != nil && t.Generation < made[0].Generation && !covered {
 			left = append(left, t.ID)
 		}
 	}
@@ -148,9 +150,9 @@ func replacing(ctx context.Context, q *gen.Queries, tx *library.Tx, id int64) ([
 
 // hasAll makes sure that nothing is on an old tape that counts which the new one neither has, read back,
 // nor is known to lack. Something can be added to an old tape after it was read, such as files that it
-// was missing.
-func hasAll(files catalog.Tx, by library.Tape, firsts []library.Tape) error {
-	for _, old := range firsts {
+// was missing. A further or an older copy can have a file that the first one does not have.
+func hasAll(files catalog.Tx, by library.Tape, all []library.Tape) error {
+	for _, old := range all {
 		if old.Condition != library.OK {
 			continue
 		}

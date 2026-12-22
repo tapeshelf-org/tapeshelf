@@ -34,6 +34,8 @@ type moving struct {
 	to     tape.Generation
 	other  *fake.Drive              // reads the old tapes next to r.fake, or nil
 	copy   int                      // which one the next tape is, or 0 for the first
+	first  int                      // the first volume of the next tape, which is one of an earlier move, or 0
+	next   tape.Generation          // of the next tape, or 0 for LTO-5
 	open   bool                     // the next old tape can still get files
 	has    map[string][]byte        // what is on the old tapes, by its path; the last version
 	on     map[string][]onOld       // by the number of the old tape
@@ -113,16 +115,16 @@ func (m *moving) volume(n int, all ...onOld) {
 	_, err = r.catalog.RecordScan(ctx, b)
 	r.must(err)
 
-	tp, err := r.shelf.AddTape(fake.TapeOptions{Generation: 5, Capacity: capacity})
+	tp, err := r.shelf.AddTape(fake.TapeOptions{Generation: max(m.next, 5), Capacity: capacity})
 	r.must(err)
-	drive, err := r.shelf.AddDrive(fake.DriveOptions{Serial: fmt.Sprint("HAND", r.hands), Generation: 5, Speed: fake.Instant})
+	drive, err := r.shelf.AddDrive(fake.DriveOptions{Serial: fmt.Sprint("HAND", r.hands), Generation: max(m.next, 5), Speed: fake.Instant})
 	r.must(err)
 	r.must(errors.Join(drive.Insert(tp), drive.Load(ctx)))
 	status, err := drive.Status(ctx)
 	r.must(err)
 	var made library.Tape
 	r.must(r.library.Change(ctx, func(t *library.Tx) (err error) {
-		if _, err = t.Reserve(job, library.Target{Collection: "games", Volume: n, Copy: max(m.copy, 1)}); err == nil {
+		if _, err = t.Reserve(job, library.Target{Collection: "games", Volume: n, Copy: max(m.copy, 1), Instead: m.first > 0, Moves: m.first > 0, From: m.first}); err == nil {
 			made, err = t.Begin(job, *status.Tape)
 		}
 		return err

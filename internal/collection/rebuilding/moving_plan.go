@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
@@ -37,6 +38,10 @@ type MovePlan struct {
 	Needed, Free int64
 	HasRoom      bool
 
+	// older is what only older copies have, by the tape with which it comes along, and stays says what
+	// does not come along.
+	older   map[string]catalog.Amount
+	stays   []string
 	alone   string // the serial number of the drive that can do it alone, or ""
 	first   string // the number of the first new tape, if no other job takes it
 	refused error
@@ -123,7 +128,21 @@ func (k *Mover) planMove(ctx context.Context, q *gen.Queries, slug string) (*Mov
 		catalogFiles += one.Statistics.Files + one.Statistics.Gone
 	}
 	room := k.roomFor(p.Generation, catalogFiles)
-	p.Tapes = library.Merge(old, slug, c.LabelName, p.Generation, room)
+	if p.stays, err = p.stay(files, all, slug); err != nil {
+		return nil, err
+	}
+	sources, extra := library.Sources(old, slug, p.Generation), map[string]int64{}
+	p.older = map[string]catalog.Amount{}
+	for _, t := range sources {
+		sum, err := tx.OnOlder(t)
+		if err != nil {
+			return nil, err
+		}
+		if sum.Files > 0 {
+			p.older[t.ID], extra[t.ID] = sum, sum.Bytes
+		}
+	}
+	p.Tapes = library.Merge(sources, c.LabelName, room, extra)
 	if len(p.Tapes) == 0 {
 		if len(waiting) > 0 {
 			if jobs, err := job.OfCollection(ctx, q, slug); err != nil {
@@ -134,7 +153,9 @@ func (k *Mover) planMove(ctx context.Context, q *gen.Queries, slug string) (*Mov
 			}
 			return refuse("Everything on the old tapes of %s was moved already. The new tapes do not count until they take the place of the old ones.", c.Name)
 		}
-		return refuse("%s has nothing on tapes that are older than %s, so there is nothing to move.", c.Name, p.Generation.Printed())
+		says := fmt.Sprintf("%s has nothing on tapes that are older than %s, so there is nothing to move.", c.Name, p.Generation.Printed())
+		p.refused = fault.New(fault.Conflict, "%s", strings.Join(append([]string{says}, p.stays...), " "))
+		return p, nil
 	}
 
 	var largest, used int64
@@ -142,6 +163,9 @@ func (k *Mover) planMove(ctx context.Context, q *gen.Queries, slug string) (*Mov
 	oldest := p.Tapes[0].Tapes[0]
 	for _, to := range p.Tapes {
 		if to.Bytes > room {
+			if only := p.older[to.Tapes[0].ID]; only.Files > 0 {
+				return refuse("%s and what only older copies of it have are %s together, and an %s tape has room for %s. A volume is always on one tape.", to.Tapes[0].ID, relay.Size(to.Bytes), p.Generation.Printed(), relay.Size(room))
+			}
 			return refuse("%s has %s on it, and an %s tape has room for %s. A volume is always on one tape.", to.Tapes[0].ID, relay.Size(to.Bytes), p.Generation.Printed(), relay.Size(room))
 		}
 		for _, t := range to.Tapes {
@@ -149,8 +173,9 @@ func (k *Mover) planMove(ctx context.Context, q *gen.Queries, slug string) (*Mov
 			if err != nil {
 				return nil, err
 			}
+			sum.Add(p.older[t.ID])
 			p.Total.Files, p.Total.Bytes = p.Total.Files+sum.Files, p.Total.Bytes+sum.Bytes
-			used = max(used, t.Usage.Used())
+			used = max(used, t.Usage.Used()+p.older[t.ID].Bytes)
 			if t.Generation < oldest.Generation {
 				oldest = t
 			}
@@ -177,6 +202,29 @@ func (k *Mover) planMove(ctx context.Context, q *gen.Queries, slug string) (*Mov
 	}
 	p.first, err = tx.Preview(library.Target{Collection: slug, Volume: p.Tapes[0].Last, Copy: 1})
 	return p, err
+}
+
+// stay says which older copies have files that the catalog does not know on a tape that is new enough
+// already. No job brings them there, so somebody has to know.
+func (p *MovePlan) stay(files catalog.Tx, all []library.Tape, slug string) (says []string, err error) {
+	for _, t := range all {
+		if t.Collection != slug || t.Condition != library.OK || t.Generation < p.Generation {
+			continue
+		}
+		for _, old := range library.Beside(all, t) {
+			if old.PartOf != t.ID || old.Generation >= p.Generation {
+				continue
+			}
+			sum, err := files.OnOlder(t.Row, []int64{old.Row})
+			if err != nil {
+				return nil, err
+			}
+			if sum.Files > 0 {
+				says = append(says, fmt.Sprintf("%s has %s that the catalog does not have on %s, and a move does not bring them there. Keep %s and a drive that reads it. Or restore these files to the NAS, and then say that nobody needs %s any more, so that they wait for a tape.", old.ID, relay.Count(sum.Files, "file"), t.ID, old.ID, old.ID))
+			}
+		}
+	}
+	return says, nil
 }
 
 // isComplete says whether a tape has all of its volume: it is not one that a job has begun and not
@@ -245,8 +293,18 @@ func (k *Mover) onlyThere(ctx context.Context, p *MovePlan) (refused, err error)
 	if k.c.PreviewsOn == nil {
 		return nil, nil
 	}
+	all, err := k.Library.Tapes(ctx)
+	if err != nil {
+		return nil, err
+	}
 	for _, to := range p.Tapes {
+		from := slices.Clone(to.Tapes)
 		for _, t := range to.Tapes {
+			if p.older[t.ID].Files > 0 {
+				from = append(from, slices.DeleteFunc(library.Beside(all, t), func(one library.Tape) bool { return one.PartOf == "" })...)
+			}
+		}
+		for _, t := range from {
 			_, missing, err := k.c.PreviewsOn(ctx, t.UUID)
 			if err != nil {
 				return nil, err

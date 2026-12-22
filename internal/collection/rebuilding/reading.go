@@ -143,6 +143,9 @@ func (w *work) room(ctx context.Context, old library.Tape) (job.Outcome, bool, e
 	if m := w.c.Move; m != nil && m.Since != nil {
 		w.Used = max(w.Used-m.Since.Done.Bytes, 0) // that much is on the new tape
 	}
+	if w.c.Move != nil {
+		w.Used += w.c.Move.now().from().Older.Bytes
+	}
 	if w.r.Adds || w.c.Move != nil && w.c.Move.Over {
 		sum, err := w.Catalog.SumMissing(ctx, old.Row, catalog.MissingWanted)
 		if err != nil {
@@ -898,9 +901,12 @@ func (w *work) lacks(ctx context.Context, old library.Tape) (lost, error) {
 		for _, m := range page {
 			after = m.MissingAt
 			w.c.Lacks++
-			where := ""
+			where, failed := "", ""
 			for _, l := range m.Places {
-				if t, ok := byRow[l.Tape]; ok && covers(l, m) {
+				t, ok := byRow[l.Tape]
+				if ok && l.TapeFile == m.Entry && m.Failed {
+					failed = t.ID // the job has not asked for it, because the last check has tried that
+				} else if ok && covers(l, m) {
 					where = t.ID
 					break
 				}
@@ -916,6 +922,8 @@ func (w *work) lacks(ctx context.Context, old library.Tape) (lost, error) {
 			text := fmt.Sprintf("“%s” is nowhere any more.", shown(m.Path))
 			if where != "" {
 				text = fmt.Sprintf("“%s” is only on %s.", shown(m.Path), where)
+			} else if failed != "" {
+				text = fmt.Sprintf("“%s” is only on %s, and could not be read there the last time. If a check of that tape can read it, it can still be brought.", shown(m.Path), failed)
 			}
 			if err := w.Tell("%s", text); err != nil {
 				return lost{}, err

@@ -96,6 +96,17 @@ func TestReplaceLooksAtEverythingOnceMore(t *testing.T) {
 	})
 }
 
+// adds says that a file is on a tape too, which was read back there.
+func (m *moving) adds(number, name string) {
+	m.t.Helper()
+	m.put(name, content(name))
+	m.scan(name)
+	f := m.known(name)
+	entries := []catalog.Written{{Size: f.Size, Content: &catalog.WrittenContent{File: f.ID, Size: f.Size, ModTime: f.ModTime, SHA256: sha256.Sum256(content(name))}}}
+	ids, err := m.catalog.RecordWritten(m.t.Context(), m.tapeOf(number).Row, 1, time.Now(), entries)
+	m.must(errors.Join(err, m.catalog.Verified(m.t.Context(), ids, time.Now())))
+}
+
 // An old tape can get a file after the new one was made, such as one that somebody has found again.
 func TestReplaceWithMoreOnTheOldTape(t *testing.T) {
 	withMoves(t, true, func(t *testing.T, m *moving) {
@@ -105,12 +116,7 @@ func TestReplaceWithMoreOnTheOldTape(t *testing.T) {
 		m.remember()
 		id := m.start()
 		m.done(id)
-		m.put("a/late", content("a/late"))
-		m.scan("a/late")
-		f := m.known("a/late")
-		entries := []catalog.Written{{Size: f.Size, Content: &catalog.WrittenContent{File: f.ID, Size: f.Size, ModTime: f.ModTime, SHA256: sha256.Sum256(content("a/late"))}}}
-		ids, err := m.catalog.RecordWritten(t.Context(), m.tapeOf("T002").Row, 1, time.Now(), entries)
-		m.must(errors.Join(err, m.catalog.Verified(t.Context(), ids, time.Now())))
+		m.adds("T002", "a/late")
 		m.notReplaced(id, Replacement{}, "T002 has 1 file that T003 does not have.", map[string]any{"tapes": []string{"T002"}})
 		m.wantOld()
 	})

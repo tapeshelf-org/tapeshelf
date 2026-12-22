@@ -873,7 +873,7 @@ Without a backup, the catalog comes back from the tapes. Each has a list of its 
 - **Any order.** The user can begin with any tape. The newest copy of the catalog counts, whenever its tape is read. The times that the tapes say about themselves decide, not the order of inserting.
 - **What the tapes are afterwards** depends only on which ones were read. That matters for a collection that has moved to new tapes, and for copies that were made again:
   - An old tape is replaced only if a tape that counts has everything that the catalog knows on it. So every file on a tape that was read counts, and no replaced tape has the only copy of one.
-  - If the new tape lacks something, the old first copy goes on counting beside it, as an older copy. That happens if the list of files on the new tape is damaged, or if somebody has moved the volume without a file that nobody could read. The details of the old tape on the page Tapes say why it still counts, and so does the answer to a request to copy or rebuild it.
+  - If the new tape lacks something, also something that the catalog says is missing there, the old first copy goes on counting beside it, as an older copy. The next move brings what only the old one has. That happens if the list of files on the new tape is damaged, or if somebody has moved the volume without a file that nobody could read. The details of the old tape on the page Tapes say why it still counts, and so does the answer to a request to copy or rebuild it.
   - The note on a replaced tape names the first tape that has taken its place, as the sticker does. If that one was not read, it names the next one that was.
   - A copy 2 or 3 counts as a copy of the new tape only if it has everything that is on it. Otherwise it is an older copy, and a new one is made.
   - If there is only the copy of a new tape, it counts for all of its volumes, and the old tapes are replaced by it.
@@ -1662,7 +1662,9 @@ One job copies everything that is on the old tapes of one collection to as few t
 - The new generation is that of the newest connected drive that begins new volumes. Old is every tape of an earlier generation. No pair of generations is special: what counts is what the connected drives can read and write.
 - The volumes keep their order, and the files on each tape keep theirs. As many volumes as fit follow each other on one new tape. A volume is never divided, and so neither is an item. One that is larger than a new tape is refused.
 - A new tape with several volumes has a name that says which: "PS5 Vol. 1–3". If a volume in the middle is lost, the name ends before it, and the next volume begins another tape. The lost volume stays as it is.
-- Each volume comes from its first copy, or from another one if the first one is lost, damaged or incomplete.
+- Each volume comes from its first copy, or from another one if the first one is lost, damaged or incomplete. If a tape has several volumes, it comes before a tape that has only one of them.
+- **What only another copy has comes along.** The catalog can know files on another tape of the same volume that it does not know on the one from which the job reads. That can be so after a recovery of the catalog, and when somebody has kept a replaced tape. The job treats such a file like one that the old tape cannot give: it takes it from the NAS, or asks for the tape that has it. The plan counts what older copies have, so there is room for it on the new tape. If nobody brings that tape, the file is missing on the new one, and the tape that has it goes on counting.
+- If such a file belongs to a tape of the newer generation already, the move does not bring it there. The plan and the log of the job, or the refusal if there is nothing to move, name the tape that has it, and say what to do.
 - Everything that counts on the old tapes goes along: files that are not on the NAS any more, and older versions of files. The plan says how many files that are not on the NAS any more it keeps, and counts only those that a tape that counts has, in any version: not those of a lost tape, nor those that were never written.
 - The last new tape stays open for more files. The ones before it are full.
 - What waits on the NAS is not added by this job. It waits until the new tapes have taken the place of the old ones, and then a normal job puts it on the last new tape.
@@ -1673,7 +1675,7 @@ One job copies everything that is on the old tapes of one collection to as few t
 
 1. The rest of the old tape. A file that cannot be read does not stop the job.
 2. The NAS, but only with the sha256 of the catalog. A file with other content is not used, and the log names it.
-3. The other tapes that have the file, such as the second copy. The job asks for those that are at home. One that is away does not stop it.
+3. The other tapes that have the file, such as the second copy. The job asks for those that are at home. One that is away does not stop it. The job does not ask for a tape on which the last check could not read the file. It says so, and a check of that tape that can read the file changes that.
 
 The job says for each old tape how many files came from it, from the NAS and from which other tapes, how many on the NAS had other content, and how many are missing. An old tape with a file that cannot be read has to be checked, as after every reading.
 
@@ -1714,7 +1716,7 @@ Nothing changes in the library until somebody presses "Replace in library". Then
 - The job is not done. So every byte of the new tapes was read back and compared before. If a job was cancelled after one of several new tapes, that tape waits for the next move, which brings the rest. A collection is never half on new tapes.
 - A job that is not finished needs the collection or one of its tapes, also one that is planned for later.
 - A volume of the old tapes is on no new tape that is good, for example because a new one was marked as lost or damaged since. The answer names those tapes. The next move makes a new tape for them.
-- An old tape has a file that the new one does not have and that nobody has reported as missing.
+- An old tape that counts, whatever copy it is, has a file that the new one does not have and that nobody has reported as missing.
 - **Files are missing on the new tapes because nobody had them,** and the request does not say how many. The API has their number and the list, so that whoever presses the button can see both before. If the number has changed since, it is refused again.
 
 **Afterwards everything uses the new tapes:** restores, checks that are due, missing copies, trips, "only one copy", and the inserts and labels. A folder that was renamed after it was written is found on the new tape as well. The last new tape is the open volume. What has waited on the NAS goes on it with the next ordinary job, by the same rules as for any open tape; "Not queued yet" says when. The catalog on the new tape says it from its next job on; a recovery from the tapes comes to the same result by itself before that.
@@ -1723,7 +1725,8 @@ Nothing changes in the library until somebody presses "Replace in library". Then
 
 **What happens to each old tape.** A copy that is good is never thrown away without need:
 
-- **Copies 2 and 3 that count go on counting.**
+- **Copies 2 and 3 that count go on counting.** One that nobody has finished is replaced, unless it has a file that the new tape lacks.
+- **A tape that was kept for a file goes on counting as long as the new tape lacks that file.** When the new tape has it, the old one is a first copy like the others; see the next point.
 - **A first copy becomes copy 2, or 3,** if the collection wants more copies than its volume has then. It must be complete and without errors. This can be switched off for the request.
 - **Every other old tape is replaced.** It counts for nothing, stays as it is, and waits for a decision. A destroyed tape stays destroyed, and a damaged one is replaced.
 
@@ -1733,7 +1736,7 @@ Nothing changes in the library until somebody presses "Replace in library". Then
 - If older copies have every volume of the new tape together, they are a whole copy of it, and no other one is made. That holds until the new tape gets more files. Then no set of old tapes has everything, so an ordinary copy is due as soon as the new tape is full.
 - When that copy is complete, the older ones go on counting beside it, also those with its number. A copy never replaces them, so nothing is less safe than before. Their yearly checks go on as well, until somebody decides that nobody needs them.
 - Whoever moves three volumes with two copies each to one tape has the new tape and three older copies 2 afterwards. If only Vol. 3 has no copy 2, the old first copy of Vol. 3 becomes one, and those of Vol. 1 and 2 are replaced.
-- If the new tape has only the same volume and is full, the old one is an ordinary copy of it.
+- If the new tape has only the same volume and is full, the old one is an ordinary copy of it, unless the new tape has got more files since.
 - After a recovery of the catalog from the tapes, nobody knows whether the new tape has got files since. So older copies are no whole copy then, and a new one is made when the tape is full.
 
 **What somebody can decide about an old tape:**

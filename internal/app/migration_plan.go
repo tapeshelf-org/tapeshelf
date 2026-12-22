@@ -34,6 +34,9 @@ type MigrationState struct {
 	// GoneOnTape is how many files of a collection are gone from the NAS while a tape that counts
 	// has them, by collection: those that a move keeps. See collection.Collections.GoneOnTape.
 	GoneOnTape map[string]int64
+	// OnOlder is what comes along with a tape in a move because only older copies have it, in bytes by
+	// its number. See library.Library.OnOlder.
+	OnOlder map[string]int64
 }
 
 // PlanMigration says what another generation of tapes changes. It is a function of what it gets, and
@@ -222,7 +225,7 @@ func (m *migrator) lookAtTapes() {
 			if !old.Reads {
 				p.OnlyOldDrive = append(p.OnlyOldDrive, t.ID)
 			}
-			if t.PartOf == "" { // what is on an older copy has moved already
+			if t.PartOf == "" { // what is on an older copy is on another tape, or comes along with that one
 				old.Tapes++
 			}
 		}
@@ -240,11 +243,12 @@ func (m *migrator) moves() (all []Move) {
 	made := 0
 	for _, c := range m.Collections {
 		move := Move{Collection: c.ID, Gone: m.GoneOnTape[c.ID], Usual: c.Kind != collection.Snapshot}
-		for _, one := range library.Merge(m.Tapes, c.ID, c.LabelName, m.to, m.room) {
+		for _, one := range library.Merge(library.Sources(m.Tapes, c.ID, m.to), c.LabelName, m.room, m.OnOlder) {
 			to := NewTape{Name: one.Name, Capacity: capacity}
 			for _, t := range one.Tapes {
-				move.Old, move.Copy = append(move.Old, t), move.Copy+takes(t.Usage.Used(), t.Generation)
-				to.Parts = append(to.Parts, TapePart{Tape: t.ID, Volume: t.Volume, Bytes: t.Usage.Used()})
+				bytes := t.Usage.Used() + m.OnOlder[t.ID]
+				move.Old, move.Copy = append(move.Old, t), move.Copy+takes(bytes, t.Generation)
+				to.Parts = append(to.Parts, TapePart{Tape: t.ID, Volume: t.Volume, Bytes: bytes})
 			}
 			move.New = append(move.New, to)
 		}

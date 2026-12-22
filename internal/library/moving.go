@@ -76,21 +76,20 @@ type Merged struct {
 	Name        string // such as "PS5 Vol. 1–3"
 	First, Last int    // volumes
 	Tapes       []Tape // one for each of them
-	Bytes       int64
+	Bytes       int64  // of them, and of what only older copies beside them have
 }
 
-// Merge divides the old tapes of a collection among new ones that have so much room: all tapes that
-// count and are older than a generation, in the order of the volumes. Each volume comes from its first
-// copy, or from another one if that one does not count. A volume is never divided. The volumes on a new
-// tape follow each other without a gap, because its name says so: what is lost stays a volume of its
-// own. One that is larger than a tape is alone, and whoever writes it has to find that out.
-func Merge(all []Tape, collection, label string, to tape.Generation, room int64) (made []Merged) {
+// Sources returns the tapes from which a collection moves to a generation, in the order of the volumes.
+// Each volume comes from a tape that counts and is older than the generation: the one that has the most
+// volumes, or else the first copy, or another one if that one does not count or lacks something. No tape
+// has a volume that another one has too; Beside has the others.
+func Sources(all []Tape, collection string, to tape.Generation) []Tape {
 	sources := map[int]Tape{}
 	for _, t := range all {
 		if t.Collection != collection || t.Condition != OK || t.Generation >= to || t.Usage.Used() == 0 {
 			continue
 		}
-		// The tape of which it is a part has all of it. Only if that one is lost, its parts are what is left.
+		// The tape of which it is a part is the source. Only if that one is lost, its parts are what is left.
 		if t.PartOf != "" && slices.ContainsFunc(all, func(whole Tape) bool { return whole.ID == t.PartOf && whole.Condition == OK }) {
 			continue
 		}
@@ -98,28 +97,87 @@ func Merge(all []Tape, collection, label string, to tape.Generation, room int64)
 			sources[t.Volume] = t
 		}
 	}
-	for _, n := range slices.Sorted(maps.Keys(sources)) {
-		t := sources[n]
-		i, first := len(made)-1, n
-		if t.FirstVolume > 0 {
-			first = t.FirstVolume
+	list := slices.SortedFunc(maps.Values(sources), func(a, b Tape) int { return cmp.Compare(a.Volume, b.Volume) })
+	return slices.DeleteFunc(slices.Clone(list), func(t Tape) bool {
+		return slices.ContainsFunc(list, func(by Tape) bool { return by.ID != t.ID && by.spans(t) })
+	})
+}
+
+// Beside returns the other tapes that count and have the same volumes as a tape, or some of them. The
+// catalog can know files on them that it does not know on that tape: after a recovery, or if somebody has
+// kept a replaced tape. So a move looks at all of them, whatever they are copies of.
+func Beside(all []Tape, t Tape) (others []Tape) {
+	for _, one := range all {
+		if one.ID != t.ID && one.Collection == t.Collection && one.Condition == OK && one.UUID != "" && (t.spans(one) || one.spans(t)) {
+			others = append(others, one)
 		}
-		if i < 0 || made[i].Last+1 != first || made[i].Bytes+t.Usage.Used() > room {
+	}
+	return others
+}
+
+// OnOlder returns how much comes along with a tape when its collection moves, because only older copies have
+// it. It is for a plan: the job looks at every tape Beside it.
+func (t *Tx) OnOlder(of Tape) (catalog.Amount, error) {
+	var rows []int64
+	for _, one := range Beside(t.Tapes(), of) {
+		if one.PartOf != "" {
+			rows = append(rows, one.Row)
+		}
+	}
+	return catalog.In(t.ctx, t.q).OnOlder(of.Row, rows)
+}
+
+// OnOlder returns how many bytes only older copies have beside each tape that counts, by its number. A
+// tape beside which there is nothing like that is missing.
+func (l *Library) OnOlder(ctx context.Context) (map[string]int64, error) {
+	return query(ctx, l, func(t *Tx) (map[string]int64, error) {
+		found := map[string]int64{}
+		for _, one := range t.Tapes() {
+			if one.Condition != OK {
+				continue
+			}
+			sum, err := t.OnOlder(one)
+			if err != nil {
+				return nil, err
+			}
+			if sum.Files > 0 {
+				found[one.ID] = sum.Bytes
+			}
+		}
+		return found, nil
+	})
+}
+
+// first is the first volume on a tape.
+func (t Tape) first() int { return cmp.Or(t.FirstVolume, t.Volume) }
+
+// spans says whether a tape has all volumes of another one.
+func (t Tape) spans(other Tape) bool { return t.first() <= other.first() && other.Volume <= t.Volume }
+
+// Merge divides the Sources of a collection among new tapes that have so much room. older is how many
+// bytes come along with a source, by its number, that only tapes Beside it have. A volume is never
+// divided. The volumes on a new tape follow each other without a gap, because its name says so: what is
+// lost stays a volume of its own. One that is larger than a tape is alone, and whoever writes it has to
+// find that out.
+func Merge(sources []Tape, label string, room int64, older map[string]int64) (made []Merged) {
+	for _, t := range sources {
+		i, first, bytes := len(made)-1, t.first(), t.Usage.Used()+older[t.ID]
+		if i < 0 || made[i].Last+1 != first || made[i].Bytes+bytes > room {
 			made = append(made, Merged{First: first})
 			i++
 		}
 		m := &made[i]
-		m.Last, m.Tapes, m.Bytes = n, append(m.Tapes, t), m.Bytes+t.Usage.Used()
+		m.Last, m.Tapes, m.Bytes = t.Volume, append(m.Tapes, t), m.Bytes+bytes
 		m.Name = MergedName(label, m.First, m.Last)
 	}
 	return made
 }
 
-// better says whether to copy from a tape instead of from another copy of the same volume. One with
-// everything on it comes first.
+// better says whether to copy from a tape instead of from another one with the same last volume. One with
+// more volumes comes first, and then one with everything on it.
 func better(t, than Tape) bool {
 	missing := func(t Tape) int { return min(int(t.Missing), 1) }
-	return cmp.Or(cmp.Compare(missing(t), missing(than)), cmp.Compare(t.Copy, than.Copy)) < 0
+	return cmp.Or(cmp.Compare(t.first(), than.first()), cmp.Compare(missing(t), missing(than)), cmp.Compare(t.Copy, than.Copy)) < 0
 }
 
 // Covered returns the old tapes of the volumes on a tape on Standby: the first copies, whose place it

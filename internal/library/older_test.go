@@ -551,3 +551,85 @@ func TestOlderCopiesAfterARecovery(t *testing.T) {
 		})
 	})
 }
+
+// A recovery has kept T001, because T003 lacks one of its files. When the next move brings that file, T001 is
+// an old first copy like any other. As long as the new tape lacks it, T001 goes on counting, also if
+// somebody knows that it is missing.
+func TestAKeptTapeAfterTheNextMove(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name  string
+		files []string // on the new tape
+		keep  bool
+		want  string
+	}{
+		{"with its file", []string{"games/1", "games/2"}, false, "T001 replaced, T003 replaced, T002 copy 1"},
+		// T003 is copy 2 then, but the catalog does not know that file on it. So T001 has to stay with it.
+		{"with its file, and PS5 wants two copies", []string{"games/1", "games/2"}, true, "T001 copy 2 of T002, T003 copy 2, T002 copy 1"},
+		{"without it", []string{"games/2"}, false, "T001 copy 1 of T002, T003 replaced, T002 copy 1"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			s := newShelf(t)
+			s.readsTape(says("T001", "1-1/1", 1))
+			s.readsTape(says("T003", "1-2/1", 5).without("games/1"))
+			s.want("after the recovery", s.roles("T001", "T003"), "T001 copy 1 of T003, T003 copy 1")
+			next := s.write(to(1, 2))
+			for _, f := range tt.files {
+				s.onTape(next, f)
+			}
+			s.do(func(t *library.Tx) error {
+				return errors.Join(t.Written(next, empty), t.Fill(next), t.Complete(next), t.TakePlace(next, tt.keep))
+			})
+			s.want("after the move", s.roles("T001", "T003", next), tt.want)
+		})
+	}
+}
+
+// Nobody has finished copy 2, so it does not go on as a copy. But it has a file that is nowhere else.
+func TestAnUnfinishedCopyWithTheOnlyCopyOfAFile(t *testing.T) {
+	t.Parallel()
+	for _, only := range []bool{false, true} {
+		s := newShelf(t)
+		first := s.write(ps5(0, 1))
+		s.onTape(first, "games/a")
+		s.do(func(t *library.Tx) error { return errors.Join(t.Written(first, empty), t.Fill(first)) })
+		second := s.write(ps5(1, 2))
+		s.onTape(second, "games/a")
+		if only {
+			s.onTape(second, "games/only")
+		}
+		s.do(func(t *library.Tx) error { return t.Written(second, empty) })
+		next := s.write(to(1, 1))
+		s.onTape(next, "games/a")
+		s.do(func(t *library.Tx) error {
+			return errors.Join(t.Written(next, empty), t.Fill(next), t.Complete(next), t.TakePlace(next, false))
+		})
+		want := library.Replaced
+		if only {
+			want = library.OK
+		}
+		if got := s.tape(second).Condition; got != want {
+			t.Errorf("with a file of its own: %t, the copy is %s, want %s", only, got, want)
+		}
+	}
+}
+
+// T003 has a file that T001 does not have, and T001 was kept for one that T003 lacks. The new tape has both
+// files, so T001 is no whole copy of it.
+func TestAKeptTapeIsNoWholeCopyOfTheNextOne(t *testing.T) {
+	t.Parallel()
+	s := newShelf(t)
+	s.readsTape(says("T001", "1-1/1", 1))
+	s.readsTape(says("T003", "1-1/1", 5, "games/later").without("games/1"))
+	next := s.write(to(1, 1))
+	s.onTape(next, "games/1")
+	s.onTape(next, "games/later")
+	s.do(func(t *library.Tx) error {
+		return errors.Join(t.Written(next, empty), t.Fill(next), t.Complete(next), t.TakePlace(next, true))
+	})
+	s.want("after the move", s.roles("T001", "T003"), "T001 copy 3 of "+next+", T003 copy 2")
+	if got := s.sets(1); got != 0 {
+		t.Errorf("the older copies are %d whole ones", got)
+	}
+}

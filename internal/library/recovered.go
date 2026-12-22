@@ -64,9 +64,14 @@ func (t *Tx) contains(by, row *gen.Tape) (contains, wider bool) {
 	return from <= first && last <= to, from <= first && last <= to && to-from > last-first
 }
 
-// hasAll says whether a tape has everything that the catalog knows on another one, and was read back.
+// hasAll says whether a tape has everything that the catalog knows on another one, and was read back. That
+// somebody knows what it lacks is not enough: the file is only on the other one then.
 func (t *Tx) hasAll(by, row *gen.Tape) (bool, error) {
-	n, err := catalog.In(t.ctx, t.q).NotMoved(row.ID, by.ID)
+	files := catalog.In(t.ctx, t.q)
+	if n, err := files.NotMoved(row.ID, by.ID); err != nil || n > 0 {
+		return false, err
+	}
+	n, err := files.OnlyThere(row.ID, by.ID)
 	return n == 0, err
 }
 

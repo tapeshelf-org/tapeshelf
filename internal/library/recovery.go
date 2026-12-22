@@ -158,7 +158,7 @@ func (t *Tx) KeepReplaced(id string, version int64) (Tape, error) {
 		return Tape{}, refused
 	}
 	row.Copy = int64(n)
-	if !equal(row, by) || by.FullAt == nil {
+	if !equal(row, by) || by.FullAt == nil || !same(row, by) {
 		// It has only a part. If files were added to the other tape since, it lacks them.
 		if row.PartOf = &by.ID; !same(row, by) || row.ReplacedBy == nil || *row.ReplacedBy != by.ID {
 			row.PartAt = nil

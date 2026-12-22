@@ -137,14 +137,26 @@ func (t *Tx) follow(old, by *gen.Tape) error {
 // settle decides what becomes of the old tapes when another one has taken the place of the first
 // copies. The further copies go on counting, so nothing is ever less safe than before. With keep, a
 // first copy does too, if the collection wants more copies of its volume than there are. All others
-// are Replaced. complete are the tapes that had everything.
+// are Replaced. complete are the tapes that had everything. A further one with a file that the new tape
+// lacks is never Replaced.
 func (t *Tx) settle(by *gen.Tape, firsts, further []*gen.Tape, complete map[int64]bool, keep bool) error {
-	for _, row := range further {
-		counts := Condition(row.Condition) == OK
+	for _, row := range slices.Clone(further) {
+		counts, only := Condition(row.Condition) == OK, false
+		if kept := row.Copy == 1 && row.PartOf != nil; counts && (kept || !complete[row.ID]) {
+			n, err := catalog.In(t.ctx, t.q).OnlyThere(row.ID, by.ID)
+			if err != nil {
+				return err
+			}
+			if only = n > 0; kept && !only {
+				// The new tape has what this one was kept for, so it is a first copy like the others.
+				firsts, further = append(firsts, row), slices.DeleteFunc(further, func(one *gen.Tape) bool { return one == row })
+				continue
+			}
+		}
 		switch {
 		case row.PartOf == nil && equal(row, by) && (!counts || complete[row.ID] && by.FullAt != nil):
 			continue // what it was for the old tape, it is for the new one
-		case !counts || !complete[row.ID]:
+		case !counts || !complete[row.ID] && !only:
 			if err := t.giveWay(row, by); err != nil {
 				return err
 			}
@@ -158,8 +170,10 @@ func (t *Tx) settle(by *gen.Tape, firsts, further []*gen.Tape, complete map[int6
 	}
 	for _, row := range firsts {
 		if n := t.copyNumber(row); keep && n != 0 && complete[row.ID] && row.SuspectAt == nil && t.lacks[row.ID] == 0 && t.wants(row, by, further) {
+			// The new tape can have more than one that was kept beside another tape.
+			before := t.row(row.PartOf)
 			row.Copy = n
-			if err := errors.Join(t.Fill(number(row)), t.setOlder(row, by, true), t.newMark(row)); err != nil {
+			if err := errors.Join(t.Fill(number(row)), t.setOlder(row, by, before == nil || same(row, before)), t.newMark(row)); err != nil {
 				return err
 			}
 		} else if err := t.giveWay(row, by); err != nil {

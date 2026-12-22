@@ -80,6 +80,50 @@ SELECT count(*) FROM (
         FROM missing_files u JOIN tape_files t ON t.id = u.tape_file
         LEFT JOIN pack_members m ON m.pack_id = t.pack_id AND m.offset = u.offset LEFT JOIN contents c ON c.id = m.content_id WHERE u.tape_id = @other);
 
+-- What an older tape has, or is known to lack, and a tape neither has nor is known to lack, goes on the
+-- list of that one while a job moves it. A content that is on the list already is not listed again.
+-- name: AddMissingOfOlder :exec
+INSERT OR IGNORE INTO missing_files (tape_id, tape_file, offset, own)
+SELECT CAST(@tape AS INTEGER), w.tape_file, w.place, 1 FROM (
+    SELECT t.id AS tape_file, coalesce(m.offset, 0) AS place, coalesce(t.content_id, m.content_id) AS content,
+        CASE WHEN t.pack_id IS NULL THEN t.part_offset ELSE 0 END AS begins, CASE WHEN t.pack_id IS NULL THEN t.size ELSE c.size END AS bytes
+        FROM tape_files t LEFT JOIN pack_members m ON m.pack_id = t.pack_id LEFT JOIN contents c ON c.id = m.content_id WHERE t.tape_id = @older
+    UNION ALL SELECT u.tape_file, u.offset, coalesce(t.content_id, m.content_id),
+        CASE WHEN t.pack_id IS NULL THEN t.part_offset ELSE 0 END, CASE WHEN t.pack_id IS NULL THEN t.size ELSE c.size END
+        FROM missing_files u JOIN tape_files t ON t.id = u.tape_file
+        LEFT JOIN pack_members m ON m.pack_id = t.pack_id AND m.offset = u.offset LEFT JOIN contents c ON c.id = m.content_id WHERE u.tape_id = @older AND u.own = 0) w
+WHERE (w.content, w.begins, w.bytes) NOT IN (
+    SELECT x.content_id, x.part_offset, x.size FROM tape_files x WHERE x.tape_id = @tape AND x.content_id IS NOT NULL
+    UNION SELECT n.content_id, 0, k.size FROM tape_files x CROSS JOIN pack_members n ON n.pack_id = x.pack_id CROSS JOIN contents k ON k.id = n.content_id
+        WHERE x.tape_id = @tape
+    UNION SELECT coalesce(t.content_id, m.content_id), CASE WHEN t.pack_id IS NULL THEN t.part_offset ELSE 0 END, CASE WHEN t.pack_id IS NULL THEN t.size ELSE c.size END
+        FROM missing_files u JOIN tape_files t ON t.id = u.tape_file
+        LEFT JOIN pack_members m ON m.pack_id = t.pack_id AND m.offset = u.offset LEFT JOIN contents c ON c.id = m.content_id WHERE u.tape_id = @tape);
+
+-- How much AddMissingOfOlder would list for all of some older tapes, without what they lack
+-- themselves. older is a JSON array of their numbers in the table.
+-- name: SumOnOlder :one
+SELECT count(*) AS files, CAST(coalesce(sum(bytes), 0) AS INTEGER) AS bytes FROM (
+    SELECT t.content_id AS content, t.part_offset AS begins, t.size AS bytes FROM tape_files t WHERE t.tape_id IN (SELECT one.value FROM json_each(CAST(@older AS TEXT)) one) AND t.content_id IS NOT NULL
+    UNION SELECT m.content_id, 0, c.size FROM tape_files t CROSS JOIN pack_members m ON m.pack_id = t.pack_id CROSS JOIN contents c ON c.id = m.content_id
+        WHERE t.tape_id IN (SELECT one.value FROM json_each(CAST(@older AS TEXT)) one)
+    EXCEPT SELECT x.content_id, x.part_offset, x.size FROM tape_files x WHERE x.tape_id = @tape AND x.content_id IS NOT NULL
+    EXCEPT SELECT n.content_id, 0, k.size FROM tape_files x CROSS JOIN pack_members n ON n.pack_id = x.pack_id CROSS JOIN contents k ON k.id = n.content_id
+        WHERE x.tape_id = @tape
+    EXCEPT SELECT coalesce(t.content_id, m.content_id), CASE WHEN t.pack_id IS NULL THEN t.part_offset ELSE 0 END, CASE WHEN t.pack_id IS NULL THEN t.size ELSE c.size END
+        FROM missing_files u JOIN tape_files t ON t.id = u.tape_file
+        LEFT JOIN pack_members m ON m.pack_id = t.pack_id AND m.offset = u.offset LEFT JOIN contents c ON c.id = m.content_id WHERE u.tape_id = @tape);
+
+-- How many contents are on a tape that another one has not read back, also those that it is known to lack.
+-- name: CountOnlyThere :one
+SELECT count(*) FROM (
+    SELECT t.content_id AS content, t.part_offset AS begins, t.size AS bytes FROM tape_files t WHERE t.tape_id = @tape AND t.content_id IS NOT NULL
+    UNION SELECT m.content_id, 0, c.size FROM tape_files t CROSS JOIN pack_members m ON m.pack_id = t.pack_id CROSS JOIN contents c ON c.id = m.content_id
+        WHERE t.tape_id = @tape
+    EXCEPT SELECT x.content_id, x.part_offset, x.size FROM tape_files x WHERE x.tape_id = @other AND x.content_id IS NOT NULL AND x.verified_at IS NOT NULL
+    EXCEPT SELECT n.content_id, 0, k.size FROM tape_files x CROSS JOIN pack_members n ON n.pack_id = x.pack_id CROSS JOIN contents k ON k.id = n.content_id
+        WHERE x.tape_id = @other AND x.verified_at IS NOT NULL);
+
 -- name: DeleteMissingFiles :exec
 DELETE FROM missing_files WHERE tape_id = ?;
 

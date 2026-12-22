@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
@@ -456,4 +457,26 @@ func TestWhichTapesAreAway(t *testing.T) {
 	move("T101", "home")
 	s.pack(1, "T101")
 	want("T101 is on the way", "T101:1 away true")
+}
+
+// The new tape has got more files since it took the place of the old one, and is full now. Who keeps the old
+// one then has no whole copy of it.
+func TestKeepReplacedBesideATapeWithMore(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		s := newShelf(t)
+		s.write(ps5(0, 1))
+		s.onTape("T001", "games/a")
+		s.do(func(t *library.Tx) error { return t.Written("T001", empty) })
+		s.mark("T001", library.Lost)
+		next := s.write(ps5(1, 1))
+		s.do(func(t *library.Tx) error { return errors.Join(t.Written(next, empty), t.Complete(next)) })
+		time.Sleep(1100 * time.Millisecond) // the library counts in seconds
+		s.onTape(next, "games/later")
+		s.do(func(t *library.Tx) error { return errors.Join(t.Written(next, empty), t.Fill(next)) })
+		_, err := s.KeepReplaced(t.Context(), "T001", 0)
+		s.must(err)
+		s.want("the kept tape", s.roles("T001"), "T001 copy 2 of "+next)
+		s.want("the volume", s.volume(1), "closed "+next+" written, planned")
+	})
 }

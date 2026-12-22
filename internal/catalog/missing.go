@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"encoding/json"
 	"maps"
 	"slices"
 	"time"
@@ -233,6 +234,32 @@ func (t Tx) MissUnlessOn(tape, other int64) error {
 // too.
 func (t Tx) NotMoved(tape, other int64) (int64, error) {
 	return t.q.CountNotMoved(t.ctx, gen.CountNotMovedParams{Tape: tape, Other: other})
+}
+
+// MissOfOlder puts everything on the list of what a tape lacks that an older one has, or is known to lack,
+// and that the catalog does not know on the tape. ResetMissing takes it away again.
+func (t Tx) MissOfOlder(tape, older int64) error {
+	return t.q.AddMissingOfOlder(t.ctx, gen.AddMissingOfOlderParams{Tape: tape, Older: older})
+}
+
+// OnOlder returns how much some older tapes have that the catalog neither has on a tape nor on the list
+// of what it lacks. What several of them have counts once.
+func (t Tx) OnOlder(tape int64, older []int64) (Amount, error) {
+	if len(older) == 0 {
+		return Amount{}, nil
+	}
+	list, err := json.Marshal(older)
+	if err != nil {
+		return Amount{}, err
+	}
+	sum, err := t.q.SumOnOlder(t.ctx, gen.SumOnOlderParams{Older: string(list), Tape: tape})
+	return Amount{Files: sum.Files, Bytes: sum.Bytes}, err
+}
+
+// OnlyThere returns how many contents are on a tape and were not read back on another one, also if that
+// one is known to lack them.
+func (t Tx) OnlyThere(tape, other int64) (int64, error) {
+	return t.q.CountOnlyThere(t.ctx, gen.CountOnlyThereParams{Tape: tape, Other: other})
 }
 
 // DropMissing forgets everything that a tape lacks, because nobody completes it any more.

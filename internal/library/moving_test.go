@@ -3,6 +3,7 @@ package library_test
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -132,6 +133,8 @@ func TestMerge(t *testing.T) {
 	}
 	is := func(c library.Condition) func(*library.Tape) { return func(t *library.Tape) { t.Condition = c } }
 	lacks := func(t *library.Tape) { t.Missing = 3 }
+	from := func(first int) func(*library.Tape) { return func(t *library.Tape) { t.FirstVolume = first } }
+	partOf := func(id string) func(*library.Tape) { return func(t *library.Tape) { t.PartOf = id } }
 	for _, tt := range []struct {
 		name string
 		all  []library.Tape
@@ -146,9 +149,13 @@ func TestMerge(t *testing.T) {
 			old(1, 1, 100, func(t *library.Tape) { t.Collection = "ps4" }), old(2, 1, 100, func(t *library.Tape) { t.Generation = 7 }), old(3, 1, 0), old(4, 1, 100, is(library.Standby)),
 		}, ""},
 		{"a tape that was merged before", []library.Tape{old(3, 1, 100, func(t *library.Tape) { t.FirstVolume = 1 }), old(4, 1, 100)}, "PS5 Vol. 1–4 T003 T004"},
+		// The copy has both volumes, and T002 has only one of them.
+		{"the copy of a merged tape that is lost", []library.Tape{old(1, 1, 100, is(library.Replaced)), old(2, 1, 100, partOf("T003")), old(3, 1, 200, from(1), is(library.Lost)), old(3, 2, 200, from(1))}, "PS5 Vol. 1–3 T103"},
+		{"the copy, and an old first copy of its last volume", []library.Tape{old(3, 1, 100, partOf("T009")), old(3, 2, 200, from(1))}, "PS5 Vol. 1–3 T103"},
+		{"an old tape that is part of a lost one", []library.Tape{old(1, 1, 100, partOf("T003")), old(3, 1, 200, from(1), is(library.Lost)), old(3, 2, 200, from(1))}, "PS5 Vol. 1–3 T103"},
 	} {
 		var got []string
-		for _, m := range library.Merge(tt.all, "ps5", "PS5", 7, 1000) {
+		for _, m := range library.Merge(library.Sources(tt.all, "ps5", 7), "PS5", 1000, nil) {
 			text, sum := m.Name, int64(0)
 			for _, one := range m.Tapes {
 				text, sum = text+" "+one.ID, sum+one.Usage.Used()
@@ -196,6 +203,42 @@ func TestDescribeAMovedTape(t *testing.T) {
 				got = append(got, d.ID+" "+string(s.tape(d.ID).Condition))
 			}
 			s.want(fmt.Sprint(tt.name, order), strings.Join(got, ", "), tt.want)
+		}
+	}
+}
+
+// What only an older copy has needs room on the new tape too.
+func TestMergeWithWhatOlderCopiesHave(t *testing.T) {
+	t.Parallel()
+	var all []library.Tape
+	for n := 1; n <= 2; n++ {
+		all = append(all, library.Tape{ID: fmt.Sprintf("T%03d", n), Collection: "ps5", Volume: n, Copy: 1, Generation: 5, Condition: library.OK, Usage: tape.Usage{Capacity: 1000, Free: 600}})
+	}
+	for older, want := range map[int64]int{200: 1, 201: 2} {
+		made := library.Merge(library.Sources(all, "ps5", 7), "PS5", 1000, map[string]int64{"T001": older})
+		if len(made) != want || made[0].Bytes != 400+older+int64(2-want)*400 {
+			t.Errorf("with %d bytes more, the new tapes are %+v", older, made)
+		}
+	}
+}
+
+// Every tape that counts and has some of the same volumes can have something of its own.
+func TestBeside(t *testing.T) {
+	t.Parallel()
+	one := func(id string, first, last int, is library.Condition) library.Tape {
+		return library.Tape{ID: id, UUID: id, Collection: "ps5", FirstVolume: first, Volume: last, Condition: is}
+	}
+	all := []library.Tape{
+		one("T001", 0, 1, library.OK), one("T002", 0, 2, library.Replaced), one("T003", 1, 2, library.OK), one("T004", 0, 3, library.OK), one("T101", 0, 1, library.OK), one("T105", 1, 3, library.OK),
+	}
+	for id, want := range map[string]string{"T001": "T003 T101 T105", "T003": "T001 T101 T105", "T004": "T105"} {
+		i := slices.IndexFunc(all, func(t library.Tape) bool { return t.ID == id })
+		var got []string
+		for _, t := range library.Beside(all, all[i]) {
+			got = append(got, t.ID)
+		}
+		if text := strings.Join(got, " "); text != want {
+			t.Errorf("beside %s are %q, want %q", id, text, want)
 		}
 	}
 }

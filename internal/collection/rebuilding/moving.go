@@ -133,6 +133,9 @@ type MovedFrom struct {
 	// brought.
 	Away   int64    `json:",omitempty"`
 	AwayOn []string `json:",omitempty"`
+	// Older is what other copies of the volume have that the catalog does not know on the tape, such as a
+	// first copy that a recovery has kept. It belongs to Files. Before the round, it is an estimate.
+	Older catalog.Amount `json:",omitzero"`
 }
 
 // move is the part of the checkpoint that only a move has. The other parts are about the present round.
@@ -311,7 +314,7 @@ func (k *Mover) Alone(ctx context.Context, r job.Record) (bool, error) {
 			if k.aloneFor(c.Move.Generation, old.Generation) == "" {
 				return false, nil
 			}
-			left := old.Usage.Used()
+			left := old.Usage.Used() + f.Older.Bytes
 			if i == 0 && f.Tape == t.from().Tape {
 				left = max(left-c.Read.Done.Bytes, 0)
 			}
@@ -504,7 +507,7 @@ func (k *Mover) design(ctx context.Context, w *work, collection string) error {
 	for _, t := range p.Tapes {
 		to := MovedTo{Name: t.Name, First: t.First, Last: t.Last, Bytes: t.Bytes}
 		for _, old := range t.Tapes {
-			to.From = append(to.From, MovedFrom{Tape: old.ID, Volume: old.Volume})
+			to.From = append(to.From, MovedFrom{Tape: old.ID, Volume: old.Volume, Older: p.older[old.ID]})
 		}
 		m.Tapes = append(m.Tapes, to)
 	}
@@ -514,6 +517,11 @@ func (k *Mover) design(ctx context.Context, w *work, collection string) error {
 	}
 	for _, t := range m.Tapes {
 		if err := w.Tell("%s goes on a tape of its own, from %s: %s.", t.Name, t.old(), relay.Size(t.Bytes)); err != nil {
+			return err
+		}
+	}
+	for _, says := range p.stays {
+		if err := w.Tell("%s", says); err != nil {
 			return err
 		}
 	}
@@ -572,7 +580,7 @@ func (w *work) reserveMoved(tx *library.Tx) (library.Tape, error) {
 	if w.c.UUID != "" {
 		t.Round, w.c.Move.Spared = 0, 0
 		for i, f := range t.From {
-			t.From[i] = MovedFrom{Tape: f.Tape, Volume: f.Volume}
+			t.From[i] = MovedFrom{Tape: f.Tape, Volume: f.Volume, Older: f.Older}
 		}
 		w.forget()
 		w.aim()
@@ -611,10 +619,16 @@ func (w *work) round(ctx context.Context) error {
 		}
 		m.Begun = true
 		err := w.Save(func(ctx context.Context, q *gen.Queries) (func(), error) {
-			return nil, catalog.In(ctx, q).ResetMissing(old.Row, true)
+			return nil, errors.Join(catalog.In(ctx, q).ResetMissing(old.Row, true), w.besides(ctx, q, m.now().from()))
 		})
 		if err != nil {
 			return err
+		}
+		if n := m.now().from().Older.Files; n > 0 {
+			err := w.Tell("%s that other copies of the volume have %s not on %s, as far as the catalog knows. The job brings what it finds of that too.", relay.Count(n, "file"), isAre(n), old.ID)
+			if err != nil {
+				return err
+			}
 		}
 	}
 	if !m.Both || m.Over || w.Run.Second() == nil || w.k.reads(old, w.source().Info()) {
@@ -624,6 +638,39 @@ func (w *work) round(ctx context.Context) error {
 		return err
 	}
 	return w.over(ctx, old)
+}
+
+// besides puts on the list of what an old tape lacks what only the other copies of its volumes have. So the
+// round looks for that as for a file that the tape cannot give, and the new tape lacks what nobody finds.
+func (w *work) besides(ctx context.Context, q *gen.Queries, f *MovedFrom) error {
+	tx, err := w.Library.In(ctx, q)
+	if err != nil {
+		return err
+	}
+	old, err := tx.Tape(f.Tape)
+	if err != nil {
+		return err
+	}
+	files := catalog.In(ctx, q)
+	before, err := files.SumMissing(old.Row, catalog.MissingWanted)
+	if err != nil {
+		return err
+	}
+	for _, t := range library.Beside(tx.Tapes(), old) {
+		if err := files.MissOfOlder(old.Row, t.Row); err != nil {
+			return err
+		}
+	}
+	after, err := files.SumMissing(old.Row, catalog.MissingWanted)
+	f.Older = catalog.Amount{Files: after.Files - before.Files, Bytes: after.Bytes - before.Bytes}
+	return err
+}
+
+func isAre(files int64) string {
+	if files == 1 {
+		return "is"
+	}
+	return "are"
 }
 
 // cameFrom returns where the files are counted that come from a tape, or nil.
@@ -799,7 +846,7 @@ func (w *work) nextRound(ctx context.Context) (job.Outcome, error) {
 		if has, _, err = files.CountOnTape(w.c.Row); err != nil {
 			return nil, err
 		}
-		f.Files, f.Missing = on+old.Missing, missing.Files
+		f.Files, f.Missing = on+old.Missing+f.Older.Files, missing.Files
 		t.Round++
 		w.forget()
 		w.NextTape()
@@ -867,7 +914,7 @@ func (w *work) lackSpared() error {
 				if err != nil {
 					return err
 				}
-				if err := errors.Join(files.MissUnlessOn(old.Row, w.c.Row), files.MovedMissing(old.Row, w.c.Row)); err != nil {
+				if err := errors.Join(w.besides(ctx, q, &f), files.MissUnlessOn(old.Row, w.c.Row), files.MovedMissing(old.Row, w.c.Row)); err != nil {
 					return err
 				}
 			}
@@ -949,8 +996,11 @@ func (f *MovedFrom) says(to string) string {
 	if f.FromOthers > 0 {
 		parts = append(parts, fmt.Sprintf("%s came from %s.", relay.Count(f.FromOthers, "file"), listed(f.Others)))
 	}
-	if f.Missing > 0 {
-		parts = append(parts, fmt.Sprintf("%s missing, because nobody has the content any more.", are(f.Missing)))
+	if f.Away > 0 {
+		parts = append(parts, fmt.Sprintf("%s missing and still only on %s.", are(f.Away), listed(f.AwayOn)))
+	}
+	if n := f.Missing - f.Away; n > 0 {
+		parts = append(parts, fmt.Sprintf("%s missing, because nobody has the content any more.", are(n)))
 	}
 	return fmt.Sprintf("%s of %s are on %s. %s", relay.Count(f.Files-f.Missing, "file"), f.Tape, to, strings.Join(parts, " "))
 }
@@ -998,6 +1048,14 @@ func (w *work) wholeMove(ctx context.Context, q *gen.Queries) error {
 		if err != nil {
 			return err
 		}
+		// What only another copy of the volume has belongs to the new tape too.
+		for _, t := range library.Beside(tx.Tapes(), old) {
+			n, err := catalog.In(ctx, q).NotMoved(t.Row, w.c.Row)
+			if err != nil {
+				return err
+			}
+			left += n
+		}
 		if left > 0 {
 			w.Log.ErrorContext(ctx, "a new tape has not everything", "job", w.Run.ID, "tape", w.c.State.Tape, "old", f.Tape, "files", left)
 			return relay.ErrFolder
@@ -1041,9 +1099,13 @@ func (w *work) refill() error {
 	case since != nil:
 		w.c.Read = *since
 	}
-	*f = MovedFrom{Tape: f.Tape, Volume: f.Volume}
+	*f = MovedFrom{Tape: f.Tape, Volume: f.Volume, Older: f.Older}
 	err = w.Save(func(ctx context.Context, q *gen.Queries) (func(), error) {
-		return nil, catalog.In(ctx, q).ResetMissing(old.Row, !over)
+		err := catalog.In(ctx, q).ResetMissing(old.Row, !over)
+		if err == nil && !over {
+			err = w.besides(ctx, q, f)
+		}
+		return nil, err
 	})
 	if err != nil {
 		return err

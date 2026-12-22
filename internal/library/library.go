@@ -135,7 +135,8 @@ type Tape struct {
 	ReplacedBy string
 	// PartOf is set on an older copy: the newer tape in whose place it once was, or of which it was a
 	// copy. After a move, that one has everything that this one has, and maybe more. After a recovery of
-	// the catalog, or if somebody has kept a replaced tape, it may lack something. See older.go.
+	// the catalog, or if somebody has kept a replaced tape, it may lack something. So nobody may leave this
+	// one out who wants all files of a volume; see Beside and older.go.
 	PartOf string
 	// Mark is the note that says on an old tape what has become of it, or nil if it needs none.
 	Mark    *Mark

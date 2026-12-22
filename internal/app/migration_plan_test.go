@@ -289,6 +289,30 @@ func TestMoveKeepsWhatTheTapesHave(t *testing.T) {
 	}
 }
 
+// What only an older copy has comes along with its tape, so the plan counts it and leaves room for it.
+func TestMoveWithWhatOlderCopiesHave(t *testing.T) {
+	t.Parallel()
+	bytes := func(older int64) (tape, all int64, tapes int) {
+		s := home(5)
+		s.OnOlder = map[string]int64{"T001": older}
+		move := PlanMigration(s, MigrationRequest{Generation: 7}).Moves[0]
+		for _, one := range move.New {
+			for _, part := range one.Parts {
+				if all += part.Bytes; part.Tape == "T001" {
+					tape = part.Bytes
+				}
+			}
+		}
+		return tape, all, len(move.New)
+	}
+	tape, all, tapes := bytes(0)
+	for _, more := range []int64{tb / 10, 3 * tb} {
+		if gotTape, gotAll, gotTapes := bytes(more); gotTape != tape+more || gotAll != all+more || gotTapes != tapes+int(more/(3*tb)) {
+			t.Errorf("with %d bytes more, T001 has %d, all have %d on %d tapes; without, %d, %d and %d", more, gotTape, gotAll, gotTapes, tape, all, tapes)
+		}
+	}
+}
+
 // The state of the note stays "writing" after an interruption, so it is only being written while the
 // drive that has the tape works without a job. Nothing more is tried in the same stay.
 func TestTheNoteOfAnOldTape(t *testing.T) {
