@@ -63,7 +63,7 @@ func appFor[T any](s *site) (a T, ok bool) {
 // sim is the simulated drive of TAPESHELF_DEV=1. Without it, which is nil, the
 // routes for developers do not exist.
 func Routes(log *slog.Logger, a *app.App, bus *events.Bus, sim *simulator.Simulator) *Mux {
-	s := newSite(log, a, bus, time.Now, nil)
+	s := newSite(log, a, bus, time.Now, nil, false)
 	if sim != nil {
 		s.catalogue(bus, nil)
 
@@ -88,6 +88,9 @@ type Demo struct {
 	// Refusal is the error of every action that the application cannot do yet. The
 	// other actions get theirs from App.
 	Refusal error
+	// Still says that nothing ever changes, so the pages have no event stream; see sse.Live.Still.
+	// It does not go with Catalogue, whose samples change.
+	Still bool
 	// Catalogue adds /dev/ui, and /dev/screens with these mockups.
 	Catalogue bool
 	Screens   []devcatalogue.ScreenSection
@@ -97,14 +100,15 @@ type Demo struct {
 // demo calls it.
 func DemoRoutes(log *slog.Logger, d Demo) *Mux {
 	bus := events.New()
-	s := newSite(log, d.App, bus, d.Now, d.Refusal)
+	s := newSite(log, d.App, bus, d.Now, d.Refusal, d.Still)
 	if d.Catalogue {
 		s.catalogue(bus, d.Screens)
 	}
 	return s.mux
 }
 
-func newSite(log *slog.Logger, a App, bus *events.Bus, now func() time.Time, refusal error) *site {
+// newSite registers the pages. still says that nothing changes; see sse.Live.Still.
+func newSite(log *slog.Logger, a App, bus *events.Bus, now func() time.Time, refusal error, still bool) *site {
 	rd := render.New(log)
 	live := sse.New(rd, a, eventstream.New(bus, a.StillAllowed))
 	s := &site{app: a, now: now, mux: newMux(rd), render: rd, live: live, soon: placeholder.New(rd, live)}
@@ -115,7 +119,11 @@ func newSite(log *slog.Logger, a App, bus *events.Bus, now func() time.Time, ref
 	// same in every installation.
 	s.mux.HandleFunc("GET /static/{version}/{path...}", access.None, static.Serve)
 
-	s.mux.HandleFunc("GET /events", access.Read, live.Events)
+	if still {
+		live.Still()
+	} else {
+		s.mux.HandleFunc("GET /events", access.Read, live.Events)
+	}
 	s.mux.HandleFunc("GET /frag/{name}", access.Read, live.ServeFragment)
 	for _, add := range screens {
 		add(s)

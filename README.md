@@ -65,6 +65,7 @@ The image contains LTFS 2.4.9.0, built from its source without changes, and the 
 | [docs/exporters.md](docs/exporters.md) | how a program of yours can describe what the files are, and the contract for it. Ready ones are in [tapeshelf-org/exporters](https://github.com/tapeshelf-org/exporters) |
 | [docs/drive-agent.md](docs/drive-agent.md) | design for a tape drive in another computer, and what of it is built |
 | [docs/hardware-runs.md](docs/hardware-runs.md) | the measurements with the real drive, step by step |
+| [docs/public-demo.md](docs/public-demo.md) | demo mode on the internet: the commands, the costs, and what a stranger can do |
 | [docs/performance.md](docs/performance.md) | how fast the catalog is with five million files |
 | `design/screens/` | 52 static mockups; open `index.html` in a browser |
 | `design/screenshots/` | full-page PNG of every screen |

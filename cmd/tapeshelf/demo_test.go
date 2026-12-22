@@ -1,16 +1,27 @@
 package main
 
 import (
+	"bytes"
+	"fmt"
+	"html"
 	"io"
+	"io/fs"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"testing"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/access"
+	"github.com/tapeshelf-org/tapeshelf/internal/app/fixture"
 	"github.com/tapeshelf-org/tapeshelf/internal/store"
+	"github.com/tapeshelf-org/tapeshelf/internal/web"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/demo"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 )
 
 // answerOf sends a request and returns the status and the body.
@@ -88,6 +99,192 @@ func TestDemoModeTouchesNothing(t *testing.T) {
 	if !strings.Contains(log.text.String(), "demo mode") {
 		t.Errorf("the log does not say that this is demo mode: %s", &log.text)
 	}
+}
+
+var (
+	demoLink   = regexp.MustCompile(`(?:href|src|hx-get|hx-sse:connect)="(/demo/[^"#]+)`)
+	demoButton = regexp.MustCompile(`hx-action="(/demo/[^"]+)" hx-method="(\w+)"`)
+	demoForm   = regexp.MustCompile(`method="post" action="(/demo/[^"]+)"`)
+)
+
+// TestDemoModeLeavesNoTrace opens a page of every route in every scenario and presses every
+// button and sends every form on them, each with a large file. Then no program was started, and
+// nothing below the folders that the process knows has changed, also not in the one for
+// temporary files.
+//
+// Not parallel: it changes the environment, and runWithLog sends a signal to this process.
+func TestDemoModeLeavesNoTrace(t *testing.T) {
+	dir := t.TempDir()
+	at := func(name string) string { return filepath.Join(dir, name) }
+	for _, name := range []string{"data", "storage", "staging", "backup", "tmp", "home"} {
+		if err := os.Mkdir(at(name), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Everything that tapeshelf starts, except the /bin/sh of a command in a collection.
+	started, programs := filepath.Join(t.TempDir(), "started"), t.TempDir()
+	for _, name := range []string{"ltfs", "mkltfs", "ltfsck", "umount", "fusermount", "exiftool", "vipsthumbnail", "ffmpeg", "ffprobe"} {
+		if err := os.WriteFile(filepath.Join(programs, name), []byte("#!/bin/sh\necho $0 >> '"+started+"'\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", programs)
+	t.Setenv("TMPDIR", at("tmp"))
+	t.Setenv("HOME", at("home"))
+	before := treeOf(t, dir)
+
+	// A file of this size goes to the disk when the server reads the whole form.
+	form := []byte("--x\r\nContent-Disposition: form-data; name=\"file\"; filename=\"file\"\r\n\r\n")
+	form = append(append(form, make([]byte, 33<<20)...), "\r\n--x--\r\n"...)
+	environ := append(environment("127.0.0.1:0", at("data")), "TAPESHELF_DEMO=1",
+		"TAPESHELF_STORAGE_DIR="+at("storage"), "TAPESHELF_STAGING_DIR="+at("staging"), "TAPESHELF_BACKUP_DIR="+at("backup"))
+	log := &logWatcher{addr: make(chan string, 1)}
+	runWithLog(t, environ, log, func(addr string) {
+		pressed := 0
+		for _, s := range fixture.Scenarios {
+			prefix := demo.URL(s, "")
+			mux := web.DemoRoutes(slog.New(slog.DiscardHandler), web.Demo{App: fixture.Open(s)})
+			route := func(method, url string) string {
+				_, pattern := mux.Handler(httptest.NewRequest(method, strings.TrimPrefix(url, prefix), nil))
+				return pattern
+			}
+			pages := []string{prefix + routes.Overview(), prefix + routes.Setup()}
+			mux.Walk(func(pattern string, _ access.Scope, _ ...any) {
+				if path, isPage := strings.CutPrefix(pattern, "GET "); isPage && !strings.Contains(path, "{") {
+					pages = append(pages, prefix+path)
+				}
+			})
+			seen := map[string]bool{}
+			press := func(method, url string) {
+				url = html.UnescapeString(url)
+				method = strings.ToUpper(method)
+				pattern := route(method, url)
+				if method == "GET" || seen[pattern] {
+					return
+				}
+				seen[pattern] = true
+				pressed++
+				r, err := http.NewRequest(method, "http://"+addr+url, bytes.NewReader(form))
+				if err != nil {
+					t.Fatal(err)
+				}
+				r.Header.Set("Content-Type", "multipart/form-data; boundary=x")
+				// The server may end the connection before it has got everything.
+				if res, err := http.DefaultClient.Do(r); err == nil {
+					res.Body.Close()
+				}
+			}
+			for len(pages) > 0 {
+				page := pages[0]
+				pages = pages[1:]
+				pattern := route("GET", page)
+				if pattern == "" || seen[pattern] {
+					continue
+				}
+				seen[pattern] = true
+				_, body := answerOf(t, "GET", "http://"+addr+page)
+				for _, m := range demoLink.FindAllStringSubmatch(body, -1) {
+					if link := html.UnescapeString(m[1]); strings.HasPrefix(link, prefix+"/") {
+						pages = append(pages, link)
+					}
+				}
+				for _, m := range demoButton.FindAllStringSubmatch(body, -1) {
+					press(m[2], m[1])
+				}
+				for _, m := range demoForm.FindAllStringSubmatch(body, -1) {
+					press("POST", m[1])
+				}
+			}
+		}
+		if pressed < 100 {
+			t.Errorf("only %d buttons and forms were found", pressed)
+		}
+	})
+	if programs, err := os.ReadFile(started); err == nil {
+		t.Errorf("demo mode started\n%s", programs)
+	}
+	if after := treeOf(t, dir); after != before {
+		t.Errorf("before:\n%s\nafter:\n%s", before, after)
+	}
+}
+
+// treeOf returns a line for each file and folder below dir. The time of a folder changes also
+// when a file in it is there only for a moment.
+func treeOf(t *testing.T, dir string) string {
+	t.Helper()
+	var all strings.Builder
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		info, err := d.Info()
+		fmt.Fprintln(&all, path, info.Size(), info.ModTime().UnixNano())
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return all.String()
+}
+
+// TestTheConfigurationForFly starts the demo with the variables of fly.toml.
+func TestTheConfigurationForFly(t *testing.T) {
+	text, err := os.ReadFile("../../fly.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fly := string(text)
+	value := func(key string) string {
+		m := regexp.MustCompile(`(?m)^\s*` + key + ` = "?([^"\n]*)"?$`).FindStringSubmatch(fly)
+		if m == nil {
+			t.Fatalf("fly.toml has no %s", key)
+		}
+		return m[1]
+	}
+	if regexp.MustCompile(`(?m)^app\b|fly\.dev`).MatchString(fly) {
+		t.Error("fly.toml names the app of somebody")
+	}
+	if got := value("internal_port"); got != "8420" { // the default of TAPESHELF_LISTEN
+		t.Errorf("internal_port is %s", got)
+	}
+	dockerfile, err := os.ReadFile("../../" + value("dockerfile"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stage := " AS " + value("build-target") + "\n"; !strings.Contains(string(dockerfile), stage) {
+		t.Errorf("the Dockerfile has no stage%s", stage)
+	}
+	_, variables, _ := strings.Cut(fly, "\n[env]\n")
+	variables, _, _ = strings.Cut(variables, "\n[")
+	environ := environment("127.0.0.1:0", t.TempDir())
+	for _, m := range regexp.MustCompile(`(?m)^\s*(\w+) = "(.*)"$`).FindAllStringSubmatch(variables, -1) {
+		environ = append(environ, m[1]+"="+m[2])
+	}
+	const public, app = "demo.tapeshelf.org", "example.fly.dev"
+	check := func(environ []string, appStatus int) {
+		runUntilSIGTERM(t, environ, func(addr string) {
+			for _, tt := range []struct {
+				name, path string
+				headers    []string
+				want       int
+			}{
+				{"the check of Fly.io", value("path"), []string{"Host", "172.19.0.2:8420"}, 200},
+				{"the public name", "/demo/everyday/", []string{"Host", public, "X-Forwarded-Proto", "https"}, 200},
+				{"the name of the app", "/demo/everyday/", []string{"Host", app}, appStatus},
+				{"another name", "/demo/everyday/", []string{"Host", "example.org"}, 401},
+				{"a made-up user", "/demo/everyday/jobs", []string{"Host", public, "Remote-User", "mallory"}, 200},
+				{"a page for developers", "/demo/everyday/dev/ui", []string{"Host", public}, 404},
+			} {
+				code, body := answerOf(t, "GET", "http://"+addr+tt.path, tt.headers...)
+				if code != tt.want || strings.Contains(body, "mallory") {
+					t.Errorf("%s: status %d, want %d: %s", tt.name, code, tt.want, body)
+				}
+			}
+		})
+	}
+	check(environ, 401)
+	// The command of docs/public-demo.md replaces the variable.
+	check(append(environ, "TAPESHELF_HOSTS="+public+","+app), 200)
 }
 
 // The gate is the same as without demo mode.

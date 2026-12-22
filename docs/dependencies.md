@@ -97,6 +97,10 @@ Embedded in the binary, in `internal/app/fixture/previews`: 20 photos from Wikim
 
 The image has 364 packages from 255 source packages. All come from the section `main` of Debian, whose rules allow only software that may be passed on, also for money. The check covered the licence fields in the copyright files of the packages in the table, and a search through those of all others. 70 packages have a file without such fields; those were not read.
 
+## The image of the public demo
+
+The stage `demo` of `Dockerfile` has the program and nothing else, not even Debian, so it brings nothing that is not listed above. It goes only to the registry of the host that runs the demo, and nobody else gets it; see [public-demo.md](public-demo.md). If it is ever published, "Texts for the binary" below applies to it, and the source of tapeshelf.
+
 ## The image for exporters
 
 `kit/Dockerfile` of [tapeshelf-org/exporters](https://github.com/tapeshelf-org/exporters) is for people who run an exporter beside tapeshelf; see [exporters.md](exporters.md). They build it themselves, and nothing of it is in the image of tapeshelf. Its copy in `test/exporters/kit` is what `make test-vtl` builds; keep the two the same.

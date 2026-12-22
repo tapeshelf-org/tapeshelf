@@ -1,0 +1,56 @@
+# The public demo of tapeshelf on Fly.io: made-up data and nothing else. It is not a way to run
+# tapeshelf with real tapes. docs/public-demo.md has the commands, the costs and the reasons.
+#
+# The name of the app is not here, because it belongs to whoever runs the demo. The commands
+# take it from the variable FLY_APP, and add its address to TAPESHELF_HOSTS.
+
+primary_region = "fra"
+kill_signal = "SIGTERM"
+# Seconds. tapeshelf needs at most about 8: it cuts off requests after 5 (stopLimits in
+# internal/web/server.go).
+kill_timeout = 10
+
+[build]
+  dockerfile = "Dockerfile"
+  build-target = "demo"
+
+[env]
+  TAPESHELF_DEMO = "1"
+  # The page opens under no other name on the internet.
+  TAPESHELF_HOSTS = "demo.tapeshelf.org"
+  # Go frees memory earlier when it comes near this, so that the machine does not run out of it.
+  GOMEMLIMIT = "160MiB"
+
+[http_service]
+  internal_port = 8420
+  force_https = true
+  # Nobody looks, so nothing runs. The next visitor waits until the machine has started.
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 20
+    # More requests than this wait in the proxy of Fly.io.
+    hard_limit = 40
+
+  [http_service.http_options]
+    # Seconds. No page keeps a connection open.
+    idle_timeout = 30
+
+  [http_service.http_options.response.headers]
+    # Search engines leave the demo out, because its made-up tapes could pass for real ones.
+    # Remove this line to let them in.
+    X-Robots-Tag = "noindex, nofollow"
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/healthz"
+    grace_period = "5s"
+    interval = "30s"
+    timeout = "3s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

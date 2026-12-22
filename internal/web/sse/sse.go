@@ -79,6 +79,7 @@ type Live struct {
 	render    render.Renderer
 	streams   *eventstream.Streams
 	fragments map[string]*fragment
+	still     bool
 }
 
 // App is what the fragment of all pages needs.
@@ -93,6 +94,11 @@ func New(rd render.Renderer, a App, streams *eventstream.Streams) *Live {
 	l.Add(layout.JobBadgeID, access.Read, jobBadge(a), events.JobUpdated{})
 	return l
 }
+
+// Still says that nothing ever changes, as in demo mode. The pages then have no event stream:
+// it would bring nothing, and one open tab would keep the server busy for as long as it is open.
+// Call it before the first request.
+func (l *Live) Still() { l.still = true }
 
 func jobBadge(a App) Load {
 	return func(ctx context.Context) (templ.Component, error) {
@@ -368,14 +374,22 @@ func (p *Page) Shell(title string, section layout.Section) layout.ShellVM {
 	p.done = true
 	return layout.ShellVM{
 		Title: title, Section: section, JobBadge: badge,
-		Stream: layout.Stream{URL: routes.Events(p.shown...), After: p.after},
+		Stream: p.stream(),
 	}
 }
 
 // Setup is Shell for a step of the setup, which has no menu.
 func (p *Page) Setup(title string, step layout.SetupStep) layout.SetupVM {
 	p.done = true
-	return layout.SetupVM{Title: title, Step: step, Stream: layout.Stream{URL: routes.Events(p.shown...), After: p.after}}
+	return layout.SetupVM{Title: title, Step: step, Stream: p.stream()}
+}
+
+// stream is the event stream with the fragments of the page, or none if nothing changes.
+func (p *Page) stream() layout.Stream {
+	if p.live.still {
+		return layout.Stream{}
+	}
+	return layout.Stream{URL: routes.Events(p.shown...), After: p.after}
 }
 
 // Recovery is Setup for the recovery of the catalog, which has the same frame and no steps.

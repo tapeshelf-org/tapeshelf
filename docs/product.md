@@ -1424,13 +1424,14 @@ With `TAPESHELF_DEMO=1`, tapeshelf shows every finished screen with sample data,
 
 The last two have the household of Everyday, with the same tapes, jobs and numbers; only the place of the drive and what follows from it differ. Each is a scenario of its own, because the computer is either connected or not, and the pages show that on Overview, Jobs and Settings alike.
 
-- Every page says "Demo data" and has links to the other scenarios. Only the pictures of the product site leave this box out, because nobody has it in a library of their own; the site says in words that the data are made up. The scenario is a part of the address, so every browser tab can show another one. An address without a scenario leads to Everyday.
+- Every page says "Demo data", that tapeshelf has never used a real tape drive, and has links to the other scenarios. Only the pictures of the product site leave this box out, because nobody has it in a library of their own; the site says in words that the data are made up. The scenario is a part of the address, so every browser tab can show another one. An address without a scenario leads to Everyday.
 - Nothing real is touched. The catalog is not opened, no drive, file or share is looked at, and no notification is sent. The data directory must exist, but nothing is read from it or written to it.
 - A button answers "This is demo data, so nothing happens."
 - The previews of photos are real photos that their authors have given away under CC0, small, without metadata, and each in the season of its month; `internal/app/fixture/previews/CREDITS.md` names them. The covers of the summaries are drawn shapes.
 - The API is off and says so. A script could otherwise take made-up tapes for real ones. `/healthz` works.
 - The sign-in and the check of host names work as always, but only with the variables of the environment, because settings from the UI are in the catalog. There are no API tokens; those on the page "Access & API" are made up.
 - Only the variable turns it on, and the process serves either the demo or the real data, never both.
+- It can be open to the internet; [public-demo.md](public-demo.md) describes that. So it takes no form above 64 KB, waits 10 seconds for one, takes no address above 8 KB, and sends at most 500 MB at once and then 500 KB a second in all answers together. Nothing changes in the demo, so its pages have no event stream, except with `TAPESHELF_DEV`.
 
 ## Setup and first day
 

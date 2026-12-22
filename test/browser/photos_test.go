@@ -500,7 +500,7 @@ func TestPhotoGridChanges(t *testing.T) {
 // A page without photos has no grid, so it is loaded again when the first ones come.
 func TestThePageWaitsForPhotos(t *testing.T) {
 	t.Parallel()
-	pages := demo.New(slog.New(slog.DiscardHandler), false)
+	pages := demo.New(slog.New(slog.DiscardHandler), true) // without the catalogue, no page waits for anything
 	p := openSized(t, serve(t, behindGate(t, pages))+demo.URL(fixture.Everyday, routes.Photos("photos")), 1440, 800)
 	p.gridIsReady()
 	p.run(`document.querySelector("#photos-grid").remove(); document.querySelector("script[src*=photogrid]").remove()`)

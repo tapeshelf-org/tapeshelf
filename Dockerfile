@@ -45,6 +45,18 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -ldflags="-s -w -X main.version=$VERSION" -o /out/tapeshelf ./cmd/tapeshelf
 
+# Demo mode for the internet, see docs/public-demo.md: `docker build --target demo .` builds only
+# this and what it needs, without LTFS. It contains one file, so there is no program to start,
+# and the user can write nowhere. `make image` builds the last stage, not this one.
+FROM scratch AS demo
+COPY --from=tapeshelf /out/tapeshelf /tapeshelf
+# Demo mode wants the folder to exist, and leaves it alone.
+WORKDIR /data
+ENV TAPESHELF_DEMO=1
+USER 65534:65534
+EXPOSE 8420
+CMD ["/tapeshelf"]
+
 FROM debian
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates tini tzdata \

@@ -165,7 +165,7 @@ They are outside the gating suite on purpose. Each has its own build tag and its
 | Target | Build tag | Limit | What belongs there |
 | --- | --- | --- | --- |
 | `make test-scale` | `scale` | 30 minutes | the 5-million-row catalog and other checks of volume and speed |
-| `make test-image` | `image` | 20 minutes | building the container image and a smoke test of it |
+| `make test-image` | `image` | 20 minutes | building the container image and the one of the public demo, and a smoke test of each |
 | `make test-vtl` | `vtl` | 2 hours | the production image with the real LTFS on virtual drives in a VM; see "Virtual drives" |
 | `make test-hw` | `hw` | 12 hours | the real drive: the manual checklist before a release |
 | `make test-extended` | | | all of the above except `hw`, which needs hardware |
@@ -1414,7 +1414,7 @@ func tapeScreens(s *site) {
 - An action returns `Refused()`. Its name must begin with a verb from the list in `fixture_test.go`, which calls every method in every scenario.
 - The time is always `fixture.Now`. Use the argument `now` of the page, never `time.Now`.
 
-`internal/web/demo` serves the scenarios at `/demo/everyday/`, `/demo/fresh-install/`, `/demo/migration/`, `/demo/another-computer/` and `/demo/computer-off/`. Each is a whole user interface with its own `web.Mux`, so the server does not remember who looks at what. `rewrite.go` puts the prefix in front of the URLs in the attributes of the HTML, and of the pictures in the JSON for the grid of photos. Pages build their URLs as always; only a URL in a new attribute needs a change there, and `TestEveryLinkStaysInItsScenario` says so. That test also presses every button, and starts at Overview and the setup of each scenario: every page of `screens.go` must be among those that their links lead to, or its row says why no link leads there. `TestNoPageHasAProblemOnLoad` in `test/browser` opens a page of every route of every scenario and fails on a console error. `main.go` calls `server.RunDemo` before it opens the catalog, so the process has no store, no drive, no scanner and no notifier. The API is off, because made-up tapes could mislead a script.
+`internal/web/demo` serves the scenarios at `/demo/everyday/`, `/demo/fresh-install/`, `/demo/migration/`, `/demo/another-computer/` and `/demo/computer-off/`. Each is a whole user interface with its own `web.Mux`, so the server does not remember who looks at what. `rewrite.go` puts the prefix in front of the URLs in the attributes of the HTML, and of the pictures in the JSON for the grid of photos. Pages build their URLs as always; only a URL in a new attribute needs a change there, and `TestEveryLinkStaysInItsScenario` says so. That test also presses every button, and starts at Overview and the setup of each scenario: every page of `screens.go` must be among those that their links lead to, or its row says why no link leads there. `TestNoPageHasAProblemOnLoad` in `test/browser` opens a page of every route of every scenario and fails on a console error. Without `TAPESHELF_DEV`, the pages have no event stream (`web.Demo.Still`), and `demo.Limited` in `limit.go` limits what a request may send and what all answers together may, because strangers use the public demo: `docs/public-demo.md`, `fly.toml` and the stage `demo` of `Dockerfile`. `main.go` calls `server.RunDemo` before it opens the catalog, so the process has no store, no drive, no scanner and no notifier. The API is off, because made-up tapes could mislead a script.
 
 ### Primitives
 
