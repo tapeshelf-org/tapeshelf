@@ -8,9 +8,9 @@ Read them in this order. [Install](../install.md) comes first; it has the comman
 | --- | --- |
 | [Install](../install.md) | before anything else: build the image, write `compose.yml`, start tapeshelf |
 | [First setup](first-setup.md) | the first time you open tapeshelf: the drive, your folders, the plan, the first tape and the first day |
-| Collections | not written yet |
-| Snapshots | not written yet |
-| Photos | not written yet |
+| [Collections](collections.md) | you want to choose what goes on tape, when a tape starts, and how many copies there are |
+| [Snapshots](snapshots.md) | you work in a folder, and want to see it again as it was on a date |
+| [Photos](photos.md) | you want to find photos and videos by looking, also those that are only on tape |
 | Writing and checking tapes | not written yet |
 | Copies, places and trips | not written yet |
 | [Find and restore](restore.md) | you want something back: a file, a folder, a photo, or a folder as it was on a date |

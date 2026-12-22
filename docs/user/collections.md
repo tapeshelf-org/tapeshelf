@@ -1,0 +1,169 @@
+# Collections
+
+After this page you can make a collection that suits your files, choose what of it goes on tape, and know when tapeshelf asks for a tape. [First setup](first-setup.md#3-collections) makes your first collections; this page is for the days after it.
+
+> [!WARNING]
+> tapeshelf has never used a real tape drive. These steps were followed with the simulated drive of tapeshelf. Until the runs in [hardware-runs.md](../hardware-runs.md) are done, do not delete anything because tapeshelf has it on a tape.
+
+The pictures show tapeshelf with made-up data, the household of its demo mode.
+
+| You want to | Go to |
+| --- | --- |
+| understand the page **Collections** | [What you see](#what-you-see) |
+| put new folders on tape | [A new collection](#a-new-collection) |
+| keep a folder or some names off tape | [What is left out](#what-is-left-out) |
+| decide what is kept together on one tape | [Items](#items) |
+| put only a part of a collection on tape | [Choose what goes on tape](#choose-what-goes-on-tape) |
+| know when a tape is written | [When a tape starts](#when-a-tape-starts) |
+| have everything on two tapes | [A second copy](#a-second-copy) |
+| change or end a collection | [The settings](#the-settings) |
+
+## What you see
+
+A collection is a set of folders under `/storage` that have their own tapes and one way of being written. A tape never has files of two collections. The tapes of a collection are its volumes: Vol. 1, Vol. 2 and so on.
+
+Open **Collections**.
+
+![The page Collections, with six collections, the volumes and tapes of each, and the folders that are in no collection](screenshots/09-Collections.png)
+
+You should see a card for each collection: its folders and size, its most important settings, what it does now or waits for, and its volumes with the number of each tape. A volume that is "open" gets more files. One that is "full · closed" gets none any more. Below the cards are the folders that belong to no collection.
+
+## Choose the kind
+
+| Kind | For | What the tapes keep |
+| --- | --- | --- |
+| **Archive** | things that arrive and do not change, such as games, films or scans | every file that was ever there, also after you delete it from the NAS |
+| **Snapshot** | folders in which you work, change and delete | how the folders looked on each date; see [Snapshots](snapshots.md) |
+| **Photos** | photos and videos | the same as Archive, and a small picture of each one, so that you find it by looking; see [Photos](photos.md) |
+
+If you are not sure, ask yourself whether you will ever want a folder back as it was on a certain day. If yes, take Snapshot. If you only want each file back, take Archive. The kind can change as long as nothing of the collection is on tape, and never afterwards.
+
+## A new collection
+
+1. Press **New collection** on **Collections**.
+2. Choose the kind.
+3. Type a **Name**. It has to be a new one, because it is also on the labels of the tapes.
+4. Press **+ Add folder**, and tick folders of the list. For a folder that is not in it, type its whole path below the list and press **Add**.
+5. For an Archive or Photos collection, tick **Let me choose the items first** if only a part of it goes on tape. Otherwise, everything does.
+6. Leave the rest as it is, if you like. **Show these settings** shows the ones for copies and tapes, and you can change all of them later. **Work it out** counts what is in the folders and how many tapes that takes.
+7. Press **Create collection**.
+
+![The page New collection, with the three kinds, the name and the folders, and what this would archive](screenshots/11-NewCollection.png)
+
+You should see the new card on **Collections**, with **Not scanned yet**. Press **Scan now**, or wait for the scan of the next night. When the scan has ended, the card has the size of the collection. If you wanted to choose the items first, the page **Choose items** opens instead of **Collections**.
+
+For one folder there is a shorter way: next to each folder under **Not in a collection**, **Add to collection…** puts it into a collection that exists, or begins a new one.
+
+## Folders
+
+- A folder belongs to one collection at most. A folder inside it can belong to another one: the nearest folder above a file decides. So `/storage/projects` can be a snapshot, while `/storage/projects/old-2015` is in an archive.
+- To add or remove a folder later, open **Settings** on the card. The box **Folders** is at the top, and a change there counts at once, without **Save**. The × next to a folder asks first.
+- If you remove a folder from a collection, or give it to another one, its files on tape stay there and can be restored. What was not on tape yet does not go there any more. The other collection writes all files of the folder to its own tapes.
+
+tapeshelf never changes, moves or deletes a file in these folders.
+
+## What is left out
+
+For a folder: **Leave out** next to a folder under **Not in a collection** says that you do not want it on tape. It is then in the line below, such as "2 folders left out on purpose". Open the line and press **Put back** if you change your mind.
+
+For names: some files are never worth a tape, wherever they are. **Settings › Catalog & previews** has the box **Always left out**, with names such as `.DS_Store`, `*.tmp` and `node_modules/`. It counts for all collections.
+
+- Type a name and press **Add**. A name that ends with `/` leaves out folders with everything in them, any other one leaves out files. `*` stands for any characters, and `?` for one.
+- A change counts from the next scan. The box then says how much was left out.
+- What is on tape already stays there. The × next to a name brings its files back into their collections at the next scan.
+
+## Items
+
+An item is what tapeshelf never splits between two tapes: a game with all its files, a film with its subtitles, a folder of scans. You say on which level the items of a collection are. **Settings** on the card has the field **Items**:
+
+| Level | An item is, for the folder `/storage/games` |
+| --- | --- |
+| 1 | everything directly in it, such as `games/Tomba` |
+| 2 | one level further down, such as `games/psx/Tomba` |
+| 3 | two levels further down |
+
+Take the level on which one folder is one thing. Below the field you see what the setting gives, such as the number of items and the largest one. After you have changed it, press **Refresh** to see the new numbers before you save.
+
+- If one folder should be an item although it is on another level, put an empty file with the name `.tapeshelf-item` into it. It counts from the next scan.
+- An item that is larger than a whole tape is not written, and the page says so. Take a deeper level then. Only a single file that is larger than a tape is split, and continues on the next one.
+- Small files are packed together into tar files, because a tape writes many small files very slowly. A pack never has files of two items, and any computer can open it.
+- Another level counts only for what is not on tape yet.
+
+A Snapshot collection has no such setting, because each snapshot goes on one tape as a whole.
+
+## Choose what goes on tape
+
+Everything in an Archive or Photos collection goes on tape. If you do not want that, press **Choose items** on its card.
+
+![The page Choose items, with the folders on the left, items with their boxes, and on the right how much goes on tape with this choice](screenshots/36-ChooseItems.png)
+
+1. Choose a folder on the left. Its items are in the list.
+2. Take away the tick of what should wait. The box of a folder does it for everything in it, and **Untick all** for the whole list. **Filter by name** makes the list shorter.
+3. Look at **With this choice**: how much goes on tape, how much is for later, and how many tapes that takes. Nothing has changed yet.
+4. Press **Save**.
+
+You should see on the card how much is kept, such as "1 item for later". Such an item stays in the collection. It is scanned, and you find it in the search, but no tape is planned for it. Tick it when it is time.
+
+**New items** on the same page says what happens with what comes later: they **go on tape by themselves**, or they **wait until I tick them**. The second one is good for a collection that you archive by hand, such as the films of a year when the year is over.
+
+What is on tape cannot be taken off it here. A choice also never stops a job that is writing already.
+
+## When a tape starts
+
+You start the first tape of all yourself, at the end of the [first setup](first-setup.md#6-the-first-tape) or with **Start now anyway** on a card. After that, tapeshelf adds the jobs by itself:
+
+- It waits until enough is there. Otherwise it would ask you for a tape for each new file. The setting is **Start a new volume when**, and it is 50 GB at first. The card says how much waits, and "a new volume starts at 50 GB". The same amount counts for adding to a tape that is still open.
+- It fills a tape before it begins the next one. If the next item does not fit, smaller ones of the same collection fill the gap.
+- It closes a tape when it is nearly full. The setting is **Keep a volume open while more than**, also 50 GB at first. A closed tape never gets files again, and can be copied.
+
+If you do not want to wait, press **Start now anyway** on the card. You should see the job on **Jobs**. If it needs a tape that is not in the drive, it says which one. What has no job yet is on **Jobs** under **Not queued yet**, each with its reason, such as an amount that is missing or a blank tape.
+
+A Snapshot collection goes by dates and not by amounts; see [Snapshots](snapshots.md#when-the-next-one-is-taken).
+
+## A second copy
+
+A collection keeps 1 copy at first: each file is on one tape. If that tape breaks, and the file is not on your NAS any more, it is gone. So tapeshelf suggests 2 copies for Archive and Photos.
+
+1. Open **Settings** on the card, and go to **Copies**.
+2. Choose "2 copies", and where copy 2 belongs, if you have another place already. The best one is another house.
+3. Press **Save**.
+
+You should see what is missing on the card, such as "copy 2 queued", or "copy 2 needs a blank tape". A full volume is copied from tape to tape, and an open one as soon as it is full. So each volume needs a second blank tape, and `/staging` needs room for everything that is on the tape if you have one drive ([Install](../install.md#3-make-the-folders), step 3). For Snapshot, the second copy works in [another way](snapshots.md#a-second-copy).
+
+Within one collection, two files with the same content are written once. Between two collections they are not compared, so you never need the tape of one collection to restore another.
+
+## The settings
+
+**Settings** on the card opens them. **Save** at the top saves everything but the folders.
+
+![The settings of a collection, with its folders, items, how tapes are filled, copies, exporter and labels](screenshots/10-CollectionEdit.png)
+
+| Box | What it decides |
+| --- | --- |
+| **Folders** | which folders belong to it; see [Folders](#folders) |
+| **Name and kind** | the name in tapeshelf |
+| **Items** | what stays together, and which small files are packed; see [Items](#items) |
+| **Filling tapes** | when a tape starts and when it is closed; see [When a tape starts](#when-a-tape-starts) |
+| **Snapshots** | only for Snapshot: how often, and what is written; see [Snapshots](snapshots.md#the-settings) |
+| **Copies** | 1 or 2, and where copy 2 belongs |
+| **Previews** | only for Photos: how large the small pictures are, and how long they stay; see [Photos](photos.md#how-large-and-how-long) |
+| **Exporter** | not for Snapshot: a program that knows what your files are; see [exporters.md](../exporters.md) |
+| **Labels** | the name and the color on the labels of its tapes |
+
+A change counts for what is written from then on. Nothing that is on tape is written again.
+
+To end a collection, press the button that begins with "Stop archiving", such as "Stop archiving Retro Games". No new files go on tape. Its tapes stay in the catalog, and you can restore from them. **Archive again** takes it back. You can delete a collection only as long as it has no tape.
+
+## Get something back
+
+[Find and restore](restore.md) shows how you find a file and get it back from its tape.
+
+## What was tried
+
+On 2026-12-22, these steps were followed in a browser on tapeshelf with `TAPESHELF_DEV=1`, which has one simulated LTO-5 drive, with four folders under `/storage`. An Archive collection was made with **Let me choose the items first**, deleted and made again, three of its six items were ticked, and they were written to a tape with **Start now anyway**. The level of its items was changed, a folder got a `.tapeshelf-item`, and the scan after it left out a folder `.cache`. A folder was left out, put back, added to the collection and removed again. The collection was stopped and taken back, and got 2 copies, until the job for the copy asked for its tape. Collections of the kinds Photos and Snapshot were made in the same way. The pages with much data were seen in the demo mode of tapeshelf. Not tried:
+
+| What | Why |
+| --- | --- |
+| a real drive and real tapes | none was there |
+| a tape that starts by itself at 50 GB, and an item or a file that is larger than a tape | the folders were small. The tests of tapeshelf do this with simulated tapes |
+| a copy up to its end | the job was cancelled when it asked for its tape |
