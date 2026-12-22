@@ -112,6 +112,9 @@ Nothing here is in the image. The modules of `sqlc`, `templ` and `staticcheck` a
 | Tool | Version | Licence | How it is used | Checked |
 | --- | --- | --- | --- | --- |
 | [Go](https://go.dev) | 1.26.12 in the containers, by digest; any version from 1.26.0 on elsewhere | BSD-3-Clause | compiles everything. `gofmt` and `go vet` come with it | 2026-12-19 |
+| [actions/checkout](https://github.com/actions/checkout) | v7.0.1, commit `3d3c42e5aac5ba805825da76410c181273ba90b1` | MIT | gets the source in `.github/workflows/ci.yml` | 2026-12-22 |
+| [actions/cache](https://github.com/actions/cache) | v6.1.0, commit `55cc8345863c7cc4c66a329aec7e433d2d1c52a9` | MIT | keeps the caches of Go and npm between the runs of that workflow | 2026-12-22 |
+| [actions/upload-artifact](https://github.com/actions/upload-artifact) | v7.0.2, commit `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | MIT | keeps the budget report of each run of that workflow | 2026-12-22 |
 | [OpenAPI schema](https://spec.openapis.org/oas/3.1/schema/2025-11-23) | 3.1, 2025-11-23 | Apache-2.0 | `internal/api/testdata/openapi-3.1-schema.json`, an exact copy, only in a test | 2026-12-19 |
 | [mhvtl](https://github.com/markh794/mhvtl) | commit `6b22cc8b796e1c9cad9793ce8b85e12d8d634428` of 2026-12-19, after 1.8-0, which crashes with an HP LTO-5 drive | GPL-2 for the kernel module, GPL-2+ for the programs | the virtual tape drives for `make test-vtl`. `test/vm/guest.sh` compiles it inside the VM; nothing of it is in our code or in the image | 2026-12-19 |
 | [Debian](https://cloud.debian.org/images/cloud/) `generic` cloud image | 13 (trixie), build 20261217-2695, by SHA-512 | many, mostly GPL, LGPL, BSD and MIT | the system of the VM for `make test-vtl`, with Docker and a compiler from its packages. It stays on the computer that runs the test | 2026-12-19 |

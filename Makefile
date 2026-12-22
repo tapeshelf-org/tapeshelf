@@ -123,8 +123,11 @@ hardware-comments:
 # a pipe, and the caches stay in a Docker volume. LINUX_RUN can be another command,
 # such as 'go test ./internal/ontape', and LINUX_USER can be root. LINUX_FLAGS are
 # for `docker run`, such as '--cpus 6 --memory 5g'.
+# LINUX_CACHE can be the absolute path of a folder that belongs to the user in the
+# container. .github/workflows/ci.yml runs this target.
 ci-linux: LINUX_RUN ?= make ci
 ci-linux: LINUX_USER ?= ci
+ci-linux: LINUX_CACHE ?= tapeshelf-ci-$(LINUX_USER)
 ci-linux: export GIT_INDEX_FILE := $(CURDIR)/bin/ci-linux-index
 ci-linux:
 	docker build --tag tapeshelf-ci test/linux
@@ -132,7 +135,7 @@ ci-linux:
 	cp "$$(env -u GIT_INDEX_FILE git rev-parse --git-path index)" "$$GIT_INDEX_FILE"; \
 	git add -A; tree=$$(git write-tree); \
 	git archive "$$tree" | docker run --rm --interactive --init --user $(LINUX_USER) \
-		--volume tapeshelf-ci-$(LINUX_USER):/cache $(LINUX_FLAGS) tapeshelf-ci $(LINUX_RUN)
+		--volume $(LINUX_CACHE):/cache $(LINUX_FLAGS) tapeshelf-ci $(LINUX_RUN)
 
 # Checks that do not fit into the gating suite. "Test budget" in AGENTS.md says
 # what belongs in each.

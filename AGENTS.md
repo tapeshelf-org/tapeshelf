@@ -57,7 +57,7 @@ make image                             # the production image, with LTFS; compos
 - A golden test fails when a template renders other HTML than before. If the change is intended, run `make golden-update` and review the diff.
 - The browser tests start a browser of their own without a window; they never touch one that is open. `CHROME_PATH` names the program if it is not found or if you want another one. Without a browser, `make ci` fails.
 - New behaviour comes with its tests in the same change. Tests listen on port 0, never on a fixed port.
-- The full test suite must never take more than 15 minutes. `make ci` fails above 12 minutes; the limits are in `test/budget.yml`, and raising one is the owner's decision. `AGENTS.md`, "Test budget", says what to do with a check that does not fit. Until the first release, the owner's Mac is the reference machine.
+- The full test suite must never take more than 15 minutes. `make ci` fails above 12 minutes; the limits are in `test/budget.yml`, and raising one is the owner's decision. `AGENTS.md`, "Test budget", says what to do with a check that does not fit. Until the first release, the owner's Mac is the reference machine. GitHub Actions runs `make ci-linux` for each push to main and each pull request (`.github/workflows/ci.yml`).
 
 ## Test budget
 
@@ -73,7 +73,9 @@ All limits are in `test/budget.yml`. `make ci` fails when one is exceeded, even 
 | `e2e` tier | 3 minutes | the tier is killed and fails |
 | `browser` tier | 2 minutes | the tier is killed and fails |
 
-**Where it runs.** The owner's Mac is the reference machine: the limits are meant for it, and `make ci` and the extended tiers run there until the first release, started by hand. There is no CI server, and nothing runs at night by itself.
+**Where it runs.** The owner's Mac is the reference machine until the first release: the limits are meant for it. `make ci` runs there before a task is done, and the extended tiers run there too. Both are started by hand, and nothing runs at night by itself.
+
+GitHub Actions runs `make ci-linux` for each push to main and for each pull request; the workflow is `.github/workflows/ci.yml`. The limits are the same there, although a runner has only 4 processors, so look at the last lines of a red run first: they say whether a test failed or a limit was exceeded. Each run keeps `budget-report.json` as the artifact `budget-report-<attempt>`. Only runs of main save the Go caches, also when they fail; pull requests use the newest ones.
 
 Rules:
 
