@@ -5853,7 +5853,7 @@ components:
         tapes:
           type: array
           items: { type: string }
-          description: The numbers of the tapes that are known so far, in the order in which the job uses them.
+          description: The numbers of the tapes that are known so far, in the order in which the job uses them. The one at the place `tape_index` is the present one.
         tape_index:
           type: integer
           description: At which of its tapes the job is, from 1 on. 0 if it does not count them.

@@ -588,6 +588,9 @@ func (r *rig) asks(id int64, number string) *job.Job {
 	for range 20_000 {
 		j := r.get(id)
 		if j.State == job.Waiting && j.Wait.Tape == number {
+			if now := j.PresentTapes(); !slices.Equal(now, []string{number}) {
+				r.t.Errorf("the job asks for %s and names %v, tape %d of %v", number, now, j.TapeIndex, j.Tapes)
+			}
 			return j
 		}
 		if j.State.Finished() || j.State == job.Stopped {

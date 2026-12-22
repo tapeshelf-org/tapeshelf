@@ -466,9 +466,21 @@ func newStep(s job.Step, j job.Job) StepVM {
 	return vm
 }
 
-// whichTape returns such as "T010" and "tape 2 of 3".
+// whichTape returns such as "T010" and "tape 2 of 3". While the job waits for a tape, that is the
+// tape to insert, and no other one. A blank tape has no number yet, so a copy names none then.
 func whichTape(j job.Job) []string {
 	where := slices.Clone(j.PresentTapes())
+	if w := j.Wait; w != nil && waitsForTape(j) {
+		switch {
+		case w.Tape != "":
+			where = []string{w.Tape}
+		case w.Reason != job.ReasonTape && j.TapeIndex == 0 && len(where) > 1:
+			where = nil
+		}
+		if w.Also != nil && w.Also.Tape != "" {
+			where = append(where, w.Also.Tape)
+		}
+	}
 	if j.TapeCount > 1 {
 		where = append(where, copy.JobTapeOf(strconv.Itoa(j.TapeIndex), strconv.Itoa(j.TapeCount)))
 	}

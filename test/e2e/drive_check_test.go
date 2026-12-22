@@ -78,9 +78,17 @@ func TestCanTheNewDriveReadTheOldTapes(t *testing.T) {
 		if j := s.waitFor(id, "tape", "Insert any of these tapes: T001, T002."); j.TapeCount != 2 {
 			t.Errorf("the job asks:\n%s", describeJob(j))
 		}
+		// The tape that it asks for first, or reads, is the one that the job names.
+		at := func(j api.Job, index int, tapes ...string) {
+			t.Helper()
+			if !slices.Equal(j.Tapes, tapes) || j.TapeIndex != index || j.TapeCount != len(tapes) {
+				t.Errorf("tape %d of %d of %v, want %d of %v", j.TapeIndex, j.TapeCount, j.Tapes, index, tapes)
+			}
+		}
 		same := s.untouched(tapes[1])
 		next.insert(tapes[1])
 		j := s.waitFor(id, "tape", "T002 is done. Insert T001.")
+		at(j, 2, "T002", "T001")
 		next.wantEmpty("after T002")
 		same()
 		next.wantChecked("after one tape", "T002 20/0, left T001 T003 T004")
@@ -111,10 +119,11 @@ func TestCanTheNewDriveReadTheOldTapes(t *testing.T) {
 		s.cutPower()
 		s.must(tapes[3].FailMounts())
 		next.insert2(tapes[3])
-		s.waitFor(id, "tape", "T004 is done. Insert T003.")
+		at(s.waitFor(id, "tape", "T004 is done. Insert T003."), 3, "T001", "T004", "T003")
 		next.wantEmpty("after T004")
 		next.insert2(tapes[2])
 		j = s.wait(id, "done")
+		at(j, 3, "T001", "T004", "T003")
 		next.wantEmpty("after the last tape")
 		if text := steps(j); !strings.Contains(text, "This drive cannot read T001, T004 well.") {
 			t.Errorf("the job says %s", text)

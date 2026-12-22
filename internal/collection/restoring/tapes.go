@@ -29,20 +29,29 @@ func (w *work) read(ctx context.Context) (job.Outcome, error) {
 	}
 	for {
 		needs, err := w.needs(ctx)
-		if err != nil || len(needs) == 0 {
-			return job.End(), err
+		if err != nil {
+			return job.Outcome{}, err
+		}
+		if len(needs) == 0 {
+			return job.End(), w.name(nil)
 		}
 		if !w.reads(needs[0]) {
-			return w.wait(ctx, needs[0], "", nil), nil // the engine gives the job to another drive
+			return w.wait(ctx, needs[0], "", nil), w.name(&needs[0]) // the engine gives the job to another drive
 		}
 		in, err := tape.Inside(ctx, w.drive)
 		if err != nil {
 			return job.Outcome{}, err
 		}
+		at := -1
+		if in != nil {
+			at = slices.IndexFunc(needs, func(n need) bool { return n.is(in) })
+		}
+		if err := w.name(&needs[max(at, 0)]); err != nil {
+			return job.Outcome{}, err
+		}
 		if in == nil {
 			return w.wait(ctx, needs[0], "", nil), nil
 		}
-		at := slices.IndexFunc(needs, func(n need) bool { return n.is(in) })
 		if at < 0 {
 			out := w.wait(ctx, needs[0], fmt.Sprintf("The tape in the drive was “%s”.", in.KnownAs()), in)
 			return out, out.Eject(w.drive)
@@ -210,26 +219,34 @@ func (w *work) needs(ctx context.Context) ([]need, error) {
 		here := func(t library.Tape) bool { return w.drive.Info().Generation.Reads(t.Generation) }
 		slices.SortFunc(tapes, func(a, b library.Tape) int { return cmp.Or(compareBool(!here(a), !here(b)), better(a, b)) })
 		needs := make([]need, len(tapes))
-		ids := make([]string, len(tapes))
 		for i, t := range tapes {
-			needs[i], ids[i] = need{ID: t.ID, Row: t.Row, UUID: t.UUID, Cartridge: t.Cartridge, Generation: t.Generation}, t.ID
+			needs[i] = need{ID: t.ID, Row: t.Row, UUID: t.UUID, Cartridge: t.Cartridge, Generation: t.Generation}
 			needs[i].Locked = slices.ContainsFunc(w.c.Tapes, func(n need) bool { return n.ID == t.ID && n.Locked })
 		}
 		if slices.Equal(needs, w.c.Tapes) {
 			return w.c.Tapes, nil
 		}
 		w.c.Tapes = needs
-		if err := w.save(nil); err != nil {
-			return nil, err
-		}
-		if len(ids) == 0 {
-			ids = w.c.Read // for the history
-		}
-		if err := errors.Join(w.run.SetTapes(ids...), w.run.SetTapeCount(min(len(w.c.Read)+1, len(w.c.Read)+len(needs)), len(w.c.Read)+len(needs))); err != nil {
-			return nil, storeError{err}
-		}
-		return w.c.Tapes, nil
+		return w.c.Tapes, w.save(nil)
 	}
+}
+
+// name says on the pages and in the API which tape the job reads or asks for now. now is nil when
+// it needs none any more.
+func (w *work) name(now *need) error {
+	var left []string
+	if now != nil {
+		left = []string{now.ID}
+		for _, n := range w.c.Tapes {
+			if n.ID != now.ID {
+				left = append(left, n.ID)
+			}
+		}
+	}
+	if err := w.run.CountTapes(w.c.Read, left); err != nil {
+		return storeError{err}
+	}
+	return nil
 }
 
 // reads says whether the drive of the job can read a tape. Each of them can with one drive, because

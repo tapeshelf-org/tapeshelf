@@ -11,9 +11,11 @@ import (
 
 	"github.com/tapeshelf-org/tapeshelf/internal/app/fixture"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 	"github.com/tapeshelf-org/tapeshelf/test/golden"
 )
@@ -325,6 +327,18 @@ func TestSentence(t *testing.T) {
 	} {
 		if got := sentence(numbers); got != want {
 			t.Errorf("%q, want %q", got, want)
+		}
+	}
+}
+
+// A restore needs the tape that it reads and those after it, and is done with the ones before.
+func TestTapesOfARestore(t *testing.T) {
+	k := known{now: golden.Now, tapes: map[string]library.Tape{}, jobs: []job.Job{{ID: 7, Kind: "restore", State: job.Running, Tapes: []string{"T001", "T002", "T003"}, TapeIndex: 2, TapeCount: 3}}}
+	for number, needed := range map[string]bool{"T001": false, "T002": true, "T003": true} {
+		k.tapes[number] = library.Tape{ID: number, FormattedAt: golden.Now}
+		note := newTape(library.Trip{}, number, k).Note
+		if got := note == copy.TripJobNeeds("7"); got != needed {
+			t.Errorf("%s: %q, needed %v", number, note, needed)
 		}
 	}
 }

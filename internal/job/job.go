@@ -34,8 +34,9 @@ type Job struct {
 	Kind       string
 	Title      string
 	Collection string // slug, or ""
-	Tapes      []string
-	// TapeIndex says at which of its tapes the job is, from 1 on, and TapeCount how many it
+	// Tapes are in the order in which the job uses them, those that it is done with first.
+	Tapes []string
+	// TapeIndex says at which of its Tapes the job is, from 1 on, and TapeCount how many it
 	// takes as far as anybody knows now. Both are 0 for a job that does not count them.
 	TapeIndex, TapeCount int
 	Drive                string // serial number of the drive that runs it or ran it last
@@ -371,13 +372,26 @@ type Writer struct {
 	Begun bool
 }
 
-// PresentTapes returns the tapes that the job works with now. One that counts its tapes takes
-// one after the other, and the last one is the present one.
+// PresentTapes returns the tapes that the job works with now, or begins with. One that counts
+// its tapes takes one after the other, so that is one. A job that waits says in Wait which tape
+// somebody has to insert.
 func (j *Job) PresentTapes() []string {
-	if j.TapeIndex > 0 && len(j.Tapes) > 0 {
-		return j.Tapes[len(j.Tapes)-1:]
+	left := j.TapesLeft()
+	if j.TapeIndex > 0 && len(left) > 0 {
+		return left[:1]
 	}
-	return j.Tapes
+	return left
+}
+
+// TapesLeft returns the tapes that the job is not done with, the present one first. If it does
+// not count them, that is all of them.
+func (j *Job) TapesLeft() []string { return tapesLeft(j.Tapes, j.TapeIndex) }
+
+func tapesLeft(tapes []string, index int) []string {
+	if index < 1 || index > len(tapes) {
+		return tapes
+	}
+	return tapes[index-1:]
 }
 
 // WritersOf returns which unfinished job has each of some items on its list, if any.

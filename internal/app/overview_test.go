@@ -43,6 +43,16 @@ func TestTapeChanges(t *testing.T) {
 	check.Steps = []job.Step{{Name: job.StepVerify}}
 	copies := job1(6, job.Queued, 1, "T001", "T101")
 	copies.Kind = copying.Name
+	// A restore knows all of its tapes from the beginning, and takes one after the other.
+	restore := job1(8, job.Queued, 1, "T001", "T002")
+	restore.TapeIndex, restore.TapeCount, restore.Steps = 1, 2, []job.Step{{Name: job.StepRead}}
+	resumed := restore
+	resumed.TapeIndex, resumed.StartedAt = 2, new(time.Now())
+	written := []collection.Collection{{LabelName: "A", Volumes: []library.Volume{
+		{Number: 1, State: library.VolumeClosed, Copies: []library.Copy{{Number: 1, Tape: "T001", State: library.CopyWritten}}},
+		{Number: 2, State: library.VolumeClosed, Copies: []library.Copy{{Number: 1, Tape: "T002", State: library.CopyWritten}}},
+	}}}
+	second := []drives.Drive{{Loaded: &drives.Loaded{Tape: "T002"}}}
 	trips := []library.Trip{{State: library.TripPlanned, Date: day, Tapes: []library.TripTape{{Tape: "T101"}}}}
 
 	for _, tt := range []struct {
@@ -69,7 +79,14 @@ func TestTapeChanges(t *testing.T) {
 		{"two drives", append(one, one...), []job.Job{running, job1(4, job.Queued, 1, "T002")}, "4: blank T002 A Vol. 2 copy 1", ""},
 		{"no drive", nil, []job.Job{job1(4, job.Queued, 1, "T002")}, "4: blank T002 A Vol. 2 copy 1", ""},
 		{"its tape is in the drive", loaded, []job.Job{job1(4, job.Queued, 1, "T001"), job1(5, job.Queued, 1, "T002")}, "5: in 2h0m0s blank T002 A Vol. 2 copy 1", "4:2h0m0s 5:4h0m0s"},
+		{"a restore from two tapes", one, []job.Job{restore}, "8: T001 A Vol. 1 copy 1", "8:1h0m0s"},
+		{"a restore that goes on with the second one", one, []job.Job{resumed}, "8: T002 A Vol. 2 copy 1", "8:1h0m0s"},
+		{"a restore whose second tape is in the drive", second, []job.Job{restore}, "", "8:1h0m0s"},
 	} {
+		volumes := volumes
+		if tt.jobs != nil && tt.jobs[0].ID == restore.ID {
+			volumes = written
+		}
 		var got []string
 		all, done := (tapeQueue{volumes: volumes, drives: tt.drives, trips: trips, speeds: speeds{best: 100}}).times(tt.jobs)
 		for _, c := range all {

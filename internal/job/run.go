@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 	"sync"
 	"time"
 
@@ -69,7 +70,7 @@ func (r *Record) Load(v any) error {
 
 // Run is a job while a worker runs it. A kind uses it for everything that the
 // job tells the user and must remember. All methods may be called from several
-// goroutines, except Save, Load, SetNext and SetPair.
+// goroutines, except Save, Load, SetNext, SetPair and CountTapes.
 type Run struct {
 	Record
 	engine *Engine
@@ -80,6 +81,7 @@ type Run struct {
 	pair     *Pair // what is stored
 	role     drives.Role
 	next     gen.SetJobNextParams // what SetNext has stored
+	counted  counted              // what CountTapes has stored
 	wake     chan struct{}
 	progress *events.Progress
 	// listed is true after SetItems has fixed the list, until Save has stored that.
@@ -116,7 +118,8 @@ const rateSamples = 30
 func (e *Engine) newRun(ctx context.Context, j *gen.Job, step *gen.JobStep, drive tape.Drive) *Run {
 	return &Run{
 		Record: recordOf(j), engine: e, ctx: context.WithoutCancel(ctx), drive: drive, role: drives.Role(j.DriveRole), next: gen.SetJobNextParams{Access: j.Access, NextTapes: j.NextTapes, ID: j.ID}, step: *step, detail: step.Detail, rate: step.Rate,
-		done: Amount{j.DoneBytes, j.DoneFiles}, total: Amount{j.TotalBytes, j.TotalFiles},
+		counted: counted{j.Tapes, j.TapeIndex, j.TapeCount},
+		done:    Amount{j.DoneBytes, j.DoneFiles}, total: Amount{j.TotalBytes, j.TotalFiles},
 		wake: make(chan struct{}, 1), progress: events.NewProgress(e.bus, events.JobProgress{Job: j.ID}),
 	}
 }
@@ -191,7 +194,9 @@ func (r *Run) Save(checkpoint any, also func(context.Context, *gen.Queries) erro
 	return nil
 }
 
-// SetTapes changes the tapes of the job, when it is known which ones it needs.
+// SetTapes changes the tapes of the job, when it is known which ones it needs. A job that counts
+// them names those that it is done with first and then the present one, which is that of
+// SetTapeCount: a person puts a tape into a drive because of what the pages say with it.
 func (r *Run) SetTapes(numbers ...string) error {
 	return r.set("tapes", func(q *gen.Queries) error {
 		return q.SetJobTapes(r.ctx, gen.SetJobTapesParams{Tapes: encode(append([]string{}, numbers...)), ID: r.ID})
@@ -244,6 +249,34 @@ func (r *Run) SetTapeCount(index, count int) error {
 	return r.set("number of tapes", func(q *gen.Queries) error {
 		return q.SetJobTapeCount(r.ctx, gen.SetJobTapeCountParams{TapeIndex: int64(index), TapeCount: int64(count), ID: r.ID})
 	})
+}
+
+// CountTapes is SetTapes and SetTapeCount at once, for a job that knows from the beginning which
+// tapes it takes and in which order: done are those that it is done with, and the first one of left
+// is the one that it works with or asks for now. It costs nothing if that has not changed.
+// Such a job calls neither of the other two.
+func (r *Run) CountTapes(done, left []string) error {
+	tapes := slices.Concat([]string{}, done, left)
+	now := counted{encode(tapes), int64(min(len(done)+1, len(tapes))), int64(len(tapes))}
+	if now == r.counted {
+		return nil
+	}
+	err := r.set("tapes", func(q *gen.Queries) error {
+		if err := q.SetJobTapes(r.ctx, gen.SetJobTapesParams{Tapes: now.tapes, ID: r.ID}); err != nil {
+			return err
+		}
+		return q.SetJobTapeCount(r.ctx, gen.SetJobTapeCountParams{TapeIndex: now.index, TapeCount: now.count, ID: r.ID})
+	})
+	if err == nil {
+		r.counted = now
+	}
+	return err
+}
+
+// counted is what is stored about the tapes of a job.
+type counted struct {
+	tapes        string
+	index, count int64
 }
 
 // SetTitle changes the title of the job, when it is known better what it does.

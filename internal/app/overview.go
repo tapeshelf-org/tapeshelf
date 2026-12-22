@@ -482,6 +482,13 @@ func (q tapeQueue) times(jobs []job.Job) (all []TapeChange, done map[int64]time.
 // describe says which tape a job needs, and what for.
 func (q tapeQueue) describe(c *TapeChange, j job.Job) {
 	numbers := j.Tapes
+	if j.TapeIndex > 0 {
+		// It begins with the tape in the drive if that is one of them.
+		numbers = j.PresentTapes()
+		if i := slices.IndexFunc(j.TapesLeft(), q.loaded); i >= 0 {
+			numbers = j.TapesLeft()[i : i+1]
+		}
+	}
 	if j.Wait != nil {
 		c.Blank = j.Wait.Reason == job.ReasonBlankTape || j.Wait.Otherwise == job.ReasonBlankTape
 		if j.Wait.Tape != "" {

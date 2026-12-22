@@ -552,6 +552,7 @@ Rules:
 - After a cancel nothing of the kind runs any more except `Cleanup`, which can say nothing to the user. So tell them in advance what stays behind: with `run.Log` before the change, and with `run.Detail` before a step returns the error of the context. The detail of a step that waits says what to insert and why.
 - A job that was cancelled gets no `Resume`. So the tape can be ahead of the catalog, and the next job for that tape must compare them.
 - `tape.ErrDriveGone` is not a failure. Return it like any error; the job waits for the drive, and then `Resume` is called.
+- A job that knows from the beginning which tapes it takes calls `run.CountTapes(done, left)` before it reads a tape or asks for one, with that tape first in `left`. `Job.PresentTapes` is then the tape that the pages name, and somebody puts that one into the drive. A job that learns its next tape on the way uses `run.SetTapes` and `run.SetTapeCount`, and the last tape is the present one.
 - `run.Measured` sets the rate of a step for the history: the bytes divided by the time of the transfer alone. The comment of `job.Step` says what does not count.
 - `run.Progress` and `run.Detail` cost nothing and may be called for every file. `run.Log`, `run.SetTapes` and `run.SetTitle` are transactions, and so is `run.Save`.
 - Keep the checkpoint small. A list of files belongs into a table. For a list of items there is one: `run.SetItems` and `run.Items`.

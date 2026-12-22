@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"bytes"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"os"
@@ -13,7 +14,10 @@ import (
 
 	"github.com/tapeshelf-org/tapeshelf/internal/api"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/notify/notifytest"
 	"github.com/tapeshelf-org/tapeshelf/internal/ontape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
 )
 
 // file returns the number of a file on the NAS.
@@ -214,6 +218,80 @@ func TestRestoreFromTwoTapes(t *testing.T) {
 		s.drive.eject()
 		for _, check := range same {
 			check()
+		}
+	})
+}
+
+// A restore needs two tapes, and somebody goes by what the pages, the message and the API say. All of
+// them name the same tape: the one that is missing now, also after a wrong one, in any order.
+func TestRestoreNamesTheTapeThatItNeeds(t *testing.T) {
+	play(t, setup{told: &notifytest.Recorder{}, env: []string{"TAPESHELF_BASE_URL=" + baseURL, "TAPESHELF_QUIET_FROM=00:00", "TAPESHELF_QUIET_TO=00:00"}}, func(t *testing.T, s *scenario) {
+		var tapes []*fake.Tape
+		var files []object
+		for _, name := range []string{"one", "two"} {
+			s.nas.games(name, 1)
+			slug := s.collectSmall(name, collection.Archive, name)
+			s.scan()
+			tapes = append(tapes, s.blank())
+			s.drive.insert2(tapes[len(tapes)-1])
+			s.wait(s.archive(slug), "done")
+			files = append(files, object{"id": s.file(slug, name+"/Game 01 (Europe)/disc.iso")})
+		}
+		s.drive.eject()
+		s.must(s.drive.TakeOut())
+
+		s.pass(10 * time.Second)
+		s.told.Take() // about the write jobs
+		told := 0
+		asks := func(when string, id int64, number string, index int) {
+			t.Helper()
+			j := s.waitUntil(id, "a tape "+when, func(j api.Job) bool { return j.State == job.Waiting && j.Wait.Tape == number && j.TapeIndex == index })
+			s.pass(3 * time.Second)
+			if j.TapeIndex != index || j.TapeCount != 2 || len(j.Tapes) != 2 || j.Tapes[index-1] != number {
+				t.Errorf("%s, the API has tape %d of %d of %v, want %s", when, j.TapeIndex, j.TapeCount, j.Tapes, number)
+			}
+			card := fmt.Sprintf("job #%d · %s · tape %d of 2", id, number, index)
+			s.wantText("/jobs", card)
+			s.wantText(fmt.Sprintf("/jobs/%d/insert-tape", id), "Insert "+number)
+			for _, m := range s.told.Take() {
+				if !strings.Contains(m.Title, number) {
+					t.Errorf("%s, the message is %q, want %s", when, m.Title, number)
+				}
+				told++
+			}
+		}
+		restore := func(to string) int64 {
+			return s.queue("restore", object{"files": files, "to": s.nas.path(to)})
+		}
+
+		id := restore("back/1")
+		asks("at the beginning", id, "T001", 1)
+		s.insert(s.blank())
+		s.waitUntil(id, "a wrong tape", func(j api.Job) bool { return j.State == job.Waiting && j.Wait.WrongTape != "" })
+		asks("after a wrong tape", id, "T001", 1)
+		s.insert(tapes[0])
+		asks("after the first one", id, "T002", 2)
+		s.insert(tapes[1])
+		if j := s.wait(id, "done"); !slices.Equal(j.Tapes, []string{"T001", "T002"}) || j.TapeIndex != 2 {
+			t.Errorf("in the history:\n%s", describeJob(j))
+		}
+		s.drive.eject()
+		s.must(s.drive.TakeOut())
+
+		s.pass(10 * time.Second)
+		s.told.Take() // the job is done
+		id = restore("back/2")
+		asks("once more", id, "T001", 1)
+		s.insert(tapes[1]) // it needs that one too
+		asks("after the second one", id, "T001", 2)
+		s.restart()
+		asks("after a restart", id, "T001", 2)
+		s.insert(tapes[0])
+		if j := s.wait(id, "done"); !slices.Equal(j.Tapes, []string{"T002", "T001"}) {
+			t.Errorf("in the history:\n%s", describeJob(j))
+		}
+		if told == 0 {
+			t.Error("nobody was told which tape to insert")
 		}
 	})
 }

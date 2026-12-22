@@ -821,7 +821,7 @@ func (w *work) explain(ctx context.Context, out job.Outcome, err error) (job.Out
 	case errors.Is(err, tape.ErrDriveGone):
 		w.run.Detail("The drive was gone. The job goes on when it is back.")
 	case len(w.c.Tapes) > 0 && (errors.Is(err, tape.ErrNoTape) || errors.Is(err, tape.ErrWrongTape)):
-		return w.wait(ctx, w.c.Tapes[0], "The tape left the drive.", nil), nil
+		return w.wait(ctx, w.c.Tapes[0], "The tape left the drive.", nil), w.name(&w.c.Tapes[0])
 	}
 	return job.Outcome{}, err
 }

@@ -383,6 +383,9 @@ func (s *scenario) follow(id int64, reached func(api.Job) bool) (last api.Job, e
 			return false, err
 		}
 		last, found = j, reached(j)
+		if w := j.Wait; j.State == job.Waiting && w.Reason == job.ReasonTape && w.Tape != "" && j.TapeIndex > 0 && (j.TapeIndex > len(j.Tapes) || j.Tapes[j.TapeIndex-1] != w.Tape) {
+			s.t.Errorf("job %d asks for %s and says that it is at tape %d of %v", id, w.Tape, j.TapeIndex, j.Tapes)
+		}
 		switch {
 		case found:
 			return true, nil

@@ -342,7 +342,8 @@ func newFirstNext(o app.Overview, under []job.Job) NextVM {
 		if o.Ejects {
 			say = copy.FirstDayPutAway
 		}
-		text := say(under[writing].Tapes[0])
+		tapes := under[writing].PresentTapes() // of a copy, the new tape is the last one
+		text := say(tapes[len(tapes)-1])
 		if o.Notifies {
 			text += " " + copy.OverviewNotified
 		}

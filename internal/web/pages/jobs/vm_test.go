@@ -75,7 +75,7 @@ func states(t *testing.T) map[string]job.Job {
 			j.State, j.HoldsDrive, j.Steps[1].Detail = job.Stopped, false, "T008 is full."
 		}),
 		"blank-tape": waiting(job.Wait{Reason: job.ReasonBlankTape, Generation: 5, WrongTape: "PS4", Since: *at(20, 55)}, insert),
-		"snoozed":    waiting(job.Wait{Reason: job.ReasonTape, Tape: "T006", Since: *at(20, 55), SnoozedUntil: at(22, 30)}, ""),
+		"snoozed":    waiting(job.Wait{Reason: job.ReasonTape, Tape: "T008", Since: *at(20, 55), SnoozedUntil: at(22, 30)}, ""),
 		"own-tape":   waiting(job.Wait{Reason: job.ReasonTape}, ""),
 		"drive":      waiting(job.Wait{Reason: job.ReasonDrive, Since: *at(20, 55)}, ""),
 		"source":     waiting(job.Wait{Reason: job.ReasonSource}, ""),
@@ -111,7 +111,7 @@ func TestCardStates(t *testing.T) {
 		"aside":      {"Paused", "", "", "60 of 96 GB", "Other jobs may use the drive in the meantime.", "Resume, Cancel job"},
 		"stopped":    {"Stopped with a problem", ui.Bad, "T008 is full.", "60 of 96 GB", "Other jobs may use the drive in the meantime.", "Resume, Cancel job"},
 		"blank-tape": {"Waiting for a tape", ui.Warn, insert, "60 of 96 GB", "Waiting since Dec 18, 20:55. The drive is kept for this job, so no other job starts on it.", "Skip, run the next job, Remind me in 1 h, Cancel job"},
-		"snoozed":    {"Waiting for a tape", ui.Warn, "Insert T006.", "60 of 96 GB", "Waiting since Dec 18, 20:55. You will be reminded on Dec 18, 22:30. The drive is kept for this job, so no other job starts on it.", "Skip, run the next job, Remind me in 1 h, Cancel job"},
+		"snoozed":    {"Waiting for a tape", ui.Warn, "Insert T008.", "60 of 96 GB", "Waiting since Dec 18, 20:55. You will be reminded on Dec 18, 22:30. The drive is kept for this job, so no other job starts on it.", "Skip, run the next job, Remind me in 1 h, Cancel job"},
 		"own-tape":   {"Waiting for a tape", ui.Warn, "Insert the tape of this job.", "60 of 96 GB", "The drive is kept for this job, so no other job starts on it.", "Skip, run the next job, Remind me in 1 h, Cancel job"},
 		"drive":      {"Waiting for the drive", ui.Warn, "The drive does not answer. The job goes on by itself when it is back.", "60 of 96 GB", "Waiting since Dec 18, 20:55. The drive is kept for this job, so no other job starts on it.", "Skip, run the next job, Remind me in 1 h, Cancel job"},
 		"source":     {"Waiting for a folder", ui.Warn, "A folder on the NAS cannot be read. The job goes on by itself when it is back.", "60 of 96 GB", "The drive is kept for this job, so no other job starts on it.", "Skip, run the next job, Remind me in 1 h, Cancel job"},
@@ -632,6 +632,47 @@ func TestRoomInTheDrive(t *testing.T) {
 	} {
 		if got := roomOf(tt.room); got != tt.want {
 			t.Errorf("%+v: %q, want %q", tt.room, got, tt.want)
+		}
+	}
+}
+
+// While a job waits, its card names the tape to insert and no other one.
+func TestNamesTheTapeToInsert(t *testing.T) {
+	two := []string{"T001", "T002"}
+	copies := []string{"T001", "T101"}
+	for name, tt := range map[string]struct {
+		tapes        []string
+		index, count int
+		wait         *job.Wait
+		want         string
+	}{
+		"a restore reads the first":                {two, 1, 2, nil, "T001 · tape 1 of 2"},
+		"a restore reads the second":               {two, 2, 2, nil, "T002 · tape 2 of 2"},
+		"a restore asks for the first":             {two, 1, 2, &job.Wait{Reason: job.ReasonTape, Tape: "T001"}, "T001 · tape 1 of 2"},
+		"a restore asks for the second":            {two, 2, 2, &job.Wait{Reason: job.ReasonTape, Tape: "T002"}, "T002 · tape 2 of 2"},
+		"after a wrong tape":                       {two, 1, 2, &job.Wait{Reason: job.ReasonTape, Tape: "T001", WrongTape: "PS4", WrongNumber: "T002"}, "T001 · tape 1 of 2"},
+		"it waits for the drive":                   {two, 1, 2, &job.Wait{Reason: job.ReasonDrive}, "T001 · tape 1 of 2"},
+		"an archive needs its second tape":         {two, 2, 3, &job.Wait{Reason: job.ReasonBlankTape, Generation: 5}, "T002 · tape 2 of 3"},
+		"a copy runs":                              {copies, 0, 0, nil, "T001 · T101"},
+		"a copy asks for the original":             {copies, 0, 0, &job.Wait{Reason: job.ReasonTape, Tape: "T001"}, "T001"},
+		"a copy asks for the new tape":             {copies, 0, 0, &job.Wait{Reason: job.ReasonTape, Tape: "T101"}, "T101"},
+		"a copy asks for a blank tape":             {copies, 0, 0, &job.Wait{Reason: job.ReasonBlankTape, Generation: 5}, ""},
+		"a copy asks whether it may erase":         {copies, 0, 0, &job.Wait{Reason: job.ReasonDecision, Otherwise: job.ReasonBlankTape}, ""},
+		"two drives, both tapes are missing":       {copies, 0, 0, &job.Wait{Reason: job.ReasonTape, Tape: "T101", Drive: "A", Also: &job.Wanted{Reason: job.ReasonTape, Tape: "T001", Drive: "B"}}, "T101 · T001"},
+		"two drives, a blank one and the original": {copies, 0, 0, &job.Wait{Reason: job.ReasonBlankTape, Drive: "A", Also: &job.Wanted{Reason: job.ReasonTape, Tape: "T001", Drive: "B"}}, "T001"},
+		"two drives, only the original":            {copies, 0, 0, &job.Wait{Reason: job.ReasonTape, Tape: "T001", Drive: "B"}, "T001"},
+	} {
+		j := running(t, func(j *job.Job) {
+			if j.Tapes, j.TapeIndex, j.TapeCount = tt.tapes, tt.index, tt.count; tt.wait != nil {
+				j.State, j.Wait = job.Waiting, tt.wait
+			}
+		})
+		want := "job #57"
+		if tt.want != "" {
+			want += " · " + tt.want
+		}
+		if c := newCard(j, app.JobTime{}, false, golden.Now); c.Meta != want {
+			t.Errorf("%s: %q, want %q", name, c.Meta, want)
 		}
 	}
 }

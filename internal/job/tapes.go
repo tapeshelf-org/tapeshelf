@@ -36,7 +36,11 @@ func TapesInUse(ctx context.Context, q *gen.Queries) (map[string]Use, error) {
 		}
 		rests := state == Waiting || state == Paused || state == Stopped
 		works := (state == Running || state == Pausing) && writesLater(j)
-		for _, t := range tapesOf(j) {
+		tapes := tapesOf(j)
+		if Access(j.Access) == ReadTape {
+			tapes = leftTapes(j) // nobody needs the others for it any more
+		}
+		for _, t := range tapes {
 			use, again := needed[t]
 			if !again {
 				use = Use{Job: j.ID, Rests: true}
@@ -83,14 +87,14 @@ func needsTape(ctx context.Context, q *gen.Queries, all []drives.Drive, d drives
 	return f.soon(jobs, d.Serial, before), nil
 }
 
-// presentTapes is Job.PresentTapes. A job that only reads takes its tapes in the order that
-// suits the user, so it counts them, but each one that it names is one that it still needs.
-func presentTapes(j *gen.Job) []string {
+// leftTapes is Job.TapesLeft. A job that reads can take any of them next. One that writes gets its
+// next tape only when it is done with the one before, so the last one is the present one.
+func leftTapes(j *gen.Job) []string {
 	tapes := tapesOf(j)
 	if j.TapeIndex > 0 && len(tapes) > 0 && Access(j.Access) != ReadTape {
 		return tapes[len(tapes)-1:]
 	}
-	return tapes
+	return tapesLeft(tapes, int(j.TapeIndex))
 }
 
 // writesLater reports whether a job writes to a tape now or later. One that has said what it goes
@@ -100,7 +104,7 @@ func writesLater(j *gen.Job) bool { return Access(j.Access) != ReadTape || j.Nex
 // nextTapes returns the tapes that the job can go on with, see Run.SetNext.
 func nextTapes(j *gen.Job) (tapes []string) {
 	if j.NextTapes == nil {
-		return presentTapes(j)
+		return leftTapes(j)
 	}
 	mustDecode(*j.NextTapes, &tapes)
 	return tapes

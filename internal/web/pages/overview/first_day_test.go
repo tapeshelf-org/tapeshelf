@@ -358,6 +358,15 @@ func TestFirstNext(t *testing.T) {
 	loaded.jobs, loaded.o.TapeChanges, loaded.o.FirstDay.Plan.InDrives = nil, nil, 1
 	slow := writing(t)
 	slow.o.TapeChanges = []app.TapeChange{{Job: 2, In: 3 * time.Hour, Tape: "T002", Name: "Family archive Vol. 1"}}
+	// The job writes its second tape now, and a copy makes a new one of the first.
+	further, copies := writing(t), writing(t)
+	further.jobs = slices.Clone(further.jobs)
+	at := slices.IndexFunc(further.jobs, func(j job.Job) bool { return j.State == job.Running })
+	further.jobs[at].Tapes, further.jobs[at].TapeIndex, further.jobs[at].TapeCount = []string{"T001", "T002"}, 2, 2
+	further.o.FirstDay.Plan.Order, further.o.FirstDay.Plan.Blank, further.o.TapeChanges, further.o.Notifies = further.o.FirstDay.Plan.Order[:1], 4, nil, false
+	copies.o = further.o
+	copies.jobs = slices.Clone(further.jobs)
+	copies.jobs[at].Tapes, copies.jobs[at].TapeIndex, copies.jobs[at].TapeCount = []string{"T001", "T101"}, 0, 0
 	done := "In about 1 h 15 min: tape 1 is done / it's ejected; stick on label T001 and put it in its case. You'll get a notification."
 	second := "Insert a blank tape whenever you like / it becomes T002, Family archive Vol. 1, about 2 h"
 	for _, tt := range []struct {
@@ -368,6 +377,8 @@ func TestFirstNext(t *testing.T) {
 		{"writing", d, []string{done, second, "Before tape 7: buy blank tapes / 5 left on the shelf"}},
 		{"only the spare tape is missing", spare, []string{done, second, "Buy 1 blank tape / to have a spare one for new data"}},
 		{"the only tape", last, []string{"When tape 1 is done / it's ejected; stick on label T001 and put it in its case. You'll get a notification."}},
+		{"the second tape of a job", further, []string{"When tape 1 is done / it's ejected; stick on label T002 and put it in its case."}},
+		{"a copy", copies, []string{"When tape 1 is done / it's ejected; stick on label T101 and put it in its case."}},
 		{"nothing after the next one", slow, []string{
 			"In about 3 h: tape 1 is done / it's ejected; stick on label T001 and put it in its case. You'll get a notification.",
 			"Insert a blank tape whenever you like / it becomes T002, Family archive Vol. 1", "Before tape 7: buy blank tapes / 5 left on the shelf",

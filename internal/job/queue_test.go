@@ -359,6 +359,9 @@ func TestWhoNeedsTheTapeInADrive(t *testing.T) {
 		{name: "the tape is full, and the job has the next one", jobs: "1:stopped", of: []string{"append 2 T001 T002"}, tape: "T001"},
 		{name: "the next tape of that job", jobs: "1:stopped", of: []string{"append 2 T001 T002"}, tape: "T002", needs: 1},
 		{name: "a restore still needs both", jobs: "1:stopped", of: []string{"read 1 T001 T002"}, tape: "T001", needs: 1},
+		{name: "a restore has read this one", jobs: "1:stopped", of: []string{"read 2 T001 T002"}, tape: "T001"},
+		{name: "a restore reads this one", jobs: "1:stopped", of: []string{"read 2 T001 T002 T003"}, tape: "T002", needs: 1},
+		{name: "a restore needs this one later", jobs: "1:stopped", of: []string{"read 2 T001 T002 T003"}, tape: "T003", needs: 1},
 		{name: "soon", jobs: "1:scheduled", of: []string{"append 0 T001"}, tape: "T001", at: 999, needs: 1},
 		{name: "later", jobs: "1:scheduled", of: []string{"append 0 T001"}, tape: "T001", at: 1000},
 		{name: "soon, on another tape", jobs: "1:scheduled", of: []string{"append 0 T002"}, tape: "T001", at: 999},
@@ -408,6 +411,29 @@ func TestWhoWantsTheDriveSoon(t *testing.T) {
 		}
 		if got := (driveFor{"A", cmp.Or(tt.role, drives.RoleAll)}).fleet().soon(jobs, "A", before); got != tt.soon {
 			t.Errorf("%s: job %d begins soon, want %d", tt.name, got, tt.soon)
+		}
+	}
+}
+
+// Which tapes a job names, by the place that it is at.
+func TestPresentTapes(t *testing.T) {
+	for _, tt := range []struct {
+		tapes          string
+		index          int
+		present, after string
+	}{
+		{"", 0, "", ""},
+		{"", 1, "", ""}, // the number comes later
+		{"T001 T101", 0, "T001 T101", "T001 T101"}, // a copy, which does not count
+		{"T001 T002 T003", 1, "T001", "T001 T002 T003"},
+		{"T001 T002 T003", 2, "T002", "T002 T003"},
+		{"T001 T002 T003", 3, "T003", "T003"},
+		{"T001 T002", 2, "T002", "T002"}, // a write job, which knows no number of its third tape
+		{"T002", 2, "T002", "T002"},      // a restore of an older version, which names what is left
+	} {
+		j := Job{Tapes: strings.Fields(tt.tapes), TapeIndex: tt.index}
+		if present, after := strings.Join(j.PresentTapes(), " "), strings.Join(j.TapesLeft(), " "); present != tt.present || after != tt.after {
+			t.Errorf("tape %d of %q: %q, then %q, want %q, then %q", tt.index, tt.tapes, present, after, tt.present, tt.after)
 		}
 	}
 }

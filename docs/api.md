@@ -1060,7 +1060,7 @@ How a restore works (`POST /jobs` with `kind: "restore"`; see "Worked examples")
   - The numbers are exact. Only if two entries ask for different parts of the same folder are they estimated, because a file can be in both. The answer of a dry run names what was there and is not in the snapshot. "Restoring a snapshot" in `docs/product.md` has the rules.
 - The answer is `conflict` if no tape that counts has any of it, and if there is certainly not enough room; then `details` has `free_bytes` and `needed_bytes`.
 - Steps: `plan` makes the list of files and tapes, `read` reads one tape after the other, in its order, and `verify` checks the files that were in parts. All others are checked while they are read, before they get their names.
-- The job waits with `tape` for one tape after the other, but takes each that it still needs. `POST /jobs/{id}/skip` lets other jobs run meanwhile, as for every job that waits. `tape_index` and `tape_count` count the tapes.
+- The job waits with `tape` for one tape after the other, but takes each that it still needs. `POST /jobs/{id}/skip` lets other jobs run meanwhile, as for every job that waits. `tapes` has all of them in the order in which they are read, those that are done first. `tape_index` says which one the job reads or asks for now, from 1 on, and `tape_count` how many there are. If somebody inserts a later one first, the order changes. The same goes for `drive_check`.
 - A job that is done says in its last step and in its log how many files came back, got another name, were left out or could not be read. It becomes `stopped` if the disk is full or the share is gone, and `resume` goes on.
 
 How a check works (`POST /jobs` with `kind: "check"` and `tape`, which is the same as `POST /tapes/{id}/check`):

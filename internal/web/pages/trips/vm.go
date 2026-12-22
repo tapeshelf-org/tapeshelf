@@ -11,6 +11,7 @@ import (
 
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection/restoring"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
@@ -301,7 +302,7 @@ func newTape(trip library.Trip, number string, k known) TapeVM {
 		}
 	}
 	for _, j := range k.jobs {
-		if !slices.Contains(j.Tapes, number) {
+		if !slices.Contains(j.Tapes, number) || j.Kind == restoring.Name && !slices.Contains(j.TapesLeft(), number) {
 			continue
 		}
 		id := format.Count(j.ID)

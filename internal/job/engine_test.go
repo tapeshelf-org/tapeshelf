@@ -2001,3 +2001,37 @@ func TestTheLastJobOfACollection(t *testing.T) {
 		}
 	})
 }
+
+// CountTapes stores the tapes and the place together, so nobody sees one without the other.
+func TestCountTapes(t *testing.T) {
+	bubble(t, func(t *testing.T, _ *fake.Shelf, drive *fake.Drive) {
+		var r *rig
+		r = start(t, storetest.New(t), one(&jobtest.Kind{OnStep: func(ctx context.Context, run *job.Run) (job.Outcome, error) {
+			for _, tt := range []struct {
+				done, left   []string
+				want         string
+				index, count int
+			}{
+				{nil, []string{"T002", "T001"}, "T002", 1, 2},
+				{nil, []string{"T001", "T002"}, "T001", 1, 2},
+				{[]string{"T001"}, []string{"T002"}, "T002", 2, 2},
+				{[]string{"T001", "T002"}, nil, "T002", 2, 2},
+			} {
+				for range 2 {
+					if err := run.CountTapes(tt.done, tt.left); err != nil {
+						return job.Outcome{}, err
+					}
+				}
+				j, err := r.Get(ctx, run.ID)
+				if err != nil {
+					return job.Outcome{}, err
+				}
+				if !slices.Equal(j.PresentTapes(), []string{tt.want}) || j.TapeIndex != tt.index || j.TapeCount != tt.count {
+					t.Errorf("after %v and %v, the job is at %v, tape %d of %d", tt.done, tt.left, j.PresentTapes(), j.TapeIndex, j.TapeCount)
+				}
+			}
+			return job.End(), nil
+		}}), drive)
+		r.wantState(r.queue("test"), job.Done)
+	})
+}

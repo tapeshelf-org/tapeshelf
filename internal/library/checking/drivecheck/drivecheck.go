@@ -199,7 +199,9 @@ func (w wanted) is(t *tape.Tape) bool {
 
 type checkpoint struct {
 	Began bool
-	Left  []wanted
+	// Left are those that the job still needs, and Done those that it is done with.
+	Left []wanted
+	Done []string `json:",omitempty"`
 	// Ask is the tape that the job reads or asks for. Any other one of Left will do as well.
 	Ask checking.State
 	// Bad are those that the drive cannot read. Count is how many tapes there were.
@@ -261,6 +263,9 @@ func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 	}
 	for len(w.c.Left) > 0 {
 		at := max(w.c.inside(in), 0)
+		if err := w.name(at); err != nil {
+			return job.Outcome{}, err
+		}
 		t, err := k.Library.Tape(ctx, w.c.Left[at].Tape)
 		if err != nil {
 			return job.Outcome{}, err
@@ -305,6 +310,9 @@ func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 			break
 		}
 		w.ask(t.ID + " is done.")
+		if err := w.name(0); err != nil {
+			return job.Outcome{}, err
+		}
 		return job.WaitFor(job.Wait{Reason: job.ReasonTape, Tape: w.c.Left[0].Tape}).Aside(), nil
 	}
 	return w.end(), nil
@@ -346,11 +354,12 @@ func (w *work) begin(ctx context.Context) error {
 		w.c.Left = append(w.c.Left, wanted{t.ID, t.UUID, t.Cartridge})
 	}
 	w.c.Began, w.c.Count = true, len(tapes)
-	return errors.Join(w.save(nil), w.run.SetTapes(numbers...), w.run.SetTapeCount(min(1, len(tapes)), len(tapes)))
+	return errors.Join(w.save(nil), w.run.CountTapes(nil, numbers))
 }
 
 // drop takes a tape off the list.
 func (w *work) drop(at int, also func(context.Context, *gen.Queries) error) error {
+	w.c.Done = append(w.c.Done, w.c.Left[at].Tape)
 	w.c.Left = slices.Delete(w.c.Left, at, at+1)
 	if err := w.save(also); err != nil || len(w.c.Left) == 0 {
 		return err
@@ -360,7 +369,18 @@ func (w *work) drop(at int, also func(context.Context, *gen.Queries) error) erro
 		left = append(left, one.Tape)
 	}
 	// So that nothing ejects one of them, or keeps one for this job that is done.
-	return errors.Join(w.run.SetNext(job.ReadTape, left...), w.run.SetTapeCount(w.c.Count-len(left)+1, w.c.Count))
+	return w.run.SetNext(job.ReadTape, left...)
+}
+
+// name says on the pages and in the API which tape the job reads or asks for now.
+func (w *work) name(at int) error {
+	left := []string{w.c.Left[at].Tape}
+	for i, one := range w.c.Left {
+		if i != at {
+			left = append(left, one.Tape)
+		}
+	}
+	return w.run.CountTapes(w.c.Done, left)
 }
 
 // keep stores the result for a tape.

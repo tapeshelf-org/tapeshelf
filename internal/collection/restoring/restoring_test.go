@@ -1,6 +1,7 @@
 package restoring
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -467,4 +468,73 @@ func TestManyFiles(t *testing.T) {
 		r.wantNew(before, below("back", names...))
 		r.says(id, "1100 files were restored")
 	})
+}
+
+// At every moment, the job names the tape that it reads or asks for, in whatever order they come:
+// somebody puts a tape into the drive because of that.
+func TestNamesTheTapeThatItNeeds(t *testing.T) {
+	t.Parallel()
+	for name, order := range map[string][]int{"in the order of the job": {0, 1, 2}, "the last one first": {2, 0, 1}, "backwards": {2, 1, 0}} {
+		t.Run(name, func(t *testing.T) {
+			with(t, func(t *testing.T, r *rig) {
+				var tapes []*fake.Tape
+				var numbers []string
+				for _, n := range []string{"one", "two", "three"} {
+					r.put("g/"+n+"/large", 300_000)
+				}
+				g := r.collect("g")
+				r.scan()
+				for i, n := range []string{"one", "two", "three"} {
+					tp, number := r.tape(g, i+1, 1, func(h *hand) { h.files("g/" + n + "/large") })
+					tapes, numbers = append(tapes, tp), append(numbers, number)
+				}
+				other, _ := r.shelf.AddTape(fake.TapeOptions{Generation: 5, Capacity: capacity})
+				id := r.queue(object{"folders": []object{{"collection": g, "path": r.path("g")}}, "to": r.path("back")})
+
+				left, read := slices.Clone(numbers), []string(nil)
+				says := func(when string, j *job.Job, now string) {
+					t.Helper()
+					want := append(slices.Clone(read), now)
+					for _, number := range left {
+						if number != now {
+							want = append(want, number)
+						}
+					}
+					if !slices.Equal(j.Tapes, want) || j.TapeIndex != len(read)+1 || j.TapeCount != len(numbers) || !slices.Equal(j.PresentTapes(), []string{now}) {
+						t.Errorf("%s, the job names %v, tape %d of %d of %v, want %s of %v", when, j.PresentTapes(), j.TapeIndex, j.TapeCount, j.Tapes, now, want)
+					}
+				}
+				for i, at := range order {
+					says("while it waits", r.asks(id, left[0]), left[0])
+					says("after a wrong tape", r.give(id, other, left[0]), left[0])
+					reads := 0
+					r.onReached(func(ctx context.Context, _ string) error {
+						if reads++; t.Failed() {
+							return nil // one of them is enough
+						}
+						j, err := r.engine.Get(ctx, id)
+						r.must(err)
+						says("while it reads", j, numbers[at])
+						return nil
+					})
+					if i+1 == len(order) {
+						r.insert(tapes[at])
+						r.until(id, job.Done)
+					} else {
+						next := slices.DeleteFunc(slices.Clone(left), func(n string) bool { return n == numbers[at] })
+						r.give(id, tapes[at], next[0])
+						left = next
+					}
+					if reads == 0 {
+						t.Errorf("nobody has looked at the job while it read %s", numbers[at])
+					}
+					r.onReached(nil)
+					read = append(read, numbers[at])
+				}
+				if j := r.get(id); !slices.Equal(j.Tapes, read) || j.TapeIndex != 3 || j.TapeCount != 3 {
+					t.Errorf("in the history, it is at tape %d of %d of %v, want %v", j.TapeIndex, j.TapeCount, j.Tapes, read)
+				}
+			})
+		})
+	}
 }

@@ -20,8 +20,10 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog/catalogtest"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
+	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	"github.com/tapeshelf-org/tapeshelf/internal/scan"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
 	"github.com/tapeshelf-org/tapeshelf/test/golden"
@@ -85,6 +87,23 @@ func TestChangesFragments(t *testing.T) {
 		t.Fatal(err)
 	}
 	golden.Check(t, "changes-files", c)
+}
+
+// A job that writes several tapes is at the last one that it has.
+func TestTheTapeThatAJobIsAt(t *testing.T) {
+	c := collection.Collection{ID: "photos"}
+	j := job.Job{ID: 7, Kind: collection.WriteJob, Collection: "photos", Tapes: []string{"T001", "T002"}, TapeIndex: 2, TapeCount: 3, State: job.Queued}
+	if got, want := waitsFor(c, []job.Job{j}, nil, now()), copy.ChangesQueuedFor("T002"); got != want {
+		t.Errorf("in the queue: %q, want %q", got, want)
+	}
+	j.State = job.Running
+	d := changesData{
+		collections: []collection.Collection{c}, jobs: []job.Job{j},
+		lists: []paging.Page[collection.ChangedFile]{{Items: []collection.ChangedFile{{Collection: "photos", Path: "/storage/photos/a"}}}},
+	}
+	if got, want := fmt.Sprintf("%+v", newChangedFiles(d, now())), copy.ChangesWritingOn("T002", "7"); !strings.Contains(got, want) {
+		t.Errorf("while it writes: %s, want %q", got, want)
+	}
 }
 
 // The pages of one kind of change follow each other, and the last one leads back.

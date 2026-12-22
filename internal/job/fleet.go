@@ -547,7 +547,7 @@ func (f *fleet) needs(jobs []*gen.Job, serial, tape string, blank bool, before t
 		case state == Scheduled && !time.Unix(*j.ScheduledAt, 0).Before(before):
 		case !free && (j.Drive == serial || j.SecondDrive == serial),
 			free && state == Queued && may(j),
-			tape != "" && slices.Contains(presentTapes(j), tape),
+			tape != "" && slices.Contains(leftTapes(j), tape),
 			free && blank && writesLater(j) && may(j):
 			return j.ID
 		}

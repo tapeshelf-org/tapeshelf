@@ -202,7 +202,7 @@ func waitsFor(c collection.Collection, jobs []job.Job, waits []collection.NotQue
 		if len(j.Tapes) == 0 {
 			return copy.ChangesQueued
 		}
-		return copy.ChangesQueuedFor(j.Tapes[0])
+		return copy.ChangesQueuedFor(j.PresentTapes()[0])
 	case j != nil && j.State == job.Scheduled:
 		if j.ScheduledAt != nil && c.Kind == collection.Snapshot {
 			return copy.ChangesSnapshotOn(format.Date(*j.ScheduledAt, now))
@@ -372,7 +372,7 @@ func newChangedFiles(d changesData, now time.Time) ChangedFilesVM {
 		if j := writingNow(c, d.jobs); j != nil {
 			tape := ""
 			if len(j.Tapes) > 0 {
-				tape = j.Tapes[0]
+				tape = j.PresentTapes()[0]
 			}
 			w = waiting{text: copy.ChangesWritingOn(tape, format.Count(j.ID)), writing: true}
 		}

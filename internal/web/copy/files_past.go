@@ -41,23 +41,25 @@ func RestoreOnlyReplaced(by string) string   { return "Replaced by " + by }
 // the days of the snapshots, and "" for one that does not exist.
 func RestoreTitleOf(only, files string, one bool, before, at, next string) (title, text string) {
 	noun, was, had := files+" files", "were", "had"
+	them, they, begin := "them", "they", "They"
 	if one {
 		noun, was, had = files+" file", "was", "had"
+		them, they, begin = "it", "it", "It"
 	}
 	switch only {
 	case "new":
 		if before == "" {
 			return noun + " " + was + " in the first snapshot", ""
 		}
-		return noun + " " + was + " new on " + at, "The snapshot before, of " + before + ", does not have them."
+		return noun + " " + was + " new on " + at, "The snapshot before, of " + before + ", does not have " + them + "."
 	case "changed":
-		return noun + " " + had + " changed by " + at, "The snapshot before, of " + before + ", has them with another content."
+		return noun + " " + had + " changed by " + at, "The snapshot before, of " + before + ", has " + them + " with another content."
 	case "deleted":
-		return noun + " " + was + " deleted by " + next, "The snapshot of " + at + " has them, and the next one does not."
+		return noun + " " + was + " deleted by " + next, "The snapshot of " + at + " has " + them + ", and the next one does not."
 	case "replaced":
-		return noun + " " + was + " replaced by " + next, "This is how they were on " + at + ", before they changed."
+		return noun + " " + was + " replaced by " + next, "This is how " + they + " " + was + " on " + at + ", before " + they + " changed."
 	case "left_out":
-		return noun + " " + was + " left out on " + at, "They were there, but changed while they were read or could not be read."
+		return noun + " " + was + " left out on " + at, begin + " " + was + " there, but changed while " + they + " " + was + " read or could not be read."
 	}
 	return noun + " on " + at, ""
 }

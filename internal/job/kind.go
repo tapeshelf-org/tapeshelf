@@ -71,7 +71,7 @@ type Description struct {
 	Title      string
 	Collection string // slug, or ""
 	// Tapes are the numbers of the tapes that the job needs, as far as they are
-	// known. Run.SetTapes changes them.
+	// known, in the order in which it uses them. Run.SetTapes changes them.
 	Tapes []string
 	// TapeIndex and TapeCount are those of Job. Run.SetTapeCount changes them.
 	TapeIndex, TapeCount int
