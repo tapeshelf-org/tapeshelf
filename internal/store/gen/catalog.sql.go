@@ -390,6 +390,8 @@ WHERE f.nas <> 0 AND (
 // How many files of a collection are gone from the NAS while readable tapes have a version of them.
 // Only folders with gone files below them are looked at. A file that was moved (nas = 2) before
 // anything was written under its path counts for no tape: this is File.NeverHere of internal/catalog.
+// dirs.kept_files has the same number, kept by the triggers of add_kept_files with the same rule.
+// This goes through every gone file, seconds for millions, so only tests ask it, to compare.
 func (q *Queries) CountGoneOnTapes(ctx context.Context, collection int64) (int64, error) {
 	row := q.db.QueryRowContext(ctx, countGoneOnTapes, collection)
 	var files int64
@@ -699,7 +701,7 @@ func (q *Queries) FindContent(ctx context.Context, arg FindContentParams) (Conte
 }
 
 const findDir = `-- name: FindDir :one
-SELECT id, parent_id, collection_id, name, files, bytes, waiting_files, waiting_bytes, gone_files, later_files, later_bytes, items, waiting_items, later_items, moved_files FROM dirs WHERE parent_id = ? AND name = ?
+SELECT id, parent_id, collection_id, name, files, bytes, waiting_files, waiting_bytes, gone_files, later_files, later_bytes, items, waiting_items, later_items, moved_files, kept_files FROM dirs WHERE parent_id = ? AND name = ?
 `
 
 type FindDirParams struct {
@@ -726,6 +728,7 @@ func (q *Queries) FindDir(ctx context.Context, arg FindDirParams) (Dir, error) {
 		&i.WaitingItems,
 		&i.LaterItems,
 		&i.MovedFiles,
+		&i.KeptFiles,
 	)
 	return i, err
 }
@@ -920,7 +923,7 @@ func (q *Queries) GetCatalogTotals(ctx context.Context) (GetCatalogTotalsRow, er
 }
 
 const getCollectionTotals = `-- name: GetCollectionTotals :one
-SELECT d.id, d.parent_id, d.collection_id, d.name, d.files, d.bytes, d.waiting_files, d.waiting_bytes, d.gone_files, d.later_files, d.later_bytes, d.items, d.waiting_items, d.later_items, d.moved_files, c.on_tape_bytes
+SELECT d.id, d.parent_id, d.collection_id, d.name, d.files, d.bytes, d.waiting_files, d.waiting_bytes, d.gone_files, d.later_files, d.later_bytes, d.items, d.waiting_items, d.later_items, d.moved_files, d.kept_files, c.on_tape_bytes
 FROM collections c JOIN dirs d ON d.collection_id = c.id AND d.parent_id IS NULL
 WHERE c.id = ?
 `
@@ -949,13 +952,14 @@ func (q *Queries) GetCollectionTotals(ctx context.Context, id int64) (GetCollect
 		&i.Dir.WaitingItems,
 		&i.Dir.LaterItems,
 		&i.Dir.MovedFiles,
+		&i.Dir.KeptFiles,
 		&i.OnTapeBytes,
 	)
 	return i, err
 }
 
 const getDir = `-- name: GetDir :one
-SELECT id, parent_id, collection_id, name, files, bytes, waiting_files, waiting_bytes, gone_files, later_files, later_bytes, items, waiting_items, later_items, moved_files FROM dirs WHERE id = ?
+SELECT id, parent_id, collection_id, name, files, bytes, waiting_files, waiting_bytes, gone_files, later_files, later_bytes, items, waiting_items, later_items, moved_files, kept_files FROM dirs WHERE id = ?
 `
 
 func (q *Queries) GetDir(ctx context.Context, id int64) (Dir, error) {
@@ -977,6 +981,7 @@ func (q *Queries) GetDir(ctx context.Context, id int64) (Dir, error) {
 		&i.WaitingItems,
 		&i.LaterItems,
 		&i.MovedFiles,
+		&i.KeptFiles,
 	)
 	return i, err
 }
@@ -1063,7 +1068,7 @@ func (q *Queries) GetNewestPastVersion(ctx context.Context, fileID int64) (PastV
 }
 
 const getRootDir = `-- name: GetRootDir :one
-SELECT id, parent_id, collection_id, name, files, bytes, waiting_files, waiting_bytes, gone_files, later_files, later_bytes, items, waiting_items, later_items, moved_files FROM dirs WHERE collection_id = ? AND parent_id IS NULL
+SELECT id, parent_id, collection_id, name, files, bytes, waiting_files, waiting_bytes, gone_files, later_files, later_bytes, items, waiting_items, later_items, moved_files, kept_files FROM dirs WHERE collection_id = ? AND parent_id IS NULL
 `
 
 func (q *Queries) GetRootDir(ctx context.Context, collectionID int64) (Dir, error) {
@@ -1085,6 +1090,7 @@ func (q *Queries) GetRootDir(ctx context.Context, collectionID int64) (Dir, erro
 		&i.WaitingItems,
 		&i.LaterItems,
 		&i.MovedFiles,
+		&i.KeptFiles,
 	)
 	return i, err
 }
@@ -1263,7 +1269,7 @@ func (q *Queries) ListChangedSinceWritten(ctx context.Context, arg ListChangedSi
 }
 
 const listCollections = `-- name: ListCollections :many
-SELECT collections.id, collections.slug, collections.name, collections.kind, collections.state, collections.label_name, collections.copies, collections.version, collections.created_at, collections.items, collections.on_tape_bytes, collections.settings, collections.color, collections.items_behind, collections.start_on, d.id, d.parent_id, d.collection_id, d.name, d.files, d.bytes, d.waiting_files, d.waiting_bytes, d.gone_files, d.later_files, d.later_bytes, d.items, d.waiting_items, d.later_items, d.moved_files
+SELECT collections.id, collections.slug, collections.name, collections.kind, collections.state, collections.label_name, collections.copies, collections.version, collections.created_at, collections.items, collections.on_tape_bytes, collections.settings, collections.color, collections.items_behind, collections.start_on, d.id, d.parent_id, d.collection_id, d.name, d.files, d.bytes, d.waiting_files, d.waiting_bytes, d.gone_files, d.later_files, d.later_bytes, d.items, d.waiting_items, d.later_items, d.moved_files, d.kept_files
 FROM collections CROSS JOIN dirs d ON d.collection_id = collections.id AND d.parent_id IS NULL
 ORDER BY collections.id
 `
@@ -1314,6 +1320,7 @@ func (q *Queries) ListCollections(ctx context.Context) ([]ListCollectionsRow, er
 			&i.Dir.WaitingItems,
 			&i.Dir.LaterItems,
 			&i.Dir.MovedFiles,
+			&i.Dir.KeptFiles,
 		); err != nil {
 			return nil, err
 		}
@@ -1588,7 +1595,7 @@ func (q *Queries) ListDirectLocations(ctx context.Context, arg ListDirectLocatio
 }
 
 const listDirs = `-- name: ListDirs :many
-SELECT id, parent_id, collection_id, name, files, bytes, waiting_files, waiting_bytes, gone_files, later_files, later_bytes, items, waiting_items, later_items, moved_files FROM dirs WHERE parent_id = ?1 AND name > ?2 ORDER BY name LIMIT ?3
+SELECT id, parent_id, collection_id, name, files, bytes, waiting_files, waiting_bytes, gone_files, later_files, later_bytes, items, waiting_items, later_items, moved_files, kept_files FROM dirs WHERE parent_id = ?1 AND name > ?2 ORDER BY name LIMIT ?3
 `
 
 type ListDirsParams struct {
@@ -1622,6 +1629,7 @@ func (q *Queries) ListDirs(ctx context.Context, arg ListDirsParams) ([]Dir, erro
 			&i.WaitingItems,
 			&i.LaterItems,
 			&i.MovedFiles,
+			&i.KeptFiles,
 		); err != nil {
 			return nil, err
 		}
@@ -1637,7 +1645,7 @@ func (q *Queries) ListDirs(ctx context.Context, arg ListDirsParams) ([]Dir, erro
 }
 
 const listDirsAboveItems = `-- name: ListDirsAboveItems :many
-SELECT id, parent_id, collection_id, name, files, bytes, waiting_files, waiting_bytes, gone_files, later_files, later_bytes, items, waiting_items, later_items, moved_files FROM dirs d WHERE d.parent_id = ?1 AND d.name > ?2
+SELECT id, parent_id, collection_id, name, files, bytes, waiting_files, waiting_bytes, gone_files, later_files, later_bytes, items, waiting_items, later_items, moved_files, kept_files FROM dirs d WHERE d.parent_id = ?1 AND d.name > ?2
     AND d.items > (SELECT count(*) FROM items i WHERE i.dir_id = d.id AND i.name = '' AND i.state <> 3)
     AND (CAST(?3 AS INTEGER) = 1 AND d.waiting_items > 0 OR CAST(?4 AS INTEGER) = 1 AND d.later_items > 0
         OR CAST(?5 AS INTEGER) = 1 AND d.items > d.waiting_items + d.later_items)
@@ -1686,6 +1694,7 @@ func (q *Queries) ListDirsAboveItems(ctx context.Context, arg ListDirsAboveItems
 			&i.WaitingItems,
 			&i.LaterItems,
 			&i.MovedFiles,
+			&i.KeptFiles,
 		); err != nil {
 			return nil, err
 		}

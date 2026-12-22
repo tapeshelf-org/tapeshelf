@@ -516,6 +516,64 @@ func TestOldCatalogsKnowTheirMovedFiles(t *testing.T) {
 	}
 }
 
+// What was gone before dirs.kept_files existed is counted as the triggers and CountGoneOnTapes count it.
+func TestOldCatalogsKnowTheirKeptFiles(t *testing.T) {
+	const first = "202612212330_add_kept_files.sql"
+	before := testMigrations(t, nil).(fstest.MapFS)
+	if before[first] == nil {
+		t.Fatalf("there is no migration %s", first)
+	}
+	maps.DeleteFunc(before, func(name string, _ *fstest.MapFile) bool { return name >= first })
+	dir := t.TempDir()
+	s, err := open(t.Context(), dir, before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Content 1 is on a tape that counts, 2 is not. In the folder a, 1 was deleted and is kept, 2 was
+	// deleted and is not, 3 was deleted but an earlier version is kept, 4 was moved before anything was
+	// written under its path, 5 was moved after an earlier version was, and 6 left the collection. In
+	// a/b, 7 is still there and 8 was deleted and is kept.
+	mustExec(t, s, `INSERT INTO collections (id, slug, name, kind, label_name, items, created_at) VALUES (1, 'c', 'C', 'archive', 'C', 0, 0);
+		INSERT INTO scans (id, started_at) VALUES (1, 0);
+		INSERT INTO dirs (id, parent_id, collection_id, name) VALUES (1, NULL, 1, ''), (2, 1, 1, 'a'), (3, 2, 1, 'b');
+		INSERT INTO contents (id, collection_id, sha256, size, archived) VALUES
+			(1, 1, CAST(printf('%032d', 1) AS BLOB), 5, 1), (2, 1, CAST(printf('%032d', 2) AS BLOB), 5, 0);
+		INSERT INTO files (id, dir_id, name, size, mtime, nas, content_id, scan_id) VALUES
+			(1, 2, '1', 5, 0, 1, 1, 1), (2, 2, '2', 5, 0, 1, 2, 1), (3, 2, '3', 5, 0, 1, 2, 1), (4, 2, '4', 5, 0, 2, 1, 1),
+			(5, 2, '5', 5, 0, 2, 1, 1), (6, 2, '6', 5, 0, 3, 1, 1), (7, 3, '7', 5, 0, 0, 1, 1), (8, 3, '8', 5, 0, 1, 1, 1);
+		INSERT INTO past_versions (file_id, n, size, mtime, content_id) VALUES (3, 1, 5, 0, 1), (5, 1, 5, 0, 2)`) // Open adds the other totals
+	mustClose(t, s)
+
+	s, err = Open(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	kept := func() string {
+		counted, err := gen.New(s.readers).CountGoneOnTapes(t.Context(), 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprintf("%s, counted %d", query[string](t, s.readers, "SELECT group_concat(name || '=' || kept_files, ' ') FROM (SELECT * FROM dirs ORDER BY id)"), counted)
+	}
+	if got, want := kept(), "=5 a=5 b=1, counted 5"; got != want {
+		t.Errorf("the folders have %q, want %q", got, want)
+	}
+	// The triggers count from there: 1 is back, and 2 gets the content of 1.
+	if err := s.WriteTx(t.Context(), func(q *gen.Queries) error {
+		return errors.Join(q.SetFile(t.Context(), gen.SetFileParams{ID: 1, Nas: 0, N: 1, Size: 5, ContentID: new(int64(1)), ScanID: 1}),
+			q.SetFile(t.Context(), gen.SetFileParams{ID: 2, Nas: 1, N: 1, Size: 5, ContentID: new(int64(1)), ScanID: 1}))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := kept(), "=5 a=5 b=1, counted 5"; got != want {
+		t.Errorf("after a change, the folders have %q, want %q", got, want)
+	}
+	if got, want := query[string](t, s.readers, "SELECT group_concat(file_id, ' ') FROM (SELECT * FROM kept_files ORDER BY 1)"), "2 3 5 6 8"; got != want {
+		t.Errorf("the files that count are %s, want %s", got, want)
+	}
+}
+
 // Every item of an old catalog goes on tape, and the folders know how many they have.
 func TestOldCatalogsGetTheChoiceOfItems(t *testing.T) {
 	const first = "202612191448_add_item_choice.sql"
@@ -603,6 +661,7 @@ func TestTheSearchAndTheChoiceComeInAnyOrder(t *testing.T) {
 		}
 		delete(before, late)
 		delete(before, "202612202240_add_moved_files.sql") // it builds on both
+		delete(before, "202612212330_add_kept_files.sql")  // and so does this one
 		dir := t.TempDir()
 		s, err := open(t.Context(), dir, before)
 		if err != nil {

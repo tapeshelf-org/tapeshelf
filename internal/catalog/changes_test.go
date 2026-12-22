@@ -55,15 +55,25 @@ func (l *library) checkGone(files []catalog.File) {
 		// it was moved before anything was written under its path.
 		var kept int64
 		for _, f := range files {
-			if f.NAS != catalog.Present && !f.NeverHere && slices.ContainsFunc(f.Versions, func(v catalog.Version) bool { return catalog.Copies(v.Size, v.Locations) > 0 }) {
+			if keptByMove(f) {
 				kept++
 			}
 		}
 		if got, err := t.GoneOnTape(l.collection); err != nil || got != kept {
 			l.t.Errorf("%d, %v files are gone and on a tape that counts, want %d", got, err, kept)
 		}
+		// The triggers keep that number; the query counts the files.
+		if got, err := t.CountGoneOnTape(l.collection); err != nil || got != kept {
+			l.t.Errorf("the query counts %d, %v files that are gone and on a tape that counts, want %d", got, err, kept)
+		}
 		return nil
 	})
+}
+
+// keptByMove says whether a move to new tapes keeps a file that is gone from the NAS: it has a
+// version that counts, and was not moved before anything was written under its path.
+func keptByMove(f catalog.File) bool {
+	return f.NAS != catalog.Present && !f.NeverHere && slices.ContainsFunc(f.Versions, func(v catalog.Version) bool { return catalog.Copies(v.Size, v.Locations) > 0 })
 }
 
 // checkChanges compares the list of changes with the files, in pages of any size, for

@@ -9,6 +9,7 @@ How fast the catalog is at the size that it is made for, five million files (ris
 - **Four collections**, one for each top folder of `catalogtest.Files`, with 83,698 items in 273,749 folders: games (2.25 million files in 64,406 items: disc images with long names and folders of screenshots), photos (1.25 million in 3,143, a Photos collection: NEF files with a small file next to each), projects (1.1 million source files in 2,612, in deep folders) and docs (0.4 million PDFs in 13,537).
 - **23 tapes**: 12 first copies, with a tenth of the files on each and the small files in packs, second copies of the 8 tapes of games and photos, and one more tape each for games, photos and projects with what the second scan found.
 - **A second scan a day later**, which found 61,216 files changed, so that they have a past version on tape, 4,188 new, 84,082 deleted, and 66,641 renamed, in about 1,050 folders that have another name now. What changed in docs waits for a tape.
+- **At the end, a third scan** (`checkGoneOnTapes` in `test/scale/gone_test.go`) that deletes a quarter of the files still there, so that 1.4 million are gone in 258,000 folders, and then five tapes are marked lost. In between, the migration plan's count of what a move keeps (`Collections.GoneOnTape`) is measured.
 
 It fails the run if:
 
@@ -19,8 +20,10 @@ It fails the run if:
 | the size of the catalog | 400 bytes for each file |
 | the index of the search | 15 bytes for each file; another writer waits for 1 second at most while it is made again |
 | the migration `add_moved_tapes` | comes to the same sums as the triggers |
+| what a move keeps of what is gone (`Collections.GoneOnTape`), with all tapes and with five lost | the same as `CountGoneOnTapes` and as a count of the test's own, from the places on tape |
+| the migration `add_kept_files` | comes to the same sums as the triggers |
 
-To run it alone and see the numbers (11 minutes on the computer below):
+To run it alone and see the numbers (11 minutes on the computer below, 15 with the third scan):
 
 ```bash
 go test -tags scale -count=1 -v -run TestCatalogOfFiveMillionFiles ./test/scale
@@ -67,6 +70,16 @@ Writing, the size and the copy for a tape:
 | the copy for a tape (`Backups.Export`) | 7.8 s, 773 MB; another writer waited for 5 ms at most |
 | the index of the search made again for all files (`IndexFiles`) | 16 s; another writer waited for 103 ms at most |
 | the migration `202612202200_add_moved_tapes` on an older catalog with these files | 9.4 s, for 10,978 sums, at the start of the server, before it answers |
+
+What a move keeps of what is gone, measured on 2026-12-21 on the same computer with tapeshelf-cqg.89 on top of commit `2bea55e1`, one run, with a load of about 4 from other programs. The third scan deleted half of the files then, so that 2.6 million were gone in 273,000 folders. The whole test took 15 min 27 s, and filling the catalog 11 min 42 s. With half of them, the tier `scale` went over its 30 minutes once while another `make ci` ran, so the check deletes a quarter now; on a computer with a load of 20, that took 1.4 million files 91 s, and the count of what a move keeps 2.7 ms:
+
+| What | Result |
+| --- | --- |
+| what a move keeps, for all collections (`Collections.GoneOnTape`, for the migration plan and the move page), 2.6 million files gone | 1.9 ms the first time, 0.07 ms after five tapes were lost. It reads `dirs.kept_files` of each root |
+| the same, counted from the files (`CountGoneOnTapes`, what the plan asked before) | 5.4 s |
+| the third scan: 2,460,059 deleted files | 23,000 files/s. On a catalog of a million files, the same step took 31,200 files/s with the triggers of `add_kept_files` and 38,200 without them, in one run each on a busy computer |
+| marking a tape lost (`Library.Mark`) | 1.3 to 11.7 s, for tapes with up to 500,000 files; on a million files as fast as without the triggers |
+| the migration `202612212330_add_kept_files` on an older catalog with these files | 9.4 s, for 415,165 folders, at the start of the server, before it answers |
 
 A nightly backup makes the same copy as the one for a tape, without removing what must not leave the house, so it takes about as long.
 

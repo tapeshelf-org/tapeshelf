@@ -138,3 +138,30 @@ func WithoutMovedTapes(t testing.TB, dir string) {
 		t.Fatal(err)
 	}
 }
+
+// WithoutKeptFiles turns the catalog in dir back into one before the migration
+// 202612212330_add_kept_files. Opening it applies that again, as for a catalog of an older
+// version. No store may have it open.
+func WithoutKeptFiles(t testing.TB, dir string) {
+	t.Helper()
+	db, err := sql.Open("sqlite", filepath.Join(dir, store.FileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var undo strings.Builder
+	undo.WriteString("BEGIN;\n")
+	for _, trigger := range strings.Fields(`files_added_kept files_changed_kept files_removed_kept contents_archived_kept
+		past_versions_added_kept past_versions_changed_kept past_versions_removed_kept tape_files_added_kept
+		tape_files_changed_kept tape_files_removed_kept pack_members_added_kept pack_members_changed_kept
+		pack_members_removed_kept`) {
+		fmt.Fprintf(&undo, "DROP TRIGGER %s;\n", trigger)
+	}
+	undo.WriteString(`DROP VIEW count_kept_files; DROP VIEW set_kept_files; DROP TABLE kept_files;
+		ALTER TABLE dirs DROP COLUMN kept_files; ALTER TABLE total_changes DROP COLUMN kept_files;
+		DELETE FROM schema_migrations WHERE name = '202612212330_add_kept_files';
+		COMMIT;`)
+	if _, err := db.ExecContext(t.Context(), undo.String()); err != nil {
+		t.Fatal(err)
+	}
+}

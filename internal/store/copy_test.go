@@ -45,6 +45,7 @@ var inCopies = map[string]string{
 	"left_out_patterns":    "nor names that the user leaves out everywhere",
 	"total_changes":        "it is always empty",
 	"moved_tape_changes":   "it is always empty",
+	"kept_files":           "the files that dirs.kept_files counts; triggers keep both, so it must not be missing",
 	"accepted_suggestions": "they belong to the collections, and say nothing that their folders do not say",
 
 	"search": searchIndex, "search_data": searchIndex, "search_idx": searchIndex, "search_docsize": searchIndex, "search_config": searchIndex,

@@ -54,6 +54,62 @@ func addTape(ctx context.Context, q *gen.Queries, number int64) error {
 	return errors.Join(err1, err2, err3, err4)
 }
 
+// dirs.kept_files follows every change that the rule of CountGoneOnTapes looks at, also those
+// that the random steps of internal/catalog do not make, one table after the other.
+func TestKeptFilesFollowEveryChange(t *testing.T) {
+	s := smallCatalog(t)
+	// The file 2 is where the file 1 goes, with the same content, which the tape 2 has under its path.
+	mustExec(t, s, `INSERT INTO files (dir_id, name, size, mtime, content_id, scan_id) VALUES (2, 'g', 100, 0, 1, 1);
+		INSERT INTO contents (collection_id, sha256, size) VALUES (1, randomblob(32), 100);
+		INSERT INTO tape_files (tape_id, partition, start_block, size, content_id, file_id, written_at) VALUES (2, 'b', 5, 100, 1, 2, 1);
+		UPDATE tape_files SET verified_at = 1, readable = 1 WHERE id = 3`)
+	for _, step := range []struct {
+		change string
+		want   int64
+	}{
+		{"UPDATE files SET nas = 1 WHERE id = 1", 1},
+		{"UPDATE tape_files SET readable = 0", 0},
+		{"UPDATE tape_files SET readable = 1", 1},
+		{"UPDATE files SET nas = 2, moved_to = 2 WHERE id = 1", 1},
+		// The tape 2 still has it under its path.
+		{"UPDATE tape_files SET readable = 0 WHERE id = 1; DELETE FROM tape_files WHERE id = 1; DELETE FROM packs", 1},
+		// Now nothing was written under its path, as if it had been moved before.
+		{"UPDATE tape_files SET readable = 0 WHERE id = 2; DELETE FROM tape_files WHERE id = 2", 0},
+		{"INSERT INTO packs (item_id) VALUES (1); INSERT INTO pack_members SELECT max(id), 0, 1, 1 FROM packs", 1},
+		{"UPDATE pack_members SET file_id = 2", 0},
+		{"UPDATE pack_members SET file_id = 1", 1},
+		{"DELETE FROM packs", 0},
+		{"INSERT INTO tape_files (tape_id, partition, start_block, size, content_id, file_id, written_at) VALUES (2, 'b', 6, 100, 1, 1, 1)", 1},
+		{"UPDATE tape_files SET file_id = 2 WHERE start_block = 6", 0},
+		{"UPDATE tape_files SET file_id = 1 WHERE start_block = 6", 1},
+		{"DELETE FROM tape_files WHERE file_id = 1", 0},
+		{"INSERT INTO past_versions (file_id, n, size, mtime, content_id) VALUES (1, 0, 100, 0, 2)", 1},
+		{"UPDATE past_versions SET file_id = 2", 0},
+		{"UPDATE past_versions SET file_id = 1", 1},
+		{"DELETE FROM past_versions", 0},
+		{"UPDATE files SET nas = 1 WHERE id = 1", 1},
+		{"UPDATE files SET content_id = 2 WHERE id = 1", 0},
+		{"UPDATE files SET content_id = 1 WHERE id = 1", 1},
+		{"DELETE FROM files WHERE id = 1", 0},
+		{"INSERT INTO files (dir_id, name, size, mtime, nas, content_id, scan_id) VALUES (2, 'h', 100, 0, 1, 1, 1)", 1},
+		{"UPDATE files SET nas = 0 WHERE name = 'h'", 0},
+	} {
+		mustExec(t, s, step.change)
+		if err := s.WriteTx(t.Context(), func(*gen.Queries) error { return nil }); err != nil { // adds the totals
+			t.Fatal(err)
+		}
+		counted, err := gen.New(s.readers).CountGoneOnTapes(t.Context(), 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := query[string](t, s.readers, "SELECT group_concat(kept_files, ' ') FROM (SELECT kept_files FROM dirs ORDER BY id)")
+		rows := query[int64](t, s.readers, "SELECT count(*) FROM kept_files")
+		if want := fmt.Sprintf("%d %d", step.want, step.want); got != want || counted != step.want || rows != step.want {
+			t.Fatalf("after %s, the folders keep %s, the query counts %d and kept_files has %d rows; want %d", step.change, got, counted, rows, step.want)
+		}
+	}
+}
+
 // What would make the catalog wrong fails, whatever code tries it.
 func TestTheCatalogRefuses(t *testing.T) {
 	s := smallCatalog(t)

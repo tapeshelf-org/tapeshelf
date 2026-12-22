@@ -710,7 +710,7 @@ If a merge conflicts in `internal/store/gen`, take either side and run `make gen
 
 ## Catalog
 
-The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_collection_color`, `add_scan_results`, `add_item_rules`, `add_gone_totals`, `add_search`, `add_item_choice`, `add_accepted_suggestions`, `add_file_metadata`, `add_write_holds`, `add_summaries`, `add_summary_groups`, `add_summary_group_index`, `add_summary_search`, `add_snapshots`, `add_snapshot_skips`, `add_snapshot_copies`, `add_snapshot_folders`, `add_left_out_patterns` and, for `first_order`, `add_first_archive`, which have a comment for each. `internal/catalog` is the only package that uses them. `internal/collection` decides what may be stored in the first two rows of this table; it works in one `store.WriteTx` with `catalog.In(ctx, q)`, and asks `job.OfCollection(ctx, q, slug)` about jobs. So a rule and the change that depends on it are never apart, and each table still has one owner.
+The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_collection_color`, `add_scan_results`, `add_item_rules`, `add_gone_totals`, `add_search`, `add_item_choice`, `add_accepted_suggestions`, `add_file_metadata`, `add_write_holds`, `add_summaries`, `add_summary_groups`, `add_summary_group_index`, `add_summary_search`, `add_snapshots`, `add_snapshot_skips`, `add_snapshot_copies`, `add_snapshot_folders`, `add_left_out_patterns`, `add_kept_files` and, for `first_order`, `add_first_archive`, which have a comment for each. `internal/catalog` is the only package that uses them. `internal/collection` decides what may be stored in the first two rows of this table; it works in one `store.WriteTx` with `catalog.In(ctx, q)`, and asks `job.OfCollection(ctx, q, slug)` about jobs. So a rule and the change that depends on it are never apart, and each table still has one owner.
 
 | Table | One row for |
 | --- | --- |
@@ -720,7 +720,7 @@ The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_
 | `first_order` | a collection in the order that the user has chosen for the first archive |
 | `scanned_mounts` | what was mounted at a path when its files were last seen |
 | `folder_stats` | the totals of a folder near the top of the storage folder, in a collection or not |
-| `dirs` | a directory. Each collection has its own tree, whose root stands for the storage directory. `moved_files` are those of `gone_files` that are only somewhere else and not lost; the trigger `count_moved_files_of` counts them |
+| `dirs` | a directory. Each collection has its own tree, whose root stands for the storage directory. `moved_files` are those of `gone_files` that are only somewhere else and not lost; the trigger `count_moved_files_of` counts them. `kept_files` are those of `gone_files` that a tape that counts has a version of, except `File.NeverHere`: what a move to new tapes keeps (`catalog.Tx.GoneOnTape`) |
 | `items` | what stays together on one tape: a directory or a single file |
 | `files` | a path, with its current version |
 | `past_versions` | an earlier version that a tape has |
@@ -742,6 +742,7 @@ The tables are in the migrations `add_catalog`, `add_collection_settings`, `add_
 | `tape_readings` | up to where the last check has read a tape, and when it began. See "Check tapes" |
 | `restore_files`, `restore_reads` | what an unfinished job still has to bring back, see "Restore files" |
 | `summaries`, `summary_entries` | what the exporter of a collection has answered last, and one thing that it has said about a file or a folder. Read the entries from the view `current_summaries`. See "Summaries" |
+| `kept_files` | a file that `dirs.kept_files` counts. The triggers of `add_kept_files` ask the rule again for each file that a change touches, and compare the answer with this table |
 | `total_changes`, `moved_tape_changes` | always empty outside a write transaction, see below |
 | `search`, `search_progress` | the pieces of the paths of 64 files, and how far that index goes. See "Lists and search" |
 | `summary_search` | the pieces of what an exporter has said about a file. See "Summaries" |

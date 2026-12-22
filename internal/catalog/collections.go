@@ -211,9 +211,14 @@ func (t Tx) FilesOnTapes() (map[int64]int64, error) {
 }
 
 // GoneOnTape returns how many files of a collection are gone from the NAS while a tape that counts
-// has a version of them, read back. A file with File.NeverHere is not among them.
+// has a version of them, read back. A file with File.NeverHere is not among them. It is
+// Folder.Kept of the root, which triggers keep, so it takes no longer for millions of files.
 func (t Tx) GoneOnTape(collection int64) (int64, error) {
-	return t.q.CountGoneOnTapes(t.ctx, collection)
+	root, err := t.q.GetRootDir(t.ctx, collection)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return root.KeptFiles, err
 }
 
 // FolderTree returns a folder of a collection and all folders below it, of the

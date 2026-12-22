@@ -582,6 +582,8 @@ SELECT t.tape_id, t.files FROM collections
 -- How many files of a collection are gone from the NAS while readable tapes have a version of them.
 -- Only folders with gone files below them are looked at. A file that was moved (nas = 2) before
 -- anything was written under its path counts for no tape: this is File.NeverHere of internal/catalog.
+-- dirs.kept_files has the same number, kept by the triggers of add_kept_files with the same rule.
+-- This goes through every gone file, seconds for millions, so only tests ask it, to compare.
 -- name: CountGoneOnTapes :one
 WITH RECURSIVE down (id) AS (
     SELECT d.id FROM dirs d WHERE d.collection_id = @collection AND d.parent_id IS NULL AND d.gone_files > 0

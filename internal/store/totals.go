@@ -67,24 +67,25 @@ var totalsQueries = []string{
 			sum(unsaved_bytes) AS unsaved_bytes, sum(gone_files) AS gone_files, max(changed) AS changed
 		FROM total_changes WHERE item_id <> 0 GROUP BY item_id) sums
 	WHERE items.id = sums.item_id`,
-	`WITH RECURSIVE up (id, files, bytes, unsaved_files, unsaved_bytes, later_files, later_bytes, gone_files, moved_files, items, waiting_items, later_items) AS (
+	`WITH RECURSIVE up (id, files, bytes, unsaved_files, unsaved_bytes, later_files, later_bytes, gone_files, moved_files, kept_files, items, waiting_items, later_items) AS (
 		SELECT dir_id, sum(files), sum(bytes), sum(unsaved_files), sum(unsaved_bytes), sum(later_files), sum(later_bytes),
-			sum(gone_files), sum(moved_files), sum(items), sum(waiting_items), sum(later_items)
+			sum(gone_files), sum(moved_files), sum(kept_files), sum(items), sum(waiting_items), sum(later_items)
 		FROM total_changes GROUP BY dir_id
 		UNION ALL
 		SELECT d.parent_id, up.files, up.bytes, up.unsaved_files, up.unsaved_bytes, up.later_files, up.later_bytes,
-			up.gone_files, up.moved_files, up.items, up.waiting_items, up.later_items
+			up.gone_files, up.moved_files, up.kept_files, up.items, up.waiting_items, up.later_items
 		FROM up JOIN dirs d ON d.id = up.id WHERE d.parent_id IS NOT NULL)
 	UPDATE dirs SET
 		files = dirs.files + sums.files, bytes = dirs.bytes + sums.bytes,
 		waiting_files = dirs.waiting_files + sums.unsaved_files - sums.later_files,
 		waiting_bytes = dirs.waiting_bytes + sums.unsaved_bytes - sums.later_bytes,
 		later_files = dirs.later_files + sums.later_files, later_bytes = dirs.later_bytes + sums.later_bytes,
-		gone_files = dirs.gone_files + sums.gone_files, moved_files = dirs.moved_files + sums.moved_files, items = dirs.items + sums.items,
+		gone_files = dirs.gone_files + sums.gone_files, moved_files = dirs.moved_files + sums.moved_files,
+		kept_files = dirs.kept_files + sums.kept_files, items = dirs.items + sums.items,
 		waiting_items = dirs.waiting_items + sums.waiting_items, later_items = dirs.later_items + sums.later_items
 	FROM (SELECT id, sum(files) AS files, sum(bytes) AS bytes, sum(unsaved_files) AS unsaved_files, sum(unsaved_bytes) AS unsaved_bytes,
 			sum(later_files) AS later_files, sum(later_bytes) AS later_bytes, sum(gone_files) AS gone_files,
-			sum(moved_files) AS moved_files, sum(items) AS items, sum(waiting_items) AS waiting_items, sum(later_items) AS later_items
+			sum(moved_files) AS moved_files, sum(kept_files) AS kept_files, sum(items) AS items, sum(waiting_items) AS waiting_items, sum(later_items) AS later_items
 		FROM up GROUP BY id) sums
 	WHERE dirs.id = sums.id`,
 	`DELETE FROM total_changes`,

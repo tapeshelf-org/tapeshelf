@@ -37,6 +37,7 @@ var household = flag.Int("files", 5_000_000, "the number of files in TestCatalog
 // (docs/performance.md has the results). Whoever browses or searches it must not wait, so no
 // request may take longer than 100 ms. The copy for a tape is made in 5 minutes at most, and
 // the catalog takes 400 bytes for each file at most.
+// Not parallel: measures query latency and throughput on this computer.
 func TestCatalogOfFiveMillionFiles(t *testing.T) {
 	const limit, exportLimit, bytesPerFile = 100 * time.Millisecond, 5 * time.Minute, 400
 	files := *household
@@ -298,6 +299,26 @@ func TestCatalogOfFiveMillionFiles(t *testing.T) {
 	must(st.Close())
 	if after := storetest.Query(t, dir, sums); !slices.Equal(before, after) {
 		t.Errorf("after the migration, dir_moved_tapes has %d rows, and %d before", len(after), len(before))
+	}
+
+	// Reuse the large catalog, after the checks that need its original state. Building a
+	// second one would spend most of the scale tier's remaining budget on the same setup.
+	t.Run("GoneOnTapes", func(t *testing.T) {
+		checkGoneOnTapes(t, storetest.Open(t, dir), dir, h)
+	})
+
+	// An older catalog gets the files that a move keeps, with half of all files gone. The
+	// migration comes to the same sums as the triggers.
+	const kept = "SELECT id, kept_files FROM dirs WHERE kept_files <> 0 ORDER BY 1"
+	before = storetest.Query(t, dir, kept)
+	storetest.WithoutKeptFiles(t, dir)
+	started = time.Now()
+	st, err = store.Open(ctx, dir)
+	must(err)
+	t.Logf("the migration add_kept_files took %v, for %d folders", time.Since(started).Round(time.Millisecond), len(before))
+	must(st.Close())
+	if after := storetest.Query(t, dir, kept); !slices.Equal(before, after) {
+		t.Errorf("after the migration, %d folders have files that a move keeps, and %d before", len(after), len(before))
 	}
 }
 

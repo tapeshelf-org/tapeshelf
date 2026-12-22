@@ -101,6 +101,10 @@ type CopyPlace struct {
 	Place        string
 }
 
+type CountKeptFile struct {
+	FileID int64
+}
+
 type CountMoved struct {
 	FileID int64
 	Sign   int64
@@ -163,6 +167,7 @@ type Dir struct {
 	WaitingItems int64
 	LaterItems   int64
 	MovedFiles   int64
+	KeptFiles    int64
 }
 
 type DirMovedTape struct {
@@ -416,6 +421,10 @@ type JobStep struct {
 	Warning    int64
 }
 
+type KeptFile struct {
+	FileID int64
+}
+
 type LabelLayout struct {
 	Kind     string
 	Width    float64
@@ -646,6 +655,12 @@ type SearchBlock struct {
 
 type SearchProgress struct {
 	NextBlock int64
+}
+
+type SetKeptFile struct {
+	FileID int64
+	DirID  int64
+	Kept   int64
 }
 
 type Setting struct {
@@ -929,6 +944,7 @@ type TotalChange struct {
 	WaitingItems int64
 	LaterItems   int64
 	MovedFiles   int64
+	KeptFiles    int64
 }
 
 type Trip struct {

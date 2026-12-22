@@ -76,9 +76,18 @@ func TestAfterCrashHasWhatWasCommitted(t *testing.T) {
 	}
 }
 
-// make test-scale times the migration with it, and then the schema must be the one of today.
-func TestWithoutMovedTapes(t *testing.T) {
+// make test-scale times the migrations with them, and then the schema must be the one of today.
+func TestWithoutMigrations(t *testing.T) {
 	t.Parallel()
+	for name, undo := range map[string]func(testing.TB, string){"moved tapes": WithoutMovedTapes, "kept files": WithoutKeptFiles} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			migratesAgain(t, undo)
+		})
+	}
+}
+
+func migratesAgain(t *testing.T, undo func(testing.TB, string)) {
 	dir := t.TempDir()
 	const schema = "SELECT type, name, sql FROM sqlite_schema ORDER BY name"
 	s, err := store.Open(t.Context(), dir)
@@ -89,9 +98,9 @@ func TestWithoutMovedTapes(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := Query(t, dir, schema)
-	WithoutMovedTapes(t, dir)
+	undo(t, dir)
 	if older := Query(t, dir, schema); len(older) >= len(before) {
-		t.Fatalf("the schema has %d entries without the moved tapes, and %d with them", len(older), len(before))
+		t.Fatalf("the schema has %d entries before the migration, and %d after it", len(older), len(before))
 	}
 	s, err = store.Open(t.Context(), dir)
 	if err == nil {

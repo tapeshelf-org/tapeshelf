@@ -29,6 +29,9 @@ type Folder struct {
 	// Moved is how many of Totals.Gone were moved and are not lost: their content is at another
 	// path of the collection, or on a tape that counts.
 	Moved int64
+	// Kept is how many of Totals.Gone a tape that counts has a version of, read back, except those
+	// with File.NeverHere: what a move to new tapes keeps.
+	Kept int64
 }
 
 // MovedAway says that nothing of the folder is at its path any more because all of it was moved.
@@ -94,7 +97,7 @@ func (c *Catalog) Folder(ctx context.Context, collection int64, path string) (fo
 func toFolder(r gen.Dir, path string) Folder {
 	return Folder{
 		ID: r.ID, Collection: r.CollectionID, Path: path, Name: r.Name,
-		Totals: totalsOf(r), ItemCounts: countsOf(r), Moved: r.MovedFiles,
+		Totals: totalsOf(r), ItemCounts: countsOf(r), Moved: r.MovedFiles, Kept: r.KeptFiles,
 	}
 }
 

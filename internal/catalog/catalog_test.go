@@ -1024,8 +1024,8 @@ func (l *library) checkTotals(everything bool) []catalog.File {
 	var files []catalog.File
 	var folders []catalog.Folder
 	items := map[int64]catalog.Totals{}
-	var visit func(folder catalog.Folder) (catalog.Totals, int64)
-	visit = func(folder catalog.Folder) (sum catalog.Totals, moved int64) {
+	var visit func(folder catalog.Folder) (catalog.Totals, int64, int64)
+	visit = func(folder catalog.Folder) (sum catalog.Totals, moved, kept int64) {
 		for _, f := range l.files(folder.ID, 1000) {
 			files = append(files, f)
 			one := catalog.Totals{Files: 1, Bytes: f.Size}
@@ -1040,6 +1040,9 @@ func (l *library) checkTotals(everything bool) []catalog.File {
 			if f.NAS == catalog.Moved && f.TapeStatus(false) != catalog.Lost {
 				moved++
 			}
+			if keptByMove(f) {
+				kept++
+			}
 			if f.Item != 0 {
 				items[f.Item] = plus(items[f.Item], one)
 			}
@@ -1047,8 +1050,8 @@ func (l *library) checkTotals(everything bool) []catalog.File {
 		for _, sub := range catalogtest.All(t, 1000, func(p paging.Request) (paging.Page[catalog.Folder], error) {
 			return l.Subfolders(ctx, folder.ID, p)
 		}) {
-			inside, movedInside := visit(sub)
-			sum, moved = plus(sum, inside), moved+movedInside
+			inside, movedInside, keptInside := visit(sub)
+			sum, moved, kept = plus(sum, inside), moved+movedInside, kept+keptInside
 		}
 		if folder.Totals != sum {
 			t.Errorf("folder %q has %+v, want %+v", folder.Path, folder.Totals, sum)
@@ -1056,10 +1059,13 @@ func (l *library) checkTotals(everything bool) []catalog.File {
 		if folder.Moved != moved {
 			t.Errorf("folder %q says that %d files were moved and are not lost, want %d", folder.Path, folder.Moved, moved)
 		}
+		if folder.Kept != kept {
+			t.Errorf("folder %q says that a move keeps %d files that are gone, want %d", folder.Path, folder.Kept, kept)
+		}
 		folders = append(folders, folder)
-		return sum, moved
+		return sum, moved, kept
 	}
-	sum, _ := visit(root)
+	sum, _, _ := visit(root)
 
 	onTape := map[catalog.SHA256]int64{}
 	tapes := map[int64]map[int64]bool{} // the files on each
