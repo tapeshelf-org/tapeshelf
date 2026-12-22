@@ -7,14 +7,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/cleaning"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
+	"github.com/tapeshelf-org/tapeshelf/internal/events"
+	"github.com/tapeshelf-org/tapeshelf/internal/paging"
+	"github.com/tapeshelf-org/tapeshelf/internal/problem"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/cleaning"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
 )
 
 // watch starts a watcher, as the server does.

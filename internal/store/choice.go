@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 )
 
 // Items says which items a choice is for: Below, or if it is 0, IDs.

@@ -3,8 +3,8 @@ package placeholder
 import (
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
-	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
+	"github.com/tapeshelf-org/tapeshelf/test/golden"
 )
 
 func TestMain(m *testing.M) { golden.Main(m) }

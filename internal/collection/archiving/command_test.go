@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/problem"
 )
 
 // The command runs before the scan, so what it writes is in the snapshot.

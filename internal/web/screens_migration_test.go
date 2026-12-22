@@ -3,7 +3,7 @@ package web
 import (
 	"net/url"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 )
 
 var migrationBuilders = map[string]builder{

@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
+	"github.com/tapeshelf-org/tapeshelf/internal/api"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
 )
 
 // These scenarios prove the harness itself. The drive test is the first whole job:

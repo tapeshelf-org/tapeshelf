@@ -18,13 +18,13 @@ import (
 	"runtime/debug"
 	"strings"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/idempotency"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
+	"github.com/tapeshelf-org/tapeshelf/internal/access"
+	"github.com/tapeshelf-org/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/events"
+	"github.com/tapeshelf-org/tapeshelf/internal/eventstream"
+	"github.com/tapeshelf-org/tapeshelf/internal/fault"
+	"github.com/tapeshelf-org/tapeshelf/internal/idempotency"
+	"github.com/tapeshelf-org/tapeshelf/internal/requestid"
 )
 
 // maxBody is the size of the largest request. Files never go through the API.

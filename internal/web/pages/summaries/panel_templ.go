@@ -10,9 +10,9 @@ import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
 import (
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 )
 
 // Side is what stands beside the frame. It is in a place that app.js opens and closes, and that no

@@ -8,14 +8,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/checking"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/access"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/jobtest"
+	"github.com/tapeshelf-org/tapeshelf/internal/library"
+	"github.com/tapeshelf-org/tapeshelf/internal/library/checking"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 // A check has found three files that cannot be read. One is on the NAS, one on another tape and

@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/remote"
+	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/problem"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/storetest"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
 )
 
 // far is a drive with a spool in another computer. The job has the real protocol between them.

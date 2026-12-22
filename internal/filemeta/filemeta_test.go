@@ -12,7 +12,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta/filemetatest"
+	"github.com/tapeshelf-org/tapeshelf/internal/filemeta/filemetatest"
 )
 
 func read(t *testing.T, path string) Attributes {

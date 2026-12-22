@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/spool"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/spool"
 )
 
 // quick is for tests on real connections, which the fake clock cannot have.

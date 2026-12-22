@@ -38,8 +38,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/media"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/media"
 )
 
 // Version is stored with every preview and all details. Raise it when a change of this

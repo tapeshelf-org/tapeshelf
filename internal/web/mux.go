@@ -7,15 +7,15 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/refused"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+	"github.com/tapeshelf-org/tapeshelf/internal/access"
+	"github.com/tapeshelf-org/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/fault"
+	"github.com/tapeshelf-org/tapeshelf/internal/setup"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/refused"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 )
 
 // Mux is an http.ServeMux that checks the scope of every route and remembers its

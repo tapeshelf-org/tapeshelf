@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
 )
 
 func TestJoin(t *testing.T) {

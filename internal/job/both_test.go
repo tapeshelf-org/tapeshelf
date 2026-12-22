@@ -13,16 +13,16 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/job/jobtest"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
+	"github.com/tapeshelf-org/tapeshelf/internal/fault"
+	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/jobtest"
+	"github.com/tapeshelf-org/tapeshelf/internal/paging"
+	"github.com/tapeshelf-org/tapeshelf/internal/problem"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/storetest"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
 )
 
 // These tests are about jobs that use two drives, with the real registry.

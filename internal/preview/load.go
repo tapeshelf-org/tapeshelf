@@ -10,9 +10,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen/previews"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen/previews"
 )
 
 // This file is for the jobs that have read previews on a tape: to check them after writing,

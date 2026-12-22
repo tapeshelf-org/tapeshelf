@@ -8,14 +8,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/archiving"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection/archiving"
+	"github.com/tapeshelf-org/tapeshelf/internal/events"
+	"github.com/tapeshelf-org/tapeshelf/internal/fault"
+	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/library"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/storetest"
 )
 
 // docs is the usual beginning: the first snapshot of docs is taken at noon of a day.

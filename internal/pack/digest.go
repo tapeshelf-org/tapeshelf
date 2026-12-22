@@ -6,7 +6,7 @@ import (
 	"errors"
 	"io"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 // plan returns what reader is going to read from an offset on, if every header is as expected: the

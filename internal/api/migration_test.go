@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
+	"github.com/tapeshelf-org/tapeshelf/internal/access"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/library"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
 )
 
 // TestMigration is about the requests and answers. What the choices do to the jobs is in

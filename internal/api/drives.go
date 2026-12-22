@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/scsi"
+	"github.com/tapeshelf-org/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/scsi"
 )
 
 // Drive is a tape drive in JSON.

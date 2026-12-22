@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog/catalogtest"
 )
 
 // elsewhere describes where the files of a tape are, such as "5 = 2 NAS + 1 tapes (T2:1) + 2

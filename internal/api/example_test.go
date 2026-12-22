@@ -12,16 +12,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup/setuptest"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
+	"github.com/tapeshelf-org/tapeshelf/internal/access"
+	"github.com/tapeshelf-org/tapeshelf/internal/access/accesstest"
+	"github.com/tapeshelf-org/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/events"
+	"github.com/tapeshelf-org/tapeshelf/internal/fault"
+	"github.com/tapeshelf-org/tapeshelf/internal/paging"
+	"github.com/tapeshelf-org/tapeshelf/internal/setup/setuptest"
+	"github.com/tapeshelf-org/tapeshelf/internal/store"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/storetest"
 )
 
 // This file has an invented resource, a shelf for tapes, with one endpoint of

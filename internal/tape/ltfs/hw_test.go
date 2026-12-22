@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 // This test runs the real programs with the tape in a real drive, as root on

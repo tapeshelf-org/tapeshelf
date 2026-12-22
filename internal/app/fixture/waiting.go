@@ -5,14 +5,14 @@ import (
 	"slices"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/blanktape"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/tapeshelf-org/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/notify"
+	"github.com/tapeshelf-org/tapeshelf/internal/scan"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/blanktape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 )
 
 // The pages "Insert a tape" and "Problems" show what has not happened to the household.

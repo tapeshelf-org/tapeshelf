@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 )
 
 // Kind says what has happened, in a word of the API.

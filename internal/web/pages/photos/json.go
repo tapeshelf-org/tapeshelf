@@ -3,10 +3,10 @@ package photos
 import (
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/tapeshelf-org/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/paging"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 )
 
 // What the grid loads. The names are those of "Photos and previews" in docs/api.md, so

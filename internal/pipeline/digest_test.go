@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 // everything is all that Verify says: each result with the text of its error, the progress after it,

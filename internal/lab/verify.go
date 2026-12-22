@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/ltfs"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/ltfs"
 )
 
 // verifyResults says what a power cut left on the tape.

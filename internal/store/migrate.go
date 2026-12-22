@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 )
 
 //go:embed migrations/*.sql

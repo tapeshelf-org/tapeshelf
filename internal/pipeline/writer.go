@@ -7,7 +7,7 @@ import (
 	"io/fs"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 // writer is the consumer of Write. It runs on the goroutine of the caller and is

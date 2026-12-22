@@ -7,10 +7,10 @@ import (
 	"path"
 	"slices"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/pack"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/ontape"
+	"github.com/tapeshelf-org/tapeshelf/internal/pack"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 // This file is for a new tape that gets the files of several old ones. The job goes through Straight

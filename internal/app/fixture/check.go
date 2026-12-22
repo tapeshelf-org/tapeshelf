@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"path"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
+	"github.com/tapeshelf-org/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection/copying"
+	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/library"
+	"github.com/tapeshelf-org/tapeshelf/internal/paging"
+	"github.com/tapeshelf-org/tapeshelf/internal/problem"
 )
 
 // unreadable is how many files of T001 could not be read, in the example of a failed check.

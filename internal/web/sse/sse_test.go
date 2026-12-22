@@ -15,18 +15,18 @@ import (
 
 	"github.com/a-h/templ"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+	"github.com/tapeshelf-org/tapeshelf/internal/access"
+	"github.com/tapeshelf-org/tapeshelf/internal/access/accesstest"
+	"github.com/tapeshelf-org/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/events"
+	"github.com/tapeshelf-org/tapeshelf/internal/eventstream"
+	"github.com/tapeshelf-org/tapeshelf/internal/fault"
+	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/storetest"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 )
 
 // site has two fragments besides the number next to Jobs: tapes-list, which shows

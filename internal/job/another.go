@@ -3,8 +3,8 @@ package job
 import (
 	"strings"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 )
 
 // This file is the only place that says what became of a tape that was in the drive when a job

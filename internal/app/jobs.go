@@ -5,13 +5,13 @@ import (
 	"context"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/archiving"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/recovery"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/cleaning"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/selftest"
+	"github.com/tapeshelf-org/tapeshelf/internal/access"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection/archiving"
+	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/paging"
+	"github.com/tapeshelf-org/tapeshelf/internal/recovery"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/cleaning"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/selftest"
 )
 
 // These methods are the rows of "Jobs and queue" in docs/api.md. The methods of

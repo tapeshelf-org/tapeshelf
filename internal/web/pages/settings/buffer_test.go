@@ -12,16 +12,16 @@ import (
 
 	"github.com/a-h/templ"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/buffer"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
-	"github.com/mikolajmikolajczyk/tapeshelf/test/golden"
+	"github.com/tapeshelf-org/tapeshelf/internal/access"
+	"github.com/tapeshelf-org/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/app/fixture"
+	"github.com/tapeshelf-org/tapeshelf/internal/buffer"
+	"github.com/tapeshelf-org/tapeshelf/internal/pipeline"
+	"github.com/tapeshelf-org/tapeshelf/internal/storage"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
+	"github.com/tapeshelf-org/tapeshelf/test/golden"
 )
 
 const tv = "/storage/tv"

@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 // This file knows whether a job has used the tape that is in a drive. It matters when the next

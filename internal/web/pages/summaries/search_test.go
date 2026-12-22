@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 )
 
 // A link from Find and restore has a search, and the frame, its fragment and the menu with the

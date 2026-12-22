@@ -3,9 +3,9 @@ package spool
 import (
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/tapetest"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/tapetest"
 )
 
 // A caller that knows nothing of the spool finds an ordinary volume, also if the spool is so small

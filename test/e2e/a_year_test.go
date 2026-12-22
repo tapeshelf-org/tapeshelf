@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify/notifytest"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary/summarytest"
+	"github.com/tapeshelf-org/tapeshelf/internal/api"
+	"github.com/tapeshelf-org/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/notify/notifytest"
+	"github.com/tapeshelf-org/tapeshelf/internal/problem"
+	"github.com/tapeshelf-org/tapeshelf/internal/summary/summarytest"
 )
 
 // TestAYear plays a year of a home archive, from the setup to the first check of every tape. Each

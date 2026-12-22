@@ -3,7 +3,7 @@
 // go.mod, which must name the same version of templ. To upgrade:
 //   go -C tools/templ get -tool github.com/a-h/templ/cmd/templ@vX.Y.Z
 //   go get github.com/a-h/templ@vX.Y.Z
-module github.com/mikolajmikolajczyk/tapeshelf/tools/templ
+module github.com/tapeshelf-org/tapeshelf/tools/templ
 
 go 1.26.0
 

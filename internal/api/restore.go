@@ -5,9 +5,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/restoring"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection/restoring"
+	"github.com/tapeshelf-org/tapeshelf/internal/storage"
 )
 
 // RestorePlan is what a job would restore, in JSON.

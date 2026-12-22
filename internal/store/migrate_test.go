@@ -19,7 +19,7 @@ import (
 
 	"modernc.org/sqlite"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 )
 
 // testMigrations returns the real migrations and the given ones. The names of

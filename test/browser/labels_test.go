@@ -12,14 +12,14 @@ import (
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/kb"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/label"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/label/printing"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/tapeshelf-org/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog/catalogtest"
+	"github.com/tapeshelf-org/tapeshelf/internal/label"
+	"github.com/tapeshelf-org/tapeshelf/internal/label/printing"
+	"github.com/tapeshelf-org/tapeshelf/internal/library"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 )
 
 // The preview of a sheet of labels must show the text as it is printed. The place

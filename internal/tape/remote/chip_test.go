@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
 )
 
 // The chip of a cartridge, the start of the computer and the speed of its disk come over the

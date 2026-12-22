@@ -1,3 +1,3 @@
 package e2e
 
-import _ "github.com/mikolajmikolajczyk/tapeshelf/internal/web"
+import _ "github.com/tapeshelf-org/tapeshelf/internal/web"

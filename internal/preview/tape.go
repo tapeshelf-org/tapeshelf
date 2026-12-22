@@ -5,9 +5,9 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen/previews"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/ontape"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen/previews"
 )
 
 // This file is for the jobs that write the previews to a tape.

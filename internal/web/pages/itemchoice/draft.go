@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 )
 
 // change is an entry of a choice that is not saved yet.

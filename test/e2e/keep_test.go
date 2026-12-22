@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/storetest"
+	"github.com/tapeshelf-org/tapeshelf/internal/app/simulator"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/storetest"
 )
 
 // keepVariable names a directory in which every scenario that runs keeps what it leaves: the data

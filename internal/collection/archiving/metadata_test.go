@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta/filemetatest"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
+	"github.com/tapeshelf-org/tapeshelf/internal/filemeta"
+	"github.com/tapeshelf-org/tapeshelf/internal/filemeta/filemetatest"
+	"github.com/tapeshelf-org/tapeshelf/internal/ontape"
 )
 
 // Each switch decides alone what comes into the catalog, into the manifest and into packs.

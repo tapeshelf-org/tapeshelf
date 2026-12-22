@@ -6,8 +6,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/access"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 )
 
 const archiveURL = gamesURL + "/archive"

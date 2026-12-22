@@ -9,16 +9,16 @@ import (
 
 	"github.com/a-h/templ"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/buffer"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/format"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/askbuffer"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+	"github.com/tapeshelf-org/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/buffer"
+	"github.com/tapeshelf-org/tapeshelf/internal/config"
+	"github.com/tapeshelf-org/tapeshelf/internal/storage"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/askbuffer"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 )
 
 // BufferPageVM has the fragments of the page.

@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
+	"github.com/tapeshelf-org/tapeshelf/internal/api"
 )
 
 // The patterns of names that are always left out change only what the catalog counts as a

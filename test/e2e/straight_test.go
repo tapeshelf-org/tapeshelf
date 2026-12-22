@@ -6,14 +6,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify/notifytest"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/problem"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/tapeshelf-org/tapeshelf/internal/api"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/notify/notifytest"
+	"github.com/tapeshelf-org/tapeshelf/internal/problem"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 )
 
 // full writes a volume that is full after one job, and returns its tape, which stays in the drive.

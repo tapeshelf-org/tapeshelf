@@ -2,7 +2,7 @@
 // separate so that the dependencies of staticcheck stay out of the application's
 // go.mod. To upgrade:
 //   go -C tools/staticcheck get -tool honnef.co/go/tools/cmd/staticcheck@vX.Y.Z
-module github.com/mikolajmikolajczyk/tapeshelf/tools/staticcheck
+module github.com/tapeshelf-org/tapeshelf/tools/staticcheck
 
 go 1.26.0
 

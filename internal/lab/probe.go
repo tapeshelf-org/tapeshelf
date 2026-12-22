@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/scsi"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/scsi"
 )
 
 // probed is what probe reports about one drive.

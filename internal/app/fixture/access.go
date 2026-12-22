@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/token"
+	"github.com/tapeshelf-org/tapeshelf/internal/access"
+	"github.com/tapeshelf-org/tapeshelf/internal/config"
+	"github.com/tapeshelf-org/tapeshelf/internal/token"
 )
 
 // Me returns the member of the household who looks at the pages, as the proxy names them.

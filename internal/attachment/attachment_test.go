@@ -13,7 +13,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
+	"github.com/tapeshelf-org/tapeshelf/internal/eventstream"
 )
 
 type listener chan net.Conn

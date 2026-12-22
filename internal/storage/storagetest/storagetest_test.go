@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta/filemetatest"
+	"github.com/tapeshelf-org/tapeshelf/internal/filemeta/filemetatest"
 )
 
 // tree makes a small NAS: files, a link, an empty folder and a file with an attribute.

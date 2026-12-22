@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 // tree is the mounted files. Paths are relative to the root of the volume.

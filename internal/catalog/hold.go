@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 )
 
 // Hold keeps tapeshelf from writing a collection by itself after a job that has left

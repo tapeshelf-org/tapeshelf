@@ -12,12 +12,12 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary/summarytest"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog/catalogtest"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection/describing"
+	"github.com/tapeshelf-org/tapeshelf/internal/fault"
+	"github.com/tapeshelf-org/tapeshelf/internal/summary"
+	"github.com/tapeshelf-org/tapeshelf/internal/summary/summarytest"
 )
 
 func (r *rig) view() *describing.View {

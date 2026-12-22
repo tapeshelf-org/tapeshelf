@@ -1,6 +1,6 @@
 package api
 
-import "github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+import "github.com/tapeshelf-org/tapeshelf/internal/catalog"
 
 // FileDetails is what is known about a file besides its content, in JSON.
 type FileDetails struct {

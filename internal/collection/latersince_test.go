@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/catalogtest"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog/catalogtest"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 )
 
 // scanAt records files with 10 bytes each, as a scan does that began some days after the

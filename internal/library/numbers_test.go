@@ -3,9 +3,9 @@ package library
 import (
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/config"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 func TestBarcode(t *testing.T) {

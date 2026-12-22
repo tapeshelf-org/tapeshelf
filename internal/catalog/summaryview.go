@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 )
 
 // What the view of a summary shows of an entry, besides what the exporter has said. A view

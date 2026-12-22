@@ -5,11 +5,11 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/ontape"
+	"github.com/tapeshelf-org/tapeshelf/internal/scan"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 func TestSnapshotsAfterAnEmptiedFolderReturns(t *testing.T) {

@@ -1,3 +1,3 @@
 package events
 
-import _ "github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+import _ "github.com/tapeshelf-org/tapeshelf/internal/app"

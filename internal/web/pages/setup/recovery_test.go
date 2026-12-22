@@ -6,12 +6,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
+	"github.com/tapeshelf-org/tapeshelf/internal/app/fixture"
+	"github.com/tapeshelf-org/tapeshelf/internal/events"
+	"github.com/tapeshelf-org/tapeshelf/internal/eventstream"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
 )
 
 // needs is an application whose catalog can come back from the tapes, or not.

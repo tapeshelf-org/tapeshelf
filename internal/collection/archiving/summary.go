@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection/describing"
+	"github.com/tapeshelf-org/tapeshelf/internal/job"
 )
 
 // Summaries is what the jobs need from *describing.Service.

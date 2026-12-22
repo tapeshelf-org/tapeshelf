@@ -8,8 +8,8 @@ import (
 	"io/fs"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/pipeline"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 // run is one time that the spool is emptied. Two goroutines do that: read brings pieces from the disk

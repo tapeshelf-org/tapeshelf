@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 )
 
 func TestSuggest(t *testing.T) {

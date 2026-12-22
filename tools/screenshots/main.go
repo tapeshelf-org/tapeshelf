@@ -15,10 +15,10 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/access/accesstest"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/demo"
-	"github.com/mikolajmikolajczyk/tapeshelf/test/browser/chromium"
-	"github.com/mikolajmikolajczyk/tapeshelf/test/browser/screenshots"
+	"github.com/tapeshelf-org/tapeshelf/internal/access/accesstest"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/demo"
+	"github.com/tapeshelf-org/tapeshelf/test/browser/chromium"
+	"github.com/tapeshelf-org/tapeshelf/test/browser/screenshots"
 )
 
 func main() {

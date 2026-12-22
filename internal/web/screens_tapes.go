@@ -1,11 +1,11 @@
 package web
 
 import (
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/tapecase"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/tapecopy"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/tapes"
+	"github.com/tapeshelf-org/tapeshelf/internal/access"
+	"github.com/tapeshelf-org/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/tapecase"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/tapecopy"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/tapes"
 )
 
 // The real application can do everything on these pages, so they need no placeholder.

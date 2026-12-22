@@ -6,10 +6,10 @@ import (
 	"io/fs"
 	"sync/atomic"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/library/worktape"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/config"
+	"github.com/tapeshelf-org/tapeshelf/internal/library/worktape"
+	"github.com/tapeshelf-org/tapeshelf/internal/pipeline"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 // This file is about a drive with a spool: see worktape.Spool. The job is ahead of the tape then, so

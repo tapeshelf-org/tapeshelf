@@ -5,9 +5,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify/notices"
+	"github.com/tapeshelf-org/tapeshelf/internal/config"
+	"github.com/tapeshelf-org/tapeshelf/internal/notify"
+	"github.com/tapeshelf-org/tapeshelf/internal/notify/notices"
 )
 
 // TestNotification sends a test message through a channel to the address in the

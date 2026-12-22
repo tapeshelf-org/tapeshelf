@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 )
 
 // Layout says which folder belonged to whom at one moment. All its paths are as the

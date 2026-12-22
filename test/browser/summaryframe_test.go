@@ -13,13 +13,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary/summarytest"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/static"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/events"
+	"github.com/tapeshelf-org/tapeshelf/internal/summary"
+	"github.com/tapeshelf-org/tapeshelf/internal/summary/summarytest"
+	"github.com/tapeshelf-org/tapeshelf/internal/web"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/static"
 )
 
 // summarySite is the program with a collection "work", whose exporter does what a test wants.

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
+	"github.com/tapeshelf-org/tapeshelf/internal/storage"
 )
 
 func TestEveryAdviceHasWords(t *testing.T) {

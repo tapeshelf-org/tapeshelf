@@ -8,7 +8,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 )
 
 // patterns replaces the patterns of names.

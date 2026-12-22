@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/tapetest"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/tapetest"
 )
 
 // A caller cannot tell that the drive is in another computer, with a spool and without one, and also

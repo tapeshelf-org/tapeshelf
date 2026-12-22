@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/label"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/label/printing"
+	"github.com/tapeshelf-org/tapeshelf/internal/label"
+	"github.com/tapeshelf-org/tapeshelf/internal/label/printing"
 )
 
 func TestLabelSheets(t *testing.T) {

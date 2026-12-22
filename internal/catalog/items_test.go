@@ -3,7 +3,7 @@ package catalog_test
 import (
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 )
 
 // A tape can get a file between the search and the change.

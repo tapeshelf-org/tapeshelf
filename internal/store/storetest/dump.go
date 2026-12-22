@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
+	"github.com/tapeshelf-org/tapeshelf/internal/store"
 )
 
 // Dump returns the rows of every table of the database in dir, as sorted text, without the

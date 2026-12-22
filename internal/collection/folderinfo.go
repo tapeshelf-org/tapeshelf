@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/storage"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 )
 
 // FolderInfo is what somebody should know about a folder before a collection gets it.

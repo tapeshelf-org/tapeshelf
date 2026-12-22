@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/app"
 )
 
 // Snapshot is the folders of a collection at one time, in JSON.

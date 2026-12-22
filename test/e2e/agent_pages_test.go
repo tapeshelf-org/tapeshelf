@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify/notifytest"
+	"github.com/tapeshelf-org/tapeshelf/internal/api"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/notify/notifytest"
 )
 
 // The computer with the drive is on only for backups. Settings › Drives shows it, and while it is

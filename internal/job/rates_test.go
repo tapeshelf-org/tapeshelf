@@ -4,7 +4,7 @@ import (
 	"maps"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 )
 
 func TestRates(t *testing.T) {

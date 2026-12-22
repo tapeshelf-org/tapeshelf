@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/ltfs"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/ltfs"
 )
 
 // roundtripResults answers whether LTFS works in this container at all.

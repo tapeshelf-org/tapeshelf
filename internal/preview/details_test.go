@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 )
 
 var here = time.FixedZone("here", 2*3600)

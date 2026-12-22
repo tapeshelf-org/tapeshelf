@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/pack"
+	"github.com/tapeshelf-org/tapeshelf/internal/pack"
 )
 
 // This file has the rules for items and packs as pure functions. arrange.go applies

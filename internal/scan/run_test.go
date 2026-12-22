@@ -7,10 +7,10 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/schedule"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/events"
+	"github.com/tapeshelf-org/tapeshelf/internal/schedule"
+	"github.com/tapeshelf-org/tapeshelf/internal/storage"
 )
 
 // hold makes the scan wait at a folder until release is called.

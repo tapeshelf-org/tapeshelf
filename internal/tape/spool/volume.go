@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 // volume is a mounted volume with a spool. What the caller does is in this file and, for the files

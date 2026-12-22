@@ -9,7 +9,7 @@ package layout
 import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
-import "github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+import "github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 
 // demoNotice is there only in demo mode.
 func demoNotice() templ.Component {

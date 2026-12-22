@@ -7,7 +7,7 @@ import (
 	"os"
 	"syscall"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 // kernel is how a Mount talks to the filesystem. LTFS offers its own functions as

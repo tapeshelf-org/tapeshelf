@@ -18,7 +18,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/scsi"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/scsi"
 )
 
 // report is the directory with the files of one run:

@@ -6,13 +6,13 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify/notices"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/tapeshelf-org/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/config"
+	"github.com/tapeshelf-org/tapeshelf/internal/fault"
+	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/notify"
+	"github.com/tapeshelf-org/tapeshelf/internal/notify/notices"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 )
 
 // compose is what the household has set in compose.yml. The values are locked on the

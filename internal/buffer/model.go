@@ -4,8 +4,8 @@ import (
 	"math"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/pipeline"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 // Model calculates what happens to a full tape of Capacity bytes that is written from a source

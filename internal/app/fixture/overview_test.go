@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/app"
 )
 
 // TestOverview compares the facts of Overview with each other and with its mockup.

@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
+	"github.com/tapeshelf-org/tapeshelf/internal/config"
+	"github.com/tapeshelf-org/tapeshelf/internal/notify"
 )
 
 // A channel says what it tells, and how long a job has to take before its end is told.

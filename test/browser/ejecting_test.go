@@ -5,7 +5,7 @@ import (
 
 	"github.com/chromedp/chromedp/kb"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 )
 
 // TestKeepATapeIn switches the setting on and keeps the tape in the drive, both without a mouse.

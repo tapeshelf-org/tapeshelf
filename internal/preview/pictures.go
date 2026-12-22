@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen/previews"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen/previews"
 )
 
 // This file is what others ask for: where the pictures are, and the pictures.

@@ -3,8 +3,8 @@ package fixture
 import (
 	"context"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/job"
 )
 
 // TapeRoom is that of the tape. In the sample data, a tape has nothing yet of the job that

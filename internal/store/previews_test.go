@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen/previews"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen/previews"
 )
 
 func mustOpenPreviews(t *testing.T, dir string) *Previews {

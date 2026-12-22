@@ -7,15 +7,15 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/label"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/ontape"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/pack"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/slug"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/filemeta"
+	"github.com/tapeshelf-org/tapeshelf/internal/label"
+	"github.com/tapeshelf-org/tapeshelf/internal/library"
+	"github.com/tapeshelf-org/tapeshelf/internal/ontape"
+	"github.com/tapeshelf-org/tapeshelf/internal/pack"
+	"github.com/tapeshelf-org/tapeshelf/internal/slug"
+	"github.com/tapeshelf-org/tapeshelf/internal/store"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 )
 
 // linesAtOnce is about how many lines of a manifest go into one transaction.

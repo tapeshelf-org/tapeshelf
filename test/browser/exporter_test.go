@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary/summarytest"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/summary/summarytest"
+	"github.com/tapeshelf-org/tapeshelf/internal/web"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 )
 
 // An exporter is entered, tested, saved, asked and removed, and nothing else that was typed

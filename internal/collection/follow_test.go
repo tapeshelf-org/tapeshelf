@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job"
 )
 
 func TestFollowChoice(t *testing.T) {

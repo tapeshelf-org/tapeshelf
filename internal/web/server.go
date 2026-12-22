@@ -10,7 +10,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
+	"github.com/tapeshelf-org/tapeshelf/internal/eventstream"
 )
 
 // This covers every .templ file in internal/web and below.

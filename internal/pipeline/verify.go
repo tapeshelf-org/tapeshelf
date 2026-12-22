@@ -6,7 +6,7 @@ import (
 	"io"
 	"iter"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 // Expected is what a file on the tape must contain: a file, a part of one, or a

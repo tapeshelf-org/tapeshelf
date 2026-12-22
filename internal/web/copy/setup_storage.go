@@ -3,7 +3,7 @@ package copy
 import (
 	"strings"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
+	"github.com/tapeshelf-org/tapeshelf/internal/storage"
 )
 
 // The second step of the setup. What an advice means is in storage.go.

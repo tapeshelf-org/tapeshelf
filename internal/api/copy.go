@@ -3,8 +3,8 @@ package api
 import (
 	"net/http"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/copying"
+	"github.com/tapeshelf-org/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection/copying"
 )
 
 // CopyPlan is what a job that copies a tape would do, in JSON.

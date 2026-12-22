@@ -3,8 +3,8 @@ package app
 import (
 	"context"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
+	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/scan"
 )
 
 // UseScanner sets what the methods in this file use. Call it before anything else

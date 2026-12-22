@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary"
+	"github.com/tapeshelf-org/tapeshelf/internal/summary"
 )
 
 const exporterUsage = `usage: tapeshelf exporter check [flags] <address>

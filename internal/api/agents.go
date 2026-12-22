@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/remote"
+	"github.com/tapeshelf-org/tapeshelf/internal/fault"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
 )
 
 // DriveAgents is remote.HubState in JSON: the computers with tape drives of docs/drive-agent.md.

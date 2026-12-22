@@ -22,7 +22,7 @@ import (
 
 	"github.com/a-h/templ"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/static"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/static"
 )
 
 // Now is the current time in fixtures: the evening that the mockups show. Its

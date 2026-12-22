@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
-	wizard "github.com/mikolajmikolajczyk/tapeshelf/internal/setup"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/api"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	wizard "github.com/tapeshelf-org/tapeshelf/internal/setup"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 const (

@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/tapeshelf-org/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/library"
 )
 
 // Problem is something that waits for an answer, or has got one, in JSON.

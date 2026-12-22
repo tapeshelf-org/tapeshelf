@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 // refused is a drive that tape.Refusal refuses. Discover lists it, so that the user learns

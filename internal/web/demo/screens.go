@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/devcatalogue"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/tapeshelf-org/tapeshelf/internal/app/fixture"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/devcatalogue"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 )
 
 // Screen is a mockup of design/screens, and the page of demo mode that was ported from it.

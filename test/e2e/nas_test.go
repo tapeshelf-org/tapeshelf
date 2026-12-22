@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 )
 
 // nas is the storage folder. Its paths are relative to it, with slashes. What the

@@ -14,7 +14,7 @@ import (
 
 	"github.com/chromedp/chromedp"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/test/browser/chromium"
+	"github.com/tapeshelf-org/tapeshelf/test/browser/chromium"
 )
 
 // Screen is a page of tapeshelf and the mockup that it was ported from.

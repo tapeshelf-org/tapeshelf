@@ -7,7 +7,7 @@ import (
 
 	"github.com/chromedp/chromedp"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/tapeshelf-org/tapeshelf/internal/access"
 )
 
 // The protection against other websites depends on what a real browser sends. The

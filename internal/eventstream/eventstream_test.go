@@ -15,7 +15,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/tapeshelf-org/tapeshelf/internal/events"
 )
 
 // server runs a stream of everything on the bus, on the fake clock.

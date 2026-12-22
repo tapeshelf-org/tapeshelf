@@ -13,7 +13,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen/previews"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen/previews"
 )
 
 // PreviewsFileName is the name of the database with the previews in the data directory.

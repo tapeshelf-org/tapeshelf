@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
+	"github.com/tapeshelf-org/tapeshelf/internal/notify"
 )
 
 func TestRecorder(t *testing.T) {

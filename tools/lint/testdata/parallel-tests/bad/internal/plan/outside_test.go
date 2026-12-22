@@ -3,8 +3,8 @@ package plan_test
 import (
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/plan"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/plan/plantest"
+	"github.com/tapeshelf-org/tapeshelf/internal/plan"
+	"github.com/tapeshelf-org/tapeshelf/internal/plan/plantest"
 )
 
 func TestHelperOfAnotherPackage(t *testing.T) {

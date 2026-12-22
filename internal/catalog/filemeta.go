@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"errors"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/tapeshelf-org/tapeshelf/internal/filemeta"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 )
 
 // This file has what the user can keep about files besides what the catalog always has.

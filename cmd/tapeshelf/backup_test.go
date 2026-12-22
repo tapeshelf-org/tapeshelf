@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog/backup"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
+	"github.com/tapeshelf-org/tapeshelf/internal/api"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog/backup"
+	"github.com/tapeshelf-org/tapeshelf/internal/store"
 )
 
 // The button works in the running program, and the program starts with what the

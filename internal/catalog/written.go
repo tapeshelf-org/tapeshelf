@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 )
 
 // Written is one file on a tape: a file, a part of one, a pack, or the copy of

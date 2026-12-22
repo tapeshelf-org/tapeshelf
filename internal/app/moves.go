@@ -3,9 +3,9 @@ package app
 import (
 	"context"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/rebuilding"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection/rebuilding"
+	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/library"
 )
 
 // UseMoves sets the kind of the jobs that move a collection to tapes of a newer generation.

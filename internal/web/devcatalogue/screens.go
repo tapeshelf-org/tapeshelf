@@ -3,7 +3,7 @@ package devcatalogue
 import (
 	"net/http"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/layout"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
 )
 
 // ScreensVM is the page /dev/screens.

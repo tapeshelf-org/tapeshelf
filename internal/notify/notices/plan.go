@@ -4,9 +4,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/schedule"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/tapeshelf-org/tapeshelf/internal/notify"
+	"github.com/tapeshelf-org/tapeshelf/internal/schedule"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 )
 
 const (

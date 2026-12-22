@@ -17,7 +17,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary"
+	"github.com/tapeshelf-org/tapeshelf/internal/summary"
 )
 
 // Address is that of every Exporter in memory.

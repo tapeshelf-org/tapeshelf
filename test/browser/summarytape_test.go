@@ -11,17 +11,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/describing"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/summary"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/summaries"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
+	"github.com/tapeshelf-org/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/app/fixture"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection/describing"
+	"github.com/tapeshelf-org/tapeshelf/internal/events"
+	"github.com/tapeshelf-org/tapeshelf/internal/eventstream"
+	"github.com/tapeshelf-org/tapeshelf/internal/summary"
+	"github.com/tapeshelf-org/tapeshelf/internal/web"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/summaries"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
 )
 
 // changingSummary is the sample data, in which T007 can go away and a new summary can come.

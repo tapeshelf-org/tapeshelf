@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/app"
 )
 
 func TestHealthz(t *testing.T) {

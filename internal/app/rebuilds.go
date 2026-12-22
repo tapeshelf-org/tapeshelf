@@ -4,9 +4,9 @@ import (
 	"context"
 	"slices"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/rebuilding"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection/rebuilding"
+	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 )
 
 // UseRebuilds sets the kind of the jobs that rebuild a volume.

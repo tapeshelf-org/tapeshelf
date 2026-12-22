@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/restoring"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection/restoring"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 )
 
 // AsOfVM is what the restore of a folder as of a snapshot needs. The page Snapshots shows it

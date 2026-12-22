@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview/previewtest"
+	"github.com/tapeshelf-org/tapeshelf/internal/preview/previewtest"
 )
 
 func TestPreviews(t *testing.T) {

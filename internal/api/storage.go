@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
+	"github.com/tapeshelf-org/tapeshelf/internal/storage"
 )
 
 // Mount is a mount under the storage folder in JSON.

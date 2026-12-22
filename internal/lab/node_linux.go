@@ -9,7 +9,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/scsi"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/scsi"
 )
 
 // From include/uapi/linux/mtio.h and major.h. golang.org/x/sys has neither.

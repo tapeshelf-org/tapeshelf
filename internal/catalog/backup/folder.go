@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
+	"github.com/tapeshelf-org/tapeshelf/internal/storage"
 )
 
 var (

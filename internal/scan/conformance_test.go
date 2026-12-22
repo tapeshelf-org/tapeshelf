@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
+	"github.com/tapeshelf-org/tapeshelf/internal/storage"
 )
 
 // Places of the same disk share a reader; another disk makes progress independently.

@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview/previewtest"
+	"github.com/tapeshelf-org/tapeshelf/internal/config"
+	"github.com/tapeshelf-org/tapeshelf/internal/preview"
+	"github.com/tapeshelf-org/tapeshelf/internal/preview/previewtest"
 )
 
 // Photos, videos and the pictures of entries take the same slots, and give them back whatever

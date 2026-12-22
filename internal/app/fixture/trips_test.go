@@ -3,7 +3,7 @@ package fixture
 import (
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/tapeshelf-org/tapeshelf/internal/library"
 )
 
 // TestExposure has the numbers of the mockup of Places & trips, which the tiles of

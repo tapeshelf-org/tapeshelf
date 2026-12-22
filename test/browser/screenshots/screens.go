@@ -1,9 +1,9 @@
 package screenshots
 
 import (
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/demo"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/tapeshelf-org/tapeshelf/internal/app/fixture"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/demo"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 )
 
 // Screens are the ones that `make screenshots` renders, in demo mode: every mockup of

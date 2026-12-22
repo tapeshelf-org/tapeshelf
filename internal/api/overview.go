@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/app"
 )
 
 // Overview is the state of the library in JSON. It has no list of jobs, because GET /jobs is

@@ -13,8 +13,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/scsi"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/scsi"
 )
 
 // DriveConfig says which drive a Drive is.

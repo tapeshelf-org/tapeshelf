@@ -6,9 +6,9 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/label"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/label/printing"
+	"github.com/tapeshelf-org/tapeshelf/internal/fault"
+	"github.com/tapeshelf-org/tapeshelf/internal/label"
+	"github.com/tapeshelf-org/tapeshelf/internal/label/printing"
 )
 
 // LabelLayout is the layout of label sheets in JSON. It has the fields of

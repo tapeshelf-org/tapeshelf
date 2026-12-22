@@ -7,7 +7,7 @@ import (
 
 	"github.com/boombuler/barcode/qr"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 )
 
 const (

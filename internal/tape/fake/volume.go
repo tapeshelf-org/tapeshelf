@@ -11,7 +11,7 @@ import (
 	"path"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 // volume is a mounted tape. Its changes are in memory and in data/ until a sync

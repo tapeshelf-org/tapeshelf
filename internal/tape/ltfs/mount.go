@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 // SyncMode says when LTFS writes the index without being asked. It always writes

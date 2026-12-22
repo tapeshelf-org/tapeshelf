@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/drives"
+	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 )
 
 // Only the two scenarios of design/screens/DrivesAgent.html and JobsAgent.html have a drive on

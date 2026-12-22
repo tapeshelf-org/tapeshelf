@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
+	"github.com/tapeshelf-org/tapeshelf/internal/config"
 )
 
 // The fields of the forms have the names of their settings, such as "numbering.prefix", so

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 )
 
 var (

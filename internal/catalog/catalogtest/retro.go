@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"iter"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 )
 
 // What RetroGames has, with items of depth 1 and the default packs: the numbers of the

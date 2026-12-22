@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
+	"github.com/tapeshelf-org/tapeshelf/internal/config"
 )
 
 // The JSON of the settings comes from config.Settings, which has the names and is

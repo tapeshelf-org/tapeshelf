@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 )
 
 const now, later = collection.ItemsNow, collection.ItemsLater

@@ -1,6 +1,6 @@
 package web
 
-import "github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+import "github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 
 var recoveryBuilders = map[string]builder{
 	"TapeLost":           {"GET", routes.TapeLost("a b/c"), "GET /tapes/{id}/lost"},

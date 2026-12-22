@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/ltfs"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/ltfs"
 )
 
 // throughputResults is the matrix with what came out.

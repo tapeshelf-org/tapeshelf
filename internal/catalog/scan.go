@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/tapeshelf-org/tapeshelf/internal/filemeta"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 )
 
 // Found is a file that a scan found on the NAS.

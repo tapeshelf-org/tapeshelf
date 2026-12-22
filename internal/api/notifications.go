@@ -3,7 +3,7 @@ package api
 import (
 	"net/http"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
+	"github.com/tapeshelf-org/tapeshelf/internal/notify"
 )
 
 // NotificationTest is the result of a test message in JSON.

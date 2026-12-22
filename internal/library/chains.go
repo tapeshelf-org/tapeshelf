@@ -4,7 +4,7 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 )
 
 // This file is about the tapes of collections of snapshots. A copy of such a tape does not exist:

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 )
 
 // The sample of FolderInfo has the rules of the package collection, with its words.

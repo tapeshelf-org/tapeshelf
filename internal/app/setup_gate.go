@@ -5,11 +5,11 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/recovery"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/setup"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/cleaning"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/selftest"
+	"github.com/tapeshelf-org/tapeshelf/internal/fault"
+	"github.com/tapeshelf-org/tapeshelf/internal/recovery"
+	"github.com/tapeshelf-org/tapeshelf/internal/setup"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/cleaning"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/selftest"
 )
 
 // duringSetup is the only list of what works before the setup has ended. Everything else

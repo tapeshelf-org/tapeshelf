@@ -16,7 +16,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
+	"github.com/tapeshelf-org/tapeshelf/internal/api"
 )
 
 // testNotification presses "Send a test" in a running program.

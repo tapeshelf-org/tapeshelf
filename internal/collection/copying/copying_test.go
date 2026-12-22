@@ -6,7 +6,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job"
 )
 
 func TestCopy(t *testing.T) {

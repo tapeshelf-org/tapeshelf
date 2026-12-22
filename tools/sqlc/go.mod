@@ -1,7 +1,7 @@
 // This module only pins the sqlc version that `make gen` runs. It is separate
 // so that the dependencies of sqlc stay out of the application's go.mod. To
 // upgrade: go -C tools/sqlc get -tool github.com/sqlc-dev/sqlc/cmd/sqlc@vX.Y.Z
-module github.com/mikolajmikolajczyk/tapeshelf/tools/sqlc
+module github.com/tapeshelf-org/tapeshelf/tools/sqlc
 
 go 1.26.0
 

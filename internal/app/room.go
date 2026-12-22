@@ -4,8 +4,8 @@ import (
 	"context"
 	"slices"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/library"
 )
 
 // TapeRoom is the room on a tape, and around the job that writes to it now.

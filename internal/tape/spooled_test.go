@@ -3,7 +3,7 @@ package tape_test
 import (
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 type spooled struct{ tape.Spooled }

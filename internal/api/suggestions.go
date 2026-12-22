@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 )
 
 // Suggestion is a collection that tapeshelf suggests, one that came from a suggestion, or

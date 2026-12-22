@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/tapeshelf-org/tapeshelf/internal/filemeta"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 )
 
 // Described is what a tape says about a file on it, in a line of its manifest. It is for the

@@ -4,7 +4,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
+	"github.com/tapeshelf-org/tapeshelf/internal/filemeta"
 )
 
 // typeOf returns the type that the contents of a file would show.

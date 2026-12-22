@@ -4,7 +4,7 @@ import (
 	"context"
 	"iter"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 // digestReader takes the place of tapeReader if the volume reads and hashes by itself. Its pieces have

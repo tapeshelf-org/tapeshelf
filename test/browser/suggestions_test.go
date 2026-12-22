@@ -10,9 +10,9 @@ import (
 
 	"github.com/chromedp/chromedp/kb"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/scan"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/tapeshelf-org/tapeshelf/internal/scan"
+	"github.com/tapeshelf-org/tapeshelf/internal/web"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 )
 
 // TestSuggestions goes from the first scan to a suggested collection and back, with the

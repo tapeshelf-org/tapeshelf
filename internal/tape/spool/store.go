@@ -16,7 +16,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/guard"
+	"github.com/tapeshelf-org/tapeshelf/internal/guard"
 )
 
 // store is the folder of a spool. Its journal says what is in it, and a file has one part after the

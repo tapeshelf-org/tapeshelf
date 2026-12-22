@@ -12,8 +12,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
+	"github.com/tapeshelf-org/tapeshelf/internal/filemeta"
+	"github.com/tapeshelf-org/tapeshelf/internal/pipeline"
 )
 
 // Member is a file that should go into a pack.

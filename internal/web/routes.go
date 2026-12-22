@@ -7,17 +7,17 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/devcatalogue"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/devdrive"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/placeholder"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/render"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/sse"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/static"
+	"github.com/tapeshelf-org/tapeshelf/internal/access"
+	"github.com/tapeshelf-org/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/app/simulator"
+	"github.com/tapeshelf-org/tapeshelf/internal/events"
+	"github.com/tapeshelf-org/tapeshelf/internal/eventstream"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/devcatalogue"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/devdrive"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/placeholder"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/static"
 )
 
 // App is what every page needs. A page asks for the rest with appFor.

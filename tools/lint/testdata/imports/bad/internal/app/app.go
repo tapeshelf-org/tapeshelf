@@ -1,6 +1,6 @@
 package app
 
 import (
-	_ "github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
-	_ "github.com/mikolajmikolajczyk/tapeshelf/internal/web"
+	_ "github.com/tapeshelf-org/tapeshelf/internal/store/gen"
+	_ "github.com/tapeshelf-org/tapeshelf/internal/web"
 )

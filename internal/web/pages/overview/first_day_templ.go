@@ -9,8 +9,8 @@ package overview
 import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
-import "github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
-import "github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+import "github.com/tapeshelf-org/tapeshelf/internal/web/ui"
+import "github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 
 // FirstDay is the card after the setup, with what is left to do. It is hidden when the
 // user has closed it, and when the first day ends while the page is open.

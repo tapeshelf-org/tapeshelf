@@ -1,6 +1,6 @@
 package store
 
 import (
-	_ "github.com/mikolajmikolajczyk/tapeshelf/cmd/tapeshelf/wiring"
-	_ "github.com/mikolajmikolajczyk/tapeshelf/internal/settings"
+	_ "github.com/tapeshelf-org/tapeshelf/cmd/tapeshelf/wiring"
+	_ "github.com/tapeshelf-org/tapeshelf/internal/settings"
 )

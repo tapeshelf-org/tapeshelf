@@ -4,8 +4,8 @@ import (
 	"math"
 	"slices"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/tapeshelf-org/tapeshelf/internal/paging"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 )
 
 // This file has the photos of many months at once, for a restore. It knows only those that a

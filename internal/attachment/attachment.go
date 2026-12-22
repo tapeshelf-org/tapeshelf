@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/eventstream"
+	"github.com/tapeshelf-org/tapeshelf/internal/eventstream"
 )
 
 // File is what Serve sends. Its content never changes as long as it has this name.

@@ -3,8 +3,8 @@ package app
 import (
 	"errors"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/fault"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 // Explain returns what the user may know about an error: its code, which has an

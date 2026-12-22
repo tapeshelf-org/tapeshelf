@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/ltfs"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/scsi"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/ltfs"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/scsi"
 )
 
 // The routes to the drive. The order matters: the ones that can disturb LTFS

@@ -17,7 +17,7 @@ import (
 	"github.com/nicholas-fedor/shoutrrr/pkg/services/specialized/generic"
 	"github.com/nicholas-fedor/shoutrrr/pkg/types"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
+	"github.com/tapeshelf-org/tapeshelf/internal/config"
 )
 
 // maxNtfyText is a little less than the 4096 bytes after which ntfy turns a

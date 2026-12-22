@@ -9,8 +9,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/pipeline"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 // ranged is a pack in memory, of which a part can be read.

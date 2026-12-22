@@ -4,7 +4,7 @@ package accesstest
 import (
 	"net/http"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/tapeshelf-org/tapeshelf/internal/access"
 )
 
 // Owner is a user whom the reverse proxy has named.

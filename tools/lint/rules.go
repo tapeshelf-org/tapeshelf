@@ -15,7 +15,7 @@ import (
 )
 
 // module is the import path of the application, as in go.mod.
-const module = "github.com/mikolajmikolajczyk/tapeshelf"
+const module = "github.com/tapeshelf-org/tapeshelf"
 
 // rule is one rule of AGENTS.md. Its name is in the messages, and is the name of
 // its fixtures in testdata.

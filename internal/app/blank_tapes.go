@@ -3,7 +3,7 @@ package app
 import (
 	"context"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/tapeshelf-org/tapeshelf/internal/library"
 )
 
 // TapesToBuy says how many blank tapes somebody has to buy. needed is how many are going to

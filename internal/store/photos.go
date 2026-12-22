@@ -7,8 +7,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/media"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/tapeshelf-org/tapeshelf/internal/media"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 )
 
 // photosAtOnce is how many files addPhotos looks at with one set of queries.

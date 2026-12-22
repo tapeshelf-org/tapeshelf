@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store"
+	"github.com/tapeshelf-org/tapeshelf/internal/store"
 )
 
 // answerOf sends a request and returns the status and the body.

@@ -11,7 +11,7 @@ import (
 
 	"github.com/chromedp/chromedp"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/test/browser/chromium"
+	"github.com/tapeshelf-org/tapeshelf/test/browser/chromium"
 )
 
 // document serves a page with the given HTML at / and lets more answer

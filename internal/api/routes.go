@@ -1,6 +1,6 @@
 package api
 
-import "github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+import "github.com/tapeshelf-org/tapeshelf/internal/access"
 
 // table has every endpoint, in the order of docs/api.md.
 func (a *API) table() []route {

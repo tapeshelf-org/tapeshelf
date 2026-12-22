@@ -17,7 +17,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
+	"github.com/tapeshelf-org/tapeshelf/internal/preview"
 )
 
 // These are test pictures of ffmpeg, made by ffmpeg and libvips:

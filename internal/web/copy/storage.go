@@ -1,6 +1,6 @@
 package copy
 
-import "github.com/mikolajmikolajczyk/tapeshelf/internal/storage"
+import "github.com/tapeshelf-org/tapeshelf/internal/storage"
 
 // StorageFacts are the values in the advice about a mount or a folder, already
 // formatted. An advice that does not need a value ignores it.

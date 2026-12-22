@@ -17,7 +17,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/preview"
+	"github.com/tapeshelf-org/tapeshelf/internal/preview"
 )
 
 const previewsHelp = `Makes previews of photos and videos with the programs that tapeshelf uses, and

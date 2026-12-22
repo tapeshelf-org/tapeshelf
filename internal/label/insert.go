@@ -5,8 +5,8 @@ import (
 	"math"
 	"strings"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/fault"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 // The insert is one sheet of paper that goes around a case. As it lies on the table with

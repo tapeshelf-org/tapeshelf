@@ -9,7 +9,7 @@ package collections
 import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
-import "github.com/mikolajmikolajczyk/tapeshelf/internal/web/ui"
+import "github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 
 // KeepTwo is the button and what it sends.
 func KeepTwo(vm KeepTwoVM) templ.Component {

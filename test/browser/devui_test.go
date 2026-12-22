@@ -5,7 +5,7 @@ import (
 	"path"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 )
 
 // TestDevUI loads the catalogue, which has every primitive. It fails also when

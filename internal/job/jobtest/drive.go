@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 // Drive passes everything on to another drive and notes what the job does with it,

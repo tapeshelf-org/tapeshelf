@@ -17,12 +17,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/ltfs"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/remote"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/spool"
+	"github.com/tapeshelf-org/tapeshelf/internal/app/simulator"
+	"github.com/tapeshelf-org/tapeshelf/internal/config"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/ltfs"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/spool"
 )
 
 // agentSerial is the serial number of the simulated drive of the agent. It differs from that of

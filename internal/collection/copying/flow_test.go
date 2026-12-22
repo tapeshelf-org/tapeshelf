@@ -3,8 +3,8 @@ package copying
 import (
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/buffer"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/buffer"
+	"github.com/tapeshelf-org/tapeshelf/internal/job"
 )
 
 // A copy comes from the staging folder, so that is the source whose speed counts. It has the

@@ -20,7 +20,7 @@ import (
 
 	shoutrrr "github.com/nicholas-fedor/shoutrrr/pkg/services/email/smtp"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
+	"github.com/tapeshelf-org/tapeshelf/internal/config"
 )
 
 // Email does not go through shoutrrr. Its smtp service has no time limit after it

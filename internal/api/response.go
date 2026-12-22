@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/idempotency"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
+	"github.com/tapeshelf-org/tapeshelf/internal/idempotency"
+	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 )
 
 // response is the answer of a handler. Make one with a function from this file.

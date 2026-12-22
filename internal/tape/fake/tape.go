@@ -15,7 +15,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 // newCleaningCartridge is how often a cleaning cartridge can be used.

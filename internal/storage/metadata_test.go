@@ -7,8 +7,8 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta/filemetatest"
+	"github.com/tapeshelf-org/tapeshelf/internal/filemeta"
+	"github.com/tapeshelf-org/tapeshelf/internal/filemeta/filemetatest"
 )
 
 func TestOwnersOfEntries(t *testing.T) {

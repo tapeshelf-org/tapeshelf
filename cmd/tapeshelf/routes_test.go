@@ -19,13 +19,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/api"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/fixture"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app/simulator"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/requestid"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
+	"github.com/tapeshelf-org/tapeshelf/internal/access"
+	"github.com/tapeshelf-org/tapeshelf/internal/api"
+	"github.com/tapeshelf-org/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/app/fixture"
+	"github.com/tapeshelf-org/tapeshelf/internal/app/simulator"
+	"github.com/tapeshelf-org/tapeshelf/internal/requestid"
+	"github.com/tapeshelf-org/tapeshelf/internal/web"
 )
 
 // exceptions are the routes that do not follow a rule, each with the reason. An
@@ -241,7 +241,7 @@ func appCalls(handler any) ([]string, error) {
 		return nil, fmt.Errorf("the handler is %s, but it must be a method of a type, so that this test can read it", name)
 	}
 	dir := "."
-	if path, inModule := strings.CutPrefix(name[:slash]+m[1], "github.com/mikolajmikolajczyk/tapeshelf/"); inModule {
+	if path, inModule := strings.CutPrefix(name[:slash]+m[1], "github.com/tapeshelf-org/tapeshelf/"); inModule {
 		dir = filepath.Join("../..", path)
 	}
 	body, err := methodBody(dir, m[2], m[3])

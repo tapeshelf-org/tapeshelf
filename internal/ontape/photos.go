@@ -26,9 +26,9 @@ import (
 
 	"github.com/klauspost/compress/zstd"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/media"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/media"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 // This file writes what only a tape with photos has: the previews, and a page that shows

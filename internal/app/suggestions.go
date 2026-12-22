@@ -3,7 +3,7 @@ package app
 import (
 	"context"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 )
 
 // Suggestions returns the collections that tapeshelf suggests from the last complete scan,

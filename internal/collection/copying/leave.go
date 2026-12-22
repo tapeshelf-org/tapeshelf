@@ -3,8 +3,8 @@ package copying
 import (
 	"context"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/collection/relay"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection/relay"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 // This file is about a tape that the job cannot go on with, although nothing has happened on it:

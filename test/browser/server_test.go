@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web"
+	"github.com/tapeshelf-org/tapeshelf/internal/web"
 )
 
 // restartable is a server that can stop and start again at the same address.

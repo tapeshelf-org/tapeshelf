@@ -5,8 +5,8 @@ import (
 	"context"
 	"slices"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/paging"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/tapeshelf-org/tapeshelf/internal/paging"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 )
 
 // This file is for the check of a whole tape. What it could not read is in the table

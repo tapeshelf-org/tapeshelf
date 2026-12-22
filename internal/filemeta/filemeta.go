@@ -32,7 +32,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
+	"github.com/tapeshelf-org/tapeshelf/internal/config"
 )
 
 // Keep says what is kept about files.

@@ -2,7 +2,7 @@
 
 package lab
 
-import "github.com/mikolajmikolajczyk/tapeshelf/internal/tape/scsi"
+import "github.com/tapeshelf-org/tapeshelf/internal/tape/scsi"
 
 func openTapeNode(string, bool) (tapeNode, error) { return nil, errNotLinux }
 

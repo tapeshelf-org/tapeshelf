@@ -4,7 +4,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 )
 
 // This file has the rules by which tapeshelf guesses what a folder is. They see only what a

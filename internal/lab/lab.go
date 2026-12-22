@@ -39,8 +39,8 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/ltfs"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/scsi"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/ltfs"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/scsi"
 )
 
 // lab is what the commands share. Tests replace the parts that need a drive.

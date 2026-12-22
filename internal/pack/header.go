@@ -11,7 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/filemeta"
+	"github.com/tapeshelf-org/tapeshelf/internal/filemeta"
 )
 
 const (

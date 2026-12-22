@@ -1,6 +1,6 @@
 package catalog
 
-import "github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+import "github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 
 // FirstOrder returns the collections, by their numbers, in the order in which the user
 // wants them to go on tape for the first time. It has all active collections, also those

@@ -3,7 +3,7 @@ package library
 import (
 	"context"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 // Upcoming says what the settings of the numbers mean for the tapes that come next.

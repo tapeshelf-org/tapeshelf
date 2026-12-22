@@ -1,3 +1,3 @@
 package paging
 
-import _ "github.com/mikolajmikolajczyk/tapeshelf/internal/fault"
+import _ "github.com/tapeshelf-org/tapeshelf/internal/fault"

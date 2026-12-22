@@ -1,6 +1,6 @@
 package web
 
-import "github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+import "github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 
 var setupBuilders = map[string]builder{
 	"Setup": {"GET", routes.Setup(), "GET /setup"},

@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 // The one promise: what Spool calls safe is on the tape, with an index, whatever happens next. And

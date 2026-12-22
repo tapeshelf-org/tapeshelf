@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/pipeline"
+	"github.com/tapeshelf-org/tapeshelf/internal/pipeline"
 )
 
 // This file reads packs with programs that know nothing of tapeshelf.

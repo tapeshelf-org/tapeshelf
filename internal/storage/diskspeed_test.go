@@ -10,7 +10,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/events"
+	"github.com/tapeshelf-org/tapeshelf/internal/events"
 )
 
 func small() diskMeter {

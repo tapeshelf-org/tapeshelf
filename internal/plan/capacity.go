@@ -1,6 +1,6 @@
 package plan
 
-import "github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+import "github.com/tapeshelf-org/tapeshelf/internal/tape"
 
 // This file says how much fits on a tape. A tape holds less than its data sheet says, and
 // not only files. Everything that is assumed here is a constant with its reason. What a

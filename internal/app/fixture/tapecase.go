@@ -4,7 +4,7 @@ import (
 	"context"
 	"slices"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/library"
+	"github.com/tapeshelf-org/tapeshelf/internal/library"
 )
 
 // TapeCase returns what is known about the number on a case. The rules for where a tape

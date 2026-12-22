@@ -6,7 +6,7 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/notify"
+	"github.com/tapeshelf-org/tapeshelf/internal/notify"
 )
 
 // Recorder remembers the messages. The zero value accepts all of them. It is safe

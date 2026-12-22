@@ -1,3 +1,3 @@
 package pipeline
 
-import _ "github.com/mikolajmikolajczyk/tapeshelf/internal/tape/fake"
+import _ "github.com/tapeshelf-org/tapeshelf/internal/tape/fake"

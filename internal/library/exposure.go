@@ -3,7 +3,7 @@ package library
 import (
 	"slices"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 )
 
 // Exposure says how much would be gone if one place burned down: the volumes whose

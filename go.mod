@@ -1,4 +1,4 @@
-module github.com/mikolajmikolajczyk/tapeshelf
+module github.com/tapeshelf-org/tapeshelf
 
 go 1.26.0
 

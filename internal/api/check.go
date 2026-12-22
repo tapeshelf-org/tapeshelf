@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/app"
 )
 
 // UnreadableFile is a file that the last check of a tape could not read, or that a rebuilt tape

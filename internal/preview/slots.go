@@ -6,7 +6,7 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/config"
+	"github.com/tapeshelf-org/tapeshelf/internal/config"
 )
 
 // Slots is how many programs may make pictures at the same time, whether of photos or of

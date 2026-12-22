@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/tapeshelf-org/tapeshelf/internal/access"
 )
 
 const recoveryURL = "/api/v1/recovery"

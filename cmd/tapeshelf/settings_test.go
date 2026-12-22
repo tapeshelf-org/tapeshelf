@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
+	"github.com/tapeshelf-org/tapeshelf/internal/access"
 )
 
 // change sends a PATCH of the settings, based on the settings as they are now, and

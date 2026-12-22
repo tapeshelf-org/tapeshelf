@@ -5,7 +5,7 @@ import (
 	"errors"
 	"sync"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 // Join returns a Source with the drives of all sources, such as those of this computer and those

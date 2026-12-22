@@ -1,3 +1,3 @@
 package routes
 
-import _ "github.com/mikolajmikolajczyk/tapeshelf/internal/web/copy"
+import _ "github.com/tapeshelf-org/tapeshelf/internal/web/copy"

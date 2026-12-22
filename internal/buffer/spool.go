@@ -4,7 +4,7 @@ import (
 	"math"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 // Part is a part of the way of the files to a tape in a drive on another computer, which has a

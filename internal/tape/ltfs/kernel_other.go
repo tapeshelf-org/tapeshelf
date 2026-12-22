@@ -5,7 +5,7 @@ package ltfs
 import (
 	"errors"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 // systemKernel does nothing outside Linux. LTFS runs only in the container.

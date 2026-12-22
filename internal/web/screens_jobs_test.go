@@ -3,7 +3,7 @@ package web
 import (
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/routes"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 )
 
 var jobsBuilders = map[string]builder{

@@ -3,10 +3,10 @@ package web
 import (
 	"net/http"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/access"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/collections"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/web/pages/itemchoice"
+	"github.com/tapeshelf-org/tapeshelf/internal/access"
+	"github.com/tapeshelf-org/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/collections"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/itemchoice"
 )
 
 // The real application can do everything on these pages, so they need no placeholder.

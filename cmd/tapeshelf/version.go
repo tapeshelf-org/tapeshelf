@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape/ltfs"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/ltfs"
 )
 
 // version is set by the image build. Other builds know their git commit.

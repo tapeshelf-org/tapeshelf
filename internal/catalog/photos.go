@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/store/gen"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 )
 
 // TakenFrom says where the date of a photo comes from. The catalog stores the number.

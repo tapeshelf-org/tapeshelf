@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 // The tests here are about when the tape runs. Their clock is the fake one, and their tape is as

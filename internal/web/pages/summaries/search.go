@@ -4,8 +4,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/app"
-	"github.com/mikolajmikolajczyk/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 )
 
 // A link from the page Find and restore has the words of its search, and the view in the frame
