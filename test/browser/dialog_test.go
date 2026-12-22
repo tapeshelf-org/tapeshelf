@@ -133,7 +133,7 @@ func TestButtonsWaitForTheChoice(t *testing.T) {
 	p.click(folder("/games") + " .tree-label")
 	p.waitUntil("the button is off", `document.querySelector('`+add+`').ariaDisabled === "true"`)
 	p.click(add)
-	chosen.release <- struct{}{}
+	chosen.letOne(t)
 	p.waitUntil("the button is on again", shows("#dev-chosen", "Chosen: /games")+` && document.querySelector('`+add+`').ariaDisabled === null`)
 	if n := len(app.all("POST " + routes.DevUIAction("57", "choose"))); n != 0 {
 		t.Errorf("the button has sent %d requests while it was off", n)

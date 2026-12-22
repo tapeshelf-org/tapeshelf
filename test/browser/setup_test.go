@@ -257,7 +257,7 @@ func TestFastChangesOfThePlan(t *testing.T) {
 			next := func() {
 				t.Helper()
 				h.wait(t)
-				h.release <- struct{}{}
+				h.letOne(t)
 				answered++
 				p.waitUntil("the answer is on the page", fmt.Sprintf("answers === %d", answered))
 			}
@@ -313,7 +313,7 @@ func TestADragThatFails(t *testing.T) {
 				requests, drop = 2, p.drag(planHandle("ps5"), planHandle("retro-games"))
 			}
 			h.wait(t)
-			h.release <- struct{}{}
+			h.letOne(t)
 			p.waitUntil("the page says why", planError+`.includes("Somebody else has changed the plan")`)
 			close(h.release)
 			drop()
@@ -489,7 +489,7 @@ func setupSite(t *testing.T) (site string, a *app.App, sim *simulator.Simulator,
 	ctx, stop := context.WithCancel(t.Context())
 	var running sync.WaitGroup
 	running.Go(func() { folders.Run(ctx) })
-	t.Cleanup(func() { stop(); running.Wait() })
+	t.Cleanup(func() { stop(); waitForEnd(t, "the folders and the drives", &running) })
 	return serve(t, behindGate(t, web.Routes(log, a, bus, sim))), a, sim, func() { running.Go(func() { registry.Run(ctx) }) }
 }
 

@@ -181,21 +181,13 @@ func back(p *page) {
 func TestLateAnswers(t *testing.T) {
 	t.Parallel()
 	server, a := filesSite(t)
-	given := func(what string) {
-		t.Helper()
-		select {
-		case <-a.held:
-		case <-t.Context().Done():
-			t.Fatal(what)
-		}
-	}
 	p := open(t, server+routes.Restore())
 	a.set(false, "q=cast&")
 	p.search("cast")
 	p.waitUntil("the search has begun", `document.querySelector("#restore-form.htmx-request")`)
 	p.search("vagrant")
 	p.results("2 results")
-	given("the browser still waits for the first answer")
+	receive(t, "the end of the first request", a.held)
 	if got := value[string](p, `document.querySelector("#restore-q").value + " " + location.search.includes("q=vagrant")`); got != "vagrant true" {
 		t.Errorf("after the second answer, the page has %s", got)
 	}
@@ -206,7 +198,7 @@ func TestLateAnswers(t *testing.T) {
 	p.search("tomba")
 	p.do("wait for the search to go on", chromedp.WaitVisible(chromedp.CSS(`button[name="stop"]`)))
 	p.click(`button[name="stop"]`)
-	given("the browser still waits after Stop")
+	receive(t, "the end of the request after Stop", a.held)
 	p.waitUntil("the search has stopped", `!document.querySelector('button[name="stop"]') && document.querySelector("#restore-form").textContent.includes("`+copy.RestoreStopped+`")`)
 
 	a.set(false, "")

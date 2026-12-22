@@ -125,11 +125,15 @@ func newNASWith(t *testing.T, find drives.Source) *nas {
 	go func() { defer close(ended); scanner.Run(ctx) }()
 	described := make(chan struct{})
 	go func() { defer close(described); summaries.Run(ctx) }()
-	t.Cleanup(func() { stop(); <-ended; <-described })
+	t.Cleanup(func() {
+		stop()
+		receive(t, "the end of the scanner", ended)
+		receive(t, "the end of the exporter", described)
+	})
 	if find != nil {
 		gone := make(chan struct{})
 		go func() { defer close(gone); registry.Run(ctx) }()
-		t.Cleanup(func() { stop(); <-gone })
+		t.Cleanup(func() { stop(); receive(t, "the end of the drives", gone) })
 	}
 	return &nas{t, a, log, bus, root, jobs, tapes}
 }

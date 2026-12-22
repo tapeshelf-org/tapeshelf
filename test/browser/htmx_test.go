@@ -60,7 +60,7 @@ func openDemo(t *testing.T, server string) *page {
 // act does what a button in another tab does.
 func act(t *testing.T, server, url string) {
 	t.Helper()
-	answer, err := http.Post(server+url, "", nil)
+	answer, err := client.Post(server+url, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -320,7 +320,7 @@ func TestAnswerAndUpdate(t *testing.T) {
 		p := openDemo(t, url)
 		answered(p)
 		p.click(button(pause))
-		<-h.ready
+		h.wait(t)
 		p.waitUntil("the card says paused", shows(card, "Resume"))
 		act(t, url, resume)
 		p.waitUntil("the card says running", shows(card, "Pause"))
@@ -371,7 +371,7 @@ func TestAnswerAndUpdate(t *testing.T) {
 		p := openDemo(t, url)
 		p.expect(failed)
 		p.click(button(fail))
-		<-h.ready
+		h.wait(t)
 		act(t, url, step)
 		p.waitUntil("the update is there", shows(card, "step 1"))
 		close(h.release)
@@ -389,7 +389,7 @@ func TestAnswerAndUpdate(t *testing.T) {
 		answered(p)
 		p.expect(failed)
 		p.click(button(fail))
-		<-h.ready
+		h.wait(t)
 		p.swap(`<hx-partial hx-target="#dev-job" hx-swap="outerHTML"><section id="dev-job">new</section></hx-partial>`)
 		close(h.release)
 		p.waitUntil("the answer is there", `window.answered`)
@@ -442,7 +442,7 @@ func TestDoubleClick(t *testing.T) {
 		app := record(h)
 		p := openDemo(t, serve(t, app))
 		p.click(button(step))
-		<-h.ready
+		h.wait(t)
 		p.waitUntil("the button shows that it works", fmt.Sprintf(`document.querySelector(%q).matches(".htmx-request") || %s`, button(step), shows(card, "step 1")))
 		p.click(button(step))
 		close(h.release)
@@ -464,7 +464,7 @@ func TestConfirm(t *testing.T) {
 	asked := make(chan string, 1)
 	p.tab.OnDialog(func(question string) bool { asked <- question; return false })
 	p.click(button(finish))
-	if got, want := <-asked, "Finish the job? The next one starts."; got != want {
+	if got, want := receive(t, "the question", asked), "Finish the job? The next one starts."; got != want {
 		t.Errorf("the question is %q, want %q", got, want)
 	}
 	// The page stands still while the question is open. The update comes after the
@@ -567,7 +567,7 @@ func TestEveryPressOfAnArrowCounts(t *testing.T) {
 	p.run(`window.ended = 0; document.addEventListener("htmx:finally:request", (e) => { if (e.target.matches("button")) window.ended++ })`)
 	p.do("focus an arrow", chromedp.Focus(chromedp.CSS(queue+"-60 [aria-label^='Move up']")))
 	p.press(kb.Enter)
-	<-h.ready
+	h.wait(t)
 	p.waitUntil("the stream has shown the first step", order+` === "58,60,59"`)
 	p.press(kb.Enter)
 	p.press(kb.Enter) // one too many: the entry is at the top before its turn comes

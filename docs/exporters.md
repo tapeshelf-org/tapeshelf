@@ -272,7 +272,7 @@ Beside `index.html`, tapeshelf puts files with the data. They are scripts, becau
 | `data.js` | Calls `tapeshelfSummary({…})` once |
 | `pictures-001.js` | Calls `tapeshelfPictures("pictures-001.js", {…})`, with its own name and an object that has an address `data:image/jpeg;base64,…` for each id |
 
-There is any number of files with pictures, also none. Each has about 20 MB, so load one only when a picture from it is needed. Take the names from the entries and do not count them up. An id can be missing in its file, and a file can be missing or damaged on an old tape; show the entry without its picture then. In tapeshelf, an id can also be missing because the small picture is still being made. The page is loaded again when all are there, so a view need not care; one that wants to show them sooner can load the same file again after some seconds.
+There is any number of files with pictures, also none. Each has about 20 MB, so load one only when a picture from it is needed. Take the names from the entries and do not count them up. An id can be missing in its file, and a file can be missing or damaged on an old tape; show the entry without its picture then. The file arrives after the entry is shown, sometimes seconds later. Fill in only the picture then, and let nothing move: keep its place free, or put it last. Otherwise a click on a link, which was meant for the place where the link was, does nothing. In tapeshelf, an id can also be missing because the small picture is still being made. The page is loaded again when all are there, so a view need not care; one that wants to show them sooner can load the same file again after some seconds.
 
 ```js
 tapeshelfSummary({"version":1,"collection":{"id":"retro-games","name":"Retro Games"},"tape":{"id":"T007","name":"Retro Games Vol. 1"},"exporter":{"name":"romm","version":"0.1"},"generated_at":"2026-12-18T19:00:00Z","entry":{"one":"game","many":"games"},"fields":[{"name":"platform","label":"Platform","filter":true}],"panel":false,"entries":[
@@ -352,7 +352,7 @@ It searches, shows an entry with its picture, path, tapes and links, and does ev
   let data, chosen;
   const pictures = {}, at = (id) => document.getElementById(id);
   function tapeshelfSummary(summary) { data = summary; }
-  function tapeshelfPictures(file, all) { pictures[file] = all; if (chosen) show(chosen); }
+  function tapeshelfPictures(file, all) { pictures[file] = all; if (chosen) picture(); }
   function add(to, name, text, more) { const e = document.createElement(name); e.textContent = text; to.append(Object.assign(e, more)); }
   function list() {
     const words = at("search").value.toLowerCase().split(/\s+/);
@@ -365,13 +365,20 @@ It searches, shows an entry with its picture, path, tapes and links, and does ev
     if (!data.panel) show(e);
   }
   function show(e) {
-    const to = at("opened"), p = e.picture;
+    const to = at("opened");
     chosen = e;
+    to.replaceChildren();
+    for (const text of [e.title, e.description || "", e.path, e.tapes.map((t) => t.id + " " + t.name).join(", ") || "not on tape yet"]) add(to, "p", text);
+    for (const [label, url] of Object.entries(e.links || {})) if (/^https?:\/\//.test(url)) add(to, "a", label + ": " + url, { href: url, target: "_blank", rel: "noopener noreferrer" });
+    add(to, "div", "", { id: "picture" });
+    picture();
+  }
+  // The picture comes later than the rest. It is the last thing, so nothing moves away from the mouse.
+  function picture() {
+    const to = at("picture"), p = chosen.picture;
     to.replaceChildren();
     if (p && !pictures[p.file]) add(to, "script", "", { src: p.file });
     else if (p && pictures[p.file][p.id]) add(to, "img", "", { src: pictures[p.file][p.id], alt: "" });
-    for (const text of [e.title, e.description || "", e.path, e.tapes.map((t) => t.id + " " + t.name).join(", ") || "not on tape yet"]) add(to, "p", text);
-    for (const [label, url] of Object.entries(e.links || {})) if (/^https?:\/\//.test(url)) add(to, "a", label + ": " + url, { href: url, target: "_blank", rel: "noopener noreferrer" });
   }
 </script>
 <script src="data.js"></script>

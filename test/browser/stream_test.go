@@ -115,7 +115,7 @@ func TestRestartWithAChange(t *testing.T) {
 	s.Stop()
 	p.waitUntil("the page says that the server is gone", noConnection)
 	next, arrived, received := application(t), make(chan struct{}), make(chan struct{})
-	late := sync.OnceFunc(func() { close(arrived); <-received })
+	var once sync.Once
 	s.Start(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/dev/ui" {
 			next.ServeHTTP(w, r)
@@ -123,12 +123,18 @@ func TestRestartWithAChange(t *testing.T) {
 		}
 		answer := httptest.NewRecorder()
 		next.ServeHTTP(answer, r)
-		late()
+		once.Do(func() {
+			close(arrived)
+			select {
+			case <-received:
+			case <-r.Context().Done():
+			}
+		})
 		maps.Copy(w.Header(), answer.Header())
 		w.WriteHeader(answer.Code)
 		w.Write(answer.Body.Bytes())
 	}))
-	<-arrived
+	receive(t, "the request for the page after the restart", arrived)
 	p.run(`document.addEventListener("htmx:sse:after:message", () => window.changed = !!document.querySelector("#dev-job")?.textContent.includes("step 1"))`)
 	act(t, s.URL, step)
 	p.waitUntil("the stream has brought the change", `window.changed`)
@@ -232,7 +238,7 @@ func TestHiddenTab(t *testing.T) {
 			document.dispatchEvent(new Event("visibilitychange"))`, hidden))
 	}
 	hide(true)
-	<-app.all(stream)[0].Context().Done() // the browser has closed it
+	receive(t, "the end of the stream of a hidden page", app.all(stream)[0].Context().Done())
 	act(t, url, step)
 	hide(false)
 	p.waitUntil("the missed update is there", shows(card, "step 1"))

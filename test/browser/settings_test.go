@@ -72,7 +72,7 @@ func siteWithSettings(t *testing.T) (site http.Handler, a *app.App, root string)
 	ctx, stop := context.WithCancel(context.Background())
 	var wait sync.WaitGroup
 	wait.Go(func() { backups.Run(ctx) })
-	t.Cleanup(func() { stop(); wait.Wait() })
+	t.Cleanup(func() { stop(); waitForEnd(t, "the backups", &wait) })
 	return behindGate(t, web.Routes(log, a, bus, nil)), a, root
 }
 
@@ -84,7 +84,12 @@ func TestNotifications(t *testing.T) {
 	ntfy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.Copy(io.Discard, r.Body)
 		arrived <- r.URL.Path
-		w.WriteHeader(<-answer)
+		select {
+		case status := <-answer:
+			w.WriteHeader(status)
+		case <-r.Context().Done():
+			return
+		}
 		io.WriteString(w, `{"id":"1"}`)
 	}))
 	defer ntfy.Close()
@@ -104,13 +109,13 @@ func TestNotifications(t *testing.T) {
 
 	for status, want := range map[int]string{http.StatusOK: "has accepted the message", http.StatusForbidden: "✗"} {
 		p.click(send)
-		if path := <-arrived; path != "/my-topic" && path != "/" {
+		if path := receive(t, "the message for the phone", arrived); path != "/my-topic" && path != "/" {
 			t.Errorf("the test went to %s", path)
 		}
 		p.run(`document.querySelector("#settings-notify-mail-to").value = ""`)
 		p.click("#settings-notify-mail-to")
 		p.press("you@")
-		answer <- status
+		give(t, "the server of the channel", answer, status)
 		p.waitUntil("the result is below the channel", text(result)+`.includes("`+want+`")`)
 		if got := value[string](p, `document.querySelector("#settings-notify-mail-to").value`); got != "you@" {
 			t.Errorf("after a test, the email address is %q", got)
@@ -185,7 +190,7 @@ func TestToken(t *testing.T) {
 	accept := false
 	p.tab.OnDialog(func(question string) bool { questions <- question; return accept })
 	p.click("#settings-tokens button")
-	if q := <-questions; !strings.Contains(q, "Revoke the token nas-cron?") || !strings.Contains(q, "cannot be undone") {
+	if q := receive(t, "the question", questions); !strings.Contains(q, "Revoke the token nas-cron?") || !strings.Contains(q, "cannot be undone") {
 		t.Errorf("the question is %q", q)
 	}
 	p.waitUntil("nothing has happened", `document.querySelector("#settings-tokens tbody").textContent.includes("nas-cron")`)
@@ -361,14 +366,14 @@ func TestTypingWhileSaving(t *testing.T) {
 	save.wait(t)
 	typed(memory, "600\t")
 	typed(repeat, "20\t")
-	save.release <- struct{}{}
+	save.letOne(t)
 	p.waitUntil("the form is saved", `document.querySelector("`+form+`").innerText.includes("Saved ")`)
 	if got := value[string](p, values); got != "600 20" {
 		t.Errorf("after the answer, the fields have %q, want what was typed", got)
 	}
 	p.click(form + " button")
 	save.wait(t)
-	save.release <- struct{}{}
+	save.letOne(t)
 	p.waitUntil("what was typed is saved", values+` === "600 20" && document.querySelector("`+memory+`").defaultValue === "600"`)
 	now, err := a.Settings(access.With(t.Context(), accesstest.Owner))
 	if err != nil {

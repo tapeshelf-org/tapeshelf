@@ -10,7 +10,6 @@ import (
 	"net/http/httptest"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/web"
 )
@@ -80,7 +79,7 @@ func (s *restartable) Start(h http.Handler) {
 	go func() { result <- web.Serve(ctx, server, h) }()
 	s.stop = func() {
 		cancel()
-		if err := <-result; err != nil {
+		if err := receive(s.t, "the end of the server", result); err != nil {
 			s.t.Errorf("the server did not stop properly: %v", err)
 		}
 	}
@@ -175,14 +174,16 @@ type held struct {
 	release chan struct{} // an answer leaves for each value, or all when it is closed
 }
 
-// wait returns when an answer is ready. A request that never comes must not stop all the tests.
+// wait returns when an answer is ready.
 func (s *held) wait(t *testing.T) {
 	t.Helper()
-	select {
-	case <-s.ready:
-	case <-time.After(30 * time.Second):
-		t.Fatal("the request never came")
-	}
+	receive(t, "the request that is held back", s.ready)
+}
+
+// letOne lets one answer go.
+func (s *held) letOne(t *testing.T) {
+	t.Helper()
+	give(t, "the answer that is held back", s.release, struct{}{})
 }
 
 // hold keeps back the answers to requests such as "POST /dev/ui/57/pause".

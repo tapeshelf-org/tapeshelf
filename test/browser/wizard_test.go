@@ -82,7 +82,7 @@ func program(t *testing.T, root string, source drives.Source, maker preview.Make
 	}()
 	t.Cleanup(func() {
 		stop()
-		if err := <-ended; err != nil {
+		if err := receive(t, "the end of the server", ended); err != nil {
 			t.Errorf("the server did not stop properly: %v", err)
 		}
 	})

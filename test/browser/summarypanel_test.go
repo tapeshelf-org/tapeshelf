@@ -345,7 +345,7 @@ func TestATickThatFails(t *testing.T) {
 
 	slow.Store(true)
 	p.click("[data-summary-tick]")
-	<-asked
+	receive(t, "the request of the tick", asked)
 	p.click("[data-summary-close]:not(.summary-back-btn)")
 	p.waitUntil("the panel is closed", `!`+openInURL)
 	if got := value[string](p, boxSays); got != "1 selected" {

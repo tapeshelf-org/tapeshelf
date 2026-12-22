@@ -363,11 +363,7 @@ func (l library50k) nobodyNeeds(t *testing.T) {
 	slow.Store(false)
 	p.run(`scrollTo(0, document.documentElement.scrollHeight * 2 / 3)`)
 	p.waitUntil("the photos that are in the window now are there", allLoaded)
-	select {
-	case <-given:
-	case <-time.After(20 * time.Second):
-		t.Error("the page still waits for photos that nobody sees")
-	}
+	receive(t, "the end of the request for photos that nobody sees", given)
 }
 
 // TestWholeMonthsChange has months that are selected while a scan, a job and somebody who has

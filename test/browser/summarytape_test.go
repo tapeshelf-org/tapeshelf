@@ -75,7 +75,7 @@ func TestTheSummaryOfATape(t *testing.T) {
 	shows := func(when, search, tape, games string) {
 		t.Helper()
 		p.waitUntil(when+", the page has "+games, `location.pathname === "`+routes.CollectionSummary("retro-games")+`" && location.search === "`+search+`" && `+chosen+` === "`+tape+`" && document.querySelector("iframe") !== null`)
-		answer, err := http.Get(strings.Replace(value[string](p, `document.querySelector("iframe").src`), summary.ViewIndex, summary.ViewData, 1))
+		answer, err := client.Get(strings.Replace(value[string](p, `document.querySelector("iframe").src`), summary.ViewIndex, summary.ViewData, 1))
 		if err != nil {
 			t.Fatal(err)
 		}

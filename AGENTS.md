@@ -1710,6 +1710,8 @@ A browser test is justified only for behaviour that does not exist without a bro
 
 Put the test into the package `test/browser`, in one file per area. The package shares two browsers among all tests, because the main thread of one is not enough for them; each test has its own tab, with its own cookies and storage.
 
+Never wait without a limit for something that the page has to do: a bare `<-channel` stands still until Go ends the whole run, and says nothing. `receive`, `receiveUntil`, `give` and `waitForEnd` in `browser_test.go` and `server_test.go` have a limit and say what did not come.
+
 ```go
 func TestPauseChangesTheCard(t *testing.T) {
 	t.Parallel()

@@ -175,7 +175,7 @@ func TestQuickTicksAndPack(t *testing.T) {
 		document.querySelector('` + tick("T101") + `').click();
 		document.querySelector('` + tick("T103") + `').click();
 		document.querySelector("#trips-next .trip-buttons .btn--primary").click()`)
-	<-slow.ready
+	slow.wait(t)
 	p.waitUntil("the stream has brought the first change", `document.querySelector('#trips-next-tapes-1 [name="version"]').value === "2"`)
 	close(slow.release)
 	p.waitUntil("the trip is packed", `document.querySelector("#trips-next-packed-1") !== null`)
@@ -234,7 +234,7 @@ func TestATripByPhone(t *testing.T) {
 	p.tab.OnDialog(func(question string) bool { asked <- question; return true })
 	p.click("#trips-next-packed-1 .btn--primary")
 	p.waitUntil("the trip is in the history", `document.querySelector("#trips-history").textContent.includes("T101, T102, T103") && document.querySelector("#trips-next-packed-1") === null`)
-	if question := <-asked; !strings.Contains(question, "T101 and T103") {
+	if question := receive(t, "the question", asked); !strings.Contains(question, "T101 and T103") {
 		t.Errorf("the question was %q", question)
 	}
 	p.waitUntil("nothing is at risk", `document.querySelector("#trips-exposure").textContent.includes("Every volume has a copy in another place")`)

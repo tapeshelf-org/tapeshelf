@@ -124,10 +124,10 @@ func TestJobsProgress(t *testing.T) {
 	const place = `document.querySelector(".job-progress span").getBoundingClientRect().x`
 	var places []float64
 	for _, done := range []int64{3, 60, 96} {
-		s.do <- func(run *job.Run) {
+		give(t, "the job", s.do, func(run *job.Run) {
 			run.Progress(job.Amount{Bytes: done * 1e9}, job.Amount{Bytes: 96e9})
 			run.Detail(fmt.Sprintf("%d GB are on the tape", done))
-		}
+		})
 		p.waitUntil("the progress is there", shows(runningCard+" .job-progress b", fmt.Sprintf("%d%%", done*100/96)))
 		p.waitUntil("the step says more", shows(runningCard+" [aria-current=step]", fmt.Sprintf("%d GB are on the tape", done)))
 		places = append(places, value[float64](p, place))
@@ -138,7 +138,7 @@ func TestJobsProgress(t *testing.T) {
 	if got := value[float64](p, `document.querySelector("#jobs-running-card progress").value`); got != 100 {
 		t.Errorf("the bar is at %v, want 100", got)
 	}
-	s.end <- struct{}{}
+	give(t, "the job", s.end, struct{}{})
 	p.waitUntil("nothing runs", shows(runningCard, "Nothing is running"))
 	p.waitUntil("the job is in the history", shows(jobsDone, "PS5 Vol. 3"))
 	if !value[bool](p, `window.same === true`) {
@@ -161,15 +161,18 @@ func TestJobsButtons(t *testing.T) {
 	// The job ends, but the page does not know it yet.
 	p.run(`document.addEventListener("htmx:sse:before:message", (e) =>
 		e.detail.waitUntil(new Promise((done) => { window.update = done })), {once: true})`)
-	s.end <- struct{}{}
+	give(t, "the job", s.end, struct{}{})
 	p.waitUntil("the update waits", `window.update`)
-	for { // until the engine has stored the end
+	for deadline := time.Now().Add(patience); ; { // until the engine has stored the end
 		j, err := s.jobs.Get(t.Context(), first)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if j.State == job.Done {
 			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the engine has not stored the end of the job within %s, which is %s", patience, j.State)
 		}
 	}
 	p.expect("/pause: status 409")

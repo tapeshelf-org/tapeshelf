@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chromedp/cdproto/input"
 	"github.com/chromedp/chromedp"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/summary"
@@ -53,6 +54,36 @@ func TestTheExampleViewFromAFile(t *testing.T) {
 			t.Errorf("%q is missing in the opened entry:\n%s", text, opened)
 		}
 	}
+}
+
+// The picture of an entry comes later than its texts, and with a slow NAS much later. A click
+// on a link reaches it all the same, even if the picture comes while the button is down.
+func TestThePictureMovesNoLink(t *testing.T) {
+	t.Parallel()
+	asked := make(chan string, 1)
+	var files http.Handler
+	mux := http.NewServeMux()
+	mux.HandleFunc("/rom", func(_ http.ResponseWriter, r *http.Request) { asked <- r.URL.Path })
+	mux.HandleFunc("/favicon.ico", func(http.ResponseWriter, *http.Request) {}) // the example has no icon
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { files.ServeHTTP(w, r) })
+	slow := hold(mux, "GET /pictures-001.js")
+	url := serve(t, slow)
+	files = http.FileServer(http.Dir(exampleView(t, func(text string) string {
+		return strings.ReplaceAll(text, "https://romm.example/rom/1234", url+"/rom")
+	})))
+
+	p := open(t, url+"/#q=golden")
+	p.click("#found button")
+	slow.wait(t)
+	x, y := p.center("#opened a")
+	mouse := func(what string, typ input.DispatchMouseEventType) {
+		p.do(what, chromedp.MouseEvent(typ, x, y, chromedp.ButtonLeft, chromedp.ClickCount(1)))
+	}
+	mouse("press the button on the link", chromedp.MousePressed)
+	slow.letOne(t)
+	p.waitUntil("the picture is there", `document.querySelector("#opened img")?.naturalWidth === 8`)
+	mouse("let the button go", chromedp.MouseReleased)
+	receive(t, "the request after the click on the link", asked)
 }
 
 // where answers the page around the frame, which cannot look into it: how many elements a
@@ -133,7 +164,7 @@ func TestTheExampleViewInAFrame(t *testing.T) {
 			continue
 		}
 		clickInFrame(p, `#opened a`)
-		if r := <-asked; r.Referer() != "" {
+		if r := receive(t, view+": the request after the click on the link in the frame", asked); r.Referer() != "" {
 			t.Errorf("the link tells %q about the page", r.Referer())
 		}
 	}

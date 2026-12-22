@@ -78,21 +78,16 @@ func (s *summarySite) ask() {
 	if _, err := s.app.UpdateSummary(s.t.Context(), "work"); err != nil {
 		s.t.Fatal(err)
 	}
-	for {
-		select {
-		case m := <-sub.C:
-			if _, ok := m.Event.(events.SummaryUpdated); !ok {
-				continue
-			}
-			if now, err := s.app.Summary(s.t.Context(), "work"); err != nil {
-				s.t.Fatal(err)
-			} else if now.Running == nil {
-				return
-			}
-		case <-s.t.Context().Done():
-			s.t.Fatal("the exporter was not asked")
+	receiveUntil(s.t, "the end of the answer of the exporter", sub.C, func(m events.Message) bool {
+		if _, ok := m.Event.(events.SummaryUpdated); !ok {
+			return false
 		}
-	}
+		now, err := s.app.Summary(s.t.Context(), "work")
+		if err != nil {
+			s.t.Fatal(err)
+		}
+		return now.Running == nil
+	})
 }
 
 func (s *summarySite) open() *page {
@@ -235,13 +230,8 @@ func TestAWindowThatAViewOpens(t *testing.T) {
 	p := s.open()
 	p.allow("is not a valid selector") // where hears the message for echoView too
 	clickInFrame(p, "button")
-	select {
-	case said := <-tried:
-		if !strings.HasPrefix(said, "opener spoke ") {
-			t.Errorf("the window says %q, so this test does not show what it should", said)
-		}
-	case <-time.After(20 * time.Second):
-		t.Fatal("no window was opened")
+	if said := receive(t, "the request of the window that the click opens", tried); !strings.HasPrefix(said, "opener spoke ") {
+		t.Errorf("the window says %q, so this test does not show what it should", said)
 	}
 	p.run(`frames[0].postMessage({ type: "tapeshelf-summary-open", path: "work/a" }, "*")`)
 	p.waitUntil("the page is still there", openPath+` === "work/a"`)
@@ -371,7 +361,7 @@ func TestAnOpenSummaryIsReplaced(t *testing.T) {
 	p.click(`[hx-action$="/summary/update"]`)
 	p.waitUntil("the next view has spoken", `!document.querySelector(".box--warn") && document.querySelector("iframe").src !== "`+address+`" && `+openPath+` === "work/b"`)
 	// What was loaded before gets nothing of the next one.
-	answer, err := http.Get(strings.Replace(address, "index.html", "data.js", 1))
+	answer, err := client.Get(strings.Replace(address, "index.html", "data.js", 1))
 	if err != nil {
 		t.Fatal(err)
 	}

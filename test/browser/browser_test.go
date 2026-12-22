@@ -15,6 +15,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/chromedp/chromedp"
 
@@ -155,6 +156,56 @@ func newGate(t *testing.T) *access.Gate {
 		t.Fatal(err)
 	}
 	return access.NewGate(func(context.Context) (config.Settings, error) { return cfg.WithUI(nil) }, nil, "")
+}
+
+// patience is how long a test waits for something outside the page. It takes milliseconds; the
+// rest is for a machine that is busy with other things. Without a limit, one thing that never
+// comes would stop all the tests, and nobody would learn what it was.
+const patience = 30 * time.Second
+
+// client is for the requests that a test makes itself.
+var client = &http.Client{Timeout: patience}
+
+// receive returns the next value from a channel. The text says what comes there, as in "the
+// request of the button"; it is in the message if nothing comes.
+func receive[T any](t *testing.T, what string, from <-chan T) T {
+	t.Helper()
+	return receiveUntil(t, what, from, func(T) bool { return true })
+}
+
+// receiveUntil is receive for the first value that is the right one. The limit is for all of
+// them together.
+func receiveUntil[T any](t *testing.T, what string, from <-chan T, right func(T) bool) T {
+	t.Helper()
+	late := time.After(patience)
+	for {
+		select {
+		case v := <-from:
+			if right(v) {
+				return v
+			}
+		case <-late:
+			t.Fatalf("%s did not come within %s", what, patience)
+		}
+	}
+}
+
+// give gives a value to whoever reads the channel. The text says who that is.
+func give[T any](t *testing.T, who string, to chan<- T, v T) {
+	t.Helper()
+	select {
+	case to <- v:
+	case <-time.After(patience):
+		t.Fatalf("%s did not take the value within %s", who, patience)
+	}
+}
+
+// waitForEnd waits until everything in a group has ended.
+func waitForEnd(t *testing.T, what string, group *sync.WaitGroup) {
+	t.Helper()
+	all := make(chan struct{})
+	go func() { defer close(all); group.Wait() }()
+	receive(t, "the end of "+what, all)
 }
 
 // page is a tab with a page of tapeshelf. Its methods end the test when

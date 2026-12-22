@@ -159,17 +159,14 @@ func openWaitingSite(t *testing.T) *waitingSite {
 	}
 	t.Cleanup(func() {
 		stop()
-		<-ended
-		<-ended
-		<-ended
-		<-ended
-		<-ended
+		for range cap(ended) {
+			receive(t, "the end of everything that runs", ended)
+		}
 	})
 	s.must(s.jobs.Start(t.Context()))
 	t.Cleanup(s.jobs.Stop)
-	for found := false; !found; { // a test of the drive needs it
-		found = (<-changes.C).Event == events.DriveUpdated{Drive: "HU1"}
-	}
+	// A test of the drive needs it.
+	receiveUntil(t, "the news about the drive", changes.C, func(m events.Message) bool { return m.Event == events.DriveUpdated{Drive: "HU1"} })
 	s.url = serve(t, behindGate(t, web.Routes(log, s.app, bus, nil)))
 	return s
 }
