@@ -133,7 +133,7 @@ func Run(ctx context.Context, o Options) error {
 		if !again || ctx.Err() != nil {
 			return errors.Join(err, ln.Close())
 		}
-		if err != nil { // a request took too long, for example
+		if err != nil { // a request did not end, for example
 			o.Log.Warn("not everything has stopped in time before the catalog is replaced", "err", err)
 		}
 	}
@@ -382,7 +382,7 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 	}
 	defer runUntilReturn(ctx, teller.Run)()
 	gate := access.NewGate(current.Get, a.CallerWithToken, cfg.Hosts.Value)
-	return web.Serve(ctx, ln, Handler(gate, web.Routes(log, a, bus, o.Simulator), api.New(log, a, bus)))
+	return web.Serve(ctx, log, ln, Handler(gate, web.Routes(log, a, bus, o.Simulator), api.New(log, a, bus)))
 }
 
 // scanTime returns when the storage folder is scanned every day.

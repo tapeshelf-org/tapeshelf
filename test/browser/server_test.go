@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"log/slog"
 	"maps"
 	"net"
 	"net/http"
@@ -76,7 +77,7 @@ func (s *restartable) Start(h http.Handler) {
 	s.server, s.connections = server, map[net.Conn]bool{}
 	s.mu.Unlock()
 	result := make(chan error, 1)
-	go func() { result <- web.Serve(ctx, server, h) }()
+	go func() { result <- web.Serve(ctx, slog.New(slog.DiscardHandler), server, h) }()
 	s.stop = func() {
 		cancel()
 		if err := receive(s.t, "the end of the server", result); err != nil {

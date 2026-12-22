@@ -131,6 +131,24 @@ func TestRunStopsWithOpenStreams(t *testing.T) {
 	}
 }
 
+// TestRunStopsWithASpareConnection has a connection without a request, as browsers open them in
+// advance. It is no reason for an error, or for a line in the log.
+func TestRunStopsWithASpareConnection(t *testing.T) {
+	log := &logWatcher{addr: make(chan string, 1)}
+	runWithLog(t, environment("127.0.0.1:0", t.TempDir()), log, func(addr string) {
+		conn, err := net.Dial("tcp", addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { conn.Close() })
+		status(t, "http://"+addr+"/healthz") // now the server has the first connection too
+	})
+	text := log.text.String()
+	if strings.Contains(text, "cut off") || strings.Contains(text, "level=ERROR") || !strings.HasSuffix(text, "msg=stopped\n") {
+		t.Errorf("the log of a normal stop has a problem:\n%s", text)
+	}
+}
+
 func status(t *testing.T, url string) int {
 	t.Helper()
 	res, err := http.Get(url)

@@ -4,8 +4,12 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
+	"os"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -27,7 +31,10 @@ type blockingServer struct {
 	result  chan error
 }
 
-func startBlockingServer(t *testing.T, grace time.Duration) *blockingServer {
+// patient are limits that no test reaches.
+var patient = limits{spare: time.Millisecond, requests: testTimeout, cutOff: testTimeout}
+
+func startBlockingServer(t *testing.T, limit limits) *blockingServer {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -47,7 +54,7 @@ func startBlockingServer(t *testing.T, grace time.Duration) *blockingServer {
 		<-s.release
 		io.WriteString(w, "done")
 	})
-	go func() { s.result <- serve(ctx, ln, h, grace) }()
+	go func() { s.result <- serve(ctx, slog.New(slog.DiscardHandler), ln, h, limit) }()
 	return s
 }
 
@@ -87,7 +94,7 @@ func receive[T any](t *testing.T, ch <-chan T, what string) T {
 }
 
 func TestServeStopsCleanlyWhenContextIsCancelled(t *testing.T) {
-	s := startBlockingServer(t, testTimeout)
+	s := startBlockingServer(t, patient)
 	got := s.get(t)
 
 	s.stop()
@@ -133,7 +140,7 @@ func TestServeEndsEventStreams(t *testing.T) {
 	})
 	ctx, stop := context.WithCancel(t.Context())
 	result := make(chan error, 1)
-	go func() { result <- serve(ctx, ln, h, testTimeout) }()
+	go func() { result <- serve(ctx, slog.New(slog.DiscardHandler), ln, h, patient) }()
 	res, err := http.Get("http://" + ln.Addr().String())
 	if err != nil {
 		t.Fatal(err)
@@ -149,8 +156,9 @@ func TestServeEndsEventStreams(t *testing.T) {
 	}
 }
 
-func TestServeGivesUpOnRequestsThatOutliveTheGracePeriod(t *testing.T) {
-	s := startBlockingServer(t, time.Millisecond)
+// A handler that goes on although its request was cut off is a failure: something still works.
+func TestServeGivesUpOnHandlersThatDoNotReturn(t *testing.T) {
+	s := startBlockingServer(t, limits{spare: time.Millisecond, requests: time.Millisecond, cutOff: time.Millisecond})
 	defer close(s.release)
 	got := s.get(t)
 
@@ -163,13 +171,113 @@ func TestServeGivesUpOnRequestsThatOutliveTheGracePeriod(t *testing.T) {
 	}
 }
 
+// startWithLog runs serve with h until stop, which returns the log and the error.
+func startWithLog(t *testing.T, h http.HandlerFunc, limit limits) (addr string, stop func() (log string, err error)) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	var log strings.Builder
+	result := make(chan error, 1)
+	go func() { result <- serve(ctx, slog.New(slog.NewTextHandler(&log, nil)), ln, h, limit) }()
+	return ln.Addr().String(), func() (string, error) {
+		t.Helper()
+		cancel()
+		err := receive(t, result, "serve to return")
+		return log.String(), err
+	}
+}
+
+// send opens a connection and sends the beginning of a request.
+func send(t *testing.T, addr, text string) net.Conn {
+	t.Helper()
+	conn, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	if _, err := io.WriteString(conn, text); err != nil {
+		t.Fatal(err)
+	}
+	return conn
+}
+
+// Browsers open connections in advance. Without closeNew, the stop would wait for the limit.
+func TestServeDoesNotWaitForConnectionsWithoutARequest(t *testing.T) {
+	t.Parallel()
+	for name, text := range map[string]string{"nothing sent": "", "half a header": "GET / HTTP/1.1\r\nHo"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			// Shorter than the 5 seconds after which net/http closes such a connection itself.
+			addr, stop := startWithLog(t, func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "done") },
+				limits{spare: time.Millisecond, requests: 3 * time.Second, cutOff: testTimeout})
+			conn := send(t, addr, text)
+			// The server accepts in order, so it has the connection when this one has its answer.
+			res, err := http.Get("http://" + addr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res.Body.Close()
+
+			if log, err := stop(); err != nil || log != "" {
+				t.Errorf("serve = %v with the log %q, want nil and nothing", err, log)
+			}
+			conn.SetReadDeadline(time.Now().Add(testTimeout))
+			if n, err := conn.Read(make([]byte, 1)); n != 0 || err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
+				t.Errorf("the connection gave %d bytes, %v, want its end", n, err)
+			}
+		})
+	}
+}
+
+// Whatever a client does slowly, the handler returns when the request is cut off, and before serve does.
+func TestServeCutsOffSlowClients(t *testing.T) {
+	t.Parallel()
+	for name, handle := range map[string]http.HandlerFunc{
+		"sends slowly": func(_ http.ResponseWriter, r *http.Request) { io.Copy(io.Discard, r.Body) },
+		"reads slowly": func(w http.ResponseWriter, _ *http.Request) {
+			for err := error(nil); err == nil; {
+				_, err = w.Write(make([]byte, 1<<20))
+			}
+		},
+		"waits for something slow": func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			started := make(chan struct{})
+			var returned atomic.Bool
+			addr, stop := startWithLog(t, func(w http.ResponseWriter, r *http.Request) {
+				close(started)
+				handle(w, r)
+				returned.Store(true)
+			}, limits{spare: time.Millisecond, requests: 20 * time.Millisecond, cutOff: testTimeout})
+			send(t, addr, "POST / HTTP/1.1\r\nHost: test\r\nContent-Length: 100\r\n\r\n{")
+			receive(t, started, "the handler to start")
+
+			log, err := stop()
+			if err != nil {
+				t.Errorf("serve = %v, want nil", err)
+			}
+			if !returned.Load() {
+				t.Error("serve returned before the handler")
+			}
+			if !strings.Contains(log, "level=WARN") || !strings.Contains(log, "requests=1") {
+				t.Errorf("the log is %q, want a warning about one request", log)
+			}
+		})
+	}
+}
+
 func TestServeReportsListenerFailure(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	ln.Close()
-	if err := Serve(t.Context(), ln, http.NotFoundHandler()); !errors.Is(err, net.ErrClosed) {
+	if err := Serve(t.Context(), slog.New(slog.DiscardHandler), ln, http.NotFoundHandler()); !errors.Is(err, net.ErrClosed) {
 		t.Errorf("Serve = %v, want net.ErrClosed", err)
 	}
 }

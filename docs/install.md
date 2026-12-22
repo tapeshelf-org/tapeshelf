@@ -783,7 +783,7 @@ docker image rm tapeshelf/tapeshelf:before
 docker compose down
 ```
 
-This keeps all data. When a tape is in use, it can take minutes, because LTFS still writes the index to the tape. `stop_grace_period` gives it 10 minutes. Do not use `docker kill`, and do not switch off the NAS before it has ended.
+This keeps all data. When a tape is in use, it can take minutes, because LTFS still writes the index to the tape. `stop_grace_period` gives it 10 minutes. Do not use `docker kill`, and do not switch off the NAS before it has ended. A normal stop ends with exit code 0. An open page or download does not delay it. A request that is still running after 5 seconds is cut off, with the warning "requests took too long and were cut off" in the log; nothing that was saved is lost.
 
 **If it hangs because a network share is gone:** a program that is waiting for a share cannot be stopped by anybody, until the share answers again. Bring the server of the share back. If that is not possible, let the NAS give up the share with `sudo umount -f -l /mnt/nas/photos`, and stop tapeshelf again.
 

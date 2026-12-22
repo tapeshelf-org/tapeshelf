@@ -266,7 +266,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `internal/store` | the only package that touches SQL: opening the database, `migrations/`, `queries/` (sqlc input), generated code in `gen/`; `storetest/` gives tests a database, and SQLite memory without a lock that all of them share |
 | `internal/tape/ltfs` | the real tape drive: `Device` runs the LTFS programs, `Drive` and the mounted volume implement the contract of `internal/tape` with them and with `scsi`, `Discover` finds the drives in sysfs by their serial numbers. Its package comment says what can change a tape; `defaults.go` has every value that only a measurement can settle |
 | `internal/tape/scsi` | SCSI commands through `/dev/sg*`: drive identity, cartridge memory (MAM), TapeAlert, drive statistics. The package comment says when a command is safe |
-| `internal/web` | the routes of the user interface: `routes.go` with what all pages share, `screens_<area>.go` with the pages of each area; `server.go` with start and graceful shutdown |
+| `internal/web` | the routes of the user interface: `routes.go` with what all pages share, `screens_<area>.go` with the pages of each area; `server.go` with start and graceful shutdown: no client can delay it for more than a few seconds or make it fail |
 | `internal/web/demo` | `TAPESHELF_DEMO=1`: the same pages with sample data, one user interface for each scenario. `screens.go` maps every mockup of `design/` to its page and scenario, or says why it has none |
 | `internal/web/routes` | a typed builder for every URL; imports only `static`, so everything below `web` can use it |
 | `internal/web/ui` | the primitives that screens are composed from; imports nothing of the application |

@@ -33,5 +33,5 @@ func RunDemo(ctx context.Context, log *slog.Logger, cfg *config.Config, ln net.L
 		cfg.Hosts.Value,
 	)
 	log.Info("listening", "addr", ln.Addr().String())
-	return web.Serve(ctx, ln, requestid.Middleware(gate.Middleware(demo.New(log, cfg.Dev.Value))))
+	return web.Serve(ctx, log, ln, requestid.Middleware(gate.Middleware(demo.New(log, cfg.Dev.Value))))
 }
