@@ -108,8 +108,11 @@ func (p *process) acceptDrive() {
 func (p *process) endSetup() { setuptest.Done(p.s.t, p.store, events.New()) }
 
 // start runs the application as cmd/tapeshelf does, but with connections in memory:
-// the fake clock stands still while somebody waits for a real one.
+// the fake clock stands still while somebody waits for a real one. It returns when the
+// application has looked for its drives and has begun with whatever it does by itself.
 func (p *process) start() {
+	p.s.t.Helper()
+	defer jobtest.Settle()
 	ln := &memoryListener{conns: make(chan net.Conn), closed: make(chan struct{})}
 	p.client = &http.Client{Transport: &http.Transport{DialContext: ln.dial}}
 	p.s.listener.Store(ln)
@@ -297,6 +300,13 @@ const address = "http://tapeshelf.lan"
 
 // request sends one to the API and returns the content of the answer. Only an answer
 // with a status below 300 is not an error.
+//
+// The application answers before it has done what it was asked for: a drive has not taken its
+// job yet, for example. The scenario would run at the same time as the application then, and
+// what it sees next would depend on the computer. So after a request that can change something,
+// request returns only when all that follows at this moment is done. That is 10 ms on the fake
+// clock, much less than any pause after which the application looks by itself: what nobody has
+// woken still sleeps.
 func (p *process) request(method, path string, body any) ([]byte, error) {
 	if p.power.Err() != nil {
 		return nil, errors.New("the power is off; awaitPowerCut turns it on again")
@@ -316,6 +326,9 @@ func (p *process) request(method, path string, body any) ([]byte, error) {
 		return nil, err
 	}
 	r.Header.Set("Content-Type", "application/json")
+	if method != http.MethodGet {
+		defer jobtest.Settle()
+	}
 	res, err := p.client.Do(r)
 	if err != nil {
 		return nil, err

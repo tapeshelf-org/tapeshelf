@@ -12,6 +12,7 @@ import (
 
 	"github.com/tapeshelf-org/tapeshelf/internal/api"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/jobtest"
 )
 
 var tags = regexp.MustCompile(`(?s)<[^>]*>`)
@@ -45,6 +46,7 @@ func (s *scenario) press(method, path, fragment string, form url.Values, status 
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	r.Header.Set("HX-Request", "true")
 	r.Header.Set("HX-Target", "section#"+fragment)
+	defer jobtest.Settle() // as request does
 	answer, err := s.process.client.Do(r)
 	s.must(err)
 	defer answer.Body.Close()

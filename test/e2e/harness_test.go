@@ -3,6 +3,7 @@ package e2e
 import (
 	"errors"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -15,6 +16,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
+	"github.com/tapeshelf-org/tapeshelf/internal/summary/summarytest"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
 )
@@ -105,6 +107,35 @@ func TestPowerCutKeepsWhatWasCommitted(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(s.process.dir, "staging", "late")); !errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("a file was written after the power cut: %v", err)
 		}
+	})
+}
+
+// What a request starts has happened when it returns, and not only sooner or later: here the
+// exporter needs 5 ms for its answer, and the job goes on after that.
+func TestARequestReturnsWhenItsWorkHasBegun(t *testing.T) {
+	play(t, setup{}, func(t *testing.T, s *scenario) {
+		games, blank := s.described(1)
+		s.exporter.Answer(func(w http.ResponseWriter, _ *http.Request) {
+			time.Sleep(5 * time.Millisecond)
+			w.Write(summarytest.Bundle(t, gameEntries(1)))
+		})
+		s.insert(blank)
+		s.pass(3 * time.Second) // the registry has seen the tape
+		id := s.archive(games)
+		s.wantDrives("after the request", "DRIVE1 busy all")
+		if step := s.asking(id); step.State != "done" {
+			t.Errorf("after the request, the first step is %s", step.State)
+		}
+	})
+}
+
+// The application has its drives when a start returns.
+func TestAStartReturnsWithTheDrives(t *testing.T) {
+	play(t, setup{drives: 2}, func(t *testing.T, s *scenario) {
+		s.restart()
+		s.wantDrives("after a restart", "DRIVE1 idle all", "DRIVE2 idle all")
+		s.cutPower()
+		s.wantDrives("after a power cut", "DRIVE1 idle all", "DRIVE2 idle all")
 	})
 }
 

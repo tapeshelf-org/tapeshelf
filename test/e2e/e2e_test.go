@@ -236,8 +236,10 @@ func (s *scenario) connect(id string, g tape.Generation) *drive {
 	return d
 }
 
-// connected is what the application finds.
+// connected is what the application finds. It takes a moment, as with real drives, so a scenario
+// that does not wait for it after a start fails on every computer.
 func (s *scenario) connected(context.Context) (found []tape.Drive, err error) {
+	time.Sleep(time.Millisecond)
 	s.plugging.Lock()
 	defer s.plugging.Unlock()
 	for _, d := range s.drives {
