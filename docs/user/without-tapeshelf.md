@@ -7,6 +7,8 @@ This page is for the day when tapeshelf is gone, or the NAS with it, and you hav
 
 If only tapeshelf or its catalog is gone, and you can install it again, that is easier: it reads its catalog back from the tapes. [Install](../install.md#recover-the-catalog-without-a-backup) says how.
 
+The picture shows tapeshelf with made-up data, the household of its demo mode.
+
 Do this once while nothing is lost, with one tape and one file. Then you know that your drive, your computer and LTFS work without the NAS.
 
 ## What you need

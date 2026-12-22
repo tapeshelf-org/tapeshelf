@@ -1,6 +1,6 @@
 .PHONY: gen gen-check golden-update lint lint-tools lint-rules test build image run ci
 .PHONY: test-extended test-scale test-image test-vtl test-hw
-.PHONY: screenshots screenshots-year ci-linux test-exporters hardware-comments
+.PHONY: screenshots screenshots-site screenshots-year ci-linux test-exporters hardware-comments
 
 # Runs tiers within the limits in test/budget.yml. The clock starts before the
 # tool is compiled, so that counts too. `exec` lets the tool receive the signals
@@ -69,6 +69,11 @@ golden-update: gen
 # test/screenshots/index.html, to look at. Nothing compares the pictures.
 screenshots:
 	go run ./tools/screenshots
+
+# The same pictures without the notice "Demo data", in test/screenshots-site, for the
+# product site: `make sync-screenshots` there runs this.
+screenshots-site:
+	go run ./tools/screenshots -site
 
 # The same with real data: TestAYear (test/e2e) keeps what it leaves in .year/, and the
 # program runs on that; each page is next to its mockup and to demo mode in

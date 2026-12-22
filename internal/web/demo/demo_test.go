@@ -52,6 +52,33 @@ func TestJobs(t *testing.T) {
 	golden.Check(t, "jobs", templ.Raw(dropStream.ReplaceAllString(body, "")))
 }
 
+// notice is the box "Demo data" with the links to the other scenarios.
+var notice = regexp.MustCompile(`(?s)<section class="demo".*?</section>`)
+
+// The pictures of the site lack the notice of each page, and nothing else.
+func TestForSite(t *testing.T) {
+	demo, site := server(), accesstest.As(accesstest.Owner, NewForSite(slog.New(slog.DiscardHandler)))
+	for _, screen := range AllScreens() {
+		if screen.Page == "" {
+			continue
+		}
+		page := func(h http.Handler) string {
+			rec := ask(h, "GET", screen.URL())
+			if rec.Code != http.StatusOK {
+				t.Errorf("%s: status %d", screen.URL(), rec.Code)
+			}
+			return dropStream.ReplaceAllString(rec.Body.String(), "")
+		}
+		with, without := page(demo), page(site)
+		if n := len(notice.FindAllString(with, -1)); n != 1 {
+			t.Errorf("%s has the notice %d times in demo mode, want once", screen.URL(), n)
+		}
+		if without != notice.ReplaceAllString(with, "") {
+			t.Errorf("%s differs for the site by more than the notice, or still has it", screen.URL())
+		}
+	}
+}
+
 // localAttributes returns the name and the value of every attribute with an address on this
 // server. It finds what the regular expression ` ([\w:-]+)="(/[^"]*)"` would find, which is
 // so slow under the race detector that it took most of the time of the next test.

@@ -5,6 +5,8 @@ A script can do everything that the buttons of tapeshelf do. This page is for yo
 > [!WARNING]
 > tapeshelf has never used a real tape drive. Until the runs in [hardware-runs.md](../hardware-runs.md) are done, do not let a script delete files because tapeshelf has them on a tape.
 
+The picture shows tapeshelf with made-up data, the household of its demo mode.
+
 ## Make a token
 
 A token is the password of one script. Make one for each, so that you can end one without the others.

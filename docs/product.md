@@ -1416,7 +1416,7 @@ With `TAPESHELF_DEMO=1`, tapeshelf shows every finished screen with sample data,
 
 The last two have the household of Everyday, with the same tapes, jobs and numbers; only the place of the drive and what follows from it differ. Each is a scenario of its own, because the computer is either connected or not, and the pages show that on Overview, Jobs and Settings alike.
 
-- Every page says "Demo data" and has links to the other scenarios. The scenario is a part of the address, so every browser tab can show another one. An address without a scenario leads to Everyday.
+- Every page says "Demo data" and has links to the other scenarios. Only the pictures of the product site leave this box out, because nobody has it in a library of their own; the site says in words that the data are made up. The scenario is a part of the address, so every browser tab can show another one. An address without a scenario leads to Everyday.
 - Nothing real is touched. The catalog is not opened, no drive, file or share is looked at, and no notification is sent. The data directory must exist, but nothing is read from it or written to it.
 - A button answers "This is demo data, so nothing happens."
 - The previews of photos are real photos that their authors have given away under CC0, small, without metadata, and each in the season of its month; `internal/app/fixture/previews/CREDITS.md` names them. The covers of the summaries are drawn shapes.

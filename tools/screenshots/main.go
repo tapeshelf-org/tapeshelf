@@ -1,6 +1,9 @@
 // Command screenshots renders the screens listed in test/browser/screenshots next
 // to their mockups, with the sample data of demo mode. `make screenshots` runs it in the root of the repository.
 //
+// With -site, the pages lack the notice "Demo data", and the pictures go to
+// test/screenshots-site. `make screenshots-site` does that for the pictures of the product site.
+//
 // With -year and the directory that TestAYear has kept (test/e2e, TAPESHELF_E2E_KEEP), it starts
 // the program on that data instead, and renders the pages of screenshots.Year next to their
 // mockups and to demo mode. `make screenshots-year` does both steps.
@@ -23,19 +26,26 @@ import (
 
 func main() {
 	year := flag.String("year", "", "the directory that TestAYear has kept; the pages of a real server on it are rendered")
+	site := flag.Bool("site", false, "leave out the notice \"Demo data\", for the pictures of the product site")
 	flag.Parse()
-	if err := run(*year); err != nil {
+	if err := run(*year, *site); err != nil {
 		fmt.Fprintln(os.Stderr, "screenshots:", err)
 		os.Exit(1)
 	}
 }
 
-func run(year string) (err error) {
+func run(year string, site bool) (err error) {
+	if year != "" && site {
+		return errors.New("-year and -site do not go together")
+	}
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	server := httptest.NewServer(accesstest.As(accesstest.Owner, demo.New(log, true)))
+	pages, out := demo.New(log, true), filepath.Join("test", "screenshots")
+	if site {
+		pages, out = demo.NewForSite(log), filepath.Join("test", "screenshots-site")
+	}
+	server := httptest.NewServer(accesstest.As(accesstest.Owner, pages))
 	defer server.Close()
 
-	out := filepath.Join("test", "screenshots")
 	write := func(b *chromium.Browser) error {
 		return screenshots.Write(b, server.URL, screenshots.Screens, filepath.Join("design", "screenshots"), out)
 	}

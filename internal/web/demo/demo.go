@@ -34,6 +34,16 @@ func URL(s fixture.Scenario, page string) string { return root + string(s) + pag
 // New returns the whole server of demo mode. It must be behind an access.Gate, as the
 // real one. catalogue adds /dev/ui and /dev/screens to every scenario.
 func New(log *slog.Logger, catalogue bool) http.Handler {
+	return handler(log, catalogue, inScenario)
+}
+
+// NewForSite is New with the catalogue and without the notice "Demo data", for pictures of
+// what somebody with a library of their own sees. The site says that the data are samples.
+func NewForSite(log *slog.Logger) http.Handler {
+	return handler(log, true, withPrefix)
+}
+
+func handler(log *slog.Logger, catalogue bool, wrap func(fixture.Scenario, http.Handler) http.Handler) http.Handler {
 	mux, screens := http.NewServeMux(), screenList()
 	for _, s := range fixture.Scenarios {
 		pages := web.DemoRoutes(log, web.Demo{
@@ -41,7 +51,7 @@ func New(log *slog.Logger, catalogue bool) http.Handler {
 			Catalogue: catalogue, Screens: screens,
 		})
 		prefix := URL(s, "")
-		mux.Handle(prefix+"/", http.StripPrefix(prefix, inScenario(s, pages)))
+		mux.Handle(prefix+"/", http.StripPrefix(prefix, wrap(s, pages)))
 	}
 	mux.HandleFunc("/", toEveryday)
 	mux.HandleFunc("/api/", noAPI)
@@ -52,6 +62,7 @@ func New(log *slog.Logger, catalogue bool) http.Handler {
 // inScenario tells the pages that they show demo data, and keeps their links in the
 // scenario.
 func inScenario(s fixture.Scenario, pages http.Handler) http.Handler {
+	pages = withPrefix(s, pages)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var d layout.Demo
 		for _, other := range fixture.Scenarios {
@@ -59,7 +70,14 @@ func inScenario(s fixture.Scenario, pages http.Handler) http.Handler {
 				Label: copy.DemoScenario(string(other)), URL: URL(other, areaOf(r.URL.Path)), Current: other == s,
 			})
 		}
-		pages.ServeHTTP(&rewriter{ResponseWriter: w, prefix: URL(s, "")}, r.WithContext(layout.WithDemo(r.Context(), d)))
+		pages.ServeHTTP(w, r.WithContext(layout.WithDemo(r.Context(), d)))
+	})
+}
+
+// withPrefix keeps the links of the pages in the scenario.
+func withPrefix(s fixture.Scenario, pages http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		pages.ServeHTTP(&rewriter{ResponseWriter: w, prefix: URL(s, "")}, r)
 	})
 }
 

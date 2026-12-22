@@ -24,8 +24,9 @@
 # The VM of `make test-vtl`
 /test/vm/.cache/
 
-# Written by `make screenshots` and `make screenshots-year`
+# Written by `make screenshots`, `make screenshots-site` and `make screenshots-year`
 /test/screenshots/
+/test/screenshots-site/
 /test/screenshots-year/
 /.year/
 

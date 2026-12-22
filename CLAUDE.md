@@ -138,6 +138,7 @@ make lint    # formatting, go vet, staticcheck and the rules of this project
 make gen     # regenerate generated code (sqlc, templ); needs no installed tools
 make golden-update   # write the HTML that the templates render now to test/golden
 make screenshots     # render screens next to their mockups in test/screenshots/index.html
+make screenshots-site   # the same without the box "Demo data", in test/screenshots-site, for the product site
 make screenshots-year   # the same on a real server with the data of TestAYear, in test/screenshots-year/index.html
 make ci      # the gating suite: gen check, lint and all tests; must pass before a task is done
 make ci-linux   # the same on Debian, in a container

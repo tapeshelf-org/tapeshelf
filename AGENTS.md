@@ -38,6 +38,7 @@ make lint    # formatting, go vet, staticcheck and the rules of this project
 make gen     # regenerate generated code (sqlc, templ); needs no installed tools
 make golden-update   # write the HTML that the templates render now to test/golden
 make screenshots     # render screens next to their mockups in test/screenshots/index.html
+make screenshots-site   # the same without the box "Demo data", in test/screenshots-site, for the product site
 make screenshots-year   # the same on a real server with the data of TestAYear, in test/screenshots-year/index.html
 make ci      # the gating suite: gen check, lint and all tests; must pass before a task is done
 make ci-linux   # the same on Debian, in a container
@@ -280,7 +281,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `test/image` | the `image` tier: builds the production image and runs it with `compose.yml` |
 | `test/vm` | the `vtl` tier: the VM with virtual tape drives, and the tests that run the production image in it |
 | `test/exporters` | no package: copies of exporters of [tapeshelf-org/exporters](https://github.com/tapeshelf-org/exporters), where they are made, for the tests of the contract. `kit` is the Python file with which an exporter is a function (Python 3.9, only the standard library, because other people copy it), and the image that `test/vm` builds; `sample` reads a table and has nothing to do with games; `romm` describes the games of a RomM server, and `madeup.py` plays RomM: the first part of an address, such as `/endless`, says what it does wrong. Nothing in Go knows RomM, except for the tests. Change an exporter there and copy it here unchanged. `summarytest.Exporters` finds the folder, and `TAPESHELF_TEST_EXPORTERS` names another one: that repository tests its exporters against a pinned version of tapeshelf with `make test-exporters EXPORTERS=<its checkout>`, so a new test that runs an exporter goes into the list of that target |
-| `tools/screenshots` | the command behind `make screenshots` and `make screenshots-year`, which starts the program on the data that a scenario has kept |
+| `tools/screenshots` | the command behind `make screenshots`, `make screenshots-site` and `make screenshots-year`; for the last, it starts the program on the data that a scenario has kept |
 | `tools/scsiredact` | removes serial numbers and names from recorded SCSI commands before they become fixtures |
 | `tools/testbudget` | runs the test tiers within the limits in `test/budget.yml` |
 | `tools/lint` | `make lint`: runs the standard tools and the rules of this project |
@@ -1748,7 +1749,7 @@ Rules for a page:
 
 - Plain English, as in `docs/install.md`, and "you". A page goes through what you do in the order in which you do it, and each step says what you should see afterwards.
 - **Bold is only for names on the screen**: a page, a tab, a heading, a button or a field, exactly as the application shows it, such as **Run test** or **Next: storage**. A page inside another one is a path with ` › `: **Settings › Drives**. A text that the application makes with a value in it, such as "It becomes T001", goes into quotes. A warning is `> [!WARNING]` and a note `> [!NOTE]`, as on GitHub; the site shows both.
-- **A picture** is `![what it shows](screenshots/<name>.png)` with the name of a picture of `make screenshots`, such as `08-Home.png` (`Screen.Image` in `test/browser/screenshots`): real pages in demo mode, never the mockups. GitHub shows only the text, because the pictures are not in git, so the text says what the picture shows. The site shows the picture.
+- **A picture** is `![what it shows](screenshots/<name>.png)` with the name of a picture of `make screenshots`, such as `08-Home.png` (`Screen.Image` in `test/browser/screenshots`): real pages in demo mode, never the mockups. GitHub shows only the text, because the pictures are not in git, so the text says what the picture shows. The site shows the picture, from `make screenshots-site`, without the box "Demo data".
 - **Links** to other docs are relative links to their `.md` file, with `#` and the anchor of a heading: `[Install](../install.md#all-variables)`. Addresses of other servers are written in full, with `https://`.
 - **No raw HTML**, except one comment: `<!-- hardware: what has to be measured -->` behind a sentence that is true only for the simulated drive, or that comes from a data sheet and not from a measurement. A number that nobody has measured has one too. tapeshelf-gho.19 replaces each with what the real drive showed, and then makes the check fail on any that is left. The site never shows the comments.
 - **Follow the page against the program** before it is committed: `make run` with the simulated drive and empty folders, for what a new user sees and does, and `TAPESHELF_DEMO=1 make run` for the pages that the pictures show. Every name of a page and a button in it must have been on the screen. The section "What was tried" at its end says what was followed, and what was not.
