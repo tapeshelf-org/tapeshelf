@@ -90,6 +90,7 @@ GitHub Actions runs the same tiers for each push to main and for each pull reque
 - The last lines of a red job say whether a test failed or a limit was exceeded. Each job keeps its report as the artifact `budget-report-<job>-<attempt>`.
 - To repeat a job, take its tiers: `make ci-linux LINUX_RUN="make ci TIERS='gen lint rules' LIMITS=test/budget-github.yml"`. Without `LIMITS`, the limits of `test/budget.yml` apply.
 - `test/budget-github.yml` has no list of tiers, so there is only the one in `test/budget.yml`. It splits `unit` in two, only for GitHub: on the Mac, the packages of one tier run at the same time, but tiers one after another. A new package belongs to `unit-rest`. If one part becomes much slower, move packages, or add a part there and its job in `ci.yml`. The limits of single tiers do not apply on GitHub.
+- `packages_at_once` of a part says how many of its packages are compiled or tested at the same time (`go test -p`). Without it there are as many as processors. `unit-catalog` has 2: its slowest package, `internal/collection/archiving`, uses several processors by itself, and with four packages at once it came close to the limit for one package. In a container with 4 processors, 2 took a third off that package and made the whole job a sixth longer. `test/budget.yml` cannot have this setting, so nothing changes on the Mac.
 - Only runs of main save the Go caches, also when they fail: one from `lint`, and one from `unit-rest` that all jobs with Go tests use. Pull requests use the newest ones.
 
 Rules:

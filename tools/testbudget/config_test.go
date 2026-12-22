@@ -57,6 +57,7 @@ func TestInvalidLimitsAreRejected(t *testing.T) {
 		{"pattern outside the module", limits + "gating: [{name: a, packages: [fmt]}]", "must start with ./"},
 		{"command marked as empty", limits + "gating: [{name: a, command: [x], no_checks_yet: true}]", "only for tiers with Go tests"},
 		{"gating tier on hardware", limits + "gating: [{name: a, tag: x, needs_hardware: true}]", "cannot need hardware"},
+		{"packages at once, which is only for GitHub", limits + "gating: [{name: a, packages: [./...], packages_at_once: 2}]", "packages_at_once"},
 		{"extended tier without limit", limits + gating + "extended: [{name: a, tag: x}]", "needs a tag and a limit"},
 	}
 	for _, tt := range tests {

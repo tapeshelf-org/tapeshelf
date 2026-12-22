@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -151,6 +152,9 @@ func (s *suite) runGoTier(ctx context.Context, t tier, gating bool, r *tierResul
 		argv = append(append(argv, raceFlags...), "-timeout="+s.cfg.Package.String())
 	} else {
 		argv = append(argv, "-timeout="+t.Limit.String())
+	}
+	if t.atOnce > 0 {
+		argv = append(argv, "-p="+strconv.Itoa(t.atOnce))
 	}
 	for _, p := range packages {
 		argv = append(argv, p.ImportPath)

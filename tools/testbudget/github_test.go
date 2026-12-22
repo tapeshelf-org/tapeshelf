@@ -214,6 +214,7 @@ func TestInvalidOverridesAreRejected(t *testing.T) {
 		{"split of an unknown tier", wideLimits + "split: {typo: [{name: a, packages: [./...]}]}", "not a gating tier"},
 		{"split of a command", wideLimits + "split: {lint: [{name: a, packages: [./...]}]}", "no packages to split"},
 		{"split that leaves packages out", wideLimits + "split: {unit: [{name: a, packages: [./p]}]}", "has its pattern ./..."},
+		{"packages at once below 0", wideLimits + "split: {unit: [{name: a, packages: [./...], packages_at_once: -1}]}", "packages_at_once is below 0"},
 		{"part with the name of a tier", wideLimits + "split: {unit: [{name: lint, packages: [./...]}]}", "unique name"},
 	} {
 		dir := module(t, wideLimits+`gating: [{name: lint, command: ["true"]}, {name: unit, packages: [./...]}]`, map[string]string{"other.yml": tt.yaml})
@@ -249,6 +250,40 @@ gating:
 	// Without the file there are no parts.
 	if code, out := runTool(t, dir, "gating", "big"); code != exitUsage {
 		t.Errorf("exit code = %d, want %d:\n%s", code, exitUsage, out)
+	}
+}
+
+// The test of each package here fails when one of another package runs at the same time.
+func TestPackagesAtOnce(t *testing.T) {
+	t.Parallel()
+	alone := `package p
+
+import (
+	"os"
+	"testing"
+	"time"
+)
+
+func TestAlone(t *testing.T) {
+	if err := os.Mkdir("../busy", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if err := os.Remove("../busy"); err != nil {
+		t.Fatal(err)
+	}
+}
+`
+	dir := module(t, wideLimits+unitTier, map[string]string{
+		"other.yml":   wideLimits + "split: {unit: [{name: all, packages: [./...], packages_at_once: 1}]}\n",
+		"a/p_test.go": alone, "b/p_test.go": alone, "c/p_test.go": alone, "d/p_test.go": alone,
+	})
+	code, out := runTool(t, dir, "-override", "other.yml", "gating")
+	if code != exitPass {
+		t.Errorf("exit code = %d, want %d:\n%s", code, exitPass, out)
+	}
+	if p := readReport(t, dir, "budget-report.json").Tiers[0].Packages; len(p) != 4 {
+		t.Errorf("ran %+v, want 4 packages", p)
 	}
 }
 

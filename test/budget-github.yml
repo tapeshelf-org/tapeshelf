@@ -16,9 +16,14 @@ package: 8m
 # needs a job. A package belongs to the part with the closest pattern, so a new one is in
 # unit-rest until somebody moves it. The parts took about the same time on 2026-12-22;
 # the reports of the runs have the seconds of each package.
+#
+# packages_at_once is -p of go test: how many packages are compiled or tested at the same
+# time; without it, as many as there are processors. With 2, a big package has more of the
+# processors and stays away from the limit above, and the job takes a little longer.
 split:
   unit:
     - name: unit-catalog
       packages: [./internal/catalog/..., ./internal/collection/..., ./internal/recovery/..., ./internal/store/...]
+      packages_at_once: 2
     - name: unit-rest
       packages: [./...]

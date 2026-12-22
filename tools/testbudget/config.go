@@ -32,6 +32,10 @@ type tier struct {
 	Limit         time.Duration `yaml:"limit"`
 	NoChecksYet   bool          `yaml:"no_checks_yet"`
 	NeedsHardware bool          `yaml:"needs_hardware"`
+
+	// atOnce is how many packages go test compiles or runs at the same time; 0 leaves that
+	// to go test. Only a part of a tier can set it, so the limits file cannot.
+	atOnce int
 }
 
 func loadConfig(path string) (config, error) {
@@ -60,6 +64,8 @@ type overrides struct {
 type part struct {
 	Name     string   `yaml:"name"`
 	Packages []string `yaml:"packages"`
+	// AtOnce is atOnce of the tier.
+	AtOnce int `yaml:"packages_at_once"`
 }
 
 // splitTiers puts the parts of a tier in its place. As between tiers, a package belongs to
@@ -80,9 +86,12 @@ func splitTiers(tiers []tier, split map[string][]part) ([]tier, error) {
 		}
 		var patterns []string
 		for _, p := range parts {
+			if p.AtOnce < 0 {
+				return nil, fmt.Errorf("part %q: packages_at_once is below 0", p.Name)
+			}
 			patterns = append(patterns, p.Packages...)
 			one := t
-			one.Name, one.Packages = p.Name, p.Packages
+			one.Name, one.Packages, one.atOnce = p.Name, p.Packages, p.AtOnce
 			all = append(all, one)
 		}
 		for _, p := range t.Packages {
