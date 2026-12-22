@@ -21,6 +21,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/api"
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/config"
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
@@ -346,9 +347,12 @@ func (p *process) request(method, path string, body any) ([]byte, error) {
 
 func decode[T any](content []byte) (result T, err error) {
 	if err = json.Unmarshal(content, &result); err != nil {
-		err = fmt.Errorf("%w in the answer %s", err, content)
+		return result, fmt.Errorf("%w in the answer %s", err, content)
 	}
-	return result, err
+	if j, ok := any(result).(api.Job); ok {
+		stepsSeen.add(j)
+	}
+	return result, nil
 }
 
 // send does something through the API, as a script does. T is the type of the

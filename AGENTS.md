@@ -1237,7 +1237,7 @@ Rules:
 - Message and details go to the client. Never put a secret, a path outside `/storage` or the text of another error into them. Put the error behind a fault into its field `Cause`, which only the log gets.
 - `sql.ErrNoRows` is not translated anywhere else. The domain turns it into `fault.NotFound`.
 - The errors of `config` and `tape` are translated in `internal/app/errors.go`. Add a line there only for a package that has a reason not to use `fault`.
-- A new code is a constant with a status in `internal/fault/fault.go`, a value in `openapi.yaml` and a word in `docs/api.md`; tests find what is missing. Look for an existing code first.
+- A new code is a constant with a status in `internal/fault/fault.go`, a value in `openapi.yaml` and a row in the table of `docs/api.md`; tests find what is missing. Look for an existing code first.
 
 ### Detect a stale change
 
@@ -1256,16 +1256,26 @@ err := s.store.WriteTx(ctx, func(q *gen.Queries) error {
 
 ## API
 
-`docs/api.md` describes the API, and `internal/api/openapi.yaml` is the contract. Its tests are the guardrail: they compare the routes, the contract and real answers.
+`docs/api.md` describes the API, and `internal/api/openapi.yaml` is the contract. Its tests are the guardrail: they compare the routes, the contract and real answers, the Go blocks of `docs/api.md` with the schemas, its table of error codes with `internal/fault`, and its list of the steps of each kind of job with the jobs that the scenarios in `test/e2e` run.
 
 `docs/api.md` is for people who write scripts, so it says nothing about our code, our tests or the mockups. Write every path in its tables with its method, because a test compares them with the routes. A new name in its Go blocks becomes JSON by the rule at the start of "Resource model"; if it does not, say so in a comment. A part of `docs/product.md` that it names is a link to the heading.
+
+### The frozen contract
+
+A script that works with v1 must go on working; `docs/api.md`, "Versioning and v1 boundaries", is the promise. `internal/api/testdata/v1.txt` has everything that a script can rely on, one fact in each line: endpoints, scopes, statuses, parameters, fields, types, values, events and error codes. A line that ends with ` !` is something that a script has to put up with, such as a field that can be `null` or that a request needs. `TestNothingFrozenChanges` compares the file with `openapi.yaml`:
+
+- **Something is new, and breaks nothing:** run `make contract-update` and commit the file. From then on it is frozen too, so look at each new name in the diff once more.
+- **Something breaks scripts:** a line is gone, or something that was there has a new line with ` !`. The command refuses that. Find a way that only adds, such as a new field next to the old one.
+- **It must break all the same.** That is the owner's decision. Then change the lines that the test shows in the file by hand, and say in the commit message what a script has to do. After the first release it needs `/api/v2`.
+
+If two branches have changed the file, merge the two versions so that it has the lines of both, and run `make contract-update`. The file knows names and types only. That a field keeps its meaning and its unit is for the review.
 
 ### Add an endpoint
 
 `internal/api/example_test.go` has one of every kind: a list in pages, create, change, delete, a long action with a dry run, and a secret. Copy from there.
 
 1. **The method of `app`.** It takes plain arguments or a small struct, and returns a domain struct or an error. The button calls the same method.
-2. **The contract:** an entry in `openapi.yaml`, with the schema of a new resource under `components`. List every field as `required`, unless `docs/api.md` says that it can be missing.
+2. **The contract:** an entry in `openapi.yaml`, with the schema of a new resource under `components`. List every field as `required`, unless `docs/api.md` says that it can be missing. Afterwards run `make contract-update`.
 3. **The handler,** in `internal/api/<area>.go`, next to the struct with the JSON names and the function that fills it from the domain struct:
 
    ```go

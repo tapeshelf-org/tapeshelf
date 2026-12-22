@@ -11,8 +11,9 @@ info:
     Manages a home LTO tape archive.
 
     Sizes are in bytes, durations in seconds, and times in RFC 3339 and UTC.
-    Within v1, changes only add something. Ignore fields, events and values that
-    you do not know.
+    v1 is frozen: changes only add something, such as an endpoint, a field, an event or
+    a value. Ignore fields, events and values that you do not know. "Versioning and v1
+    boundaries" in docs/api.md has the rules.
 
     Until the setup in the browser has ended, a request that needs a finished setup
     is refused with `setup_incomplete`. Every GET is answered at any time.
@@ -486,7 +487,8 @@ paths:
         as when one is created.
 
         The kind cannot change once something is on tape (`kind_immutable`), and not while
-        a job of the collection has not ended (`conflict`). Settings that the new kind does
+        a job of the collection has not ended (`conflict`), except one that is only
+        scheduled. Settings that the new kind does
         not have are lost, and others get their defaults. A snapshot has everything, so for
         this kind the choice of the items is lost too.
       requestBody:
@@ -508,7 +510,7 @@ paths:
       description: |
         The files on the NAS stay as they are. It is refused with `conflict` when a tape has
         something of the collection, also if the tape is lost, and while a job of the
-        collection has not ended.
+        collection has not ended, except one that is only scheduled. That one leaves the queue.
       responses:
         "204":
           description: The collection is gone.
@@ -2196,7 +2198,7 @@ paths:
         counts has the snapshot already, or if such a job of the collection is not done.
 
         `restore` brings files back with their paths in the storage folder, below the folder
-        `to`. It needs something in `files`, `items` or `folders`, at most 10,000 entries
+        `to`. It needs something in `files`, `items`, `folders` or `photos`, at most 10,000 entries
         together. A folder counts as one, however many files it has. The answer is
         `conflict` if no tape that counts has any of it, or if there is certainly not enough
         room. With `dry_run`, the answer is which tapes it needs and how much it reads, or the
@@ -2622,8 +2624,9 @@ paths:
       security: [{ token: [admin] }]
       summary: Changes the role of a drive.
       description: |
-        The role counts for the next job. A job that has the drive goes on as before, also while
-        it waits or is paused. A drive in the state `new` has no role; that is `conflict`.
+        The role counts for the next job, and for one that waits for a tape and has written
+        nothing: if its drive may not do it any more, it is `queued` again. A job that has begun
+        to write goes on as before. A drive in the state `new` has no role; that is `conflict`.
         `version` is the one that you have read. If it is another one by now, the answer is
         `conflict`.
       requestBody:
@@ -2678,8 +2681,9 @@ paths:
 
         With `add`, all drives get jobs. The newest generation begins the new volumes: an older
         drive with the role `all` gets the role `finish_volumes`. Two drives of the same
-        generation both have `all`. Every other role stays, and so does each job where it is.
-        `PATCH /drives/{id}` changes the roles.
+        generation both have `all`. Every other role stays. A job
+        that has begun to write stays where it is, and one that waits for a tape and has written
+        nothing follows the new roles. `PATCH /drives/{id}` changes the roles.
 
         With `replace`, the old drive gets no job any more, also if it comes back, until somebody
         chooses it again. The jobs that have begun with the old drive or wait for it go on with this one. An open
@@ -3076,7 +3080,9 @@ paths:
         `blank_tapes.changed` the answer of `GET /inventory/blank-tapes`. The Collection is the one of
         `GET /collections`, without a plan for what waits. That of
         `queue.changed` is a list of the ids of all unfinished jobs in their order, and that of
-        `settings.updated` the Settings. `tokens.changed` has the list of `GET /tokens`, and comes
+        `settings.updated` the Settings. That of `setup.updated` is the SetupState, that of
+        `buffer.updated` the Buffer, that of `scan.progress` and `scan.done` the ScanStatus, and
+        that of `previews.progress` and `catalog.backed_up` the CatalogStatus. `tokens.changed` has the list of `GET /tokens`, and comes
         only with the scope admin.
         Ignore events that you do not know.
 
@@ -3199,7 +3205,6 @@ paths:
           application/json:
             schema:
               type: object
-              additionalProperties: false
               required: [source, answer]
               properties:
                 source: { type: string, description: The `path` of the source., examples: [/storage/movies] }
@@ -4048,7 +4053,7 @@ components:
         now: { $ref: "#/components/schemas/ItemAmount", description: What waits for a tape. }
         later: { $ref: "#/components/schemas/ItemAmount", description: What is kept for later. }
         was_now_bytes: { type: integer, format: int64, description: "`now.bytes` before the request." }
-        changed_items: { type: integer, format: int64, description: How many items were later and go on tape now, or the other way round. }
+        changed_items: { type: integer, format: int64, description: "How many items were later and go on tape now, or the other way round." }
         tapes_needed:
           type: [integer, "null"]
           format: int64
@@ -4185,7 +4190,7 @@ components:
         new: { type: integer, format: int64, description: "`new`, `changed` and `deleted` compare it with the snapshot before, also if it is a full copy." }
         changed: { type: integer, format: int64 }
         deleted: { type: integer, format: int64 }
-        left_out: { type: integer, format: int64, description: Files that were there and that it does not have, because they changed meanwhile or could not be read. }
+        left_out: { type: integer, format: int64, description: "Files that were there and that it does not have, because they changed meanwhile or could not be read." }
         copies:
           type: array
           description: |
@@ -4201,7 +4206,7 @@ components:
         tape: { type: string, examples: [T109] }
         kind: { type: string, enum: [full, changes], description: "`full` was written as a whole. `changes` needs the older snapshots on this tape." }
         size_bytes: { type: integer, format: int64, description: How much was written for it. }
-        lacks: { type: integer, format: int64, description: Files of the snapshot that this tape does not have, because they had changed before they were written there. }
+        lacks: { type: integer, format: int64, description: "Files of the snapshot that this tape does not have, because they had changed before they were written there." }
     PastFiles:
       type: object
       required: [snapshot, taken_at, next_taken_at, only, folder, items, next_cursor]
@@ -4697,7 +4702,7 @@ components:
 
     Settings:
       type: object
-      required: [version, access, notify, numbering, catalog, checks, scan, writing, web]
+      required: [version, access, notify, numbering, catalog, checks, scan, writing, drives, web]
       properties:
         version: { type: integer, description: "Starts at 1 and changes with every PATCH that changes something." }
         access:
@@ -5901,13 +5906,13 @@ components:
       properties:
         waiting_bytes: { type: integer, description: Complete files that the tape has not got yet. }
         room_bytes: { type: integer, description: How large the spool can become now. Less than its size while other programs use the disk. }
-        writing: { type: boolean, description: The tape runs, or writes its index. }
+        writing: { type: boolean, description: "The tape runs, or writes its index." }
         stops: { type: integer, description: How often the tape has waited for files since this tape was mounted. }
         idle_seconds: { type: integer, description: For how long in all. }
         disk_alone_bytes_per_second: { type: integer, description: How fast the disk of the spool was read for the tape with nothing else to do. }
         disk_both_bytes_per_second: { type: integer, description: The same while files arrived on it. }
         disk_takes_turns: { type: boolean, description: "The disk cannot do both fast enough for the drive, so files arrive only while the tape waits." }
-        source_bytes_per_second: { type: integer, description: How fast the files came the last time that the tape has waited for them, with all pauses. }
+        source_bytes_per_second: { type: integer, description: "How fast the files came the last time that the tape has waited for them, with all pauses." }
     JobKind:
       type: string
       enum: [write, snapshot, snapshot_copy, copy, check, restore, rebuild, migrate, load_previews, catalog_rebuild, drive_test, clean, drive_check]
@@ -6553,12 +6558,12 @@ components:
       properties:
         name: { type: string, description: "What the computer calls itself. Empty while it is `connecting`.", examples: [workshop] }
         token: { type: string, description: The name of its token. }
-        address: { type: string, description: Where it connects from, as tapeshelf sees it. }
+        address: { type: string, description: "Where it connects from, as tapeshelf sees it." }
         program: { type: string, description: Its header User-Agent. }
         connected_at: { type: string, format: date-time }
         connecting: { type: boolean, description: It has not said yet which drives it has. }
         version: { type: string, description: The version of tapeshelf there. }
-        ltfs: { type: string, description: The version of LTFS there, or empty. }
+        ltfs: { type: string, description: "The version of LTFS there, or empty." }
         scheme:
           type: string
           enum: ["", http, https]
@@ -6580,8 +6585,8 @@ components:
         model: { type: string }
         generation: { type: string, examples: [lto5] }
         device: { type: string, description: Where it is attached on that computer. }
-        spool_bytes: { type: integer, description: How large its spool can become, or 0 without one. }
-        without_spool: { type: string, description: Why it has no spool, or empty. }
+        spool_bytes: { type: integer, description: "How large its spool can become, or 0 without one." }
+        without_spool: { type: string, description: "Why it has no spool, or empty." }
         disk_alone_bytes_per_second: { type: integer, description: "How fast the computer has read the disk of the spool, alone. 0 if it has not measured it." }
         disk_both_bytes_per_second: { type: integer, description: The same while it wrote to it. }
         work:
@@ -6594,11 +6599,11 @@ components:
       required: [at, token, address, computer, code, reason]
       properties:
         at: { type: string, format: date-time }
-        token: { type: string, description: The name of the token, or empty if it was not known. }
+        token: { type: string, description: "The name of the token, or empty if it was not known." }
         address: { type: string }
         computer: { type: string, description: "The name of the computer, or empty if it never said which drives it has." }
         code: { type: string, description: "The code of a refusal, see Error; empty for an end." }
-        reason: { type: string, description: In a sentence, for the user. }
+        reason: { type: string, description: "In a sentence, for the user." }
     DriveCheck:
       type: object
       description: What came of reading a few files of each tape that another drive has written.

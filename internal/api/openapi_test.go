@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"slices"
@@ -40,8 +41,8 @@ func TestErrorCodesAreDocumented(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, code := range fault.Codes() {
-		if !strings.Contains(string(docs), "`"+string(code)+"`") {
-			t.Errorf("docs/api.md does not mention the code %s", code)
+		if row := fmt.Sprintf("\n| `%s` | %d |", code, code.Status()); !strings.Contains(string(docs), row) {
+			t.Errorf("the table of error codes in docs/api.md has no row %q", row[1:])
 		}
 	}
 }

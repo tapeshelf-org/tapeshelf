@@ -20,7 +20,7 @@ This is the reference of the API of tapeshelf, version 1, with which scripts and
 | Pagination | `?limit=` (default 100, max 1000) and `?cursor=`; response `{"items": [...], "next_cursor": "…"}`, null = end. A `limit` outside 1 to 1000, or a cursor from another list → 400. The lists whose response is "page of …" in the tables below come in pages. Every other list is a plain array with all entries in one answer, and stays so in v1. The months of photos have a `cursor` without a `limit`, see there. A page can have fewer entries than `limit`, even none; the list ends only where `next_cursor` is `null` |
 | Errors | `{"error": {"code", "message", "details", "request_id"}}` with stable machine codes. `details` is `{}` when there is nothing to say; `details.field` names a wrong field or parameter. If several settings are wrong, `details.problems` has all of them; see "Changing settings". `request_id` is also in the header `X-Request-Id` of every response, and leads to the server log |
 | Idempotency | `Idempotency-Key` header on any POST; the first response is replayed for 24 h, with the header `Idempotency-Replayed: true`. See "Repeating a request" |
-| Long actions | `202` with a `Job`; `?dry_run=true` returns the plan (tapes needed, sizes, estimates) with `200` and without queueing. An endpoint without a dry run answers `400`, and so does any other query parameter on a request that changes something, so that a typing error never starts the real action |
+| Long actions | `202` with a `Job`; `?dry_run=true` returns the plan (tapes needed, sizes, estimates) with `200` and without queueing. An endpoint without a dry run answers `400`, and so does any other query parameter on a request that changes something, so that a typing error never starts the real action. A GET ignores a query parameter that it does not know |
 | Concurrency | editable resources carry `version`; PATCH with a stale `version` → `409 conflict` with the current one in `details.version`, and without a `version` → `400`. Versions start at 1 |
 
 ### Repeating a request
@@ -327,7 +327,7 @@ type Job struct {
     Title string; Collection string; Tapes []string; Drive string
     SecondDrive string // that reads for it while Drive writes, or ""
     // that may run it next, by role and generation; empty: none may, until a role changes; null: it has ended
-    Drives []string
+    Drives *[]string
     Blocked string  // why none of the drives may run it, and what would help, as a sentence; "" if one may
     TapeIndex, TapeCount int // at which of how many tapes the job is, from 1 on; 0 if it does not count them
     State string // scheduled|queued|waiting|running|pausing|paused|stopped|done|cancelled|failed
@@ -360,7 +360,7 @@ type Drive struct {
     Job *int               // that uses the drive now; not one that only waits for a tape
     Cleaning bool          // a cleaning cartridge is at work; the state is "busy" then
     // the names in the SCSI standard, e.g. "Clean Now"; null if the drive has not said which are active
-    TapeAlerts []string
+    TapeAlerts *[]string
     PowerOnHours, Loads *int // null if the drive does not say them
     LastCleanedAt *time.Time // when tapeshelf noticed the last cleaning; null if it is not known
     AddedAt *time.Time     // null for a drive that tapeshelf cannot use
@@ -420,6 +420,7 @@ type Changes struct {
         Files int; Bytes int64
         Folders []UnassignedFolder // {path, whole, files, bytes, scanned_at}; at most 100
         MoreFolders int
+        Loose Loose // {files, bytes} directly in the storage folder
     }
     // {collection, name, kind, state, copies, scanned_at, since, later_items, later_bytes, volumes} and
     // ChangeAmounts
@@ -474,7 +475,7 @@ type CatalogStatus struct {
     Collections, Items, Files, GoneFiles int // files on the NAS; files deleted from it or moved
     Backup   CatalogBackup
     // {collection, size_bytes, summary_pictures_bytes}; null if this instance makes none, as the demo
-    Previews []PreviewUsage
+    Previews *[]PreviewUsage
     PreviewProgress *PreviewProgress // {state "idle|making", files, done, waits_for_job}; null like previews
 }
 type CatalogBackup struct {
@@ -484,7 +485,7 @@ type CatalogBackup struct {
     LastAt *time.Time        // the newest backup has the catalog as it was then
     FailedAt *time.Time; Problem string // of the last try; null and "" if it did not fail
     OnDataDisk bool          // the folder is on the disk with the catalog
-    Files []BackupFile       // {name, size_bytes, made_at}, the newest first; null if the folder cannot be read now
+    Files *[]BackupFile      // {name, size_bytes, made_at}, the newest first; null if the folder cannot be read now
 }
 
 type Setting[T any] struct { Value T; Source string; EnvVar string } // source: "env" | "ui" | "default"
@@ -521,8 +522,8 @@ type NotificationSettings struct {
 // set: there is one; below admin the value is "https://ntfy.example.org/…", "smtps://…@smtp.example.org:465",
 // "…@example.org"
 type Address struct { Setting[string]; Set bool }
-// secret only on create
-type Token struct { ID, Name string; Scopes []string; CreatedAt time.Time; LastUsedAt *time.Time; Secret string }
+// the answer of POST /tokens, and no other one, has "secret" too
+type Token struct { ID, Name string; Scopes []string; CreatedAt time.Time; LastUsedAt *time.Time }
 
 type LabelLayout struct {
     Kind string; WidthMM, HeightMM float64; Columns, Rows int
@@ -984,8 +985,9 @@ How the queue works:
 The steps of each kind, in their order. A job that writes several tapes, or has to do something again, has some steps more than once, so `steps` can grow while it runs:
 
 - `write`: `summary` if the collection has an exporter, `plan`, `format` for a new tape, `write`, `verify`, `finalize`, and from `plan` on once more for each further volume. See "How a write works".
-- `snapshot`: `prepare`, `plan`, `format` for a new tape, `write`, `verify`, `finalize`. `snapshot_copy` has the same without `prepare`.
-- `copy`: `read`, `format`, `write`, `verify`, `finalize`. With two drives there is no `read`, because the copy is written while the original is read. A copy that goes on with a tape that an earlier job has begun has no `format`.
+- `snapshot`: `prepare`, `plan`, `format` for a new tape, `write`, `verify`, `finalize`.
+- `snapshot_copy`: `plan`, `format` for a new tape, `write`, `verify`, `finalize`.
+- `copy`: `read`, `format`, `write`, `verify`, `finalize`. With two drives there is no `read`, because the copy is written while the original is read. If only one of them is left after `format`, `read` comes then, before `write`. A copy that goes on with a tape that an earlier job has begun has no `format`.
 - `rebuild`: `read`, `format`, `write`, `verify`, `finalize`. With `missing_only` there is no `format`.
 - `migrate`: for each new tape, `read`, `format` and `write` for each old tape that goes onto it, then `verify` and `finalize`. `format` comes once for each new tape. With two drives, `read` comes only for what the old tape could not give.
 - `restore`: `plan`, `read`, `verify`.
@@ -1388,7 +1390,7 @@ The error codes of v1. Each one always comes with the same HTTP status. New code
 | Code | Status | Means |
 | --- | --- | --- |
 | `bad_request` | 400 | the request is wrong; `details.field` names the field or parameter |
-| `confirm_required` | 400 | an action that destroys something needs the confirming word, such as `ERASE` |
+| `confirm_required` | 400 | the answer `erase` to a problem needs the word `ERASE` in `confirm`. `POST /recovery/start-fresh` without its word `FRESH` is `bad_request` |
 | `unauthorized` | 401 | no sign-in or no valid token; see "Access" |
 | `forbidden_scope` | 403 | the scope of the token is too small; `details.scope` has the one that is needed |
 | `not_found` | 404 | there is no such resource, or no such endpoint |
@@ -1410,8 +1412,30 @@ The error codes of v1. Each one always comes with the same HTTP status. New code
 
 ## Versioning and v1 boundaries
 
-- Within v1, changes are additive only: new endpoints, optional fields, enum values, event types, error codes. Clients ignore unknown fields and events.
-- Removing or renaming a field, changing a unit or an ID format requires `/api/v2`; both run side by side for at least one release.
+The contract of v1 is frozen: a script that works with one version of tapeshelf works with every later one that has `/api/v1`, if it follows the rules below. Frozen does not mean that nothing comes.
+
+What can still change within v1:
+
+- New endpoints, new fields in answers, new optional fields and query parameters in requests, new events and new error codes can come. So can new values where a field has one of a list, such as a new `kind` of a job or a new `reason`, and new steps of a job.
+- Texts for people can change at any time: `message` of an error, `title`, `detail`, `blocked` and similar sentences. Compare `code`, `kind`, `state` and the names of steps, never a sentence.
+- The order of the fields in an object can change, and that of a list if this page does not name one.
+
+What cannot change within v1:
+
+- An endpoint, a field, a query parameter, an event, an error code or a value of a list does not go away and gets no other name or meaning.
+- A field keeps its type, its unit and the format of its IDs. One that is always there stays, and one that is never `null` does not become `null`.
+- A request that is accepted now does not need a new field, and an endpoint does not need a larger scope.
+- An error code keeps its HTTP status. A list that is a plain array stays one, and a list in pages stays in pages.
+
+So a script has to:
+
+- ignore fields and events that it does not know, instead of refusing the whole answer. If you make a client from `openapi.yaml`, see that it does so too;
+- expect values that it does not know, and do something harmless with them, such as showing them as they are;
+- treat an error code that it does not know by its status.
+
+The other way round there is no promise: an older tapeshelf refuses a request with a field that only a newer one knows, with `400`. `GET /version` says which one runs.
+
+- A change that breaks one of these rules needs `/api/v2`; both run side by side for at least one release.
 - `openapi.yaml` is the contract. The tests of tapeshelf compare it and the tables of this page with the program, so an endpoint that is here exists, and real answers have the fields that are there.
 - The on-tape format (`/_tapeshelf/` manifest and catalog copy) has its own `format_version`, independent of the API.
 - Two other interfaces have version numbers of their own, and the rules of `/api/v1` are not theirs. The protocol of a computer with tape drives is `tapeshelf-drive/1` in the header `Upgrade` of `GET /drive-agent`; both programs must speak the same version, see [drive-agent.md](drive-agent.md). An exporter follows contract 1 of [exporters.md](exporters.md), which never changes.

@@ -526,6 +526,10 @@ func (c *contract) schemaProblems(n node) []string {
 		}
 		for _, key := range n.keys() {
 			child := n.child(key)
+			// { description: One, or two. } is two entries in YAML.
+			if child.value == nil && strings.Contains(key, " ") {
+				problems = append(problems, fmt.Sprintf("%s: %q is an entry of its own; put a text with a comma in quotes", n.pointer, key))
+			}
 			if key == "schema" || strings.HasSuffix(n.pointer, "/components/schemas") {
 				if _, err := c.compile(child.pointer); err != nil {
 					problems = append(problems, err.Error())

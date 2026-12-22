@@ -1,4 +1,4 @@
-.PHONY: gen gen-check golden-update lint lint-tools lint-rules test build image run ci
+.PHONY: gen gen-check golden-update contract-update lint lint-tools lint-rules test build image run ci
 .PHONY: test-extended test-scale test-image test-vtl test-hw
 .PHONY: screenshots screenshots-site screenshots-year ci-linux test-exporters hardware-comments
 
@@ -64,6 +64,12 @@ gen-check:
 # test uses. Review the diff before you commit it.
 golden-update: gen
 	UPDATE_GOLDEN=1 go test -count=1 ./internal/web/...
+
+# Adds what is new in internal/api/openapi.yaml to the copy of the frozen contract,
+# internal/api/testdata/v1.txt. It refuses a change that breaks scripts; "The frozen
+# contract" in AGENTS.md says what to do then.
+contract-update:
+	UPDATE_CONTRACT=1 go test -count=1 -run '^TestNothingFrozenChanges$$' ./internal/api
 
 # Renders screens in a headless browser and puts each next to its mockup in
 # test/screenshots/index.html, to look at. Nothing compares the pictures.
