@@ -259,6 +259,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `test/browser/screenshots` | the list of screens for `make screenshots`, and in `year.go` for `make screenshots-year`, and the page that compares them with the mockups |
 | `test/e2e` | the `e2e` tier: scenarios with the whole application, simulated drives and the fake clock. See "Scenarios" |
 | `test/golden` | the golden test harness and the expected HTML |
+| `test/userdocs` | the checks of the docs for users in `docs/user`; see "Docs for users" |
 | `test/scale` | the `scale` tier: what a catalog with hundreds of thousands of files must still do |
 | `test/image` | the `image` tier: builds the production image and runs it with `compose.yml` |
 | `test/vm` | the `vtl` tier: the VM with virtual tape drives, and the tests that run the production image in it |
@@ -1713,6 +1714,33 @@ func TestPauseChangesTheCard(t *testing.T) {
 - The browser reaches only `127.0.0.1`, so a page that needs the internet fails.
 - Start every test with `t.Parallel()`. All of them together should stay below 90 seconds on a computer that is not busy; the limit for one package is 3 min 30 s.
 - To repeat a test that failed once: `go test -race -count=50 -run TestPause ./test/browser`. Find the cause of a test that fails now and then; do not run it again until it passes.
+
+## Docs for users
+
+`docs/user/` has the pages for the people who use tapeshelf: somebody at home with a NAS that runs Docker, who has an LTO drive or is about to buy a used one, and has never seen this project. They know what a NAS is, but maybe not LTFS, SAS or what a tape costs. `docs/user/README.md` lists the pages in their order and says for whom each is. `docs/install.md` is the first of them and stays where it is. The website of the project (tapeshelf-org/tapeshelf-org.github.io) shows a copy of the docs of one release, and nobody edits that copy. Everything else in `docs/` is for people who work on tapeshelf.
+
+Rules for a page:
+
+- Plain English, as in `docs/install.md`, and "you". A page goes through what you do in the order in which you do it, and each step says what you should see afterwards.
+- **Bold is only for names on the screen**: a page, a tab, a heading, a button or a field, exactly as the application shows it, such as **Run test** or **Next: storage**. A page inside another one is a path with ` › `: **Settings › Drives**. A text that the application makes with a value in it, such as "It becomes T001", goes into quotes. A warning is `> [!WARNING]` and a note `> [!NOTE]`, as on GitHub; the site shows both.
+- **A picture** is `![what it shows](screenshots/<name>.png)` with the name of a picture of `make screenshots`, such as `08-Home.png` (`Screen.Image` in `test/browser/screenshots`): real pages in demo mode, never the mockups. GitHub shows only the text, because the pictures are not in git, so the text says what the picture shows. The site shows the picture.
+- **Links** to other docs are relative links to their `.md` file, with `#` and the anchor of a heading: `[Install](../install.md#all-variables)`. Addresses of other servers are written in full, with `https://`.
+- **No raw HTML**, except one comment: `<!-- hardware: what has to be measured -->` behind a sentence that is true only for the simulated drive, or that comes from a data sheet and not from a measurement. A number that nobody has measured has one too. tapeshelf-gho.19 replaces each with what the real drive showed, and then makes the check fail on any that is left. The site never shows the comments.
+- **Follow the page against the program** before it is committed: `make run` with the simulated drive and empty folders, for what a new user sees and does, and `TAPESHELF_DEMO=1 make run` for the pages that the pictures show. Every name of a page and a button in it must have been on the screen. The section "What was tried" at its end says what was followed, and what was not.
+- A change of the application that a page describes changes the page in the same commit.
+
+`test/userdocs` checks every Markdown file of `docs/user` in `make ci`. Each check has a folder in its `testdata/bad` with one mistake, and `testdata/good` uses everything that is allowed.
+
+| Check | Fails on |
+| --- | --- |
+| variables | a `TAPESHELF_` variable, also in code, that `internal/config` does not know |
+| names | a part of a bold text that is no constant or string of `internal/web/copy` |
+| links | a relative link to no file, or with `#` to no heading; a path that begins with `/` |
+| pictures | a path other than `screenshots/<name>.png`, a name that `make screenshots` does not make, or no text |
+| HTML | anything but the hardware comment outside of code, and a hardware comment without text |
+| list | a page that `docs/user/README.md` does not link to |
+
+The number of hardware comments is no failure yet. `make ci` prints it as its first line, `go test -v ./test/userdocs` logs it, and `make hardware-comments` lists them with their lines.
 
 ## Conventions
 

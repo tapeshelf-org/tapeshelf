@@ -103,13 +103,20 @@ func WriteBeside(b *chromium.Browser, base, demo string, screens []Screen, mocku
 	return errors.Join(problems...)
 }
 
-func newEntry(s Screen, mockups, out string) (entry, error) {
-	e := entry{Screen: s, Width: defaultWidth}
+// Image is the name of the picture of the screen that Write makes, such as
+// 08-Home.png. The docs for users name pictures by it.
+func (s Screen) Image() string {
 	if s.Mockup == "" {
-		e.Image = strings.Trim(strings.ReplaceAll(s.URL, "/", "-"), "-") + ".png"
+		return strings.Trim(strings.ReplaceAll(s.URL, "/", "-"), "-") + ".png"
+	}
+	return s.Mockup + ".png"
+}
+
+func newEntry(s Screen, mockups, out string) (entry, error) {
+	e := entry{Screen: s, Width: defaultWidth, Image: s.Image()}
+	if s.Mockup == "" {
 		return e, nil
 	}
-	e.Image = s.Mockup + ".png"
 	path := filepath.Join(mockups, e.Image)
 	file, err := os.Open(path)
 	if err != nil {

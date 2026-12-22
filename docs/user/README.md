@@ -1,0 +1,27 @@
+# Docs for users
+
+These pages are for you if you have a NAS that runs Docker, have an LTO tape drive or are about to buy a used one, and have more files than you want to keep only on disks: photos of many years, a collection of games or films, the papers of a family. You know what a NAS is. You do not need to know LTFS, SAS or what a tape costs.
+
+Read them in this order. [Install](../install.md) comes first; it has the commands for the NAS and all variables.
+
+| Page | When you need it |
+| --- | --- |
+| [Install](../install.md) | before anything else: build the image, write `compose.yml`, start tapeshelf |
+| [First setup](first-setup.md) | the first time you open tapeshelf: the drive, your folders, the plan, the first tape and the first day |
+| Collections | not written yet |
+| Snapshots | not written yet |
+| Photos | not written yet |
+| Writing and checking tapes | not written yet |
+| Copies, places and trips | not written yet |
+| Find and restore | not written yet |
+| Reading a tape without tapeshelf | not written yet; [tape-format.md](../tape-format.md) has the details |
+| Summaries and exporters | not written yet; [exporters.md](../exporters.md) has the contract |
+| A drive in another computer | not written yet; [Install](../install.md#a-drive-in-another-computer) has the steps |
+| A new drive | not written yet |
+| When something goes wrong | not written yet; [Install](../install.md#if-something-does-not-work) has a table |
+| Settings | not written yet; [Install](../install.md#all-variables) has all variables |
+| Scripts and the API | not written yet; [api.md](../api.md) is the reference |
+
+From version 1.0 on, the same pages are also on the website of tapeshelf, for the version that they describe. A picture shows there; here on GitHub you see only its text, because the pictures come from `make screenshots` and are not kept in the repository.
+
+How these pages are written, and the checks that `make ci` runs on them, are in [AGENTS.md](../../AGENTS.md#docs-for-users).

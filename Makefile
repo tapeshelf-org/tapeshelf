@@ -1,6 +1,6 @@
 .PHONY: gen gen-check golden-update lint lint-tools lint-rules test build image run ci
 .PHONY: test-extended test-scale test-image test-vtl test-hw
-.PHONY: screenshots screenshots-year ci-linux test-exporters
+.PHONY: screenshots screenshots-year ci-linux test-exporters hardware-comments
 
 # Runs tiers within the limits in test/budget.yml. The clock starts before the
 # tool is compiled, so that counts too. `exec` lets the tool receive the signals
@@ -107,9 +107,16 @@ test-exporters:
 		./cmd/tapeshelf ./test/e2e
 
 # The gating suite: the tiers under `gating` in test/budget.yml, one after
-# another. They include gen-check and lint.
+# another. They include gen-check and lint. The first line says how many sentences
+# of the docs for users still wait for the real drive; that fails nothing yet.
 ci:
+	@echo "docs/user: $$(cat docs/user/*.md | grep -o '<!-- hardware:' | wc -l | tr -d ' ') sentences wait for the real drive; make hardware-comments lists them"
 	$(testbudget) gating
+
+# The sentences of the docs for users that wait for the real drive ("Docs for users"
+# in AGENTS.md), with their files and lines.
+hardware-comments:
+	@grep -n -o '<!-- hardware:[^>]*-->' docs/user/*.md || echo "none"
 
 # `make ci` on Debian, in a container. It tests the files of the working tree, also
 # those that are not committed, and changes none of them: the sources go in through

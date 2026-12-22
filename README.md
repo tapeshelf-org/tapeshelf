@@ -4,7 +4,7 @@ A self-hosted manager for a home LTO tape archive. One Docker container on your 
 
 The design and the plan are finished, and the application is being built. It writes collections to tapes of a simulated drive. It has never used a real one, so do not trust it with data yet.
 
-**[Install tapeshelf](docs/install.md)** on a NAS, step by step.
+**[Install tapeshelf](docs/install.md)** on a NAS, step by step, then go through the **[first setup](docs/user/first-setup.md)**. [docs/user](docs/user/README.md) has all pages for users.
 
 To look at it, or to work on it:
 
@@ -54,6 +54,7 @@ The image contains LTFS 2.4.9.0, built from its source without changes, and the 
 | `AGENTS.md` | package map, commands, conventions and forbidden list for coding agents |
 | `cmd/`, `internal/` | the application |
 | `docs/install.md` | how to install, protect, back up and upgrade it; all variables |
+| `docs/user/` | the docs for users, from the first setup on; `README.md` there lists them |
 | `docs/product.md` | product spec and decisions |
 | `docs/implementation-plan.md` | stack, architecture, repo layout, conventions, risks |
 | `docs/api.md` | `/api/v1` specification |

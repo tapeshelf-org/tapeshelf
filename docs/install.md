@@ -291,7 +291,7 @@ Run `docker compose up -d`, and press "Send a test" in Settings › Notification
 
 ### 9. Finish the setup
 
-Open `http://<address of the NAS>:8420` again and go through the five pages:
+Open `http://<address of the NAS>:8420` again and go through the five pages. [First setup](user/first-setup.md) explains each of them:
 
 1. **Drive.** "Run test" is optional. It needs a blank tape, writes 2 GB to it and erases it. If the tape has data, the test writes nothing and asks first; the page links to where you answer.
 2. **Storage**, as in step 5.
