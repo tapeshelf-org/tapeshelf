@@ -31,3 +31,10 @@
 
 # Python, in test/exporters/
 __pycache__/
+
+# Local tools of the people and agents working here
+/.claude/worktrees/
+/.claude/settings.local.json
+/.serena/
+.env
+.env.*
