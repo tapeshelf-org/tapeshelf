@@ -29,16 +29,17 @@ jobs:
       # One run shows all problems.
       fail-fast: false
       matrix:
-        # Every gating tier of test/budget.yml is in exactly one job; a test in
-        # tools/testbudget checks that.
+        # Every gating tier of test/budget.yml is in exactly one job, or each of its parts
+        # in test/budget-github.yml; a test in tools/testbudget checks that.
         #
         # There are two caches, because a repository has room for 10 GB: `lint` has the
         # programs that check and generate code, `race` the packages compiled with the
-        # race detector. The jobs e2e and browser use most of what unit has compiled, and
-        # compile the rest again each time.
+        # race detector. unit-rest compiles nearly all of them; the other jobs use that, and
+        # compile what is missing again each time.
         include:
           - {job: lint, tiers: gen lint rules, cache: lint, saves: true}
-          - {job: unit, tiers: unit, cache: race, saves: true}
+          - {job: unit-catalog, tiers: unit-catalog, cache: race, saves: false}
+          - {job: unit-rest, tiers: unit-rest, cache: race, saves: true}
           - {job: e2e, tiers: e2e, cache: race, saves: false}
           - {job: browser, tiers: browser, cache: race, saves: false}
     runs-on: ubuntu-24.04

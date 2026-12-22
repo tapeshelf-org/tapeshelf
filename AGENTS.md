@@ -57,7 +57,7 @@ make image                             # the production image, with LTFS; compos
 - A golden test fails when a template renders other HTML than before. If the change is intended, run `make golden-update` and review the diff.
 - The browser tests start a browser of their own without a window; they never touch one that is open. `CHROME_PATH` names the program if it is not found or if you want another one. Without a browser, `make ci` fails.
 - New behaviour comes with its tests in the same change. Tests listen on port 0, never on a fixed port.
-- The full test suite must never take more than 15 minutes. `make ci` fails above 12 minutes; the limits are in `test/budget.yml`, and raising one is the owner's decision. `AGENTS.md`, "Test budget", says what to do with a check that does not fit. Until the first release, the owner's Mac is the reference machine. GitHub Actions runs the same tiers on Debian for each push to main and each pull request, in four jobs with the limits of `test/budget-github.yml`; `AGENTS.md`, "Where it runs", says how to repeat one of them.
+- The full test suite must never take more than 15 minutes. `make ci` fails above 12 minutes; the limits are in `test/budget.yml`, and raising one is the owner's decision. `AGENTS.md`, "Test budget", says what to do with a check that does not fit. Until the first release, the owner's Mac is the reference machine. GitHub Actions runs the same tiers on Debian for each push to main and each pull request, in several jobs with the limits of `test/budget-github.yml`; `AGENTS.md`, "Where it runs", says how to repeat one of them.
 
 ## Test budget
 
@@ -75,20 +75,21 @@ All limits are in `test/budget.yml`. `make ci` fails when one is exceeded, even 
 
 **Where it runs.** The owner's Mac is the reference machine until the first release: the limits are meant for it. `make ci` runs there before a task is done, and the extended tiers run there too. Both are started by hand, and nothing runs at night by itself.
 
-GitHub Actions runs the same tiers for each push to main and for each pull request (`.github/workflows/ci.yml`). A runner has 4 slow processors, so four jobs divide the tiers, and `test/budget-github.yml` has other limits, only for them:
+GitHub Actions runs the same tiers for each push to main and for each pull request (`.github/workflows/ci.yml`). A runner has 4 slow processors, so several jobs divide the tiers, and `test/budget-github.yml` has other limits, only for them:
 
 | Job | Tiers | Limits |
 | --- | --- | --- |
 | `lint` | `gen`, `lint`, `rules` | 15 minutes for the job |
-| `unit` | `unit` | 15 minutes for the job, 8 minutes for one package |
+| `unit-catalog` | the part of `unit` with `internal/catalog`, `collection`, `recovery` and `store` | 15 minutes for the job, 8 minutes for one package |
+| `unit-rest` | the part of `unit` with all other packages | the same |
 | `e2e` | `e2e` | the same |
 | `browser` | `browser` | the same |
-| `make ci` | none | passes only if the four have passed, so it is the one check to require |
+| `make ci` | none | passes only if all the others have passed, so it is the one check to require |
 
 - The last lines of a red job say whether a test failed or a limit was exceeded. Each job keeps its report as the artifact `budget-report-<job>-<attempt>`.
 - To repeat a job, take its tiers: `make ci-linux LINUX_RUN="make ci TIERS='gen lint rules' LIMITS=test/budget-github.yml"`. Without `LIMITS`, the limits of `test/budget.yml` apply.
-- `test/budget-github.yml` has no list of tiers, so there is only the one in `test/budget.yml`. The limits of single tiers do not apply on GitHub.
-- Only runs of main save the Go caches, also when they fail: one from `lint`, and one from `unit` that `e2e` and `browser` use too. Pull requests use the newest ones.
+- `test/budget-github.yml` has no list of tiers, so there is only the one in `test/budget.yml`. It splits `unit` in two, only for GitHub: on the Mac, the packages of one tier run at the same time, but tiers one after another. A new package belongs to `unit-rest`. If one part becomes much slower, move packages, or add a part there and its job in `ci.yml`. The limits of single tiers do not apply on GitHub.
+- Only runs of main save the Go caches, also when they fail: one from `lint`, and one from `unit-rest` that all jobs with Go tests use. Pull requests use the newest ones.
 
 Rules:
 

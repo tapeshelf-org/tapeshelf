@@ -71,6 +71,9 @@ func TestEveryGatingTierRunsInOneJobOnGitHub(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if cfg, err = cfg.override(filepath.Join("../..", githubLimits)); err != nil {
+		t.Fatal(err)
+	}
 	w := readWorkflow(t)
 	for _, p := range w.problems(cfg.Gating) {
 		t.Errorf("%s: %s", workflowFile, p)
@@ -139,8 +142,66 @@ func TestLimitsOnGitHub(t *testing.T) {
 	if got.Budget != 15*time.Minute || got.Ceiling != 15*time.Minute || got.Package != 8*time.Minute {
 		t.Errorf("budget %s, ceiling %s, package %s; the owner has decided 15m, 15m and 8m", got.Budget, got.Ceiling, got.Package)
 	}
-	if got.Gating[limited].Limit != 0 || cfg.Gating[limited].Limit == 0 {
-		t.Errorf("the limit of %s is %s, and %s in the original", got.Gating[limited].Name, got.Gating[limited].Limit, cfg.Gating[limited].Limit)
+	for _, tier := range got.Gating {
+		if tier.Limit != 0 {
+			t.Errorf("the tier %s still has its limit of %s", tier.Name, tier.Limit)
+		}
+	}
+	if cfg.Gating[limited].Limit == 0 {
+		t.Error("the original has lost its limits")
+	}
+}
+
+// TestEveryPackageKeepsItsTierOnGitHub: the parts of a tier have all its packages, and none of
+// another tier. A package has only one owner, so it runs once.
+func TestEveryPackageKeepsItsTierOnGitHub(t *testing.T) {
+	cfg, err := loadConfig(limitsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	github, err := cfg.override(filepath.Join("../..", githubLimits))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := suite{dir: "../..", out: t.Output(), cfg: cfg}
+	packages, err := s.goList(t.Context(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join("../..", githubLimits))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var o overrides
+	if err := yaml.Load(data, &o); err != nil {
+		t.Fatal(err)
+	}
+	parts := map[string][]string{} // by tier
+	for tier, split := range o.Split {
+		for _, p := range split {
+			parts[tier] = append(parts[tier], p.Name)
+		}
+	}
+	seen := map[string]bool{}
+	check := func(rel string) {
+		tier, got := cfg.owner(rel), github.owner(rel)
+		if want := parts[tier]; got != tier && !slices.Contains(want, got) || got == "" {
+			t.Errorf("%s is in the tier %q, and on GitHub in %q", rel, tier, got)
+		}
+		seen[got] = true
+	}
+	for _, p := range packages {
+		check(p.rel())
+	}
+	for _, tier := range github.Gating {
+		if len(tier.Packages) > 0 && !seen[tier.Name] {
+			t.Errorf("no package is in %s", tier.Name)
+		}
+	}
+	// One that nobody has assigned.
+	check("internal/brandnew")
+	if got := github.owner("internal/brandnew"); got != "unit-rest" {
+		t.Errorf("a new package is in %q", got)
 	}
 }
 
@@ -150,13 +211,44 @@ func TestInvalidOverridesAreRejected(t *testing.T) {
 		{"above 15 minutes", "budget: 15m\nceiling: 16m\npackage: 1m\n", "never take more than 15m0s"},
 		{"missing limit", "budget: 15m\nceiling: 15m\n", "must all be set"},
 		{"list of tiers", wideLimits + unitTier, "gating"},
+		{"split of an unknown tier", wideLimits + "split: {typo: [{name: a, packages: [./...]}]}", "not a gating tier"},
+		{"split of a command", wideLimits + "split: {lint: [{name: a, packages: [./...]}]}", "no packages to split"},
+		{"split that leaves packages out", wideLimits + "split: {unit: [{name: a, packages: [./p]}]}", "has its pattern ./..."},
+		{"part with the name of a tier", wideLimits + "split: {unit: [{name: lint, packages: [./...]}]}", "unique name"},
 	} {
-		dir := module(t, wideLimits+`gating: [{name: lint, command: ["true"]}]`, map[string]string{"other.yml": tt.yaml})
+		dir := module(t, wideLimits+`gating: [{name: lint, command: ["true"]}, {name: unit, packages: [./...]}]`, map[string]string{"other.yml": tt.yaml})
 		code, out := runTool(t, dir, "-override", "other.yml", "gating")
 		if code != exitUsage {
 			t.Errorf("%s: exit code = %d, want %d", tt.name, code, exitUsage)
 		}
 		wantOutput(t, out, "other.yml", tt.want)
+	}
+}
+
+func TestPartsOfATier(t *testing.T) {
+	t.Parallel()
+	dir := module(t, wideLimits+`
+gating:
+  - {name: unit, packages: [./...]}
+  - {name: e2e, packages: [./e2e]}
+`, map[string]string{
+		"other.yml":         wideLimits + "split: {unit: [{name: big, packages: [./big/...]}, {name: rest, packages: [./...]}]}\n",
+		"big/one/p_test.go": passingTest,
+		"new/p_test.go":     passingTest,
+		"e2e/p_test.go":     passingTest,
+	})
+	for part, want := range map[string]string{"big": "big/one", "rest": "new"} {
+		code, out := runTool(t, dir, "-override", "other.yml", "gating", part)
+		if code != exitPass {
+			t.Errorf("%s: exit code = %d, want %d:\n%s", part, code, exitPass, out)
+		}
+		if p := readReport(t, dir, "budget-report.json").Tiers[0].Packages; len(p) != 1 || p[0].Package != want {
+			t.Errorf("%s: ran %+v, want only %s", part, p, want)
+		}
+	}
+	// Without the file there are no parts.
+	if code, out := runTool(t, dir, "gating", "big"); code != exitUsage {
+		t.Errorf("exit code = %d, want %d:\n%s", code, exitUsage, out)
 	}
 }
 
