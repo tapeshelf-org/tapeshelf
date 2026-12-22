@@ -161,14 +161,17 @@ func TestMoveAndReplace(t *testing.T) {
 	// Replace. The old tape is in a drive that writes to it, and gets its note by itself.
 	p.click(replace)
 	p.waitUntil("the new tape counts", shows("main", "Games → LTO-7: moved")+` && `+shows("main", "Replaced in the library"))
-	mark := func(text string) string {
-		return `[...document.querySelectorAll(".migration-rows li")].some(row => row.textContent.includes("T001") && row.textContent.includes("` + text + `"))`
+	// The row of the old tape: its number, what is to be done with it, and its state on the right.
+	row := func(test string) string {
+		return `[...document.querySelectorAll(".migration-rows li")].some(row => row.querySelector("code").textContent === "T001" && ` + test + `)`
 	}
-	p.waitUntil("the page asks for the old tape", mark("insert it in the LTO-5 drive"))
+	p.waitUntil("the page asks for the old tape", row(`row.querySelector(".grow").textContent.includes("insert it in the LTO-5 drive")`))
 	if err := errors.Join(old.PullOut(), old.Insert(blank)); err != nil {
 		t.Fatal(err)
 	}
-	p.waitUntil("the old tape is marked", mark("marked")+` && !`+mark("waiting"))
+	// Only the state: while the note is written, the text next to the number says that the tape is
+	// "marked as soon as it is free".
+	p.waitUntil("the old tape is marked", row(`row.querySelector(".grow + .small")?.textContent === "marked"`))
 	if got := value[string](p, `fetch("/api/v1/tapes/T001").then(r => r.json()).then(t => t.state + " " + t.mark.state)`); got != "replaced done" {
 		t.Errorf("the old tape is %q", got)
 	}
