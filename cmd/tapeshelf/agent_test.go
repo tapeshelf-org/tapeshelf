@@ -3,12 +3,15 @@ package main
 import (
 	"encoding/json"
 	"io"
-	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/tapeshelf-org/tapeshelf/test/userdocs"
 )
 
 // tapeshelf and tapeshelf drive-agent with the same program, as two containers would run them. One
@@ -26,18 +29,9 @@ func TestTheDriveAgent(t *testing.T) {
 	agentLog := &logWatcher{addr: make(chan string, 1)}
 	stopped := make(chan error, 1)
 	runUntilSIGTERM(t, server, func(addr string) {
-		res, err := http.Post("http://"+addr+"/api/v1/tokens", "application/json", strings.NewReader(`{"name":"garage","scopes":["drive"]}`))
-		if err != nil {
-			t.Fatal(err)
-		}
-		var token struct{ Secret string }
-		err = json.NewDecoder(res.Body).Decode(&token)
-		res.Body.Close()
-		if err != nil || token.Secret == "" {
-			t.Fatalf("the token: %v", err)
-		}
+		secret := tokenAsDocumented(t, addr)
 		file := filepath.Join(dir, "token")
-		if err := os.WriteFile(file, []byte(token.Secret+"\n"), 0o600); err != nil {
+		if err := os.WriteFile(file, []byte(secret+"\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		environ := []string{"TAPESHELF_AGENT_SERVER=http://" + addr, "TAPESHELF_AGENT_TOKEN_FILE=" + file,
@@ -67,6 +61,37 @@ func TestTheDriveAgent(t *testing.T) {
 	if _, err := os.Stat(health); err == nil {
 		t.Error("the health is still there after the end")
 	}
+}
+
+// tokenAsDocumented makes the token with the command of docs/user/another-computer.md.
+func tokenAsDocumented(t *testing.T, addr string) string {
+	t.Helper()
+	if _, err := exec.LookPath("curl"); err != nil {
+		t.Fatal("this test runs an example with curl: install it")
+	}
+	blocks, err := userdocs.Commands("../../docs/user/another-computer.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const address = "NAS=http://nas:8420\n"
+	if len(blocks) != 1 || !strings.Contains(blocks[0], address) {
+		t.Fatalf("the page should have one block of commands, with %s: %q", address, blocks)
+	}
+	command := exec.CommandContext(t.Context(), "sh", "-e")
+	command.Stdin = strings.NewReader(strings.Replace(blocks[0], address, "NAS=http://"+addr+"\n", 1))
+	command.Env = append(command.Environ(), "no_proxy=*")
+	out, err := command.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var token struct {
+		Secret string
+		Scopes []string
+	}
+	if err := json.Unmarshal(out, &token); err != nil || !strings.HasPrefix(token.Secret, "ts_") || !slices.Equal(token.Scopes, []string{"drive"}) {
+		t.Fatalf("the command of the page gives a token with the scopes %q, %v", token.Scopes, err)
+	}
+	return token.Secret
 }
 
 func waitFor(t *testing.T, what string, f func() bool) {

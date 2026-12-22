@@ -1,0 +1,137 @@
+# A drive in another computer
+
+After this page you know whether your tape drive can stay in a computer that is not the NAS, how to connect that computer, and what you do when a job waits for it.
+
+> [!WARNING]
+> tapeshelf has never used a real tape drive. These steps were followed with the simulated drive of tapeshelf, and with both programs on one computer. Until the runs in [hardware-runs.md](../hardware-runs.md) are done, put only tapes into the drive that may be lost, and do not delete anything because tapeshelf has it on a tape.
+
+The pictures show tapeshelf with made-up data, the household of its demo mode. The computer with the drive is called workshop there.
+
+| You want to | Go to |
+| --- | --- |
+| know whether this is for you | [When it helps](#when-it-helps) |
+| connect the computer | [Connect it](#connect-it) |
+| know where your files are in between | [What happens to a file](#what-happens-to-a-file) |
+| find out why a tape takes so long | [The slowest part](#the-slowest-part) |
+| know when the computer has to be on | [Switch it on for a job](#switch-it-on-for-a-job) |
+| know why it does not connect | [If it does not connect](#if-it-does-not-connect) |
+
+## When it helps
+
+tapeshelf runs on the NAS and is on all day. A tape drive needs a SAS card, makes noise, and works only some hours a month. So it can be in another computer that runs Linux with Docker, and that you switch on when there is something to write. That computer needs:
+
+- the drive, with its SAS card and cable. [Install](../install.md#1-look-at-the-nas), step 1, shows how to see whether Linux has found it;
+- a disk with room for some hundred GB, better an SSD, on which files wait for the tape;
+- the network at home. A cable with one gigabit is enough for LTO-5 to LTO-7. <!-- hardware: how fast files reach a drive in another computer through one gigabit, and whether that is enough for the drive -->
+
+If the drive fits into the NAS, put it there. That is simpler, and [Install](../install.md#7-connect-the-tape-drive), step 7, connects it.
+
+The small program on that computer is called the drive agent. It is the same image as tapeshelf, started with the command `tapeshelf drive-agent`. It has no page of its own, and keeps no catalog and no list of your files: everything that you do stays on the pages of tapeshelf. It calls tapeshelf, and not the other way round, so you open no port on that computer.
+
+## Connect it
+
+[Install](../install.md#a-drive-in-another-computer) has the files and the commands. In short:
+
+1. Make a token for the computer. It has the scope `drive`, which can do nothing else than connect a drive. The form in **Settings › Access & API** does not offer this scope yet, so make the token with a command on the NAS:
+
+   ```sh
+   NAS=http://nas:8420
+   curl -d '{"name": "Workshop drive", "scopes": ["drive"]}' $NAS/api/v1/tokens
+   ```
+
+   Replace the address by yours. The answer has the token behind `"secret"`; it begins with `ts_`, and is shown only this once. If your tapeshelf has a sign-in, first make a token with **Everything** in **Settings › Access & API**, and add `-H "Authorization: Bearer ts_…"` with it to the command. Revoke that one afterwards.
+2. On the computer with the drive, build the image from the same version as on the NAS. Put the token into `secrets/drive_token`, next to `compose.agent.yml`.
+3. In `compose.agent.yml`, set the address of tapeshelf, the name of the computer and the folder for the spool. The name is what the pages show later, so choose one that you know, such as `workshop`.
+4. Switch off automatic sleep on that computer, at least while jobs run. A computer that sleeps breaks the connection. <!-- hardware: whether the drive and LTFS survive sleep -->
+5. Start it. If you use a reverse proxy with nginx, it needs a few more lines, which [Install](../install.md#3-let-the-upgrade-through-the-proxy) has.
+
+Open **Settings › Drives**. Within some seconds, you should see the computer with **Connected**, and below it a card for its drive.
+
+![Settings, Drives, with the computer workshop, which is connected, its drive that writes to T008, the spool with what waits there, and the slowest part of the way](screenshots/51-DrivesAgent.png)
+
+If it is the only drive that tapeshelf has ever seen, it gets all jobs by itself. If there is another one, the new drive says **New** and gets no jobs until you choose; [A new drive](new-drive.md#a-second-drive) goes on from there.
+
+With an address that begins with `http://`, the card says that everybody in your network can read the token and the files. At home, that is usually all right. Through the internet it is not: use `https://` there. Whoever has the token can pretend to be your drive and get the files that a job writes, so keep it as safe as the files. If the computer is sold or stolen, press **Revoke** next to its token in **Settings › Access & API**.
+
+## What happens to a file
+
+A tape wants its files without a pause, and a network has pauses. So the files wait on the disk of the computer with the drive first. This place is called the spool.
+
+1. tapeshelf reads a file on the NAS and sends it to the spool.
+2. As soon as enough has come that the tape can run without stopping, the drive begins to write. <!-- hardware: that the tape runs without stopping from the spool -->
+3. At the end, the tape is read back as for every drive. That happens on the computer with the drive, so the files do not travel a second time.
+
+Only what is on the tape counts, never what waits in the spool. The job on **Jobs** says how much waits there.
+
+- The size of the spool is a variable in `compose.agent.yml`, `TAPESHELF_AGENT_SPOOL_GB`, 200 GB if you set nothing. If the disk has less room, or the folder cannot be used, the card says **No spool** and why. Jobs then work without it, as with a drive in the NAS.
+- When the tape starts is in **Settings › Drives**, under **When the tape starts in a drive on another computer**. The first choice is right for most homes. Choose **When all files of the tape are there** if the tape stops often all the same, and you do not mind waiting longer.
+
+`/staging` and the page about [slow folders](tapes.md#slow-folders) are for drives in the NAS. A copy of a tape still needs `/staging` if you have one drive only.
+
+## The slowest part
+
+While a job writes to the drive, its card and the page **Jobs** say which part of the way is the slowest: **The NAS**, **The network**, **The disk of the spool** or **The drive**.
+
+![Jobs, with a job that writes through the spool of workshop, and a table with the speed of each part](screenshots/demo-another-computer-jobs.png)
+
+Below it is what that means for a full tape: how many hours it takes, and how often the tape stops. The numbers are measured on your computers, except the one of the drive, which is from its data sheet. <!-- hardware: how fast a real drive writes from the spool -->
+
+| The slowest part | What helps |
+| --- | --- |
+| **The drive** | nothing, and nothing is wrong. This is how it should be |
+| **The network** | a cable in place of Wi-Fi. If the page names a larger spool that would help, set it |
+| **The NAS** | less other work for its disks during the job |
+| **The disk of the spool** | a faster disk, such as an SSD, for the spool |
+
+A few stops for a whole tape are no problem. The page says when it is not worth to change anything.
+
+## Switch it on for a job
+
+You need the computer only when a job needs the drive. Everything else works without it: finding files, looking at photos, adding jobs, planning a trip.
+
+If jobs wait and the computer is off, **Overview** and **Jobs** say so, such as "4 jobs wait. Switch on the computer with the drive.", with about how long the jobs take.
+
+![Jobs, with a card that says that four jobs wait and that the computer with the drive has to be switched on](screenshots/52-JobsAgent.png)
+
+After ten minutes, you also get a message, if **A tape needs changing** is ticked in **Settings › Notifications**.
+
+1. Look at **Jobs** to see which tapes will be needed, so you go there only once.
+2. Switch the computer on. Within a minute after it has started, the drive is back, and the first job goes on by itself.
+3. Insert the tapes that the jobs ask for, as with every drive.
+4. When nothing runs any more, switch the computer off. Shut it down in the usual way, and do not cut its power.
+
+If you shut it down while a job writes, nothing breaks. The drive finishes the file in hand, and the tape gets its list of files. That can take some minutes, so let the computer do it. <!-- hardware: how long LTFS needs to finish a tape at a shutdown, and that 10 minutes are enough --> When it is on again, the job goes on by itself.
+
+If the power fails, or somebody pulls the plug, tapeshelf asks on **Problems** before it goes on, under **Stopped by a power cut**. Press **Continue**. <!-- hardware: what a power cut of only the computer with the drive leaves on a tape -->
+
+If only the network is gone for a while, the drive writes on with what it has, and the job waits until the computer is there again. Its card can say **Still busy** then, until the drive is done with that.
+
+tapeshelf cannot switch the computer on for you.
+
+## If it does not connect
+
+**Settings › Drives** says under **A computer was refused** what is wrong, as long as the computer reaches tapeshelf at all. The log of the agent has the same: `docker compose -f compose.agent.yml logs --tail 20`.
+
+| What you see | What to do |
+| --- | --- |
+| "The API token is wrong or was revoked." | Make a new token, and put it into `secrets/drive_token`. Then restart the agent |
+| "install the same version on both" | One of the programs is older, and the text says which. Build its image from the version of the other one |
+| "the proxy has to pass on the headers Upgrade and Connection" | [Install](../install.md#3-let-the-upgrade-through-the-proxy) has the lines |
+| "A token is for one computer" | Two computers use the same token. Make another one for the second |
+| "It has no tape drive that tapeshelf can use." | The computer is connected, but its drive is not found. [The drive is not found](troubleshooting.md#the-drive-is-not-found) helps on that computer, too |
+| **Settings › Drives** says nothing at all | The computer does not reach tapeshelf. Look at the address in `compose.agent.yml`, and open it in a browser on that computer |
+
+The agent tries again by itself, at least once a minute. You restart it only after you have changed one of its files.
+
+
+## What was tried
+
+On 2026-12-22, tapeshelf and the drive agent ran as two programs on one computer, the agent with its simulated LTO-5 drive. The token was made with the command of this page, and a test of tapeshelf runs that command too. The computer appeared in **Settings › Drives**, its drive got all jobs, and a small tape was written through the spool. The agent was stopped in the middle of it and started again, and the job went on by itself. Then it was killed, which showed **Stopped by a power cut**, and **Continue** worked. The token was revoked, and the page said why the computer was refused. The slowest part, the card of a computer that is off and the pictures were seen in the demo mode of tapeshelf. Not tried:
+
+| What | Why |
+| --- | --- |
+| a real drive and real tapes | none was there. The sentences that depend on one have a mark in the source of this page |
+| two computers with a network between them | both programs were on one. So nothing here says whether your network is fast enough |
+| `compose.agent.yml` in a container, and a reverse proxy | the program was started without them |
+| sleep, and a real shutdown | only the program was stopped, not the computer |
+| the other rows of the table with errors | the texts come from the program, and its tests show them |

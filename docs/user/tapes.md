@@ -203,7 +203,7 @@ These words are in the column **Status** on **Tapes**:
 | **Replaced** | another tape has everything that was on it | nothing |
 | **Retired** | nobody needs it | you can use the cartridge again |
 
-If a tape is gone or broken, choose it on **Tapes** and press **Mark as lost or damaged…**. The page first says what is still safe without the tape, and nothing changes before you press one of its buttons. [If a tape is lost](copies.md#if-a-tape-is-lost) goes through it.
+If a tape is gone or broken, choose it on **Tapes** and press **Mark as lost or damaged…**. The page first says what is still safe without the tape, and nothing changes before you press one of its buttons. [A tape that is lost or damaged](troubleshooting.md#a-tape-that-is-lost-or-damaged) goes through it.
 
 ## What was tried
 

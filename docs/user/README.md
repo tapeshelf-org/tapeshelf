@@ -16,9 +16,9 @@ Read them in this order. [Install](../install.md) comes first; it has the comman
 | [Find and restore](restore.md) | you want something back: a file, a folder, a photo, or a folder as it was on a date |
 | [Reading a tape without tapeshelf](without-tapeshelf.md) | tapeshelf is gone, and you have only the tapes; [tape-format.md](../tape-format.md) has the details |
 | [Summaries and exporters](summaries.md) | you want to see titles and pictures of your games, films or papers; [exporters.md](../exporters.md) has the contract for whoever writes an exporter |
-| A drive in another computer | not written yet; [Install](../install.md#a-drive-in-another-computer) has the steps |
-| A new drive | not written yet |
-| When something goes wrong | not written yet; [Install](../install.md#if-something-does-not-work) has a table |
+| [A drive in another computer](another-computer.md) | the drive is not in the NAS, but in a computer that you switch on only for tapes |
+| [A new drive](new-drive.md) | you connect a second drive, the old one breaks, or you want newer tapes |
+| [When something goes wrong](troubleshooting.md) | a job has stopped, a tape is lost or broken, the catalog is gone, or tapeshelf does not find the drive |
 | [Settings](settings.md) | you want messages on your phone, a sign-in, other tape numbers, or a backup of the catalog; [Install](../install.md#all-variables) has all variables |
 | [Scripts and the API](scripts.md) | a script or Home Assistant should start scans and jobs, or show the state; [api.md](../api.md) is the reference |
 

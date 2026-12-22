@@ -538,7 +538,7 @@ The tape drive does not have to be in the NAS. A computer that is on only for ba
 
 ### 1. Make a token
 
-In Settings › Access & API, create a token with the scope `drive`, one for each such computer. It can do nothing else. Put its secret into a file next to `compose.agent.yml` on that computer:
+Create a token with the scope `drive`, one for each such computer. It can do nothing else. The form in Settings › Access & API does not offer this scope yet; [Connect it](user/another-computer.md#connect-it) has the command. Put its secret into a file next to `compose.agent.yml` on that computer:
 
 ```bash
 mkdir -p secrets && (umask 077 && printf '%s' 'ts_…' > secrets/drive_token)

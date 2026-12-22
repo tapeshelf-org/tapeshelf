@@ -163,16 +163,9 @@ You should see the labels at their place on the sheet, and the page now says tha
 
 ## If a tape is lost
 
-Do not buy anything yet. Choose the tape on **Tapes** and press **Mark as lost or damaged…**. The page first says how many of its files are still on your NAS or on another tape, and how many exist nowhere else. Nothing changes before you press one of its buttons.
-
-1. Choose **Lost**, **Damaged** or **Destroyed or thrown away**.
-2. Press one of the buttons below. "Only mark as lost" does that and nothing else. "Mark lost and rebuild" also opens the plan for a new tape, and nothing is written before you press **Rebuild now** there.
+Do not buy anything yet. Choose the tape on **Tapes** and press **Mark as lost or damaged…**. [A tape that is lost or damaged](troubleshooting.md#a-tape-that-is-lost-or-damaged) goes through the page and says what you can do with each kind of loss.
 
 If the lost tape was a second copy, tapeshelf adds a job for a new one by itself, and reads it from the first. The new tape then has the next free number, such as T012, and not the one of the old copy.
-
-The tape does not count any more, and no restore asks for it. If a lost tape turns up, choose it on **Tapes** and press **Mark it as found**. It then counts again, as long as no other tape is complete in its place.
-
-If you need the files now and not a new tape, [Find and restore](restore.md) takes them from the copy that is left. The page says which tape to fetch, and from where.
 
 ## What was tried
 
