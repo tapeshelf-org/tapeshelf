@@ -799,9 +799,9 @@ func newMarkNotice(d data, t library.Tape, now time.Time) []NoticeVM {
 			n.Text = copy.TapeMarkInterrupted
 		case drive.BusyWithoutJob(t.ID):
 			n.Text = copy.TapeMarkWriting
-		case m.Rests(drive.Loaded.Stay):
+		case m.Rests(drive.Loaded.Stay) && drive.Role != drives.RoleReadOnly:
 			n.Text = copy.TapeMarkAgain
-		default: // tapeshelf has started again since, and writes it as soon as nobody needs the drive
+		default: // it only reads by its role, or tapeshelf has started again since
 			n.Text = copy.TapeMarkInterrupted
 		}
 	default:

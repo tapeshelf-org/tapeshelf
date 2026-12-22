@@ -623,11 +623,12 @@ A job that needs a blank tape, also a drive test, does this:
 
 ### The page Jobs
 
+- **The card of a job names the tape that it uses now**, not every tape that it needs. A copy, a rebuild and a move with one drive name the tape that they read, and then the new one. With two drives, they name both as long as files go from one to the other, and only the new tape while it is read back. While a job is paused or has stopped, that stays. While it waits for a tape, the card names only the one to insert.
 - **How long something takes** comes from how fast the drive was lately. For each kind of job and each of its steps that moves data, it is the middle one of the last five that took at least a minute. As long as nobody has measured that, it is the speed that the drive can reach with the tape, which is the best case. With several drives, nobody knows which one takes a job, so there are no times.
 - A job in the queue says how much it moves, when somebody has to insert which tapes, and about how long it takes. The time until a tape is needed includes reading back what is written before. What is not known is left out.
 - **The box "Blank tapes"** has the number that somebody has counted, for which tapes they are planned, and how many to buy. Typing another number corrects it. tapeshelf takes off one for each blank tape that it writes to.
 - **The box "Notifications"** says what each channel tells somebody, and leads to the settings.
-- **The list "Done"** says how each job has ended. A write or a copy is "verified" when everything was read back. A check is "healthy", or "not healthy" if something on the tape is wrong. A job that a problem has held up and that is done now has "finished late", with what was in the way, and from when until when. That somebody had to insert a tape or had to type ERASE is no such problem. A cancelled job says how far it came: the step and how much of it was done, what it has left on the tape, and what it has written to the tape before. It does not say any more what it has asked for.
+- **The list "Done"** says how each job has ended. A write or a copy is "verified" when everything was read back. A check is "healthy", or "not healthy" if something on the tape is wrong. The check of a drive that could not read some of the tapes is "not all readable", in amber and not in red, because the drive can be what is wrong. A job that a problem has held up and that is done now has "finished late", with what was in the way, and from when until when. That somebody had to insert a tape or had to type ERASE is no such problem. A cancelled job says how far it came: the step and how much of it was done, what it has left on the tape, and what it has written to the tape before. It does not say any more what it has asked for.
 - **A button acts on what its card shows.** If somebody else was faster, or the job or the tape is another one by now, nothing happens: the card shows what is there now, with a message. This goes for "Skip, run the next job", "Remind me in 1 h", "Eject now" and every answer to a problem.
 
 ### A job that waits for a tape
@@ -1323,7 +1324,7 @@ If no drive with a fitting role can use the tape at all, the role alone decides,
 - Nobody has to fetch fifty tapes in one day. The job takes whichever of its tapes is inserted, in any order, and ejects it when it is done. Other jobs get the drive while it waits. It can be cancelled at any time, and the next check has only the tapes that are left.
 - Of a file over 1 GB, only the first gigabyte is read. Then the drive says that it can read it, and nothing is compared.
 - After three files that cannot be read, the answer is clear, and the next tape follows.
-- A tape that this drive cannot read keeps its state, because the drive can be what is wrong. The job ends with a warning that names such tapes. An ordinary check says what is wrong with a tape.
+- A tape that this drive cannot read keeps its state, because the drive can be what is wrong. The job ends with a warning that names such tapes, and the list "Done" says "not all readable". An ordinary check says what is wrong with a tape.
 
 ### A copy with two drives
 
@@ -1613,7 +1614,7 @@ The job that copies a collection to new tapes and reads them back is built, and 
 - The page about a collection follows the newest move job of the collection, also after the replacement. Before the replacement it says what each old tape will become, as the library would decide it at that moment.
 - Files that no new tape has, because nobody had them any more, are listed with a link to them. Replace then asks first, and sends their number, which the server wants.
 - "change" next to what becomes of the old tapes switches to a replacement that keeps no old tape as a copy. It is in the address of the page, and the button sends it.
-- After the replacement, every old tape has a row with the state of its note, also while it is being written. "Mark later" for a tape that is not in a drive stops the page from asking for it; the note is then written whenever the tape is in a drive. "Print stickers" leads to Print labels with these tapes.
+- After the replacement, every old tape has a row with the state of its note, also while it is being written. The row promises only what tapeshelf does by itself. A tape in a drive that only reads by its role gets no note there, so the row says to eject it and to insert it in the other drive. If only the chip could not get the name, the tape counts as marked, and the row says what is missing. "Mark later" for a tape that somebody has to insert stops the page from asking for it; the note is then written whenever the tape is in a drive. "Print stickers" leads to Print labels with these tapes.
 - The panel of a tape on the page Tapes shows the note of an old tape and whether it is written.
 
 ### The plan and its choices
@@ -1736,7 +1737,7 @@ Nothing changes in the library until somebody presses "Replace in library". Then
 
 - **tapeshelf writes it by itself**, as soon as such a tape is in a drive that has nothing to do. Nobody has to insert a tape only for that; the yearly check is soon enough. A job that needs the tape or the drive goes first, also one that is planned for the next 15 minutes. A drive that only reads by its role writes no note.
 - It is the only thing that is ever written to an old tape. It changes no other file, and the file gets its name only when it is complete.
-- **Some tapes get only the chip:** a write-protected one, one that the drive can only read, one that has errors or has to be checked first, and one that is almost full or was not ejected properly the last time. A write can do harm there, and the note is not worth it. The API says what is missing, in `mark` of the tape, and tapeshelf tries again when the tape is inserted the next time. Some drives may refuse to write to the chip of a write-protected cartridge; then that is missing too.
+- **Some tapes get only the chip:** a write-protected one, one that the drive can only read, one that has errors or has to be checked first, and one that is almost full or was not ejected properly the last time. A write can do harm there, and the note is not worth it. The API says what is missing, in `mark` of the tape, and tapeshelf tries the file again when the tape is inserted the next time, unless the tape is damaged. Some drives may refuse to write to the chip of a write-protected cartridge; then that is missing too. A name that is missing only in the chip is not tried again.
 - If writing fails, the tape is brought back to its last good state at once. After a power cut, that happens as soon as tapeshelf runs again and has the tape in a drive. The files of the tape are not affected by either.
 - **If the note was interrupted**, tapeshelf tries it again after a restart, its own or that of the drive, or when the tape is inserted the next time, and not before. While such a tape is still in the drive, Tapes and Move collections say what to do: eject it and insert it again.
 - When the tape becomes something else, for example because it is kept, the note is written again.

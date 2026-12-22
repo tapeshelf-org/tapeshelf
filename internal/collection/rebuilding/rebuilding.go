@@ -45,6 +45,7 @@ package rebuilding
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -355,6 +356,9 @@ func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 	if err := w.leaveUnusable(ctx); err != nil {
 		return w.Explain(ctx, job.Outcome{}, err)
 	}
+	if err := w.name(); err != nil {
+		return w.Explain(ctx, job.Outcome{}, err)
+	}
 	name := run.Step()
 	if w.c.UUID == "" && (name == job.StepWrite || name == job.StepVerify || name == job.StepFinalize) && !w.c.Fine {
 		return job.End(job.StepFormat, job.StepWrite, job.StepVerify, job.StepFinalize), nil // the last tape was given up
@@ -363,7 +367,27 @@ func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 		job.StepRead: w.read, job.StepFormat: w.format, job.StepWrite: w.Write, job.StepVerify: w.Verify, job.StepFinalize: w.finalize,
 	}[name]
 	out, err := step(ctx)
-	return w.Close(ctx, out, err)
+	if out, err = w.Close(ctx, out, err); err != nil {
+		return out, err
+	}
+	return w.Explain(ctx, out, w.name())
+}
+
+// name says on the pages which tapes the job works with now: the one that it reads, the new one, or
+// both if it has two drives for them. While it reads the NAS, that is the tape whose files it looks for.
+func (w *work) name() error {
+	from := cmp.Or(w.c.asks().Tape, w.r.Tape)
+	reads := !w.c.Staged
+	if m := w.c.Move; m != nil {
+		if m.Both && !m.Over && !m.now().read() {
+			return w.Uses(from, w.c.State.Tape)
+		}
+		reads = w.c.moveSteps()[0] == job.StepRead
+	}
+	if reads {
+		return w.Uses(from)
+	}
+	return w.Uses(w.c.State.Tape)
 }
 
 // leaveUnusable looks at the new tape before a step. Nobody has to bring one that is of no use.

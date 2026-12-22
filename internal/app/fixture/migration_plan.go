@@ -170,7 +170,7 @@ func (h *household) checked(p *app.MoveProgress) {
 		}
 		for _, d := range h.drives {
 			if d.Loaded != nil && d.Loaded.Tape == t.ID {
-				one.Drive = d.Serial
+				one.Drive, one.In = d.Serial, d.Generation
 			}
 		}
 		p.OldTapes = append(p.OldTapes, one)

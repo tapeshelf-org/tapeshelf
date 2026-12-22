@@ -622,7 +622,8 @@ As of December 22, 2026: 1374 decisions; 1351 with a test, 23 not testable here;
 | A queued job says what it moves, when to insert which tapes, and how long, reading back included. | `internal/app` `TestTapeChanges` |
 | "Blank tapes" shows the counted number, what they are planned for and what to buy; typing corrects it; each format takes one. | `internal/web/pages/jobs` `TestBlank`; `internal/library` `TestBlankTapes` |
 | "Notifications" says what each channel tells and links to the settings. | `internal/web/pages/jobs` `TestPage` (golden `test/golden/pages/jobs/page.html`) |
-| "Done" says verified, healthy or not healthy, finished late with the reason, and how far a cancelled job came. | `internal/web/pages/jobs` `TestDone`, `TestHowFarACancelledJobCame` |
+| The card of a job names the tape that it uses now: a copy, a rebuild and a move the one that they read, then the new one, or both with two drives; while it waits, only the tape to insert. | `internal/collection/copying` and `internal/collection/rebuilding` `TestTheTapesInUse`; `internal/web/pages/jobs` `TestNamesTheTapeToInsert` |
+| "Done" says verified, healthy or not healthy, not all readable for the check of a drive, finished late with the reason, and how far a cancelled job came. | `internal/web/pages/jobs` `TestDone`, `TestHowFarACancelledJobCame` |
 | A button acts only on what its card shows; if things changed, nothing happens and the card shows the new state. | `internal/web/pages/jobs` `TestActions`; `internal/tape/blanktape` `TestAnswersThatComeTooLate` |
 
 ### A job that waits for a tape
@@ -1348,7 +1349,7 @@ As of December 22, 2026: 1374 decisions; 1351 with a test, 23 not testable here;
 | The check ejects each tape when it is done with it. | `test/e2e` `TestCanTheNewDriveReadTheOldTapes` (`wantEmpty`, also after the last tape) |
 | Of a file over 1 GB only the first gigabyte is read, and nothing is compared. | `internal/library/checking/drivecheck` `TestALargeFileIsReadInPart` |
 | After three files that cannot be read, the check goes on with the next tape. | `test/e2e` `TestCanTheNewDriveReadTheOldTapes` ("T001 3/3") |
-| A tape that the drive cannot read keeps its state; the job ends with a warning that names such tapes. | `test/e2e` `TestCanTheNewDriveReadTheOldTapes` ("This drive cannot read T001, T004 well.", no tape `check_due` or `damaged`) |
+| A tape that the drive cannot read keeps its state; the job ends with a warning that names such tapes. | `test/e2e` `TestCanTheNewDriveReadTheOldTapes` ("This drive cannot read T001, T004 well.", no tape `check_due` or `damaged`, "not all readable" in the list "Done") |
 
 ### A copy with two drives
 
@@ -1607,6 +1608,7 @@ As of December 22, 2026: 1374 decisions; 1351 with a test, 23 not testable here;
 | Files that no new tape has are listed with a link; Replace asks first and sends their number. | `internal/web/pages/migration` `TestReplaceAndMarks` |
 | "change" switches to a replacement that keeps no old tape as a copy, in the address and in what the button sends. | `internal/web/pages/migration` `TestReplaceAndMarks` |
 | After the replacement every old tape has a row with its note, also while it is being written; "Mark later" and "Print stickers" exist only then. | `internal/web/pages/migration` `TestReplaceAndMarks`, `TestMove` (case "marking"); `internal/app` `TestTheNoteIsBeingWritten`; `test/browser` `TestMoveAndReplace`; `test/e2e` `TestMoveToTwoNewTapes` (labels) |
+| The row of an old tape promises only what happens: it says to use the other drive if this one only reads by its role, and what is missing for good. | `internal/web/pages/migration` `TestReplaceAndMarks`; `internal/app` `TestTheRestOfANote` |
 | The tape panel shows the note of an old tape and whether it is written. | `internal/web/pages/tapes` `TestTheNoteOnAnOldTape` |
 
 ### The plan and its choices

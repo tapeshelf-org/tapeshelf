@@ -410,6 +410,14 @@ func (w *Work) setTapes() error {
 	return nil
 }
 
+// Uses says which tapes the job works with now, the one that it writes last.
+func (w *Work) Uses(numbers ...string) error {
+	if err := w.Run.SetPresent(numbers...); err != nil {
+		return StoreError{err}
+	}
+	return nil
+}
+
 // Leave lets the job go on with the next blank tape. Nobody ever completes the tape that it leaves,
 // so that one is retired, unless somebody has marked it already. The volume would have two tapes
 // for one copy otherwise.

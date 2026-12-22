@@ -279,6 +279,11 @@ type OldTape struct {
 	// ChipOnly means that only its chip says it, because the tape itself could not get the file, as
 	// one that is write-protected.
 	ChipOnly bool
+	// FileOnly is the other way round: the tape has the file, and its chip could not get the name. That
+	// is not tried again.
+	FileOnly bool
+	// NoNote means that the tape could get neither, and that nobody tries again. Only the sticker says it.
+	NoNote bool
 	// Later means that nobody wants to insert it only for the note. It gets the note the next time
 	// that it is in a drive.
 	Later bool
@@ -291,6 +296,10 @@ type OldTape struct {
 	Rests bool
 	// Drive is the serial number of the drive that has the tape now, or "".
 	Drive string
+	// In is the generation of that drive, and OnlyReads means that its role is to read, so that it
+	// writes no note.
+	In        tape.Generation
+	OnlyReads bool
 }
 
 // Reads reports whether the new drive reads all old tapes, and Writes whether it can add

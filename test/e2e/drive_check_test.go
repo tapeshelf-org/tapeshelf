@@ -128,6 +128,7 @@ func TestCanTheNewDriveReadTheOldTapes(t *testing.T) {
 		if text := steps(j); !strings.Contains(text, "This drive cannot read T001, T004 well.") {
 			t.Errorf("the job says %s", text)
 		}
+		s.wantPage("/jobs", "This drive cannot read T001, T004 well.", "✕ not all readable")
 		next.wantChecked("at the end", "T002 20/0, T001 3/3, T004 0/0, T003 20/0, left")
 		for _, one := range get[[]api.Tape](s, "/api/v1/tapes") {
 			if one.State == "check_due" || one.State == "damaged" {

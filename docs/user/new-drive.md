@@ -60,7 +60,7 @@ What changes with two drives:
 
 ### Check that it reads your tapes
 
-Two drives are never quite the same, and it is better to find that out now than on the day when you need a file. Press **Check the old tapes** on the card of the new drive. The job reads some files of each tape, and you insert the tapes in any order, today or over some weeks. If the drive cannot read one, the card names the tape. Copy it with the drive that still reads it. <!-- hardware: how long this check takes for each tape, and whether two real drives read the tapes of each other -->
+Two drives are never quite the same, and it is better to find that out now than on the day when you need a file. Press **Check the old tapes** on the card of the new drive. The job reads some files of each tape, and you insert the tapes in any order, today or over some weeks. If the drive cannot read one, the card names the tape, and the page **Jobs** says ✕ not all readable at the end. Copy it with the drive that still reads it. <!-- hardware: how long this check takes for each tape, and whether two real drives read the tapes of each other -->
 
 ## A drive that breaks
 
@@ -130,7 +130,7 @@ You should see that restores, checks and new files use the new tape from then on
 
 ### The note and the sticker
 
-tapeshelf writes on each old tape what it is now, so that nobody takes it for the current one. It does so by itself when the tape is in a drive that has nothing to do. Insert the tapes for that now, or press **Mark later**, and it happens at the next check. <!-- hardware: that a real drive writes the name into the chip of an old tape -->
+tapeshelf writes on each old tape what it is now, so that nobody takes it for the current one. It does so by itself when the tape is in a drive that has nothing to do. A drive with the role **Read only** does not do it, so use the other one. Insert the tapes for that now, or press **Mark later**, and it happens at the next check. <!-- hardware: that a real drive writes the name into the chip of an old tape -->
 
 The sticker says the same on the outside. The button that begins with "Print" makes the stickers, on the page **Print labels**.
 

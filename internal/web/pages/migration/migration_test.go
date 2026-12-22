@@ -830,6 +830,30 @@ func TestReplaceAndMarks(t *testing.T) {
 			t.Errorf("%+v: %+v", tt, row)
 		}
 	}
+	// Nothing is promised that tapeshelf does not do: not in a drive that only reads, and not for a note
+	// of which the rest is never tried again.
+	day := golden.Now
+	for _, tt := range []struct {
+		old   app.OldTape
+		name  string
+		tone  ui.Tone
+		later bool
+	}{
+		{app.OldTape{Drive: "HU2", In: 6, OnlyReads: true}, "in a drive that only reads: eject it and insert it in the other one, LTO-7", ui.Warn, true},
+		{app.OldTape{Drive: "HU2", In: 6, OnlyReads: true, Interrupted: true, Rests: true}, "in a drive that only reads: eject it and insert it in the other one, LTO-7", ui.Warn, true},
+		{app.OldTape{Drive: "HU2", In: 6, OnlyReads: true, Later: true, Rests: true}, "marked the next time it is in a drive", ui.Muted, false},
+		{app.OldTape{Drive: "HU2", In: 6, OnlyReads: true, Later: true}, "marked the next time it is in a drive", ui.Muted, false},
+		{app.OldTape{Drive: "HU2", In: 6}, "in the LTO-6 drive, marked as soon as it is free", ui.Info, false},
+		{app.OldTape{Drive: "HU2", In: 6, MarkedAt: &day, FileOnly: true}, "Dec 18, 21:24 · only the file on the tape and the sticker: the chip could not get the name", ui.Ok, false},
+		{app.OldTape{Drive: "HU2", In: 6, NoNote: true}, "only the sticker", "", false},
+	} {
+		tt.old.Tape = library.Tape{ID: "T001", Name: "PS5 Vol. 1"}
+		p := app.MoveProgress{Marker: 7}
+		p.ReplacedAt = &day
+		if row := newMark(p, tt.old, "x", golden.Now); row.Name != "PS5 Vol. 1 · "+tt.name || row.Tone != tt.tone || (row.Later != nil) != tt.later {
+			t.Errorf("%+v: %+v", tt.old, row)
+		}
+	}
 
 	// Snapshots are not moved, so their page offers nothing.
 	snapshots, err := h.app.MigrationMove(t.Context(), "projects-docs")

@@ -164,21 +164,28 @@ func (t *Tx) EndMark(of Tape, missing []string, stay string) error {
 	return t.setMark(row, MarkDone, "", "")
 }
 
-// wantsMark says whether a tape that is in a drive gets its note now.
-func wantsMark(t Tape, stay string) bool {
+// AwaitsNote says whether tapeshelf writes the note, or tries again what is missing of it, the next time
+// that the tape is in a drive that has time for it.
+func (t Tape) AwaitsNote() bool {
 	if t.MarkText() == "" {
 		return false
 	}
 	switch t.Mark.State {
-	case MarkWaiting, MarkWriting:
+	case MarkWaiting, MarkWriting, MarkLater:
 		return true
-	case MarkLater:
-		return t.Mark.Stay != stay
 	case MarkPartly:
-		// With another stay, somebody may have moved the tab, but nothing else ever gets better.
-		return t.Mark.Stay != stay && slices.Contains(t.Mark.Missing, MarkFile) && t.Condition != Damaged
+		// Somebody may move the tab, but nothing else ever gets better.
+		return slices.Contains(t.Mark.Missing, MarkFile) && t.Condition != Damaged
 	}
 	return false
+}
+
+// wantsMark says whether a tape that is in a drive gets its note now.
+func wantsMark(t Tape, stay string) bool {
+	if !t.AwaitsNote() {
+		return false
+	}
+	return t.Mark.State == MarkWaiting || t.Mark.State == MarkWriting || t.Mark.Stay != stay
 }
 
 // WantsMark returns the tape with a volume if it gets its note as soon as a drive with it has time, or

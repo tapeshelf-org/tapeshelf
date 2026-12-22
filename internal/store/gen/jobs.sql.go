@@ -229,7 +229,7 @@ func (q *Queries) DescribeJob(ctx context.Context, arg DescribeJobParams) error 
 }
 
 const getJob = `-- name: GetJob :one
-SELECT id, kind, title, collection, tapes, params, checkpoint, added_by, automatic, state, wait, rank, access, only_drive, drive, holds_drive, interrupted, cancelling, cleanup, problem, done_bytes, done_files, total_bytes, total_files, created_at, scheduled_at, started_at, finished_at, items_fixed, tape_index, tape_count, next_tapes, drive_role, pair, second_drive FROM jobs WHERE id = ?
+SELECT id, kind, title, collection, tapes, params, checkpoint, added_by, automatic, state, wait, rank, access, only_drive, drive, holds_drive, interrupted, cancelling, cleanup, problem, done_bytes, done_files, total_bytes, total_files, created_at, scheduled_at, started_at, finished_at, items_fixed, tape_index, tape_count, next_tapes, drive_role, pair, second_drive, present_tapes FROM jobs WHERE id = ?
 `
 
 func (q *Queries) GetJob(ctx context.Context, id int64) (Job, error) {
@@ -271,12 +271,13 @@ func (q *Queries) GetJob(ctx context.Context, id int64) (Job, error) {
 		&i.DriveRole,
 		&i.Pair,
 		&i.SecondDrive,
+		&i.PresentTapes,
 	)
 	return i, err
 }
 
 const lastJobOf = `-- name: LastJobOf :one
-SELECT id, kind, title, collection, tapes, params, checkpoint, added_by, automatic, state, wait, rank, access, only_drive, drive, holds_drive, interrupted, cancelling, cleanup, problem, done_bytes, done_files, total_bytes, total_files, created_at, scheduled_at, started_at, finished_at, items_fixed, tape_index, tape_count, next_tapes, drive_role, pair, second_drive FROM jobs WHERE collection = ? AND kind = ? ORDER BY id DESC LIMIT 1
+SELECT id, kind, title, collection, tapes, params, checkpoint, added_by, automatic, state, wait, rank, access, only_drive, drive, holds_drive, interrupted, cancelling, cleanup, problem, done_bytes, done_files, total_bytes, total_files, created_at, scheduled_at, started_at, finished_at, items_fixed, tape_index, tape_count, next_tapes, drive_role, pair, second_drive, present_tapes FROM jobs WHERE collection = ? AND kind = ? ORDER BY id DESC LIMIT 1
 `
 
 type LastJobOfParams struct {
@@ -323,6 +324,7 @@ func (q *Queries) LastJobOf(ctx context.Context, arg LastJobOfParams) (Job, erro
 		&i.DriveRole,
 		&i.Pair,
 		&i.SecondDrive,
+		&i.PresentTapes,
 	)
 	return i, err
 }
@@ -360,7 +362,7 @@ func (q *Queries) ListAnnouncedFiles(ctx context.Context, job int64) ([]ListAnno
 }
 
 const listFinishedJobs = `-- name: ListFinishedJobs :many
-SELECT id, kind, title, collection, tapes, params, checkpoint, added_by, automatic, state, wait, rank, access, only_drive, drive, holds_drive, interrupted, cancelling, cleanup, problem, done_bytes, done_files, total_bytes, total_files, created_at, scheduled_at, started_at, finished_at, items_fixed, tape_index, tape_count, next_tapes, drive_role, pair, second_drive FROM jobs
+SELECT id, kind, title, collection, tapes, params, checkpoint, added_by, automatic, state, wait, rank, access, only_drive, drive, holds_drive, interrupted, cancelling, cleanup, problem, done_bytes, done_files, total_bytes, total_files, created_at, scheduled_at, started_at, finished_at, items_fixed, tape_index, tape_count, next_tapes, drive_role, pair, second_drive, present_tapes FROM jobs
 WHERE finished_at <= ? AND (finished_at < ? OR id < ?) AND state IN (/*SLICE:states*/?)
 ORDER BY finished_at DESC, id DESC LIMIT ?
 `
@@ -435,6 +437,7 @@ func (q *Queries) ListFinishedJobs(ctx context.Context, arg ListFinishedJobsPara
 			&i.DriveRole,
 			&i.Pair,
 			&i.SecondDrive,
+			&i.PresentTapes,
 		); err != nil {
 			return nil, err
 		}
@@ -602,7 +605,7 @@ func (q *Queries) ListJobSteps(ctx context.Context, jobs []int64) ([]JobStep, er
 }
 
 const listJobsToCleanUp = `-- name: ListJobsToCleanUp :many
-SELECT id, kind, title, collection, tapes, params, checkpoint, added_by, automatic, state, wait, rank, access, only_drive, drive, holds_drive, interrupted, cancelling, cleanup, problem, done_bytes, done_files, total_bytes, total_files, created_at, scheduled_at, started_at, finished_at, items_fixed, tape_index, tape_count, next_tapes, drive_role, pair, second_drive FROM jobs WHERE cleanup = 1 ORDER BY id
+SELECT id, kind, title, collection, tapes, params, checkpoint, added_by, automatic, state, wait, rank, access, only_drive, drive, holds_drive, interrupted, cancelling, cleanup, problem, done_bytes, done_files, total_bytes, total_files, created_at, scheduled_at, started_at, finished_at, items_fixed, tape_index, tape_count, next_tapes, drive_role, pair, second_drive, present_tapes FROM jobs WHERE cleanup = 1 ORDER BY id
 `
 
 func (q *Queries) ListJobsToCleanUp(ctx context.Context) ([]Job, error) {
@@ -650,6 +653,7 @@ func (q *Queries) ListJobsToCleanUp(ctx context.Context) ([]Job, error) {
 			&i.DriveRole,
 			&i.Pair,
 			&i.SecondDrive,
+			&i.PresentTapes,
 		); err != nil {
 			return nil, err
 		}
@@ -801,7 +805,7 @@ func (q *Queries) ListTapeGenerations(ctx context.Context) ([]ListTapeGeneration
 }
 
 const listUnfinishedJobs = `-- name: ListUnfinishedJobs :many
-SELECT id, kind, title, collection, tapes, params, checkpoint, added_by, automatic, state, wait, rank, access, only_drive, drive, holds_drive, interrupted, cancelling, cleanup, problem, done_bytes, done_files, total_bytes, total_files, created_at, scheduled_at, started_at, finished_at, items_fixed, tape_index, tape_count, next_tapes, drive_role, pair, second_drive FROM jobs WHERE finished_at IS NULL ORDER BY rank
+SELECT id, kind, title, collection, tapes, params, checkpoint, added_by, automatic, state, wait, rank, access, only_drive, drive, holds_drive, interrupted, cancelling, cleanup, problem, done_bytes, done_files, total_bytes, total_files, created_at, scheduled_at, started_at, finished_at, items_fixed, tape_index, tape_count, next_tapes, drive_role, pair, second_drive, present_tapes FROM jobs WHERE finished_at IS NULL ORDER BY rank
 `
 
 func (q *Queries) ListUnfinishedJobs(ctx context.Context) ([]Job, error) {
@@ -849,6 +853,7 @@ func (q *Queries) ListUnfinishedJobs(ctx context.Context) ([]Job, error) {
 			&i.DriveRole,
 			&i.Pair,
 			&i.SecondDrive,
+			&i.PresentTapes,
 		); err != nil {
 			return nil, err
 		}
@@ -926,6 +931,20 @@ type SetJobPairParams struct {
 
 func (q *Queries) SetJobPair(ctx context.Context, arg SetJobPairParams) error {
 	_, err := q.db.ExecContext(ctx, setJobPair, arg.Pair, arg.ID)
+	return err
+}
+
+const setJobPresentTapes = `-- name: SetJobPresentTapes :exec
+UPDATE jobs SET present_tapes = ? WHERE id = ?
+`
+
+type SetJobPresentTapesParams struct {
+	PresentTapes *string
+	ID           int64
+}
+
+func (q *Queries) SetJobPresentTapes(ctx context.Context, arg SetJobPresentTapesParams) error {
+	_, err := q.db.ExecContext(ctx, setJobPresentTapes, arg.PresentTapes, arg.ID)
 	return err
 }
 

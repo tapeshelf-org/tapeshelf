@@ -356,7 +356,9 @@ func TestDone(t *testing.T) {
 		{job.Job{Kind: "check", State: job.Done, FinishedAt: at(20, 4), Steps: []job.Step{{Name: job.StepVerify, State: job.StepDone, Warning: true, Detail: "T001 has failed its check."}}}, nil,
 			DoneRowVM{When: "Dec 18", What: "T001 has failed its check.", Result: "✕ not healthy", Tone: ui.Bad, LogURL: "/jobs/0/log"}},
 		{job.Job{Kind: "drive_check", State: job.Done, FinishedAt: at(20, 4), Steps: []job.Step{{Name: job.StepVerify, State: job.StepDone, Warning: true, Detail: "This drive cannot read T001 well."}}}, nil,
-			DoneRowVM{When: "Dec 18", What: "This drive cannot read T001 well.", Result: "✓ done", Tone: ui.Ok, LogURL: "/jobs/0/log"}},
+			DoneRowVM{When: "Dec 18", What: "This drive cannot read T001 well.", Result: "✕ not all readable", Tone: ui.Warn, LogURL: "/jobs/0/log"}},
+		{job.Job{Kind: "drive_check", State: job.Done, FinishedAt: at(20, 4), Steps: []job.Step{{Name: job.StepVerify, State: job.StepDone, Detail: "This drive reads T001."}}}, nil,
+			DoneRowVM{When: "Dec 18", What: "This drive reads T001.", Result: "✓ done", Tone: ui.Ok, LogURL: "/jobs/0/log"}},
 		{job.Job{Kind: "write", State: job.Done, FinishedAt: at(20, 4), TapeCount: 3, Steps: []job.Step{{Name: job.StepVerify, State: job.StepDone}, {Name: job.StepFinalize, State: job.StepDone, Detail: "Archived 2 files, 3 GB, on T003."}}}, nil,
 			DoneRowVM{When: "Dec 18", What: "3 tapes. The last one: Archived 2 files, 3 GB, on T003.", Result: "✓ verified", Tone: ui.Ok, LogURL: "/jobs/0/log"}},
 		{job.Job{Kind: "write", State: job.Done, FinishedAt: at(20, 4), Steps: []job.Step{{Name: job.StepVerify, State: job.StepDone, Detail: "All of it."}}},
@@ -655,7 +657,7 @@ func TestNamesTheTapeToInsert(t *testing.T) {
 		"after a wrong tape":                       {two, 1, 2, &job.Wait{Reason: job.ReasonTape, Tape: "T001", WrongTape: "PS4", WrongNumber: "T002"}, "T001 · tape 1 of 2"},
 		"it waits for the drive":                   {two, 1, 2, &job.Wait{Reason: job.ReasonDrive}, "T001 · tape 1 of 2"},
 		"an archive needs its second tape":         {two, 2, 3, &job.Wait{Reason: job.ReasonBlankTape, Generation: 5}, "T002 · tape 2 of 3"},
-		"a copy runs":                              {copies, 0, 0, nil, "T001 · T101"},
+		"a copy from before an update":             {copies, 0, 0, nil, "T001 · T101"},
 		"a copy asks for the original":             {copies, 0, 0, &job.Wait{Reason: job.ReasonTape, Tape: "T001"}, "T001"},
 		"a copy asks for the new tape":             {copies, 0, 0, &job.Wait{Reason: job.ReasonTape, Tape: "T101"}, "T101"},
 		"a copy asks for a blank tape":             {copies, 0, 0, &job.Wait{Reason: job.ReasonBlankTape, Generation: 5}, ""},
@@ -675,6 +677,29 @@ func TestNamesTheTapeToInsert(t *testing.T) {
 		}
 		if c := newCard(j, app.JobTime{}, false, golden.Now); c.Meta != want {
 			t.Errorf("%s: %q, want %q", name, c.Meta, want)
+		}
+	}
+	// A copy says which of its tapes it uses, also while nothing moves. The tape to insert wins.
+	for _, tt := range []struct {
+		state job.State
+		wait  *job.Wait
+		uses  []string
+		want  string
+	}{
+		{job.Running, nil, []string{"T001"}, "job #57 · T001"},
+		{job.Running, nil, []string{"T101"}, "job #57 · T101"},
+		{job.Running, nil, copies, "job #57 · T001 · T101"},
+		{job.Paused, nil, []string{"T101"}, "job #57 · T101"},
+		{job.Stopped, nil, []string{"T001"}, "job #57 · T001"},
+		{job.Waiting, &job.Wait{Reason: job.ReasonDrive}, []string{"T101"}, "job #57 · T101"},
+		{job.Waiting, &job.Wait{Reason: job.ReasonTape, Tape: "T101"}, []string{"T001"}, "job #57 · T101"},
+		{job.Waiting, &job.Wait{Reason: job.ReasonBlankTape, Generation: 5}, []string{"T101"}, "job #57"},
+	} {
+		j := running(t, func(j *job.Job) {
+			j.Tapes, j.TapeIndex, j.TapeCount, j.Present, j.State, j.Wait = copies, 0, 0, tt.uses, tt.state, tt.wait
+		})
+		if c := newCard(j, app.JobTime{}, false, golden.Now); c.Meta != tt.want {
+			t.Errorf("%s %+v with %v: %q, want %q", tt.state, tt.wait, tt.uses, c.Meta, tt.want)
 		}
 	}
 }

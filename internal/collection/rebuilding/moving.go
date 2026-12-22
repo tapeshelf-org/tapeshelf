@@ -341,7 +341,7 @@ func (k *Mover) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 	if err := w.sayNext(); err != nil {
 		return w.Explain(ctx, out, relay.OfStore(err))
 	}
-	return out, nil
+	return w.Explain(ctx, out, w.name())
 }
 
 func (w *work) step(ctx context.Context) (job.Outcome, error) {
@@ -365,6 +365,9 @@ func (w *work) step(ctx context.Context) (job.Outcome, error) {
 		if err := w.round(ctx); err != nil {
 			return job.Outcome{}, err
 		}
+	}
+	if err := w.name(); err != nil {
+		return job.Outcome{}, err
 	}
 	name := w.Run.Step()
 	if want := w.c.moveSteps(); name != want[0] && (name != job.StepFinalize || want[0] != job.StepVerify) {

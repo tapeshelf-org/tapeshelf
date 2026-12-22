@@ -2002,6 +2002,80 @@ func TestTheLastJobOfACollection(t *testing.T) {
 	})
 }
 
+// A kind that does not count its tapes says which of them it uses. The others stay tapes of the job.
+func TestTheTapesInUse(t *testing.T) {
+	bubble(t, func(t *testing.T, _ *fake.Shelf, drive *fake.Drive) {
+		var r *rig
+		r = start(t, storetest.New(t), one(&jobtest.Kind{OnStep: func(ctx context.Context, run *job.Run) (job.Outcome, error) {
+			look := func(when string, want ...string) {
+				if j := r.get(run.ID); !slices.Equal(j.TapesInUse(), want) || !slices.Equal(j.PresentTapes(), j.Tapes) || len(j.Tapes) != 2 {
+					t.Errorf("%s, the job uses %v of %v", when, j.TapesInUse(), j.Tapes)
+				}
+			}
+			if err := run.SetTapes("T001", "T101"); err != nil {
+				return job.Outcome{}, err
+			}
+			look("before it says anything", "T001", "T101")
+			for _, uses := range [][]string{{"T001"}, {"T001"}, {"T001", "T101"}, {"T101"}} {
+				if err := run.SetPresent(uses...); err != nil {
+					return job.Outcome{}, err
+				}
+				look("afterwards", uses...)
+			}
+			return job.End(), nil
+		}}), drive)
+		id := r.queue("test")
+		r.wantState(id, job.Done)
+		if j := r.get(id); !slices.Equal(j.TapesInUse(), []string{"T101"}) {
+			t.Errorf("at the end, the job uses %v", j.TapesInUse())
+		}
+	})
+}
+
+// The tapes and the place among them change at once, so nobody ever reads the new list with the old place.
+func TestSetTapesAt(t *testing.T) {
+	bubble(t, func(t *testing.T, _ *fake.Shelf, drive *fake.Drive) {
+		var r *rig
+		r = start(t, storetest.New(t), one(&jobtest.Kind{OnStep: func(ctx context.Context, run *job.Run) (job.Outcome, error) {
+			if err := run.SetTapesAt(1, 2, "T001"); err != nil {
+				return job.Outcome{}, err
+			}
+			ended, looked := make(chan struct{}), make(chan int)
+			go func() {
+				n := 0
+				defer func() { looked <- n }()
+				for {
+					select {
+					case <-ended:
+						return
+					default:
+					}
+					j, err := r.Get(ctx, run.ID)
+					if err != nil || len(j.Tapes) != j.TapeIndex {
+						t.Errorf("the job is at tape %d of %v, %v", j.TapeIndex, j.Tapes, err)
+						return
+					}
+					n++
+				}
+			}()
+			var err error
+			for i := range 200 {
+				err = errors.Join(err, run.SetTapesAt(1+i%2, 2, []string{"T001", "T002"}[:1+i%2]...))
+			}
+			close(ended)
+			if n := <-looked; n == 0 {
+				t.Error("nobody has looked in between")
+			}
+			return job.End(), err
+		}}), drive)
+		id := r.queue("test")
+		r.wantState(id, job.Done)
+		if j := r.get(id); !slices.Equal(j.PresentTapes(), []string{"T002"}) || j.TapeIndex != 2 || j.TapeCount != 2 {
+			t.Errorf("the job is at %v, tape %d of %d", j.PresentTapes(), j.TapeIndex, j.TapeCount)
+		}
+	})
+}
+
 // CountTapes stores the tapes and the place together, so nobody sees one without the other.
 func TestCountTapes(t *testing.T) {
 	bubble(t, func(t *testing.T, _ *fake.Shelf, drive *fake.Drive) {

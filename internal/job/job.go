@@ -39,7 +39,10 @@ type Job struct {
 	// TapeIndex says at which of its Tapes the job is, from 1 on, and TapeCount how many it
 	// takes as far as anybody knows now. Both are 0 for a job that does not count them.
 	TapeIndex, TapeCount int
-	Drive                string // serial number of the drive that runs it or ran it last
+	// Present are those of its Tapes that a job which does not count them uses in its present step, one
+	// that it only reads first. It is empty if the job has not said it. The API does not have it.
+	Present []string
+	Drive   string // serial number of the drive that runs it or ran it last
 	// SecondDrive is the drive that only reads for the job, next to Drive, or "". See Pair.
 	SecondDrive string
 	State       State
@@ -373,14 +376,24 @@ type Writer struct {
 }
 
 // PresentTapes returns the tapes that the job works with now, or begins with. One that counts
-// its tapes takes one after the other, so that is one. A job that waits says in Wait which tape
-// somebody has to insert.
+// its tapes takes one after the other, so that is one. For any other one, these are all: a copy has the
+// tape that it reads and the one that it writes, which is the last. See TapesInUse for such a job. A
+// job that waits says in Wait which tape somebody has to insert.
 func (j *Job) PresentTapes() []string {
 	left := j.TapesLeft()
 	if j.TapeIndex > 0 && len(left) > 0 {
 		return left[:1]
 	}
 	return left
+}
+
+// TapesInUse is PresentTapes without the tapes that a job which does not count them uses only later, or
+// not any more. A copy with one drive has one, and a copy that uses two drives has two.
+func (j *Job) TapesInUse() []string {
+	if j.TapeIndex == 0 && len(j.Present) > 0 {
+		return j.Present
+	}
+	return j.PresentTapes()
 }
 
 // TapesLeft returns the tapes that the job is not done with, the present one first. If it does
@@ -452,6 +465,9 @@ func (e *Engine) toJobs(ctx context.Context, q *gen.Queries, all []drives.Drive,
 			OnlyDrive: r.OnlyDrive, HoldsDrive: r.HoldsDrive == 1, Cancelling: r.Cancelling == 1, ItemsFixed: r.ItemsFixed == 1,
 		}
 		mustDecode(r.Tapes, &j.Tapes)
+		if r.PresentTapes != nil {
+			mustDecode(*r.PresentTapes, &j.Present)
+		}
 		if !j.State.Finished() {
 			j.Drives, j.Blocked = fleet.candidates(r), fleet.blocked(r)
 		}

@@ -47,6 +47,9 @@ UPDATE jobs SET title = ? WHERE id = ?;
 -- name: SetJobTapes :exec
 UPDATE jobs SET tapes = ? WHERE id = ?;
 
+-- name: SetJobPresentTapes :exec
+UPDATE jobs SET present_tapes = ? WHERE id = ?;
+
 -- name: SetJobNext :exec
 UPDATE jobs SET access = ?, next_tapes = ? WHERE id = ?;
 

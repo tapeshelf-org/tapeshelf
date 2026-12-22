@@ -712,10 +712,16 @@ func MovedInterrupted(old string) string {
 	return "in the " + old + " drive, but its note was interrupted: eject the tape and insert it again"
 }
 
+// MovedOnlyReads is for a tape in a drive that writes no note, because its role is to read.
+func MovedOnlyReads(other string) string {
+	return "in a drive that only reads: eject it and insert it in the other one, " + other
+}
+
 func MovedInsert(old string) string { return "insert it in the " + old + " drive" }
 
 const (
 	MovedChipOnly    = "only the chip and the sticker: the tape itself could not get the file"
+	MovedFileOnly    = "only the file on the tape and the sticker: the chip could not get the name"
 	MovedNeedsMark   = "only the sticker"
 	MovedMarkedLater = "marked the next time it is in a drive"
 	MovedLacksNote   = "Nobody had them any more: neither the old tape, nor the NAS, nor another copy. Replace says that you know this."

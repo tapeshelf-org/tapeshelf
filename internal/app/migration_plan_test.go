@@ -325,3 +325,47 @@ func TestTheNoteOfAnOldTape(t *testing.T) {
 		}
 	}
 }
+
+// Which drive has an old tape, and whether that one writes a note at all.
+func TestTheDriveOfAnOldTape(t *testing.T) {
+	reads, writes := driveOf("A", 5, drives.RoleReadOnly), driveOf("B", 6, drives.RoleAll)
+	reads.Loaded, writes.Loaded = &drives.Loaded{Tape: "T001"}, &drives.Loaded{Tape: "T002"}
+	for number, want := range map[string]string{"T001": "A lto5 true", "T002": "B lto6 false", "T003": " unknown false"} {
+		one := OldTape{Tape: library.Tape{ID: number}}
+		one.setDrive([]drives.Drive{reads, writes, driveOf("C", 7, drives.RoleAll)})
+		if got := fmt.Sprint(one.Drive, " ", one.In, " ", one.OnlyReads); got != want {
+			t.Errorf("%s: %q, want %q", number, got, want)
+		}
+	}
+}
+
+// Of a note that is not complete, the page says what is there. Only the file is ever tried again.
+func TestTheRestOfANote(t *testing.T) {
+	both := []string{library.MarkChip, library.MarkFile}
+	for _, tt := range []struct {
+		name      string
+		missing   []string
+		condition library.Condition
+		want      string
+	}{
+		{"the file is missing", []string{library.MarkFile}, library.Replaced, "marked chip"},
+		{"the chip is missing", []string{library.MarkChip}, library.Replaced, "marked file"},
+		{"both are missing", both, library.Replaced, ""},
+		{"both are missing, and the tape is damaged", both, library.Damaged, "none"},
+	} {
+		one := OldTape{Tape: library.Tape{ID: "T001", Copy: 2, Condition: tt.condition, Mark: &library.Mark{State: library.MarkPartly, Missing: tt.missing, Main: "T012", MainName: "PS5 Vol. 1"}}}
+		one.setNote(nil)
+		var got []string
+		for _, s := range []struct {
+			is   bool
+			name string
+		}{{one.MarkedAt != nil, "marked"}, {one.ChipOnly, "chip"}, {one.FileOnly, "file"}, {one.NoNote, "none"}} {
+			if s.is {
+				got = append(got, s.name)
+			}
+		}
+		if strings.Join(got, " ") != tt.want {
+			t.Errorf("%s: %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}

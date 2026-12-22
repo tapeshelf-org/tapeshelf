@@ -70,7 +70,8 @@ func (r *Record) Load(v any) error {
 
 // Run is a job while a worker runs it. A kind uses it for everything that the
 // job tells the user and must remember. All methods may be called from several
-// goroutines, except Save, Load, SetNext, SetPair and CountTapes.
+// goroutines, except Save, Load, SetNext, SetPair, SetPresent, SetTapesAt
+// and CountTapes.
 type Run struct {
 	Record
 	engine *Engine
@@ -82,6 +83,7 @@ type Run struct {
 	role     drives.Role
 	next     gen.SetJobNextParams // what SetNext has stored
 	counted  counted              // what CountTapes has stored
+	present  string               // what SetPresent has stored
 	wake     chan struct{}
 	progress *events.Progress
 	// listed is true after SetItems has fixed the list, until Save has stored that.
@@ -116,9 +118,14 @@ type sample struct {
 const rateSamples = 30
 
 func (e *Engine) newRun(ctx context.Context, j *gen.Job, step *gen.JobStep, drive tape.Drive) *Run {
+	present := ""
+	if j.PresentTapes != nil {
+		present = *j.PresentTapes
+	}
 	return &Run{
 		Record: recordOf(j), engine: e, ctx: context.WithoutCancel(ctx), drive: drive, role: drives.Role(j.DriveRole), next: gen.SetJobNextParams{Access: j.Access, NextTapes: j.NextTapes, ID: j.ID}, step: *step, detail: step.Detail, rate: step.Rate,
 		counted: counted{j.Tapes, j.TapeIndex, j.TapeCount},
+		present: present,
 		done:    Amount{j.DoneBytes, j.DoneFiles}, total: Amount{j.TotalBytes, j.TotalFiles},
 		wake: make(chan struct{}, 1), progress: events.NewProgress(e.bus, events.JobProgress{Job: j.ID}),
 	}
@@ -203,6 +210,24 @@ func (r *Run) SetTapes(numbers ...string) error {
 	})
 }
 
+// SetPresent says which of its tapes the job uses from now on, for a kind that does not count them: a
+// copy reads one tape and writes another one. The one that it writes is the last one. The pages name
+// these while the job runs, is paused or has stopped. It costs nothing if that has not changed, and
+// says nothing about what the job needs later: see SetTapes and SetNext.
+func (r *Run) SetPresent(numbers ...string) error {
+	now := encode(append([]string{}, numbers...))
+	if now == r.present {
+		return nil
+	}
+	err := r.set("present tapes", func(q *gen.Queries) error {
+		return q.SetJobPresentTapes(r.ctx, gen.SetJobPresentTapesParams{PresentTapes: &now, ID: r.ID})
+	})
+	if err == nil {
+		r.present = now
+	}
+	return err
+}
+
 // SetNext says what the job does from its next step on, and with which tapes: any of them if it
 // reads, and the last one if it writes. Without tapes, they are those of SetTapes. Call it when
 // that changes, before the step that needs the old ones returns, so that the job can go on in
@@ -251,16 +276,26 @@ func (r *Run) SetTapeCount(index, count int) error {
 	})
 }
 
-// CountTapes is SetTapes and SetTapeCount at once, for a job that knows from the beginning which
+// SetTapesAt is SetTapes and SetTapeCount at once, for a job that goes on with its next tape. In two
+// steps, somebody could read in between that the next tape is the one before.
+func (r *Run) SetTapesAt(index, count int, numbers ...string) error {
+	return r.place(counted{encode(append([]string{}, numbers...)), int64(index), int64(count)})
+}
+
+// CountTapes is SetTapesAt for a job that knows from the beginning which
 // tapes it takes and in which order: done are those that it is done with, and the first one of left
 // is the one that it works with or asks for now. It costs nothing if that has not changed.
-// Such a job calls neither of the other two.
+// Such a job calls none of the other three.
 func (r *Run) CountTapes(done, left []string) error {
 	tapes := slices.Concat([]string{}, done, left)
 	now := counted{encode(tapes), int64(min(len(done)+1, len(tapes))), int64(len(tapes))}
 	if now == r.counted {
 		return nil
 	}
+	return r.place(now)
+}
+
+func (r *Run) place(now counted) error {
 	err := r.set("tapes", func(q *gen.Queries) error {
 		if err := q.SetJobTapes(r.ctx, gen.SetJobTapesParams{Tapes: now.tapes, ID: r.ID}); err != nil {
 			return err

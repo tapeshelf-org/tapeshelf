@@ -647,6 +647,8 @@ func TestTheNoteOnAnOldTape(t *testing.T) {
 	in := func(state drives.State, stay string) []drives.Drive {
 		return []drives.Drive{{State: state, Loaded: &drives.Loaded{Tape: "T005", Stay: stay}}}
 	}
+	onlyReads := in(drives.StateIdle, "a")
+	onlyReads[0].Role = drives.RoleReadOnly
 	for _, tt := range []struct {
 		name   string
 		drives []drives.Drive
@@ -655,6 +657,7 @@ func TestTheNoteOnAnOldTape(t *testing.T) {
 		{"in the drive", in(drives.StateBusy, "a"), "It is being written now."},
 		{"on the shelf", shelf, "The last try to write it was interrupted. It is written the next time the tape is in a drive that has time for it."},
 		{"still in the drive", in(drives.StateIdle, "a"), "The last try to write it was interrupted. Eject the tape and insert it again, and tapeshelf writes it."},
+		{"in a drive that only reads", onlyReads, "The last try to write it was interrupted. It is written the next time the tape is in a drive that has time for it."},
 		{"inserted again", in(drives.StateIdle, "b"), "The last try to write it was interrupted. It is written the next time the tape is in a drive that has time for it."},
 	} {
 		d.drives = tt.drives

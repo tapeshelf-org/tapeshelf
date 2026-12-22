@@ -241,6 +241,16 @@ func (s *scenario) replaced(games string, moved int64, old []*fake.Tape, made *f
 	reader := next
 	if two {
 		reader = s.drives[0]
+		// A drive that only reads by its role writes no note, so the page does not promise it.
+		reader.setRole("read_only")
+		s.must(reader.PullOut())
+		reader.insert(old[0])
+		s.pass(time.Hour)
+		s.wantPage("/migration/collections/"+games, "PS5 Vol. 1 · in a drive that only reads: eject it and insert it in the other one")
+		if m := get[api.Tape](s, "/api/v1/tapes/T001").Mark; m == nil || m.State != library.MarkWaiting {
+			s.t.Errorf("in a drive that only reads, the note on T001 is %+v", m)
+		}
+		reader.setRole("all")
 	}
 	for i, tp := range old {
 		s.must(reader.PullOut())

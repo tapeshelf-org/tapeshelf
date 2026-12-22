@@ -268,6 +268,9 @@ func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 	if err := w.leaveUnusable(ctx); err != nil {
 		return w.Explain(ctx, job.Outcome{}, err)
 	}
+	if err := w.name(); err != nil {
+		return w.Explain(ctx, job.Outcome{}, err)
+	}
 	name := run.Step()
 	if !w.c.taken() && (w.c.Both && run.Pair() == nil || !w.c.Both && name != job.StepRead) {
 		return w.alone(ctx)
@@ -318,7 +321,22 @@ func (w *work) sayNext(ctx context.Context) error {
 	if err := w.Run.SetPair(pair); err != nil {
 		return err
 	}
-	return w.Run.SetNext(access, next)
+	if err := w.Run.SetNext(access, next); err != nil {
+		return err
+	}
+	return w.name()
+}
+
+// name says on the pages which tapes the job works with now: the one that it reads, the copy, or both
+// if it has two drives for them.
+func (w *work) name() error {
+	switch {
+	case w.c.taken():
+		return w.Uses(w.c.Tape)
+	case w.c.Both:
+		return w.Uses(w.r.Tape, w.c.Tape)
+	}
+	return w.Uses(w.r.Tape)
 }
 
 // Resume implements job.Kind. Every step finds out by itself where it was. Only after a power cut

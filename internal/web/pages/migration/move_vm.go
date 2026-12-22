@@ -451,41 +451,51 @@ func newMarks(p app.MoveProgress, name, tapes, newName, target string, now time.
 func newMark(p app.MoveProgress, t app.OldTape, target string, now time.Time) MarkVM {
 	vm := MarkVM{Number: t.ID, Name: t.Name + " · "}
 	marker := format.Generation(p.Marker)
+	in := format.Generation(cmp.Or(t.In, p.Marker))
 	switch {
 	case t.MarkedAt != nil:
 		vm.Name += format.DateTime(*t.MarkedAt, now)
 		vm.State, vm.Tone = copy.MovedMarkDone, ui.Ok
 		if t.ChipOnly {
 			vm.Name += " · " + copy.MovedChipOnly
+		} else if t.FileOnly {
+			vm.Name += " · " + copy.MovedFileOnly
 		}
 	case t.Writing:
-		vm.Name += copy.MovedBeingMarked(marker)
+		vm.Name += copy.MovedBeingMarked(in)
 		vm.State, vm.Tone, vm.Next = copy.MovedMarkWriting, ui.Info, true
-	case p.Marker == 0:
+	case p.Marker == 0, t.NoNote:
 		vm.Name += copy.MovedNeedsMark
+	case t.OnlyReads && !t.Later:
+		vm.insert(p, t, copy.MovedOnlyReads(marker), target)
 	case t.Rests && t.Interrupted:
-		vm.Name += copy.MovedInterrupted(marker)
+		vm.Name += copy.MovedInterrupted(in)
 		vm.State, vm.Tone = copy.MovedMarkWaiting, ui.Warn
 	case t.Rests:
 		vm.Name += copy.MovedMarkedLater
 		vm.State, vm.Tone = copy.MovedMarkWaiting, ui.Muted
-	case t.Drive != "":
-		vm.Name += copy.MovedInDrive(marker, p.ReplacedAt != nil)
+	case t.Drive != "" && !t.OnlyReads:
+		vm.Name += copy.MovedInDrive(in, p.ReplacedAt != nil)
 		vm.State, vm.Tone, vm.Next = copy.MovedMarkNext, ui.Info, true
 	case t.Later:
 		vm.Name += copy.MovedMarkedLater
 		vm.State, vm.Tone = copy.MovedMarkWaiting, ui.Muted
 	default:
-		vm.Name += copy.MovedInsert(marker)
-		vm.State, vm.Tone = copy.MovedMarkWaiting, ui.Warn
-		if p.ReplacedAt != nil { // before, nothing is to be marked yet
-			vm.Later = &ui.Action{
-				Label: copy.MovedMarkLater, Of: t.ID, URL: routes.TapeRetire(t.ID), Name: "disposition", Value: string(library.Later),
-				Target: "#" + target, Size: ui.Size32,
-			}
-		}
+		vm.insert(p, t, copy.MovedInsert(marker), target)
 	}
 	return vm
+}
+
+// insert is for a tape that somebody has to insert for its note.
+func (vm *MarkVM) insert(p app.MoveProgress, t app.OldTape, what, target string) {
+	vm.Name += what
+	vm.State, vm.Tone = copy.MovedMarkWaiting, ui.Warn
+	if p.ReplacedAt != nil { // before, nothing is to be marked yet
+		vm.Later = &ui.Action{
+			Label: copy.MovedMarkLater, Of: t.ID, URL: routes.TapeRetire(t.ID), Name: "disposition", Value: string(library.Later),
+			Target: "#" + target, Size: ui.Size32,
+		}
+	}
 }
 
 func newRest(p app.MoveProgress, d data, to string) RestVM {

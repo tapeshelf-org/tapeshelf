@@ -289,10 +289,7 @@ func (w *work) closing(ctx context.Context, planned *collection.Planned) (tapes 
 
 // chosen says what follows after a volume was chosen.
 func (w *work) chosen(ctx context.Context) (job.Outcome, error) {
-	if err := w.run.SetTapes(append(w.c.written(), w.c.Tape)...); err != nil {
-		return job.Outcome{}, err
-	}
-	if err := w.run.SetTapeCount(len(w.c.Before)+1, w.c.Count); err != nil {
+	if err := w.run.SetTapesAt(len(w.c.Before)+1, w.c.Count, append(w.c.written(), w.c.Tape)...); err != nil {
 		return job.Outcome{}, err
 	}
 	access := job.AppendToTape
@@ -349,10 +346,7 @@ func (w *work) ends(why string) (job.Outcome, error) {
 	if err := w.save(nil); err != nil {
 		return job.Outcome{}, err
 	}
-	if err := w.run.SetTapeCount(len(w.c.Before), len(w.c.Before)); err != nil {
-		return job.Outcome{}, err
-	}
-	return job.End(job.StepFinalize), w.run.SetTapes(w.c.written()...)
+	return job.End(job.StepFinalize), w.run.SetTapesAt(len(w.c.Before), len(w.c.Before), w.c.written()...)
 }
 
 // maxLeave is how many items with unreadable or changed files a job leaves out when it plans

@@ -257,6 +257,9 @@ func (w *work) tapes(ctx context.Context, old library.Tape) (job.Outcome, bool, 
 			if err := w.Run.SetTapes(append(w.Tapes(), next.ID)...); err != nil {
 				return job.Outcome{}, false, relay.OfStore(err)
 			}
+			if err := w.Uses(next.ID); err != nil {
+				return job.Outcome{}, false, err
+			}
 			if err := w.Tell("%s has files that are still missing, so it is read next.", next.ID); err != nil {
 				return job.Outcome{}, false, err
 			}

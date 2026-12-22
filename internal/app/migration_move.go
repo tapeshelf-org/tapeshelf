@@ -196,8 +196,13 @@ func (t *OldTape) setNote(all []drives.Drive) {
 	case library.MarkDone:
 		t.MarkedAt = &m.At
 	case library.MarkPartly:
-		if !slices.Contains(m.Missing, library.MarkChip) { // the chip is what somebody sees first
+		switch {
+		case !slices.Contains(m.Missing, library.MarkChip): // the chip is what somebody sees first
 			t.MarkedAt, t.ChipOnly = &m.At, true
+		case !slices.Contains(m.Missing, library.MarkFile):
+			t.MarkedAt, t.FileOnly = &m.At, true
+		default:
+			t.NoNote = !t.AwaitsNote()
 		}
 	case library.MarkLater:
 		t.Later = true
@@ -210,15 +215,18 @@ func (t *OldTape) setNote(all []drives.Drive) {
 	})
 }
 
+// setDrive says in which drive the tape is, if it is in one.
+func (t *OldTape) setDrive(all []drives.Drive) {
+	for _, d := range all {
+		if d.Loaded != nil && d.Loaded.Tape == t.ID {
+			t.Drive, t.In, t.OnlyReads = d.Serial, d.Generation, d.Role == drives.RoleReadOnly
+		}
+	}
+}
+
 // oldFates says what becomes of each old tape: what it is after the replacement, or before it what it
 // would be. Nothing decides it here: library.Fates asks TakePlace.
 func (a *App) oldFates(ctx context.Context, p MoveProgress, tapes []library.Tape) ([]OldTape, error) {
-	loaded := map[string]string{}
-	for _, d := range a.drives.List() {
-		if d.Loaded != nil && d.Loaded.Tape != "" {
-			loaded[d.Loaded.Tape] = d.Serial
-		}
-	}
 	var fates []library.Fate
 	if p.ReplacedAt == nil {
 		var ids []string
@@ -242,7 +250,7 @@ func (a *App) oldFates(ctx context.Context, p MoveProgress, tapes []library.Tape
 	}
 	var all []OldTape
 	for _, t := range p.Old {
-		one := OldTape{Tape: t, Drive: loaded[t.ID]}
+		one := OldTape{Tape: t}
 		i := slices.IndexFunc(fates, func(f library.Fate) bool { return f.Tape.ID == t.ID })
 		if i >= 0 {
 			one.KeepAs = fates[i].Copy
@@ -256,6 +264,7 @@ func (a *App) oldFates(ctx context.Context, p MoveProgress, tapes []library.Tape
 				}
 			}
 		}
+		one.setDrive(a.drives.List())
 		one.setNote(a.drives.List())
 		all = append(all, one)
 	}

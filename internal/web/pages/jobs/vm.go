@@ -468,14 +468,15 @@ func newStep(s job.Step, j job.Job) StepVM {
 }
 
 // whichTape returns such as "T010" and "tape 2 of 3". While the job waits for a tape, that is the
-// tape to insert, and no other one. A blank tape has no number yet, so a copy names none then.
+// tape to insert, and no other one. A blank tape has no number yet, so a copy names none then. A job
+// that does not count its tapes, such as a copy, has two while it uses two drives.
 func whichTape(j job.Job) []string {
-	where := slices.Clone(j.PresentTapes())
+	where := slices.Clone(j.TapesInUse())
 	if w := j.Wait; w != nil && waitsForTape(j) {
 		switch {
 		case w.Tape != "":
 			where = []string{w.Tape}
-		case w.Reason != job.ReasonTape && j.TapeIndex == 0 && len(where) > 1:
+		case w.Reason != job.ReasonTape && j.TapeIndex == 0 && len(j.Tapes) > 1:
 			where = nil
 		}
 		if w.Also != nil && w.Also.Tape != "" {
@@ -711,6 +712,8 @@ func newDoneRow(j job.Job, late []app.Setback, now time.Time) DoneRowVM {
 			if badTape(j) {
 				row.Result, row.Tone = copy.JobResultBadTape, ui.Bad
 			}
+		case j.Kind == drivecheck.Name && warned(j): // the drive can be what is wrong, and not the tapes
+			row.Result, row.Tone = copy.JobResultBadDrive, ui.Warn
 		case len(late) > 0:
 			row.Result, row.Tone = copy.JobResultLate, ui.Warn
 		case verified(j):
@@ -722,8 +725,11 @@ func newDoneRow(j job.Job, late []app.Setback, now time.Time) DoneRowVM {
 
 // badTape reports whether a check has found something wrong with its tape. Such a job is done too, and
 // only the warning of its step says so.
-func badTape(j job.Job) bool {
-	return j.Kind == checking.Name && slices.ContainsFunc(j.Steps, func(s job.Step) bool { return s.Warning })
+func badTape(j job.Job) bool { return j.Kind == checking.Name && warned(j) }
+
+// warned reports whether a step could not do what it should.
+func warned(j job.Job) bool {
+	return slices.ContainsFunc(j.Steps, func(s job.Step) bool { return s.Warning })
 }
 
 // verified reports whether a job has read back what it has written. The two kinds that only read tapes

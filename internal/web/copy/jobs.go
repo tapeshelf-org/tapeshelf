@@ -50,6 +50,7 @@ const (
 	JobResultDone      = "✓ done"
 	JobResultHealthy   = "✓ healthy"
 	JobResultBadTape   = "✕ not healthy"
+	JobResultBadDrive  = "✕ not all readable"
 	JobResultLate      = "↻ finished late"
 	JobResultFailed    = "✕ failed"
 	JobResultCancelled = "cancelled"

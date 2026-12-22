@@ -534,7 +534,7 @@ func newSide(r app.TapeRequest, now time.Time) SideVM {
 			result = copy.InsertBeforeBadTape
 		case b.Kind == checking.Name || verified(*b):
 			result = copy.InsertBeforeVerified
-		case slices.ContainsFunc(b.Steps, func(s job.Step) bool { return s.Warning }):
+		case warned(*b):
 			result = copy.InsertBeforeWarned
 		}
 		vm.Before = copy.InsertBefore(strconv.FormatInt(b.ID, 10), b.Title, format.DateTime(*b.FinishedAt, now), result)
