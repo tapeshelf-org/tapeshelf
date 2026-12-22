@@ -76,18 +76,11 @@ One Go process: the HTTP server, the scheduler, the scanner pool and one worker 
 
 Until then: only `internal/tape`, the lab and the code that starts the program may know that a drive is in the same machine. Everything else uses the registry and the two interfaces, and expects that any call can end with `ErrDriveGone`.
 
-**Surviving restarts.** Each job is a persisted state machine:
-
-1. `plan`
-2. `wait_tape`
-3. `write`
-4. `verify`
-5. `catalog`
-6. `done`
+**Surviving restarts.** Each job is a persisted state machine. Its steps are some of the nine in `internal/job/kind.go`, `summary`, `prepare`, `plan`, `format`, `read`, `write`, `verify`, `finalize` and `clean`, in the order of its kind; `docs/api.md`, "Jobs and queue", lists them for each kind. A job that has ended is `done`, `cancelled` or `failed`: these are states, not steps.
 
 Every step and every written file is committed to SQLite only after an LTFS index sync. On start-up, jobs in `running` are reconciled: read the tape's index, compare with the catalog, resume from the last synced file.
 
-**Waiting for a human.** `wait_tape` is just a state. The worker looks at what the registry knows about the drive, compares the cartridge number from the MAM and the LTFS volume UUID, and either proceeds, ejects the tape, or asks whether it may be erased. `internal/tape/blanktape` has the rules for blank tapes.
+**Waiting for a human.** Waiting for a tape is no step either, but the state `waiting` with `wait.reason` `tape` or `blank_tape`. The worker looks at what the registry knows about the drive, compares the cartridge number from the MAM and the LTFS volume UUID, and either proceeds, ejects the tape, or asks whether it may be erased. `internal/tape/blanktape` has the rules for blank tapes.
 
 **Live progress.** An in-process event bus feeds one SSE endpoint; htmx swaps fragments. The JSON API reads the same service layer and the same events.
 

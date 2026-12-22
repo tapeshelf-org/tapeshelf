@@ -116,6 +116,10 @@ func TestReplaceTapesAndRetireThem(t *testing.T) {
 		if got, want := fmt.Sprintf("%q %q", sheets[0].Cells[0].Lines, sheets[0].Cells[1].Lines), `["T001 · COPY 2" "The main tape is T003" "PS5 Vol. 1–2"] ["T002 · RETIRED" "The main tape is T003" "PS5 Vol. 1–2"]`; got != want {
 			t.Errorf("the stickers say %s, want %s", got, want)
 		}
+		w.must(json.Unmarshal(w.call("POST", "/api/v1/labels/sheet", `{"select":"unprinted","kinds":["old_tape"],"start_at":{"old_tape":3}}`).Body.Bytes(), &sheets))
+		if c := sheets[0].Cells; c[1].State != label.Used || c[2].Tape != "T001" || c[3].Tape != "T002" {
+			t.Errorf("from the third sticker on, the cells are %+v", c[:4])
+		}
 		w.wantError(409, "conflict", "POST", "/api/v1/labels/sheet", `{"select":"tapes","tapes":["T003"],"kinds":["old_tape"]}`)
 		// Of old and other tapes, the old ones get the stickers and the others the labels. Old ones
 		// alone get what is asked for.

@@ -13,7 +13,7 @@ API v1 covers every button in the mockups. HTML action routes are the same paths
 | JSON naming | `snake_case`; unknown request fields → 400. A missing body is the same as `{}` |
 | Responses | every field is always there (the examples below leave some out): `null` where the struct has a pointer without a value, `""` and `[]` for an empty string or list. 201 for something new, 204 where the tables say "none" |
 | Units | bytes (`*_bytes`), seconds (`*_seconds`), bytes per second, RFC 3339 UTC timestamps; never formatted strings (formatting belongs to `web/format`) |
-| Pagination | `?limit=` (default 100, max 1000) and `?cursor=`; response `{"items": [...], "next_cursor": "…"}`, null = end. A `limit` outside 1 to 1000, or a cursor from another list → 400. Only lists of files, folders of a collection and photos, the search and the job history paginate. The months of photos have a `cursor` without a `limit`, see there. A page can have fewer entries than `limit`, even none; the list ends only where `next_cursor` is `null` |
+| Pagination | `?limit=` (default 100, max 1000) and `?cursor=`; response `{"items": [...], "next_cursor": "…"}`, null = end. A `limit` outside 1 to 1000, or a cursor from another list → 400. The lists whose response is "page of …" in the tables below come in pages. Every other list is a plain array with all entries in one answer, and stays so in v1. The months of photos have a `cursor` without a `limit`, see there. A page can have fewer entries than `limit`, even none; the list ends only where `next_cursor` is `null` |
 | Errors | `{"error": {"code", "message", "details", "request_id"}}` with stable machine codes. `details` is `{}` when there is nothing to say; `details.field` names a wrong field or parameter. If several settings are wrong, `details.problems` has all of them; see "Changing settings". `request_id` is also in the header `X-Request-Id` of every response, and leads to the server log |
 | Idempotency | `Idempotency-Key` header on any POST; the first response is replayed for 24 h, with the header `Idempotency-Replayed: true`. See "Repeating a request" |
 | Long actions | `202` with a `Job`; `?dry_run=true` returns the plan (tapes needed, sizes, estimates) with `200` and without queueing. An endpoint without a dry run answers `400`, and so does any other query parameter on a request that changes something, so that a typing error never starts the real action |
@@ -119,11 +119,11 @@ How to use the stream:
 - Several events about the same resource that wait for you are sent as one, with the `id` of the last one. If one of them was `job.updated`, so is this one. So you see every last state, but not every state in between.
 - An event about something that was removed in the meantime is not sent. A job that was removed is missing in `queue.changed`, and a collection that was deleted in `GET /collections`. A drive that is switched off stays, with the state `gone`.
 - The stream ends when the server stops, when its token is revoked, at the latest with the next heartbeat, and when the client takes nothing for too long.
-- All events need only `read`, as the `GET` of their resources does, except `tokens.changed`: a client with a smaller scope than `admin` does not get it. The events of resources that are not in the API yet are not sent yet.
+- All events need only `read`, as the `GET` of their resources does, except `tokens.changed`: a client with a smaller scope than `admin` does not get it.
 
 ## Resource model
 
-Go structs; JSON field names are `snake_case`. Secrets (SMTP password, ntfy token) are never returned and can only be set through `…_FILE` variables.
+Go structs; JSON field names are `snake_case`. They show the resources that most scripts need. Other types are described in words or with an example where their endpoint is, such as `SetupState`, `Suggestion`, `Overview`, `RecoveryPlan`, `RecoveryState` and `MigrationPlan`. The complete list of the fields of every request and every answer, with their types and which of them can be `null`, is `openapi.yaml`, which `GET /api/v1/openapi.yaml` returns. This page has the rules that a list of fields cannot say. Secrets (SMTP password, ntfy token) are never returned and can only be set through `…_FILE` variables.
 
 In `Settings`, `notify.extra_urls` returns only the service of each URL (`["gotify://…"]`), because the rest usually contains a token. For the same reason it can be set only by a variable, and a PATCH gets `bad_request`. `notify.rules` has no variable and no `source`. Events missing from a PATCH of it return to their default rule. In a PATCH, `null` returns a setting to its default. `docs/product.md`, "Notifications", says what each event sends and when.
 
@@ -141,6 +141,7 @@ type Collection struct {
     Archive  *ArchiveSettings  // archive and photos
     Snapshot *SnapshotSettings // snapshot only
     Photos   *PhotoSettings    // photos only
+    Exporter *ExporterSettings // {address, time_limit_minutes, max_bundle_bytes}; archive and photos; null without one
     Stats    CollectionStats   // on_tape_bytes, waiting_bytes, later_items, later_bytes, items, files, volumes
     Volumes  []Volume
     TooLarge *[]TooLargeItem   // {path, size_bytes, room_bytes}; only in GET /collections/{id}
@@ -277,6 +278,7 @@ type Snapshot struct {
     SizeBytes int64; Files int
     New, Changed, Deleted int // compared with the snapshot before
     LeftOut int // files that could not be read or have changed since the scan
+    Copies []SnapshotCopy // {copy, tape, kind, size_bytes, lacks}: the same snapshot on the other chains
 }
 type Preview struct { FileID int; Px int; URL string; Available string } // "local" | "on_tape": only there | "none"; URL is "" unless it is local
 type Photo struct {
@@ -290,6 +292,7 @@ type MonthBucket struct { // the photos of one month that are on the same tape, 
     GoneFiles int  // of these, the ones that the NAS does not have any more
     Version   int  // another one after each change of these photos
     Previews string // as in Preview: "local" if some have one here, and "none" until there is a first one
+    PreviewsTape string // the tape for POST …/previews/load, or ""
 }
 
 type Job struct {
@@ -297,6 +300,7 @@ type Job struct {
     Title string; Collection string; Tapes []string; Drive string
     SecondDrive string // that reads for it while Drive writes, or ""
     Drives []string // that may run it next, by role and generation; empty: none may, until a role changes; null: it has ended
+    Blocked string  // why none of the drives may run it, and what would help, as a sentence; "" if one may
     TapeIndex, TapeCount int // at which of how many tapes the job is, from 1 on; 0 if it does not count them
     State string // scheduled|queued|waiting|running|pausing|paused|stopped|done|cancelled|failed
     Wait *JobWait // {reason: tape|blank_tape|drive|source|cleaning|decision, tape, generation, wrong_tape, wrong_tape_number, ejected_tape, ejected_tape_number, since, snoozed_until, drive, also: {reason, tape, drive}}
@@ -371,7 +375,7 @@ type Changes struct {
         Folders []UnassignedFolder // {path, whole, files, bytes, scanned_at}; at most 100
         MoreFolders int
     }
-    Collections []CollectionChanges // {collection, name, kind, state, copies, scanned_at, since, volumes} and ChangeAmounts
+    Collections []CollectionChanges // {collection, name, kind, state, copies, scanned_at, since, later_items, later_bytes, volumes} and ChangeAmounts
 }
 type ChangeAmounts struct {
     NewOrChanged struct{ Items, Files int; Bytes int64 }
@@ -465,7 +469,7 @@ type PlanPreview struct {
     Folders []PreviewFolder // Path; Known "files|totals|part|nothing"; ScannedAt *time.Time
     Estimated bool
     // Each is null if it is not known.
-    Files, Bytes, WaitingBytes, Items, MarkedItems, LargestItemBytes, PackedFiles, Packs, TapesNeeded *int64
+    Files, Bytes, WaitingBytes, LaterBytes, Items, MarkedItems, LargestItemBytes, PackedFiles, Packs, TapesNeeded, TooLargeItems *int64
     TapeGeneration *string // "lto5"
 }
 type Buffer struct {
@@ -830,7 +834,7 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 - **`unreadable`** has the files that the last check could not read, in the order in which they were written. Each one says whether the NAS has the same content now, and which other tapes that count have it: their number, their place, when the file was read back there, and whether that tape is `suspect` itself. A file that is larger than a tape has one entry for each part; then `tapes` has all that are needed for that part. With `lost=true`, the list has only files that are nowhere else. A check that can read a file again takes it off the list.
 - **`version`** in `lost` and `found` is that of the tape on which somebody has decided it. If the tape has another one by now, the answer is `conflict` with `details.version`, as for a `PATCH`. A script can leave it out.
 - **`lost`** only records what happened, and never queues a job. "Mark lost and rebuild" records it and opens the plan, from which `/tapes/{id}/rebuild` starts the job. It is refused while a job needs the tape. "Damaged" is undone by a check without errors, not by `found`.
-- **`rebuild`** adds a job that makes a new tape in place of a lost, damaged, destroyed or suspect one. `docs/product.md`, "Rebuilding a volume", says what it does and when it is refused with `conflict`: `details` has `needed_bytes` and `free_bytes` if the staging folder has not enough room, and `job` if one rebuilds the volume already. Without `wait_for_copy`, the new tape is made without the files that are only on tapes which are away. The job is `{"kind": "rebuild", "params": {"tape": "T001", "wait_for_copy": false}}`, its `tapes` are the old one and the new one, and `recovery-plan` has it as `rebuild_job`. For a tape that counts and has `missing_files`, the job has `"missing_only": true` and looks once more for these; tapeshelf adds such a job by itself when a tape that has some of them is in a drive.
+- **`rebuild`** adds a job that makes a new tape in place of a lost, damaged, destroyed or suspect one. `docs/product.md`, "Rebuilding a volume", says what it does and when it is refused with `conflict`: `details` has `needed_bytes` and `free_bytes` if the staging folder has not enough room, and `job` if one rebuilds the volume already. Without `wait_for_copy`, the new tape is made without the files that are only on tapes which are away. It is the same as `POST /jobs` with `{"kind": "rebuild", "tape": "T001", "wait_for_copy": false}`. The `tapes` of the job are the old one and the new one, and `recovery-plan` has it as `rebuild_job`. A tape that counts and has `missing_files` gets no new tape: the job looks once more for these files and adds them to it, and its `tapes` has only that one. `POST /jobs` then needs `"missing_only": true`, which `POST /tapes/{id}/rebuild` finds out by itself. tapeshelf adds such a job by itself when a tape that has some of the files is in a drive.
 - **`missing`** has what a rebuilt tape lacks, with the same fields as `unreadable`. A file with `"on_nas": false` and no `tapes` does not exist any more. `missing_files` of a tape is the length of the list.
 - **`written_at`** is the last time, and `null` while the tape has no files. `last_check_at` is `null` until the whole tape was read back once more after it was written. `failed_check_at` is when the last check began that has failed after `last_check_at`; it is `null` if there is none, also after a check that has passed since, and after something has happened to the tape that makes nobody know what the check has found, such as a write error. `next_check_at` is `null` for a tape that does not count any more.
 
@@ -909,6 +913,19 @@ How the queue works:
 - `warning` of a step that is `done` means that it could not do what it should, and the job went on; `detail` says what was wrong. The step `summary` has one if the exporter gives no new summary, and the step `verify` of a check if something on the tape is wrong.
 - `rate_bytes_per_second` of a step is how fast it has moved its data, and stays in the history; `0` means that it has not measured anything. It is the average over the transfer alone, without formatting, mounting, positioning and the final sync. Because of that, the last part of a write may still be in the buffer of the drive (256 MB to 1 GB), and a short write looks a little faster than the tape is. The field of the same name in `progress` is the current rate of the last 30 seconds.
 - `GET /jobs` lists first the unfinished jobs, then the history, the newest first. Jobs that finish while you read the history page by page do not shift it. Read all unfinished jobs in one page, because they can change their order.
+
+The steps of each kind, in their order. A job that writes several tapes, or has to do something again, has some steps more than once, so `steps` can grow while it runs:
+
+- `write`: `summary` if the collection has an exporter, `plan`, `format` for a new tape, `write`, `verify`, `finalize`, and from `plan` on once more for each further volume. See "How a write works".
+- `snapshot`: `prepare`, `plan`, `format` for a new tape, `write`, `verify`, `finalize`. `snapshot_copy` has the same without `prepare`.
+- `copy`: `read`, `format`, `write`, `verify`, `finalize`. With two drives there is no `read`, because the copy is written while the original is read. A copy that goes on with a tape that an earlier job has begun has no `format`.
+- `rebuild`: `read`, `format`, `write`, `verify`, `finalize`. With `missing_only` there is no `format`.
+- `migrate`: for each new tape, `read`, `format` and `write` for each old tape that goes onto it, then `verify` and `finalize`. `format` comes once for each new tape. With two drives, `read` comes only for what the old tape could not give.
+- `restore`: `plan`, `read`, `verify`.
+- `check` and `drive_check`: `verify`.
+- `load_previews` and `catalog_rebuild`: `read`.
+- `drive_test`: `format`, `write`, `verify`, `finalize`.
+- `clean`: `clean`.
 
 ### Drives and migration
 
@@ -1102,7 +1119,7 @@ type NotQueued struct {
 
 | Method and path | Purpose | Body | Scope | Screen · button |
 | --- | --- | --- | --- | --- |
-| GET `/problems?open=true`, GET `/problems/{id}` | list, the newest first, in pages; one | → `{items, next_cursor}`, `Problem` | R | Problems |
+| GET `/problems?open=true&cursor=`, GET `/problems/{id}` | list, the newest first; one | → page of `Problem`, `Problem` | R | Problems |
 | POST `/problems/{id}/resolve` | answer it | `{action, confirm}` → `Problem`. `action` is one of the problem's `actions`: `erase`, `continue`, `retry`, `finish_without`, `use_blank_tape`, `check_again`, `later` | Q | InsertTape · Erase; Continue, Try now, Finish without them, Insert a blank tape, Check again, Later |
 
 Erasing a tape that has data has no endpoint of its own. The job waits with the reason `decision`, and `POST /problems/{id}/resolve` needs `{"action": "erase", "confirm": "ERASE"}`:
@@ -1170,7 +1187,7 @@ A job that waits for something else or has stopped without a problem, and a fold
 | Method and path | Purpose | Body → response | Scope | Screen · button |
 | --- | --- | --- | --- | --- |
 | GET `/settings` | everything, with `source` per field; the addresses for messages only in part below `admin` | → `Settings` | R | all Settings screens |
-| PATCH `/settings` | change UI-owned fields; an env-owned field → `409 locked_by_env`. See "Changing settings" | partial + `version` → `Settings` | A | SettingsNotify, SettingsAccess, SettingsCatalog · Prefix, Digits, Copies, keep, Folder |
+| PATCH `/settings` | change UI-owned fields; an env-owned field → `409 locked_by_env`. See "Changing settings" | partial + `version` → `Settings` | A | SettingsNotify, SettingsAccess, SettingsCatalog · Prefix, Digits, Copies, keep, Folder; Drives · Writing to a tape, Eject it by itself; Buffer · the buttons that change a setting |
 | POST `/settings/notifications/test` | send a test | `{channel: "ntfy" \| "email" \| "extra"}` → `{ok, detail}` | A | Send a test (also SetupPlan) |
 | GET `/tokens` | list, no secrets | → `[]Token` | A | SettingsAccess |
 | POST `/tokens` | create; secret shown once | `{name, scopes}` → `Token` | A | New token |
@@ -1291,13 +1308,37 @@ Error `409`:
            "request_id": "req_01JF3K"}}
 ```
 
-Error codes to start with: `bad_request`, `unauthorized`, `forbidden_scope`, `not_found`, `conflict`, `locked_by_env`, `kind_immutable`, `wrong_tape`, `tape_not_blank`, `drive_busy`, `no_drive`, `source_unreachable`, `setup_incomplete`, `confirm_required`, `internal`, `method_not_allowed`, `request_in_progress`, `idempotency_key_reused`, `answer_unavailable`, `upgrade_required`.
+The error codes of v1. Each one always comes with the same HTTP status. New codes can come within v1, so treat a code that you do not know by its status:
+
+| Code | Status | Means |
+| --- | --- | --- |
+| `bad_request` | 400 | the request is wrong; `details.field` names the field or parameter |
+| `confirm_required` | 400 | an action that destroys something needs the confirming word, such as `ERASE` |
+| `unauthorized` | 401 | no sign-in or no valid token; see "Access" |
+| `forbidden_scope` | 403 | the scope of the token is too small; `details.scope` has the one that is needed |
+| `not_found` | 404 | there is no such resource, or no such endpoint |
+| `method_not_allowed` | 405 | the endpoint exists, but not with this method |
+| `conflict` | 409 | the state of something does not allow it now; the message says why, and `details` may have `job` or `version` |
+| `locked_by_env` | 409 | a setting is set by a variable; `details.field` and `details.env_var` name both |
+| `kind_immutable` | 409 | the kind of a collection that has a tape |
+| `wrong_tape` | 409 | another tape than the expected one is in the drive |
+| `tape_not_blank` | 409 | the tape in the drive is not blank |
+| `drive_busy` | 409 | the drive is busy, for example with a job; `details.job` names the job if there is one |
+| `no_drive` | 409 | the drive does not answer or is not connected, or no drive can do it |
+| `setup_incomplete` | 409 | the setup has not ended; `details.step` has the step |
+| `request_in_progress` | 409 | a request with the same `Idempotency-Key` still runs |
+| `answer_unavailable` | 409 | the answer to an earlier request with the same `Idempotency-Key` was not kept |
+| `idempotency_key_reused` | 422 | the same `Idempotency-Key` with another path, query or body |
+| `upgrade_required` | 426 | `GET /drive-agent` without the upgrade, or with another version of the protocol |
+| `internal` | 500 | something went wrong in tapeshelf; the log has it under `request_id` |
+| `source_unreachable` | 503 | a share or a folder does not answer or cannot be read |
 
 ## Versioning and v1 boundaries
 
-- Within v1, changes are additive only: new endpoints, optional fields, enum values, event types. Clients ignore unknown fields and events.
+- Within v1, changes are additive only: new endpoints, optional fields, enum values, event types, error codes. Clients ignore unknown fields and events.
 - Removing or renaming a field, changing a unit or an ID format requires `/api/v2`; both run side by side for at least one release.
-- `openapi.yaml` is hand-written and is the contract. CI tests check that every route is in the spec, that real answers match it, and that every HTML action has an API twin.
+- `openapi.yaml` is the contract, written by hand. The tests of tapeshelf check that every route is in it and in the tables of this page, that every row of these tables is a route, that real answers match it, and that every button of the web UI has its twin in the API.
 - The on-tape format (`/_tapeshelf/` manifest and catalog copy) has its own `format_version`, independent of the API.
+- Two other interfaces have version numbers of their own, and the rules of `/api/v1` are not theirs. The protocol of a computer with tape drives is `tapeshelf-drive/1` in the header `Upgrade` of `GET /drive-agent`; both programs must speak the same version, see `docs/drive-agent.md`. An exporter follows contract 1 of `docs/exporters.md`, which never changes.
 
 Not in v1: users and roles, tape encryption, tape libraries and changers, several libraries in one instance, uploading data through the API, webhook subscriptions, bulk-edit endpoints and GraphQL, addresses or coordinates for places.

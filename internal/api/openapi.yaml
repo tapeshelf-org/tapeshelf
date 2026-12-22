@@ -2185,7 +2185,7 @@ paths:
         version does not know is refused, and the message names the known ones.
 
         A kind with an endpoint of its own that needs a larger scope needs it here
-        too: `drive_test` needs admin.
+        too: `drive_test` and `catalog_rebuild` need admin.
 
         `snapshot` freezes the folders of a collection of that kind, and takes nothing besides
         `collection`. It does the same as `POST /collections/{id}/snapshot`.
@@ -2215,7 +2215,7 @@ paths:
                 kind: { $ref: "#/components/schemas/JobKind" }
                 drive: { type: string, description: "For `drive_test`, `clean` and `drive_check`: the serial number of the drive." }
                 tapes: { type: array, items: { type: string }, description: "For `drive_check`: the numbers of the tapes. Without it, every tape that the drive has neither written nor checked." }
-                collection: { type: string, description: "For `write`, `snapshot`, `snapshot_copy` and `load_previews`: the id of the collection." }
+                collection: { type: string, description: "For `write`, `snapshot`, `snapshot_copy`, `load_previews` and `migrate`: the id of the collection." }
                 tape: { type: string, description: "For `load_previews`, `check`, `copy` and `rebuild`: the number of the tape." }
                 copy: { type: integer, enum: [2, 3], description: "For `copy`: the number of the copy to make. It is required here; `POST /tapes/{id}/copy` finds it out. For `snapshot_copy`: the number of the copy that gets the snapshot." }
                 place: { type: string, description: "For `copy`: the id of the place where the copy belongs, if it is not the one in the settings of the collection." }
@@ -6485,6 +6485,7 @@ components:
             cartridge: { type: integer, minimum: 1 }
             case: { type: integer, minimum: 1 }
             insert: { type: integer, minimum: 1, maximum: 1 }
+            old_tape: { type: integer, minimum: 1 }
 
     Drive:
       type: object

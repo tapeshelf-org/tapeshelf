@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -254,6 +255,49 @@ func TestScopesMatchTheDocument(t *testing.T) {
 			t.Errorf("%s needs the scope %q, but %q in docs/api.md", pattern, scope, documented[pattern])
 		}
 	})
+}
+
+// notRoutes returns the patterns that the tables of docs/api.md have and
+// the API does not, in order.
+func notRoutes(documented map[string]access.Scope, a *API) []string {
+	routes := map[string]bool{}
+	a.Walk(func(pattern string, _ access.Scope, _ ...any) { routes[pattern] = true })
+	var missing []string
+	for pattern := range documented {
+		if !routes[pattern] {
+			missing = append(missing, pattern)
+		}
+	}
+	slices.Sort(missing)
+	return missing
+}
+
+// TestScopesMatchTheDocument goes from the routes to docs/api.md. This test goes the
+// other way, so that a script never gets an endpoint from the document that does not exist.
+func TestEveryDocumentedEndpointExists(t *testing.T) {
+	t.Parallel()
+	document, err := os.ReadFile("../../docs/api.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := New(slog.New(slog.DiscardHandler), nil, nil)
+	documented, err := documentedScopes(string(document))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if missing := notRoutes(documented, a); len(missing) > 0 {
+		t.Errorf("docs/api.md has endpoints that do not exist: %q", missing)
+	}
+
+	// A row with endpoints that do not exist is found.
+	row := "\n## Endpoints\n\n| Method and path | Purpose | Scope |\n| --- | --- | --- |\n| GET `/tapes/{id}/colour`; POST `/jobs/{id}/rewind` | | R / Q |\n"
+	documented, err = documentedScopes(strings.Replace(string(document), "\n## Endpoints\n", row, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if missing, want := notRoutes(documented, a), []string{"GET /api/v1/tapes/{id}/colour", "POST /api/v1/jobs/{id}/rewind"}; !slices.Equal(missing, want) {
+		t.Errorf("a row with endpoints that do not exist gives %q, want %q", missing, want)
+	}
 }
 
 func TestMistakesInTheScopeTableAreFound(t *testing.T) {
