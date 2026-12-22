@@ -873,7 +873,7 @@ Without a backup, the catalog comes back from the tapes. Each has a list of its 
 - **Any order.** The user can begin with any tape. The newest copy of the catalog counts, whenever its tape is read. The times that the tapes say about themselves decide, not the order of inserting.
 - **What the tapes are afterwards** depends only on which ones were read. That matters for a collection that has moved to new tapes, and for copies that were made again:
   - An old tape is replaced only if a tape that counts has everything that the catalog knows on it. So every file on a tape that was read counts, and no replaced tape has the only copy of one.
-  - If the new tape lacks something, the old first copy goes on counting beside it, as an older copy. That happens if the list of files on the new tape is damaged, or if somebody has moved the volume without a file that nobody could read.
+  - If the new tape lacks something, the old first copy goes on counting beside it, as an older copy. That happens if the list of files on the new tape is damaged, or if somebody has moved the volume without a file that nobody could read. The details of the old tape on the page Tapes say why it still counts.
   - The note on a replaced tape names the first tape that has taken its place, as the sticker does. If that one was not read, it names the next one that was.
   - A copy 2 or 3 counts as a copy of the new tape only if it has everything that is on it. Otherwise it is an older copy, and a new one is made.
   - If there is only the copy of a new tape, it counts for all of its volumes, and the old tapes are replaced by it.
@@ -1730,7 +1730,8 @@ Nothing changes in the library until somebody presses "Replace in library". Then
 **Older copies.** A new tape often has several volumes, or is still open, and no old tape has all of that. An old tape that still counts is an *older copy* of it: "copy 2 of T012", with the volume that it had.
 
 - It counts for the files that are on it: in restores, in the numbers of what would be lost, on trips, and in the yearly checks. It gets no more files, is not copied, and is not rebuilt.
-- If older copies with the same copy number have every volume of the new tape together, they are a whole copy of it, and no other one is made. That holds until the new tape gets more files. Then no set of old tapes has everything, so an ordinary copy is due as soon as the new tape is full. When that copy is complete, the older ones with its number are replaced.
+- If older copies have every volume of the new tape together, they are a whole copy of it, and no other one is made. That holds until the new tape gets more files. Then no set of old tapes has everything, so an ordinary copy is due as soon as the new tape is full.
+- When that copy is complete, the older ones go on counting beside it, also those with its number. A copy never replaces them, so nothing is less safe than before. Their yearly checks go on as well, until somebody decides that nobody needs them.
 - Whoever moves three volumes with two copies each to one tape has the new tape and three older copies 2 afterwards. If only Vol. 3 has no copy 2, the old first copy of Vol. 3 becomes one, and those of Vol. 1 and 2 are replaced.
 - If the new tape has only the same volume and is full, the old one is an ordinary copy of it.
 - After a recovery of the catalog from the tapes, nobody knows whether the new tape has got files since. So older copies are no whole copy then, and a new one is made when the tape is full.

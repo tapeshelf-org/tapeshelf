@@ -1,0 +1,65 @@
+<section id="tapes-panel-T003" aria-label="Details of the tape">
+  <div class="box box--strong">
+    <div>
+      <div class="tapes-head">
+        <h2>
+          <b>Photos</b>
+          &#32;Vol. 1
+        </h2>
+        <code>T003</code>
+      </div>
+      <p class="caption" role="status">Full · 1.47 TB · 157 items · Home</p>
+    </div>
+    <div class="box box--raised">
+      <h3>Still counts beside T005</h3>
+      <p class="small">The catalog does not have every file of this tape on T005, which is newer.</p>
+      <div class="row">
+        <a class="btn btn--solid" href="/tapes?tape=T005">Show the new tape</a>
+      </div>
+    </div>&#32;
+    <dl class="kv">
+      <dt>Collection</dt>
+      <dd>
+        <a href="/collections/photos/settings">Photos</a>&#32;
+      </dd>
+      <dt>Last check</dt>
+      <dd>&#32;Jan 14 · written and read back, 157 of 157 items OK</dd>
+      <dt>Barcode</dt>
+      <dd>
+        <code>T00003L5</code>
+        &#32;· 4 loads
+      </dd>
+    </dl>
+    <div class="box box--inset">
+      <div class="tapes-readable">
+        <h3>Readable without tapeshelf</h3>
+        <code>/_tapeshelf/</code>
+      </div>
+      <ul class="tapes-files">
+        <li>
+          <code>README.txt</code>
+          &#32;what this is, how to get files back
+        </li>
+        <li>
+          <code>manifest.csv.zst</code>
+          &#32;23,692 files in 157 items, with sha256
+        </li>
+        <li>
+          <code>catalog.db.zst</code>
+          &#32;all 5 tapes, as of Jan 14
+        </li>
+      </ul>
+      <p class="hint">
+        Kept in the tape&#39;s small index area, so it reads in seconds. The cartridge chip also says&#32;
+        <span class="soft">Photos Vol. 1</span>
+        .
+      </p>
+    </div>
+    <div class="row">
+      <a class="btn btn--44" href="/tapes/T003/files">Browse files</a>
+      <button type="button" id="tapes-panel-T003:post:/tapes/T003/check" class="btn btn--44" hx-action="/tapes/T003/check" hx-method="post" hx-target="#tapes-panel-T003" hx-swap="outerMorph" hx-sync="drop" aria-label="Check now, T003">Check now</button>
+      <a class="btn btn--44" href="/labels?select=tapes&amp;tapes=T003">Print label</a>
+    </div>&#32;
+    <a class="small" href="/tapes/T003/lost">Mark as lost or damaged…</a>
+  </div>
+</section>

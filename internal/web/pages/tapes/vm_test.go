@@ -2,6 +2,7 @@ package tapes
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -421,6 +422,27 @@ func TestPanel(t *testing.T) {
 	}
 	golden.Check(t, "panel-none", Panel(newPanel(everyday(t), "", now)))
 	golden.Check(t, "panel-unknown", Panel(newPanel(everyday(t), "<T999>", now)))
+}
+
+// An old first copy that a recovery has kept says why it counts. One that has become copy 2 after a move
+// says of which tape.
+func TestAnOlderCopy(t *testing.T) {
+	d := everyday(t)
+	d.change("T003", func(t *library.Tape) { t.PartOf = "T005" })
+	vm := newPanel(d, "T003", now)
+	want := []NoticeVM{{
+		Kind: ui.BoxRaised, Title: "Still counts beside T005", Text: "The catalog does not have every file of this tape on T005, which is newer.",
+		Links: []ui.Link{{Label: "Show the new tape", Href: show("T005")}},
+	}}
+	if !reflect.DeepEqual(vm.Notices, want) || len(vm.CopyOf) != 0 {
+		t.Errorf("the first copy says %+v and %+v, want %+v", vm.Notices, vm.CopyOf, want)
+	}
+	golden.Check(t, "panel-kept", Panel(vm))
+
+	d.change("T003", func(t *library.Tape) { t.Copy = 2 })
+	if vm := newPanel(d, "T003", now); len(vm.Notices) != 0 || len(vm.CopyOf) != 1 || vm.CopyOf[0].Label != "copy 2 of T005" {
+		t.Errorf("copy 2 says %+v and %+v", vm.Notices, vm.CopyOf)
+	}
 }
 
 // Only for a copy that can be made now is there a link to the page that makes it.

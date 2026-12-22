@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 22, 2026: 1374 decisions; 1351 with a test, 23 not testable here; none waits for an issue.
+As of December 22, 2026: 1376 decisions; 1353 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -879,6 +879,7 @@ As of December 22, 2026: 1374 decisions; 1351 with a test, 23 not testable here;
 | Tapes are only read; a tape that needs a repair is ejected and asked for write-protected. | `internal/recovery` `TestNeedsRepair`, `TestRecoverInAnyOrder` |
 | Any order: the newest copy counts by the times on the tapes. | `internal/recovery` `TestRecoverInAnyOrder`, `TestAddsTheOldestFirst`; `internal/library` `TestTheOrderOfRecoveredTapes` |
 | What the tapes are after a recovery depends only on which ones were read; every file on them counts, and no replaced tape has the only copy of one. | `internal/library` `TestTheOrderOfRecoveredTapes` (copies of several volumes, second moves, tapes that are missing, damaged lists), `TestRecoveredBesideWhatTheCatalogKnows`; `internal/recovery` `TestRecoverAfterAMove` (also after the setup) |
+| An old first copy that goes on counting beside the new tape says why on the page Tapes. | `internal/web/pages/tapes` `TestAnOlderCopy` |
 | Every unread tape of an open volume is asked for; the page says to read tapes not in the list. | `internal/recovery` `TestAsksForNewerTapes`; `internal/web/pages/recovery` `TestSteps` (golden `tapes-another-tape.html`) |
 | Skip, or an unreadable tape: the catalog says files may be missing, and nothing more is written to it. | `internal/recovery` `TestSkip`, `TestDamagedTape`; `test/e2e` `TestRecoverWithoutATape` |
 | Without a usable copy, a tape adds files from its list; a damaged list gives what it can, with a warning. | `internal/recovery` `TestRecoverWithoutCopies`, `TestDamagedList` |
@@ -1689,6 +1690,7 @@ As of December 22, 2026: 1374 decisions; 1351 with a test, 23 not testable here;
 | Every other old tape is replaced and waits for a decision; a destroyed one stays destroyed, a damaged one is replaced. | `internal/library` `TestOldTapesAfterTheReplacement` (cases "a first copy that is destroyed", "a tape that is damaged") |
 | An older copy counts for its files in restores, exposure and trips, but gets no files and is not copied or rebuilt. | `internal/library` `TestOlderCopiesAreSomewhereElse`, `TestOldTapesAfterTheReplacement` ("can still get files") |
 | Older copies with every volume of the new tape are a whole copy until it gets more files; then a copy is made when it is full. | `internal/library` `TestOlderCopiesAreNoWholeCopyForever` |
+| When that copy is complete, the older ones go on counting beside it. | `internal/collection/copying` `TestACopyBesideAnOlderOne` |
 | If the new tape has only the same volume and is full, the old one is an ordinary copy. | `internal/library` `TestOldTapesAfterTheReplacement` (case "the same volume on a full tape") |
 | After a catalog recovery older copies are no whole copy, and a copy is made when the tape is full. | `internal/library` `TestOlderCopiesAfterARecovery` (also "after a rebuild") |
 | "Keep it" makes a replaced tape the missing first copy, with its check due at once. | `internal/library` `TestDecideAboutAnOldTape`, `TestKeepReplaced`; `internal/tape/marking` `TestMark` |

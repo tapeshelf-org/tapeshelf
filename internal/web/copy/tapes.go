@@ -186,6 +186,12 @@ const TapeOneCopy = "One copy, as the collection asks"
 
 func TapeCopiesComplete(copies string) string { return copies + ", as the collection asks" }
 
+// An old first copy that a recovery of the catalog has kept beside a newer tape.
+func TapeKept(by string) string { return "Still counts beside " + by }
+func TapeKeptNote(by string) string {
+	return "The catalog does not have every file of this tape on " + by + ", which is newer."
+}
+
 func TapeCopiesMore(copies string) string { return copies + ", more than the collection asks for" }
 
 func TapeCopyAt(tape, place string) string { return tape + " at " + place }

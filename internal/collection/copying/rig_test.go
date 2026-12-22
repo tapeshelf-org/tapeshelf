@@ -153,7 +153,8 @@ type rig struct {
 	originals  []*fake.Tape
 	copies     []*fake.Tape // every tape that was blank when it came into the drive
 	hands      int
-	open       bool // original leaves its volume open
+	open       bool           // original leaves its volume open
+	target     library.Target // what original writes, if it is not the first copy of the next volume
 	boot       int
 	free       int64
 	busy       time.Duration // how long the kind busy needs
@@ -472,7 +473,7 @@ func (r *rig) original() (*fake.Tape, string) {
 	r.must(err)
 	var made library.Tape
 	r.must(r.library.Change(ctx, func(t *library.Tx) (err error) {
-		if _, err = t.Reserve(job, library.Target{Collection: "games", Copy: 1}); err == nil {
+		if _, err = t.Reserve(job, cmp.Or(r.target, library.Target{Collection: "games", Copy: 1})); err == nil {
 			made, err = t.Begin(job, *status.Tape)
 		}
 		return err
