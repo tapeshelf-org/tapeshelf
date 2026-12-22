@@ -13,8 +13,8 @@ Read them in this order. [Install](../install.md) comes first; it has the comman
 | Photos | not written yet |
 | Writing and checking tapes | not written yet |
 | Copies, places and trips | not written yet |
-| Find and restore | not written yet |
-| Reading a tape without tapeshelf | not written yet; [tape-format.md](../tape-format.md) has the details |
+| [Find and restore](restore.md) | you want something back: a file, a folder, a photo, or a folder as it was on a date |
+| [Reading a tape without tapeshelf](without-tapeshelf.md) | tapeshelf is gone, and you have only the tapes; [tape-format.md](../tape-format.md) has the details |
 | Summaries and exporters | not written yet; [exporters.md](../exporters.md) has the contract |
 | A drive in another computer | not written yet; [Install](../install.md#a-drive-in-another-computer) has the steps |
 | A new drive | not written yet |

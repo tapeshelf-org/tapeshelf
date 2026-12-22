@@ -1,6 +1,7 @@
-// Package userdocs checks the docs for users in docs/user against the application.
-// AGENTS.md, "Docs for users", has the rules. Each check has a small file in
-// testdata/bad that breaks it, so a check that stops finding its mistake fails too.
+// The tests compare the docs for users with the application. AGENTS.md, "Docs for users", has
+// the rules. Each check has a small file in testdata/bad that breaks it, so a check that stops
+// finding its mistake fails too.
+
 package userdocs
 
 import (

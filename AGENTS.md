@@ -28,7 +28,7 @@ The package map, conventions, forbidden list and anti-patterns are only in this 
 
 ## Build & Test
 
-You need Go 1.26 or newer, `make` and `git`, and on Linux a C compiler for the race detector. `make ci` also needs `npm` and Python 3 (from 3.9 on), for one lint check and for the tests of the exporters, `zstd` and `sqlite3`, because a test follows the README of a tape, and `curl`, because tests run the examples of the page for API tokens and of `docs/exporters.md`. The tests of the previews need `exiftool`, `vipsthumbnail` and `ffmpeg`: `brew install exiftool vips ffmpeg` on macOS, `apt install libimage-exiftool-perl libvips-tools ffmpeg` on Debian. The browser tests and `make screenshots` need Google Chrome or Chromium 132 or newer. Docker is needed only for the container.
+You need Go 1.26 or newer, `make` and `git`, and on Linux a C compiler for the race detector. `make ci` also needs `npm` and Python 3 (from 3.9 on), for one lint check and for the tests of the exporters, `zstd` and `sqlite3`, because a test follows the README of a tape, and `curl`, because tests run the examples of the page for API tokens, of `docs/exporters.md` and of `docs/user/restore.md`. The tests of the previews need `exiftool`, `vipsthumbnail` and `ffmpeg`: `brew install exiftool vips ffmpeg` on macOS, `apt install libimage-exiftool-perl libvips-tools ffmpeg` on Debian. The browser tests and `make screenshots` need Google Chrome or Chromium 132 or newer. Docker is needed only for the container.
 
 ```bash
 make build   # compile to bin/tapeshelf
@@ -274,7 +274,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `test/browser/screenshots` | the list of screens for `make screenshots`, and in `year.go` for `make screenshots-year`, and the page that compares them with the mockups |
 | `test/e2e` | the `e2e` tier: scenarios with the whole application, simulated drives and the fake clock. See "Scenarios" |
 | `test/golden` | the golden test harness and the expected HTML |
-| `test/userdocs` | the checks of the docs for users in `docs/user`; see "Docs for users" |
+| `test/userdocs` | the checks of the docs for users in `docs/user`, and `Commands`, which reads the commands of a page for a test; see "Docs for users" |
 | `test/scale` | the `scale` tier: what a catalog with hundreds of thousands of files must still do |
 | `test/image` | the `image` tier: builds the production image and runs it with `compose.yml` |
 | `test/vm` | the `vtl` tier: the VM with virtual tape drives, and the tests that run the production image in it |
@@ -1745,6 +1745,7 @@ Rules for a page:
 - **No raw HTML**, except one comment: `<!-- hardware: what has to be measured -->` behind a sentence that is true only for the simulated drive, or that comes from a data sheet and not from a measurement. A number that nobody has measured has one too. tapeshelf-gho.19 replaces each with what the real drive showed, and then makes the check fail on any that is left. The site never shows the comments.
 - **Follow the page against the program** before it is committed: `make run` with the simulated drive and empty folders, for what a new user sees and does, and `TAPESHELF_DEMO=1 make run` for the pages that the pictures show. Every name of a page and a button in it must have been on the screen. The section "What was tried" at its end says what was followed, and what was not.
 - A change of the application that a page describes changes the page in the same commit.
+- **A test runs the commands of a page.** A block with commands is marked `sh`, and `userdocs.Commands` returns those of a page, so the test needs no copy. `TestTheExampleOfARestore` (`test/e2e`) sends the requests of `restore.md`, and `TestReadingATapeWithoutTapeshelf` (`internal/ontape`) follows `without-tapeshelf.md` on a tape. Mark a block that is no command `text`.
 
 `test/userdocs` checks every Markdown file of `docs/user` in `make ci`. Each check has a folder in its `testdata/bad` with one mistake, and `testdata/good` uses everything that is allowed.
 

@@ -128,7 +128,7 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 ## Build & Test
 
-You need Go 1.26 or newer, `make` and `git`, and on Linux a C compiler for the race detector. `make ci` also needs `npm` and Python 3 (from 3.9 on), for one lint check and for the tests of the exporters, `zstd` and `sqlite3`, because a test follows the README of a tape, and `curl`, because tests run the examples of the page for API tokens and of `docs/exporters.md`. The tests of the previews need `exiftool`, `vipsthumbnail` and `ffmpeg`: `brew install exiftool vips ffmpeg` on macOS, `apt install libimage-exiftool-perl libvips-tools ffmpeg` on Debian. The browser tests and `make screenshots` need Google Chrome or Chromium 132 or newer. Docker is needed only for the container.
+You need Go 1.26 or newer, `make` and `git`, and on Linux a C compiler for the race detector. `make ci` also needs `npm` and Python 3 (from 3.9 on), for one lint check and for the tests of the exporters, `zstd` and `sqlite3`, because a test follows the README of a tape, and `curl`, because tests run the examples of the page for API tokens, of `docs/exporters.md` and of `docs/user/restore.md`. The tests of the previews need `exiftool`, `vipsthumbnail` and `ffmpeg`: `brew install exiftool vips ffmpeg` on macOS, `apt install libimage-exiftool-perl libvips-tools ffmpeg` on Debian. The browser tests and `make screenshots` need Google Chrome or Chromium 132 or newer. Docker is needed only for the container.
 
 ```bash
 make build   # compile to bin/tapeshelf
