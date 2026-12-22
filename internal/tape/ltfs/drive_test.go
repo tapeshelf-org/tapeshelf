@@ -567,6 +567,33 @@ func TestStatusThatWaited(t *testing.T) {
 	})
 }
 
+// TestStatusGivesTheDriveBack holds up a Status while it gives the drive back. An answer before
+// that would let the finder take the drive for one in use.
+func TestStatusGivesTheDriveBack(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t)
+		open := r.open
+		r.open = func(writable bool) (*scsi.Device, error) {
+			r.hands <- struct{}{} // there is no room for those of Status now
+			return open(writable)
+		}
+		answered := make(chan error, 1)
+		go func() {
+			_, err := r.Status(t.Context())
+			answered <- err
+		}()
+		synctest.Wait()
+		if len(answered) != 0 {
+			t.Error("Status has answered before it gave the drive back")
+		}
+		<-r.hands
+		r.must(<-answered)
+		if !r.retire() {
+			t.Error("the drive counts as in use after Status")
+		}
+	})
+}
+
 func TestStates(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t)

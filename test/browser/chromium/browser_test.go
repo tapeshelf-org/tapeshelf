@@ -66,10 +66,11 @@ func TestNothingStaysBehind(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(b.stop)
-	runs := func() bool {
-		return exec.Command("pgrep", "-f", filepath.Base(b.cleaner.profile)).Run() == nil
+	running := func() string {
+		out, _ := exec.Command("pgrep", "-fl", filepath.Base(b.cleaner.profile)).Output() // an error without any
+		return string(out)
 	}
-	if !runs() {
+	if running() == "" {
 		t.Fatal("pgrep does not find the browser")
 	}
 	// macOS only; on Linux it is in the profile.
@@ -78,12 +79,38 @@ func TestNothingStaysBehind(t *testing.T) {
 	if err := b.cleaner.finish(); err != nil {
 		t.Error(err)
 	}
-	if runs() {
-		t.Error("a process of the browser still runs")
+	if left := running(); left != "" {
+		t.Errorf("these processes still run:\n%s", left)
 	}
 	if socket != "" {
 		if _, err := os.Stat(filepath.Dir(socket)); err == nil {
 			t.Errorf("%s is still there", filepath.Dir(socket))
 		}
+	}
+}
+
+// TestCleaningEndsWithItsPrograms has an rm that goes on for a moment after it has closed its output,
+// as the one of Debian does on a busy machine. The cleaning is over only when that has ended too.
+// The sh of macOS always waits for it, so only Linux shows a mistake here.
+func TestCleaningEndsWithItsPrograms(t *testing.T) {
+	dir := t.TempDir()
+	profile, ended := filepath.Join(dir, "profile"), filepath.Join(dir, "ended")
+	if err := os.Mkdir(profile, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	slow := "#!/bin/sh\n/bin/rm \"$@\"\nexec >&-\nsleep 0.2\n: > '" + ended + "'\n"
+	if err := os.WriteFile(filepath.Join(dir, "rm"), []byte(slow), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	c, err := startCleaner(profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.finish(); err != nil {
+		t.Error(err)
+	}
+	if _, err := os.Stat(ended); err != nil {
+		t.Errorf("finish has returned before rm has ended: %v", err)
 	}
 }

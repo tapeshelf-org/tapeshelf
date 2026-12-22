@@ -18,6 +18,10 @@ import (
 // The name of the profile is on the command line of every process of the
 // browser. On macOS, the browser has its socket in a directory next to the
 // profile, and leaves it there when it is killed.
+//
+// The end of the output says that the cleaning is over, so the shell itself ends it.
+// Many shells become the last program instead of waiting for it, and rm closes its
+// output a moment before it ends.
 const cleanUp = `(
 	cat <&3
 	tries=0
@@ -30,6 +34,7 @@ const cleanUp = `(
 		/*/SingletonSocket) rm -rf "${socket%/SingletonSocket}" ;;
 	esac
 	rm -rf "$PROFILE"
+	exec >&-
 ) &`
 
 // A cleaner kills what is left of a browser and deletes its profile, at the

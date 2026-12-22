@@ -28,9 +28,9 @@ const (
 	syncAttribute   = attributePrefix + "sync"
 )
 
-// call runs a system call that LTFS answers. It can take as long as the tape
-// needs, and it cannot be interrupted: when ctx ends first, call returns and the
-// system call goes on. It is always made, even if ctx has ended already.
+// call runs a system call that LTFS answers, or commands to the drive. They can take as
+// long as the tape needs, and they cannot be interrupted: when ctx ends first, call returns
+// and f goes on. It is always called, even if ctx has ended already.
 func call[T any](ctx context.Context, f func() (T, error)) (T, error) {
 	type result struct {
 		value T

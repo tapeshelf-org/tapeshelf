@@ -209,22 +209,11 @@ func (d *Drive) Status(ctx context.Context) (tape.Status, error) {
 		d.release()
 		return st, err
 	}
-	type answer struct {
-		st  tape.Status
-		err error
-	}
-	done := make(chan answer, 1)
-	go func() { // a command cannot be interrupted
+	return call(ctx, func() (tape.Status, error) {
+		// Before the answer: who has it can count on the drive being free, such as the finder.
 		defer d.release()
-		st, err := d.look(ctx)
-		done <- answer{st, err}
-	}()
-	select {
-	case a := <-done:
-		return a.st, a.err
-	case <-ctx.Done():
-		return tape.Status{}, ctx.Err()
-	}
+		return d.look(ctx)
+	})
 }
 
 // remembered returns the answer of Status while the device must not be opened.
