@@ -47,7 +47,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 # Demo mode for the internet, see docs/public-demo.md: `docker build --target demo .` builds only
 # this and what it needs, without LTFS. It contains one file, so there is no program to start,
-# and the user can write nowhere. `make image` builds the last stage, not this one.
+# and the user can write only to a volume. `make image` builds the last stage, not this one.
 FROM scratch AS demo
 COPY --from=tapeshelf /out/tapeshelf /tapeshelf
 # Demo mode wants the folder to exist, and leaves it alone.

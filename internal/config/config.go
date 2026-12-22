@@ -40,6 +40,9 @@ type Config struct {
 	Dev Setting[bool]
 	// Demo serves sample data in place of everything that is real.
 	Demo Setting[bool]
+	// DemoTrafficDir is for the public demo: with it, demo mode has a limit for the traffic of a
+	// month and keeps the count there. It is empty on somebody's own computer.
+	DemoTrafficDir Setting[string]
 	// DevDriveDir holds the simulated drive and its tapes. It is used only with Dev.
 	DevDriveDir Setting[string]
 	// DevDriveGeneration is the generation of the simulated drive, such as 9 for LTO-9.

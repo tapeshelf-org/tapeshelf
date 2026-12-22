@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/access"
 	"github.com/tapeshelf-org/tapeshelf/internal/app/fixture"
@@ -256,9 +257,21 @@ func TestTheConfigurationForFly(t *testing.T) {
 	}
 	_, variables, _ := strings.Cut(fly, "\n[env]\n")
 	variables, _, _ = strings.Cut(variables, "\n[")
-	environ := environment("127.0.0.1:0", t.TempDir())
+	environ, traffic := environment("127.0.0.1:0", t.TempDir()), t.TempDir()
+	const trafficDir = "TAPESHELF_DEMO_TRAFFIC_DIR"
+	counts := false
 	for _, m := range regexp.MustCompile(`(?m)^\s*(\w+) = "(.*)"$`).FindAllStringSubmatch(variables, -1) {
+		if m[1] == trafficDir {
+			// Without the volume, each start would begin a new month.
+			if m[2] != value("destination") {
+				t.Errorf("%s is %s, and the volume is at %s", trafficDir, m[2], value("destination"))
+			}
+			m[2], counts = traffic, true
+		}
 		environ = append(environ, m[1]+"="+m[2])
+	}
+	if !counts {
+		t.Errorf("fly.toml does not set %s, so the demo has no limit for the month", trafficDir)
 	}
 	const public, app = "demo.tapeshelf.org", "example.fly.dev"
 	check := func(environ []string, appStatus int) {
@@ -285,6 +298,35 @@ func TestTheConfigurationForFly(t *testing.T) {
 	check(environ, 401)
 	// The command of docs/public-demo.md replaces the variable.
 	check(append(environ, "TAPESHELF_HOSTS="+public+","+app), 200)
+
+	// The stop has written the count, and the next start goes on with it.
+	saved := func() string {
+		content, err := os.ReadFile(filepath.Join(traffic, "month.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(content)
+	}
+	before := saved()
+	if len(before) > len(`{"month":"2026-12","bytes":999999}`+"\n") { // while it runs, the file says 100 MB more
+		t.Errorf("after some pages and a stop, the count is %s", before)
+	}
+	runUntilSIGTERM(t, environ, func(string) {})
+	if after := saved(); after != before || strings.Contains(after, `"bytes":0}`) {
+		t.Errorf("the count was %s and is %s after a start and a stop", before, after)
+	}
+	month := time.Now().UTC().Format("2006-01")
+	if err := os.WriteFile(filepath.Join(traffic, "month.json"), []byte(`{"month":"`+month+`","bytes":100000000000}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runUntilSIGTERM(t, environ, func(addr string) {
+		if code, body := answerOf(t, "GET", "http://"+addr+"/demo/everyday/", "Host", public); code != 503 || !strings.Contains(body, "The demo is closed until") {
+			t.Errorf("after 100 GB: %d %s", code, body)
+		}
+		if code, _ := answerOf(t, "GET", "http://"+addr+value("path")); code != 200 {
+			t.Errorf("the check of Fly.io after 100 GB: %d", code)
+		}
+	})
 }
 
 // The gate is the same as without demo mode.

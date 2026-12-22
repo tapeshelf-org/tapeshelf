@@ -24,6 +24,7 @@ func (c *Config) processFields() []field {
 		text("", "TAPESHELF_DRIVE_DEVICE", &c.DriveDevice, "", optional(driveDevice)),
 		toggle("", "TAPESHELF_DEV", &c.Dev, false),
 		toggle("", "TAPESHELF_DEMO", &c.Demo, false),
+		text("", "TAPESHELF_DEMO_TRAFFIC_DIR", &c.DemoTrafficDir, "", optional(absolutePath)),
 		secretFile("TAPESHELF_NTFY_TOKEN_FILE", &c.Secrets.NtfyToken),
 		secretFile("TAPESHELF_SMTP_PASSWORD_FILE", &c.Secrets.SMTPPassword),
 	}

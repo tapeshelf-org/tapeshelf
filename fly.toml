@@ -20,6 +20,16 @@ kill_timeout = 10
   TAPESHELF_HOSTS = "demo.tapeshelf.org"
   # Go frees memory earlier when it comes near this, so that the machine does not run out of it.
   GOMEMLIMIT = "160MiB"
+  # The demo closes for the rest of the month after 100 GB, and keeps the count here.
+  TAPESHELF_DEMO_TRAFFIC_DIR = "/traffic"
+
+# One small file with the count. The root file system begins anew at each start, a volume does not.
+[mounts]
+  source = "traffic"
+  destination = "/traffic"
+  initial_size = "1gb"
+  # An old count is of no use to anybody.
+  scheduled_snapshots = false
 
 [http_service]
   internal_port = 8420

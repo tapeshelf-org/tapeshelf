@@ -1443,6 +1443,7 @@ As of December 22, 2026: 1376 decisions; 1353 with a test, 23 not testable here;
 | Nothing real is touched: no catalog, drive, file or share; the data directory is neither read nor written. | `cmd/tapeshelf` `TestDemoModeTouchesNothing` |
 | Pressing the buttons and sending the forms, also with a large file, starts no program and leaves no file anywhere. | `cmd/tapeshelf` `TestDemoModeLeavesNoTrace`; `test/image` `TestDemoImage` |
 | Demo mode takes no large or slow form and no long address, and limits what it sends. | `internal/web/demo` `TestLimitedReadsNoLargeRequest`, `TestLimitedDoesNotWaitForASlowForm`, `TestLimitedStopsWhenTheTrafficIsUsedUp` |
+| The public demo closes after 100 GB in a calendar month and says when it is back; the count survives a stop and a crash, and without a count it is closed. | `internal/web/demo` `TestTheDemoClosesUntilTheMonthEnds`, `TestTheCountSurvivesAStop`, `TestACrashLosesNothing`, `TestADamagedFileCountsAsUsedUp`, `TestTheDemoIsClosedWhileTheCountCannotBeWritten`; `test/image` `TestDemoImage` |
 | The pages of the demo have no event stream, except with `TAPESHELF_DEV`. | `internal/web/demo` `TestNoPageStaysConnected` |
 | `fly.toml` starts the public demo, which opens only under its own names. | `cmd/tapeshelf` `TestTheConfigurationForFly` |
 | Demo mode sends no notification. | `cmd/tapeshelf` `TestDemoModeSendsNoNotification` |

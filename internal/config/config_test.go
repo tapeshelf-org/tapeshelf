@@ -31,10 +31,11 @@ func TestProcessSettings(t *testing.T) {
 		listen, data, storage, staging Setting[string]
 		dev, demo                      Setting[bool]
 		devDrive, hosts, drive         Setting[string]
+		demoTraffic                    Setting[string]
 		previews, devGeneration        Setting[int]
 	}
 	get := func(c *Config) values {
-		return values{c.Listen, c.DataDir, c.StorageDir, c.StagingDir, c.Dev, c.Demo, c.DevDriveDir, c.Hosts, c.DriveDevice, c.PreviewWorkers, c.DevDriveGeneration}
+		return values{c.Listen, c.DataDir, c.StorageDir, c.StagingDir, c.Dev, c.Demo, c.DevDriveDir, c.Hosts, c.DriveDevice, c.DemoTrafficDir, c.PreviewWorkers, c.DevDriveGeneration}
 	}
 
 	want := values{
@@ -47,6 +48,7 @@ func TestProcessSettings(t *testing.T) {
 		Setting[string]{"/data/dev-drive", FromDefault, "TAPESHELF_DEV_DRIVE_DIR"},
 		Setting[string]{"", FromDefault, "TAPESHELF_HOSTS"},
 		Setting[string]{"", FromDefault, "TAPESHELF_DRIVE_DEVICE"},
+		Setting[string]{"", FromDefault, "TAPESHELF_DEMO_TRAFFIC_DIR"},
 		Setting[int]{2, FromDefault, "TAPESHELF_PREVIEW_WORKERS"},
 		Setting[int]{5, FromDefault, "TAPESHELF_DEV_DRIVE_GENERATION"},
 	}
@@ -64,12 +66,13 @@ func TestProcessSettings(t *testing.T) {
 		Setting[string]{"/srv/data/dev-drive", FromDefault, "TAPESHELF_DEV_DRIVE_DIR"},
 		Setting[string]{"nas.example.org,tapes", FromEnv, "TAPESHELF_HOSTS"},
 		Setting[string]{"/dev/sg1", FromEnv, "TAPESHELF_DRIVE_DEVICE"},
+		Setting[string]{"/traffic", FromEnv, "TAPESHELF_DEMO_TRAFFIC_DIR"},
 		Setting[int]{4, FromEnv, "TAPESHELF_PREVIEW_WORKERS"},
 		Setting[int]{9, FromEnv, "TAPESHELF_DEV_DRIVE_GENERATION"},
 	}
 	got := get(mustParse(t, "TAPESHELF_LISTEN=127.0.0.1:9000", "TAPESHELF_DATA_DIR=/srv/data/",
 		"TAPESHELF_STORAGE_DIR=/mnt/nas", "TAPESHELF_STAGING_DIR=/srv/staging", "TAPESHELF_DEV=1",
-		"TAPESHELF_DEMO=1", "TAPESHELF_HOSTS=NAS.example.org, tapes", "TAPESHELF_DRIVE_DEVICE=/dev/sg1", "TAPESHELF_PREVIEW_WORKERS=4", "TAPESHELF_DEV_DRIVE_GENERATION=9"))
+		"TAPESHELF_DEMO=1", "TAPESHELF_DEMO_TRAFFIC_DIR=/traffic", "TAPESHELF_HOSTS=NAS.example.org, tapes", "TAPESHELF_DRIVE_DEVICE=/dev/sg1", "TAPESHELF_PREVIEW_WORKERS=4", "TAPESHELF_DEV_DRIVE_GENERATION=9"))
 	if got != want {
 		t.Errorf("from the environment = %+v\nwant %+v", got, want)
 	}
@@ -405,6 +408,7 @@ func TestMalformedValuesNameTheVariableAndHideTheValue(t *testing.T) {
 		{"TAPESHELF_DRIVE_DEVICE", "auto,hunter2"},
 		{"TAPESHELF_DEV", "hunter2"},
 		{"TAPESHELF_DEMO", "hunter2"},
+		{"TAPESHELF_DEMO_TRAFFIC_DIR", "hunter2"},
 		{"TAPESHELF_DEV_DRIVE_DIR", "hunter2"},
 		{"TAPESHELF_DEV_DRIVE_GENERATION", "4"},
 		{"TAPESHELF_TRUSTED_PROXY", "hunter2"},
@@ -650,7 +654,7 @@ func TestVariablesMatchTheDocuments(t *testing.T) {
 		"TAPESHELF_STAGING_DIR": "the same",
 		"TAPESHELF_NOTIFY_URLS": "TAPESHELF_NOTIFY_URLS_FILE is there, because the URLs have tokens in them",
 		"TAPESHELF_DEV":         "for developers", "TAPESHELF_DEV_DRIVE_DIR": "for developers", "TAPESHELF_DEV_DRIVE_GENERATION": "for developers",
-		"TAPESHELF_DEMO": "nobody installs the sample data",
+		"TAPESHELF_DEMO": "nobody installs the sample data", "TAPESHELF_DEMO_TRAFFIC_DIR": "for the public demo",
 		// compose.agent.yml has these.
 		"TAPESHELF_AGENT_SERVER": "for the agent", "TAPESHELF_AGENT_TOKEN_FILE": "for the agent", "TAPESHELF_AGENT_SPOOL_DIR": "for the agent", "TAPESHELF_AGENT_SPOOL_GB": "for the agent",
 	}

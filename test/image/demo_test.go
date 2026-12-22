@@ -4,6 +4,7 @@ package image
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -44,16 +45,32 @@ func TestDemoImage(t *testing.T) {
 		docker(t, "rm", "--force", name)
 		docker(t, "image", "rm", name)
 	})
-	docker(t, append(args, name)...)
-	address := "http://" + docker(t, "port", name, "8420")
-	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(50 * time.Millisecond) {
-		if res, err := http.Get(address + "/healthz"); err == nil {
-			res.Body.Close()
-			break
-		} else if time.Now().After(deadline) {
-			t.Fatalf("the demo does not answer: %v\n%s", err, docker(t, "logs", name))
+	// Fly.io gives the root of a volume to the user of the image. Here, everybody may write to it.
+	traffic := t.TempDir()
+	if err := os.Chmod(traffic, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	const trafficDir = "TAPESHELF_DEMO_TRAFFIC_DIR"
+	destination := regexp.MustCompile(trafficDir + ` = "(.*)"`).FindStringSubmatch(variables)
+	if destination == nil {
+		t.Fatalf("fly.toml has no %s", trafficDir)
+	}
+	args = append(args, "--volume", traffic+":"+destination[1])
+	var address string
+	wait := func() {
+		t.Helper()
+		address = "http://" + docker(t, "port", name, "8420") // another port after each start
+		for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+			if res, err := http.Get(address + "/healthz"); err == nil {
+				res.Body.Close()
+				break
+			} else if time.Now().After(deadline) {
+				t.Fatalf("the demo does not answer: %v\n%s", err, docker(t, "logs", name))
+			}
 		}
 	}
+	docker(t, append(args, name)...)
+	wait()
 
 	if page := get(t, address+"/"); !strings.Contains(page, "job #57") || !strings.Contains(page, "Demo data") {
 		t.Errorf("the first page is not the one of the demo:\n%s", page)
@@ -72,7 +89,8 @@ func TestDemoImage(t *testing.T) {
 	all.Wait()
 	get(t, address+"/demo/everyday/jobs")
 
-	if changed := docker(t, "diff", name); changed != "" {
+	// Docker makes the folder for the volume.
+	if changed := docker(t, "diff", name); changed != "" && changed != "A "+destination[1] {
 		t.Errorf("the demo has changed files:\n%s", changed)
 	}
 	if user := docker(t, "inspect", "--format", "{{.Config.User}}", name); user != "65534:65534" {
@@ -91,5 +109,43 @@ func TestDemoImage(t *testing.T) {
 	docker(t, "stop", name)
 	if state := docker(t, "inspect", "--format", "{{.State.ExitCode}} {{.State.OOMKilled}} {{.RestartCount}}", name); state != "0 false 0" {
 		t.Errorf("exit code, out of memory, restarts = %s, want 0 false 0", state)
+	}
+
+	// The count survives a stop and a crash.
+	saved := func() (bytes int64) {
+		t.Helper()
+		content, err := os.ReadFile(filepath.Join(traffic, "month.json"))
+		if err != nil {
+			t.Fatalf("%v\n%s", err, docker(t, "logs", name))
+		}
+		var file struct{ Bytes int64 }
+		if err := json.Unmarshal(content, &file); err != nil {
+			t.Fatal(err)
+		}
+		return file.Bytes
+	}
+	stopped := saved()
+	if stopped < 100_000 || stopped > 50_000_000 {
+		t.Errorf("after the stop, the count is %d", stopped)
+	}
+	docker(t, "start", name)
+	wait()
+	get(t, address+"/demo/everyday/")
+	docker(t, "kill", name)
+	if crashed := saved(); crashed <= stopped || crashed > stopped+101_000_000 {
+		t.Errorf("after a crash, the count is %d, and it was %d", crashed, stopped)
+	}
+
+	// Without the volume, the user cannot write the count anywhere, so the demo is closed.
+	docker(t, "rm", "--force", name)
+	docker(t, append(args[:len(args)-2], name)...)
+	wait()
+	res, err := http.Get(address + "/demo/everyday/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if logs := docker(t, "logs", name); res.StatusCode != http.StatusServiceUnavailable || !strings.Contains(logs, "cannot be written") {
+		t.Errorf("without the volume: %s\n%s", res.Status, logs)
 	}
 }

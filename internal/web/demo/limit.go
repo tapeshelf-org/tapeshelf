@@ -18,25 +18,86 @@ const (
 
 // A host such as Fly.io bills every byte that leaves it, and has no limit for that. So demo
 // mode sends trafficAtOnce, which is enough for some hundred new visitors, and after that
-// trafficPerSecond, which is 1.3 TB in a month. docs/public-demo.md says what that costs.
+// trafficPerSecond. The public demo has a limit for the month as well: see Month.
 const (
 	trafficAtOnce    = 500_000_000
 	trafficPerSecond = 500_000
+)
+
+// The program sees only the bodies of its answers, and the host bills more than that.
+// answerCosts is for the headers and for a new connection with its certificate, and
+// packetsPercent for what TCP and TLS add to a body. Both are rather too much than too little.
+const (
+	answerCosts    = 5_000
+	packetsPercent = 6
+)
+
+// A refusal costs something too. So only refusalsAtOnce, and then refusalsPerSecond, come at
+// once and with a text. Every other one is empty and waits for refusalDelay. Fly.io lets
+// only 40 requests in at a time (hard_limit in fly.toml), so that is 10 a second. The delay is
+// shorter than what a stop of the server gives to a request.
+const (
+	refusalsAtOnce    = 50
+	refusalsPerSecond = 5
+	refusalDelay      = 4 * time.Second
 )
 
 // tooBusy is the answer when the traffic is used up. It is short, because it is sent often then.
 const tooBusy = "The demo has too many visitors right now. Try again in some minutes."
 
 // Limited is h with limits for what a request may send, and for what all answers together may.
-// It belongs in front of everything else.
-func Limited(h http.Handler) http.Handler {
-	t := &traffic{left: trafficAtOnce, at: time.Now()}
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// The host asks for /healthz, and would send nobody here without an answer.
+// It belongs in front of everything else. Without a month, there is no limit for a month.
+func Limited(h http.Handler, month *Month) http.Handler {
+	traffic := newBucket(trafficAtOnce, trafficPerSecond)
+	refusals := newBucket(refusalsAtOnce, refusalsPerSecond)
+	// mayRefuse returns whether there may be a text. If not, it has answered.
+	mayRefuse := func(w http.ResponseWriter, r *http.Request) bool {
+		if refusals.wait() == 0 {
+			refusals.take(1)
+			return true
+		}
+		select {
+		case <-time.After(refusalDelay):
+		case <-r.Context().Done():
+		}
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return false
+	}
+	return http.HandlerFunc(func(plain http.ResponseWriter, r *http.Request) {
+		if r.Body != nil && r.Body != http.NoBody {
+			// Only with a body: while there is none, the server uses the connection to notice
+			// that the client has left. It fails only in tests that have no connection. The
+			// server takes the deadline away before the next request.
+			http.NewResponseController(plain).SetReadDeadline(time.Now().Add(bodyTime))
+			// The pages take what is missing for an empty form, and refuse that like any other.
+			r.Body = http.MaxBytesReader(plain, r.Body, maxBody)
+		}
+		w := &counted{plain, func(n int) {
+			traffic.take(float64(n))
+			month.count(n)
+		}}
 		if r.URL.Path != "/healthz" {
-			if wait := t.wait(); wait > 0 {
-				w.Header().Set("Retry-After", strconv.Itoa(int(wait/time.Second)+1))
-				http.Error(w, tooBusy, http.StatusServiceUnavailable)
+			wait := traffic.wait()
+			w.count(answerCosts)
+			if until, closed := month.closed(); closed {
+				if mayRefuse(w, r) {
+					sayClosed(w, until)
+				}
+				return
+			}
+			if wait > 0 {
+				if mayRefuse(w, r) {
+					w.Header().Set("Retry-After", strconv.Itoa(int(wait/time.Second)+1))
+					http.Error(w, tooBusy, http.StatusServiceUnavailable)
+				}
+				return
+			}
+		} else if r.Header.Get("X-Forwarded-For") != "" {
+			// A stranger asks for it, through the proxy of the host, which always adds this
+			// header. The host itself asks without it, and would send nobody here without an
+			// answer.
+			w.count(answerCosts)
+			if !mayRefuse(w, r) {
 				return
 			}
 		}
@@ -44,54 +105,52 @@ func Limited(h http.Handler) http.Handler {
 			http.Error(w, "The address is too long.", http.StatusRequestURITooLong)
 			return
 		}
-		if r.Body != nil && r.Body != http.NoBody {
-			// Only with a body: while there is none, the server uses the connection to notice
-			// that the client has left. It fails only in tests that have no connection. The
-			// server takes the deadline away before the next request.
-			http.NewResponseController(w).SetReadDeadline(time.Now().Add(bodyTime))
-			// The pages take what is missing for an empty form, and refuse that like any other.
-			r.Body = http.MaxBytesReader(w, r.Body, maxBody)
-		}
-		h.ServeHTTP(&counted{w, t}, r)
+		h.ServeHTTP(w, r)
 	})
 }
 
-// traffic is what may still be sent. It is safe for concurrent use.
-type traffic struct {
+// bucket is what may still be used of something that comes back with time. It is safe for
+// concurrent use.
+type bucket struct {
+	size, perSecond float64
+
 	mu   sync.Mutex
-	left float64 // below 0 after an answer that was larger than what was left
+	left float64 // below 0 after somebody took more than what was left
 	at   time.Time
 }
 
-// wait returns how long it takes until something may be sent again, or 0 if it may be now.
-func (t *traffic) wait() time.Duration {
-	t.mu.Lock()
-	defer t.mu.Unlock()
+func newBucket(size, perSecond float64) *bucket {
+	return &bucket{size: size, perSecond: perSecond, left: size, at: time.Now()}
+}
+
+// wait returns how long it takes until there is something again, or 0 if there is now.
+func (b *bucket) wait() time.Duration {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	now := time.Now()
-	t.left = min(trafficAtOnce, t.left+now.Sub(t.at).Seconds()*trafficPerSecond)
-	t.at = now
-	if t.left > 0 {
+	b.left = min(b.size, b.left+now.Sub(b.at).Seconds()*b.perSecond)
+	b.at = now
+	if b.left > 0 {
 		return 0
 	}
-	return time.Duration((1 - t.left) / trafficPerSecond * float64(time.Second))
+	return time.Duration((1 - b.left) / b.perSecond * float64(time.Second))
 }
 
-func (t *traffic) sent(n int) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.left -= float64(n)
+func (b *bucket) take(n float64) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.left -= n
 }
 
-// counted takes what is sent from the traffic.
+// counted counts what is sent, before it is sent.
 type counted struct {
 	http.ResponseWriter
-	traffic *traffic
+	count func(n int)
 }
 
 func (c *counted) Write(p []byte) (int, error) {
-	n, err := c.ResponseWriter.Write(p)
-	c.traffic.sent(n)
-	return n, err
+	c.count(len(p) + len(p)*packetsPercent/100)
+	return c.ResponseWriter.Write(p)
 }
 
 // Unwrap lets http.ResponseController flush the event stream of the catalogue.

@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -22,7 +24,7 @@ import (
 func TestLimitedStopsWhenTheTrafficIsUsedUp(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		answer := make([]byte, trafficAtOnce/10)
-		h := Limited(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.Write(answer) }))
+		h := Limited(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.Write(answer) }), nil)
 		// Thrown away, because a recorder would keep all of it.
 		status := func(path string) (int, string) {
 			w := &thrownAway{header: http.Header{}, status: http.StatusOK}
@@ -34,16 +36,17 @@ func TestLimitedStopsWhenTheTrafficIsUsedUp(t *testing.T) {
 				t.Fatalf("answer %d: status %d", i+1, code)
 			}
 		}
-		if code, wait := status("/"); code != http.StatusServiceUnavailable || wait != "1" {
+		if code, wait := status("/"); code != http.StatusServiceUnavailable || wait != "61" { // 53 MB each, with what the host adds
+
 			t.Errorf("after all traffic: status %d, Retry-After %q", code, wait)
 		}
-		if code, _ := status("/healthz"); code != http.StatusOK { // 50 MB here, which leaves less than nothing
+		if code, _ := status("/healthz"); code != http.StatusOK { // 53 MB here, which leaves even less
 			t.Errorf("/healthz: status %d", code)
 		}
-		if code, wait := status("/"); code != http.StatusServiceUnavailable || wait != "101" {
-			t.Errorf("50 MB later: status %d, Retry-After %q", code, wait)
+		if code, wait := status("/"); code != http.StatusServiceUnavailable || wait != "167" {
+			t.Errorf("53 MB later: status %d, Retry-After %q", code, wait)
 		}
-		time.Sleep(101 * time.Second)
+		time.Sleep(167 * time.Second)
 		if code, _ := status("/"); code != http.StatusOK {
 			t.Errorf("after the wait: status %d", code)
 		}
@@ -57,6 +60,53 @@ func TestLimitedStopsWhenTheTrafficIsUsedUp(t *testing.T) {
 		}
 		if sent != 10 {
 			t.Errorf("after a day, %d answers were sent, want 10", sent)
+		}
+	})
+}
+
+// A refusal costs traffic too, so there may not be any number of them. The host asks for
+// /healthz without the header of its proxy, and must always get its answer.
+func TestLimitedRefusesSlowly(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		month := OpenMonth(slog.New(slog.DiscardHandler), t.TempDir())
+		defer month.Close()
+		month.count(monthLimit)
+		h := Limited(New(slog.New(slog.DiscardHandler), false), month)
+		for _, path := range []string{"/demo/everyday/", "/healthz"} {
+			time.Sleep(time.Minute) // until there may be all refusals again
+			started := time.Now()
+			var withText, empty atomic.Int32
+			var all sync.WaitGroup
+			for range 40 { // hard_limit in fly.toml
+				all.Go(func() {
+					// Time stands still while nothing waits, so a missing delay would never end.
+					for n := 0; n < 1000 && time.Since(started) < time.Minute; n++ {
+						r, rec := httptest.NewRequest("GET", path, nil), httptest.NewRecorder()
+						r.Header.Set("X-Forwarded-For", "192.0.2.1")
+						h.ServeHTTP(rec, r)
+						if rec.Body.Len() > 0 {
+							withText.Add(1)
+						} else if empty.Add(1); rec.Code != http.StatusServiceUnavailable {
+							t.Errorf("%s: an empty answer has the status %d", path, rec.Code)
+						}
+					}
+				})
+			}
+			for range 600 {
+				time.Sleep(100 * time.Millisecond)
+				rec, asked := httptest.NewRecorder(), time.Now()
+				h.ServeHTTP(rec, httptest.NewRequest("GET", "/healthz", nil))
+				if rec.Code != http.StatusOK || time.Since(asked) != 0 {
+					t.Fatalf("the check of the host got %d after %s", rec.Code, time.Since(asked))
+				}
+			}
+			all.Wait()
+			if n := withText.Load(); n < 300 || n > 50+5*64+40 {
+				t.Errorf("%s: %d answers with a text in a minute", path, n)
+			}
+			if n := empty.Load(); n < 300 || n > 40*16 {
+				t.Errorf("%s: %d empty answers in a minute", path, n)
+			}
 		}
 	})
 }
@@ -75,7 +125,7 @@ func TestLimitedReadsNoLargeRequest(t *testing.T) {
 	h := Limited(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		got = len(body)
-	}))
+	}), nil)
 	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", "/", bytes.NewReader(make([]byte, maxBody))))
 	if got != maxBody {
 		t.Errorf("of the largest form, %d bytes arrived, want %d", got, maxBody)
@@ -97,7 +147,7 @@ func TestLimitedReadsNoLargeRequest(t *testing.T) {
 func TestLimitedDoesNotWaitForASlowForm(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		client, conn := net.Pipe()
-		srv := &http.Server{Handler: Limited(accesstest.As(accesstest.Owner, New(slog.New(slog.DiscardHandler), false)))}
+		srv := &http.Server{Handler: Limited(accesstest.As(accesstest.Owner, New(slog.New(slog.DiscardHandler), false)), nil)}
 		ln := &givenConns{conn: make(chan net.Conn, 1), closed: make(chan struct{})}
 		ln.conn <- conn
 		done := make(chan struct{})
@@ -138,7 +188,9 @@ func TestLimitedDoesNotDelayAStop(t *testing.T) {
 		log := slog.New(slog.DiscardHandler)
 		ctx, stop := context.WithCancel(t.Context())
 		result := make(chan error, 1)
-		go func() { result <- web.Serve(ctx, log, ln, Limited(accesstest.As(accesstest.Owner, New(log, false)))) }()
+		go func() {
+			result <- web.Serve(ctx, log, ln, Limited(accesstest.As(accesstest.Owner, New(log, false)), nil))
+		}()
 		go io.Copy(io.Discard, slow)
 		if _, err := io.WriteString(slow, "POST "+URL(fixture.Everyday, routes.CollectionPreview())+" HTTP/1.1\r\nHost: nas\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 1000\r\n\r\na"); err != nil {
 			t.Fatal(err)

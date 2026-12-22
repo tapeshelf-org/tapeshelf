@@ -652,6 +652,7 @@ None of them is needed. Put them under `environment` in `compose.yml`, and run `
 | `TAPESHELF_AGENT_SPOOL_DIR` | `/spool` | only for the drive agent: the folder for the spool of its drives |
 | `TAPESHELF_AGENT_SPOOL_GB` | `200` | only for the drive agent: how large the spool of a drive can become. 1 GB of the disk always stays free |
 | `TAPESHELF_DEMO` | `false` | serves sample data in place of everything that is real; see "Demo mode" in [product.md](product.md#demo-mode) |
+| `TAPESHELF_DEMO_TRAFFIC_DIR` | none | only for the public demo on the internet: a folder for the count of what it has sent this month. Demo mode then closes after 100 GB until the month ends; see [public-demo.md](public-demo.md). Without it, there is no such limit and no file |
 | `SSL_CERT_DIR` | none | folder in the container with the certificate of your own authority, as a PEM file, if your mail or ntfy server has one. The public authorities still work |
 
 - An empty variable counts as unset. Write numbers, times and `true` in quotation marks, such as `"30"`.
