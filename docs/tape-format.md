@@ -296,13 +296,13 @@ While `index.html` and `previews.csv.zst` are replaced, they have `.new` at the 
 
 ## Tapes with a summary
 
-An exporter says what the files of a collection are: that a folder is a film with a title, a year and a poster, for example. `docs/exporters.md` is the contract with it. A tape has the entries of everything that is on it, from any version of a file, and of nothing else. An entry can be about a folder of which the tape has only a part. No entry says that the exporter did not know the file.
+An exporter says what the files of a collection are: that a folder is a film with a title, a year and a poster, for example. [exporters.md](exporters.md) is the contract with it. A tape has the entries of everything that is on it, from any version of a file, and of nothing else. An entry can be about a folder of which the tape has only a part. No entry says that the exporter did not know the file.
 
 As on tapes with photos, all of this is written after a description without it is complete. If there is not enough room on the tape, some entries have no picture, those with the last titles first. If even the entries have no room, or something else goes wrong, the tape keeps the summary that it had, or has none. It also keeps it if the collection has no exporter any more. A summary is from one moment, so it can be older than the rest of the folder, and then it does not have the files that came last. `generated_at` says from when it is.
 
 ### `summary.jsonl.zst`
 
-JSON Lines in UTF-8: the first line is the header, each other line an entry, sorted by `path`. Both are as in `docs/exporters.md`, "`summary.jsonl`", with these differences:
+JSON Lines in UTF-8: the first line is the header, each other line an entry, sorted by `path`. Both are as in [exporters.md](exporters.md#the-header), "The header" and "An entry", with these differences:
 
 - The header has two keys more: `collection` and `tape`, each with `id` and `name`.
 - `picture` of an entry is where its picture is in the folder `_tapeshelf`: the script, then `#`, then the id of the picture in it, such as `summary/pictures-001.js#1d0c…`. It is missing if the tape has no picture for the entry.
@@ -311,7 +311,7 @@ JSON Lines in UTF-8: the first line is the header, each other line an entry, sor
 
 `summary/index.html` works from the tape and from any copy of the folder `summary`, without a server and without internet. The page is that of tapeshelf, or one that the exporter has brought. In that case `own_view` is `true`, and the files are exactly those of the exporter. Such a page can be a program of anybody.
 
-`docs/exporters.md`, "A view", has the contract between the page and its data, so that both can be read by other programs:
+[exporters.md](exporters.md#a-view), "A view", has the contract between the page and its data, so that both can be read by other programs:
 
 - `data.js` calls `tapeshelfSummary({…})` with the entries. Those with the same `group` are versions of one thing, and the page of tapeshelf shows them as a stack.
 - `pictures-001.js` and so on call `tapeshelfPictures(FILE, {ID: "data:image/jpeg;base64,…", …})`. The pictures are JPEG files with at most 400 pixels on the longer side.

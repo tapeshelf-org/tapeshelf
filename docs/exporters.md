@@ -4,7 +4,7 @@ tapeshelf archives files to tape, and knows their names, sizes and places, but n
 
 This is contract 1 between tapeshelf and an exporter, and between tapeshelf and a view, which is a page of your own for the summary. It is a promise: what it says never changes, because nobody can change the exporters of other people, and a view stays on a tape for decades. Until a version of tapeshelf with summaries is released, the promise has not begun.
 
-tapeshelf asks an exporter before it writes to a tape, keeps the entries in its catalog and shows them on the page Summary of the collection. Each tape gets the entries of the files that are on it, with their pictures and the page that shows them. `docs/tape-format.md`, "Tapes with a summary", says how they are there. The kit, the sample exporter and `tapeshelf exporter check` are for whoever writes an exporter.
+tapeshelf asks an exporter before it writes to a tape, keeps the entries in its catalog and shows them on the page Summary of the collection. Each tape gets the entries of the files that are on it, with their pictures and the page that shows them. [tape-format.md](tape-format.md#tapes-with-a-summary), "Tapes with a summary", says how they are there. The kit, the sample exporter and `tapeshelf exporter check` are for whoever writes an exporter.
 
 The exporters that are ready to use, the kit and its image are in their own repository, [tapeshelf-org/exporters](https://github.com/tapeshelf-org/exporters). This document is the contract that they follow. The tests of tapeshelf run copies of some of them, in `test/exporters`; those are not meant for use.
 

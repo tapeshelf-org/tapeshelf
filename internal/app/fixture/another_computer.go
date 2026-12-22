@@ -22,11 +22,12 @@ const (
 	workshopNetwork = 62e6
 )
 
-// workshopSpool is the size of the spool of its drive, and workshopDisk how fast the disk
-// of the spool is read for the tape.
+// workshopSpool is the size of the spool of its drive, workshopDisk how fast the disk of the
+// spool is read for the tape, and workshopSince when the computer has connected.
 var (
 	workshopSpool = 200 * gb
 	workshopDisk  = remote.DiskSpeed{Alone: 231e6, Both: 182e6}
+	workshopSince = on(19, 2)
 )
 
 // anotherComputer is everyday with its drive in workshop, which is connected. Job 57
@@ -45,7 +46,7 @@ func anotherComputer() *household {
 	// Everything that the job has sent: what the tape has, and what waits in the spool.
 	sent := j.Progress.Done.Bytes + j.Spool.Waiting
 	h.agents.Agents = []remote.AgentState{{
-		Name: workshopToken, From: workshopFrom, Program: "tapeshelf/" + version, Since: on(19, 2),
+		Name: workshopToken, From: workshopFrom, Program: "tapeshelf/" + version, Since: workshopSince,
 		Computer: remote.Computer{Name: workshop, Version: version, LTFS: "2.4.8.1", Scheme: "http"},
 		Sent:     sent, Took: time.Duration(sent/workshopNetwork) * time.Second,
 		Drives: []remote.OfferState{{Info: h.drives[0].DriveInfo, Spool: workshopSpool, Disk: &workshopDisk}},
@@ -80,7 +81,10 @@ func inWorkshop() *household {
 			h.jobs[i].Drives = []string{h.drives[0].Serial}
 		}
 	}
-	h.findJob(57).TapeIndex = 1
+	j := h.findJob(57)
+	j.TapeIndex = 1
+	// The network needs 25 minutes for what the job has sent until now, so it began earlier.
+	j.CreatedAt, j.StartedAt = on(20, 56), new(on(20, 57))
 	h.agents = remote.HubState{Agents: []remote.AgentState{}}
 	return h
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/config"
@@ -63,8 +64,10 @@ func (a *App) LastMessages(context.Context) ([]notices.Last, error) {
 	if a.scenario == FreshInstall {
 		return nil, nil
 	}
+	// The job has asked for its tape a minute after it began.
+	asked := a.home.findJob(57).StartedAt.Add(time.Minute)
 	return []notices.Last{
-		{Result: notify.Result{Channel: notify.Ntfy, Status: notify.Sent, Detail: "ntfy.sh has accepted the message."}, At: on(21, 14), Title: "Insert T008"},
+		{Result: notify.Result{Channel: notify.Ntfy, Status: notify.Sent, Detail: "ntfy.example.org has accepted the message."}, At: asked, Title: "Insert T008"},
 		{Result: notify.Result{Channel: notify.Email, Status: notify.Sent, Detail: "smtp.example.org has accepted the message."}, At: at(2026, 12, 14, 7, 0), Title: "Your tape archive this week"},
 	}, nil
 }

@@ -1,11 +1,16 @@
 package fixture
 
 import (
+	"net/url"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/access"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/notify"
+	"github.com/tapeshelf-org/tapeshelf/internal/notify/notices"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 )
 
@@ -51,5 +56,76 @@ func TestDriveOnAnotherComputer(t *testing.T) {
 	}
 	if hub, d := off.DriveAgents(), off.Drives()[0]; len(hub.Agents) != 0 || d.State != drives.StateGone || d.Job != 0 {
 		t.Errorf("off: %+v, %+v", hub, d)
+	}
+}
+
+// The token of the computer is among the tokens, and only where there is such a computer.
+func TestTokenOfAnotherComputer(t *testing.T) {
+	t.Parallel()
+	for _, s := range Scenarios {
+		a := Open(s)
+		var names []string
+		var since time.Time
+		hub := a.DriveAgents()
+		for _, agent := range hub.Agents {
+			names, since = append(names, agent.Name), agent.Since
+		}
+		if hub.Ended != nil {
+			names = append(names, hub.Ended.Name)
+		}
+		all, err := a.Tokens(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var found []string
+		for _, token := range all {
+			if token.Scope != access.Drive {
+				continue
+			}
+			found = append(found, token.Name)
+			if token.LastUsedAt == nil || token.LastUsedAt.Before(since) {
+				t.Errorf("%s: the token %s was last used at %v, and its computer is connected since %s", s, token.Name, token.LastUsedAt, since)
+			}
+		}
+		if !slices.Equal(found, names) {
+			t.Errorf("%s: the tokens for a drive are %q, and the computers have %q", s, found, names)
+		}
+	}
+}
+
+// Job 57 asks for its tape before it writes, so what it has sent must fit into the time since
+// that message. The message went to the server of the address in the settings.
+func TestJob57HadTheTimeForWhatItHasSent(t *testing.T) {
+	t.Parallel()
+	for _, s := range []Scenario{Everyday, Migration, AnotherComputer, ComputerOff} {
+		a := Open(s)
+		j, err := a.Job(t.Context(), 57)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sent, rate, until := j.Progress.Done.Bytes, j.Progress.Rate, Now
+		if j.Spool != nil {
+			sent += j.Spool.Waiting
+		}
+		if ended := a.DriveAgents().Ended; ended != nil {
+			rate, until = workshopNetwork, ended.At
+		}
+		messages, err := a.LastMessages(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(messages, func(m notices.Last) bool { return m.Channel == notify.Ntfy })
+		asked := messages[i].At
+		if took := time.Duration(sent/rate) * time.Second; asked.Before(*j.StartedAt) || until.Sub(asked) < took {
+			t.Errorf("%s: job 57 began at %s, asked for its tape at %s, and needs %s for %d GB until %s", s, j.StartedAt, asked, took, sent/gb, until)
+		}
+		settings, err := a.Settings(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		address, err := url.Parse(settings.Notify.NtfyURL.Value)
+		if err != nil || address.Host == "" || !strings.HasPrefix(messages[i].Detail, address.Host+" ") {
+			t.Errorf("%s: %q, and the address is %s, %v", s, messages[i].Detail, address, err)
+		}
 	}
 }

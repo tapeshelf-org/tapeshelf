@@ -2,27 +2,28 @@
 
 This page is for somebody who has a NAS with Docker and an LTO drive, and has never seen this project. Do the steps in their order. Each one says what you should see afterwards.
 
+> [!WARNING]
 > **tapeshelf has never used a real tape drive.** Everything about tapes was tried with simulated drives, and with LTFS that writes to a folder in place of a tape. Until the runs in [hardware-runs.md](hardware-runs.md) are done:
 >
 > - put only tapes into the drive that may be lost,
 > - do not delete anything because tapeshelf has it on a tape.
 >
-> Some parts are not built yet. [README.md](../README.md#what-works-today) says which. "What was tried" at the end of this page says the same about the steps here.
+> Some parts are not built yet. [README.md](../README.md#what-works-today) says which. [What was tried](#what-was-tried) at the end of this page says the same about the steps here.
 
-| Section | |
+| Section | What it is about |
 | --- | --- |
-| [What you need](#what-you-need) | |
-| [Install](#install) | eight steps; the last three can wait |
+| [What you need](#what-you-need) | the NAS, the drive, and room on the disks |
+| [Install](#install) | nine steps; steps 6, 7 and 8 can wait |
 | [Sign-in through a reverse proxy](#sign-in-through-a-reverse-proxy) | Until you do this, everybody in your network can do everything. |
 | [Tokens for scripts](#tokens-for-scripts) | what each scope allows |
 | [A drive in another computer](#a-drive-in-another-computer) | for a drive that is not in the NAS |
-| [What the container may do](#what-the-container-may-do) | |
-| [All variables](#all-variables) | |
-| [Where your data is](#where-your-data-is) | |
-| [Restore the catalog from a backup](#restore-the-catalog-from-a-backup) | |
-| [Upgrade, and go back](#upgrade-and-go-back) | |
-| [Stop tapeshelf](#stop-tapeshelf) | |
-| [If something does not work](#if-something-does-not-work) | |
+| [What the container may do](#what-the-container-may-do) | its rights on the NAS, and what each one is for |
+| [All variables](#all-variables) | each setting of `compose.yml`, with its default |
+| [Where your data is](#where-your-data-is) | what tapeshelf keeps, and what happens if you lose it |
+| [Restore the catalog from a backup](#restore-the-catalog-from-a-backup) | after a broken disk, or on another NAS; also from a tape |
+| [Upgrade, and go back](#upgrade-and-go-back) | to a newer version, and back to the old one |
+| [Stop tapeshelf](#stop-tapeshelf) | for a while, or for good |
+| [If something does not work](#if-something-does-not-work) | messages and what to do about them |
 
 ## What you need
 
@@ -30,7 +31,7 @@ This page is for somebody who has a NAS with Docker and an LTO drive, and has ne
 - **Docker** with Compose 2 or newer, and with Buildx, which builds the image. Both come with the packages of Docker.
 - **A tape drive** of LTO-5 or newer, from HP, HPE, IBM or Quantum, on SAS or Fibre Channel. An LTO-10 drive has to be from IBM. Older drives and tapes cannot use LTFS, in which tapeshelf keeps everything. You can install tapeshelf without it and connect it later.
 - **Memory:** 4 GB that are free. tapeshelf takes up to 2 GB of them for each drive, and only while it writes a tape. Settings › Drives, or `TAPESHELF_BUFFER_MB`, changes that.
-- **A local disk** for the catalog. A network share does not work, because SQLite cannot lock files there. The catalog takes about 300 bytes for each of your files. If a collection has an exporter (`docs/product.md`, "Summaries"), add twice the room of its pictures, which is at most 4 GiB for each such collection, because the new ones can arrive before the old ones were made small. After that, about 30 KB stay for each picture. An answer is refused if it would leave less free than the catalog takes and 2 GB more.
+- **A local disk** for the catalog. A network share does not work, because SQLite cannot lock files there. The catalog takes about 300 bytes for each of your files. If a collection has an exporter ([product.md](product.md#summaries), "Summaries"), add twice the room of its pictures, which is at most 4 GiB for each such collection, because the new ones can arrive before the old ones were made small. After that, about 30 KB stay for each picture. An answer is refused if it would leave less free than the catalog takes and 2 GB more.
 - **Room for one whole tape on a disk**, from 1.5 TB for LTO-5 to 18 TB for LTO-9, if you want to copy tapes with only one drive. A small folder is enough for the beginning.
 - **With LTO-8 or newer and a network of one gigabit: a fast disk for `staging`.** Such a drive cannot write slowly enough for the 110 MB/s of the network. So the files go through a buffer in `staging`, of up to 100 GB (`TAPESHELF_STAGING_GB`), which is filled while it is emptied to the tape. The disk has to read faster than 112 MB/s for LTO-8, 177 for LTO-9 and 162 for LTO-10 to keep the tape running, and at best while it is written, which an SSD does; many hard disks do not. LTO-5 to LTO-7 take files directly from the network. If your data is on disks in the same computer, look at the step Storage of the setup: it measures them.
 - **About 5 GB** for Docker to build the image. The image itself takes 1.1 GB.
@@ -287,7 +288,7 @@ secrets:
     file: ./secrets/smtp_password
 ```
 
-Run `docker compose up -d`, and press "Send a test" in Settings › Notifications. The result is shown beside it. Set `TAPESHELF_BASE_URL` too, and every message has a link to its page. [product.md](product.md), "Notifications", says what is sent and when.
+Run `docker compose up -d`, and press "Send a test" in Settings › Notifications. The result is shown beside it. Set `TAPESHELF_BASE_URL` too, and every message has a link to its page. [product.md](product.md#notifications), "Notifications", says what is sent and when.
 
 ### 9. Finish the setup
 
@@ -628,7 +629,7 @@ None of them is needed. Put them under `environment` in `compose.yml`, and run `
 | `TAPESHELF_KEEP_XATTRS` | `false` | keep extended attributes (`user.*`) in the catalog and on tapes |
 | `TAPESHELF_CHECK_EVERY_MONTHS` | `12` | how often every tape is read back, up to 120 months |
 | `TAPESHELF_SCAN_AT` | `03:00` | when the storage folder is scanned every day, in the time zone of the variable `TZ`; `off` means only with "Scan now". The catalog is backed up at 04:00, so choose another time |
-| `TAPESHELF_EJECT_AFTER_MINUTES` | `0` | after how many minutes tapeshelf ejects a tape that no job needs, 5 to 1440; `0` means never. See "Tape drives" in [product.md](product.md) |
+| `TAPESHELF_EJECT_AFTER_MINUTES` | `0` | after how many minutes tapeshelf ejects a tape that no job needs, 5 to 1440; `0` means never. See "Tape drives" in [product.md](product.md#tape-drives) |
 | `TAPESHELF_BUFFER_MB` | `2000` | memory for data that waits for a tape, in MB for each drive, 64 to 64000. It is taken only while tapeshelf writes. With less free memory, half of what is free is used |
 | `TAPESHELF_STAGE_BELOW_MB_S` | `-1` | sources that read more slowly than this, in MB/s, go through a buffer in the staging folder; `0` switches that off. `-1` takes the lowest speed at which a drive can write the tape: 47 for LTO-5, 54 for LTO-6, 102 for LTO-7, 112 for LTO-8, 177 for LTO-9 and 162 for LTO-10 |
 | `TAPESHELF_STAGING_GB` | `100` | how large the buffer for slow sources in the staging folder may get, in GB, 1 to 20000. It is filled before the tape starts, and again while the tape runs. The tape stops when the buffer is empty. If the disk has less room, the buffer is smaller, and 1 GB always stays free |
@@ -650,7 +651,7 @@ None of them is needed. Put them under `environment` in `compose.yml`, and run `
 | `TAPESHELF_AGENT_TOKEN_FILE` | none | only for the drive agent: a file with a token that has the scope `drive` |
 | `TAPESHELF_AGENT_SPOOL_DIR` | `/spool` | only for the drive agent: the folder for the spool of its drives |
 | `TAPESHELF_AGENT_SPOOL_GB` | `200` | only for the drive agent: how large the spool of a drive can become. 1 GB of the disk always stays free |
-| `TAPESHELF_DEMO` | `false` | serves sample data in place of everything that is real; see "Demo mode" in [product.md](product.md) |
+| `TAPESHELF_DEMO` | `false` | serves sample data in place of everything that is real; see "Demo mode" in [product.md](product.md#demo-mode) |
 | `SSL_CERT_DIR` | none | folder in the container with the certificate of your own authority, as a PEM file, if your mail or ntfy server has one. The public authorities still work |
 
 - An empty variable counts as unset. Write numbers, times and `true` in quotation marks, such as `"30"`.
@@ -727,13 +728,13 @@ You need this when the disk with `data` is broken, when tapeshelf says that the 
 
 ## Recover the catalog without a backup
 
-Every tape has a copy of the catalog from when it was written. Start tapeshelf with an empty `data`, and insert the tape that you wrote last. Open tapeshelf: it finds the tape within a minute, and leads you to the page Recovery. It only reads tapes. `docs/product.md`, "Recovering the catalog", says what comes back and what does not.
+Every tape has a copy of the catalog from when it was written. Start tapeshelf with an empty `data`, and insert the tape that you wrote last. Open tapeshelf: it finds the tape within a minute, and leads you to the page Recovery. It only reads tapes. [product.md](product.md#recovering-the-catalog), "Recovering the catalog", says what comes back and what does not.
 
 When no tape is asked for any more, tapeshelf compares the catalog with the files in `/storage`. It opens none that has the known size and time. The last step on the page lists what is on no tape, with links: the addresses for notifications, the commands before a snapshot, and the API tokens. Then press Finish. Nothing is written to a tape by itself before that. You do not have to wait for the comparison.
 
 Mount your folders at the same paths in `/storage` as before. If the NAS was lost too, that is no problem: press Finish with an empty `/storage`, and bring the files back with Find and restore. tapeshelf does not take them for deleted.
 
-For a catalog with a million files, see `docs/product.md`, "Recovering the catalog", for the room in `data`. A script can do the same: `docs/api.md`, "Catalog and recovery".
+For a catalog with a million files, see [product.md](product.md#recovering-the-catalog), "Recovering the catalog", for the room in `data`. A script can do the same: [api.md](api.md#catalog-and-recovery), "Catalog and recovery".
 
 ## Upgrade, and go back
 
