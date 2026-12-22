@@ -15,7 +15,7 @@ Before you write code, read `AGENTS.md`: package map, import directions, convent
 1. `docs/product.md` — what the product does and every decision made so far. Wins over the mockups when they disagree.
 2. `design/README.md` — index of the 52 screens. Open `design/screens/index.html` in a browser, or view the PNGs in `design/screenshots/`.
 3. `docs/implementation-plan.md` — stack, architecture, repo layout, template conventions, guardrails, risks.
-4. `docs/api.md` — `/api/v1`: conventions, resource structs, every endpoint mapped to its button.
+4. `docs/api.md` — `/api/v1`: conventions, resource structs, every endpoint. Written for people who write scripts.
 
 ## Decisions that are settled
 

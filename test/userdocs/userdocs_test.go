@@ -42,6 +42,33 @@ func TestUserDocs(t *testing.T) {
 	t.Logf("%d sentences in docs/user wait for the real drive (<!-- hardware: … -->)", result.hardware)
 }
 
+// The pages for users send readers to these, which are too long to be read from top to bottom, so
+// a link into another page must lead to the right place.
+func TestLinksOfTheReference(t *testing.T) {
+	t.Parallel()
+	file := filepath.Join(root, "docs", "api.md")
+	content, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(string(content), "\n")
+	code, links := inCode(lines), 0
+	for i, line := range lines {
+		if code[i] {
+			continue
+		}
+		for _, m := range regexp.MustCompile(`\]\(([^)]*)\)`).FindAllStringSubmatch(withoutCode(line), -1) {
+			links++
+			checkLink(file, m[1], func(format string, args ...any) {
+				t.Errorf("docs/api.md:%d: "+format, append([]any{i + 1}, args...)...)
+			})
+		}
+	}
+	if links < 20 {
+		t.Errorf("found only %d links in docs/api.md", links)
+	}
+}
+
 // A file in testdata/good uses everything that the rules allow.
 func TestWhatIsAllowed(t *testing.T) {
 	t.Parallel()

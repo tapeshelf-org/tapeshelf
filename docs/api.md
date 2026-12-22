@@ -1,18 +1,22 @@
 # tapeshelf API v1
 
-API v1 covers every button in the mockups. HTML action routes are the same paths without the `/api/v1` prefix and call the same `app` method. The one URL that a mockup shows, `POST /api/v1/collections/ps5/archive` on Settings › Access & API, is kept as an endpoint. The page itself has `POST /api/v1/scan` as its example, because a test runs the example as it is, and it must work on every instance, also on one without collections (`docs/ui-differences.md`).
+This is the reference of the API of tapeshelf, version 1, with which scripts and home automation do everything that the buttons of its pages do. If you want to begin, read [Scripts and the API](user/scripts.md) first: it makes a token and has examples.
+
+- An address in this reference, such as `GET /jobs`, is `http://<address of the NAS>:8420/api/v1/jobs`.
+- `GET /api/v1/openapi.yaml` returns the same endpoints for programs, with every field of every request and answer.
+- [product.md](product.md) is the specification of tapeshelf. This page names a part of it where that has the rules behind an answer in more detail. You do not need it to send a request.
 
 ## Conventions
 
 | Topic | Decision |
 | --- | --- |
-| Base path | `/api/v1`; HTML actions = the same methods and paths without the prefix. Only `/healthz` is outside, at the root, for Docker |
+| Base path | `/api/v1`. Only `/healthz` is outside, at the root, for Docker |
 | UI auth | `Remote-User` header, accepted only from `TAPESHELF_TRUSTED_PROXY`; grants all scopes. See "Access" |
 | Script auth | `Authorization: Bearer ts_…`; tokens skip the proxy and carry scopes |
 | Scopes | `read` (the event stream and all GETs without another scope below) ⊂ `queue` (jobs, eject, answering problems) ⊂ `manage` (collections, tapes, places, trips, labels, plan; it may set `pre_command` of a snapshot collection, so it can run commands in the container) ⊂ `admin` (settings, tokens, catalog recovery, setup, drive roles, migration replace). `drive` stands apart: only `GET /drive-agent` needs it, it includes no other scope and none includes it, and a token with it has no other scope |
 | JSON naming | `snake_case`; unknown request fields → 400. A missing body is the same as `{}` |
-| Responses | every field is always there (the examples below leave some out): `null` where the struct has a pointer without a value, `""` and `[]` for an empty string or list. 201 for something new, 204 where the tables say "none" |
-| Units | bytes (`*_bytes`), seconds (`*_seconds`), bytes per second, RFC 3339 UTC timestamps; never formatted strings (formatting belongs to `web/format`) |
+| Responses | every field is always there (the examples below leave some out): `null` where a field has no value, `""` and `[]` for an empty string or list. 201 for something new, 204 where the tables say "none" |
+| Units | bytes (`*_bytes`), seconds (`*_seconds`), bytes per second, RFC 3339 UTC timestamps; never formatted strings |
 | Pagination | `?limit=` (default 100, max 1000) and `?cursor=`; response `{"items": [...], "next_cursor": "…"}`, null = end. A `limit` outside 1 to 1000, or a cursor from another list → 400. The lists whose response is "page of …" in the tables below come in pages. Every other list is a plain array with all entries in one answer, and stays so in v1. The months of photos have a `cursor` without a `limit`, see there. A page can have fewer entries than `limit`, even none; the list ends only where `next_cursor` is `null` |
 | Errors | `{"error": {"code", "message", "details", "request_id"}}` with stable machine codes. `details` is `{}` when there is nothing to say; `details.field` names a wrong field or parameter. If several settings are wrong, `details.problems` has all of them; see "Changing settings". `request_id` is also in the header `X-Request-Id` of every response, and leads to the server log |
 | Idempotency | `Idempotency-Key` header on any POST; the first response is replayed for 24 h, with the header `Idempotency-Replayed: true`. See "Repeating a request" |
@@ -39,7 +43,7 @@ There are no accounts. Every request is judged when it arrives, by the first row
 
 | # | Request | Result |
 | --- | --- | --- |
-| 1 | `/healthz` or `/static/…`, whoever sends it, and the files of a summary, `/collections/{id}/summary/view/{key}/…`, with the right key | answered. Only the page Summary knows the key; see "Summaries" in `docs/product.md` |
+| 1 | `/healthz` or `/static/…`, whoever sends it, and the files of a summary, `/collections/{id}/summary/view/{key}/…`, with the right key | answered. Only the page Summary knows the key; see "Summaries" in [product.md](product.md#summaries) |
 | 2 | with a valid token, from anywhere | the scopes of the token, also if the proxy names a user as well |
 | 3 | with a token that is wrong or revoked, or with `Authorization` twice, from anywhere | `unauthorized`, also if the proxy names a user as well |
 | 4 | from the proxy, with one user in the header | that user, with all scopes, but see "Other websites" |
@@ -58,7 +62,7 @@ The answer is `401 unauthorized` if the row says so, and `403 forbidden_scope` i
 - In the rows 7 and 8, every request must also use a name in `Host` that no website can have: an IP address, a name without a dot, a name that ends in `.local`, `.lan`, `.home`, `.home.arpa`, `.internal` or another private ending, or one from `TAPESHELF_HOSTS`. Otherwise a website could give its own name the address of tapeshelf and then read and do everything (DNS rebinding).
 - No website may show tapeshelf in a frame.
 
-**Tokens.** The secret is shown once, when the token is created. A scope includes the smaller ones, so `["queue"]` becomes `["read", "queue"]`. `drive` is for the agent on a computer with tape drives (`docs/drive-agent.md`); it must be alone, so `["drive", "read"]` is `bad_request`. A user of the proxy or an open instance has all scopes but this one, so only such a token connects a drive. Names are unique. `last_used_at` is up to a minute old. A revoked token stops working with the next request, and an open event stream ends with its next heartbeat. The same goes for everybody whom a change of the sign-in shuts out.
+**Tokens.** The secret is shown once, when the token is created. A scope includes the smaller ones, so `["queue"]` becomes `["read", "queue"]`. `drive` is for the agent on a computer with tape drives ([drive-agent.md](drive-agent.md)); it must be alone, so `["drive", "read"]` is `bad_request`. A user of the proxy or an open instance has all scopes but this one, so only such a token connects a drive. Names are unique. `last_used_at` is up to a minute old. A revoked token stops working with the next request, and an open event stream ends with its next heartbeat. The same goes for everybody whom a change of the sign-in shuts out.
 
 **Who did it.** `added_by` of a job is the user or the name of the token. It is empty for an open instance, and for a job that tapeshelf added by itself, which has `automatic`.
 
@@ -74,13 +78,13 @@ The answer is `401 unauthorized` if the row says so, and `403 forbidden_scope` i
 | Place | slug | `family-house` |
 | Token | short random string | `tok_8fk2m7zp` |
 
-**Creating jobs.** `POST /jobs` with a `kind` is the single primitive. Buttons tied to one resource use fixed shortcuts (`POST /collections/{id}/archive`, `POST /tapes/{id}/check`, …); a shortcut is `POST /jobs` with `kind` and target filled in, and both call `app.QueueJob(spec)`. Restore spans tapes and collections, so it exists only on `POST /jobs`.
+**Creating jobs.** `POST /jobs` with a `kind` is the single primitive. For one resource there are shortcuts (`POST /collections/{id}/archive`, `POST /tapes/{id}/check`, …); a shortcut is `POST /jobs` with `kind` and target filled in. Restore spans tapes and collections, so it exists only on `POST /jobs`.
 
 The other fields of `POST /jobs` are the parameters of the kind, which checks them. A kind that this version does not know is `bad_request`, and the message names the known ones. If the shortcut of a kind needs a larger scope than `queue`, `POST /jobs` needs it for this kind too; otherwise it would be a way around the scope. So `drive_test` and `catalog_rebuild` need `admin`.
 
 ### Event stream
 
-`GET /api/v1/events` (SSE, scope `read`, supports `Last-Event-ID`). Each event's `data` is the full resource as `GET` returns it, at the moment when the event is sent, so clients never patch. (The web UI has its own HTML stream at `GET /events`; see the implementation plan.)
+`GET /api/v1/events` (SSE, scope `read`, supports `Last-Event-ID`). Each event's `data` is the full resource as `GET` returns it, at the moment when the event is sent, so clients never patch.
 
 | Event | Data |
 | --- | --- |
@@ -123,9 +127,22 @@ How to use the stream:
 
 ## Resource model
 
-Go structs; JSON field names are `snake_case`. They show the resources that most scripts need. Other types are described in words or with an example where their endpoint is, such as `SetupState`, `Suggestion`, `Overview`, `RecoveryPlan`, `RecoveryState` and `MigrationPlan`. The complete list of the fields of every request and every answer, with their types and which of them can be `null`, is `openapi.yaml`, which `GET /api/v1/openapi.yaml` returns. This page has the rules that a list of fields cannot say. Secrets (SMTP password, ntfy token) are never returned and can only be set through `…_FILE` variables.
+These are the resources that most scripts need, in the notation of the language Go:
 
-In `Settings`, `notify.extra_urls` returns only the service of each URL (`["gotify://…"]`), because the rest usually contains a token. For the same reason it can be set only by a variable, and a PATCH gets `bad_request`. `notify.rules` has no variable and no `source`. Events missing from a PATCH of it return to their default rule. In a PATCH, `null` returns a setting to its default. `docs/product.md`, "Notifications", says what each event sends and when.
+| Here | In JSON |
+| --- | --- |
+| a name, such as `SizeBytes`, `ID`, `NASStatus`, `SaveGPS` or `SHA256` | the same in small letters, with `_` between the words: `size_bytes`, `id`, `nas_status`, `save_gps`, `sha256`. Where it is another name, a comment says so |
+| `string`, `bool`, `int`, `int64`, `float64` | a text, `true` or `false`, a number |
+| `time.Time` | a text such as `"2026-12-18T19:00:00Z"` |
+| `[]Folder` | a list |
+| a `*` before the type | the value can be `null` |
+| `struct{ … }`, or the name of another resource | an object |
+| `Setting[string]` | an object with `value`, `source` and `env_var` |
+| what follows `//` | a comment, often with all values that are possible |
+
+Other types are described in words or with an example where their endpoint is, such as `SetupState`, `Suggestion`, `Overview`, `RecoveryPlan`, `RecoveryState` and `MigrationPlan`. The complete list of the fields of every request and every answer, with their types and which of them can be `null`, is `openapi.yaml`, which `GET /api/v1/openapi.yaml` returns. This page has the rules that a list of fields cannot say. Secrets (SMTP password, ntfy token) are never returned and can only be set through `…_FILE` variables.
+
+In `Settings`, `notify.extra_urls` returns only the service of each URL (`["gotify://…"]`), because the rest usually contains a token. For the same reason it can be set only by a variable, and a PATCH gets `bad_request`. `notify.rules` has no variable and no `source`. Events missing from a PATCH of it return to their default rule. In a PATCH, `null` returns a setting to its default. [product.md](product.md#notifications), "Notifications", says what each event sends and when.
 
 ```go
 type Collection struct {
@@ -141,7 +158,8 @@ type Collection struct {
     Archive  *ArchiveSettings  // archive and photos
     Snapshot *SnapshotSettings // snapshot only
     Photos   *PhotoSettings    // photos only
-    Exporter *ExporterSettings // {address, time_limit_minutes, max_bundle_bytes}; archive and photos; null without one
+    // {address, time_limit_minutes, max_bundle_bytes}; archive and photos; null without one
+    Exporter *ExporterSettings
     Stats    CollectionStats   // on_tape_bytes, waiting_bytes, later_items, later_bytes, items, files, volumes
     Volumes  []Volume
     TooLarge *[]TooLargeItem   // {path, size_bytes, room_bytes}; only in GET /collections/{id}
@@ -188,7 +206,8 @@ type Tape struct {
     LabelPrinted bool; ReplacedBy string; Note string // LabelPrinted: the one for the cartridge
     MissingFiles int64 // what a rebuilt tape lacks
     FirstVolume *int; OlderCopyOf string // as for Volume; the tape that has all that is on this one and maybe more
-    Mark *struct { State, Text string; Missing []string; At time.Time } // the note on an old tape. State: waiting|later|writing|done|partly; Missing: chip, file
+    // the note on an old tape. State: waiting|later|writing|done|partly; Missing: chip, file
+    Mark *struct { State, Text string; Missing []string; At time.Time }
 }
 type Place struct { ID, Name string; HasDrive bool; DistanceKm *int; Tapes, Version int }
 type Trip struct {
@@ -218,7 +237,9 @@ type Item struct {
 }
 type FolderNode struct { // a folder in the catalog, with everything below it
     Name, Path string; ItemID *int; HasFolders bool
-    Status string // "waiting": a file waits for a tape | "later": all that no tape has is kept for later | "on_tape" | "gone": none of its files is at its path on the NAS any more; MovedFiles of them are somewhere else
+    // "waiting": a file waits for a tape | "later": all that no tape has is kept for later | "on_tape" |
+    // "gone": none of its files is at its path on the NAS any more; MovedFiles of them are somewhere else
+    Status string
     SizeBytes, Files, WaitingBytes, WaitingFiles, LaterBytes, LaterFiles, GoneFiles, MovedFiles int64
     OnTapes []TapeShare
 }
@@ -255,7 +276,9 @@ type FileDetails struct {
     Xattrs []struct{ Name string; SizeBytes int } // without the values
     XattrsLeftOut int // how many were too large or too many to keep
     // What a photo or a video in a Photos collection says about itself. Otherwise null, "" and 0
-    TakenAt          *string // "2019-12-31T23:30:00": what a clock showed there, so it has no time zone; null if the file does not say it
+    // "2019-12-31T23:30:00": what a clock showed there, so it has no time zone; null if the file does not say
+    // it
+    TakenAt          *string
     UTCOffsetMinutes *int    // of that clock, east of UTC, if the file says it
     Camera string; DurationSeconds int64 // at least 1 for a video, 0 for a photo
     GPS *struct { Latitude, Longitude float64 } // null unless the collection has save_gps
@@ -280,7 +303,8 @@ type Snapshot struct {
     LeftOut int // files that could not be read or have changed since the scan
     Copies []SnapshotCopy // {copy, tape, kind, size_bytes, lacks}: the same snapshot on the other chains
 }
-type Preview struct { FileID int; Px int; URL string; Available string } // "local" | "on_tape": only there | "none"; URL is "" unless it is local
+// "local" | "on_tape": only there | "none"; URL is "" unless it is local
+type Preview struct { FileID int; Px int; URL string; Available string }
 type Photo struct {
     File File; Preview Preview
     Day string // "2019-12-31": when it was taken, or else when the file was changed; its month is that of the list
@@ -296,37 +320,55 @@ type MonthBucket struct { // the photos of one month that are on the same tape, 
 }
 
 type Job struct {
-    ID int; Kind string // write|snapshot|snapshot_copy|copy|check|restore|rebuild|migrate|load_previews|catalog_rebuild|drive_test|clean|drive_check
+    // write|snapshot|snapshot_copy|copy|check|restore|rebuild|migrate|load_previews|catalog_rebuild|drive_test|
+    // clean|drive_check
+    ID int; Kind string
     Title string; Collection string; Tapes []string; Drive string
     SecondDrive string // that reads for it while Drive writes, or ""
-    Drives []string // that may run it next, by role and generation; empty: none may, until a role changes; null: it has ended
+    // that may run it next, by role and generation; empty: none may, until a role changes; null: it has ended
+    Drives []string
     Blocked string  // why none of the drives may run it, and what would help, as a sentence; "" if one may
     TapeIndex, TapeCount int // at which of how many tapes the job is, from 1 on; 0 if it does not count them
     State string // scheduled|queued|waiting|running|pausing|paused|stopped|done|cancelled|failed
-    Wait *JobWait // {reason: tape|blank_tape|drive|source|cleaning|decision, tape, generation, wrong_tape, wrong_tape_number, ejected_tape, ejected_tape_number, since, snoozed_until, drive, also: {reason, tape, drive}}
+    // {reason: tape|blank_tape|drive|source|cleaning|decision, tape, generation, wrong_tape, wrong_tape_number,
+    // ejected_tape, ejected_tape_number, since, snoozed_until, drive, also: {reason, tape, drive}}
+    Wait *JobWait
     Position int; AddedBy string; Automatic bool
-    Steps    []JobStep // {name: summary|prepare|plan|format|read|write|verify|finalize|clean, state: pending|running|done|cancelled|failed, started_at, finished_at, detail, warning, rate_bytes_per_second}
+    // {name: summary|prepare|plan|format|read|write|verify|finalize|clean, state:
+    // pending|running|done|cancelled|failed, started_at, finished_at, detail, warning, rate_bytes_per_second}
+    Steps    []JobStep
     Progress *Progress // {done_bytes, total_bytes, rate_bytes_per_second, eta_seconds, files_done, files_total}
     Problem *int; CreatedAt time.Time; StartedAt, FinishedAt, ScheduledAt *time.Time
-    Spool *JobSpool // only while it writes on a drive in another computer with a spool: {waiting_bytes, room_bytes, writing, stops, idle_seconds, disk_alone_bytes_per_second, disk_both_bytes_per_second, disk_takes_turns, source_bytes_per_second}; a speed is 0 while it is not measured
+    // only while it writes on a drive in another computer with a spool: {waiting_bytes, room_bytes, writing,
+    // stops, idle_seconds, disk_alone_bytes_per_second, disk_both_bytes_per_second, disk_takes_turns,
+    // source_bytes_per_second}; a speed is 0 while it is not measured
+    Spool *JobSpool
 }
 type Drive struct {
     ID, Vendor, Model, Generation, Device, Firmware string
     Computer string // another computer that has the drive, also while it is "gone"; "" for one in this computer
-    Role   string // "all" | "new_volumes" | "finish_volumes" | "read_only"; "" for one that gets no jobs, because nobody has chosen it or another one has replaced it
+    // "all" | "new_volumes" | "finish_volumes" | "read_only"; "" for one that gets no jobs, because nobody has
+    // chosen it or another one has replaced it
+    Role   string
     Version int   // for PATCH
     Dismissed bool // a new drive about which nobody wants to be asked
     State  string // "new" | "idle" | "busy" | "needs_cleaning" | "gone" | "unusable"
-    Loaded *LoadedTape // {tape, blank, write_protected, ltfs, foreign, used, refusal, stay, ejects_at, kept, stuck}; used: a job has worked with it since it was inserted, or may have
+    // {tape, blank, write_protected, ltfs, foreign, used, refusal, stay, ejects_at, kept, stuck}; used: a job
+    // has worked with it since it was inserted, or may have
+    Loaded *LoadedTape
     Job *int               // that uses the drive now; not one that only waits for a tape
     Cleaning bool          // a cleaning cartridge is at work; the state is "busy" then
-    TapeAlerts []string    // the names in the SCSI standard, e.g. "Clean Now"; null if the drive has not said which are active
+    // the names in the SCSI standard, e.g. "Clean Now"; null if the drive has not said which are active
+    TapeAlerts []string
     PowerOnHours, Loads *int // null if the drive does not say them
     LastCleanedAt *time.Time // when tapeshelf noticed the last cleaning; null if it is not known
     AddedAt *time.Time     // null for a drive that tapeshelf cannot use
     TapesWritten int       // of the library, with files that this drive has written
-    Reads *DriveReads      // of the last 90 days: {counted_since, uses, corrected, failed}; null if no job had a tape in the drive yet
-    Check *DriveCheck      // whether it can read the tapes of other drives: {files_per_tape, job, next, checked: [{tape, readable, files, unreadable, checked_at}], left}; null if nobody has asked for it
+    // of the last 90 days: {counted_since, uses, corrected, failed}; null if no job had a tape in the drive yet
+    Reads *DriveReads
+    // whether it can read the tapes of other drives: {files_per_tape, job, next, checked: [{tape, readable,
+    // files, unreadable, checked_at}], left}; null if nobody has asked for it
+    Check *DriveCheck
     CalibratingSince *time.Time // since when it has been measuring a new LTO-9 tape, or null
     Refusal string // why it is "unusable", for the user, or ""
 }
@@ -336,7 +378,8 @@ type Mount struct {
     ReadOnly bool
     Freeze   string // "btrfs" | "zfs" | "": what can keep its files unchanged during a job
     State    string // "available" | "unreachable"
-    Speed    MountSpeed // {state: not_measured|waiting|measuring|measured|too_little_data|failed, bytes_per_second, measured_at}
+    // {state: not_measured|waiting|measuring|measured|too_little_data|failed, bytes_per_second, measured_at}
+    Speed    MountSpeed
     Advice   []string   // slower_than_drive|through_staging|cannot_freeze|writable
 }
 type TreeNode struct {
@@ -353,15 +396,17 @@ type ScanStatus struct {
     WaitsForJob   *int           // the job that has to end before the scan reads on
     Changes struct{ New, Changed, Returned, Moved, Deleted int }
     Emptied []struct{ Path string; Files int; Bytes int64 } // folders without a file, and nothing is wrong with that
-    Problems []ScanProblem; MoreProblems int // {path, reason, message, deletion}; at most 100
-                                             // reason: unreachable|forbidden|missing|not_mounted|other_mount|empty|mostly_gone|changed
-                                             // deletion: {files, bytes, not_on_tape: {files, bytes}, version} or null
+    // {path, reason, message, deletion}; at most 100
+    // reason: unreachable|forbidden|missing|not_mounted|other_mount|empty|mostly_gone|changed
+    // deletion: {files, bytes, not_on_tape: {files, bytes}, version} or null
+    Problems []ScanProblem; MoreProblems int
     Unread Amount     // files in collections that nobody has read yet
     NextAt *time.Time // the next scan by itself; null if it is switched off
 }
-type Exclusions struct {   // what no collection gets; docs/product.md, "Names that are always left out"
+type Exclusions struct {   // what no collection gets; see "Names that are always left out" in product.md
     Paths    []string      // folders left out on purpose
-    Patterns []string      // names at any depth, in their order: "node_modules/" for folders, "*.tmp" for files; at most 100
+    // names at any depth, in their order: "node_modules/" for folders, "*.tmp" for files; at most 100
+    Patterns []string
     LeftOut  struct {      // what the patterns left out at the last scan that ended complete or incomplete
         CountedAt *time.Time // when it began; null before the first one
         Patterns  []struct{ Pattern string; Files, Bytes int64 } // without a pattern that was added since
@@ -375,7 +420,9 @@ type Changes struct {
         Folders []UnassignedFolder // {path, whole, files, bytes, scanned_at}; at most 100
         MoreFolders int
     }
-    Collections []CollectionChanges // {collection, name, kind, state, copies, scanned_at, since, later_items, later_bytes, volumes} and ChangeAmounts
+    // {collection, name, kind, state, copies, scanned_at, since, later_items, later_bytes, volumes} and
+    // ChangeAmounts
+    Collections []CollectionChanges
 }
 type ChangeAmounts struct {
     NewOrChanged struct{ Items, Files int; Bytes int64 }
@@ -391,9 +438,12 @@ type ChangedFile struct {
     OnTapes []OnTape  // {version, tape, copy_number, condition, written_at, verified}
 }
 type Problem struct {
-    ID int; Kind string // erase|power_cut|source_unreachable|write_error|verify_failed|tape_unreadable|tape_too_small|tape_failed_check|drive_dirty|drive_gone|command_failed
+    // erase|power_cut|source_unreachable|write_error|verify_failed|tape_unreadable|tape_too_small|
+    // tape_failed_check|drive_dirty|drive_gone|command_failed
+    ID int; Kind string
     Job *int; Tape, Drive string; Message string
-    Actions []string // the verbs accepted by /problems/{id}/resolve; empty when it is resolved, and while the job tries again
+    // the verbs accepted by /problems/{id}/resolve; empty when it is resolved, and while the job tries again
+    Actions []string
     Action string    // the answer; "" if there was none
     OpenedAt time.Time; ResolvedAt *time.Time
     Erase *EraseQuestion // only for the kind erase
@@ -422,7 +472,8 @@ type CatalogStatus struct {
     SizeBytes int64 // of the database
     Collections, Items, Files, GoneFiles int // files on the NAS; files deleted from it or moved
     Backup   CatalogBackup
-    Previews []PreviewUsage // {collection, size_bytes, summary_pictures_bytes}; null if this instance makes none, as the demo
+    // {collection, size_bytes, summary_pictures_bytes}; null if this instance makes none, as the demo
+    Previews []PreviewUsage
     PreviewProgress *PreviewProgress // {state "idle|making", files, done, waits_for_job}; null like previews
 }
 type CatalogBackup struct {
@@ -440,26 +491,41 @@ type Settings struct {
     Version   int // for PATCH; one for all settings together
     Access    struct{ TrustedProxy, UserHeader Setting[string]; ProxyOnly Setting[bool] }
     Notify    NotificationSettings
-    Numbering struct{ Prefix Setting[string]; Digits Setting[int]; CopyScheme Setting[string] } // "plus_100" | "next_free"
+    // "plus_100" | "next_free"
+    Numbering struct{ Prefix Setting[string]; Digits Setting[int]; CopyScheme Setting[string] }
     Catalog   struct{ BackupDir Setting[string]; BackupKeep Setting[int]; KeepOwner, KeepMime, KeepXattrs Setting[bool] }
     Checks    struct{ EveryMonths Setting[int] }
     Scan      struct{ At Setting[string] } // "03:00" | "off"
-    Drives    struct{ EjectAfterMinutes Setting[int] } // 0: a tape stays in the drive until somebody ejects it; or 5 to 1440
-    Writing   struct{ BufferMB, StageBelowMBps, StagingGB, SyncEveryGB Setting[int]; StageAlways Setting[[]string]; SpoolStart Setting[string] } // buffer_mb, stage_below_mb_s (-1: the lowest speed at which a drive writes the tape), staging_gb, sync_every_gb, stage_always: ["/storage/movies"], spool_start: "in_time" | "complete" (when the tape starts in a drive on another computer)
+    // 0: a tape stays in the drive until somebody ejects it; or 5 to 1440
+    Drives    struct{ EjectAfterMinutes Setting[int] }
+    // buffer_mb, stage_below_mb_s (-1: the lowest speed at which a drive writes the tape), staging_gb,
+    // sync_every_gb, stage_always: ["/storage/movies"], spool_start: "in_time" | "complete" (when the tape
+    // starts in a drive on another computer)
+    Writing   struct{
+        BufferMB, StageBelowMBps, StagingGB, SyncEveryGB Setting[int]
+        StageAlways Setting[[]string]; SpoolStart Setting[string]
+    }
     Web       struct{ BaseURL Setting[string] } // base_url, "https://tapes.example.org"
 }
 type NotificationSettings struct {
+    // ntfy_url, smtp_url, mail_to, extra_urls
     NtfyURL, SMTPURL, MailTo Address; ExtraURLs Setting[[]string]
     QuietFrom, QuietTo Setting[string] // "23:00"
-    Rules []NotifyRule                 // {event, phone, email, min_job_seconds}
-                                       // event: tape_needed|problem|job_finished|check_or_copy_due|exporter_failed|tape_ejected|buffer_needed|weekly_summary
+    // {event, phone, email, min_job_seconds}, with one of these events:
+    // tape_needed|problem|job_finished|check_or_copy_due|exporter_failed|tape_ejected|buffer_needed|
+    // weekly_summary
+    Rules []NotifyRule
     WeeklySummary Setting[bool]        // false: none, whatever its rule says
 }
-type Address struct { Setting[string]; Set bool } // set: there is one; below admin the value is "https://ntfy.example.org/…", "smtps://…@smtp.example.org:465", "…@example.org"
-type Token struct { ID, Name string; Scopes []string; CreatedAt time.Time; LastUsedAt *time.Time; Secret string } // secret only on create
+// set: there is one; below admin the value is "https://ntfy.example.org/…", "smtps://…@smtp.example.org:465",
+// "…@example.org"
+type Address struct { Setting[string]; Set bool }
+// secret only on create
+type Token struct { ID, Name string; Scopes []string; CreatedAt time.Time; LastUsedAt *time.Time; Secret string }
 
 type LabelLayout struct {
     Kind string; WidthMM, HeightMM float64; Columns, Rows int
+    // the last four are gap_x_mm, gap_y_mm, shift_x_mm and shift_y_mm
     TopMM, LeftMM, GapXMM, GapYMM, ShiftXMM, ShiftYMM float64; Barcode bool; NextFree int
     SpineMM float64; SpineUp bool // only for an insert: the width of its spine, and the direction of the text on it
     Version int // a print changes it too, because it moves NextFree
@@ -469,11 +535,13 @@ type PlanPreview struct {
     Folders []PreviewFolder // Path; Known "files|totals|part|nothing"; ScannedAt *time.Time
     Estimated bool
     // Each is null if it is not known.
-    Files, Bytes, WaitingBytes, LaterBytes, Items, MarkedItems, LargestItemBytes, PackedFiles, Packs, TapesNeeded, TooLargeItems *int64
+    Files, Bytes, WaitingBytes, LaterBytes, Items, MarkedItems, LargestItemBytes *int64
+    PackedFiles, Packs, TapesNeeded, TooLargeItems *int64
     TapeGeneration *string // "lto5"
 }
 type Buffer struct {
-    Folder struct{ Path, State string; OwnMount bool; Kind, Filesystem string; FreeBytes int64; Speed BufferSpeed } // State: available|missing|read_only|unreachable
+    // State: available|missing|read_only|unreachable
+    Folder struct{ Path, State string; OwnMount bool; Kind, Filesystem string; FreeBytes int64; Speed BufferSpeed }
     SizeBytes, StageBelowBytesPerSecond int64; StageAlways []string                             // from the settings
     Sources []BufferSource
 }
@@ -503,7 +571,8 @@ type JobFlow struct {
 }
 type Plan struct {
     Order []PlanRow; Later []string; Suggested bool; Version string
-    TapesNeeded int; TapeGeneration *string // "lto5"; null without a drive that writes, and then nobody knows the numbers
+    // "lto5"; null without a drive that writes, and then nobody knows the numbers
+    TapesNeeded int; TapeGeneration *string
     BegunTapes, BlankTapes, TapesToBuy int  // TapesToBuy has one to spare
     TotalBytes int64; WriteSeconds int      // writing and reading back, at the speed of the drive
 }
@@ -515,34 +584,34 @@ type PlanRow struct {
 
 ## Endpoints
 
-Scope: R = read, Q = queue, M = manage, A = admin. Of two, the first is for GET and the second for the rest. A test compares these tables with the routes, so write every path with its method. "→ Job" means `202` with a `Job`. The last column names the mockup button that calls it.
+Scope: R = read, Q = queue, M = manage, A = admin. Of two, the first is for GET and the second for the rest. "→ Job" means `202` with a `Job`.
 
 ### Setup
 
-| Method and path | Purpose | Body → response | Scope | Screen · button |
-| --- | --- | --- | --- | --- |
-| GET `/setup` | wizard state | → `SetupState{step, done, checklist}` | R | all Setup screens |
-| POST `/drives/{id}/test` | drive self-test | → Job | A | SetupDrive · Run test |
-| GET `/storage/mounts` | mounts, kind, speed | → `[]Mount` | R | SetupStorage |
-| POST `/storage/mounts/check` | re-probe mounts | → `202` `[]Mount` | A | SetupStorage · Check again |
-| GET `/storage/buffer` | which sources stop the tape, why, and what a buffer would change | → `Buffer` | R | SetupStorage, JobsBuffer, Buffer |
-| POST `/storage/buffer/check` | look at the folder again and measure its disk | → `202` `Buffer` | A | Buffer · Check again |
-| POST `/storage/buffer/answer` | do not ask about a source: `not_now` for 30 days, `never`, or `null` to forget the answer | `{source, answer}` → `Buffer` | M | JobsBuffer, Buffer · Not now, Never ask about this folder, Ask again |
-| GET `/storage/tree?path=` | browse `/storage` | → `[]TreeNode` | R | SetupAddFolder |
-| GET `/scan`, POST `/scan` | scan status; start a scan | `{include_cloud}` → `202` `ScanStatus` | R / Q | SetupSources · Rescan, Scan now |
-| POST `/scan/cancel` | end the scan that runs | → `202` `ScanStatus` | Q | SetupSources · Stop the scan |
-| POST `/scan/confirm-deleted` | the files of an empty folder were deleted on purpose | `{path, version}` → `202` `ScanStatus` | M | Problems · I deleted them |
-| GET `/setup/suggestions` | suggested collections, and a guess for each folder without one | → `[]Suggestion` | R | SetupSources, Collections |
-| POST `/setup/suggestions/{id}/accept` | create the collection as suggested | → `201` `Collection`, or `200` if it was accepted before | M | SetupSources · Add |
-| DELETE `/setup/suggestions/{id}/accept` | remove that collection again | none | M | SetupSources · Undo |
-| GET, PUT `/storage/exclusions` | folders left out on purpose, and the patterns of names that are always left out, with what these left out at the last scan; PUT replaces a whole list, and leaves one that it does not have as it is | `{paths?, patterns?}` → `Exclusions` | R / M | SetupSources, Collections · Leave out; SetupSources, SettingsCatalog · Always left out |
-| GET `/plan` | first-archive plan | → `Plan` | R | SetupPlan, FirstDay |
-| PUT `/plan` | order and "Later" | `{version, order: [ids], later: [ids]}` → `Plan` | M | SetupPlan · drag, ↑ ↓, Later; FirstDay · Change the order |
-| POST `/plan/reset` | back to the suggested order | → `Plan` | M | SetupPlan · Reset to our order |
-| POST `/setup/complete` | end setup | `{start_first_tape: bool, collection?}` → `{job}`, with `null` if none was started | A | SetupFirstTape · Start writing tape 1, Skip |
-| POST `/setup/checklist/hide` | hide the first-day card | none | M | FirstDay · Hide this |
+| Method and path | Purpose | Body → response | Scope |
+| --- | --- | --- | --- |
+| GET `/setup` | wizard state | → `SetupState{step, done, checklist}` | R |
+| POST `/drives/{id}/test` | drive self-test | → Job | A |
+| GET `/storage/mounts` | mounts, kind, speed | → `[]Mount` | R |
+| POST `/storage/mounts/check` | re-probe mounts | → `202` `[]Mount` | A |
+| GET `/storage/buffer` | which sources stop the tape, why, and what a buffer would change | → `Buffer` | R |
+| POST `/storage/buffer/check` | look at the folder again and measure its disk | → `202` `Buffer` | A |
+| POST `/storage/buffer/answer` | do not ask about a source: `not_now` for 30 days, `never`, or `null` to forget the answer | `{source, answer}` → `Buffer` | M |
+| GET `/storage/tree?path=` | browse `/storage` | → `[]TreeNode` | R |
+| GET `/scan`, POST `/scan` | scan status; start a scan | `{include_cloud}` → `202` `ScanStatus` | R / Q |
+| POST `/scan/cancel` | end the scan that runs | → `202` `ScanStatus` | Q |
+| POST `/scan/confirm-deleted` | the files of an empty folder were deleted on purpose | `{path, version}` → `202` `ScanStatus` | M |
+| GET `/setup/suggestions` | suggested collections, and a guess for each folder without one | → `[]Suggestion` | R |
+| POST `/setup/suggestions/{id}/accept` | create the collection as suggested | → `201` `Collection`, or `200` if it was accepted before | M |
+| DELETE `/setup/suggestions/{id}/accept` | remove that collection again | none | M |
+| GET, PUT `/storage/exclusions` | folders left out on purpose, and the patterns of names that are always left out, with what these left out at the last scan; PUT replaces a whole list, and leaves one that it does not have as it is | `{paths?, patterns?}` → `Exclusions` | R / M |
+| GET `/plan` | first-archive plan | → `Plan` | R |
+| PUT `/plan` | order and "Later" | `{version, order: [ids], later: [ids]}` → `Plan` | M |
+| POST `/plan/reset` | back to the suggested order | → `Plan` | M |
+| POST `/setup/complete` | end setup | `{start_first_tape: bool, collection?}` → `{job}`, with `null` if none was started | A |
+| POST `/setup/checklist/hide` | hide the first-day card | none | M |
 
-**Before the setup has ended**, a page or an action that needs a finished setup is not available: the API answers `409 setup_incomplete`, with the step in `details.step`, a page redirects to that step, and a button leads there. Every `GET` of the API is answered at any time. `duringSetup` in `internal/app/setup_gate.go` is the only list of what works: the steps and what they lead to, such as the test of the drive with its job, the folders, the collections, the places, the settings, the labels and the recovery. An endpoint that is not in it is refused, so whoever adds one decides about it. `POST /jobs` accepts only `drive_test`, `clean` and `catalog_rebuild` until then.
+**Before the setup has ended**, an action that needs a finished setup answers `409 setup_incomplete`, with the step in `details.step`. Every `GET` of the API is answered at any time. What works before that are the steps and what they lead to, such as the test of the drive with its job, the folders, the collections, the places, the settings, the labels and the recovery. `POST /jobs` accepts only `drive_test`, `clean` and `catalog_rebuild` until then.
 
 `SetupState` has `step`, `done` and `checklist`:
 
@@ -559,7 +628,7 @@ In `POST /setup/complete`, `start_first_tape` adds the job for the first collect
 - The same request again returns the same job, as long as the job has not ended.
 - It works after the end of the setup too, if nobody has started a tape yet.
 
-Without `start_first_tape`, the setup always ends, also when it has ended already. The form of the page has only `collection`: with it, tape 1 is started, and without it, the setup ends without one.
+Without `start_first_tape`, the setup always ends, also when it has ended already.
 
 In `PUT /plan`, `order` and `later` together have every collection of the plan once; anything else is `bad_request`. A collection in `later` gets the state `later`, and one in `order` the state `active`. Three things are `conflict`, and then nothing has changed:
 
@@ -569,11 +638,9 @@ In `PUT /plan`, `order` and `later` together have every collection of the plan o
 
 `first_tape` and `last_tape` are places in the plan, not tape numbers. The numbers on the tapes are given to jobs, and the plan never changes one that was given.
 
-`PUT /plan` without `/api/v1` takes the form of the page. It has `version`, the field `item` for each collection, in the order in which they are shown, and `later` for each one that is ticked. An arrow also sends `move`, such as `up:ps5`. The order is the items that are not ticked, after the move. Every other collection of the plan is for later, because dragging sends only the list of the order.
-
 `POST /storage/mounts/check` answers at once with the mounts as they are, and then measures how fast each one can be read, one after the other. There is no Job, because a job belongs to a drive. Every change sends `setup.updated`; without the event stream, ask for `GET /storage/mounts` again until no `speed.state` is `waiting` or `measuring`. A second request starts nothing twice. While a job other than a drive test runs, the answer is `409 conflict` with `details.job`.
 
-`GET /storage/buffer` is for a script as much as for the pages; `docs/product.md`, "A buffer for slow sources", has the rules:
+`GET /storage/buffer` is for a script as much as for the pages; [product.md](product.md#a-buffer-for-slow-sources), "A buffer for slow sources", has the rules:
 
 - **`sources`** has an entry for every mount. Only one with `ask` needs a question. `reason` says why the tape stops, and `remedies` what to do, in this order. `raise_size`, `stage_below` and `stage_source` are settings, so `PATCH /settings` does them. The others need a change on the host.
 - **A source with the state `stops` and no `remedies`** waits for its next job. If the state is then `buffered` or `steady`, `before` has the job in which the tape stopped too often, so both can be compared.
@@ -582,22 +649,22 @@ In `PUT /plan`, `order` and `later` together have every collection of the plan o
 
 `GET /jobs/{id}/flow` has the numbers of one job, for every job that writes files to a tape. They are stored with each sync, so they may be some minutes old while it runs.
 
-A suggestion has the action `create`, `add`, `leave_out` or `none`, and only one that can be accepted has an `id`. The `id` stands for the name, the folders and the settings. If one of them would be another one now, accepting it is `409 conflict`, and nothing is created. Undo is `409 conflict` as soon as the collection has a tape or a job, or somebody has changed it. `docs/product.md`, "Suggestions", has the rules.
+A suggestion has the action `create`, `add`, `leave_out` or `none`, and only one that can be accepted has an `id`. The `id` stands for the name, the folders and the settings. If one of them would be another one now, accepting it is `409 conflict`, and nothing is created. Undo is `409 conflict` as soon as the collection has a tape or a job, or somebody has changed it. [product.md](product.md#setup-and-first-day), "Suggestions", has the rules.
 
 In `GET /storage/tree`, a path outside the storage folder is `bad_request`, one that does not exist or goes through a symbolic link is `not_found`, and one that cannot be read is `source_unreachable`.
 
 ### Overview and changes
 
-| Method and path | Purpose | Response | Scope | Screen |
-| --- | --- | --- | --- | --- |
-| GET `/overview` | tiles and advice; the rows are `GET /collections` | `Overview` | R | Home, HomeDrive, FirstDay |
-| GET `/changes` | what the NAS has and the tapes do not know yet: new, moved, deleted, unassigned | `Changes` | R | Changes |
-| GET `/changes/files?change=new_or_changed\|moved\|deleted&collection=&path=&cursor=` | the files behind it | page of `ChangedFile` | R | Changes · Files, Filter by path |
-| GET `/exposure` | bytes with every copy in one place | `Exposure` | R | Home, Transfers |
+| Method and path | Purpose | Response | Scope |
+| --- | --- | --- | --- |
+| GET `/overview` | tiles and advice; the rows are `GET /collections` | `Overview` | R |
+| GET `/changes` | what the NAS has and the tapes do not know yet: new, moved, deleted, unassigned | `Changes` | R |
+| GET `/changes/files?change=new_or_changed\|moved\|deleted&collection=&path=&cursor=` | the files behind it | page of `ChangedFile` | R |
+| GET `/exposure` | bytes with every copy in one place | `Exposure` | R |
 
-`docs/product.md`, "What changed", says what each number of `GET /changes` counts and from when on. What it does not say:
+[product.md](product.md#what-changed), "What changed", says what each number of `GET /changes` counts and from when on. What it does not say:
 
-- **`GET /overview`** is for a script or a widget on a dashboard: numbers and codes, without sentences. `docs/product.md`, "What Overview says", explains them.
+- **`GET /overview`** is for a script or a widget on a dashboard: numbers and codes, without sentences. [product.md](product.md#what-overview-says), "What Overview says", explains them.
   - `on_tape` is `{bytes, volumes, copies}`; `copies` are those beyond the first of each volume. `waiting` is `{bytes, collections, volumes}`; `volumes` are the new ones in the queue. `later_bytes` stay off tape for now.
   - `one_copy` is `{volumes, too_few}`; `too_few` of them are in collections that want more copies. `one_place` is the sum of `GET /exposure`.
   - `blank_tapes` is `{count, for_jobs, for_waiting, for_copies, to_buy, spare}`. `spare` says how many of `to_buy` are only to have one left over. `count` and `to_buy` are `null` if nobody has counted the blank tapes.
@@ -615,41 +682,41 @@ In `GET /storage/tree`, a path outside the storage folder is `bad_request`, one 
 
 ### Collections
 
-| Method and path | Purpose | Body → response | Scope | Screen · button |
-| --- | --- | --- | --- | --- |
-| GET `/collections` | list | → `[]Collection` | R | Collections, Home |
-| POST `/collections` | create | `Collection` without ID → `Collection` | M | NewCollection · Create; SetupAddFolder · Create the collection |
-| GET `/collections/{id}` | one, with volumes | → `Collection` | R | CollectionEdit, Snapshots |
-| PATCH `/collections/{id}` | name, label name, color, kind, state, settings, copies, places | partial + `version` → `Collection` | M | CollectionEdit · Save; TapeLost, Tapes · Keep 2 copies |
-| POST `/collections/preview` | dry-run item, pack and tape counts for unsaved settings | `{collection, kind, folders, archive}` → `PlanPreview` | R | CollectionEdit, SetupSources · Refresh |
-| POST `/collections/{id}/folders`, DELETE `/collections/{id}/folders/{fid}` | add or remove a folder | `{path, include_subfolders}` → `Folder` | M | + Add folder, × |
-| POST `/collections/{id}/stop` | stop archiving; tapes remain | none | M | CollectionEdit · Stop archiving |
-| DELETE `/collections/{id}` | only when nothing is on tape | none | M | SetupSources · ⋯ |
-| POST `/collections/{id}/archive` | queue what is waiting; `?dry_run=true` says what the job would write | `{force: bool}` → `Job`, or `ArchivePlan` | Q | Home, Collections, JobsSimple · Start now anyway, Add to queue |
-| GET `/collections/{id}/summary` | what the exporter has said, and whether it is being asked | → `Summary` | R | CollectionEdit · Exporter |
-| GET `/collections/{id}/summary/entry?path=` | one entry with everything, its tapes, and the versions of the same thing | → `SummaryEntryDetails` | R | CollectionSummaryPanel |
-| GET `/collections/{id}/summary/pictures/{hash}?v=` | the picture of an entry; its address is in `SummaryEntry.picture` | → `image/jpeg` | R | Restore · In summaries |
-| POST `/collections/{id}/summary/update` | ask the exporter now | → `Summary` | Q | CollectionEdit · Update now |
-| POST `/collections/{id}/summary/test` | ask an exporter who it is | `{address}` → `{ok, detail, exporter, exporter_version, contracts}` | M | CollectionEdit · Test |
-| POST `/collections/{id}/snapshot` | snapshot now | → Job | Q | Home · Snapshot now; Snapshots · Take a snapshot now |
-| GET `/collections/{id}/volumes` | volumes and copies | → `[]Volume` | R | Collections, Home |
-| GET `/collections/{id}/snapshots` | snapshot chain | → `[]Snapshot` | R | Snapshots |
-| GET `/collections/{id}/snapshots/files?as_of=&only=&path=&q=&cursor=` | what a snapshot had in a folder, or what changed there | page of `PastFiles` | R | Snapshots · the numbers; RestoreAsOf |
+| Method and path | Purpose | Body → response | Scope |
+| --- | --- | --- | --- |
+| GET `/collections` | list | → `[]Collection` | R |
+| POST `/collections` | create | `Collection` without ID → `Collection` | M |
+| GET `/collections/{id}` | one, with volumes | → `Collection` | R |
+| PATCH `/collections/{id}` | name, label name, color, kind, state, settings, copies, places | partial + `version` → `Collection` | M |
+| POST `/collections/preview` | dry-run item, pack and tape counts for unsaved settings | `{collection, kind, folders, archive}` → `PlanPreview` | R |
+| POST `/collections/{id}/folders`, DELETE `/collections/{id}/folders/{fid}` | add or remove a folder | `{path, include_subfolders}` → `Folder` | M |
+| POST `/collections/{id}/stop` | stop archiving; tapes remain | none | M |
+| DELETE `/collections/{id}` | only when nothing is on tape | none | M |
+| POST `/collections/{id}/archive` | queue what is waiting; `?dry_run=true` says what the job would write | `{force: bool}` → `Job`, or `ArchivePlan` | Q |
+| GET `/collections/{id}/summary` | what the exporter has said, and whether it is being asked | → `Summary` | R |
+| GET `/collections/{id}/summary/entry?path=` | one entry with everything, its tapes, and the versions of the same thing | → `SummaryEntryDetails` | R |
+| GET `/collections/{id}/summary/pictures/{hash}?v=` | the picture of an entry; its address is in `SummaryEntry.picture` | → `image/jpeg` | R |
+| POST `/collections/{id}/summary/update` | ask the exporter now | → `Summary` | Q |
+| POST `/collections/{id}/summary/test` | ask an exporter who it is | `{address}` → `{ok, detail, exporter, exporter_version, contracts}` | M |
+| POST `/collections/{id}/snapshot` | snapshot now | → Job | Q |
+| GET `/collections/{id}/volumes` | volumes and copies | → `[]Volume` | R |
+| GET `/collections/{id}/snapshots` | snapshot chain | → `[]Snapshot` | R |
+| GET `/collections/{id}/snapshots/files?as_of=&only=&path=&q=&cursor=` | what a snapshot had in a folder, or what changed there | page of `PastFiles` | R |
 
-What `docs/product.md`, "Collections", does not say:
+What [product.md](product.md#collections), "Collections", does not say:
 
 - **Create.** Only `name` and `kind` are required. `folders` has the entries of `POST /collections/{id}/folders`. `id`, `version`, `stats` and `volumes` cannot be sent.
 - **The id** is made from the first name: "Zdjęcia 2010–2021" becomes `zdjecia-2010-2021`. Letters of other scripts than Latin are left out, and without any usable letter it is `collection`. If the id is taken or is a word that the URLs need, such as `preview`, it gets a number: `games-2`.
-- **`name`** is refused with `bad_request` if another collection has it, when a collection is created and when its name changes. `details.field` is `name`, and `details.collection` the id of the other one. `docs/product.md` says which names are the same. A PATCH that sends the name the collection already has is never refused for it.
+- **`name`** is refused with `bad_request` if another collection has it, when a collection is created and when its name changes. `details.field` is `name`, and `details.collection` the id of the other one. [product.md](product.md) says which names are the same. A PATCH that sends the name the collection already has is never refused for it.
 - **`color`** is a name, not a hex value. Without it, a new collection gets a colour that no other one has, as long as there is one. Any other name is `bad_request`.
 - **PATCH** changes the fields of a settings block one by one. A block of another kind is refused with `bad_request`. The answer has the same `version` if nothing has changed. Folders do not change the version, and `folders` is not a field of this request.
 - **Kind.** `409 kind_immutable` as soon as the collection has a tape, also one that is empty, lost or destroyed. `409 conflict` while a job of the collection has not ended, except one that is only scheduled. The new kind gets its defaults, and the settings that it does not have are lost. For a snapshot, the choice of the items is lost too.
 - **Stop** sets the state `stopped`. The jobs of the collection stay: one that writes comes to its end. `PATCH` with `"state": "active"` goes on.
 - **Delete** is refused with `409 conflict` when the collection has a tape, as for the kind, and while a job of the collection has not ended, except one that is only scheduled. That one leaves the queue.
-- **Folders.** `path` is an existing folder inside the storage folder, and no part of it is a link; otherwise the answer is `bad_request`. Without `include_subfolders` it has them. Who gets the files of folders inside each other is in `docs/product.md`. `409 conflict` if the folder is in a collection already or is left out, and if a job is writing a collection that would lose files.
+- **Folders.** `path` is an existing folder inside the storage folder, and no part of it is a link; otherwise the answer is `bad_request`. Without `include_subfolders` it has them. Who gets the files of folders inside each other is in [product.md](product.md). `409 conflict` if the folder is in a collection already or is left out, and if a job is writing a collection that would lose files.
 - **`copy_places`** has the places of copy 2 and copy 3, in this order, whatever `copies` says. `""` is a copy without a place, and what is left out at the end has none. An unknown place is `bad_request`. `size_bytes` of a folder is `null` until a scan has gone through all of it.
 
-- **`next_at`** of a snapshot collection is when the next snapshot begins by itself. `docs/product.md`, "The schedule of the snapshots", has the rule. It cannot be sent. It is `null` before the first snapshot, while a job takes one, and while the collection is stopped, kept for later or without files.
+- **`next_at`** of a snapshot collection is when the next snapshot begins by itself. [product.md](product.md#taking-a-snapshot), "The schedule of the snapshots", has the rule. It cannot be sent. It is `null` before the first snapshot, while a job takes one, and while the collection is stopped, kept for later or without files.
 - **`POST /collections/{id}/snapshot`** is `POST /jobs` with `kind: "snapshot"`. If the next snapshot is scheduled, the answer is that job, which begins now, before the rest of the queue. Otherwise it is a new job at the end of the queue. `409 conflict` with `details.job` if one has joined the queue or runs already.
 - **`GET /collections/{id}/snapshots`** has the complete ones, the newest first. Those with the same `tape` are a chain. `copies` has the tapes of the other chains that have the same snapshot; `lacks` is how many of its files such a tape does not have. It is `404 not_found` for another kind.
 - **`GET /collections/{id}/snapshots/files`** has the folders and files directly in a folder as a snapshot had them. `as_of` chooses the snapshot as for a restore, and without it, it is the newest one. `only` leaves a part: `new`, `changed` and `left_out` compare the snapshot with the one before, `deleted` and `replaced` with the next one, so what they list can come back from this snapshot. They are `bad_request` for the newest one. `folder` has the totals of the whole folder, and for the storage folder these are the numbers of `GET /collections/{id}/snapshots`. `q` lists files in all folders below. What was left out is in the list with `left_out: true` and without a size.
@@ -659,8 +726,8 @@ What `docs/product.md`, "Collections", does not say:
  {"id":1,"collection":"projects-docs","tape":"T009","taken_at":"2026-06-30T00:00:00Z","kind":"full","size_bytes":322000000000,"files":22016,"new":22016,"changed":0,"deleted":0,"left_out":0,"copies":[]}]
 ```
 
-- **Preview.** Send `collection` with what changes, or `kind` and `folders` for a collection that does not exist. `folders` replaces all folders. The numbers count everything on the NAS, also what is on tape, except `waiting_bytes`, `later_bytes` and `tapes_needed`. `later_bytes` is what is kept for later; files that would be new in the collection follow `archive.new_items`. `marked_items` is a part of `items`. The numbers are exact if `estimated` is `false`, which needs a complete scan of every folder. `known` says for each folder what there is instead: `totals` from the first three levels of the storage folder, the `part` that a scan has found so far, or `nothing`. A number that cannot be told is `null`: with `totals`, that is always `marked_items`, `items` when they begin below the third level, and `packs` when the limit for small files is none of 0, 64 KiB, 1 MiB and 16 MiB. `tapes_needed` follows the rules of "Filling tapes" in `docs/product.md` for everything that waits, whether enough waits or not, and counts only new tapes. With `estimated` it goes by size. `too_large_items` are the items that fit on no tape.
-- **Exporter.** The block `exporter` is `{address, time_limit_minutes, max_bundle_bytes}`, for the kinds `archive` and `photos`. It is `null` without an exporter, and `"exporter": null` in a PATCH removes it. `docs/exporters.md` says what an exporter is, and `docs/product.md`, "Summaries", what tapeshelf does with it. After a change of the block, a write job in the queue gets or loses its step `summary`.
+- **Preview.** Send `collection` with what changes, or `kind` and `folders` for a collection that does not exist. `folders` replaces all folders. The numbers count everything on the NAS, also what is on tape, except `waiting_bytes`, `later_bytes` and `tapes_needed`. `later_bytes` is what is kept for later; files that would be new in the collection follow `archive.new_items`. `marked_items` is a part of `items`. The numbers are exact if `estimated` is `false`, which needs a complete scan of every folder. `known` says for each folder what there is instead: `totals` from the first three levels of the storage folder, the `part` that a scan has found so far, or `nothing`. A number that cannot be told is `null`: with `totals`, that is always `marked_items`, `items` when they begin below the third level, and `packs` when the limit for small files is none of 0, 64 KiB, 1 MiB and 16 MiB. `tapes_needed` follows the rules of "Filling tapes" in [product.md](product.md#filling-tapes) for everything that waits, whether enough waits or not, and counts only new tapes. With `estimated` it goes by size. `too_large_items` are the items that fit on no tape.
+- **Exporter.** The block `exporter` is `{address, time_limit_minutes, max_bundle_bytes}`, for the kinds `archive` and `photos`. It is `null` without an exporter, and `"exporter": null` in a PATCH removes it. [exporters.md](exporters.md) says what an exporter is, and [product.md](product.md#summaries), "Summaries", what tapeshelf does with it. After a change of the block, a write job in the queue gets or loses its step `summary`.
 - **`GET /collections/{id}/summary/entry?path=`** is the panel of an entry on the page Summary. `path` is below the storage folder, exactly as the summary has it, and a path without an entry is `404 not_found`. `on_tapes` has every tape with something of the files, also one that is lost: first those that count, and `counts` says which. `restore_tapes` are those for which a restore of the path asks, in its order, by the rules of `POST /jobs`; it is empty if `restorable` is `false`. Of a folder, the sizes are an estimate, as on the page Find and restore. `versions` are the entries of the same group with this one, in the order of their editions, at most 200; it is empty for an entry that stands for itself. To restore it, send `POST /jobs` with `file_id` and `version` in `files`, or with the collection and the path of the folder, with the storage folder before it, in `folders`.
 - **`POST /collections/{id}/summary/update`** answers `202` before the exporter does; `running` in the answer says so, and `summary.updated` comes at the end. It is `409 conflict` without an exporter, and while the exporter is being asked already, also by a write job. It needs `queue`, like `POST /scan` and `archive`: it begins work that changes no setting and nothing of the user.
 - **`POST /collections/{id}/summary/test`** asks `GET /` of the exporter and stores nothing. An exporter that does not answer within 10 seconds is no error of the request: `ok` is `false`, and `detail` says why. It needs `manage`, because it opens a connection to any `address` that the body has, and only who may set the address may do that too. Without `address`, it is the one of the collection.
@@ -714,27 +781,27 @@ type ArchiveVolume struct {
 
 ### Items, files, search
 
-| Method and path | Purpose | Response | Scope | Screen |
-| --- | --- | --- | --- | --- |
-| GET `/collections/{id}/tree?path=` | the folders directly in a folder, with counts | page of `FolderNode` | R | CollectionFiles |
-| GET `/collections/{id}/files?path=&status=&cursor=` | folders, items and files directly in a folder | page of `FolderEntry` | R | CollectionFiles · filters, Show next 50 |
-| GET `/tapes/{id}/files?path=&order=folder\|written&cursor=` | contents of one tape | page of `TapeEntry` | R | TapeFiles |
-| GET `/files/{id}`, GET `/items/{id}` | versions and locations | `File`, `Item` | R | row detail |
-| GET `/collections/{id}/items?path=&show=not_on_tape\|waiting\|later\|on_tape\|all&q=&cursor=` | the items in a folder, and the folders above items, with their choice | page of `ItemEntry` | R | ChooseItems · list, Show, Filter |
-| POST `/collections/{id}/choice` | keep items for later, or tick them | `{version, changes}` → `Choice`; `?dry_run=true` | M | ChooseItems · Save, With this choice |
-| GET `/summaries?q=&collection=&tape=&cursor=` | search in what the exporters say: titles, descriptions, tags, fields | page of `SummaryEntry` | R | Restore · In summaries |
-| GET `/search?q=&collection=&include_deleted=&cursor=` | catalog search | page of `File` | R | Restore · Search; Home · Find |
+| Method and path | Purpose | Response | Scope |
+| --- | --- | --- | --- |
+| GET `/collections/{id}/tree?path=` | the folders directly in a folder, with counts | page of `FolderNode` | R |
+| GET `/collections/{id}/files?path=&status=&cursor=` | folders, items and files directly in a folder | page of `FolderEntry` | R |
+| GET `/tapes/{id}/files?path=&order=folder\|written&cursor=` | contents of one tape | page of `TapeEntry` | R |
+| GET `/files/{id}`, GET `/items/{id}` | versions and locations | `File`, `Item` | R |
+| GET `/collections/{id}/items?path=&show=not_on_tape\|waiting\|later\|on_tape\|all&q=&cursor=` | the items in a folder, and the folders above items, with their choice | page of `ItemEntry` | R |
+| POST `/collections/{id}/choice` | keep items for later, or tick them | `{version, changes}` → `Choice`; `?dry_run=true` | M |
+| GET `/summaries?q=&collection=&tape=&cursor=` | search in what the exporters say: titles, descriptions, tags, fields | page of `SummaryEntry` | R |
+| GET `/search?q=&collection=&include_deleted=&cursor=` | catalog search | page of `File` | R |
 
 - **What a list shows.** `path` is an absolute path, and without it the list is that of the storage folder. First come the folders, then the files, both by name in the order of the bytes. An item that is a folder is a folder with an `item_id`. Folders of which neither the NAS nor a tape has anything are left out. A folder that the collection never had is `not_found`.
 - **Counts** are files and not items, with everything below. `files` are on the NAS; `waiting_files` and `later_files` are two parts of them, and `gone_files` are not. `moved_files` of a folder are the part of `gone_files` that was moved and is not lost: the content is at another path of the collection, or on a tape that counts. If both numbers are the same, the folder was moved or renamed as a whole, and `moved_to` of its files says where they are. If a folder has both parts, its `status` is `waiting`, because something is still to be written.
-- **`status`** of `GET /collections/{id}/files` is `not_on_tape`, `later`, `only_on_tape` or `deleted`; without it, the list has everything. `docs/product.md`, "Looking at the catalog", says what they mean. A folder is in the list if a file anywhere below it matches.
+- **`status`** of `GET /collections/{id}/files` is `not_on_tape`, `later`, `only_on_tape` or `deleted`; without it, the list has everything. [product.md](product.md#looking-at-the-catalog), "Looking at the catalog", says what they mean. A folder is in the list if a file anywhere below it matches.
 - **`queued`** is a file that waits and that a job is going to write, and an item with such files, also where it is shown as a folder. Until the job begins to write, these are the items that it would take as things were when it was queued or when somebody last changed the choice. What a scan finds afterwards is `waiting`, although the job takes it too if there is room. A folder that only contains items is `waiting`.
 - **`on_tapes`** says what the tapes have of this path, with earlier versions and deleted files, also if it was not read back yet or the tape is lost. `condition` and `copy_number` are there for that reason. Files that a tape has under another path count too, because they were moved or have the same content as one that was written, so a folder that was renamed has its tapes under both names. The old name of a file that was moved before anything was written there has none, and empty files count only where they were written. `GET /tapes/{id}/files` is about what is on the tape, so it has only what was written under the path.
 - **Contents of a tape.** `order=folder` (the default) is the list above with only what was written to the tape, and the newest version of each file there. `order=written` has every file below `path` in the order of its place, with each version, and no folders. Both show a file at the path that it had when it was written. `/_tapeshelf/` is not in them.
 - **`pack`** is the number of the tar file in the catalog, or empty. 
-- **`meta`** has what the settings `keep_owner`, `keep_mime` and `keep_xattrs` let tapeshelf keep, see "Owner, type and extended attributes" in `docs/product.md`. Each part can be missing on its own. The owner is two numbers, because tapeshelf does not know the users of the NAS. The values of extended attributes are not in any answer: they can be secret, and a token that may only read should not be a way to get them. Of a photo or a video in a Photos collection it also has what the file says about itself.
+- **`meta`** has what the settings `keep_owner`, `keep_mime` and `keep_xattrs` let tapeshelf keep, see "Owner, type and extended attributes" in [product.md](product.md#owner-type-and-extended-attributes). Each part can be missing on its own. The owner is two numbers, because tapeshelf does not know the users of the NAS. The values of extended attributes are not in any answer: they can be secret, and a token that may only read should not be a way to get them. Of a photo or a video in a Photos collection it also has what the file says about itself.
 - **Pages.** One request reads only a part of the catalog. With a filter or in a search, a page can therefore be short or empty although there is more: go on until `next_cursor` is `null`. Files that a scan adds or removes meanwhile never make an entry come twice or go missing.
-- **Search.** `docs/product.md`, "Looking at the catalog", has the rules. `q` has at most 200 characters, and at least one that is not a space; otherwise the answer is `bad_request`. An absolute path works too. Files that are not at their path on the NAS any more need `include_deleted=true`. The results are files, in the order in which tapeshelf found them on the NAS; `item_id` leads to the item.
+- **Search.** [product.md](product.md#looking-at-the-catalog), "Looking at the catalog", has the rules. `q` has at most 200 characters, and at least one that is not a space; otherwise the answer is `bad_request`. An absolute path works too. Files that are not at their path on the NAS any more need `include_deleted=true`. The results are files, in the order in which tapeshelf found them on the NAS; `item_id` leads to the item.
 - **Search in summaries.** `GET /summaries` has the same rules for `q`, and looks in the title, the subtitle, the year, the description, the tags, the edition and the fields. The entries come by collection and then by path, also those whose file is gone from the NAS. `file_id` is `null` for a folder. To restore what an entry is about, send `POST /jobs` its `file_id` as one of `files`, or else its `collection` and `path` as one of `folders`. `group` is the same for all versions of one thing.
 
   ```json
@@ -744,7 +811,7 @@ type ArchiveVolume struct {
   ```
 - **Names that are not UTF-8** have U+FFFD in place of the wrong bytes. Such a file has its `id`, and a search finds it, but a folder with such a name cannot be opened with `path`.
 
-**Choosing items.** `docs/product.md`, "Choosing what goes on tape", has the rules. What it does not say:
+**Choosing items.** [product.md](product.md#choosing-what-goes-on-tape), "Choosing what goes on tape", has the rules. What it does not say:
 
 - **The list** is for one folder: first the folders that have items inside, by name, each with the sums of everything below (`now` waits for a tape, `later` is kept back), then the items directly in it, the newest `changed_at` first. An entry is `{folder, item}`, and one of the two is `null`. Without `path` it has the folders of the collection, whatever `show` is. With `q` it has no folders, but all items in the folder and below whose own name contains the text.
 - **`show`** is `not_on_tape` without a value: every item with something to choose. `waiting` and `later` are the two parts of it. An item that is completely on tape is in `on_tape` and `all` only, and its `choice` is `null`.
@@ -759,18 +826,18 @@ type ArchiveVolume struct {
 
 ### Photos and previews
 
-| Method and path | Purpose | Body → response | Scope | Screen · button |
-| --- | --- | --- | --- | --- |
-| GET `/collections/{id}/photos/months?tape=&q=&cursor=` | month buckets with counts and tape | → page of `MonthBucket` | R | PhotosBrowse · Jump to |
-| GET `/collections/{id}/photos?month=&tape=&q=&cursor=` | photos in a bucket | → page of `Photo` | R | PhotosBrowse · Show all |
-| GET `/previews/{file_id}?px=&v=` | the image itself | → `image/jpeg` | R | grid |
-| POST `/collections/{id}/previews/load` | read the previews back that only a tape has | `{tape}` → Job | Q | Load from T003 |
-| DELETE `/collections/{id}/previews` | delete the previews that a tape has too | none | M | Delete these previews from tapeshelf |
+| Method and path | Purpose | Body → response | Scope |
+| --- | --- | --- | --- |
+| GET `/collections/{id}/photos/months?tape=&q=&cursor=` | month buckets with counts and tape | → page of `MonthBucket` | R |
+| GET `/collections/{id}/photos?month=&tape=&q=&cursor=` | photos in a bucket | → page of `Photo` | R |
+| GET `/previews/{file_id}?px=&v=` | the image itself | → `image/jpeg` | R |
+| POST `/collections/{id}/previews/load` | read the previews back that only a tape has | `{tape}` → Job | Q |
+| DELETE `/collections/{id}/previews` | delete the previews that a tape has too | none | M |
 
 Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `photos` block).
 
 - **The order** is from the newest to the oldest, of the buckets and of the photos in them. In a month with several buckets, the one without a tape comes first.
-- **Each photo counts once**, whatever the number of copies. `docs/product.md`, "The page Photos", says which files are there. Photos that only a tape still has are included, with `nas_status` `deleted` or `left`. A collection of another kind has no such list: `not_found`.
+- **Each photo counts once**, whatever the number of copies. [product.md](product.md#photos-and-previews), "The page Photos", says which files are there. Photos that only a tape still has are included, with `nas_status` `deleted` or `left`. A collection of another kind has no such list: `not_found`.
 - **`tape=none`** means the photos that no tape has yet. `q` works as in the search: each word is somewhere in the path, and accents and capital letters do not count.
 - **The counts** of the buckets are exact for the same `tape` and `q`, because the grid computes the height of each month from them. Without `q`, all buckets come at once. With `q`, one request compares only a part of the files: then `next_cursor` is not `null`, and the next page can have the same bucket again with more photos. Add them up until `next_cursor` is `null`. Only `files`, `size_bytes` and `gone_files` are parts then; `version` is that of the whole bucket.
 - **`previews_tape`** of a bucket is the tape for `POST …/previews/load`: one that has the previews that are missing here. Of several, it is one that nobody doubts, then the one in a drive, then one at home. It is also there for photos that are gone from the NAS if nobody knows what the tapes of their volume have, as after `previews.db` was lost. It is empty if nothing is missing that a tape can have.
@@ -778,43 +845,42 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 - **`meta`** of a photo is that of the version that the list shows. If only an earlier version is on a tape and the file is gone, that is the earlier one.
 - **`GET /previews/{file_id}`** answers with a JPEG, whatever the photo was. It has no metadata, so it never says where a photo was taken. Each collection has one size, so `px` changes nothing; it only has to be 96, 160, 256 or 400. The `url` in a `Preview` has a tag of the picture in `v`. With the current one, a browser may keep the picture for ever (`Cache-Control: private, max-age=31536000, immutable`); otherwise it has to ask each time (`private, no-cache`), and gets `304` if its `If-None-Match` has the `ETag`.
 - **Loading previews** is a job of the kind `load_previews`; `POST /jobs` with `collection` and `tape` adds the same. It is `409 conflict` if all previews of the tape are here, if another job loads them already, or if the tape is lost or was replaced.
-- **`DELETE …/previews`** deletes only what is safe on a tape; `docs/product.md`, "Which previews stay here", says what that means. It answers `204` when the previews are gone, and the disk gets the room back some moments later. It is `409 conflict` if there are previews but none of them can go, and while a job loads previews of the collection.
+- **`DELETE …/previews`** deletes only what is safe on a tape; [product.md](product.md#photos-and-previews), "Which previews stay here", says what that means. It answers `204` when the previews are gone, and the disk gets the room back some moments later. It is `409 conflict` if there are previews but none of them can go, and while a job loads previews of the collection.
 - **Both are followed** with `previews.progress`: the buckets and the photos have another `available` then, and `GET /catalog` other numbers.
 - **Without a preview** the answer is `404 not_found`, and `details.reason` says why: `not_made` yet, `not_possible`, only `on_tape`, or `no_photo`. A file that does not exist has no `reason`.
-- **The grid** (`static/photogrid.js`) reads `day` and the preview of a `Photo`, and only `id`, `path`, `size_bytes`, `modified_at`, `nas_status`, `meta.taken_at` and `meta.duration_seconds` of a `File`. The page gets such JSON, with only what the grid needs, from addresses of its own, `/collections/{id}/photos/months` and `/collections/{id}/photos/files`.
 
 ### Tapes
 
-| Method and path | Purpose | Body → response | Scope | Screen · button |
-| --- | --- | --- | --- | --- |
-| GET `/tapes`, GET `/tapes/{id}` | list, one | → `Tape` | R | TapesSimple |
-| PATCH `/tapes/{id}` | note, place | partial + `version` → `Tape` | M | TapesSimple, CopyTape · Change |
-| GET, PUT `/inventory/blank-tapes` | blank tapes on the shelf, as somebody has counted them; 0 before that | `{count}` → `{count}` | R / M | TapesSimple · − +; SetupPlan · Blank tapes you have; Jobs · Change the count |
-| POST `/tapes/{id}/check` | read-back check | → Job | Q | Check now; Jobs, Overview · Add to queue |
-| GET `/tapes/{id}/unreadable?lost=true&cursor=` | what the last check could not read, and where else it is | page of `UnreadableFile` | R | Problems · Show the files |
-| POST `/tapes/{id}/copy` | the next copy that is missing, or one more | `{copy?: 2\|3, place?}` → Job, or `CopyPlan` with `?dry_run=true` | Q | Copy just this tape; Jobs · Add to queue |
-| GET `/tapes/{id}/recovery-plan` | where each file still exists | → `RecoveryPlan` | R | TapeLost, Rebuild |
-| POST `/tapes/{id}/lost` | mark lost, damaged or destroyed; `conflict` while a job that needs it is in the queue or at work | `{reason?: lost\|damaged\|destroyed, version?}` → `Tape` | M | Mark lost and rebuild, Only mark as lost |
-| POST `/tapes/{id}/found` | undo "lost" | `{version?}` → `Tape` | M | TapeLost · I found T005 |
-| POST `/tapes/{id}/keep` | a replaced tape counts again, as one more copy | `{version?}` → `Tape` | M | TapeLost · Keep T005 as copy 2 |
-| POST `/tapes/{id}/rebuild` | rebuild the volume | `{wait_for_copy: bool}` → Job | Q | Rebuild now, Wait for T101; Problems · Rebuild the tape |
-| GET `/tapes/{id}/missing?cursor=` | what a rebuilt tape lacks, and where else it is | page of `UnreadableFile` | R | Tapes · See which ones |
-| POST `/tapes/{id}/retire` | what happens to an old tape; `later` marks the tape the next time it is in the drive | `{disposition: keep\|later\|discard, missing_files?, version?}` → `Tape` | M | MigrateVerify · Mark later |
+| Method and path | Purpose | Body → response | Scope |
+| --- | --- | --- | --- |
+| GET `/tapes`, GET `/tapes/{id}` | list, one | → `Tape` | R |
+| PATCH `/tapes/{id}` | note, place | partial + `version` → `Tape` | M |
+| GET, PUT `/inventory/blank-tapes` | blank tapes on the shelf, as somebody has counted them; 0 before that | `{count}` → `{count}` | R / M |
+| POST `/tapes/{id}/check` | read-back check | → Job | Q |
+| GET `/tapes/{id}/unreadable?lost=true&cursor=` | what the last check could not read, and where else it is | page of `UnreadableFile` | R |
+| POST `/tapes/{id}/copy` | the next copy that is missing, or one more | `{copy?: 2\|3, place?}` → Job, or `CopyPlan` with `?dry_run=true` | Q |
+| GET `/tapes/{id}/recovery-plan` | where each file still exists | → `RecoveryPlan` | R |
+| POST `/tapes/{id}/lost` | mark lost, damaged or destroyed; `conflict` while a job that needs it is in the queue or at work | `{reason?: lost\|damaged\|destroyed, version?}` → `Tape` | M |
+| POST `/tapes/{id}/found` | undo "lost" | `{version?}` → `Tape` | M |
+| POST `/tapes/{id}/keep` | a replaced tape counts again, as one more copy | `{version?}` → `Tape` | M |
+| POST `/tapes/{id}/rebuild` | rebuild the volume | `{wait_for_copy: bool}` → Job | Q |
+| GET `/tapes/{id}/missing?cursor=` | what a rebuilt tape lacks, and where else it is | page of `UnreadableFile` | R |
+| POST `/tapes/{id}/retire` | what happens to an old tape; `later` marks the tape the next time it is in the drive | `{disposition: keep\|later\|discard, missing_files?, version?}` → `Tape` | M |
 
 - **The list** has every tape that was ever formatted, by number. The number that a queued job has is not a tape yet; it is in the volumes of its collection.
-- **`state`** is explained in `docs/product.md`, "States of a tape". `check_due` hides whether the tape is open or full.
+- **`state`** is explained in [product.md](product.md#states-of-a-tape), "States of a tape". `check_due` hides whether the tape is open or full.
 - **`place`** is the id of a place. Only a tape that does not exist any more can have none, so `""` is refused. A change of the place means that the tape is there now, as with `/tapes/{id}/arrive`; "Places and trips" has the rules. To send the place that the tape has already changes nothing.
 - **`trip`** is the trip on which the tape is on the way, or `null`. `place` is where it was last seen until somebody confirms its arrival.
 - **`recovery-plan`** works for every tape, also for one that counts: then it says what would be lost with it. Each file on the tape is in exactly one of `on_nas`, `on_tapes` and `nowhere`. It looks at every file, so ask for it once and not in a loop. `on_nas` is as of the last scan, which compares most files only by size and date; whoever copies a file compares it with its sha256 again.
 - **What speaks against these numbers** is in it too. `not_seen` has the folders of the collection that the last scan could not judge: their files count in `on_nas`, but nobody knows whether they are there. `other_tapes` has the tapes behind `on_tapes`; `away` says that somebody has to bring one of them. `rebuild_refused` is why `/tapes/{id}/rebuild` would be refused now. It is empty if nothing speaks against it, and while there is a `rebuild_job`.
 - **`damage`** in it says what a tape still has that is damaged or has failed its check: `{"read_at": "2026-12-15T18:02:11Z", "percent": 71, "readable": {"files": 10763, "bytes": …}, "unreadable": …, "not_read": …, "on_nas": …, "on_tapes": …, "only_here": …, "nowhere": …, "other_tapes": […]}`. It comes from the last check, also from one that was cancelled, and never needs the tape again. `read_at` is when that check began, and `percent` how far along the tape its first unreadable file is. Each file on the tape is in one of `readable`, `unreadable` and `not_read`. Each one of the last two is also in one of `on_nas`, `on_tapes`, `only_here` (not read, and nothing else has it) and `nowhere` (unreadable, and nothing else has it). It is `null` for every other tape, and if nobody has read the tape since something happened to it; `check` does that then.
-- **How long a rebuild takes** is in it too: `rebuild_reads` are the sources that the job reads into `/staging` first, in its order, each with `tape` (empty for the NAS), `bytes`, `seconds` and `away`, and `write_seconds` and `verify_seconds` are for the new tape. One drive does one after the other, also with two, so the job takes about the sum, without the tapes that are `away`: those are read only with `wait_for_copy`. Each is `0` if nobody knows. `docs/product.md`, "Rebuilding a volume", says how each is counted.
+- **How long a rebuild takes** is in it too: `rebuild_reads` are the sources that the job reads into `/staging` first, in its order, each with `tape` (empty for the NAS), `bytes`, `seconds` and `away`, and `write_seconds` and `verify_seconds` are for the new tape. One drive does one after the other, also with two, so the job takes about the sum, without the tapes that are `away`: those are read only with `wait_for_copy`. Each is `0` if nobody knows. [product.md](product.md#rebuilding-a-volume), "Rebuilding a volume", says how each is counted.
 - **`snapshots`** in it is for a tape of snapshots, and `null` for every other one: `{"on_tape": 3, "also_elsewhere": 1, "tapes": ["T109"], "newest_on": [{"tape": "T109", "lacks": 2}], "begins_again": true, "next_at": "2026-12-30T01:00:00Z", "job": null, "refused": ""}`. Such a tape is never rebuilt, so `rebuild_refused` always says so. If `newest_on` is empty, no other tape has the last state of the folders: `POST /collections/{id}/snapshot` puts what is on the NAS on a tape at once, unless `refused` says why not, and `next_at` is when that happens by itself. Nothing writes the older snapshots again; `also_elsewhere` says how many of them are on `tapes` with all of their files.
 - **`keep`** is for a tape with the state `replaced` that was found, or that can be read after all. It becomes the first copy of its volume that nobody has or makes, 2 or 3, gets no more files, and its check is due at once. It is refused with `conflict` for every other tape, for one that was never complete, that has snapshots or whose files are in another volume now, and if the volume has every copy. If the tape in its place has other volumes too, or still gets files, `older_copy_of` names that one.
 - **`retire`** decides about a tape in whose place there is another one, and never erases anything. `keep` is the same as `/keep`. `later` puts off the note on the tape until it is inserted the next time. `discard` makes it `retired`; no old tape becomes that by itself. It is `conflict` for a tape that nothing has replaced, and `discard` also while a job needs the tape (`details.job`), and if `missing_files` is not the number of files on it that are neither on the NAS nor on another tape that counts; `details.missing_files` has that number. Without `missing_files`, it is 0.
-- **`mark`** is the note on an old tape that says what has become of it, or `null` for a tape that needs none: `{"state": "partly", "text": "PS5 Vol. 2 · replaced by T012", "missing": ["file"], "at": "2027-01-09T21:14:00Z"}`. tapeshelf writes it by itself. `docs/product.md`, "Old tapes after the replacement", has the rules.
+- **`mark`** is the note on an old tape that says what has become of it, or `null` for a tape that needs none: `{"state": "partly", "text": "PS5 Vol. 2 · replaced by T012", "missing": ["file"], "at": "2027-01-09T21:14:00Z"}`. tapeshelf writes it by itself. [product.md](product.md#old-tapes-after-the-replacement), "Old tapes after the replacement", has the rules.
 - **`check`** adds a job that reads the whole tape; "Jobs and the queue" says how it works. It is refused with `conflict` for a tape without anything on it, for one that is lost, destroyed, replaced or retired, if no drive can read it, and while there is another check of it. A tape in another place is not refused: the job waits for it.
-- **`copy`** adds a job that copies a full tape to a blank one. `docs/product.md`, "Copying a tape", says what it does and when it is refused with `conflict`: `details` has `needed_bytes` and `free_bytes` if the staging folder has not enough room, and `job` if one makes this copy already. tapeshelf adds the jobs for the copies that a collection keeps by itself. With `?dry_run=true`, nothing is stored, and the answer is a `CopyPlan`:
+- **`copy`** adds a job that copies a full tape to a blank one. [product.md](product.md#copying-a-tape), "Copying a tape", says what it does and when it is refused with `conflict`: `details` has `needed_bytes` and `free_bytes` if the staging folder has not enough room, and `job` if one makes this copy already. tapeshelf adds the jobs for the copies that a collection keeps by itself. With `?dry_run=true`, nothing is stored, and the answer is a `CopyPlan`:
 
   ```go
   type CopyPlan struct {
@@ -834,22 +900,22 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 - **`unreadable`** has the files that the last check could not read, in the order in which they were written. Each one says whether the NAS has the same content now, and which other tapes that count have it: their number, their place, when the file was read back there, and whether that tape is `suspect` itself. A file that is larger than a tape has one entry for each part; then `tapes` has all that are needed for that part. With `lost=true`, the list has only files that are nowhere else. A check that can read a file again takes it off the list.
 - **`version`** in `lost` and `found` is that of the tape on which somebody has decided it. If the tape has another one by now, the answer is `conflict` with `details.version`, as for a `PATCH`. A script can leave it out.
 - **`lost`** only records what happened, and never queues a job. "Mark lost and rebuild" records it and opens the plan, from which `/tapes/{id}/rebuild` starts the job. It is refused while a job needs the tape. "Damaged" is undone by a check without errors, not by `found`.
-- **`rebuild`** adds a job that makes a new tape in place of a lost, damaged, destroyed or suspect one. `docs/product.md`, "Rebuilding a volume", says what it does and when it is refused with `conflict`: `details` has `needed_bytes` and `free_bytes` if the staging folder has not enough room, and `job` if one rebuilds the volume already. Without `wait_for_copy`, the new tape is made without the files that are only on tapes which are away. It is the same as `POST /jobs` with `{"kind": "rebuild", "tape": "T001", "wait_for_copy": false}`. The `tapes` of the job are the old one and the new one, and `recovery-plan` has it as `rebuild_job`. A tape that counts and has `missing_files` gets no new tape: the job looks once more for these files and adds them to it, and its `tapes` has only that one. `POST /jobs` then needs `"missing_only": true`, which `POST /tapes/{id}/rebuild` finds out by itself. tapeshelf adds such a job by itself when a tape that has some of the files is in a drive.
+- **`rebuild`** adds a job that makes a new tape in place of a lost, damaged, destroyed or suspect one. [product.md](product.md#rebuilding-a-volume), "Rebuilding a volume", says what it does and when it is refused with `conflict`: `details` has `needed_bytes` and `free_bytes` if the staging folder has not enough room, and `job` if one rebuilds the volume already. Without `wait_for_copy`, the new tape is made without the files that are only on tapes which are away. It is the same as `POST /jobs` with `{"kind": "rebuild", "tape": "T001", "wait_for_copy": false}`. The `tapes` of the job are the old one and the new one, and `recovery-plan` has it as `rebuild_job`. A tape that counts and has `missing_files` gets no new tape: the job looks once more for these files and adds them to it, and its `tapes` has only that one. `POST /jobs` then needs `"missing_only": true`, which `POST /tapes/{id}/rebuild` finds out by itself. tapeshelf adds such a job by itself when a tape that has some of the files is in a drive.
 - **`missing`** has what a rebuilt tape lacks, with the same fields as `unreadable`. A file with `"on_nas": false` and no `tapes` does not exist any more. `missing_files` of a tape is the length of the list.
 - **`written_at`** is the last time, and `null` while the tape has no files. `last_check_at` is `null` until the whole tape was read back once more after it was written. `failed_check_at` is when the last check began that has failed after `last_check_at`; it is `null` if there is none, also after a check that has passed since, and after something has happened to the tape that makes nobody know what the check has found, such as a write error. `next_check_at` is `null` for a tape that does not count any more.
 
 ### Places and trips
 
-| Method and path | Purpose | Body | Scope | Screen · button |
-| --- | --- | --- | --- | --- |
-| GET, POST `/places`; PATCH, DELETE `/places/{id}` | places (names only) | `{name, distance_km}`; PATCH also `has_drive`, with `version` → `Place` | R / M | Transfers · Add; SetupSources · + Add a place |
-| GET `/trips`, GET `/trips/next` | history, next trip | → `[]Trip`, `Trip` | R | Transfers |
-| PATCH `/trips/{id}` | from, to, date, tapes | partial + `version` → `Trip` | M | From, To, When |
-| POST `/trips/{id}/pack` | tapes left the house | `{tapes?, version?}` → `Trip` | M | Mark as packed |
-| POST `/trips/{id}/arrive` | confirm all, or some | `{tapes?}` → `Trip` | M | Confirm arrival |
-| POST `/tapes/{id}/arrive` | the tape is here | `{place?}` → `Tape` | M | phone scan |
+| Method and path | Purpose | Body | Scope |
+| --- | --- | --- | --- |
+| GET, POST `/places`; PATCH, DELETE `/places/{id}` | places (names only) | `{name, distance_km}`; PATCH also `has_drive`, with `version` → `Place` | R / M |
+| GET `/trips`, GET `/trips/next` | history, next trip | → `[]Trip`, `Trip` | R |
+| PATCH `/trips/{id}` | from, to, date, tapes | partial + `version` → `Trip` | M |
+| POST `/trips/{id}/pack` | tapes left the house | `{tapes?, version?}` → `Trip` | M |
+| POST `/trips/{id}/arrive` | confirm all, or some | `{tapes?}` → `Trip` | M |
+| POST `/tapes/{id}/arrive` | the tape is here | `{place?}` → `Tape` | M |
 
-`docs/product.md`, "Where a tape is and where it belongs" and "Trips", has the rules. What it does not say:
+[product.md](product.md#where-a-tape-is-and-where-it-belongs), "Where a tape is and where it belongs" and "Trips", has the rules. What it does not say:
 
 - **Places.** The id is made from the first name, as for collections, and never changes. Names are different from each other, also without regard to capital letters, and have at most 60 bytes. `distance_km` is 0 to 20000, or `null` if it is not known. `"has_drive": true` takes the drive away from the other place; `false` is refused. `409 conflict` for a DELETE says what is still there, and `details.tapes` has the tapes.
 - **`GET /trips`** has every trip that somebody has changed or packed, the newest first. `GET /trips/next` is the planned one, or a proposal (`"proposed": true`) with the id that it will have. The first PATCH or pack stores it. Without a second place, `to` is `""`.
@@ -861,15 +927,15 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 
 ### Labels
 
-| Method and path | Purpose | Body → response | Scope | Screen · button |
-| --- | --- | --- | --- | --- |
-| GET, PUT `/labels/layouts/{kind}` | sheet geometry; `cartridge`, `case`, `insert` or `old_tape` | `LabelLayout` | R / M | LabelsCol · size, margins, gaps, shift; width, height and spine of an insert |
-| GET, PUT `/labels/case-form` | whether the cases get stickers (`case`) or paper inserts (`insert`) | `{form}` | R / M | LabelsCol · Sticker, Paper insert |
-| POST `/labels/sheet` | what would be printed where | `LabelRequest` → `[]LabelSheet` | R | live preview |
-| POST `/labels/pdf` | the PDF; marks tapes printed and advances "start at" | `LabelRequest` → `application/pdf` | M | PDF for 4 pairs, Print label(s) |
-| POST `/labels/test-print` | alignment sheet, records nothing | `{kind?}` → PDF, without `kind` one page for each sheet in use: cartridges, the chosen form for the cases, and the stickers for old tapes while there is an old tape | R | Test print |
+| Method and path | Purpose | Body → response | Scope |
+| --- | --- | --- | --- |
+| GET, PUT `/labels/layouts/{kind}` | sheet geometry; `cartridge`, `case`, `insert` or `old_tape` | `LabelLayout` | R / M |
+| GET, PUT `/labels/case-form` | whether the cases get stickers (`case`) or paper inserts (`insert`) | `{form}` | R / M |
+| POST `/labels/sheet` | what would be printed where | `LabelRequest` → `[]LabelSheet` | R |
+| POST `/labels/pdf` | the PDF; marks tapes printed and advances "start at" | `LabelRequest` → `application/pdf` | M |
+| POST `/labels/test-print` | alignment sheet, records nothing | `{kind?}` → PDF, without `kind` one page for each sheet in use: cartridges, the chosen form for the cases, and the stickers for old tapes while there is an old tape | R |
 
-`LabelRequest` = `{select: "unprinted" | "all" | "tapes" | "next_blank", tapes?, count?, kinds: ["cartridge","case","insert","old_tape"], start_at?}`, such as `{"select": "unprinted", "kinds": ["cartridge", "case"], "start_at": {"cartridge": 5}}`. `docs/product.md`, "Labels", says which tapes these are and when a label counts as printed.
+`LabelRequest` = `{select: "unprinted" | "all" | "tapes" | "next_blank", tapes?, count?, kinds: ["cartridge","case","insert","old_tape"], start_at?}`, such as `{"select": "unprinted", "kinds": ["cartridge", "case"], "start_at": {"cartridge": 5}}`. [product.md](product.md#labels), "Labels", says which tapes these are and when a label counts as printed.
 
 - **The same request to `/labels/sheet` and `/labels/pdf`** gives the same labels in the same places, as long as nothing changes in between. The PDF has the sheets with a cell in the state `now`, those for cartridges first, then those for cases and inserts. An insert has a sheet of its own.
 - **`old_tape`** is the sticker for a tape that has a `mark`. `unprinted` and `all` are those tapes for it, any other tape is `conflict`, and `next_blank` is `bad_request`. With `"select": "tapes"`, a choice of old and other tapes gives the old ones only `old_tape` and the others only the other kinds, as the page Print labels does. Old tapes alone get every kind that is asked for.
@@ -881,26 +947,26 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 
 ### Jobs and queue
 
-| Method and path | Purpose | Body → response | Scope | Screen · button |
-| --- | --- | --- | --- | --- |
-| GET `/jobs/not-queued` | what waits without a job, and why | → `[]NotQueued` | R | JobsSimple · Not queued yet |
-| GET `/jobs?state=&cursor=` | running, queue, history; `state` is one or more states, separated by commas | → page of `Job` | R | JobsSimple |
-| GET `/jobs/{id}` | detail | → `Job` | R | Details, Open job |
-| GET `/jobs/{id}/log` | the newest 500 log lines, the oldest first | → `[]{at, text}` | R | Details, Open job |
-| GET `/jobs/{id}/flow` | how often the tape has waited for each source | → `[]JobFlow` | R | Details |
-| POST `/jobs` | create any job; `?dry_run=true` for a restore says what it needs | `{kind, …}` → `Job`, or `RestorePlan` | Q | Restore · add to queue; Snapshots · Restore |
-| POST `/jobs/{id}/pause`, POST `/jobs/{id}/resume` | pause after the current file | → Job | Q | Pause after this file |
-| POST `/jobs/{id}/cancel` | cancel a running job | → Job | Q | Cancel job |
-| DELETE `/jobs/{id}` | remove a queued job | none | Q | Remove |
-| POST `/jobs/{id}/move` | reorder | `{to: "front" \| "up" \| "down"}` → Job | Q | ↑ ↓, Move to the front |
-| POST `/jobs/{id}/run-now` | start a scheduled job early | → Job | Q | Run now |
-| POST `/jobs/{id}/skip` | leave it waiting, run the next | `{since}` → Job | Q | InsertTape · Skip, run the next job |
-| POST `/jobs/{id}/snooze` | delay the reminder | `{seconds, since}` → Job | Q | Remind me in 1 h |
+| Method and path | Purpose | Body → response | Scope |
+| --- | --- | --- | --- |
+| GET `/jobs/not-queued` | what waits without a job, and why | → `[]NotQueued` | R |
+| GET `/jobs?state=&cursor=` | running, queue, history; `state` is one or more states, separated by commas | → page of `Job` | R |
+| GET `/jobs/{id}` | detail | → `Job` | R |
+| GET `/jobs/{id}/log` | the newest 500 log lines, the oldest first | → `[]{at, text}` | R |
+| GET `/jobs/{id}/flow` | how often the tape has waited for each source | → `[]JobFlow` | R |
+| POST `/jobs` | create any job; `?dry_run=true` for a restore says what it needs | `{kind, …}` → `Job`, or `RestorePlan` | Q |
+| POST `/jobs/{id}/pause`, POST `/jobs/{id}/resume` | pause after the current file | → Job | Q |
+| POST `/jobs/{id}/cancel` | cancel a running job | → Job | Q |
+| DELETE `/jobs/{id}` | remove a queued job | none | Q |
+| POST `/jobs/{id}/move` | reorder | `{to: "front" \| "up" \| "down"}` → Job | Q |
+| POST `/jobs/{id}/run-now` | start a scheduled job early | → Job | Q |
+| POST `/jobs/{id}/skip` | leave it waiting, run the next | `{since}` → Job | Q |
+| POST `/jobs/{id}/snooze` | delay the reminder | `{seconds, since}` → Job | Q |
 
 How the queue works:
 
-- One job runs per drive. A free drive takes the first job of the queue that is for it. `drives` has the drives that may run a job next: their role allows it, and they can read or write the tape that it needs. If the list is empty, the job waits in the queue, and the others go on. Then `blocked` says why and what would help, in a sentence such as "Only the drive HU1 can do this job, and its role does not allow that. Give it another role in Settings › Drives." It also says so if the only drive for a copy is not connected. Otherwise it is empty. `docs/product.md`, "Two drives at work", says which of two drives gets a job. `position` counts the queue from 1, then the scheduled jobs in the order of their time; all other jobs have `0`.
-- A copy can use two drives at once: `drive` writes, and `second_drive` reads the original. `second_drive` is empty for every other job, and when the copy does not need it any more. If such a job waits for tapes, it keeps no drive. Then `wait.drive` is the drive for the tape of the wait, and `wait.also` is `{"reason": "tape", "tape": "T001", "drive": "HU2"}` if the other drive needs one too, and otherwise null. `docs/product.md`, "A copy with two drives", has the rules.
+- One job runs per drive. A free drive takes the first job of the queue that is for it. `drives` has the drives that may run a job next: their role allows it, and they can read or write the tape that it needs. If the list is empty, the job waits in the queue, and the others go on. Then `blocked` says why and what would help, in a sentence such as "Only the drive HU1 can do this job, and its role does not allow that. Give it another role in Settings › Drives." It also says so if the only drive for a copy is not connected. Otherwise it is empty. [product.md](product.md#two-drives-at-work), "Two drives at work", says which of two drives gets a job. `position` counts the queue from 1, then the scheduled jobs in the order of their time; all other jobs have `0`.
+- A copy can use two drives at once: `drive` writes, and `second_drive` reads the original. `second_drive` is empty for every other job, and when the copy does not need it any more. If such a job waits for tapes, it keeps no drive. Then `wait.drive` is the drive for the tape of the wait, and `wait.also` is `{"reason": "tape", "tape": "T001", "drive": "HU2"}` if the other drive needs one too, and otherwise null. [product.md](product.md#a-copy-with-two-drives), "A copy with two drives", has the rules.
 - A job that waits or is paused keeps its drive, so nothing else starts there. `skip` frees the drive for the next job. A skipped job that waits goes on before the whole queue when a drive is free and what it needs is there. If its tape is inserted while the next job waits for another one, it gets the drive, and that job returns to its place in the queue.
 - `pause` works on a running job, which is `pausing` until the current file is done, and on a waiting one. `resume` continues on the same drive, or at the front of the queue if the job was skipped or has `stopped`. While a job is `pausing`, `resume` takes the pause back.
 - `cancel` works on every job that is not finished. A running one ends a moment later. `DELETE` is for a job that has never started.
@@ -929,45 +995,45 @@ The steps of each kind, in their order. A job that writes several tapes, or has 
 
 ### Drives and migration
 
-| Method and path | Purpose | Body → response | Scope | Screen · button |
-| --- | --- | --- | --- | --- |
-| GET `/drives`, GET `/drives/{id}` | drives with health | → `Drive` | R | Drives, SetupDrive |
-| PATCH `/drives/{id}` | role | `{version, role}` → `Drive` | A | Drives · Role |
-| POST `/drives/{id}/eject` | eject | `{stay}`, optional: `loaded.stay` as you have seen it. Another tape in the drive is `conflict` and stays in | Q | InsertTape · Eject now |
-| POST `/drives/{id}/keep` | leave a tape in that would come out by itself | `{stay}`, optional, as for `eject` | Q | Jobs, Home, Drives · Keep it in |
-| POST `/drives/{id}/clean` | wait for a cleaning cartridge | → Job | Q | Problems · Clean the drive first |
-| POST `/drives/{id}/check` | read a few files of the tapes that other drives have written | `{tapes}`, optional → Job | Q | Drives · Check the old tapes |
-| POST `/drives/{id}/adopt` | give jobs to this drive, in place of the others or next to them | `{mode: "replace"\|"add"}` → `Drive`, with `dry_run` → `DriveChange` | A | Drives · Keep both drives; Drives, SetupDrive · Use this drive instead; HomeDrive · It replaces the old drive |
-| POST `/drives/{id}/dismiss` | hide the banner | → `Drive` | A | HomeDrive · Later |
-| GET `/drive-agents` | the computers with drives that are connected, the last refusal and the last end of a connection | → `DriveAgents` | R | Drives · Computers with drives |
-| GET `/drive-agent` | a computer with tape drives connects; see below | headers `Connection: Upgrade` and `Upgrade: tapeshelf-drive/1` → `101 Switching Protocols` | drive | none: `tapeshelf drive-agent` |
-| POST `/migration/plan` | what-if; needs no drive | `{generation, keep_both, choices}` → `MigrationPlan` | R | DriveChange; HomeDrive · See what changes; Drives · What if I buy another drive |
-| POST `/migration/apply` | apply per-collection choices | `{version, generation, keep_both, choices}` → `MigrationPlan` | A | DriveChange · Apply plan |
-| POST `/migration/collections/{id}/start` | copy a collection to new tapes | → Job (`migrate`) | Q | MigratePlan · Start with PS5 |
-| POST `/jobs/{id}/replace` | swap verified new tapes into the library | `{missing_files?, keep_old?}` → `[]Tape` | A | MigrateVerify · Replace in library |
+| Method and path | Purpose | Body → response | Scope |
+| --- | --- | --- | --- |
+| GET `/drives`, GET `/drives/{id}` | drives with health | → `Drive` | R |
+| PATCH `/drives/{id}` | role | `{version, role}` → `Drive` | A |
+| POST `/drives/{id}/eject` | eject | `{stay}`, optional: `loaded.stay` as you have seen it. Another tape in the drive is `conflict` and stays in | Q |
+| POST `/drives/{id}/keep` | leave a tape in that would come out by itself | `{stay}`, optional, as for `eject` | Q |
+| POST `/drives/{id}/clean` | wait for a cleaning cartridge | → Job | Q |
+| POST `/drives/{id}/check` | read a few files of the tapes that other drives have written | `{tapes}`, optional → Job | Q |
+| POST `/drives/{id}/adopt` | give jobs to this drive, in place of the others or next to them | `{mode: "replace"\|"add"}` → `Drive`, with `dry_run` → `DriveChange` | A |
+| POST `/drives/{id}/dismiss` | hide the banner | → `Drive` | A |
+| GET `/drive-agents` | the computers with drives that are connected, the last refusal and the last end of a connection | → `DriveAgents` | R |
+| GET `/drive-agent` | a computer with tape drives connects; see below | headers `Connection: Upgrade` and `Upgrade: tapeshelf-drive/1` → `101 Switching Protocols` | drive |
+| POST `/migration/plan` | what-if; needs no drive | `{generation, keep_both, choices}` → `MigrationPlan` | R |
+| POST `/migration/apply` | apply per-collection choices | `{version, generation, keep_both, choices}` → `MigrationPlan` | A |
+| POST `/migration/collections/{id}/start` | copy a collection to new tapes | → Job (`migrate`) | Q |
+| POST `/jobs/{id}/replace` | swap verified new tapes into the library | `{missing_files?, keep_old?}` → `[]Tape` | A |
 
 How a migration works:
 
 - A plan is a function of what the library has and what somebody has chosen. `generation`, `keep_both` and `choices` may be missing; the answer has the suggestion for each, also for a choice that is not possible. `POST /migration/plan` changes nothing. The pages in the browser have the choices in their address instead, so they need no such request.
 - `choices` is by collection: `finish_open` or `close_open` for an open volume, `start_at_amount` or `start_now` for the next one, and `new_chain` or `keep_chain` for snapshots. `options` of a collection has those that are possible. If it is empty, `choice` says what happens anyway.
 - `apply` needs the `version` of the plan that you have read. If the drives, the tapes, the collections or the choices have changed since then, the answer is `conflict` with the new one in `details.version`. It is also `conflict` without a connected drive of the generation, and if the role of that drive does not let it begin volumes. With `keep_both: false`, it is `drive_busy` while a job works on the old drive. A choice that is not possible is `bad_request`.
-- `apply` gives the new drive its jobs if it has none, in the same transaction, as `POST /drives/{id}/adopt` does. `docs/product.md`, "The plan and its choices", says how choices and roles work together and what happens to the jobs. Merging old tapes is not a part of `apply`; the plan only says with `can_merge` and `tapes_to_buy_if_merged` what it would need.
+- `apply` gives the new drive its jobs if it has none, in the same transaction, as `POST /drives/{id}/adopt` does. [product.md](product.md#the-plan-and-its-choices), "The plan and its choices", says how choices and roles work together and what happens to the jobs. Merging old tapes is not a part of `apply`; the plan only says with `can_merge` and `tapes_to_buy_if_merged` what it would need.
 - Look at `only_old_drive_reads` before you give the old drive away: nobody can restore from these tapes without it.
-- `start` copies everything on the old tapes of a collection to new ones, and reads these back. It has no body, and the answer is the job. `tapes` of it has the old tapes of the first new one, and that one at the end. `docs/product.md`, "Moving a collection to new tapes", has the rules. It is `conflict` in these cases, and the message says why:
+- `start` copies everything on the old tapes of a collection to new ones, and reads these back. It has no body, and the answer is the job. `tapes` of it has the old tapes of the first new one, and that one at the end. [product.md](product.md#moving-a-collection-to-new-tapes), "Moving a collection to new tapes", has the rules. It is `conflict` in these cases, and the message says why:
   - no connected drive begins new volumes, nothing is on older tapes, or no drive here can read one of them
   - everything was moved already, and the new tapes wait
   - a collection of snapshots, or photos whose previews are only on the old tapes
   - another collection moves, or a job writes to this one or rebuilds a tape of it; the number is in `details.job`
   - with one drive, not enough room in the staging folder; `details.needed_bytes` and `details.free_bytes` have both sizes
 - A new tape has the state `standby` until something replaces the old ones, also during the job. It counts for nothing until then, and no file points to it. `GET /tapes/{id}/missing` lists what it lacks because nobody has the content any more; the job is `done` all the same. Meanwhile, nothing more of the collection is written: `GET /jobs/not-queued` has the reason `moving`, and a job for it is `conflict`.
-- `replace` lets all new tapes of the collection count at once, or none. The answer has these and the old ones, as they are then. `keep_old` is `true` unless the request says `false`: an old first copy becomes copy 2 or 3 if the collection wants more copies than it has. `docs/product.md`, "Replacing the old tapes", has the rules. It is `conflict` in these cases:
+- `replace` lets all new tapes of the collection count at once, or none. The answer has these and the old ones, as they are then. `keep_old` is `true` unless the request says `false`: an old first copy becomes copy 2 or 3 if the collection wants more copies than it has. [product.md](product.md#replacing-the-old-tapes), "Replacing the old tapes", has the rules. It is `conflict` in these cases:
   - the job is not `done`. Done means that every file on the new tapes was read back and has the `sha256` of the catalog
   - no new tape waits any more, for example because the same request came twice
   - an unfinished job needs the collection or one of its tapes; the number is in `details.job`
   - something on an old tape is on no new one that is good; `details.tapes` has those old tapes
   - the new tapes lack files that nobody had, and `missing_files` is not their number; `details.missing_files` has it. Show the lists of `GET /tapes/{id}/missing` before you send it
 
-How a computer with tape drives connects (`docs/drive-agent.md` has the protocol after the upgrade):
+How a computer with tape drives connects ([drive-agent.md](drive-agent.md) has the protocol after the upgrade):
 
 - The answer is `101`, and the connection then carries HTTP/2 with the roles turned: tapeshelf sends the requests. Its drives join those of the NAS in `GET /drives`, and stay there while the connection lasts, also through a recovery of the catalog and during the setup.
 - Without the upgrade it is `426 upgrade_required`, also when a reverse proxy has not passed on `Upgrade` and `Connection`; the message says so. With another number than the one in `details.protocol` it is `426` too, and the message names the version of both programs.
@@ -976,7 +1042,7 @@ How a computer with tape drives connects (`docs/drive-agent.md` has the protocol
 - A drive whose serial number another computer or the NAS itself has already is left out, and the other drives come.
 - Revoking the token closes the connection within half a minute.
 - tapeshelf keeps the last refusal and the last end of a connection, with the time, the address and the reason, for Settings › Drives. `GET /drive-agents` has them, and every computer that is connected: `{computers: [{name, token, address, program, connected_at, connecting, version, ltfs, scheme, sent_bytes, sent_seconds, drives: [{id, vendor, model, generation, device, spool_bytes, without_spool, disk_alone_bytes_per_second, disk_both_bytes_per_second, work, refusal}]}], refused, ended}`, where `refused` and `ended` are `{at, token, address, computer, code, reason}` or null. `scheme` is `http` or `https`, that of the address through which the computer reaches tapeshelf, as it says itself, because TLS can end at a proxy; it is empty from an agent that does not say. With `http`, Settings › Drives warns that everybody in the network can read the token and the files. `sent_bytes` divided by `sent_seconds` is the speed of the network. `work` is what still runs in a drive because of an earlier connection; jobs get it afterwards. Nothing of it is kept over a restart.
-- A computer that is not connected is not in that list. Its drives are `gone` in `GET /drives`, and `computer` names it. Jobs that may run on no other drive wait; Overview and Jobs say "N jobs wait. Switch on the computer with the drive.", and after ten minutes the event `tape_needed` of `docs/product.md`, "Notifications", says the same.
+- A computer that is not connected is not in that list. Its drives are `gone` in `GET /drives`, and `computer` names it. Jobs that may run on no other drive wait; Overview and Jobs say "N jobs wait. Switch on the computer with the drive.", and after ten minutes the event `tape_needed` of [product.md](product.md#notifications), "Notifications", says the same.
 - A job that writes on such a drive has `spool`: what waits there for the tape, how often the tape has stopped, and what was measured. Settings › Drives and Jobs compare these speeds with the network and the drive, and say which part is the slowest.
 
 How drives work:
@@ -985,21 +1051,21 @@ How drives work:
 - `refusal` of `loaded` says why tapeshelf never writes to this kind of tape in this drive, such as "This is an LTO-4 tape. tapeshelf keeps everything in LTFS, which needs LTO-5 or newer." The pages, the jobs and the log have the same sentences.
 - A new LTO-9 tape is calibrated when it is loaded for the first time, which usually takes 40 minutes and can take two hours. `calibrating_since` has the time when tapeshelf noticed it, `state` is `busy` and `loaded` is null. `drive.updated` tells you when it begins and ends. A job that waits for a blank tape goes on waiting, and goes on by itself afterwards. `eject` is `drive_busy` meanwhile.
 - A drive that gets jobs has a role. Every other one is `new`, has the role `""` and gets none until `adopt`. A drive gets the role by itself only if it is the first and only one that the instance has ever seen.
-- The roles are `all`, `new_volumes`, `finish_volumes` and `read_only`; `docs/product.md`, "Two drives at work", says what each one does. A new role counts for the next job of the drive, and for one that waits for a tape and has written nothing: if its drive may not do it any more, it is `queued` again, and asks for its tape in another drive. `PATCH` needs the `version` that you have read; an old one is `conflict`.
+- The roles are `all`, `new_volumes`, `finish_volumes` and `read_only`; [product.md](product.md#two-drives-at-work), "Two drives at work", says what each one does. A new role counts for the next job of the drive, and for one that waits for a tape and has written nothing: if its drive may not do it any more, it is `queued` again, and asks for its tape in another drive. `PATCH` needs the `version` that you have read; an old one is `conflict`.
 - `adopt` with `mode: "add"` lets the drive work next to the others. An older drive with `all` gets `finish_volumes`, because new volumes go on the newest generation. No job that has begun to write is touched, so it works also while one runs. One that waits for a tape and has written nothing follows the new roles. `roles` of `?dry_run=true` has every role that changes.
 - `dismiss` is for a new drive that shall get no jobs for now. It sets `dismissed`, which ends the question on Overview. `adopt` works as before.
-- `adopt` with `mode: "replace"` takes the jobs from every other drive, which is `new` from then on, also if it comes back. `docs/product.md`, "Another drive takes over", says what happens to each job and tape. The same request again changes nothing. The answer is `drive_busy` while a job works on the old drive, with its number in `details.job`, and `no_drive` if this one is not connected.
+- `adopt` with `mode: "replace"` takes the jobs from every other drive, which is `new` from then on, also if it comes back. [product.md](product.md#another-drive-takes-over), "Another drive takes over", says what happens to each job and tape. The same request again changes nothing. The answer is `drive_busy` while a job works on the old drive, with its number in `details.job`, and `no_drive` if this one is not connected.
 - `adopt` with `?dry_run=true` answers with what would change: `{"replaces": ["HU10427XJK"], "roles": [{"drive": "CZ17HK2041", "role": "all"}], "writes": [], "only_reads": ["T001", "T008"], "cannot_read": [], "closes": ["T008"], "count_blank_tapes": true}`. The lists have the tapes that count. `count_blank_tapes` means that the drive cannot write the blank tapes that were counted for the old one, so `GET /inventory/blank-tapes` is 0 afterwards, until somebody counts again.
 - What a drive does not say is `null`, never 0. `reads.corrected` are the read errors that the drive has put right by itself; some drives do not count them, and the numbers of two makers do not compare. `reads.failed` is what tapeshelf has noticed: files that could not be read or came back wrong. Both begin with the first job that had a tape in the drive, at `counted_since`.
 - `eject` answers when the tape is out, which can take some minutes. If you stop waiting, the drive goes on, and `drive.updated` tells you the result. Without a tape it does nothing.
 - `clean` adds a job before all others in the queue, with the one step `clean`. It ejects the tape that is in the drive, waits with the reason `cleaning`, and is done when the drive has counted the cleaning. It is the same as `POST /jobs` with `kind: "clean"` and `drive`. It is `drive_busy` while a job holds the drive, also one that waits or is paused, and `conflict` while another cleaning of the drive is not done; `details.job` names that job. A cleaning cartridge also works without it, at any time when no job uses the drive.
 - `check` finds out whether a drive can read what others have written, usually once after `adopt`. The job reads the index and 20 files of each tape. `tapes` are the ones to check; without it, they are all in `check.left` of the drive. The job asks for one of them, takes whichever is inserted, and other jobs get the drive while it waits. `GET /drives/{id}` has each result at once, in `check.checked`, so cancel the job whenever you like: the next one has only those that are left. It is the same as `POST /jobs` with `kind: "drive_check"`, `drive` and `tapes`. It is `conflict` while another check of the drive is not done, with its number in `details.job`.
 - `eject` is `drive_busy` while a job uses the drive, with the job in `details.job`, and while another `eject` runs. It is allowed while a job only waits for a tape. A drive that is gone, or that has not answered for six minutes, is `no_drive`.
-- With `drives.eject_after_minutes`, a tape that no job needs comes out by itself. `loaded.ejects_at` says when, and is null while a job needs the tape. `docs/product.md`, "A tape that no job needs", has the rules. After `keep`, it stays in, and `loaded.kept` is true. `loaded.stuck` is true if the drive did not give it out, which is not tried again. `keep` is `conflict` while the setting is 0 or the drive is empty, and `drive_busy` once the tape is on its way out.
+- With `drives.eject_after_minutes`, a tape that no job needs comes out by itself. `loaded.ejects_at` says when, and is null while a job needs the tape. [product.md](product.md#a-tape-that-no-job-needs), "A tape that no job needs", has the rules. After `keep`, it stays in, and `loaded.kept` is true. `loaded.stuck` is true if the drive did not give it out, which is not tried again. `keep` is `conflict` while the setting is 0 or the drive is empty, and `drive_busy` once the tape is on its way out.
 
 How a drive test works (`POST /drives/{id}/test`, the same as `POST /jobs` with `kind: "drive_test"` and `drive`, the serial number):
 
-- Steps: `format` waits for a blank tape and formats it, `write` writes 2 GB that cannot be compressed, `verify` mounts the tape again and compares the sha256, `finalize` erases the tape. The measured rates are in `rate_bytes_per_second` of `write` and `verify`. On a simulated tape, the data is a 500th of the capacity.
+- Steps: `format` waits for a blank tape and formats it, `write` writes 2 GB that cannot be compressed, `verify` mounts the tape again and compares the sha256, `finalize` erases the tape. The measured rates are in `rate_bytes_per_second` of `write` and `verify`.
 - It is refused with `drive_busy` while a job holds the drive, also one that waits or is paused, or while another test of the drive is not done; `details.job` names it. Jobs in the queue do not matter. A drive that is gone answers `no_drive`, and one without the role `all` `conflict`.
 - A tape that is not certainly blank is ejected unchanged, or the job asks about it; see "How a job gets a blank tape".
 - If the tape of the test was taken out in the meantime, the job waits with the reason `tape`. This tape has no number, so `wait.tape` is empty, and `detail` of the step has the number of the cartridge.
@@ -1007,7 +1073,7 @@ How a drive test works (`POST /drives/{id}/test`, the same as `POST /jobs` with 
 
 How a job gets a blank tape, in the step `format`:
 
-- It takes a tape only if the drive has proved that it is blank. `docs/product.md`, "Which tape a job takes", has the whole table.
+- It takes a tape only if the drive has proved that it is blank. [product.md](product.md#which-tape-a-job-takes), "Which tape a job takes", has the whole table.
 - A tape that counts in the library stays in the drive unchanged until somebody ejects it (`POST /drives/{id}/eject`); one that is write-protected, cannot be identified or cannot be written by the drive is ejected unchanged. The job goes on waiting with `blank_tape`. `wrong_tape` has the name of that tape, and `wrong_tape_number` its number if it is in the library.
 - A tape of the catalog that a job has used since it was inserted is no wrong one. The next job ejects it too, and then `ejected_tape` and `ejected_tape_number` have its name and its number, and `wrong_tape` is empty. The same goes for every other job that needs another tape. After a restart, nobody knows whether the same tape was out of the drive in between, so it counts as used.
 - For any other tape that is not blank, the job waits with `decision`, and `problem` is the question. The tape stays in the drive. `GET /problems/{id}` says what is on it. To erase it, resolve the problem. To use another one, eject it and insert that; the job takes it by itself.
@@ -1015,7 +1081,7 @@ How a job gets a blank tape, in the step `format`:
 How a write works (`POST /jobs` with `kind: "write"`, `collection` and optionally `force: true`, which is the same as `POST /collections/{id}/archive`):
 
 - It writes one volume after the other: what the plan of the collection (`GET /collections/{id}`) has for the volumes that start. `force` begins one however little waits. The answer is `conflict` with the reason if nothing waits, too little waits, the collection is stopped or one of snapshots, no drive can write it, or another write job of the collection is not done (`details.job`).
-- tapeshelf adds such jobs by itself, with `automatic: true`, as soon as enough waits and nothing is in the way. "When something starts by itself" in `docs/product.md` has the rules, and `GET /jobs/not-queued` what they still hold back.
+- tapeshelf adds such jobs by itself, with `automatic: true`, as soon as enough waits and nothing is in the way. "When something starts by itself" in [product.md](product.md#filling-tapes) has the rules, and `GET /jobs/not-queued` what they still hold back.
 - A job for a new volume has its tape number from the beginning, in `tapes`. The number is free again if the job ends before it has begun to format.
 - Steps: `plan` looks again at what waits, `format` waits for a blank tape and formats it, `write` writes the items, `verify` mounts the tape again and compares every new file with its sha256, `finalize` writes `/_tapeshelf/` and reads it back. For an open volume there is no `format`. If nothing is left to write, only `finalize` follows, and no tape is touched.
 - If something is left for another volume, `finalize` is followed by `plan` again, and the same steps come once more. So `steps` grows, and the steps of the present volume are those from the last `plan` on. `tapes` has all tapes of the job; the last one is the present one, or the next one that it waits for. `tape_index` is which one that is, from 1 on, and `tape_count` how many the job is going to write as far as it is known now. Both are 0 for kinds that do not count tapes.
@@ -1029,7 +1095,7 @@ How a write works (`POST /jobs` with `kind: "write"`, `collection` and optionall
 
 How a snapshot works (`POST /collections/{id}/snapshot`, or `POST /jobs` with `kind: "snapshot"` and `collection`, and no other parameter):
 
-- It is a write job, so everything above about tapes, waiting, interruptions and reading back is true for it as well. "Taking a snapshot" in `docs/product.md` has the rules. The differences are here.
+- It is a write job, so everything above about tapes, waiting, interruptions and reading back is true for it as well. "Taking a snapshot" in [product.md](product.md#taking-a-snapshot) has the rules. The differences are here.
 - The answer is `conflict` with the reason if the collection is stopped or of another kind, nothing is in its folders, no tape has room for a whole copy of them, or another job of the collection that writes is not done.
 - The job of the next snapshot is in the queue with the state `scheduled` and its `scheduled_at`, and follows the collection. It may have no tape in `tapes` as long as it needs a new one.
 - The first step is `prepare`. It runs the `pre_command` of the collection, if there is one, and then scans the storage folder. `plan` freezes what that scan has found, and decides between the open tape and a new one.
@@ -1041,7 +1107,7 @@ How a snapshot works (`POST /collections/{id}/snapshot`, or `POST /jobs` with `k
 
 How the second copy of a snapshot works (`POST /jobs` with `kind: "snapshot_copy"`, `collection` and `copy`, which is 2 or 3):
 
-- It is a write job for a chain of its own, and writes the newest snapshot of the collection from the NAS. "The second copy of snapshots" in `docs/product.md` has the rules. tapeshelf adds such jobs by itself, with `automatic: true`, after each snapshot.
+- It is a write job for a chain of its own, and writes the newest snapshot of the collection from the NAS. "The second copy of snapshots" in [product.md](product.md#the-second-copy-of-snapshots) has the rules. tapeshelf adds such jobs by itself, with `automatic: true`, after each snapshot.
 - The answer is `conflict` if there is no snapshot yet, if the collection does not keep that copy, if a tape of it that counts has the snapshot, or if another such job of the collection is not done. A job of the kind `snapshot` can be there besides.
 - The steps are those of `snapshot` without `prepare`: no command runs, and nothing is scanned or frozen. If there is a newer snapshot when the job begins to write, it writes that one.
 - A file that is not any more as it was in the snapshot is not written. The snapshot stays as it is, and `lacks` in its `copies` counts it.
@@ -1050,14 +1116,14 @@ How the second copy of a snapshot works (`POST /jobs` with `kind: "snapshot_copy
 
 How a restore works (`POST /jobs` with `kind: "restore"`; see "Worked examples"):
 
-- **What:** `files` are files, each with an optional `version`; without it, it is the current one. `items` and `folders` come back with everything that is or was in them, each file in the last version that a tape has. A path that a file has left, and under which nothing was ever written, is not among them. As the only one in `files` it is `409 conflict`, with the path where the file is now in the message; "Finding and restoring files" in `docs/product.md` has the rule. `photos` are the photos of whole months that a tape has, `{"collection", "first_month", "last_month", "tape", "except"}`, as the buckets of "Photos and previews" count them; everything but `collection` can be left out, and `except` has the ids of photos that stay out. There are at most 10,000 entries together with these ids, and a folder or a range of months counts as one. What is selected twice comes back once.
-- **Where:** `to` is a folder in the storage folder, and every file comes back below it with its path there. The storage folder itself means the places where the files were. Without `to`, it is `restore/<date>`. "Finding and restoring files" in `docs/product.md` says which folders are refused with `bad_request`, and which with `conflict` because nothing can be written there now. In both cases, `details.field` is `to`.
+- **What:** `files` are files, each with an optional `version`; without it, it is the current one. `items` and `folders` come back with everything that is or was in them, each file in the last version that a tape has. A path that a file has left, and under which nothing was ever written, is not among them. As the only one in `files` it is `409 conflict`, with the path where the file is now in the message; "Finding and restoring files" in [product.md](product.md#finding-and-restoring-files) has the rule. `photos` are the photos of whole months that a tape has, `{"collection", "first_month", "last_month", "tape", "except"}`, as the buckets of "Photos and previews" count them; everything but `collection` can be left out, and `except` has the ids of photos that stay out. There are at most 10,000 entries together with these ids, and a folder or a range of months counts as one. What is selected twice comes back once.
+- **Where:** `to` is a folder in the storage folder, and every file comes back below it with its path there. The storage folder itself means the places where the files were. Without `to`, it is `restore/<date>`. "Finding and restoring files" in [product.md](product.md#finding-and-restoring-files) says which folders are refused with `bad_request`, and which with `conflict` because nothing can be written there now. In both cases, `details.field` is `to`.
 - **`on_conflict`** is `rename`, `skip` or `overwrite`. The default is `rename`: the file that comes back is `x.restored`, or `x.restored-2`. `skip` reads nothing for a file that is there. `overwrite` replaces only files, not folders or links.
 - **`as_of`** is a time. `files`, `items` and `folders` of one collection of the kind Snapshot come back as the last snapshot at that time or before has them, so a time to come means the newest. The `taken_at` of a snapshot means exactly this one, also if the clock was wrong and a later snapshot has an earlier time. `null` or nothing means the last versions, as above. Not with `version` or `photos`. Without `to`, the folder is `restore/<collection>-<date>-<time>` with the time of the snapshot.
   - `bad_request` with the `details.field` `as_of`: the collection is of another kind, has no snapshot yet, or its first one is later, or the request has several collections.
   - `conflict` with the same field: the snapshot has nothing of what is selected.
   - A folder can have `only` with `new`, `changed`, `deleted` or `replaced`: then only that part of it comes back, as `GET /collections/{id}/snapshots/files` lists it. `bad_request` with the field `only` if it needs a next snapshot and there is none.
-  - The numbers are exact. Only if two entries ask for different parts of the same folder are they estimated, because a file can be in both. The answer of a dry run names what was there and is not in the snapshot. "Restoring a snapshot" in `docs/product.md` has the rules.
+  - The numbers are exact. Only if two entries ask for different parts of the same folder are they estimated, because a file can be in both. The answer of a dry run names what was there and is not in the snapshot. "Restoring a snapshot" in [product.md](product.md#restoring-a-snapshot) has the rules.
 - The answer is `conflict` if no tape that counts has any of it, and if there is certainly not enough room; then `details` has `free_bytes` and `needed_bytes`.
 - Steps: `plan` makes the list of files and tapes, `read` reads one tape after the other, in its order, and `verify` checks the files that were in parts. All others are checked while they are read, before they get their names.
 - The job waits with `tape` for one tape after the other, but takes each that it still needs. `POST /jobs/{id}/skip` lets other jobs run meanwhile, as for every job that waits. `tapes` has all of them in the order in which they are read, those that are done first. `tape_index` says which one the job reads or asks for now, from 1 on, and `tape_count` how many there are. If somebody inserts a later one first, the order changes. The same goes for `drive_check`.
@@ -1081,7 +1147,10 @@ type RestorePlan struct {
     Estimated bool   // about right: the catalog has only totals for folders
     Missing int      // entries of the request of which no tape has anything
     FreeBytes *int64 // where the files go; null if that is on several disks
-    Tapes []struct { ID, Place string; InDrive, CannotRead bool; Files, Bytes int64 } // in the order in which the job asks for them; CannotRead: no drive here can, so what only this tape has does not come back. If that is so for all of them, a restore is refused with `conflict`, but not this request
+    // in the order in which the job asks for them; CannotRead: no drive here can, so what only this tape has
+    // does not come back. If that is so for all of them, a restore is refused with `conflict`, but not this
+    // request
+    Tapes []struct { ID, Place string; InDrive, CannotRead bool; Files, Bytes int64 }
     Seconds int64    // about how long it takes, without fetching the tapes
     OwnFolder, OriginalFolder string // "to" for a folder of its own, and for where the files were
 
@@ -1100,8 +1169,13 @@ type NotQueued struct {
     Kind, Collection string // the kind of the job that is missing: "write", "snapshot_copy", "copy" or "check"
     Tape string   // for a copy or a check; for a copy, the original, and for a snapshot_copy the tape of copy 1
     Copy *int     // for a copy, its number
-    Reason string // soon|stopped|later|too_little|cancelled|failed|nothing_written|unreachable|first_tape|scan|not_seen|blank_tape|no_drive|too_large|moving, for a copy also staging|suspect, for a snapshot_copy also away, and for a check check_due|suspect
-    WaitingBytes, MissingBytes int64 // MissingBytes is how much more has to wait for too_little, cancelled, failed, nothing_written and unreachable
+    // soon|stopped|later|too_little|cancelled|failed|nothing_written|unreachable|first_tape|scan|not_seen|
+    // blank_tape|no_drive|too_large|moving,
+    // for a copy also staging|suspect, for a snapshot_copy also away, and for a check check_due|suspect
+    Reason string
+    // MissingBytes is how much more has to wait for too_little, cancelled, failed, nothing_written and
+    // unreachable
+    WaitingBytes, MissingBytes int64
     Later ItemAmount
     Job *int64    // the one that has ended, if that is the reason
     CanForce bool // POST /collections/{id}/archive with force writes it now
@@ -1109,7 +1183,7 @@ type NotQueued struct {
 }
 ```
 
-- It has every collection with something that no tape has, unless a write job of it is not done. "When something starts by itself" in `docs/product.md` explains the reasons. `soon` means that the job is there in a moment.
+- It has every collection with something that no tape has, unless a write job of it is not done. "When something starts by itself" in [product.md](product.md#filling-tapes) explains the reasons. `soon` means that the job is there in a moment.
 - Then come the newest snapshots that copy 2 or 3 of their collection does not have. `can_force` means that `POST /jobs` with the kind `snapshot_copy` adds the job now.
 - Then come the copies that are missing. `WaitingBytes` is what is on the original, and `can_force` means that `POST /tapes/{tape}/copy` with `copy` adds the job now.
 - After them come the tapes to check that have no job for that, the suspect ones first: `POST /tapes/{tape}/check` adds it. tapeshelf never does that by itself. The numbers of bytes are 0, and `can_force` is false.
@@ -1117,10 +1191,10 @@ type NotQueued struct {
 
 ### Problems
 
-| Method and path | Purpose | Body | Scope | Screen · button |
-| --- | --- | --- | --- | --- |
-| GET `/problems?open=true&cursor=`, GET `/problems/{id}` | list, the newest first; one | → page of `Problem`, `Problem` | R | Problems |
-| POST `/problems/{id}/resolve` | answer it | `{action, confirm}` → `Problem`. `action` is one of the problem's `actions`: `erase`, `continue`, `retry`, `finish_without`, `use_blank_tape`, `check_again`, `later` | Q | InsertTape · Erase; Continue, Try now, Finish without them, Insert a blank tape, Check again, Later |
+| Method and path | Purpose | Body | Scope |
+| --- | --- | --- | --- |
+| GET `/problems?open=true&cursor=`, GET `/problems/{id}` | list, the newest first; one | → page of `Problem`, `Problem` | R |
+| POST `/problems/{id}/resolve` | answer it | `{action, confirm}` → `Problem`. `action` is one of the problem's `actions`: `erase`, `continue`, `retry`, `finish_without`, `use_blank_tape`, `check_again`, `later` | Q |
 
 Erasing a tape that has data has no endpoint of its own. The job waits with the reason `decision`, and `POST /problems/{id}/resolve` needs `{"action": "erase", "confirm": "ERASE"}`:
 
@@ -1150,23 +1224,23 @@ Answers:
 
 A resolved problem stays readable under its id, and in `GET /problems` without `open`.
 
-`message` is for scripts and notifications. The page Problems also uses the facts that each kind stores; `app.Problem` has a field for each of them, and `internal/problem/kinds.go` says what they mean.
+`message` is for scripts and notifications.
 
 A job that waits for something else or has stopped without a problem, and a folder that the last scan could not judge, are on the page without a stored problem: their buttons use `/jobs/{id}/…`, `POST /scan` and `POST /scan/confirm-deleted`.
 
 ### Catalog and recovery
 
-| Method and path | Purpose | Body → response | Scope | Screen · button |
-| --- | --- | --- | --- | --- |
-| GET `/catalog` | size, counts, backups, preview usage | → `CatalogStatus` | R | SettingsCatalog |
-| POST `/catalog/backup` | back up now | → `202` `CatalogStatus` | A | SettingsCatalog |
-| GET `/catalog/backups/{name}` | download a backup | → `application/zstd` | A | SettingsCatalog · Download |
-| GET `/recovery` | state when `/data` was lost | → `RecoveryState` | R | RebuildCatalog |
-| POST `/recovery/read-tape` | read the catalog from the inserted tape | → Job (`catalog_rebuild`) | A | I inserted T008 |
-| POST `/recovery/skip-tape` | carry on without a tape | `{tape}` → `RecoveryState` | A | Skip, T008 is not here |
-| POST `/recovery/start-fresh` | abandon recovery | `{confirm: "FRESH"}` → `RecoveryState` | A | Start fresh instead |
+| Method and path | Purpose | Body → response | Scope |
+| --- | --- | --- | --- |
+| GET `/catalog` | size, counts, backups, preview usage | → `CatalogStatus` | R |
+| POST `/catalog/backup` | back up now | → `202` `CatalogStatus` | A |
+| GET `/catalog/backups/{name}` | download a backup | → `application/zstd` | A |
+| GET `/recovery` | state when `/data` was lost | → `RecoveryState` | R |
+| POST `/recovery/read-tape` | read the catalog from the inserted tape | → Job (`catalog_rebuild`) | A |
+| POST `/recovery/skip-tape` | carry on without a tape | `{tape}` → `RecoveryState` | A |
+| POST `/recovery/start-fresh` | abandon recovery | `{confirm: "FRESH"}` → `RecoveryState` | A |
 
-`RecoveryState` has `needed`, `read`, `found`, `tapes_seen`, `tapes_missing`, `job`, `ready`, `match`, `matched`, `waiting`, `folders_not_found` and `problem`. `docs/product.md`, "Recovering the catalog", has the rules.
+`RecoveryState` has `needed`, `read`, `found`, `tapes_seen`, `tapes_missing`, `job`, `ready`, `match`, `matched`, `waiting`, `folders_not_found` and `problem`. [product.md](product.md#recovering-the-catalog), "Recovering the catalog", has the rules.
 
 - `needed` is true while the catalog comes from tapes, or could: there is none, and a tape that looks like one of tapeshelf is in the drive. Until the setup has ended, `step` in `GET /setup` is then `recovery`.
 - `read` is the newest copy of the catalog that was read: `tape`, `name`, `written_at`, `tapes`, `files` and `collections`, or null.
@@ -1180,23 +1254,23 @@ A job that waits for something else or has stopped without a problem, and a fold
 
 `POST /catalog/backup` answers at once, with `running` true. There is no Job, because a job belongs to a drive. `catalog.backed_up` is sent when a backup has ended, **also when it has failed**: then `failed_at` and `problem` say so, and `last_at` stays. Without the event stream, ask for `GET /catalog` until `running` is false. A request during a backup adds one more after it, because the running one may lack the last changes. A backup folder that does not work is never an error of these two requests.
 
-`GET /catalog/backups/{name}` answers with the file itself. `name` is one of `backup.files` in `GET /catalog`; anything else is `not_found`, also if a file with that name is in the folder. It needs the scope `admin`, because a backup has the names of all files and the settings; `docs/product.md`, "Backups of the catalog", says what is in it. A folder that cannot be read or does not answer is `source_unreachable`. There is no time limit. A backup that is deleted during its download arrives completely. If the folder fails in the middle, the connection is closed before the last byte, so compare the size with `Content-Length`, as `curl` does. `Range` with `If-Range` goes on where a download has stopped.
+`GET /catalog/backups/{name}` answers with the file itself. `name` is one of `backup.files` in `GET /catalog`; anything else is `not_found`, also if a file with that name is in the folder. It needs the scope `admin`, because a backup has the names of all files and the settings; [product.md](product.md#backups-of-the-catalog), "Backups of the catalog", says what is in it. A folder that cannot be read or does not answer is `source_unreachable`. There is no time limit. A backup that is deleted during its download arrives completely. If the folder fails in the middle, the connection is closed before the last byte, so compare the size with `Content-Length`, as `curl` does. `Range` with `If-Range` goes on where a download has stopped.
 
 ### Settings, tokens, meta
 
-| Method and path | Purpose | Body → response | Scope | Screen · button |
-| --- | --- | --- | --- | --- |
-| GET `/settings` | everything, with `source` per field; the addresses for messages only in part below `admin` | → `Settings` | R | all Settings screens |
-| PATCH `/settings` | change UI-owned fields; an env-owned field → `409 locked_by_env`. See "Changing settings" | partial + `version` → `Settings` | A | SettingsNotify, SettingsAccess, SettingsCatalog · Prefix, Digits, Copies, keep, Folder; Drives · Writing to a tape, Eject it by itself; Buffer · the buttons that change a setting |
-| POST `/settings/notifications/test` | send a test | `{channel: "ntfy" \| "email" \| "extra"}` → `{ok, detail}` | A | Send a test (also SetupPlan) |
-| GET `/tokens` | list, no secrets | → `[]Token` | A | SettingsAccess |
-| POST `/tokens` | create; secret shown once | `{name, scopes}` → `Token` | A | New token |
-| DELETE `/tokens/{id}` | revoke | none | A | Revoke |
-| GET `/me` | caller and scopes; `via` is `proxy`, `token` or `open`, and `user` is the name of the token or empty for `open` | → `{user, via, scopes}` | R | SettingsAccess |
-| GET `/events` | SSE stream | | R | everywhere |
-| GET `/healthz` | liveness, no auth, not under `/api/v1` | `{ok}` | none | Docker healthcheck |
-| GET `/version` | the build of tapeshelf and the LTFS version, `null` when LTFS is not installed or does not answer | → `{version, ltfs_version}` | R | SetupDrive |
-| GET `/openapi.yaml` | spec | | R | none |
+| Method and path | Purpose | Body → response | Scope |
+| --- | --- | --- | --- |
+| GET `/settings` | everything, with `source` per field; the addresses for messages only in part below `admin` | → `Settings` | R |
+| PATCH `/settings` | change UI-owned fields; an env-owned field → `409 locked_by_env`. See "Changing settings" | partial + `version` → `Settings` | A |
+| POST `/settings/notifications/test` | send a test | `{channel: "ntfy" \| "email" \| "extra"}` → `{ok, detail}` | A |
+| GET `/tokens` | list, no secrets | → `[]Token` | A |
+| POST `/tokens` | create; secret shown once | `{name, scopes}` → `Token` | A |
+| DELETE `/tokens/{id}` | revoke | none | A |
+| GET `/me` | caller and scopes; `via` is `proxy`, `token` or `open`, and `user` is the name of the token or empty for `open` | → `{user, via, scopes}` | R |
+| GET `/events` | SSE stream | | R |
+| GET `/healthz` | liveness, no auth, not under `/api/v1` | `{ok}` | none |
+| GET `/version` | the build of tapeshelf and the LTFS version, `null` when LTFS is not installed or does not answer | → `{version, ltfs_version}` | R |
+| GET `/openapi.yaml` | spec | | R |
 
 **The addresses for messages** are whole only for a caller with `admin`, who may change them. Everybody else gets where messages go and not more: the topic of `ntfy_url`, the user of `smtp_url` and the part of `mail_to` before the `@` are `…`, and `set` says whether there is an address. On ntfy.sh the topic works as a password: whoever knows it reads every message and can send some. A token with `read` is the kind that a dashboard gets, which needs none of them. `settings.updated` in `/events` has the settings as `GET` has them for the same caller.
 
@@ -1265,7 +1339,7 @@ Response `202`:
 
 ```json
 {"id": 62, "kind": "restore", "title": "Restore 3 files", "state": "queued", "position": 4,
- "tapes": ["T003"], "added_by": "mikolaj", "automatic": false,
+ "tapes": ["T003"], "added_by": "nas-cron", "automatic": false,
  "steps": [{"name": "plan", "state": "done"}, {"name": "read", "state": "pending"}, {"name": "verify", "state": "pending"}],
  "progress": {"done_bytes": 0, "total_bytes": 144703488},
  "created_at": "2026-12-19T08:14:02Z"}
@@ -1337,8 +1411,8 @@ The error codes of v1. Each one always comes with the same HTTP status. New code
 
 - Within v1, changes are additive only: new endpoints, optional fields, enum values, event types, error codes. Clients ignore unknown fields and events.
 - Removing or renaming a field, changing a unit or an ID format requires `/api/v2`; both run side by side for at least one release.
-- `openapi.yaml` is the contract, written by hand. The tests of tapeshelf check that every route is in it and in the tables of this page, that every row of these tables is a route, that real answers match it, and that every button of the web UI has its twin in the API.
+- `openapi.yaml` is the contract. The tests of tapeshelf compare it and the tables of this page with the program, so an endpoint that is here exists, and real answers have the fields that are there.
 - The on-tape format (`/_tapeshelf/` manifest and catalog copy) has its own `format_version`, independent of the API.
-- Two other interfaces have version numbers of their own, and the rules of `/api/v1` are not theirs. The protocol of a computer with tape drives is `tapeshelf-drive/1` in the header `Upgrade` of `GET /drive-agent`; both programs must speak the same version, see `docs/drive-agent.md`. An exporter follows contract 1 of `docs/exporters.md`, which never changes.
+- Two other interfaces have version numbers of their own, and the rules of `/api/v1` are not theirs. The protocol of a computer with tape drives is `tapeshelf-drive/1` in the header `Upgrade` of `GET /drive-agent`; both programs must speak the same version, see [drive-agent.md](drive-agent.md). An exporter follows contract 1 of [exporters.md](exporters.md), which never changes.
 
 Not in v1: users and roles, tape encryption, tape libraries and changers, several libraries in one instance, uploading data through the API, webhook subscriptions, bulk-edit endpoints and GraphQL, addresses or coordinates for places.

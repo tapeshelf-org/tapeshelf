@@ -519,7 +519,7 @@ Each scope includes those above it. Give a script the smallest one that is enoug
 
 | Scope | What a program with this token can do |
 | --- | --- |
-| `read` | see everything except the tokens: also the names of all your files, and the address of your ntfy topic. Whoever knows it can read and send messages there, unless the server asks for a token |
+| `read` | see everything except the tokens: also the names of all your files, but of the address of your ntfy topic only the server |
 | `queue` | also start scans and jobs, eject tapes and answer problems |
 | `manage` | also change collections, places, trips, labels and the plan, and **run commands in the container**; see below |
 | `admin` | everything: also change the settings and the sign-in, create tokens, recover the catalog and test a drive |

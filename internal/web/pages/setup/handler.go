@@ -101,7 +101,7 @@ func (h *Handler) plan(ctx context.Context) (templ.Component, error) {
 	return Plan(vm), nil
 }
 
-// ChangePlan takes the fields of the form; see "Setup" in docs/api.md.
+// ChangePlan takes the fields of the form; see "Buttons and endpoints" in AGENTS.md.
 func (h *Handler) ChangePlan(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
 	order := newOrder(r.PostForm["item"], r.PostForm["later"], r.PostForm.Get("move"))

@@ -15,12 +15,12 @@ Read them in this order. [Install](../install.md) comes first; it has the comman
 | [Copies, places and trips](copies.md) | you want a second copy in another house, and labels on your tapes |
 | [Find and restore](restore.md) | you want something back: a file, a folder, a photo, or a folder as it was on a date |
 | [Reading a tape without tapeshelf](without-tapeshelf.md) | tapeshelf is gone, and you have only the tapes; [tape-format.md](../tape-format.md) has the details |
-| Summaries and exporters | not written yet; [exporters.md](../exporters.md) has the contract |
+| [Summaries and exporters](summaries.md) | you want to see titles and pictures of your games, films or papers; [exporters.md](../exporters.md) has the contract for whoever writes an exporter |
 | A drive in another computer | not written yet; [Install](../install.md#a-drive-in-another-computer) has the steps |
 | A new drive | not written yet |
 | When something goes wrong | not written yet; [Install](../install.md#if-something-does-not-work) has a table |
-| Settings | not written yet; [Install](../install.md#all-variables) has all variables |
-| Scripts and the API | not written yet; [api.md](../api.md) is the reference |
+| [Settings](settings.md) | you want messages on your phone, a sign-in, other tape numbers, or a backup of the catalog; [Install](../install.md#all-variables) has all variables |
+| [Scripts and the API](scripts.md) | a script or Home Assistant should start scans and jobs, or show the state; [api.md](../api.md) is the reference |
 
 From version 1.0 on, the same pages are also on the website of tapeshelf, for the version that they describe. A picture shows there; here on GitHub you see only its text, because the pictures come from `make screenshots` and are not kept in the repository.
 

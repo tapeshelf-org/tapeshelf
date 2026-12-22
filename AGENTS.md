@@ -13,7 +13,7 @@ The owner writes to you in Polish; answer in Polish. Everything in the repo (cod
 1. `docs/product.md` — what the product does and every decision made so far. Wins over the mockups when they disagree.
 2. `design/README.md` — index of the 52 screens. Open `design/screens/index.html` in a browser, or view the PNGs in `design/screenshots/`.
 3. `docs/implementation-plan.md` — stack, architecture, repo layout, template conventions, guardrails, risks.
-4. `docs/api.md` — `/api/v1`: conventions, resource structs, every endpoint mapped to its button.
+4. `docs/api.md` — `/api/v1`: conventions, resource structs, every endpoint. Written for people who write scripts.
 
 The package map, conventions, forbidden list and anti-patterns are only in this file. Sections that also appear in `CLAUDE.md` are copies, so change both.
 
@@ -397,7 +397,7 @@ err := registry.Use(ctx, serial, job.ID, func(drive tape.Drive) error {
 - What cannot be used, a drive or a tape, is decided by `tape.Refusal` alone, which has a sentence for each reason. Show that sentence. `Generation.Reads` and `Writes` know only generations, and not WORM or M8.
 - No number is right for every generation. Ask `tape.Generation` (`Native`, `Slowest`, `Calibration`) or `internal/plan`, or take a share of the capacity.
 
-`TAPESHELF_DRIVE_DEVICE=auto` connects all real drives, and `/dev/sg1` only that one, except with `TAPESHELF_DEV` or `TAPESHELF_DEMO`. `TAPESHELF_DEV=1` connects one simulated drive, 60 times as fast as a real one. It is LTO-5, or what `TAPESHELF_DEV_DRIVE_GENERATION` says. `/dev/drive` connects more drives, one of each generation, creates tapes, inserts them and triggers every fault of `internal/tape/fake`. The tapes are in `TAPESHELF_DEV_DRIVE_DIR`; delete that directory while the server is stopped to start afresh.
+`TAPESHELF_DRIVE_DEVICE=auto` connects all real drives, and `/dev/sg1` only that one, except with `TAPESHELF_DEV` or `TAPESHELF_DEMO`. `TAPESHELF_DEV=1` connects one simulated drive, 60 times as fast as a real one. The test of the drive writes a 500th of the capacity of a simulated tape, and 2 GB on a real one. It is LTO-5, or what `TAPESHELF_DEV_DRIVE_GENERATION` says. `/dev/drive` connects more drives, one of each generation, creates tapes, inserts them and triggers every fault of `internal/tape/fake`. The tapes are in `TAPESHELF_DEV_DRIVE_DIR`; delete that directory while the server is stopped to start afresh.
 
 ### Drives in another computer
 
@@ -1249,6 +1249,8 @@ err := s.store.WriteTx(ctx, func(q *gen.Queries) error {
 
 `docs/api.md` describes the API, and `internal/api/openapi.yaml` is the contract. Its tests are the guardrail: they compare the routes, the contract and real answers.
 
+`docs/api.md` is for people who write scripts, so it says nothing about our code, our tests or the mockups. Write every path in its tables with its method, because a test compares them with the routes. A new name in its Go blocks becomes JSON by the rule at the start of "Resource model"; if it does not, say so in a comment. A part of `docs/product.md` that it names is a link to the heading.
+
 ### Add an endpoint
 
 `internal/api/example_test.go` has one of every kind: a list in pages, create, change, delete, a long action with a dry run, and a secret. Copy from there.
@@ -1311,6 +1313,8 @@ Every action of the user interface, which is a route with any method except GET,
 - `onlyAPI`: an endpoint without a button, also when its screen is not built yet. The test asks you to remove the line when the button arrives.
 
 The test also looks at the pages that only demo mode has so far. A button whose use case does not exist yet is announced with `Later`; see "Sample data and demo mode". The test fails when the API already has that endpoint.
+
+A button sends a form and not JSON, and a few forms have other fields than the request of their twin. `PUT /plan` takes `version`, `item` for each collection in the order in which they are shown, `later` for each one that is ticked, and `move`, such as `up:ps5`, from an arrow. `POST /setup/complete` takes only `collection`: with it, tape 1 is started, and without it, the setup ends without one. The grid of photos gets JSON with only the fields that it needs, from the addresses `/collections/{id}/photos/months` and `/collections/{id}/photos/files`.
 
 A handler of an action must be a method of a type, and call `app` through a field with that name, because the test reads the source.
 
@@ -1748,7 +1752,7 @@ Rules for a page:
 - **No raw HTML**, except one comment: `<!-- hardware: what has to be measured -->` behind a sentence that is true only for the simulated drive, or that comes from a data sheet and not from a measurement. A number that nobody has measured has one too. tapeshelf-gho.19 replaces each with what the real drive showed, and then makes the check fail on any that is left. The site never shows the comments.
 - **Follow the page against the program** before it is committed: `make run` with the simulated drive and empty folders, for what a new user sees and does, and `TAPESHELF_DEMO=1 make run` for the pages that the pictures show. Every name of a page and a button in it must have been on the screen. The section "What was tried" at its end says what was followed, and what was not.
 - A change of the application that a page describes changes the page in the same commit.
-- **A test runs the commands of a page.** A block with commands is marked `sh`, and `userdocs.Commands` returns those of a page, so the test needs no copy. `TestTheExampleOfARestore` (`test/e2e`) sends the requests of `restore.md`, and `TestReadingATapeWithoutTapeshelf` (`internal/ontape`) follows `without-tapeshelf.md` on a tape. Mark a block that is no command `text`.
+- **A test runs the commands of a page.** A block with commands is marked `sh`, and `userdocs.Commands` returns those of a page, so the test needs no copy. `TestTheExampleOfARestore` (`test/e2e`) sends the requests of `restore.md`, `TestTheExamplesForScripts` (`cmd/tapeshelf`) those of `scripts.md`, and `TestReadingATapeWithoutTapeshelf` (`internal/ontape`) follows `without-tapeshelf.md` on a tape. Mark a block that is no command `text`.
 
 `test/userdocs` checks every Markdown file of `docs/user` in `make ci`. Each check has a folder in its `testdata/bad` with one mistake, and `testdata/good` uses everything that is allowed.
 
