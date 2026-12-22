@@ -18,9 +18,11 @@ import (
 	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/app/simulator"
+	"github.com/tapeshelf-org/tapeshelf/internal/config"
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
 	"github.com/tapeshelf-org/tapeshelf/internal/store"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/storetest"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 )
 
@@ -56,7 +58,20 @@ func runUntilSIGTERM(t *testing.T, environ []string, use func(addr string)) {
 	runWithLog(t, environ, log, use)
 }
 
+// runWithLog is runUntilSIGTERM for a test that reads the log. The catalog has its tables already if the
+// data directory was empty: see storetest.Prepare.
 func runWithLog(t *testing.T, environ []string, log *logWatcher, use func(addr string)) {
+	t.Helper()
+	if cfg, err := config.Load(environ); err != nil {
+		t.Fatal(err)
+	} else if !cfg.Demo.Value { // demo mode must not touch the directory, and has no catalog
+		storetest.Prepare(t, cfg.DataDir.Value)
+	}
+	runWithin(t, 10*time.Second, environ, log, use)
+}
+
+// runWithin starts the application with the data directory as it is. limit is for the start.
+func runWithin(t *testing.T, limit time.Duration, environ []string, log *logWatcher, use func(addr string)) {
 	t.Helper()
 	result := make(chan error, 1)
 	go func() { result <- run(environ, log) }()
@@ -66,8 +81,8 @@ func runWithLog(t *testing.T, environ []string, log *logWatcher, use func(addr s
 		use(addr)
 	case err := <-result:
 		t.Fatalf("run returned early: %v", err)
-	case <-time.After(10 * time.Second):
-		t.Fatal("the server did not start")
+	case <-time.After(limit):
+		t.Fatalf("the server did not start within %v", limit)
 	}
 
 	if err := syscall.Kill(syscall.Getpid(), syscall.SIGTERM); err != nil {
@@ -86,9 +101,12 @@ func runWithLog(t *testing.T, environ []string, log *logWatcher, use func(addr s
 func TestRunServesUntilSIGTERM(t *testing.T) {
 	dir := t.TempDir()
 	catalog := filepath.Join(dir, store.FileName)
-	// The second run opens the catalog that the first one created.
+	// The first run creates the catalog, and the second one opens it. This is the only test in which the
+	// program makes all tables itself. Under the race detector that is more than 3 seconds of computing,
+	// and several times as much while other programs want the processors too.
 	for range 2 {
-		runUntilSIGTERM(t, environment("127.0.0.1:0", dir), func(addr string) {
+		log := &logWatcher{addr: make(chan string, 1)}
+		runWithin(t, time.Minute, environment("127.0.0.1:0", dir), log, func(addr string) {
 			res, err := http.Get("http://" + addr + "/healthz")
 			if err != nil {
 				t.Fatal(err)

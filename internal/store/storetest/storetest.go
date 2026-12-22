@@ -45,6 +45,15 @@ func New(t testing.TB) *store.Store {
 // none, it is like New. It is closed when the test ends, if not before.
 func Open(t testing.TB, dir string) *store.Store {
 	t.Helper()
+	Prepare(t, dir)
+	return open(t, dir)
+}
+
+// Prepare puts an empty database with all migrations into the data directory of an application that a
+// test starts, unless there is one. The migrations take 0.1 seconds, but more than 3 under the race
+// detector, all of it computing, and an application would do them again at each first start.
+func Prepare(t testing.TB, dir string) {
+	t.Helper()
 	name := filepath.Join(dir, store.FileName)
 	if _, err := os.Stat(name); errors.Is(err, fs.ErrNotExist) {
 		content, err := template()
@@ -55,7 +64,6 @@ func Open(t testing.TB, dir string) *store.Store {
 			t.Fatal(err)
 		}
 	}
-	return open(t, dir)
 }
 
 // directories has the data directory of every open store.
