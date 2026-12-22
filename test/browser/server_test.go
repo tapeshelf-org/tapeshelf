@@ -102,6 +102,8 @@ func (s *restartable) Cut() {
 		conn.Close()
 	}
 	clear(s.connections)
+	// The next request of the test must not go into one of those.
+	client.CloseIdleConnections()
 }
 
 // listener gives a server the connections that restartable accepts.
