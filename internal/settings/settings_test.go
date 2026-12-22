@@ -109,7 +109,7 @@ func TestUpdateOfALockedSettingChangesNothing(t *testing.T) {
 	}
 	before := rows(t, st)
 
-	s := open(t, st, "TAPESHELF_NTFY_URL=https://ntfy.sh/ts-7f3a")
+	s := open(t, st, "TAPESHELF_NTFY_URL=https://ntfy.example.org/ts-7f3a")
 	for _, value := range []any{"https://ntfy.sh/new", nil} {
 		err := update(t, s, Changes{"notify.ntfy_url": value, "numbering.digits": 4})
 		var locked *config.LockedError
@@ -126,7 +126,7 @@ func TestUpdateOfALockedSettingChangesNothing(t *testing.T) {
 	}
 
 	// The value from the user interface is back when the variable is gone.
-	if got := get(t, s).Notify.NtfyURL; got.Value != "https://ntfy.sh/ts-7f3a" || got.Source != config.FromEnv {
+	if got := get(t, s).Notify.NtfyURL; got.Value != "https://ntfy.example.org/ts-7f3a" || got.Source != config.FromEnv {
 		t.Errorf("with the variable: %+v", got)
 	}
 	if got := get(t, open(t, st)).Notify.NtfyURL; got.Value != "https://ntfy.sh/old" || got.Source != config.FromUI {

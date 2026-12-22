@@ -93,7 +93,7 @@ var settingCases = []struct {
 	{"access.trusted_proxy", "TAPESHELF_TRUSTED_PROXY", `""`, "172.20.0.5", `"172.20.0.5"`, `"fd00::1"`},
 	{"access.user_header", "TAPESHELF_USER_HEADER", `"Remote-User"`, "X-User", `"X-User"`, `"X-Name"`},
 	{"access.proxy_only", "TAPESHELF_PROXY_ONLY", `true`, "true", `true`, `false`},
-	{"notify.ntfy_url", "TAPESHELF_NTFY_URL", `""`, "https://ntfy.sh/ts-7f3a", `"https://ntfy.sh/ts-7f3a"`, `"http://nas:8080/tapes"`},
+	{"notify.ntfy_url", "TAPESHELF_NTFY_URL", `""`, "https://ntfy.example.org/ts-7f3a", `"https://ntfy.example.org/ts-7f3a"`, `"http://nas:8080/tapes"`},
 	{"notify.smtp_url", "TAPESHELF_SMTP_URL", `""`, "smtps://me@smtp.example.org:465", `"smtps://me@smtp.example.org:465"`, `"smtp://mail.lan"`},
 	{"notify.mail_to", "TAPESHELF_MAIL_TO", `""`, "you@example.org", `"you@example.org"`, `"me@example.org"`},
 	{"notify.extra_urls", "TAPESHELF_NOTIFY_URLS", `[]`, "pushover://shoutrrr:tok@user, gotify://host/tok", `["pushover://…","gotify://…"]`, ""},
@@ -775,8 +775,8 @@ func TestForReaders(t *testing.T) {
 		ntfy, smtp, mailTo string
 		want               [3]string
 	}{
-		{"https://ntfy.sh/ts-7f3a", "smtps://me%40example.org@smtp.example.org:465", "you@example.org",
-			[3]string{"https://ntfy.sh/…", "smtps://…@smtp.example.org:465", "…@example.org"}},
+		{"https://ntfy.example.org/ts-7f3a", "smtps://me%40example.org@smtp.example.org:465", "you@example.org",
+			[3]string{"https://ntfy.example.org/…", "smtps://…@smtp.example.org:465", "…@example.org"}},
 		{"http://ntfy.lan:8080/tapes/", "smtp://smtp.example.org", "tapes+home@mail.example.org",
 			[3]string{"http://ntfy.lan:8080/…", "smtp://smtp.example.org", "…@mail.example.org"}},
 		{"", "", "", [3]string{}},

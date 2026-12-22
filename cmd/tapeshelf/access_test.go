@@ -339,7 +339,7 @@ func TestLifeOfATokenThroughTheAPI(t *testing.T) {
 // topic too, needs a scanner, which this instance has not; internal/web/pages/setup tests it.
 func TestAddressesForTokensBelowAdmin(t *testing.T) {
 	t.Parallel()
-	i := newInstance(t, "TAPESHELF_TRUSTED_PROXY="+proxyAddress, "TAPESHELF_NTFY_URL=https://ntfy.sh/ts-7f3a",
+	i := newInstance(t, "TAPESHELF_TRUSTED_PROXY="+proxyAddress, "TAPESHELF_NTFY_URL=https://ntfy.example.org/ts-7f3a",
 		"TAPESHELF_SMTP_URL=smtps://nas-mailer@smtp.example.org:465", "TAPESHELF_MAIL_TO=household@example.org")
 	hidden := []string{"ts-7f3a", "nas-mailer", "household@"}
 	paths := []string{"/api/v1/settings", "/settings/notifications", "/frag/settings-notify"}
@@ -348,7 +348,7 @@ func TestAddressesForTokensBelowAdmin(t *testing.T) {
 		for _, path := range paths {
 			rec := i.ask(otherAddress, "GET", path, "", "Authorization", "Bearer "+secret)
 			body := rec.Body.String()
-			if rec.Code != http.StatusOK || !strings.Contains(body, "ntfy.sh/") {
+			if rec.Code != http.StatusOK || !strings.Contains(body, "ntfy.example.org/") {
 				t.Errorf("%s: GET %s = %d %s", scope, path, rec.Code, body)
 			}
 			for _, address := range hidden {

@@ -4809,7 +4809,7 @@ components:
         value:
           type: string
           description: Empty when there is none.
-          examples: ["https://ntfy.sh/ts-7f3a", "https://ntfy.sh/…", "smtps://…@smtp.example.org:465", "…@example.org"]
+          examples: ["https://ntfy.example.org/ts-7f3a", "https://ntfy.example.org/…", "smtps://…@smtp.example.org:465", "…@example.org"]
         source: { $ref: "#/components/schemas/SettingSource" }
         env_var: { type: string, description: The variable that sets the value or could set it. }
         set: { type: boolean, description: "Whether there is an address, also when `value` is masked." }
@@ -4854,7 +4854,7 @@ components:
           type: object
           minProperties: 1
           properties:
-            ntfy_url: { type: [string, "null"], description: "Without a user, a password or parameters. Empty means that ntfy is not used.", examples: [https://ntfy.sh/ts-7f3a] }
+            ntfy_url: { type: [string, "null"], description: "Without a user, a password or parameters. Empty means that ntfy is not used.", examples: [https://ntfy.example.org/ts-7f3a] }
             smtp_url: { type: [string, "null"], description: "Without a password. Empty means that email is not used.", examples: ["smtps://me@smtp.example.org:465"] }
             mail_to: { type: [string, "null"], examples: [you@example.org] }
             quiet_from: { type: [string, "null"], examples: ["23:00"] }

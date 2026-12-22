@@ -87,13 +87,13 @@ func (g groups) want(t *testing.T, name, value string) {
 
 func TestGetSettings(t *testing.T) {
 	t.Parallel()
-	c := newSettingsClient(t, storetest.New(t), "TAPESHELF_NTFY_URL=https://ntfy.sh/ts-7f3a", "TAPESHELF_NOTIFY_URLS=gotify://host/hunter2")
+	c := newSettingsClient(t, storetest.New(t), "TAPESHELF_NTFY_URL=https://ntfy.example.org/ts-7f3a", "TAPESHELF_NOTIFY_URLS=gotify://host/hunter2")
 	c.caller = withScope(access.Admin)
 	c.want(200, `{"version":1,`+
 		`"access":{"trusted_proxy":{"value":"","source":"default","env_var":"TAPESHELF_TRUSTED_PROXY"},`+
 		`"user_header":{"value":"Remote-User","source":"default","env_var":"TAPESHELF_USER_HEADER"},`+
 		`"proxy_only":{"value":true,"source":"default","env_var":"TAPESHELF_PROXY_ONLY"}},`+
-		`"notify":{"ntfy_url":{"value":"https://ntfy.sh/ts-7f3a","source":"env","env_var":"TAPESHELF_NTFY_URL","set":true},`+
+		`"notify":{"ntfy_url":{"value":"https://ntfy.example.org/ts-7f3a","source":"env","env_var":"TAPESHELF_NTFY_URL","set":true},`+
 		`"smtp_url":{"value":"","source":"default","env_var":"TAPESHELF_SMTP_URL","set":false},`+
 		`"mail_to":{"value":"","source":"default","env_var":"TAPESHELF_MAIL_TO","set":false},`+
 		`"extra_urls":{"value":["gotify://…"],"source":"env","env_var":"TAPESHELF_NOTIFY_URLS"},`+
@@ -134,14 +134,14 @@ func TestGetSettings(t *testing.T) {
 // whole; the others see where messages go.
 func TestAddressesBelowAdmin(t *testing.T) {
 	t.Parallel()
-	c := newSettingsClient(t, storetest.New(t), "TAPESHELF_NTFY_URL=https://ntfy.sh/ts-7f3a")
+	c := newSettingsClient(t, storetest.New(t), "TAPESHELF_NTFY_URL=https://ntfy.example.org/ts-7f3a")
 	version, _ := c.settings("PATCH", `{"version":1,"notify":{"smtp_url":"smtps://nas-mailer@smtp.example.org:465","mail_to":"household@example.org"}}`)
 	for _, scope := range access.Scopes {
 		c.caller = withScope(scope)
 		got, g := c.settings("GET", "")
-		ntfy, smtp, mailTo := `"https://ntfy.sh/…"`, `"smtps://…@smtp.example.org:465"`, `"…@example.org"`
+		ntfy, smtp, mailTo := `"https://ntfy.example.org/…"`, `"smtps://…@smtp.example.org:465"`, `"…@example.org"`
 		if scope == access.Admin {
-			ntfy, smtp, mailTo = `"https://ntfy.sh/ts-7f3a"`, `"smtps://nas-mailer@smtp.example.org:465"`, `"household@example.org"`
+			ntfy, smtp, mailTo = `"https://ntfy.example.org/ts-7f3a"`, `"smtps://nas-mailer@smtp.example.org:465"`, `"household@example.org"`
 		}
 		g.want(t, "notify.ntfy_url", `{"value":`+ntfy+`,"source":"env","env_var":"TAPESHELF_NTFY_URL","set":true}`)
 		g.want(t, "notify.smtp_url", `{"value":`+smtp+`,"source":"ui","env_var":"TAPESHELF_SMTP_URL","set":true}`)
@@ -297,7 +297,7 @@ func TestEverySettingIsInTheDocument(t *testing.T) {
 
 func TestRefusedChangesOfSettings(t *testing.T) {
 	t.Parallel()
-	c := newSettingsClient(t, storetest.New(t), "TAPESHELF_NTFY_URL=https://ntfy.sh/ts-7f3a", "TAPESHELF_TAPE_DIGITS=3")
+	c := newSettingsClient(t, storetest.New(t), "TAPESHELF_NTFY_URL=https://ntfy.example.org/ts-7f3a", "TAPESHELF_TAPE_DIGITS=3")
 	c.settings("PATCH", `{"version":1,"numbering":{"prefix":"K"}}`)
 	before := c.call("GET", settingsURL, "").Body.String()
 
@@ -352,7 +352,7 @@ func TestRefusedChangesOfSettings(t *testing.T) {
 	}
 
 	// The example in docs/api.md. null is a change too.
-	for _, value := range []string{`"https://ntfy.sh/new"`, `"https://ntfy.sh/ts-7f3a"`, `null`} {
+	for _, value := range []string{`"https://ntfy.sh/new"`, `"https://ntfy.example.org/ts-7f3a"`, `null`} {
 		rec := c.call("PATCH", settingsURL, `{"version":2,"checks":{"every_months":1},"notify":{"ntfy_url":`+value+`}}`)
 		if want := `{"error":{"code":"locked_by_env","message":"notify.ntfy_url is set by TAPESHELF_NTFY_URL and cannot be changed here.",` +
 			`"details":{"env_var":"TAPESHELF_NTFY_URL","field":"notify.ntfy_url"},`; rec.Code != 409 || !strings.HasPrefix(rec.Body.String(), want) {

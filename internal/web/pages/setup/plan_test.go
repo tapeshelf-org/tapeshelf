@@ -195,7 +195,7 @@ func TestReminders(t *testing.T) {
 
 func TestPhone(t *testing.T) {
 	_, _, s := sample(t)
-	if got := newPhone(s.Notify); got.Topic != "ntfy.sh/ts-7f3a" || !got.Locked || got.EnvVar != "TAPESHELF_NTFY_URL" || got.Title != "Reminders go to your phone" {
+	if got := newPhone(s.Notify); got.Topic != "ntfy.example.org/ts-7f3a" || !got.Locked || got.EnvVar != "TAPESHELF_NTFY_URL" || got.Title != "Reminders go to your phone" {
 		t.Errorf("a topic from the environment: %+v", got)
 	}
 	off := s.Notify

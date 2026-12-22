@@ -118,7 +118,7 @@ func TestPlanHasTheTopicOnlyForAdministrators(t *testing.T) {
 	a := fixture.Open(fixture.FreshInstall)
 	rd, live := newLive(a)
 	h := New(rd, live, a, func() time.Time { return now })
-	for mayChange, want := range map[bool]string{true: "ntfy.sh/ts-7f3a", false: "ntfy.sh/…"} {
+	for mayChange, want := range map[bool]string{true: "ntfy.example.org/ts-7f3a", false: "ntfy.example.org/…"} {
 		rec := ask(func(w http.ResponseWriter, r *http.Request) {
 			h.PlanPage(w, r.WithContext(ui.WithMay(r.Context(), func(method, url string) bool {
 				return mayChange || method != http.MethodPatch || url != routes.SettingsChange()

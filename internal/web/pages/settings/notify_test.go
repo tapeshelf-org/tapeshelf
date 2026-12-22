@@ -199,13 +199,13 @@ func TestNotifyPageForReaders(t *testing.T) {
 			t.Errorf("a reader gets %s", wrong)
 		}
 	}
-	for _, shown := range []string{`value="https://ntfy.sh/…"`, `value="…@example.org"`, `value="smtp.example.org:465"`, `value="…"`, copy.SettingsReadOnly} {
+	for _, shown := range []string{`value="https://ntfy.example.org/…"`, `value="…@example.org"`, `value="smtp.example.org:465"`, `value="…"`, copy.SettingsReadOnly} {
 		if !strings.Contains(body, shown) {
 			t.Errorf("a reader does not get %s: %d %s", shown, rec.Code, body)
 		}
 	}
 	whole := askAs(access.Admin, h.notify.Page, "GET", "/settings/notifications", nil).Body.String()
-	for _, shown := range []string{`value="https://ntfy.sh/ts-7f3a"`, `value="you@example.org"`, `value="tapeshelf@example.org"`} {
+	for _, shown := range []string{`value="https://ntfy.example.org/ts-7f3a"`, `value="you@example.org"`, `value="tapeshelf@example.org"`} {
 		if !strings.Contains(whole, shown) {
 			t.Errorf("an administrator does not get %s: %s", shown, whole)
 		}
@@ -440,7 +440,7 @@ func TestTest(t *testing.T) {
 
 // The page shows the last message of each channel that is set up, also after something was saved.
 func TestLastMessages(t *testing.T) {
-	a := open(t, "TAPESHELF_NTFY_URL=https://ntfy.sh/ts-7f3a")
+	a := open(t, "TAPESHELF_NTFY_URL=https://ntfy.example.org/ts-7f3a")
 	h := handlers(a)
 	yesterday := golden.Now.AddDate(0, 0, -1)
 	a.last = []notices.Last{

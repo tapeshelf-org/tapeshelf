@@ -455,7 +455,7 @@ type NotificationSettings struct {
                                        // event: tape_needed|problem|job_finished|check_or_copy_due|exporter_failed|tape_ejected|buffer_needed|weekly_summary
     WeeklySummary Setting[bool]        // false: none, whatever its rule says
 }
-type Address struct { Setting[string]; Set bool } // set: there is one; below admin the value is "https://ntfy.sh/…", "smtps://…@smtp.example.org:465", "…@example.org"
+type Address struct { Setting[string]; Set bool } // set: there is one; below admin the value is "https://ntfy.example.org/…", "smtps://…@smtp.example.org:465", "…@example.org"
 type Token struct { ID, Name string; Scopes []string; CreatedAt time.Time; LastUsedAt *time.Time; Secret string } // secret only on create
 
 type LabelLayout struct {

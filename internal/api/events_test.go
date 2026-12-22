@@ -151,7 +151,7 @@ func TestSettingsEvents(t *testing.T) {
 
 			version, _ := w.client.settings("GET", "")
 			w.client.settings("PATCH", fmt.Sprintf(`{"version":%d}`, version))
-			version, _ = w.client.settings("PATCH", fmt.Sprintf(`{"version":%d,"writing":{"staging_gb":%d},"notify":{"ntfy_url":"https://ntfy.sh/ts-7f3a"}}`, version, 200+version))
+			version, _ = w.client.settings("PATCH", fmt.Sprintf(`{"version":%d,"writing":{"staging_gb":%d},"notify":{"ntfy_url":"https://ntfy.example.org/ts-7f3a"}}`, version, 200+version))
 			// The stream shows the settings as GET does to the same caller: the topic of
 			// ntfy only to whoever may change them.
 			w.caller = withScope(scope)

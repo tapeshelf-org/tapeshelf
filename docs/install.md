@@ -605,7 +605,7 @@ None of them is needed. Put them under `environment` in `compose.yml`, and run `
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `TZ` | UTC | your time zone, such as `Europe/Berlin`: for the nightly scan and backup, the quiet hours and all times that tapeshelf shows |
-| `TAPESHELF_NTFY_URL` | none | ntfy topic, e.g. `https://ntfy.sh/ts-7f3a`; without a user, a password or parameters |
+| `TAPESHELF_NTFY_URL` | none | ntfy topic, e.g. `https://ntfy.example.org/ts-7f3a`; without a user, a password or parameters |
 | `TAPESHELF_NTFY_TOKEN_FILE` | none | file with the access token of an ntfy server that needs one |
 | `TAPESHELF_SMTP_URL` | none | mail server, e.g. `smtps://me@smtp.example.org:465`; without a password |
 | `TAPESHELF_SMTP_PASSWORD_FILE` | none | file with the SMTP password |

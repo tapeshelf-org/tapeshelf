@@ -18,7 +18,7 @@ import (
 // compose is what the household has set in compose.yml. The values are locked on the
 // pages of the settings.
 var compose = []string{
-	"TAPESHELF_NTFY_URL=https://ntfy.sh/ts-7f3a",
+	"TAPESHELF_NTFY_URL=https://ntfy.example.org/ts-7f3a",
 	"TAPESHELF_TRUSTED_PROXY=172.20.0.5",
 	"TAPESHELF_USER_HEADER=Remote-User",
 	"TAPESHELF_PROXY_ONLY=true",

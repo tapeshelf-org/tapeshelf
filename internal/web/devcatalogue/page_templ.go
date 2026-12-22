@@ -2003,7 +2003,7 @@ func facts() templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = ui.Code("environment:\n  TAPESHELF_NTFY_URL: https://ntfy.sh/ts-7f3a\n  TAPESHELF_NTFY_TOKEN_FILE: /run/secrets/ntfy    # self-hosted ntfy with auth").Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = ui.Code("environment:\n  TAPESHELF_NTFY_URL: https://ntfy.example.org/ts-7f3a\n  TAPESHELF_NTFY_TOKEN_FILE: /run/secrets/ntfy    # self-hosted ntfy with auth").Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -2956,7 +2956,7 @@ func forms() templ.Component {
 					}()
 				}
 				ctx = templ.InitializeContext(ctx)
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 84, "<input type=\"text\" class=\"mono\" value=\"https://ntfy.sh/ts-7f3a\" readonly>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 84, "<input type=\"text\" class=\"mono\" value=\"https://ntfy.example.org/ts-7f3a\" readonly>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
