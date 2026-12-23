@@ -20,8 +20,9 @@ import (
 // LostVM is the page "Mark a tape as lost or damaged" below its title.
 type LostVM struct {
 	ID      string
-	Safe    NoticeVM  // the first thing that somebody has to know
-	Now     *NoticeVM // what is so already; nil for a tape that counts
+	Safe    NoticeVM   // the first thing that somebody has to know
+	Now     *NoticeVM  // what is so already; nil for a tape that counts
+	Unread  []NoticeVM // about other tapes that somebody should check first
 	Ask     AskVM
 	Where   string // the heading of Sources
 	Sources []SourceVM
@@ -88,7 +89,7 @@ func newHeader(t library.Tape, snapshots bool, fragment string) ui.HeaderProps {
 func newLost(d data, now time.Time) LostVM {
 	p := d.plan
 	vm := LostVM{
-		ID: sse.ID(lostID, p.Tape.ID), Safe: newSafe(d), Now: newNow(d), Ask: newAsk(d, now),
+		ID: sse.ID(lostID, p.Tape.ID), Safe: newSafe(d), Now: newNow(d), Unread: newUnread(d, lostID), Ask: newAsk(d, now),
 		Where: copy.LostWhere(files(p.Files.Files)), KeepTwo: newKeepTwo(d),
 	}
 	if p.Files.Files > 0 {

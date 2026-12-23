@@ -523,6 +523,45 @@ const (
 	RebuildUnsureNote = "Something went wrong with this tape, and no check has read it since. So nobody knows whether anything on it has to be rebuilt."
 )
 
+// UnreadLeft is about files for which a job would not ask for a tape, because the last check could not read
+// them there, although nothing else has them. files is "3 files". without is a tape that may still have them,
+// or empty.
+func UnreadLeft(files, tape, without string, one bool) string {
+	text := files + isAre(one) + "left only on " + tape
+	if without != "" {
+		return "Without " + without + ", " + text
+	}
+	return text
+}
+
+func UnreadLeftNote(tape string, one bool) string {
+	it, them := "They", "them"
+	if one {
+		it, them = "It", "it"
+	}
+	return it + " could not be read there the last time, so the job does not ask for " + tape + " because of " + them +
+		". Check " + tape + " first: another try often succeeds, and then the job takes " + them + " from there."
+}
+
+// UnreadHere is the same on the page of the tape that has them.
+func UnreadHere(files string, one bool) string { return files + isAre(one) + "left only here" }
+
+func UnreadHereNote(one bool) string {
+	it, them := "They", "them"
+	if one {
+		it, them = "It", "it"
+	}
+	return it + " could not be read the last time, so a job that makes a new tape does not ask for this one because of " + them +
+		". Check it first: another try often succeeds."
+}
+
+func isAre(one bool) string {
+	if one {
+		return " is "
+	}
+	return " are "
+}
+
 func RebuildUnsure(tape string) string { return tape + " has to be checked first" }
 
 func RebuildInUse(tape, job string) string {

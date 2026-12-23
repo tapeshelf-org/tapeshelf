@@ -23,6 +23,7 @@ type RebuildVM struct {
 	ID      string
 	Now     *NoticeVM // what has happened to the tape
 	Stop    *NoticeVM
+	Unread  []NoticeVM // about other tapes that somebody should check first
 	Job     JobVM
 	Where   string
 	Sources []SourceVM
@@ -67,7 +68,7 @@ func newJob(tape string, j *job.Job) JobVM {
 
 func newRebuild(d data, now time.Time) RebuildVM {
 	p, t := d.plan, d.plan.Tape
-	vm := RebuildVM{ID: sse.ID(rebuildID, t.ID), Now: newNow(d), RebuildURL: routes.TapeRebuild(t.ID), Job: newJob(t.ID, p.Rebuild)}
+	vm := RebuildVM{ID: sse.ID(rebuildID, t.ID), Now: newNow(d), RebuildURL: routes.TapeRebuild(t.ID), Job: newJob(t.ID, p.Rebuild), Unread: newUnread(d, rebuildID)}
 	if t.Condition == library.OK {
 		vm.Now = nil // Stop says it
 	}

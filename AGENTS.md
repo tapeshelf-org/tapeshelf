@@ -1020,6 +1020,7 @@ err = folder.Check(ctx)
 - **What is added later is the same kind of job**, with `missing_only`. `Kind.Add` finds out from the catalog and the drives whether there is something to do, so nothing has to be remembered over a restart. A hold (`library.HoldCopy`) keeps it from coming back after somebody has cancelled it.
 - **The old tape becomes replaced in the transaction that closes the new one**, in `relay.Work.Finalize`. `Kind.Whole` counts the files of both tapes before that.
 - **`TestPowerCutAnywhere` and `TestPowerCutLater`** cut the power after every second operation of the drive, and `make test-scale` after every one. Change their numbers of operations when the job does more.
+- **`unread.go` is for the pages before the job.** It finds the files for which the job would not ask for a tape (`lacks` says so afterwards, in the log). It must look at the same tapes as the job, so change both together. The search begins with `unreadable_files`, and is no part of `Plan`, which looks at every file.
 
 ### Move a collection to new tapes
 

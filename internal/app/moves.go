@@ -6,6 +6,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/collection/rebuilding"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 )
 
 // UseMoves sets the kind of the jobs that move a collection to tapes of a newer generation.
@@ -22,6 +23,14 @@ func (a *App) MoveCollection(ctx context.Context, collection string) (*job.Job, 
 		return nil, err
 	}
 	return a.QueueJob(ctx, rebuilding.MoveRequest{Collection: collection}.Spec())
+}
+
+// UnreadForMove is UnreadForRebuild for a move of a collection to a generation, as MigrationPlan shows it.
+func (a *App) UnreadForMove(ctx context.Context, collection string, to tape.Generation) ([]rebuilding.Unread, error) {
+	if a.moves == nil { // as in a test without jobs
+		return nil, nil
+	}
+	return a.moves.UnreadForMove(ctx, collection, to)
 }
 
 // ReplaceTapes lets the new tapes that a job of MoveCollection has made count instead of the old ones. It

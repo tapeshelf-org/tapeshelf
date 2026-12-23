@@ -26,6 +26,16 @@ func (a *App) RebuildTape(ctx context.Context, id string, waitForCopy bool) (*jo
 	return a.QueueJob(ctx, rebuilding.Request{Tape: p.Tape.ID, WaitForCopy: waitForCopy, Adds: p.Adds}.Spec())
 }
 
+// UnreadForRebuild returns the tapes for which a rebuild of a tape would not ask because of some files, although
+// nothing else has them: the last check could not read them there. With gone, it is as if the tape were lost
+// already. It is quick, unlike RecoveryPlan.
+func (a *App) UnreadForRebuild(ctx context.Context, id string, gone bool) ([]rebuilding.Unread, error) {
+	if a.rebuilds == nil { // as in a test without jobs
+		return nil, nil
+	}
+	return a.rebuilds.UnreadForRebuild(ctx, id, gone)
+}
+
 // JobRebuilding returns the unfinished job that rebuilds a tape, or nil. It is quick, unlike
 // RecoveryPlan, which has the same job.
 func (a *App) JobRebuilding(ctx context.Context, id string) (*job.Job, error) {

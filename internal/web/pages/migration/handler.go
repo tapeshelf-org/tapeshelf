@@ -20,6 +20,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/access"
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection/rebuilding"
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
@@ -37,6 +38,7 @@ type App interface {
 	MigrationPlan(ctx context.Context, r app.MigrationRequest) (app.MigrationPlan, error)
 	ApplyMigration(ctx context.Context, r app.MigrationRequest, version string) (app.MigrationPlan, error)
 	MigrationMove(ctx context.Context, collection string) (app.MoveProgress, error)
+	UnreadForMove(ctx context.Context, collection string, to tape.Generation) ([]rebuilding.Unread, error)
 	MoveCollection(ctx context.Context, collection string) (*job.Job, error)
 	ReplaceTapes(ctx context.Context, job, missing int64, keepOld bool) ([]library.Tape, error)
 	RetireTape(ctx context.Context, id string, d library.Disposition, missing, version int64) (library.Tape, error)
@@ -112,6 +114,17 @@ func (h *Handler) Tapes(w http.ResponseWriter, r *http.Request) {
 		live.Fail(w, layout.Settings, err)
 		return
 	}
+	for _, m := range d.plan.Moves {
+		if !m.Chosen || m.Begun() {
+			continue
+		}
+		some, err := h.app.UnreadForMove(r.Context(), m.Collection, d.plan.Request.Generation)
+		if err != nil {
+			live.Fail(w, layout.Settings, err)
+			return
+		}
+		d.unread = append(d.unread, some...)
+	}
 	vm := newTapes(d)
 	vm.Changed = live.Fragment(changedID)
 	vm.Shell = live.Shell(copy.MigrationPlan, layout.Settings)
@@ -160,6 +173,7 @@ type data struct {
 	asked       app.MigrationRequest // what the address says
 	plan        app.MigrationPlan
 	collections map[string]collection.Collection
+	unread      []rebuilding.Unread // only for the page with the new tapes
 }
 
 func (h *Handler) load(r *http.Request) (d data, err error) {

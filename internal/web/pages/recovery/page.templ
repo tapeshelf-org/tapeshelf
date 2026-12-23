@@ -25,6 +25,9 @@ templ Lost(vm LostVM) {
 			@notice(*vm.Now)
 		}
 		@notice(vm.Safe)
+		for _, n := range vm.Unread {
+			@notice(n)
+		}
 		@ui.Two(ui.Ratio32) {
 			<div>
 				if ui.May(ctx, "POST", vm.Ask.MarkURL) {
@@ -172,6 +175,9 @@ templ Rebuild(vm RebuildVM) {
 		}
 		if vm.Stop != nil {
 			@notice(*vm.Stop)
+		}
+		for _, n := range vm.Unread {
+			@notice(n)
 		}
 		@Job(vm.Job)
 		if vm.Stop == nil {

@@ -71,6 +71,7 @@ func TestMoveBringsWhatOnlyAKeptTapeHas(t *testing.T) {
 				s.must(os.Remove(s.nas.path(only)))
 				s.scan()
 
+				var before func() // the job is added
 				move := func(serial string, made *fake.Tape) (job int64) {
 					t.Helper()
 					s.must(s.drive.PullOut())
@@ -81,6 +82,9 @@ func TestMoveBringsWhatOnlyAKeptTapeHas(t *testing.T) {
 					s.plugging.Lock()
 					s.drive, s.drives = next, []*drive{next}
 					s.plugging.Unlock()
+					if before != nil {
+						before()
+					}
 					job = send[api.Job](s, http.MethodPost, "/api/v1/migration/collections/"+games+"/start", nil).ID
 					s.feed(job, tapes, made)
 					tapes = append(tapes, made)
@@ -156,6 +160,11 @@ func TestMoveBringsWhatOnlyAKeptTapeHas(t *testing.T) {
 					}
 				}
 
+				// Whoever looks at the plan learns before the job which tape it will not ask for.
+				before = func() {
+					s.wantUnread(tt.others == "", routes.MigrationPlan(), "1 file is left only on T001", routes.TapeCheck("T001"))
+					s.wantUnread(tt.others == "", routes.TapesWith(routes.TapesView{Tape: "T001"}), "1 file is left only here", routes.TapeCheck("T001"))
+				}
 				second := move("NEW", s.tape(fake.TapeOptions{Generation: 7, Capacity: 6 * tapeSize}))
 				if tt.others == "" {
 					// Somebody accepts that, and T001 stays what it is, because the file is only there.
@@ -202,6 +211,17 @@ func TestMoveBringsWhatOnlyAKeptTapeHas(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+// wantUnread says whether a page names a tape with files that a job would not ask for, with the button that
+// checks it.
+func (s *scenario) wantUnread(want bool, path, says, check string) {
+	s.t.Helper()
+	page, err := s.process.request(http.MethodGet, path, nil)
+	s.must(err)
+	if got := strings.Contains(words(string(page)), says); got != want || want && !strings.Contains(string(page), `"`+check+`"`) {
+		s.t.Errorf("%s says %q: %t, want %t with the button %s:\n%s", path, says, got, want, check, words(string(page)))
 	}
 }
 
@@ -257,9 +277,19 @@ func TestOnlyAKeptTapeIsLeft(t *testing.T) {
 				s.must(s.drive.PullOut())
 				s.pass(time.Minute)
 				send[api.Tape](s, http.MethodPost, "/api/v1/tapes/T003/lost", object{"reason": library.Lost})
-				// No job asks for what the last reading of T001 could not read, before a check has read it.
+				// No job asks for what the last reading of T001 could not read, before a check has read it. The pages
+				// before the job say so.
+				unread := func(want bool) {
+					t.Helper()
+					for _, page := range []string{routes.Fragment("recovery-lost-T003"), routes.Fragment("recovery-rebuild-T003"), routes.TapesWith(routes.TapesView{Tape: "T003"})} {
+						s.wantUnread(want, page, "1 file is left only on T001", routes.TapeCheck("T001"))
+					}
+					s.wantUnread(want, routes.TapesWith(routes.TapesView{Tape: "T001"}), "1 file is left only here", routes.TapeCheck("T001"))
+				}
+				unread(true)
 				s.insert(tapes[0])
 				s.wait(s.check(), "done")
+				unread(false)
 
 				left := get[api.Tape](s, "/api/v1/tapes/T001").UsedBytes
 				e, o := get[api.Exposure](s, "/api/v1/exposure"), get[api.Overview](s, "/api/v1/overview")

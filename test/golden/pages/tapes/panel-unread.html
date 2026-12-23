@@ -1,0 +1,69 @@
+<section id="tapes-panel-T001" aria-label="Details of the tape">
+  <div class="box box--strong">
+    <div>
+      <div class="tapes-head">
+        <h2>
+          <b>PS5</b>
+          &#32;Vol. 1
+        </h2>
+        <code>T001</code>
+      </div>
+      <p class="caption" role="status">Check due · 1.46 TB · 96 items · Home</p>
+    </div>
+    <div class="box box--warn">
+      <h3>3 files are left only on T101</h3>
+      <p class="small">They could not be read there the last time, so the job does not ask for T101 because of them. Check T101 first: another try often succeeds, and then the job takes them from there.</p>
+      <div class="row">
+        <button type="button" id="tapes-panel-T001:post:/tapes/T101/check" class="btn btn--44" hx-action="/tapes/T101/check" hx-method="post" hx-target="#tapes-panel-T001" hx-swap="outerMorph" hx-sync="drop" aria-label="Check now, T101">Check now</button>
+      </div>
+    </div>
+    <div class="box box--raised">
+      <h3>2 copies, as the collection asks</h3>
+      <p class="small">T001 at Home, T101 at Family house.</p>
+    </div>&#32;
+    <dl class="kv">
+      <dt>Collection</dt>
+      <dd>
+        <a href="/collections/ps5/settings">PS5</a>&#32;
+      </dd>
+      <dt>Last check</dt>
+      <dd>&#32;Dec 9, 2025 · written and read back, 96 of 96 items OK. The next one has been due since Dec 9.</dd>
+      <dt>Barcode</dt>
+      <dd>
+        <code>T00001L5</code>
+        &#32;· 7 loads
+      </dd>
+    </dl>
+    <div class="box box--inset">
+      <div class="tapes-readable">
+        <h3>Readable without tapeshelf</h3>
+        <code>/_tapeshelf/</code>
+      </div>
+      <ul class="tapes-files">
+        <li>
+          <code>README.txt</code>
+          &#32;what this is, how to get files back
+        </li>
+        <li>
+          <code>manifest.csv.zst</code>
+          &#32;12,903 files in 96 items, with sha256
+        </li>
+        <li>
+          <code>catalog.db.zst</code>
+          &#32;1 tape, as of Dec 9, 2025
+        </li>
+      </ul>
+      <p class="hint">
+        Kept in the tape&#39;s small index area, so it reads in seconds. The cartridge chip also says&#32;
+        <span class="soft">PS5 Vol. 1</span>
+        .
+      </p>
+    </div>
+    <div class="row">
+      <a class="btn btn--44" href="/tapes/T001/files">Browse files</a>
+      <button type="button" id="tapes-panel-T001:post:/tapes/T001/check" class="btn btn--44" hx-action="/tapes/T001/check" hx-method="post" hx-target="#tapes-panel-T001" hx-swap="outerMorph" hx-sync="drop" aria-label="Check now, T001">Check now</button>
+      <a class="btn btn--44" href="/labels?select=tapes&amp;tapes=T001">Print label</a>
+    </div>&#32;
+    <a class="small" href="/tapes/T001/lost">Mark as lost or damaged…</a>
+  </div>
+</section>

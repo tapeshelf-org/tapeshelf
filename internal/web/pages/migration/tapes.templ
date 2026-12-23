@@ -70,6 +70,20 @@ templ TapesForm(vm TapesFormVM) {
 						<p>{ vm.Problem }</p>
 					}
 				}
+				for _, u := range vm.Unread {
+					@ui.Box(ui.BoxProps{Kind: ui.BoxWarn}) {
+						<h3>{ u.Title }</h3>
+						<p>{ u.Text }</p>
+						<div class="row">
+							if u.Check.Label != "" {
+								@ui.ActionBtn(u.Check)
+							}
+							if u.See.Href != "" {
+								@ui.Btn(ui.BtnProps{Label: u.See.Label, Href: u.See.Href, Size: ui.Size40})
+							}
+						</div>
+					}
+				}
 				if vm.Empty.Title != "" {
 					@ui.Box(ui.BoxProps{Kind: ui.BoxDashed}) {
 						<p><b>{ vm.Empty.Title }</b></p>

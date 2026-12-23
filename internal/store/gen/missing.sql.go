@@ -177,6 +177,94 @@ func (q *Queries) CountFilesOnTape(ctx context.Context, tape int64) (CountFilesO
 	return i, err
 }
 
+const countLeftUnreadable = `-- name: CountLeftUnreadable :many
+WITH unread AS (
+    SELECT u.tape_id, c.id AS content,
+        CASE WHEN t.pack_id IS NULL THEN t.part_offset ELSE 0 END AS begins,
+        CASE WHEN t.pack_id IS NULL THEN t.part_offset + t.size ELSE c.size END AS ends
+    FROM json_each(CAST(?3 AS TEXT)) one CROSS JOIN unreadable_files u ON u.tape_id = one.value CROSS JOIN tape_files t ON t.id = u.tape_file
+    LEFT JOIN pack_members m ON m.pack_id = t.pack_id AND m.offset = u.offset CROSS JOIN contents c ON c.id = coalesce(t.content_id, m.content_id)
+    WHERE c.size > 0 AND NOT EXISTS (SELECT 1 FROM files f WHERE f.content_id = c.id AND f.nas = 0)
+), entries AS (
+    SELECT w.tape_id, w.content, x.id AS tape_file, 0 AS place, x.tape_id AS has, x.file_id AS file, x.part_offset AS begins, x.part_offset + x.size AS ends
+    FROM unread w CROSS JOIN tape_files x ON x.content_id = w.content WHERE x.part_offset >= w.begins AND x.part_offset + x.size <= w.ends
+    UNION ALL
+    SELECT w.tape_id, w.content, x.id, n.offset, x.tape_id, n.file_id, 0, c.size
+    FROM unread w CROSS JOIN contents c ON c.id = w.content CROSS JOIN pack_members n ON n.content_id = w.content CROSS JOIN tape_files x ON x.pack_id = n.pack_id
+    WHERE w.begins = 0 AND w.ends = c.size
+), pieces AS (
+    SELECT e.tape_id, e.content, e.file, e.begins, e.ends, 1 AS source FROM entries e
+    WHERE e.has IN (SELECT one.value FROM json_each(CAST(?4 AS TEXT)) one)
+        OR EXISTS (SELECT 1 FROM missing_files l WHERE l.tape_file = e.tape_file AND l.offset = e.place AND l.tape_id IN (SELECT one.value FROM json_each(CAST(?4 AS TEXT)) one))
+    UNION SELECT e.tape_id, e.content, e.file, e.begins, e.ends, 2 FROM entries e
+    WHERE e.has IN (SELECT one.value FROM json_each(CAST(?5 AS TEXT)) one)
+        OR EXISTS (SELECT 1 FROM missing_files l WHERE l.tape_file = e.tape_file AND l.offset = e.place AND l.tape_id IN (SELECT one.value FROM json_each(CAST(?5 AS TEXT)) one))
+)
+SELECT piece.tape_id, count(*) AS files FROM pieces piece
+WHERE (piece.source = 1 OR (piece.tape_id, piece.content, piece.begins) NOT IN (SELECT o.tape_id, o.content, o.begins FROM pieces o WHERE o.source = 1))
+    AND NOT EXISTS (
+        SELECT 1 FROM tape_files x WHERE x.content_id = piece.content AND x.part_offset <= piece.begins AND x.part_offset + x.size >= piece.ends
+            AND x.tape_id IN (SELECT one.value FROM json_each(CAST(?1 AS TEXT)) one)
+            AND NOT EXISTS (SELECT 1 FROM unreadable_files b WHERE b.tape_file = x.id)
+            AND (x.tape_id <> ?2 OR x.verified_at IS NOT NULL AND EXISTS (
+                SELECT 1 FROM tape_readings r WHERE r.tape_id = x.tape_id AND (x.partition, x.start_block, x.id) <= (r.partition, r.start_block, r.tape_file))))
+    AND NOT EXISTS (
+        SELECT 1 FROM pack_members n CROSS JOIN tape_files x ON x.pack_id = n.pack_id WHERE n.content_id = piece.content
+            AND x.tape_id IN (SELECT one.value FROM json_each(CAST(?1 AS TEXT)) one)
+            AND NOT EXISTS (SELECT 1 FROM unreadable_files b WHERE b.tape_file = x.id AND b.offset = n.offset)
+            AND (x.tape_id <> ?2 OR x.verified_at IS NOT NULL AND EXISTS (
+                SELECT 1 FROM tape_readings r WHERE r.tape_id = x.tape_id AND (x.partition, x.start_block, x.id) <= (r.partition, r.start_block, r.tape_file))))
+GROUP BY piece.tape_id ORDER BY piece.tape_id
+`
+
+type CountLeftUnreadableParams struct {
+	Sources string
+	Partly  int64
+	Unread  string
+	Wanted  string
+	Beside  string
+}
+
+type CountLeftUnreadableRow struct {
+	TapeID int64
+	Files  int64
+}
+
+// How many files are left only where the last check could not read them, by the tape that has them there:
+// no job asks for a tape because of these. unread, wanted, beside and sources are JSON arrays of numbers in
+// the table of tapes: whose unreadable files count, the tapes whose files are wanted, with what they lack,
+// those of which the rest is wanted too, and the tapes from which a job would take a file. Of the tape partly,
+// which can be 0, only what its last check has read is there. The search begins with what is unreadable, which
+// is little, and looks for each such content by itself. source is 1 for a file of wanted, and 2 for one of beside.
+func (q *Queries) CountLeftUnreadable(ctx context.Context, arg CountLeftUnreadableParams) ([]CountLeftUnreadableRow, error) {
+	rows, err := q.db.QueryContext(ctx, countLeftUnreadable,
+		arg.Sources,
+		arg.Partly,
+		arg.Unread,
+		arg.Wanted,
+		arg.Beside,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountLeftUnreadableRow
+	for rows.Next() {
+		var i CountLeftUnreadableRow
+		if err := rows.Scan(&i.TapeID, &i.Files); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countMissingFiles = `-- name: CountMissingFiles :many
 SELECT tape_id, count(*) AS files FROM missing_files WHERE own = 0 GROUP BY tape_id
 `
@@ -499,6 +587,34 @@ func (q *Queries) ListMissingFiles(ctx context.Context, arg ListMissingFilesPara
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTapesWithUnreadable = `-- name: ListTapesWithUnreadable :many
+SELECT tapes.id FROM tapes WHERE EXISTS (SELECT 1 FROM unreadable_files u WHERE u.tape_id = tapes.id) ORDER BY tapes.id
+`
+
+// The tapes with a file that the last check could not read. It asks each tape, and not each file.
+func (q *Queries) ListTapesWithUnreadable(ctx context.Context) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listTapesWithUnreadable)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

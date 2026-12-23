@@ -21,6 +21,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/access"
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection/rebuilding"
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
@@ -46,6 +47,7 @@ type App interface {
 	Trips(ctx context.Context) ([]library.Trip, error)
 	Drives() []drives.Drive
 	CannotRead(t library.Tape) bool
+	UnreadForRebuild(ctx context.Context, id string, gone bool) ([]rebuilding.Unread, error)
 	TapeHasSummary(ctx context.Context, t library.Tape) (bool, error)
 
 	EditTape(ctx context.Context, id string, version int64, set library.Changes) (library.Tape, error)
@@ -188,6 +190,9 @@ func (h *Handler) panel(ctx context.Context, tape string) (templ.Component, erro
 			return nil, err
 		}
 		d.cannotRead = h.app.CannotRead(t)
+		if d.unread, err = h.app.UnreadForRebuild(ctx, tape, false); err != nil {
+			return nil, err
+		}
 	}
 	if t, ok := d.tape(tape); ok && counts(t) && collections.CanKeepTwo(d.collection(t.Collection)) {
 		follows, err := h.app.SecondCopies(ctx, t.Collection)

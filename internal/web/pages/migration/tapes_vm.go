@@ -10,6 +10,7 @@ import (
 
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection/rebuilding"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
@@ -38,6 +39,7 @@ type TapesFormVM struct {
 	FromNote    string
 	Room        string // if the staging folder is too small
 	Summary     string
+	Unread      []UnreadVM
 	Tapes       []TapeVM
 	Empty       BlockVM
 	Naming      string
@@ -48,6 +50,14 @@ type TapesFormVM struct {
 // NamingVM is the example after Naming, with the name of a merged tape in bold. It is empty when no
 // collection has several old tapes.
 type NamingVM struct{ Name, After string }
+
+// UnreadVM is a tape for which the job would not ask because of files that only it has. Check is the button that
+// checks it, or See leads to the job that needs it.
+type UnreadVM struct {
+	Title, Text string
+	Check       ui.Action
+	See         ui.Link
+}
 
 // PickVM is a collection that can be moved. Begun ones cannot be taken out again.
 type PickVM struct {
@@ -149,6 +159,9 @@ func newTapes(d data) TapesPageVM {
 			next = &p.Moves[i]
 		}
 	}
+	for _, u := range d.unread {
+		f.Unread = append(f.Unread, newUnread(u))
+	}
 	f.Naming = copy.MoveNaming(format.Bytes(p.PerTape))
 	oldGeneration := names(p, anyOf)
 	movable := slices.ContainsFunc(p.Moves, func(m app.Move) bool { return len(m.Old) > 0 })
@@ -192,6 +205,18 @@ func newTapes(d data) TapesPageVM {
 			Form: tapesFormID, Kind: ui.BtnPrimary, Size: ui.Size40,
 		}
 	}
+	return vm
+}
+
+func newUnread(u rebuilding.Unread) UnreadVM {
+	id, one := u.Tape.ID, u.Files == 1
+	vm := UnreadVM{Title: copy.UnreadLeft(format.CountOf(u.Files, "file", "files"), id, u.Without, one), Text: copy.UnreadLeftNote(id, one)}
+	if u.Job != 0 {
+		vm.Text += " " + copy.RebuildInUse(id, strconv.FormatInt(u.Job, 10))
+		vm.See = ui.Link{Label: copy.TapeSeeJob, Href: routes.Jobs()}
+		return vm
+	}
+	vm.Check = ui.Action{Label: copy.TapeCheckNow, Of: id, URL: routes.TapeCheck(id), Target: "#" + changedID, Size: ui.Size40}
 	return vm
 }
 

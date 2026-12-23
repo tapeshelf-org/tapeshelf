@@ -70,9 +70,7 @@ func (k *Kind) plan(ctx context.Context, q *gen.Queries, number string) (*Plan, 
 	if err != nil {
 		return nil, err
 	}
-	now := slices.IndexFunc(v.Copies, func(c library.Copy) bool {
-		return c.Number == t.Copy && c.State == library.CopyWritten && c.Tape != t.ID
-	})
+	now := inItsPlace(v, t)
 	switch {
 	case collection.Kind(relay.CollectionOf(collections, t).Kind) == collection.Snapshot:
 		return refuse(p, "%s is a tape of snapshots, and these are not rebuilt. What is on the NAS goes on a tape with the next snapshot, and the older ones can be restored from every tape that still has them.", t.ID)
@@ -92,8 +90,8 @@ func (k *Kind) plan(ctx context.Context, q *gen.Queries, number string) (*Plan, 
 		return refuse(p, "%s is %s, so nobody misses it.", t.ID, t.Condition)
 	case t.Replaces != "":
 		return refuse(p, "%s was never completed, so it has nothing that could be rebuilt. Rebuild %s.", t.ID, t.Replaces)
-	case now >= 0:
-		return refuse(p, "%s is already copy %d of %s.", v.Copies[now].Tape, t.Copy, t.Name)
+	case now != nil:
+		return refuse(p, "%s is already copy %d of %s.", now.Tape, t.Copy, t.Name)
 	case t.Condition == library.OK && !t.Suspect && !p.Adds:
 		return refuse(p, "%s counts, and nothing is missing on it, so there is nothing to rebuild. Check it if you do not trust it.", t.ID)
 	}
@@ -135,6 +133,17 @@ func (k *Kind) plan(ctx context.Context, q *gen.Queries, number string) (*Plan, 
 	}
 	p.HasRoom = p.Free >= p.Needed
 	return p, nil
+}
+
+// inItsPlace returns the same copy of the volume on another tape, or nil.
+func inItsPlace(v library.Volume, t library.Tape) *library.Copy {
+	i := slices.IndexFunc(v.Copies, func(c library.Copy) bool {
+		return c.Number == t.Copy && c.State == library.CopyWritten && c.Tape != t.ID
+	})
+	if i < 0 {
+		return nil
+	}
+	return &v.Copies[i]
 }
 
 // driveFor chooses the drive for a job about a tape. best is nil if none can do it, and only is the

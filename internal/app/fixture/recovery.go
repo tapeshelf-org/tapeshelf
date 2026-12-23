@@ -11,6 +11,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection/rebuilding"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
@@ -114,6 +115,16 @@ func (h *household) chainOf(t library.Tape, taken []app.Snapshot) *library.Snaps
 		}
 	}
 	return e
+}
+
+// UnreadForRebuild is empty, because every file of the household that a check could not read is somewhere else.
+func (a *App) UnreadForRebuild(context.Context, string, bool) ([]rebuilding.Unread, error) {
+	return nil, nil
+}
+
+// UnreadForMove is empty for the same reason.
+func (a *App) UnreadForMove(context.Context, string, tape.Generation) ([]rebuilding.Unread, error) {
+	return nil, nil
 }
 
 // JobRebuilding is nil, because no job of the household rebuilds a tape.

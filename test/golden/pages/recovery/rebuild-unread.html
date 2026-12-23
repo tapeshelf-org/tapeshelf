@@ -1,0 +1,93 @@
+<section id="recovery-rebuild-T001" class="stack" aria-label="Rebuild a damaged tape">
+  <div class="box box--warn">
+    <div class="recovery-notice">
+      <div class="grow">
+        <h2>T001 is marked as lost</h2>
+        <p>It does not count as a copy. Nothing was deleted from the catalog: if the tape turns up, mark it as found, and it is what it was.</p>
+      </div>
+      <div class="row">
+        <a class="btn" href="/tapes/T001/lost">What happened to it</a>
+      </div>
+    </div>
+  </div>
+  <div class="box box--warn">
+    <div class="recovery-notice">
+      <div class="grow">
+        <h2>Without T001, 3 files are left only on T101</h2>
+        <p>They could not be read there the last time, so the job does not ask for T101 because of them. Check T101 first: another try often succeeds, and then the job takes them from there.</p>
+      </div>
+      <div class="row">
+        <button type="button" id="recovery-rebuild-T001:post:/tapes/T101/check" class="btn btn--40" hx-action="/tapes/T101/check" hx-method="post" hx-target="#recovery-rebuild-T001" hx-swap="outerMorph" hx-sync="drop" aria-label="Check now, T101">Check now</button>
+      </div>
+    </div>
+  </div>
+  <div id="recovery-job-T001" class="recovery-job" role="status"></div>
+  <div class="two">
+    <div>
+      <div class="box">
+        <div class="heading">
+          <div class="heading-text">
+            <h2>Where the 12,903 files come from</h2>
+            <span class="caption">closest first</span>
+          </div>
+        </div>
+        <ul class="rows">
+          <li>
+            <span class="recovery-number">1</span>
+            <div class="grow">
+              <b>Your NAS</b>
+              <p>With the same content as on T001, as of the scan on Dec 18, 21:21.</p>
+            </div>
+            <b class="recovery-amount text-ok">12,894 files</b>
+          </li>
+          <li>
+            <span class="recovery-number">2</span>
+            <div class="grow">
+              <b>T101, copy 2 at Family house</b>
+              <p>The NAS does not have them any more. All of this tape was read back on Oct 11.</p>
+            </div>
+            <b class="recovery-amount text-warn">9 files</b>
+          </li>
+        </ul>
+        <div class="box box--warn">
+          <p>Without T101, the new tape gets 12,894 files. The other 9 files can follow the next time T101 is in the drive. Until then, nothing else has them. If the job waits instead, it reads everything else, asks for T101, copy 2 at Family house, and writes the new tape only after that.</p>
+        </div>&#32;
+        <div class="heading">
+          <div class="heading-text">
+            <h2>New tape</h2>
+          </div>
+        </div>
+        <dl class="kv">
+          <dt>Label</dt>
+          <dd>PS5 Vol. 1</dd>
+          <dt>New number</dt>
+          <dd>
+            <code>T012</code>
+            , the next free one · replaces T001
+          </dd>
+          <dt>Time</dt>
+          <dd>about 3 h to read T001 and the NAS, then about 4 h to write, then about 3 h to read it back. Waiting for T101 adds about 5 min of reading.</dd>&#32;
+          <dt>Blank tape</dt>
+          <dd>you have 3 blank LTO-5 tapes, and the jobs in the queue need 3 of them: buy 1 blank LTO-5 tape&#32;</dd>&#32;
+          <dt>T001</dt>
+          <dd>stays marked as lost. If you find it before T012 is complete, it counts again</dd>
+        </dl>
+        <div class="row">
+          <button type="button" id="recovery-rebuild-T001:post:/tapes/T001/rebuild:false" class="btn btn--primary btn--44" hx-action="/tapes/T001/rebuild" hx-method="post" hx-target="#recovery-rebuild-T001" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;wait_for_copy&#34;:&#34;false&#34;}">Rebuild now</button>
+          <button type="button" id="recovery-rebuild-T001:post:/tapes/T001/rebuild:true" class="btn btn--44" hx-action="/tapes/T001/rebuild" hx-method="post" hx-target="#recovery-rebuild-T001" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;wait_for_copy&#34;:&#34;true&#34;}">Wait for T101</button>
+          <a class="small" href="/trips">Plan the trip</a>
+        </div>
+      </div>
+    </div>
+    <aside>
+      <div class="box box--raised">
+        <div class="heading">
+          <div class="heading-text">
+            <h2>Afterwards</h2>
+          </div>
+        </div>
+        <p>The new tape gets its own /_tapeshelf/ folder and a fresh copy of the catalog. The volume keeps its name, PS5 Vol. 1, and only the number of its tape changes.</p>
+      </div>
+    </aside>
+  </div>
+</section>

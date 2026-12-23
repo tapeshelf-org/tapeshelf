@@ -184,8 +184,11 @@ templ notice(n NoticeVM) {
 	@ui.Box(ui.BoxProps{Kind: n.Kind}) {
 		<h3>{ n.Title }</h3>
 		<p class="small">{ n.Text }</p>
-		if len(n.Links) > 0 || n.KeepTwo.Button.Label != "" {
+		if n.Action.Label != "" || len(n.Links) > 0 || n.KeepTwo.Button.Label != "" {
 			<div class="row">
+				if n.Action.Label != "" {
+					@ui.ActionBtn(n.Action)
+				}
 				if n.KeepTwo.Button.Label != "" {
 					@collections.KeepTwo(n.KeepTwo)
 				}

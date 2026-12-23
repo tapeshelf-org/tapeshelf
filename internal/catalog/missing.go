@@ -205,6 +205,43 @@ func (t Tx) MissingOnTapes(tape int64) (map[int64]int64, error) {
 	return counts, err
 }
 
+// Wanted says which files LeftUnreadable looks for, and where. All are numbers of tapes in the table.
+type Wanted struct {
+	On     []int64 // what is on these tapes, or known to be missing there
+	Beside []int64 // what these have besides
+	Unread []int64 // whose unreadable files count
+	// Sources are the tapes from which a job would take a file, except for what the last check could not
+	// read there. Of the tape Partly, only what that check has read counts. It is 0 for none.
+	Sources []int64
+	Partly  int64
+}
+
+// LeftUnreadable returns how many files are left only where the last check could not read them, by the tape
+// that has them there: neither the NAS nor a source has them. It looks only at what is known to be unreadable,
+// so it is quick for a large catalog.
+func (t Tx) LeftUnreadable(w Wanted) (map[int64]int64, error) {
+	if len(w.Unread) == 0 {
+		return nil, nil
+	}
+	p := gen.CountLeftUnreadableParams{Partly: w.Partly}
+	for to, rows := range map[*string][]int64{&p.Wanted: w.On, &p.Beside: w.Beside, &p.Unread: w.Unread, &p.Sources: w.Sources} {
+		list, err := json.Marshal(slices.Concat([]int64{}, rows))
+		if err != nil {
+			return nil, err
+		}
+		*to = string(list)
+	}
+	rows, err := t.q.CountLeftUnreadable(t.ctx, p)
+	counts := map[int64]int64{}
+	for _, r := range rows {
+		counts[r.TapeID] = r.Files
+	}
+	return counts, err
+}
+
+// TapesWithUnreadable returns the tapes with a file that the last check could not read.
+func (t Tx) TapesWithUnreadable() ([]int64, error) { return t.q.ListTapesWithUnreadable(t.ctx) }
+
 // MoveMissing says that another tape has taken the place of one, and lacks what that one lacked and
 // the job has not found.
 func (t Tx) MoveMissing(tape, by int64) error {

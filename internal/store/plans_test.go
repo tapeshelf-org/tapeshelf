@@ -105,12 +105,13 @@ var first = map[string]bool{"HasAttributeSets": true, "SumBeforeUnreadable": tru
 
 // sorts has queries that may sort. SumElsewhere adds up the files of one tape, into as many
 // rows as there are folders with files that exist nowhere else. SumBeforeUnreadable looks for
-// the first of the files that cannot be read. CountMissingOnTapes counts a file once for each tape.
+// the first of the files that cannot be read. CountMissingOnTapes and CountLeftUnreadable count a file once
+// for each tape.
 // ListTapesBelow keeps each tape once, of a few, and ListMonthsOnTape and ListMonthsOnTapes sort months.
 // CountSummaryEntries sorts the groups of one answer of an exporter, once after it arrived. FindSummariesByPath
 // and FindSummariesByTitle sort the few entries that a search may load; see fewEntries in catalog.
 // ListItemsOnTape adds up the files of one tape by item, for one print.
-var sorts = map[string]bool{"ListItemsOnTape": true, "ListMonthsOnTape": true, "SumElsewhere": true, "SumUnreadableElsewhere": true, "SumUnverifiedByItem": true, "SumBeforeUnreadable": true, "CountMissingOnTapes": true, "CountNotMoved": true, "CountOnlyThere": true, "SumOnOlder": true, "SumOnlyBeside": true, "ListTapesBelow": true, "ListMonthsOnTapes": true, "CountSummaryEntries": true, "FindSummariesByPath": true, "FindSummariesByTitle": true}
+var sorts = map[string]bool{"ListItemsOnTape": true, "ListMonthsOnTape": true, "SumElsewhere": true, "SumUnreadableElsewhere": true, "SumUnverifiedByItem": true, "SumBeforeUnreadable": true, "CountMissingOnTapes": true, "CountNotMoved": true, "CountOnlyThere": true, "SumOnOlder": true, "SumOnlyBeside": true, "CountLeftUnreadable": true, "ListTapesBelow": true, "ListMonthsOnTapes": true, "CountSummaryEntries": true, "FindSummariesByPath": true, "FindSummariesByTitle": true}
 
 // These are the stand-ins for the benchmark with five million files.
 func TestCatalogQueryPlans(t *testing.T) {
@@ -316,7 +317,11 @@ func TestCatalogQueryPlans(t *testing.T) {
 		"SumOnOlder":     {"SCAN one VIRTUAL TABLE", "SEARCH t USING INDEX tape_files_by_position (tape_id=?)", "SEARCH x USING INDEX tape_files_by_position (tape_id=?)", "PRIMARY KEY (pack_id=?)", listOf},
 		"SumOnlyBeside": {"SCAN one VIRTUAL TABLE", "SEARCH t USING INDEX tape_files_by_position (tape_id=?)", "SEARCH x USING INDEX tape_files_by_pack (pack_id=?)", "SEARCH m USING PRIMARY KEY (pack_id=?)",
 			"SEARCH x USING INDEX tape_files_by_content (content_id=?)", "SEARCH n USING COVERING INDEX pack_members_by_content (content_id=?)", "missing_files_for_good (tape_id=?)"},
-		"CountMissingFiles":        {"COVERING INDEX missing_files_for_good"},
+		"CountMissingFiles": {"COVERING INDEX missing_files_for_good"},
+		// It begins with what is unreadable on a few tapes, and never reads the list of a whole tape.
+		"ListTapesWithUnreadable": {"unreadable_files_by_tape (tape_id=?)"},
+		"CountLeftUnreadable": {"SCAN one VIRTUAL TABLE", "unreadable_files_by_tape (tape_id=?)", "SEARCH t " + byID, "files_by_content (content_id=? AND nas=?)",
+			"SEARCH x USING INDEX tape_files_by_content (content_id=?)", "pack_members_by_content (content_id=?)", "SEARCH x USING INDEX tape_files_by_pack (pack_id=?)", "SEARCH b USING PRIMARY KEY (tape_file=?"},
 		"CountMissingOnTapes":      {listOf, "tape_files_by_content (content_id=?)", "pack_members_by_content (content_id=?)", "tape_files_by_pack (pack_id=?)"},
 		"DeleteMissingThatIsThere": {listOf, "tape_files_by_content (content_id=?)", "pack_members_by_content (content_id=?)", "tape_files_by_pack (pack_id=?)"},
 		"CountFilesOnTape":         {"tape_files_by_position (tape_id=?)", "PRIMARY KEY (pack_id=?)"},

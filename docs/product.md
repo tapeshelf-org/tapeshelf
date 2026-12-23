@@ -467,6 +467,7 @@ Its numbers are those of the other pages. What those do not explain:
 - **The plan trusts the last scan about the NAS**, which knows most files only by their size and date. The job compares each file with its sha256 when it copies it. One that has changed in secret comes from the next source.
 - **The plan says what it takes**: the next free number, the time of each step (see "Rebuilding a volume"), and how many blank tapes there are, how many of them the jobs in the queue need, and what to buy if that is not enough. Where another copy has to be brought, it says what "Rebuild now" leaves out and what "Wait for T101" does instead. While there is a job, the plan shows how far it is in place of the buttons.
 - **If no new tape can be made now, the plan says why** and has no button: there is no drive that can do it, no room in `/staging`, or the new tape would be too small.
+- **A file can be left only on a tape on which the last check could not read it.** The job does not ask for that tape because of the file, so the pages say it before: the plan of a rebuild, the page "Mark a tape as lost or damaged", the page with the new tapes of a move, and the details of the tape on the page Tapes. They name the tape and how many files that concerns, and offer "Check now", because another try often succeeds. Then the job takes the files from there. If a job needs that tape already, the page leads to the job instead. The details of an older copy say the same about its own files. Nothing is shown when the NAS or another tape that a job would read has the file. A damaged tape has what its last check has read, so it counts for a file only if that check has come to it.
 - **The old tape is kept until the new one was read back.** No page suggests to erase it or to throw it away before.
 
 ### Rebuilding a volume
@@ -1677,7 +1678,7 @@ One job copies everything that is on the old tapes of one collection to as few t
 
 1. The rest of the old tape. A file that cannot be read does not stop the job.
 2. The NAS, but only with the sha256 of the catalog. A file with other content is not used, and the log names it.
-3. The other tapes that have the file, such as the second copy. The job asks for those that are at home. One that is away does not stop it. The job does not ask for a tape on which the last check could not read the file. It says so, and a check of that tape that can read the file changes that.
+3. The other tapes that have the file, such as the second copy. The job asks for those that are at home. One that is away does not stop it. The job does not ask for a tape on which the last check could not read the file. It says so, and a check of that tape that can read the file changes that. The plan says it before the job; see "Lost and damaged tapes".
 
 The job says for each old tape how many files came from it, from the NAS and from which other tapes, how many on the NAS had other content, and how many are missing. An old tape with a file that cannot be read has to be checked, as after every reading.
 

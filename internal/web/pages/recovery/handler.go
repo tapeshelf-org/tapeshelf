@@ -20,6 +20,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection/rebuilding"
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
@@ -41,6 +42,7 @@ type App interface {
 	UnreadableFiles(ctx context.Context, id string, lost bool, page paging.Request) (paging.Page[app.UnreadableFile], error)
 	MissingFiles(ctx context.Context, id string, page paging.Request) (paging.Page[app.UnreadableFile], error)
 	RebuildTape(ctx context.Context, id string, waitForCopy bool) (*job.Job, error)
+	UnreadForRebuild(ctx context.Context, id string, gone bool) ([]rebuilding.Unread, error)
 	JobRebuilding(ctx context.Context, id string) (*job.Job, error)
 	MarkTape(ctx context.Context, id string, reason library.Condition, version int64) (library.Tape, error)
 	FindTape(ctx context.Context, id string, version int64) (library.Tape, error)
@@ -74,17 +76,21 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 		events.TapeUpdated{}, events.CollectionUpdated{}, events.QueueChanged{}, events.DriveUpdated{}, events.PlacesChanged{}, events.TripUpdated{},
 		events.BlankTapesChanged{}, events.ScanDone{},
 	}
-	live.AddFor(lostID, access.Read, h.part(func(d data) templ.Component { return Lost(newLost(d, h.now())) }), on...)
-	live.AddFor(rebuildID, access.Read, h.part(func(d data) templ.Component { return Rebuild(newRebuild(d, h.now())) }), on...)
+	live.AddFor(lostID, access.Read, h.part(true, func(d data) templ.Component { return Lost(newLost(d, h.now())) }), on...)
+	live.AddFor(rebuildID, access.Read, h.part(false, func(d data) templ.Component { return Rebuild(newRebuild(d, h.now())) }), on...)
 	live.AddFor(jobID, access.Read, h.job, events.JobUpdated{}, events.QueueChanged{})
 	return h
 }
 
-// part returns the function that loads a fragment for a tape.
-func (h *Handler) part(show func(data) templ.Component) sse.LoadFor {
+// part returns the function that loads a fragment for a tape. gone says whether the fragment is about how
+// things are without it.
+func (h *Handler) part(gone bool, show func(data) templ.Component) sse.LoadFor {
 	return func(ctx context.Context, id string) (templ.Component, error) {
 		d, err := h.load(ctx, id)
 		if err != nil {
+			return nil, err
+		}
+		if d.unread, err = h.app.UnreadForRebuild(ctx, id, gone); err != nil {
 			return nil, err
 		}
 		return show(d), nil

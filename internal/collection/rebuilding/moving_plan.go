@@ -93,36 +93,12 @@ func (k *Mover) planMove(ctx context.Context, q *gen.Queries, slug string) (*Mov
 		return refuse("No connected drive here begins new volumes, so there is nothing to which %s could move.", c.Name)
 	}
 
-	// What is on a new tape already has been moved by an earlier job.
 	all, waiting := tx.Tapes(), tx.Standby(slug)
-	moved := func(volume int) bool {
-		return slices.ContainsFunc(waiting, func(t library.Tape) bool {
-			return cmp.Or(t.FirstVolume, t.Volume) <= volume && volume <= t.Volume
-		})
+	old, left, err := oldTapes(tx, slug)
+	if err != nil {
+		return nil, err
 	}
-	var old []library.Tape
-	counts, known := map[int]bool{}, map[int]bool{}
-	for _, t := range all {
-		if t.Collection != slug || t.Condition == library.Standby || moved(t.Volume) {
-			continue
-		}
-		known[t.Volume] = known[t.Volume] || t.Condition != library.Replaced && t.Condition != library.Retired
-		if t.Condition != library.OK || t.UUID == "" {
-			continue
-		}
-		if complete, err := isComplete(tx, t); err != nil {
-			return nil, err
-		} else if complete {
-			old, counts[t.Volume] = append(old, t), true
-		}
-	}
-	for volume, some := range known {
-		covered := slices.ContainsFunc(old, func(t library.Tape) bool { return t.FirstVolume > 0 && t.FirstVolume <= volume && volume < t.Volume })
-		if some && !counts[volume] && !covered {
-			p.Left = append(p.Left, volume)
-		}
-	}
-	slices.Sort(p.Left)
+	p.Left = left
 	catalogFiles := int64(0)
 	for _, one := range collections {
 		catalogFiles += one.Statistics.Files + one.Statistics.Gone
@@ -202,6 +178,41 @@ func (k *Mover) planMove(ctx context.Context, q *gen.Queries, slug string) (*Mov
 	}
 	p.first, err = tx.Preview(library.Target{Collection: slug, Volume: p.Tapes[0].Last, Copy: 1})
 	return p, err
+}
+
+// oldTapes returns the tapes of a collection from which a move can take a volume, and in left the volumes of
+// which no tape counts.
+func oldTapes(tx *library.Tx, slug string) (old []library.Tape, left []int, err error) {
+	// What is on a new tape already has been moved by an earlier job.
+	waiting := tx.Standby(slug)
+	moved := func(volume int) bool {
+		return slices.ContainsFunc(waiting, func(t library.Tape) bool {
+			return cmp.Or(t.FirstVolume, t.Volume) <= volume && volume <= t.Volume
+		})
+	}
+	counts, known := map[int]bool{}, map[int]bool{}
+	for _, t := range tx.Tapes() {
+		if t.Collection != slug || t.Condition == library.Standby || moved(t.Volume) {
+			continue
+		}
+		known[t.Volume] = known[t.Volume] || t.Condition != library.Replaced && t.Condition != library.Retired
+		if t.Condition != library.OK || t.UUID == "" {
+			continue
+		}
+		if complete, err := isComplete(tx, t); err != nil {
+			return nil, nil, err
+		} else if complete {
+			old, counts[t.Volume] = append(old, t), true
+		}
+	}
+	for volume, some := range known {
+		covered := slices.ContainsFunc(old, func(t library.Tape) bool { return t.FirstVolume > 0 && t.FirstVolume <= volume && volume < t.Volume })
+		if some && !counts[volume] && !covered {
+			left = append(left, volume)
+		}
+	}
+	slices.Sort(left)
+	return old, left, nil
 }
 
 // stay says which older copies have files that the catalog does not know on a tape that is new enough

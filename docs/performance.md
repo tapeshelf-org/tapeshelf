@@ -94,6 +94,16 @@ What only older copies have, measured on 2026-12-23 on the same computer with ta
 
 The answer is kept in memory until something changes on these tapes, so somebody waits for the first one after each start of the server. A catalog without older copies has nothing to compare.
 
+Which files are left only where the last check could not read them (`CountLeftUnreadable`), measured on 2026-12-23 on the same computer with tapeshelf-cqg.122, one run on a catalog of a million files and a load of about 3 (`checkLeftUnreadable` in `test/scale/unread_test.go`). The pages before a rebuild and a move ask it each time:
+
+| What | Result |
+| --- | --- |
+| no tape has a file that a check could not read, as nearly always | 0.4 ms |
+| a lost tape, and 1,000 files that cannot be read on its second copy | 2.6 ms |
+| the same with 10,000 files | 25 ms |
+
+It begins with what is unreadable, so it grows with that and not with the catalog.
+
 A nightly backup makes the same copy as the one for a tape, without removing what must not leave the house, so it takes about as long.
 
 ## What was changed, and what is open

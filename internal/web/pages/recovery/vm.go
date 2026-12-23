@@ -10,11 +10,13 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection/rebuilding"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 )
 
@@ -53,6 +55,7 @@ type data struct {
 	trips      []library.Trip
 	second     *app.SecondCopies // what follows if the collection keeps two copies; nil if it does not have the choice
 	cannotRead bool              // no drive here can read the tape
+	unread     []rebuilding.Unread
 }
 
 // snapshots says whether the tape has snapshots, which nothing rebuilds.
@@ -113,6 +116,29 @@ func (d data) notSeen() string {
 
 // join2 puts two sentences after each other. The second one can be empty.
 func join2(a, b string) string { return strings.TrimSpace(a + " " + b) }
+
+// newUnread names the tapes for which the job would not ask because of files that only they have, and offers
+// to check them. fragment is the one that shows it.
+func newUnread(d data, fragment string) (all []NoticeVM) {
+	if d.plan.Rebuild != nil {
+		return nil // the page says what the job does
+	}
+	for _, u := range d.unread {
+		id, one := u.Tape.ID, u.Files == 1
+		n := NoticeVM{Kind: ui.BoxWarn, Title: copy.UnreadLeft(files(u.Files), id, u.Without, one), Text: copy.UnreadLeftNote(id, one)}
+		if id == d.plan.Tape.ID { // an older copy, which nothing rebuilds
+			n.Title, n.Text = copy.UnreadHere(files(u.Files), one), copy.UnreadHereNote(one)
+		}
+		if u.Job != 0 {
+			n.Text += " " + copy.RebuildInUse(id, number(u.Job))
+			n.Links = []ui.Link{{Label: copy.RecoverySeeJob, Href: routes.Jobs()}}
+		} else {
+			n.Actions = []ui.Action{{Label: copy.TapeCheckNow, Of: id, URL: routes.TapeCheck(id), Target: "#" + sse.ID(fragment, d.plan.Tape.ID), Kind: ui.BtnOutline, Size: ui.Size40}}
+		}
+		all = append(all, n)
+	}
+	return all
+}
 
 func files(n int64) string { return format.CountOf(n, "file", "files") }
 

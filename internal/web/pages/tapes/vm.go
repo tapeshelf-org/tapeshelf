@@ -11,6 +11,7 @@ import (
 
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection/rebuilding"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
@@ -122,6 +123,7 @@ type PanelVM struct {
 type NoticeVM struct {
 	Kind        ui.BoxKind
 	Title, Text string
+	Action      ui.Action // without a label for none
 	Links       []ui.Link
 	KeepTwo     collections.KeepTwoVM
 }
@@ -164,6 +166,7 @@ type data struct {
 	second      *app.SecondCopies // what follows if the collection of the open tape keeps two copies, or nil
 	summary     bool              // the summary of the collection has an entry for the tape of the panel
 	cannotRead  bool              // no drive here can read that tape
+	unread      []rebuilding.Unread
 }
 
 func (d data) tape(id string) (library.Tape, bool) {
@@ -749,7 +752,8 @@ func show(tape string) string { return routes.TapesWith(routes.TapesView{Tape: t
 // newNotices says where the tape is if that matters now, and how its copies are.
 func newNotices(d data, t library.Tape, now time.Time) (all []NoticeVM) {
 	if !counts(t) {
-		return append([]NoticeVM{newGone(t, d.collection(t.Collection).Kind == collection.Snapshot)}, newMarkNotice(d, t, now)...)
+		all = append(all, newGone(t, d.collection(t.Collection).Kind == collection.Snapshot))
+		return append(append(all, newUnread(d, t)...), newMarkNotice(d, t, now)...)
 	}
 	defer func() { all = append(all, newMarkNotice(d, t, now)...) }()
 	if drive := d.drive(t.ID); drive != nil {
@@ -785,8 +789,30 @@ func newNotices(d data, t library.Tape, now time.Time) (all []NoticeVM) {
 			Links: []ui.Link{{Label: copy.TapeSeeNew, Href: show(t.PartOf)}},
 		})
 	}
+	all = append(all, newUnread(d, t)...)
 	if !d.copies(t).unknown() {
 		all = append(all, newCopiesNotice(d, t))
+	}
+	return all
+}
+
+// newUnread names the tapes for which a rebuild would not ask because of files that only they have, and offers
+// to check them. For an older copy, that can be the tape itself, and then the details have the button already.
+func newUnread(d data, t library.Tape) (all []NoticeVM) {
+	for _, u := range d.unread {
+		id, files, one := u.Tape.ID, format.CountOf(u.Files, "file", "files"), u.Files == 1
+		n := NoticeVM{Kind: ui.BoxWarn, Title: copy.UnreadLeft(files, id, u.Without, one), Text: copy.UnreadLeftNote(id, one)}
+		if id == t.ID {
+			n.Title, n.Text = copy.UnreadHere(files, one), copy.UnreadHereNote(one)
+		}
+		switch {
+		case u.Job != 0:
+			n.Text += " " + copy.RebuildInUse(id, number(u.Job))
+			n.Links = []ui.Link{{Label: copy.TapeSeeJob, Href: routes.Jobs()}}
+		case id != t.ID || !counts(t):
+			n.Action = ui.Action{Label: copy.TapeCheckNow, Of: id, URL: routes.TapeCheck(id), Target: "#" + sse.ID(panelID, t.ID), Size: ui.Size44}
+		}
+		all = append(all, n)
 	}
 	return all
 }
