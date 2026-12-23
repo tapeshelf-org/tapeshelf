@@ -49,6 +49,8 @@ templ catalogFields(vm CatalogVM, may bool) {
 				@Backup(vm.Backup)
 				@ui.ActionError(backupID, "")
 				@backupFields(vm, may)
+				@BackupsOnTape(vm.BackupsOnTape)
+				@ui.ActionError(onTapeID, "")
 				<p>
 					{ copy.SettingsBackupLost }<code>{ copy.SettingsBackupData }</code>{ copy.SettingsBackupRebuilt }
 					<a href={ routes.Recovery() }>{ copy.SettingsBackupHow }</a>
@@ -206,6 +208,29 @@ templ Backup(vm BackupVM) {
 				<span class="hint" role="status">{ copy.SettingsBackupRuns }</span>
 			}
 		</div>
+	</div>
+}
+
+// BackupsOnTape says with which folders the backups would go on tape. It is empty if there is
+// none.
+templ BackupsOnTape(notes []collections.BackupNoteVM) {
+	<div id="settings-backup-on-tape" class="stack">
+		for _, n := range notes {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxWarn}) {
+				<p class="small">
+					<b>{ n.Title }.</b>
+					{ n.Text }
+					if n.Link.Label != "" {
+						<a href={ n.Link.Href }>{ n.Link.Label }</a>
+					}
+				</p>
+				if n.LeaveOut != nil {
+					<div class="row">
+						@ui.ActionBtn(*n.LeaveOut)
+					</div>
+				}
+			}
+		}
 	</div>
 }
 

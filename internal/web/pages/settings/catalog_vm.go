@@ -16,6 +16,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/collections"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
@@ -57,6 +58,8 @@ type CatalogVM struct {
 
 	Backup    BackupVM
 	Dir, Keep FieldVM
+	// BackupsOnTape are the folders with which the backups would go on tape.
+	BackupsOnTape []collections.BackupNoteVM
 
 	ScanAt   SelectVM
 	ScanLock LockVM

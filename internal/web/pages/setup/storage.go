@@ -296,11 +296,8 @@ func newAdvice(s app.Storage, sources []buffer.Source) []AdviceVM {
 	if broken := here(func(m storage.Mount) bool { return m.Speed.State == storage.Failed }); len(broken) > 0 {
 		all = append(all, AdviceVM{Box: ui.BoxBad, Title: nameFolders(broken) + " " + copy.SetupAdviceBroken, Text: copy.SetupAdviceBrokenH})
 	}
-	for _, m := range here(func(m storage.Mount) bool { return slices.Contains(m.Advice, storage.HasBackups) }) {
-		facts := factsOf(s)
-		facts.Folder, facts.Backups = m.BackupsAt, s.Limits.BackupDir
-		title, text := copy.StorageAdvice(storage.HasBackups, facts)
-		all = append(all, AdviceVM{Box: ui.BoxWarn, Title: title, Text: text, Action: collections.LeaveOutBtn(m.BackupsAt, notesID)})
+	for _, n := range collections.BackupNotes(s.Backups, s.Limits.BackupDir, notesID) {
+		all = append(all, AdviceVM{Box: ui.BoxWarn, Title: n.Title, Text: n.Text, Link: n.Link, Action: n.LeaveOut})
 	}
 	for _, a := range []struct {
 		advice storage.Advice

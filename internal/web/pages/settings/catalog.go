@@ -31,6 +31,7 @@ type CatalogApp interface {
 	Catalog(ctx context.Context) (app.CatalogStatus, error)
 	Collections(ctx context.Context) ([]collection.Collection, error)
 	UpcomingNumbers(ctx context.Context) (library.Upcoming, error)
+	BackupPlaces(ctx context.Context) ([]app.BackupPlace, error)
 	Previews(ctx context.Context) (app.PreviewsStatus, error)
 	PreviewsToDelete(ctx context.Context, collection string) (app.PreviewsToDelete, error)
 
@@ -44,6 +45,8 @@ const (
 	catalogID  = "settings-catalog"
 	backupID   = "settings-backup"
 	previewsID = "settings-previews"
+	// onTapeID says that a collection has the folder of the backups.
+	onTapeID = "settings-backup-on-tape"
 	// deleteID is in the dialog that deletes previews, once for each collection, and placeID is
 	// where that goes.
 	deleteID = "settings-previews-delete"
@@ -74,6 +77,14 @@ func NewCatalog(rd render.Renderer, live *sse.Live, a CatalogApp, now func() tim
 		}
 		return Backup(newBackup(status, h.now())), nil
 	}, events.CatalogBackedUp{}, events.SettingsUpdated{})
+	live.Add(onTapeID, access.Read, func(ctx context.Context) (templ.Component, error) {
+		s, err := h.app.Settings(ctx)
+		if err != nil {
+			return nil, err
+		}
+		notes, err := h.backupNotes(ctx, s)
+		return BackupsOnTape(notes), err
+	}, events.SettingsUpdated{}, events.SetupUpdated{}, events.CollectionUpdated{})
 	live.Add(previewsID, access.Read, func(ctx context.Context) (templ.Component, error) {
 		vm, err := h.previews(ctx)
 		return Previews(vm), err
@@ -92,6 +103,7 @@ func (h *CatalogHandler) page(w http.ResponseWriter, r *http.Request, dialog *De
 	live := h.live.Page(r)
 	vm := CatalogPageVM{Form: live.Fragment(catalogID), Dialog: dialog, LeftOut: live.Fragment(collections.LeftOutID)}
 	live.Inside(backupID)
+	live.Inside(onTapeID)
 	live.Inside(previewsID)
 	vm.Frame = newFrame(live, Catalog)
 	vm.Frame.Sub = copy.SettingsCatalogSub
@@ -125,8 +137,16 @@ func (h *CatalogHandler) answer(ctx context.Context, s config.Settings, e entry)
 	}
 	vm := newCatalog(s, e, status, h.now())
 	vm.Previews = newPreviews(previews, collections)
+	if vm.BackupsOnTape, err = h.backupNotes(ctx, s); err != nil {
+		return nil, err
+	}
 	vm.Next, vm.NextProblem = next, used
 	return CatalogForm(vm), nil
+}
+
+func (h *CatalogHandler) backupNotes(ctx context.Context, s config.Settings) ([]collections.BackupNoteVM, error) {
+	places, err := h.app.BackupPlaces(ctx)
+	return collections.BackupNotes(places, s.Catalog.BackupDir.Value, onTapeID), err
 }
 
 func (h *CatalogHandler) previews(ctx context.Context) (PreviewsVM, error) {

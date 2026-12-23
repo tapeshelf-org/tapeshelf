@@ -141,4 +141,7 @@ func (a *App) Storage(ctx context.Context) (app.Storage, error) {
 	return s, nil
 }
 
+// BackupPlaces is empty: the backups are in no collection.
+func (a *App) BackupPlaces(context.Context) ([]app.BackupPlace, error) { return nil, nil }
+
 func (a *App) CheckStorage(context.Context) (app.Storage, error) { return app.Storage{}, Refused() }

@@ -10,6 +10,26 @@
         </div>
       </div>
     </div>
+    <div class="box box--warn">
+      <div class="setup-advice">
+        <div>
+          <h3>/storage/backup/tapeshelf has the backups of the catalog</h3>
+          <p class="small">It belongs to the collection Home. tapeshelf writes a backup there every night, and each of them would go on tape. If you leave the folder out, the backups go on as before.&#32;</p>
+          <button type="button" id="setup-storage-notes:put:/storage/exclusions:/storage/backup/tapeshelf" class="btn btn--32" hx-action="/storage/exclusions" hx-method="put" hx-target="#setup-storage-notes" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/backup/tapeshelf&#34;}" aria-label="Leave out, /storage/backup/tapeshelf">Leave out</button>
+        </div>
+      </div>
+    </div>
+    <div class="box box--warn">
+      <div class="setup-advice">
+        <div>
+          <h3>/storage/photos/tapeshelf has the backups of the catalog</h3>
+          <p class="small">
+            It belongs to the collection Photos. tapeshelf writes a backup there every night, and each of them would go on tape. Remove the folder from the collection, and the backups go on as before.&#32;
+            <a href="/collections/photos/settings">Settings of the collection</a>
+          </p>
+        </div>
+      </div>
+    </div>
     <div class="box">
       <div class="setup-advice">
         <span class="dot">

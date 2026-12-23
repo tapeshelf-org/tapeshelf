@@ -71,7 +71,11 @@ func TestStorageStates(t *testing.T) {
 		// The share of the films is mounted once more for the backups.
 		"backups": func(s *app.Storage) {
 			s.Mounts = s.Mounts[2:3]
-			s.Mounts[0].BackupsAt = "/storage/movies/tapeshelf"
+			s.Backups = []app.BackupPlace{
+				{Folder: "/storage/movies/tapeshelf", Another: true},
+				{Folder: "/storage/backup/tapeshelf", Collection: "home", Name: "Home"},
+				{Folder: "/storage/photos/tapeshelf", Another: true, Collection: "photos", Name: "Photos", Chosen: true},
+			}
 		},
 		"fine": func(s *app.Storage) {
 			s.Mounts = s.Mounts[4:5]

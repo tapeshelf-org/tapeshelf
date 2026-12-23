@@ -396,3 +396,39 @@ func TestDialogToDeletePreviews(t *testing.T) {
 		}
 	}
 }
+
+// backupsInCollections is the sample data with the folder of the backups in some collections.
+type backupsInCollections struct{ *fixture.App }
+
+func (backupsInCollections) BackupPlaces(context.Context) ([]app.BackupPlace, error) {
+	return []app.BackupPlace{
+		{Folder: "/storage/movies/tapeshelf", Another: true},
+		{Folder: "/storage/backup/tapeshelf", Collection: "home", Name: "Home"},
+		{Folder: "/storage/photos/tapeshelf", Another: true, Collection: "photos", Name: "Photos", Chosen: true},
+	}, nil
+}
+
+// The box says with which folders the backups would go on tape. A button leaves one out, or a
+// link goes to the collection that has just this folder. The stream keeps it current.
+func TestBackupsThatWouldGoOnTape(t *testing.T) {
+	h := handlers(backupsInCollections{fixture.Open(fixture.Everyday)})
+	body := ask(h.catalog.Page, "GET", "/settings/catalog", nil).Body.String()
+	_, notes, _ := strings.Cut(body, `id="`+onTapeID+`"`)
+	notes, _, found := strings.Cut(notes, `id="`+onTapeID+`-error"`)
+	if !found || !strings.Contains(body, onTapeID+",") {
+		t.Fatalf("the page does not have the notes with their stream: %s", body)
+	}
+	for text, times := range map[string]int{
+		"has the backups of the catalog.": 3, "It is the same folder as /storage/backup/tapeshelf, by another path.": 1,
+		"It belongs to the collection Home.": 1, "It belongs to the collection Photos.": 1, "Remove the folder from the collection": 1,
+		`aria-label="Leave out, /storage/movies/tapeshelf"`: 1, `aria-label="Leave out, /storage/backup/tapeshelf"`: 1, "<button": 2,
+		`hx-target="#` + onTapeID + `"`: 2, `href="` + routes.CollectionSettings("photos") + `"`: 1,
+	} {
+		if got := strings.Count(notes, text); got != times {
+			t.Errorf("%q is there %d times, want %d:\n%s", text, got, times, notes)
+		}
+	}
+	if read := askAs(access.Read, h.catalog.Page, "GET", "/settings/catalog", nil).Body.String(); !strings.Contains(read, "It belongs to the collection Home.") || strings.Contains(read, "Leave out, ") {
+		t.Error("somebody who only reads does not get the notes without the buttons")
+	}
+}

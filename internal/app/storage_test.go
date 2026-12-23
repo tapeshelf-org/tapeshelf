@@ -192,6 +192,15 @@ func TestBackupsInAShare(t *testing.T) {
 		if len(s.Mounts) != 1 || s.Mounts[0].BackupsAt != at || slices.Contains(s.Mounts[0].Advice, storage.HasBackups) != (at != "") {
 			t.Errorf("%s: %+v, want the backups at %q", when, s.Mounts, at)
 		}
+		var places []BackupPlace
+		if at != "" {
+			places = []BackupPlace{{Folder: at, Another: true}}
+		}
+		// Settings asks only for the places, and gets the same.
+		alone, err := a.BackupPlaces(t.Context())
+		if err != nil || !slices.Equal(s.Backups, places) || !slices.Equal(alone, places) {
+			t.Errorf("%s: the places are %+v and %+v, want %+v, %v", when, s.Backups, alone, places, err)
+		}
 	}
 	want("at first", root+"/media/tapeshelf")
 	ctx := access.With(t.Context(), accesstest.Owner)
@@ -204,5 +213,67 @@ func TestBackupsInAShare(t *testing.T) {
 			at = ""
 		}
 		want(fmt.Sprint("with ", paths, " left out"), at)
+	}
+}
+
+// The folder for the backups can be in a collection by its own path. That is said, until the
+// folder is left out or the collection writes nothing any more.
+func TestBackupsInACollection(t *testing.T) {
+	t.Parallel()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const inside = "/backup/tapeshelf"
+	if err := os.MkdirAll(root+inside, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	log, st, bus := slog.New(slog.DiscardHandler), storetest.New(t), events.New()
+	registry, err := drives.Open(t.Context(), log, st, bus, func(context.Context) ([]tape.Drive, error) { return nil, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := New(log, st, registry, job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: Explain}), Versions{})
+	folders := storage.New(storage.Config{Root: root, Data: t.TempDir(), Log: log, Bus: bus})
+	a.UseCollections(collection.New(st, bus, folders))
+	dir := root + inside
+	a.UseStorage(folders, func(context.Context) (config.Settings, error) {
+		return config.Settings{Catalog: config.CatalogSettings{BackupDir: config.Setting[string]{Value: dir}}}, nil
+	})
+	ctx := access.With(t.Context(), accesstest.Owner)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := func(when string, places ...BackupPlace) {
+		t.Helper()
+		got, err := a.BackupPlaces(ctx)
+		must(err)
+		s, err := a.Storage(ctx)
+		must(err)
+		if !slices.Equal(got, places) || !slices.Equal(s.Backups, places) {
+			t.Errorf("%s, the backups are in %+v and %+v, want %+v", when, got, s.Backups, places)
+		}
+	}
+	want("in no collection")
+	c, err := a.CreateCollection(ctx, collection.Changes{Name: new("My home"), Kind: new(collection.Archive)}, []collection.NewFolder{{Path: root + "/backup", IncludeSubfolders: true}})
+	must(err)
+	place := BackupPlace{Folder: dir, Collection: c.ID, Name: "My home"}
+	want("with the folder around it", place)
+	_, err = a.SetExclusions(ctx, ExclusionsChange{Paths: []string{dir}})
+	must(err)
+	want("left out")
+	_, err = a.SetExclusions(ctx, ExclusionsChange{Paths: []string{}})
+	must(err)
+	must(a.StopCollection(ctx, c.ID))
+	want("stopped")
+
+	other, err := a.CreateCollection(ctx, collection.Changes{Name: new("Backups"), Kind: new(collection.Archive)}, []collection.NewFolder{{Path: dir, IncludeSubfolders: true}})
+	must(err)
+	want("chosen by its path", BackupPlace{Folder: dir, Collection: other.ID, Name: "Backups", Chosen: true})
+	for _, dir = range []string{"", "/elsewhere/tapeshelf", root, root + "/not-there"} {
+		want("in " + dir)
 	}
 }

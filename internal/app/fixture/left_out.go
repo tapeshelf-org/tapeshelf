@@ -9,7 +9,8 @@ import (
 )
 
 // Exclusions returns the folders that are left out on purpose, and the patterns of names
-// with the 3.2 GB of the mockup of the setup.
+// of a new catalog with the 3.2 GB of the mockup of the setup. The mockup has only the first
+// six. The others are for the folders of systems that this household does not have.
 func (a *App) Exclusions(context.Context) (*app.Exclusions, error) {
 	e := &app.Exclusions{Paths: []string{}}
 	for _, n := range leftOut() {
@@ -25,6 +26,13 @@ func (a *App) Exclusions(context.Context) (*app.Exclusions, error) {
 	} {
 		e.Patterns = append(e.Patterns, p.Pattern)
 		e.Counted = append(e.Counted, p)
+	}
+	for _, p := range []string{
+		"@Recycle/", "@Recently-Snapshot/", ".@__thumb/", "#recycle/", "#snapshot/", "@eaDir/", "@tmp/", ".zfs/", ".recycle/", ".Recycle.Bin/",
+		"$RECYCLE.BIN/", "System Volume Information/", ".Spotlight-V100/", ".fseventsd/", ".TemporaryItems/", "lost+found/",
+	} {
+		e.Patterns = append(e.Patterns, p)
+		e.Counted = append(e.Counted, scan.LeftOut{Pattern: p})
 	}
 	e.CountedAt = a.home.scan.StartedAt
 	return e, nil

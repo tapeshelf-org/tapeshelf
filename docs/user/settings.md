@@ -132,7 +132,7 @@ The catalog knows what is on which tape. tapeshelf copies it every night to **Fo
 1. The folder must exist, and it should be on another disk. [Install](../install.md#6-let-it-back-up-the-catalog), step 6, makes it.
 2. Press **Back up now**.
 
-You should see **Last backup** with "just now" and the name of the file. **Download** gets it to your computer. The page warns you if the folder is on the disk of the catalog, because one broken disk would take both. If the catalog is lost, [Install](../install.md#restore-the-catalog-from-a-backup) says how to bring it back, from a backup or from the tapes.
+You should see **Last backup** with "just now" and the name of the file. **Download** gets it to your computer. The page warns you if the folder is on the disk of the catalog, because one broken disk would take both. It also says when a collection would put the backups on tape, a new one every night, because the folder is in one of its folders, or in a share that you archive. Press **Leave out** there; the backups go on as before. If the catalog is lost, [Install](../install.md#restore-the-catalog-from-a-backup) says how to bring it back, from a backup or from the tapes.
 
 ### Previews and names that are left out
 

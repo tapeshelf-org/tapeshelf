@@ -55,3 +55,16 @@ func StorageAdvice(advice storage.Advice, f StorageFacts) (title, text string) {
 	}
 	return title, text
 }
+
+// BackupsOnTape is about a folder in a collection in which the backups of the catalog are.
+// chosen says that the collection has just this folder, which can only be removed there.
+func BackupsOnTape(folder, collection string, chosen bool) (title, text string) {
+	title, _ = StorageAdvice(storage.HasBackups, StorageFacts{Folder: folder})
+	text = "It belongs to the collection " + collection + ". " + Brand + " writes a backup there every night, and each of them would go on tape. "
+	if chosen {
+		return title, text + "Remove the folder from the collection, and the backups go on as before."
+	}
+	return title, text + "If you leave the folder out, the backups go on as before."
+}
+
+const BackupsSettings = "Settings of the collection"
