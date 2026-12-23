@@ -16,11 +16,18 @@ import (
 // file that one matches is taken out of the entries of its folder before anything else
 // looks at them. What the catalog has of either, from before the pattern, goes to
 // Config.LeaveOut after the walk.
+//
+// A folder with the snapshots of a NAS is not even listed, because it has the whole share
+// once for each of them; see collection.Layout.Skipped. What the catalog has of it leaves
+// its collection all the same, and nobody knows how much the pattern left out.
 
 // LeftOut is what one pattern has left out in a scan.
 type LeftOut struct {
 	Pattern string `json:"pattern"`
 	catalog.Amount
+	// Skipped says that the scan has not looked into a folder that the pattern leaves out.
+	// Then nobody knows the amount, and it is 0.
+	Skipped bool `json:"skipped,omitempty"`
 }
 
 // Counted is what the patterns left out at the last scan that ended complete or
@@ -63,6 +70,19 @@ func (w *walker) withoutLeftOut(path string, entries []storage.Entry, found cata
 		}
 		return pattern != ""
 	})
+}
+
+// skips says whether not to look into a folder, and notes for which pattern.
+func (r *run) skips(path string) bool {
+	if !r.layout.Skipped(path) {
+		return false
+	}
+	if pattern := r.layout.LeftOutBy(path); pattern != "" && !r.layout.Excluded(path) {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.skipped[pattern] = true
+	}
+	return true
 }
 
 func (r *run) countLeftOut(pattern string, a catalog.Amount) {
@@ -148,8 +168,8 @@ func (r *run) leftOutReport() []LeftOut {
 	defer r.mu.Unlock()
 	report := []LeftOut{}
 	for _, pattern := range r.layout.Patterns() {
-		one := LeftOut{Pattern: pattern}
-		if a := r.leftOut[pattern]; a != nil {
+		one := LeftOut{Pattern: pattern, Skipped: r.skipped[pattern]}
+		if a := r.leftOut[pattern]; a != nil && !one.Skipped {
 			one.Amount = *a
 		}
 		report = append(report, one)

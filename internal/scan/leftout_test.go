@@ -149,14 +149,21 @@ func TestSystemFoldersInANewCatalog(t *testing.T) {
 		r.wantProblems(s)
 		r.want("a/film=present", "a/2019/x.jpg=present", "a/recycle/x=present", "a/tmp/x=present", "a/snapshot/x=present",
 			"a/zfs/x=present", "a/lost/x=present", "a/@Recycle.txt=present", "a/files/#recycle=present", "a/files/lost+found=present", "a/2019/@Recycled/x=present")
-		// The page says how much each of them has left out.
+		// The page says how much each of them has left out, except the snapshots.
+		if got := skipped(s); !slices.Equal(got, []string{"@Recently-Snapshot/", "#snapshot/", ".zfs/"}) {
+			t.Errorf("the scan has skipped %q", got)
+		}
 		counted := 0
 		for pattern, amount := range amounts(s) {
 			if slices.Contains(firstPatterns, pattern) {
 				continue
 			}
-			if counted++; amount != (catalog.Amount{Files: 1, Bytes: 1}) {
-				t.Errorf("%s has left out %+v, want one file", pattern, amount)
+			want := catalog.Amount{Files: 1, Bytes: 1}
+			if slices.Contains(skipped(s), pattern) {
+				want = catalog.Amount{}
+			}
+			if counted++; amount != want {
+				t.Errorf("%s has left out %+v, want %+v", pattern, amount, want)
 			}
 		}
 		if counted != 16 {
@@ -214,6 +221,31 @@ func TestAPatternForAFolderThatIsGone(t *testing.T) {
 		r.wantProblems(s)
 		r.wantChanges(s, catalog.Changes{})
 		r.want("a/keep=present", "a/cache/x=left")
+
+		// The same if the folder around it is gone too.
+		r.patterns()
+		r.write("a/2019/z=three", "a/2019/cache/x=four", "a/2019/cache/y=five")
+		r.scan()
+		r.archive("a/2019/z", "a/2019/cache/x")
+		r.remove("a/2019")
+		r.patterns("cache/")
+		s = r.scan()
+		r.wantProblems(s)
+		r.wantChanges(s, catalog.Changes{Gone: 1})
+		r.want("a/keep=present", "a/cache/x=left", "a/2019/z=deleted", "a/2019/cache/x=left")
+
+		// And if the folder of the collection does not exist any more.
+		r.patterns()
+		r.write("a/cache/x=one")
+		r.scan()
+		r.archive("a/keep")
+		r.want("a/keep=present", "a/cache/x=present", "a/2019/z=deleted", "a/2019/cache/x=left")
+		r.remove("a")
+		r.patterns("cache/")
+		s = r.scan()
+		r.wantProblems(s)
+		r.wantChanges(s, catalog.Changes{Gone: 1})
+		r.want("a/keep=deleted", "a/cache/x=left", "a/2019/z=deleted", "a/2019/cache/x=left")
 	})
 }
 

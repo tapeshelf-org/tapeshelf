@@ -3210,6 +3210,9 @@ answer Exclusions.left_out.patterns[].files: integer
 answer Exclusions.left_out.patterns[].pattern: always there
 answer Exclusions.left_out.patterns[].pattern: string
 answer Exclusions.left_out.patterns[]: object
+answer Exclusions.left_out.skipped: always there
+answer Exclusions.left_out.skipped: array
+answer Exclusions.left_out.skipped[]: string
 answer Exclusions.left_out: always there
 answer Exclusions.left_out: object
 answer Exclusions.paths: always there

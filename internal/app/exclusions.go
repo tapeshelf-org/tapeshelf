@@ -18,7 +18,10 @@ type Exclusions struct {
 	// Counted has what each pattern of Patterns left out at the last scan that has counted,
 	// in the same order. A pattern that is newer than that scan is not in it. CountedAt is
 	// when the scan began, or nil if none has counted yet.
-	Counted   []scan.LeftOut
+	Counted []scan.LeftOut
+	// Skipped are the patterns of which that scan does not know how much they left out,
+	// because it has not looked into a folder with snapshots. They are not in Counted.
+	Skipped   []string
 	CountedAt *time.Time
 }
 
@@ -38,7 +41,7 @@ func (a *App) Exclusions(ctx context.Context) (*Exclusions, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := &Exclusions{Paths: append([]string{}, paths...), Patterns: patterns, Counted: []scan.LeftOut{}}
+	out := &Exclusions{Paths: append([]string{}, paths...), Patterns: patterns, Counted: []scan.LeftOut{}, Skipped: []string{}}
 	if a.scanner == nil {
 		return out, nil
 	}
@@ -48,7 +51,12 @@ func (a *App) Exclusions(ctx context.Context) (*Exclusions, error) {
 	}
 	out.CountedAt = &status.Counted.At
 	for _, p := range patterns {
-		if i := slices.IndexFunc(status.Counted.Patterns, func(c scan.LeftOut) bool { return c.Pattern == p }); i >= 0 {
+		i := slices.IndexFunc(status.Counted.Patterns, func(c scan.LeftOut) bool { return c.Pattern == p })
+		switch {
+		case i < 0:
+		case status.Counted.Patterns[i].Skipped:
+			out.Skipped = append(out.Skipped, p)
+		default:
 			out.Counted = append(out.Counted, status.Counted.Patterns[i])
 		}
 	}

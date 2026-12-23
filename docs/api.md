@@ -414,6 +414,7 @@ type Exclusions struct {   // what no collection gets; see "Names that are alway
     LeftOut  struct {      // what the patterns left out at the last scan that ended complete or incomplete
         CountedAt *time.Time // when it began; null before the first one
         Patterns  []struct{ Pattern string; Files, Bytes int64 } // without a pattern that was added since
+        Skipped   []string // patterns that left out a folder with snapshots: no scan looks into it, so they are not in Patterns
     }
 }
 type Changes struct {

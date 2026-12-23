@@ -128,6 +128,44 @@ func TestPatternsInTheLayout(t *testing.T) {
 	}
 }
 
+// Only a folder with the snapshots of a NAS that is left out as a whole is skipped.
+func TestSkippedFolders(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "games", "work/@Recently-Snapshot/daily/work", "free/one/two/three", "free/one/two/#snapshot")
+	_, err := l.SetPatterns(t.Context(), []string{"node_modules/", "@Recently-Snapshot/", "#*/", "*.tmp"})
+	l.must(err)
+	l.create("A", collection.Archive, "games")
+	l.create("B", collection.Archive, "work/@Recently-Snapshot/daily/work")
+	_, err = l.SetExclusions(t.Context(), []string{l.path("vm"), l.path("music/.zfs")})
+	l.must(err)
+	layout, err := l.Layout(t.Context())
+	l.must(err)
+	for folder, want := range map[string]bool{
+		"": false, "games": false, "games/x": false, "free": false,
+		"games/@Recently-Snapshot": true, "games/@Recently-Snapshot/daily/x": true, "games/x/y/z/#snapshot": true, "free/#snapshot": true,
+		"games/@Recently-Snapshots": false, "games/snapshot": false, "games/#recycle": false, "games/node_modules": false,
+		"games/.zfs": false, "games/.zfs/snapshot/x": false, // no pattern leaves it out
+		"music/.zfs": true, "music/.zfs/snapshot": true, // left out on purpose
+		"vm": false, "vm/x": false, "vm/#snapshot": true,
+		"games/node_modules/#snapshot": true,
+		// They lead to the folder of a collection, or are in one.
+		"work/@Recently-Snapshot": false, "work/@Recently-Snapshot/daily": false, "work/@Recently-Snapshot/daily/work": false, "work/@Recently-Snapshot/daily/work/x": false,
+		"work/@Recently-Snapshot/daily/work2": true, "work/@Recently-Snapshot/weekly": true,
+	} {
+		if got := layout.Skipped(folder); got != want {
+			t.Errorf("%q is skipped: %t, want %t", folder, got, want)
+		}
+	}
+	// So its files are not counted together with the folder around it.
+	for folder, want := range map[string]bool{"free/one/two/three": true, "free/one/two/#snapshot": false} {
+		info, err := l.FolderInfo(t.Context(), collection.NewFolder{Path: l.path(folder)})
+		l.must(err)
+		if info.Deep != want {
+			t.Errorf("%q is counted with the folder around it: %t, want %t", folder, info.Deep, want)
+		}
+	}
+}
+
 // drain empties a channel.
 func drain[T any](c <-chan T) {
 	for {

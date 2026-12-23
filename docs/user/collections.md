@@ -87,7 +87,7 @@ These names are on the list from the start:
 
 - If you keep something of your own in a folder with one of these names, press the × next to the name, or give the folder another name on the NAS.
 - If your tapeshelf is older than the names of QNAP, Synology and the other systems on this list, they come with the update, as long as you have never changed the list. If you have, it stays as it is: add the names that you want.
-- A folder with snapshots counts with everything that it shows, so the box can say more than the share holds.
+- tapeshelf does not look into `@Recently-Snapshot/`, `#snapshot/` and `.zfs/` as long as they are left out, because each snapshot shows the whole share once more. So the box names them without an amount.
 
 ## Items
 

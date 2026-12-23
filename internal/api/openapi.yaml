@@ -4629,7 +4629,7 @@ components:
         left_out:
           type: object
           description: What the patterns left out at the last scan that ended complete or incomplete. A pattern that was added since is not in `patterns` here.
-          required: [counted_at, patterns]
+          required: [counted_at, patterns, skipped]
           properties:
             counted_at: { type: [string, "null"], format: date-time, description: When that scan began; null before the first one. }
             patterns:
@@ -4641,6 +4641,13 @@ components:
                   pattern: { type: string, examples: [node_modules/] }
                   files: { type: integer, minimum: 0 }
                   bytes: { type: integer, minimum: 0 }
+            skipped:
+              type: array
+              description: |
+                Patterns that left out a folder with the snapshots of a NAS. A scan does not look
+                into such a folder, so nobody knows the amount, and they are not in `patterns` here.
+              items: { type: string }
+              examples: [["@Recently-Snapshot/"]]
     ExclusionsChange:
       type: object
       minProperties: 1

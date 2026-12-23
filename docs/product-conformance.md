@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 23, 2026: 1465 decisions; 1442 with a test, 23 not testable here; none waits for an issue.
+As of December 23, 2026: 1467 decisions; 1444 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -93,9 +93,11 @@ As of December 23, 2026: 1465 decisions; 1442 with a test, 23 not testable here;
 | No `/` except at the end, not `.` or `..`, at most 255 bytes, a character besides `*` and `?`; spaces at the ends go, duplicates are not added. | `internal/collection` `TestCheckPatterns`; `internal/api` `TestExclusions` |
 | A matched folder is left out with everything in it; a folder of a collection inside it, or chosen by its path, is archived; the marker `.tapeshelf-item` never is left out. | `internal/collection` `TestPatternsInTheLayout`, `TestUnassigned` (cases "a folder that a pattern leaves out", "a pattern above a collection") |
 | A scan does not record what a pattern matches, but lists it to count it, and folders in no collection keep its files in their totals. | `internal/scan` `TestPatternsInAScan`; `internal/collection` `TestUnassigned` (case "a pattern inside a folder of nobody") |
+| No scan looks into a folder with the snapshots of a NAS that is left out, except on the way to a folder of a collection; other folders are counted. Its pattern has no amount, on the page and in the API. | `internal/collection` `TestSkippedFolders`; `internal/scan` `TestSnapshotsOfANASAreNotListed`, `TestACollectionInsideTheSnapshotsOfANAS`; `internal/api` `TestLeftOutCount`; `internal/web/pages/collections` `TestPatternsBox` |
+| What a tape has of such a folder is "left", never deleted or missing, also when the folder is gone; it can be restored, and comes back without the pattern. | `internal/scan` `TestSnapshotsOfANASThatATapeHas`; `test/e2e` `TestSnapshotsOfTheNASAreLeftOutAfterATapeHasThem` |
 | A change counts from the next scan and starts none; until then the catalog stays, and the box says that the next scan counts the new pattern. | `internal/collection` `TestLeaveOut`; `internal/scan` `TestPatternsInAScan`; `internal/api` `TestLeftOutCount`; `internal/web/pages/collections` `TestPatternsBox` |
 | A change of the patterns during a scan leads to another scan. | `internal/collection` `TestPatternsInTheLayout` (`SameIn`); `internal/scan` `TestAPatternThatChangesDuringTheScan` |
-| What a new pattern matches leaves its collection: what a tape has stays as its version on tape and is "left", the rest is forgotten, nothing counts as deleted, also a matched folder that is gone. | `internal/catalog` `TestLeaveFiles`; `internal/collection` `TestLeaveOut`; `internal/scan` `TestPatternsInAScan`, `TestAPatternForAFolderThatIsGone` |
+| What a new pattern matches leaves its collection: what a tape has stays as its version on tape and is "left", the rest is forgotten, nothing counts as deleted, also a matched folder that is gone or on a mount. | `internal/catalog` `TestLeaveFiles`; `internal/collection` `TestLeaveOut`; `internal/scan` `TestPatternsInAScan`, `TestAPatternForAFolderThatIsGone`, `TestAPatternForAFolderOnAMount` |
 | The next snapshot does not have these files, and the snapshots before keep them. | `internal/catalog` `TestPastOfAFolderThatHasLeft` (the same state as a folder that leaves) |
 | While a job of the collection runs, nothing leaves it, and a later scan tries again. | `internal/collection` `TestLeaveOut` |
 | What a removed pattern matched comes back: new without a tape, with nothing to write if a tape has it. | `internal/catalog` `TestLeaveFiles`; `internal/scan` `TestPatternsInAScan`; `test/e2e` `TestPatternsChangeNothingOnTheNASOrOnATape` |

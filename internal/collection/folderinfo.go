@@ -86,7 +86,7 @@ func (c *Collections) FolderInfo(ctx context.Context, folder NewFolder) (*Folder
 
 // measure fills in what the scans know.
 func (s *state) measure(info *FolderInfo, path string, owner int64) error {
-	info.Deep = strings.Count(path, "/") >= catalog.StatsDepth
+	info.Deep = strings.Count(path, "/") >= catalog.StatsDepth && !s.Skipped(path)
 	stats, err := s.tx.FolderStats()
 	if err != nil {
 		return err

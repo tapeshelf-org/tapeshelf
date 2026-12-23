@@ -184,7 +184,7 @@ func TestScanInJSON(t *testing.T) {
 func TestLeftOutCount(t *testing.T) {
 	t.Parallel()
 	root := storageFolder(t)
-	for path, text := range map[string]string{"/games/x.tmp": "temp!", "/home/ann/node_modules/a/b.js": "abc"} {
+	for path, text := range map[string]string{"/games/x.tmp": "temp!", "/home/ann/node_modules/a/b.js": "abc", "/home/.zfs/snapshot/daily/ann/x": "x"} {
 		if err := os.MkdirAll(root+path[:strings.LastIndexByte(path, '/')], 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -202,6 +202,12 @@ func TestLeftOutCount(t *testing.T) {
 	counted := `"left_out":{"counted_at":"` + at + `","patterns":[`
 	c.want(200, `{"paths":[],"patterns":["node_modules/",".cache/",".Trash*/","*.tmp","Thumbs.db",".DS_Store"],`+counted+
 		`{"pattern":"node_modules/","files":1,"bytes":3},{"pattern":".cache/","files":0,"bytes":0},{"pattern":".Trash*/","files":0,"bytes":0},`+
-		`{"pattern":"*.tmp","files":1,"bytes":5},{"pattern":"Thumbs.db","files":0,"bytes":0},{"pattern":".DS_Store","files":0,"bytes":0}]}}`, "GET", url, "")
-	c.want(200, `{"paths":[],"patterns":["*.zip","*.tmp"],`+counted+`{"pattern":"*.tmp","files":1,"bytes":5}]}}`, "PUT", url, `{"patterns":["*.zip","*.tmp"]}`)
+		`{"pattern":"*.tmp","files":1,"bytes":5},{"pattern":"Thumbs.db","files":0,"bytes":0},{"pattern":".DS_Store","files":0,"bytes":0}],"skipped":[]}}`, "GET", url, "")
+	c.want(200, `{"paths":[],"patterns":["*.zip","*.tmp"],`+counted+`{"pattern":"*.tmp","files":1,"bytes":5}],"skipped":[]}}`, "PUT", url, `{"patterns":["*.zip","*.tmp"]}`)
+
+	// Nobody knows how much is in the snapshots of a NAS, and the answer does not say 0.
+	c.call("PUT", url, `{"patterns":[".zfs/","*.tmp"]}`)
+	s = c.scanStatus(changes, "POST", scanURL, "", 202)
+	c.want(200, `{"paths":[],"patterns":[".zfs/","*.tmp"],"left_out":{"counted_at":"`+s.StartedAt.UTC().Format(time.RFC3339Nano)+`","patterns":[{"pattern":"*.tmp","files":1,"bytes":5}],"skipped":[".zfs/"]}}`, "GET", url, "")
+	c.want(200, `{"paths":[],"patterns":["*.tmp"],"left_out":{"counted_at":"`+s.StartedAt.UTC().Format(time.RFC3339Nano)+`","patterns":[{"pattern":"*.tmp","files":1,"bytes":5}],"skipped":[]}}`, "PUT", url, `{"patterns":["*.tmp"]}`)
 }

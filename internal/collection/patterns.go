@@ -107,6 +107,21 @@ func matchName(pattern, name string) bool {
 	return p == len(pattern)
 }
 
+// snapshotFolders are the names under which a NAS shows how a share was before: QNAP,
+// Synology and ZFS. There is the whole share in such a folder, once for each snapshot.
+var snapshotFolders = []string{"@Recently-Snapshot", "#snapshot", ".zfs"}
+
+// Skipped says whether a scan does not look into a folder at all: it is left out, because it
+// is in one with the snapshots of a NAS, or is one, and nothing in it belongs to a
+// collection. All other folders that are left out are listed, to count what is in them.
+func (l *Layout) Skipped(folder string) bool {
+	at := l.leftOutAt(folder)
+	if !slices.Contains(snapshotFolders, at[strings.LastIndexByte(at, '/')+1:]) {
+		return false
+	}
+	return !slices.ContainsFunc(l.sources, func(s catalog.Source) bool { return below(s.Path, folder) })
+}
+
 // Patterns returns the patterns of names that are always left out, in their order.
 func (l *Layout) Patterns() []string {
 	texts := make([]string, len(l.patterns))

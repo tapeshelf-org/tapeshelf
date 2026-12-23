@@ -175,7 +175,7 @@ func largest(kinds map[string]catalog.Amount) map[string]catalog.Amount {
 }
 
 // storeStats replaces the statistics, except those of folders on a mount that was
-// not listed this time.
+// not listed this time. What the scan skips on purpose has none.
 func (r *run) storeStats(ctx context.Context) error {
 	stats := r.stats.result()
 	listed := map[string]bool{}
@@ -188,7 +188,7 @@ func (r *run) storeStats(ctx context.Context) error {
 	}
 	var forget []string
 	for _, f := range old {
-		if p := r.placeOf(f.Path); !listed[f.Path] && p.read && !p.dead {
+		if p := r.placeOf(f.Path); !listed[f.Path] && (p.read && !p.dead || r.layout.Skipped(f.Path)) {
 			forget = append(forget, f.Path)
 		}
 	}

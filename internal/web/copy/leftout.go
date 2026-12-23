@@ -19,6 +19,14 @@ func LeftOutAmount(amount, at string) string {
 	return amount + " left out this way, counted " + at + "."
 }
 
+// LeftOutSkipped names the patterns that have left out folders with snapshots.
+func LeftOutSkipped(patterns string, one bool) string {
+	if one {
+		return patterns + " has the snapshots of a NAS. No scan looks into it, so its size is not known."
+	}
+	return patterns + " have the snapshots of a NAS. No scan looks into them, so their size is not known."
+}
+
 // LeftOutLater names the patterns that the last scan has not counted yet.
 func LeftOutLater(patterns string, one bool) string {
 	if one {

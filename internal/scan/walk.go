@@ -52,7 +52,7 @@ func (r *run) walkAll(ctx context.Context) error {
 	err := eachDisk(ctx, r.places, func(ctx context.Context, places []*place) error {
 		w := walker{run: r, writer: newWriter(r.Scanner, r.id)}
 		for _, p := range places {
-			if !r.wanted(p, p.Path) {
+			if !r.wanted(p, p.Path) || r.skips(p.Path) {
 				continue
 			}
 			w.place, w.failed = p, 0
@@ -159,15 +159,16 @@ func (w *walker) folder(ctx context.Context, path string, known, collection int6
 	entries = nil
 	for _, name := range folders {
 		below := join(path, name)
-		if w.isPlace(below) || !w.wanted(w.place, below) {
-			continue
-		}
 		var id int64 // 0 for a new folder
 		if at, ok := slices.BinarySearchFunc(inside, name, compareFolder); ok {
 			id = inside[at].ID
 			if inside[at].Files > 0 && w.layout.LeftOutBy(below) != "" {
 				w.leaveFolder(collection, below) // a new pattern matches it
 			}
+		}
+		// What the catalog has of a folder leaves its collection also if nobody looks into it.
+		if w.isPlace(below) || !w.wanted(w.place, below) || w.skips(below) {
+			continue
 		}
 		if err := w.folder(ctx, below, id, collection); err != nil {
 			return err
@@ -178,10 +179,6 @@ func (w *walker) folder(ctx context.Context, path string, known, collection int6
 	}
 	for _, folder := range inside {
 		if _, there := slices.BinarySearch(folders, folder.Name); !there && folder.Files > 0 {
-			if below := join(path, folder.Name); w.layout.LeftOutBy(below) != "" {
-				w.leaveFolder(collection, below) // a new pattern matches it, so it is not missing
-				continue
-			}
 			if err := w.missingBelow(ctx, w.place, join(path, folder.Name), folder.ID, collection); err != nil {
 				return err
 			}
@@ -339,6 +336,10 @@ func (w *walker) file(ctx context.Context, region *region, known *catalog.Known,
 // missingBelow collects the files in a folder that does not exist any more, inside
 // the folder of a collection.
 func (r *run) missingBelow(ctx context.Context, p *place, path string, known, collection int64) error {
+	if r.layout.LeftOutBy(path) != "" {
+		r.leaveFolder(collection, path) // a new pattern matches it, so it is not missing
+		return nil
+	}
 	if r.isPlace(path) || r.isSource(path) {
 		return nil // judged on its own
 	}

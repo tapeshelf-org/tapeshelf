@@ -57,7 +57,8 @@
 // one file is read at a time there. A spinning disk and a network become slower with
 // two, and a slow mount does not hold up the others. A file of a cloud mount is read
 // only if point 2 needs it, because every byte takes long and can cost money, and the
-// folders of one that is in no collection are listed only if the user asks for it.
+// folders of one that is in no collection are listed only if the user asks for it. A
+// folder with the snapshots of a NAS that is left out is not listed at all; see leftout.go.
 //
 // While a job uses files of the user, or the speed of a mount is measured, nothing is
 // read. A file that is being read then is read again from the beginning later. Listing

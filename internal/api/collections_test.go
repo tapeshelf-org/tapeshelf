@@ -89,7 +89,7 @@ func TestExclusions(t *testing.T) {
 	t.Parallel()
 	c := newClient(t, app.Versions{})
 	const url = "/api/v1/storage/exclusions"
-	const defaults = `"patterns":["node_modules/",".cache/",".Trash*/","*.tmp","Thumbs.db",".DS_Store","@Recycle/","@Recently-Snapshot/",".@__thumb/","#recycle/","#snapshot/","@eaDir/","@tmp/",".zfs/",".recycle/",".Recycle.Bin/","$RECYCLE.BIN/","System Volume Information/",".Spotlight-V100/",".fseventsd/",".TemporaryItems/","lost+found/"],"left_out":{"counted_at":null,"patterns":[]}`
+	const defaults = `"patterns":["node_modules/",".cache/",".Trash*/","*.tmp","Thumbs.db",".DS_Store","@Recycle/","@Recently-Snapshot/",".@__thumb/","#recycle/","#snapshot/","@eaDir/","@tmp/",".zfs/",".recycle/",".Recycle.Bin/","$RECYCLE.BIN/","System Volume Information/",".Spotlight-V100/",".fseventsd/",".TemporaryItems/","lost+found/"],"left_out":{"counted_at":null,"patterns":[],"skipped":[]}`
 	c.want(200, `{"paths":[],`+defaults+`}`, "GET", url, "")
 	list := fmt.Sprintf(`{"paths":[%q,%q],`, c.storage+"/games", c.storage+"/movies")
 	c.want(200, list+defaults+`}`, "PUT", url, fmt.Sprintf(`{"paths":[%[1]q,%[2]q,%[1]q]}`, c.storage+"/movies", c.storage+"/games/"))
@@ -103,10 +103,10 @@ func TestExclusions(t *testing.T) {
 	}
 	c.want(200, list+defaults+`}`, "GET", url, "")
 	// The patterns alone, with spaces and a duplicate; the folders stay.
-	const patterns = `"patterns":["*.iso","cache/"],"left_out":{"counted_at":null,"patterns":[]}`
+	const patterns = `"patterns":["*.iso","cache/"],"left_out":{"counted_at":null,"patterns":[],"skipped":[]}`
 	c.want(200, list+patterns+`}`, "PUT", url, `{"patterns":[" *.iso","cache/","*.iso"]}`)
 	c.want(200, `{"paths":[],`+patterns+`}`, "PUT", url, `{"paths":[]}`)
-	c.want(200, `{"paths":[],"patterns":[],"left_out":{"counted_at":null,"patterns":[]}}`, "PUT", url, `{"patterns":[]}`)
+	c.want(200, `{"paths":[],"patterns":[],"left_out":{"counted_at":null,"patterns":[],"skipped":[]}}`, "PUT", url, `{"patterns":[]}`)
 }
 
 // Every refusal leaves everything as it was.

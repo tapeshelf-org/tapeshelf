@@ -43,6 +43,8 @@ type run struct {
 	// of it in each collection, by its number; see leftout.go.
 	leftOut map[string]*catalog.Amount
 	leaving map[int64]*leaving
+	// skipped are the patterns that leave out a folder into which the scan has not looked.
+	skipped map[string]bool
 }
 
 // place is a mount in a scan. The folders below it that are places too are left to
@@ -104,7 +106,7 @@ func newRun(s *Scanner, id int64, started time.Time, o Options) *run {
 	return &run{
 		Scanner: s, id: id, started: started, options: o, leads: map[string]bool{}, regions: map[regionKey]*region{},
 		visited: map[string]bool{}, replaced: map[string]bool{}, stats: newStats(started),
-		leftOut: map[string]*catalog.Amount{}, leaving: map[int64]*leaving{},
+		leftOut: map[string]*catalog.Amount{}, leaving: map[int64]*leaving{}, skipped: map[string]bool{},
 	}
 }
 
@@ -137,10 +139,10 @@ func (r *run) do(ctx context.Context) (changed bool, err error) {
 	if err := r.walkAll(ctx); err != nil {
 		return false, err
 	}
-	if err := r.leaveOut(ctx); err != nil {
+	if err := r.judgeSources(ctx); err != nil {
 		return false, err
 	}
-	if err := r.judgeSources(ctx); err != nil {
+	if err := r.leaveOut(ctx); err != nil {
 		return false, err
 	}
 	if err := r.readNeeded(ctx); err != nil {

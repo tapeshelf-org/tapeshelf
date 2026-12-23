@@ -22,6 +22,7 @@ func TestPatternsBox(t *testing.T) {
 		name                string
 		e                   app.Exclusions
 		amount, later, none string
+		skipped             string
 	}{
 		{name: "no pattern", e: app.Exclusions{Patterns: []string{}}, none: "Nothing is left out by its name."},
 		{name: "no scan yet", e: app.Exclusions{Patterns: []string{"*.tmp"}}, amount: "The next scan counts what they leave out."},
@@ -31,9 +32,14 @@ func TestPatternsBox(t *testing.T) {
 			amount: "2.1 GB left out this way, counted at 21:05.", later: "*.iso is counted at the next scan."},
 		{name: "two are new", e: app.Exclusions{Patterns: []string{"*.iso", "cache/"}, Counted: []scan.LeftOut{}, CountedAt: &evening},
 			amount: "0 B left out this way, counted at 21:05.", later: "*.iso, cache/ are counted at the next scan."},
+		{name: "snapshots", e: app.Exclusions{Patterns: []string{".zfs/", "*.tmp"}, Counted: counted[1:], Skipped: []string{".zfs/"}, CountedAt: &evening},
+			amount: "1.1 GB left out this way, counted at 21:05.", skipped: ".zfs/ has the snapshots of a NAS. No scan looks into it, so its size is not known."},
+		{name: "two with snapshots", e: app.Exclusions{Patterns: []string{".zfs/", "#snapshot/", "*.tmp", "*.iso"}, Counted: counted[1:], Skipped: []string{".zfs/", "#snapshot/"}, CountedAt: &evening},
+			amount: "1.1 GB left out this way, counted at 21:05.", later: "*.iso is counted at the next scan.",
+			skipped: ".zfs/, #snapshot/ have the snapshots of a NAS. No scan looks into them, so their size is not known."},
 	} {
 		vm := NewPatterns(&tt.e, evening)
-		if vm.Amount != tt.amount || vm.Later != tt.later || vm.None != tt.none || len(vm.Patterns) != len(tt.e.Patterns) {
+		if vm.Amount != tt.amount || vm.Later != tt.later || vm.None != tt.none || vm.Skipped != tt.skipped || len(vm.Patterns) != len(tt.e.Patterns) {
 			t.Errorf("%s: %+v", tt.name, vm)
 		}
 		for i, p := range vm.Patterns {
