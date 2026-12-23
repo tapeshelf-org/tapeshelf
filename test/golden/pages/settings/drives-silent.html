@@ -1,17 +1,20 @@
 <section id="settings-drives-list" class="settings-drives" aria-label="Drives">
-  <article id="settings-drives-list-HU10427XJK" aria-label="HP Ultrium 3000">
+  <article id="settings-drives-list-HU10427XJK" aria-label="HP Ultrium 3000 · LTO-5">
     <div class="box box--raised">
       <div class="row">
-        <code class="settings-generation">LTO-5</code>
         <div class="grow">
-          <h2>HP Ultrium 3000</h2>
+          <h2>HP Ultrium 3000 · LTO-5</h2>
           <p class="caption">
             Serial&#32;
             <code>HU10427XJK</code>
           </p>
         </div>
         <span class="pill pill--ok">Idle</span>
-      </div>&#32;
+      </div>
+      <p class="drive-tape">A tape that is not in the catalog&#32;</p>
+      <div class="row">
+        <button type="button" id="settings-drives-list:post:/drives/HU10427XJK/eject" class="btn" hx-action="/drives/HU10427XJK/eject" hx-method="post" hx-target="#settings-drives-list" hx-swap="outerMorph" hx-sync="drop" aria-label="Eject now, HU10427XJK">Eject now</button>
+      </div>
       <dl class="settings-facts">
         <div>
           <dt>Device</dt>

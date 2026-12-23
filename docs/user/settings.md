@@ -46,13 +46,15 @@ A new drive gets no jobs until you decide. Its box says what would change, with 
 
 A new role counts from the next job on. **What if I buy another drive…** shows what another generation would change, before you buy it.
 
-A drive in another computer is in the same list. [Install](../install.md#a-drive-in-another-computer) has the steps. Its token is made on the page [Access & API](#access--api), with **Connect a tape drive**.
+**Overview**, **Jobs** and this page have the same name for a drive: the maker, the model and the generation, such as "HP Ultrium 3000 · LTO-5". If you have two of the same model, the serial number is in the name, too. All three say what the drive does and which tape is in it, and have **Eject now** while no job uses the tape.
+
+A drive in another computer is in the same list, and its name ends with the name of the computer. [Install](../install.md#a-drive-in-another-computer) has the steps. Its token is made on the page [Access & API](#access--api), with **Connect a tape drive**.
 
 ### Writing and ejecting
 
 **Writing to a tape** has the memory for each drive, how much is written again after a power cut, and which folders go through the buffer. Its values are right for most homes, and each one has a sentence that says when to change it.
 
-A tape stays in the drive until you eject it. Tick **Eject it by itself** and choose the minutes if you want the tape to come out alone. **Overview** and **Jobs** then say when that happens, with the button **Keep it in**. <!-- hardware: that a real drive gives the tape out by itself -->
+A tape stays in the drive until you eject it. Tick **Eject it by itself** and choose the minutes if you want the tape to come out alone. **Overview**, **Jobs** and the card of the drive on this page then say when that happens, with the button **Keep it in**. <!-- hardware: that a real drive gives the tape out by itself -->
 
 ## A buffer for slow folders
 

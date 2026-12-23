@@ -155,9 +155,6 @@ func SetupDriveNotAt(device string) string {
 	return "TAPESHELF_DRIVE_DEVICE is " + device + ", and tapeshelf finds no tape drive there. If it is connected and switched on, it may have another name now:"
 }
 
-// SetupDriveName is "HP Ultrium 3000 · LTO-5".
-func SetupDriveName(model, generation string) string { return model + " · " + generation }
-
 // SetupDriveAbout begins a text about one of several drives.
 func SetupDriveAbout(model, text string) string { return model + ": " + text }
 

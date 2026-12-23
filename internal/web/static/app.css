@@ -1818,7 +1818,7 @@ a.small { color: var(--info); }
 }
 .overview-state { flex: 1 1 200px; }
 .overview-state,
-.overview-drive { font-variant-numeric: tabular-nums; }
+.drive-tape { font-variant-numeric: tabular-nums; }
 /* The folders without a collection, as the last row of the box with the collections. */
 .overview-undecided {
 	--text-body: var(--warn-muted);
@@ -3517,13 +3517,6 @@ form:has(.trip-tape) + .trip-tapes { margin-top: calc(-1 * var(--space-6)); }
 	padding-left: var(--space-20);
 }
 .settings-connect .settings-copy { margin-block: var(--space-8); }
-.settings-generation {
-	padding: var(--space-4) var(--space-10);
-	border: 1px solid var(--line-input);
-	border-radius: var(--radius-8);
-	background: var(--inset);
-	font-weight: 600;
-}
 .settings-facts {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(min(140px, 50% - var(--space-12)), 1fr)); /* two on a phone */

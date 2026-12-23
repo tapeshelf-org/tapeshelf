@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 23, 2026: 1471 decisions; 1448 with a test, 23 not testable here; none waits for an issue.
+As of December 23, 2026: 1472 decisions; 1449 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -1277,6 +1277,7 @@ As of December 23, 2026: 1471 decisions; 1448 with a test, 23 not testable here;
 | Decision | Proved by |
 | --- | --- |
 | With `TAPESHELF_DRIVE_DEVICE=auto`, tapeshelf looks for drives every five seconds, so a drive connected later is found. | `internal/tape/drives` `TestLaterDriveIsNew` |
+| A drive has one name on every page, and Overview, Jobs and Settings › Drives say the same about its state, its tape and its job, with the same buttons. | `internal/web` `TestEveryPageSaysTheSameAboutADrive`, `TestEveryPageHasTheSameWordsForAJob` |
 | Settings › Drives shows each computer with a drive: address, connected since, versions, and how much was sent at which speed. | `internal/web/pages/settings` `TestComputers` (golden `computers-writing`) |
 | The version of tapeshelf on the computer stands next to the one of this tapeshelf. | `internal/web/pages/settings` `TestComputerTexts` |
 | Each drive of such a computer has one full card below the card of its computer, with its state and spool, and the list of the drives has only the others (owner, 2026-12-21). | `internal/web/pages/settings` `TestEveryDriveOnce`, `TestComputers` (golden `computers-writing`, `computers-off`, `computers-back`) |

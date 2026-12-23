@@ -17,6 +17,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/scan"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 	"github.com/tapeshelf-org/tapeshelf/test/golden"
@@ -66,7 +67,7 @@ func TestFragments(t *testing.T) {
 	golden.Check(t, "new-drives-none", NewDrives(newNewDrives(nil)))
 	golden.Check(t, "collections-none", Collections(newCollections(rowData{})))
 	golden.Check(t, "undecided-none", Undecided(newUndecided(app.Overview{})))
-	golden.Check(t, "drives-none", Drives(newDrives(nil, nil, golden.Now)))
+	golden.Check(t, "drives-none", Drives(newDrives(nil, remote.HubState{}, nil, golden.Now)))
 	golden.Check(t, "next-none", Next(newNext(app.Overview{}, golden.Now)))
 	golden.Check(t, "tiles-none", Tiles(newTiles(app.Overview{})))
 
@@ -82,7 +83,7 @@ func TestTapeLeaves(t *testing.T) {
 		Loaded: &drives.Loaded{Tape: "T008", Stay: "abc", Leaving: drives.Leaving{At: golden.Now.Add(30 * time.Minute)}},
 	}
 	var body strings.Builder
-	if err := Drives(newDrives([]drives.Drive{d}, nil, golden.Now)).Render(t.Context(), &body); err != nil {
+	if err := Drives(newDrives([]drives.Drive{d}, remote.HubState{}, nil, golden.Now)).Render(t.Context(), &body); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
@@ -464,33 +465,33 @@ func TestNextWithTheSampleData(t *testing.T) {
 func TestDrives(t *testing.T) {
 	list := []drives.Drive{{DriveInfo: tape.DriveInfo{Serial: "HU1"}, State: drives.StateIdle}, {DriveInfo: tape.DriveInfo{Serial: "HU2"}, State: drives.StateNew}}
 	paused := running(t, func(j *job.Job) { j.State, j.Drive, j.HoldsDrive = job.Paused, "HU1", true })
-	vm := newDrives(list, []job.Job{paused}, golden.Now)
+	vm := newDrives(list, remote.HubState{}, []job.Job{paused}, golden.Now)
 	if d := vm.Drives[0]; d.State != "Paused" || d.Job != "job #57, 62%" {
 		t.Errorf("the drive of a paused job: %+v", d)
 	}
-	if d := vm.Drives[1]; d.State != "New" || d.Tape != "Empty" || d.Job != "not set up yet" {
+	if d := vm.Drives[1]; d.State != "New" || d.Tape != "No tape is in the drive" || d.Job != "" {
 		t.Errorf("a new drive: %+v", d)
 	}
 	list[1].Loaded = &drives.Loaded{Tape: "T012", Cartridge: tape.Tape{Volume: tape.VolumeInfo{Name: "PS5 Vol. 4"}}}
-	if d := newDrives(list, nil, golden.Now).Drives[1]; d.Tape != "PS5 Vol. 4" || d.Code != "T012" || d.Job != "not set up yet" {
+	if d := newDrives(list, remote.HubState{}, nil, golden.Now).Drives[1]; d.Tape != "PS5 Vol. 4" || d.Code != "T012" || d.Job != "" {
 		t.Errorf("a new drive with a tape: %+v", d)
 	}
-	if d := vm.Drives[0]; d.Model != "unknown generation · " {
-		t.Errorf("the model of one of two drives: %q", d.Model)
+	if d := vm.Drives[0]; d.Name != "HU1" {
+		t.Errorf("the model of one of two drives: %q", d.Name)
 	}
 	one := []drives.Drive{{DriveInfo: tape.DriveInfo{Serial: "HU1", Vendor: "HP", Model: "Ultrium 3000", Generation: 5}, State: drives.StateIdle}}
-	if d := newDrives(one, nil, golden.Now).Drives[0]; d.Model != "HP Ultrium 3000 · LTO-5" {
-		t.Errorf("the model of the only drive: %q", d.Model)
+	if d := newDrives(one, remote.HubState{}, nil, golden.Now).Drives[0]; d.Name != "HP Ultrium 3000 · LTO-5" {
+		t.Errorf("the model of the only drive: %q", d.Name)
 	}
 	if want := "PS5: 2 new items → Vol. 3: Paused."; vm.Status != want {
 		t.Errorf("the status is %q, want %q", vm.Status, want)
 	}
 }
 
-// A drive whose computer tapeshelf has switched off says so in place of the tape.
+// A drive whose computer tapeshelf has switched off says so.
 func TestDriveOfAComputerThatIsOff(t *testing.T) {
 	d := drives.Drive{DriveInfo: tape.DriveInfo{Serial: "HU1", Vendor: "HP", Model: "Ultrium 3000", Generation: 5, Computer: "workshop"}, State: drives.StateGone, OffSince: golden.Now.Add(-time.Hour)}
-	if got := newDrives([]drives.Drive{d}, nil, golden.Now).Drives[0]; got.Tape != "Switched off by tapeshelf at 20:24" {
+	if got := newDrives([]drives.Drive{d}, remote.HubState{}, nil, golden.Now).Drives[0]; got.Note != "Switched off by tapeshelf at 20:24. The drive comes back when its computer is on." {
 		t.Errorf("%+v", got)
 	}
 }

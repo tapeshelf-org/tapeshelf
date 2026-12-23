@@ -24,6 +24,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/preview"
 	"github.com/tapeshelf-org/tapeshelf/internal/scan"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/askbuffer"
@@ -41,6 +42,7 @@ type App interface {
 	NotQueued(ctx context.Context) ([]collection.NotQueued, error)
 	Jobs(ctx context.Context, states []job.State, page paging.Request) (paging.Page[job.Job], error)
 	Drives() []drives.Drive
+	DriveAgents() remote.HubState
 	Scan(ctx context.Context) (scan.Status, error)
 	PreviewProgress(ctx context.Context) (*preview.Status, error)
 	TapeContents(ctx context.Context) (map[string]app.TapeContents, error)
@@ -296,7 +298,7 @@ func (h *Handler) drives(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	vm := newDrives(slices.DeleteFunc(h.app.Drives(), drives.Drive.Forgotten), jobs, h.now())
+	vm := newDrives(slices.DeleteFunc(h.app.Drives(), drives.Drive.Forgotten), h.app.DriveAgents(), jobs, h.now())
 	if o, is := h.onFirstDay(ctx); is {
 		vm.Insert = insertTape(o.FirstDay, h.app.Drives(), ofCollections(jobs))
 	}

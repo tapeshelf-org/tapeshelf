@@ -87,7 +87,7 @@ Before you leave:
 
 1. Look at **From** and **To**. Choose a day in **When** if you like; then the page also says which copies are not ready by then.
 2. Look at **Take with you**. Remove the tick from a tape that stays. Type the number of another one below, and press **Put on the list**. Every change is saved at once.
-3. A copy that is not finished cannot go, and one in the drive has to be ejected first, with **Eject now** on **Jobs**. The line of the tape says so.
+3. A copy that is not finished cannot go, and one in the drive has to be ejected first, with **Eject now**, such as on **Jobs**. The line of the tape says so.
 4. Put the tapes into your bag, and press **Mark as packed**.
 
 You should see "On the way to Family house" with your tapes. They do not protect anything yet: they count there only after somebody has confirmed that they have arrived.

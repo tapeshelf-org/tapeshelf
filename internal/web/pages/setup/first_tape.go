@@ -213,7 +213,7 @@ func newPlanned(f app.FirstTape, there settings.ComputerStates, now time.Time) F
 			vm.How = copy.SetupDriveGoneWith(d.Computer)
 		}
 		if len(f.Drives) > 1 {
-			vm.Facts = joined(vm.Facts, copy.FirstTapeInDrive(modelOf(d)))
+			vm.Facts = joined(vm.Facts, copy.FirstTapeInDrive(jobs.DriveModel(d, f.Drives)))
 		}
 	}
 	if f.Next == nil {

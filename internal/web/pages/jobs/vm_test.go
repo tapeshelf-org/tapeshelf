@@ -15,6 +15,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/problem"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 	"github.com/tapeshelf-org/tapeshelf/test/golden"
 )
@@ -92,7 +93,7 @@ func TestFragments(t *testing.T) {
 	golden.Check(t, "running-card-none", RunningCard(newRunningCard(nil, nil, nil, nil, golden.Now)))
 	golden.Check(t, "queue-empty", Queue(newQueue(nil, coming{}, golden.Now)))
 	golden.Check(t, "done-empty", Done(newDone(paging.Page[job.Job]{}, nil, golden.Now)))
-	golden.Check(t, "drives-none", Drives(NewDrives(nil, nil, golden.Now, drivesID)))
+	golden.Check(t, "drives-none", Drives(NewDrives(nil, remote.HubState{}, nil, golden.Now, drivesID)))
 }
 
 func TestCardStates(t *testing.T) {
@@ -382,10 +383,10 @@ func TestDone(t *testing.T) {
 func TestDriveOfAJob(t *testing.T) {
 	d := fixture.Open(fixture.Everyday).Drives()[0]
 	for step, want := range map[string]string{
-		job.StepFormat: "Formatting", job.StepWrite: "Writing", job.StepVerify: "Reading", job.StepRead: "Reading", job.StepFinalize: "Busy",
+		job.StepFormat: "Formatting", job.StepWrite: "Writing", job.StepVerify: "Reading back", job.StepRead: "Reading", job.StepFinalize: "Finishing",
 	} {
 		j := job.Job{ID: *new(d.Job), State: job.Running, Steps: []job.Step{{Name: step, State: job.StepRunning}}}
-		if got := newDrive(d, &j, golden.Now, drivesID); got.State != want || got.Job != "used by job #57" {
+		if got := newDrive(d, &j, golden.Now, drivesID); got.State != want || got.Job != "job #57" {
 			t.Errorf("during %s, the drive is %+v", step, got)
 		}
 	}
@@ -432,7 +433,7 @@ func TestBlank(t *testing.T) {
 
 func TestDrives(t *testing.T) {
 	drive := func(state drives.State, loaded *drives.Loaded) drives.Drive {
-		return drives.Drive{DriveInfo: tape.DriveInfo{Model: "Ultrium 3000", Generation: 5}, State: state, Loaded: loaded}
+		return drives.Drive{DriveInfo: tape.DriveInfo{Vendor: "HP", Model: "Ultrium 3000", Generation: 5}, State: state, Loaded: loaded}
 	}
 	replaced, broken := drive(drives.StateNew, nil), drive(drives.StateGone, nil)
 	replaced.Version, broken.Role = 2, drives.RoleAll
@@ -440,7 +441,7 @@ func TestDrives(t *testing.T) {
 		drive drives.Drive
 		want  DriveVM
 	}{
-		{fixture.Open(fixture.Everyday).Drives()[0], DriveVM{State: "Busy", Tone: ui.Info, Tape: "PS5 Vol. 3", Code: "T008", Job: "used by job #57"}},
+		{fixture.Open(fixture.Everyday).Drives()[0], DriveVM{State: "Busy", Tone: ui.Info, Tape: "PS5 Vol. 3", Code: "T008", Job: "job #57"}},
 		{drive(drives.StateIdle, nil), DriveVM{State: "Idle", Tone: ui.Ok, Tape: "No tape is in the drive"}},
 		// For a while after a tape went in, and after a start of tapeshelf.
 		{drive(drives.StateBusy, nil), DriveVM{State: "Busy", Tone: ui.Info, Tape: "It loads or ejects a tape, or looks at what is on it"}},
@@ -450,7 +451,7 @@ func TestDrives(t *testing.T) {
 		{drive(drives.StateGone, nil), DriveVM{State: "Not connected", Tone: ui.Muted}},
 		{broken, DriveVM{State: "Not connected", Tone: ui.Bad}},
 	} {
-		tt.want.Model = "LTO-5 · Ultrium 3000"
+		tt.want.Name = "HP Ultrium 3000 · LTO-5"
 		if got := newDrive(tt.drive, nil, golden.Now, drivesID); got != tt.want {
 			t.Errorf("%s: %+v, want %+v", tt.drive.State, got, tt.want)
 		}
@@ -473,8 +474,8 @@ func TestCalibration(t *testing.T) {
 		t.Errorf("the card of the job: %+v", card)
 	}
 	golden.Check(t, "running-card-calibrating", RunningCard(newRunningCard([]job.Job{waits}, list, nil, nil, golden.Now)))
-	vm := NewDrives(list, []job.Job{waits}, golden.Now, drivesID)
-	if d := vm.Drives[0]; d.Eject.URL != "" || d.State != "Calibrating a new tape" || d.Job != "kept for job #7" {
+	vm := NewDrives(list, remote.HubState{}, []job.Job{waits}, golden.Now, drivesID)
+	if d := vm.Drives[0]; d.Eject.URL != "" || d.State != "Calibrating a new tape" || d.Job != "job #7" {
 		t.Errorf("the drive: %+v", d)
 	}
 	golden.Check(t, "drives-calibrating", Drives(vm))
@@ -488,8 +489,8 @@ func TestCalibration(t *testing.T) {
 func TestDriveOfAPausedJob(t *testing.T) {
 	list := []drives.Drive{{DriveInfo: tape.DriveInfo{Serial: "HU1"}, State: drives.StateIdle}, {DriveInfo: tape.DriveInfo{Serial: "HU2"}, State: drives.StateIdle}}
 	jobs := []job.Job{{ID: 7, State: job.Paused, Drive: "HU1", HoldsDrive: true}, {ID: 8, State: job.Paused, Drive: "HU2"}}
-	vm := NewDrives(list, jobs, golden.Now, drivesID)
-	if d := vm.Drives[0]; d.State != "Busy" || d.Job != "kept for job #7" {
+	vm := NewDrives(list, remote.HubState{}, jobs, golden.Now, drivesID)
+	if d := vm.Drives[0]; d.State != "Paused" || d.Job != "job #7" {
 		t.Errorf("the drive of a paused job: %+v", d)
 	}
 	if d := vm.Drives[1]; d.State != "Idle" || d.Job != "" {
@@ -508,10 +509,10 @@ func TestTwoDrivesOfAJob(t *testing.T) {
 		j.Steps = []job.Step{{Name: job.StepWrite, State: job.StepRunning}, {Name: job.StepVerify, State: job.StepPending}}
 	})
 	states := func(j job.Job) string {
-		vm := NewDrives(list, []job.Job{j}, golden.Now, drivesID)
+		vm := NewDrives(list, remote.HubState{}, []job.Job{j}, golden.Now, drivesID)
 		return vm.Drives[0].State + ", " + vm.Drives[1].State + ", " + vm.Drives[1].Job
 	}
-	if got := states(copying); got != "Writing, Reading, used by job #7" {
+	if got := states(copying); got != "Writing, Reading, job #7" {
 		t.Errorf("the drives say %q", got)
 	}
 	if c := newRunningCard([]job.Job{copying}, list, nil, nil, golden.Now).Cards[0]; !strings.Contains(c.Meta, "drive HU1, and HU2 reads for it") {
@@ -519,7 +520,7 @@ func TestTwoDrivesOfAJob(t *testing.T) {
 	}
 	list[0].State, list[0].Job, list[1].State, list[1].Job = drives.StateIdle, 0, drives.StateIdle, 0
 	copying.State = job.Paused
-	if got := states(copying); got != "Busy, Busy, kept for job #7" {
+	if got := states(copying); got != "Paused, Paused, job #7" {
 		t.Errorf("after a pause, the drives say %q", got)
 	}
 	if c := newCard(copying, app.JobTime{}, false, golden.Now); c.Note != "Both drives are kept for this job, so no other job starts on them." {
@@ -552,7 +553,7 @@ func TestEject(t *testing.T) {
 		"a job has begun":     {drive(drives.StateIdle, 0, loaded), holds(job.Running), false},
 		"the drive is dirty":  {drive(drives.StateNeedsCleaning, 0, loaded), nil, true},
 	} {
-		eject := NewDrives([]drives.Drive{tt.drive}, tt.jobs, golden.Now, drivesID).Drives[0].Eject
+		eject := NewDrives([]drives.Drive{tt.drive}, remote.HubState{}, tt.jobs, golden.Now, drivesID).Drives[0].Eject
 		if (eject.URL == "/drives/HU%201/eject") != tt.want {
 			t.Errorf("%s: the button is %+v", name, eject)
 		}
@@ -586,7 +587,7 @@ func TestLeaves(t *testing.T) {
 		}
 	}
 	drive.Loaded.Leaving = drives.Leaving{At: golden.Now.Add(30 * time.Minute)}
-	golden.Check(t, "drives-leaving", Drives(NewDrives([]drives.Drive{drive}, nil, golden.Now, drivesID)))
+	golden.Check(t, "drives-leaving", Drives(NewDrives([]drives.Drive{drive}, remote.HubState{}, nil, golden.Now, drivesID)))
 }
 
 // The sample data and the golden tests mean the same evening.

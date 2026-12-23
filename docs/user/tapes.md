@@ -76,7 +76,7 @@ A file counts as archived only after it was read back. So a job takes about twic
 
 Do not delete files from the NAS before their job says ✓ verified, and better not before there is [a second copy](copies.md) of them. If the tape has been on the shelf for a long time, [check it](#the-yearly-check) first.
 
-When the job is done, you should see it under **Done** with ✓ verified. Click its name to see what happened. The tape stays in the drive until the next job needs another one, or until you press **Eject now** on **Jobs**. Under **When no job needs the tape** in **Settings › Drives**, you can let tapeshelf eject it after a while.
+When the job is done, you should see it under **Done** with ✓ verified. Click its name to see what happened. The tape stays in the drive until the next job needs another one, or until you press **Eject now** on **Overview**, on **Jobs** or in **Settings › Drives**. Under **When no job needs the tape** in **Settings › Drives**, you can let tapeshelf eject it after a while.
 
 - **Pause after this file** stops the job until you press **Resume**. It keeps the drive.
 - **Cancel job** ends it. What was read back stays on the tape and counts. The rest waits, and no new job starts for it until much more has piled up: press **Add to queue** under **Not queued yet** if you want one sooner.

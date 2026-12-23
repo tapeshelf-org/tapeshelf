@@ -21,6 +21,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/elsewhere"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 )
@@ -449,7 +450,7 @@ func newComputer(i int, a remote.AgentState, cards []DriveCardVM, data driveData
 		})
 		if at < 0 {
 			cards = append(cards, DriveCardVM{
-				ID: c.ID + "-drive-" + format.Count(k+1), Generation: format.Generation(o.Info.Generation), Name: strings.TrimSpace(o.Info.Vendor + " " + o.Info.Model), Serial: o.Info.Serial,
+				DriveVM: jobs.DriveVM{Name: jobs.DriveName(drives.Drive{DriveInfo: o.Info}, nil)}, ID: c.ID + "-drive-" + format.Count(k+1), Serial: o.Info.Serial,
 			})
 			at = len(cards) - 1
 		}

@@ -141,11 +141,6 @@ templ Drives(vm DrivesVM) {
 			@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
 				@ui.H2(copy.JobDrive, "")
 				@driveState(d)
-				if d.Eject.URL != "" {
-					<div class="row">
-						@ui.ActionBtn(d.Eject)
-					</div>
-				}
 			}
 		}
 		if len(vm.Drives) == 0 {
@@ -159,30 +154,49 @@ templ Drives(vm DrivesVM) {
 
 templ driveState(d DriveVM) {
 	<div class="row">
-		<span class="grow">{ d.Model }</span>
+		<span class="grow">{ d.Name }</span>
 		@ui.Pill(d.State, d.Tone)
 	</div>
-	<p>
-		{ d.Tape }
-		if d.Code != "" {
-			<code>{ d.Code }</code>
-		}
-		if d.Job != "" {
-			· { d.Job }
-		}
-		if d.Room != "" {
-			· { d.Room }
-		}
-	</p>
+	@InDrive(d)
+}
+
+// InDrive is what every page that shows a drive says below its name and its state: the tape in it, the
+// job, and what somebody can do with the tape.
+templ InDrive(d DriveVM) {
+	if d.Tape+d.Code+d.Job != "" {
+		<p class="drive-tape">
+			if d.Code == "" {
+				{ d.Tape }
+			} else {
+				if d.Tape != "" {
+					<b>{ d.Tape }</b>
+				}
+				<code>{ d.Code }</code>
+			}
+			if d.Job != "" {
+				if d.Tape+d.Code != "" {
+					·
+				}
+				{ d.Job }
+			}
+			if d.Room != "" {
+				· { d.Room }
+			}
+		</p>
+	}
 	if d.Note != "" {
 		<p class="caption">{ d.Note }</p>
 	}
-	@Leaves(d.Leaves)
+	@leaves(d.Leaves)
+	if d.Eject.URL != "" {
+		<div class="row">
+			@ui.ActionBtn(d.Eject)
+		</div>
+	}
 }
 
-// Leaves says when the tape in a drive comes out by itself, with the button against it. Every
-// page that shows the tape in a drive has it.
-templ Leaves(l LeavesVM) {
+// leaves says when the tape in a drive comes out by itself, with the button against it.
+templ leaves(l LeavesVM) {
 	if l.Text != "" {
 		<div class="row">
 			<p class="grow small">{ l.Text }</p>

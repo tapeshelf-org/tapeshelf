@@ -72,36 +72,30 @@ type DriveListVM struct {
 type MeaningVM struct{ Role, Means string }
 
 // RefusedVM is a drive that tapeshelf cannot use, with the reason.
-type RefusedVM struct{ ID, Generation, Name, Why string }
+type RefusedVM struct{ ID, Name, Why string }
 
 func newRefused(list []drives.Refused) (all []RefusedVM) {
 	for i, d := range list {
-		one := RefusedVM{ID: drivesID + "-refused-" + strconv.Itoa(i+1), Generation: "–", Name: strings.TrimSpace(d.Vendor + " " + d.Model), Why: d.Why}
-		if d.Generation > 0 {
-			one.Generation = format.Generation(d.Generation)
-		}
+		one := RefusedVM{ID: drivesID + "-refused-" + strconv.Itoa(i+1), Name: jobs.DriveName(drives.Drive{DriveInfo: d.DriveInfo}, nil), Why: d.Why}
 		all = append(all, one)
 	}
 	return all
 }
 
 type DriveCardVM struct {
-	ID, Generation, Name, Serial string
-	State                        string
-	Tone                         ui.Tone
-	Note                         string // what is going on, if that needs an explanation
-	Leaves                       jobs.LeavesVM
-	Facts                        []FactVM
-	Gone                         bool
-	Off                          bool // gone, because tapeshelf has switched off its computer
-	Chosen                       bool
-	Decide                       *DecideVM // for a drive that gets no jobs, and nil for the others
-	Role                         *RoleVM   // nil if there is nothing to say about it
-	Limits                       []string  // what cannot be done with the tape in the drive
-	Check                        *CheckVM
-	ToCheck                      ToCheckVM
-	Clean, Expired               bool
-	Spool                        *SpoolVM // of a drive in another computer that is connected, or nil
+	jobs.DriveVM
+	ID, Serial     string
+	Facts          []FactVM
+	Gone           bool
+	Off            bool // gone, because its computer is switched off
+	Chosen         bool
+	Decide         *DecideVM // for a drive that gets no jobs, and nil for the others
+	Role           *RoleVM   // nil if there is nothing to say about it
+	Limits         []string  // what cannot be done with the tape in the drive
+	Check          *CheckVM
+	ToCheck        ToCheckVM
+	Clean, Expired bool
+	Spool          *SpoolVM // of a drive in another computer that is connected, or nil
 }
 
 // DecideVM asks what a drive is for that gets no jobs.
@@ -321,7 +315,7 @@ func hasRole(d drives.Drive, chosen int) bool {
 // is the one that they are in, for their buttons.
 func (d driveData) cards(show func(drives.Drive) bool, fragment string, now time.Time) []DriveCardVM {
 	chosen := chosenOf(d.list)
-	states := jobs.NewDrives(d.list, d.jobs, now, fragment).Drives
+	shown := jobs.NewDrives(d.list, d.hub, d.jobs, now, fragment).Drives
 	var all []DriveCardVM
 	for i, one := range d.list {
 		if !show(one) {
@@ -332,14 +326,12 @@ func (d driveData) cards(show func(drives.Drive) bool, fragment string, now time
 			history = d.histories[at]
 		}
 		c := DriveCardVM{
-			ID: fragment + "-" + one.Serial, Generation: format.Generation(one.Generation), Name: strings.TrimSpace(one.Vendor + " " + one.Model),
-			Serial: one.Serial, Facts: newFacts(one, history, d.tapes, now), Gone: one.State == drives.StateGone, Off: !one.OffSince.IsZero(), Chosen: one.Chosen(),
+			DriveVM: shown[i], ID: fragment + "-" + one.Serial,
+			Serial: one.Serial, Facts: newFacts(one, history, d.tapes, now), Gone: one.State == drives.StateGone, Off: one.State == drives.StateGone && shown[i].Note != "", Chosen: one.Chosen(),
 			Limits: newLimits(one), Check: newCheck(one, history.Check),
 			Clean:   one.WantsCleaning() && !one.Cleaning,
 			Expired: !one.Cleaning && slices.Contains(one.Alerts, tape.AlertCleaningExpired),
 		}
-		c.Note, c.Leaves = states[i].Note, states[i].Leaves
-		c.State, c.Tone = newState(states[i], one, history.Check, d.jobs)
 		if hasRole(one, chosen) {
 			c.Role = new(newRole(one, d.work.Queued[one.Serial], fragment))
 		}
@@ -354,29 +346,6 @@ func (d driveData) cards(show func(drives.Drive) bool, fragment string, now time
 		all = append(all, c)
 	}
 	return all
-}
-
-// newState is the state of a drive with what it works on: "Writing · T008, job #57".
-func newState(shown jobs.DriveVM, d drives.Drive, check *app.DriveCheck, under []job.Job) (string, ui.Tone) {
-	i := slices.IndexFunc(under, func(j job.Job) bool { return j.ID == d.Job || j.Holds(d.Serial) })
-	switch {
-	case d.State == drives.StateGone || d.State == drives.StateNew:
-		return shown.State, shown.Tone
-	case d.Cleaning && d.Job == 0:
-		return shown.State, shown.Tone
-	case check != nil && check.Next != "" && shown.Note == "":
-		return copy.SettingsDriveChecking + " · " + format.Count(len(check.Checked)) + " of " + format.Count(check.Total), ui.Info
-	case i >= 0 && shown.Note == "":
-		state, tone := jobs.Work(under[i], d.Serial)
-		return state + " · " + copy.SettingsDriveJob(shown.Code, strconv.FormatInt(under[i].ID, 10)), tone
-	case shown.Note != "":
-		return shown.State, shown.Tone
-	case shown.Job != "":
-		return shown.State + " · " + shown.Job, shown.Tone
-	case shown.Code != "":
-		return shown.State + " · " + shown.Code, shown.Tone
-	}
-	return shown.State, shown.Tone
 }
 
 func newFacts(d drives.Drive, history app.DriveHistory, tapes int, now time.Time) []FactVM {
@@ -409,9 +378,6 @@ func newFacts(d drives.Drive, history app.DriveHistory, tapes int, now time.Time
 		wrote = copy.SettingsDriveOf(wrote, format.Count(tapes))
 	}
 	facts := []FactVM{device}
-	if d.Computer != "" {
-		facts = append(facts, FactVM{Label: copy.ElsewhereComputerFact, Value: d.Computer})
-	}
 	facts = append(facts, []FactVM{
 		{Label: copy.SettingsDriveFirmware, Value: cmp.Or(d.Firmware, copy.SettingsDriveUnknown)},
 		{Label: copy.SettingsDriveHours, Value: hours},
@@ -601,15 +567,12 @@ func allTogether(instead, together app.DriveChange) string {
 
 func otherNames(c app.DriveChange) string { return namesOf(c.From, c.To) }
 
-// namesOf names drives. Those of the same model as another one have their serial number, too.
+// namesOf names drives for a sentence. to is the drive that it is about.
 func namesOf(list []drives.Drive, to drives.Drive) string {
+	among := append([]drives.Drive{to}, list...)
 	var names []string
 	for _, d := range list {
-		name := strings.TrimSpace(d.Vendor + " " + d.Model)
-		if slices.ContainsFunc(append([]drives.Drive{to}, list...), func(o drives.Drive) bool { return o.Model == d.Model && o.Serial != d.Serial }) {
-			name += " " + d.Serial
-		}
-		names = append(names, name)
+		names = append(names, jobs.DriveModel(d, among))
 	}
 	return copy.And(names...)
 }

@@ -233,7 +233,7 @@ func (h *Handler) drives(ctx context.Context) (templ.Component, error) {
 		return nil, err
 	}
 	list := slices.DeleteFunc(h.app.Drives(), drives.Drive.Forgotten)
-	vm := NewDrives(list, page.Items, h.now(), drivesID)
+	vm := NewDrives(list, h.app.DriveAgents(), page.Items, h.now(), drivesID)
 	for i, d := range list {
 		if d.Loaded == nil || d.Loaded.Tape == "" || d.State == drives.StateGone {
 			continue
@@ -248,7 +248,7 @@ func (h *Handler) drives(ctx context.Context) (templ.Component, error) {
 		}
 		vm.Drives[i].Room = roomOf(room)
 	}
-	return Drives(withComputers(vm, list, h.app.DriveAgents())), nil
+	return Drives(vm), nil
 }
 
 // The actions. Each has a twin in the API that calls the same method of app.

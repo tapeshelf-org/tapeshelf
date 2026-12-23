@@ -19,6 +19,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
@@ -444,7 +445,7 @@ func newCheckStep(p progress, now time.Time) StepVM {
 	if len(p.Again.Writers) > 0 {
 		var names []string
 		for _, d := range p.Again.Writers {
-			names = append(names, strings.TrimSpace(d.Vendor+" "+d.Model))
+			names = append(names, jobs.DriveModel(d, p.Again.Writers))
 		}
 		drive.Text, drive.Pill, drive.Tone = copy.RecoverySetWriter(copy.And(names...), len(names) == 1), copy.RecoverySetOK, ui.Ok
 	}

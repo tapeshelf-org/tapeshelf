@@ -21,6 +21,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/collections"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/settings"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
@@ -403,12 +404,12 @@ func newOwn(s app.Storage, there settings.ComputerStates) []OwnVM {
 	}
 	drivesHere := slices.DeleteFunc(slices.Clone(s.Drives), func(d drives.Drive) bool { return d.State == drives.StateGone })
 	for _, d := range drivesHere {
-		vm := OwnVM{Tone: ui.Ok, Path: d.Device, What: copy.SetupOwnDrive, Text: modelOf(d) + " " + copy.SetupOwnPassed}
+		vm := OwnVM{Tone: ui.Ok, Path: d.Device, What: copy.SetupOwnDrive, Text: jobs.DriveModel(d, drivesHere) + " " + copy.SetupOwnPassed}
 		if d.Computer != "" {
-			vm.Text = modelOf(d) + " " + copy.SetupOwnIn + " " + d.Computer + "."
+			vm.Text = jobs.DriveModel(d, drivesHere) + " " + copy.SetupOwnIn + " " + d.Computer + "."
 		}
 		if d.Simulated {
-			vm.Text = modelOf(d) + ", " + copy.SetupOwnSimulated
+			vm.Text = jobs.DriveModel(d, drivesHere) + ", " + copy.SetupOwnSimulated
 		}
 		all = append(all, vm)
 	}

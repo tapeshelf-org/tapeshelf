@@ -326,9 +326,6 @@ const (
 	JobDriveBusy     = "Busy"
 	JobDriveCleaning = "Needs cleaning"
 	JobDriveCleans   = "Cleaning now"
-	JobDriveFormats  = "Formatting"
-	JobDriveWrites   = "Writing"
-	JobDriveReads    = "Reading"
 	JobDriveNew      = "New"
 	JobDriveReplaced = "Not in use"
 	JobDriveGone     = "Not connected"
@@ -353,12 +350,11 @@ func DriveCalibrates(generation, usual, longest, since string) string {
 		usual + ", and can take up to " + longest + ". Leave the tape in and the drive on, or it begins again."
 }
 
-func JobDriveModel(generation, model string) string { return generation + " · " + model }
+// JobDriveName is "HP Ultrium 3000 · LTO-5".
+func JobDriveName(model, generation string) string { return model + " · " + generation }
 
-// JobDriveKept is about a drive whose job is paused or waits.
-func JobDriveKept(job string) string { return "kept for job #" + job }
-
-func JobDriveUsed(number string) string { return "used by job #" + number }
+// JobDriveJob is the job that uses a drive, or keeps it while it is paused or waits.
+func JobDriveJob(number string) string { return "job #" + number }
 
 // JobRoom is how much more a tape takes.
 func JobRoom(size string) string { return size + " free" }

@@ -216,17 +216,11 @@ func newDriveSummary(list []app.TestedDrive, refused int, there settings.Compute
 	}
 }
 
-func modelOf(d drives.Drive) string { return strings.TrimSpace(d.Vendor + " " + d.Model) }
-
-// nameDrives returns a name for each drive, with the serial number if two are the same
-// model.
+// nameDrives returns a name for each drive, for the texts about it.
 func nameDrives(list []drives.Drive) []string {
 	names := make([]string, len(list))
 	for i, d := range list {
-		names[i] = modelOf(d)
-		if slices.ContainsFunc(list, func(o drives.Drive) bool { return o.Serial != d.Serial && modelOf(o) == names[i] }) {
-			names[i] += " " + d.Serial
-		}
+		names[i] = jobs.DriveModel(d, list)
 	}
 	return names
 }
@@ -255,7 +249,7 @@ func newDriveChecks(list []app.TestedDrive, refused []drives.Refused, ltfs, devi
 		if d.Forgotten() {
 			continue
 		}
-		c := newDriveCheck(d.Drive, names[i])
+		c := newDriveCheck(d.Drive, jobs.DriveName(d.Drive, drivesOf(list)))
 		if d.State == drives.StateGone && there.IsAway(d.Computer) {
 			c.Text = copy.SetupDriveGoneWith(d.Computer)
 		}
@@ -351,7 +345,8 @@ func sayDrives(all []remote.OfferState) string {
 	}
 	var names, left []string
 	for _, o := range all {
-		name := copy.SetupDriveName(strings.TrimSpace(o.Info.Vendor+" "+o.Info.Model), format.Generation(o.Info.Generation))
+		o.Info.Computer = "" // the sentence is about it
+		name := jobs.DriveName(drives.Drive{DriveInfo: o.Info}, nil)
 		names = append(names, name)
 		if o.Left != "" {
 			left = append(left, o.Left)
@@ -363,10 +358,7 @@ func sayDrives(all []remote.OfferState) string {
 // newRefusedChecks is about the drives that tapeshelf cannot use.
 func newRefusedChecks(list []drives.Refused) (checks []CheckVM) {
 	for i, d := range list {
-		title := strings.TrimSpace(d.Vendor + " " + d.Model)
-		if d.Generation > 0 {
-			title = copy.SetupDriveName(title, format.Generation(d.Generation))
-		}
+		title := jobs.DriveName(drives.Drive{DriveInfo: d.DriveInfo}, nil)
 		checks = append(checks, CheckVM{ID: driveChecksID + "-refused-" + strconv.Itoa(i+1), Tone: ui.Bad, Title: title, Text: d.Why})
 	}
 	return checks
@@ -374,7 +366,7 @@ func newRefusedChecks(list []drives.Refused) (checks []CheckVM) {
 
 // newDriveCheck says whether the drive can be used for what comes next.
 func newDriveCheck(d drives.Drive, name string) CheckVM {
-	c := CheckVM{ID: driveChecksID + "-" + d.Serial, Tone: ui.Warn, Title: copy.SetupDriveName(name, format.Generation(d.Generation))}
+	c := CheckVM{ID: driveChecksID + "-" + d.Serial, Tone: ui.Warn, Title: name}
 	roles := ui.Link{Label: copy.SetupDriveRoles, Href: routes.SettingsDrives()}
 	switch {
 	case d.State == drives.StateGone:

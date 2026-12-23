@@ -199,7 +199,7 @@ func TestInsertStates(t *testing.T) {
 		kinds   int
 	}{
 		"mockup":            {"Insert a blank LTO-5 tape", "3 blank tapes on the shelf.", "Skip, run the next job, Remind me in 1 h", 6},
-		"foreign":           {"This tape belongs to another program", "Use this drive: LTO-5 · Ultrium 3000, serial number HU10427XJK.", "Skip, run the next job, Remind me in 1 h", 6},
+		"foreign":           {"This tape belongs to another program", "Use this drive: HP Ultrium 3000 · LTO-5, serial number HU10427XJK.", "Skip, run the next job, Remind me in 1 h", 6},
 		"blank":             {"Insert a blank LTO-5 tape", "Waiting since Dec 18, 21:23.", "Skip, run the next job, Remind me in 1 h", 6},
 		"blank-copy-2":      {"Insert a blank LTO-5 tape", "Waiting since Dec 18, 21:23.", "Skip, run the next job, Remind me in 1 h", 6},
 		"blank-copy-3":      {"Insert a blank LTO-5 tape", "Waiting since Dec 18, 21:23.", "Skip, run the next job, Remind me in 1 h", 6},

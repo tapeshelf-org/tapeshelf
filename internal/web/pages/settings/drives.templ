@@ -119,7 +119,6 @@ templ refusedCard(c RefusedVM) {
 	<article id={ c.ID } aria-label={ c.Name }>
 		@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
 			<div class="row">
-				<code class="settings-generation">{ c.Generation }</code>
 				<h2 class="grow">{ c.Name }</h2>
 				@ui.Pill(copy.SettingsDriveRefused, ui.Bad)
 			</div>
@@ -132,7 +131,6 @@ templ driveCard(c DriveCardVM) {
 	<article id={ c.ID } aria-label={ c.Name }>
 		@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
 			<div class="row">
-				<code class="settings-generation">{ c.Generation }</code>
 				<div class="grow">
 					<h2>{ c.Name }</h2>
 					<p class="caption">{ copy.SettingsDriveSerial } <code>{ c.Serial }</code></p>
@@ -141,10 +139,7 @@ templ driveCard(c DriveCardVM) {
 					@ui.Pill(c.State, c.Tone)
 				}
 			</div>
-			if c.Note != "" {
-				<p class="small">{ c.Note }</p>
-			}
-			@jobs.Leaves(c.Leaves)
+			@jobs.InDrive(c.DriveVM)
 			if len(c.Facts) > 0 {
 				@facts(c.Facts)
 			}

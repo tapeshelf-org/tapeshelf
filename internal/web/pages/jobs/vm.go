@@ -101,28 +101,6 @@ type HistoryVM struct {
 	OlderURL string // empty on the last page
 }
 
-// DrivesVM has all drives.
-type DrivesVM struct{ Drives []DriveVM }
-
-type DriveVM struct {
-	Model, State string
-	Tone         ui.Tone
-	Tape, Code   string // Code is the number of the tape, such as "T008"
-	Job          string
-	Room         string // on a tape of the catalog, when somebody has written to it last
-	Note         string // what is going on, if that needs an explanation
-	// Eject has no URL if there is no tape, or if a job uses it.
-	Eject  ui.Action
-	Leaves LeavesVM
-}
-
-// LeavesVM says what becomes of the tape in a drive without a person. It is empty unless
-// tapeshelf ejects tapes by itself. Keep has no URL if there is nothing to keep it from.
-type LeavesVM struct {
-	Text string
-	Keep ui.Action
-}
-
 // newRunningCard gets about how long the jobs still take, by their numbers. A job that takes
 // longer than told gets a message when it has finished; nobody gets one if told is nil.
 func newRunningCard(jobs []job.Job, list []drives.Drive, times map[int64]app.JobTime, told *time.Duration, now time.Time) RunningCardVM {
@@ -812,25 +790,6 @@ func howFar(j job.Job) string {
 	return strings.Join(parts, " ")
 }
 
-// NewDrives gets the jobs that are under way too, because a drive is idle for the
-// registry while its job is paused. fragment is the one that shows them, for their buttons.
-func NewDrives(list []drives.Drive, jobs []job.Job, now time.Time, fragment string) DrivesVM {
-	var vm DrivesVM
-	for _, d := range list {
-		var holder *job.Job
-		if i := slices.IndexFunc(jobs, func(j job.Job) bool { return j.Holds(d.Serial) }); i >= 0 {
-			holder = &jobs[i]
-		}
-		one := newDrive(d, holder, now, fragment)
-		// The tape of a paused job stays, because it goes on with it.
-		if d.Loaded != nil && d.State != drives.StateGone && d.Job == 0 && (holder == nil || holder.State == job.Waiting) {
-			one.Eject = ejectTape(d, fragment)
-		}
-		vm.Drives = append(vm.Drives, one)
-	}
-	return vm
-}
-
 // roomOf says how much room the tape in a drive has, and around the job that writes to it.
 func roomOf(r app.TapeRoom) string {
 	switch {
@@ -842,144 +801,7 @@ func roomOf(r app.TapeRoom) string {
 	return ""
 }
 
-// withComputers names the computer of a drive that is in another one, and says why such a drive
-// is not connected while its computer is not.
-func withComputers(vm DrivesVM, list []drives.Drive, hub remote.HubState) DrivesVM {
-	for i, d := range list {
-		if d.Computer == "" || i >= len(vm.Drives) {
-			continue
-		}
-		vm.Drives[i].Model = copy.JobDriveOn(vm.Drives[i].Model, d.Computer)
-		on := slices.ContainsFunc(hub.Agents, func(a remote.AgentState) bool { return a.Computer.Name == d.Computer })
-		if d.State == drives.StateGone && !on && vm.Drives[i].Note == "" {
-			vm.Drives[i].Note = copy.JobDriveComputerOff
-		}
-	}
-	return vm
-}
-
-// ejectTape ejects the tape that is in the drive now, and no other one that somebody inserts
-// before the button is pressed.
-func ejectTape(d drives.Drive, target string) ui.Action {
-	return forStay(ui.Action{Label: copy.DriveEject, URL: routes.DriveEject(d.Serial)}, d, target)
-}
-
-func forStay(a ui.Action, d drives.Drive, target string) ui.Action {
-	a.Of, a.Target = d.Serial, "#"+target
-	if stay := d.Loaded.Stay; stay != "" {
-		a.Name, a.Value, a.Key = "stay", stay, "tape"
-	}
-	return a
-}
-
-// Calibrates explains why a drive with a new tape is busy for so long, or is "" if it does
-// not calibrate one.
-func Calibrates(d drives.Drive, now time.Time) string {
-	if d.Calibrating.IsZero() {
-		return ""
-	}
-	usual, longest := d.Generation.Calibration()
-	return copy.DriveCalibrates(format.Generation(d.Generation), format.About(usual), format.Duration(longest), format.DateTime(d.Calibrating, now))
-}
-
-// newLeaves has the same words on every page.
-func newLeaves(d drives.Drive, now time.Time, fragment string) LeavesVM {
-	if d.Loaded == nil {
-		return LeavesVM{}
-	}
-	switch l := d.Loaded.Leaving; {
-	case l.Stuck:
-		return LeavesVM{Text: copy.DriveStuck}
-	case l.Kept:
-		return LeavesVM{Text: copy.DriveKept}
-	case !l.At.IsZero():
-		keep := ui.Action{Label: copy.DriveKeep, URL: routes.DriveKeep(d.Serial), Size: ui.Size32}
-		return LeavesVM{Text: copy.DriveLeaves(format.At(l.At, now)), Keep: forStay(keep, d, fragment)}
-	}
-	return LeavesVM{}
-}
-
-// newDrive gets the job that keeps the drive, or nil.
-func newDrive(d drives.Drive, holder *job.Job, now time.Time, fragment string) DriveVM {
-	vm := DriveVM{Model: copy.JobDriveModel(format.Generation(d.Generation), d.Model), Tape: copy.JobDriveEmpty}
-	switch d.State {
-	case drives.StateIdle:
-		vm.State, vm.Tone = copy.JobDriveIdle, ui.Ok
-	case drives.StateNeedsCleaning:
-		vm.State, vm.Tone = copy.JobDriveCleaning, ui.Warn
-	case drives.StateNew:
-		vm.State, vm.Tone = copy.JobDriveNew, ui.Violet
-		if d.Replaced() {
-			vm.State, vm.Tone = copy.JobDriveReplaced, ui.Muted
-		}
-	case drives.StateGone:
-		vm.State, vm.Tone, vm.Tape = copy.JobDriveGone, ui.Bad, ""
-		if !d.Chosen() {
-			vm.Tone = ui.Muted // no job waits for it
-		}
-		if !d.OffSince.IsZero() { // nothing is wrong
-			vm.State, vm.Tone, vm.Note = copy.PowerSwitchedOff, ui.Muted, copy.PowerDriveOff(format.At(d.OffSince, now))
-		}
-	default: // drives.StateBusy
-		vm.State, vm.Tone = copy.JobDriveBusy, ui.Info
-		if d.Cleaning {
-			vm.State = copy.JobDriveCleans
-		} else if holder != nil && holder.ID == d.Job {
-			vm.State = cmp.Or(workOf(*holder, d.Serial), vm.State)
-		}
-		if !d.Cleaning {
-			vm.Tape = copy.JobDriveMoving // until the tape is known, if there is one
-		}
-	}
-	if l := d.Loaded; l != nil {
-		switch {
-		case l.Tape != "":
-			vm.Tape, vm.Code = l.Cartridge.Volume.Name, l.Tape
-		case l.Blank:
-			vm.Tape = copy.JobDriveBlank
-		default:
-			vm.Tape = copy.JobDriveForeign
-		}
-	}
-	switch {
-	case d.Job != 0:
-		vm.Job = copy.JobDriveUsed(strconv.FormatInt(d.Job, 10))
-	case holder != nil:
-		vm.Job = copy.JobDriveKept(strconv.FormatInt(holder.ID, 10))
-		if d.State == drives.StateIdle {
-			vm.State, vm.Tone = copy.JobDriveBusy, ui.Info
-		}
-	}
-	if note := Calibrates(d, now); note != "" {
-		vm.State, vm.Tone, vm.Tape, vm.Note = copy.DriveCalibrating, ui.Info, copy.JobDriveNewTape, note
-	}
-	vm.Leaves = newLeaves(d, now, fragment)
-	return vm
-}
-
 // OnlyReads reports whether a drive reads for a job that writes with another one at this moment.
 func OnlyReads(j job.Job, serial string) bool {
 	return serial != "" && j.SecondDrive == serial && j.State == job.Running && CurrentStep(j).Name == job.StepWrite
-}
-
-// workOf says in a word what a job does with the tape in a drive at the moment, or "".
-func workOf(j job.Job, serial string) string {
-	if serial == j.SecondDrive {
-		if OnlyReads(j, serial) {
-			return copy.JobDriveReads
-		}
-		return ""
-	}
-	if j.State != job.Running && j.State != job.Pausing {
-		return ""
-	}
-	switch CurrentStep(j).Name {
-	case job.StepFormat:
-		return copy.JobDriveFormats
-	case job.StepWrite:
-		return copy.JobDriveWrites
-	case job.StepRead, job.StepVerify:
-		return copy.JobDriveReads
-	}
-	return ""
 }

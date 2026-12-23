@@ -165,8 +165,8 @@ templ Drives(vm DrivesVM) {
 					@ui.Pill(vm.Drives[0].State, vm.Drives[0].Tone)
 				}
 				<div>
-					<p>{ vm.Drives[0].Model }</p>
-					@inDrive(vm.Drives[0])
+					<p>{ vm.Drives[0].Name }</p>
+					@jobs.InDrive(vm.Drives[0])
 					if vm.Insert != "" {
 						<p><b>{ vm.Insert }</b></p>
 					}
@@ -179,10 +179,10 @@ templ Drives(vm DrivesVM) {
 				for _, d := range vm.Drives {
 					<div>
 						<div class="row">
-							<b class="grow">{ d.Model }</b>
+							<b class="grow">{ d.Name }</b>
 							@ui.Pill(d.State, d.Tone)
 						</div>
-						@inDrive(d)
+						@jobs.InDrive(d)
 					</div>
 				}
 				if len(vm.Drives) == 0 {
@@ -193,23 +193,6 @@ templ Drives(vm DrivesVM) {
 			}
 		}
 	</section>
-}
-
-templ inDrive(d DriveVM) {
-	<p class="overview-drive">
-		if d.Code != "" {
-			<b>{ d.Tape }</b> <code>{ d.Code }</code>
-		} else {
-			{ d.Tape }
-		}
-		if d.Job != "" {
-			if d.Tape != "" {
-				·
-			}
-			{ d.Job }
-		}
-	</p>
-	@jobs.Leaves(d.Leaves)
 }
 
 // Next is what somebody has to do, the most urgent first.

@@ -545,11 +545,11 @@ func TestStateOfADrive(t *testing.T) {
 		state string
 		tone  ui.Tone
 	}{
-		{busy, running(job.StepWrite), "Writing · T008, job #57", ui.Info},
-		{busy, running(job.StepVerify), "Reading back · T008, job #57", ui.Info},
-		{busy, running("other"), "Running · T008, job #57", ui.Info},
-		{busy, nil, "Busy · used by job #57", ui.Info}, // the job is not in the list yet
-		{drive(t, 5, func(d *drives.Drive) { d.Loaded = loaded }), nil, "Idle · T008", ui.Ok},
+		{busy, running(job.StepWrite), "Writing", ui.Info},
+		{busy, running(job.StepVerify), "Reading back", ui.Info},
+		{busy, running("other"), "Running", ui.Info},
+		{busy, nil, "Busy", ui.Info}, // the job is not in the list yet
+		{drive(t, 5, func(d *drives.Drive) { d.Loaded = loaded }), nil, "Idle", ui.Ok},
 		{drive(t, 5, nil), nil, "Idle", ui.Ok},
 		{drive(t, 5, func(d *drives.Drive) { d.State, d.Cleaning = drives.StateBusy, true }), nil, "Cleaning now", ui.Info},
 		{drive(t, 5, in(drives.StateGone)), running(job.StepWrite), "Not connected", ui.Bad},

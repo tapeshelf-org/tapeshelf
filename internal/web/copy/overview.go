@@ -25,10 +25,7 @@ const (
 	OverviewNewDriveSerial = "Serial"
 )
 
-// OverviewNewDriveFound has the model with its maker, and the generation.
-func OverviewNewDriveFound(model, generation string) string {
-	return "New drive found: " + model + " · " + generation
-}
+func OverviewNewDriveFound(name string) string { return "New drive found: " + name }
 
 // OverviewNewDriveBeside has the generations of the other drives, or "".
 func OverviewNewDriveBeside(generations string, several bool) string {
@@ -214,16 +211,7 @@ const (
 	OverviewDrives       = "Drives"
 	OverviewManageDrives = "Manage"
 	OverviewOpenJobs     = "Open Jobs"
-	OverviewNotSetUp     = "not set up yet"
-	OverviewDriveEmpty   = "Empty"
-	OverviewReplaced     = "gets no jobs"
 )
-
-// OverviewDriveModel is the name of the only drive: "HP Ultrium 3000 · LTO-5".
-func OverviewDriveModel(name, generation string) string { return name + " · " + generation }
-
-// OverviewDriveJob is the job of a drive: "job #57".
-func OverviewDriveJob(number string) string { return "job #" + number }
 
 // Next up.
 const (

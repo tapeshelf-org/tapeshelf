@@ -14,6 +14,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	"github.com/tapeshelf-org/tapeshelf/internal/preview"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/test/golden"
@@ -105,7 +106,7 @@ func TestFirstDayFragments(t *testing.T) {
 	golden.Check(t, "first-day-skipped", FirstDay(d.card()))
 	golden.Check(t, "first-day-skipped-collections", Collections(d.list()))
 	golden.Check(t, "first-day-skipped-next", Next(newFirstNext(d.o, d.under())))
-	vm := newDrives(d.drives, d.under(), golden.Now)
+	vm := newDrives(d.drives, remote.HubState{}, d.under(), golden.Now)
 	vm.Insert = insertTape(d.o.FirstDay, d.drives, d.under())
 	golden.Check(t, "first-day-skipped-drives", Drives(vm))
 

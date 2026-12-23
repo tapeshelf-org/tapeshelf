@@ -20,6 +20,9 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 )
 
@@ -31,6 +34,22 @@ type changedApp struct {
 	tapes       func([]library.Tape)
 	job         func(*job.Job) // the one that has begun
 	due         []app.CopyDue  // why the copies are not made
+	drives      []drives.Drive // in place of those of the sample data, if there are some
+	hub         *remote.HubState
+}
+
+func (a changedApp) Drives() []drives.Drive {
+	if a.drives == nil {
+		return a.App.Drives()
+	}
+	return slices.Clone(a.drives)
+}
+
+func (a changedApp) DriveAgents() remote.HubState {
+	if a.hub == nil {
+		return a.App.DriveAgents()
+	}
+	return *a.hub
 }
 
 func (a changedApp) Jobs(ctx context.Context, states []job.State, page paging.Request) (paging.Page[job.Job], error) {
@@ -212,8 +231,7 @@ func TestADueCheckIsOnBothPages(t *testing.T) {
 }
 
 // Overview, Collections, the settings of the drives and What changed have the same words for what a
-// job is doing. A step, a
-// state or a reason to wait that is new in the job engine has no words here, and fails the test.
+// job is doing. A step, a state or a reason to wait that is new in the job engine has no words here, and fails the test.
 func TestEveryPageHasTheSameWordsForAJob(t *testing.T) {
 	t.Parallel()
 	source, err := os.ReadFile("../job/kind.go")
@@ -286,7 +304,7 @@ func TestEveryPageHasTheSameWordsForAJob(t *testing.T) {
 		for _, page := range []struct{ url, from, until, want string }{
 			{routes.Overview(), `<div class="overview-state stack stack--tight">`, `</b>`, tt.now}, // PS5 is the first row
 			{routes.Collections(), `id="collections-job-ps5"`, `</div>`, tt.now},
-			{routes.SettingsDrives(), `<code>HU10427XJK</code></p>`, `</span>`, tt.want + " · T008, job #57"},
+			{routes.SettingsDrives(), `<code>HU10427XJK</code></p>`, `</span>`, tt.want},
 			{routes.Changes(), `>PS5</a>`, `</a>`, lower},
 		} {
 			// What stands before the words is of the row, such as the numbers of the collection.
@@ -303,5 +321,78 @@ func TestEveryPageHasTheSameWordsForAJob(t *testing.T) {
 				t.Errorf("%s: %s leads to the tape: %t, want %t", tt.name, page.url, !tt.insert, tt.insert)
 			}
 		}
+	}
+}
+
+// Overview, Jobs and Settings › Drives say the same about a drive: its name, its state, the tape in
+// it with the job, what needs an explanation, and whether the tape can be ejected.
+func TestEveryPageSaysTheSameAboutADrive(t *testing.T) {
+	t.Parallel()
+	drive := func(serial string, state drives.State, change func(d *drives.Drive)) drives.Drive {
+		d := fixture.Open(fixture.Everyday).Drives()[0]
+		d.Serial, d.State, d.Job, d.Loaded = serial, state, 0, nil
+		if change != nil {
+			change(&d)
+		}
+		return d
+	}
+	seven := func(d *drives.Drive) { d.Model, d.Generation = "Ultrium 15000", 7 }
+	loaded := func(id, name string) *drives.Loaded {
+		return &drives.Loaded{Tape: id, Cartridge: tape.Tape{Volume: tape.VolumeInfo{Name: name}}}
+	}
+	type said struct{ serial, name, state, rest string }
+	const ultrium = "HP Ultrium 3000 · LTO-5"
+	for name, tt := range map[string]struct {
+		drives []drives.Drive
+		want   []said
+		eject  int
+	}{
+		"one": {fixture.Open(fixture.Everyday).Drives(), []said{{"HU10427XJK", ultrium, "Writing", "PS5 Vol. 3 T008 · job #57"}}, 0},
+		"one with a tape and no job": {[]drives.Drive{drive("HU1", drives.StateIdle, func(d *drives.Drive) { d.Loaded = loaded("T001", "PS5 Vol. 1") })},
+			[]said{{"HU1", ultrium, "Idle", "PS5 Vol. 1 T001"}}, 1},
+		"two of a model": {[]drives.Drive{drive("HU1", drives.StateIdle, func(d *drives.Drive) { d.Loaded = &drives.Loaded{Blank: true} }), drive("HU2", drives.StateNeedsCleaning, nil)},
+			[]said{{"HU1", "HP Ultrium 3000 HU1 · LTO-5", "Idle", "Blank tape"}, {"HU2", "HP Ultrium 3000 HU2 · LTO-5", "Needs cleaning", "No tape is in the drive"}}, 1},
+		"one in another computer, and one that is new": {[]drives.Drive{
+			drive("HU1", drives.StateIdle, func(d *drives.Drive) { d.Computer = "workshop" }),
+			drive(fixture.Open(fixture.Migration).Drives()[1].Serial, drives.StateNew, func(d *drives.Drive) { seven(d); d.Role, d.Loaded = "", loaded("T004", "PS4 Vol. 2") }),
+		}, []said{{"HU1", ultrium + " in workshop", "Idle", "No tape is in the drive"}, {fixture.Open(fixture.Migration).Drives()[1].Serial, "HP Ultrium 15000 · LTO-7", "New", "PS4 Vol. 2 T004"}}, 1},
+		"two that are off": {[]drives.Drive{
+			drive("HU1", drives.StateGone, func(d *drives.Drive) { d.Computer, d.OffSince = "workshop", fixture.Now.Add(-time.Hour) }),
+			drive("HU7", drives.StateGone, func(d *drives.Drive) { seven(d); d.Computer = "attic" }),
+		}, []said{{"HU1", ultrium + " in workshop", "Switched off", "Switched off by tapeshelf at 20:24. The drive comes back when its computer is on."},
+			{"HU7", "HP Ultrium 15000 · LTO-7 in attic", "Not connected", "The computer is off. Its drive comes back when it is on."}}, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			hub := remote.HubState{Agents: []remote.AgentState{{Computer: remote.Computer{Name: "workshop"}}}}
+			if tt.drives[0].State == drives.StateGone {
+				hub.Agents = nil
+			}
+			pages := pagesOf(changedApp{App: fixture.Open(fixture.Migration), drives: tt.drives, hub: &hub})
+			for url, id := range map[string]string{routes.Overview(): "#overview-drives", routes.Jobs(): "#jobs-drives", routes.SettingsDrives(): "main"} {
+				part := pageAt(t, pages, url).first(id)
+				text := part.text()
+				for _, want := range tt.want {
+					line := want.name + " " + want.state + " " + want.rest
+					switch {
+					case url == routes.SettingsDrives():
+						line = want.name + " Serial " + want.serial + " " + want.state + " " + want.rest
+					case url == routes.Overview() && len(tt.want) == 1: // the state is next to the title
+						line = want.state + " " + want.name + " " + want.rest
+					}
+					if !strings.Contains(text, line) {
+						t.Errorf("%s does not say %q: %s", url, line, text)
+					}
+				}
+				eject := 0
+				for _, button := range part.all("button") {
+					if strings.HasPrefix(button.text(), "Eject") {
+						eject++
+					}
+				}
+				if eject != tt.eject {
+					t.Errorf("%s has %d buttons that eject a tape, want %d", url, eject, tt.eject)
+				}
+			}
+		})
 	}
 }

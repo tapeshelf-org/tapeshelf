@@ -61,13 +61,13 @@ func TestJobOnAnotherComputer(t *testing.T) {
 	}
 
 	// The drive says where it is, and why it is not connected.
-	drive := withComputers(NewDrives(list, []job.Job{waits}, golden.Now, drivesID), list, remote.HubState{}).Drives[0]
-	if drive.Model != "LTO-5 · Ultrium 3000 in workshop" || drive.Note != "The computer is off. Its drive comes back when it is on." || drive.State != "Not connected" {
+	drive := NewDrives(list, remote.HubState{}, []job.Job{waits}, golden.Now, drivesID).Drives[0]
+	if drive.Name != "HP Ultrium 3000 · LTO-5 in workshop" || drive.Note != "The computer is off. Its drive comes back when it is on." || drive.State != "Not connected" {
 		t.Errorf("the drive: %+v", drive)
 	}
-	golden.Check(t, "drives-computer-off", Drives(withComputers(NewDrives(list, []job.Job{waits}, golden.Now, drivesID), list, remote.HubState{})))
+	golden.Check(t, "drives-computer-off", Drives(NewDrives(list, remote.HubState{}, []job.Job{waits}, golden.Now, drivesID)))
 	// A drive that is gone from a computer that is there is not one of a computer that is off.
-	if d := withComputers(NewDrives(list, nil, golden.Now, drivesID), list, hub).Drives[0]; d.Note != "" {
+	if d := NewDrives(list, hub, nil, golden.Now, drivesID).Drives[0]; d.Note != "" {
 		t.Errorf("the computer is on: %+v", d)
 	}
 
@@ -77,14 +77,14 @@ func TestJobOnAnotherComputer(t *testing.T) {
 	if c.Instruction != "workshop was switched off by tapeshelf at 20:24. Switch it on, and the job goes on by itself." {
 		t.Errorf("switched off: %q", c.Instruction)
 	}
-	drive = withComputers(NewDrives(list, []job.Job{waits}, golden.Now, drivesID), list, remote.HubState{}).Drives[0]
+	drive = NewDrives(list, remote.HubState{}, []job.Job{waits}, golden.Now, drivesID).Drives[0]
 	if drive.State != "Switched off" || drive.Tone != ui.Muted || drive.Note != "Switched off by tapeshelf at 20:24. The drive comes back when its computer is on." {
 		t.Errorf("switched off: %+v", drive)
 	}
 	list[0].OffSince = time.Time{}
 
 	list[0].State = drives.StateBusy
-	if d := withComputers(NewDrives(list, nil, golden.Now, drivesID), list, remote.HubState{}).Drives[0]; d.Note != "" || !strings.HasSuffix(d.Model, " in workshop") {
+	if d := NewDrives(list, remote.HubState{}, nil, golden.Now, drivesID).Drives[0]; d.Note != "" || !strings.HasSuffix(d.Name, " in workshop") {
 		t.Errorf("a drive that is there: %+v", d)
 	}
 	list[0].State = drives.StateGone

@@ -96,7 +96,6 @@ const (
 
 	SettingsDriveTapeUnread = "This drive cannot read the tape that is in it. tapeshelf changes nothing on such a tape."
 
-	SettingsDriveChecking   = "Checking tapes"
 	SettingsDriveCheck      = "Compatibility check"
 	SettingsDriveCheckOnce  = "Each tape is checked once, so a drive with slightly different heads is caught now, not on the day you restore."
 	SettingsDriveCheckDone  = "This drive can read all of them."
@@ -251,14 +250,6 @@ func SettingsDrivesOn(n, computers string, several, off bool) string {
 
 // SettingsDrivesRefused is about "1 drive" or "2 drives".
 func SettingsDrivesRefused(drives string) string { return drives + " that cannot be used" }
-
-// SettingsDriveJob is what a drive works on: "T008, job #57".
-func SettingsDriveJob(tape, job string) string {
-	if tape == "" {
-		return "job #" + job
-	}
-	return tape + ", job #" + job
-}
 
 func SettingsDriveCheckReads(files string) string {
 	return "reads the index and " + files + " from each tape"

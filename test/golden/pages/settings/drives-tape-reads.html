@@ -1,17 +1,23 @@
 <section id="settings-drives-list" class="settings-drives" aria-label="Drives">
-  <article id="settings-drives-list-CZ17HK2041" aria-label="HP Ultrium 15000">
+  <article id="settings-drives-list-CZ17HK2041" aria-label="HP Ultrium 15000 · LTO-7">
     <div class="box box--raised">
       <div class="row">
-        <code class="settings-generation">LTO-7</code>
         <div class="grow">
-          <h2>HP Ultrium 15000</h2>
+          <h2>HP Ultrium 15000 · LTO-7</h2>
           <p class="caption">
             Serial&#32;
             <code>CZ17HK2041</code>
           </p>
         </div>
-        <span class="pill pill--ok">Idle · T001</span>
-      </div>&#32;
+        <span class="pill pill--ok">Idle</span>
+      </div>
+      <p class="drive-tape">
+        &#32;
+        <code>T001</code>&#32;
+      </p>
+      <div class="row">
+        <button type="button" id="settings-drives-list:post:/drives/CZ17HK2041/eject" class="btn" hx-action="/drives/CZ17HK2041/eject" hx-method="post" hx-target="#settings-drives-list" hx-swap="outerMorph" hx-sync="drop" aria-label="Eject now, CZ17HK2041">Eject now</button>
+      </div>
       <dl class="settings-facts">
         <div>
           <dt>Device</dt>

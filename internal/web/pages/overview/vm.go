@@ -16,6 +16,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/preview"
 	"github.com/tapeshelf-org/tapeshelf/internal/scan"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
@@ -90,14 +91,9 @@ type StateVM struct {
 type UndecidedVM struct{ Title, Facts string }
 
 type DrivesVM struct {
-	Status string // one sentence for each job, read out when it changes
-	Drives []DriveVM
-	Insert string // that the first tape is missing, or ""
-}
-
-type DriveVM struct {
-	jobs.DriveVM
-	Job string // "job #57, 62%"
+	Status string         // one sentence for each job, read out when it changes
+	Drives []jobs.DriveVM // Job also has how much is done
+	Insert string         // that the first tape is missing, or ""
 }
 
 // NextVM is what somebody has to do.
@@ -146,6 +142,10 @@ func newStatus(o app.Overview, last scan.Status, now time.Time) StatusVM {
 
 func newNewDrives(all []app.NewDrive) NewDrivesVM {
 	var vm NewDrivesVM
+	var list []drives.Drive
+	for _, d := range all {
+		list = append(list, d.Drive)
+	}
 	for _, d := range all {
 		var others []string
 		for _, g := range d.Others {
@@ -166,7 +166,7 @@ func newNewDrives(all []app.NewDrive) NewDrivesVM {
 			}
 		}
 		one := NewDriveVM{
-			ID: newDrivesID + "-" + d.Serial, Title: copy.OverviewNewDriveFound(strings.TrimSpace(d.Vendor+" "+d.Model), format.Generation(d.Generation)),
+			ID: newDrivesID + "-" + d.Serial, Title: copy.OverviewNewDriveFound(jobs.DriveName(d.Drive, list)),
 			Serial: d.Serial, Text: strings.Join(text, " "), Warn: strings.Join(warn, " "), SeeURL: routes.SettingsDrive(d.Serial),
 		}
 		switch {
@@ -481,39 +481,14 @@ func newUndecided(o app.Overview) UndecidedVM {
 
 // The drives.
 
-func newDrives(list []drives.Drive, under []job.Job, now time.Time) DrivesVM {
-	var vm DrivesVM
-	for i, d := range jobs.NewDrives(list, under, now, drivesID).Drives {
-		one := DriveVM{DriveVM: d}
-		if len(list) == 1 {
-			// The card of one drive has room for its whole name.
-			one.Model = copy.OverviewDriveModel(strings.TrimSpace(list[i].Vendor+" "+list[i].Model), format.Generation(list[i].Generation))
-		}
-		if !list[i].OffSince.IsZero() {
-			one.Tape = strings.TrimSuffix(copy.PowerOffAt(format.At(list[i].OffSince, now)), ".") // more can follow
-		}
-		if list[i].State == drives.StateNew {
-			one.Job = copy.OverviewNotSetUp
-			if list[i].Loaded == nil {
-				one.Tape = copy.OverviewDriveEmpty
-			}
-			if list[i].Replaced() {
-				one.Job = copy.OverviewReplaced
-			}
-		}
-		if at := slices.IndexFunc(under, func(j job.Job) bool {
-			return j.Holds(list[i].Serial) || j.Drive == list[i].Serial && j.ID == list[i].Job
-		}); at >= 0 {
-			state, tone := jobs.Work(under[at], list[i].Serial)
-			one.Job = copy.OverviewDriveJob(strconv.FormatInt(under[at].ID, 10))
+func newDrives(list []drives.Drive, hub remote.HubState, under []job.Job, now time.Time) DrivesVM {
+	vm := DrivesVM{Drives: jobs.NewDrives(list, hub, under, now, drivesID).Drives}
+	for i := range vm.Drives {
+		if at := slices.IndexFunc(under, func(j job.Job) bool { return j.ID == list[i].Job || j.Holds(list[i].Serial) }); at >= 0 {
 			if percent := jobs.DonePart(under[at]); percent != "" {
-				one.Job += ", " + percent
-			}
-			if list[i].State != drives.StateGone && d.Note == "" {
-				one.State, one.Tone = state, tone
+				vm.Drives[i].Job += ", " + percent
 			}
 		}
-		vm.Drives = append(vm.Drives, one)
 	}
 	var states []string
 	for _, j := range under {
