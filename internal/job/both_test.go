@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -360,6 +361,163 @@ func TestTheSecondDriveFailsAgainAndAgain(t *testing.T) {
 		}
 		r.wantHolds(id, "")
 	})
+}
+
+// A job that waits for tapes in two drives leaves a tape of the catalog in one of them, as
+// TestAWrongTapeOfTheCatalogStays has it for one drive. It looks at that tape once more after somebody
+// has taken it out and inserted it again, and never while nobody has.
+func TestAWrongTapeComesBackIntoOneOfTwoDrives(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name    string
+		works   bool // whether another job works in the other drive meanwhile
+		pauses  bool // whether somebody pauses the job and resumes it, first
+		restart string
+	}{
+		{name: "nothing else"},
+		{name: "the other drive works", works: true},
+		{name: "a pause", pauses: true},
+		{name: "a restart with the tape inside", restart: "inside"},
+		{name: "a restart with the tape outside", restart: "outside"},
+	} {
+		for _, kept := range []string{"HU1", "HU2"} {
+			t.Run(tt.name+", "+kept, func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					shelf := newShelf(t)
+					all := map[string]*fake.Drive{"HU1": newDrive(t, shelf, "HU1"), "HU2": newDrive(t, shelf, "HU2")}
+					var steps atomic.Int64
+					kinds := one(waitsForBoth(&steps))
+					r, registry, _ := startWithRegistry(t, kinds, real{all["HU1"]}, real{all["HU2"]})
+					r.addAll(t, registry)
+					restart := func(when string) {
+						if tt.restart == when {
+							r = r.restarted(t, kinds, real{all["HU1"]}, real{all["HU2"]})
+							time.Sleep(time.Minute)
+						}
+					}
+					id := r.queueBoth(bothParams{Both: true, Does: "copies"})
+					time.Sleep(time.Minute)
+					ours, err := shelf.AddTape(fake.TapeOptions{Generation: 5, Content: tape.ContentVolume})
+					if err != nil {
+						t.Fatal(err)
+					}
+					// looks checks how often the job looks at the tape within 10 minutes.
+					looks := func(when string, want int64) {
+						t.Helper()
+						before := steps.Load()
+						time.Sleep(10 * time.Minute)
+						if got := steps.Load() - before; got != want || ours.State().Ejected {
+							t.Errorf("%s, the job took %d steps, want %d; T004 is %+v", when, got, want, ours.State())
+						}
+						if j := r.wantState(id, job.Waiting); j.Wait.WrongNumber != "T004" || j.Wait.Kept == "" {
+							t.Errorf("%s, the job waits for %+v", when, j.Wait)
+						}
+					}
+					insert(t, all[kept], ours)
+					looks("after the first insert", 1)
+					looks("while the tape stays", 0)
+					restart("inside")
+					if tt.pauses {
+						r.must(r.Pause, id)
+						looked := steps.Load()
+						time.Sleep(time.Minute)
+						r.must(r.Resume, id)
+						time.Sleep(time.Minute)
+						if got := steps.Load() - looked; got != 1 {
+							t.Errorf("after a pause, the job took %d steps, want 1", got)
+						}
+					}
+					looks("while the tape still stays", 0)
+
+					for range 2 {
+						if tt.works {
+							r.queueBoth(bothParams{Does: "works"})
+							time.Sleep(time.Minute)
+						}
+						if err := all[kept].PullOut(); err != nil {
+							t.Fatal(err)
+						}
+						time.Sleep(time.Minute)
+						restart("outside")
+						insert(t, all[kept], ours)
+						looks("when the tape came back", 1)
+						looks("while it stays again", 0)
+					}
+
+					// The right tape ends the job.
+					if err := all[kept].PullOut(); err != nil {
+						t.Fatal(err)
+					}
+					insertBlank(t, shelf, all[kept], "blank")
+					time.Sleep(time.Minute)
+					r.wantState(id, job.Done)
+				})
+			})
+		}
+	}
+}
+
+// waitsForBoth is a kind whose jobs use two drives and need a blank tape in the one that writes. Any
+// volume of LTFS is T004. A job for one drive works there for a few minutes and does not touch the tape.
+func waitsForBoth(steps *atomic.Int64) *jobtest.Kind {
+	kind := bothKind(func(ctx context.Context, run *job.Run, p bothParams) (job.Outcome, error) {
+		if !p.Both {
+			return job.End(), sleep(ctx, 5*time.Minute)
+		}
+		steps.Add(1)
+		if err := sleep(ctx, time.Second); err != nil {
+			return job.Outcome{}, err
+		}
+		wait, blank := job.Wait{Reason: job.ReasonBlankTape, Generation: 5}, false
+		for _, d := range []tape.Drive{run.Drive(), run.Second()} {
+			status, err := d.Status(ctx)
+			if err != nil {
+				return job.Outcome{}, err
+			}
+			switch in := status.Tape; {
+			case in == nil:
+			case in.Content == tape.ContentBlank:
+				blank = true
+			default:
+				run.Detail(job.Another(d, &wait, in, "T004", "It is not blank."))
+			}
+		}
+		if blank {
+			return job.End(), nil
+		}
+		return job.WaitFor(wait).InBoth(run.Drive().Info().Serial, nil), nil
+	})
+	kind.OnLookAtBoth = func(_ job.Record, writes, reads job.InDrive) (job.Sight, error) {
+		for _, in := range []*tape.Tape{writes.Status.Tape, reads.Status.Tape} {
+			if in != nil && in.Content != tape.ContentBlank {
+				return job.Wrong, nil
+			}
+		}
+		if writes.Status.Tape == nil {
+			return job.NotYet, nil
+		}
+		return job.Right, nil
+	}
+	return kind
+}
+
+// restarted is the rig after a crash of the program, with the same drives.
+func (r *rig) restarted(t *testing.T, kinds map[string]job.Kind, connected ...tape.Drive) *rig {
+	t.Helper()
+	again := &rig{t: t, store: storetest.AfterCrash(t, r.store), bus: r.bus, log: &logBuffer{}}
+	r.Stop()
+	registry, err := drives.Open(t.Context(), again.logger(), again.store, again.bus, func(context.Context) ([]tape.Drive, error) {
+		return connected, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	again.startWith(kinds, registry)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); registry.Run(ctx) }()
+	t.Cleanup(func() { again.Stop(); cancel(); <-done })
+	return again
 }
 
 // After a restart, a job has both drives again, and nobody has taken one of them in the meantime.

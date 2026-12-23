@@ -87,6 +87,8 @@ type Engine struct {
 	mu      sync.Mutex
 	workers map[string]chan struct{} // wakes the worker of each drive, by serial
 	runs    map[int64]*Run           // the jobs that workers run now
+	// emptied has the drives that were empty since a job has left a wrong tape in one, see lookForEmpty.
+	emptied map[seat]bool
 }
 
 // New returns an engine that does not run jobs yet. Its other methods work
@@ -101,6 +103,7 @@ func New(cfg Config) *Engine {
 		wakeClean: make(chan struct{}, 1),
 		workers:   map[string]chan struct{}{},
 		runs:      map[int64]*Run{},
+		emptied:   map[seat]bool{},
 		missing:   map[int64]time.Time{},
 	}
 }
@@ -232,7 +235,7 @@ func (e *Engine) startWorkers(ctx context.Context) {
 	defer e.mu.Unlock()
 	for _, d := range list {
 		if e.workers[d.Serial] == nil {
-			w := &worker{Engine: e, serial: d.Serial, wake: make(chan struct{}, 1), emptied: map[int64]bool{}}
+			w := &worker{Engine: e, serial: d.Serial, wake: make(chan struct{}, 1)}
 			e.workers[d.Serial] = w.wake
 			// It stays for good. Without its drive it does nothing.
 			e.tasks.Go(func() { w.work(ctx) })

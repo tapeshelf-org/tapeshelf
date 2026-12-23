@@ -1,8 +1,10 @@
 package job
 
 import (
+	"maps"
 	"strings"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 )
@@ -37,6 +39,53 @@ func keptAs(t *tape.Tape) string { return t.Cartridge + " " + t.Volume.UUID }
 // keeps reports whether the tape in a drive is the one that a job has left there.
 func keeps(w *Wait, status tape.Status) bool {
 	return w != nil && w.Kept != "" && status.Tape != nil && keptAs(status.Tape) == w.Kept
+}
+
+// seat is a drive as a job sees it that has left a wrong tape in one.
+type seat struct {
+	job   int64
+	drive string
+}
+
+// lookForEmpty remembers for each job that has left a wrong tape in a drive that this drive is empty now.
+// The same tape can come back then, because somebody has decided something about it. Every worker does it
+// for its own drive before anything else, because the job may not be able to go on for other reasons
+// while the tape is outside. It also forgets the jobs that do not wait like that any more.
+func (w *worker) lookForEmpty(jobs []*gen.Job) {
+	left := map[int64]bool{}
+	for _, j := range jobs {
+		if wait := waitOf(j); State(j.State) == Waiting && wait != nil && wait.Kept != "" {
+			left[j.ID] = true
+		}
+	}
+	empty := false
+	if len(left) > 0 {
+		status, err := w.drives.Status(w.serial)
+		empty = err == nil && status.Tape == nil
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	maps.DeleteFunc(w.emptied, func(s seat, _ bool) bool { return s.drive == w.serial && !left[s.job] })
+	if empty {
+		for id := range left {
+			w.emptied[seat{id, w.serial}] = true
+		}
+	}
+}
+
+// ignores reports whether the tape in a drive is the one that a job has left there, and nobody has taken
+// it out since.
+func (e *Engine) ignores(j *gen.Job, drive string, status tape.Status) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return keeps(waitOf(j), status) && !e.emptied[seat{j.ID, drive}]
+}
+
+// looksAnew is for a job whose kind is called: whatever it leaves in a drive is there from now on.
+func (e *Engine) looksAnew(id int64) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	maps.DeleteFunc(e.emptied, func(s seat, _ bool) bool { return s.job == id })
 }
 
 // Useless is like Another for a tape that the job cannot take as it is, such as one that is

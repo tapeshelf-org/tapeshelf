@@ -1,12 +1,15 @@
 package job
 
 import (
+	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 )
 
@@ -142,4 +145,63 @@ func tookAs(d decision) string {
 		text += fmt.Sprintf("<%d", j.ID)
 	}
 	return text
+}
+
+// What the engine remembers about a drive that was empty ends with the wait: with the next call of the
+// kind, a pause and a cancellation.
+func TestWhatIsRememberedAboutAnEmptyDrive(t *testing.T) {
+	left := tape.Status{Tape: &tape.Tape{Cartridge: "C1", Volume: tape.VolumeInfo{UUID: "V1"}}}
+	in := lastAnswers{"A": {}, "B": left}
+	e := &Engine{drives: in, emptied: map[seat]bool{}}
+	a, b := &worker{Engine: e, serial: "A"}, &worker{Engine: e, serial: "B"}
+	jobs := queueOf(t, "1:waiting/tape 2:waiting/tape 3:waiting/tape 4:waiting/tape")
+	for _, j := range jobs[:3] {
+		setWait(j, &Wait{Reason: ReasonTape, Kept: keptAs(left.Tape)})
+	}
+	look := func() { a.lookForEmpty(jobs); b.lookForEmpty(jobs) }
+	want := func(when string, seats ...seat) {
+		t.Helper()
+		if len(e.emptied) != len(seats) || slices.ContainsFunc(seats, func(s seat) bool { return !e.emptied[s] }) {
+			t.Errorf("%s: %v, want %v", when, e.emptied, seats)
+		}
+	}
+	look()
+	want("A is empty, and job 4 has left nothing", seat{1, "A"}, seat{2, "A"}, seat{3, "A"})
+	if !e.ignores(jobs[0], "B", left) {
+		t.Error("the tape has never left B, but the job looks at it again")
+	}
+	delete(in, "B")
+	look()
+	want("nobody knows what is in B", seat{1, "A"}, seat{2, "A"}, seat{3, "A"})
+	in["B"] = tape.Status{}
+	look()
+	in["A"], in["B"] = left, left
+	look()
+	want("the tape was outside", seat{1, "A"}, seat{2, "A"}, seat{3, "A"}, seat{1, "B"}, seat{2, "B"}, seat{3, "B"})
+	if e.ignores(jobs[0], "B", left) {
+		t.Error("the tape has come back into B, but the job ignores it")
+	}
+	jobs[0].State = string(Paused)
+	jobs = slices.Delete(jobs, 1, 2) // cancelled
+	look()
+	want("a pause and a cancellation", seat{3, "A"}, seat{3, "B"})
+	e.looksAnew(3)
+	want("the kind was called")
+}
+
+// lastAnswers are the drives that have answered.
+type lastAnswers map[string]tape.Status
+
+func (l lastAnswers) List() []drives.Drive { return nil }
+
+func (l lastAnswers) Status(serial string) (tape.Status, error) {
+	s, ok := l[serial]
+	if !ok {
+		return s, tape.ErrBusy
+	}
+	return s, nil
+}
+
+func (l lastAnswers) Use(context.Context, string, int64, func(tape.Drive) error) error {
+	return tape.ErrBusy
 }

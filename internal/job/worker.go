@@ -32,9 +32,6 @@ type worker struct {
 	// trouble is the last error about the drive or about Look, so that the log
 	// does not repeat it every few seconds.
 	trouble string
-	// emptied has the jobs that have left a wrong tape in a drive, see Another, and for which this drive was
-	// empty since. The same tape can come back then, because somebody has decided something about it.
-	emptied map[int64]bool
 }
 
 func (w *worker) work(ctx context.Context) {
@@ -78,7 +75,7 @@ func (w *worker) turn(ctx context.Context) bool {
 			return err
 		}
 		if changed = run == nil; !changed {
-			delete(w.emptied, id)
+			w.looksAnew(id)
 			state = w.run(ctx, run, resuming)
 		}
 		return nil
@@ -159,6 +156,7 @@ func (w *worker) look(ctx context.Context, drive drives.Drive, all []drives.Driv
 		return decision{}, nil, err
 	}
 	w.rest = restFor(jobs)
+	w.lookForEmpty(jobs)
 	fleet, err := w.fleet(ctx, w.store.Read(), all)
 	if err != nil {
 		return decision{}, nil, err
@@ -231,7 +229,7 @@ func (w *worker) lookAtBoth(ctx context.Context, j *gen.Job, writes InDrive, rea
 	if err != nil || !ok {
 		return NotYet, err
 	}
-	if wait := waitOf(j); keeps(wait, writes.Status) || keeps(wait, status) {
+	if w.ignores(j, writes.Info.Serial, writes.Status) || w.ignores(j, reads.Serial, status) {
 		return NotYet, nil // the tape that the job has left in one of the drives, see Another
 	}
 	return guard(func() (Sight, error) {
@@ -265,10 +263,7 @@ func (w *worker) lookAt(ctx context.Context, j *gen.Job, info tape.DriveInfo, st
 	default:
 		return NotYet, nil
 	}
-	if status.Tape == nil {
-		w.emptied[j.ID] = true
-	}
-	if keeps(waitOf(j), status) && !w.emptied[j.ID] {
+	if w.ignores(j, info.Serial, status) {
 		return NotYet, nil // the tape that the job has left in the drive, see Another
 	}
 	kind := w.kinds[j.Kind]
