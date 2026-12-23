@@ -256,6 +256,34 @@ func (t Tx) OnOlder(tape int64, older []int64) (Amount, error) {
 	return Amount{Files: sum.Files, Bytes: sum.Bytes}, err
 }
 
+// Beside is what some tapes have and another one does not have.
+type Beside struct {
+	Tapes []int64 // all that have it, also those that do not count
+	Amount
+}
+
+// OnlyBeside returns what the catalog knows on some tapes and not on another one, also if it knows that this
+// one lacks it, by the tapes that have it. It looks at every file of these tapes, so never call it for a page
+// without keeping the answer.
+func (t Tx) OnlyBeside(tape int64, others []int64) ([]Beside, error) {
+	list, err := json.Marshal(others)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := t.q.SumOnlyBeside(t.ctx, gen.SumOnlyBesideParams{Others: string(list), Tape: tape})
+	if err != nil {
+		return nil, err
+	}
+	all := make([]Beside, len(rows))
+	for i, r := range rows {
+		all[i].Amount = Amount{Files: r.Files, Bytes: r.Bytes}
+		if err := json.Unmarshal([]byte("["+r.Tapes+"]"), &all[i].Tapes); err != nil {
+			return nil, err
+		}
+	}
+	return all, nil
+}
+
 // OnlyThere returns how many contents are on a tape and were not read back on another one, also if that
 // one is known to lack them.
 func (t Tx) OnlyThere(tape, other int64) (int64, error) {

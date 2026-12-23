@@ -366,6 +366,7 @@ As of December 22, 2026: 1376 decisions; 1353 with a test, 23 not testable here;
 | A volume counts if one place has all its counting copies; damaged, lost, replaced or unread copies do not count. | `internal/library` `TestExposureFollowsThePlaces`, `TestAnIncompleteCopyProtectsNothing` |
 | A tape on the way counts in both places, so only its arrival makes things look safer. | `internal/library` `TestExposureFollowsThePlaces` |
 | Each volume counts once, with its size. | `internal/library` `TestExposureOfTheOverview` (bytes checked per volume in `exposed`) |
+| A file that only an old tape has is at risk if all tapes that have it are in one place; it adds to the size, and the volume counts once. | `internal/library` `TestExposureOfAKeptTape`, `TestExposureOfTwoKeptTapes`, `TestExposureOfAFileOnTwoKeptTapes`, `TestExposureAfterKeepIt`; `internal/web/pages/trips` `TestExposure` ("some-files") |
 | For snapshots, the tapes with the newest snapshot are the copies. | `internal/library` `TestExposureOfChains` |
 | "After the next trip" assumes everything on the way, on the next trip and still being copied has arrived. | `internal/library` `TestExposureOfTheOverview` ("after 6" once T106 is queued) |
 | "Keep 2 copies" asks first and says place, volumes, blank tapes, what to buy and drive time; no button for snapshots. | `internal/web/pages/collections` `TestWhatFollowsFromTwoCopies`, `TestCanKeepTwo`; `internal/web/pages/trips` `TestWhoCouldKeepTwo` |

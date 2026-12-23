@@ -265,6 +265,13 @@ func TestExposure(t *testing.T) {
 			Amount: amount(2, 3000), Of: amount(9, 11801),
 			Places: []library.PlaceExposure{{Place: "home", Amount: amount(1, 1000)}, {Place: "family-house", Amount: amount(1, 2000)}},
 		}, packed, ExposureVM{Box: ui.BoxWarn, Title: "Every copy in one place", Size: "3.00 TB", After: "nothing · when everything on the way has arrived"}},
+		"some-files": {library.Exposure{
+			Amount: amount(1, 5), Of: amount(9, 11801), Partly: 1, Places: []library.PlaceExposure{{Place: "home", Amount: amount(1, 5)}}, AfterNextTrip: amount(1, 5),
+		}, all, ExposureVM{Box: ui.BoxWarn, Title: "Every copy at Home", Size: "5.0 GB"}},
+		"some-files-in-two-places": {library.Exposure{
+			Amount: amount(2, 1005), Of: amount(9, 11801), Partly: 1, AfterNextTrip: amount(2, 1005),
+			Places: []library.PlaceExposure{{Place: "home", Amount: amount(1, 1000)}, {Place: "family-house", Amount: amount(1, 5)}},
+		}, all, ExposureVM{Box: ui.BoxWarn, Title: "Every copy in one place", Size: "1.00 TB"}},
 		"no-change": {library.Exposure{
 			Amount: amount(1, 1000), Of: amount(9, 11801), Places: []library.PlaceExposure{{Place: "home", Amount: amount(1, 1000)}}, AfterNextTrip: amount(1, 1000),
 		}, all, ExposureVM{Box: ui.BoxWarn, Title: "Every copy at Home", Size: "1.00 TB"}},

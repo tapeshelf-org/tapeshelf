@@ -6388,9 +6388,9 @@ components:
       type: object
       required: [volumes, of_volumes, bytes, of_bytes, places, after_next_trip]
       properties:
-        volumes: { type: integer, description: The volumes that have every copy in one place. }
+        volumes: { type: integer, description: The volumes that have every copy in one place. A volume counts too if that is so for some of its files. }
         of_volumes: { type: integer, description: All volumes that are on a tape that counts. }
-        bytes: { type: integer, format: int64, description: On one copy of each of these volumes. }
+        bytes: { type: integer, format: int64, description: On one copy of everything that has every copy in one place. }
         of_bytes: { type: integer, format: int64 }
         places:
           type: array

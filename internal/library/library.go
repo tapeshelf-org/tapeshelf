@@ -296,6 +296,7 @@ type Library struct {
 	bus      *events.Bus
 	settings *settings.Service
 	drives   func() []string
+	alone    alone
 }
 
 // WatchDrives sets how the library finds out which volumes are in the drives, by
@@ -317,7 +318,7 @@ func (l *Library) In(ctx context.Context, q *gen.Queries) (*Tx, error) {
 	}
 	t, err := in(ctx, q, current)
 	if err == nil {
-		t.drives = l.drives
+		t.drives, t.alone = l.drives, &l.alone
 	}
 	return t, err
 }
@@ -554,6 +555,7 @@ type Tx struct {
 	copyPlaces  map[int64][]string // see CopyPlaces
 	trips       []*trip
 	drives      func() []string // can be nil
+	alone       *alone          // can be nil
 	facts       facts
 	lacks       map[int64]int64         // see Tape.Missing
 	readings    map[int64]catalog.Began // see Tape.CheckFailedAt

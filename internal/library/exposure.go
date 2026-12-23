@@ -3,6 +3,7 @@ package library
 import (
 	"slices"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 )
 
@@ -13,10 +14,17 @@ import (
 // tape on the way counts in both places, where it was and where it goes, because
 // nobody knows in which one it is. So packing a tape never makes anything look safer,
 // and only a confirmed arrival does. For snapshots, chains.go says what protects what.
+//
+// The copies of a volume have the same files, except that an older tape can have some that the newer ones
+// lack; see alone.go. Such a file is at risk if the tapes that have it are in one place, wherever the copies
+// of the newer tape are.
 type Exposure struct {
-	Amount        // what has every copy in one place
+	Amount        // what has every copy in one place, and the volumes with something like that
 	Of     Amount // everything that is on tape
-	// Places has the same amount by place, without the places where nothing is at risk.
+	// Partly is how many volumes of the first number have only some files at risk.
+	Partly int
+	// Places has the same amount by place, without the places where nothing is at risk. A volume can be
+	// in two of them, if a file on an older tape is not where the others are.
 	Places []PlaceExposure
 	// AfterNextTrip is what stays when everything that is on the way or on the next
 	// trip has arrived. A copy that a job still makes for the trip is complete then.
@@ -40,8 +48,8 @@ type PlaceExposure struct {
 	Amount
 }
 
-// Exposure adds up the volumes. It reads no files: the size of a volume is what its
-// first copy uses.
+// Exposure adds up the volumes. The size of a volume is what its first copy uses, with what only older tapes
+// have. It reads no files, except for these; see alone.go.
 func (t *Tx) Exposure() (Exposure, error) {
 	if err := t.prepare(); err != nil {
 		return Exposure{}, err
@@ -49,27 +57,48 @@ func (t *Tx) Exposure() (Exposure, error) {
 	var result Exposure
 	byPlace := map[string]*Amount{}
 	next, _ := t.next()
+	firsts := map[int64]*gen.Tape{} // the first copy that counts, by volume
+	speaks := map[int64]bool{}      // those tapes: what is on them counts with their volumes
 	for _, v := range t.volumes {
-		var first *gen.Tape
-		for n := int64(1); n <= 3 && first == nil; n++ {
-			first = t.current(v.ID, n)
+		for n := int64(1); n <= MaxCopies && firsts[v.ID] == nil; n++ {
+			if row := t.current(v.ID, n); row != nil {
+				firsts[v.ID], speaks[row.ID] = row, true
+			}
 		}
+	}
+	for _, v := range t.volumes {
+		first := firsts[v.ID]
 		if first == nil || first.WrittenAt == nil {
 			continue // all of it is lost, or nothing was written yet
 		}
 		if _, elsewhere := t.protects(v.ID); elsewhere {
 			continue // it would count twice
 		}
-		result.Of.add(first.UsedBytes)
-		if place, bytes := t.atRisk(v.ID, first, nil); place != "" {
-			result.add(bytes)
-			if byPlace[place] == nil {
-				byPlace[place] = &Amount{}
-			}
-			byPlace[place].add(bytes)
+		beside, err := t.onlyBeside(first)
+		if err != nil {
+			return Exposure{}, err
 		}
-		if place, bytes := t.atRisk(v.ID, first, next); place != "" {
-			result.AfterNextTrip.add(bytes)
+		size := first.UsedBytes
+		for _, b := range beside {
+			if t.countsBeside(first, b, speaks) {
+				size += b.Bytes
+			}
+		}
+		result.Of.add(size)
+		if risks := t.atRisk(v.ID, first, beside, speaks, nil); len(risks) > 0 {
+			result.add(sum(risks))
+			if sum(risks) < size {
+				result.Partly++
+			}
+			for place, bytes := range risks {
+				if byPlace[place] == nil {
+					byPlace[place] = &Amount{}
+				}
+				byPlace[place].add(bytes)
+			}
+		}
+		if risks := t.atRisk(v.ID, first, beside, speaks, next); len(risks) > 0 {
+			result.AfterNextTrip.add(sum(risks))
 		}
 	}
 	for _, p := range t.places {
@@ -80,11 +109,36 @@ func (t *Tx) Exposure() (Exposure, error) {
 	return result, nil
 }
 
-// atRisk returns the place where every copy of a volume is, or "" if there are two, and how much
-// would be gone with it. first is the first copy that counts. Older copies at another place have a
-// part of it, so only the rest is at risk. With after, it answers for the time when that trip and all
-// others have arrived.
-func (t *Tx) atRisk(volume int64, first *gen.Tape, after *trip) (place string, bytes int64) {
+func sum(risks map[string]int64) (bytes int64) {
+	for _, n := range risks {
+		bytes += n
+	}
+	return bytes
+}
+
+// atRisk returns how much of a volume would be gone with each place. first is the first copy that counts,
+// beside what others have and it lacks, and speaks is for countsBeside. With after, it answers for the time
+// when that trip and all others have arrived.
+func (t *Tx) atRisk(volume int64, first *gen.Tape, beside []catalog.Beside, speaks map[int64]bool, after *trip) map[string]int64 {
+	risks := map[string]int64{}
+	if place, bytes := t.withFirst(volume, first, beside, after); place != "" {
+		risks[place] = bytes
+	}
+	for _, b := range beside {
+		if !t.countsBeside(first, b, speaks) {
+			continue
+		}
+		if place := t.onlyPlace(t.those(b.Tapes), after); place != "" {
+			risks[place] += b.Bytes
+		}
+	}
+	return risks
+}
+
+// withFirst returns the place where every copy of the first tape is, or "" if there are two, and how much of
+// what is on that tape would be gone with it. Older copies at another place have a part of it, so only the
+// rest is at risk.
+func (t *Tx) withFirst(volume int64, first *gen.Tape, beside []catalog.Beside, after *trip) (place string, bytes int64) {
 	rows, _ := t.protects(volume)
 	if rows == nil {
 		rows = slices.DeleteFunc(slices.Clone(t.tapes), func(row *gen.Tape) bool {
@@ -105,13 +159,23 @@ func (t *Tx) atRisk(volume int64, first *gen.Tape, after *trip) (place string, b
 		everything = everything && slices.ContainsFunc(older, func(row *gen.Tape) bool { return same(row, first) && t.lacks[row.ID] == 0 })
 		if len(older) > 0 && !slices.Contains(safe, older[0]) {
 			safe = append(safe, older[0])
-			bytes -= older[0].UsedBytes
+			bytes -= max(older[0].UsedBytes-besideOn(older[0], beside), 0)
 		}
 	}
 	if everything {
 		return "", 0
 	}
 	return place, max(bytes, 0)
+}
+
+// those returns the tapes with some numbers in the table.
+func (t *Tx) those(ids []int64) (rows []*gen.Tape) {
+	for _, row := range t.tapes {
+		if slices.Contains(ids, row.ID) {
+			rows = append(rows, row)
+		}
+	}
+	return rows
 }
 
 // onlyPlace returns the place where all of these tapes are that count, or "" if they are in two.

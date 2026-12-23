@@ -925,7 +925,7 @@ Preview size, retention and GPS are set with `PATCH /collections/{id}` (the `pho
 - **pack** without `tapes` takes those that are ready, and is refused if there are none. With `tapes`, each of them must be ready, or nothing changes. Send the `version` that you have shown to a person: if somebody has changed the trip since, the answer is `409 conflict`.
 - **arrive** without `tapes` confirms everything that is still on the way. A tape that has arrived already is not an error; one that is not on the trip is.
 - **`POST /tapes/{id}/arrive`** without `place` means where the trip of the tape goes, or else where the tape belongs, or else where it is already. Send the place if you know it, as the page `/tapes/{id}` behind the code on the case does.
-- **Exposure** has `places` only for places where something has its only copies.
+- **Exposure** has `places` only for places where something has its only copies. A volume can be in two of them: an older tape can have files that the newer one lacks, and be somewhere else. So `volumes` of the places can add up to more than `volumes`; `bytes` never do.
 
 ### Labels
 

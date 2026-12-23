@@ -487,9 +487,9 @@ func newExposure(e library.Exposure, next library.Trip, all []library.Trip, k kn
 	vm := ExposureVM{Box: ui.BoxWarn, Size: format.Bytes(e.Bytes)}
 	if len(e.Places) == 1 {
 		place := k.place(e.Places[0].Place)
-		vm.Title, vm.Text = copy.TripRiskAt(place), copy.TripRisk(volumes, e.Volumes == 1, place)
+		vm.Title, vm.Text = copy.TripRiskAt(place), copy.TripRisk(volumes, e.Volumes == 1, e.Partly > 0, place)
 	} else {
-		vm.Title, vm.Text = copy.TripRiskPlaces, copy.TripRiskBy(volumes, e.Volumes == 1)
+		vm.Title, vm.Text = copy.TripRiskPlaces, copy.TripRiskBy(volumes, e.Volumes == 1, e.Partly > 0)
 		for _, p := range e.Places {
 			vm.ByPlace = append(vm.ByPlace, FactVM{k.place(p.Place), format.Bytes(p.Bytes)})
 		}

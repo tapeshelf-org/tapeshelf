@@ -111,6 +111,23 @@ func TestMoveBringsWhatOnlyAKeptTapeHas(t *testing.T) {
 					}
 				}
 
+				// Everything is at home, so all of it is at risk, also what only an old tape has.
+				atRisk := func(when, newest string, more int64) {
+					t.Helper()
+					want := get[api.Tape](s, "/api/v1/tapes/"+newest).UsedBytes + more
+					e, o := get[api.Exposure](s, "/api/v1/exposure"), get[api.Overview](s, "/api/v1/overview")
+					if e.Bytes != want || e.OfBytes != want || len(e.Places) != 1 || e.Places[0].Bytes != want || o.OnePlace.Bytes != want {
+						t.Errorf("%s, %+v is at risk, and Overview says %+v, want %d bytes", when, e, o.OnePlace, want)
+					}
+				}
+				onlyOld := int64(len(content))
+				if len(tt.damaged) > 1 { // the catalog knows no file on T003
+					older, err := s.library().OnOlder(t.Context())
+					s.must(err)
+					onlyOld = older["T003"]
+				}
+				atRisk("before the move", "T003", onlyOld)
+
 				if tt.checked {
 					s.must(s.drive.PullOut())
 					s.insert(tapes[0])
@@ -145,6 +162,7 @@ func TestMoveBringsWhatOnlyAKeptTapeHas(t *testing.T) {
 					send[[]api.Tape](s, http.MethodPost, jobPath(second)+"/replace", object{"missing_files": 1})
 					s.want("after the move", s.states(), "T001 lto5 check_due", "T002 lto5 replaced", "T003 lto6 replaced", "T004 lto7 open")
 					s.wantPage(routes.TapesWith(routes.TapesView{Tape: "T001"}), "Still counts beside T004")
+					atRisk("after the move", "T004", int64(len(content)))
 					return
 				}
 				s.wantLog(second, "came from "+tt.others)
@@ -168,6 +186,7 @@ func TestMoveBringsWhatOnlyAKeptTapeHas(t *testing.T) {
 					after[0] = "T001 lto5 full"
 				}
 				s.want("after the move", s.states(), after...)
+				atRisk("after the move", "T004", 0)
 				if len(tt.damaged) < 2 {
 					s.wantDifferences() // otherwise the catalog does not know what is on T003
 				}

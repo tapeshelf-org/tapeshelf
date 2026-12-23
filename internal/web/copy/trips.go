@@ -119,22 +119,26 @@ const (
 
 func TripRiskAt(place string) string { return "Every copy at " + place }
 
-// TripRisk says what a fire would take. volumes has the noun.
-func TripRisk(volumes string, one bool, place string) string {
-	have := " have"
-	if one {
-		have = " has"
-	}
-	return volumes + have + " no copy anywhere else. A fire or burglary at " + place + " would take this data."
+// TripRisk says what a fire would take. volumes has the noun. partly means that there are other copies of
+// some files of them.
+func TripRisk(volumes string, one, partly bool, place string) string {
+	return volumes + tripRiskHave(one, partly) + " no copy anywhere else. A fire or burglary at " + place + " would take this data."
 }
 
 // TripRiskBy is for several places, which are listed below it.
-func TripRiskBy(volumes string, one bool) string {
+func TripRiskBy(volumes string, one, partly bool) string {
+	return volumes + tripRiskHave(one, partly) + " every copy in one place. A fire or burglary there would take this data."
+}
+
+func tripRiskHave(one, partly bool) string {
 	have := " have"
 	if one {
 		have = " has"
 	}
-	return volumes + have + " every copy in one place. A fire or burglary there would take this data."
+	if partly {
+		have += " files with"
+	}
+	return have
 }
 func TripRiskGoes(tapes string, several bool, to string) string {
 	if several {

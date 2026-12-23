@@ -609,3 +609,62 @@ func (q *Queries) SumOnOlder(ctx context.Context, arg SumOnOlderParams) (SumOnOl
 	err := row.Scan(&i.Files, &i.Bytes)
 	return i, err
 }
+
+const sumOnlyBeside = `-- name: SumOnlyBeside :many
+WITH theirs AS (
+    SELECT t.content_id AS content, t.part_offset AS begins, t.part_offset + t.size AS ends
+        FROM json_each(CAST(?1 AS TEXT)) one CROSS JOIN tape_files t ON t.tape_id = one.value WHERE t.content_id IS NOT NULL
+    UNION SELECT m.content_id, 0, c.size
+        FROM json_each(CAST(?1 AS TEXT)) one CROSS JOIN tape_files t ON t.tape_id = one.value CROSS JOIN pack_members m ON m.pack_id = t.pack_id CROSS JOIN contents c ON c.id = m.content_id
+        WHERE NOT EXISTS (SELECT 1 FROM tape_files x WHERE x.pack_id = t.pack_id AND x.tape_id = ?2)
+    EXCEPT SELECT t.content_id, t.part_offset, t.part_offset + t.size FROM tape_files t WHERE t.tape_id = ?2 AND t.content_id IS NOT NULL
+    EXCEPT SELECT m.content_id, 0, c.size FROM tape_files t CROSS JOIN pack_members m ON m.pack_id = t.pack_id CROSS JOIN contents c ON c.id = m.content_id
+        WHERE t.tape_id = ?2 AND NOT EXISTS (SELECT 1 FROM json_each(CAST(?1 AS TEXT)) one CROSS JOIN tape_files x ON x.pack_id = t.pack_id AND x.tape_id = one.value)
+), only_there AS (
+    SELECT w.ends - w.begins AS bytes, CAST((SELECT group_concat(h.tape_id) FROM (
+            SELECT x.tape_id FROM tape_files x WHERE x.content_id = w.content AND x.part_offset <= w.begins AND x.part_offset + x.size >= w.ends
+            UNION SELECT x.tape_id FROM pack_members n CROSS JOIN tape_files x ON x.pack_id = n.pack_id WHERE n.content_id = w.content) h) AS TEXT) AS tapes
+    FROM theirs w
+    WHERE NOT EXISTS (SELECT 1 FROM tape_files x WHERE x.content_id = w.content AND x.tape_id = ?2 AND x.part_offset <= w.begins AND x.part_offset + x.size >= w.ends)
+        AND NOT EXISTS (SELECT 1 FROM pack_members n CROSS JOIN tape_files x ON x.pack_id = n.pack_id WHERE n.content_id = w.content AND x.tape_id = ?2)
+)
+SELECT tapes, count(*) AS files, CAST(sum(bytes) AS INTEGER) AS bytes FROM only_there GROUP BY tapes
+`
+
+type SumOnlyBesideParams struct {
+	Others string
+	Tape   int64
+}
+
+type SumOnlyBesideRow struct {
+	Tapes string
+	Files int64
+	Bytes int64
+}
+
+// What some tapes have and another one does not have, by the tapes that have all of it, as a list of their
+// numbers in the table; also those that do not count. others is a JSON array. Many packs are the same on
+// both sides, and then nobody looks into them. EXCEPT leaves few for the searches after it, which also find a
+// file that is in other parts on the other tape.
+func (q *Queries) SumOnlyBeside(ctx context.Context, arg SumOnlyBesideParams) ([]SumOnlyBesideRow, error) {
+	rows, err := q.db.QueryContext(ctx, sumOnlyBeside, arg.Others, arg.Tape)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SumOnlyBesideRow
+	for rows.Next() {
+		var i SumOnlyBesideRow
+		if err := rows.Scan(&i.Tapes, &i.Files, &i.Bytes); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
