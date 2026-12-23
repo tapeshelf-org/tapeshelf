@@ -593,56 +593,11 @@ func previewsNote(c collection.Collection, s *preview.Status) string {
 
 // stateOfJob is about the job of the collection with the name, which the row has already.
 func stateOfJob(j job.Job, name, copies string) StateVM {
-	state, tone, percent := doing(j)
-	if working(j) {
-		state = copy.OverviewNow(state)
-	}
-	vm := StateVM{State: state, Tone: tone, Note: jobs.TitleIn(j.Title, name), Link: ui.Link{Label: copy.OverviewOpenJob, Href: routes.Jobs()}}
-	if percent != "" {
-		vm.State = copy.OverviewAt(state, percent)
-	}
-	vm.Note = join(vm.Note, jobs.Left(j))
-	if waitsForTape(j) {
-		vm.Link = ui.Link{Label: copy.OverviewInsertTape, Href: routes.JobInsertTape(j.ID)}
-	}
-	vm.Note = join(vm.Note, copies)
-	return vm
+	state, tone := jobs.WorkDone(j)
+	return StateVM{State: state, Tone: tone, Note: join(jobs.TitleIn(j.Title, name), jobs.Left(j), copies), Link: jobs.LinkOf(j)}
 }
 
 func working(j job.Job) bool { return j.State == job.Running && !j.Cancelling }
-
-func waitsForTape(j job.Job) bool {
-	return j.State == job.Waiting && !j.Cancelling && j.Wait != nil &&
-		(j.Wait.Reason == job.ReasonTape || j.Wait.Reason == job.ReasonBlankTape || j.Wait.Otherwise == job.ReasonBlankTape)
-}
-
-// doing returns what a job does, in one or two words, and how much of it is done.
-func doing(j job.Job) (state string, tone ui.Tone, percent string) {
-	state, tone = jobs.StateOf(j)
-	step, percent := jobs.CurrentStep(j).Name, jobs.DonePart(j)
-	if !working(j) {
-		return state, tone, percent
-	}
-	switch step {
-	case job.StepSummary:
-		state = copy.OverviewAsking
-	case job.StepPrepare, job.StepPlan:
-		state = copy.OverviewPreparing
-	case job.StepFormat:
-		state = copy.OverviewFormatting
-	case job.StepRead:
-		state = copy.OverviewReading
-	case job.StepWrite:
-		state = copy.OverviewWriting
-	case job.StepVerify:
-		state = copy.OverviewReadingBack
-	case job.StepFinalize:
-		state = copy.OverviewFinishing
-	case job.StepClean:
-		state = copy.OverviewCleaning
-	}
-	return state, tone, percent
-}
 
 func whyQueued(c collection.Collection, all []collection.Collection, j job.Job, begun []job.Job) string {
 	if j.Position == 1 && len(begun) == 1 {
@@ -744,12 +699,9 @@ func newDrives(list []drives.Drive, under []job.Job, now time.Time) DrivesVM {
 		if at := slices.IndexFunc(under, func(j job.Job) bool {
 			return j.Holds(list[i].Serial) || j.Drive == list[i].Serial && j.ID == list[i].Job
 		}); at >= 0 {
-			state, tone, percent := doing(under[at])
-			if jobs.OnlyReads(under[at], list[i].Serial) {
-				state = copy.OverviewReading
-			}
+			state, tone := jobs.Work(under[at], list[i].Serial)
 			one.Job = copy.OverviewDriveJob(strconv.FormatInt(under[at].ID, 10))
-			if percent != "" {
+			if percent := jobs.DonePart(under[at]); percent != "" {
 				one.Job += ", " + percent
 			}
 			if list[i].State != drives.StateGone && d.Note == "" {
@@ -760,7 +712,7 @@ func newDrives(list []drives.Drive, under []job.Job, now time.Time) DrivesVM {
 	}
 	var states []string
 	for _, j := range under {
-		state, _, _ := doing(j)
+		state, _ := jobs.Work(j, "")
 		states = append(states, copy.JobStatus(j.Title, state))
 	}
 	vm.Status = cmp.Or(strings.Join(states, " "), copy.JobsNone)

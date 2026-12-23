@@ -20,6 +20,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
+	jobspage "github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 )
@@ -208,14 +209,9 @@ func waitsFor(c collection.Collection, jobs []job.Job, waits []collection.NotQue
 			return copy.ChangesSnapshotOn(format.Date(*j.ScheduledAt, now))
 		}
 		return copy.ChangesQueued
-	case j != nil && j.State == job.Waiting:
-		return copy.ChangesJobWaits
-	case j != nil && j.State == job.Paused:
-		return copy.ChangesJobPaused
-	case j != nil && j.State == job.Stopped:
-		return copy.ChangesJobStopped
 	case j != nil:
-		return copy.ChangesWriting
+		state, _ := jobspage.WorkNow(*j)
+		return copy.ChangesJob(state)
 	case c.State == collection.Stopped:
 		return copy.ChangesStopped
 	case c.State == collection.Later:
@@ -335,11 +331,11 @@ type changesData struct {
 // waiting says what happens with the files of a collection that no tape has.
 type waiting struct {
 	text    string
-	writing bool   // a job writes them now, and text says which one
+	writing bool   // a job puts them on tape now, and text says which one
 	newest  string // the date of the newest snapshot, if the collection has snapshots
 }
 
-// writingNow returns the job that writes what waits in a collection now, or nil.
+// writingNow returns the job that puts what waits in a collection on tape now, or nil.
 func writingNow(c collection.Collection, jobs []job.Job) *job.Job {
 	var writes []job.Job
 	for _, j := range jobs {
@@ -374,7 +370,8 @@ func newChangedFiles(d changesData, now time.Time) ChangedFilesVM {
 			if len(j.Tapes) > 0 {
 				tape = j.PresentTapes()[0]
 			}
-			w = waiting{text: copy.ChangesWritingOn(tape, format.Count(j.ID)), writing: true}
+			state, _ := jobspage.WorkNow(*j)
+			w = waiting{text: copy.ChangesJobOn(state, tape, format.Count(j.ID)), writing: true}
 		}
 		if at, ok := d.snapshots[c.ID]; ok {
 			w.newest = format.Date(at, now)

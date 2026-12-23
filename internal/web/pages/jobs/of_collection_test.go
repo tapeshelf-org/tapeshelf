@@ -77,3 +77,22 @@ func TestNeedsBlank(t *testing.T) {
 		}
 	}
 }
+
+// While a job writes, the second of its two drives only reads. In every other state both drives say
+// the same.
+func TestWorkOfTheDriveThatOnlyReads(t *testing.T) {
+	j := job.Job{State: job.Running, Drive: "HU1", SecondDrive: "HU2", Steps: []job.Step{{Name: job.StepWrite, State: job.StepRunning}}}
+	check := func(serial, want string) {
+		t.Helper()
+		if got, _ := Work(j, serial); got != want {
+			t.Errorf("%s, %s on drive %q: %q, want %q", j.State, CurrentStep(j).Name, serial, got, want)
+		}
+	}
+	check("", "Writing")
+	check("HU1", "Writing")
+	check("HU2", "Reading")
+	j.Steps[0].Name = job.StepVerify
+	check("HU2", "Reading back")
+	j.State = job.Paused
+	check("HU2", "Paused")
+}

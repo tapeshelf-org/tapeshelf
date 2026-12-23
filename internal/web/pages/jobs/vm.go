@@ -254,7 +254,7 @@ func newCard(j job.Job, left app.JobTime, told bool, now time.Time) CardVM {
 		_, c.Instruction = waitingFor(j)
 		c.Box, c.Fill = ui.BoxWarn, ui.FillGrey
 		c.Note = waitNote(j, now)
-		if waitsForTape(j) {
+		if WaitsForTape(j) {
 			c.InsertURL = routes.JobInsertTape(j.ID)
 		}
 		c.Actions = append(waitButtons(j, runningCardID), cancel)
@@ -476,7 +476,7 @@ func newStep(s job.Step, j job.Job) StepVM {
 // that does not count its tapes, such as a copy, has two while it uses two drives.
 func whichTape(j job.Job) []string {
 	where := slices.Clone(j.TapesInUse())
-	if w := j.Wait; w != nil && waitsForTape(j) {
+	if w := j.Wait; w != nil && WaitsForTape(j) {
 		switch {
 		case w.Tape != "":
 			where = []string{w.Tape}

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -16,7 +17,9 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/app/fixture"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
+	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 )
 
@@ -26,6 +29,21 @@ type changedApp struct {
 	*fixture.App
 	collections func([]collection.Collection)
 	tapes       func([]library.Tape)
+	job         func(*job.Job) // the one that has begun
+}
+
+func (a changedApp) Jobs(ctx context.Context, states []job.State, page paging.Request) (paging.Page[job.Job], error) {
+	if a.job == nil {
+		return a.App.Jobs(ctx, states, page)
+	}
+	all, err := a.App.Jobs(ctx, nil, page)
+	if i := slices.IndexFunc(all.Items, func(j job.Job) bool { return j.State == job.Running }); i >= 0 {
+		a.job(&all.Items[i])
+	}
+	if len(states) > 0 {
+		all.Items = slices.DeleteFunc(all.Items, func(j job.Job) bool { return !slices.Contains(states, j.State) })
+	}
+	return all, err
 }
 
 func (a changedApp) Collections(ctx context.Context) ([]collection.Collection, error) {
@@ -179,6 +197,101 @@ func TestADueCheckIsOnBothPages(t *testing.T) {
 	for url, id := range map[string]string{routes.TapesWith(routes.TapesView{Tape: "T001"}): "tapes-panel-T001", routes.TapeFiles("T001"): "files-tape-panel-T001"} {
 		if text := textOf(t, pages, url, `id="`+id+`"`, "</section>"); !strings.Contains(text, line) {
 			t.Errorf("%s does not say %q: %s", url, line, text)
+		}
+	}
+}
+
+// Overview, Collections, the settings of the drives and What changed have the same words for what a
+// job is doing. A step, a
+// state or a reason to wait that is new in the job engine has no words here, and fails the test.
+func TestEveryPageHasTheSameWordsForAJob(t *testing.T) {
+	t.Parallel()
+	source, err := os.ReadFile("../job/kind.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := func(pattern string) (all []string) {
+		for _, m := range regexp.MustCompile(pattern).FindAllStringSubmatch(string(source), -1) {
+			all = append(all, m[1])
+		}
+		if len(all) < 6 {
+			t.Fatalf("%s finds only %q", pattern, all)
+		}
+		return all
+	}
+	steps := map[string]string{
+		job.StepSummary: "Asking the exporter", job.StepPrepare: "Preparing", job.StepPlan: "Preparing", job.StepFormat: "Formatting", job.StepRead: "Reading",
+		job.StepWrite: "Writing", job.StepVerify: "Reading back", job.StepFinalize: "Finishing", job.StepClean: "Cleaning",
+	}
+	reasons := map[job.Reason]string{
+		job.ReasonTape: "Waiting for a tape", job.ReasonBlankTape: "Waiting for a tape", job.ReasonDrive: "Waiting for the drive",
+		job.ReasonSource: "Waiting for a folder", job.ReasonCleaning: "Waiting for a cleaning", job.ReasonDecision: "Waiting for your decision",
+	}
+	states := map[job.State]string{job.Pausing: "Pausing", job.Paused: "Paused", job.Stopped: "Stopped with a problem"}
+
+	type row struct {
+		name, want, now string // now is what the line of a collection says
+		insert          bool
+		change          func(j *job.Job)
+	}
+	var rows []row
+	add := func(name, want string, insert bool, change func(j *job.Job)) {
+		if want == "" {
+			t.Errorf("there are no words for %s", name)
+			return
+		}
+		rows = append(rows, row{name, want, want, insert, change})
+	}
+	for _, step := range named(`(?m)^\tStep\w+\s+= "(\w+)"`) {
+		add("the step "+step, steps[step], false, func(j *job.Job) { j.Steps = []job.Step{{Name: step, State: job.StepRunning}} })
+		rows[len(rows)-1].now += " now"
+	}
+	add("no step", "Running", false, func(j *job.Job) { j.Steps = nil })
+	rows[len(rows)-1].now += " now"
+	for _, name := range named(`(?m)^\tReason\w+\s+Reason = "(\w+)"`) {
+		reason := job.Reason(name)
+		add("the reason "+name, reasons[reason], reason == job.ReasonTape || reason == job.ReasonBlankTape, func(j *job.Job) { j.State, j.Wait = job.Waiting, &job.Wait{Reason: reason} })
+	}
+	question := func(answer string) func(j *job.Job) {
+		return func(j *job.Job) {
+			j.State, j.Wait = job.Waiting, &job.Wait{Reason: job.ReasonDecision, Otherwise: job.ReasonBlankTape, Answer: answer}
+		}
+	}
+	add("a question about the tape inside", "Waiting for your decision", true, question(""))
+	add("an answered question", "Waiting for your decision", false, question("erase"))
+	for _, state := range job.States() {
+		if state.Finished() || slices.Contains([]job.State{job.Scheduled, job.Queued, job.Running, job.Waiting}, state) {
+			continue // it has not begun, or it is over, or it is above
+		}
+		add("the state "+string(state), states[state], false, func(j *job.Job) { j.State = state })
+	}
+	add("cancelling", "Cancelling", false, func(j *job.Job) { j.Cancelling = true })
+
+	for _, tt := range rows {
+		pages := pagesOf(changedApp{App: fixture.Open(fixture.Everyday), job: func(j *job.Job) {
+			j.Progress = nil
+			tt.change(j)
+		}})
+		lower := strings.ToLower(tt.now[:1]) + tt.now[1:]
+		for _, page := range []struct{ url, from, until, want string }{
+			{routes.Overview(), `<div class="overview-state stack stack--tight">`, `</b>`, tt.now}, // PS5 is the first row
+			{routes.Collections(), `id="collections-job-ps5"`, `</div>`, tt.now},
+			{routes.SettingsDrives(), `<code>HU10427XJK</code></p>`, `</span>`, tt.want + " · T008, job #57"},
+			{routes.Changes(), `>PS5</a>`, `</span>`, lower},
+		} {
+			// What stands before the words is of the row, such as the numbers of the collection.
+			got := strings.TrimSpace(textOf(t, pages, page.url, page.from, page.until))
+			if got != page.want && !strings.HasSuffix(got, " "+page.want) {
+				t.Errorf("%s: %s says %q, want %q at the end", tt.name, page.url, got, page.want)
+			}
+		}
+		for _, page := range []struct{ url, from, until string }{
+			{routes.Overview(), `id="overview-collections"`, `</section>`},
+			{routes.Collections(), `id="collections-list-ps5"`, `id="collections-list-`},
+		} {
+			if got := textOf(t, pages, page.url, page.from, page.until); strings.Contains(got, "Insert the tape") != tt.insert || strings.Contains(got, "Open job") == tt.insert {
+				t.Errorf("%s: %s leads to the tape: %t, want %t", tt.name, page.url, !tt.insert, tt.insert)
+			}
 		}
 	}
 }

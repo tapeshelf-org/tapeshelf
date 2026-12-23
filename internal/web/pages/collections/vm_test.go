@@ -57,12 +57,12 @@ func TestStates(t *testing.T) {
 		want             string // state, tone, note, pill, links and actions
 	}{
 		{"writes", "ps5", nil, nil, "Writing now · 62%|info|2 new items → Vol. 3 · about 6 min left, then read-back||Open job"},
-		{"pausing", "ps5", nil, in(job.Pausing, "write"), "Writing now · 62%|info|2 new items → Vol. 3||Open job"},
-		{"copies", "ps5", nil, in(job.Running, "copy"), "Copying now · 62%|info|2 new items → Vol. 3 · about 6 min left, then read-back||Open job"},
-		{"checks", "ps5", nil, in(job.Running, "check"), "Checking now · 62%|info|2 new items → Vol. 3 · about 6 min left, then read-back||Open job"},
-		{"waits for the user", "ps5", nil, in(job.Waiting, "write"), "Waits for you · 62%|warn|2 new items → Vol. 3||Open job"},
-		{"paused", "ps5", nil, in(job.Paused, "write"), "Job paused · 62%|muted|2 new items → Vol. 3||Open job"},
-		{"stopped by an error", "ps5", nil, in(job.Stopped, "write"), "Job stopped · 62%|bad|2 new items → Vol. 3||Open job"},
+		{"pausing", "ps5", nil, in(job.Pausing, "write"), "Pausing · 62%|info|2 new items → Vol. 3||Open job"},
+		{"copies", "ps5", nil, in(job.Running, "copy"), "Writing now · 62%|info|2 new items → Vol. 3 · about 6 min left, then read-back||Open job"},
+		{"checks", "ps5", nil, in(job.Running, "check"), "Writing now · 62%|info|2 new items → Vol. 3 · about 6 min left, then read-back||Open job"},
+		{"waits for the user", "ps5", nil, in(job.Waiting, "write"), "Waiting for your decision · 62%|warn|2 new items → Vol. 3||Open job"},
+		{"paused", "ps5", nil, in(job.Paused, "write"), "Paused · 62%||2 new items → Vol. 3||Open job"},
+		{"stopped by an error", "ps5", nil, in(job.Stopped, "write"), "Stopped with a problem · 62%|bad|2 new items → Vol. 3||Open job"},
 		{"only a copy in the queue", "ps5", func(c *collection.Collection) { c.Statistics.WaitingBytes = 0 }, func(jobs []job.Job) []job.Job { return jobs[1:] },
 			"Nothing new|ok|Copy 2 of PS5 Vol. 2 → new tape T106|Queued · 3rd|"},
 		{"nothing new", "ps4", func(c *collection.Collection) { c.Statistics.LaterItems = 0 }, nil, "Nothing new|ok|||"},
@@ -593,5 +593,21 @@ func TestPreviewNumbers(t *testing.T) {
 		if got += vm.Text; got != tt.want {
 			t.Errorf("%s:\n got %s\nwant %s", tt.name, got, tt.want)
 		}
+	}
+}
+
+// Of two jobs of a collection that have begun, the card shows the one that runs, as Overview does.
+func TestTheCardShowsTheJobThatRuns(t *testing.T) {
+	jobs := []job.Job{
+		{ID: 1, Collection: "ps5", State: job.Queued}, {ID: 2, Collection: "ps5", State: job.Paused},
+		{ID: 3, Collection: "ps5", State: job.Stopped}, {ID: 4, Collection: "ps5", State: job.Running},
+	}
+	for n, want := range []int64{1, 2, 2, 4} {
+		if got := jobOf("ps5", jobs[:n+1]); got.ID != want {
+			t.Errorf("of the first %d jobs it is #%d, want #%d", n+1, got.ID, want)
+		}
+	}
+	if got := newJob(collection.Collection{ID: "ps5"}, jobs[:2]).StateClass(); got != "soft" {
+		t.Errorf("a paused job has the class %q", got)
 	}
 }

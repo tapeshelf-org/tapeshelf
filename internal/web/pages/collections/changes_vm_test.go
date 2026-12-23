@@ -100,13 +100,13 @@ func TestWaitsFor(t *testing.T) {
 		jobs       []job.Job
 		want       string
 	}{
-		{"photos", none, in("write", job.Running), "writing now"},
+		{"photos", none, in("write", job.Running), "running now"},
 		{"photos", none, in("write", job.Queued, "T012"), "queued, T012"},
 		{"photos", none, in("write", job.Queued), "queued"},
 		{"photos", none, in("write", job.Scheduled), "queued"},
-		{"photos", none, in("write", job.Waiting), "its job waits for you"},
-		{"photos", none, in("write", job.Paused), "its job is paused"},
-		{"photos", none, in("write", job.Stopped), "its job has stopped"},
+		{"photos", none, in("write", job.Waiting), "waiting for your decision"},
+		{"photos", none, in("write", job.Paused), "paused"},
+		{"photos", none, in("write", job.Stopped), "stopped with a problem"},
 		// A job that only copies takes nothing from the NAS.
 		{"photos", none, in("copy", job.Running), "waits for 200 GB"},
 		{"projects-docs", none, in("write", job.Scheduled), "snapshot Dec 20"},

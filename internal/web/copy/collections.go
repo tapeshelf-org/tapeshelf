@@ -20,7 +20,6 @@ const (
 	CollectionFiles     = "Files"
 	CollectionOpen      = "Open"
 	CollectionBrowse    = "Browse"
-	CollectionOpenJob   = "Open job"
 	CollectionJob       = "Job"
 	CollectionItem      = "item"
 	CollectionItems     = "items"
@@ -102,12 +101,6 @@ func CollectionKeep(keep string) string {
 
 // What a collection is waiting for, and why.
 const (
-	CollectionWriting       = "Writing now"
-	CollectionCopying       = "Copying now"
-	CollectionChecking      = "Checking now"
-	CollectionJobWaits      = "Waits for you"
-	CollectionJobPaused     = "Job paused"
-	CollectionJobStopped    = "Job stopped"
 	CollectionNothingNew    = "Nothing new"
 	CollectionNothingWaits  = "Nothing waiting"
 	CollectionUnscanned     = "Not scanned yet"
@@ -204,9 +197,6 @@ func CollectionVolumeSnapshots(copies, n string, one bool) string {
 	}
 	return copies + " · " + n + " snapshots"
 }
-
-// CollectionDone adds how much of a step a job has done: "Writing now · 62%".
-func CollectionDone(state, percent string) string { return state + " · " + percent }
 
 func CollectionVolumesMore(count string, one bool) string {
 	if one {

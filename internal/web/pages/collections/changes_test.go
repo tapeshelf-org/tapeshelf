@@ -101,7 +101,7 @@ func TestTheTapeThatAJobIsAt(t *testing.T) {
 		collections: []collection.Collection{c}, jobs: []job.Job{j},
 		lists: []paging.Page[collection.ChangedFile]{{Items: []collection.ChangedFile{{Collection: "photos", Path: "/storage/photos/a"}}}},
 	}
-	if got, want := fmt.Sprintf("%+v", newChangedFiles(d, now())), copy.ChangesWritingOn("T002", "7"); !strings.Contains(got, want) {
+	if got, want := fmt.Sprintf("%+v", newChangedFiles(d, now())), copy.ChangesJobOn("Running now", "T002", "7"); !strings.Contains(got, want) {
 		t.Errorf("while it writes: %s, want %q", got, want)
 	}
 }

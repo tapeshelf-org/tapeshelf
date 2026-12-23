@@ -1,6 +1,7 @@
 package jobs
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -11,6 +12,8 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 )
 
 // What Overview and Collections say about the job of a collection, next to its name.
@@ -33,6 +36,70 @@ func TitleIn(title, collection string) string {
 		}
 	}
 	return title // the name only begins like that of the collection, as "PS5" for "PS"
+}
+
+// Work says what a job that has begun is doing or what it waits for, in one or two words: StateOf,
+// and while it runs a word for its step. Overview, Collections, What changed and the settings of
+// the drives say this about a job. serial is the drive that the page is about, or "": one of two drives can only read.
+func Work(j job.Job, serial string) (state string, tone ui.Tone) {
+	state, tone = StateOf(j)
+	if !working(j) {
+		return state, tone
+	}
+	if OnlyReads(j, serial) {
+		return copy.JobReading, tone
+	}
+	return cmp.Or(stepWork(CurrentStep(j).Name), state), tone
+}
+
+// stepWork is "" between two steps.
+func stepWork(step string) string {
+	switch step {
+	case job.StepSummary:
+		return copy.JobAsking
+	case job.StepPrepare, job.StepPlan:
+		return copy.JobPreparing
+	case job.StepFormat:
+		return copy.JobFormatting
+	case job.StepRead:
+		return copy.JobReading
+	case job.StepWrite:
+		return copy.JobWriting
+	case job.StepVerify:
+		return copy.JobReadingBack
+	case job.StepFinalize:
+		return copy.JobFinishing
+	case job.StepClean:
+		return copy.JobCleaning
+	}
+	return ""
+}
+
+// WorkNow is Work for the line of a collection: "Writing now".
+func WorkNow(j job.Job) (state string, tone ui.Tone) {
+	state, tone = Work(j, "")
+	if working(j) {
+		state = copy.JobNow(state)
+	}
+	return state, tone
+}
+
+// WorkDone is WorkNow with how much is done, if anybody can say: "Writing now · 62%".
+func WorkDone(j job.Job) (state string, tone ui.Tone) {
+	state, tone = WorkNow(j)
+	if percent := DonePart(j); percent != "" {
+		state = copy.JobAt(state, percent)
+	}
+	return state, tone
+}
+
+// LinkOf leads to a job from the line of its collection: to the page about the tape if it waits for
+// one, or else to the page Jobs.
+func LinkOf(j job.Job) ui.Link {
+	if WaitsForTape(j) {
+		return ui.Link{Label: copy.OverviewInsertTape, Href: routes.JobInsertTape(j.ID)}
+	}
+	return ui.Link{Label: copy.OverviewOpenJob, Href: routes.Jobs()}
 }
 
 // DonePart is how much of the current step a job has done, such as "62%", or "" if nobody can

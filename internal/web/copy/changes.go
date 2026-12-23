@@ -41,10 +41,6 @@ const (
 	ChangesKeepsOne     = "keeps 1 copy"
 	ChangesAllCopied    = "every volume has it"
 	ChangesNoVolume     = "no volume yet"
-	ChangesWriting      = "writing now"
-	ChangesJobPaused    = "its job is paused"
-	ChangesJobWaits     = "its job waits for you"
-	ChangesJobStopped   = "its job has stopped"
 	ChangesQueued       = "queued"
 	ChangesStopped      = "archiving is stopped"
 	ChangesAfterOthers  = "starts after the other collections"
@@ -189,11 +185,22 @@ func ChangesAlreadyOn(tapes string) string            { return "already on " + t
 func ChangesStillOn(tapes string) string              { return "still on " + tapes }
 func ChangesStillInSnapshot(date string) string       { return "still in snapshot " + date }
 
-// ChangesWritingOn is about a file that a job writes now. tape is "" while the job does not know it.
-func ChangesWritingOn(tape, job string) string {
-	if tape == "" {
-		return ChangesWriting + " · job #" + job
+// ChangesJob is what a job does, in the middle of a line: "writing now". state is one of the words
+// that all pages have for it.
+func ChangesJob(state string) string {
+	if state == "" {
+		return ""
 	}
-	return ChangesWriting + " · " + tape + ", job #" + job
+	return strings.ToLower(state[:1]) + state[1:]
+}
+
+// ChangesJobOn is about a file that a job has begun to write: "writing now · T008, job #57". tape is
+// "" while the job does not know it.
+func ChangesJobOn(state, tape, job string) string {
+	text := ChangesJob(state) + " · "
+	if tape != "" {
+		text += tape + ", "
+	}
+	return text + "job #" + job
 }
 func ChangesOpenFolder(folder string) string { return "Show the files in " + folder }

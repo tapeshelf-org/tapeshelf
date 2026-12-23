@@ -194,17 +194,8 @@ const (
 	OverviewCopyMaking   = "the next one is being made"
 )
 
-// What a collection is doing. The first ones are the steps of a job.
+// What a collection is doing.
 const (
-	OverviewAsking      = "Asking the exporter"
-	OverviewPreparing   = "Preparing"
-	OverviewFormatting  = "Formatting"
-	OverviewReading     = "Reading"
-	OverviewWriting     = "Writing"
-	OverviewReadingBack = "Reading back"
-	OverviewFinishing   = "Finishing"
-	OverviewCleaning    = "Cleaning"
-
 	OverviewThenReadBack = ", then read-back"
 	OverviewNothingToAdd = "Nothing to add"
 	OverviewNoChanges    = "Nothing changed"
@@ -218,12 +209,6 @@ const (
 	OverviewStoppedNote   = "nothing more is written; the tapes stay"
 	OverviewLater         = "Later"
 )
-
-// OverviewNow is "Writing now".
-func OverviewNow(step string) string { return step + " now" }
-
-// OverviewAt adds how much is done: "Writing now · 62%".
-func OverviewAt(state, percent string) string { return state + " · " + percent }
 
 func OverviewToAdd(size string) string        { return size + " to add" }
 func OverviewChanged(size string) string      { return size + " changed" }

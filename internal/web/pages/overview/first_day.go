@@ -14,6 +14,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 )
@@ -61,7 +62,7 @@ func firstDayText(p app.FirstPlan, connected []drives.Drive, under []job.Job) st
 		return copy.FirstDayAllLater
 	case !canWrite(connected):
 		return copy.FirstDayNoDrive
-	case slices.ContainsFunc(under, func(j job.Job) bool { return !waitsForTape(j) }):
+	case slices.ContainsFunc(under, func(j job.Job) bool { return !jobs.WaitsForTape(j) }):
 		return copy.FirstDayStopped
 	case len(under) > 0:
 		return copy.FirstDayWaiting
@@ -318,7 +319,7 @@ func placeOf(tape string) int {
 
 // insertTape is what the box of the drive says while the plan waits for its first tape.
 func insertTape(d *app.FirstDay, connected []drives.Drive, under []job.Job) string {
-	if d == nil || d.Plan.Needed() == 0 || !canWrite(connected) || d.Plan.InDrives > 0 || slices.ContainsFunc(under, func(j job.Job) bool { return !waitsForTape(j) }) {
+	if d == nil || d.Plan.Needed() == 0 || !canWrite(connected) || d.Plan.InDrives > 0 || slices.ContainsFunc(under, func(j job.Job) bool { return !jobs.WaitsForTape(j) }) {
 		return ""
 	}
 	return copy.FirstDayInsert

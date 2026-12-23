@@ -105,7 +105,8 @@ type NotifiedVM struct{ At, Title, Text string }
 func requestID(id int64) string { return sse.ID(insertID, strconv.FormatInt(id, 10)) }
 func sideID(id int64) string    { return sse.ID(insertSideID, strconv.FormatInt(id, 10)) }
 
-func waitsForTape(j job.Job) bool {
+// WaitsForTape says whether somebody has to insert a tape for a job, or to answer about the one in the drive.
+func WaitsForTape(j job.Job) bool {
 	return j.State == job.Waiting && !j.Cancelling && j.Wait != nil && (j.Wait.Reason == job.ReasonTape || j.Wait.Reason == job.ReasonBlankTape || asksAboutTape(j))
 }
 
@@ -134,7 +135,7 @@ func describe(r app.TapeRequest, now time.Time) RequestVM {
 	j := r.Job
 	vm := RequestVM{ID: requestID(j.ID), Meta: copy.JobMeta(strconv.FormatInt(j.ID, 10)), For: copy.InsertFor(j.Title), JobURL: routes.Jobs()}
 	erase := newErase(r)
-	if !waitsForTape(j) {
+	if !WaitsForTape(j) {
 		vm.State, vm.Tone, vm.Title, vm.Note = notNow(j)
 		if j.State == job.Waiting && j.Wait != nil && j.Wait.Reason == job.ReasonCleaning {
 			vm.Box, vm.Title, vm.Note = ui.BoxWarn, copy.InsertCleaning, copy.InsertCleaningNote

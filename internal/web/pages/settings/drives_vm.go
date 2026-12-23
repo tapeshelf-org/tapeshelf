@@ -367,10 +367,7 @@ func newState(shown jobs.DriveVM, d drives.Drive, check *app.DriveCheck, under [
 	case check != nil && check.Next != "" && shown.Note == "":
 		return copy.SettingsDriveChecking + " · " + format.Count(len(check.Checked)) + " of " + format.Count(check.Total), ui.Info
 	case i >= 0 && shown.Note == "":
-		state, tone := working(under[i])
-		if jobs.OnlyReads(under[i], d.Serial) {
-			state = copy.OverviewReading
-		}
+		state, tone := jobs.Work(under[i], d.Serial)
 		return state + " · " + copy.SettingsDriveJob(shown.Code, strconv.FormatInt(under[i].ID, 10)), tone
 	case shown.Note != "":
 		return shown.State, shown.Tone
@@ -380,33 +377,6 @@ func newState(shown jobs.DriveVM, d drives.Drive, check *app.DriveCheck, under [
 		return shown.State + " · " + shown.Code, shown.Tone
 	}
 	return shown.State, shown.Tone
-}
-
-// working says what a job does with the drive. The words are those of Overview.
-func working(j job.Job) (string, ui.Tone) {
-	state, tone := jobs.StateOf(j)
-	if j.State != job.Running || j.Cancelling {
-		return state, tone
-	}
-	switch jobs.CurrentStep(j).Name {
-	case job.StepSummary:
-		state = copy.OverviewAsking
-	case job.StepPrepare:
-		state = copy.OverviewPreparing
-	case job.StepFormat:
-		state = copy.OverviewFormatting
-	case job.StepRead:
-		state = copy.OverviewReading
-	case job.StepWrite:
-		state = copy.OverviewWriting
-	case job.StepVerify:
-		state = copy.OverviewReadingBack
-	case job.StepFinalize:
-		state = copy.OverviewFinishing
-	case job.StepClean:
-		state = copy.OverviewCleaning
-	}
-	return state, tone
 }
 
 func newFacts(d drives.Drive, history app.DriveHistory, tapes int, now time.Time) []FactVM {

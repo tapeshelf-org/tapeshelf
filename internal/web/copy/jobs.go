@@ -32,6 +32,24 @@ const (
 	JobResult = "Result"
 )
 
+// What a running job is doing in its step, for the pages that do not list the steps. See jobs.Work.
+const (
+	JobAsking      = "Asking the exporter"
+	JobPreparing   = "Preparing"
+	JobFormatting  = "Formatting"
+	JobReading     = "Reading"
+	JobWriting     = "Writing"
+	JobReadingBack = "Reading back"
+	JobFinishing   = "Finishing"
+	JobCleaning    = "Cleaning"
+)
+
+// JobNow is "Writing now".
+func JobNow(work string) string { return work + " now" }
+
+// JobAt adds how much of the step is done: "Writing now · 62%".
+func JobAt(state, percent string) string { return state + " · " + percent }
+
 // The states of a job.
 const (
 	JobRunning         = "Running"

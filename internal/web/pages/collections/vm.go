@@ -86,10 +86,7 @@ func newJob(c collection.Collection, jobs []job.Job) JobVM {
 	if j == nil || !begun(*j) {
 		return vm
 	}
-	vm.State, vm.Tone = jobState(*j)
-	if done := jobspage.DonePart(*j); done != "" {
-		vm.State = copy.CollectionDone(vm.State, done)
-	}
+	vm.State, vm.Tone = jobspage.WorkDone(*j)
 	vm.Note = strings.Join(slices.DeleteFunc([]string{jobspage.TitleIn(j.Title, c.Name), jobspage.Left(*j)}, func(s string) bool { return s == "" }), " · ")
 	return vm
 }
@@ -112,7 +109,7 @@ func newList(all []collection.Collection, choices map[string]app.ItemChoice, job
 		card := newCard(c, all, choices[c.ID], jobs, waits, problems, f, now)
 		vm.Cards = append(vm.Cards, card)
 		if j := jobOf(c.ID, jobs); j != nil && begun(*j) {
-			state, _ := jobState(*j) // without the percentage, which is no news
+			state, _ := jobspage.WorkNow(*j) // without the percentage, which is no news
 			states = append(states, copy.CollectionStatus(card.Name, state))
 		}
 	}
@@ -214,16 +211,16 @@ func settings(c collection.Collection, f listFacts) string {
 	return strings.Join(append(parts, strings.Join(keeps, ", ")), " · ")
 }
 
-// jobOf returns the job that matters most for a collection: the one that has begun, or
-// else the first in the queue.
+// jobOf returns the job that matters most for a collection: one that runs, or else one that has
+// begun, or else the first in the queue. Overview chooses in the same way.
 func jobOf(id string, jobs []job.Job) *job.Job {
 	var first *job.Job
 	for i, j := range jobs {
 		switch {
 		case j.Collection != id:
-		case begun(j):
+		case j.State == job.Running:
 			return &jobs[i]
-		case first == nil:
+		case first == nil || begun(j) && !begun(*first):
 			first = &jobs[i]
 		}
 	}
@@ -257,7 +254,7 @@ func (card *CardVM) state(c collection.Collection, all []collection.Collection, 
 	switch {
 	case j != nil && begun(*j):
 		card.State, card.Tone, card.Note = card.Job.State, card.Job.Tone, card.Job.Note
-		card.Links = []ui.Link{{Label: copy.CollectionOpenJob, Href: routes.Jobs()}}
+		card.Links = []ui.Link{jobspage.LinkOf(*j)}
 	case c.State == collection.Stopped:
 		card.State, card.Tone, card.Note = copy.CollectionStopped, ui.Muted, copy.CollectionStoppedNote
 	case j != nil && j.State == job.Queued:
@@ -291,28 +288,10 @@ func (card *CardVM) state(c collection.Collection, all []collection.Collection, 
 
 // StateClass is the colour of the state.
 func (card CardVM) StateClass() string {
-	if card.Tone == ui.Muted {
+	if card.Tone == ui.Muted || card.Tone == "" { // a paused job has no tone
 		return "soft"
 	}
 	return "text-" + string(card.Tone)
-}
-
-func jobState(j job.Job) (string, ui.Tone) {
-	switch j.State {
-	case job.Waiting:
-		return copy.CollectionJobWaits, ui.Warn
-	case job.Paused:
-		return copy.CollectionJobPaused, ui.Muted
-	case job.Stopped:
-		return copy.CollectionJobStopped, ui.Bad
-	}
-	switch j.Kind { // job.Running or job.Pausing
-	case "copy":
-		return copy.CollectionCopying, ui.Info
-	case "check":
-		return copy.CollectionChecking, ui.Info
-	}
-	return copy.CollectionWriting, ui.Info
 }
 
 // queuePlace returns the place of a job among those that wait for a drive, from 1.
