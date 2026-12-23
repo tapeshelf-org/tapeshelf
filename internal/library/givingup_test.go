@@ -106,7 +106,7 @@ func TestGiveUpAnOldTape(t *testing.T) {
 		}
 		_, err = s.giveUp(g)
 		wantFault(t, err, fault.Conflict, "changed in the meantime")
-		s.refusesToGiveUp(id, library.NotOld, "neither a replaced tape nor an older copy")
+		s.refusesToGiveUp(id, library.NotOld, id+" is retired already")
 	}
 }
 
@@ -163,17 +163,19 @@ func TestOnlyOldTapesAreGivenUp(t *testing.T) {
 	t.Parallel()
 	s := newShelf(t)
 	number := s.moved(1, 1, "1")
-	const message = "neither a replaced tape nor an older copy"
-	s.refusesToGiveUp("T001", library.NotOld, message)
-	s.refusesToGiveUp(number, library.NotOld, message)
+	message := func(id string) string {
+		return "No other tape has taken the place of " + id + ", so it cannot be retired. If nobody needs it all the same, mark it as destroyed."
+	}
+	s.refusesToGiveUp("T001", library.NotOld, message("T001"))
+	s.refusesToGiveUp(number, library.NotOld, message(number))
 	s.do(func(t *library.Tx) error { return errors.Join(t.Fill(number), t.TakePlace(number, true)) })
 	if one := s.tape("T001"); one.PartOf != "" || one.Copy != 2 || one.Mark == nil {
 		t.Fatalf("T001 is no ordinary copy: %+v", one)
 	}
-	s.refusesToGiveUp("T001", library.NotOld, message)
-	s.refusesToGiveUp(number, library.NotOld, message)
+	s.refusesToGiveUp("T001", library.NotOld, message("T001"))
+	s.refusesToGiveUp(number, library.NotOld, message(number))
 	s.mark("T001", library.Lost)
-	s.refusesToGiveUp("T001", library.NotOld, message)
+	s.refusesToGiveUp("T001", library.NotOld, "T001 is lost, so it cannot be retired. Mark it as found first")
 	_, err := s.GiveUp(t.Context(), "T099", library.Discarded{Version: 1})
 	wantFault(t, err, fault.NotFound, "T099")
 }
@@ -264,4 +266,50 @@ func TestATapeWithTheOnlySnapshotIsNotGivenUp(t *testing.T) {
 	}
 	s.mark(one, library.Lost)
 	s.refusesToGiveUp(other, library.HasSnapshots, "snapshots that are on no other tape")
+}
+
+// The catalog may lack files of an old tape. Then the number of files is not about all of them, so whoever does not
+// say that they give up the others too is refused, and so is whoever has seen the question before that.
+func TestGiveUpATapeThatIsUnlisted(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		becomes func(s *shelf)
+		helps   string
+	}{
+		"replaced": {func(*shelf) {}, "Keep the tape, so that it counts again, and check it: a check reads"},
+		"an older copy": {func(s *shelf) {
+			_, err := s.KeepReplaced(s.Context(), "T001", 0)
+			s.must(err)
+		}, "Check the tape first: a check reads"},
+		"a damaged one": {func(s *shelf) {
+			_, err := s.KeepReplaced(s.Context(), "T001", 0)
+			s.must(err)
+			s.mark("T001", library.Damaged)
+		}, "Check the tape first: if nothing is wrong with it, it counts again"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newShelf(t)
+			s.wants(1)
+			s.movedFiles()
+			tt.becomes(s)
+			before := s.question("T001")
+			if before.Refused != "" || before.Unknown() {
+				t.Fatalf("the question is %+v", before)
+			}
+			s.unlisted("T001", true)
+			_, err := s.giveUp(before)
+			wantFault(t, err, fault.Conflict, "changed in the meantime")
+			_, err = s.Decide(t.Context(), "T001", library.Discard, "", library.Discarded{})
+			wantFault(t, err, fault.Conflict, "T001 can have files that the catalog does not know, so nobody can say whether they exist anywhere else. "+tt.helps)
+			g := s.question("T001")
+			if !g.Unknown() || g.Elsewhere.Files.Files != 2 {
+				t.Errorf("the question is %+v", g)
+			}
+			gone, err := s.giveUp(g)
+			if s.must(err); gone.Condition != library.Retired {
+				t.Errorf("afterwards, it is %+v", gone)
+			}
+		})
+	}
 }

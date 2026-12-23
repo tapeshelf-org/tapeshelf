@@ -60,7 +60,7 @@ var accepted = exceptions{
 
 		"POST /collections/{id}/items": "it changes nothing: the page Choose items sends what is ticked and gets its numbers, as from ?dry_run=true of the choice",
 
-		"POST /tapes/{id}/give-up": "it is POST /api/v1/tapes/{id}/retire with discard, for somebody who has not read the API: it is refused in more cases",
+		"POST /tapes/{id}/give-up": "it is POST /api/v1/tapes/{id}/retire with discard, with the same rules: it answers the question of the page, so it always needs the version and the number",
 
 		"POST /collections/{id}/snapshot/copy": "it is POST /api/v1/jobs with the kind snapshot_copy",
 

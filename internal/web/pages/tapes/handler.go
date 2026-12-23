@@ -55,7 +55,7 @@ type App interface {
 
 	EditTape(ctx context.Context, id string, version int64, set library.Changes) (library.Tape, error)
 	GiveUpTape(ctx context.Context, id string, missing, version int64) (library.Tape, error)
-	RetireTape(ctx context.Context, id string, d library.Disposition, missing, version int64) (library.Tape, error)
+	RetireTape(ctx context.Context, id string, d library.Disposition, known library.Discarded) (library.Tape, error)
 }
 
 // The fragments. Those of the second group have an argument: the list the address of the

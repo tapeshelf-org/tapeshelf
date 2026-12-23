@@ -2004,6 +2004,8 @@ POST /api/v1/tapes/{id}/retire body.disposition: string
 POST /api/v1/tapes/{id}/retire body.disposition: value discard
 POST /api/v1/tapes/{id}/retire body.disposition: value keep
 POST /api/v1/tapes/{id}/retire body.disposition: value later
+POST /api/v1/tapes/{id}/retire body.give_up_unknown_files: boolean
+POST /api/v1/tapes/{id}/retire body.give_up_unknown_files: can be left out
 POST /api/v1/tapes/{id}/retire body.missing_files: can be left out
 POST /api/v1/tapes/{id}/retire body.missing_files: format int64 !
 POST /api/v1/tapes/{id}/retire body.missing_files: integer

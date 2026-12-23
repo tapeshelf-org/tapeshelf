@@ -51,6 +51,9 @@ func TestQuestion(t *testing.T) {
 			g.Tape.Condition, g.Tape.PartOf, g.Tape.Copy = library.OK, "T005", 2
 			g.Elsewhere.OnNAS, g.Elsewhere.OnTapes, g.Elsewhere.Nowhere = amount(80), amount(17), amount(3)
 		}, 2, ui.BoxBad, "3 of the 100 files on T003 exist nowhere else.", "Give up 3 files", "with it 3 files that nothing else has", "3"},
+		"question-damaged": {func(g *app.GivingUp) {
+			g.Tape.Condition, g.Tape.PartOf, g.Tape.Copy = library.Damaged, "T005", 2
+		}, 2, ui.BoxOk, "Without T003, you still have everything that is on it: 100 files.", "Nobody needs it", "", "0"},
 		"question-loses-one": {func(g *app.GivingUp) {
 			g.Elsewhere.OnNAS, g.Elsewhere.Nowhere = amount(99), amount(1)
 		}, 1, ui.BoxBad, "1 of the 100 files on T003 exists nowhere else.", "Give up 1 file", "with it 1 file that", "1"},
@@ -142,8 +145,8 @@ func (a *giver) GiveUpTape(_ context.Context, id string, missing, version int64)
 	return library.Tape{}, a.err
 }
 
-func (a *giver) RetireTape(_ context.Context, id string, d library.Disposition, _, version int64) (library.Tape, error) {
-	a.did = append(a.did, fmt.Sprintf("%s %s version=%d", d, id, version))
+func (a *giver) RetireTape(_ context.Context, id string, d library.Disposition, known library.Discarded) (library.Tape, error) {
+	a.did = append(a.did, fmt.Sprintf("%s %s version=%d", d, id, known.Version))
 	return library.Tape{}, a.err
 }
 

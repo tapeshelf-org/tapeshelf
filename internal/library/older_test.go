@@ -248,7 +248,7 @@ func TestDecideAboutAnOldTape(t *testing.T) {
 	number := s.moved(1, 2, "1", "2")
 	s.gone(1, 2)
 	decide := func(id string, d library.Disposition, nowhere int64) (library.Tape, error) {
-		return s.Decide(t.Context(), id, d, "stay 1", nowhere, 0)
+		return s.Decide(t.Context(), id, d, "stay 1", library.Discarded{Nowhere: nowhere})
 	}
 	_, err := decide("T001", library.Discard, 0)
 	wantFault(t, err, fault.Conflict, "No other tape has taken the place of T001")
@@ -257,7 +257,7 @@ func TestDecideAboutAnOldTape(t *testing.T) {
 	wantFault(t, err, fault.Conflict, "No other tape has taken the place of "+number)
 	_, err = decide("T001", "burn", 0)
 	wantFault(t, err, fault.BadRequest, "keep, later or discard")
-	_, err = s.Decide(t.Context(), "T001", library.Keep, "", 0, 99)
+	_, err = s.Decide(t.Context(), "T001", library.Keep, "", library.Discarded{Version: 99})
 	wantFault(t, err, fault.Conflict, "")
 
 	later, err := decide("T001", library.Later, 0)
@@ -301,7 +301,7 @@ func TestATapeThatAJobNeedsIsNotDiscarded(t *testing.T) {
 	number := s.moved(1, 1, "1")
 	s.do(func(t *library.Tx) error { return t.TakePlace(number, true) })
 	s.job("queued", "T001")
-	_, err := s.Decide(t.Context(), "T001", library.Discard, "", 1, 0)
+	_, err := s.Decide(t.Context(), "T001", library.Discard, "", library.Discarded{Nowhere: 1})
 	wantFault(t, err, fault.Conflict, "T001 is needed by job")
 	s.want("the tape", s.roles("T001"), "T001 copy 2 of "+number)
 }
@@ -361,7 +361,7 @@ func TestMarksOfOldTapes(t *testing.T) {
 	wants("a", true)
 	s.want("the note", s.tape("T001").MarkText(), "PS5 Vol. 1 · copy 2 of "+number)
 
-	_, err := s.Decide(t.Context(), "T001", library.Later, "a", 0, 0)
+	_, err := s.Decide(t.Context(), "T001", library.Later, "a", library.Discarded{})
 	s.must(err)
 	wants("a", false)
 	wants("b", true)
@@ -403,7 +403,7 @@ func TestMarksOfOldTapes(t *testing.T) {
 	if s.needs("T001") {
 		t.Error("it needs a sticker that it has")
 	}
-	_, err = s.Decide(t.Context(), "T001", library.Discard, "", 1, 0)
+	_, err = s.Decide(t.Context(), "T001", library.Discard, "", library.Discarded{Nowhere: 1})
 	s.must(err)
 	s.want("after that", state(), "waiting")
 	s.want("the note", s.tape("T001").MarkText(), "PS5 Vol. 1 · retired")

@@ -30,7 +30,7 @@ func (a *App) ReplaceTapes(context.Context, int64, int64, bool) ([]library.Tape,
 	return nil, Refused()
 }
 
-func (a *App) RetireTape(context.Context, string, library.Disposition, int64, int64) (library.Tape, error) {
+func (a *App) RetireTape(context.Context, string, library.Disposition, library.Discarded) (library.Tape, error) {
 	return library.Tape{}, Refused()
 }
 

@@ -137,9 +137,12 @@ func newQuestion(g app.GivingUp, c collection.Collection, now time.Time) Questio
 	}
 	vm.Text = append(vm.Text, doubts...)
 
-	if t.Condition == library.Replaced {
+	switch t.Condition {
+	case library.Replaced:
 		vm.Then = []string{copy.GiveUpReplaced(t.ID, g.Newer), copy.GiveUpCartridge, copy.GiveUpNoChecks}
-	} else {
+	case library.Damaged:
+		vm.Then = []string{copy.GiveUpDamaged(t.ID), copy.GiveUpCartridge, copy.GiveUpNoChecks}
+	default:
 		as := ""
 		if t.Copy > 1 {
 			as = strconv.Itoa(t.Copy)
@@ -241,6 +244,6 @@ func (h *Handler) Retire(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	missing, _ := strconv.ParseInt(r.FormValue("missing"), 10, 64)
 	version, _ := strconv.ParseInt(r.FormValue("version"), 10, 64) // 0 means that nobody knows
-	_, err := h.app.RetireTape(r.Context(), id, library.Disposition(r.FormValue("disposition")), missing, version)
+	_, err := h.app.RetireTape(r.Context(), id, library.Disposition(r.FormValue("disposition")), library.Discarded{Version: version, Nowhere: missing})
 	h.live.Answer(w, r, sse.ID(panelID, id), err)
 }

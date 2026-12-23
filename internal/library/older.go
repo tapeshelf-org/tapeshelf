@@ -308,69 +308,25 @@ const (
 )
 
 // Decide does what somebody has decided about an old tape. Nothing is erased. stay is that of the tape
-// if it is in a drive now, or "". nowhere is for Discard.
-func (l *Library) Decide(ctx context.Context, id string, d Disposition, stay string, nowhere, version int64) (Tape, error) {
+// if it is in a drive now, or "". Of known, only the version matters if d is not Discard; 0 is any version.
+func (l *Library) Decide(ctx context.Context, id string, d Disposition, stay string, known Discarded) (Tape, error) {
 	return change(ctx, l, func(t *Tx) (Tape, error) {
 		switch d {
 		case Keep:
-			if row, err := t.old(id, version); err != nil || Condition(row.Condition) == OK {
+			if row, err := t.old(id, known.Version); err != nil || Condition(row.Condition) == OK {
 				if err != nil {
 					return Tape{}, err
 				}
 				return t.view(row), nil // it counts
 			}
-			return t.KeepReplaced(id, version)
+			return t.KeepReplaced(id, known.Version)
 		case Later:
-			return t.MarkLater(id, stay, version)
+			return t.MarkLater(id, stay, known.Version)
 		case Discard:
-			return t.Discard(id, Discarded{Version: version, Nowhere: nowhere})
+			return t.Discard(id, known)
 		}
 		return Tape{}, fault.Invalid("disposition", "must be keep, later or discard.")
 	})
-}
-
-// Discarded is what Discard needs to know from the user.
-type Discarded struct {
-	Version int64 // of the tape, as for MarkAs
-	// Nowhere is how many files the user knows about that exist on no other tape that counts and not
-	// on the NAS.
-	Nowhere int64
-}
-
-// Discard says that nobody needs an old tape any more, so that its cartridge can be used again. It
-// erases nothing. Only a tape in whose place there is another one can be given up in this way.
-func (t *Tx) Discard(id string, d Discarded) (Tape, error) {
-	row, err := t.old(id, d.Version)
-	if err != nil {
-		return Tape{}, err
-	}
-	if use := t.facts.inUse[id]; use.Job != 0 {
-		refused := fault.New(fault.Conflict, "%s is needed by job #%d. Cancel the job first, or wait until it is done.", id, use.Job)
-		refused.Details = map[string]any{"job": use.Job}
-		return Tape{}, refused
-	}
-	e, err := catalog.In(t.ctx, t.q).Elsewhere(row.ID)
-	if err != nil {
-		return Tape{}, err
-	}
-	if n := e.Nowhere.Files; n != d.Nowhere {
-		refused := fault.New(fault.Conflict, "Files on %s that are neither on the NAS nor on another tape that counts: %d. Keep the tape, or say that you know this number.", id, n)
-		if n == 0 {
-			refused = fault.New(fault.Conflict, "Every file on %s is on the NAS or on another tape that counts now. Look at the tape again.", id)
-		}
-		refused.Details = map[string]any{"missing_files": n}
-		return Tape{}, refused
-	}
-	if row.PartOf != nil {
-		row.ReplacedBy, row.PartOf = row.PartOf, nil
-	}
-	if err := t.move(retire, row); err != nil {
-		return Tape{}, err
-	}
-	if err := t.newMark(row); err != nil {
-		return Tape{}, err
-	}
-	return t.view(row), nil
 }
 
 // old returns the row of a tape in whose place there is another one now.

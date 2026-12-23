@@ -2,20 +2,22 @@ package library
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 )
 
-// This file is about the button "Nobody needs it" on the page of an old tape. It has more rules than
-// Discard, which is what the API does: a script has read the API, and somebody with a button has not.
+// This file is about giving up an old tape: with the button "Nobody needs it" on its page, or with
+// POST /tapes/{id}/retire and discard. Both have the rules of Tx.Discard. The button asks first, and a script
+// has to say what somebody confirms there.
 
-// NotGivenUp says why nobody can give up a tape with the button.
+// NotGivenUp says why nobody can give up a tape.
 type NotGivenUp string
 
 const (
-	// NotOld is for every tape that is neither replaced nor an older copy that counts.
+	// NotOld is for every tape that is not Superseded.
 	NotOld NotGivenUp = "not_old"
 	// AllThatIsLeft means that no newer tape with the same volumes counts any more. Then a new tape comes
 	// first, because its files may have to come from this one.
@@ -40,10 +42,16 @@ type GivingUp struct {
 	Others    []OtherTape
 }
 
-// Superseded says whether a tape is one of those that somebody can give up: another tape has its place, or it
-// counts as an older copy of another one.
+// Unknown says that nobody knows everything that is on the tape, so Elsewhere is not about all of it: the
+// tape is Unlisted, or something was written to it and the catalog knows no file there.
+func (g GivingUp) Unknown() bool {
+	return g.Tape.Unlisted || g.Elsewhere.Files.Files == 0 && g.Tape.WrittenAt != nil
+}
+
+// Superseded says whether a tape is one of those that somebody can give up: another tape has its place, or it is
+// an older copy of another one, also a damaged one.
 func (t Tape) Superseded() bool {
-	return t.Condition == Replaced || t.Condition == OK && t.PartOf != ""
+	return t.Condition == Replaced || (t.Condition == OK || t.Condition == Damaged) && t.PartOf != ""
 }
 
 func (t *Tx) givingUp(row *gen.Tape) (GivingUp, error) {
@@ -98,34 +106,119 @@ func (t *Tx) onlySnapshots(row *gen.Tape) bool {
 	return e.Also < e.On
 }
 
-// GiveUp is Discard for the button: it looks once more at everything that the question said, in the
-// transaction that retires the tape.
-func (t *Tx) GiveUp(id string, d Discarded) (Tape, error) {
+// Discarded is what Discard needs to know from the user.
+type Discarded struct {
+	Version int64 // of the tape, as for MarkAs
+	// Nowhere is how many files the user knows about that exist on no other tape that counts and not
+	// on the NAS.
+	Nowhere int64
+	// Unknown means that the user gives up the tape although nobody knows everything that is on it; see
+	// GivingUp.Unknown. It allows nothing else.
+	Unknown bool
+}
+
+// Discard says that nobody needs an old tape any more, so that its cartridge can be used again. It
+// erases nothing. The API and the button "Nobody needs it" both end here, so they have the same rules.
+// All of them are looked at in the transaction that retires the tape, whatever a question has said before.
+func (t *Tx) Discard(id string, d Discarded) (Tape, error) {
 	row, err := t.tape(id)
 	if err != nil {
 		return Tape{}, err
 	}
-	if err := fault.CheckVersion(row.Version, d.Version); err != nil {
-		return Tape{}, err
+	if d.Version != 0 {
+		if err := fault.CheckVersion(row.Version, d.Version); err != nil {
+			return Tape{}, err
+		}
 	}
 	g, err := t.givingUp(row)
 	if err != nil {
 		return Tape{}, err
 	}
-	switch g.Refused {
-	case NotOld:
-		return Tape{}, fault.New(fault.Conflict, "%s is neither a replaced tape nor an older copy, so nobody can give it up here.", id)
-	case AllThatIsLeft:
-		return Tape{}, fault.New(fault.Conflict, "No newer tape with the volume of %s counts any more, so it may be all that is left. Make a new tape first.", id)
-	case HasSnapshots:
-		return Tape{}, fault.New(fault.Conflict, "%s has snapshots that are on no other tape that counts.", id)
+	if err := t.refusal(g, row); err != nil {
+		return Tape{}, err
 	}
-	return t.Discard(id, d) // which refuses it if a job needs the tape, or if the number is another one
+	if g.Elsewhere, err = catalog.In(t.ctx, t.q).Elsewhere(row.ID); err != nil {
+		return Tape{}, err
+	}
+	if g.Unknown() && !d.Unknown {
+		return Tape{}, fault.New(fault.Conflict, "%s can have files that the catalog does not know, so nobody can say whether they exist anywhere else. %s If you give up these files too, say so with give_up_unknown_files.", id, findOut(g.Tape))
+	}
+	if n := g.Elsewhere.Nowhere.Files; n != d.Nowhere {
+		refused := fault.New(fault.Conflict, "Files on %s that are neither on the NAS nor on another tape that counts: %d. Keep the tape, or say that you know this number.", id, n)
+		if n == 0 {
+			refused = fault.New(fault.Conflict, "Every file on %s is on the NAS or on another tape that counts now. Look at the tape again.", id)
+		}
+		refused.Details = map[string]any{"missing_files": n}
+		return Tape{}, refused
+	}
+	if row.PartOf != nil {
+		row.ReplacedBy, row.PartOf = row.PartOf, nil
+	}
+	if err := t.move(retire, row); err != nil {
+		return Tape{}, err
+	}
+	if err := t.newMark(row); err != nil {
+		return Tape{}, err
+	}
+	return t.view(row), nil
 }
 
-// GiveUp says for somebody at the button that nobody needs an old tape any more; see Tx.GiveUp.
+// refusal says why nobody can give up a tape, and what to do instead, or nil.
+func (t *Tx) refusal(g GivingUp, row *gen.Tape) error {
+	var refused *fault.Error
+	switch id := g.Tape.ID; g.Refused {
+	case "":
+		return nil
+	case NotOld:
+		switch g.Tape.Condition {
+		case Retired, Destroyed:
+			refused = fault.New(fault.Conflict, "%s is %s already, so there is nothing to decide.", id, g.Tape.Condition)
+		case Lost:
+			refused = fault.New(fault.Conflict, "%s is lost, so it cannot be retired. Mark it as found first, or as destroyed if nobody needs it any more.", id)
+		default:
+			refused = fault.New(fault.Conflict, "No other tape has taken the place of %s, so it cannot be retired. If nobody needs it all the same, mark it as destroyed.", id)
+		}
+		refused.Details = map[string]any{"state": string(t.state(row))}
+	case AllThatIsLeft:
+		refused = fault.New(fault.Conflict, "No newer tape with the volume of %s counts any more, so it may be all that is left. Make a new tape first.", id)
+	case HasSnapshots:
+		refused = fault.New(fault.Conflict, "%s has snapshots that are on no other tape that counts. Keep the tape, because nothing can write them again.", id)
+	case NeededByJob:
+		refused = fault.New(fault.Conflict, "%s is needed by job #%d. Cancel the job first, or wait until it is done.", id, g.Job)
+		refused.Details = map[string]any{"job": g.Job}
+	default:
+		return fmt.Errorf("giving up %s is refused as %q, which has no sentence", id, g.Refused)
+	}
+	return refused
+}
+
+// findOut says how the catalog can learn what is on a tape of which it may not know everything.
+func findOut(t Tape) string {
+	const check = "a check reads what the catalog does not know and adds it."
+	switch t.Condition {
+	case Replaced:
+		return "Keep the tape, so that it counts again, and check it: " + check
+	case Damaged:
+		return "Check the tape first: if nothing is wrong with it, it counts again, and then " + check
+	}
+	return "Check the tape first: " + check
+}
+
+// GiveUp is Discard for somebody who has answered the question of the button, which says what BeforeGivingUp has
+// found. So the version of the tape has to be the one of the question. If nobody knows everything that is on the
+// tape, the question has said so, and that cannot change without a new version.
 func (l *Library) GiveUp(ctx context.Context, id string, d Discarded) (Tape, error) {
-	return change(ctx, l, func(t *Tx) (Tape, error) { return t.GiveUp(id, d) })
+	return change(ctx, l, func(t *Tx) (Tape, error) {
+		row, err := t.tape(id)
+		if err != nil {
+			return Tape{}, err
+		}
+		if err := fault.CheckVersion(row.Version, d.Version); err != nil { // also if there is none
+			return Tape{}, err
+		}
+		d.Unknown = true
+		return t.Discard(id, d)
+	})
 }
 
 // MayGiveUp says whether somebody can give up a tape. It looks at no files, so it is quick.

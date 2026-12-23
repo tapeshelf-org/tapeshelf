@@ -1724,6 +1724,14 @@ paths:
         refused too while a job needs the tape, then `details.job` has its number, and if
         `missing_files` is not the number of its files that are neither on the NAS nor on another
         tape that counts, then `details.missing_files` has the right one.
+
+        These cases are also a `conflict` for `discard`, and the message says what helps:
+
+        - no newer tape with the same volumes counts any more, so this one may be all that is left;
+        - the tape has a snapshot that is on no other tape that counts;
+        - the catalog may lack files of the tape, for example because its list was damaged when the
+          catalog was recovered. Nobody can say whether they exist anywhere else. Only this case can
+          be confirmed, with `give_up_unknown_files`.
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
       requestBody:
@@ -1736,6 +1744,7 @@ paths:
               properties:
                 disposition: { type: string, enum: [keep, later, discard] }
                 missing_files: { type: integer, format: int64, minimum: 0, default: 0, description: "Only for `discard`: how many files the user gives up with the tape, because they are nowhere else." }
+                give_up_unknown_files: { type: boolean, default: false, description: "Only for `discard`: also give up files on the tape that the catalog does not know. It changes nothing if the catalog knows all of them, and allows nothing else that is refused." }
                 version: { type: integer, format: int64, minimum: 1, description: "The version of the tape that the user has seen. Refused with `conflict` if it is another one by now." }
       responses:
         "200":

@@ -406,16 +406,15 @@ func (a *App) KeepReplaced(ctx context.Context, id string, version int64) (libra
 }
 
 // RetireTape does what somebody has decided about an old tape in whose place there is another one.
-// It erases nothing. missing is how many files somebody gives up with library.Discard, because they are
-// nowhere else. version is as for MarkTape.
-func (a *App) RetireTape(ctx context.Context, id string, d library.Disposition, missing, version int64) (library.Tape, error) {
+// It erases nothing. known says what somebody gives up with library.Discard; its version is as for MarkTape.
+func (a *App) RetireTape(ctx context.Context, id string, d library.Disposition, known library.Discarded) (library.Tape, error) {
 	stay := ""
 	for _, one := range a.drives.List() {
 		if one.Loaded != nil && one.Loaded.Tape == id {
 			stay = one.Loaded.Stay
 		}
 	}
-	return a.library.Decide(ctx, id, d, stay, missing, version)
+	return a.library.Decide(ctx, id, d, stay, known)
 }
 
 // GivingUp is what the question behind the button "Nobody needs it" says about an old tape.
@@ -447,8 +446,8 @@ func (a *App) BeforeGivingUp(ctx context.Context, id string) (GivingUp, error) {
 	return g, err
 }
 
-// GiveUpTape is RetireTape with library.Discard for somebody who has answered that question. It is refused in
-// more cases; see library.GivingUp. missing is the number of files that the question has named, and version that
+// GiveUpTape is RetireTape with library.Discard for somebody who has answered that question, with the same rules;
+// see library.Tx.Discard. missing is the number of files that the question has named, and version that
 // of the tape then. Both are always compared with what is so now.
 func (a *App) GiveUpTape(ctx context.Context, id string, missing, version int64) (library.Tape, error) {
 	return a.library.GiveUp(ctx, id, library.Discarded{Version: version, Nowhere: missing})

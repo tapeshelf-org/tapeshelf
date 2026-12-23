@@ -55,6 +55,10 @@ func GiveUpReplaced(tape, newer string) string {
 	return tape + " becomes retired. It already does not count, because " + newer + " has its place."
 }
 
+func GiveUpDamaged(tape string) string {
+	return tape + " becomes retired. It already does not count, because it is damaged."
+}
+
 // GiveUpCopies has the copies that a collection keeps, such as "2 copies".
 func GiveUpCopies(collection, copies string) string {
 	return collection + " keeps " + copies + ". If a volume has fewer then, a new copy is due, and that takes a blank tape."

@@ -191,14 +191,15 @@ func (a *API) replaceTapes(r *http.Request) (*response, error) {
 
 func (a *API) retireTape(r *http.Request) (*response, error) {
 	var body struct {
-		Disposition  library.Disposition `json:"disposition"`
-		MissingFiles int64               `json:"missing_files"`
-		Version      int64               `json:"version"`
+		Disposition   library.Disposition `json:"disposition"`
+		MissingFiles  int64               `json:"missing_files"`
+		GiveUpUnknown bool                `json:"give_up_unknown_files"`
+		Version       int64               `json:"version"`
 	}
 	if err := readBody(r, &body); err != nil {
 		return nil, err
 	}
-	t, err := a.app.RetireTape(r.Context(), r.PathValue("id"), body.Disposition, body.MissingFiles, body.Version)
+	t, err := a.app.RetireTape(r.Context(), r.PathValue("id"), body.Disposition, library.Discarded{Version: body.Version, Nowhere: body.MissingFiles, Unknown: body.GiveUpUnknown})
 	if err != nil {
 		return nil, err
 	}

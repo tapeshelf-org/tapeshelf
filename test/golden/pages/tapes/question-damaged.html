@@ -1,0 +1,20 @@
+<section id="tapes-question-T003" class="stack" aria-label="Nobody needs it">
+  <div class="box box--ok">
+    <h3>Without T003, you still have everything that is on it: 100 files.</h3>
+    <p class="small">On your NAS: 100 files.</p>
+    <p class="small">What is on the NAS is as of the scan on Dec 18, 03:12.</p>&#32;
+  </div>
+  <div>
+    <h3>What happens</h3>
+    <ul class="list">
+      <li>T003 becomes retired. It already does not count, because it is damaged.</li>
+      <li>Its cartridge can be used as a blank tape. Nothing is erased now: that happens only when a job needs a blank tape, you insert this one, and you type ERASE.</li>
+      <li>It is not checked, as before.</li>
+      <li>Nothing can undo this. The files stay on the tape until it is erased, but tapeshelf does not restore from it any more.</li>
+    </ul>
+  </div>
+  <div class="row">
+    <button type="button" id="tapes-question-T003:post:/tapes/T003/give-up:0" class="btn btn--solid btn--40" hx-action="/tapes/T003/give-up" hx-method="post" hx-target="#tapes-question-T003" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;missing&#34;:&#34;0&#34;,&#34;version&#34;:&#34;4&#34;}">Nobody needs it</button>
+    <button type="button" class="btn btn--40" data-close>Keep the tape</button>
+  </div>
+</section>

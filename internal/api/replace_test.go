@@ -102,7 +102,9 @@ func TestReplaceTapesAndRetireThem(t *testing.T) {
 		if one := retire("T001", `{"disposition":"keep"}`); one.OlderCopyOf != "T003" || one.CopyNumber != 2 || one.ReplacedBy != "" {
 			t.Errorf("kept: %+v", one)
 		}
-		if one := retire("T002", `{"disposition":"discard","missing_files":0}`); one.State != "retired" || one.Mark.Text != "PS5 Vol. 2 · retired" {
+		// The catalog has no file on it, so nobody knows what is there.
+		w.wantError(409, "conflict", "POST", tapesURL+"/T002/retire", `{"disposition":"discard","missing_files":0}`)
+		if one := retire("T002", `{"disposition":"discard","missing_files":0,"give_up_unknown_files":true}`); one.State != "retired" || one.Mark.Text != "PS5 Vol. 2 · retired" {
 			t.Errorf("discarded: %+v with %+v", one, one.Mark)
 		}
 		var volumes []Volume

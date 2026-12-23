@@ -280,7 +280,7 @@ Nothing else on it was changed, and README.txt says how to read it.
 			t.Errorf("a tape that has its note was used: %s", got)
 		}
 		// The tape becomes something else, so the note changes.
-		_, err = r.library.Decide(t.Context(), "T001", library.Keep, "", 0, 0)
+		_, err = r.library.Decide(t.Context(), "T001", library.Keep, "", library.Discarded{})
 		r.must(err)
 		r.wait(enough)
 		// Its check is due, and nothing is written to the tape before that.

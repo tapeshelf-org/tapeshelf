@@ -1767,7 +1767,7 @@ Nothing changes in the library until somebody presses "Replace in library". Then
 
 - **Keep it:** a replaced tape becomes the first copy that its volume lacks. It is the same as "Keep it" for a tape that was found again, with the same rules. Its check is due at once.
 - **Later:** the note is not written while the tape is in the drive now, but when it is inserted the next time.
-- **Nobody needs it:** the tape is retired, and may be used as a blank one. Nothing is erased; that happens only when a job takes the tape and somebody confirms it. It is refused while a job needs the tape, and if files of it are neither on the NAS nor on another tape that counts, unless the request says how many. No old tape is retired by itself.
+- **Nobody needs it:** the tape is retired, and may be used as a blank one. Nothing is erased; that happens only when a job takes the tape and somebody confirms it. It is refused in the cases below, and if files of it are neither on the NAS nor on another tape that counts, unless the request says how many. No old tape is retired by itself.
 
 **The button "Nobody needs it"** is in the details of a replaced tape and of an older copy on Tapes, and nowhere else (the decision of the owner of 2026-12-23). It opens a question, which says:
 
@@ -1777,13 +1777,16 @@ Nothing changes in the library until somebody presses "Replace in library". Then
 
 If files exist nowhere else, or the catalog may lack files of the tape (see "Checking a tape"), a second question names that before anything happens. The question then never says that everything is safe, also if every file that the catalog knows is somewhere else, and it says how somebody can find out first. The number is counted again in the transaction that retires the tape. If it has changed, or the tape has, nothing happens, and the question comes back with the new number.
 
-The page has a sentence in place of the button in these cases:
+The page has a sentence in place of the button in these cases, and the API refuses them with a reason:
 
 - **A job needs the tape.** The sentence has the number of the job.
 - **The tape may be all that is left of its volume**, because no newer tape with the same volumes counts any more. A new tape has to be made first, by a rebuild or a move, which takes what it needs from this one. That is so even if every file is on the NAS now, because then nothing on tape would be left of the volume. Somebody who has thrown the tape away can still mark it as destroyed.
 - **A snapshot on the tape is on no other tape that counts.** The number of files does not say that.
 
-The API has only the rules above, "Nobody needs it": it refuses neither of the last two cases.
+**The API has the same rules as the button** (the decision of the owner of 2026-12-23), and they are looked at in the transaction that retires the tape:
+
+- An ordinary copy cannot be given up, also if it still has the note from when it was an old tape: nothing has its place. An older copy that is damaged can.
+- If the catalog may lack files of the tape, or knows none although something was written to it, the API refuses it too, because nobody can say whether they exist anywhere else. What the button asks a second time, a request has to confirm with a field of its own, `give_up_unknown_files`. It confirms nothing else.
 
 **The note on an old tape** says which tape has the files now, so that nobody mistakes the cartridge. It consists of the name in the chip of the cartridge, such as "PS5 Vol. 3 · copy 2 of T012", the file `/_tapeshelf/REPLACED.txt`, and the sticker, which a person puts on. The sticker is in "Labels".
 

@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 22, 2026: 1390 decisions; 1367 with a test, 23 not testable here; none waits for an issue.
+As of December 23, 2026: 1392 decisions; 1369 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -1716,6 +1716,8 @@ As of December 22, 2026: 1390 decisions; 1367 with a test, 23 not testable here;
 | A tape of which nobody knows everything goes on counting after a replacement, whatever copy it is, until it was checked or marked. | `internal/library` `TestAnUnlistedTapeIsNotReplaced` |
 | "Later" writes the note the next time the tape is inserted. | `internal/library` `TestDecideAboutAnOldTape`; `internal/tape/marking` `TestMarkLater` |
 | "Nobody needs it" retires the tape without erasing; refused while a job needs it or if its files are nowhere else, unless counted. | `internal/library` `TestDecideAboutAnOldTape`, `TestATapeThatAJobNeedsIsNotDiscarded` |
+| The API refuses to give up a tape in the same cases as the button; an ordinary copy with an old note cannot be given up, a damaged older copy can. | `internal/api` `TestTheAPIAndTheButtonAgree`; `internal/library` `TestOnlyOldTapesAreGivenUp` |
+| If the catalog may lack files of the tape, a request has to say `give_up_unknown_files`, which confirms nothing else. | `internal/api` `TestTheAPIAndTheButtonAgree`, `TestGiveUpUnknownFiles`; `internal/library` `TestGiveUpATapeThatIsUnlisted` |
 | The button "Nobody needs it" is only on Tapes for a replaced tape and an older copy; it asks first and says what is gone and what happens. | `internal/library` `TestGiveUpAnOldTape`, `TestOnlyOldTapesAreGivenUp`; `internal/web/pages/tapes` `TestQuestion`, `TestDialogToGiveUpATape`; `test/browser` `TestNobodyNeedsATape`; `test/e2e` `TestNobodyNeedsAnOldTape` |
 | The question says that nobody knows everything that is on the tape, also if the catalog knows some files, and asks twice. | `internal/web/pages/tapes` `TestQuestion` (cases "question-unlisted"); `test/e2e` `TestThePageTapesNamesTapesWithoutAList` |
 | The number of files that exist nowhere else is counted again when the tape is retired; if it differs, nothing happens and the question has the new one. | `internal/library` `TestTheNumberOfFilesIsCountedAgain`; `internal/web/pages/tapes` `TestGiveUp`; `test/browser` `TestNobodyNeedsATape`; `test/e2e` `TestNobodyNeedsAnOldTape` |
