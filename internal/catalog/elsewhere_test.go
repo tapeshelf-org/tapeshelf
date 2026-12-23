@@ -37,6 +37,9 @@ func (l *library) elsewhere(tape int64) string {
 		if sum := e.OnNAS.Bytes + e.OnTapes.Bytes + e.Nowhere.Bytes; onTapes[tape] != e.Files.Files || sum != e.Files.Bytes {
 			l.t.Errorf("%d files and %d bytes, but the tape has %d files, and the parts have %d bytes", e.Files.Files, e.Files.Bytes, onTapes[tape], sum)
 		}
+		if n, err := tx.NowhereBut(tape, nil); n != e.Nowhere.Files || err != nil {
+			l.t.Errorf("NowhereBut without other tapes says %d, not %d: %v", n, e.Nowhere.Files, err)
+		}
 		list, err := tx.NowhereElse(tape)
 		var listed catalog.Amount
 		in := map[string]int64{}

@@ -1017,7 +1017,7 @@ The steps of each kind, in their order. A job that writes several tapes, or has 
 | POST `/migration/plan` | what-if; needs no drive | `{generation, keep_both, choices}` → `MigrationPlan` | R |
 | POST `/migration/apply` | apply per-collection choices | `{version, generation, keep_both, choices}` → `MigrationPlan` | A |
 | POST `/migration/collections/{id}/start` | copy a collection to new tapes | → Job (`migrate`) | Q |
-| POST `/jobs/{id}/replace` | swap verified new tapes into the library | `{missing_files?, keep_old?}` → `[]Tape` | A |
+| POST `/jobs/{id}/replace` | swap verified new tapes into the library | `{missing_files?, left_behind_files?, give_up_unknown_files?, keep_old?}` → `[]Tape` | A |
 
 How a migration works:
 
@@ -1040,6 +1040,8 @@ How a migration works:
   - an unfinished job needs the collection or one of its tapes; the number is in `details.job`
   - something on an old tape is on no new one that is good, or the catalog may lack files of an old tape; `details.tapes` has those old tapes
   - the new tapes lack files that nobody had, and `missing_files` is not their number; `details.missing_files` has it. Show the lists of `GET /tapes/{id}/missing` before you send it
+  - an older copy that is marked as damaged has files that are neither on the NAS nor on a tape that counts, and `left_behind_files` is not their number. The job does not read such a tape, so these files are on no new one. `details.left_behind_files` has the number of all of them, 0 if there are none any more, and `details.tapes` the tapes
+  - the catalog may lack files of such a tape, for example because the list on it was damaged when the catalog was recovered. Nobody can say how many these are. `details.tapes` has the tapes. If you can still read the tape, copy what only it has first; or send `"give_up_unknown_files": true`. The field is only for this case, as in `retire`: none of the other refusals goes away with it
 
 How a computer with tape drives connects ([drive-agent.md](drive-agent.md) has the protocol after the upgrade):
 

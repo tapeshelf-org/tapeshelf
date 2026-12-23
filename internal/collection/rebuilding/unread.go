@@ -25,6 +25,8 @@ type Unread struct {
 	Job   int64 // the unfinished job that needs the tape, or 0
 	// Without is the tape that a rebuild is about if it is not gone, or "". It may still have the files.
 	Without string
+	// Unknown means that the tape can have files that the catalog does not know. Only LeftByMove sets it.
+	Unknown bool
 }
 
 // unreadable is what a search for such files needs.
@@ -139,39 +141,57 @@ func (k *Kind) UnreadForRebuild(ctx context.Context, number string, gone bool) (
 	return all, err
 }
 
-// LeftByMove returns the damaged older copies beside the tapes from which a collection moves to a generation. The
-// job reads only those that count, and nothing else brings the files of such a tape to a new one. Files are those
-// that only this tape has; there can also be none, if the catalog may not know all of them.
+// LeftByMove returns the damaged older copies beside the tapes from which a collection moves to a generation, or
+// beside the new tapes that wait. The job reads only those that count, and nothing else brings the files of such a
+// tape to a new one. Files are those that only this tape has; there can also be none, if the catalog may not know
+// all of them. Replace asks about the same tapes.
 func (k *Mover) LeftByMove(ctx context.Context, slug string, to tape.Generation) (left []Unread, err error) {
 	err = k.Store.ReadTx(ctx, func(q *gen.Queries) error {
 		tx, err := k.Library.In(ctx, q)
 		if err != nil {
 			return err
 		}
-		all, files := tx.Tapes(), catalog.In(ctx, q)
-		for _, from := range library.Sources(all, slug, to) {
-			for _, t := range library.LeftAt(all, from) {
-				if slices.ContainsFunc(left, func(u Unread) bool { return u.Tape.ID == t.ID }) {
-					continue
-				}
-				e, err := files.Elsewhere(t.Row)
-				if err != nil {
-					return err
-				}
-				if e.Nowhere.Files == 0 && !t.Unlisted {
-					continue
-				}
-				job, err := tx.JobOf(t.ID)
-				if err != nil {
-					return err
-				}
-				left = append(left, Unread{Tape: t, Files: e.Nowhere.Files, Job: job})
-			}
-		}
-		return nil
+		left, err = leftByMove(tx, catalog.In(ctx, q), slug, to)
+		return err
 	})
-	slices.SortFunc(left, func(a, b Unread) int { return cmp.Compare(a.Tape.ID, b.Tape.ID) })
 	return left, err
+}
+
+func leftByMove(tx *library.Tx, files catalog.Tx, slug string, to tape.Generation) (left []Unread, err error) {
+	all, waiting := tx.Tapes(), tx.Standby(slug)
+	var made []int64
+	for _, t := range waiting {
+		made = append(made, t.Row)
+	}
+	// An old tape can be lost after the job has read it. Then only the new one has its volumes and its files.
+	for _, from := range slices.Concat(library.Sources(all, slug, to), waiting) {
+		for _, t := range library.LeftAt(all, from) {
+			if slices.ContainsFunc(left, func(u Unread) bool { return u.Tape.ID == t.ID }) {
+				continue
+			}
+			e, err := files.Elsewhere(t.Row)
+			if err != nil {
+				return nil, err
+			}
+			only := e.Nowhere.Files
+			if only > 0 && len(made) > 0 {
+				if only, err = files.NowhereBut(t.Row, made); err != nil {
+					return nil, err
+				}
+			}
+			unknown := library.GivingUp{Tape: t, Elsewhere: e}.Unknown()
+			if only == 0 && !unknown {
+				continue
+			}
+			job, err := tx.JobOf(t.ID)
+			if err != nil {
+				return nil, err
+			}
+			left = append(left, Unread{Tape: t, Files: only, Job: job, Unknown: unknown})
+		}
+	}
+	slices.SortFunc(left, func(a, b Unread) int { return cmp.Compare(a.Tape.ID, b.Tape.ID) })
+	return left, nil
 }
 
 // UnreadForMove returns the tapes for which a move of a collection to a generation would not ask because of some

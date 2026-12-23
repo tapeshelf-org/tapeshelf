@@ -24,6 +24,12 @@ type Replacement struct {
 	// KeepNone means that no old first copy becomes another copy, although the collection wants more
 	// than it has then. The other copies go on counting all the same.
 	KeepNone bool
+	// Left is how many files the user knows about that stay behind on damaged older copies, because the job does
+	// not read those, and that nothing else has; see LeftByMove.
+	Left int64
+	// Unknown means that the user leaves such a tape behind although it can have files that the catalog does not
+	// know. It allows nothing else.
+	Unknown bool
 }
 
 // Replace lets all new tapes of the collection that a job has moved count instead of the old ones. It is
@@ -79,6 +85,9 @@ func replace(ctx context.Context, q *gen.Queries, tx *library.Tx, id int64, r Re
 		refused.Details = map[string]any{"missing_files": missing}
 		return nil, refused
 	}
+	if err := leaves(ctx, q, tx, made[0], r); err != nil {
+		return nil, err
+	}
 	for _, t := range made {
 		if err := tx.TakePlace(t.ID, !r.KeepNone); err != nil {
 			return nil, err
@@ -87,6 +96,39 @@ func replace(ctx context.Context, q *gen.Queries, tx *library.Tx, id int64, r Re
 	return slices.DeleteFunc(tx.Tapes(), func(t library.Tape) bool {
 		return !old[t.ID] && !slices.ContainsFunc(made, func(one library.Tape) bool { return one.ID == t.ID })
 	}), nil
+}
+
+// leaves makes sure that the user knows about everything that stays behind on damaged older copies. A move takes
+// nothing from them, and this is the last moment before their volumes are on new tapes that do not have it.
+func leaves(ctx context.Context, q *gen.Queries, tx *library.Tx, made library.Tape, r Replacement) error {
+	left, err := leftByMove(tx, catalog.In(ctx, q), made.Collection, made.Generation)
+	if err != nil {
+		return err
+	}
+	files, on, unknown := int64(0), []string{}, []string{}
+	for _, u := range left {
+		if u.Files > 0 {
+			files, on = files+u.Files, append(on, u.Tape.ID)
+		}
+		if u.Unknown {
+			unknown = append(unknown, u.Tape.ID)
+		}
+	}
+	const help = "because its job does not read an older copy that is marked as damaged. If the tape can still be read, copy what only it has yourself first."
+	var refused *fault.Error
+	switch {
+	case len(unknown) > 0 && !r.Unknown:
+		on = unknown
+		refused = fault.New(fault.Conflict, "%s can have files that the catalog does not know. The move leaves them behind, %s If you give up these files too, say so with give_up_unknown_files.", relay.Listed(on), help)
+	case files == r.Left:
+		return nil
+	case files == 0:
+		refused = fault.New(fault.Conflict, "The move leaves no file behind now that the catalog knows. Look at the tapes again.")
+	default:
+		refused = fault.New(fault.Conflict, "%s only on %s. The move leaves that behind, %s Or say with left_behind_files that you know this number.", are(files), relay.Listed(on), help)
+	}
+	refused.Details = map[string]any{"left_behind_files": files, "tapes": on}
+	return refused
 }
 
 // replacing returns the new tapes that are going to take their place, or why they cannot.

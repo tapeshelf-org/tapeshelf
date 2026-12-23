@@ -232,15 +232,34 @@ func newMove(p app.MoveProgress, all map[string]collection.Collection, keep bool
 	return vm
 }
 
-// newStays is about the damaged older copies with files that the move leaves behind. done says that it has.
-func newStays(left []rebuilding.Unread, done bool) (all []HardVM) {
+// leaves is about the damaged older copies with files that the move leaves behind. done says that it has. Then the
+// button Replace of the job asks about them, and tells the server what somebody has seen. keep is as for newMove.
+func (vm *MoveVM) leaves(left []rebuilding.Unread, job int64, keep, done bool) {
+	var on, unknown []string
+	files := int64(0)
 	for _, u := range left {
-		all = append(all, HardVM{
-			Title: copy.MoveLeaves(u.Tape.ID, leftFiles(u)), Text: copy.MoveLeavesNote(u.Tape.ID, u.Files > 0, u.Tape.Unlisted, done),
-			Link: ui.Link{Label: copy.RecoveryShowTape, Href: routes.TapesWith(routes.TapesView{Tape: u.Tape.ID})},
-		})
+		link := ui.Link{Label: copy.RecoveryShowTape, Href: routes.TapesWith(routes.TapesView{Tape: u.Tape.ID})}
+		if u.Files > 0 {
+			on, files = append(on, u.Tape.ID), files+u.Files
+			link = ui.Link{Label: copy.RecoverySeeFiles(leftFiles(u)), Href: routes.TapeLostFiles(u.Tape.ID)}
+		}
+		vm.Hard = append(vm.Hard, HardVM{Title: copy.MoveLeaves(u.Tape.ID, leftFiles(u)), Text: copy.MoveLeavesNote(u.Tape.ID, u.Files > 0, u.Unknown, done), Link: link})
+		if u.Unknown {
+			unknown = append(unknown, u.Tape.ID)
+		}
 	}
-	return all
+	if b := &vm.Library.Replace; done && job != 0 && len(left) > 0 {
+		b.URL = routes.JobReplaceLeaving(job, keep, files, len(unknown) > 0)
+		b.Confirm = copy.MovedReplaceLeaving(b.Confirm, countFiles(files), copy.And(on...), copy.And(unknown...), files == 1)
+	}
+}
+
+// countFiles is "" for none.
+func countFiles(files int64) string {
+	if files == 0 {
+		return ""
+	}
+	return format.CountOf(files, "file", "files")
 }
 
 func partsOf(t app.NewTape) string {

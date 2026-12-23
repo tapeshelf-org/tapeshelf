@@ -49,6 +49,22 @@ func JobReplaceKeeping(id int64, keep bool) string {
 	return JobReplace(id) + "?" + url.Values{"keep_old": {"false"}}.Encode()
 }
 
+// JobReplaceLeaving is JobReplaceKeeping for somebody who knows how many files stay behind on damaged older copies,
+// and with unknown, that these can have files which the catalog does not know.
+func JobReplaceLeaving(id int64, keep bool, files int64, unknown bool) string {
+	q := url.Values{}
+	if !keep {
+		q.Set("keep_old", "false")
+	}
+	if files > 0 {
+		q.Set("left", strconv.FormatInt(files, 10))
+	}
+	if unknown {
+		q.Set("unknown", "true")
+	}
+	return chosen(JobReplace(id), q)
+}
+
 // TapeRetire says what happens to a tape that was replaced.
 func TapeRetire(id string) string { return Tape(id) + "/retire" }
 

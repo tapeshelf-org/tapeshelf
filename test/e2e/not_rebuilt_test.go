@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"bytes"
+	"html"
 	"io/fs"
 	"maps"
 	"net/http"
@@ -125,9 +126,9 @@ func TestAnOlderCopyThatCannotBeChecked(t *testing.T) {
 				s.must(tapes[0].MakeUnreadable(broken, 100_000))
 				s.insert(tapes[0])
 				s.wait(s.check(), "done")
-				page, lost, rebuild := routes.TapesWith(routes.TapesView{Tape: "T001"}), routes.Fragment("recovery-lost-T001"), routes.Fragment("recovery-rebuild-T001")
+				details, lost, rebuild := routes.TapesWith(routes.TapesView{Tape: "T001"}), routes.Fragment("recovery-lost-T001"), routes.Fragment("recovery-rebuild-T001")
 				const first = "restore what only this tape has now, while it still counts, to a folder of a collection"
-				s.wantPage(page, first, "Do not mark it as damaged before that")
+				s.wantPage(details, first, "Do not mark it as damaged before that")
 				s.wantPage(routes.Problems(), "T001 failed its check", first, "What to do now")
 				s.wantPage(rebuild, "T001 is not rebuilt", first)
 				s.wantPage(lost, "Only T001 has 1 file.", "before you mark it, while it still counts", "It can also have files that the catalog does not know")
@@ -140,8 +141,8 @@ func TestAnOlderCopyThatCannotBeChecked(t *testing.T) {
 					back := s.restoreAll("Game 01", "games/back", tapes, content)
 					send[struct{}](s, http.MethodPost, "/api/v1/collections/"+games+"/folders", object{"path": s.nas.path("games"), "include_subfolders": true})
 					s.scan()
-					if html, err := s.process.request(http.MethodGet, lost, nil); err != nil || !strings.Contains(string(html), "Everything on it that the catalog knows exists somewhere else") {
-						t.Errorf("only T001 still has something: %v, %s", err, html)
+					if page, err := s.process.request(http.MethodGet, lost, nil); err != nil || !strings.Contains(string(page), "Everything on it that the catalog knows exists somewhere else") {
+						t.Errorf("only T001 still has something: %v, %s", err, page)
 					}
 					s.drive.eject()
 					s.mark("T001")
@@ -156,7 +157,7 @@ func TestAnOlderCopyThatCannotBeChecked(t *testing.T) {
 				}
 				s.drive.eject()
 				s.mark("T001")
-				s.wantPage(page, "What to do now", "this tape is not rebuilt, so copy what only it has yourself")
+				s.wantPage(details, "What to do now", "this tape is not rebuilt, so copy what only it has yourself")
 				s.wantPage(rebuild, "T001 is not rebuilt", "copy what only this tape has yourself")
 				s.wantPage(routes.MigrationPlan(), "behind on T001, which is marked as damaged", "Nothing else has what is left there.")
 				s.wantPage(routes.Fragment("migration-move-"+games), "behind on T001, which is marked as damaged")
@@ -164,6 +165,32 @@ func TestAnOlderCopyThatCannotBeChecked(t *testing.T) {
 					if got, err := tapes[0].ReadFile(name); len(want) > 1_000_000 && (err != nil || !bytes.Equal(got, want)) {
 						t.Errorf("nobody can copy %s from the tape: %v", name, err)
 					}
+				}
+
+				// He moves all the same. Nothing takes the place of T001 before somebody has said that its files stay there.
+				move := send[api.Job](s, http.MethodPost, start, nil).ID
+				s.feed(move, tapes, s.tape(fake.TapeOptions{Generation: 7, Capacity: 6 * tapeSize}))
+				replace, files := jobPath(move)+"/replace", get[api.RecoveryPlan](s, "/api/v1/tapes/T001/recovery-plan").Nowhere.Files
+				before := s.states()
+				s.refused("conflict", replace, nil)
+				s.refused("conflict", replace, object{"left_behind_files": files})
+				s.refused("conflict", replace, object{"give_up_unknown_files": true})
+				if after := s.states(); !slices.Equal(after, before) {
+					t.Errorf("a refusal has changed %q to %q", before, after)
+				}
+				button := routes.JobReplaceLeaving(move, true, files, true)
+				page, err := s.process.request(http.MethodGet, routes.Fragment("migration-move-"+games), nil)
+				for _, want := range []string{"only on T001 and stay", "Nobody knows everything that is on T001", html.EscapeString(button), routes.TapeLostFiles("T001")} {
+					if err != nil || !strings.Contains(string(page), want) {
+						t.Errorf("the page does not have %q: %v\n%s", want, err, page)
+					}
+				}
+				if list, err := s.process.request(http.MethodGet, routes.TapeLostFiles("T001"), nil); err != nil || !strings.Contains(string(list), only+"/disc.iso") {
+					t.Errorf("the list of these files is %s, %v", list, err)
+				}
+				s.press("POST", button, "migration-move-"+games, nil, 200, "")
+				if one := get[api.Tape](s, "/api/v1/tapes/T001"); one.State != "replaced" {
+					t.Errorf("T001 is %+v", one)
 				}
 			})
 		})

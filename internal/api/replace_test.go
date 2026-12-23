@@ -146,3 +146,40 @@ func TestReplaceTapesAndRetireThem(t *testing.T) {
 		w.wantError(400, "bad_request", "POST", "/api/v1/labels/sheet", `{"select":"next_blank","count":1,"kinds":["old_tape"]}`)
 	})
 }
+
+// A damaged older copy has a file that nothing else has, and nobody knows everything that is on it. The answer says how
+// many files stay behind and on which tape, until the request says that somebody knows.
+func TestReplaceSaysWhatIsLeftBehind(t *testing.T) {
+	t.Parallel()
+	withWorkshop(t, nil, func(t *testing.T, w *workshop) {
+		// T001 was kept beside T003, which has both volumes. Then both volumes move to T004.
+		w.oldTapes(false, 0, 1)
+		_, err := w.app.KeepReplaced(t.Context(), "T001", 0)
+		w.must(err)
+		var job int64
+		w.must(w.store.WriteTx(t.Context(), func(q *gen.Queries) (err error) {
+			job, err = q.AddJob(t.Context(), gen.AddJobParams{Kind: collection.MoveJob, Collection: "ps5", Tapes: "[]", Params: "{}", State: "done", Rank: 1000, Access: "read"})
+			return errors.Join(err, q.UpdateJob(t.Context(), gen.UpdateJobParams{State: "done", Rank: 1000, StartedAt: new(int64(1)), FinishedAt: new(int64(2)), ID: job}))
+		}))
+		number := w.addTape(job, library.Target{Collection: "ps5", Volume: 2, Copy: 1, Instead: true, Moves: true, From: 1}, tape.VolumeInfo{UUID: "newest"})
+		w.put(1, "ps5", number, true, 0, 1, 2)
+		w.change(func(t *library.Tx) error { return errors.Join(t.Fill(number), t.Complete(number)) })
+		w.mark("T001", library.Damaged)
+		w.unlisted("T001")
+
+		url := fmt.Sprintf("/api/v1/jobs/%d/replace", job)
+		w.wantError(400, "bad_request", "POST", url, `{"give_up_unknown_files":"yes"}`)
+		if d := w.wantError(409, "conflict", "POST", url, ""); fmt.Sprint(d) != "map[left_behind_files:0 tapes:[T001]]" {
+			t.Errorf("the details are %v", d)
+		}
+		if d := w.wantError(409, "conflict", "POST", url, `{"left_behind_files":3,"give_up_unknown_files":true}`); fmt.Sprint(d) != "map[left_behind_files:0 tapes:[]]" {
+			t.Errorf("with a wrong number, the details are %v", d)
+		}
+		if rec := w.call("POST", url, `{"left_behind_files":0,"give_up_unknown_files":true}`); rec.Code != 200 {
+			t.Errorf("confirmed: %d %s", rec.Code, rec.Body)
+		}
+		if one := get[Tape](w, tapesURL+"/T001"); one.State != "replaced" || one.ReplacedBy != number {
+			t.Errorf("T001 is %+v", one)
+		}
+	})
+}

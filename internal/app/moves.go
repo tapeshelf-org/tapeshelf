@@ -42,9 +42,9 @@ func (a *App) LeftByMove(ctx context.Context, collection string, to tape.Generat
 }
 
 // ReplaceTapes lets the new tapes that a job of MoveCollection has made count instead of the old ones. It
-// happens at once for all new tapes of the collection, or not at all. missing is how many files the user
-// knows about that are on none of them, because nobody had them. With keepOld, old tapes go on counting
-// if the collection wants more copies than it has then. It returns the new tapes and the old ones.
-func (a *App) ReplaceTapes(ctx context.Context, job, missing int64, keepOld bool) ([]library.Tape, error) {
-	return a.moves.Replace(ctx, job, rebuilding.Replacement{Missing: missing, KeepNone: !keepOld})
+// happens at once for all new tapes of the collection, or not at all. r says what somebody knows about files that
+// the new tapes do not get, and whether old tapes go on counting if the collection wants more copies than it has
+// then. It returns the new tapes and the old ones.
+func (a *App) ReplaceTapes(ctx context.Context, job int64, r rebuilding.Replacement) ([]library.Tape, error) {
+	return a.moves.Replace(ctx, job, r)
 }

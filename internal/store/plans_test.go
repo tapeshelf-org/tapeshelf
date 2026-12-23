@@ -332,9 +332,10 @@ func TestCatalogQueryPlans(t *testing.T) {
 		"CountFilesOnTape":         {"tape_files_by_position (tape_id=?)", "PRIMARY KEY (pack_id=?)"},
 		"GetPack":                  {byID},
 	})
-	// Both look for every file of one tape, on the NAS and on the other tapes.
+	// All of them look for every file of one tape, on the NAS and on the other tapes.
 	elsewhere := []string{"tape_files_by_position (tape_id=?)", "files_by_content (content_id=?)", "tape_files_by_content (content_id=?)", "tape_files_by_pack (pack_id=?)", "pack_members_by_content (content_id=?)"}
 	want["SumElsewhere"], want["ListNowhereElse"] = elsewhere, elsewhere
+	want["CountNowhereBut"] = append([]string{"SCAN one VIRTUAL TABLE"}, elsewhere...)
 	want["SumUnreadableElsewhere"] = append([]string{"unreadable_files_by_tape (tape_id=?)", "PRIMARY KEY (pack_id=? AND offset=?)"}, elsewhere[1:]...)
 	want["SumOnTape"] = []string{"tape_files_by_position (tape_id=?)", "PRIMARY KEY (pack_id=?)", "PRIMARY KEY (tape_file=? AND offset=?)"}
 	// The summaries. The view is read through the table of its entries.

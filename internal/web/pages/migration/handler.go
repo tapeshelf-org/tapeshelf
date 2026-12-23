@@ -41,7 +41,7 @@ type App interface {
 	UnreadForMove(ctx context.Context, collection string, to tape.Generation) ([]rebuilding.Unread, error)
 	LeftByMove(ctx context.Context, collection string, to tape.Generation) ([]rebuilding.Unread, error)
 	MoveCollection(ctx context.Context, collection string) (*job.Job, error)
-	ReplaceTapes(ctx context.Context, job, missing int64, keepOld bool) ([]library.Tape, error)
+	ReplaceTapes(ctx context.Context, job int64, r rebuilding.Replacement) ([]library.Tape, error)
 }
 
 var _ App = (*app.App)(nil)
@@ -179,7 +179,11 @@ func (h *Handler) loadMove(ctx context.Context, arg string) (templ.Component, er
 		if err != nil {
 			return nil, err
 		}
-		vm.Hard = append(vm.Hard, newStays(left, m.Checked())...)
+		job := int64(0)
+		if m.Job != nil {
+			job = m.Job.ID
+		}
+		vm.leaves(left, job, rest != noKeep, m.Checked())
 	}
 	return Move(vm), nil
 }
@@ -298,6 +302,9 @@ func address(r app.MigrationRequest) url.Values {
 func (h *Handler) Replace(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)           // no job has the number 0
 	missing, _ := strconv.ParseInt(r.FormValue("missing"), 10, 64) // a wrong number is refused
-	_, err := h.app.ReplaceTapes(r.Context(), id, missing, r.FormValue("keep_old") != "false")
+	left, _ := strconv.ParseInt(r.FormValue("left"), 10, 64)
+	_, err := h.app.ReplaceTapes(r.Context(), id, rebuilding.Replacement{
+		Missing: missing, KeepNone: r.FormValue("keep_old") == "false", Left: left, Unknown: r.FormValue("unknown") == "true",
+	})
 	h.live.Answer(w, r, changedID, err)
 }

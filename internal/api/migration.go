@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection/rebuilding"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
@@ -176,13 +177,17 @@ func (a *API) replaceTapes(r *http.Request) (*response, error) {
 		return nil, err
 	}
 	var body struct {
-		MissingFiles int64 `json:"missing_files"`
-		KeepOld      *bool `json:"keep_old"`
+		MissingFiles  int64 `json:"missing_files"`
+		LeftBehind    int64 `json:"left_behind_files"`
+		GiveUpUnknown bool  `json:"give_up_unknown_files"`
+		KeepOld       *bool `json:"keep_old"`
 	}
 	if err := readBody(r, &body); err != nil {
 		return nil, err
 	}
-	tapes, err := a.app.ReplaceTapes(r.Context(), id, body.MissingFiles, body.KeepOld == nil || *body.KeepOld)
+	tapes, err := a.app.ReplaceTapes(r.Context(), id, rebuilding.Replacement{
+		Missing: body.MissingFiles, KeepNone: body.KeepOld != nil && !*body.KeepOld, Left: body.LeftBehind, Unknown: body.GiveUpUnknown,
+	})
 	if err != nil {
 		return nil, err
 	}

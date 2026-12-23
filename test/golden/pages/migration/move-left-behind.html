@@ -1,0 +1,235 @@
+<div id="migration-move-ps5" class="stack">
+  <header class="header">
+    <div class="header-text">
+      <a class="header-back" href="/migration/collections">← Plan</a>
+      <h1>ps5 → LTO-7: checked, ready to replace</h1>
+      <p>The new tape T012 holds every file of PS5 Vol. 1–3. Nothing changes in the library until you press Replace, and the 96 GB of new items that wait go on it afterwards.&#32;</p>
+    </div>
+    <ol class="trail trail--small" aria-label="Migration steps">
+      <li class="trail-step trail-step--done">✓ Choose</li>
+      <li class="trail-step trail-step--done">✓ New tapes</li>
+      <li class="trail-step trail-step--done">✓ Copy</li>
+      <li class="trail-step trail-step--done">✓ Verify</li>
+      <li class="trail-step trail-step--current" aria-current="step">5 · Replace</li>
+    </ol>
+  </header>
+  <div class="two">
+    <div>
+      <div class="box">
+        <h2 class="visually-hidden">How far it is</h2>
+        <ol class="steps">
+          <li class="step step--done">
+            <span class="step-marker">✓</span>
+            <div class="step-text">
+              <b>Copied 4.10 TB from 3 tapes</b>
+              T001 → T006 → T008 read in order · 8 h 40 min
+              <progress class="bar fill--green" max="100" value="100" aria-label="Copied 4.10 TB from 3 tapes"></progress>
+            </div>
+          </li>
+          <li class="step step--done">
+            <span class="step-marker">✓</span>
+            <div class="step-text">
+              <b>Read back the whole new tape</b>
+              Every byte of T012 read again in the LTO-7 drive · 0 errors · 4 h 05 min
+              <progress class="bar fill--green" max="100" value="100" aria-label="Read back the whole new tape"></progress>
+            </div>
+          </li>
+          <li class="step step--done">
+            <span class="step-marker">✓</span>
+            <div class="step-text">
+              <b>Compared every file with the catalog</b>
+              19,433 files · 214 items · sha256 of each one matches what was archived
+              <progress class="bar fill--green" max="100" value="100" aria-label="Compared every file with the catalog"></progress>
+            </div>
+          </li>
+          <li class="step step--done">
+            <span class="step-marker">✓</span>
+            <div class="step-text">
+              <b>Wrote /_tapeshelf/ on the new tape</b>
+              New manifest, a catalog copy, the old manifests of T001, T006 and T008 under history/, and the name&#32;
+              <span class="nowrap">PS5 Vol. 1–3</span>
+              &#32;in the cartridge chip
+              <progress class="bar fill--green" max="100" value="100" aria-label="Wrote /_tapeshelf/ on the new tape"></progress>
+            </div>
+          </li>
+        </ol>
+        <div class="box box--warn">
+          <p>
+            <b>2 files could not be read from T001 (PS5 Vol. 1).</b>
+            &#32;They were taken from the NAS instead; their sha256 matches the catalog, so the copy is exact.&#32;
+          </p>
+        </div>
+        <div class="box box--warn">
+          <p>
+            <b>2 files are missing on T012.</b>
+            &#32;Nobody had them any more: neither the old tape, nor the NAS, nor another copy. Replace says that you know this.&#32;
+            <a href="/tapes/T012/missing">See which ones</a>
+          </p>
+        </div>
+        <div class="box box--warn">
+          <p>
+            <b>The move leaves 1 file behind on T021, which is marked as damaged.</b>
+            &#32;T021 is an older copy, and a move reads only tapes that count. Nothing else has what is left there. If the tape can still be read, copy what only it has yourself. Mount the tape with LTFS on any computer and open /_tapeshelf/README.txt. The list of files is a CSV file that zstd has compressed, and small files are in ordinary tar files.&#32;
+            <a href="/tapes/T021/lost/files">See the 1 file</a>
+          </p>
+        </div>
+        <div class="box box--warn">
+          <p>
+            <b>The move does not read T022, which is marked as damaged.</b>
+            &#32;T022 is an older copy, and a move reads only tapes that count. It can have files that the catalog does not know. If the tape can still be read, copy what only it has yourself. Mount the tape with LTFS on any computer and open /_tapeshelf/README.txt. The list of files is a CSV file that zstd has compressed, and small files are in ordinary tar files.&#32;
+            <a href="/tapes?tape=T022">Show the tape</a>
+          </p>
+        </div>
+      </div>
+      <div class="box box--raised">
+        <div class="heading">
+          <div class="heading-text">
+            <h2>Replace in the library</h2>
+          </div>
+        </div>
+        <ul class="migration-rows">
+          <li>
+            <code>T001</code>&#32;
+            <span class="grow">PS5 Vol. 1 · LTO-5</span>&#32;
+            <span class="hint">in catalog</span>&#32;
+            <span class="small text-ok">→ T012</span>
+          </li>
+          <li>
+            <code>T006</code>&#32;
+            <span class="grow">PS5 Vol. 2 · LTO-5</span>&#32;
+            <span class="hint">in catalog</span>&#32;
+            <span class="small text-ok">→ T012</span>
+          </li>
+          <li>
+            <code>T008</code>&#32;
+            <span class="grow">PS5 Vol. 3 · LTO-5</span>&#32;
+            <span class="hint">in catalog</span>&#32;
+            <span class="small text-ok">→ T012</span>
+          </li>
+        </ul>
+        <p>The catalog points every ps5 file to T012, and new items go there too. Restores, checks and copies use it from then on.</p>
+        <div class="box box--inset">
+          <p class="hint">
+            The 3 old tapes · an old tape stays as a copy where one is missing ·&#32;
+            <a href="/migration/collections/ps5?keep_old=false">change</a>
+          </p>
+          <p>
+            <code>T001</code>
+            &#32;is not needed after that: Vol. 1 already has another copy, T101, and 2 files could not be read from it
+          </p>
+          <p>
+            <code>T006</code>
+            &#32;is not needed after that: Vol. 2 already has another copy, T106
+          </p>
+          <p>
+            <code>T008</code>
+            &#32;becomes copy 2 of Vol. 3, which has none now
+          </p>&#32;
+          <p class="hint">A tape that is not needed stays as it is. You decide later whether to reuse it.</p>
+        </div>
+        <div class="migration-buttons">
+          <a class="btn btn--40" href="/labels?select=tapes&amp;tapes=T012">Print new label</a>
+          <button type="button" id="migration-move-ps5:post:/jobs/62/replace?left=1&amp;unknown=true:2" class="btn btn--primary btn--40" hx-action="/jobs/62/replace?left=1&amp;unknown=true" hx-method="post" hx-target="#migration-move-ps5" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;missing&#34;:&#34;2&#34;}" hx-confirm="2 files are missing on the new tapes, because nobody had them. 1 file is only on T021 and stays behind there, because a move does not read an older copy that is marked as damaged. Nobody knows everything that is on T022, and the move did not read it. Replace the old tapes all the same?">Replace in library</button>
+        </div>
+      </div>
+      <div class="box box--raised">
+        <div class="heading">
+          <div class="heading-text">
+            <h2>Mark the old tapes</h2>
+            <span class="caption">so nobody mistakes them for the current ps5</span>
+          </div>
+        </div>
+        <div class="migration-marks">
+          <div class="box box--inset">
+            <h3 class="hint">Cartridge chip</h3>
+            <p>
+              PS5 Vol. 3 ·&#32;
+              <b class="text-warn">copy 2 of T012</b>
+            </p>
+          </div>
+          <div class="box box--inset">
+            <h3 class="hint">On the tape</h3>
+            <p>
+              <code>/_tapeshelf/REPLACED.txt</code>
+              &#32;replaced by T012, now copy 2 of Vol. 3
+            </p>
+          </div>
+          <div class="box box--inset">
+            <h3 class="hint">Sticker over the old label</h3>
+            <p>
+              COPY 2 · main tape is&#32;
+              <span class="nowrap">PS5 Vol. 1–3</span>
+              &#32;(T012). T001 and T006 get RETIRED.
+            </p>
+          </div>
+        </div>
+        <ul class="migration-rows">
+          <li class="migration-next">
+            <code>T008</code>&#32;
+            <span class="grow">PS5 Vol. 3 · still in the LTO-5 drive, marked right after Replace</span>&#32;
+            <span class="small text-info">next</span>&#32;
+          </li>
+          <li class="">
+            <code>T001</code>&#32;
+            <span class="grow">PS5 Vol. 1 · insert it in the LTO-5 drive</span>&#32;
+            <span class="small text-warn">waiting</span>&#32;
+          </li>
+          <li class="">
+            <code>T006</code>&#32;
+            <span class="grow">PS5 Vol. 2 · insert it in the LTO-5 drive</span>&#32;
+            <span class="small text-warn">waiting</span>&#32;
+          </li>
+        </ul>
+        <p class="hint">Only the small index area is written; the data stays exactly as it was. A write-protected tape gets only the chip name and the sticker. If you&#39;d rather not insert them now, they&#39;re marked the next time they&#39;re in the drive, for example at the yearly check.</p>
+      </div>
+    </div>
+    <aside>
+      <div class="box box--raised">
+        <div class="heading">
+          <div class="heading-text">
+            <h2>Migration · 1 of 4</h2>
+          </div>
+        </div>
+        <ul class="migration-rest">
+          <li>
+            <b aria-current="page">ps5</b>&#32;
+            <span class="small text-warn">checked · waiting for you</span>
+          </li>
+          <li>
+            <a href="/migration/collections/ps4">ps4</a>&#32;
+            <span class="hint">next: insert T002 + blank LTO-7</span>
+          </li>
+          <li>
+            <a href="/migration/collections/retro-games">retro-games</a>&#32;
+            <span class="hint">about 3 h</span>
+          </li>
+          <li>
+            <a href="/migration/collections/photos">photos</a>&#32;
+            <span class="hint">about 6 h</span>
+          </li>
+        </ul>
+        <progress class="bar" max="100" value="35" aria-label="Data moved and checked"></progress>
+        <p class="hint">4.10 of 11.4 TB moved · you can stop between collections</p>
+      </div>
+      <div class="box box--raised">
+        <div class="heading">
+          <div class="heading-text">
+            <h2>On the new tape</h2>
+          </div>
+        </div>
+        <dl class="kv">
+          <dt>Label</dt>
+          <dd>PS5 Vol. 1–3 · LTO-7</dd>
+          <dt>Barcode</dt>
+          <dd>
+            <code>T00012L7</code>
+          </dd>&#32;
+          <dt>Used</dt>
+          <dd>4.20 of 5.73 TB</dd>
+          <dt>/_tapeshelf/</dt>
+          <dd>new manifest · catalog copy · history/ of T001, T006 and T008</dd>
+        </dl>
+      </div>
+    </aside>
+  </div>
+</div>

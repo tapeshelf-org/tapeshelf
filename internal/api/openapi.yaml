@@ -2420,6 +2420,12 @@ paths:
         is on no new one, then `details.tapes` has those; if no tape of the job waits any more; and if
         `missing_files` is not the number of files that the new tapes lack, then
         `details.missing_files` has the right one. `GET /tapes/{id}/missing` lists them.
+
+        A move does not read an older copy that is marked as damaged. If such a tape has files that are
+        neither on the NAS nor on a tape that counts, the answer is `conflict` until
+        `left_behind_files` is their number, and if the catalog may lack files of it, until
+        `give_up_unknown_files` is `true`. `details.left_behind_files` has the number, and
+        `details.tapes` the tapes.
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
       requestBody:
@@ -2429,6 +2435,8 @@ paths:
               type: object
               properties:
                 missing_files: { type: integer, format: int64, minimum: 0, default: 0, description: "How many files the user knows about that are on none of the new tapes, because nobody had them." }
+                left_behind_files: { type: integer, format: int64, minimum: 0, default: 0, description: "How many files the user leaves behind on older copies that are marked as damaged, because nothing else has them." }
+                give_up_unknown_files: { type: boolean, default: false, description: "Also leave behind files on such a tape that the catalog does not know. It changes nothing if the catalog knows all of them, and allows nothing else that is refused." }
                 keep_old: { type: boolean, default: true, description: "Old first copies go on counting if the collection wants more copies than it has." }
       responses:
         "200":

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection/rebuilding"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 )
@@ -26,7 +27,7 @@ func (a *App) ApplyMigration(context.Context, app.MigrationRequest, string) (app
 func (a *App) MoveCollection(context.Context, string) (*job.Job, error) { return nil, Refused() }
 
 // ReplaceTapes is refused too, and so is RetireTape.
-func (a *App) ReplaceTapes(context.Context, int64, int64, bool) ([]library.Tape, error) {
+func (a *App) ReplaceTapes(context.Context, int64, rebuilding.Replacement) ([]library.Tape, error) {
 	return nil, Refused()
 }
 

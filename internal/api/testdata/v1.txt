@@ -1412,8 +1412,14 @@ POST /api/v1/jobs/{id}/replace answers 200[]: Tape
 POST /api/v1/jobs/{id}/replace answers default: Error
 POST /api/v1/jobs/{id}/replace answers default: application/json
 POST /api/v1/jobs/{id}/replace answers default: possible
+POST /api/v1/jobs/{id}/replace body.give_up_unknown_files: boolean
+POST /api/v1/jobs/{id}/replace body.give_up_unknown_files: can be left out
 POST /api/v1/jobs/{id}/replace body.keep_old: boolean
 POST /api/v1/jobs/{id}/replace body.keep_old: can be left out
+POST /api/v1/jobs/{id}/replace body.left_behind_files: can be left out
+POST /api/v1/jobs/{id}/replace body.left_behind_files: format int64 !
+POST /api/v1/jobs/{id}/replace body.left_behind_files: integer
+POST /api/v1/jobs/{id}/replace body.left_behind_files: minimum 0 !
 POST /api/v1/jobs/{id}/replace body.missing_files: can be left out
 POST /api/v1/jobs/{id}/replace body.missing_files: format int64 !
 POST /api/v1/jobs/{id}/replace body.missing_files: integer

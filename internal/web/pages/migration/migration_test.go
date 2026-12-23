@@ -22,6 +22,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/app/fixture"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection/rebuilding"
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
 	"github.com/tapeshelf-org/tapeshelf/internal/eventstream"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
@@ -739,12 +740,12 @@ func TestStart(t *testing.T) {
 // replacing notes what the button Replace sends.
 type replacing struct {
 	App
-	job, missing int64
-	keep         bool
+	job  int64
+	sent rebuilding.Replacement
 }
 
-func (a *replacing) ReplaceTapes(_ context.Context, job, missing int64, keep bool) ([]library.Tape, error) {
-	a.job, a.missing, a.keep = job, missing, keep
+func (a *replacing) ReplaceTapes(_ context.Context, job int64, r rebuilding.Replacement) ([]library.Tape, error) {
+	a.job, a.sent = job, r
 	return nil, nil
 }
 
@@ -873,11 +874,15 @@ func TestReplaceAndMarks(t *testing.T) {
 		}
 	}
 	send(routes.JobReplaceKeeping(57, false), url.Values{"missing": {"2"}}, map[string]string{"id": "57"}, h.Replace)
-	if a.job != 57 || a.missing != 2 || a.keep {
+	if a.job != 57 || a.sent != (rebuilding.Replacement{Missing: 2, KeepNone: true}) {
 		t.Errorf("Replace sends %+v", a)
 	}
 	send(routes.JobReplace(57), nil, map[string]string{"id": "57"}, h.Replace)
-	if a.missing != 0 || !a.keep {
+	if a.sent != (rebuilding.Replacement{}) {
+		t.Errorf("Replace sends %+v", a)
+	}
+	send(routes.JobReplaceLeaving(57, false, 3, true), url.Values{"missing": {"2"}}, map[string]string{"id": "57"}, h.Replace)
+	if a.sent != (rebuilding.Replacement{Missing: 2, KeepNone: true, Left: 3, Unknown: true}) {
 		t.Errorf("Replace sends %+v", a)
 	}
 }

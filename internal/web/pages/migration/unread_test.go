@@ -91,7 +91,7 @@ type left struct {
 
 func (l *left) LeftByMove(context.Context, string, tape.Generation) ([]rebuilding.Unread, error) {
 	l.asked++
-	return []rebuilding.Unread{{Tape: library.Tape{ID: "T001", Unlisted: true}, Files: 3}, {Tape: library.Tape{ID: "T002", Unlisted: true}, Job: 58}}, nil
+	return []rebuilding.Unread{{Tape: library.Tape{ID: "T001", Unlisted: true}, Files: 3, Unknown: true}, {Tape: library.Tape{ID: "T002", Unlisted: true}, Job: 58, Unknown: true}}, nil
 }
 
 func (l *left) MigrationMove(ctx context.Context, collection string) (app.MoveProgress, error) {
@@ -135,8 +135,49 @@ func TestLeftBehind(t *testing.T) {
 		if err := c.Render(t.Context(), &b); err != nil {
 			t.Fatal(err)
 		}
+		// Only the button at the end asks about them, and sends what the page has named.
+		if asks := strings.Contains(b.String(), `/replace?left=3&amp;unknown=true"`) && strings.Contains(b.String(), "3 files are only on T001 and stay behind there"); asks != (name == "checked") {
+			t.Errorf("%s: the button asks: %t\n%s", name, asks, b.String())
+		}
+		if name != "under way" && name != "replaced" && !strings.Contains(b.String(), `href="`+routes.TapeLostFiles("T001")+`"`) {
+			t.Errorf("%s: no link leads to the list of the files", name)
+		}
 		if is := strings.Contains(b.String(), "The move leaves 3 files behind on T001"); a.asked != tt.asked || is != (tt.asked > 0) || !strings.Contains(b.String(), tt.says) {
 			t.Errorf("%s: it was asked %d times, and says it: %t\n%s", name, a.asked, is, b.String())
+		}
+	}
+}
+
+// The question of the button Replace names what the new tapes lack and what stays behind, and asks once.
+func TestReplaceAsksAboutWhatIsLeft(t *testing.T) {
+	const lacks, all = "2 files are missing on the new tapes, because nobody had them. ", "Replace the old tapes all the same?"
+	one := rebuilding.Unread{Tape: library.Tape{ID: "T021"}, Files: 1}
+	second := rebuilding.Unread{Tape: library.Tape{ID: "T022"}, Unknown: true}
+	unknown := rebuilding.Unread{Tape: library.Tape{ID: "T021"}, Unknown: true}
+	for name, tt := range map[string]struct {
+		missing int
+		left    []rebuilding.Unread
+		confirm string
+		url     string
+	}{
+		"nothing":            {url: routes.JobReplace(62)},
+		"only what is gone":  {missing: 2, confirm: lacks + all, url: routes.JobReplace(62)},
+		"a file":             {left: []rebuilding.Unread{one}, confirm: "1 file is only on T021 and stays behind there, because a move does not read an older copy that is marked as damaged. " + all, url: routes.JobReplaceLeaving(62, true, 1, false)},
+		"nobody knows which": {left: []rebuilding.Unread{unknown}, confirm: "Nobody knows everything that is on T021, and the move did not read it. " + all, url: routes.JobReplaceLeaving(62, true, 0, true)},
+		"everything": {missing: 2, left: []rebuilding.Unread{one, second}, url: routes.JobReplaceLeaving(62, true, 1, true),
+			confirm: lacks + "1 file is only on T021 and stays behind there, because a move does not read an older copy that is marked as damaged. Nobody knows everything that is on T022, and the move did not read it. " + all},
+	} {
+		vm := newMove(moving(t, func(p *app.MoveProgress) {
+			if tt.missing > 0 {
+				p.Missing = []app.Unreadable{{Tape: "T012", Files: tt.missing}}
+			}
+		}), nil, true, golden.Now)
+		vm.leaves(tt.left, 62, true, true)
+		if b := vm.Library.Replace; b.Confirm != tt.confirm || b.URL != tt.url || (b.Name == "missing") != (tt.missing > 0) {
+			t.Errorf("%s: the button is %+v", name, b)
+		}
+		if name == "everything" {
+			golden.Check(t, "move-left-behind", Move(vm))
 		}
 	}
 }

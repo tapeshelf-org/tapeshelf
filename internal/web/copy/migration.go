@@ -768,8 +768,28 @@ func MovedReplaceLacking(files string, one bool) string {
 	if one {
 		are = "is"
 	}
-	return files + " " + are + " missing on the new tapes, because nobody had them. Replace the old tapes all the same?"
+	return files + " " + are + " missing on the new tapes, because nobody had them. " + movedAllTheSame
 }
+
+// MovedReplaceLeaving asks before old tapes are replaced although files stay behind on damaged ones. asked is the
+// question of MovedReplaceLacking, or "". files is such as "2 files", and on has their tapes; both are "" if the catalog
+// knows none. unknown has the tapes of which nobody knows everything, or is "".
+func MovedReplaceLeaving(asked, files, on, unknown string, one bool) string {
+	text := strings.TrimSuffix(asked, movedAllTheSame)
+	if files != "" {
+		stay := "are only on " + on + " and stay behind there"
+		if one {
+			stay = "is only on " + on + " and stays behind there"
+		}
+		text += files + " " + stay + ", because a move does not read an older copy that is marked as damaged. "
+	}
+	if unknown != "" {
+		text += "Nobody knows everything that is on " + unknown + ", and the move did not read it. "
+	}
+	return text + movedAllTheSame
+}
+
+const movedAllTheSame = "Replace the old tapes all the same?"
 
 // MovedKeeping says what happens to old tapes that the collection could use as copies.
 func MovedKeeping(keep bool) string {

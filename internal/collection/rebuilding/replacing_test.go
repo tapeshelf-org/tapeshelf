@@ -10,6 +10,7 @@ import (
 
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/jobtest"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 )
@@ -119,5 +120,72 @@ func TestReplaceWithMoreOnTheOldTape(t *testing.T) {
 		m.adds("T002", "a/late")
 		m.notReplaced(id, Replacement{}, "T002 has 1 file that T003 does not have.", map[string]any{"tapes": []string{"T002"}})
 		m.wantOld()
+	})
+}
+
+// A damaged older copy has files that nothing else has, and the job has not read it. Nobody loses them without
+// having seen their number, also if the old tape that came to the new one is lost by now.
+func TestReplaceWithFilesLeftBehind(t *testing.T) {
+	withMoves(t, false, func(t *testing.T, m *moving) {
+		m.kept()
+		m.deletesAll()
+		m.mark("T001", library.Damaged)
+		id := m.start()
+		m.done(id)
+		two := map[string]any{"left_behind_files": int64(2), "tapes": []string{"T001"}}
+		says := "2 files are only on T001. The move leaves that behind, because its job does not read an older copy that is marked as damaged."
+		m.notReplaced(id, Replacement{}, says, two)
+		m.notReplaced(id, Replacement{Missing: 2}, "Nothing is missing on the new tapes now", nil) // another number
+		m.notReplaced(id, Replacement{Left: 1}, says, two)
+		m.notReplaced(id, Replacement{Unknown: true}, says, two)
+
+		// Nobody knows how many files there are that the catalog does not know.
+		m.unlisted("T001", true)
+		const unknown = "T001 can have files that the catalog does not know. The move leaves them behind"
+		m.notReplaced(id, Replacement{Left: 2}, unknown, two)
+		m.notReplaced(id, Replacement{Unknown: true}, says, two)
+		m.mark("T003", library.Lost)
+		m.notReplaced(id, Replacement{Left: 2}, unknown, two)
+		m.unlisted("T001", false)
+		m.notReplaced(id, Replacement{}, says, two)
+
+		for _, name := range []string{"a/2", "b/two"} {
+			m.put(name, content(name))
+		}
+		m.scan("a/2") // back on the NAS
+		m.notReplaced(id, Replacement{Left: 2}, "1 file is only on T001.", map[string]any{"left_behind_files": int64(1), "tapes": []string{"T001"}})
+		m.scan("b/two")
+		m.notReplaced(id, Replacement{Left: 1}, "The move leaves no file behind now", map[string]any{"left_behind_files": int64(0), "tapes": []string{}})
+		_, err := m.mover.Replace(t.Context(), id, Replacement{Unknown: true}) // which changes nothing if the catalog knows all
+		m.must(err)
+		m.isNow("T001 replaced", "T003 replaced", "T004 1")
+	})
+}
+
+// With the right number and the field for what nobody knows, the new tape takes its place.
+func TestReplaceAllTheSame(t *testing.T) {
+	withMoves(t, false, func(t *testing.T, m *moving) {
+		m.kept()
+		m.deletesAll()
+		m.mark("T001", library.Damaged)
+		m.unlisted("T001", true)
+		id := m.start()
+		m.done(id)
+		_, err := m.mover.Replace(t.Context(), id, Replacement{Left: 2, Unknown: true})
+		m.must(err)
+		m.isNow("T001 replaced", "T004 1")
+	})
+}
+
+// A rebuild ends by itself, where nobody could answer. It leaves such a tape as it is.
+func TestRebuildBesideADamagedOlderCopy(t *testing.T) {
+	withMovesTo(t, 5, false, jobtest.Everywhere, func(t *testing.T, m *moving) {
+		m.kept()
+		m.deletes("a/2", "b/two")
+		m.mark("T001", library.Damaged)
+		m.isNow("T001 damaged of T003")
+		m.must(m.tape("T003").MakeUnreadable("e/1", 0))
+		number := m.rebuilds("T003")
+		m.isNow("T001 damaged of "+number, "T003 replaced", number+" 1")
 	})
 }

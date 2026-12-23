@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"slices"
 	"time"
@@ -223,6 +224,16 @@ func (t Tx) Elsewhere(tape int64) (e Elsewhere, err error) {
 		return cmp.Or(cmp.Compare(b.Files, a.Files), cmp.Compare(a.Path, b.Path))
 	})
 	return e, nil
+}
+
+// NowhereBut returns how many files Elsewhere.Nowhere has without those that some other tapes have too, although
+// these do not count yet.
+func (t Tx) NowhereBut(tape int64, others []int64) (int64, error) {
+	list, err := json.Marshal(slices.Concat([]int64{}, others))
+	if err != nil {
+		return 0, err
+	}
+	return t.q.CountNowhereBut(t.ctx, gen.CountNowhereButParams{Tape: tape, Others: string(list)})
 }
 
 // NowhereElse is a file of Elsewhere.Nowhere.

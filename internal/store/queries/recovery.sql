@@ -97,6 +97,31 @@ WHERE t.tape_id = @tape AND t.content_id IS NOT NULL AND (o.nas <> 0 OR o.conten
     AND NOT EXISTS (SELECT 1 FROM pack_members v JOIN tape_files u ON u.pack_id = v.pack_id
         WHERE v.content_id = t.content_id AND u.tape_id <> t.tape_id AND u.readable = 1);
 
+-- How many files ListNowhereElse has without those that some other tapes have too, although these do not count
+-- yet. others is a JSON array of their numbers in the table.
+-- name: CountNowhereBut :one
+SELECT count(*) FROM (
+    SELECT 1
+    FROM tape_files t JOIN pack_members m ON m.pack_id = t.pack_id JOIN files o ON o.id = m.file_id JOIN contents c ON c.id = m.content_id
+    WHERE t.tape_id = @tape AND (o.nas <> 0 OR o.content_id IS NOT m.content_id)
+        AND NOT EXISTS (SELECT 1 FROM files f WHERE f.content_id = m.content_id AND f.nas = 0)
+        AND NOT EXISTS (SELECT 1 FROM tape_files u WHERE u.pack_id = m.pack_id AND u.tape_id <> t.tape_id AND (u.readable = 1 OR u.tape_id IN (SELECT one.value FROM json_each(CAST(@others AS TEXT)) one)))
+        AND NOT EXISTS (SELECT 1 FROM pack_members v JOIN tape_files u ON u.pack_id = v.pack_id
+            WHERE v.content_id = m.content_id AND u.tape_id <> t.tape_id AND (u.readable = 1 OR u.tape_id IN (SELECT one.value FROM json_each(CAST(@others AS TEXT)) one)))
+        AND NOT EXISTS (SELECT 1 FROM tape_files u
+            WHERE u.content_id = m.content_id AND u.tape_id <> t.tape_id AND (u.readable = 1 OR u.tape_id IN (SELECT one.value FROM json_each(CAST(@others AS TEXT)) one)) AND u.part_offset = 0 AND u.size = c.size)
+    UNION ALL
+    SELECT 1
+    FROM tape_files t JOIN files o ON o.id = t.file_id
+    WHERE t.tape_id = @tape AND t.content_id IS NOT NULL AND (o.nas <> 0 OR o.content_id IS NOT t.content_id)
+        AND NOT EXISTS (SELECT 1 FROM files f WHERE f.content_id = t.content_id AND f.nas = 0)
+        AND NOT EXISTS (SELECT 1 FROM tape_files u
+            WHERE u.content_id = t.content_id AND u.tape_id <> t.tape_id AND (u.readable = 1 OR u.tape_id IN (SELECT one.value FROM json_each(CAST(@others AS TEXT)) one))
+            AND u.part_offset <= t.part_offset AND u.part_offset + u.size >= t.part_offset + t.size)
+        AND NOT EXISTS (SELECT 1 FROM pack_members v JOIN tape_files u ON u.pack_id = v.pack_id
+            WHERE v.content_id = t.content_id AND u.tape_id <> t.tape_id AND (u.readable = 1 OR u.tape_id IN (SELECT one.value FROM json_each(CAST(@others AS TEXT)) one)))
+);
+
 -- The files that the last check could not read, as in SumElsewhere, but also those that are
 -- where they were on the NAS. A part of a file that no single tape has is in a row of its own, because
 -- several others together can have it: part is its tape_files.id then, and otherwise 0.

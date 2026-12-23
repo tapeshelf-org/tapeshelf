@@ -1712,6 +1712,7 @@ As of December 23, 2026: 1426 decisions; 1403 with a test, 23 not testable here;
 | Replace is refused if an old tape has a file the new one lacks and nobody reported as missing. | `internal/collection/rebuilding` `TestReplaceWithMoreOnTheOldTape` |
 | Replace is refused if nobody knows everything that is on an old first or older copy. | `internal/collection/rebuilding` `TestReplaceRefusesATapeWithoutAList` |
 | With files missing, the request must give their number; a changed number is refused again. | `internal/collection/rebuilding` `TestMoveWithUnreadableFiles`; `test/e2e` `TestMoveACollection` (`replaced`) |
+| Replace is refused as long as the request does not say how many files stay behind on damaged older copies, or that nobody knows; the page asks the same, with links to the lists. A rebuild leaves such a tape as it is. | `internal/collection/rebuilding` `TestReplaceWithFilesLeftBehind`, `TestReplaceAllTheSame`, `TestRebuildBesideADamagedOlderCopy`; `internal/api` `TestReplaceSaysWhatIsLeftBehind`; `internal/web/pages/migration` `TestReplaceAsksAboutWhatIsLeft`, `TestLeftBehind`; `test/e2e` `TestAnOlderCopyThatCannotBeChecked` |
 | Afterwards restores, checks, copies and labels use the new tapes; a renamed folder is found; the last new tape is the open volume. | `test/e2e` `TestMoveACollection` (`replaced`), `TestRenamedBeforeAndAfterItWasWritten` |
 
 ### Old tapes after the replacement
