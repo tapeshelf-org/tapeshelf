@@ -2,7 +2,7 @@
 
 `make screenshots` puts every page of demo mode next to its mockup in `test/screenshots/index.html`. The pages differ from the mockups in the ways below, on purpose. `docs/product.md` wins over a mockup, so a page that follows it is right; the mockups are not redrawn for each such change. A difference that is not listed here is a mistake.
 
-`internal/web/demo/screens.go` maps each mockup to its page and scenario, and says why 41, 47 and 49 have no page.
+`internal/web/demo/screens.go` maps each mockup to its page and scenario, and says why 41, 47, 49 and 53 to 55 have no page.
 
 ## On every page
 

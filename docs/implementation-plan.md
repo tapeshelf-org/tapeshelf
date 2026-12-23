@@ -165,13 +165,13 @@ test/
   browser/                     # tests in a headless browser, and the screens for make screenshots
   vm/                          # VM with virtual drives (mhvtl), for make test-vtl
   exporters/                   # copies of exporters of tapeshelf-org/exporters for the tests: kit/, sample/ and romm/
-design/                        # the 52 mockups, frozen as reference
+design/                        # the 55 mockups, frozen as reference
 tools/lint/                    # custom lint rules
 tools/screenshots/             # screens next to their mockups
 AGENTS.md
 ```
 
-Ten `pages/` packages cover the 52 screens; a screen is a file, not a package. `recovery/` covers rebuild, lost tape, migration and restore.
+Ten `pages/` packages cover the 55 screens; a screen is a file, not a package. `recovery/` covers rebuild, lost tape, migration and restore.
 
 ## Templates and UI
 
@@ -265,7 +265,7 @@ After a lost connection htmx connects again with `Last-Event-ID`, and the bus se
 
 ## Rules that keep it tidy
 
-Every rule here can be checked automatically or by grep; together they keep 52 screens consistent for years.
+Every rule here can be checked automatically or by grep; together they keep 55 screens consistent for years.
 
 - **Three kinds of struct, never mixed.** `store/gen` rows stay in `store` and the domain packages. `app` returns domain structs. Templates receive only view models: strings, ints, bools and URLs.
 - **Templates only lay out.** No SQL, no `app` calls, no arithmetic beyond `if` and `range`, no `format.*`. Missing a value → add a field to the view model.

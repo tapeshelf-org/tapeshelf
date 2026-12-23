@@ -4,14 +4,14 @@
 
 Self-hosted manager for a home LTO tape archive: one Docker container on a NAS that plans, writes, verifies, copies and restores LTFS tapes, and keeps a catalog of every file ever archived.
 
-**Status:** UI design is finished (52 mockups), the stack and API are decided, and the application is built; `README.md`, "What tapeshelf does", describes it. The remaining work is planned as beads issues (`bd ready`).
+**Status:** UI design is finished (55 mockups), the stack and API are decided, and the application is built; `README.md`, "What tapeshelf does", describes it. The remaining work is planned as beads issues (`bd ready`).
 
 The owner writes to you in Polish; answer in Polish. Everything in the repo (code, UI text, docs, commit messages) stays in English.
 
 ## Read first
 
 1. `docs/product.md` — what the product does and every decision made so far. Wins over the mockups when they disagree.
-2. `design/README.md` — index of the 52 screens. Open `design/screens/index.html` in a browser, or view the PNGs in `design/screenshots/`.
+2. `design/README.md` — index of the 55 screens. Open `design/screens/index.html` in a browser, or view the PNGs in `design/screenshots/`.
 3. `docs/implementation-plan.md` — stack, architecture, repo layout, template conventions, guardrails, risks.
 4. `docs/api.md` — `/api/v1`: conventions, resource structs, every endpoint. Written for people who write scripts.
 

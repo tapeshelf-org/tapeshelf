@@ -135,6 +135,12 @@ var Screens = []Section{
 		})),
 		served(51, "DrivesAgent", "Settings · a drive on another computer", fixture.AnotherComputer, routes.SettingsDrives()),
 		served(52, "JobsAgent", "Jobs · the computer with the drive is off", fixture.ComputerOff, routes.Jobs()),
+		notServed(53, "CollectionEditSnapshot", "Collection settings · tapes for a chain",
+			"A chain of snapshots takes one tape so far, and there is no setting for more. The page is Collection settings."),
+		notServed(54, "SnapshotsChain", "Projects & docs · a chain on three tapes",
+			"A chain of snapshots takes one tape so far. The page is Projects & docs."),
+		notServed(55, "TapeLostChain", "Mark a tape lost · in the middle of a chain",
+			"A chain of snapshots takes one tape so far. The page is Mark a tape lost."),
 	}},
 }
 

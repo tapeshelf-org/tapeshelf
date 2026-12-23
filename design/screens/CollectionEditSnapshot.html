@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Collection settings · tapes for a chain</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0E1014}
+a{color:#9CC3FF;text-decoration:none}a:hover{color:#C9DDFF}
+.nav a{color:#AEB6C2}.nav a:hover{color:#E7EAEE;background:#1C212A}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;width:100%}
+.t th,.t td{border-bottom:1px solid #262C36;padding:12px 14px;text-align:left;vertical-align:middle}
+.t thead th{white-space:nowrap;font-size:12px;font-weight:500;color:#9AA3AF;text-transform:uppercase;letter-spacing:.04em;background:#161A21}
+.t tbody tr:last-child th,.t tbody tr:last-child td{border-bottom:0}
+input[type=checkbox]{width:18px;height:18px;accent-color:#F5A54A;margin:0}
+select{height:40px;padding:0 10px;border-radius:8px;border:1px solid #2E3542;background:#0F1218;color:#E7EAEE;font:inherit}
+.s th,.s td{padding:12px 9px}.s th:first-child{padding-left:14px}.s td:last-child{padding-right:14px}
+details summary{cursor:pointer;color:#9CC3FF;font-size:13px}
+@media (max-width:780px){.nav{flex:1 1 100%!important;max-width:none!important;flex-direction:row!important;flex-wrap:wrap;padding:12px 8px!important;border-right:0!important;border-bottom:1px solid #262C36}.nav div{flex:1 1 100%;padding:4px 12px!important}main{flex:1 1 100%!important;padding:20px 16px 32px!important}main>div>*{flex:1 1 100%!important}.t th,.t td{padding:12px 8px}}
+</style>
+</head>
+<body>
+<div style="min-height: 100vh; display: flex; flex-wrap: wrap; background: #0E1014; color: #E7EAEE; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.45">
+<nav class="nav" aria-label="Main" style="flex: 1 1 220px; max-width: 280px; box-sizing: border-box; padding: 24px 16px; border-right: 1px solid #262C36; background: #12151B; display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: center; gap: 10px; padding: 4px 12px 20px">
+<svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="#F5A54A" stroke-width="2" aria-hidden="true"><rect x="2" y="6" width="24" height="16" rx="3"/><circle cx="9" cy="14" r="3"/><circle cx="19" cy="14" r="3"/><path d="M9 17h10"/></svg>
+<span style="font-family: 'JetBrains Mono', monospace; font-weight: 600; font-size: 16px; color: #E7EAEE">tapeshelf</span>
+</div>
+<a href="Home.html" style="padding: 10px 12px; border-radius: 8px">Overview</a>
+<a href="Collections.html" aria-current="page" style="padding: 10px 12px; border-radius: 8px; background: #1C212A; color: #E7EAEE; font-weight: 500">Collections</a>
+<a href="TapesSimple.html" style="padding: 10px 12px; border-radius: 8px">Tapes</a>
+<a href="CollectionFiles.html" style="padding: 10px 12px; border-radius: 8px">Files</a>
+<a href="JobsSimple.html" style="padding: 10px 12px; border-radius: 8px">Jobs <span style="margin-left: 6px; padding: 1px 7px; border-radius: 10px; background: #3A2A14; color: #F5C27F; font-size: 12px">1</span></a>
+<a href="Drives.html" style="padding: 10px 12px; border-radius: 8px">Settings</a>
+</nav>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 48px; display: flex; flex-direction: column; gap: 20px">
+<header style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px">
+<div style="flex: 1 1 300px; min-width: 0"><a href="Collections.html" style="font-size: 13px">← Collections</a><h1 style="margin: 6px 0 0; font-size: 28px; font-weight: 600; letter-spacing: -0.01em">Projects &amp; docs</h1><p style="margin: 4px 0 0; color: #9AA3AF; max-width: 820px">Collection settings. Changes apply to what's written from now on.</p></div>
+<div style="display: flex; gap: 10px"><a href="Snapshots.html" style="display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #39414E; color: #E7EAEE; font-weight: 500; font-size: 14px; white-space: nowrap">Cancel</a><a href="Snapshots.html" style="display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 0 16px; border-radius: 8px; background: #F5A54A; color: #1A1205; font-weight: 600; font-size: 14px; white-space: nowrap">Save</a></div></header><div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+<div style="flex: 3 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+<section style="padding: 18px 20px; border-radius: 14px; border: 1px solid #262C36; background: #13161C; display: flex; flex-direction: column; gap: 12px"><div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px"><h2 style="margin: 0; font-size: 16px; font-weight: 600">Folders</h2><span style="color: #9AA3AF; font-size: 13px">a change here counts at once, without Save</span></div><div style="display: flex; flex-wrap: wrap; gap: 8px"><span style="display: inline-flex; align-items: center; gap: 8px; height: 32px; box-sizing: border-box; padding: 0 10px; border-radius: 8px; background: #0F1218; border: 1px solid #2E3542; font-family: 'JetBrains Mono', monospace; font-size: 12px">/storage/projects <span style="font-family: Inter, sans-serif; color: #9AA3AF">1.29 TB</span></span><span style="display: inline-flex; align-items: center; gap: 8px; height: 32px; box-sizing: border-box; padding: 0 10px; border-radius: 8px; background: #0F1218; border: 1px solid #2E3542; font-family: 'JetBrains Mono', monospace; font-size: 12px">/storage/docs <span style="font-family: Inter, sans-serif; color: #9AA3AF">12 GB</span></span><a href="SetupAddFolder.html" style="display: inline-flex; align-items: center; height: 32px; box-sizing: border-box; padding: 0 10px; border-radius: 8px; border: 1px dashed #39414E; font-size: 12px">+ Add folder</a></div></section>
+<section style="padding: 18px 20px; border-radius: 14px; border: 1px solid #262C36; background: #13161C; display: flex; flex-direction: column; gap: 12px"><div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px"><h2 style="margin: 0; font-size: 16px; font-weight: 600">Snapshots</h2></div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px 18px">
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #9AA3AF">Take a snapshot<select><option>Every month</option><option selected>Every 3 months</option><option>Every 6 months</option></select></label>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #9AA3AF">Each snapshot has<select><option selected>Only what changed</option><option>Everything</option></select></label>
+<label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #9AA3AF; flex: 0 1 320px">Command before each snapshot<input type="text" value="forgejo dump" style="height: 40px; box-sizing: border-box; padding: 0 10px; border-radius: 8px; border: 1px solid #2E3542; background: #0F1218; color: #E7EAEE; width: 100%; font-family: 'JetBrains Mono', monospace; font-size: 12px"><span>Such as a database dump. Empty for none</span></label>
+</div>
+<div style="border-top: 1px solid #222832"></div>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<label style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 14px; font-weight: 600">A chain may take<input type="number" min="1" max="32" value="2" style="height: 40px; box-sizing: border-box; padding: 0 10px; border-radius: 8px; border: 1px solid #2E3542; background: #0F1218; color: #E7EAEE; width: 72px; font: inherit">tapes</label>
+<span style="color: #9AA3AF; font-size: 13px">A chain is one full copy and the snapshots after it, which add only what changed.</span>
+</div>
+<div style="border-radius: 10px; border: 1px solid #262C36; overflow: hidden"><table class="t" style="font-size: 14px">
+<thead><tr><th scope="col" style="white-space: normal">Tapes</th><th scope="col" style="white-space: normal">New full copy</th><th scope="col" style="white-space: normal">One lost tape damages</th></tr></thead>
+<tbody>
+<tr><th scope="row" style="white-space: nowrap; font-weight: 500; color: #C9CFD8">1 tape <span style="margin-left: 4px; color: #9AA3AF; font-size: 12px; font-weight: 400">now</span></th><td style="color: #C9CFD8">every year</td><td style="color: #C9CFD8">up to 4 snapshots</td></tr>
+<tr aria-current="true"><th scope="row" style="white-space: nowrap; font-weight: 600; background: #211910; color: #FFE6C2; font-weight: 600; box-shadow: inset 3px 0 0 #F5A54A">2 tapes</th><td style="background: #211910; color: #FFE6C2; font-weight: 600">every 12 years</td><td style="background: #211910; color: #FFE6C2; font-weight: 600">up to 51 snapshots</td></tr>
+<tr><th scope="row" style="white-space: nowrap; font-weight: 500; color: #C9CFD8">3 tapes</th><td style="color: #C9CFD8">every 24 years</td><td style="color: #C9CFD8">up to 98 snapshots</td></tr>
+</tbody></table></div>
+<p style="margin: 0; color: #AEB6C2; font-size: 13px">More tapes: a full copy less often, and more snapshots that depend on each tape. Today's files stay on your NAS.</p><div style="padding: 10px 12px; border-radius: 8px; background: #0F1218; border: 1px solid #222832; color: #AEB6C2; font-size: 13px">The next snapshot, on Dec 30, continues the chain on a new tape: <b style="color: #E7EAEE">about 30 GB instead of 1.30 TB</b>.</div>
+<details><summary>How this is counted</summary>
+<div style="display: flex; flex-direction: column; gap: 10px; padding-top: 10px">
+<table style="border-collapse: collapse; font-size: 13px; color: #AEB6C2; max-width: 460px" class="d"><thead><tr style="color: #9AA3AF"><th scope="col" style="text-align: left; font-weight: 500; padding: 4px 16px 4px 0">Tapes</th><th scope="col" style="text-align: left; font-weight: 500; padding: 4px 16px 4px 0">Room for changes</th><th scope="col" style="text-align: left; font-weight: 500; padding: 4px 0">New tapes</th></tr></thead><tbody><tr><th scope="row" style="text-align: left; padding: 4px 16px 4px 0; font-weight: 500; white-space: nowrap">1 tape</th><td style="padding: 4px 16px 4px 0">120 GB</td><td style="padding: 4px 16px 4px 0">1 every year</td></tr><tr><th scope="row" style="text-align: left; padding: 4px 16px 4px 0; font-weight: 500; white-space: nowrap">2 tapes</th><td style="padding: 4px 16px 4px 0">1.5 TB</td><td style="padding: 4px 16px 4px 0">1 every 6 years</td></tr><tr><th scope="row" style="text-align: left; padding: 4px 16px 4px 0; font-weight: 500; white-space: nowrap">3 tapes</th><td style="padding: 4px 16px 4px 0">3 TB</td><td style="padding: 4px 16px 4px 0">1 every 8 years</td></tr></tbody></table>
+<p style="margin: 0; color: #9AA3AF; font-size: 13px">A full copy is 1.30 TB, and the last snapshots added about 30 GB each. Counted with LTO-5 tapes and 1 copy.</p></div></details></section>
+<section style="padding: 18px 20px; border-radius: 14px; border: 1px solid #262C36; background: #13161C; display: flex; flex-direction: column; gap: 12px"><div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px"><h2 style="margin: 0; font-size: 16px; font-weight: 600">Copies</h2></div><div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px"><label style="display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: #AEB6C2">Copies<select><option selected>1 copy</option><option>2 copies</option></select></label><span style="font-size: 13px; color: #9AA3AF">Only at Home.</span></div><p style="margin: 0; color: #9AA3AF; font-size: 13px">The second copy of a snapshot collection is a chain of its own, with the same number of tapes. If one tape is lost, the other chain can fill the gap.</p></section>
+</div>
+<aside style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+<section style="padding: 18px 20px; border-radius: 14px; border: 1px solid #262C36; background: #161A21; display: flex; flex-direction: column; gap: 12px"><div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px"><h2 style="margin: 0; font-size: 16px; font-weight: 600">Tapes</h2></div><dl style="margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 13px"><dt style="color: #9AA3AF">Vol. 1</dt><dd style="margin: 0"><span style="font-family: 'JetBrains Mono', monospace">T009</span> · 1.39 TB · 4 snapshots</dd></dl><a href="TapesSimple.html" style="font-size: 13px">Open in Tapes</a></section>
+</aside>
+</div>
+<p style="margin: 0; padding-top: 20px; border-top: 1px dashed #6E559E; color: #A68BD9; font: 11px/1.5 'JetBrains Mono', monospace">mockup: below the line, some time later: the chain is on two tapes, and somebody types 1. Nothing is saved yet. The other fields are left out, and so are the boxes of the page that do not change. “How this is counted” is open. Any other number, up to 32, gets a row of its own below the three.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+<div style="flex: 3 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+<section style="padding: 18px 20px; border-radius: 14px; border: 1px solid #262C36; background: #13161C; display: flex; flex-direction: column; gap: 12px"><div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px"><h2 style="margin: 0; font-size: 16px; font-weight: 600">Snapshots</h2></div>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<label style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 14px; font-weight: 600">A chain may take<input type="number" min="1" max="32" value="1" style="height: 40px; box-sizing: border-box; padding: 0 10px; border-radius: 8px; border: 1px solid #2E3542; background: #0F1218; color: #E7EAEE; width: 72px; font: inherit">tape</label>
+<span style="color: #9AA3AF; font-size: 13px">A chain is one full copy and the snapshots after it, which add only what changed.</span>
+</div>
+<div style="border-radius: 10px; border: 1px solid #262C36; overflow: hidden"><table class="t" style="font-size: 14px">
+<thead><tr><th scope="col" style="white-space: normal">Tapes</th><th scope="col" style="white-space: normal">New full copy</th><th scope="col" style="white-space: normal">One lost tape damages</th></tr></thead>
+<tbody>
+<tr aria-current="true"><th scope="row" style="white-space: nowrap; font-weight: 600; background: #211910; color: #FFE6C2; font-weight: 600; box-shadow: inset 3px 0 0 #F5A54A">1 tape</th><td style="background: #211910; color: #FFE6C2; font-weight: 600">every year</td><td style="background: #211910; color: #FFE6C2; font-weight: 600">up to 4 snapshots</td></tr>
+<tr><th scope="row" style="white-space: nowrap; font-weight: 500; color: #C9CFD8">2 tapes <span style="margin-left: 4px; color: #9AA3AF; font-size: 12px; font-weight: 400">now</span></th><td style="color: #C9CFD8">every 12 years</td><td style="color: #C9CFD8">up to 51 snapshots</td></tr>
+<tr><th scope="row" style="white-space: nowrap; font-weight: 500; color: #C9CFD8">3 tapes</th><td style="color: #C9CFD8">every 24 years</td><td style="color: #C9CFD8">up to 98 snapshots</td></tr>
+</tbody></table></div>
+<p style="margin: 0; color: #AEB6C2; font-size: 13px">More tapes: a full copy less often, and more snapshots that depend on each tape. Today's files stay on your NAS.</p><div style="padding: 10px 12px; border-radius: 8px; background: #211910; border: 1px solid #5A4120; color: #F2D6AE; font-size: 13px"><b style="color: #FFE6C2">The next snapshot begins a new chain</b> with a full copy, about 1.30 TB, on a new tape. The snapshots on T009 and T010 stay as they are.</div>
+<details open><summary>How this is counted</summary>
+<div style="display: flex; flex-direction: column; gap: 10px; padding-top: 10px">
+<table style="border-collapse: collapse; font-size: 13px; color: #AEB6C2; max-width: 460px" class="d"><thead><tr style="color: #9AA3AF"><th scope="col" style="text-align: left; font-weight: 500; padding: 4px 16px 4px 0">Tapes</th><th scope="col" style="text-align: left; font-weight: 500; padding: 4px 16px 4px 0">Room for changes</th><th scope="col" style="text-align: left; font-weight: 500; padding: 4px 0">New tapes</th></tr></thead><tbody><tr><th scope="row" style="text-align: left; padding: 4px 16px 4px 0; font-weight: 500; white-space: nowrap">1 tape</th><td style="padding: 4px 16px 4px 0">120 GB</td><td style="padding: 4px 16px 4px 0">1 every year</td></tr><tr><th scope="row" style="text-align: left; padding: 4px 16px 4px 0; font-weight: 500; white-space: nowrap">2 tapes</th><td style="padding: 4px 16px 4px 0">1.5 TB</td><td style="padding: 4px 16px 4px 0">1 every 6 years</td></tr><tr><th scope="row" style="text-align: left; padding: 4px 16px 4px 0; font-weight: 500; white-space: nowrap">3 tapes</th><td style="padding: 4px 16px 4px 0">3 TB</td><td style="padding: 4px 16px 4px 0">1 every 8 years</td></tr></tbody></table>
+<p style="margin: 0; color: #9AA3AF; font-size: 13px">A full copy is 1.30 TB, and the last snapshots added about 30 GB each. Counted with LTO-5 tapes and 1 copy.</p></div></details></section>
+</div>
+<aside style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+<section style="padding: 18px 20px; border-radius: 14px; border: 1px solid #262C36; background: #161A21; display: flex; flex-direction: column; gap: 12px"><div style="display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px"><h2 style="margin: 0; font-size: 16px; font-weight: 600">Tapes</h2></div><dl style="margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 13px"><dt style="color: #9AA3AF">Vol. 1</dt><dd style="margin: 0"><span style="font-family: 'JetBrains Mono', monospace">T009</span> · 1.39 TB · 4 snapshots</dd><dt style="color: #9AA3AF">Vol. 2</dt><dd style="margin: 0"><span style="font-family: 'JetBrains Mono', monospace">T010</span> · 60 GB · 2 snapshots</dd></dl><a href="TapesSimple.html" style="font-size: 13px">Open in Tapes</a></section>
+</aside>
+</div>
+</main>
+</div>
+</body>
+</html>

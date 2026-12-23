@@ -1,6 +1,6 @@
 # Design mockups
 
-52 static screens, the UI reference for tapeshelf. Open `screens/index.html` in a browser to click through them (sidebar and links work), or look at the PNGs in `screenshots/` (full-page, 1440 px wide; setup and recovery wizards 1280 px).
+55 static screens, the UI reference for tapeshelf. Open `screens/index.html` in a browser to click through them (sidebar and links work), or look at the PNGs in `screenshots/` (full-page, 1440 px wide; setup and recovery wizards 1280 px).
 
 The screens are plain HTML with inline styles, exported from the design canvas. Each file repeats the sidebar and the shared `<style>` block, so a change to the sidebar has to be made in every file. When the app is built, these files are the reference for the templ components, not code to reuse.
 
@@ -89,7 +89,15 @@ Starting or skipping the first tape both end setup on Overview; if skipped, the 
 | 50 | `RestoreAsOf.html` | Files → Search, in the past | Projects & docs as it was on Jun 30: what was deleted by Sep 30, by folder, selected and restored without knowing a name |
 | 51 | `DrivesAgent.html` | Settings · a drive on another computer | the computer with the drive (address, since when, versions, what was sent), its spool and when the tape starts, the slowest part of the way and what it means for a full tape, how to connect one; below the line, the computer off, back while its drive still finishes, and a computer that was refused, with the other reasons |
 | 52 | `JobsAgent.html` | Jobs · the computer with the drive is off | “3 jobs wait. Switch on the computer with the drive.” with the time they take; the same card is on Overview; below the line, a job with what the tape has and what waits in the spool, and the job after the connection has ended |
+| 53 | `CollectionEditSnapshot.html` | Collection settings · tapes for a chain | how many tapes a chain of snapshots may take: for 1, 2 and 3 tapes, how often a full copy comes and how many snapshots one lost tape damages; what the next snapshot writes; below the line, a lower number than the chain has, and how the numbers are counted |
+| 54 | `SnapshotsChain.html` | Projects & docs · a chain on three tapes | one chain on T009, T010 and T011: a bar for each tape, which other tapes a snapshot needs, a restore from two tapes, and what each lost tape would damage |
+| 55 | `TapeLostChain.html` | Mark a tape lost · in the middle of a chain | T010 of that chain: which snapshots stay whole, which lack files and which are gone; what tapeshelf does next |
 
 47 and 49 are sheets with several states and windows, and 41 is the page on the tape itself, so no address of tapeshelf shows them. The upper parts of 51 and 52 are in the demo scenarios Another computer and Computer off. `internal/web/demo/screens.go` has the reason for each, and the page of every other mockup. With `TAPESHELF_DEMO=1 make run`, http://localhost:8420/dev/screens lists them with links.
+
+53 to 55 show chains of snapshots on several tapes, which are not built yet, so they have no page either. Their data are other states of Projects & docs, not the everyday one, in which T009 is a chain on one tape and T010 and T011 belong to other collections:
+
+- 53 has 1,300 GB on LTO-5, and about 30 GB of changes every 3 months. A tape holds 1,425 GB for files, of which 0.5 % is never planned, so n tapes have room for n × 1,418 − 1,300 GB of changes: about 120 GB, 1.5 TB and 3 TB. Divided by 30 GB, that is 4, 51 and 98 snapshots in a chain, each 3 months after the one before: a full copy every 1, 12 and 24 whole years.
+- 54 and 55 have a full copy of 900 GB, and about 240 GB of changes every month. With the 1,300 GB of 53, a chain would need twelve years for its third tape.
 
 The summary screens have notes in violet that begin with “mockup:”, and a dashed line of the same colour around what is inside the frame. Both are only in the mockups. The covers are drawn from plain shapes; no real cover art is used.
