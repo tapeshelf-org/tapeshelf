@@ -154,8 +154,11 @@ func TestAStaleListIsRefused(t *testing.T) {
 	t.Parallel()
 	s := newTripsSite(t)
 	p := open(t, serve(t, behindGate(t, s.pages))+routes.Trips())
+	p.run(`document.addEventListener("htmx:finally:request", () => { window.answered = true })`)
 	p.click(tick("T102"))
-	p.waitUntil("the trip is saved", `document.querySelector('#trips-next-tapes-1 [name="version"]').value === "2"`)
+	// The event can come before the answer. Until the answer is there, the next change waits, and
+	// then goes with the new version.
+	p.waitUntil("the trip is saved", `window.answered && document.querySelector('#trips-next-tapes-1 [name="version"]').value === "2"`)
 	p.expect("/trips/1: status 409")
 	// At once, because the event of the first change may still come and bring the version.
 	p.run(`document.querySelector('#trips-next-tapes-1 [name="version"]').value = "1"; document.querySelector('` + tick("T103") + `').click()`)
