@@ -1261,7 +1261,7 @@ An insert is one sheet of paper that goes around the case, with a front, a spine
 
 The address in `TAPESHELF_TRUSTED_PROXY` must be that of the proxy alone. In Docker, name the address of its container and never the whole network: Docker passes on some connections to a published port from its own gateway address, such as `172.20.0.1`, which is in the same network as the proxy. Everybody who reaches the port that way could then name any user. A network is accepted all the same, so that a setup from an earlier version still starts, but the server log warns about it at every start, and Settings › Access & API says so below the field.
 
-**Reverse proxy.** `docs/install.md`, "Sign-in through a reverse proxy", has the examples for nginx and Traefik, which were tried with the real programs. Open pages get their updates through one long response, `/events`, and scripts through `/api/v1/events`. The proxy must pass them on at once:
+**Reverse proxy.** `docs/install.md`, "Sign-in through a reverse proxy", has the examples for nginx, Traefik and Caddy, which were tried with the real programs. Open pages get their updates through one long response, `/events`, and scripts through `/api/v1/events`. The proxy must pass them on at once:
 
 - It must not collect the response (buffering). tapeshelf asks for that with the header `X-Accel-Buffering: no`, which nginx follows unless `proxy_ignore_headers` names it. Without it, nginx holds back even the first byte. So does the middleware `buffering` of Traefik.
 - It must not close a connection that has been quiet for less than 60 seconds. tapeshelf sends something every 25 seconds. In nginx that is `proxy_read_timeout`; the default is enough.

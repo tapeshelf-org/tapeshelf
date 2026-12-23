@@ -579,3 +579,20 @@ func TestStoreClosesAfterTheServerAlsoWhenShutdownTimesOut(t *testing.T) {
 		t.Errorf("serveThenClose = %v, want both errors", err)
 	}
 }
+
+// TestOneFormulaForTheVersion compares how the Makefile and the documents make the version of the image.
+// Two texts for one commit look like two versions in Settings › Drives, where that of a computer with a
+// drive is next to that of tapeshelf.
+func TestOneFormulaForTheVersion(t *testing.T) {
+	const formula = "git describe --always --dirty --abbrev=12"
+	for _, file := range []string{"Makefile", "docs/install.md", "docs/public-demo.md"} {
+		content, err := os.ReadFile(filepath.Join("..", "..", file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := regexp.MustCompile(`git describe[^)]*`).FindAllString(string(content), -1)
+		if len(found) == 0 || slices.ContainsFunc(found, func(s string) bool { return s != formula }) {
+			t.Errorf("%s has %q, want %q", file, found, formula)
+		}
+	}
+}

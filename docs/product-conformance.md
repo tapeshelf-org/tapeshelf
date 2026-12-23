@@ -1257,7 +1257,7 @@ As of December 23, 2026: 1456 decisions; 1433 with a test, 23 not testable here;
 | `TAPESHELF_TRUSTED_PROXY` must name the proxy alone, never a whole network; a network is accepted, but the log at every start and Settings › Access & API warn about it. | `internal/config` `TestAProxyNetworkIsAcceptedButNamed`; `internal/access` `TestAnnounce` (the log at every start); `internal/web/pages/settings` `TestAProxyNetworkIsNamed` and `test/golden/pages/settings/access-network.html` (Settings › Access & API) |
 | The event streams send `X-Accel-Buffering: no`. | `internal/eventstream` `TestContinuing` |
 | The event streams send something every 25 seconds. | `internal/eventstream` `TestHeartbeats` |
-| Compression, HTTP/2 and timeouts of nginx and Traefik. | Not testable here: configuration of the reverse proxy, tried by hand for `docs/install.md` |
+| Compression, HTTP/2 and timeouts of nginx and Traefik, and the example for Caddy. | Not testable here: configuration of the reverse proxy, tried by hand for `docs/install.md` |
 | If updates are held back, the page says after a minute that it may be out of date. | `test/browser` `TestSilentConnection` |
 | When the sign-in expires and the stream ends, the page keeps its content and continues after the next sign-in. | `test/browser` `TestRefused` |
 

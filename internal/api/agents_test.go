@@ -16,6 +16,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/access"
 	"github.com/tapeshelf-org/tapeshelf/internal/access/accesstest"
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
+	"github.com/tapeshelf-org/tapeshelf/internal/config"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job/jobtest"
 	"github.com/tapeshelf-org/tapeshelf/internal/requestid"
@@ -89,6 +90,58 @@ func connects(t *testing.T) {
 	hub.Close()
 	if err := <-served; err == nil {
 		t.Error("the connection did not end")
+	}
+}
+
+// TestADriveAgentWithoutAToken asks through a proxy that lets the request pass without a sign-in, as it
+// has to, and past it. Nobody signs in there, so the answer is about the token. Every other address
+// says what is wrong with the proxy.
+func TestADriveAgentWithoutAToken(t *testing.T) {
+	t.Parallel()
+	c := newClient(t, app.Versions{})
+	hub := remote.NewHub(remote.HubOptions{Log: slog.New(slog.DiscardHandler), Valid: func(context.Context, string) error { return nil }})
+	defer hub.Close()
+	c.api.app.UseDriveAgents(hub)
+	cfg, err := config.Load([]string{"TAPESHELF_DATA_DIR=" + t.TempDir(), "TAPESHELF_TRUSTED_PROXY=192.0.2.5"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate := access.NewGate(func(context.Context) (config.Settings, error) { return cfg.WithUI(nil) },
+		func(context.Context, string) (access.Caller, error) {
+			return access.Caller{}, fault.New(fault.Unauthorized, "The API token is wrong or was revoked.")
+		}, "")
+	const missing = "The token of the computer with the drive is missing or wrong."
+	for _, tt := range []struct{ from, url, authorization, want string }{
+		{"192.0.2.5", agentURL, "", missing},
+		{"192.0.2.5", agentURL, "Bearer something", missing}, // no token of tapeshelf, so it can be one of the proxy
+		{"192.0.2.9", agentURL, "", missing},
+		{"192.0.2.5", agentURL, "Bearer ts_old", "The API token is wrong or was revoked."},
+		{"192.0.2.5", "/api/v1/jobs", "", "The reverse proxy did not say who is signed in."},
+		{"192.0.2.9", "/api/v1/jobs", "", "Sign in through the reverse proxy, or send an API token."},
+	} {
+		r := httptest.NewRequestWithContext(t.Context(), "GET", tt.url, nil)
+		r.RemoteAddr = tt.from + ":50112"
+		if tt.authorization != "" {
+			r.Header.Set("Authorization", tt.authorization)
+		}
+		rec := httptest.NewRecorder()
+		requestid.Middleware(gate.Middleware(c.api)).ServeHTTP(rec, r)
+		var got struct {
+			Error struct{ Code, Message string }
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("%v: %s", err, rec.Body)
+		}
+		if rec.Code != http.StatusUnauthorized || got.Error.Code != "unauthorized" || !strings.HasPrefix(got.Error.Message, tt.want) {
+			t.Errorf("%+v: %d %+v", tt, rec.Code, got.Error)
+		}
+		if refused := hub.State().Refused; tt.url == agentURL && (refused == nil || refused.Reason != got.Error.Message) {
+			t.Errorf("%+v: Settings › Drives has %+v", tt, refused)
+		}
+	}
+	// The owner still reads in the log what the proxy did.
+	if log := c.log.String(); !strings.Contains(log, "must send the header Remote-User once with a user") {
+		t.Errorf("the log = %s", log)
 	}
 }
 

@@ -3,11 +3,13 @@ package api
 import (
 	"bufio"
 	"cmp"
+	"errors"
 	"net"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/access"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/switchoff"
@@ -148,9 +150,16 @@ func (a *API) driveAgent(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// driveAgentRefused is told when the token of such a request is wrong.
-func (a *API) driveAgentRefused(r *http.Request, err error) {
+// driveAgentRefused is told when the token of such a request is wrong. No proxy says who is signed in
+// here, so a request without a token gets a text about the token.
+func (a *API) driveAgentRefused(r *http.Request, err error) error {
+	if errors.Is(err, access.ErrNobody) {
+		f := fault.New(fault.Unauthorized, "The token of the computer with the drive is missing or wrong. It begins with ts_, and Settings › Access & API makes one that can \"Connect a tape drive\".")
+		f.Cause = err
+		err = f
+	}
 	a.app.DriveRefused(r.Context(), r.RemoteAddr, err)
+	return err
 }
 
 // upgradeOf returns the header Upgrade, if the request is one for an upgrade. A proxy that does not

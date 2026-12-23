@@ -2,6 +2,7 @@ package access
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -16,6 +17,9 @@ import (
 
 // TokenPrefix starts the secret of every API token.
 const TokenPrefix = "ts_"
+
+// ErrNobody is behind the refusal of a request that has neither a token nor a user from the proxy.
+var ErrNobody = errors.New("the request does not say from whom it is")
 
 // Gate finds out who sends a request.
 type Gate struct {
@@ -98,7 +102,7 @@ func (g *Gate) identify(r *http.Request, settings config.AccessSettings) (Caller
 		users := r.Header.Values(header)
 		if len(users) != 1 || users[0] == "" {
 			return Caller{}, refuse("The reverse proxy did not say who is signed in. The server log has the details.",
-				"the proxy %s must send the header %s once with a user, but sent it %d times or empty", from, header, len(users))
+				"%w: the proxy %s must send the header %s once with a user, but sent it %d times or empty", ErrNobody, from, header, len(users))
 		}
 		if err := g.checkOrigin(r); err != nil {
 			return Caller{}, err
@@ -108,7 +112,7 @@ func (g *Gate) identify(r *http.Request, settings config.AccessSettings) (Caller
 
 	case proxy.IsValid() && settings.ProxyOnly.Value:
 		return Caller{}, refuse("Sign in through the reverse proxy, or send an API token.",
-			"%s is not the trusted proxy, and the request has no token", from)
+			"%w: %s is not the trusted proxy, and the request has no token", ErrNobody, from)
 
 	default:
 		if err := g.checkHost(r); err != nil {

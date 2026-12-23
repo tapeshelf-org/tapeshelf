@@ -516,7 +516,7 @@ const (
 	SettingsProxyTokens     = "API tokens skip the proxy, for scripts on your network."
 
 	SettingsSignInHow    = "How to turn the sign-in on"
-	SettingsSignInStep1  = "Set up the proxy so that it lets only those through who have signed in, and puts their name into the header. docs/install.md has examples for nginx and Traefik."
+	SettingsSignInStep1  = "Set up the proxy so that it lets only those through who have signed in, and puts their name into the header. docs/install.md has examples for nginx, Traefik and Caddy."
 	SettingsSignInStep2  = "Enter the address of the proxy here, take the tick out, and save."
 	SettingsSignInStep3  = "Open tapeshelf through the proxy. This page then says as whom you are signed in."
 	SettingsSignInStep4  = "Set the tick there, and save. From now on there is no way past the proxy, except with an API token."

@@ -55,8 +55,9 @@ type route struct {
 	// stream answers instead of do when the answer stays open. The route is a GET.
 	// Only the scope is checked before.
 	stream http.HandlerFunc
-	// refused is told when a stream is refused because of the scope. It may be nil.
-	refused func(*http.Request, error)
+	// refused is told when a stream is refused because of the caller, and returns what to answer. It may
+	// be nil.
+	refused func(*http.Request, error) error
 }
 
 // New returns the API of app. bus is the one on which everything publishes its
@@ -76,7 +77,7 @@ func (a *API) register(routes []route) {
 				write(w, a.answer(w, r, rt))
 			} else if err := access.Check(r.Context(), rt.scope); err != nil {
 				if rt.refused != nil {
-					rt.refused(r, err)
+					err = rt.refused(r, err)
 				}
 				write(w, a.fail(r, err))
 			} else {

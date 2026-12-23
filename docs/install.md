@@ -9,6 +9,7 @@ This page is for somebody who has a NAS with Docker and an LTO drive, and has ne
 | [Sign-in through a reverse proxy](#sign-in-through-a-reverse-proxy) | Until you do this, everybody in your network can do everything. |
 | [Tokens for scripts](#tokens-for-scripts) | what each scope allows |
 | [A drive in another computer](#a-drive-in-another-computer) | for a drive that is not in the NAS |
+| [A server without a drive of its own](#a-server-without-a-drive-of-its-own) | what the container then does not need |
 | [What the container may do](#what-the-container-may-do) | its rights on the NAS, and what each one is for |
 | [All variables](#all-variables) | each setting of `compose.yml`, with its default |
 | [Where your data is](#where-your-data-is) | what tapeshelf keeps, and what happens if you lose it |
@@ -20,7 +21,7 @@ This page is for somebody who has a NAS with Docker and an LTO drive, and has ne
 ## What you need
 
 - **A NAS or another computer with Linux** and an x86-64 processor, on which you may run commands as root.
-- **Docker** with Compose 2 or newer, and with Buildx, which builds the image. Both come with the packages of Docker.
+- **Docker** with Compose 2 or newer, and with Buildx, which builds the image. Both come with the packages of Docker. The packages of Debian have them apart: `sudo apt install docker.io docker-compose docker-buildx`.
 - **A tape drive** of LTO-5 or newer, from HP, HPE, IBM or Quantum, on SAS or Fibre Channel. An LTO-10 drive has to be from IBM. Older drives and tapes cannot use LTFS, in which tapeshelf keeps everything. You can install tapeshelf without it and connect it later.
 - **Memory:** 4 GB that are free. tapeshelf takes up to 2 GB of them for each drive, and only while it writes a tape. Settings › Drives, or `TAPESHELF_BUFFER_MB`, changes that.
 - **A local disk** for the catalog. A network share does not work, because SQLite cannot lock files there. The catalog takes about 300 bytes for each of your files. If a collection has an exporter ([product.md](product.md#summaries), "Summaries"), add twice the room of its pictures, which is at most 4 GiB for each such collection, because the new ones can arrive before the old ones were made small. After that, about 30 KB stay for each picture. An answer is refused if it would leave less free than the catalog takes and 2 GB more.
@@ -68,16 +69,18 @@ Get the source, and go into its folder, the one with the file `Dockerfile`. Then
 
 ```bash
 docker build --platform linux/amd64 --tag tapeshelf/tapeshelf \
-  --build-arg VERSION="$(git describe --always)" .
+  --build-arg VERSION="$(git describe --always --dirty --abbrev=12)" .
 docker run --rm --pull never tapeshelf/tapeshelf tapeshelf version
 ```
 
 The last command should print two lines, such as:
 
 ```
-tapeshelf 4cd5d38
+tapeshelf 4cd5d3817f0a
 LTFS 2.4.9.0
 ```
+
+`make image` does the same as the first command, if you have `make`. The version is only a text for you: the log, the pages and the README on each tape show it, and nothing depends on it.
 
 If the NAS is too slow for this or has no room, build the image on another computer with the first command, also on one with an ARM processor, and send it over:
 
@@ -168,7 +171,7 @@ docker compose logs
 ```
 
 ```
-level=INFO msg=versions tapeshelf=4cd5d38 ltfs=2.4.9.0
+level=INFO msg=versions tapeshelf=4cd5d3817f0a ltfs=2.4.9.0
 level=WARN msg="there is no sign-in: everybody who can reach this address can do everything, also erase tapes" help="set TAPESHELF_TRUSTED_PROXY to the address of a reverse proxy that handles sign-in"
 level=INFO msg=listening addr=[::]:8420
 level=INFO msg="the scan has ended" result=complete files=1204 …
@@ -298,7 +301,7 @@ After "Skip", nothing is written until you start the first tape: open `http://<a
 
 tapeshelf has no users and passwords. Without a reverse proxy, everybody who can reach the port can do everything, also erase tapes. A proxy asks for a password, and tells tapeshelf in a header who has signed in.
 
-You need a reverse proxy with HTTPS, such as nginx or Traefik, and a program for the sign-in, such as [Authelia](https://www.authelia.com), [Authentik](https://goauthentik.io) or [oauth2-proxy](https://oauth2-proxy.github.io/oauth2-proxy/). Their own pages say how to install them. The examples here are for nginx or Traefik with Authelia, which answers at `auth.example.org`. tapeshelf gets the name `tapes.example.org`.
+You need a reverse proxy with HTTPS, such as nginx, Traefik or Caddy, and a program for the sign-in, such as [Authelia](https://www.authelia.com), [Authentik](https://goauthentik.io) or [oauth2-proxy](https://oauth2-proxy.github.io/oauth2-proxy/). Their own pages say how to install them. The examples here are for nginx, Traefik or Caddy with Authelia, which answers at `auth.example.org`. tapeshelf gets the name `tapes.example.org`.
 
 Authelia calls the header with the name `Remote-User`. If your program uses another one, put that into `TAPESHELF_USER_HEADER` and into the configuration of the proxy.
 
@@ -308,7 +311,7 @@ tapeshelf believes every name that comes from the address in `TAPESHELF_TRUSTED_
 
 ```yaml
 services:
-  nginx:   # or traefik
+  nginx:   # or traefik, or caddy
     networks:
       proxy:
         ipv4_address: 172.20.0.5
@@ -349,6 +352,8 @@ networks:
 ```
 
 - Delete `ports` with its line. Scripts can use the proxy too. If you keep it, a request past the proxy needs an API token, because `TAPESHELF_PROXY_ONLY` is `true`.
+
+`/healthz` always answers `{"ok":true}`, also without a sign-in, past the proxy and with `TAPESHELF_PROXY_ONLY`, because the health check of Docker asks for it. It says nothing else.
 
 ### 3. Set up the proxy
 
@@ -443,6 +448,33 @@ http:
           - url: http://tapeshelf:8420
 ```
 
+**Caddy** 2, in its `Caddyfile`:
+
+```caddy
+tapes.example.org {
+	# These need no sign-in, and tapeshelf checks them itself: a request with an API token, a computer
+	# with a tape drive, and the frame on the page Summary, which gets no cookie and has a secret in
+	# its address.
+	@alone expression `header_regexp('Authorization', '^Bearer ts_') || path('/api/v1/drive-agent') || path_regexp('^/collections/[^/]+/summary/view/')`
+	handle @alone {
+		reverse_proxy tapeshelf:8420 {
+			header_up -Remote-User
+		}
+	}
+
+	route {
+		request_header -Remote-User # one that a visitor sends
+		forward_auth authelia:9091 {
+			uri /api/authz/forward-auth
+			copy_headers Remote-User
+		}
+		reverse_proxy tapeshelf:8420
+	}
+}
+```
+
+The block `route` keeps its lines in their order. Without it, Caddy would remove the name after the sign-in and not before.
+
 ### 4. Check it
 
 Start the proxy first, then tapeshelf. Open `https://tapes.example.org/settings/access`. You should come to the sign-in page, and after the sign-in the page should say "You're signed in as" with your name.
@@ -477,6 +509,14 @@ networks:
           gateway: 172.20.0.1
 ```
 
+**If the log names a gateway of Docker, such as `172.20.0.1`, and not the proxy on the other computer,** Docker passes on the connections to the published port from its own address. Do not put the gateway into `TAPESHELF_TRUSTED_PROXY` then: everybody who reaches the port has that address, and could choose a name. Let tapeshelf use the network of the NAS directly, so that it sees who connects. In its `compose.yml`, delete `ports` and `networks` from the service, and add:
+
+```yaml
+    network_mode: host
+```
+
+tapeshelf then listens on port 8420 of the NAS. `TAPESHELF_LISTEN: ":9000"` chooses another port. The names of other containers, such as that of an exporter, do not work any more: publish their ports on `127.0.0.1`, and use that address.
+
 If you are not sure about the address, try one. When tapeshelf refuses the proxy, the log says from where it came: `172.20.0.1 is not the trusted proxy`.
 
 ### What every proxy has to do
@@ -487,6 +527,7 @@ Open pages get their updates through one long answer, `/events`, and scripts thr
 - **Leave it open for at least 60 seconds without data.** tapeshelf sends something every 25 seconds. In nginx this is `proxy_read_timeout`, and its default is enough. Traefik needs nothing.
 - **Use HTTP/2 to the browser**, as in the examples. With HTTP/1.1, a browser opens only six connections to one name, and each visible window with tapeshelf keeps one. More windows than that do not load.
 - **Let `/collections/…/summary/view/…` pass without a sign-in.** The page Summary of a collection shows the entries in a frame that may do nothing, so the browser sends no cookie with its requests, and a sign-in page would come in place of the scripts. tapeshelf checks these addresses itself: they have a secret part that only the page Summary knows. Without this rule, the frame says "The summary is loading…" for ever, and everything else works.
+- **Let `/api/v1/drive-agent` pass without a sign-in**, if you have [a drive in another computer](#a-drive-in-another-computer). That computer sends a token and cannot sign in. In the examples for Traefik and Caddy, it already passes; nginx needs [a few lines more](#3-let-the-upgrade-through-the-proxy).
 - **Do not replace the header `Content-Security-Policy`** of tapeshelf, which keeps the page of an exporter in its frame. A second one beside it does no harm, if it allows scripts and frames from the same address.
 - **Pass on the header `Host`.** Otherwise the buttons can be refused, because a click seems to come from another website.
 
@@ -542,7 +583,7 @@ The file has to belong to root, and with these commands it does. The agent runs 
 
 ### 2. Write compose.agent.yml
 
-Build the image on that computer too, with `make image`, from the same version as on the NAS: a newer program on either side is refused, and Settings › Drives says which side is older. Copy `compose.agent.yml` from the repository and change three things:
+Build the image on that computer too, as in [step 2](#2-build-the-image) of the installation, from the same source as on the NAS. If one side is so much newer that they do not understand each other, the connection is refused, and Settings › Drives says which side is older. The card of the computer there shows both versions next to each other. Copy `compose.agent.yml` from the repository and change three things:
 
 - `TAPESHELF_AGENT_SERVER` is the address of tapeshelf, as in the browser. `http://` with the address of the NAS works too, without a proxy, but then everybody in your network can read the token and the files; the agent says so in its log, and Settings › Drives on the card of the computer.
 - `hostname` is the name that Settings › Drives, Jobs and the messages show for the computer.
@@ -602,6 +643,20 @@ In **Settings › Drives**, the card of the computer now has the button **Switch
 - **If the computer is still on after five minutes**, the drive works again as before, and the log of the agent says what went wrong. Usually `tapeshelf-poweroff.path` does not run, or watches another folder: `systemctl status tapeshelf-poweroff.path`.
 - Whoever can write into that folder can switch the computer off, and nothing else. So only root may write there.
 
+## A server without a drive of its own
+
+If the only drive is in another computer, the container of tapeshelf needs no access to tapes. You can delete these lines from the service in its `compose.yml`:
+
+| Delete | It is for |
+| --- | --- |
+| `- /dev:/dev` under `volumes` | finding a tape drive |
+| `device_cgroup_rules` with both rules | opening one |
+| `devices` with `/dev/fuse` | mounting a tape |
+| `SYS_ADMIN` in `cap_add` | the same. Keep `DAC_OVERRIDE`, `CHOWN` and `FOWNER`, which are for your files |
+| `security_opt` with `apparmor:unconfined` | the same |
+
+Do not set `TAPESHELF_DRIVE_DEVICE`. The log then says at each start that tapeshelf does not look for a tape drive, which is right here. This also closes the gap that the next section describes. If a drive comes into this computer later, put the lines back, and go on with [step 7](#7-connect-the-tape-drive).
+
 ## What the container may do
 
 The container runs as root, with fewer rights than root on the NAS. Still, treat it as a part of the NAS: whoever can run commands in it can do much harm.
@@ -635,7 +690,7 @@ None of them is needed. Put them under `environment` in `compose.yml`, and run `
 | `TAPESHELF_WEEKLY_SUMMARY` | `true` | send the weekly summary, on Monday at the end of the quiet hours |
 | `TAPESHELF_TRUSTED_PROXY` | none | address of the reverse proxy alone, e.g. `172.20.0.5`. Everything that connects from there may name any user; see "Sign-in through a reverse proxy". A network such as `172.20.0.0/24` works too, but the log and Settings › Access & API warn about it, because every address in it may name any user |
 | `TAPESHELF_USER_HEADER` | `Remote-User` | header in which the proxy names the user |
-| `TAPESHELF_PROXY_ONLY` | `true` | refuse requests that bypass the proxy and have no token. The default has no effect without a trusted proxy; setting it to `true` without one stops start-up |
+| `TAPESHELF_PROXY_ONLY` | `true` | refuse requests that bypass the proxy and have no token, except for `/healthz`. The default has no effect without a trusted proxy; setting it to `true` without one stops start-up |
 | `TAPESHELF_TAPE_PREFIX` | `T` | start of tape numbers: 1 or 2 capital letters |
 | `TAPESHELF_TAPE_DIGITS` | `3` | digits in tape numbers: 3 or 4 |
 | `TAPESHELF_COPY_SCHEME` | `plus_100` | numbers of copies: `plus_100` or `next_free` |
@@ -678,7 +733,7 @@ None of them is needed. Put them under `environment` in `compose.yml`, and run `
 - An empty variable counts as unset. Write numbers, times and `true` in quotation marks, such as `"30"`.
 - tapeshelf does not start with a `TAPESHELF_*` variable that it does not know, or with a wrong value. The log lists every problem, and never shows a value.
 - tapeshelf does not start either when `TAPESHELF_DATA_DIR` or `TAPESHELF_STAGING_DIR` is the folder of `TAPESHELF_STORAGE_DIR`, lies inside it, or has it or a part of it inside. Links count, and so do two paths of the container to the same folder of a disk or share.
-- Leave `TAPESHELF_DATA_DIR`, `TAPESHELF_STORAGE_DIR`, `TAPESHELF_STAGING_DIR` and `TAPESHELF_LISTEN` alone in the container. Change the left side of `volumes` and `ports` instead.
+- Leave `TAPESHELF_DATA_DIR`, `TAPESHELF_STORAGE_DIR`, `TAPESHELF_STAGING_DIR` and `TAPESHELF_LISTEN` alone in the container. Change the left side of `volumes` and `ports` instead. Only with `network_mode: host`, `TAPESHELF_LISTEN` is the way to another port.
 
 ## Where your data is
 
@@ -837,6 +892,7 @@ To remove everything, run `docker compose down`, then `docker image rm tapeshelf
 | `Sign in through the reverse proxy, or send an API token` | You are past the proxy, or the proxy has another address than `TAPESHELF_TRUSTED_PROXY`. The log has the address. |
 | `the trusted proxy is a whole network` in the log | `TAPESHELF_TRUSTED_PROXY` names a network, and everything in it may name any user. Give the proxy a fixed address and name that alone; see "1. Give the proxy a fixed address". |
 | `The reverse proxy did not say who is signed in` | The proxy does not send `Remote-User`, or sends another header. `TAPESHELF_USER_HEADER` names it. |
+| `The token of the computer with the drive is missing or wrong` | The request for `/api/v1/drive-agent` came without a token of tapeshelf. Look at the file with the token on that computer: it begins with `ts_`. If that is right, a proxy removes the header `Authorization`. |
 | the page says that it may be out of date, and a reload does not help | The proxy holds back `/events`. See "What every proxy has to do". |
 | a summary is "loading" for ever | The proxy asks the frame for a sign-in, or replaces the header `Content-Security-Policy`. See "What every proxy has to do". |
 | no drive is found | Is `TAPESHELF_DRIVE_DEVICE: auto` there? The log then says what is wrong with each drive. Does step 1 show the drive on the NAS? |
