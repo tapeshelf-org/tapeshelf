@@ -20,8 +20,8 @@ const storedToken = "ts_made_up_for_the_test"
 // stored with the commands of docs/install.md. No tapeshelf answers it.
 func TestDriveAgent(t *testing.T) {
 	i := install(t)
-	image := i.compose[2] // the name of the project is also that of the image
-	folder := image + "-agent"
+	image := docker(t, "inspect", "--format", "{{.Image}}", i.container())
+	folder := i.compose[2] + "-agent" // after the name of the project
 	remove := func() {
 		_, _ = execute("docker", "rm", "--force", folder)
 		_, _ = execute("docker", "volume", "rm", folder)
