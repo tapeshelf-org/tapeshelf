@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -229,6 +230,57 @@ func TestSpoolKeepsTheComputerOn(t *testing.T) {
 		r.ok(r.conn.PowerOff(t.Context()))
 		if pressed, _ := b.times(); pressed != 1 {
 			t.Errorf("pressed %d times", pressed)
+		}
+	})
+}
+
+// asked is a drive whose volume says how much room it has only when the test lets it, as LTFS says
+// nothing while it writes an index.
+type asked struct {
+	tape.Drive
+	answers chan struct{}
+	open    atomic.Int32 // questions without an answer
+}
+
+func (d *asked) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, error) {
+	v, err := d.Drive.Mount(ctx, mode)
+	return askedVolume{v, d}, err
+}
+
+type askedVolume struct {
+	tape.Volume
+	d *asked
+}
+
+func (v askedVolume) Usage() (tape.Usage, error) {
+	v.d.open.Add(1)
+	defer v.d.open.Add(-1)
+	<-v.d.answers
+	return v.Volume.Usage()
+}
+
+// Once Unmount has returned, the tape is no reason to stay on. The call that has mounted it still
+// waits then for the answer to a question of its own.
+func TestPowerOffRightAfterUnmount(t *testing.T) {
+	t.Parallel()
+	in(t, func(t *testing.T) {
+		d := &asked{answers: make(chan struct{}, 1)}
+		defer close(d.answers)
+		r := newRig(t, usual, fake.DriveOptions{}, 0, func(real tape.Drive) tape.Drive { d.Drive = real; return d })
+		b := &button{}
+		r.agent.o.Power = b
+		r.connect(newLine().way)
+		r.ready()
+		d.answers <- struct{}{} // for the mount
+		v := r.mount()
+		pass(usual.usage + time.Second) // it asks again
+		r.ok(v.Unmount())
+		r.ok(r.conn.PowerOff(t.Context()))
+		if pressed, _ := b.times(); pressed != 1 {
+			t.Error("the computer stays on")
+		}
+		if d.open.Load() != 1 {
+			t.Error("the question has its answer, so this test shows nothing")
 		}
 	})
 }

@@ -396,7 +396,7 @@ func TestASummaryThatIsReplacedWhileItLoads(t *testing.T) {
 	// The script of the view waits before the program sees the request, and the next frame waits
 	// in the event stream.
 	var holdsScript, holdsStream atomic.Bool
-	scriptAsked, dataSent := make(chan struct{}, 10), make(chan struct{}, 10)
+	scriptAsked, styleSent, dataSent := make(chan struct{}, 10), make(chan struct{}, 10), make(chan struct{}, 10)
 	script, stream := make(chan struct{}), make(chan struct{})
 	wait := func(r *http.Request, until <-chan struct{}) {
 		select {
@@ -419,6 +419,10 @@ func TestASummaryThatIsReplacedWhileItLoads(t *testing.T) {
 		case view && strings.HasSuffix(r.URL.Path, "/summaryview.js") && holdsScript.Load():
 			scriptAsked <- struct{}{}
 			wait(r, script)
+		case view && strings.HasSuffix(r.URL.Path, "/summaryview.css") && holdsScript.Load():
+			s.requests.ServeHTTP(w, r)
+			styleSent <- struct{}{}
+			return
 		case view && strings.HasSuffix(r.URL.Path, "/"+summary.ViewData) && holdsScript.Load():
 			s.requests.ServeHTTP(w, r)
 			dataSent <- struct{}{}
@@ -439,6 +443,7 @@ func TestASummaryThatIsReplacedWhileItLoads(t *testing.T) {
 	s.exporter.Says(`{"path":"work/a","title":"Second"}`)
 	s.ask()
 	receive(t, "the request for the script of the view", scriptAsked)
+	receive(t, "the answer with the style sheet", styleSent) // or it would be refused too
 	receive(t, "the answer with the entries", dataSent)
 	holdsStream.Store(true)
 	s.exporter.Says(`{"path":"work/a","title":"Third"}`)

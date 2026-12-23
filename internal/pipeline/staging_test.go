@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"testing/synctest"
@@ -70,7 +71,19 @@ func TestSlowSourcesGoThroughStaging(t *testing.T) {
 			o := staging(t)
 			o.StageBelow = tt.below
 			s := func() *source { return &source{size: 150 * kB, rate: float64(tt.rate), device: slowShare} }
-			o.Progress = func(Progress) { r.empty(o.Staging) } // not even a crash leaves anything
+			// Not even a crash leaves anything, from the first byte on. Before that, the empty file has
+			// a name for a moment, and a report can come just then.
+			var used atomic.Bool
+			r.p.spool = func(f *os.File, p []byte, at int64) (int, error) {
+				used.Store(true)
+				r.empty(o.Staging)
+				return f.WriteAt(p, at)
+			}
+			o.Progress = func(Progress) {
+				if used.Load() || !tt.staged {
+					r.empty(o.Staging)
+				}
+			}
 			stats, err := r.write(o, file("a", s()), file("b", s()), file("c", s()))
 			r.ok(err)
 			for _, result := range r.results {
@@ -83,6 +96,9 @@ func TestSlowSourcesGoThroughStaging(t *testing.T) {
 			}
 			if tt.staged && stats.Stops+stats.Refills != 0 {
 				t.Errorf("%+v", stats)
+			}
+			if used.Load() != tt.staged {
+				t.Errorf("something was written to the staging folder: %t", used.Load())
 			}
 			r.check()
 			r.empty(o.Staging)

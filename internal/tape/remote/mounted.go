@@ -23,7 +23,7 @@ type mounted struct {
 	mount   *call        // its answer gets every change
 	// over is closed after Unmount.
 	over      chan struct{}
-	unmounted func() // closes it
+	unmounted func() // closes it, and notes that nothing uses the drive any more
 
 	mu     sync.Mutex
 	calls  map[*call]bool // that use it now
@@ -85,7 +85,9 @@ func (s *session) mount(c *call, d *offered) error {
 		s: s, number: s.a.number(), volume: volume, mount: c, over: make(chan struct{}), calls: map[*call]bool{},
 		idle: make(chan struct{}), holds: make(chan struct{}, 1), asks: make(chan struct{}, 1),
 	}
-	v.unmounted = sync.OnceFunc(func() { close(v.over) })
+	// The call unmount answers before this one ends. Whoever has the answer can rely on it, and may
+	// switch the computer off.
+	v.unmounted = sync.OnceFunc(func() { s.a.end(u); close(v.over) })
 	v.spooled, _ = tape.As[tape.Spooled](volume)
 	s.a.mu.Lock()
 	u.spooled = v.spooled
