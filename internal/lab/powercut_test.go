@@ -63,7 +63,11 @@ func TestPowerCut(t *testing.T) {
 			last = i
 		}
 	}
-	cutAt := records[last-1].Seq // the end of the file before it
+	// On a busy computer, a record about the progress can come between that end and the sync.
+	for last > 0 && records[last].Event != evFileEnd {
+		last--
+	}
+	cutAt := records[last].Seq
 	cut(t, logDir, cutAt)
 	kept, err := readJournal(filepath.Join(logDir, logName))
 	if err != nil || len(kept) != cutAt-1 {
