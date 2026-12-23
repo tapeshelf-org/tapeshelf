@@ -1,0 +1,73 @@
+package tapes
+
+import (
+	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
+)
+
+// giveUp is the button in the details of an old tape, or why there is none now.
+templ giveUp(vm GiveUpVM) {
+	if vm.Button.URL != "" && ui.May(ctx, "POST", routes.TapeGiveUp(vm.Tape)) {
+		<div class="row">
+			@ui.DialogBtn(vm.Button)
+		</div>
+	}
+	if vm.Why != "" {
+		<p class="small muted">
+			{ vm.Why }
+			if vm.Link.Href != "" {
+				<a href={ vm.Link.Href }>{ vm.Link.Label }</a>
+			}
+		</p>
+	}
+}
+
+// QuestionDialog opens at once. To look for every file of the tape can take long, so the question comes after it.
+templ QuestionDialog(vm QuestionDialogVM) {
+	@ui.Dialog(vm.Dialog) {
+		<div class="tapes-question stack">
+			@ui.LazySection(vm.Content) {
+				{ vm.Loading }
+			}
+		</div>
+	}
+}
+
+// Question says what is gone with an old tape and what is not, before somebody gives it up.
+templ Question(vm QuestionVM) {
+	<section id={ vm.ID } class="stack" aria-label={ copy.GiveUp }>
+		if vm.Why != "" {
+			<p>
+				{ vm.Why }
+				if vm.Link.Href != "" {
+					<a href={ vm.Link.Href }>{ vm.Link.Label }</a>
+				}
+			</p>
+		} else {
+			@ui.Box(ui.BoxProps{Kind: vm.Kind}) {
+				<h3>{ vm.Title }</h3>
+				for _, text := range vm.Text {
+					<p class="small">{ text }</p>
+				}
+				if vm.Files.Href != "" {
+					<a class="small" href={ vm.Files.Href }>{ vm.Files.Label }</a>
+				}
+			}
+			<div>
+				<h3>{ copy.GiveUpThen }</h3>
+				<ul class="list">
+					for _, text := range vm.Then {
+						<li>{ text }</li>
+					}
+				</ul>
+			</div>
+		}
+		<div class="row">
+			if vm.Why == "" {
+				@ui.ActionBtn(vm.Yes)
+			}
+			@ui.DialogClose(copy.GiveUpNo, ui.Size40)
+		</div>
+	</section>
+}

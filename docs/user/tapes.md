@@ -129,6 +129,14 @@ You should see the job go on with **Format the tape**. What was on the tape is g
 
 A tape of your own that still counts, or that is marked as lost, damaged or replaced, is never offered for erasing. If tapeshelf says that another tapeshelf has written the tape, think twice: a lost catalog can be brought back from it.
 
+An old tape whose files are on a newer one has the button **Nobody needs it** on **Tapes**: one that says **Replaced**, and one that still counts beside a newer tape. Press it to use the cartridge again.
+
+1. Read the question. If files on the tape exist nowhere else, it says how many, and has a link to the list. Copy them to your NAS first if you want to keep them.
+2. Press the button below. Nothing can undo this. The tape is not checked any more, and tapeshelf does not restore from it.
+3. Insert the tape when a job needs a blank one, and type ERASE. Only that erases it. If it is in the drive already, press **Eject now** and insert it again.
+
+If there is a sentence in place of the button, a job needs the tape, or the tape may be the last one with its files.
+
 ## A full tape
 
 You do not have to watch how full a tape gets. tapeshelf fills it with whole items, and closes it when less is free than **Keep a volume open while more than** says, in the settings of the collection. The list on **Tapes** then says **Full** in place of **Open**.

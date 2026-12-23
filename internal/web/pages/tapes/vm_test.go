@@ -429,6 +429,7 @@ func TestPanel(t *testing.T) {
 func TestAnOlderCopy(t *testing.T) {
 	d := everyday(t)
 	d.change("T003", func(t *library.Tape) { t.PartOf = "T005" })
+	d.giveUp = library.GivingUp{Tape: library.Tape{ID: "T003"}, Newer: "T005"}
 	vm := newPanel(d, "T003", now)
 	want := []NoticeVM{{
 		Kind: ui.BoxRaised, Title: "Still counts beside T005", Text: "The catalog does not have every file of this tape on T005, which is newer.",

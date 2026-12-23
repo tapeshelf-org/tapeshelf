@@ -20,6 +20,5 @@ var migrationBuilders = map[string]builder{
 	"MigrationVerifyKeeping": {"GET", routes.MigrationVerifyKeeping("a b/c", false), "GET /migration/collections/{id}"},
 	"JobReplace":             {"POST", routes.JobReplace(57), "POST /jobs/{id}/replace"},
 	"JobReplaceKeeping":      {"POST", routes.JobReplaceKeeping(57, false), "POST /jobs/{id}/replace"},
-	"TapeRetire":             {"POST", routes.TapeRetire("a b/c"), "POST /tapes/{id}/retire"},
 	"TapeStickers":           {"GET", routes.TapeStickers("a b", "c&d"), "GET /labels"},
 }

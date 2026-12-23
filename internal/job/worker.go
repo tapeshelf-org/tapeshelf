@@ -32,6 +32,9 @@ type worker struct {
 	// trouble is the last error about the drive or about Look, so that the log
 	// does not repeat it every few seconds.
 	trouble string
+	// emptied has the jobs that have left a wrong tape in a drive, see Another, and for which this drive was
+	// empty since. The same tape can come back then, because somebody has decided something about it.
+	emptied map[int64]bool
 }
 
 func (w *worker) work(ctx context.Context) {
@@ -75,6 +78,7 @@ func (w *worker) turn(ctx context.Context) bool {
 			return err
 		}
 		if changed = run == nil; !changed {
+			delete(w.emptied, id)
 			state = w.run(ctx, run, resuming)
 		}
 		return nil
@@ -261,7 +265,10 @@ func (w *worker) lookAt(ctx context.Context, j *gen.Job, info tape.DriveInfo, st
 	default:
 		return NotYet, nil
 	}
-	if keeps(waitOf(j), status) {
+	if status.Tape == nil {
+		w.emptied[j.ID] = true
+	}
+	if keeps(waitOf(j), status) && !w.emptied[j.ID] {
 		return NotYet, nil // the tape that the job has left in the drive, see Another
 	}
 	kind := w.kinds[j.Kind]

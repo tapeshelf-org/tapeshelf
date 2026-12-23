@@ -172,9 +172,9 @@ If you insert a tape that is not in your catalog, tapeshelf writes nothing to it
 | --- | --- |
 | **This tape belongs to another program** | Something else has written it, such as `tar` or a backup program, or you with LTFS. If you do not know what it is, press **Eject now** and look at it with that program |
 | **This tape belongs to another catalog** | tapeshelf has written it, but not this one. If you have two installations, it belongs to the other one. If you have lost a catalog at some time, do not erase it: [the catalog can come back from it](#without-a-backup) |
-| **This is a tape that you have given up** | You have marked it as destroyed, or nobody needs it any more. The page says how many of its files exist nowhere else |
+| **This is a tape that you have given up** | You have marked it as destroyed, or pressed **Nobody needs it** on **Tapes**. The page says how many of its files exist nowhere else |
 
-A tape of your own that is lost, damaged or replaced is never offered for erasing. If tapeshelf does not want to use a tape that you think is empty, that is the reason, or the tape is one that [this drive cannot write](tapes.md#which-tapes-to-buy).
+A tape of your own that is lost, damaged or replaced is never offered for erasing. For a replaced one, [say first that nobody needs it](tapes.md#use-a-tape-again). If tapeshelf does not want to use a tape that you think is empty, that is the reason, or the tape is one that [this drive cannot write](tapes.md#which-tapes-to-buy).
 
 ## What was tried
 

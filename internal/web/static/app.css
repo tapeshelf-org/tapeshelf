@@ -2224,6 +2224,8 @@ input.tapes-count {
 	overflow-y: auto;
 }
 .tapes-back { display: none; }
+.tapes-question { padding: var(--space-18) var(--space-20); }
+.dialog:has(> .tapes-question) { width: min(560px, 100vw - 2 * var(--space-16)); }
 .tapes-head {
 	display: flex;
 	flex-wrap: wrap;

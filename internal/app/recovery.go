@@ -169,22 +169,28 @@ func (a *App) RecoveryPlan(ctx context.Context, id string) (RecoveryPlan, error)
 	if p.Rebuild, err = a.rebuildOf(ctx, p.Tape.ID); err != nil {
 		return RecoveryPlan{}, err
 	}
+	p.ScannedAt, p.NotSeen, err = a.lastLook(ctx, p.Tape.Collection)
+	return p, err
+}
+
+// lastLook returns when the last scan of the NAS ended, or nil as in RecoveryPlan.ScannedAt, and the folders of a
+// collection that it could not judge.
+func (a *App) lastLook(ctx context.Context, slug string) (at *time.Time, notThere []string, err error) {
 	if a.scanner == nil { // as in a test without a storage folder
-		return p, nil
+		return nil, nil, nil
 	}
 	s, err := a.scanner.Status(ctx)
 	if err != nil {
-		return RecoveryPlan{}, err
+		return nil, nil, err
 	}
 	if s.Result == scan.Complete || s.Result == scan.Incomplete {
-		p.ScannedAt = s.FinishedAt
+		at = s.FinishedAt
 	}
 	all, err := a.collections.List(ctx)
 	if err != nil {
-		return RecoveryPlan{}, err
+		return nil, nil, err
 	}
-	p.NotSeen = notSeen(all, p.Tape.Collection, s.Report)
-	return p, nil
+	return at, notSeen(all, slug, s.Report), nil
 }
 
 // notSeen returns the folders of a collection of which nobody knows what is there now. A problem can
@@ -410,6 +416,42 @@ func (a *App) RetireTape(ctx context.Context, id string, d library.Disposition, 
 		}
 	}
 	return a.library.Decide(ctx, id, d, stay, missing, version)
+}
+
+// GivingUp is what the question behind the button "Nobody needs it" says about an old tape.
+type GivingUp struct {
+	library.GivingUp // the folders in it are absolute
+
+	// ScannedAt and NotSeen are as in RecoveryPlan.
+	ScannedAt *time.Time
+	NotSeen   []string
+}
+
+// MayGiveUp says whether the page of a tape has that button, and if not, why.
+func (a *App) MayGiveUp(ctx context.Context, id string) (library.GivingUp, error) {
+	return a.library.MayGiveUp(ctx, id)
+}
+
+// BeforeGivingUp looks for every file of an old tape on the NAS and on the other tapes. It takes as long as
+// RecoveryPlan.
+func (a *App) BeforeGivingUp(ctx context.Context, id string) (GivingUp, error) {
+	found, err := a.library.BeforeGivingUp(ctx, id)
+	if err != nil {
+		return GivingUp{}, err
+	}
+	g := GivingUp{GivingUp: found}
+	for i := range g.Elsewhere.Folders {
+		g.Elsewhere.Folders[i].Path = a.absolute(g.Elsewhere.Folders[i].Path)
+	}
+	g.ScannedAt, g.NotSeen, err = a.lastLook(ctx, g.Tape.Collection)
+	return g, err
+}
+
+// GiveUpTape is RetireTape with library.Discard for somebody who has answered that question. It is refused in
+// more cases; see library.GivingUp. missing is the number of files that the question has named, and version that
+// of the tape then. Both are always compared with what is so now.
+func (a *App) GiveUpTape(ctx context.Context, id string, missing, version int64) (library.Tape, error) {
+	return a.library.GiveUp(ctx, id, library.Discarded{Version: version, Nowhere: missing})
 }
 
 // CatalogRecovery is how far a catalog is that comes back from the tapes, because the data

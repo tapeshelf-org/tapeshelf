@@ -20,6 +20,9 @@ func tapeScreens(s *site) {
 		h := tapes.New(s.render, s.live, a, s.now)
 		s.mux.HandleFunc("GET /tapes", access.Read, h.Page)
 		s.mux.HandleFunc("PATCH /tapes/{id}", access.Manage, h.Edit)
+		s.mux.HandleFunc("GET /tapes/{id}/give-up", access.Manage, h.AskGiveUp)
+		s.mux.HandleFunc("POST /tapes/{id}/give-up", access.Manage, h.GiveUp)
+		s.mux.HandleFunc("POST /tapes/{id}/retire", access.Manage, h.Retire)
 	}
 
 	// The codes on the cases lead here, so this address must never change. The details of

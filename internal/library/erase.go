@@ -81,7 +81,7 @@ func whyKeep(row *gen.Tape) string {
 	case Standby:
 		return "This is " + number + ", to which a collection moves. If nobody needs it any more, mark it as destroyed first."
 	case Replaced:
-		return "This is " + number + ". Another tape has taken its place, but it still has its files. If nobody needs it any more, mark it as destroyed first."
+		return "This is " + number + ". Another tape has taken its place, but it still has its files. If nobody needs it any more, say so on the page Tapes first, and insert it again."
 	}
 	return "This is " + number + ", and the catalog counts on it."
 }

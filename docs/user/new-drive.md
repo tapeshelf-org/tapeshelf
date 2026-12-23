@@ -138,16 +138,17 @@ The sticker says the same on the outside. The button that begins with "Print" ma
 
 - A tape that stays as copy 2 can go to [another place](copies.md#places). It is checked every year like any other.
 - A tape that says **Replaced** is not needed any more. Keep it for some months if you have the room: it still has its files.
-- To use its cartridge again, choose the tape on **Tapes**, press **I still have this tape**, choose **Destroyed or thrown away**, and press the button below. This cannot be undone. Nothing is erased yet. Insert the tape when a job wants a blank one: tapeshelf asks, and [erases it only if you type ERASE](tapes.md#use-a-tape-again).
+- To use its cartridge again, choose the tape on **Tapes**, press **Nobody needs it**, and read the question: it says whether files on the tape exist nowhere else. This cannot be undone. Nothing is erased yet. Insert the tape when a job wants a blank one: tapeshelf asks, and [erases it only if you type ERASE](tapes.md#use-a-tape-again).
 
 ## What was tried
 
-On 2026-12-22, these steps were followed in a browser on tapeshelf with `TAPESHELF_DEV=1` and simulated drives. An LTO-7 drive was connected next to an LTO-5 drive, and the plan was applied with **Keep both drives**. A collection of 1.8 MB on two small LTO-5 tapes was moved from drive to drive onto one LTO-7 tape, checked, and replaced in the library. One old tape was then given up as described, and inserted for a job that wanted a blank tape: tapeshelf asked for ERASE. In a second installation, the LTO-5 drive was switched off while it wrote, and the job went on in an LTO-6 drive after **Use this drive instead**. **Check the old tapes** was started there. The numbers and tapes in the pictures are those of the demo mode. Not tried:
+On 2026-12-22, these steps were followed in a browser on tapeshelf with `TAPESHELF_DEV=1` and simulated drives. An LTO-7 drive was connected next to an LTO-5 drive, and the plan was applied with **Keep both drives**. A collection of 1.8 MB on two small LTO-5 tapes was moved from drive to drive onto one LTO-7 tape, checked, and replaced in the library. One old tape was then marked as destroyed, and inserted for a job that wanted a blank tape: tapeshelf asked for ERASE. The button **Nobody needs it** is from the day after. In a second installation, the LTO-5 drive was switched off while it wrote, and the job went on in an LTO-6 drive after **Use this drive instead**. **Check the old tapes** was started there. The numbers and tapes in the pictures are those of the demo mode. Not tried:
 
 | What | Why |
 | --- | --- |
 | real drives and real tapes | none was there. The sentences that depend on one have a mark in the source of this page |
 | a move with one drive, through `/staging` | the tests of tapeshelf do it with simulated tapes |
 | writing the note on an old tape, and the PDF with its stickers | only the page that offers them was seen |
+| giving up an old tape with **Nobody needs it** | the tests of tapeshelf do it with simulated tapes, and then erase the tape for a job |
 | finishing the check of the old tapes | it was cancelled while it asked for the first tape |
 | a tape that is stuck | a simulated drive always gives its tape back |

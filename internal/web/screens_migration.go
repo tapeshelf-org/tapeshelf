@@ -18,6 +18,5 @@ func migrationScreens(s *site) {
 		s.mux.HandleFunc("GET /migration/collections/{id}", access.Read, h.Move)
 		s.mux.HandleFunc("POST /migration/collections/{id}/start", access.Queue, h.Start)
 		s.mux.HandleFunc("POST /jobs/{id}/replace", access.Admin, h.Replace)
-		s.mux.HandleFunc("POST /tapes/{id}/retire", access.Manage, h.Retire)
 	}
 }

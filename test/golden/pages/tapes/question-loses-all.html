@@ -1,0 +1,20 @@
+<section id="tapes-question-T003" class="stack" aria-label="Nobody needs it">
+  <div class="box box--bad">
+    <h3>Nothing else has what is on T003: 100 files.</h3>
+    <p class="small">They are not on your NAS, and no other tape that counts has them, or a check could not read them there. When the cartridge is erased, nobody can bring them back.</p>&#32;
+    <a class="small" href="/tapes/T003/lost/files">See the 100 files</a>
+  </div>
+  <div>
+    <h3>What happens</h3>
+    <ul class="list">
+      <li>T003 becomes retired. It already does not count, because T005 has its place.</li>
+      <li>Its cartridge can be used as a blank tape. Nothing is erased now: that happens only when a job needs a blank tape, you insert this one, and you type ERASE.</li>
+      <li>It is not checked, as before.</li>
+      <li>Nothing can undo this. The files stay on the tape until it is erased, but tapeshelf does not restore from it any more.</li>
+    </ul>
+  </div>
+  <div class="row">
+    <button type="button" id="tapes-question-T003:post:/tapes/T003/give-up:100" class="btn btn--solid btn--40" hx-action="/tapes/T003/give-up" hx-method="post" hx-target="#tapes-question-T003" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;missing&#34;:&#34;100&#34;,&#34;version&#34;:&#34;4&#34;}" hx-confirm="Give up T003, and with it 100 files that nothing else has? Nothing can undo this.">Give up 100 files</button>
+    <button type="button" class="btn btn--40" data-close>Keep the tape</button>
+  </div>
+</section>

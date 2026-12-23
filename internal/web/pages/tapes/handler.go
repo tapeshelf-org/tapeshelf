@@ -50,7 +50,12 @@ type App interface {
 	UnreadForRebuild(ctx context.Context, id string, gone bool) ([]rebuilding.Unread, error)
 	TapeHasSummary(ctx context.Context, t library.Tape) (bool, error)
 
+	MayGiveUp(ctx context.Context, id string) (library.GivingUp, error)
+	BeforeGivingUp(ctx context.Context, id string) (app.GivingUp, error)
+
 	EditTape(ctx context.Context, id string, version int64, set library.Changes) (library.Tape, error)
+	GiveUpTape(ctx context.Context, id string, missing, version int64) (library.Tape, error)
+	RetireTape(ctx context.Context, id string, d library.Disposition, missing, version int64) (library.Tape, error)
 }
 
 // The fragments. Those of the second group have an argument: the list the address of the
@@ -84,6 +89,8 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 	live.AddFor(panelID, access.Read, h.panel, events.TapeUpdated{}, events.CollectionUpdated{}, events.TripUpdated{}, events.SummaryUpdated{}, events.PlacesChanged{},
 		events.DriveUpdated{}, events.QueueChanged{}, events.JobUpdated{}, events.BlankTapesChanged{})
 	live.AddFor(editID, access.Read, h.edit) // a form, so without events
+	// Nothing changes the question while somebody reads it. The answer is refused if it is not right any more.
+	live.AddFor(questionID, access.Manage, h.question)
 	return h
 }
 
@@ -99,10 +106,13 @@ func listOf(v routes.TapesView) string {
 }
 
 func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
-	live := h.live.Page(r)
+	h.page(w, r, h.live.Page(r), view(r.URL.Query()), nil)
+}
+
+// page has a dialog over it, or nil.
+func (h *Handler) page(w http.ResponseWriter, r *http.Request, live *sse.Page, v routes.TapesView, dialog *QuestionDialogVM) {
 	// If this fails, so do the fragments, and they say it.
 	d, _ := h.load(r.Context())
-	v := view(r.URL.Query())
 	_, exists := d.tape(v.Tape)
 	vm := PageVM{
 		Summary: live.Fragment(summaryID),
@@ -111,6 +121,7 @@ func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
 		Panel:   live.Fragment(sse.ID(panelID, v.Tape)),
 		Filter:  newFilter(d, v),
 		Chosen:  v.Tape != "",
+		Dialog:  dialog,
 	}
 	if exists {
 		vm.Edit, vm.EditURL = live.Fragment(sse.ID(editID, v.Tape)), routes.Tape(v.Tape)
@@ -191,6 +202,11 @@ func (h *Handler) panel(ctx context.Context, tape string) (templ.Component, erro
 		}
 		d.cannotRead = h.app.CannotRead(t)
 		if d.unread, err = h.app.UnreadForRebuild(ctx, tape, false); err != nil {
+			return nil, err
+		}
+	}
+	if t, ok := d.tape(tape); ok && t.Superseded() {
+		if d.giveUp, err = h.app.MayGiveUp(ctx, tape); err != nil {
 			return nil, err
 		}
 	}

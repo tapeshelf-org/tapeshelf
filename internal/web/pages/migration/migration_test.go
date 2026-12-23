@@ -736,23 +736,16 @@ func TestStart(t *testing.T) {
 	}
 }
 
-// replacing notes what the buttons Replace and Mark later send.
+// replacing notes what the button Replace sends.
 type replacing struct {
 	App
 	job, missing int64
 	keep         bool
-	retired      string
-	disposition  library.Disposition
 }
 
 func (a *replacing) ReplaceTapes(_ context.Context, job, missing int64, keep bool) ([]library.Tape, error) {
 	a.job, a.missing, a.keep = job, missing, keep
 	return nil, nil
-}
-
-func (a *replacing) RetireTape(_ context.Context, id string, d library.Disposition, _, _ int64) (library.Tape, error) {
-	a.retired, a.disposition = id, d
-	return library.Tape{}, nil
 }
 
 // The button Replace says how many files the new tapes lack, and whether old tapes stay as copies. A
@@ -886,9 +879,5 @@ func TestReplaceAndMarks(t *testing.T) {
 	send(routes.JobReplace(57), nil, map[string]string{"id": "57"}, h.Replace)
 	if a.missing != 0 || !a.keep {
 		t.Errorf("Replace sends %+v", a)
-	}
-	send(routes.TapeRetire("T006"), url.Values{"disposition": {"later"}}, map[string]string{"id": "T006"}, h.Retire)
-	if a.retired != "T006" || a.disposition != library.Later {
-		t.Errorf("Mark later sends %+v", a)
 	}
 }

@@ -37,6 +37,7 @@ type PageVM struct {
 	// in place of the list, and BackURL leads there.
 	Chosen  bool
 	BackURL string
+	Dialog  *QuestionDialogVM // nil unless the address is that of the dialog
 }
 
 // SummaryVM is the line under the title.
@@ -117,6 +118,7 @@ type PanelVM struct {
 	Check             ui.Action
 	CannotCheck       string // why there is no button for it, or ""
 	LabelURL, LostURL string
+	GiveUp            GiveUpVM
 }
 
 // NoticeVM is a box about what somebody should know or do.
@@ -167,6 +169,7 @@ type data struct {
 	summary     bool              // the summary of the collection has an entry for the tape of the panel
 	cannotRead  bool              // no drive here can read that tape
 	unread      []rebuilding.Unread
+	giveUp      library.GivingUp // whether somebody can give up that tape, if it is an old one
 }
 
 func (d data) tape(id string) (library.Tape, bool) {
@@ -743,6 +746,9 @@ func newPanel(d data, id string, now time.Time) PanelVM {
 			vm.Check, vm.CannotCheck = ui.Action{}, copy.TapeCannotCheck(id)
 		}
 		vm.LabelURL, vm.LostURL = routes.TapeLabels(id), routes.TapeLost(id)
+	}
+	if d.giveUp.Tape.ID == t.ID {
+		vm.GiveUp = newGiveUp(d.giveUp)
 	}
 	return vm
 }

@@ -34,6 +34,21 @@ func (a *App) RetireTape(context.Context, string, library.Disposition, int64, in
 	return library.Tape{}, Refused()
 }
 
+// MayGiveUp is refused for every tape, because no tape of the household has taken the place of another one.
+func (a *App) MayGiveUp(ctx context.Context, id string) (library.GivingUp, error) {
+	t, err := a.Tape(ctx, id)
+	return library.GivingUp{Tape: t, Refused: library.NotOld}, err
+}
+
+func (a *App) BeforeGivingUp(ctx context.Context, id string) (app.GivingUp, error) {
+	g, err := a.MayGiveUp(ctx, id)
+	return app.GivingUp{GivingUp: g}, err
+}
+
+func (a *App) GiveUpTape(context.Context, string, int64, int64) (library.Tape, error) {
+	return library.Tape{}, Refused()
+}
+
 // migrate collects what the household has, and leaves the rest to app.
 func (h *household) migrate(r app.MigrationRequest) app.MigrationPlan {
 	s := app.MigrationState{

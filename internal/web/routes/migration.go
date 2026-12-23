@@ -52,6 +52,10 @@ func JobReplaceKeeping(id int64, keep bool) string {
 // TapeRetire says what happens to a tape that was replaced.
 func TapeRetire(id string) string { return Tape(id) + "/retire" }
 
+// TapeGiveUp is the question whether nobody needs an old tape any more, a dialog over the page Tapes.
+// A POST there says that nobody does.
+func TapeGiveUp(id string) string { return Tape(id) + "/give-up" }
+
 // TapeStickers is the page Print labels with the tapes that were replaced.
 func TapeStickers(ids ...string) string {
 	return Labels() + "?" + url.Values{"select": {"tapes"}, "tapes": ids}.Encode()

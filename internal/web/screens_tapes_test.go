@@ -22,6 +22,9 @@ var tapesBuilders = map[string]builder{
 
 	"BlankTapes": {"PUT", routes.BlankTapes(), "PUT /inventory/blank-tapes"},
 
+	"TapeRetire": {"POST", routes.TapeRetire("a b/c"), "POST /tapes/{id}/retire"},
+	"TapeGiveUp": {"GET", routes.TapeGiveUp("a b/c"), "GET /tapes/{id}/give-up"},
+
 	"TapeCopy": {"GET", routes.TapeCopy("a b/c"), "GET /tapes/{id}/copy"},
 
 	"TapeUnreadable": {"GET", routes.TapeUnreadable("a b/c", true, "x"), "GET /tapes/{id}/unreadable"},

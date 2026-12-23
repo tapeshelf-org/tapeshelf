@@ -162,6 +162,7 @@ templ Panel(vm PanelVM) {
 				if vm.LostURL != "" {
 					<a class="small" href={ vm.LostURL }>{ copy.TapeMarkLost }</a>
 				}
+				@giveUp(vm.GiveUp)
 			}
 		}
 	</section>

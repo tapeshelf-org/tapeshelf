@@ -42,6 +42,11 @@ templ Page(vm PageVM) {
 				</aside>
 			}
 		</div>
+		@ui.DialogPlace(placeID) {
+			if vm.Dialog != nil {
+				@QuestionDialog(*vm.Dialog)
+			}
+		}
 	}
 }
 

@@ -86,6 +86,17 @@ func TestAWrongTapeOfTheCatalogStays(t *testing.T) {
 			t.Errorf("the job took %d more steps while T004 stayed, which is %+v", steps.Load()-looked, ours.State())
 		}
 
+		// Somebody takes it out and inserts it again, maybe after a decision about it: one more look.
+		if err := drive.PullOut(); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Minute)
+		insert(t, drive, ours)
+		time.Sleep(10 * time.Minute)
+		if now := steps.Load(); now != looked+1 || ours.State().Ejected {
+			t.Errorf("the job took %d more steps when T004 came back, want 1", now-looked)
+		}
+
 		// What "Eject now" does, then the right one.
 		if err := drive.Eject(); err != nil {
 			t.Fatal(err)

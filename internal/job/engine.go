@@ -232,7 +232,7 @@ func (e *Engine) startWorkers(ctx context.Context) {
 	defer e.mu.Unlock()
 	for _, d := range list {
 		if e.workers[d.Serial] == nil {
-			w := &worker{Engine: e, serial: d.Serial, wake: make(chan struct{}, 1)}
+			w := &worker{Engine: e, serial: d.Serial, wake: make(chan struct{}, 1), emptied: map[int64]bool{}}
 			e.workers[d.Serial] = w.wake
 			// It stays for good. Without its drive it does nothing.
 			e.tasks.Go(func() { w.work(ctx) })

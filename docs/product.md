@@ -603,7 +603,7 @@ A job that needs a blank tape, also a drive test, does this:
 | a tape whose chip or data the drive cannot identify, or one that cannot be used, see "Generations" | Ejected. There is no question about it. |
 | a cleaning cartridge | It cleans the drive, the date is recorded, and the job asks for its tape again. |
 
-**Tapes that were in the library.** The question comes only for a tape that the user has marked as destroyed or retired. It says which tape it was and how many of its files exist nowhere else. A tape that counts, and one marked as lost, damaged or replaced, is never offered, also if all its files have a copy elsewhere: a lost one was just found, a damaged one may have the last copy of a file, and a replaced one still has its files. The message says what to do instead. The same is true for a copy of the volume on another cartridge.
+**Tapes that were in the library.** The question comes only for a tape that the user has marked as destroyed or retired. It says which tape it was and how many of its files exist nowhere else. A tape that counts, and one marked as lost, damaged or replaced, is never offered, also if all its files have a copy elsewhere: a lost one was just found, a damaged one may have the last copy of a file, and a replaced one still has its files. The message says what to do instead. A tape that the job has left in the drive is looked at once more when somebody has taken it out and inserts it again, so a decision about it counts for the job that waits. The same is true for a copy of the volume on another cartridge.
 
 **Tapes of another tapeshelf,** with another prefix or another catalog, are like the tapes of any other program: this instance cannot know whether somebody counts on them. The question says that tapeshelf has written the tape, with its number and its collection, and warns that a lost catalog can be recovered from it.
 
@@ -1748,6 +1748,22 @@ Nothing changes in the library until somebody presses "Replace in library". Then
 - **Keep it:** a replaced tape becomes the first copy that its volume lacks. It is the same as "Keep it" for a tape that was found again, with the same rules. Its check is due at once.
 - **Later:** the note is not written while the tape is in the drive now, but when it is inserted the next time.
 - **Nobody needs it:** the tape is retired, and may be used as a blank one. Nothing is erased; that happens only when a job takes the tape and somebody confirms it. It is refused while a job needs the tape, and if files of it are neither on the NAS nor on another tape that counts, unless the request says how many. No old tape is retired by itself.
+
+**The button "Nobody needs it"** is in the details of a replaced tape and of an older copy on Tapes, and nowhere else (the decision of the owner of 2026-12-23). It opens a question, which says:
+
+- how many files of the tape exist nowhere else, with a list of them, and where the others are. A file that a check could not read on another tape does not count as being there. If the last scan has not come to its end, could not look into a folder of the collection, or another tape with the files has to be checked itself, the question says that nobody knows for sure;
+- what happens: the tape is retired, its checks end, and its cartridge can be used as a blank tape. Nothing is erased now. If the collection keeps several copies, a new one can become due;
+- that nothing can undo it. A retired tape can only be marked as destroyed. Its files stay on it until it is erased, but tapeshelf does not restore from it any more.
+
+If files exist nowhere else, or the catalog does not know what is on the tape, a second question names that before anything happens. The number is counted again in the transaction that retires the tape. If it has changed, or the tape has, nothing happens, and the question comes back with the new number.
+
+The page has a sentence in place of the button in these cases:
+
+- **A job needs the tape.** The sentence has the number of the job.
+- **The tape may be all that is left of its volume**, because no newer tape with the same volumes counts any more. A new tape has to be made first, by a rebuild or a move, which takes what it needs from this one. That is so even if every file is on the NAS now, because then nothing on tape would be left of the volume. Somebody who has thrown the tape away can still mark it as destroyed.
+- **A snapshot on the tape is on no other tape that counts.** The number of files does not say that.
+
+The API has only the rules above, "Nobody needs it": it refuses neither of the last two cases.
 
 **The note on an old tape** says which tape has the files now, so that nobody mistakes the cartridge. It consists of the name in the chip of the cartridge, such as "PS5 Vol. 3 · copy 2 of T012", the file `/_tapeshelf/REPLACED.txt`, and the sticker, which a person puts on. The sticker is in "Labels".
 
