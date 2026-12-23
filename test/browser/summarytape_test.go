@@ -103,6 +103,8 @@ func TestTheSummaryOfATape(t *testing.T) {
 	shows("after the link", "?tape=T007", "T007", "1,671 versions of games")
 
 	// The tape leaves the house while somebody is choosing.
+	// The page is complete when the frame has loaded for the first time, which does not count.
+	p.waitUntil("the frame is loaded for the first time", `document.readyState === "complete"`)
 	p.run(`window.loads = 0; document.querySelector("iframe").addEventListener("load", () => loads++); window.kept = document.querySelector("iframe"); kept.src += ""`)
 	p.waitUntil("the frame is loaded", `loads === 1`)
 	p.run(chosen + ` = ""`)
@@ -138,6 +140,7 @@ func TestTheSummaryOfATape(t *testing.T) {
 	shows("after the menu once more", "?tape=T007", "T007", "1,671 versions of games")
 
 	// Only a new summary loads the frame again, and it is that of the same tape.
+	p.waitUntil("the frame is loaded for the first time", `document.readyState === "complete"`)
 	p.run(`window.loads = 0; document.querySelector("iframe").addEventListener("load", () => loads++)`)
 	a.next.Store(true)
 	bus.Publish(events.SummaryUpdated{Collection: "retro-games"})
