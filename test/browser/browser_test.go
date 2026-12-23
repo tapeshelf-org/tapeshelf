@@ -332,9 +332,19 @@ func (p *page) run(script string) {
 	p.do("run "+script, chromedp.Evaluate[chromedp.Void](script, chromedp.EvalAwaitPromise))
 }
 
-// click clicks the first element that a CSS selector finds.
+// click clicks the first element that a CSS selector finds. The mouse goes to where the element is
+// at first, so click waits until it has been in one place for a few frames: when the notice about
+// the connection goes, for example, everything below it moves.
 func (p *page) click(selector string) {
 	p.t.Helper()
+	p.waitUntil(selector+" is in one place", fmt.Sprintf(`(() => {
+		const { x, y, width, height } = document.querySelector(%q)?.getBoundingClientRect() ?? {};
+		const place = [%[1]q, x, y, width, height].join();
+		window.inPlace = window.inPlace?.place === place ? { place, frames: window.inPlace.frames + 1 } : { place, frames: 0 };
+		if (x === undefined || window.inPlace.frames < 3) return false;
+		delete window.inPlace;
+		return true;
+	})()`, selector))
 	p.do("click "+selector, chromedp.Click(chromedp.CSS(selector)))
 }
 
