@@ -1,0 +1,20 @@
+<div id="collections-chooser-chosen" class="chooser-chosen">
+  <div data-chosen="folder" hidden></div>
+  <div class="chooser-side">
+    <div class="chooser-head">
+      <h3>Chosen folders</h3>
+    </div>
+    <p class="small">Tick the folders on the list. Then you see what is in them.</p>
+  </div>
+  <div class="chooser-foot">
+    <div class="grow">
+      <p role="status">
+        <b>No folder is ticked</b>
+      </p>
+      <p class="small">Nothing is written yet, and nothing on the NAS changes.</p>
+      <div id="collections-chooser-chosen-error" class="error action-error" role="alert"></div>
+    </div>
+    <button type="button" class="btn btn--44" data-close>Cancel</button>
+    <button type="button" id="collections-chooser-chosen:post:/collections/ps5/folders/batch" class="btn btn--primary btn--44" hx-action="/collections/ps5/folders/batch" hx-method="post" hx-target="#collections-chooser-chosen" hx-swap="outerMorph" hx-sync="drop" aria-disabled="true">Add</button>
+  </div>
+</div>

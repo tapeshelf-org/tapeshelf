@@ -291,7 +291,7 @@ Open `http://<address of the NAS>:8420` again and go through the five pages. [Fi
 
 1. **Drive.** "Run test" is optional. It needs a blank tape, writes 2 GB to it and erases it. If the tape has data, the test writes nothing and asks first; the page links to where you answer.
 2. **Storage**, as in step 5.
-3. **Your data.** Add collections, from the suggestions or with "New collection". Then press "Scan now", because a scan has to count what is in them.
+3. **Your data.** Add collections, from the suggestions or with "New collection", where you tick the folders of one. Then press "Scan now", because a scan has to count what is in them.
 4. **Plan.** The first collection goes on tape 1.
 5. **First tape.** "Start writing tape 1" works as soon as a blank tape is in the drive. "Skip, I'll insert it later" works at any time, also without a drive. Both finish the setup.
 

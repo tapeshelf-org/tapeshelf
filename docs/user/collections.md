@@ -37,19 +37,19 @@ If you are not sure, ask yourself whether you will ever want a folder back as it
 
 ## A new collection
 
-1. Press **New collection** on **Collections**.
-2. Choose the kind.
-3. Type a **Name**. It has to be a new one, because it is also on the labels of the tapes.
-4. Press **+ Add folder**, and tick folders of the list. For a folder that is not in it, type its whole path below the list and press **Add**.
-5. For an Archive or Photos collection, tick **Let me choose the items first** if only a part of it goes on tape. Otherwise, everything does.
-6. Leave the rest as it is, if you like. **Show these settings** shows the ones for copies and tapes, and you can change all of them later. **Work it out** counts what is in the folders and how many tapes that takes.
+1. Press **New collection** on **Collections**. A dialog has the folders of the NAS on the left, with a box before each.
+2. Tick the folders. The number is up to you, and they can be in different places. [Add folders](first-setup.md#4-add-folders) says how to find some in a long list.
+3. Type a **Name**, or keep the one that is suggested. It has to be a new one, because it is also on the labels of the tapes.
+4. Choose the **Kind**.
+5. If only a part of an Archive or Photos collection goes on tape, open **More settings** and tick **Let me choose the items first**. Otherwise, everything does.
+6. **More settings** also has the copies and what else the kind needs. You can change all of it later. **Work it out** counts what is in the folders and how many tapes that takes.
 7. Press **Create collection**.
 
-![The page New collection, with the three kinds, the name and the folders, and what this would archive](screenshots/11-NewCollection.png)
+![The dialog New collection, with the folders to tick on the left, and the name and the three kinds on the right](screenshots/11-NewCollection.png)
 
-You should see the new card on **Collections**, with **Not scanned yet**. Press **Scan now**, or wait for the scan of the next night. When the scan has ended, the card has the size of the collection. If you wanted to choose the items first, the page **Choose items** opens instead of **Collections**.
+You should see the new card on **Collections**, with **Not scanned yet**. Press **Scan now**, or wait for the scan of the next night. When the scan has ended, the card has the size of the collection. If you wanted to choose the items first, the page **Choose items** opens instead.
 
-For one folder there is a shorter way: next to each folder under **Not in a collection**, **Add to collection…** puts it into a collection that exists, or begins a new one.
+For a folder without a collection there is a shorter way: next to it under **Not in a collection**, **Add to collection…** opens the dialog with this folder ticked, and you can tick more. To give a collection more folders later, press **+ Add folders** on its settings.
 
 ## Folders
 

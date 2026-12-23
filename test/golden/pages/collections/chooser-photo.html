@@ -1,0 +1,620 @@
+<dialog id="collections-chooser" class="dialog" aria-labelledby="collections-chooser-title" data-modal data-opener="dialog:/collections/new?folder=%2Fstorage%2Fhome%2Fshared%2Fscans-1990s&amp;kind=photos&amp;name=Scans+of+family+photos">
+  <div class="dialog-head">
+    <h2 id="collections-chooser-title">New collection</h2>
+    <button type="button" class="btn btn--bare" data-close aria-label="Close">×</button>
+  </div>
+  <form id="collections-chooser-find" class="chooser-find" role="search" hx-get="/collections/folders/tree" hx-trigger="submit, input changed delay:300ms from:#collections-chooser-q" hx-target="#collections-chooser-tree" hx-swap="outerMorph" hx-sync="replace">
+    <input type="hidden" name="for" value="+">
+    &#32;
+    <label for="collections-chooser-q" class="small muted">Filter by name, or type a path</label>&#32;
+    <input id="collections-chooser-q" type="search" name="q" placeholder="such as cps or /storage/home" autocomplete="off" autocapitalize="off" spellcheck="false" aria-controls="collections-chooser-tree">
+    &#32;
+    <span data-open="unfolded" hidden></span>
+  </form>&#32;
+  <form id="collections-chooser-form" class="chooser" novalidate data-refills hx-post="/collections/folders/chosen" hx-trigger="change" hx-target="#collections-chooser-chosen" hx-swap="outerMorph" hx-sync="replace">
+    <input type="hidden" name="for" value="+">
+    <div class="chooser-tree">
+      <div id="collections-chooser-tree">
+        <ul class="tree" role="tree" aria-label="Folders" aria-multiselectable="true" data-included="This folder comes with the ticked folder around it. To leave it out, untick that one, and tick the others in it.">
+          &#32;
+          <li id="collections-folder-_L3N0b3JhZ2UvY2xvdWQ" role="treeitem" data-value="/storage/cloud" aria-labelledby="collections-folder-_L3N0b3JhZ2UvY2xvdWQ-label" aria-expanded="false" tabindex="-1">
+            <div class="tree-row">
+              <span class="tree-toggle" aria-hidden="true"></span>&#32;
+              <input type="checkbox" tabindex="-1" aria-hidden="true">
+              &#32;
+              <span id="collections-folder-_L3N0b3JhZ2UvY2xvdWQ-label" class="tree-text">
+                <span class="tree-label">cloud/</span>&#32;
+                <span class="tree-note">
+                  <span class="dot">
+                    <span class="dot-mark fill--grey" aria-hidden="true"></span>&#32;
+                    <span>not scanned</span>
+                  </span>
+                </span>&#32;
+              </span>
+            </div>
+            <ul role="group" data-loading="Reading the folder…" hx-get="/collections/folders/tree?for=%2B&amp;in=%2Fstorage%2Fcloud" hx-trigger="open" hx-swap="innerHTML" hx-sync="drop"></ul>
+          </li>
+          <li id="collections-folder-_L3N0b3JhZ2UvZG9jcw" role="treeitem" data-value="/storage/docs" data-apart data-why="This folder belongs to Projects &amp; docs. Remove it there first." aria-labelledby="collections-folder-_L3N0b3JhZ2UvZG9jcw-label" aria-expanded="false" tabindex="-1">
+            <div class="tree-row">
+              <span class="tree-toggle" aria-hidden="true"></span>&#32;
+              <input type="checkbox" tabindex="-1" aria-hidden="true" disabled>
+              &#32;
+              <span id="collections-folder-_L3N0b3JhZ2UvZG9jcw-label" class="tree-text">
+                <span class="tree-label">docs/</span>&#32;
+                <span class="tree-note">
+                  <span class="dot">
+                    <span class="dot-mark" aria-hidden="true"></span>&#32;
+                    <span>Projects &amp; docs</span>
+                  </span>
+                </span>&#32;
+                <span class="tree-aside">12 GB</span>
+              </span>
+            </div>
+            <ul role="group" data-loading="Reading the folder…" hx-get="/collections/folders/tree?for=%2B&amp;in=%2Fstorage%2Fdocs" hx-trigger="open" hx-swap="innerHTML" hx-sync="drop"></ul>
+          </li>
+          <li id="collections-folder-_L3N0b3JhZ2UvZ2FtZXM" role="treeitem" data-value="/storage/games" aria-labelledby="collections-folder-_L3N0b3JhZ2UvZ2FtZXM-label" aria-expanded="false" tabindex="-1">
+            <div class="tree-row">
+              <span class="tree-toggle" aria-hidden="true"></span>&#32;
+              <input type="checkbox" tabindex="-1" aria-hidden="true">
+              &#32;
+              <span id="collections-folder-_L3N0b3JhZ2UvZ2FtZXM-label" class="tree-text">
+                <span class="tree-label">games/</span>&#32;
+                <span class="tree-note">
+                  <span class="dot">
+                    <span class="dot-mark fill--green" aria-hidden="true"></span>&#32;
+                    <span>parts in PS5, PS4, Retro Games</span>
+                  </span>
+                </span>&#32;
+                <span class="tree-aside">9.10 TB</span>
+              </span>
+            </div>
+            <ul role="group" data-loading="Reading the folder…" hx-get="/collections/folders/tree?for=%2B&amp;in=%2Fstorage%2Fgames" hx-trigger="open" hx-swap="innerHTML" hx-sync="drop"></ul>
+          </li>
+          <li id="collections-folder-_L3N0b3JhZ2UvaG9tZQ" role="treeitem" data-value="/storage/home" aria-labelledby="collections-folder-_L3N0b3JhZ2UvaG9tZQ-label" aria-expanded="true" tabindex="-1">
+            <div class="tree-row">
+              <span class="tree-toggle" aria-hidden="true"></span>&#32;
+              <input type="checkbox" tabindex="-1" aria-hidden="true">
+              &#32;
+              <span id="collections-folder-_L3N0b3JhZ2UvaG9tZQ-label" class="tree-text">
+                <span class="tree-label">home/</span>&#32;
+                <span class="tree-note">
+                  <span class="dot">
+                    <span class="dot-mark fill--green" aria-hidden="true"></span>&#32;
+                    <span>parts in Family archive</span>
+                  </span>
+                </span>&#32;
+                <span class="tree-aside">1.17 TB</span>
+              </span>
+            </div>
+            <ul role="group" data-loading="Reading the folder…" hx-get="/collections/folders/tree?for=%2B&amp;in=%2Fstorage%2Fhome" hx-trigger="open" hx-swap="innerHTML" hx-sync="drop">
+              <li id="collections-folder-_L3N0b3JhZ2UvaG9tZQ-all" role="treeitem" tabindex="-1" data-all="/storage/home" data-names="">
+                <div class="tree-row">
+                  <span class="tree-text text-info">Tick all 2 in home/</span>
+                </div>
+              </li>
+              <li id="collections-folder-_L3N0b3JhZ2UvaG9tZS9taWtvbGFq" role="treeitem" data-value="/storage/home/mikolaj" aria-labelledby="collections-folder-_L3N0b3JhZ2UvaG9tZS9taWtvbGFq-label" aria-expanded="false" tabindex="-1">
+                <div class="tree-row">
+                  <span class="tree-toggle" aria-hidden="true"></span>&#32;
+                  <input type="checkbox" tabindex="-1" aria-hidden="true">
+                  &#32;
+                  <span id="collections-folder-_L3N0b3JhZ2UvaG9tZS9taWtvbGFq-label" class="tree-text">
+                    <span class="tree-label">mikolaj/</span>&#32;
+                    <span class="tree-note">no collection</span>&#32;
+                    <span class="tree-aside">658 GB</span>
+                  </span>
+                </div>
+                <ul role="group" data-loading="Reading the folder…" hx-get="/collections/folders/tree?for=%2B&amp;in=%2Fstorage%2Fhome%2Fmikolaj" hx-trigger="open" hx-swap="innerHTML" hx-sync="drop"></ul>
+              </li>
+              <li id="collections-folder-_L3N0b3JhZ2UvaG9tZS9zY2Fucw" role="treeitem" data-value="/storage/home/scans" data-apart data-why="This folder belongs to Family archive. Remove it there first." aria-labelledby="collections-folder-_L3N0b3JhZ2UvaG9tZS9zY2Fucw-label" aria-expanded="false" tabindex="-1">
+                <div class="tree-row">
+                  <span class="tree-toggle" aria-hidden="true"></span>&#32;
+                  <input type="checkbox" tabindex="-1" aria-hidden="true" disabled>
+                  &#32;
+                  <span id="collections-folder-_L3N0b3JhZ2UvaG9tZS9zY2Fucw-label" class="tree-text">
+                    <span class="tree-label">scans/</span>&#32;
+                    <span class="tree-note">
+                      <span class="dot">
+                        <span class="dot-mark fill--green" aria-hidden="true"></span>&#32;
+                        <span>Family archive</span>
+                      </span>
+                    </span>&#32;
+                    <span class="tree-aside">210 GB</span>
+                  </span>
+                </div>
+                <ul role="group" data-loading="Reading the folder…" hx-get="/collections/folders/tree?for=%2B&amp;in=%2Fstorage%2Fhome%2Fscans" hx-trigger="open" hx-swap="innerHTML" hx-sync="drop"></ul>
+              </li>
+              <li id="collections-folder-_L3N0b3JhZ2UvaG9tZS9zaGFyZWQ" role="treeitem" data-value="/storage/home/shared" aria-labelledby="collections-folder-_L3N0b3JhZ2UvaG9tZS9zaGFyZWQ-label" aria-expanded="true" tabindex="-1">
+                <div class="tree-row">
+                  <span class="tree-toggle" aria-hidden="true"></span>&#32;
+                  <input type="checkbox" tabindex="-1" aria-hidden="true">
+                  &#32;
+                  <span id="collections-folder-_L3N0b3JhZ2UvaG9tZS9zaGFyZWQ-label" class="tree-text">
+                    <span class="tree-label">shared/</span>&#32;
+                    <span class="tree-note">no collection</span>&#32;
+                    <span class="tree-aside">300 GB</span>
+                  </span>
+                </div>
+                <ul role="group" data-loading="Reading the folder…" hx-get="/collections/folders/tree?for=%2B&amp;in=%2Fstorage%2Fhome%2Fshared" hx-trigger="open" hx-swap="innerHTML" hx-sync="drop">
+                  <li id="collections-folder-_L3N0b3JhZ2UvaG9tZS9zaGFyZWQvc2NhbnMtMTk5MHM" role="treeitem" data-value="/storage/home/shared/scans-1990s" aria-labelledby="collections-folder-_L3N0b3JhZ2UvaG9tZS9zaGFyZWQvc2NhbnMtMTk5MHM-label" aria-expanded="false" tabindex="0">
+                    <div class="tree-row">
+                      <span class="tree-toggle" aria-hidden="true"></span>&#32;
+                      <input type="checkbox" tabindex="-1" aria-hidden="true">
+                      &#32;
+                      <span id="collections-folder-_L3N0b3JhZ2UvaG9tZS9zaGFyZWQvc2NhbnMtMTk5MHM-label" class="tree-text">
+                        <span class="tree-label">scans-1990s/</span>&#32;
+                        <span class="tree-note">no collection</span>&#32;
+                        <span class="tree-aside">48 GB</span>
+                      </span>
+                    </div>
+                    <ul role="group" data-loading="Reading the folder…" hx-get="/collections/folders/tree?for=%2B&amp;in=%2Fstorage%2Fhome%2Fshared%2Fscans-1990s" hx-trigger="open" hx-swap="innerHTML" hx-sync="drop"></ul>
+                  </li>
+                </ul>
+              </li>
+            </ul>
+          </li>
+          <li id="collections-folder-_L3N0b3JhZ2UvbW92aWVz" role="treeitem" data-value="/storage/movies" data-apart data-why="Somebody has left this folder out on purpose. Put it back first, under “Not in a collection”." aria-labelledby="collections-folder-_L3N0b3JhZ2UvbW92aWVz-label" aria-expanded="false" tabindex="-1">
+            <div class="tree-row">
+              <span class="tree-toggle" aria-hidden="true"></span>&#32;
+              <input type="checkbox" tabindex="-1" aria-hidden="true" disabled>
+              &#32;
+              <span id="collections-folder-_L3N0b3JhZ2UvbW92aWVz-label" class="tree-text">
+                <span class="tree-label">movies/</span>&#32;
+                <span class="tree-note">
+                  <span class="dot">
+                    <span class="dot-mark fill--grey" aria-hidden="true"></span>&#32;
+                    <span>left out, parts in Family archive</span>
+                  </span>
+                </span>&#32;
+                <span class="tree-aside">6.30 TB</span>
+              </span>
+            </div>
+            <ul role="group" data-loading="Reading the folder…" hx-get="/collections/folders/tree?for=%2B&amp;in=%2Fstorage%2Fmovies" hx-trigger="open" hx-swap="innerHTML" hx-sync="drop"></ul>
+          </li>
+          <li id="collections-folder-_L3N0b3JhZ2UvcGhvdG9z" role="treeitem" data-value="/storage/photos" data-apart data-why="This folder belongs to Photos. Remove it there first." aria-labelledby="collections-folder-_L3N0b3JhZ2UvcGhvdG9z-label" aria-expanded="false" tabindex="-1">
+            <div class="tree-row">
+              <span class="tree-toggle" aria-hidden="true"></span>&#32;
+              <input type="checkbox" tabindex="-1" aria-hidden="true" disabled>
+              &#32;
+              <span id="collections-folder-_L3N0b3JhZ2UvcGhvdG9z-label" class="tree-text">
+                <span class="tree-label">photos/</span>&#32;
+                <span class="tree-note">
+                  <span class="dot">
+                    <span class="dot-mark fill--violet" aria-hidden="true"></span>&#32;
+                    <span>Photos</span>
+                  </span>
+                </span>&#32;
+                <span class="tree-aside">3.00 TB</span>
+              </span>
+            </div>
+            <ul role="group" data-loading="Reading the folder…" hx-get="/collections/folders/tree?for=%2B&amp;in=%2Fstorage%2Fphotos" hx-trigger="open" hx-swap="innerHTML" hx-sync="drop"></ul>
+          </li>
+          <li id="collections-folder-_L3N0b3JhZ2UvcHJvamVjdHM" role="treeitem" data-value="/storage/projects" data-apart data-why="This folder belongs to Projects &amp; docs. Remove it there first." aria-labelledby="collections-folder-_L3N0b3JhZ2UvcHJvamVjdHM-label" aria-expanded="false" tabindex="-1">
+            <div class="tree-row">
+              <span class="tree-toggle" aria-hidden="true"></span>&#32;
+              <input type="checkbox" tabindex="-1" aria-hidden="true" disabled>
+              &#32;
+              <span id="collections-folder-_L3N0b3JhZ2UvcHJvamVjdHM-label" class="tree-text">
+                <span class="tree-label">projects/</span>&#32;
+                <span class="tree-note">
+                  <span class="dot">
+                    <span class="dot-mark" aria-hidden="true"></span>&#32;
+                    <span>Projects &amp; docs, parts in Family archive</span>
+                  </span>
+                </span>&#32;
+                <span class="tree-aside">310 GB</span>
+              </span>
+            </div>
+            <ul role="group" data-loading="Reading the folder…" hx-get="/collections/folders/tree?for=%2B&amp;in=%2Fstorage%2Fprojects" hx-trigger="open" hx-swap="innerHTML" hx-sync="drop"></ul>
+          </li>
+        </ul>
+        <p class="tree-said" role="status" hx-morph-skip></p>
+      </div>
+      <p class="hint">A folder has everything in it, except the parts that belong to another collection. To move such a part, tick its own folder. With Shift, a click ticks all folders since the last one.</p>
+    </div>
+    <div id="collections-chooser-chosen" class="chooser-chosen">
+      <div data-chosen="folder" hidden>
+        <input type="hidden" name="folder" value="/storage/home/shared/scans-1990s">
+      </div>
+      <div class="chooser-side">
+        <div class="chooser-head">
+          <h3>Chosen folders</h3>
+        </div>
+        <ul class="chooser-folders" aria-label="Chosen folders">
+          <li id="collections-folder-_L3N0b3JhZ2UvaG9tZS9zaGFyZWQvc2NhbnMtMTk5MHM-chosen">
+            <div class="grow">
+              <code class="path" title="/storage/home/shared/scans-1990s">
+                <span class="path-above">/storage/home/shared/</span>
+                <span class="path-name">scans-1990s</span>
+              </code>
+            </div>
+            <span class="small muted">48 GB</span>&#32;
+            <button type="button" id="collections-folder-_L3N0b3JhZ2UvaG9tZS9zaGFyZWQvc2NhbnMtMTk5MHM-chosen-out" class="btn btn--bare" data-drop="/storage/home/shared/scans-1990s" aria-label="Take out, /storage/home/shared/scans-1990s">×</button>
+          </li>
+        </ul>
+        <p class="small muted">2,140 files</p>&#32;
+        <div class="chooser-group">
+          <input type="hidden" name="suggested" value="Scans-1990s">
+          &#32;
+          <input type="hidden" name="suggested_kind" value="archive">
+          <div>
+            <label class="field">
+              Name
+              <input id="collections-new-name" name="name" value="Scans of family photos" autocomplete="off" required data-quiet data-enter="collections-chooser-chosen:post:/collections">
+            </label>
+          </div>
+        </div>
+        <fieldset class="chooser-group">
+          <legend>Kind</legend>
+          <div class="collection-kinds">
+            <label class="choice choice--card">
+              <input type="radio" name="kind" value="archive">
+              &#32;
+              <span class="choice-text">
+                <span class="choice-title"></span>&#32;
+                <span class="row">
+                  <span class="pill pill--ok">Archive</span>
+                  <span class="muted">you mostly add</span>
+                </span>&#32;
+                <span>Every file that ever appeared is kept. New files go to the open volume until it&#39;s full, then Vol. 2 starts.</span>&#32;
+                <span class="hint">For things that arrive and don&#39;t change.</span>
+              </span>
+            </label>
+            <label class="choice choice--card">
+              <input type="radio" name="kind" value="snapshot">
+              &#32;
+              <span class="choice-text">
+                <span class="choice-title"></span>&#32;
+                <span class="row">
+                  <span class="pill pill--warn">Snapshot</span>
+                  <span class="muted">you edit and delete</span>
+                </span>&#32;
+                <span>How the folders looked on each date, deletions included. One full copy per tape, then only changes.</span>&#32;
+                <span class="hint">For work in progress you may want to roll back.</span>
+              </span>
+            </label>
+            <label class="choice choice--card">
+              <input type="radio" name="kind" value="photos" checked>
+              &#32;
+              <span class="choice-text">
+                <span class="choice-title"></span>&#32;
+                <span class="row">
+                  <span class="pill pill--violet">Photos</span>
+                  <span class="muted">an Archive you can see</span>
+                </span>&#32;
+                <span>Written like an Archive, plus a small preview of every image and video, 96 to 400 px, in tapeshelf and on each tape.</span>&#32;
+                <span class="hint">For photos and home videos you&#39;ll look for by eye.</span>
+              </span>
+            </label>
+          </div>
+        </fieldset>
+        <details id="collections-chooser-more">
+          <summary class="small">More settings</summary>
+          <div class="collection-fields">
+            <div>
+              <input type="hidden" name="include_subfolders" value="false">
+              <label class="choice">
+                <input type="checkbox" name="include_subfolders" value="true" checked>
+                &#32;
+                <span class="choice-text">
+                  <span class="choice-title">Include the subfolders</span>&#32;
+                  <span class="choice-note">Without this, only the files directly in the chosen folders belong to the collection.</span>
+                </span>
+              </label>
+            </div>
+            <div class="for-archive">
+              <input type="hidden" name="archive.new_items" value="now">
+              <label class="choice">
+                <input type="checkbox" name="archive.new_items" value="later">
+                &#32;
+                <span class="choice-text">
+                  <span class="choice-title">Let me choose the items first</span>&#32;
+                  <span class="choice-note">Everything starts as “later”, and nothing is queued until you tick it</span>
+                </span>
+              </label>
+            </div>
+            <div>
+              <div>
+                <label class="field">
+                  Copies
+                  <select id="collections-new-copies" name="copies">
+                    <option value="1" selected>1 copy</option>
+                    <option value="2">2 copies</option>
+                  </select>
+                </label>
+              </div>
+              <p class="caption for-archive">
+                <b>Suggested: 2 copies.</b>
+                &#32;What this collection keeps may exist nowhere else. A second copy in another place protects against a broken tape, fire or theft.
+              </p>
+            </div>
+            <div class="collection-fields for-photos">
+              <div>
+                <label class="field">
+                  Preview size
+                  <select id="collections-new-photos-preview_px" name="photos.preview_px">
+                    <option value="96">96 px · about 2.0 KB each</option>
+                    <option value="160">160 px · about 5.0 KB each</option>
+                    <option value="256" selected>256 px · about 12 KB each</option>
+                    <option value="400">400 px · about 30 KB each</option>
+                  </select>
+                </label>
+              </div>
+              <div>
+                <label class="field">
+                  Keep in tapeshelf
+                  <select id="collections-new-photos-keep_local" name="photos.keep_local">
+                    <option value="all" selected>All</option>
+                    <option value="10y">Last 10 years</option>
+                    <option value="5y">Last 5 years</option>
+                    <option value="1y">Last year</option>
+                    <option value="none">None, read from tape</option>
+                  </select>
+                </label>
+              </div>
+              <div>
+                <input type="hidden" name="photos.save_gps" value="false">
+                <label class="choice">
+                  <input type="checkbox" name="photos.save_gps" value="true">
+                  &#32;
+                  <span class="choice-text">
+                    <span class="choice-title">Keep the place where a photo was taken</span>&#32;
+                    <span class="choice-note">Only in the catalog of tapeshelf. The files on tape always keep it</span>
+                  </span>
+                </label>
+              </div>
+            </div>
+            <div class="collection-fields for-snapshot">
+              <div>
+                <label class="field">
+                  Take a snapshot
+                  <select id="collections-new-snapshot-every_months" name="snapshot.every_months">
+                    <option value="1">Every month</option>
+                    <option value="3" selected>Every 3 months</option>
+                    <option value="6">Every 6 months</option>
+                  </select>
+                </label>
+              </div>
+              <div>
+                <label class="field">
+                  Each snapshot has
+                  <select id="collections-new-snapshot-mode" name="snapshot.mode">
+                    <option value="incremental" selected>Only what changed</option>
+                    <option value="full">Everything</option>
+                  </select>
+                </label>
+              </div>
+              <div class="collection-name">
+                <label class="field">
+                  Command before each snapshot
+                  <input id="collections-new-snapshot-pre_command" class="mono" name="snapshot.pre_command" value="" autocomplete="off" spellcheck="false">
+                  <span class="hint">Such as a database dump. Empty for none</span>
+                </label>
+              </div>
+            </div>
+            <div class="collection-fields for-archive">
+              <div>
+                <label class="field">
+                  An item is a file or folder
+                  <select id="collections-new-archive-item_depth" name="archive.item_depth">
+                    <option value="1" selected>1 level deep</option>
+                    <option value="2">2 levels deep</option>
+                    <option value="3">3 levels deep</option>
+                  </select>
+                  <span class="hint">Counted from each folder of the collection</span>
+                </label>
+              </div>
+              <div>
+                <label class="field">
+                  Start a new volume when this is waiting
+                  <select id="collections-new-archive-start_volume_at_bytes" name="archive.start_volume_at_bytes">
+                    <option value="0">Any amount</option>
+                    <option value="10000000000">10 GB</option>
+                    <option value="50000000000" selected>50 GB</option>
+                    <option value="200000000000">200 GB</option>
+                    <option value="500000000000">500 GB</option>
+                  </select>
+                </label>
+              </div>
+              <div>
+                <label class="field">
+                  Keep a volume open while this is free
+                  <select id="collections-new-archive-keep_open_above_bytes" name="archive.keep_open_above_bytes">
+                    <option value="10000000000">10 GB</option>
+                    <option value="50000000000" selected>50 GB</option>
+                    <option value="100000000000">100 GB</option>
+                  </select>
+                </label>
+              </div>
+              <div>
+                <label class="field">
+                  Pack files smaller than
+                  <select id="collections-new-archive-pack_below_bytes" name="archive.pack_below_bytes">
+                    <option value="0">Do not pack</option>
+                    <option value="65536">64 KB</option>
+                    <option value="1048576" selected>1 MB</option>
+                    <option value="16777216">16 MB</option>
+                  </select>
+                  <span class="hint">Small files go into tar files, because a tape writes them one by one very slowly</span>
+                </label>
+              </div>
+              <div>
+                <label class="field">
+                  Up to one pack of
+                  <select id="collections-new-archive-pack_max_bytes" name="archive.pack_max_bytes">
+                    <option value="268435456">256 MB</option>
+                    <option value="1073741824" selected>1 GB</option>
+                    <option value="4294967296">4 GB</option>
+                  </select>
+                </label>
+              </div>
+              <div>
+                <input type="hidden" name="archive.fill_gaps" value="false">
+                <label class="choice">
+                  <input type="checkbox" name="archive.fill_gaps" value="true" checked>
+                  &#32;
+                  <span class="choice-text">
+                    <span class="choice-title">Fill gaps with smaller items</span>&#32;
+                    <span class="choice-note">If the next item does not fit, smaller ones come first</span>
+                  </span>
+                </label>
+              </div>
+            </div>
+            <fieldset>
+              <legend class="hint">Color on the labels</legend>
+              <div class="row">
+                <label class="choice">
+                  <input type="radio" name="color" value="" checked>
+                  &#32;
+                  <span class="choice-text">
+                    <span class="choice-title"></span>&#32;
+                    <span class="collection-colour">
+                      Automatic&#32;
+                      <span class="hint">the first one that is free</span>
+                    </span>
+                  </span>
+                </label>
+                <label class="choice">
+                  <input type="radio" name="color" value="magenta">
+                  &#32;
+                  <span class="choice-text">
+                    <span class="choice-title"></span>&#32;
+                    <span class="collection-colour">
+                      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                        <rect width="14" height="14" rx="3" fill="#a23c7a"></rect>
+                      </svg>
+                      &#32;Magenta&#32;
+                      <span class="hint">Retro Games</span>
+                    </span>
+                  </span>
+                </label>
+                <label class="choice">
+                  <input type="radio" name="color" value="blue">
+                  &#32;
+                  <span class="choice-text">
+                    <span class="choice-title"></span>&#32;
+                    <span class="collection-colour">
+                      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                        <rect width="14" height="14" rx="3" fill="#1e5fc2"></rect>
+                      </svg>
+                      &#32;Blue&#32;
+                      <span class="hint">PS5</span>
+                    </span>
+                  </span>
+                </label>
+                <label class="choice">
+                  <input type="radio" name="color" value="orange">
+                  &#32;
+                  <span class="choice-text">
+                    <span class="choice-title"></span>&#32;
+                    <span class="collection-colour">
+                      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                        <rect width="14" height="14" rx="3" fill="#b45309"></rect>
+                      </svg>
+                      &#32;Orange&#32;
+                      <span class="hint">Projects &amp; docs</span>
+                    </span>
+                  </span>
+                </label>
+                <label class="choice">
+                  <input type="radio" name="color" value="violet">
+                  &#32;
+                  <span class="choice-text">
+                    <span class="choice-title"></span>&#32;
+                    <span class="collection-colour">
+                      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                        <rect width="14" height="14" rx="3" fill="#4b3fa8"></rect>
+                      </svg>
+                      &#32;Violet&#32;
+                      <span class="hint">PS4</span>
+                    </span>
+                  </span>
+                </label>
+                <label class="choice">
+                  <input type="radio" name="color" value="green">
+                  &#32;
+                  <span class="choice-text">
+                    <span class="choice-title"></span>&#32;
+                    <span class="collection-colour">
+                      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                        <rect width="14" height="14" rx="3" fill="#3f7d1e"></rect>
+                      </svg>
+                      &#32;Green&#32;
+                      <span class="hint">Photos</span>
+                    </span>
+                  </span>
+                </label>
+                <label class="choice">
+                  <input type="radio" name="color" value="teal">
+                  &#32;
+                  <span class="choice-text">
+                    <span class="choice-title"></span>&#32;
+                    <span class="collection-colour">
+                      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                        <rect width="14" height="14" rx="3" fill="#0b7285"></rect>
+                      </svg>
+                      &#32;Teal&#32;
+                      <span class="hint">Family archive</span>
+                    </span>
+                  </span>
+                </label>
+                <label class="choice">
+                  <input type="radio" name="color" value="red">
+                  &#32;
+                  <span class="choice-text">
+                    <span class="choice-title"></span>&#32;
+                    <span class="collection-colour">
+                      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                        <rect width="14" height="14" rx="3" fill="#b91c1c"></rect>
+                      </svg>
+                      &#32;Red&#32;
+                    </span>
+                  </span>
+                </label>
+                <label class="choice">
+                  <input type="radio" name="color" value="gray">
+                  &#32;
+                  <span class="choice-text">
+                    <span class="choice-title"></span>&#32;
+                    <span class="collection-colour">
+                      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                        <rect width="14" height="14" rx="3" fill="#52575f"></rect>
+                      </svg>
+                      &#32;Gray&#32;
+                    </span>
+                  </span>
+                </label>
+              </div>
+            </fieldset>
+          </div>
+          <div class="chooser-preview" data-stays>
+            <h4>What this would archive</h4>
+            <div id="collections-chooser-preview" role="status"></div>
+            <button type="button" id="collections-chooser-preview:post:/collections/preview" class="btn" hx-action="/collections/preview" hx-method="post" hx-target="#collections-chooser-preview" hx-swap="outerMorph" hx-sync="drop">Work it out</button>
+          </div>
+        </details>&#32;
+        <details id="collections-chooser-next">
+          <summary class="small">What happens next</summary>
+          <ol class="list">
+            <li>The next scan looks at every file. Nothing on the NAS is ever changed.</li>
+            <li class="for-photos">Previews are made from the NAS right away, so the grid works before anything is on tape.</li>
+            <li class="for-archive">The first volume is queued when enough is waiting, or when you start it. If you choose the items first, that counts only what you have ticked.</li>
+            <li class="for-photos">Each tape gets its own previews.zip and index.html.</li>
+            <li class="for-snapshot">The first snapshot is a full copy on a tape of its own.</li>
+            <li class="for-snapshot">Later ones add only what changed, until the tape is full.</li>
+          </ol>
+        </details>
+      </div>
+      <div class="chooser-foot">
+        <div class="grow">
+          <p role="status">
+            <b>1 folder · 48 GB</b>
+          </p>
+          <p class="small">Nothing is written yet, and nothing on the NAS changes.</p>
+          <div id="collections-chooser-chosen-error" class="error action-error" role="alert"></div>
+        </div>
+        <button type="button" class="btn btn--44" data-close>Cancel</button>
+        <button type="button" id="collections-chooser-chosen:post:/collections" class="btn btn--primary btn--44" hx-action="/collections" hx-method="post" hx-target="#collections-chooser-chosen" hx-swap="outerMorph" hx-sync="drop">Create collection</button>
+      </div>
+    </div>
+  </form>
+</dialog>

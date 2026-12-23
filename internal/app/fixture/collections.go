@@ -138,6 +138,6 @@ func (a *App) PreviewCollection(_ context.Context, request collection.PreviewReq
 func (a *App) CreateCollection(context.Context, collection.Changes, []collection.NewFolder) (*collection.Collection, error) {
 	return nil, Refused()
 }
-func (a *App) AddFolder(context.Context, string, collection.NewFolder) (*collection.Folder, error) {
+func (a *App) AddFolders(context.Context, string, []collection.NewFolder) ([]collection.Folder, error) {
 	return nil, Refused()
 }

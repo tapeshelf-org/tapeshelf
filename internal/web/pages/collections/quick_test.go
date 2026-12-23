@@ -78,9 +78,7 @@ func TestQuickAfterSomebodyElse(t *testing.T) {
 		maps.Copy(v, change)
 		return v
 	}
-	rd, live := parts(a)
-	New(rd, live, a, now) // has the fragment that the request names
-	h := NewSettings(rd, live, a, now)
+	_, h := handlers(a) // the list has the fragment that the request names
 	send := func(v url.Values) *httptest.ResponseRecorder {
 		a.did, a.set = nil, collection.Changes{}
 		return ask(func(w http.ResponseWriter, r *http.Request) {
@@ -160,15 +158,13 @@ func TestQuickGrows(t *testing.T) {
 // leads away from it.
 func TestActionsFromAnotherPage(t *testing.T) {
 	a := &recorder{App: fixture.Open(fixture.Everyday)}
-	rd, live := parts(a)
-	h, s := New(rd, live, a, now), NewSettings(rd, live, a, now)
+	_, s := handlers(a)
 	for name, tt := range map[string]struct {
 		do      http.HandlerFunc
 		method  string
 		pattern string
 		form    url.Values
 	}{
-		"create": {h.Create, "POST", "/collections", typed()},
 		"delete": {s.Delete, "DELETE", "/collections/{id}", nil},
 		"save":   {s.Save, "PATCH", "/collections/{id}", url.Values{"version": {"7"}, fieldKind: {"archive"}, fieldName: {"Other"}}},
 	} {
@@ -181,14 +177,8 @@ func TestActionsFromAnotherPage(t *testing.T) {
 			t.Errorf("%s: %d to %q: %s", name, rec.Code, rec.Header().Get("HX-Redirect"), rec.Body)
 		}
 	}
-	if len(a.did) != 3 {
+	if len(a.did) != 2 {
 		t.Errorf("did %q", a.did)
-	}
-
-	// A folder can come without its subfolders.
-	ask(s.AddFolder, "POST", "/collections/{id}/folders", "/collections/ps5/folders", url.Values{fieldFolder: {"/storage/cloud"}, fieldInclude: {"false"}})
-	if last := a.did[len(a.did)-1]; last != "add ps5{/storage/cloud false}" {
-		t.Errorf("did %q", last)
 	}
 }
 
@@ -196,16 +186,12 @@ func TestActionsFromAnotherPage(t *testing.T) {
 // to it, and nothing is rendered again, so what was typed stays to be corrected.
 func TestNameIsRefusedInTheSetup(t *testing.T) {
 	a := newRecorder()
-	rd, live := parts(a)
-	h, s := New(rd, live, a, now), NewSettings(rd, live, a, now)
+	_, s := handlers(a)
 	send := func(do http.HandlerFunc, method, pattern, path string, form url.Values) *httptest.ResponseRecorder {
 		return ask(func(w http.ResponseWriter, r *http.Request) {
 			r.Header.Set("HX-Target", "div#"+undecidedID)
 			do(w, r)
 		}, method, pattern, path, form)
-	}
-	create := func() *httptest.ResponseRecorder {
-		return send(h.Create, "POST", "/collections", "/collections", typed())
 	}
 	change := func() *httptest.ResponseRecorder {
 		return send(s.Save, "PATCH", "/collections/{id}", "/collections/ps5", url.Values{"version": {"7"}, fieldKind: {"archive"}, fieldName: {"PS4"}})
@@ -213,25 +199,23 @@ func TestNameIsRefusedInTheSetup(t *testing.T) {
 
 	a.err = fault.Invalid("name", "is already taken by the collection PS4.")
 	const message = "Name is already taken by the collection PS4."
-	for id, rec := range map[string]*httptest.ResponseRecorder{"": create(), "ps5": change()} {
-		body := rec.Body.String()
-		if rec.Code != http.StatusBadRequest || rec.Header().Get("X-Tapeshelf-Typed") != "keep" {
-			t.Errorf("%q: status %d, headers %v", id, rec.Code, rec.Header())
-		}
-		if !strings.HasPrefix(body, `<hx-partial hx-target="#`+NameErrorID(id)+`"`) || !strings.Contains(body, message) || strings.Contains(body, undecidedID) {
-			t.Errorf("%q: %s", id, body)
-		}
-		if strings.Contains(body, "this card") != (id != "") {
-			t.Errorf("%q does not say what is saved: %s", id, body)
-		}
+	rec := change()
+	body := rec.Body.String()
+	if rec.Code != http.StatusBadRequest || rec.Header().Get("X-Tapeshelf-Typed") != "keep" {
+		t.Errorf("status %d, headers %v", rec.Code, rec.Header())
+	}
+	if !strings.HasPrefix(body, `<hx-partial hx-target="#`+NameErrorID("ps5")+`"`) || !strings.Contains(body, message) || strings.Contains(body, undecidedID) {
+		t.Errorf("%s", body)
+	}
+	if !strings.Contains(body, "this card") {
+		t.Errorf("it does not say what is saved: %s", body)
 	}
 
 	// What has nothing to do with the name is above the list, with what is stored.
 	a.err = fault.Invalid("copies", "must be from 1 to 3.")
-	for _, rec := range []*httptest.ResponseRecorder{create(), change()} {
-		if body := rec.Body.String(); rec.Header().Get("X-Tapeshelf-Typed") != "" || strings.Contains(body, "collection-name-error") || !strings.Contains(body, undecidedID) {
-			t.Errorf("%v: %s", rec.Header(), body)
-		}
+	rec = change()
+	if body := rec.Body.String(); rec.Header().Get("X-Tapeshelf-Typed") != "" || strings.Contains(body, "collection-name-error") || !strings.Contains(body, undecidedID) {
+		t.Errorf("%v: %s", rec.Header(), body)
 	}
 }
 

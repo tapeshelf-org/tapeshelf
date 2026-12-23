@@ -34,11 +34,7 @@ templ DataPage(vm DataPageVM) {
 				@ui.Btn(ui.BtnProps{Label: copy.DataNext, Href: routes.SetupPlan(), Kind: ui.BtnPrimary, Size: ui.Size48})
 			</div>
 		}
-		@ui.DialogPlace(foldersPlaceID) {
-			if vm.Dialog != nil {
-				@FoldersDialog(*vm.Dialog)
-			}
-		}
+		@collections.ChooserPlace(vm.Dialog)
 	}
 }
 

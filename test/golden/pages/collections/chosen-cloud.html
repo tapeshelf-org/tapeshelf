@@ -1,0 +1,48 @@
+<div id="collections-chooser-chosen" class="chooser-chosen">
+  <div data-chosen="folder" hidden>
+    <input type="hidden" name="folder" value="/storage/cloud">
+  </div>
+  <div class="chooser-side">
+    <div class="chooser-head">
+      <h3>Chosen folders</h3>
+    </div>
+    <ul class="chooser-folders" aria-label="Chosen folders">
+      <li id="collections-folder-_L3N0b3JhZ2UvY2xvdWQ-chosen">
+        <div class="grow">
+          <code class="path" title="/storage/cloud">
+            <span class="path-above">/storage/</span>
+            <span class="path-name">cloud</span>
+          </code>
+          <p class="hint">On a cloud mount. Everything has to be downloaded to write it on tape, which is slow and can cost money.</p>
+          <p class="hint">Not scanned yet. The next scan counts it.</p>
+        </div>
+        <button type="button" id="collections-folder-_L3N0b3JhZ2UvY2xvdWQ-chosen-out" class="btn btn--bare" data-drop="/storage/cloud" aria-label="Take out, /storage/cloud">×</button>
+      </li>
+    </ul>&#32;
+    <details id="collections-chooser-more">
+      <summary class="small">More settings</summary>
+      <div>
+        <input type="hidden" name="include_subfolders" value="false">
+        <label class="choice">
+          <input type="checkbox" name="include_subfolders" value="true" checked>
+          &#32;
+          <span class="choice-text">
+            <span class="choice-title">Include the subfolders</span>&#32;
+            <span class="choice-note">Without this, only the files directly in the chosen folders belong to the collection.</span>
+          </span>
+        </label>
+      </div>
+    </details>
+  </div>
+  <div class="chooser-foot">
+    <div class="grow">
+      <p role="status">
+        <b>1 folder · not counted yet</b>
+      </p>
+      <p class="small">Nothing is written yet, and nothing on the NAS changes.</p>
+      <div id="collections-chooser-chosen-error" class="error action-error" role="alert"></div>
+    </div>
+    <button type="button" class="btn btn--44" data-close>Cancel</button>
+    <button type="button" id="collections-chooser-chosen:post:/collections/ps5/folders/batch" class="btn btn--primary btn--44" hx-action="/collections/ps5/folders/batch" hx-method="post" hx-target="#collections-chooser-chosen" hx-swap="outerMorph" hx-sync="drop">Add 1 folder to PS5</button>
+  </div>
+</div>

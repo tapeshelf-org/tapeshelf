@@ -9,7 +9,7 @@ The pictures show tapeshelf with made-up data, the household of its demo mode. Y
 | [1. The drive](#1-the-drive) | **Drive** | see that tapeshelf has found the drive; test it if you want |
 | [2. Your folders](#2-your-folders) | **Storage** | see what is under `/storage`, and how fast it reads |
 | [3. Collections](#3-collections) | **Your data** | decide which folders go on tape, and how |
-| [4. Add a folder](#4-add-a-folder) | a dialog of **Your data** | put a folder into a collection |
+| [4. Add folders](#4-add-folders) | a dialog of **Your data** | put folders into a collection |
 | [5. The plan](#5-the-plan) | **Plan** | choose which collection goes on tape first |
 | [6. The first tape](#6-the-first-tape) | **First tape** | insert a blank tape and start, or skip |
 | [7. The first day](#7-the-first-day) | **Overview** | watch tape 1, and do what is left |
@@ -99,7 +99,7 @@ Then:
 1. **Suggested from the scan** lists collections that tapeshelf proposes, each with its kind, name, folders and settings, and a line **Why:** with the numbers behind it. **Add** makes the collection as it is shown. **Undo** removes it again, as long as nothing of it is written and you have changed nothing in it. Nothing is made before you press **Add**.
 
    Each folder directly in `/storage` is one suggestion, because you have sorted your files into them already. Small folders of the same kind come together: collections never share a tape, so each of them would need one of its own. If a large folder inside calls for another kind, such as photos in a folder of projects, it is suggested too; add both, in any order. Where the numbers say too little, tapeshelf suggests an Archive and says that it is a guess. **Check this first** is on folders in which new files seem to replace old ones, such as backups: an Archive keeps all of them and needs more and more tapes.
-2. **+ New collection** opens the dialog of [step 4](#4-add-a-folder) to make one of your own.
+2. **+ New collection** opens the dialog of [step 4](#4-add-folders) to make one of your own.
 3. **Not in a collection** lists the folders that belong to no collection, each with what tapeshelf knows about it. **Add to collection…** opens the same dialog for this folder. **Leave out** keeps it off tape; such folders are listed below, each with **Put back**.
 4. Each collection shows its most important settings: which level of folders is one item, whether small files are packed together, how many copies it keeps, and **Start a new volume when** a certain amount is waiting. Every change is saved at once. **More** opens the page of the collection with all its settings. An item is never split across tapes.
 5. A folder that you have just added has not been scanned yet, and the page says so, with **Scan now**. Press it, so that the plan can count its files.
@@ -109,19 +109,28 @@ You do not have to decide about every folder. You should see each collection wit
 
 Press **Next: plan**.
 
-## 4. Add a folder
+## 4. Add folders
 
-**+ New collection**, **+ Add folder** in a collection and **Add to collection…** next to a folder open the same dialog. Its title is **New collection**, **Add a folder to a collection**, or "Add a folder to" with the name of the collection.
+**+ New collection**, **+ Add folders** in a collection and **Add to collection…** next to a folder open the same dialog. **New collection** on the page **Collections** opens it too, also after the setup.
 
-![The dialog that adds a folder, with the tree of /storage on the left and what is in the chosen folder on the right](screenshots/04-SetupAddFolder.png)
+![The dialog that adds folders, with a box before each folder of /storage on the left and what is chosen on the right](screenshots/04-SetupAddFolder.png)
 
-1. On the left is the tree of `/storage`. Each folder says to which collection it belongs, or `no collection` or `left out`. Open a folder with the arrow in front of it, or type its path into **Type a path** and press **Go**.
-2. Choose the folder. On the right you see what is in it: its size, its files, its kinds of files and what tapeshelf thinks it is.
-3. Under **Add to**, choose the collection. The likely ones come first. **New collection…** makes a new one: give it a **Name** and choose its **Kind**.
-4. **Include the subfolders** is ticked; without it, only the files directly in the folder belong to the collection.
-5. Press **Create the collection**, or **Add** for a collection that exists.
+1. On the left are the folders of `/storage`, with a box before each. The line of a folder says to which collection it belongs, or `no collection` or `left out`. Open a folder with the arrow in front of it.
+2. Tick every folder that you want in the collection, such as four of the twenty folders in `/storage/games`. They can be anywhere in `/storage`. **Chosen folders** on the right lists them all, and below you see their number and size. The button × there takes a folder out again.
+3. For a new collection, change the **Name** if you like, and choose the **Kind**. If the dialog asks **Add to**, choose the collection there; the likely ones come first.
+4. **More settings** has the rest. You can leave it closed, and change all of it later.
+5. Press **Create collection**, or the button that says how many folders it adds.
 
-The dialog closes, and the collection has the folder on the page **Your data**. Nothing is written to a tape yet, and nothing on the NAS changes. A folder belongs to one collection only: if you add a folder that is inside a folder of another collection, it moves from there.
+In a long list, these help:
+
+- Type a part of a name into **Filter by name, or type a path**. Only the open folders whose names have it stay in the list, and **Tick all** at the top ticks them. Folders that you ticked before stay chosen.
+- Type a path that begins with `/` there, and press Enter to go to that folder.
+- Hold Shift and click to tick all folders since the last one.
+- With the keyboard, the arrows up and down go through the list, right and left open and close a folder, and Space ticks it.
+
+A ticked folder has everything in it, so the folders inside are ticked too, and you cannot take one out by itself. To leave one out, untick the folder around it, and tick the others in it.
+
+The dialog closes, and the collection has all the folders. If one of them cannot be added, none is, and the dialog says which one and why. Nothing is written to a tape yet, and nothing on the NAS changes. A folder belongs to one collection only: if you tick a folder that is inside a folder of another collection, it moves from there.
 
 ## 5. The plan
 

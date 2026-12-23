@@ -398,18 +398,12 @@ func foldersOf(v url.Values) []string {
 	return all
 }
 
-func newFolders(paths []string) []collection.NewFolder {
+func newFolders(paths []string, includeSubfolders bool) []collection.NewFolder {
 	all := make([]collection.NewFolder, len(paths))
 	for i, path := range paths {
-		all[i] = collection.NewFolder{Path: path, IncludeSubfolders: true}
+		all[i] = collection.NewFolder{Path: path, IncludeSubfolders: includeSubfolders}
 	}
 	return all
-}
-
-// newFolderOf reads the folder that a button adds.
-func newFolderOf(r *http.Request) collection.NewFolder {
-	path := r.FormValue(fieldFolder)
-	return collection.NewFolder{Path: path, IncludeSubfolders: withSubfolders(r.Form)}
 }
 
 // withSubfolders is true unless a form has the question and the answer is no.

@@ -173,20 +173,8 @@ templ undecidedRow(row UndecidedRowVM) {
 		if row.Scan != nil {
 			@ui.ActionBtn(*row.Scan)
 		}
-		if !ui.May(ctx, "PUT", row.LeaveOut.URL) {
-			// Only somebody who may change it gets the rest.
-		} else if row.Choose != nil {
-			@ui.DialogBtn(*row.Choose)
-		} else {
-			<details class="collection-add">
-				<summary class="btn" aria-label={ copy.CollectionOf(copy.CollectionUndecidedAdd, row.Path) }>{ copy.CollectionUndecidedAdd }</summary>
-				<div class="row">
-					for _, a := range row.Add {
-						@ui.ActionBtn(a)
-					}
-					@ui.Btn(ui.BtnProps{Label: copy.CollectionUndecidedNew(), Href: row.NewURL, Kind: ui.BtnDashed})
-				</div>
-			</details>
+		if ui.May(ctx, "PUT", row.LeaveOut.URL) {
+			@ui.DialogBtn(row.Choose)
 		}
 		@ui.ActionBtn(row.LeaveOut)
 	</li>
@@ -218,79 +206,6 @@ templ leftOut(vm UndecidedVM) {
 	}
 }
 
-// NewForm is everything on the page New collection.
-templ NewForm(vm NewVM) {
-	if ui.May(ctx, "POST", vm.URL) {
-		<form id="collections-new" class="stack" aria-label={ copy.CollectionNew } hx-post={ vm.URL } hx-target="#collections-new" hx-swap="outerMorph" hx-sync="drop">
-			@ui.Header(ui.HeaderProps{Back: ui.Link{Label: copy.Collections, Href: vm.CancelURL}, Title: copy.CollectionNew, Sub: copy.CollectionNewIntro}) {
-				@ui.Btn(ui.BtnProps{Label: copy.CollectionNewCancel, Href: vm.CancelURL, Size: ui.Size44})
-				@ui.Btn(ui.BtnProps{Label: copy.CollectionNewCreate, Submit: true, Kind: ui.BtnPrimary, Size: ui.Size44})
-			}
-			@ui.Two(ui.Ratio31) {
-				<div>
-					@ui.Box(ui.BoxProps{}) {
-						@kinds(vm.Kinds)
-					}
-					@ui.Box(ui.BoxProps{}) {
-						@ui.H2(copy.CollectionNewFolders, "")
-						@textField(vm.Fields.Name)
-						@folders(vm)
-						@photoFields(vm.Fields)
-						@snapshotFields(vm.Fields)
-						@colourField(vm.Fields)
-					}
-					@ui.Box(ui.BoxProps{}) {
-						@ui.H2(copy.CollectionNewTapes, "")
-						<p>
-							<span class="for-archive">{ copy.CollectionNewTapesNote }</span>
-							<span class="for-snapshot">{ copy.CollectionNewTapesNoteSnapshot }</span>
-							{ copy.CollectionNewTapesChange }
-						</p>
-						if s := vm.SuggestTwo; s != nil {
-							<p class="caption for-archive"><b>{ s.Title }</b> { s.Why }</p>
-						}
-						@chooseFirst(vm.Fields.ChooseFirst)
-						<details open?={ vm.TapesOpen }>
-							<summary class="small">{ copy.CollectionNewTapesShow }</summary>
-							<div class="collection-fields">
-								@selectField(vm.Fields.Copies)
-								@archiveFields(vm.Fields)
-							</div>
-						</details>
-					}
-				</div>
-				<aside>
-					@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
-						@ui.H2(copy.CollectionNextTitle, "")
-						@whatHappensNext()
-					}
-					@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
-						@ui.H2(copy.CollectionPreviewTitle, "")
-						@preview(vm.Preview)
-						<div>
-							@ui.ActionBtn(vm.ShowPreview)
-						</div>
-					}
-				</aside>
-			}
-		</form>
-	} else {
-		<section id="collections-new" class="stack" aria-label={ copy.CollectionNew }>
-			@ui.Header(ui.HeaderProps{Back: ui.Link{Label: copy.Collections, Href: vm.CancelURL}, Title: copy.CollectionNew, Sub: copy.CollectionNewNotYours})
-		</section>
-	}
-}
-
-templ kinds(all []KindVM) {
-	<fieldset>
-		<legend class="heading-text">
-			<h2>{ copy.CollectionNewKind }</h2>
-			<span class="caption">{ copy.CollectionNewKindNote }</span>
-		</legend>
-		@kindChoices(all)
-	</fieldset>
-}
-
 templ kindChoices(all []KindVM) {
 	<div class="collection-kinds">
 		for _, k := range all {
@@ -301,54 +216,6 @@ templ kindChoices(all []KindVM) {
 				</span>
 				<span>{ k.Text }</span>
 				<span class="hint">{ k.When }</span>
-			}
-		}
-	</div>
-}
-
-// folders has the chosen folders, then those that nobody has, and a field for any other.
-templ folders(vm NewVM) {
-	<fieldset class="collection-folders">
-		<legend class="hint">{ copy.CollectionNewChosen }</legend>
-		if len(vm.Folders) == 0 {
-			<p>{ copy.CollectionNewNoFolder }</p>
-		}
-		for _, f := range vm.Folders {
-			@folderChoice(f, true)
-		}
-		if vm.FolderError != "" {
-			<p class="text-bad" role="alert">{ vm.FolderError }</p>
-		}
-		<details id="collections-new-more">
-			<summary class="btn btn--dashed">{ copy.CollectionNewMore }</summary>
-			<div class="collection-folders">
-				if len(vm.MoreFolders) > 0 {
-					<p>{ copy.CollectionNewMoreNote }</p>
-				}
-				for _, f := range vm.MoreFolders {
-					@folderChoice(f, false)
-				}
-				<div class="row row--end">
-					<div class="grow">
-						@ui.Field(copy.CollectionNewOther, "") {
-							<input id={ vm.OtherID } class="mono" name="folder" autocomplete="off" spellcheck="false" data-enter={ vm.Add.ID() }/>
-						}
-					</div>
-					@ui.ActionBtn(vm.Add)
-				</div>
-			</div>
-		</details>
-	</fieldset>
-}
-
-templ folderChoice(f FolderVM, chosen bool) {
-	<div id={ f.ID }>
-		@ui.Choice(ui.ChoiceProps{Name: "folder", Value: f.Path, Checked: chosen}) {
-			<code>{ f.Path }</code>
-			if f.Bad {
-				<span class="text-bad">{ f.Note }</span>
-			} else {
-				<span class="hint">{ f.Note }</span>
 			}
 		}
 	</div>

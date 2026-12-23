@@ -187,17 +187,30 @@ templ DialogClose(label string, size BtnSize) {
 	<button type="button" class={ btnClass("", size, "") } data-close>{ label }</button>
 }
 
-// Tree is a list in which an entry can be opened to see what is in it. One entry is
-// chosen, as with radio buttons; a change is an event "change" of the form around it. Its
-// children are TreeItem, TreeMore and TreeNote.
+// Tree is a list in which an entry can be opened to see what is in it. Any number of entries
+// can be chosen, and each has everything in it, so those inside show that they come with it.
+// Its children are TreeItem, TreeAll, TreeMore and TreeNote.
+//
+// It is in a form with an element that has data-chosen, the name of a field. That element has a
+// hidden field for each chosen entry, and nothing else says what is chosen: the boxes only show
+// it. So an entry stays chosen when it is not in the tree, and an answer of the server can
+// change the choice. With data-alone, an entry does not have what is in it. After each choice,
+// that element fires "change". A button in the form with data-drop takes one entry out, or all
+// if the value is empty.
+//
+// included is what somebody hears who presses an entry that comes with another one.
 //
 // With the keyboard it is like the list of folders of a desktop: the arrows move and open,
 // Home and End go to the ends, a letter goes to the next entry that begins with it, and
-// Enter or Space chooses.
-templ Tree(label string) {
-	<ul class="tree" role="tree" aria-label={ label }>
-		{ children... }
-	</ul>
+// Enter or Space chooses. With Shift, a click or Space does the same to all since the last one,
+// and the arrows up and down choose as they move.
+templ Tree(id, label, included string) {
+	<div id={ id }>
+		<ul class="tree" role="tree" aria-label={ label } aria-multiselectable="true" data-included={ included }>
+			{ children... }
+		</ul>
+		<p class="tree-said" role="status" hx-morph-skip></p>
+	</div>
 }
 
 // TreeItem is an entry. It asks for what is in it only when it is opened.
@@ -205,7 +218,11 @@ templ TreeItem(p TreeItemProps) {
 	<li
 		id={ p.ID }
 		role="treeitem"
-		aria-selected={ strconv.FormatBool(p.Checked) }
+		data-value={ p.Value }
+		data-apart?={ p.Apart }
+		if p.Why != "" {
+			data-why={ p.Why }
+		}
 		aria-labelledby={ p.ID + "-label" }
 		if p.URL != "" {
 			aria-expanded={ strconv.FormatBool(p.Open) }
@@ -218,7 +235,7 @@ templ TreeItem(p TreeItemProps) {
 	>
 		<div class="tree-row">
 			<span class="tree-toggle" aria-hidden="true"></span>
-			<input type="radio" name={ p.Name } value={ p.Value } checked?={ p.Checked } tabindex="-1" aria-hidden="true"/>
+			<input type="checkbox" tabindex="-1" aria-hidden="true" disabled?={ p.Why != "" }/>
 			<span id={ p.ID + "-label" } class="tree-text">
 				<span class="tree-label">{ p.Label }</span>
 				if p.Note != "" {
@@ -242,6 +259,15 @@ templ TreeItem(p TreeItemProps) {
 				{ children... }
 			</ul>
 		}
+	</li>
+}
+
+// TreeAll is an entry before those that it chooses. The server finds out which they are.
+templ TreeAll(p TreeAllProps) {
+	<li id={ p.ID } role="treeitem" tabindex="-1" data-all={ p.In } data-names={ p.Names }>
+		<div class="tree-row">
+			<span class="tree-text text-info">{ p.Label }</span>
+		</div>
 	</li>
 }
 

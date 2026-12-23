@@ -34,7 +34,6 @@ type SettingsApp interface {
 	Collections(ctx context.Context) ([]collection.Collection, error)
 	Jobs(ctx context.Context, states []job.State, page paging.Request) (paging.Page[job.Job], error)
 	Places(ctx context.Context) ([]library.Place, error)
-	Changes(ctx context.Context) (*collection.NASChanges, error)
 
 	Summary(ctx context.Context, id string) (*describing.Summary, error)
 
@@ -42,7 +41,6 @@ type SettingsApp interface {
 	UpdateCollection(ctx context.Context, id string, version int64, set collection.Changes) (*collection.Collection, error)
 	StopCollection(ctx context.Context, id string) error
 	DeleteCollection(ctx context.Context, id string) error
-	AddFolder(ctx context.Context, id string, folder collection.NewFolder) (*collection.Folder, error)
 	RemoveFolder(ctx context.Context, id string, folder int64) error
 	UpdateSummary(ctx context.Context, id string) (*describing.Summary, error)
 	TestExporter(ctx context.Context, id string, address *string) (*describing.Tested, error)
@@ -67,12 +65,13 @@ type SettingsHandler struct {
 	render render.Renderer
 	live   *sse.Live
 	app    SettingsApp
+	choose *Chooser
 	now    func() time.Time
 }
 
 // NewSettings registers the fragments of the page. now is time.Now, except in tests.
-func NewSettings(rd render.Renderer, live *sse.Live, a SettingsApp, now func() time.Time) *SettingsHandler {
-	h := &SettingsHandler{render: rd, live: live, app: a, now: now}
+func NewSettings(rd render.Renderer, live *sse.Live, a SettingsApp, choose *Chooser, now func() time.Time) *SettingsHandler {
+	h := &SettingsHandler{render: rd, live: live, app: a, choose: choose, now: now}
 	live.AddFor(headID, access.Read, h.head, events.CollectionUpdated{})
 	live.AddFor(foldersID, access.Read, h.folders, events.CollectionUpdated{}, events.ScanDone{})
 	live.AddFor(settingsID, access.Read, h.form) // a form, so without events
@@ -84,6 +83,10 @@ func NewSettings(rd render.Renderer, live *sse.Live, a SettingsApp, now func() t
 }
 
 func (h *SettingsHandler) Page(w http.ResponseWriter, r *http.Request) {
+	dialog, done := h.choose.Over(w, r, routes.CollectionSettings(r.PathValue("id")))
+	if done {
+		return
+	}
 	live := h.live.Page(r)
 	c, err := h.app.Collection(r.Context(), r.PathValue("id"))
 	if err != nil {
@@ -97,6 +100,7 @@ func (h *SettingsHandler) Page(w http.ResponseWriter, r *http.Request) {
 		Form:    live.Fragment(sse.ID(settingsID, c.ID)),
 		Side:    live.Fragment(sse.ID(sideID, c.ID)),
 		Shell:   live.Shell(c.Name, layout.Collections),
+		Dialog:  dialog,
 	}))
 }
 
@@ -115,12 +119,7 @@ func (h *SettingsHandler) folders(ctx context.Context, id string) (templ.Compone
 	if err != nil {
 		return nil, err
 	}
-	var unassigned []collection.UnassignedFolder
-	// They are only a suggestion, so the page works without them.
-	if changes, err := h.app.Changes(ctx); err == nil {
-		unassigned = changes.NotInCollection.Folders
-	}
-	return Folders(newFolderList(*c, unassigned)), nil
+	return Folders(newFolderList(*c)), nil
 }
 
 // known is what the form needs besides its fields.
@@ -323,20 +322,20 @@ func (h *SettingsHandler) answerOther(w http.ResponseWriter, r *http.Request, id
 }
 
 // Preview says what the settings in the form would make of the files. It leaves the form
-// alone.
+// alone. The dialog for a new collection has the same button, and gets its own answer.
 func (h *SettingsHandler) Preview(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
-	preview, err := h.app.PreviewCollection(r.Context(), previewRequest(r.Form))
-	answerCounts(h.render, h.live, w, r, preview, err)
-}
-
-func answerCounts(rd render.Renderer, live *sse.Live, w http.ResponseWriter, r *http.Request, preview *app.CollectionPreview, err error) {
-	id := r.Form.Get(fieldCollection)
-	if err != nil {
-		live.Answer(w, r, sse.ID(countsID, id), err)
+	if !r.Form.Has(fieldCollection) {
+		h.choose.Preview(w, r)
 		return
 	}
-	rd.OK(w, r, Counts(newCounts(id, preview, true)))
+	preview, err := h.app.PreviewCollection(r.Context(), previewRequest(r.Form))
+	id := r.Form.Get(fieldCollection)
+	if err != nil {
+		h.live.Answer(w, r, sse.ID(countsID, id), err)
+		return
+	}
+	h.render.OK(w, r, Counts(newCounts(id, preview, true)))
 }
 
 // Stop ends the archiving. One of the buttons of Save undoes it.
@@ -353,14 +352,6 @@ func (h *SettingsHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("HX-Redirect", routes.Collections())
-}
-
-// AddFolder is the button of two pages. Handler.AddFolder takes its place where the list of
-// collections exists, and answers with the fragment that the button names.
-func (h *SettingsHandler) AddFolder(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	_, err := h.app.AddFolder(r.Context(), id, newFolderOf(r))
-	h.live.Answer(w, r, sse.ID(foldersID, id), err)
 }
 
 func (h *SettingsHandler) RemoveFolder(w http.ResponseWriter, r *http.Request) {

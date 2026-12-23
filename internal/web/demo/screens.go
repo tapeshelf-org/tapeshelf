@@ -65,7 +65,7 @@ var Screens = []Section{
 		served(1, "SetupDrive", "Setup: drive", fixture.FreshInstall, routes.Setup()),
 		served(2, "SetupStorage", "Setup: storage", fixture.FreshInstall, routes.SetupStorage()),
 		served(3, "SetupSources", "Setup: your data", fixture.FreshInstall, routes.SetupData()),
-		served(4, "SetupAddFolder", "Setup: add folder", fixture.FreshInstall, routes.SetupFoldersWith(routes.FoldersView{Collection: "family-archive", Folder: "/storage/home/mikolaj/recordings"})),
+		served(4, "SetupAddFolder", "Setup: add folder", fixture.FreshInstall, routes.ChooseFolders(routes.SetupData(), "", "/storage/home/mikolaj/recordings")),
 		served(5, "SetupPlan", "Setup: plan", fixture.FreshInstall, routes.SetupPlan()),
 		served(6, "SetupFirstTape", "Setup: first tape", fixture.FreshInstall, routes.SetupFirstTape()),
 		served(7, "FirstDay", "Overview · after setup", fixture.FreshInstall, routes.Overview()),

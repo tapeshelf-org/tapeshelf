@@ -158,10 +158,10 @@ func TestSkippedFolders(t *testing.T) {
 	}
 	// So its files are not counted together with the folder around it.
 	for folder, want := range map[string]bool{"free/one/two/three": true, "free/one/two/#snapshot": false} {
-		info, err := l.FolderInfo(t.Context(), collection.NewFolder{Path: l.path(folder)})
+		info, err := l.FoldersInfo(t.Context(), []collection.NewFolder{{Path: l.path(folder)}})
 		l.must(err)
-		if info.Deep != want {
-			t.Errorf("%q is counted with the folder around it: %t, want %t", folder, info.Deep, want)
+		if info.Folders[0].Deep != want {
+			t.Errorf("%q is counted with the folder around it: %t, want %t", folder, info.Folders[0].Deep, want)
 		}
 	}
 }

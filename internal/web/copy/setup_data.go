@@ -30,8 +30,6 @@ const (
 	DataNoneHow        = "Make the first one from a folder: your photos, your games, or the documents that you work on."
 	DataSuggested      = "Suggested"
 	DataMadeByYou      = "Made by you"
-	DataAddFolder      = "+ Add folder"
-	DataAddTo          = "Add to collection…"
 	DataUnfinished     = "Folders without a collection are listed here when the first scan has ended."
 	DataCloud          = "On a cloud mount, not scanned yet: reading it is slow."
 	DataAllDecided     = "Every folder has a place"
@@ -77,85 +75,3 @@ func DataUndecided(count string, one bool) string {
 	}
 	return count + " folders still undecided"
 }
-
-// The dialog that adds a folder.
-const (
-	FoldersClose    = "Close"
-	FoldersCancel   = "Cancel"
-	FoldersNew      = "New collection"
-	FoldersAdd      = "Add a folder to a collection"
-	FoldersPath     = "Type a path"
-	FoldersPathEg   = "such as /storage/home"
-	FoldersGo       = "Go"
-	FoldersTree     = "Folders"
-	FoldersReading  = "Reading the folder…"
-	FoldersNoneHere = "There is no folder in it."
-	FoldersNoMount  = "Nothing is mounted under /storage, so there is no folder to choose."
-	FoldersHow      = "Files that belong to a collection stay there when you add the folder around them. To move them, choose their own folder."
-
-	FoldersNotScanned   = "not scanned"
-	FoldersNoCollection = "no collection"
-	FoldersLeftOut      = "left out"
-	FoldersUnreadable   = "cannot be read"
-
-	FoldersChoose     = "Choose a folder"
-	FoldersChooseHow  = "Then you see what is in it, and which collections can have it."
-	FoldersSubfolder  = "subfolder"
-	FoldersSubfolders = "subfolders"
-	FoldersKinds      = "Kinds of files by size"
-	FoldersOther      = "other"
-	FoldersTo         = "Add to"
-	FoldersToNew      = "New collection…"
-	FoldersToNewHow   = "With its own tapes"
-	FoldersOthers     = "Other collections:"
-	FoldersGuess      = "our guess"
-	FoldersInclude    = "Include the subfolders"
-	FoldersIncludeNot = "Without this, only the files directly in it belong to the collection."
-	FoldersCreate     = "Create the collection"
-	FoldersAddWhich   = "Add"
-
-	FoldersEmpty   = "The folder is empty. Files that appear in it later go on tape."
-	FoldersUnseen  = "No scan has counted this folder yet. The next one does, and then you see how many tapes it takes."
-	FoldersCloud   = "It is on a cloud mount. Everything has to be downloaded to write it on tape, which is slow and can cost money."
-	FoldersDeep    = "Its files are counted together with the folder around it."
-	FoldersFitsOn  = "It fits without another tape."
-	FoldersNothing = "Nothing is written yet, and nothing on the NAS changes."
-)
-
-func FoldersAddTo(collection string) string { return "Add to " + collection }
-func FoldersTitle(collection string) string { return "Add a folder to " + collection }
-func FoldersMore(count string) string       { return "Show " + count + " more" }
-func FoldersInside(names string) string     { return "parts in " + names }
-func FoldersAnd(note, names string) string  { return note + ", parts in " + names }
-func FoldersLastChange(month string) string { return "last change " + month }
-func FoldersShare(kind, percent string) string {
-	return kind + " " + percent + " %"
-}
-
-// FoldersMoves is for a folder within one of another collection.
-func FoldersMoves(from, of string) string {
-	return "It belongs to " + from + " now, as a part of " + of + ". It moves from there. What is on tape stays on tape."
-}
-
-// FoldersKeep is for a folder around those of others.
-func FoldersKeep(names string, one bool) string {
-	if one {
-		return names + " keeps its folder in here."
-	}
-	return names + " keep their folders in here."
-}
-func FoldersInLeftOut(folder string) string {
-	return folder + " is left out on purpose. This folder in it goes on tape all the same."
-}
-
-func FoldersSummary(size, collection string) string {
-	return "Adds " + size + " to " + collection + "."
-}
-
-// FoldersTakes says how many tapes more the folder takes. tapes is "1 more tape".
-func FoldersTakes(tapes string) string { return "It takes about " + tapes + "." }
-
-const (
-	FoldersTape  = "more tape"
-	FoldersTapes = "more tapes"
-)

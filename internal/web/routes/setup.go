@@ -1,9 +1,6 @@
 package routes
 
-import (
-	"net/url"
-	"strconv"
-)
+import "net/url"
 
 // The pages of the wizard for a fresh install, which begins with the drive.
 
@@ -12,46 +9,6 @@ func Setup() string { return "/setup" }
 func SetupStorage() string { return "/setup/storage" }
 
 func SetupData() string { return "/setup/data" }
-
-// SetupFolders is the dialog that adds a folder, over the page SetupData.
-func SetupFolders() string { return "/setup/data/folders" }
-
-// FoldersView is how the dialog begins. An empty field is not chosen yet.
-type FoldersView struct {
-	// Collection is the one from whose button the dialog is opened, or FoldersToNew. It gets
-	// the folder unless somebody chooses another one.
-	Collection string
-	Folder     string
-}
-
-// FoldersToNew stands for a collection that does not exist yet. No id of one has this form.
-const FoldersToNew = "+"
-
-func SetupFoldersWith(v FoldersView) string {
-	q := url.Values{}
-	for name, value := range map[string]string{"collection": v.Collection, "folder": v.Folder} {
-		if value != "" {
-			q.Set(name, value)
-		}
-	}
-	if len(q) == 0 {
-		return SetupFolders()
-	}
-	return SetupFolders() + "?" + q.Encode()
-}
-
-// SetupFolderTree is what is in a folder, for the list in the dialog. from is how many of
-// its folders are there already.
-func SetupFolderTree(folder string, from int) string {
-	q := url.Values{"in": {folder}}
-	if from > 0 {
-		q.Set("from", strconv.Itoa(from))
-	}
-	return SetupFolders() + "/tree?" + q.Encode()
-}
-
-// SetupFolderChosen says what is known about the chosen folder.
-func SetupFolderChosen() string { return SetupFolders() + "/chosen" }
 
 // SuggestionAccept creates the collection of a suggestion, and with DELETE removes it again.
 func SuggestionAccept(id string) string {

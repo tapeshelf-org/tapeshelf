@@ -39,6 +39,7 @@ func (a *API) table() []route {
 		{on: "PATCH /api/v1/collections/{id}", scope: access.Manage, do: a.updateCollection},
 		{on: "DELETE /api/v1/collections/{id}", scope: access.Manage, do: a.deleteCollection},
 		{on: "POST /api/v1/collections/{id}/folders", scope: access.Manage, do: a.addFolder},
+		{on: "POST /api/v1/collections/{id}/folders/batch", scope: access.Manage, do: a.addFolders},
 		{on: "DELETE /api/v1/collections/{id}/folders/{fid}", scope: access.Manage, do: a.removeFolder},
 		{on: "POST /api/v1/collections/{id}/stop", scope: access.Manage, do: a.stopCollection},
 		{on: "GET /api/v1/collections/{id}/volumes", scope: access.Read, do: a.listVolumes},

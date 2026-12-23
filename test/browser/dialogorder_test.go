@@ -108,7 +108,7 @@ func TestTwoDialogsAtOnce(t *testing.T) {
 	p.click(folder("/games") + " .tree-label")
 	p.waitUntil("the folder is chosen", shows("#dev-chosen", "Chosen: /games"))
 	receive(t, "the end of the first request, whose answer would replace this dialog", slow.over)
-	if !value[bool](p, `document.querySelector("#dev-dialog input:checked")?.value === "/games"`) {
+	if !value[bool](p, `document.querySelector("#dev-dialog [name=folder]")?.value === "/games"`) {
 		t.Error("the dialog has lost the choice")
 	}
 }

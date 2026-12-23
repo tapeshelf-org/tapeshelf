@@ -115,13 +115,49 @@ input:is(:read-only, :disabled):not([type="checkbox"], [type="radio"]), select:d
 	color: var(--text-faint);
 	opacity: 1;
 }
+/* The boxes are drawn here. A browser draws an empty one bright white, which is louder on a dark
+   page than one with a tick, and as large as the place for a finger. */
 input[type="checkbox"], input[type="radio"] {
+	display: inline-grid;
 	flex: none;
+	place-content: center;
 	width: 18px;
 	height: 18px;
 	margin: 0;
-	accent-color: var(--accent);
+	appearance: none;
 }
+input[type="checkbox"]::before, input[type="radio"]::before {
+	content: "";
+	width: 18px;
+	height: 18px;
+	border: 1px solid var(--text-muted);
+	border-radius: var(--radius-4);
+	background: var(--inset);
+	color: var(--on-accent);
+	font: 700 var(--text-13)/16px var(--font);
+	text-align: center;
+}
+input[type="checkbox"]:is(:checked, :indeterminate)::before {
+	content: "✓";
+	border-color: var(--accent);
+	background: var(--accent);
+}
+input[type="checkbox"]:indeterminate::before { content: "–"; }
+input[type="radio"]::before { border-radius: var(--radius-round); }
+input[type="radio"]:checked::before { border: 5px solid var(--accent); }
+/* One that cannot be ticked is an outline of dashes, and not only another shade. */
+:is(input[type="checkbox"], input[type="radio"]):disabled::before {
+	border-style: dashed;
+	border-color: var(--text-disabled);
+	background: none;
+}
+input[type="checkbox"]:disabled:is(:checked, :indeterminate)::before {
+	border-style: solid;
+	border-color: var(--accent);
+	background: var(--accent);
+	opacity: .5;
+}
+input[type="radio"]:disabled:checked::before { border-color: var(--text-disabled); border-style: solid; }
 
 /* Layout classes. */
 .row {
@@ -1272,12 +1308,24 @@ a.small { color: var(--info); }
 	cursor: pointer;
 }
 .tree-row:hover { background: var(--control); }
-.tree [aria-selected="true"] > .tree-row { background: var(--info-panel); }
+.tree [aria-checked="true"]:not([aria-disabled="true"]) > .tree-row { background: var(--info-panel); }
+.tree [data-why][aria-checked="false"] > .tree-row .tree-label { color: var(--text-muted); }
+.tree [role="treeitem"][hidden] { display: none; }
 .tree-row > input {
 	flex: none;
 	margin: 0;
 	pointer-events: none;
 }
+.tree-said {
+	position: sticky;
+	bottom: 0;
+	margin: var(--space-8) 0 0;
+	padding: var(--space-8) var(--space-12);
+	border-radius: var(--radius-6);
+	background: var(--info-panel);
+	font-size: var(--text-13);
+}
+.tree-said:empty { display: none; }
 .tree-toggle {
 	flex: none;
 	width: 24px;
@@ -1330,37 +1378,14 @@ a.small { color: var(--info); }
 		min-height: var(--control-44);
 		padding-block: 0;
 	}
-	/* A browser draws a checkbox as large as it is, so this one is drawn here: the box has
-	   its usual size and place, and the rest is see-through. */
+	/* The box that somebody sees keeps its size and place, and what is around it is
+	   see-through. */
 	input[type="checkbox"], input[type="radio"] {
-		display: grid;
-		place-content: center;
 		width: var(--control-44);
 		height: var(--control-44);
 		margin: calc((18px - var(--control-44)) / 2);
 		position: relative; /* above the next cell of a table */
-		appearance: none;
 	}
-	input[type="checkbox"]::before, input[type="radio"]::before {
-		content: "";
-		width: 18px;
-		height: 18px;
-		border: 1px solid var(--text-muted);
-		border-radius: var(--radius-4);
-		background: var(--inset);
-		color: var(--on-accent);
-		font: 700 var(--text-13)/16px var(--font);
-		text-align: center;
-	}
-	input[type="checkbox"]:is(:checked, :indeterminate)::before {
-		content: "✓";
-		border-color: var(--accent);
-		background: var(--accent);
-	}
-	input[type="checkbox"]:indeterminate::before { content: "–"; }
-	input[type="radio"]::before { border-radius: var(--radius-round); }
-	input[type="radio"]:checked::before { border: 5px solid var(--accent); }
-	:is(input[type="checkbox"], input[type="radio"]):disabled::before { opacity: .5; }
 	td:has(> input[type="checkbox"]) { height: var(--control-44); }
 	input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outline-offset: -11px; } /* around the box */
 	.choice, .choice--card { padding-block: var(--space-12); }
@@ -1375,6 +1400,10 @@ a.small { color: var(--info); }
 	summary.small, .tapes-edit summary {
 		margin-block: calc(-1 * var(--space-16));
 		padding-block: var(--space-16);
+	}
+	.chooser-side > details > summary { /* one below the other */
+		margin-block: 0;
+		padding-block: var(--space-14);
 	}
 	.header-back, :is(h2, h3, dd, .volume-foot) > a { position: relative; } /* above the text below it */
 	.tapes-back, .files-back {
@@ -1623,113 +1652,6 @@ a.small { color: var(--info); }
 .setup-kinds .dot-mark { margin-top: var(--space-4); }
 .setup-kinds b { color: var(--text); }
 .setup-problems { padding-left: var(--space-18); }
-/* The dialog: the tree on the left, the chosen folder on the right, and the buttons below
-   both. The last two come together from the server, so their frame is not a box. */
-.setup-folders-path {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: flex-end;
-	gap: var(--space-8) var(--space-10);
-	padding: var(--space-12) var(--space-20);
-	border-bottom: 1px solid var(--line);
-}
-.setup-folders-path label { margin-left: auto; }
-.setup-folders-path input { flex: 0 1 320px; }
-.setup-folders-path p {
-	flex: 1 1 100%;
-	text-align: right;
-}
-.setup-folders {
-	display: grid;
-	grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
-}
-/* Both have one height, so the buttons below stay where they are. */
-.setup-tree {
-	height: min(480px, 60dvh);
-	padding: var(--space-12) var(--space-14);
-	overflow: auto;
-}
-.setup-tree .hint { padding: var(--space-10) var(--space-8) 0; }
-.setup-chosen { display: contents; }
-.setup-chosen-side {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-14);
-	height: min(480px, 60dvh);
-	padding: var(--space-18) var(--space-20);
-	border-left: 1px solid var(--line);
-	overflow: auto;
-}
-.setup-chosen-side h3 { overflow-wrap: anywhere; }
-.setup-chosen-side h3 code { font-size: var(--text-14); }
-.setup-chosen-foot {
-	position: sticky;
-	bottom: 0;
-	display: flex;
-	grid-column: 1 / -1;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: flex-end;
-	gap: var(--space-10);
-	min-height: 76px; /* so the buttons stay where they are when the text gets a second line */
-	padding: var(--space-14) var(--space-20);
-	border-top: 1px solid var(--line);
-	background: var(--panel);
-}
-.setup-chosen-foot > .grow { flex: 1 1 260px; }
-.setup-shares {
-	display: block;
-	width: 100%;
-	height: 8px;
-	border-radius: var(--radius-4);
-}
-.setup-shares rect { fill: var(--line-strong); }
-.setup-shares rect:nth-child(1) { fill: var(--info); }
-.setup-shares rect:nth-child(2) { fill: var(--photos); }
-.setup-shares rect:nth-child(3) { fill: var(--ok); }
-.setup-share-names {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--space-4) var(--space-14);
-	margin-top: var(--space-6);
-	padding: 0;
-	color: var(--text-muted);
-	font-size: var(--text-12);
-	list-style: none;
-}
-.setup-to, .setup-new, .setup-new fieldset {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-8);
-}
-.setup-new .field-error { scroll-margin-bottom: 160px; } /* above the buttons, which cover the end */
-/* The collections that probably do not get the folder: only their names, in rows. */
-.setup-to-others {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: baseline;
-	gap: var(--space-6) var(--space-14);
-	padding: var(--space-4) var(--space-2) 0;
-}
-.setup-to-others .choice { align-items: center; }
-.setup-to-others .choice:has(.choice-note) { flex-basis: 100%; } /* a reason needs the room */
-@media (pointer: coarse), (width < 780px) {
-	/* The radios of two lines do not overlap, and the label reaches past the radio. */
-	.setup-to-others .choice { min-height: calc(var(--control-44) + var(--space-4)); }
-}
-@media (width < 760px) {
-	.setup-folders { grid-template-columns: minmax(0, 1fr); }
-	.setup-folders-path label { flex: 1 1 100%; }
-	.setup-folders-path input { flex: 1 1 160px; }
-	.setup-tree { height: 40dvh; }
-	.setup-chosen-side {
-		height: auto;
-		border-top: 1px solid var(--line);
-		border-left: 0;
-	}
-}
-
 /* A piece of the paper that is on the cartridge, with a square that stands for its code. */
 .setup-label {
 	display: flex;
@@ -1894,16 +1816,6 @@ details > .volumes, details > .rows { margin-top: var(--space-10); }
 /* A button that opens what it is about, below itself. */
 summary.btn { list-style: none; }
 summary.btn::-webkit-details-marker { display: none; }
-/* The button stays where it is, and what it opens is below it. */
-.rows > li:has(> .collection-add[open]) { align-items: flex-start; }
-.collection-add[open] {
-	flex: 0 1 420px;
-	text-align: right;
-}
-.collection-add > .row {
-	justify-content: flex-end;
-	margin-top: var(--space-10);
-}
 /* The form. Only the fields of the chosen kind are there. */
 form:has([name="kind"][value="archive"]:checked) :is(.for-snapshot, .for-photos),
 form:has([name="kind"][value="photos"]:checked) .for-snapshot,
@@ -1922,14 +1834,132 @@ form:has([name="kind"][value="snapshot"]:checked) :is(.for-archive, .for-photos)
 	background: var(--photos-panel);
 	box-shadow: inset 0 0 0 1px var(--photos);
 }
-.collection-kinds [value="photos"] { accent-color: var(--photos); }
 .collection-kinds [value="photos"]:checked::before { border-color: var(--photos); }
-.collection-folders {
+.collection-kinds [value="photos"]:checked::before { border-color: var(--photos); }
+/* The dialog that chooses folders: the tree on the left, what is chosen on the right, and the
+   buttons below both. The last two come together from the server, so their frame is not a
+   box. */
+.chooser-find {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-8) var(--space-10);
+	padding: var(--space-12) var(--space-20);
+	border-bottom: 1px solid var(--line);
+}
+.chooser-find > input { flex: 1 1 220px; min-width: 0; }
+.chooser {
+	display: grid;
+	grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
+}
+/* Both have one height, so the buttons below stay where they are. */
+.chooser-tree, .chooser-side { height: min(480px, 56dvh); overflow: auto; }
+.chooser-tree { padding: var(--space-12) var(--space-14); }
+.chooser-tree > .hint { padding: var(--space-10) var(--space-8) 0; }
+.chooser-chosen { display: contents; }
+.chooser-side {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-10);
+	gap: var(--space-14);
+	padding: var(--space-18) var(--space-20);
+	border-left: 1px solid var(--line);
 }
-details > .collection-folders { margin-top: var(--space-10); }
+.chooser-side > * { flex: none; }
+.chooser-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-8);
+}
+.chooser-folders {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.chooser-folders > li {
+	display: flex;
+	align-items: center;
+	gap: var(--space-10);
+	padding: var(--space-6) 0;
+	border-top: 1px solid var(--line);
+}
+.chooser-folders .grow { min-width: 0; }
+.chooser-folders .small.muted { white-space: nowrap; }
+.chooser-foot {
+	position: sticky;
+	bottom: 0;
+	z-index: 1;
+	display: flex;
+	grid-column: 1 / -1;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--space-10);
+	min-height: 76px; /* so the buttons stay where they are when the text gets a second line */
+	padding: var(--space-14) var(--space-20);
+	border-top: 1px solid var(--line);
+	background: var(--panel);
+}
+.chooser-foot > .grow { flex: 1 1 260px; }
+.chooser-shares {
+	display: block;
+	width: 100%;
+	height: 8px;
+	border-radius: var(--radius-4);
+}
+.chooser-shares rect { fill: var(--line-strong); }
+.chooser-shares rect:nth-child(1) { fill: var(--info); }
+.chooser-shares rect:nth-child(2) { fill: var(--photos); }
+.chooser-shares rect:nth-child(3) { fill: var(--ok); }
+.chooser-share-names {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-4) var(--space-14);
+	margin-top: var(--space-6);
+	padding: 0;
+	color: var(--text-muted);
+	font-size: var(--text-12);
+	list-style: none;
+}
+.chooser-group {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-8);
+}
+.chooser-group .field > input { width: 100%; }
+.chooser-preview {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--space-10);
+	margin-top: var(--space-16);
+}
+/* The collections that probably do not get the folders: only their names, in rows. */
+.chooser-others {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--space-6) var(--space-14);
+	padding: var(--space-4) var(--space-2) 0;
+}
+.chooser-others .choice { align-items: center; }
+.chooser-others .choice:has(.choice-note) { flex-basis: 100%; } /* a reason needs the room */
+@media (pointer: coarse), (width < 780px) {
+	/* The radios of two lines do not overlap, and the label reaches past the radio. */
+	.chooser-others .choice { min-height: calc(var(--control-44) + var(--space-4)); }
+}
+@media (width < 760px) {
+	dialog:has(.chooser) { scroll-padding-bottom: 180px; } /* the buttons cover that much */
+	.chooser { grid-template-columns: minmax(0, 1fr); }
+	.chooser-find > label { flex: 1 1 100%; }
+	.chooser-tree { height: 40dvh; }
+	.chooser-side {
+		height: auto;
+		border-top: 1px solid var(--line);
+		border-left: 0;
+	}
+}
 /* The patterns of names that are always left out, on the step Your data and on Settings ›
    Catalog. */
 .left-out {
@@ -1970,7 +2000,7 @@ details > .collection-fields { margin-top: var(--space-12); }
 	gap: var(--space-6);
 }
 .field [aria-invalid="true"], .collection-title[aria-invalid="true"] { border-color: var(--bad-line); }
-.quick:has(.field-error:not(:empty)) .collection-title, .setup-new:has(.field-error:not(:empty)) [name="name"] { border-color: var(--bad-line); }
+.quick:has(.field-error:not(:empty)) .collection-title { border-color: var(--bad-line); }
 div:has(> .field-error:empty) { display: none; }
 /* The settings. */
 .collection-settings, .collection-side {
@@ -3330,6 +3360,11 @@ form:has(.trip-tape) + .trip-tapes { margin-top: calc(-1 * var(--space-6)); }
 	grid-row: 1 / span 2;
 	width: 22px;
 	height: 22px;
+}
+.trip-tape-main--tick > input[type="checkbox"]::before {
+	width: 22px;
+	height: 22px;
+	line-height: 20px;
 }
 .trip-number {
 	font-size: var(--text-16);

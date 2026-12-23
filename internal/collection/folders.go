@@ -46,32 +46,50 @@ type NewFolder struct {
 // there can be a folder of another one: the files belong to the nearest folder
 // above them, so they change the collection. The other collection keeps in the
 // catalog what is on its tapes.
-func (c *Collections) AddFolder(ctx context.Context, id string, folder NewFolder) (result *Folder, err error) {
-	paths, err := c.find(ctx, []NewFolder{folder})
+func (c *Collections) AddFolder(ctx context.Context, id string, folder NewFolder) (*Folder, error) {
+	added, err := c.AddFolders(ctx, id, []NewFolder{folder})
+	if err != nil {
+		return nil, err
+	}
+	return &added[0], nil
+}
+
+// AddFolders adds several folders to a collection, with the rules of AddFolder: all of them,
+// or none if one is refused.
+func (c *Collections) AddFolders(ctx context.Context, id string, folders []NewFolder) (added []Folder, err error) {
+	if len(folders) == 0 {
+		return nil, fault.Invalid("folders", "must have at least one folder.")
+	}
+	paths, err := c.find(ctx, folders)
 	if err != nil {
 		return nil, err
 	}
 	var others []string
 	err = c.store.WriteTx(ctx, func(q *gen.Queries) error {
+		added = nil
 		s, row, err := c.one(ctx, q, id)
 		if err != nil {
 			return err
 		}
-		added, err := s.add(row, paths[0], folder.IncludeSubfolders)
-		if err != nil {
-			return err
+		for i, folder := range folders {
+			source, err := s.add(row, paths[i], folder.IncludeSubfolders)
+			if err != nil {
+				return err
+			}
+			view, err := s.folder(source)
+			if err != nil {
+				return err
+			}
+			added = append(added, view)
 		}
-		view, err := s.folder(added)
-		result, others = &view, s.changed
-		return err
+		others = s.changed
+		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
 	c.publish(append(others, id)...)
-	view := []Folder{*result}
-	err = c.withKinds(ctx, view)
-	return &view[0], err
+	return added, c.withKinds(ctx, added)
 }
 
 // RemoveFolder removes a folder from a collection. Nothing of it waits for a tape

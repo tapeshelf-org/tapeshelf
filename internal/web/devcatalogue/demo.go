@@ -120,7 +120,7 @@ func (h *Handler) instant(context.Context) (templ.Component, error) {
 
 func (h *Handler) lazy(context.Context) (templ.Component, error) { return demoLazy(), nil }
 
-func (h *Handler) chosen(context.Context) (templ.Component, error) { return demoChosen(""), nil }
+func (h *Handler) chosen(context.Context) (templ.Component, error) { return demoChosen(nil), nil }
 
 // Dialog answers with a dialog that has a tree.
 func (h *Handler) Dialog(w http.ResponseWriter, r *http.Request) {
@@ -133,9 +133,10 @@ func (h *Handler) Folders(w http.ResponseWriter, r *http.Request) {
 	h.render.OK(w, r, demoLevel(demoFolders(r.FormValue("in"), from)))
 }
 
-// Chosen says which folder is chosen.
+// Chosen says which folders are chosen.
 func (h *Handler) Chosen(w http.ResponseWriter, r *http.Request) {
-	h.render.OK(w, r, demoChosen(r.FormValue("folder")))
+	r.ParseForm()
+	h.render.OK(w, r, demoChosen(r.Form["folder"]))
 }
 
 // LevelVM is what the demo has in a folder: folders with folders, three levels of them.
@@ -164,8 +165,11 @@ func demoFolders(in string, from int) LevelVM {
 			break
 		}
 		item := ui.TreeItemProps{
-			ID: "dev-folder" + path, Name: "folder", Value: path, Label: name + "/", Note: "no collection", NoteFill: ui.FillRed, Aside: "38 GB",
+			ID: "dev-folder" + path, Value: path, Label: name + "/", Note: "no collection", NoteFill: ui.FillRed, Aside: "38 GB",
 			First: in == "" && from+i == 0,
+		}
+		if path == "/videos" {
+			item.Apart, item.Why = true, "This folder belongs to another collection."
 		}
 		if strings.Count(path, "/") < demoDepth {
 			item.URL, item.Loading = routes.DevUIFolders(path, 0), "Reading the folder…"

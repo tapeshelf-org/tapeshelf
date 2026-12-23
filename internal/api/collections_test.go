@@ -59,6 +59,19 @@ func TestCollections(t *testing.T) {
 	c.want(201, fmt.Sprintf(`{"id":1,"path":%q,"include_subfolders":false,"size_bytes":null,"mount_kind":"local"}`, c.storage+"/games"),
 		"POST", one+"/folders", fmt.Sprintf(`{"path":%q,"include_subfolders":false}`, c.storage+"/games/"))
 
+	// Several at once, or none: the second one is in the collection already.
+	batch := func(folders ...string) string {
+		for i, f := range folders {
+			folders[i] = fmt.Sprintf(`{"path":%q,"include_subfolders":false}`, c.storage+f)
+		}
+		return `{"folders":[` + strings.Join(folders, ",") + `]}`
+	}
+	c.wantError(409, "conflict", "POST", one+"/folders/batch", batch("/games/retro", "/games"))
+	c.want(204, "", "DELETE", one+"/folders/1", "")
+	c.want(201, strings.ReplaceAll(`[{"id":1,"path":"DIR/games/retro","include_subfolders":false,"size_bytes":null,"mount_kind":"local"},`+
+		`{"id":2,"path":"DIR/games","include_subfolders":false,"size_bytes":null,"mount_kind":"local"}]`, "DIR", c.storage),
+		"POST", one+"/folders/batch", batch("/games/retro", "/games"))
+
 	c.want(204, "", "DELETE", one, "")
 	c.want(200, `[]`, "GET", all, "")
 }
@@ -188,6 +201,8 @@ func TestCollectionRefusals(t *testing.T) {
 		{404, "not_found", "DELETE", all + "/nothing", "", ""},
 		{404, "not_found", "POST", all + "/nothing/stop", "", ""},
 		{404, "not_found", "POST", all + "/nothing/folders", games, ""},
+		{404, "not_found", "POST", all + "/nothing/folders/batch", `{"folders":[` + games + `]}`, ""},
+		{400, "bad_request", "POST", all + "/other/folders/batch", `{"folders":[]}`, "folders"},
 		{404, "not_found", "DELETE", all + "/other/folders/1", "", ""},
 		{404, "not_found", "DELETE", all + "/games/folders/x", "", ""},
 	} {

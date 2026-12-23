@@ -41,6 +41,7 @@ const (
 type SettingsPageVM struct {
 	Shell                     layout.ShellVM
 	Head, Folders, Form, Side templ.Component
+	Dialog                    templ.Component // the Chooser, or nil
 }
 
 // HeadVM is the top of the page. Save belongs to the form below it.
@@ -55,15 +56,11 @@ func newHead(c collection.Collection) HeadVM {
 	}
 }
 
-// FolderListVM has the folders of the collection, and those that could be added.
+// FolderListVM has the folders of the collection.
 type FolderListVM struct {
-	ID, URL string
+	ID, URL string // of the fragment, and of what adds a folder
 	Folders []OwnFolderVM
-	Others  []ui.Action
-	// OtherID is another one for each number of folders, so that the field is empty again
-	// after its folder was added.
-	OtherID string
-	Add     ui.Action
+	Add     ui.DialogBtnProps
 }
 
 type OwnFolderVM struct {
@@ -71,24 +68,12 @@ type OwnFolderVM struct {
 	Remove         ui.Action
 }
 
-// shownOthers is how many folders without a collection the page suggests.
-const shownOthers = 8
-
-func newFolderList(c collection.Collection, unassigned []collection.UnassignedFolder) FolderListVM {
-	vm := FolderListVM{ID: sse.ID(foldersID, c.ID), URL: routes.CollectionFolders(c.ID)}
-	target := "#" + vm.ID
-	vm.OtherID = vm.ID + "-other-" + strconv.Itoa(len(c.Folders))
-	vm.Add = ui.Action{Label: copy.CollectionNewOtherAdd, URL: vm.URL, Target: target}
-	vm.Folders = ownFolders(c, vm.ID, target)
-	for _, f := range unassigned {
-		if len(vm.Others) == shownOthers {
-			break
-		}
-		vm.Others = append(vm.Others, ui.Action{
-			Label: copy.CollectionFoldersAdd(f.Path), URL: vm.URL, Name: fieldFolder, Value: f.Path, Target: target, Kind: ui.BtnDashed, Size: ui.Size32,
-		})
+func newFolderList(c collection.Collection) FolderListVM {
+	id := sse.ID(foldersID, c.ID)
+	return FolderListVM{
+		ID: id, URL: routes.CollectionFoldersBatch(c.ID), Folders: ownFolders(c, id, "#"+id),
+		Add: ChooseBtn(ui.DialogBtnProps{Label: copy.FoldersAddButton, Kind: ui.BtnDashed}, routes.CollectionSettings(c.ID), c.ID),
 	}
-	return vm
 }
 
 // ownFolders are the folders that a collection has. idPrefix begins the ids, and target is

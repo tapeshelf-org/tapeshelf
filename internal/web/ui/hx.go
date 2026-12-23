@@ -166,21 +166,32 @@ func (p DialogBtnProps) name() string { return Action{Label: p.Label, Of: p.Of}.
 
 // TreeItemProps describes a folder, or anything else that can contain more of its kind.
 type TreeItemProps struct {
-	ID          string // of the element
-	Name, Value string // of the field, if it is the chosen one
-	Label       string
-	Note        string // a word about it
-	NoteFill    Fill   // a dot before Note; empty for none
-	Aside       string // at the end of the line, such as a size
+	ID       string // of the element
+	Value    string // what the field gets if it is chosen, with "/" between the names
+	Label    string
+	Note     string // a word about it
+	NoteFill Fill   // a dot before Note; empty for none
+	Aside    string // at the end of the line, such as a size
 	// URL answers with the TreeItem in it, when somebody opens it. If it is open already,
 	// they are its children. It is empty if there are none.
 	URL     string
 	Loading string // stands there until the answer comes
 	Open    bool
-	Checked bool
+	// Apart says that it does not come with a chosen entry around it.
+	Apart bool
+	// Why says why nobody can choose it. It is empty for every other one.
+	Why string
 	// First gets the focus when somebody comes to the tree with the key Tab. Exactly one
 	// item has it.
 	First bool
+}
+
+// TreeAllProps describes the line that chooses everything in a list, also what is not
+// loaded yet.
+type TreeAllProps struct {
+	ID, Label string
+	In        string // the Value of the entry around the list, sent as "all"
+	Names     string // the part of the names that the list is limited to, sent as "names"
 }
 
 // TreeMoreProps describes the last line of a long list of TreeItem.

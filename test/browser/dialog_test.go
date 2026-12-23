@@ -1,6 +1,8 @@
 package browser
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/chromedp/chromedp/kb"
@@ -53,7 +55,7 @@ func TestDialog(t *testing.T) {
 	p.waitUntil("the error is in the dialog", shows(dialog+" [role=alert]", "belongs to another collection"))
 	act(t, url, step)
 	p.waitUntil("the page below has changed", shows(card, "step 1"))
-	if !value[bool](p, `document.querySelector("#dev-dialog input:checked").value === "/games" && document.querySelector("#dev-dialog").open`) {
+	if !value[bool](p, `document.querySelector("#dev-dialog [aria-checked=true]").dataset.value === "/games" && document.querySelector("#dev-dialog").open`) {
 		t.Error("the update has changed the dialog")
 	}
 	p.click("#dev-chosen " + button(routes.DevUIAction("57", "choose")))
@@ -105,7 +107,8 @@ func TestTree(t *testing.T) {
 	p.press(" ")
 	p.waitUntil("the folder is chosen", shows("#dev-chosen", "Chosen: /games/photos"))
 	for what, expression := range map[string]string{
-		"one entry is chosen":          `[...document.querySelectorAll('#dev-dialog [aria-selected="true"]')].map(e => e.id).join() === "dev-folder/games/photos"`,
+		"one entry is chosen":          `[...document.querySelectorAll('#dev-dialog [aria-checked="true"]')].map(e => e.id).join() === "dev-folder/games/photos"`,
+		"the one around it says so":    `document.querySelector('#dev-dialog [aria-checked="mixed"]').id === "dev-folder/games" && document.querySelector('` + folder("/games") + ` input').indeterminate`,
 		"one entry is reached by Tab":  `document.querySelectorAll('#dev-dialog [role="tree"] [tabindex="0"]').length === 1`,
 		"Enter has not sent the form":  `location.pathname === "/dev/ui"`,
 		"the entry has a name of this": `document.getElementById(document.activeElement.getAttribute("aria-labelledby")).textContent.replace(/\s+/g, " ").trim() === "photos/ no collection 38 GB"`,
@@ -119,6 +122,57 @@ func TestTree(t *testing.T) {
 	if !value[bool](p, `document.activeElement.closest('[role="tree"]') === null`) {
 		t.Error("Tab stays in the tree")
 	}
+}
+
+// TestTreeChoosesSeveral ticks entries one by one, as a range and all that come with another.
+func TestTreeChoosesSeveral(t *testing.T) {
+	t.Parallel()
+	p := openDemo(t, serve(t, application(t)))
+	openDialog(t, p)
+	chosen := func(want string) {
+		t.Helper()
+		p.waitUntil("chosen is "+want, `document.querySelector("#dev-chosen p").textContent.trim() === "`+strings.TrimSpace("Chosen: "+want)+`"`)
+	}
+	click := func(path string, shift bool) {
+		t.Helper()
+		p.run(fmt.Sprintf("document.querySelector(`%s .tree-label`).dispatchEvent(new MouseEvent(\"click\", {bubbles: true, shiftKey: %t}))", folder(path), shift))
+	}
+	said := func(want string) {
+		t.Helper()
+		p.waitUntil("the tree says "+want, `document.querySelector("#dev-dialog .tree-said").textContent === "`+want+`"`)
+	}
+	click("/empty", false)
+	chosen("/empty")
+	click("/music", true)
+	chosen("/empty /games /music")
+	click("/games", true) // to the last one, and takes both out
+	chosen("/empty")
+	click("/empty", false)
+	chosen("")
+	p.press(" ")
+	chosen("/empty")
+	p.run(`document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowDown", shiftKey: true, bubbles: true}))`)
+	chosen("/empty /games")
+
+	// What is in a chosen folder comes with it. Pressing it changes nothing and says why.
+	p.press(kb.ArrowRight)
+	const inside = `document.querySelector('[id="dev-folder/games/music"]')`
+	p.waitUntil("what is inside is ticked and off", inside+`?.ariaChecked === "true" && `+inside+`.ariaDisabled === "true" && `+inside+`.querySelector("input").disabled`)
+	click("/games/music", false)
+	said("This folder comes with the one around it.")
+	chosen("/empty /games")
+
+	// So does one that belongs to somebody else, which cannot be chosen at all.
+	p.run(`document.querySelector("#dev-dialog [id='dev-folder-more']").dispatchEvent(new CustomEvent("open"))`)
+	p.waitUntil("the rest is there", `document.querySelector('`+folder("/videos")+`')`)
+	click("/videos", false)
+	said("This folder belongs to another collection.")
+	click("/photos", false)
+	said("")
+	chosen("/empty /games /photos")
+	click("/photos", false)
+	click("/videos", true) // a range leaves it out
+	chosen("/empty /games /photos")
 }
 
 // Until the page knows about the folder that was chosen last, its buttons belong to the one

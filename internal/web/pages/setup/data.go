@@ -28,16 +28,14 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 )
 
-// DataApp is what the step Your data and its dialog need.
+// DataApp is what the step Your data needs. Its dialog is the collections.Chooser.
 type DataApp interface {
 	Storage(ctx context.Context) (app.Storage, error)
-	StorageTree(ctx context.Context, path string) ([]storage.Node, error)
 	Scan(ctx context.Context) (scan.Status, error)
 	Collections(ctx context.Context) ([]collection.Collection, error)
 	Places(ctx context.Context) ([]library.Place, error)
 	Changes(ctx context.Context) (*collection.NASChanges, error)
 	Exclusions(ctx context.Context) (*app.Exclusions, error)
-	FolderInfo(ctx context.Context, folder collection.NewFolder) (*collection.FolderInfo, error)
 	PreviewCollection(ctx context.Context, request collection.PreviewRequest) (*app.CollectionPreview, error)
 
 	StartScan(ctx context.Context, o scan.Options) (scan.Status, error)
@@ -49,41 +47,40 @@ type DataApp interface {
 
 var _ DataApp = (*app.App)(nil)
 
-// The fragments of the step. The names are also the ids of their elements. chosenID is in
-// the dialog, and has no event: nothing touches what somebody chooses there.
+// The fragments of the step. The names are also the ids of their elements.
 const (
 	scanID          = "setup-data-scan"
 	collectionsID   = "setup-data-collections"
 	dataUndecidedID = "setup-data-undecided"
 	leftID          = "setup-data-left"
 	countsID        = "setup-data-counts"
-	chosenID        = "setup-folders-chosen"
 )
 
-// DataHandler has the third step and its dialog.
+// DataHandler has the third step.
 type DataHandler struct {
 	render render.Renderer
 	live   *sse.Live
 	app    DataApp
+	choose *collections.Chooser
 	now    func() time.Time
 }
 
 // NewData registers the fragments of the step. now is time.Now, except in tests.
-func NewData(rd render.Renderer, live *sse.Live, a DataApp, now func() time.Time) *DataHandler {
-	h := &DataHandler{render: rd, live: live, app: a, now: now}
+func NewData(rd render.Renderer, live *sse.Live, a DataApp, choose *collections.Chooser, now func() time.Time) *DataHandler {
+	h := &DataHandler{render: rd, live: live, app: a, choose: choose, now: now}
 	live.Add(scanID, access.Read, h.scan, events.ScanProgress{}, events.ScanDone{}, events.SetupUpdated{}, events.CollectionUpdated{})
 	live.Add(collectionsID, access.Read, h.collections, events.CollectionUpdated{}, events.ScanProgress{}, events.ScanDone{}, events.SetupUpdated{}, events.PlacesChanged{})
 	live.Add(dataUndecidedID, access.Read, h.undecided, events.CollectionUpdated{}, events.ScanDone{}, events.SetupUpdated{})
 	live.Add(leftID, access.Read, h.left, events.CollectionUpdated{}, events.ScanDone{}, events.SetupUpdated{})
 	live.AddFor(countsID, access.Read, h.counts) // loaded once for each state, see countsKey
-	live.Add(chosenID, access.Read, h.nothingChosen)
 	return h
 }
 
-func (h *DataHandler) Page(w http.ResponseWriter, r *http.Request) { h.page(w, r, nil) }
-
-// page has a dialog over it, or nil.
-func (h *DataHandler) page(w http.ResponseWriter, r *http.Request, dialog *FoldersVM) {
+func (h *DataHandler) Page(w http.ResponseWriter, r *http.Request) {
+	dialog, done := h.choose.Over(w, r, routes.SetupData())
+	if done {
+		return
+	}
 	p := h.live.Page(r)
 	vm := DataPageVM{
 		Kinds: collections.KindsShort(),
@@ -231,7 +228,7 @@ type DataPageVM struct {
 	Kinds                              []collections.KindVM
 	Scan, Collections, Undecided, Left templ.Component
 	LeftOut                            templ.Component // collections.LeftOutID
-	Dialog                             *FoldersVM      // nil unless the address is that of the dialog
+	Dialog                             templ.Component // what Chooser.Over returns
 }
 
 // DataScanVM is the line about the scan.
@@ -327,15 +324,11 @@ type DataCollectionsVM struct {
 }
 
 func newDataCollections(with collections.QuickContext, s *collection.Suggestions, status scan.Status) DataCollectionsVM {
-	vm := DataCollectionsVM{New: ui.DialogBtnProps{
-		Label: copy.DataCollectionNew, URL: routes.SetupFoldersWith(routes.FoldersView{Collection: routes.FoldersToNew}), Place: foldersPlaceID, Kind: ui.BtnSolid,
-	}}
+	vm := DataCollectionsVM{New: collections.ChooseBtn(ui.DialogBtnProps{Label: copy.DataCollectionNew, Kind: ui.BtnSolid}, routes.SetupData(), routes.FoldersToNew)}
 	var bytes int64
 	for _, c := range with.All {
 		card := collections.NewQuick(c, with)
-		card.AddFolder = ui.DialogBtnProps{
-			Label: copy.DataAddFolder, Of: c.Name, URL: routes.SetupFoldersWith(routes.FoldersView{Collection: c.ID}), Place: foldersPlaceID, Kind: ui.BtnDashed, Size: ui.Size32,
-		}
+		card.AddFolder = collections.ChooseBtn(ui.DialogBtnProps{Label: copy.FoldersAddButton, Of: c.Name, Kind: ui.BtnDashed, Size: ui.Size32}, routes.SetupData(), c.ID)
 		if len(s.Accepted) > 0 {
 			card.Origin = copy.DataMadeByYou
 		}
@@ -383,14 +376,13 @@ func suggestNote(s *collection.Suggestions, status scan.Status, some bool) strin
 }
 
 func newDataUndecided(changes *collection.NASChanges, all []collection.Collection, excluded []string, s *collection.Suggestions, mounts []storage.Mount) collections.UndecidedVM {
-	vm := collections.UndecidedOn(dataUndecidedID, changes.NotInCollection, all, excluded)
+	vm := collections.UndecidedOn(routes.SetupData(), dataUndecidedID, changes.NotInCollection, excluded)
 	if changes.ScannedAt == nil {
 		vm.None = copy.DataUnfinished
 	}
 	for i := range vm.Rows {
 		row, f := &vm.Rows[i], changes.NotInCollection.Folders[i]
 		row.Guess = collections.Guess(f.Path, s, all)
-		row.Choose = &ui.DialogBtnProps{Label: copy.DataAddTo, Of: format.Path(f.Path), URL: routes.SetupFoldersWith(routes.FoldersView{Folder: f.Path}), Place: foldersPlaceID}
 		if f.Amount == nil && kindAt(mounts, f.Path) == storage.Cloud {
 			row.Guess = copy.DataCloud
 			row.Scan = &ui.Action{Label: copy.DataScanNow, Of: format.Path(f.Path), URL: routes.Scan(), Name: fieldCloud, Value: "true", Target: "#" + dataUndecidedID}

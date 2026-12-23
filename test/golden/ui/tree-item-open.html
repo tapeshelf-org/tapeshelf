@@ -1,16 +1,16 @@
-<li id="setup-folder-1" role="treeitem" aria-selected="true" aria-labelledby="setup-folder-1-label" aria-expanded="true" tabindex="-1">
+<li id="folder-1" role="treeitem" data-value="/storage/home" aria-labelledby="folder-1-label" aria-expanded="true" tabindex="-1">
   <div class="tree-row">
     <span class="tree-toggle" aria-hidden="true"></span>&#32;
-    <input type="radio" name="folder" value="/storage/home" checked tabindex="-1" aria-hidden="true">
+    <input type="checkbox" tabindex="-1" aria-hidden="true">
     &#32;
-    <span id="setup-folder-1-label" class="tree-text">
+    <span id="folder-1-label" class="tree-text">
       <span class="tree-label">home/</span>&#32;
       <span class="tree-note">PS5</span>&#32;
       <span class="tree-aside">4.1 TB</span>
     </span>
   </div>
   <ul role="group" data-loading="Reading…" hx-get="/folders?in=home" hx-trigger="open" hx-swap="innerHTML" hx-sync="drop">
-    <li id="setup-folder-2" role="treeitem" tabindex="-1" data-again>
+    <li id="folder-2" role="treeitem" tabindex="-1" data-again>
       <div class="tree-row">
         <span class="tree-text muted">It cannot be read.</span>
       </div>

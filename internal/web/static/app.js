@@ -99,7 +99,7 @@ document.addEventListener("htmx:before:request", (e) => {
 	// before the first one, and the server would refuse it. Read them again.
 	const form = ctx.request.form;
 	// A form that asks for itself. The answer knows every change until now.
-	if (ctx.sourceElement.matches("form[hx-get]")) {
+	if (ctx.sourceElement.matches("form[hx-get], form[data-refills]")) {
 		for (const control of ctx.sourceElement.elements) touched.delete(control);
 	}
 	if (!ctx.request.body || !syncOf(ctx.sourceElement)?.includes("queue")) return;
@@ -370,6 +370,8 @@ document.addEventListener("htmx:after:swap", (e) => {
 	showBoxes();
 	// On a phone, the button of a dialog can be far below the field that is wrong.
 	if (e.detail.ctx?.response?.headers.has("X-Tapeshelf-Typed")) document.querySelector(".field-error:not(:empty)")?.scrollIntoView({ block: "nearest" });
+	// In the dialog, the field can be anywhere on the right side.
+	if (e.detail.ctx?.response?.status >= 400) document.querySelector('dialog [aria-invalid="true"]')?.scrollIntoView({ block: "center" });
 	if (pressed && document.activeElement === document.body) document.querySelector("form[data-choose] [tabindex='-1']")?.focus();
 });
 // A click with the key Shift does to all boxes since the last one what it does to this one.
@@ -570,6 +572,9 @@ document.addEventListener("close", ({ target: dialog }) => {
 }, true);
 document.addEventListener("htmx:finally:request", (e) => {
 	const { sourceElement, status, request, response } = e.detail.ctx;
+	// What a dialog asks for itself is no action: the form that knows about each choice, and
+	// what somebody wants to see in between, in data-stays.
+	if (sourceElement.matches("form[data-refills], [data-stays] *")) return;
 	const dialog = sourceElement.closest("dialog[data-modal]");
 	if (dialog && request.method !== "GET" && status === "swapped" && response.status < 400) shut(dialog);
 });
@@ -606,33 +611,139 @@ document.addEventListener("change", (e) => {
 }, true);
 
 // ui.Tree. One entry has tabindex 0, so Tab goes to the tree and past it, and the keys
-// move within it. The radio button in the chosen entry is only a picture and the field of
-// the form: the entry itself has the focus.
+// move within it. The box in an entry is only a picture: the entry itself has the focus. What
+// is chosen are the hidden fields in the element with data-chosen, in the same form.
 const entriesOf = (tree) => [...tree.querySelectorAll('[role="treeitem"]')].filter((entry) => entry.checkVisibility());
+const treeOf = (entry) => entry.closest('[role="tree"]');
 const moveTo = (entry) => {
-	for (const before of entry.closest('[role="tree"]').querySelectorAll('[tabindex="0"]')) before.tabIndex = -1;
+	for (const before of treeOf(entry).querySelectorAll('[tabindex="0"]')) before.tabIndex = -1;
 	entry.tabIndex = 0;
 	entry.focus();
 };
 // The event does not bubble, or the entries around this one would load too.
 const load = (element) => element.dispatchEvent(new CustomEvent("open"));
+// The field above a tree sends which entries are open, so that the tree in its answer has the
+// same ones. An entry that the field hides stays open in this list.
+const noteOpen = (entry, open) => {
+	const place = entry.closest("dialog")?.querySelector("[data-open]");
+	if (!place) return;
+	for (const field of [...place.children]) if (field.value === entry.dataset.value) field.remove();
+	if (open) place.append(hiddenField(place.dataset.open, entry.dataset.value));
+};
+const hiddenField = (name, value) => Object.assign(document.createElement("input"), { type: "hidden", name, value });
 const unfold = (entry, open) => {
 	entry.ariaExpanded = String(open);
+	noteOpen(entry, open);
 	const inside = entry.querySelector(':scope > [role="group"]');
 	if (open && (!inside.firstElementChild || inside.querySelector(":scope > [data-again]"))) load(inside);
 };
-const choose = (entry) => {
-	if (entry.matches("[data-more]")) {
-		load(entry);
-		return;
-	}
-	const field = entry.querySelector(':scope > .tree-row > input');
-	if (!field || field.checked) return;
-	field.checked = true;
-	for (const chosen of entry.closest('[role="tree"]').querySelectorAll('[aria-selected="true"]')) chosen.ariaSelected = "false";
-	entry.ariaSelected = "true";
-	field.dispatchEvent(new Event("change", { bubbles: true }));
+const placeOf = (tree) => tree.closest("form")?.querySelector("[data-chosen]");
+const fieldsIn = (place) => [...place.children].filter((field) => field.name === place.dataset.chosen);
+// drawTree shows in the boxes what is chosen. An entry comes with a chosen one around it, unless
+// it is apart. A line between says that something in the entry is chosen, also if it is closed.
+function drawTree(tree) {
+	const place = placeOf(tree);
+	if (!place) return;
+	const chosen = new Set(fieldsIn(place).map((field) => field.value));
+	const around = new Set();
+	for (let value of chosen) while ((value = value.slice(0, value.lastIndexOf("/"))) && !around.has(value)) around.add(value);
+	const draw = (list, within) => {
+		for (const entry of list.children) {
+			if ("all" in entry.dataset) entry.hidden = within;
+			const { value } = entry.dataset;
+			if (value === undefined) continue;
+			const included = within && !("apart" in entry.dataset) && !chosen.has(value);
+			const box = entry.querySelector(":scope > .tree-row > input");
+			box.checked = included || chosen.has(value);
+			box.indeterminate = !box.checked && around.has(value);
+			box.disabled = included || (!box.checked && "why" in entry.dataset);
+			entry.ariaChecked = box.indeterminate ? "mixed" : String(box.checked);
+			entry.ariaDisabled = box.disabled ? "true" : null;
+			const inside = entry.querySelector(':scope > [role="group"]');
+			if (inside) draw(inside, included || (chosen.has(value) && !("alone" in place.dataset)));
+		}
+	};
+	draw(tree, false);
+}
+const drawTrees = () => document.querySelectorAll('form [role="tree"]').forEach(drawTree);
+document.addEventListener("htmx:after:process", drawTrees);
+document.addEventListener("htmx:after:swap", drawTrees);
+const say = (tree, text) => { tree.parentElement.querySelector(".tree-said").textContent = text; };
+const changed = (place) => {
+	drawTrees();
+	place.dispatchEvent(new Event("change", { bubbles: true }));
 };
+// choose adds or removes entries. One that cannot change says why.
+const choose = (tree, entries, on) => {
+	const place = placeOf(tree);
+	if (!place) return;
+	const before = new Map(fieldsIn(place).map((field) => [field.value, field]));
+	say(tree, "");
+	let some = false;
+	for (const entry of entries) {
+		const { value, why } = entry.dataset;
+		if (entry.ariaDisabled === "true") {
+			if (entries.length === 1) say(tree, why ?? tree.dataset.included);
+		} else if (on !== before.has(value)) {
+			some = true;
+			if (on) place.append(hiddenField(place.dataset.chosen, value));
+			else before.get(value).remove();
+		}
+	}
+	if (some) changed(place);
+};
+// The entry that was pressed last, where a range with Shift begins. It is known by its id,
+// because an element can be another entry after an answer.
+let lastEntry = "";
+const press = (entry, range) => {
+	const tree = treeOf(entry);
+	if (entry.matches("[data-more]")) load(entry);
+	else if ("all" in entry.dataset) {
+		const place = placeOf(tree);
+		if (!place) return;
+		say(tree, "");
+		place.append(hiddenField("all", entry.dataset.all), hiddenField("names", entry.dataset.names));
+		changed(place);
+		moveTo(entry.nextElementSibling); // this line goes away if its answer has everything
+	} else if (entry.dataset.value !== undefined) {
+		const all = [...entry.parentElement.children].filter((other) => other.dataset.value !== undefined);
+		const from = all.findIndex((other) => other.id === lastEntry), to = all.indexOf(entry);
+		const on = entry.ariaChecked !== "true";
+		if (range && from >= 0) choose(tree, all.slice(Math.min(from, to), Math.max(from, to) + 1), on);
+		else choose(tree, [entry], on);
+		lastEntry = entry.id;
+	}
+};
+// A button that takes one entry out of the choice, or all. Its line goes with it, so the focus
+// goes to the next one, or to the tree.
+document.addEventListener("click", (e) => {
+	const button = e.target.closest("[data-drop]");
+	if (!button) return;
+	const form = button.closest("form"), place = form.querySelector("[data-chosen]");
+	const { drop } = button.dataset;
+	const line = drop && button.closest("li");
+	const next = (line?.nextElementSibling ?? line?.previousElementSibling)?.querySelector("[data-drop]");
+	for (const field of [...place.children]) if (!drop || field.value === drop) field.remove();
+	(next || form.querySelector('[role="treeitem"][tabindex="0"]'))?.focus();
+	changed(place);
+});
+// The field above a tree. A path in it can open folders by itself. The key Enter goes on in the
+// tree, at the folder that the field has found.
+let goOn = false;
+document.addEventListener("submit", (e) => {
+	if (e.target.querySelector("[data-open]")) goOn = true;
+}, true);
+document.addEventListener("htmx:finally:request", ({ detail: { ctx } }) => {
+	const form = ctx.sourceElement;
+	if (!form.matches("form") || !form.querySelector("[data-open]") || ctx.status !== "swapped") return;
+	const tree = form.closest("dialog")?.querySelector('[role="tree"]');
+	if (!tree) return;
+	for (const entry of tree.querySelectorAll('[aria-expanded="true"]')) noteOpen(entry, true);
+	const at = tree.querySelector('[tabindex="0"]');
+	if (goOn) at?.focus();
+	at?.scrollIntoView({ block: "nearest" });
+	goOn = false;
+});
 // The entries that a TreeMore loads take its place, and the first of them gets its focus.
 const beforeMore = new WeakMap(); // by request, because htmx forgets which element it was
 document.addEventListener("htmx:before:request", ({ detail: { ctx } }) => {
@@ -648,7 +759,11 @@ document.addEventListener("click", (e) => {
 	const entry = row.parentElement;
 	moveTo(entry);
 	if (e.target.matches(".tree-toggle") && entry.ariaExpanded) unfold(entry, entry.ariaExpanded === "false");
-	else choose(entry);
+	else press(entry, e.shiftKey);
+});
+// A click with Shift would select the text between.
+document.addEventListener("mousedown", (e) => {
+	if (e.shiftKey && e.target.closest(".tree-row")) e.preventDefault();
 });
 document.addEventListener("keydown", (e) => {
 	const entry = e.target;
@@ -670,13 +785,15 @@ document.addEventListener("keydown", (e) => {
 		else next = entry.parentElement.closest('[role="treeitem"]');
 		break;
 	case "Enter":
-	case " ": choose(entry); break;
+	case " ": press(entry, e.shiftKey); break;
 	default:
 		if (e.key.length !== 1) return;
 		next = [...all.slice(at + 1), ...all.slice(0, at)].find((other) => other.querySelector(".tree-label")?.textContent.toLowerCase().startsWith(e.key.toLowerCase()));
 	}
 	e.preventDefault();
-	if (next) moveTo(next);
+	if (!next) return;
+	moveTo(next);
+	if (e.shiftKey && e.key.startsWith("Arrow") && entry.ariaChecked === "true") choose(treeOf(next), [next], true);
 });
 
 // The frame on the page Summary. What is in it can be a page of somebody else, and all that it

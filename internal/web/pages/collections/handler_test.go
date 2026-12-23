@@ -18,7 +18,6 @@ import (
 
 	"github.com/a-h/templ"
 
-	"github.com/tapeshelf-org/tapeshelf/internal/access"
 	"github.com/tapeshelf-org/tapeshelf/internal/access/accesstest"
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/app/fixture"
@@ -128,8 +127,8 @@ func (a *recorder) RemoveFolder(_ context.Context, id string, folder int64) erro
 	return a.err
 }
 
-func (a *recorder) AddFolder(_ context.Context, id string, f collection.NewFolder) (*collection.Folder, error) {
-	a.did = append(a.did, fmt.Sprint("add ", id, f))
+func (a *recorder) AddFolders(_ context.Context, id string, folders []collection.NewFolder) ([]collection.Folder, error) {
+	a.did = append(a.did, fmt.Sprint("add ", id, folders))
 	return nil, a.err
 }
 
@@ -158,13 +157,21 @@ func (a *recorder) CreateCollection(_ context.Context, set collection.Changes, f
 // pages is an App with what the fragment in the sidebar needs.
 type pages interface {
 	App
+	SettingsApp
+	ChooserApp
 	sse.App
 }
 
 func handler(a pages) *Handler {
+	h, _ := handlers(a)
+	return h
+}
+
+func handlers(a pages) (*Handler, *SettingsHandler) {
 	rd, live := parts(a)
 	AddLeftOut(live, a, now)
-	return New(rd, live, a, now)
+	choose := NewChooser(rd, live, a, now)
+	return New(rd, live, a, choose, now), NewSettings(rd, live, a, choose, now)
 }
 
 func parts(a sse.App) (render.Renderer, *sse.Live) {
@@ -236,36 +243,6 @@ func TestPageWithoutItsData(t *testing.T) {
 	}
 }
 
-func TestNewPage(t *testing.T) {
-	h := handler(newRecorder())
-	for name, query := range map[string]string{
-		"new":        "",
-		"new-photos": "?kind=photos&name=Scans+of+family+photos&folder=/storage/home/shared/scans-1990s",
-		// The folder in the link is gone.
-		"new-missing": "?folder=/storage/gone",
-	} {
-		rec := ask(h.NewPage, "GET", "/collections/new", "/collections/new"+query, nil)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("%s: status %d", name, rec.Code)
-		}
-		golden.Check(t, name, templ.Raw(dropStream.ReplaceAllString(rec.Body.String(), "")))
-	}
-}
-
-// Somebody who may only read gets neither the form nor a button of it.
-func TestNewPageForReaders(t *testing.T) {
-	h := handler(newRecorder())
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /collections/new", func(w http.ResponseWriter, r *http.Request) {
-		h.NewPage(w, r.WithContext(ui.WithMay(r.Context(), func(method, _ string) bool { return method == "GET" })))
-	})
-	rec := httptest.NewRecorder()
-	accesstest.As(access.Caller{Scope: access.Read}, mux).ServeHTTP(rec, httptest.NewRequest("GET", "/collections/new", nil))
-	if body := rec.Body.String(); rec.Code != 200 || strings.Contains(body, "<form") || !strings.Contains(body, "not to create a collection") {
-		t.Errorf("%d %s", rec.Code, body)
-	}
-}
-
 // The lists have no button for somebody who may only read, also not the one that the notice
 // about a missing scan has.
 func TestListsForReaders(t *testing.T) {
@@ -307,7 +284,6 @@ func TestFolderActions(t *testing.T) {
 		did                   string
 		fragment              string
 	}{
-		{h.AddFolder, "POST", "/collections/{id}/folders", "/collections/ps5/folders", url.Values{fieldFolder: {"/storage/cloud"}}, "add ps5{/storage/cloud true}", undecided},
 		{h.LeaveOut, "PUT", "/storage/exclusions", "/storage/exclusions",
 			url.Values{fieldLeaveOut: {"/storage/cloud"}}, fmt.Sprint("leave out ", append(slices.Clone(out), "/storage/cloud")), undecided},
 		{h.LeaveOut, "PUT", "/storage/exclusions", "/storage/exclusions",
@@ -332,129 +308,6 @@ func TestFolderActions(t *testing.T) {
 		if body := rec.Body.String(); rec.Code != http.StatusConflict || !strings.HasPrefix(body, `<hx-partial hx-target="#`+tt.fragment+`-error"`) || !strings.Contains(body, "belongs to PS4") {
 			t.Errorf("%s: an error is %d %s", tt.did, rec.Code, body)
 		}
-	}
-}
-
-// typed is a form in which somebody has chosen a snapshot after filling in an archive.
-func typed() url.Values {
-	v := defaults()
-	v.Set(fieldKind, "snapshot")
-	v.Set(fieldName, " Work ")
-	v.Set(fieldColour, "red")
-	v.Set(fieldDepth, "3")
-	v.Set(fieldCommand, "forgejo dump")
-	v[fieldFolder] = []string{"/storage/home/shared", ""}
-	return v
-}
-
-func TestCreate(t *testing.T) {
-	a := newRecorder()
-	rec := ask(handler(a).Create, "POST", "/collections", "/collections", typed())
-	if rec.Code != http.StatusOK || rec.Header().Get("HX-Redirect") != "/collections" || rec.Body.Len() != 0 {
-		t.Errorf("%d to %q: %s", rec.Code, rec.Header().Get("HX-Redirect"), rec.Body)
-	}
-	if want := []string{"create Work snapshot[{/storage/home/shared true}]"}; !slices.Equal(a.did, want) {
-		t.Errorf("did %q, want %q", a.did, want)
-	}
-	if s := a.set; s.Archive != nil || s.Photos != nil || *s.Snapshot.PreCommand != "forgejo dump" || *s.Colour != "red" || *s.Copies != 1 {
-		t.Errorf("the settings are %+v", s)
-	}
-}
-
-// Who wants to choose first gets to the choice. A snapshot has none, also if the box was
-// ticked before the kind was changed.
-func TestCreateAndChoose(t *testing.T) {
-	for _, tt := range []struct {
-		kind  string
-		ticks []string
-		want  string
-	}{
-		{"archive", []string{"now"}, "/collections"},
-		{"archive", []string{"now", "later"}, "/collections/work/items"},
-		{"photos", []string{"now", "later"}, "/collections/work/items"},
-		{"snapshot", []string{"now", "later"}, "/collections"},
-	} {
-		a, v := newRecorder(), typed()
-		v.Set(fieldKind, tt.kind)
-		v[fieldNew] = tt.ticks
-		rec := ask(handler(a).Create, "POST", "/collections", "/collections", v)
-		if got := rec.Header().Get("HX-Redirect"); got != tt.want {
-			t.Errorf("%s with %q leads to %q, want %q: %d %s", tt.kind, tt.ticks, got, tt.want, rec.Code, rec.Body)
-		}
-		if s := a.set; s.Archive != nil && *s.Archive.NewItems != tt.ticks[len(tt.ticks)-1] {
-			t.Errorf("%s with %q gives new items %q", tt.kind, tt.ticks, *s.Archive.NewItems)
-		}
-	}
-
-	a, v := newRecorder(), typed()
-	v.Set(fieldKind, "archive")
-	v[fieldNew] = []string{"now", "later"}
-	a.err = fault.Invalid("name", "must be one line.")
-	if body := ask(handler(a).Create, "POST", "/collections", "/collections", v).Body.String(); !strings.Contains(body, `name="archive.new_items" value="later" checked`) {
-		t.Errorf("after an error, the tick is gone from\n%s", body)
-	}
-	v = typed()
-	v.Set(fieldKind, "archive")
-	v[fieldNew] = []string{"now", "later"}
-	if body := ask(handler(newRecorder()).Preview, "POST", "/collections/preview", "/collections/preview", v).Body.String(); !strings.Contains(body, `<dt>Goes on tape</dt><dd>0 B</dd><dt>Later</dt><dd>300 GB</dd>`) {
-		t.Errorf("the preview counts what nobody has ticked:\n%s", body)
-	}
-}
-
-// An error is next to its field, and everything that was typed is in the form again, also
-// the fields of the other kinds.
-func TestCreateFails(t *testing.T) {
-	for _, tt := range []struct {
-		err    error
-		status int
-		near   string // what is before the message
-		want   string
-	}{
-		{fault.Invalid("name", "must be one line."), 400, `id="collections-new-name-error"`, "Name must be one line."},
-		{fault.Invalid("snapshot.pre_command", "must be one line."), 400, `id="collections-new-snapshot-pre_command-error"`, "Command before each snapshot must be one line."},
-		{fault.Invalid("copies", "must be 1, 2 or 3."), 400, `<details open>`, "Copies must be 1, 2 or 3."},
-		{fault.New(fault.Conflict, "/storage/home/shared belongs to PS4. Remove it there first."), 409, `<code>/storage/home/shared</code>`, "/storage/home/shared belongs to PS4."},
-	} {
-		a := newRecorder()
-		a.err = tt.err
-		rec := ask(handler(a).Create, "POST", "/collections", "/collections", typed())
-		body := rec.Body.String()
-		at := strings.Index(body, tt.near)
-		if rec.Code != tt.status || !strings.HasPrefix(body, `<form id="collections-new"`) || at < 0 || !strings.Contains(body[at:], tt.want) {
-			t.Errorf("%v: %d, want %q after %s in\n%s", tt.err, rec.Code, tt.want, tt.near, body)
-		}
-		for _, kept := range []string{
-			`name="kind" value="snapshot" checked`, `value=" Work "`, `value="forgejo dump"`, `value="3" selected`, `value="red" checked`,
-			`name="folder" value="/storage/home/shared" checked`, "300 GB · 12,880 files",
-		} {
-			if !strings.Contains(body, kept) {
-				t.Errorf("%v: the form has lost %s", tt.err, kept)
-			}
-		}
-	}
-	a := newRecorder()
-	a.err = errors.New("disk I/O error")
-	rec := ask(handler(a).Create, "POST", "/collections", "/collections", typed())
-	if body := rec.Body.String(); rec.Code != 500 || !strings.HasPrefix(body, `<hx-partial hx-target="#collections-new-error"`) || strings.Contains(body, "I/O") {
-		t.Errorf("an error of no field is %d %s", rec.Code, body)
-	}
-}
-
-func TestPreview(t *testing.T) {
-	h := handler(newRecorder())
-	v := typed()
-	v[fieldFolder] = []string{"/storage/home/shared", "/storage/cloud/"} // the second one was typed
-	rec := ask(h.Preview, "POST", "/collections/preview", "/collections/preview", v)
-	body := rec.Body.String()
-	for _, want := range []string{"18,707 files · 610 GB", `name="folder" value="/storage/cloud" checked`, `id="collections-new-other-2"`, `value=" Work "`} {
-		if rec.Code != http.StatusOK || !strings.Contains(body, want) {
-			t.Errorf("%d, and the form does not have %s", rec.Code, want)
-		}
-	}
-	v[fieldFolder] = []string{"/storage/nowhere"}
-	rec = ask(h.Preview, "POST", "/collections/preview", "/collections/preview", v)
-	if body := rec.Body.String(); rec.Code != http.StatusBadRequest || !strings.Contains(body, `role="alert">There is no folder /storage/nowhere.`) || !strings.Contains(body, "there is no such folder") {
-		t.Errorf("a folder that does not exist: %d %s", rec.Code, body)
 	}
 }
 
@@ -525,10 +378,12 @@ func newShelf(t *testing.T, folders ...string) *shelf {
 func TestWithTheRealApplication(t *testing.T) {
 	a, root := realApp(t, "work", "games", "games/ps5", "photos")
 	h := handler(a)
+	choose := h.choose
 	create := func(change func(v url.Values)) *httptest.ResponseRecorder {
 		v := defaults()
+		v.Set(fieldFor, "+")
 		change(v)
-		return ask(h.Create, "POST", "/collections", "/collections", v)
+		return ask(choose.Create, "POST", "/collections", "/collections", v)
 	}
 	for kind, folder := range map[string]string{"archive": "games", "snapshot": "work", "photos": "photos"} {
 		rec := create(func(v url.Values) {
@@ -536,7 +391,7 @@ func TestWithTheRealApplication(t *testing.T) {
 			v.Set(fieldName, "My "+kind)
 			v[fieldFolder] = []string{root + "/" + folder}
 		})
-		if rec.Header().Get("HX-Redirect") == "" {
+		if rec.Code != http.StatusOK || rec.Header().Get("HX-Redirect") != "" {
 			t.Errorf("%s: %d %s", kind, rec.Code, rec.Body)
 		}
 		c, err := a.Collection(t.Context(), "my-"+kind)
@@ -559,8 +414,8 @@ func TestWithTheRealApplication(t *testing.T) {
 		{func(v url.Values) { v.Set(fieldName, "A"); v.Set(fieldDepth, "x") }, 400, `id="collections-new-archive-item_depth-error"`},
 		{func(v url.Values) { v.Set(fieldName, "A"); v[fieldFolder] = []string{root + "/none"} }, 400, `role="alert">There is no folder ` + root + "/none"},
 		{func(v url.Values) { v.Set(fieldName, "A"); v[fieldFolder] = []string{"/elsewhere"} }, 400, `role="alert">The folder must be a folder in ` + root},
-		{func(v url.Values) { v.Set(fieldName, "A"); v[fieldFolder] = []string{root + "/games"} }, 409, `role="alert">` + root + "/games belongs to My archive."},
-		{func(v url.Values) { v.Set(fieldName, "A"); v.Set(fieldKind, "other") }, 400, `hx-target="#collections-new-error"`},
+		{func(v url.Values) { v.Set(fieldName, "A"); v[fieldFolder] = []string{root + "/games"} }, 409, `class="small text-bad" role="alert">` + root + "/games belongs to My archive."},
+		{func(v url.Values) { v.Set(fieldName, "A"); v.Set(fieldKind, "other") }, 400, `hx-target="#collections-chooser-chosen-error"`},
 	} {
 		rec := create(tt.change)
 		if rec.Code != tt.status || !strings.Contains(rec.Body.String(), tt.want) {
@@ -569,8 +424,15 @@ func TestWithTheRealApplication(t *testing.T) {
 	}
 
 	path := root + "/games/ps5"
-	rec := ask(h.AddFolder, "POST", "/collections/{id}/folders", "/collections/my-snapshot/folders", url.Values{fieldFolder: {path}})
-	if rec.Code != 200 {
+	add := func(folders ...string) *httptest.ResponseRecorder {
+		return ask(choose.Add, "POST", "/collections/{id}/folders/batch", "/collections/my-snapshot/folders/batch", url.Values{fieldFolder: folders})
+	}
+	// All or none, and the answer names the one that was refused.
+	rec := add(path, root+"/photos")
+	if c, err := a.Collection(t.Context(), "my-snapshot"); err != nil || len(c.Folders) != 1 || rec.Code != 409 || !strings.Contains(rec.Body.String(), root+"/photos belongs to My photos.") {
+		t.Errorf("%+v, %v: %d %s", c, err, rec.Code, rec.Body)
+	}
+	if rec = add(path); rec.Code != 200 {
 		t.Errorf("a folder for a collection: %d %s", rec.Code, rec.Body)
 	}
 	rec = ask(h.LeaveOut, "PUT", "/storage/exclusions", "/storage/exclusions", url.Values{fieldLeaveOut: {root + "/photos/tmp", root + "/work/tmp"}})
@@ -591,7 +453,7 @@ func TestClassesHaveStyles(t *testing.T) {
 	}
 	h := handler(newRecorder())
 	body := ask(h.Page, "GET", "/collections", "/collections", nil).Body.String() +
-		ask(h.NewPage, "GET", "/collections/new", "/collections/new?folder=/storage/games/ps5", nil).Body.String()
+		ask(h.Page, "GET", "/collections/new", "/collections/new?folder=/storage/games/ps5&folder=/storage/cloud", nil).Body.String()
 	for _, m := range regexp.MustCompile(`class="([^"]*)"`).FindAllStringSubmatch(body, -1) {
 		for class := range strings.FieldsSeq(m[1]) {
 			if !regexp.MustCompile(`\.` + class + `[^\w-]`).Match(css) {

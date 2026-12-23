@@ -1,0 +1,33 @@
+<div id="collections-chooser-chosen" class="chooser-chosen">
+  <div data-chosen="folder" hidden>
+    <input type="hidden" name="folder" value="/storage/games">
+  </div>
+  <div class="chooser-side">
+    <div class="chooser-head">
+      <h3>Chosen folders</h3>
+    </div>
+    <ul class="chooser-folders" aria-label="Chosen folders">
+      <li id="collections-folder-_L3N0b3JhZ2UvZ2FtZXM-chosen">
+        <div class="grow">
+          <code class="path" title="/storage/games">
+            <span class="path-above">/storage/</span>
+            <span class="path-name">games</span>
+          </code>
+          <p class="small text-bad">/storage/games/ps5 is already in PS5. Remove it before you add the folder around it.</p>
+        </div>
+        <button type="button" id="collections-folder-_L3N0b3JhZ2UvZ2FtZXM-chosen-out" class="btn btn--bare" data-drop="/storage/games" aria-label="Take out, /storage/games">×</button>
+      </li>
+    </ul>&#32;
+  </div>
+  <div class="chooser-foot">
+    <div class="grow">
+      <p role="status">
+        <b>1 folder · not counted yet</b>
+      </p>
+      <p class="small text-bad" role="alert">One of the folders cannot be added. The list says why.</p>
+      <div id="collections-chooser-chosen-error" class="error action-error" role="alert"></div>
+    </div>
+    <button type="button" class="btn btn--44" data-close>Cancel</button>
+    <button type="button" id="collections-chooser-chosen:post:/collections/ps5/folders/batch" class="btn btn--primary btn--44" hx-action="/collections/ps5/folders/batch" hx-method="post" hx-target="#collections-chooser-chosen" hx-swap="outerMorph" hx-sync="drop" aria-disabled="true">Add 1 folder to PS5</button>
+  </div>
+</div>

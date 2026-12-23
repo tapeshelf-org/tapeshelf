@@ -1,0 +1,268 @@
+package collections
+
+import (
+	"strconv"
+
+	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
+)
+
+// ChooserPlace is where the Chooser goes on a page. dialog is what Chooser.Over returns.
+templ ChooserPlace(dialog templ.Component) {
+	@ui.DialogPlace(ChooserPlaceID) {
+		if dialog != nil {
+			@dialog
+		}
+	}
+}
+
+// ChooserDialog is the dialog. Who may change nothing sees only that.
+templ ChooserDialog(vm ChooserVM) {
+	@ui.Dialog(vm.Dialog) {
+		if !ui.May(ctx, "POST", vm.URL) {
+			@ui.BoxPart() {
+				<p>{ copy.FoldersLookOnly }</p>
+			}
+		} else {
+			if !vm.NoMount {
+				@chooserFind(vm)
+			}
+			@chooserForm(vm)
+		}
+	}
+}
+
+// ChooserFailed is the dialog if nothing could be loaded for it.
+templ ChooserFailed(dialog ui.DialogProps, message string) {
+	@ui.Dialog(dialog) {
+		@ui.BoxPart() {
+			<p class="error" role="alert">{ message }</p>
+		}
+	}
+}
+
+// chooserFind has the field above the tree. app.js notes in it which folders are open, so that
+// the tree in the answer has the same ones.
+templ chooserFind(vm ChooserVM) {
+	<form id="collections-chooser-find" class="chooser-find" role="search" hx-get={ routes.ChooserTree() } hx-trigger="submit, input changed delay:300ms from:#collections-chooser-q" hx-target="#collections-chooser-tree" hx-swap="outerMorph" hx-sync="replace">
+		<input type="hidden" name="for" value={ vm.For }/>
+		<label for="collections-chooser-q" class="small muted">{ copy.FoldersFilter }</label>
+		<input id="collections-chooser-q" type="search" name="q" placeholder={ copy.FoldersFilterEg } autocomplete="off" autocapitalize="off" spellcheck="false" aria-controls="collections-chooser-tree"/>
+		<span data-open="unfolded" hidden></span>
+	</form>
+}
+
+// chooserForm asks about the chosen folders after every change. Only the right side is
+// replaced, so the tree stays as somebody has opened it. The browser does not check the fields:
+// somebody ticks folders before there is a name.
+templ chooserForm(vm ChooserVM) {
+	<form id="collections-chooser-form" class="chooser" novalidate data-refills hx-post={ routes.ChooserChosen() } hx-trigger="change" hx-target="#collections-chooser-chosen" hx-swap="outerMorph" hx-sync="replace">
+		<input type="hidden" name="for" value={ vm.For }/>
+		<div class="chooser-tree">
+			if vm.NoMount {
+				<p>{ copy.FoldersNoMount }</p>
+			} else {
+				@Tree(vm.Tree, "")
+				<p class="hint">{ copy.FoldersHow }</p>
+			}
+		</div>
+		@Chosen(vm.Chosen)
+	</form>
+}
+
+// Tree has all folders that somebody sees. wrong is about the field above it.
+templ Tree(vm LevelVM, wrong string) {
+	@ui.Tree(chooserTreeID, copy.FoldersTree, copy.FoldersIncluded) {
+		if wrong != "" {
+			@ui.TreeNote("collections-chooser-wrong", wrong, false)
+		}
+		@Level(vm)
+	}
+}
+
+// Level is what is directly in a folder.
+templ Level(vm LevelVM) {
+	if vm.All != nil {
+		@ui.TreeAll(*vm.All)
+	}
+	for _, item := range vm.Items {
+		@ui.TreeItem(item.TreeItemProps) {
+			if item.Inside != nil {
+				@Level(*item.Inside)
+			}
+		}
+	}
+	if vm.More != nil {
+		@ui.TreeMore(*vm.More)
+	}
+	if vm.None != "" {
+		@ui.TreeNote(vm.ID, vm.None, false)
+	}
+}
+
+// Chosen is the right side of the dialog, and the line below both. The element with
+// data-chosen is for ui.Tree.
+templ Chosen(vm ChosenVM) {
+	<div id="collections-chooser-chosen" class="chooser-chosen">
+		<div data-chosen="folder" data-alone?={ vm.Alone } hidden>
+			for _, path := range vm.Chosen {
+				<input type="hidden" name="folder" value={ path }/>
+			}
+		</div>
+		<div class="chooser-side">
+			@chosenFolders(vm)
+			if len(vm.To) > 0 {
+				@chosenTo(vm)
+			}
+			if vm.New != nil {
+				@chosenNew(*vm.New, vm.Sub, vm.Action.ID())
+			} else if len(vm.Chosen) > 0 && !vm.Action.Disabled {
+				<details id="collections-chooser-more">
+					<summary class="small">{ copy.FoldersMoreOptions }</summary>
+					@checkField(vm.Sub)
+				</details>
+			}
+		</div>
+		<div class="chooser-foot">
+			<div class="grow">
+				<p role="status"><b>{ vm.Sum }</b></p>
+				if vm.Wrong != "" {
+					<p class="small text-bad" role="alert">{ vm.Wrong }</p>
+				} else if vm.Summary != "" {
+					<p class="small">{ vm.Summary }</p>
+				}
+				@ui.ActionError(chosenID, "")
+			</div>
+			@ui.DialogClose(copy.FoldersCancel, ui.Size44)
+			@ui.ActionBtn(vm.Action)
+		</div>
+	</div>
+}
+
+templ chosenFolders(vm ChosenVM) {
+	<div class="chooser-head">
+		<h3>{ copy.FoldersChosenTitle }</h3>
+		if len(vm.Chosen) > 1 {
+			<button type="button" id="collections-chooser-none" class="btn btn--32" data-drop>{ copy.FoldersTakeOutAll }</button>
+		}
+	</div>
+	if vm.None != "" {
+		<p class="small">{ vm.None }</p>
+	} else {
+		<ul class="chooser-folders" aria-label={ copy.FoldersChosenTitle }>
+			for _, f := range vm.Folders {
+				<li id={ f.ID }>
+					<div class="grow">
+						@ui.Path(f.Path)
+						if f.Wrong != "" {
+							<p class="small text-bad">{ f.Wrong }</p>
+						}
+						for _, note := range f.Notes {
+							<p class="hint">{ note }</p>
+						}
+					</div>
+					if f.Size != "" {
+						<span class="small muted">{ f.Size }</span>
+					}
+					<button type="button" id={ f.ID + "-out" } class="btn btn--bare" data-drop={ f.Value } aria-label={ copy.CollectionOf(copy.FoldersTakeOut, f.Path) }>×</button>
+				</li>
+			}
+			if vm.More != "" {
+				<li class="small muted">{ vm.More }</li>
+			}
+		</ul>
+		if vm.Facts != "" {
+			<p class="small muted">{ vm.Facts }</p>
+		}
+		if len(vm.Kinds) > 0 {
+			<div>
+				<svg class="chooser-shares" viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true">
+					for _, k := range vm.Kinds {
+						<rect x={ strconv.Itoa(k.From) } y="0" width={ strconv.Itoa(k.Width) } height="1"></rect>
+					}
+				</svg>
+				<ul class="chooser-share-names" aria-label={ copy.FoldersKinds }>
+					for _, k := range vm.Kinds {
+						<li>{ k.Text }</li>
+					}
+				</ul>
+			</div>
+		}
+		if vm.Guess != "" {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxInfo}) {
+				<p class="small">{ vm.Guess }</p>
+			}
+		}
+	}
+}
+
+templ chosenTo(vm ChosenVM) {
+	<fieldset class="chooser-group">
+		<legend>{ copy.FoldersTo }</legend>
+		for _, c := range vm.To {
+			@ui.Choice(c)
+		}
+		if len(vm.Others) > 0 {
+			<div class="chooser-others" role="group" aria-labelledby="collections-chooser-others">
+				<span id="collections-chooser-others" class="small muted">{ copy.FoldersOthers }</span>
+				for _, c := range vm.Others {
+					@ui.Choice(c)
+				}
+			</div>
+		}
+	</fieldset>
+}
+
+// chosenNew has data-quiet at the name: nothing depends on it, and the button must work when
+// somebody clicks it directly after typing, or presses Enter there. button is its id.
+templ chosenNew(vm NewVM, sub FieldVM, button string) {
+	<div class="chooser-group">
+		<input type="hidden" name="suggested" value={ vm.Suggested }/>
+		<input type="hidden" name="suggested_kind" value={ vm.SuggestedKind }/>
+		<div>
+			@ui.Field(vm.Fields.Name.Label, "") {
+				<input id={ vm.Fields.Name.ID } name="name" value={ vm.Fields.Name.Value } autocomplete="off" required data-quiet data-enter={ button } { invalid(vm.Fields.Name)... }/>
+			}
+			@fieldError(vm.Fields.Name)
+		</div>
+	</div>
+	<fieldset class="chooser-group">
+		<legend>{ copy.CollectionFieldKind }</legend>
+		@kindChoices(vm.Kinds)
+	</fieldset>
+	<details id="collections-chooser-more" open?={ vm.MoreOpen }>
+		<summary class="small">{ copy.FoldersMoreOptions }</summary>
+		<div class="collection-fields">
+			@checkField(sub)
+			@chooseFirst(vm.Fields.ChooseFirst)
+			<div>
+				@selectField(vm.Fields.Copies)
+				if s := vm.SuggestTwo; s != nil {
+					<p class="caption for-archive"><b>{ s.Title }</b> { s.Why }</p>
+				}
+			</div>
+			@photoFields(vm.Fields)
+			@snapshotFields(vm.Fields)
+			@archiveFields(vm.Fields)
+			@colourField(vm.Fields)
+		</div>
+		<div class="chooser-preview" data-stays>
+			<h4>{ copy.CollectionPreviewTitle }</h4>
+			@NewPreview(PreviewVM{})
+			@ui.ActionBtn(vm.ShowPreview)
+		</div>
+	</details>
+	<details id="collections-chooser-next">
+		<summary class="small">{ copy.CollectionNextTitle }</summary>
+		@whatHappensNext()
+	</details>
+}
+
+// NewPreview is what the settings would do. It is empty until somebody asks, and again after
+// each change of the form, so that no old number stays.
+templ NewPreview(vm PreviewVM) {
+	<div id="collections-chooser-preview" role="status">
+		@preview(vm)
+	</div>
+}

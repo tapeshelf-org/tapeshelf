@@ -17,9 +17,9 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	"github.com/tapeshelf-org/tapeshelf/internal/scan"
-	"github.com/tapeshelf-org/tapeshelf/internal/storage"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	jobspage "github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/test/golden"
 )
 
@@ -302,19 +302,13 @@ func TestGoldenList(t *testing.T) {
 }
 
 func TestUndecided(t *testing.T) {
-	all, err := fixture.Open(fixture.Everyday).Collections(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	all = all[:2]
-	all[1].State = collection.Stopped
-	vm := UndecidedOn(undecidedID, collection.Unassigned{More: 3, Loose: catalog.Amount{Files: 2, Bytes: 4e9}, Folders: []collection.UnassignedFolder{
+	vm := UndecidedOn(routes.Collections(), undecidedID, collection.Unassigned{More: 3, Loose: catalog.Amount{Files: 2, Bytes: 4e9}, Folders: []collection.UnassignedFolder{
 		{Path: "/storage/a b", Whole: true, Amount: &catalog.Amount{Files: 1, Bytes: 5e9}},
 		{Path: "/storage/cloud", Whole: true},
 		{Path: "/storage/home", Amount: &catalog.Amount{Files: 2000, Bytes: 5e6}},
-	}}, all, []string{"/storage/movies"})
-	if n := len(vm.Rows[0].Add); n != 1 || vm.Rows[0].Add[0].Label != "PS5" {
-		t.Errorf("a folder can go to %d collections, want only to the one that is not stopped", n)
+	}}, []string{"/storage/movies"})
+	if got, want := vm.Rows[0].Choose.URL, "/collections?choose=&folder=%2Fstorage%2Fa+b"; got != want {
+		t.Errorf("a folder leads to %s, want the dialog with it at %s", got, want)
 	}
 	for i, want := range []string{"5.0 GB · 1 file|", "not scanned yet|", "5.0 MB · 2,000 files|only what no collection has of it"} {
 		if got := vm.Rows[i].Amounts + "|" + vm.Rows[i].Note; got != want {
@@ -328,9 +322,9 @@ func TestUndecided(t *testing.T) {
 		t.Errorf("the rest is %q, want %q", vm.More, want)
 	}
 	golden.Check(t, "undecided", Undecided(vm))
-	loose := UndecidedOn(undecidedID, collection.Unassigned{Loose: catalog.Amount{Files: 1, Bytes: 5}}, all, nil)
+	loose := UndecidedOn(routes.Collections(), undecidedID, collection.Unassigned{Loose: catalog.Amount{Files: 1, Bytes: 5}}, nil)
 	golden.Check(t, "undecided-loose", Undecided(loose))
-	golden.Check(t, "undecided-none", Undecided(UndecidedOn(undecidedID, collection.Unassigned{}, all, nil)))
+	golden.Check(t, "undecided-none", Undecided(UndecidedOn(routes.Collections(), undecidedID, collection.Unassigned{}, nil)))
 }
 
 // Every setting that a collection can have is in the form, also one that the API has set
@@ -439,24 +433,6 @@ func TestChosenFolders(t *testing.T) {
 	v := url.Values{fieldFolder: {" /storage/a/ ", "", "/storage/b", "/storage/a", "/"}}
 	if got := foldersOf(v); !slices.Equal(got, []string{"/storage/a", "/storage/b", "/"}) {
 		t.Errorf("the folders are %q", got)
-	}
-	names := map[string]string{"ps5": "PS5"}
-	for _, tt := range []struct {
-		folder folder
-		want   string
-		bad    bool
-	}{
-		{folder{missing: true}, "there is no such folder", true},
-		{folder{}, "", false},
-		{folder{node: &storage.Node{}}, "not scanned yet · is in no collection", false},
-		{folder{node: &storage.Node{Facts: storage.Facts{Totals: &storage.Totals{Bytes: 48e9, Files: 2140}}}}, "48 GB · 2,140 files · is in no collection", false},
-		{folder{node: &storage.Node{Facts: storage.Facts{Totals: &storage.Totals{}, Collection: "ps5"}}}, "0 B · 0 files · belongs to PS5", true},
-		{folder{node: &storage.Node{Facts: storage.Facts{Totals: &storage.Totals{Bytes: 1e9}, CollectionsInside: []string{"ps5", "new"}}}},
-			"1.0 GB · parts of it belong to PS5, new and stay there", false},
-	} {
-		if got := newFolder(tt.folder, names); got.Note != tt.want || got.Bad != tt.bad {
-			t.Errorf("%+v: %q %t, want %q", tt.folder, got.Note, got.Bad, tt.want)
-		}
 	}
 }
 

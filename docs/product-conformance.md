@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 23, 2026: 1473 decisions; 1450 with a test, 23 not testable here; none waits for an issue.
+As of December 23, 2026: 1479 decisions; 1456 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -112,7 +112,7 @@ As of December 23, 2026: 1473 decisions; 1450 with a test, 23 not testable here;
 | Decision | Proved by |
 | --- | --- |
 | Copies: pages offer 1 and 2, 3 only through the API; default 1. | `internal/collection` `TestCreateWithDefaults`, `TestSettingsAreChecked` (0 and 4 refused); `internal/web/pages/collections` `TestThreeCopies` |
-| A new collection has 1 copy; New collection, the settings, the card on Collections and the one of the setup suggest 2 for Archive and Photos as long as they keep 1, and nothing for Snapshot (owner, 2026-12-21). | `internal/collection` `TestTwoCopiesAreOnlySuggested`; `internal/web/pages/collections` `TestSuggestsTwoCopies`, `TestNewPage` (golden `test/golden/pages/collections/new.html`), `TestPage` (golden `test/golden/pages/collections/page.html`) |
+| A new collection has 1 copy; New collection, the settings, the card on Collections and the one of the setup suggest 2 for Archive and Photos as long as they keep 1, and nothing for Snapshot (owner, 2026-12-21). | `internal/collection` `TestTwoCopiesAreOnlySuggested`; `internal/web/pages/collections` `TestSuggestsTwoCopies`, `TestChooserDialog` (golden `test/golden/pages/collections/chooser-new.html`), `TestPage` (golden `test/golden/pages/collections/page.html`) |
 | Label colour is one of eight; a new collection gets the first unused, then the least used in table order. | `internal/collection` `TestColour`, `TestColoursAtTheSameTime` |
 | A stopped collection's colour counts; the colour changes only when the user changes it. | `internal/collection` `TestColour` (another kind keeps the colour), `TestAStoppedCollectionKeepsItsColour` |
 | Item depth 1 to 3, default 1. | `internal/collection` `TestSettingsAreChecked`, `TestCreateWithDefaults` |
@@ -1543,14 +1543,20 @@ As of December 23, 2026: 1473 decisions; 1450 with a test, 23 not testable here;
 | The page Your data works while the first scan runs; sizes grow and say "so far". | `internal/web/pages/setup` `TestCollectionsDuringAScan`, `TestDataScan` |
 | "Scan now" starts the first scan; a scan can include cloud mounts when asked. | `internal/web/pages/setup` `TestDataActions` |
 | Each collection card saves every change at once; a change of another field is kept, the same field is refused, showing what is stored and what was typed. | `internal/web/pages/collections` `TestQuickAfterSomebodyElse`; `internal/collection` `TestUpdatesAtTheSameTime` |
-| Each folder in the dialog's tree says to whom it belongs, or that it is left out, not scanned or unreadable. | `internal/web/pages/setup` `TestTreeNotes` |
-| The folder dialog has the collection of the dialog, the guess and a new collection on top as cards, and the others as a short list of names, so that "Include the subfolders" stays in sight at 800 px. | `internal/web/pages/setup` `TestOnlyTheLikelyOnesAreOnTop`, `TestChosenFolder` (goldens `folder-chosen-*`) |
-| Beside the tree the dialog says what is in the chosen folder and why a collection cannot have it. | `internal/web/pages/setup` `TestChosenFolder` |
-| A folder belongs to one collection: a folder of another must be removed there first, folders inside move, those inside a new outer one stay, none twice. | `internal/collection` `TestWhichFoldersCanBeAdded`, `TestFoldersAtTheSameTime`; `internal/web/pages/setup` `TestChosenFolder` (cases "owned", "around") |
-| What is left out stays out until put back, but a folder inside it can be added. | `internal/collection` `TestExclusions`; `internal/web/pages/setup` `TestTreeNotes` |
+| One dialog chooses the folders of a collection, wherever somebody opens it, and no other page has a field for them. | `internal/web` `TestOneWayToChooseFolders`; `internal/web/pages/collections` `TestChooserDialog`; `internal/web/pages/setup` `TestDialogOverTheStep`, `TestGuessesLeadToTheDialog` |
+| Each folder in the dialog's tree says to whom it belongs, or that it is left out, not scanned or unreadable, and why it cannot be ticked. | `internal/web/pages/collections` `TestTreeNotes`; `test/browser` `TestTreeChoosesSeveral` |
+| Any number of folders can be ticked, with the mouse and with the keyboard. What is ticked stays in sight when its folder is closed or filtered away, and when a scan changes the page. | `test/browser` `TestChooseFourOfMany` |
+| A ticked folder has everything in it; the folders inside cannot be unticked one by one, and pressing one says why. | `test/browser` `TestTreeChoosesSeveral`; `internal/collection` `TestFoldersInfoTogether` |
+| All ticked folders are added, or none, and the dialog names the one that is refused. | `internal/collection` `TestAddFolders`; `internal/web/pages/collections` `TestAdd`, `TestCreateFails`; `test/browser` `TestAddFoldersToACollection` |
+| The filter searches the open folders, "Tick all" ticks what is left, and a path leads to its folder. | `internal/web/pages/collections` `TestFindInTheTree`; `test/browser` `TestAddFoldersToACollection`, `TestYourData` |
+| Name and kind of a new collection are suggested until somebody sets them. | `internal/collection` `TestFoldersInfoProposesAFreeName`; `internal/web/pages/collections` `TestNewCollectionKeepsWhatWasChosen` |
+| A dialog without a collection has the guess and a new collection on top as cards, and the others as a short list of names. | `internal/web/pages/collections` `TestOnlyTheLikelyOnesAreOnTop`, `TestChosen` (goldens `chosen-*`) |
+| Beside the tree the dialog says what is in the chosen folders and why a collection cannot have them. | `internal/web/pages/collections` `TestChosen` |
+| A folder belongs to one collection: a folder of another must be removed there first, folders inside move, those inside a new outer one stay, none twice. | `internal/collection` `TestWhichFoldersCanBeAdded`, `TestFoldersAtTheSameTime`; `internal/web/pages/collections` `TestChosen` (cases "one-refused", "around") |
+| What is left out stays out until put back, but a folder inside it can be added. | `internal/collection` `TestExclusions`; `internal/web/pages/collections` `TestTreeNotes` |
 | The box "Always left out" has the patterns, a field to add one, and how much they left out at the last scan. | `internal/web/pages/setup` `TestDataPage` (golden files `data-page-*.html`); `internal/web/pages/collections` `TestPatternsBox` |
-| The dialog says that a file on a cloud mount must be downloaded to go on tape. | `internal/web/pages/setup` `TestChosenFolder` (case "cloud") |
-| The number of tapes in the dialog is an estimate from sizes. | `internal/web/pages/setup` `TestSummary` |
+| The dialog says that a file on a cloud mount must be downloaded to go on tape. | `internal/web/pages/collections` `TestChosen` (case "cloud") |
+| The number of tapes in the dialog is an estimate from sizes. | `internal/web/pages/collections` `TestAddsTo` |
 | "Add" creates a suggested collection as shown, and "Undo" removes it again. | `internal/collection` `TestAcceptAndUndo`; `internal/web/pages/setup` `TestSuggestionsOnThePage` |
 | "Add" and "Undo" need the scope `manage`, as a new collection does. | `internal/api` `TestSuggestions`, `TestScopesMatchTheDocument`; `cmd/tapeshelf` `TestRoutes` |
 | Nobody has to decide about every folder; "Next" says how many are left. | `internal/web/pages/setup` `TestLeftOver` |

@@ -84,28 +84,10 @@
                   </span>
                 </div>
               </div>
-              <details id="collections-folders-_cHJvamVjdHMtZG9jcw-more">
-                <summary class="btn btn--dashed">+ Add folder</summary>
-                <form class="collection-folders">
-                  <p>In no collection yet:</p>
-                  <div class="row">
-                    <button type="button" id="collections-folders-_cHJvamVjdHMtZG9jcw:post:/collections/projects-docs/folders:/storage/home/mikolaj/Downloads" class="btn btn--dashed btn--32" hx-action="/collections/projects-docs/folders" hx-method="post" hx-target="#collections-folders-_cHJvamVjdHMtZG9jcw" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/home/mikolaj/Downloads&#34;}">Add /storage/home/mikolaj/Downloads</button>
-                    <button type="button" id="collections-folders-_cHJvamVjdHMtZG9jcw:post:/collections/projects-docs/folders:/storage/cloud" class="btn btn--dashed btn--32" hx-action="/collections/projects-docs/folders" hx-method="post" hx-target="#collections-folders-_cHJvamVjdHMtZG9jcw" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/cloud&#34;}">Add /storage/cloud</button>
-                    <button type="button" id="collections-folders-_cHJvamVjdHMtZG9jcw:post:/collections/projects-docs/folders:/storage/home/shared" class="btn btn--dashed btn--32" hx-action="/collections/projects-docs/folders" hx-method="post" hx-target="#collections-folders-_cHJvamVjdHMtZG9jcw" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/home/shared&#34;}">Add /storage/home/shared</button>
-                    <button type="button" id="collections-folders-_cHJvamVjdHMtZG9jcw:post:/collections/projects-docs/folders:/storage/home/mikolaj/recordings" class="btn btn--dashed btn--32" hx-action="/collections/projects-docs/folders" hx-method="post" hx-target="#collections-folders-_cHJvamVjdHMtZG9jcw" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/home/mikolaj/recordings&#34;}">Add /storage/home/mikolaj/recordings</button>
-                  </div>
-                  <div class="row row--end">
-                    <div class="grow">
-                      <label class="field">
-                        Another folder, with its whole path, such as /storage/photos/2024
-                        <input id="collections-folders-_cHJvamVjdHMtZG9jcw-other-2" class="mono" name="folder" autocomplete="off" spellcheck="false" data-enter="collections-folders-_cHJvamVjdHMtZG9jcw:post:/collections/projects-docs/folders">
-                      </label>
-                    </div>
-                    <button type="button" id="collections-folders-_cHJvamVjdHMtZG9jcw:post:/collections/projects-docs/folders" class="btn" hx-action="/collections/projects-docs/folders" hx-method="post" hx-target="#collections-folders-_cHJvamVjdHMtZG9jcw" hx-swap="outerMorph" hx-sync="drop">Add</button>
-                  </div>
-                  <p class="hint">The next scan counts the files of a new folder. Nothing on the NAS is changed.</p>
-                </form>
-              </details>
+              <div>
+                <a id="dialog:/collections/projects-docs/settings?choose=projects-docs" class="btn btn--dashed" href="/collections/projects-docs/settings?choose=projects-docs" hx-get="/collections/projects-docs/settings?choose=projects-docs" hx-target="#collections-chooser-place" hx-swap="innerHTML" hx-sync="#collections-chooser-place:replace" aria-haspopup="dialog">+ Add folders</a>
+              </div>
+              <p class="hint">The next scan counts the files of a new folder. Nothing on the NAS is changed.</p>
             </div>
           </section>
           <div id="collections-folders-_cHJvamVjdHMtZG9jcw-error" class="error action-error" role="alert"></div>
@@ -402,6 +384,7 @@
           <div id="collections-side-_cHJvamVjdHMtZG9jcw-error" class="error action-error" role="alert"></div>
         </aside>
       </div>
+      <div id="collections-chooser-place" hx-morph-skip></div>
     </main>
     <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>
   </body>

@@ -1,10 +1,9 @@
-// Package collections has the list of collections and the form for a new one.
+// Package collections has the list of collections, their settings, and the dialog that chooses folders for them.
 package collections
 
 import (
 	"context"
 	"net/http"
-	"net/url"
 	"slices"
 	"time"
 
@@ -14,21 +13,20 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
-	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	"github.com/tapeshelf-org/tapeshelf/internal/scan"
-	"github.com/tapeshelf-org/tapeshelf/internal/storage"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
 	jobspage "github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 )
 
-// App is what the two pages need.
+// App is what the list needs.
 type App interface {
 	Collections(ctx context.Context) ([]collection.Collection, error)
 	ItemChoices(ctx context.Context) (map[string]app.ItemChoice, error)
@@ -38,17 +36,13 @@ type App interface {
 	Changes(ctx context.Context) (*collection.NASChanges, error)
 	Suggestions(ctx context.Context) (*collection.Suggestions, error)
 	Exclusions(ctx context.Context) (*app.Exclusions, error)
-	StorageTree(ctx context.Context, path string) ([]storage.Node, error)
 	Places(ctx context.Context) ([]library.Place, error)
 	Previews(ctx context.Context) (app.PreviewsStatus, error)
 	TapeContents(ctx context.Context) (map[string]app.TapeContents, error)
 	jobspage.CopiesApp
 
-	AddFolder(ctx context.Context, id string, folder collection.NewFolder) (*collection.Folder, error)
 	SetExclusions(ctx context.Context, change app.ExclusionsChange) (*app.Exclusions, error)
-	PreviewCollection(ctx context.Context, request collection.PreviewRequest) (*app.CollectionPreview, error)
 	ArchiveCollection(ctx context.Context, id string, force bool) (*job.Job, error)
-	CreateCollection(ctx context.Context, set collection.Changes, folders []collection.NewFolder) (*collection.Collection, error)
 }
 
 // The fragments. They are the ids of their elements.
@@ -56,32 +50,39 @@ const (
 	listID      = "collections-list"
 	jobID       = "collections-job" // inside the list, once for each collection
 	undecidedID = "collections-undecided"
-	newID       = "collections-new"
 )
 
 type Handler struct {
 	render render.Renderer
 	live   *sse.Live
 	app    App
+	choose *Chooser
 	now    func() time.Time
 }
 
-// New registers the fragments of the pages. now is time.Now, except in tests.
-func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handler {
-	h := &Handler{render: rd, live: live, app: a, now: now}
+// New registers the fragments of the page. now is time.Now, except in tests.
+func New(rd render.Renderer, live *sse.Live, a App, choose *Chooser, now func() time.Time) *Handler {
+	h := &Handler{render: rd, live: live, app: a, choose: choose, now: now}
 	// The progress of a job comes every second, and this list is long. So only the job of
 	// each card is loaded again then.
 	live.Add(listID, access.Read, h.list, events.CollectionUpdated{}, events.JobUpdated{}, events.QueueChanged{}, events.TapeUpdated{}, events.ScanDone{},
 		events.DriveUpdated{}, events.BlankTapesChanged{}, events.PlacesChanged{})
 	live.AddFor(jobID, access.Read, h.job, events.JobUpdated{}, events.JobProgress{})
 	live.Add(undecidedID, access.Read, h.undecided, events.CollectionUpdated{}, events.ScanDone{}, events.SetupUpdated{})
-	live.Add(newID, access.Read, h.newForm)
 	return h
 }
 
+// Page is the list, also with the Chooser over it. routes.CollectionNew is such an address.
 func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
+	dialog, done := h.choose.Over(w, r, routes.Collections())
+	if done {
+		return
+	}
 	live := h.live.Page(r)
-	vm := PageVM{List: live.Fragment(listID), Undecided: live.Fragment(undecidedID)}
+	vm := PageVM{
+		List: live.Fragment(listID), Undecided: live.Fragment(undecidedID), Dialog: dialog,
+		New: ui.DialogBtnProps{Label: copy.CollectionNew, URL: routes.CollectionNew(), Place: ChooserPlaceID, Kind: ui.BtnPrimary, Size: ui.Size44},
+	}
 	// Without them, the list has the error.
 	if all, err := h.app.Collections(r.Context()); err == nil {
 		for _, c := range all {
@@ -91,20 +92,6 @@ func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
 	vm.Shell = live.Shell(copy.Collections, layout.Collections)
 	h.render.OK(w, r, Page(vm))
 }
-
-// NewPage has the form for a new collection. The query may fill in its fields, such as
-// the folder for which somebody wants the collection.
-func (h *Handler) NewPage(w http.ResponseWriter, r *http.Request) {
-	r = r.WithContext(context.WithValue(r.Context(), filledIn{}, r.URL.Query()))
-	live := h.live.Page(r)
-	h.render.OK(w, r, NewPage(NewPageVM{
-		Form:  live.Fragment(newID),
-		Shell: live.Shell(copy.CollectionNew, layout.Collections),
-	}))
-}
-
-// filledIn is the key of the fields that the query of NewPage has.
-type filledIn struct{}
 
 // What the fragments load.
 
@@ -218,69 +205,11 @@ func (h *Handler) undecided(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	vm := UndecidedOn(undecidedID, changes.NotInCollection, all, excluded.Paths)
+	vm := UndecidedOn(routes.Collections(), undecidedID, changes.NotInCollection, excluded.Paths)
 	for i := range vm.Rows {
 		vm.Rows[i].Guess = Guess(changes.NotInCollection.Folders[i].Path, s, all)
 	}
 	return Undecided(vm), nil
-}
-
-func (h *Handler) newForm(ctx context.Context) (templ.Component, error) {
-	v := defaults()
-	given, _ := ctx.Value(filledIn{}).(url.Values)
-	for field, values := range given {
-		v[field] = values
-	}
-	// A preview that fails says why next to its field, and the form is there.
-	preview, err := h.previewOf(ctx, v)
-	wrong, ok := problemOf(err, foldersOf(v))
-	if err != nil && !ok {
-		return nil, err
-	}
-	return h.form(ctx, v, preview, wrong)
-}
-
-// previewOf says what the form would do, if it has a folder.
-func (h *Handler) previewOf(ctx context.Context, v url.Values) (*app.CollectionPreview, error) {
-	if len(foldersOf(v)) == 0 {
-		return nil, nil
-	}
-	return h.app.PreviewCollection(ctx, previewRequest(v))
-}
-
-// form builds the form from its fields.
-func (h *Handler) form(ctx context.Context, v url.Values, preview *app.CollectionPreview, wrong problem) (templ.Component, error) {
-	changes, err := h.app.Changes(ctx)
-	if err != nil {
-		return nil, err
-	}
-	all, err := h.app.Collections(ctx)
-	if err != nil {
-		return nil, err
-	}
-	var chosen []folder
-	for _, path := range foldersOf(v) {
-		chosen = append(chosen, h.lookUp(ctx, path))
-	}
-	return NewForm(newNew(v, chosen, changes.NotInCollection.Folders, all, preview, wrong)), nil
-}
-
-// lookUp finds out about a folder. A path that is not in the storage folder, or a share
-// that does not answer, is nothing that this can say: creating the collection does.
-func (h *Handler) lookUp(ctx context.Context, path string) folder {
-	f := folder{path: path}
-	nodes, err := h.app.StorageTree(ctx, parent(path))
-	if err != nil {
-		f.missing = app.Explain(err).Code == fault.NotFound
-		return f
-	}
-	i := slices.IndexFunc(nodes, func(n storage.Node) bool { return n.Path == path })
-	if i < 0 {
-		f.missing = true
-		return f
-	}
-	f.node = &nodes[i]
-	return f
 }
 
 // The actions. Each has a twin in the API that calls the same method of app.
@@ -289,12 +218,6 @@ func (h *Handler) lookUp(ctx context.Context, path string) folder {
 func (h *Handler) Archive(w http.ResponseWriter, r *http.Request) {
 	_, err := h.app.ArchiveCollection(r.Context(), r.PathValue("id"), r.FormValue("force") == "true")
 	h.live.Answer(w, r, listID, err)
-}
-
-// AddFolder adds a folder that belongs to nobody to a collection.
-func (h *Handler) AddFolder(w http.ResponseWriter, r *http.Request) {
-	_, err := h.app.AddFolder(r.Context(), r.PathValue("id"), newFolderOf(r))
-	h.live.Answer(w, r, undecidedID, err)
 }
 
 // LeaveOut takes a folder to the list of those that are left out on purpose, or off it, and
@@ -319,7 +242,8 @@ func (h *Handler) exclusions(r *http.Request) (app.ExclusionsChange, error) {
 	if err != nil {
 		return change, err
 	}
-	v := fields(r)
+	r.ParseForm() // what cannot be read is missing, and app says so
+	v := r.Form
 	if v.Has(fieldLeaveOut) || v.Has(fieldPutBack) {
 		change.Paths = edited(now.Paths, v[fieldLeaveOut], v[fieldPutBack])
 	}
@@ -338,105 +262,4 @@ func edited(list, add, remove []string) []string {
 		}
 	}
 	return slices.DeleteFunc(out, func(entry string) bool { return slices.Contains(remove, entry) })
-}
-
-// Preview returns the form with what it would do, and with the lines of folders that
-// were typed. The page Collection settings has the same button, and gets its numbers.
-func (h *Handler) Preview(w http.ResponseWriter, r *http.Request) {
-	r.ParseForm()
-	v := r.Form
-	if !v.Has(fieldCollection) {
-		v = fields(r)
-	}
-	preview, err := h.app.PreviewCollection(r.Context(), previewRequest(v))
-	if v.Has(fieldCollection) {
-		answerCounts(h.render, h.live, w, r, preview, err)
-		return
-	}
-	h.answerForm(w, r, preview, err)
-}
-
-// previewRequest reads a form. That of a collection that exists has no folders, because
-// they change without it.
-func previewRequest(v url.Values) collection.PreviewRequest {
-	if id := v.Get(fieldCollection); id != "" {
-		set := settingsChanges(v)
-		return collection.PreviewRequest{Collection: id, Kind: set.Kind, Archive: set.Archive}
-	}
-	kind, folders := kindOf(v), newFolders(foldersOf(v))
-	return collection.PreviewRequest{Kind: &kind, Folders: &folders, Archive: changes(v, kind).Archive}
-}
-
-// Create adds the collection and leads to the list, or to the choice of its items if
-// somebody wants to begin with that. The setup has a small form of its own,
-// and stays where it is.
-func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
-	set, folders := newCollection(fields(r))
-	c, err := h.app.CreateCollection(r.Context(), set, folders)
-	if h.live.OnAnotherPage(r, newID) {
-		if wrong, ok := problemOf(err, nil); ok && wrong.field == fieldName {
-			failName(h.render, w, r, "", err, wrong, "")
-			return
-		}
-		h.live.Answer(w, r, newID, err)
-		return
-	}
-	if err == nil {
-		next := routes.Collections()
-		if choice, ok := app.ItemChoiceOf(*c); ok && choice.NewLater {
-			next = routes.CollectionItems(c.ID)
-		}
-		w.Header().Set("HX-Redirect", next)
-		return
-	}
-	h.answerForm(w, r, nil, err)
-}
-
-func newCollection(v url.Values) (collection.Changes, []collection.NewFolder) {
-	kind := kindOf(v)
-	set := changes(v, kind)
-	set.Kind = &kind
-	if set.Name != nil && *set.Name == "" {
-		set.Name = nil // so that the message is that there has to be one
-	}
-	folders := newFolders(foldersOf(v))
-	for i := range folders {
-		folders[i].IncludeSubfolders = withSubfolders(v)
-	}
-	return set, folders
-}
-
-// answerForm returns the form with everything that was typed. An error of a field is next
-// to it, and any other one next to the form.
-func (h *Handler) answerForm(w http.ResponseWriter, r *http.Request, preview *app.CollectionPreview, err error) {
-	v := fields(r)
-	wrong, ok := problemOf(err, foldersOf(v))
-	if err != nil && !ok {
-		h.live.Answer(w, r, newID, err)
-		return
-	}
-	if err != nil && wrong.field != fieldFolder {
-		// The numbers stay, because only a name or another setting was wrong. If that stands
-		// in their way, they are gone until it is right.
-		preview, _ = h.previewOf(r.Context(), v)
-	}
-	form, failed := h.form(r.Context(), v, preview, wrong)
-	switch {
-	case failed != nil:
-		h.live.Answer(w, r, newID, failed)
-	case err != nil:
-		h.render.FailPage(w, r, err, func(string) templ.Component { return form })
-	default:
-		h.render.OK(w, r, form)
-	}
-}
-
-// fields returns what the form has sent, with the defaults for what is missing.
-func fields(r *http.Request) url.Values {
-	r.ParseForm() // what cannot be read is missing, and app says so
-	v := defaults()
-	for field, values := range r.Form {
-		v[field] = values
-	}
-	return v
 }

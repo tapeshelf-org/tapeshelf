@@ -53,12 +53,12 @@ func TestWhichFoldersCanBeAdded(t *testing.T) {
 				continue // the file system of this machine does not know the difference
 			}
 		}
-		info, err := l.FolderInfo(t.Context(), collection.NewFolder{Path: l.path(step.folder), IncludeSubfolders: step.subfolders})
+		info, err := l.FoldersInfo(t.Context(), []collection.NewFolder{{Path: l.path(step.folder), IncludeSubfolders: step.subfolders}})
 		l.must(err)
 		_, err = l.add(step.id, step.folder, step.subfolders)
 		// Who asks before gets the same answer.
 		if said := info.Refused[step.id]; (said == "") != (err == nil) || err != nil && said != err.Error() {
-			t.Errorf("%s in %s: FolderInfo says %q, and AddFolder %v", step.folder, step.id, said, err)
+			t.Errorf("%s in %s: FoldersInfo says %q, and AddFolder %v", step.folder, step.id, said, err)
 		}
 		if step.refused == "" {
 			if err != nil {
@@ -283,8 +283,8 @@ func TestExclusions(t *testing.T) {
 	}
 }
 
-// FolderInfo is what somebody reads before choosing a folder.
-func TestFolderInfo(t *testing.T) {
+// FoldersInfo is what somebody reads before choosing a folder.
+func TestFoldersInfo(t *testing.T) {
 	t.Parallel()
 	l := newLibrary(t, "games/retro/snes", "left/keep/deep", "docs/2026", "a/b/c/d")
 	l.create("A", collection.Archive, "games", "left/keep", "a")
@@ -316,32 +316,130 @@ func TestFolderInfo(t *testing.T) {
 			"a": l.path("a/b/c/d") + " is already in A, as a part of " + l.path("a") + ".",
 		}},
 	} {
-		got, err := l.FolderInfo(t.Context(), collection.NewFolder{Path: l.path(folder), IncludeSubfolders: true})
-		if err != nil {
-			t.Errorf("%s: %v", folder, err)
+		all, err := l.FoldersInfo(t.Context(), []collection.NewFolder{{Path: l.path(folder), IncludeSubfolders: true}})
+		if err != nil || len(all.Folders) != 1 {
+			t.Errorf("%s: %+v, %v", folder, all, err)
 			continue
 		}
+		got := &all.Folders[0]
 		if got.Details != nil && got.ScannedAt == nil {
 			t.Errorf("%s: nobody knows from when the details are", folder)
 		}
 		want.Path, want.MountKind, want.ScannedAt = l.path(folder), got.MountKind, got.ScannedAt
-		want.Name = map[string]string{"games": "Games", "games/retro/snes": "Snes", "left": "Left", "left/keep/deep": "Deep", "docs": "Docs", "a/b/c/d": "D"}[folder]
+		if name := map[string]string{"games": "Games", "games/retro/snes": "Snes", "left": "Left", "left/keep/deep": "Deep", "docs": "Docs", "a/b/c/d": "D"}[folder]; all.Name != name {
+			t.Errorf("%s: the name is %q, want %q", folder, all.Name, name)
+		}
+		if !reflect.DeepEqual(all.Refused, want.Refused) {
+			t.Errorf("%s: together it is refused for %v, want %v", folder, all.Refused, want.Refused)
+		}
 		if !reflect.DeepEqual(*got, want) {
 			t.Errorf("%s: %+v, want %+v", folder, *got, want)
 		}
 	}
 	for _, wrong := range []string{"none", "", "../x"} {
-		_, err := l.FolderInfo(t.Context(), collection.NewFolder{Path: l.path(wrong), IncludeSubfolders: true})
-		wantFault(t, err, fault.BadRequest, "")
+		all, err := l.FoldersInfo(t.Context(), []collection.NewFolder{{Path: l.path(wrong), IncludeSubfolders: true}, {Path: l.path("docs"), IncludeSubfolders: true}})
+		if err != nil || len(all.Folders) != 2 {
+			t.Fatalf("%q: %+v, %v", wrong, all, err)
+		}
+		for _, f := range all.Folders {
+			if (f.Gone == "") != (f.Path == l.path("docs")) {
+				t.Errorf("%q: %s says %q", wrong, f.Path, f.Gone)
+			}
+		}
+	}
+}
+
+// Several folders together: what comes with another one does not count twice, and one that
+// lies behind the folder of somebody else does not come with it.
+func TestFoldersInfoTogether(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "games/cps1/roms", "games/cps2", "games/snes", "games/other/mine", "games/out/keep", "docs")
+	l.create("Other", collection.Archive, "games/other")
+	l.create("Games", collection.Archive)
+	_, err := l.SetExclusions(t.Context(), []string{l.path("games/out")})
+	l.must(err)
+	for _, tt := range []struct {
+		folders, want string
+		top           bool
+		name, refused string // for a new collection
+	}{
+		{folders: "", want: ""},
+		{folders: "games/snes games/cps1 games/cps2", want: "games/cps1 games/cps2 games/snes", name: "Games 2"},
+		{folders: "games/cps1/roms games/cps1 games/cps1", want: "games/cps1", name: "Cps1"},
+		{folders: "games games/cps1 games/other/mine games/out/keep", want: "games games/other/mine games/out/keep"},
+		{folders: "games games/cps1", top: true, want: "games games/cps1"},
+		{folders: "games/cps1 docs", want: "docs games/cps1"},
+		{folders: "games docs", want: "docs games"}, // the storage folder is no name
+		{folders: "games games/other", want: "games games/other", refused: "belongs to Other"},
+	} {
+		var ask []collection.NewFolder
+		for folder := range strings.FieldsSeq(tt.folders) {
+			ask = append(ask, collection.NewFolder{Path: l.path(folder), IncludeSubfolders: !tt.top})
+		}
+		got, err := l.FoldersInfo(t.Context(), ask)
+		l.must(err)
+		var paths []string
+		for _, f := range got.Folders {
+			paths = append(paths, strings.TrimPrefix(f.Path, l.path("")))
+		}
+		if has := strings.Join(paths, " "); strings.ReplaceAll(has, "/games", "games") != tt.want && has != tt.want {
+			t.Errorf("%s: %q, want %q", tt.folders, has, tt.want)
+		}
+		if got.Name != tt.name || (got.Refused[""] == "") != (tt.refused == "") || !strings.Contains(got.Refused[""], tt.refused) {
+			t.Errorf("%s: the name %q, refused %q; want %q and %q", tt.folders, got.Name, got.Refused[""], tt.name, tt.refused)
+		}
+		// What it says can be created, all at once.
+		if len(got.Folders) > 0 {
+			ask = nil
+			for _, f := range got.Folders {
+				ask = append(ask, collection.NewFolder{Path: f.Path, IncludeSubfolders: !tt.top})
+			}
+			_, err := l.Create(t.Context(), collection.Changes{Name: new("Try"), Kind: new(collection.Archive)}, ask)
+			if (err == nil) != (tt.refused == "") {
+				t.Errorf("%s: creating it says %v", tt.folders, err)
+			}
+			if err == nil {
+				l.must(l.Delete(t.Context(), "try"))
+			}
+		}
+	}
+}
+
+// All folders are added, or none.
+func TestAddFolders(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "games/cps1", "games/cps2", "games/snes")
+	l.create("Taken", collection.Archive, "games/snes")
+	l.create("Retro", collection.Archive)
+	add := func(folders ...string) error {
+		var all []collection.NewFolder
+		for _, f := range folders {
+			all = append(all, collection.NewFolder{Path: l.path(f), IncludeSubfolders: true})
+		}
+		added, err := l.AddFolders(t.Context(), "retro", all)
+		if err == nil && len(added) != len(folders) {
+			t.Errorf("added %+v, want %q", added, folders)
+		}
+		return err
+	}
+	wantFault(t, add("games/cps1", "games/snes", "games/cps2"), fault.Conflict, l.path("games/snes")+" belongs to Taken.")
+	wantFault(t, add("games/cps1", "games/none"), fault.BadRequest, "")
+	wantFault(t, add(), fault.BadRequest, "")
+	if f := l.get("retro").Folders; len(f) != 0 {
+		t.Errorf("a refused request has added %+v", f)
+	}
+	l.must(add("games/cps1", "games/cps2"))
+	if f := l.get("retro").Folders; len(f) != 2 {
+		t.Errorf("the collection has %+v", f)
 	}
 }
 
 // The dialog proposes a name that the new collection can get.
-func TestFolderInfoProposesAFreeName(t *testing.T) {
+func TestFoldersInfoProposesAFreeName(t *testing.T) {
 	t.Parallel()
 	l := newLibrary(t, "old/games", "new/games")
 	l.create("GAMES", collection.Archive, "old/games")
-	info, err := l.FolderInfo(t.Context(), collection.NewFolder{Path: l.path("new/games"), IncludeSubfolders: true})
+	info, err := l.FoldersInfo(t.Context(), []collection.NewFolder{{Path: l.path("new/games"), IncludeSubfolders: true}})
 	l.must(err)
 	if info.Name == "" || strings.EqualFold(info.Name, "games") {
 		t.Errorf("the name is %q", info.Name)

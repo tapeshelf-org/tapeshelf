@@ -31,11 +31,8 @@ func setupScreens(s *site) {
 	}
 
 	if a, ok := appFor[setup.DataApp](s); ok {
-		h := setup.NewData(s.render, s.live, a, s.now)
+		h := setup.NewData(s.render, s.live, a, s.chooser, s.now)
 		s.mux.HandleFunc("GET /setup/data", access.Read, h.Page)
-		s.mux.HandleFunc("GET /setup/data/folders", access.Read, h.Folders)
-		s.mux.HandleFunc("GET /setup/data/folders/tree", access.Read, h.FolderTree)
-		s.mux.HandleFunc("GET /setup/data/folders/chosen", access.Read, h.FolderChosen)
 		s.mux.HandleFunc("POST /scan", access.Queue, h.StartScan)
 		s.mux.HandleFunc("POST /scan/cancel", access.Queue, h.CancelScan)
 		s.mux.HandleFunc("POST /setup/suggestions/{id}/accept", access.Manage, h.Accept)

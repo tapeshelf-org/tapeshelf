@@ -154,16 +154,14 @@ func CollectionCountsTooBig(items string, one bool) string {
 
 // The folders of a collection, which change without Save.
 const (
-	CollectionFoldersTitle    = "Folders"
-	CollectionFoldersNote     = "a change here counts at once, without Save"
-	CollectionFoldersNone     = "No folder yet, so nothing is archived."
-	CollectionFoldersRemove   = "Remove"
-	CollectionFoldersOnlyTop  = "without subfolders"
-	CollectionFoldersUnsaid   = "The next scan counts the files of a new folder. Nothing on the NAS is changed."
-	CollectionFoldersUnassign = "In no collection yet:"
+	CollectionFoldersTitle   = "Folders"
+	CollectionFoldersNote    = "a change here counts at once, without Save"
+	CollectionFoldersNone    = "No folder yet, so nothing is archived."
+	CollectionFoldersRemove  = "Remove"
+	CollectionFoldersOnlyTop = "without subfolders"
+	CollectionFoldersUnsaid  = "The next scan counts the files of a new folder. Nothing on the NAS is changed."
 )
 
-func CollectionFoldersAdd(folder string) string { return "Add " + folder }
 func CollectionFoldersRemoveAsk(folder, collection string) string {
 	return "Remove " + folder + " from " + collection + "? Nothing on the NAS is deleted, and what is on tape stays there. What isn't on tape yet is no longer archived."
 }

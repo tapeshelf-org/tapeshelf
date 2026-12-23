@@ -18,12 +18,43 @@ func Collection(id string) string { return collection(id) }
 // CollectionStop ends the archiving of a collection.
 func CollectionStop(id string) string { return collection(id) + "/stop" }
 
+// CollectionNew is the page Collections with the dialog for a new collection over it.
 func CollectionNew() string { return "/collections/new" }
 
-// CollectionNewWith is CollectionNew with a folder that is already chosen.
-func CollectionNewWith(folder string) string {
-	return CollectionNew() + "?" + url.Values{"folder": {folder}}.Encode()
+// CollectionNewWith is CollectionNew with folders that are already chosen.
+func CollectionNewWith(folders ...string) string {
+	return CollectionNew() + "?" + url.Values{"folder": folders}.Encode()
 }
+
+// FoldersToNew stands for a collection that does not exist yet. No id of one has this form.
+const FoldersToNew = "+"
+
+// ChooseFolders is a page with the dialog that chooses folders over it. to is the collection
+// that gets them, FoldersToNew, or "" if somebody decides that in the dialog. The pages are
+// Collections, CollectionSettings and SetupData.
+func ChooseFolders(page, to string, folders ...string) string {
+	q := url.Values{"choose": {to}}
+	if len(folders) > 0 {
+		q["folder"] = folders
+	}
+	return page + "?" + q.Encode()
+}
+
+// ChooserTree is the tree of the dialog.
+func ChooserTree() string { return Collections() + "/folders/tree" }
+
+// ChooserLevel is what is in a folder there, for the collection that gets the folders. names is
+// a part of the names, or "" for all, and from is how many are there already.
+func ChooserLevel(to, in, names string, from int) string {
+	page := with(ChooserTree(), "for", to, "in", in, "names", names)
+	if from > 0 {
+		page = add(page, "from", strconv.Itoa(from))
+	}
+	return page
+}
+
+// ChooserChosen says what is known about the chosen folders.
+func ChooserChosen() string { return Collections() + "/folders/chosen" }
 
 // CollectionPreview says what the form for a new collection would do.
 func CollectionPreview() string { return "/collections/preview" }
@@ -59,11 +90,12 @@ func CollectionItemsWith(id string, v ItemsView) string {
 // CollectionChoice saves what goes on tape.
 func CollectionChoice(id string) string { return collection(id) + "/choice" }
 
-func CollectionFolders(id string) string { return collection(id) + "/folders" }
+// CollectionFoldersBatch adds folders, all at once.
+func CollectionFoldersBatch(id string) string { return collection(id) + "/folders/batch" }
 
 // CollectionFolder is one of the folders, by its number.
 func CollectionFolder(id string, folder int64) string {
-	return CollectionFolders(id) + "/" + strconv.FormatInt(folder, 10)
+	return collection(id) + "/folders/" + strconv.FormatInt(folder, 10)
 }
 
 // CollectionSummary is the page with the summary of a collection.

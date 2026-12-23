@@ -71,28 +71,10 @@
                   </span>
                 </div>
               </div>
-              <details id="collections-folders-ps4-more">
-                <summary class="btn btn--dashed">+ Add folder</summary>
-                <form class="collection-folders">
-                  <p>In no collection yet:</p>
-                  <div class="row">
-                    <button type="button" id="collections-folders-ps4:post:/collections/ps4/folders:/storage/home/mikolaj/Downloads" class="btn btn--dashed btn--32" hx-action="/collections/ps4/folders" hx-method="post" hx-target="#collections-folders-ps4" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/home/mikolaj/Downloads&#34;}">Add /storage/home/mikolaj/Downloads</button>
-                    <button type="button" id="collections-folders-ps4:post:/collections/ps4/folders:/storage/cloud" class="btn btn--dashed btn--32" hx-action="/collections/ps4/folders" hx-method="post" hx-target="#collections-folders-ps4" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/cloud&#34;}">Add /storage/cloud</button>
-                    <button type="button" id="collections-folders-ps4:post:/collections/ps4/folders:/storage/home/shared" class="btn btn--dashed btn--32" hx-action="/collections/ps4/folders" hx-method="post" hx-target="#collections-folders-ps4" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/home/shared&#34;}">Add /storage/home/shared</button>
-                    <button type="button" id="collections-folders-ps4:post:/collections/ps4/folders:/storage/home/mikolaj/recordings" class="btn btn--dashed btn--32" hx-action="/collections/ps4/folders" hx-method="post" hx-target="#collections-folders-ps4" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/home/mikolaj/recordings&#34;}">Add /storage/home/mikolaj/recordings</button>
-                  </div>
-                  <div class="row row--end">
-                    <div class="grow">
-                      <label class="field">
-                        Another folder, with its whole path, such as /storage/photos/2024
-                        <input id="collections-folders-ps4-other-1" class="mono" name="folder" autocomplete="off" spellcheck="false" data-enter="collections-folders-ps4:post:/collections/ps4/folders">
-                      </label>
-                    </div>
-                    <button type="button" id="collections-folders-ps4:post:/collections/ps4/folders" class="btn" hx-action="/collections/ps4/folders" hx-method="post" hx-target="#collections-folders-ps4" hx-swap="outerMorph" hx-sync="drop">Add</button>
-                  </div>
-                  <p class="hint">The next scan counts the files of a new folder. Nothing on the NAS is changed.</p>
-                </form>
-              </details>
+              <div>
+                <a id="dialog:/collections/ps4/settings?choose=ps4" class="btn btn--dashed" href="/collections/ps4/settings?choose=ps4" hx-get="/collections/ps4/settings?choose=ps4" hx-target="#collections-chooser-place" hx-swap="innerHTML" hx-sync="#collections-chooser-place:replace" aria-haspopup="dialog">+ Add folders</a>
+              </div>
+              <p class="hint">The next scan counts the files of a new folder. Nothing on the NAS is changed.</p>
             </div>
           </section>
           <div id="collections-folders-ps4-error" class="error action-error" role="alert"></div>
@@ -513,6 +495,7 @@
           <div id="collections-side-ps4-error" class="error action-error" role="alert"></div>
         </aside>
       </div>
+      <div id="collections-chooser-place" hx-morph-skip></div>
     </main>
     <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>
   </body>

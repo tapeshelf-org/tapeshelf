@@ -46,6 +46,9 @@ const (
 	firstStartID = "setup-first-start"
 )
 
+// fieldCollection is the collection that somebody has chosen.
+const fieldCollection = "collection"
+
 // FirstTapeHandler has the last step.
 type FirstTapeHandler struct {
 	render render.Renderer

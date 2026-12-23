@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/input"
@@ -173,13 +172,14 @@ func TestNewCollection(t *testing.T) {
 	t.Parallel()
 	n := newNAS(t)
 	work := filepath.Join(n.root, "work")
-	site := behindGate(t, web.DemoRoutes(n.log, web.Demo{App: n.app, Now: time.Now}))
+	site := record(behindGate(t, web.Routes(n.log, n.app, n.bus, nil)))
 	p := open(t, serve(t, site)+routes.CollectionNew())
 	p.expect("/collections: status 400")
 	shown := func(field string) string {
-		return `document.querySelector('[name="` + field + `"]').checkVisibility()`
+		return `document.querySelector('[name="` + field + `"]').closest(".for-photos, .for-snapshot").checkVisibility()`
 	}
 
+	p.click("#collections-chooser-more summary")
 	p.click(`[name="kind"][value="snapshot"]`)
 	p.waitUntil("the fields of a snapshot", shown("snapshot.pre_command")+` && !`+shown("photos.keep_local"))
 	p.click(`[name="snapshot.pre_command"]`)
@@ -188,28 +188,28 @@ func TestNewCollection(t *testing.T) {
 	p.waitUntil("the fields of photos", shown("photos.keep_local")+` && !`+shown("snapshot.pre_command"))
 	p.click(`[name="kind"][value="snapshot"]`)
 
-	// A folder that was typed gets a line, and the field is empty for the next one.
-	// The key Enter is for the button next to the field, and does not create anything.
-	p.click("#collections-new-more > summary")
-	p.click("#collections-new-more input.mono")
-	p.press(work)
-	p.press("\r")
-	p.waitUntil("the folder has a line and the field is empty",
-		`document.querySelector('[name="folder"]:checked')?.value === "`+work+`" && document.querySelector("#collections-new-more input.mono").value === ""`)
+	p.click(entry(work) + " .tree-label")
+	p.waitUntil("the folder is chosen", ready("Create collection")+" && "+shows(chosenFolder, "1 folder"))
 
-	// Enter sends the form, which has no name yet.
-	p.click(`#collections-new-name`)
-	p.press("\r")
-	p.waitUntil("the error is next to the name",
-		`document.querySelector("#collections-new-name-error")?.textContent === "Name is required." && document.activeElement.id === "collections-new-name"`)
+	// Enter in the name is for the button, also as long as somebody holds the key down.
+	const name = `document.querySelector("#collections-new-name")`
+	p.run(name + `.select()`)
+	p.press(" ")
+	enter := kb.Encode('\r')
+	p.sendKey(enter[0])
+	p.waitUntil("the error is next to the name", shows(nameError, "Name is required."))
+	for _, key := range enter[1:] {
+		p.sendKey(key)
+	}
+	if asked := len(site.all("POST " + routes.Collections())); asked != 1 {
+		t.Errorf("one press of Enter has sent %d requests", asked)
+	}
 	if got := value[string](p, `document.querySelector('[name="snapshot.pre_command"]').value`); got != "make dump" {
 		t.Errorf("after the error, the command is %q", got)
 	}
 
+	p.run(name + `.select()`)
 	p.press("Work\r")
-	if err := p.tab.Settle(); err != nil { // the answer leads to another page
-		t.Fatal(err)
-	}
 	p.waitUntil("the list has the collection",
 		`location.pathname === "/collections" && document.querySelector("#collections-list-work h2")?.textContent.includes("Work")`)
 }
@@ -281,26 +281,16 @@ func TestCollectionSettings(t *testing.T) {
 		t.Errorf("after both, stored %+v", c)
 	}
 
-	// The key Enter in the field for another folder adds it, and nothing that is not saved
-	// yet is lost.
+	// The dialog adds a folder, and nothing that is not saved yet is lost.
 	n.put("more/b/1")
 	p.run(`document.querySelector('` + field("label_name") + `').value = "Mine"`)
-	p.click("#collections-folders-work summary")
-	p.click("#collections-folders-work input.mono")
-	p.press(filepath.Join(n.root, "more"))
-	enter := kb.Encode('\r')
-	send := func(key *input.DispatchKeyEventParams) {
-		p.do("send a part of Enter", chromedp.Func(func(ctx context.Context, tab *chromedp.Target) error {
-			_, err := cdp.Call(ctx, tab, input.DispatchKeyEvent, *key)
-			return err
-		}))
-	}
-	send(enter[0])
-	p.waitUntil("the folder is there", `document.querySelector("#collections-folders-work").textContent.includes("/more") && document.querySelector("#collections-folders-work input.mono").value === ""`)
-	// The key is still down. It must not press the button again, which has the focus now.
-	for _, key := range enter[1:] {
-		send(key)
-	}
+	p.click(`#collections-folders-work a[aria-haspopup="dialog"]`)
+	more := entry(filepath.Join(n.root, "more"))
+	p.waitUntil("the dialog is there", focused(more))
+	p.press(" ")
+	p.waitUntil("the folder is chosen", ready("Add 1 folder to Work"))
+	p.click(addFolder)
+	p.waitUntil("the folder is there", shows("#collections-folders-work", "/more")+` && !document.querySelector("`+foldersDialog+`")`)
 	if got := value[string](p, `document.querySelector('`+field("label_name")+`').value + " " + location.search`); got != "Mine " {
 		t.Errorf("after a folder was added, the page has %q", got)
 	}
@@ -375,9 +365,10 @@ func TestChooseFirst(t *testing.T) {
 		}
 	}
 	p := open(t, serve(t, behindGate(t, web.Routes(n.log, n.app, n.bus, nil)))+routes.CollectionNew()+"?folder="+n.root+"/work")
-	p.click(`#collections-new input[type="checkbox"][name="archive.new_items"]`)
-	p.click(`#collections-new-name`)
-	p.press("Work\r")
+	p.click("#collections-chooser-more summary")
+	p.click(chosenFolder + ` input[type="checkbox"][name="archive.new_items"]`)
+	p.waitUntil("the name of the folder is suggested", `document.querySelector("#collections-new-name").value === "Work" && `+ready("Create collection"))
+	p.click(addFolder)
 	const noScan = `document.querySelector("#collections-choose-first-work")?.textContent.includes("No scan has found anything")`
 	p.waitUntil("the choice says that no scan was there", `location.pathname === "`+routes.CollectionItems("work")+`" && `+noScan)
 
@@ -396,4 +387,13 @@ func TestChooseFirst(t *testing.T) {
 	if want := (app.ItemChoice{NewLater: true, Later: 2, LaterBytes: 9}); err != nil || choices["work"] != want {
 		t.Errorf("the choice is %+v, %v, want %+v", choices, err, want)
 	}
+}
+
+// sendKey sends one part of a key press, such as only that it goes down.
+func (p *page) sendKey(key *input.DispatchKeyEventParams) {
+	p.t.Helper()
+	p.do("send a part of a key press", chromedp.Func(func(ctx context.Context, tab *chromedp.Target) error {
+		_, err := cdp.Call(ctx, tab, input.DispatchKeyEvent, *key)
+		return err
+	}))
 }

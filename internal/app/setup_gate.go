@@ -25,7 +25,7 @@ var duringSetup = []struct {
 }{
 	{"the five steps and their dialogs", []string{
 		"GET /setup", "GET /setup/storage", "GET /setup/data", "GET /setup/plan", "GET /setup/first-tape",
-		"GET /setup/data/folders", "GET /setup/data/folders/tree", "GET /setup/data/folders/chosen",
+		"GET /collections/folders/tree", "POST /collections/folders/chosen",
 	}},
 	{"nobody must be stuck in the setup", []string{"POST /setup/complete"}},
 	{"the list of the first day can be closed before there is one, which does no harm", []string{"POST /setup/checklist/hide"}},
@@ -47,7 +47,7 @@ var duringSetup = []struct {
 		"PUT /storage/exclusions",
 		"GET /collections", "GET /collections/new", "GET /collections/{id}/settings", "GET /collections/{id}/items",
 		"POST /collections", "POST /collections/preview", "PATCH /collections/{id}", "DELETE /collections/{id}",
-		"POST /collections/{id}/folders", "DELETE /collections/{id}/folders/{fid}", "POST /collections/{id}/stop",
+		"POST /collections/{id}/folders", "POST /collections/{id}/folders/batch", "DELETE /collections/{id}/folders/{fid}", "POST /collections/{id}/stop",
 		"POST /collections/{id}/items", "POST /collections/{id}/choice",
 	}},
 	{"Setup plan", []string{"PUT /plan", "POST /plan/reset", "PUT /inventory/blank-tapes"}},

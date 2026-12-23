@@ -235,7 +235,6 @@ const (
 	CollectionUndecidedTitle    = "Not in a collection"
 	CollectionUndecidedNote     = "nothing in these folders is archived until you decide"
 	CollectionUndecidedNone     = "The last scan found no folder without a collection."
-	CollectionUndecidedAdd      = "Add to collection…"
 	CollectionUndecidedLeaveOut = "Leave out"
 	CollectionUndecidedPutBack  = "Put back"
 	CollectionUndecidedRest     = "only what no collection has of it"
@@ -257,7 +256,6 @@ func CollectionUndecidedLoose(amount string, one bool) string {
 	return amount + " directly in /storage, next to the folders. No collection can have them there. Move them into a folder to archive them."
 }
 
-func CollectionUndecidedNew() string { return CollectionNew + "…" }
 func CollectionUndecidedLeftOut(count string, one bool) string {
 	if one {
 		return count + " folder left out on purpose"
@@ -286,43 +284,13 @@ const (
 	CollectionVolumesSplit = "The only thing ever split is a single file bigger than a whole tape."
 )
 
-// The form for a new collection.
+// A new collection.
 const (
-	CollectionNewIntro    = "Folders from /storage that share their own tapes and one way of writing."
-	CollectionNewCreate   = "Create collection"
-	CollectionNewCancel   = "Cancel"
-	CollectionNewNotYours = "Your access allows you to look, but not to create a collection."
-
-	CollectionNewKind     = "1 · Kind"
-	CollectionNewKindNote = "can't be changed once something is on tape"
-	CollectionNewFolders  = "2 · Name and folders"
-	CollectionNewTapes    = "3 · Copies and tapes"
-
-	CollectionNewTapesNote         = "Defaults: 1 copy, new volume at 50 GB waiting, items 1 level deep."
-	CollectionNewTapesNoteSnapshot = "Default: 1 copy."
-	CollectionNewTapesChange       = "Change them here, or later on the settings page of the collection."
-
 	CollectionNewChoose     = "Let me choose the items first"
 	CollectionNewChooseNote = "Everything starts as “later”, and nothing is queued until you tick it"
-
-	CollectionNewTapesShow = "Show these settings"
-
-	CollectionNewChosen     = "Folders"
-	CollectionNewNoFolder   = "No folder yet. You can also add folders later."
-	CollectionNewMore       = "+ Add folder"
-	CollectionNewMoreNote   = "These folders are in no collection yet:"
-	CollectionNewOther      = "Another folder, with its whole path, such as /storage/photos/2024"
-	CollectionNewOtherAdd   = "Add"
-	CollectionNewFolderGone = "there is no such folder"
-	CollectionNewFolderFree = "is in no collection"
 	CollectionNewUnscanned  = "not scanned yet"
 	CollectionNewFolderWord = "The folder"
 )
-
-func CollectionNewFolderOf(collection string) string { return "belongs to " + collection }
-func CollectionNewFolderAround(collections string) string {
-	return "parts of it belong to " + collections + " and stay there"
-}
 
 // CollectionKindFor, CollectionKindText and CollectionKindWhen explain a kind.
 func CollectionKindFor(kind string) string {
@@ -411,9 +379,7 @@ func CollectionFieldError(label, reason string) string { return label + " " + re
 const (
 	CollectionPreviewTitle   = "What this would archive"
 	CollectionPreviewShow    = "Work it out"
-	CollectionPreviewAgain   = "Work it out again"
 	CollectionPreviewEmpty   = "Choose a folder, and tapeshelf counts what is in it, with the settings of this form."
-	CollectionPreviewStale   = "Nobody has counted what is in these folders with the settings of this form."
 	CollectionPreviewUnknown = "No scan has seen all of these folders yet, so nobody knows how much is in them."
 	CollectionPreviewGuess   = "Estimated, because no scan has looked at each file yet."
 	CollectionPreviewFiles   = "Files"

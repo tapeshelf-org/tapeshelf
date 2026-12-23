@@ -329,6 +329,20 @@ func (a *API) addFolder(r *http.Request) (*response, error) {
 	return created(toFolder(*folder))
 }
 
+func (a *API) addFolders(r *http.Request) (*response, error) {
+	var body struct {
+		Folders []newFolder `json:"folders"`
+	}
+	if err := readBody(r, &body); err != nil {
+		return nil, err
+	}
+	folders, err := a.app.AddFolders(r.Context(), r.PathValue("id"), each(body.Folders, newFolder.toDomain))
+	if err != nil {
+		return nil, err
+	}
+	return created(each(folders, toFolder))
+}
+
 func (a *API) removeFolder(r *http.Request) (*response, error) {
 	folder, err := readID(r, "fid")
 	if err != nil {

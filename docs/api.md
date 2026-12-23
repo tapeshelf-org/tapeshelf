@@ -698,6 +698,7 @@ In `GET /storage/tree`, a path outside the storage folder is `bad_request`, one 
 | PATCH `/collections/{id}` | name, label name, color, kind, state, settings, copies, places | partial + `version` → `Collection` | M |
 | POST `/collections/preview` | dry-run item, pack and tape counts for unsaved settings | `{collection, kind, folders, archive}` → `PlanPreview` | R |
 | POST `/collections/{id}/folders`, DELETE `/collections/{id}/folders/{fid}` | add or remove a folder | `{path, include_subfolders}` → `Folder` | M |
+| POST `/collections/{id}/folders/batch` | add several folders, or none | `{folders}` → `[]Folder` | M |
 | POST `/collections/{id}/stop` | stop archiving; tapes remain | none | M |
 | DELETE `/collections/{id}` | only when nothing is on tape | none | M |
 | POST `/collections/{id}/archive` | queue what is waiting; `?dry_run=true` says what the job would write | `{force: bool}` → `Job`, or `ArchivePlan` | Q |
@@ -721,7 +722,7 @@ What [product.md](product.md#collections), "Collections", does not say:
 - **Kind.** `409 kind_immutable` as soon as the collection has a tape, also one that is empty, lost or destroyed. `409 conflict` while a job of the collection has not ended, except one that is only scheduled. The new kind gets its defaults, and the settings that it does not have are lost. For a snapshot, the choice of the items is lost too.
 - **Stop** sets the state `stopped`. The jobs of the collection stay: one that writes comes to its end. `PATCH` with `"state": "active"` goes on.
 - **Delete** is refused with `409 conflict` when the collection has a tape, as for the kind, and while a job of the collection has not ended, except one that is only scheduled. That one leaves the queue.
-- **Folders.** `path` is an existing folder inside the storage folder, and no part of it is a link; otherwise the answer is `bad_request`. Without `include_subfolders` it has them. Who gets the files of folders inside each other is in [product.md](product.md). `409 conflict` if the folder is in a collection already or is left out, and if a job is writing a collection that would lose files.
+- **Folders.** `path` is an existing folder inside the storage folder, and no part of it is a link; otherwise the answer is `bad_request`. Without `include_subfolders` it has them. Who gets the files of folders inside each other is in [product.md](product.md). `409 conflict` if the folder is in a collection already or is left out, and if a job is writing a collection that would lose files. `POST /collections/{id}/folders/batch` takes several such entries in `folders`: if one of them is refused, none is added, and the message names it.
 - **`copy_places`** has the places of copy 2 and copy 3, in this order, whatever `copies` says. `""` is a copy without a place, and what is left out at the end has none. An unknown place is `bad_request`. `size_bytes` of a folder is `null` until a scan has gone through all of it.
 
 - **`next_at`** of a snapshot collection is when the next snapshot begins by itself. [product.md](product.md#taking-a-snapshot), "The schedule of the snapshots", has the rule. It cannot be sent. It is `null` before the first snapshot, while a job takes one, and while the collection is stopped, kept for later or without files.

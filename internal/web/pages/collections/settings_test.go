@@ -30,12 +30,13 @@ import (
 // settingsApp is a SettingsApp with what the fragment in the sidebar needs.
 type settingsApp interface {
 	SettingsApp
+	ChooserApp
 	sse.App
 }
 
 func settingsHandler(a settingsApp) *SettingsHandler {
 	rd, live := parts(a)
-	return NewSettings(rd, live, a, now)
+	return NewSettings(rd, live, a, NewChooser(rd, live, a, now), now)
 }
 
 // settingsPage returns the page of a collection, without the id of the last event.
@@ -309,7 +310,6 @@ func TestSettingsActions(t *testing.T) {
 	}{
 		{h.Stop, "POST", "/collections/{id}/stop", "/collections/ps4/stop", nil, "stop ps4", sideID},
 		{h.Save, "PATCH", "/collections/{id}", "/collections/ps4", url.Values{fieldVersion: {"5"}, fieldState: {"active"}}, "update ps4", sideID},
-		{h.AddFolder, "POST", "/collections/{id}/folders", "/collections/ps4/folders", url.Values{fieldFolder: {"/storage/cloud"}}, "add ps4{/storage/cloud true}", foldersID},
 		{h.RemoveFolder, "DELETE", "/collections/{id}/folders/{fid}", "/collections/ps4/folders/12", nil, "remove ps4 12", foldersID},
 		{h.RemoveFolder, "DELETE", "/collections/{id}/folders/{fid}", "/collections/ps4/folders/x", nil, "remove ps4 0", foldersID},
 	} {
@@ -344,27 +344,23 @@ func TestDelete(t *testing.T) {
 	}
 }
 
-// Both pages have the button for POST /collections/preview, so whichever handler answers
-// must know them both.
+// The dialog for a new collection has the same button; see TestPreview.
 func TestPreviewOfSettings(t *testing.T) {
 	a := newRecorder()
 	form := fieldsOf(t, settingsPage(t, a, "retro-games"), retroForm)
 	form.Set(fieldDepth, "3")
-	rd, live := parts(a)
-	for name, h := range map[string]http.HandlerFunc{"settings": NewSettings(rd, live, a, now).Preview, "list": New(rd, live, a, now).Preview} {
-		a.asked = collection.PreviewRequest{}
-		rec := ask(h, "POST", "/collections/preview", routes.CollectionPreviewOf("retro-games"), form)
-		body := rec.Body.String()
-		if rec.Code != 200 || !strings.HasPrefix(body, `<section id="`+sse.ID(countsID, "retro-games")+`"`) || !strings.Contains(body, "not saved yet") || !strings.Contains(body, "2,046 items") {
-			t.Errorf("%s: %d %s", name, rec.Code, body)
-		}
-		if a.asked.Collection != "retro-games" || a.asked.Folders != nil || *a.asked.Archive.ItemDepth != 3 {
-			t.Errorf("%s: asked for %+v", name, a.asked)
-		}
-		rec = ask(h, "POST", "/collections/preview", routes.CollectionPreviewOf("none"), nil)
-		if rec.Code != http.StatusNotFound || !strings.HasPrefix(rec.Body.String(), "<hx-partial") {
-			t.Errorf("%s: no collection is %d %s", name, rec.Code, rec.Body)
-		}
+	h := settingsHandler(a).Preview
+	rec := ask(h, "POST", "/collections/preview", routes.CollectionPreviewOf("retro-games"), form)
+	body := rec.Body.String()
+	if rec.Code != 200 || !strings.HasPrefix(body, `<section id="`+sse.ID(countsID, "retro-games")+`"`) || !strings.Contains(body, "not saved yet") || !strings.Contains(body, "2,046 items") {
+		t.Errorf("%d %s", rec.Code, body)
+	}
+	if a.asked.Collection != "retro-games" || a.asked.Folders != nil || *a.asked.Archive.ItemDepth != 3 {
+		t.Errorf("asked for %+v", a.asked)
+	}
+	rec = ask(h, "POST", "/collections/preview", routes.CollectionPreviewOf("none"), nil)
+	if rec.Code != http.StatusNotFound || !strings.HasPrefix(rec.Body.String(), "<hx-partial") {
+		t.Errorf("no collection is %d %s", rec.Code, rec.Body)
 	}
 }
 
@@ -466,7 +462,7 @@ func TestSettingsWithTheRealApplication(t *testing.T) {
 		t.Errorf("the same button of an old page: %d %s", rec.Code, rec.Body)
 	}
 	add := func(folder string) *httptest.ResponseRecorder {
-		return ask(h.AddFolder, "POST", "/collections/{id}/folders", "/collections/games/folders", url.Values{fieldFolder: {folder}})
+		return ask(h.choose.Add, "POST", "/collections/{id}/folders/batch", "/collections/games/folders/batch", url.Values{fieldFolder: {folder}})
 	}
 	if rec := add(s.root + "/work"); rec.Code != 200 || len(get().Folders) != 2 {
 		t.Errorf("add: %d %s", rec.Code, rec.Body)

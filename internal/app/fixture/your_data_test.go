@@ -7,8 +7,8 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 )
 
-// The sample of FolderInfo has the rules of the package collection, with its words.
-func TestFolderInfo(t *testing.T) {
+// The sample of FoldersInfo has the rules of the package collection, with its words.
+func TestFoldersInfo(t *testing.T) {
 	a := Open(FreshInstall)
 	for folder, want := range map[string]struct{ owner, leftOut, inside, newOne, inFamily string }{
 		recordings:             {},
@@ -23,11 +23,12 @@ func TestFolderInfo(t *testing.T) {
 		recordings + "/2019":   {},
 		"/storage/home/shared": {},
 	} {
-		got, err := a.FolderInfo(t.Context(), collection.NewFolder{Path: folder, IncludeSubfolders: true})
-		if err != nil {
-			t.Errorf("%s: %v", folder, err)
+		all, err := a.FoldersInfo(t.Context(), []collection.NewFolder{{Path: folder, IncludeSubfolders: true}})
+		if err != nil || len(all.Folders) != 1 {
+			t.Errorf("%s: %+v, %v", folder, all, err)
 			continue
 		}
+		got := all.Folders[0]
 		if got.Owner != want.owner || got.LeftOut != want.leftOut || strings.Join(got.Inside, " ") != want.inside {
 			t.Errorf("%s: %+v, want %+v", folder, got, want)
 		}
@@ -38,7 +39,7 @@ func TestFolderInfo(t *testing.T) {
 		}
 	}
 	for _, wrong := range []string{"", storageDir, "/storage/none", "/etc"} {
-		if _, err := a.FolderInfo(t.Context(), collection.NewFolder{Path: wrong}); err == nil {
+		if all, err := a.FoldersInfo(t.Context(), []collection.NewFolder{{Path: wrong}}); err != nil || all.Folders[0].Gone == "" {
 			t.Errorf("there is a folder %q", wrong)
 		}
 	}

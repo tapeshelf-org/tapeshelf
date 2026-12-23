@@ -212,7 +212,7 @@ func TestSide(t *testing.T) {
 // A new collection has 1 copy, and the pages suggest 2 for Archive and Photos, but not for
 // Snapshot (the decision of the owner of 2026-12-21).
 func TestSuggestsTwoCopies(t *testing.T) {
-	if vm := newNew(defaults(), nil, nil, nil, nil, problem{}); vm.SuggestTwo == nil || vm.Fields.Copies.Value != "1" {
+	if vm := newNew(nil, knownFolders{info: &collection.FoldersInfo{}}, nil, problem{}); vm.SuggestTwo == nil || vm.Fields.Copies.Value != "1" {
 		t.Errorf("New collection suggests %+v, with %q copies chosen", vm.SuggestTwo, vm.Fields.Copies.Value)
 	}
 	for _, tt := range []struct {

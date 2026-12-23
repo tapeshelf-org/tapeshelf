@@ -1,8 +1,6 @@
 package web
 
 import (
-	"net/http"
-
 	"github.com/tapeshelf-org/tapeshelf/internal/access"
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/collections"
@@ -12,20 +10,29 @@ import (
 // The real application can do everything on these pages, so they need no placeholder.
 var (
 	_ collections.App         = (*app.App)(nil)
+	_ collections.ChooserApp  = (*app.App)(nil)
 	_ collections.SettingsApp = (*app.App)(nil)
 	_ collections.ChangesApp  = (*app.App)(nil)
 	_ itemchoice.App          = (*app.App)(nil)
 )
 
+// chooserScreens comes before every page with the dialog.
+func chooserScreens(s *site) {
+	if a, ok := appFor[collections.ChooserApp](s); ok {
+		s.chooser = collections.NewChooser(s.render, s.live, a, s.now)
+		s.mux.HandleFunc("GET /collections/folders/tree", access.Read, s.chooser.Tree)
+		s.mux.HandleFunc("POST /collections/folders/chosen", access.Read, s.chooser.Chosen)
+		s.mux.HandleFunc("POST /collections", access.Manage, s.chooser.Create)
+		s.mux.HandleFunc("POST /collections/{id}/folders/batch", access.Manage, s.chooser.Add)
+	}
+}
+
 func collectionScreens(s *site) {
-	// Two buttons are on the pages of the list and on the settings. Where there is a list,
-	// its handlers answer both.
-	var addFolder, preview http.HandlerFunc
 	if a, ok := appFor[collections.LeftOutApp](s); ok {
 		collections.AddLeftOut(s.live, a, s.now) // the setup and the settings have it
 	}
 	if a, ok := appFor[collections.SettingsApp](s); ok {
-		h := collections.NewSettings(s.render, s.live, a, s.now)
+		h := collections.NewSettings(s.render, s.live, a, s.chooser, s.now)
 		s.mux.HandleFunc("GET /collections/{id}/settings", access.Read, h.Page)
 		s.mux.HandleFunc("PATCH /collections/{id}", access.Manage, h.Save)
 		s.mux.HandleFunc("DELETE /collections/{id}", access.Manage, h.Delete)
@@ -33,21 +40,16 @@ func collectionScreens(s *site) {
 		s.mux.HandleFunc("DELETE /collections/{id}/folders/{fid}", access.Manage, h.RemoveFolder)
 		s.mux.HandleFunc("POST /collections/{id}/summary/update", access.Queue, h.UpdateSummary)
 		s.mux.HandleFunc("POST /collections/{id}/summary/test", access.Manage, h.TestExporter)
-		addFolder, preview = h.AddFolder, h.Preview
+		s.mux.HandleFunc("POST /collections/preview", access.Read, h.Preview)
 	}
 
 	if a, ok := appFor[collections.App](s); ok {
-		h := collections.New(s.render, s.live, a, s.now)
+		h := collections.New(s.render, s.live, a, s.chooser, s.now)
 		s.mux.HandleFunc("GET /collections", access.Read, h.Page)
 		s.mux.HandleFunc("PUT /storage/exclusions", access.Manage, h.LeaveOut)
-
-		s.mux.HandleFunc("GET /collections/new", access.Read, h.NewPage)
-		s.mux.HandleFunc("POST /collections", access.Manage, h.Create)
+		s.mux.HandleFunc("GET /collections/new", access.Read, h.Page)
 		s.mux.HandleFunc("POST /collections/{id}/archive", access.Queue, h.Archive)
-		addFolder, preview = h.AddFolder, h.Preview
 	}
-	s.mux.HandleFunc("POST /collections/{id}/folders", access.Manage, addFolder)
-	s.mux.HandleFunc("POST /collections/preview", access.Read, preview)
 
 	if a, ok := appFor[itemchoice.App](s); ok {
 		h := itemchoice.New(s.render, s.live, a, s.now)

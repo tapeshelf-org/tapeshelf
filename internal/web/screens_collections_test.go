@@ -4,14 +4,18 @@ import "github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 
 var collectionsBuilders = map[string]builder{
 	"Collections":       {"GET", routes.Collections(), "GET /collections"},
-	"CollectionFolders": {"POST", routes.CollectionFolders("a b/c"), "POST /collections/{id}/folders"},
 	"CollectionArchive": {"POST", routes.CollectionArchive("a b/c"), "POST /collections/{id}/archive"},
 	"Exclusions":        {"PUT", routes.Exclusions(), "PUT /storage/exclusions"},
 
-	"CollectionNew":       {"GET", routes.CollectionNew(), "GET /collections/new"},
-	"CollectionNewWith":   {"GET", routes.CollectionNewWith("/storage/a b&c"), "GET /collections/new"},
-	"CollectionPreview":   {"POST", routes.CollectionPreview(), "POST /collections/preview"},
-	"CollectionPreviewOf": {"POST", routes.CollectionPreviewOf("a b/c"), "POST /collections/preview"},
+	"CollectionNew":          {"GET", routes.CollectionNew(), "GET /collections/new"},
+	"CollectionNewWith":      {"GET", routes.CollectionNewWith("/storage/a b&c", "/storage/d"), "GET /collections/new"},
+	"ChooseFolders":          {"GET", routes.ChooseFolders(routes.SetupData(), routes.FoldersToNew, "/storage/a b&c"), "GET /setup/data"},
+	"ChooserTree":            {"GET", routes.ChooserTree(), "GET /collections/folders/tree"},
+	"ChooserLevel":           {"GET", routes.ChooserLevel("ps5", "/storage/b c", "x y", 200), "GET /collections/folders/tree"},
+	"ChooserChosen":          {"POST", routes.ChooserChosen(), "POST /collections/folders/chosen"},
+	"CollectionFoldersBatch": {"POST", routes.CollectionFoldersBatch("ps5"), "POST /collections/{id}/folders/batch"},
+	"CollectionPreview":      {"POST", routes.CollectionPreview(), "POST /collections/preview"},
+	"CollectionPreviewOf":    {"POST", routes.CollectionPreviewOf("a b/c"), "POST /collections/preview"},
 
 	"CollectionSettings":         {"GET", routes.CollectionSettings("a b/c"), "GET /collections/{id}/settings"},
 	"Collection":                 {"PATCH", routes.Collection("a b/c"), "PATCH /collections/{id}"},

@@ -2,14 +2,12 @@ package fixture
 
 import (
 	"context"
-	"path"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
-	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/scan"
 	"github.com/tapeshelf-org/tapeshelf/internal/storage"
 )
@@ -101,19 +99,30 @@ func (a *App) AcceptSuggestion(context.Context, string) (*collection.Collection,
 }
 func (a *App) UndoSuggestion(context.Context, string) error { return Refused() }
 
-// FolderInfo looks at a folder as the package collection does.
-func (a *App) FolderInfo(_ context.Context, folder collection.NewFolder) (*collection.FolderInfo, error) {
+// FoldersInfo looks at folders as the package collection does.
+func (a *App) FoldersInfo(_ context.Context, folders []collection.NewFolder) (*collection.FoldersInfo, error) {
+	var all []collection.FolderInfo
+	var names []string
+	for _, c := range a.home.collections {
+		names = append(names, c.Name)
+	}
+	for _, folder := range folders {
+		if !slices.ContainsFunc(all, func(f collection.FolderInfo) bool { return f.Path == folder.Path }) {
+			all = append(all, a.folderInfo(folder))
+		}
+	}
+	return collection.Together(all, storageDir, names), nil
+}
+
+func (a *App) folderInfo(folder collection.NewFolder) collection.FolderInfo {
 	h := a.home
 	all := h.folders()
 	i := slices.IndexFunc(all, func(n storage.Node) bool { return n.Path == folder.Path })
 	around := slices.ContainsFunc(all, func(n storage.Node) bool { return strings.HasPrefix(n.Path, folder.Path+"/") })
 	if i < 0 && !around || folder.Path == storageDir || folder.Path == "" {
-		err := fault.Invalid("path", "")
-		err.Message = "There is no folder " + folder.Path + "."
-		return nil, err
+		return collection.FolderInfo{Path: folder.Path, Gone: "There is no folder " + folder.Path + ".", Refused: map[string]string{}}
 	}
-	base := path.Base(folder.Path)
-	info := &collection.FolderInfo{Path: folder.Path, Name: strings.ToUpper(base[:1]) + base[1:], Deep: strings.Count(folder.Path, "/") > catalog.StatsDepth+1, MountKind: storage.Local, Refused: map[string]string{}}
+	info := collection.FolderInfo{Path: folder.Path, TopOnly: !folder.IncludeSubfolders, Deep: strings.Count(folder.Path, "/") > catalog.StatsDepth+1, MountKind: storage.Local, Refused: map[string]string{}}
 	for _, m := range mounts() {
 		if within(folder.Path, m.Path) {
 			info.MountKind = m.Kind
@@ -166,7 +175,7 @@ func (a *App) FolderInfo(_ context.Context, folder collection.NewFolder) (*colle
 			}
 		}
 	}
-	return info, nil
+	return info
 }
 
 func (a *App) StartScan(context.Context, scan.Options) (scan.Status, error) {

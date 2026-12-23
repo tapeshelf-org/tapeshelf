@@ -13,7 +13,7 @@ templ Page(vm PageVM) {
 		@ui.Header(ui.HeaderProps{Title: copy.Collections, Sub: copy.CollectionsIntro}) {
 			@ui.Btn(ui.BtnProps{Label: copy.Changes, Href: routes.Changes(), Size: ui.Size44})
 			if ui.May(ctx, "POST", routes.Collections()) {
-				@ui.Btn(ui.BtnProps{Label: copy.CollectionNew, Href: routes.CollectionNew(), Kind: ui.BtnPrimary, Size: ui.Size44})
+				@ui.DialogBtn(vm.New)
 			}
 		}
 		@ui.Two(ui.RatioSide) {
@@ -25,6 +25,7 @@ templ Page(vm PageVM) {
 				@howVolumesWork()
 			</aside>
 		}
+		@ChooserPlace(vm.Dialog)
 	}
 }
 
@@ -36,13 +37,5 @@ templ howVolumesWork() {
 		<p><b>{ copy.CollectionVolumesOne }</b>{ copy.CollectionVolumesOneText }</p>
 		<p><b>{ copy.CollectionVolumesChoose }</b>{ copy.CollectionVolumesChooseText }</p>
 		<p>{ copy.CollectionVolumesSplit }</p>
-	}
-}
-
-// NewPage has the form for a new collection, with the title, because the button that
-// sends the form is next to it.
-templ NewPage(vm NewPageVM) {
-	@layout.Shell(vm.Shell) {
-		@vm.Form
 	}
 }

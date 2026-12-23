@@ -1072,6 +1072,27 @@ POST /api/v1/collections/{id}/folders header Idempotency-Key: minLength 1 !
 POST /api/v1/collections/{id}/folders header Idempotency-Key: string
 POST /api/v1/collections/{id}/folders path id: has to be sent !
 POST /api/v1/collections/{id}/folders path id: string
+POST /api/v1/collections/{id}/folders/batch answers 201: application/json
+POST /api/v1/collections/{id}/folders/batch answers 201: array
+POST /api/v1/collections/{id}/folders/batch answers 201: possible
+POST /api/v1/collections/{id}/folders/batch answers 201[]: Folder
+POST /api/v1/collections/{id}/folders/batch answers default: Error
+POST /api/v1/collections/{id}/folders/batch answers default: application/json
+POST /api/v1/collections/{id}/folders/batch answers default: possible
+POST /api/v1/collections/{id}/folders/batch body.folders: array
+POST /api/v1/collections/{id}/folders/batch body.folders: has to be sent !
+POST /api/v1/collections/{id}/folders/batch body.folders: minItems 1 !
+POST /api/v1/collections/{id}/folders/batch body.folders[]: NewFolder
+POST /api/v1/collections/{id}/folders/batch body: application/json
+POST /api/v1/collections/{id}/folders/batch body: has to be sent !
+POST /api/v1/collections/{id}/folders/batch body: object
+POST /api/v1/collections/{id}/folders/batch header Idempotency-Key: can be left out
+POST /api/v1/collections/{id}/folders/batch header Idempotency-Key: maxLength 255 !
+POST /api/v1/collections/{id}/folders/batch header Idempotency-Key: minLength 1 !
+POST /api/v1/collections/{id}/folders/batch header Idempotency-Key: string
+POST /api/v1/collections/{id}/folders/batch path id: has to be sent !
+POST /api/v1/collections/{id}/folders/batch path id: string
+POST /api/v1/collections/{id}/folders/batch: scope manage
 POST /api/v1/collections/{id}/folders: scope manage
 POST /api/v1/collections/{id}/previews/load answers 202: Job
 POST /api/v1/collections/{id}/previews/load answers 202: application/json

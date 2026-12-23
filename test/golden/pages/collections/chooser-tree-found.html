@@ -1,0 +1,63 @@
+<div id="collections-chooser-tree">
+  <ul class="tree" role="tree" aria-label="Folders" aria-multiselectable="true" data-included="This folder comes with the ticked folder around it. To leave it out, untick that one, and tick the others in it.">
+    &#32;
+    <li id="collections-folder-_L3N0b3JhZ2UvZ2FtZXM" role="treeitem" data-value="/storage/games" aria-labelledby="collections-folder-_L3N0b3JhZ2UvZ2FtZXM-label" aria-expanded="true" tabindex="0">
+      <div class="tree-row">
+        <span class="tree-toggle" aria-hidden="true"></span>&#32;
+        <input type="checkbox" tabindex="-1" aria-hidden="true">
+        &#32;
+        <span id="collections-folder-_L3N0b3JhZ2UvZ2FtZXM-label" class="tree-text">
+          <span class="tree-label">games/</span>&#32;
+          <span class="tree-note">
+            <span class="dot">
+              <span class="dot-mark fill--grey" aria-hidden="true"></span>&#32;
+              <span>not scanned</span>
+            </span>
+          </span>&#32;
+        </span>
+      </div>
+      <ul role="group" data-loading="Reading the folder…" hx-get="/collections/folders/tree?in=%2Fstorage%2Fgames" hx-trigger="open" hx-swap="innerHTML" hx-sync="drop">
+        <li id="collections-folder-_L3N0b3JhZ2UvZ2FtZXM-all" role="treeitem" tabindex="-1" data-all="/storage/games" data-names="cps">
+          <div class="tree-row">
+            <span class="tree-text text-info">Tick all 2 in games/ that fit</span>
+          </div>
+        </li>
+        <li id="collections-folder-_L3N0b3JhZ2UvZ2FtZXMvQ1BTMQ" role="treeitem" data-value="/storage/games/CPS1" aria-labelledby="collections-folder-_L3N0b3JhZ2UvZ2FtZXMvQ1BTMQ-label" aria-expanded="false" tabindex="-1">
+          <div class="tree-row">
+            <span class="tree-toggle" aria-hidden="true"></span>&#32;
+            <input type="checkbox" tabindex="-1" aria-hidden="true">
+            &#32;
+            <span id="collections-folder-_L3N0b3JhZ2UvZ2FtZXMvQ1BTMQ-label" class="tree-text">
+              <span class="tree-label">CPS1/</span>&#32;
+              <span class="tree-note">
+                <span class="dot">
+                  <span class="dot-mark fill--grey" aria-hidden="true"></span>&#32;
+                  <span>not scanned</span>
+                </span>
+              </span>&#32;
+            </span>
+          </div>
+          <ul role="group" data-loading="Reading the folder…" hx-get="/collections/folders/tree?in=%2Fstorage%2Fgames%2FCPS1" hx-trigger="open" hx-swap="innerHTML" hx-sync="drop"></ul>
+        </li>
+        <li id="collections-folder-_L3N0b3JhZ2UvZ2FtZXMvY3BzMg" role="treeitem" data-value="/storage/games/cps2" aria-labelledby="collections-folder-_L3N0b3JhZ2UvZ2FtZXMvY3BzMg-label" aria-expanded="false" tabindex="-1">
+          <div class="tree-row">
+            <span class="tree-toggle" aria-hidden="true"></span>&#32;
+            <input type="checkbox" tabindex="-1" aria-hidden="true">
+            &#32;
+            <span id="collections-folder-_L3N0b3JhZ2UvZ2FtZXMvY3BzMg-label" class="tree-text">
+              <span class="tree-label">cps2/</span>&#32;
+              <span class="tree-note">
+                <span class="dot">
+                  <span class="dot-mark fill--grey" aria-hidden="true"></span>&#32;
+                  <span>not scanned</span>
+                </span>
+              </span>&#32;
+            </span>
+          </div>
+          <ul role="group" data-loading="Reading the folder…" hx-get="/collections/folders/tree?in=%2Fstorage%2Fgames%2Fcps2" hx-trigger="open" hx-swap="innerHTML" hx-sync="drop"></ul>
+        </li>
+      </ul>
+    </li>
+  </ul>
+  <p class="tree-said" role="status" hx-morph-skip></p>
+</div>

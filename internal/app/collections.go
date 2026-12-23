@@ -88,10 +88,15 @@ func (a *App) AddFolder(ctx context.Context, id string, folder collection.NewFol
 	return a.collections.AddFolder(ctx, id, folder)
 }
 
-// FolderInfo looks at a folder that somebody wants to add to a collection: what is in it,
-// to whom it belongs, and which collections can have it. It changes nothing.
-func (a *App) FolderInfo(ctx context.Context, folder collection.NewFolder) (*collection.FolderInfo, error) {
-	return a.collections.FolderInfo(ctx, folder)
+// AddFolders adds several folders to a collection: all of them, or none if one is refused.
+func (a *App) AddFolders(ctx context.Context, id string, folders []collection.NewFolder) ([]collection.Folder, error) {
+	return a.collections.AddFolders(ctx, id, folders)
+}
+
+// FoldersInfo looks at folders that somebody wants to add to a collection together: what is
+// in them, to whom they belong, and which collections can have them. It changes nothing.
+func (a *App) FoldersInfo(ctx context.Context, folders []collection.NewFolder) (*collection.FoldersInfo, error) {
+	return a.collections.FoldersInfo(ctx, folders)
 }
 
 // RemoveFolder removes a folder from a collection. Its files on the NAS stay as

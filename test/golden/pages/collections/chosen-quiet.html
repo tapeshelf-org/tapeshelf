@@ -1,0 +1,120 @@
+<div id="collections-chooser-chosen" class="chooser-chosen">
+  <div data-chosen="folder" hidden>
+    <input type="hidden" name="folder" value="/storage/home/mikolaj/recordings">
+  </div>
+  <div class="chooser-side">
+    <div class="chooser-head">
+      <h3>Chosen folders</h3>
+    </div>
+    <ul class="chooser-folders" aria-label="Chosen folders">
+      <li id="collections-folder-_L3N0b3JhZ2UvaG9tZS9taWtvbGFqL3JlY29yZGluZ3M-chosen">
+        <div class="grow">
+          <code class="path" title="/storage/home/mikolaj/recordings">
+            <span class="path-above">/storage/home/mikolaj/</span>
+            <span class="path-name">recordings</span>
+          </code>
+        </div>
+        <span class="small muted">38 GB</span>&#32;
+        <button type="button" id="collections-folder-_L3N0b3JhZ2UvaG9tZS9taWtvbGFqL3JlY29yZGluZ3M-chosen-out" class="btn btn--bare" data-drop="/storage/home/mikolaj/recordings" aria-label="Take out, /storage/home/mikolaj/recordings">×</button>
+      </li>
+    </ul>
+    <p class="small muted">412 files · last change Jan 2025</p>&#32;
+    <div>
+      <svg class="chooser-shares" viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true">
+        <rect x="0" y="0" width="88" height="1"></rect>
+        <rect x="88" y="0" width="8" height="1"></rect>
+        <rect x="96" y="0" width="4" height="1"></rect>
+      </svg>
+      <ul class="chooser-share-names" aria-label="Kinds of files by size">
+        <li>.wav 88 %</li>
+        <li>.flac 8 %</li>
+        <li>other 4 %</li>
+      </ul>
+    </div>&#32;
+    <div class="box box--info">
+      <p class="small">Nothing has changed since Jan 2025. Our guess: Family archive.</p>
+    </div>
+    <fieldset class="chooser-group">
+      <legend>Add to</legend>&#32;
+      <label class="choice choice--card">
+        <input type="radio" name="to" value="family-archive" checked>
+        &#32;
+        <span class="choice-text">
+          <span class="choice-title">Family archive</span>&#32;
+          <span class="choice-note">Archive · 474 GB · our guess</span>
+        </span>
+      </label>
+      <label class="choice choice--card">
+        <input type="radio" name="to" value="+">
+        &#32;
+        <span class="choice-text">
+          <span class="choice-title">New collection…</span>&#32;
+          <span class="choice-note">With its own tapes</span>
+        </span>
+      </label>
+      <div class="chooser-others" role="group" aria-labelledby="collections-chooser-others">
+        <span id="collections-chooser-others" class="small muted">Other collections:</span>&#32;
+        <label class="choice">
+          <input type="radio" name="to" value="ps5">
+          &#32;
+          <span class="choice-text">
+            <span class="choice-title">PS5</span>&#32;
+          </span>
+        </label>
+        <label class="choice">
+          <input type="radio" name="to" value="ps4">
+          &#32;
+          <span class="choice-text">
+            <span class="choice-title">PS4</span>&#32;
+          </span>
+        </label>
+        <label class="choice">
+          <input type="radio" name="to" value="retro-games">
+          &#32;
+          <span class="choice-text">
+            <span class="choice-title">Retro Games</span>&#32;
+          </span>
+        </label>
+        <label class="choice">
+          <input type="radio" name="to" value="photos">
+          &#32;
+          <span class="choice-text">
+            <span class="choice-title">Photos</span>&#32;
+          </span>
+        </label>
+        <label class="choice">
+          <input type="radio" name="to" value="projects-docs">
+          &#32;
+          <span class="choice-text">
+            <span class="choice-title">Projects &amp; docs</span>&#32;
+          </span>
+        </label>
+      </div>
+    </fieldset>
+    <details id="collections-chooser-more">
+      <summary class="small">More settings</summary>
+      <div>
+        <input type="hidden" name="include_subfolders" value="false">
+        <label class="choice">
+          <input type="checkbox" name="include_subfolders" value="true" checked>
+          &#32;
+          <span class="choice-text">
+            <span class="choice-title">Include the subfolders</span>&#32;
+            <span class="choice-note">Without this, only the files directly in the chosen folders belong to the collection.</span>
+          </span>
+        </label>
+      </div>
+    </details>
+  </div>
+  <div class="chooser-foot">
+    <div class="grow">
+      <p role="status">
+        <b>1 folder · 38 GB</b>
+      </p>
+      <p class="small">Adds 38 GB to Family archive. It fits without another tape.</p>
+      <div id="collections-chooser-chosen-error" class="error action-error" role="alert"></div>
+    </div>
+    <button type="button" class="btn btn--44" data-close>Cancel</button>
+    <button type="button" id="collections-chooser-chosen:post:/collections/family-archive/folders/batch" class="btn btn--primary btn--44" hx-action="/collections/family-archive/folders/batch" hx-method="post" hx-target="#collections-chooser-chosen" hx-swap="outerMorph" hx-sync="drop">Add 1 folder to Family archive</button>
+  </div>
+</div>

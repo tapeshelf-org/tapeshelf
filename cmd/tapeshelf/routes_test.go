@@ -60,6 +60,8 @@ var accepted = exceptions{
 
 		"POST /collections/{id}/items": "it changes nothing: the page Choose items sends what is ticked and gets its numbers, as from ?dry_run=true of the choice",
 
+		"POST /collections/folders/chosen": "it changes nothing: the dialog that chooses folders sends what is ticked and gets the sum, and a GET has no room for many folders",
+
 		"POST /tapes/{id}/give-up": "it is POST /api/v1/tapes/{id}/retire with discard, with the same rules: it answers the question of the page, so it always needs the version and the number",
 
 		"POST /collections/{id}/snapshot/copy": "it is POST /api/v1/jobs with the kind snapshot_copy",
@@ -70,6 +72,8 @@ var accepted = exceptions{
 	},
 	// One group for each area, so that tasks for different screens do not meet.
 	onlyAPI: map[string]string{
+		"POST /api/v1/collections/{id}/folders": "the dialog adds one folder as it adds many, with POST /collections/{id}/folders/batch",
+
 		"POST /api/v1/migration/plan": "it changes nothing, and the page Moving to new tapes shows its answer for the choices in its address",
 		"POST /api/v1/labels/sheet":   "it changes nothing, and the page Print labels shows its answer for the choice in its address",
 	},

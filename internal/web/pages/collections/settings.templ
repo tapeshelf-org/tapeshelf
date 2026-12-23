@@ -19,6 +19,7 @@ templ SettingsPage(vm SettingsPageVM) {
 				@vm.Side
 			</aside>
 		}
+		@ChooserPlace(vm.Dialog)
 	}
 }
 
@@ -55,28 +56,10 @@ templ Folders(vm FolderListVM) {
 				}
 			</div>
 			if ui.May(ctx, "POST", vm.URL) {
-				<details id={ vm.ID + "-more" }>
-					<summary class="btn btn--dashed">{ copy.CollectionNewMore }</summary>
-					<form class="collection-folders">
-						if len(vm.Others) > 0 {
-							<p>{ copy.CollectionFoldersUnassign }</p>
-							<div class="row">
-								for _, a := range vm.Others {
-									@ui.ActionBtn(a)
-								}
-							</div>
-						}
-						<div class="row row--end">
-							<div class="grow">
-								@ui.Field(copy.CollectionNewOther, "") {
-									<input id={ vm.OtherID } class="mono" name="folder" autocomplete="off" spellcheck="false" data-enter={ vm.Add.ID() }/>
-								}
-							</div>
-							@ui.ActionBtn(vm.Add)
-						</div>
-						<p class="hint">{ copy.CollectionFoldersUnsaid }</p>
-					</form>
-				</details>
+				<div>
+					@ui.DialogBtn(vm.Add)
+				</div>
+				<p class="hint">{ copy.CollectionFoldersUnsaid }</p>
 			}
 		}
 	</section>

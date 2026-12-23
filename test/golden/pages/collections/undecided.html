@@ -19,13 +19,7 @@
           </b>&#32;
           <span class="caption">5.0 GB · 1 file</span>&#32;
         </div>
-        <details class="collection-add">
-          <summary class="btn" aria-label="Add to collection…, /storage/a b">Add to collection…</summary>
-          <div class="row">
-            <button type="button" id="collections-undecided:post:/collections/ps5/folders:/storage/a b" class="btn" hx-action="/collections/ps5/folders" hx-method="post" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/a b&#34;}" aria-label="PS5, /storage/a b">PS5</button>
-            <a class="btn btn--dashed" href="/collections/new?folder=%2Fstorage%2Fa+b">New collection…</a>
-          </div>
-        </details>
+        <a id="dialog:/collections?choose=&amp;folder=%2Fstorage%2Fa+b" class="btn" href="/collections?choose=&amp;folder=%2Fstorage%2Fa+b" hx-get="/collections?choose=&amp;folder=%2Fstorage%2Fa+b" hx-target="#collections-chooser-place" hx-swap="innerHTML" hx-sync="#collections-chooser-place:replace" aria-haspopup="dialog" aria-label="Add to collection…, /storage/a b">Add to collection…</a>
         <button type="button" id="collections-undecided:put:/storage/exclusions:/storage/a b" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/a b&#34;}" aria-label="Leave out, /storage/a b">Leave out</button>
       </li>
       <li id="collections-undecided-%2Fstorage%2Fcloud">
@@ -38,13 +32,7 @@
           </b>&#32;
           <span class="caption">not scanned yet</span>&#32;
         </div>
-        <details class="collection-add">
-          <summary class="btn" aria-label="Add to collection…, /storage/cloud">Add to collection…</summary>
-          <div class="row">
-            <button type="button" id="collections-undecided:post:/collections/ps5/folders:/storage/cloud" class="btn" hx-action="/collections/ps5/folders" hx-method="post" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/cloud&#34;}" aria-label="PS5, /storage/cloud">PS5</button>
-            <a class="btn btn--dashed" href="/collections/new?folder=%2Fstorage%2Fcloud">New collection…</a>
-          </div>
-        </details>
+        <a id="dialog:/collections?choose=&amp;folder=%2Fstorage%2Fcloud" class="btn" href="/collections?choose=&amp;folder=%2Fstorage%2Fcloud" hx-get="/collections?choose=&amp;folder=%2Fstorage%2Fcloud" hx-target="#collections-chooser-place" hx-swap="innerHTML" hx-sync="#collections-chooser-place:replace" aria-haspopup="dialog" aria-label="Add to collection…, /storage/cloud">Add to collection…</a>
         <button type="button" id="collections-undecided:put:/storage/exclusions:/storage/cloud" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/cloud&#34;}" aria-label="Leave out, /storage/cloud">Leave out</button>
       </li>
       <li id="collections-undecided-%2Fstorage%2Fhome">
@@ -58,13 +46,7 @@
           <span class="caption">5.0 MB · 2,000 files</span>&#32;
           <div class="caption">only what no collection has of it</div>
         </div>
-        <details class="collection-add">
-          <summary class="btn" aria-label="Add to collection…, /storage/home">Add to collection…</summary>
-          <div class="row">
-            <button type="button" id="collections-undecided:post:/collections/ps5/folders:/storage/home" class="btn" hx-action="/collections/ps5/folders" hx-method="post" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;folder&#34;:&#34;/storage/home&#34;}" aria-label="PS5, /storage/home">PS5</button>
-            <a class="btn btn--dashed" href="/collections/new?folder=%2Fstorage%2Fhome">New collection…</a>
-          </div>
-        </details>
+        <a id="dialog:/collections?choose=&amp;folder=%2Fstorage%2Fhome" class="btn" href="/collections?choose=&amp;folder=%2Fstorage%2Fhome" hx-get="/collections?choose=&amp;folder=%2Fstorage%2Fhome" hx-target="#collections-chooser-place" hx-swap="innerHTML" hx-sync="#collections-chooser-place:replace" aria-haspopup="dialog" aria-label="Add to collection…, /storage/home">Add to collection…</a>
         <button type="button" id="collections-undecided:put:/storage/exclusions:/storage/home" class="btn" hx-action="/storage/exclusions" hx-method="put" hx-target="#collections-undecided" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/home&#34;}" aria-label="Leave out, /storage/home">Leave out</button>
       </li>
     </ul>

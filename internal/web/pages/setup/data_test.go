@@ -128,11 +128,11 @@ func evening() time.Time { return time.Date(2026, time.December, 18, 19, 50, 0, 
 func newDataHandler(a *dataApp) *DataHandler {
 	rd, live := newLive(a.App)
 	collections.AddLeftOut(live, a, evening)
-	return NewData(rd, live, a, evening)
+	return NewData(rd, live, a, collections.NewChooser(rd, live, a, evening), evening)
 }
 
 func TestDataPage(t *testing.T) {
-	all := []string{scanID, collectionsID, dataUndecidedID, leftID, foldersPlaceID}
+	all := []string{scanID, collectionsID, dataUndecidedID, leftID, collections.ChooserPlaceID}
 	for _, s := range fixture.Scenarios {
 		h := newDataHandler(&dataApp{App: fixture.Open(s)})
 		checkPage(t, "data-page-"+string(s), ask(h.Page, "GET", routes.SetupData()), all...)
@@ -174,10 +174,10 @@ func TestDataScan(t *testing.T) {
 // The controls of a collection are in a fieldset that is disabled as a whole.
 func TestDataForReaders(t *testing.T) {
 	h := newDataHandler(&dataApp{App: fixture.Open(fixture.FreshInstall), unscanned: true, suggested: suggested()})
-	for name, page := range map[string]http.HandlerFunc{"page": h.Page, "dialog": h.Folders} {
+	for name, address := range map[string]string{"page": routes.SetupData(), "dialog": routes.ChooseFolders(routes.SetupData(), routes.FoldersToNew)} {
 		rec := ask(func(w http.ResponseWriter, r *http.Request) {
-			page(w, r.WithContext(ui.WithMay(r.Context(), func(method, _ string) bool { return method == "GET" })))
-		}, "GET", routes.SetupFoldersWith(routes.FoldersView{Collection: routes.FoldersToNew}))
+			h.Page(w, r.WithContext(ui.WithMay(r.Context(), func(method, _ string) bool { return method == "GET" })))
+		}, "GET", address)
 		body := rec.Body.String()
 		if rec.Code != http.StatusOK || !strings.Contains(body, "PS5") || !strings.Contains(body, "Films &amp; games") {
 			t.Fatalf("%s: %d %s", name, rec.Code, body)
@@ -392,3 +392,40 @@ func TestLeftOver(t *testing.T) {
 }
 
 var errUnreachable = fault.New(fault.Conflict, "/storage/games does not answer.")
+
+// What the buttons of the page open is the dialog that begins with it.
+func TestGuessesLeadToTheDialog(t *testing.T) {
+	a := fixture.Open(fixture.FreshInstall)
+	changes, err := a.Changes(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	all, _ := a.Collections(t.Context())
+	s, _ := a.Suggestions(t.Context())
+	known, _ := a.Storage(t.Context())
+	vm := newDataUndecided(changes, all, nil, s, known.Mounts)
+	if len(vm.Rows) != 4 {
+		t.Fatalf("%d rows, want 4", len(vm.Rows))
+	}
+	for _, row := range vm.Rows {
+		cloud := row.Path == "/storage/cloud"
+		if (row.Scan != nil) != cloud || row.Guess == "" || row.Choose.URL != routes.ChooseFolders(routes.SetupData(), "", row.Path) {
+			t.Errorf("%s: %+v", row.Path, row)
+		}
+	}
+	if bare := newDataUndecided(&collection.NASChanges{}, nil, nil, &collection.Suggestions{}, nil); !strings.Contains(bare.None, "when the first scan has ended") {
+		t.Errorf("before the first scan it says %q", bare.None)
+	}
+}
+
+// The step has the dialog of the package collections, also at an address of its own.
+func TestDialogOverTheStep(t *testing.T) {
+	h := newDataHandler(&dataApp{App: fixture.Open(fixture.FreshInstall)})
+	address := routes.ChooseFolders(routes.SetupData(), "family-archive")
+	page := ask(h.Page, "GET", address).Body.String()
+	for _, want := range []string{"<html", "Add folders to Family archive", `data-page="` + routes.SetupData() + `"`, `id="` + collectionsID + `"`, `id="dialog:` + address + `"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page lacks %s", want)
+		}
+	}
+}

@@ -1,6 +1,8 @@
 package devcatalogue
 
 import (
+	"strings"
+
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 )
@@ -22,10 +24,12 @@ templ demoSection(vm PageVM) {
 		</div>
 		@ui.DialogPlace(placeID)
 	}
-	@entry("Tree", "folders that load what is in them when somebody opens them; TreeMore loads the rest of a long list, and TreeNote says why nothing is there") {
-		@ui.Tree("Folders of the catalogue") {
-			@ui.TreeItem(ui.TreeItemProps{ID: "dev-tree-1", Name: "dev-tree", Value: "/storage", Label: "storage/", First: true, Open: true, URL: routes.DevUIFolders("", 0), Loading: "Reading the folder…"}) {
-				@ui.TreeItem(ui.TreeItemProps{ID: "dev-tree-2", Name: "dev-tree", Value: "/storage/home", Label: "home/", Note: "no collection", NoteFill: ui.FillRed, Aside: "38 GB", Checked: true})
+	@entry("Tree", "folders to choose, which load what is in them when somebody opens them; TreeAll chooses a whole list, TreeMore loads the rest of a long list, and TreeNote says why nothing is there") {
+		@ui.Tree("dev-tree", "Folders of the catalogue", "") {
+			@ui.TreeItem(ui.TreeItemProps{ID: "dev-tree-1", Value: "/storage", Label: "storage/", First: true, Open: true, URL: routes.DevUIFolders("", 0), Loading: "Reading the folder…"}) {
+				@ui.TreeItem(ui.TreeItemProps{ID: "dev-tree-2", Value: "/storage/home", Label: "home/", Note: "no collection", NoteFill: ui.FillRed, Aside: "38 GB"})
+				@ui.TreeItem(ui.TreeItemProps{ID: "dev-tree-5", Value: "/storage/movies", Label: "movies/", Note: "Movies", NoteFill: ui.FillGrey, Apart: true, Why: "This folder belongs to Movies."})
+				@ui.TreeAll(ui.TreeAllProps{ID: "dev-tree-6", In: "/storage", Names: "o", Label: "Tick all 2 in storage/ that fit"})
 				@ui.TreeNote("dev-tree-3", "This folder cannot be read.", true)
 				@ui.TreeMore(ui.TreeMoreProps{ID: "dev-tree-4", Label: "Show 200 more", URL: routes.DevUIFolders("", 3)})
 			}
@@ -33,7 +37,7 @@ templ demoSection(vm PageVM) {
 	}
 }
 
-// demoDialog has a form that loads what is known about the chosen folder. The buttons in
+// demoDialog has a form that loads what is known about the chosen folders. The buttons in
 // that part do nothing until it is there.
 templ demoDialog(vm LevelVM) {
 	@ui.Dialog(ui.DialogProps{ID: "dev-dialog", Title: "Choose a folder", Close: "Close", Opener: ui.DialogBtnID(routes.DevUIDialog()), PageURL: ""}) {
@@ -43,10 +47,10 @@ templ demoDialog(vm LevelVM) {
 
 templ demoTree(vm LevelVM) {
 	<form id="dev-tree-form" class="stack" data-refills hx-get={ routes.DevUIChosen() } hx-trigger="change" hx-target={ "#" + chosenID } hx-swap="outerMorph" hx-sync="replace">
-		@ui.Tree("Folders") {
+		@ui.Tree("dev-dialog-tree", "Folders", "This folder comes with the one around it.") {
 			@demoLevel(vm)
 		}
-		@demoChosen("")
+		@demoChosen(nil)
 		@ui.ActionError(chosenID, "")
 		@ui.Footer() {
 			@ui.DialogClose("Cancel", ui.Size40)
@@ -66,9 +70,14 @@ templ demoLevel(vm LevelVM) {
 	}
 }
 
-templ demoChosen(folder string) {
+templ demoChosen(folders []string) {
 	<section id="dev-chosen">
-		<p class="small">Chosen: { folder }</p>
+		<div data-chosen="folder" hidden>
+			for _, folder := range folders {
+				<input type="hidden" name="folder" value={ folder }/>
+			}
+		</div>
+		<p class="small">Chosen: { strings.Join(folders, " ") }</p>
 		<div class="row">
 			@ui.ActionBtn(ui.Action{Label: "Add", URL: routes.DevUIAction("57", "choose"), Target: "#" + chosenID, Kind: ui.BtnPrimary})
 			@ui.ActionBtn(ui.Action{Label: "Answer with an error", URL: routes.DevUIAction("57", "refuse"), Target: "#" + chosenID})

@@ -3,7 +3,6 @@ package collections
 import (
 	"cmp"
 	"net/url"
-	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,7 +14,6 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/scan"
-	"github.com/tapeshelf-org/tapeshelf/internal/storage"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
@@ -29,6 +27,8 @@ import (
 type PageVM struct {
 	Shell           layout.ShellVM
 	List, Undecided templ.Component
+	New             ui.DialogBtnProps
+	Dialog          templ.Component // the Chooser, or nil
 }
 
 // ListVM has a card for every collection, the oldest first.
@@ -299,14 +299,10 @@ type UndecidedVM struct {
 
 type UndecidedRowVM struct {
 	ID, Path, Amounts, Note string
-	Add                     []ui.Action
-	NewURL                  string
+	Choose                  ui.DialogBtnProps
 	LeaveOut                ui.Action
-
-	// What only another page has; see UndecidedOn.
-	Choose *ui.DialogBtnProps // in place of Add and NewURL
-	Guess  string
-	Scan   *ui.Action // for a folder that a scan leaves out until somebody asks for it
+	Guess                   string
+	Scan                    *ui.Action // for a folder that a scan leaves out until somebody asks for it
 }
 
 type LeftOutVM struct {
@@ -322,9 +318,9 @@ const (
 	fieldRemovePattern = "remove_pattern"
 )
 
-// UndecidedOn makes the list for a page. id is the name of its fragment, which the buttons
-// change. The page can then add to the rows what only it has.
-func UndecidedOn(id string, u collection.Unassigned, all []collection.Collection, excluded []string) UndecidedVM {
+// UndecidedOn makes the list for a page, whose address is page. id is the name of its
+// fragment, which the buttons change. The page can then add to the rows what only it has.
+func UndecidedOn(page, id string, u collection.Unassigned, excluded []string) UndecidedVM {
 	vm := UndecidedVM{ID: id, None: copy.CollectionUndecidedNone}
 	if u.More > 0 {
 		vm.More = copy.CollectionUndecidedMore(format.Count(u.More), u.More == 1)
@@ -338,7 +334,7 @@ func UndecidedOn(id string, u collection.Unassigned, all []collection.Collection
 	for _, f := range u.Folders {
 		row := UndecidedRowVM{
 			ID: id + "-" + url.PathEscape(f.Path), Path: format.Path(f.Path), Amounts: copy.CollectionNewUnscanned,
-			NewURL:   routes.CollectionNewWith(f.Path),
+			Choose:   ChooseBtn(ui.DialogBtnProps{Label: copy.FoldersAddThis, Of: format.Path(f.Path)}, page, "", f.Path),
 			LeaveOut: change(copy.CollectionUndecidedLeaveOut, fieldLeaveOut, f.Path),
 		}
 		if f.Amount != nil {
@@ -346,13 +342,6 @@ func UndecidedOn(id string, u collection.Unassigned, all []collection.Collection
 		}
 		if !f.Whole {
 			row.Note = copy.CollectionUndecidedRest
-		}
-		for _, c := range all {
-			if c.State != collection.Stopped {
-				row.Add = append(row.Add, ui.Action{
-					Label: c.Name, Of: format.Path(f.Path), URL: routes.CollectionFolders(c.ID), Name: fieldFolder, Value: f.Path, Target: "#" + id,
-				})
-			}
 		}
 		vm.Rows = append(vm.Rows, row)
 	}
@@ -371,176 +360,4 @@ func folderAmounts(files, bytes int64) string {
 		return size
 	}
 	return size + " · " + format.CountOf(files, copy.CollectionFile, copy.CollectionFileMany)
-}
-
-// NewPageVM is the page with the form for a new collection, which is a fragment.
-type NewPageVM struct {
-	Shell layout.ShellVM
-	Form  templ.Component
-}
-
-// NewVM is the form. Everything that somebody has typed is in it again.
-type NewVM struct {
-	URL, CancelURL string
-	Kinds          []KindVM
-	Fields         FieldsVM
-	Folders        []FolderVM // chosen
-	MoreFolders    []FolderVM // those that nobody has
-	FolderError    string
-	// OtherID is another one for each number of folders, so that the field is empty again
-	// after its folder has got a line.
-	OtherID   string
-	Add       ui.Action
-	TapesOpen bool // because an error is there
-	// SuggestTwo is for the kinds Archive and Photos, which have the same suggestion.
-	SuggestTwo  *SuggestVM
-	Preview     PreviewVM
-	ShowPreview ui.Action
-}
-
-type FolderVM struct {
-	ID, Path, Note string
-	Bad            bool
-}
-
-// PreviewVM is what the settings in the form would do.
-type PreviewVM struct {
-	Text  string // instead of numbers, or about them
-	Facts []FactVM
-}
-
-type FactVM struct{ Label, Value string }
-
-// folder is what is known about a folder that is chosen. Without a node, and if it is not
-// missing, nobody could look.
-type folder struct {
-	path    string
-	node    *storage.Node
-	missing bool
-}
-
-func newNew(v url.Values, chosen []folder, undecided []collection.UnassignedFolder, all []collection.Collection, preview *app.CollectionPreview, wrong problem) NewVM {
-	used, names := map[string][]string{}, map[string]string{}
-	for _, c := range all {
-		used[string(c.Colour)] = append(used[string(c.Colour)], c.Name)
-		names[c.ID] = c.Name
-	}
-	vm := NewVM{
-		URL: routes.Collections(), CancelURL: routes.Collections(),
-		Kinds: newKinds(kindOf(v)), Fields: newFields(newID, v, used, wrong),
-		FolderError: wrong.in(fieldFolder, ""),
-		OtherID:     newID + "-other-" + strconv.Itoa(len(chosen)),
-		Preview:     newPreview(preview, kindOf(v)),
-		SuggestTwo:  newSuggestTwo(collection.Archive, 1),
-	}
-	if preview == nil && len(chosen) > 0 { // there was an error
-		vm.Preview.Text = copy.CollectionPreviewStale
-	}
-	act := func(label, value string) ui.Action {
-		return ui.Action{Label: label, URL: routes.CollectionPreview(), Name: "button", Value: value, Target: "#" + newID}
-	}
-	vm.Add = act(copy.CollectionNewOtherAdd, "add")
-	vm.ShowPreview = act(copy.CollectionPreviewShow, "preview")
-	if preview != nil {
-		vm.ShowPreview.Label = copy.CollectionPreviewAgain
-	}
-	for _, f := range []FieldVM{vm.Fields.Copies, vm.Fields.Depth, vm.Fields.Pack, vm.Fields.PackMax, vm.Fields.Start, vm.Fields.KeepOpen, vm.Fields.Fill} {
-		vm.TapesOpen = vm.TapesOpen || f.Error != ""
-	}
-	for _, f := range chosen {
-		vm.Folders = append(vm.Folders, newFolder(f, names))
-	}
-	for _, f := range undecided {
-		if !slices.ContainsFunc(chosen, func(c folder) bool { return c.path == f.Path }) {
-			row := FolderVM{ID: folderID(f.Path), Path: f.Path, Note: copy.CollectionNewUnscanned}
-			if f.Amount != nil {
-				row.Note = folderAmounts(f.Amount.Files, f.Amount.Bytes)
-			}
-			vm.MoreFolders = append(vm.MoreFolders, row)
-		}
-	}
-	return vm
-}
-
-func folderID(path string) string { return newID + "-" + url.PathEscape(path) }
-
-func newFolder(f folder, names map[string]string) FolderVM {
-	vm := FolderVM{ID: folderID(f.path), Path: f.path}
-	if f.missing {
-		vm.Note, vm.Bad = copy.CollectionNewFolderGone, true
-		return vm
-	}
-	if f.node == nil {
-		return vm
-	}
-	parts := []string{copy.CollectionNewUnscanned}
-	if t := f.node.Totals; t != nil {
-		parts[0] = folderAmounts(t.Files, t.Bytes)
-	}
-	name := func(id string) string { return cmp.Or(names[id], id) }
-	switch inside := f.node.CollectionsInside; {
-	case f.node.Collection != "":
-		vm.Bad = true
-		parts = append(parts, copy.CollectionNewFolderOf(name(f.node.Collection)))
-	case len(inside) > 0:
-		var others []string
-		for _, id := range inside {
-			others = append(others, name(id))
-		}
-		parts = append(parts, copy.CollectionNewFolderAround(strings.Join(others, ", ")))
-	default:
-		parts = append(parts, copy.CollectionNewFolderFree)
-	}
-	vm.Note = strings.Join(parts, " · ")
-	return vm
-}
-
-// parent returns the folder around one.
-func parent(folder string) string { return path.Dir(folder) }
-
-func newPreview(p *app.CollectionPreview, kind collection.Kind) PreviewVM {
-	if p == nil || len(p.Folders) == 0 {
-		return PreviewVM{Text: copy.CollectionPreviewEmpty}
-	}
-	var vm PreviewVM
-	add := func(label, value string) { vm.Facts = append(vm.Facts, FactVM{label, value}) }
-	if p.Files != nil && p.Bytes != nil {
-		files := format.CountOf(*p.Files, copy.CollectionFile, copy.CollectionFileMany)
-		add(copy.CollectionPreviewFiles, copy.CollectionPreviewAmount(files, format.Bytes(*p.Bytes)))
-		switch {
-		case p.Waiting == nil:
-		case p.Later != nil && *p.Later > 0:
-			add(copy.ChooseNow, format.Bytes(*p.Waiting))
-			add(copy.ChooseLater, format.Bytes(*p.Later))
-		case *p.Waiting != *p.Bytes:
-			add(copy.CollectionPreviewWaiting, format.Bytes(*p.Waiting))
-		}
-	}
-	if kind != collection.Snapshot { // which has neither items nor packs
-		if p.Items != nil {
-			items := format.Count(*p.Items)
-			if p.Marked != nil && *p.Marked > 0 {
-				items = copy.CollectionPreviewMarked(items, format.Count(*p.Marked))
-			}
-			add(copy.CollectionPreviewItems, items)
-		}
-		if p.LargestItem != nil {
-			add(copy.CollectionPreviewLargest, format.Bytes(*p.LargestItem))
-		}
-		if p.Packed != nil && p.Packs != nil && *p.Packs > 0 {
-			files := format.CountOf(*p.Packed, copy.CollectionFile, copy.CollectionFileMany)
-			add(copy.CollectionPreviewPacks, copy.CollectionPreviewInPacks(files, format.CountOf(*p.Packs, copy.CollectionPreviewPack, copy.CollectionPreviewPackN)))
-		}
-	}
-	if p.TapesNeeded != nil && p.Generation > 0 {
-		tapes := format.CountOf(*p.TapesNeeded, copy.CollectionPreviewTape, copy.CollectionPreviewTapeN)
-		add(copy.CollectionPreviewTapes, copy.CollectionPreviewNeeds(tapes, format.Generation(p.Generation)))
-	}
-	switch {
-	case len(vm.Facts) == 0:
-		vm.Text = copy.CollectionPreviewUnknown
-	case !p.Exact():
-		vm.Text = copy.CollectionPreviewGuess
-	}
-	return vm
 }

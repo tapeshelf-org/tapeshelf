@@ -13,6 +13,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
 	"github.com/tapeshelf-org/tapeshelf/internal/eventstream"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/devcatalogue"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/collections"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/devdrive"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/placeholder"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
@@ -37,11 +38,13 @@ type site struct {
 	render render.Renderer
 	live   *sse.Live
 	soon   *placeholder.Handler
+	// chooser is the dialog that several pages have.
+	chooser *collections.Chooser
 }
 
 // screens are the functions that register the pages.
 var screens = []func(*site){
-	setupScreens, overviewScreens, collectionScreens, tapeScreens, jobScreens, fileScreens, photoScreens, summaryScreens, snapshotScreens,
+	chooserScreens, setupScreens, overviewScreens, collectionScreens, tapeScreens, jobScreens, fileScreens, photoScreens, summaryScreens, snapshotScreens,
 	tripScreens, labelScreens, settingsScreens, recoveryScreens, migrationScreens,
 }
 
