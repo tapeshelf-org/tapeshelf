@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 23, 2026: 1463 decisions; 1440 with a test, 23 not testable here; none waits for an issue.
+As of December 23, 2026: 1465 decisions; 1442 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -275,6 +275,7 @@ As of December 23, 2026: 1463 decisions; 1440 with a test, 23 not testable here;
 | Switching to 2 copies later begins the second chain with a full copy of the next snapshot. | `internal/collection/archiving` `TestSecondChainLater` |
 | Back to 1 copy, the second tape keeps what it has and gets no more. | `internal/collection/archiving` `TestBackToOneCopy` |
 | Why there is no second-copy job is under "Not queued yet"; the job is added when the reason is gone. | `internal/collection/archiving` `TestWhyTheSecondCopyIsMissing`; `internal/web/pages/jobs` `TestWhyChainsAreNotQueued` |
+| Snapshots leads to "Insert a tape" if a job waits for a tape, or asks whether it may erase the one in the drive. | `internal/web/pages/snapshots` `TestStatus` (cases "needs a tape", "asks about a tape"), `TestOtherChains` |
 | The user gets one message for each reason why the second copy waits. | `internal/app` `TestTellingWhyTheSecondChainWaits` |
 | A cancelled or failed second write does not come back for this snapshot; "Add to queue" restarts it. | `internal/collection/archiving` `TestSecondWriteIsCancelled` |
 | After a night snapshot, the message asking for the second tape waits for the morning. | `internal/app` `TestTellingAboutTheSecondChainInTheMorning` |
@@ -386,6 +387,7 @@ As of December 23, 2026: 1463 decisions; 1440 with a test, 23 not testable here;
 | Blank tapes needed: promised, waiting and missing copies; to buy is what is missing plus one spare, nothing if none is needed. | `internal/app` `TestBuyingAdvice`; `internal/api` `TestOverviewAgrees` |
 | Uncounted blank tapes are not 0 and get no advice; blank tapes in drives are certain. | `internal/app` `TestBuyingAdvice` (cases "nobody has counted", "more than somebody has counted") |
 | Overview, Collections and What changed say the same about a collection, its volumes and its copies, and the first two have the same buttons. | `internal/web` `TestEveryPageSaysTheSameAboutACollection`, `TestEveryPageCountsTheSameCopies`; `internal/web/pages/jobs` `TestCollectionState`, `TestVolumeState`, `TestCopyNotes` |
+| Copy 3 and a copy that was cancelled halfway have their reason on all three pages. | `internal/web` `TestEveryPageSaysTheSameAboutACollection` (cases "copy 3 is missing", "cancelled halfway"); `internal/web/pages/jobs` `TestVolumeState`, `TestCopyNotes` |
 | What changed leads to the card of the collection and to "Not queued yet". | `internal/web/pages/collections` `TestWhereARowLeads` |
 | "Next up" lists jobs that need a tape, with earliest times for one drive; no times with several drives or a waiting job. | `internal/app` `TestTapeChanges` |
 | A Photos collection that waits shows how far its own previews are ("being made now, 31%", or "the rest after job #57"), and nothing once they are made or could not be read, or while its own job writes. | `internal/preview` `TestEachCollectionHasItsOwnProgress`; `internal/web/pages/overview` `TestPreviewsOfAWaitingCollection`, `TestFirstCollections`, `TestEventsUpdateThePage` (`PreviewsProgress`) |

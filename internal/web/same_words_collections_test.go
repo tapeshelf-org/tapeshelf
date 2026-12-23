@@ -12,8 +12,11 @@ import (
 
 	"golang.org/x/net/html"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/app/fixture"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection/copying"
+	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 )
 
@@ -117,6 +120,18 @@ type sampleApp interface {
 // part of it.
 func TestEveryPageSaysTheSameAboutACollection(t *testing.T) {
 	t.Parallel()
+	first := library.Copy{Number: 1, Tape: "T004", State: library.CopyWritten}
+	// ps4 has Vol. 2 with these copies, and nobody makes one of them for a reason.
+	ps4 := func(keeps, number int, reason collection.WhyNot, others ...library.Copy) sampleApp {
+		return changedApp{App: fixture.Open(fixture.Everyday), collections: func(all []collection.Collection) {
+			for i := range all {
+				if all[i].ID == "ps4" {
+					all[i].Copies, all[i].Volumes = keeps, slices.Clone(all[i].Volumes[1:])
+					all[i].Volumes[0].Copies = append([]library.Copy{first}, others...)
+				}
+			}
+		}, due: []app.CopyDue{{NotQueued: copying.NotQueued{Collection: "ps4", From: library.Tape{ID: "T004"}, Copy: number, Reason: reason, Job: 7, Plan: &copying.Plan{}}}}}
+	}
 	in := func(state collection.State) sampleApp {
 		return changedApp{App: fixture.Open(fixture.Everyday), collections: func(all []collection.Collection) {
 			for i := range all {
@@ -124,15 +139,23 @@ func TestEveryPageSaysTheSameAboutACollection(t *testing.T) {
 			}
 		}}
 	}
+	second := library.Copy{Number: 2, Tape: "T104", State: library.CopyWritten}
+	begun := second
+	begun.Incomplete = true
+	third := library.Copy{Number: 3, State: library.CopyPlanned}
 	cases := map[string]sampleApp{
-		"later":   in(collection.Later),
-		"stopped": in(collection.Stopped),
+		"copy 3 is missing": ps4(3, 3, collection.NotBlank, second, third),
+		"cancelled halfway": ps4(2, 2, collection.NotCancelled, begun),
+		"later":             in(collection.Later),
+		"stopped":           in(collection.Stopped),
 	}
 	for _, s := range fixture.Scenarios {
 		cases[string(s)] = fixture.Open(s)
 	}
 	says := map[string]string{ // on every page
-		"everyday": "copy 2 needs a blank tape",
+		"copy 3 is missing": "copy 3 needs a blank tape",
+		"cancelled halfway": "copy 2 not finished (job cancelled)",
+		"everyday":          "copy 2 needs a blank tape",
 	}
 	for name, a := range cases {
 		t.Run(name, func(t *testing.T) {

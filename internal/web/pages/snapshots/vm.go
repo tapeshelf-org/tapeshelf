@@ -225,8 +225,8 @@ func newOthers(d pageData) (all []StatusVM) {
 		if j.State != job.Queued {
 			vm.Pill, vm.PillTone = jobs.StateOf(*j)
 		}
-		if w := j.Wait; j.State == job.Waiting && w != nil && (w.Reason == job.ReasonTape || w.Reason == job.ReasonBlankTape) {
-			vm.Kind, vm.Links = ui.BoxWarn, []ui.Link{{Label: copy.SnapshotsInsert, Href: routes.JobInsertTape(j.ID)}}
+		if jobs.WaitsForTape(*j) {
+			vm.Kind, vm.Links = ui.BoxWarn, []ui.Link{jobs.LinkOf(*j)}
 		}
 		vm.Links = append(vm.Links, ui.Link{Label: copy.SnapshotsJobs, Href: routes.Jobs()})
 		return []StatusVM{vm}
@@ -281,11 +281,11 @@ func newStatus(d pageData) StatusVM {
 		if all.Job.State != job.Queued {
 			vm.Pill, vm.PillTone = jobs.StateOf(*all.Job)
 		}
-		switch w := all.Job.Wait; {
+		switch {
 		case all.Job.State == job.Stopped:
 			vm.Kind = ui.BoxBad
-		case all.Job.State == job.Waiting && w != nil && (w.Reason == job.ReasonTape || w.Reason == job.ReasonBlankTape):
-			vm.Kind, vm.Links = ui.BoxWarn, []ui.Link{{Label: copy.SnapshotsInsert, Href: routes.JobInsertTape(all.Job.ID)}}
+		case jobs.WaitsForTape(*all.Job):
+			vm.Kind, vm.Links = ui.BoxWarn, []ui.Link{jobs.LinkOf(*all.Job)}
 		case all.Job.State == job.Waiting:
 			vm.Kind = ui.BoxWarn
 		}

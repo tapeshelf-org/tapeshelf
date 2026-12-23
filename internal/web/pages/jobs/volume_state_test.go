@@ -41,6 +41,7 @@ func TestVolumeState(t *testing.T) {
 	}
 	works := func(c *library.Copy) { c.Incomplete, c.Job, c.Works = true, 58, true }
 	rests := func(c *library.Copy) { c.Incomplete, c.Job = true, 58 }
+	given := func(c *library.Copy) { c.Incomplete = true }
 	first := func(works bool) library.Volume {
 		return with(volumeOf(1, open, written, planned), 1, func(c *library.Copy) { c.Incomplete, c.Empty, c.Works = true, true, works })
 	}
@@ -86,6 +87,11 @@ func TestVolumeState(t *testing.T) {
 		{"replaced", 2, volumeOf(1, library.VolumeReplaced, written, planned), nil, false, "T001|1.46 TB|replaced by another tape|replaced by another tape|1/2|muted|"},
 		{"planned", 1, volumeOf(1, library.VolumePlanned, inQueue), nil, false, "||queued · T001|queued · new tape T001|0/0|muted|"},
 		{"planned without a number", 1, volumeOf(1, library.VolumePlanned, planned), nil, false, "||queued|queued|0/0|muted|"},
+
+		// tapeshelf-gho.53
+		{"cancelled halfway", 2, with(volumeOf(1, full, written, written), 2, given), due("T001", 2, collection.NotCancelled), true, vol1 + "1/2|bad|copy 2 not finished (job cancelled)"},
+		{"cancelled halfway in place of a lost one", 2, with(volumeOf(1, full, written, inQueue), 2, given), nil, false, vol1 + "1/2|bad|copy 2 not finished"},
+		{"copy 3 needs a tape", 3, volumeOf(1, full, written, written, planned), due("T001", 3, collection.NotBlank), true, vol1 + "2/3|bad|copy 3 needs a blank tape"},
 	} {
 		s := Known{Copies: tt.due}.Volume(collection.Collection{ID: "c", Copies: tt.copies}, tt.volume)
 		if got := fmt.Sprintf("%s|%s|%s|%s|%d/%d|%s|%s", s.Tape, s.Used, s.Is, s.Long, s.Have, s.Want, s.CopyTone(), s.CopyText()); got != tt.want {
@@ -178,6 +184,7 @@ func TestCopyNotes(t *testing.T) {
 		{"two reasons", 2, missing(1, 2, 3), "bad Vol. 1, Vol. 3: copy 2 missing\nbad Vol. 2: copy 2 needs a blank tape"},
 		{"four", 2, missing(1, 3, 4, 5), "bad Vol. 1, Vol. 3, Vol. 4, Vol. 5: copy 2 missing"},
 		{"more than it names", 2, missing(1, 3, 4, 5, 6), "bad 5 volumes: copy 2 missing"},
+		{"the third copy", 3, []library.Volume{volumeOf(1, full, written, written, planned)}, "bad Vol. 1: copy 3 missing"}, // tapeshelf-gho.53
 	} {
 		if got := notes(k, collection.Collection{ID: "c", Copies: tt.copies, Volumes: tt.volumes}, true); got != tt.want {
 			t.Errorf("%s:\n got %s\nwant %s", tt.name, got, tt.want)

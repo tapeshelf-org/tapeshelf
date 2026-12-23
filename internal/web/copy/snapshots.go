@@ -14,7 +14,6 @@ const (
 	SnapshotsJobNote     = "It appears here when it was written and read back. Until then, no other one can be taken."
 	SnapshotsJobQueued   = "In the queue"
 	SnapshotsJobs        = "Open Jobs"
-	SnapshotsInsert      = "Insert the tape"
 	SnapshotsStopped     = "This collection is stopped"
 	SnapshotsStoppedNote = "No snapshot is taken until it is active again. What is on tape stays, and you can restore it."
 	SnapshotsOpenSetting = "Open its settings"

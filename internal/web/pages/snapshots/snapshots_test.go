@@ -238,6 +238,10 @@ func TestOtherChains(t *testing.T) {
 		t.Errorf("a job that waits for a tape: %+v", vm.Others)
 	}
 	golden.Check(t, "content-copy-waits", Content(vm))
+	all.CopyJob.Wait = &job.Wait{Reason: job.ReasonDecision, Otherwise: job.ReasonBlankTape}
+	if vm = page(c, all, tapes, ""); vm.Others[0].Links[0].Href != "/jobs/58/insert-tape" {
+		t.Errorf("a job that asks whether it may erase a tape: %+v", vm.Others)
+	}
 }
 
 func TestOneChain(t *testing.T) {
@@ -338,16 +342,18 @@ func TestStatus(t *testing.T) {
 		link   string
 		off    bool // nobody can take a snapshot now
 	}{
-		"nothing to say":     {all: was},
-		"running":            {all: takes(job.Job{State: job.Running}), title: copy.SnapshotsJob, pill: "Running", link: "/jobs", off: true},
-		"in the queue":       {all: takes(job.Job{State: job.Queued}), title: copy.SnapshotsJob, pill: "In the queue", link: "/jobs", off: true},
-		"needs a tape":       {all: takes(job.Job{State: job.Waiting, Wait: &job.Wait{Reason: job.ReasonBlankTape}}), title: copy.SnapshotsJob, pill: "Waiting for a tape", link: "/jobs/61/insert-tape", off: true},
-		"has a problem":      {all: takes(job.Job{State: job.Stopped}), title: copy.SnapshotsJob, pill: "Stopped with a problem", link: "/jobs", off: true},
-		"stopped":            {all: was, change: func(c *collection.Collection) { c.State = collection.Stopped }, title: copy.SnapshotsStopped, link: "/collections/docs/settings", off: true},
-		"stopped with a job": {all: takes(job.Job{State: job.Paused}), change: func(c *collection.Collection) { c.State = collection.Stopped }, title: copy.SnapshotsJob, pill: "Paused", link: "/jobs", off: true},
-		"for later":          {change: func(c *collection.Collection) { c.State = collection.Later }, title: copy.SnapshotsLater, says: "Take one now"},
-		"without files":      {change: func(c *collection.Collection) { c.Statistics.Files = 0 }, title: copy.SnapshotsNoFiles, link: "/collections/docs/settings"},
-		"after a recovery":   {all: was, change: func(c *collection.Collection) { c.Folders[1].Unseen = true }, title: copy.SnapshotsUnseen, says: "/storage/b since"},
+		"nothing to say":      {all: was},
+		"running":             {all: takes(job.Job{State: job.Running}), title: copy.SnapshotsJob, pill: "Running", link: "/jobs", off: true},
+		"in the queue":        {all: takes(job.Job{State: job.Queued}), title: copy.SnapshotsJob, pill: "In the queue", link: "/jobs", off: true},
+		"needs a tape":        {all: takes(job.Job{State: job.Waiting, Wait: &job.Wait{Reason: job.ReasonBlankTape}}), title: copy.SnapshotsJob, pill: "Waiting for a tape", link: "/jobs/61/insert-tape", off: true},
+		"asks about a tape":   {all: takes(job.Job{State: job.Waiting, Wait: &job.Wait{Reason: job.ReasonDecision, Otherwise: job.ReasonBlankTape}}), title: copy.SnapshotsJob, pill: "Waiting for your decision", link: "/jobs/61/insert-tape", off: true},
+		"asks something else": {all: takes(job.Job{State: job.Waiting, Wait: &job.Wait{Reason: job.ReasonDecision}}), title: copy.SnapshotsJob, pill: "Waiting for your decision", link: "/jobs", off: true},
+		"has a problem":       {all: takes(job.Job{State: job.Stopped}), title: copy.SnapshotsJob, pill: "Stopped with a problem", link: "/jobs", off: true},
+		"stopped":             {all: was, change: func(c *collection.Collection) { c.State = collection.Stopped }, title: copy.SnapshotsStopped, link: "/collections/docs/settings", off: true},
+		"stopped with a job":  {all: takes(job.Job{State: job.Paused}), change: func(c *collection.Collection) { c.State = collection.Stopped }, title: copy.SnapshotsJob, pill: "Paused", link: "/jobs", off: true},
+		"for later":           {change: func(c *collection.Collection) { c.State = collection.Later }, title: copy.SnapshotsLater, says: "Take one now"},
+		"without files":       {change: func(c *collection.Collection) { c.Statistics.Files = 0 }, title: copy.SnapshotsNoFiles, link: "/collections/docs/settings"},
+		"after a recovery":    {all: was, change: func(c *collection.Collection) { c.Folders[1].Unseen = true }, title: copy.SnapshotsUnseen, says: "/storage/b since"},
 		"no tape for the first one": {
 			all:   app.Snapshots{First: &collection.NotQueued{Reason: collection.NotBlank, Snapshot: true}},
 			title: copy.SnapshotsNotYet, pill: copy.NotQueuedBlank,
