@@ -180,7 +180,7 @@ func newNow(d data) *NoticeVM {
 	n := &NoticeVM{Kind: ui.BoxWarn}
 	rebuild := ui.Link{Label: copy.LostRebuild, Href: routes.TapeRebuild(t.ID)}
 	damaged := copy.LostIsDamagedNote
-	if d.snapshots() {
+	if d.alone() {
 		rebuild.Label, damaged = copy.SnapshotsWhatNow, copy.LostIsDamagedSnapshots
 	}
 	switch t.Condition {
@@ -298,8 +298,12 @@ func newAsk(d data, now time.Time) AskVM {
 
 func newDo(d data, is library.Condition, r reason, now time.Time) DoVM {
 	p, t := d.plan, d.plan.Tape
-	if d.snapshots() && is == library.Damaged {
-		r.keep = copy.LostStepKeepSnapshots
+	if d.alone() && is == library.Damaged {
+		only := filesOrNone(p.Nowhere)
+		r.keep = func(id string) string {
+			return copy.LostStepKeepAlone(id, only, t.Condition == library.Lost, t.Unlisted)
+		}
+		r.confirm = func(id string) string { return copy.LostConfirmDamagedAlone(id, only, t.Unlisted) }
 	}
 	mark := ui.Action{Name: fieldReason, Value: string(is), URL: routes.TapeLost(t.ID), Version: t.Version, Target: "#" + sse.ID(lostID, t.ID), Size: ui.Size44}
 	if r.confirm != nil {

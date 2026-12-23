@@ -97,6 +97,8 @@ You cannot leave out single items of a Snapshot collection. To keep a folder out
 
 Nothing makes this tape again. **Take a snapshot now** puts today's folders on a new tape, as a full copy. If you keep 2 copies, the other tape still has its snapshots.
 
+If a tape has failed its check but still counts, restore what you need from it before you mark it as damaged. No restore reads a damaged tape.
+
 ## Get something back
 
 - [A folder as it was](restore.md#a-folder-as-it-was) on the day of a snapshot, with the form **Restore as of** on this page.

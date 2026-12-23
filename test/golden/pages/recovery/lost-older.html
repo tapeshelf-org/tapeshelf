@@ -1,0 +1,144 @@
+<section id="recovery-lost-T005" class="stack recovery-lost" aria-label="Mark a tape as lost or damaged">
+  <div class="box box--bad">
+    <div class="recovery-notice">
+      <div class="grow">
+        <h2>109 of the 24,310 files on T005 exist nowhere else.</h2>
+        <p>On your NAS: 24,201 files. T005 can have files that the catalog does not know: the list of them was damaged, or nobody has read it. So nobody can say whether they exist somewhere else. The numbers here are only about the files that it knows.</p>
+      </div>
+    </div>
+  </div>
+  <div class="two two--32">
+    <div>
+      <div class="box">
+        <div class="heading">
+          <div class="heading-text">
+            <h2>What happened to T005?</h2>
+            <span class="caption">Photos Vol. 2 · 1.48 TB · last seen at Home</span>
+          </div>
+        </div>&#32;
+        <fieldset class="recovery-reasons">
+          <legend class="visually-hidden">What happened to T005?</legend>&#32;
+          <label class="choice choice--card">
+            <input type="radio" name="reason" value="lost" checked>
+            &#32;
+            <span class="choice-text">
+              <span class="choice-title">Lost</span>&#32;
+              <span class="choice-note">You can&#39;t find it. If it turns up, mark it as found and nothing has changed.</span>
+            </span>
+          </label>
+          <label class="choice choice--card">
+            <input type="radio" name="reason" value="damaged">
+            &#32;
+            <span class="choice-text">
+              <span class="choice-title">Damaged</span>&#32;
+              <span class="choice-note">Dropped, wet, a cracked case or read errors. Keep it: some of it may still read.</span>
+            </span>
+          </label>
+          <label class="choice choice--card">
+            <input type="radio" name="reason" value="destroyed">
+            &#32;
+            <span class="choice-text">
+              <span class="choice-title">Destroyed or thrown away</span>&#32;
+              <span class="choice-note">It will never come back. It stays in the catalog as history.</span>
+            </span>
+          </label>
+        </fieldset>
+      </div>
+      <div class="box">
+        <div class="heading">
+          <div class="heading-text">
+            <h2>Where its 24,310 files still are</h2>
+          </div>
+        </div>
+        <ul class="rows">
+          <li>
+            <div class="grow">
+              <b>Your NAS</b>
+              <p>With the same content as on T005, as of the scan on Dec 18, 21:21.</p>
+            </div>
+            <b class="recovery-amount text-ok">24,201 files</b>
+          </li>
+          <li>
+            <div class="grow">
+              <b>Another tape</b>
+              <p>Photos keeps 1 copy, so T005 has no copy 2.</p>
+            </div>
+            <b class="recovery-amount muted">none</b>
+          </li>
+          <li>
+            <div class="grow">
+              <b>Nowhere else</b>
+              <p>Deleted or changed on the NAS after they were archived, mostly in /storage/photos/2023/04. They stay in the catalog, so you know what they are.</p>
+              <a class="small" href="/tapes/T005/lost/files">See the 109 files</a>
+            </div>
+            <b class="recovery-amount text-bad">109 files · 3.1 GB</b>
+          </li>
+        </ul>
+      </div>
+    </div>
+    <aside>
+      <div class="recovery-do recovery-for-lost">
+        <div class="box box--strong">
+          <div class="heading">
+            <div class="heading-text">
+              <h2>What tapeshelf will do</h2>
+            </div>
+          </div>
+          <ol class="list">
+            <li>Mark T005 as lost. It does not count as a copy any more, and restores do not ask for it.</li>
+            <li>Keep T005 and its files in the catalog. If it turns up, mark it as found, and it is what it was.</li>
+          </ol>
+          <div class="row">
+            <button type="button" id="recovery-lost-T005:post:/tapes/T005/lost:lost-alone" class="btn btn--primary btn--44" hx-action="/tapes/T005/lost" hx-method="post" hx-target="#recovery-lost-T005" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;lost&#34;,&#34;version&#34;:&#34;1&#34;}">Mark as lost</button>
+          </div>
+          <p class="caption">Nothing is written or deleted by this. Files that are on the NAS and on no other tape wait for a tape again.</p>
+        </div>
+      </div>
+      <div class="recovery-do recovery-for-damaged">
+        <div class="box box--strong">
+          <div class="heading">
+            <div class="heading-text">
+              <h2>What tapeshelf will do</h2>
+            </div>
+          </div>
+          <ol class="list">
+            <li>Mark T005 as damaged. It does not count as a copy any more, and restores do not ask for it.</li>
+            <li>Keep its files in the catalog. Nothing makes a new tape in its place, and tapeshelf restores nothing from a damaged tape. Only T005 has 109 files. If it still reads, restore what only it has before you mark it, while it still counts. It can also have files that the catalog does not know, and tapeshelf cannot restore these from a damaged tape either. If its folder /_tapeshelf is damaged, no check can make the tape count again.</li>
+          </ol>
+          <div class="row">
+            <button type="button" id="recovery-lost-T005:post:/tapes/T005/lost:damaged-alone" class="btn btn--primary btn--44" hx-action="/tapes/T005/lost" hx-method="post" hx-target="#recovery-lost-T005" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;damaged&#34;,&#34;version&#34;:&#34;1&#34;}" hx-confirm="Mark T005 as damaged? Only this tape has 109 files. After that, tapeshelf cannot restore what only it has. It can also have files that the catalog does not know, and tapeshelf cannot restore these from a damaged tape either. If its folder /_tapeshelf is damaged, no check can make the tape count again. It counts again only after a check has read all of it without an error.">Mark as damaged</button>
+          </div>
+          <p class="caption">Nothing is written or deleted by this. Files that are on the NAS and on no other tape wait for a tape again.</p>
+        </div>
+      </div>
+      <div class="recovery-do recovery-for-destroyed">
+        <div class="box box--strong">
+          <div class="heading">
+            <div class="heading-text">
+              <h2>What tapeshelf will do</h2>
+            </div>
+          </div>
+          <ol class="list">
+            <li>Mark T005 as destroyed. It does not count as a copy any more, and restores do not ask for it.</li>
+            <li>Keep T005 and its files in the catalog as history. The number is never used again.</li>
+          </ol>
+          <div class="row">
+            <button type="button" id="recovery-lost-T005:post:/tapes/T005/lost:destroyed-alone" class="btn btn--primary btn--44" hx-action="/tapes/T005/lost" hx-method="post" hx-target="#recovery-lost-T005" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;reason&#34;:&#34;destroyed&#34;,&#34;version&#34;:&#34;1&#34;}" hx-confirm="Mark T005 as destroyed? Nothing can undo this.">Mark as destroyed</button>
+          </div>
+          <p class="caption">Nothing is written or deleted by this. Files that are on the NAS and on no other tape wait for a tape again.</p>
+        </div>
+      </div>
+      <div class="box box--raised">
+        <h2>So it doesn&#39;t happen again</h2>
+        <p>With 2 copies, a lost tape costs a trip, not files. Photos would need 2 more tapes for copy 2.</p>
+        <form id="recovery-lost-T005-keep-two-photos">
+          <input type="hidden" name="was.copies" value="1">
+          <input type="hidden" name="copies" value="2">
+          <input type="hidden" name="was.copy_places" value="">
+          <input type="hidden" name="copy_places" value="family-house">
+          <button type="button" id="recovery-lost-T005:patch:/collections/photos" class="btn btn--solid" hx-action="/collections/photos" hx-method="patch" hx-target="#recovery-lost-T005" hx-swap="outerMorph" hx-sync="#recovery-lost-T005:queue all" form="recovery-lost-T005-keep-two-photos" hx-confirm="Keep 2 copies of Photos? Copy 2 goes to Family house. 2 full volumes are copied next. That needs 2 blank tapes and about 18 h of the drive. You have 3 blank tapes. With everything else that waits, buy 3 more. Every other volume is copied when it is full.">Keep 2 copies of Photos</button>
+        </form>
+      </div>
+    </aside>
+  </div>
+</section>

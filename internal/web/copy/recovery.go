@@ -223,10 +223,26 @@ func LostStepRebuild(volume, number, times string) string {
 	return text + ". The name stays the same, so labels and notes keep making sense."
 }
 
-// LostStepKeepSnapshots is LostStepKeepDamaged for a tape that nothing rebuilds.
-func LostStepKeepSnapshots(tape string) string {
-	return "Keep its files in the catalog. If " + tape + " still reads, restore what you need from it first, because no restore asks for it afterwards."
+// LostStepKeepAlone is LostStepKeepDamaged for a tape that nothing rebuilds. only are the files that nothing else has,
+// such as "3 files", or "". lost says that the tape is marked as lost, so that nothing can be restored from it now.
+func LostStepKeepAlone(tape, only string, lost, unlisted bool) string {
+	text := "Keep its files in the catalog. Nothing makes a new tape in its place, and tapeshelf restores nothing from a damaged tape."
+	if only != "" {
+		text += " Only " + tape + " has " + only + ". If it still reads, "
+		if lost {
+			text += "mark it as found instead, and restore what only it has while it counts."
+		} else {
+			text += "restore what only it has before you mark it, while it still counts."
+		}
+	}
+	if unlisted {
+		text += " " + LostUnlistedAlone
+	}
+	return text
 }
+
+// LostUnlistedAlone is about files that nobody can count.
+const LostUnlistedAlone = "It can also have files that the catalog does not know, and tapeshelf cannot restore these from a damaged tape either. If its folder /_tapeshelf is damaged, no check can make the tape count again."
 
 // A tape of snapshots. Nothing rebuilds it, so the pages say which snapshots are safe. A snapshot
 // is what the folders were at one time, so the last one is what somebody needs after a fire.
@@ -236,7 +252,7 @@ const (
 	SnapshotsSafe     = "The last snapshot is safe"
 	SnapshotsUnsure   = "The last snapshot may not be complete"
 	SnapshotsNotSafe  = "Your folders are not safe on a tape now"
-	SnapshotsWhatNow  = "What to do now"
+	SnapshotsWhatNow  = "What to do now" // also for an older copy
 	SnapshotsGone     = "What only this tape had is gone, as far as your NAS does not have it."
 	SnapshotsOnce     = "tapeshelf never writes an older snapshot again. If you need one for sure, restore it to your NAS."
 
@@ -350,6 +366,20 @@ func LostConfirmDestroyed(tape string) string {
 
 func LostConfirmDamaged(tape string) string {
 	return "Mark " + tape + " as damaged? It counts again only after a check has read all of it without an error."
+}
+
+// LostConfirmDamagedAlone is LostConfirmDamaged for a tape that nothing rebuilds. only is as in LostStepKeepAlone.
+func LostConfirmDamagedAlone(tape, only string, unlisted bool) string {
+	text := "Mark " + tape + " as damaged? "
+	if only != "" {
+		text += "Only this tape has " + only + ". After that, tapeshelf cannot restore what only it has. "
+	} else {
+		text += "Everything on it that the catalog knows exists somewhere else, but tapeshelf restores nothing from it afterwards. "
+	}
+	if unlisted {
+		text += LostUnlistedAlone + " "
+	}
+	return text + "It counts again only after a check has read all of it without an error."
 }
 
 func LostFound(tape string) string { return "I found " + tape }

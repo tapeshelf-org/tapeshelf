@@ -3,6 +3,7 @@ package library_test
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
@@ -32,6 +33,16 @@ func TestATapeCanBeUnlisted(t *testing.T) {
 	}
 	err := library.RefuseUnlisted([]library.Tape{s.tape("T002"), is}, "Why.")
 	wantFault(t, err, fault.Conflict, "T001 can have files that the catalog does not know: the list of them was damaged, or nobody has read it. Why. Check T001 first")
+	if !strings.HasSuffix(err.Error(), "mark T001 as damaged, and rebuild it.") {
+		t.Errorf("a tape that can be rebuilt: %v", err)
+	}
+	// Nothing rebuilds an older copy, so whoever marks it first loses what only that one has.
+	is.PartOf = "T002"
+	err = library.RefuseUnlisted([]library.Tape{is}, "Why.")
+	wantFault(t, err, fault.Conflict, "Why. Check T001 first")
+	if text := err.Error(); strings.Contains(text, "and rebuild it") || !strings.Contains(text, "restore the files that only T001 has, while it still counts.") || !strings.Contains(text, "Only then mark it as damaged") {
+		t.Errorf("an older copy: %v", err)
+	}
 	s.unlisted("T001", false)
 	if known := s.tape("T001"); known.Unlisted || known.Version == is.Version {
 		t.Errorf("the tape is %+v", known)

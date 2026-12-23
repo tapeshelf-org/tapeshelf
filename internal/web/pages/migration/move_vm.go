@@ -11,6 +11,7 @@ import (
 
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection/rebuilding"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
@@ -65,7 +66,7 @@ type StepVM struct {
 	Bar  bool
 }
 
-// HardVM are files that an old tape could not give, or that a new one lacks.
+// HardVM are files that an old tape could not give, that a new one lacks, or that stay on an older copy.
 type HardVM struct {
 	Title, Text string
 	Link        ui.Link
@@ -229,6 +230,17 @@ func newMove(p app.MoveProgress, all map[string]collection.Collection, keep bool
 	}
 	vm.Marks = newMarks(marks, name, tapes, copy.And(newNames...), vm.ID, now)
 	return vm
+}
+
+// newStays is about the damaged older copies with files that the move leaves behind. done says that it has.
+func newStays(left []rebuilding.Unread, done bool) (all []HardVM) {
+	for _, u := range left {
+		all = append(all, HardVM{
+			Title: copy.MoveLeaves(u.Tape.ID, leftFiles(u)), Text: copy.MoveLeavesNote(u.Tape.ID, u.Files > 0, u.Tape.Unlisted, done),
+			Link: ui.Link{Label: copy.RecoveryShowTape, Href: routes.TapesWith(routes.TapesView{Tape: u.Tape.ID})},
+		})
+	}
+	return all
 }
 
 func partsOf(t app.NewTape) string {

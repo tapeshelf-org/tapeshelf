@@ -402,6 +402,86 @@ func TestLost(t *testing.T) {
 	}
 }
 
+// Nothing makes a new tape in the place of an older copy or of a tape of snapshots, and no restore reads a damaged
+// one. So the question says what is gone with it, and the page about the rebuild what somebody can still do.
+func TestATapeThatNothingRebuilds(t *testing.T) {
+	older := func(p *app.RecoveryPlan) { p.Tape.PartOf, p.Refused = "T007", "T005 is an older copy of T007." }
+	nothingGone := func(p *app.RecoveryPlan) { p.OnNAS, p.Nowhere, p.Folders = p.Files, catalog.Amount{}, nil }
+	failed := func(p *app.RecoveryPlan) { p.Damage = &library.Damage{Reading: catalog.Reading{Readable: p.Files}} }
+	const (
+		before  = "restore what only it has before you mark it, while it still counts."
+		unknown = "It can also have files that the catalog does not know"
+		only    = "Only this tape has 109 files. After that, tapeshelf cannot restore what only it has."
+	)
+	for _, tt := range []struct {
+		name         string
+		d            data
+		steps        []string
+		confirm      []string
+		notInConfirm string
+		rebuild      []string
+		notInRebuild string
+	}{
+		{"it counts", of(t, fixture.Everyday, "T005", older), []string{"Only T005 has 109 files.", before}, []string{only}, unknown, nil, "Rebuild now"},
+		{"nobody knows all of it", of(t, fixture.Everyday, "T005", older, unlisted), []string{before, unknown}, []string{only, unknown, "no check can make the tape count again"}, "", []string{"Check T005 first"}, "Rebuild now"},
+		{
+			"everything is somewhere else", of(t, fixture.Everyday, "T005", older, nothingGone), []string{"Nothing makes a new tape in its place"},
+			[]string{"exists somewhere else, but tapeshelf restores nothing from it afterwards."}, "Only this tape", nil, "Rebuild now",
+		},
+		{
+			"its check has failed", of(t, fixture.Everyday, "T005", older, unlisted, failed), []string{before}, []string{only}, "",
+			[]string{"T005 is not rebuilt", "109 files are only on this tape.", "restore what only this tape has now, while it still counts", "not all of them can be read", "See the 109 files"}, "rebuild it",
+		},
+		{"it is lost", of(t, fixture.Everyday, "T005", older, is(library.Lost)), []string{"mark it as found instead"}, []string{only}, unknown, []string{"T005 is not rebuilt"}, "Rebuild now"},
+		{
+			"it is damaged", of(t, fixture.Everyday, "T005", older, is(library.Damaged), unlisted), nil, nil, "",
+			[]string{"no restore asks for it", "T005 is not rebuilt", "copy what only it has yourself", "Check the tape"}, "ebuild it",
+		},
+		{"its check has failed, and all of it is known", of(t, fixture.Everyday, "T005", older, failed), []string{before}, []string{only}, unknown, []string{"Restore what you need of that now, while the tape still counts"}, "ebuild it"},
+		{"it is damaged, and all of it is known", of(t, fixture.Everyday, "T005", older, is(library.Damaged)), nil, nil, "", []string{"No restore reads a damaged tape.", "copy what only it has yourself"}, "ebuild it"},
+		{"the catalog knows nothing of it", of(t, fixture.Everyday, "T005", older, is(library.Damaged), unlisted, nothing, failed), nil, nil, "", []string{"nothing makes a new tape in its place"}, "rebuild it"},
+		{"snapshots, damaged", of(t, fixture.Everyday, "T009", is(library.Damaged), unlisted), nil, nil, "", []string{"T009 can have files that the catalog does not know", "copy what only it has yourself"}, "Rebuild now"},
+		{"snapshots", of(t, fixture.Everyday, "T009", unlisted), []string{"Only T009 has", before, unknown}, []string{"Only this tape has", unknown}, "", nil, "Rebuild now"},
+	} {
+		vm := newLost(tt.d, golden.Now)
+		i := slices.IndexFunc(vm.Ask.Reasons, func(r ReasonVM) bool { return r.Value == string(library.Damaged) })
+		if (i >= 0) != (tt.steps != nil) {
+			t.Fatalf("%s: the reasons are %+v", tt.name, vm.Ask.Reasons)
+		}
+		if i >= 0 {
+			do := vm.Ask.Reasons[i].Do
+			steps := strings.Join(do.Steps, " ")
+			for _, want := range tt.steps {
+				if !strings.Contains(steps, want) {
+					t.Errorf("%s: the steps are %q, want %q", tt.name, steps, want)
+				}
+			}
+			for _, want := range tt.confirm {
+				if !strings.Contains(do.MarkAlone.Confirm, want) {
+					t.Errorf("%s: the question is %q, want %q", tt.name, do.MarkAlone.Confirm, want)
+				}
+			}
+			if tt.notInConfirm != "" && strings.Contains(do.MarkAlone.Confirm, tt.notInConfirm) {
+				t.Errorf("%s: the question is %q", tt.name, do.MarkAlone.Confirm)
+			}
+			if do.MarkAlone.URL != routes.TapeLost(tt.d.plan.Tape.ID) || strings.Contains(steps, "can go on the new tape") {
+				t.Errorf("%s: %+v", tt.name, do)
+			}
+		}
+		page := text(t, Rebuild(newRebuild(tt.d, golden.Now)))
+		for _, want := range tt.rebuild {
+			if !strings.Contains(page, want) {
+				t.Errorf("%s: the page about the rebuild does not say %q", tt.name, want)
+			}
+		}
+		if strings.Contains(page, tt.notInRebuild) {
+			t.Errorf("%s: the page about the rebuild says %q", tt.name, tt.notInRebuild)
+		}
+	}
+	golden.Check(t, "lost-older", Lost(newLost(of(t, fixture.Everyday, "T005", older, unlisted), golden.Now)))
+	golden.Check(t, "rebuild-older", Rebuild(newRebuild(of(t, fixture.Everyday, "T005", older, is(library.Damaged), unlisted), golden.Now)))
+}
+
 // sum adds up what a list of sources says, as far as it is a number.
 func sum(t *testing.T, all []SourceVM) (total int) {
 	t.Helper()

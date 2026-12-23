@@ -188,15 +188,22 @@ func newProblem(p app.Problem, now time.Time) ProblemVM {
 	case app.ProblemTapeCheck:
 		vm.Title, vm.Meta = copy.ProblemTapeCheck(p.Tape), copy.ProblemCheck+" · "+cmp.Or(p.Volume, p.CollectionName)
 		vm.Box = ui.BoxBad
+		alone := p.Snapshots || p.Older // nothing rebuilds the tape
+		unread := copy.UnlistedUnread
+		if alone && p.Damaged {
+			unread = copy.UnlistedUnreadDamaged
+		} else if alone {
+			unread = copy.UnlistedUnreadAlone
+		}
 		if p.CheckNow != nil {
-			vm.Text = tapeCheckText(*p.CheckNow)
+			vm.Text = tapeCheckText(*p.CheckNow, unread)
 		} else {
-			vm.Text = append([]string{copy.ProblemTapeCheckThen}, tapeCheckText(p.Check)...)
+			vm.Text = append([]string{copy.ProblemTapeCheckThen}, tapeCheckText(p.Check, unread)...)
 		}
 		rebuild := ProblemButtonVM{
 			Link: ui.BtnProps{Label: copy.ProblemRebuild, Href: routes.TapeRebuild(p.Tape), Kind: ui.BtnPrimary}, Needs: routes.TapeRebuild(p.Tape),
 		}
-		if p.Snapshots { // nothing rebuilds them, and the page says what there is instead
+		if alone { // the page says what there is instead
 			rebuild.Link.Label, rebuild.Needs = copy.SnapshotsWhatNow, ""
 		}
 		vm.Buttons = append(vm.Buttons, rebuild)
@@ -224,8 +231,9 @@ func newProblem(p app.Problem, now time.Time) ProblemVM {
 	return vm
 }
 
-// tapeCheckText says how much cannot be read, and where else it is.
-func tapeCheckText(f problem.CheckFacts) (text []string) {
+// tapeCheckText says how much cannot be read, and where else it is. unread is about files that the catalog does not
+// know.
+func tapeCheckText(f problem.CheckFacts, unread string) (text []string) {
 	unreadable, files := format.Count(f.Unreadable), format.CountOf(f.Files, "file", "files")
 	switch {
 	case f.Lost > 0:
@@ -234,7 +242,7 @@ func tapeCheckText(f problem.CheckFacts) (text []string) {
 		text = append(text, copy.ProblemTapeCheckText(unreadable, files, f.OnNAS > 0, f.OnTapes > 0, f.CopyPlace))
 	}
 	if f.Unlisted {
-		text = append(text, copy.UnlistedUnread)
+		text = append(text, unread)
 	}
 	if f.Description {
 		text = append(text, copy.ProblemTapeDescription)

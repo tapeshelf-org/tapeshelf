@@ -48,7 +48,9 @@ type Problem struct {
 	Volume, Tape               string // "PS5 Vol. 1" and "T001"
 	// Snapshots means that the collection takes snapshots, so nothing rebuilds the tape.
 	Snapshots bool
-	Drive     string // serial number
+	// Older means that the tape is an older copy, which nothing rebuilds either, and Damaged that it is marked so.
+	Older, Damaged bool
+	Drive          string // serial number
 	// ResolvedAt is nil while it is open. Action is the answer, or "" if it went away without
 	// one. The list has only open ones.
 	ResolvedAt *time.Time
@@ -233,6 +235,7 @@ func (a *App) toProblem(ctx context.Context, stored problem.Problem) (Problem, e
 			return p, err
 		}
 		p.Volume, p.Collection = t.Name, cmp.Or(p.Collection, t.Collection)
+		p.Older, p.Damaged = t.PartOf != "", t.Condition == library.Damaged
 	}
 	if p.Collection != "" && a.collections != nil {
 		c, err := a.collections.Get(ctx, p.Collection)

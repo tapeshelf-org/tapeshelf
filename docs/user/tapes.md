@@ -145,7 +145,16 @@ If the list on **Tapes** says **May have more files**, the catalog may not know 
 2. If the tape counts, press **Check now** and insert it. The check reads the files that the catalog does not know, and adds them. If it is lost or was replaced, the page has a button that you press first.
 3. If the tape is marked as damaged, press **Check now** too. The check adds the files, and the tape stays damaged if something is wrong with it. Then [rebuild it](troubleshooting.md#rebuild-a-tape), so that the new tape gets these files too.
 
-You should see the mark go away when the check is done. Before that, do not give up or erase the tape: nobody can say whether its files exist somewhere else. If the mark stays, the check could not read all of these files. Clean the drive and check the tape again.
+Two kinds of tapes are never rebuilt: an older copy, which stays beside a newer tape, and a tape of a **Snapshot** collection. No restore reads a damaged tape, so do not mark such a tape as damaged before you have what only this tape has:
+
+1. Check the tape, so that the catalog knows as much of it as can be read.
+2. Press **Mark as lost or damaged…**, but do not choose anything there yet. The page says how many files only this tape has, and has a list of them.
+3. [Restore](restore.md) these files while the tape still counts, also if its check has failed. Choose a folder of a collection, so that they go on another tape. The page then says that everything is somewhere else.
+4. Now you can mark the tape as damaged. The next move of the collection goes on without it.
+
+If the tape is marked already, a check without an error makes it count again. Otherwise, copy the files yourself, as `README.txt` in the folder `_tapeshelf` on the tape says.
+
+You should see the mark go away when the check is done. Before that, do not give up or erase the tape: nobody can say whether its files exist somewhere else. If the mark stays, the check could not read all of these files. Clean the drive and check the tape again. If that does not help, the page says what to do with this tape.
 
 ## A full tape
 
@@ -216,7 +225,7 @@ These words are in the column **Status** on **Tapes**:
 | **Check due** | it was not read back for a year. It still counts | [check it](#the-yearly-check) |
 | **Suspect** | something on it could not be written or read. Its good files still count | check it |
 | **Lost** | you have said that you cannot find it. It does not count | if you find it, press **Mark it as found** |
-| **Damaged** | you have said that it is broken. It does not count | rebuild it. A check without an error takes the mark away |
+| **Damaged** | you have said that it is broken. It does not count | rebuild it, or look at **What to do now** for a tape that is not rebuilt. A check without an error takes the mark away |
 | **Destroyed** | it does not exist any more | nothing |
 | **Replaced** | another tape has everything that was on it | nothing |
 | **Retired** | nobody needs it | you can use the cartridge again |

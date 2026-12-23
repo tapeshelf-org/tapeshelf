@@ -94,6 +94,9 @@ func newSnapshots(d data, now time.Time) *NoticeVM {
 	if p.Snapshots.Also > 0 || t.Condition == library.OK {
 		n.Text += " " + copy.SnapshotsOnce
 	}
+	if t.Unlisted {
+		n.Text += " " + unlistedNote(d)
+	}
 	n.Links = []ui.Link{{Label: copy.RecoverySeeSnapshots, Href: routes.Snapshots(t.Collection)}}
 	if t.Condition == library.OK { // otherwise it is in the box above
 		n.Links = append(n.Links, ui.Link{Label: copy.RebuildAboutLoss, Href: routes.TapeLost(t.ID)})

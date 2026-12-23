@@ -106,7 +106,7 @@ func TestLostSnapshots(t *testing.T) {
 	vm := newLost(of(t, fixture.Everyday, "T009"), golden.Now)
 	for _, r := range vm.Ask.Reasons {
 		if steps := strings.Join(r.Do.Steps, " "); strings.Contains(steps, "rebuil") || strings.Contains(steps, "new tape is") || r.Do.RebuildURL != "" ||
-			strings.Contains(steps, "first, because no restore asks for it") != (r.Value == "damaged") {
+			strings.Contains(steps, "restore what only it has before you mark it, while it still counts.") != (r.Value == "damaged") {
 			t.Errorf("%s: %s", r.Value, steps)
 		}
 	}

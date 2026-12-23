@@ -828,15 +828,18 @@ func newUnread(d data, t library.Tape) (all []NoticeVM) {
 // unlisted says whether the catalog may lack files of a tape. Nobody can do anything about one that is gone.
 func unlisted(t library.Tape) bool { return t.Unlisted && t.Condition != library.Destroyed }
 
+// alone says whether no new tape is ever made in the place of one, because it is an older copy or has snapshots.
+func alone(t library.Tape, snapshots bool) bool { return snapshots || t.PartOf != "" }
+
 // unlistedHelp says how the files of such a tape can still come into the catalog.
-func unlistedHelp(t library.Tape) string {
+func unlistedHelp(t library.Tape, snapshots bool) string {
 	switch t.Condition {
 	case library.OK:
 		return copy.UnlistedCheck
 	case library.Lost:
 		return copy.UnlistedLost
 	case library.Damaged:
-		if t.PartOf != "" { // an older copy
+		if alone(t, snapshots) {
 			return copy.UnlistedAlone
 		}
 		return copy.UnlistedDamaged
@@ -854,12 +857,11 @@ func newUnlisted(d data, t library.Tape, all []NoticeVM) []NoticeVM {
 	if !unlisted(t) {
 		return all
 	}
-	help := unlistedHelp(t)
-	if t.Condition == library.Damaged && d.collection(t.Collection).Kind == collection.Snapshot {
-		help = copy.UnlistedAlone
-	}
-	n := NoticeVM{Kind: ui.BoxWarn, Title: copy.UnlistedTitle(t.ID), Text: strings.TrimSpace(copy.UnlistedNote(t.ID) + " " + help)}
+	snapshots := d.collection(t.Collection).Kind == collection.Snapshot
+	n := NoticeVM{Kind: ui.BoxWarn, Title: copy.UnlistedTitle(t.ID), Text: strings.TrimSpace(copy.UnlistedNote(t.ID) + " " + unlistedHelp(t, snapshots))}
 	switch {
+	case counts(t) && t.CheckFailedAt != nil && alone(t, snapshots):
+		n.Text = copy.UnlistedUnreadAlone
 	case counts(t) && t.CheckFailedAt != nil:
 		n.Text = copy.UnlistedUnread
 	case t.Condition == library.Damaged && d.cannotRead:
@@ -904,8 +906,8 @@ func newMarkNotice(d data, t library.Tape, now time.Time) []NoticeVM {
 func newGone(t library.Tape, snapshots bool) NoticeVM {
 	n := NoticeVM{Kind: ui.BoxInfo, Title: copy.TapeGoneTitle}
 	rebuild := ui.Link{Label: copy.LostRebuild, Href: routes.TapeRebuild(t.ID)}
-	if snapshots {
-		rebuild.Label = copy.SnapshotsWhatNow // nothing rebuilds them
+	if alone(t, snapshots) { // nothing rebuilds it, and the page says what there is instead
+		rebuild.Label = copy.SnapshotsWhatNow
 	}
 	switch t.Condition {
 	case library.Lost:

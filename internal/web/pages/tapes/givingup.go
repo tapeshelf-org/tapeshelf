@@ -103,7 +103,7 @@ func newQuestion(g app.GivingUp, c collection.Collection, now time.Time) Questio
 	case e.Files.Files == 0 && (t.Unlisted || t.Usage.Used() > 0):
 		vm.Kind, vm.Title, vm.Text = ui.BoxBad, copy.GiveUpUnknown(t.ID), []string{copy.GiveUpUnknownNote}
 		if t.Unlisted {
-			vm.Text = append(vm.Text, unlistedHelp(t))
+			vm.Text = append(vm.Text, unlistedHelp(t, c.Kind == collection.Snapshot))
 		}
 		vm.Yes.Confirm = copy.GiveUpUnknownAsk(t.ID)
 	case e.Files.Files == 0:
@@ -117,12 +117,12 @@ func newQuestion(g app.GivingUp, c collection.Collection, now time.Time) Questio
 		vm.Files = ui.Link{Label: copy.RecoverySeeFiles(lost), Href: routes.TapeLostFiles(t.ID)}
 		vm.Yes.Label, vm.Yes.Confirm = copy.GiveUpFiles(lost), copy.GiveUpFilesAsk(t.ID, lost)
 		if t.Unlisted {
-			vm.Text = append(vm.Text, copy.UnlistedNote(t.ID)+" "+copy.UnlistedNumbers, unlistedHelp(t))
+			vm.Text = append(vm.Text, copy.UnlistedNote(t.ID)+" "+copy.UnlistedNumbers, unlistedHelp(t, c.Kind == collection.Snapshot))
 			vm.Yes.Confirm = copy.GiveUpUnlistedAsk(t.ID, lost)
 		}
 	case t.Unlisted:
 		vm.Kind, vm.Title = ui.BoxBad, copy.UnlistedTitle(t.ID)
-		vm.Text = []string{copy.UnlistedNote(t.ID) + " " + copy.UnlistedNumbers, unlistedHelp(t)}
+		vm.Text = []string{copy.UnlistedNote(t.ID) + " " + copy.UnlistedNumbers, unlistedHelp(t, c.Kind == collection.Snapshot)}
 		vm.Yes.Confirm = copy.GiveUpUnlistedAsk(t.ID, "")
 	case len(doubts) > 0:
 		vm.Kind, vm.Title = ui.BoxWarn, copy.LostMaybeSafe(all, t.ID)

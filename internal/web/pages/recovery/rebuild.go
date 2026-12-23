@@ -3,10 +3,12 @@ package recovery
 import (
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection/rebuilding"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
@@ -82,7 +84,7 @@ func newRebuild(d data, now time.Time) RebuildVM {
 		return vm
 	}
 	if vm.Now != nil && t.Unlisted {
-		vm.Now.Text = join2(vm.Now.Text, unlistedNote(p))
+		vm.Now.Text = join2(vm.Now.Text, unlistedNote(d))
 	}
 	if vm.Now != nil && hasTape(d) && (p.Damage == nil || p.Damage.NotRead.Files > 0) {
 		offerCheck(d, vm.Now)
@@ -98,15 +100,54 @@ func newRebuild(d data, now time.Time) RebuildVM {
 	return vm
 }
 
-// unlistedNote is about a tape that does not count, and of which the catalog may not know everything.
-func unlistedNote(p app.RecoveryPlan) string {
-	switch {
-	case p.Tape.Condition != library.Damaged:
-		return copy.UnlistedNote(p.Tape.ID)
-	case p.Damage != nil && p.Damage.NotRead.Files == 0: // a check has tried it
+// unlistedNote is about a tape of which the catalog may not know everything. One that counts and that is rebuilt has
+// to be checked first, which newStop says.
+func unlistedNote(d data) string {
+	p, id := d.plan, d.plan.Tape.ID
+	tried := p.Damage != nil && p.Damage.NotRead.Files == 0 // by a check
+	switch counts := p.Tape.Condition == library.OK; {
+	case !counts && p.Tape.Condition != library.Damaged:
+		return copy.UnlistedNote(id)
+	case tried && counts:
+		return copy.UnlistedUnreadAlone
+	case tried && d.alone():
+		return copy.UnlistedUnreadDamaged
+	case tried:
 		return copy.UnlistedUnread
+	case counts:
+		return copy.UnlistedNote(id) + " " + copy.UnlistedCheck
+	case d.alone():
+		return copy.UnlistedNote(id) + " " + copy.UnlistedAlone
 	}
-	return copy.UnlistedNote(p.Tape.ID) + " " + copy.UnlistedDamaged
+	return copy.UnlistedNote(id) + " " + copy.UnlistedDamaged
+}
+
+// newOlder is what the page says about an older copy in place of a plan.
+func newOlder(d data) *NoticeVM {
+	p, t := d.plan, d.plan.Tape
+	n := &NoticeVM{Kind: ui.BoxWarn, Title: copy.RebuildOlder(t.ID), Text: p.Refused, Links: []ui.Link{{Label: copy.RecoveryShowTape, Href: show(t.ID)}}}
+	unknown := ""
+	if t.Unlisted {
+		unknown = unlistedNote(d)
+	}
+	if only := p.Nowhere.Files; only > 0 {
+		n.Kind = ui.BoxBad
+		n.Links = append([]ui.Link{{Label: copy.RecoverySeeFiles(files(only)), Href: routes.TapeLostFiles(t.ID)}}, n.Links...)
+		n.Text = join2(n.Text, copy.RebuildOlderHas(files(only), only == 1))
+		switch {
+		case strings.Contains(unknown, copy.RecoveryWithoutNote): // it says the same
+		case t.Condition == library.OK:
+			n.Text += " " + copy.RebuildOlderRestore
+		case t.Condition == library.Damaged:
+			n.Text += " " + copy.RebuildOlderDamaged
+		}
+	}
+	n.Text = join2(n.Text, unknown)
+	// The notice about files that could not be read has the button already.
+	if hasTape(d) && !slices.ContainsFunc(d.unread, func(u rebuilding.Unread) bool { return u.Tape.ID == t.ID }) {
+		offerCheck(d, n)
+	}
+	return n
 }
 
 // hasTape says whether somebody can still insert the old tape.
@@ -193,6 +234,8 @@ func newStop(d data, now time.Time) *NoticeVM {
 		return &NoticeVM{Kind: ui.BoxPanel, Title: copy.RebuildNotNeeded, Text: copy.RebuildNotNeededNote, Links: []ui.Link{tape}}
 	case d.snapshots() && p.Files.Files > 0 && (t.Condition != library.OK || t.Suspect):
 		return newSnapshots(d, now)
+	case t.PartOf != "" && p.Files.Files > 0 && (t.Condition != library.OK || p.Damage != nil):
+		return newOlder(d)
 	case t.Condition == library.OK && t.Unlisted:
 		n := &NoticeVM{Kind: ui.BoxWarn, Title: copy.UnlistedCheckFirst(t.ID), Text: copy.UnlistedNote(t.ID) + " " + copy.UnlistedCheck, Links: []ui.Link{tape}}
 		offerCheck(d, n)
@@ -213,7 +256,7 @@ func newStop(d data, now time.Time) *NoticeVM {
 			Links: []ui.Link{{Label: copy.RebuildMarkLost, Href: routes.TapeLost(t.ID)}, tape},
 		}
 	case p.Files.Files == 0 && t.Unlisted:
-		n := &NoticeVM{Kind: ui.BoxBad, Title: copy.UnlistedTitle(t.ID), Text: unlistedNote(p), Links: []ui.Link{tape}}
+		n := &NoticeVM{Kind: ui.BoxBad, Title: copy.UnlistedTitle(t.ID), Text: unlistedNote(d), Links: []ui.Link{tape}}
 		if hasTape(d) { // also after a check that has failed, because there is nothing else to do here
 			offerCheck(d, n)
 		}

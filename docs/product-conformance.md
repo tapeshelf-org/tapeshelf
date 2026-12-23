@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 23, 2026: 1421 decisions; 1398 with a test, 23 not testable here; none waits for an issue.
+As of December 23, 2026: 1424 decisions; 1401 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -534,6 +534,8 @@ As of December 23, 2026: 1421 decisions; 1398 with a test, 23 not testable here;
 | A check adds the files of a tape that is marked as damaged too; the tape does not count because of it, and a rebuild brings the files to the new tape. | `internal/library/checking` `TestACheckLearnsWhatIsOnADamagedTape`; `internal/library` `TestLearned`; `internal/store` `TestFilesOfADamagedTape`; `test/e2e` `TestRebuildADamagedTapeWithoutAList` |
 | If the catalog knows no file of a damaged tape, the page of the rebuild offers the check in place of the plan. | `internal/web/pages/recovery` `TestRebuild` (golden `rebuild-no-file-is-known`), `TestRebuildSays`; `test/e2e` `TestRebuildADamagedTapeWithoutAList` |
 | Until then such a tape is neither copied, moved nor rebuilt; marked as damaged, it is rebuilt, and the job says that there can have been more. | `internal/collection/copying` `TestNoCopyOfATapeWithoutAList`; `internal/collection/rebuilding` `TestMoveRefusesATapeWithoutAList`, `TestRebuildATapeWithoutAList`; `internal/library/checking` `TestOthersDoNotTakeATapeWithoutAList` |
+| No text tells anybody to mark an older copy or a tape of snapshots as damaged and rebuild it; while it counts, the texts and the refused move say to restore first what only it has, and whoever does it has the files on another tape. | `internal/library` `TestATapeCanBeUnlisted`; `internal/web/pages/tapes` `TestUnlisted`; `internal/web/pages/recovery` `TestATapeThatNothingRebuilds`; `internal/web/pages/jobs` `TestProblemCards`; `internal/web/pages/tapecopy` `TestADamagedOlderCopy`; `test/e2e` `TestAnOlderCopyThatCannotBeChecked`, `TestATapeOfSnapshotsThatCannotBeChecked` |
+| Before such a tape is marked as damaged, the question says how many files only it has, that they cannot be restored after that, and whether the catalog may not know all of them. | `internal/web/pages/recovery` `TestATapeThatNothingRebuilds` (golden `lost-older`), `TestLost` (golden `lost-snapshots`) |
 | Tapes names each such tape that is not destroyed, in the list and in the details, and what it says helps for one that counts, is lost, damaged or replaced; for others it says how to read it without tapeshelf. | `internal/web/pages/tapes` `TestUnlisted`; `test/browser` `TestNobodyNeedsATape`; `test/e2e` `TestThePageTapesNamesTapesWithoutAList` |
 
 ### What is on every tape
@@ -1669,6 +1671,7 @@ As of December 23, 2026: 1421 decisions; 1398 with a test, 23 not testable here;
 | A new tape is named after its volumes ("PS5 Vol. 1–3"); a lost volume in the middle starts another tape. | `test/e2e` `TestMoveACollection`, `TestMoveToTwoNewTapes`; `internal/library` `TestMerge` |
 | Each volume comes from its first copy, or from another if that one is lost, damaged or incomplete. | `internal/collection/rebuilding` `TestMoveFromTheSecondCopy`; `internal/library` `TestMerge` (case "from another copy") |
 | A move does not start from a tape of which nobody knows everything, nor beside such an older copy; the page names the tape and offers the check, and after it the files come along. | `internal/collection/rebuilding` `TestMoveRefusesATapeWithoutAList`, `TestTheEndOfAMoveRefusesATapeWithoutAList`; `internal/web/pages/migration` `TestUnlisted`; `test/e2e` `TestMoveATapeWithoutAList` |
+| The pages about a move name each damaged older copy with files that nothing else has, or of which nobody knows everything, how many files stay there, and what helps. | `internal/collection/rebuilding` `TestLeftByMove`, `TestLeftByMoveWithoutAList`; `internal/web/pages/migration` `TestLeftBehind`; `test/e2e` `TestAnOlderCopyThatCannotBeChecked` |
 | What only another copy has comes along in a move; without that tape, the file is missing on the new one and the old one goes on counting. | `test/e2e` `TestMoveBringsWhatOnlyAKeptTapeHas`; `internal/collection/rebuilding` `TestMoveWithAKeptTape`, `TestMoveWithoutTheKeptTape`, `TestPowerCutWithAKeptTape`, `TestMoveFromTheCopyOfAMergedTape`, `TestMoveBesideAnOlderCopyWithTheNAS` |
 | A file that belongs to a tape of the newer generation is not moved there; the refusal names the tape that has it. | `internal/collection/rebuilding` `TestNothingToMoveBesideAKeptTape` |
 | Everything that counts goes along, also files no longer on the NAS; the plan counts those only if a tape that counts has a version of them. | `test/e2e` `TestMoveACollection` (`onlyOnTape`); `internal/catalog` `TestGoneOnTape`; `internal/store` `TestKeptFilesFollowEveryChange` (the number that triggers keep); `internal/collection` `TestGoneOnTape` (a lost tape, a file never written); `internal/app` `TestMoveKeepsWhatTheTapesHave` |

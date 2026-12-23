@@ -127,6 +127,11 @@ func (a *App) UnreadForMove(context.Context, string, tape.Generation) ([]rebuild
 	return nil, nil
 }
 
+// LeftByMove is empty, because no old tape of the household is an older copy.
+func (a *App) LeftByMove(context.Context, string, tape.Generation) ([]rebuilding.Unread, error) {
+	return nil, nil
+}
+
 // JobRebuilding is nil, because no job of the household rebuilds a tape.
 func (a *App) JobRebuilding(context.Context, string) (*job.Job, error) { return nil, nil }
 

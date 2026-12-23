@@ -37,7 +37,11 @@ func TestUnlisted(t *testing.T) {
 		"check has failed":     {func(t *library.Tape) { is(library.OK)(t); t.Suspect, t.CheckFailedAt = true, new(now) }, false, false, "not all of them can be read", 1, ""},
 		"lost":                 {is(library.Lost), false, false, "mark it as found, and then check it", 0, "Mark it as found"},
 		"damaged":              {is(library.Damaged), false, false, "also if the tape stays marked as damaged. Then rebuild it.", 1, "Rebuild it"},
-		"a damaged older copy": {func(t *library.Tape) { is(library.Damaged)(t); t.PartOf = "T005" }, false, false, "this tape is not rebuilt, so copy what only it has yourself. Mount the tape", 1, "Rebuild it"},
+		"a damaged older copy": {func(t *library.Tape) { is(library.Damaged)(t); t.PartOf = "T005" }, false, false, "this tape is not rebuilt, so copy what only it has yourself. Mount the tape", 1, "What to do now"},
+		"an older copy, check has failed": {func(t *library.Tape) {
+			is(library.OK)(t)
+			t.Suspect, t.CheckFailedAt, t.PartOf = true, new(now), "T005"
+		}, false, false, "restore what only this tape has now, while it still counts", 1, ""},
 		"damaged, and has the only copy of a file": {is(library.Damaged), false, true, "So check the tape first", 1, "Rebuild it"},
 		"damaged, and no drive for it":             {is(library.Damaged), true, false, "No drive here can read T001", 0, "Rebuild it"},
 		"replaced":                                 {is(library.Replaced), false, false, "choose “I still have this tape”", 0, "I still have this tape"},
@@ -66,6 +70,9 @@ func TestUnlisted(t *testing.T) {
 				buttons++
 			}
 			for _, n := range vm.Notices {
+				if one.PartOf != "" && strings.Contains(n.Text, "rebuild it") {
+					t.Errorf("nothing rebuilds an older copy, and the page says %q", n.Text)
+				}
 				if n.Action.URL == check {
 					buttons++
 				}
@@ -85,6 +92,12 @@ func TestUnlisted(t *testing.T) {
 		vm := newPanel(d, "T009", now)
 		if !slices.ContainsFunc(vm.Notices, func(n NoticeVM) bool { return strings.Contains(n.Text, "this tape is not rebuilt") }) {
 			t.Errorf("the notices are %+v", vm.Notices)
+		}
+		d.change("T009", func(t *library.Tape) { is(library.OK)(t); t.Suspect, t.CheckFailedAt = true, new(now) })
+		for _, n := range newPanel(d, "T009", now).Notices {
+			if n.Title == "Nobody knows everything that is on T009" && (!strings.Contains(n.Text, "Do not mark it as damaged before that") || strings.Contains(n.Text, "rebuild it")) {
+				t.Errorf("while it counts, the page says %q", n.Text)
+			}
 		}
 	})
 

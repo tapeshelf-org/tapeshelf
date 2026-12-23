@@ -82,6 +82,65 @@ func TestUnlisted(t *testing.T) {
 	}
 }
 
+// left is an app in which a move leaves files behind on a damaged older copy.
+type left struct {
+	App
+	move  func(*app.MoveProgress)
+	asked int
+}
+
+func (l *left) LeftByMove(context.Context, string, tape.Generation) ([]rebuilding.Unread, error) {
+	l.asked++
+	return []rebuilding.Unread{{Tape: library.Tape{ID: "T001", Unlisted: true}, Files: 3}, {Tape: library.Tape{ID: "T002", Unlisted: true}, Job: 58}}, nil
+}
+
+func (l *left) MigrationMove(ctx context.Context, collection string) (app.MoveProgress, error) {
+	p, err := l.App.MigrationMove(ctx, collection)
+	l.move(&p)
+	return p, err
+}
+
+// Both pages about a move name the damaged older copies, whose files the move leaves behind.
+func TestLeftBehind(t *testing.T) {
+	h := handler(fixture.Migration)
+	h.app = &left{App: h.app}
+	rec := httptest.NewRecorder()
+	accesstest.As(accesstest.Owner, http.HandlerFunc(h.Tapes)).ServeHTTP(rec, httptest.NewRequest("GET", routes.MigrationPlan()+"?chosen=1&move=ps4", nil))
+	for _, want := range []string{
+		"The move leaves 3 files behind on T001, which is marked as damaged", "Nothing else has what is left there. It can have files that the catalog does not know.",
+		"it counts again, and the move takes these files along", `hx-action="` + routes.TapeCheck("T001") + `"`,
+		"The move does not read T002, which is marked as damaged", "Job #58 needs T002 now.",
+	} {
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("the page with the new tapes does not have %q:\n%s", want, rec.Body)
+		}
+	}
+	for name, tt := range map[string]struct {
+		move  func(*app.MoveProgress)
+		asked int
+		says  string
+	}{
+		"not begun": {func(p *app.MoveProgress) { p.Job, p.ReplacedAt = nil, nil }, 1, "the move takes these files along"},
+		"under way": {func(p *app.MoveProgress) { p.ReplacedAt = nil; working(job.Running, job.StepWrite, nil)(p) }, 0, ""},
+		"checked":   {func(p *app.MoveProgress) { p.ReplacedAt = nil }, 1, "If the tape can still be read, copy what only it has yourself."},
+		"replaced":  {func(p *app.MoveProgress) { p.ReplacedAt = new(golden.Now) }, 0, ""},
+	} {
+		a := &left{App: handler(fixture.Migration).app, move: tt.move}
+		h.app = a
+		c, err := h.loadMove(t.Context(), "ps5")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var b strings.Builder
+		if err := c.Render(t.Context(), &b); err != nil {
+			t.Fatal(err)
+		}
+		if is := strings.Contains(b.String(), "The move leaves 3 files behind on T001"); a.asked != tt.asked || is != (tt.asked > 0) || !strings.Contains(b.String(), tt.says) {
+			t.Errorf("%s: it was asked %d times, and says it: %t\n%s", name, a.asked, is, b.String())
+		}
+	}
+}
+
 // Nobody can do anything before a job that has begun.
 func TestUnreadUnderWay(t *testing.T) {
 	h := handler(fixture.Migration)

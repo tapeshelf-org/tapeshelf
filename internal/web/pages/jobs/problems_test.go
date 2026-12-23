@@ -128,6 +128,8 @@ func TestProblemCards(t *testing.T) {
 	damaged.Check = problem.CheckFacts{Files: 5, Description: true}
 	unlisted := damaged
 	unlisted.Check = problem.CheckFacts{Files: 5, Unlisted: true}
+	older, given := unlisted, unlisted // nothing rebuilds an older copy
+	older.Older, given.Older, given.Damaged = true, true, true
 	changed := folder("/storage/new", scan.Changed, nil)
 	changed.CollectionName, changed.Collection = "", ""
 	for _, tt := range []struct {
@@ -142,6 +144,8 @@ func TestProblemCards(t *testing.T) {
 		{lost, card{"T001 failed its check", "check · PS5 Vol. 1", ui.BoxBad, "3 of them exist nowhere else", "*Rebuild the tape /tapes/T001/rebuild, Check again=check_again, Show the files /tapes/T001/unreadable"}},
 		{damaged, card{"T001 failed its check", "check · PS5 Vol. 1", ui.BoxBad, "The description that the tape has of itself", "*Rebuild the tape /tapes/T001/rebuild, Check again=check_again"}},
 		{unlisted, card{"T001 failed its check", "check · PS5 Vol. 1", ui.BoxBad, "There are also files on the tape that the catalog does not know, and not all of them can be read.", "*Rebuild the tape /tapes/T001/rebuild, Check again=check_again"}},
+		{older, card{"T001 failed its check", "check · PS5 Vol. 1", ui.BoxBad, "restore what only this tape has now, while it still counts", "*What to do now /tapes/T001/rebuild, Check again=check_again"}},
+		{given, card{"T001 failed its check", "check · PS5 Vol. 1", ui.BoxBad, "copy what only this tape has yourself", "*What to do now /tapes/T001/rebuild, Check again=check_again"}},
 		{snapshots, card{"T001 failed its check", "check · PS5 Vol. 1", ui.BoxBad, "2,140 of 12,903 files", "*What to do now /tapes/T001/rebuild, Check again=check_again, Show the files /tapes/T001/unreadable"}},
 		{real(t)[0], card{"Stopped with a problem", "job #57 · PS5: 2 new items → Vol. 3 · T008", ui.BoxBad, "T008 is full. Other jobs may use the drive", "*Continue, Cancel job?"}},
 		{real(t)[1], card{"Waiting for a folder", "job #57 · PS5: 2 new items → Vol. 3 · T008", ui.BoxWarn, "A folder on the NAS cannot be read. The job goes on by itself", "Skip, run the next job, Remind me in 1 h, Cancel job?"}},
@@ -207,7 +211,7 @@ func TestTapeCheckText(t *testing.T) {
 		"3 of 9 files can't be read. tapeshelf knows no other place with them.":                               {Files: 9, Unreadable: 3, Lost: 3},
 		"1 of 1 file can't be read. tapeshelf knows no other place with them. " + copy.ProblemTapeDescription: {Files: 1, Unreadable: 1, Lost: 1, Description: true},
 	} {
-		if got := strings.Join(tapeCheckText(f), " "); got != want {
+		if got := strings.Join(tapeCheckText(f, ""), " "); got != want {
 			t.Errorf("%+v: %s", f, got)
 		}
 	}

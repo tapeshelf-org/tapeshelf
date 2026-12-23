@@ -33,6 +33,14 @@ func (a *App) UnreadForMove(ctx context.Context, collection string, to tape.Gene
 	return a.moves.UnreadForMove(ctx, collection, to)
 }
 
+// LeftByMove returns the damaged older copies with files that a move of a collection to a generation leaves behind.
+func (a *App) LeftByMove(ctx context.Context, collection string, to tape.Generation) ([]rebuilding.Unread, error) {
+	if a.moves == nil { // as in a test without jobs
+		return nil, nil
+	}
+	return a.moves.LeftByMove(ctx, collection, to)
+}
+
 // ReplaceTapes lets the new tapes that a job of MoveCollection has made count instead of the old ones. It
 // happens at once for all new tapes of the collection, or not at all. missing is how many files the user
 // knows about that are on none of them, because nobody had them. With keepOld, old tapes go on counting

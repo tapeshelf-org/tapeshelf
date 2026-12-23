@@ -229,6 +229,48 @@ func TestUnreadForMove(t *testing.T) {
 	})
 }
 
+// A damaged older copy is no source of a move, so the page names what only that one has.
+func TestLeftByMove(t *testing.T) {
+	withMoves(t, false, func(t *testing.T, m *moving) {
+		want := func(want string) {
+			t.Helper()
+			all, err := m.mover.LeftByMove(t.Context(), "games", 7)
+			m.must(err)
+			if got := said(all); got != want {
+				t.Errorf("the move leaves behind %q, want %q", got, want)
+			}
+		}
+		m.kept()
+		m.deletesAll()
+		want("nothing") // the older copy counts, so the job reads it
+		m.mark("T001", library.Damaged)
+		m.unlisted("T003", true)
+		want("T001 2") // a/1 is on T003 too
+		if all, err := m.mover.LeftByMove(t.Context(), "games", 5); len(all) != 0 || err != nil {
+			t.Errorf("tapes of the same generation are not moved, and it says %v, %v", all, err)
+		}
+		if all, err := m.mover.LeftByMove(t.Context(), "nobody", 7); len(all) != 0 || err != nil {
+			t.Errorf("an unknown collection gets %v, %v", all, err)
+		}
+	})
+}
+
+// If the NAS has all of it, the tape matters only if nobody knows everything that is on it.
+func TestLeftByMoveWithoutAList(t *testing.T) {
+	withMoves(t, false, func(t *testing.T, m *moving) {
+		m.kept()
+		m.mark("T001", library.Damaged)
+		for _, unlisted := range []bool{false, true} {
+			m.unlisted("T001", unlisted)
+			all, err := m.mover.LeftByMove(t.Context(), "games", 7)
+			m.must(err)
+			if unlisted != (len(all) == 1 && all[0].Files == 0 && all[0].Tape.ID == "T001") {
+				t.Errorf("unlisted %t: %+v", unlisted, all)
+			}
+		}
+	})
+}
+
 // A job that needs the tape for another file is named, because nobody can check the tape at the same time.
 func TestUnreadWhileAJobNeedsIt(t *testing.T) {
 	with(t, func(t *testing.T, r *rig) {

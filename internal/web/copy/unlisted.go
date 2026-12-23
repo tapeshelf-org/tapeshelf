@@ -17,7 +17,28 @@ const UnlistedNumbers = "The numbers here are only about the files that it knows
 func UnlistedCheckFirst(tape string) string { return "Check " + tape + " first" }
 
 // UnlistedUnread is about a check that could not read all of these files.
-const UnlistedUnread = "There are also files on the tape that the catalog does not know, and not all of them can be read. Nobody can say whether they exist somewhere else. Clean the drive and check the tape again. If that does not help, rebuild it: the new tape gets what can be read. A tape that still counts has to be marked as damaged first."
+const UnlistedUnread = unlistedNotAll + "If that does not help, rebuild it: the new tape gets what can be read. A tape that still counts has to be marked as damaged first."
+
+// UnlistedUnreadAlone and UnlistedUnreadDamaged are UnlistedUnread for a tape in whose place no new one is made:
+// an older copy, or a tape of snapshots. Nothing is restored from a damaged tape, so what matters is whether it
+// still counts.
+const (
+	UnlistedUnreadAlone   = unlistedNotAll + "If that does not help, restore what only this tape has now, while it still counts, to a folder of a collection, so that it goes on another tape. Do not mark it as damaged before that: nothing makes a new tape in its place, and no restore reads a damaged tape. What the catalog does not know, you can only copy yourself. " + RecoveryWithoutNote
+	UnlistedUnreadDamaged = unlistedNotAll + "If that does not help, copy what only this tape has yourself: nothing makes a new tape in its place, and no restore reads a damaged tape. " + RecoveryWithoutNote
+)
+
+// RebuildOlder is about an older copy, which nothing rebuilds.
+func RebuildOlder(tape string) string { return tape + " is not rebuilt" }
+
+// RebuildOlderHas is about the files that only such a tape has.
+func RebuildOlderHas(files string, one bool) string { return files + isAre(one) + "only on this tape." }
+
+const (
+	RebuildOlderRestore = "Restore what you need of that now, while the tape still counts, to a folder of a collection, so that it goes on another tape. Do not mark the tape as damaged before that: no restore reads a damaged tape."
+	RebuildOlderDamaged = "No restore reads a damaged tape. If a check reads all of it without an error, it counts again. If not, copy what only it has yourself. " + RecoveryWithoutNote
+)
+
+const unlistedNotAll = "There are also files on the tape that the catalog does not know, and not all of them can be read. Nobody can say whether they exist somewhere else. Clean the drive and check the tape again. "
 
 // TapesUnlisted marks such a tape in the list of the tapes.
 const TapesUnlisted = "May have more files"

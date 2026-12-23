@@ -306,11 +306,11 @@ func newBlock(d data) BlockVM {
 	if t.Condition == library.Standby {
 		return BlockVM{copy.CopyStandbyTitle(t.ID), copy.CaseStandby, []ui.Link{tapeLink}}
 	}
-	rebuild := ui.Link{Label: copy.CopyRebuild, Href: routes.TapeRebuild(t.ID)}
-	if d.collection.Kind == collection.Snapshot {
-		rebuild.Label = copy.SnapshotsWhatNow
+	note, rebuild := copy.CopyGoneNote, ui.Link{Label: copy.CopyRebuild, Href: routes.TapeRebuild(t.ID)}
+	if d.collection.Kind == collection.Snapshot || t.PartOf != "" {
+		note, rebuild.Label = copy.CopyGoneAlone, copy.SnapshotsWhatNow
 	}
-	return BlockVM{copy.CopyGoneTitle(t.ID), copy.CopyGoneNote, []ui.Link{tapeLink, rebuild}}
+	return BlockVM{copy.CopyGoneTitle(t.ID), note, []ui.Link{tapeLink, rebuild}}
 }
 
 // swap is how long it takes to change the tapes, once somebody is there.

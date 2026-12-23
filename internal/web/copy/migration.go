@@ -630,6 +630,32 @@ func MovedWroteWhat(old, name string) string {
 	return "New manifest, a catalog copy, the old manifests of " + old + " under history/, and the name " + name + " in the cartridge chip"
 }
 
+// MoveLeaves is about a damaged older copy, which a move does not read. files are those that only this tape has, such
+// as "2 files", or "" if the catalog knows none.
+func MoveLeaves(tape, files string) string {
+	if files == "" {
+		return "The move does not read " + tape + ", which is marked as damaged"
+	}
+	return "The move leaves " + files + " behind on " + tape + ", which is marked as damaged"
+}
+
+// MoveLeavesNote says what somebody can do about it, before the job or when it is done.
+func MoveLeavesNote(tape string, files, unlisted, done bool) string {
+	text := tape + " is an older copy, and a move reads only tapes that count."
+	if files {
+		text += " Nothing else has what is left there."
+	}
+	if unlisted {
+		text += " It can have files that the catalog does not know."
+	}
+	if done {
+		text += " If the tape can still be read, copy what only it has yourself. "
+	} else {
+		text += " If a check reads all of it without an error, it counts again, and the move takes these files along. If not, copy what only it has yourself. "
+	}
+	return text + RecoveryWithoutNote
+}
+
 // MovedHard has files such as "2 files" and where they were, "T001 (PS5 Vol. 1)".
 func MovedHard(files, tape string) string {
 	return files + " could not be read from " + tape

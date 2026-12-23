@@ -81,7 +81,7 @@ Do not buy anything yet. Choose the tape on **Tapes** and press **Mark as lost o
    | Choose | If | Can you take it back? |
    | --- | --- | --- |
    | **Lost** | you cannot find it | yes. Choose it on **Tapes** and press **Mark it as found** |
-   | **Damaged** | it fell, got wet, or has a cracked case. Do not throw it away: some of it may still be read | only with a check that reads the whole tape without an error |
+   | **Damaged** | it fell, got wet, or has a cracked case. Do not throw it away: some of it may still be read. If the page says that nothing makes a new tape in its place, [restore first what only it has](tapes.md#a-tape-that-may-have-more-files) | only with a check that reads the whole tape without an error |
    | **Destroyed or thrown away** | it will never come back | no |
 
 2. Press one of the buttons below. "Only mark as lost" does that and nothing else. "Mark lost and rebuild" also opens the plan for a new tape.
@@ -113,6 +113,8 @@ If this page has no plan but says "Nobody knows everything that is on T001", the
 
 > [!NOTE]
 > A tape of a **Snapshot** collection is not rebuilt. This is on purpose: the next snapshot puts all of today's folders on a new tape. The page says which snapshots other tapes still have, and offers **Take a snapshot now**. [Snapshots](snapshots.md#if-a-tape-is-lost-or-damaged) says more.
+>
+> An older copy, which stays beside a newer tape after a move, is not rebuilt either. The page says how many files only this tape has. [Restore them](tapes.md#a-tape-that-may-have-more-files) before you mark the tape as damaged.
 
 ### If a lost tape turns up
 

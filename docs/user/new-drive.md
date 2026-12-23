@@ -112,6 +112,9 @@ You need the new drive with a role that begins volumes, a drive that reads the o
 
 2. Under **1 · Collections**, untick what you do not want to move. Snapshots are not moved: their next snapshot begins on a new tape anyway, and the old tapes stay as history.
 3. Under **Copy from**, choose **Old tapes, drive to drive** with two drives, or **One old tape at a time through /staging** with one.
+
+   If this page says that the move leaves files behind on a tape that is marked as damaged, press **Check now** there and insert that tape first. If the check finds no error, the move takes these files along. Otherwise, copy them yourself, as the page says.
+
 4. Press the button that begins with "Start with". One collection is moved at a time, and it is a job like others. It asks for the old tapes one after the other, and for the new one.
 
    You should see on the page of the collection how far it is: the copy, then every byte of the new tape read back, then each file compared with the catalog. It takes hours for each old tape. <!-- hardware: how long a move from LTO-5 to a newer generation takes --> Files that wait on the NAS for this collection go on tape after the move.

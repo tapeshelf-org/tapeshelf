@@ -11,7 +11,8 @@ import (
 // Whoever says that something has everything of such a tape says more than anybody knows. So a move and a
 // copy refuse it, no new tape takes its place, and it goes on counting. A check reads the files that the
 // catalog does not have and adds them. If it cannot, somebody has to decide about the tape, and marks it
-// as damaged or destroyed.
+// as damaged or destroyed. Nothing rebuilds an older copy and no restore reads a damaged tape, so whoever marks
+// an older copy has to restore first what only that one has.
 //
 // A check adds the files of a damaged tape too, so that a rebuild brings them to a new one. They are places
 // that do not count, as everything else on such a tape.
@@ -63,6 +64,17 @@ func (t *Tx) Learned(id string, f func() error) error {
 	return t.reopened(row, f)
 }
 
+// LeftAt returns the damaged older copies beside a tape from which a collection moves. The job does not read
+// them, so what only they have stays behind.
+func LeftAt(all []Tape, from Tape) (found []Tape) {
+	for _, t := range all {
+		if t.ID != from.ID && t.Collection == from.Collection && t.Condition == Damaged && t.PartOf != "" && (from.spans(t) || t.spans(from)) {
+			found = append(found, t)
+		}
+	}
+	return found
+}
+
 // UnlistedAt returns the tapes that are Unlisted among one from which a collection moves and the older copies
 // beside it: a new tape gets everything of all of them. A further copy goes on counting after a move, so it
 // does not matter there.
@@ -83,7 +95,11 @@ func UnlistedAt(all []Tape, from Tape) (found []Tape) {
 func RefuseUnlisted(tapes []Tape, why string) error {
 	for _, t := range tapes {
 		if t.Unlisted {
-			refused := fault.New(fault.Conflict, "%s can have files that the catalog does not know: the list of them was damaged, or nobody has read it. %s Check %s first: the check reads these files and adds them to the catalog. If it cannot read all of them, mark %s as damaged, and rebuild it.", t.ID, why, t.ID, t.ID)
+			then := "mark " + t.ID + " as damaged, and rebuild it."
+			if t.PartOf != "" {
+				then = "restore the files that only " + t.ID + " has, while it still counts. It is an older copy, so nothing rebuilds it, and no restore reads a damaged tape. Only then mark it as damaged, and nothing waits for it any more."
+			}
+			refused := fault.New(fault.Conflict, "%s can have files that the catalog does not know: the list of them was damaged, or nobody has read it. %s Check %s first: the check reads these files and adds them to the catalog. If it cannot read all of them, %s", t.ID, why, t.ID, then)
 			refused.Details = map[string]any{"tapes": []string{t.ID}}
 			return refused
 		}

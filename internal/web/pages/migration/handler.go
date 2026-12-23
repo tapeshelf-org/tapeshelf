@@ -39,6 +39,7 @@ type App interface {
 	ApplyMigration(ctx context.Context, r app.MigrationRequest, version string) (app.MigrationPlan, error)
 	MigrationMove(ctx context.Context, collection string) (app.MoveProgress, error)
 	UnreadForMove(ctx context.Context, collection string, to tape.Generation) ([]rebuilding.Unread, error)
+	LeftByMove(ctx context.Context, collection string, to tape.Generation) ([]rebuilding.Unread, error)
 	MoveCollection(ctx context.Context, collection string) (*job.Job, error)
 	ReplaceTapes(ctx context.Context, job, missing int64, keepOld bool) ([]library.Tape, error)
 }
@@ -123,6 +124,12 @@ func (h *Handler) Tapes(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		d.unread = append(d.unread, some...)
+		left, err := h.app.LeftByMove(r.Context(), m.Collection, d.plan.Request.Generation)
+		if err != nil {
+			live.Fail(w, layout.Settings, err)
+			return
+		}
+		d.left = append(d.left, left...)
 	}
 	vm := newTapes(d)
 	vm.Changed = live.Fragment(changedID)
@@ -164,15 +171,25 @@ func (h *Handler) loadMove(ctx context.Context, arg string) (templ.Component, er
 	if err != nil {
 		return nil, err
 	}
-	return Move(newMove(m, named(all), rest != noKeep, h.now())), nil
+	vm := newMove(m, named(all), rest != noKeep, h.now())
+	// The search goes through all files of a tape, and the page changes often while a job is at work. After the
+	// replacement, no old tape is damaged any more.
+	if vm.Block.Title == "" && m.ReplacedAt == nil && (!m.Begun() || m.Checked()) {
+		left, err := h.app.LeftByMove(ctx, id, m.Generation)
+		if err != nil {
+			return nil, err
+		}
+		vm.Hard = append(vm.Hard, newStays(left, m.Checked())...)
+	}
+	return Move(vm), nil
 }
 
 // data is what the first two pages are made from.
 type data struct {
-	asked       app.MigrationRequest // what the address says
-	plan        app.MigrationPlan
-	collections map[string]collection.Collection
-	unread      []rebuilding.Unread // only for the page with the new tapes
+	asked        app.MigrationRequest // what the address says
+	plan         app.MigrationPlan
+	collections  map[string]collection.Collection
+	unread, left []rebuilding.Unread // only for the page with the new tapes
 }
 
 func (h *Handler) load(r *http.Request) (d data, err error) {

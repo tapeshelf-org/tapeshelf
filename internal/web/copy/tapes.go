@@ -599,6 +599,9 @@ func CopyGoneTitle(tape string) string { return tape + " does not count any more
 
 const CopyGoneNote = "It is lost, damaged, destroyed, replaced or retired, so nothing is copied from it. Copy another tape with the same volume, or rebuild this one."
 
+// CopyGoneAlone is CopyGoneNote for a tape that nothing rebuilds.
+const CopyGoneAlone = "It is lost, damaged, destroyed, replaced or retired, so nothing is copied from it. No new tape is made in its place either."
+
 func CopyStandbyTitle(tape string) string { return tape + " does not count yet" }
 
 func CopyEnoughTitle(volume, copies string) string { return volume + " has " + copies }

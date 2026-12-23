@@ -139,6 +139,41 @@ func (k *Kind) UnreadForRebuild(ctx context.Context, number string, gone bool) (
 	return all, err
 }
 
+// LeftByMove returns the damaged older copies beside the tapes from which a collection moves to a generation. The
+// job reads only those that count, and nothing else brings the files of such a tape to a new one. Files are those
+// that only this tape has; there can also be none, if the catalog may not know all of them.
+func (k *Mover) LeftByMove(ctx context.Context, slug string, to tape.Generation) (left []Unread, err error) {
+	err = k.Store.ReadTx(ctx, func(q *gen.Queries) error {
+		tx, err := k.Library.In(ctx, q)
+		if err != nil {
+			return err
+		}
+		all, files := tx.Tapes(), catalog.In(ctx, q)
+		for _, from := range library.Sources(all, slug, to) {
+			for _, t := range library.LeftAt(all, from) {
+				if slices.ContainsFunc(left, func(u Unread) bool { return u.Tape.ID == t.ID }) {
+					continue
+				}
+				e, err := files.Elsewhere(t.Row)
+				if err != nil {
+					return err
+				}
+				if e.Nowhere.Files == 0 && !t.Unlisted {
+					continue
+				}
+				job, err := tx.JobOf(t.ID)
+				if err != nil {
+					return err
+				}
+				left = append(left, Unread{Tape: t, Files: e.Nowhere.Files, Job: job})
+			}
+		}
+		return nil
+	})
+	slices.SortFunc(left, func(a, b Unread) int { return cmp.Compare(a.Tape.ID, b.Tape.ID) })
+	return left, err
+}
+
 // UnreadForMove returns the tapes for which a move of a collection to a generation would not ask because of some
 // files, although nothing else has them. A plan can be for a drive that gets no jobs yet. The job reads the tapes from which it moves as a whole, so none of them is
 // there.

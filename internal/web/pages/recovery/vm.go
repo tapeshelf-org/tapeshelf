@@ -63,6 +63,11 @@ func (d data) snapshots() bool {
 	return d.collection.Kind == collection.Snapshot && d.plan.Snapshots != nil
 }
 
+// alone says whether nothing makes a new tape in the place of this one: it has snapshots, or it is an older copy.
+func (d data) alone() bool {
+	return d.collection.Kind == collection.Snapshot || d.plan.Tape.PartOf != ""
+}
+
 // goesTo returns the name of the place to which somebody has packed a tape, or "".
 func (d data) goesTo(t library.Tape) string {
 	for _, trip := range d.trips {

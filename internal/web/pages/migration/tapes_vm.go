@@ -166,6 +166,9 @@ func newTapes(d data) TapesPageVM {
 			Check: ui.Action{Label: copy.TapeCheckNow, Of: t.ID, URL: routes.TapeCheck(t.ID), Target: "#" + changedID, Size: ui.Size40},
 		})
 	}
+	for _, u := range d.left {
+		f.Unread = append(f.Unread, newLeft(u))
+	}
 	for _, u := range d.unread {
 		f.Unread = append(f.Unread, newUnread(u))
 	}
@@ -235,6 +238,27 @@ func newUnread(u rebuilding.Unread) UnreadVM {
 	}
 	vm.Check = ui.Action{Label: copy.TapeCheckNow, Of: id, URL: routes.TapeCheck(id), Target: "#" + changedID, Size: ui.Size40}
 	return vm
+}
+
+// newLeft is about a damaged older copy, which the job does not read. A check is all that can change that.
+func newLeft(u rebuilding.Unread) UnreadVM {
+	id := u.Tape.ID
+	vm := UnreadVM{Title: copy.MoveLeaves(id, leftFiles(u)), Text: copy.MoveLeavesNote(id, u.Files > 0, u.Tape.Unlisted, false)}
+	if u.Job != 0 {
+		vm.Text += " " + copy.RebuildInUse(id, strconv.FormatInt(u.Job, 10))
+		vm.See = ui.Link{Label: copy.TapeSeeJob, Href: routes.Jobs()}
+		return vm
+	}
+	vm.Check = ui.Action{Label: copy.TapeCheckNow, Of: id, URL: routes.TapeCheck(id), Target: "#" + changedID, Size: ui.Size40}
+	return vm
+}
+
+// leftFiles is "" if the catalog knows no file that only the tape has.
+func leftFiles(u rebuilding.Unread) string {
+	if u.Files == 0 {
+		return ""
+	}
+	return format.CountOf(u.Files, "file", "files")
 }
 
 func newPick(d data, m app.Move) PickVM {

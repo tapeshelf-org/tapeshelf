@@ -166,6 +166,18 @@ func TestAnOlderCopy(t *testing.T) {
 	}
 }
 
+// Nothing rebuilds an older copy that does not count, so nothing says so.
+func TestADamagedOlderCopy(t *testing.T) {
+	for partOf, want := range map[string]string{"": "Rebuild it", "T012": "What to do now"} {
+		d := of(t, "T006")
+		d.plan.Block, d.plan.From.PartOf, d.plan.From.Condition = app.CopyNotCounted, partOf, library.Damaged
+		got := newPlan(d, golden.Now).Block
+		if last := got.Links[len(got.Links)-1]; last.Label != want || strings.Contains(got.Text, "rebuild this one") != (partOf == "") {
+			t.Errorf("an older copy of %q: %+v", partOf, got)
+		}
+	}
+}
+
 // Whatever cannot be copied has no button that would do it, and no steps.
 func TestBlocked(t *testing.T) {
 	d := of(t, "T006")
