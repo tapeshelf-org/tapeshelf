@@ -411,6 +411,9 @@ SELECT f.id, @n, @size, @mtime, @content_id, f.owner_id, f.attributes_id FROM fi
 -- name: DeletePastVersion :exec
 DELETE FROM past_versions WHERE file_id = ? AND n = ?;
 
+-- name: RenumberPastVersion :exec
+UPDATE past_versions SET n = @to WHERE file_id = @file AND n = @n;
+
 -- name: AddPack :one
 INSERT INTO packs (item_id) VALUES (?) RETURNING id;
 

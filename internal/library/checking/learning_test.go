@@ -3,6 +3,7 @@ package checking
 import (
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"os"
@@ -326,4 +327,44 @@ func TestTheItemOfAPack(t *testing.T) {
 			t.Errorf("%s with %q is of %q, want %q", tt.name, tt.files, got, tt.want)
 		}
 	}
+}
+
+// Without a list, the numbers in the names say which version of a file is newer. The place on the tape does not,
+// because a move writes them in another order, and here all have the same time. One that can be read only later
+// still finds its place.
+func TestACheckLearnsTheOrderOfVersions(t *testing.T) {
+	with(t, func(t *testing.T, r *rig) {
+		tp, number := r.tape(1, func(h *hand) {
+			all(h)
+			for _, n := range []int{3, 1, 5, 4, 2} {
+				name := "often/file"
+				if n > 1 {
+					name = fmt.Sprintf("_tapeshelf/versions/%d/often/file", n)
+				}
+				h.put(name, fmt.Appendf(nil, "version %d", n))
+			}
+		})
+		r.unlisted(number)
+		r.must(tp.MakeUnreadable("_tapeshelf/versions/2/often/file", 0))
+		r.check(tp, number)
+		wants := func(want ...string) {
+			t.Helper()
+			var got []string
+			for _, v := range r.at("often/file")["often/file"].Versions {
+				for n := range 6 {
+					if *v.SHA256 == sha256.Sum256(fmt.Appendf(nil, "version %d", n)) {
+						got = append(got, fmt.Sprint("version ", n))
+					}
+				}
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("the catalog has %q, want %q", got, want)
+			}
+		}
+		wants("version 1", "version 3", "version 4", "version 5")
+		r.must(tp.ClearFaults())
+		r.until(r.queue(number), job.Done)
+		r.wantPassed(number)
+		wants("version 1", "version 2", "version 3", "version 4", "version 5")
+	})
 }

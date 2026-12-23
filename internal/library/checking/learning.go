@@ -27,9 +27,10 @@ import (
 // like all others, so each of them is read twice. The first source is the list that the tape has of
 // itself. If that is damaged, the files themselves say what they are:
 //
-//   - A file has its path, its time and its content. If the tape has several with one path, the one that
-//     was written last is the newest. If the catalog has the path already, what it has stays the newest,
-//     because a file whose writing was interrupted looks like any other.
+//   - A file has its path, its time and its content. If the tape has several with one path, the numbers in
+//     their names say which is newer. If the catalog has the path already, what it has stays the newest,
+//     because a file whose writing was interrupted looks like any other. Among other versions, such as those in
+//     packs or on other tapes, the time of the last change decides.
 //   - A pack has all of that for each file in it, and the owner and the extended attributes. It is in the
 //     folder of its item, so the other files there belong to that too. The rules of the collection find the
 //     item of all others, if it still has their folder.
@@ -144,6 +145,9 @@ type learning struct {
 	total      job.Amount // of the files that the catalog does not know
 	done       int64
 	shown      time.Time
+	// versions has the content of each file that is not in a pack, by its path and by the number in its name on
+	// the tape. It has only paths with several of them, and only what was read or is in the catalog.
+	versions map[string]map[int]catalog.SHA256
 }
 
 // learn adds the files of the tape to the catalog that it does not have.
@@ -181,6 +185,9 @@ func (w *work) learn(ctx context.Context, v tape.Volume, t library.Tape, all []t
 		if listed {
 			// What the list does not have was left by a job that was interrupted.
 		} else if err := w.log("The list of files on the tape cannot be used. If several files had the same content, the tape has it once, and only that list had their other paths."); err != nil {
+			return err
+		}
+		if err := l.findVersions(ctx, all); err != nil {
 			return err
 		}
 		failed, err = l.fromFiles(ctx, unknown)
@@ -260,6 +267,41 @@ func (l *learning) store() error {
 	l.Library.Publish(tx)
 	l.changed()
 	return nil
+}
+
+// findVersions prepares versions: which paths have several files on the tape, and what the catalog has of them.
+func (l *learning) findVersions(ctx context.Context, all []tape.File) error {
+	l.versions = map[string]map[int]catalog.SHA256{}
+	for _, f := range all {
+		if name, number := ontape.Version(f.Path); number > 1 && !pack.IsName(path.Base(name)) {
+			l.versions[name] = map[int]catalog.SHA256{}
+		}
+	}
+	if len(l.versions) == 0 {
+		return nil
+	}
+	at := map[tape.Position]string{} // the names on the tape
+	for _, f := range all {
+		if l.versions[ontape.Original(f.Path)] != nil && f.Size > 0 {
+			at[f.Position] = f.Path
+		}
+	}
+	for after := (catalog.Recorded{}); ; {
+		page, err := l.Catalog.ToCheck(ctx, l.t.Row, after, atOnce)
+		if err != nil {
+			return storeError{err}
+		}
+		if len(page) == 0 {
+			return nil
+		}
+		for _, f := range page {
+			after = f.Recorded
+			if name, ok := at[placeOf(f.Recorded)]; ok && f.Pack == 0 && !f.Part() {
+				file, number := ontape.Version(name)
+				l.versions[file][number] = f.SHA256
+			}
+		}
+	}
 }
 
 // fromFiles reads files on the tape, and returns how many of them it could not.
@@ -383,6 +425,13 @@ func (l *learning) file(ctx context.Context, f tape.File, outdated bool) ([]cata
 		d.Partition, d.Block = "", 0
 	}
 	d.Length, d.Outdated = f.Size, outdated
+	_, number := ontape.Version(f.Path)
+	for n, other := range l.versions[name] {
+		d.Others = append(d.Others, catalog.OtherVersion{SHA256: other, Newer: n > number})
+	}
+	if l.versions[name] != nil {
+		l.versions[name][number] = hash
+	}
 	return []catalog.Described{d}, nil
 }
 

@@ -2,6 +2,9 @@ package ontape
 
 import (
 	"context"
+	"errors"
+	"maps"
+	"slices"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/filemeta"
@@ -13,6 +16,10 @@ import (
 // If the manifest is damaged, what comes before that was given to do already. Lines about files that the
 // catalog did not know are left out.
 func (f *Folder) Described(ctx context.Context, atOnce int, do func(lines []catalog.Described, ends []int) error) error {
+	several, err := f.several(ctx)
+	if err != nil {
+		return err
+	}
 	var batch []catalog.Described
 	var ends []int
 	add := func(whole []catalog.Described) {
@@ -26,8 +33,8 @@ func (f *Folder) Described(ctx context.Context, atOnce int, do func(lines []cata
 		batch, ends = nil, nil
 		return err
 	}
-	packs := packLines{}
-	err := f.Manifest(ctx, func(l Line) error {
+	packs := packLines{several: several}
+	err = f.Manifest(ctx, func(l Line) error {
 		if l.Kind == Unknown {
 			return nil
 		}
@@ -43,10 +50,37 @@ func (f *Folder) Described(ctx context.Context, atOnce int, do func(lines []cata
 	return flush()
 }
 
+// versionOn is a version of a file on a tape.
+type versionOn struct {
+	number int64
+	hash   Hash
+}
+
+// several returns the versions of each file of which the tape has more than one. They can be anywhere in the
+// manifest, so it is read once more for them. If it is damaged, the result is what comes before that.
+func (f *Folder) several(ctx context.Context) (map[string][]versionOn, error) {
+	all := map[string][]versionOn{}
+	err := f.Manifest(ctx, func(l Line) error {
+		if l.Kind == Unknown || l.Version <= 1 && !l.Outdated {
+			return nil
+		}
+		if v := (versionOn{l.Version, l.SHA256}); !slices.Contains(all[l.Path], v) { // or it is another part
+			all[l.Path] = append(all[l.Path], v)
+		}
+		return nil
+	})
+	if err != nil && !errors.Is(err, ErrDamaged) {
+		return nil, err
+	}
+	maps.DeleteFunc(all, func(_ string, versions []versionOn) bool { return len(versions) < 2 })
+	return all, nil
+}
+
 // packLines keeps the lines of a pack together, because the catalog records it as one.
 type packLines struct {
-	lines []catalog.Described
-	name  string
+	lines   []catalog.Described
+	name    string
+	several map[string][]versionOn
 }
 
 // next takes a line, and returns the lines before it if they are complete.
@@ -54,7 +88,7 @@ func (p *packLines) next(l Line) (complete []catalog.Described) {
 	if l.Name != p.name || l.Kind != Packed && l.Kind != Same {
 		complete = p.rest()
 	}
-	p.name, p.lines = l.Name, append(p.lines, describedOf(l))
+	p.name, p.lines = l.Name, append(p.lines, describedOf(l, p.several[l.Path]))
 	return complete
 }
 
@@ -73,10 +107,15 @@ func (p *packLines) rest() []catalog.Described {
 	return lines
 }
 
-func describedOf(l Line) catalog.Described {
+func describedOf(l Line, versions []versionOn) catalog.Described {
 	d := catalog.Described{
 		WrittenContent: catalog.WrittenContent{Size: l.Size, ModTime: l.Modified, SHA256: catalog.SHA256(l.SHA256)},
-		Path:           l.Path, Item: l.Item, Seen: catalog.Seen{Owner: l.Owner}, Outdated: l.Outdated,
+		Path:           l.Path, Item: l.Item, Seen: catalog.Seen{Owner: l.Owner}, Version: l.Version, Outdated: l.Outdated, WrittenAt: l.WrittenAt,
+	}
+	for _, v := range versions {
+		if v.number != l.Version {
+			d.Others = append(d.Others, catalog.OtherVersion{SHA256: catalog.SHA256(v.hash), Newer: v.number > l.Version})
+		}
 	}
 	if len(l.Attributes.List) > 0 {
 		d.Attributes = new(filemeta.Attributes)
@@ -86,7 +125,7 @@ func describedOf(l Line) catalog.Described {
 		d.Duplicate = true
 		return d
 	}
-	d.Partition, d.Block, d.Length, d.WrittenAt, d.VerifiedAt = l.Partition, l.Block, l.Length, l.WrittenAt, l.VerifiedAt
+	d.Partition, d.Block, d.Length, d.VerifiedAt = l.Partition, l.Block, l.Length, l.VerifiedAt
 	switch l.Kind {
 	case Packed:
 		d.Pack, d.Offset = true, l.Offset

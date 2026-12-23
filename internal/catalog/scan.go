@@ -431,7 +431,8 @@ func advance(ctx context.Context, q *gen.Queries, f gen.File, seen version) (ver
 		}
 		if f.N > 1 {
 			v, err := q.GetNewestPastVersion(ctx, f.ID)
-			if err != nil {
+			// There is none if the catalog has only this one from a tape; see described_version.go.
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return version{}, 0, fmt.Errorf("read the version before %d: %w", f.N, err)
 			}
 			facts.before = version{n: v.N, size: v.Size, mtime: v.Mtime, content: v.ContentID}

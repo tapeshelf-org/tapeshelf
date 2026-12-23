@@ -201,6 +201,7 @@ func TestCatalogQueryPlans(t *testing.T) {
 		"ListPastVersions":        {"PRIMARY KEY (file_id=?)"},
 		"GetNewestPastVersion":    {"PRIMARY KEY (file_id=?)"},
 		"DeletePastVersion":       {"PRIMARY KEY (file_id=? AND n=?)"},
+		"RenumberPastVersion":     {"PRIMARY KEY (file_id=? AND n=?)"},
 		"DeletePackWithoutTape":   {byID, "tape_files_by_pack (pack_id=?)"},
 		"GetTapeFile":             {byID},
 		"SetTapeFileVerified":     {byID},

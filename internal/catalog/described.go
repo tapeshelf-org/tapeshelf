@@ -18,8 +18,14 @@ type Described struct {
 	Path           string
 	Item           string // the path of the item, or "". One that is Unseen gets the nearest above it then
 	Seen
+	// Version is the number of the version in the catalog that wrote the tape, or 0 if nobody knows it.
+	Version int64
+	// Others are other versions of the file on the tape, as many as are known.
+	Others []OtherVersion
 	// Outdated says that the tape has something of a newer version too.
 	Outdated bool
+	// WrittenAt is when the content was written to the tape.
+	WrittenAt time.Time
 	// Duplicate says that the content is on the tape under another path, which has a line of
 	// its own. Then everything below is zero.
 	Duplicate bool
@@ -36,9 +42,9 @@ type Described struct {
 	// files of a pack have the same size of it.
 	Offset, PackSize int64
 	// Length is what the tape has of the file, from PartOffset on.
-	Length, PartOffset    int64
-	PartSHA256            *SHA256 // nil for a whole file
-	WrittenAt, VerifiedAt time.Time
+	Length, PartOffset int64
+	PartSHA256         *SHA256 // nil for a whole file
+	VerifiedAt         time.Time
 }
 
 // RecordDescribed adds what a tape says about itself to the catalog. What the catalog knows
@@ -177,34 +183,27 @@ func (s *scanWriter) describedVersion(l *Described) error {
 	noItem := func() (string, error) { return "", nil }
 	found := Found{Path: l.Path, Size: l.Size, ModTime: l.ModTime, SHA256: &l.SHA256, Type: l.Type, Seen: l.Seen, Item: l.Item}
 	f, err := s.q.FindFile(s.ctx, gen.FindFileParams{DirID: dir, Name: name})
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
+	if isNew := errors.Is(err, sql.ErrNoRows); isNew {
 		if err := s.found(found, noItem); err != nil {
 			return err
 		}
-		f, err = s.q.FindFile(s.ctx, gen.FindFileParams{DirID: dir, Name: name})
-		if l.File = f.ID; err == nil && l.Unseen {
+		if f, err = s.q.FindFile(s.ctx, gen.FindFileParams{DirID: dir, Name: name}); err == nil && l.Version > 1 {
+			err = s.setNumber(f, l.Version)
+		}
+		if err == nil && l.Unseen {
 			err = s.q.SetFileUnseen(s.ctx, f.ID)
 		}
+		l.File, l.content = f.ID, value(f.ContentID)
 		return err
-	case err != nil:
+	} else if err != nil {
 		return err
 	}
 	l.File = f.ID
-	// What the NAS has stays the current version if nobody has looked there for this one.
-	if !l.Outdated && !(l.Unseen && f.Nas == 0) && nanoseconds(l.ModTime) > f.Mtime {
-		content, err := s.q.FindContent(s.ctx, gen.FindContentParams{Sha256: l.SHA256[:], CollectionID: s.batch.Collection})
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
-		if err != nil || value(f.ContentID) != content.ID {
-			// The tape was written after the catalog that was read.
-			if err := s.found(found, noItem); err != nil || !l.Unseen {
-				return err
-			}
-			return s.q.SetFileUnseen(s.ctx, f.ID)
-		}
+	if l.content, err = contentID(s.ctx, s.q, s.batch.Collection, l.SHA256, l.Size); err != nil {
+		return err
 	}
-	_, err = recordContent(s.ctx, s.q, l.WrittenContent, true)
-	return err
+	if err := setType(s.ctx, s.q, l.content, l.Type); err != nil {
+		return err
+	}
+	return s.describedAgain(f, l, found)
 }

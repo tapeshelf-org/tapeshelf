@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 23, 2026: 1393 decisions; 1370 with a test, 23 not testable here; none waits for an issue.
+As of December 23, 2026: 1394 decisions; 1371 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -894,6 +894,7 @@ As of December 23, 2026: 1393 decisions; 1370 with a test, 23 not testable here;
 | Every unread tape of an open volume is asked for; the page says to read tapes not in the list. | `internal/recovery` `TestAsksForNewerTapes`; `internal/web/pages/recovery` `TestSteps` (golden `tapes-another-tape.html`) |
 | Skip, or an unreadable tape: the catalog says files may be missing, and nothing more is written to it. | `internal/recovery` `TestSkip`, `TestDamagedTape`; `test/e2e` `TestRecoverWithoutATape` |
 | Without a usable copy, a tape adds files from its list; a damaged list gives what it can, with a warning. | `internal/recovery` `TestRecoverWithoutCopies`, `TestDamagedList` |
+| Older versions of a file keep their numbers when only lists say them, in every order of reading; between two catalogs the time of the change decides, and one tape keeps its order. | `internal/catalog` `TestVersionsFromLists`, `TestTheSameAgainFromLists`, `TestTheOrderOnATapeIsKept`, `TestVersionsBesideWhatIsKnown`; `internal/ontape` `TestDescribedVersions`; `internal/library/checking` `TestACheckLearnsTheOrderOfVersions`; `test/e2e` `TestVersionsAfterARecoveryFromLists` |
 | A tape from a newer tapeshelf asks for an update. | `internal/recovery` `TestTapesOfNoUse` (case "of a newer version") |
 | Tapes of other programs, other libraries or blank ones change nothing, and the page says what they are. | `internal/recovery` `TestTapesOfNoUse`, `TestAnotherLibrary` |
 | A tape without a copy counts as this library unless its number or volume belongs to another tape. | `internal/recovery` `TestAnotherLibrary` |

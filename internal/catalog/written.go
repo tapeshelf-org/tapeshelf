@@ -54,6 +54,7 @@ type WrittenContent struct {
 	ModTime time.Time
 	SHA256  SHA256 // of the whole file
 	Type    string // the MIME type, or "" if nobody has looked
+	content int64  // is set if the catalog has it as a version of the file already
 }
 
 // WrittenPack is a new tar file.
@@ -172,6 +173,9 @@ func repack(ctx context.Context, q *gen.Queries, old int64, files []Repositioned
 // file, and returns its number. whole says that all of it was read just now, and
 // not only a part.
 func recordContent(ctx context.Context, q *gen.Queries, w WrittenContent, whole bool) (int64, error) {
+	if w.content != 0 {
+		return w.content, nil
+	}
 	r, err := q.GetFile(ctx, w.File)
 	if err != nil {
 		return 0, unlessMissing(err, errNoSuchFile.Message)

@@ -3529,6 +3529,21 @@ func (q *Queries) NextDir(ctx context.Context, arg NextDirParams) (int64, error)
 	return id, err
 }
 
+const renumberPastVersion = `-- name: RenumberPastVersion :exec
+UPDATE past_versions SET n = ?1 WHERE file_id = ?2 AND n = ?3
+`
+
+type RenumberPastVersionParams struct {
+	To   int64
+	File int64
+	N    int64
+}
+
+func (q *Queries) RenumberPastVersion(ctx context.Context, arg RenumberPastVersionParams) error {
+	_, err := q.db.ExecContext(ctx, renumberPastVersion, arg.To, arg.File, arg.N)
+	return err
+}
+
 const setAllFoldersUnseen = `-- name: SetAllFoldersUnseen :exec
 UPDATE folders SET unseen = 1
 `
