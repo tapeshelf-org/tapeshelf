@@ -291,13 +291,16 @@ func (p *page) do(what string, action chromedp.Action[chromedp.Void]) {
 // each frame. If another page loads meanwhile, it goes on there. But it does not
 // know that another page is about to load, so the expression must be false on the
 // old one.
+//
+// The scripts of a page run after its HTML is there, and what happens before that is lost, such as a
+// change of a field. So the expression counts only when they have run.
 func (p *page) waitUntil(what, expression string) {
 	p.t.Helper()
 	// chromedp.Poll needs eval, which the policy of the pages forbids.
 	look := chromedp.Evaluate[chromedp.Void](`new Promise((done, failed) => {
 		const look = () => {
 			try {
-				if (`+expression+`) return done();
+				if (performance.getEntriesByType("navigation")[0].domContentLoadedEventEnd > 0 && (`+expression+`)) return done();
 			} catch (e) {
 				if (document.readyState !== "loading") return failed(e);
 			}

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/chromedp/chromedp"
 
@@ -166,6 +167,34 @@ func TestTabsShareNothing(t *testing.T) {
 	}
 	if got, want := value[string](second, state), ",,,true,visible"; got != want {
 		t.Errorf("the second tab has %s, want %s", got, want)
+	}
+}
+
+// TestWaitForTheScripts goes to a page whose script comes long after its HTML.
+func TestWaitForTheScripts(t *testing.T) {
+	t.Parallel()
+	html := make(chan struct{})
+	p := open(t, serve(t, document(`<a href="/late">late</a>`, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/late" {
+			w.Header().Set("Content-Type", "text/html")
+			fmt.Fprint(w, `<!DOCTYPE html><html lang="en"><title>Late</title><link rel="icon" href="data:,"><script src="/late.js" defer></script><button>go</button><img src="/seen">`)
+			return
+		}
+		if r.URL.Path == "/seen" { // the browser has read the HTML
+			w.WriteHeader(http.StatusNoContent)
+			close(html)
+			return
+		}
+		<-html
+		time.Sleep(100 * time.Millisecond)
+		w.Header().Set("Content-Type", "text/javascript")
+		fmt.Fprint(w, `document.addEventListener("DOMContentLoaded", () => { document.querySelector("button").onclick = (e) => { e.target.textContent = "done"; }; });`)
+	})))
+	p.click("a")
+	p.waitUntil("the other page is there", `document.title === "Late" && document.querySelector("button") !== null`)
+	p.run(`document.querySelector("button").click()`)
+	if got := value[string](p, `document.querySelector("button").textContent`); got != "done" {
+		t.Errorf("the button says %q, so nothing has heard the click", got)
 	}
 }
 
