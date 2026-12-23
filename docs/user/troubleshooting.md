@@ -107,6 +107,8 @@ Every file is compared with the catalog before it goes on the new tape, and the 
 
 If files are missing on the new tape because nothing had them, its page says how many, and has a list. They stay in the catalog. The day on which another tape has them, a job adds them by itself.
 
+If this page has no plan but says "Nobody knows everything that is on T001", the catalog knows no file of this tape, so there is nothing to rebuild yet. Press **Check the tape** there and insert it. The check reads its files and adds them to the catalog, also if the tape stays marked as damaged. After that, the page has the plan.
+
 > [!NOTE]
 > A tape of a **Snapshot** collection is not rebuilt. This is on purpose: the next snapshot puts all of today's folders on a new tape. The page says which snapshots other tapes still have, and offers **Take a snapshot now**. [Snapshots](snapshots.md#if-a-tape-is-lost-or-damaged) says more.
 

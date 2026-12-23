@@ -25,6 +25,12 @@ func otherSuspect(p *app.RecoveryPlan) { p.Others[0].Tape.Suspect = true }
 func notFull(p *app.RecoveryPlan)      { p.Tape.Full, p.Copies = false, nil }
 func packed(p *app.RecoveryPlan)       { p.Tape.Trip = 7 }
 func inPlaceOf(p *app.RecoveryPlan)    { p.Tape.Replaces = "T003" }
+func unlisted(p *app.RecoveryPlan)     { p.Tape.Unlisted = true }
+
+// nothing makes a tape of which the catalog knows no file.
+func nothing(p *app.RecoveryPlan) {
+	p.Files, p.OnNAS, p.OnTapes, p.Nowhere = catalog.Amount{}, catalog.Amount{}, catalog.Amount{}, catalog.Amount{}
+}
 
 func goesTo(d data, place string) data {
 	d.trips = []library.Trip{{ID: 7, To: place}}
@@ -45,7 +51,6 @@ func TestLostDoubts(t *testing.T) {
 	nothingGone := func(p *app.RecoveryPlan) { p.OnNAS, p.Nowhere, p.Folders = p.Files, catalog.Amount{}, nil }
 	one := catalog.Amount{Files: 1, Bytes: 1}
 	oneGone := func(p *app.RecoveryPlan) { p.OnNAS.Files, p.Nowhere = p.Files.Files-1, one }
-	unlisted := func(p *app.RecoveryPlan) { p.Tape.Unlisted = true }
 	for _, tt := range []struct {
 		name    string
 		d       data
@@ -122,10 +127,6 @@ func TestLostDoubts(t *testing.T) {
 
 // A page says why there is no button, what each button leaves out and what to buy.
 func TestRebuildSays(t *testing.T) {
-	unlisted := func(p *app.RecoveryPlan) { p.Tape.Unlisted = true }
-	nothing := func(p *app.RecoveryPlan) {
-		p.Files, p.OnNAS, p.OnTapes, p.Nowhere = catalog.Amount{}, catalog.Amount{}, catalog.Amount{}, catalog.Amount{}
-	}
 	wasRead := func(p *app.RecoveryPlan) { p.Damage = &library.Damage{Reading: catalog.Reading{Readable: p.Files}} }
 	refused := func(p *app.RecoveryPlan) { p.Refused = "The staging folder has no room for the files of T005." }
 	tooOld := func(p *app.RecoveryPlan) { p.CannotRead = []string{"T101"} }
@@ -148,7 +149,10 @@ func TestRebuildSays(t *testing.T) {
 	}{
 		{"nobody knows all of it", of(t, fixture.Everyday, "T005", unlisted), nil, []string{"Check T005 first", "T005 can have files that the catalog does not know"}, []string{"Rebuild now"}},
 		{"damaged, and nobody knows all of it", of(t, fixture.Everyday, "T005", is(library.Damaged), unlisted), []string{"Rebuild now"}, []string{"T005 can have files that the catalog does not know", "So check the tape first", "Then rebuild it."}, nil},
-		{"damaged, and nobody knows any of it", of(t, fixture.Everyday, "T005", is(library.Damaged), unlisted, nothing), nil, []string{"Nobody knows everything that is on T005", "So check the tape first"}, []string{"Rebuild now"}},
+		{"damaged, and nobody knows any of it", of(t, fixture.Everyday, "T005", is(library.Damaged), unlisted, nothing), nil, []string{"Nobody knows everything that is on T005", "So check the tape first", "Check the tape</button>"}, []string{"Rebuild now"}},
+		{"damaged, and a check has learned nothing", of(t, fixture.Everyday, "T005", is(library.Damaged), unlisted, nothing, wasRead), nil, []string{"not all of them can be read", "Check the tape</button>"}, []string{"Rebuild now"}},
+		{"lost, and nobody knows any of it", of(t, fixture.Everyday, "T005", is(library.Lost), unlisted, nothing), nil, []string{"Nobody knows everything that is on T005"}, []string{"Rebuild now", "Check the tape"}},
+		{"nobody knows any of it, and too old", noDrive(of(t, fixture.Everyday, "T005", is(library.Damaged), unlisted, nothing)), nil, []string{"No drive here can read T005, so it cannot be checked."}, []string{"Check the tape</button>"}},
 		{"damaged, and a check has learned a part", of(t, fixture.Everyday, "T005", is(library.Damaged), unlisted, wasRead), []string{"Rebuild now"}, []string{"not all of them can be read", "Clean the drive and check the tape again."}, []string{"So check the tape first"}},
 		{"lost, and nobody knows all of it", of(t, fixture.Everyday, "T005", is(library.Lost), unlisted), []string{"Rebuild now"}, []string{"T005 can have files that the catalog does not know"}, []string{"So check the tape first"}},
 		{"refused", of(t, fixture.Everyday, "T005", is(library.Lost), refused), nil, []string{"This cannot be done now", "The staging folder has no room"}, []string{"Rebuild now"}},

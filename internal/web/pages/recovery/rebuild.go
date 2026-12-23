@@ -213,7 +213,11 @@ func newStop(d data, now time.Time) *NoticeVM {
 			Links: []ui.Link{{Label: copy.RebuildMarkLost, Href: routes.TapeLost(t.ID)}, tape},
 		}
 	case p.Files.Files == 0 && t.Unlisted:
-		return &NoticeVM{Kind: ui.BoxBad, Title: copy.UnlistedTitle(t.ID), Text: unlistedNote(p), Links: []ui.Link{tape}}
+		n := &NoticeVM{Kind: ui.BoxBad, Title: copy.UnlistedTitle(t.ID), Text: unlistedNote(p), Links: []ui.Link{tape}}
+		if hasTape(d) { // also after a check that has failed, because there is nothing else to do here
+			offerCheck(d, n)
+		}
+		return n
 	case p.Files.Files == 0:
 		return &NoticeVM{Kind: ui.BoxPanel, Title: copy.RebuildNotNeeded, Text: copy.RecoveryNoFiles, Links: []ui.Link{tape}}
 	case p.Nowhere.Files == p.Files.Files && !hasTape(d):

@@ -451,6 +451,9 @@ func TestRebuild(t *testing.T) {
 		{"waits", of(t, fixture.Everyday, "T005", is(library.Lost), rebuilds, func(p *app.RecoveryPlan) { p.Rebuild.State = job.Waiting }), "Job #62 rebuilds this volume", "", 0, 0},
 		{"lacks files", of(t, fixture.Everyday, "T006", lacks), "T006 lacks 3 files", "", 0, 0},
 		{"first tape", of(t, fixture.FreshInstall, "T001", is(library.Damaged)), "There is nothing to rebuild", "", 0, 0},
+		{"no file is known", of(t, fixture.Everyday, "T005", is(library.Damaged), unlisted, nothing), "Nobody knows everything that is on T005", "", 0, 0},
+		{"no file is known and lost", of(t, fixture.Everyday, "T005", is(library.Lost), unlisted, nothing), "Nobody knows everything that is on T005", "", 0, 0},
+		{"no file is known and in use", of(t, fixture.Everyday, "T005", is(library.Damaged), unlisted, nothing, needsJob), "Nobody knows everything that is on T005", "", 0, 0},
 	}
 	for _, tt := range tests {
 		vm := newRebuild(tt.d, golden.Now)
@@ -481,7 +484,7 @@ func TestRebuild(t *testing.T) {
 		}
 		p := tt.d.plan
 		unknown := p.Tape.Condition == library.Damaged || p.Tape.Suspect
-		if want := hasTape(tt.d) && unknown && p.Files.Files > 0 && p.Job == 0 && (p.Damage == nil || p.Damage.NotRead.Files > 0); (len(offers) == 1) != want || want && offers[0].URL != routes.TapeCheck(p.Tape.ID) {
+		if want := hasTape(tt.d) && unknown && (p.Files.Files > 0 || p.Tape.Unlisted) && p.Job == 0 && (p.Damage == nil || p.Damage.NotRead.Files > 0); (len(offers) == 1) != want || want && offers[0].URL != routes.TapeCheck(p.Tape.ID) {
 			t.Errorf("%s: the page offers %+v", tt.name, offers)
 		}
 		// As long as somebody has the old tape, the page says to keep it.

@@ -1,0 +1,26 @@
+<section id="recovery-rebuild-T005" class="stack" aria-label="Rebuild a damaged tape">
+  <div class="box box--warn">
+    <div class="recovery-notice">
+      <div class="grow">
+        <h2>T005 is marked as damaged</h2>
+        <p>It does not count as a copy. Keep it until the volume is rebuilt, because some of it may still read. It counts again if a check reads all of it without an error.</p>
+      </div>
+      <div class="row">
+        <a class="btn" href="/tapes/T005/lost">What happened to it</a>
+      </div>
+    </div>
+  </div>
+  <div class="box box--bad">
+    <div class="recovery-notice">
+      <div class="grow">
+        <h2>Nobody knows everything that is on T005</h2>
+        <p>T005 can have files that the catalog does not know: the list of them was damaged, or nobody has read it. So nobody can say whether they exist somewhere else. A rebuild copies only the files that the catalog knows. So check the tape first: the check reads the other files and adds them to the catalog, also if the tape stays marked as damaged. Then rebuild it. Job #58 needs T005 now. This page changes when the job knows more.</p>
+      </div>
+      <div class="row">
+        <a class="btn" href="/tapes?tape=T005">Show the tape</a>
+        <a class="btn" href="/jobs">See the job</a>
+      </div>
+    </div>
+  </div>
+  <div id="recovery-job-T005" class="recovery-job" role="status"></div>
+</section>

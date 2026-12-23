@@ -363,11 +363,16 @@ func TestRebuildADamagedTapeWithoutAList(t *testing.T) {
 				}
 
 				unchanged := s.untouched(tapes[0])
+				// The catalog knows no file of the tape, so there is no plan, but the check that leads to one.
+				rebuildPage := routes.Fragment("recovery-rebuild-T001")
+				s.wantPage(rebuildPage, "Nobody knows everything that is on T001", "Check the tape")
+				s.press("POST", routes.TapeCheck("T001"), "recovery-rebuild-T001", nil, 200, "needs T001 now")
+				check := s.unfinished()[0].ID
 				s.insert(tapes[0])
-				check := s.check()
 				s.wait(check, "done")
 				unchanged()
 				s.want("after the check", s.states(), "T001 lto5 damaged", "T002 lto5 full")
+				s.wantPage(rebuildPage, "Rebuild now")
 				lost, err := s.library().Recovery(t.Context(), "T001")
 				s.must(err)
 				if lost.Tape.Unlisted == readable || lost.Nowhere.Files != lost.Files.Files || lost.Damage == nil || lost.Damage.Readable != lost.Files {
@@ -389,7 +394,7 @@ func TestRebuildADamagedTapeWithoutAList(t *testing.T) {
 					s.wantLog(check, "The catalog has the content of every file now that is on T001.")
 				} else {
 					s.wantLog(check, "“"+broken+"” on T001 cannot be read, and the catalog knows nothing about it.")
-					s.wantPage(routes.Fragment("recovery-rebuild-T001"), "not all of them can be read", "the new tape gets what can be read")
+					s.wantPage(rebuildPage, "not all of them can be read", "the new tape gets what can be read")
 				}
 
 				made := s.blank()
