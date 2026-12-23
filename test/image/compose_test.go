@@ -54,12 +54,17 @@ func TestComposeFiles(t *testing.T) {
 	}
 
 	config(t, copy.SetupCompose)
+	// Compose adds the lists of both files up, and Compose 2 refuses a rule that is there twice.
+	without := regexp.MustCompile(`(?m)^ +device_cgroup_rules:\n( +- "c .*\n)+`).ReplaceAllString(whole, "")
+	if without == whole {
+		t.Fatal("compose.yml has no device_cgroup_rules")
+	}
 	for variable, part := range map[string]string{
 		"TAPESHELF_DRIVE_DEVICE":  copy.DrivesCompose,
 		"TAPESHELF_TRUSTED_PROXY": copy.SettingsAccessCompose,
 		"TAPESHELF_NTFY_URL":      copy.SettingsNotifyCompose,
 	} {
-		if env := config(t, whole, "services:\n  tapeshelf:\n"+part); env[variable] == "" {
+		if env := config(t, without, "services:\n  tapeshelf:\n"+part); env[variable] == "" {
 			t.Errorf("with the example, there is no %s", variable)
 		}
 	}

@@ -9,6 +9,7 @@ package image
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -126,14 +127,19 @@ func changed(t *testing.T, file, name, image string, change func(project, servic
 	service["platform"] = "linux/amd64"
 	service["pull_policy"] = "never"
 	var volumes []any
-	for _, v := range service["volumes"].([]any) {
+	// Each has a name, because Docker 28 refuses a read-only volume without one.
+	named := map[string]any{}
+	for i, v := range service["volumes"].([]any) {
 		volume := v.(map[string]any)
 		if volume["source"] != "/dev" {
-			volume = map[string]any{"type": "volume", "target": volume["target"], "read_only": volume["read_only"] == true}
+			source := fmt.Sprintf("folder-%d", i)
+			named[source] = map[string]any{}
+			volume = map[string]any{"type": "volume", "source": source, "target": volume["target"], "read_only": volume["read_only"] == true}
 		}
 		volumes = append(volumes, volume)
 	}
 	service["volumes"] = volumes
+	project["volumes"] = named
 	change(project, service)
 
 	content, err := json.Marshal(project)
