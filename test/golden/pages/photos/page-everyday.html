@@ -144,7 +144,7 @@
               <div class="stack" data-photogrid-load="T003" hidden>
                 <button type="button" id="photos-changed:post:/collections/photos/previews/load:T003" class="btn" hx-action="/collections/photos/previews/load" hx-method="post" hx-target="#photos-changed" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;tape&#34;:&#34;T003&#34;}">Load from T003</button>
               </div>&#32;
-              <button type="button" id="photos-changed:delete:/collections/photos/previews" class="btn" hx-action="/collections/photos/previews" hx-method="delete" hx-target="#photos-changed" hx-swap="outerMorph" hx-sync="drop" hx-confirm="Delete the previews of this collection from tapeshelf? Those that no tape has stay. The photos and the tapes stay as they are. Until you load the previews from a tape again, you only see names here.">Delete these previews from tapeshelf</button>&#32;
+              <a id="dialog:/collections/photos/previews/delete" class="btn" href="/collections/photos/previews/delete" hx-get="/collections/photos/previews/delete" hx-target="#photos-dialog-place" hx-swap="innerHTML" hx-sync="#photos-dialog-place:replace" aria-haspopup="dialog">Delete these previews from tapeshelf</a>&#32;
               <p class="hint">A new size is made from the NAS right away. Tapes already written keep the size they have, also when you load previews from them. Deleting only frees space here; the copies on tape stay. A video shows one frame.</p>
             </div>
           </div>
@@ -163,6 +163,7 @@
           </div>
         </aside>
       </div>
+      <div id="photos-dialog-place" hx-morph-skip></div>
       <script src="/static/VERSION/photogrid.js" defer></script>
     </main>
     <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>

@@ -3,6 +3,7 @@ package settings
 import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/collections"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/photos"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 )
@@ -11,11 +12,7 @@ templ CatalogPage(vm CatalogPageVM) {
 	@Frame(vm.Frame) {
 		@vm.Form
 		@collections.LeftOutBox(vm.LeftOut)
-		@ui.DialogPlace(placeID) {
-			if vm.Dialog != nil {
-				@DeleteDialog(*vm.Dialog)
-			}
-		}
+		@ui.DialogPlace(photos.DeletePlaceID)
 	}
 }
 
@@ -294,8 +291,8 @@ templ Previews(vm PreviewsVM) {
 							<td class="muted">{ p.Kept }</td>
 							<td class="num muted">
 								{ p.Uses }
-								if p.ActionURL != "" && ui.May(ctx, "DELETE", p.ActionURL) {
-									@ui.DialogBtn(p.Delete)
+								if p.Delete.URL != "" {
+									@photos.DeleteBtn(p.Delete)
 								}
 							</td>
 						</tr>
@@ -324,55 +321,4 @@ templ Previews(vm PreviewsVM) {
 		}
 		<p class="hint">{ copy.SettingsPreviewsKinds }</p>
 	</div>
-}
-
-// DeleteDialog says how many previews go and how many stay, before anything is deleted.
-templ DeleteDialog(vm DeleteVM) {
-	@ui.Dialog(vm.Dialog) {
-		@DeletePreviews(vm)
-	}
-}
-
-// DeletePreviews is what the dialog has below its title.
-templ DeletePreviews(vm DeleteVM) {
-	<div id={ vm.ID } class="stack settings-delete">
-		if vm.Why == "" || vm.Stay != "" {
-			@ui.KV() {
-				if vm.Why == "" {
-					@ui.KVRow(copy.SettingsPreviewsGo) {
-						{ vm.Go }
-					}
-				}
-				if vm.Stay != "" {
-					@ui.KVRow(copy.SettingsPreviewsStay) {
-						{ vm.Stay }
-						if vm.Why == "" {
-							<div class="hint">{ copy.SettingsPreviewsStayWhy }</div>
-						}
-					}
-				}
-			}
-		}
-		if vm.Why != "" {
-			<p>{ vm.Why }</p>
-		} else {
-			<p class="small">{ copy.SettingsPreviewsAfter }</p>
-		}
-		@ui.ActionError(vm.ID, "")
-		<div class="row">
-			if vm.Why == "" {
-				@ui.ActionBtn(vm.Delete)
-			}
-			@ui.DialogClose(copy.SettingsPreviewsNo, ui.Size40)
-		</div>
-	</div>
-}
-
-// DeleteFailed is the dialog if nobody can say what would be deleted.
-templ DeleteFailed(dialog ui.DialogProps, message string) {
-	@ui.Dialog(dialog) {
-		@ui.BoxPart() {
-			<p class="error" role="alert">{ message }</p>
-		}
-	}
 }

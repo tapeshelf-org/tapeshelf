@@ -175,13 +175,13 @@ func TestManyPhotos(t *testing.T) {
 // something that is not saved. It is the last one, because the others need the previews.
 func (l library50k) deletePreviews(t *testing.T) {
 	p := openSized(t, l.site+routes.SettingsCatalog(), 390, 844)
-	const prefix, open, dialog = "#settings-catalog-prefix", "#settings-previews .btn", "#settings-previews-dialog"
+	const prefix, button, dialog = "#settings-catalog-prefix", "#settings-previews .btn", "#photos-dialog"
 	p.run(`document.querySelector("` + prefix + `").select()`)
 	p.press("K")
 
 	ask := func() {
 		t.Helper()
-		p.run(`document.querySelector("` + open + `").focus()`)
+		p.run(`document.querySelector("` + button + `").focus()`)
 		p.press(kb.Enter)
 		p.waitUntil("the dialog says what would be deleted", `document.querySelector("`+dialog+`")?.open && document.querySelector("`+dialog+`").contains(document.activeElement)`)
 	}
@@ -193,7 +193,7 @@ func (l library50k) deletePreviews(t *testing.T) {
 		t.Errorf("the page is %d px wide", wide)
 	}
 	p.press(kb.Escape)
-	p.waitUntil("the dialog is closed, and the focus is back", `!document.querySelector("`+dialog+`")?.open && document.activeElement.matches("`+open+`")`)
+	p.waitUntil("the dialog is closed, and the focus is back", `!document.querySelector("`+dialog+`")?.open && document.activeElement.matches("`+button+`")`)
 
 	ask()
 	p.run(`document.querySelector("` + dialog + ` .btn--solid").focus()`)
@@ -204,6 +204,14 @@ func (l library50k) deletePreviews(t *testing.T) {
 	}
 	ask()
 	p.waitUntil("nothing more can go", `document.querySelector("`+dialog+`").innerText.includes("17,699 previews") && !document.querySelector("`+dialog+` .btn--solid")`)
+
+	// The page Photos opens the same one.
+	p = open(t, l.site+routes.Photos("photos"))
+	const same = `[aria-haspopup="dialog"]`
+	p.click(same)
+	p.waitUntil("the dialog is on the page Photos", `document.querySelector("`+dialog+`")?.open && document.querySelector("`+dialog+`").innerText.includes("17,699 previews")`)
+	p.press(kb.Escape)
+	p.waitUntil("the focus is back on the button", `!document.querySelector("`+dialog+`")?.open && document.activeElement.matches('`+same+`')`)
 }
 
 // selectAndRestore looks around, selects whole months and years, and restores them. The grid

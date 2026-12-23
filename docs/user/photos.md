@@ -62,7 +62,7 @@ If tapeshelf does not keep the previews of some months, you see these months wit
 2. You should see a job on **Jobs**. If the tape is not in the drive, the job asks for it. It only reads the tape, and only the previews. <!-- hardware: how long a real LTO-5 drive takes to load the previews of a full tape -->
 3. The pictures appear on the page **Photos** while the job runs. They stay for at least 30 days, also if your setting would not keep them.
 
-**Delete these previews from tapeshelf** in the box does the opposite and frees the room. It asks first. The photos and the tapes stay as they are, and previews that no tape has stay too. **Settings › Catalog & previews** has the same for each collection.
+**Delete these previews from tapeshelf** in the box does the opposite and frees the room. A dialog first says how many previews go, under **Deleted here**, and how many stay, under **Stay here**, because no tape has them. **Delete from tapeshelf** then deletes them, and **Keep them** changes nothing. The photos and the tapes stay as they are. **Delete…** in **Settings › Catalog & previews** opens the same dialog for each collection.
 
 ## The page on the tape itself
 

@@ -24,6 +24,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
 	"github.com/tapeshelf-org/tapeshelf/internal/eventstream"
+	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	previewing "github.com/tapeshelf-org/tapeshelf/internal/preview"
@@ -66,6 +67,7 @@ func send(t *testing.T, a source, r *http.Request) *httptest.ResponseRecorder {
 	mux.HandleFunc("GET /collections/{id}/photos/months", h.Months)
 	mux.HandleFunc("GET /collections/{id}/photos/files", h.Files)
 	mux.HandleFunc("GET /previews/{id}", h.Preview)
+	mux.HandleFunc("GET /collections/{id}/previews/delete", h.AskDelete)
 	rec := httptest.NewRecorder()
 	accesstest.As(accesstest.Owner, mux).ServeHTTP(rec, r)
 	return rec
@@ -336,6 +338,65 @@ func TestClassesHaveStyles(t *testing.T) {
 	for _, class := range classes {
 		if !regexp.MustCompile(`\.` + class + `[^\w-]`).Match(css) {
 			t.Errorf("app.css has no rule for .%s", class)
+		}
+	}
+}
+
+// deleter has previews, and a job that may be in the way.
+type deleter struct {
+	*fixture.App
+	d   app.PreviewsToDelete
+	err error
+}
+
+func (a *deleter) PreviewsToDelete(context.Context, string) (app.PreviewsToDelete, error) {
+	return a.d, a.err
+}
+
+// The dialog says exactly what goes and what stays, and has a button only if something can go.
+func TestDialogToDeletePreviews(t *testing.T) {
+	a := &deleter{App: fixture.Open(fixture.Everyday)}
+	ask := func(target string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, "/collections/photos/previews/delete", nil)
+		if target != "" {
+			r.Header.Set("HX-Target", "div#"+target)
+		}
+		return send(t, a, r)
+	}
+	const button = `hx-action="/collections/photos/previews"`
+	for name, tt := range map[string]struct {
+		d      previewing.Deletable
+		job    int64
+		want   []string
+		button bool
+	}{
+		"some stay": {previewing.Deletable{Files: 12000, Bytes: 150_000_000, StayFiles: 1, StayBytes: 20_000}, 0,
+			[]string{"12,000 previews · 150 MB", "1 preview · 20 KB", "nobody could load them back", "only names"}, true},
+		"all go":        {previewing.Deletable{Files: 3, Bytes: 1000}, 0, []string{"3 previews · 1.0 KB"}, true},
+		"all stay":      {previewing.Deletable{StayFiles: 5, StayBytes: 1000}, 0, []string{"5 previews · 1.0 KB", "so they all stay"}, false},
+		"none":          {previewing.Deletable{}, 0, []string{"There are no previews of this collection"}, false},
+		"a job is busy": {previewing.Deletable{Files: 3, Bytes: 1000}, 12, []string{"Job #12 loads previews"}, false},
+	} {
+		a.d = app.PreviewsToDelete{Collection: "Photos", Deletable: tt.d, LoadedBy: tt.job}
+		body := ask(DeletePlaceID).Body.String()
+		for _, want := range append(tt.want, "<dialog", "Delete the previews of Photos?") {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s: the dialog does not have %q: %s", name, want, body)
+			}
+		}
+		if strings.Contains(body, button) != tt.button || strings.Contains(body, "Stay here") != (tt.d.StayFiles > 0) || strings.Contains(body, "data-page") {
+			t.Errorf("%s: %s", name, body)
+		}
+	}
+
+	a.d = app.PreviewsToDelete{Collection: "Photos", LoadedBy: 12}
+	if body := ask("").Body.String(); !strings.Contains(body, `<nav class="sidebar"`) || !strings.Contains(body, `data-page="/collections/photos/photos"`) || !strings.Contains(body, "Job #12") {
+		t.Errorf("the address alone answers with %s", body)
+	}
+	a.err = fault.New(fault.NotFound, "There is no collection photos.")
+	for target, want := range map[string]string{DeletePlaceID: "<dialog", "": `<nav class="sidebar"`} {
+		if rec := ask(target); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "There is no collection photos.") || !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("without the collection: %d %s", rec.Code, rec.Body)
 		}
 	}
 }

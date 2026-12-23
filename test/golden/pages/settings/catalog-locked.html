@@ -674,7 +674,7 @@
                         <td class="muted">last 10 years</td>
                         <td class="num muted">
                           160 MB&#32;
-                          <a id="dialog:/settings/catalog/previews/photos" class="btn btn--32" href="/settings/catalog/previews/photos" hx-get="/settings/catalog/previews/photos" hx-target="#settings-previews-place" hx-swap="innerHTML" hx-sync="#settings-previews-place:replace" aria-haspopup="dialog" aria-label="Delete…, Photos">Delete…</a>
+                          <a id="dialog:/collections/photos/previews/delete" class="btn btn--32" href="/collections/photos/previews/delete" hx-get="/collections/photos/previews/delete" hx-target="#photos-dialog-place" hx-swap="innerHTML" hx-sync="#photos-dialog-place:replace" aria-haspopup="dialog" aria-label="Delete…, Photos">Delete…</a>
                         </td>
                       </tr>
                     </tbody>
@@ -868,7 +868,7 @@
         </form>&#32;
         <p class="hint">A name that ends with / leaves out folders, any other one files, at any depth. * stands for any characters, ? for one.</p>
       </div>
-      <div id="settings-previews-place" hx-morph-skip></div>
+      <div id="photos-dialog-place" hx-morph-skip></div>
     </main>
     <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>
   </body>

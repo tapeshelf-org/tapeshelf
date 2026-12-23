@@ -1,0 +1,65 @@
+package photos
+
+import (
+	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
+)
+
+// DeleteBtn opens the dialog, for somebody who may delete previews. The page has a
+// ui.DialogPlace with the id DeletePlaceID.
+templ DeleteBtn(btn ui.DialogBtnProps) {
+	if ui.May(ctx, "GET", btn.URL) {
+		@ui.DialogBtn(btn)
+	}
+}
+
+// DeleteDialog says how many previews go and how many stay, before anything is deleted.
+templ DeleteDialog(vm DeleteVM) {
+	@ui.Dialog(vm.Dialog) {
+		@DeletePreviews(vm)
+	}
+}
+
+// DeletePreviews is what the dialog has below its title.
+templ DeletePreviews(vm DeleteVM) {
+	<div id={ vm.ID } class="stack photos-delete">
+		if vm.Why == "" || vm.Stay != "" {
+			@ui.KV() {
+				if vm.Why == "" {
+					@ui.KVRow(copy.PhotosDeleteGo) {
+						{ vm.Go }
+					}
+				}
+				if vm.Stay != "" {
+					@ui.KVRow(copy.PhotosDeleteStay) {
+						{ vm.Stay }
+						if vm.Why == "" {
+							<div class="hint">{ copy.PhotosDeleteStayWhy }</div>
+						}
+					}
+				}
+			}
+		}
+		if vm.Why != "" {
+			<p>{ vm.Why }</p>
+		} else {
+			<p class="small">{ copy.PhotosDeleteAfter }</p>
+		}
+		@ui.ActionError(vm.ID, "")
+		<div class="row">
+			if vm.Why == "" {
+				@ui.ActionBtn(vm.Delete)
+			}
+			@ui.DialogClose(copy.PhotosDeleteNo, ui.Size40)
+		</div>
+	</div>
+}
+
+// DeleteFailed is the dialog if nobody can say what would be deleted.
+templ DeleteFailed(dialog ui.DialogProps, message string) {
+	@ui.Dialog(dialog) {
+		@ui.BoxPart() {
+			<p class="error" role="alert">{ message }</p>
+		}
+	}
+}

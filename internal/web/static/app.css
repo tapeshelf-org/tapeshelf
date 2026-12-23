@@ -3604,8 +3604,8 @@ details > .settings-token { margin-top: var(--space-12); }
 	#settings-previews :is(th, td):last-child { padding-right: 0; }
 }
 #settings-previews .num .btn { display: flex; width: fit-content; margin: var(--space-6) 0 0 auto; }
-.settings-delete { padding: var(--space-18) var(--space-20); }
-.dialog:has(> .settings-delete) { width: min(560px, 100vw - 2 * var(--space-16)); }
+.photos-delete { padding: var(--space-18) var(--space-20); }
+.dialog:has(> .photos-delete) { width: min(560px, 100vw - 2 * var(--space-16)); }
 .table .settings-tick {
 	width: 80px;
 	text-align: center;

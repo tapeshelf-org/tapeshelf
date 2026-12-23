@@ -8,6 +8,7 @@ var photosBuilders = map[string]builder{
 	"PhotosFiles":  {"GET", routes.PhotosFiles("a b/c"), "GET /collections/{id}/photos/files"},
 	"Preview":      {"GET", routes.Preview(7, 160, "a b"), "GET /previews/{id}"},
 
-	"CollectionPreviews":     {"DELETE", routes.CollectionPreviews("a b/c"), "DELETE /collections/{id}/previews"},
-	"CollectionPreviewsLoad": {"POST", routes.CollectionPreviewsLoad("a b/c"), "POST /collections/{id}/previews/load"},
+	"CollectionPreviews":       {"DELETE", routes.CollectionPreviews("a b/c"), "DELETE /collections/{id}/previews"},
+	"CollectionPreviewsDelete": {"GET", routes.CollectionPreviewsDelete("a b/c"), "GET /collections/{id}/previews/delete"},
+	"CollectionPreviewsLoad":   {"POST", routes.CollectionPreviewsLoad("a b/c"), "POST /collections/{id}/previews/load"},
 }

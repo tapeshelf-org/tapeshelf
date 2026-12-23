@@ -92,7 +92,6 @@ const (
 	PhotosPreviewsNoTape = "nothing yet"
 	PhotosPreviewsFile   = "/_tapeshelf/previews.zip"
 	PhotosPreviewsDelete = "Delete these previews from tapeshelf"
-	PhotosPreviewsAsk    = "Delete the previews of this collection from tapeshelf? Those that no tape has stay. The photos and the tapes stay as they are. Until you load the previews from a tape again, you only see names here."
 	PhotosPreviewsHint   = "A new size is made from the NAS right away. Tapes already written keep the size they have, also when you load previews from them. Deleting only frees space here; the copies on tape stay. A video shows one frame."
 
 	PhotosWithout     = "Without tapeshelf"
@@ -106,3 +105,27 @@ func PhotosPreviewsMaybe(tape string) string {
 	return "Some photos are only on tape, and tapeshelf does not know which previews " + tape + " has. It may have those that are missing here."
 }
 func PhotosPreviewsUse(size, of string) string { return size + " · " + of }
+
+// The dialog that deletes the previews of one collection.
+const (
+	PhotosDeleteGo      = "Deleted here"
+	PhotosDeleteStay    = "Stay here"
+	PhotosDeleteStayWhy = "No tape that tapeshelf can rely on has them, so nobody could load them back."
+	PhotosDeleteNoneGo  = "No tape that tapeshelf can rely on has these previews, so they all stay. Write the photos to a tape first."
+	PhotosDeleteEmpty   = "There are no previews of this collection in tapeshelf."
+	PhotosDeleteAfter   = "The photos and the tapes stay as they are. Until you load the previews from a tape again, the page Photos shows only names for them."
+	PhotosDeleteYes     = "Delete from tapeshelf"
+	PhotosDeleteNo      = "Keep them"
+	PhotosDeleteFailed  = "Delete previews"
+)
+
+func PhotosDeleteTitle(collection string) string {
+	return "Delete the previews of " + collection + "?"
+}
+
+// PhotosDeleteMany has "12,000 previews" and their size.
+func PhotosDeleteMany(previews, size string) string { return previews + " · " + size }
+
+func PhotosDeleteLoading(job string) string {
+	return "Job #" + job + " loads previews of this collection. Cancel it first, or wait until it has ended."
+}

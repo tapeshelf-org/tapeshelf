@@ -46,6 +46,7 @@ type PageVM struct {
 	Grid               GridVM
 	Collection         string // for the form that restores
 	Previews           PreviewsVM
+	Dialog             *DeleteVM // nil unless the address is that of the dialog
 }
 
 // FilterVM is the form above the grid.
@@ -98,8 +99,8 @@ type LoadVM struct {
 type PreviewsVM struct {
 	Size, Keep, GPS string
 	Here            string
-	OnTape          string // the tapes, or ""
-	Delete          ui.Action
+	OnTape          string            // the tapes, or ""
+	Delete          ui.DialogBtnProps // without a URL if there are none
 	Load            []LoadVM
 }
 
@@ -237,9 +238,7 @@ func newPreviews(d data) PreviewsVM {
 		if p.Collection == d.collection.ID && p.Bytes > 0 {
 			here := slices.DeleteFunc(slices.Clone(d.months), func(m app.PhotoMonth) bool { return m.Previews != app.PreviewLocal })
 			vm.Here = copy.PhotosPreviewsUse(format.Bytes(p.Bytes), years(here))
-			vm.Delete = ui.Action{
-				Label: copy.PhotosPreviewsDelete, URL: routes.CollectionPreviews(d.collection.ID), Method: "DELETE", Target: "#" + changedID, Confirm: copy.PhotosPreviewsAsk,
-			}
+			vm.Delete = ui.DialogBtnProps{Label: copy.PhotosPreviewsDelete, URL: routes.CollectionPreviewsDelete(d.collection.ID), Place: DeletePlaceID}
 		}
 	}
 	var tapes []string

@@ -17,8 +17,8 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/collections"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/photos"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
-	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 )
 
@@ -35,9 +35,8 @@ const (
 )
 
 type CatalogPageVM struct {
-	Frame  FrameVM
-	Form   templ.Component
-	Dialog *DeleteVM // nil unless the address is that of the dialog
+	Frame FrameVM
+	Form  templ.Component
 	// LeftOut is the fragment collections.LeftOutID. It is outside of the form, which has no
 	// place for a form of its own.
 	LeftOut templ.Component
@@ -77,15 +76,6 @@ type PreviewsVM struct {
 	Others          string
 }
 
-// DeleteVM is the dialog that deletes the previews of a collection.
-type DeleteVM struct {
-	Dialog   ui.DialogProps
-	ID       string // of the part that the button replaces
-	Go, Stay string // how many, or empty for none
-	Why      string // nothing can be deleted
-	Delete   ui.Action
-}
-
 // KeptVM is a row of what tapeshelf keeps about a file.
 type KeptVM struct {
 	Name, Example, Where string
@@ -117,8 +107,7 @@ type KeyVM struct{ Name, Value string }
 // PreviewVM is a collection with previews.
 type PreviewVM struct {
 	Name, Href, Size, Kept, Uses string
-	ActionURL                    string // deletes them; empty if there are none
-	Delete                       ui.DialogBtnProps
+	Delete                       ui.DialogBtnProps // without a URL if there are none
 }
 
 func keeping(c config.CatalogSettings) map[string]config.Setting[bool] {
@@ -237,18 +226,18 @@ func newPreviews(status app.PreviewsStatus, collections []collection.Collection)
 	}
 	others := 0
 	for _, c := range collections {
-		photos := c.Settings.Photos
-		if photos == nil {
+		set := c.Settings.Photos
+		if set == nil {
 			others++
 			continue
 		}
 		one := PreviewVM{
-			Name: c.Name, Href: routes.Photos(c.ID), Size: copy.SettingsPreviewsPixels(strconv.Itoa(photos.PreviewPx)),
-			Kept: strings.ToLower(copy.CollectionKeep(photos.KeepLocal)), Uses: copy.SettingsPreviewsNone,
+			Name: c.Name, Href: routes.Photos(c.ID), Size: copy.SettingsPreviewsPixels(strconv.Itoa(set.PreviewPx)),
+			Kept: strings.ToLower(copy.CollectionKeep(set.KeepLocal)), Uses: copy.SettingsPreviewsNone,
 		}
 		if bytes := uses[c.ID]; bytes > 0 {
-			one.Uses, one.ActionURL = format.Bytes(bytes), routes.CollectionPreviews(c.ID)
-			one.Delete = ui.DialogBtnProps{Label: copy.SettingsPreviewsDelete, Of: c.Name, URL: routes.SettingsPreviews(c.ID), Place: placeID, Size: ui.Size32}
+			one.Uses = format.Bytes(bytes)
+			one.Delete = ui.DialogBtnProps{Label: copy.SettingsPreviewsDelete, Of: c.Name, URL: routes.CollectionPreviewsDelete(c.ID), Place: photos.DeletePlaceID, Size: ui.Size32}
 		}
 		vm.Rows = append(vm.Rows, one)
 	}
@@ -257,34 +246,6 @@ func newPreviews(status app.PreviewsStatus, collections []collection.Collection)
 	}
 	if others > 0 {
 		vm.Others = copy.SettingsPreviewsOthers(format.Count(others))
-	}
-	return vm
-}
-
-func newDelete(id string, d app.PreviewsToDelete) DeleteVM {
-	vm := DeleteVM{ID: sse.ID(deleteID, id)}
-	vm.Dialog = ui.DialogProps{
-		ID: "settings-previews-dialog", Title: copy.SettingsPreviewsTitle(d.Collection), Close: copy.SettingsPreviewsNo,
-		Opener: ui.DialogBtnID(routes.SettingsPreviews(id)),
-	}
-	many := func(files, bytes int64) string {
-		if files == 0 {
-			return ""
-		}
-		return copy.SettingsPreviewsMany(format.CountOf(files, "preview", "previews"), format.Bytes(bytes))
-	}
-	vm.Go, vm.Stay = many(d.Files, d.Bytes), many(d.StayFiles, d.StayBytes)
-	switch {
-	case d.LoadedBy != 0:
-		vm.Why = copy.SettingsPreviewsLoading(strconv.FormatInt(d.LoadedBy, 10))
-	case vm.Go == "" && vm.Stay == "":
-		vm.Why = copy.SettingsPreviewsEmpty
-	case vm.Go == "":
-		vm.Why = copy.SettingsPreviewsNoneGo
-	}
-	vm.Delete = ui.Action{
-		Label: copy.SettingsPreviewsYes, Method: "DELETE", URL: routes.CollectionPreviews(id), Target: "#" + vm.ID,
-		Kind: ui.BtnSolid, Size: ui.Size40,
 	}
 	return vm
 }

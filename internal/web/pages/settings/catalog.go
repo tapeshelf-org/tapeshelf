@@ -3,7 +3,6 @@ package settings
 import (
 	"context"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/a-h/templ"
@@ -21,7 +20,6 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/collections"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
-	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
 )
 
@@ -33,7 +31,6 @@ type CatalogApp interface {
 	UpcomingNumbers(ctx context.Context) (library.Upcoming, error)
 	BackupPlaces(ctx context.Context) ([]app.BackupPlace, error)
 	Previews(ctx context.Context) (app.PreviewsStatus, error)
-	PreviewsToDelete(ctx context.Context, collection string) (app.PreviewsToDelete, error)
 
 	BackUpCatalog(ctx context.Context) (app.CatalogStatus, error)
 	DownloadBackup(ctx context.Context, name string) (*backup.Download, error)
@@ -47,10 +44,6 @@ const (
 	previewsID = "settings-previews"
 	// onTapeID says that a collection has the folder of the backups.
 	onTapeID = "settings-backup-on-tape"
-	// deleteID is in the dialog that deletes previews, once for each collection, and placeID is
-	// where that goes.
-	deleteID = "settings-previews-delete"
-	placeID  = "settings-previews-place"
 )
 
 type CatalogHandler struct {
@@ -89,19 +82,12 @@ func NewCatalog(rd render.Renderer, live *sse.Live, a CatalogApp, now func() tim
 		vm, err := h.previews(ctx)
 		return Previews(vm), err
 	}, events.PreviewsProgress{}, events.CollectionUpdated{})
-	live.AddFor(deleteID, access.Read, func(ctx context.Context, id string) (templ.Component, error) {
-		d, err := h.app.PreviewsToDelete(ctx, id)
-		return DeletePreviews(newDelete(id, d)), err
-	})
 	return h
 }
 
-func (h *CatalogHandler) Page(w http.ResponseWriter, r *http.Request) { h.page(w, r, nil) }
-
-// page has a dialog over it, or nil.
-func (h *CatalogHandler) page(w http.ResponseWriter, r *http.Request, dialog *DeleteVM) {
+func (h *CatalogHandler) Page(w http.ResponseWriter, r *http.Request) {
 	live := h.live.Page(r)
-	vm := CatalogPageVM{Form: live.Fragment(catalogID), Dialog: dialog, LeftOut: live.Fragment(collections.LeftOutID)}
+	vm := CatalogPageVM{Form: live.Fragment(catalogID), LeftOut: live.Fragment(collections.LeftOutID)}
 	live.Inside(backupID)
 	live.Inside(onTapeID)
 	live.Inside(previewsID)
@@ -156,29 +142,6 @@ func (h *CatalogHandler) previews(ctx context.Context) (PreviewsVM, error) {
 	}
 	status, err := h.app.Previews(ctx)
 	return newPreviews(status, collections), err
-}
-
-// DeletePreviews answers with the dialog for a button of the page. Anybody else gets the page
-// with the dialog over it. The button in it sends what the page Photos sends, too.
-func (h *CatalogHandler) DeletePreviews(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	_, target, _ := strings.Cut(r.Header.Get("HX-Target"), "#")
-	d, err := h.app.PreviewsToDelete(r.Context(), id)
-	vm := newDelete(id, d)
-	switch {
-	case err != nil && target == placeID:
-		h.render.FailPage(w, r, err, func(message string) templ.Component {
-			vm.Dialog.Title = copy.SettingsPreviewsFailed
-			return DeleteFailed(vm.Dialog, message)
-		})
-	case err != nil:
-		h.live.Page(r).Fail(w, layout.Settings, err)
-	case target == placeID:
-		h.render.OK(w, r, DeleteDialog(vm))
-	default:
-		vm.Dialog.PageURL = routes.SettingsCatalog()
-		h.page(w, r, &vm)
-	}
 }
 
 // BackUp starts a backup and does not wait for it.

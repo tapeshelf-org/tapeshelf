@@ -39,6 +39,11 @@ templ Page(vm PageVM) {
 				}
 			</aside>
 		</div>
+		@ui.DialogPlace(DeletePlaceID) {
+			if vm.Dialog != nil {
+				@DeleteDialog(*vm.Dialog)
+			}
+		}
 		if !vm.Empty {
 			<script src={ routes.Static("photogrid.js") } defer></script>
 		}
@@ -191,7 +196,7 @@ templ previews(vm PreviewsVM, settings string) {
 			</div>
 		}
 		if vm.Delete.URL != "" {
-			@ui.ActionBtn(vm.Delete)
+			@DeleteBtn(vm.Delete)
 		}
 		<p class="hint">{ copy.PhotosPreviewsHint }</p>
 	}

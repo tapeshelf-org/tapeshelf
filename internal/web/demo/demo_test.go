@@ -52,6 +52,36 @@ func TestJobs(t *testing.T) {
 	golden.Check(t, "jobs", templ.Raw(dropStream.ReplaceAllString(body, "")))
 }
 
+// The page with the photos and the settings of the catalog ask before previews are deleted, with
+// the same dialog. The request that deletes them is nowhere else on either page.
+func TestOneDialogDeletesPreviews(t *testing.T) {
+	demo := server()
+	opens := regexp.MustCompile(`<a id="dialog:[^"]*"[^>]* hx-get="([^"]*/collections/photos/previews/delete)" hx-target="#([^"]*)"`)
+	reader := accesstest.As(access.Caller{Scope: access.Read}, New(slog.New(slog.DiscardHandler), true))
+	dialogs := map[string]bool{}
+	for _, page := range []string{routes.Photos("photos"), routes.SettingsCatalog()} {
+		body := ask(demo, "GET", URL(fixture.Everyday, page)).Body.String()
+		if strings.Contains(body, `hx-action="`+URL(fixture.Everyday, routes.CollectionPreviews("photos"))+`"`) {
+			t.Errorf("%s deletes the previews without the dialog", page)
+		}
+		found := opens.FindAllStringSubmatch(body, -1)
+		if len(found) != 1 || !strings.Contains(body, `<div id="`+found[0][2]+`" hx-morph-skip>`) {
+			t.Fatalf("%s has %q for the dialog, or no place for it", page, found)
+		}
+		rec := ask(demo, "GET", found[0][1], "HX-Request", "true", "HX-Target", "div#"+found[0][2])
+		if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Body.String(), "<dialog") || !strings.Contains(rec.Body.String(), copy.PhotosDeleteGo) {
+			t.Errorf("%s: status %d: %s", page, rec.Code, rec.Body)
+		}
+		dialogs[rec.Body.String()] = true
+		if opens.MatchString(ask(reader, "GET", URL(fixture.Everyday, page)).Body.String()) {
+			t.Errorf("%s offers the dialog to somebody who may only read", page)
+		}
+	}
+	if len(dialogs) != 1 {
+		t.Errorf("there are %d dialogs for one task", len(dialogs))
+	}
+}
+
 // notice is the box "Demo data" with the links to the other scenarios.
 var notice = regexp.MustCompile(`(?s)<section class="demo".*?</section>`)
 

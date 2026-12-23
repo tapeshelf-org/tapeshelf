@@ -47,11 +47,6 @@ func SettingsAccess() string { return "/settings/access" }
 
 func SettingsCatalog() string { return "/settings/catalog" }
 
-// SettingsPreviews is the dialog that deletes the previews of a collection from tapeshelf.
-func SettingsPreviews(collection string) string {
-	return SettingsCatalog() + "/previews/" + url.PathEscape(collection)
-}
-
 // Tokens takes a new token for the API.
 func Tokens() string { return "/tokens" }
 

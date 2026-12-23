@@ -95,7 +95,8 @@ func askAs(scope access.Scope, h http.HandlerFunc, method, path string, form url
 	rec := httptest.NewRecorder()
 	accesstest.As(access.Caller{Scope: scope}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h(w, r.WithContext(ui.WithMay(r.Context(), func(method, url string) bool {
-			return method == "GET" && !strings.HasPrefix(url, routes.CatalogBackupFile("")) || scope == access.Admin
+			reads := method == "GET" && !strings.HasPrefix(url, routes.CatalogBackupFile("")) && url != routes.CollectionPreviewsDelete("photos")
+			return reads || scope == access.Admin
 		})))
 	})).ServeHTTP(rec, r)
 	return rec

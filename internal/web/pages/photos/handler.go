@@ -42,6 +42,7 @@ type App interface {
 	Preview(ctx context.Context, file int64, pixels int) (app.PreviewImage, error)
 
 	LoadPreviews(ctx context.Context, collection, tape string) (*job.Job, error)
+	PreviewsToDelete(ctx context.Context, collection string) (app.PreviewsToDelete, error)
 	DeletePreviews(ctx context.Context, collection string) error
 }
 
@@ -77,6 +78,10 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 	live.AddFor(headID, access.Read, h.part(func(vm PageVM) templ.Component { return Head(vm) }), events.CollectionUpdated{}, events.TapeUpdated{})
 	live.AddFor(previewsID, access.Read, h.part(func(vm PageVM) templ.Component { return Previews(vm) }),
 		events.CollectionUpdated{}, events.TapeUpdated{}, events.PreviewsProgress{})
+	live.AddFor(deleteID, access.Read, func(ctx context.Context, id string) (templ.Component, error) {
+		d, err := h.app.PreviewsToDelete(ctx, id)
+		return DeletePreviews(newDelete(id, d)), err
+	})
 	return h
 }
 
@@ -113,7 +118,10 @@ const (
 )
 
 // Page is the frame around the grid.
-func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) Page(w http.ResponseWriter, r *http.Request) { h.page(w, r, nil) }
+
+// page has a dialog over it, or nil.
+func (h *Handler) page(w http.ResponseWriter, r *http.Request, dialog *DeleteVM) {
 	d, err := h.load(r.Context(), r.PathValue("id"))
 	if err != nil {
 		h.live.Page(r).Fail(w, layout.Collections, err)
@@ -122,6 +130,7 @@ func (h *Handler) Page(w http.ResponseWriter, r *http.Request) {
 	r = r.WithContext(context.WithValue(r.Context(), onceKey{}, d))
 	live := h.live.Page(r)
 	vm := newPage(d, r.URL.Query(), h.now())
+	vm.Dialog = dialog
 	vm.Changed, vm.Progress = live.Fragment(changedID), live.Fragment(progressID)
 	vm.Head, vm.PreviewsBox = live.Fragment(sse.ID(headID, d.collection.ID)), live.Fragment(sse.ID(previewsID, d.collection.ID))
 	vm.Shell = live.Shell(d.collection.Name, layout.Collections)

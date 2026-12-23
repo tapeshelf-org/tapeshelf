@@ -687,18 +687,7 @@ const (
 	SettingsPreviewsKinds  = "Only collections of the kind Photos have previews. Every tape keeps its own previews, whatever is kept here."
 	SettingsPreviewsNobody = "None of your collections has previews."
 	SettingsPreviewsChoose = "see the collections"
-
-	// The dialog that deletes the previews of one collection.
-	SettingsPreviewsDelete  = "Delete…"
-	SettingsPreviewsGo      = "Deleted here"
-	SettingsPreviewsStay    = "Stay here"
-	SettingsPreviewsStayWhy = "No tape that tapeshelf can rely on has them, so nobody could load them back."
-	SettingsPreviewsNoneGo  = "No tape that tapeshelf can rely on has these previews, so they all stay. Write the photos to a tape first."
-	SettingsPreviewsEmpty   = "There are no previews of this collection in tapeshelf."
-	SettingsPreviewsAfter   = "The photos and the tapes stay as they are. Until you load the previews from a tape again, the page Photos shows only names for them."
-	SettingsPreviewsYes     = "Delete from tapeshelf"
-	SettingsPreviewsNo      = "Keep them"
-	SettingsPreviewsFailed  = "Delete previews"
+	SettingsPreviewsDelete = "Delete…"
 
 	SettingsDuties      = "Scans and checks"
 	SettingsScanAt      = "Scan every day at"
@@ -762,17 +751,6 @@ func SettingsBackupOf(at string) string { return " the backup of " + at }
 // SettingsBackupFailed is about the last try. problem is a sentence.
 func SettingsBackupFailed(at, problem string) string {
 	return "The last backup, " + at + ", has failed. " + problem
-}
-
-func SettingsPreviewsTitle(collection string) string {
-	return "Delete the previews of " + collection + "?"
-}
-
-// SettingsPreviewsMany has "12,000 previews" and their size.
-func SettingsPreviewsMany(previews, size string) string { return previews + " · " + size }
-
-func SettingsPreviewsLoading(job string) string {
-	return "Job #" + job + " loads previews of this collection. Cancel it first, or wait until it has ended."
 }
 
 func SettingsPreviewsPixels(n string) string { return n + " px" }

@@ -56,7 +56,6 @@ func settingsScreens(s *site) {
 	if a, ok := appFor[settings.CatalogApp](s); ok {
 		h := settings.NewCatalog(s.render, s.live, a, s.now)
 		s.mux.HandleFunc("GET /settings/catalog", access.Read, h.Page)
-		s.mux.HandleFunc("GET /settings/catalog/previews/{id}", access.Manage, h.DeletePreviews)
 		s.mux.HandleFunc("POST /catalog/backup", access.Admin, h.BackUp)
 		s.mux.HandleFunc("GET /settings/catalog/backups/{name}", access.Admin, h.Download)
 		forms = append(forms, h)

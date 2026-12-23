@@ -25,6 +25,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/preview"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/collections"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/photos"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 	"github.com/tapeshelf-org/tapeshelf/test/golden"
@@ -57,7 +58,7 @@ func TestCatalogPage(t *testing.T) {
 
 func TestCatalogPageForReaders(t *testing.T) {
 	body := askAs(access.Read, handlers(fixture.Open(fixture.Everyday)).catalog.Page, "GET", "/settings/catalog", nil).Body.String()
-	for _, wrong := range []string{routes.CatalogBackupFile(""), copy.SettingsBackupGet, routes.SettingsPreviews(""), "<form", "hx-patch", `hx-action="/`, `type="submit"`, `type="hidden"`, ` name="numbering.prefix"`} {
+	for _, wrong := range []string{routes.CatalogBackupFile(""), copy.SettingsBackupGet, routes.CollectionPreviewsDelete("photos"), "<form", "hx-patch", `hx-action="/`, `type="submit"`, `type="hidden"`, ` name="numbering.prefix"`} {
 		if strings.Contains(body, wrong) {
 			t.Errorf("a reader gets %s", wrong)
 		}
@@ -298,7 +299,7 @@ func TestNoNumbersLeft(t *testing.T) {
 }
 
 func TestPreviewsOfCollections(t *testing.T) {
-	photos := func(id, keep string) collection.Collection {
+	some := func(id, keep string) collection.Collection {
 		return collection.Collection{ID: id, Name: strings.ToUpper(id), Settings: collection.Settings{Photos: &collection.PhotoSettings{PreviewPx: 256, KeepLocal: keep}}}
 	}
 	games := collection.Collection{ID: "games", Name: "Games"}
@@ -311,8 +312,8 @@ func TestPreviewsOfCollections(t *testing.T) {
 	}{
 		"nothing":     {nil, nil, nil, "", ""},
 		"no photos":   {nil, []collection.Collection{games}, nil, "", "The other collection"},
-		"not yet":     {nil, []collection.Collection{photos("a", "none")}, []PreviewVM{{Name: "A", Href: "/collections/a/photos", Size: "256 px", Kept: "none, read from tape", Uses: "none yet"}}, "", ""},
-		"two of four": {[]preview.Usage{{Collection: "a", Bytes: 2_000_000}, {Collection: "b", Bytes: 3_000_000}}, []collection.Collection{photos("a", "5y"), games, photos("b", "1y"), games}, []PreviewVM{{Name: "A", Href: "/collections/a/photos", Size: "256 px", Kept: "last 5 years", Uses: "2.0 MB"}, {Name: "B", Href: "/collections/b/photos", Size: "256 px", Kept: "last year", Uses: "3.0 MB"}}, "5.0 MB", "Other 2 collections"},
+		"not yet":     {nil, []collection.Collection{some("a", "none")}, []PreviewVM{{Name: "A", Href: "/collections/a/photos", Size: "256 px", Kept: "none, read from tape", Uses: "none yet"}}, "", ""},
+		"two of four": {[]preview.Usage{{Collection: "a", Bytes: 2_000_000}, {Collection: "b", Bytes: 3_000_000}}, []collection.Collection{some("a", "5y"), games, some("b", "1y"), games}, []PreviewVM{{Name: "A", Href: "/collections/a/photos", Size: "256 px", Kept: "last 5 years", Uses: "2.0 MB"}, {Name: "B", Href: "/collections/b/photos", Size: "256 px", Kept: "last year", Uses: "3.0 MB"}}, "5.0 MB", "Other 2 collections"},
 		"an exporter": {[]preview.Usage{{Collection: "games", EntryBytes: 4_000_000}}, []collection.Collection{games}, nil, "4.0 MB", "The other collection"},
 	} {
 		vm := newPreviews(app.PreviewsStatus{File: "/data/previews.db", Usage: tt.used}, tt.collections)
@@ -322,8 +323,7 @@ func TestPreviewsOfCollections(t *testing.T) {
 		for i, want := range tt.rows {
 			if want.Uses != copy.SettingsPreviewsNone { // there is something to delete
 				id := strings.ToLower(want.Name)
-				want.ActionURL = routes.CollectionPreviews(id)
-				want.Delete = ui.DialogBtnProps{Label: "Delete…", Of: want.Name, URL: "/settings/catalog/previews/" + id, Place: placeID, Size: ui.Size32}
+				want.Delete = ui.DialogBtnProps{Label: "Delete…", Of: want.Name, URL: "/collections/" + id + "/previews/delete", Place: photos.DeletePlaceID, Size: ui.Size32}
 			}
 			if vm.Rows[i] != want {
 				t.Errorf("%s: %+v, want %+v", name, vm.Rows[i], want)
@@ -331,68 +331,6 @@ func TestPreviewsOfCollections(t *testing.T) {
 		}
 		if got := fmt.Sprint(vm.SummaryPictures); (got == "[{Pictures in the summary of Games 4.0 MB}]") != (name == "an exporter") || name != "an exporter" && got != "[]" {
 			t.Errorf("%s: the pictures of summaries are %s", name, got)
-		}
-	}
-}
-
-// deleter has previews, and a job that may be in the way.
-type deleter struct {
-	*household
-	d   app.PreviewsToDelete
-	err error
-}
-
-func (a *deleter) PreviewsToDelete(context.Context, string) (app.PreviewsToDelete, error) {
-	return a.d, a.err
-}
-
-// The dialog says exactly what goes and what stays, and has a button only if something can go.
-func TestDialogToDeletePreviews(t *testing.T) {
-	a := &deleter{household: open(t)}
-	h := handlers(a)
-	get := func(target string) *httptest.ResponseRecorder {
-		return ask(func(w http.ResponseWriter, r *http.Request) {
-			r.SetPathValue("id", "photos")
-			if target != "" {
-				r.Header.Set("HX-Target", "div#"+target)
-			}
-			h.catalog.DeletePreviews(w, r)
-		}, "GET", "/settings/catalog/previews/photos", nil)
-	}
-	const button = `hx-action="/collections/photos/previews"`
-	for name, tt := range map[string]struct {
-		d      preview.Deletable
-		job    int64
-		want   []string
-		button bool
-	}{
-		"some stay": {preview.Deletable{Files: 12000, Bytes: 150_000_000, StayFiles: 1, StayBytes: 20_000}, 0,
-			[]string{"12,000 previews · 150 MB", "1 preview · 20 KB", "nobody could load them back", "only names"}, true},
-		"all go":        {preview.Deletable{Files: 3, Bytes: 1000}, 0, []string{"3 previews · 1.0 KB"}, true},
-		"all stay":      {preview.Deletable{StayFiles: 5, StayBytes: 1000}, 0, []string{"5 previews · 1.0 KB", "so they all stay"}, false},
-		"none":          {preview.Deletable{}, 0, []string{"There are no previews of this collection"}, false},
-		"a job is busy": {preview.Deletable{Files: 3, Bytes: 1000}, 12, []string{"Job #12 loads previews"}, false},
-	} {
-		a.d = app.PreviewsToDelete{Collection: "Photos", Deletable: tt.d, LoadedBy: tt.job}
-		body := get(placeID).Body.String()
-		for _, want := range append(tt.want, "<dialog", "Delete the previews of Photos?") {
-			if !strings.Contains(body, want) {
-				t.Errorf("%s: the dialog does not have %q: %s", name, want, body)
-			}
-		}
-		if strings.Contains(body, button) != tt.button || strings.Contains(body, "Stay here") != (tt.d.StayFiles > 0) || strings.Contains(body, "data-page") {
-			t.Errorf("%s: %s", name, body)
-		}
-	}
-
-	a.d = app.PreviewsToDelete{Collection: "Photos", LoadedBy: 12}
-	if body := get("").Body.String(); !strings.Contains(body, `<nav class="sidebar"`) || !strings.Contains(body, `data-page="/settings/catalog"`) || !strings.Contains(body, "Job #12") {
-		t.Errorf("the address alone answers with %s", body)
-	}
-	a.err = fault.New(fault.NotFound, "There is no collection photos.")
-	for target, want := range map[string]string{placeID: "<dialog", "": `<nav class="sidebar"`} {
-		if rec := get(target); rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "There is no collection photos.") || !strings.Contains(rec.Body.String(), want) {
-			t.Errorf("without the collection: %d %s", rec.Code, rec.Body)
 		}
 	}
 }

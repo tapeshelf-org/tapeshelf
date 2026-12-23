@@ -995,7 +995,7 @@ As of December 23, 2026: 1470 decisions; 1447 with a test, 23 not testable here;
 | A damaged file in a load costs only the previews in it. | `internal/preview/loading` `TestDamaged` |
 | Loading leaves 1 GB free in the data folder and stops with a message otherwise. | `internal/preview/loading` `TestNoRoom` |
 | Loaded previews stay for at least 30 days whatever the setting. | `internal/preview` `TestLoadedPreviewsStay`; `internal/preview/loading` `TestLoadBack` |
-| "Delete these previews" removes all safe ones, also loaded ones, says first how many go and stay, and is refused during a load. | `internal/api` `TestLoadAndDeletePreviews`; `internal/preview` `TestLoadedPreviewsStay`; `test/browser` `TestManyPhotos` (part "delete the previews") |
+| "Delete these previews" removes all safe ones, also loaded ones, says first how many go and stay, and is refused during a load. | `internal/api` `TestLoadAndDeletePreviews`; `internal/preview` `TestLoadedPreviewsStay`; `test/browser` `TestManyPhotos` (part "delete the previews"); `internal/web/demo` `TestOneDialogDeletesPreviews` |
 | If the last tape with a preview is lost, it is made again if the photo is on the NAS, and returns when the tape is found. | `internal/preview` `TestTheTapeIsLostLater` |
 | A suspect tape still counts as having its previews, but nothing is deleted because of it. | `internal/preview` `TestTheTapeIsLostLater` ("the tape is only suspect"); `internal/preview` `TestTheOnlyPreviewStays` |
 | The date of a photo or video comes from the listed tags in order, then the file time. | `internal/preview` `TestWhenAPhotoWasTaken` |

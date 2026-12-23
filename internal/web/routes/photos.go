@@ -26,3 +26,6 @@ func CollectionPreviews(id string) string { return collection(id) + "/previews" 
 
 // CollectionPreviewsLoad reads previews back from a tape.
 func CollectionPreviewsLoad(id string) string { return CollectionPreviews(id) + "/load" }
+
+// CollectionPreviewsDelete is the dialog that asks before the previews are deleted.
+func CollectionPreviewsDelete(id string) string { return CollectionPreviews(id) + "/delete" }
