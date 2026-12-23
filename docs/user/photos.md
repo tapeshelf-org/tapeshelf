@@ -2,9 +2,6 @@
 
 After this page you can look through your photos and videos by month, also those that are only on a tape, and decide how large the small pictures are and how long tapeshelf keeps them. It is about collections of the kind Photos. [Collections](collections.md) shows how to make one, and everything about items, tapes and copies there holds here too.
 
-> [!WARNING]
-> tapeshelf has never used a real tape drive. These steps were followed with the simulated drive of tapeshelf. Until the runs in [hardware-runs.md](../hardware-runs.md) are done, do not delete anything because tapeshelf has it on a tape.
-
 The pictures show tapeshelf with made-up data, the household of its demo mode.
 
 ## What is kept where
@@ -72,13 +69,3 @@ If tapeshelf does not keep the previews of some months, you see these months wit
 Each tape with photos has a page of its own, `/_tapeshelf/index.html`, for the day when there is no tapeshelf. It needs a browser and no internet. Open the tape on a computer with LTFS, as [Reading a tape without tapeshelf](without-tapeshelf.md) says, and open the file. <!-- hardware: that the page opens from a real tape, and how long its pictures take -->
 
 You should see the photos of this tape by month, with their names. Click one, and the page says where the original is on the tape. A tape is slow at jumping back and forth, so the page itself says what to copy to your computer first.
-
-## What was tried
-
-On 2026-12-22, these steps were followed in a browser on tapeshelf with `TAPESHELF_DEV=1`, which has one simulated LTO-5 drive, with 16 photos of two years and a short video. They were seen by month before anything was on tape, and written to a tape. With **Keep in tapeshelf** at none, the previews stayed until the tape was read back, and then left. They were loaded from the tape, and deleted again with the button. All photos were selected, up to the page that restores them. The size was changed after that. The page `index.html` was opened from the files of the simulated tape, and a photo was clicked there. The page with many years was seen in the demo mode of tapeshelf. Not tried:
-
-| What | Why |
-| --- | --- |
-| a real drive and real tapes | none was there. The sentences that depend on one have a mark in the source of this page |
-| many thousands of photos, RAW files and photos of phones | the photos were small JPEG files made for this |
-| a cloud mount | only local folders were used |

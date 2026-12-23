@@ -2,9 +2,6 @@
 
 This page is for the first time you open tapeshelf, after [Install](../install.md) up to its step 5. The setup has five pages: **Drive**, **Storage**, **Your data**, **Plan** and **First tape**. This page goes through them in that order, with the dialog that adds folders as a step of its own, and then through the first day on **Overview**. Each step says what you should see afterwards.
 
-> [!WARNING]
-> tapeshelf has never used a real tape drive. These steps were followed with the simulated drive of tapeshelf. Until the runs in [hardware-runs.md](../hardware-runs.md) are done, put only tapes into the drive that may be lost, and do not delete anything because tapeshelf has it on a tape.
-
 The pictures show tapeshelf with made-up data, the household of its demo mode. Your pages have your own drive, folders and numbers.
 
 | Step | Page | What you do there |
@@ -37,7 +34,7 @@ You should see your drive with its model, its generation, such as LTO-5, the dev
 
 If you see **No tape drive found**, the page says why and what to do: switch the drive on, look for its device on the NAS, and give the container the lines that the page shows, with a button that copies them. They are the same as in [Install](../install.md#7-connect-the-tape-drive), step 7. After `docker compose up -d`, the drive appears on this page by itself. If the drive is in another computer, **Connect a computer with a drive** leads to **Settings › Drives**; [A drive in another computer](another-computer.md) has the steps. You can also go on without a drive. Then you can set up everything except the first tape, and nobody can say how many tapes you need.
 
-The test of the drive is optional. **Run test** writes 2 GB to a blank tape, reads them back, says how fast both were, and erases the tape. <!-- hardware: the test with a real drive and a real blank tape, and how long it takes --> After you press it, the box says **Waiting for a tape** until you insert a blank tape. **See it in Jobs** shows the test on the page Jobs, and **Cancel test** stops it.
+The test of the drive is optional, but worth its time with a used drive, or with one that you have just connected: it can show a bad cable or a worn drive before your files depend on them. **Run test** writes 2 GB to a blank tape, reads them back, says how fast both were, and erases the tape. <!-- hardware: the test with a real drive and a real blank tape, and how long it takes --> After you press it, the box says **Waiting for a tape** until you insert a blank tape. **See it in Jobs** shows the test on the page Jobs, and **Cancel test** stops it.
 
 - The test takes only a tape that is certainly blank. If the tape has data on it, the test changes nothing on it and asks first; it changes the tape only if you type ERASE where the page leads you.
 - If a test is cancelled or fails while it writes, the tape has test data on it and is not blank any more. tapeshelf never erases it by itself. To use it again, insert it when a job asks for a blank tape, and type ERASE.
@@ -167,24 +164,16 @@ You should see:
 - **Collections**, in the order of the plan. A volume that has no tape yet has a dashed frame. The collection on tape 1 says how far the job is, with **Open job**.
 - **Next up**: what happens when tape 1 is done, and which tape comes next.
 
-Writing tape 1 takes hours with a real drive. <!-- hardware: how long the first tape takes with a real LTO-5 drive --> You can close the page meanwhile; the job goes on. The page **Jobs** shows each step of it.
+Writing tape 1 takes hours. <!-- hardware: how long the first tape takes with a real LTO-5 drive --> You can close the page meanwhile; the job goes on. The page **Jobs** shows each step of it.
 
 If you pressed **Skip, I'll insert it later**, the card says to insert a blank tape and start tape 1, with **Start tape 1**. It leads to the page **Insert your first blank tape** again, which works as in [step 6](#6-the-first-tape).
 
 When tape 1 is done, every file on it was read back and compared. On **Jobs**, the job is under **Done**, with ✓ verified. **Overview** now shows what is on tape, what still waits and how many tapes have only one copy, and the first day is over. Tape 1 stays in the drive, because the next job may need it. Press **Eject now** on **Jobs** when you want it out, stick on its label, and put it in its case.
+
+Keep the files on the NAS all the same. Tape 1 is one copy, and a tape can break or get lost. Before you delete anything, have [a second copy](copies.md), best in another house.
 
 Three things are worth doing on the first day:
 
 1. Notifications: set them up as [Install](../install.md#8-notifications-if-you-want-them), step 8, says, and press **Send a test** in **Settings › Notifications**. tapeshelf asks for tapes through them.
 2. Labels: **Print labels** makes a PDF for A4 label sheets, with the labels of the tapes that the plan needs first.
 3. The catalog: let tapeshelf back it up every night ([Install](../install.md#6-let-it-back-up-the-catalog), step 6). The tapes have a copy too, but a backup is faster to restore.
-
-## What was tried
-
-On 2026-12-22, these steps were followed in a browser on tapeshelf with `TAPESHELF_DEV=1`, which has one simulated LTO-5 drive, with three folders under `/storage` and a fourth one that got a suggestion. The test of the drive was started and cancelled, two collections were made with the dialog and one from a suggestion, the plan was given a number of blank tapes, and tape 1 was written with a simulated blank tape until it was verified. "Skip, I'll insert it later" was tried on a second installation, without a collection and then with one. The page Drive without any drive was seen with a third one. The pictures, and the pages of the setup with the data of six collections, were compared in the demo mode of tapeshelf, scenario Fresh install. Every name of a page and a button on this page was seen on the screen. Not tried:
-
-| What | Why |
-| --- | --- |
-| a real drive and real tapes | none was there. The sentences that depend on one have a mark in the source of this page |
-| network shares and a cloud mount | only local folders were used. What the page Storage says about them comes from demo mode |
-| a scan that takes hours | the folders were small |

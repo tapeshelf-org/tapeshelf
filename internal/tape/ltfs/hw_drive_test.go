@@ -26,8 +26,8 @@ import (
 // With TAPESHELF_HW_BACKEND=file, as in the image tier, each "tape" is a directory that
 // the programs write, and an emulated drive reads the same files for the SCSI commands.
 //
-// Otherwise it erases the tape in a real drive many times, and leaves it blank. Nobody
-// has run it like that yet. A person has to name both:
+// Otherwise it erases the tape in a real drive many times, and leaves it blank. A person
+// has to name both:
 //
 //	TAPESHELF_HW_DEVICE     the SCSI generic device, such as /dev/sg1
 //	TAPESHELF_HW_CARTRIDGE  the serial number in the chip of the cartridge, as

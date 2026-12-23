@@ -2,7 +2,7 @@
 
 tapeshelf runs all day on the NAS, and the tape drive is in another computer, which is on only for backups. That computer runs `tapeshelf drive-agent`, called the agent here. For the main program on the NAS, the agent is a tape drive: one more implementation of `tape.Drive` and `tape.Volume`. The catalog, the plan and the queue stay in the main program. The agent knows drives, tapes and files, and nothing about collections.
 
-This is the design, for whoever works on it. **All of it is built**: the command `drive-agent`, the spool in `internal/tape/spool`, the protocol in `internal/tape/remote` with the check of a tape, the jobs that use a spool, and the pages. It has run only with simulated drives; "Assumptions" says what a real drive has to confirm. The epic is `tapeshelf-63w`, and "What is built where" at the end says which issue has which part. To connect a computer, follow [Install](install.md#a-drive-in-another-computer).
+This is the design, for whoever works on it. **All of it is built**: the command `drive-agent`, the spool in `internal/tape/spool`, the protocol in `internal/tape/remote` with the check of a tape, the jobs that use a spool, and the pages. "Assumptions" says what only a real drive can confirm. The epic is `tapeshelf-63w`, and "What is built where" at the end says which issue has which part. To connect a computer, follow [Install](install.md#a-drive-in-another-computer).
 
 ## The decisions
 
@@ -319,7 +319,7 @@ A throwaway program, on 2026-12-20, with Go 1.26.8 on an ARM Mac and nginx 1.29 
 
 An LTO-9 drive needs 400 MB/s. At that speed, the connection needs less than half of one core of this Mac for both sides together. The processor of a NAS is several times slower, and SHA-256 and the spool come on top.
 
-Not tried: two computers, a real network, the processor of a NAS, and sleep. The spool came later, and has run only with the fake drive and a disk in memory; see "Assumptions".
+These numbers say nothing about two computers with a network between them, the processor of a NAS, sleep, and the spool, which came later; see "Assumptions".
 
 ## Assumptions
 

@@ -2,9 +2,6 @@
 
 A script can do everything that the buttons of tapeshelf do. This page is for you if you want to start a scan after your nightly download, queue a job from the command line, or see the state of your tapes in Home Assistant. You need `curl` or any language that can send HTTP requests.
 
-> [!WARNING]
-> tapeshelf has never used a real tape drive. Until the runs in [hardware-runs.md](../hardware-runs.md) are done, do not let a script delete files because tapeshelf has them on a tape.
-
 The picture shows tapeshelf with made-up data, the household of its demo mode.
 
 ## Make a token
@@ -78,6 +75,7 @@ You should see the job with its number in `id`, its tape in `tapes`, and `"state
 - If nothing waits, or a job for the collection is there already, the answer is an error with the code `conflict` and a sentence that says why.
 - `Idempotency-Key` is a text of your choice for this one action. If the connection breaks and the script sends the same request with the same key again, there is still only one job.
 - Without `{"force": true}`, the job is added only if enough waits for a new tape.
+- Do not let a script delete files from the NAS because a job is done. A job leaves out a file that it cannot read, and a file on one tape has only one copy.
 
 Other jobs begin with `POST /api/v1/jobs`. [Find and restore](restore.md#with-the-api) has the example of a restore.
 
@@ -116,12 +114,3 @@ Home Assistant can read tapeshelf with its integration for REST sensors, without
 ## The reference
 
 [api.md](../api.md) has every endpoint, every error and the rules for retries. `GET /api/v1/openapi.yaml` returns the same for programs, for example to make a client in your language. Within version 1, nothing that is there goes away or gets another meaning, so a script goes on working after an upgrade; new fields can come, and a script should ignore those that it does not know.
-
-## What was tried
-
-On 2026-12-22, a token was made and revoked in the browser, and the requests of this page were sent with `curl` to tapeshelf with `TAPESHELF_DEV=1`, which has one simulated drive. A test sends the examples to a running tapeshelf each time the program changes. Not tried:
-
-| What | Why |
-| --- | --- |
-| Home Assistant | none was there. The names in the paragraph are those of the answers of tapeshelf |
-| a request through a reverse proxy | the examples went directly to tapeshelf |

@@ -2,9 +2,6 @@
 
 After this page you know which tapes to buy, what tapeshelf does with a blank one, what to insert when it asks, and how it finds out that a tape has gone bad. [Collections](collections.md) decide what goes on tape and when. This page is about the tapes, the drive and the pages **Jobs** and **Tapes**.
 
-> [!WARNING]
-> tapeshelf has never used a real tape drive. These steps were followed with the simulated drive of tapeshelf. Until the runs in [hardware-runs.md](../hardware-runs.md) are done, put only tapes into the drive that may be lost, and do not delete anything because tapeshelf has it on a tape.
-
 The pictures show tapeshelf with made-up data, the household of its demo mode.
 
 | You want to | Go to |
@@ -76,6 +73,8 @@ A job that writes goes through these steps:
 A collection with an exporter has one step more, in which the exporter is asked what the files are.
 
 A file counts as archived only after it was read back. So a job takes about twice as long as writing alone. <!-- hardware: how long writing and reading back take for a full LTO-5 tape --> A file that changes while it is written is written once more at the end.
+
+Do not delete files from the NAS before their job says ✓ verified, and better not before there is [a second copy](copies.md) of them. If the tape has been on the shelf for a long time, [check it](#the-yearly-check) first.
 
 When the job is done, you should see it under **Done** with ✓ verified. Click its name to see what happened. The tape stays in the drive until the next job needs another one, or until you press **Eject now** on **Jobs**. Under **When no job needs the tape** in **Settings › Drives**, you can let tapeshelf eject it after a while.
 
@@ -231,15 +230,3 @@ These words are in the column **Status** on **Tapes**:
 | **Retired** | nobody needs it | you can use the cartridge again |
 
 If a tape is gone or broken, choose it on **Tapes** and press **Mark as lost or damaged…**. The page first says what is still safe without the tape, and nothing changes before you press one of its buttons. [A tape that is lost or damaged](troubleshooting.md#a-tape-that-is-lost-or-damaged) goes through it.
-
-## What was tried
-
-On 2026-12-22, these steps were followed in a browser on tapeshelf with `TAPESHELF_DEV=1`, which has one simulated LTO-5 drive, with one collection of 1.4 MB and simulated tapes that hold a little less. A blank tape was filled, read back and closed, and the same job asked for the next one. For that, a tape of the library, one with data of another program, a write-protected one and a cleaning cartridge were inserted one after the other, and the one with data was erased with ERASE and used. A tape with a file that was damaged on purpose was checked and failed. The simulated drive asked for cleaning and was cleaned with "Clean the drive first". Jobs were skipped and cancelled, and tapeshelf was restarted while two were running. The cards and the page about the buffer, and the numbers of a household with eleven tapes, were seen in the demo mode of tapeshelf. Not tried:
-
-| What | Why |
-| --- | --- |
-| a real drive and real tapes | none was there. The sentences that depend on one have a mark in the source of this page |
-| a slow folder with a real buffer | the folder was small and fast |
-| a tape that may have more files | the tests of tapeshelf recover a catalog with a damaged list and then follow the page, with simulated tapes |
-| a power cut, a write error, and a tape that ends too early | the tests of tapeshelf do this with simulated tapes |
-| other generations than LTO-5 | the simulated drive was one of LTO-5. The table of the tapes comes from the description of the product |

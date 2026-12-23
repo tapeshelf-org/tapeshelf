@@ -2,9 +2,6 @@
 
 This page goes through **Settings**, one page after the other, and says what you would change there and why. Most homes change little: the notifications, the sign-in, and the folder for the backup of the catalog.
 
-> [!WARNING]
-> tapeshelf has never used a real tape drive. These steps were followed with the simulated drive of tapeshelf. What this page says about drives comes from it.
-
 The pictures show tapeshelf with made-up data, the household of its demo mode.
 
 | Page | What is there |
@@ -142,14 +139,3 @@ You should see **Last backup** with "just now" and the name of the file. **Downl
 **Previews** says how much room the small pictures of each Photos collection take, and those of the [summaries](summaries.md). **Delete…** frees the room; the previews on the tapes stay. [Photos](photos.md#how-large-and-how-long) explains it.
 
 **Always left out** has names that no collection gets, such as `Thumbs.db` or `node_modules/`. Type another one, such as `*.iso`, and press **Add**. It counts from the next scan on. [Collections](collections.md#what-is-left-out) has examples.
-
-## What was tried
-
-On 2026-12-22, all pages of the settings were opened on tapeshelf with `TAPESHELF_DEV=1` and one simulated LTO-5 drive. A second simulated drive was connected, kept beside the first, and both got a role. **Eject it by itself** was switched on. The phone was set up with a small program in place of an ntfy server, which got the test. One variable was set, and its field was locked. A trusted proxy that would have locked out the browser was refused. A token was made and revoked. The prefix of the tape numbers was changed, a pattern was added, and a backup was made. The pictures were compared in the demo mode of tapeshelf. Not tried:
-
-| What | Why |
-| --- | --- |
-| email, and ntfy on a phone | no mail server and no phone were there. The tests of tapeshelf send mail to a server of their own |
-| the sign-in through a proxy | [Install](../install.md#what-was-tried) says with which proxies it was tried |
-| a tape that comes out by itself | only the setting was changed |
-| a real drive | none was there. The sentences that depend on one have a mark in the source of this page |

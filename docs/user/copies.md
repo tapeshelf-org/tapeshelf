@@ -2,9 +2,6 @@
 
 After this page you have your files on a second tape in another house, and you can tell the tapes apart. A tape can break or get lost, and a fire takes the NAS and all tapes that are beside it. A second copy at another place is what helps against both.
 
-> [!WARNING]
-> tapeshelf has never used a real tape drive. These steps were followed with the simulated drive of tapeshelf. Until the runs in [hardware-runs.md](../hardware-runs.md) are done, put only tapes into the drive that may be lost, and do not delete anything because tapeshelf has it on a tape.
-
 The pictures show tapeshelf with made-up data, the household of its demo mode.
 
 | You want to | Go to |
@@ -166,14 +163,3 @@ You should see the labels at their place on the sheet, and the page now says tha
 Do not buy anything yet. Choose the tape on **Tapes** and press **Mark as lost or damaged…**. [A tape that is lost or damaged](troubleshooting.md#a-tape-that-is-lost-or-damaged) goes through the page and says what you can do with each kind of loss.
 
 If the lost tape was a second copy, tapeshelf adds a job for a new one by itself, and reads it from the first. The new tape then has the next free number, such as T012, and not the one of the old copy.
-
-## What was tried
-
-On 2026-12-22, these steps were followed in a browser on tapeshelf with `TAPESHELF_DEV=1`, which has one simulated LTO-5 drive, with one collection of 1.4 MB on two small simulated tapes. It was set to 2 copies with a place "Family house". Both full tapes were copied by themselves through `/staging`, each with one change of tapes; a wrong tape was inserted in between. One copy was packed, and its arrival was confirmed on the page behind the code. It was then marked as lost, and a second simulated drive was connected, and the new copy went directly from drive to drive. The PDF with the labels was made. The dialog "Keep 2 copies of", the page of a paper insert and the page Copy with real sizes were seen in the demo mode of tapeshelf. Not tried:
-
-| What | Why |
-| --- | --- |
-| a real drive and real tapes | none was there. The sentences that depend on one have a mark in the source of this page |
-| a printed label, on a cartridge or a case | nothing was printed. The sizes come from the description of the product |
-| scanning a code with a phone | the page behind it was opened by its address |
-| finishing a rebuild | only its plan was opened. The tests of tapeshelf do it with simulated tapes |

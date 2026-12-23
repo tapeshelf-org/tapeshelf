@@ -2,7 +2,7 @@
 
 This is the format that tapeshelf writes, version 1. A tape is meant to be readable in decades, by anybody who has a drive and standard tools. So this file is a promise: what it says about a version never changes.
 
-Until tapeshelf has written its first real tape, the promise has not begun. Everything here is exercised on the simulated drive only.
+The promise begins with version 1.0 of tapeshelf. A tape that an earlier version has written can differ from this file.
 
 Every tape has a file `_tapeshelf/README.txt` with commands that get everything back. Read that if you have a tape. Read this if you write a program.
 

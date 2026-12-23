@@ -15,7 +15,6 @@
 - **Dates and times as `internal/web/format` writes them** (`AGENTS.md`, "URLs, words and formats"): a date of this year has no year ("Dec 12" where a mockup has "Dec 12, 2026"); a time that may stay on the page for hours is a date and a time ("catalog synced Dec 18, 21:21" where a mockup has "3 min ago"); a time near now is relative ("19 min ago" where a mockup has "today 21:05"); an estimate is rounded by `format.About` ("about 23 h" where a mockup has "about a day").
 - **Copies and previews as `docs/product.md` has them** (the decision of the owner of 2026-12-19): pages offer 1 or 2 copies, 3 only through the API; there is no choice of how copy 2 is made, because it follows from the kind; previews and their settings are only in Photos collections (03, 10, 11, 31).
 - **A button "Copy"** below each block of text that is meant to be pasted into compose.yml or a terminal.
-- **The warning that tapeshelf has never used a real tape drive** (01, 28), until the first test on one; `internal/web/copy/settings.go` says when it goes.
 - **Notes that only demo mode has**: the box "Demo data", "An example from some weeks later" above the pages about one collection in the scenario Migration (35, `docs/product.md`, "Demo mode"), and "This is an example. Nothing has happened to the catalog of this household." on Recovery (27).
 - **The notes in violet** that begin with "mockup:", the states below a dashed line, and the dashed frames of the summary screens are only in the mockups.
 

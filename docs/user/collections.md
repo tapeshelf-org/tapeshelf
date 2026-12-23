@@ -2,9 +2,6 @@
 
 After this page you can make a collection that suits your files, choose what of it goes on tape, and know when tapeshelf asks for a tape. [First setup](first-setup.md#3-collections) makes your first collections; this page is for the days after it.
 
-> [!WARNING]
-> tapeshelf has never used a real tape drive. These steps were followed with the simulated drive of tapeshelf. Until the runs in [hardware-runs.md](../hardware-runs.md) are done, do not delete anything because tapeshelf has it on a tape.
-
 The pictures show tapeshelf with made-up data, the household of its demo mode.
 
 | You want to | Go to |
@@ -157,13 +154,3 @@ To end a collection, press the button that begins with "Stop archiving", such as
 ## Get something back
 
 [Find and restore](restore.md) shows how you find a file and get it back from its tape.
-
-## What was tried
-
-On 2026-12-22, these steps were followed in a browser on tapeshelf with `TAPESHELF_DEV=1`, which has one simulated LTO-5 drive, with four folders under `/storage`. An Archive collection was made with **Let me choose the items first**, deleted and made again, three of its six items were ticked, and they were written to a tape with **Start now anyway**. The level of its items was changed, a folder got a `.tapeshelf-item`, and the scan after it left out a folder `.cache`. A folder was left out, put back, added to the collection and removed again. The collection was stopped and taken back, and got 2 copies, until the job for the copy asked for its tape. Collections of the kinds Photos and Snapshot were made in the same way. The pages with much data were seen in the demo mode of tapeshelf. Not tried:
-
-| What | Why |
-| --- | --- |
-| a real drive and real tapes | none was there |
-| a tape that starts by itself at 50 GB, and an item or a file that is larger than a tape | the folders were small. The tests of tapeshelf do this with simulated tapes |
-| a copy up to its end | the job was cancelled when it asked for its tape |

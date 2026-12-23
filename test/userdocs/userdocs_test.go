@@ -97,6 +97,7 @@ func TestEachCheckFindsItsMistake(t *testing.T) {
 		"html":           "raw HTML",
 		"hardware-empty": "says nothing about what has to be measured",
 		"unlisted":       "README.md does not list hidden.md",
+		"release":        `"simulated" is a note about how tapeshelf was tested`,
 	}
 	cases, err := os.ReadDir(filepath.Join("testdata", "bad"))
 	if err != nil {
@@ -156,7 +157,9 @@ var (
 	htmlRE     = regexp.MustCompile(`<[A-Za-z!/?]`)
 	headingRE  = regexp.MustCompile(`^#{1,6}\s+(.*?)\s*#*\s*$`)
 	fenceRE    = regexp.MustCompile("^ {0,3}(```|~~~)")
-	pictureRE  = regexp.MustCompile(`^screenshots/([^/]+\.png)$`)
+	// The pages are for the users of a released version, not about how it was tested.
+	testedRE  = regexp.MustCompile(`(?i)\bsimulated\b|\bnever used a real\b|\bwhat was tried\b`)
+	pictureRE = regexp.MustCompile(`^screenshots/([^/]+\.png)$`)
 )
 
 // check reads every Markdown file of dir and returns what breaks the rules.
@@ -200,6 +203,9 @@ func check(t *testing.T, dir string) result {
 			bare := autolinkRE.ReplaceAllString(hardwareRE.ReplaceAllString(text, ""), "")
 			if htmlRE.MatchString(bare) {
 				report(path, n, "raw HTML; only <!-- hardware: … --> is allowed, and code goes between backticks")
+			}
+			if note := testedRE.FindString(bare); note != "" {
+				report(path, n, "%q is a note about how tapeshelf was tested; it goes into docs/hardware-runs.md", note)
 			}
 			for _, m := range boldRE.FindAllStringSubmatch(text, -1) {
 				for part := range strings.SplitSeq(m[1], " › ") {

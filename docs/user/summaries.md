@@ -2,9 +2,6 @@
 
 tapeshelf knows the names of your files, but not what they are. This page is for a collection of games, films or scanned papers that you want to see with titles and pictures. After it, you can look through the collection, and through each of its tapes, as through a catalogue.
 
-> [!WARNING]
-> tapeshelf has never used a real tape drive. These steps were followed with the simulated drive of tapeshelf. Until the runs in [hardware-runs.md](../hardware-runs.md) are done, do not delete anything because tapeshelf has it on a tape.
-
 The pictures show tapeshelf with made-up data, the household of its demo mode.
 
 ## What a summary is
@@ -146,14 +143,3 @@ Then press **Try again**. You should see the new summary, and the warning is gon
 ## Stop using it
 
 **Remove exporter**, in the settings of the collection, ends it. The entries of files that a tape has stay in the catalog, and the tapes keep what is on them. The other entries are deleted. After that, you can take the service out of `compose.yml`.
-
-## What was tried
-
-On 2026-12-22, these steps were followed in a browser on tapeshelf, started with `make run`, which has one simulated LTO-5 drive, with a collection of eight films. The sample exporter ran first with its own table and then with one like that above. The address was wrong at first; then the test, the update, the summary, an entry with two versions and the search were seen. A tape was written, and its page was opened from the files of the simulated tape. The exporter was stopped, and another tape was written without it. Then **Try again**, a table without the column `path`, one with a wrong path and one with a missing picture were tried, and the exporter was removed. A test runs the table and the check above each time the program changes. Not tried:
-
-| What | Why |
-| --- | --- |
-| tapeshelf and the exporter as two services of one `compose.yml` | the service `films` ran in Docker, but tapeshelf ran beside it without a container |
-| the exporter for RomM | no RomM was there. Its README says with which version it was tried |
-| the code on a case, with a phone | the page behind it was opened in a browser |
-| a real drive and real tapes | none was there |

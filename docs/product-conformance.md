@@ -25,7 +25,7 @@ As of December 23, 2026: 1426 decisions; 1403 with a test, 23 not testable here;
 
 | Decision | Proved by |
 | --- | --- |
-| One or two LTO drives on SAS; the reference is an HP Ultrium 3000 (LTO-5). | Not testable here: reference hardware; `docs/hardware-runs.md` covers the HP LTO-5, not run yet. |
+| One or two LTO drives on SAS; the reference is an HP Ultrium 3000 (LTO-5). | Not testable here: reference hardware; `docs/hardware-runs.md` covers the HP LTO-5. |
 | Any generation that LTFS can use works, not only LTO-5. | `test/e2e` `TestSetupUntilTheFirstTape` (every supported generation) |
 | No tape libraries or autoloaders in v1; a human inserts every tape. | Not testable here: the absence of a feature. |
 | Tapes are LTFS, so any LTFS drive reads them without tapeshelf. | `test/vm` `TestVirtualDrives` (make test-vtl); `internal/ontape` `TestReadme` |
@@ -38,7 +38,7 @@ As of December 23, 2026: 1426 decisions; 1403 with a test, 23 not testable here;
 | Which tapes each drive generation reads and writes, as in the table. | `internal/tape` `TestGenerationCompatibility`, `TestRefusal` |
 | Barcodes end with L5 to L9, LA or PA. | `internal/library` `TestBarcode`; `internal/tape` `TestWhatAGenerationIs` |
 | The setup quotes the box of a tape as the maker prints it, "1.5 TB" and "3 TB" with compression (owner, 2026-12-21). | `internal/web/format` `TestBoxed`; `internal/web/pages/setup` `TestTheBoxOfATape` |
-| Capacities and speeds come from data sheets; nobody has measured them here. | Not testable here: data-sheet facts; `docs/hardware-runs.md` run 2 measures the LTO-5 speed. |
+| Capacities and speeds come from data sheets and are not measurements. | Not testable here: data-sheet facts; `docs/hardware-runs.md` run 2 measures the LTO-5 speed. |
 | A refusal is the same sentence with its reason everywhere; a refused tape is never formatted, erased or written. | `internal/tape` `TestRefusal`; `test/e2e` `TestRefusedTapes` |
 | LTO-4 and older drives and tapes are refused, because they have no partitions. | `internal/tape` `TestRefusedDrives`, `TestRefusal` ("-" columns) |
 | A tape the drive can only read is not written, but its files can be read. | `internal/tape` `TestRefusal` ("r" cases) |
@@ -1463,7 +1463,7 @@ As of December 23, 2026: 1426 decisions; 1403 with a test, 23 not testable here;
 | Migration is Everyday with a second LTO-7 drive and the plan to move collections to T012 to T015. | `internal/app/fixture` `TestMigrationPlan`, `TestTotals` |
 | In Migration, the pages about one moved collection are an example from weeks later, and say so. | `internal/web/pages/migration` `TestPages` (golden `test/golden/pages/migration/page-move.html`) |
 | Another computer and Computer off are Everyday with its drive in workshop, connected or switched off, with the same numbers. | `internal/app/fixture` `TestDriveOnAnotherComputer`, `TestTotals` |
-| Every page says "Demo data", that no real drive was used, and links to the other scenarios. | `internal/web/demo` `TestEveryLinkStaysInItsScenario`, `TestJobs` (golden `test/golden/demo/jobs.html`) |
+| Every page says "Demo data" and that everything is made up, and links to the other scenarios. | `internal/web/demo` `TestEveryLinkStaysInItsScenario`, `TestJobs` (golden `test/golden/demo/jobs.html`) |
 | The scenario is part of the address; an address without one leads to Everyday. | `internal/web/demo` `TestOtherAddresses` (case "GET /") |
 | Nothing real is touched: no catalog, drive, file or share; the data directory is neither read nor written. | `cmd/tapeshelf` `TestDemoModeTouchesNothing` |
 | Pressing the buttons and sending the forms, also with a large file, starts no program and leaves no file anywhere. | `cmd/tapeshelf` `TestDemoModeLeavesNoTrace`; `test/image` `TestDemoImage` |

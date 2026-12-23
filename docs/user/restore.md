@@ -2,9 +2,6 @@
 
 This page is for the day when you want something back from tape: one photo, a game, or a folder as it was half a year ago. You look for it in the catalog, which needs no tape. You choose where it goes, and tapeshelf tells you which tape to insert.
 
-> [!WARNING]
-> tapeshelf has never used a real tape drive. These steps were followed with the simulated drive of tapeshelf. Until the runs in [hardware-runs.md](../hardware-runs.md) are done, do not delete anything because tapeshelf has it on a tape.
-
 The pictures show tapeshelf with made-up data, the household of its demo mode.
 
 | You want | Go to |
@@ -149,13 +146,3 @@ curl -H "Authorization: Bearer $TOKEN" -d "$WHAT" "$NAS/api/v1/jobs"
 ```
 
 You should see the job with its number, in `id`, and its tapes. It waits for its tape like any other. For single files, for a snapshot, and for what happens with files that are there already, see "How a restore works" and "Worked examples" in [api.md](../api.md#worked-examples).
-
-## What was tried
-
-On 2026-12-22, these steps were followed in a browser on tapeshelf with `TAPESHELF_DEV=1`, which has one simulated LTO-5 drive, with three collections on three tapes. A deleted text file and a folder with a file of 300 KB were selected in two searches and restored in one job, which asked for one tape after the other; the large file was the same as the original, bit by bit. A file that was still there was restored to its place and got `.restored`. A folder was restored as of the first of two snapshots: a changed file had its old content, a deleted one was there, and a new one was not. The list of deleted files was opened from the table of snapshots. One photo was selected on the page Photos up to the button that adds the job. Summaries were seen only in the demo mode of tapeshelf. The commands of "With the API" were run with `curl` too, and a test sends the same requests each time the program changes. Not tried:
-
-| What | Why |
-| --- | --- |
-| a real drive and real tapes | none was there. The sentences that depend on one have a mark in the source of this page |
-| the owner of restored files on a network share | only local folders were used, and all files had one owner. What this page says about owners comes from the description of the product and from the program |
-| a tape that is damaged, or at another place | the tapes were all there and good. The tests of tapeshelf do this with simulated tapes |

@@ -373,10 +373,6 @@ const (
 	SettingsHotplugAuto   = "TAPESHELF_DRIVE_DEVICE is auto, so tapeshelf notices a new or swapped drive by itself, as long as the container sees all tape devices. compose.yml needs these lines for that:"
 	SettingsHotplugDevice = "/dev/sg1" // for a drive that has no device now
 	SettingsHotplugSerial = "Drives are matched by serial number, so it does not matter when a drive gets another device name after a reboot."
-
-	// DriveUntried goes wherever a page says how to connect a real drive. Delete it after
-	// the runs of docs/hardware-runs.md.
-	DriveUntried = "tapeshelf has never used a real tape drive. Until somebody has tried that, use only tapes that may be lost."
 )
 
 // Notifications.

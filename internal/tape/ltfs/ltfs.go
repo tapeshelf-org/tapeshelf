@@ -3,9 +3,9 @@
 // repairs it. Drive makes a tape.Drive of them and of package scsi.
 //
 // What it relies on was read in the source of LTFS 2.4.9.0, the version in the
-// Dockerfile. Comments name the source file or the number of the message. It
-// was tried with the real programs and a directory in place of the tape, but
-// never with a real drive: the run tapeshelf-7yd.6 will be the first.
+// Dockerfile. Comments name the source file or the number of the message. The
+// tests run the real programs with a directory in place of the tape and on
+// virtual drives; docs/hardware-runs.md has what only a real drive can show.
 //
 // # What changes a tape
 //

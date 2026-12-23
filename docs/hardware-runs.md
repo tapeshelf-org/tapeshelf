@@ -4,7 +4,7 @@ Four runs with the real tape drive answer the questions on which the design depe
 
 One more command, `lab previews`, needs no drive; see "Previews, without the drive".
 
-The commands are a tool for these runs only. When the results are in, `internal/lab` and this page can be deleted, except run 5.
+The commands are a tool for these runs only. When the results are in, `internal/lab` and this page can be deleted, except run 5, "What the docs for users wait for" and "What else nobody has tried".
 
 ## What you need
 
@@ -258,6 +258,49 @@ The generated data cannot be compressed. LTFS switches compression on (`ltfs_com
 | Does the tape need a repair, and how long does it take? | `mount_before_repair`, `repair` |
 | How long does `ltfsck` take? | `seconds` of `first_check` and `second_check`, with cut C for a nearly full tape |
 | Did the cut hit an index? | `moment_of_the_cut` |
+
+## What the docs for users wait for
+
+`make hardware-comments` lists the sentences of `docs/user` that a run with the drive has to confirm, each with what has to be seen or measured. Readers never see these comments. These two are about more than one sentence:
+
+- **[Reading a tape without tapeshelf](user/without-tapeshelf.md), from its first to its last command:** mount a tape of tapeshelf with LTFS on a computer without tapeshelf, and follow the page. Until now, its commands ran only on the folder that a simulated drive leaves for a tape, and those of its steps 1 and 7 not at all.
+- **Step 7 of [Install](install.md#7-connect-the-tape-drive), and the commands with `sg` in its step 1,** with a drive. Without one, it was only seen that the container starts with these lines and says that there is no drive.
+
+`make test-hw` has not run with a real drive either; see the top of `internal/tape/ltfs/hw_drive_test.go`.
+
+## What else nobody has tried
+
+These need other things than the runs above, and most of them no drive. The pages for users say nothing about it. Take a line out when somebody has done it.
+
+| What | What is known without it |
+| --- | --- |
+| **Computers** | |
+| the image on an x86-64 processor | it ran on an ARM computer, which translates it |
+| the product of a NAS maker, such as the Linux of Synology, QNAP or TrueNAS | the commands of Install ran on a fresh Linux with Docker 29 |
+| sending the image to the NAS with `ssh` | it went from one Docker to another without `ssh` |
+| a Linux computer that does not see its drive | the commands come from Install |
+| Windows, for reading a tape | the README of a tape names programs for it |
+| **Folders and files** | |
+| network shares, also one whose server is gone, and the owner of files that are restored to one | only local folders were used. What Install says about a share that hangs comes from how Linux works |
+| a cloud mount | demo mode shows what the pages say about one |
+| a scan that takes hours, and many thousands of photos, RAW files and photos of phones | the files were few and small |
+| a slow folder with a buffer on a real disk | the tests do it with simulated tapes |
+| **A drive in another computer** | |
+| two computers with a real network, and TLS through a proxy | both programs ran on one computer, also through nginx 1.29 without TLS |
+| sleep, and a real shutdown of that computer. Do the drive and LTFS survive sleep? | only the program was stopped and killed |
+| **Sign-in, messages and scripts** | |
+| Authentik and oauth2-proxy | Authelia 4.39 was tried, with nginx 1.29, Traefik 3.8 and a certificate of our own |
+| the rule of Traefik for the page Summary | it follows from that of nginx, which was tried, and from what Traefik says about its rules |
+| a real mail server, and ntfy on a phone | the tests send mail to a server of their own, and a small program took the place of an ntfy server |
+| Home Assistant, and a script through a reverse proxy | the names in the page are those of the answers of the API |
+| **Labels and phones** | |
+| a printed label on a cartridge and on a case | the sizes come from `docs/product.md` |
+| scanning the code of a case with a phone | the page behind it was opened by its address |
+| **Tapes and time** | |
+| generations other than LTO-5 in a real drive | the tests use simulated drives |
+| a tape that is stuck in the drive | a simulated drive always gives its tape back |
+| a collection at its real size: a tape that begins by itself at 50 GB, an item and a file larger than a tape, a snapshot schedule over months | the tests do it with small simulated tapes and a simulated clock |
+| tapeshelf and an exporter as two services of one `compose.yml` | the exporter ran in Docker, and tapeshelf beside it without a container |
 
 ## Try it without a drive
 

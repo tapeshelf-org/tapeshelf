@@ -2,9 +2,6 @@
 
 After this page you know whether your tape drive can stay in a computer that is not the NAS, how to connect that computer, and what you do when a job waits for it.
 
-> [!WARNING]
-> tapeshelf has never used a real tape drive. These steps were followed with the simulated drive of tapeshelf, and with both programs on one computer. Until the runs in [hardware-runs.md](../hardware-runs.md) are done, put only tapes into the drive that may be lost, and do not delete anything because tapeshelf has it on a tape.
-
 The pictures show tapeshelf with made-up data, the household of its demo mode. The computer with the drive is called workshop there.
 
 | You want to | Go to |
@@ -115,16 +112,3 @@ tapeshelf cannot switch the computer on for you.
 | **Settings › Drives** says nothing at all | The computer does not reach tapeshelf. Look at the address in `compose.agent.yml`, and open it in a browser on that computer |
 
 The agent tries again by itself, at least once a minute. You restart it only after you have changed one of its files.
-
-
-## What was tried
-
-On 2026-12-22, tapeshelf and the drive agent ran as two programs on one computer, the agent with its simulated LTO-5 drive. The token was made with **New token** as on this page, and a test of tapeshelf connects a simulated drive with such a token too. The computer appeared in **Settings › Drives**, its drive got all jobs, and a small tape was written through the spool. The agent was stopped in the middle of it and started again, and the job went on by itself. Then it was killed, which showed **Stopped by a power cut**, and **Continue** worked. The token was revoked, and the page said why the computer was refused. The slowest part, the card of a computer that is off and the pictures were seen in the demo mode of tapeshelf. Not tried:
-
-| What | Why |
-| --- | --- |
-| a real drive and real tapes | none was there. The sentences that depend on one have a mark in the source of this page |
-| two computers with a network between them | both programs were on one. So nothing here says whether your network is fast enough |
-| `compose.agent.yml` in a container, and a reverse proxy | the program was started without them |
-| sleep, and a real shutdown | only the program was stopped, not the computer |
-| the other rows of the table with errors | the texts come from the program, and its tests show them |

@@ -175,7 +175,3 @@ Fly.io looks every few minutes whether the only machine of a region has any traf
 ## Search engines
 
 `fly.toml` adds the header `X-Robots-Tag: noindex, nofollow` to every answer, so that nobody finds made-up tapes in a search. Remove that line and deploy to let search engines in. There is no `robots.txt`: a search engine that may not read a page does not see this header either.
-
-## After the first run with a real drive
-
-The box "Demo data" says that tapeshelf has never used a real tape drive (`DemoDataNote` in `internal/web/copy/copy.go`). Change it together with the same sentence in `docs/user`.

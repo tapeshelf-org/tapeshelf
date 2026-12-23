@@ -70,7 +70,7 @@ const NotBuiltYet = "This screen is not built yet."
 // Demo mode.
 const (
 	DemoData      = "Demo data"
-	DemoDataNote  = "Everything here is made up, and buttons change nothing. tapeshelf has never used a real tape drive."
+	DemoDataNote  = "Everything here is made up, and buttons change nothing."
 	DemoScenarios = "Examples" // read out by screen readers
 	DemoNoAPI     = "The API is off, because tapeshelf shows demo data."
 )

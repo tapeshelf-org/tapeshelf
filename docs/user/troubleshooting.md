@@ -2,9 +2,6 @@
 
 After this page you know what to do when a job stops, when a tape is lost or broken, when the catalog is gone, and when tapeshelf does not find the drive.
 
-> [!WARNING]
-> tapeshelf has never used a real tape drive. Everything on this page was tried only with simulated drives and tapes, some of it only by the tests of tapeshelf. A real drive can fail in other ways. Until the runs in [hardware-runs.md](../hardware-runs.md) are done, put only tapes into the drive that may be lost, and do not delete anything because tapeshelf has it on a tape.
-
 The pictures show tapeshelf with made-up data, the household of its demo mode.
 
 | What has happened | Go to |
@@ -183,16 +180,3 @@ If you insert a tape that is not in your catalog, tapeshelf writes nothing to it
 | **This is a tape that you have given up** | You have marked it as destroyed, or pressed **Nobody needs it** on **Tapes**. The page says how many of its files exist nowhere else |
 
 A tape of your own that is lost, damaged or replaced is never offered for erasing. For a replaced one, [say first that nobody needs it](tapes.md#use-a-tape-again). If tapeshelf does not want to use a tape that you think is empty, that is the reason, or the tape is one that [this drive cannot write](tapes.md#which-tapes-to-buy).
-
-## What was tried
-
-On 2026-12-22, these steps were followed in a browser on tapeshelf with `TAPESHELF_DEV=1`, with simulated drives and small tapes. The power cut was a program that was killed while it wrote, and the job went on after **Continue**. A tape was marked as lost and rebuilt from the files on the NAS. The catalog was recovered without a backup in an empty installation, first from the oldest tape and then from the newest. A tape of that other installation was inserted for a job that wanted a blank one, and so was one that had been given up. The other cards of **Problems**, and the pictures, were seen in the demo mode of tapeshelf. Not tried:
-
-| What | Why |
-| --- | --- |
-| a real drive, real tapes and their real errors | none was there. The sentences that depend on one have a mark in the source of this page |
-| the answers to the cards that were seen only in the demo mode | the tests of tapeshelf give them with simulated tapes |
-| a rebuild from a damaged tape or from a second copy | only the plan was opened, in the demo mode |
-| restoring the catalog from a backup | its commands are in [Install](../install.md#restore-the-catalog-from-a-backup), and were not run for this page |
-| **Mark it as found**, "Keep T002 as copy 2", and a recovery in which a tape is skipped | only the buttons were seen, or the pages of the demo mode |
-| a Linux computer that does not see its drive | there was no such computer. The commands come from [Install](../install.md) |

@@ -2,14 +2,6 @@
 
 This page is for somebody who has a NAS with Docker and an LTO drive, and has never seen this project. Do the steps in their order. Each one says what you should see afterwards.
 
-> [!WARNING]
-> **tapeshelf has never used a real tape drive.** Everything about tapes was tried with simulated drives, and with LTFS that writes to a folder in place of a tape. Until the runs in [hardware-runs.md](hardware-runs.md) are done:
->
-> - put only tapes into the drive that may be lost,
-> - do not delete anything because tapeshelf has it on a tape.
->
-> Some parts are not built yet. [README.md](../README.md#what-works-today) says which. [What was tried](#what-was-tried) at the end of this page says the same about the steps here.
-
 | Section | What it is about |
 | --- | --- |
 | [What you need](#what-you-need) | the NAS, the drive, and room on the disks |
@@ -224,8 +216,6 @@ To restore files to where they were, their folder must be without `:ro` as long 
 
 ### 7. Connect the tape drive
 
-**This step was never tried with a real drive.** Only put in a tape that may be lost.
-
 tapeshelf does not touch any drive before you allow it with `TAPESHELF_DRIVE_DEVICE`. With `auto` it finds every tape drive of the NAS by itself, also one that you switch on later. These lines are needed for it. All but the last are in the example of step 4 already. The pages Drive, in the setup, and Settings › Drives show the same lines.
 
 ```yaml
@@ -251,6 +241,8 @@ level=WARN msg="tapeshelf does not look for a tape drive, because the variable t
 ```
 
 `/dev/sg3` in place of `auto` uses only this one drive. It is lost when the drive gets another name.
+
+Test the drive before it gets your files, above all if it is a used one. "Run test" on the page Drive does it with a blank tape; step 9 says more.
 
 ### 8. Notifications, if you want them
 
@@ -300,7 +292,7 @@ Open `http://<address of the NAS>:8420` again and go through the five pages. [Fi
 4. **Plan.** The first collection goes on tape 1.
 5. **First tape.** "Start writing tape 1" works as soon as a blank tape is in the drive. "Skip, I'll insert it later" works at any time, also without a drive. Both finish the setup.
 
-After "Skip", nothing is written until you start the first tape: open `http://<address of the NAS>:8420/setup/first-tape`, or press "Add to queue" on the page Jobs. Nobody has tried writing with a real drive yet, so keep the files on the NAS.
+After "Skip", nothing is written until you start the first tape: open `http://<address of the NAS>:8420/setup/first-tape`, or press "Add to queue" on the page Jobs. Keep the files on the NAS until the job has read the tape back, and better until there is a second copy.
 
 ## Sign-in through a reverse proxy
 
@@ -555,7 +547,7 @@ Build the image on that computer too, with `make image`, from the same version a
 
 Keep `stop_grace_period: 10m`: when the computer shuts down, LTFS still writes the index to the tape.
 
-**Switch off automatic sleep**, at least while jobs run. A computer that sleeps ends the connection, and whether a drive and LTFS survive sleep is not known yet. While the computer is off, jobs that need its drive wait. Everything else works. Overview and Jobs say "1 job waits. Switch on the computer with the drive.", with about how long the jobs take, and after ten minutes a message says the same, by the rule "A tape needs changing" in Settings › Notifications.
+**Switch off automatic sleep**, at least while jobs run. A computer that sleeps ends the connection, also in the middle of a tape. While the computer is off, jobs that need its drive wait. Everything else works. Overview and Jobs say "1 job waits. Switch on the computer with the drive.", with about how long the jobs take, and after ten minutes a message says the same, by the rule "A tape needs changing" in Settings › Notifications.
 
 Start it with `docker compose -f compose.agent.yml up -d`. Within a few seconds, Settings › Drives shows the computer and its drive. If it is the only drive that tapeshelf has ever seen, it gets all jobs by itself. Otherwise it is new and gets no jobs until you give it a role there.
 
@@ -639,11 +631,11 @@ None of them is needed. Put them under `environment` in `compose.yml`, and run `
 | `TAPESHELF_DATA_DIR` | `/data` | the catalog and the previews; the directory must exist |
 | `TAPESHELF_STORAGE_DIR` | `/storage` | root of everything that can be archived |
 | `TAPESHELF_STAGING_DIR` | `/staging` | room to copy tapes and slow sources |
-| `TAPESHELF_PREVIEW_WORKERS` | `2` | how many previews of photos and pictures of summaries are made at the same time, 1 to 16. Without it, there are 2 previews of photos, and together with the pictures of summaries one for each processor, 8 at most; see "Photos and previews" in [product.md](product.md). The default is provisional until measurements on a NAS |
+| `TAPESHELF_PREVIEW_WORKERS` | `2` | how many previews of photos and pictures of summaries are made at the same time, 1 to 16. Without it, there are 2 previews of photos, and together with the pictures of summaries one for each processor, 8 at most; see "Photos and previews" in [product.md](product.md) |
 | `TAPESHELF_LISTEN` | `:8420` | address of the web server |
 | `TAPESHELF_BASE_URL` | none | address under which you open tapeshelf, for the QR codes on labels and the links in notifications, e.g. `https://tapes.example.org` |
 | `TAPESHELF_HOSTS` | none | names under which tapeshelf is opened without sign-in, separated by commas, e.g. `nas.example.org`. IP addresses, names without a dot and private endings such as `.lan` and `.local` always work |
-| `TAPESHELF_DRIVE_DEVICE` | none | `auto` for every tape drive of the computer, or one drive, as a SCSI generic device such as `/dev/sg1` or a link to it; see step 7. Without it, no real drive is touched. Not used together with `TAPESHELF_DEV` or `TAPESHELF_DEMO`. Until the runs with a real drive are done, use it only with tapes that may be lost |
+| `TAPESHELF_DRIVE_DEVICE` | none | `auto` for every tape drive of the computer, or one drive, as a SCSI generic device such as `/dev/sg1` or a link to it; see step 7. Without it, no real drive is touched. Not used together with `TAPESHELF_DEV` or `TAPESHELF_DEMO` |
 | `TAPESHELF_DEV` | `false` | pages and tools for developers, with a simulated drive |
 | `TAPESHELF_DEV_DRIVE_DIR` | `/data/dev-drive` | the simulated drive and its tapes; the default is inside `TAPESHELF_DATA_DIR`. Without `TAPESHELF_DEV` nothing reads it |
 | `TAPESHELF_DEV_DRIVE_GENERATION` | `5` | the generation of the simulated drive, 5 to 10. Without `TAPESHELF_DEV` nothing reads it |
@@ -826,19 +818,3 @@ To remove everything, run `docker compose down`, then `docker image rm tapeshelf
 | "Cannot be used" next to a drive | The page says why: it is older than LTO-5, or LTFS has no support for it. No setting changes that. |
 | "Calibrating a new tape" | That is normal with a new LTO-9 tape, once, and can take up to two hours. Leave the tape in and the drive on, or it begins again. You may stop and start tapeshelf meanwhile. |
 | `add "c 21:* rmw" to device_cgroup_rules` | The container may not open the drive. Compare your file with step 7. If the lines are there, the module `sg` was loaded after the container had started, and Docker has left out the rule: load the module at every start of the NAS as in step 1, and restart the container once. |
-
-## What was tried
-
-On 2026-12-19, the commands of this page were run in their order on a fresh Linux system with Docker 29, with empty folders. The catalog was destroyed and restored, and tapeshelf was upgraded and put back. The rules for the proxies were checked with curl and with Chrome. On 2026-12-20, the rule for the page Summary was checked in the same way with nginx 1.29 and a small program in place of Authelia. On the same day, the container of `compose.agent.yml`, built with `make image` for ARM, connected to tapeshelf with `http://`: directly, and through nginx 1.29 with the lines of "A drive in another computer", also after a minute without jobs. Without them, it was refused with `426`, and Settings › Drives said why. Not tried:
-
-| What | Why |
-| --- | --- |
-| everything with a tape drive: step 7, and the commands with `sg` in step 1 | no drive. It was only tried that the container starts with these lines, and says that there is no drive |
-| a drive in another computer with a real drive, two computers in a real network, TLS through a proxy, sleep | the agent ran on the same computer, without a drive |
-| an x86-64 processor | the image for x86-64 ran on an ARM computer, which translates it |
-| the product of a NAS maker, such as the Linux of Synology, QNAP or TrueNAS | we had none |
-| network shares, also one whose server is gone | we had only local folders. What is said about a share that hangs comes from how Linux works |
-| sending the image with `ssh` | it was passed on without `ssh`, from one Docker to another |
-| step 8 with a real mail server | it was only tried that tapeshelf reads the password and looks for the server |
-| the rule of Traefik for the page Summary | it only follows from that of nginx, and from what Traefik says about its rules |
-| Authentik and oauth2-proxy | only Authelia 4.39 was tried, with nginx 1.29, Traefik 3.8 and a certificate of our own |

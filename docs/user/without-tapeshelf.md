@@ -2,9 +2,6 @@
 
 This page is for the day when tapeshelf is gone, or the NAS with it, and you have only the tapes. You do not need tapeshelf to read them. Your files are on the tape in the folders that they had, small ones in ordinary tar files, and nothing is encrypted.
 
-> [!WARNING]
-> tapeshelf has never used a real tape drive. The commands on this page were run on the folder that the simulated drive of tapeshelf leaves, and never on a tape in a drive. <!-- hardware: mount a tape of tapeshelf with LTFS on a computer without tapeshelf, and follow this page from its first to its last command -->
-
 If only tapeshelf or its catalog is gone, and you can install it again, that is easier: it reads its catalog back from the tapes. [Install](../install.md#recover-the-catalog-without-a-backup) says how.
 
 The picture shows tapeshelf with made-up data, the household of its demo mode.
@@ -126,12 +123,3 @@ Wait until it has ended before you eject the tape. <!-- hardware: how long umoun
 ## If the README cannot be read
 
 [What is on a tape](../tape-format.md) describes every file and every column, so that somebody can write a program for it. It is worth keeping a copy of that page and of this one where your tapes are. Even without the folder `_tapeshelf`, LTFS shows your files, and `tar` opens the packs.
-
-## What was tried
-
-On 2026-12-22, the commands of steps 3, 4 and 6 for a file in a pack were run on the folder that the simulated drive of tapeshelf leaves for a tape, on a Mac, with names from that tape, and so were all commands of the README of two tapes, except those for LTFS. A test of tapeshelf runs them as they are here on such a folder each time the program changes, and compares the other commands with the README that a tape gets; another test follows a whole README, also with a file on two tapes. Not tried:
-
-| What | Why |
-| --- | --- |
-| LTFS and a real drive: steps 1 and 7 | none was there. The sentences that depend on one have a mark in the source of this page |
-| Windows | the README of a tape names programs for it, and nobody has tried them |

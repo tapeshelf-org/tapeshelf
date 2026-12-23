@@ -22,6 +22,6 @@ Read them in this order. [Install](../install.md) comes first; it has the comman
 | [Settings](settings.md) | you want messages on your phone, a sign-in, other tape numbers, or a backup of the catalog; [Install](../install.md#all-variables) has all variables |
 | [Scripts and the API](scripts.md) | a script or Home Assistant should start scans and jobs, or show the state; [api.md](../api.md) is the reference |
 
-From version 1.0 on, the same pages are also on the website of tapeshelf, for the version that they describe. A picture shows there; here on GitHub you see only its text, because the pictures come from `make screenshots` and are not kept in the repository.
+The same pages are on the website of tapeshelf, for the version that they describe. A picture shows there; here on GitHub you see only its text, because the pictures come from `make screenshots` and are not kept in the repository.
 
 How these pages are written, and the checks that `make ci` runs on them, are in [AGENTS.md](../../AGENTS.md#docs-for-users).

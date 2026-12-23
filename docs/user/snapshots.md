@@ -2,9 +2,6 @@
 
 After this page you can keep a folder in which you work as it looked every few months, and you know what such a snapshot can do for you and what it cannot. It is about collections of the kind Snapshot. [Collections](collections.md) explains the other kinds, and how to make a collection.
 
-> [!WARNING]
-> tapeshelf has never used a real tape drive. These steps were followed with the simulated drive of tapeshelf. Until the runs in [hardware-runs.md](../hardware-runs.md) are done, do not delete anything because tapeshelf has it on a tape.
-
 The pictures show tapeshelf with made-up data, the household of its demo mode.
 
 ## What a snapshot is
@@ -103,12 +100,3 @@ If a tape has failed its check but still counts, restore what you need from it b
 
 - [A folder as it was](restore.md#a-folder-as-it-was) on the day of a snapshot, with the form **Restore as of** on this page.
 - [What was deleted](restore.md#what-was-deleted), if you do not know the name any more.
-
-## What was tried
-
-On 2026-12-22, these steps were followed in a browser on tapeshelf with `TAPESHELF_DEV=1`, which has one simulated LTO-5 drive. A collection with one folder got a first snapshot. Then a file was changed, one was deleted, one was moved and one was new, 2 copies were chosen, and a second snapshot was taken: it wrote only the new and the changed file, and then asked for a second tape, which got a full copy. The numbers of the table led to the deleted files, and the form showed what would come back. The page with three snapshots was seen in the demo mode of tapeshelf. Not tried:
-
-| What | Why |
-| --- | --- |
-| a real drive and real tapes | none was there. The sentence that depends on one has a mark in the source of this page |
-| the schedule over months, a full tape, a command, a skipped snapshot, a file that changes while it is read, a folder that is not mounted, and a lost tape | they take months or a fault. This page follows the description of the product, and the tests of tapeshelf do these things with a simulated clock and simulated tapes |

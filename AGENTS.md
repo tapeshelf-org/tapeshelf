@@ -4,7 +4,7 @@
 
 Self-hosted manager for a home LTO tape archive: one Docker container on a NAS that plans, writes, verifies, copies and restores LTFS tapes, and keeps a catalog of every file ever archived.
 
-**Status:** UI design is finished (52 mockups), the stack and API are decided, and the code has started: a runnable server that writes tapes on a simulated drive, the UI primitives at `/dev/ui`, and a few pages that are still empty; `README.md`, "What works today", says which. The remaining work is planned as beads issues (`bd ready`).
+**Status:** UI design is finished (52 mockups), the stack and API are decided, and the application is built; `README.md`, "What tapeshelf does", describes it. The remaining work is planned as beads issues (`bd ready`).
 
 The owner writes to you in Polish; answer in Polish. Everything in the repo (code, UI text, docs, commit messages) stays in English.
 
@@ -367,7 +367,7 @@ err = drive.Load(ctx) // waits until the tape is ready
 drive.PowerOffAfter(5000)
 ```
 
-A change of the contract needs a check in `internal/tape/tapetest`. `internal/tape/ltfs` runs that suite four times: in `make ci` on fakes of LTFS and of the SCSI commands, in `make test-image` with the real LTFS programs and a directory as the tape, in `make test-vtl` on virtual drives of two makers, and in `make test-hw` with a real drive, which nobody has done yet.
+A change of the contract needs a check in `internal/tape/tapetest`. `internal/tape/ltfs` runs that suite four times: in `make ci` on fakes of LTFS and of the SCSI commands, in `make test-image` with the real LTFS programs and a directory as the tape, in `make test-vtl` on virtual drives of two makers, and in `make test-hw` with a real drive.
 
 Rules for `internal/tape/ltfs`:
 
@@ -1778,7 +1778,8 @@ Rules for a page:
 - **A picture** is `![what it shows](screenshots/<name>.png)` with the name of a picture of `make screenshots`, such as `08-Home.png` (`Screen.Image` in `test/browser/screenshots`): real pages in demo mode, never the mockups. GitHub shows only the text, because the pictures are not in git, so the text says what the picture shows. The site shows the picture, from `make screenshots-site`, without the box "Demo data".
 - **Links** to other docs are relative links to their `.md` file, with `#` and the anchor of a heading: `[Install](../install.md#all-variables)`. Addresses of other servers are written in full, with `https://`.
 - **No raw HTML**, except one comment: `<!-- hardware: what has to be measured -->` behind a sentence that is true only for the simulated drive, or that comes from a data sheet and not from a measurement. A number that nobody has measured has one too. tapeshelf-gho.19 replaces each with what the real drive showed, and then makes the check fail on any that is left. The site never shows the comments.
-- **Follow the page against the program** before it is committed: `make run` with the simulated drive and empty folders, for what a new user sees and does, and `TAPESHELF_DEMO=1 make run` for the pages that the pictures show. Every name of a page and a button in it must have been on the screen. The section "What was tried" at its end says what was followed, and what was not.
+- **Follow the page against the program** before it is committed: `make run` with the simulated drive and empty folders, for what a new user sees and does, and `TAPESHELF_DEMO=1 make run` for the pages that the pictures show. Every name of a page and a button in it must have been on the screen. What could not be followed goes into `docs/hardware-runs.md`, "What else nobody has tried", and not into the page.
+- **A page is for somebody who uses the released version 1.0.** It says nothing about how it was checked, about simulated drives, or that something was or was not tried with a real one, and it names no tested drive. What it says about drives is what tapeshelf is made for. The same holds for `docs/install.md`, the texts of the application, the product site and the README of the exporters. Advice that is right for every backup stays: test the drive first, read a tape back before you delete the originals, keep two copies.
 - A change of the application that a page describes changes the page in the same commit.
 - **A test runs the commands of a page.** A block with commands is marked `sh`, and `userdocs.Commands` returns those of a page, so the test needs no copy. `TestTheExampleOfARestore` (`test/e2e`) sends the requests of `restore.md`, `TestTheExamplesForScripts` (`cmd/tapeshelf`) those of `scripts.md`, and `TestReadingATapeWithoutTapeshelf` (`internal/ontape`) follows `without-tapeshelf.md` on a tape. Mark a block that is no command `text`.
 
@@ -1791,6 +1792,7 @@ Rules for a page:
 | links | a relative link to no file, or with `#` to no heading; a path that begins with `/` |
 | pictures | a path other than `screenshots/<name>.png`, a name that `make screenshots` does not make, or no text |
 | HTML | anything but the hardware comment outside of code, and a hardware comment without text |
+| for a release | a text about a simulated drive, a drive that was never used, or "What was tried", outside of code and comments |
 | list | a page that `docs/user/README.md` does not link to |
 
 The number of hardware comments is no failure yet. `make ci` prints it as its first line, `go test -v ./test/userdocs` logs it, and `make hardware-comments` lists them with their lines.
