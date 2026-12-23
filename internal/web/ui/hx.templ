@@ -162,7 +162,8 @@ templ DialogPlace(id string) {
 	</div>
 }
 
-// DialogBtn opens a dialog. It is a link, so it also works in a new tab.
+// DialogBtn opens a dialog. It is a link, so it also works in a new tab. The place has one dialog, so
+// the last button counts: a late answer for another one would replace what somebody is choosing in.
 templ DialogBtn(p DialogBtnProps) {
 	<a
 		id={ DialogBtnID(p.URL) }
@@ -171,7 +172,7 @@ templ DialogBtn(p DialogBtnProps) {
 		hx-get={ p.URL }
 		hx-target={ "#" + p.Place }
 		hx-swap="innerHTML"
-		hx-sync="drop"
+		hx-sync={ "#" + p.Place + ":replace" }
 		aria-haspopup="dialog"
 		if p.name() != "" {
 			aria-label={ p.name() }
