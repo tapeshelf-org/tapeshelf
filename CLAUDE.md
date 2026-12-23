@@ -4,7 +4,7 @@
 
 Self-hosted manager for a home LTO tape archive: one Docker container on a NAS that plans, writes, verifies, copies and restores LTFS tapes, and keeps a catalog of every file ever archived.
 
-**Status:** UI design is finished (52 mockups), the stack and API are decided, and the code has started: a runnable server that writes tapes on a simulated drive, the UI primitives at `/dev/ui`, and a few pages that are still empty; `README.md`, "What works today", says which. The remaining work is planned as beads issues (`bd ready`).
+**Status:** UI design is finished (52 mockups), the stack and API are decided, and the application is built; `README.md`, "What tapeshelf does", describes it. The remaining work is planned as beads issues (`bd ready`).
 
 The owner writes to you in Polish; answer in Polish. Everything in the repo (code, UI text, docs, commit messages) stays in English.
 
