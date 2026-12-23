@@ -1768,6 +1768,10 @@ paths:
         still gets files, this one is an older copy of it and has `older_copy_of`. Refused for a tape
         that is not `replaced`, that was never complete, that has snapshots or whose files are in
         another volume now, and if the volume has every copy.
+
+        A tape that was marked as damaged when the other one took its place is `damaged` again, and
+        counts only after a check that reads all of it without an error. The `state` in the answer
+        says which it is.
       parameters:
         - { $ref: "#/components/parameters/IdempotencyKey" }
       requestBody:

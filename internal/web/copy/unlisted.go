@@ -49,7 +49,7 @@ const (
 	UnlistedDamaged = "A rebuild copies only the files that the catalog knows. So check the tape first: the check reads the other files and adds them to the catalog, also if the tape stays marked as damaged. Then rebuild it."
 	// UnlistedAlone is for a damaged tape in whose place no new one is made.
 	UnlistedAlone    = "A check reads these files and adds them to the catalog, also if the tape stays marked as damaged. But this tape is not rebuilt, so copy what only it has yourself. " + RecoveryWithoutNote
-	UnlistedReplaced = "If you want to know, choose “" + TapeKeep + "”, so that it counts again, and then check it. The check reads these files and adds them to the catalog."
+	UnlistedReplaced = "If you want to know, choose “" + TapeKeep + "”, and then check it. The check reads these files and adds them to the catalog."
 	UnlistedRetired  = "tapeshelf does not read this tape any more, but you can. " + RecoveryWithoutNote
 )
 

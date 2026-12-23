@@ -301,7 +301,8 @@ func replaced(p *app.RecoveryPlan) {
 	p.Successor, p.Can = "T012", slices.DeleteFunc(p.Can, func(c library.Condition) bool { return c == library.OK })
 }
 
-func keepAs(p *app.RecoveryPlan) { p.KeepAs = 3 }
+func keepAs(p *app.RecoveryPlan)     { p.KeepAs = 3 }
+func wasDamaged(p *app.RecoveryPlan) { p.Tape.WasDamaged = true }
 func notKept(p *app.RecoveryPlan) {
 	p.KeepRefused = "T001 cannot count as a copy again: it was never complete."
 }
@@ -356,6 +357,7 @@ func TestLost(t *testing.T) {
 		{"damaged", of(t, fixture.Everyday, "T005", is(library.Damaged)), "109 of the 24,310 files on T005 exist nowhere else.", "T005 is marked as damaged", "destroyed", ""},
 		{"destroyed", of(t, fixture.Everyday, "T005", is(library.Destroyed)), "109 of the 24,310 files on T005 exist nowhere else.", "T005 is marked as destroyed", "", ""},
 		{"replaced", of(t, fixture.Everyday, "T001", is(library.Replaced), replaced, keepAs), "Without T001, you still have everything that is on it: 12,903 files.", "T001 was replaced", "destroyed", "Keep T001 as copy 3"},
+		{"replaced when it was damaged", of(t, fixture.Everyday, "T001", is(library.Replaced), replaced, keepAs, wasDamaged), "Without T001, you still have everything that is on it: 12,903 files.", "T001 was replaced", "destroyed", "Keep T001 as damaged"},
 		{"replaced for good", of(t, fixture.Everyday, "T001", is(library.Replaced), replaced, notKept), "Without T001, you still have everything that is on it: 12,903 files.", "T001 was replaced", "destroyed", ""},
 		{"retired", of(t, fixture.Everyday, "T001", is(library.Retired)), "Without T001, you still have everything that is on it: 12,903 files.", "T001 was retired", "destroyed", ""},
 		{"the only one", of(t, fixture.Everyday, "T005", onlyThere, noEstimate), "Nothing else has what is on T005: 24,310 files.", "", "lost damaged destroyed", ""},

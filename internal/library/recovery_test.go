@@ -319,12 +319,75 @@ func TestKeepReplaced(t *testing.T) {
 	}
 
 	// Copy 2 is there now, so the next one becomes copy 3, and then there is no number left.
-	s.mark("T002", library.Damaged)
+	s.mark("T002", library.Lost)
 	s.want("the next new tape", s.rebuilt("T002", ps5(1, 1)), "T003")
 	s.keeps("T002", 3, "")
 	s.mark("T003", library.Lost)
 	s.rebuilt("T003", ps5(1, 1))
 	s.keeps("T003", 0, "the volume has every copy that it can have")
+}
+
+// Somebody has marked a tape as damaged, and another one has taken its place. Whoever keeps it has a damaged
+// tape again, and only a check makes it count.
+func TestKeepATapeThatWasDamaged(t *testing.T) {
+	t.Parallel()
+	for name, replaced := range map[string]func(s *shelf, is library.Condition) (by string){
+		"rebuilt": func(s *shelf, is library.Condition) string {
+			s.write(ps5(0, 1))
+			s.onTape("T001", "games/T001")
+			s.do(func(t *library.Tx) error { return t.Written("T001", empty) }) // it was still open
+			s.mark("T001", is)
+			return s.rebuilt("T001", ps5(1, 1))
+		},
+		"moved": func(s *shelf, is library.Condition) string {
+			number := s.moved(1, 1, "1")
+			s.do(func(t *library.Tx) error { return t.Fill(number) })
+			s.mark("T001", is)
+			s.do(func(t *library.Tx) error { return t.TakePlace(number, true) })
+			return number
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newShelf(t)
+			by := replaced(s, library.Damaged)
+			before := s.tape("T001")
+			r, err := s.Recovery(t.Context(), "T001")
+			if err != nil || !before.WasDamaged || r.KeepAs != 2 {
+				t.Fatalf("the replaced tape is %+v, copy %d, %v", before, r.KeepAs, err)
+			}
+			kept, err := s.KeepReplaced(t.Context(), "T001", before.Version)
+			s.must(err)
+			if s.roles("T001") != "T001 damaged of "+by || kept.State != library.State(library.Damaged) || !kept.Full || kept.WasDamaged || kept.Copy != 2 || kept.NextCheckAt != nil {
+				t.Errorf("the kept tape is %+v", kept)
+			}
+			volume := "closed " + by + " written, planned" // PS5 wants two copies, and this is none
+			s.want("the volume", s.volume(1), volume)
+			if n := s.sets(1); n != 0 {
+				t.Errorf("there are %d older copies that count", n)
+			}
+			_, err = s.KeepReplaced(t.Context(), "T001", 0)
+			wantFault(t, err, fault.Conflict, "T001 is damaged, so it cannot be kept as a copy")
+
+			s.do(func(t *library.Tx) error {
+				counts, err := t.CheckPassed("T001")
+				if !counts {
+					s.Error("a check that finds nothing wrong does not make it count")
+				}
+				return err
+			})
+			s.want("after its check", s.roles("T001"), "T001 copy 2 of "+by)
+			if one := s.tape("T001"); one.Suspect || one.State != library.StateFull {
+				t.Errorf("after its check, the tape is %+v", one)
+			}
+		})
+		t.Run(name+", but it was lost", func(t *testing.T) {
+			t.Parallel()
+			s := newShelf(t)
+			replaced(s, library.Lost)
+			s.keeps("T001", 2, "")
+		})
+	}
 }
 
 // What was copy 2 becomes copy 3, also while copy 2 is only being made or is lost itself.

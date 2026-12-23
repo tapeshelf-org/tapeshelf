@@ -405,6 +405,51 @@ func TestTheTapesOfOldCatalogsGetPlaces(t *testing.T) {
 	}
 }
 
+// What a catalog says about its replaced tapes is not enough to tell a damaged one from a lost one. Only one that
+// certainly was not marked as damaged counts again if somebody keeps it.
+func TestOldCatalogsAreCarefulAboutReplacedTapes(t *testing.T) {
+	const first = "202612231200_add_damaged_before.sql"
+	before := testMigrations(t, nil).(fstest.MapFS)
+	if before[first] == nil {
+		t.Fatalf("there is no migration %s", first)
+	}
+	maps.DeleteFunc(before, func(name string, _ *fstest.MapFile) bool { return name >= first })
+	dir := t.TempDir()
+	s, err := open(t.Context(), dir, before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, s, "INSERT INTO collections (id, slug, name, kind, label_name, created_at) VALUES (1, 'c', 'C', 'archive', 'C', 0)")
+	want := ""
+	for i, one := range []struct {
+		condition     string
+		suspect, note bool
+		damaged       bool
+	}{
+		{"replaced", true, true, true},   // a move, and it was damaged or had failed its check
+		{"replaced", false, true, false}, // a move
+		{"replaced", false, false, true}, // a rebuild, and it was damaged or lost
+		{"replaced", true, false, true},
+		{"ok", true, false, false},
+		{"damaged", true, true, false},
+		{"retired", true, true, false},
+	} {
+		mustExec(t, s, fmt.Sprintf("INSERT INTO volumes (id, collection_id, number) VALUES (%d, 1, %[1]d)", i+1))
+		mustExec(t, s, fmt.Sprintf(`INSERT INTO tapes (id, prefix, number, digits, volume_id, copy, begun_at, barcode, volume_uuid, formatted_at, condition, suspect_at)
+			VALUES (%d, 'T', %[1]d, 3, %[1]d, 1, 0, 'T0000%[1]dL5', 'u%[1]d', 0, '%s', iif(%t, 5, NULL))`, i+1, one.condition, one.suspect))
+		if one.note {
+			mustExec(t, s, fmt.Sprintf("INSERT INTO tape_marks (tape_id, state, at) VALUES (%d, 'done', 0)", i+1))
+		}
+		want += map[bool]string{true: "1", false: "0"}[one.damaged]
+	}
+	mustClose(t, s)
+
+	s = mustOpen(t, dir, nil)
+	if got := query[string](t, s.readers, "SELECT group_concat(was_damaged, '') FROM (SELECT was_damaged FROM tapes ORDER BY id)"); got != want {
+		t.Errorf("the tapes were damaged: %s, want %s", got, want)
+	}
+}
+
 // The files that were gone before gone_totals existed are counted as the triggers
 // count them.
 func TestOldCatalogsGetGoneTotals(t *testing.T) {

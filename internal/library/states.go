@@ -76,6 +76,7 @@ var (
 	destroy = action{[]Condition{OK, Standby, Lost, Damaged, Replaced, Retired}, Destroyed, "cannot be marked as destroyed"}
 	replace = action{[]Condition{OK, Lost, Damaged}, Replaced, "cannot be replaced"}
 	keep    = action{[]Condition{Replaced}, OK, "cannot be kept as a copy"}
+	regain  = action{[]Condition{Replaced}, Damaged, "cannot be kept as a copy"} // see KeepReplaced
 	retire  = action{[]Condition{OK, Standby, Damaged, Replaced}, Retired, "cannot be retired"}
 )
 
@@ -108,7 +109,8 @@ func (t *Tx) move(a action, row *gen.Tape) error {
 	}
 	// Whatever has damaged the tape may have come after its last reading. Only a check that has
 	// failed is how somebody has found out, so it still says what can be read.
-	if a.to == Damaged && (before != OK || row.SuspectAt == nil) {
+	// One that was replaced meanwhile was damaged before that already.
+	if a.to == Damaged && before != Replaced && (before != OK || row.SuspectAt == nil) {
 		if err := catalog.In(t.ctx, t.q).ForgetReading(row.ID); err != nil {
 			return err
 		}
@@ -120,7 +122,9 @@ func (t *Tx) move(a action, row *gen.Tape) error {
 		}
 		delete(t.lacks, row.ID)
 	}
-	row.Condition = string(a.to)
+	if row.Condition, row.WasDamaged = string(a.to), 0; a.to == Replaced && before == Damaged {
+		row.WasDamaged = 1 // see KeepReplaced
+	}
 	row.Version++ // who looks at a page from before must not change it again
 	if err := t.save(row); err != nil {
 		return err

@@ -188,7 +188,7 @@ func TestOldTapesAfterTheReplacement(t *testing.T) {
 			// Each first copy says what it is now, and no tape that was no first copy does.
 			for _, id := range ids {
 				one := s.tape(id)
-				if one.Condition == library.Replaced && tt.name == "a tape that is damaged" && !one.Suspect {
+				if one.Condition == library.Replaced && tt.name == "a tape that is damaged" && (!one.Suspect || !one.WasDamaged) {
 					t.Errorf("nothing says that %s is bad", id)
 				}
 				if first := id < "T100" && one.Condition != library.Destroyed; (one.Mark != nil) != first || first && (one.Mark.State != library.MarkWaiting || one.Mark.Main != number) {

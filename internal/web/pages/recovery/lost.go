@@ -206,8 +206,12 @@ func newNow(d data) *NoticeVM {
 		n.Kind, n.Title, n.Text = ui.BoxInfo, copy.LostIsReplaced(t.ID), copy.LostIsReplacedNote(t.ReplacedBy)
 		if p.KeepAs > 0 {
 			as := strconv.Itoa(p.KeepAs)
-			n.Text += " " + copy.LostKeepNote(as)
-			n.Actions = []ui.Action{{Label: copy.LostKeep(t.ID, as), URL: routes.TapeKeep(t.ID), Version: t.Version, Target: "#" + sse.ID(lostID, t.ID), Kind: ui.BtnOutline, Size: ui.Size40}}
+			label, note := copy.LostKeep(t.ID, as), copy.LostKeepNote(as)
+			if t.WasDamaged {
+				label, note = copy.LostKeepDamaged(t.ID), copy.LostKeepDamagedNote(as)
+			}
+			n.Text += " " + note
+			n.Actions = []ui.Action{{Label: label, URL: routes.TapeKeep(t.ID), Version: t.Version, Target: "#" + sse.ID(lostID, t.ID), Kind: ui.BtnOutline, Size: ui.Size40}}
 		} else {
 			n.Text = join2(n.Text, p.KeepRefused)
 		}

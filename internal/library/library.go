@@ -99,6 +99,9 @@ type Tape struct {
 	// drive could not write on it, or it had something else than what was written. What was
 	// read back still counts. A restore takes another copy first if there is one.
 	Suspect bool
+	// WasDamaged means that a tape that is Replaced was marked as damaged before. If somebody keeps it, it is
+	// Damaged again; see KeepReplaced.
+	WasDamaged bool
 	// Leaving means that somebody has chosen that the tape gets nothing new any more, although it is
 	// open. It is closed when the next volume begins. See Tx.Leave.
 	Leaving bool
@@ -697,7 +700,7 @@ func (t *Tx) save(row *gen.Tape) error {
 		ID: row.ID, Copy: row.Copy, Replaces: row.Replaces, UsedBytes: row.UsedBytes, CapacityBytes: row.CapacityBytes,
 		WrittenAt: row.WrittenAt, CheckedAt: row.CheckedAt, SuspectAt: row.SuspectAt, FullAt: row.FullAt, Condition: condition, ReplacedBy: row.ReplacedBy,
 		PartOf: row.PartOf, PartAt: row.PartAt,
-		Place: row.Place, Note: row.Note, Version: row.Version,
+		Place: row.Place, Note: row.Note, Version: row.Version, WasDamaged: row.WasDamaged,
 	})
 }
 
@@ -720,7 +723,7 @@ func (t *Tx) view(row *gen.Tape) Tape {
 	result := Tape{
 		ID: id(row.Prefix, row.Number, row.Digits), Row: row.ID, Generation: tape.Generation(row.Generation), Cartridge: row.Cartridge,
 		Collection: t.slug(v.CollectionID), Volume: int(v.Number), Copy: int(row.Copy), Name: t.nameOf(row),
-		State: t.state(row), Condition: Condition(row.Condition), Full: row.FullAt != nil, Suspect: row.SuspectAt != nil, Leaving: row.Leaving == 1,
+		State: t.state(row), Condition: Condition(row.Condition), Full: row.FullAt != nil, Suspect: row.SuspectAt != nil, Leaving: row.Leaving == 1, WasDamaged: row.WasDamaged == 1,
 		Place: t.at(row), PlacedAt: moment(row.PlacedAt),
 		Usage:     tape.Usage{Capacity: row.CapacityBytes, Free: row.CapacityBytes - row.UsedBytes},
 		OwnBytes:  row.OwnBytes,

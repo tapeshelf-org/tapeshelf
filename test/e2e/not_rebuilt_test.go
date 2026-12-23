@@ -192,6 +192,14 @@ func TestAnOlderCopyThatCannotBeChecked(t *testing.T) {
 				if one := get[api.Tape](s, "/api/v1/tapes/T001"); one.State != "replaced" {
 					t.Errorf("T001 is %+v", one)
 				}
+
+				// Whoever keeps T001 has the damaged tape that it was before.
+				s.wantPage(lost, "Keep T001 as damaged", "It was marked as damaged then")
+				s.press("POST", routes.TapeKeep("T001"), "recovery-lost-T001", nil, 200, "")
+				s.wantPage(lost, "T001 is marked as damaged")
+				if one := get[api.Tape](s, "/api/v1/tapes/T001"); one.State != "damaged" || one.OlderCopyOf != "T004" {
+					t.Errorf("the kept tape is %+v", one)
+				}
 			})
 		})
 	}

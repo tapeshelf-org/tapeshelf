@@ -23,8 +23,8 @@ type Recovery struct {
 	Can []Condition
 	// Successor is the tape that has taken its place, or is being made for it, or "".
 	Successor string
-	// KeepAs is the copy that a replaced tape can become with KeepReplaced, or 0. KeepRefused is
-	// the message for the user then.
+	// KeepAs is the copy that a replaced tape can become with KeepReplaced, or 0. KeepRefused is the message
+	// for the user then. If Tape.WasDamaged, the tape counts as that copy only after a check.
 	KeepAs      int
 	KeepRefused string
 	// Next is the number that a new tape in its place would get now.
@@ -134,9 +134,9 @@ func (t *Tx) Mark(id string, is Condition) (Tape, error) {
 }
 
 // KeepReplaced makes a replaced tape count again, as the first copy of its volume that nobody has
-// or makes: somebody has found it, or it can be read after all. Nobody knows any more whether it
-// was lost or damaged before, so it must be checked before anybody relies on it. version is as for
-// MarkAs.
+// or makes: somebody has found it, or it can be read after all. It must be checked before anybody
+// relies on it. One that was marked as damaged before is Damaged again, as an older copy, so that nobody makes
+// another one in its place: only a check that reads everything makes it count. version is as for MarkAs.
 func (t *Tx) KeepReplaced(id string, version int64) (Tape, error) {
 	row, err := t.tape(id)
 	if err != nil {
@@ -158,7 +158,8 @@ func (t *Tx) KeepReplaced(id string, version int64) (Tape, error) {
 		return Tape{}, refused
 	}
 	row.Copy = int64(n)
-	if !equal(row, by) || by.FullAt == nil || !same(row, by) {
+	damaged := row.WasDamaged == 1
+	if damaged || !equal(row, by) || by.FullAt == nil || !same(row, by) {
 		// It has only a part. If files were added to the other tape since, it lacks them.
 		if row.PartOf = &by.ID; !same(row, by) || row.ReplacedBy == nil || *row.ReplacedBy != by.ID {
 			row.PartAt = nil
@@ -167,8 +168,15 @@ func (t *Tx) KeepReplaced(id string, version int64) (Tape, error) {
 		row.PartAt = nil
 	}
 	row.ReplacedBy = nil
-	// It gets no more files.
-	if err := errors.Join(t.move(keep, row), t.Fill(id), t.suspect(row)); err != nil {
+	if row.FullAt == nil {
+		row.FullAt = new(t.now.Unix()) // it gets no more files
+	}
+	if damaged {
+		err = t.move(regain, row)
+	} else {
+		err = errors.Join(t.move(keep, row), t.suspect(row))
+	}
+	if err != nil {
 		return Tape{}, err
 	}
 	if _, marked := t.marks[row.ID]; marked {

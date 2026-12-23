@@ -422,6 +422,13 @@ func LostKeepNote(number string) string {
 	return "If you have the tape and it can be read, it can count again as copy " + number + ". Then check it before you rely on it."
 }
 
+// LostKeepDamaged and LostKeepDamagedNote are about one that may have been damaged when it was replaced.
+func LostKeepDamaged(tape string) string { return "Keep " + tape + " as damaged" }
+
+func LostKeepDamagedNote(number string) string {
+	return "It was marked as damaged then, so it does not count at once if you keep it. A check that reads all of it without an error makes it copy " + number + "."
+}
+
 func LostIsRetired(tape string) string { return tape + " was retired" }
 
 func LostIsStandby(tape string) string { return tape + " does not count yet" }

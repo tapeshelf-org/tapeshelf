@@ -187,7 +187,7 @@ func TestExposureAfterKeepIt(t *testing.T) {
 	s.onTape(first, "games/both")
 	s.onTape(first, "games/only")
 	s.do(func(t *library.Tx) error { return errors.Join(t.Written(first, empty), t.Fill(first)) })
-	s.mark(first, library.Damaged)
+	s.mark(first, library.Lost)
 	next := s.write(ps5(1, 1))
 	s.onTape(next, "games/both")
 	s.do(func(t *library.Tx) error { return errors.Join(t.Written(next, empty), t.Fill(next), t.Complete(next)) })

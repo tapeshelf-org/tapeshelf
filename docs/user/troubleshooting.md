@@ -117,7 +117,7 @@ If this page has no plan but says "Nobody knows everything that is on T001", the
 
 Choose it on **Tapes** and press **Mark it as found**. It counts again, as long as no new tape is complete in its place. If a job is making a new one, the page says so, and you can cancel that job.
 
-If there is a new tape already, the old one is a spare and says **Replaced**. You can put it into a drawer, or press **I still have this tape** on **Tapes**. If tapeshelf can use it, that page has a button such as "Keep T002 as copy 2". Let tapeshelf [check it](tapes.md#the-yearly-check) then, because nobody knows what has happened to it.
+If there is a new tape already, the old one is a spare and says **Replaced**. You can put it into a drawer, or press **I still have this tape** on **Tapes**. If tapeshelf can use it, that page has a button such as "Keep T002 as copy 2". Let tapeshelf [check it](tapes.md#the-yearly-check) then, because nobody knows what has happened to it. If the tape was marked as damaged before, the button says "Keep T002 as damaged", and the tape counts only after a check that reads all of it.
 
 ## The catalog is lost
 

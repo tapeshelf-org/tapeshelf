@@ -251,8 +251,8 @@ func (t *Tx) fates(id string, keep bool) ([]Fate, error) {
 	return all, nil
 }
 
-// giveWay replaces an old tape by another one. A damaged one stays Suspect, because nothing else says
-// later that nobody should write to it or rely on it.
+// giveWay replaces an old tape by another one. A damaged one stays Suspect, so that nobody writes to it
+// or relies on it. If somebody keeps it, it is damaged again; see KeepReplaced.
 func (t *Tx) giveWay(row, by *gen.Tape) error {
 	if Condition(row.Condition) == Damaged {
 		if err := t.suspect(row); err != nil {
