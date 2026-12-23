@@ -9,11 +9,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
-	"github.com/tapeshelf-org/tapeshelf/internal/filemeta"
 	"github.com/tapeshelf-org/tapeshelf/internal/label"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/ontape"
-	"github.com/tapeshelf-org/tapeshelf/internal/pack"
 	"github.com/tapeshelf-org/tapeshelf/internal/slug"
 	"github.com/tapeshelf-org/tapeshelf/internal/store"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
@@ -53,47 +51,25 @@ func (r *Recovery) add(ctx context.Context, st *store.Store, tapes *library.Libr
 	}
 	if t.InUse() {
 		files := catalog.New(st)
-		var batch []catalog.Described
-		var ends []int // of what belongs together in it
 		refused := false
-		flush := func() error {
-			err := files.RecordDescribed(ctx, t.Row, row, batch)
-			if err != nil && !store.Failed(err) && ctx.Err() == nil {
-				err = nil
-				begin := 0
-				for _, end := range ends {
-					one := files.RecordDescribed(ctx, t.Row, row, batch[begin:end])
-					if begin = end; one != nil && (store.Failed(one) || ctx.Err() != nil) {
-						return one
-					} else if one != nil {
-						refused = true
-						r.Log.WarnContext(ctx, "the list of the files on a tape has something that contradicts the catalog", "tape", c.Info.Tape, "err", one)
-					}
+		err = folder.Described(ctx, linesAtOnce, func(lines []catalog.Described, ends []int) error {
+			err := files.RecordDescribed(ctx, t.Row, row, lines)
+			if err == nil || store.Failed(err) || ctx.Err() != nil {
+				return err
+			}
+			begin := 0
+			for _, end := range ends {
+				one := files.RecordDescribed(ctx, t.Row, row, lines[begin:end])
+				if begin = end; one != nil && (store.Failed(one) || ctx.Err() != nil) {
+					return one
+				} else if one != nil {
+					refused = true
+					r.Log.WarnContext(ctx, "the list of the files on a tape has something that contradicts the catalog", "tape", c.Info.Tape, "err", one)
 				}
 			}
-			batch, ends = batch[:0], ends[:0]
-			return err
-		}
-		packs := packer{}
-		err = folder.Manifest(ctx, func(l ontape.Line) error {
-			if l.Kind == ontape.Unknown {
-				return nil
-			}
-			if whole := packs.next(l); len(whole) > 0 {
-				batch = append(batch, whole...)
-				ends = append(ends, len(batch))
-			}
-			if len(batch) < linesAtOnce {
-				return nil
-			}
-			return flush()
+			return nil
 		})
 		if err != nil {
-			return "", err
-		}
-		batch = append(batch, packs.rest()...)
-		ends = append(ends, len(batch))
-		if err := flush(); err != nil {
 			return "", err
 		}
 		if refused && !c.Partly {
@@ -143,63 +119,6 @@ func lacks(ctx context.Context, q *gen.Queries, t library.Tape, c *collected) (H
 		is.State, is.Since = string(Skipped), since.Unix()
 	}
 	return Has(is.State), q.SetRecoveryTape(ctx, is)
-}
-
-// packer keeps the lines of a pack together, because the catalog records it as one.
-type packer struct {
-	lines []catalog.Described
-	name  string
-}
-
-// next takes a line, and returns the lines before it if they are complete.
-func (p *packer) next(l ontape.Line) (complete []catalog.Described) {
-	if l.Name != p.name || l.Kind != ontape.Packed && l.Kind != ontape.Same {
-		complete = p.rest()
-	}
-	p.name, p.lines = l.Name, append(p.lines, lineOf(l))
-	return complete
-}
-
-func (p *packer) rest() []catalog.Described {
-	lines := p.lines
-	p.lines = nil
-	var size int64
-	for _, l := range lines {
-		size = max(size, pack.SizeAfter(l.Offset, l.Size))
-	}
-	for i := range lines {
-		if lines[i].Pack {
-			lines[i].PackSize = size
-		}
-	}
-	return lines
-}
-
-func lineOf(l ontape.Line) catalog.Described {
-	d := catalog.Described{
-		WrittenContent: catalog.WrittenContent{Size: l.Size, ModTime: l.Modified, SHA256: catalog.SHA256(l.SHA256)},
-		Path:           l.Path, Item: l.Item, Seen: catalog.Seen{Owner: l.Owner}, Outdated: l.Outdated,
-	}
-	if len(l.Attributes.List) > 0 {
-		d.Attributes = new(filemeta.Attributes)
-		*d.Attributes = l.Attributes
-	}
-	if l.Kind == ontape.Same {
-		d.Duplicate = true
-		return d
-	}
-	d.Partition, d.Block, d.Length, d.WrittenAt, d.VerifiedAt = l.Partition, l.Block, l.Length, l.WrittenAt, l.VerifiedAt
-	switch l.Kind {
-	case ontape.Packed:
-		d.Pack, d.Offset = true, l.Offset
-	case ontape.Part:
-		d.PartOffset = l.PartOffset
-		if l.PartSHA256 != (ontape.Hash{}) {
-			d.PartSHA256 = new(catalog.SHA256)
-			*d.PartSHA256 = catalog.SHA256(l.PartSHA256)
-		}
-	}
-	return d
 }
 
 // collectionOf returns the row of the collection of a tape, and adds it if the catalog does

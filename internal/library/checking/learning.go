@@ -228,7 +228,7 @@ func (l *learning) fromList(ctx context.Context) (good bool, err error) {
 		}
 		return false, nil
 	}
-	return true, f.Described(ctx, atOnce, func(lines []catalog.Described) error {
+	return true, f.Described(ctx, atOnce, func(lines []catalog.Described, _ []int) error {
 		l.lines = lines
 		for i := range lines {
 			lines[i].Unseen = true

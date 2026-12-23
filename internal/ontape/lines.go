@@ -9,13 +9,21 @@ import (
 )
 
 // Described gives the lines of the manifest to do as catalog.Tx.RecordDescribed takes them, some at a
-// time and the files of a pack always together. If the manifest is damaged, what comes before that was
-// given to do already. Lines about files that the catalog did not know are left out.
-func (f *Folder) Described(ctx context.Context, atOnce int, do func([]catalog.Described) error) error {
+// time and the files of a pack always together. ends says where each pack or single file ends in lines.
+// If the manifest is damaged, what comes before that was given to do already. Lines about files that the
+// catalog did not know are left out.
+func (f *Folder) Described(ctx context.Context, atOnce int, do func(lines []catalog.Described, ends []int) error) error {
 	var batch []catalog.Described
+	var ends []int
+	add := func(whole []catalog.Described) {
+		if len(whole) > 0 {
+			batch = append(batch, whole...)
+			ends = append(ends, len(batch))
+		}
+	}
 	flush := func() error {
-		err := do(batch)
-		batch = nil
+		err := do(batch, ends)
+		batch, ends = nil, nil
 		return err
 	}
 	packs := packLines{}
@@ -23,7 +31,7 @@ func (f *Folder) Described(ctx context.Context, atOnce int, do func([]catalog.De
 		if l.Kind == Unknown {
 			return nil
 		}
-		if batch = append(batch, packs.next(l)...); len(batch) < atOnce {
+		if add(packs.next(l)); len(batch) < atOnce {
 			return nil
 		}
 		return flush()
@@ -31,7 +39,7 @@ func (f *Folder) Described(ctx context.Context, atOnce int, do func([]catalog.De
 	if err != nil {
 		return err
 	}
-	batch = append(batch, packs.rest()...)
+	add(packs.rest())
 	return flush()
 }
 
