@@ -5064,6 +5064,8 @@ answer SnapshotCopy.size_bytes: integer
 answer SnapshotCopy.tape: always there
 answer SnapshotCopy.tape: string
 answer SnapshotCopy: object
+answer SnapshotSettings.chain_tapes: always there
+answer SnapshotSettings.chain_tapes: integer
 answer SnapshotSettings.every_months: always there
 answer SnapshotSettings.every_months: integer
 answer SnapshotSettings.every_months: value 1
@@ -6277,6 +6279,10 @@ request SettingsChange.writing: object
 request SettingsChange: object
 request Since: format date-time !
 request Since: string
+request SnapshotChanges.chain_tapes: can be left out
+request SnapshotChanges.chain_tapes: integer
+request SnapshotChanges.chain_tapes: maximum 32 !
+request SnapshotChanges.chain_tapes: minimum 1 !
 request SnapshotChanges.every_months: can be left out
 request SnapshotChanges.every_months: integer
 request SnapshotChanges.every_months: only some values !

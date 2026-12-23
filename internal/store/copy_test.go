@@ -37,6 +37,7 @@ var inCopies = map[string]string{
 	"items": "the catalog", "contents": "the catalog", "files": "the catalog", "past_versions": "the catalog",
 	"snapshots": "the catalog", "snapshot_changes": "the catalog; without it, nobody knows which files a snapshot has",
 	"snapshot_copies":  "the catalog; without it, nobody knows the second chain of a collection",
+	"snapshot_needs":   "the catalog; without it, nobody knows which tapes a snapshot needs without looking at each file",
 	"snapshot_folders": "the sums of snapshot_changes; making them again needs all files of all snapshots",
 	"packs":            "the catalog", "pack_members": "the catalog", "tape_files": "the catalog", "dir_tapes": "the catalog", "dir_moved_tapes": "the catalog", "shared_tapes": "the catalog",
 	"owners": "they belong to the files", "content_types": "they belong to the contents",

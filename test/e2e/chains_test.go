@@ -131,7 +131,7 @@ func TestTwoChainsOfSnapshots(t *testing.T) {
 		s.readCatalog(first[1])
 		s.wantRecovery(true, "T002 older, T101 source")
 		after := s.dump()
-		for _, table := range []string{"snapshots", "snapshot_changes", "snapshot_copies", "snapshot_holds"} {
+		for _, table := range []string{"snapshots", "snapshot_changes", "snapshot_copies", "snapshot_needs", "snapshot_holds"} {
 			if !slices.Equal(before[table], after[table]) {
 				t.Errorf("the table %s has\n%s\nwant\n%s", table, strings.Join(after[table], "\n"), strings.Join(before[table], "\n"))
 			}

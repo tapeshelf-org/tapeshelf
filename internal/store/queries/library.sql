@@ -20,11 +20,13 @@ INSERT INTO tapes (prefix, number, digits, volume_id, copy, job_id, replaces, ke
 -- name: BeginTape :exec
 UPDATE tapes SET begun_at = ?, cartridge = ?, generation = ?, barcode = ? WHERE id = ?;
 
--- The tape is where the drive is.
+-- The tape is where the drive is. chain is the first tape of the chain of snapshots that it goes on
+-- with. Without that, a tape for snapshots begins a chain, and any other one has none.
 -- name: FormatTape :exec
-UPDATE tapes SET job_id = NULL, volume_uuid = ?, formatted_at = ?, capacity_bytes = ?, used_bytes = ?,
-    place = (SELECT slug FROM places WHERE has_drive = 1)
-WHERE tapes.id = ?;
+UPDATE tapes SET job_id = NULL, volume_uuid = @volume_uuid, formatted_at = @formatted_at, capacity_bytes = @capacity_bytes, used_bytes = @used_bytes,
+    place = (SELECT slug FROM places WHERE has_drive = 1),
+    chain = coalesce(sqlc.narg(chain), (SELECT tapes.id FROM volumes v JOIN collections c ON c.id = v.collection_id WHERE v.id = tapes.volume_id AND c.kind = 'snapshot'))
+WHERE tapes.id = @id;
 
 -- name: FreeReservedTapes :exec
 DELETE FROM tapes WHERE job_id = ? AND begun_at IS NULL;

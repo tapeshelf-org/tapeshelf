@@ -334,13 +334,14 @@ func TestUndecided(t *testing.T) {
 }
 
 // Every setting that a collection can have is in the form, also one that the API has set
-// and that is on no list, and comes back unchanged.
+// and that is on no list, and comes back unchanged. Only the number of tapes for a chain is not
+// there, so the form does not send it and it stays as it is.
 func TestFieldsKeepTheSettings(t *testing.T) {
 	for _, s := range []collection.Settings{
 		app.DefaultSettings(collection.Archive), app.DefaultSettings(collection.Snapshot), app.DefaultSettings(collection.Photos),
 		{Archive: &collection.ArchiveSettings{ItemDepth: 7, PackBelow: 5000, PackMax: 300 << 20, StartVolumeAt: 75e9, KeepOpenAbove: 1e9, NewItems: "later"}},
 		{Archive: &collection.ArchiveSettings{ItemDepth: 2, FillGaps: true, NewItems: "now"}, Photos: &collection.PhotoSettings{PreviewPx: 96, KeepLocal: "none", SaveGPS: true}},
-		{Snapshot: &collection.SnapshotSettings{EveryMonths: 6, Mode: "full", PreCommand: "pg_dump -f dump.sql"}},
+		{Snapshot: &collection.SnapshotSettings{EveryMonths: 6, Mode: "full", PreCommand: "pg_dump -f dump.sql", ChainTapes: 4}},
 	} {
 		kind := collection.Archive
 		if s.Photos != nil {
@@ -355,7 +356,10 @@ func TestFieldsKeepTheSettings(t *testing.T) {
 			got.Archive = &collection.ArchiveSettings{ItemDepth: *a.ItemDepth, PackBelow: *a.PackBelow, PackMax: *a.PackMax, StartVolumeAt: *a.StartVolumeAt, KeepOpenAbove: *a.KeepOpenAbove, FillGaps: *a.FillGaps, NewItems: *a.NewItems}
 		}
 		if n := set.Snapshot; n != nil {
-			got.Snapshot = &collection.SnapshotSettings{EveryMonths: *n.EveryMonths, Mode: *n.Mode, PreCommand: *n.PreCommand}
+			got.Snapshot = &collection.SnapshotSettings{EveryMonths: *n.EveryMonths, Mode: *n.Mode, PreCommand: *n.PreCommand, ChainTapes: s.Snapshot.ChainTapes}
+			if n.ChainTapes != nil {
+				t.Errorf("the form sends %d tapes for a chain", *n.ChainTapes)
+			}
 		}
 		if p := set.Photos; p != nil {
 			got.Photos = &collection.PhotoSettings{PreviewPx: *p.PreviewPx, KeepLocal: *p.KeepLocal, SaveGPS: *p.SaveGPS}

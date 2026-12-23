@@ -209,6 +209,21 @@ func Fill(t testing.TB, st *store.Store, n int) Catalog {
 // that cares what a tape is uses the package library.
 func Tape(t testing.TB, st *store.Store, collection int64) int64 {
 	t.Helper()
+	return addTape(t, st, collection, 1, nil)
+}
+
+// ChainTape is Tape for a copy of a collection of snapshots. The tape goes on with the chain that
+// begins with the tape first, or begins a new one for 0.
+func ChainTape(t testing.TB, st *store.Store, collection, copy, first int64) int64 {
+	t.Helper()
+	if first == 0 {
+		return addTape(t, st, collection, copy, nil)
+	}
+	return addTape(t, st, collection, copy, &first)
+}
+
+func addTape(t testing.TB, st *store.Store, collection, copy int64, chain *int64) int64 {
+	t.Helper()
 	ctx := t.Context()
 	var tape gen.Tape
 	err := st.WriteTx(ctx, func(q *gen.Queries) error {
@@ -221,7 +236,7 @@ func Tape(t testing.TB, st *store.Store, collection int64) int64 {
 		if err != nil {
 			return err
 		}
-		tape, err = q.ReserveTape(ctx, gen.ReserveTapeParams{Prefix: "T", Number: n, Digits: 3, VolumeID: &volume.ID, Copy: 1, JobID: new(int64(1))})
+		tape, err = q.ReserveTape(ctx, gen.ReserveTapeParams{Prefix: "T", Number: n, Digits: 3, VolumeID: &volume.ID, Copy: copy, JobID: new(int64(1))})
 		if err != nil {
 			return err
 		}
@@ -230,7 +245,7 @@ func Tape(t testing.TB, st *store.Store, collection int64) int64 {
 		if err != nil {
 			return err
 		}
-		return q.FormatTape(ctx, gen.FormatTapeParams{ID: tape.ID, VolumeUuid: new(fmt.Sprint("volume ", n)), FormattedAt: &at})
+		return q.FormatTape(ctx, gen.FormatTapeParams{ID: tape.ID, VolumeUuid: new(fmt.Sprint("volume ", n)), FormattedAt: &at, Chain: chain})
 	})
 	if err != nil {
 		t.Fatal(err)

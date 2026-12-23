@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -65,11 +67,50 @@ func TestKindsInJSON(t *testing.T) {
 	t.Parallel()
 	c := newClient(t, app.Versions{})
 	c.want(201, `{"id":"docs","name":"Docs","kind":"snapshot","state":"later","version":1,"folders":[],"copies":1,"copy_places":[],`+
-		`"label_name":"Documents","color":"magenta","archive":null,"snapshot":{"every_months":3,"mode":"incremental","pre_command":"","next_at":null},"photos":null,`+noStats,
+		`"label_name":"Documents","color":"magenta","archive":null,"snapshot":{"every_months":3,"mode":"incremental","pre_command":"","chain_tapes":1,"next_at":null},"photos":null,`+noStats,
 		"POST", "/api/v1/collections", `{"name":"Docs","kind":"snapshot","state":"later","label_name":"Documents","copy_places":[]}`)
 	c.want(201, `{"id":"photos","name":"Photos","kind":"photos","state":"active","version":1,"folders":[],"copies":1,"copy_places":[],`+
 		`"label_name":"Photos","color":"blue","archive":`+archiveDefaults+`,"snapshot":null,"photos":{"preview_px":256,"keep_local":"5y","save_gps":false},`+noStats,
 		"POST", "/api/v1/collections", `{"name":"Photos","kind":"photos","photos":{"keep_local":"5y"}}`)
+}
+
+func TestChainTapesInJSON(t *testing.T) {
+	t.Parallel()
+	c := newClient(t, app.Versions{})
+	const all = "/api/v1/collections"
+	want := func(rec *httptest.ResponseRecorder, id, snapshot string) {
+		t.Helper()
+		var got struct {
+			ID       string
+			Snapshot json.RawMessage
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.ID != id || string(got.Snapshot) != snapshot {
+			t.Errorf("the settings of %s are %s, %v; want %s", id, rec.Body, err, snapshot)
+		}
+	}
+	want(c.call("POST", all, `{"name":"Docs","kind":"snapshot"}`), "docs", `{"every_months":3,"mode":"incremental","pre_command":"","chain_tapes":1,"next_at":null}`)
+	const three = `{"every_months":3,"mode":"incremental","pre_command":"","chain_tapes":3,"next_at":null}`
+	want(c.call("PATCH", all+"/docs", `{"version":1,"snapshot":{"chain_tapes":3}}`), "docs", three)
+	want(c.call("GET", all+"/docs", ""), "docs", three)
+	// Whoever does not know the field leaves it as it is.
+	want(c.call("PATCH", all+"/docs", `{"version":2,"snapshot":{"every_months":6}}`), "docs", strings.Replace(three, ":3,", ":6,", 1))
+	want(c.call("POST", all, `{"name":"Code","kind":"snapshot","snapshot":{"chain_tapes":32}}`), "code", strings.Replace(three, `tapes":3`, `tapes":32`, 1))
+
+	for _, wrong := range []string{"0", "33", "-1", "1.5", `"2"`} {
+		// The document does not allow them either.
+		rec, _ := c.send("PATCH", all+"/docs", `{"version":3,"snapshot":{"chain_tapes":`+wrong+`}}`)
+		var answer errorBody
+		if err := json.Unmarshal(rec.Body.Bytes(), &answer); err != nil || rec.Code != http.StatusBadRequest || answer.Error.Details["field"] != "snapshot.chain_tapes" {
+			t.Errorf("%s tapes: %d %s", wrong, rec.Code, rec.Body)
+		}
+		if number, err := strconv.Atoi(wrong); err == nil && answer.Error.Message != "snapshot.chain_tapes must be a whole number from 1 to 32." {
+			t.Errorf("%d tapes: %s", number, answer.Error.Message)
+		}
+	}
+	c.call("POST", all, `{"name":"Games","kind":"archive"}`)
+	if details := c.wantError(400, "bad_request", "PATCH", all+"/games", `{"version":1,"snapshot":{"chain_tapes":2}}`); details["field"] != "snapshot" {
+		t.Errorf("an archive says %v", details)
+	}
 }
 
 // The document has every colour of the palette, or call would fail.

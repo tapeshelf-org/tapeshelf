@@ -74,43 +74,30 @@ func (q *Queries) AddSnapshotFolder(ctx context.Context, arg AddSnapshotFolderPa
 	return err
 }
 
-const countLacking = `-- name: CountLacking :many
-SELECT c.snapshot_id, (SELECT count(*) FROM snapshot_files s WHERE s.snapshot_id = c.snapshot_id AND s.state = 0
-    AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = s.content_id AND t.tape_id = c.tape_id AND t.readable = 1)
+const countLacking = `-- name: CountLacking :one
+SELECT count(*) AS files, CAST(coalesce(sum(s.size), 0) AS INTEGER) AS bytes FROM snapshot_files s
+WHERE s.snapshot_id = ?1 AND s.state = 0
+    AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = s.content_id AND t.tape_id = ?2 AND t.readable = 1)
     AND NOT EXISTS (SELECT 1 FROM pack_members m CROSS JOIN tape_files t ON t.pack_id = m.pack_id
-        WHERE m.content_id = s.content_id AND t.tape_id = c.tape_id AND t.readable = 1)) AS lacks
-FROM snapshot_copies c WHERE c.tape_id = ? AND (c.lacks > 0 OR c.job_id IS NOT NULL)
+        WHERE m.content_id = s.content_id AND t.tape_id = ?2 AND t.readable = 1)
 `
 
-type CountLackingRow struct {
-	SnapshotID int64
-	Lacks      int64
+type CountLackingParams struct {
+	Snapshot int64
+	Tape     int64
 }
 
-// How many files of a snapshot a tape lacks, for those on it of which that is not certain: the one
-// that a job has just written, and older ones that lack some. A file can have its old content
-// again, or another one can have it now.
-func (q *Queries) CountLacking(ctx context.Context, tapeID int64) ([]CountLackingRow, error) {
-	rows, err := q.db.QueryContext(ctx, countLacking, tapeID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []CountLackingRow
-	for rows.Next() {
-		var i CountLackingRow
-		if err := rows.Scan(&i.SnapshotID, &i.Lacks); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+type CountLackingRow struct {
+	Files int64
+	Bytes int64
+}
+
+// The files of a snapshot that a tape lacks.
+func (q *Queries) CountLacking(ctx context.Context, arg CountLackingParams) (CountLackingRow, error) {
+	row := q.db.QueryRowContext(ctx, countLacking, arg.Snapshot, arg.Tape)
+	var i CountLackingRow
+	err := row.Scan(&i.Files, &i.Bytes)
+	return i, err
 }
 
 const countSnapshotsOnTapes = `-- name: CountSnapshotsOnTapes :many
@@ -146,6 +133,15 @@ func (q *Queries) CountSnapshotsOnTapes(ctx context.Context) ([]CountSnapshotsOn
 	return items, nil
 }
 
+const deleteNeedsOfUnfinishedCopy = `-- name: DeleteNeedsOfUnfinishedCopy :exec
+DELETE FROM snapshot_needs WHERE (snapshot_id, tape_id) IN (SELECT snapshot_copies.snapshot_id, snapshot_copies.tape_id FROM snapshot_copies WHERE snapshot_copies.job_id = ?)
+`
+
+func (q *Queries) DeleteNeedsOfUnfinishedCopy(ctx context.Context, jobID *int64) error {
+	_, err := q.db.ExecContext(ctx, deleteNeedsOfUnfinishedCopy, jobID)
+	return err
+}
+
 const deleteSnapshotFolders = `-- name: DeleteSnapshotFolders :exec
 DELETE FROM snapshot_folders WHERE snapshot_id = ?
 `
@@ -166,6 +162,15 @@ type DeleteSnapshotHoldParams struct {
 
 func (q *Queries) DeleteSnapshotHold(ctx context.Context, arg DeleteSnapshotHoldParams) error {
 	_, err := q.db.ExecContext(ctx, deleteSnapshotHold, arg.SnapshotID, arg.Copy)
+	return err
+}
+
+const deleteSnapshotNeeds = `-- name: DeleteSnapshotNeeds :exec
+DELETE FROM snapshot_needs WHERE snapshot_id = ?
+`
+
+func (q *Queries) DeleteSnapshotNeeds(ctx context.Context, snapshotID int64) error {
+	_, err := q.db.ExecContext(ctx, deleteSnapshotNeeds, snapshotID)
 	return err
 }
 
@@ -328,6 +333,45 @@ type LeaveOutOfSnapshotParams struct {
 func (q *Queries) LeaveOutOfSnapshot(ctx context.Context, arg LeaveOutOfSnapshotParams) error {
 	_, err := q.db.ExecContext(ctx, leaveOutOfSnapshot, arg.Snapshot, arg.Tape)
 	return err
+}
+
+const listChains = `-- name: ListChains :many
+SELECT tapes.id, CAST(tapes.chain AS INTEGER) AS chain FROM tapes CROSS JOIN volumes v ON v.id = tapes.volume_id
+WHERE v.collection_id = ? AND tapes.copy = ? AND tapes.chain IS NOT NULL ORDER BY v.number, +tapes.id
+`
+
+type ListChainsParams struct {
+	CollectionID int64
+	Copy         int64
+}
+
+type ListChainsRow struct {
+	ID    int64
+	Chain int64
+}
+
+// The tapes of the chains of one copy of a collection, in the order in which they were written.
+func (q *Queries) ListChains(ctx context.Context, arg ListChainsParams) ([]ListChainsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listChains, arg.CollectionID, arg.Copy)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListChainsRow
+	for rows.Next() {
+		var i ListChainsRow
+		if err := rows.Scan(&i.ID, &i.Chain); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listDifferencesBelow = `-- name: ListDifferencesBelow :many
@@ -923,6 +967,46 @@ func (q *Queries) ListSnapshotItems(ctx context.Context, arg ListSnapshotItemsPa
 	return items, nil
 }
 
+const listSnapshotNeeds = `-- name: ListSnapshotNeeds :many
+SELECT n.needs, n.files, n.bytes FROM snapshot_needs n JOIN tapes t ON t.id = n.needs JOIN volumes v ON v.id = t.volume_id
+WHERE n.snapshot_id = ? AND n.tape_id = ? ORDER BY v.number, t.id
+`
+
+type ListSnapshotNeedsParams struct {
+	SnapshotID int64
+	TapeID     int64
+}
+
+type ListSnapshotNeedsRow struct {
+	Needs int64
+	Files int64
+	Bytes int64
+}
+
+// The tapes from which the files of a snapshot are read that is on a tape, the earliest first.
+func (q *Queries) ListSnapshotNeeds(ctx context.Context, arg ListSnapshotNeedsParams) ([]ListSnapshotNeedsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listSnapshotNeeds, arg.SnapshotID, arg.TapeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSnapshotNeedsRow
+	for rows.Next() {
+		var i ListSnapshotNeedsRow
+		if err := rows.Scan(&i.Needs, &i.Files, &i.Bytes); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSnapshotSkips = `-- name: ListSnapshotSkips :many
 SELECT collection_id, skipped_at FROM snapshot_skips WHERE skipped_at <= ?
 `
@@ -1103,6 +1187,36 @@ func (q *Queries) ListSnapshotsOnTape(ctx context.Context, tapeID int64) ([]List
 	return items, nil
 }
 
+const listUncertainCopies = `-- name: ListUncertainCopies :many
+SELECT snapshot_id FROM snapshot_copies WHERE tape_id = ? AND (lacks > 0 OR job_id IS NOT NULL)
+`
+
+// The snapshots on a tape of which it is not certain what they lack there: the one that a job has
+// just written, and older ones that lack some files. A file can have its old content again, or
+// another one can have it now.
+func (q *Queries) ListUncertainCopies(ctx context.Context, tapeID int64) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listUncertainCopies, tapeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var snapshot_id int64
+		if err := rows.Scan(&snapshot_id); err != nil {
+			return nil, err
+		}
+		items = append(items, snapshot_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const putSnapshotCopy = `-- name: PutSnapshotCopy :exec
 INSERT OR REPLACE INTO snapshot_copies (snapshot_id, tape_id, job_id, full, bytes, lacks) VALUES (?, ?, ?, ?, ?, 0)
 `
@@ -1227,6 +1341,30 @@ func (q *Queries) SetSnapshotHold(ctx context.Context, arg SetSnapshotHoldParams
 		arg.Copy,
 		arg.Job,
 		arg.Reason,
+	)
+	return err
+}
+
+const setSnapshotNeed = `-- name: SetSnapshotNeed :exec
+INSERT INTO snapshot_needs (snapshot_id, tape_id, needs, files, bytes) VALUES (?, ?, ?, ?, ?)
+ON CONFLICT (snapshot_id, tape_id, needs) DO UPDATE SET files = excluded.files, bytes = excluded.bytes
+`
+
+type SetSnapshotNeedParams struct {
+	SnapshotID int64
+	TapeID     int64
+	Needs      int64
+	Files      int64
+	Bytes      int64
+}
+
+func (q *Queries) SetSnapshotNeed(ctx context.Context, arg SetSnapshotNeedParams) error {
+	_, err := q.db.ExecContext(ctx, setSnapshotNeed,
+		arg.SnapshotID,
+		arg.TapeID,
+		arg.Needs,
+		arg.Files,
+		arg.Bytes,
 	)
 	return err
 }

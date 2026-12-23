@@ -73,10 +73,42 @@ func (r *rig) insertFor(id int64, tp *fake.Tape) {
 	r.follow(id, func(j *job.Job) bool { return !asksForBlank(j) })
 }
 
+// snapshots returns those of the catalog, the oldest first, and compares what it says about the
+// tapes that each one needs with where its files are.
 func (r *rig) snapshots() []catalog.Snapshot {
 	r.t.Helper()
 	all, err := r.collections.Snapshots(context.Background(), "docs")
 	r.must(err)
+	r.must(r.store.ReadTx(context.Background(), func(q *gen.Queries) error {
+		tx := catalog.In(context.Background(), q)
+		known, err := tx.Collections()
+		if err != nil {
+			return err
+		}
+		docs := slices.IndexFunc(known, func(c catalog.Collection) bool { return c.Slug == "docs" })
+		whole, err := tx.InFolder(known[docs].ID, "")
+		if err != nil {
+			return err
+		}
+		for _, s := range all {
+			parts, _, err := tx.SumAsOf(s.ID, whole)
+			if err != nil {
+				return err
+			}
+			for _, on := range s.Tapes {
+				want := catalog.SnapshotNeed{Tape: on.Tape}
+				for _, p := range parts {
+					if slices.Contains(p.Counts, on.Tape) || slices.Contains(p.Others, on.Tape) {
+						want.Files, want.Bytes = want.Files+p.Files, want.Bytes+p.Bytes
+					}
+				}
+				if needs, err := tx.SnapshotNeeds(s.ID, on.Tape); err != nil || len(needs) != 1 || needs[0] != want {
+					r.t.Errorf("the snapshot %d on the tape %d needs %+v, %v; want %+v", s.ID, on.Tape, needs, err, want)
+				}
+			}
+		}
+		return nil
+	}))
 	slices.Reverse(all)
 	return all
 }

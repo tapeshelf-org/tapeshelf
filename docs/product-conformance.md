@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 23, 2026: 1469 decisions; 1446 with a test, 23 not testable here; none waits for an issue.
+As of December 23, 2026: 1470 decisions; 1447 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -122,6 +122,7 @@ As of December 23, 2026: 1469 decisions; 1446 with a test, 23 not testable here;
 | A volume stays open above 50 GB free by default. | `internal/collection` `TestCreateWithDefaults` |
 | Fill gaps is on by default. | `internal/collection` `TestCreateWithDefaults` |
 | Snapshots every 1, 3 or 6 months, changes or everything; default 3 months, only changes. | `internal/collection` `TestSettingsAreChecked`, `TestKind`; `internal/web/pages/collections` `TestOptions` |
+| Tapes of a snapshot chain: 1 to 32, default 1, only through the API; without effect yet. | `internal/collection` `TestSettingsAreChecked`, `TestChainTapesOfStoredSettings`; `internal/api` `TestChainTapesInJSON` |
 | Previews only in Photos: 96 to 400 px, kept all, 10, 5, 1 years or none; default 256 px, all. | `internal/collection` `TestSettingsAreChecked`; `internal/web/pages/collections` `TestOptions` |
 | GPS positions of photos are not saved by default. | `internal/preview` `TestSettingsChange` |
 | Exporter not for Snapshot; 1 to 60 minutes; defaults none, 10 minutes, 8 GiB. | `internal/api` `TestExporterSettings` |

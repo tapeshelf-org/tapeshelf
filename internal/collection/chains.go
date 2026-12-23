@@ -13,34 +13,34 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 )
 
-// This file is about copy 2 and 3 of a collection of snapshots. Each of them is a chain of its
-// own, written from the NAS. "The second copy of snapshots" in docs/product.md has the rules.
+// This file is about copy 2 and 3 of a collection of snapshots. Each of them has chains of
+// its own, written from the NAS. "The second copy of snapshots" in docs/product.md has the rules.
 //
-//   - A snapshot is taken once, and the first chain alone decides what it has and when it counts.
-//     Another chain gets the same files afterwards, as far as they have not changed since.
-//   - Only the newest snapshot goes to another chain, and only if the collection kept the copy
+//   - A snapshot is taken once, and copy 1 alone decides what it has and when it counts. The
+//     others get the same files afterwards, as far as they have not changed since.
+//   - Only the newest snapshot goes to another copy, and only if the collection kept the copy
 //     when it was taken. So neither the choice of a second copy nor the loss of its tape writes
-//     anything at once: the new chain begins with the next snapshot, as the first chain does.
-//   - Each chain goes from tape to tape by itself.
+//     anything at once: the new chain begins with the next snapshot, as one of copy 1 does.
+//   - The chains of each copy go from tape to tape by themselves.
 
 // SnapshotCopyJob is the kind of the jobs that write a snapshot to copy 2 or 3.
 const SnapshotCopyJob = "snapshot_copy"
 
-// chain returns the tapes of a copy of a collection of snapshots that were ever formatted, the
-// first volume first.
-func (s *state) chain(row catalog.Collection, copy int) ([]library.Tape, error) {
+// tapesOfCopy returns the tapes of a copy of a collection of snapshots that were ever formatted, the
+// first volume first. That is all its chains, see catalog.Tx.Chains.
+func (s *state) tapesOfCopy(row catalog.Collection, copy int) ([]library.Tape, error) {
 	all, err := library.Tapes(s.ctx, s.q)
 	all = slices.DeleteFunc(all, func(t library.Tape) bool { return t.Collection != row.Slug || t.Copy != copy })
 	slices.SortStableFunc(all, func(a, b library.Tape) int { return a.Volume - b.Volume })
 	return all, err
 }
 
-// newest returns the number of the last volume of a chain, or 0.
-func newest(chain []library.Tape) int {
-	if len(chain) == 0 {
+// lastVolume returns the number of the last volume of a copy, or 0.
+func lastVolume(own []library.Tape) int {
+	if len(own) == 0 {
 		return 0
 	}
-	return chain[len(chain)-1].Volume
+	return own[len(own)-1].Volume
 }
 
 // WorkOnCopy is what a job asks Plan for that is going to write a snapshot to another chain.
@@ -92,7 +92,7 @@ func (c *Collections) ChainsDue(ctx context.Context, tapes Tapes) ([]ChainDue, e
 		work  *SnapshotWork
 		in    plan.Input
 		open  map[int64]int
-		chain []library.Tape
+		own   []library.Tape // of the copy
 		scan  int64
 	}
 	var all []found
@@ -119,7 +119,7 @@ func (c *Collections) ChainsDue(ctx context.Context, tapes Tapes) ([]ChainDue, e
 			}
 			for _, d := range due {
 				f := found{ChainDue: d, row: row, scan: l.scan}
-				if f.chain, err = s.chain(row, d.Copy); err != nil {
+				if f.own, err = s.tapesOfCopy(row, d.Copy); err != nil {
 					return err
 				}
 				settings, err := decode(Kind(row.Kind), row.Settings)
@@ -157,8 +157,8 @@ func (c *Collections) ChainsDue(ctx context.Context, tapes Tapes) ([]ChainDue, e
 			return nil, err
 		}
 		f.Volume = p.volume
-		if i := slices.IndexFunc(f.chain, func(t library.Tape) bool { return t.Volume == p.volume }); i >= 0 && !p.newTape {
-			f.To = &f.chain[i]
+		if i := slices.IndexFunc(f.own, func(t library.Tape) bool { return t.Volume == p.volume }); i >= 0 && !p.newTape {
+			f.To = &f.own[i]
 		}
 		switch {
 		case f.Reason != NotYet:
@@ -289,8 +289,8 @@ func (c *Collections) SnapshotForCopy(ctx context.Context, id string, copy int) 
 			return fault.New(fault.Conflict, "%s has no snapshot yet, so there is nothing to write to another chain.", row.Name)
 		}
 		newest = all[0]
-		chain, err := s.chain(row, copy)
-		for _, t := range chain {
+		own, err := s.tapesOfCopy(row, copy)
+		for _, t := range own {
 			has := slices.ContainsFunc(newest.Tapes, func(on catalog.SnapshotTape) bool { return on.Tape == t.Row })
 			if has && t.Condition == library.OK {
 				on = t.ID

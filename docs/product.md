@@ -126,6 +126,7 @@ Caches of programs, the bins of desktops and the notes that file browsers leave 
 | Keep a volume open | above any free space | above 50 GB |
 | Fill gaps | on, off | on |
 | Snapshot | every 1, 3 or 6 months; only changes or everything | every 3 months, only changes |
+| Tapes of a snapshot chain | 1 to 32, only through the API. It has no effect yet: a chain stays on one tape, whatever the number is | 1 |
 | Previews, only of the kind Photos | 96, 160, 256 or 400 px; keep all, 10, 5 or 1 years, or none on the NAS | 256 px, all |
 | GPS position of photos | saved or not | not saved |
 | Exporter, not of the kind Snapshot | none, or an address; how long to wait, 1 to 60 minutes; how large its answer may be, only through the API | none; 10 minutes; 8 GiB |

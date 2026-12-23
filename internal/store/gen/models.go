@@ -768,6 +768,14 @@ type SnapshotHold struct {
 	Reason     string
 }
 
+type SnapshotNeed struct {
+	SnapshotID int64
+	TapeID     int64
+	Needs      int64
+	Files      int64
+	Bytes      int64
+}
+
 type SnapshotSkip struct {
 	CollectionID int64
 	SkippedAt    int64
@@ -885,6 +893,7 @@ type Tape struct {
 	InPlaceAt     *int64
 	OwnBytes      *int64
 	WasDamaged    int64
+	Chain         *int64
 }
 
 type TapeFile struct {

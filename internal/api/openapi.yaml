@@ -3989,11 +3989,19 @@ components:
     SnapshotSettings:
       type: object
       description: For the kind snapshot.
-      required: [every_months, mode, pre_command, next_at]
+      required: [every_months, mode, pre_command, chain_tapes, next_at]
       properties:
         every_months: { type: integer, enum: [1, 3, 6] }
         mode: { type: string, enum: [incremental, full] }
         pre_command: { type: string, maxLength: 4096, description: "A line for /bin/sh that runs as root in the container before each snapshot. Empty for none." }
+        chain_tapes:
+          type: integer
+          minimum: 1
+          maximum: 32
+          description: |
+            How many tapes one chain may take: a full copy with the snapshots after it that add only
+            changes. It has no effect yet: whatever the number is, a chain stays on one tape, and
+            the next one begins with a full copy.
         next_at:
           type: [string, "null"]
           format: date-time
@@ -4008,6 +4016,14 @@ components:
         every_months: { type: integer, enum: [1, 3, 6] }
         mode: { type: string, enum: [incremental, full] }
         pre_command: { type: string, maxLength: 4096, description: "A line for /bin/sh that runs as root in the container before each snapshot. Empty for none." }
+        chain_tapes:
+          type: integer
+          minimum: 1
+          maximum: 32
+          description: |
+            How many tapes one chain may take: a full copy with the snapshots after it that add only
+            changes. It has no effect yet: whatever the number is, a chain stays on one tape, and
+            the next one begins with a full copy.
     PhotoSettings:
       type: object
       description: For the kind photos.

@@ -67,7 +67,8 @@ type SnapshotSettings struct {
 	EveryMonths int        `json:"every_months"`
 	Mode        string     `json:"mode"`
 	PreCommand  string     `json:"pre_command"`
-	NextAt      *time.Time `json:"next_at"` // null while nothing is scheduled
+	ChainTapes  int        `json:"chain_tapes"` // no effect yet
+	NextAt      *time.Time `json:"next_at"`     // null while nothing is scheduled
 }
 
 // PhotoSettings are the settings of the kind photos in JSON.
@@ -121,6 +122,7 @@ type (
 		EveryMonths *int    `json:"every_months"`
 		Mode        *string `json:"mode"`
 		PreCommand  *string `json:"pre_command"`
+		ChainTapes  *int    `json:"chain_tapes"`
 	}
 	photoChanges struct {
 		PreviewPx *int    `json:"preview_px"`
@@ -180,7 +182,7 @@ func toSnapshotSettings(s *collection.SnapshotSettings) *SnapshotSettings {
 	if s == nil {
 		return nil
 	}
-	return &SnapshotSettings{EveryMonths: s.EveryMonths, Mode: s.Mode, PreCommand: s.PreCommand}
+	return &SnapshotSettings{EveryMonths: s.EveryMonths, Mode: s.Mode, PreCommand: s.PreCommand, ChainTapes: s.ChainTapes}
 }
 
 func (a *API) listCollections(r *http.Request) (*response, error) {

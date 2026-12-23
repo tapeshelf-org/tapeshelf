@@ -140,7 +140,7 @@ func (h *household) addCollections() {
 		sized("/storage/movies/family", storage.Network, 180*gb),
 		sized("/storage/projects/old-2015", storage.Local, 84*gb))
 	h.add(docs, "Projects & docs", collection.Snapshot, "orange", 1,
-		collection.Settings{Snapshot: &collection.SnapshotSettings{EveryMonths: 3, Mode: "incremental", PreCommand: "forgejo dump"}},
+		collection.Settings{Snapshot: &collection.SnapshotSettings{EveryMonths: 3, Mode: "incremental", PreCommand: "forgejo dump", ChainTapes: 1}},
 		sized("/storage/projects", storage.Local, 310*gb), sized("/storage/docs", storage.Local, 12*gb))
 	for _, id := range []string{ps5, ps4} {
 		h.collection(id).CopyPlaces = []string{familyHouse}

@@ -67,7 +67,14 @@ type SnapshotSettings struct {
 	Mode        string `json:"mode"` // incremental or SnapshotFull
 	// PreCommand runs before the folders are read. "" is none.
 	PreCommand string `json:"pre_command"`
+	// ChainTapes is how many tapes one chain may take, from 1 to MaxChainTapes. It has no effect
+	// yet: a chain is always on one tape.
+	ChainTapes int `json:"chain_tapes"`
 }
+
+// MaxChainTapes is the largest SnapshotSettings.ChainTapes. There is no "as many as needed": the
+// snapshots of a chain without an end need its first tape for ever. It may only become larger.
+const MaxChainTapes = 32
 
 // PreviewSizes are the lengths that the longer side of a preview can have.
 var PreviewSizes = []int{96, 160, 256, 400}
@@ -130,6 +137,7 @@ type (
 		EveryMonths *int
 		Mode        *string
 		PreCommand  *string
+		ChainTapes  *int
 	}
 	PhotoChanges struct {
 		PreviewPx *int
@@ -162,7 +170,7 @@ const (
 // defaults are the settings of a new collection.
 func defaults(kind Kind) Settings {
 	if kind == Snapshot {
-		return Settings{Snapshot: &SnapshotSettings{EveryMonths: 3, Mode: "incremental"}}
+		return Settings{Snapshot: &SnapshotSettings{EveryMonths: 3, Mode: "incremental", ChainTapes: 1}}
 	}
 	s := Settings{Archive: &ArchiveSettings{
 		ItemDepth: 1, PackBelow: mib, PackMax: 1024 * mib, StartVolumeAt: 50 * gb, KeepOpenAbove: 50 * gb, FillGaps: true,
@@ -247,6 +255,7 @@ func (s *Settings) apply(kind Kind, set Changes) error {
 		replace(&to.EveryMonths, from.EveryMonths)
 		replace(&to.Mode, from.Mode)
 		replace(&to.PreCommand, from.PreCommand)
+		replace(&to.ChainTapes, from.ChainTapes)
 		if err := to.check(); err != nil {
 			return err
 		}
@@ -323,6 +332,8 @@ func (s SnapshotSettings) check() error {
 		return fault.Invalid("snapshot.mode", "must be incremental or full.")
 	case len(s.PreCommand) > maxCommand || strings.ContainsAny(s.PreCommand, "\x00\r\n"):
 		return fault.Invalid("snapshot.pre_command", "must be one line with at most 4096 bytes.")
+	case s.ChainTapes < 1 || s.ChainTapes > MaxChainTapes:
+		return fault.Invalid("snapshot.chain_tapes", fmt.Sprintf("must be a whole number from 1 to %d.", MaxChainTapes))
 	}
 	return nil
 }

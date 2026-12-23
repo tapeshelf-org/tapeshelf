@@ -13,22 +13,25 @@ import (
 )
 
 // This file has the snapshots of the collections that freeze their folders again and again. A
-// snapshot is a list of files with their contents, and all of these contents are on its tape.
-// The list is frozen by Freeze, once, from what the last scan has found. So a file is deleted
-// in a snapshot if the scan says so, and nothing else decides that.
+// snapshot is a list of files with their contents, and all of these contents are on the tapes that
+// it needs. The list is frozen by Freeze, once, from what the last scan has found. So a file is
+// deleted in a snapshot if the scan says so, and nothing else decides that.
 //
-// The tables have for each snapshot only what is not as in the one before. The snapshots on one
-// volume are a chain: the first one is a full copy, and the tape has all that the others need.
+// The tables have for each snapshot only what is not as in the one before. A chain is a full copy
+// with the snapshots that build on it, on one or more tapes that were written one after the other;
+// see Chain. One tape has a snapshot: the last one that was written for it. SnapshotNeeds says from
+// which tapes of the chain its files are read. So far each tape begins a chain of its own, and
+// every snapshot needs only the tape that has it.
 //
-// A collection that keeps two or three copies has as many chains, each on tapes of its own. The
-// first one decides what a snapshot has and when it counts. The others get the same list of files
-// later, see PutSnapshotCopy. What has changed on the NAS before that, they lack: nobody can read
-// it any more as it was. SnapshotTape.Lacks says how much that is.
+// A collection that keeps two or three copies has chains of its own for each, on tapes of their
+// own. Those of copy 1 decide what a snapshot has and when it counts. The others get the same list
+// of files later, see PutSnapshotCopy. What has changed on the NAS before that, they lack: nobody
+// can read it any more as it was. SnapshotTape.Lacks says how much that is.
 
 // Snapshot is the folders of a collection at one time.
 type Snapshot struct {
 	ID      int64
-	Volume  int // its number
+	Volume  int // the number of the one that has it. It can need more tapes, see SnapshotNeeds
 	TakenAt time.Time
 	Full    bool  // everything was written for it
 	Bytes   int64 // that were written
@@ -187,9 +190,17 @@ func (t Tx) PutSnapshotOnTape(snapshot, tape, bytes int64, full bool) (Snapshot,
 	if full {
 		p.Full = 1
 	}
+	if err := t.q.PutSnapshotOnTape(t.ctx, p); err != nil {
+		return Snapshot{}, err
+	}
 	return Snapshot{
 		ID: snapshot, Full: full, Bytes: bytes, Files: p.Files, New: p.New, Changed: p.Changed, Deleted: p.Deleted, LeftOut: p.LeftOut,
-	}, t.q.PutSnapshotOnTape(t.ctx, p)
+	}, t.needsOnly(snapshot, tape, Amount{Files: here.Files, Bytes: here.Bytes})
+}
+
+// needsOnly notes that a snapshot on a tape needs nothing but that tape, which has so much of it.
+func (t Tx) needsOnly(snapshot, tape int64, has Amount) error {
+	return t.q.SetSnapshotNeed(t.ctx, gen.SetSnapshotNeedParams{SnapshotID: snapshot, TapeID: tape, Needs: tape, Files: has.Files, Bytes: has.Bytes})
 }
 
 // sumSnapshotFolders stores how the folders of a snapshot differ from the snapshot before, and
@@ -211,9 +222,14 @@ func (t Tx) sumSnapshotFolders(snapshot int64) (all gen.GetDirAsOfRow, err error
 			return all, err
 		}
 	}
+	return t.sumSnapshot(snapshot)
+}
+
+// sumSnapshot returns the sums of all folders of a snapshot, which are stored.
+func (t Tx) sumSnapshot(snapshot int64) (gen.GetDirAsOfRow, error) {
 	root, err := t.q.GetRootDirOfSnapshot(t.ctx, snapshot)
 	if err != nil {
-		return all, err
+		return gen.GetDirAsOfRow{}, err
 	}
 	return t.q.GetDirAsOf(t.ctx, gen.GetDirAsOfParams{Snapshot: snapshot, ChangedIn: snapshot, Dir: root})
 }
@@ -224,6 +240,9 @@ func (t Tx) SnapshotDone(snapshot int64) error { return t.q.FinishSnapshot(t.ctx
 // TakeSnapshotOffTape undoes PutSnapshotOnTape, because the tape could not describe the
 // snapshot. It has to be written to another one.
 func (t Tx) TakeSnapshotOffTape(snapshot int64) error {
+	if err := t.q.DeleteSnapshotNeeds(t.ctx, snapshot); err != nil {
+		return err
+	}
 	if err := t.q.TakeSnapshotOffTape(t.ctx, snapshot); err != nil {
 		return err
 	}
@@ -249,15 +268,26 @@ func (t Tx) PutSnapshotCopy(snapshot, tape, job, bytes int64, full bool) (lacks 
 		return 0, err
 	}
 	// What was written now can be what an older snapshot lacked.
-	rows, err := t.q.CountLacking(t.ctx, tape)
+	ids, err := t.q.ListUncertainCopies(t.ctx, tape)
 	if err != nil {
 		return 0, err
 	}
-	for _, r := range rows {
-		if r.SnapshotID == snapshot {
-			lacks = r.Lacks
+	for _, id := range ids {
+		lacking, err := t.q.CountLacking(t.ctx, gen.CountLackingParams{Snapshot: id, Tape: tape})
+		if err != nil {
+			return 0, err
 		}
-		if err := t.q.SetLacking(t.ctx, gen.SetLackingParams{Lacks: r.Lacks, SnapshotID: r.SnapshotID, TapeID: tape}); err != nil {
+		if id == snapshot {
+			lacks = lacking.Files
+		}
+		if err := t.q.SetLacking(t.ctx, gen.SetLackingParams{Lacks: lacking.Files, SnapshotID: id, TapeID: tape}); err != nil {
+			return 0, err
+		}
+		all, err := t.sumSnapshot(id)
+		if err != nil {
+			return 0, err
+		}
+		if err := t.needsOnly(id, tape, Amount{Files: all.Files - lacking.Files, Bytes: all.Bytes - lacking.Bytes}); err != nil {
 			return 0, err
 		}
 	}
@@ -269,7 +299,61 @@ func (t Tx) SnapshotCopyDone(job int64) error { return t.q.FinishSnapshotCopy(t.
 
 // ForgetSnapshotCopyOf undoes PutSnapshotCopy for a job that has not come to SnapshotCopyDone.
 func (t Tx) ForgetSnapshotCopyOf(job int64) error {
+	if err := t.q.DeleteNeedsOfUnfinishedCopy(t.ctx, &job); err != nil {
+		return err
+	}
 	return t.q.DeleteUnfinishedSnapshotCopy(t.ctx, &job)
+}
+
+// Chain is a full copy with the snapshots that build on it, by the tapes on which they are.
+type Chain struct {
+	// Tapes are their numbers in the catalog, in the order in which they were written, also of
+	// those that do not count any more or have no complete snapshot. There is always a first one.
+	Tapes []int64
+}
+
+// Chains returns the chains of one copy of a collection, the oldest first. A tape that is only
+// reserved is in none.
+func (t Tx) Chains(collection int64, copy int) ([]Chain, error) {
+	rows, err := t.q.ListChains(t.ctx, gen.ListChainsParams{CollectionID: collection, Copy: int64(copy)})
+	var all []Chain
+	at := map[int64]int{} // by the first tape
+	for _, r := range rows {
+		i, begun := at[r.Chain]
+		if !begun {
+			i = len(all)
+			at[r.Chain], all = i, append(all, Chain{})
+		}
+		all[i].Tapes = append(all[i].Tapes, r.ID)
+	}
+	return all, err
+}
+
+// SnapshotNeed is a tape from which files of a snapshot are read, and how many. Each file counts for
+// one tape only. The numbers are from the time when the snapshot was put on its tape, so they still
+// have files that a later check could not read.
+type SnapshotNeed struct {
+	Tape int64 // its number in the catalog
+	Amount
+}
+
+// SnapshotNeeds returns the tapes that a snapshot on a tape needs, the earliest first. The last one is
+// that tape itself, also if none of the files are there. All of them are in the same chain. What
+// the chain lacks, see SnapshotTape.Lacks, is not in the numbers. It is an error if the catalog does
+// not know them, because nobody may take that for a snapshot that needs no tape.
+func (t Tx) SnapshotNeeds(snapshot, tape int64) ([]SnapshotNeed, error) {
+	rows, err := t.q.ListSnapshotNeeds(t.ctx, gen.ListSnapshotNeedsParams{SnapshotID: snapshot, TapeID: tape})
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 || rows[len(rows)-1].Needs != tape {
+		return nil, fmt.Errorf("catalog: nothing says which tapes the snapshot %d on the tape %d needs", snapshot, tape)
+	}
+	needs := make([]SnapshotNeed, len(rows))
+	for i, r := range rows {
+		needs[i] = SnapshotNeed{Tape: r.Needs, Amount: Amount{Files: r.Files, Bytes: r.Bytes}}
+	}
+	return needs, nil
 }
 
 // SnapshotCopy is one copy of a snapshot, which may not exist.

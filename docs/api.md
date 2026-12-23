@@ -177,6 +177,7 @@ type SnapshotSettings struct {
     EveryMonths int    // 1 | 3 | 6
     Mode        string // "incremental" | "full"
     PreCommand  string
+    ChainTapes  int    // 1..32: how many tapes one chain may take; no effect yet, a chain stays on one tape
     NextAt      *time.Time // null while nothing is scheduled
 }
 type PhotoSettings struct {

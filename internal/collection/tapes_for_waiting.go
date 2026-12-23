@@ -127,8 +127,8 @@ func (l *looking) waitingKey(row catalog.Collection, in plan.Input) (string, err
 }
 
 // tapesForSnapshot is for what a collection of snapshots has that no tape has. It has no items
-// and waits for no threshold. Its changes go to the last tape of each chain, if there is room, and
-// otherwise a chain needs a new one. What copy 2 and 3 lack of the newest snapshot is not in it:
+// and waits for no threshold. Its changes go to the last tape of each copy, if there is room, and
+// otherwise a copy needs a new one. What copy 2 and 3 lack of the newest snapshot is not in it:
 // see ChainsDue.
 func (l *looking) tapesForSnapshot(row catalog.Collection, tapes Tapes) (needed int, err error) {
 	in, _, err := l.planInput(row, tapes)
@@ -148,12 +148,12 @@ func (l *looking) tapesForSnapshot(row catalog.Collection, tapes Tapes) (needed 
 			slices.ContainsFunc(jobs, func(j job.Unfinished) bool { return j.Kind == SnapshotCopyJob })) {
 			continue
 		}
-		chain, err := l.chain(row, n)
+		own, err := l.tapesOfCopy(row, n)
 		if err != nil {
 			return 0, err
 		}
-		if len(chain) > 0 {
-			last := chain[len(chain)-1]
+		if len(own) > 0 {
+			last := own[len(own)-1]
 			if last.GetsMore() && row.Statistics.WaitingBytes <= last.Usage.Free {
 				continue
 			}
