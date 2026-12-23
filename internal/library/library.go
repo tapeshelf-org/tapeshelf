@@ -580,6 +580,7 @@ type Tx struct {
 	lacks       map[int64]int64         // see Tape.Missing
 	readings    map[int64]catalog.Began // see Tape.CheckFailedAt
 	marks       map[int64]gen.TapeMark
+	unlisted    map[string]bool // see settleDescribed
 
 	changedTapes, changedCollections []string
 	changedTrips, endedProblems      []int64

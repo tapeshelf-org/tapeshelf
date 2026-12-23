@@ -2,6 +2,7 @@ package recovery
 
 import (
 	"context"
+	"path/filepath"
 	"slices"
 	"time"
 	"unicode"
@@ -25,10 +26,14 @@ const linesAtOnce = 1000
 // does not have it, and every file on it. What is there already stays, so add can be
 // interrupted at any moment and called again. The error is library.ErrNotOurs, before anything
 // has changed, if the tape does not fit to the catalog.
-func add(ctx context.Context, st *store.Store, tapes *library.Library, c *collected) error {
+//
+// It returns whether the catalog has everything on the tape afterwards: Read, Damaged or Skipped. The
+// last one is for a tape that does not count, such as a lost one, because the catalog takes no files for it.
+// What contradicts the catalog in the list is left out, and the list counts as damaged then.
+func (r *Recovery) add(ctx context.Context, st *store.Store, tapes *library.Library, c *collected) (Has, error) {
 	folder, err := ontape.Kept(ctx, c.dir)
 	if err != nil {
-		return err
+		return "", err
 	}
 	var t library.Tape
 	var row int64
@@ -44,14 +49,29 @@ func add(ctx context.Context, st *store.Store, tapes *library.Library, c *collec
 		return err
 	})
 	if err != nil {
-		return err
+		return "", err
 	}
 	if t.InUse() {
 		files := catalog.New(st)
 		var batch []catalog.Described
+		var ends []int // of what belongs together in it
+		refused := false
 		flush := func() error {
 			err := files.RecordDescribed(ctx, t.Row, row, batch)
-			batch = batch[:0]
+			if err != nil && !store.Failed(err) && ctx.Err() == nil {
+				err = nil
+				begin := 0
+				for _, end := range ends {
+					one := files.RecordDescribed(ctx, t.Row, row, batch[begin:end])
+					if begin = end; one != nil && (store.Failed(one) || ctx.Err() != nil) {
+						return one
+					} else if one != nil {
+						refused = true
+						r.Log.WarnContext(ctx, "the list of the files on a tape has something that contradicts the catalog", "tape", c.Info.Tape, "err", one)
+					}
+				}
+			}
+			batch, ends = batch[:0], ends[:0]
 			return err
 		}
 		packs := packer{}
@@ -61,6 +81,7 @@ func add(ctx context.Context, st *store.Store, tapes *library.Library, c *collec
 			}
 			if whole := packs.next(l); len(whole) > 0 {
 				batch = append(batch, whole...)
+				ends = append(ends, len(batch))
 			}
 			if len(batch) < linesAtOnce {
 				return nil
@@ -68,28 +89,60 @@ func add(ctx context.Context, st *store.Store, tapes *library.Library, c *collec
 			return flush()
 		})
 		if err != nil {
-			return err
+			return "", err
 		}
 		batch = append(batch, packs.rest()...)
+		ends = append(ends, len(batch))
 		if err := flush(); err != nil {
-			return err
+			return "", err
+		}
+		if refused && !c.Partly {
+			c.Partly = true
+			if err := writeJSON(filepath.Join(c.dir, collectedFile), c); err != nil {
+				return "", err
+			}
 		}
 	}
 	// Only now the tape is closed, so if this was interrupted, nothing says that it is done.
-	err = tapes.Change(ctx, func(tx *library.Tx) error {
+	has := Read
+	var tx *library.Tx
+	err = st.WriteTx(ctx, func(q *gen.Queries) error {
+		if has, err = lacks(ctx, q, t, c); err != nil {
+			return err
+		}
+		if tx, err = tapes.In(ctx, q); err != nil {
+			return err
+		}
 		d := described(c)
-		d.Full = d.Full || c.Partly // nothing may follow what the catalog does not know
+		d.Full = d.Full || has != Read // nothing may follow what the catalog does not know
 		return tx.CloseDescribed(d)
 	})
 	if err != nil {
-		return err
+		return "", err
 	}
-	return st.WriteTx(ctx, func(q *gen.Queries) error {
-		if c.Partly {
-			return q.SetRecoveryTape(ctx, gen.SetRecoveryTapeParams{VolumeUuid: t.UUID, State: string(Damaged), Since: c.Info.WrittenAt.Unix()})
+	tapes.Publish(tx)
+	return has, nil
+}
+
+// lacks decides whether the catalog has everything on a tape whose files were just added, and records it.
+func lacks(ctx context.Context, q *gen.Queries, t library.Tape, c *collected) (Has, error) {
+	is := gen.SetRecoveryTapeParams{VolumeUuid: t.UUID, State: string(Damaged), Since: c.Info.WrittenAt.Unix()}
+	if !c.Partly {
+		rows, err := q.ListRecoveryTapes(ctx)
+		if err != nil {
+			return "", err
 		}
-		return q.DeleteRecoveryTape(ctx, t.UUID)
-	})
+		since := t.FormattedAt
+		if t.WrittenAt != nil {
+			since = *t.WrittenAt
+		}
+		known := !slices.ContainsFunc(rows, func(row gen.RecoveryTape) bool { return row.VolumeUuid == t.UUID }) && c.Info.WrittenAt.Unix() <= since.Unix()
+		if t.InUse() || known {
+			return Read, q.DeleteRecoveryTape(ctx, t.UUID)
+		}
+		is.State, is.Since = string(Skipped), since.Unix()
+	}
+	return Has(is.State), q.SetRecoveryTape(ctx, is)
 }
 
 // packer keeps the lines of a pack together, because the catalog records it as one.

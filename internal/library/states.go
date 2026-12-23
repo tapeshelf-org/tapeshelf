@@ -327,6 +327,18 @@ func (t *Tx) Fill(id string) error {
 	return t.save(row)
 }
 
+// FillUnlisted is Fill for a tape that can have files of which the catalog does not know, whatever has
+// become of it: nothing is written behind them. One that is lost or damaged can count again. One that does
+// not exist or was replaced or retired gets no more files in any case.
+func (t *Tx) FillUnlisted(id string) error {
+	row, err := t.tape(id)
+	if err != nil || row.FullAt != nil || !exists(row) {
+		return err
+	}
+	row.FullAt = new(t.now.Unix())
+	return t.save(row)
+}
+
 // Reopened carries out f, which records files on a full tape. Nothing else may add to one: this is
 // for a tape that lacks some of what its volume has. It stays full.
 func (t *Tx) Reopened(id string, f func() error) error {

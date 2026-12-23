@@ -29,6 +29,8 @@ type prepared struct {
 	Fresh  bool
 	Source *Copy
 	Tapes  []Tape
+	// Lacks are the tapes with files of which this catalog may not know, by UUID, as it says that itself.
+	Lacks map[string]Has
 	// Scan is the number of the last scan of which it knows, or 0.
 	Scan int64
 }
@@ -107,7 +109,7 @@ func (r *Recovery) prepare(ctx context.Context, say func(string)) error {
 	}
 	for i := range last.Tapes {
 		t := &last.Tapes[i]
-		t.Has = hasOf(p, all, t.Tape)
+		t.Has = hasOf(p, all, last.Lacks, t.Tape)
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -115,20 +117,35 @@ func (r *Recovery) prepare(ctx context.Context, say func(string)) error {
 }
 
 // hasOf says whether the catalog has everything on a tape.
-func hasOf(p plan, all []*collected, t library.Tape) Has {
+func hasOf(p plan, all []*collected, lacks map[string]Has, t library.Tape) Has {
 	i := slices.IndexFunc(all, func(c *collected) bool { return c.Info.VolumeUUID == t.UUID })
-	incomplete := p.base != nil && slices.Contains(p.base.Incomplete, t.UUID)
+	why, lacking := lacks[t.UUID]
 	switch {
 	case i >= 0 && all[i] == p.base:
 		return Source
-	case i >= 0 && all[i].Partly && slices.Contains(p.adds, all[i]):
-		return Damaged
+	case lacking && (i >= 0 || !t.InUse()): // nobody looks for a tape that does not count
+		return why
 	case i >= 0:
 		return Read
-	case t.InUse() && (!t.Full || incomplete):
+	case t.InUse() && (!t.Full || lacking || p.base != nil && slices.Contains(p.base.Open, t.UUID)):
 		return Wanted
 	}
 	return Known
+}
+
+// unread returns the tapes to which something can have been written after the copy that is the base, and
+// that nobody has read.
+func (p plan) unread() (all []string) {
+	if p.base == nil {
+		return nil
+	}
+	for _, uuid := range p.base.Open {
+		if !slices.ContainsFunc(slices.Concat([]*collected{p.base}, p.adds, p.answers), func(c *collected) bool { return c.Info.VolumeUUID == uuid }) &&
+			!slices.Contains(p.base.Incomplete, uuid) {
+			all = append(all, uuid)
+		}
+	}
+	return all
 }
 
 // errDropped means that something that was collected was not of this library, and is gone.
@@ -145,7 +162,7 @@ func (r *Recovery) make(ctx context.Context, p plan) (_ *prepared, err error) {
 	if err != nil {
 		return nil, err
 	}
-	made := &prepared{MadeOf: p.madeOf()}
+	made := &prepared{Lacks: map[string]Has{}}
 	if p.base != nil {
 		if err := copyFile(ctx, filepath.Join(dir, store.FileName), filepath.Join(p.base.dir, store.FileName)); err != nil {
 			return nil, err
@@ -167,8 +184,22 @@ func (r *Recovery) make(ctx context.Context, p plan) (_ *prepared, err error) {
 			return nil, err
 		}
 	}
+	// While the others are added, the catalog says of these too that it does not know everything on them, so
+	// that none is replaced for that. The user can still read them, or go on without them.
+	unread := p.unread()
+	err = st.WriteTx(ctx, func(q *gen.Queries) error {
+		for _, uuid := range unread {
+			if err := q.SetRecoveryTape(ctx, gen.SetRecoveryTapeParams{VolumeUuid: uuid, State: string(Skipped), Since: p.base.Info.WrittenAt.Unix()}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
 	for _, c := range p.adds {
-		err := add(ctx, st, tapes, c)
+		_, err := r.add(ctx, st, tapes, c)
 		if errors.Is(err, library.ErrNotOurs) {
 			r.Log.WarnContext(ctx, "a tape does not fit to the recovered catalog, so it is left out", "tape", c.Info.Tape, "volume", c.Info.VolumeUUID)
 			r.mu.Lock()
@@ -179,11 +210,24 @@ func (r *Recovery) make(ctx context.Context, p plan) (_ *prepared, err error) {
 			return nil, fmt.Errorf("add the files on %s: %w", c.Info.Tape, err)
 		}
 	}
+	made.MadeOf = p.madeOf() // only now it is certain what of the lists could be used
 	err = st.WriteTx(ctx, func(q *gen.Queries) error {
+		for _, uuid := range unread {
+			if err := q.DeleteRecoveryTape(ctx, uuid); err != nil {
+				return err
+			}
+		}
 		return errors.Join(q.ReopenSetup(ctx), q.SetRecoveryState(ctx, gen.SetRecoveryStateParams{State: "recovered", MadeOf: made.MadeOf}))
 	})
 	if err != nil {
 		return nil, err
+	}
+	rows, err := st.Read().ListRecoveryTapes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		made.Lacks[row.VolumeUuid] = Has(row.State)
 	}
 	scans, err := st.Read().ListLastScans(ctx, 1)
 	if err != nil {

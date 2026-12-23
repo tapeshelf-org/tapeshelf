@@ -39,7 +39,8 @@ type collected struct {
 	// Cartridge and Usage are not in the description.
 	Cartridge string
 	Usage     tape.Usage
-	// Partly means that the end of the list of files cannot be read.
+	// Partly means that the end of the list of files cannot be read, or that something in it contradicts
+	// the catalog.
 	Partly bool
 	// Files and Bytes are how much the tape has in the folder of tapeshelf.
 	Files int

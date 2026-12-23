@@ -325,11 +325,14 @@ func newNewerStep(p progress, now time.Time) (s StepVM) {
 			}
 		}()
 	}
+	missing := append(p.with(app.RecoveredSkipped), p.with(app.RecoveredDamaged)...)
 	if p.Read == nil { // nothing is asked for then, because no tape knows about the others
 		s.Texts = []string{copy.RecoveryNewerAll}
+		if len(missing) > 0 {
+			s.Texts = []string{copy.RecoveryUnlisted(numbers(missing), len(missing) > 1)}
+		}
 		return s
 	}
-	missing := append(p.with(app.RecoveredSkipped), p.with(app.RecoveredDamaged)...)
 	wanted := p.with(app.RecoveredWanted)
 	if len(wanted) == 0 {
 		s.Texts = []string{copy.RecoveryNewerAll}
@@ -467,7 +470,7 @@ func newTapes(p progress, now time.Time) TapesVM {
 	wanted := p.with(app.RecoveredWanted)
 	newer := len(wanted) + len(p.with(app.RecoveredSkipped)) + len(p.with(app.RecoveredDamaged))
 	vm.Since = copy.RecoveryTapesMissing
-	vm.Sub = copy.RecoveryTapesSub(format.CountOf(len(p.Tapes), "tape", "tapes"), count(newer))
+	vm.Sub = copy.RecoveryTapesSub(format.CountOf(len(p.Tapes), "tape", "tapes"), count(newer), p.Read != nil)
 	for _, t := range p.Tapes {
 		row := TapeVM{Number: t.ID, Volume: t.Name, Written: format.Date(at(t), now), Current: len(wanted) > 0 && t.ID == wanted[0].ID}
 		if t.Copy > 1 {
@@ -489,6 +492,9 @@ func newTapes(p progress, now time.Time) TapesVM {
 			row.Pill, row.Tone, row.Written = copy.RecoverySkipped, ui.Muted, row.Written+" "+copy.RecoveryOrLater
 		case app.RecoveredDamaged:
 			row.Pill, row.Tone, row.Written = copy.RecoveryDamagedTape, ui.Bad, row.Written+" "+copy.RecoveryOrLater
+			if p.Read == nil { // then this is what the tape itself says
+				row.Pill, row.Written = copy.RecoveryDamagedList, format.Date(at(t), now)
+			}
 		default:
 			if !here {
 				row.Pill = copy.RecoveryAtPlace(place)

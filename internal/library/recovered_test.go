@@ -13,12 +13,15 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog/catalogtest"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 )
 
 // said is what a tape says about itself, and the files in its list.
 type said struct {
 	library.Described
 	files []string
+	// partly means that the list is damaged, and files says what can be read of it.
+	partly bool
 }
 
 // says makes the description of a tape of PS5, such as "T103 1-2/2": the volumes 1 and 2, copy 2. The order
@@ -50,6 +53,9 @@ func (s said) without(file string) said {
 	return s
 }
 
+// unlisted is a tape of whose list nothing can be read.
+func (s said) unlisted() said { s.files, s.partly = nil, true; return s }
+
 func (s said) open() said { s.Full = false; return s }
 
 func (s said) moving() said { s.Incomplete = true; return s }
@@ -59,7 +65,20 @@ func (s *shelf) readsTape(d said) {
 	s.Helper()
 	s.do(func(t *library.Tx) error { _, err := t.Describe(d.Described); return err })
 	s.describesFiles(d)
-	s.do(func(t *library.Tx) error { return t.CloseDescribed(d.Described) })
+	s.must(s.store.WriteTx(s.Context(), func(q *gen.Queries) error {
+		err := q.DeleteRecoveryTape(s.Context(), d.UUID)
+		if d.partly {
+			err = q.SetRecoveryTape(s.Context(), gen.SetRecoveryTapeParams{VolumeUuid: d.UUID, State: "damaged"})
+		}
+		if err != nil {
+			return err
+		}
+		t, err := s.In(s.Context(), q)
+		if err != nil {
+			return err
+		}
+		return t.CloseDescribed(d.Described)
+	}))
 }
 
 func (s *shelf) describesFiles(d said) {
@@ -213,6 +232,21 @@ func TestTheOrderOfRecoveredTapes(t *testing.T) {
 			"T001 replaced, T002 copy 1, T102 copy 2 of T002, T103 copy 2; T001 PS5 Vol. 1 · replaced by T103; 1 replaced planned, planned; 2 closed T002 written, T103 written, 1 older"},
 		{"a damaged list, and a second move", []said{first2, moved.without("games/2"), itsCopy, again},
 			"T002 replaced, T003 replaced, T103 copy 2, T004 copy 1; T002 PS5 Vol. 2 · replaced by T004; T003 PS5 Vol. 1–2 · replaced by T004; 2 closed T004 written, T103 written"},
+		// Nobody knows what is on a tape without its list, so another one never has all of it.
+		{"no list of an old tape", []said{first1.unlisted(), first2, moved, itsCopy},
+			"T001 copy 1 of T003, T002 replaced, T003 copy 1, T103 copy 2; T002 PS5 Vol. 2 · replaced by T003; 1 replaced planned, planned; 2 closed T003 written, T103 written, 1 older"},
+		{"a part of the list of an old tape", []said{{first1.Described, first1.files, true}, first2, moved},
+			"T001 copy 1 of T003, T002 replaced, T003 copy 1; T002 PS5 Vol. 2 · replaced by T003; 1 replaced planned, planned; 2 closed T003 written, planned, 1 older"},
+		{"no list of the new tape", []said{first1, first2, moved.unlisted(), itsCopy.unlisted()},
+			"T001 copy 1 of T003, T002 copy 1 of T003, T003 copy 1, T103 copy 2; 1 replaced planned, planned; 2 closed T003 written, T103 written, 2 older"},
+		{"no list at all", []said{first1.unlisted(), copy1.unlisted(), moved.unlisted(), again.unlisted()},
+			"T001 copy 1 of T004, T101 copy 2 of T004, T003 copy 1 of T004, T004 copy 1; 1 replaced planned, planned; 2 closed T004 written, planned, 3 older"},
+		{"no list of a tape between two moves", []said{first1, moved.unlisted(), itsCopy, again},
+			"T001 replaced, T003 copy 1 of T004, T103 copy 2, T004 copy 1; T001 PS5 Vol. 1 · replaced by T004; 1 replaced planned, planned; 2 closed T004 written, T103 written, 1 older"},
+		{"no list of a tape on standby", []said{first1.unlisted(), again.moving().unlisted()},
+			"T001 copy 1, T004 standby; 1 closed T001 written, planned; 2 closed T004 queued, planned"},
+		{"no list of a tape that was made again", []said{first1.unlisted(), copy1.unlisted(), says("T006", "1-1/1", 9), says("T106", "1-1/2", 10)},
+			"T001 copy 1 of T006, T101 copy 2 of T006, T006 copy 1, T106 copy 2; 1 closed T006 written, T106 written, 2 older"},
 		{"all of them", []said{first1, first2, copy1, copy2, moved, itsCopy, again},
 			"T001 replaced, T002 replaced, T101 copy 2 of T004, T102 copy 2 of T004, T003 replaced, T103 copy 2, T004 copy 1; T001 PS5 Vol. 1 · replaced by T003; T002 PS5 Vol. 2 · replaced by T003; T003 PS5 Vol. 1–2 · replaced by T004; 1 replaced planned, planned; 2 closed T004 written, T103 written, 2 older"},
 	} {
@@ -262,12 +296,18 @@ func TestRecoveredBesideWhatTheCatalogKnows(t *testing.T) {
 		is    library.Condition
 		then  said
 		want  string
+		again string // the first tape when it counts again, if it has no list
 	}{
-		{"an old tape that is lost", first, library.Lost, moved, "T001 replaced, T003 copy 1"},
-		{"one that is damaged", first, library.Damaged, moved, "T001 replaced, T003 copy 1"},
-		{"one that is destroyed", first, library.Destroyed, moved, "T001 destroyed, T003 copy 1"},
-		{"the newer tape is lost", again, library.Lost, moved, "T004 replaced, T003 copy 1"},
-		{"the new tape is lost, and an old one is read", moved, library.Lost, first, "T003 lost, T001 copy 1"},
+		{"an old tape that is lost", first, library.Lost, moved, "T001 replaced, T003 copy 1", ""},
+		{"one that is damaged", first, library.Damaged, moved, "T001 replaced, T003 copy 1", ""},
+		{"one that is destroyed", first, library.Destroyed, moved, "T001 destroyed, T003 copy 1", ""},
+		{"the newer tape is lost", again, library.Lost, moved, "T004 replaced, T003 copy 1", ""},
+		{"the new tape is lost, and an old one is read", moved, library.Lost, first, "T003 lost, T001 copy 1", ""},
+		// Nobody knows everything on these, so they are never replaced, and count again beside the others.
+		{"a lost one without a list", first.unlisted(), library.Lost, moved, "T001 lost of T003, T003 copy 1", "T001 copy 1 of T003"},
+		{"a damaged one without a list", first.unlisted(), library.Damaged, moved, "T001 damaged of T003, T003 copy 1", "T001 copy 1 of T003"},
+		{"a destroyed one without a list", first.unlisted(), library.Destroyed, moved, "T001 destroyed, T003 copy 1", ""},
+		{"the newer tape is lost and has no list", again.unlisted(), library.Lost, moved, "T004 lost of T003, T003 copy 1", "T004 copy 1 of T003"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -276,6 +316,18 @@ func TestRecoveredBesideWhatTheCatalogKnows(t *testing.T) {
 			s.mark(tt.first.ID, tt.is)
 			s.readsTape(tt.then)
 			s.want("the tapes", s.roles(tt.first.ID, tt.then.ID), tt.want)
+			if s.tape(tt.first.ID).Condition != library.Destroyed && tt.first.partly && tt.is != library.OK {
+				if one := s.tape(tt.first.ID); !one.Full {
+					t.Error("something could be written behind unknown files")
+				}
+				s.do(func(t *library.Tx) error {
+					if tt.is == library.Lost {
+						return t.Find(tt.first.ID)
+					}
+					return t.Repair(tt.first.ID)
+				})
+				s.want("when it counts again", s.roles(tt.first.ID), tt.again)
+			}
 			if tt.is == library.Destroyed && s.tape(tt.first.ID).ReplacedBy != tt.then.ID {
 				t.Error("somebody still misses the destroyed tape")
 			}
@@ -304,4 +356,34 @@ func TestRecoveredBesideWhatTheCatalogKnows(t *testing.T) {
 		})
 		s.want("after the move", s.roles("T001"), "T001 copy 1 of "+next)
 	})
+}
+
+// Nothing is written behind files that the catalog does not know, also not after a lost or damaged tape
+// counts again. A tape that never comes back stays as it is.
+func TestFillUnlisted(t *testing.T) {
+	t.Parallel()
+	open := says("T001", "1-1/1", 1).open()
+	for _, tt := range []struct {
+		is    library.Condition
+		after bool // full
+	}{{library.OK, true}, {library.Lost, true}, {library.Damaged, true}, {library.Destroyed, false}} {
+		s := newShelf(t)
+		s.readsTape(open)
+		if tt.is != library.OK {
+			s.mark("T001", tt.is)
+		}
+		for range 2 {
+			s.do(func(t *library.Tx) error { return t.FillUnlisted("T001") })
+		}
+		if one := s.tape("T001"); one.Full != tt.after || one.Condition != tt.is {
+			t.Errorf("a tape that is %s: %+v", tt.is, one)
+		}
+	}
+	s := newShelf(t)
+	s.readsTape(open)
+	s.mark("T001", library.Lost)
+	s.readsTape(says("T001", "1-1/1", 1).unlisted())
+	if one := s.tape("T001"); !one.Full || one.Condition != library.Lost {
+		t.Errorf("a lost tape that says that it is full: %+v", one)
+	}
 }

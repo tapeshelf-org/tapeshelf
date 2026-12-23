@@ -527,14 +527,17 @@ func (w *work) use(ctx context.Context) (job.Outcome, error) {
 	if err != nil || made == nil {
 		return job.Outcome{}, errors.Join(err, errors.New("no catalog was prepared"))
 	}
-	if !slices.ContainsFunc(made.Tapes, func(t Tape) bool { return t.UUID == w.c.Read }) {
+	i = slices.IndexFunc(made.Tapes, func(t Tape) bool { return t.UUID == w.c.Read })
+	if i < 0 {
 		// It is older than the catalog, which does not know it.
 		return w.other(one)
 	}
 	if err := w.run.Log("%s was written the last time on %s.", one.Info.Tape, one.Info.WrittenAt.UTC().Format(time.DateTime+" MST")); err != nil {
 		return job.Outcome{}, err
 	}
-	if one.Partly || one.Copy == nil {
+	if t := made.Tapes[i]; t.Has == Skipped && !t.InUse() {
+		return job.EndWithWarning(notAdded(t.Tape)), nil
+	} else if t.Has == Damaged || one.Partly || one.Copy == nil {
 		return job.EndWithWarning("The description of " + one.Info.Tape + " is damaged, so the catalog has of it only what could be read."), nil
 	}
 	return job.End(), nil
@@ -554,7 +557,7 @@ func (w *work) other(c *collected) (job.Outcome, error) {
 // useNow adds the files on a tape to the catalog in use.
 func (w *work) useNow(ctx context.Context, c *collected) (job.Outcome, error) {
 	w.run.Detail("Adding the files on " + c.Info.Tape + " to the catalog.")
-	err := add(ctx, w.Store, w.Library, c)
+	has, err := w.add(ctx, w.Store, w.Library, c)
 	if errors.Is(err, library.ErrNotOurs) {
 		return w.other(c)
 	}
@@ -566,7 +569,28 @@ func (w *work) useNow(ctx context.Context, c *collected) (job.Outcome, error) {
 	if c.Partly {
 		return job.EndWithWarning("The list of the files on " + c.Info.Tape + " is damaged, so the catalog has of it only what could be read."), w.removeAll()
 	}
+	if has == Skipped {
+		t, err := w.Library.Tape(ctx, c.Info.Tape)
+		if err != nil {
+			return job.Outcome{}, err
+		}
+		return job.EndWithWarning(notAdded(t)), w.removeAll()
+	}
 	return job.End(), w.removeAll()
+}
+
+// notAdded is the message about a tape with files that the catalog does not know, and that does not count.
+func notAdded(t library.Tape) string {
+	text := t.ID + " is " + string(t.Condition) + " in the catalog, so the files that were found on it were not added."
+	switch t.Condition {
+	case library.Lost:
+		text += " If this is the tape, mark it as found, and then read it again."
+	case library.Damaged:
+		text += " If a check finds nothing wrong with it, read it again."
+	case library.Replaced:
+		text += " If you want to have them, keep the tape as a copy, and then read it again."
+	}
+	return text
 }
 
 // enough says whether there is room for the catalog that is made, and for the log of the one in

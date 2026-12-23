@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -260,5 +261,66 @@ func TestStartFreshWithAUsedTape(t *testing.T) {
 		s.wantStep(wizard.StepDrive)
 		s.wantRecovery(false, "")
 		unchanged()
+	})
+}
+
+// Two volumes have moved to a new tape, and then the catalog is lost. No tape has a copy of it that can be
+// read, and the list of the files on an old tape is damaged too. The recovery ends all the same, says which
+// tape that is, and lets it count, because nobody knows what else is on it. When its list can be read after
+// all, the new tape has taken its place.
+func TestRecoverWithADamagedListOfAnOldTape(t *testing.T) {
+	play(t, setup{}, func(t *testing.T, s *scenario) {
+		s.nas.games("games", 1)
+		games := s.collectSmall("PS5", collection.Archive, "games")
+		s.change(games, object{"keep_open_above_bytes": tapeSize - 1_000_000}) // full after one job
+		var tapes []*fake.Tape
+		for i := range 2 {
+			s.nas.games("games", i+1)
+			s.scan()
+			tp := s.blank()
+			s.drive.insert2(tp)
+			s.wait(s.archive(games), "done")
+			tapes = append(tapes, tp)
+		}
+		s.must(s.drive.PullOut())
+		next := s.connect("NEW", 6)
+		next.adopt()
+		s.drive.breaks()
+		s.pass(10 * time.Second)
+		s.plugging.Lock()
+		s.drive, s.drives = next, []*drive{next}
+		s.plugging.Unlock()
+		made := s.tape(fake.TapeOptions{Generation: 6, Capacity: 3 * tapeSize})
+		s.feed(send[api.Job](s, http.MethodPost, "/api/v1/migration/collections/"+games+"/start", nil).ID, tapes, made)
+		tapes = append(tapes, made)
+		for _, tp := range tapes {
+			s.must(tp.Corrupt("_tapeshelf/catalog.db.zst", 100))
+		}
+		s.must(tapes[0].Corrupt("_tapeshelf/manifest.csv.zst", 100))
+
+		s.loseData()
+		for _, tp := range tapes {
+			s.readCatalog(tp)
+		}
+		s.wantRecovery(true, "T002 older, T003 older, T001 damaged")
+		if state := s.recovery(); !state.Ready {
+			t.Errorf("the recovery is %+v", state)
+		}
+		s.wantPage("/recovery", "The list of the files on T001 is damaged, so the catalog may lack files that are on it.", "Damaged · may have more files")
+		s.want("the tapes", s.states(), "T001 lto5 full", "T002 lto5 replaced", "T003 lto6 open")
+		s.restart()
+		send[struct{}](s, http.MethodPost, completeURL, object{"start_first_tape": false})
+		s.scan()
+		if all := s.waiting(games); len(all) > 0 {
+			t.Errorf("these files wait for a tape, although T003 has them: %+v", all)
+		}
+		s.wantRecovery(false, "T001 damaged")
+
+		s.must(errors.Join(tapes[0].ClearFaults(), tapes[0].Corrupt("_tapeshelf/catalog.db.zst", 100)))
+		s.insert(tapes[0])
+		s.pass(time.Minute)
+		s.wait(send[api.Job](s, http.MethodPost, recoveryURL+"/read-tape", nil).ID, "done") // and then T001 gets its note
+		s.wantRecovery(false, "")
+		s.want("with the list", s.states(), "T001 lto5 replaced", "T002 lto5 replaced", "T003 lto6 open")
 	})
 }

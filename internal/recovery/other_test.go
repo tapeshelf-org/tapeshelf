@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/collection/archiving"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/store"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
@@ -224,15 +226,26 @@ func TestDamagedTape(t *testing.T) {
 }
 
 // Of a tape whose list of files is damaged and that has no copy of the catalog, only a part is
-// there, and the catalog says so.
+// there, and the catalog says so. A tape that is not in the catalog at all would not hold that up.
 func TestDamagedList(t *testing.T) {
 	with(t, func(r *rig) {
 		tp := r.one()
 		r.must(errors.Join(tp.Corrupt(manifest, 300), tp.Corrupt(copied, 100)))
 		r.lose()
+		again := r.recovery.Again
+		r.recovery.Again = func() {}
 		told := r.read(tp)
+		r.recovery.Again = again
 		r.says(told, "The list of the files on T001 is damaged")
-		r.has(true, "T001 damaged")
+		p, err := r.recovery.prepared()
+		r.must(err)
+		p.Tapes = slices.Insert(p.Tapes, 0, Tape{Tape: library.Tape{ID: "T009", UUID: "nobody"}, Has: Damaged})
+		r.must(writeJSON(r.recovery.path(preparedFile), p))
+		r.restart()
+		r.has(true, "T009 damaged, T001 damaged")
+		if len(r.rows("SELECT * FROM recovery_state")) == 0 {
+			r.Error("the catalog is not in use")
+		}
 		tapes, err := r.library.Tapes(r.Context())
 		if r.must(err); len(tapes) != 1 || !tapes[0].Full {
 			r.Errorf("the tapes are %+v", tapes)

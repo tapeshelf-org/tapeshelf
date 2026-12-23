@@ -33,6 +33,13 @@
 // catalog. From then on the catalog belongs to the user. A tape that was left out, or one of
 // which nobody knew, then only adds what it has; see add.go.
 //
+// # A tape with unknown files
+//
+// The table recovery_tapes has the tapes that can have files of which the catalog does not know,
+// whatever has become of them: their list is damaged, or the user goes on without them. The library
+// never lets another tape take the place of one of these because of a recovery. While make adds tapes,
+// those that are still asked for are in it too.
+//
 // # What is not trusted
 //
 // Anybody can have written a tape. Sizes have limits, a copy of the catalog goes through

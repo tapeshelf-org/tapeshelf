@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
+	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/settings"
 	"github.com/tapeshelf-org/tapeshelf/internal/store"
@@ -98,9 +99,12 @@ func (r *Recovery) complete(ctx context.Context, dir string, p *prepared) (err e
 		if p.Source != nil && p.Source.At.After(since) {
 			since = p.Source.At
 		}
-		// Nothing is written behind files that the catalog does not know.
-		err := tapes.Change(ctx, func(tx *library.Tx) error { return tx.Fill(t.ID) })
-		if err != nil {
+		// Nothing is written behind files that the catalog does not know. A tape of which that cannot be
+		// recorded holds up none of the others, and the catalog says all the same that it lacks something.
+		err := tapes.Change(ctx, func(tx *library.Tx) error { return tx.FillUnlisted(t.ID) })
+		if _, refused := errors.AsType[*fault.Error](err); refused {
+			r.Log.ErrorContext(ctx, "cannot record that nothing more is written to a tape with unknown files", "tape", t.ID, "err", err)
+		} else if err != nil {
 			return err
 		}
 		err = st.WriteTx(ctx, func(q *gen.Queries) error {

@@ -19,6 +19,9 @@ import (
 //   - A tape gives way only to one that has everything that the catalog knows on it. So what is on a tape
 //     that was read is always on one that counts. A list of files that is damaged, or files that the new
 //     tape never got, keep an old tape.
+//   - A tape that can have files of which the catalog does not know never gives way, because nobody can say
+//     that another one has them: its list is damaged, or it was not read. Those are in recovery_tapes. It
+//     becomes an older copy, and if it is lost or damaged, it stays that.
 //   - A first copy gives way to any tape with more volumes, and each copy to a newer one of the same
 //     volumes with the same number.
 //   - What cannot give way is an older copy of the tape that has its place, see older.go. A first copy keeps
@@ -89,6 +92,14 @@ func (t *Tx) settleDescribed(row *gen.Tape) error {
 		}
 	}
 	row.Condition, row.Replaces = string(OK), nil
+	unlisted, err := t.q.ListRecoveryTapes(t.ctx)
+	if err != nil {
+		return err
+	}
+	t.unlisted = map[string]bool{}
+	for _, one := range unlisted {
+		t.unlisted[one.VolumeUuid] = true
+	}
 	var all []*gen.Tape
 	for _, one := range t.tapes {
 		if in, _ := t.contains(row, one); in && Condition(one.Condition) != Standby && one.Replaces == nil {
@@ -135,8 +146,11 @@ func (t *Tx) settleOne(row, described *gen.Tape) error {
 	slices.SortFunc(takers, func(a, b *gen.Tape) int {
 		return cmp.Or(cmp.Compare(min(a.Copy, 2), min(b.Copy, 2)), byAge(a, b), cmp.Compare(a.Copy, b.Copy))
 	})
-	switch Condition(row.Condition) {
-	case OK:
+	unlisted := row.VolumeUuid != nil && t.unlisted[*row.VolumeUuid]
+	switch is := Condition(row.Condition); {
+	case unlisted && slices.Contains([]Condition{OK, Lost, Damaged}, is):
+		return t.settleOlder(row)
+	case is == OK:
 		var by *gen.Tape
 		held := false
 		for _, one := range takers {
@@ -156,7 +170,7 @@ func (t *Tx) settleOne(row, described *gen.Tape) error {
 			return t.gaveWay(row, by)
 		}
 		return t.settleOlder(row)
-	case Replaced:
+	case is == Replaced:
 		// The catalog may know another one only because this was not read then.
 		i, now := slices.Index(takers, described), slices.IndexFunc(takers, func(by *gen.Tape) bool { return row.ReplacedBy != nil && by.ID == *row.ReplacedBy })
 		if i < 0 || now < 0 || now <= i {
@@ -166,7 +180,7 @@ func (t *Tx) settleOne(row, described *gen.Tape) error {
 			return err
 		}
 		return t.gaveWay(row, described)
-	case Lost, Damaged, Destroyed:
+	case slices.Contains([]Condition{Lost, Damaged, Destroyed}, is):
 		// It counts for nothing already, and somebody can still keep it if it is found.
 		if i := slices.IndexFunc(takers, counted); i >= 0 && row.ReplacedBy == nil {
 			return t.gaveWay(row, takers[i])
@@ -193,7 +207,8 @@ func (t *Tx) gaveWay(row, by *gen.Tape) error {
 	return errors.Join(t.move(replace, row), t.newMark(row))
 }
 
-// settleOlder decides whether a tape that counts is an older copy of another one. An older copy after a
+// settleOlder decides whether a tape is an older copy of another one, when that one has not taken its place.
+// The tape counts, or it is lost or damaged and nobody knows everything that is on it. An older copy after a
 // recovery is never a whole one: nobody knows what was added to the other tape since.
 func (t *Tx) settleOlder(row *gen.Tape) error {
 	var main *gen.Tape
@@ -206,7 +221,7 @@ func (t *Tx) settleOlder(row *gen.Tape) error {
 		if !in || by == row || !counted(by) || by.PartOf != nil {
 			continue
 		}
-		sameCopy := !wider && by.Copy == row.Copy && newer(by, row)
+		sameCopy := !wider && by.Copy == row.Copy && (newer(by, row) || Condition(row.Condition) != OK)
 		whole = whole && !wider && !sameCopy
 		if (by.Copy == 1 && (row.Copy > 1 || wider || sameCopy) || by.Copy > 1 && row.Copy > 1 && (wider || sameCopy)) && better(by) {
 			main = by

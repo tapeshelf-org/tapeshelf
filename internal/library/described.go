@@ -120,7 +120,8 @@ const noJob = -1
 
 // CloseDescribed records what a tape says about its end, when the catalog has all its files: when it was
 // written the last time, how much is on it, and whether it is full. Then it decides what the tape is, and
-// the others with its volumes; see recovered.go.
+// the others with its volumes; see recovered.go. If a part of its list is missing, recovery_tapes must have
+// it by then.
 //
 // The copy of the catalog on a tape is older than that, because it was made before the job was
 // done that has written it.
@@ -129,8 +130,11 @@ func (t *Tx) CloseDescribed(d Described) error {
 	if row == nil {
 		return fault.New(fault.NotFound, "There is no tape with the volume %s.", d.UUID)
 	}
-	if !inUse(row) {
-		return nil // it was lost or replaced later
+	if !inUse(row) { // it was lost or replaced later
+		if d.Full {
+			return t.FillUnlisted(d.ID)
+		}
+		return nil
 	}
 	written := d.WrittenAt.Unix()
 	row.WrittenAt = &written

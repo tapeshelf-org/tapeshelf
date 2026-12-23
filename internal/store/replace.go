@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"net/url"
@@ -13,6 +14,7 @@ import (
 	"syscall"
 
 	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 // ErrForeign means that a database has something that no version of tapeshelf has made.
@@ -54,6 +56,16 @@ func OpenCopy(ctx context.Context, dir string) (*Store, error) {
 // OutOfRoom says whether an error, also one of a query, means that the disk is full.
 func OutOfRoom(err error) bool {
 	return errors.Is(reasonOf(err), ErrNoRoom) || errors.Is(err, syscall.ENOSPC) || errors.Is(err, syscall.EDQUOT)
+}
+
+// Failed says whether an error, also one of a query, came from the database or from the disk, and not from what
+// somebody wanted to store. Everything that has to do with it fails then, whatever it is.
+func Failed(err error) bool {
+	if failed, ok := errors.AsType[*sqlite.Error](err); ok {
+		return failed.Code()&0xff != sqlite3.SQLITE_CONSTRAINT
+	}
+	_, system := errors.AsType[syscall.Errno](err)
+	return system || errors.Is(err, sql.ErrConnDone) || errors.Is(err, sql.ErrTxDone) || errors.Is(err, driver.ErrBadConn)
 }
 
 // checkIntegrity reads a whole database that nobody has open.
