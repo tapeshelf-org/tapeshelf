@@ -11,7 +11,6 @@ import (
 	"hash"
 	"io"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -442,15 +441,6 @@ func (t onTape) List(context.Context) ([]tape.File, error) {
 		all[i] = tape.File{Path: f.Name, Size: f.Size}
 	}
 	return all, nil
-}
-
-// nextName is the next name for a file on a tape that has files already.
-func nextName(names naming, name string) string {
-	was := ontape.Original(name)
-	if pack.IsName(path.Base(was)) {
-		return names.Pack(strings.TrimPrefix(path.Dir(was), "."))
-	}
-	return names.File(was)
 }
 
 // rename gives every file the name on a tape that has files already. The folder has either the

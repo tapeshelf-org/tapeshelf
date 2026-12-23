@@ -20,7 +20,8 @@ import (
 // Two old tapes can have the same name: an older and a newer version of a file, or the first pack of a
 // folder. The second one gets the name that a write job would give it, such as
 // _tapeshelf/versions/2/a/b. It is chosen once, before anything of the old tape is written, and the
-// checkpoint has it. So after an interruption the job finds the same files again.
+// checkpoint has it. So after an interruption the job finds the same files again. An older version can come
+// after a newer one; see versions.go.
 
 // Joining is what Work needs besides for such a tape.
 type Joining struct {
@@ -32,6 +33,8 @@ type Joining struct {
 	Open bool
 	// Rest says what becomes of the files if the new tape turns out to be of no use.
 	Rest string
+	// Later are the numbers of the old tapes that come after this one.
+	Later []string
 	// Manifests are those of the old tapes.
 	Manifests ontape.Manifests
 }
@@ -67,7 +70,7 @@ type naming struct {
 
 // namesOn returns the names for more files on a volume. Two versions of a file can come together, and the
 // second one must not get the name of the first one, although that is not on the volume yet.
-func namesOn(ctx context.Context, v tape.Volume) (naming, error) {
+func namesOn(ctx context.Context, v view) (naming, error) {
 	chosen := map[string]bool{}
 	names, err := ontape.NamesAfter(ctx, withChosen{v, chosen})
 	return naming{names, chosen}, err
@@ -80,76 +83,59 @@ func (n naming) File(file string) string {
 	return name
 }
 
+// After is that of ontape.Names.
+func (n naming) After(file string, number int) (name string, next int) {
+	name, next = n.Names.After(file, number)
+	n.chosen[name] = true
+	return name, next
+}
+
+// view is what names depend on: a volume, or a folder that goes on one.
+type view interface {
+	Stat(name string) (tape.File, error)
+	List(context.Context) ([]tape.File, error)
+}
+
 // withChosen is a volume on which every chosen name is in use.
 type withChosen struct {
-	tape.Volume
+	view
 	chosen map[string]bool
 }
 
-// Stat implements tape.Volume.
+// Stat implements view.
 func (v withChosen) Stat(name string) (tape.File, error) {
 	if v.chosen[name] {
 		return tape.File{Path: name}, nil
 	}
-	return v.Volume.Stat(name)
-}
-
-// joined returns the function that names the files in the folder. An empty file that the new tape has
-// already stays that one, because the catalog has an empty file only once for each path on a tape.
-func (w *Work) joined(ctx context.Context, v volume, names naming) (func(*File) string, error) {
-	empty, err := empties(ctx, v)
-	return func(f *File) string { return namedAfter(names, empty, f.Name, f.Size) }, err
-}
-
-type volume interface {
-	List(context.Context) ([]tape.File, error)
-}
-
-// empties returns the names of the empty files on a volume by their original paths.
-func empties(ctx context.Context, v volume) (map[string]string, error) {
-	files, err := v.List(ctx)
-	if err != nil {
-		return nil, err
-	}
-	empty := map[string]string{}
-	for _, f := range files {
-		if f.Size == 0 && !ontape.Own(f.Path) {
-			empty[ontape.Original(f.Path)] = f.Path
-		}
-	}
-	return empty, nil
-}
-
-func namedAfter(names naming, empty map[string]string, name string, size int64) string {
-	if size > 0 {
-		return nextName(names, name)
-	}
-	was := ontape.Original(name)
-	if empty[was] == "" {
-		empty[was] = names.File(was)
-	}
-	return empty[was]
+	return v.view.Stat(name)
 }
 
 // nameAll chooses the names for everything on the old tape.
 func (w *Work) nameAll(ctx context.Context, v tape.Volume, files []tape.File) error {
-	names, err := namesOn(ctx, v)
-	if err != nil {
-		return err
-	}
-	empty, err := empties(ctx, v)
-	if err != nil {
-		return err
-	}
 	files = slices.DeleteFunc(slices.Clone(files), func(f tape.File) bool { return ontape.Own(f.Path) })
-	// In the order in which they were written, so that the number of a newer version is larger.
+	// In the order in which they were written, for those of which the catalog does not know the age.
 	slices.SortFunc(files, func(a, b tape.File) int {
 		return cmp.Or(cmp.Compare(a.Position.Partition, b.Position.Partition), cmp.Compare(a.Position.Block, b.Position.Block), cmp.Compare(a.Path, b.Path))
 	})
+	k, err := w.versions(ctx)
+	if err != nil {
+		return err
+	}
+	all := make([]unnamed, len(files))
+	for i, f := range files {
+		all[i] = unnamed{path: ontape.Original(f.Path), empty: f.Size == 0}
+		if id, ok := k.on[k.old][placeOn(f)]; ok {
+			all[i].ids = []int64{id}
+		}
+	}
+	names, err := w.namesFor(ctx, v, k, all, true)
+	if err != nil {
+		return err
+	}
 	w.State.Names = map[string]string{}
-	for _, f := range files {
-		if name := namedAfter(names, empty, f.Path, f.Size); name != f.Path {
-			w.State.Names[f.Path] = name
+	for i, f := range files {
+		if names[i] != f.Path {
+			w.State.Names[f.Path] = names[i]
 		}
 	}
 	w.State.Named = true

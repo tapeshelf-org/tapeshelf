@@ -477,6 +477,9 @@ func (w *work) aim() {
 		All: t.old(), Only: m.Generation, Open: m.At == len(m.Tapes)-1, Manifests: ontape.Manifests{},
 		Rest: fmt.Sprintf("Nothing has changed on %s. The job reads everything again, and writes it on the next blank tape.", t.old()),
 	}
+	for _, f := range t.From[min(t.Round+1, len(t.From)):] {
+		w.Joins.Later = append(w.Joins.Later, f.Tape)
+	}
 	for _, f := range t.From {
 		if file := w.manifestOf(f.Tape); isFile(file) {
 			w.Joins.Manifests[f.Tape] = file

@@ -28,6 +28,7 @@ const maxName = 255
 type Names struct {
 	volume  volume
 	folders map[string]bool
+	last    map[string]int // the largest number that a path had at first, if that is not 1, or that was skipped
 	packs   *pack.Names
 }
 
@@ -43,9 +44,12 @@ func NamesAfter(ctx context.Context, v volume) (*Names, error) {
 	if err != nil {
 		return nil, err
 	}
-	n := &Names{volume: v, folders: map[string]bool{}, packs: pack.NamesAfter(files)}
+	n := &Names{volume: v, folders: map[string]bool{}, last: map[string]int{}, packs: pack.NamesAfter(files)}
 	for _, f := range files {
 		n.enter(f.Path)
+		if file, version := Version(f.Path); version > 1 {
+			n.last[file] = max(n.last[file], version)
+		}
 	}
 	return n, nil
 }
@@ -58,18 +62,47 @@ func (n *Names) enter(name string) {
 
 // File returns the name for a whole file with a path that pack.Storable accepts. If the
 // file could not be written, use the same name again.
+//
+// A tape can lack an earlier version. Its number stays free, because this one is newer than all that
+// are there.
 func (n *Names) File(file string) string {
-	name := file
-	for i := 2; !n.free(name); i++ {
-		name = fmt.Sprintf("%s%d/%s", later, i, file)
-	}
-	n.enter(name)
+	name, _ := n.After(file, n.last[file])
 	return name
+}
+
+// After is File for a version that is newer than the one with a number, but not than all others. It also
+// returns the number of the name, which is the next one that is free.
+func (n *Names) After(file string, number int) (name string, next int) {
+	next = n.Next(file, number)
+	name = numbered(file, next)
+	n.enter(name)
+	return name, next
+}
+
+// Next is the number that After would take.
+func (n *Names) Next(file string, number int) int {
+	for number++; !n.free(numbered(file, number)); number++ {
+	}
+	return number
+}
+
+// Skip leaves the next number of a path free, for a newer version than those on the tape which it is known to
+// lack: somebody can still add that one after the file that gets its name now.
+func (n *Names) Skip(file string) { _, n.last[file] = n.After(file, n.last[file]) }
+
+func numbered(file string, number int) string {
+	if number == 1 {
+		return file
+	}
+	return fmt.Sprintf("%s%d/%s", later, number, file)
 }
 
 // Part returns the name for the part of a file that begins at an offset. Sorted by name,
 // the parts of a file are in their order, also those from several tapes.
-func (n *Names) Part(file string, offset int64) string {
+func (n *Names) Part(file string, offset int64) string { return n.File(PartOf(file, offset)) }
+
+// PartOf is the path of a part, which is the name of the first one with it on a tape.
+func PartOf(file string, offset int64) string {
 	end := partEnd(offset)
 	dir, name := path.Split(file)
 	if len(name)+len(end) > maxName {
@@ -79,7 +112,7 @@ func (n *Names) Part(file string, offset int64) string {
 		}
 		name = name[:cut]
 	}
-	return n.File(dir + name + end)
+	return dir + name + end
 }
 
 func partEnd(offset int64) string { return fmt.Sprintf(".part-%015d", offset) }

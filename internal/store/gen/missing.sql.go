@@ -633,6 +633,72 @@ func (q *Queries) ListNotMoved(ctx context.Context, arg ListNotMovedParams) ([]L
 	return items, nil
 }
 
+const listSeveralVersions = `-- name: ListSeveralVersions :many
+WITH entries AS (
+    SELECT t.tape_id AS tape, 0 AS lacks, t.id AS entry
+        FROM json_each(CAST(?1 AS TEXT)) one CROSS JOIN tape_files t ON t.tape_id = one.value WHERE t.file_id IS NOT NULL
+    UNION ALL SELECT u.tape_id, 1, u.tape_file FROM json_each(CAST(?1 AS TEXT)) one CROSS JOIN missing_files u ON u.tape_id = one.value
+)
+SELECT CAST(e.tape AS INTEGER) AS on_tape, CAST(e.lacks AS INTEGER) AS lacks, t.id, t.tape_id, t."partition", t.start_block, t.size, t.pack_id, t.content_id, t.file_id, t.part_offset, t.job_id, t.written_at, t.verified_at, t.readable, t.part_sha256, t.hash_state, c.size AS whole,
+    CAST(CASE WHEN f.content_id = t.content_id THEN f.n
+        ELSE coalesce((SELECT max(v.n) FROM past_versions v WHERE v.file_id = f.id AND v.content_id = t.content_id), 0) END AS INTEGER) AS n
+FROM entries e CROSS JOIN tape_files t ON t.id = e.entry CROSS JOIN files f ON f.id = t.file_id CROSS JOIN contents c ON c.id = t.content_id
+WHERE EXISTS (SELECT 1 FROM past_versions v WHERE v.file_id = f.id)
+`
+
+type ListSeveralVersionsRow struct {
+	OnTape   int64
+	Lacks    int64
+	TapeFile TapeFile
+	Whole    int64
+	N        int64
+}
+
+// The single files on some tapes, or that these are known to lack, whose paths had several contents. n is the
+// newest version of the file with that content. tapes is a JSON array of their numbers in the table.
+func (q *Queries) ListSeveralVersions(ctx context.Context, tapes string) ([]ListSeveralVersionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listSeveralVersions, tapes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSeveralVersionsRow
+	for rows.Next() {
+		var i ListSeveralVersionsRow
+		if err := rows.Scan(
+			&i.OnTape,
+			&i.Lacks,
+			&i.TapeFile.ID,
+			&i.TapeFile.TapeID,
+			&i.TapeFile.Partition,
+			&i.TapeFile.StartBlock,
+			&i.TapeFile.Size,
+			&i.TapeFile.PackID,
+			&i.TapeFile.ContentID,
+			&i.TapeFile.FileID,
+			&i.TapeFile.PartOffset,
+			&i.TapeFile.JobID,
+			&i.TapeFile.WrittenAt,
+			&i.TapeFile.VerifiedAt,
+			&i.TapeFile.Readable,
+			&i.TapeFile.PartSha256,
+			&i.TapeFile.HashState,
+			&i.Whole,
+			&i.N,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTapesWithUnreadable = `-- name: ListTapesWithUnreadable :many
 SELECT tapes.id FROM tapes WHERE EXISTS (SELECT 1 FROM unreadable_files u WHERE u.tape_id = tapes.id) ORDER BY tapes.id
 `

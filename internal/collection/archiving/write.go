@@ -401,6 +401,9 @@ func (w *work) newWriting(ctx context.Context, v *mounted) (*writing, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := w.skipLacking(ctx, names); err != nil {
+		return nil, err
+	}
 	from := w.c.Next
 	if w.c.Part != nil {
 		from = max(from, 1) // the first item has pieces
@@ -414,6 +417,34 @@ func (w *work) newWriting(ctx context.Context, v *mounted) (*writing, error) {
 	}
 	t.options.Progress, t.options.Meter = t.progress, &pipeline.Meter{}
 	return t, nil
+}
+
+// skipLacking leaves numbers free for the versions that the tape lacks and that are newer than what it has of the
+// same file. A tape to which a collection has moved can lack some, and somebody can add them later; see
+// relay/versions.go. What this job writes is newer than all of them.
+func (w *work) skipLacking(ctx context.Context, names *ontape.Names) error {
+	all, err := w.Catalog.SeveralVersions(ctx, w.c.Row)
+	if err != nil {
+		return storeError{err}
+	}
+	name := func(f catalog.OneOfSeveral) string {
+		if f.Part {
+			return ontape.PartOf(f.Path, f.PartOffset)
+		}
+		return f.Path
+	}
+	newest := map[string]int64{}
+	for _, f := range all {
+		if !f.Lacks {
+			newest[name(f)] = max(newest[name(f)], f.N)
+		}
+	}
+	for _, f := range all {
+		if f.Lacks && f.N > newest[name(f)] {
+			names.Skip(name(f))
+		}
+	}
+	return nil
 }
 
 // tell hands over how steadily the files have come since the last time. With a spool, that is no

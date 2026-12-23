@@ -172,17 +172,13 @@ func (w *Work) Write(ctx context.Context) (out job.Outcome, err error) {
 	}
 	defer func() { err = v.End(ctx, err) }()
 	if (w.Adds || w.Joins != nil) && !w.State.Named {
-		names, err := namesOn(ctx, v)
-		if err != nil {
-			return job.Outcome{}, err
-		}
-		rename := func(f *File) string { return nextName(names, f.Name) }
 		if w.Joins != nil {
-			if rename, err = w.joined(ctx, v, names); err != nil {
+			// What is left of a way that has ended early comes again, and must not keep a name in use.
+			if _, _, err := w.there(ctx, v, func(string) (int64, bool) { return 0, false }); err != nil {
 				return job.Outcome{}, err
 			}
 		}
-		if err := w.Files.rename(rename); err != nil {
+		if err := w.nameFolder(ctx, v); err != nil {
 			return job.Outcome{}, err
 		}
 		w.State.Named, w.State.Files = true, min(w.State.Files, len(w.Files.Files))

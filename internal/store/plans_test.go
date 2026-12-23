@@ -318,6 +318,8 @@ func TestCatalogQueryPlans(t *testing.T) {
 		"SumOnOlder":     {"SCAN one VIRTUAL TABLE", "SEARCH t USING INDEX tape_files_by_position (tape_id=?)", "SEARCH x USING INDEX tape_files_by_position (tape_id=?)", "PRIMARY KEY (pack_id=?)", listOf},
 		"SumOnlyBeside": {"SCAN one VIRTUAL TABLE", "SEARCH t USING INDEX tape_files_by_position (tape_id=?)", "SEARCH x USING INDEX tape_files_by_pack (pack_id=?)", "SEARCH m USING PRIMARY KEY (pack_id=?)",
 			"SEARCH x USING INDEX tape_files_by_content (content_id=?)", "SEARCH n USING COVERING INDEX pack_members_by_content (content_id=?)", "missing_files_for_good (tape_id=?)"},
+		"ListSeveralVersions": {"SCAN one VIRTUAL TABLE", "SEARCH t USING INDEX tape_files_by_position (tape_id=?)", "SEARCH u USING PRIMARY KEY (tape_id=?)", "SEARCH t " + byID, "SEARCH f " + byID,
+			"SEARCH c " + byID, "SEARCH v EXISTS USING PRIMARY KEY (file_id=?)", "past_versions_by_content (content_id=? AND file_id=?)"},
 		"CountMissingFiles":   {"COVERING INDEX missing_files_for_good"},
 		"FindFileWithContent": {"tape_files_by_content (content_id=? AND file_id>?)", "pack_members_by_content (content_id=?)"},
 		// It begins with what is unreadable on a few tapes, and never reads the list of a whole tape.

@@ -862,6 +862,11 @@ func (w *work) staged(ctx context.Context, old library.Tape) (job.Outcome, error
 		}
 		return job.Outcome{}, relay.Failure(nil, "Nothing that is missing could be read now, so there is nothing to write. %s No blank tape was used.", nobody)
 	}
+	if w.c.Move == nil && !w.r.Adds { // the others get their names on the tape
+		if err := w.OrderVersions(ctx); err != nil {
+			return job.Outcome{}, err
+		}
+	}
 	if err := w.Files.Sync(); err != nil {
 		return job.Outcome{}, err
 	}

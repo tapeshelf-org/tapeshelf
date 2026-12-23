@@ -257,3 +257,17 @@ DELETE FROM missing_files AS u WHERE u.tape_id = @tape AND u.state = 2 AND EXIST
     WHERE t.id = u.tape_file AND (
         EXISTS (SELECT 1 FROM tape_files x WHERE x.content_id = t.content_id AND x.tape_id = u.tape_id AND x.verified_at IS NOT NULL AND x.part_offset = t.part_offset AND x.size = t.size)
         OR EXISTS (SELECT 1 FROM pack_members n CROSS JOIN tape_files x ON x.pack_id = n.pack_id WHERE n.content_id = m.content_id AND x.tape_id = u.tape_id AND x.verified_at IS NOT NULL)));
+
+-- The single files on some tapes, or that these are known to lack, whose paths had several contents. n is the
+-- newest version of the file with that content. tapes is a JSON array of their numbers in the table.
+-- name: ListSeveralVersions :many
+WITH entries AS (
+    SELECT t.tape_id AS tape, 0 AS lacks, t.id AS entry
+        FROM json_each(CAST(@tapes AS TEXT)) one CROSS JOIN tape_files t ON t.tape_id = one.value WHERE t.file_id IS NOT NULL
+    UNION ALL SELECT u.tape_id, 1, u.tape_file FROM json_each(CAST(@tapes AS TEXT)) one CROSS JOIN missing_files u ON u.tape_id = one.value
+)
+SELECT CAST(e.tape AS INTEGER) AS on_tape, CAST(e.lacks AS INTEGER) AS lacks, sqlc.embed(t), c.size AS whole,
+    CAST(CASE WHEN f.content_id = t.content_id THEN f.n
+        ELSE coalesce((SELECT max(v.n) FROM past_versions v WHERE v.file_id = f.id AND v.content_id = t.content_id), 0) END AS INTEGER) AS n
+FROM entries e CROSS JOIN tape_files t ON t.id = e.entry CROSS JOIN files f ON f.id = t.file_id CROSS JOIN contents c ON c.id = t.content_id
+WHERE EXISTS (SELECT 1 FROM past_versions v WHERE v.file_id = f.id);

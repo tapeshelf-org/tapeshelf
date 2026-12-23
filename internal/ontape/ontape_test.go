@@ -278,6 +278,34 @@ func TestNames(t *testing.T) {
 		}
 	}
 
+	// The tape lacks the versions 1 and 3 of a file, and one that is newer than all others. Whatever comes now
+	// is newer than those, except for what is said to be older.
+	use("_tapeshelf/versions/2/c/d")
+	use("_tapeshelf/versions/4/c/d")
+	w.remount()
+	name := func(name string, _ int) string { return name }
+	for _, tt := range []struct{ got, want string }{
+		{w.names.File("c/d"), "_tapeshelf/versions/5/c/d"},
+		{name(w.names.After("c/d", 0)), "c/d"},
+		{name(w.names.After("c/d", 2)), "_tapeshelf/versions/3/c/d"},
+	} {
+		if tt.got != tt.want {
+			t.Errorf("with gaps: name = %q, want %q", tt.got, tt.want)
+		}
+	}
+	for _, path := range []string{"c/d", "a/b", "new", "new"} {
+		w.names.Skip(path)
+	}
+	for _, tt := range []struct{ got, want string }{
+		{w.names.File("c/d"), "_tapeshelf/versions/6/c/d"},
+		{w.names.File("a/b"), "_tapeshelf/versions/7/a/b"},
+		{w.names.File("new"), "_tapeshelf/versions/3/new"},
+	} {
+		if tt.got != tt.want {
+			t.Errorf("after a number that is left free: name = %q, want %q", tt.got, tt.want)
+		}
+	}
+
 	for name, want := range map[string]int{"a": 1, "_tapeshelf/versions/2/a": 2, "_tapeshelf/versions/12/a/b": 12, "_tapeshelf/versions/1/a": 1} {
 		if _, version := Version(name); version != want {
 			t.Errorf("%s is version %d, want %d", name, version, want)

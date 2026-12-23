@@ -546,7 +546,7 @@ As of December 23, 2026: 1393 decisions; 1370 with a test, 23 not testable here;
 | The cartridge memory gets the volume name. | `internal/tape/ltfs` `TestDriveFormat` (label is the name) |
 | tapeshelf does not touch a tape that a newer version has written. | `internal/ontape` `TestANewerFormatIsRefused`; `internal/collection/archiving` `TestWritesNothingIfTheTapeDisagrees` |
 | The description is rewritten by every job, and the tape has a whole one at every moment, also after a power cut. | `internal/ontape` `TestAnInterruptedWriteLeavesAWholeDescription`, `TestAPowerCutDuringWrite` |
-| User files keep their folders; a later version goes to `/_tapeshelf/versions/2/` and so on. | `internal/ontape` `TestNames` |
+| User files keep their folders; a later version goes to `/_tapeshelf/versions/2/` and so on. | `internal/ontape` `TestNames`; `internal/collection/rebuilding` `TestMoveKeepsTheOrderOfVersions`, `TestRebuildKeepsTheOrderOfVersions`; `internal/collection/archiving` `TestVersionsKeepTheirOrder` |
 | A user's folder `_tapeshelf` at the top of the storage folder is archived in packs. | `internal/pack` `TestNames` (Storable cases) |
 | A file with duplicate content is not written again but has its manifest line. | `internal/ontape` `TestManifest` ("copy B/twin") |
 
