@@ -14,6 +14,9 @@ templ Suggestion(vm SuggestionVM) {
 				<div class="row">
 					@ui.PillSmall(vm.Kind, vm.KindTone)
 					<b>{ vm.Name }</b>
+					if vm.Check != "" {
+						@ui.PillSmall(vm.Check, ui.Warn)
+					}
 					<span class="quick-amount">{ vm.Amount }</span>
 					@ui.ActionBtn(vm.Add)
 				</div>
@@ -24,6 +27,14 @@ templ Suggestion(vm SuggestionVM) {
 				</div>
 				<p class="caption">{ vm.Settings }</p>
 				<p class="caption"><b>{ copy.QuickWhy }</b> { vm.Why }</p>
+				for _, in := range vm.Apart {
+					<div class="row">
+						<p class="caption grow">{ in.Text }</p>
+						if in.LeaveOut != nil && ui.May(ctx, "PUT", in.LeaveOut.URL) {
+							@ui.ActionBtn(*in.LeaveOut)
+						}
+					</div>
+				}
 			</div>
 		}
 	</article>

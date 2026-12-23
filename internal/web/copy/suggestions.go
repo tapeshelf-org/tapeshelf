@@ -4,8 +4,9 @@ package copy
 
 const (
 	SuggestHow    = "How we suggest"
-	SuggestHowAll = "Only names, sizes and dates are read. The numbers decide, never the name of a folder:"
-	SuggestHowNot = "The type of a file alone never decides. Where the numbers say little, we don't guess. Nothing is created or left out before you say so."
+	SuggestHowAll = "Each folder directly in /storage is one collection with its name. If there is only one, which holds everything, the folders in it are. Names, sizes and dates decide about the kind, never the name of a folder:"
+	SuggestHowTwo = "A folder inside with 200 GB or more that clearly calls for another kind is suggested on its own too. Smaller folders of one kind share a collection, because collections never share a tape."
+	SuggestHowNot = "Where the numbers say little, we say that it is a guess. Nothing is created or left out before you say so."
 
 	SuggestTitle      = "Suggested from the scan"
 	SuggestOne        = "suggestion"
@@ -16,17 +17,23 @@ const (
 	SuggestOlder      = "These are from the scan before. They can change when this one ends."
 	SuggestNever      = "After the first scan, we suggest collections here."
 	SuggestUnfinished = "The first scan did not get to its end, so there is nothing to suggest collections from. Scan again."
-	SuggestNothing    = "The scan has found nothing that is clear enough to suggest a collection. Below is what we know about each folder."
+	SuggestNothing    = "The scan has found nothing to suggest a collection for. Below is the reason for each folder."
+
+	// SuggestCheck is on a suggestion that somebody should think about before.
+	SuggestCheck = "Check this first"
+	// SuggestGuess comes after a reason that says little, and SuggestOwnTape after that of a
+	// small folder.
+	SuggestGuess   = "So Archive is only our guess: it keeps every file as it is."
+	SuggestOwnTape = "It is small, and still needs a tape of its own, because collections never share one."
 )
 
 // SuggestRules explain the rules that lead to something, in the order in which they are
 // asked. docs/product.md, "Suggestions", has their limits.
 var SuggestRules = []struct{ Seen, Then string }{
 	{"Nearly everything is from the last three months, and nothing stays", "leave out"},
-	{"Mostly images, and some videos", CollectionKind("photos")},
-	{"Old folders and large files stay as they are while new ones arrive", CollectionKind("archive")},
-	{"Nothing new for a year, or very many small files that nobody touches", CollectionKind("archive")},
-	{"New files lie among old ones, and none is large", CollectionKind("snapshot")},
+	{"Mostly photos, and some videos", CollectionKind("photos")},
+	{"New files lie among old ones, and few are large", CollectionKind("snapshot")},
+	{"Everything else", CollectionKind("archive")},
 }
 
 // Measured has the numbers of a folder for SuggestReason, as they are shown.
@@ -78,16 +85,18 @@ func SuggestReason(reason string, m Measured) string {
 			return "In " + m.Changed + " of " + m.OldItems + " older folders, something changed in the last 3 months. All folders are written as they are on the same day."
 		}
 		return m.Share + " of the files changed in the last 3 months, next to older ones. All folders are written as they are on the same day."
+	case "replaced":
+		return m.Share + " of the files are from the last 3 months, they are large, and hardly any is older than a year. New ones seem to replace old ones, as backups do. An Archive keeps every one of them, so it would fill one tape after another."
 	case "partly_changing":
 		return m.Share + " of the files have not changed for a year, and the rest is newer."
 	case "small_folders":
-		return "Each of these folders is too small for tapes of its own, and the same kind fits all of them."
+		return "Collections never share a tape, so each of these small folders would need one of its own. The same kind fits all of them, so together they share one."
 	case "few_files":
 		return "There are too few files to say what this is."
 	case "same_date":
 		return "Nearly all files are from the last month, as after copying them here. So their dates say nothing yet."
 	case "mixed":
-		return "The folders inside say more than all of it together."
+		return "It only holds the other folders, so each of them is looked at on its own."
 	case "unclear":
 		return "The sizes and dates don't say what this is."
 	case "not_scanned":
@@ -100,17 +109,32 @@ func SuggestReason(reason string, m Measured) string {
 const (
 	GuessLeaveOut  = "Our guess: leave it out."
 	GuessAfterScan = "Our guess: decide after a scan."
+	GuessCloud     = "It is on a cloud mount or has one in it, so we don't suggest it: everything would have to be downloaded."
 )
 
 func GuessAddTo(collection string) string { return "Our guess: " + collection + "." }
 func GuessNew(kind string) string         { return "Our guess: a new collection, " + kind + "." }
 
+// GuessWith is for a folder whose surroundings belong to somebody in part.
+func GuessWith(folder string) string { return "Our guess: together with the rest of " + folder + "." }
+
 // GuessInside lists the guesses for the folders inside, each from one of the next three.
 func GuessInside(parts string) string                 { return "Our guess: " + parts + "." }
+func GuessAlsoInside(parts string) string             { return "In it: " + parts + "." }
 func GuessInsideLeaveOut(folder string) string        { return "leave out " + folder }
 func GuessInsideAdd(folder, collection string) string { return folder + " to " + collection }
 func GuessInsideNew(folder, kind string) string       { return folder + " as " + kind }
 func GuessInsideMore(count string) string             { return count + " more" }
+
+// SuggestApart is for a folder inside of a suggested one that has a suggestion of its own.
+func SuggestApart(folder, size, kind string) string {
+	return "It also gets " + folder + " (" + size + "), unless you add that folder on its own as " + kind + "."
+}
+
+// SuggestPasses is for a folder inside that is better left out.
+func SuggestPasses(folder, size string) string {
+	return "In " + folder + " (" + size + "), nearly everything is new and hardly anything stays. You can leave it out."
+}
 
 // What a suggested collection would have, besides what the list of collections shows too.
 

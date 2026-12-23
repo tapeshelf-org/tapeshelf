@@ -1534,31 +1534,31 @@ Both buttons end setup and open Overview in its first-day state: a "Setup is don
 
 **Suggestions**
 
-- Nothing is created, added or left out before somebody says so. Where the numbers say little, there is no suggestion, and the page says why.
-- They come from what the last complete scan has counted for the folders of the first three levels: how many files there are, how old and how large, and which extensions are frequent. Nothing is read from the NAS for them. The name of a folder never matters; it only becomes the name of the collection. If a collection has that name already, the suggestion gets another one, such as "Old games" or "Games 2".
-- Before the first scan has ended, there is none, also if it was stopped or interrupted. The page says which. A later scan that does not end leaves those of the scan before.
-- The first rule that fits decides about a folder:
+- **People have sorted their files already.** Each folder directly in `/storage` is one suggestion with the name of the folder, however large it is: a collection that is larger than a tape gets volumes. (The decision of the owner of 2026-12-23.)
+- If `/storage` has only one folder, and that one only holds the others, the folders in it are the suggestions. It only holds others if at least a quarter of it clearly calls for another kind, or if two folders in it have 200 GB or more. A folder of photos or of work stays one. The same goes for a share in which everything is in a single folder, if a quarter of that calls for another kind.
+- The kind follows from what was measured of the whole folder. The first rule that fits decides:
 
-  | Rule | What was measured | Then |
+  | What was measured | Then | `reason` |
   | --- | --- | --- |
-  | `few_files` | fewer than 10 files | no guess |
-  | `short_lived` | at least 50 files; 90 % of the files and of the bytes are from the last 90 days, with at least 10 % of the files in the last 30 days and 10 % before | leave out |
-  | `pictures` | 80 % images and videos, and half of those are images; not mostly below 64 KB, not mostly films above 1 GB, and not often changed | Photos |
-  | `same_date` | 95 % is from the last 30 days, as after a copy that has not kept the dates | no guess |
-  | `small_files` | at least 10,000 files, 80 % below 1 MB, and the old ones stay as they are | Archive with packs |
-  | `growing_items` | something was added in the last year, at least 5 items are older, and the old ones stay as they are | Archive |
-  | `quiet` | at most 1 % of the files are from the last year | Archive |
-  | `often_changed` | 10 % is older than a year and half is from the last 90 days, or something has changed in half of the older folders; files have less than 16 MB on average, and all together at most 1 TB | Snapshot |
-  | `partly_changing` | a quarter is older than a year | only a guess: a new Archive |
-  | `unclear` | nothing of that | no guess |
+  | at least 50 files; 90 % of the files and of the bytes are from the last 90 days, with at least 10 % of the files in the last 30 days and 10 % before | leave out | `short_lived` |
+  | 80 % images and videos, and half of those are images; half of the images are of the types that cameras and scanners make, with 512 KB or more on average; not mostly below 64 KB, not mostly films above 1 GB, and not often changed | Photos | `pictures` |
+  | 10 % is older than a year and half is from the last 90 days, or something has changed in half of the older folders; files have less than 16 MB on average, and all together at most 1 TB | Snapshot | `often_changed` |
+  | everything else | Archive | see below |
 
-  An item is a folder directly inside, or a file if those beside it have 16 MB or more on average. "The old ones stay as they are" allows one in ten that has changed.
-- If no rule is clear about a folder, or if a quarter of it calls for something else, tapeshelf looks at the folders inside. That is `mixed`.
-- A folder of 200 GB or more gets a collection of its own. Up to ten smaller ones of the same kind share one, because each collection needs tapes of its own. If there already is a collection of that kind with only small folders, the guess is to add them there. There are at most ten suggestions, the largest first.
+- **Why it is an Archive** is said too. The numbers speak for it if at most 1 % is from the last year (`quiet`), if things were added and at least 5 old items stay as they are (`growing_items`), or if there are 10,000 files or more, 80 % of them below 1 MB, and the old ones stay (`small_files`). It is only a guess, and the page says so, if a quarter is older than a year and the rest is not (`partly_changing`), with fewer than 10 files (`few_files`), if 95 % is from the last 30 days, as after a copy that has not kept the dates (`same_date`), and if nothing of that fits (`unclear`). An item is a folder directly inside, or a file if those beside it have 16 MB or more on average.
+- **Backups of other computers** have the mark "Check this first" (`replaced`): at least 50 files with 16 MB or more on average, half of them from the last 90 days, 10 % from the last 30, and at most 10 % older than a year. New ones seem to replace old ones, and an Archive keeps every one of them, so it would fill one tape after another.
+- **A folder inside** that clearly calls for another kind and has 200 GB or more, such as photos in a folder of projects, is a suggestion of its own next to the folder around it. It is always the highest folder of which that is true, and never the folders in it one by one. The collection of the folder around it gets these files too, until somebody adds the other one; the page says so, and the order does not matter. If the folder inside looks as if it should be left out, the page has the button for that.
+- **Small folders share one collection** if the same kind fits all of them and each has less than 200 GB, because collections never share a tape, and each of them would need one of its own. If there already is a collection of that kind with only small folders, the guess is to add them there. The name has all of theirs, or is "Small archives" if they are too long together. These are the only folders of different shares that come together. A small one that stays alone is suggested all the same, and the page says that it needs a tape of its own.
+- Nothing is created, added or left out before somebody says so.
+- They come from what the last complete scan has counted for the folders of the first three levels: how many files there are, how old and how large, and which extensions are frequent. Nothing is read from the NAS for them. The name of a folder decides nothing; it only becomes the name of the collection. If a collection has that name already, the suggestion gets another one, such as "Old games" or "Games 2".
+- Before the first scan has ended, there is none, also if it was stopped or interrupted. The page says which. A later scan that does not end leaves those of the scan before.
+- What a collection has already, and what is left out, does not count for the folder around it: its suggestion is about the rest.
+- There is no limit for the number of suggestions, or for the folders in one, except that a Snapshot has at most 1 TB. Every folder without a collection is in the list "Not in a collection" with the reason and the guess, also one that is not suggested: one to leave out, one that no scan has seen, or one with a cloud mount. "Add to collection…" makes a collection of it all the same.
 - The settings fit to the numbers: items are one or two levels further down where they would be larger than 200 GB, packs are off where there are hardly any small files, and a volume begins at 200, 50 or 10 GB, so that the last year would have filled it about twice. Everything else has its default, with one copy.
 - Nothing from a cloud mount is suggested, because all of it would have to be downloaded. A guess for such a folder is there after somebody has scanned it.
 - What somebody accepts is what was shown: the same name, kind, folders and settings. If a scan, another collection or a change of the folders would make it another one, or if a folder is not there, nothing is created, and the page says so. To accept it twice, also in two tabs, makes one collection.
 - Undo is there as long as the collection has no tape and no job that has not ended, and nobody has changed its settings, its folders or the choice of its items. A scan does not count. After that, only deleting the collection helps. Then, and after undo, the suggestion can come again.
+- Paths have one line on the page. A long one is shortened in front of its last name, and all of it is there on hover and for screen readers. macOS and Windows cannot store some characters in a name on a share, so a Mac writes another one that no font has. The page shows the one that was typed, such as `*` or `?`; the path that is stored and sent keeps the character of the disk.
 
 **The plan**
 

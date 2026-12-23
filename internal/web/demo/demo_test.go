@@ -273,7 +273,7 @@ func check(t *testing.T, answers *answers, s fixture.Scenario, url string) (foun
 	for _, m := range localAttributes(body) {
 		name, address := m[0], html.UnescapeString(m[1])
 		switch {
-		case name == "value": // a folder on the NAS, in a form
+		case name == "value", name == "title": // a folder on the NAS, in a form or as a tooltip
 		case name == "action" && plainForms[m[1]]:
 			rec := answers.to("POST", address)
 			refused := rec.Code == http.StatusConflict && strings.Contains(rec.Body.String(), fixture.Refused().Error())

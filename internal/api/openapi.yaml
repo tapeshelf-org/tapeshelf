@@ -183,9 +183,13 @@ paths:
       description: |
         They come from the numbers of the last scan that went to its end, and nothing happens
         by itself. The list begins with the suggestions that can be accepted, the largest
-        first. Then come those that were accepted, and then a guess for each other folder
-        without a collection. If the numbers say little, the action is `none`, and `reason`
-        says what is missing.
+        first: one for each folder directly in the storage folder, or for the folders in it if
+        one folder has everything. Small ones of the same kind share a suggestion, and a large
+        folder inside that calls for another kind has one of its own. Until that one is
+        accepted, the collection of the folder around it gets its files too.
+
+        Then come those that were accepted, and then a guess for each other folder without a
+        collection. If there is none, the action is `none`, and `reason` says why.
 
         Before the first scan has ended, the list is empty. `GET /scan` says whether one runs.
       responses:
@@ -3898,11 +3902,11 @@ components:
           enum: [create, add, leave_out, none]
           description: |
             What tapeshelf would do: create a collection of `kind`, add the folder to the
-            collection `add_to`, or leave the folder out. `none` is for numbers that say too
-            little.
+            collection `add_to`, or leave the folder out. `none` is for a folder
+            that only wraps others or that no scan has seen.
         reason:
           type: string
-          enum: [short_lived, pictures, small_files, growing_items, quiet, often_changed, partly_changing, small_folders, few_files, same_date, mixed, unclear, not_scanned]
+          enum: [short_lived, pictures, small_files, growing_items, quiet, often_changed, partly_changing, small_folders, replaced, few_files, same_date, mixed, unclear, not_scanned]
           description: |
             The rule that fits.
 
@@ -3912,12 +3916,19 @@ components:
             - `growing_items`: new items arrive, and old ones stay as they are.
             - `quiet`: hardly a file is from the last year.
             - `often_changed`: new files lie next to old ones, and none is large.
-            - `partly_changing`: a part is old. That is enough for a guess only.
-            - `small_folders`: several small folders for which the same kind fits.
+            - `small_folders`: several small folders for which the same kind fits. They share
+              one collection, because each collection needs tapes of its own.
 
-            The others say why there is no guess: `few_files`, `same_date` if all files are from
-            the last month, `mixed` if the folders inside have guesses of their own, `unclear`
-            if no rule fits, and `not_scanned`.
+            After the next ones, the kind `archive` is only a guess.
+
+            - `replaced`: large files arrive all the time and hardly any is old, as if new ones
+              replace old ones. An archive keeps all of them, so think about it first.
+            - `partly_changing`: a part is old, and the rest is not.
+            - `few_files`, `same_date` if all files are from the last month, and `unclear` if no
+              rule fits.
+
+            The others say why there is no guess: `mixed` if the folder only wraps others, which
+            have guesses of their own, and `not_scanned`.
         folders: { type: array, items: { type: string }, description: "Absolute paths. A guess has one. Bytes that are not valid UTF-8 are shown as `\uFFFD`." }
         name: { type: [string, "null"], description: Null for a guess. }
         kind:

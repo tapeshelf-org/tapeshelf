@@ -293,6 +293,11 @@ func suggested() *collection.Suggestions {
 		Settings: collection.Settings{Archive: &collection.ArchiveSettings{ItemDepth: 2, PackBelow: 1 << 20, PackMax: 1 << 30, StartVolumeAt: 50e9, FillGaps: true, NewItems: collection.ItemsNow}},
 		Facts:    collection.Facts{Amount: catalog.Amount{Files: 1200, Bytes: 340e9}},
 	}
+	atelier := collection.Suggestion{
+		ID: "8899aabb", Name: "Atelier", Kind: collection.Archive, Folders: []string{"/storage/\uf021atelier"}, Reason: collection.Replaced, Settings: games.Settings,
+		Facts: collection.Facts{Amount: catalog.Amount{Files: 9000, Bytes: 910e9}, LastQuarter: 6300},
+		Apart: []collection.Apart{{Path: "/storage/\uf021atelier/shoots", Bytes: 300e9, Kind: collection.Photos}, {Path: "/storage/\uf021atelier/incoming", Bytes: 250e9}},
+	}
 	letters := collection.Suggestion{ID: "44556677", Name: "Letters", Kind: collection.Snapshot, Folders: []string{"/storage/docs"}, Reason: collection.OftenChanged,
 		Settings: collection.Settings{Snapshot: &collection.SnapshotSettings{EveryMonths: 3, Mode: "incremental"}},
 		Facts:    collection.Facts{Amount: catalog.Amount{Files: 100, Bytes: 5e9}, LastQuarter: 62}}
@@ -300,7 +305,7 @@ func suggested() *collection.Suggestions {
 		return collection.FolderGuess{Path: path, Reason: collection.Quiet, Action: collection.GuessNew, Kind: collection.Archive, Suggestion: games.ID, Facts: collection.Facts{Amount: catalog.Amount{Files: 600, Bytes: bytes}}}
 	}
 	return &collection.Suggestions{
-		ScannedAt: &at, New: []collection.Suggestion{games}, Folders: []collection.FolderGuess{half("/storage/films", 180e9), half("/storage/games", 160e9)},
+		ScannedAt: &at, New: []collection.Suggestion{atelier, games}, Folders: []collection.FolderGuess{half("/storage/films", 180e9), half("/storage/games", 160e9)},
 		Accepted: []collection.AcceptedSuggestion{{Suggestion: letters, Collection: "projects-docs", CanUndo: true}},
 	}
 }
@@ -312,7 +317,8 @@ func TestSuggestionsOnThePage(t *testing.T) {
 	checkPage(t, "data-page-suggestions", rec)
 	body := rec.Body.String()
 	for _, want := range []string{
-		"Films &amp; games", "/storage/films", "180 GB", "items 2 levels deep", "files below 1 MB in packs", "a tape starts when 50 GB wait", "too small for tapes of its own",
+		"Films &amp; games", "/storage/films", "180 GB", "items 2 levels deep", "files below 1 MB in packs", "a tape starts when 50 GB wait", "each of these small folders would need one of its own",
+		"Check this first", "/storage/*atelier/shoots (300 GB)", "own as Photos", `aria-label="Leave out, /storage/*atelier/incoming"`, "{&#34;leave_out&#34;:&#34;/storage/\uf021atelier/incoming&#34;}",
 		"62 % of the files changed in the last 3 months",
 	} {
 		if !strings.Contains(body, want) {

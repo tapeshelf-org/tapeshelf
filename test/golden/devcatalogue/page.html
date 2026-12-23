@@ -682,8 +682,11 @@
             <svg class="icon" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
               <path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path>
             </svg>
-            <code class="chip-text">/storage/games/ps5</code>&#32;
-            <span class="hint">4.1 TB</span>
+            <code class="path" title="/storage/games/ps5">
+              <span class="path-above">/storage/games/</span>
+              <span class="path-name">ps5</span>
+            </code>
+            <span class="hint chip-note">4.1 TB</span>
             <button type="button" id="dev-job:post:/dev/ui/61/refresh" class="btn btn--bare btn--glyph" hx-action="/dev/ui/61/refresh" hx-method="post" hx-target="#dev-job" hx-swap="outerMorph" hx-sync="drop" aria-label="Remove /storage/games/ps5">×</button>
           </span>
           <span class="chip">
@@ -693,8 +696,30 @@
           <span class="chip">
             <code class="chip-text">/storage/docs</code>&#32;
           </span>
+          <span class="chip">
+            <svg class="icon" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+              <path d="M1.5 3.5h4l1.2 1.5h5.8v6.5h-11z"></path>
+            </svg>
+            <code class="path" title="/storage/media/series/A long name of a series (1999) Season 1-9 S01-S09 (1080p BluRay x265 10bit AAC 5.1)">
+              <span class="path-above">/storage/media/series/</span>
+              <span class="path-name">A long name of a series (1999) Season 1-9 S01-S09 (1080p BluRay x265 10bit AAC 5.1)</span>
+            </code>
+            <span class="hint chip-note">182 GB</span>
+          </span>
           <a class="btn btn--dashed btn--32" href="/dev/ui">+ Add folder</a>
         </div>
+      </section>
+      <section class="stack">
+        <div class="heading heading--large">
+          <div class="heading-text">
+            <h2>Path</h2>
+            <span class="caption">a path on one line, shortened where there is no room</span>
+          </div>
+        </div>
+        <code class="path" title="/storage/games/ps5">
+          <span class="path-above">/storage/games/</span>
+          <span class="path-name">ps5</span>
+        </code>
       </section>
       <section class="stack">
         <div class="heading heading--large">

@@ -97,11 +97,11 @@ films is quiet: create archive in Films`},
 			return collection.StatsOf(collection.Several("Letters/*.odt", 100, 200*kb, 5, 30, 80, 700), collection.Several("code/*.c", 50, 20*kb, 5, 30, 80, 700),
 				collection.Several("notes/*.txt", 50, 10*kb, 5, 30, 80, 700), collection.Several("scans/*.tif", 50, 10*mb, 700))
 		}, `Scans (photos, pictures): scans
-Letters, code & more (snapshot, small_folders): Letters code notes
+Letters, code & notes (snapshot, small_folders): Letters code notes
 scans is pictures: create photos in Scans
-Letters is often_changed: create snapshot in Letters, code & more
-code is often_changed: create snapshot in Letters, code & more
-notes is often_changed: create snapshot in Letters, code & more`},
+Letters is often_changed: create snapshot in Letters, code & notes
+code is often_changed: create snapshot in Letters, code & notes
+notes is often_changed: create snapshot in Letters, code & notes`},
 		{"what is inside differs", func(*library) []catalog.FolderStats {
 			return collection.StatsOf(collection.Several("home/docs/*.odt", 100, 200*kb, 5, 30, 80, 700), collection.Several("home/Downloads/*.zip", 60, 50*mb, 5, 20, 45, 80),
 				collection.Several("home/old/*.avi", 60, 700*mb, 700))
@@ -114,10 +114,11 @@ home/old is quiet: create archive in Old`},
 		{"the numbers say little", func(*library) []catalog.FolderStats {
 			return collection.StatsOf(collection.Several("a/*.bin", 5, gb, 700), collection.Several("b/*.bin", 100, 30*mb, 100, 200, 300, 350, 500), collection.Several("c/*/x.bin", 100, mb, 3),
 				collection.Several("d/*.bin", 100, 10*mb, 100, 700))
-		}, `a is few_files: none
-b is unclear: none
-d is partly_changing: create archive
-c is same_date: none`},
+		}, `A, b, d & c (archive, small_folders): a b d c
+a is few_files: create archive in A, b, d & c
+b is unclear: create archive in A, b, d & c
+d is partly_changing: create archive in A, b, d & c
+c is same_date: create archive in A, b, d & c`},
 		{"it fits into a collection", func(l *library) []catalog.FolderStats {
 			l.must(os.MkdirAll(l.path("docs"), 0o755))
 			l.create("Papers", collection.Snapshot, "docs")
@@ -137,19 +138,16 @@ code is often_changed: create snapshot in Code`},
 tapes is quiet: create archive in Tapes`},
 		{"names that are taken", func(l *library) []catalog.FolderStats {
 			l.must(os.MkdirAll(l.path("z"), 0o755))
-			l.must(os.MkdirAll(l.path("y"), 0o755))
-			l.create("games", collection.Archive, "z")
-			l.create("Ann games", collection.Archive, "y")
-			return collection.StatsOf(collection.Several("ann/games/*/a.bin", 30, 40*gb, 800), collection.Several("ann/x/*.zip", 60, 10*gb, 5, 20, 45, 80),
-				collection.Several("bob/games/*/a.bin", 30, 20*gb, 800), collection.Several("bob/x/*.zip", 60, 5*gb, 5, 20, 45, 80))
-		}, `Ann games 2 (archive, quiet): ann/games
-Bob games (archive, quiet): bob/games
-ann is mixed: none
-ann/games is quiet: create archive in Ann games 2
-ann/x is short_lived: leave_out
-bob is mixed: none
-bob/games is quiet: create archive in Bob games
-bob/x is short_lived: leave_out`},
+			l.must(os.MkdirAll(l.path("y/a"), 0o755))
+			l.create("Games", collection.Archive, "z")
+			l.create("Data films", collection.Archive, "y")
+			l.create("Films", collection.Archive, "y/a")
+			return collection.StatsOf(collection.Several("data/games/*/a.bin", 30, 40*gb, 800), collection.Several("data/films/*/a.bin", 30, 20*gb, 800))
+		}, `Data games (archive, quiet): data/games
+Data films 2 (archive, quiet): data/films
+data is mixed: none
+data/films is quiet: create archive in Data films 2
+data/games is quiet: create archive in Data games`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			l := newLibrary(t)
@@ -166,29 +164,26 @@ bob/x is short_lived: leave_out`},
 	}
 }
 
-// Ten are enough to read, and ten folders to have together.
+// However many there are, none is missing.
 func TestManyFolders(t *testing.T) {
 	l := newLibrary(t)
-	var all []catalog.FolderStats
+	var files []collection.Some
 	for i := range 12 {
-		all = append(all, collection.StatsOf(collection.Several(fmt.Sprintf("large%02d/*/a.bin", i), 30, 20*gb, 800), collection.Several(fmt.Sprintf("small%02d/*.bin", i), 30, gb, 800))...)
+		files = append(files, collection.Several(fmt.Sprintf("large%02d/*/a.bin", i), 30, 20*gb, 800), collection.Several(fmt.Sprintf("small%02d/*.bin", i), 30, gb, 800))
 	}
-	// Each call has made a folder above its own ones.
-	all = slices.DeleteFunc(all, func(f catalog.FolderStats) bool { return f.Path == "" })
-	l.seen(append([]catalog.FolderStats{{ScannedAt: all[0].ScannedAt}}, all...))
+	l.seen(collection.StatsOf(files...))
 	s := l.suggestions()
-	if len(s.New) != 10 || len(s.Folders) != 24 {
+	if len(s.New) != 13 || len(s.Folders) != 24 {
 		t.Errorf("%d suggestions and %d guesses", len(s.New), len(s.Folders))
 	}
-	// The small ones have less than any large one, so they are among those that are left.
-	for _, n := range s.New {
-		if len(n.Folders) != 1 {
-			t.Errorf("%s has %d folders", n.Name, len(n.Folders))
+	for i, n := range s.New {
+		if small := i == 12; small != (n.Name == "Small archives") || small != (len(n.Folders) == 12) {
+			t.Errorf("%d: %s has %d folders", i, n.Name, len(n.Folders))
 		}
 	}
 	for _, f := range s.Folders {
-		if strings.Contains(f.Path, "small") && (f.Action != collection.GuessNew || f.Suggestion != "") {
-			t.Errorf("%+v", f)
+		if f.Suggestion == "" {
+			t.Errorf("%s is in no suggestion", f.Path)
 		}
 	}
 }
@@ -206,11 +201,11 @@ func TestSnapshotsFitOnATape(t *testing.T) {
 		l.must(os.MkdirAll(l.path(folder), 0o755))
 	}
 	l.seen(stats)
-	one := l.only()
-	if one.Kind != collection.Snapshot || len(one.Folders) != 5 {
+	s := l.suggestions()
+	if len(s.New) != 2 || s.New[0].Kind != collection.Snapshot || len(s.New[0].Folders) != 5 {
 		t.Fatalf("%s", l.summary())
 	}
-	l.accept(one.ID)
+	l.accept(s.New[0].ID)
 	if got, want := l.summary(), "F (snapshot, often_changed): f\nf is often_changed: create snapshot in F"; got != want {
 		t.Errorf("then there is\n%s\nwant\n%s", got, want)
 	}

@@ -40,12 +40,22 @@ templ Bar(pct int, label string, fill Fill) {
 templ Chip(icon Icon, text, note string) {
 	<span class="chip">
 		@drawing(icon)
-		<code class="chip-text">{ text }</code>
+		if icon == IconFolder {
+			@Path(text)
+		} else {
+			<code class="chip-text">{ text }</code>
+		}
 		if note != "" {
-			<span class="hint">{ note }</span>
+			<span class="hint chip-note">{ note }</span>
 		}
 		{ children... }
 	</span>
+}
+
+// Path is a path on one line. Where there is no room, the folders above lose their end, and
+// then the name of the folder itself. path is what format.Path makes of it. All of it is there for screen readers, and on hover.
+templ Path(path string) {
+	<code class="path" title={ path }><span class="path-above">{ pathAbove(path) }</span><span class="path-name">{ pathName(path) }</span></code>
 }
 
 // Volumes is a row of VolumeChip.

@@ -44,9 +44,10 @@ func insideRecordings() []storage.Node {
 }
 
 // Suggestions has a guess for each folder without a collection. On the first evening it
-// also has the reasons for the collections, all but one of which were suggested. Nobody can
-// undo that any more, because each has a job. What the numbers say is as in the mockup, and
-// the numbers are made up.
+// also has the reasons for the collections that were suggested: Photos, and Projects & docs,
+// which began with /storage/projects. The others are the user's own, because tapeshelf
+// suggests /storage/games as one. Nobody can undo a suggestion any more, because each has a
+// job. What the numbers say is as in the mockup, and the numbers are made up.
 func (a *App) Suggestions(context.Context) (*collection.Suggestions, error) {
 	h := a.home
 	all := &collection.Suggestions{ScannedAt: h.scan.StartedAt}
@@ -79,9 +80,6 @@ func (a *App) Suggestions(context.Context) (*collection.Suggestions, error) {
 		reason     collection.Reason
 		measured   func(f *collection.Facts)
 	}{
-		{ps5, collection.GrowingItems, func(f *collection.Facts) { f.NewItems = 9 }},
-		{ps4, collection.GrowingItems, func(f *collection.Facts) { f.NewItems = 4 }},
-		{retro, collection.SmallFiles, func(f *collection.Facts) { f.Small = 412_906 }},
 		{photos, collection.Pictures, func(f *collection.Facts) { f.Images, f.Videos = f.Files*94/100, f.Files*5/100 }},
 		{docs, collection.OftenChanged, func(f *collection.Facts) { f.LastQuarter = f.Files * 62 / 100 }},
 	} {

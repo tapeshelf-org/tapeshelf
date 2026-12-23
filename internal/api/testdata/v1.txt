@@ -5183,6 +5183,7 @@ answer Suggestion.reason: value often_changed
 answer Suggestion.reason: value partly_changing
 answer Suggestion.reason: value pictures
 answer Suggestion.reason: value quiet
+answer Suggestion.reason: value replaced
 answer Suggestion.reason: value same_date
 answer Suggestion.reason: value short_lived
 answer Suggestion.reason: value small_files

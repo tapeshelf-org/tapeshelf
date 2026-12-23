@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"maps"
 	"path"
 	"slices"
 	"strconv"
@@ -48,7 +49,20 @@ type Suggestion struct {
 	Settings Settings
 	Folders  []string // absolute
 	Reason   Reason
-	Facts    Facts // of all folders together
+	Facts    Facts // of all folders together, without what others have in them
+	// Apart are the large folders in this one that call for something else.
+	Apart []Apart
+}
+
+// Small says that all folders together are too small for tapes of their own.
+func (s Suggestion) Small() bool { return s.Facts.Bytes < ownTape }
+
+// Apart is a folder inside that of a suggestion. As long as nobody has decided about it, the
+// collection gets it too.
+type Apart struct {
+	Path  string // absolute
+	Bytes int64
+	Kind  Kind // of the suggestion that it has of its own, or "" for one to leave out
 }
 
 // AcceptedSuggestion is a suggestion that somebody has accepted, with the name, the
@@ -70,12 +84,11 @@ type FolderGuess struct {
 	To     string // for GuessAdd: the id of the collection
 	// Suggestion is the id of the one in New that has the folder, or "".
 	Suggestion string
+	// With is the folder of which this one is a part, if the action is about all of that, or "".
+	With string
+	// Cloud says that nothing is suggested because everything would have to be downloaded.
+	Cloud bool
 }
-
-const (
-	maxNew      = 10 // nobody reads more
-	maxTogether = 10 // folders in one suggestion
-)
 
 // Suggestions returns what the last complete scan suggests. It does not look at the NAS.
 func (c *Collections) Suggestions(ctx context.Context) (*Suggestions, error) {
@@ -264,18 +277,7 @@ func (s *state) suggestions(places []storage.Place) (*Suggestions, error) {
 		return nil, err
 	}
 
-	tree := treeOf(stats)
-	var seen []judged
-	for _, f := range free.Folders {
-		rel := strings.TrimPrefix(f.Path, s.storage+"/")
-		switch {
-		case f.Amount == nil:
-			seen = append(seen, judged{measured: &measured{FolderStats: catalog.FolderStats{Path: rel}}, reason: NotScanned})
-		case f.Whole:
-			seen = append(seen, look(tree[rel])...)
-		}
-	}
-	if err := s.suggest(all, seen, places, stats); err != nil {
+	if err := s.suggest(all, treeOf(stats), free.Folders, places); err != nil {
 		return nil, err
 	}
 	return all, nil
@@ -327,87 +329,215 @@ type judged struct {
 	*measured
 	reason Reason
 	facts  Facts
+	// apart are the large folders inside that call for something else.
+	apart []judged
 }
 
-// look judges a folder, or the folders in it if those say more: if no rule is clear about
-// the whole, or if an important part is something else.
-func look(m *measured) []judged {
+func look(m *measured) judged {
 	one := judged{measured: m}
 	one.reason, one.facts = judge(m)
-	if conclusions[one.reason].clear && !one.contradicted() {
-		return []judged{one}
+	return one
+}
+
+// differs says that a folder inside one clearly calls for something else. Old folders among
+// those that people work in are none of that: a snapshot has them too.
+func (j judged) differs(in judged) bool {
+	mine, other := conclusions[j.reason], conclusions[in.reason]
+	return other.clear && (other.action != mine.action || other.kind != mine.kind) && !(mine.kind == Snapshot && other.kind == Archive)
+}
+
+// findApart returns the large folders inside that differ, always the highest ones. What lies
+// in them is not looked at again.
+func (j judged) findApart(folders []*measured) (found []judged) {
+	for _, m := range folders {
+		if m.Bytes < ownTape {
+			continue
+		}
+		if in := look(m); j.differs(in) {
+			found = append(found, in)
+		} else {
+			found = append(found, j.findApart(m.inside)...)
+		}
 	}
-	var inside []judged
-	clear := false
-	for _, in := range m.inside {
-		for _, part := range look(in) {
-			if c := conclusions[part.reason]; c.action != "" {
-				inside = append(inside, part)
-				clear = clear || c.clear
+	return found
+}
+
+// tops returns the folders that people have sorted their files into: those directly in the
+// storage folder, or those one level further down where a folder only wraps all others.
+func (s *state) tops(folders []*measured) []*measured {
+	folders = slices.DeleteFunc(slices.Clone(folders), func(m *measured) bool { return m.Files == 0 || s.LeftOut(m.Path) })
+	var tops []*measured
+	for _, m := range folders {
+		if f := s.at(m.Path); f != nil && !f.IncludeSubfolders {
+			tops = append(tops, s.tops(m.inside)...) // somebody has only the files directly in it
+			continue
+		}
+		core := m
+		for i := 0; i >= 0; {
+			if i = slices.IndexFunc(core.inside, func(in *measured) bool { return in.Files == core.Files }); i >= 0 {
+				core = core.inside[i]
 			}
 		}
-	}
-	if !clear {
-		return []judged{one}
-	}
-	one.reason = Mixed
-	return append([]judged{one}, inside...)
-}
-
-// contradicted says that a folder inside, with at least a quarter of the files or bytes,
-// calls for something else. Old folders among those that people work in are none of that: a
-// snapshot has them too.
-func (j judged) contradicted() bool {
-	mine := conclusions[j.reason]
-	return slices.ContainsFunc(j.inside, func(in *measured) bool {
-		if in.Files*4 < j.Files && in.Bytes*4 < j.Bytes {
-			return false
+		if (core != m || len(folders) == 1) && wraps(core, len(folders) == 1) {
+			tops = append(tops, s.tops(core.inside)...)
+		} else {
+			tops = append(tops, m)
 		}
-		reason, _ := judge(in)
-		other := conclusions[reason]
-		return other.clear && (other.action != mine.action || other.kind != mine.kind) && !(mine.kind == Snapshot && other.kind == Archive)
-	})
+	}
+	return tops
 }
 
-// suggest turns what was seen into guesses and new collections.
-func (s *state) suggest(all *Suggestions, seen []judged, places []storage.Place, stats []catalog.FolderStats) error {
-	homes, err := s.homes(stats)
+// wraps says that the folders in a folder say more than all of it together: one with at least
+// a quarter of the files or bytes calls for something else, or, if it has everything that there
+// is, two are large enough for tapes of their own. A folder of photos or of work stays whole.
+func wraps(m *measured, everything bool) bool {
+	one, large := look(m), 0
+	if conclusions[one.reason].kind != Archive {
+		return false
+	}
+	for _, in := range m.inside {
+		if (in.Files*4 >= m.Files || in.Bytes*4 >= m.Bytes) && one.differs(look(in)) {
+			return true
+		}
+		if in.Bytes >= ownTape {
+			large++
+		}
+	}
+	return everything && large >= 2
+}
+
+// rest is a folder without what collections have in it and what is left out, as far down as
+// folders have numbers of their own. It is nil if nothing is left.
+func (s *state) rest(m *measured) *measured {
+	left, same := &measured{FolderStats: m.FolderStats}, true
+	left.Kinds = maps.Clone(m.Kinds)
+	for _, in := range m.inside {
+		var kept *measured
+		switch f := s.at(in.Path); {
+		case s.LeftOut(in.Path), f != nil && f.IncludeSubfolders:
+		case f != nil:
+			// Only the files directly in it belong to somebody.
+			for _, deeper := range in.inside {
+				if one := s.rest(deeper); one != nil {
+					left.inside = append(left.inside, one)
+					left.count(one, 1)
+				}
+			}
+		default:
+			kept = s.rest(in)
+		}
+		if kept == in {
+			left.inside = append(left.inside, in)
+			continue
+		}
+		same = false
+		left.count(in, -1)
+		if kept != nil {
+			left.count(kept, 1)
+			left.inside = append(left.inside, kept)
+		}
+	}
+	switch {
+	case same:
+		return m
+	case left.Files <= 0:
+		return nil
+	}
+	return left
+}
+
+// count adds the numbers of a folder, or takes them away.
+func (m *measured) count(in *measured, times int64) {
+	add := func(to *catalog.Amount, a catalog.Amount) {
+		to.Files, to.Bytes = max(to.Files+times*a.Files, 0), max(to.Bytes+times*a.Bytes, 0)
+	}
+	add(&m.Amount, in.Amount)
+	for i := range m.Ages {
+		add(&m.Ages[i], in.Ages[i])
+	}
+	for i := range m.Sizes {
+		add(&m.Sizes[i], in.Sizes[i])
+	}
+	for kind, a := range in.Kinds {
+		if _, ok := m.Kinds[kind]; !ok {
+			kind = "" // it was not among the most frequent ones
+		}
+		sum := m.Kinds[kind]
+		add(&sum, a)
+		m.Kinds[kind] = sum
+	}
+}
+
+// suggest makes the new collections, and a guess for each folder in free.
+func (s *state) suggest(all *Suggestions, tree map[string]*measured, free []UnassignedFolder, places []storage.Place) error {
+	homes, err := s.homes(tree)
 	if err != nil {
 		return err
 	}
-	small := map[Kind][]judged{}
-	var wishes [][]judged // the folders of each new collection
-	for _, j := range seen {
-		c := conclusions[j.reason]
-		guess := FolderGuess{Path: s.absolute(j.Path), Reason: j.reason, Facts: j.facts, Action: cmp.Or(c.action, GuessNothing), Kind: c.kind}
-		home, fits := homes[c.kind]
-		// Everything on a cloud mount has to be downloaded, so nobody gets that suggested.
-		clear := c.clear && !onCloud(places, j.Path)
-		switch {
-		case c.action != GuessNew:
-		case j.Bytes < ownTape && fits && (c.kind != Snapshot || home.bytes+j.Bytes <= oneChain):
-			guess.Action, guess.To, guess.Kind = GuessAdd, home.id, ""
-		case !clear:
-		case j.Bytes >= ownTape:
-			wishes = append(wishes, []judged{j})
-		default:
-			small[c.kind] = append(small[c.kind], j)
+	var first []*measured
+	for _, m := range tree {
+		if levels(m.Path) == 1 {
+			first = append(first, m)
 		}
-		all.Folders = append(all.Folders, guess)
+	}
+	slices.SortFunc(first, func(a, b *measured) int { return strings.Compare(a.Path, b.Path) })
+
+	var wishes [][]judged // the folders of each new collection
+	small := map[Kind][]judged{}
+	about := map[string]FolderGuess{} // by the relative path
+	guess := func(j judged) FolderGuess {
+		c := conclusions[j.reason]
+		g := FolderGuess{Path: s.absolute(j.Path), Reason: j.reason, Facts: j.facts, Action: cmp.Or(c.action, GuessNothing), Kind: c.kind}
+		g.Cloud = onCloud(places, j.Path)
+		return g
+	}
+	apart := func(j judged) (open []judged) {
+		for _, in := range j.findApart(j.inside) {
+			about[in.Path] = guess(in)
+			if conclusions[in.reason].action == GuessNew && !onCloud(places, in.Path) {
+				wishes = append(wishes, []judged{in})
+			}
+			open = append(open, in)
+		}
+		return open
+	}
+	for _, m := range s.tops(first) {
+		if owner := s.nearest(m.Path); owner != nil {
+			// Somebody has just taken the suggestion with this folder. What it said about a
+			// folder inside is still an offer.
+			if left := s.rest(m); left != nil && owner.Path == m.Path && owner.IncludeSubfolders && slices.ContainsFunc(all.Accepted, func(a AcceptedSuggestion) bool {
+				return a.CanUndo && a.Collection == s.row(owner.Collection).Slug
+			}) {
+				one := look(left)
+				one.apart = apart(one)
+			}
+			continue
+		}
+		left := s.rest(m)
+		if left == nil {
+			continue
+		}
+		one := look(left)
+		one.apart = apart(one)
+		g := guess(one)
+		home, fits := homes[g.Kind]
+		// Everything on a cloud mount has to be downloaded, so nobody gets that suggested.
+		switch {
+		case g.Action != GuessNew:
+		case one.Bytes < ownTape && fits && (g.Kind != Snapshot || home.bytes+one.Bytes <= oneChain):
+			g.Action, g.To, g.Kind = GuessAdd, home.id, ""
+		case g.Cloud:
+		case one.Bytes >= ownTape:
+			wishes = append(wishes, []judged{one})
+		default:
+			small[g.Kind] = append(small[g.Kind], one)
+		}
+		about[one.Path] = g
 	}
 	larger := func(a, b judged) int { return cmp.Or(cmp.Compare(b.Bytes, a.Bytes), strings.Compare(a.Path, b.Path)) }
 	for _, kind := range kinds {
-		var together []judged
-		var bytes int64
 		slices.SortFunc(small[kind], larger)
-		for _, j := range small[kind] {
-			if len(together) < maxTogether && (kind != Snapshot || bytes+j.Bytes <= oneChain) {
-				together, bytes = append(together, j), bytes+j.Bytes
-			}
-		}
-		if len(together) > 0 {
-			wishes = append(wishes, together)
-		}
+		wishes = append(wishes, shared(kind, small[kind])...)
 	}
 	total := func(wish []judged) (sum int64) {
 		for _, j := range wish {
@@ -420,18 +550,88 @@ func (s *state) suggest(all *Suggestions, seen []judged, places []storage.Place,
 	names := s.names()
 	for _, wish := range wishes {
 		one := s.suggestion(wish, names)
-		known := slices.ContainsFunc(all.Accepted, func(a AcceptedSuggestion) bool { return a.ID == one.ID })
-		if known || len(all.New) == maxNew {
+		if slices.ContainsFunc(all.Accepted, func(a AcceptedSuggestion) bool { return a.ID == one.ID }) {
 			continue
 		}
 		names, all.New = append(names, one.Name), append(all.New, one)
-		for i, g := range all.Folders {
-			if slices.Contains(one.Folders, g.Path) {
-				all.Folders[i].Suggestion = one.ID
+		for _, j := range wish {
+			g := about[j.Path]
+			g.Suggestion = one.ID
+			about[j.Path] = g
+		}
+	}
+
+	for _, f := range free {
+		rel := strings.TrimPrefix(f.Path, s.storage+"/")
+		if _, ok := about[rel]; ok {
+			continue // it comes below
+		}
+		switch m := tree[rel]; {
+		case f.Amount == nil:
+			about[rel] = FolderGuess{Path: f.Path, Reason: NotScanned, Action: GuessNothing}
+		case m != nil:
+			about[rel] = s.part(guess(look(m)), rel, about)
+		}
+	}
+	// First those of the list of folders, in its order, and then the ones inside them.
+	add := func(rel string) {
+		if g, ok := about[rel]; ok {
+			all.Folders = append(all.Folders, g)
+			delete(about, rel)
+		}
+	}
+	for _, f := range free {
+		rel := strings.TrimPrefix(f.Path, s.storage+"/")
+		add(rel)
+		for _, in := range slices.Sorted(maps.Keys(about)) {
+			if below(in, rel) && !slices.ContainsFunc(free, func(o UnassignedFolder) bool { return o.Path == s.absolute(in) }) {
+				add(in)
 			}
 		}
 	}
+	for _, rel := range slices.Sorted(maps.Keys(about)) {
+		add(rel)
+	}
 	return nil
+}
+
+// part is the guess for a folder that is none of the tops: it only wraps some of them, or it
+// is a part of one that belongs to somebody in part.
+func (s *state) part(g FolderGuess, rel string, about map[string]FolderGuess) FolderGuess {
+	for in := range about {
+		if below(in, rel) {
+			g.Reason, g.Action, g.Kind = Mixed, GuessNothing, ""
+			return g
+		}
+	}
+	if g.Action == GuessLeaveOut {
+		return g
+	}
+	for up := above(rel); up != ""; up = above(up) {
+		if of, ok := about[up]; ok && of.With == "" {
+			g.Action, g.Kind, g.To, g.Suggestion, g.With = of.Action, of.Kind, of.To, of.Suggestion, of.Path
+			return g
+		}
+	}
+	return g
+}
+
+// shared puts small folders of one kind into one collection, or into more if a snapshot of
+// all of them would not fit on a tape.
+func shared(kind Kind, small []judged) (wishes [][]judged) {
+	for len(small) > 0 {
+		var one, left []judged
+		var bytes int64
+		for _, j := range small {
+			if kind == Snapshot && bytes+j.Bytes > oneChain {
+				left = append(left, j)
+				continue
+			}
+			one, bytes = append(one, j), bytes+j.Bytes
+		}
+		wishes, small = append(wishes, one), left
+	}
+	return wishes
 }
 
 // home is a collection for small folders.
@@ -442,7 +642,7 @@ type home struct {
 
 // homes returns for each kind the smallest collection whose folders all are too small for
 // a tape of their own. One more of them belongs there, and not on another tape.
-func (s *state) homes(stats []catalog.FolderStats) (map[Kind]home, error) {
+func (s *state) homes(tree map[string]*measured) (map[Kind]home, error) {
 	homes := map[Kind]home{}
 	for _, row := range s.rows {
 		one, small := home{id: row.Slug}, false
@@ -457,8 +657,8 @@ func (s *state) homes(stats []catalog.FolderStats) (map[Kind]home, error) {
 					return nil, err
 				}
 				bytes = totals.Bytes
-			} else if i := slices.IndexFunc(stats, func(o catalog.FolderStats) bool { return o.Path == f.Path }); i >= 0 {
-				bytes = stats[i].Bytes
+			} else if m := tree[f.Path]; m != nil {
+				bytes = m.Bytes
 			}
 			one.bytes += bytes
 			if small = bytes < ownTape; !small {
@@ -499,9 +699,12 @@ func (s *state) suggestion(wish []judged, names []string) Suggestion {
 		folders[i], paths[i] = j.measured, j.Path
 		one.Facts.add(j.facts)
 		one.Folders = append(one.Folders, s.absolute(j.Path))
+		for _, in := range j.apart {
+			one.Apart = append(one.Apart, Apart{Path: s.absolute(in.Path), Bytes: in.Bytes, Kind: conclusions[in.reason].kind})
+		}
 	}
 	one.Settings = suggestedSettings(one.Kind, folders)
-	one.Name = suggestedName(paths, names)
+	one.Name = suggestedName(one.Kind, paths, names)
 
 	content, err := json.Marshal([]any{one.Name, one.Kind, one.Settings, slices.Sorted(slices.Values(paths))})
 	if err != nil {
@@ -524,19 +727,23 @@ func (s *state) names() []string {
 }
 
 // suggestedName makes a name from those of the folders: "Scans", "Docs & projects",
-// "Docs, notes & more". taken are the names that others have. The result is always one that
-// nameFree accepts, or nobody could accept the suggestion.
-func suggestedName(paths, taken []string) string {
+// "Docs, notes & scans". Where they are too long together, it is a plain one, such as "Small
+// archives", and never a part of the names. taken are the names that others have. The result
+// is always one that nameFree accepts, or nobody could accept the suggestion.
+func suggestedName(kind Kind, paths, taken []string) string {
 	free := func(name string) bool {
 		return name != "" && !slices.ContainsFunc(taken, func(t string) bool { return sameName(t, name) })
 	}
 	name := folderName(paths[0])
-	switch {
-	case len(paths) == 2:
-		name += " & " + lowerFirst(folderName(paths[1]))
-	case len(paths) > 2:
-		name += ", " + lowerFirst(folderName(paths[1])) + " & more"
-	case !free(name) && above(paths[0]) != "":
+	if last := len(paths) - 1; last > 0 {
+		for _, p := range paths[1:last] {
+			name += ", " + lowerFirst(folderName(p))
+		}
+		name += " & " + lowerFirst(folderName(paths[last]))
+		if len(name) > maxFolderName {
+			name = smallOnes[kind]
+		}
+	} else if !free(name) && above(paths[0]) != "" {
 		name = folderName(above(paths[0])) + " " + lowerFirst(name)
 	}
 	first := name
@@ -546,7 +753,10 @@ func suggestedName(paths, taken []string) string {
 	return name
 }
 
-// maxFolderName leaves room for two names and a number in maxName.
+// smallOnes are the names for many small folders.
+var smallOnes = map[Kind]string{Archive: "Small archives", Snapshot: "Small snapshots", Photos: "Small photo folders"}
+
+// maxFolderName leaves room for the name of the folder above and a number in maxName.
 const maxFolderName = 48
 
 // folderName is the name of a folder as a name of a collection can have it.
@@ -557,9 +767,14 @@ func folderName(folder string) string {
 		}
 		return r
 	}, path.Base(folder))
-	for len(name) > maxFolderName {
-		_, size := utf8.DecodeLastRuneInString(name)
-		name = name[:len(name)-size]
+	if len(name) > maxFolderName {
+		for len(name) > maxFolderName {
+			_, size := utf8.DecodeLastRuneInString(name)
+			name = name[:len(name)-size]
+		}
+		if space := strings.LastIndexByte(name, ' '); space > maxFolderName/2 {
+			name = name[:space]
+		}
 	}
 	name = strings.TrimSpace(name)
 	if name == "" {

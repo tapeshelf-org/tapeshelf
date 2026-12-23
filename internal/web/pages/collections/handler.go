@@ -221,7 +221,7 @@ func (h *Handler) undecided(ctx context.Context) (templ.Component, error) {
 	}
 	vm := UndecidedOn(undecidedID, changes.NotInCollection, all, excluded.Paths)
 	for i := range vm.Rows {
-		vm.Rows[i].Guess = Guess(vm.Rows[i].Path, s, all)
+		vm.Rows[i].Guess = Guess(changes.NotInCollection.Folders[i].Path, s, all)
 	}
 	return Undecided(vm), nil
 }

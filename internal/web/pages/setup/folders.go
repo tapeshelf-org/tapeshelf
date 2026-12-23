@@ -271,7 +271,7 @@ func (t *tree) level(ctx context.Context, in string, from int, chosen string) (v
 // item says to whom a folder belongs, so that somebody sees it before choosing it.
 func (t *tree) item(n storage.Node) ui.TreeItemProps {
 	vm := ui.TreeItemProps{
-		ID: folderID(n.Path), Name: fieldFolder, Value: n.Path, Label: n.Name + "/",
+		ID: folderID(n.Path), Name: fieldFolder, Value: n.Path, Label: format.Path(n.Name) + "/",
 		URL: routes.SetupFolderTree(n.Path, 0), Loading: copy.FoldersReading,
 	}
 	if n.Totals != nil {
@@ -376,7 +376,7 @@ func (h *DataHandler) chosen(ctx context.Context, c choice) (vm ChosenVM, err er
 	if err != nil {
 		return vm, err
 	}
-	vm.Folder, vm.AskInclude = info.Path, len(inside) > 0
+	vm.Folder, vm.AskInclude = format.Path(info.Path), len(inside) > 0
 	vm.describe(info, len(inside), all, h.now())
 	guess := collections.GuessFor(info.Path, s)
 	if guess != nil && guess.Reason != collection.NotScanned { // which the facts say already

@@ -58,7 +58,7 @@ func (c *Collections) FolderInfo(ctx context.Context, folder NewFolder) (*Folder
 		if err != nil {
 			return err
 		}
-		info.Path, info.Name = s.absolute(path), suggestedName([]string{path}, s.names())
+		info.Path, info.Name = s.absolute(path), suggestedName("", []string{path}, s.names())
 		for _, row := range append(s.rows, catalog.Collection{}) {
 			if reason := s.fits(row, path, folder.IncludeSubfolders); reason != nil {
 				info.Refused[row.Slug] = reason.Message

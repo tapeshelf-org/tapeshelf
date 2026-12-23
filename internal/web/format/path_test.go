@@ -4,12 +4,16 @@ import "testing"
 
 func TestPath(t *testing.T) {
 	for name, want := range map[string]string{
-		"/storage/Wakacje żółć <b>'\"": "/storage/Wakacje żółć <b>'\"",
-		"two\nlines\r\t":               "two␊lines␍␉",
-		"latin1-\xe9.txt":              "latin1-\uFFFD.txt",
-		"photo\u202Egpj.exe\u2069":     "photo\uFFFDgpj.exe\uFFFD",
-		"תמונה.jpg":                    "תמונה.jpg",
-		"\x7f\u0085":                   "\uFFFD\uFFFD",
+		"/storage/Wakacje żółć <b>'\"":     "/storage/Wakacje żółć <b>'\"",
+		"two\nlines\r\t":                   "two␊lines␍␉",
+		"latin1-\xe9.txt":                  "latin1-\uFFFD.txt",
+		"photo\u202Egpj.exe\u2069":         "photo\uFFFDgpj.exe\uFFFD",
+		"תמונה.jpg":                        "תמונה.jpg",
+		"\uf021design/what\uf025/a\uf022b": "*design/what?/a:b", // as macOS writes them over SMB
+		"why\uf03f\uf00a":                  "why?␊",
+		"\uf8ff\ue000":                     "\uFFFD\uFFFD",
+		"👩\u200d💻 e\u0301":                 "👩\u200d💻 e\u0301",
+		"\x7f\u0085":                       "\uFFFD\uFFFD",
 	} {
 		if got := Path(name); got != want {
 			t.Errorf("Path(%q) = %q, want %q", name, got, want)

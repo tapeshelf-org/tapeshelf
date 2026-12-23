@@ -1511,7 +1511,8 @@ Screens are composed from the functions in `internal/web/ui`. Run `make run` and
 | `Pill`, `PillSmall` | a state; a kind or an origin next to a name. Tones: `Muted`, `Ok`, `Warn`, `Bad`, `Info`, `Violet` |
 | `Bar` | a `<progress>` with a label. Fills: `FillAccent`, `FillGrey`, `FillGreen`, `FillBlue`, `FillViolet`, `FillRed` |
 | `Dot`, `Stripe` | an entry of a legend; a coloured line at the start of a row. The same fills |
-| `Chip` | a path or a pattern. Children: the button that removes it |
+| `Chip` | a path or a pattern. With `IconFolder`, the path is a `Path`. Children: the button that removes it |
+| `Path` | a path on one line. Where there is no room, first the folders above are shortened, then the name. Give it what `format.Path` makes of the path |
 | `Volumes`, `VolumeChip` | the volumes of a collection: written, current or planned; `Large` |
 | `Field`, `FieldInline` | a label above a control; a control in the middle of a sentence |
 | `Choice` | a checkbox or a radio button with a text; `Card` puts a frame around it |

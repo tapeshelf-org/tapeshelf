@@ -146,12 +146,12 @@ func insideOf(c collection.Collection, with QuickContext) []InsideVM {
 			if f.Size != nil {
 				note = format.Bytes(*f.Size) + " · " + note
 			}
-			all = append(all, InsideVM{f.Path, note})
+			all = append(all, InsideVM{format.Path(f.Path), note})
 		}
 	}
 	for _, path := range with.Excluded {
 		if in(path) {
-			all = append(all, InsideVM{path, copy.QuickLeftOut})
+			all = append(all, InsideVM{format.Path(path), copy.QuickLeftOut})
 		}
 	}
 	return all

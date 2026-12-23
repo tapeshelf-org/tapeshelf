@@ -95,7 +95,7 @@ func TestUnfinishedScanKeepsSuggestions(t *testing.T) {
 			test(t, func(r *rig) {
 				t := r.t
 				for i := range 12 {
-					r.write(fmt.Sprintf("photos/%02d.jpg=%s", i, strings.Repeat("x", 64<<10)))
+					r.write(fmt.Sprintf("photos/%02d.jpg=%s", i, strings.Repeat("x", 600<<10)))
 				}
 				r.scan()
 				before, err := r.collections.Suggestions(r.t.Context())

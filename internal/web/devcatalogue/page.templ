@@ -347,12 +347,16 @@ templ chips() {
 				@ui.ActionBtn(ui.Action{Label: "Remove node_modules/", Glyph: "×", URL: routes.DevUIAction("62", "refresh"), Target: "#" + jobID, Kind: ui.BtnBare})
 			}
 			@ui.Chip("", "/storage/docs", "")
+			@ui.Chip(ui.IconFolder, "/storage/media/series/A long name of a series (1999) Season 1-9 S01-S09 (1080p BluRay x265 10bit AAC 5.1)", "182 GB")
 			@ui.Btn(ui.BtnProps{Label: "+ Add folder", Href: routes.DevUI(), Kind: ui.BtnDashed, Size: ui.Size32})
 		</div>
 	}
 }
 
 templ volumes() {
+	@entry("Path", "a path on one line, shortened where there is no room") {
+		@ui.Path("/storage/games/ps5")
+	}
 	@entry("Volumes and VolumeChip", "the volumes of a collection, oldest first") {
 		@volumeRow(false)
 		@volumeRow(true)

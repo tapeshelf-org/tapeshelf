@@ -389,10 +389,10 @@ func newDataUndecided(changes *collection.NASChanges, all []collection.Collectio
 	for i := range vm.Rows {
 		row, f := &vm.Rows[i], changes.NotInCollection.Folders[i]
 		row.Guess = collections.Guess(f.Path, s, all)
-		row.Choose = &ui.DialogBtnProps{Label: copy.DataAddTo, Of: f.Path, URL: routes.SetupFoldersWith(routes.FoldersView{Folder: f.Path}), Place: foldersPlaceID}
+		row.Choose = &ui.DialogBtnProps{Label: copy.DataAddTo, Of: format.Path(f.Path), URL: routes.SetupFoldersWith(routes.FoldersView{Folder: f.Path}), Place: foldersPlaceID}
 		if f.Amount == nil && kindAt(mounts, f.Path) == storage.Cloud {
 			row.Guess = copy.DataCloud
-			row.Scan = &ui.Action{Label: copy.DataScanNow, Of: f.Path, URL: routes.Scan(), Name: fieldCloud, Value: "true", Target: "#" + dataUndecidedID}
+			row.Scan = &ui.Action{Label: copy.DataScanNow, Of: format.Path(f.Path), URL: routes.Scan(), Name: fieldCloud, Value: "true", Target: "#" + dataUndecidedID}
 		}
 	}
 	return vm

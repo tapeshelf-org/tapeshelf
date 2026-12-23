@@ -98,10 +98,10 @@ func ownFolders(c collection.Collection, idPrefix, target string) []OwnFolderVM 
 	var all []OwnFolderVM
 	for _, f := range c.Folders {
 		row := OwnFolderVM{
-			ID: idPrefix + "-" + strconv.FormatInt(f.ID, 10), Path: f.Path, Note: copy.CollectionNewUnscanned,
+			ID: idPrefix + "-" + strconv.FormatInt(f.ID, 10), Path: format.Path(f.Path), Note: copy.CollectionNewUnscanned,
 			Remove: ui.Action{
-				Label: copy.CollectionFoldersRemove, Of: f.Path, Glyph: "×", Kind: ui.BtnBare, Method: "DELETE",
-				URL: routes.CollectionFolder(c.ID, f.ID), Target: target, Confirm: copy.CollectionFoldersRemoveAsk(f.Path, c.Name),
+				Label: copy.CollectionFoldersRemove, Of: format.Path(f.Path), Glyph: "×", Kind: ui.BtnBare, Method: "DELETE",
+				URL: routes.CollectionFolder(c.ID, f.ID), Target: target, Confirm: copy.CollectionFoldersRemoveAsk(format.Path(f.Path), c.Name),
 			},
 		}
 		if f.Size != nil {

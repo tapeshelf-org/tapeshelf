@@ -579,11 +579,11 @@ func UndecidedOn(id string, u collection.Unassigned, all []collection.Collection
 		vm.Loose = copy.CollectionUndecidedLoose(folderAmounts(n, u.Loose.Bytes), n == 1)
 	}
 	change := func(label, field, path string) ui.Action {
-		return ui.Action{Label: label, Of: path, URL: routes.Exclusions(), Method: "PUT", Name: field, Value: path, Target: "#" + id}
+		return ui.Action{Label: label, Of: format.Path(path), URL: routes.Exclusions(), Method: "PUT", Name: field, Value: path, Target: "#" + id}
 	}
 	for _, f := range u.Folders {
 		row := UndecidedRowVM{
-			ID: id + "-" + url.PathEscape(f.Path), Path: f.Path, Amounts: copy.CollectionNewUnscanned,
+			ID: id + "-" + url.PathEscape(f.Path), Path: format.Path(f.Path), Amounts: copy.CollectionNewUnscanned,
 			NewURL:   routes.CollectionNewWith(f.Path),
 			LeaveOut: change(copy.CollectionUndecidedLeaveOut, fieldLeaveOut, f.Path),
 		}
@@ -596,7 +596,7 @@ func UndecidedOn(id string, u collection.Unassigned, all []collection.Collection
 		for _, c := range all {
 			if c.State != collection.Stopped {
 				row.Add = append(row.Add, ui.Action{
-					Label: c.Name, Of: f.Path, URL: routes.CollectionFolders(c.ID), Name: fieldFolder, Value: f.Path, Target: "#" + id,
+					Label: c.Name, Of: format.Path(f.Path), URL: routes.CollectionFolders(c.ID), Name: fieldFolder, Value: f.Path, Target: "#" + id,
 				})
 			}
 		}
@@ -604,7 +604,7 @@ func UndecidedOn(id string, u collection.Unassigned, all []collection.Collection
 	}
 	for _, path := range excluded {
 		vm.LeftOut = append(vm.LeftOut, LeftOutVM{
-			ID: id + "-out-" + url.PathEscape(path), Path: path, PutBack: change(copy.CollectionUndecidedPutBack, fieldPutBack, path),
+			ID: id + "-out-" + url.PathEscape(path), Path: format.Path(path), PutBack: change(copy.CollectionUndecidedPutBack, fieldPutBack, path),
 		})
 	}
 	vm.LeftOutLabel = copy.CollectionUndecidedLeftOut(format.Count(len(excluded)), len(excluded) == 1)

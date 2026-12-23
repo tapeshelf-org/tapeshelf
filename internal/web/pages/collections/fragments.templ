@@ -159,7 +159,9 @@ templ Undecided(vm UndecidedVM) {
 templ undecidedRow(row UndecidedRowVM) {
 	<li id={ row.ID }>
 		<div class="grow">
-			<code><b>{ row.Path }</b></code>
+			<b>
+				@ui.Path(row.Path)
+			</b>
 			<span class="caption">{ row.Amounts }</span>
 			if row.Note != "" {
 				<div class="caption">{ row.Note }</div>

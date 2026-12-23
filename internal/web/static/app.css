@@ -861,6 +861,27 @@ a.small { color: var(--info); }
 	font-size: var(--text-12);
 }
 .chip-text { min-width: 0; }
+.chip-note { flex: none; white-space: nowrap; }
+
+/* Path. The part above gives way first, and the name only when nothing else is left. */
+.path {
+	display: inline-flex;
+	min-width: 0;
+	max-width: 100%;
+	vertical-align: bottom;
+	white-space: pre;
+}
+.path > span {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.path > .path-above { flex: 0 1 auto; }
+.path > .path-name {
+	flex: none;
+	max-width: calc(100% - 3ch);
+}
+.path > .path-above:empty + .path-name { max-width: 100%; }
 .chip > .btn { margin-right: -6px; }
 .icon { flex: none; }
 .chip > .icon { color: var(--text-faint); }
@@ -1947,6 +1968,7 @@ form:has([name="copies"] > [value="1"]:checked) .collection-second { display: no
 }
 .quick-amount {
 	margin-left: auto;
+	white-space: nowrap;
 	color: var(--text-muted);
 	font-size: var(--text-13);
 }

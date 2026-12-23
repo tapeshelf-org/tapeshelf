@@ -40,6 +40,8 @@ func Why(reason collection.Reason, f collection.Facts) string {
 		if f.LastYear > 0 {
 			m.Recent = format.Count(f.LastYear)
 		}
+	case collection.Replaced:
+		m.Share = share(f.LastQuarter)
 	case collection.OftenChanged:
 		m.Share, m.InFolders = share(f.LastQuarter), f.LastQuarter*2 < f.Files
 		if m.InFolders {
@@ -69,30 +71,41 @@ func Guess(folder string, s *collection.Suggestions, all []collection.Collection
 	if g == nil {
 		return ""
 	}
-	text := Why(g.Reason, g.Facts)
+	text, inside := []string{Why(g.Reason, g.Facts)}, guessInside(folder, s, all)
 	switch {
 	case g.Reason == collection.NotScanned:
-		return text + " " + copy.GuessAfterScan
+		text = append(text, copy.GuessAfterScan)
 	case g.Reason == collection.Mixed:
-		return text + " " + guessInside(folder, s, all)
-	case g.Action == collection.GuessAdd:
-		return text + " " + copy.GuessAddTo(nameOf(g.To, all))
-	case g.Action == collection.GuessNew:
-		return text + " " + copy.GuessNew(copy.CollectionKind(string(g.Kind)))
+		if inside != "" {
+			text = append(text, copy.GuessInside(inside))
+		}
+		inside = ""
 	case g.Action == collection.GuessLeaveOut:
-		return text + " " + copy.GuessLeaveOut
+		text = append(text, copy.GuessLeaveOut)
+	case g.Cloud:
+		text = append(text, copy.GuessCloud)
+	case g.With != "":
+		text = append(text, copy.GuessWith(format.Path(g.With)))
+	case g.Action == collection.GuessAdd:
+		text = append(text, copy.GuessAddTo(nameOf(g.To, all)))
+	case g.Action == collection.GuessNew:
+		text = append(text, copy.GuessNew(copy.CollectionKind(string(g.Kind))))
 	}
-	return text
+	if inside != "" {
+		text = append(text, copy.GuessAlsoInside(inside))
+	}
+	return strings.Join(text, " ")
 }
 
-// guessInside names the folders in a folder that have guesses of their own.
+// guessInside names the folders in a folder that have guesses of their own, or is "".
 func guessInside(folder string, s *collection.Suggestions, all []collection.Collection) string {
 	var parts []string
 	more := 0
 	for _, g := range s.Folders {
 		inside, ok := strings.CutPrefix(g.Path, folder+"/")
+		inside = format.Path(inside)
 		switch {
-		case !ok || g.Action == collection.GuessNothing:
+		case !ok || g.Action == collection.GuessNothing || g.With != "":
 		case len(parts) == shownInside:
 			more++
 		case g.Action == collection.GuessAdd:
@@ -106,7 +119,7 @@ func guessInside(folder string, s *collection.Suggestions, all []collection.Coll
 	if more > 0 {
 		parts = append(parts, copy.GuessInsideMore(format.Count(more)))
 	}
-	return copy.GuessInside(strings.Join(parts, ", "))
+	return strings.Join(parts, ", ")
 }
 
 func nameOf(id string, all []collection.Collection) string {
@@ -128,7 +141,16 @@ type SuggestionVM struct {
 	Folders  []ValueVM // Name is the path, and Label the size
 	Settings string
 	Why      string
+	Check    string // for a suggestion to think about first
+	Apart    []ApartVM
 	Add      ui.Action
+}
+
+// ApartVM is a folder inside that calls for something else. LeaveOut is nil if that is a
+// collection of its own.
+type ApartVM struct {
+	Text     string
+	LeaveOut *ui.Action
 }
 
 // NewSuggestion describes a suggestion. target is the id of the fragment that has it.
@@ -149,9 +171,30 @@ func NewSuggestion(s collection.Suggestion, all *collection.Suggestions, target 
 		}
 		vm.Settings += " · " + copy.SuggestStart(start)
 	}
+	switch s.Reason {
+	case collection.Replaced:
+		vm.Check = copy.SuggestCheck
+	case collection.PartlyChanging, collection.FewFiles, collection.SameDate, collection.Unclear:
+		vm.Why += " " + copy.SuggestGuess
+	}
+	if len(s.Folders) == 1 && s.Small() {
+		vm.Why += " " + copy.SuggestOwnTape
+	}
+	for _, in := range s.Apart {
+		path, size := format.Path(in.Path), format.Bytes(in.Bytes)
+		if in.Kind != "" {
+			vm.Apart = append(vm.Apart, ApartVM{Text: copy.SuggestApart(path, size, copy.CollectionKind(string(in.Kind)))})
+			continue
+		}
+		vm.Apart = append(vm.Apart, ApartVM{copy.SuggestPasses(path, size), &ui.Action{
+			Label: copy.CollectionUndecidedLeaveOut, Of: path, URL: routes.Exclusions(), Method: "PUT", Name: fieldLeaveOut, Value: in.Path, Target: "#" + target, Size: ui.Size32,
+		}})
+	}
 	for _, folder := range s.Folders {
-		one := ValueVM{Name: folder}
-		if g := GuessFor(folder, all); g != nil {
+		one := ValueVM{Name: format.Path(folder)}
+		if len(s.Folders) == 1 {
+			one.Label = format.Bytes(s.Facts.Bytes)
+		} else if g := GuessFor(folder, all); g != nil {
 			one.Label = format.Bytes(g.Facts.Bytes)
 		}
 		vm.Folders = append(vm.Folders, one)

@@ -248,3 +248,7 @@ func btnClass(kind BtnKind, size BtnSize, glyph string) string {
 		when(size != 0 && size != Size36, "btn--"+strconv.Itoa(int(size))),
 		when(glyph != "", "btn--glyph"))
 }
+
+// pathAbove is a path up to its last slash, and pathName the name after it.
+func pathAbove(path string) string { return path[:strings.LastIndexByte(path, '/')+1] }
+func pathName(path string) string  { return path[strings.LastIndexByte(path, '/')+1:] }

@@ -28,24 +28,29 @@ const (
 	Quiet Reason = "quiet"
 	// OftenChanged: people work in it.
 	OftenChanged Reason = "often_changed"
-	// PartlyChanging: a part is old and another one is not. That is little to go by, so
-	// nobody gets a collection suggested for it, only a guess.
-	PartlyChanging Reason = "partly_changing"
 	// SmallFolders: several folders for which one of the rules above suggests the same kind,
 	// and of which each is too small for a tape of its own.
 	SmallFolders Reason = "small_folders"
 
-	// The others say why there is no guess.
+	// The next ones say little, so an Archive is only a guess: it keeps every file as it is.
 
+	// Replaced: large files arrive all the time, and hardly any is old, as if new ones took the
+	// place of old ones. An archive of such a folder fills one tape after another.
+	Replaced Reason = "replaced"
+	// PartlyChanging: a part is old and another one is not.
+	PartlyChanging Reason = "partly_changing"
 	// FewFiles: too few files to conclude anything.
 	FewFiles Reason = "few_files"
 	// SameDate: all files are from the last weeks, as after a copy that has not kept the
 	// dates.
 	SameDate Reason = "same_date"
-	// Mixed: what is inside differs, so the folders in it have their own guesses.
-	Mixed Reason = "mixed"
 	// Unclear: no rule fits.
 	Unclear Reason = "unclear"
+
+	// The last two say why there is no guess.
+
+	// Mixed: it only wraps everything else, so the folders in it have their own guesses.
+	Mixed Reason = "mixed"
 	// NotScanned: no scan has looked into it.
 	NotScanned Reason = "not_scanned"
 )
@@ -68,13 +73,17 @@ var conclusions = map[Reason]conclusion{
 	GrowingItems:   {action: GuessNew, kind: Archive, clear: true},
 	Quiet:          {action: GuessNew, kind: Archive, clear: true},
 	OftenChanged:   {action: GuessNew, kind: Snapshot, clear: true},
+	Replaced:       {action: GuessNew, kind: Archive},
 	PartlyChanging: {action: GuessNew, kind: Archive},
+	FewFiles:       {action: GuessNew, kind: Archive},
+	SameDate:       {action: GuessNew, kind: Archive},
+	Unclear:        {action: GuessNew, kind: Archive},
 }
 
 type conclusion struct {
 	action GuessAction
 	kind   Kind
-	clear  bool // enough to suggest a collection, and not only to say what it looks like
+	clear  bool // otherwise it is only a guess
 }
 
 // The limits of the rules.
@@ -96,21 +105,25 @@ const (
 	// use, LTO-5 with 1.5 TB, because the guess must not depend on which drive is connected at
 	// this moment. Who has larger tapes can choose a snapshot for more.
 	oneChain = 1000 * gb
-	// ownTape is the size from which on a folder gets a collection, and so tapes, of its
-	// own. Smaller ones share one.
+	// ownTape is the size from which on a folder is large enough for tapes of its own. Each
+	// collection needs them, so smaller folders share one.
 	ownTape = 200 * gb
 	// largeItem is the size above which items are better one level further down. An item is
 	// never split, so large ones leave a part of each tape empty.
 	largeItem = 200 * gb
+	// photoSize is the mean size of images from which on they are photos. The covers and icons
+	// that lie next to a database are smaller.
+	photoSize = 512 << 10
 	// muchUnpacked is how many files a collection can have on tape one by one.
 	muchUnpacked = 100_000
 )
 
-// images and videos have the extensions of what people take pictures with. companions lie
-// next to an image and belong to it, so they say nothing.
+// drawn and photographed are images: what programs and web sites have, and what cameras and
+// scanners make. companions lie next to an image and belong to it, so they say nothing.
 var (
-	images = []string{
-		".jpg", ".jpeg", ".png", ".heic", ".heif", ".gif", ".webp", ".avif", ".tif", ".tiff", ".bmp",
+	drawn        = []string{".png", ".gif", ".webp", ".avif", ".bmp"}
+	photographed = []string{
+		".jpg", ".jpeg", ".heic", ".heif", ".tif", ".tiff",
 		".dng", ".nef", ".nrw", ".cr2", ".cr3", ".crw", ".arw", ".raf", ".orf", ".rw2", ".pef", ".srw",
 	}
 	videos     = []string{".mp4", ".mov", ".m4v", ".avi", ".mkv", ".mts", ".m2ts", ".3gp", ".mpg", ".mpeg", ".wmv", ".webm"}
@@ -198,7 +211,7 @@ func (m *measured) facts() Facts {
 	}
 	for kind, a := range m.Kinds {
 		switch {
-		case slices.Contains(images, kind):
+		case slices.Contains(drawn, kind), slices.Contains(photographed, kind):
 			f.Images += a.Files
 		case slices.Contains(videos, kind):
 			f.Videos += a.Files
@@ -259,6 +272,7 @@ var rules = []struct {
 	{GrowingItems, func(_ *measured, f Facts) bool { return f.NewItems > 0 && f.OldItems() >= aFewOld && f.untouched() }},
 	{Quiet, func(_ *measured, f Facts) bool { return f.LastYear*100 <= f.Files }},
 	{OftenChanged, func(_ *measured, f Facts) bool { return f.Bytes <= oneChain && oftenChanged(f) }},
+	{Replaced, replaced},
 	{PartlyChanging, func(_ *measured, f Facts) bool { return (f.Files-f.LastYear)*4 >= f.Files }},
 }
 
@@ -281,15 +295,28 @@ func shortLived(m *measured, f Facts) bool {
 	return f.Files >= fewToLeaveOut && recent.Files*10 >= f.Files*9 && recent.Bytes*10 >= f.Bytes*9 && f.LastMonth*10 >= f.Files && before*10 >= f.Files
 }
 
-// pictures looks at more than the extensions: icons of a program are tiny, posters lie next
-// to films of several gigabytes, and the images of a web site are worked on.
+// replaced looks for large files of which half are from the last 90 days and hardly any is
+// older than a year.
+func replaced(m *measured, f Facts) bool {
+	recent := changedWithin(m.FolderStats, year)
+	return f.Files >= fewToLeaveOut && f.Bytes/f.Files >= seldomEdited && f.LastMonth*10 >= f.Files && f.LastQuarter*2 >= f.Files &&
+		recent.Files*10 >= f.Files*9 && recent.Bytes*10 >= f.Bytes*9
+}
+
+// pictures looks at more than the extensions: icons of a program are tiny, the covers of a
+// database are small or drawn, posters lie next to films of several gigabytes, and the images
+// of a web site are worked on.
 func pictures(m *measured, f Facts) bool {
 	files := f.Files
 	for _, kind := range companions {
 		files -= m.Kinds[kind].Files
 	}
+	var photos catalog.Amount
+	for _, kind := range photographed {
+		photos.Add(m.Kinds[kind])
+	}
 	media, films := f.Images+f.Videos, m.Sizes[len(m.Sizes)-1].Bytes
-	return media*10 >= files*8 && f.Images*2 >= media && m.Sizes[0].Files*2 <= f.Files && films*2 <= f.Bytes && !oftenChanged(f)
+	return media*10 >= files*8 && photos.Files*2 >= f.Images && photos.Bytes >= photos.Files*photoSize && f.Images*2 >= media && m.Sizes[0].Files*2 <= f.Files && films*2 <= f.Bytes && !oftenChanged(f)
 }
 
 // oftenChanged looks for old files that have new ones beside them. Only new ones would mean

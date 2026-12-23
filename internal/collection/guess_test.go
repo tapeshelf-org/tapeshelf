@@ -31,16 +31,23 @@ const (
 // Several and StatsOf are for the tests outside the package.
 func Several(path string, n, size int64, days ...int) some { return some{path, n, size, days} }
 
+type Some = some
+
 var StatsOf = statsOf
 
 // statsOf counts files as a scan does.
 func statsOf(all ...some) []catalog.FolderStats {
 	folders := map[string]*catalog.FolderStats{}
 	for _, s := range all {
-		for i := range s.n {
+		// Files in the same folder are counted together, one group for each age.
+		times, each := s.n, func(int64) int64 { return 1 }
+		if days := int64(len(s.days)); !strings.Contains(path.Dir(s.path), "*") {
+			times, each = min(s.n, days), func(i int64) int64 { return (s.n - i + days - 1) / days }
+		}
+		for i := range times {
 			file := strings.ReplaceAll(s.path, "*", fmt.Sprintf("%04d", i))
 			age := time.Duration(s.days[int(i)%len(s.days)]) * 24 * time.Hour
-			one := catalog.Amount{Files: 1, Bytes: s.size}
+			one := catalog.Amount{Files: each(i), Bytes: each(i) * s.size}
 			parts := strings.Split(path.Dir(file), "/")
 			for depth := 0; depth <= min(len(parts), catalog.StatsDepth); depth++ {
 				in := strings.Join(parts[:depth], "/")
@@ -101,6 +108,8 @@ func TestRules(t *testing.T) {
 		{"photos of many years", []some{{"x/a*/*.jpg", 400, 4 * mb, mixed}, {"x/b*/*.xmp", 400, 4 * kb, mixed}}, Pictures},
 		{"photos and short videos", []some{{"x/*.heic", 300, 2 * mb, mixed}, {"x/*.mov", 200, 60 * mb, mixed}}, Pictures},
 		{"photos copied last week", []some{{"x/*.jpg", 300, 4 * mb, []int{2}}}, Pictures},
+		{"the covers of a database", []some{{"x/covers/*.jpg", 5000, 300 * kb, mixed}, {"x/db/*.db", 5, gb, []int{5}}}, PartlyChanging},
+		{"drawn covers", []some{{"x/covers/*.png", 5000, 2 * mb, mixed}, {"x/*.jpg", 50, 2 * mb, mixed}}, PartlyChanging},
 		{"mostly videos", []some{{"x/*.jpg", 100, 4 * mb, old}, {"x/*.mp4", 300, 900 * mb, old}}, Quiet},
 		{"films with posters", []some{{"x/*/film.mkv", 100, 8 * gb, old}, {"x/*/poster.jpg", 100, 300 * kb, old}, {"x/*/back.jpg", 100, 300 * kb, old}}, Quiet},
 		{"icons", []some{{"x/*.png", 3000, 3 * kb, old}}, Quiet},
@@ -124,6 +133,10 @@ func TestRules(t *testing.T) {
 		{"pictures of a web site", []some{{"x/*.png", 200, 200 * kb, []int{5, 30, 80, 700}}}, OftenChanged},
 		{"disks of virtual machines", []some{{"x/*.vmdk", 100, 20 * mb, []int{5, 30, 80, 700}}}, PartlyChanging},
 		{"too large for a chain", []some{{"x/*.odt", 100, 12 * gb, []int{5, 30, 80, 700}}}, PartlyChanging},
+
+		{"backups of which the old ones go", []some{{"x/*.zst", 100, 3 * gb, []int{2, 10, 40, 60, 200}}}, Replaced},
+		{"backups that somebody keeps", []some{{"x/*.zst", 100, 3 * gb, []int{2, 10, 40, 60, 700}}}, Unclear},
+		{"nothing has come for a month", []some{{"x/*.zst", 100, 3 * gb, []int{40, 60, 200}}}, Unclear},
 
 		{"one half changes", []some{{"x/a/*.bin", 50, 30 * mb, old}, {"x/b/*.bin", 50, 30 * mb, []int{100, 200}}}, PartlyChanging},
 		{"nothing in particular", []some{{"x/*.bin", 100, 30 * mb, []int{100, 200, 300, 350, 500}}}, Unclear},
@@ -228,7 +241,7 @@ func TestSuggestedName(t *testing.T) {
 		{[]string{"łąka"}, nil, "Łąka"},
 		{[]string{"ps4", "PS5"}, nil, "Ps4 & PS5"},
 		{[]string{"Docs", "Work"}, nil, "Docs & work"},
-		{[]string{"docs", "work", "x"}, nil, "Docs, work & more"},
+		{[]string{"docs", "work", "x"}, nil, "Docs, work & x"},
 		{[]string{"ann/docs"}, []string{"DOCS"}, "Ann docs"},
 		{[]string{"ann/docs"}, []string{"Docs", "Ann docs"}, "Ann docs 2"},
 		{[]string{"docs"}, []string{"Docs", "Docs 2"}, "Docs 3"},
@@ -236,9 +249,11 @@ func TestSuggestedName(t *testing.T) {
 		{[]string{"a\nb\x00\xffc"}, nil, "Abc"},
 		{[]string{"\x01"}, nil, "Folder"},
 		{[]string{long}, nil, strings.Repeat("Ż", 1) + strings.Repeat("ż", 23)},
-		{[]string{"a/" + long, long + "/x"}, []string{"x"}, strings.Repeat("Ż", 1) + strings.Repeat("ż", 23) + " & x"},
+		{[]string{"A Long Name of a Series Season 1-10 S01-S10 (1080p BluRay)"}, nil, "A Long Name of a Series Season 1-10 S01-S10"},
+		{[]string{"a/" + long, long + "/x"}, []string{"x"}, "Small archives"},
+		{[]string{"one long name of a folder", "another long name", "a third one"}, []string{"Small archives"}, "Small archives 2"},
 	} {
-		got := suggestedName(c.paths, c.taken)
+		got := suggestedName(Archive, c.paths, c.taken)
 		if got != c.want {
 			t.Errorf("%q: %q, want %q", c.paths, got, c.want)
 		}
@@ -263,35 +278,12 @@ func TestNothingFromTheCloudIsSuggested(t *testing.T) {
 		{[]storage.Place{{Path: "", Kind: storage.Cloud}, {Path: "x", Kind: storage.Local}}, 1},
 	} {
 		s, all := &state{storage: "/storage"}, &Suggestions{}
-		if err := s.suggest(all, look(treeOf(statsOf(some{"x/*.bin", 100, gb, old}))["x"]), c.mounts, nil); err != nil {
+		tree := treeOf(statsOf(some{"x/*.bin", 100, gb, old}))
+		if err := s.suggest(all, tree, []UnassignedFolder{{Path: "/storage/x", Whole: true, Amount: &tree["x"].Amount}}, c.mounts); err != nil {
 			t.Fatal(err)
 		}
-		if len(all.New) != c.want || len(all.Folders) != 1 || all.Folders[0].Reason != Quiet {
+		if len(all.New) != c.want || len(all.Folders) != 1 || all.Folders[0].Reason != Quiet || all.Folders[0].Cloud != (c.want == 0) {
 			t.Errorf("%+v: %+v", c.mounts, all)
-		}
-	}
-}
-
-// look goes down only where that says more.
-func TestLook(t *testing.T) {
-	for _, c := range []struct {
-		name  string
-		files []some
-		want  string
-	}{
-		{"one answer for all", []some{{"x/a/*.bin", 100, gb, old}, {"x/b/*.bin", 100, gb, old}}, "x=quiet"},
-		{"a large part is something else", []some{{"x/a/*.bin", 1000, gb, old}, {"x/b/*.jpg", 400, 3 * mb, old}}, "x=mixed x/a=quiet x/b=pictures"},
-		{"a small part is something else", []some{{"x/a/*.bin", 1000, gb, old}, {"x/b/*.jpg", 100, 3 * mb, old}}, "x=quiet"},
-		{"an old project among new ones", []some{{"x/a/*.c", 100, kb, []int{5, 30, 80, 700}}, {"x/b/*.c", 100, kb, []int{5, 30, 80, 700}}, {"x/c/*.c", 100, kb, old}}, "x=often_changed"},
-		{"nothing is clear further down", []some{{"x/a/*.bin", 100, 10 * mb, []int{100, 700}}, {"x/b/*.bin", 5, mb, old}}, "x=partly_changing"},
-		{"two levels down", []some{{"x/a/ok/*.bin", 100, gb, old}, {"x/a/no/*.bin", 100, gb, recently}, {"x/b/*.bin", 5, mb, old}}, "x=mixed x/a/no=short_lived x/a/ok=quiet"},
-	} {
-		var got []string
-		for _, j := range look(treeOf(statsOf(c.files...))["x"]) {
-			got = append(got, j.Path+"="+string(j.reason))
-		}
-		if strings.Join(got, " ") != c.want {
-			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
 	}
 }

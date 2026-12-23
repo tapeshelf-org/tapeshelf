@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 23, 2026: 1451 decisions; 1428 with a test, 23 not testable here; none waits for an issue.
+As of December 23, 2026: 1456 decisions; 1433 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -1542,14 +1542,19 @@ As of December 23, 2026: 1451 decisions; 1428 with a test, 23 not testable here;
 | "Add" creates a suggested collection as shown, and "Undo" removes it again. | `internal/collection` `TestAcceptAndUndo`; `internal/web/pages/setup` `TestSuggestionsOnThePage` |
 | "Add" and "Undo" need the scope `manage`, as a new collection does. | `internal/api` `TestSuggestions`, `TestScopesMatchTheDocument`; `cmd/tapeshelf` `TestRoutes` |
 | Nobody has to decide about every folder; "Next" says how many are left. | `internal/web/pages/setup` `TestLeftOver` |
-| Nothing is created, added or left out before somebody says so; where numbers say little there is no suggestion, and the page says why. | `internal/collection` `TestSuggestions` (case "the numbers say little"); `internal/web/pages/setup` `TestSuggestNote` |
+| Nothing is created, added or left out before somebody says so; where numbers say little, the page says that it is a guess. | `internal/collection` `TestSuggestions` (case "the numbers say little"); `internal/web/pages/collections` `TestSuggestionCard`; `test/browser` `TestSuggestions` |
 | Suggestions come only from folder totals of the first three levels; the folder name never decides. | `internal/collection` `TestRulesIgnoreNames`, `TestFactsFarDown` |
 | A suggested name that is taken gets another one, such as "Games 2". | `internal/collection` `TestSuggestionWithATakenName`, `TestSuggestions` (case "names that are taken") |
 | Before the first scan has ended there are no suggestions, and the page says whether none ran or it was interrupted. | `internal/collection` `TestSuggestions` (case "nothing scanned"); `internal/web/pages/setup` `TestSuggestNote` |
 | A later scan that does not end keeps the suggestions of the scan before. | `internal/scan` `TestUnfinishedScanKeepsSuggestions` |
-| The first matching rule of the table (`few_files` to `unclear`) decides about a folder. | `internal/collection` `TestRules` |
-| Where no rule is clear, or a quarter differs, the folders inside are judged (`mixed`). | `internal/collection` `TestLook`, `TestSuggestions` (case "what is inside differs") |
-| A folder of 200 GB or more gets its own collection; up to ten small ones of one kind share one or join an existing small one; at most ten, largest first. | `internal/collection` `TestSuggestions`, `TestManyFolders`, `TestSnapshotsFitOnATape` |
+| The first matching rule of the table decides about a folder; the covers of a database are no photos; everything else is an Archive with its reason. | `internal/collection` `TestRules` |
+| Each folder directly in `/storage` is one suggestion with its name; for a folder that only wraps others, the folders in it are. | `internal/collection` `TestHomes`, `TestWhatOnlyWraps` |
+| Backups of which new ones replace old ones are marked "Check this first". | `internal/collection` `TestRules`, `TestHomes`; `internal/web/pages/collections` `TestSuggestionCard` |
+| A folder inside with 200 GB or more that clearly calls for another kind is a suggestion of its own, in any order; one to leave out has the button for it. | `internal/collection` `TestAFolderApart`, `TestAcceptEverything`; `internal/web/pages/collections` `TestSuggestionCard`; `internal/web/pages/setup` `TestSuggestionsOnThePage` |
+| What is in a collection or left out does not count for the folder around it. | `internal/collection` `TestAFolderApart` |
+| Suggestions that were accepted before the rules of 2026-12-23 are shown and can be undone. | `internal/collection` `TestAcceptedBefore` |
+| Small folders of one kind share a collection or join an existing small one; nothing is hidden by a limit, and a Snapshot has at most 1 TB. | `internal/collection` `TestSuggestions`, `TestManyFolders`, `TestSnapshotsFitOnATape` |
+| A path has one line, whole on hover and for screen readers, also on a phone; characters that no font has are shown as typed, and the stored path keeps them. | `internal/web/format` `TestPath`; `internal/web/pages/collections` `TestSuggestionCard`; `test/browser` `TestSuggestions` |
 | Suggested settings fit the numbers (item depth, packs, volume start); everything else is default with one copy. | `internal/collection` `TestSuggestedSettings` |
 | Nothing on a cloud mount is suggested. | `internal/collection` `TestNothingFromTheCloudIsSuggested` |
 | Accepting creates exactly what was shown; if anything changed or a folder is gone nothing is created; two tabs make one collection. | `internal/collection` `TestAcceptAfterAChange`, `TestAcceptWhatIsNotThere`, `TestAcceptAndUndoAtOnce` |
