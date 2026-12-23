@@ -26,7 +26,8 @@ func settingsScreens(s *site) {
 		s.mux.HandleFunc("POST /drives/{id}/adopt", access.Admin, h.Adopt)
 		s.mux.HandleFunc("PATCH /drives/{id}", access.Admin, h.SetRole)
 		s.mux.HandleFunc("POST /drives/{id}/check", access.Queue, h.Check)
-		forms = append(forms, h, h.Writing())
+		s.mux.HandleFunc("POST /drive-agents/{token}/poweroff", access.Manage, h.PowerOff)
+		forms = append(forms, h, h.Writing(), h.Power())
 	}
 
 	if a, ok := appFor[settings.BufferApp](s); ok {

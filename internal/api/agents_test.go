@@ -17,9 +17,11 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/access/accesstest"
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/jobtest"
 	"github.com/tapeshelf-org/tapeshelf/internal/requestid"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/switchoff"
 )
 
 const (
@@ -122,7 +124,7 @@ func TestDriveAgentsInJSON(t *testing.T) {
 	s := remote.HubState{
 		Agents: []remote.AgentState{{
 			Name: "Workshop drive", From: "192.0.2.40:50112", Program: "tapeshelf/0.9.0", Since: at,
-			Computer: remote.Computer{Name: "workshop", Version: "0.9.0", LTFS: "2.4.8.1", Scheme: "http"}, Sent: 1_210e9, Took: 19516 * time.Second,
+			Computer: remote.Computer{Name: "workshop", Version: "0.9.0", LTFS: "2.4.8.1", Scheme: "http", Power: &remote.PowerState{Failed: "It is still on."}}, Sent: 1_210e9, Took: 19516 * time.Second,
 			Drives: []remote.OfferState{{
 				Info:  tape.DriveInfo{Serial: "HU10427XJK", Vendor: "HP", Model: "Ultrium 3000", Device: "/dev/nst0", Generation: 5, Computer: "workshop"},
 				Spool: 200e9, Disk: &remote.DiskSpeed{Alone: 231e6, Both: 182e6}, Work: remote.Writing,
@@ -130,11 +132,13 @@ func TestDriveAgentsInJSON(t *testing.T) {
 		}},
 		Ended: &remote.Event{At: at.Add(-time.Hour), Name: "Workshop drive", From: "192.0.2.40:50100", Computer: "workshop", Reason: "the other side does not answer"},
 	}
-	got, err := json.Marshal(DriveAgents{Computers: each(s.Agents, toDriveComputer), Refused: toAgentEvent(s.Refused), Ended: toAgentEvent(s.Ended)})
+	status := switchoff.Status{At: at.Add(time.Hour), Job: 57}
+	got, err := json.Marshal(DriveAgents{Computers: each(s.Agents, func(c remote.AgentState) DriveComputer { return toDriveComputer(c, status) }), Refused: toAgentEvent(s.Refused), Ended: toAgentEvent(s.Ended)})
 	want := `{"computers":[{"name":"workshop","token":"Workshop drive","address":"192.0.2.40:50112","program":"tapeshelf/0.9.0","connected_at":"2026-12-18T19:02:00Z",` +
 		`"connecting":false,"version":"0.9.0","ltfs":"2.4.8.1","scheme":"http","sent_bytes":1210000000000,"sent_seconds":19516,"drives":[{"id":"HU10427XJK","vendor":"HP",` +
 		`"model":"Ultrium 3000","generation":"lto5","device":"/dev/nst0","spool_bytes":200000000000,"without_spool":"","disk_alone_bytes_per_second":231000000,` +
-		`"disk_both_bytes_per_second":182000000,"work":"write","refusal":""}]}],"refused":null,"ended":{"at":"2026-12-18T18:02:00Z","token":"Workshop drive",` +
+		`"disk_both_bytes_per_second":182000000,"work":"write","refusal":""}],` +
+		`"power_off":{"switching":false,"at":"2026-12-18T20:02:00Z","job":57,"problem":"It is still on."}}],"refused":null,"ended":{"at":"2026-12-18T18:02:00Z","token":"Workshop drive",` +
 		`"address":"192.0.2.40:50100","computer":"workshop","code":"","reason":"the other side does not answer"}}`
 	if err != nil || string(got) != want {
 		t.Errorf("%v\n%s, want\n%s", err, got, want)
@@ -142,4 +146,57 @@ func TestDriveAgentsInJSON(t *testing.T) {
 	if err := newClient(t, app.Versions{}).spec.checkSchema("DriveAgents", want); err != nil {
 		t.Error(err)
 	}
+}
+
+// powerSwitch is that of a computer in a test.
+type powerSwitch struct{ pressed int }
+
+func (*powerSwitch) Usable() error          { return nil }
+func (p *powerSwitch) Press() error         { p.pressed++; return nil }
+func (*powerSwitch) Release() (bool, error) { return true, nil }
+
+// The button for a computer with drives. test/e2e has the whole way.
+func TestPowerOffComputer(t *testing.T) {
+	t.Parallel()
+	withWorkshop(t, testKinds(), func(t *testing.T, w *workshop) {
+		hub := remote.NewHub(remote.HubOptions{Log: slog.New(slog.DiscardHandler), Valid: func(context.Context, string) error { return nil }})
+		defer hub.Close()
+		w.app.UseDriveAgents(hub)
+		connect := func(name string, power remote.PowerSwitch) {
+			// It has the drive of the workshop, so a job there is a job of this computer.
+			agent := remote.NewAgent(remote.AgentOptions{Log: slog.New(slog.DiscardHandler), Computer: remote.Computer{Name: name}, Power: power, Drives: w.sim.Find})
+			main, end := net.Pipe()
+			go func() { _ = agent.Serve(end) }()
+			t.Cleanup(func() { agent.Shutdown(context.Background()) })
+			w.must(hub.Accept(t.Context(), remote.Arrival{Token: name, Name: name, Upgrade: remote.Upgrade}, func() (net.Conn, error) { return main, nil }))
+			jobtest.Settle()
+		}
+		button := &powerSwitch{}
+		connect("no thanks", nil)
+		connect("my workshop", button)
+
+		w.wantError(404, "not_found", "POST", agentsURL+"/nobody/poweroff", "")
+		w.wantError(409, "conflict", "POST", agentsURL+"/no%20thanks/poweroff", "")
+		if body := w.call("POST", agentsURL+"/no%20thanks/poweroff", "").Body.String(); !strings.Contains(body, "docs/install.md") {
+			t.Errorf("a computer that does not allow it answers %s", body)
+		}
+		id := w.job("POST", jobsURL, writeJob).ID
+		if details := w.wantError(409, "drive_busy", "POST", agentsURL+"/my%20workshop/poweroff", ""); details["job"] != float64(id) {
+			t.Errorf("details = %v, want the job %d", details, id)
+		}
+		w.job("POST", jobURL(id, "/cancel"), "")
+		if button.pressed != 0 {
+			t.Error("it was switched off all the same")
+		}
+		w.want(204, "", "POST", agentsURL+"/my%20workshop/poweroff", "")
+		if button.pressed != 1 {
+			t.Errorf("it was asked %d times", button.pressed)
+		}
+		jobtest.Settle()
+		var agents DriveAgents
+		w.must(json.Unmarshal(w.call("GET", agentsURL, "").Body.Bytes(), &agents))
+		if c := agents.Computers; c[0].PowerOff != nil || c[1].PowerOff == nil || !c[1].PowerOff.Switching || c[1].Drives[0].Work != "" || c[1].Drives[0].Refusal == "" {
+			t.Errorf("GET /drive-agents = %+v", agents)
+		}
+	})
 }

@@ -54,8 +54,65 @@ templ computerCard(c ComputerVM) {
 					<p class="hint">{ c.Plain }</p>
 				}
 			}
+			if c.Power != nil {
+				@power(*c.Power)
+			}
 		}
 	</article>
+}
+
+// power is about switching a computer off. The form of the choice is inside the fragment of all
+// computers, and its answer is that fragment.
+templ power(p PowerVM) {
+	if p.After == nil {
+		<p class="hint">
+			{ copy.PowerNotAllowed }
+			<a href={ copy.PowerDocs } target="_blank" rel="noopener noreferrer">{ copy.PowerNotAllowedTo }</a>
+		</p>
+	} else {
+		for _, text := range p.Bad {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxWarn}) {
+				<p class="small">{ text }</p>
+			}
+		}
+		for _, text := range p.Text {
+			<p class="small">{ text }</p>
+		}
+		if ui.May(ctx, "PATCH", p.SaveURL) {
+			@powerChoice(p)
+			if p.Saved != "" {
+				<p class="text-ok small" role="status">{ p.Saved }</p>
+			}
+		} else {
+			<p class="small">{ p.Value }</p>
+		}
+		if p.After.Locked {
+			@Lock(p.Lock)
+		} else if p.All {
+			<p class="hint">{ copy.PowerForAll }</p>
+		}
+		if p.Off.Label != "" {
+			<div class="row">
+				@ui.ActionBtn(p.Off)
+			</div>
+		}
+	}
+}
+
+// powerChoice is after how long the computer is switched off by itself.
+templ powerChoice(p PowerVM) {
+	<form id={ p.After.ID + "-form" } class="row row--end" aria-label={ p.After.Label } data-holds hx-patch={ p.SaveURL } hx-target={ "#" + computersID } hx-swap="outerMorph" hx-sync="drop">
+		@hiddenFields(computersID, p.Version)
+		<div class="grow">
+			@ui.Field(p.After.Label, "") {
+				@selectField(*p.After, "", true, "")
+			}
+			@fieldError(p.After.ID+"-error", p.After.Error)
+		</div>
+		if !p.After.Locked {
+			@ui.Btn(ui.BtnProps{Label: copy.SettingsSave, Submit: true, Size: ui.Size40})
+		}
+	</form>
 }
 
 // spool is that of a drive in another computer, on the card of the drive.

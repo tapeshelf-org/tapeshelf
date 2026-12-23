@@ -140,6 +140,8 @@ Nothing reads the request, so its text can do nothing. A folder that is missing 
 
 A tape that is in the drive and not mounted is no reason. Because a call takes time to find all of that out, what wants to use a drive meanwhile waits for the decision. After a yes, nothing begins any more: every drive is in the list with the work `poweroff`, so the main program sees drives that are gone, and jobs wait for them.
 
+**When it is asked** is up to the main program: a person presses the button, or `internal/tape/switchoff` finds that nothing has needed the computer for the time of the setting; its package comment has the rules. `remote.Hub` remembers in `HubState.Off` that a computer went because it was asked to, so the pages and the messages do not call it lost. That is not stored: after a restart of tapeshelf, such a computer is only not connected.
+
 **Late requests.** `/poweroff` takes the three steps of an Erase. So a request that was on the way while the computer slept does not switch it off when somebody has just woken it.
 
 **If the computer is still on after five minutes**, the agent takes the request back, offers its drives again, and says why in `Computer.Power.Failed`: nobody has taken the request, so the path unit is missing or watches another folder; or the computer has taken it and did not go off, and then its journal has the reason.

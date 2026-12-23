@@ -89,6 +89,7 @@ func (c *Config) settingsFields() []field {
 		text("scan.at", "TAPESHELF_SCAN_AT", &s.Scan.At, "03:00", timeOfDayOrOff),
 
 		numberOrOff("drives.eject_after_minutes", "TAPESHELF_EJECT_AFTER_MINUTES", &s.Drives.EjectAfterMinutes, 0, EjectAfterLeast, EjectAfterMost),
+		numberOrOff("drives.poweroff_after_minutes", "TAPESHELF_POWEROFF_AFTER_MINUTES", &s.Drives.PowerOffAfterMinutes, 0, PowerOffAfterLeast, PowerOffAfterMost),
 
 		// The first default is provisional until the hardware runs; see the issue
 		// tapeshelf-ebk.9.

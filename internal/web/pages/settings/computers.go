@@ -3,7 +3,10 @@ package settings
 import (
 	"cmp"
 	"context"
+	"net/http"
+	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -14,9 +17,11 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/switchoff"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/elsewhere"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 )
 
@@ -40,7 +45,23 @@ type ComputerVM struct {
 	Text          []string // of one that is not connected
 	// Plain warns that it connects without TLS, or is "".
 	Plain  string
+	Power  *PowerVM // of one that is connected
 	Drives []DriveCardVM
+}
+
+// PowerVM is what the card of a computer says about switching it off. After is nil if the settings
+// of the computer do not allow it.
+type PowerVM struct {
+	Off     ui.Action // without a Label while it cannot be used
+	Text    []string
+	Bad     []string // what is wrong
+	After   *SelectVM
+	Lock    LockVM
+	All     bool // another computer has the same choice
+	SaveURL string
+	Version string
+	Saved   string
+	Value   string // the choice in words, for somebody who may not change it
 }
 
 // SpoolVM is the spool of a drive in another computer, and the slowest part of the way of the files.
@@ -53,7 +74,7 @@ type SpoolVM struct {
 // RefusedAgentVM is the last computer that was refused.
 type RefusedAgentVM struct{ At, Reason string }
 
-func (h *DrivesHandler) computers(ctx context.Context) (templ.Component, error) {
+func (h *DrivesHandler) computers(ctx context.Context, e entry) (templ.Component, error) {
 	hub, list := h.app.DriveAgents(), h.app.Drives()
 	shown := onComputers(hub, list)
 	if len(computersOf(hub, list)) == 0 && hub.Refused == nil {
@@ -71,7 +92,135 @@ func (h *DrivesHandler) computers(ctx context.Context) (templ.Component, error) 
 	if err != nil {
 		return nil, err
 	}
-	return Computers(newComputers(d, away, s.Writing.SpoolStart.Value, h.now())), nil
+	vm := newComputers(d, away, s.Writing.SpoolStart.Value, h.now())
+	h.withPower(&vm, hub, d, s, e)
+	return Computers(vm), nil
+}
+
+// withPower adds to the cards of the computers that are connected what is about switching them off.
+func (h *DrivesHandler) withPower(vm *ComputersVM, hub remote.HubState, d driveData, s config.Settings, e entry) {
+	allow := 0
+	for _, a := range hub.Agents {
+		if a.Computer.Power != nil {
+			allow++
+		}
+	}
+	for i, a := range hub.Agents { // they have the first cards, in this order
+		if a.Connecting {
+			continue
+		}
+		c := &vm.Cards[i]
+		c.Power = new(newPower(c.ID, c.Name, a, h.app.ComputerStatus(a.Name), d, s, e, h.now()))
+		c.Power.All = allow > 1
+		if p := a.Computer.Power; p != nil && p.Off {
+			c.State, c.Tone = copy.PowerSwitching, ui.Info
+		}
+	}
+}
+
+// powerAfter are the minutes that the page offers. The API and the variable take others too.
+var powerAfter = []int{0, 15, 30, 60, 120, 240}
+
+func newPower(id, name string, a remote.AgentState, status switchoff.Status, d driveData, s config.Settings, e entry, now time.Time) PowerVM {
+	var vm PowerVM
+	p := a.Computer.Power
+	if p == nil {
+		return vm
+	}
+	after := s.Drives.PowerOffAfterMinutes
+	vm.After, vm.Lock = newPowerAfter(id, after, e), LockVM{after.EnvVar}
+	vm.Value = copy.PowerAfter + ": " + powerLabel(after.Value)
+	vm.SaveURL, vm.Version, vm.Saved = routes.SettingsChange(), versionOf(s, powerPlaces), e.saved
+	if p.Off {
+		vm.Text = []string{copy.PowerSwitchingIs}
+		return vm
+	}
+	if p.Failed != "" {
+		vm.Bad = append(vm.Bad, copy.PowerFailed(format.At(p.FailedAt, now), p.Failed))
+	}
+	if p.Broken != "" {
+		vm.Bad = append(vm.Bad, copy.PowerBroken(p.Broken))
+		return vm
+	}
+	n, works := 0, int64(0)
+	for _, j := range d.jobs {
+		if slices.ContainsFunc(a.Drives, func(o remote.OfferState) bool { return j.Holds(o.Info.Serial) }) {
+			n++
+			if j.State == job.Running || j.State == job.Pausing {
+				works = j.ID
+			}
+		}
+	}
+	if works != 0 { // PowerOffComputer would refuse
+		vm.Text = append(vm.Text, copy.PowerJob(format.Count(works)))
+		return vm
+	}
+	jobs := ""
+	if n > 0 {
+		jobs = format.CountOf(n, "job", "jobs")
+	}
+	vm.Off = ui.Action{Label: copy.PowerOff, Of: name, URL: routes.DriveAgentPowerOff(a.Name), Target: "#" + computersID, Confirm: copy.PowerConfirm(name, jobs, n == 1), Size: ui.Size40}
+	switch {
+	case status.Job != 0:
+		vm.Text = append(vm.Text, copy.PowerJob(format.Count(status.Job)))
+	case status.Scan:
+		vm.Text = append(vm.Text, copy.PowerScan)
+	case status.Busy:
+		vm.Text = append(vm.Text, copy.PowerBusy)
+	case !status.At.IsZero():
+		vm.Text = append(vm.Text, copy.PowerLeaves(format.At(status.At, now)))
+	}
+	if status.Refused != "" {
+		vm.Text = append(vm.Text, copy.PowerRefused(format.At(status.RefusedAt, now), status.Refused))
+	}
+	return vm
+}
+
+func powerLabel(minutes int) string {
+	if minutes == 0 {
+		return copy.PowerNever
+	}
+	return format.Duration(time.Duration(minutes) * time.Minute)
+}
+
+// newPowerAfter also offers a value that somebody has set elsewhere.
+func newPowerAfter(id string, setting config.Setting[int], e entry) *SelectVM {
+	offered := powerAfter
+	if !slices.Contains(offered, setting.Value) {
+		offered = slices.Sorted(slices.Values(append(slices.Clone(offered), setting.Value)))
+	}
+	vm := &SelectVM{ID: id + "-after", Name: fieldPowerAfter, Label: copy.PowerAfter, Error: e.wrong[fieldPowerAfter], Locked: setting.Source == config.FromEnv}
+	for _, minutes := range offered {
+		vm.Options = append(vm.Options, OptionVM{Value: strconv.Itoa(minutes), Label: powerLabel(minutes), Selected: minutes == setting.Value})
+	}
+	return vm
+}
+
+const fieldPowerAfter = "drives.poweroff_after_minutes"
+
+var powerPlaces = map[string]place{fieldPowerAfter: {fieldPowerAfter, copy.PowerAfter}}
+
+// Power returns the form with the choice on the cards of the computers. Its fragment is all of them.
+func (h *DrivesHandler) Power() Form { return powerForm{h} }
+
+type powerForm struct{ h *DrivesHandler }
+
+func (powerForm) formID() string           { return computersID }
+func (powerForm) places() map[string]place { return powerPlaces }
+
+func (powerForm) changes(before config.Settings, sent url.Values) changes {
+	set := changes{}
+	set.number(sent, fieldPowerAfter, before.Drives.PowerOffAfterMinutes)
+	return set
+}
+
+func (f powerForm) answer(ctx context.Context, _ config.Settings, e entry) (templ.Component, error) {
+	return f.h.computers(ctx, e)
+}
+
+// PowerOff switches a computer off, after a question on the page.
+func (h *DrivesHandler) PowerOff(w http.ResponseWriter, r *http.Request) {
+	h.live.Answer(w, r, computersID, h.app.PowerOffComputer(r.Context(), r.PathValue("token")))
 }
 
 // computer has drives, and its card is on the page.
@@ -151,6 +300,9 @@ func newComputers(d driveData, away app.Away, start string, now time.Time) Compu
 			continue
 		}
 		card := ComputerVM{ID: computersID + "-off-" + format.Count(i+1), Name: c.name, Sub: copy.ElsewhereComputer, State: copy.ElsewhereOff, Tone: ui.Bad, Drives: cards}
+		if at, ok := d.hub.Off[c.name]; ok { // nothing is wrong
+			card.State, card.Tone, card.Text = copy.PowerSwitchedOff, ui.Muted, []string{copy.PowerOffAt(format.At(at, now))}
+		}
 		since, reason, silent := "", "", false
 		if e := d.hub.Ended; e != nil && e.Computer == c.name {
 			since, reason, silent = format.DateTime(e.At, now), e.Reason, e.Silent
@@ -160,7 +312,9 @@ func newComputers(d driveData, away app.Away, start string, now time.Time) Compu
 		if silent {
 			off += " " + copy.ElsewhereSilent
 		}
-		card.Text = append(card.Text, off)
+		if card.Text == nil {
+			card.Text = append(card.Text, off)
+		}
 		n := 0
 		for _, j := range away.Jobs {
 			if waitsFor(j, d.list, c.name) {
@@ -234,6 +388,8 @@ func newComputer(i int, a remote.AgentState, cards []DriveCardVM, data driveData
 		}
 		card := &cards[at]
 		switch {
+		case o.Work == remote.PoweringOff:
+			card.State, card.Tone, card.Note, card.Gone = copy.PowerSwitching, ui.Info, "", false
 		case o.Work != "":
 			goesOn := ""
 			if i := slices.IndexFunc(list, func(d drives.Drive) bool { return d.Serial == o.Info.Serial && d.Job > 0 }); i >= 0 {

@@ -567,3 +567,26 @@ func (f *fleet) soon(jobs []*gen.Job, serial string, before time.Time) int64 {
 	}
 	return 0
 }
+
+// oneOf is for NeedsOne. A job that holds a drive needs only that one, its second one and those for
+// which it has asked, because it goes on there. For every other job, a drive that may run it can be the one that does.
+func (f *fleet) oneOf(jobs []*gen.Job, serials []string, before time.Time) int64 {
+	for _, j := range jobs {
+		if State(j.State) == Scheduled && !time.Unix(*j.ScheduledAt, 0).Before(before) {
+			continue
+		}
+		may := []string{j.Drive, j.SecondDrive}
+		if j.HoldsDrive == 0 {
+			may = f.candidates(j)
+		} else if w := waitOf(j); w != nil {
+			may = append(may, w.Drive)
+			if w.Also != nil {
+				may = append(may, w.Also.Drive)
+			}
+		}
+		if slices.ContainsFunc(serials, func(s string) bool { return s != "" && slices.Contains(may, s) }) {
+			return j.ID
+		}
+	}
+	return 0
+}

@@ -1,19 +1,28 @@
 package settings
 
 import (
+	"context"
 	"fmt"
+	"net/http"
+	"net/url"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/access"
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/config"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/switchoff"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 	"github.com/tapeshelf-org/tapeshelf/test/golden"
 )
 
@@ -202,5 +211,176 @@ func TestPlainHTTP(t *testing.T) {
 		if got := vm.Cards[0].Plain != ""; got != warns {
 			t.Errorf("%q: the warning is %q", scheme, vm.Cards[0].Plain)
 		}
+	}
+}
+
+// powered is the household with computers that can be switched off.
+type powered struct {
+	*household
+	hub     remote.HubState
+	status  switchoff.Status
+	list    []drives.Drive
+	jobs    []job.Job
+	refuses error
+	asked   []string
+	used    int
+}
+
+func (a *powered) DriveAgents() remote.HubState           { return a.hub }
+func (a *powered) Drives() []drives.Drive                 { return a.list }
+func (a *powered) ComputerStatus(string) switchoff.Status { return a.status }
+func (a *powered) DrivesUsed()                            { a.used++ }
+func (a *powered) Away(context.Context) (app.Away, error) { return app.Away{}, nil }
+func (a *powered) PowerOffComputer(_ context.Context, token string) error {
+	a.asked = append(a.asked, token)
+	return a.refuses
+}
+
+func (a *powered) Jobs(context.Context, []job.State, paging.Request) (paging.Page[job.Job], error) {
+	return paging.Page[job.Job]{Items: a.jobs}, nil
+}
+
+// with is the computer of the mockup with what it says about switching it off.
+func with(p *remote.PowerState) remote.AgentState {
+	c := workshop
+	c.Computer.Power = p
+	return c
+}
+
+// The end of the card of a computer.
+func TestSwitchingAComputerOff(t *testing.T) {
+	at := golden.Now
+	idle := drives.Drive{DriveInfo: workshopDrive, State: drives.StateIdle, Role: drives.RoleAll}
+	paused := job.Job{ID: 58, Kind: "write", State: job.Paused, Drive: workshopDrive.Serial, HoldsDrive: true}
+	second := with(&remote.PowerState{})
+	second.Name, second.Computer.Name, second.Drives = "Garage drive", "garage", nil
+	const (
+		button = `hx-action="/drive-agents/Workshop%20drive/poweroff"`
+		choice = `name="drives.poweroff_after_minutes"`
+	)
+	for name, c := range map[string]struct {
+		agents   []remote.AgentState
+		off      map[string]time.Time
+		ended    *remote.Event
+		status   switchoff.Status
+		jobs     []job.Job
+		env      []string
+		readOnly bool
+		says     []string
+		not      []string
+	}{
+		"power-not-allowed": {agents: []remote.AgentState{with(nil)}, says: []string{copy.PowerNotAllowed, copy.PowerDocs}, not: []string{button, choice}},
+		"power-allowed": {agents: []remote.AgentState{with(&remote.PowerState{})}, says: []string{button, choice, ">never<", "Switch workshop off?"},
+			not: []string{copy.PowerNotAllowed, copy.PowerForAll, "until it is on again"}},
+		"power-soon": {agents: []remote.AgentState{with(&remote.PowerState{})}, status: switchoff.Status{At: at.Add(20 * time.Minute)}, env: []string{"TAPESHELF_POWEROFF_AFTER_MINUTES=45"},
+			says: []string{button, "It is switched off at 21:44 if nothing needs it until then.", ">45 min<", "TAPESHELF_POWEROFF_AFTER_MINUTES"}},
+		"power-job": {agents: []remote.AgentState{with(&remote.PowerState{})}, status: switchoff.Status{Job: 58}, jobs: []job.Job{paused},
+			says: []string{button, "It stays on, because job #58 needs it.", "1 job needs its drive and waits until it is on again."}},
+		"power-works": {agents: []remote.AgentState{with(&remote.PowerState{})}, jobs: []job.Job{writing}, says: []string{choice, "It stays on, because job #57 needs it."}, not: []string{button}},
+		"power-refused": {agents: []remote.AgentState{with(&remote.PowerState{})}, status: switchoff.Status{At: at.Add(time.Hour), Refused: "Its spool has files that are not on tape.", RefusedAt: at.Add(-time.Minute)},
+			says: []string{button, "It was to be switched off at 21:23 and stayed on: Its spool has files that are not on tape."}},
+		"power-failed": {agents: []remote.AgentState{with(&remote.PowerState{Failed: "Nobody has taken the request.", FailedAt: at.Add(-time.Hour)})},
+			says: []string{button, choice, "is still on. Tapeshelf gave up at 20:24. Nobody has taken the request."}},
+		"power-broken":    {agents: []remote.AgentState{with(&remote.PowerState{Broken: "the folder /poweroff is missing"})}, says: []string{choice, "the folder /poweroff is missing."}, not: []string{button}},
+		"power-switching": {agents: []remote.AgentState{with(&remote.PowerState{Off: true})}, says: []string{copy.PowerSwitching, copy.PowerSwitchingIs}, not: []string{button}},
+		"power-reader":    {agents: []remote.AgentState{with(&remote.PowerState{})}, readOnly: true, says: []string{"Switch off when nothing has needed it for: never"}, not: []string{button, choice}},
+		"power-two":       {agents: []remote.AgentState{with(&remote.PowerState{}), second}, says: []string{button, copy.PowerForAll}},
+		"power-off": {off: map[string]time.Time{"workshop": at.Add(-time.Hour)}, ended: &remote.Event{At: at.Add(-time.Hour), Name: "Workshop drive", Computer: "workshop", Reason: "tapeshelf has switched the computer off"},
+			says: []string{"Switched off by tapeshelf at 20:24.", copy.ElsewhereNoJobs}, not: []string{button, choice, copy.ElsewhereOff, copy.ElsewhereSilent, "Not connected"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := idle
+			if len(c.agents) == 0 {
+				d.State = drives.StateGone
+				d.OffSince = c.off["workshop"]
+			}
+			a := &powered{household: open(t, c.env...), hub: remote.HubState{Agents: c.agents, Off: c.off, Ended: c.ended}, status: c.status, jobs: c.jobs, list: []drives.Drive{d}}
+			scope := access.Admin
+			if c.readOnly {
+				scope = access.Read
+			}
+			body := askAs(scope, handlers(a).drives.Page, "GET", "/settings/drives", nil).Body.String()
+			_, computers, _ := strings.Cut(body, `id="settings-drives-computers"`)
+			computers, _, _ = strings.Cut(computers, `id="settings-drives-eject"`)
+			for _, text := range c.says {
+				if !strings.Contains(computers, text) {
+					t.Errorf("the page does not say %q:\n%s", text, computers)
+				}
+			}
+			for _, text := range c.not {
+				if strings.Contains(computers, text) {
+					t.Errorf("the page says %q:\n%s", text, computers)
+				}
+			}
+			if a.used != 1 {
+				t.Errorf("somebody has opened the page, which counts %d times", a.used)
+			}
+			if c.readOnly {
+				return
+			}
+			h := handlers(a).drives
+			vm, err := h.computers(ui.WithMay(t.Context(), func(string, string) bool { return true }), entry{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			golden.Check(t, name, vm)
+		})
+	}
+}
+
+// The button and the choice, as the browser sends them.
+func TestPowerForm(t *testing.T) {
+	a := &powered{household: open(t), hub: remote.HubState{Agents: []remote.AgentState{with(&remote.PowerState{})}}, list: []drives.Drive{{DriveInfo: workshopDrive, State: drives.StateIdle}}}
+	h := handlers(a)
+	page := ask(h.drives.Page, "GET", "/settings/drives", nil).Body.String()
+	i := strings.Index(page, `aria-label="`+copy.PowerAfter+`"`)
+	if i < 0 {
+		t.Fatalf("no form: %s", page)
+	}
+	form := sent(page[i : strings.Index(page[i:], "</form>")+i])
+	if form.Get(fieldPowerAfter) != "0" {
+		t.Errorf("the form begins with %v", form)
+	}
+	form.Set(fieldPowerAfter, "60")
+	rec := ask(h.Save, "PATCH", "/settings", form)
+	if got := a.now(t).Drives.PowerOffAfterMinutes.Value; rec.Code != http.StatusOK || got != 60 || !strings.Contains(rec.Body.String(), "Saved 21:24") || !strings.Contains(rec.Body.String(), `id="settings-drives-computers"`) {
+		t.Errorf("stored %d: %d %s", got, rec.Code, rec.Body)
+	}
+
+	press := func(says string) {
+		t.Helper()
+		r := func(w http.ResponseWriter, r *http.Request) {
+			r.SetPathValue("token", "Workshop drive")
+			h.drives.PowerOff(w, r)
+		}
+		if rec := ask(r, "POST", routes.DriveAgentPowerOff("Workshop drive"), url.Values{}); !strings.Contains(rec.Body.String(), says) {
+			t.Errorf("the answer is %d %s, want %q", rec.Code, rec.Body, says)
+		}
+	}
+	press(`id="settings-drives-computers"`)
+	a.refuses = fault.New(fault.DriveBusy, "Its spool has files that are not on tape.")
+	press("Its spool has files that are not on tape.")
+	if fmt.Sprint(a.asked) != "[Workshop drive Workshop drive]" {
+		t.Errorf("asked %q", a.asked)
+	}
+}
+
+// The link on the card leads to a heading of the guide.
+func TestPowerDocs(t *testing.T) {
+	t.Parallel()
+	guide, err := os.ReadFile("../../../../docs/install.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, anchor, _ := strings.Cut(copy.PowerDocs, "docs/install.md#")
+	found := false
+	for line := range strings.Lines(string(guide)) {
+		if title, ok := strings.CutPrefix(line, "### "); ok {
+			title = strings.ReplaceAll(strings.ToLower(strings.TrimSpace(title)), ".", "")
+			found = found || strings.ReplaceAll(title, " ", "-") == anchor
+		}
+	}
+	if !found {
+		t.Errorf("docs/install.md has no heading for #%s", anchor)
 	}
 }

@@ -63,8 +63,23 @@ type visit struct {
 // arrive lets a computer connect with a token.
 func (h *hubRig) arrive(token string, drives ...tape.Drive) (*visit, error) {
 	h.Helper()
+	return h.come(token, nil, drives)
+}
+
+// arriveWith is arrive for a computer that allows to be switched off.
+func (h *hubRig) arriveWith(token string, power PowerSwitch, drives ...tape.Drive) *visit {
+	h.Helper()
+	v, err := h.come(token, power, drives)
+	if err != nil {
+		h.Fatal(err)
+	}
+	return v
+}
+
+func (h *hubRig) come(token string, power PowerSwitch, drives []tape.Drive) (*visit, error) {
+	h.Helper()
 	v := &visit{line: newLine(), ends: make(chan error, 1)}
-	v.agent = NewAgent(AgentOptions{Log: quiet, Computer: Computer{Name: "pc " + token, Start: "one"},
+	v.agent = NewAgent(AgentOptions{Log: quiet, Computer: Computer{Name: "pc " + token, Start: "one"}, Power: power,
 		Drives: func(context.Context) ([]tape.Drive, error) { return drives, nil }})
 	h.Cleanup(func() { v.agent.Shutdown(context.Background()) })
 	err := h.hub.Accept(h.Context(), Arrival{Token: token, Name: "name " + token, From: "from " + token, Upgrade: Upgrade, Program: "tapeshelf/test"},
@@ -345,5 +360,83 @@ func TestCloseEndsEverything(t *testing.T) {
 		}
 		_, err := h.arrive("three")
 		wantCode(t, err, fault.Conflict, "tapeshelf stops")
+	})
+}
+
+// A computer that tapeshelf has switched off is told apart from one that has gone.
+func TestTheHubSwitchesOff(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		goes func(h *hubRig, v *visit) // after it has agreed
+		off  bool
+	}{
+		"the agent ends in good order": {func(h *hubRig, v *visit) { v.agent.Shutdown(h.Context()) }, true},
+		"the line just goes silent":    {func(_ *hubRig, v *visit) { v.line.hold(true); time.Sleep(usual.patience / 2) }, true},
+		// It says that it is still on, and its connection ends later for another reason.
+		"it stays on": {func(h *hubRig, v *visit) {
+			time.Sleep(usual.patience + time.Second)
+			if p := h.hub.State().Agents[0].Computer.Power; p.Failed == "" || p.Off {
+				h.Errorf("the computer says %+v", p)
+			}
+			v.agent.Shutdown(h.Context())
+		}, false},
+	} {
+		in(t, func(t *testing.T) {
+			h := newHubRig(t)
+			var told atomic.Int32
+			h.hub.Tell(func() { told.Add(1) })
+			b := &button{}
+			v := h.arriveWith("t", b, h.fake("HU1"))
+			before := told.Load()
+			h.ok(h.hub.PowerOff(t.Context(), "name t"))
+			synctest.Wait()
+			if pressed, _ := b.times(); pressed != 1 || told.Load() == before {
+				t.Errorf("%s: pressed %d times, told %d times", name, pressed, told.Load()-before)
+			}
+			s := h.hub.State()
+			if d := s.Agents[0].Drives[0]; d.Work != PoweringOff || !strings.Contains(d.Left, "switches the computer off") || len(serials(t, h.hub.Drives)) != 0 {
+				t.Errorf("%s: the drive is %+v", name, d)
+			}
+			if len(s.Off) != 0 {
+				t.Errorf("%s: it is off before its connection has ended: %v", name, s.Off)
+			}
+			c.goes(h, v)
+			synctest.Wait()
+			s = h.hub.State()
+			at, off := s.Off["pc t"]
+			if len(s.Agents) != 0 || off != c.off || s.Ended == nil || (s.Ended.Reason == switchedOff) != c.off || off && (s.Ended.Silent || !at.Equal(s.Ended.At)) {
+				t.Errorf("%s: %+v, %+v", name, s, s.Ended)
+			}
+			// It is on again.
+			h.arriveWith("t", b, h.fake("HU2"))
+			if s := h.hub.State(); len(s.Off) != 0 || len(s.Agents) != 1 {
+				t.Errorf("%s: after it has come back: %+v", name, s)
+			}
+		})
+	}
+}
+
+// Nobody is switched off who is not meant, or does not agree.
+func TestTheHubDoesNotSwitchOff(t *testing.T) {
+	t.Parallel()
+	in(t, func(t *testing.T) {
+		h := newHubRig(t)
+		b := &button{}
+		h.arriveWith("one", b, h.fake("HU1"))
+		_, err := h.arrive("two", h.fake("HU2"))
+		h.ok(err)
+		wantCode(t, h.hub.PowerOff(t.Context(), "nobody"), fault.NotFound, "No computer")
+		if err := h.hub.PowerOff(t.Context(), "name two"); !errors.Is(err, errors.ErrUnsupported) {
+			t.Errorf("a computer that does not allow it: %v", err)
+		}
+		b.mu.Lock()
+		b.broken = errors.New("the folder is missing")
+		b.mu.Unlock()
+		if err := h.hub.PowerOff(t.Context(), "name one"); err == nil || !strings.Contains(err.Error(), "the folder is missing") {
+			t.Errorf("a computer that cannot: %v", err)
+		}
+		if s := h.hub.State(); len(s.Agents) != 2 || len(s.Off) != 0 {
+			t.Errorf("%+v", s)
+		}
 	})
 }

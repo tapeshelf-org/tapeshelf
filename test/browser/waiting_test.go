@@ -38,6 +38,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/ejecting"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/selftest"
 	"github.com/tapeshelf-org/tapeshelf/internal/web"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
@@ -48,6 +49,7 @@ const problems = "#jobs-problems"
 // waitingSite is tapeshelf with one drive, jobs that wait for what the test says, and the
 // storage folder root with the empty folder "movies".
 type waitingSite struct {
+	hub         *remote.Hub // of the computers with a drive agent
 	t           *testing.T
 	url, movies string
 	app         *app.App
@@ -125,6 +127,7 @@ func openWaitingSite(t *testing.T) *waitingSite {
 	s.must(err)
 	s.app.UseSettings(current)
 	s.app.UseEvents(bus)
+	s.app.UseDriveAgents(s.agents(bus))
 	ejector := ejecting.New(ejecting.Config{Log: log, Store: st, Bus: bus, Drives: registry, Settings: current.Get, Ready: func(context.Context) (bool, error) { return true, nil }})
 	registry.AnnounceEjects(ejector.Leaving)
 	s.app.UseEjector(ejector)

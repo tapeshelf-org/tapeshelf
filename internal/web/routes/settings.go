@@ -24,6 +24,11 @@ func Drive(serial string) string { return drive(serial) }
 // DriveCheck lets a drive read the tapes that others have written.
 func DriveCheck(serial string) string { return drive(serial) + "/check" }
 
+// DriveAgentPowerOff switches off the computer that is connected with a token of this name.
+func DriveAgentPowerOff(token string) string {
+	return "/drive-agents/" + url.PathEscape(token) + "/poweroff"
+}
+
 // BufferCheck looks at the staging folder again and measures its disk.
 func BufferCheck() string { return "/storage/buffer/check" }
 

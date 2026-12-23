@@ -135,6 +135,7 @@ func (a *App) TryAdoptDrive(ctx context.Context, serial string, mode AdoptMode) 
 // docs/product.md, "Another drive takes over", says what happens to the jobs and to the tapes.
 // All of it is one transaction. It is refused while a job runs on the other drive.
 func (a *App) AdoptDrive(ctx context.Context, serial string, mode AdoptMode) (drives.Drive, error) {
+	defer a.DrivesUsed()
 	if err := mode.check(); err != nil {
 		return drives.Drive{}, err
 	}
@@ -158,6 +159,7 @@ func (a *App) AdoptDrive(ctx context.Context, serial string, mode AdoptMode) (dr
 // before, and one that has not goes to another drive if this one may not do it any more.
 // version is the one that the caller has read.
 func (a *App) SetDriveRole(ctx context.Context, serial string, version int64, role drives.Role) (drives.Drive, error) {
+	defer a.DrivesUsed()
 	d, err := a.drives.SetRole(serial, version, role, func(store drives.Store) error {
 		before, after := writers(a.drives.List(), []drives.RoleOf{{Serial: serial, Role: role}})
 		return a.jobs.ChangeRoles(ctx, a.library.WritingNow(after, before, store))

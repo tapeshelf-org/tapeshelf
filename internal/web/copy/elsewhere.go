@@ -77,12 +77,12 @@ func ElsewhereWait(n string, one bool) string {
 	return n + " wait. Switch on the computer with the drive."
 }
 
-// ElsewhereWhere says which computer it is, since when it is off, and about how long the jobs take, of
-// which each may be "".
-func ElsewhereWhere(computers, since, takes string) string {
+// ElsewhereWhere says which computer it is, why it is not there, and about how long the jobs take, of
+// which the last two may be "". why is ElsewhereAwaySince or ElsewhereAwayOff.
+func ElsewhereWhere(computers, why, takes string) string {
 	text := "The drive is in " + computers
-	if since != "" {
-		text += ", which is not connected since " + since
+	if why != "" {
+		text += ", " + why
 	}
 	text += "."
 	if takes != "" {
@@ -90,6 +90,12 @@ func ElsewhereWhere(computers, since, takes string) string {
 	}
 	return text
 }
+
+// ElsewhereAwaySince is a computer that is not connected, and nobody knows why.
+func ElsewhereAwaySince(since string) string { return "which is not connected since " + since }
+
+// ElsewhereAwayOff is a computer that tapeshelf has switched off. at is such as "at 23:40".
+func ElsewhereAwayOff(at string) string { return "switched off by tapeshelf " + at }
 
 // ElsewhereNotice is the title of the message.
 func ElsewhereNotice(computers string) string { return "Switch on " + computers }
@@ -256,6 +262,74 @@ func ElsewhereEnded(computer, at, why string) string {
 	}
 	return text + "."
 }
+
+// ElsewhereJobOff is a job that waits for the drive of a computer that tapeshelf has switched off. at
+// is such as "at 23:40".
+func ElsewhereJobOff(computer, at string) string {
+	return computer + " was switched off by tapeshelf " + at + ". Switch it on, and the job goes on by itself."
+}
+
+// The part of the card of a computer that is about switching it off.
+const (
+	PowerOff          = "Switch off"
+	PowerSwitchedOff  = "Switched off"
+	PowerSwitching    = "Switching off"
+	PowerSwitchingIs  = "Tapeshelf switches it off. Its drives begin nothing new."
+	PowerAfter        = "Switch off when nothing has needed it for"
+	PowerNever        = "never"
+	PowerForAll       = "This is for every computer that allows it."
+	PowerBusy         = "It stays on while its drive is busy."
+	PowerScan         = "It stays on for a scan that runs or begins soon, because the scan can find files for a tape."
+	PowerNumbers      = "Its computer is switched off, so the numbers are the last known ones."
+	PowerNotAllowed   = "Tapeshelf cannot switch this computer off, because the settings there do not allow it."
+	PowerNotAllowedTo = "How to allow it"
+)
+
+// PowerDocs is the part of docs/install.md about it.
+const PowerDocs = "https://github.com/tapeshelf-org/tapeshelf/blob/main/docs/install.md#4-let-tapeshelf-switch-the-computer-off"
+
+// PowerConfirm asks before a computer is switched off. jobs is such as "2 jobs", or "".
+func PowerConfirm(computer, jobs string, one bool) string {
+	text := "Switch " + computer + " off?\n\nTapeshelf cannot switch it on again: somebody has to do that at the computer. A tape in its drive stays in there."
+	if jobs != "" {
+		verb := " need its drive and wait"
+		if one {
+			verb = " needs its drive and waits"
+		}
+		text += "\n\n" + jobs + verb + " until it is on again."
+	}
+	return text
+}
+
+// PowerOffAt is a computer or a drive that tapeshelf has switched off. at is such as "at 23:40".
+func PowerOffAt(at string) string { return PowerSwitchedOff + " by tapeshelf " + at + "." }
+
+// PowerDriveOff is the same with what follows for the drive.
+func PowerDriveOff(at string) string {
+	return PowerOffAt(at) + " The drive comes back when its computer is on."
+}
+
+// PowerLeaves is when a computer is switched off by itself.
+func PowerLeaves(at string) string {
+	return "It is switched off " + at + " if nothing needs it until then."
+}
+
+// PowerJob is the job that keeps a computer on.
+func PowerJob(job string) string { return "It stays on, because job #" + job + " needs it." }
+
+// PowerRefused is why the computer has not let itself be switched off. reason is a sentence.
+func PowerRefused(at, reason string) string {
+	return "It was to be switched off " + at + " and stayed on: " + reason
+}
+
+// PowerFailed is a computer that is still on although it was asked to switch itself off. reason has
+// one sentence or more.
+func PowerFailed(at, reason string) string {
+	return "It was to be switched off and is still on. Tapeshelf gave up " + at + ". " + reason
+}
+
+// PowerBroken is why it is not possible although the settings of the computer allow it.
+func PowerBroken(reason string) string { return "Tapeshelf cannot switch it off now: " + reason + "." }
 
 // ElsewhereAlone and ElsewhereGoesOn say what follows.
 const (

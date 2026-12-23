@@ -11,6 +11,7 @@ The pictures show tapeshelf with made-up data, the household of its demo mode. T
 | know where your files are in between | [What happens to a file](#what-happens-to-a-file) |
 | find out why a tape takes so long | [The slowest part](#the-slowest-part) |
 | know when the computer has to be on | [Switch it on for a job](#switch-it-on-for-a-job) |
+| let tapeshelf switch it off | [Let it switch itself off](#let-it-switch-itself-off) |
 | know why it does not connect | [If it does not connect](#if-it-does-not-connect) |
 
 ## When it helps
@@ -88,7 +89,7 @@ After ten minutes, you also get a message, if **A tape needs changing** is ticke
 1. Look at **Jobs** to see which tapes will be needed, so you go there only once.
 2. Switch the computer on. Within a minute after it has started, the drive is back, and the first job goes on by itself.
 3. Insert the tapes that the jobs ask for, as with every drive.
-4. When nothing runs any more, switch the computer off. Shut it down in the usual way, and do not cut its power.
+4. When nothing runs any more, switch the computer off. Shut it down in the usual way, and do not cut its power. tapeshelf can also [do that for you](#let-it-switch-itself-off).
 
 If you shut it down while a job writes, nothing breaks. The drive finishes the file in hand, and the tape gets its list of files. That can take some minutes, so let the computer do it. <!-- hardware: how long LTFS needs to finish a tape at a shutdown, and that 10 minutes are enough --> When it is on again, the job goes on by itself.
 
@@ -97,6 +98,27 @@ If the power fails, or somebody pulls the plug, tapeshelf asks on **Problems** b
 If only the network is gone for a while, the drive writes on with what it has, and the job waits until the computer is there again. Its card can say **Still busy** then, until the drive is done with that.
 
 tapeshelf cannot switch the computer on for you.
+
+## Let it switch itself off
+
+tapeshelf can switch the computer off when the jobs are done, so you do not have to come back for that. You allow it on the computer itself, once: [Install](../install.md#4-let-tapeshelf-switch-the-computer-off) has the steps. Before that, its card says "Tapeshelf cannot switch this computer off".
+
+Then the card of the computer on **Settings › Drives** has:
+
+- **Switch off**, for now. tapeshelf asks first. The button is not there while a job works in the drive. Jobs that wait go on when the computer is on again.
+- **Switch off when nothing has needed it for**, with a time such as half an hour. Press **Save**. The card then says when it goes off, or which job keeps it on.
+
+The computer stays on by itself while a job runs or waits, also one that waits for a tape or for your answer, and if a job begins within the next 12 hours, such as the snapshot of this night. It also stays on for the scan of the night if that begins within an hour. If you have just switched it on, have changed the tape or are looking at **Settings › Drives**, the time begins again. <!-- hardware: that a real computer goes off after the last job, and how long that takes -->
+
+A tape that is in the drive stays there and takes no harm, but you cannot eject it until the computer is on again. If you want it out first, tick **Eject it by itself** on the same page, with a shorter time than that of the computer. <!-- hardware: whether the button on the drive gives the tape out while its computer is off, and what the drive does with a tape inside when the power comes back -->
+
+Afterwards, the pages say "Switched off by tapeshelf", with the time. That is no fault, and you get no message about it. When a job needs the drive again, you are asked to switch the computer on.
+
+| What the card says | What to do |
+| --- | --- |
+| "It was to be switched off … and stayed on", with files in the spool | Nothing. The files wait for the tape, and go with the next job |
+| "It was to be switched off and is still on" | The text says which part did not work. Compare that computer with step 4 of [Install](../install.md#4-let-tapeshelf-switch-the-computer-off) |
+| "Tapeshelf cannot switch it off now" | The folder for the request is missing or cannot be written. The text names it |
 
 ## If it does not connect
 

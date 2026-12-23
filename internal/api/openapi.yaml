@@ -2619,6 +2619,28 @@ paths:
               schema: { $ref: "#/components/schemas/DriveAgents" }
         default: { $ref: "#/components/responses/Error" }
 
+  /api/v1/drive-agents/{token}/poweroff:
+    parameters:
+      - { name: token, in: path, required: true, description: "The name of the token with which the computer is connected, `token` in `GET /drive-agents`.", schema: { type: string }, example: Workshop drive }
+    post:
+      operationId: powerOffComputer
+      security: [{ token: [manage] }]
+      summary: Switches off a computer with tape drives.
+      description: |
+        Tapeshelf cannot switch it on again. A tape in its drive stays there, and jobs that wait for the drive go on when the
+        computer is back. The answer comes when the computer has agreed; it is off some moments later. Then its drives are
+        `gone`, with `switched_off_at`.
+
+        It is refused with `conflict` if the settings of the computer do not allow it, and with `drive_busy` while a job
+        works in one of its drives (`details.job`), while a tape is mounted, or while files wait in the spool that are not
+        on a tape. The computer decides that itself, and the message says why.
+      parameters:
+        - { $ref: "#/components/parameters/IdempotencyKey" }
+      responses:
+        "204":
+          description: The computer switches itself off.
+        default: { $ref: "#/components/responses/Error" }
+
   /api/v1/drives:
     get:
       operationId: listDrives
@@ -4810,9 +4832,10 @@ components:
             at: { $ref: "#/components/schemas/TextSetting" }
         drives:
           type: object
-          required: [eject_after_minutes]
+          required: [eject_after_minutes, poweroff_after_minutes]
           properties:
             eject_after_minutes: { $ref: "#/components/schemas/NumberSetting" }
+            poweroff_after_minutes: { $ref: "#/components/schemas/NumberSetting" }
         writing:
           type: object
           required: [buffer_mb, stage_below_mb_s, staging_gb, stage_always, sync_every_gb, spool_start]
@@ -4952,6 +4975,13 @@ components:
               minimum: 0
               maximum: 1440
               description: After how many minutes tapeshelf ejects a tape that no job needs. 0 means never, and the least otherwise is 5.
+            poweroff_after_minutes:
+              type: [integer, "null"]
+              minimum: 0
+              maximum: 1440
+              description: |
+                After how many minutes in which nothing needs it tapeshelf switches off a computer with tape drives whose settings
+                allow it; see `POST /drive-agents/{token}/poweroff`. 0 means never, and the least otherwise is 10.
         writing:
           type: object
           minProperties: 1
@@ -6534,7 +6564,7 @@ components:
       type: object
       required:
         [id, vendor, model, generation, device, computer, firmware, role, version, dismissed, state, loaded, job, cleaning, tape_alerts, power_on_hours,
-         loads, last_cleaned_at, added_at, tapes_written, reads, check, calibrating_since, refusal]
+         loads, last_cleaned_at, added_at, tapes_written, reads, check, calibrating_since, refusal, switched_off_at]
       properties:
         id: { type: string, description: The serial number., examples: [HU10427XJK] }
         vendor: { type: string }
@@ -6578,6 +6608,12 @@ components:
             When tapeshelf noticed that the drive measures a new LTO-9 tape, or null. That is normal, happens once for
             each new tape and can take up to two hours. The drive is `busy` meanwhile, and `loaded` is null.
         refusal: { type: string, description: "Why tapeshelf cannot use the drive, for the user, or empty.", examples: ["This is an LTO-4 drive. tapeshelf keeps everything in LTFS, which needs LTO-5 or newer."] }
+        switched_off_at:
+          type: [string, "null"]
+          format: date-time
+          description: |
+            When tapeshelf has switched off the computer that has the drive, if it is `gone` because of that. Otherwise
+            null, and after a restart of tapeshelf too.
     DriveAgents:
       type: object
       required: [computers, refused, ended]
@@ -6591,7 +6627,7 @@ components:
           description: The last connection that has ended since tapeshelf has started, or null.
     DriveComputer:
       type: object
-      required: [name, token, address, program, connected_at, connecting, version, ltfs, scheme, sent_bytes, sent_seconds, drives]
+      required: [name, token, address, program, connected_at, connecting, version, ltfs, scheme, sent_bytes, sent_seconds, drives, power_off]
       properties:
         name: { type: string, description: "What the computer calls itself. Empty while it is `connecting`.", examples: [workshop] }
         token: { type: string, description: The name of its token. }
@@ -6613,6 +6649,26 @@ components:
           type: number
           description: How long they took from the moment they were ready until the network had them. Both divided are the speed of the network.
         drives: { type: array, items: { $ref: "#/components/schemas/AgentDrive" } }
+        power_off:
+          anyOf: [{ $ref: "#/components/schemas/PowerOff" }, { type: "null" }]
+          description: |
+            Null if the settings of the computer do not let tapeshelf switch it off, and from an agent that is too old for it.
+    PowerOff:
+      type: object
+      description: What becomes of a computer that tapeshelf may switch off.
+      required: [switching, at, job, problem]
+      properties:
+        switching: { type: boolean, description: "It was asked to switch itself off, and its drives begin nothing new." }
+        at:
+          type: [string, "null"]
+          format: date-time
+          description: |
+            When tapeshelf switches it off by itself if nothing needs it until then. Null while something needs it, and always if
+            `drives.poweroff_after_minutes` of the settings is 0.
+        job: { type: [integer, "null"], description: "An unfinished job that keeps it on, if tapeshelf would switch it off by itself otherwise." }
+        problem:
+          type: string
+          description: "Why it cannot be switched off, or why it is still on although it was to be switched off, for the user. Empty if nothing is wrong."
     AgentDrive:
       type: object
       required: [id, vendor, model, generation, device, spool_bytes, without_spool, disk_alone_bytes_per_second, disk_both_bytes_per_second, work, refusal]

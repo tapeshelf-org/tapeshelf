@@ -12,6 +12,7 @@ import (
 
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 )
 
@@ -411,6 +412,60 @@ func TestWhoWantsTheDriveSoon(t *testing.T) {
 		}
 		if got := (driveFor{"A", cmp.Or(tt.role, drives.RoleAll)}).fleet().soon(jobs, "A", before); got != tt.soon {
 			t.Errorf("%s: job %d begins soon, want %d", tt.name, got, tt.soon)
+		}
+	}
+}
+
+// Which job keeps the computer on that has the drive A. The other one, B, is somewhere else.
+func TestWhoNeedsAComputer(t *testing.T) {
+	before := time.Unix(1000, 0)
+	for _, tt := range []struct {
+		name, jobs, of string
+		role           drives.Role // of A
+		at             int64
+		needs          int64
+	}{
+		{name: "nobody is there"},
+		{name: "it runs", jobs: "1:running@A", of: "append", needs: 1},
+		{name: "it is about to pause", jobs: "1:pausing@A", of: "append", needs: 1},
+		{name: "it is paused there", jobs: "1:paused@A", of: "append", needs: 1},
+		{name: "it waits for a tape", jobs: "1:waiting@A/tape", of: "read", needs: 1},
+		{name: "it waits for an answer", jobs: "1:waiting@A/decision", of: "append", needs: 1},
+		{name: "it has stopped there", jobs: "1:stopped@A", of: "append", needs: 1},
+		{name: "it has stopped, and any drive can go on", jobs: "1:stopped", of: "append", needs: 1},
+		{name: "in the queue", jobs: "1:queued", of: "append", needs: 1},
+		{name: "in the queue for this one", jobs: "1:queued=A", of: "append", needs: 1},
+		{name: "in the queue for the other one", jobs: "1:queued=B", of: "append"},
+		{name: "in the queue, and its role does not allow it", jobs: "1:queued", of: "append", role: drives.RoleReadOnly},
+		{name: "it was skipped", jobs: "1:waiting/tape", of: "read", needs: 1},
+		{name: "the other drive runs", jobs: "1:running@B", of: "append"},
+		{name: "the other drive waits", jobs: "1:waiting@B/tape", of: "read"},
+		{name: "it uses both", jobs: "1:running@B+A", of: "copy", needs: 1},
+		{name: "it asks for a tape here too", jobs: "1:waiting@B/also", of: "copy", needs: 1},
+		{name: "it asks for its first tape here", jobs: "1:waiting@B/here", of: "copy", needs: 1},
+		{name: "soon", jobs: "1:scheduled", of: "append", at: 999, needs: 1},
+		{name: "later", jobs: "1:scheduled", of: "append", at: 1000},
+		{name: "soon, in the other one", jobs: "1:scheduled=B", of: "append", at: 999},
+		{name: "the second one", jobs: "1:running@B 2:queued", of: "append", needs: 2},
+	} {
+		jobs := queueOf(t, tt.jobs)
+		for _, j := range jobs {
+			j.Access, j.Tapes = string(map[string]Access{"append": AppendToTape, "read": ReadTape, "copy": WriteCopy}[tt.of]), encode([]string{"T002"})
+			if State(j.State) == Scheduled {
+				j.ScheduledAt = &tt.at
+			}
+			if w := waitOf(j); w != nil && w.Reason == "also" {
+				setWait(j, &Wait{Reason: ReasonTape, Tape: "T101", Also: &Wanted{Tape: "T001", Drive: "A"}})
+			} else if w != nil && w.Reason == "here" {
+				setWait(j, &Wait{Reason: ReasonTape, Tape: "T001", Drive: "A"})
+			}
+		}
+		one := func(serial string, role drives.Role) drives.Drive {
+			return drives.Drive{DriveInfo: tape.DriveInfo{Serial: serial, Generation: 5}, Role: role}
+		}
+		f := &fleet{drives: []drives.Drive{one("A", cmp.Or(tt.role, drives.RoleAll)), one("B", drives.RoleAll)}}
+		if got := f.oneOf(jobs, []string{"A"}, before); got != tt.needs {
+			t.Errorf("%s: job %d needs the computer, want %d", tt.name, got, tt.needs)
 		}
 	}
 }

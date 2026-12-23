@@ -49,14 +49,17 @@ func NewCard(id string, away app.Away, now time.Time) CardVM {
 		return vm
 	}
 	vm.Title = copy.ElsewhereWait(format.CountOf(len(away.Jobs), "job", "jobs"), len(away.Jobs) == 1)
-	since, takes := "", ""
-	if !away.Since.IsZero() {
-		since = format.DateTime(away.Since, now)
+	why, takes := "", ""
+	switch {
+	case away.Off:
+		why = copy.ElsewhereAwayOff(format.At(away.Since, now))
+	case !away.Since.IsZero():
+		why = copy.ElsewhereAwaySince(format.DateTime(away.Since, now))
 	}
 	if away.Time > 0 {
 		takes = format.About(away.Time)
 	}
-	vm.Text = copy.ElsewhereWhere(copy.ElsewhereJoin(away.Computers), since, takes)
+	vm.Text = copy.ElsewhereWhere(copy.ElsewhereJoin(away.Computers), why, takes)
 	return vm
 }
 

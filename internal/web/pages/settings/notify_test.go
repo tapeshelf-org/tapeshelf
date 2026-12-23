@@ -74,7 +74,7 @@ func handlers(a application) site {
 		live: live, drives: NewDrives(rd, live, a, now), buffer: NewBuffer(rd, live, a, now), notify: NewNotify(rd, live, a, now),
 		access: NewAccess(rd, live, a, now), catalog: NewCatalog(rd, live, a, now),
 	}
-	s.Save = NewSave(rd, live, a, now, s.drives, s.drives.Writing(), s.buffer, s.notify, s.access, s.catalog).Save
+	s.Save = NewSave(rd, live, a, now, s.drives, s.drives.Writing(), s.drives.Power(), s.buffer, s.notify, s.access, s.catalog).Save
 	return s
 }
 

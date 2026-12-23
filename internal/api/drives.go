@@ -41,6 +41,8 @@ type Drive struct {
 	Check *DriveCheck `json:"check"`
 	// CalibratingSince is when tapeshelf noticed that the drive measures a new tape.
 	CalibratingSince *time.Time `json:"calibrating_since"`
+	// SwitchedOffAt is when tapeshelf has switched off the computer of a drive that is gone since.
+	SwitchedOffAt *time.Time `json:"switched_off_at"`
 	// Refusal says why tapeshelf cannot use the drive. Its State is stateUnusable then.
 	Refusal string `json:"refusal"`
 }
@@ -132,6 +134,9 @@ func toDrive(d drives.Drive, h app.DriveHistory) Drive {
 	}
 	if !d.Calibrating.IsZero() {
 		result.CalibratingSince = new(d.Calibrating.UTC())
+	}
+	if !d.OffSince.IsZero() {
+		result.SwitchedOffAt = new(d.OffSince.UTC())
 	}
 	return result
 }

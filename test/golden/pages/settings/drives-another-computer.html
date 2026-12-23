@@ -82,7 +82,27 @@
                 <dd>94 GB at 62 MB/s</dd>
               </div>
             </dl>
-            <p class="hint">Without a TLS address, everybody in your network can read the token and the files. That is all right in a home network.</p>
+            <p class="hint">Without a TLS address, everybody in your network can read the token and the files. That is all right in a home network.</p>&#32;
+            <p class="small">It stays on, because job #57 needs it.</p>&#32;
+            <form id="settings-drives-computers-1-after-form" class="row row--end" aria-label="Switch off when nothing has needed it for" data-holds hx-patch="/settings" hx-target="#settings-drives-computers" hx-swap="outerMorph" hx-sync="drop">
+              <input type="hidden" name="part" value="settings-drives-computers">
+              &#32;
+              <input type="hidden" name="version" value="3-182211891aad2c71">
+              <div class="grow">
+                <label class="field">
+                  Switch off when nothing has needed it for
+                  <select id="settings-drives-computers-1-after" class="" name="drives.poweroff_after_minutes">
+                    <option value="0" selected>never</option>
+                    <option value="15">15 min</option>
+                    <option value="30">30 min</option>
+                    <option value="60">1 h</option>
+                    <option value="120">2 h</option>
+                    <option value="240">4 h</option>
+                  </select>
+                </label>
+              </div>
+              <button class="btn btn--40" type="submit">Save</button>
+            </form>&#32;
           </div>
         </article>
         <article id="settings-drives-computers-HU10427XJK" aria-label="HP Ultrium 3000">

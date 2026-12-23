@@ -727,6 +727,9 @@ func newDrives(list []drives.Drive, under []job.Job, now time.Time) DrivesVM {
 			// The card of one drive has room for its whole name.
 			one.Model = copy.OverviewDriveModel(strings.TrimSpace(list[i].Vendor+" "+list[i].Model), format.Generation(list[i].Generation))
 		}
+		if !list[i].OffSince.IsZero() {
+			one.Tape = strings.TrimSuffix(copy.PowerOffAt(format.At(list[i].OffSince, now)), ".") // more can follow
+		}
 		if list[i].State == drives.StateNew {
 			one.Job = copy.OverviewNotSetUp
 			if list[i].Loaded == nil {

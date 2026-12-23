@@ -9,6 +9,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 	"github.com/tapeshelf-org/tapeshelf/test/golden"
 )
 
@@ -69,6 +70,19 @@ func TestJobOnAnotherComputer(t *testing.T) {
 	if d := withComputers(NewDrives(list, nil, golden.Now, drivesID), list, hub).Drives[0]; d.Note != "" {
 		t.Errorf("the computer is on: %+v", d)
 	}
+
+	// Tapeshelf has switched it off, so nothing is wrong.
+	list[0].OffSince = golden.Now.Add(-time.Hour)
+	c = withSpools(newRunningCard([]job.Job{waits}, list, nil, nil, golden.Now), []job.Job{waits}, list, remote.HubState{}, golden.Now).Cards[0]
+	if c.Instruction != "workshop was switched off by tapeshelf at 20:24. Switch it on, and the job goes on by itself." {
+		t.Errorf("switched off: %q", c.Instruction)
+	}
+	drive = withComputers(NewDrives(list, []job.Job{waits}, golden.Now, drivesID), list, remote.HubState{}).Drives[0]
+	if drive.State != "Switched off" || drive.Tone != ui.Muted || drive.Note != "Switched off by tapeshelf at 20:24. The drive comes back when its computer is on." {
+		t.Errorf("switched off: %+v", drive)
+	}
+	list[0].OffSince = time.Time{}
+
 	list[0].State = drives.StateBusy
 	if d := withComputers(NewDrives(list, nil, golden.Now, drivesID), list, remote.HubState{}).Drives[0]; d.Note != "" || !strings.HasSuffix(d.Model, " in workshop") {
 		t.Errorf("a drive that is there: %+v", d)

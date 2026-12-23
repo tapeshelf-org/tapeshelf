@@ -248,12 +248,28 @@ type DriveSettings struct {
 	// EjectAfterMinutes is how long a tape that no job needs stays in the drive until it is
 	// ejected. 0 means that it stays there until somebody ejects it.
 	EjectAfterMinutes Setting[int] `json:"eject_after_minutes"`
+	// PowerOffAfterMinutes is how long nothing needs a computer with drives until tapeshelf switches
+	// it off, or 0 for never. It is for every computer that allows it; see the package switchoff.
+	PowerOffAfterMinutes Setting[int] `json:"poweroff_after_minutes"`
 }
 
 // EjectAfter returns EjectAfterMinutes as a duration. It is 0 if nothing is ejected.
 func (d DriveSettings) EjectAfter() time.Duration {
 	return time.Duration(d.EjectAfterMinutes.Value) * time.Minute
 }
+
+// PowerOffAfter returns PowerOffAfterMinutes as a duration. It is 0 if no computer is switched off.
+func (d DriveSettings) PowerOffAfter() time.Duration {
+	return time.Duration(d.PowerOffAfterMinutes.Value) * time.Minute
+}
+
+// The limits of DriveSettings.PowerOffAfterMinutes, which can also be 0. The least is enough for
+// somebody who has switched the computer on and looks for a tape, and for the jobs that tapeshelf
+// adds by itself after another one.
+const (
+	PowerOffAfterLeast = 10
+	PowerOffAfterMost  = 24 * 60
+)
 
 // The limits of DriveSettings.EjectAfterMinutes, which can also be 0. Tapeshelf adds the next
 // job by itself some seconds after the last one, and a person who has just inserted a tape needs

@@ -24,7 +24,8 @@ func TestCard(t *testing.T) {
 		// design/screens/JobsAgent.html
 		"away": {Jobs: jobs, Computers: []string{"workshop"}, Time: 12 * time.Hour, Since: golden.Now.Add(2*time.Hour + 16*time.Minute)},
 		// Nobody knows since when or for how long: it was off when tapeshelf started.
-		"away-one": {Jobs: jobs[:1], Computers: []string{"workshop", "garage"}},
+		"away-switched-off": {Jobs: jobs, Computers: []string{"workshop"}, Time: 12 * time.Hour, Since: golden.Now.Add(2*time.Hour + 16*time.Minute), Off: true},
+		"away-one":          {Jobs: jobs[:1], Computers: []string{"workshop", "garage"}},
 	} {
 		golden.Check(t, name, Card(NewCard("jobs-away", away, golden.Now.Add(3*time.Hour))))
 	}

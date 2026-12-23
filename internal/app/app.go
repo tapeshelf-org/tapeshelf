@@ -34,6 +34,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/ejecting"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/switchoff"
 	"github.com/tapeshelf-org/tapeshelf/internal/token"
 )
 
@@ -58,17 +59,18 @@ type App struct {
 	summaries   *describing.Service // nil without UseSummaries
 	setup       *setup.Setup
 	store       *store.Store
-	blank       *blanktape.Finder  // nil without UseBlankTapes
-	copies      *copying.Kind      // nil without UseCopies
-	restores    *restoring.Kind    // nil without UseRestores
-	recovery    *recovery.Recovery // nil without UseRecovery
-	rebuilds    *rebuilding.Kind   // nil without UseRebuilds
-	moves       *rebuilding.Mover  // nil without UseMoves
-	ejector     *ejecting.Ejector  // nil without UseEjector
-	flows       *buffer.Records    // nil without UseFlows
-	bus         *events.Bus        // nil without UseEvents
-	driveChecks *drivecheck.Kind   // nil without UseDriveChecks
-	agents      *remote.Hub        // nil without UseDriveAgents
+	blank       *blanktape.Finder   // nil without UseBlankTapes
+	copies      *copying.Kind       // nil without UseCopies
+	restores    *restoring.Kind     // nil without UseRestores
+	recovery    *recovery.Recovery  // nil without UseRecovery
+	rebuilds    *rebuilding.Kind    // nil without UseRebuilds
+	moves       *rebuilding.Mover   // nil without UseMoves
+	ejector     *ejecting.Ejector   // nil without UseEjector
+	switcher    *switchoff.Switcher // nil without UseSwitcher
+	flows       *buffer.Records     // nil without UseFlows
+	bus         *events.Bus         // nil without UseEvents
+	driveChecks *drivecheck.Kind    // nil without UseDriveChecks
+	agents      *remote.Hub         // nil without UseDriveAgents
 }
 
 // New returns the application on top of st. The caller starts and stops the

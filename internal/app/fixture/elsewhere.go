@@ -8,6 +8,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/switchoff"
 )
 
 // Only AnotherComputer and ComputerOff have a drive on another computer; another_computer.go
@@ -70,3 +71,17 @@ func (a *App) DriveAgents() remote.HubState {
 	}
 	return s
 }
+
+// ComputerStatus is empty, because nobody has chosen that a computer is switched off by itself.
+func (a *App) ComputerStatus(string) switchoff.Status { return switchoff.Status{} }
+
+// DriveComputers is DriveAgents, for the same reason.
+func (a *App) DriveComputers() app.DriveComputers {
+	return app.DriveComputers{HubState: a.DriveAgents()}
+}
+
+// PowerOffComputer is refused, as every other action.
+func (a *App) PowerOffComputer(context.Context, string) error { return Refused() }
+
+// DrivesUsed does nothing.
+func (a *App) DrivesUsed() {}

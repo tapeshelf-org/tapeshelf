@@ -21,6 +21,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/switchoff"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
@@ -45,6 +46,9 @@ type DrivesApp interface {
 	DriveAgents() remote.HubState
 	Versions() app.Versions
 	Away(ctx context.Context) (app.Away, error)
+	ComputerStatus(token string) switchoff.Status
+	PowerOffComputer(ctx context.Context, token string) error
+	DrivesUsed()
 }
 
 // The fragments. They are the ids of their elements.
@@ -90,11 +94,12 @@ func NewDrives(rd render.Renderer, live *sse.Live, a DrivesApp, now func() time.
 	live.Add(tapesID, access.Read, h.tapes, events.DriveUpdated{}, events.TapeUpdated{})
 	// The drives of other computers are below the cards of these, and the progress of a job says how
 	// much waits in a spool.
-	live.Add(computersID, access.Read, h.computers, events.DriveUpdated{}, events.JobUpdated{}, events.JobProgress{}, events.TapeUpdated{}, events.QueueChanged{}, events.SettingsUpdated{})
+	live.Add(computersID, access.Read, func(ctx context.Context) (templ.Component, error) { return h.computers(ctx, entry{}) }, events.DriveUpdated{}, events.JobUpdated{}, events.JobProgress{}, events.TapeUpdated{}, events.QueueChanged{}, events.SettingsUpdated{})
 	return h
 }
 
 func (h *DrivesHandler) Page(w http.ResponseWriter, r *http.Request) {
+	h.app.DrivesUsed() // a person looks at the drives now
 	live := h.live.Page(r)
 	vm := DrivesPageVM{
 		Computers: live.Fragment(computersID), Drives: live.Fragment(drivesID), Tapes: live.Fragment(tapesID), Eject: live.Fragment(ejectID), Writing: live.Fragment(writingID), Device: deviceOf(h.app.Drives()),

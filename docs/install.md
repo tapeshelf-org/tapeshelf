@@ -592,6 +592,8 @@ systemctl enable --now tapeshelf-poweroff.path
 
 Then take the `#` away in `compose.agent.yml` from the volume with `/srv/tapeshelf/poweroff` and from `TAPESHELF_AGENT_POWEROFF_DIR`, and run `docker compose -f compose.agent.yml up -d`. The log of the agent says "tapeshelf may switch this computer off when nothing uses its drives", or why it cannot. For another folder, change it in `compose.agent.yml` and in both files of systemd.
 
+In **Settings › Drives**, the card of the computer now has the button **Switch off**, and the choice **Switch off when nothing has needed it for**. [A drive in another computer](user/another-computer.md#let-it-switch-itself-off) says when it goes off by itself.
+
 - **The computer decides itself whether it is safe**, whatever tapeshelf asks for. It stays on while a tape is mounted, loaded, ejected, formatted, erased, checked or tested, while a drive is cleaned or measures a new tape, and while files wait in the spool that are not on a tape.
 - **A request is used once.** It is deleted before the computer goes off, and one that is older than five minutes, or that is there when the computer starts, does nothing.
 - **If the computer is still on after five minutes**, the drive works again as before, and the log of the agent says what went wrong. Usually `tapeshelf-poweroff.path` does not run, or watches another folder: `systemctl status tapeshelf-poweroff.path`.
@@ -642,6 +644,7 @@ None of them is needed. Put them under `environment` in `compose.yml`, and run `
 | `TAPESHELF_CHECK_EVERY_MONTHS` | `12` | how often every tape is read back, up to 120 months |
 | `TAPESHELF_SCAN_AT` | `03:00` | when the storage folder is scanned every day, in the time zone of the variable `TZ`; `off` means only with "Scan now". The catalog is backed up at 04:00, so choose another time |
 | `TAPESHELF_EJECT_AFTER_MINUTES` | `0` | after how many minutes tapeshelf ejects a tape that no job needs, 5 to 1440; `0` means never. See "Tape drives" in [product.md](product.md#tape-drives) |
+| `TAPESHELF_POWEROFF_AFTER_MINUTES` | `0` | after how many minutes in which nothing needs it tapeshelf switches off a computer with tape drives, 10 to 1440; `0` means never. It is only for a computer whose drive agent allows it; see "Let tapeshelf switch the computer off" above |
 | `TAPESHELF_BUFFER_MB` | `2000` | memory for data that waits for a tape, in MB for each drive, 64 to 64000. It is taken only while tapeshelf writes. With less free memory, half of what is free is used |
 | `TAPESHELF_STAGE_BELOW_MB_S` | `-1` | sources that read more slowly than this, in MB/s, go through a buffer in the staging folder; `0` switches that off. `-1` takes the lowest speed at which a drive can write the tape: 47 for LTO-5, 54 for LTO-6, 102 for LTO-7, 112 for LTO-8, 177 for LTO-9 and 162 for LTO-10 |
 | `TAPESHELF_STAGING_GB` | `100` | how large the buffer for slow sources in the staging folder may get, in GB, 1 to 20000. It is filled before the tape starts, and again while the tape runs. The tape stops when the buffer is empty. If the disk has less room, the buffer is smaller, and 1 GB always stays free |

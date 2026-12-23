@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
@@ -12,7 +13,22 @@ import (
 
 // Drives returns all drives that were ever connected, the oldest first. There may
 // be none.
-func (a *App) Drives() []drives.Drive { return a.drives.List() }
+func (a *App) Drives() []drives.Drive {
+	list := a.drives.List()
+	off := a.DriveAgents().Off
+	for i := range list {
+		list[i].OffSince = offSince(list[i], off)
+	}
+	return list
+}
+
+// offSince is drives.Drive.OffSince. off is remote.HubState.Off.
+func offSince(d drives.Drive, off map[string]time.Time) time.Time {
+	if d.State != drives.StateGone || d.Computer == "" {
+		return time.Time{}
+	}
+	return off[d.Computer]
+}
 
 // CannotRead says that no drive here can read a tape, so nothing that has to read it is possible.
 // A page says so in place of the button.
@@ -56,7 +72,11 @@ func (a *App) ListedDrive(serial string) (ListedDrive, error) {
 }
 
 // Drive returns the drive with a serial number, or a fault.NotFound.
-func (a *App) Drive(serial string) (drives.Drive, error) { return a.drives.Get(serial) }
+func (a *App) Drive(serial string) (drives.Drive, error) {
+	d, err := a.drives.Get(serial)
+	d.OffSince = offSince(d, a.DriveAgents().Off)
+	return d, err
+}
 
 // EjectDrive ejects the tape and returns when it is out, which can take two
 // minutes. It goes on when ctx is cancelled, and the drive also when the server
@@ -66,6 +86,7 @@ func (a *App) Drive(serial string) (drives.Drive, error) { return a.drives.Get(s
 // stay is drives.Loaded.Stay of the tape that the caller has seen, so that no other one is
 // ejected that somebody has inserted since. With "", it is whatever tape is in the drive.
 func (a *App) EjectDrive(ctx context.Context, serial, stay string) error {
+	defer a.DrivesUsed()
 	return a.drives.EjectStay(ctx, serial, stay)
 }
 
@@ -73,6 +94,7 @@ func (a *App) EjectDrive(ctx context.Context, serial, stay string) error {
 // takes it out. stay is as for EjectDrive. It is refused if tapes are not ejected, and when the
 // tape is on its way out.
 func (a *App) KeepTape(ctx context.Context, serial, stay string) error {
+	defer a.DrivesUsed()
 	return a.ejector.Keep(ctx, serial, stay)
 }
 

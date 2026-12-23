@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"slices"
 	"strconv"
@@ -53,7 +54,8 @@ type Hub struct {
 	local    map[string]bool // the serial numbers of the drives of this computer
 	refused  *Event
 	ended    *Event
-	told     func() // see Tell
+	off      map[string]time.Time // see HubState.Off
+	told     func()               // see Tell
 }
 
 // connected is a computer that has connected.
@@ -65,6 +67,7 @@ type connected struct {
 
 	mu  sync.Mutex
 	why string // why the main program has ended it
+	off bool   // its computer switches itself off, because the main program has asked for it
 }
 
 // Arrival is what the main program knows of a request for a connection.
@@ -97,6 +100,9 @@ type HubState struct {
 	// Refused is the last request for a connection that was refused, and Ended the last connection
 	// that has ended. They are nil if nothing of that kind has happened since the start.
 	Refused, Ended *Event
+	// Off has the computers that tapeshelf has switched off and that have not connected since, with
+	// the time when the connection has ended. The names are those of tape.DriveInfo.Computer.
+	Off map[string]time.Time
 }
 
 // AgentState is a computer that is connected.
@@ -127,7 +133,7 @@ type OfferState struct {
 
 // NewHub returns a Hub without connections. Close it at the end of the process.
 func NewHub(o HubOptions) *Hub {
-	h := &Hub{o: o, timing: usual, look: 25 * time.Second, answer: 5 * time.Second, arriving: map[string]bool{}, local: map[string]bool{}}
+	h := &Hub{o: o, timing: usual, look: 25 * time.Second, answer: 5 * time.Second, arriving: map[string]bool{}, local: map[string]bool{}, off: map[string]time.Time{}}
 	h.ctx, h.cancel = context.WithCancel(context.Background())
 	return h
 }
@@ -288,18 +294,23 @@ func (h *Hub) serve(c *connected, conn net.Conn) {
 		if why != "" { // it was ended meanwhile
 			made.Close()
 		}
-		h.changed()
 		said := made.Computer()
 		computer = cmp.Or(said.Name, unnamed)
+		h.mu.Lock()
+		delete(h.off, computer)
+		h.mu.Unlock()
+		h.changed()
 		h.o.Log.Info("a computer with tape drives has connected", "token", c.Name, "from", c.From, "computer", said.Name,
 			"version", said.Version, "drives", len(made.Offers()))
 		err = h.watch(c, made)
 	}
 	c.mu.Lock()
-	reason := c.why
+	reason, off := c.why, c.off
 	c.mu.Unlock()
-	silent := reason == "" && made != nil && made.Silent()
+	silent := !off && reason == "" && made != nil && made.Silent()
 	switch {
+	case off: // however it has ended
+		reason = switchedOff
 	case silent:
 		reason = errSilent.Error()
 	case reason == "":
@@ -308,10 +319,59 @@ func (h *Hub) serve(c *connected, conn net.Conn) {
 	h.mu.Lock()
 	h.agents = slices.DeleteFunc(h.agents, func(other *connected) bool { return other == c })
 	h.ended = &Event{At: time.Now(), Name: c.Name, From: c.From, Computer: computer, Reason: reason, Silent: silent}
+	if off {
+		h.off[computer] = h.ended.At
+	}
 	h.mu.Unlock()
 	h.changed()
-	if h.ctx.Err() == nil {
+	switch {
+	case h.ctx.Err() != nil:
+	case off:
+		h.o.Log.Info("the computer with tape drives is switched off, as tapeshelf has asked", "token", c.Name, "computer", computer)
+	default:
 		h.o.Log.Warn("the connection to a computer with tape drives has ended", "token", c.Name, "from", c.From, "reason", reason)
+	}
+}
+
+// switchedOff is the Event.Reason of a computer in HubState.Off.
+const switchedOff = "tapeshelf has switched the computer off"
+
+// PowerOff asks the computer that is connected with a token of this name to switch itself off. The
+// error is that of Connection.PowerOff, or a fault.NotFound if no such computer is connected. After
+// nil, the computer is in HubState.Off as soon as its connection has ended.
+func (h *Hub) PowerOff(ctx context.Context, token string) error {
+	h.mu.Lock()
+	i := slices.IndexFunc(h.agents, func(c *connected) bool { return c.Name == token })
+	var c *connected
+	if i >= 0 {
+		c = h.agents[i]
+	}
+	h.mu.Unlock()
+	if c == nil || c.connection() == nil {
+		return fault.New(fault.NotFound, "No computer with drives is connected with a token of this name. Look at GET /drive-agents.")
+	}
+	if err := c.connection().PowerOff(ctx); err != nil {
+		return err
+	}
+	c.mu.Lock()
+	c.off = true
+	c.mu.Unlock()
+	h.changed()
+	return nil
+}
+
+// listed notes what a computer says about switching itself off. One that is still on after it was
+// asked says that it has failed, and later ends its connection for another reason.
+func (c *connected) listed(conn *Connection) {
+	p := conn.Computer().Power
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	switch {
+	case p == nil:
+	case p.Off:
+		c.off = true // also if the answer to PowerOff was lost
+	case p.Failed != "":
+		c.off = false
 	}
 }
 
@@ -326,6 +386,7 @@ func (h *Hub) watch(c *connected, conn *Connection) error {
 		case <-conn.Done():
 			return conn.Err()
 		case <-conn.Changed():
+			c.listed(conn)
 			h.changed()
 		case <-stopping:
 			stopping = nil
@@ -425,6 +486,8 @@ func (h *Hub) offers(f func(*connected, Offer, string)) {
 				left = "This computer has a drive with the same serial number itself, and uses that one."
 			case there:
 				left = "Another computer has a drive with the same serial number, and is connected since earlier: " + by + "."
+			case o.Work == PoweringOff:
+				left = "Tapeshelf switches the computer off, so the drive begins nothing new."
 			case o.Drive == nil:
 				left = fmt.Sprintf("The drive still finishes what it began for an earlier connection (%s). Then it comes by itself.", o.Work)
 			default:
@@ -439,7 +502,7 @@ func (h *Hub) offers(f func(*connected, Offer, string)) {
 func (h *Hub) State() HubState {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	s := HubState{Agents: []AgentState{}, Refused: h.refused, Ended: h.ended}
+	s := HubState{Agents: []AgentState{}, Refused: h.refused, Ended: h.ended, Off: maps.Clone(h.off)}
 	at := map[*connected]int{}
 	for _, c := range h.agents {
 		at[c] = len(s.Agents)

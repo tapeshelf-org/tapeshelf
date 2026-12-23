@@ -283,7 +283,10 @@ func TestEveryMethodWorksInEveryScenario(t *testing.T) {
 				call = method.CallSlice
 			}
 			out := call(in)
-			err, _ := out[len(out)-1].Interface().(error)
+			var err error
+			if len(out) > 0 { // DrivesUsed has no answer
+				err, _ = out[len(out)-1].Interface().(error)
+			}
 			refused := err != nil && err.Error() == Refused().Error()
 			if isAction(name) != refused {
 				t.Errorf("%s: %s returns %v. An action, and nothing else, returns Refused(); add a verb that is new to actions", s, name, err)
@@ -297,7 +300,7 @@ func TestEveryMethodWorksInEveryScenario(t *testing.T) {
 
 // actions are the verbs with which the methods of app.App begin that change something.
 var actions = []string{
-	"Accept", "Add", "Adopt", "Answer", "Apply", "Archive", "Arrive", "BackUp", "Cancel", "Change", "Check", "Choose", "Clean", "Complete", "Confirm", "Copy", "Create", "Delete", "Dismiss", "Download", "Edit", "Eject", "Find", "GiveUp", "Hide", "Keep", "Load", "Mark", "Move", "Pack", "Pause", "Print", "Queue", "Rebuild",
+	"Accept", "Add", "Adopt", "Answer", "Apply", "Archive", "Arrive", "BackUp", "Cancel", "Change", "Check", "Choose", "Clean", "Complete", "Confirm", "Copy", "Create", "Delete", "Dismiss", "Download", "Edit", "Eject", "Find", "GiveUp", "Hide", "Keep", "Load", "Mark", "Move", "Pack", "Pause", "PowerOff", "Print", "Queue", "Rebuild",
 	"Remove", "Replace", "Reset", "Resolve", "Resume", "Retire", "Revoke", "RunJob", "Set", "Skip", "Snooze", "Start", "Stop", "Take", "Test", "Undo", "Update", "Write",
 }
 

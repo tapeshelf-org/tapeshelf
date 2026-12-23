@@ -185,7 +185,7 @@ func (a *App) tapeNotices(ctx context.Context, m notices.Moment) (all []notices.
 		n.Message = notices.Text(title, lines(text...))
 		all = append(all, n)
 	}
-	away, err := a.awayNotice(ctx)
+	away, err := a.awayNotice(ctx, m.Now)
 	return append(all, away...), err
 }
 
@@ -196,26 +196,29 @@ const awayGrace = 10 * time.Minute
 // awayNotice asks to switch on the computer with the drive, because jobs wait for it. Nobody can
 // insert a tape before, so it belongs to the tapes. The key stays as long as the same computers are
 // off, so a job more does not repeat the message.
-func (a *App) awayNotice(ctx context.Context) ([]notices.Notice, error) {
+func (a *App) awayNotice(ctx context.Context, now time.Time) ([]notices.Notice, error) {
 	away, err := a.Away(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return awayNotices(away), nil
+	return awayNotices(away, now), nil
 }
 
 // awayNotices is the notice for what Away has found, if anything.
-func awayNotices(away Away) []notices.Notice {
+func awayNotices(away Away, now time.Time) []notices.Notice {
 	if len(away.Jobs) == 0 {
 		return nil
 	}
 	computers := slices.Sorted(slices.Values(away.Computers))
 	n := len(away.Jobs)
-	takes := ""
+	why, takes := "", ""
+	if away.Off {
+		why = copy.ElsewhereAwayOff(format.At(away.Since, now))
+	}
 	if away.Time > 0 {
 		takes = format.About(away.Time)
 	}
-	text := lines(copy.ElsewhereWait(format.CountOf(n, "job", "jobs"), n == 1), copy.ElsewhereWhere(copy.ElsewhereJoin(away.Computers), "", takes), copy.ElsewhereLeaveOn)
+	text := lines(copy.ElsewhereWait(format.CountOf(n, "job", "jobs"), n == 1), copy.ElsewhereWhere(copy.ElsewhereJoin(away.Computers), why, takes), copy.ElsewhereLeaveOn)
 	return []notices.Notice{{
 		Key: "away/" + strings.Join(computers, "/"), Returns: true, ReturnsAtOnce: true, Grace: awayGrace, Page: routes.Jobs(),
 		Message: notices.Text(copy.ElsewhereNotice(copy.ElsewhereJoin(away.Computers)), text),

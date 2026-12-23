@@ -348,6 +348,7 @@ type Job struct {
 type Drive struct {
     ID, Vendor, Model, Generation, Device, Firmware string
     Computer string // another computer that has the drive, also while it is "gone"; "" for one in this computer
+    SwitchedOffAt *time.Time // since when tapeshelf has switched that computer off; null if it is on, or off for another reason
     // "all" | "new_volumes" | "finish_volumes" | "read_only"; "" for one that gets no jobs, because nobody has
     // chosen it or another one has replaced it
     Role   string
@@ -498,8 +499,9 @@ type Settings struct {
     Catalog   struct{ BackupDir Setting[string]; BackupKeep Setting[int]; KeepOwner, KeepMime, KeepXattrs Setting[bool] }
     Checks    struct{ EveryMonths Setting[int] }
     Scan      struct{ At Setting[string] } // "03:00" | "off"
-    // 0: a tape stays in the drive until somebody ejects it; or 5 to 1440
-    Drives    struct{ EjectAfterMinutes Setting[int] }
+    // eject_after_minutes, 0: a tape stays in the drive until somebody ejects it; or 5 to 1440.
+    // poweroff_after_minutes, 0: a computer with drives stays on until somebody switches it off; or 10 to 1440
+    Drives    struct{ EjectAfterMinutes, PoweroffAfterMinutes Setting[int] }
     // buffer_mb, stage_below_mb_s (-1: the lowest speed at which a drive writes the tape), staging_gb,
     // sync_every_gb, stage_always: ["/storage/movies"], spool_start: "in_time" | "complete" (when the tape
     // starts in a drive on another computer)
@@ -1013,6 +1015,7 @@ The steps of each kind, in their order. A job that writes several tapes, or has 
 | POST `/drives/{id}/adopt` | give jobs to this drive, in place of the others or next to them | `{mode: "replace"\|"add"}` → `Drive`, with `dry_run` → `DriveChange` | A |
 | POST `/drives/{id}/dismiss` | hide the banner | → `Drive` | A |
 | GET `/drive-agents` | the computers with drives that are connected, the last refusal and the last end of a connection | → `DriveAgents` | R |
+| POST `/drive-agents/{token}/poweroff` | switch off a computer with drives; `token` is the name of its token | → 204 | M |
 | GET `/drive-agent` | a computer with tape drives connects; see below | headers `Connection: Upgrade` and `Upgrade: tapeshelf-drive/1` → `101 Switching Protocols` | drive |
 | POST `/migration/plan` | what-if; needs no drive | `{generation, keep_both, choices}` → `MigrationPlan` | R |
 | POST `/migration/apply` | apply per-collection choices | `{version, generation, keep_both, choices}` → `MigrationPlan` | A |
@@ -1051,7 +1054,9 @@ How a computer with tape drives connects ([drive-agent.md](drive-agent.md) has t
 - Another connection with the same token is asked whether it still answers, for at most five seconds. If it answers, the new one gets `409 conflict` with its address. If not, it is closed, and the new one counts.
 - A drive whose serial number another computer or the NAS itself has already is left out, and the other drives come.
 - Revoking the token closes the connection within half a minute.
-- tapeshelf keeps the last refusal and the last end of a connection, with the time, the address and the reason, for Settings › Drives. `GET /drive-agents` has them, and every computer that is connected: `{computers: [{name, token, address, program, connected_at, connecting, version, ltfs, scheme, sent_bytes, sent_seconds, drives: [{id, vendor, model, generation, device, spool_bytes, without_spool, disk_alone_bytes_per_second, disk_both_bytes_per_second, work, refusal}]}], refused, ended}`, where `refused` and `ended` are `{at, token, address, computer, code, reason}` or null. `scheme` is `http` or `https`, that of the address through which the computer reaches tapeshelf, as it says itself, because TLS can end at a proxy; it is empty from an agent that does not say. With `http`, Settings › Drives warns that everybody in the network can read the token and the files. `sent_bytes` divided by `sent_seconds` is the speed of the network. `work` is what still runs in a drive because of an earlier connection; jobs get it afterwards. Nothing of it is kept over a restart.
+- tapeshelf keeps the last refusal and the last end of a connection, with the time, the address and the reason, for Settings › Drives. `GET /drive-agents` has them, and every computer that is connected: `{computers: [{name, token, address, program, connected_at, connecting, version, ltfs, scheme, sent_bytes, sent_seconds, drives: [{id, vendor, model, generation, device, spool_bytes, without_spool, disk_alone_bytes_per_second, disk_both_bytes_per_second, work, refusal}], power_off: {switching, at, job, problem}}], refused, ended}`, where `refused` and `ended` are `{at, token, address, computer, code, reason}` or null. `scheme` is `http` or `https`, that of the address through which the computer reaches tapeshelf, as it says itself, because TLS can end at a proxy; it is empty from an agent that does not say. With `http`, Settings › Drives warns that everybody in the network can read the token and the files. `sent_bytes` divided by `sent_seconds` is the speed of the network. `work` is what still runs in a drive because of an earlier connection; jobs get it afterwards. Nothing of it is kept over a restart.
+- `POST /drive-agents/{token}/poweroff` switches the computer off, and nothing here can switch it on again. It answers when the computer has agreed; its connection ends some seconds later, and `switched_off_at` of its drives has the time. It is `not_found` if no computer with this token is connected, `drive_busy` while a job works there, with the job in `details.job`, or while the computer itself finds that it is not safe, with the reason as the text, `no_drive` if the computer does not answer, and `conflict` if its settings do not allow it or its folder for the request cannot be used. A job that only waits is no reason to refuse.
+- `power_off` is null for a computer that does not allow it. `switching` is true from its agreement until it is gone. `at` is when tapeshelf switches it off by itself if nothing needs it until then, with `drives.poweroff_after_minutes`, or null. `job` is the job that keeps it on, or null. `problem` is a sentence if something is wrong: it was asked and is still on, or it has refused, or its folder cannot be used. [product.md](product.md#a-computer-that-nothing-needs), "A computer that nothing needs", has the rules.
 - A computer that is not connected is not in that list. Its drives are `gone` in `GET /drives`, and `computer` names it. Jobs that may run on no other drive wait; Overview and Jobs say "N jobs wait. Switch on the computer with the drive.", and after ten minutes the event `tape_needed` of [product.md](product.md#notifications), "Notifications", says the same.
 - A job that writes on such a drive has `spool`: what waits there for the tape, how often the tape has stopped, and what was measured. Settings › Drives and Jobs compare these speeds with the network and the drive, and say which part is the slowest.
 

@@ -47,7 +47,7 @@ func anotherComputer() *household {
 	sent := j.Progress.Done.Bytes + j.Spool.Waiting
 	h.agents.Agents = []remote.AgentState{{
 		Name: workshopToken, From: workshopFrom, Program: "tapeshelf/" + version, Since: workshopSince,
-		Computer: remote.Computer{Name: workshop, Version: version, LTFS: "2.4.8.1", Scheme: "http"},
+		Computer: remote.Computer{Name: workshop, Version: version, LTFS: "2.4.8.1", Scheme: "http", Power: &remote.PowerState{}},
 		Sent:     sent, Took: time.Duration(sent/workshopNetwork) * time.Second,
 		Drives: []remote.OfferState{{Info: h.drives[0].DriveInfo, Spool: workshopSpool, Disk: &workshopDisk}},
 	}}

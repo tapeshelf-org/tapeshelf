@@ -189,6 +189,10 @@ func withSpools(vm RunningCardVM, jobs []job.Job, list []drives.Drive, hub remot
 					c.Way = &way
 				}
 			}
+		case d.State == drives.StateGone && j.State == job.Waiting && !d.OffSince.IsZero():
+			if c.Instruction == copy.JobConnectDrive {
+				c.Instruction = copy.ElsewhereJobOff(d.Computer, format.At(d.OffSince, now))
+			}
 		case d.State == drives.StateGone && j.State == job.Waiting:
 			if c.Instruction == copy.JobConnectDrive { // the job says nothing of its own
 				at, why := "", ""
@@ -912,6 +916,9 @@ func newDrive(d drives.Drive, holder *job.Job, now time.Time, fragment string) D
 		vm.State, vm.Tone, vm.Tape = copy.JobDriveGone, ui.Bad, ""
 		if !d.Chosen() {
 			vm.Tone = ui.Muted // no job waits for it
+		}
+		if !d.OffSince.IsZero() { // nothing is wrong
+			vm.State, vm.Tone, vm.Note = copy.PowerSwitchedOff, ui.Muted, copy.PowerDriveOff(format.At(d.OffSince, now))
 		}
 	default: // drives.StateBusy
 		vm.State, vm.Tone = copy.JobDriveBusy, ui.Info

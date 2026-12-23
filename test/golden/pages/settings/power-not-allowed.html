@@ -1,0 +1,126 @@
+<section id="settings-drives-computers" class="settings-drives settings-computers" aria-label="Computers with drives">
+  <article id="settings-drives-computers-1" aria-label="workshop">
+    <div class="box box--raised">
+      <div class="row">
+        <div class="grow">
+          <h2>workshop</h2>
+          <p class="caption">The computer with the drive · token Workshop drive</p>
+        </div>
+        <span class="pill pill--ok">Connected</span>
+      </div>&#32;
+      <dl class="settings-facts">
+        <div>
+          <dt>Address</dt>
+          <dd>
+            <code>192.0.2.40:50112</code>
+          </dd>
+        </div>
+        <div>
+          <dt>Connected since</dt>
+          <dd>Dec 18, 19:02</dd>
+        </div>
+        <div>
+          <dt>tapeshelf</dt>
+          <dd>0.9.0, here 1.0.0</dd>
+        </div>
+        <div>
+          <dt>LTFS</dt>
+          <dd>2.4.8.1</dd>
+        </div>
+        <div>
+          <dt>Sent to it</dt>
+          <dd>1.21 TB at 62 MB/s</dd>
+        </div>
+      </dl>
+      <p class="hint">Without a TLS address, everybody in your network can read the token and the files. That is all right in a home network.</p>&#32;
+      <p class="hint">
+        Tapeshelf cannot switch this computer off, because the settings there do not allow it.&#32;
+        <a href="https://github.com/tapeshelf-org/tapeshelf/blob/main/docs/install.md#4-let-tapeshelf-switch-the-computer-off" target="_blank" rel="noopener noreferrer">How to allow it</a>
+      </p>
+    </div>
+  </article>
+  <article id="settings-drives-computers-HU10427XJK" aria-label="HP Ultrium 3000">
+    <div class="box box--raised">
+      <div class="row">
+        <code class="settings-generation">LTO-5</code>
+        <div class="grow">
+          <h2>HP Ultrium 3000</h2>
+          <p class="caption">
+            Serial&#32;
+            <code>HU10427XJK</code>
+          </p>
+        </div>
+        <span class="pill pill--ok">Idle</span>
+      </div>&#32;
+      <dl class="settings-facts">
+        <div>
+          <dt>Device</dt>
+          <dd>
+            <code>/dev/nst0</code>
+          </dd>
+        </div>
+        <div>
+          <dt>Computer</dt>
+          <dd>workshop</dd>
+        </div>
+        <div>
+          <dt>Firmware</dt>
+          <dd>Z51U</dd>
+        </div>
+        <div>
+          <dt>Power-on hours</dt>
+          <dd>unknown</dd>
+        </div>
+        <div>
+          <dt>Tape loads</dt>
+          <dd>unknown</dd>
+        </div>
+        <div>
+          <dt>Last cleaning</dt>
+          <dd>never seen</dd>
+        </div>
+        <div>
+          <dt>TapeAlert</dt>
+          <dd>unknown</dd>
+        </div>
+        <div>
+          <dt>Tapes it wrote</dt>
+          <dd>11 of 11</dd>
+        </div>
+        <div>
+          <dt>Read errors, 90 days</dt>
+          <dd>0 corrected</dd>
+        </div>
+      </dl>&#32;
+      <div class="box box--inset">
+        <div class="row">
+          <h3 class="grow">Spool</h3>
+          <p class="caption">files wait on the disk of the computer for the tape</p>
+        </div>
+        <dl class="settings-facts">
+          <div>
+            <dt>Size</dt>
+            <dd>200 GB</dd>
+          </div>
+          <div>
+            <dt>The tape starts</dt>
+            <dd>as soon as it can run without stopping</dd>
+          </div>
+          <div>
+            <dt>Disk, alone</dt>
+            <dd>231 MB/s</dd>
+          </div>
+          <div>
+            <dt>Disk, while files arrive</dt>
+            <dd>182 MB/s</dd>
+          </div>
+        </dl>
+        <p class="hint">
+          The size is set on the computer with the drive:&#32;
+          <code>TAPESHELF_AGENT_SPOOL_GB</code>
+          . When the tape starts is a setting of tapeshelf, in “Writing to a tape” below.
+        </p>
+      </div>&#32;
+    </div>
+  </article>
+</section>

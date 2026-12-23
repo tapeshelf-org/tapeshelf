@@ -60,6 +60,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/marking"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/selftest"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/switchoff"
 	"github.com/tapeshelf-org/tapeshelf/internal/token"
 	"github.com/tapeshelf-org/tapeshelf/internal/web"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/phototape"
@@ -332,6 +333,12 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 	defer runUntilReturn(ctx, func(ctx context.Context) { collections.Run(ctx, log) })()
 	a.UseLibrary(tapes)
 	a.UseEjector(ejector)
+	switcher := switchoff.New(switchoff.Config{Log: log, Store: st, Bus: bus, Drives: registry, Computers: agents, Settings: current.Get, Ready: steps.Done,
+		Scan: func(ctx context.Context) (bool, *time.Time, error) {
+			s, err := scanner.Status(ctx)
+			return s.State != scan.Idle, s.NextAt, err
+		}})
+	a.UseSwitcher(switcher)
 	a.UseDriveDevice(cfg.DriveDevice.Value)
 	if o.Simulator != nil {
 		a.UseDriveDevice(config.AnyDrive) // the simulated one is found in any case
@@ -352,6 +359,7 @@ func serve(ctx context.Context, o Options, ln net.Listener, lost recovery.Config
 	defer runUntilReturn(ctx, automatic.Run)()
 	// After the jobs have started, which can end a job of the last process.
 	defer runUntilReturn(ctx, ejector.Run)()
+	defer runUntilReturn(ctx, switcher.Run)()
 	defer runUntilReturn(ctx, marker.Run)()
 	checked := make(chan struct{})
 	defer runUntilReturn(ctx, func(ctx context.Context) {

@@ -1147,6 +1147,17 @@ POST /api/v1/collections/{id}/summary/update path id: has to be sent !
 POST /api/v1/collections/{id}/summary/update path id: string
 POST /api/v1/collections/{id}/summary/update: scope queue
 POST /api/v1/collections: scope manage
+POST /api/v1/drive-agents/{token}/poweroff answers 204: possible
+POST /api/v1/drive-agents/{token}/poweroff answers default: Error
+POST /api/v1/drive-agents/{token}/poweroff answers default: application/json
+POST /api/v1/drive-agents/{token}/poweroff answers default: possible
+POST /api/v1/drive-agents/{token}/poweroff header Idempotency-Key: can be left out
+POST /api/v1/drive-agents/{token}/poweroff header Idempotency-Key: maxLength 255 !
+POST /api/v1/drive-agents/{token}/poweroff header Idempotency-Key: minLength 1 !
+POST /api/v1/drive-agents/{token}/poweroff header Idempotency-Key: string
+POST /api/v1/drive-agents/{token}/poweroff path token: has to be sent !
+POST /api/v1/drive-agents/{token}/poweroff path token: string
+POST /api/v1/drive-agents/{token}/poweroff: scope manage
 POST /api/v1/drives/{id}/adopt answers 200: Drive
 POST /api/v1/drives/{id}/adopt answers 200: DriveChange
 POST /api/v1/drives/{id}/adopt answers 200: application/json
@@ -2942,6 +2953,10 @@ answer Drive.state: value idle
 answer Drive.state: value needs_cleaning
 answer Drive.state: value new
 answer Drive.state: value unusable
+answer Drive.switched_off_at: always there
+answer Drive.switched_off_at: can be null !
+answer Drive.switched_off_at: format date-time
+answer Drive.switched_off_at: string
 answer Drive.tape_alerts: always there
 answer Drive.tape_alerts: array
 answer Drive.tape_alerts: can be null !
@@ -3027,6 +3042,9 @@ answer DriveComputer.ltfs: always there
 answer DriveComputer.ltfs: string
 answer DriveComputer.name: always there
 answer DriveComputer.name: string
+answer DriveComputer.power_off: PowerOff
+answer DriveComputer.power_off: always there
+answer DriveComputer.power_off: can be null !
 answer DriveComputer.program: always there
 answer DriveComputer.program: string
 answer DriveComputer.scheme: always there
@@ -4448,6 +4466,18 @@ answer PlanPreview.waiting_bytes: can be null !
 answer PlanPreview.waiting_bytes: format int64
 answer PlanPreview.waiting_bytes: integer
 answer PlanPreview: object
+answer PowerOff.at: always there
+answer PowerOff.at: can be null !
+answer PowerOff.at: format date-time
+answer PowerOff.at: string
+answer PowerOff.job: always there
+answer PowerOff.job: can be null !
+answer PowerOff.job: integer
+answer PowerOff.problem: always there
+answer PowerOff.problem: string
+answer PowerOff.switching: always there
+answer PowerOff.switching: boolean
+answer PowerOff: object
 answer PreviewAvailable: string
 answer PreviewAvailable: value local
 answer PreviewAvailable: value none
@@ -4876,6 +4906,8 @@ answer Settings.checks: always there
 answer Settings.checks: object
 answer Settings.drives.eject_after_minutes: NumberSetting
 answer Settings.drives.eject_after_minutes: always there
+answer Settings.drives.poweroff_after_minutes: NumberSetting
+answer Settings.drives.poweroff_after_minutes: always there
 answer Settings.drives: always there
 answer Settings.drives: object
 answer Settings.notify.extra_urls.env_var: always there
@@ -6122,6 +6154,11 @@ request SettingsChange.drives.eject_after_minutes: integer
 request SettingsChange.drives.eject_after_minutes: maximum 1440 !
 request SettingsChange.drives.eject_after_minutes: minimum 0 !
 request SettingsChange.drives.eject_after_minutes: null
+request SettingsChange.drives.poweroff_after_minutes: can be left out
+request SettingsChange.drives.poweroff_after_minutes: integer
+request SettingsChange.drives.poweroff_after_minutes: maximum 1440 !
+request SettingsChange.drives.poweroff_after_minutes: minimum 0 !
+request SettingsChange.drives.poweroff_after_minutes: null
 request SettingsChange.drives: can be left out
 request SettingsChange.drives: minProperties 1 !
 request SettingsChange.drives: object

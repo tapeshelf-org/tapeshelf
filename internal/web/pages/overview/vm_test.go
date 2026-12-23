@@ -597,3 +597,11 @@ func TestDrives(t *testing.T) {
 		t.Errorf("the status is %q, want %q", vm.Status, want)
 	}
 }
+
+// A drive whose computer tapeshelf has switched off says so in place of the tape.
+func TestDriveOfAComputerThatIsOff(t *testing.T) {
+	d := drives.Drive{DriveInfo: tape.DriveInfo{Serial: "HU1", Vendor: "HP", Model: "Ultrium 3000", Generation: 5, Computer: "workshop"}, State: drives.StateGone, OffSince: golden.Now.Add(-time.Hour)}
+	if got := newDrives([]drives.Drive{d}, nil, golden.Now).Drives[0]; got.Tape != "Switched off by tapeshelf at 20:24" {
+		t.Errorf("%+v", got)
+	}
+}

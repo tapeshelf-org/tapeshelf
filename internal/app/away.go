@@ -31,8 +31,10 @@ type Away struct {
 	// Time is about how long the jobs take once the drive is there, or 0 if nobody can say.
 	Time time.Duration
 	// Since is when the connection of such a computer has ended, or zero if nobody knows, because
-	// it has not connected since tapeshelf has started.
+	// it has not connected since tapeshelf has started. Off says that tapeshelf has switched all of
+	// them off, the last one at Since.
 	Since time.Time
+	Off   bool
 }
 
 // waitingForADrive are the states of a job that runs as soon as its drive is there. A paused or a
@@ -64,14 +66,30 @@ func (a *App) Away(ctx context.Context) (Away, error) {
 	if len(away.Jobs) == 0 {
 		return away, nil
 	}
-	if e := a.DriveAgents().Ended; e != nil && slices.Contains(away.Computers, e.Computer) {
-		away.Since = e.At
-	}
+	away.see(a.DriveAgents())
 	times, err := a.JobTimes(ctx, away.Jobs)
 	for _, t := range times {
 		away.Time += t.Sum()
 	}
 	return away, err
+}
+
+// see fills in Since and Off.
+func (away *Away) see(hub remote.HubState) {
+	away.Off = true
+	var last time.Time
+	for _, c := range away.Computers {
+		at, off := hub.Off[c]
+		away.Off = away.Off && off
+		if at.After(last) {
+			last = at
+		}
+	}
+	if away.Off {
+		away.Since = last
+	} else if e := hub.Ended; e != nil && slices.Contains(away.Computers, e.Computer) {
+		away.Since = e.At
+	}
 }
 
 // awayFor says whether every drive that may run a job is gone, and which of them are in other

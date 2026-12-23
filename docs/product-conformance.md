@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 23, 2026: 1440 decisions; 1417 with a test, 23 not testable here; none waits for an issue.
+As of December 23, 2026: 1451 decisions; 1428 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -1332,6 +1332,22 @@ As of December 23, 2026: 1440 decisions; 1417 with a test, 23 not testable here;
 | A tape the drive does not give out is told once, shown on the pages, and never tried again with that tape. | `internal/tape/ejecting` `TestATapeThatTheDriveDoesNotGiveOut`; `internal/app` `TestTellingWhatIsOut` |
 | A drive that is switched off or has no role is left alone. | `internal/tape/ejecting` `TestADriveThatWasAwayOrGetsNoJobs` |
 | Nothing is ejected before the setup has ended. | `internal/tape/ejecting` `TestNothingComesOutDuringTheSetup` |
+
+### A computer that nothing needs
+
+| Decision | Proved by |
+| --- | --- |
+| Only a setting of the computer itself allows it; without it, the card has one line with a link, and nothing asks the computer. | `internal/web/pages/settings` `TestSwitchingAComputerOff`; `internal/tape/switchoff` `TestNeverSwitchedOff` (case "it does not allow it"); `internal/tape/remote` `TestPowerOff` |
+| "Switch off" asks first and says how many jobs then wait; it works while jobs only wait, and not while one works there. | `internal/web/pages/settings` `TestSwitchingAComputerOff`; `internal/api` `TestPowerOffComputer`; `test/browser` `TestSwitchAComputerOff` |
+| By itself it is never switched off at first; the time is 0 or from 10 minutes to a day. | `internal/tape/switchoff` `TestNeverSwitchedOff` (case "by default"); `internal/config` `TestMalformedValuesNameTheVariableAndHideTheValue` |
+| A job that keeps a drive there or could begin in one keeps it on, whatever it waits for; one for another drive only does not. | `internal/job` `TestWhoNeedsAComputer`; `internal/tape/switchoff` `TestReasonsToStayOn`, `TestNoReasonsToStayOn` |
+| A job with a time counts from 12 hours before, a scan while it runs and from one hour before. | `internal/tape/switchoff` `TestReasonsToStayOn`, `TestNoReasonsToStayOn` |
+| The minutes begin when it connects, and again after a job, a change of the tape, a use of the drive or its page, and a change of the setting. | `internal/tape/switchoff` `TestReasonsToStayOn`, `TestAPersonHasTime` |
+| A tape in the drive that is not mounted is no reason to stay on. | `internal/tape/switchoff` `TestNoReasonsToStayOn`; `test/e2e` `TestAComputerIsSwitchedOff` |
+| The computer refuses while something uses a drive or its spool has files that are not on tape; the page says why, and the minutes begin again. | `internal/tape/remote` `TestPowerOff`, `TestSpoolKeepsTheComputerOn`; `internal/tape/switchoff` `TestTheComputerRefuses` |
+| If it is still on after five minutes, it works as before and the card says why; by itself it is not tried again until something has used it. | `internal/tape/remote` `TestPowerOff`; `internal/tape/switchoff` `TestStillOnAfterwards` |
+| Pages and messages say "switched off by tapeshelf" with the time, no message comes because of that, and a later job asks to switch it on. | `test/e2e` `TestAComputerIsSwitchedOff`; `internal/tape/remote` `TestTheHubSwitchesOff` |
+| Nothing happens by itself before the setup has ended. | `internal/tape/switchoff` `TestNeverSwitchedOff` (case "during the setup") |
 
 ### Two drives at work
 

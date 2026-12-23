@@ -45,6 +45,8 @@ type computer struct {
 	// real makes its drive say that it is no simulated one, as on a real computer. The registry
 	// lists a simulated drive only while it is connected.
 	real bool
+	// power is the folder for a request to switch the computer off, or "" if that is not allowed.
+	power string
 
 	mu     sync.Mutex
 	run    *agentRun // nil while the agent does not run
@@ -102,7 +104,12 @@ func (c *computer) start() {
 		}
 		return []tape.Drive{c.drive.Drive}, nil
 	}
+	var power remote.PowerSwitch
+	if c.power != "" {
+		power = remote.PowerFolder(c.power)
+	}
 	agent := remote.NewAgent(remote.AgentOptions{
+		Power:    power,
 		Computer: remote.Computer{Name: strings.ToLower(c.drive.id), Version: "e2e", LTFS: "simulated", Start: fmt.Sprint("start ", c.starts)},
 		// The disk of a scenario is that of the test, so the size does not depend on what is free there.
 		Drives: spool.Around(found, spool.Options{Dir: c.spool, Size: 4 * tapeSize, Least: 1, Reserve: 1, Log: log}),

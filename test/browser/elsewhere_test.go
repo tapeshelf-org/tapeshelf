@@ -1,12 +1,19 @@
 package browser
 
 import (
+	"context"
+	"log/slog"
+	"net"
 	"testing"
 
+	"github.com/chromedp/chromedp/kb"
+
+	"github.com/tapeshelf-org/tapeshelf/internal/events"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 )
 
@@ -59,4 +66,75 @@ func TestSwitchOnTheComputer(t *testing.T) {
 	s.elsewhere.Store(workshop)
 	jobs.waitUntil("the message goes when the computer is back", `!`+shows(away, "The drive is in"))
 	overview.waitUntil("on Overview too", `!`+shows(home, "The drive is in"))
+}
+
+// agents takes the computers with a drive agent, and tells the pages about them.
+func (s *waitingSite) agents(bus *events.Bus) *remote.Hub {
+	s.hub = remote.NewHub(remote.HubOptions{Log: slog.New(slog.NewTextHandler(s.t.Output(), nil)), Valid: func(context.Context, string) error { return nil }})
+	s.hub.Tell(func() { bus.Publish(events.DriveUpdated{}) })
+	s.t.Cleanup(s.hub.Close)
+	return s.hub
+}
+
+// powerSwitch is that of a computer. Nothing is switched off.
+type powerSwitch struct{ pressed chan struct{} }
+
+func (powerSwitch) Usable() error          { return nil }
+func (p powerSwitch) Press() error         { p.pressed <- struct{}{}; return nil }
+func (powerSwitch) Release() (bool, error) { return true, nil }
+
+// TestSwitchAComputerOff chooses when a computer is switched off by itself, and switches it off, on a
+// phone and with the keyboard alone.
+func TestSwitchAComputerOff(t *testing.T) {
+	t.Parallel()
+	s := openWaitingSite(t)
+	power := powerSwitch{make(chan struct{}, 9)}
+	agent := remote.NewAgent(remote.AgentOptions{
+		Log: slog.New(slog.DiscardHandler), Computer: remote.Computer{Name: "workshop"}, Power: power,
+		Drives: func(context.Context) ([]tape.Drive, error) { return nil, nil },
+	})
+	main, other := net.Pipe()
+	go func() { _ = agent.Serve(other) }()
+	t.Cleanup(func() { agent.Shutdown(context.Background()) })
+	s.must(s.hub.Accept(t.Context(), remote.Arrival{Token: "1", Name: "Workshop drive", Upgrade: remote.Upgrade}, func() (net.Conn, error) { return main, nil }))
+
+	p, wide := s.open(routes.SettingsDrives(), 390, 844), s.open(routes.SettingsDrives(), 1440, 900)
+	const (
+		computers = "#settings-drives-computers"
+		choice    = computers + ` select`
+	)
+	off := button(routes.DriveAgentPowerOff("Workshop drive"))
+	p.waitUntil("the computer can be switched off", `document.querySelector('`+off+`') && document.querySelector('`+choice+`')`)
+	if got := value[string](p, tooWide) + value[string](p, tooSmall); got != "" {
+		t.Errorf("on a phone: %s", got)
+	}
+
+	p.run(`document.querySelector('` + choice + `').focus()`)
+	p.press("3") // the first one that begins so is 30 minutes
+	p.press("\t")
+	if got := value[string](p, `document.activeElement.textContent.trim()`); got != "Save" {
+		t.Errorf("after the choice comes %q", got)
+	}
+	p.press(kb.Enter)
+	p.waitUntil("it is saved", shows(computers, "Saved ")+` && document.querySelector('`+choice+`').value === "30"`)
+	wide.waitUntil("the other page has it", `document.querySelector('`+choice+`').value === "30"`)
+
+	// The question is one of the browser itself, which would keep the test from going on.
+	p.run(`window.confirm = text => { window.asked = text; return window.yes === true }`)
+	p.run(`document.querySelector('` + off + `').focus()`)
+	p.press(kb.Enter)
+	p.waitUntil("the page asks first", `window.asked?.startsWith("Switch workshop off?") && window.asked.includes("Tapeshelf cannot switch it on again")`)
+	if len(power.pressed) > 0 {
+		t.Fatal("it was switched off without a yes")
+	}
+	p.run(`window.yes = true`)
+	p.press(kb.Enter)
+	receive(t, "the request to switch off", power.pressed)
+	for _, one := range []*page{p, wide} {
+		one.waitUntil("the page says what happens", shows(computers, "Switching off")+` && !document.querySelector('`+off+`')`)
+	}
+	agent.Shutdown(t.Context())
+	for _, one := range []*page{p, wide} {
+		one.waitUntil("it is off", shows(computers, "Switched off by tapeshelf at ")+" && !"+shows(computers, "Not connected"))
+	}
 }

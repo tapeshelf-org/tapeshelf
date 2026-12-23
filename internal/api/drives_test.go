@@ -246,7 +246,7 @@ func TestDriveInJSON(t *testing.T) {
 		{ // a new one that has not answered yet
 			drives.Drive{DriveInfo: tape.DriveInfo{Serial: "HU1"}, Version: 1, State: drives.StateNew, AddedAt: added}, app.DriveHistory{},
 			`{"id":"HU1","vendor":"","model":"","generation":"","device":"","computer":"","firmware":"","role":"","version":1,"dismissed":false,"state":"new","loaded":null,"job":null,` +
-				`"cleaning":false,"tape_alerts":null,"power_on_hours":null,"loads":null,"last_cleaned_at":null,"added_at":"2026-12-18T20:00:00Z","tapes_written":0,"reads":null,"check":null,"calibrating_since":null,"refusal":""}`,
+				`"cleaning":false,"tape_alerts":null,"power_on_hours":null,"loads":null,"last_cleaned_at":null,"added_at":"2026-12-18T20:00:00Z","tapes_written":0,"reads":null,"check":null,"calibrating_since":null,"switched_off_at":null,"refusal":""}`,
 		},
 		{
 			drives.Drive{
@@ -256,7 +256,7 @@ func TestDriveInJSON(t *testing.T) {
 			app.DriveHistory{History: drives.History{TapesWritten: 3, Reads: &drives.Reads{Since: added, Uses: 4, Corrected: new(int64(12)), Failed: 1}}},
 			`{"id":"HU1","vendor":"","model":"","generation":"lto7","device":"","computer":"","firmware":"","role":"all","version":1,"dismissed":false,"state":"busy","loaded":null,"job":null,` +
 				`"cleaning":true,"tape_alerts":["Clean Now","TapeAlert 40"],"power_on_hours":0,"loads":7,"last_cleaned_at":null,"added_at":"2026-12-18T20:00:00Z","tapes_written":3,` +
-				`"reads":{"counted_since":"2026-12-18T20:00:00Z","uses":4,"corrected":12,"failed":1},"check":null,"calibrating_since":null,"refusal":""}`,
+				`"reads":{"counted_since":"2026-12-18T20:00:00Z","uses":4,"corrected":12,"failed":1},"check":null,"calibrating_since":null,"switched_off_at":null,"refusal":""}`,
 		},
 	} {
 		if got, err := json.Marshal(toDrive(tt.drive, tt.history)); err != nil || string(got) != tt.want {

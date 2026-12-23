@@ -3,13 +3,16 @@ package app
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/config"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/notify/notices"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
 )
 
 // A job waits for another computer only if every drive that may run it is gone, and one of them is
@@ -49,7 +52,7 @@ func TestSwitchOnIsNoTape(t *testing.T) {
 	t.Parallel()
 	i := slices.IndexFunc((&App{}).Notices(), func(e notices.Event) bool { return e.Name == config.EventTapeNeeded })
 	several := (&App{}).Notices()[i].Several
-	away := awayNotices(Away{Jobs: []job.Job{{ID: 58}, {ID: 59}}, Computers: []string{"workshop", "garage"}})
+	away := awayNotices(Away{Jobs: []job.Job{{ID: 58}, {ID: 59}}, Computers: []string{"workshop", "garage"}}, time.Time{})
 	if len(away) != 1 || away[0].Apart != "workshop and garage" {
 		t.Fatalf("%+v", away)
 	}
@@ -70,5 +73,39 @@ func TestSwitchOnIsNoTape(t *testing.T) {
 		if got := several(c.tapes, c.apart); got != c.want {
 			t.Errorf("%d and %v: %q, want %q", c.tapes, c.apart, got, c.want)
 		}
+	}
+}
+
+// Whether tapeshelf has switched the computers off itself, and since when they are away.
+func TestAwaySince(t *testing.T) {
+	t.Parallel()
+	at := func(hour int) time.Time { return time.Date(2026, 12, 18, hour, 0, 0, 0, time.UTC) }
+	ended := &remote.Event{Computer: "garage", At: at(23)}
+	for name, c := range map[string]struct {
+		computers []string
+		hub       remote.HubState
+		since     time.Time
+		off       bool
+	}{
+		"nobody knows":           {[]string{"workshop"}, remote.HubState{Ended: ended}, time.Time{}, false},
+		"it has gone by itself":  {[]string{"garage"}, remote.HubState{Ended: ended}, at(23), false},
+		"tapeshelf has done it":  {[]string{"workshop"}, remote.HubState{Ended: ended, Off: map[string]time.Time{"workshop": at(21)}}, at(21), true},
+		"both, the last one":     {[]string{"workshop", "garage"}, remote.HubState{Ended: ended, Off: map[string]time.Time{"workshop": at(21), "garage": at(22)}}, at(22), true},
+		"only one of the two":    {[]string{"workshop", "garage"}, remote.HubState{Ended: ended, Off: map[string]time.Time{"workshop": at(21)}}, at(23), false},
+		"another one is off now": {[]string{"garage"}, remote.HubState{Ended: ended, Off: map[string]time.Time{"workshop": at(21)}}, at(23), false},
+	} {
+		away := Away{Jobs: []job.Job{{ID: 58}}, Computers: c.computers}
+		away.see(c.hub)
+		if !away.Since.Equal(c.since) || away.Off != c.off {
+			t.Errorf("%s: %v %v, want %v %v", name, away.Since, away.Off, c.since, c.off)
+		}
+		_, text, err := awayNotices(away, at(23))[0].Message(t.Context())
+		if err != nil || strings.Contains(text, "switched off by tapeshelf at 2") != c.off || !strings.Contains(text, "Switch on the computer") {
+			t.Errorf("%s: the message is %q, %v", name, text, err)
+		}
+	}
+	// It has gone off as somebody wanted, and nothing waits, so nobody is told.
+	if told := awayNotices(Away{Off: true, Since: at(21)}, at(23)); told != nil {
+		t.Errorf("a message about nothing: %+v", told)
 	}
 }

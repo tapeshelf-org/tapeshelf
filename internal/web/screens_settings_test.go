@@ -22,6 +22,7 @@ var settingsBuilders = map[string]builder{
 	"SettingsChange":     {"PATCH", routes.SettingsChange(), "PATCH /settings"},
 	"SettingsNotifyTest": {"POST", routes.SettingsNotifyTest(), "POST /settings/notifications/test"},
 	"Drive":              {"PATCH", routes.Drive("HU 1/2"), "PATCH /drives/{id}"}, "DriveCheck": {"POST", routes.DriveCheck("HU 1/2"), "POST /drives/{id}/check"},
+	"DriveAgentPowerOff": {"POST", routes.DriveAgentPowerOff("a b/c"), "POST /drive-agents/{token}/poweroff"},
 
 	"SettingsAccess": {"GET", routes.SettingsAccess(), "GET /settings/access"},
 	"Tokens":         {"POST", routes.Tokens(), "POST /tokens"},

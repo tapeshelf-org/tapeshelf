@@ -163,7 +163,9 @@ templ driveCard(c DriveCardVM) {
 			}
 			if c.Gone {
 				@ui.Box(ui.BoxProps{Kind: ui.BoxInset}) {
-					if c.Chosen {
+					if c.Off {
+						<p class="small">{ copy.PowerNumbers }</p>
+					} else if c.Chosen {
 						<p class="small">{ copy.SettingsDriveGone }</p>
 					} else {
 						<p class="small">{ copy.SettingsDriveGoneOld }</p>

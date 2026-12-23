@@ -2,6 +2,7 @@ package api
 
 import (
 	"bufio"
+	"cmp"
 	"net"
 	"net/http"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/switchoff"
 )
 
 // DriveAgents is remote.HubState in JSON: the computers with tape drives of docs/drive-agent.md.
@@ -36,6 +38,20 @@ type DriveComputer struct {
 	SentBytes   int64        `json:"sent_bytes"`
 	SentSeconds float64      `json:"sent_seconds"`
 	Drives      []AgentDrive `json:"drives"`
+	// PowerOff is null if the settings of the computer do not let tapeshelf switch it off.
+	PowerOff *PowerOff `json:"power_off"`
+}
+
+// PowerOff is what becomes of a computer that tapeshelf may switch off.
+type PowerOff struct {
+	// Switching means that it was asked to, and begins nothing new.
+	Switching bool `json:"switching"`
+	// At is when it is switched off by itself if nothing needs it until then, or null.
+	At *time.Time `json:"at"`
+	// Job is an unfinished job that keeps it on, if it would be switched off by itself, or null.
+	Job *int64 `json:"job"`
+	// Problem is why it cannot be switched off, or why it is still on although it should be off, or "".
+	Problem string `json:"problem"`
 }
 
 // AgentDrive is a drive of such a computer, and its spool.
@@ -64,18 +80,46 @@ type AgentEvent struct {
 }
 
 func (a *API) listDriveAgents(*http.Request) (*response, error) {
-	s := a.app.DriveAgents()
-	return ok(DriveAgents{Computers: each(s.Agents, toDriveComputer), Refused: toAgentEvent(s.Refused), Ended: toAgentEvent(s.Ended)})
+	s := a.app.DriveComputers()
+	return ok(DriveAgents{Computers: each(s.Agents, func(c remote.AgentState) DriveComputer {
+		return toDriveComputer(c, s.Status[c.Name])
+	}), Refused: toAgentEvent(s.Refused), Ended: toAgentEvent(s.Ended)})
 }
 
-func toDriveComputer(c remote.AgentState) DriveComputer {
+// powerOffComputer answers POST /api/v1/drive-agents/{token}/poweroff.
+func (a *API) powerOffComputer(r *http.Request) (*response, error) {
+	if err := a.app.PowerOffComputer(r.Context(), r.PathValue("token")); err != nil {
+		return nil, err
+	}
+	return done()
+}
+
+func toPowerOff(p *remote.PowerState, status switchoff.Status) *PowerOff {
+	if p == nil {
+		return nil
+	}
+	result := &PowerOff{Switching: p.Off, Problem: cmp.Or(p.Broken, p.Failed, status.Refused)}
+	if !status.At.IsZero() {
+		result.At = new(status.At.UTC())
+	}
+	if status.Job != 0 {
+		result.Job = new(status.Job)
+	}
+	return result
+}
+
+func toDriveComputer(c remote.AgentState, status switchoff.Status) DriveComputer {
 	return DriveComputer{
-		Name: c.Computer.Name, Token: c.Name, Address: c.From, Program: c.Program, ConnectedAt: c.Since.UTC(), Connecting: c.Connecting,
+		PowerOff: toPowerOff(c.Computer.Power, status),
+		Name:     c.Computer.Name, Token: c.Name, Address: c.From, Program: c.Program, ConnectedAt: c.Since.UTC(), Connecting: c.Connecting,
 		Version: c.Computer.Version, LTFS: c.Computer.LTFS, Scheme: c.Computer.Scheme, SentBytes: c.Sent, SentSeconds: c.Took.Seconds(),
 		Drives: each(c.Drives, func(o remote.OfferState) AgentDrive {
 			d := AgentDrive{
 				ID: o.Info.Serial, Vendor: o.Info.Vendor, Model: o.Info.Model, Generation: generation(o.Info.Generation), Device: o.Info.Device,
 				SpoolBytes: o.Spool, WithoutSpool: o.Without, Work: string(o.Work), Refusal: o.Left,
+			}
+			if o.Work == remote.PoweringOff {
+				d.Work = "" // the document of version 1 has a closed list; Refusal says it
 			}
 			if o.Disk != nil {
 				d.DiskAlone, d.DiskBoth = o.Disk.Alone, o.Disk.Both

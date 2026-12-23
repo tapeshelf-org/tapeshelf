@@ -93,6 +93,7 @@ type DriveCardVM struct {
 	Leaves                       jobs.LeavesVM
 	Facts                        []FactVM
 	Gone                         bool
+	Off                          bool // gone, because tapeshelf has switched off its computer
 	Chosen                       bool
 	Decide                       *DecideVM // for a drive that gets no jobs, and nil for the others
 	Role                         *RoleVM   // nil if there is nothing to say about it
@@ -332,7 +333,7 @@ func (d driveData) cards(show func(drives.Drive) bool, fragment string, now time
 		}
 		c := DriveCardVM{
 			ID: fragment + "-" + one.Serial, Generation: format.Generation(one.Generation), Name: strings.TrimSpace(one.Vendor + " " + one.Model),
-			Serial: one.Serial, Facts: newFacts(one, history, d.tapes, now), Gone: one.State == drives.StateGone, Chosen: one.Chosen(),
+			Serial: one.Serial, Facts: newFacts(one, history, d.tapes, now), Gone: one.State == drives.StateGone, Off: !one.OffSince.IsZero(), Chosen: one.Chosen(),
 			Limits: newLimits(one), Check: newCheck(one, history.Check),
 			Clean:   one.WantsCleaning() && !one.Cleaning,
 			Expired: !one.Cleaning && slices.Contains(one.Alerts, tape.AlertCleaningExpired),

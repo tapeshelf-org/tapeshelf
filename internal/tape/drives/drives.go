@@ -85,6 +85,9 @@ type Drive struct {
 	CleanedAt time.Time
 	// AddedAt is when the drive was connected for the first time.
 	AddedAt time.Time
+	// OffSince is for a drive that is gone because tapeshelf has switched off its computer: when that
+	// was, or zero. The registry does not know it; app.App.Drives adds it.
+	OffSince time.Time
 }
 
 // Refused is a drive that is connected, but that tapeshelf cannot use. It is never stored, and

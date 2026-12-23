@@ -87,6 +87,22 @@ func needsTape(ctx context.Context, q *gen.Queries, all []drives.Drive, d drives
 	return f.soon(jobs, d.Serial, before), nil
 }
 
+// NeedsOne returns the first unfinished job that keeps one of some drives, or that one of them may run
+// next, whatever the state of the job is, or 0. A job that is scheduled for later counts only if it
+// begins before a time. all are the drives, and those with the serial numbers among them. It is for
+// somebody who switches off the computer with these drives, and as careful as NeedsTape.
+func NeedsOne(ctx context.Context, q *gen.Queries, all []drives.Drive, serials []string, before time.Time) (int64, error) {
+	jobs, err := unfinishedJobs(ctx, q)
+	if err != nil {
+		return 0, err
+	}
+	f, err := fleetOf(ctx, q, all)
+	if err != nil {
+		return 0, err
+	}
+	return f.oneOf(jobs, serials, before), nil
+}
+
 // leftTapes is Job.TapesLeft. A job that reads can take any of them next. One that writes gets its
 // next tape only when it is done with the one before, so the last one is the present one.
 func leftTapes(j *gen.Job) []string {
