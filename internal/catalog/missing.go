@@ -270,7 +270,27 @@ func (t Tx) MissUnlessOn(tape, other int64) error {
 // not read back there, and it is not known to lack them. Those that the first tape lacks itself count
 // too.
 func (t Tx) NotMoved(tape, other int64) (int64, error) {
-	return t.q.CountNotMoved(t.ctx, gen.CountNotMovedParams{Tape: tape, Other: other})
+	files, _, err := t.WhichNotMoved(tape, other, 0)
+	return files, err
+}
+
+// WhichNotMoved is NotMoved with the paths of some of these files, at most so many.
+func (t Tx) WhichNotMoved(tape, other int64, atMost int) (files int64, paths []string, err error) {
+	rows, err := t.q.ListNotMoved(t.ctx, gen.ListNotMovedParams{Tape: tape, Other: other, Count: int64(max(atMost, 1))})
+	if err != nil || len(rows) == 0 {
+		return 0, nil, err
+	}
+	files = rows[0].Files
+	var ids []int64
+	for _, r := range rows[:min(atMost, len(rows))] {
+		id, err := t.q.FindFileWithContent(t.ctx, r.Content)
+		if err != nil {
+			return files, nil, err
+		}
+		ids = append(ids, value(id))
+	}
+	names, err := filePaths(t.ctx, t.q, ids)
+	return files, slices.Sorted(maps.Values(names)), err
 }
 
 // MissOfOlder puts everything on the list of what a tape lacks that an older one has, or is known to lack,

@@ -172,7 +172,7 @@ func (w *Work) Write(ctx context.Context) (out job.Outcome, err error) {
 	}
 	defer func() { err = v.End(ctx, err) }()
 	if (w.Adds || w.Joins != nil) && !w.State.Named {
-		names, err := ontape.NamesAfter(ctx, v)
+		names, err := namesOn(ctx, v)
 		if err != nil {
 			return job.Outcome{}, err
 		}

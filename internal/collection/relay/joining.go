@@ -59,9 +59,44 @@ func (w *Work) unfit(drive tape.Generation, in *tape.Tape) string {
 // named returns the name on the new tape for a file of the old one.
 func (w *Work) named(name string) string { return cmp.Or(w.State.Names[name], name) }
 
+// naming chooses the names for many files before the first of them is written.
+type naming struct {
+	*ontape.Names
+	chosen map[string]bool
+}
+
+// namesOn returns the names for more files on a volume. Two versions of a file can come together, and the
+// second one must not get the name of the first one, although that is not on the volume yet.
+func namesOn(ctx context.Context, v tape.Volume) (naming, error) {
+	chosen := map[string]bool{}
+	names, err := ontape.NamesAfter(ctx, withChosen{v, chosen})
+	return naming{names, chosen}, err
+}
+
+// File is that of ontape.Names.
+func (n naming) File(file string) string {
+	name := n.Names.File(file)
+	n.chosen[name] = true
+	return name
+}
+
+// withChosen is a volume on which every chosen name is in use.
+type withChosen struct {
+	tape.Volume
+	chosen map[string]bool
+}
+
+// Stat implements tape.Volume.
+func (v withChosen) Stat(name string) (tape.File, error) {
+	if v.chosen[name] {
+		return tape.File{Path: name}, nil
+	}
+	return v.Volume.Stat(name)
+}
+
 // joined returns the function that names the files in the folder. An empty file that the new tape has
 // already stays that one, because the catalog has an empty file only once for each path on a tape.
-func (w *Work) joined(ctx context.Context, v volume, names *ontape.Names) (func(*File) string, error) {
+func (w *Work) joined(ctx context.Context, v volume, names naming) (func(*File) string, error) {
 	empty, err := empties(ctx, v)
 	return func(f *File) string { return namedAfter(names, empty, f.Name, f.Size) }, err
 }
@@ -85,7 +120,7 @@ func empties(ctx context.Context, v volume) (map[string]string, error) {
 	return empty, nil
 }
 
-func namedAfter(names *ontape.Names, empty map[string]string, name string, size int64) string {
+func namedAfter(names naming, empty map[string]string, name string, size int64) string {
 	if size > 0 {
 		return nextName(names, name)
 	}
@@ -98,7 +133,7 @@ func namedAfter(names *ontape.Names, empty map[string]string, name string, size 
 
 // nameAll chooses the names for everything on the old tape.
 func (w *Work) nameAll(ctx context.Context, v tape.Volume, files []tape.File) error {
-	names, err := ontape.NamesAfter(ctx, v)
+	names, err := namesOn(ctx, v)
 	if err != nil {
 		return err
 	}

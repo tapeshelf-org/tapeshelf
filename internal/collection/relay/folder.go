@@ -445,7 +445,7 @@ func (t onTape) List(context.Context) ([]tape.File, error) {
 }
 
 // nextName is the next name for a file on a tape that has files already.
-func nextName(names *ontape.Names, name string) string {
+func nextName(names naming, name string) string {
 	was := ontape.Original(name)
 	if pack.IsName(path.Base(was)) {
 		return names.Pack(strings.TrimPrefix(path.Dir(was), "."))

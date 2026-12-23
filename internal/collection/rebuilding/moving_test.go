@@ -46,6 +46,17 @@ type onOld struct {
 	path    string
 	content []byte
 	pack    bool
+	next    bool   // it is in the second pack of the tape, and not in the first one
+	as      string // its name on the tape, or "" for its path
+	whole   []byte // the file of which content is the first part, or nil
+}
+
+// all is the content of the whole file.
+func (f onOld) all() []byte {
+	if f.whole != nil {
+		return f.whole
+	}
+	return f.content
 }
 
 // withMoves is with, for a collection that is going to move. two adds an LTO-5 drive that reads.
@@ -108,9 +119,10 @@ func (m *moving) volume(n int, all ...onOld) {
 	r.must(err)
 	b := catalog.Batch{Scan: id, Collection: 1}
 	for _, f := range all {
-		m.has[f.path] = f.content
-		r.put(f.path, f.content)
-		b.Found = append(b.Found, catalog.Found{Path: f.path, Item: filepath.Dir(f.path), Size: int64(len(f.content)), ModTime: catalogtest.Now, SHA256: new(catalog.SHA256(sha256.Sum256(f.content)))})
+		m.has[f.path] = f.all()
+		r.put(f.path, f.all())
+		b.Found = slices.DeleteFunc(b.Found, func(before catalog.Found) bool { return before.Path == f.path })
+		b.Found = append(b.Found, catalog.Found{Path: f.path, Item: filepath.Dir(f.path), Size: int64(len(f.all())), ModTime: catalogtest.Now, SHA256: new(catalog.SHA256(sha256.Sum256(f.all())))})
 	}
 	_, err = r.catalog.RecordScan(ctx, b)
 	r.must(err)
@@ -149,22 +161,27 @@ func (m *moving) volume(n int, all ...onOld) {
 	}
 	of := func(f onOld) catalog.WrittenContent {
 		known := r.known(f.path)
-		return catalog.WrittenContent{File: known.ID, Size: known.Size, ModTime: known.ModTime, SHA256: sha256.Sum256(f.content)}
+		return catalog.WrittenContent{File: known.ID, Size: known.Size, ModTime: known.ModTime, SHA256: sha256.Sum256(f.all())}
 	}
-	var packed []string
+	packs := map[string][]onOld{}
 	for _, f := range all {
-		if f.pack {
-			packed = append(packed, f.path)
-			continue
+		switch {
+		case f.next:
+			packs["b/pack-0002.tar"] = append(packs["b/pack-0002.tar"], f)
+		case f.pack:
+			packs["b/pack-0001.tar"] = append(packs["b/pack-0001.tar"], f)
+		case f.whole != nil:
+			put(f.path+".part-000000000000000", f.content, catalog.Written{PartSHA256: new(catalog.SHA256(sha256.Sum256(f.content))), Content: new(of(f))})
+		default:
+			put(cmp.Or(f.as, f.path), f.content, catalog.Written{Content: new(of(f))})
 		}
-		put(f.path, f.content, catalog.Written{Content: new(of(f))})
 	}
-	if len(packed) > 0 {
-		tar, members := r.pack(packed...)
-		for i, name := range packed {
-			members[i].WrittenContent = of(onOld{path: name, content: content(name)})
+	for _, name := range slices.Sorted(maps.Keys(packs)) {
+		tar, members := r.packAll(packs[name])
+		for i, f := range packs[name] {
+			members[i].WrittenContent = of(f)
 		}
-		put("b/pack-0001.tar", tar, catalog.Written{Pack: &catalog.WrittenPack{Item: r.known(packed[0]).Item, Members: members}})
+		put(name, tar, catalog.Written{Pack: &catalog.WrittenPack{Item: r.known(packs[name][0].path).Item, Members: members}})
 	}
 	r.must(v.Sync())
 	for i, name := range names {
@@ -357,7 +374,7 @@ func (m *moving) wantMoved(number string, old []string, lacks ...string) {
 	for _, name := range old {
 		for _, f := range m.on[name] {
 			missing := !slices.ContainsFunc(there, func(has []byte) bool { return bytes.Contains(has, f.content) })
-			if len(f.content) == 0 {
+			if len(f.content) == 0 && !f.pack {
 				missing = !empty[f.path]
 			}
 			if missing != slices.Contains(lacks, f.path) {

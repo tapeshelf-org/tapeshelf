@@ -114,10 +114,13 @@ func (w *work) read(ctx context.Context) (job.Outcome, error) {
 	if out, ok, err := w.room(ctx, old); !ok || err != nil {
 		return out, err
 	}
-	if w.names, err = w.Files.Names(ctx); err != nil {
-		return job.Outcome{}, relay.FolderError{Err: err}
-	}
 	for {
+		if w.names == nil && w.c.Phase != readOld {
+			// Only now: the files of the old tape keep their names, and no other one may get one of these.
+			if w.names, err = w.Files.Names(ctx); err != nil {
+				return job.Outcome{}, relay.FolderError{Err: err}
+			}
+		}
 		step := map[phase]func(context.Context, library.Tape) (job.Outcome, bool, error){
 			readOld: w.old, readRest: w.rest, readNAS: w.nas, readTapes: w.tapes, fillPacks: w.fill,
 		}[w.c.Phase]

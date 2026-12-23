@@ -63,10 +63,10 @@ WHERE t.tape_id = @tape
         UNION SELECT n.content_id, 0, k.size FROM tape_files x CROSS JOIN pack_members n ON n.pack_id = x.pack_id CROSS JOIN contents k ON k.id = n.content_id
         WHERE x.tape_id = @other);
 
--- How many contents a tape has, or lacks itself, that another one neither has read back nor is
--- known to lack.
--- name: CountNotMoved :one
-SELECT count(*) FROM (
+-- The contents that a tape has, or lacks itself, and that another one neither has read back nor is
+-- known to lack. files is how many these are, also if there are more than count.
+-- name: ListNotMoved :many
+SELECT content, count(*) OVER () AS files FROM (
     SELECT t.content_id AS content, t.part_offset AS begins, t.size AS bytes FROM tape_files t WHERE t.tape_id = @tape AND t.content_id IS NOT NULL
     UNION SELECT m.content_id, 0, c.size FROM tape_files t CROSS JOIN pack_members m ON m.pack_id = t.pack_id CROSS JOIN contents c ON c.id = m.content_id
         WHERE t.tape_id = @tape
@@ -78,7 +78,13 @@ SELECT count(*) FROM (
         WHERE x.tape_id = @other AND x.verified_at IS NOT NULL
     EXCEPT SELECT coalesce(t.content_id, m.content_id), CASE WHEN t.pack_id IS NULL THEN t.part_offset ELSE 0 END, CASE WHEN t.pack_id IS NULL THEN t.size ELSE c.size END
         FROM missing_files u JOIN tape_files t ON t.id = u.tape_file
-        LEFT JOIN pack_members m ON m.pack_id = t.pack_id AND m.offset = u.offset LEFT JOIN contents c ON c.id = m.content_id WHERE u.tape_id = @other);
+        LEFT JOIN pack_members m ON m.pack_id = t.pack_id AND m.offset = u.offset LEFT JOIN contents c ON c.id = m.content_id WHERE u.tape_id = @other)
+LIMIT @count;
+
+-- A file that was written with a content, to any tape.
+-- name: FindFileWithContent :one
+SELECT t.file_id FROM tape_files t WHERE t.content_id = @content AND t.file_id IS NOT NULL
+UNION ALL SELECT m.file_id FROM pack_members m WHERE m.content_id = @content LIMIT 1;
 
 -- What an older tape has, or is known to lack, and a tape neither has nor is known to lack, goes on the
 -- list of that one while a job moves it. A content that is on the list already is not listed again.

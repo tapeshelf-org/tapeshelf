@@ -474,11 +474,20 @@ const partSize = 100_000
 
 func (r *rig) pack(names ...string) (tar []byte, members []catalog.PackMember) {
 	r.t.Helper()
+	all := make([]onOld, len(names))
+	for i, name := range names {
+		all[i] = packOf(name)
+	}
+	return r.packAll(all)
+}
+
+func (r *rig) packAll(files []onOld) (tar []byte, members []catalog.PackMember) {
+	r.t.Helper()
 	var all []pack.Member
-	for _, name := range names {
-		file := filepath.Join(r.dir, filepath.FromSlash(name))
-		r.must(errors.Join(os.MkdirAll(filepath.Dir(file), 0o755), os.WriteFile(file, content(name), 0o644)))
-		all = append(all, pack.Member{Name: name, Size: int64(len(content(name))), Source: pipeline.Disk{Path: file}})
+	for _, f := range files {
+		file := filepath.Join(r.dir, filepath.FromSlash(f.path))
+		r.must(errors.Join(os.MkdirAll(filepath.Dir(file), 0o755), os.WriteFile(file, f.content, 0o644)))
+		all = append(all, pack.Member{Name: f.path, Size: int64(len(f.content)), Source: pipeline.Disk{Path: file}})
 	}
 	p, err := pack.New(all)
 	r.must(err)

@@ -367,36 +367,6 @@ func (q *Queries) CountMissingOnTapes(ctx context.Context, tape int64) ([]CountM
 	return items, nil
 }
 
-const countNotMoved = `-- name: CountNotMoved :one
-SELECT count(*) FROM (
-    SELECT t.content_id AS content, t.part_offset AS begins, t.size AS bytes FROM tape_files t WHERE t.tape_id = ?1 AND t.content_id IS NOT NULL
-    UNION SELECT m.content_id, 0, c.size FROM tape_files t CROSS JOIN pack_members m ON m.pack_id = t.pack_id CROSS JOIN contents c ON c.id = m.content_id
-        WHERE t.tape_id = ?1
-    UNION SELECT coalesce(t.content_id, m.content_id), CASE WHEN t.pack_id IS NULL THEN t.part_offset ELSE 0 END, CASE WHEN t.pack_id IS NULL THEN t.size ELSE c.size END
-        FROM missing_files u JOIN tape_files t ON t.id = u.tape_file
-        LEFT JOIN pack_members m ON m.pack_id = t.pack_id AND m.offset = u.offset LEFT JOIN contents c ON c.id = m.content_id WHERE u.tape_id = ?1
-    EXCEPT SELECT x.content_id, x.part_offset, x.size FROM tape_files x WHERE x.tape_id = ?2 AND x.content_id IS NOT NULL AND x.verified_at IS NOT NULL
-    EXCEPT SELECT n.content_id, 0, k.size FROM tape_files x CROSS JOIN pack_members n ON n.pack_id = x.pack_id CROSS JOIN contents k ON k.id = n.content_id
-        WHERE x.tape_id = ?2 AND x.verified_at IS NOT NULL
-    EXCEPT SELECT coalesce(t.content_id, m.content_id), CASE WHEN t.pack_id IS NULL THEN t.part_offset ELSE 0 END, CASE WHEN t.pack_id IS NULL THEN t.size ELSE c.size END
-        FROM missing_files u JOIN tape_files t ON t.id = u.tape_file
-        LEFT JOIN pack_members m ON m.pack_id = t.pack_id AND m.offset = u.offset LEFT JOIN contents c ON c.id = m.content_id WHERE u.tape_id = ?2)
-`
-
-type CountNotMovedParams struct {
-	Tape  int64
-	Other int64
-}
-
-// How many contents a tape has, or lacks itself, that another one neither has read back nor is
-// known to lack.
-func (q *Queries) CountNotMoved(ctx context.Context, arg CountNotMovedParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countNotMoved, arg.Tape, arg.Other)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const countOnlyThere = `-- name: CountOnlyThere :one
 SELECT count(*) FROM (
     SELECT t.content_id AS content, t.part_offset AS begins, t.size AS bytes FROM tape_files t WHERE t.tape_id = ?1 AND t.content_id IS NOT NULL
@@ -459,6 +429,19 @@ DELETE FROM missing_files WHERE tape_id = ? AND own = 1
 func (q *Queries) DeleteOwnMissingFiles(ctx context.Context, tapeID int64) error {
 	_, err := q.db.ExecContext(ctx, deleteOwnMissingFiles, tapeID)
 	return err
+}
+
+const findFileWithContent = `-- name: FindFileWithContent :one
+SELECT t.file_id FROM tape_files t WHERE t.content_id = ?1 AND t.file_id IS NOT NULL
+UNION ALL SELECT m.file_id FROM pack_members m WHERE m.content_id = ?1 LIMIT 1
+`
+
+// A file that was written with a content, to any tape.
+func (q *Queries) FindFileWithContent(ctx context.Context, content *int64) (*int64, error) {
+	row := q.db.QueryRowContext(ctx, findFileWithContent, content)
+	var file_id *int64
+	err := row.Scan(&file_id)
+	return file_id, err
 }
 
 const getPack = `-- name: GetPack :one
@@ -584,6 +567,59 @@ func (q *Queries) ListMissingFiles(ctx context.Context, arg ListMissingFilesPara
 			&i.MemberFile,
 			&i.Unreadable,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listNotMoved = `-- name: ListNotMoved :many
+SELECT content, count(*) OVER () AS files FROM (
+    SELECT t.content_id AS content, t.part_offset AS begins, t.size AS bytes FROM tape_files t WHERE t.tape_id = ?1 AND t.content_id IS NOT NULL
+    UNION SELECT m.content_id, 0, c.size FROM tape_files t CROSS JOIN pack_members m ON m.pack_id = t.pack_id CROSS JOIN contents c ON c.id = m.content_id
+        WHERE t.tape_id = ?1
+    UNION SELECT coalesce(t.content_id, m.content_id), CASE WHEN t.pack_id IS NULL THEN t.part_offset ELSE 0 END, CASE WHEN t.pack_id IS NULL THEN t.size ELSE c.size END
+        FROM missing_files u JOIN tape_files t ON t.id = u.tape_file
+        LEFT JOIN pack_members m ON m.pack_id = t.pack_id AND m.offset = u.offset LEFT JOIN contents c ON c.id = m.content_id WHERE u.tape_id = ?1
+    EXCEPT SELECT x.content_id, x.part_offset, x.size FROM tape_files x WHERE x.tape_id = ?2 AND x.content_id IS NOT NULL AND x.verified_at IS NOT NULL
+    EXCEPT SELECT n.content_id, 0, k.size FROM tape_files x CROSS JOIN pack_members n ON n.pack_id = x.pack_id CROSS JOIN contents k ON k.id = n.content_id
+        WHERE x.tape_id = ?2 AND x.verified_at IS NOT NULL
+    EXCEPT SELECT coalesce(t.content_id, m.content_id), CASE WHEN t.pack_id IS NULL THEN t.part_offset ELSE 0 END, CASE WHEN t.pack_id IS NULL THEN t.size ELSE c.size END
+        FROM missing_files u JOIN tape_files t ON t.id = u.tape_file
+        LEFT JOIN pack_members m ON m.pack_id = t.pack_id AND m.offset = u.offset LEFT JOIN contents c ON c.id = m.content_id WHERE u.tape_id = ?2)
+LIMIT ?3
+`
+
+type ListNotMovedParams struct {
+	Tape  int64
+	Other int64
+	Count int64
+}
+
+type ListNotMovedRow struct {
+	Content *int64
+	Files   int64
+}
+
+// The contents that a tape has, or lacks itself, and that another one neither has read back nor is
+// known to lack. files is how many these are, also if there are more than count.
+func (q *Queries) ListNotMoved(ctx context.Context, arg ListNotMovedParams) ([]ListNotMovedRow, error) {
+	rows, err := q.db.QueryContext(ctx, listNotMoved, arg.Tape, arg.Other, arg.Count)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListNotMovedRow
+	for rows.Next() {
+		var i ListNotMovedRow
+		if err := rows.Scan(&i.Content, &i.Files); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

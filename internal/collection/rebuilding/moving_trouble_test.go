@@ -275,21 +275,31 @@ func TestStagingLosesFilesOfAMove(t *testing.T) {
 	}
 }
 
-// Whatever the reason is, a new tape that lacks something is never finished.
+// Whatever the reason is, a new tape that lacks something is never finished. The next one would lack the
+// same, so the job ends, and does not take one blank tape after the other.
 func TestAMoveIsNotWhole(t *testing.T) {
-	withMoves(t, false, func(t *testing.T, m *moving) {
+	bothWays(t, func(t *testing.T, m *moving, two bool) {
 		m.three()
 		id := m.start()
 		m.serve(id, func(*job.Job) bool { return m.moved(id) != nil && m.moved(id).Tapes[0].Round == 3 })
 		written, err := m.store.Read().ListToCheck(t.Context(), gen.ListToCheckParams{Tape: m.tapeOf("T004").Row, Count: 100})
 		m.must(err)
 		m.must(m.catalog.Forget(t.Context(), []int64{written[0].TapeFile.ID}))
-		m.done(id)
-		m.wantMoved("T005", threeOld)
+		if j := m.serve(id, nil); j.State != job.Failed || len(m.made) != 1 {
+			t.Errorf("the job has used %d blank tapes: %s", len(m.made), m.says(id))
+		}
+		m.wantSays(id, "T004 does not have everything that is on T001: 1 file is missing, namely “b/empty”.", "the old tapes count as before.")
 		m.wantOld()
+		m.stillCount(threeOld...)
+		m.wantEmpty()
 		if got := m.tapeOf("T004"); got.Condition != library.Retired {
 			t.Errorf("T004 is %+v", got)
 		}
+
+		again := m.start()
+		m.done(again)
+		m.wantMoved("T005", threeOld)
+		m.wantOld()
 	})
 }
 

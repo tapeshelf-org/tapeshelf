@@ -1033,7 +1033,8 @@ func (w *work) close(ctx context.Context) (job.Outcome, error) {
 }
 
 // wholeMove is Whole: everything that the old tapes have is on the new one, was read back, or is on the
-// list of what it lacks.
+// list of what it lacks. If not, the job ends: every file was written and compared, so another blank tape
+// would lack the same.
 func (w *work) wholeMove(ctx context.Context, q *gen.Queries) error {
 	tx, err := w.Library.In(ctx, q)
 	if err != nil {
@@ -1047,24 +1048,32 @@ func (w *work) wholeMove(ctx context.Context, q *gen.Queries) error {
 		if err := unlisted(tx.Tapes(), []library.Tape{old}); err != nil { // nobody knew when the job began
 			return err
 		}
-		left, err := catalog.In(ctx, q).NotMoved(old.Row, w.c.Row)
-		if err != nil {
-			return err
-		}
 		// What only another copy of the volume has belongs to the new tape too.
-		for _, t := range library.Beside(tx.Tapes(), old) {
-			n, err := catalog.In(ctx, q).NotMoved(t.Row, w.c.Row)
+		for _, t := range append([]library.Tape{old}, library.Beside(tx.Tapes(), old)...) {
+			left, some, err := catalog.In(ctx, q).WhichNotMoved(t.Row, w.c.Row, 3)
 			if err != nil {
 				return err
 			}
-			left += n
-		}
-		if left > 0 {
-			w.Log.ErrorContext(ctx, "a new tape has not everything", "job", w.Run.ID, "tape", w.c.State.Tape, "old", f.Tape, "files", left)
-			return relay.ErrFolder
+			if left > 0 {
+				w.Log.ErrorContext(ctx, "a new tape has not everything", "job", w.Run.ID, "tape", w.c.State.Tape, "old", t.ID, "files", left)
+				return relay.Failure(nil, "%s", lacking(w.c.State.Tape, t.ID, left, some))
+			}
 		}
 	}
 	return nil
+}
+
+// lacking says why a new tape is not finished.
+func lacking(made, old string, files int64, some []string) string {
+	for i, name := range some {
+		some[i] = "“" + shown(name) + "”"
+	}
+	such := "such as "
+	if files == int64(len(some)) {
+		such = "namely "
+	}
+	return fmt.Sprintf("%s does not have everything that is on %s: %s missing, %s%s. So it does not count, and the old tapes count as before. The job takes no other blank tape, because that one would lack the same. If something was added to an old tape while the job was at work, move the collection again.",
+		made, old, are(files), such, listed(some))
 }
 
 // againMoved is Again. As long as nothing of the round is on the new tape, only the round begins again,

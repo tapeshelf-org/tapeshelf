@@ -1718,6 +1718,7 @@ The job says for each old tape how many files came from it, from the NAS and fro
 
 - **A power cut, a pause, or a drive that disappears:** as for a copy. The job goes on where it was. After a power cut it asks first. What is on the new tape and in the catalog is not written again.
 - **The new tape is of no use,** because it is bad or too small, or somebody marked it as damaged: the job asks for another blank tape and reads the old tapes of this one again. New tapes that were complete before stay.
+- **The new tape lacks something at the end** that is on an old tape, or on another copy of one, and the job has not said that nobody has it: the job fails after this tape and names some of the files. It takes no other blank tape, because that one would lack the same.
 - **An old tape is marked as lost while the job waits for it:** the job goes on without this tape, with the NAS and the other copies.
 - **Cancel, or a failure:** the new tape that was not complete is retired. Those that were complete wait, and the next move of the collection brings only the rest to more tapes. To begin from the start instead, mark them as destroyed.
 
