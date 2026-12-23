@@ -623,12 +623,16 @@ WITH theirs AS (
 ), only_there AS (
     SELECT w.ends - w.begins AS bytes, CAST((SELECT group_concat(h.tape_id) FROM (
             SELECT x.tape_id FROM tape_files x WHERE x.content_id = w.content AND x.part_offset <= w.begins AND x.part_offset + x.size >= w.ends
-            UNION SELECT x.tape_id FROM pack_members n CROSS JOIN tape_files x ON x.pack_id = n.pack_id WHERE n.content_id = w.content) h) AS TEXT) AS tapes
+            UNION SELECT x.tape_id FROM pack_members n CROSS JOIN tape_files x ON x.pack_id = n.pack_id WHERE n.content_id = w.content) h) AS TEXT) AS tapes,
+        (w.content, w.begins, w.ends) IN (
+            SELECT coalesce(t.content_id, m.content_id), CASE WHEN t.pack_id IS NULL THEN t.part_offset ELSE 0 END, CASE WHEN t.pack_id IS NULL THEN t.part_offset + t.size ELSE c.size END
+            FROM missing_files u JOIN tape_files t ON t.id = u.tape_file
+            LEFT JOIN pack_members m ON m.pack_id = t.pack_id AND m.offset = u.offset LEFT JOIN contents c ON c.id = m.content_id WHERE u.tape_id = ?2 AND u.own = 0) AS listed
     FROM theirs w
     WHERE NOT EXISTS (SELECT 1 FROM tape_files x WHERE x.content_id = w.content AND x.tape_id = ?2 AND x.part_offset <= w.begins AND x.part_offset + x.size >= w.ends)
         AND NOT EXISTS (SELECT 1 FROM pack_members n CROSS JOIN tape_files x ON x.pack_id = n.pack_id WHERE n.content_id = w.content AND x.tape_id = ?2)
 )
-SELECT tapes, count(*) AS files, CAST(sum(bytes) AS INTEGER) AS bytes FROM only_there GROUP BY tapes
+SELECT tapes, CAST(listed AS INTEGER) AS listed, count(*) AS files, CAST(sum(bytes) AS INTEGER) AS bytes FROM only_there GROUP BY tapes, listed
 `
 
 type SumOnlyBesideParams struct {
@@ -637,15 +641,16 @@ type SumOnlyBesideParams struct {
 }
 
 type SumOnlyBesideRow struct {
-	Tapes string
-	Files int64
-	Bytes int64
+	Tapes  string
+	Listed int64
+	Files  int64
+	Bytes  int64
 }
 
 // What some tapes have and another one does not have, by the tapes that have all of it, as a list of their
 // numbers in the table; also those that do not count. others is a JSON array. Many packs are the same on
 // both sides, and then nobody looks into them. EXCEPT leaves few for the searches after it, which also find a
-// file that is in other parts on the other tape.
+// file that is in other parts on the other tape. listed says that this one is known to lack it for good.
 func (q *Queries) SumOnlyBeside(ctx context.Context, arg SumOnlyBesideParams) ([]SumOnlyBesideRow, error) {
 	rows, err := q.db.QueryContext(ctx, sumOnlyBeside, arg.Others, arg.Tape)
 	if err != nil {
@@ -655,7 +660,12 @@ func (q *Queries) SumOnlyBeside(ctx context.Context, arg SumOnlyBesideParams) ([
 	var items []SumOnlyBesideRow
 	for rows.Next() {
 		var i SumOnlyBesideRow
-		if err := rows.Scan(&i.Tapes, &i.Files, &i.Bytes); err != nil {
+		if err := rows.Scan(
+			&i.Tapes,
+			&i.Listed,
+			&i.Files,
+			&i.Bytes,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

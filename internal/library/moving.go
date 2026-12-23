@@ -89,8 +89,7 @@ func Sources(all []Tape, collection string, to tape.Generation) []Tape {
 		if t.Collection != collection || t.Condition != OK || t.Generation >= to || t.Usage.Used() == 0 {
 			continue
 		}
-		// The tape of which it is a part is the source. Only if that one is lost, its parts are what is left.
-		if t.PartOf != "" && slices.ContainsFunc(all, func(whole Tape) bool { return whole.ID == t.PartOf && whole.Condition == OK }) {
+		if isPart(all, t) {
 			continue
 		}
 		if best, ok := sources[t.Volume]; !ok || better(t, best) {
@@ -101,6 +100,12 @@ func Sources(all []Tape, collection string, to tape.Generation) []Tape {
 	return slices.DeleteFunc(slices.Clone(list), func(t Tape) bool {
 		return slices.ContainsFunc(list, func(by Tape) bool { return by.ID != t.ID && by.spans(t) })
 	})
+}
+
+// isPart says whether the tape counts of which another one is a part. Then that one is the source of a move.
+// Only if it is lost, its parts are what is left.
+func isPart(all []Tape, t Tape) bool {
+	return t.PartOf != "" && slices.ContainsFunc(all, func(whole Tape) bool { return whole.ID == t.PartOf && whole.Condition == OK })
 }
 
 // Beside returns the other tapes that count and have the same volumes as a tape, or some of them. The
@@ -118,30 +123,37 @@ func Beside(all []Tape, t Tape) (others []Tape) {
 // OnOlder returns how much comes along with a tape when its collection moves, because only older copies have
 // it. It is for a plan: the job looks at every tape Beside it.
 func (t *Tx) OnOlder(of Tape) (catalog.Amount, error) {
-	var rows []int64
-	for _, one := range Beside(t.Tapes(), of) {
+	return catalog.In(t.ctx, t.q).OnOlder(of.Row, olderBeside(t.Tapes(), of))
+}
+
+func olderBeside(all []Tape, of Tape) (rows []int64) {
+	for _, one := range Beside(all, of) {
 		if one.PartOf != "" {
 			rows = append(rows, one.Row)
 		}
 	}
-	return catalog.In(t.ctx, t.q).OnOlder(of.Row, rows)
+	return rows
 }
 
-// OnOlder returns how many bytes only older copies have beside each tape that counts, by its number. A
-// tape beside which there is nothing like that is missing.
+// OnOlder returns how many bytes only older copies have beside each tape from which a collection can move, by
+// its number; see Sources. A tape beside which there is nothing like that is missing. It is for a page, so it
+// keeps the answers; see alone.go. While a job writes, they can be some seconds old.
 func (l *Library) OnOlder(ctx context.Context) (map[string]int64, error) {
 	return query(ctx, l, func(t *Tx) (map[string]int64, error) {
 		found := map[string]int64{}
-		for _, one := range t.Tapes() {
-			if one.Condition != OK {
+		all := t.Tapes()
+		for _, one := range all {
+			if one.Condition != OK || isPart(all, one) {
 				continue
 			}
-			sum, err := t.OnOlder(one)
+			beside, err := t.compared(t.row(&one.Row), olderBeside(all, one))
 			if err != nil {
 				return nil, err
 			}
-			if sum.Files > 0 {
-				found[one.ID] = sum.Bytes
+			for _, b := range beside {
+				if !b.Listed { // else it is known to be missing
+					found[one.ID] += b.Bytes
+				}
 			}
 		}
 		return found, nil

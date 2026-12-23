@@ -315,7 +315,7 @@ func TestCatalogQueryPlans(t *testing.T) {
 		"CountOnlyThere": {"SEARCH t USING INDEX tape_files_by_position (tape_id=?)", "SEARCH x USING INDEX tape_files_by_position (tape_id=?)", "PRIMARY KEY (pack_id=?)"},
 		"SumOnOlder":     {"SCAN one VIRTUAL TABLE", "SEARCH t USING INDEX tape_files_by_position (tape_id=?)", "SEARCH x USING INDEX tape_files_by_position (tape_id=?)", "PRIMARY KEY (pack_id=?)", listOf},
 		"SumOnlyBeside": {"SCAN one VIRTUAL TABLE", "SEARCH t USING INDEX tape_files_by_position (tape_id=?)", "SEARCH x USING INDEX tape_files_by_pack (pack_id=?)", "SEARCH m USING PRIMARY KEY (pack_id=?)",
-			"SEARCH x USING INDEX tape_files_by_content (content_id=?)", "SEARCH n USING COVERING INDEX pack_members_by_content (content_id=?)"},
+			"SEARCH x USING INDEX tape_files_by_content (content_id=?)", "SEARCH n USING COVERING INDEX pack_members_by_content (content_id=?)", "missing_files_for_good (tape_id=?)"},
 		"CountMissingFiles":        {"COVERING INDEX missing_files_for_good"},
 		"CountMissingOnTapes":      {listOf, "tape_files_by_content (content_id=?)", "pack_members_by_content (content_id=?)", "tape_files_by_pack (pack_id=?)"},
 		"DeleteMissingThatIsThere": {listOf, "tape_files_by_content (content_id=?)", "pack_members_by_content (content_id=?)", "tape_files_by_pack (pack_id=?)"},

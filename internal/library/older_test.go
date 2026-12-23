@@ -633,3 +633,40 @@ func TestAKeptTapeIsNoWholeCopyOfTheNextOne(t *testing.T) {
 		t.Errorf("the older copies are %d whole ones", got)
 	}
 }
+
+// The migration plan counts what comes along from older copies: not what is known to be missing for good,
+// but what a job looks for right now. The answer is kept, and changes with the tapes.
+func TestWhatOnlyOlderCopiesHave(t *testing.T) {
+	t.Parallel()
+	s := newShelf(t)
+	s.readsTape(says("T001", "1-1/1", 1, "games/more"))
+	s.readsTape(says("T101", "1-1/2", 2))
+	s.readsTape(says("T003", "1-2/1", 5).without("games/1"))
+	s.want("the tapes", s.roles("T001", "T101", "T003"), "T001 copy 1 of T003, T101 copy 2 of T003, T003 copy 1")
+	older := func(when, want string) {
+		t.Helper()
+		for range 2 {
+			sums, err := s.OnOlder(t.Context())
+			s.must(err)
+			s.want(when, fmt.Sprint(sums), want)
+		}
+	}
+	older("after the recovery", "map[T003:10]") // T001 is no source, so it is not there
+	files := func(f func(catalog.Tx) error) {
+		t.Helper()
+		s.must(s.store.WriteTx(t.Context(), func(q *gen.Queries) error { return f(catalog.In(t.Context(), q)) }))
+	}
+	first, made := s.tape("T001").Row, s.tape("T003").Row
+	files(func(c catalog.Tx) error { return c.MissOfOlder(made, first) })
+	older("while a job looks for them", "map[T003:10]")
+	files(func(c catalog.Tx) error {
+		return errors.Join(c.ResetMissing(made, true), c.MissUnlessOn(first, made), c.MoveMissing(first, made))
+	})
+	older("when nobody has found them", "map[]")
+	files(func(c catalog.Tx) error { return c.DropMissing(made) })
+	older("when that is forgotten", "map[T003:10]")
+	s.mark("T001", library.Lost)
+	older("without T001", "map[T003:5]")
+	s.mark("T003", library.Lost)
+	older("without the new tape", "map[]")
+}

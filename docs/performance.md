@@ -22,6 +22,8 @@ It fails the run if:
 | the migration `add_moved_tapes` | comes to the same sums as the triggers |
 | what a move keeps of what is gone (`Collections.GoneOnTape`), with all tapes and with five lost | the same as `CountGoneOnTapes` and as a count of the test's own, from the places on tape |
 | the migration `add_kept_files` | comes to the same sums as the triggers |
+| what only older copies have (`Library.OnOlder` and `Library.Exposure`), the first time | 10 seconds |
+| the migration page, Overview, Tapes and Places & trips after that | 100 ms |
 
 To run it alone and see the numbers (11 minutes on the computer below, 15 with the third scan):
 
@@ -80,6 +82,17 @@ What a move keeps of what is gone, measured on 2026-12-21 on the same computer w
 | the third scan: 2,460,059 deleted files | 23,000 files/s. On a catalog of a million files, the same step took 31,200 files/s with the triggers of `add_kept_files` and 38,200 without them, in one run each on a busy computer |
 | marking a tape lost (`Library.Mark`) | 1.3 to 11.7 s, for tapes with up to 500,000 files; on a million files as fast as without the triggers |
 | the migration `202612212330_add_kept_files` on an older catalog with these files | 9.4 s, for 415,165 folders, at the start of the server, before it answers |
+
+What only older copies have, measured on 2026-12-23 on the same computer with tapeshelf-cqg.118, one run for each row and a load of 2 to 6. The 8 second copies, with 3.5 million files on them, were older copies, and each had a file that the newer tape lacks (`checkOlderCopies` in `test/scale/older_test.go`; in the whole test, some of these tapes are lost by then):
+
+| What | Result |
+| --- | --- |
+| the migration page before, every time (`SumOnOlder` for each tape) | 2.5 s; 6.2 to 6.8 s for the first time |
+| the first answer now (`SumOnlyBeside`) for all 8 tapes; Overview, Places & trips and the migration page share it | 1.1 s, and 2.9 s if no pack is the same on two tapes, as after a recovery of the catalog. 2.8 and 7.5 s if the system has nothing of the catalog in memory |
+| the migration page after that | 1 to 4 ms |
+| Overview, Tapes, Places & trips after that | 1 to 3 ms |
+
+The answer is kept in memory until something changes on these tapes, so somebody waits for the first one after each start of the server. A catalog without older copies has nothing to compare.
 
 A nightly backup makes the same copy as the one for a tape, without removing what must not leave the house, so it takes about as long.
 

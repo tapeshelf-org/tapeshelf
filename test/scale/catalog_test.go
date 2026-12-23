@@ -307,6 +307,8 @@ func TestCatalogOfFiveMillionFiles(t *testing.T) {
 		checkGoneOnTapes(t, storetest.Open(t, dir), dir, h)
 	})
 
+	t.Run("OlderCopies", func(t *testing.T) { checkOlderCopies(t, storetest.Open(t, dir)) })
+
 	// An older catalog gets the files that a move keeps, with half of all files gone. The
 	// migration comes to the same sums as the triggers.
 	const kept = "SELECT id, kept_files FROM dirs WHERE kept_files <> 0 ORDER BY 1"

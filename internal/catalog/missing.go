@@ -258,7 +258,8 @@ func (t Tx) OnOlder(tape int64, older []int64) (Amount, error) {
 
 // Beside is what some tapes have and another one does not have.
 type Beside struct {
-	Tapes []int64 // all that have it, also those that do not count
+	Tapes  []int64 // all that have it, also those that do not count
+	Listed bool    // the catalog knows that the other one lacks it for good; not what a job still looks for
 	Amount
 }
 
@@ -276,7 +277,7 @@ func (t Tx) OnlyBeside(tape int64, others []int64) ([]Beside, error) {
 	}
 	all := make([]Beside, len(rows))
 	for i, r := range rows {
-		all[i].Amount = Amount{Files: r.Files, Bytes: r.Bytes}
+		all[i].Listed, all[i].Amount = r.Listed != 0, Amount{Files: r.Files, Bytes: r.Bytes}
 		if err := json.Unmarshal([]byte("["+r.Tapes+"]"), &all[i].Tapes); err != nil {
 			return nil, err
 		}

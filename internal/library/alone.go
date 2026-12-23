@@ -15,12 +15,12 @@ import (
 // one, so a file that this one lacks is on none of them either, unless the catalog knows more.
 //
 // Finding them means to look at every file of the old tapes, which takes a second or more for some hundred
-// thousand. Overview asks after every event, so the answer is kept until something changes on these tapes.
+// thousand. Overview asks after every event, and the migration plan for the same, so the answer is kept until something changes on these tapes.
 
-// alone has the last answers, by the first copy.
+// alone has the last answers, by the tapes that were compared.
 type alone struct {
 	mu   sync.Mutex
-	kept map[int64]keptAnswer
+	kept map[string]keptAnswer
 }
 
 type keptAnswer struct {
@@ -30,19 +30,16 @@ type keptAnswer struct {
 	beside []catalog.Beside
 }
 
-// question has everything on which an answer depends.
+// question has everything on which an answer depends, besides the tapes that are compared. An answer also has
+// the tapes that do not count, so it does not matter for it which ones do.
 type question struct {
-	tapes     string // which ones there are, and which of them count
-	files     string // how many are on the tapes that are compared
+	files     string // how many are on the tapes that are compared, and how many each lacks
 	elsewhere string // and on all tapes. It matters only for who else has what was found
 }
 
 // good says whether an answer is still right, or nearly. While a job writes, what is on its tape changes all
 // the time. An answer that took long is not looked for again each time then.
 func (k keptAnswer) good(q question) bool {
-	if k.tapes != q.tapes {
-		return false
-	}
 	return k.files == q.files && (len(k.beside) == 0 || k.elsewhere == q.elsewhere) || k.took > 200*time.Millisecond && time.Since(k.at) < 50*k.took
 }
 
@@ -58,32 +55,37 @@ func (t *Tx) onlyBeside(first *gen.Tape) ([]catalog.Beside, error) {
 			others = append(others, row.ID)
 		}
 	}
-	if others == nil {
+	return t.compared(first, others)
+}
+
+// compared returns what others have and a tape lacks, from the last time if that is still good.
+func (t *Tx) compared(with *gen.Tape, others []int64) ([]catalog.Beside, error) {
+	if len(others) == 0 {
 		return nil, nil
 	}
 	files, err := catalog.In(t.ctx, t.q).FilesOnTapes()
 	if err != nil {
 		return nil, err
 	}
-	q := question{tapes: fmt.Sprint(others)}
+	var q question
 	for _, row := range t.tapes {
 		if row.VolumeUuid == nil {
 			continue
 		}
-		q.tapes += fmt.Sprint(" ", row.ID, row.Condition)
 		q.elsewhere += fmt.Sprint(" ", files[row.ID])
-		if row == first || slices.Contains(others, row.ID) {
-			q.files += fmt.Sprint(" ", files[row.ID])
+		if row == with || slices.Contains(others, row.ID) {
+			q.files += fmt.Sprint(" ", files[row.ID], "-", t.lacks[row.ID])
 		}
 	}
-	look := func() ([]catalog.Beside, error) { return catalog.In(t.ctx, t.q).OnlyBeside(first.ID, others) }
+	look := func() ([]catalog.Beside, error) { return catalog.In(t.ctx, t.q).OnlyBeside(with.ID, others) }
 	if t.alone == nil {
 		return look()
 	}
 	// Several pages ask at once, so the first one looks and the others wait.
 	t.alone.mu.Lock()
 	defer t.alone.mu.Unlock()
-	if kept, ok := t.alone.kept[first.ID]; ok && kept.good(q) {
+	which := fmt.Sprint(with.ID, others)
+	if kept, ok := t.alone.kept[which]; ok && kept.good(q) {
 		return kept.beside, nil
 	}
 	began := time.Now()
@@ -92,9 +94,9 @@ func (t *Tx) onlyBeside(first *gen.Tape) ([]catalog.Beside, error) {
 		return nil, err
 	}
 	if t.alone.kept == nil {
-		t.alone.kept = map[int64]keptAnswer{}
+		t.alone.kept = map[string]keptAnswer{}
 	}
-	t.alone.kept[first.ID] = keptAnswer{q, time.Now(), time.Since(began), beside}
+	t.alone.kept[which] = keptAnswer{q, time.Now(), time.Since(began), beside}
 	return beside, nil
 }
 
