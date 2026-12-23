@@ -43,6 +43,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"path/filepath"
 	"strings"
@@ -203,6 +204,24 @@ func (d *Drive) room(v speeds) (int64, error) {
 		return 0, fmt.Errorf("the folder for the spool in %s cannot be used: %w", d.o.Dir, err)
 	}
 	return room, nil
+}
+
+// Left returns how many bytes of files are in the spool that no index on a tape has, whichever job
+// they belong to. It is for a drive without a mounted volume: a volume says it in its SpoolState.
+func (d *Drive) Left() (int64, error) {
+	s := &store{files: d.files, guard: &d.guard, log: d.o.Log}
+	text, err := s.text()
+	if errors.Is(err, fs.ErrNotExist) { // no journal, or no folder: nothing could use what is there
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	var left int64
+	for _, e := range parse(text).entries {
+		left += max(1, e.size) // an empty file is one too
+	}
+	return left, nil
 }
 
 // speeds are those of a drive with a certain tape.

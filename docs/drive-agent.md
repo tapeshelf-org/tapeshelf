@@ -19,6 +19,7 @@ This is the design, for whoever works on it. **All of it is built**: the command
 | Who keeps the checksums | The main program, in its database, before the agent may keep a file beyond the end of the connection |
 | After a broken connection | The main program sees a drive that is gone. The agent finishes what is safe to finish, and offers the drive again when nothing runs in it |
 | Erase and Format | Both sides must agree within ten seconds before they begin. Nobody sends them twice |
+| Switching the computer off | Only if a variable of the agent allows it, and only if the agent itself finds that it is safe. The agent leaves a request in a folder, and systemd on the computer does it |
 
 ## The connection
 
@@ -97,6 +98,7 @@ In package `internal/tape/remote`, `Connection` turns calls into requests for th
 | the end of a context, `Abort` | `/calls/{c}/cancel` | see "Cancellation" |
 | | `/calls/{c}/go` | see "Erase and Format" |
 | | `/ping` | asks whether the other side answers |
+| | `/poweroff` | with the agreement below; see "Switching the computer off" |
 | `Digest` | `/volumes/{v}/digest` | all ranges first, then one answer for each. See "Reading a tape back" |
 
 - **Frames.** Requests and answers consist of frames: a letter for the kind, the length, a CRC-32C, and then JSON or up to 1 MiB of a file. A frame of its own completes a file, so one that was cut off never looks complete. The last frame of an answer says that it is the last one; without it, the call has failed. The agent checks the sum when a piece arrives. The spool stores its own pieces with a sum of its own, and checks that when the tape gets them, so that it needs nothing but `Write`. What happens in between, in the memory of the agent, only reading the tape back shows.
@@ -114,6 +116,35 @@ A request can arrive late: the computer was asleep, and wakes up an hour after t
 - If the context ends, the agent cancels it as the local drive does.
 - If the connection ends after `go`, the agent **finishes** the Format or Erase. Somebody wanted it, and a tape in the middle of it is of no use to anybody.
 - The main program never repeats it. It treats an interrupted Erase as today: the job looks at the tape, and if that is not blank it asks again. An interrupted Format uses up the number of the tape, as today.
+
+### Switching the computer off
+
+`internal/tape/remote/poweroff.go` has the side of the agent. The computer is on only for backups, so somebody has to switch it off after them, and that can be tapeshelf. Switching it on over the network is another thing, and not planned.
+
+**Who allows it.** Only `TAPESHELF_AGENT_POWEROFF_DIR`, a variable of the agent. The main program learns in the list of the drives whether it is set (`Computer.Power`), and has no way to set it. An agent without the variable, or from before it, sends no such field, and the main program then never asks. An older main program ignores the field. So the protocol keeps its number.
+
+**The container has no power over its computer**, and gets none: no capability, no D-Bus, no socket of Docker. The agent writes the file `request` into the folder, in one step with a rename. On the computer, `systemd/tapeshelf-poweroff.path` watches for it and starts `tapeshelf-poweroff.service`, which runs `systemctl poweroff`. Four things keep an old request from switching the computer off at its next start:
+
+- the path unit uses `PathChanged`, which does not look at what is there already when it starts;
+- the service deletes the request before it does anything, and stops if it cannot;
+- it leaves a request alone that is older than five minutes;
+- the agent takes back a request that nobody has taken: after five minutes, at its end, and at its next start.
+
+Nothing reads the request, so its text can do nothing. A folder that is missing or cannot be written is an error in the log of the agent, and `Computer.Power.Broken` for the main program. The agent never makes the folder, because nobody would look into one that is only in the container.
+
+**The agent decides whether it is safe**, whatever the main program says. It refuses, with the reason as a sentence, while
+
+- any call uses a drive, also one of an earlier connection: a tape is loaded, ejected, mounted, formatted or erased, or something is written into its chip. A mounted tape is one for a job, a check, a restore and a test alike;
+- a drive says that a tape moves in it, that it cleans itself or that it measures a new tape, or does not say what it does;
+- the journal of a spool has files that no index on a tape has, whichever job they are from. They would survive, but only the next job writes them or drops them.
+
+A tape that is in the drive and not mounted is no reason. Because a call takes time to find all of that out, what wants to use a drive meanwhile waits for the decision. After a yes, nothing begins any more: every drive is in the list with the work `poweroff`, so the main program sees drives that are gone, and jobs wait for them.
+
+**Late requests.** `/poweroff` takes the three steps of an Erase. So a request that was on the way while the computer slept does not switch it off when somebody has just woken it.
+
+**If the computer is still on after five minutes**, the agent takes the request back, offers its drives again, and says why in `Computer.Power.Failed`: nobody has taken the request, so the path unit is missing or watches another folder; or the computer has taken it and did not go off, and then its journal has the reason.
+
+**What else was possible:** the socket of D-Bus or of Docker in the container, which is power over the whole computer; a fixed command over `ssh`, which needs a key in the container and a server on the computer; `--pid=host` with a signal to systemd, which needs more rights than the drive does.
 
 ### The drive after a broken connection
 
@@ -284,6 +315,7 @@ The agent has no database and no web page. It needs a few variables; `compose.ag
 | `TAPESHELF_AGENT_SPOOL_DIR` | `/spool` | the folder for the spool; each drive gets a folder in it, named after its serial number |
 | `TAPESHELF_AGENT_SPOOL_GB` | `200` | how large it can become, for each drive. 1 GB of the disk always stays free |
 | `TAPESHELF_DRIVE_DEVICE` | `auto` | as for tapeshelf |
+| `TAPESHELF_AGENT_POWEROFF_DIR` | none | a folder of the computer for the request to switch it off. Without it, tapeshelf cannot do that |
 | `TAPESHELF_DEV` | `false` | a simulated drive in place of the real ones, for developers |
 
 With `http://`, the agent logs a warning at each start: everybody in the network can read the token and the files. Settings › Drives says the same on the card of the computer. It is allowed for a home network.

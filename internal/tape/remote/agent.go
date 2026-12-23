@@ -23,7 +23,10 @@ type AgentOptions struct {
 	// the same drive as long as it is attached. A drive with a spool is a spool.Drive. Nobody else may
 	// use these drives.
 	Drives func(context.Context) ([]tape.Drive, error)
-	Log    *slog.Logger
+	// Power switches the computer off when the main program asks for it and nothing speaks against
+	// it. nil does not allow it.
+	Power PowerSwitch
+	Log   *slog.Logger
 }
 
 // Agent is the side with the drives. It lives longer than a connection, because what a connection
@@ -46,6 +49,7 @@ type Agent struct {
 	asking   bool  // measure writes to the disk of a spool
 	calls    int   // that run, of all sessions
 	numbers  int64 // the last one that a drive, a volume or a call got
+	power    power
 }
 
 // offered is a drive in the list.
@@ -85,6 +89,15 @@ func (u *use) now() Work {
 func NewAgent(o AgentOptions) *Agent {
 	a := &Agent{o: o, timing: usual, wall: time.Now, changed: make(chan struct{}), uses: map[*use]bool{}}
 	a.limit, a.abort = context.WithCancel(context.Background())
+	if o.Power != nil {
+		// A request from before this process is over: whoever wanted it wants something else by now.
+		_, _ = o.Power.Release()
+		if err := o.Power.Usable(); err != nil {
+			o.Log.Error("tapeshelf cannot switch this computer off", "reason", err)
+		} else {
+			o.Log.Info("tapeshelf may switch this computer off when nothing uses its drives")
+		}
+	}
 	return a
 }
 
@@ -163,6 +176,13 @@ func (a *Agent) Shutdown(ctx context.Context) {
 	for {
 		a.mu.Lock()
 		left, changed := a.calls, a.changed
+		if left == 0 && a.power.off {
+			// The computer has the request long before it stops this process. If it has not taken it,
+			// somebody else stops the Agent, and nobody must find it later.
+			a.power.waits.Stop()
+			a.power.off = false
+			_, _ = a.o.Power.Release()
+		}
 		a.mu.Unlock()
 		if left == 0 {
 			a.abort()
@@ -204,10 +224,14 @@ func (a *Agent) number() int64 {
 	return a.numbers
 }
 
-// begin notes that a call uses a drive. It fails while something of an earlier connection does.
-func (a *Agent) begin(s *session, d *offered, w Work) (*use, error) {
+// begin notes that a call uses a drive. It fails while something of an earlier connection does, and
+// when the computer is being switched off.
+func (a *Agent) begin(ctx context.Context, s *session, d *offered, w Work) (*use, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if err := a.decided(ctx); err != nil {
+		return nil, err
+	}
 	if a.stopping || a.session != s {
 		return nil, tape.ErrDriveGone
 	}
@@ -361,8 +385,13 @@ func (a *Agent) list(s *session) driveList {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	list := driveList{Computer: a.o.Computer, Drives: []listedDrive{}}
+	list.Computer.Power = a.powerState()
 	for _, d := range a.offered {
-		list.Drives = append(list.Drives, listedDrive{d.number, d.info, d.spool, d.without, a.left(s, d.info.Serial), d.disk})
+		work := a.left(s, d.info.Serial)
+		if a.power.off {
+			work = PoweringOff
+		}
+		list.Drives = append(list.Drives, listedDrive{d.number, d.info, d.spool, d.without, work, d.disk})
 	}
 	return list
 }

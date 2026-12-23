@@ -66,10 +66,15 @@ func driveAgent(environ []string, logOutput io.Writer) error {
 	if err != nil {
 		return err
 	}
+	var power remote.PowerSwitch // not a nil PowerFolder, which would allow it
+	if dir := cfg.Agent.PowerOffDir.Value; dir != "" {
+		power = remote.PowerFolder(dir)
+	}
 	name, _ := os.Hostname()
 	agent := remote.NewAgent(remote.AgentOptions{
 		Computer: remote.Computer{Name: name, Version: buildVersion(), LTFS: installed, Start: cmp.Or(bootID(), "process "+rand.Text())},
 		Drives:   spool.Around(find, spool.Options{Dir: dir, Size: int64(cfg.Agent.SpoolGB.Value) * 1e9, Log: log}),
+		Power:    power,
 		Log:      log,
 	})
 	health := startHealth(log)

@@ -1,0 +1,14 @@
+# Switches the computer with the tape drive off. Only tapeshelf-poweroff.path starts it.
+# Nothing reads what is in the request: it only has to be there.
+[Unit]
+Description=Switch this computer off, because tapeshelf has asked for it
+ConditionPathExists=/srv/tapeshelf/poweroff/request
+
+[Service]
+Type=oneshot
+# Not for a request that is older than five minutes: whoever wanted it has given up.
+ExecCondition=/bin/sh -c 'test -n "$(find /srv/tapeshelf/poweroff/request -maxdepth 0 -type f -mmin -5)"'
+# The request goes first. If it cannot be deleted, the computer stays on, because
+# otherwise the request would still be there after the next start.
+ExecStart=/bin/rm /srv/tapeshelf/poweroff/request
+ExecStart=/bin/systemctl --no-block poweroff

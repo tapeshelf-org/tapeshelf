@@ -315,9 +315,14 @@ type Computer struct {
 	// Scheme is that of the address through which it reaches the main program: "http" without TLS,
 	// which only it can know, because TLS can end at a proxy. A program from before this field sends "".
 	Scheme string
+	// Power says that the main program may switch it off, and is nil if the Agent does not allow that
+	// or is from before this field. The main program asks only then, so an older Agent never gets a
+	// call that it does not know.
+	Power *PowerState `json:",omitempty"`
 }
 
-// Work is what still runs in a drive because of an earlier connection, or "".
+// Work is what still runs in a drive because of an earlier connection, or "". The main program does
+// not use a drive with any other value, also with one that it does not know.
 type Work string
 
 const (
@@ -329,6 +334,9 @@ const (
 	// Writing means that the tape gets what waited in the spool.
 	Writing    Work = "write"
 	Unmounting Work = "unmount"
+	// PoweringOff means that the computer is being switched off, and nothing begins any more. It is
+	// for all connections.
+	PoweringOff Work = "poweroff"
 )
 
 // check refuses a list that a program of ours would not send, and makes its texts short.
@@ -338,6 +346,9 @@ func (l *driveList) check() error {
 	}
 	for _, text := range []*string{&l.Computer.Name, &l.Computer.Version, &l.Computer.LTFS, &l.Computer.Start, &l.Computer.Scheme} {
 		*text = fit(*text, longestText)
+	}
+	if p := l.Computer.Power; p != nil {
+		p.Broken, p.Failed = fit(p.Broken, longestError), fit(p.Failed, longestError)
 	}
 	serials := map[string]bool{}
 	for i := range l.Drives {

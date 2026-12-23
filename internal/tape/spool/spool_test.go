@@ -1188,3 +1188,41 @@ func TestSpoolState(t *testing.T) {
 		r.ok(r.volume.Unmount())
 	})
 }
+
+// Left counts what no index on the tape has, whichever job it is from, and nothing else.
+func TestLeft(t *testing.T) {
+	t.Parallel()
+	in(t, func(t *testing.T) {
+		r := fast(t, Options{})
+		left := func(want int64) {
+			t.Helper()
+			if got, err := r.drive.Left(); got != want || err != nil {
+				t.Errorf("%d, %v, want %d", got, err, want)
+			}
+		}
+		left(0) // no journal yet
+		r.ok(r.volume.Begin(t.Context(), "key", tape.SpoolOptions{Everything: true, Total: 1e9}))
+		r.write("on the tape", 7*MB)
+		r.ok(r.volume.Sync())
+		r.write("a", 3*MB)
+		r.write("empty", 0)
+		r.marked()
+		r.write("after the mark", 2*MB) // the next job may not want it, and nobody knows that here
+		r.ok(r.volume.Leave())
+		<-r.volume.Done()
+		left(5*MB + 1)
+		r.start() // another process
+		left(5*MB + 1)
+		r.mount()
+		r.begin("key")
+		r.ok(r.volume.Unmount())
+		left(0)
+
+		r.disk.failing(func(op, _ string) error { return syscall.EIO })
+		if _, err := r.drive.Left(); !errors.Is(err, syscall.EIO) {
+			t.Errorf("%v", err)
+		}
+		r.disk.failing(func(op, _ string) error { return fs.ErrNotExist })
+		left(0) // the disk is not there, so the drive works without a spool
+	})
+}

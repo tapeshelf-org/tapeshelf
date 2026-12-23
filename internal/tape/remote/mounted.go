@@ -62,7 +62,7 @@ func (s *session) mount(c *call, d *offered) error {
 	if err := c.arguments(&args); err != nil {
 		return err
 	}
-	u, err := s.a.begin(s, d, Unmounting)
+	u, err := s.a.begin(c.ctx, s, d, Unmounting)
 	if err != nil {
 		return err
 	}

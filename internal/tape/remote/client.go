@@ -435,6 +435,25 @@ func (c *Connection) run(ctx context.Context, path string, args, value any, read
 	}
 }
 
+// PowerOff asks the Agent to switch its computer off. The error is errors.ErrUnsupported if its
+// settings do not allow that, and a tape.ErrBusy with the reason, as a sentence, if the Agent does not
+// do it now. After nil the drives are gone, and the connection ends soon; Computer().Power says it if
+// the computer stays on all the same.
+func (c *Connection) PowerOff(ctx context.Context) error {
+	if c.Computer().Power == nil {
+		return fmt.Errorf("the settings of the computer with the drive do not allow it: %w", errors.ErrUnsupported)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	_, err := c.run(ctx, "/poweroff", struct{}{}, nil, func(k *running) {
+		if ctx.Err() == nil {
+			k.tell("go")
+		}
+	})
+	return err
+}
+
 // ask is for a question that changes nothing, so nobody has to wait for the Agent when ctx ends.
 func (c *Connection) ask(ctx context.Context, path string, value any) error {
 	if err := ctx.Err(); err != nil {

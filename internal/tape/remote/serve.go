@@ -26,6 +26,7 @@ func (s *session) handler() http.Handler {
 	}
 	handle("/drives", s.drives)
 	handle("/ping", func(*call) error { return nil })
+	handle("/poweroff", s.powerOff)
 	onDrive := func(method string, f func(*call, *offered) error) {
 		handle("/drives/{d}/"+method, func(c *call) error {
 			d := s.drive(c.r.PathValue("d"))
@@ -38,7 +39,7 @@ func (s *session) handler() http.Handler {
 	// using is for what nothing else may run next to.
 	using := func(w Work, f func(*call, *offered) error) func(*call, *offered) error {
 		return func(c *call, d *offered) error {
-			u, err := s.a.begin(s, d, w)
+			u, err := s.a.begin(c.ctx, s, d, w)
 			if err != nil {
 				return err
 			}

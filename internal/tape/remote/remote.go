@@ -14,6 +14,7 @@
 //	/drives/{d}/…              status, load, eject, format, erase, chip, mount
 //	/volumes/{v}/…             what a volume can do
 //	/calls/{c}/cancel, …/go    for a call that runs
+//	/poweroff                  switches the computer off, see poweroff.go
 //
 // A drive and a volume have numbers that the Agent never uses twice, so a late call cannot reach
 // another one.
@@ -76,6 +77,8 @@ type timing struct {
 	// scan is how often the Agent looks for drives, watch how often it looks at a spool and says how
 	// far Digest is, and usage how often it asks a volume for its room.
 	scan, watch, usage time.Duration
+	// patience is how long the computer may take to switch itself off. Then the drives work again.
+	patience time.Duration
 	// closing is how long net/http takes from giving up a connection until it closes it. Only tests
 	// make it longer than nothing, to show that the order does not matter; see Connection.fail.
 	closing time.Duration
@@ -84,6 +87,7 @@ type timing struct {
 var usual = timing{
 	ping: 15 * time.Second, hello: 2 * time.Minute, agree: 10 * time.Second,
 	scan: 2 * time.Second, watch: time.Second, usage: 5 * time.Second,
+	patience: 5 * time.Minute,
 }
 
 func settings(t timing) *http.HTTP2Config {

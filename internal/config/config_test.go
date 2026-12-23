@@ -485,6 +485,7 @@ func TestMalformedValuesNameTheVariableAndHideTheValue(t *testing.T) {
 		{"TAPESHELF_AGENT_SERVER", "https://nas/hunter2"},
 		{"TAPESHELF_AGENT_TOKEN_FILE", "/nowhere/hunter2"},
 		{"TAPESHELF_AGENT_SPOOL_DIR", "hunter2"},
+		{"TAPESHELF_AGENT_POWEROFF_DIR", "hunter2"},
 		{"TAPESHELF_AGENT_SPOOL_GB", "0"},
 		{"TAPESHELF_AGENT_SPOOL_GB", "200GB"},
 		{"TAPESHELF_HUNTER", "hunter2"},
@@ -660,6 +661,7 @@ func TestVariablesMatchTheDocuments(t *testing.T) {
 		"TAPESHELF_DEMO": "nobody installs the sample data", "TAPESHELF_DEMO_TRAFFIC_DIR": "for the public demo", "TAPESHELF_DEMO_ADDRESS_HEADER": "for the public demo",
 		// compose.agent.yml has these.
 		"TAPESHELF_AGENT_SERVER": "for the agent", "TAPESHELF_AGENT_TOKEN_FILE": "for the agent", "TAPESHELF_AGENT_SPOOL_DIR": "for the agent", "TAPESHELF_AGENT_SPOOL_GB": "for the agent",
+		"TAPESHELF_AGENT_POWEROFF_DIR": "for the agent",
 	}
 	compose := read("compose.yml")
 	var want []string
@@ -737,16 +739,17 @@ func TestTheAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	type values struct {
-		server, dir, device Setting[string]
-		size                Setting[int]
+		server, dir, device, off Setting[string]
+		size                     Setting[int]
 	}
 	want := values{
 		Setting[string]{"https://nas.example.org/tapes", FromEnv, "TAPESHELF_AGENT_SERVER"},
 		Setting[string]{"/spool", FromDefault, "TAPESHELF_AGENT_SPOOL_DIR"},
 		Setting[string]{AnyDrive, FromDefault, "TAPESHELF_DRIVE_DEVICE"},
+		Setting[string]{"", FromDefault, "TAPESHELF_AGENT_POWEROFF_DIR"}, // never by itself
 		Setting[int]{200, FromDefault, "TAPESHELF_AGENT_SPOOL_GB"},
 	}
-	if got := (values{c.Agent.Server, c.Agent.SpoolDir, c.DriveDevice, c.Agent.SpoolGB}); got != want {
+	if got := (values{c.Agent.Server, c.Agent.SpoolDir, c.DriveDevice, c.Agent.PowerOffDir, c.Agent.SpoolGB}); got != want {
 		t.Errorf("LoadAgent = %+v\nwant %+v", got, want)
 	}
 	if got := c.Secrets.AgentToken.Reveal(); got != "ts_secret" {
@@ -754,7 +757,7 @@ func TestTheAgent(t *testing.T) {
 	}
 
 	c, err = LoadAgent([]string{"TAPESHELF_AGENT_SERVER=http://192.168.1.5:8420", "TAPESHELF_AGENT_TOKEN_FILE=" + token,
-		"TAPESHELF_AGENT_SPOOL_DIR=/mnt/fast/", "TAPESHELF_AGENT_SPOOL_GB=1500", "TAPESHELF_DRIVE_DEVICE=/dev/sg3"})
+		"TAPESHELF_AGENT_SPOOL_DIR=/mnt/fast/", "TAPESHELF_AGENT_SPOOL_GB=1500", "TAPESHELF_DRIVE_DEVICE=/dev/sg3", "TAPESHELF_AGENT_POWEROFF_DIR=/poweroff"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -762,9 +765,10 @@ func TestTheAgent(t *testing.T) {
 		Setting[string]{"http://192.168.1.5:8420", FromEnv, "TAPESHELF_AGENT_SERVER"},
 		Setting[string]{"/mnt/fast", FromEnv, "TAPESHELF_AGENT_SPOOL_DIR"},
 		Setting[string]{"/dev/sg3", FromEnv, "TAPESHELF_DRIVE_DEVICE"},
+		Setting[string]{"/poweroff", FromEnv, "TAPESHELF_AGENT_POWEROFF_DIR"},
 		Setting[int]{1500, FromEnv, "TAPESHELF_AGENT_SPOOL_GB"},
 	}
-	if got := (values{c.Agent.Server, c.Agent.SpoolDir, c.DriveDevice, c.Agent.SpoolGB}); got != want {
+	if got := (values{c.Agent.Server, c.Agent.SpoolDir, c.DriveDevice, c.Agent.PowerOffDir, c.Agent.SpoolGB}); got != want {
 		t.Errorf("LoadAgent = %+v\nwant %+v", got, want)
 	}
 

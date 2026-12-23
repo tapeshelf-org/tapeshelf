@@ -35,6 +35,14 @@ services:
       # The spool: files wait here for the tape. A fast disk with room for some
       # hundred GB; see TAPESHELF_AGENT_SPOOL_GB.
       - /srv/tapeshelf/spool:/spool
+      # Only if tapeshelf may switch this computer off; see "Let tapeshelf switch the
+      # computer off" in docs/install.md. It also needs the variable below and the two
+      # files of systemd/. Docker says so if the folder is missing.
+      # - type: bind
+      #   source: /srv/tapeshelf/poweroff
+      #   target: /poweroff
+      #   bind:
+      #     create_host_path: false
 
     environment:
       TZ: Europe/Berlin
@@ -42,6 +50,7 @@ services:
       TAPESHELF_AGENT_TOKEN_FILE: /run/secrets/drive_token
       # TAPESHELF_AGENT_SPOOL_GB: "200"
       # TAPESHELF_DRIVE_DEVICE: auto
+      # TAPESHELF_AGENT_POWEROFF_DIR: /poweroff
 
     secrets: [drive_token]
 

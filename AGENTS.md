@@ -415,6 +415,7 @@ err := registry.Use(ctx, serial, job.ID, func(drive tape.Drive) error {
 - `tape.BootOf(drive, boot)` is the start of the computer with the drive. Compare that, never `server.Options.Boot` alone, to learn whether the power was gone; `worktape.PowerWasGone` does it.
 - `GET /api/v1/drive-agent` is a stream with the scope `drive`, which no other scope includes and which stands alone in a token. After `101` the connection belongs to the `Hub`, which `server.Run` makes once for the process: it lives through a recovery of the catalog, and the setup does not close it. `net/http` does not close a hijacked connection at `Shutdown`, so `Hub.Close` does.
 - The `Hub` keeps the last refusal and the last end of a connection for Settings › Drives, and looks at the token of each connection every 25 seconds.
+- Only the agent switches its computer off, and only it decides whether that is safe: `poweroff.go` in `internal/tape/remote`. A new call that uses a drive goes through `begin`, so it counts as a reason to stay on. The two units in `systemd/` do the rest on the computer; read the reasons in `docs/drive-agent.md`, "Switching the computer off", before you change them. Never try them on a computer, only in a container with systemd.
 - A change of the protocol changes `testdata/protocol-1.txt`; read the comment of `TestNamesOnTheConnection` first. The e2e scenarios in `test/e2e/agent_test.go` run a real agent with a spool over the route, and kill either side.
 
 ### Write files to a tape

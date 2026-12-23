@@ -1,0 +1,14 @@
+# For the computer with the tape drive: waits for the request of the drive agent to
+# switch the computer off, and then starts tapeshelf-poweroff.service. docs/install.md,
+# "Let tapeshelf switch the computer off", says how to install both files. If the
+# folder is another one, change it here, in the service and in compose.agent.yml.
+[Unit]
+Description=Wait until tapeshelf asks to switch this computer off
+
+[Path]
+# PathChanged only sees a request that comes now. PathExists would also take one that
+# was there before, and switch the computer off again at every start.
+PathChanged=/srv/tapeshelf/poweroff/request
+
+[Install]
+WantedBy=multi-user.target

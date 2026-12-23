@@ -577,6 +577,26 @@ and this location next to the others of tapeshelf. The request has a token, so i
 
 Without the two headers, tapeshelf answers `426`. Settings › Drives then says under "A computer was refused" that the proxy has to pass on the headers `Upgrade` and `Connection`, and so does the log of the agent. Both sides send a ping when nothing has come for 15 seconds, so the 60 seconds of `proxy_read_timeout` are enough.
 
+### 4. Let tapeshelf switch the computer off
+
+You can skip this. Without it, tapeshelf never switches the computer off, and nothing in tapeshelf can change that: only the files on the computer with the drive can.
+
+The container gets no power over the computer. It writes a request into a folder, and systemd, which runs on the computer itself, sees the request and shuts the computer down in the usual way. This needs a Linux with systemd, such as Debian. As root, in the folder with the files of tapeshelf:
+
+```bash
+mkdir -p /srv/tapeshelf/poweroff && chmod 700 /srv/tapeshelf/poweroff
+cp systemd/tapeshelf-poweroff.path systemd/tapeshelf-poweroff.service /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now tapeshelf-poweroff.path
+```
+
+Then take the `#` away in `compose.agent.yml` from the volume with `/srv/tapeshelf/poweroff` and from `TAPESHELF_AGENT_POWEROFF_DIR`, and run `docker compose -f compose.agent.yml up -d`. The log of the agent says "tapeshelf may switch this computer off when nothing uses its drives", or why it cannot. For another folder, change it in `compose.agent.yml` and in both files of systemd.
+
+- **The computer decides itself whether it is safe**, whatever tapeshelf asks for. It stays on while a tape is mounted, loaded, ejected, formatted, erased, checked or tested, while a drive is cleaned or measures a new tape, and while files wait in the spool that are not on a tape.
+- **A request is used once.** It is deleted before the computer goes off, and one that is older than five minutes, or that is there when the computer starts, does nothing.
+- **If the computer is still on after five minutes**, the drive works again as before, and the log of the agent says what went wrong. Usually `tapeshelf-poweroff.path` does not run, or watches another folder: `systemctl status tapeshelf-poweroff.path`.
+- Whoever can write into that folder can switch the computer off, and nothing else. So only root may write there.
+
 ## What the container may do
 
 The container runs as root, with fewer rights than root on the NAS. Still, treat it as a part of the NAS: whoever can run commands in it can do much harm.
@@ -643,6 +663,7 @@ None of them is needed. Put them under `environment` in `compose.yml`, and run `
 | `TAPESHELF_AGENT_TOKEN_FILE` | none | only for the drive agent: a file with a token that has the scope `drive` |
 | `TAPESHELF_AGENT_SPOOL_DIR` | `/spool` | only for the drive agent: the folder for the spool of its drives |
 | `TAPESHELF_AGENT_SPOOL_GB` | `200` | only for the drive agent: how large the spool of a drive can become. 1 GB of the disk always stays free |
+| `TAPESHELF_AGENT_POWEROFF_DIR` | none | only for the drive agent: a folder of its computer into which it writes a request to switch the computer off. Without it, tapeshelf cannot do that; see "Let tapeshelf switch the computer off" above |
 | `TAPESHELF_DEMO` | `false` | serves sample data in place of everything that is real; see "Demo mode" in [product.md](product.md#demo-mode) |
 | `TAPESHELF_DEMO_TRAFFIC_DIR` | none | only for the public demo on the internet: a folder for the count of what it has sent this month. Demo mode then closes after 100 GB until the month ends; see [public-demo.md](public-demo.md). Without it, there is no such limit and no file |
 | `TAPESHELF_DEMO_ADDRESS_HEADER` | none | only for the public demo on the internet: the header in which the proxy in front of it names the address of a visitor, such as `Fly-Client-IP`. Demo mode then has a limit for each address; see [public-demo.md](public-demo.md#one-address). Set it only if the proxy always writes this header itself. Without it, there is no such limit |

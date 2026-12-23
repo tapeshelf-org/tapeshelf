@@ -71,6 +71,9 @@ type Agent struct {
 	SpoolDir Setting[string]
 	// SpoolGB is how large the spool of a drive can become.
 	SpoolGB Setting[int]
+	// PowerOffDir is a folder of the computer through which the agent asks it to switch itself off.
+	// Empty means that tapeshelf may not do that.
+	PowerOffDir Setting[string]
 }
 
 // Secrets holds the credentials for the notification channels, and the token of the agent.

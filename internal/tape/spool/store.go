@@ -129,7 +129,27 @@ func (s *store) note(l line) {
 // load returns what an earlier mount has left of a volume and key, up to its last mark. That is
 // nothing if the folder has files of others, or such of another version.
 func (s *store) load(volume, key string) []*entry {
-	text, err := do(context.Background(), s, onJournal, func() ([]byte, error) {
+	text, err := s.text()
+	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			s.log.Warn("the journal of the spool cannot be read", "err", err)
+		}
+		return nil
+	}
+	j := parse(text)
+	if j.head.Format != format || j.head.Volume != volume || j.head.Key != key || key == "" {
+		return nil
+	}
+	s.id = j.head.ID
+	if j.changed {
+		return nil
+	}
+	return slices.DeleteFunc(j.entries, func(e *entry) bool { return e.n > j.marked })
+}
+
+// text returns the journal as it is on the disk.
+func (s *store) text() ([]byte, error) {
+	return do(context.Background(), s, onJournal, func() ([]byte, error) {
 		names, err := s.files.Names()
 		if err != nil {
 			return nil, err
@@ -150,18 +170,20 @@ func (s *store) load(volume, key string) []*entry {
 		}
 		return text[:n], err
 	})
-	if err != nil {
-		if !errors.Is(err, fs.ErrNotExist) {
-			s.log.Warn("the journal of the spool cannot be read", "err", err)
-		}
-		return nil
-	}
-	return s.parse(text, volume, key)
 }
 
-func (s *store) parse(text []byte, volume, key string) []*entry {
-	var entries []*entry
-	first, changed, marked := true, false, int64(0)
+// journal is what a journal says, up to the first line that is damaged.
+type journal struct {
+	head line
+	// entries are the complete files that no index on the tape has.
+	entries []*entry
+	// marked is the last file in front of a mark, and changed what line.Changed says.
+	marked  int64
+	changed bool
+}
+
+func parse(text []byte) (j journal) {
+	first := true
 	for raw := range bytes.Lines(text) {
 		var sum uint32
 		var l line
@@ -174,25 +196,22 @@ func (s *store) parse(text []byte, volume, key string) []*entry {
 		}
 		switch {
 		case first:
-			if l.Format != format || l.Volume != volume || l.Key != key || key == "" {
-				return nil
+			j.head, first = l, false
+			if l.Format != format {
+				return j
 			}
-			s.id, first = l.ID, false
 		case l.File > 0:
-			entries = append(entries, &entry{n: l.File, path: l.Path, modTime: l.ModTime, size: l.Size, parts: l.Parts, complete: true})
+			j.entries = append(j.entries, &entry{n: l.File, path: l.Path, modTime: l.ModTime, size: l.Size, parts: l.Parts, complete: true})
 		case l.Mark > 0:
-			marked = l.Mark
+			j.marked = l.Mark
 		case l.Index > 0:
-			changed = false
-			entries = slices.DeleteFunc(entries, func(e *entry) bool { return e.n <= l.Index })
+			j.changed = false
+			j.entries = slices.DeleteFunc(j.entries, func(e *entry) bool { return e.n <= l.Index })
 		case l.Changed:
-			changed = true
+			j.changed = true
 		}
 	}
-	if changed {
-		return nil
-	}
-	return slices.DeleteFunc(entries, func(e *entry) bool { return e.n > marked })
+	return j
 }
 
 // begin empties the folder and starts a journal. The old one goes first, so whatever is left when

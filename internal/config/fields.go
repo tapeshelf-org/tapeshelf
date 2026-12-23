@@ -48,6 +48,7 @@ func (c *Config) agentFields() []field {
 		text("", "TAPESHELF_AGENT_SPOOL_DIR", &c.Agent.SpoolDir, "/spool", absolutePath),
 		// Only a start: the agent measures its disk, and Settings › Drives advises; see tapeshelf-63w.4.
 		number("", "TAPESHELF_AGENT_SPOOL_GB", &c.Agent.SpoolGB, 200, 1, 100000),
+		text("", "TAPESHELF_AGENT_POWEROFF_DIR", &c.Agent.PowerOffDir, "", optional(absolutePath)),
 	}
 }
 

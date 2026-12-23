@@ -7,7 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -136,5 +138,94 @@ func TestTheAgentNeedsItsVariables(t *testing.T) {
 	err = command(nil, append(environment("127.0.0.1:0", t.TempDir()), "TAPESHELF_AGENT_SERVER=https://nas.example.org"), io.Discard, io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "only for the command drive-agent") {
 		t.Errorf("tapeshelf = %v", err)
+	}
+}
+
+// Three files and a page have the same folder, and the two units keep the promises that only they can
+// keep: an old request never counts, and the request is gone before the computer goes off.
+func TestTheUnitsThatSwitchOff(t *testing.T) {
+	t.Parallel()
+	read := func(name ...string) string {
+		t.Helper()
+		text, err := os.ReadFile(filepath.Join(append([]string{"..", ".."}, name...)...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(text)
+	}
+	const folder = "/srv/tapeshelf/poweroff"
+	path, service := read("systemd", "tapeshelf-poweroff.path"), read("systemd", "tapeshelf-poweroff.service")
+	settings := func(unit string) (lines []string) {
+		for line := range strings.Lines(unit) {
+			if line = strings.TrimSpace(line); line != "" && line[0] != '#' && line[0] != '[' && !strings.HasPrefix(line, "Description=") {
+				lines = append(lines, line)
+			}
+		}
+		return lines
+	}
+	if got, want := settings(path), []string{"PathChanged=" + folder + "/request", "WantedBy=multi-user.target"}; !slices.Equal(got, want) {
+		t.Errorf("the path unit has %q, want %q", got, want)
+	}
+	want := []string{
+		"ConditionPathExists=" + folder + "/request",
+		"Type=oneshot",
+		`ExecCondition=/bin/sh -c 'test -n "$(find ` + folder + `/request -maxdepth 0 -type f -mmin -5)"'`,
+		"ExecStart=/bin/rm " + folder + "/request",
+		"ExecStart=/bin/systemctl --no-block poweroff",
+	}
+	if got := settings(service); !slices.Equal(got, want) {
+		t.Errorf("the service has %q, want %q", got, want)
+	}
+	for file, texts := range map[string][]string{
+		"compose.agent.yml": {"#   source: " + folder + "\n", "#   target: /poweroff\n", "# TAPESHELF_AGENT_POWEROFF_DIR: /poweroff\n"},
+		"docs/install.md":   {"mkdir -p " + folder + " ", "enable --now tapeshelf-poweroff.path\n"},
+	} {
+		text := read(filepath.FromSlash(file))
+		for _, want := range texts {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s has no %q", file, want)
+			}
+		}
+	}
+}
+
+// The agent offers it only with the variable, and says at its start whether it works.
+//
+// Not parallel: agentHealthFile is a variable of the package, and the signal is for the whole process.
+func TestTheAgentSaysWhetherItMaySwitchOff(t *testing.T) {
+	dir := t.TempDir()
+	token := filepath.Join(dir, "token")
+	if err := os.WriteFile(token, []byte("ts_x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	health := filepath.Join(dir, "health")
+	agentHealthFile = health
+	defer func() { agentHealthFile = filepath.Join(os.TempDir(), "tapeshelf-drive-agent") }()
+	for name, tt := range map[string]struct{ variable, want string }{
+		"allowed": {"TAPESHELF_AGENT_POWEROFF_DIR=" + dir, "may switch this computer off"},
+		"missing": {"TAPESHELF_AGENT_POWEROFF_DIR=" + filepath.Join(dir, "none"), "none is missing"},
+		"off":     {"TAPESHELF_AGENT_POWEROFF_DIR=", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			log := &logWatcher{addr: make(chan string, 1)}
+			ended := make(chan error, 1)
+			go func() {
+				ended <- command([]string{"drive-agent"}, []string{"TAPESHELF_AGENT_SERVER=http://127.0.0.1:1", "TAPESHELF_AGENT_TOKEN_FILE=" + token,
+					"TAPESHELF_AGENT_SPOOL_DIR=" + filepath.Join(dir, "spool"), "TAPESHELF_DEV=1", tt.variable}, io.Discard, log)
+			}()
+			waitFor(t, "the agent tries to connect", func() bool {
+				state, err := os.ReadFile(health)
+				return err == nil && strings.HasPrefix(string(state), "connecting: ")
+			})
+			if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-ended; err != nil {
+				t.Error(err)
+			}
+			if text := log.text.String(); !strings.Contains(text, tt.want) || tt.want == "" && strings.Contains(text, "switch this computer off") {
+				t.Errorf("the log has no %q:\n%s", tt.want, text)
+			}
+		})
 	}
 }
