@@ -7,6 +7,7 @@ import (
 
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection/restoring"
+	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/storage"
 )
 
@@ -24,6 +25,8 @@ type RestorePlan struct {
 	Seconds    int64            `json:"seconds"`
 	Own        string           `json:"own_folder"`
 	Original   string           `json:"original_folder"`
+	// OnlyDamaged is what only tapes have that are marked as damaged.
+	OnlyDamaged RestoreDamaged `json:"only_damaged"`
 	// The rest is only for a restore with as_of.
 	AsOf         *time.Time `json:"as_of"`
 	LeftOut      int64      `json:"left_out"`
@@ -37,8 +40,17 @@ type RestoreTape struct {
 	Place      string `json:"place"`
 	InDrive    bool   `json:"in_drive"`
 	CannotRead bool   `json:"cannot_read"` // no drive here can
+	Damaged    bool   `json:"damaged"`
 	Files      int64  `json:"files"`
 	Bytes      int64  `json:"bytes"`
+}
+
+// RestoreDamaged is a part of a restore, in JSON.
+type RestoreDamaged struct {
+	Files     int64    `json:"files"`
+	Bytes     int64    `json:"bytes"`
+	Estimated bool     `json:"estimated"`
+	Tapes     []string `json:"tapes"`
 }
 
 func toRestorePlan(p *restoring.Plan) RestorePlan {
@@ -51,11 +63,12 @@ func toRestorePlan(p *restoring.Plan) RestorePlan {
 		Tapes: each(p.Tapes, func(t collection.OnTapes) RestoreTape {
 			return RestoreTape{
 				ID: t.Tape.ID, Place: t.Tape.Place, InDrive: slices.Contains(p.InDrive, t.Tape.ID),
-				CannotRead: slices.Contains(p.CannotRead, t.Tape.ID), Files: t.Files, Bytes: t.Bytes,
+				CannotRead: slices.Contains(p.CannotRead, t.Tape.ID), Damaged: t.Tape.Condition == library.Damaged, Files: t.Files, Bytes: t.Bytes,
 			}
 		}),
 		Seconds: int64(p.Takes.Seconds()), Own: p.Own, Original: p.Original,
-		AsOf: asOf, LeftOut: p.LeftOut, LeftOutFiles: append([]string{}, p.LeftOutFiles...), OnNoTape: p.OnNoTape,
+		OnlyDamaged: RestoreDamaged{p.Rest.Files, p.Rest.Bytes, p.Rest.About, append([]string{}, p.Rest.Damaged()...)},
+		AsOf:        asOf, LeftOut: p.LeftOut, LeftOutFiles: append([]string{}, p.LeftOutFiles...), OnNoTape: p.OnNoTape,
 	}
 }
 

@@ -1270,6 +1270,8 @@ POST /api/v1/jobs answers 202: possible
 POST /api/v1/jobs answers default: Error
 POST /api/v1/jobs answers default: application/json
 POST /api/v1/jobs answers default: possible
+POST /api/v1/jobs body.allow_damaged_tapes: boolean
+POST /api/v1/jobs body.allow_damaged_tapes: can be left out
 POST /api/v1/jobs body.as_of: can be left out
 POST /api/v1/jobs body.as_of: format date-time !
 POST /api/v1/jobs body.as_of: null
@@ -4701,6 +4703,19 @@ answer RestorePlan.on_conflict: value skip
 answer RestorePlan.on_no_tape: always there
 answer RestorePlan.on_no_tape: format int64
 answer RestorePlan.on_no_tape: integer
+answer RestorePlan.only_damaged.bytes: always there
+answer RestorePlan.only_damaged.bytes: format int64
+answer RestorePlan.only_damaged.bytes: integer
+answer RestorePlan.only_damaged.estimated: always there
+answer RestorePlan.only_damaged.estimated: boolean
+answer RestorePlan.only_damaged.files: always there
+answer RestorePlan.only_damaged.files: format int64
+answer RestorePlan.only_damaged.files: integer
+answer RestorePlan.only_damaged.tapes: always there
+answer RestorePlan.only_damaged.tapes: array
+answer RestorePlan.only_damaged.tapes[]: string
+answer RestorePlan.only_damaged: always there
+answer RestorePlan.only_damaged: object
 answer RestorePlan.original_folder: always there
 answer RestorePlan.original_folder: string
 answer RestorePlan.own_folder: always there
@@ -4721,6 +4736,8 @@ answer RestoreTape.bytes: format int64
 answer RestoreTape.bytes: integer
 answer RestoreTape.cannot_read: always there
 answer RestoreTape.cannot_read: boolean
+answer RestoreTape.damaged: always there
+answer RestoreTape.damaged: boolean
 answer RestoreTape.files: always there
 answer RestoreTape.files: format int64
 answer RestoreTape.files: integer

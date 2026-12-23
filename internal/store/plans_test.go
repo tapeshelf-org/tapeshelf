@@ -452,6 +452,28 @@ func TestJobItemsPlans(t *testing.T) {
 	}
 }
 
+// The plan of a restore looks at every file of a folder, if a damaged tape has something of it.
+func TestRestorePlans(t *testing.T) {
+	s, queries := mustOpen(t, t.TempDir(), nil), generated(t, "restore")
+	for name, indexes := range map[string][]string{
+		"SumRestBelow": {"dirs_by_name (parent_id=?)", "files_by_name (dir_id=?)", "SEARCH v USING PRIMARY KEY (file_id=?)", "tape_files_by_content (content_id=?)",
+			"pack_members_by_content (content_id=?)", "tape_files_by_pack (pack_id=?)"},
+		"ListRestoreFilesOn": {"PRIMARY KEY (job=? AND n>?)", "restore_reads_by_file (job=? AND n=?"},
+	} {
+		steps := plan(t, s, queries[name])
+		for _, index := range indexes {
+			if !slices.ContainsFunc(steps, func(step string) bool { return strings.Contains(step, index) }) {
+				t.Errorf("%s does not use %s:\n%s", name, index, strings.Join(steps, "\n"))
+			}
+		}
+		for _, table := range []string{"files", "tape_files", "pack_members", "contents", "dirs", "past_versions"} {
+			if slices.ContainsFunc(steps, func(step string) bool { return strings.HasPrefix(step, "SCAN "+table) }) {
+				t.Errorf("%s reads all of %s:\n%s", name, table, strings.Join(steps, "\n"))
+			}
+		}
+	}
+}
+
 // Overview asks every second, also while a tape has a million files that were not read back.
 // So the query must look for one of them for each tape and must not list them.
 func TestUnverifiedTapesPlan(t *testing.T) {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
+	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/storage"
 )
 
@@ -197,6 +198,19 @@ func (w *work) begin(ctx context.Context) error {
 	to, at, err := w.destination(ctx, cmp.Or(w.r.To, own))
 	if err != nil {
 		return err
+	}
+	if w.r.AllowDamagedTapes {
+		// Before the list is made: needs finds out about a tape that is marked later.
+		all, err := w.Library.Tapes(ctx)
+		if err != nil {
+			return storeError{err}
+		}
+		w.c.Damaged = nil
+		for _, t := range all {
+			if t.Condition == library.Damaged {
+				w.c.Damaged = append(w.c.Damaged, t.Row)
+			}
+		}
 	}
 	w.c.Snapshot, w.c.TakenAt = snapshot.ID, snapshot.TakenAt
 	w.c.Started, w.c.To = true, to

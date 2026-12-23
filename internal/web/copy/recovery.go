@@ -225,8 +225,9 @@ func LostStepRebuild(volume, number, times string) string {
 
 // LostStepKeepAlone is LostStepKeepDamaged for a tape that nothing rebuilds. only are the files that nothing else has,
 // such as "3 files", or "". lost says that the tape is marked as lost, so that nothing can be restored from it now.
+// To restore first is still better: a tape that counts is read without a question, and a move takes its files along.
 func LostStepKeepAlone(tape, only string, lost, unlisted bool) string {
-	text := "Keep its files in the catalog. Nothing makes a new tape in its place, and tapeshelf restores nothing from a damaged tape."
+	text := "Keep its files in the catalog. Nothing makes a new tape in its place. No move reads a damaged tape, and a restore asks before it does."
 	if only != "" {
 		text += " Only " + tape + " has " + only + ". If it still reads, "
 		if lost {
@@ -242,7 +243,7 @@ func LostStepKeepAlone(tape, only string, lost, unlisted bool) string {
 }
 
 // LostUnlistedAlone is about files that nobody can count.
-const LostUnlistedAlone = "It can also have files that the catalog does not know, and tapeshelf cannot restore these from a damaged tape either. If its folder /_tapeshelf is damaged, no check can make the tape count again."
+const LostUnlistedAlone = "It can also have files that the catalog does not know, and tapeshelf can restore these only after a check has found them. If its folder /_tapeshelf is damaged, no check can make the tape count again."
 
 // A tape of snapshots. Nothing rebuilds it, so the pages say which snapshots are safe. A snapshot
 // is what the folders were at one time, so the last one is what somebody needs after a fire.
@@ -372,9 +373,9 @@ func LostConfirmDamaged(tape string) string {
 func LostConfirmDamagedAlone(tape, only string, unlisted bool) string {
 	text := "Mark " + tape + " as damaged? "
 	if only != "" {
-		text += "Only this tape has " + only + ". After that, tapeshelf cannot restore what only it has. "
+		text += "Only this tape has " + only + ". They count as safe nowhere after that. They can still be restored from it, after a question, as far as they can be read. "
 	} else {
-		text += "Everything on it that the catalog knows exists somewhere else, but tapeshelf restores nothing from it afterwards. "
+		text += "Everything on it that the catalog knows exists somewhere else, so a restore reads the other tapes afterwards. "
 	}
 	if unlisted {
 		text += LostUnlistedAlone + " "
@@ -397,10 +398,10 @@ func LostTooLate(successor string) string {
 
 func LostIsDamaged(tape string) string { return tape + " is marked as damaged" }
 
-const LostIsDamagedNote = "It does not count as a copy. Keep it until the volume is rebuilt, because some of it may still read. It counts again if a check reads all of it without an error."
+const LostIsDamagedNote = "It does not count as a copy. Keep it until the volume is rebuilt, because some of it may still read. A restore asks before it reads it, and only for what no other tape has. It counts again if a check reads all of it without an error."
 
 // LostIsDamagedSnapshots is LostIsDamagedNote for a tape that nothing rebuilds.
-const LostIsDamagedSnapshots = "It does not count as a copy, and no restore asks for it. It counts again if a check reads all of it without an error."
+const LostIsDamagedSnapshots = "It does not count as a copy. A restore asks before it reads it, and only for what no other tape has. It counts again if a check reads all of it without an error."
 
 func LostIsDestroyed(tape string) string { return tape + " is marked as destroyed" }
 

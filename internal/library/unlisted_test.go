@@ -40,7 +40,7 @@ func TestATapeCanBeUnlisted(t *testing.T) {
 	is.PartOf = "T002"
 	err = library.RefuseUnlisted([]library.Tape{is}, "Why.")
 	wantFault(t, err, fault.Conflict, "Why. Check T001 first")
-	if text := err.Error(); strings.Contains(text, "and rebuild it") || !strings.Contains(text, "restore the files that only T001 has, while it still counts.") || !strings.Contains(text, "Only then mark it as damaged") {
+	if text := err.Error(); strings.Contains(text, "and rebuild it") || !strings.Contains(text, "restore the files that only T001 has, while it still counts.") || !strings.Contains(text, "Then mark it as damaged") {
 		t.Errorf("an older copy: %v", err)
 	}
 	s.unlisted("T001", false)

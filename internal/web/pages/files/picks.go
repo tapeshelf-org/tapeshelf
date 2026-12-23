@@ -33,7 +33,7 @@ func ReadPicks(q url.Values) Picks {
 // PickOf returns the entry as a part of a selection, or "" if nothing of it can be restored.
 func PickOf(e collection.SelectedEntry) string {
 	switch {
-	case e.Files == 0:
+	case !some(e):
 		return ""
 	case e.File != nil:
 		return "file=" + selectFile(*e.File, e.Version)

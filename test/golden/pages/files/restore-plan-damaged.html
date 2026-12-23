@@ -1,0 +1,18 @@
+<section id="restore-plan-z2gl15mqjj8m" class="stack" aria-label="What the restore needs">
+  <div class="box box--inset">
+    <b>Tape needed</b>&#32;
+    <div class="small">
+      <code>T004</code>
+      &#32;· Games Vol. 1 · at home · marked as damaged ·&#32;
+      <span class="nowrap">2.0 GB</span>
+    </div>&#32;
+    <p class="hint">It goes into the queue. When it&#39;s its turn you get a notification to insert T004; finding and reading the files takes about 1 h.</p>&#32;
+  </div>
+  <div class="box box--warn">
+    <b>2 files are only on T004, which is marked as damaged.</b>
+    <p class="small">Some of these files may not be readable. Each file is compared with its checksum, and one that is not right does not come back. Nothing counts as safe again until you archive it anew.</p>
+    <div class="row">
+      <button type="button" id="restore-form:post:/jobs:true" class="btn btn--primary btn--44" hx-action="/jobs" hx-method="post" hx-target="#restore-form" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;allow_damaged_tapes&#34;:&#34;true&#34;}" hx-confirm="T004 is marked as damaged. Some of the files may not be readable. Each file is compared with its checksum, and one that is not right does not come back. Nothing counts as safe again until you archive it anew. Read it all the same?">Restore from T004…</button>
+    </div>
+  </div>
+</section>

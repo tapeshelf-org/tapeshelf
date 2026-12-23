@@ -32,7 +32,7 @@ Open **Files** and then **Search**.
 
 You should see a line for each file, with its size, the tape that has it, and whether it is `still on the NAS` or `deleted from the NAS`. Below the files are the items to which they belong, such as the whole folder of a game, so that you can take all of it.
 
-What you ticked stays selected while you search for something else, so one restore can have files from several searches and several tapes. **Select nothing** starts again. You can tick at most 100 files and folders one by one; a folder counts as one, with everything in it. A file without a box is on no tape that can be read, and its line says so.
+What you ticked stays selected while you search for something else, so one restore can have files from several searches and several tapes. **Select nothing** starts again. You can tick at most 100 files and folders one by one; a folder counts as one, with everything in it. A file without a box is on no tape that can be read, and its line says so. If only a damaged tape has it, the line says that, and [you can still try](#from-a-damaged-tape).
 
 ## Find it by its folder
 
@@ -94,6 +94,23 @@ A tape is only read, so a restore cannot damage what is on it, and its write-pro
 
 While a file is being restored, its name begins with `.tapeshelf-restore-`. A file with its own name is complete.
 
+## From a damaged tape
+
+A tape that is marked as damaged does not count, but a part of it can often still be read. If nothing else has a file that you want, tapeshelf can try.
+
+1. Tick what you want. A box below **Tape needed** says how many files are only on a damaged tape, and on which.
+2. Press the button in that box, such as "Restore from T004…". If other tapes have a part of what you ticked, it is called "Restore all, also from T004…", and **Restore · add to queue** brings back only the rest.
+3. Read the question and confirm it. Then go on as in [Insert the tape](#insert-the-tape), with the write-protect tab of the tape closed.
+
+You should see the job under **Done**. What could not be read is in its log, and the rest is in the folder that you chose. Each file was compared with its checksum: one that is not right does not come back.
+
+- Nothing is written to the damaged tape, and it stays damaged.
+- The files are not safe yet. They count as archived only when they are on another tape. So put them into a folder of a collection, and archive them.
+- If the drive cannot open the tape at all, the job ends and says so. [Clean the drive](tapes.md#clean-the-drive) and try once more.
+- A tape that is lost, destroyed or replaced cannot be used like that.
+
+If you have not marked the tape yet, restore first and mark it afterwards. Then there is no question, and a move takes its files along.
+
 ## A folder as it was
 
 This is for collections of the kind Snapshot. Open **Collections**, and press **Open** at the collection. The page with its snapshots opens.
@@ -145,4 +162,4 @@ curl -H "Authorization: Bearer $TOKEN" -d "$WHAT" "$NAS/api/v1/jobs?dry_run=true
 curl -H "Authorization: Bearer $TOKEN" -d "$WHAT" "$NAS/api/v1/jobs"
 ```
 
-You should see the job with its number, in `id`, and its tapes. It waits for its tape like any other. For single files, for a snapshot, and for what happens with files that are there already, see "How a restore works" and "Worked examples" in [api.md](../api.md#worked-examples).
+You should see the job with its number, in `id`, and its tapes. It waits for its tape like any other. If only a damaged tape has the files, the answer says so, and `"allow_damaged_tapes": true` in the request is the confirmation. For single files, for a snapshot, and for what happens with files that are there already, see "How a restore works" and "Worked examples" in [api.md](../api.md#worked-examples).

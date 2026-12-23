@@ -75,21 +75,22 @@ const (
 
 // The fields of the form, besides those of routes.RestoreView.
 const (
-	fieldCursor  = "cursor"   // where the page of the list begins
-	fieldOf      = "of"       // the list to which the cursor belongs
-	fieldWas     = "was"      // the collection to which the folder belongs
-	fieldThen    = "then"     // the time to which the selection belongs
-	fieldNext    = "next"     // the button for the next page, with its cursor
-	fieldFirst   = "first"    // the button for the first page
-	fieldOpen    = "open"     // the button of a folder
-	fieldAll     = "all"      // the button that selects what the page shows
-	fieldClear   = "clear"    // the button that selects nothing
-	fieldAnytape = "anywhere" // the button that looks on all tapes
-	fieldRound   = "round"    // how often the page has gone on by itself
-	fieldStop    = "stop"     // the button that stops that
-	fieldLatest  = "latest"   // the button that goes back from a snapshot to now
-	fieldShow    = "show"     // the button that opens the versions of a thing, or closes them
-	fieldBoth    = "both"     // the button that selects all versions that are open
+	fieldCursor  = "cursor"              // where the page of the list begins
+	fieldOf      = "of"                  // the list to which the cursor belongs
+	fieldWas     = "was"                 // the collection to which the folder belongs
+	fieldThen    = "then"                // the time to which the selection belongs
+	fieldNext    = "next"                // the button for the next page, with its cursor
+	fieldFirst   = "first"               // the button for the first page
+	fieldOpen    = "open"                // the button of a folder
+	fieldAll     = "all"                 // the button that selects what the page shows
+	fieldClear   = "clear"               // the button that selects nothing
+	fieldAnytape = "anywhere"            // the button that looks on all tapes
+	fieldRound   = "round"               // how often the page has gone on by itself
+	fieldStop    = "stop"                // the button that stops that
+	fieldLatest  = "latest"              // the button that goes back from a snapshot to now
+	fieldShow    = "show"                // the button that opens the versions of a thing, or closes them
+	fieldBoth    = "both"                // the button that selects all versions that are open
+	fieldDamaged = "allow_damaged_tapes" // the button that also reads damaged tapes
 
 	otherFolder = "other" // of RestoreView.To
 )
@@ -401,7 +402,9 @@ func (h *RestoreHandler) Plan(w http.ResponseWriter, r *http.Request) {
 	if err == nil && d.plan == nil {
 		var selected collection.Selected
 		selected, err = h.app.Selected(r.Context(), ask.selection())
-		d.selected = selected.Tapes
+		if d.selected = selected.Tapes; selected.Files == 0 {
+			d.selected = selected.Rest.Tapes
+		}
 	}
 	if err != nil {
 		h.render.FailLoad(w, r, ask.planID(), err)
@@ -417,6 +420,8 @@ type planData struct {
 	plan     *restoring.Plan // nil if the restore is refused
 	refused  string
 	selected []collection.OnTapes // the tapes, if it is refused
+	// damaged means that only tapes marked as damaged have what is selected, and that plan reads these.
+	damaged bool
 }
 
 // plan asks for the dry run. A restore that is refused has the reason, but not yet its tapes.
@@ -428,11 +433,20 @@ func plan(ctx context.Context, a PlanApp, ask request) (d planData, err error) {
 	if d.trips, err = a.Trips(ctx); err != nil {
 		return d, err
 	}
-	params, err := json.Marshal(ask.job())
+	restore := ask.job()
+	params, err := json.Marshal(restore)
 	if err != nil {
 		return d, err
 	}
 	d.plan, err = a.DryRunJob(ctx, restoring.Name, params)
+	if err != nil && len(damagedOf(app.Explain(err))) > 0 {
+		// Nothing can be restored without the question, so the plan is about the answer to it.
+		restore.AllowDamagedTapes, d.damaged = true, true
+		if params, err = json.Marshal(restore); err != nil {
+			return d, err
+		}
+		d.plan, err = a.DryRunJob(ctx, restoring.Name, params)
+	}
 	if err == nil {
 		return d, nil
 	}
@@ -444,9 +458,18 @@ func plan(ctx context.Context, a PlanApp, ask request) (d planData, err error) {
 	return d, nil
 }
 
+// damagedOf returns the tapes marked as damaged that alone have what is selected, if that is the fault.
+func damagedOf(f *fault.Error) []string {
+	tapes, _ := f.Details["tapes"].([]string)
+	return tapes
+}
+
 // refusal is the message of a fault. The folder or "The date" takes the place of the name of
 // its field.
 func refusal(f *fault.Error, folder string) string {
+	if tapes := damagedOf(f); len(tapes) > 0 {
+		return copy.RestoreDamagedNow(and(tapes), len(tapes) == 1)
+	}
 	if reason, ok := strings.CutPrefix(f.Message, "as_of "); ok && f.Details["field"] == "as_of" {
 		return copy.RestoreDate + " " + reason
 	}
@@ -470,7 +493,9 @@ func (h *RestoreHandler) Queue(w http.ResponseWriter, r *http.Request) {
 		h.refuse(w, r, ask, f)
 		return
 	}
-	params, err := json.Marshal(ask.job())
+	restore := ask.job()
+	restore.AllowDamagedTapes = r.PostForm.Get(fieldDamaged) != ""
+	params, err := json.Marshal(restore)
 	if err == nil {
 		_, err = h.app.QueueJob(r.Context(), job.Spec{Kind: restoring.Name, Params: params})
 	}
@@ -498,7 +523,9 @@ func (h *RestoreHandler) refuse(w http.ResponseWriter, r *http.Request, ask requ
 	case "files", "as_of":
 		place = filesErrorID
 	default:
-		h.render.FailAction(w, r, restoreID, err)
+		shown := *f
+		shown.Message = refusal(f, ask.job().To)
+		h.render.FailAction(w, r, restoreID, &shown)
 		return
 	}
 	message := refusal(f, ask.job().To)
@@ -738,22 +765,23 @@ func (d restoreData) valueOf(one hit) (name, value string) {
 func valueOf(one hit, of, home string) (name, value string) {
 	switch {
 	case one.file != nil:
-		for _, v := range slices.Backward(one.file.Versions) {
-			if v.Restorable() {
-				return "file", selectFile(*one.file, v.N)
-			}
+		if n := one.file.Newest(); n > 0 {
+			return "file", selectFile(*one.file, n)
 		}
 	case one.item != nil:
-		if one.item.Select(home).Files > 0 {
+		if some(one.item.Select(home)) {
 			return "item", number(one.item.ID)
 		}
 	case one.folder != nil:
-		if one.folder.Select(of, home).Files > 0 {
+		if some(one.folder.Select(of, home)) {
 			return "folder", selectFolder(of, one.folder.Path)
 		}
 	}
 	return "", ""
 }
+
+// some says whether something of an entry can be restored, be it after a question.
+func some(e collection.SelectedEntry) bool { return e.Files+e.Rest.Files > 0 }
 
 // find fills in the list.
 func (h *RestoreHandler) find(ctx context.Context, d *restoreData, late func() bool) error {

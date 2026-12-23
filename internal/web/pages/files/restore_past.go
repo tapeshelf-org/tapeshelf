@@ -152,7 +152,7 @@ func (p pastData) checkbox(e collection.PastEntry) (name, value string) {
 // onSomeTape says whether the plan would find a tape for a file of a snapshot.
 func onSomeTape(f collection.File) bool {
 	return slices.ContainsFunc(f.Versions, func(v collection.FileVersion) bool {
-		return v.Restorable() || slices.ContainsFunc(v.Locations, func(l collection.Location) bool { return l.Tape.Condition == library.OK && l.Size >= v.Size })
+		return v.Restorable() || v.InRest() || slices.ContainsFunc(v.Locations, func(l collection.Location) bool { return l.Tape.Condition == library.OK && l.Size >= v.Size })
 	})
 }
 
@@ -316,6 +316,10 @@ func (d restoreData) pastHit(e collection.PastEntry, inside bool, now time.Time)
 			vm.Size = format.Bytes(f.Size)
 			if entry, ok := f.Select(0, d.home()); ok {
 				vm.Tapes, vm.Volume = tapesOf(entry.Tapes)
+				if entry.Rest.Files > 0 {
+					vm.Tapes, vm.Volume = tapesOf(entry.Rest.Tapes)
+					vm.Note = join(vm.Note, onlyDamaged(entry.Rest))
+				}
 			}
 		}
 		e.Folder = &collection.PastFolder{Path: f.Path}

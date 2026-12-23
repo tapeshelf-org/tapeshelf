@@ -235,6 +235,57 @@ func (q *Queries) ListRestoreFiles(ctx context.Context, arg ListRestoreFilesPara
 	return items, nil
 }
 
+const listRestoreFilesOn = `-- name: ListRestoreFilesOn :many
+SELECT f.job, f.n, f.path, f.file_id, f.version, f.sha256, f.failed, f.done FROM restore_files f
+WHERE f.job = ?1 AND f.n > ?2 AND EXISTS (SELECT 1 FROM restore_reads r WHERE r.job = f.job AND r.n = f.n AND r.tape_id = ?3)
+ORDER BY f.n LIMIT ?4
+`
+
+type ListRestoreFilesOnParams struct {
+	Job   int64
+	After int64
+	Tape  int64
+	Count int64
+}
+
+// The files of which something has to be read from a tape.
+func (q *Queries) ListRestoreFilesOn(ctx context.Context, arg ListRestoreFilesOnParams) ([]RestoreFile, error) {
+	rows, err := q.db.QueryContext(ctx, listRestoreFilesOn,
+		arg.Job,
+		arg.After,
+		arg.Tape,
+		arg.Count,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RestoreFile
+	for rows.Next() {
+		var i RestoreFile
+		if err := rows.Scan(
+			&i.Job,
+			&i.N,
+			&i.Path,
+			&i.FileID,
+			&i.Version,
+			&i.Sha256,
+			&i.Failed,
+			&i.Done,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRestoreParts = `-- name: ListRestoreParts :many
 SELECT job, n, path, file_id, version, sha256, failed, done FROM restore_files WHERE job = ? AND done <> '' ORDER BY n
 `
@@ -350,6 +401,104 @@ func (q *Queries) SetRestoreFile(ctx context.Context, arg SetRestoreFileParams) 
 		arg.N,
 	)
 	return err
+}
+
+const setRestoreFileVersion = `-- name: SetRestoreFileVersion :exec
+UPDATE restore_files SET version = ?, sha256 = ?, failed = '', done = '' WHERE job = ? AND n = ?
+`
+
+type SetRestoreFileVersionParams struct {
+	Version int64
+	Sha256  []byte
+	Job     int64
+	N       int64
+}
+
+// Another version takes the place of one that cannot be read.
+func (q *Queries) SetRestoreFileVersion(ctx context.Context, arg SetRestoreFileVersionParams) error {
+	_, err := q.db.ExecContext(ctx, setRestoreFileVersion,
+		arg.Version,
+		arg.Sha256,
+		arg.Job,
+		arg.N,
+	)
+	return err
+}
+
+const sumRestBelow = `-- name: SumRestBelow :many
+WITH RECURSIVE tree (id) AS (
+    SELECT CAST(?2 AS INTEGER)
+    UNION ALL
+    SELECT d.id FROM tree CROSS JOIN dirs d ON d.parent_id = tree.id)
+SELECT CAST(coalesce(s.tapes, '') AS TEXT) AS tapes, CAST(s.split AS INTEGER) AS split, count(*) AS files, CAST(sum(s.size) AS INTEGER) AS bytes
+FROM (SELECT c.size,
+        iif(EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = c.id AND t.size < c.size), newest.file, 0) AS split,
+        (SELECT group_concat(has.tape, ' ') FROM (
+            SELECT t.tape_id * 2 + t.readable AS tape FROM tape_files t WHERE t.content_id = c.id AND t.size = c.size
+            UNION ALL
+            SELECT t.tape_id * 2 + t.readable FROM pack_members m CROSS JOIN tape_files t ON t.pack_id = m.pack_id WHERE m.content_id = c.id) has) AS tapes
+    FROM (SELECT f.id AS file, iif(f.content_id IS NOT NULL AND (
+                EXISTS (SELECT 1 FROM tape_files t JOIN tapes b ON b.id = t.tape_id WHERE t.content_id = f.content_id AND b.condition IN ('ok', 'damaged'))
+                OR EXISTS (SELECT 1 FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id JOIN tapes b ON b.id = t.tape_id WHERE m.content_id = f.content_id AND b.condition IN ('ok', 'damaged'))),
+            f.content_id,
+            (SELECT v.content_id FROM past_versions v WHERE v.file_id = f.id AND (
+                EXISTS (SELECT 1 FROM tape_files t JOIN tapes b ON b.id = t.tape_id WHERE t.content_id = v.content_id AND b.condition IN ('ok', 'damaged'))
+                OR EXISTS (SELECT 1 FROM pack_members m JOIN tape_files t ON t.pack_id = m.pack_id JOIN tapes b ON b.id = t.tape_id WHERE m.content_id = v.content_id AND b.condition IN ('ok', 'damaged')))
+            ORDER BY v.n DESC LIMIT 1)) AS content
+        FROM tree CROSS JOIN files f ON f.dir_id = tree.id LEFT JOIN contents a ON a.id = f.content_id
+        WHERE coalesce(a.archived, 0) = 0 AND (CAST(?1 AS INTEGER) = 0 OR f.item_id = ?1)
+            AND (f.nas <> 2 OR EXISTS (SELECT 1 FROM past_versions v WHERE v.file_id = f.id)
+                OR EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = f.content_id AND t.file_id = f.id)
+                OR EXISTS (SELECT 1 FROM pack_members m WHERE m.content_id = f.content_id AND m.file_id = f.id))) newest
+    CROSS JOIN contents c ON c.id = newest.content
+    WHERE c.archived = 0) s
+GROUP BY s.tapes, s.split
+`
+
+type SumRestBelowParams struct {
+	Item int64
+	Dir  int64
+}
+
+type SumRestBelowRow struct {
+	Tapes string
+	Split int64
+	Files int64
+	Bytes int64
+}
+
+// What no tape has as a copy that counts of a directory and everything below it, by the tapes that have it all the
+// same: one row for each different set of tapes, as in SumSnapshotBelow. Of each file, it is the newest version that is on
+// a tape in the right condition, as a restore takes it. With an item, only the files of that one. A file in parts has a
+// row of its own, with its number in split, because several tapes together can have it. A file that was moved before a
+// tape got it under this path comes back where it went, so it is not here. Most files are archived, and nothing else is
+// looked up for these.
+func (q *Queries) SumRestBelow(ctx context.Context, arg SumRestBelowParams) ([]SumRestBelowRow, error) {
+	rows, err := q.db.QueryContext(ctx, sumRestBelow, arg.Item, arg.Dir)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SumRestBelowRow
+	for rows.Next() {
+		var i SumRestBelowRow
+		if err := rows.Scan(
+			&i.Tapes,
+			&i.Split,
+			&i.Files,
+			&i.Bytes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const sumRestoreReads = `-- name: SumRestoreReads :many

@@ -252,16 +252,23 @@ func newPicked(d panelData, reading *restoring.Reading) *PickedVM {
 		vm.Problem = copy.RestoreTooMany(strconv.Itoa(routes.MaxSelected))
 		return vm
 	}
-	vm.Ready = reading.Files > 0
-	if vm.Size = format.Bytes(reading.Bytes); reading.About {
+	vm.Ready = reading.Files+reading.Rest.Files > 0
+	bytes, about, tapes := reading.Bytes, reading.About, reading.Tapes
+	if reading.Files == 0 {
+		bytes, about, tapes = reading.Rest.Bytes, reading.Rest.About, reading.Rest.Tapes
+	}
+	if vm.Size = format.Bytes(bytes); about {
 		vm.Size = copy.RestoreAbout(vm.Size)
 	}
-	vm.Tapes = files.Needed(reading.Tapes, reading.InDrive, reading.CannotRead, d.places, d.trips)
+	vm.Tapes = files.Needed(tapes, reading.InDrive, reading.CannotRead, d.places, d.trips)
 	none := 0
 	for _, e := range reading.Entries {
-		if e.Files == 0 {
+		if e.Files+e.Rest.Files == 0 {
 			none++
 		}
+	}
+	if reading.Rest.Files > 0 {
+		vm.Notes = append(vm.Notes, copy.FilesOnlyDamagedSome(files.And(reading.Rest.Damaged())))
 	}
 	if none > 0 {
 		vm.Notes = append(vm.Notes, copy.SummaryCannotNow(format.Count(none), none == 1))
@@ -328,6 +335,10 @@ func newPanel(d panelData) *PanelVM {
 		if n := waiting(e.EntryFiles); n > 0 {
 			vm.Notes = append(vm.Notes, copy.SummaryNewer(format.Count(n), n == 1))
 		}
+	case e.Files.Rest.Files > 0:
+		vm.Why = copy.FilesOnlyDamaged
+		vm.Restore = &ui.BtnProps{Label: copy.SummaryRestore, Href: routes.RestorePath(s.Path), Size: ui.Size40}
+		says = []string{vm.Why}
 	default:
 		vm.Why, vm.Wait, vm.Lost = cannot(e.EntryFiles, held)
 		says = []string{cmp.Or(vm.State, vm.Why)}

@@ -1041,7 +1041,7 @@ How a migration works:
   - something on an old tape is on no new one that is good, or the catalog may lack files of an old tape; `details.tapes` has those old tapes
   - the new tapes lack files that nobody had, and `missing_files` is not their number; `details.missing_files` has it. Show the lists of `GET /tapes/{id}/missing` before you send it
   - an older copy that is marked as damaged has files that are neither on the NAS nor on a tape that counts, and `left_behind_files` is not their number. The job does not read such a tape, so these files are on no new one. `details.left_behind_files` has the number of all of them, 0 if there are none any more, and `details.tapes` the tapes
-  - the catalog may lack files of such a tape, for example because the list on it was damaged when the catalog was recovered. Nobody can say how many these are. `details.tapes` has the tapes. If you can still read the tape, copy what only it has first; or send `"give_up_unknown_files": true`. The field is only for this case, as in `retire`: none of the other refusals goes away with it
+  - the catalog may lack files of such a tape, for example because the list on it was damaged when the catalog was recovered. Nobody can say how many these are. `details.tapes` has the tapes. If you can still read the tape, restore what only it has first, with `allow_damaged_tapes`; or send `"give_up_unknown_files": true`. The field is only for this case, as in `retire`: none of the other refusals goes away with it
 
 How a computer with tape drives connects ([drive-agent.md](drive-agent.md) has the protocol after the upgrade):
 
@@ -1134,6 +1134,12 @@ How a restore works (`POST /jobs` with `kind: "restore"`; see "Worked examples")
   - `conflict` with the same field: the snapshot has nothing of what is selected.
   - A folder can have `only` with `new`, `changed`, `deleted` or `replaced`: then only that part of it comes back, as `GET /collections/{id}/snapshots/files` lists it. `bad_request` with the field `only` if it needs a next snapshot and there is none.
   - The numbers are exact. Only if two entries ask for different parts of the same folder are they estimated, because a file can be in both. The answer of a dry run names what was there and is not in the snapshot. "Restoring a snapshot" in [product.md](product.md#restoring-a-snapshot) has the rules.
+- **`allow_damaged_tapes`** with `true` means that the job also reads tapes that are marked as damaged. Without it, it never does, and the answer is `conflict` if only such tapes have what is selected. `details.tapes` names them. The field says that you know what this means: some files may not be readable, each file is compared with its checksum, and nothing counts as archived again until it is archived anew.
+  - The job reads from a damaged tape only what no tape that counts has, or could not give. The tape stays damaged, and nothing is written to it.
+  - If the last version of a file cannot be read there, the last older one comes back that a tape has that counts. If `files` names the file, no other version takes its place.
+  - If LTFS cannot open a damaged tape, the job goes on without it, and does not stop because of that. If the tape only needs a repair, the job waits once until it is inserted with its write-protect tab closed, as for any other tape.
+  - Lost, destroyed, replaced and retired tapes are not read with it either.
+  - A dry run says in `only_damaged` how much only damaged tapes have, also without the field.
 - The answer is `conflict` if no tape that counts has any of it, and if there is certainly not enough room; then `details` has `free_bytes` and `needed_bytes`.
 - Steps: `plan` makes the list of files and tapes, `read` reads one tape after the other, in its order, and `verify` checks the files that were in parts. All others are checked while they are read, before they get their names.
 - The job waits with `tape` for one tape after the other, but takes each that it still needs. `POST /jobs/{id}/skip` lets other jobs run meanwhile, as for every job that waits. `tapes` has all of them in the order in which they are read, those that are done first. `tape_index` says which one the job reads or asks for now, from 1 on, and `tape_count` how many there are. If somebody inserts a later one first, the order changes. The same goes for `drive_check`.
@@ -1160,8 +1166,10 @@ type RestorePlan struct {
     FreeBytes *int64 // where the files go; null if that is on several disks
     // in the order in which the job asks for them; CannotRead: no drive here can, so what only this tape has
     // does not come back. If that is so for all of them, a restore is refused with `conflict`, but not this
-    // request
-    Tapes []struct { ID, Place string; InDrive, CannotRead bool; Files, Bytes int64 }
+    // request. Damaged: it is marked so, and is only here with allow_damaged_tapes
+    Tapes []struct { ID, Place string; InDrive, CannotRead, Damaged bool; Files, Bytes int64 }
+    // what only tapes have that are marked as damaged; in Files, Bytes and Tapes only with allow_damaged_tapes
+    OnlyDamaged struct { Files, Bytes int64; Estimated bool; Tapes []string }
     Seconds int64    // about how long it takes, without fetching the tapes
     OwnFolder, OriginalFolder string // "to" for a folder of its own, and for where the files were
 

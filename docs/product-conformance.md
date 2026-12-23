@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 23, 2026: 1432 decisions; 1409 with a test, 23 not testable here; none waits for an issue.
+As of December 23, 2026: 1440 decisions; 1417 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -536,8 +536,8 @@ As of December 23, 2026: 1432 decisions; 1409 with a test, 23 not testable here;
 | If the catalog knows no file of a damaged tape, the page of the rebuild offers the check in place of the plan. | `internal/web/pages/recovery` `TestRebuild` (golden `rebuild-no-file-is-known`), `TestRebuildSays`; `test/e2e` `TestRebuildADamagedTapeWithoutAList` |
 | Until then such a tape is neither copied, moved nor rebuilt; marked as damaged, it is rebuilt, and the job says that there can have been more. | `internal/collection/copying` `TestNoCopyOfATapeWithoutAList`; `internal/collection/rebuilding` `TestMoveRefusesATapeWithoutAList`, `TestRebuildATapeWithoutAList`; `internal/library/checking` `TestOthersDoNotTakeATapeWithoutAList` |
 | No text tells anybody to mark an older copy or a tape of snapshots as damaged and rebuild it; while it counts, the texts and the refused move say to restore first what only it has, and whoever does it has the files on another tape. | `internal/library` `TestATapeCanBeUnlisted`; `internal/web/pages/tapes` `TestUnlisted`; `internal/web/pages/recovery` `TestATapeThatNothingRebuilds`; `internal/web/pages/jobs` `TestProblemCards`; `internal/web/pages/tapecopy` `TestADamagedOlderCopy`; `test/e2e` `TestAnOlderCopyThatCannotBeChecked`, `TestATapeOfSnapshotsThatCannotBeChecked` |
-| Before such a tape is marked as damaged, the question says how many files only it has, that they cannot be restored after that, and whether the catalog may not know all of them. | `internal/web/pages/recovery` `TestATapeThatNothingRebuilds` (golden `lost-older`), `TestLost` (golden `lost-snapshots`) |
-| Tapes names each such tape that is not destroyed, in the list and in the details, and what it says helps for one that counts, is lost, damaged or replaced; for others it says how to read it without tapeshelf. | `internal/web/pages/tapes` `TestUnlisted`; `test/browser` `TestNobodyNeedsATape`; `test/e2e` `TestThePageTapesNamesTapesWithoutAList` |
+| Before such a tape is marked as damaged, the question says how many files only it has, that they count as safe nowhere after that and come back only after a question, and whether the catalog may not know all of them. | `internal/web/pages/recovery` `TestATapeThatNothingRebuilds` (golden `lost-older`), `TestLost` (golden `lost-snapshots`) |
+| Tapes names each such tape that is not destroyed, in the list and in the details, and what it says helps for one that counts, is lost, damaged or replaced; where files can be left, it also says how to read the tape without tapeshelf. | `internal/web/pages/tapes` `TestUnlisted`; `test/browser` `TestNobodyNeedsATape`; `test/e2e` `TestThePageTapesNamesTapesWithoutAList` |
 
 ### What is on every tape
 
@@ -811,7 +811,15 @@ As of December 23, 2026: 1432 decisions; 1409 with a test, 23 not testable here;
 | A folder moved to another collection waits there, and its old path still brings it back. | `internal/collection` `TestAtPath` |
 | A path with nothing written under it is in nothing restorable, but search and lists still show it and where the file is now. | `internal/catalog` `TestEntriesOfAPathThatWasLeftEarly`, `TestNothingOnATapeIsHidden`; `test/e2e` `TestRenamedBeforeAndAfterItWasWritten` |
 | Two unmoved files with the same content are two files, and both come back. | `internal/catalog` `TestADuplicateIsOnTapeOnlyInItsCollection`; `internal/collection/restoring` `TestAsOfAContentThatTheFileNeverHadOnTape` |
-| Only a version with every part on a counting tape can be selected; otherwise the page says why. | `internal/collection` `TestSelected`; `internal/web/pages/files` `TestWhatCannotBeRestored` |
+| Only a version with every part on a counting tape can be selected, or on a damaged one after a question; otherwise the page says why. | `internal/collection` `TestSelected`; `internal/web/pages/files` `TestWhatCannotBeRestored` |
+| A file that only a damaged tape has can be selected; the page says which tape it is, asks with what it means, and without that brings back only the rest. | `internal/web/pages/files` `TestPlanWithADamagedTape`, `TestRealCatalog`; `internal/web/pages/snapshots` `TestRestore` (golden `restore-damaged`); `test/browser` `TestRestoreFromADamagedTape` |
+| In the API `allow_damaged_tapes` confirms it; without it, a restore of which only damaged tapes have something is refused and the answer names them. | `internal/collection/restoring` `TestDamagedTape`; `test/e2e` `TestRestoreFromATapeWithABadSpot` |
+| A file that a counting tape has is read from the damaged one only if all others fail and the restore has the confirmation; otherwise the log says that the damaged tape may have it. | `internal/collection/restoring` `TestDamagedTape`, `TestGoodTapeFails` |
+| The job goes on over what a damaged tape cannot give and lists it; if the newest version cannot be read there, the last older one on a counting tape comes back, but never for a chosen version or a date. | `internal/collection/restoring` `TestDamagedTape`, `TestOlderVersionInPlaceOfADamagedOne`, `TestPartsOnADamagedTape`; `test/e2e` `TestRestoreFromATapeWithABadSpot` |
+| A damaged tape that cannot be opened is given up and the job ends; one that needs a repair is asked for once with its tab closed. | `internal/collection/restoring` `TestDamagedTapeCannotBeOpened`, `TestDamagedTapeThatNeedsARepair` |
+| The tape stays damaged and nothing is written to it; what comes back counts only when it is on another tape, and no list or number of what is safe counts a damaged tape. | `internal/collection` `TestRest`; `internal/collection/restoring` `TestDamagedTape`; `test/e2e` `TestRestoreFromATapeWithABadSpot` |
+| A lost, destroyed, replaced or retired tape is never read, with or without the confirmation. | `internal/collection` `TestRest`; `internal/collection/restoring` `TestOtherTapesStayOut` |
+| A folder as it was on a date comes back from a damaged tape too, after the same question. | `internal/collection/restoring` `TestAsOfFromADamagedTape`; `test/e2e` `TestAFolderAsItWasFromADamagedTape` |
 | Copy order: in the drive, at home, lowest number; a suspect tape only if nothing else has the file. | `internal/collection/restoring` `TestWhichCopy`; `internal/library` `TestWhichTapesAreAway` |
 | A copy never read back is the last resort: the page does not offer it, the job uses it. | `internal/catalog` `TestWhatIsNotReadBackDoesNotCount`; `internal/collection/restoring` `TestUnverifiedCopy` |
 | By default files go to `/storage/restore/<date>`; or back where they were; or another folder. | `internal/collection/restoring` `TestWhichCopy`, `TestConflicts` |

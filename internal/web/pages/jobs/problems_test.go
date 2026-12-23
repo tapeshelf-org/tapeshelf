@@ -145,7 +145,7 @@ func TestProblemCards(t *testing.T) {
 		{damaged, card{"T001 failed its check", "check · PS5 Vol. 1", ui.BoxBad, "The description that the tape has of itself", "*Rebuild the tape /tapes/T001/rebuild, Check again=check_again"}},
 		{unlisted, card{"T001 failed its check", "check · PS5 Vol. 1", ui.BoxBad, "There are also files on the tape that the catalog does not know, and not all of them can be read.", "*Rebuild the tape /tapes/T001/rebuild, Check again=check_again"}},
 		{older, card{"T001 failed its check", "check · PS5 Vol. 1", ui.BoxBad, "restore what only this tape has now, while it still counts", "*What to do now /tapes/T001/rebuild, Check again=check_again"}},
-		{given, card{"T001 failed its check", "check · PS5 Vol. 1", ui.BoxBad, "copy what only this tape has yourself", "*What to do now /tapes/T001/rebuild, Check again=check_again"}},
+		{given, card{"T001 failed its check", "check · PS5 Vol. 1", ui.BoxBad, "restore what only this tape has, to a folder of a collection", "*What to do now /tapes/T001/rebuild, Check again=check_again"}},
 		{snapshots, card{"T001 failed its check", "check · PS5 Vol. 1", ui.BoxBad, "2,140 of 12,903 files", "*What to do now /tapes/T001/rebuild, Check again=check_again, Show the files /tapes/T001/unreadable"}},
 		{real(t)[0], card{"Stopped with a problem", "job #57 · PS5: 2 new items → Vol. 3 · T008", ui.BoxBad, "T008 is full. Other jobs may use the drive", "*Continue, Cancel job?"}},
 		{real(t)[1], card{"Waiting for a folder", "job #57 · PS5: 2 new items → Vol. 3 · T008", ui.BoxWarn, "A folder on the NAS cannot be read. The job goes on by itself", "Skip, run the next job, Remind me in 1 h, Cancel job?"}},

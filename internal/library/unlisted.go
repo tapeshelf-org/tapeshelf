@@ -11,8 +11,8 @@ import (
 // Whoever says that something has everything of such a tape says more than anybody knows. So a move and a
 // copy refuse it, no new tape takes its place, and it goes on counting. A check reads the files that the
 // catalog does not have and adds them. If it cannot, somebody has to decide about the tape, and marks it
-// as damaged or destroyed. Nothing rebuilds an older copy and no restore reads a damaged tape, so whoever marks
-// an older copy has to restore first what only that one has.
+// as damaged or destroyed. Nothing rebuilds an older copy, no move reads a damaged tape, and a restore does it only after
+// a confirmation. So it is best to restore what only an older copy has before it is marked.
 //
 // A check adds the files of a damaged tape too, so that a rebuild brings them to a new one. They are places
 // that do not count, as everything else on such a tape.
@@ -97,7 +97,7 @@ func RefuseUnlisted(tapes []Tape, why string) error {
 		if t.Unlisted {
 			then := "mark " + t.ID + " as damaged, and rebuild it."
 			if t.PartOf != "" {
-				then = "restore the files that only " + t.ID + " has, while it still counts. It is an older copy, so nothing rebuilds it, and no restore reads a damaged tape. Only then mark it as damaged, and nothing waits for it any more."
+				then = "restore the files that only " + t.ID + " has, while it still counts. It is an older copy, so nothing rebuilds it. A restore can read a damaged tape too, but only after a confirmation, and a move never does. Then mark it as damaged, and nothing waits for it any more."
 			}
 			refused := fault.New(fault.Conflict, "%s can have files that the catalog does not know: the list of them was damaged, or nobody has read it. %s Check %s first: the check reads these files and adds them to the catalog. If it cannot read all of them, %s", t.ID, why, t.ID, then)
 			refused.Details = map[string]any{"tapes": []string{t.ID}}

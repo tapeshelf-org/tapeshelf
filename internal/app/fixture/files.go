@@ -719,10 +719,8 @@ func (a *App) AtPath(_ context.Context, name string) (entry collection.SelectedE
 		case inside[i].leaf != nil:
 			f := a.file(inside[i])
 			entry, _ = f.Select(0, home)
-			for _, v := range f.Versions {
-				if v.Restorable() {
-					entry, _ = f.Select(v.N, home)
-				}
+			if n := f.Newest(); n > 0 {
+				entry, _ = f.Select(n, home)
 			}
 			return entry, nil
 		}
@@ -767,8 +765,16 @@ func (a *App) DryRunJob(ctx context.Context, _ string, params json.RawMessage) (
 	if err != nil {
 		return nil, err
 	}
+	rest := s.Rest
+	if tapes := rest.Damaged(); restore.AllowDamagedTapes {
+		s.WithRest()
+	} else if s.Files == 0 && len(tapes) > 0 {
+		f := fault.New(fault.Conflict, "Only %s has what is selected, and it is marked as damaged. To read it all the same, say so with allow_damaged_tapes.", strings.Join(tapes, ", "))
+		f.Details = map[string]any{"tapes": tapes}
+		return nil, f
+	}
 	plan := &restoring.Plan{
-		To: cmp.Or(restore.To, folders.Own), Amount: s.Amount, About: s.About, Tapes: s.Tapes, Free: &free,
+		To: cmp.Or(restore.To, folders.Own), Rest: rest, Amount: s.Amount, About: s.About, Tapes: s.Tapes, Free: &free,
 		Takes: time.Duration(len(s.Tapes))*2*time.Minute + reading(s.Bytes), Own: folders.Own, Original: folders.Original, AsOf: asOf,
 	}
 	// As from the real application, so that the demo shows where it stands.

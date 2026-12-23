@@ -122,7 +122,7 @@ You need the new drive with a role that begins volumes, a drive that reads the o
 
    It says which files could not be read from an old tape, and where they were taken from. If nobody had a file any more, there is a list. For each old tape it says what becomes of it. An old tape stays as copy 2 if the collection wants two copies and has only one; press **change** if you do not want that.
 
-   It also names each tape that is marked as damaged and has files that the move leaves behind. Look at the list behind the link before you go on: if the tape can still be read, copy them now.
+   It also names each tape that is marked as damaged and has files that the move leaves behind. Look at the list behind the link before you go on: [restore](restore.md#from-a-damaged-tape) now what you want to keep, to a folder of a collection.
 
 6. Press **Replace in library**. If files are missing or stay behind, it asks once more, with their number.
 

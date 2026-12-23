@@ -644,6 +644,14 @@ func newPlan(c *collection.Collection, taken []app.Snapshot, plan files.AsOfVM, 
 	}
 	vm.To = format.Path(plan.Plan.To)
 	vm.Fields = []FieldVM{{"as_of", plan.AsOf}, {"folder", plan.Folder}}
+	view := routes.RestoreView{Collection: c.ID, AsOf: plan.AsOf}
+	if folder != root {
+		view.Path = folder
+	}
+	vm.Others = routes.RestoreWith(view)
+	if plan.OnlyDamaged {
+		return vm // the button that asks first is in Needs
+	}
 	vm.Queue = ui.Action{Label: copy.SnapshotsRestore, URL: routes.QueueJob(), Target: "#" + planID, Kind: ui.BtnPrimary, Size: ui.Size44}
 	switch n := len(plan.Bring); n {
 	case 0:
@@ -654,11 +662,6 @@ func newPlan(c *collection.Collection, taken []app.Snapshot, plan files.AsOfVM, 
 	default:
 		vm.Queue.Label = copy.SnapshotsRestoreMany(format.Count(n))
 	}
-	view := routes.RestoreView{Collection: c.ID, AsOf: plan.AsOf}
-	if folder != root {
-		view.Path = folder
-	}
-	vm.Others = routes.RestoreWith(view)
 	return vm
 }
 

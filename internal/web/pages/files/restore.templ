@@ -323,7 +323,7 @@ templ panel(vm RestoreVM) {
 			}
 			if vm.Ready || len(vm.Also) > 0 || len(vm.Tapes) > 0 {
 				<div class="restore-buttons">
-					if vm.Ready {
+					if vm.Queue.URL != "" {
 						<span class="restore-queue">
 							@ui.ActionBtn(vm.Queue)
 						</span>
@@ -409,7 +409,30 @@ templ RestorePlan(vm RestorePlanVM) {
 		if vm.Never != "" {
 			<p class="text-bad restore-never" role="alert">{ vm.Never }</p>
 		}
+		if vm.Damaged != nil {
+			@damaged(*vm.Damaged)
+		}
 	</section>
+}
+
+// damaged says what only damaged tapes have, and has the button that asks before it reads them.
+templ damaged(vm DamagedVM) {
+	@ui.Box(ui.BoxProps{Kind: ui.BoxWarn}) {
+		<b>{ vm.Title }</b>
+		<p class="small">{ copy.RestoreDamagedMeans }</p>
+		if len(vm.Fields) > 0 {
+			<form class="row">
+				for _, f := range vm.Fields {
+					<input type="hidden" name={ f[0] } value={ f[1] }/>
+				}
+				@ui.ActionBtn(vm.Queue)
+			</form>
+		} else {
+			<div class="row">
+				@ui.ActionBtn(vm.Queue)
+			</div>
+		}
+	}
 }
 
 templ tapesNeeded(tapes []NeededVM, title string) {

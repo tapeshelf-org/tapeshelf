@@ -546,7 +546,7 @@ func (t Tx) InItem(item int64) (Scope, error) {
 	return Scope{dir: r.DirID, item: item}, unlessMissing(err, "There is no such item.")
 }
 
-// SnapshotPart are files of a snapshot that are on the same tapes.
+// SnapshotPart are files of a snapshot, or for RestBelow of now, that are on the same tapes.
 type SnapshotPart struct {
 	Amount
 	// Counts are the tapes, by their numbers in the catalog, that have these files as a copy
@@ -566,21 +566,52 @@ func (t Tx) SumAsOf(snapshot int64, in Scope) (parts []SnapshotPart, leftOut int
 			leftOut += r.Files
 			continue
 		}
-		part := SnapshotPart{Amount: Amount{Files: r.Files, Bytes: r.Bytes}}
-		for text := range strings.FieldsSeq(r.Tapes) {
-			n, err := strconv.ParseInt(text, 10, 64)
-			if err != nil {
-				return nil, 0, err
-			}
-			if tape := n / 2; n%2 == 1 {
-				part.Counts = append(part.Counts, tape)
-			} else {
-				part.Others = append(part.Others, tape)
-			}
+		part, err := partOn(Amount{Files: r.Files, Bytes: r.Bytes}, r.Tapes)
+		if err != nil {
+			return nil, 0, err
 		}
 		parts = append(parts, part)
 	}
 	return parts, leftOut, nil
+}
+
+// partOn reads the list of tapes of SumSnapshotBelow and SumRestBelow.
+func partOn(n Amount, tapes string) (SnapshotPart, error) {
+	part := SnapshotPart{Amount: n}
+	for text := range strings.FieldsSeq(tapes) {
+		n, err := strconv.ParseInt(text, 10, 64)
+		if err != nil {
+			return part, err
+		}
+		if tape := n / 2; n%2 == 1 {
+			part.Counts = append(part.Counts, tape)
+		} else {
+			part.Others = append(part.Others, tape)
+		}
+	}
+	return part, nil
+}
+
+// RestBelow returns what no tape that counts has in a scope, although other tapes have it, by these tapes. The
+// files in split are in parts, and several tapes together can have them, so the caller has to look at each. It
+// goes through all files, so a large collection takes seconds.
+func (t Tx) RestBelow(in Scope) (parts []SnapshotPart, split []int64, err error) {
+	rows, err := t.q.SumRestBelow(t.ctx, gen.SumRestBelowParams{Dir: in.dir, Item: in.item})
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, r := range rows {
+		if r.Split != 0 {
+			split = append(split, r.Split)
+			continue
+		}
+		part, err := partOn(Amount{Files: r.Files, Bytes: r.Bytes}, r.Tapes)
+		if err != nil {
+			return nil, nil, err
+		}
+		parts = append(parts, part)
+	}
+	return parts, split, nil
 }
 
 // LeftOutAsOf returns the paths of the first files in a scope that were left out of a snapshot.

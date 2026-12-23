@@ -10,6 +10,7 @@ import (
 	"maps"
 	"path"
 	"slices"
+	"strings"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
@@ -159,6 +160,7 @@ func (w *work) result() (job.Outcome, error) {
 	}{
 		{r.Renamed, "of them got another name, because there was a file already.", "of them got another name, because there was a file already."},
 		{r.Skipped, "was left out, because there was a file already.", "were left out, because there was a file already."},
+		{r.Fallen, "of them came back in an older version, because the last one could not be read.", "of them came back in an older version, because the last one could not be read."},
 		{r.Unreadable, "could not be read.", "could not be read."},
 		{r.Refused, "could not be written.", "could not be written."},
 		{r.NotOnTape, "is on no tape that can be used.", "are on no tape that can be used."},
@@ -171,6 +173,11 @@ func (w *work) result() (job.Outcome, error) {
 	w.run.Detail(text)
 	if err := w.log("%s", text); err != nil {
 		return job.Outcome{}, err
+	}
+	if len(r.Damaged) > 0 {
+		if err := w.log("%s marked as damaged. What only such a tape has does not count as archived until you archive it again.", map[bool]string{true: r.Damaged[0] + " stays", false: strings.Join(r.Damaged, ", ") + " stay"}[len(r.Damaged) == 1]); err != nil {
+			return job.Outcome{}, err
+		}
 	}
 	for _, what := range slices.Sorted(maps.Keys(r.Without)) {
 		if err := w.log("The system did not allow to set this for %s: %s.", count(r.Without[what], "file", "files"), what); err != nil {

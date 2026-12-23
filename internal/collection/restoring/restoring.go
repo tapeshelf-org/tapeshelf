@@ -16,11 +16,18 @@
 //
 // Of several tapes that have a file, the one in the drive is taken, then one at home, then
 // the one with the lowest number. A suspect tape comes after all others, see library.Tape.
-// Only a tape that counts is ever asked for. A place on a tape
+// A place on a tape
 // that was never read back is the last resort: it is used if no other place has the version,
 // because the hash tells in any case whether it is right. If a file cannot be read or is not
 // what was written, the job takes another place for it, until there is none. Then it says so
 // in its log and goes on with the others.
+//
+// A tape that is marked as damaged comes after all of these, and only if the request has
+// AllowDamagedTapes, because somebody has to know what that means. So the job reads from it only what no
+// tape that counts has, or what could not be read from any of those. If it cannot be read from the damaged tape
+// either, the last older version comes back that a tape has that counts, as it would without the damaged tape,
+// unless somebody has chosen the version. A tape that is lost, destroyed, replaced or retired is never asked for.
+// Whatever comes back, the damaged tape stays damaged, and nothing on it counts.
 //
 // A tape is only mounted read-only, so nothing on it changes. After a power cut, LTFS would
 // first have to repair the volume, which writes to the tape. This job never does that: it
@@ -98,6 +105,8 @@ type Request struct {
 	// OnConflict says what happens if there is a file already. "" is storage.Rename, which
 	// keeps it.
 	OnConflict storage.Conflict `json:"on_conflict"`
+	// AllowDamagedTapes means that what no other tape has is read from tapes that are marked as damaged.
+	AllowDamagedTapes bool `json:"allow_damaged_tapes,omitempty"`
 }
 
 // File is a version of a file.
@@ -130,7 +139,7 @@ type Photos struct {
 
 // Selection returns what comes back.
 func (r *Request) Selection() collection.Selection {
-	s := collection.Selection{Items: r.Items}
+	s := collection.Selection{Items: r.Items, EachRest: true}
 	for _, f := range r.Files {
 		s.Files = append(s.Files, collection.SelectedFile(f))
 	}
@@ -222,7 +231,7 @@ func read(raw json.RawMessage) (r Request, err error) {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&r); err != nil {
-		return r, fault.New(fault.BadRequest, "A restore has the parameters files, a list of objects with id and version, items, a list of numbers, folders, a list of objects with collection, path and only, photos, a list of objects with collection, first_month, last_month, tape and except, as_of, to and on_conflict.")
+		return r, fault.New(fault.BadRequest, "A restore has the parameters files, a list of objects with id and version, items, a list of numbers, folders, a list of objects with collection, path and only, photos, a list of objects with collection, first_month, last_month, tape and except, as_of, to, on_conflict and allow_damaged_tapes.")
 	}
 	r.OnConflict = cmp.Or(r.OnConflict, storage.Rename)
 	n := len(r.Files) + len(r.Items) + len(r.Folders) + len(r.Photos)
@@ -263,6 +272,11 @@ type Plan struct {
 	// Amount is an estimate if About is true, as in collection.Selected.
 	catalog.Amount
 	About bool
+	// Rest is what no tape that can be used has, but one that is marked as damaged. It is in Amount and
+	// in Tapes only with AllowDamagedTapes.
+	Rest collection.Rest
+	// MissingRest is how many of Missing have a Rest.
+	MissingRest int
 	// Tapes are in the order in which the job asks for them. InDrive are the numbers of those
 	// that are in a drive now.
 	Tapes   []collection.OnTapes
@@ -333,13 +347,23 @@ func (k *Kind) Describe(ctx context.Context, raw json.RawMessage) (job.Descripti
 	if selected.Unknown > 0 {
 		return job.Description{}, fault.New(fault.BadRequest, "The catalog does not have %s of what is selected.", count(selected.Unknown, "entry", "entries"))
 	}
+	p.Rest = selected.Rest
+	if r.AllowDamagedTapes {
+		selected.WithRest()
+		p.OnNoTape = max(0, p.OnNoTape-p.Rest.Files)
+	}
 	p.Amount, p.About = selected.Amount, selected.About
 	for _, e := range selected.Entries {
 		if e.Files == 0 {
 			p.Missing++
+			if e.Rest.Files > 0 {
+				p.MissingRest++
+			}
 		}
 	}
-	if p.Missing == len(selected.Entries) && p.AsOf != nil && p.OnNoTape == 0 {
+	if p.Missing == len(selected.Entries) && p.Rest.Files > 0 {
+		return job.Description{}, onlyDamaged(p.Rest.Damaged())
+	} else if p.Missing == len(selected.Entries) && p.AsOf != nil && p.OnNoTape == 0 {
 		return job.Description{}, notInSnapshot(p)
 	} else if p.Missing == len(selected.Entries) {
 		if i := slices.IndexFunc(selected.Entries, func(e collection.SelectedEntry) bool { return e.File != nil && e.File.NeverHere }); i >= 0 {
@@ -411,6 +435,17 @@ func asOf(r Request, snapshot int64) collection.Selection {
 	return s
 }
 
+// onlyDamaged is the fault for a selection of which only tapes have something that are marked as damaged.
+func onlyDamaged(tapes []string) error {
+	text := "Only %s has what is selected, and it is marked as damaged."
+	if len(tapes) > 1 {
+		text = "Only %s have what is selected, and they are marked as damaged."
+	}
+	f := fault.New(fault.Conflict, text+" Some files may not be readable. Each file is compared with its checksum, and nothing counts as archived again until it is archived anew. To read them all the same, say so with allow_damaged_tapes.", strings.Join(tapes, ", "))
+	f.Details = map[string]any{"tapes": tapes}
+	return f
+}
+
 // notInSnapshot is the fault for a selection of which the snapshot has nothing.
 func notInSnapshot(p *Plan) error {
 	at := p.AsOf.UTC().Format(time.RFC3339)
@@ -436,11 +471,11 @@ func (k *Kind) selected(ctx context.Context, selection collection.Selection, bet
 		}
 		at := slices.IndexFunc(e.File.Versions, func(v collection.FileVersion) bool { return v.N == e.Version })
 		v := e.File.Versions[at]
-		from := places(v, nil, better)
+		from := places(v, nil, false, better)
 		if v.SHA256 == nil || from == nil {
 			continue
 		}
-		e.Amount, e.Tapes = catalog.Amount{Files: 1, Bytes: v.Size}, nil
+		e.Amount, e.Tapes, e.Rest = catalog.Amount{Files: 1, Bytes: v.Size}, nil, collection.Rest{}
 		for _, l := range from {
 			e.Tapes = append(e.Tapes, collection.OnTapes{Tape: l.Tape, Amount: catalog.Amount{Files: 1, Bytes: l.Size}})
 		}
@@ -497,7 +532,8 @@ func (k *Kind) never() func(library.Tape) bool {
 }
 
 // better returns the order in which tapes are read: those that a drive here can read, then those
-// that nobody doubts, then those in a drive, by their UUIDs, then those at home.
+// that nobody doubts, then those in a drive, by their UUIDs, then those at home. Tapes that are marked as
+// damaged come after all others.
 func (k *Kind) better(ctx context.Context, inDrive ...string) (func(a, b library.Tape) int, error) {
 	var home string
 	err := k.Store.ReadTx(ctx, func(q *gen.Queries) (err error) {
@@ -507,21 +543,24 @@ func (k *Kind) better(ctx context.Context, inDrive ...string) (func(a, b library
 	nearer := collection.Nearer(home)
 	never := k.never()
 	in := func(t library.Tape) bool { return slices.Contains(inDrive, t.UUID) }
-	return func(a, b library.Tape) int {
+	return collection.DamagedLast(func(a, b library.Tape) int {
 		return cmp.Or(compareBool(never(a), never(b)), compareBool(a.Suspect, b.Suspect), compareBool(in(b), in(a)), nearer(a, b))
-	}, err
+	}), err
 }
 
 // places returns from where a version is read, or nil if that is not possible. failed are
-// the files on tapes from which it could not be read.
-func places(v collection.FileVersion, failed []int64, better func(a, b library.Tape) int) []collection.Location {
+// the files on tapes from which it could not be read. damaged means that a tape that is marked as damaged
+// can have what no other place has.
+func places(v collection.FileVersion, failed []int64, damaged bool, better func(a, b library.Tape) int) []collection.Location {
 	counts := func(l collection.Location) bool { return l.Readable && !slices.Contains(failed, l.TapeFile) }
 	if found := v.Reads(counts, better); found != nil {
 		return found
 	}
-	return v.Reads(func(l collection.Location) bool {
-		return l.Tape.Condition == library.OK && !slices.Contains(failed, l.TapeFile)
-	}, better)
+	left := func(l collection.Location) bool { return !slices.Contains(failed, l.TapeFile) }
+	if found := v.Reads(func(l collection.Location) bool { return l.Tape.Condition == library.OK && left(l) }, better); found != nil || !damaged {
+		return found
+	}
+	return v.ReadsDamaged(left, better)
 }
 
 // title is what the job is called. asOf is the time of a snapshot, or nil.
@@ -593,7 +632,7 @@ func (k *Kind) Look(ctx context.Context, r job.Record, drive tape.DriveInfo, sta
 	// If it was lost meanwhile, or if the drive is another one now that cannot read it, Step
 	// looks for another tape.
 	all := k.Drives.List()
-	if t, err := k.Library.Tape(ctx, r.Wait.Tape); err != nil || t.Condition != library.OK ||
+	if t, err := k.Library.Tape(ctx, r.Wait.Tape); err != nil || !c.usable(t) ||
 		!drive.Generation.Reads(t.Generation) && (len(drives.ChosenOf(all)) < 2 || drives.NoneReads(all, t.Generation)) {
 		return job.Right, err
 	}
@@ -688,12 +727,20 @@ type checkpoint struct {
 	// Read those that it is done with.
 	Tapes []need
 	Read  []string
+	// Damaged are the tapes, by their numbers in the catalog, that are read although they are marked as damaged. All
+	// that a tape has that counts was given to that one after the mark.
+	Damaged []int64 `json:",omitempty"`
 
 	// Hand and Ready are described at the top of the package.
 	Hand  []int64
 	Ready []ready
 
 	Result result
+}
+
+// usable says whether the job reads from a tape in its condition.
+func (c *checkpoint) usable(t library.Tape) bool {
+	return t.Condition == library.OK || t.Condition == library.Damaged && slices.Contains(c.Damaged, t.Row)
 }
 
 // ready is a file that is complete, under its temporary name.
@@ -707,10 +754,17 @@ type result struct {
 	// NotOnTape are no versions on a tape that can be used, Unreadable could not be read
 	// anywhere, and Refused could not be written.
 	NotOnTape, Unreadable, Refused int64
+	// OnlyDamaged are among NotOnTape: a tape that is marked as damaged has them, which the request does
+	// not allow.
+	OnlyDamaged int64 `json:",omitempty"`
+	// Damaged are the numbers of the tapes marked as damaged from which something was read.
+	Damaged []string `json:",omitempty"`
 	// LeftOut were there, but are not in the snapshot.
 	LeftOut int64 `json:",omitempty"`
 	// Older came back as an older version, because no tape has the current one.
 	Older int64
+	// Fallen are among Older: the current version could not be read from a tape that is marked as damaged.
+	Fallen int64 `json:",omitempty"`
 	// Unverified came from a place that nobody had read back.
 	Unverified int64
 	// Without counts what the system did not allow to set, such as "owner".
@@ -725,6 +779,8 @@ type need struct {
 	Generation      tape.Generation `json:",omitempty"`
 	// Locked means that the tape must come with its write-protect tab closed.
 	Locked bool `json:",omitempty"`
+	// Damaged means that it is marked so. Then nothing about it makes the job stop.
+	Damaged bool `json:",omitempty"`
 }
 
 // is says whether a tape in a drive is this one. Reading does no harm, and every file is

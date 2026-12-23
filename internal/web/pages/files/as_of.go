@@ -17,22 +17,28 @@ type AsOfVM struct {
 	AsOf   string   // the time of the snapshot that counts, so that it stays this one
 	Folder string   // the value of the field "folder"
 	Bring  []string // the tapes to insert, in the order of the job
+	// OnlyDamaged means that there is only the button of Damaged.
+	OnlyDamaged bool
 }
 
-// PlanAsOf asks for that. The files go into a folder of their own. id is that of the element.
-func PlanAsOf(ctx context.Context, a PlanApp, id, collection, folder string, at, now time.Time) (AsOfVM, error) {
+// PlanAsOf asks for that. The files go into a folder of their own. id is that of the element,
+// and target the place for what is wrong when somebody presses the button.
+func PlanAsOf(ctx context.Context, a PlanApp, id, target, collection, folder string, at, now time.Time) (AsOfVM, error) {
 	ask := request{RestoreView: routes.RestoreView{AsOf: at.UTC().Format(time.RFC3339), Folders: []string{selectFolder(collection, folder)}}}
 	d, err := plan(ctx, a, ask)
 	if err != nil {
 		return AsOfVM{}, err
 	}
-	vm := AsOfVM{RestorePlanVM: newPlan(d, now), Plan: d.plan, AsOf: ask.AsOf, Folder: ask.Folders[0]}
+	vm := AsOfVM{RestorePlanVM: newPlan(d, now), Plan: d.plan, AsOf: ask.AsOf, Folder: ask.Folders[0], OnlyDamaged: d.damaged}
 	vm.ID = id
 	if d.plan == nil {
 		return vm, nil
 	}
 	if d.plan.AsOf != nil {
 		vm.AsOf = d.plan.AsOf.UTC().Format(time.RFC3339)
+	}
+	if vm.Damaged != nil {
+		vm.Damaged.Queue.Target, vm.Damaged.Fields = target, [][2]string{{"as_of", vm.AsOf}, {"folder", vm.Folder}}
 	}
 	vm.Bring = bring(d.plan)
 	return vm, nil

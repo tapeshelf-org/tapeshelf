@@ -83,7 +83,7 @@ Do not buy anything yet. Choose the tape on **Tapes** and press **Mark as lost o
 
 2. Press one of the buttons below. "Only mark as lost" does that and nothing else. "Mark lost and rebuild" also opens the plan for a new tape.
 
-The tape does not count any more, and no restore asks for it. Nothing is deleted from the catalog. Files that are on your NAS and on no other tape wait for a tape again.
+The tape does not count any more. A restore reads it only if you have chosen **Damaged**, and [asks before it does](restore.md#from-a-damaged-tape). Nothing is deleted from the catalog. Files that are on your NAS and on no other tape wait for a tape again.
 
 If the collection keeps 2 copies and the other tape is complete, you have nothing more to do than to insert a blank tape: tapeshelf adds a job for a new second copy by itself. The new tape has the next free number, such as T012, and not the one of the old tape.
 
@@ -111,7 +111,7 @@ If this page has no plan but says "Nobody knows everything that is on T001", the
 > [!NOTE]
 > A tape of a **Snapshot** collection is not rebuilt. This is on purpose: the next snapshot puts all of today's folders on a new tape. The page says which snapshots other tapes still have, and offers **Take a snapshot now**. [Snapshots](snapshots.md#if-a-tape-is-lost-or-damaged) says more.
 >
-> An older copy, which stays beside a newer tape after a move, is not rebuilt either. The page says how many files only this tape has. [Restore them](tapes.md#a-tape-that-may-have-more-files) before you mark the tape as damaged.
+> An older copy, which stays beside a newer tape after a move, is not rebuilt either. The page says how many files only this tape has. [Restore them](tapes.md#a-tape-that-may-have-more-files) before you mark the tape as damaged. After that it still works, but [with a question](restore.md#from-a-damaged-tape), and only as far as the tape can be read.
 
 ### If a lost tape turns up
 

@@ -114,7 +114,7 @@ func leaves(ctx context.Context, q *gen.Queries, tx *library.Tx, made library.Ta
 			unknown = append(unknown, u.Tape.ID)
 		}
 	}
-	const help = "because its job does not read an older copy that is marked as damaged. If the tape can still be read, copy what only it has yourself first."
+	const help = "because its job does not read an older copy that is marked as damaged. Restore what only it has first; a restore asks before it reads a damaged tape."
 	var refused *fault.Error
 	switch {
 	case len(unknown) > 0 && !r.Unknown:

@@ -302,10 +302,7 @@ func (c *Collections) SelectedPast(ctx context.Context, selection Selection) (re
 		for i := range all {
 			e := &all[i]
 			for _, p := range e.parts {
-				if from := p.from(); len(from) > 0 {
-					e.Add(p.Amount)
-					e.Tapes = add(e.Tapes, OnTapes{slices.MinFunc(from, Nearer(home)), p.Amount})
-				}
+				p.addTo(&e.SelectedEntry, Nearer(home))
 			}
 		}
 		for _, one := range selection.Folders {

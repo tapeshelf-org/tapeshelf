@@ -56,6 +56,8 @@ type guard struct {
 	read int64
 	// mountError is the answer to Mount, if it is set.
 	mountError error
+	// listError is that to List of every volume.
+	listError error
 	// spot is a place that cannot be read, by the name of a file. What is after it can.
 	spot  map[string]int64
 	wrong int // what the history of the drive gets, see drives.ReadWrong
@@ -103,6 +105,16 @@ func (g *guard) bytes() int64 {
 type counted struct {
 	tape.Volume
 	g *guard
+}
+
+func (v *counted) List(ctx context.Context) ([]tape.File, error) {
+	v.g.mu.Lock()
+	fails := v.g.listError
+	v.g.mu.Unlock()
+	if fails != nil {
+		return nil, fails
+	}
+	return v.Volume.List(ctx)
 }
 
 func (v *counted) Open(ctx context.Context, name string, offset, length int64) (io.ReadCloser, error) {

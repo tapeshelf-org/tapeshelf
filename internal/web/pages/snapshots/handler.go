@@ -126,7 +126,7 @@ func (h *Handler) plan(ctx context.Context, id string, want wanted) (PlanVM, err
 	if i := countsAt(all.Taken, at); i >= 0 {
 		at = all.Taken[i].TakenAt
 	}
-	plan, err := files.PlanAsOf(ctx, h.app, planID+"-needs", c.ID, want.folder, at, now)
+	plan, err := files.PlanAsOf(ctx, h.app, planID+"-needs", "#"+planID, c.ID, want.folder, at, now)
 	if err != nil {
 		return PlanVM{}, err
 	}

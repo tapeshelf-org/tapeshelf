@@ -18,7 +18,9 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/access/accesstest"
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection/restoring"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
@@ -228,6 +230,71 @@ func TestRestoreWhatWasDeleted(t *testing.T) {
 			t.Errorf("%q has %d bytes, %v, want the %d that were written", name, len(got), err, len(want))
 		}
 	}
+}
+
+// TestRestoreFromADamagedTape: on a phone and with the keyboard, the question comes before anything is read from the
+// tape, and No adds no job.
+func TestRestoreFromADamagedTape(t *testing.T) {
+	t.Parallel()
+	a := newArchived(t)
+	first, err := a.app.Tape(t.Context(), "T001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Join(a.root, "work", "First")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.app.MarkTape(access.With(t.Context(), accesstest.Owner), "T001", library.Damaged, first.Version); err != nil {
+		t.Fatal(err)
+	}
+	server := record(behindGate(t, web.Routes(a.log, a.app, a.bus, nil)))
+	p := openSized(t, serve(t, server)+routes.RestorePath("work/First"), 390, 844)
+	p.planSays("which is marked as damaged")
+	const ask = `.restore-plan [hx-confirm]`
+	for _, width := range []int{390, 320} {
+		p.resize(width)
+		if !value[bool](p, `(() => {
+			const b = document.querySelector('`+ask+`'), r = b.getBoundingClientRect(), box = b.closest(".box").getBoundingClientRect();
+			return document.documentElement.scrollWidth <= innerWidth && r.height >= 44 && r.left >= box.left && r.right <= box.right && b.scrollWidth <= b.clientWidth;
+		})()`) {
+			t.Errorf("at %d px the button does not fit", width)
+		}
+	}
+	p.resize(390)
+	if value[bool](p, `[...document.querySelectorAll('`+restoreButton+`')].some(b => !b.hasAttribute("hx-confirm") && b.checkVisibility())`) {
+		t.Error("there is a button that does not ask")
+	}
+
+	// The keyboard gets there from the choice of the folder.
+	p.run(`document.querySelector('#restore-form [name="to"]:checked').focus()`)
+	for range 10 {
+		if value[bool](p, focused(ask)) {
+			break
+		}
+		p.press("\t")
+	}
+	if !value[bool](p, focused(ask)) {
+		t.Fatal("the keyboard does not reach the button")
+	}
+	asked, yes := make(chan string, 1), false
+	p.tab.OnDialog(func(question string) bool { asked <- question; return yes })
+	for _, yes = range []bool{false, true} {
+		p.press(kb.Enter)
+		if got := receive(t, "the question", asked); got != copy.RestoreDamagedAsk("T001", true) {
+			t.Errorf("the question is %q", got)
+		}
+		if n := len(server.all("POST " + routes.QueueJob())); !yes && n != 0 {
+			t.Errorf("No has added %d jobs", n)
+		}
+	}
+	p.waitUntil("the job is on Jobs", `location.pathname === "/jobs"`)
+	if n := len(server.all("POST " + routes.QueueJob())); n != 1 { // test/e2e has what the job does
+		t.Errorf("Yes has sent %d requests, want 1", n)
+	}
+	a.waitFor("the job asks for the damaged tape", func() bool {
+		list, err := a.app.Jobs(t.Context(), []job.State{job.Waiting}, paging.Request{Limit: 10})
+		return err == nil && len(list.Items) == 1 && list.Items[0].Kind == restoring.Name
+	})
 }
 
 // TestRestoreWithoutTheDrive: the button goes if no drive here can read what is selected, and

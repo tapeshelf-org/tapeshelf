@@ -83,7 +83,8 @@ type SelectedAsOf struct {
 	// the absolute paths of the first MaxLeftOut.
 	LeftOut      int64
 	LeftOutFiles []string
-	// OnNoTape are the files of the snapshot that no tape that can be used has any more.
+	// OnNoTape are the files of the snapshot that no tape that can be used has any more, also those in
+	// Rest.
 	OnNoTape int64
 	// Better is the order of the tapes by which a tape was chosen for each file. It takes the
 	// place of better.
@@ -250,7 +251,7 @@ func (v files) scopeAsOf(snapshot int64, all []snapshotEntry, collection, path s
 		return all, err
 	}
 	for _, p := range parts {
-		e.parts = append(e.parts, snapshotPart{p.Amount, v.tapesOf(p.Counts), v.tapesOf(p.Others)})
+		e.parts = append(e.parts, snapshotPart{p.Amount, v.tapesOf(p.Counts, library.OK), v.tapesOf(p.Others, library.OK), v.tapesOf(p.Others, library.Damaged)})
 	}
 	e.leftOut, e.names = leftOut, func() ([]string, error) { return v.tx.LeftOutAsOf(snapshot, in, MaxLeftOut) }
 	return append(all, e), nil
@@ -278,10 +279,10 @@ func (s *SelectedAsOf) name(v files, all []snapshotEntry) error {
 }
 
 // snapshotPart are files of a snapshot that are on the same tapes: on counts as copies that
-// count, and on others as the last resort.
+// count, and on others as the last resort. damaged are for the Rest, if there are neither.
 type snapshotPart struct {
 	catalog.Amount
-	counts, others []library.Tape
+	counts, others, damaged []library.Tape
 }
 
 // from are the tapes from which the files can be read, as restoring takes them.
@@ -302,15 +303,28 @@ func partOf(v FileVersion) snapshotPart {
 			p.counts = append(p.counts, l.Tape)
 		} else if l.Tape.Condition == library.OK {
 			p.others = append(p.others, l.Tape)
+		} else if l.Tape.Condition == library.Damaged {
+			p.damaged = append(p.damaged, l.Tape)
 		}
 	}
 	return p
 }
 
-// tapesOf returns the tapes with some numbers in the catalog that can be used.
-func (v files) tapesOf(rows []int64) (all []library.Tape) {
+// addTo adds the files to an entry, with the first of their tapes in the order of better.
+func (p snapshotPart) addTo(e *SelectedEntry, better func(a, b library.Tape) int) {
+	if from := p.from(); len(from) > 0 {
+		e.Add(p.Amount)
+		e.Tapes = add(e.Tapes, OnTapes{slices.MinFunc(from, better), p.Amount})
+	} else if len(p.damaged) > 0 {
+		e.Rest.Add(p.Amount)
+		e.Rest.Tapes = add(e.Rest.Tapes, OnTapes{slices.MinFunc(p.damaged, better), p.Amount})
+	}
+}
+
+// tapesOf returns the tapes with some numbers in the catalog that are in a condition.
+func (v files) tapesOf(rows []int64, is library.Condition) (all []library.Tape) {
 	for _, row := range rows {
-		if t, ok := v.tapes[row]; ok && t.Condition == library.OK {
+		if t, ok := v.tapes[row]; ok && t.Condition == is {
 			all = append(all, t)
 		}
 	}
@@ -329,6 +343,9 @@ func (s *SelectedAsOf) choose(all []snapshotEntry, never func(library.Tape) bool
 			if len(from) == 0 {
 				s.OnNoTape += p.Files
 			}
+			if len(from) == 0 {
+				from = p.damaged // of several damaged tapes too, the one with the most comes first
+			}
 			for i, t := range from {
 				if !slices.ContainsFunc(from[:i], func(o library.Tape) bool { return o.Row == t.Row }) {
 					has[t.Row] += p.Files
@@ -344,10 +361,7 @@ func (s *SelectedAsOf) choose(all []snapshotEntry, never func(library.Tape) bool
 	}
 	for _, e := range all {
 		for _, p := range e.parts {
-			if from := p.from(); len(from) > 0 {
-				e.Add(p.Amount)
-				e.Tapes = add(e.Tapes, OnTapes{slices.MinFunc(from, s.Better), p.Amount})
-			}
+			p.addTo(&e.SelectedEntry, s.Better)
 		}
 		s.Entries = append(s.Entries, e.SelectedEntry)
 	}

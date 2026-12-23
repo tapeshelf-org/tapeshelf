@@ -285,7 +285,9 @@ templ Plan(vm PlanVM) {
 				for _, f := range vm.Fields {
 					<input type="hidden" name={ f.Name } value={ f.Value }/>
 				}
-				@ui.ActionBtn(vm.Queue)
+				if vm.Queue.URL != "" {
+					@ui.ActionBtn(vm.Queue)
+				}
 				<a class="small" href={ vm.Others }>{ copy.SnapshotsOthers }</a>
 			</form>
 		}

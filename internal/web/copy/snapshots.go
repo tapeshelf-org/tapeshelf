@@ -98,7 +98,7 @@ func SnapshotsRowDeleted(files string) string { return files + " deleted" }
 // What became of the tape of a chain.
 const (
 	SnapshotsTapeLost    = "Nobody knows where this tape is. What other tapes have of its snapshots can still come back, and everything if it is found."
-	SnapshotsTapeDamaged = "This tape cannot be read completely. What other tapes have of its snapshots can still come back."
+	SnapshotsTapeDamaged = "This tape cannot be read completely. What other tapes have of its snapshots can still come back, and what only this one has after a question, as far as it can be read."
 	SnapshotsTapeGone    = "This tape is not in use any more. What other tapes have of its snapshots can still come back."
 	SnapshotsTapeStandby = "It has not taken the place of the old tape yet, and a restore asks for that."
 	SnapshotsTapeMoved   = "Another tape has taken the place of this one, and a restore asks for that."

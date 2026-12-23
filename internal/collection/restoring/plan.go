@@ -113,6 +113,11 @@ func (w *work) plan(ctx context.Context) (job.Outcome, error) {
 			return job.Outcome{}, err
 		}
 	}
+	if n := w.c.Result.OnlyDamaged; n > 0 {
+		if err := w.log("%s. To read from it all the same, restore again and allow that.", count(n, "of them is on a tape that is marked as damaged", "of them are on tapes that are marked as damaged")); err != nil {
+			return job.Outcome{}, err
+		}
+	}
 	if n := w.c.Result.Older; n > 0 {
 		if err := w.log("%s in an older version, because no tape that can be used has the current one.", count(n, "file comes back", "files come back")); err != nil {
 			return job.Outcome{}, err
@@ -149,17 +154,22 @@ func (w *work) snapshot(then *collection.SelectedAsOf) error {
 func (w *work) enter(ctx context.Context, q *gen.Queries, f *collection.ChosenFile, better func(a, b library.Tape) int) error {
 	var version collection.FileVersion
 	var from []collection.Location
+	onlyDamaged := false
 	for _, v := range slices.Backward(f.Versions) { // the newest first
 		if f.Chosen != 0 && v.N != f.Chosen || v.SHA256 == nil {
 			continue
 		}
-		if from = places(v, nil, better); from != nil {
+		if from = places(v, nil, w.r.AllowDamagedTapes, better); from != nil {
 			version = v
 			break
 		}
+		onlyDamaged = onlyDamaged || places(v, nil, true, better) != nil
 	}
 	if from == nil {
 		w.c.Result.NotOnTape++
+		if onlyDamaged {
+			w.c.Result.OnlyDamaged++
+		}
 		return nil
 	}
 	name := f.File.File.Path
@@ -293,7 +303,11 @@ func (w *work) again(ctx context.Context, failures []failure, why string) error 
 		return storeError{err}
 	}
 	before := w.c
-	var lost []gen.RestoreFile
+	type given struct {
+		row gen.RestoreFile
+		end string // of the sentence about it
+	}
+	var lost, older []given
 	err = w.save(func(ctx context.Context, q *gen.Queries) error {
 		for _, f := range failures {
 			// With another part of the same file, the row can have changed since.
@@ -320,7 +334,18 @@ func (w *work) again(ctx context.Context, failures []failure, why string) error 
 					continue
 				}
 			}
-			lost = append(lost, row)
+			if last, found := w.older(known[row.FileID], row, v, better); ok && found {
+				if err := w.takeOlder(ctx, q, row, v, last, better); err != nil {
+					return err
+				}
+				older = append(older, given{row, fmt.Sprintf("comes back in an older version, of %s, because %s", last.ModTime.UTC().Format(time.DateOnly), why)})
+				continue
+			}
+			end := ", and there is no other place to read it from."
+			if ok && !w.r.AllowDamagedTapes && places(v, list[int64](row.Failed), true, better) != nil {
+				end = ". Only a tape that is marked as damaged may still have it. To read it from there, restore it again and allow that."
+			}
+			lost = append(lost, given{row, "could not be restored: " + why + end})
 			w.c.Result.Unreadable++
 			w.c.Done.Files, w.c.Done.Bytes = w.c.Done.Files+1, w.c.Done.Bytes+v.Size-sum(list[span](row.Done))
 			// settle deletes what is on the disk of it, and then the row.
@@ -338,12 +363,93 @@ func (w *work) again(ctx context.Context, failures []failure, why string) error 
 		w.c = before
 		return err
 	}
-	for i, row := range lost {
-		if err := w.tell(w.c.Result.Unreadable-int64(len(lost)-1-i), "“%s” could not be restored: %s, and there is no other place to read it from.", shown(row.Path), why); err != nil {
+	for i, l := range lost {
+		if err := w.tell(w.c.Result.Unreadable-int64(len(lost)-1-i), "“%s” %s", shown(l.row.Path), l.end); err != nil {
+			return err
+		}
+	}
+	for i, o := range older {
+		if err := w.tell(w.c.Result.Fallen-int64(len(older)-1-i), "“%s” %s.", shown(o.row.Path), o.end); err != nil {
 			return err
 		}
 	}
 	return w.settle(ctx)
+}
+
+// older returns the version that comes back in place of one that only damaged tapes had and that cannot be
+// read: the one that would have come back without these tapes. There is none if somebody has chosen the version.
+func (w *work) older(f collection.File, row gen.RestoreFile, v collection.FileVersion, better func(a, b library.Tape) int) (last collection.FileVersion, found bool) {
+	if !w.r.AllowDamagedTapes || w.c.Snapshot != 0 || places(v, nil, false, better) != nil ||
+		slices.ContainsFunc(w.r.Files, func(one File) bool { return one.ID == row.FileID }) {
+		return last, false
+	}
+	for _, one := range slices.Backward(f.Versions) {
+		if one.N < v.N && one.SHA256 != nil && places(one, nil, false, better) != nil {
+			return one, true
+		}
+	}
+	return last, false
+}
+
+// takeOlder puts an older version of a file on the list.
+func (w *work) takeOlder(ctx context.Context, q *gen.Queries, row gen.RestoreFile, v, older collection.FileVersion, better func(a, b library.Tape) int) error {
+	w.c.Result.Older++
+	w.c.Result.Fallen++
+	w.c.Done.Bytes -= sum(list[span](row.Done))
+	w.c.Total.Bytes += older.Size - v.Size
+	w.c.Hand = append(slices.Clone(w.c.Hand), row.N) // settle deletes what is on the disk
+	row.Version, row.Sha256, row.Failed, row.Done = older.N, older.SHA256[:], "", ""
+	if err := q.SetRestoreFileVersion(ctx, gen.SetRestoreFileVersionParams{Version: row.Version, Sha256: row.Sha256, Job: w.run.ID, N: row.N}); err != nil {
+		return err
+	}
+	_, err := w.reread(ctx, q, row, older, better)
+	return err
+}
+
+// replan gives everything that was to be read from a tape to others that have it too. The rest stays with
+// this one.
+func (w *work) replan(ctx context.Context, tape int64) error {
+	better, err := w.better(ctx)
+	if err != nil {
+		return storeError{err}
+	}
+	for after := int64(0); ; {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		rows, err := w.Store.Read().ListRestoreFilesOn(ctx, gen.ListRestoreFilesOnParams{Job: w.run.ID, After: after, Tape: tape, Count: listAtOnce})
+		if err != nil {
+			return storeError{err}
+		}
+		if len(rows) == 0 {
+			w.c.Damaged = append(slices.Clone(w.c.Damaged), tape)
+			return w.save(nil)
+		}
+		ids := make([]int64, len(rows))
+		for i, row := range rows {
+			ids[i] = row.FileID
+		}
+		known, err := w.Collections.FilesByID(ctx, ids, w.c.Snapshot)
+		if err != nil {
+			return storeError{err}
+		}
+		before := w.c
+		err = w.save(func(ctx context.Context, q *gen.Queries) error {
+			for _, row := range rows {
+				if v, ok := versionOf(known[row.FileID], row); ok {
+					if _, err := w.reread(ctx, q, row, v, better); err != nil {
+						return err
+					}
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			w.c = before
+			return err
+		}
+		after = rows[len(rows)-1].N
+	}
 }
 
 func sum(done []span) (bytes int64) {
@@ -355,7 +461,7 @@ func sum(done []span) (bytes int64) {
 
 // reread replaces what has to be read of a file. It returns false if a part of it is nowhere.
 func (w *work) reread(ctx context.Context, q *gen.Queries, row gen.RestoreFile, v collection.FileVersion, better func(a, b library.Tape) int) (bool, error) {
-	from := places(v, list[int64](row.Failed), better)
+	from := places(v, list[int64](row.Failed), w.r.AllowDamagedTapes, better)
 	if from == nil {
 		return false, nil
 	}

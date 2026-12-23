@@ -15,7 +15,8 @@ import (
 )
 
 // This file says what can come back from the tapes. A version of a file can be restored if
-// tapes that count have all parts of it. Of a folder, only the totals and what each tape
+// tapes that count have all parts of it. What only a tape has that is marked as damaged is apart from
+// that, in Rest: it comes back only if somebody has confirmed it. Of a folder, only the totals and what each tape
 // has are stored, so its amounts are a good estimate and not a plan: the job that restores
 // it finds the place of every file.
 
@@ -28,6 +29,29 @@ type Selection struct {
 	// Snapshot is the number of a snapshot, from SnapshotAt, or 0. With it, Chosen returns the
 	// files as they were then, without those that it does not have.
 	Snapshot int64
+	// EachRest means that Selected looks at each file of the folders and the items for their Rest, if a
+	// damaged tape has something of them. Otherwise only one of which no tape that counts has anything
+	// has a Rest, from the totals of the tapes.
+	EachRest bool
+}
+
+// Rest is what no tape that can be used has, and what a tape has that is marked as damaged. It never
+// counts as archived. A restore reads it only if somebody has confirmed that.
+type Rest struct {
+	catalog.Amount
+	About bool // Amount is an estimate
+	// Tapes are those from which it comes. Of a file in parts, there can also be one that counts.
+	Tapes []OnTapes
+}
+
+// Damaged returns the numbers of the tapes in it that are marked as damaged.
+func (r Rest) Damaged() (tapes []string) {
+	for _, on := range r.Tapes {
+		if on.Tape.Condition == library.Damaged {
+			tapes = append(tapes, on.Tape.ID)
+		}
+	}
+	return tapes
 }
 
 // SelectedFile is a version of a file.
@@ -64,6 +88,7 @@ type Selected struct {
 	// Tapes are those that a restore reads, by number. Of several copies it is the one
 	// where the drive is.
 	Tapes []OnTapes
+	Rest  Rest
 	// Unknown is how many entries of the selection the catalog does not have (any more).
 	Unknown int
 }
@@ -86,6 +111,7 @@ type SelectedEntry struct {
 	catalog.Amount
 	About bool
 	Tapes []OnTapes
+	Rest  Rest
 	// Within is the path of a folder that is selected too and has this already, or "".
 	Within string
 	// InPhotos means that File is one of the photos of another entry.
@@ -134,7 +160,13 @@ func (c *Collections) Selected(ctx context.Context, selection Selection, better 
 			if err != nil {
 				return err
 			}
-			result.Entries = append(result.Entries, items[0].choose(better))
+			entry := items[0].choose(better)
+			if selection.EachRest {
+				if err := v.eachRest(&entry, items[0].Tapes, func() (catalog.Scope, error) { return v.tx.InItem(id) }, better); err != nil {
+					return err
+				}
+			}
+			result.Entries = append(result.Entries, entry)
 		}
 		for _, one := range selection.Folders {
 			folder, err := c.relative(one.Path)
@@ -143,7 +175,11 @@ func (c *Collections) Selected(ctx context.Context, selection Selection, better 
 				if row, err = v.collection(one.Collection); err == nil {
 					var entry FolderEntry
 					if entry, err = v.folder(row, folder); err == nil {
-						result.Entries = append(result.Entries, entry.choose(one.Collection, better))
+						chosen := entry.choose(one.Collection, better)
+						if selection.EachRest {
+							err = v.eachRest(&chosen, entry.Tapes, func() (catalog.Scope, error) { return v.tx.InFolder(row.ID, folder) }, better)
+						}
+						result.Entries = append(result.Entries, chosen)
 					}
 				}
 			}
@@ -162,9 +198,61 @@ func (c *Collections) Selected(ctx context.Context, selection Selection, better 
 	return result, nil
 }
 
+// eachRest fills in the Rest of a folder or an item from its files, if a tape that is marked as damaged has
+// something of it. on are all of its tapes.
+func (v files) eachRest(entry *SelectedEntry, on []OnTapes, scope func() (catalog.Scope, error), better func(a, b library.Tape) int) error {
+	if !slices.ContainsFunc(on, func(t OnTapes) bool { return t.Tape.Condition == library.Damaged }) {
+		return nil
+	}
+	in, err := scope()
+	if err != nil {
+		return err
+	}
+	parts, split, err := v.tx.RestBelow(in)
+	if err != nil {
+		return err
+	}
+	found := SelectedEntry{}
+	for _, p := range parts {
+		one := snapshotPart{p.Amount, v.tapesOf(p.Counts, library.OK), v.tapesOf(p.Others, library.OK), v.tapesOf(p.Others, library.Damaged)}
+		one.addTo(&found, better)
+	}
+	for some := range slices.Chunk(split, selectAtOnce) {
+		list := make([]SelectedFile, len(some))
+		for i, id := range some {
+			list[i].ID = id
+		}
+		known, _, err := v.byID(list, 0)
+		if err != nil {
+			return err
+		}
+		for _, f := range known {
+			for _, version := range slices.Backward(f.Versions) {
+				if version.ReadsDamaged(func(Location) bool { return true }, better) == nil {
+					continue
+				}
+				if version.Restorable() {
+					break
+				}
+				rest := version.rest(better)
+				found.Rest.Add(rest.Amount)
+				for _, t := range rest.Tapes {
+					if t.Tape.Condition == library.Damaged { // what others have is in their totals already
+						found.Rest.Tapes = add(found.Rest.Tapes, t)
+					}
+				}
+				break
+			}
+		}
+	}
+	entry.Rest = found.Rest
+	return nil
+}
+
 // AtPath returns what a restore gets for a path: a file or a folder that is on the NAS or
 // ever was on a tape. The path is absolute, or begins below the storage folder. Of a file it
-// is the newest version that can be restored, or the last one if none can.
+// is the newest version that can be restored. If none can, it is the newest one with a Rest, or else
+// the last one.
 //
 // Several collections can know a path, because a file can go to another one. Then it is the
 // one whose tapes have it, and of these the one to which the path belongs now.
@@ -193,6 +281,8 @@ func (c *Collections) AtPath(ctx context.Context, name string) (entry SelectedEn
 			}
 			good := 0
 			if one.Files > 0 {
+				good = 4
+			} else if one.Rest.Files > 0 {
 				good = 2
 			}
 			if owner.Collection == row.ID {
@@ -250,13 +340,7 @@ func (v files) atPath(row catalog.Collection, at, home string) (entry SelectedEn
 	if err != nil {
 		return entry, err
 	}
-	entry, _ = shown[0].Select(0, home)
-	for _, version := range slices.Backward(shown[0].Versions) {
-		if version.Restorable() {
-			entry, _ = shown[0].Select(version.N, home)
-			break
-		}
-	}
+	entry, _ = shown[0].Select(shown[0].Newest(), home)
 	return entry, nil
 }
 
@@ -465,6 +549,53 @@ func missing(err error) bool {
 // catalog.File.NeverHere cannot, because it comes back where the file went.
 func (v FileVersion) Restorable() bool { return v.from(Nearer("")) != nil }
 
+// InRest says whether only a tape that is marked as damaged still has the version; see Rest.
+func (v FileVersion) InRest() bool { return !v.Restorable() && v.rest(Nearer("")).Files > 0 }
+
+// Newest returns the number of the newest version that can be restored. If none can, it is the newest one
+// that is InRest, or 0 if there is none either.
+func (f File) Newest() int64 {
+	for _, can := range []func(FileVersion) bool{FileVersion.Restorable, FileVersion.InRest} {
+		for _, v := range slices.Backward(f.Versions) {
+			if can(v) {
+				return v.N
+			}
+		}
+	}
+	return 0
+}
+
+// DamagedLast is better with all tapes that are marked as damaged behind the others.
+func DamagedLast(better func(a, b library.Tape) int) func(a, b library.Tape) int {
+	damaged := func(t library.Tape) int {
+		if t.Condition == library.Damaged {
+			return 1
+		}
+		return 0
+	}
+	return func(a, b library.Tape) int { return cmp.Or(cmp.Compare(damaged(a), damaged(b)), better(a, b)) }
+}
+
+// ReadsDamaged is Reads for somebody who has confirmed that tapes are read that are marked as damaged. Each
+// part comes from such a tape only if no other place has it that usable accepts. A lost, a replaced and a
+// retired tape is never one of them.
+func (v FileVersion) ReadsDamaged(usable func(Location) bool, better func(a, b library.Tape) int) []Location {
+	return v.Reads(func(l Location) bool {
+		return (l.Tape.Condition == library.OK || l.Tape.Condition == library.Damaged) && usable(l)
+	}, DamagedLast(better))
+}
+
+// rest is the Rest of a version of which tapes that count do not have everything.
+func (v FileVersion) rest(better func(a, b library.Tape) int) (r Rest) {
+	places := v.ReadsDamaged(func(Location) bool { return true }, better)
+	if !slices.ContainsFunc(places, func(l Location) bool { return l.Tape.Condition == library.Damaged }) {
+		return r
+	}
+	r.Amount = catalog.Amount{Files: 1, Bytes: v.Size}
+	r.Tapes = onEach(places)
+	return r
+}
+
 // Reads returns the places from which all of the version can be read, the beginning of the
 // file first, or nil if a part is missing. Only places that usable accepts count. better
 // compares two tapes that have the same: the one that comes first is taken. It is nil too for
@@ -491,8 +622,13 @@ func (v FileVersion) Reads(usable func(Location) bool, better func(a, b library.
 
 // from returns a tape for each part of the version, or nil if a part is missing.
 func (v FileVersion) from(better func(a, b library.Tape) int) (tapes []OnTapes) {
+	return onEach(v.Reads(func(l Location) bool { return l.Readable }, better))
+}
+
+// onEach adds up what of a version is read from each tape.
+func onEach(places []Location) (tapes []OnTapes) {
 	at := int64(0)
-	for _, l := range v.Reads(func(l Location) bool { return l.Readable }, better) {
+	for _, l := range places {
 		end := l.PartOffset + l.Size
 		one := catalog.Amount{Files: 1, Bytes: end - at}
 		if slices.ContainsFunc(tapes, func(t OnTapes) bool { return t.Tape.ID == l.Tape.ID }) {
@@ -548,6 +684,8 @@ func (f File) choose(version int64, better func(a, b library.Tape) int) (entry S
 	entry = SelectedEntry{File: &f, Version: version, Collection: f.Collection, Path: f.Path, Tapes: v.from(better)}
 	if entry.Tapes != nil {
 		entry.Amount = catalog.Amount{Files: 1, Bytes: v.Size}
+	} else {
+		entry.Rest = v.rest(better)
 	}
 	return entry, true
 }
@@ -573,23 +711,29 @@ func selectMany(entry SelectedEntry, t catalog.Totals, all []OnTapes, better fun
 		collection string
 		number     int
 	}
-	best := map[volume]OnTapes{} // one copy of each volume
-	for _, on := range all {
-		if on.Tape.Condition != library.OK {
-			continue
+	// one copy of each volume
+	choose := func(is library.Condition) (tapes []OnTapes, written catalog.Amount) {
+		best := map[volume]OnTapes{}
+		for _, on := range all {
+			if on.Tape.Condition != is {
+				continue
+			}
+			key := volume{on.Tape.Collection, on.Tape.Volume}
+			if known, ok := best[key]; !ok || better(on.Tape, known.Tape) < 0 {
+				best[key] = on
+			}
 		}
-		key := volume{on.Tape.Collection, on.Tape.Volume}
-		if known, ok := best[key]; !ok || better(on.Tape, known.Tape) < 0 {
-			best[key] = on
+		for _, on := range best {
+			tapes = append(tapes, on)
+			written.Add(on.Amount)
 		}
+		slices.SortFunc(tapes, func(a, b OnTapes) int { return cmp.Compare(a.Tape.ID, b.Tape.ID) })
+		return tapes, written
 	}
 	var written catalog.Amount
-	for _, on := range best {
-		entry.Tapes = append(entry.Tapes, on)
-		written.Add(on.Amount)
-	}
-	slices.SortFunc(entry.Tapes, func(a, b OnTapes) int { return cmp.Compare(a.Tape.ID, b.Tape.ID) })
-	if len(entry.Tapes) == 0 {
+	if entry.Tapes, written = choose(library.OK); len(entry.Tapes) == 0 {
+		entry.Rest.Tapes, entry.Rest.Amount = choose(library.Damaged)
+		entry.Rest.About = entry.Rest.Files > 0
 		return entry
 	}
 	entry.Amount = catalog.Amount{Files: t.Files - t.WaitingFiles - t.LaterFiles, Bytes: t.Bytes - t.WaitingBytes - t.LaterBytes}
@@ -604,7 +748,7 @@ func selectMany(entry SelectedEntry, t catalog.Totals, all []OnTapes, better fun
 
 // Sum fills in everything that follows from the entries.
 func (s *Selected) Sum() {
-	s.Amount, s.About, s.Tapes = catalog.Amount{}, false, nil
+	s.Amount, s.About, s.Tapes, s.Rest = catalog.Amount{}, false, nil, Rest{}
 	var around []int // the entries that can have others in them
 	for i, e := range s.Entries {
 		if e.File == nil && e.Photos == nil {
@@ -637,14 +781,36 @@ func (s *Selected) Sum() {
 		for _, on := range e.Tapes {
 			s.Tapes = add(s.Tapes, on)
 		}
+		s.Rest.Add(e.Rest.Amount)
+		s.Rest.About = s.Rest.About || e.Rest.About
+		for _, on := range e.Rest.Tapes {
+			s.Rest.Tapes = add(s.Rest.Tapes, on)
+		}
 	}
-	slices.SortFunc(s.Tapes, func(a, b OnTapes) int { return cmp.Compare(a.Tape.ID, b.Tape.ID) })
+	for _, tapes := range [][]OnTapes{s.Tapes, s.Rest.Tapes} {
+		slices.SortFunc(tapes, func(a, b OnTapes) int { return cmp.Compare(a.Tape.ID, b.Tape.ID) })
+	}
+}
+
+// WithRest adds the Rest of each entry to what comes back, for somebody who has confirmed it. Rest stays as
+// it is.
+func (s *Selected) WithRest() {
+	for i := range s.Entries {
+		e := &s.Entries[i]
+		e.Add(e.Rest.Amount)
+		e.About = e.About || e.Rest.About
+		e.Tapes = slices.Clone(e.Tapes)
+		for _, on := range e.Rest.Tapes {
+			e.Tapes = add(e.Tapes, on)
+		}
+	}
+	s.Sum()
 }
 
 // in says whether a folder or an item has the entry too. An old version of a file is in
 // none, because they come back as they were last.
 func (e SelectedEntry) in(folder SelectedEntry) bool {
-	if folder.File != nil || e.Photos != nil || folder.Files == 0 || e.Collection != folder.Collection {
+	if folder.File != nil || e.Photos != nil || folder.Files+folder.Rest.Files == 0 || e.Collection != folder.Collection {
 		return false
 	}
 	if e.File != nil && e.Version != e.File.N {

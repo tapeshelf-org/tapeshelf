@@ -37,7 +37,7 @@ func TestUnlisted(t *testing.T) {
 		"check has failed":     {func(t *library.Tape) { is(library.OK)(t); t.Suspect, t.CheckFailedAt = true, new(now) }, false, false, "not all of them can be read", 1, ""},
 		"lost":                 {is(library.Lost), false, false, "mark it as found, and then check it", 0, "Mark it as found"},
 		"damaged":              {is(library.Damaged), false, false, "also if the tape stays marked as damaged. Then rebuild it.", 1, "Rebuild it"},
-		"a damaged older copy": {func(t *library.Tape) { is(library.Damaged)(t); t.PartOf = "T005" }, false, false, "this tape is not rebuilt, so copy what only it has yourself. Mount the tape", 1, "What to do now"},
+		"a damaged older copy": {func(t *library.Tape) { is(library.Damaged)(t); t.PartOf = "T005" }, false, false, "this tape is not rebuilt, so restore then what only it has. “Find and restore” asks before it reads a damaged tape. What the catalog does not know, you can only copy yourself. Mount the tape", 1, "What to do now"},
 		"an older copy, check has failed": {func(t *library.Tape) {
 			is(library.OK)(t)
 			t.Suspect, t.CheckFailedAt, t.PartOf = true, new(now), "T005"
@@ -95,7 +95,7 @@ func TestUnlisted(t *testing.T) {
 		}
 		d.change("T009", func(t *library.Tape) { is(library.OK)(t); t.Suspect, t.CheckFailedAt = true, new(now) })
 		for _, n := range newPanel(d, "T009", now).Notices {
-			if n.Title == "Nobody knows everything that is on T009" && (!strings.Contains(n.Text, "Do not mark it as damaged before that") || strings.Contains(n.Text, "rebuild it")) {
+			if n.Title == "Nobody knows everything that is on T009" && (!strings.Contains(n.Text, "Do that before you mark it as damaged") || strings.Contains(n.Text, "rebuild it")) {
 				t.Errorf("while it counts, the page says %q", n.Text)
 			}
 		}

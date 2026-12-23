@@ -483,10 +483,17 @@ type planning struct {
 	asked []string
 	plan  *restoring.Plan // instead of that of the samples
 	err   error
+	// damaged refuses the first dry run, because only a damaged tape has it.
+	damaged bool
 }
 
 func (a *planning) DryRunJob(ctx context.Context, kind string, params json.RawMessage) (*restoring.Plan, error) {
 	a.asked = append(a.asked, kind+" "+string(params))
+	if a.damaged && !strings.Contains(string(params), `"allow_damaged_tapes":true`) {
+		f := fault.New(fault.Conflict, "Only T001 has what is selected.")
+		f.Details = map[string]any{"tapes": []string{"T001"}}
+		return nil, f
+	}
 	if a.plan != nil || a.err != nil {
 		return a.plan, a.err
 	}
@@ -555,6 +562,19 @@ func TestRestore(t *testing.T) {
 	body = get(t, a, "projects-docs/snapshots/restore?as_of=2026-06-30T01:00:00Z").Body.String()
 	if !strings.Contains(body, "No drive here can read T001, and only this tape has what is selected.") || strings.Contains(body, "<button") || strings.Contains(body, "/storage/restore/x") {
 		t.Errorf("the plan without a tape that can be read is %s", body)
+	}
+
+	// What only a damaged tape has comes back after a question. The button for the rest is there only if there is a rest.
+	bad := []collection.OnTapes{{Tape: library.Tape{ID: "T001", Condition: library.Damaged}, Amount: catalog.Amount{Files: 7, Bytes: 7e9}}}
+	a.plan, a.damaged = &restoring.Plan{To: "/storage/restore/x", Amount: bad[0].Amount, Rest: collection.Rest{Amount: bad[0].Amount, Tapes: bad}, Tapes: bad, AsOf: new(golden.Now)}, true
+	rec = get(t, a, "projects-docs/snapshots/restore?as_of=2026-06-30T01:00:00Z")
+	golden.Check(t, "restore-damaged", templ.Raw(rec.Body.String()))
+	if n := strings.Count(rec.Body.String(), "<button"); n != 1 {
+		t.Errorf("the plan from a damaged tape has %d buttons, want the one that asks", n)
+	}
+	a.damaged, a.plan.OnNoTape, a.plan.Tapes = false, 7, on("T009")
+	if n := strings.Count(get(t, a, "projects-docs/snapshots/restore?as_of=2026-06-30T01:00:00Z").Body.String(), "<button"); n != 2 {
+		t.Errorf("the plan from a damaged and another tape has %d buttons, want 2", n)
 	}
 
 	// A refusal has no button, and an error does not look like a plan.

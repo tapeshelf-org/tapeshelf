@@ -980,6 +980,7 @@ err = folder.Check(ctx)
 - **A fault about the destination has `"field": "to"` in its details**, also one that is no mistake in the request, such as a full disk. The page shows it there with `render.FailField`.
 - **To lead to a file or a folder from another page**, use `routes.RestorePath` with its path. It needs no number from the catalog.
 - **A path in a field of a form** goes through `fieldPath` in `pages/files`, because a browser changes line breaks and bytes that are not UTF-8. `format.Path` is for showing one.
+- **What only damaged tapes have is `Selected.Rest`**, and `FileVersion.InRest` for one file. `Amount` and `Tapes` never have it, so whoever asks what can come back, or what is safe, gets the same as for a lost tape. Only the plan and the job of a restore add the two, and only with `allow_damaged_tapes`. `FileVersion.ReadsDamaged` has the places of a damaged tape, and the job uses them after all others. A new condition of a tape that can still be read belongs there and nowhere else.
 - **A restore changes no tape.** It mounts read-only, and the rig of its tests fails at anything else. `tape.ErrNeedsRepair` therefore never leads to a mount for writing.
 - **Errors of the disk** go through `storage.WhyNot`. Only a reason that belongs to one file leaves this file out; with any other the job stops.
 - **To test an interruption**, `Kind.reached` is called at each moment that matters.

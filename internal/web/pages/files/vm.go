@@ -642,7 +642,7 @@ func newOne(d oneData, now time.Time) OneVM {
 	vm.Facts = append(vm.Facts, FactVM{Label: copy.FilesColumnSize, Text: format.Bytes(f.Size)}, FactVM{Label: copy.FilesModified, Text: format.DateTime(f.ModTime, now)})
 	vm.Facts = append(append(vm.Facts, newDetails(f.Version)...), hash)
 
-	current, earlier, copies := false, false, 0
+	current, earlier, damaged, copies := false, false, false, 0
 	for _, v := range slices.Backward(f.Versions) {
 		one := VersionVM{Name: copy.FilesVersion(number(v.N)), Text: join(format.Bytes(v.Size), format.Date(v.ModTime, now))}
 		selected := routes.RestoreWith(routes.RestoreView{Files: []string{selectFile(f, v.N)}})
@@ -668,6 +668,11 @@ func newOne(d oneData, now time.Time) OneVM {
 			} else {
 				earlier = true
 			}
+		} else if v.InRest() {
+			one.RestoreURL = selected
+			if v.N == f.N {
+				damaged, vm.RestoreURL = true, selected
+			}
 		}
 		if len(f.Versions) > 1 {
 			vm.Versions = append(vm.Versions, one)
@@ -681,6 +686,8 @@ func newOne(d oneData, now time.Time) OneVM {
 	}
 	switch {
 	case current:
+	case damaged:
+		vm.Why = copy.FilesOnlyDamaged
 	case earlier:
 		vm.Why = copy.FilesOnlyEarlier
 	case f.NeverHere:
@@ -1078,6 +1085,8 @@ func newTapePanel(d panelData, now time.Time) TapePanelVM {
 		}
 	case library.Lost:
 		vm.Out = copy.TapeFilesLost
+	case library.Damaged:
+		vm.Out, vm.RestoreURL = copy.TapeFilesDamaged, routes.RestoreWith(routes.RestoreView{Tape: t.ID})
 	default:
 		vm.Out = copy.TapeFilesOut
 	}

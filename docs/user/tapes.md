@@ -144,14 +144,14 @@ If the list on **Tapes** says **May have more files**, the catalog may not know 
 2. If the tape counts, press **Check now** and insert it. The check reads the files that the catalog does not know, and adds them. If it is lost or was replaced, the page has a button that you press first.
 3. If the tape is marked as damaged, press **Check now** too. The check adds the files, and the tape stays damaged if something is wrong with it. Then [rebuild it](troubleshooting.md#rebuild-a-tape), so that the new tape gets these files too.
 
-Two kinds of tapes are never rebuilt: an older copy, which stays beside a newer tape, and a tape of a **Snapshot** collection. No restore reads a damaged tape, so do not mark such a tape as damaged before you have what only this tape has:
+Two kinds of tapes are never rebuilt: an older copy, which stays beside a newer tape, and a tape of a **Snapshot** collection. So bring back what only such a tape has before you mark it as damaged. As long as the tape counts, a restore does not ask, and the next move of the collection takes its files along:
 
 1. Check the tape, so that the catalog knows as much of it as can be read.
 2. Press **Mark as lost or damaged…**, but do not choose anything there yet. The page says how many files only this tape has, and has a list of them.
 3. [Restore](restore.md) these files while the tape still counts, also if its check has failed. Choose a folder of a collection, so that they go on another tape. The page then says that everything is somewhere else.
 4. Now you can mark the tape as damaged. The next move of the collection goes on without it.
 
-If the tape is marked already, a check without an error makes it count again. Otherwise, copy the files yourself, as `README.txt` in the folder `_tapeshelf` on the tape says.
+If the tape is marked already, a check without an error makes it count again. Otherwise, [restore from the damaged tape](restore.md#from-a-damaged-tape), to a folder of a collection. Files that the catalog does not know you can only copy yourself, as `README.txt` in the folder `_tapeshelf` on the tape says.
 
 You should see the mark go away when the check is done. Before that, do not give up or erase the tape: nobody can say whether its files exist somewhere else. If the mark stays, the check could not read all of these files. Clean the drive and check the tape again. If that does not help, the page says what to do with this tape.
 

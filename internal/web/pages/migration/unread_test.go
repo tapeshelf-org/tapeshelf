@@ -122,7 +122,7 @@ func TestLeftBehind(t *testing.T) {
 	}{
 		"not begun": {func(p *app.MoveProgress) { p.Job, p.ReplacedAt = nil, nil }, 1, "the move takes these files along"},
 		"under way": {func(p *app.MoveProgress) { p.ReplacedAt = nil; working(job.Running, job.StepWrite, nil)(p) }, 0, ""},
-		"checked":   {func(p *app.MoveProgress) { p.ReplacedAt = nil }, 1, "If the tape can still be read, copy what only it has yourself."},
+		"checked":   {func(p *app.MoveProgress) { p.ReplacedAt = nil }, 1, "Restore what only it has, to a folder of a collection"},
 		"replaced":  {func(p *app.MoveProgress) { p.ReplacedAt = new(golden.Now) }, 0, ""},
 	} {
 		a := &left{App: handler(fixture.Migration).app, move: tt.move}

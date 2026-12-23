@@ -593,6 +593,7 @@ func TestQueue(t *testing.T) {
 		want       string
 	}{
 		{"files", "file=1&file=2:1&to=/storage/restore/2026-12-18", `{"files":[{"id":1},{"id":2,"version":1}],"items":[],"folders":[],"as_of":null,"to":"/storage/restore/2026-12-18","on_conflict":"rename"}`},
+		{"also from a damaged tape", "file=1&to=/storage&allow_damaged_tapes=true", `{"files":[{"id":1}],"items":[],"folders":[],"as_of":null,"to":"/storage","on_conflict":"rename","allow_damaged_tapes":true}`},
 		{"items and folders", "item=7&folder=photos:/storage/photos/&to=/storage", `{"files":[],"items":[7],"folders":[{"collection":"photos","path":"/storage/photos"}],"as_of":null,"to":"/storage","on_conflict":"rename"}`},
 		{"another folder", "file=1&to=other&other=/storage/x+y+", `{"files":[{"id":1}],"items":[],"folders":[],"as_of":null,"to":"/storage/x y","on_conflict":"rename"}`},
 		{"a snapshot", "was=d&collection=d&then=2026-09-30T00:00:00Z&folder=d:/storage/docs&as_of=2026-09-30T00:00:00Z&to=/storage", `{"files":[],"items":[],"folders":[{"collection":"d","path":"/storage/docs"}],"as_of":"2026-09-30T00:00:00Z","to":"/storage","on_conflict":"rename"}`},

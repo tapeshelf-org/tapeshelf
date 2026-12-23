@@ -95,10 +95,19 @@ type RestorePlanVM struct {
 	// LeftOutTitle says so if there are more.
 	LeftOut, LeftOutTitle string
 	LeftOutFiles          []string
+	Damaged               *DamagedVM
 	CannotRead            string // about tapes that no drive here can read
 	Never                 string // why there is no button, if that is so for all of them
 	Free                  string
 	When                  string
+}
+
+// DamagedVM is the question whether to read tapes that are marked as damaged.
+type DamagedVM struct {
+	Title string
+	Queue ui.Action
+	// Fields are what the button sends, if it is in no form.
+	Fields [][2]string
 }
 
 // LookingVM is an answer without a hit from a search that has not come to its end.
@@ -291,6 +300,10 @@ func newHit(one hit, d restoreData, names map[string]string, now time.Time) HitV
 		}
 		if entry, ok := f.Select(version, d.home()); ok {
 			vm.Tapes, vm.Volume = tapesOf(entry.Tapes)
+			if entry.Rest.Files > 0 {
+				vm.Note = join(vm.Note, onlyDamaged(entry.Rest))
+				vm.Tapes, vm.Volume = tapesOf(entry.Rest.Tapes)
+			}
 		}
 	case one.item != nil:
 		i := *one.item
@@ -302,6 +315,7 @@ func newHit(one hit, d restoreData, names map[string]string, now time.Time) HitV
 			vm.Size, vm.Note = format.Bytes(i.Bytes), cannot(i.Totals, i.Tapes)
 		}
 		vm.Tapes, vm.Volume = tapesOf(entry.Tapes)
+		vm.ofRest(entry)
 	case one.folder != nil:
 		f := *one.folder
 		entry := f.Select(d.ask.Collection, d.home())
@@ -315,6 +329,7 @@ func newHit(one hit, d restoreData, names map[string]string, now time.Time) HitV
 			vm.Size, vm.Note = format.Bytes(f.Bytes), cannot(f.Totals, f.Tapes)
 		}
 		vm.Tapes, vm.Volume = tapesOf(entry.Tapes)
+		vm.ofRest(entry)
 	}
 	if above := d.above(one, vm.Name, vm.Value); above.value != "" {
 		note := copy.FoundAbove
@@ -326,6 +341,21 @@ func newHit(one hit, d restoreData, names map[string]string, now time.Time) HitV
 		vm.Value, vm.Note = "", join(vm.Note, copy.RestoreWithin(format.Path(above.around)+"/"))
 	}
 	return vm
+}
+
+// onlyDamaged says which tapes marked as damaged have what no other one has.
+func onlyDamaged(r collection.Rest) string {
+	tapes := r.Damaged()
+	return copy.RestoreOnlyDamaged(and(tapes), len(tapes) == 1)
+}
+
+// ofRest makes the line about a folder or an item of which only damaged tapes have something.
+func (vm *HitVM) ofRest(e collection.SelectedEntry) {
+	if e.Rest.Files == 0 {
+		return
+	}
+	vm.Size, vm.Note = sizeOf(e.Rest.Bytes, e.Rest.About), join(countFiles(e.Rest.Files), onlyDamaged(e.Rest))
+	vm.Tapes, vm.Volume = tapesOf(e.Rest.Tapes)
 }
 
 func (r request) values(name string) []string {
@@ -454,7 +484,9 @@ func selection(vm *RestoreVM, d restoreData, names map[string]string, now time.T
 					also.Path += "/"
 				}
 				also.Size, also.Note = sizeOf(e.Bytes, e.About), ""
-				if e.Files == 0 && d.past.is() {
+				if e.Files == 0 && e.Rest.Files > 0 {
+					also.Size, also.Note = sizeOf(e.Rest.Bytes, e.Rest.About), onlyDamaged(e.Rest)
+				} else if e.Files == 0 && d.past.is() {
 					also.Note = copy.RestoreNotThen
 				} else if e.Files == 0 {
 					also.Note = copy.RestoreLostTapes
@@ -497,6 +529,11 @@ func selection(vm *RestoreVM, d restoreData, names map[string]string, now time.T
 		if s.About {
 			vm.Notes = append(vm.Notes, copy.RestoreEstimate)
 		}
+	} else if s.Rest.Files > 0 {
+		files := countFiles(s.Rest.Files)
+		vm.Heading, vm.Size = copy.RestoreWhat(files), sizeOf(s.Rest.Bytes, s.Rest.About)
+		vm.Summary = join(copy.RestoreSelected(files, vm.Size), onlyDamaged(s.Rest))
+		s.Tapes = s.Rest.Tapes
 	}
 	if d.past.is() {
 		vm.AsOf = copy.RestoreAsOf(d.past.name(d.past.at.ID, now))
@@ -508,7 +545,7 @@ func selection(vm *RestoreVM, d restoreData, names map[string]string, now time.T
 	if d.past.is() {
 		vm.Tapes = nil // only the plan knows all of them
 	}
-	vm.Ready = s.Files > 0
+	vm.Ready = s.Files+s.Rest.Files > 0
 	switch len(vm.Tapes) {
 	case 0:
 		vm.Bar = vm.AsOf // of a snapshot
@@ -525,8 +562,10 @@ func selection(vm *RestoreVM, d restoreData, names map[string]string, now time.T
 	if !vm.Ready {
 		return
 	}
-	vm.Queue = ui.Action{Label: copy.RestoreButton, URL: routes.QueueJob(), Target: "#" + restoreID, Kind: ui.BtnPrimary, Size: ui.Size44}
-	if d.past.is() {
+	if s.Files > 0 { // otherwise the plan has the button, because it asks first
+		vm.Queue = ui.Action{Label: copy.RestoreButton, URL: routes.QueueJob(), Target: "#" + restoreID, Kind: ui.BtnPrimary, Size: ui.Size44}
+	}
+	if s.Files > 0 && d.past.is() {
 		vm.Queue.Label = copy.RestoreButtonAsOf(d.past.name(d.past.at.ID, now))
 	}
 	if !ask.noFolder() {
@@ -537,7 +576,7 @@ func selection(vm *RestoreVM, d restoreData, names map[string]string, now time.T
 // searchKind makes Search the main button of the page until "Restore · add to queue" is there,
 // which is the next thing to do then. Somebody who may not restore never gets that button.
 func searchKind(ctx context.Context, vm RestoreVM) ui.BtnKind {
-	if vm.Ready && ui.May(ctx, strings.ToUpper(cmp.Or(vm.Queue.Method, "POST")), vm.Queue.URL) {
+	if vm.Queue.URL != "" && ui.May(ctx, strings.ToUpper(cmp.Or(vm.Queue.Method, "POST")), vm.Queue.URL) {
 		return ui.BtnOutline
 	}
 	return ui.BtnPrimary
@@ -553,6 +592,9 @@ func needed(tapes []collection.OnTapes, inside, never []string, places []library
 		}
 		if slices.Contains(never, on.Tape.ID) {
 			at = copy.RestoreCannotRead
+		}
+		if on.Tape.Condition == library.Damaged {
+			at = join(at, copy.RestoreDamagedMark)
 		}
 		all = append(all, NeededVM{Tape: on.Tape.ID, Text: join(on.Tape.Name, at), Size: format.Bytes(on.Bytes)})
 	}
@@ -594,11 +636,15 @@ func newPlan(d planData, now time.Time) RestorePlanVM {
 				vm.LeftOutTitle = copy.RestoreLeftOutFirst(format.Count(n))
 			}
 		}
-		if p.OnNoTape > 0 {
-			vm.Missing = copy.RestoreOnNoTape(format.Count(p.OnNoTape), p.OnNoTape == 1)
+		n := p.OnNoTape
+		if !d.damaged {
+			n -= p.Rest.Files // the question is about these
 		}
-	} else if p.Missing > 0 {
-		vm.Missing = copy.RestoreMissing(format.Count(p.Missing), p.Missing == 1)
+		if n > 0 {
+			vm.Missing = copy.RestoreOnNoTape(format.Count(n), n == 1)
+		}
+	} else if n := p.Missing - p.MissingRest; n > 0 {
+		vm.Missing = copy.RestoreMissing(format.Count(n), n == 1)
 	}
 	if p.Free != nil {
 		vm.Free = copy.RestoreFree(format.Bytes(*p.Free), format.Path(p.To))
@@ -607,11 +653,29 @@ func newPlan(d planData, now time.Time) RestorePlanVM {
 		vm.Never = copy.RestoreNever(and(p.CannotRead), len(p.CannotRead) == 1)
 		return vm
 	}
+	if p.Rest.Files > 0 {
+		vm.Damaged = newDamaged(p, d.damaged)
+	}
 	if len(p.CannotRead) > 0 {
 		vm.CannotRead = copy.RestoreOnlyThere(and(p.CannotRead), len(p.CannotRead) == 1)
 	}
 	if len(p.Tapes) > 0 {
 		vm.When = copy.RestoreWhen(and(bring(p)), format.About(p.Takes))
+	}
+	return vm
+}
+
+// newDamaged asks about what only damaged tapes have. only means that nothing else is selected.
+func newDamaged(p *restoring.Plan, only bool) *DamagedVM {
+	files, tapes, one := countFiles(p.Rest.Files), and(p.Rest.Damaged()), len(p.Rest.Damaged()) == 1
+	if p.Rest.About {
+		files = copy.RestoreAbout(files)
+	}
+	vm := &DamagedVM{Title: copy.RestoreDamagedTitle(files, tapes, p.Rest.Files == 1, one), Queue: ui.Action{
+		Label: copy.RestoreDamagedToo(tapes), URL: routes.QueueJob(), Name: fieldDamaged, Value: "true", Target: "#" + restoreID, Confirm: copy.RestoreDamagedAsk(tapes, one), Size: ui.Size44,
+	}}
+	if only {
+		vm.Queue.Label, vm.Queue.Kind = copy.RestoreDamagedOnly(tapes), ui.BtnPrimary
 	}
 	return vm
 }
@@ -651,6 +715,9 @@ func and(all []string) string {
 	}
 	return strings.Join(all[:len(all)-1], ", ") + " and " + all[len(all)-1]
 }
+
+// And is a list in a sentence, such as "T001, T002 and T004".
+func And(all []string) string { return and(all) }
 
 func hashOf(value string) string {
 	h := fnv.New64a()

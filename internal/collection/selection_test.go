@@ -1,8 +1,10 @@
 package collection_test
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -468,5 +470,86 @@ func TestSearchInAFolderAndOnATape(t *testing.T) {
 	}
 	if all, err := s.Folder(t.Context(), "games", ""); err != nil || all.Files != 5 || all.Path != s.storage {
 		t.Errorf("the storage folder is %+v, %v", all, err)
+	}
+}
+
+// What only a damaged tape has is apart from what can be restored, and never in it: for everything else, the tape
+// is like a lost one.
+func TestRest(t *testing.T) {
+	t.Parallel()
+	l := newLibrary(t, "g")
+	l.create("Games", collection.Archive, "g")
+	s := &shelf{l, l.tapes()}
+	s.found("g/a/both=four", "g/a/only=twelve bytes", "g/a/large=0123456789", "g/a/gone=deleted", "g/b/older=old", "g/a/twin=twelve bytes", "g/c/good=good", "g/a/new=waits")
+	good, bad, second := s.tape(1, 0, 1), s.tape(2, 1, 2), s.tape(3, 2, 1)
+	s.put(good, "g/a/both=four", "g/b/older=old", "g/c/good=good", "g/a/large=0123456789@0+6")
+	s.put(bad, "g/a/both=four", "g/a/only=twelve bytes", "g/a/gone=deleted", "g/a/large=0123456789@0+6")
+	s.found("g/b/older=newer", "g/a/gone")
+	s.put(second, "g/b/older=newer", "g/a/large=0123456789@6+4")
+
+	rest := func(selection collection.Selection) string {
+		t.Helper()
+		result, err := s.Selected(t.Context(), selection, nil)
+		s.must(err)
+		text := fmt.Sprintf("%d files, %d bytes:", result.Rest.Files, result.Rest.Bytes)
+		for _, on := range result.Rest.Tapes {
+			text += fmt.Sprintf(" %s %d+%d", on.Tape.ID, on.Files, on.Bytes)
+		}
+		if result.Rest.About {
+			return "about " + text
+		}
+		return text
+	}
+	file := func(path string) collection.Selection {
+		return collection.Selection{Files: []collection.SelectedFile{{ID: s.file(path).ID}}}
+	}
+	folder := func(path string, each bool) collection.Selection {
+		return collection.Selection{Folders: []collection.SelectedFolder{{Collection: "games", Path: s.path(path)}}, EachRest: each}
+	}
+	item := collection.Selection{Items: []int64{s.file("g/a/both").File.Item}, EachRest: true}
+	selections := map[string]collection.Selection{"only": file("g/a/only"), "both": file("g/a/both"), "large": file("g/a/large"), "a": folder("g/a", true), "b": folder("g/b", true), "all": folder("g", true), "item": item}
+	all := func() (list []string) {
+		for _, name := range slices.Sorted(maps.Keys(selections)) {
+			list = append(list, name+": "+s.selected(selections[name]))
+		}
+		return list
+	}
+	check := func(when string, want map[string]string) {
+		t.Helper()
+		for name, selection := range selections {
+			if got := rest(selection); got != cmp.Or(want[name], "0 files, 0 bytes:") {
+				t.Errorf("%s, the rest of %s is %s, want %s", when, name, got, cmp.Or(want[name], "nothing"))
+			}
+		}
+	}
+	check("with good tapes", nil)
+	s.change(func(t *registry.Tx) error { return t.Lose(bad) })
+	lost := all()
+	check("with a lost tape", nil)
+	s.change(func(t *registry.Tx) error { return errors.Join(t.Find(bad), t.Damage(bad)) })
+	if damaged := all(); !slices.Equal(damaged, lost) {
+		t.Errorf("with a damaged tape, a restore would get\n%s\nand with a lost one\n%s", strings.Join(damaged, "\n"), strings.Join(lost, "\n"))
+	}
+	// The twin is the same content as the only one.
+	check("with a damaged tape", map[string]string{"only": "1 files, 12 bytes: " + bad + " 1+12",
+		"a": "3 files, 31 bytes: " + bad + " 3+31", "item": "3 files, 31 bytes: " + bad + " 3+31", "all": "3 files, 31 bytes: " + bad + " 3+31"})
+
+	s.change(func(t *registry.Tx) error { return t.Damage(second) })
+	check("with two", map[string]string{"only": "1 files, 12 bytes: " + bad + " 1+12", "large": "1 files, 10 bytes: " + good + " 1+6 " + second + " 1+4",
+		"a": "4 files, 41 bytes: " + second + " 1+4 " + bad + " 3+31", "item": "4 files, 41 bytes: " + second + " 1+4 " + bad + " 3+31",
+		"b": "1 files, 5 bytes: " + second + " 1+5", "all": "5 files, 46 bytes: " + second + " 2+9 " + bad + " 3+31"})
+	// A list has no time to look at each file. It says something only of what is on no other tape at all.
+	if got := rest(folder("g/a", false)); got != "0 files, 0 bytes:" {
+		t.Errorf("without a look at each file, the rest is %s", got)
+	}
+	s.change(func(t *registry.Tx) error { return t.Lose(good) })
+	if got, want := rest(folder("g/b", false)), "about 1 files, 5 bytes: "+second+" 1+5"; got != want {
+		t.Errorf("without the good tape, the rest of the folder is %s, want %s", got, want)
+	}
+	// The lost tape has both of these too, but nobody can insert it.
+	for path, want := range map[string]string{"g/a/both": "1 files, 4 bytes: " + bad + " 1+4", "g/a/large": "1 files, 10 bytes: " + second + " 1+4 " + bad + " 1+6"} {
+		if got := rest(file(path)); got != want {
+			t.Errorf("with a lost and a damaged tape, the rest of %s is %s, want %s", path, got, want)
+		}
 	}
 }

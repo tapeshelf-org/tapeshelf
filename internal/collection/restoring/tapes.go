@@ -33,6 +33,10 @@ func (w *work) read(ctx context.Context) (job.Outcome, error) {
 			return job.Outcome{}, err
 		}
 		if len(needs) == 0 {
+			// An older version that has come in for another one can be empty.
+			if out, done, err := w.tape(ctx, nil, nil); !done {
+				return out, err
+			}
 			return job.End(), w.name(nil)
 		}
 		if !w.reads(needs[0]) {
@@ -85,29 +89,34 @@ func (w *work) read(ctx context.Context) (job.Outcome, error) {
 			return w.wait(ctx, *n, locked(n.ID), nil), w.drive.Eject()
 		case errors.Is(err, tape.ErrNoTape), errors.Is(err, tape.ErrDriveGone), errors.Is(err, tape.ErrBusy), ctx.Err() != nil:
 			return job.Outcome{}, err
-		case !errors.Is(err, tape.ErrMedia) && !errors.Is(err, tape.ErrNoVolume) && !errors.Is(err, tape.ErrGeneration):
+		case !n.Damaged && !errors.Is(err, tape.ErrMedia) && !errors.Is(err, tape.ErrNoVolume) && !errors.Is(err, tape.ErrGeneration):
 			// The tape may be fine, so it must not count as unreadable.
 			w.Log.WarnContext(ctx, "cannot mount a tape to restore from it", "job", w.run.ID, "tape", n.ID, "err", err)
 			return job.Outcome{}, stopError{"LTFS could not mount " + n.ID + ", and the log of tapeshelf says why. What has come back stays. Resume the job to try again."}
 		default:
-			// Nothing on it can be read in this drive.
+			// Nothing on it can be read in this drive. LTFS can say anything about a damaged tape, and
+			// would say it again after each attempt.
 			w.Log.WarnContext(ctx, "cannot mount a tape to restore from it", "job", w.run.ID, "tape", n.ID, "err", err)
-			if err := w.log("The drive cannot read %s.", n.ID); err != nil {
-				return job.Outcome{}, err
-			}
-			if err := w.withoutTape(ctx, n.Row, n.ID+" cannot be read"); err != nil {
-				return job.Outcome{}, err
-			}
-			if err := w.drive.Eject(); err != nil {
+			if err := w.cannotRead(ctx, *n); err != nil {
 				return job.Outcome{}, err
 			}
 			continue
 		}
 		out, done, err := w.mounted(ctx, v, *n)
+		if _, ok := errors.AsType[listError](err); ok && n.Damaged && ctx.Err() == nil && !tape.IsFinal(err) {
+			w.Log.WarnContext(ctx, "cannot list a damaged tape to restore from it", "job", w.run.ID, "tape", n.ID, "err", err)
+			if err := w.cannotRead(ctx, *n); err != nil {
+				return job.Outcome{}, err
+			}
+			continue
+		}
 		if !done {
 			return out, err
 		}
 		w.c.Read = append(w.c.Read, n.ID)
+		if n.Damaged && !slices.Contains(w.c.Result.Damaged, n.ID) {
+			w.c.Result.Damaged = append(w.c.Result.Damaged, n.ID)
+		}
 		if err := w.save(nil); err != nil {
 			return job.Outcome{}, err
 		}
@@ -119,6 +128,26 @@ func (w *work) read(ctx context.Context) (job.Outcome, error) {
 		}
 	}
 }
+
+// cannotRead gives up a tape that the drive cannot read at all, and ejects it.
+func (w *work) cannotRead(ctx context.Context, n need) error {
+	text := "The drive cannot read %s."
+	if n.Damaged {
+		text = "The drive cannot read %s, which is marked as damaged."
+	}
+	if err := w.log(text, n.ID); err != nil {
+		return err
+	}
+	if err := w.withoutTape(ctx, n.Row, n.ID+" cannot be read"); err != nil {
+		return err
+	}
+	return w.drive.Eject()
+}
+
+// listError means that LTFS has mounted a tape, but cannot say what is on it.
+type listError struct{ error }
+
+func (e listError) Unwrap() error { return e.error }
 
 func locked(id string) string {
 	return id + " was not ejected properly the last time. Nothing must change on it now: close its write-protect tab, so that the word or the lock shows."
@@ -133,7 +162,7 @@ func (w *work) mounted(ctx context.Context, v tape.Volume, n need) (out job.Outc
 	}()
 	all, err := v.List(ctx)
 	if err != nil {
-		return out, false, err
+		return out, false, listError{err}
 	}
 	// Only the place of a file is certain. Its name can be that of a later version.
 	names := make(map[tape.Position]string, len(all))
@@ -175,7 +204,8 @@ func (w *work) wait(ctx context.Context, n need, why string, other *tape.Tape) j
 }
 
 // needs returns the tapes that the job still has to read, and stores them for Look. It finds
-// another tape for what is on one that does not count any more or that this drive cannot read.
+// another tape for what is on one that does not count any more or that this drive cannot read. A tape that was
+// marked as damaged since the list was made keeps only what no tape has that counts, if it is allowed at all.
 func (w *work) needs(ctx context.Context) ([]need, error) {
 	chosen := drives.ChosenOf(w.Drives.List())
 	for {
@@ -188,13 +218,17 @@ func (w *work) needs(ctx context.Context) ([]need, error) {
 			return nil, storeError{err}
 		}
 		var tapes []library.Tape
-		gone, why := int64(0), ""
+		gone, marked, why := int64(0), int64(0), ""
 		for _, s := range sums {
 			if s.TapeID == 0 {
 				continue
 			}
 			i := slices.IndexFunc(all, func(t library.Tape) bool { return t.Row == s.TapeID })
-			if i < 0 || all[i].Condition != library.OK {
+			if i >= 0 && all[i].Condition == library.Damaged && w.r.AllowDamagedTapes && !w.c.usable(all[i]) {
+				marked = s.TapeID
+				break
+			}
+			if i < 0 || !w.c.usable(all[i]) {
 				gone, why = s.TapeID, "its tape does not count any more"
 				break
 			}
@@ -205,6 +239,12 @@ func (w *work) needs(ctx context.Context) ([]need, error) {
 				break
 			}
 			tapes = append(tapes, all[i])
+		}
+		if marked != 0 {
+			if err := w.replan(ctx, marked); err != nil {
+				return nil, err
+			}
+			continue
 		}
 		if gone != 0 {
 			if err := w.withoutTape(ctx, gone, why); err != nil {
@@ -220,7 +260,7 @@ func (w *work) needs(ctx context.Context) ([]need, error) {
 		slices.SortFunc(tapes, func(a, b library.Tape) int { return cmp.Or(compareBool(!here(a), !here(b)), better(a, b)) })
 		needs := make([]need, len(tapes))
 		for i, t := range tapes {
-			needs[i] = need{ID: t.ID, Row: t.Row, UUID: t.UUID, Cartridge: t.Cartridge, Generation: t.Generation}
+			needs[i] = need{ID: t.ID, Row: t.Row, UUID: t.UUID, Cartridge: t.Cartridge, Generation: t.Generation, Damaged: t.Condition == library.Damaged}
 			needs[i].Locked = slices.ContainsFunc(w.c.Tapes, func(n need) bool { return n.ID == t.ID && n.Locked })
 		}
 		if slices.Equal(needs, w.c.Tapes) {

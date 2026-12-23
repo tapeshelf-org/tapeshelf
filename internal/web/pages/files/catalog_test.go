@@ -302,6 +302,22 @@ func TestRealCatalog(t *testing.T) {
 	has(plan(root+"/file/x"), root+"/file/x is a file, or is below one", "T001", "not: to insert")
 	has(plan("/elsewhere"), "/elsewhere must be ")
 
+	// A damaged tape can still be read, but only after a question. Everything can be selected, and nothing
+	// says that it is safe.
+	must(tapes.Change(ctx, func(t *library.Tx) error { return t.Damage("T001") }))
+	const only = "only on T001, which is marked as damaged"
+	has(routes.TapeFiles("T001"), copy.TapeFilesDamaged, copy.TapeFilesRestore)
+	has(in("games/Other", routes.FilesView{File: ids["games/Other/gone.bin"]}), copy.FilesOnlyDamaged, copy.FilesRestore, "T001 "+copy.FilesUnreadable, "not: "+copy.FilesCannot)
+	has(look(routes.RestoreView{Text: "gone", Files: []string{number(ids["games/Other/gone.bin"])}}), only, "Restore 1 file", "T001", "not: "+copy.RestoreButton, "not: "+copy.RestoreLostTapes)
+	has(look(routes.RestoreView{Collection: "games", Path: root + "/games"}), only, `value="games:`+root+`/games/Zelda"`)
+	has(plan(root+"/else"), "1 file is "+only+".", copy.RestoreDamagedMeans, copy.RestoreDamagedOnly("T001"), "to insert T001", copy.RestoreDamagedMark, `{"allow_damaged_tapes":"true"}`)
+	for path, want := range pathLinks {
+		if got := ticked(get(routes.RestorePath(path))); got != want[0] && got != strings.TrimSuffix(want[0], ":1") {
+			t.Errorf("with a damaged tape, %q selects %q, want %q", path, got, want[0])
+		}
+	}
+	must(tapes.Change(ctx, func(t *library.Tx) error { return t.Repair("T001") }))
+
 	must(tapes.Change(ctx, func(t *library.Tx) error { return t.Lose("T001") }))
 	has(routes.TapeFiles("T001"), copy.TapeFilesLost, "not: "+copy.TapeFilesRestore)
 	has(in("games/Other", routes.FilesView{File: ids["games/Other/gone.bin"]}), copy.FilesLost, copy.FilesCannot, "T001 "+copy.FilesUnreadable)

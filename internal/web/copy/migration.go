@@ -648,12 +648,16 @@ func MoveLeavesNote(tape string, files, unlisted, done bool) string {
 	if unlisted {
 		text += " It can have files that the catalog does not know."
 	}
-	if done {
-		text += " If the tape can still be read, copy what only it has yourself. "
-	} else {
-		text += " If a check reads all of it without an error, it counts again, and the move takes these files along. If not, copy what only it has yourself. "
+	if !done {
+		text += " If a check reads all of it without an error, it counts again, and the move takes these files along."
 	}
-	return text + RecoveryWithoutNote
+	if files {
+		text += " Restore what only it has, to a folder of a collection, so that it goes on another tape: “Find and restore” asks before it reads a damaged tape."
+	}
+	if unlisted {
+		return text + " A check adds what it can read of these files to the catalog, and only then a restore can bring them back. " + UnlistedYourself
+	}
+	return text + " You can also read the tape without tapeshelf. " + RecoveryWithoutNote
 }
 
 // MovedHard has files such as "2 files" and where they were, "T001 (PS5 Vol. 1)".

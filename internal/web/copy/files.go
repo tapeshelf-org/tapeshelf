@@ -117,9 +117,14 @@ const (
 	FilesCannot      = "It cannot be restored, because no tape that can be read has it."
 	FilesCannotYet   = "There is nothing to restore yet: it is only on the NAS."
 	FilesNeverHere   = "It was moved, and no tape has anything under this path. Select it where it is now."
+	FilesOnlyDamaged = "Only a tape that is marked as damaged still has it. A restore asks before it reads that tape."
 	FilesOnlyEarlier = "The last version is on no tape that can be read. An earlier one is, see Versions."
 )
 
+// FilesOnlyDamagedSome is about a selection of which only damaged tapes have a part.
+func FilesOnlyDamagedSome(tapes string) string {
+	return "Some of it is only on " + tapes + ", marked as damaged. The restore asks before it reads that."
+}
 func FilesMovedTo(path string) string        { return "moved to " + path }
 func FilesVersion(n string) string           { return "Version " + n }
 func FilesVersionOf(n, all string) string    { return "Version " + n + " of " + all }
@@ -165,6 +170,7 @@ const (
 	TapeFilesSameFile = "/_tapeshelf/manifest.csv.zst"
 	TapeFilesSameText = "has one line per file with path, size, date, sha256, item, block or pack and offset."
 	TapeFilesLost     = "This tape is lost. The list says what was on it. Nothing can be restored from it."
+	TapeFilesDamaged  = "This tape is marked as damaged, so nothing on it counts. What no other tape has can still be restored from it, after a question."
 	TapeFilesOut      = "This tape does not count any more. The list says what was written to it. Nothing is restored from it."
 	TapeFilesShown    = "shown in the order written"
 	TapeFilesSnapshot = "The list has every file once. A snapshot tape can have earlier versions of it too."
@@ -214,6 +220,7 @@ const (
 	RestoreNotYet       = "not on tape yet, so there is nothing to restore"
 	RestoreKeptForLater = "kept for later, so no tape has it"
 	RestoreLostTapes    = "cannot be restored: no tape that can be read has it"
+	RestoreDamagedMark  = "marked as damaged"
 	RestoreNothingHere  = "no tape has anything under this path"
 
 	// The hits in the summaries, above the files.
@@ -402,6 +409,45 @@ func RestoreNever(tapes string, one bool) string {
 		return "No drive here can read " + tapes + ", and only this tape has what is selected. To restore it, connect a drive that can read the tape."
 	}
 	return "No drive here can read " + tapes + ", and only these tapes have what is selected. To restore it, connect a drive that can read them."
+}
+
+// RestoreOnlyDamaged is the note of a file or a folder that no other tape has. tapes are such as "T001 and T004".
+func RestoreOnlyDamaged(tapes string, one bool) string {
+	if one {
+		return "only on " + tapes + ", which is marked as damaged"
+	}
+	return "only on " + tapes + ", which are marked as damaged"
+}
+
+// RestoreDamagedTitle is above the question whether to read them all the same. files are such as "3 files".
+func RestoreDamagedTitle(files, tapes string, oneFile, oneTape bool) string {
+	is := " are "
+	if oneFile {
+		is = " is "
+	}
+	return files + is + RestoreOnlyDamaged(tapes, oneTape) + "."
+}
+
+// RestoreDamagedMeans says what it means to read a damaged tape.
+const RestoreDamagedMeans = "Some of these files may not be readable. Each file is compared with its checksum, and one that is not right does not come back. Nothing counts as safe again until you archive it anew."
+
+// RestoreDamagedOnly is the button if nothing else is selected, and RestoreDamagedToo the one next to the button
+// for everything that other tapes have.
+func RestoreDamagedOnly(tapes string) string { return "Restore from " + tapes + "…" }
+func RestoreDamagedToo(tapes string) string  { return "Restore all, also from " + tapes + "…" }
+
+// RestoreDamagedAsk is the question after both buttons.
+func RestoreDamagedAsk(tapes string, one bool) string {
+	is, read := " are ", "Read them all the same?"
+	if one {
+		is, read = " is ", "Read it all the same?"
+	}
+	return tapes + is + "marked as damaged. Some of the files may not be readable. Each file is compared with its checksum, and one that is not right does not come back. Nothing counts as safe again until you archive it anew. " + read
+}
+
+// RestoreDamagedNow is for a tape that was marked while the page was open.
+func RestoreDamagedNow(tapes string, one bool) string {
+	return "What is selected is " + RestoreOnlyDamaged(tapes, one) + " by now. Select it again, and the page says what you can do."
 }
 
 // RestoreWhen says what happens after the button. tapes are those that are in no drive.
