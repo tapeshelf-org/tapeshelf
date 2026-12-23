@@ -175,6 +175,27 @@ func TestTreeChoosesSeveral(t *testing.T) {
 	chosen("/empty /games /photos")
 }
 
+// TestEnterOpensADialogOnce holds the key Enter down on the button of a dialog until the dialog
+// is there. The rest of the same key press neither closes it nor chooses something in it.
+func TestEnterOpensADialogOnce(t *testing.T) {
+	t.Parallel()
+	p := openDemo(t, serve(t, application(t)))
+	p.run(`document.querySelector('` + opener + `').focus()`)
+	enter := kb.Encode('\r')
+	p.sendKey(enter[0])
+	p.waitUntil("the dialog is open", focused(folder("/empty")))
+	p.run(`document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", repeat: true, bubbles: true, cancelable: true}))`)
+	p.run(`document.querySelector("#dev-dialog [data-close]").focus()`)
+	for _, key := range enter[1:] {
+		p.sendKey(key)
+	}
+	if got := value[string](p, `document.querySelector("#dev-dialog")?.open + " " + document.querySelectorAll("#dev-dialog [name=folder]").length`); got != "true 0" {
+		t.Errorf("the dialog is open, and has so many chosen folders: %s, want true 0", got)
+	}
+	p.press(kb.Enter) // another press
+	p.waitUntil("the dialog is closed", `!document.querySelector("#dev-dialog")`)
+}
+
 // Until the page knows about the folder that was chosen last, its buttons belong to the one
 // before and do nothing.
 func TestButtonsWaitForTheChoice(t *testing.T) {

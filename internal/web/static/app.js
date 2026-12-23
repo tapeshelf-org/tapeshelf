@@ -515,6 +515,9 @@ document.addEventListener("keydown", (e) => {
 	if (e.key !== "Enter" || e.isComposing) return;
 	enterIsDown &&= e.repeat; // the key can come up in another window
 	if (enterIsDown) e.preventDefault();
+	// A link opens its dialog as soon as the key is down. If the dialog is there before the key
+	// is up, its button × has the focus, and must not be pressed.
+	if (e.target.matches('a[aria-haspopup="dialog"]')) enterIsDown = true;
 	if (enterIsDown || !e.target.matches("[data-enter]")) return;
 	enterIsDown = true;
 	e.preventDefault();
@@ -785,7 +788,7 @@ document.addEventListener("keydown", (e) => {
 		else next = entry.parentElement.closest('[role="treeitem"]');
 		break;
 	case "Enter":
-	case " ": press(entry, e.shiftKey); break;
+	case " ": if (!e.repeat) press(entry, e.shiftKey); break; // the key can still be down from the button
 	default:
 		if (e.key.length !== 1) return;
 		next = [...all.slice(at + 1), ...all.slice(0, at)].find((other) => other.querySelector(".tree-label")?.textContent.toLowerCase().startsWith(e.key.toLowerCase()));
