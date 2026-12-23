@@ -323,12 +323,49 @@ func TestInterruption(t *testing.T) {
 	})
 }
 
-// Mounting a tape can begin with a repair, which something else can end, too.
-func TestRepairThatSomethingElseEnds(t *testing.T) {
-	d, k := install(t, script{Output: "repair-cancelled", Exit: 4, Until: "16014I"})
-	go func() { k.waitForPid(); k.signal(syscall.SIGTERM) }()
-	if _, err := d.Repair(t.Context(), RestoreIndex); !errors.Is(err, tape.ErrDriveGone) {
-		t.Errorf("Repair = %v, want ErrDriveGone", err)
+// Something else ends a program that runs to its end otherwise. That is no failure of the tape, unless
+// the program has named one before.
+func TestProgramThatSomethingElseEnds(t *testing.T) {
+	format := func(ctx context.Context, d *Device) error {
+		_, err := d.Format(ctx, FormatOptions{Serial: "T00001", Existing: Blank})
+		return err
+	}
+	check := func(ctx context.Context, d *Device) error {
+		_, err := d.Check(ctx)
+		return err
+	}
+	repair := func(ctx context.Context, d *Device) error { // a mount can begin with one
+		_, err := d.Repair(ctx, RestoreIndex)
+		return err
+	}
+	wipe := func(ctx context.Context, d *Device) error { return d.Wipe(ctx) }
+	for _, tt := range []struct {
+		name   string
+		script script
+		signal syscall.Signal
+		run    func(context.Context, *Device) error
+		want   error
+	}{
+		{"format asked to end", script{Output: "format-cancelled", Exit: 32, Until: "15011I"}, syscall.SIGTERM, format, tape.ErrProgramEnded},
+		{"format killed", script{Output: "format", Until: "15011I"}, syscall.SIGKILL, format, tape.ErrProgramEnded},
+		{"format killed after it found damage", script{Output: "format-damaged", Exit: 16, Until: "12049E"}, syscall.SIGKILL, format, tape.ErrMedia},
+		{"wipe killed", script{Output: "wipe", Exit: 1, Until: "17071I"}, syscall.SIGKILL, wipe, tape.ErrProgramEnded},
+		{"check killed", script{Output: "check", Until: "11005I"}, syscall.SIGKILL, check, tape.ErrProgramEnded},
+		{"repair asked to end", script{Output: "repair-cancelled", Exit: 4, Until: "16014I"}, syscall.SIGTERM, repair, tape.ErrProgramEnded},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			d, k := install(t, tt.script)
+			sent := make(chan struct{})
+			go func() { defer close(sent); k.waitForPid(); k.signal(tt.signal) }()
+			err := tt.run(t.Context(), d)
+			<-sent
+			if !errors.Is(err, tt.want) || errors.Is(err, tape.ErrDriveGone) != (tt.want == tape.ErrProgramEnded) {
+				t.Errorf("error = %v, want %v", err, tt.want)
+			}
+			if strings.Contains(err.Error(), tape.ErrDriveGone.Error()) {
+				t.Errorf("%q says that the drive is gone", err)
+			}
+		})
 	}
 }
 

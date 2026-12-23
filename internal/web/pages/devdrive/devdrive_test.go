@@ -323,6 +323,7 @@ func TestFaults(t *testing.T) {
 		}
 		p.refused(http.StatusConflict, "The tape drive does not answer.", p.Eject)
 		p.ok(p.FailDrive, "fault", "power_on")
+		p.ok(p.FailDrive, "fault", "end_ltfs")
 		p.ok(p.FailDrive, "fault", "pull_out")
 		if d := p.drive(); d.State != drives.StateIdle || d.Loaded != nil {
 			p.Errorf("after the tape was pulled out: %+v", d)

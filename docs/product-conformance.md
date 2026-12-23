@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 23, 2026: 1418 decisions; 1395 with a test, 23 not testable here; none waits for an issue.
+As of December 23, 2026: 1421 decisions; 1398 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -1290,6 +1290,8 @@ As of December 23, 2026: 1418 decisions; 1395 with a test, 23 not testable here;
 | A drive that asks for cleaning still gets jobs. | `internal/tape/cleaning` `TestDirtyDriveGetsJobs` |
 | A job whose drive goes away waits for it and goes on when it is back. | `internal/tape/cleaning` `TestCleaningIsInterrupted`; `internal/tape/drives` `TestDriveIsSwitchedOff` |
 | A drive gone three times at the same place stops the job with a problem; "Continue" tries again. | `internal/job` `TestTheDriveIsGoneAgainAndAgain` |
+| After something else has ended LTFS during a format, a tape is formatted without a question only if it is blank, and otherwise only after ERASE. | `test/e2e` `TestLTFSEndsDuringTheFormat`; `internal/tape/ltfs` `TestFormatThatWasCutOff`, `TestEraseThatWasCutOff` |
+| After LTFS ended three times, the job says that, and not that the drive was gone, also for a drive in another computer. | `internal/job` `TestLTFSEndsAgainAndAgain`; `test/e2e` `TestLTFSEndsThreeTimes` |
 | What keeps tapeshelf from using a drive is in the log once, with what to do. | `internal/tape/ltfs` `TestContainerWithoutTheDevice`, `TestOnlyTapeDrivesAreOpened` |
 | The Docker lines on the pages Drive and Settings › Drives match `compose.yml` and `docs/install.md`. | `internal/web/copy` `TestComposeExamples` |
 | With `/dev` as a volume and the two rules, the container still cannot read the disks of the host. | `test/image` `TestImage` (subtest "disks of the host are out of reach", make test-image) |

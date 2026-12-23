@@ -537,7 +537,8 @@ func TestTapeIsExchangedRightBeforeTheErase(t *testing.T) {
 func TestInterruptedErase(t *testing.T) {
 	t.Parallel()
 	for name, interrupt := range map[string]func(r *rig){
-		"a power cut": func(r *rig) { r.drive.PowerOff(); r.wait(settled); r.drive.PowerOn() },
+		"a power cut":              func(r *rig) { r.drive.PowerOff(); r.wait(settled); r.drive.PowerOn() },
+		"something else ends LTFS": func(r *rig) { r.drive.EndLTFS() },
 		"the server stops": func(r *rig) {
 			r.stop()
 			r.drive.CrashApp()

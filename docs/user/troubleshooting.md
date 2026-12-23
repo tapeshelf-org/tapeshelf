@@ -42,6 +42,8 @@ Each card says what has happened, what is safe, and has a button for each thing 
 | --- | --- |
 | **Stopped by a power cut** | The computer went off while a tape was written. Everything up to the time on the card is safe. Press **Continue**, and insert the tape if the job asks for it. tapeshelf looks at the end of the tape and writes only what is missing. With **Later**, the job stays on **Jobs** until you press **Resume** <!-- hardware: what a power cut during a write or an index leaves on a real tape, and how long LTFS takes to repair it --> |
 | **The drive was gone several times** | The drive has disappeared three times at the same place. Look at its cable and its power, and at the log. Then press **Continue** <!-- hardware: what a loose cable or a drive that is switched off looks like to tapeshelf --> |
+| **LTFS ended several times** | LTFS, the program that works with the tape, ended three times at the same place before it was done. The drive is probably fine. Look at whether the memory of the computer with the drive is full, and at the log of tapeshelf there. Then press **Continue** |
+| **The drive was gone, and LTFS ended** | Both have happened, three times in all. Look at everything that the two lines above name, and press **Continue** |
 | **The drive asks for cleaning** | Nothing is lost, and jobs go on. [Clean the drive](tapes.md#clean-the-drive) when you have a cartridge <!-- hardware: that a real drive asks for cleaning in a way that tapeshelf sees --> |
 
 If the drive is gone only once, or for a short time, there is no question: the job says that it waits for the drive, and goes on when it is back.

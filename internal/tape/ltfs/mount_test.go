@@ -179,10 +179,10 @@ func TestLTFSEndsDuringTheMount(t *testing.T) {
 		want   error
 		not    error
 	}{
-		{"killed", script{Output: "mount", Until: "11005I"}, syscall.SIGKILL, false, tape.ErrDriveGone, tape.ErrUnmounted},
-		{"asked to end", script{Output: "mount-cancelled", Exit: 1, Until: "11005I"}, syscall.SIGTERM, false, tape.ErrDriveGone, tape.ErrUnmounted},
-		{"killed when the tape was ready", mounted("mount"), syscall.SIGKILL, true, tape.ErrDriveGone, tape.ErrNoVolume},
-		{"asked to end when the tape was ready", mounted("mount"), syscall.SIGTERM, true, tape.ErrDriveGone, tape.ErrNoVolume},
+		{"killed", script{Output: "mount", Until: "11005I"}, syscall.SIGKILL, false, tape.ErrProgramEnded, tape.ErrUnmounted},
+		{"asked to end", script{Output: "mount-cancelled", Exit: 1, Until: "11005I"}, syscall.SIGTERM, false, tape.ErrProgramEnded, tape.ErrUnmounted},
+		{"killed when the tape was ready", mounted("mount"), syscall.SIGKILL, true, tape.ErrProgramEnded, tape.ErrNoVolume},
+		{"asked to end when the tape was ready", mounted("mount"), syscall.SIGTERM, true, tape.ErrProgramEnded, tape.ErrNoVolume},
 		{"killed after it found damage", script{Output: "mount-needsrepair", Exit: 1, Until: "11220E"}, syscall.SIGKILL, false, tape.ErrNeedsRepair, tape.ErrDriveGone},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

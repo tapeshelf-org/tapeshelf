@@ -85,7 +85,7 @@ type Volume struct {
 // reason: tape.ErrWriteProtected, tape.ErrNoSpace, tape.ErrMedia after an
 // earlier write error, or tape.ErrGeneration.
 //
-// If something else ends LTFS meanwhile, the error is tape.ErrDriveGone.
+// If something else ends LTFS meanwhile, the error is tape.ErrProgramEnded.
 //
 // An interruption does no harm.
 func (d *Device) Mount(ctx context.Context, opts MountOptions) (*Mount, error) {
@@ -160,10 +160,19 @@ func (m *Mount) begin(ctx context.Context) error {
 func (m *Mount) ended() error {
 	select {
 	case <-m.p.ready:
-		return fmt.Errorf("%w: %w", tape.ErrDriveGone, cmp.Or(m.Err(), tape.ErrUnmounted))
+		return programEnded(cmp.Or(m.Err(), tape.ErrUnmounted))
 	default:
 		return m.p.endedByOthers()
 	}
+}
+
+// programEnded makes a tape.ErrProgramEnded of the error of an LTFS that has ended too early, unless
+// LTFS itself has said that the drive is gone.
+func programEnded(err error) error {
+	if errors.Is(err, tape.ErrDriveGone) {
+		return err
+	}
+	return fmt.Errorf("%w: %w", tape.ErrProgramEnded, err)
 }
 
 // whyReadOnly returns why LTFS mounted the tape read-only although it was not

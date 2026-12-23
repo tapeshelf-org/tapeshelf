@@ -394,6 +394,7 @@ type Wanted struct {
 // outage counts how often the drive was gone at the same place of a job.
 type outage struct {
 	Times int   `json:"times"`
+	Ended int   `json:"ended,omitempty"` // how often of these only LTFS had ended
 	Step  int64 `json:"step"`
 	Bytes int64 `json:"bytes"` // that were done
 }
@@ -402,6 +403,33 @@ type outage struct {
 // cable the job goes on, and the next time it gets further. If LTFS ends each time it is
 // started, or the drive resets at the same block, trying again would go on for ever.
 const maxOutages = 3
+
+// message says what has happened when the job stops because of it. The drive and its LTFS can be in
+// another computer.
+func (o outage) message() string {
+	const (
+		cable = "Look at the cable and the power of the drive, and at the log of the server."
+		ended = "Something may have stopped it, for example the system because the memory was full, or it has crashed. " +
+			"Look at the memory of the computer with the drive, and at the log of tapeshelf there."
+		then = " Then continue with the job."
+	)
+	switch gone := o.Times - o.Ended; {
+	case o.Ended == 0:
+		return fmt.Sprintf("The drive was gone %d times at the same place of the job, and came back each time. Nothing that counts is lost. ", o.Times) + cable + then
+	case gone == 0:
+		return fmt.Sprintf("LTFS, the program that works with the tape, ended %d times at the same place of the job, before it was done. Nothing that counts is lost. ", o.Times) + ended + then
+	default:
+		return fmt.Sprintf("The job was interrupted %d times at the same place. Nothing that counts is lost. The drive was gone %s. %s "+
+			"LTFS, the program that works with the tape, ended %s before it was done. ", o.Times, often(gone), cable, often(o.Ended)) + ended + then
+	}
+}
+
+func often(n int) string {
+	if n == 1 {
+		return "once"
+	}
+	return fmt.Sprintf("%d times", n)
+}
 
 // Reason says what kind of thing a job waits for.
 type Reason string

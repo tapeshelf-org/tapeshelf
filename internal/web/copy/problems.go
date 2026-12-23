@@ -323,7 +323,16 @@ func ProblemTapeUnreadable(tape string) string { return "LTFS can't read " + tap
 func ProblemTapeTooSmall(tape string) string   { return "Nothing that waits fits on " + tape }
 func ProblemTapeCheck(tape string) string      { return tape + " failed its check" }
 
-const ProblemDriveGone = "The drive was gone several times"
+// ProblemDriveGone has how often a job was interrupted, and how often of these only LTFS had ended.
+func ProblemDriveGone(times, ended int) string {
+	switch {
+	case ended == 0:
+		return "The drive was gone several times"
+	case ended == times:
+		return "LTFS ended several times"
+	}
+	return "The drive was gone, and LTFS ended"
+}
 
 func ProblemCommand(collection string) string {
 	return "The command before the snapshot of " + collection + " has failed"

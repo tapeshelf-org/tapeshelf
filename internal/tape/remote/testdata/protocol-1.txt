@@ -16,6 +16,7 @@ volumeChange {"Number":1,"Files":[{"p":"text 2","b":3,"t":{"s":4,"n":5},"at":"te
 driveList {"Computer":{"Name":"text 1","Version":"text 2","LTFS":"text 3","Start":"text 4","Scheme":"text 5"},"Drives":[{"Number":2,"Info":{"Serial":"text 3","Vendor":"text 4","Model":"text 5","Firmware":"text 6","Device":"text 7","Generation":8,"Simulated":true},"Spool":4,"Without":"text 5","Work":"text 6","Disk":{"Alone":7,"Both":8}}]}
 Status {"State":1,"Tape":{"Cartridge":"text 2","Generation":3,"Variant":"text 4","WriteProtected":true,"Content":6,"Volume":{"UUID":"text 7","Name":"text 8","Barcode":"text 9"},"Label":"text 8"},"Calibrating":"2001-09-09T01:46:40Z","Alerts":[4],"AlertsKnown":true,"PowerOnHours":6,"Loads":7,"CorrectedReads":8,"CleanedAt":"2001-09-09T01:46:40Z"}
 code drive_gone
+code program_ended
 code no_tape
 code busy
 code generation

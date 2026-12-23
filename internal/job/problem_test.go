@@ -250,6 +250,48 @@ func TestTheDriveIsGoneAgainAndAgain(t *testing.T) {
 	})
 }
 
+// The message says whether the drive was gone or only LTFS has ended, also if it was both.
+func TestLTFSEndsAgainAndAgain(t *testing.T) {
+	gone, ended := tape.ErrDriveGone, fmt.Errorf("mkltfs failed: %w", tape.ErrProgramEnded)
+	for _, tt := range []struct {
+		name  string
+		errs  []error
+		ended int
+		says  []string
+		not   string
+	}{
+		{"LTFS", []error{ended, ended, ended}, 3, []string{"LTFS, the program that works with the tape, ended 3 times at the same place", "Look at the memory of the computer with the drive"}, "cable"},
+		{"both", []error{gone, ended, ended}, 2, []string{"interrupted 3 times", "The drive was gone once. Look at the cable", "ended 2 times", "Look at the memory"}, "came back each time"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			bubble(t, func(t *testing.T, _ *fake.Shelf, drive *fake.Drive) {
+				calls := 0
+				kind := &jobtest.Kind{OnStep: func(context.Context, *job.Run) (job.Outcome, error) {
+					calls++
+					return job.Outcome{}, tt.errs[(calls-1)%3]
+				}}
+				r := start(t, storetest.New(t), one(kind), drive)
+				id := r.queue("test")
+				time.Sleep(time.Hour)
+				j := r.wantState(id, job.Stopped)
+				p := r.problem(*j.Problem)
+				var facts problem.GoneFacts
+				if err := p.Facts(&facts); err != nil || calls != 3 || p.Kind != problem.DriveGone || facts != (problem.GoneFacts{Times: 3, Ended: tt.ended}) || p.Message != j.Steps[0].Detail {
+					t.Errorf("after %d calls, the problem is %+v with %+v", calls, p, facts)
+				}
+				for _, says := range tt.says {
+					if !strings.Contains(p.Message, says) {
+						t.Errorf("%q does not say %q", p.Message, says)
+					}
+				}
+				if strings.Contains(p.Message, tt.not) {
+					t.Errorf("%q says %q", p.Message, tt.not)
+				}
+			})
+		})
+	}
+}
+
 func TestAJobThatGoesFirst(t *testing.T) {
 	bubble(t, func(t *testing.T, _ *fake.Shelf, drive *fake.Drive) {
 		r := start(t, storetest.New(t), one(&jobtest.Kind{OnStep: func(ctx context.Context, _ *job.Run) (job.Outcome, error) {

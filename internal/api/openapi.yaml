@@ -5980,7 +5980,7 @@ components:
             could not be read in a check.
             `drive_dirty`: the drive asks for cleaning, and no answer helps. It is over when the
             drive does not ask any more. `drive_gone`: the drive was gone several times at the
-            same place of a job. `command_failed`: the command before a snapshot has failed or
+            same place of a job, or LTFS ended too early; `message` says which. `command_failed`: the command before a snapshot has failed or
             took too long, so the job has stopped before it wrote anything.
         job: { type: [integer, "null"], description: "The job that waits or has stopped because of it, or null." }
         tape: { type: string, description: "The number of the tape that it is about, or empty." }

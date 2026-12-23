@@ -80,6 +80,7 @@ func TestJobSetbacks(t *testing.T) {
 			{problem.Erase, jobs[0].ID, `{}`, true},
 			{problem.PowerCut, jobs[0].ID, `{}`, true},
 			{problem.WriteError, jobs[0].ID, `{}`, false}, // nobody has answered it
+			{problem.DriveGone, jobs[1].ID, `{"times":3,"ended":2}`, true},
 		} {
 			at := int64(1000 + 100*i)
 			id, err := q.AddProblem(t.Context(), gen.AddProblemParams{Kind: string(p.kind), Job: &p.job, Tape: "T008", Facts: p.facts, OpenedAt: at})
@@ -98,7 +99,7 @@ func TestJobSetbacks(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := a.JobSetbacks(t.Context(), jobs)
-	if err != nil || len(got) != 1 || len(got[jobs[0].ID]) != 2 {
+	if err != nil || len(got) != 2 || len(got[jobs[0].ID]) != 2 || len(got[jobs[1].ID]) != 1 {
 		t.Fatalf("%+v, %v", got, err)
 	}
 	for i, want := range []Setback{
@@ -109,6 +110,9 @@ func TestJobSetbacks(t *testing.T) {
 		if !s.From.Equal(want.From) || !s.Until.Equal(want.Until) || s.Kind != want.Kind || s.Tape != want.Tape || s.Path != want.Path {
 			t.Errorf("%+v, want %+v", s, want)
 		}
+	}
+	if gone := got[jobs[1].ID][0].Gone; gone != (problem.GoneFacts{Times: 3, Ended: 2}) {
+		t.Errorf("the drive was gone: %+v", gone)
 	}
 	if got, err := a.JobSetbacks(t.Context(), nil); err != nil || len(got) != 0 {
 		t.Errorf("of no jobs: %+v, %v", got, err)

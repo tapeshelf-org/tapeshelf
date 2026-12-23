@@ -231,11 +231,20 @@ func JobTapeBefore(result string) string { return "The tape before: " + result }
 // What has held up a job. JobLate puts it between two times.
 const (
 	JobLatePower = "the power was gone"
-	JobLateDrive = "the drive was gone"
 	JobLateTape  = "the drive could not use a blank tape"
 	JobLateOther = "something was in the way"
 )
 
+// JobLateDrive has the same numbers as ProblemDriveGone.
+func JobLateDrive(times, ended int) string {
+	switch {
+	case ended == 0:
+		return "the drive was gone"
+	case ended == times:
+		return "LTFS ended several times"
+	}
+	return "the drive was gone, and LTFS ended"
+}
 func JobLateSource(folder string) string   { return folder + " could not be reached" }
 func JobLateWrite(tape string) string      { return "the drive could not write on " + tape + " any more" }
 func JobLateUnreadable(tape string) string { return tape + " could not be read" }

@@ -421,7 +421,7 @@ func TestTheTapeIsUsedElsewhereDuringAPause(t *testing.T) {
 const operations = "load format mount write sync unmount mount read unmount mount unmount erase"
 
 // The job is called again after an interruption of each operation of the drive: the
-// drive loses its power, the server stops, or both at once. In the second half of
+// drive loses its power, the server stops, or both at once, or something else ends LTFS. In the second half of
 // the tests, somebody uses the tape for something else before the job goes on.
 func TestInterruptedAtEveryMoment(t *testing.T) {
 	t.Parallel()
@@ -473,6 +473,9 @@ func TestInterruptedAtEveryMoment(t *testing.T) {
 			run(how, true, some)
 		}
 	}
+	// Loading a tape does not need LTFS.
+	run("LTFS ended", false, all[1:6])
+	run("LTFS ended", false, all[6:])
 }
 
 // insertNext puts a new blank tape into the drive, in place of the one before.
@@ -506,6 +509,8 @@ func (r *rig) interrupt(i int, after time.Duration, how string, foreign bool) st
 	switch how {
 	case "drive gone":
 		r.drive.PowerOff()
+	case "LTFS ended":
+		r.drive.EndLTFS()
 	case "server stops":
 		r.stop()
 	case "server killed":
@@ -528,7 +533,7 @@ func (r *rig) interrupt(i int, after time.Duration, how string, foreign bool) st
 	if foreign {
 		r.insert(tp)
 	}
-	if how != "drive gone" {
+	if how != "drive gone" && how != "LTFS ended" {
 		r.start(found)
 	}
 

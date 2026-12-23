@@ -522,15 +522,18 @@ func (r *Run) storeProgress(ctx context.Context, q *gen.Queries) error {
 	return nil
 }
 
-// gone notes that the drive was gone, and returns how often that has happened without any
-// progress in between.
-func (r *Run) gone() outage {
+// gone notes that the drive was gone, or with ended that only LTFS has ended, and returns how often
+// that has happened without any progress in between.
+func (r *Run) gone(ended bool) outage {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.step.N != r.outage.Step || r.done.Bytes > r.outage.Bytes {
 		r.outage = outage{Step: r.step.N, Bytes: r.done.Bytes}
 	}
 	r.outage.Times++
+	if ended {
+		r.outage.Ended++
+	}
 	return r.outage
 }
 

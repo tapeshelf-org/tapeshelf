@@ -420,14 +420,17 @@ func (w *worker) call(ctx context.Context, kind Kind, run *Run, resuming bool) (
 			wait.Drive = serial
 		}
 		// Somebody will switch it on again. A night of writing must not be lost.
-		w.log.WarnContext(ctx, "the drive was gone during a job, which waits for it", "job", run.ID, "drive", serial, "err", err)
-		outage := run.gone()
+		ended, what := errors.Is(err, tape.ErrProgramEnded), "the drive was gone during a job, which waits for it"
+		if ended {
+			what = "LTFS ended during a job, which looks at the tape again"
+		}
+		w.log.WarnContext(ctx, what, "job", run.ID, "drive", serial, "err", err)
+		outage := run.gone(ended)
 		wait.Outage = &outage
 		out, err = WaitFor(wait), nil
 		if outage.Times >= maxOutages {
-			out = Stop(fmt.Sprintf("The drive was gone %d times at the same place of the job, and came back each time. Nothing that counts is lost. "+
-				"Look at the cable and the power of the drive, and at the log of the server. Then continue with the job.", outage.Times), 0).
-				Opening(problem.New{Kind: problem.DriveGone, Drive: serial, Facts: problem.GoneFacts{Times: outage.Times}})
+			out = Stop(outage.message(), 0).
+				Opening(problem.New{Kind: problem.DriveGone, Drive: serial, Facts: problem.GoneFacts{Times: outage.Times, Ended: outage.Ended}})
 		}
 		out.interrupted = true
 	}

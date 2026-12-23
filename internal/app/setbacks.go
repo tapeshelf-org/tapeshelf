@@ -13,8 +13,9 @@ import (
 // insert, so that is none.
 type Setback struct {
 	Kind ProblemKind
-	Tape string // the number of the tape that it was about, or ""
-	Path string // the folder of ProblemSource
+	Tape string            // the number of the tape that it was about, or ""
+	Path string            // the folder of ProblemSource
+	Gone problem.GoneFacts // of ProblemDriveGone
 	// From is when the problem began, and Until when it was over or somebody has answered.
 	From, Until time.Time
 }
@@ -36,6 +37,11 @@ func (a *App) JobSetbacks(ctx context.Context, jobs []job.Job) (map[int64][]Setb
 				continue
 			}
 			s := Setback{Kind: ProblemKind(p.Kind), Tape: p.Tape, From: p.OpenedAt, Until: *p.ResolvedAt}
+			if p.Kind == problem.DriveGone {
+				if err := p.Facts(&s.Gone); err != nil {
+					return nil, err
+				}
+			}
 			if p.Kind == problem.Source {
 				var facts problem.SourceFacts
 				if err := p.Facts(&facts); err != nil {

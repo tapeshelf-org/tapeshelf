@@ -80,10 +80,14 @@ func stored(t *testing.T) map[string]app.Problem {
 	unreadable, small := verify, verify
 	unreadable.ID, unreadable.Kind, unreadable.Message = 16, app.ProblemTapeUnreadable, "LTFS could not read T008. Clean the drive and try again."
 	small.ID, small.Kind, small.Message = 17, app.ProblemTapeTooSmall, "T008 is empty and has room for only 90 GB, so nothing of what waits in PS5 fits on it."
+	drive := app.Problem{ID: 14, Kind: app.ProblemDriveGone, Job: &stopped, Drive: "HU1", Message: "The drive was gone 3 times.", Gone: problem.GoneFacts{Times: 3}}
+	ltfs, both := drive, drive
+	ltfs.Message, ltfs.Gone.Ended = "LTFS ended 3 times.", 3
+	both.Message, both.Gone.Ended = "The job was interrupted 3 times.", 1
 	return map[string]app.Problem{
 		"unreadable": unreadable, "small": small, "unreachable": unreachable, "trying": trying, "gave up": gaveUp, "write": write, "verify": verify, "snapshot": snapshot,
 		"command": {ID: 15, Kind: app.ProblemCommand, Job: &stopped, CollectionName: "Docs", Message: "The command that runs before each snapshot of Docs has failed with the exit code 3."},
-		"drive":   {ID: 14, Kind: app.ProblemDriveGone, Job: &stopped, Drive: "HU1", Message: "The drive was gone 3 times."},
+		"drive":   drive, "ltfs": ltfs, "drive and ltfs": both,
 	}
 }
 
@@ -154,6 +158,8 @@ func TestProblemCards(t *testing.T) {
 		{stored["unreadable"], card{"LTFS can't read T008", "job #57 · PS5 Vol. 3", ui.BoxBad, "Clean the drive and try again.", "*Try again=retry, Clean the drive first, Go on without T008=use_blank_tape"}},
 		{stored["small"], card{"Nothing that waits fits on T008", "job #57 · PS5 Vol. 3", ui.BoxWarn, "has room for only 90 GB", "*Insert a blank tape=use_blank_tape"}},
 		{stored["drive"], card{"The drive was gone several times", "job #57 · PS5: 2 new items → Vol. 3", ui.BoxBad, "The drive was gone 3 times.", "*Continue=continue"}},
+		{stored["ltfs"], card{"LTFS ended several times", "job #57 · PS5: 2 new items → Vol. 3", ui.BoxBad, "LTFS ended 3 times.", "*Continue=continue"}},
+		{stored["drive and ltfs"], card{"The drive was gone, and LTFS ended", "job #57 · PS5: 2 new items → Vol. 3", ui.BoxBad, "interrupted 3 times.", "*Continue=continue"}},
 		{stored["command"], card{"The command before the snapshot of Docs has failed", "job #57 · Docs", ui.BoxWarn, "failed with the exit code 3", "*Run it again=retry, Show its output /jobs/57/log"}},
 		{stored["snapshot"], card{"A folder can't be reached", "job #57 · PS5", ui.BoxWarn, "Mount it again.", "Try now=retry, Finish without a snapshot=finish_without"}},
 		{changed, card{"A folder has changed during the scan", "scan, Dec 18, 03:04", ui.BoxWarn, "", "Look again"}},

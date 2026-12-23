@@ -316,7 +316,7 @@ func problemNotice(p Problem) notices.Notice {
 	case ProblemDriveDirty:
 		title = copy.ProblemDirty
 	case ProblemDriveGone:
-		title = copy.ProblemDriveGone
+		title = copy.ProblemDriveGone(p.Gone.Times, p.Gone.Ended)
 	case ProblemCommand:
 		title = copy.ProblemCommand(p.CollectionName)
 	case ProblemFolder:

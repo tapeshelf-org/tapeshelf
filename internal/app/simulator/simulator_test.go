@@ -43,7 +43,7 @@ func TestEveryFaultCanBeTriggered(t *testing.T) {
 		"Drive.Insert": "Insert", "Drive.TakeOut": "TakeOut", "Drive.PullOut": "FailDrive",
 		"Drive.PowerOff": "FailDrive", "Drive.PowerOn": "FailDrive", "Drive.PowerOffAfter": "FailDrive",
 		"Drive.PowerOffAtSync": "FailDrive", "Drive.SlowWrites": "FailDrive", "Drive.RaiseAlert": "FailDrive",
-		"Drive.CorrectReads":     "FailDrive",
+		"Drive.CorrectReads": "FailDrive", "Drive.EndLTFS": "FailDrive",
 		"Drive.PoweredOn":        "State",
 		"Drive.CrashApp":         "nobody needs a button for it: stop the process",
 		"Drive.OnPowerOff":       "a hook for tests, not a fault",
@@ -179,6 +179,7 @@ func TestDriveFaults(t *testing.T) {
 	if s.State().PoweredOn {
 		t.Error("the drive is on")
 	}
+	wantFault(t, "to end LTFS of a drive that is off", s.FailDrive(FaultEndLTFS, 0), fault.Conflict)
 	must(t, s.FailDrive(FaultPowerOn, 0))
 	if !s.State().PoweredOn {
 		t.Error("the drive is off")
@@ -195,6 +196,25 @@ func TestDriveFaults(t *testing.T) {
 	}
 	wantFault(t, "alert 65", s.FailDrive(FaultAlert, 65), fault.BadRequest)
 	wantFault(t, "unknown fault", s.FailDrive("fire", 1), fault.BadRequest)
+
+	// LTFS ends, and the drive stays on with its tape.
+	func() {
+		s := start(t, t.TempDir())
+		must(t, s.AddTape(TapeVolume, 5, false))
+		must(t, s.Insert("tape-1"))
+		must(t, s.drive.Load(t.Context()))
+		v, err := s.drive.Mount(t.Context(), tape.ReadWrite)
+		must(t, err)
+		must(t, v.SetLabel("changed"))
+		must(t, s.FailDrive(FaultEndLTFS, 0))
+		if err := v.Sync(); !errors.Is(err, tape.ErrProgramEnded) {
+			t.Errorf("Sync = %v, want %v", err, tape.ErrProgramEnded)
+		}
+		v.Unmount()
+		if got := s.State(); !got.PoweredOn || got.Tapes[0].Drive != Serial {
+			t.Errorf("after the end of LTFS: %+v", got)
+		}
+	}()
 
 	// The power goes off in a sync, as ordered.
 	for _, f := range []DriveFault{FaultPowerOffBeforeIndex, FaultPowerOffAfterIndex} {

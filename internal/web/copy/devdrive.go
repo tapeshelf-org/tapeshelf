@@ -33,6 +33,7 @@ const (
 	DevDriveSwitchOff = "Switch off"
 	DevDriveSwitchOn  = "Switch on"
 	DevDrivePullOut   = "Pull the tape out by force"
+	DevDriveEndLTFS   = "End LTFS"
 
 	DevDriveTapes     = "Tapes"
 	DevDriveNoTapes   = "The shelf is empty. Add a tape below."

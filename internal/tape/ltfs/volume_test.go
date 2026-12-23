@@ -233,7 +233,7 @@ func TestDeadLTFS(t *testing.T) {
 			default:
 				err = writeTo(t.Context(), v, "new/c", "x")
 			}
-			r.want(what, err, tape.ErrDriveGone)
+			r.want(what, err, tape.ErrProgramEnded)
 
 			// Nothing works any more, and nothing waits.
 			_, err = r.Status(t.Context())
@@ -334,6 +334,9 @@ func TestHangingLTFS(t *testing.T) {
 					r.mountTape(tape.ReadWrite)
 					return
 				}
+				if what == "read" {
+					r.must(v.Sync()) // with nothing to lose, Unmount says how LTFS has ended
+				}
 				r.hang(what)
 				begun := time.Now()
 				var err error
@@ -358,7 +361,11 @@ func TestHangingLTFS(t *testing.T) {
 					t.Errorf("that took %v, want %v", took, limit)
 				}
 				if what != "unmount" {
-					r.want("Unmount", v.Unmount(), tape.ErrDriveGone)
+					err := v.Unmount()
+					r.want("Unmount", err, tape.ErrDriveGone)
+					if errors.Is(err, tape.ErrProgramEnded) {
+						t.Errorf("Unmount = %v, but LTFS did not end by itself", err)
+					}
 				}
 				r.loadedTape()
 			})

@@ -750,7 +750,7 @@ func whyLate(late []app.Setback, now time.Time) string {
 	case app.ProblemPowerCut:
 		why = copy.JobLatePower
 	case app.ProblemDriveGone:
-		why = copy.JobLateDrive
+		why = copy.JobLateDrive(first.Gone.Times, first.Gone.Ended)
 	case app.ProblemWriteError:
 		why = copy.JobLateTape
 		if first.Tape != "" {

@@ -114,6 +114,20 @@ func TestErrorsArriveAsTheyWere(t *testing.T) {
 	}
 }
 
+// An LTFS that has ended is a drive that is gone for a program that does not know the code, and an
+// older agent says only that.
+func TestLTFSEndedForAnOlderProgram(t *testing.T) {
+	t.Parallel()
+	e := encodeError(fmt.Errorf("mkltfs failed: %w", tape.ErrProgramEnded))
+	if want := []string{"drive_gone", "program_ended"}; !slices.Equal(e.Codes, want) {
+		t.Errorf("the codes are %q, want %q", e.Codes, want)
+	}
+	older := (&wireError{Codes: []string{"drive_gone"}, Message: "mkltfs failed"}).decode()
+	if !errors.Is(older, tape.ErrDriveGone) || errors.Is(older, tape.ErrProgramEnded) {
+		t.Errorf("the error of an older agent has become %v", older)
+	}
+}
+
 func TestFit(t *testing.T) {
 	t.Parallel()
 	for _, text := range []string{"", "abc", strings.Repeat("a", 50), strings.Repeat("ż", 50), strings.Repeat("写", 50), strings.Repeat("📼", 50), "\xff\xfe" + strings.Repeat("a", 50)} {

@@ -109,6 +109,9 @@ templ room(vm PageVM) {
 				@driveButton(vm.Serial, powerOn, copy.DevDriveSwitchOn)
 			}
 			@driveButton(vm.Serial, pullOut, copy.DevDrivePullOut)
+			if vm.PoweredOn {
+				@driveButton(vm.Serial, endLTFS, copy.DevDriveEndLTFS)
+			}
 		</div>
 	}
 }

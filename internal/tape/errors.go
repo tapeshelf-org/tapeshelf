@@ -6,6 +6,10 @@ var (
 	// ErrDriveGone means that the drive does not answer: it is switched off,
 	// disconnected or broken.
 	ErrDriveGone = errors.New("the tape drive is gone")
+	// ErrProgramEnded means that LTFS ended before it was done, although the drive may be there: it
+	// has crashed, or something else has ended it. To a job, that is an ErrDriveGone, because it has
+	// to do the same, and only the text for the user is another one.
+	ErrProgramEnded error = programEnded{}
 	// ErrNoTape means that no tape is loaded, or that the tape of a mounted volume
 	// left the drive.
 	ErrNoTape = errors.New("no tape in the drive")
@@ -34,6 +38,12 @@ var (
 	ErrUnmounted   = errors.New("the volume is not mounted any more")
 	ErrInvalidPath = errors.New("invalid path on tape")
 )
+
+// programEnded is a type of its own so that its text does not say that the drive is gone.
+type programEnded struct{}
+
+func (programEnded) Error() string { return "LTFS ended before it was done" }
+func (programEnded) Unwrap() error { return ErrDriveGone }
 
 // IsFinal reports whether an error of reading concerns the whole volume. After any other
 // one, such as ErrMedia, other files may still be readable.

@@ -80,6 +80,8 @@ type Problem struct {
 	// over, or if there are so many files that it would take too long for a list.
 	Check    problem.CheckFacts
 	CheckNow *problem.CheckFacts
+	// Gone is for ProblemDriveGone.
+	Gone problem.GoneFacts
 }
 
 // ProblemKind says what has happened.
@@ -302,6 +304,8 @@ func (p *Problem) setFacts(stored *problem.Problem, all *drives.Registry) error 
 		return err
 	case problem.TapeCheck:
 		return stored.Facts(&p.Check)
+	case problem.DriveGone:
+		return stored.Facts(&p.Gone)
 	case problem.DriveDirty:
 		if all == nil { // as in a test without drives
 			return nil

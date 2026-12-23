@@ -177,7 +177,7 @@ func newProblem(p app.Problem, now time.Time) ProblemVM {
 		vm.Text = []string{p.Message}
 		answer(ui.BtnPrimary, copy.ProblemBlankTape, problem.UseBlankTape)
 	case app.ProblemDriveGone:
-		vm.Title, vm.Meta = copy.ProblemDriveGone, copy.JobMeta(number, cmp.Or(p.CollectionName, p.Job.Title))
+		vm.Title, vm.Meta = copy.ProblemDriveGone(p.Gone.Times, p.Gone.Ended), copy.JobMeta(number, cmp.Or(p.CollectionName, p.Job.Title))
 		vm.Box, vm.Text = ui.BoxBad, []string{p.Message}
 		answer(ui.BtnPrimary, copy.ProblemResume, problem.Continue)
 	case app.ProblemCommand:

@@ -167,7 +167,8 @@ Add a small collection, and start its first tape in Jobs. The job asks for a bla
 | Press "Clean the drive first" and insert the cartridge. | The job ends when the cleaning is over. |
 | Insert a cleaning cartridge that is used up (50 uses). | The drive raises the TapeAlert flag "Expired Cleaning Media" or an additional sense code of its own. The job must ask for another cartridge. |
 | Fill a tape to the end, and let the job close it. | The state in the chip changes, also on the full tape (`SetLabel`). |
-| Kill the process `ltfs` during a write, three times at the same place. | The job goes on twice, and stops the third time. |
+| Kill the process `ltfs` during a write, three times at the same place. | The job goes on twice, and stops the third time. The message says that LTFS ended, and not that the drive was gone. |
+| Kill the process `mkltfs` while a blank tape is formatted. | The job looks at the tape again. If the tape is still blank, it formats it; otherwise it asks for ERASE. |
 
 In between, look at the tapes of the library: none of them may ever be offered for erasing.
 

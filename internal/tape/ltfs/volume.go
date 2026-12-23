@@ -290,12 +290,21 @@ func (v *mountedVolume) start(f func() error) <-chan error {
 func (v *mountedVolume) explain(mark int, err error) error {
 	err = v.s.callFailed(mark, err)
 	if errors.Is(err, ErrExited) || errors.Is(err, tape.ErrUnmounted) {
-		err = fmt.Errorf("%w: %w", tape.ErrDriveGone, err)
+		err = v.programEnded(err)
 	}
 	if errors.Is(err, tape.ErrDriveGone) || errors.Is(err, tape.ErrNoTape) {
 		v.fail(err)
 	}
 	return err
+}
+
+// programEnded is the function of that name, except that LTFS did not end by itself if it was killed
+// here, because it did not answer. That was a tape.ErrDriveGone.
+func (v *mountedVolume) programEnded(err error) error {
+	if before := v.failure(); errors.Is(before, tape.ErrDriveGone) && !errors.Is(before, tape.ErrProgramEnded) {
+		return fmt.Errorf("%w: %w", tape.ErrDriveGone, err)
+	}
+	return programEnded(err)
 }
 
 // fail makes an error final. The first one counts.
@@ -850,7 +859,7 @@ func (v *mountedVolume) endSession(ctx context.Context) error {
 	// Somebody else can have unmounted the tape first; see explain. To a job, tape.ErrUnmounted would
 	// be a mistake of its own.
 	if errors.Is(err, ErrExited) || errors.Is(err, tape.ErrUnmounted) {
-		err = fmt.Errorf("%w: %w", tape.ErrDriveGone, err)
+		err = v.programEnded(err)
 	}
 	return err
 }

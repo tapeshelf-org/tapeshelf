@@ -677,7 +677,7 @@ What each kind does to its job, and what the user can answer:
 | A tape does not keep what is written to it, also the second time | the same | the same |
 | LTFS can't read the tape of a job | has stopped. The tape is not changed, and it is suspect when the job goes on or ends without it | Try again; Clean the drive first; Go on without the tape |
 | Nothing of what waits fits on an empty tape | has stopped before it takes another blank tape | Insert a blank tape |
-| The drive was gone three times at the same place | has stopped | Continue |
+| The drive was gone, or LTFS ended, three times at the same place | has stopped | Continue |
 | Stopped by a power cut | has stopped, and does not keep its drive | Continue; Later, which leaves the job stopped until somebody resumes it on the page Jobs. The tape is not changed before that |
 | A tape has failed its check | is over. The tape is closed and suspect | Rebuild the tape, or What to do now for a tape of snapshots, Check again; the list of the files |
 | The drive asks for cleaning | goes on | Clean the drive first. It ends when the drive does not ask any more |
@@ -1278,6 +1278,7 @@ A drive can also be in another computer, such as one that is on only for backups
 - **Cleaning.** A cleaning cartridge can be inserted at any time when no job uses the drive, also while a job waits for a tape. For a drive that has a queue there is "Clean the drive first" on the page "Problems": a job that goes before all others, ejects the tape that is in the drive, and asks for the cartridge. While another job keeps the drive, because it waits for a tape or is paused, the button is refused and says so; insert the cartridge directly then. A cartridge that is used up is ejected, and the job asks for another one.
 - **A drive that asks for cleaning still gets jobs.** Every file is read back before it counts, so a dirty drive cannot lose anything unnoticed: it gets slower, or the job stops. Waiting for a cleaning cartridge that somebody has to buy first would leave new files without any copy for days.
 - **A drive that is gone** during a job is waited for, and the job goes on when it is back. If that happens three times at the same place, the job stops and says so. Otherwise a drive or an LTFS that fails each time would keep it busy for ever. "Continue" on the page "Problems" tries again.
+- **If something else ends LTFS** while it formats, erases, mounts or repairs a tape, for example because the memory is full, the job does the same as after a drive that was gone. It looks at the tape first, and formats without a question only one that is still blank. A tape that was half formatted or half erased is not blank, so a job asks for ERASE again before it uses it, and the test of a drive leaves the tape that it was erasing as it is. After three times, the job says that LTFS ended, and not that the drive was gone.
 
 What keeps tapeshelf from using a drive is in the log once, with what to do, and not again until it changes.
 

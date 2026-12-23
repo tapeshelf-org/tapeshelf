@@ -44,6 +44,9 @@ var serial = regexp.MustCompile(`^[A-Z0-9]{6}$`)
 // error, the old content is gone and there may be no volume, or an incomplete
 // one, so the tape needs another Format with EraseEverything. Format returns the
 // UUID and no error if the interruption came too late.
+//
+// If something else ends mkltfs, the error is tape.ErrProgramEnded, and the tape can be anything: as it
+// was, in between, or with the complete volume. Look at it before anything else.
 func (d *Device) Format(ctx context.Context, opts FormatOptions) (uuid string, err error) {
 	if opts.Existing != Blank && opts.Existing != EraseEverything {
 		return "", errors.New("format: the options do not say what is on the tape")
@@ -83,7 +86,7 @@ func (d *Device) Format(ctx context.Context, opts FormatOptions) (uuid string, e
 	if ctx.Err() != nil {
 		return "", p.interrupted(ctx)
 	}
-	return "", p.failure(nil)
+	return "", p.endedByOthers()
 }
 
 // Wipe makes any tape blank, with one partition, as it came from the factory.
@@ -92,6 +95,7 @@ func (d *Device) Format(ctx context.Context, opts FormatOptions) (uuid string, e
 // destroy secrets.
 //
 // After an interruption or an error the tape can be anything, and needs another Wipe.
+// The error is tape.ErrProgramEnded if something else has ended mkltfs.
 func (d *Device) Wipe(ctx context.Context) error {
 	// 17071I is "Unpartitioning the medium".
 	p, err := d.run(ctx, "17071I", "mkltfs", append(d.backendArgs(), "--device="+d.name, "--wipe")...)
@@ -105,7 +109,7 @@ func (d *Device) Wipe(ctx context.Context) error {
 	if ctx.Err() != nil {
 		return p.interrupted(ctx)
 	}
-	return p.failure(nil)
+	return p.endedByOthers()
 }
 
 var uuidPattern = regexp.MustCompile(`[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}`)

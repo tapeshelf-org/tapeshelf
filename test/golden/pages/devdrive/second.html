@@ -91,6 +91,11 @@
                 <input type="hidden" name="fault" value="pull_out">
                 <button class="btn" type="submit">Pull the tape out by force</button>
               </form>
+              <form method="post" action="/dev/drive/fail-drive">
+                <input type="hidden" name="drive" value="SIMULATOR-LTO7">
+                <input type="hidden" name="fault" value="end_ltfs">
+                <button class="btn" type="submit">End LTFS</button>
+              </form>
             </div>
           </div>
         </div>

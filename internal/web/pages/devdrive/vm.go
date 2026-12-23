@@ -64,6 +64,7 @@ const (
 	powerOff  = string(simulator.FaultPowerOff)
 	powerOn   = string(simulator.FaultPowerOn)
 	pullOut   = string(simulator.FaultPullOut)
+	endLTFS   = string(simulator.FaultEndLTFS)
 	protect   = string(simulator.FaultProtect)
 	unprotect = string(simulator.FaultUnprotect)
 )

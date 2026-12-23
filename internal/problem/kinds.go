@@ -41,8 +41,8 @@ const (
 	// DriveDirty is a drive that asks for a cleaning cartridge. It ends when the drive does
 	// not ask any more. Its facts are DirtyFacts.
 	DriveDirty Kind = "drive_dirty"
-	// DriveGone means that the drive was gone several times at the same place of a job. Its
-	// facts are GoneFacts.
+	// DriveGone means that the drive was gone several times at the same place of a job, or that LTFS
+	// ended. Its facts are GoneFacts.
 	DriveGone Kind = "drive_gone"
 	// CommandFailed means that the command before a snapshot has failed or took too long. The
 	// log of the job has its output. It has no facts.
@@ -199,4 +199,6 @@ type DirtyFacts struct {
 // GoneFacts are those of DriveGone.
 type GoneFacts struct {
 	Times int `json:"times"`
+	// Ended is how often of these only LTFS had ended, which is no fault of the drive.
+	Ended int `json:"ended,omitempty"`
 }

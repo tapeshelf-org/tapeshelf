@@ -329,6 +329,64 @@ func TestDriveErase(t *testing.T) {
 	r.wantCalls()
 }
 
+// TestFormatThatWasCutOff ends mkltfs at some moment. The drive must read the tape again, whatever is on
+// it now, and a second Format may only begin on a tape that is still blank.
+func TestFormatThatWasCutOff(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		does  func(c *cartridge)
+		is    tape.Content
+		again error
+		calls []string
+	}{
+		{"before it wrote", func(*cartridge) {}, tape.ContentBlank, nil, []string{"format"}},
+		{"halfway", func(c *cartridge) { c.blocks[0] = []any{vol1("T00007")} }, tape.ContentOther, tape.ErrNotBlank, nil},
+		{"after the last index", func(c *cartridge) { c.format(options.Name, "T00007") }, tape.ContentVolume, tape.ErrNotBlank, nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r := newRig(t)
+			r.status()
+			r.ltfs.on(func(what string) error {
+				if what != "format" {
+					return nil
+				}
+				tt.does(r.tape)
+				return fmt.Errorf("killed: %w", tape.ErrProgramEnded)
+			})
+			r.want("Format", r.Format(t.Context(), options), tape.ErrDriveGone)
+			r.ltfs.on(nil)
+			r.wantCalls("format")
+			if got := r.loadedTape(); got.Content != tt.is || got.Cartridge != r.tape.serial {
+				t.Errorf("the tape is %+v, want the content %s", got, tt.is)
+			}
+			r.want("the second Format", r.Format(t.Context(), options), tt.again)
+			r.wantCalls(tt.calls...)
+		})
+	}
+}
+
+// TestEraseThatWasCutOff ends mkltfs, and somebody changes the tape before the next try.
+func TestEraseThatWasCutOff(t *testing.T) {
+	r := newRig(t)
+	r.must(r.Format(t.Context(), options))
+	r.ltfs.called()
+	r.ltfs.on(func(string) error {
+		r.tape.set(func() { r.tape.blocks[0] = []any{unreadable} })
+		return fmt.Errorf("killed: %w", tape.ErrProgramEnded)
+	})
+	r.want("Erase", r.Erase(t.Context(), r.tape.serial), tape.ErrProgramEnded)
+	r.ltfs.on(nil)
+	if got := r.loadedTape(); got.Content == tape.ContentVolume || got.Content == tape.ContentBlank {
+		t.Errorf("the tape is %+v", got)
+	}
+	r.wantCalls("wipe")
+	other := newCartridge("OTHER")
+	other.format("Family archive", "T00010")
+	r.scsi.set(func() { r.scsi.reel = other })
+	r.want("Erase with another tape", r.Erase(t.Context(), r.tape.serial), tape.ErrWrongTape)
+	r.wantCalls()
+}
+
 func TestLabelOfTheChip(t *testing.T) {
 	r := newRig(t)
 	// The chip refuses the label. The volume is good anyway.

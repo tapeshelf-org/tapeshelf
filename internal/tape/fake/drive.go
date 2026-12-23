@@ -184,6 +184,16 @@ func (d *Drive) CrashApp() {
 	}
 }
 
+// EndLTFS is a fault: something else ends LTFS, such as the kernel when the memory is full. The drive
+// stays on and keeps its tape. A Format or an Erase that runs leaves the tape as a power cut does, and
+// a mounted volume is lost.
+func (d *Drive) EndLTFS() {
+	d.shelf.mu.Lock()
+	defer d.shelf.mu.Unlock()
+	d.lose(tape.ErrProgramEnded)
+	d.connection = newConnection()
+}
+
 // PoweredOn reports whether the drive is switched on.
 func (d *Drive) PoweredOn() bool {
 	d.shelf.mu.Lock()

@@ -41,7 +41,9 @@ import (
 // always work.
 //
 // Every method except Info fails with ErrDriveGone while the drive is switched
-// off or disconnected. The same Drive works again when the drive is back.
+// off or disconnected. The same Drive works again when the drive is back. The error is
+// ErrProgramEnded, which is an ErrDriveGone too, if only LTFS has ended. After Format or Erase, nobody
+// knows then what is on the tape.
 type Drive interface {
 	// Info says which drive this is. It does not change and needs no access to
 	// the drive.

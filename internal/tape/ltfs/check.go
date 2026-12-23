@@ -50,7 +50,7 @@ func (d *Device) Check(ctx context.Context) (CheckResult, error) {
 		if ctx.Err() != nil {
 			return CheckResult{}, p.interrupted(ctx)
 		}
-		return result, p.failure(nil)
+		return result, p.endedByOthers()
 	}
 	output, err := os.ReadFile(d.path(outputFile))
 	if err != nil {

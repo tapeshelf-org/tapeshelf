@@ -286,9 +286,9 @@ func (p *process) failure(cause error) error {
 	return &Error{Program: p.program, Status: p.status(), Messages: worthReporting(messages), Err: cause}
 }
 
-// endedByOthers is failure(nil) for a program that works on the tape for a job, with the cause
-// tape.ErrDriveGone if something else has ended it: the job then waits, looks at the tape and goes
-// on. It does not do so for ever, because the engine counts how often that happens.
+// endedByOthers is failure(nil), with the cause tape.ErrProgramEnded if something else has ended the
+// program: a job then waits, looks at the tape and goes on. It does not do so for ever, because the
+// engine counts how often that happens.
 //
 // Call it only when nobody here has ended the program.
 func (p *process) endedByOthers() error {
@@ -296,7 +296,7 @@ func (p *process) endedByOthers() error {
 	if !fromOutside(status, p.all()) {
 		return p.failure(nil)
 	}
-	return p.failure(fmt.Errorf("something else has ended the program: %w", tape.ErrDriveGone))
+	return p.failure(fmt.Errorf("something else has ended the program: %w", tape.ErrProgramEnded))
 }
 
 // fromOutside reports whether a program ended without a reason of its own. The kernel ends one when

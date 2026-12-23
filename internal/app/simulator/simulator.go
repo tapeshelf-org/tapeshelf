@@ -225,6 +225,8 @@ const (
 	FaultPowerOffBeforeIndex DriveFault = "power_off_before_index"
 	FaultPowerOffAfterIndex  DriveFault = "power_off_after_index"
 	FaultPullOut             DriveFault = "pull_out"
+	// FaultEndLTFS ends LTFS, as the kernel does when the memory is full. The drive stays on.
+	FaultEndLTFS DriveFault = "end_ltfs"
 	// FaultSlow makes writing take that many times as long.
 	FaultSlow DriveFault = "slow"
 	// FaultAlert raises the TapeAlert flag with that number.
@@ -255,6 +257,11 @@ func (s *Simulator) FailDrive(f DriveFault, n int64) error {
 		s.drive.PowerOffAtSync(int(n), fake.AfterIndex)
 	case FaultPullOut:
 		return s.drive.PullOut()
+	case FaultEndLTFS:
+		if !s.drive.PoweredOn() {
+			return fault.New(fault.Conflict, "The drive is off, so LTFS does not run.")
+		}
+		s.drive.EndLTFS()
 	case FaultSlow:
 		s.drive.SlowWrites(float64(n))
 	case FaultAlert:

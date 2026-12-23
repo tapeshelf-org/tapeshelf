@@ -132,6 +132,8 @@ var codes = []struct {
 	err  error
 }{
 	{"drive_gone", tape.ErrDriveGone},
+	// It never comes without drive_gone, which is all that an older program knows.
+	{"program_ended", tape.ErrProgramEnded},
 	{"no_tape", tape.ErrNoTape},
 	{"busy", tape.ErrBusy},
 	{"generation", tape.ErrGeneration},
