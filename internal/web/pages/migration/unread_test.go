@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -54,6 +55,31 @@ func TestUnread(t *testing.T) {
 		t.Errorf("the page says %+v", vm.Unread)
 	}
 	golden.Check(t, "tapes-unread", TapesForm(vm))
+}
+
+// Nothing is moved from a tape of which nobody knows everything, so the page has no button for it, only the one
+// that checks the tape.
+func TestUnlisted(t *testing.T) {
+	for _, chosen := range []bool{true, false} {
+		d := of(t, fixture.Migration, "")
+		i := slices.IndexFunc(d.plan.Moves, func(m app.Move) bool { return m.Chosen && !m.Begun() })
+		m := &d.plan.Moves[i]
+		if start := newTapes(d).Footer.Do; start.URL != routes.MigrationStart(m.Collection) {
+			t.Fatalf("without such a tape, the button is %+v", start)
+		}
+		m.Unlisted, m.Chosen = m.Old[:1], chosen
+		id := m.Old[0].ID
+		vm := newTapes(d)
+		if !chosen {
+			if len(vm.Form.Unread) != 0 {
+				t.Errorf("the page speaks of a collection that nobody moves: %+v", vm.Form.Unread)
+			}
+			continue
+		}
+		if len(vm.Form.Unread) != 1 || vm.Form.Unread[0].Title != "Nobody knows everything that is on "+id || vm.Form.Unread[0].Check.URL != routes.TapeCheck(id) || vm.Footer.Do.Label != "" {
+			t.Errorf("the page says %+v, with the button %+v", vm.Form.Unread, vm.Footer.Do)
+		}
+	}
 }
 
 // Nobody can do anything before a job that has begun.

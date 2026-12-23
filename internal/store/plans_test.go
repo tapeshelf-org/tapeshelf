@@ -172,6 +172,7 @@ func TestCatalogQueryPlans(t *testing.T) {
 		"ForgetMovesWithoutTape":  {"files_by_moved_to (moved_to=?)", "files_by_name (dir_id=?)", "SEARCH t USING COVERING INDEX tape_files_by_content (content_id=?)", "pack_members_by_content (content_id=?)", "SEARCH t USING COVERING INDEX tape_files_by_pack (pack_id=?)"},
 		"DeleteFilesWithoutTape":  {"files_by_name (dir_id=?)", "PRIMARY KEY (file_id=?)", "SEARCH t USING COVERING INDEX tape_files_by_content (content_id=?)", "pack_members_by_content (content_id=?)", "SEARCH t USING COVERING INDEX tape_files_by_pack (pack_id=?)"},
 		"SetFilesLeft":            {"files_by_name (dir_id=?)"},
+		"SetFileUnseen":           {byID},
 		"ListFilesByID":           {"SEARCH f " + byID},
 		"ListKnownFiles":          {"files_by_name (dir_id=? AND name>?)", "SEARCH o " + byID, "SEARCH a " + byID},
 		"ListSubdirs":             {"dirs_by_name (parent_id=?)"},

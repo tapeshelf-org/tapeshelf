@@ -45,6 +45,7 @@ func TestLostDoubts(t *testing.T) {
 	nothingGone := func(p *app.RecoveryPlan) { p.OnNAS, p.Nowhere, p.Folders = p.Files, catalog.Amount{}, nil }
 	one := catalog.Amount{Files: 1, Bytes: 1}
 	oneGone := func(p *app.RecoveryPlan) { p.OnNAS.Files, p.Nowhere = p.Files.Files-1, one }
+	unlisted := func(p *app.RecoveryPlan) { p.Tape.Unlisted = true }
 	for _, tt := range []struct {
 		name    string
 		d       data
@@ -55,6 +56,14 @@ func TestLostDoubts(t *testing.T) {
 	}{
 		{"all on the NAS", of(t, fixture.Everyday, "T005", nothingGone), ui.BoxOk, []string{"you still have everything"}, []string{"As far as", "gets no more files"}, true},
 		{"one gone", of(t, fixture.Everyday, "T005", oneGone), ui.BoxBad, []string{"1 of the 24,310 files on T005 exists nowhere else."}, []string{"you still have everything"}, true},
+		{
+			"nobody knows all of it", of(t, fixture.Everyday, "T005", nothingGone, unlisted), ui.BoxWarn,
+			[]string{"Nobody knows everything that is on T005", "The numbers here are only about the files that it knows."}, []string{"you still have everything"}, true,
+		},
+		{
+			"some gone and nobody knows all of it", of(t, fixture.Everyday, "T005", oneGone, unlisted), ui.BoxBad,
+			[]string{"1 of the 24,310 files on T005 exists nowhere else.", "T005 can have files that the catalog does not know"}, nil, true,
+		},
 		{
 			"not seen", of(t, fixture.Everyday, "T005", nothingGone, notSeen), ui.BoxWarn,
 			[]string{"As far as tapeshelf knows", "could not look into /storage/photos/2020 and 2 more"}, []string{"you still have everything"}, true,
@@ -113,6 +122,7 @@ func TestLostDoubts(t *testing.T) {
 
 // A page says why there is no button, what each button leaves out and what to buy.
 func TestRebuildSays(t *testing.T) {
+	unlisted := func(p *app.RecoveryPlan) { p.Tape.Unlisted = true }
 	refused := func(p *app.RecoveryPlan) { p.Refused = "The staging folder has no room for the files of T005." }
 	tooOld := func(p *app.RecoveryPlan) { p.CannotRead = []string{"T101"} }
 	twoAway := func(p *app.RecoveryPlan) {
@@ -132,6 +142,8 @@ func TestRebuildSays(t *testing.T) {
 		has     []string
 		hasNot  []string
 	}{
+		{"nobody knows all of it", of(t, fixture.Everyday, "T005", unlisted), nil, []string{"Check T005 first", "T005 can have files that the catalog does not know"}, []string{"Rebuild now"}},
+		{"damaged, and nobody knows all of it", of(t, fixture.Everyday, "T005", is(library.Damaged), unlisted), []string{"Rebuild now"}, []string{"T005 can have files that the catalog does not know"}, nil},
 		{"refused", of(t, fixture.Everyday, "T005", is(library.Lost), refused), nil, []string{"This cannot be done now", "The staging folder has no room"}, []string{"Rebuild now"}},
 		{"too old", of(t, fixture.Everyday, "T001", is(library.Lost), tooOld), []string{"Rebuild now"}, []string{"No drive here can read T101, so the new tape does not get 9 files"}, nil},
 		{

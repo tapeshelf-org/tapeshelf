@@ -133,11 +133,18 @@ func Own(name string) bool {
 // Original returns the path below the storage folder for a name from Names.File. A name
 // from Part keeps its end.
 func Original(name string) string {
+	file, _ := Version(name)
+	return file
+}
+
+// Version is Original, and which one on the tape with this path it is: 1 for the first, and a larger
+// number for a newer one.
+func Version(name string) (file string, version int) {
 	if rest, ok := strings.CutPrefix(name, later); ok {
 		number, file, _ := strings.Cut(rest, "/")
 		if n, err := strconv.Atoi(number); err == nil && n > 1 && file != "" {
-			return file
+			return file, n
 		}
 	}
-	return name
+	return name, 1
 }

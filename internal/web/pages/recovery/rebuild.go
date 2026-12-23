@@ -81,6 +81,9 @@ func newRebuild(d data, now time.Time) RebuildVM {
 	if vm.Stop = newStop(d, now); vm.Stop != nil {
 		return vm
 	}
+	if vm.Now != nil && t.Unlisted {
+		vm.Now.Text = join2(vm.Now.Text, copy.UnlistedNote(t.ID))
+	}
 	if vm.Now != nil && hasTape(d) && (p.Damage == nil || p.Damage.NotRead.Files > 0) {
 		offerCheck(d, vm.Now)
 	}
@@ -179,6 +182,10 @@ func newStop(d data, now time.Time) *NoticeVM {
 		return &NoticeVM{Kind: ui.BoxPanel, Title: copy.RebuildNotNeeded, Text: copy.RebuildNotNeededNote, Links: []ui.Link{tape}}
 	case d.snapshots() && p.Files.Files > 0 && (t.Condition != library.OK || t.Suspect):
 		return newSnapshots(d, now)
+	case t.Condition == library.OK && t.Unlisted:
+		n := &NoticeVM{Kind: ui.BoxWarn, Title: copy.UnlistedCheckFirst(t.ID), Text: copy.UnlistedNote(t.ID) + " " + copy.UnlistedCheck, Links: []ui.Link{tape}}
+		offerCheck(d, n)
+		return n
 	case t.Condition == library.OK && t.Suspect && p.Damage == nil:
 		n := &NoticeVM{Kind: ui.BoxWarn, Title: copy.RebuildUnsure(t.ID), Text: copy.RebuildUnsureNote, Links: []ui.Link{tape}}
 		offerCheck(d, n)
@@ -194,6 +201,8 @@ func newStop(d data, now time.Time) *NoticeVM {
 			Kind: ui.BoxPanel, Title: copy.RebuildFine(t.ID), Text: copy.RebuildFineNote,
 			Links: []ui.Link{{Label: copy.RebuildMarkLost, Href: routes.TapeLost(t.ID)}, tape},
 		}
+	case p.Files.Files == 0 && t.Unlisted:
+		return &NoticeVM{Kind: ui.BoxBad, Title: copy.UnlistedTitle(t.ID), Text: copy.UnlistedNote(t.ID), Links: []ui.Link{tape}}
 	case p.Files.Files == 0:
 		return &NoticeVM{Kind: ui.BoxPanel, Title: copy.RebuildNotNeeded, Text: copy.RecoveryNoFiles, Links: []ui.Link{tape}}
 	case p.Nowhere.Files == p.Files.Files && !hasTape(d):

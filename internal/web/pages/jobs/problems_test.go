@@ -122,6 +122,8 @@ func TestProblemCards(t *testing.T) {
 	now.Lost, now.OnTapes = 3, 6
 	lost.CheckNow, damaged.CheckNow = &now, nil
 	damaged.Check = problem.CheckFacts{Files: 5, Description: true}
+	unlisted := damaged
+	unlisted.Check = problem.CheckFacts{Files: 5, Unlisted: true}
 	changed := folder("/storage/new", scan.Changed, nil)
 	changed.CollectionName, changed.Collection = "", ""
 	for _, tt := range []struct {
@@ -135,6 +137,7 @@ func TestProblemCards(t *testing.T) {
 		{sample[4], card{"T001 failed its check", "check · PS5 Vol. 1", ui.BoxBad, "2,140 of 12,903 files can't be read. Every one of them still exists on the NAS or on another copy at Family house.", "*Rebuild the tape /tapes/T001/rebuild, Check again=check_again, Show the files /tapes/T001/unreadable"}},
 		{lost, card{"T001 failed its check", "check · PS5 Vol. 1", ui.BoxBad, "3 of them exist nowhere else", "*Rebuild the tape /tapes/T001/rebuild, Check again=check_again, Show the files /tapes/T001/unreadable"}},
 		{damaged, card{"T001 failed its check", "check · PS5 Vol. 1", ui.BoxBad, "The description that the tape has of itself", "*Rebuild the tape /tapes/T001/rebuild, Check again=check_again"}},
+		{unlisted, card{"T001 failed its check", "check · PS5 Vol. 1", ui.BoxBad, "There are also files on the tape that the catalog does not know, and not all of them can be read.", "*Rebuild the tape /tapes/T001/rebuild, Check again=check_again"}},
 		{snapshots, card{"T001 failed its check", "check · PS5 Vol. 1", ui.BoxBad, "2,140 of 12,903 files", "*What to do now /tapes/T001/rebuild, Check again=check_again, Show the files /tapes/T001/unreadable"}},
 		{real(t)[0], card{"Stopped with a problem", "job #57 · PS5: 2 new items → Vol. 3 · T008", ui.BoxBad, "T008 is full. Other jobs may use the drive", "*Continue, Cancel job?"}},
 		{real(t)[1], card{"Waiting for a folder", "job #57 · PS5: 2 new items → Vol. 3 · T008", ui.BoxWarn, "A folder on the NAS cannot be read. The job goes on by itself", "Skip, run the next job, Remind me in 1 h, Cancel job?"}},

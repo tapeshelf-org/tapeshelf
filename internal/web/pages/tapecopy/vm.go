@@ -284,6 +284,9 @@ func newBlock(d data) BlockVM {
 	case app.CopyOwnChain:
 		return BlockVM{copy.CopyChainTitle(d.collection.Name), copy.CopyChainNote, []ui.Link{settings, tapeLink}}
 	case app.CopySuspect:
+		if t.Unlisted {
+			return BlockVM{copy.CopySuspectTitle(t.ID), copy.UnlistedNote(t.ID) + " " + copy.UnlistedCheck, []ui.Link{tapeLink}}
+		}
 		return BlockVM{copy.CopySuspectTitle(t.ID), copy.CopySuspectNote, []ui.Link{tapeLink}}
 	case app.CopyOlder:
 		whole := ui.Link{Label: copy.CopyShowTape, Href: routes.TapesWith(routes.TapesView{Tape: t.PartOf})}

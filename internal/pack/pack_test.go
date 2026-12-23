@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"math/rand/v2"
 	"path"
+	"reflect"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -17,6 +18,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/filemeta"
 	"github.com/tapeshelf-org/tapeshelf/internal/pipeline"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
@@ -338,6 +340,40 @@ func TestRoundTrip(t *testing.T) {
 		}
 		if r.opened != 1 {
 			t.Errorf("checking the whole pack opened it %d times", r.opened)
+		}
+	})
+}
+
+// Without any list, the pack itself says everything about its files, and exactly what the list says.
+func TestContents(t *testing.T) {
+	t.Parallel()
+	bothWays(t, func(t *testing.T, r *rig) {
+		all := members()
+		owner := &filemeta.Owner{UID: 1000, GID: 100, Mode: 0o600}
+		all[1].Owner = owner
+		all[1].Attributes = filemeta.AttributesOf(map[string]string{"user.a=b%": "c"})
+		_, results := r.write("pack-0001.tar", all)
+		r.ok(r.volume.Sync())
+		read := int64(0)
+		got, whole, err := Contents(t.Context(), r.volume, "pack-0001.tar", func(n int64) error { read = n; return nil })
+		r.ok(err)
+		if !whole || len(got) != len(all) {
+			t.Fatalf("%d files, whole %t, want %d", len(got), whole, len(all))
+		}
+		for i, one := range got {
+			if one.Entry != results[i].Entry || !one.ModTime.Equal(all[i].Source.(file).modTime) {
+				t.Errorf("%+v, want %+v", one, results[i])
+			}
+			if i == 1 && (one.Owner == nil || *one.Owner != *owner || !reflect.DeepEqual(one.Attributes, all[1].Attributes)) || i != 1 && one.Owner != nil {
+				t.Errorf("%q has the owner %+v and the attributes %+v", one.Name, one.Owner, one.Attributes)
+			}
+		}
+		if last := results[len(results)-1]; read < last.Offset+last.Size {
+			t.Errorf("only %d bytes were read", read)
+		}
+		stop := errors.New("stop")
+		if _, _, err := Contents(t.Context(), r.volume, "pack-0001.tar", func(int64) error { return stop }); !errors.Is(err, stop) {
+			t.Errorf("the reading goes on: %v", err)
 		}
 	})
 }

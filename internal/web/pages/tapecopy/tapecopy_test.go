@@ -180,6 +180,11 @@ func TestBlocked(t *testing.T) {
 			t.Errorf("%s: %+v and %+v", block, plan, job)
 		}
 	}
+	d.plan.Block, d.plan.From.Unlisted = app.CopySuspect, true
+	if b := newPlan(d, golden.Now).Block; b.Title != "Check T006 first" || !strings.Contains(b.Text, "T006 can have files that the catalog does not know") {
+		t.Errorf("a tape of which nobody knows everything: %+v", b)
+	}
+	d.plan.From.Unlisted = false
 	golden.Check(t, "job-hidden", Job(newJob(d)))
 	golden.Check(t, "plan-not-counted", Plan(func() PlanVM { d.plan.Block = app.CopyNotCounted; return newPlan(d, golden.Now) }()))
 }

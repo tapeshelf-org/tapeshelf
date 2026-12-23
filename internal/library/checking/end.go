@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
@@ -16,7 +17,15 @@ import (
 // end stores what came of the whole check.
 func (w *work) end(ctx context.Context) error {
 	if n := w.c.Unknown; n > 0 {
-		if err := w.log("%s on %s in all, of which the catalog knows nothing. That does no harm: a job that was interrupted can leave some.", count(n, "file is", "files are"), w.c.Tape); err != nil {
+		t, err := w.Library.Tape(ctx, w.c.Tape)
+		if err != nil {
+			return storeError{err}
+		}
+		says := "That does no harm: a job that was interrupted can leave some."
+		if t.Unlisted {
+			says = "Nobody can say whether they exist somewhere else."
+		}
+		if err := w.log("%s on %s in all, of which the catalog knows nothing. %s", count(n, "file is", "files are"), w.c.Tape, says); err != nil {
 			return err
 		}
 	}
@@ -25,7 +34,7 @@ func (w *work) end(ctx context.Context) error {
 			return err
 		}
 	}
-	if w.c.Unreadable == 0 && !w.c.Description {
+	if !w.c.failed() {
 		return w.passed()
 	}
 	return w.failed(ctx)
@@ -43,6 +52,12 @@ func (w *work) passed() error {
 		w.c.Result = fmt.Sprintf("%s was read back, %s. Nothing is wrong.", w.c.Tape, count(w.c.Done.Files, "file", "files"))
 		if !counts {
 			w.c.Result += " It stays marked as damaged, because other tapes have its place."
+		}
+		if t, one := tx.Tape(w.c.Tape); one == nil && t.Unlisted { // a tape that was marked as damaged
+			w.c.Result += " But it can have files that the catalog does not know, and these were not read. Check it once more."
+			if !counts {
+				w.c.Result = strings.TrimSuffix(w.c.Result, " Check it once more.")
+			}
 		}
 		return err
 	})
@@ -111,7 +126,7 @@ func (w *work) facts(ctx context.Context) (f problem.CheckFacts, err error) {
 		return f, storeError{err}
 	}
 	f = FactsOf(e, tapes, places)
-	f.Files, f.Description = w.c.Total.Files, w.c.Description
+	f.Files, f.Description, f.Unlisted = w.c.Total.Files, w.c.Description, w.c.Unlisted
 	return f, nil
 }
 
@@ -143,6 +158,10 @@ func FactsOf(unreadable catalog.Elsewhere, tapes []library.Tape, places []librar
 
 // message is for scripts and notifications; the pages have their own words.
 func message(id string, f problem.CheckFacts) string {
+	unlisted := " It has files that the catalog does not know, and not all of them can be read. So nobody can say whether these exist somewhere else, and " + id + " must stay as it is."
+	if f.Unreadable == 0 && f.Unlisted {
+		return id + " has failed its check." + unlisted
+	}
 	if f.Unreadable == 0 {
 		return id + " has failed its check. Every file can be read, but the description of the tape cannot, which a rescue without tapeshelf needs."
 	}
@@ -154,6 +173,9 @@ func message(id string, f problem.CheckFacts) string {
 		if where.n > 0 {
 			text += fmt.Sprintf(" %s %s.", count(where.n, "of them exists", "of them exist"), where.says)
 		}
+	}
+	if f.Unlisted {
+		text += unlisted
 	}
 	return text
 }

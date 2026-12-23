@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 22, 2026: 1376 decisions; 1353 with a test, 23 not testable here; none waits for an issue.
+As of December 22, 2026: 1385 decisions; 1362 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -522,7 +522,13 @@ As of December 22, 2026: 1376 decisions; 1353 with a test, 23 not testable here;
 | If LTFS cannot open the right tape nothing reads; errors of the drive or computer fail the job and leave the tape as it was. | `internal/library/checking` `TestATapeThatCannotBeMounted` |
 | An unreadable description alone is a problem too. | `test/e2e` `TestCheckFindsADamagedDescription` |
 | The day on which a check began that failed after the last one that passed is beside "Last check", and on Files by tape and in the API; it stays after the card has ended, and goes after a check without an error or anything that happens to the tape. | `internal/library` `TestTheDateOfAFailedCheck`; `internal/catalog` `TestReading`; `internal/web/pages/tapes` `TestTheLastCheckAndOneThatFailed` (golden `facts-*`); `internal/web/pages/files` `TestTapePanel`; `test/e2e` `TestCheckFindsUnreadableFiles`, `TestCheckFindsADamagedDescription`, `TestCheckOfATape` |
-| Files on the tape that the catalog does not know do no harm, and the log names some. | `internal/library/checking` `TestACleanCheck` |
+| Files on the tape that the catalog does not know do no harm if an interrupted job has left them, and the log names some. | `internal/library/checking` `TestACleanCheck` |
+| A tape written after the last time that the catalog knows, or whose list was damaged or not read, can have unknown files, and the pages for a copy, a move, a rebuild and a lost tape say so. | `internal/library/checking` `TestATapeThatIsNewerThanTheCatalog`; `internal/library` `TestATapeCanBeUnlisted`; `test/e2e` `TestMoveATapeWithoutAList` |
+| A check adds such files to the catalog, from the list on the tape or from the files and packs themselves, with their sha256; a path that the catalog has gets an older version. | `internal/library/checking` `TestACheckLearnsWhatIsOnATape`, `TestATapeThatIsNewerThanTheCatalog`; `internal/pack` `TestContents` |
+| A learned file counts as only on tape until a scan has seen it. | `internal/library/checking` `TestACheckLearnsWhatIsOnATape`; `test/e2e` `TestMoveATapeWithoutAList` |
+| The log says that paths of files with the same content are lost with the list. | `internal/library/checking` `TestACheckLearnsWhatIsOnATape` |
+| If some of these files cannot be read, the check adds the others and fails, the tape is suspect, and the next check tries again. | `internal/library/checking` `TestACheckCannotLearnEverything`, `TestADeadTapeWithoutAList` |
+| Until then such a tape is neither copied, moved nor rebuilt; marked as damaged, it is rebuilt, and the job says that there can have been more. | `internal/collection/copying` `TestNoCopyOfATapeWithoutAList`; `internal/collection/rebuilding` `TestMoveRefusesATapeWithoutAList`, `TestRebuildATapeWithoutAList`; `internal/library/checking` `TestOthersDoNotTakeATapeWithoutAList` |
 
 ### What is on every tape
 
@@ -1650,6 +1656,7 @@ As of December 22, 2026: 1376 decisions; 1353 with a test, 23 not testable here;
 | Volumes keep their order, as many as fit share a tape, a volume is never divided, and one larger than a new tape is refused. | `internal/library` `TestMerge`; `internal/collection/rebuilding` `TestMoveIsRefused` ("A volume is always on one tape"), `TestSeveralNewTapes` |
 | A new tape is named after its volumes ("PS5 Vol. 1–3"); a lost volume in the middle starts another tape. | `test/e2e` `TestMoveACollection`, `TestMoveToTwoNewTapes`; `internal/library` `TestMerge` |
 | Each volume comes from its first copy, or from another if that one is lost, damaged or incomplete. | `internal/collection/rebuilding` `TestMoveFromTheSecondCopy`; `internal/library` `TestMerge` (case "from another copy") |
+| A move does not start from a tape of which nobody knows everything, nor beside such an older copy; the page names the tape and offers the check, and after it the files come along. | `internal/collection/rebuilding` `TestMoveRefusesATapeWithoutAList`, `TestTheEndOfAMoveRefusesATapeWithoutAList`; `internal/web/pages/migration` `TestUnlisted`; `test/e2e` `TestMoveATapeWithoutAList` |
 | What only another copy has comes along in a move; without that tape, the file is missing on the new one and the old one goes on counting. | `test/e2e` `TestMoveBringsWhatOnlyAKeptTapeHas`; `internal/collection/rebuilding` `TestMoveWithAKeptTape`, `TestMoveWithoutTheKeptTape`, `TestPowerCutWithAKeptTape`, `TestMoveFromTheCopyOfAMergedTape` |
 | A file that belongs to a tape of the newer generation is not moved there; the refusal names the tape that has it. | `internal/collection/rebuilding` `TestNothingToMoveBesideAKeptTape` |
 | Everything that counts goes along, also files no longer on the NAS; the plan counts those only if a tape that counts has a version of them. | `test/e2e` `TestMoveACollection` (`onlyOnTape`); `internal/catalog` `TestGoneOnTape`; `internal/store` `TestKeptFilesFollowEveryChange` (the number that triggers keep); `internal/collection` `TestGoneOnTape` (a lost tape, a file never written); `internal/app` `TestMoveKeepsWhatTheTapesHave` |
@@ -1684,6 +1691,7 @@ As of December 22, 2026: 1376 decisions; 1353 with a test, 23 not testable here;
 | Replace is refused while an unfinished job needs the collection or one of its tapes. | `internal/collection/rebuilding` `TestReplaceLooksAtEverythingOnceMore` |
 | Replace is refused if a volume is on no good new tape, naming the tapes. | `internal/collection/rebuilding` `TestReplaceLooksAtEverythingOnceMore` |
 | Replace is refused if an old tape has a file the new one lacks and nobody reported as missing. | `internal/collection/rebuilding` `TestReplaceWithMoreOnTheOldTape` |
+| Replace is refused if nobody knows everything that is on an old first or older copy. | `internal/collection/rebuilding` `TestReplaceRefusesATapeWithoutAList` |
 | With files missing, the request must give their number; a changed number is refused again. | `internal/collection/rebuilding` `TestMoveWithUnreadableFiles`; `test/e2e` `TestMoveACollection` (`replaced`) |
 | Afterwards restores, checks, copies and labels use the new tapes; a renamed folder is found; the last new tape is the open volume. | `test/e2e` `TestMoveACollection` (`replaced`), `TestRenamedBeforeAndAfterItWasWritten` |
 
@@ -1701,6 +1709,7 @@ As of December 22, 2026: 1376 decisions; 1353 with a test, 23 not testable here;
 | If the new tape has only the same volume and is full, the old one is an ordinary copy. | `internal/library` `TestOldTapesAfterTheReplacement` (case "the same volume on a full tape") |
 | After a catalog recovery older copies are no whole copy, and a copy is made when the tape is full. | `internal/library` `TestOlderCopiesAfterARecovery` (also "after a rebuild") |
 | "Keep it" makes a replaced tape the missing first copy, with its check due at once. | `internal/library` `TestDecideAboutAnOldTape`, `TestKeepReplaced`; `internal/tape/marking` `TestMark` |
+| A tape of which nobody knows everything goes on counting after a replacement, whatever copy it is, until it was checked or marked. | `internal/library` `TestAnUnlistedTapeIsNotReplaced` |
 | "Later" writes the note the next time the tape is inserted. | `internal/library` `TestDecideAboutAnOldTape`; `internal/tape/marking` `TestMarkLater` |
 | "Nobody needs it" retires the tape without erasing; refused while a job needs it or if its files are nowhere else, unless counted. | `internal/library` `TestDecideAboutAnOldTape`, `TestATapeThatAJobNeedsIsNotDiscarded` |
 | The button "Nobody needs it" is only on Tapes for a replaced tape and an older copy; it asks first and says what is gone and what happens. | `internal/library` `TestGiveUpAnOldTape`, `TestOnlyOldTapesAreGivenUp`; `internal/web/pages/tapes` `TestQuestion`, `TestDialogToGiveUpATape`; `test/browser` `TestNobodyNeedsATape`; `test/e2e` `TestNobodyNeedsAnOldTape` |

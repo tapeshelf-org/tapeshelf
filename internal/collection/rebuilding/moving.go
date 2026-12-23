@@ -1044,6 +1044,9 @@ func (w *work) wholeMove(ctx context.Context, q *gen.Queries) error {
 		if err != nil {
 			return err
 		}
+		if err := unlisted(tx.Tapes(), []library.Tape{old}); err != nil { // nobody knew when the job began
+			return err
+		}
 		left, err := catalog.In(ctx, q).NotMoved(old.Row, w.c.Row)
 		if err != nil {
 			return err

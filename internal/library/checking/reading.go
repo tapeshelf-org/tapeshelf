@@ -51,6 +51,13 @@ func (w *work) mounted(ctx context.Context, v tape.Volume) (out job.Outcome, don
 	if err != nil {
 		return out, false, err
 	}
+	if !w.c.Looked {
+		if err := w.unlisted(ctx, v, all); errors.Is(err, pipeline.ErrStopped) {
+			return job.Pause(), false, nil
+		} else if err != nil {
+			return out, false, err
+		}
+	}
 	if w.beside != nil {
 		if err := w.beside.Opened(ctx, slices.Clone(all)); err != nil {
 			return out, false, err
@@ -373,7 +380,11 @@ func (w *work) nothing(ctx context.Context) error {
 		}
 	}
 	w.previews(ctx, ontape.ZipsRead{Wrong: []int64{0}})
-	w.c.Read, w.c.Description = true, true
+	t, err := w.Library.Tape(ctx, w.c.Tape)
+	if err != nil {
+		return storeError{err}
+	}
+	w.c.Read, w.c.Description, w.c.Unlisted = true, true, w.taker == nil && t.Unlisted
 	return w.save()
 }
 

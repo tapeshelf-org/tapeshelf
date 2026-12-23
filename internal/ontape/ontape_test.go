@@ -278,6 +278,12 @@ func TestNames(t *testing.T) {
 		}
 	}
 
+	for name, want := range map[string]int{"a": 1, "_tapeshelf/versions/2/a": 2, "_tapeshelf/versions/12/a/b": 12, "_tapeshelf/versions/1/a": 1} {
+		if _, version := Version(name); version != want {
+			t.Errorf("%s is version %d, want %d", name, version, want)
+		}
+	}
+
 	for name, want := range map[string]struct {
 		own      bool
 		original string

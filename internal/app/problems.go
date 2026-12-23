@@ -273,7 +273,7 @@ func (a *App) checkNow(ctx context.Context, p Problem) (*problem.CheckFacts, err
 		return nil, err
 	}
 	now := checking.FactsOf(unreadable, tapes, places)
-	now.Files, now.Description = p.Check.Files, p.Check.Description
+	now.Files, now.Description, now.Unlisted = p.Check.Files, p.Check.Description, tapes[i].Unlisted
 	return &now, nil
 }
 

@@ -16,13 +16,17 @@ import (
 type Described struct {
 	WrittenContent // File is 0: the catalog finds the file by its path, or adds it
 	Path           string
-	Item           string // the path of the item, or ""
+	Item           string // the path of the item, or "". One that is Unseen gets the nearest above it then
 	Seen
 	// Outdated says that the tape has something of a newer version too.
 	Outdated bool
 	// Duplicate says that the content is on the tape under another path, which has a line of
 	// its own. Then everything below is zero.
 	Duplicate bool
+	// Unseen says that no scan has found the file, although one may have looked. So if the catalog
+	// does not have it yet, it gets the status Left, and nobody relies on the NAS for it. The next scan
+	// that finds it says that it is there.
+	Unseen bool
 
 	Partition string
 	Block     int64
@@ -42,30 +46,40 @@ type Described struct {
 // whether lines come twice. The files of a pack have to come in one call.
 //
 // A file that the catalog does not have counts as being on the NAS, like all others of a
-// catalog that was recovered. The next scan finds out.
+// catalog that was recovered, unless it is Unseen. The next scan finds out.
 func (c *Catalog) RecordDescribed(ctx context.Context, tape, collection int64, lines []Described) error {
-	return c.store.WriteTx(ctx, func(q *gen.Queries) error {
-		scan, err := someScan(ctx, q)
-		if err != nil {
+	return c.store.WriteTx(ctx, func(q *gen.Queries) error { return In(ctx, q).RecordDescribed(tape, collection, lines) })
+}
+
+// RecordDescribed is that of Catalog.
+func (t Tx) RecordDescribed(tape, collection int64, lines []Described) error {
+	scan, err := someScan(t.ctx, t.q)
+	if err != nil {
+		return err
+	}
+	s := scanWriter{
+		ctx: t.ctx, q: t.q, batch: Batch{Scan: scan, Collection: collection}, dirs: map[string]int64{}, items: map[string]int64{},
+		owners: map[filemeta.Owner]int64{}, changes: &Changes{}, newItems: newItems{from: map[int64]bool{}},
+	}
+	noItem := false
+	for len(lines) > 0 {
+		n := 1
+		for lines[0].Pack && n < len(lines) && lines[n].samePack(&lines[0]) {
+			n++
+		}
+		if err := s.described(tape, lines[:n]); err != nil {
+			return fmt.Errorf("record %q: %w", lines[0].Path, err)
+		}
+		noItem = noItem || lines[0].Unseen && lines[0].Item == ""
+		lines = lines[n:]
+	}
+	if noItem { // the rules of the collection say to which item such a file belongs
+		if err := t.q.SetItemsBehind(t.ctx, collection); err != nil {
 			return err
 		}
-		s := scanWriter{
-			ctx: ctx, q: q, batch: Batch{Scan: scan, Collection: collection}, dirs: map[string]int64{}, items: map[string]int64{},
-			owners: map[filemeta.Owner]int64{}, changes: &Changes{}, newItems: newItems{from: map[int64]bool{}},
-		}
-		for len(lines) > 0 {
-			n := 1
-			for lines[0].Pack && n < len(lines) && lines[n].samePack(&lines[0]) {
-				n++
-			}
-			if err := s.described(tape, lines[:n]); err != nil {
-				return fmt.Errorf("record %q: %w", lines[0].Path, err)
-			}
-			lines = lines[n:]
-		}
-		_, err = indexFiles(ctx, q, 2*s.changes.New/blockSize+1)
-		return err
-	})
+	}
+	_, err = indexFiles(t.ctx, t.q, 2*s.changes.New/blockSize+1)
+	return err
 }
 
 // samePack also says yes for the duplicate of a file in the pack, which comes right after it.
@@ -130,6 +144,20 @@ func (s *scanWriter) described(tape int64, lines []Described) error {
 	return In(s.ctx, s.q).Verified([]int64{id}, first.VerifiedAt)
 }
 
+// itemAbove returns the item that a folder is, or the nearest folder above it that is one, or "".
+func (s *scanWriter) itemAbove(folder string) (string, error) {
+	for ; folder != ""; folder, _ = split(folder) {
+		dir, err := s.dir(folder)
+		if err != nil {
+			return "", err
+		}
+		if _, err = s.q.FindItem(s.ctx, gen.FindItemParams{DirID: dir}); !errors.Is(err, sql.ErrNoRows) {
+			return folder, err
+		}
+	}
+	return "", nil
+}
+
 // describedVersion makes sure that the catalog has the file with this version of it, and sets
 // File.
 func (s *scanWriter) describedVersion(l *Described) error {
@@ -141,6 +169,11 @@ func (s *scanWriter) describedVersion(l *Described) error {
 	if err != nil {
 		return err
 	}
+	if l.Unseen && l.Item == "" {
+		if l.Item, err = s.itemAbove(folder); err != nil {
+			return err
+		}
+	}
 	noItem := func() (string, error) { return "", nil }
 	found := Found{Path: l.Path, Size: l.Size, ModTime: l.ModTime, SHA256: &l.SHA256, Type: l.Type, Seen: l.Seen, Item: l.Item}
 	f, err := s.q.FindFile(s.ctx, gen.FindFileParams{DirID: dir, Name: name})
@@ -150,20 +183,26 @@ func (s *scanWriter) describedVersion(l *Described) error {
 			return err
 		}
 		f, err = s.q.FindFile(s.ctx, gen.FindFileParams{DirID: dir, Name: name})
-		l.File = f.ID
+		if l.File = f.ID; err == nil && l.Unseen {
+			err = s.q.SetFileUnseen(s.ctx, f.ID)
+		}
 		return err
 	case err != nil:
 		return err
 	}
 	l.File = f.ID
-	if !l.Outdated && nanoseconds(l.ModTime) > f.Mtime {
+	// What the NAS has stays the current version if nobody has looked there for this one.
+	if !l.Outdated && !(l.Unseen && f.Nas == 0) && nanoseconds(l.ModTime) > f.Mtime {
 		content, err := s.q.FindContent(s.ctx, gen.FindContentParams{Sha256: l.SHA256[:], CollectionID: s.batch.Collection})
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
 		if err != nil || value(f.ContentID) != content.ID {
 			// The tape was written after the catalog that was read.
-			return s.found(found, noItem)
+			if err := s.found(found, noItem); err != nil || !l.Unseen {
+				return err
+			}
+			return s.q.SetFileUnseen(s.ctx, f.ID)
 		}
 	}
 	_, err = recordContent(s.ctx, s.q, l.WrittenContent, true)

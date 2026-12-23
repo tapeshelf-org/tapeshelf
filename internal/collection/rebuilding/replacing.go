@@ -156,6 +156,11 @@ func hasAll(files catalog.Tx, by library.Tape, all []library.Tape) error {
 		if old.Condition != library.OK {
 			continue
 		}
+		if old.Copy == 1 || old.PartOf != "" { // others go on counting beside the new tape
+			if err := library.RefuseUnlisted([]library.Tape{old}, "So nobody can say that "+by.ID+" has everything."); err != nil {
+				return err
+			}
+		}
 		n, err := files.NotMoved(old.Row, by.Row)
 		if err != nil {
 			return err

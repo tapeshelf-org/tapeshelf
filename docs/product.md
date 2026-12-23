@@ -451,7 +451,7 @@ Its numbers are those of the other pages. What those do not explain:
 ### Lost and damaged tapes
 
 - **The page first says what is safe without the tape**, with numbers, and then what is not. Each file is in one of three groups: the NAS has the same content, as of the last scan and at whatever path; or another tape that counts has it; or nothing else has it. The page names the folders of the third group and has a list of its files.
-- **It is green only if nothing speaks against it.** These are the doubts, and each one has its sentence: the last scan has not come to its end, or could not look into a folder of the collection; a tape that has the rest must be checked itself; or the tape lacks files of its volume already, which are in no number of the page.
+- **It is green only if nothing speaks against it.** These are the doubts, and each one has its sentence: nobody knows everything that is on the tape (see "Checking a tape"); the last scan has not come to its end, or could not look into a folder of the collection; a tape that has the rest must be checked itself; or the tape lacks files of its volume already, which are in no number of the page.
 - The numbers are those of this moment. They change on the open page when a scan ends or a tape changes, and what somebody has chosen stays. For a tape with millions of files they can take some seconds, or up to half a minute if the NAS has none of them any more, so the page opens first and says what it is looking for.
 - **To mark a tape deletes nothing.** The tape does not count as a copy any more, and restores do not ask for it. Its files stay in the catalog. Those that are on the NAS and on no other tape wait for a tape again.
 - "Lost" can be undone, as long as no other tape is complete in its place. "Damaged" is undone only by a check that reads the whole tape without an error, and "destroyed" by nothing, so both ask first.
@@ -534,7 +534,13 @@ So the pages say which snapshots are safe, and offer what helps:
 - If such a check is cancelled, no problem is open any more, but the tape is still suspect and its check is due.
 - If LTFS cannot open the tape at all, although it is the right one, nothing on it can be read. Errors that can come from the drive or the computer say nothing about the tape: the job fails, and the tape stays what it was.
 - If only the description of the tape cannot be read, that is a problem too, though no file is in danger.
-- Files on the tape that the catalog does not have do no harm. The log of the job names some of them.
+- Files on the tape that the catalog does not have do no harm if a job that was interrupted has left them. The log of the job names some of them.
+- **The catalog may not know everything that is on a tape:** its list of files was damaged or was not read when the catalog came back, or the tape was written after the last time that the catalog knows, for example because an old backup of the catalog was put in place. The pages for a copy, a move, a rebuild and a lost tape then say that nobody knows everything that is on it.
+  - **A check of such a tape adds the files to the catalog.** It takes the list on the tape if that is good. Otherwise it reads the files that the catalog does not know, also those in packs, with their sha256, and then it compares everything as always. The content decides what a file is: one with a path that the catalog has already becomes an older version of that file.
+  - Nobody knows whether the NAS has such a file until a scan has looked. Until then it counts as one that is only on tape.
+  - If several files had the same content, the tape has it only once, and the paths of the others were only in the damaged list. The content is safe, and the log of the job says that these paths are missing.
+  - If the check cannot read all of these files, it adds what it can read and fails, and the tape is suspect. The next check tries the others again.
+  - Until a check has read all of it, a tape that counts is neither copied, moved nor rebuilt, and it goes on counting. The answer says to check it first. If a check cannot read everything, mark the tape as damaged and rebuild it. The job then says that the new tape has every file that the catalog knows, and that there can have been more.
 
 ### What is on every tape
 
@@ -882,7 +888,7 @@ Without a backup, the catalog comes back from the tapes. Each has a list of its 
   - A copy 2 or 3 counts as a copy of the new tape only if it has everything that is on it. Otherwise it is an older copy, and a new one is made.
   - If there is only the copy of a new tape, it counts for all of its volumes, and the old tapes are replaced by it.
 - **Which tapes are asked for:** those to which something can have been written after that copy. That is every tape of an open volume that was not read. Nobody can know of tapes that were begun after the newest copy, so the page says: if you have a tape that is not in the list, read it too.
-- **Without a tape:** "Skip" goes on without one that is asked for. The catalog then says that it may lack files on this tape, and nothing more is written to the tape. A tape that cannot be read counts the same.
+- **Without a tape:** "Skip" goes on without one that is asked for. The catalog then says that it may lack files on this tape, and nothing more is written to the tape. A tape that cannot be read counts the same. A check of the tape brings these files; see "Checking a tape".
 - **A tape whose copy cannot be used**, because it is damaged or missing, adds its files from its own list. If the list is damaged too, what can be read of it counts, and the job ends with a warning. The same goes for a list that contradicts the catalog somewhere. If a newer version of tapeshelf has written the tape, the page asks to update tapeshelf.
 - **One bad tape never stops the recovery.** It ends with a catalog that says which tapes can have files that it does not know, whatever has become of them: also one that is lost, damaged, destroyed or retired, or that waits to take the place of others. The list of tapes on the page names them, and nothing more is written to them.
 - **A tape that does not count**, for example because it is lost in the catalog, gets no files from its list. The job says so, and what to do: mark it as found, and then read it again.
@@ -1669,6 +1675,7 @@ One job copies everything that is on the old tapes of one collection to as few t
 - The volumes keep their order, and the files on each tape keep theirs. As many volumes as fit follow each other on one new tape. A volume is never divided, and so neither is an item. One that is larger than a new tape is refused.
 - A new tape with several volumes has a name that says which: "PS5 Vol. 1–3". If a volume in the middle is lost, the name ends before it, and the next volume begins another tape. The lost volume stays as it is.
 - Each volume comes from its first copy, or from another one if the first one is lost, damaged or incomplete. If a tape has several volumes, it comes before a tape that has only one of them.
+- **A tape of which nobody knows everything is not moved.** The catalog may lack files that are on it; see "Checking a tape". The job would leave them behind without a word. So the page with the new tapes names each such tape, also an older copy beside an old tape, and offers "Check now" in place of the button that starts the move, and a request to the API is refused. After a check that has read everything, the files belong to the plan as all others do.
 - **What only another copy has comes along.** The catalog can know files on another tape of the same volume that it does not know on the one from which the job reads. That can be so after a recovery of the catalog, and when somebody has kept a replaced tape. The job treats such a file like one that the old tape cannot give: it takes it from the NAS, or asks for the tape that has it. The plan counts what older copies have, so there is room for it on the new tape. If nobody brings that tape, the file is missing on the new one, and the tape that has it goes on counting.
 - If such a file belongs to a tape of the newer generation already, the move does not bring it there. The plan and the log of the job, or the refusal if there is nothing to move, name the tape that has it, and say what to do.
 - Everything that counts on the old tapes goes along: files that are not on the NAS any more, and older versions of files. The plan says how many files that are not on the NAS any more it keeps, and counts only those that a tape that counts has, in any version: not those of a lost tape, nor those that were never written.
@@ -1723,6 +1730,7 @@ Nothing changes in the library until somebody presses "Replace in library". Then
 - A job that is not finished needs the collection or one of its tapes, also one that is planned for later.
 - A volume of the old tapes is on no new tape that is good, for example because a new one was marked as lost or damaged since. The answer names those tapes. The next move makes a new tape for them.
 - An old tape that counts, whatever copy it is, has a file that the new one does not have and that nobody has reported as missing.
+- Nobody knows everything that is on an old first copy, or on an older copy, that counts; see "Checking a tape". A copy 2 or 3 is no reason, because it goes on counting.
 - **Files are missing on the new tapes because nobody had them,** and the request does not say how many. The API has their number and the list, so that whoever presses the button can see both before. If the number has changed since, it is refused again.
 
 **Afterwards everything uses the new tapes:** restores, checks that are due, missing copies, trips, "only one copy", and the inserts and labels. A folder that was renamed after it was written is found on the new tape as well. The last new tape is the open volume. What has waited on the NAS goes on it with the next ordinary job, by the same rules as for any open tape; "Not queued yet" says when. The catalog on the new tape says it from its next job on; a recovery from the tapes comes to the same result by itself before that.
@@ -1732,6 +1740,7 @@ Nothing changes in the library until somebody presses "Replace in library". Then
 **What happens to each old tape.** A copy that is good is never thrown away without need:
 
 - **Copies 2 and 3 that count go on counting.** One that nobody has finished is replaced, unless it has a file that the new tape lacks.
+- **A tape of which nobody knows everything goes on counting**, whatever copy it is, until a check has read all of it or somebody has marked it.
 - **A tape that was kept for a file goes on counting as long as the new tape lacks that file.** When the new tape has it, the old one is a first copy like the others; see the next point.
 - **A first copy becomes copy 2, or 3,** if the collection wants more copies than its volume has then. It must be complete and without errors. This can be switched off for the request.
 - **Every other old tape is replaced.** It counts for nothing, stays as it is, and waits for a decision. A destroyed tape stays destroyed, and a damaged one is replaced.

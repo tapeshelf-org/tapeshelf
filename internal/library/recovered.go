@@ -92,13 +92,8 @@ func (t *Tx) settleDescribed(row *gen.Tape) error {
 		}
 	}
 	row.Condition, row.Replaces = string(OK), nil
-	unlisted, err := t.q.ListRecoveryTapes(t.ctx)
-	if err != nil {
+	if err := t.loadUnlisted(); err != nil { // the recovery has just changed it
 		return err
-	}
-	t.unlisted = map[string]bool{}
-	for _, one := range unlisted {
-		t.unlisted[one.VolumeUuid] = true
 	}
 	var all []*gen.Tape
 	for _, one := range t.tapes {
@@ -146,9 +141,8 @@ func (t *Tx) settleOne(row, described *gen.Tape) error {
 	slices.SortFunc(takers, func(a, b *gen.Tape) int {
 		return cmp.Or(cmp.Compare(min(a.Copy, 2), min(b.Copy, 2)), byAge(a, b), cmp.Compare(a.Copy, b.Copy))
 	})
-	unlisted := row.VolumeUuid != nil && t.unlisted[*row.VolumeUuid]
 	switch is := Condition(row.Condition); {
-	case unlisted && slices.Contains([]Condition{OK, Lost, Damaged}, is):
+	case t.isUnlisted(row) && slices.Contains([]Condition{OK, Lost, Damaged}, is):
 		return t.settleOlder(row)
 	case is == OK:
 		var by *gen.Tape

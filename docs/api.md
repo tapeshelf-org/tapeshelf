@@ -1027,13 +1027,14 @@ How a migration works:
   - everything was moved already, and the new tapes wait
   - a collection of snapshots, or photos whose previews are only on the old tapes
   - another collection moves, or a job writes to this one or rebuilds a tape of it; the number is in `details.job`
+  - the catalog may lack files of an old tape, because its list was damaged or was not read; `details.tapes` has it. Check that tape first. A copy and a rebuild of such a tape are `conflict` for the same reason
   - with one drive, not enough room in the staging folder; `details.needed_bytes` and `details.free_bytes` have both sizes
 - A new tape has the state `standby` until something replaces the old ones, also during the job. It counts for nothing until then, and no file points to it. `GET /tapes/{id}/missing` lists what it lacks because nobody has the content any more; the job is `done` all the same. Meanwhile, nothing more of the collection is written: `GET /jobs/not-queued` has the reason `moving`, and a job for it is `conflict`.
 - `replace` lets all new tapes of the collection count at once, or none. The answer has these and the old ones, as they are then. `keep_old` is `true` unless the request says `false`: an old first copy becomes copy 2 or 3 if the collection wants more copies than it has. [product.md](product.md#replacing-the-old-tapes), "Replacing the old tapes", has the rules. It is `conflict` in these cases:
   - the job is not `done`. Done means that every file on the new tapes was read back and has the `sha256` of the catalog
   - no new tape waits any more, for example because the same request came twice
   - an unfinished job needs the collection or one of its tapes; the number is in `details.job`
-  - something on an old tape is on no new one that is good; `details.tapes` has those old tapes
+  - something on an old tape is on no new one that is good, or the catalog may lack files of an old tape; `details.tapes` has those old tapes
   - the new tapes lack files that nobody had, and `missing_files` is not their number; `details.missing_files` has it. Show the lists of `GET /tapes/{id}/missing` before you send it
 
 How a computer with tape drives connects ([drive-agent.md](drive-agent.md) has the protocol after the upgrade):
@@ -1139,6 +1140,7 @@ How a check works (`POST /jobs` with `kind: "check"` and `tape`, which is the sa
 - The first file that cannot be read makes the tape `suspect` and closes it at once. From then on, the file on this tape does not count as a copy any more. In a pack, only the files that cannot be read are on the list, but the pack does not count as a whole, as after the writing.
 - A check that has read everything sets `last_check_at`. The tape is not `suspect` or `damaged` any more, every file counts again, and an open `tape_failed_check` is over. A tape that was closed stays closed.
 - A check that has not read everything opens `tape_failed_check`, and the job is `done` all the same.
+- If the catalog may lack files of the tape, the check adds them. [product.md](product.md#checking-a-tape), "Checking a tape", says when that is so and what counts then.
 - Files on the tape that the catalog does not have are only in the log of the job. If LTFS cannot open the tape although it is the right one, nothing on it can be read.
 
 With `?dry_run=true`, nothing is stored, and the answer is:

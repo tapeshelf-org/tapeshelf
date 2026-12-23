@@ -348,6 +348,10 @@ RETURNING content_id, item_id;
 -- name: SetFilesLeft :exec
 UPDATE files SET nas = 3 WHERE (CAST(@only AS INTEGER) = 0 OR id IN (sqlc.slice(files))) AND dir_id IN (sqlc.slice(dirs)) AND nas = 0;
 
+-- A file of which only a tape says that it exists.
+-- name: SetFileUnseen :exec
+UPDATE files SET nas = 3, moved_to = NULL WHERE id = ?;
+
 -- name: ListFilesByID :many
 SELECT sqlc.embed(f), d.collection_id FROM files f JOIN dirs d ON d.id = f.dir_id WHERE f.id IN (sqlc.slice(ids));
 

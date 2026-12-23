@@ -128,6 +128,12 @@ type Tape struct {
 	// without them. See catalog.Catalog.MissingFiles.
 	Missing int64
 
+	// Unlisted means that the catalog may lack files that are on the tape, and nobody knows which: its
+	// list of files was damaged or was not read when the catalog was recovered, or the tape is newer than
+	// the catalog. So nobody can say that everything on it is somewhere else. A check reads them; see
+	// unlisted.go.
+	Unlisted bool
+
 	// LabelPrinted is about the label on the cartridge, not the one on the case.
 	LabelPrinted bool
 	// Replaces is the tape whose place this one takes when it is complete.
@@ -580,7 +586,7 @@ type Tx struct {
 	lacks       map[int64]int64         // see Tape.Missing
 	readings    map[int64]catalog.Began // see Tape.CheckFailedAt
 	marks       map[int64]gen.TapeMark
-	unlisted    map[string]bool // see settleDescribed
+	unlisted    map[string]bool // by the volume; see Tape.Unlisted
 
 	changedTapes, changedCollections []string
 	changedTrips, endedProblems      []int64
@@ -624,6 +630,9 @@ func in(ctx context.Context, q *gen.Queries, current config.Settings) (*Tx, erro
 		return nil, err
 	}
 	if err := t.loadMarks(); err != nil {
+		return nil, err
+	}
+	if err := t.loadUnlisted(); err != nil {
 		return nil, err
 	}
 	return t, t.loadTrips()
@@ -734,7 +743,7 @@ func (t *Tx) view(row *gen.Tape) Tape {
 		result.MovedBy = *row.MovedBy
 	}
 	if row.VolumeUuid != nil {
-		result.UUID, result.FormattedAt = *row.VolumeUuid, *moment(row.FormattedAt)
+		result.UUID, result.FormattedAt, result.Unlisted = *row.VolumeUuid, *moment(row.FormattedAt), t.isUnlisted(row)
 	}
 	if other := t.row(row.Replaces); other != nil {
 		result.Replaces = id(other.Prefix, other.Number, other.Digits)

@@ -232,6 +232,19 @@ func collect(names []string, get func(string) ([]byte, error)) (a Attributes, er
 	return a, nil
 }
 
+// AttributesOf returns those of the user among some that are stored elsewhere, such as in a tar file.
+func AttributesOf(all map[string]string) Attributes {
+	var names []string
+	for name := range all {
+		if wanted(name) {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	a, _ := collect(names, func(name string) ([]byte, error) { return []byte(all[name]), nil }) // it cannot fail
+	return a
+}
+
 func again(call func() (int, error)) (int, error) {
 	for {
 		if n, err := call(); err != unix.EINTR {

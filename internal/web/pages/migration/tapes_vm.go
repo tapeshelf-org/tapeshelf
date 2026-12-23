@@ -51,7 +51,8 @@ type TapesFormVM struct {
 // collection has several old tapes.
 type NamingVM struct{ Name, After string }
 
-// UnreadVM is a tape for which the job would not ask because of files that only it has. Check is the button that
+// UnreadVM is a tape that somebody should check first: the job would not ask for it, although files are only
+// there, or nobody knows everything that is on it. Check is the button that
 // checks it, or See leads to the job that needs it.
 type UnreadVM struct {
 	Title, Text string
@@ -159,6 +160,12 @@ func newTapes(d data) TapesPageVM {
 			next = &p.Moves[i]
 		}
 	}
+	for _, t := range unlisted(p.Moves) {
+		f.Unread = append(f.Unread, UnreadVM{
+			Title: copy.UnlistedTitle(t.ID), Text: copy.UnlistedNote(t.ID) + " " + copy.UnlistedCheck,
+			Check: ui.Action{Label: copy.TapeCheckNow, Of: t.ID, URL: routes.TapeCheck(t.ID), Target: "#" + changedID, Size: ui.Size40},
+		})
+	}
 	for _, u := range d.unread {
 		f.Unread = append(f.Unread, newUnread(u))
 	}
@@ -199,13 +206,23 @@ func newTapes(d data) TapesPageVM {
 		vm.Footer.Text += ". " + copy.MoveNoDrive(to)
 	case busy != nil: // one after the other, and they need both drives
 		vm.Footer.Next = ui.Link{Label: copy.MoveSee, Href: routes.MigrationVerify(busy.Collection)}
-	case next != nil && readable && f.Room == "":
+	case next != nil && readable && f.Room == "" && len(next.Unlisted) == 0:
 		vm.Footer.Do = ui.Action{
 			Label: copy.MoveStart(d.name(next.Collection)), URL: routes.MigrationStart(next.Collection), Target: "#" + changedID,
 			Form: tapesFormID, Kind: ui.BtnPrimary, Size: ui.Size40,
 		}
 	}
 	return vm
+}
+
+// unlisted returns the tapes that have to be checked before something is copied.
+func unlisted(moves []app.Move) (all []library.Tape) {
+	for _, m := range moves {
+		if m.Chosen && !m.Begun() {
+			all = append(all, m.Unlisted...)
+		}
+	}
+	return all
 }
 
 func newUnread(u rebuilding.Unread) UnreadVM {

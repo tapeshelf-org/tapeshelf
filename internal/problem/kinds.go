@@ -185,6 +185,9 @@ type CheckFacts struct {
 	// Description means that the tape does not describe itself any more as it did: something
 	// in /_tapeshelf/ cannot be read. That can be so without an unreadable file.
 	Description bool `json:"description"`
+	// Unlisted means that the tape has files which the catalog does not know and which the check
+	// could not read. Nobody has a list of them.
+	Unlisted bool `json:"unlisted,omitempty"`
 }
 
 // DirtyFacts are those of DriveDirty.

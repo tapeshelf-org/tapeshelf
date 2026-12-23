@@ -233,6 +233,9 @@ func tapeCheckText(f problem.CheckFacts) (text []string) {
 	case f.Unreadable > 0:
 		text = append(text, copy.ProblemTapeCheckText(unreadable, files, f.OnNAS > 0, f.OnTapes > 0, f.CopyPlace))
 	}
+	if f.Unlisted {
+		text = append(text, copy.UnlistedUnread)
+	}
 	if f.Description {
 		text = append(text, copy.ProblemTapeDescription)
 	}

@@ -168,6 +168,10 @@ func unlessMissing(err error, message string) error {
 	return err
 }
 
+// ValidPath says whether something can be the path of a file below the storage directory. What a tape
+// says without a list can be anything.
+func ValidPath(path string) bool { return checkPath(path) == nil }
+
 // checkPath refuses what cannot be the path of a file or folder below the
 // storage directory. The scanner never finds such a path, so it is a defect.
 func checkPath(path string) error {

@@ -248,6 +248,7 @@ func (m *migrator) moves() (all []Move) {
 			for _, t := range one.Tapes {
 				bytes := t.Usage.Used() + m.OnOlder[t.ID]
 				move.Old, move.Copy = append(move.Old, t), move.Copy+takes(bytes, t.Generation)
+				move.Unlisted = append(move.Unlisted, library.UnlistedAt(m.Tapes, t)...)
 				to.Parts = append(to.Parts, TapePart{Tape: t.ID, Volume: t.Volume, Bytes: bytes})
 			}
 			move.New = append(move.New, to)

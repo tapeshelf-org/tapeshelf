@@ -118,6 +118,10 @@ func (k *Mover) planMove(ctx context.Context, q *gen.Queries, slug string) (*Mov
 			p.older[t.ID], extra[t.ID] = sum, sum.Bytes
 		}
 	}
+	// Before anything is counted, because nobody knows what else is there.
+	if p.refused = unlisted(all, sources); p.refused != nil {
+		return p, nil
+	}
 	p.Tapes = library.Merge(sources, c.LabelName, room, extra)
 	if len(p.Tapes) == 0 {
 		if len(waiting) > 0 {
@@ -213,6 +217,17 @@ func oldTapes(tx *library.Tx, slug string) (old []library.Tape, left []int, err 
 	}
 	slices.Sort(left)
 	return old, left, nil
+}
+
+// unlisted refuses old tapes of which the catalog may not know everything, because the job would say that
+// the new tape has everything of them.
+func unlisted(all, sources []library.Tape) error {
+	for _, t := range sources {
+		if err := library.RefuseUnlisted(library.UnlistedAt(all, t), "They would not come to the new tape."); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // stay says which older copies have files that the catalog does not know on a tape that is new enough

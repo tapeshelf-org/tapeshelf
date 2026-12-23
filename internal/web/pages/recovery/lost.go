@@ -117,6 +117,12 @@ func newSafe(d data) (n NoticeVM) {
 		n.Kind, n.Title = ui.BoxOk, copy.LostAllSafe(all, p.Tape.ID)
 	}
 	n.Text = join2(n.Text, doubts)
+	if t := p.Tape; t.Unlisted {
+		if n.Kind != ui.BoxBad {
+			n.Kind, n.Title = ui.BoxWarn, copy.UnlistedTitle(t.ID)
+		}
+		n.Text = join2(n.Text, copy.UnlistedNote(t.ID)+" "+copy.UnlistedNumbers)
+	}
 	// The same files are not the same as a snapshot, which says when there were which of them.
 	if e := p.Snapshots; e != nil && e.On > 0 {
 		n.Text = join2(n.Text, d.olderSnapshots(library.OK))

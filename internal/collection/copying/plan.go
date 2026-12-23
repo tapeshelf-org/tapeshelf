@@ -70,7 +70,7 @@ const (
 	BlockSnapshot   Block = "snapshot"    // its copies come from the NAS
 	BlockNotCounted Block = "not_counted" // it is lost, damaged, destroyed, replaced or retired
 	BlockEnough     Block = "enough"      // the volume has all copies that it can have
-	BlockSuspect    Block = "suspect"     // it has to be checked first
+	BlockSuspect    Block = "suspect"     // it has to be checked first, also if it is library.Tape.Unlisted
 	BlockOlder      Block = "older"       // copies are made only of the newer tape, library.Tape.PartOf
 )
 
@@ -124,7 +124,7 @@ func (k *Kind) plan(tx *library.Tx, c catalog.Collection, from library.Tape, r R
 		p.Block = BlockOlder
 	case !from.Full:
 		p.Block = BlockOpen
-	case from.Suspect:
+	case from.Suspect, from.Unlisted:
 		p.Block = BlockSuspect
 	case p.Copy > library.MaxCopies:
 		p.Block = BlockEnough
@@ -310,6 +310,9 @@ func (p *Plan) Refused() error {
 		}
 		return refuse("%s is an older copy of %s, and copies are made only of the newer tape. Copy that one when it is full.", id, p.From.PartOf)
 	case BlockSuspect:
+		if err := library.RefuseUnlisted([]library.Tape{p.From}, "They would not be on the copy."); err != nil {
+			return err
+		}
 		return refuse("%s is suspect, so it has to be checked first.", id)
 	case BlockEnough:
 		return refuse("%s has %d copies, and a volume cannot have more.", p.From.Name, library.MaxCopies)

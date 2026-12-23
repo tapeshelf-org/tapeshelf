@@ -6,8 +6,9 @@
 // Everything on the tape that was read back once, in the order of the tape and in one pass: each
 // file and each part of a file with its hash, each file in a pack with its own, and the files
 // in /_tapeshelf/ with the hashes in tape.json. What was never read back is left out, because
-// nobody relies on it. Files that the catalog does not know do no harm, so the log only counts
-// them. There are some after a job was interrupted.
+// nobody relies on it. Files that the catalog does not know do no harm if a job that was interrupted
+// has left them, so the log only counts them. But if the catalog can lack files of the tape
+// (library.Tape.Unlisted), the check reads those first and adds them; see learning.go.
 //
 // Every file gets the answer of the last reading, so "Check again" can take back what an
 // earlier check has said, for example one with a dirty drive. What cannot be read is stored in
@@ -244,10 +245,16 @@ type State struct {
 	Description bool  `json:",omitempty"`
 	// LeftOut were never read back. Unknown are on the tape, but not in the catalog.
 	LeftOut, Unknown int64 `json:",omitempty"`
+	// Looked means that nothing more has to be done about files that the catalog does not know; see
+	// learning.go. Unlisted means that it still does not know all of them after that.
+	Looked, Unlisted bool `json:",omitempty"`
 	// Ended means that the result is stored. What the job has said at the end is in Result.
 	Ended  bool   `json:",omitempty"`
 	Result string `json:",omitempty"`
 }
+
+// failed says whether something is wrong with the tape.
+func (c *State) failed() bool { return c.Unreadable > 0 || c.Description || c.Unlisted }
 
 // is says whether a tape in a drive is the one of the job. Reading does no harm, and every file
 // is compared, but a wrong tape would make all files unreadable. So the volume must be the right
@@ -283,7 +290,7 @@ func (k *Kind) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
 	if done {
 		run.Detail(w.c.Result)
 		out = job.End()
-		if w.c.Unreadable > 0 || w.c.Description {
+		if w.c.failed() {
 			out = job.EndWithWarning(w.c.Result) // the job has done its work, and the tape is bad
 		}
 	}

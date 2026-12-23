@@ -92,6 +92,9 @@ func (k *Kind) plan(ctx context.Context, q *gen.Queries, number string) (*Plan, 
 		return refuse(p, "%s was never completed, so it has nothing that could be rebuilt. Rebuild %s.", t.ID, t.Replaces)
 	case now != nil:
 		return refuse(p, "%s is already copy %d of %s.", now.Tape, t.Copy, t.Name)
+	case t.Condition == library.OK && t.Unlisted:
+		p.refused = library.RefuseUnlisted([]library.Tape{t}, "They would not be on the new tape.")
+		return p, nil
 	case t.Condition == library.OK && !t.Suspect && !p.Adds:
 		return refuse(p, "%s counts, and nothing is missing on it, so there is nothing to rebuild. Check it if you do not trust it.", t.ID)
 	}

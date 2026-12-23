@@ -592,9 +592,17 @@ func (w *work) Complete(ctx context.Context, q *gen.Queries, tx *library.Tx) err
 }
 
 func (w *work) finalize(ctx context.Context) (job.Outcome, error) {
+	old, err := w.Library.Tape(ctx, w.r.Tape)
+	if err != nil {
+		return job.Outcome{}, err
+	}
 	if w.c.Fine {
-		w.Run.Detail(w.fine())
-		return job.End(), w.Tell("%s", w.fine())
+		text := w.fine()
+		if old.Unlisted {
+			text += fmt.Sprintf(" But %s can have files that the catalog does not know, and these were not read. Check it now that it counts.", old.ID)
+		}
+		w.Run.Detail(text)
+		return job.End(), w.Tell("%s", text)
 	}
 	return w.Finalize(ctx, func(made library.Tape) string {
 		text := fmt.Sprintf("%s has taken the place of %s as copy %d of %s.", made.ID, w.r.Tape, made.Copy, made.Name)
@@ -604,8 +612,13 @@ func (w *work) finalize(ctx context.Context) (job.Outcome, error) {
 		switch {
 		case w.c.Lacks > 0:
 			text += fmt.Sprintf(" It still lacks %s, which the page about %s lists.", relay.Count(w.c.Lacks, "file"), made.ID)
+		case old.Unlisted:
+			text += fmt.Sprintf(" It has every file of %s that the catalog knows.", old.ID)
 		default:
 			text += " It has everything."
+		}
+		if old.Unlisted {
+			text += fmt.Sprintf(" %s can have had more that nobody has a list of.", old.ID)
 		}
 		return text
 	})

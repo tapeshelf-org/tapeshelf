@@ -158,6 +158,14 @@ func TestMoveBringsWhatOnlyAKeptTapeHas(t *testing.T) {
 					if want := "Vol. 2 · T003, " + format.Bytes(bytes); !strings.Contains(string(page), want) {
 						t.Errorf("the plan does not say %q: %s", want, regexp.MustCompile(`aria-label="Vol[^"]*"`).FindString(string(page)))
 					}
+					// Nobody can say what T003 has before a check has read it.
+					s.refused("conflict", "/api/v1/migration/collections/"+games+"/start", nil)
+					s.must(s.drive.PullOut())
+					s.insert(tapes[2])
+					s.wait(send[api.Job](s, http.MethodPost, "/api/v1/tapes/T003/check", nil).ID, "done")
+					if older, err := s.library().OnOlder(t.Context()); err != nil || older["T003"] != 0 {
+						t.Errorf("after the check, %d bytes are only beside T003, %v", older["T003"], err)
+					}
 				}
 
 				// Whoever looks at the plan learns before the job which tape it will not ask for.
@@ -176,7 +184,9 @@ func TestMoveBringsWhatOnlyAKeptTapeHas(t *testing.T) {
 					atRisk("after the move", "T004", int64(len(content)))
 					return
 				}
-				s.wantLog(second, "came from "+tt.others)
+				if len(tt.damaged) < 2 {
+					s.wantLog(second, "came from "+tt.others)
+				}
 				if got := s.lacks("T004"); len(got) > 0 {
 					t.Errorf("the new tape lacks %q", got)
 				}

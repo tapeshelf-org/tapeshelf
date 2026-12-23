@@ -3629,6 +3629,16 @@ func (q *Queries) SetFileItem(ctx context.Context, arg SetFileItemParams) error 
 	return err
 }
 
+const setFileUnseen = `-- name: SetFileUnseen :exec
+UPDATE files SET nas = 3, moved_to = NULL WHERE id = ?
+`
+
+// A file of which only a tape says that it exists.
+func (q *Queries) SetFileUnseen(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, setFileUnseen, id)
+	return err
+}
+
 const setFilesLeft = `-- name: SetFilesLeft :exec
 UPDATE files SET nas = 3 WHERE (CAST(?1 AS INTEGER) = 0 OR id IN (/*SLICE:files*/?)) AND dir_id IN (/*SLICE:dirs*/?) AND nas = 0
 `

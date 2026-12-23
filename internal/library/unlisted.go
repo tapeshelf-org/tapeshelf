@@ -1,0 +1,76 @@
+package library
+
+import (
+	"github.com/tapeshelf-org/tapeshelf/internal/fault"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
+)
+
+// This file is about tapes of which the catalog may not know everything; see Tape.Unlisted. The package
+// recovery and a check say which these are, in the table recovery_tapes.
+//
+// Whoever says that something has everything of such a tape says more than anybody knows. So a move and a
+// copy refuse it, no new tape takes its place, and it goes on counting. A check reads the files that the
+// catalog does not have and adds them. If it cannot, somebody has to decide about the tape, and marks it
+// as damaged or destroyed.
+
+func (t *Tx) loadUnlisted() error {
+	rows, err := t.q.ListRecoveryTapes(t.ctx)
+	t.unlisted = map[string]bool{}
+	for _, row := range rows {
+		t.unlisted[row.VolumeUuid] = true
+	}
+	return err
+}
+
+func (t *Tx) isUnlisted(row *gen.Tape) bool {
+	return row.VolumeUuid != nil && t.unlisted[*row.VolumeUuid]
+}
+
+// SetUnlisted records that the catalog may lack files of a tape, or that it has all of them now.
+func (t *Tx) SetUnlisted(id string, unlisted bool) error {
+	row, err := t.tape(id)
+	if err != nil || t.isUnlisted(row) == unlisted {
+		return err
+	}
+	t.unlisted[*row.VolumeUuid] = unlisted
+	row.Version++ // whoever has decided something about the tape has not seen this
+	if err := t.save(row); err != nil {
+		return err
+	}
+	if !unlisted {
+		return t.q.DeleteRecoveryTape(t.ctx, *row.VolumeUuid)
+	}
+	since := t.now.Unix()
+	if row.WrittenAt != nil {
+		since = *row.WrittenAt
+	}
+	return t.q.SetRecoveryTape(t.ctx, gen.SetRecoveryTapeParams{VolumeUuid: *row.VolumeUuid, State: "damaged", Since: since})
+}
+
+// UnlistedAt returns the tapes that are Unlisted among one from which a collection moves and the older copies
+// beside it: a new tape gets everything of all of them. A further copy goes on counting after a move, so it
+// does not matter there.
+func UnlistedAt(all []Tape, from Tape) (found []Tape) {
+	if from.Unlisted {
+		found = append(found, from)
+	}
+	for _, t := range Beside(all, from) {
+		if t.PartOf != "" && t.Unlisted {
+			found = append(found, t)
+		}
+	}
+	return found
+}
+
+// RefuseUnlisted returns why nothing can be said about everything on some tapes, and what to do first, or
+// nil if the catalog knows all of them. why says in a sentence what would be wrong otherwise.
+func RefuseUnlisted(tapes []Tape, why string) error {
+	for _, t := range tapes {
+		if t.Unlisted {
+			refused := fault.New(fault.Conflict, "%s can have files that the catalog does not know: the list of them was damaged, or nobody has read it. %s Check %s first: the check reads these files and adds them to the catalog. If it cannot read all of them, mark %s as damaged, and rebuild it.", t.ID, why, t.ID, t.ID)
+			refused.Details = map[string]any{"tapes": []string{t.ID}}
+			return refused
+		}
+	}
+	return nil
+}

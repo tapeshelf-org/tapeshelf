@@ -177,6 +177,9 @@ type Move struct {
 	// any there is nothing to copy, and the first volume goes straight on a new tape.
 	Old []library.Tape
 	New []NewTape
+	// Unlisted are those of Old, and older copies beside them, of which the catalog may not know
+	// everything; see library.Tape.Unlisted. Nothing is copied before each was checked.
+	Unlisted []library.Tape
 	// Added is what waits and goes on the last new tape with the next ordinary job, after the
 	// replacement: the move does not copy it. Gone is how many files of the old tapes are not on the
 	// NAS any more. They are copied. Files that no tape that counts has are not among them, because
