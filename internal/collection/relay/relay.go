@@ -171,8 +171,9 @@ type Owner interface {
 	// Again is called when the folder does not have everything any more. The job has to fill it
 	// again, and then comes back to the new tape.
 	Again() (job.Outcome, error)
-	// Whole returns ErrFolder unless everything that has to be on the new tape is there and was
-	// read back. Whatever the reason is, such a tape must not count.
+	// Whole returns an error unless everything that has to be on the new tape is there and was read
+	// back. Whatever the reason is, such a tape must not count. The error is ErrFolder if Again can
+	// bring what is missing, and a failure otherwise.
 	Whole(context.Context, *gen.Queries) error
 	// Complete is called in the transaction that closes the new tape, at its end.
 	Complete(context.Context, *gen.Queries, *library.Tx) error
@@ -598,6 +599,37 @@ func Failure(cause error, message string, args ...any) error {
 	f := fault.New(fault.Conflict, message, args...)
 	f.Cause = cause
 	return f
+}
+
+// Lacking says that a new tape has not everything, for a failure: "T002 does not have everything that is on
+// T001: 2 files are missing, such as …". what is "that is on T001". files is how many are missing, and
+// some are the paths of a few of them. If the numbers of the catalog do not say that anything is
+// missing, files is 0 or less.
+func Lacking(made, what string, files int64, some []string) string {
+	if files <= 0 {
+		return "The catalog does not have on " + made + " what it should."
+	}
+	text := fmt.Sprintf("%s does not have everything %s: %s missing", made, what, map[bool]string{true: "1 file is", false: fmt.Sprint(files, " files are")}[files == 1])
+	if len(some) == 0 {
+		return text + "."
+	}
+	such := ", such as "
+	if files == int64(len(some)) {
+		such = ", namely "
+	}
+	named := make([]string, len(some))
+	for i, name := range some {
+		named[i] = "“" + strings.ToValidUTF8(name, "�") + "”"
+	}
+	return text + such + Listed(named) + "."
+}
+
+// Listed is such as "T001, T002 and T003".
+func Listed(all []string) string {
+	if len(all) < 2 {
+		return strings.Join(all, "")
+	}
+	return strings.Join(all[:len(all)-1], ", ") + " and " + all[len(all)-1]
 }
 
 // Count is such as "1 file" or "3 files".

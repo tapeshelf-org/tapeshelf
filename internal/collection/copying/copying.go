@@ -244,6 +244,9 @@ type checkpoint struct {
 	// Again is how many times the job had to read the original again, because the staging folder
 	// had lost something.
 	Again int `json:",omitempty"`
+	// Lacked means that the copy did not have everything at the end, although nothing had gone wrong. The
+	// job tries that only once more.
+	Lacked bool `json:",omitempty"`
 }
 
 // taken reports whether the job has everything from the original, so that it needs the new tape only.
@@ -371,6 +374,8 @@ type work struct {
 	c checkpoint
 	// first means that this is the first call for the job.
 	first bool
+	// lacked means that this call has found that the copy does not have everything; see Whole.
+	lacked bool
 }
 
 func (k *Kind) work(run *job.Run) (*work, error) {
@@ -418,7 +423,10 @@ func (w *work) format(ctx context.Context) (job.Outcome, error) {
 	return w.Format(ctx)
 }
 
-// Whole implements relay.Owner: the catalog must have as much for the copy as for the original.
+// Whole implements relay.Owner: the catalog must have as much for the copy as for the original. If it does
+// not, the original can have got something since the job has read it, or the catalog has lost something of the
+// copy. So the job reads the original once more and writes what is missing on the same tape. If that does not
+// help, nothing will.
 func (w *work) Whole(ctx context.Context, q *gen.Queries) error {
 	tx, err := w.Library.In(ctx, q)
 	if err != nil {
@@ -438,7 +446,20 @@ func (w *work) Whole(ctx context.Context, q *gen.Queries) error {
 	}
 	if original != made {
 		w.Log.ErrorContext(ctx, "a copy has not everything", "job", w.Run.ID, "tape", w.c.Tape, "original", original, "copy", made)
-		return relay.ErrFolder
+		if !w.c.Lacked {
+			w.c.Lacked, w.lacked = true, true
+			return relay.ErrFolder
+		}
+		left := original.Files - made.Files
+		found, some, err := catalog.In(ctx, q).WhichNotMade(from.Row, w.c.Row, 3)
+		if err != nil {
+			return err
+		}
+		if found > left {
+			some = nil // what nobody has read back on the original is there too, and the copy does not need it
+		}
+		return relay.Failure(nil, "%s The job has read %s twice, and that has not helped, so %s is not complete and does not count. Copy %s again: the next job goes on with %s and needs no blank tape. If it ends in the same way, mark %s as damaged. Then the job after it takes a blank tape.",
+			relay.Lacking(w.c.Tape, "that is on "+from.ID, left, some), from.ID, w.c.Tape, from.ID, w.c.Tape, w.c.Tape)
 	}
 	return nil
 }

@@ -172,6 +172,9 @@ func (w *Work) Write(ctx context.Context) (out job.Outcome, err error) {
 	}
 	defer func() { err = v.End(ctx, err) }()
 	if (w.Adds || w.Joins != nil) && !w.State.Named {
+		if !whole {
+			return job.Outcome{}, ErrFolder // nothing of the folder is on the tape yet
+		}
 		if w.Joins != nil {
 			// What is left of a way that has ended early comes again, and must not keep a name in use.
 			if _, _, err := w.there(ctx, v, func(string) (int64, bool) { return 0, false }); err != nil {

@@ -332,6 +332,7 @@ With 2 copies in the settings, each snapshot goes on two tapes, and each of them
 - **`/staging` is emptied** when the job ends, however it ends. A job that is paused, waits for its blank tape or was interrupted keeps its files there, because it goes on with them. If some of them are lost after a power cut, the job asks for the original again, twice at most.
 - **The copy can be on another generation of tape.** If what the original holds does not fit on a new tape for the drive, the job is refused at once. A blank tape that is too small, such as an older one, is ejected and nothing is written to it.
 - If the new tape turns out to be bad, it does not count any more, and the job asks for the next blank one. It does not need the original again for that.
+- **If the copy lacks something at the end**, although every file was written and read back, the job reads the original once more and writes what is missing on the same tape. If that does not help, the job fails and names some of the files. It never takes another blank tape for this.
 - **If the tape of the copy does not come back** while the job waits for it, mark it as lost or damaged on its page: the job goes on with the next blank tape. It does the same if another drive has the jobs by then that cannot write the tape it has begun. That tape is retired, because nobody ever completes it.
 - Once everything is in `/staging`, the job needs the original no more, also if it is lost meanwhile or the new drive cannot read it. Before that, the job fails and says why. It also fails if the tapes of the new drive are too small.
 - A copy that was cancelled or has failed stays unfinished and never counts. The next job for the same copy goes on with that tape.
@@ -486,6 +487,8 @@ Its numbers are those of the other pages. What those do not explain:
 - **A copy that is away does not stop the job.** With "Rebuild now", the files that only that copy has are missing at first. When that tape is in the drive some other day, tapeshelf adds a job that writes them to the new tape, as long as there is room. If that job is cancelled or fails, it does not come back by itself; "Look for them now" adds it again. With "Wait for T101", the job asks for the copy instead, and writes the new tape only after that.
 - **`/staging` must take the whole tape at once**, as for a copy, and the job is refused without this room. The same holds for a new tape that is too small for what the old one has.
 - If the new tape turns out to be bad, the job asks for the next blank one. It does not need the sources again.
+- **If `/staging` has lost files**, the job collects everything again, twice at most. It looks before it formats a blank tape. If it notices the loss only while it writes, it goes on with another blank tape, because files from other places can get other names the next time.
+- **If the new tape lacks something at the end** that belongs on the old one, and the job has not said that nobody has it, the job fails after this tape and names some of the files. It takes no other blank tape, because that one would lack the same. Nothing changes for the old tape. A job that adds files later fails in the same way, and the tape goes on counting.
 - A rebuilt tape gets no more files of the collection, also if the old one was open. New files go on the next volume.
 - **Copies 2 and 3 are rebuilt in the same way.** If one is lost or damaged while another copy is complete, tapeshelf makes a new one from that copy by itself, so there is usually nothing to rebuild; see "Copying a tape". If that job is cancelled, "Rebuild now" is the other way.
 - **A tape with snapshots is not rebuilt**, and its page says what there is instead; see the next section.
@@ -1701,7 +1704,7 @@ One job copies everything that is on the old tapes of one collection to as few t
 2. The NAS, but only with the sha256 of the catalog. A file with other content is not used, and the log names it.
 3. The other tapes that have the file, such as the second copy. The job asks for those that are at home. One that is away does not stop it. The job does not ask for a tape on which the last check could not read the file. It says so, and a check of that tape that can read the file changes that. The plan says it before the job; see "Lost and damaged tapes".
 
-The job says for each old tape how many files came from it, from the NAS and from which other tapes, how many on the NAS had other content, and how many are missing. An old tape with a file that cannot be read has to be checked, as after every reading.
+The job says for each old tape how many files came from it, from the NAS and from which other tapes (a file that two of them have given counts once, for the first one), how many on the NAS had other content, and how many are missing. An old tape with a file that cannot be read has to be checked, as after every reading.
 
 **What nobody has is missing on the new tape.** That does not stop the job, because the old tape would not give it later either. The page of the new tape lists the files. The old tapes go on counting, so whoever reads this list can first bring a copy, or decide that the new tape is good enough.
 
@@ -1721,6 +1724,7 @@ The job says for each old tape how many files came from it, from the NAS and fro
 
 - **A power cut, a pause, or a drive that disappears:** as for a copy. The job goes on where it was. After a power cut it asks first. What is on the new tape and in the catalog is not written again.
 - **The new tape is of no use,** because it is bad or too small, or somebody marked it as damaged: the job asks for another blank tape and reads the old tapes of this one again. New tapes that were complete before stay.
+- **`/staging` has lost files:** the job reads the old tape at which it is again, twice at most, and stays with the new tape. Only if it notices the loss while it writes them, it begins with another blank tape.
 - **The new tape lacks something at the end** that is on an old tape, or on another copy of one, and the job has not said that nobody has it: the job fails after this tape and names some of the files. It takes no other blank tape, because that one would lack the same.
 - **An old tape is marked as lost while the job waits for it:** the job goes on without this tape, with the NAS and the other copies.
 - **Cancel, or a failure:** the new tape that was not complete is retired. Those that were complete wait, and the next move of the collection brings only the rest to more tapes. To begin from the start instead, mark them as destroyed.

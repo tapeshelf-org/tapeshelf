@@ -64,7 +64,8 @@ WHERE t.tape_id = @tape
         WHERE x.tape_id = @other);
 
 -- The contents that a tape has, or lacks itself, and that another one neither has read back nor is
--- known to lack. files is how many these are, also if there are more than count.
+-- known to lack. files is how many these are, also if there are more than count. nobody is a tape on whose
+-- list a job has what it has found nowhere, which does not count either, or 0.
 -- name: ListNotMoved :many
 SELECT content, count(*) OVER () AS files FROM (
     SELECT t.content_id AS content, t.part_offset AS begins, t.size AS bytes FROM tape_files t WHERE t.tape_id = @tape AND t.content_id IS NOT NULL
@@ -78,7 +79,10 @@ SELECT content, count(*) OVER () AS files FROM (
         WHERE x.tape_id = @other AND x.verified_at IS NOT NULL
     EXCEPT SELECT coalesce(t.content_id, m.content_id), CASE WHEN t.pack_id IS NULL THEN t.part_offset ELSE 0 END, CASE WHEN t.pack_id IS NULL THEN t.size ELSE c.size END
         FROM missing_files u JOIN tape_files t ON t.id = u.tape_file
-        LEFT JOIN pack_members m ON m.pack_id = t.pack_id AND m.offset = u.offset LEFT JOIN contents c ON c.id = m.content_id WHERE u.tape_id = @other)
+        LEFT JOIN pack_members m ON m.pack_id = t.pack_id AND m.offset = u.offset LEFT JOIN contents c ON c.id = m.content_id WHERE u.tape_id = @other
+    EXCEPT SELECT coalesce(t.content_id, m.content_id), CASE WHEN t.pack_id IS NULL THEN t.part_offset ELSE 0 END, CASE WHEN t.pack_id IS NULL THEN t.size ELSE c.size END
+        FROM missing_files u JOIN tape_files t ON t.id = u.tape_file
+        LEFT JOIN pack_members m ON m.pack_id = t.pack_id AND m.offset = u.offset LEFT JOIN contents c ON c.id = m.content_id WHERE u.tape_id = @nobody AND u.state = 0)
 LIMIT @count;
 
 -- A file that was written with a content, to any tape.

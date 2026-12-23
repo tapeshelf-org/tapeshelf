@@ -534,7 +534,7 @@ func TestStagingLosesFiles(t *testing.T) {
 }
 
 // Whatever the reason is, a tape that lacks an entry in the catalog never takes the place of the old
-// one. The job begins again with another tape.
+// one. The next tape would lack the same, so the job ends, and somebody can try it again.
 func TestNewTapeIsNotWhole(t *testing.T) {
 	with(t, func(t *testing.T, r *rig) {
 		r.mark("T001", library.Lost)
@@ -552,12 +552,17 @@ func TestNewTapeIsNotWhole(t *testing.T) {
 		}
 		r.must(r.catalog.Forget(t.Context(), []int64{written[0].TapeFile.ID}))
 		release()
-		r.until(id, func(j *job.Job) bool { return j.State == job.Waiting && j.Wait.Reason == job.ReasonDecision }) // T002 is in the drive
+		r.until(id, func(j *job.Job) bool { return j.State == job.Failed })
 		if old, left := r.tapeOf("T001"), r.tapeOf("T002"); old.ReplacedBy != "" || left.Condition != library.Retired {
 			t.Errorf("T001 is %+v, and T002 is %+v", old, left)
 		}
-		r.insert(r.blank())
-		r.until(id, func(j *job.Job) bool { return j.State == job.Done })
+		r.wantSays(id, "T002 does not have everything that belongs on T001: 1 file is missing, namely “b/empty”.")
+		r.wantEmpty()
+		id, err = r.queue(Request{Tape: "T001"})
+		r.must(err)
+		if j := r.serve(id, nil); j.State != job.Done {
+			t.Fatal(r.says(id))
+		}
 		r.wantOn("T003")
 		r.wantReplaced("T001", "T003")
 		r.wantEmpty()

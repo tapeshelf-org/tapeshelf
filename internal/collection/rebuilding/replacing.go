@@ -141,7 +141,7 @@ func replacing(ctx context.Context, q *gen.Queries, tx *library.Tx, id int64) ([
 		}
 	}
 	if len(left) > 0 {
-		refused := fault.New(fault.Conflict, "What is on %s is on no new tape yet. Move the collection again: the next job brings only that.", listed(left))
+		refused := fault.New(fault.Conflict, "What is on %s is on no new tape yet. Move the collection again: the next job brings only that.", relay.Listed(left))
 		refused.Details = map[string]any{"tapes": left}
 		return nil, refused
 	}

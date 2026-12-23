@@ -276,7 +276,18 @@ func (t Tx) NotMoved(tape, other int64) (int64, error) {
 
 // WhichNotMoved is NotMoved with the paths of some of these files, at most so many.
 func (t Tx) WhichNotMoved(tape, other int64, atMost int) (files int64, paths []string, err error) {
-	rows, err := t.q.ListNotMoved(t.ctx, gen.ListNotMovedParams{Tape: tape, Other: other, Count: int64(max(atMost, 1))})
+	return t.whichNot(gen.ListNotMovedParams{Tape: tape, Other: other}, atMost)
+}
+
+// WhichNotMade is WhichNotMoved for a tape that a job makes in place of another one, or as a copy of it. What
+// the job has found nowhere is still on the list of that one, and does not count here.
+func (t Tx) WhichNotMade(tape, made int64, atMost int) (files int64, paths []string, err error) {
+	return t.whichNot(gen.ListNotMovedParams{Tape: tape, Other: made, Nobody: tape}, atMost)
+}
+
+func (t Tx) whichNot(of gen.ListNotMovedParams, atMost int) (files int64, paths []string, err error) {
+	of.Count = int64(max(atMost, 1))
+	rows, err := t.q.ListNotMoved(t.ctx, of)
 	if err != nil || len(rows) == 0 {
 		return 0, nil, err
 	}

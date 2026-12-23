@@ -340,7 +340,7 @@ func awayFrom(places []library.Place) func(library.Tape) bool {
 type found struct {
 	catalog.Missing
 	whole bool  // with its whole pack
-	files int64 // for the numbers of a move
+	files int64 // for the numbers of a move, without those that another source has given already
 }
 
 // collector collects missing files from one source.
@@ -684,11 +684,11 @@ func (s stopping) Read(p []byte) (int, error) {
 // pack takes a pack as it is. right is false if something about it is wrong.
 func (r *reader) pack(ctx context.Context, f onTape) (right bool, err error) {
 	if r.Files.Has(f.Entry) {
-		members, _, err := catalog.In(ctx, r.Store.Read()).OfPack(r.old.Row, f.Entry)
+		_, wanted, err := catalog.In(ctx, r.Store.Read()).OfPack(r.old.Row, f.Entry)
 		if err != nil {
 			return false, relay.OfStore(err)
 		}
-		r.got = append(r.got, found{f.Missing, true, members})
+		r.got = append(r.got, found{f.Missing, true, wanted})
 		return true, nil
 	}
 	file, ok := r.find(f)
@@ -700,7 +700,8 @@ func (r *reader) pack(ctx context.Context, f onTape) (right bool, err error) {
 		return false, relay.OfStore(err)
 	}
 	// Only some of it can be missing, if a tape gets later what it lacks.
-	if lacks, _, err := catalog.In(ctx, r.Store.Read()).OfPack(r.old.Row, f.Entry); err != nil || lacks != int64(len(members)) {
+	lacks, wanted, err := catalog.In(ctx, r.Store.Read()).OfPack(r.old.Row, f.Entry)
+	if err != nil || lacks != int64(len(members)) {
 		if err != nil {
 			err = relay.OfStore(err)
 		}
@@ -739,8 +740,8 @@ func (r *reader) pack(ctx context.Context, f onTape) (right bool, err error) {
 	if err := r.Files.Keep(f.Entry, r.names.Pack(item), nil); err != nil {
 		return false, err
 	}
-	r.got, r.inRow = append(r.got, found{f.Missing, true, int64(len(members))}), 0
-	got := job.Amount{Files: int64(len(members))}
+	r.got, r.inRow = append(r.got, found{f.Missing, true, wanted}), 0
+	got := job.Amount{Files: wanted}
 	for _, m := range members {
 		got.Bytes += m.Size
 	}

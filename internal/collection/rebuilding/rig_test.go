@@ -91,6 +91,7 @@ type rig struct {
 	mounted string                // what is mounted on the NAS folder
 	spool   *jobtest.SpooledDrive // around the drive that writes, or nil
 	calls   *jobtest.InUse        // looks at the job around every call of Step, if it is not nil
+	after   func(step string)     // is called after every call of Step without an error, if it is not nil
 	*server
 }
 
@@ -230,10 +231,14 @@ type watched struct {
 }
 
 func (w watched) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
-	if w.r.calls == nil {
-		return w.Kind.Step(ctx, run)
+	if w.r.calls != nil {
+		return w.r.calls.Step(ctx, run, w.r.get, w.Kind.Step)
 	}
-	return w.r.calls.Step(ctx, run, w.r.get, w.Kind.Step)
+	out, err := w.Kind.Step(ctx, run)
+	if w.r.after != nil && err == nil {
+		w.r.after(run.Step())
+	}
+	return out, err
 }
 
 type watchedMover struct {
@@ -242,10 +247,14 @@ type watchedMover struct {
 }
 
 func (w watchedMover) Step(ctx context.Context, run *job.Run) (job.Outcome, error) {
-	if w.r.calls == nil {
-		return w.Mover.Step(ctx, run)
+	if w.r.calls != nil {
+		return w.r.calls.Step(ctx, run, w.r.get, w.Mover.Step)
 	}
-	return w.r.calls.Step(ctx, run, w.r.get, w.Mover.Step)
+	out, err := w.Mover.Step(ctx, run)
+	if w.r.after != nil && err == nil {
+		w.r.after(run.Step())
+	}
+	return out, err
 }
 
 // start starts a server on st.
@@ -583,7 +592,7 @@ func (r *rig) serve(id int64, held <-chan struct{}) *job.Job {
 			_, err := r.engine.Resume(r.t.Context(), id)
 			r.must(err)
 		case j.State != job.Waiting || j.Wait == nil:
-		case j.Wait.Reason == job.ReasonBlankTape:
+		case j.Wait.Reason == job.ReasonBlankTape, j.Wait.Reason == job.ReasonDecision && j.Wait.Otherwise == job.ReasonBlankTape:
 			if tp := r.inside; tp == nil || tp.State().Content != tape.ContentBlank {
 				r.insert(r.blank())
 			}

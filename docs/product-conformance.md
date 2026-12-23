@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 23, 2026: 1394 decisions; 1371 with a test, 23 not testable here; none waits for an issue.
+As of December 23, 2026: 1418 decisions; 1395 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -313,6 +313,7 @@ As of December 23, 2026: 1394 decisions; 1371 with a test, 23 not testable here;
 | Staging files lost after a power cut make the job ask for the original again, twice at most. | `internal/collection/copying` `TestStagingLosesFiles`, `TestStagingIsBroken` |
 | A copy can be on another generation; refused at once if it cannot fit; a blank tape too small is ejected unwritten. | `internal/collection/copying` `TestRefused` ("A copy is always on one tape."), `TestWrongTapes` |
 | A bad new tape stops counting and the job asks for the next blank tape, without the original. | `internal/collection/copying` `TestBadCopyTape` |
+| If a copy lacks something at the end, the job tries once more on the same tape, then fails and names some of the files; it uses no other blank tape. | `internal/collection/copying` `TestBlankTapesOfACopy` |
 | If the copy's tape does not come back, marking it lost lets the job go on with a new blank; that tape is retired. | `internal/collection/copying` `TestLeavesItsTape` |
 | Once all is in `/staging` the original is not needed; before that the job fails; it fails if the new drive's tapes are too small. | `internal/collection/copying` `TestLosesTheOriginal`, `TestNewDriveWithSmallTapes` |
 | A cancelled or failed copy never counts; the next job for that copy goes on with its tape. | `internal/collection/copying` `TestCancel` |
@@ -485,6 +486,8 @@ As of December 23, 2026: 1394 decisions; 1371 with a test, 23 not testable here;
 | An away copy does not stop the job; a later job adds its files, does not come back if cancelled; "Wait for T101" waits instead. | `internal/collection/rebuilding` `TestCopyComesLater`, `TestLaterIsCancelled`, `TestRebuild` (WaitForCopy) |
 | `/staging` must hold the whole tape and the new tape must be large enough, or the job is refused. | `internal/collection/rebuilding` `TestRefused`, `TestNoRoom` |
 | A bad new tape makes the job ask for the next blank tape without the sources. | `internal/collection/rebuilding` `TestBadNewTape` |
+| If the staging folder has lost files, a rebuild collects all again, and takes another blank tape only if it had begun to write. | `internal/collection/rebuilding` `TestStagingLosesFiles`, `TestBlankTapesOfARebuild` |
+| If a rebuilt tape lacks something that the job has not reported as missing, the job fails after this tape, names some of the files, and uses no other blank tape; the old tape stays as it was. | `internal/collection/rebuilding` `TestNewTapeIsNotWhole`, `TestBlankTapesOfARebuild`, `TestALaterFileIsNotWhole` |
 | A rebuilt tape gets no more files of the collection, also if the old one was open. | `test/e2e` `TestRebuiltOpenVolumeGetsNoMoreFiles` |
 | Copies 2 and 3 are rebuilt the same way; a lost copy is usually remade from another complete copy by itself. | `internal/collection/rebuilding` `TestSecondCopy`; `internal/collection/copying` `TestAutomatic` |
 | Tapes with snapshots and never-completed tapes are not rebuilt; the page says what there is instead. | `internal/web/pages/recovery` `TestRebuildSays` (cases "snapshots", "unfinished new tape"); `internal/collection/rebuilding` `TestATapeOfSnapshots`, `TestNeverCompletedTapeIsRefused` |
@@ -1670,7 +1673,7 @@ As of December 23, 2026: 1394 decisions; 1371 with a test, 23 not testable here;
 | What waits on the NAS is not added; it goes on the last new tape with the next ordinary job after the replacement. | `test/e2e` `TestMoveACollection` (`replaced`) |
 | Old tapes are read in volume order; with two drives straight, with one through `/staging`, which needs room for the largest. | `test/e2e` `TestMoveACollection` (both ways); `internal/collection/rebuilding` `TestMoveIsRefused` (staging room) |
 | An unreadable file comes from the rest of the tape, the NAS only with the catalog's sha256, then other tapes; a lost tape does not stop it. | `internal/collection/rebuilding` `TestMoveWithUnreadableFiles`, `TestAnOldTapeIsLostMeanwhile`; `test/e2e` `TestMoveACollection` |
-| The job reports per old tape where files came from, which NAS files differed, and what is missing. | `test/e2e` `TestMoveACollection` (`wantLog`) |
+| The job reports per old tape where files came from, which NAS files differed, and what is missing; a file that two sources gave counts once. | `test/e2e` `TestMoveACollection` (`wantLog`); `internal/collection/rebuilding` `TestMoveBesideAnOlderCopyWithTheNAS` |
 | Files nobody has are missing on the new tape without stopping the job, and the new tape lists them. | `test/e2e` `TestMoveACollection` (`lacks`); `internal/collection/rebuilding` `TestMoveWithUnreadableFiles` |
 | A blank tape is formatted only when something can be written: with one drive, an old tape that gave nothing needs none, and the new tape lacks its files when it is formatted. | `internal/collection/rebuilding` `TestMoveBeginsWithNothing`, `TestNothingToMove` |
 | With two drives, the old tape is read until its first file is right; if that cannot be read, the old tape goes through `/staging` before a blank tape is formatted. | `internal/collection/rebuilding` `TestMoveWithoutTheFirstFile`, `TestNothingToMove`, `TestPowerCutDuringAMove` |
@@ -1681,7 +1684,8 @@ As of December 23, 2026: 1394 decisions; 1371 with a test, 23 not testable here;
 | Meanwhile nothing is written to the collection, and Jobs says so; second copies of old tapes are still made. | `internal/collection` `TestNothingIsWrittenDuringAMove`; `test/e2e` `TestMoveACollection` (not queued) |
 | Only one collection moves at a time, and not while a job writes to it or rebuilds one of its tapes. | `internal/collection/rebuilding` `TestCancelAMove` ("moves a collection already") |
 | After a power cut, pause or drive loss the job goes on where it was, and nothing is written twice. | `internal/collection/rebuilding` `TestPowerCutDuringAMove`, `TestTheOldDriveStaysAway` |
-| A new tape of no use is replaced by another blank tape, and its old tapes are read again. | `internal/collection/rebuilding` `TestMoveToABadTape`, `TestStagingLosesFilesOfAMove` |
+| A new tape of no use is replaced by another blank tape, and its old tapes are read again. | `internal/collection/rebuilding` `TestMoveToABadTape` |
+| If the staging folder has lost files, a move reads the present old tape again, and takes another blank tape only if it had begun to write them. | `internal/collection/rebuilding` `TestStagingLosesFilesOfAMove`, `TestAMoveLosesItsFolder` |
 | An old tape marked lost while the job waits for it is skipped, using the NAS and other copies. | `internal/collection/rebuilding` `TestAnOldTapeIsLostMeanwhile` |
 | On cancel or failure the incomplete new tape is retired, complete ones wait, and the next move does only the rest. | `internal/collection/rebuilding` `TestCancelAMove`, `TestSeveralNewTapes`, `TestAMoveIsNotWhole` |
 | If a new tape lacks something that the job has not reported as missing, the move fails after this tape, names some of the files, and uses no other blank tape. | `internal/collection/rebuilding` `TestAMoveIsNotWhole` |

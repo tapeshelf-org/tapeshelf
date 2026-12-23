@@ -234,7 +234,8 @@ func TestMoveFromTheSecondCopy(t *testing.T) {
 }
 
 // The staging folder loses what it has. As long as the files have no names on the new tape, only the old
-// tape of the round is read again, and otherwise the job begins with another new tape.
+// tape of the round is read again, and otherwise the job begins with another new tape. What has another
+// content is found only when it is written, and the files have their names by then.
 func TestStagingLosesFilesOfAMove(t *testing.T) {
 	t.Parallel()
 	for _, named := range []bool{false, true} {
@@ -249,7 +250,14 @@ func TestStagingLosesFilesOfAMove(t *testing.T) {
 						t.Fatalf("the folder has %v", all)
 					}
 					for _, file := range all {
-						m.must(os.Truncate(file, 0))
+						info, err := os.Stat(file)
+						m.must(err)
+						size := info.Size()
+						if !named {
+							size = 0
+						}
+						m.must(os.WriteFile(file, make([]byte, size), 0o600))
+						m.must(os.Chtimes(file, time.Time{}, info.ModTime()))
 					}
 				}
 				number, says := "T004", "The staging folder does not have everything any more that was read for T002. So that is read again."

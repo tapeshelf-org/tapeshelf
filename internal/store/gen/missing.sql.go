@@ -593,14 +593,18 @@ SELECT content, count(*) OVER () AS files FROM (
         WHERE x.tape_id = ?2 AND x.verified_at IS NOT NULL
     EXCEPT SELECT coalesce(t.content_id, m.content_id), CASE WHEN t.pack_id IS NULL THEN t.part_offset ELSE 0 END, CASE WHEN t.pack_id IS NULL THEN t.size ELSE c.size END
         FROM missing_files u JOIN tape_files t ON t.id = u.tape_file
-        LEFT JOIN pack_members m ON m.pack_id = t.pack_id AND m.offset = u.offset LEFT JOIN contents c ON c.id = m.content_id WHERE u.tape_id = ?2)
-LIMIT ?3
+        LEFT JOIN pack_members m ON m.pack_id = t.pack_id AND m.offset = u.offset LEFT JOIN contents c ON c.id = m.content_id WHERE u.tape_id = ?2
+    EXCEPT SELECT coalesce(t.content_id, m.content_id), CASE WHEN t.pack_id IS NULL THEN t.part_offset ELSE 0 END, CASE WHEN t.pack_id IS NULL THEN t.size ELSE c.size END
+        FROM missing_files u JOIN tape_files t ON t.id = u.tape_file
+        LEFT JOIN pack_members m ON m.pack_id = t.pack_id AND m.offset = u.offset LEFT JOIN contents c ON c.id = m.content_id WHERE u.tape_id = ?3 AND u.state = 0)
+LIMIT ?4
 `
 
 type ListNotMovedParams struct {
-	Tape  int64
-	Other int64
-	Count int64
+	Tape   int64
+	Other  int64
+	Nobody int64
+	Count  int64
 }
 
 type ListNotMovedRow struct {
@@ -609,9 +613,15 @@ type ListNotMovedRow struct {
 }
 
 // The contents that a tape has, or lacks itself, and that another one neither has read back nor is
-// known to lack. files is how many these are, also if there are more than count.
+// known to lack. files is how many these are, also if there are more than count. nobody is a tape on whose
+// list a job has what it has found nowhere, which does not count either, or 0.
 func (q *Queries) ListNotMoved(ctx context.Context, arg ListNotMovedParams) ([]ListNotMovedRow, error) {
-	rows, err := q.db.QueryContext(ctx, listNotMoved, arg.Tape, arg.Other, arg.Count)
+	rows, err := q.db.QueryContext(ctx, listNotMoved,
+		arg.Tape,
+		arg.Other,
+		arg.Nobody,
+		arg.Count,
+	)
 	if err != nil {
 		return nil, err
 	}

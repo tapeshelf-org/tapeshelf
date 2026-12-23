@@ -169,14 +169,7 @@ func (t *MovedTo) old() string {
 	for i, f := range t.From {
 		all[i] = f.Tape
 	}
-	return listed(all)
-}
-
-func listed(all []string) string {
-	if len(all) < 2 {
-		return strings.Join(all, "")
-	}
-	return strings.Join(all[:len(all)-1], ", ") + " and " + all[len(all)-1]
+	return relay.Listed(all)
 }
 
 // Moved returns how far a job is, or nil if it has not begun.
@@ -412,6 +405,8 @@ func (w *work) step(ctx context.Context) (job.Outcome, error) {
 			if out, ok, err := w.probe(ctx); !ok || err != nil {
 				return out, err
 			}
+		} else if err := w.stillStaged(); err != nil {
+			return job.Outcome{}, err
 		}
 		w.Used = m.now().Bytes
 		out, err := w.Format(ctx)
@@ -539,7 +534,7 @@ func volumes(all []int) string {
 	for i, n := range all {
 		text[i] = fmt.Sprintf("Vol. %d", n)
 	}
-	return listed(text)
+	return relay.Listed(text)
 }
 
 // begin gets a number for the present new tape.
@@ -997,10 +992,10 @@ func (f *MovedFrom) says(to string) string {
 		parts = append(parts, fmt.Sprintf("%s came from the NAS.", relay.Count(f.FromNAS, "file")))
 	}
 	if f.FromOthers > 0 {
-		parts = append(parts, fmt.Sprintf("%s came from %s.", relay.Count(f.FromOthers, "file"), listed(f.Others)))
+		parts = append(parts, fmt.Sprintf("%s came from %s.", relay.Count(f.FromOthers, "file"), relay.Listed(f.Others)))
 	}
 	if f.Away > 0 {
-		parts = append(parts, fmt.Sprintf("%s missing and still only on %s.", are(f.Away), listed(f.AwayOn)))
+		parts = append(parts, fmt.Sprintf("%s missing and still only on %s.", are(f.Away), relay.Listed(f.AwayOn)))
 	}
 	if n := f.Missing - f.Away; n > 0 {
 		parts = append(parts, fmt.Sprintf("%s missing, because nobody has the content any more.", are(n)))
@@ -1068,15 +1063,7 @@ func (w *work) wholeMove(ctx context.Context, q *gen.Queries) error {
 
 // lacking says why a new tape is not finished.
 func lacking(made, old string, files int64, some []string) string {
-	for i, name := range some {
-		some[i] = "“" + shown(name) + "”"
-	}
-	such := "such as "
-	if files == int64(len(some)) {
-		such = "namely "
-	}
-	return fmt.Sprintf("%s does not have everything that is on %s: %s missing, %s%s. So it does not count, and the old tapes count as before. The job takes no other blank tape, because that one would lack the same. If something was added to an old tape while the job was at work, move the collection again.",
-		made, old, are(files), such, listed(some))
+	return relay.Lacking(made, "that is on "+old, files, some) + " So it does not count, and the old tapes count as before. The job takes no other blank tape, because that one would lack the same. If something was added to an old tape while the job was at work, move the collection again."
 }
 
 // againMoved is Again. As long as nothing of the round is on the new tape, only the round begins again,

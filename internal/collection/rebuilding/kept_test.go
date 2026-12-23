@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/collection/relay"
 	"github.com/tapeshelf-org/tapeshelf/internal/job/jobtest"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 )
@@ -215,7 +216,8 @@ func TestNothingToMoveBesideAKeptTape(t *testing.T) {
 }
 
 // What only an older copy has comes from the NAS if that still has it, however the two tapes have their
-// files: in a pack, alone, in part, empty, or twice.
+// files: in a pack, alone, in part, empty, or twice. If the NAS gives a file of a pack, and
+// then the whole pack comes from the older copy, that file counts once.
 func TestMoveBesideAnOlderCopyWithTheNAS(t *testing.T) {
 	t.Parallel()
 	large, twice := content("c/large"), content("twice")
@@ -250,12 +252,12 @@ func TestMoveBesideAnOlderCopyWithTheNAS(t *testing.T) {
 			older: []onOld{{path: "b/x", content: twice, pack: true}, {path: "b/y", content: twice, pack: true}, {path: "a/z", content: twice}}, newer: []onOld{packOf("b/one")}, nas: 3,
 		},
 		"it has changed on the NAS": {
-			older: []onOld{one("a/2"), packOf("b/two"), packOf("b/three")}, newer: []onOld{packOf("b/one")}, nas: 1, others: 3,
+			older: []onOld{one("a/2"), packOf("b/two"), packOf("b/three")}, newer: []onOld{packOf("b/one")}, nas: 1, others: 2,
 			meanwhile: func(m *moving) { m.put("a/2", twice); m.put("b/two", twice) },
 		},
 		"an older version of a file": {
 			older: []onOld{one("a/1"), {path: "b/one", content: twice, pack: true}, packOf("b/two")},
-			newer: []onOld{{path: "a/1", content: []byte("newer")}, packOf("b/one")}, nas: 1, others: 3,
+			newer: []onOld{{path: "a/1", content: []byte("newer")}, packOf("b/one")}, nas: 1, others: 2,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -275,6 +277,9 @@ func TestMoveBesideAnOlderCopyWithTheNAS(t *testing.T) {
 				m.wantEmpty()
 				if from := m.moved(id).Tapes[0].From[0]; from.FromNAS != tt.nas || from.FromOthers != tt.others || from.Missing != 0 || len(m.made) != 1 {
 					t.Errorf("the job has used %d tapes and says %+v", len(m.made), from)
+				}
+				if tt.others > 0 {
+					m.wantSays(id, fmt.Sprintf("%s came from the NAS. %s came from T001.", relay.Count(tt.nas, "file"), relay.Count(tt.others, "file")))
 				}
 				_, err := m.mover.Replace(t.Context(), id, Replacement{})
 				m.must(err)

@@ -481,7 +481,25 @@ func (w *work) Reserve(tx *library.Tx) (library.Tape, error) {
 	return reserve(tx, w.Run.ID, w.r.Tape)
 }
 
-func (w *work) format(ctx context.Context) (job.Outcome, error) { return w.Format(ctx) }
+func (w *work) format(ctx context.Context) (job.Outcome, error) {
+	if err := w.stillStaged(); err != nil {
+		return job.Outcome{}, err
+	}
+	return w.Format(ctx)
+}
+
+// stillStaged is relay.ErrFolder if the staging folder has lost files since they were collected. It is asked
+// before a blank tape is formatted: later, the job would need another one, see Again.
+func (w *work) stillStaged() error {
+	if w.c.UUID != "" {
+		return nil
+	}
+	whole, err := w.Open()
+	if err == nil && !whole {
+		return relay.ErrFolder
+	}
+	return err
+}
 
 // maxAgain is how many times the job begins from the start. After that, the folder is of no use.
 const maxAgain = 2
@@ -531,7 +549,8 @@ func (w *work) fromStart(why string) error {
 }
 
 // Whole implements relay.Owner. Every file that the volume should have is on the new tape, or on the
-// list of what it lacks.
+// list of what it lacks. If not, the job ends: everything in the staging folder was written and compared, so
+// another blank tape would lack the same.
 func (w *work) Whole(ctx context.Context, q *gen.Queries) error {
 	if w.c.Move != nil {
 		return w.wholeMove(ctx, q)
@@ -569,9 +588,23 @@ func (w *work) Whole(ctx context.Context, q *gen.Queries) error {
 	}
 	if want != made {
 		w.Log.ErrorContext(ctx, "a rebuilt tape has not everything", "job", w.Run.ID, "tape", w.c.State.Tape, "has", made, "should", want)
-		return relay.ErrFolder
+		return w.lacking(files, old, want-made)
 	}
 	return nil
+}
+
+// lacking says why a rebuilt tape is not finished.
+func (w *work) lacking(files catalog.Tx, old library.Tape, left int64) error {
+	if w.r.Adds {
+		return relay.Failure(nil, "%s What was read back on it counts, and its page lists what it still lacks.",
+			relay.Lacking(old.ID, "that the job has found for it", left, nil))
+	}
+	_, some, err := files.WhichNotMade(old.Row, w.c.Row, 3)
+	if err != nil {
+		return err
+	}
+	return relay.Failure(nil, "%s So it does not count, and nothing has changed for %s. The job takes no other blank tape, because that one would lack the same. If something was added to %s while the job was at work, rebuild it again. Otherwise the log of tapeshelf says more.",
+		relay.Lacking(w.c.State.Tape, "that belongs on "+old.ID, left, some), old.ID, old.ID)
 }
 
 // Complete implements relay.Owner.

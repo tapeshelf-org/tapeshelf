@@ -161,7 +161,7 @@ const maxAgain = 2
 // Again implements relay.Owner. It reads the original once more, because the staging folder has lost
 // something or returns something else than it got. The copy stays as it is.
 func (w *work) Again() (job.Outcome, error) {
-	if w.c.Both {
+	if w.c.Both || w.lacked {
 		return w.lost()
 	}
 	if w.c.Again++; w.c.Again > maxAgain {
@@ -180,12 +180,15 @@ func (w *work) Again() (job.Outcome, error) {
 	return job.End(w.c.steps()...), nil
 }
 
-// lost is Again for the way without the folder: the new tape does not have everything.
+// lost is Again if the folder is not the reason: the new tape does not have everything.
 func (w *work) lost() (job.Outcome, error) {
 	if w.c.Again++; w.c.Again > maxAgain {
 		return job.Outcome{}, relay.Failure(nil, "%s does not have everything that is on %s, although it was written several times. The log of tapeshelf says more.", w.c.Tape, w.r.Tape)
 	}
-	w.c.Over, w.c.Read = false, checking.State{}
+	if err := w.Files.Clear(); err != nil {
+		return job.Outcome{}, relay.FolderError{Err: err}
+	}
+	w.c.Over, w.c.Staged, w.c.Files, w.c.Read = false, false, 0, checking.State{}
 	if err := w.Save(nil); err != nil {
 		return job.Outcome{}, err
 	}
