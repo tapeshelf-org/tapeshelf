@@ -45,52 +45,21 @@
       <div class="two two--side">
         <div>
           <section id="setup-drive-checks" class="setup-checks" aria-label="What tapeshelf has found">
-            <div class="box box--warn">
-              <div class="heading">
-                <div class="heading-text">
-                  <h2>No tape drive found</h2>
-                </div>
-              </div>
-              <p class="small">With TAPESHELF_DRIVE_DEVICE: auto in compose.yml, it appears here by itself, within a few seconds after tapeshelf can see it. If it does not:</p>
-              <ol class="setup-help">
-                <li>Switch the drive on and check its cable, best before the computer starts.</li>
-                <li>
-                  Look on the host whether there are devices such as&#32;
-                  <code>/dev/sg0</code>
-                  . If not, load the kernel module with&#32;
-                  <code>modprobe sg</code>
-                  .
-                </li>
-                <li>
-                  Pass the tape devices into the container, and let tapeshelf look for drives. compose.yml needs these lines:
-                  <div class="settings-copy">
-                    <pre class="code">    volumes:
-      - /dev:/dev
-    device_cgroup_rules:
-      - &#34;c 9:* rmw&#34;     # st / nst tape devices
-      - &#34;c 21:* rmw&#34;    # sg, for LTFS and drive logs
-    environment:
-      TAPESHELF_DRIVE_DEVICE: auto</pre>
-                    <div class="row">
-                      <button type="button" class="btn btn--32" data-copy data-copied="Copied." data-selected="Selected. Press Ctrl+C or ⌘C to copy it.">Copy</button>&#32;
-                      <span class="hint" role="status"></span>
-                    </div>
-                  </div>
-                  &#32;After a change of compose.yml, start the container again with&#32;
-                  <code>docker compose up -d</code>
-                  .
-                </li>
-              </ol>
-              <p class="small">
-                Is the drive in another computer? Then compose.yml needs none of these lines: that computer connects to tapeshelf, and its drive appears here.&#32;
-                <a href="/settings/drives">Connect a computer with a drive</a>
-              </p>
-            </div>
             <div id="setup-drive-checks-HU10427XJK" class="box setup-check">
               <span class="setup-mark setup-mark--bad" aria-hidden="true">!</span>
               <div>
                 <h2>HP Ultrium 3000 · LTO-5</h2>
-                <p class="small">The drive was here before, but it is not connected now. Check its power and its cable.&#32;</p>
+                <p class="small">The drive is in workshop, which is not connected. It comes back by itself when that computer is on and connects.&#32;</p>
+              </div>
+            </div>
+            <div id="setup-drive-checks-computer-1" class="box setup-check">
+              <span class="setup-mark setup-mark--bad" aria-hidden="true">!</span>
+              <div>
+                <h2>workshop is not connected</h2>
+                <p class="small">
+                  Not connected since Dec 18, 21:20, when the connection ended: the other side does not answer. It was switched off, or has lost the network.&#32;
+                  <a href="/settings/drives">More in Settings › Drives</a>
+                </p>
               </div>
             </div>
             <div id="setup-drive-checks-ltfs" class="box setup-check">

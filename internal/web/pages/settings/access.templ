@@ -8,6 +8,14 @@ import (
 
 templ AccessPage(vm AccessPageVM) {
 	@Frame(vm.Frame) {
+		if vm.InSetup {
+			@ui.Box(ui.BoxProps{Kind: ui.BoxInfo}) {
+				<div class="setup-line">
+					<p class="grow small">{ copy.SettingsAccessInSetup }</p>
+					@ui.Btn(ui.BtnProps{Label: copy.RecoveryToSetup, Href: routes.Setup(), Size: ui.Size40})
+				</div>
+			}
+		}
 		@ui.Two(ui.RatioEqual) {
 			<div>
 				@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {

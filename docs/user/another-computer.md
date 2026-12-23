@@ -28,7 +28,7 @@ The small program on that computer is called the drive agent. It is the same ima
 
 ## Connect it
 
-[Install](../install.md#a-drive-in-another-computer) has the files and the commands. In short:
+[Install](../install.md#a-drive-in-another-computer) has the files and the commands. You can do this before the [first setup](first-setup.md) has ended: its first page has a button that leads to the token. In short:
 
 1. Make a token for the computer. Open **Settings › Access & API**, press **New token**, type a name such as "Workshop drive", choose **Connect a tape drive**, and press **Create the token**. The text that begins with `ts_` is the token. Copy it now, because it is shown only this once, and press **I have copied it**. This token can do nothing else than connect a drive.
 2. On the computer with the drive, build the image from the same version as on the NAS. Put the token into `secrets/drive_token`, next to `compose.agent.yml`.
@@ -36,7 +36,7 @@ The small program on that computer is called the drive agent. It is the same ima
 4. Switch off automatic sleep on that computer, at least while jobs run. A computer that sleeps breaks the connection. <!-- hardware: whether the drive and LTFS survive sleep -->
 5. Start it. If you use a reverse proxy with nginx, it needs a few more lines, which [Install](../install.md#3-let-the-upgrade-through-the-proxy) has.
 
-Open **Settings › Drives**. Within some seconds, you should see the computer with **Connected**, and below it a card for its drive.
+Open **Settings › Drives**. Within some seconds, you should see the computer with **Connected**, and below it a card for its drive. During the first setup, the page **Drive** says it too.
 
 ![Settings, Drives, with the computer workshop, which is connected, its drive that writes to T008, the spool with what waits there, and the slowest part of the way](screenshots/51-DrivesAgent.png)
 

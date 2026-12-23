@@ -10,6 +10,59 @@ const (
 	SetupDriveOne       = "tapeshelf found one drive. Nothing below writes to it until you say so."
 )
 
+// SetupDriveThere is in place of SetupDriveSearching when other computers are connected, and no drive
+// of theirs can be used.
+func SetupDriveThere(computers string, several bool) string {
+	return computers + are(several) + " connected, but tapeshelf can use no drive there yet. You can go on without one and connect it later."
+}
+
+// SetupDriveNoneThere is the title of the help then, and SetupDriveNoneIn what the later steps say.
+func SetupDriveNoneThere(computers string, several bool) string {
+	if several {
+		return computers + " are connected, but have no tape drive yet"
+	}
+	return computers + " is connected, but has no tape drive yet"
+}
+func SetupDriveNoneIn(computers string, several bool) string {
+	return SetupDriveNoneThere(computers, several) + "."
+}
+
+func are(several bool) string {
+	if several {
+		return " are"
+	}
+	return " is"
+}
+
+// The row of another computer, next to SetupDriveLTFS.
+func SetupComputerOn(name string) string         { return name + " is connected" }
+func SetupComputerConnecting(name string) string { return name + " is connecting" }
+func SetupComputerAway(name string) string       { return name + " is not connected" }
+func SetupComputerOff(name string) string        { return name + " is switched off" }
+
+const (
+	SetupComputerSettings = "More in Settings › Drives"
+	SetupComputerNoLTFS   = "LTFS is not installed there, and no real drive can be used without it. The container image of tapeshelf has it."
+)
+
+// SetupComputerDrives names the drives of a computer.
+func SetupComputerDrives(names []string) string {
+	if len(names) == 1 {
+		return "Its tape drive is " + names[0] + "."
+	}
+	return "Its tape drives are " + ElsewhereJoin(names) + "."
+}
+
+// SetupDriveGoneWith is a drive whose computer is not connected.
+func SetupDriveGoneWith(computer string) string {
+	return "The drive is in " + computer + ", which is not connected. It comes back by itself when that computer is on and connects."
+}
+
+// SetupDriveLTFSOn is for a tapeshelf without LTFS and a computer with a drive that has it.
+func SetupDriveLTFSOn(computer string) string { return SetupDriveLTFS + " on " + computer }
+
+const SetupDriveLTFSOnly = "The computer that runs tapeshelf has none, and needs it only for a tape drive of its own."
+
 func SetupDriveSeveral(n string) string {
 	return "tapeshelf found " + n + " drives. Nothing below writes to them until you say so."
 }
@@ -26,9 +79,21 @@ const (
 	SetupDriveModule  = "If not, load the kernel module with"
 	SetupDriveCompose = "Pass the tape devices into the container, and let tapeshelf look for drives. compose.yml needs these lines:"
 	SetupDriveRestart = "After a change of compose.yml, start the container again with"
-	// SetupDriveElsewhere is followed by a link to Settings › Drives.
-	SetupDriveElsewhere     = "Is the drive in another computer? Then compose.yml needs none of these lines: that computer connects to tapeshelf, and its drive appears here."
-	SetupDriveElsewhereLink = "Connect a computer with a drive"
+
+	// The two ways to a drive.
+	SetupDriveWhere     = "“This computer” is the one that runs tapeshelf. Where is the drive?"
+	SetupDriveHere      = "The drive is in this computer"
+	SetupDriveElsewhere = "The drive is in another computer"
+	// SetupDriveReturn is above the steps of Settings › Drives.
+	SetupDriveReturn = "The compose.yml of tapeshelf needs nothing for it, and the setup does not have to be finished first. Make the token now and come back here: the other computer appears on this page by itself when it connects."
+
+	// Another computer is connected, and has no drive. SetupDriveThereLoad has two commands after it.
+	SetupDriveThereDo   = "What to do at that computer:"
+	SetupDriveThereHost = "Look there whether there are devices such as"
+	SetupDriveThereLoad = "If not, load the kernel module and restart the drive agent, in the folder with compose.agent.yml:"
+	SetupDriveThereUp   = "sudo modprobe sg\ndocker compose -f compose.agent.yml restart"
+	SetupDriveThereWait = "The drive then appears here by itself, within a few seconds. The compose.yml of tapeshelf needs nothing for it."
+	SetupDriveHereToo   = "The drive is in this computer after all"
 
 	SetupDriveHostPath   = "/dev/sg0"
 	SetupDriveHostLoad   = "modprobe sg"

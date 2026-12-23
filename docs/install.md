@@ -531,7 +531,7 @@ The tape drive does not have to be in the NAS. A computer that is on only for ba
 
 ### 1. Make a token
 
-In Settings › Access & API, press "New token", choose "Connect a tape drive" and create it, one for each such computer. Whoever has this token can act as a drive and gets the files that jobs write to it, so keep it as safe as your files. It can do nothing else. A script makes one with the scope `drive`; [Scripts and the API](user/scripts.md#a-token-for-a-tape-drive) has the command. Put its secret into a file next to `compose.agent.yml` on that computer:
+You can do this before the setup is finished: its first page, under "The drive is in another computer", has a button that leads to the tokens, and the page with the tokens has one that leads back. In Settings › Access & API, press "New token", choose "Connect a tape drive" and create it, one for each such computer. Whoever has this token can act as a drive and gets the files that jobs write to it, so keep it as safe as your files. It can do nothing else. A script makes one with the scope `drive`; [Scripts and the API](user/scripts.md#a-token-for-a-tape-drive) has the command. Put its secret into a file next to `compose.agent.yml` on that computer:
 
 ```bash
 mkdir -p secrets && (umask 077 && printf '%s' 'ts_…' > secrets/drive_token)
@@ -549,7 +549,7 @@ Keep `stop_grace_period: 10m`: when the computer shuts down, LTFS still writes t
 
 **Switch off automatic sleep**, at least while jobs run. A computer that sleeps ends the connection, also in the middle of a tape. While the computer is off, jobs that need its drive wait. Everything else works. Overview and Jobs say "1 job waits. Switch on the computer with the drive.", with about how long the jobs take, and after ten minutes a message says the same, by the rule "A tape needs changing" in Settings › Notifications.
 
-Start it with `docker compose -f compose.agent.yml up -d`. Within a few seconds, Settings › Drives shows the computer and its drive. If it is the only drive that tapeshelf has ever seen, it gets all jobs by itself. Otherwise it is new and gets no jobs until you give it a role there.
+Start it with `docker compose -f compose.agent.yml up -d`. Within a few seconds, Settings › Drives shows the computer and its drive, and so does the first page of the setup. If it is the only drive that tapeshelf has ever seen, it gets all jobs by itself. Otherwise it is new and gets no jobs until you give it a role there.
 
 ### 3. Let the upgrade through the proxy
 

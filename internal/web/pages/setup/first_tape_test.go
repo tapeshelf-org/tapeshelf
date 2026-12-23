@@ -20,6 +20,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/settings"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 )
 
@@ -94,7 +95,7 @@ func TestFirstTape(t *testing.T) {
 		"second is used":  {[]drives.Drive{drive(nil), second(own)}, "It is T007 of your library.", false},
 		"second is gone":  {[]drives.Drive{second(drive(func(d *drives.Drive) { d.State = drives.StateGone })), drive(nil)}, "No tape in the drive", false},
 	} {
-		vm := newFirstTape(app.FirstTape{Drives: tt.drives, Next: nextTape(t)}, now)
+		vm := newFirstTape(app.FirstTape{Drives: tt.drives, Next: nextTape(t)}, settings.ComputerStates{}, now)
 		var html strings.Builder
 		if err := FirstTape(vm).Render(t.Context(), &html); err != nil {
 			t.Fatal(err)
@@ -108,9 +109,9 @@ func TestFirstTape(t *testing.T) {
 	}
 	lto9 := nextTape(t)
 	lto9.Generation, lto9.Calibrate, lto9.Barcode = 9, 40*time.Minute, "T00001L9"
-	check(t, "first-tape-lto9", FirstTape(newFirstTape(app.FirstTape{Drives: []drives.Drive{drive(func(d *drives.Drive) { d.Generation = 9 })}, Next: lto9}, now)))
-	check(t, "first-tape-no-drive", FirstTape(newFirstTape(app.FirstTape{Next: nextTape(t)}, now)))
-	check(t, "first-tape-start", FirstStart(newFirstTape(app.FirstTape{Drives: []drives.Drive{with(blank())}, Next: nextTape(t)}, now)))
+	check(t, "first-tape-lto9", FirstTape(newFirstTape(app.FirstTape{Drives: []drives.Drive{drive(func(d *drives.Drive) { d.Generation = 9 })}, Next: lto9}, settings.ComputerStates{}, now)))
+	check(t, "first-tape-no-drive", FirstTape(newFirstTape(app.FirstTape{Next: nextTape(t)}, settings.ComputerStates{}, now)))
+	check(t, "first-tape-start", FirstStart(newFirstTape(app.FirstTape{Drives: []drives.Drive{with(blank())}, Next: nextTape(t)}, settings.ComputerStates{}, now)))
 }
 
 // What a job cannot write cannot be started, and the page says what to do instead.
@@ -120,7 +121,7 @@ func TestFirstTapeThatCannotBeWritten(t *testing.T) {
 	} {
 		n := nextTape(t)
 		n.Blocked = blocked
-		vm := newFirstTape(app.FirstTape{Drives: []drives.Drive{with(blank())}, Next: n}, now)
+		vm := newFirstTape(app.FirstTape{Drives: []drives.Drive{with(blank())}, Next: n}, settings.ComputerStates{}, now)
 		if startable(t, vm) || !strings.Contains(vm.Next.Blocked, want) || vm.Hint != "" {
 			t.Errorf("%s: %+v", blocked, vm)
 		}
@@ -155,7 +156,7 @@ func TestFirstTapeAfterTheSetup(t *testing.T) {
 		// A catalog was recovered, and the setup goes on.
 		"recovered": {app.FirstTape{Drives: drive, Next: next, Begun: true}, true, false},
 	} {
-		vm := newFirstTape(tt.state, now)
+		vm := newFirstTape(tt.state, settings.ComputerStates{}, now)
 		if skip := vm.Skip.URL != ""; skip != tt.skip || startable(t, vm) != tt.start || vm.Over == tt.start {
 			t.Errorf("%s: skip %t, %+v", name, skip, vm)
 		}
@@ -183,7 +184,7 @@ func TestFirstTapeBeforeTheScan(t *testing.T) {
 		"scanning":  {[]collection.Collection{unscanned}, scan.Walking, copy.FirstTapeNotScanned, false},
 		"empty":     {[]collection.Collection{empty}, scan.Idle, copy.FirstTapeNoFiles, false},
 	} {
-		vm := newFirstTape(app.FirstTape{Drives: []drives.Drive{with(blank())}}, now)
+		vm := newFirstTape(app.FirstTape{Drives: []drives.Drive{with(blank())}}, settings.ComputerStates{}, now)
 		vm.unscanned(tt.all, scan.Status{State: tt.state})
 		if vm.Empty.Text != tt.want || (vm.Unscanned.Scan != nil) != tt.scan || startable(t, vm) {
 			t.Errorf("%s: %+v", name, vm)
@@ -235,7 +236,7 @@ func TestCompleteTheSetup(t *testing.T) {
 // Without a plan, not even a blank tape can be started.
 func TestNothingPlanned(t *testing.T) {
 	for name, later := range map[string]int{"none": 0, "later": 2} {
-		vm := newFirstTape(app.FirstTape{Drives: []drives.Drive{with(blank())}, Later: later}, now)
+		vm := newFirstTape(app.FirstTape{Drives: []drives.Drive{with(blank())}, Later: later}, settings.ComputerStates{}, now)
 		check(t, "first-tape-plan-"+name, FirstTape(vm))
 		if startable(t, vm) {
 			t.Errorf("%s: nothing is planned, but it can be started", name)

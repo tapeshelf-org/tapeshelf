@@ -129,6 +129,12 @@ const (
 	FirstTapeSeeDrive   = "Check the drive"
 )
 
+// FirstTapeNoDriveIn is for another computer that is connected and has no drive. there is
+// SetupDriveNoneIn.
+func FirstTapeNoDriveIn(there string) string {
+	return there + " Switch the drive on there, and check its cable. It appears here by itself. You can also skip this step: the plan stays, and you start tape 1 later, here or from Overview."
+}
+
 // The side column.
 const (
 	FirstTapeLabel      = "Label"

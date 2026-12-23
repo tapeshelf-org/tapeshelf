@@ -112,6 +112,7 @@ const (
 	SetupOwnDrive     = "tape drive"
 	SetupOwnDataBack  = "Back it up with the rest of your NAS; a copy is also written to every tape."
 	SetupOwnPassed    = "passed into the container."
+	SetupOwnIn        = "in the computer"
 	SetupOwnSimulated = "a simulated drive for development."
 	SetupOwnNoDrive   = "No tape drive"
 	SetupOwnNoDriveIs = "None is connected, or the container does not see it."

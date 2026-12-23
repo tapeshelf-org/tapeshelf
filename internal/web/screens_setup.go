@@ -25,7 +25,7 @@ func setupScreens(s *site) {
 	}
 
 	if a, ok := appFor[setup.StorageApp](s); ok {
-		h := setup.NewStorage(s.render, s.live, a)
+		h := setup.NewStorage(s.render, s.live, a, s.now)
 		s.mux.HandleFunc("GET /setup/storage", access.Read, h.Page)
 		s.mux.HandleFunc("POST /storage/mounts/check", access.Admin, h.Check)
 	}

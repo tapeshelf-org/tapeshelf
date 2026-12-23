@@ -29,9 +29,11 @@ const (
 )
 
 type AccessPageVM struct {
-	Frame  FrameVM
-	Caller CallerVM
-	SignIn templ.Component
+	Frame FrameVM
+	// InSetup means that the setup has not ended, and somebody may want back there.
+	InSetup bool
+	Caller  CallerVM
+	SignIn  templ.Component
 	// Both are nil for somebody who may not see the tokens.
 	Tokens, NewToken templ.Component
 	Call             string // an example for the API

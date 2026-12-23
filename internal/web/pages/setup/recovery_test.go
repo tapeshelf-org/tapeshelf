@@ -28,7 +28,7 @@ func TestTheSetupLeadsToTheRecovery(t *testing.T) {
 		rd := render.New(slog.New(slog.DiscardHandler))
 		live := sse.New(rd, a, eventstream.New(events.New(), a.StillAllowed))
 		AddRecovery(live, needs(needed))
-		html := ask(NewStorage(rd, live, a).Page, "GET", routes.SetupStorage()).Body.String()
+		html := ask(NewStorage(rd, live, a, clock).Page, "GET", routes.SetupStorage()).Body.String()
 		if leads := strings.Contains(html, `href="`+routes.Recovery()+`"`); leads != needed {
 			t.Errorf("the page leads to the recovery: %t, want %t", leads, needed)
 		}

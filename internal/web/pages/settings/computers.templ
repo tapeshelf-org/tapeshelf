@@ -162,19 +162,24 @@ templ facts(all []FactVM) {
 templ Connect() {
 	@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
 		@ui.H2(copy.ElsewhereConnect, "")
-		<p class="small">
-			@askbuffer.Text(copy.ElsewhereConnectIs)
-		</p>
-		<ol class="small settings-connect">
-			<li>{ copy.ElsewhereConnectToken }</li>
-			<li>
-				@askbuffer.Text(copy.ElsewhereConnectFile)
-			</li>
-		</ol>
-		@Copyable(copy.ElsewhereCompose)
-		<p class="hint">{ copy.ElsewhereConnectProxy }</p>
-		<div class="row">
-			@ui.Btn(ui.BtnProps{Label: copy.ElsewhereMakeToken, Href: routes.SettingsAccess(), Size: ui.Size40})
-		</div>
+		@ConnectSteps()
 	}
+}
+
+// ConnectSteps are the steps of Connect, which the setup has too.
+templ ConnectSteps() {
+	<p class="small">
+		@askbuffer.Text(copy.ElsewhereConnectIs)
+	</p>
+	<ol class="small settings-connect">
+		<li>{ copy.ElsewhereConnectToken }</li>
+		<li>
+			@askbuffer.Text(copy.ElsewhereConnectFile)
+		</li>
+	</ol>
+	@Copyable(copy.ElsewhereCompose)
+	<p class="hint">{ copy.ElsewhereConnectProxy }</p>
+	<div class="row">
+		@ui.Btn(ui.BtnProps{Label: copy.ElsewhereMakeToken, Href: routes.SettingsAccess(), Size: ui.Size40})
+	</div>
 }

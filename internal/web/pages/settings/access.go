@@ -9,6 +9,7 @@ import (
 	"github.com/a-h/templ"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/access"
+	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/config"
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
 	"github.com/tapeshelf-org/tapeshelf/internal/token"
@@ -26,6 +27,7 @@ type AccessApp interface {
 
 	CreateToken(ctx context.Context, name string, scopes []string) (token.Token, config.Secret, error)
 	RevokeToken(ctx context.Context, id string) error
+	SetupState(ctx context.Context) (app.SetupState, error)
 }
 
 // The fragments. The tokens are for administrators only, as in the API.
@@ -62,9 +64,15 @@ func (h *AccessHandler) Page(w http.ResponseWriter, r *http.Request) {
 		live.Fail(w, layout.Settings, err)
 		return
 	}
+	begun, err := h.app.SetupState(r.Context())
+	if err != nil {
+		live.Fail(w, layout.Settings, err)
+		return
+	}
 	address := addressOf(r, caller, s)
 	vm := AccessPageVM{
-		Caller: newCaller(caller, s.Access), SignIn: live.Fragment(signInID),
+		InSetup: !begun.Done,
+		Caller:  newCaller(caller, s.Access), SignIn: live.Fragment(signInID),
 		Call: copy.SettingsTokenCall(address), CallNote: callNote(address, caller),
 	}
 	// Nobody else may ask for these fragments, and an error in their place would look as

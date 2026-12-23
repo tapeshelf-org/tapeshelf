@@ -300,21 +300,14 @@ func newComputers(d driveData, away app.Away, start string, now time.Time) Compu
 			continue
 		}
 		card := ComputerVM{ID: computersID + "-off-" + format.Count(i+1), Name: c.name, Sub: copy.ElsewhereComputer, State: copy.ElsewhereOff, Tone: ui.Bad, Drives: cards}
-		if at, ok := d.hub.Off[c.name]; ok { // nothing is wrong
-			card.State, card.Tone, card.Text = copy.PowerSwitchedOff, ui.Muted, []string{copy.PowerOffAt(format.At(at, now))}
-		}
-		since, reason, silent := "", "", false
 		if e := d.hub.Ended; e != nil && e.Computer == c.name {
-			since, reason, silent = format.DateTime(e.At, now), e.Reason, e.Silent
 			card.Sub = copy.ElsewhereToken(e.Name)
 		}
-		off := copy.ElsewhereOffSince(since, reason)
-		if silent {
-			off += " " + copy.ElsewhereSilent
+		why, off := whyAway(d.hub, c.name, now)
+		if off { // nothing is wrong
+			card.State, card.Tone = copy.PowerSwitchedOff, ui.Muted
 		}
-		if card.Text == nil {
-			card.Text = append(card.Text, off)
-		}
+		card.Text = []string{why}
 		n := 0
 		for _, j := range away.Jobs {
 			if waitsFor(j, d.list, c.name) {
@@ -328,12 +321,86 @@ func newComputers(d driveData, away app.Away, start string, now time.Time) Compu
 		}
 		vm.Cards = append(vm.Cards, card)
 	}
-	// A refusal that a connection with the same token has followed is over, such as one of a proxy
-	// that was fixed since.
-	if e := d.hub.Refused; e != nil && !slices.ContainsFunc(d.hub.Agents, func(a remote.AgentState) bool { return a.Name == e.Name && a.Since.After(e.At) }) {
-		vm.Refused = &RefusedAgentVM{At: copy.ElsewhereRefusedAt(format.DateTime(e.At, now), e.From, e.Name), Reason: e.Reason}
-	}
+	vm.Refused = newRefusedAgent(d.hub, now)
 	return vm
+}
+
+// whyAway says why a computer is not connected, and whether tapeshelf has switched it off.
+func whyAway(hub remote.HubState, name string, now time.Time) (why string, off bool) {
+	if at, ok := hub.Off[name]; ok {
+		return copy.PowerOffAt(format.At(at, now)), true
+	}
+	e := hub.Ended
+	if e == nil || e.Computer != name {
+		return copy.ElsewhereOffSince("", ""), false
+	}
+	why = copy.ElsewhereOffSince(format.DateTime(e.At, now), e.Reason)
+	if e.Silent {
+		why += " " + copy.ElsewhereSilent
+	}
+	return why, false
+}
+
+// newRefusedAgent is nil if no computer was refused. A refusal that a connection with the same token
+// has followed is over, such as one of a proxy that was fixed since.
+func newRefusedAgent(hub remote.HubState, now time.Time) *RefusedAgentVM {
+	e := hub.Refused
+	if e == nil || slices.ContainsFunc(hub.Agents, func(a remote.AgentState) bool { return a.Name == e.Name && a.Since.After(e.At) }) {
+		return nil
+	}
+	return &RefusedAgentVM{At: copy.ElsewhereRefusedAt(format.DateTime(e.At, now), e.From, e.Name), Reason: e.Reason}
+}
+
+// ComputerStates is what this page knows of the other computers, for the setup, which says it in a
+// few words.
+type ComputerStates struct {
+	All     []ComputerState
+	Refused *RefusedAgentVM
+}
+
+// ComputerState is one computer.
+type ComputerState struct {
+	Name string
+	// Agent is nil if the computer is not connected. Then Away says why, and Off that tapeshelf has
+	// switched it off.
+	Agent *remote.AgentState
+	Away  string
+	Off   bool
+}
+
+// StatesOf returns the computers that have a card on this page, in the same order. list is that of the
+// registry.
+func StatesOf(hub remote.HubState, list []drives.Drive, now time.Time) ComputerStates {
+	s := ComputerStates{Refused: newRefusedAgent(hub, now)}
+	for _, c := range computersOf(hub, list) {
+		if c.agent != nil {
+			s.All = append(s.All, ComputerState{Name: cmp.Or(c.name, c.agent.From), Agent: c.agent})
+			continue
+		}
+		why, off := whyAway(hub, c.name, now)
+		s.All = append(s.All, ComputerState{Name: c.name, Away: why, Off: off})
+	}
+	return s
+}
+
+// WithoutDrive returns the names of the computers that are connected and offer no drive.
+func (s ComputerStates) WithoutDrive() (names []string) {
+	for _, c := range s.All {
+		if c.Agent != nil && !c.Agent.Connecting && len(c.Agent.Drives) == 0 {
+			names = append(names, c.Name)
+		}
+	}
+	return names
+}
+
+// Offered says whether a computer that is connected has a drive, also one that the jobs do not get yet.
+func (s ComputerStates) Offered() bool {
+	return slices.ContainsFunc(s.All, func(c ComputerState) bool { return c.Agent != nil && len(c.Agent.Drives) > 0 })
+}
+
+// IsAway says whether a computer is known and not connected.
+func (s ComputerStates) IsAway(name string) bool {
+	return slices.ContainsFunc(s.All, func(c ComputerState) bool { return c.Agent == nil && c.Name == name })
 }
 
 // waitsFor says whether a job may run on a drive of a computer.

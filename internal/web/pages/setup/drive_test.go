@@ -16,6 +16,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/selftest"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/settings"
 )
 
 var now = time.Date(2026, 12, 18, 21, 0, 0, 0, time.UTC)
@@ -120,11 +121,11 @@ func TestDriveChecks(t *testing.T) {
 		if name == "none" {
 			ltfs = ""
 		}
-		check(t, "drive-checks-"+name, DriveChecks(newDriveChecks(tested, nil, ltfs, config.AnyDrive)))
+		check(t, "drive-checks-"+name, DriveChecks(newDriveChecks(tested, nil, ltfs, config.AnyDrive, settings.ComputerStates{})))
 		if name == "none" || name == "two" {
 			check(t, "drive-can-"+name, DriveCan(newDriveCan(tested)))
 		}
-		if summary := newDriveSummary(tested, 0); strings.Contains(summary, "found one drive") != (len(connected(tested)) == 1) {
+		if summary := newDriveSummary(tested, 0, settings.ComputerStates{}); strings.Contains(summary, "found one drive") != (len(connected(tested)) == 1) {
 			t.Errorf("%s: %q", name, summary)
 		}
 	}
@@ -149,12 +150,12 @@ func TestTheBoxOfATape(t *testing.T) {
 // TestWhereToLookForADrive: the help begins with what is wrong, and only one drive works.
 func TestWhereToLookForADrive(t *testing.T) {
 	for device, want := range map[string]string{"": copy.SetupDriveNotSet, config.AnyDrive: copy.SetupDriveNoneNow, "/dev/sg3": copy.SetupDriveNotAt("/dev/sg3")} {
-		if got := newDriveChecks(nil, nil, "2.4", device).None; got != want {
+		if got := newDriveChecks(nil, nil, "2.4", device, settings.ComputerStates{}).Help.Here; got != want {
 			t.Errorf("%q: %q, want %q", device, got, want)
 		}
 	}
 	tested := []app.TestedDrive{{Drive: drive(nil)}, {Drive: drive(func(d *drives.Drive) { d.Serial, d.Role, d.State = "HU2", "", drives.StateNew })}}
-	second := newDriveChecks(tested, nil, "2.4", config.AnyDrive).Checks[1]
+	second := newDriveChecks(tested, nil, "2.4", config.AnyDrive, settings.ComputerStates{}).Checks[1]
 	if tests := newDriveTests(tested, now).Tests; second.Text != copy.SetupDriveSecond || second.Link.Href != "" || len(tests) != 1 ||
 		len(second.Do) != 1 || second.Do[0].Label != copy.SettingsDriveInstead || second.Do[0].Target != "#"+driveChecksID || !strings.HasSuffix(second.Do[0].URL, "/adopt") {
 		t.Errorf("the second drive: %+v, and there are %d tests", second, len(tests))
@@ -165,13 +166,13 @@ func TestWhereToLookForADrive(t *testing.T) {
 		tested[i].Role, tested[i].State = "", drives.StateNew
 	}
 	tested[0].State = drives.StateGone
-	checks := newDriveChecks(tested, nil, "2.4", config.AnyDrive).Checks
+	checks := newDriveChecks(tested, nil, "2.4", config.AnyDrive, settings.ComputerStates{}).Checks
 	if strings.HasSuffix(checks[0].ID, tested[0].Serial) || checks[0].Text != copy.SetupDriveChoose || checks[0].Do[0].Label != copy.SettingsDriveUse {
 		t.Errorf("without a drive that gets jobs: %+v", checks[0])
 	}
 	tested[1].Role, tested[1].State = drives.RoleAll, drives.StateIdle
 	tested[0].State = drives.StateNew
-	check(t, "drive-checks-instead", DriveChecks(newDriveChecks(tested, nil, "2.4.9.0", config.AnyDrive)))
+	check(t, "drive-checks-instead", DriveChecks(newDriveChecks(tested, nil, "2.4.9.0", config.AnyDrive, settings.ComputerStates{})))
 }
 
 func TestDriveTests(t *testing.T) {
@@ -295,10 +296,10 @@ func TestRefusedDrives(t *testing.T) {
 	for _, info := range []tape.DriveInfo{{Serial: "HU4", Vendor: "HP", Model: "Ultrium 1840", Generation: 4}, {Vendor: "HP", Model: "DAT 160"}} {
 		refused = append(refused, drives.Refused{DriveInfo: info, Why: tape.Refusal(info, nil)})
 	}
-	if got := newDriveSummary(nil, 2); got != copy.SetupDriveRefused {
+	if got := newDriveSummary(nil, 2, settings.ComputerStates{}); got != copy.SetupDriveRefused {
 		t.Errorf("the page begins with %q", got)
 	}
-	html := check(t, "drive-checks-refused", DriveChecks(newDriveChecks(nil, refused, "2.4.9.0", config.AnyDrive)))
+	html := check(t, "drive-checks-refused", DriveChecks(newDriveChecks(nil, refused, "2.4.9.0", config.AnyDrive, settings.ComputerStates{})))
 	for _, want := range []string{"HP Ultrium 1840 · LTO-4", "This is an LTO-4 drive. tapeshelf keeps everything in LTFS, which needs LTO-5 or newer.", "HP DAT 160", "no LTO drive"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("the page lacks %q", want)
@@ -366,7 +367,7 @@ func TestNothingErases(t *testing.T) {
 	first := func() string {
 		html := ""
 		for _, d := range []drives.Drive{with(tape.Tape{Cartridge: "C", Generation: 5, Content: tape.ContentVolume}), with(tape.Tape{Cartridge: "C", Generation: 5, Content: tape.ContentOther})} {
-			vm := newFirstTape(app.FirstTape{Drives: []drives.Drive{d}, Next: nextTape(t)}, now)
+			vm := newFirstTape(app.FirstTape{Drives: []drives.Drive{d}, Next: nextTape(t)}, settings.ComputerStates{}, now)
 			html += check(t, "first-tape-used-"+d.Loaded.Cartridge.Content.String(), FirstTape(vm)) + check(t, "first-tape-start-disabled", FirstStart(vm))
 		}
 		return html

@@ -1518,6 +1518,23 @@ a.small { color: var(--info); }
 	font-size: var(--text-13);
 }
 .setup-help .settings-copy { margin-block: var(--space-8); }
+/* Where the drive is: two ways, of which each opens its steps. */
+.setup-way {
+	border: 1px solid var(--line-input);
+	border-radius: var(--radius-10);
+	background: var(--inset);
+	color: var(--text-body);
+}
+.setup-way > summary {
+	padding: var(--space-12) var(--space-14);
+	color: var(--text);
+	font-weight: 600;
+	line-height: 20px;
+}
+.setup-way > div {
+	align-items: stretch; /* so that a long line of an example scrolls in its box */
+	padding: 0 var(--space-14) var(--space-14);
+}
 .setup-source {
 	min-width: 180px;
 	color: var(--text-muted);

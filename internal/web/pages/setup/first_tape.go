@@ -17,11 +17,13 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/scan"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/collections"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/settings"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
@@ -34,6 +36,7 @@ type FirstTapeApp interface {
 	CompleteSetup(ctx context.Context, start bool, collection string) (*job.Job, error)
 	Collections(ctx context.Context) ([]collection.Collection, error)
 	Scan(ctx context.Context) (scan.Status, error)
+	DriveAgents() remote.HubState
 }
 
 // The fragments of the step First tape. The names are also the ids of their elements.
@@ -60,7 +63,7 @@ func NewFirstTape(rd render.Renderer, live *sse.Live, a FirstTapeApp, now func()
 			if err != nil {
 				return nil, err
 			}
-			vm := newFirstTape(first, now())
+			vm := newFirstTape(first, settings.StatesOf(h.app.DriveAgents(), first.Drives, now()), now())
 			if vm.Over {
 				return show(vm), nil
 			}
@@ -145,8 +148,8 @@ type EmptyVM struct {
 	Link        ui.Link
 }
 
-func newFirstTape(f app.FirstTape, now time.Time) FirstTapeVM {
-	vm := newPlanned(f, now)
+func newFirstTape(f app.FirstTape, there settings.ComputerStates, now time.Time) FirstTapeVM {
+	vm := newPlanned(f, there, now)
 	if f.Job != nil || f.Begun {
 		vm = newBegun(f)
 	}
@@ -195,14 +198,20 @@ func newBegun(f app.FirstTape) FirstTapeVM {
 	return vm
 }
 
-func newPlanned(f app.FirstTape, now time.Time) FirstTapeVM {
+func newPlanned(f app.FirstTape, there settings.ComputerStates, now time.Time) FirstTapeVM {
 	var vm FirstTapeVM
 	d, found := writer(f.Drives)
 	if !found {
 		vm.Box, vm.State, vm.Tone, vm.How = ui.BoxWarn, copy.FirstTapeNoDrive, ui.Warn, copy.FirstTapeNoDriveHow
 		vm.Link = ui.Link{Label: copy.FirstTapeSeeDrive, Href: routes.Setup()}
+		if names := there.WithoutDrive(); len(names) > 0 {
+			vm.How = copy.FirstTapeNoDriveIn(copy.SetupDriveNoneIn(copy.ElsewhereJoin(names), len(names) > 1))
+		}
 	} else {
 		look(&vm, d, now)
+		if d.State == drives.StateGone && there.IsAway(d.Computer) {
+			vm.How = copy.SetupDriveGoneWith(d.Computer)
+		}
 		if len(f.Drives) > 1 {
 			vm.Facts = joined(vm.Facts, copy.FirstTapeInDrive(modelOf(d)))
 		}

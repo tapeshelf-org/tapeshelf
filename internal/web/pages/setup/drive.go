@@ -17,11 +17,13 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/scsi"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/settings"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
@@ -35,6 +37,7 @@ type DriveApp interface {
 	TestDrive(ctx context.Context, serial string) (*job.Job, error)
 	Versions() app.Versions
 	DriveDevice() string
+	DriveAgents() remote.HubState
 }
 
 var _ DriveApp = (*app.App)(nil)
@@ -85,7 +88,7 @@ func (h *DriveHandler) summary(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return DriveSummary(newDriveSummary(list, len(h.app.RefusedDrives()))), nil
+	return DriveSummary(newDriveSummary(list, len(h.app.RefusedDrives()), h.computers(list))), nil
 }
 
 func (h *DriveHandler) checks(ctx context.Context) (templ.Component, error) {
@@ -93,7 +96,11 @@ func (h *DriveHandler) checks(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return DriveChecks(newDriveChecks(list, h.app.RefusedDrives(), h.app.Versions().LTFS, h.app.DriveDevice())), nil
+	return DriveChecks(newDriveChecks(list, h.app.RefusedDrives(), h.app.Versions().LTFS, h.app.DriveDevice(), h.computers(list))), nil
+}
+
+func (h *DriveHandler) computers(list []app.TestedDrive) settings.ComputerStates {
+	return settings.StatesOf(h.app.DriveAgents(), drivesOf(list), h.now())
 }
 
 func (h *DriveHandler) can(ctx context.Context) (templ.Component, error) {
@@ -120,8 +127,17 @@ type DrivePageVM struct {
 
 // DriveChecksVM is what tapeshelf has found out by itself.
 type DriveChecksVM struct {
-	None   string // what to do if no drive is connected, or ""
+	Help   *DriveHelpVM // nil if a drive is connected
 	Checks []CheckVM
+}
+
+// DriveHelpVM says what to do without a drive.
+type DriveHelpVM struct {
+	Title string
+	// There means that another computer is connected and has no drive. The help is about that one then.
+	There bool
+	Here  string // why tapeshelf finds no drive in its own computer
+	Open  bool   // the steps for this computer are open, because somebody has begun with them
 }
 
 // CheckVM is one thing that tapeshelf has looked at. Tone is what the mark in front of it
@@ -176,12 +192,21 @@ func connected(list []app.TestedDrive) []app.TestedDrive {
 	return slices.DeleteFunc(slices.Clone(list), func(d app.TestedDrive) bool { return d.State == drives.StateGone })
 }
 
-// refused is how many drives are connected that cannot be used.
-func newDriveSummary(list []app.TestedDrive, refused int) string {
+// refused is how many drives are connected that cannot be used, and there are the other computers.
+func newDriveSummary(list []app.TestedDrive, refused int, there settings.ComputerStates) string {
 	switch n := len(connected(list)); n {
 	case 0:
 		if refused > 0 {
 			return copy.SetupDriveRefused
+		}
+		var names []string
+		for _, c := range there.All {
+			if c.Agent != nil && !c.Agent.Connecting {
+				names = append(names, c.Name)
+			}
+		}
+		if len(names) > 0 {
+			return copy.SetupDriveThere(copy.ElsewhereJoin(names), len(names) > 1)
 		}
 		return copy.SetupDriveSearching
 	case 1:
@@ -215,17 +240,14 @@ func drivesOf(list []app.TestedDrive) []drives.Drive {
 }
 
 // newDriveChecks begins with the drives, and ends with what is only advice.
-// device is app.App.DriveDevice.
-func newDriveChecks(list []app.TestedDrive, refused []drives.Refused, ltfs, device string) DriveChecksVM {
+// device is app.App.DriveDevice, and there are the other computers.
+func newDriveChecks(list []app.TestedDrive, refused []drives.Refused, ltfs, device string, there settings.ComputerStates) DriveChecksVM {
 	var vm DriveChecksVM
-	if len(connected(list))+len(refused) == 0 {
-		switch vm.None = copy.SetupDriveNoneNow; device {
-		case config.AnyDrive:
-		case "":
-			vm.None = copy.SetupDriveNotSet
-		default:
-			vm.None = copy.SetupDriveNotAt(device)
-		}
+	// A drive that another computer offers and that cannot be used yet is in the row of the computer,
+	// and one whose computer is away has a row that says so.
+	away := slices.ContainsFunc(list, func(d app.TestedDrive) bool { return there.IsAway(d.Computer) })
+	if len(connected(list))+len(refused) == 0 && !there.Offered() && !away {
+		vm.Help = newDriveHelp(device, there)
 	}
 	vm.Checks = newRefusedChecks(refused)
 	names := nameDrives(drivesOf(list))
@@ -234,6 +256,9 @@ func newDriveChecks(list []app.TestedDrive, refused []drives.Refused, ltfs, devi
 			continue
 		}
 		c := newDriveCheck(d.Drive, names[i])
+		if d.State == drives.StateGone && there.IsAway(d.Computer) {
+			c.Text = copy.SetupDriveGoneWith(d.Computer)
+		}
 		if d.State == drives.StateNew {
 			use := ui.Action{
 				Label: copy.SettingsDriveInstead, Of: names[i], URL: routes.DriveAdopt(d.Serial), Name: "mode", Value: string(app.AdoptReplace),
@@ -247,9 +272,17 @@ func newDriveChecks(list []app.TestedDrive, refused []drives.Refused, ltfs, devi
 		}
 		vm.Checks = append(vm.Checks, c)
 	}
+	vm.Checks = append(vm.Checks, newComputerChecks(there)...)
 	program := CheckVM{ID: driveChecksID + "-ltfs", Tone: ui.Ok, Title: copy.SetupDriveLTFS, Text: copy.SetupDriveLTFSVersion(ltfs) + " " + copy.SetupDriveLTFSOpen}
 	if ltfs == "" {
 		program.Tone, program.Title, program.Text = ui.Warn, copy.SetupDriveNoLTFS, copy.SetupDriveNoLTFSNote
+		here := slices.ContainsFunc(connected(list), func(d app.TestedDrive) bool { return d.Computer == "" })
+		i := slices.IndexFunc(there.All, func(c settings.ComputerState) bool { return c.Agent != nil && c.Agent.Computer.LTFS != "" })
+		if i >= 0 && !here {
+			c := there.All[i]
+			program.Tone, program.Title = ui.Ok, copy.SetupDriveLTFSOn(c.Name)
+			program.Text = copy.SetupDriveLTFSVersion(c.Agent.Computer.LTFS) + " " + copy.SetupDriveLTFSOpen + " " + copy.SetupDriveLTFSOnly
+		}
 	}
 	vm.Checks = append(vm.Checks, program)
 	for i, d := range list {
@@ -264,6 +297,67 @@ func newDriveChecks(list []app.TestedDrive, refused []drives.Refused, ltfs, devi
 	}
 	vm.Checks = append(vm.Checks, CheckVM{ID: driveChecksID + "-cleaning", Tone: ui.Info, Title: copy.SetupDriveCleaning, Text: copy.SetupDriveCleaningNote})
 	return vm
+}
+
+func newDriveHelp(device string, there settings.ComputerStates) *DriveHelpVM {
+	help := &DriveHelpVM{Title: copy.SetupDriveNone, Here: copy.SetupDriveNoneNow, Open: device != ""}
+	switch device {
+	case config.AnyDrive:
+	case "":
+		help.Here = copy.SetupDriveNotSet
+	default:
+		help.Here = copy.SetupDriveNotAt(device)
+	}
+	if names := there.WithoutDrive(); len(names) > 0 {
+		help.There, help.Open = true, false
+		help.Title = copy.SetupDriveNoneThere(copy.ElsewhereJoin(names), len(names) > 1)
+	}
+	return help
+}
+
+// newComputerChecks has a row for each other computer with a drive agent, and one for the last that was
+// refused.
+func newComputerChecks(there settings.ComputerStates) (checks []CheckVM) {
+	more := ui.Link{Label: copy.SetupComputerSettings, Href: routes.SettingsDrives()}
+	for i, c := range there.All {
+		row := CheckVM{ID: driveChecksID + "-computer-" + strconv.Itoa(i+1), Link: more}
+		switch {
+		case c.Off:
+			row.Tone, row.Title, row.Text = ui.Info, copy.SetupComputerOff(c.Name), c.Away
+		case c.Agent == nil:
+			row.Tone, row.Title, row.Text = ui.Bad, copy.SetupComputerAway(c.Name), c.Away
+		case c.Agent.Connecting:
+			row.Tone, row.Title, row.Text = ui.Info, copy.SetupComputerConnecting(c.Name), copy.ElsewhereSaysDrives
+		default:
+			row.Tone, row.Title = ui.Ok, copy.SetupComputerOn(c.Name)
+			row.Text = sayDrives(c.Agent.Drives)
+			if c.Agent.Computer.LTFS == "" && !slices.ContainsFunc(c.Agent.Drives, func(o remote.OfferState) bool { return o.Info.Simulated }) {
+				row.Tone, row.Text = ui.Warn, row.Text+" "+copy.SetupComputerNoLTFS
+			}
+		}
+		row.Text += " "
+		checks = append(checks, row)
+	}
+	if r := there.Refused; r != nil {
+		checks = append(checks, CheckVM{ID: driveChecksID + "-computer-refused", Tone: ui.Warn, Title: copy.ElsewhereRefused, Text: r.At + " " + r.Reason + " ", Link: more})
+	}
+	return checks
+}
+
+// sayDrives names the drives of a computer that is connected, and why the jobs do not get one.
+func sayDrives(all []remote.OfferState) string {
+	if len(all) == 0 {
+		return copy.ElsewhereNoDrive
+	}
+	var names, left []string
+	for _, o := range all {
+		name := copy.SetupDriveName(strings.TrimSpace(o.Info.Vendor+" "+o.Info.Model), format.Generation(o.Info.Generation))
+		names = append(names, name)
+		if o.Left != "" {
+			left = append(left, o.Left)
+		}
+	}
+	return strings.Join(append([]string{copy.SetupComputerDrives(names)}, left...), " ")
 }
 
 // newRefusedChecks is about the drives that tapeshelf cannot use.
@@ -281,16 +375,16 @@ func newRefusedChecks(list []drives.Refused) (checks []CheckVM) {
 // newDriveCheck says whether the drive can be used for what comes next.
 func newDriveCheck(d drives.Drive, name string) CheckVM {
 	c := CheckVM{ID: driveChecksID + "-" + d.Serial, Tone: ui.Warn, Title: copy.SetupDriveName(name, format.Generation(d.Generation))}
-	settings := ui.Link{Label: copy.SetupDriveRoles, Href: routes.SettingsDrives()}
+	roles := ui.Link{Label: copy.SetupDriveRoles, Href: routes.SettingsDrives()}
 	switch {
 	case d.State == drives.StateGone:
 		c.Tone, c.Text = ui.Bad, copy.SetupDriveGone
 		return c
 	case d.State == drives.StateNew:
-		c.Text, c.Link = copy.SetupDriveNew, settings
+		c.Text, c.Link = copy.SetupDriveNew, roles
 		return c
 	case d.Role == drives.RoleReadOnly:
-		c.Text, c.Link = copy.SetupDriveReadOnly, settings
+		c.Text, c.Link = copy.SetupDriveReadOnly, roles
 		return c
 	}
 	c.Tone, c.Text, c.Code = ui.Ok, copy.SetupDriveOn, d.Device

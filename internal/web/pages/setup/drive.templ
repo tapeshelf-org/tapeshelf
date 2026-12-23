@@ -58,8 +58,8 @@ templ DriveSummary(text string) {
 // DriveChecks is what tapeshelf has found out by itself.
 templ DriveChecks(vm DriveChecksVM) {
 	<section id="setup-drive-checks" class="setup-checks" aria-label={ copy.SetupDriveChecks }>
-		if vm.None != "" {
-			@noDrive(vm.None)
+		if vm.Help != nil {
+			@noDrive(*vm.Help)
 		}
 		for _, c := range vm.Checks {
 			@checkRow(c)
@@ -103,28 +103,62 @@ templ mark(tone ui.Tone) {
 	</span>
 }
 
-// noDrive is the help of docs/product.md, "Tape drives".
-templ noDrive(now string) {
+// noDrive is the help of docs/product.md, "Tape drives". The two ways to a drive are closed at first, so
+// that both are in sight, also on a phone.
+templ noDrive(vm DriveHelpVM) {
 	@ui.Box(ui.BoxProps{Kind: ui.BoxWarn}) {
-		@ui.H2(copy.SetupDriveNone, "")
-		<p class="small">{ now }</p>
-		<ol class="setup-help">
-			<li>{ copy.SetupDrivePower }</li>
-			<li>
-				{ copy.SetupDriveHost } <code>{ copy.SetupDriveHostPath }</code>.
-				{ copy.SetupDriveModule } <code>{ copy.SetupDriveHostLoad }</code>.
-			</li>
-			<li>
-				{ copy.SetupDriveCompose }
-				@settings.Copyable(copy.DrivesCompose)
-				{ copy.SetupDriveRestart } <code>{ copy.SetupDriveHostUp }</code>.
-			</li>
-		</ol>
-		<p class="small">
-			{ copy.SetupDriveElsewhere }
-			<a href={ routes.SettingsDrives() }>{ copy.SetupDriveElsewhereLink }</a>
-		</p>
+		@ui.H2(vm.Title, "")
+		if vm.There {
+			<p class="small">{ copy.SetupDriveThereDo }</p>
+			<ol class="setup-help">
+				<li>{ copy.SetupDrivePower }</li>
+				<li>
+					{ copy.SetupDriveThereHost } <code>{ copy.SetupDriveHostPath }</code>. { copy.SetupDriveThereLoad }
+					@settings.Copyable(copy.SetupDriveThereUp)
+				</li>
+			</ol>
+			<p class="small">{ copy.SetupDriveThereWait }</p>
+			@way("setup-drive-here", copy.SetupDriveHereToo, vm.Open) {
+				@driveHere(vm.Here)
+			}
+		} else {
+			<p class="small">{ copy.SetupDriveWhere }</p>
+			@way("setup-drive-here", copy.SetupDriveHere, vm.Open) {
+				@driveHere(vm.Here)
+			}
+			@way("setup-drive-elsewhere", copy.SetupDriveElsewhere, false) {
+				<p class="small">{ copy.SetupDriveReturn }</p>
+				@settings.ConnectSteps()
+			}
+		}
 	}
+}
+
+// way is one of the ways to a drive, with its steps inside.
+templ way(id, title string, open bool) {
+	<details id={ id } class="setup-way" open?={ open }>
+		<summary>{ title }</summary>
+		<div class="stack stack--tight">
+			{ children... }
+		</div>
+	</details>
+}
+
+// driveHere are the steps for a drive in the computer that runs tapeshelf. why is what is wrong now.
+templ driveHere(why string) {
+	<p class="small">{ why }</p>
+	<ol class="setup-help">
+		<li>{ copy.SetupDrivePower }</li>
+		<li>
+			{ copy.SetupDriveHost } <code>{ copy.SetupDriveHostPath }</code>.
+			{ copy.SetupDriveModule } <code>{ copy.SetupDriveHostLoad }</code>.
+		</li>
+		<li>
+			{ copy.SetupDriveCompose }
+			@settings.Copyable(copy.DrivesCompose)
+			{ copy.SetupDriveRestart } <code>{ copy.SetupDriveHostUp }</code>.
+		</li>
+	</ol>
 }
 
 // DriveCan says which tapes to buy.

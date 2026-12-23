@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/a-h/templ"
 
@@ -15,9 +16,11 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/storage"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/settings"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
@@ -29,6 +32,7 @@ type StorageApp interface {
 	Storage(ctx context.Context) (app.Storage, error)
 	CheckStorage(ctx context.Context) (app.Storage, error)
 	Buffer(ctx context.Context) (app.Buffer, error)
+	DriveAgents() remote.HubState
 }
 
 var _ StorageApp = (*app.App)(nil)
@@ -44,12 +48,13 @@ type StorageHandler struct {
 	render render.Renderer
 	live   *sse.Live
 	app    StorageApp
+	now    func() time.Time
 }
 
 // NewStorage registers the fragments of the step Storage. What they say about a speed
 // depends on the drive.
-func NewStorage(rd render.Renderer, live *sse.Live, a StorageApp) *StorageHandler {
-	h := &StorageHandler{render: rd, live: live, app: a}
+func NewStorage(rd render.Renderer, live *sse.Live, a StorageApp, now func() time.Time) *StorageHandler {
+	h := &StorageHandler{render: rd, live: live, app: a, now: now}
 	live.Add(mountsID, access.Read, h.mounts, events.SetupUpdated{}, events.DriveUpdated{})
 	live.Add(notesID, access.Read, h.notes, events.SetupUpdated{}, events.DriveUpdated{})
 	return h
@@ -85,7 +90,7 @@ func (h *StorageHandler) notes(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return StorageNotes(newStorageNotes(s, b.Sources)), nil
+	return StorageNotes(newStorageNotes(s, b.Sources, settings.StatesOf(h.app.DriveAgents(), s.Drives, h.now()))), nil
 }
 
 // StoragePageVM has the fragments, which load themselves.
@@ -250,8 +255,8 @@ func stagingWorks(s app.Storage) bool {
 	})
 }
 
-func newStorageNotes(s app.Storage, sources []buffer.Source) StorageNotesVM {
-	vm := StorageNotesVM{Advice: append(needBuffer(sources), newAdvice(s, sources)...), Own: newOwn(s)}
+func newStorageNotes(s app.Storage, sources []buffer.Source, there settings.ComputerStates) StorageNotesVM {
+	vm := StorageNotesVM{Advice: append(needBuffer(sources), newAdvice(s, sources)...), Own: newOwn(s, there)}
 	if len(vm.Advice) > 0 {
 		return vm
 	}
@@ -384,7 +389,7 @@ func factsOf(s app.Storage) copy.StorageFacts {
 	return facts
 }
 
-func newOwn(s app.Storage) []OwnVM {
+func newOwn(s app.Storage, there settings.ComputerStates) []OwnVM {
 	var all []OwnVM
 	for _, o := range s.Own {
 		all = append(all, newOwnFolder(o, s))
@@ -392,16 +397,25 @@ func newOwn(s app.Storage) []OwnVM {
 	drivesHere := slices.DeleteFunc(slices.Clone(s.Drives), func(d drives.Drive) bool { return d.State == drives.StateGone })
 	for _, d := range drivesHere {
 		vm := OwnVM{Tone: ui.Ok, Path: d.Device, What: copy.SetupOwnDrive, Text: modelOf(d) + " " + copy.SetupOwnPassed}
+		if d.Computer != "" {
+			vm.Text = modelOf(d) + " " + copy.SetupOwnIn + " " + d.Computer + "."
+		}
 		if d.Simulated {
 			vm.Text = modelOf(d) + ", " + copy.SetupOwnSimulated
 		}
 		all = append(all, vm)
 	}
 	if len(drivesHere) == 0 {
-		all = append(all, OwnVM{
+		vm := OwnVM{
 			Tone: ui.Warn, Path: copy.SetupOwnNoDrive, Plain: true, Text: copy.SetupOwnNoDriveIs,
 			Link: ui.Link{Label: copy.SetupOwnCheck, Href: routes.Setup()},
-		})
+		}
+		if names := there.WithoutDrive(); len(names) > 0 {
+			vm.Text = copy.SetupDriveNoneIn(copy.ElsewhereJoin(names), len(names) > 1)
+		} else if i := slices.IndexFunc(s.Drives, func(d drives.Drive) bool { return there.IsAway(d.Computer) }); i >= 0 {
+			vm.Text = copy.SetupDriveGoneWith(s.Drives[i].Computer)
+		}
+		all = append(all, vm)
 	}
 	return all
 }

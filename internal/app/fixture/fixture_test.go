@@ -305,7 +305,7 @@ var actions = []string{
 }
 
 // notActions begin with such a verb and only answer a question.
-var notActions = []string{"Settings", "Changes", "ChangedFiles", "ChangedFolders"}
+var notActions = []string{"Settings", "SetupState", "Changes", "ChangedFiles", "ChangedFolders"}
 
 func isAction(method string) bool {
 	return !slices.Contains(notActions, method) && slices.ContainsFunc(actions, func(verb string) bool { return strings.HasPrefix(method, verb) })

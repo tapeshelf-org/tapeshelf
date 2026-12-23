@@ -4,12 +4,14 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -34,6 +36,8 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/blanktape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/remote"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/selftest"
 	"github.com/tapeshelf-org/tapeshelf/internal/web"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/demo"
@@ -457,6 +461,12 @@ func TestSetupPlanInDemoMode(t *testing.T) {
 // the simulated drive, which is connected when find is called.
 func setupSite(t *testing.T) (site string, a *app.App, sim *simulator.Simulator, find func()) {
 	t.Helper()
+	return setupSiteOf(t, nil)
+}
+
+// setupSiteOf is setupSite. With a hub, it has the drives of other computers only.
+func setupSiteOf(t *testing.T, hub *remote.Hub) (site string, a *app.App, sim *simulator.Simulator, find func()) {
+	t.Helper()
 	must := func(err error) {
 		t.Helper()
 		if err != nil {
@@ -466,7 +476,12 @@ func setupSite(t *testing.T) (site string, a *app.App, sim *simulator.Simulator,
 	log, st, bus := slog.New(slog.NewTextHandler(t.Output(), nil)), storetest.New(t), events.New()
 	sim, err := simulator.Open(t.TempDir())
 	must(err)
-	registry, err := drives.Open(t.Context(), log, st, bus, sim.Find)
+	source := sim.Find
+	if hub != nil {
+		hub.Tell(func() { bus.Publish(events.DriveUpdated{}) })
+		source = hub.Drives
+	}
+	registry, err := drives.Open(t.Context(), log, st, bus, source)
 	must(err)
 	cfg, err := config.Load([]string{"TAPESHELF_DATA_DIR=" + t.TempDir()})
 	must(err)
@@ -481,6 +496,9 @@ func setupSite(t *testing.T) (site string, a *app.App, sim *simulator.Simulator,
 	must(os.WriteFile(filepath.Join(root, "readme.txt"), []byte("hello"), 0o644))
 	folders := storage.New(storage.Config{Root: root, Data: cfg.DataDir.Value, Staging: root + "-none", Log: log, Bus: bus})
 	a = app.New(log, st, registry, engine, app.Versions{})
+	if hub != nil {
+		a.UseDriveAgents(hub)
+	}
 	a.UseSettings(current)
 	a.UseLibrary(tapes)
 	a.UseStorage(folders, current.Get)
@@ -526,6 +544,67 @@ func TestSetupDrive(t *testing.T) {
 	// Nothing was written, so there is nothing to ask about.
 	p.run(`[...document.querySelectorAll("#setup-drive-tests button")].find(b => b.textContent.includes("Cancel test")).click()`)
 	p.waitUntil("the test is cancelled", shows("#setup-drive-tests", "Cancelled")+" && "+shows("#setup-drive-tests", "Run again"))
+}
+
+// TestSetupDriveInAnotherComputer has the first step open while the computer with the drive connects
+// without one, gets its drive, and is switched off. Nobody loads the page again.
+func TestSetupDriveInAnotherComputer(t *testing.T) {
+	t.Parallel()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	hub := remote.NewHub(remote.HubOptions{Log: slog.New(slog.NewTextHandler(t.Output(), nil)), Valid: func(context.Context, string) error { return nil }})
+	t.Cleanup(hub.Close)
+	site, _, _, find := setupSiteOf(t, hub)
+	find()
+	wide, phone := open(t, site+routes.Setup()), openSized(t, site+routes.Setup(), 390, 844)
+	both := func(what, expression string) {
+		t.Helper()
+		for _, p := range []*page{wide, phone} {
+			p.waitUntil(what, expression)
+		}
+		phone.run(`for (const d of document.querySelectorAll("details")) d.open = true`)
+		if got := value[string](phone, tooWide) + value[string](phone, tooSmall); got != "" {
+			t.Errorf("when %s, on a phone: %s", what, got)
+		}
+	}
+	const (
+		checks = "#setup-drive-checks"
+		row    = "#setup-drive-checks-computer-1"
+	)
+	both("both ways are there", shows(checks, "No tape drive found")+` && document.querySelectorAll(".setup-way > summary").length === 2 && !document.querySelector("`+row+`")`)
+	wide.click("#setup-drive-elsewhere > summary")
+	wide.waitUntil("the way to the token is open", `document.querySelector("#setup-drive-elsewhere a[href='`+routes.SettingsAccess()+`']").checkVisibility()`)
+
+	shelf, err := fake.Open(t.TempDir())
+	must(err)
+	drive, err := shelf.AddDrive(fake.DriveOptions{Serial: "HU2", Generation: 5, Speed: fake.Instant})
+	must(err)
+	var cabled atomic.Bool
+	agent := remote.NewAgent(remote.AgentOptions{
+		Log: slog.New(slog.DiscardHandler), Computer: remote.Computer{Name: "workshop", LTFS: "2.4.9.0"},
+		Drives: func(context.Context) ([]tape.Drive, error) {
+			if !cabled.Load() {
+				return nil, nil
+			}
+			return []tape.Drive{drive}, nil
+		},
+	})
+	t.Cleanup(func() { agent.Shutdown(context.Background()) })
+	main, other := net.Pipe()
+	go func() { _ = agent.Serve(other) }()
+	must(hub.Accept(t.Context(), remote.Arrival{Token: "1", Name: "Workshop drive", Upgrade: remote.Upgrade}, func() (net.Conn, error) { return main, nil }))
+	both("the computer is there, without a drive", shows(row, "workshop is connected")+" && "+shows(checks, "workshop is connected, but has no tape drive yet")+
+		" && !"+shows(checks, "No tape drive found")+" && "+shows("#setup-drive-summary", "workshop is connected"))
+
+	cabled.Store(true)
+	both("its drive is there", shows(row, "Its tape drive is")+" && "+shows("#setup-drive-summary", "found one drive")+` && !document.querySelector(".setup-way")`)
+
+	agent.Shutdown(t.Context())
+	both("the computer is off", shows(row, "workshop is not connected")+" && "+shows(checks, "The drive is in workshop, which is not connected."))
 }
 
 // TestSetupStorage has a check that somebody else has started, whose result comes with the

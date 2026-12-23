@@ -44,6 +44,11 @@ func (a *App) DriveTests(context.Context) ([]app.TestedDrive, error) {
 
 func (a *App) TestDrive(context.Context, string) (*job.Job, error) { return nil, Refused() }
 
+// SetupState has no checklist, because Overview gets its own sample.
+func (a *App) SetupState(context.Context) (app.SetupState, error) {
+	return app.SetupState{Done: a.scenario != FreshInstall}, nil
+}
+
 // CompleteSetup is refused, as every other action. Overview has its sample all the same.
 func (a *App) CompleteSetup(context.Context, bool, string) (*job.Job, error) { return nil, Refused() }
 

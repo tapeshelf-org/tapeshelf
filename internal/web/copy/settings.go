@@ -487,6 +487,8 @@ func SettingsNotifyLonger(than string) string {
 // Access & API.
 const (
 	SettingsAccessSub = "Who can open tapeshelf, and how other programs reach it."
+	// SettingsAccessInSetup is beside a link back to the setup.
+	SettingsAccessInSetup = "The setup is not finished yet. You can make a token here first, for example for a computer with a tape drive, and go on afterwards."
 
 	SettingsSignIn = "Sign-in"
 

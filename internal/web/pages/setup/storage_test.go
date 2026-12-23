@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/app/fixture"
@@ -12,8 +13,11 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/storage"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/settings"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 )
+
+func clock() time.Time { return fixture.Now }
 
 const mb = int64(1_000_000)
 
@@ -21,7 +25,7 @@ func TestStoragePage(t *testing.T) {
 	for _, s := range fixture.Scenarios {
 		a := fixture.Open(s)
 		rd, live := newLive(a)
-		rec := ask(NewStorage(rd, live, a).Page, "GET", "/setup/storage")
+		rec := ask(NewStorage(rd, live, a, clock).Page, "GET", "/setup/storage")
 		checkPage(t, "storage-page-"+string(s), rec, mountsID, notesID)
 	}
 }
@@ -71,7 +75,7 @@ func TestStorageStates(t *testing.T) {
 	} {
 		s := sampleStorage(t, change)
 		check(t, "storage-mounts-"+name, Mounts(newMounts(s)))
-		check(t, "storage-notes-"+name, StorageNotes(newStorageNotes(s, nil)))
+		check(t, "storage-notes-"+name, StorageNotes(newStorageNotes(s, nil, settings.ComputerStates{})))
 	}
 }
 
@@ -133,7 +137,7 @@ func TestNeedsBuffer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	vm := newStorageNotes(sampleStorage(t, func(*app.Storage) {}), b.Sources)
+	vm := newStorageNotes(sampleStorage(t, func(*app.Storage) {}), b.Sources, settings.ComputerStates{})
 	first := vm.Advice[0]
 	if first.Title != "/storage/cloud is too slow for the drive" || first.Link.Href != routes.SettingsBuffer() ||
 		!strings.Contains(first.Text, "at 18 MB/s, and the drive needs at least 47 MB/s. A full LTO-5 tape would stop about 3,615 times") {
@@ -178,7 +182,7 @@ func (a *checker) CheckStorage(context.Context) (app.Storage, error) {
 func TestCheckAgain(t *testing.T) {
 	a := &checker{App: fixture.Open(fixture.FreshInstall)}
 	rd, live := newLive(a.App)
-	h := NewStorage(rd, live, a)
+	h := NewStorage(rd, live, a, clock)
 	if rec := ask(h.Check, "POST", "/storage/mounts/check"); rec.Code != 200 || !strings.HasPrefix(rec.Body.String(), `<section id="`+mountsID+`"`) || a.checks != 1 {
 		t.Errorf("%d after %d checks: %s", rec.Code, a.checks, rec.Body)
 	}
