@@ -80,7 +80,23 @@ Two collections never have the same name, because their tapes would look the sam
 
 Caches of programs, the bins of desktops and the notes that file browsers leave behind are never worth a tape. A list of patterns leaves them out of every collection.
 
-- **One list for all collections.** It is on the step Your data of the setup and on Settings › Catalog, as chips that can be removed and a field to add one. A new catalog has `node_modules/`, `.cache/`, `.Trash*/`, `*.tmp`, `Thumbs.db` and `.DS_Store`, and so has one from before this rule. The list keeps its order, has at most 100 patterns, and can be empty. No environment variable sets it, as none sets the folders that are left out on purpose.
+- **One list for all collections.** It is on the step Your data of the setup and on Settings › Catalog, as chips that can be removed and a field to add one. A new catalog has the names of the table below. The list keeps its order, has at most 100 patterns, and can be empty. No environment variable sets it, as none sets the folders that are left out on purpose.
+- **What a new catalog has on it**, and why. Only names that a system or a program gives to a folder of its own are on it, because somebody's own files must not be left out by surprise:
+
+  | Names | What is in there |
+  | --- | --- |
+  | `node_modules/`, `.cache/`, `*.tmp` | what programs download or calculate, and make again |
+  | `.Trash*/` | the bins of Linux desktops and of macOS |
+  | `Thumbs.db`, `.DS_Store` | notes of the file browsers of Windows and macOS |
+  | `@Recycle/`, `@Recently-Snapshot/`, `.@__thumb/` | QNAP: the bin of a share, its snapshots, and small pictures |
+  | `#recycle/`, `#snapshot/`, `@eaDir/`, `@tmp/` | Synology: the bin of a share (also on TerraMaster), its snapshots, small pictures and other data about files, and temporary files |
+  | `.zfs/` | ZFS, such as on TrueNAS: the snapshots of a dataset |
+  | `.recycle/`, `.Recycle.Bin/` | the bin of a share of Samba, and that of the plugin Recycle Bin of Unraid |
+  | `$RECYCLE.BIN/`, `System Volume Information/` | Windows: the bin of a disk, and what the system keeps about it |
+  | `.Spotlight-V100/`, `.fseventsd/`, `.TemporaryItems/` | macOS: the index of the search, the journal of changes, and temporary files |
+  | `lost+found/` | ext4: pieces of files that a repair of the file system has found |
+
+- **An older catalog gets a longer list only if nobody has changed its own.** The first six names came to every catalog, because there was no list before. The others come with an update of tapeshelf if the list still is exactly those six in their order. A list that somebody has changed, also an empty one, is never changed by itself; the user guide has the names, to add them by hand. The new names count from the next scan, as if somebody had added them, and the box names them until then.
 - **A pattern is a name, not a path, and matches at any depth** below the storage folder. One that ends with `/` matches folders, any other one files. `*` stands for any number of characters, also none, and `?` for one; every other character stands for itself, also `[` and `\`. Capital letters are not the same as small ones. A pattern has no `/` except at its end, is not `.` or `..`, has at most 255 bytes, and has a character besides `*` and `?`, so that no pattern leaves out everything. Spaces at its ends are removed, and a pattern that is there already is not added again.
 - **A folder that a pattern matches is left out with everything in it**, as a folder that is left out on purpose, and the nearest folder above a file still decides. So a folder of a collection inside it is archived, and so is a folder of a collection that a pattern matches, because somebody has chosen it by its path. A file that a pattern matches is left out in any folder. The marker `.tapeshelf-item` is never left out.
 - **A scan does not record what a pattern matches**: it gets no place in the catalog, no item, and nothing of it waits for a tape. The scan still lists these folders, to count them, and the totals of folders in no collection, from which suggestions are made, have their files, as they have those of folders that are left out on purpose.

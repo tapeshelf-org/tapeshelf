@@ -63,11 +63,31 @@ tapeshelf never changes, moves or deletes a file in these folders.
 
 For a folder: **Leave out** next to a folder under **Not in a collection** says that you do not want it on tape. It is then in the line below, such as "2 folders left out on purpose". Open the line and press **Put back** if you change your mind.
 
-For names: some files are never worth a tape, wherever they are. **Settings › Catalog & previews** has the box **Always left out**, with names such as `.DS_Store`, `*.tmp` and `node_modules/`. It counts for all collections.
+For names: some files are never worth a tape, wherever they are. **Settings › Catalog & previews** has the box **Always left out**, with names such as `.DS_Store`, `*.tmp` and `node_modules/`. It counts for all collections, and you can change it.
 
 - Type a name and press **Add**. A name that ends with `/` leaves out folders with everything in them, any other one leaves out files. `*` stands for any characters, and `?` for one.
 - A change counts from the next scan. The box then says how much was left out.
-- What is on tape already stays there. The × next to a name brings its files back into their collections at the next scan.
+- What is on tape already stays there, and you can still find and restore it. The × next to a name brings its files back into their collections at the next scan.
+- In a Snapshot collection, the next snapshot counts such files as deleted, because it does not have them any more. The snapshots before keep them.
+
+These names are on the list from the start:
+
+| Names | What is in there |
+| --- | --- |
+| `node_modules/`, `.cache/`, `*.tmp` | what programs download or calculate, and can make again |
+| `.Trash*/` | the bins of Linux desktops and of macOS |
+| `Thumbs.db`, `.DS_Store` | notes of the file browsers of Windows and macOS |
+| `@Recycle/`, `@Recently-Snapshot/`, `.@__thumb/` | QNAP: deleted files, snapshots of the share, small pictures |
+| `#recycle/`, `#snapshot/`, `@eaDir/`, `@tmp/` | Synology: deleted files (TerraMaster too), snapshots of the share, small pictures and data about files, temporary files |
+| `.zfs/` | TrueNAS and others with ZFS: snapshots |
+| `.recycle/`, `.Recycle.Bin/` | deleted files of a Samba share, and of a share on Unraid with the plugin Recycle Bin |
+| `$RECYCLE.BIN/`, `System Volume Information/` | Windows: deleted files, and what the system keeps about a disk |
+| `.Spotlight-V100/`, `.fseventsd/`, `.TemporaryItems/` | macOS: the index of the search, a journal of changes, temporary files |
+| `lost+found/` | Linux: pieces of files that a repair of the disk has found. Look into it after a repair |
+
+- If you keep something of your own in a folder with one of these names, press the × next to the name, or give the folder another name on the NAS.
+- If your tapeshelf is older than the names of QNAP, Synology and the other systems on this list, they come with the update, as long as you have never changed the list. If you have, it stays as it is: add the names that you want.
+- A folder with snapshots counts with everything that it shows, so the box can say more than the share holds.
 
 ## Items
 

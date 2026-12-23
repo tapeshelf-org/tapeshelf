@@ -22,7 +22,12 @@ func TestPatternsAreKept(t *testing.T) {
 		})
 		return list
 	}
-	if got, want := patterns(), []string{"node_modules/", ".cache/", ".Trash*/", "*.tmp", "Thumbs.db", ".DS_Store"}; !slices.Equal(got, want) {
+	want := []string{
+		"node_modules/", ".cache/", ".Trash*/", "*.tmp", "Thumbs.db", ".DS_Store",
+		"@Recycle/", "@Recently-Snapshot/", ".@__thumb/", "#recycle/", "#snapshot/", "@eaDir/", "@tmp/", ".zfs/", ".recycle/", ".Recycle.Bin/",
+		"$RECYCLE.BIN/", "System Volume Information/", ".Spotlight-V100/", ".fseventsd/", ".TemporaryItems/", "lost+found/",
+	}
+	if got := patterns(); !slices.Equal(got, want) {
 		t.Errorf("a new catalog has %q, want %q", got, want)
 	}
 	for _, list := range [][]string{{"z/", "*.iso", "a"}, {}, {"*.tmp"}} {

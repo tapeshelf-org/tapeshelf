@@ -512,6 +512,55 @@ func TestOldCatalogsKnowTheTapesOfRenamedFolders(t *testing.T) {
 	}
 }
 
+// A catalog from before the system folders of a NAS were on the list of names gets them if
+// nobody has changed its list. Every other list stays exactly as it is.
+func TestOldCatalogsLeaveOutSystemFolders(t *testing.T) {
+	const first = "202612232120_add_system_folders_left_out.sql"
+	before := testMigrations(t, nil).(fstest.MapFS)
+	if before[first] == nil {
+		t.Fatalf("there is no migration %s", first)
+	}
+	maps.DeleteFunc(before, func(name string, _ *fstest.MapFile) bool { return name >= first })
+	// One such catalog for all cases, because all migrations take seconds under the race detector.
+	made := t.TempDir()
+	s, err := open(t.Context(), made, before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustClose(t, s)
+	catalog, err := os.ReadFile(filepath.Join(made, "catalog.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const old = "node_modules/ .cache/ .Trash*/ *.tmp Thumbs.db .DS_Store"
+	for _, tt := range []struct{ name, change, want string }{
+		{"nobody has changed it", "", old + " @Recycle/ @Recently-Snapshot/ .@__thumb/ #recycle/ #snapshot/ @eaDir/ @tmp/ .zfs/ .recycle/ .Recycle.Bin/" +
+			" $RECYCLE.BIN/ System Volume Information/ .Spotlight-V100/ .fseventsd/ .TemporaryItems/ lost+found/"},
+		{"empty", "DELETE FROM left_out_patterns", ""},
+		{"one is gone", "DELETE FROM left_out_patterns WHERE position = 6", strings.TrimSuffix(old, " .DS_Store")},
+		{"one is new", "INSERT INTO left_out_patterns VALUES (7, '@Recycle/')", old + " @Recycle/"},
+		{"one is another", "UPDATE left_out_patterns SET pattern = '*.iso' WHERE position = 4", strings.Replace(old, "*.tmp", "*.iso", 1)},
+		{"another order", "UPDATE left_out_patterns SET position = 9 WHERE position = 1", strings.TrimPrefix(old, "node_modules/ ") + " node_modules/"},
+	} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "catalog.db"), catalog, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		s, err := open(t.Context(), dir, before)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tt.change != "" {
+			mustExec(t, s, tt.change)
+		}
+		mustClose(t, s)
+		s = mustOpen(t, dir, nil)
+		if got := query[string](t, s.readers, "SELECT coalesce(group_concat(pattern, ' '), '') FROM (SELECT pattern FROM left_out_patterns ORDER BY position)"); got != tt.want {
+			t.Errorf("%s: the list is %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}
+
 // What was moved before dirs.moved_files existed is counted as the triggers count it.
 func TestOldCatalogsKnowTheirMovedFiles(t *testing.T) {
 	const first = "202612202240_add_moved_files.sql"

@@ -45,7 +45,7 @@ func TestCheckPatterns(t *testing.T) {
 func TestPatternsInTheLayout(t *testing.T) {
 	t.Parallel()
 	l := newLibrary(t, "games/a/node_modules/keep", "work/.cache", "vm/node_modules")
-	if got, err := l.Patterns(t.Context()); err != nil || len(got) != 6 || got[0] != "node_modules/" || got[5] != ".DS_Store" {
+	if got, err := l.Patterns(t.Context()); err != nil || len(got) != 22 || got[0] != "node_modules/" || got[21] != "lost+found/" {
 		t.Errorf("a new catalog has %q, %v", got, err)
 	}
 	l.create("A", collection.Archive, "games")

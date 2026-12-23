@@ -196,6 +196,7 @@ func TestLeftOutCount(t *testing.T) {
 	changes := bus.Subscribe()
 	defer changes.Close()
 	const url = "/api/v1/storage/exclusions"
+	c.call("PUT", url, `{"patterns":["node_modules/",".cache/",".Trash*/","*.tmp","Thumbs.db",".DS_Store"]}`)
 	s := c.scanStatus(changes, "POST", scanURL, "", 202)
 	at := s.StartedAt.UTC().Format(time.RFC3339Nano)
 	counted := `"left_out":{"counted_at":"` + at + `","patterns":[`

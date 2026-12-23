@@ -15,6 +15,11 @@ import (
 func TestPatternsChangeNothingOnTheNASOrOnATape(t *testing.T) {
 	play(t, setup{}, func(t *testing.T, s *scenario) {
 		slug := s.games()
+		// The bin of the share is archived, as before the list had the system folders.
+		list := send[struct{ Patterns []string }](s, http.MethodGet, "/api/v1/storage/exclusions", nil).Patterns
+		send[object](s, http.MethodPut, "/api/v1/storage/exclusions", object{"patterns": []string{}})
+		s.nas.write("games/Game 01 (Europe)/@Recycle/deleted.bin", []byte("deleted by somebody, and on a tape"))
+		s.scan()
 		tp := s.blank()
 		s.insert(tp)
 		s.wait(s.archive(slug), "done")
@@ -40,7 +45,14 @@ func TestPatternsChangeNothingOnTheNASOrOnATape(t *testing.T) {
 			}
 		}
 
-		send[object](s, http.MethodPut, "/api/v1/storage/exclusions", object{"patterns": []string{"media/", "*.iso"}})
+		send[object](s, http.MethodPut, "/api/v1/storage/exclusions", object{"patterns": list})
+		s.scan()
+		same("with the list of a new catalog")
+		if c := s.collection(slug); c.Stats.Files != int64(len(nas))-1 {
+			t.Errorf("the collection has %d files, want all %d except the one in the bin", c.Stats.Files, len(nas))
+		}
+
+		send[object](s, http.MethodPut, "/api/v1/storage/exclusions", object{"patterns": []string{"media/", "*.iso", "@Recycle/"}})
 		s.scan()
 		same("with the patterns")
 		if c := s.collection(slug); c.Stats.Files != 2 { // the empty .nomedia of each game

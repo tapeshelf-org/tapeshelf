@@ -409,7 +409,7 @@ type ScanStatus struct {
 type Exclusions struct {   // what no collection gets; see "Names that are always left out" in product.md
     Paths    []string      // folders left out on purpose
     // names at any depth, in their order: "node_modules/" for folders, "*.tmp" for files; at most 100
-    Patterns []string
+    Patterns []string      // a new catalog has some; product.md lists them
     LeftOut  struct {      // what the patterns left out at the last scan that ended complete or incomplete
         CountedAt *time.Time // when it began; null before the first one
         Patterns  []struct{ Pattern string; Files, Bytes int64 } // without a pattern that was added since

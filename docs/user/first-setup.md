@@ -101,7 +101,7 @@ Then:
 3. **Not in a collection** lists the folders that belong to no collection, each with what tapeshelf knows about it. **Add to collection…** opens the same dialog for this folder. **Leave out** keeps it off tape; such folders are listed below, each with **Put back**.
 4. Each collection shows its most important settings: which level of folders is one item, whether small files are packed together, how many copies it keeps, and **Start a new volume when** a certain amount is waiting. Every change is saved at once. **More** opens the page of the collection with all its settings. An item is never split across tapes.
 5. A folder that you have just added has not been scanned yet, and the page says so, with **Scan now**. Press it, so that the plan can count its files.
-6. **Always left out** has the names that no collection gets, such as `.DS_Store`. Type another one and press **Add**.
+6. **Always left out** has the names that no collection gets, such as `.DS_Store` and the bins of a NAS. Type another one and press **Add**.
 
 You do not have to decide about every folder. You should see each collection with its size and with how many tapes one copy takes, and at the bottom how many folders are still undecided.
 

@@ -138,4 +138,4 @@ You should see **Last backup** with "just now" and the name of the file. **Downl
 
 **Previews** says how much room the small pictures of each Photos collection take, and those of the [summaries](summaries.md). **Delete…** frees the room; the previews on the tapes stay. [Photos](photos.md#how-large-and-how-long) explains it.
 
-**Always left out** has names that no collection gets, such as `Thumbs.db` or `node_modules/`. Type another one, such as `*.iso`, and press **Add**. It counts from the next scan on. [Collections](collections.md#what-is-left-out) has examples.
+**Always left out** has names that no collection gets, such as `Thumbs.db`, `node_modules/` or `@Recycle/`, the bin of a share on a QNAP. Type another one, such as `*.iso`, and press **Add**. It counts from the next scan on. [Collections](collections.md#what-is-left-out) lists what is on it from the start, and why.

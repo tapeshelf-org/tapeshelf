@@ -18,6 +18,9 @@ func (r *rig) patterns(list ...string) {
 	r.must(err)
 }
 
+// firstPatterns is the list with which a catalog began before it had the system folders.
+var firstPatterns = []string{"node_modules/", ".cache/", ".Trash*/", "*.tmp", "Thumbs.db", ".DS_Store"}
+
 // disk describes every file in the storage folder with its content and time, to show that
 // nothing there has changed.
 func (r *rig) disk() map[string]string {
@@ -53,6 +56,7 @@ func amounts(s Status) map[string]catalog.Amount {
 func TestPatternsInAScan(t *testing.T) {
 	t.Parallel()
 	test(t, func(r *rig) {
+		r.patterns(firstPatterns...)
 		r.write("a/keep=k", "a/x.tmp=tmp", "a/node_modules/m=mm", "a/sub/node_modules/deep/d=ddd", "a/sub/node_modules/n.tmp=n",
 			"b/y.tmp=yy", "b/node_modules/z=z", "out/q.tmp=qqqq", "out/node_modules/w=w", "out/in/node_modules/v=v")
 		_, err := r.collections.SetExclusions(r.t.Context(), []string{r.root + "/out"})
@@ -126,6 +130,72 @@ func TestPatternsInAScan(t *testing.T) {
 		if s := r.now(); s.Counted == nil || len(s.Counted.Patterns) != 0 {
 			t.Errorf("without patterns, the count is %+v", s.Counted)
 		}
+	})
+}
+
+// A new catalog leaves out what a NAS, Windows and macOS keep in a share for themselves, but
+// no folder or file of somebody with a similar name.
+func TestSystemFoldersInANewCatalog(t *testing.T) {
+	t.Parallel()
+	test(t, func(r *rig) {
+		r.write("a/@Recycle/film=1", "a/@Recently-Snapshot/daily/film=1", "a/2019/.@__thumb/x.jpg=1", // QNAP
+			"a/#recycle/film=1", "a/#snapshot/daily/film=1", "a/2019/@eaDir/x.jpg/SYNOPHOTO=1", "a/@tmp/x=1", // Synology
+			"a/.zfs/snapshot/daily/film=1", "a/.recycle/ann/film=1", "a/.Recycle.Bin/film=1", // ZFS, Samba, Unraid
+			"a/$RECYCLE.BIN/S-1-5/film=1", "a/System Volume Information/x=1", // Windows
+			"a/.Spotlight-V100/x=1", "a/.fseventsd/x=1", "a/.TemporaryItems/x=1", "a/lost+found/#12=1", // macOS and ext4
+			"a/film=1", "a/2019/x.jpg=1", "a/recycle/x=1", "a/tmp/x=1", "a/snapshot/x=1", "a/zfs/x=1", "a/lost/x=1",
+			"a/@Recycle.txt=1", "a/files/#recycle=1", "a/files/lost+found=1", "a/2019/@Recycled/x=1")
+		s := r.scan()
+		r.wantProblems(s)
+		r.want("a/film=present", "a/2019/x.jpg=present", "a/recycle/x=present", "a/tmp/x=present", "a/snapshot/x=present",
+			"a/zfs/x=present", "a/lost/x=present", "a/@Recycle.txt=present", "a/files/#recycle=present", "a/files/lost+found=present", "a/2019/@Recycled/x=present")
+		// The page says how much each of them has left out.
+		counted := 0
+		for pattern, amount := range amounts(s) {
+			if slices.Contains(firstPatterns, pattern) {
+				continue
+			}
+			if counted++; amount != (catalog.Amount{Files: 1, Bytes: 1}) {
+				t.Errorf("%s has left out %+v, want one file", pattern, amount)
+			}
+		}
+		if counted != 16 {
+			t.Errorf("%d system folders are counted, want 16", counted)
+		}
+	})
+}
+
+// An older catalog has the bin of a share as a part of its collection, and gets the patterns
+// later. What a tape has of it stays, and nothing of it is deleted or missing.
+func TestSystemFoldersThatTheCatalogHas(t *testing.T) {
+	t.Parallel()
+	test(t, func(r *rig) {
+		list, err := r.collections.Patterns(r.t.Context())
+		r.must(err)
+		r.patterns(firstPatterns...)
+		r.write("a/film=1", "a/@Recycle/written=22", "a/@Recycle/waits=333")
+		r.scan()
+		r.archive("a/film", "a/@Recycle/written")
+		before := r.disk()
+
+		r.patterns(list...)
+		r.want("a/film=present", "a/@Recycle/written=present", "a/@Recycle/waits=present")
+		s := r.scan()
+		r.wantProblems(s)
+		r.wantChanges(s, catalog.Changes{})
+		r.want("a/film=present", "a/@Recycle/written=left")
+		if n := r.waiting(); n != 0 {
+			t.Errorf("%d files wait", n)
+		}
+		if after := r.disk(); !maps.Equal(after, before) {
+			t.Errorf("the NAS has changed:\n%v\nbefore:\n%v", after, before)
+		}
+		// A later scan does not take it for deleted either, also when the bin was emptied.
+		r.remove("a/@Recycle")
+		s = r.scan()
+		r.wantProblems(s)
+		r.wantChanges(s, catalog.Changes{})
+		r.want("a/film=present", "a/@Recycle/written=left")
 	})
 }
 

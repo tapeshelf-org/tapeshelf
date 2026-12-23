@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 23, 2026: 1457 decisions; 1434 with a test, 23 not testable here; none waits for an issue.
+As of December 23, 2026: 1459 decisions; 1436 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -84,7 +84,9 @@ As of December 23, 2026: 1457 decisions; 1434 with a test, 23 not testable here;
 | Decision | Proved by |
 | --- | --- |
 | One list for all collections, on Your data and on Settings › Catalog, as chips that can be removed and a field to add one. | `internal/web/pages/setup` `TestDataPage`; `internal/web/pages/settings` `TestCatalogPage` (golden files `data-page-*.html`, `catalog*.html`); `internal/web/pages/collections` `TestFolderActions`, `TestPatternsBox` |
-| A new catalog, and one from before this rule, has `node_modules/`, `.cache/`, `.Trash*/`, `*.tmp`, `Thumbs.db` and `.DS_Store`. | `internal/catalog` `TestPatternsAreKept` (the migration adds them to every catalog); `internal/api` `TestExclusions` |
+| A new catalog has the names of the table, and leaves out the folders of NAS systems, Windows and macOS, but nothing with a similar name. | `internal/catalog` `TestPatternsAreKept`; `internal/api` `TestExclusions`; `internal/scan` `TestSystemFoldersInANewCatalog` |
+| An older catalog gets the longer list only if its own is exactly the first six names; a list that somebody has changed stays. | `internal/store` `TestOldCatalogsLeaveOutSystemFolders` |
+| What such a catalog has of a bin on a tape stays, can be restored, and is not deleted or missing. | `internal/scan` `TestSystemFoldersThatTheCatalogHas`; `test/e2e` `TestPatternsChangeNothingOnTheNASOrOnATape` |
 | The list keeps its order, has at most 100 patterns, and can be empty. | `internal/catalog` `TestPatternsAreKept`; `internal/collection` `TestCheckPatterns`; `internal/api` `TestExclusions` |
 | No environment variable sets the list. | Not testable here: the absence of a feature. |
 | A pattern is a name at any depth; `/` at its end for folders; `*` and `?`; everything else literal; capital letters differ. | `internal/collection` `TestPatternsInTheLayout` |
