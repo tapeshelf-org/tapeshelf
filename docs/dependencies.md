@@ -211,7 +211,7 @@ The version must be the same as that of `github.com/a-h/templ` in the binary.
 
 ## Passing on the image
 
-Nobody gets an image from us today: there is no registry, and whoever runs `make image` builds it for themselves. Then none of the duties below apply. Before an image is published, these gaps must be closed. This is how we read the licences, not the advice of a lawyer.
+Nobody gets an image from us today: whoever runs `make image` builds it for themselves, and the package that GitHub Actions can push to is private and only for the owner's own computers ("The image" in `AGENTS.md`). Then none of the duties below apply. Before an image is published, these gaps must be closed. This is how we read the licences, not the advice of a lawyer.
 
 - **Texts for the binary.** MIT and BSD ask for their copyright lines and texts with every copy. Those of the fonts and of SortableJS are in the binary, and the server delivers them. Those of Go and of the Go modules are missing.
 - **Source code for GPL and LGPL.** The image contains programs under them, in Debian's base already: `bash` and `coreutils`, not only `ffmpeg`. Whoever passes on the image must also offer the source of exactly these versions. GPL-3 lets us point to the server of somebody else as long as the source is there; GPL-2 wants it at the same place as the image, or a written offer that is valid for three years. The mirrors of Debian delete old versions; https://snapshot.debian.org keeps them. The source of all packages was 1.3 GB on the day of the check.
@@ -222,7 +222,7 @@ Nobody gets an image from us today: there is no registry, and whoever runs `make
 The steps, when the owner decides to publish:
 
 1. Close the gaps above.
-2. Choose the registry and the name, and put it into `image:` in `compose.yml` and in `internal/web/copy/compose.go`. Take out `pull_policy: never`; it is there only because the name does not belong to us.
+2. Choose the registry and the name. If it is the package of GitHub Actions, delete its old images first, because they become public too, and change the job `image` and `tools/registry`, which insist on a private one. Put the name into `image:` in `compose.yml` and in `internal/web/copy/compose.go`. Take out `pull_policy: never`; it is there only because the name does not belong to us.
 3. Commit, and tag the commit with the version. The working tree must be clean, because the version in the image comes from git.
 4. `make test-image`, then `make image IMAGE=<registry>/<name>:<version>`, then `docker push <registry>/<name>:<version>`. Push a version and never only `latest`, so that people can go back.
 5. Publish the source of exactly this commit, and what the licences ask for, at the same time.

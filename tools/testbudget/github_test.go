@@ -119,8 +119,9 @@ func TestTheJobsOnGitHub(t *testing.T) {
 	if all.Name != "make ci" || all.If != "always()" {
 		t.Errorf("the job all has the name %q and runs if %q", all.Name, all.If)
 	}
-	for id := range w.Jobs {
-		if id != "all" && !slices.Contains(all.Needs, id) {
+	for id, j := range w.Jobs {
+		// A job that waits for it, such as image, is no part of make ci.
+		if id != "all" && !slices.Contains(all.Needs, id) && !slices.Contains(j.Needs, "all") {
 			t.Errorf("the job all does not wait for %s", id)
 		}
 	}

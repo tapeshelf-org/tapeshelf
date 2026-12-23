@@ -1,7 +1,9 @@
 //go:build image
 
 // Package image builds the production image and runs it with the settings of
-// compose.yml. It needs Docker with Compose, and no tape drive.
+// compose.yml and compose.agent.yml. It needs Docker with Compose, and no tape drive.
+// TAPESHELF_TEST_IMAGE names an image to test instead of building one; the job `image`
+// of .github/workflows/ci.yml tests what it pushes that way.
 package image
 
 import (
@@ -9,6 +11,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,9 +26,15 @@ const root = "../.."
 // docker runs a command in the repository and returns its output.
 func docker(t *testing.T, args ...string) string {
 	t.Helper()
-	out, err := execute("docker", args...)
+	return output(t, "docker", args...)
+}
+
+// output returns what a command prints that must not fail.
+func output(t *testing.T, name string, args ...string) string {
+	t.Helper()
+	out, err := execute(name, args...)
 	if err != nil {
-		t.Fatalf("docker %s: %v\n%s", strings.Join(args, " "), err, out)
+		t.Fatalf("%s %s: %v\n%s", name, strings.Join(args, " "), err, out)
 	}
 	return out
 }
@@ -59,7 +68,7 @@ func (i installation) container() string {
 	return i.run("ps", "--all", "--quiet", "tapeshelf")
 }
 
-// install builds the image and starts it.
+// install builds the image, unless there is one to test, and starts it.
 func install(t *testing.T) installation {
 	// One name per checkout, so that two of them do not disturb each other and a
 	// run cleans up after one that was killed.
@@ -69,17 +78,23 @@ func install(t *testing.T) installation {
 	}
 	name := "tapeshelf-image-test-" + regexp.MustCompile(`[^a-z0-9]+`).ReplaceAllString(strings.ToLower(filepath.Base(checkout)), "-")
 
-	start := time.Now()
-	if out, err := execute("make", "image", "IMAGE="+name, "PLATFORM=linux/amd64"); err != nil {
-		t.Fatalf("make image: %v\n%s", err, out)
+	image := os.Getenv("TAPESHELF_TEST_IMAGE")
+	if image == "" {
+		image = name
+		start := time.Now()
+		if out, err := execute("make", "image", "IMAGE="+name, "PLATFORM=linux/amd64"); err != nil {
+			t.Fatalf("make image: %v\n%s", err, out)
+		}
+		t.Logf("the build took %s", time.Since(start).Round(time.Second))
 	}
-	t.Logf("the build took %s", time.Since(start).Round(time.Second))
 
-	i := installation{t, []string{"compose", "--project-name", name, "--file", composeFile(t, name)}}
+	i := installation{t, []string{"compose", "--project-name", name, "--file", composeFile(t, image)}}
 	i.run("down", "--volumes")
 	t.Cleanup(func() {
 		i.run("down", "--volumes")
-		docker(t, "image", "rm", name)
+		if image == name {
+			docker(t, "image", "rm", name)
+		}
 	})
 	if out, err := execute("docker", append(i.compose, "up", "--detach", "--wait", "--wait-timeout", "120")...); err != nil {
 		t.Fatalf("the container did not become healthy: %v\n%s\n%s", err, out, i.run("logs"))
@@ -91,17 +106,25 @@ func install(t *testing.T) installation {
 // under test, any free port, and an empty volume for every folder of the NAS.
 // Everything else stays, because the test is about those settings too.
 func composeFile(t *testing.T, image string) string {
+	return changed(t, "compose.yml", "tapeshelf", image, func(_, service map[string]any) {
+		service["ports"] = []string{"127.0.0.1::8420"}
+	})
+}
+
+// changed returns a copy of a compose file of the repository, with the image under test,
+// an empty volume for every folder of the host, and what change does.
+func changed(t *testing.T, file, name, image string, change func(project, service map[string]any)) string {
+	t.Helper()
 	var project map[string]any
-	config := docker(t, "compose", "--file", "compose.yml", "config", "--format", "json")
+	config := docker(t, "compose", "--file", file, "config", "--format", "json")
 	if err := json.Unmarshal([]byte(config), &project); err != nil {
 		t.Fatalf("docker compose config: %v\n%s", err, config)
 	}
 	delete(project, "name")
-	service := project["services"].(map[string]any)["tapeshelf"].(map[string]any)
+	service := project["services"].(map[string]any)[name].(map[string]any)
 	service["image"] = image
 	service["platform"] = "linux/amd64"
 	service["pull_policy"] = "never"
-	service["ports"] = []string{"127.0.0.1::8420"}
 	var volumes []any
 	for _, v := range service["volumes"].([]any) {
 		volume := v.(map[string]any)
@@ -111,6 +134,7 @@ func composeFile(t *testing.T, image string) string {
 		volumes = append(volumes, volume)
 	}
 	service["volumes"] = volumes
+	change(project, service)
 
 	content, err := json.Marshal(project)
 	if err != nil {
@@ -179,10 +203,55 @@ func TestImage(t *testing.T) {
 		if versions.LTFSVersion != "2.4.9.0" {
 			t.Errorf("ltfs_version = %q, want 2.4.9.0", versions.LTFSVersion)
 		}
-		commit, err := execute("git", "rev-parse", "--short=7", "HEAD")
-		if err != nil || !strings.Contains(versions.Version, commit) {
-			t.Errorf("version = %q, want one with the commit %q, %v", versions.Version, commit, err)
+		// The command of `make image`.
+		if want := output(t, "git", "describe", "--always", "--dirty", "--abbrev=12"); versions.Version != want {
+			t.Errorf("version = %q, want %q", versions.Version, want)
 		}
+	})
+
+	// The same image with compose.agent.yml, in the network of the server.
+	t.Run("drive agent", func(t *testing.T) {
+		i := installation{t, i.compose}
+		res, err := http.PostForm("http://"+i.run("port", "tapeshelf", "8420")+"/tokens", url.Values{"name": {"Workshop"}, "scopes": {"drive"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		page, err := io.ReadAll(res.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		secret := regexp.MustCompile(`ts_[A-Z0-9]{26}`).Find(page)
+		if secret == nil {
+			t.Fatalf("no token: %s\n%s", res.Status, page)
+		}
+		token := filepath.Join(t.TempDir(), "token")
+		// Root in the container may not read a file that only another user can read.
+		if err := os.WriteFile(token, secret, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		image := docker(t, "inspect", "--format", "{{.Image}}", i.container())
+		file := changed(t, "compose.agent.yml", "tapeshelf-drive-agent", image, func(project, service map[string]any) {
+			project["secrets"] = map[string]any{"drive_token": map[string]any{"file": token}}
+			service["environment"].(map[string]any)["TAPESHELF_AGENT_SERVER"] = "http://localhost:8420"
+			service["network_mode"] = "container:" + i.container()
+			delete(service, "hostname") // it is that of the server
+			delete(service, "networks")
+		})
+		agent := installation{t, []string{"compose", "--project-name", i.compose[2] + "-agent", "--file", file}}
+		agent.run("down", "--volumes")
+		t.Cleanup(func() { agent.run("down", "--volumes") })
+		agent.run("up", "--detach")
+		for deadline := time.Now().Add(time.Minute); ; time.Sleep(200 * time.Millisecond) {
+			logs := agent.run("logs", "--no-color")
+			if strings.Contains(logs, "connected to tapeshelf") {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("the agent has no connection:\n%s", logs)
+			}
+		}
+		agent.run("exec", "-T", "tapeshelf-drive-agent", "tapeshelf", "healthcheck")
 	})
 
 	// The directory backend of LTFS replaces the drive. The rest is real: the

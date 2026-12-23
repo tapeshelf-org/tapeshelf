@@ -86,6 +86,7 @@ GitHub Actions runs the same tiers for each push to main and for each pull reque
 | `e2e` | `e2e` | the same |
 | `browser` | `browser` | the same |
 | `make ci` | none | passes only if all the others have passed, so it is the one check to require |
+| `image` | none; only on main, after `make ci` | 45 minutes, which do not count for `make ci`; see "The image" |
 
 - The last lines of a red job say whether a test failed or a limit was exceeded. Each job keeps its report as the artifact `budget-report-<job>-<attempt>`.
 - To repeat a job, take its tiers: `make ci-linux LINUX_RUN="make ci TIERS='gen lint rules' LIMITS=test/budget-github.yml"`. Without `LIMITS`, the limits of `test/budget.yml` apply.
@@ -107,6 +108,52 @@ Rules:
 - Ask for the same thing only once. A test that visits many pages keeps the answers, as `TestEveryLinkStaysInItsScenario` does. A regular expression over a whole page takes longer under the race detector than making the page, unless it begins with a longer fixed text.
 
 `tools/testbudget/testfiles_test.go` checks the sleep and build tag rules.
+
+### The image
+
+The job `image` of `.github/workflows/ci.yml` builds the production image for linux/amd64 for each push to main after `make ci` has passed, runs `make test-image` on it, and pushes exactly that image to `ghcr.io/tapeshelf-org/tapeshelf`. Pull requests and forks never get there.
+
+**The package must stay private**, although the repository is public: "Passing on the image" in `docs/dependencies.md` says what is missing before anybody else may have the image. A public package cannot be made private again. The job checks before the push and after it that GitHub calls the package private and that the registry refuses a pull without a login. If not, it fails, and deletes what it has just pushed. So it cannot make the first push: the documentation of GitHub says in one place that a new package is private, and in another that one made by a workflow takes the visibility of the repository.
+
+**It pushes nothing until the variable `PUSH_IMAGE` of the repository is `yes`**; until then, it only builds and tests. The owner does this first, once:
+
+1. In the settings of the organisation, under Packages, switch off Public in "Package Creation", and "Inherit access from source repository" in "Default Package Settings".
+2. Make the package by hand, with a small file in it and nothing of ours. The classic token needs the scope `write:packages`; delete it afterwards.
+
+   ```bash
+   docker login ghcr.io --username <your GitHub name>
+   printf 'FROM scratch\nCOPY <<EOF /README\nThis only makes the package.\nEOF\n' |
+     docker build --provenance=false --tag ghcr.io/tapeshelf-org/tapeshelf:placeholder -
+   docker push ghcr.io/tapeshelf-org/tapeshelf:placeholder
+   docker logout ghcr.io
+   docker pull ghcr.io/tapeshelf-org/tapeshelf:placeholder   # must be refused
+   ```
+
+3. The settings of the package must say that it is private. Under "Manage Actions access", add the repository `tapeshelf` with the role Admin, which deleting old images needs. Do not connect the package to the repository.
+4. GitHub warns that forks of a public repository "may be able to access the private packages" that the repository has access to. So in the settings of the repository, under Actions › General, require approval for all external contributors, and before you approve a run, look for changes in `.github/workflows` and for anything that uses the token.
+5. Set the variable: Settings › Secrets and variables › Actions › Variables, `PUSH_IMAGE` = `yes`. To stop the pushing, delete it.
+
+If the job says that anybody may be able to pull the image, delete the variable and then the whole package, and start again at 1.
+
+| Tag | What it is |
+| --- | --- |
+| the first 12 characters of the commit | the image of that commit, with the same version text as `make image` |
+| `v1.0.0` and the like | the commit with that annotated tag of git. Push the tag before the commit reaches main or together with it. If it comes later, run the job `image` of that commit again, which GitHub allows for 30 days |
+| `main` | the newest one; it moves |
+| `ltfs-cache` | no image to run: the compiled LTFS, so that the next run compiles it only if its part of `Dockerfile` has changed. It is here because everybody can read the caches and artifacts of a public repository |
+
+An image is deleted after 60 days, unless it is one of the newest 20 or has a version tag (`tools/registry`). A newer run for the same commit replaces its image.
+
+**To pull it**, each computer needs a login once, with a classic token that has only the scope `read:packages`. Use the tag of a commit or a version, the same one for the server and for the drive agent. The compose files use only a local name, so give it that name:
+
+```bash
+docker login ghcr.io --username <your GitHub name>
+docker pull ghcr.io/tapeshelf-org/tapeshelf:<commit>
+docker tag ghcr.io/tapeshelf-org/tapeshelf:<commit> tapeshelf/tapeshelf
+docker compose up -d   # for the drive agent: docker compose -f compose.agent.yml up -d
+```
+
+`TAPESHELF_TEST_IMAGE=<image> make test-image` tests an image that exists already. `tools/registry/workflow_test.go` checks that the workflow keeps these rules. When the image becomes public, change that test and the job together with the steps in `docs/dependencies.md`.
 
 ### Time in tests
 
@@ -292,6 +339,7 @@ Packages are organised by domain, not by layer. These exist today:
 | `tools/screenshots` | the command behind `make screenshots`, `make screenshots-site` and `make screenshots-year`; for the last, it starts the program on the data that a scenario has kept |
 | `tools/scsiredact` | removes serial numbers and names from recorded SCSI commands before they become fixtures |
 | `tools/testbudget` | runs the test tiers within the limits in `test/budget.yml` |
+| `tools/registry` | checks that the package with the container image is private, and deletes its old versions; see "The image" |
 | `tools/lint` | `make lint`: runs the standard tools and the rules of this project |
 | `tools/sqlc`, `tools/templ`, `tools/staticcheck` | separate modules without code that pin the versions of sqlc and templ for `make gen`, and of staticcheck for `make lint` |
 | `tools/htmx` | pins the npm packages of htmx and SortableJS, for the upgrade check and the comparison of the copies in `make lint`; nothing else uses npm |

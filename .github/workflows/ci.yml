@@ -116,3 +116,127 @@ jobs:
         run: |
           echo "The jobs together: $RESULT"
           test "$RESULT" = success
+
+  # Builds the production image of each commit on main that has passed everything above,
+  # tests it, and pushes what was tested to a private package. "The image" in AGENTS.md
+  # says how to pull it, and what must be done before PUSH_IMAGE is set.
+  #
+  # The repository is public and the image must not be. So nothing of it goes into an
+  # artifact or the cache of Actions, which others can read, and no label or setting
+  # connects the package to the repository. tools/registry has tests for these rules.
+  image:
+    name: image
+    needs: [all]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'tapeshelf-org/tapeshelf'
+    runs-on: ubuntu-24.04
+    # `make test-image` stops itself after 20 minutes. This limit has nothing to do with
+    # those of `make ci`.
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/tapeshelf-org/tapeshelf
+      # Without attestations, a tag is one version of the package and not a list of several,
+      # of which the clean-up could delete some.
+      BUILDX_NO_DEFAULT_ATTESTATIONS: "1"
+    steps:
+      # With the history and the tags, from which the version in the image comes.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Before anything is pushed. It also fails if there is no package yet: GitHub may make
+      # one that a workflow of a public repository creates public.
+      - name: The package is private
+        if: vars.PUSH_IMAGE == 'yes'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: go run ./tools/registry private "$IMAGE"
+
+      # The next step finds the result on this computer. It takes nothing else from the
+      # registry, so that the packages of Debian are always new.
+      - name: Get LTFS from the last image, or compile it
+        if: vars.PUSH_IMAGE == 'yes'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker build --platform linux/amd64 --target ltfs --tag "$IMAGE:ltfs-cache" \
+            --cache-from "type=registry,ref=$IMAGE:ltfs-cache" --cache-to type=inline .
+          docker logout ghcr.io
+
+      - name: make image
+        id: build
+        run: |
+          make image IMAGE=tapeshelf-candidate
+          echo "id=$(docker image inspect --format '{{.Id}}' tapeshelf-candidate)" >> "$GITHUB_OUTPUT"
+
+      - name: make test-image
+        env:
+          TAPESHELF_TEST_IMAGE: ${{ steps.build.outputs.id }}
+        run: make test-image
+
+      # The tags that others use come after the next check.
+      - name: Push the image that was tested
+        id: push
+        if: vars.PUSH_IMAGE == 'yes'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ID: ${{ steps.build.outputs.id }}
+        run: |
+          commit=${GITHUB_SHA::12}
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker tag "$ID" "$IMAGE:$commit"
+          docker push "$IMAGE:$commit"
+          docker push "$IMAGE:ltfs-cache"
+          for tag in "$commit" ltfs-cache; do
+            manifest=$(docker buildx imagetools inspect --raw "$IMAGE:$tag")
+            if grep -q '"manifests"' <<< "$manifest"; then
+              echo "::error::$tag is a list of images, of which the clean-up could delete some"
+              exit 1
+            fi
+          done
+
+      # Also when the push has failed half way. If the package is public, this deletes what
+      # was pushed.
+      - name: The package is still private
+        if: ${{ !cancelled() && steps.push.outcome != 'skipped' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          COMMIT: ${{ steps.push.outputs.commit }}
+        run: go run ./tools/registry private "$IMAGE" "$COMMIT" ltfs-cache
+
+      # A tag of git such as v1.0.0 must be there when this runs. If it came later, run this
+      # job again: the version in the image changes too.
+      - name: Give it the tags main and that of the version
+        if: vars.PUSH_IMAGE == 'yes'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ID: ${{ steps.build.outputs.id }}
+        run: |
+          echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          tags=$(git describe --exact-match --match 'v[0-9]*' HEAD 2> /dev/null || true)
+          # A run that took longer than that of a newer commit must not move main back.
+          if [ "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA" ]; then
+            tags="$tags main"
+          fi
+          for tag in $tags; do
+            docker tag "$ID" "$IMAGE:$tag"
+            docker push "$IMAGE:$tag"
+          done
+          echo "Pushed \`$IMAGE:${GITHUB_SHA::12}\` $tags" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Delete old images
+        if: vars.PUSH_IMAGE == 'yes'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: go run ./tools/registry prune "$IMAGE"
+
+      - name: Say that nothing was pushed
+        if: vars.PUSH_IMAGE != 'yes'
+        run: >-
+          echo 'The image was built and tested, but not pushed: the variable PUSH_IMAGE is not `yes`.
+          "The image" in AGENTS.md says what must be done first.' >> "$GITHUB_STEP_SUMMARY"
