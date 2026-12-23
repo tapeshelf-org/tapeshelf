@@ -149,7 +149,9 @@ Every tape has a copy of the whole catalog from the day on which it was written.
 
 You should see your collections on **Overview** and your tapes on **Tapes**, and [Find and restore](restore.md) finds your files again.
 
-If you have a tape that is not in the list, read it too: it was begun after the copy was made.
+If you have a tape that is not in the list, read it too: it was begun after the copy was made. Do that before anything new is written, because a new tape would get its number.
+
+If the page says **not added** or **another tapeshelf** about a tape, it also says why. [Install](../install.md#a-tape-that-is-not-added) says what you can do in each case. Do not erase the tape: its files can be read without tapeshelf.
 
 **Start fresh instead** makes an empty catalog. Then tapeshelf knows none of your tapes, and new ones get the same numbers as the old ones. Do this only if no tape can be read.
 

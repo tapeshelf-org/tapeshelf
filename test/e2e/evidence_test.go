@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/tapeshelf-org/tapeshelf/internal/api"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 )
 
 // readTape reads the tape after the setup, and returns the job.
@@ -76,5 +78,65 @@ func TestTheCopiesCanBeReadLater(t *testing.T) {
 			s.readCatalog(tp)
 		}
 		s.wantRecovery(true, "T001 older, T002 older, T003 older, T004 source")
+	})
+}
+
+// An old tape brings the catalog back, and a new tape gets the number of one that it does not know. That one is
+// refused with the truth: its number is taken, by which tape, and that its files can be read by hand. Whoever does
+// that and puts them into a folder of a collection has them in the catalog again.
+func TestATapeWhoseNumberIsTaken(t *testing.T) {
+	play(t, setup{}, func(t *testing.T, s *scenario) {
+		slugs, tapes := s.onTapesOfTheirOwn("films", "games")
+		content := map[string][]byte{}
+		for _, name := range s.paths(slugs[1]) {
+			content[name] = s.nas.read(name)
+		}
+		s.loseData()
+		s.readCatalog(tapes[0])
+		send[struct{}](s, http.MethodPost, completeURL, object{"start_first_tape": false})
+		radio, newer := s.onTapesOfTheirOwn("radio")
+		s.want("with the new tape", s.states(), "T001 lto5 open", "T002 lto5 open")
+
+		const why = "This tape is of this library, but the number T002 belongs to another tape here, radio Vol. 1. Its files were not added."
+		job := s.readTape(tapes[1])
+		if step := job.Steps[0]; !step.Warning || !strings.HasPrefix(step.Detail, why) || strings.Contains(step.Detail, "another tapeshelf") {
+			t.Errorf("the job says %+v", step)
+		}
+		s.wantPage(routes.JobLog(job.ID), why)
+		readme, err := tapes[1].ReadFile("_tapeshelf/README.txt")
+		if s.must(err); !strings.Contains(string(readme), "T002") {
+			t.Errorf("the README says %s", readme)
+		}
+
+		// The tape has every file under its name or in a tar file, as the README says; the test of the README
+		// follows its commands.
+		s.must(os.RemoveAll(s.nas.path("games")))
+		for name, bytes := range content {
+			if !s.sameOn(tapes[1], name, bytes) {
+				t.Errorf("nobody can read %s from the tape", name)
+			}
+			s.nas.write("radio/from T002/"+name, bytes)
+		}
+		s.scan()
+		s.insert(newer[0])
+		s.wait(s.archive(radio[0]), "done")
+		s.drive.eject()
+		for name, bytes := range content {
+			if !s.sameOn(newer[0], "radio/from T002/"+name, bytes) {
+				t.Errorf("%s is on no tape that counts", name)
+			}
+		}
+
+		// The page about the recovery says the same before the end of the setup.
+		s.loseData()
+		s.readCatalog(newer[0])
+		s.insert(tapes[1])
+		s.pass(time.Minute)
+		send[api.Job](s, http.MethodPost, recoveryURL+"/read-tape", nil)
+		s.pass(time.Minute)
+		s.wantPage(routes.Recovery(), why, "not added")
+		if kind := s.recovery().Found.Kind; kind != "other_library" {
+			t.Errorf("the API calls the tape %s", kind)
+		}
 	})
 }

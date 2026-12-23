@@ -721,7 +721,7 @@ You need this when the disk with `data` is broken, when tapeshelf says that the 
    curl -X POST http://localhost:8420/api/v1/recovery/read-tape
    ```
 
-   With a sign-in, it needs a token with the scope `admin`, so do step 6 first. The page Jobs shows when the tape was read.
+   With a sign-in, it needs a token with the scope `admin`, so do step 6 first. The page Jobs shows when the tape was read. If it says that the files were not added, see [A tape that is not added](#a-tape-that-is-not-added).
 
 6. Create new API tokens. They are not in a backup, so that one that you have revoked does not come back.
 
@@ -736,6 +736,21 @@ When no tape is asked for any more, tapeshelf compares the catalog with the file
 Mount your folders at the same paths in `/storage` as before. If the NAS was lost too, that is no problem: press Finish with an empty `/storage`, and bring the files back with Find and restore. tapeshelf does not take them for deleted.
 
 For a catalog with a million files, see [product.md](product.md#recovering-the-catalog), "Recovering the catalog", for the room in `data`. A script can do the same: [api.md](api.md#catalog-and-recovery), "Catalog and recovery".
+
+### A tape that is not added
+
+A tape can end with a warning that its files were not added. The job on the page Jobs says why, and so does the page Recovery while the tape is in the drive. Nothing was written to the tape. Do not erase it.
+
+| What the job says | What it means | What you can do |
+| --- | --- | --- |
+| The number belongs to another tape here | The catalog came back from an old backup or an old tape, which did not know this one, so a new tape got its number. The job names that tape | Read the files without tapeshelf |
+| It belongs to another tapeshelf, or to a catalog that was lost | The catalog on it has nothing in common with the one here | If it is not yours, nothing. If it is, read the files without tapeshelf |
+| Nothing says whether it belongs to this library, because its copy of the catalog cannot be read | It has only the list of its own files, and that does not say where it belongs | If you have not pressed Finish yet, read a tape first that was written after it, and then this one again. After that, read the files without tapeshelf |
+| Nothing says whether it belongs to this library, and to read another tape first | It was written before every tape that the catalog here knows, and neither knows the other | Read a tape that was written later: its catalog knows both. Then read this one again |
+
+[Reading a tape without tapeshelf](user/without-tapeshelf.md) has the steps, and `/_tapeshelf/README.txt` on the tape has them for this very tape. Put the files into a folder of a collection: then they go on a tape that the catalog knows. Keep the old one until that is done.
+
+So that no number is given twice, read all tapes before anything new is written, also those that were written after the backup.
 
 ## Upgrade, and go back
 

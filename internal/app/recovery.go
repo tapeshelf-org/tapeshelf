@@ -521,6 +521,10 @@ type FoundCatalog struct {
 	Bytes     int64 // in /_tapeshelf/
 	// Copy is the catalog on it, or nil if there is none that can be read.
 	Copy *CatalogCopy
+	// Why says for FoundOther why its files were not added, and what can be done. Another means that this is
+	// because its catalog has nothing to do with the one here.
+	Why     string
+	Another bool
 }
 
 // FoundKind says what the tape in the drive is good for.
@@ -530,7 +534,8 @@ const (
 	FoundUnread  FoundKind = "unread" // its catalog was not read yet
 	FoundRead    FoundKind = "read"
 	FoundForeign FoundKind = "foreign" // written by another program
-	// FoundOther is a tape of another tapeshelf, whose tapes have the same numbers.
+	// FoundOther is a tape that was not added to this library: it is of another tapeshelf, its number is taken,
+	// or nothing says where it belongs. FoundCatalog.Why has the reason.
 	FoundOther   FoundKind = "other_library"
 	FoundDamaged FoundKind = "damaged" // of tapeshelf, but its folder cannot be read
 	FoundNewer   FoundKind = "newer"   // written by a newer version of tapeshelf

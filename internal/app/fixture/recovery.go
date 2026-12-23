@@ -224,7 +224,8 @@ func (a *App) CatalogRecovery(context.Context) (app.CatalogRecovery, error) {
 	}
 	if a.scenario == Migration {
 		d.Loaded = &drives.Loaded{LTFS: true, Cartridge: tape.Tape{Cartridge: "HP-S26000399102", Generation: 5, Content: tape.ContentVolume}}
-		r.Found = &app.FoundCatalog{Kind: app.FoundOther, Tape: "T003", Name: "Scans Vol. 2", Barcode: barcode("T003", 5), WrittenAt: new(at(2026, time.May, 2, 17, 30))}
+		r.Found = &app.FoundCatalog{Kind: app.FoundOther, Tape: "T003", Name: "Scans Vol. 2", Barcode: barcode("T003", 5), WrittenAt: new(at(2026, time.May, 2, 17, 30)), Another: true,
+			Why: "This tape belongs to another tapeshelf, or to a catalog that was lost: nothing connects the catalog on it with the one here. Its files were not added. They can be read without tapeshelf: /_tapeshelf/README.txt on the tape says how."}
 		return r, nil
 	}
 	h.load("T007", 0)

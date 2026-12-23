@@ -1253,7 +1253,7 @@ A job that waits for something else or has stopped without a problem, and a fold
 
 - `needed` is true while the catalog comes from tapes, or could: there is none, and a tape that looks like one of tapeshelf is in the drive. Until the setup has ended, `step` in `GET /setup` is then `recovery`.
 - `read` is the newest copy of the catalog that was read: `tape`, `name`, `written_at`, `tapes`, `files` and `collections`, or null.
-- `found` is the tape in the drive: `kind` is `unread`, `read`, `foreign`, `other_library`, `damaged`, `newer` (than this version of tapeshelf) or `blank`. A tape that is of no use is no error: the job ends with a warning, and `kind` says why.
+- `found` is the tape in the drive: `kind` is `unread`, `read`, `foreign`, `other_library`, `damaged`, `newer` (than this version of tapeshelf) or `blank`. A tape that is of no use is no error: the job ends with a warning, and `kind` says why. `other_library` is for every tape of tapeshelf that is not added: it belongs to another tapeshelf, another tape has its number here, or nothing says where it belongs. The `detail` of the step of the job says which.
 - A tape in `tapes_seen` has the `state` `source` or `older`, and one in `tapes_missing` is `wanted`, `skipped` or `damaged`. They appear only after a tape was read.
 - `read-tape` reads whatever tape is in the drive, also if another one is asked for. It is the same as `POST /jobs` with `catalog_rebuild`.
 - **Follow `GET /recovery` and not the job.** When no tape is `wanted` any more, everything stops for a moment and starts again with the recovered catalog. The event stream ends and can be opened again, and the jobs are those of that catalog, so the number of the job may belong to another one, or to none.

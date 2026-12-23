@@ -754,7 +754,8 @@ Three switches in the settings decide what else tapeshelf keeps about a file.
 - The page is for a data folder that is empty or lost. Any tape will do as the first one, and the others may come in any order and on another day.
 - **The newest copy of the catalog counts.** If two tapes say different things, the one that was written last is right. An older copy never replaces a newer one.
 - A tape that was open in the copy that was read may have newer files, so the page asks for it, the one that was written last first. It can be skipped, or be damaged. Then the page says which tapes are missing and since when, and they can be added later.
-- A tape of another tapeshelf can have the same number as one of this library. It is recognised by its id, and nothing is read from it.
+- A tape of another tapeshelf can have the same number as one of this library. It is recognised by its id, and nothing is read from it into the catalog.
+- **A tape that is not added** gets the reason, on the page and in the job. "Which tapes belong together" below has the reasons. Only a tape whose own catalog says so is called one of another tapeshelf.
 - Reading never changes a tape. To start with an empty catalog instead, somebody has to type FRESH, because the numbers of the tapes begin again.
 - Three things are on no tape and must be set again: the addresses for notifications, the commands before a snapshot, and the API tokens.
 
@@ -906,6 +907,11 @@ Without a backup, the catalog comes back from the tapes. Each has a list of its 
   - They are not if the copies have different names and neither knows the other tape. A tape that has only its own list is not either, if a copy that was made later does not know it, or knows another tape with its number.
   - A library that came back from the lists of files alone has a new name. When one of its tapes proves that the old name is of the same library, tapeshelf remembers both. So a tape whose copy can be read only later is accepted, and so are all others with that name.
   - After the setup, a tape is only accepted with such evidence. If nothing speaks for it or against it, the job says so: read a tape of the library first that was written later, because its copy knows both.
+  - The reasons for which a tape is not added, and what the job and the page say:
+    - Its copy of the catalog has another name, and nothing connects it with the catalog here: it belongs to another tapeshelf, or to a catalog that was lost.
+    - Another tape has its number here. That happens if the catalog came back from an old tape or an old backup, and a new tape got the number then. The job names the tape that has it, and says whether this one is of this library or whether nobody knows. tapeshelf does not take a tape under another number.
+    - It has only its own list, and the catalog does not know it: nothing says where it belongs. Before the end of the setup, a tape that was written later can speak for it, and the job says that. After it, no other tape can.
+    - Its files can be read without tapeshelf in all these cases, and the text says so where nothing else helps. Nothing is written to the tape.
   - Before the end of the setup, an older copy and a newer tape without a copy are taken together, because nothing can say more about them. If one of them is from another tapeshelf, FRESH begins again.
   - This recognises tapes that were mixed up. It is no protection against somebody who has read one of your tapes and forges another one.
 - **When no tape is asked for any more**, tapeshelf stops everything for a moment, puts the recovered catalog in place in one step, and starts again by itself. After a power cut at any moment, either the recovery goes on or the recovered catalog is there. A tape that is even newer can still be read; then that happens once more.

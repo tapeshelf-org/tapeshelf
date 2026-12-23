@@ -167,6 +167,10 @@ type Found struct {
 	Files               int   // in the folder of tapeshelf
 	Bytes               int64 // in the folder of tapeshelf
 	Copy                *Copy // nil if it has no copy that can be used
+	// Why says for FoundOther why its files were not added, and what can be done. Another means that this is
+	// because its catalog has nothing to do with the one here.
+	Why     string
+	Another bool
 }
 
 // FoundKind says what a tape is good for.
@@ -175,7 +179,7 @@ type FoundKind string
 const (
 	FoundRead    FoundKind = "read"
 	FoundForeign FoundKind = "foreign"       // another program has written it
-	FoundOther   FoundKind = "other_library" // another tapeshelf has written it
+	FoundOther   FoundKind = "other_library" // it cannot be added to this library, see Found.Why
 	FoundDamaged FoundKind = "damaged"       // its description cannot be read
 	FoundNewer   FoundKind = "newer"         // a newer version of tapeshelf has written it
 )
@@ -593,5 +597,5 @@ func (r *Recovery) due(ctx context.Context) (bool, error) {
 	return r.asked, err
 }
 
-// errNotOurs is for a tape of another library.
+// errNotOurs is for a tape that does not fit to this library.
 var errNotOurs = fmt.Errorf("recovery: %w", library.ErrNotOurs)

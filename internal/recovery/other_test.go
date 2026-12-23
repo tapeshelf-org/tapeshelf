@@ -147,8 +147,8 @@ func TestAnotherLibrary(t *testing.T) {
 		r.archive("docs", theirs)
 		r.put(things("music"))
 		r.archive("music", bad)
-		// Without its copy of the catalog, nothing says to which library this one belongs, but it
-		// has a place that is taken, or is a tape that the catalog would know.
+		// Without its copy of the catalog, nothing says to which library this one belongs, and the job does
+		// not say that it does.
 		r.must(bad.Corrupt(copied, 100))
 		r.lose()
 
@@ -166,7 +166,7 @@ func TestAnotherLibrary(t *testing.T) {
 		r.must(r.setup.End(r.Context()))
 		r.restart()
 		r.says(r.read(theirs), "This tape belongs to another tapeshelf")
-		r.says(r.read(bad), "This tape belongs to another tapeshelf")
+		r.says(r.read(bad), "Nothing says whether this tape belongs to this library")
 		if got := r.onTapes(); got != want {
 			r.Errorf("the catalog has\n%s\nwant\n%s", got, want)
 		}

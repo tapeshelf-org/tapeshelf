@@ -110,7 +110,7 @@ func (r *Recovery) prepare(ctx context.Context, say func(string)) error {
 	if last == nil || failed || last.MadeOf != p.madeOf() {
 		say("Making the catalog from what the tapes say.")
 		if last, err = r.make(ctx, p); errors.Is(err, errDropped) {
-			return r.prepare(ctx, say) // without the tape that was not ours
+			return r.prepare(ctx, say) // without the tape that did not fit
 		} else if err != nil {
 			return err
 		}
@@ -160,8 +160,8 @@ func (p plan) unread() (all []string) {
 	return all
 }
 
-// errDropped means that something that was collected was not of this library, and is gone.
-var errDropped = errors.New("a tape of another library was collected")
+// errDropped means that a tape that was collected did not fit to this library, and is gone.
+var errDropped = errors.New("a tape was collected that does not fit to the others")
 
 // make makes a catalog in prepareFolder.
 func (r *Recovery) make(ctx context.Context, p plan) (_ *prepared, err error) {

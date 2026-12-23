@@ -165,7 +165,7 @@ func (w *work) belongsHere(ctx context.Context, c *collected) (is bond, err erro
 				is = theirs
 			}
 		}
-		if c.Library == "" { // the list of its files is all there is, and no other tape can change that
+		if c.Library == "" { // the list of its files is all there is, and no other tape can change that. whyNot does not call it proven
 			is = theirs
 		}
 		return nil

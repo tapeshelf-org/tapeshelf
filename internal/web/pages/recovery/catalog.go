@@ -531,7 +531,10 @@ func newDrive(p progress, now time.Time) DriveVM {
 	case app.FoundForeign:
 		vm.Pill, vm.Tone, vm.Text = copy.RecoveryForeign, ui.Warn, copy.RecoveryForeignNote
 	case app.FoundOther:
-		vm.Pill, vm.Tone, vm.Text = copy.RecoveryOther, ui.Warn, copy.RecoveryOtherNote
+		vm.Pill, vm.Tone, vm.Text = copy.RecoveryNotAdded, ui.Warn, f.Why+" "+copy.RecoveryInsertOther
+		if f.Another {
+			vm.Pill = copy.RecoveryOther
+		}
 	case app.FoundDamaged:
 		vm.Pill, vm.Tone, vm.Text = copy.RecoveryBad, ui.Bad, copy.RecoveryDamagedNote(p.Read != nil)
 	case app.FoundNewer:

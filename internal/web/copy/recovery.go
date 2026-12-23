@@ -825,6 +825,7 @@ const (
 	RecoveryOurs        = "tapeshelf tape"
 	RecoveryForeign     = "not a tapeshelf tape"
 	RecoveryOther       = "another tapeshelf"
+	RecoveryNotAdded    = "not added"
 	RecoveryBad         = "damaged"
 	RecoveryNewerFormat = "newer version"
 	RecoveryBlank       = "blank"
@@ -835,7 +836,7 @@ const (
 	RecoveryChip        = "The name and the date come from the chip in the cartridge, so tapeshelf knows which tape it is as soon as it is loaded."
 
 	RecoveryForeignNote = "It has no folder /_tapeshelf/, so another program has written it. Nothing on it was changed. Insert another tape."
-	RecoveryOtherNote   = "It was written by another tapeshelf, whose tapes can have the same numbers as yours. Nothing was read from it into this catalog. Insert one of your own tapes."
+	RecoveryInsertOther = "Insert another tape."
 	RecoveryFormatNote  = "It was written by a newer version of tapeshelf than this one. Update tapeshelf, then go on here."
 	RecoveryBlankNote   = "There is nothing on it. Insert another tape."
 

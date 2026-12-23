@@ -213,8 +213,6 @@ func (w *work) read(ctx context.Context) (out job.Outcome, done bool, err error)
 
 const (
 	notOurs      = "tapeshelf has not archived anything on the tape in the drive, so it has no catalog."
-	otherLibrary = "This tape belongs to another tapeshelf, so it says nothing about this library."
-	noEvidence   = "Nothing says whether this tape belongs to this library, so its files were not added. If it does, read a tape of this library first that was written later: its catalog knows both."
 	newerVersion = "A newer version of tapeshelf has written this tape. Update tapeshelf, and then read it again."
 )
 
@@ -314,10 +312,12 @@ func (w *work) keepDescription(ctx context.Context, v tape.Volume, in *tape.Tape
 	switch is, err := w.belongs(ctx, c); {
 	case err != nil:
 		return out, true, err
-	case is == theirs:
-		return w.notUsable(in, FoundOther, otherLibrary), true, nil
-	case is == unclear:
-		return w.notUsable(in, FoundOther, noEvidence), true, nil
+	case is != ours:
+		no, err := w.whyNot(ctx, c, is)
+		if err != nil {
+			return out, true, err
+		}
+		return w.refuse(Found{Name: in.Volume.Name, Barcode: in.Volume.Barcode}, no), true, nil
 	}
 	drives.Uses(w.drive)
 	w.run.Detail("Reading the list of files on " + i.Tape + ".")
@@ -511,8 +511,14 @@ func (w *work) use(ctx context.Context) (job.Outcome, error) {
 	}
 	i = slices.IndexFunc(made.Tapes, func(t Tape) bool { return t.UUID == w.c.Read })
 	if i < 0 {
-		// It is older than the catalog, which does not know it.
-		return w.other(one)
+		// It does not fit to the catalog, or is older than that, which does not know it.
+		is := unclear
+		if slices.Contains(planOf(all).ours, one) {
+			is = ours
+		} else if one.Library != "" {
+			is = theirs
+		}
+		return w.other(ctx, one, is)
 	}
 	if err := w.run.Log("%s was written the last time on %s.", one.Info.Tape, one.Info.WrittenAt.UTC().Format(time.DateTime+" MST")); err != nil {
 		return job.Outcome{}, err
@@ -525,15 +531,26 @@ func (w *work) use(ctx context.Context) (job.Outcome, error) {
 	return job.End(), nil
 }
 
-// other is the end for a tape that turned out to be of another library.
-func (w *work) other(c *collected) (job.Outcome, error) {
+// other is the end for a tape that turned out not to fit to the catalog. is says whether it belongs to this
+// library all the same.
+func (w *work) other(ctx context.Context, c *collected, is bond) (job.Outcome, error) {
+	no, err := w.whyNot(ctx, c, is)
+	if err != nil {
+		return job.Outcome{}, err
+	}
 	w.mu.Lock()
-	err := os.RemoveAll(c.dir)
+	err = os.RemoveAll(c.dir)
 	w.mu.Unlock()
 	f := c.found()
-	f.Kind, f.Copy = FoundOther, nil
+	f.Copy = nil
+	return w.refuse(f, no), err
+}
+
+// refuse ends the job for a tape whose files are not added, and remembers why for the page.
+func (w *work) refuse(f Found, no refusal) job.Outcome {
+	f.Kind, f.Why, f.Another = FoundOther, no.why, no.another
 	w.remember(f)
-	return w.useless(otherLibrary), err
+	return w.useless(no.why)
 }
 
 // useNow adds the files on a tape to the catalog in use.
@@ -541,7 +558,7 @@ func (w *work) useNow(ctx context.Context, c *collected) (job.Outcome, error) {
 	w.run.Detail("Adding the files on " + c.Info.Tape + " to the catalog.")
 	has, err := w.add(ctx, w.Store, w.Library, c)
 	if errors.Is(err, library.ErrNotOurs) {
-		return w.other(c)
+		return w.other(ctx, c, ours) // only such a tape comes here
 	}
 	if err != nil {
 		return job.Outcome{}, err

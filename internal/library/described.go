@@ -13,9 +13,10 @@ import (
 
 // This file is for the recovery of the catalog: it takes over what a tape says about itself.
 
-// ErrNotOurs means that a tape cannot be one of this library: another tape has its number, its
-// volume belongs to something else, or what it says contradicts itself.
-var ErrNotOurs = errors.New("the tape is from another library")
+// ErrNotOurs means that a tape cannot be added to this library: another tape has its number, its
+// volume belongs to something else, or what it says contradicts itself. That does not prove that another
+// tapeshelf has written it.
+var ErrNotOurs = errors.New("the tape does not fit to this library")
 
 // Described is what a tape says about itself.
 type Described struct {

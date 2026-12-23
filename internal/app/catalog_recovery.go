@@ -136,6 +136,7 @@ func (a *App) foundCatalog(r CatalogRecovery, loaded *drives.Loaded) (*FoundCata
 		return nil, err
 	case known != nil:
 		f.Kind, f.Files, f.Bytes, f.Copy = foundKinds[known.Kind], known.Files, known.Bytes, copyOf(known.Copy)
+		f.Why, f.Another = known.Why, known.Another
 		if known.Tape != "" {
 			f.Tape, f.Name, f.Barcode, f.WrittenAt = known.Tape, known.Name, known.Barcode, &known.WrittenAt
 		}
