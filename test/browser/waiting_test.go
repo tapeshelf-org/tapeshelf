@@ -171,12 +171,14 @@ func openWaitingSite(t *testing.T) *waitingSite {
 	return s
 }
 
-// free is storage.FreeSpace, which the staging folder answers only when hangStaging lets it.
+// free is storage.FreeSpace on a disk with much room, because what a page says about a buffer must not depend
+// on the computer of the test. The staging folder answers only when hangStaging lets it.
 func (s *waitingSite) free(path string) (int64, error) {
 	if c := s.hangs.Load(); c != nil && filepath.Base(path) == filepath.Base(s.staging) {
 		<-*c
 	}
-	return storage.FreeSpace(path)
+	_, err := storage.FreeSpace(path) // a folder that is missing has none
+	return 900e9, err
 }
 
 // hangStaging keeps the staging folder from answering until the returned function is called.
