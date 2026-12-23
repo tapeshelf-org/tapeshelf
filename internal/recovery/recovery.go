@@ -44,7 +44,7 @@
 //
 // Anybody can have written a tape. Sizes have limits, a copy of the catalog goes through
 // store.OpenCopy and is used only in a folder of its own until then, and a list of files is
-// parsed line by line; see ontape.Folder.Keep.
+// parsed line by line; see ontape.Folder.Keep. library.go decides whether a tape is of this library.
 package recovery
 
 import (

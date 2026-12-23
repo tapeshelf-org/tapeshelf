@@ -214,6 +214,7 @@ func (w *work) read(ctx context.Context) (out job.Outcome, done bool, err error)
 const (
 	notOurs      = "tapeshelf has not archived anything on the tape in the drive, so it has no catalog."
 	otherLibrary = "This tape belongs to another tapeshelf, so it says nothing about this library."
+	noEvidence   = "Nothing says whether this tape belongs to this library, so its files were not added. If it does, read a tape of this library first that was written later: its catalog knows both."
 	newerVersion = "A newer version of tapeshelf has written this tape. Update tapeshelf, and then read it again."
 )
 
@@ -310,12 +311,13 @@ func (w *work) keepDescription(ctx context.Context, v tape.Volume, in *tape.Tape
 	case err != nil:
 		return out, true, err
 	}
-	same, err := w.sameLibrary(ctx, c)
-	if err != nil {
+	switch is, err := w.belongs(ctx, c); {
+	case err != nil:
 		return out, true, err
-	}
-	if !same {
+	case is == theirs:
 		return w.notUsable(in, FoundOther, otherLibrary), true, nil
+	case is == unclear:
+		return w.notUsable(in, FoundOther, noEvidence), true, nil
 	}
 	drives.Uses(w.drive)
 	w.run.Detail("Reading the list of files on " + i.Tape + ".")
@@ -412,7 +414,7 @@ func (w *work) withoutCopy(ctx context.Context, c *collected, path string, err e
 		return err
 	}
 	w.Log.WarnContext(ctx, "the copy of the catalog on a tape cannot be used", "job", w.run.ID, "tape", c.Info.Tape, "err", err)
-	c.Copy, c.Library, c.Open, c.Incomplete = nil, "", nil, nil
+	c.Copy, c.Library, c.Names, c.Knows, c.Open, c.Incomplete = nil, "", nil, nil, nil, nil
 	for _, end := range []string{"", "-wal", "-shm"} {
 		if err := ignoreMissing(os.Remove(path + end)); err != nil {
 			return err
@@ -437,6 +439,10 @@ func (w *work) describe(ctx context.Context, st *store.Store, c *collected) erro
 	if err != nil {
 		return err
 	}
+	names, err := q.ListLibraryNames(ctx)
+	if err != nil {
+		return err
+	}
 	rows, err := q.ListRecoveryTapes(ctx)
 	if err != nil {
 		return err
@@ -448,7 +454,9 @@ func (w *work) describe(ctx context.Context, st *store.Store, c *collected) erro
 	if !slices.ContainsFunc(tapes, func(t library.Tape) bool { return t.UUID == c.Info.VolumeUUID && t.ID == c.Info.Tape }) {
 		return fmt.Errorf("%w: it does not know its own tape", errUseless)
 	}
+	c.Knows = map[string]string{}
 	for _, t := range tapes {
+		c.Knows[t.UUID] = t.ID
 		if t.UUID != "" && t.InUse() && !t.Full {
 			c.Open = append(c.Open, t.UUID)
 		}
@@ -456,38 +464,12 @@ func (w *work) describe(ctx context.Context, st *store.Store, c *collected) erro
 	for _, row := range rows {
 		c.Incomplete = append(c.Incomplete, row.VolumeUuid)
 	}
-	c.Library = owner.Owner
+	c.Library, c.Names = owner.Owner, names
 	c.Copy = &Copy{
 		UUID: c.Info.VolumeUUID, Tape: c.Info.Tape, Name: c.Info.VolumeName, At: c.Info.WrittenAt,
 		Tapes: len(tapes), Files: totals.Files, Collections: int(totals.Collections),
 	}
 	return nil
-}
-
-// sameLibrary compares a tape with those that were read before, or with the catalog in use. If
-// nothing says to which library it belongs, the answer is yes, and Describe decides.
-func (w *work) sameLibrary(ctx context.Context, c *collected) (bool, error) {
-	p, _, err := w.phase(ctx)
-	if err != nil {
-		return false, err
-	}
-	if p == inUse {
-		if c.Library == "" {
-			numbers, err := w.Library.Numbers(ctx, []string{c.Info.VolumeUUID})
-			return numbers[c.Info.VolumeUUID] != "", err
-		}
-		mine, err := w.Store.Read().GetCatalogBackup(ctx)
-		return mine.Owner == c.Library, err
-	}
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	all, err := w.collected()
-	for _, one := range all {
-		if one.Library != "" && c.Library != "" {
-			return one.Library == c.Library, err
-		}
-	}
-	return true, err
 }
 
 // use makes a catalog of what was read, or adds it to the one in use.
@@ -561,6 +543,10 @@ func (w *work) useNow(ctx context.Context, c *collected) (job.Outcome, error) {
 	if errors.Is(err, library.ErrNotOurs) {
 		return w.other(c)
 	}
+	if err != nil {
+		return job.Outcome{}, err
+	}
+	err = w.Store.WriteTx(ctx, func(q *gen.Queries) error { return addNames(ctx, q, c) })
 	if err != nil {
 		return job.Outcome{}, err
 	}

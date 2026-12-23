@@ -53,10 +53,13 @@ type plan struct {
 	adds []*collected // what adds its files to it, the oldest first
 	// answers are the other tapes that were read and that the base had asked for.
 	answers []*collected
+	// ours are the tapes of which something says that they are of the library of the base, with the base.
+	ours []*collected
 }
 
 func planOf(all []*collected) plan {
 	p := plan{base: newest(all)}
+	p.ours = linked(all, p.base)
 	for _, c := range slices.Backward(all) {
 		switch {
 		case c == p.base:
@@ -64,6 +67,8 @@ func planOf(all []*collected) plan {
 			p.adds = append(p.adds, c)
 		case slices.Contains(p.base.Open, c.Info.VolumeUUID):
 			p.answers = append(p.answers, c)
+		case p.base.Knows != nil && !p.base.has(c) && slices.Contains(p.ours, c):
+			p.adds = append(p.adds, c) // the base comes from lists of files, and nobody had read this one then
 		}
 	}
 	return p
@@ -214,6 +219,11 @@ func (r *Recovery) make(ctx context.Context, p plan) (_ *prepared, err error) {
 	err = st.WriteTx(ctx, func(q *gen.Queries) error {
 		for _, uuid := range unread {
 			if err := q.DeleteRecoveryTape(ctx, uuid); err != nil {
+				return err
+			}
+		}
+		for _, c := range p.ours {
+			if err := addNames(ctx, q, c); err != nil {
 				return err
 			}
 		}

@@ -9,6 +9,17 @@ import (
 	"context"
 )
 
+const addLibraryName = `-- name: AddLibraryName :exec
+INSERT INTO library_names (name)
+SELECT ?1 WHERE ?1 <> '' AND NOT EXISTS (SELECT 1 FROM catalog_backup WHERE owner = ?1)
+ON CONFLICT DO NOTHING
+`
+
+func (q *Queries) AddLibraryName(ctx context.Context, name string) error {
+	_, err := q.db.ExecContext(ctx, addLibraryName, name)
+	return err
+}
+
 const countTapeFiles = `-- name: CountTapeFiles :one
 SELECT count(*) FROM tape_files WHERE tape_id = ?
 `
@@ -74,6 +85,33 @@ func (q *Queries) GetRecoveryState(ctx context.Context) (RecoveryState, error) {
 	var i RecoveryState
 	err := row.Scan(&i.ID, &i.State, &i.MadeOf)
 	return i, err
+}
+
+const listLibraryNames = `-- name: ListLibraryNames :many
+SELECT name FROM library_names ORDER BY name
+`
+
+func (q *Queries) ListLibraryNames(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listLibraryNames)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		items = append(items, name)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listRecoveryTapes = `-- name: ListRecoveryTapes :many

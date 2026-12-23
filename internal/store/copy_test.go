@@ -85,6 +85,7 @@ var inCopies = map[string]string{
 	"case_form":      "the user has chosen it, and the cases in the cupboard have it",
 	"printed_labels": "without them, a recovered instance would want to print the labels of all tapes again",
 
+	"library_names":  "the tapes from before a recovery have them in their copies, and belong to the same library",
 	"recovery_tapes": "they say what the catalog does not have, and the next recovery has to ask for them again",
 	"missing_files":  "only this table says that a rebuilt tape lacks something, and what",
 

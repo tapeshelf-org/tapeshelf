@@ -450,6 +450,10 @@ type LeftOutPattern struct {
 	Pattern  string
 }
 
+type LibraryName struct {
+	Name string
+}
+
 type MissingFile struct {
 	TapeID   int64
 	TapeFile int64

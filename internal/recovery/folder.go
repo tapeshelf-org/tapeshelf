@@ -49,8 +49,12 @@ type collected struct {
 	// Copy is nil if the tape has no copy of the catalog that can be used, and then the others
 	// are empty too.
 	Copy *Copy
-	// Library is the same for all tapes of a library; see catalog_backup.owner.
+	// Library is the name of the library in that catalog, catalog_backup.owner, and Names are the other names
+	// that the library has had. Knows has every tape of that catalog, its number by its UUID. It is nil if an
+	// earlier version of tapeshelf has read the tape. See library.go.
 	Library string
+	Names   []string          `json:",omitempty"`
+	Knows   map[string]string `json:",omitempty"`
 	// Open are the tapes to which that catalog adds files, and Incomplete those of which it
 	// knows that something is missing, by UUID.
 	Open, Incomplete []string

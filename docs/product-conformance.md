@@ -895,6 +895,7 @@ As of December 22, 2026: 1385 decisions; 1362 with a test, 23 not testable here;
 | A tape from a newer tapeshelf asks for an update. | `internal/recovery` `TestTapesOfNoUse` (case "of a newer version") |
 | Tapes of other programs, other libraries or blank ones change nothing, and the page says what they are. | `internal/recovery` `TestTapesOfNoUse`, `TestAnotherLibrary` |
 | A tape without a copy counts as this library unless its number or volume belongs to another tape. | `internal/recovery` `TestAnotherLibrary` |
+| Two tapes are of the same library if their copies share a name or one knows the other tape; after the setup, nothing else is accepted, and a tape without evidence is told which one to read first. | `internal/recovery` `TestWhetherTwoTapesBelongTogether`, `TestALibraryWithTwoNames`; `test/e2e` `TestTheCopiesCanBeReadLater` |
 | The recovered catalog is put in place in one step, survives a power cut anywhere, and a newer tape can repeat it. | `internal/recovery` `TestSettleAgain`, `TestGoesOnAfterAPowerCut`; `test/e2e` `TestRecoverTheCatalog` |
 | Jobs unfinished at the copy are cancelled, and their files wait again. | `internal/recovery` `TestUnfinishedJobsEnd` |
 | A scan compares the NAS by itself; known files are not opened; what is on tape is never queued again. | `internal/recovery` `TestComparesWithTheNAS`, `TestRecoverAMillionFiles` (make test-scale); `internal/scan` `TestTheNASIsThereAfterARecovery` |

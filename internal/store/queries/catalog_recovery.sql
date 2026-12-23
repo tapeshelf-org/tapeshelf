@@ -32,3 +32,11 @@ SELECT count(*) FROM tape_files WHERE tape_id = ?;
 SELECT id FROM tape_files
 WHERE tape_id = @tape AND partition = @partition AND start_block = @start_block AND (@partition <> '' OR file_id = @file)
 LIMIT 1;
+
+-- name: ListLibraryNames :many
+SELECT name FROM library_names ORDER BY name;
+
+-- name: AddLibraryName :exec
+INSERT INTO library_names (name)
+SELECT @name WHERE @name <> '' AND NOT EXISTS (SELECT 1 FROM catalog_backup WHERE owner = @name)
+ON CONFLICT DO NOTHING;
