@@ -85,6 +85,7 @@ type EraseVM struct {
 	Only                         string // the files that exist nowhere else
 	// What is said above it. Heading is the title of the whole page.
 	Heading, Title, Text string
+	Read                 ui.Link // to where the tape can be added to the catalog instead, or empty
 }
 
 // TapeKindVM says what happens with one kind of tape.
@@ -384,6 +385,7 @@ func newErase(r app.TapeRequest) *EraseVM {
 		}
 	case q.Archive != nil:
 		vm.Heading, vm.Title, vm.Text = copy.InsertOtherShelf, copy.EraseOther, copy.EraseOtherNote
+		vm.Read = ui.Link{Label: copy.RecoveryReadButton, Href: routes.Recovery()}
 	}
 	return vm
 }

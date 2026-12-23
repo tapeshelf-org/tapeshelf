@@ -45,9 +45,24 @@ func (a *App) CatalogRecovery(ctx context.Context) (CatalogRecovery, error) {
 	if i := slices.IndexFunc(page.Items, func(j job.Job) bool { return j.Kind == recovery.Name }); i >= 0 {
 		r.Job = &page.Items[i]
 	}
-	if i := slices.IndexFunc(r.Drives, func(d drives.Drive) bool { return d.Loaded != nil }); i >= 0 {
+	if r.Adds, err = a.setup.Done(ctx); err != nil {
+		return CatalogRecovery{}, err
+	}
+	i := slices.IndexFunc(r.Drives, func(d drives.Drive) bool { return d.Loaded != nil })
+	if r.Adds {
+		if other := slices.IndexFunc(r.Drives, func(d drives.Drive) bool { return d.Loaded != nil && d.Loaded.Foreign }); other >= 0 {
+			i = other
+		}
+	}
+	if i >= 0 {
 		if r.Found, err = a.foundCatalog(r, r.Drives[i].Loaded); err != nil {
 			return CatalogRecovery{}, err
+		}
+	}
+	if len(r.Drives) > 0 {
+		serial := r.Drives[max(i, 0)].Serial
+		if n := slices.IndexFunc(page.Items, func(j job.Job) bool { return j.Kind != recovery.Name && j.Holds(serial) }); n >= 0 {
+			r.Holder = &page.Items[n]
 		}
 	}
 	if !state.InUse {
@@ -124,19 +139,22 @@ var foundKinds = map[recovery.FoundKind]FoundKind{
 // foundCatalog says what is known about the tape in a drive.
 func (a *App) foundCatalog(r CatalogRecovery, loaded *drives.Loaded) (*FoundCatalog, error) {
 	in := &loaded.Cartridge
-	f := &FoundCatalog{Kind: FoundUnread, Name: in.Volume.Name, Barcode: in.Volume.Barcode}
+	f := &FoundCatalog{Kind: FoundUnread, Tape: loaded.Tape, Name: in.Volume.Name, Barcode: in.Volume.Barcode, Known: loaded.Tape != ""}
 	for _, t := range r.Tapes {
 		if t.UUID != "" && t.UUID == in.Volume.UUID {
 			f.Tape = t.ID
 		}
 	}
-	known, err := a.recovery.FoundIn(loaded)
+	known, err := a.recovery.FoundSince(loaded), error(nil)
+	if !r.Adds {
+		known, err = a.recovery.FoundIn(loaded)
+	}
 	switch {
 	case err != nil:
 		return nil, err
 	case known != nil:
 		f.Kind, f.Files, f.Bytes, f.Copy = foundKinds[known.Kind], known.Files, known.Bytes, copyOf(known.Copy)
-		f.Why, f.Another = known.Why, known.Another
+		f.Why, f.Another, f.Added = known.Why, known.Another, known.Added
 		if known.Tape != "" {
 			f.Tape, f.Name, f.Barcode, f.WrittenAt = known.Tape, known.Name, known.Barcode, &known.WrittenAt
 		}

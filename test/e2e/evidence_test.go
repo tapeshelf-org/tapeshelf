@@ -4,11 +4,13 @@ import (
 	"net/http"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/api"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 )
@@ -138,5 +140,51 @@ func TestATapeWhoseNumberIsTaken(t *testing.T) {
 		if kind := s.recovery().Found.Kind; kind != "other_library" {
 			t.Errorf("the API calls the tape %s", kind)
 		}
+	})
+}
+
+// The catalog comes from an old tape, and somebody inserts the newer one when a job asks for a blank tape. The job
+// asks for ERASE, and leads to the page that reads the tape instead. That page says to cancel the job first, which has
+// chosen the number of this tape for its own. Then the tape is added, and the next job takes another number.
+func TestReadATapeInsteadOfErasingIt(t *testing.T) {
+	play(t, setup{}, func(t *testing.T, s *scenario) {
+		_, tapes := s.onTapesOfTheirOwn("films", "games")
+		s.loseData()
+		s.readCatalog(tapes[0])
+		send[struct{}](s, http.MethodPost, completeURL, object{"start_first_tape": false})
+		s.scan()
+		s.nas.write("radio/one.flac", make([]byte, 2_000_000))
+		radio := s.collectSmall("Radio", collection.Archive, "radio")
+		s.scan()
+		unchanged := s.untouched(tapes[1])
+		waits := s.archive(radio)
+		s.insert(tapes[1])
+		s.waitFor(waits, "decision", "Type ERASE")
+		page, err := s.process.request(http.MethodGet, routes.JobInsertTape(waits), nil)
+		if s.must(err); !strings.Contains(string(page), `href="`+routes.Recovery()+`"`) {
+			t.Errorf("the question does not lead to the page that reads the tape: %s", words(string(page)))
+		}
+
+		const add = "recovery-add"
+		s.wantPage(routes.Recovery(), "The catalog does not know this tape.", "waits and keeps the drive", "Cancel that job", "Read this tape")
+		// Whoever only skips the job is told why that is not enough.
+		s.press("POST", routes.RecoveryReadTape(), add, nil, 200, "Cancel that job")
+		s.press("POST", routes.JobSkip(waits), "jobs-insert-"+strconv.FormatInt(waits, 10), nil, 200, "")
+		s.pass(time.Minute)
+		s.wantPage(routes.Fragment(add), "keeps the number T002 for a new tape. Its files were not added. Cancel that job", "Read this tape")
+		s.want("while the job has the number", s.states(), "T001 lto5 open")
+
+		s.tell(waits, "cancel")
+		s.press("POST", routes.RecoveryReadTape(), add, nil, 200, "")
+		s.pass(time.Minute)
+		s.wantPage(routes.Fragment(add), "T002 was read. New in the catalog:", "Show the tape")
+		s.want("with the tape", s.states(), "T001 lto5 open", "T002 lto5 open")
+		s.wantPage(routes.TapesWith(routes.TapesView{Tape: "T002"}), "games Vol. 1")
+		s.drive.eject()
+		unchanged()
+
+		s.insert(s.blank())
+		s.wait(s.archive(radio), "done")
+		s.want("after the job", s.states(), "T001 lto5 open", "T002 lto5 open", "T003 lto5 open")
 	})
 }

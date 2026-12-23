@@ -1,8 +1,13 @@
 package recovery
 
 import (
+	"fmt"
 	"testing"
+	"time"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
+	"github.com/tapeshelf-org/tapeshelf/internal/collection/archiving"
+	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/ontape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
@@ -28,6 +33,24 @@ func (r *rig) refuses(t *fake.Tape, why string) {
 	}
 	if after := r.onTapes(); after != before {
 		r.Errorf("the catalog has\n%s\nand had\n%s", after, before)
+	}
+}
+
+// adds checks what the page says about a tape that was read after the setup: whether something on it was new, and
+// what is missing. The files are those that the catalog has of the tape now.
+func (r *rig) adds(number string, isNew bool, why string) {
+	r.Helper()
+	t, err := r.library.Tape(r.Context(), number)
+	r.must(err)
+	on, err := r.store.Read().SumOnTape(r.Context(), t.Row)
+	r.must(err)
+	want := catalog.Amount{}
+	if isNew {
+		want = catalog.Amount{Files: on.Files, Bytes: on.Bytes}
+	}
+	f, err := r.recovery.FoundIn(r.recovery.Drives()[0].Loaded)
+	if err != nil || f == nil || f.Kind != FoundRead || f.Tape != number || f.Added != want || f.Why != why || on.Files == 0 {
+		r.Errorf("the page gets %+v, %v, want %s with %+v new and %q", f, err, number, want, why)
 	}
 }
 
@@ -77,6 +100,12 @@ func TestOnlyItsList(t *testing.T) {
 		r.goesOn()
 		r.refuses(music, nothingSays+byHand)
 		r.says(r.read(docs), "with a warning: false")
+		r.adds("T002", true, "")
+		r.says(r.read(docs), "with a warning: false")
+		r.adds("T002", false, "")
+		r.must(r.library.Change(r.Context(), func(t *library.Tx) error { return t.Lose("T002") }))
+		r.read(docs)
+		r.adds("T002", false, "")
 		r.refuses(music, nothingSays+byHand)
 
 		// Once more: a catalog that is newer and knows neither tape.
@@ -92,6 +121,31 @@ func TestOnlyItsList(t *testing.T) {
 		r.read(films)
 		r.says(r.read(music), "The description of T003 is damaged") // its copy is
 		r.has(true, "T001 wanted, T002 source, T003 read, T004 read")
+	})
+}
+
+// A job waits for a blank tape and has chosen a number for it that is the one of a newer tape. The refusal says which
+// job that is. When it is cancelled, the tape is added.
+func TestAJobKeepsTheNumber(t *testing.T) {
+	with(t, func(r *rig) {
+		games, docs, _ := r.three()
+		r.lose()
+		r.read(games)
+		r.goesOn()
+		r.put(things("books"))
+		r.insert(nil)
+		j, err := r.engine.Queue(r.Context(), archiving.Spec("books", false))
+		r.must(err)
+		r.until(j.ID, job.Waiting)
+		r.insert(docs)
+		r.wait(10 * time.Second)
+		_, err = r.engine.Skip(r.Context(), j.ID)
+		r.must(err)
+		r.refuses(docs, fmt.Sprintf("This tape is of this library, but job #%d keeps the number T002 for a new tape. Its files were not added. Cancel that job, read this tape again, and then start the job again: its tape gets another number.", j.ID))
+		_, err = r.engine.Cancel(r.Context(), j.ID)
+		r.must(err)
+		r.says(r.read(docs), "with a warning: false")
+		r.adds("T002", true, "")
 	})
 }
 

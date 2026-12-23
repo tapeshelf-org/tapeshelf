@@ -14,7 +14,7 @@
           <p>
             <b>tapeshelf has written that tape, but it is not in your catalog.</b>
           </p>
-          <p>It belongs to another tapeshelf, or to a catalog that was lost. If it was yours, do not erase it: the catalog can be recovered from it. The tape stays as it is until you decide.</p>
+          <p>It belongs to another tapeshelf, or to a catalog that was lost, or it was written after a backup that you have restored. If it is yours, do not erase it: tapeshelf can read it and add its files to the catalog. The tape stays as it is until you decide.</p>
         </div>
         <div class="insert-buttons">
           <button type="button" id="jobs-insert-2:post:/drives/HU10427XJK/eject:tape" class="btn" hx-action="/drives/HU10427XJK/eject" hx-method="post" hx-target="#jobs-insert-2" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;stay&#34;:&#34;one&#34;}" aria-label="Eject now, HU10427XJK">Eject now</button>
@@ -28,6 +28,9 @@
         <dt>Written by tapeshelf as</dt>
         <dd>X012, Films Vol. 1</dd>&#32;
       </dl>&#32;
+      <p>
+        <a class="insert-link" href="/recovery">Read this tape</a>
+      </p>&#32;
       <form id="jobs-insert-erase-6" class="insert-erase" hx-post="/problems/6/resolve" hx-target="#jobs-insert-2" hx-swap="outerMorph" hx-sync="drop" hx-morph-skip>
         <input type="hidden" name="action" value="erase">
         <label class="field">

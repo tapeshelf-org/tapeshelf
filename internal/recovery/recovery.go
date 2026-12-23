@@ -57,6 +57,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/config"
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
@@ -168,9 +169,12 @@ type Found struct {
 	Bytes               int64 // in the folder of tapeshelf
 	Copy                *Copy // nil if it has no copy that can be used
 	// Why says for FoundOther why its files were not added, and what can be done. Another means that this is
-	// because its catalog has nothing to do with the one here.
+	// because its catalog has nothing to do with the one here. For FoundRead, Why says what is missing, if the
+	// catalog in use did not get everything from the tape.
 	Why     string
 	Another bool
+	// Added counts the files on it that the catalog in use did not know before.
+	Added catalog.Amount
 }
 
 // FoundKind says what a tape is good for.
@@ -332,11 +336,11 @@ func (r *Recovery) leftOut(ctx context.Context) (all []Tape, err error) {
 // FoundIn returns what was found out about the tape in a drive, or nil if nobody has read it
 // since it was inserted. A tape that was read before it was inserted again counts as read.
 func (r *Recovery) FoundIn(l *drives.Loaded) (*Found, error) {
+	if found := r.FoundSince(l); found != nil {
+		return found, nil
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if found, ok := r.seen[l.Stay]; ok && l.Stay != "" {
-		return &found, nil
-	}
 	all, err := r.collected()
 	for _, c := range all {
 		if l.Cartridge.Volume.UUID == c.Info.VolumeUUID {
@@ -344,6 +348,17 @@ func (r *Recovery) FoundIn(l *drives.Loaded) (*Found, error) {
 		}
 	}
 	return nil, err
+}
+
+// FoundSince is FoundIn after the setup. That a tape was read for the recovery says nothing then: jobs can have
+// written to it since.
+func (r *Recovery) FoundSince(l *drives.Loaded) *Found {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if found, ok := r.seen[l.Stay]; ok && l.Stay != "" {
+		return &found
+	}
+	return nil
 }
 
 // tapes adds to the tapes of a prepared catalog what was done about them.

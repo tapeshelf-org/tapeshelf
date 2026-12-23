@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 23, 2026: 1426 decisions; 1403 with a test, 23 not testable here; none waits for an issue.
+As of December 23, 2026: 1429 decisions; 1406 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -766,6 +766,7 @@ As of December 23, 2026: 1426 decisions; 1403 with a test, 23 not testable here;
 | A tape of another tapeshelf with the same number is recognised by its id, and nothing is read from it into the catalog. | `internal/recovery` `TestAnotherLibrary` |
 | A tape that is not added gets the reason, on the page and in the job; only one whose own catalog says so is called one of another tapeshelf. | `internal/recovery` `TestTheNumberIsTaken`, `TestOnlyItsList`, `TestRefusals`, `TestAnotherLibrary`; `internal/web/pages/recovery` `TestDrive` (goldens `drive-other`, `drive-not-added`) |
 | The job names the tape that has the number and says whether the refused one is of this library; for a tape with only its list, nothing says where it belongs, and another tape can speak for it only before the end of the setup; its files can be read without tapeshelf. | `internal/recovery` `TestTheNumberIsTaken`, `TestOnlyItsList`; `test/e2e` `TestATapeWhoseNumberIsTaken` |
+| After the setup, the page `/recovery` reads the tape in the drive with the job and the evidence of the API, says what is new or why nothing was added, and names a job that keeps the drive or the number. The question with ERASE leads there for a tape of tapeshelf. | `internal/web/pages/recovery` `TestAdd`, `TestAddOnThePage`; `internal/web/pages/jobs` `TestWrongTapes`; `internal/recovery` `TestAJobKeepsTheNumber`, `TestOnlyItsList`; `test/e2e` `TestReadATapeInsteadOfErasingIt`; `test/browser` `TestTheWholeRecovery` |
 | Reading never changes a tape; an empty catalog instead needs FRESH typed. | `internal/recovery` `TestRecoverInAnyOrder`, `TestStartFresh` |
 | Notification addresses, snapshot commands and API tokens are on no tape. | `internal/store` `TestCopyForTape`; `internal/ontape` `TestCatalog` |
 

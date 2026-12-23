@@ -1,6 +1,7 @@
 package library
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -118,6 +119,20 @@ func (t *Tx) Describe(d Described) (Tape, error) {
 // noJob stands for the job that has formatted a tape of which only the tape itself says
 // something. No job has this number.
 const noJob = -1
+
+// NumberKeptFor returns the job that has a number for a tape to which it has written nothing yet, or 0. The number is
+// free again when the job is cancelled. A tape that Describe refuses because of it is no wrong one.
+func (l *Library) NumberKeptFor(ctx context.Context, number string) (job int64, err error) {
+	err = l.read(ctx, func(t *Tx) error {
+		for _, row := range t.tapes {
+			if row.JobID != nil && row.BegunAt == nil && id(row.Prefix, row.Number, row.Digits) == number {
+				job = *row.JobID
+			}
+		}
+		return nil
+	})
+	return job, err
+}
 
 // CloseDescribed records what a tape says about its end, when the catalog has all its files: when it was
 // written the last time, how much is on it, and whether it is full. Then it decides what the tape is, and

@@ -244,6 +244,25 @@ func TestTheWholeRecovery(t *testing.T) {
 	}
 	p.run(`location.href = "` + routes.Recovery() + `"`)
 	p.waitUntil("nothing is left to recover", at(routes.Recovery(), "h1")+` && document.body.innerText.includes("There is nothing to recover")`)
+
+	// The snapshot has ejected the tape, and waits for a blank one. Without that job, the tape can be read again.
+	p.waitUntil("the drive is empty", shows("#recovery-add", "The drive is empty"))
+	if err := errors.Join(drive.TakeOut(), drive.Insert(blank)); err != nil {
+		t.Fatal(err)
+	}
+	p.waitUntil("the page names the job", shows("#recovery-add", "Cancel that job"))
+	if wide := value[string](p, tooWide); wide != "" {
+		t.Errorf("the page after the setup is too wide: %s", wide)
+	}
+	if small := value[string](p, tooSmall); small != "" {
+		t.Errorf("after the setup, a thumb misses these: %s", small)
+	}
+	p.run(`fetch("/api/v1/jobs?state=waiting").then(r => r.json()).then(page => fetch("/api/v1/jobs/" + page.items[0].id + "/cancel", {method: "POST"}))`)
+	const add = `[id^="recovery-add:post:/recovery/read-tape"]`
+	p.waitUntil("nothing is in the way", `!`+shows("#recovery-add", "Cancel that job")+` && document.querySelector('`+add+`') && !document.querySelector('`+add+`').ariaDisabled`)
+	p.run(`document.querySelector('` + add + `').focus()`)
+	p.press(kb.Enter)
+	p.waitUntil("the tape was read", shows("#recovery-add", "T001 was read. The catalog knew every file on it already.")+` && `+shows("#recovery-add a", "Show the tape"))
 }
 
 type object = map[string]any

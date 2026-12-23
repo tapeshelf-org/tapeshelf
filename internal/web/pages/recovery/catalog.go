@@ -45,6 +45,7 @@ const (
 	tapesID  = "recovery-tapes"
 	driveID  = "recovery-drive"
 	finishID = "recovery-finish"
+	addID    = "recovery-add"
 )
 
 // CatalogHandler shows how far the catalog is that comes back from the tapes.
@@ -71,6 +72,7 @@ func NewCatalog(rd render.Renderer, live *sse.Live, a CatalogApp, now func() tim
 	add(tapesID, func(p progress, now time.Time) templ.Component { return Tapes(newTapes(p, now)) })
 	add(driveID, func(p progress, now time.Time) templ.Component { return Drive(newDrive(p, now)) })
 	add(finishID, func(p progress, _ time.Time) templ.Component { return Finish(newFinish(p)) }, events.ScanDone{})
+	add(addID, func(p progress, now time.Time) templ.Component { return Add(newAdd(p, now)) })
 	return h
 }
 
@@ -93,11 +95,14 @@ func (h *CatalogHandler) Page(w http.ResponseWriter, r *http.Request) {
 	if p.Possible {
 		vm.Steps, vm.Tapes, vm.Drive, vm.Finish = live.Fragment(stepsID), live.Fragment(tapesID), live.Fragment(driveID), live.Fragment(finishID)
 	}
+	if p.Adds {
+		vm.Add = live.Fragment(addID)
+	}
 	vm.Shell = live.Recovery(copy.Recovery)
 	h.render.OK(w, r, Catalog(vm))
 }
 
-// ReadTape reads the tape in the drive.
+// ReadTape reads the tape in the drive. The button is in one of two fragments, and Answer finds out in which.
 func (h *CatalogHandler) ReadTape(w http.ResponseWriter, r *http.Request) {
 	_, err := h.app.StartCatalogRebuild(r.Context())
 	h.live.Answer(w, r, stepsID, err)
@@ -118,11 +123,12 @@ func (h *CatalogHandler) StartFresh(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("HX-Redirect", routes.Setup())
 }
 
-// CatalogVM has the fragments, or none of them if there is a catalog.
+// CatalogVM has the fragments of a recovery, or none of them if there is a catalog. Add is there after the setup.
 type CatalogVM struct {
 	Shell                       layout.SetupVM
 	Example                     bool
 	Steps, Tapes, Drive, Finish templ.Component
+	Add                         templ.Component
 }
 
 // StepsVM is what happens one after the other. The buttons belong to the current step.
@@ -169,6 +175,14 @@ type DriveVM struct {
 	Text           string
 	Note           string // where the facts come from
 	Link           ui.Link
+}
+
+// AddVM adds the tape in the drive to a catalog in use.
+type AddVM struct {
+	Drive   DriveVM
+	Notes   []string // about the job, or about what keeps the tape from being read
+	Links   []ui.Link
+	Actions []ui.Action
 }
 
 type FactVM struct {
@@ -557,6 +571,91 @@ func newDrive(p progress, now time.Time) DriveVM {
 	}
 	if f.Files > 0 {
 		fact(copy.RecoveryFound, copy.RecoveryFolderHas(files(int64(f.Files)), format.Bytes(f.Bytes)), true)
+	}
+	return vm
+}
+
+// addable is readable for a catalog in use.
+func (p progress) addable() bool {
+	return p.readable() || p.Found != nil && p.Found.Kind == app.FoundOther
+}
+
+// newAdd shows the tape in the drive, and what has become of it when it was read. The job is the only one that
+// decides whether a tape is added.
+func newAdd(p progress, now time.Time) AddVM {
+	vm := AddVM{Drive: newDrive(p, now)}
+	d, f := &vm.Drive, p.Found
+	d.ID = addID
+	if len(p.Drives) == 0 {
+		d.Link = ui.Link{Label: copy.RecoverySeeDrive, Href: routes.SettingsDrives()}
+		return vm
+	}
+	button := ui.BtnPrimary
+	if f != nil {
+		switch f.Kind {
+		case app.FoundUnread:
+			d.Pill, d.Tone, d.Text = copy.RecoveryAddUnknown, ui.Warn, copy.RecoveryAddUnknownNote
+			if f.Known {
+				d.Pill, d.Tone, d.Text, button = copy.RecoveryKnown, ui.Ok, copy.RecoveryAddKnownNote, ui.BtnOutline
+			}
+		case app.FoundRead:
+			added := ""
+			if f.Added.Files > 0 {
+				added = files(f.Added.Files)
+			}
+			d.Pill, d.Tone, d.Text = copy.RecoveryAddRead, ui.Ok, copy.RecoveryAdded(f.Tape, added, format.Bytes(f.Added.Bytes))
+			if f.Why != "" {
+				d.Tone, d.Text = ui.Warn, f.Why
+				if added != "" {
+					d.Text = copy.RecoveryAdded(f.Tape, added, format.Bytes(f.Added.Bytes)) + " " + f.Why
+				}
+			}
+			d.Link = ui.Link{Label: copy.RecoveryShowTape, Href: routes.TapesWith(routes.TapesView{Tape: f.Tape})}
+		case app.FoundOther:
+			d.Text, button = f.Why, ui.BtnOutline // what was in the way can be gone by now
+		}
+	}
+	jobs := ui.Link{Label: copy.Jobs, Href: routes.Jobs()}
+	queued := p.Job != nil && p.Job.State == job.Queued
+	switch {
+	case p.Holder != nil && p.Holder.State == job.Waiting && (p.Job == nil || queued):
+		number := strconv.FormatInt(p.Holder.ID, 10)
+		if queued || p.addable() {
+			blank := p.Holder.Wait == nil || p.Holder.Wait.Reason != job.ReasonTape
+			vm.Notes = append(vm.Notes, copy.RecoveryHeld(number, blank))
+			if blank {
+				vm.Links = append(vm.Links, jobs) // which has the button to cancel it
+			} else {
+				vm.Links = append(vm.Links, ui.Link{Label: copy.RecoveryOpenJob(number), Href: routes.JobInsertTape(p.Holder.ID)})
+			}
+		}
+	case p.Holder != nil && (p.Job == nil || queued):
+		vm.Notes, vm.Links = append(vm.Notes, copy.RecoveryInUse(strconv.FormatInt(p.Holder.ID, 10))), append(vm.Links, jobs)
+		return vm
+	case queued:
+		vm.Notes, vm.Links = append(vm.Notes, copy.RecoveryAddBusy), append(vm.Links, jobs)
+	}
+	if p.Job != nil {
+		if !queued {
+			var s StepVM
+			p.work(&s)
+			vm.Notes, vm.Links = append(vm.Notes, s.Texts...), append(vm.Links, s.Links...)
+		}
+		return vm
+	}
+	if p.addable() {
+		loaded := 0
+		for _, d := range p.Drives {
+			if d.Loaded != nil {
+				loaded++
+			}
+		}
+		if loaded > 1 {
+			vm.Notes = append(vm.Notes, copy.RecoveryAddSeveral)
+		}
+		one := read(copy.RecoveryReadButton, "")
+		one.Target, one.Kind = "#"+addID, button
+		vm.Actions = []ui.Action{one}
 	}
 	return vm
 }

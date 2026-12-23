@@ -152,6 +152,9 @@ templ wrongTape(vm WrongVM) {
 				}
 			}
 		}
+		if vm.Erase != nil && vm.Erase.Read.Href != "" {
+			<p><a class="insert-link" href={ vm.Erase.Read.Href }>{ vm.Erase.Read.Label }</a></p>
+		}
 		if vm.Erase != nil && ui.May(ctx, "POST", vm.Erase.URL) {
 			@eraseForm(*vm.Erase)
 		}

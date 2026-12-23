@@ -7,7 +7,8 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 )
 
-// Catalog is the whole page. Everything on it that changes is a fragment.
+// Catalog is the whole page. Everything on it that changes is a fragment. Add comes first, so that whoever follows a
+// link to it sees it, also on a phone.
 templ Catalog(vm CatalogVM) {
 	@layout.LiveRecoveryShell(vm.Shell) {
 		<div class="stack stack--tight recovery-intro">
@@ -18,6 +19,9 @@ templ Catalog(vm CatalogVM) {
 			@ui.Box(ui.BoxProps{Kind: ui.BoxInfo}) {
 				<p>{ copy.RecoveryExample }</p>
 			}
+		}
+		if vm.Add != nil {
+			@vm.Add
 		}
 		if vm.Steps == nil {
 			@ui.Box(ui.BoxProps{Kind: ui.BoxOk}) {
@@ -160,28 +164,65 @@ templ Drive(vm DriveVM) {
 					@ui.Pill(vm.Pill, vm.Tone)
 				}
 			}
-			<b class="recovery-tape">{ vm.Name }</b>
-			if vm.Text != "" {
-				<p>{ vm.Text }</p>
-			}
-			if vm.Link.Href != "" {
-				<a class="small" href={ vm.Link.Href }>{ vm.Link.Label }</a>
-			}
-			if len(vm.Facts) > 0 {
-				@ui.KV() {
-					for _, f := range vm.Facts {
-						@ui.KVRow(f.Label) {
-							if f.Mono {
-								<code>{ f.Text }</code>
-							} else {
-								{ f.Text }
-							}
-						}
+			@tapeInDrive(vm)
+		}
+	</section>
+}
+
+// tapeInDrive is what is known about the tape in the drive.
+templ tapeInDrive(vm DriveVM) {
+	<b class="recovery-tape">{ vm.Name }</b>
+	if vm.Text != "" {
+		<p>{ vm.Text }</p>
+	}
+	if vm.Link.Href != "" {
+		<a class="small" href={ vm.Link.Href }>{ vm.Link.Label }</a>
+	}
+	if len(vm.Facts) > 0 {
+		@ui.KV() {
+			for _, f := range vm.Facts {
+				@ui.KVRow(f.Label) {
+					if f.Mono {
+						<code>{ f.Text }</code>
+					} else {
+						{ f.Text }
 					}
 				}
 			}
-			if vm.Note != "" {
-				<p class="hint">{ vm.Note }</p>
+		}
+	}
+	if vm.Note != "" {
+		<p class="hint">{ vm.Note }</p>
+	}
+}
+
+// Add is the part of the page that adds the tape in the drive to a catalog in use.
+templ Add(vm AddVM) {
+	<section id={ vm.Drive.ID } aria-label={ copy.RecoveryAdd }>
+		@ui.Box(ui.BoxProps{}) {
+			@ui.H2(copy.RecoveryAdd, "") {
+				if vm.Drive.Pill != "" {
+					@ui.Pill(vm.Drive.Pill, vm.Drive.Tone)
+				}
+			}
+			<p class="soft">{ copy.RecoveryAddNote }</p>
+			@tapeInDrive(vm.Drive)
+			for _, note := range vm.Notes {
+				<p>{ note }</p>
+			}
+			if len(vm.Links) > 0 {
+				<div class="row">
+					for _, l := range vm.Links {
+						<a class="small" href={ l.Href }>{ l.Label }</a>
+					}
+				</div>
+			}
+			if len(vm.Actions) > 0 {
+				<div class="row recovery-buttons">
+					for _, a := range vm.Actions {
+						@ui.ActionBtn(a)
+					}
+				</div>
 			}
 		}
 	</section>

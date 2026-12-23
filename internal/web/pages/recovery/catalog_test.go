@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -11,12 +12,15 @@ import (
 
 	"github.com/a-h/templ"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/access/accesstest"
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/app/fixture"
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 	"github.com/tapeshelf-org/tapeshelf/test/golden"
@@ -191,6 +195,105 @@ func TestNotNeeded(t *testing.T) {
 	}
 }
 
+// settled is an application whose setup has ended.
+type settled struct{ *fixture.App }
+
+func (settled) CatalogRecovery(context.Context) (app.CatalogRecovery, error) {
+	return after(found(app.FoundUnread)).CatalogRecovery, nil
+}
+
+func (settled) StartCatalogRebuild(context.Context) (*job.Job, error) { return &job.Job{ID: 1}, nil }
+
+// after is a catalog in use, with one drive.
+func after(changes ...func(*progress)) progress {
+	p := progress{}
+	p.Adds, p.Drives = true, []drives.Drive{{DriveInfo: tape.DriveInfo{Serial: "HU1"}}}
+	for _, change := range changes {
+		change(&p)
+	}
+	return p
+}
+
+// After the setup, the page has one more thing to do, and its button answers with that part of the page.
+func TestAddOnThePage(t *testing.T) {
+	h := catalogHandler(fixture.Everyday)
+	h.app = settled{fixture.Open(fixture.Everyday)}
+	body := checkPage(t, "page-catalog-in-use", send(h.Page, "GET", "/recovery", "", ""))
+	if !strings.Contains(body, `<section id="recovery-add"`) || strings.Contains(body, "FRESH") || strings.Contains(body, `id="recovery-steps"`) {
+		t.Errorf("the page is %s", body)
+	}
+	r := httptest.NewRequest("POST", routes.RecoveryReadTape(), nil)
+	r.Header.Set("HX-Target", "section#"+addID)
+	rec := httptest.NewRecorder()
+	accesstest.As(accesstest.Owner, http.HandlerFunc(h.ReadTape)).ServeHTTP(rec, r)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `<section id="recovery-add"`) {
+		t.Errorf("the button answers %d: %s", rec.Code, rec.Body)
+	}
+}
+
+func TestAdd(t *testing.T) {
+	works := func(state job.State, detail string) func(*progress) {
+		return func(p *progress) { p.Job = &job.Job{ID: 8, State: state, Steps: []job.Step{{Detail: detail}}} }
+	}
+	held := func(state job.State) func(*progress) {
+		return func(p *progress) { p.Holder = &job.Job{ID: 7, State: state} }
+	}
+	with := func(change func(*app.FoundCatalog)) func(*progress) { return func(p *progress) { change(p.Found) } }
+	new40 := with(func(f *app.FoundCatalog) { f.Added = catalog.Amount{Files: 40, Bytes: 1_100_000_000} })
+	why := func(text string) func(*progress) { return with(func(f *app.FoundCatalog) { f.Why = text }) }
+	known := with(func(f *app.FoundCatalog) { f.Known = true })
+	several := func(p *progress) {
+		p.Drives = []drives.Drive{{Loaded: &drives.Loaded{}}, {Loaded: &drives.Loaded{}}}
+	}
+	for _, tt := range []struct {
+		name    string
+		p       progress
+		pill    string
+		has     string // in the text or a note
+		button  ui.BtnKind
+		pressed bool   // there is a button
+		link    string // the only one, or "" for none
+	}{
+		{"empty", after(), "", "Insert a tape.", "", false, ""},
+		{"no drive", after(func(p *progress) { p.Drives = nil }), "", "Connect it", "", false, "/settings/drives"},
+		{"unknown", after(found(app.FoundUnread)), "not in the catalog", "does not know this tape", ui.BtnPrimary, true, ""},
+		{"known", after(found(app.FoundUnread), known), "In catalog", "after your backup", ui.BtnOutline, true, ""},
+		{"several drives", after(found(app.FoundUnread), several), "not in the catalog", "Eject the other tapes first", ui.BtnPrimary, true, ""},
+		{"asked about", after(found(app.FoundUnread), held(job.Waiting)), "not in the catalog", "Job #7 waits and keeps the drive, and maybe the number of this tape for a new one. Cancel that job", ui.BtnPrimary, true, "/jobs"},
+		{"in use", after(found(app.FoundUnread), known, held(job.Running)), "In catalog", "Job #7 uses the drive.", "", false, "/jobs"},
+		{"queued behind it", after(found(app.FoundUnread), held(job.Waiting), works(job.Queued, "")), "not in the catalog", "Cancel that job, and start it again", "", false, "/jobs"},
+		{"a restore waits", after(found(app.FoundUnread), held(job.Waiting), func(p *progress) { p.Holder.Wait = &job.Wait{Reason: job.ReasonTape} }), "not in the catalog", "Open it and choose “Skip, run the next job”", ui.BtnPrimary, true, "/jobs/7/insert-tape"},
+		{"queued", after(found(app.FoundUnread), works(job.Queued, "")), "not in the catalog", "as soon as the drive is free", "", false, "/jobs"},
+		{"reading", after(found(app.FoundUnread), works(job.Running, "")), "not in the catalog", "Reading the tape in the drive.", "", false, ""},
+		{"waits", after(works(job.Waiting, "The tape left the drive.")), "", "The tape left the drive.", "", false, "/jobs"},
+		{"added", after(found(app.FoundRead), new40), "read", "T004 was read. New in the catalog: 40 files, 1.1 GB.", "", false, "/tapes?tape=T004"},
+		{"nothing new", after(found(app.FoundRead)), "read", "The catalog knew every file on it already.", "", false, "/tapes?tape=T004"},
+		{"a part", after(found(app.FoundRead), new40, why("The list is damaged.")), "read", "New in the catalog: 40 files, 1.1 GB. The list is damaged.", "", false, "/tapes?tape=T004"},
+		{"lost", after(found(app.FoundRead), why("T004 is lost in the catalog.")), "read", "T004 is lost in the catalog.", "", false, "/tapes?tape=T004"},
+		{"not added", after(found(app.FoundOther), why("The number T004 belongs to another tape here.")), "not added", "The number T004 belongs to another tape here.", ui.BtnOutline, true, ""},
+		{"damaged", after(found(app.FoundDamaged)), "damaged", "Clean the drive and try again", ui.BtnPrimary, true, ""},
+		{"blank", after(found(app.FoundBlank)), "blank", "There is nothing on it.", "", false, ""},
+		{"foreign", after(found(app.FoundForeign)), "not a tapeshelf tape", "another program", "", false, ""},
+	} {
+		vm := newAdd(tt.p, golden.Now)
+		golden.Check(t, "add-"+strings.ReplaceAll(tt.name, " ", "-"), Add(vm))
+		text := strings.Join(append([]string{vm.Drive.Text}, vm.Notes...), " ")
+		links := vm.Links
+		if vm.Drive.Link.Href != "" {
+			links = append(links, vm.Drive.Link)
+		}
+		if vm.Drive.Pill != tt.pill || !strings.Contains(text, tt.has) || len(vm.Actions) > 0 != tt.pressed || len(links) != min(1, len(tt.link)) || tt.link != "" && links[0].Href != tt.link {
+			t.Errorf("%s: %q, %q, %+v, %+v", tt.name, vm.Drive.Pill, text, vm.Actions, links)
+		}
+		if tt.pressed && (vm.Actions[0].Kind != tt.button || vm.Actions[0].Target != "#"+addID || vm.Actions[0].URL != routes.RecoveryReadTape()) {
+			t.Errorf("%s: the button is %+v", tt.name, vm.Actions[0])
+		}
+	}
+	if text := newAdd(after(found(app.FoundRead), why("It is lost.")), golden.Now).Drive.Text; strings.Contains(text, "knew every file") {
+		t.Errorf("a tape whose files were not added says %q", text)
+	}
+}
+
 // empty is an application without a catalog, and without a tape in the drive.
 type empty struct{ *fixture.App }
 
@@ -270,7 +373,7 @@ func TestCatalogActions(t *testing.T) {
 func TestFragmentIDs(t *testing.T) {
 	p := recovered(t, fixture.Everyday)
 	for id, c := range map[string]templ.Component{
-		stepsID: Steps(newSteps(p, golden.Now)), tapesID: Tapes(newTapes(p, golden.Now)), driveID: Drive(newDrive(p, golden.Now)), finishID: Finish(newFinish(p)),
+		stepsID: Steps(newSteps(p, golden.Now)), tapesID: Tapes(newTapes(p, golden.Now)), driveID: Drive(newDrive(p, golden.Now)), finishID: Finish(newFinish(p)), addID: Add(newAdd(p, golden.Now)),
 	} {
 		var b strings.Builder
 		if err := c.Render(t.Context(), &b); err != nil || !strings.HasPrefix(b.String(), fmt.Sprintf("<section id=%q", id)) {

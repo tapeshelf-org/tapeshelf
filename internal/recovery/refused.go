@@ -2,6 +2,7 @@ package recovery
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 )
@@ -35,6 +36,15 @@ func (w *work) whyNot(ctx context.Context, c *collected, is bond) (refusal, erro
 	tapes, err := w.known(ctx, p)
 	if err != nil {
 		return refusal{}, err
+	}
+	if p == inUse && is == ours {
+		id, err := w.Library.NumberKeptFor(ctx, c.Info.Tape)
+		if err != nil {
+			return refusal{}, err
+		}
+		if id != 0 {
+			return refusal{why: fmt.Sprintf("This tape is of this library, but job #%d keeps the number %s for a new tape. Its files were not added. Cancel that job, read this tape again, and then start the job again: its tape gets another number.", id, c.Info.Tape)}, nil
+		}
 	}
 	return refusalOf(c, is, tapes, p == inUse), nil
 }

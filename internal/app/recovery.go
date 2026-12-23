@@ -461,11 +461,17 @@ type CatalogRecovery struct {
 	// Possible means that the setup has not ended and nobody has begun with it, so a tape can
 	// give this instance its catalog. It is always true if Needed is.
 	Possible bool
+	// Adds means that the setup has ended: the catalog belongs to the user, and reading a tape adds its files.
+	Adds bool
 	// Ready means that the catalog of the tapes is in use, so the user can end the setup.
 	Ready  bool
 	Drives []drives.Drive
-	// Found is what is in a drive, or nil.
+	// Found is what is in a drive, or nil. If several drives have a tape and the catalog belongs to the user
+	// already, it is the first one that the catalog does not know.
 	Found *FoundCatalog
+	// Holder is another job that keeps the drive with that tape, or the first drive if all are empty. No tape is
+	// read there before it gives the drive back. It is nil for none.
+	Holder *job.Job
 	// Read is the newest copy of the catalog that was read, or nil for none.
 	Read *CatalogCopy
 	// Tapes are all tapes that tapeshelf knows of by now, by number.
@@ -522,9 +528,14 @@ type FoundCatalog struct {
 	// Copy is the catalog on it, or nil if there is none that can be read.
 	Copy *CatalogCopy
 	// Why says for FoundOther why its files were not added, and what can be done. Another means that this is
-	// because its catalog has nothing to do with the one here.
+	// because its catalog has nothing to do with the one here. For FoundRead, Why says what is missing, if the
+	// catalog did not get everything from the tape.
 	Why     string
 	Another bool
+	// Known means that the catalog in use has the tape. Added counts the files on it that it did not know before the
+	// tape was read.
+	Known bool
+	Added catalog.Amount
 }
 
 // FoundKind says what the tape in the drive is good for.

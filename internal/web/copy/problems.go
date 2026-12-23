@@ -194,7 +194,7 @@ const (
 
 	EraseForeignNote = "It may hold data that exists nowhere else."
 	EraseOther       = "tapeshelf has written that tape, but it is not in your catalog."
-	EraseOtherNote   = "It belongs to another tapeshelf, or to a catalog that was lost. If it was yours, do not erase it: the catalog can be recovered from it."
+	EraseOtherNote   = "It belongs to another tapeshelf, or to a catalog that was lost, or it was written after a backup that you have restored. If it is yours, do not erase it: tapeshelf can read it and add its files to the catalog."
 	EraseGivenUpNote = "You have given it up, so it can be used again."
 )
 

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
@@ -556,6 +557,10 @@ func (w *work) refuse(f Found, no refusal) job.Outcome {
 // useNow adds the files on a tape to the catalog in use.
 func (w *work) useNow(ctx context.Context, c *collected) (job.Outcome, error) {
 	w.run.Detail("Adding the files on " + c.Info.Tape + " to the catalog.")
+	before, err := w.onTape(ctx, c)
+	if err != nil {
+		return job.Outcome{}, err
+	}
 	has, err := w.add(ctx, w.Store, w.Library, c)
 	if errors.Is(err, library.ErrNotOurs) {
 		return w.other(ctx, c, ours) // only such a tape comes here
@@ -569,17 +574,44 @@ func (w *work) useNow(ctx context.Context, c *collected) (job.Outcome, error) {
 	}
 	w.Bus.Publish(events.TapeUpdated{Tape: c.Info.Tape})
 	w.Bus.Publish(events.CollectionUpdated{Collection: c.Info.Collection.ID})
-	if c.Partly {
-		return job.EndWithWarning("The list of the files on " + c.Info.Tape + " is damaged, so the catalog has of it only what could be read."), w.removeAll()
+	after, err := w.onTape(ctx, c)
+	if err != nil {
+		return job.Outcome{}, err
 	}
-	if has == Skipped {
+	f := c.found()
+	f.Added = catalog.Amount{Files: after.Files - before.Files, Bytes: after.Bytes - before.Bytes}
+	if c.Partly {
+		f.Why = "The list of the files on " + c.Info.Tape + " is damaged, so the catalog has of it only what could be read."
+	} else if has == Skipped {
 		t, err := w.Library.Tape(ctx, c.Info.Tape)
 		if err != nil {
 			return job.Outcome{}, err
 		}
-		return job.EndWithWarning(notAdded(t)), w.removeAll()
+		f.Why = notAdded(t)
+	}
+	w.remember(f)
+	if f.Why != "" {
+		return job.EndWithWarning(f.Why), w.removeAll()
 	}
 	return job.End(), w.removeAll()
+}
+
+// onTape counts the files that the catalog in use has on a tape. It is 0 for one that it does not know.
+func (w *work) onTape(ctx context.Context, c *collected) (a catalog.Amount, err error) {
+	return a, w.Store.ReadTx(ctx, func(q *gen.Queries) error {
+		tapes, err := library.Tapes(ctx, q)
+		if err != nil {
+			return err
+		}
+		for _, t := range tapes {
+			if t.UUID == c.Info.VolumeUUID {
+				on, err := q.SumOnTape(ctx, t.Row)
+				a = catalog.Amount{Files: on.Files, Bytes: on.Bytes}
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // notAdded is the message about a tape with files that the catalog does not know, and that does not count.

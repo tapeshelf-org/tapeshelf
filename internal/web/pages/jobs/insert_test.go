@@ -332,7 +332,7 @@ func TestWrongTapes(t *testing.T) {
 		"an own one, asked":  {asks(ours("T004"), asIs), "That's T004, PS4 Vol. 2. It isn't blank.", "never writes over a tape from your catalog", true, ""},
 		"another own, asked": {asks(ours("T005"), givenUp), "That's T005, PS4 Vol. 2. It isn't blank.", "never writes over a tape from your catalog", true, ""},
 		"given up":           {asks(ours("T004"), givenUp), "That's T004, which is marked as destroyed.", "You have given it up", true, "/problems/6/resolve"},
-		"another tapeshelf":  {asks(foreign, another), "tapeshelf has written that tape, but it is not in your catalog.", "the catalog can be recovered from it", true, "/problems/6/resolve"},
+		"another tapeshelf":  {asks(foreign, another), "tapeshelf has written that tape, but it is not in your catalog.", "can read it and add its files", true, "/problems/6/resolve"},
 		"another program":    {inDrive(foreign), "That tape is not in your catalog, and it is not blank.", "may hold data that exists nowhere else", true, ""},
 		"another, asked":     {asks(foreign, asIs), "That tape is not in your catalog, and it is not blank.", "stays as it is until you decide", true, "/problems/6/resolve"},
 		"put in again":       {instead(again), "That tape is not in your catalog, and it is not blank.", "Nothing was written.", true, ""},
@@ -393,6 +393,10 @@ func TestWrongTapes(t *testing.T) {
 		}
 		if w := vm.Wrong; w.Title != tt.title || !strings.Contains(w.Text, tt.text) || (w.Eject.URL == "/drives/HU10427XJK/eject") != tt.eject || erase != tt.erase {
 			t.Errorf("%s: %+v, erased at %q", name, *w, erase)
+		}
+		// Only a tape of tapeshelf can be read instead.
+		if link := `href="` + routes.Recovery() + `"`; strings.Contains(html(t, Request(vm)), link) != (name == "another tapeshelf") {
+			t.Errorf("%s: the link to read the tape is there or missing", name)
 		}
 		if !strings.HasPrefix(vm.Status, tt.title) {
 			t.Errorf("%s: screen readers hear %q", name, vm.Status)

@@ -1,0 +1,16 @@
+<section id="recovery-add" aria-label="Read a tape that the catalog does not know">
+  <div class="box">
+    <div class="heading">
+      <div class="heading-text">
+        <h2>Read a tape that the catalog does not know</h2>
+      </div>
+      <span class="pill pill--warn">not added</span>
+    </div>
+    <p class="soft">After you have restored an older backup, the catalog does not know what was written to your tapes later. Insert such a tape and read it here: tapeshelf adds its files to the catalog, and writes nothing to the tape. Only a tape of this library is added. If one is not, this page says why.</p>
+    <b class="recovery-tape">T004 · PS4 Vol. 2</b>&#32;
+    <p>The number T004 belongs to another tape here.</p>&#32;
+    <div class="row recovery-buttons">
+      <button type="button" id="recovery-add:post:/recovery/read-tape:any" class="btn btn--44" hx-action="/recovery/read-tape" hx-method="post" hx-target="#recovery-add" hx-swap="outerMorph" hx-sync="drop">Read this tape</button>
+    </div>
+  </div>
+</section>

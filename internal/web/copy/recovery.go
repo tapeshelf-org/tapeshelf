@@ -764,7 +764,7 @@ const (
 	RecoveryExample = "This is an example. Nothing has happened to the catalog of this household."
 
 	RecoveryNothing       = "There is nothing to recover"
-	RecoveryNotNeededNote = "tapeshelf has its catalog. You need this page only when the data folder is lost: start tapeshelf with an empty one and insert any of your tapes."
+	RecoveryNotNeededNote = "tapeshelf has its catalog. If the data folder is ever lost, start tapeshelf with an empty one and insert any of your tapes."
 	RecoveryToOverview    = "Go to Overview"
 	RecoveryToBackups     = "Backups of the catalog"
 
@@ -1040,3 +1040,41 @@ const (
 )
 
 func MissingTitle(tape string) string { return "Files that " + tape + " lacks" }
+
+// The part of the page for a catalog in use, which adds a tape to it.
+const (
+	RecoveryAdd     = "Read a tape that the catalog does not know"
+	RecoveryAddNote = "After you have restored an older backup, the catalog does not know what was written to your tapes later. Insert such a tape and read it here: tapeshelf adds its files to the catalog, and writes nothing to the tape. Only a tape of this library is added. If one is not, this page says why."
+
+	RecoveryAddUnknown     = "not in the catalog"
+	RecoveryAddUnknownNote = "The catalog does not know this tape."
+	RecoveryAddKnownNote   = "The catalog has this tape. If something was written to it after your backup, read it, so that the catalog has these files too."
+	RecoveryAddRead        = "read"
+	RecoveryAddBusy        = "The tape is read as soon as the drive is free."
+	RecoveryAddSeveral     = "Several drives have a tape. Eject the other tapes first, so that tapeshelf reads this one."
+)
+
+// RecoveryAdded says what the catalog has got from a tape. files is "40 files", or "" for none.
+func RecoveryAdded(tape, files, bytes string) string {
+	if files == "" {
+		return tape + " was read. The catalog knew every file on it already."
+	}
+	return tape + " was read. New in the catalog: " + files + ", " + bytes + "."
+}
+
+// RecoveryHeld is about a job that waits and lets no other job have its drive. blank means that it waits for a new
+// tape. It has chosen the number of that one already, which can be the number of the tape that is going to be read.
+func RecoveryHeld(job string, blank bool) string {
+	text := "Job #" + job + " waits and keeps the drive"
+	if blank {
+		return text + ", and maybe the number of this tape for a new one. Cancel that job, and start it again when the tape was read."
+	}
+	return text + ". Open it and choose “" + JobSkip + "”: then tapeshelf reads the tape, and the job goes on when you insert its own."
+}
+
+// RecoveryInUse is about a job that works in the drive.
+func RecoveryInUse(job string) string {
+	return "Job #" + job + " uses the drive. Wait until it is done."
+}
+
+func RecoveryOpenJob(job string) string { return "Open job #" + job }

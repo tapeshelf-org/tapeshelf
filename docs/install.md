@@ -707,13 +707,9 @@ You need this when the disk with `data` is broken, when tapeshelf says that the 
 
    It should say `listening`, and Collections should show your collections.
 
-5. If a tape was written after the backup, insert it and add it to the catalog. Nothing is written to it. Do this for each such tape:
+5. If a tape was written after the backup, insert it, open `http://<your NAS>:8420/recovery` and press "Read this tape". Nothing is written to the tape. Do this for each such tape, also for one that the catalog knows already, before tapeshelf writes anything new: a job that waits for a blank tape has chosen its number, which can be the one of your tape. The page says so then; cancel that job first.
 
-   ```bash
-   curl -X POST http://localhost:8420/api/v1/recovery/read-tape
-   ```
-
-   With a sign-in, it needs a token with the scope `admin`, so do step 6 first. The page Jobs shows when the tape was read. If it says that the files were not added, see [A tape that is not added](#a-tape-that-is-not-added).
+   The page says what is new in the catalog. A script can do the same with `POST /api/v1/recovery/read-tape`; see [api.md](api.md#catalog-and-recovery), "Catalog and recovery". If the page says that the files were not added, see [A tape that is not added](#a-tape-that-is-not-added).
 
 6. Create new API tokens. They are not in a backup, so that one that you have revoked does not come back.
 
@@ -731,11 +727,12 @@ For a catalog with a million files, see [product.md](product.md#recovering-the-c
 
 ### A tape that is not added
 
-A tape can end with a warning that its files were not added. The job on the page Jobs says why, and so does the page Recovery while the tape is in the drive. Nothing was written to the tape. Do not erase it.
+A tape can end with a warning that its files were not added. The job on the page Jobs says why, and so does the page `/recovery` while the tape is in the drive. Nothing was written to the tape. Do not erase it.
 
 | What the job says | What it means | What you can do |
 | --- | --- | --- |
 | The number belongs to another tape here | The catalog came back from an old backup or an old tape, which did not know this one, so a new tape got its number. The job names that tape | Read the files without tapeshelf |
+| A job keeps the number for a new tape | The job waits for a blank tape and has chosen the number of this one | Cancel the job, read the tape again, and then start the job again |
 | It belongs to another tapeshelf, or to a catalog that was lost | The catalog on it has nothing in common with the one here | If it is not yours, nothing. If it is, read the files without tapeshelf |
 | Nothing says whether it belongs to this library, because its copy of the catalog cannot be read | It has only the list of its own files, and that does not say where it belongs | If you have not pressed Finish yet, read a tape first that was written after it, and then this one again. After that, read the files without tapeshelf |
 | Nothing says whether it belongs to this library, and to read another tape first | It was written before every tape that the catalog here knows, and neither knows the other | Read a tape that was written later: its catalog knows both. Then read this one again |
