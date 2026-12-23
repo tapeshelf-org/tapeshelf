@@ -144,7 +144,8 @@ func TestTheLibraryRefuses(t *testing.T) {
 		ctx := t.Context()
 		_, err1 := q.AddCollection(ctx, gen.AddCollectionParams{State: "active", Copies: 1, Settings: "{}", Slug: "b", Name: "B", Kind: "archive", LabelName: "B"})
 		v, err2 := q.AddVolume(ctx, gen.AddVolumeParams{CollectionID: 2, Number: 1})
-		// The tape 3 is reserved, 4 belongs to b, 5 is full, 6 is lost and 7 was given up.
+		// The tape 3 is reserved, 4 belongs to b, 5 is full, 6 is lost, 7 was given up
+		// and 8 is damaged.
 		// smallCatalog has the numbers T007 and T008.
 		_, err3 := q.ReserveTape(ctx, gen.ReserveTapeParams{Prefix: "T", Number: 3, Digits: 3, VolumeID: &v.ID, Copy: 2, JobID: new(int64(9))})
 		return errors.Join(err1, err2, err3)
@@ -154,9 +155,10 @@ func TestTheLibraryRefuses(t *testing.T) {
 	}
 	for _, query := range []string{
 		"INSERT INTO tapes (id, prefix, number, digits, volume_id, copy, begun_at, cartridge, barcode, volume_uuid, formatted_at) VALUES (4, 'T', 4, 3, 3, 1, 1, 'C4', 'T00004L5', 'u4', 1)",
-		"INSERT INTO volumes (id, collection_id, number) VALUES (15, 1, 15), (16, 1, 16)",
+		"INSERT INTO volumes (id, collection_id, number) VALUES (15, 1, 15), (16, 1, 16), (17, 1, 17)",
 		"INSERT INTO tapes (id, prefix, number, digits, volume_id, copy, begun_at, barcode, volume_uuid, formatted_at, full_at) VALUES (5, 'T', 5, 3, 15, 1, 1, 'T00005L5', 'u5', 1, 1)",
 		"INSERT INTO tapes (id, prefix, number, digits, volume_id, copy, begun_at, barcode, volume_uuid, formatted_at, condition) VALUES (6, 'T', 6, 3, 16, 1, 1, 'T00006L5', 'u6', 1, 'lost')",
+		"INSERT INTO tapes (id, prefix, number, digits, volume_id, copy, begun_at, barcode, volume_uuid, formatted_at, condition) VALUES (8, 'T', 11, 3, 17, 1, 1, 'T00011L5', 'u8', 1, 'damaged')",
 		"INSERT INTO tapes (id, prefix, number, digits, copy, begun_at, barcode) VALUES (7, 'T', 9, 3, 1, 1, 'T00009L5')",
 	} {
 		if _, err := s.writer.ExecContext(t.Context(), query); err != nil {
@@ -189,6 +191,7 @@ func TestTheLibraryRefuses(t *testing.T) {
 		"a file on a reserved tape":          {file + "3)", "does not exist"},
 		"a file on a full tape":              {file + "5)", "is full"},
 		"a file on a lost tape":              {file + "6)", "does not count"},
+		"a file on a damaged tape":           {file + "8)", "does not count"},
 		"a file on a tape that failed":       {file + "7)", "does not exist"},
 		"a file of another collection":       {file + "4)", "two collections"},
 		"a pack of another collection":       {pack + "4)", "two collections"},
@@ -197,6 +200,34 @@ func TestTheLibraryRefuses(t *testing.T) {
 		if _, err := s.writer.ExecContext(t.Context(), tt.query); err == nil || !strings.Contains(err.Error(), tt.want) {
 			t.Errorf("%s: %v, want an error with %q", name, err, tt.want)
 		}
+	}
+}
+
+// A check adds files of a damaged tape if the catalog may lack some of them. They do not count, also not after
+// they were read back.
+func TestFilesOfADamagedTape(t *testing.T) {
+	s := smallCatalog(t)
+	mustExec(t, s, `UPDATE tapes SET condition = 'damaged' WHERE id = 1;
+		INSERT INTO recovery_tapes (volume_uuid, state, since) SELECT volume_uuid, 'damaged', 1 FROM tapes WHERE id <= 2;
+		UPDATE tapes SET condition = 'lost' WHERE id = 2`)
+	add := func(tape, block int64) (id int64, err error) {
+		return id, s.WriteTx(t.Context(), func(q *gen.Queries) (err error) {
+			id, err = q.AddTapeFile(t.Context(), gen.AddTapeFileParams{TapeID: tape, Partition: "b", StartBlock: block, Size: 100, ContentID: new(int64(1)), FileID: new(int64(1))})
+			if err != nil {
+				return err
+			}
+			return q.SetTapeFileVerified(t.Context(), gen.SetTapeFileVerifiedParams{ID: id, At: new(int64(5))})
+		})
+	}
+	id, err := add(1, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := query[string](t, s.readers, fmt.Sprintf("SELECT readable || ' ' || verified_at FROM tape_files WHERE id = %d", id)); got != "0 5" {
+		t.Errorf("the file is %q, want one that was read back and does not count", got)
+	}
+	if _, err := add(2, 50); err == nil || !strings.Contains(err.Error(), "does not count") {
+		t.Errorf("a file on a lost tape: %v", err)
 	}
 }
 

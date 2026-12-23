@@ -82,7 +82,7 @@ func newRebuild(d data, now time.Time) RebuildVM {
 		return vm
 	}
 	if vm.Now != nil && t.Unlisted {
-		vm.Now.Text = join2(vm.Now.Text, copy.UnlistedNote(t.ID))
+		vm.Now.Text = join2(vm.Now.Text, unlistedNote(p))
 	}
 	if vm.Now != nil && hasTape(d) && (p.Damage == nil || p.Damage.NotRead.Files > 0) {
 		offerCheck(d, vm.Now)
@@ -96,6 +96,17 @@ func newRebuild(d data, now time.Time) RebuildVM {
 	}
 	vm.Aside = newAside(d, now)
 	return vm
+}
+
+// unlistedNote is about a tape that does not count, and of which the catalog may not know everything.
+func unlistedNote(p app.RecoveryPlan) string {
+	switch {
+	case p.Tape.Condition != library.Damaged:
+		return copy.UnlistedNote(p.Tape.ID)
+	case p.Damage != nil && p.Damage.NotRead.Files == 0: // a check has tried it
+		return copy.UnlistedUnread
+	}
+	return copy.UnlistedNote(p.Tape.ID) + " " + copy.UnlistedDamaged
 }
 
 // hasTape says whether somebody can still insert the old tape.
@@ -202,7 +213,7 @@ func newStop(d data, now time.Time) *NoticeVM {
 			Links: []ui.Link{{Label: copy.RebuildMarkLost, Href: routes.TapeLost(t.ID)}, tape},
 		}
 	case p.Files.Files == 0 && t.Unlisted:
-		return &NoticeVM{Kind: ui.BoxBad, Title: copy.UnlistedTitle(t.ID), Text: copy.UnlistedNote(t.ID), Links: []ui.Link{tape}}
+		return &NoticeVM{Kind: ui.BoxBad, Title: copy.UnlistedTitle(t.ID), Text: unlistedNote(p), Links: []ui.Link{tape}}
 	case p.Files.Files == 0:
 		return &NoticeVM{Kind: ui.BoxPanel, Title: copy.RebuildNotNeeded, Text: copy.RecoveryNoFiles, Links: []ui.Link{tape}}
 	case p.Nowhere.Files == p.Files.Files && !hasTape(d):

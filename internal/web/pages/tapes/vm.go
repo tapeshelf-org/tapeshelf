@@ -836,6 +836,9 @@ func unlistedHelp(t library.Tape) string {
 	case library.Lost:
 		return copy.UnlistedLost
 	case library.Damaged:
+		if t.PartOf != "" { // an older copy
+			return copy.UnlistedAlone
+		}
 		return copy.UnlistedDamaged
 	case library.Replaced:
 		return copy.UnlistedReplaced
@@ -851,7 +854,11 @@ func newUnlisted(d data, t library.Tape, all []NoticeVM) []NoticeVM {
 	if !unlisted(t) {
 		return all
 	}
-	n := NoticeVM{Kind: ui.BoxWarn, Title: copy.UnlistedTitle(t.ID), Text: strings.TrimSpace(copy.UnlistedNote(t.ID) + " " + unlistedHelp(t))}
+	help := unlistedHelp(t)
+	if t.Condition == library.Damaged && d.collection(t.Collection).Kind == collection.Snapshot {
+		help = copy.UnlistedAlone
+	}
+	n := NoticeVM{Kind: ui.BoxWarn, Title: copy.UnlistedTitle(t.ID), Text: strings.TrimSpace(copy.UnlistedNote(t.ID) + " " + help)}
 	switch {
 	case counts(t) && t.CheckFailedAt != nil:
 		n.Text = copy.UnlistedUnread

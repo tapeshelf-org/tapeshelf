@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"bytes"
+	"errors"
 	"net/http"
 	"os"
 	"slices"
@@ -128,7 +129,7 @@ func TestMoveATapeWithoutAList(t *testing.T) {
 
 				if !readable { // somebody decides
 					send[api.Tape](s, http.MethodPost, "/api/v1/tapes/T001/lost", object{"reason": "damaged"})
-					s.wantPage(routes.Fragment("recovery-rebuild-T001"), "T001 can have files that the catalog does not know")
+					s.wantPage(routes.Fragment("recovery-rebuild-T001"), "There are also files on the tape that the catalog does not know, and not all of them can be read.")
 					made := s.tape(fake.TapeOptions{Generation: 7, Capacity: 6 * tapeSize})
 					job := send[api.Job](s, http.MethodPost, "/api/v1/tapes/T001/rebuild", nil).ID
 					s.feed(job, tapes, made)
@@ -221,22 +222,12 @@ func TestThePageTapesNamesTapesWithoutAList(t *testing.T) {
 				s.press("POST", routes.TapeFound("T001"), "recovery-lost-T001", nil, 200, "")
 			},
 		},
-		"it is damaged": {
+		"it is damaged": { // and stays so, because its list cannot be read
 			becomes: func(s *scenario, _ []*fake.Tape) {
 				send[api.Tape](s, http.MethodPost, "/api/v1/tapes/T001/lost", object{"reason": "damaged"})
 			},
-			helps: func(s *scenario, tapes []*fake.Tape) {
-				s.wantPage(page, title, "if nothing at all is wrong with it, it counts again, and the check after that adds the other files")
-				if content, err := tapes[0].ReadFile(only); err != nil || len(content) == 0 { // somebody without tapeshelf
-					s.t.Errorf("%s has %d bytes, %v", only, len(content), err)
-				}
-				s.must(tapes[0].ClearFaults()) // such as in another drive
-				s.press("POST", routes.TapeCheck("T001"), panel, nil, 200, "T001")
-				s.insert(tapes[0])
-				s.wait(s.unfinished()[0].ID, "done")
-				s.want("after the first check", s.states()[:1], "T001 lto5 full")
-				s.wantPage(page, title)
-				s.drive.eject()
+			helps: func(s *scenario, _ []*fake.Tape) {
+				s.wantPage(page, title, "also if the tape stays marked as damaged. Then rebuild it.")
 			},
 		},
 		"it was replaced": {
@@ -244,7 +235,7 @@ func TestThePageTapesNamesTapesWithoutAList(t *testing.T) {
 				s.must(tapes[0].MakeUnreadable(only, 100_000))
 				s.insert(tapes[0])
 				s.wait(s.check(), "done")
-				s.wantPage(page, title, "not all of them can be read", "mark it as damaged and rebuild it")
+				s.wantPage(page, title, "not all of them can be read", "has to be marked as damaged first")
 				s.drive.eject()
 				send[api.Tape](s, http.MethodPost, "/api/v1/tapes/T001/lost", object{"reason": "damaged"})
 				s.feed(send[api.Job](s, http.MethodPost, "/api/v1/tapes/T001/rebuild", nil).ID, tapes, s.blank())
@@ -306,6 +297,120 @@ func TestThePageTapesNamesTapesWithoutAList(t *testing.T) {
 				list, err := s.process.request(http.MethodGet, page, nil)
 				if s.must(err); strings.Contains(words(string(list)), marked) || strings.Contains(words(string(list)), title) {
 					t.Error("the page still says that T001 may have more files")
+				}
+			})
+		})
+	}
+}
+
+// The list of files on T001 is damaged when the catalog comes back, and somebody marks the tape as damaged. Its
+// description stays damaged, so no check can make it count again. The check adds the files to the catalog all
+// the same, and the rebuild brings them to a new tape. Until then, nothing says that T001 is a good copy of them.
+func TestRebuildADamagedTapeWithoutAList(t *testing.T) {
+	t.Parallel()
+	const only, broken = "games/Game 01 (Europe)/disc.iso", "games/Game 02 (Europe)/disc.iso"
+	for _, readable := range []bool{true, false} {
+		t.Run(map[bool]string{true: "every file can be read", false: "a file cannot be read"}[readable], func(t *testing.T) {
+			play(t, setup{}, func(t *testing.T, s *scenario) {
+				s.nas.games("games", 2)
+				games := s.collectSmall("PS5", collection.Archive, "games")
+				s.change(games, object{"keep_open_above_bytes": tapeSize - 1_000_000}) // full after one job
+				var tapes []*fake.Tape
+				for i := range 2 {
+					s.nas.games("games", 2+i)
+					s.scan()
+					tp := s.blank()
+					s.drive.insert2(tp)
+					s.wait(s.archive(games), "done")
+					tapes = append(tapes, tp)
+				}
+				content := map[string][]byte{}
+				for _, name := range s.paths(games) {
+					if !strings.HasPrefix(name, "games/Game 03") {
+						content[name] = s.nas.read(name)
+					}
+				}
+				s.must(errors.Join(os.RemoveAll(s.nas.path("games/Game 01 (Europe)")), os.RemoveAll(s.nas.path("games/Game 02 (Europe)"))))
+				s.scan()
+				for _, tp := range tapes {
+					s.must(tp.Corrupt("_tapeshelf/catalog.db.zst", 100))
+				}
+				s.must(tapes[0].Corrupt("_tapeshelf/manifest.csv.zst", 100))
+				s.loseData()
+				for _, tp := range tapes {
+					s.readCatalog(tp)
+				}
+				send[struct{}](s, http.MethodPost, completeURL, object{"start_first_tape": false})
+				s.scan()
+				s.drive.eject()
+				send[api.Tape](s, http.MethodPost, "/api/v1/tapes/T001/lost", object{"reason": "damaged"})
+				if !readable {
+					s.must(tapes[0].MakeUnreadable(broken, 100_000))
+					delete(content, broken)
+				}
+				places := func(name, number string) (all []catalog.Location) {
+					t.Helper()
+					row, err := s.library().Tape(t.Context(), number)
+					s.must(err)
+					files, err := catalog.New(s.process.store).FilesAt(t.Context(), games, []string{name})
+					s.must(err)
+					for _, l := range files[name].Locations {
+						if l.Tape == row.Row {
+							all = append(all, l)
+						}
+					}
+					return all
+				}
+
+				unchanged := s.untouched(tapes[0])
+				s.insert(tapes[0])
+				check := s.check()
+				s.wait(check, "done")
+				unchanged()
+				s.want("after the check", s.states(), "T001 lto5 damaged", "T002 lto5 full")
+				lost, err := s.library().Recovery(t.Context(), "T001")
+				s.must(err)
+				if lost.Tape.Unlisted == readable || lost.Nowhere.Files != lost.Files.Files || lost.Damage == nil || lost.Damage.Readable != lost.Files {
+					t.Errorf("after the check, T001 is %+v", lost)
+				}
+				var wrong []string
+				for name, bytes := range content {
+					if at := places(name, "T001"); len(bytes) > 0 && (len(at) != 1 || at[0].Readable) {
+						wrong = append(wrong, name)
+					}
+				}
+				if len(wrong) > 0 {
+					t.Errorf("the catalog does not have one place on T001 that does not count for %q", wrong)
+				}
+				if due := s.unfinished(); len(due) > 0 {
+					t.Errorf("there are the jobs %+v", due)
+				}
+				if readable {
+					s.wantLog(check, "The catalog has the content of every file now that is on T001.")
+				} else {
+					s.wantLog(check, "“"+broken+"” on T001 cannot be read, and the catalog knows nothing about it.")
+					s.wantPage(routes.Fragment("recovery-rebuild-T001"), "not all of them can be read", "the new tape gets what can be read")
+				}
+
+				made := s.blank()
+				rebuild := send[api.Job](s, http.MethodPost, "/api/v1/tapes/T001/rebuild", nil).ID
+				s.feed(rebuild, tapes, made)
+				s.want("after the rebuild", s.states(), "T001 lto5 replaced", "T002 lto5 full", "T003 lto5 full")
+				for name, bytes := range content {
+					if !s.sameOn(made, name, bytes) {
+						t.Errorf("%s is not on the new tape", name)
+					}
+				}
+				if at := places(only, "T003"); len(at) != 1 || !at[0].Readable {
+					t.Errorf("the catalog has %s at %+v", only, at)
+				}
+				if got := s.lacks("T003"); len(got) > 0 {
+					t.Errorf("the new tape lacks %q", got)
+				}
+				if readable {
+					s.wantLog(rebuild, "It has everything.")
+				} else {
+					s.wantLog(rebuild, "T001 can have had more that nobody has a list of.")
 				}
 			})
 		})

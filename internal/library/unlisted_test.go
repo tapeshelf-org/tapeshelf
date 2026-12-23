@@ -83,3 +83,42 @@ func TestAnUnlistedTapeIsNotReplaced(t *testing.T) {
 		}
 	}
 }
+
+// A check adds the files of a damaged tape if the catalog may lack some, and the tape stays what it is. Nothing
+// else gets files that does not count.
+func TestLearned(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		is             library.Condition
+		unlisted, want bool
+	}{
+		{library.OK, true, true}, {library.OK, false, true}, {library.Damaged, true, true},
+		{library.Damaged, false, false}, {library.Lost, true, false}, {library.Destroyed, true, false},
+	} {
+		s := newShelf(t)
+		s.old()
+		s.do(func(t *library.Tx) error { return t.Fill("T001") })
+		if tt.is != library.OK {
+			s.mark("T001", tt.is)
+		}
+		s.unlisted("T001", tt.unlisted)
+		did := false
+		err := s.Change(t.Context(), func(tx *library.Tx) error {
+			return tx.Learned("T001", func() error { did = true; return nil })
+		})
+		if did != tt.want || (err == nil) != tt.want {
+			t.Errorf("%s, unlisted %t: %t, %v", tt.is, tt.unlisted, did, err)
+		}
+		if one := s.tape("T001"); one.Condition != tt.is || !one.Full {
+			t.Errorf("%s, unlisted %t: the tape is %+v", tt.is, tt.unlisted, one)
+		}
+	}
+	s := newShelf(t)
+	s.old()
+	s.mark("T001", library.Damaged)
+	s.unlisted("T001", true)
+	err := s.Change(t.Context(), func(tx *library.Tx) error {
+		return tx.Reopened("T001", func() error { return nil })
+	})
+	wantFault(t, err, fault.Conflict, "T001 is damaged")
+}

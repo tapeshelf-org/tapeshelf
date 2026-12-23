@@ -53,7 +53,7 @@ func (w *work) passed() error {
 		if !counts {
 			w.c.Result += " It stays marked as damaged, because other tapes have its place."
 		}
-		if t, one := tx.Tape(w.c.Tape); one == nil && t.Unlisted { // a tape that was marked as damaged
+		if t, one := tx.Tape(w.c.Tape); one == nil && t.Unlisted { // a tape that was marked as damaged, and that a rebuild has read
 			w.c.Result += " But it can have files that the catalog does not know, and these were not read. Check it once more."
 			if !counts {
 				w.c.Result = strings.TrimSuffix(w.c.Result, " Check it once more.")

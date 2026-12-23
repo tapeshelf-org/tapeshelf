@@ -143,8 +143,9 @@ If the list on **Tapes** says **May have more files**, the catalog may not know 
 
 1. Choose the tape on **Tapes**. The page says what helps for this tape.
 2. If the tape counts, press **Check now** and insert it. The check reads the files that the catalog does not know, and adds them. If it is lost or was replaced, the page has a button that you press first.
+3. If the tape is marked as damaged, press **Check now** too. The check adds the files, and the tape stays damaged if something is wrong with it. Then [rebuild it](troubleshooting.md#rebuild-a-tape), so that the new tape gets these files too.
 
-You should see the mark go away when the check is done. Before that, do not give up or erase the tape: nobody can say whether its files exist somewhere else.
+You should see the mark go away when the check is done. Before that, do not give up or erase the tape: nobody can say whether its files exist somewhere else. If the mark stays, the check could not read all of these files. Clean the drive and check the tape again.
 
 ## A full tape
 

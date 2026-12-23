@@ -156,6 +156,66 @@ func TestACheckCannotLearnEverything(t *testing.T) {
 	})
 }
 
+// A check learns what is on a damaged tape too. If something is wrong with the tape, such as its list, it stays
+// damaged, and nothing on it counts. A rebuild finds everything in the catalog all the same.
+func TestACheckLearnsWhatIsOnADamagedTape(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		list, file bool // what is damaged
+		readable   bool // whether the files count at the end
+		says       string
+		left       string // what the plan for a new tape knows
+	}{
+		"nothing is wrong":      {says: "Nothing is wrong.", readable: true},
+		"the list":              {list: true, says: "Every file can be read, but the description of the tape cannot", left: "12 read, 0 wrong, 0 not read: 0 NAS, 0 tapes, 0 only here, 0 nowhere"},
+		"the list and one file": {list: true, file: true, says: "“new/broken” on T001 cannot be read", left: "11 read, 0 wrong, 0 not read: 0 NAS, 0 tapes, 0 only here, 0 nowhere"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			with(t, func(t *testing.T, r *rig) {
+				tp, number := r.tape(1, func(h *hand) {
+					all(h)
+					h.put("new/pack-0007.tar", r.tar("new/x/1", "new/x/2"))
+					h.put("new/broken", content("new/broken"))
+				})
+				r.describe(tp, number)
+				if tt.list {
+					r.must(tp.Corrupt("_tapeshelf/manifest.csv.zst", 60))
+				}
+				r.unlisted(number)
+				_, err := r.library.Mark(t.Context(), number, library.Damaged)
+				r.must(err)
+				if tt.file {
+					r.must(tp.MakeUnreadable("new/broken", 10))
+				}
+				check := r.untouched(tp)
+				id := r.check(tp, number)
+				check()
+				r.says(id, tt.says)
+				is := library.Damaged
+				if tt.readable {
+					r.wantPassed(number)
+					is = library.OK
+				} else if p, facts := r.problem(number); p == nil || facts.Unlisted != tt.file || !facts.Description || facts.Unreadable != 0 {
+					t.Errorf("the problem is %+v with %+v", p, facts)
+				}
+				if one := r.tapeOf(number); one.Condition != is || one.Unlisted != tt.file {
+					t.Errorf("the tape is %+v", one)
+				}
+				r.wantLeft(number, tt.left)
+				known := r.at("a/1", "new/x/1", "new/x/2", "new/broken")
+				if _, has := known["new/broken"]; has == tt.file {
+					t.Errorf("the catalog knows new/broken: %t", has)
+				}
+				for name, f := range known {
+					if len(f.Locations) != 1 || f.Locations[0].Readable != tt.readable {
+						t.Errorf("%s is at %+v", name, f.Locations)
+					}
+				}
+			})
+		})
+	}
+}
+
 // A tape with nothing that can be read is no tape of which everything can be read.
 func TestADeadTapeWithoutAList(t *testing.T) {
 	with(t, func(t *testing.T, r *rig) {

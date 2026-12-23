@@ -572,7 +572,7 @@ func notAdded(t library.Tape) string {
 	case library.Lost:
 		text += " If this is the tape, mark it as found, and then read it again."
 	case library.Damaged:
-		text += " If a check finds nothing wrong with it, read it again."
+		text += " Check it: the check adds them."
 	case library.Replaced:
 		text += " If you want to have them, keep the tape as a copy, and then read it again."
 	}

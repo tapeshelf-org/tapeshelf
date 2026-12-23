@@ -44,8 +44,12 @@ import (
 // be read, it stays so, and the check fails.
 //
 // Only a check learns. All others who read a whole tape made a plan with what the catalog had, so they
-// refuse such a tape before they begin. A damaged tape is taken as it is: nothing can be recorded on one that
-// does not count, and what the catalog knows of it is all that anybody can save.
+// refuse such a tape before they begin. One that is marked as damaged they take as it is, because what the
+// catalog knows of it is all that they can save.
+//
+// A check also learns what is on a damaged tape, and that is often the only way: if the list on the tape is
+// damaged, every check fails, so the tape never counts again. What is learned does not count either, and
+// it does not change how the check ends; see library.Tx.Learned.
 
 // unlisted finds out whether the catalog knows everything that is on the tape, and changes that.
 func (w *work) unlisted(ctx context.Context, v tape.Volume, all []tape.File) error {
@@ -53,7 +57,7 @@ func (w *work) unlisted(ctx context.Context, v tape.Volume, all []tape.File) err
 	if err != nil {
 		return storeError{err}
 	}
-	if t.Condition != library.OK {
+	if t.Condition != library.OK && w.taker != nil {
 		w.c.Looked = true
 		return nil
 	}
@@ -247,7 +251,7 @@ func (l *learning) store() error {
 		if tx, err = l.Library.In(ctx, q); err != nil {
 			return err
 		}
-		return tx.Reopened(l.t.ID, func() error { return catalog.In(ctx, q).RecordDescribed(l.t.Row, l.collection, l.lines) })
+		return tx.Learned(l.t.ID, func() error { return catalog.In(ctx, q).RecordDescribed(l.t.Row, l.collection, l.lines) })
 	})
 	if err != nil {
 		return storeError{err}

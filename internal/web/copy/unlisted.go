@@ -17,15 +17,17 @@ const UnlistedNumbers = "The numbers here are only about the files that it knows
 func UnlistedCheckFirst(tape string) string { return "Check " + tape + " first" }
 
 // UnlistedUnread is about a check that could not read all of these files.
-const UnlistedUnread = "There are also files on the tape that the catalog does not know, and not all of them can be read. Nobody can say whether they exist somewhere else. Clean the drive and check the tape again. If that does not help, mark it as damaged and rebuild it: the new tape gets what can be read."
+const UnlistedUnread = "There are also files on the tape that the catalog does not know, and not all of them can be read. Nobody can say whether they exist somewhere else. Clean the drive and check the tape again. If that does not help, rebuild it: the new tape gets what can be read. A tape that still counts has to be marked as damaged first."
 
 // TapesUnlisted marks such a tape in the list of the tapes.
 const TapesUnlisted = "May have more files"
 
-// What somebody can do about a tape that does not count, so that a check cannot add its files yet.
+// What somebody can do about a tape that does not count. A check can add the files of a damaged one all the same.
 const (
-	UnlistedLost     = "If you find the tape, mark it as found, and then check it. The check reads these files and adds them to the catalog."
-	UnlistedDamaged  = "A rebuild copies only the files that the catalog knows. So check the tape first: if nothing at all is wrong with it, it counts again, and the check after that adds the other files. If something is wrong, you can still copy them yourself. " + RecoveryWithoutNote
+	UnlistedLost    = "If you find the tape, mark it as found, and then check it. The check reads these files and adds them to the catalog."
+	UnlistedDamaged = "A rebuild copies only the files that the catalog knows. So check the tape first: the check reads the other files and adds them to the catalog, also if the tape stays marked as damaged. Then rebuild it."
+	// UnlistedAlone is for a damaged tape in whose place no new one is made.
+	UnlistedAlone    = "A check reads these files and adds them to the catalog, also if the tape stays marked as damaged. But this tape is not rebuilt, so copy what only it has yourself. " + RecoveryWithoutNote
 	UnlistedReplaced = "If you want to know, choose “" + TapeKeep + "”, so that it counts again, and then check it. The check reads these files and adds them to the catalog."
 	UnlistedRetired  = "tapeshelf does not read this tape any more, but you can. " + RecoveryWithoutNote
 )

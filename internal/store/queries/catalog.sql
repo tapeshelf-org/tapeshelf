@@ -427,10 +427,11 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id;
 -- name: GetTapeFile :one
 SELECT * FROM tape_files WHERE id = ?;
 
--- A tape that has not taken the place of the old ones yet does not count; see tapes.moved_by.
+-- Two kinds of tapes do not count: one that has not taken the place of the old ones yet, see
+-- tapes.moved_by, and one that is damaged, of which a check can add files.
 -- name: SetTapeFileVerified :exec
 UPDATE tape_files SET verified_at = coalesce(verified_at, @at),
-    readable = CASE WHEN EXISTS (SELECT 1 FROM tapes WHERE tapes.id = tape_files.tape_id AND tapes.moved_by IS NOT NULL) THEN readable ELSE 1 END
+    readable = CASE WHEN EXISTS (SELECT 1 FROM tapes WHERE tapes.id = tape_files.tape_id AND (tapes.moved_by IS NOT NULL OR tapes.condition <> 'ok')) THEN readable ELSE 1 END
 WHERE tape_files.id = @id;
 
 -- name: SetTapeFileReadable :exec

@@ -222,6 +222,9 @@ func TestRecoverTapesWithoutListsAgain(t *testing.T) {
 		}
 		r.must(r.setup.End(r.Context()))
 		r.says(r.read(tapes[1]), "T002 is lost in the catalog")
+		if got := notAdded(library.Tape{ID: "T002", Condition: library.Damaged}); !strings.HasSuffix(got, "Check it: the check adds them.") {
+			r.Errorf("a damaged tape: %s", got)
+		}
 		r.must(r.library.Change(r.Context(), func(tx *library.Tx) error { return tx.Find("T002") }))
 		if one, err := r.library.Tape(r.Context(), "T002"); err != nil || !one.Full {
 			r.Errorf("something could be written behind unknown files: %+v, %v", one, err)

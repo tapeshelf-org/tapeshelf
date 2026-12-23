@@ -12,6 +12,9 @@ import (
 // copy refuse it, no new tape takes its place, and it goes on counting. A check reads the files that the
 // catalog does not have and adds them. If it cannot, somebody has to decide about the tape, and marks it
 // as damaged or destroyed.
+//
+// A check adds the files of a damaged tape too, so that a rebuild brings them to a new one. They are places
+// that do not count, as everything else on such a tape.
 
 func (t *Tx) loadUnlisted() error {
 	rows, err := t.q.ListRecoveryTapes(t.ctx)
@@ -45,6 +48,19 @@ func (t *Tx) SetUnlisted(id string, unlisted bool) error {
 		since = *row.WrittenAt
 	}
 	return t.q.SetRecoveryTape(t.ctx, gen.SetRecoveryTapeParams{VolumeUuid: *row.VolumeUuid, State: "damaged", Since: since})
+}
+
+// Learned carries out f, which records files that a check has found on a tape. It is Reopened, but also for
+// a damaged tape of which the catalog may not know everything. That one does not count after it either.
+func (t *Tx) Learned(id string, f func() error) error {
+	row, err := t.tape(id)
+	if err != nil {
+		return err
+	}
+	if Condition(row.Condition) != Damaged || !t.isUnlisted(row) {
+		return t.Reopened(id, f)
+	}
+	return t.reopened(row, f)
 }
 
 // UnlistedAt returns the tapes that are Unlisted among one from which a collection moves and the older copies

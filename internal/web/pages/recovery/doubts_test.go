@@ -123,6 +123,10 @@ func TestLostDoubts(t *testing.T) {
 // A page says why there is no button, what each button leaves out and what to buy.
 func TestRebuildSays(t *testing.T) {
 	unlisted := func(p *app.RecoveryPlan) { p.Tape.Unlisted = true }
+	nothing := func(p *app.RecoveryPlan) {
+		p.Files, p.OnNAS, p.OnTapes, p.Nowhere = catalog.Amount{}, catalog.Amount{}, catalog.Amount{}, catalog.Amount{}
+	}
+	wasRead := func(p *app.RecoveryPlan) { p.Damage = &library.Damage{Reading: catalog.Reading{Readable: p.Files}} }
 	refused := func(p *app.RecoveryPlan) { p.Refused = "The staging folder has no room for the files of T005." }
 	tooOld := func(p *app.RecoveryPlan) { p.CannotRead = []string{"T101"} }
 	twoAway := func(p *app.RecoveryPlan) {
@@ -143,7 +147,10 @@ func TestRebuildSays(t *testing.T) {
 		hasNot  []string
 	}{
 		{"nobody knows all of it", of(t, fixture.Everyday, "T005", unlisted), nil, []string{"Check T005 first", "T005 can have files that the catalog does not know"}, []string{"Rebuild now"}},
-		{"damaged, and nobody knows all of it", of(t, fixture.Everyday, "T005", is(library.Damaged), unlisted), []string{"Rebuild now"}, []string{"T005 can have files that the catalog does not know"}, nil},
+		{"damaged, and nobody knows all of it", of(t, fixture.Everyday, "T005", is(library.Damaged), unlisted), []string{"Rebuild now"}, []string{"T005 can have files that the catalog does not know", "So check the tape first", "Then rebuild it."}, nil},
+		{"damaged, and nobody knows any of it", of(t, fixture.Everyday, "T005", is(library.Damaged), unlisted, nothing), nil, []string{"Nobody knows everything that is on T005", "So check the tape first"}, []string{"Rebuild now"}},
+		{"damaged, and a check has learned a part", of(t, fixture.Everyday, "T005", is(library.Damaged), unlisted, wasRead), []string{"Rebuild now"}, []string{"not all of them can be read", "Clean the drive and check the tape again."}, []string{"So check the tape first"}},
+		{"lost, and nobody knows all of it", of(t, fixture.Everyday, "T005", is(library.Lost), unlisted), []string{"Rebuild now"}, []string{"T005 can have files that the catalog does not know"}, []string{"So check the tape first"}},
 		{"refused", of(t, fixture.Everyday, "T005", is(library.Lost), refused), nil, []string{"This cannot be done now", "The staging folder has no room"}, []string{"Rebuild now"}},
 		{"too old", of(t, fixture.Everyday, "T001", is(library.Lost), tooOld), []string{"Rebuild now"}, []string{"No drive here can read T101, so the new tape does not get 9 files"}, nil},
 		{

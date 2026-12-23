@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 23, 2026: 1392 decisions; 1369 with a test, 23 not testable here; none waits for an issue.
+As of December 23, 2026: 1393 decisions; 1370 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -528,6 +528,7 @@ As of December 23, 2026: 1392 decisions; 1369 with a test, 23 not testable here;
 | A learned file counts as only on tape until a scan has seen it. | `internal/library/checking` `TestACheckLearnsWhatIsOnATape`; `test/e2e` `TestMoveATapeWithoutAList` |
 | The log says that paths of files with the same content are lost with the list. | `internal/library/checking` `TestACheckLearnsWhatIsOnATape` |
 | If some of these files cannot be read, the check adds the others and fails, the tape is suspect, and the next check tries again. | `internal/library/checking` `TestACheckCannotLearnEverything`, `TestADeadTapeWithoutAList` |
+| A check adds the files of a tape that is marked as damaged too; the tape does not count because of it, and a rebuild brings the files to the new tape. | `internal/library/checking` `TestACheckLearnsWhatIsOnADamagedTape`; `internal/library` `TestLearned`; `internal/store` `TestFilesOfADamagedTape`; `test/e2e` `TestRebuildADamagedTapeWithoutAList` |
 | Until then such a tape is neither copied, moved nor rebuilt; marked as damaged, it is rebuilt, and the job says that there can have been more. | `internal/collection/copying` `TestNoCopyOfATapeWithoutAList`; `internal/collection/rebuilding` `TestMoveRefusesATapeWithoutAList`, `TestRebuildATapeWithoutAList`; `internal/library/checking` `TestOthersDoNotTakeATapeWithoutAList` |
 | Tapes names each such tape that is not destroyed, in the list and in the details, and what it says helps for one that counts, is lost, damaged or replaced; for others it says how to read it without tapeshelf. | `internal/web/pages/tapes` `TestUnlisted`; `test/browser` `TestNobodyNeedsATape`; `test/e2e` `TestThePageTapesNamesTapesWithoutAList` |
 

@@ -3820,7 +3820,7 @@ func (q *Queries) SetTapeFileReadable(ctx context.Context, arg SetTapeFileReadab
 
 const setTapeFileVerified = `-- name: SetTapeFileVerified :exec
 UPDATE tape_files SET verified_at = coalesce(verified_at, ?1),
-    readable = CASE WHEN EXISTS (SELECT 1 FROM tapes WHERE tapes.id = tape_files.tape_id AND tapes.moved_by IS NOT NULL) THEN readable ELSE 1 END
+    readable = CASE WHEN EXISTS (SELECT 1 FROM tapes WHERE tapes.id = tape_files.tape_id AND (tapes.moved_by IS NOT NULL OR tapes.condition <> 'ok')) THEN readable ELSE 1 END
 WHERE tape_files.id = ?2
 `
 
@@ -3829,7 +3829,8 @@ type SetTapeFileVerifiedParams struct {
 	ID int64
 }
 
-// A tape that has not taken the place of the old ones yet does not count; see tapes.moved_by.
+// Two kinds of tapes do not count: one that has not taken the place of the old ones yet, see
+// tapes.moved_by, and one that is damaged, of which a check can add files.
 func (q *Queries) SetTapeFileVerified(ctx context.Context, arg SetTapeFileVerifiedParams) error {
 	_, err := q.db.ExecContext(ctx, setTapeFileVerified, arg.At, arg.ID)
 	return err

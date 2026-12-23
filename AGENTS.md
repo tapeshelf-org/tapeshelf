@@ -998,6 +998,7 @@ err = folder.Check(ctx)
 - **`App.ChecksDue` has the tapes to check**, for Overview, the page Jobs and the API.
 - **`library.Tape.Unlisted` says that the catalog may lack files of a tape**, from the table `recovery_tapes`. Ask it, and never whether the catalog has any files of the tape, before something says that everything is somewhere else or takes everything from a tape: `library.RefuseUnlisted` has the answer for a request, `internal/web/copy/unlisted.go` the words for a page, and `unlistedHelp` in `internal/web/pages/tapes` says what helps for each condition. A recovery writes the table, and `learning.go` in this package does when a tape turns out to be newer than the catalog. Only a check that has learned everything deletes the row (`Tx.SetUnlisted`).
 - **`checking.Take` refuses such a tape** for every job but the check, because their plans were made without these files. A tape that is marked as damaged is taken as it is.
+- **A check adds the files of a damaged tape too**, with `library.Tx.Learned`. A trigger refuses that for every tape that does not count and is not both damaged and in `recovery_tapes`. These places have `readable = 0`, as all others on such a tape, so nothing counts them; `SetTapeFileVerified` leaves them so.
 - **What a check learns is `catalog.Described.Unseen`**: nobody has seen it on the NAS, so it counts as gone from there until a scan finds it.
 - **The drive of the tests fails at anything but a read-only mount.**
 

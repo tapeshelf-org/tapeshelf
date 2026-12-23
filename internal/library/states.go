@@ -346,6 +346,10 @@ func (t *Tx) Reopened(id string, f func() error) error {
 	if err != nil {
 		return err
 	}
+	return t.reopened(row, f)
+}
+
+func (t *Tx) reopened(row *gen.Tape, f func() error) error {
 	full := row.FullAt
 	row.FullAt = nil
 	if err := t.save(row); err != nil {

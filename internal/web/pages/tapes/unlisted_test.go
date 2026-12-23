@@ -32,12 +32,13 @@ func TestUnlisted(t *testing.T) {
 		buttons    int    // for a check, in all notices and beside "Browse files"
 		link       string
 	}{
-		"counts":           {is(library.OK), false, false, "A check reads these files and adds them to the catalog.", 1, ""},
-		"no drive for it":  {is(library.OK), true, false, "A check reads these files", 0, ""},
-		"check has failed": {func(t *library.Tape) { is(library.OK)(t); t.Suspect, t.CheckFailedAt = true, new(now) }, false, false, "not all of them can be read", 1, ""},
-		"lost":             {is(library.Lost), false, false, "mark it as found, and then check it", 0, "Mark it as found"},
-		"damaged":          {is(library.Damaged), false, false, "if nothing at all is wrong with it, it counts again", 1, "Rebuild it"},
-		"damaged, and has the only copy of a file": {is(library.Damaged), false, true, "if nothing at all is wrong with it", 1, "Rebuild it"},
+		"counts":               {is(library.OK), false, false, "A check reads these files and adds them to the catalog.", 1, ""},
+		"no drive for it":      {is(library.OK), true, false, "A check reads these files", 0, ""},
+		"check has failed":     {func(t *library.Tape) { is(library.OK)(t); t.Suspect, t.CheckFailedAt = true, new(now) }, false, false, "not all of them can be read", 1, ""},
+		"lost":                 {is(library.Lost), false, false, "mark it as found, and then check it", 0, "Mark it as found"},
+		"damaged":              {is(library.Damaged), false, false, "also if the tape stays marked as damaged. Then rebuild it.", 1, "Rebuild it"},
+		"a damaged older copy": {func(t *library.Tape) { is(library.Damaged)(t); t.PartOf = "T005" }, false, false, "this tape is not rebuilt, so copy what only it has yourself. Mount the tape", 1, "Rebuild it"},
+		"damaged, and has the only copy of a file": {is(library.Damaged), false, true, "So check the tape first", 1, "Rebuild it"},
 		"damaged, and no drive for it":             {is(library.Damaged), true, false, "No drive here can read T001", 0, "Rebuild it"},
 		"replaced":                                 {is(library.Replaced), false, false, "choose “I still have this tape”", 0, "I still have this tape"},
 		"retired":                                  {is(library.Retired), false, false, "open /_tapeshelf/README.txt", 0, ""},
@@ -77,6 +78,15 @@ func TestUnlisted(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("a damaged tape of snapshots", func(t *testing.T) {
+		d := everyday(t)
+		d.change("T009", is(library.Damaged))
+		vm := newPanel(d, "T009", now)
+		if !slices.ContainsFunc(vm.Notices, func(n NoticeVM) bool { return strings.Contains(n.Text, "this tape is not rebuilt") }) {
+			t.Errorf("the notices are %+v", vm.Notices)
+		}
+	})
 
 	d := everyday(t)
 	d.change(id, is(library.Damaged))
