@@ -138,6 +138,8 @@ type Tape struct {
 	// the catalog, or if somebody has kept a replaced tape, it may lack something. So nobody may leave this
 	// one out who wants all files of a volume; see Beside and older.go.
 	PartOf string
+	// PartOfIs is the condition of that one.
+	PartOfIs Condition
 	// Mark is the note that says on an old tape what has become of it, or nil if it needs none.
 	Mark    *Mark
 	Note    string
@@ -147,6 +149,13 @@ type Tape struct {
 // Kept says that a recovery of the catalog has kept an old first copy beside PartOf, because the catalog
 // does not have every file of it on that one. No other older copy has this number; see recovered.go.
 func (t Tape) Kept() bool { return t.PartOf != "" && t.Copy == 1 }
+
+// Outlived says that PartOf does not count any more, so this tape is what is left of its volume, unless another
+// copy of PartOf counts.
+func (t Tape) Outlived() bool { return t.PartOf != "" && t.PartOfIs != "" && t.PartOfIs != OK }
+
+// CanRebuildNewer says that a rebuild can make PartOf again. It takes files from this tape too.
+func (t Tape) CanRebuildNewer() bool { return t.Outlived() && t.PartOfIs != Retired }
 
 // GetsMore says whether jobs add files to the tape of a chain of snapshots, if it is the last one
 // there. It is like Volume.GetsMore.
@@ -177,6 +186,10 @@ type Volume struct {
 	// not among Copies. OlderSets is how many whole copies they make together.
 	Older     []OlderCopy
 	OlderSets int
+	// OnlyOlder means that no newer tape with the volume counts, because it is lost or damaged. Older is all that
+	// is left then, and Usage is that of the first one. Nobody knows whether they have everything, so
+	// none of them is a copy of the volume, and GoodCopies is 0.
+	OnlyOlder bool
 	// Chains means that the tapes have snapshots. Then each copy is a chain of its own, which is
 	// written from the NAS, and not a copy of copy 1. See chains.go.
 	Chains bool
@@ -248,6 +261,9 @@ type Copy struct {
 // Empty returns the copy that gets the first files of the volume, as long as nothing on a tape
 // of the volume counts yet. It is nil for any other volume, also for one without a tape.
 func (v Volume) Empty() *Copy {
+	if v.OnlyOlder {
+		return nil
+	}
 	var empty *Copy
 	for i, c := range v.Copies {
 		if c.State != CopyWritten {
@@ -266,6 +282,9 @@ func (v Volume) Empty() *Copy {
 // also while the first files are written. With Chains, it is the number of
 // Holders, if there are any. Older copies count if they have everything together.
 func (v Volume) GoodCopies() int {
+	if v.OnlyOlder {
+		return 0
+	}
 	if len(v.Holders) > 0 {
 		return len(v.Holders)
 	}
@@ -556,6 +575,7 @@ type Tx struct {
 	trips       []*trip
 	drives      func() []string // can be nil
 	alone       *alone          // can be nil
+	files       map[int64]int64 // see filesOnTapes
 	facts       facts
 	lacks       map[int64]int64         // see Tape.Missing
 	readings    map[int64]catalog.Began // see Tape.CheckFailedAt
@@ -722,7 +742,7 @@ func (t *Tx) view(row *gen.Tape) Tape {
 		result.ReplacedBy = id(other.Prefix, other.Number, other.Digits)
 	}
 	if other := t.row(row.PartOf); other != nil {
-		result.PartOf = number(other)
+		result.PartOf, result.PartOfIs = number(other), Condition(other.Condition)
 	}
 	result.Mark = t.viewMark(row)
 	return result

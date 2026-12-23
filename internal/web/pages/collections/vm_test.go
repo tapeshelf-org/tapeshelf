@@ -356,6 +356,19 @@ func TestNextVolume(t *testing.T) {
 	}
 }
 
+// What is left of a volume is on an old tape. No page calls that a copy.
+func TestAVolumeWithOnlyAnOldTape(t *testing.T) {
+	v := library.Volume{Number: 1, State: library.VolumeClosed, Copies: []library.Copy{{Number: 1, State: library.CopyLost, Tape: "T005"}}, OnlyOlder: true,
+		Older: []library.OlderCopy{{Copy: library.Copy{Number: 1, State: library.CopyWritten, Tape: "T001"}}}, Usage: tape.Usage{Capacity: 1000e9, Free: 619e9}}
+	c := collection.Collection{Copies: 1, Volumes: []library.Volume{v}}
+	if p := newVolume(c, v, nil, listFacts{}); p.Code != "T001" || p.Note != "381 GB · left on an old tape" || p.Badge != "copy 1 lost" || p.BadgeTone != "bad" {
+		t.Errorf("the card says %+v", p)
+	}
+	if got := newTape(c, v); got.Tape != "T001" || got.Text != "381 GB · left on an old tape · copy 1 lost" {
+		t.Errorf("the settings say %+v", got)
+	}
+}
+
 // many is a collection with 40 volumes, of which the third lacks a copy.
 func many(c *collection.Collection) {
 	c.Volumes = nil

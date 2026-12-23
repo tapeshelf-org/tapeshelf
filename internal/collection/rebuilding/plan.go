@@ -80,6 +80,8 @@ func (k *Kind) plan(ctx context.Context, q *gen.Queries, number string) (*Plan, 
 		return refuse(p, "Nothing was written to %s yet, so there is nothing to rebuild.", t.ID)
 	case t.Condition == library.Standby:
 		return refuse(p, "%s has not taken the place of the old tapes yet, and these have everything that is on it. If something is wrong with it, mark it as damaged and move the collection again.", t.ID)
+	case t.CanRebuildNewer():
+		return refuse(p, "%s is an older copy of %s, and older copies are not rebuilt. %s is %s, so rebuild that one.", t.ID, t.PartOf, t.PartOf, t.PartOfIs)
 	case t.Kept():
 		return refuse(p, "%s is an older copy of %s, and older copies are not rebuilt. The catalog does not have every file of %s on %s, so it is still needed.", t.ID, t.PartOf, t.ID, t.PartOf)
 	case t.PartOf != "":

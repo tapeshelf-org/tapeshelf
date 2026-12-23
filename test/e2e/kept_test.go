@@ -15,6 +15,8 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/api"
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
+	"github.com/tapeshelf-org/tapeshelf/internal/library"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
@@ -197,6 +199,107 @@ func TestMoveBringsWhatOnlyAKeptTapeHas(t *testing.T) {
 				s.restore(object{"files": []object{{"id": found[0].ID}}, "to": s.nas.path("back")})
 				if !bytes.Equal(s.nas.read("back/"+only), content) {
 					t.Error("the restored file is another one")
+				}
+			})
+		})
+	}
+}
+
+// Somebody has kept an old tape, and the newer one is lost later. The old tape has the only copies then. They
+// are at risk, the pages say what is left, and a rebuild and the next move take the files from it.
+func TestOnlyAKeptTapeIsLeft(t *testing.T) {
+	t.Parallel()
+	const only = "games/Game 01 (Europe)/disc.iso"
+	for _, moves := range []bool{false, true} {
+		t.Run(map[bool]string{false: "rebuild", true: "move"}[moves], func(t *testing.T) {
+			play(t, setup{}, func(t *testing.T, s *scenario) {
+				s.nas.games("games", 1)
+				games := s.collectSmall("PS5", collection.Archive, "games")
+				s.change(games, object{"keep_open_above_bytes": tapeSize - 1_000_000}) // full after one job
+				var tapes []*fake.Tape
+				for i := range 2 {
+					s.nas.games("games", i+1)
+					s.scan()
+					tp := s.blank()
+					s.drive.insert2(tp)
+					s.wait(s.archive(games), "done")
+					tapes = append(tapes, tp)
+				}
+				content := s.nas.read(only)
+				s.must(os.Remove(s.nas.path(only)))
+				s.scan()
+				plug := func(serial string, generation tape.Generation) {
+					t.Helper()
+					s.must(s.drive.PullOut())
+					next := s.connect(serial, generation)
+					next.adopt()
+					s.drive.breaks()
+					s.pass(10 * time.Second)
+					s.plugging.Lock()
+					s.drive, s.drives = next, []*drive{next}
+					s.plugging.Unlock()
+				}
+				move := func(made *fake.Tape) int64 {
+					t.Helper()
+					job := send[api.Job](s, http.MethodPost, "/api/v1/migration/collections/"+games+"/start", nil).ID
+					s.feed(job, tapes, made)
+					tapes = append(tapes, made)
+					return job
+				}
+				s.must(tapes[0].MakeUnreadable(only, 100_000))
+				plug("MID", 6)
+				first := move(s.tape(fake.TapeOptions{Generation: 6, Capacity: 3 * tapeSize}))
+				s.must(tapes[0].ClearFaults())
+				send[[]api.Tape](s, http.MethodPost, jobPath(first)+"/replace", object{"missing_files": 1})
+				send[api.Tape](s, http.MethodPost, "/api/v1/tapes/T001/retire", object{"disposition": "keep"})
+				s.must(os.RemoveAll(s.nas.path("games/Game 01 (Europe)")))
+				s.scan()
+				s.must(s.drive.PullOut())
+				s.pass(time.Minute)
+				send[api.Tape](s, http.MethodPost, "/api/v1/tapes/T003/lost", object{"reason": library.Lost})
+				// No job asks for what the last reading of T001 could not read, before a check has read it.
+				s.insert(tapes[0])
+				s.wait(s.check(), "done")
+
+				left := get[api.Tape](s, "/api/v1/tapes/T001").UsedBytes
+				e, o := get[api.Exposure](s, "/api/v1/exposure"), get[api.Overview](s, "/api/v1/overview")
+				if e.Volumes != 1 || e.Bytes != left || e.OfVolumes != 1 || e.OfBytes != left || len(e.Places) != 1 || e.Places[0].Bytes != left {
+					t.Errorf("%+v is at risk, want the %d bytes of T001", e, left)
+				}
+				if o.OneCopy.Volumes != 1 || o.OnePlace.Volumes != 1 || o.OnePlace.Bytes != left {
+					t.Errorf("Overview says %+v and %+v", o.OneCopy, o.OnePlace)
+				}
+				s.wantPage(routes.Trips(), format.Bytes(left))
+				s.wantPage(routes.Overview(), "left on an old tape")
+				s.wantPage(routes.Collections(), "left on an old tape", "copy 1 lost")
+				s.wantPage(routes.TapesWith(routes.TapesView{Tape: "T001"}), "Still counts without T003")
+				s.wantPage(routes.TapeCopy("T001"), "Rebuild that one: the job takes files from this tape too.")
+				s.refused("conflict", "/api/v1/tapes/T001/copy", nil)
+				s.refused("conflict", "/api/v1/tapes/T001/rebuild", nil)
+
+				if moves {
+					plug("NEW", 7)
+					second := move(s.tape(fake.TapeOptions{Generation: 7, Capacity: 6 * tapeSize}))
+					send[[]api.Tape](s, http.MethodPost, jobPath(second)+"/replace", object{})
+				} else {
+					again := s.tape(fake.TapeOptions{Generation: 6, Capacity: 3 * tapeSize})
+					s.feed(send[api.Job](s, http.MethodPost, "/api/v1/tapes/T003/rebuild", nil).ID, tapes, again)
+					tapes = append(tapes, again)
+				}
+				if got, err := tapes[3].ReadFile(only); err != nil || !bytes.Equal(got, content) {
+					t.Errorf("the file on the new tape has %d bytes, %v, want %d", len(got), err, len(content))
+				}
+				if got := s.lacks("T004"); len(got) > 0 {
+					t.Errorf("the new tape lacks %q", got)
+				}
+				if moves { // nobody has the files of Vol. 2 but T003, which can be found
+					s.want("after the move", s.states(), "T001 lto5 full", "T002 lto5 replaced", "T003 lto6 lost", "T004 lto7 open")
+				} else {
+					s.want("after the rebuild", s.states(), "T001 lto5 full", "T002 lto5 replaced", "T003 lto6 replaced", "T004 lto6 full")
+				}
+				want := get[api.Tape](s, "/api/v1/tapes/T004").UsedBytes
+				if e := get[api.Exposure](s, "/api/v1/exposure"); e.Volumes != 1 || e.Bytes != want || e.OfBytes != want {
+					t.Errorf("%+v is at risk afterwards, want the %d bytes of T004", e, want)
 				}
 			})
 		})

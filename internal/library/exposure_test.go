@@ -3,6 +3,7 @@ package library_test
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
@@ -85,7 +86,11 @@ func TestExposureFollowsThePlaces(t *testing.T) {
 func TestAnIncompleteCopyProtectsNothing(t *testing.T) {
 	t.Parallel()
 	s := newShelfWithPlaces(t)
-	s.full(ps5(0, 1))
+	first := s.write(ps5(0, 1))
+	s.must(s.catalog.Verified(t.Context(), s.recordUnverified(first), catalogtest.Now)) // the file that the copy gets
+	s.do(func(tx *library.Tx) error {
+		return errors.Join(tx.Written(first, tape.Usage{Capacity: 1000, Free: 600}), tx.Fill(first))
+	})
 	half := s.write(ps5(1, 2))
 	_, err := s.Arrive(t.Context(), half, "family-house")
 	s.must(err)
@@ -199,4 +204,99 @@ func TestExposureAfterKeepIt(t *testing.T) {
 	s.must(err)
 	// The next trip brings it home, because its check is due.
 	s.risk("after", "1/5 of 1/105, family-house 1/5, after 1/105")
+}
+
+// The newer tape is lost, or cannot be read. The old ones are the only copies then, and count for what they
+// have. A tape has 100 bytes here, and a file 5.
+func TestExposureWithoutTheNewerTape(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name  string
+		tapes []said
+		roles string
+		away  []string // these are at the family house
+		// gone does not count any more, which want is about.
+		gone         string
+		before, want string
+	}{
+		{name: "one old tape", tapes: []said{says("T001", "1-1/1", 1), says("T003", "1-1/1", 5, "games/new").without("games/1")}, gone: "T003",
+			roles: "T001 copy 1 of T003, T003 copy 1", before: "1/105 of 1/105, home 1/105, after 1/105", want: "1/100 of 1/100, home 1/100, after 1/100"},
+		{name: "one old tape at another place", away: []string{"T001"}, tapes: []said{says("T001", "1-1/1", 1), says("T003", "1-1/1", 5, "games/new").without("games/1")}, gone: "T003",
+			roles: "T001 copy 1 of T003, T003 copy 1", before: "1/10 of 1/105, home 1/5, family-house 1/5, after 1/10", want: "1/100 of 1/100, family-house 1/100, after 1/100"},
+		{name: "old tapes of all volumes", gone: "T005",
+			tapes: []said{says("T001", "1-1/1", 1), says("T002", "2-2/1", 2), says("T005", "1-2/1", 5, "games/new").without("games/1").without("games/2")},
+			roles: "T001 copy 1 of T005, T002 copy 1 of T005, T005 copy 1", before: "1/110 of 1/110, home 1/110, after 1/110", want: "2/200 of 2/200, home 2/200, after 2/200"},
+		{name: "an old tape of one of two volumes", gone: "T005",
+			tapes: []said{says("T001", "1-1/1", 1), says("T002", "2-2/1", 2), says("T005", "1-2/1", 5).without("games/2")},
+			roles: "T001 replaced, T002 copy 1 of T005, T005 copy 1", before: "1/105 of 1/105, home 1/105, after 1/105", want: "1/100 of 1/100, home 1/100, after 1/100"},
+		{name: "two old copies at home", gone: "T003",
+			tapes: []said{says("T001", "1-1/1", 1, "games/a"), says("T101", "1-1/2", 2, "games/b"), says("T003", "1-1/1", 5, "games/new").without("games/1")},
+			roles: "T001 copy 1 of T003, T101 copy 2 of T003, T003 copy 1", before: "1/115 of 1/115, home 1/115, after 1/20", want: "1/105 of 1/105, home 1/105, after 1/10"},
+		{name: "two old copies in two places", away: []string{"T101"}, gone: "T003",
+			tapes: []said{says("T001", "1-1/1", 1, "games/a"), says("T101", "1-1/2", 2, "games/b"), says("T003", "1-1/1", 5, "games/new").without("games/1")},
+			roles: "T001 copy 1 of T003, T101 copy 2 of T003, T003 copy 1", before: "1/20 of 1/115, home 1/15, family-house 1/5, after 1/20", want: "1/10 of 1/105, home 1/5, family-house 1/5, after 1/10"},
+		{name: "two old copies with the same files in two places", away: []string{"T101"}, gone: "T003",
+			tapes: []said{says("T001", "1-1/1", 1), says("T101", "1-1/2", 2), says("T003", "1-1/1", 5, "games/new").without("games/1")},
+			roles: "T001 copy 1 of T003, T101 copy 2 of T003, T003 copy 1", before: "1/5 of 1/105, home 1/5, after 1/5", want: "0/0 of 1/100, after 0/0"},
+		{name: "an old copy of one volume at another place", away: []string{"T101"}, gone: "T005",
+			tapes: []said{says("T001", "1-1/1", 1), says("T101", "1-1/2", 2), says("T002", "2-2/1", 3), says("T005", "1-2/1", 5).without("games/1").without("games/2")},
+			roles: "T001 copy 1 of T005, T101 copy 2 of T005, T002 copy 1 of T005", before: "1/10 of 1/110, home 1/10, after 1/10", want: "1/100 of 2/200, home 1/100, after 1/100"},
+		{name: "only an old copy 2", away: []string{"T101"}, gone: "T003",
+			tapes: []said{says("T101", "1-1/2", 2), says("T003", "1-1/1", 5, "games/new").without("games/1")},
+			roles: "T101 copy 2 of T003", before: "1/10 of 1/105, home 1/5, family-house 1/5, after 1/10", want: "1/100 of 1/100, family-house 1/100, after 1/100"},
+		{name: "an old tape inside an older move", gone: "T005",
+			tapes: []said{says("T001", "1-1/1", 1, "games/a"), says("T003", "1-2/1", 3, "games/b").without("games/1"), says("T005", "1-3/1", 5).without("games/1").without("games/2")},
+			roles: "T001 copy 1 of T005, T003 copy 1 of T005", before: "1/120 of 1/120, home 1/120, after 1/120", want: "1/110 of 1/110, home 1/110, after 1/110"},
+		{name: "copy 2 of the newer tape counts", away: []string{"T105"}, gone: "T005",
+			tapes: []said{says("T001", "1-1/1", 1), says("T002", "2-2/1", 2), says("T005", "1-2/1", 5).without("games/1"), says("T105", "1-2/2", 6).without("games/1")},
+			roles: "T001 copy 1 of T005, T002 replaced, T105 copy 2", before: "1/5 of 1/105, home 1/5, after 1/5", want: "1/10 of 1/105, home 1/5, family-house 1/5, after 1/10"},
+		{name: "an ordinary copy with a file more", away: []string{"T103"}, gone: "T003",
+			tapes: []said{says("T003", "1-1/1", 1), says("T103", "1-1/2", 2, "games/more")},
+			roles: "T003 copy 1, T103 copy 2", before: "1/5 of 1/105, family-house 1/5, after 1/5", want: "1/100 of 1/100, family-house 1/100, after 1/100"},
+		{name: "only copy 2 of the newer tape was read", gone: "T105",
+			tapes: []said{says("T001", "1-1/1", 1), says("T105", "1-2/2", 5).without("games/1")},
+			roles: "T001 copy 1, T105 copy 2", before: "1/105 of 1/105, home 1/105, after 1/105", want: "1/100 of 1/100, home 1/100, after 1/100"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			s := newShelfWithPlaces(t)
+			for _, one := range tt.tapes {
+				s.readsTape(one)
+			}
+			for _, id := range tt.away {
+				_, err := s.Arrive(t.Context(), id, "family-house")
+				s.must(err)
+			}
+			var ids []string
+			for one := range strings.SplitSeq(tt.roles, ", ") {
+				ids = append(ids, one[:4])
+			}
+			s.want("the tapes", s.roles(ids...), tt.roles)
+			s.risk("before", tt.before)
+			for _, is := range []library.Condition{library.Lost, library.Damaged, library.Destroyed} {
+				s.mark(tt.gone, is)
+				s.risk(string(is), tt.want)
+			}
+		})
+	}
+}
+
+// A job was going to copy the newer tape when that was lost. What it has made does not hide the old tape.
+func TestExposureWithACopyThatWasBegun(t *testing.T) {
+	t.Parallel()
+	s := newShelfWithPlaces(t)
+	s.readsTape(says("T001", "1-1/1", 1))
+	s.readsTape(says("T003", "1-1/1", 5, "games/new").without("games/1"))
+	begun := s.write(ps5(1, 2))
+	s.mark("T003", library.Lost)
+	s.risk("with an empty copy", "1/100 of 1/100, home 1/100, after 1/100")
+	s.do(func(tx *library.Tx) error { return tx.Written(begun, tape.Usage{Capacity: 1000, Free: 970}) })
+	s.risk("with a part of it", "1/100 of 1/100, home 1/100, after 1/100")
+	volumes, err := s.Volumes(t.Context(), "ps5")
+	s.must(err)
+	if v := volumes[0]; !v.OnlyOlder || v.GoodCopies() != 0 || v.Empty() != nil || v.Usage.Used() != 100 || len(v.Older) != 1 {
+		t.Errorf("the volume is %+v", v)
+	}
+	s.mark("T001", library.Lost)
+	s.risk("with nothing else", "1/30 of 1/30, home 1/30, after 1/30")
 }

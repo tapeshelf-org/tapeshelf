@@ -303,7 +303,9 @@ func (p *Plan) Refused() error {
 	case BlockOpen:
 		return refuse("%s is still open: more files go on it. It can be copied when it is full.", id)
 	case BlockOlder:
-		if by := p.From.PartOf; p.From.Kept() {
+		if by := p.From.PartOf; p.From.CanRebuildNewer() {
+			return refuse("%s is an older copy of %s, and copies are made only of the newer tape, which is %s. Rebuild %s: the job takes files from %s too.", id, by, p.From.PartOfIs, by, id)
+		} else if p.From.Kept() {
 			return refuse("%s is an older copy of %s, and copies are made only of the newer tape. The catalog does not have every file of %s on %s, so it is still needed.", id, by, id, by)
 		}
 		return refuse("%s is an older copy of %s, and copies are made only of the newer tape. Copy that one when it is full.", id, p.From.PartOf)

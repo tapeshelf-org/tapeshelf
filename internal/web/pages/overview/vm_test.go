@@ -398,6 +398,13 @@ func TestVolumes(t *testing.T) {
 		}
 	}
 
+	// An old tape is left of a volume. That is no copy of it, but it is not nothing.
+	left := library.Volume{Number: 1, State: library.VolumeClosed, Copies: []library.Copy{lost}, OnlyOlder: true,
+		Older: []library.OlderCopy{{Copy: library.Copy{Number: 1, State: library.CopyWritten, Tape: "T009"}}}, Usage: tape.Usage{Capacity: 1000e9, Free: 619e9}}
+	if p := newVolume(left, 1, rowData{}); p.Code != "T009" || p.Note != "381 GB · left on an old tape" || p.Badge != "0/1" || p.BadgeTone != ui.Bad || p.Pct != 38 || p.Fill == ui.FillRed {
+		t.Errorf("with only an old tape: %+v", p)
+	}
+
 	// A volume whose files are in another one is not shown.
 	c := collection.Collection{Kind: collection.Archive, Volumes: []library.Volume{
 		{Number: 1, State: library.VolumeReplaced, Copies: []library.Copy{written}}, {Number: 2, State: library.VolumeOpen, Copies: []library.Copy{second}},

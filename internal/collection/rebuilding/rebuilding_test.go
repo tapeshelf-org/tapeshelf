@@ -603,6 +603,9 @@ func TestRefusesAnOlderCopy(t *testing.T) {
 		}))
 		r.wantRefused(Request{Tape: "T001"}, fault.Conflict, "T001 is an older copy of T101, and older copies are not rebuilt. The catalog does not have every file of T001 on T101, so it is still needed.")
 		r.wantRefused(Request{Tape: "T101"}, fault.Conflict, "T101 is an older copy of T001, and older copies are not rebuilt. If the collection needs another copy, copy T001 when it is full.")
+		_, err := r.library.Mark(t.Context(), "T101", library.Lost)
+		r.must(err)
+		r.wantRefused(Request{Tape: "T001"}, fault.Conflict, "T001 is an older copy of T101, and older copies are not rebuilt. T101 is lost, so rebuild that one.")
 	})
 }
 

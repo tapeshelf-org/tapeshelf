@@ -192,6 +192,12 @@ func TapeKeptNote(by string) string {
 	return "The catalog does not have every file of this tape on " + by + ", which is newer."
 }
 
+// TapeLeft is about an old tape that still counts, while the newer one does not. is is why, such as "lost".
+func TapeLeft(by string) string { return "Still counts without " + by }
+func TapeLeftNote(by, is string) string {
+	return by + ", which is newer, is " + is + ". This tape has files of the same volume, but maybe not all of them."
+}
+
 func TapeCopiesMore(copies string) string { return copies + ", more than the collection asks for" }
 
 func TapeCopyAt(tape, place string) string { return tape + " at " + place }
@@ -602,6 +608,15 @@ const CopyEnoughNote = "A volume cannot have more."
 func CopyOlderTitle(tape string) string { return tape + " is an older copy" }
 func CopyOlderNote(whole string) string {
 	return "Copies are made only of " + whole + ", which is newer. Copy that one when it is full."
+}
+
+// CopyLeftNote is about a tape as in TapeLeft.
+func CopyLeftNote(whole, is string, rebuild bool) string {
+	note := "Copies are made only of " + whole + ", which is newer and is " + is + "."
+	if rebuild {
+		note += " Rebuild that one: the job takes files from this tape too."
+	}
+	return note
 }
 
 // CopyKeptNote is about a tape as in TapeKept.

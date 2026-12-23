@@ -393,8 +393,9 @@ func TestLost(t *testing.T) {
 	if ask := newLost(of(t, fixture.Everyday, "T005", needsJob, rests), golden.Now).Ask; ask.Blocked != "" || len(ask.Reasons) != 3 {
 		t.Errorf("while a job waits for the tape: %+v", ask)
 	}
-	// Nobody is asked to write what is nowhere, or what is being written already.
-	for name, change := range map[string]func(*app.RecoveryPlan){"only there": onlyThere, "in its place": inPlace, "under way": rebuilds} {
+	// Nobody is asked to write what is nowhere, what is being written already, or an older copy.
+	older := func(p *app.RecoveryPlan) { p.Tape.PartOf = "T007" }
+	for name, change := range map[string]func(*app.RecoveryPlan){"only there": onlyThere, "in its place": inPlace, "under way": rebuilds, "older": older} {
 		if do := newLost(of(t, fixture.Everyday, "T005", change), golden.Now).Ask.Reasons[0].Do; do.RebuildURL != "" {
 			t.Errorf("%s: the page offers %q", name, do.Rebuild.Label)
 		}

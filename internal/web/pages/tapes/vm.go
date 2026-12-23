@@ -774,7 +774,12 @@ func newNotices(d data, t library.Tape, now time.Time) (all []NoticeVM) {
 			Links: []ui.Link{{Label: copy.RebuildLacksList, Href: routes.TapeMissing(t.ID, "")}, {Label: copy.RebuildLacksLook, Href: routes.TapeRebuild(t.ID)}},
 		})
 	}
-	if t.Kept() {
+	if t.Outlived() {
+		all = append(all, NoticeVM{
+			Kind: ui.BoxWarn, Title: copy.TapeLeft(t.PartOf), Text: copy.TapeLeftNote(t.PartOf, string(t.PartOfIs)),
+			Links: []ui.Link{{Label: copy.TapeSeeNew, Href: show(t.PartOf)}},
+		})
+	} else if t.Kept() {
 		all = append(all, NoticeVM{
 			Kind: ui.BoxRaised, Title: copy.TapeKept(t.PartOf), Text: copy.TapeKeptNote(t.PartOf),
 			Links: []ui.Link{{Label: copy.TapeSeeNew, Href: show(t.PartOf)}},

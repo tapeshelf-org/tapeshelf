@@ -160,6 +160,7 @@ const (
 	OverviewIsFull  = "full"
 	OverviewIsOpen  = "open"
 	OverviewIsLost  = "lost"
+	OverviewIsLeft  = "left on an old tape" // after its size: the newer tape does not count any more
 
 	// Of a tape on which nothing counts yet.
 	OverviewIsWritten = "being written"

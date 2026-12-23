@@ -6101,7 +6101,7 @@ components:
                 description: "`queued` has a job, also one that replaces a lost tape. `written` has a tape, also while a job writes the first files; `written_at` of the tape is `null` until they count. The tape of `lost` is lost, damaged or destroyed."
         older_copies:
           type: array
-          description: "Tapes from before a move to new tapes that still count. Each has a part of this volume, and none is in `copies`. Their `older_copy_of` is the tape of this volume."
+          description: "Tapes from before a move to new tapes that still count. Each has a part of this volume, and none is in `copies`. Their `older_copy_of` is the tape of this volume, or was until it was lost or damaged. If no tape in `copies` is `written`, these are all that is left of the volume."
           items:
             type: object
             required: [number, tape, place, state]

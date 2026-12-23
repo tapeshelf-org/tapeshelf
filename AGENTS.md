@@ -841,7 +841,7 @@ if err == nil {
 
 - `places.go`: `Tx.moveTo` is the only function that changes the place of a tape, and only a confirmed arrival and an explicit change call it. `belongs` decides where a tape should be, `complete` whether it is a copy at all, and `mayLeave` whether it can go. Nothing else may decide any of them.
 - `trips.go`: a proposal is computed and has no row. The state of a trip follows from its tapes and is not stored.
-- `exposure.go` adds up volumes and tapes, never files. The only exception is `alone.go`: what an old tape has and the newer one lacks. It has to look at every file of these tapes, so the answer is kept until something changes on them (`keptAnswer`).
+- `exposure.go` adds up volumes and tapes, never files. The only exception is `alone.go`: what an old tape has and the newer one lacks. It has to look at every file of these tapes, so the answer is kept until something changes on them (`keptAnswer`). `speakers` there chooses the tapes with whose files each volume counts: the newer one, or what is left on old ones if that is lost.
 - `case.go` is what the page behind the code on a case says. Never change the address `/tapes/{id}`: it is printed on labels, and `printing.tapeURL` is the only function that builds it for them.
 
 The places of the copies of a collection are written with `library.SetCopyPlaces`, which `internal/collection` calls in its own transaction.

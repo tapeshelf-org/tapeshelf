@@ -339,6 +339,9 @@ func totalsOf(all []collection.Collection) (t Totals) {
 		}
 		for _, v := range c.Volumes {
 			good := v.GoodCopies()
+			if v.OnlyOlder {
+				good = 1 // nobody knows whether two old tapes have the same
+			}
 			switch {
 			case v.State == library.VolumePlanned:
 				t.NewVolumes++

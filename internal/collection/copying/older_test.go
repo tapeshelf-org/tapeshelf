@@ -64,4 +64,9 @@ func TestRefusesAnOlderCopy(t *testing.T) {
 			t.Errorf("copy %d: %v, want %s", number, err, want)
 		}
 	}
+	p := Plan{Block: BlockOlder, From: library.Tape{ID: "T001", Copy: 1, PartOf: "T012", PartOfIs: library.Lost}}
+	want := "T001 is an older copy of T012, and copies are made only of the newer tape, which is lost. Rebuild T012: the job takes files from T001 too."
+	if err := p.Refused(); err == nil || err.Error() != want {
+		t.Errorf("without T012: %v, want %s", err, want)
+	}
 }

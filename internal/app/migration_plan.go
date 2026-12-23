@@ -118,7 +118,7 @@ type migrator struct {
 // count, or without any, of the oldest drive that gets jobs. If no drive does, it is the newest.
 func oldestInUse(tapes []library.Tape, all []drives.Drive) (g tape.Generation, fromTape bool) {
 	for _, t := range tapes {
-		if t.Condition == library.OK && t.PartOf == "" && (g == 0 || t.Generation < g) {
+		if t.Condition == library.OK && !library.IsPart(tapes, t) && (g == 0 || t.Generation < g) {
 			g, fromTape = t.Generation, true
 		}
 	}
@@ -225,7 +225,7 @@ func (m *migrator) lookAtTapes() {
 			if !old.Reads {
 				p.OnlyOldDrive = append(p.OnlyOldDrive, t.ID)
 			}
-			if t.PartOf == "" { // what is on an older copy is on another tape, or comes along with that one
+			if !library.IsPart(m.Tapes, t) { // what is on an older copy is on another tape, or comes along with that one
 				old.Tapes++
 			}
 		}

@@ -313,7 +313,7 @@ func newDo(d data, is library.Condition, r reason, now time.Time) DoVM {
 	do.Mark, do.MarkAlone = mark, mark
 	do.Mark.Label, do.MarkAlone.Label = copy.LostOnlyMark(r.verb), copy.LostMark(r.verb)
 	do.MarkAlone.Kind, do.MarkAlone.Key = ui.BtnPrimary, string(is)+"-alone"
-	if p.Successor == "" && p.Rebuild == nil && p.Nowhere.Files < p.Files.Files && !d.snapshots() && t.Replaces == "" {
+	if p.Successor == "" && p.Rebuild == nil && p.Nowhere.Files < p.Files.Files && !d.snapshots() && t.Replaces == "" && t.PartOf == "" {
 		do.RebuildURL = routes.TapeRebuild(t.ID)
 		// The job reads the old tape only if it is damaged, as app.RecoveryPlan.TimeReads says.
 		after := p

@@ -142,6 +142,19 @@ func TestReplacedVolumesDoNotCount(t *testing.T) {
 	}
 }
 
+// Only old tapes are left of a volume. It counts as one with a single copy, however many there are, because
+// nobody knows whether two of them have the same.
+func TestVolumesWithOnlyOldTapesCount(t *testing.T) {
+	lost := library.Copy{Number: 1, State: library.CopyLost}
+	got := totalsOf([]collection.Collection{{State: collection.Active, Copies: 2, Volumes: []library.Volume{
+		{Number: 1, State: library.VolumeClosed, Copies: []library.Copy{lost}, OnlyOlder: true, Older: make([]library.OlderCopy, 2)},
+		{Number: 2, State: library.VolumeClosed, Copies: []library.Copy{lost}},
+	}}})
+	if got.Volumes != 1 || got.Copies != 0 || got.OneCopy != 1 || got.ShouldHaveMore != 1 {
+		t.Errorf("%+v", got)
+	}
+}
+
 // A tape that a job has only formatted is nothing on tape yet.
 func TestEmptyTapesDoNotCount(t *testing.T) {
 	empty := library.Copy{Number: 1, State: library.CopyWritten, Incomplete: true, Empty: true}

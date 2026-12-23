@@ -154,6 +154,15 @@ func TestAnOlderCopy(t *testing.T) {
 		if got := newPlan(d, golden.Now).Block; got.Title != "T006 is an older copy" || got.Text != want || len(got.Links) != 1 {
 			t.Errorf("copy %d: %+v", number, got)
 		}
+		for is, want := range map[library.Condition]string{
+			library.Lost:    "Copies are made only of T012, which is newer and is lost. Rebuild that one: the job takes files from this tape too.",
+			library.Retired: "Copies are made only of T012, which is newer and is retired.",
+		} {
+			d.plan.From.PartOfIs = is
+			if got := newPlan(d, golden.Now).Block; got.Text != want || (len(got.Links) == 2) != (is == library.Lost) {
+				t.Errorf("copy %d of a tape that is %s: %+v", number, is, got)
+			}
+		}
 	}
 }
 

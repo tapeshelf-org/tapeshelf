@@ -181,7 +181,7 @@ func TestTheOrderOfRecoveredTapes(t *testing.T) {
 			"T001 replaced, T101 copy 2 of T003, T003 copy 1, T103 copy 2; T001 PS5 Vol. 1 · replaced by T003; 1 replaced planned, planned; 2 closed T003 written, T103 written, 1 older"},
 		// Copy 2 is one good copy of volume 2, so the volume is not a replaced one.
 		{"only the copy of the new tape", []said{first1, copy1, first2, itsCopy},
-			"T001 replaced, T101 copy 2 of T103, T002 replaced, T103 copy 2; T001 PS5 Vol. 1 · replaced by T103; T002 PS5 Vol. 2 · replaced by T103; 1 replaced planned, planned; 2 closed planned, T103 written"},
+			"T001 replaced, T101 copy 2 of T103, T002 replaced, T103 copy 2; T001 PS5 Vol. 1 · replaced by T103; T002 PS5 Vol. 2 · replaced by T103; 1 replaced planned, planned; 2 closed planned, T103 written, 1 older"},
 		{"a third copy", []said{first1, says("T203", "1-2/3", 7), moved},
 			"T001 replaced, T203 copy 3, T003 copy 1; T001 PS5 Vol. 1 · replaced by T003; 1 replaced planned, planned; 2 closed T003 written, planned, T203 written"},
 		// The first tape that has taken the place of T001 is the one that its sticker names.
@@ -197,7 +197,7 @@ func TestTheOrderOfRecoveredTapes(t *testing.T) {
 		{"a second move with one more volume", []said{itsCopy, says("T005", "1-3/1", 8), says("T105", "1-3/2", 9)},
 			"T103 copy 2 of T005, T005 copy 1, T105 copy 2; 2 replaced planned, planned; 3 closed T005 written, T105 written, 1 older"},
 		{"only the copy of the widest tape", []said{moved, itsCopy, says("T105", "1-3/2", 9)},
-			"T003 replaced, T103 copy 2 of T105, T105 copy 2; T003 PS5 Vol. 1–2 · replaced by T105; 2 replaced planned, planned; 3 closed planned, T105 written"},
+			"T003 replaced, T103 copy 2 of T105, T105 copy 2; T003 PS5 Vol. 1–2 · replaced by T105; 2 replaced planned, planned; 3 closed planned, T105 written, 1 older"},
 		{"a copy that was made again", []said{moved, itsCopy, says("T104", "1-2/2", 9)},
 			"T003 copy 1, T103 replaced, T104 copy 2; T103 PS5 Vol. 1–2 · replaced by T104; 2 closed T003 written, T104 written"},
 		{"a move that was not done", []said{first1, moved, again.moving()},

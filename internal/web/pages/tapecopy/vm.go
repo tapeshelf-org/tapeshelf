@@ -287,11 +287,16 @@ func newBlock(d data) BlockVM {
 		return BlockVM{copy.CopySuspectTitle(t.ID), copy.CopySuspectNote, []ui.Link{tapeLink}}
 	case app.CopyOlder:
 		whole := ui.Link{Label: copy.CopyShowTape, Href: routes.TapesWith(routes.TapesView{Tape: t.PartOf})}
-		note := copy.CopyOlderNote(t.PartOf)
-		if t.Kept() {
+		note, links := copy.CopyOlderNote(t.PartOf), []ui.Link{whole}
+		if t.Outlived() {
+			note = copy.CopyLeftNote(t.PartOf, string(t.PartOfIs), t.CanRebuildNewer())
+			if t.CanRebuildNewer() {
+				links = append(links, ui.Link{Label: copy.CopyRebuild, Href: routes.TapeRebuild(t.PartOf)})
+			}
+		} else if t.Kept() {
 			note = copy.CopyKeptNote(t.PartOf)
 		}
-		return BlockVM{copy.CopyOlderTitle(t.ID), note, []ui.Link{whole}}
+		return BlockVM{copy.CopyOlderTitle(t.ID), note, links}
 	case app.CopyEnough:
 		return BlockVM{copy.CopyEnoughTitle(t.Name, countCopies(d.plan.Has)), copy.CopyEnoughNote, []ui.Link{tapeLink}}
 	}

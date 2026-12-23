@@ -89,7 +89,7 @@ func Sources(all []Tape, collection string, to tape.Generation) []Tape {
 		if t.Collection != collection || t.Condition != OK || t.Generation >= to || t.Usage.Used() == 0 {
 			continue
 		}
-		if isPart(all, t) {
+		if IsPart(all, t) {
 			continue
 		}
 		if best, ok := sources[t.Volume]; !ok || better(t, best) {
@@ -102,9 +102,9 @@ func Sources(all []Tape, collection string, to tape.Generation) []Tape {
 	})
 }
 
-// isPart says whether the tape counts of which another one is a part. Then that one is the source of a move.
+// IsPart says whether the tape counts of which another one is a part. Then that one is the source of a move.
 // Only if it is lost, its parts are what is left.
-func isPart(all []Tape, t Tape) bool {
+func IsPart(all []Tape, t Tape) bool {
 	return t.PartOf != "" && slices.ContainsFunc(all, func(whole Tape) bool { return whole.ID == t.PartOf && whole.Condition == OK })
 }
 
@@ -143,7 +143,7 @@ func (l *Library) OnOlder(ctx context.Context) (map[string]int64, error) {
 		found := map[string]int64{}
 		all := t.Tapes()
 		for _, one := range all {
-			if one.Condition != OK || isPart(all, one) {
+			if one.Condition != OK || IsPart(all, one) {
 				continue
 			}
 			beside, err := t.compared(t.row(&one.Row), olderBeside(all, one))

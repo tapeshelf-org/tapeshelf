@@ -627,6 +627,9 @@ func newTape(c collection.Collection, v library.Volume) TapeVM {
 	if len(v.Copies) > 0 {
 		vm.Tape = v.Copies[0].Tape
 	}
+	if v.OnlyOlder {
+		vm.Tape = v.Older[0].Tape
+	}
 	if v.State == library.VolumePlanned {
 		vm.Text = copy.CollectionSideQueued
 		return vm
@@ -634,6 +637,9 @@ func newTape(c collection.Collection, v library.Volume) TapeVM {
 	state := map[library.VolumeState]string{
 		library.VolumeOpen: copy.CollectionVolumeOpen, library.VolumeReplaced: copy.CollectionVolumeReplaced,
 	}[v.State]
+	if v.OnlyOlder {
+		state = copy.CollectionVolumeLeft
+	}
 	parts := []string{format.Bytes(v.Usage.Used()), cmp.Or(state, copy.CollectionSideFull)}
 	if badge, _ := copiesBadge(c, v, nil); badge != "" {
 		parts = append(parts, badge)

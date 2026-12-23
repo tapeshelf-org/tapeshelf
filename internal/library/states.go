@@ -653,11 +653,15 @@ func (t *Tx) volumeView(v gen.Volume) Volume {
 		}
 		result.Copies = append(result.Copies, one)
 	}
-	if one := t.current(v.ID, 1); one != nil && !result.Chains {
-		for _, row := range t.older(one) {
+	addOlder := func(rows ...*gen.Tape) {
+		for _, row := range rows {
 			one := Copy{Number: int(row.Copy), Tape: number(row), Place: t.at(row), State: CopyWritten, Incomplete: !t.complete(row)}
 			result.Older = append(result.Older, OlderCopy{one, t.nameOf(row)})
 		}
+	}
+	var left *gen.Tape
+	if one := t.current(v.ID, 1); one != nil && !result.Chains {
+		addOlder(t.older(one)...)
 		result.OlderSets = t.olderSets(one)
 		// So many copies need not be made.
 		for range result.OlderSets {
@@ -665,6 +669,17 @@ func (t *Tx) volumeView(v gen.Volume) Volume {
 				result.Copies = result.Copies[:last]
 			}
 		}
+	} else if left = t.left(v.ID); left != nil {
+		first = nil // else it is a further copy that nobody has finished
+		result.OnlyOlder = true
+		addOlder(left)
+		addOlder(t.oldBeside(left)...)
+		// It was on the newer tape, also if that belongs to a later volume.
+		if by := t.row(left.PartOf); by != nil && result.Copies[0].State == CopyPlanned && slices.Contains([]Condition{Lost, Damaged, Destroyed}, Condition(by.Condition)) {
+			result.Copies[0] = Copy{Number: 1, Tape: number(by), Place: t.at(by), State: CopyLost}
+		}
+	} else if first != nil && !result.Chains {
+		addOlder(t.oldBeside(first)...)
 	}
 	if len(result.Copies) == 0 { // every volume has one, whatever has become of its tape
 		result.Copies = []Copy{{Number: 1, State: CopyPlanned}}
@@ -673,7 +688,7 @@ func (t *Tx) volumeView(v gen.Volume) Volume {
 	case !formatted:
 		result.State = VolumePlanned
 		return result
-	case t.current(v.ID, 1) == nil && t.missing(v.ID, 1) == nil && replaced != nil && first == nil:
+	case t.current(v.ID, 1) == nil && t.missing(v.ID, 1) == nil && replaced != nil && first == nil && left == nil:
 		result.State = VolumeReplaced
 	case first == nil || first.FullAt != nil:
 		result.State = VolumeClosed
@@ -686,8 +701,10 @@ func (t *Tx) volumeView(v gen.Volume) Volume {
 			result.First = int(*first.FirstVolume)
 		}
 		result.Suspect, result.Leaving = first.SuspectAt != nil, first.Leaving == 1
-	} else {
-		first = last
+	} else if first = last; left != nil {
+		if first = left; left.FirstVolume != nil {
+			result.First = int(*left.FirstVolume)
+		}
 	}
 	result.Usage = tape.Usage{Capacity: first.CapacityBytes, Free: first.CapacityBytes - first.UsedBytes}
 	return result

@@ -443,6 +443,18 @@ func TestAnOlderCopy(t *testing.T) {
 	if vm := newPanel(d, "T003", now); len(vm.Notices) != 0 || len(vm.CopyOf) != 1 || vm.CopyOf[0].Label != "copy 2 of T005" {
 		t.Errorf("copy 2 says %+v and %+v", vm.Notices, vm.CopyOf)
 	}
+
+	// Without the newer tape, both say what they are now.
+	for copy := range 2 {
+		d.change("T003", func(t *library.Tape) { t.Copy, t.PartOfIs = copy+1, library.Damaged })
+		want := []NoticeVM{{
+			Kind: ui.BoxWarn, Title: "Still counts without T005", Text: "T005, which is newer, is damaged. This tape has files of the same volume, but maybe not all of them.",
+			Links: []ui.Link{{Label: "Show the new tape", Href: show("T005")}},
+		}}
+		if vm := newPanel(d, "T003", now); !reflect.DeepEqual(vm.Notices, want) {
+			t.Errorf("copy %d says %+v, want %+v", copy+1, vm.Notices, want)
+		}
+	}
 }
 
 // Only for a copy that can be made now is there a link to the page that makes it.

@@ -439,6 +439,11 @@ func newVolume(v library.Volume, keeps int, d rowData) ui.VolumeProps {
 		}
 	}
 
+	if v.OnlyOlder {
+		p.Code, p.Pct, p.Fill = v.Older[0].Tape, format.Percent(v.Usage.Used(), v.Usage.Capacity), ui.FillGrey
+		p.BarLabel, p.Note = copy.OverviewFull(strconv.Itoa(p.Pct)), join(format.Bytes(v.Usage.Used()), copy.OverviewIsLeft)
+		return p
+	}
 	if have == 0 {
 		p.Note, p.BarLabel, p.Fill = copy.OverviewIsLost, copy.OverviewIsLost, ui.FillRed
 		return p

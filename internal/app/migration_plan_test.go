@@ -313,6 +313,36 @@ func TestMoveWithWhatOlderCopiesHave(t *testing.T) {
 	}
 }
 
+// An older copy is no tape of its own in the plan as long as the newer tape counts. Without that one, it is what
+// moves, also if nothing else is left.
+func TestMoveOfWhatIsLeft(t *testing.T) {
+	t.Parallel()
+	s := home(5)
+	s.Tapes = s.Tapes[:2]
+	s.Tapes[0].PartOf, s.Tapes[0].Generation = "T002", 5
+	s.Tapes[1].FirstVolume, s.Tapes[1].Generation = 1, 6
+	check := func(when string, want string) {
+		t.Helper()
+		p := PlanMigration(s, MigrationRequest{Generation: 7})
+		var got []string
+		for _, one := range p.Old {
+			got = append(got, fmt.Sprintf("%s:%d", one.Generation, one.Tapes))
+		}
+		for _, one := range p.Moves[0].Old {
+			got = append(got, one.ID)
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("%s, the plan has %q, want %q", when, got, want)
+		}
+	}
+	check("with T002", "lto6:1 T002")
+	s.Tapes[1].Condition = library.Lost
+	check("without T002", "lto5:1 T001")
+	if g, fromTape := oldestInUse(s.Tapes, s.Drives[:0]); g != 5 || !fromTape {
+		t.Errorf("the oldest tape in use is of %v, %t", g, fromTape)
+	}
+}
+
 // The state of the note stays "writing" after an interruption, so it is only being written while the
 // drive that has the tape works without a job. Nothing more is tried in the same stay.
 func TestTheNoteOfAnOldTape(t *testing.T) {

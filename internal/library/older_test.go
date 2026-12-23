@@ -670,3 +670,46 @@ func TestWhatOnlyOlderCopiesHave(t *testing.T) {
 	s.mark("T003", library.Lost)
 	older("without the new tape", "map[]")
 }
+
+// The newer tape of two volumes is lost, and an old one of each still counts. Both are volumes of their own
+// again, and no page may say that another tape has replaced one of them, or that it is whole.
+func TestVolumesWithOnlyOldTapes(t *testing.T) {
+	t.Parallel()
+	s := newShelf(t)
+	s.wants(1)
+	for _, one := range []said{says("T001", "1-1/1", 1), says("T101", "1-1/2", 2), says("T002", "2-2/1", 3), says("T005", "1-2/1", 5).without("games/1").without("games/2")} {
+		s.readsTape(one)
+	}
+	volumes := func() (all string) {
+		t.Helper()
+		list, err := s.Volumes(t.Context(), "ps5")
+		s.must(err)
+		for _, v := range list {
+			all += fmt.Sprintf("%s %s %s %d good, only older %t:", v.Numbers(), v.State, v.Copies[0].Tape+" "+string(v.Copies[0].State), v.GoodCopies(), v.OnlyOlder)
+			for _, one := range v.Older {
+				all += " " + one.Tape
+			}
+			all += "; "
+		}
+		return all
+	}
+	before := "1 replaced  planned 0 good, only older false:; 1–2 closed T005 written 1 good, only older false: T001 T002 T101; "
+	s.want("before", volumes(), before)
+	if one := s.tape("T001"); one.Outlived() {
+		t.Errorf("T005 counts: %+v", one)
+	}
+	for _, is := range []library.Condition{library.Lost, library.Damaged} {
+		s.mark("T005", is)
+		s.want(string(is), volumes(), "1 closed T005 lost 0 good, only older true: T001 T101; 2 closed T005 lost 0 good, only older true: T002; ")
+		if one := s.tape("T001"); !one.Outlived() || !one.CanRebuildNewer() || one.PartOfIs != is {
+			t.Errorf("T005 is %s: %+v", is, one)
+		}
+		if is == library.Lost {
+			s.mark("T005", library.OK)
+			s.want("found again", volumes(), before)
+		}
+	}
+	// What is left of a volume can get lost too.
+	s.mark("T002", library.Lost)
+	s.want("without T002", volumes(), "1 closed T005 lost 0 good, only older true: T001 T101; 2 closed T005 lost 0 good, only older false:; ")
+}

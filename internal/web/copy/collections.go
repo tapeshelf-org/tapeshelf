@@ -167,6 +167,7 @@ const (
 	CollectionVolumeWritten    = "the first files are being written"
 	CollectionVolumeEmpty      = "nothing on it yet"
 	CollectionVolumeReplaced   = "replaced by another tape"
+	CollectionVolumeLeft       = "left on an old tape" // after its size: the newer tape does not count any more
 	CollectionVolumeQueued     = "queued"
 	CollectionVolumeEnough     = "enough is waiting"
 	CollectionVolumeNextItem   = "starts with the next new item"
