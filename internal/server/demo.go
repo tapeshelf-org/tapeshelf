@@ -38,5 +38,5 @@ func RunDemo(ctx context.Context, log *slog.Logger, cfg *config.Config, ln net.L
 		defer month.Close()
 	}
 	log.Info("listening", "addr", ln.Addr().String())
-	return web.Serve(ctx, log, ln, demo.Limited(requestid.Middleware(gate.Middleware(demo.New(log, cfg.Dev.Value))), month))
+	return web.Serve(ctx, log, ln, demo.Limited(requestid.Middleware(gate.Middleware(demo.New(log, cfg.Dev.Value))), month, cfg.DemoAddressHeader.Value))
 }

@@ -56,7 +56,7 @@ func handler(log *slog.Logger, catalogue bool, wrap func(fixture.Scenario, http.
 	mux.HandleFunc("/", toEveryday)
 	mux.HandleFunc("/api/", noAPI)
 	mux.HandleFunc("/healthz", healthz)
-	return mux
+	return compressed(mux)
 }
 
 // inScenario tells the pages that they show demo data, and keeps their links in the

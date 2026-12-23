@@ -21,6 +21,7 @@ Sources: [prices](https://docs.fly.io/about/pricing), [billing](https://docs.fly
 So the program has limits of its own, because traffic is the only cost that a stranger can drive up:
 
 - **All answers together are at most 500 MB at once and then 500 KB a second** (`internal/web/demo/limit.go`). After that, everybody gets "The demo has too many visitors right now" until there is room again. A machine that has stopped begins with 500 MB again.
+- **One address has 1,200 requests at once and then 600 an hour**; see "One address" below.
 - **In a calendar month, in UTC, they are at most 100 GB** (`internal/web/demo/month.go`). After that, the demo is closed until the month ends: every address answers a short page with the date on which it opens again and a link to the repository. Only `/healthz` goes on working. At 500 KB a second, somebody needs more than two days to use up a month, or most of a day if the machine stops again and again in between.
 
 | 100 GB to visitors in | Cost |
@@ -33,7 +34,20 @@ A month in which the demo reaches the limit costs about $5 with visitors from Eu
 
 ### How exact the count is
 
-The program sees the bodies of its answers, and Fly.io bills what leaves its network; their documentation does not say how they measure it. So the program adds 6% to each body for the packets of TCP and TLS, and 5 KB to each answer for the headers and for a new connection with its certificate. The headers are really about 200 to 300 bytes, and most answers come over a connection that is open already. The proxy of Fly.io also compresses texts on the way to the visitor, and the count has them uncompressed: the first page of Everyday is 16 KB, or 4 KB with gzip. So the bill should have less than 100 GB for what the count calls 100 GB. The first visit, with scripts and styles, counts as 0.4 MB, which makes about 250,000 visits in a month.
+The program sees the bodies of its answers, and Fly.io bills what leaves its network; their documentation does not say how they measure it. So the program adds 6% to each body for the packets of TCP and TLS, and 5 KB to each answer for the headers and for a new connection with its certificate. The headers are really about 200 to 300 bytes, and most answers come over a connection that is open already. So the bill should have less than 100 GB for what the count calls 100 GB. The first visit, with scripts, styles and fonts, counts as 0.7 MB, which makes about 140,000 visits in a month.
+
+Demo mode compresses its texts with gzip itself (`internal/web/demo/compress.go`), so that the program counts what a visitor gets. Otherwise the proxy of Fly.io does it, after the count: it [compresses every answer without the header `Content-Encoding`](https://docs.fly.io/reference/content-encoding), and passes on what has one as it is (read on 2026-12-23). Measured with `curl` on a local server, with the 49 pages of the list of screens:
+
+| | Without compression in the program, until 2026-12-23 | Now |
+| --- | --- | --- |
+| Sent by the program, with headers | 965 KB | 214 KB |
+| What the count says | 1,258 KB | 464 KB |
+| The count, compared with the 214 KB that a visitor gets | 5.9 times | 2.2 times |
+
+- More than half of the new count is the 5 KB for each answer. They are too much for somebody who reads many pages over one connection, and right for somebody who opens a new one for each.
+- A page takes 0.1 ms to compress on a Mac, and about 2.6 ms to make. With a quarter of a processor and 40 requests at a time, a container sent 335 pages a second in place of 377. Only one answer is compressed at a time, which needs less than 1 MB of memory. The scripts and styles are compressed once, when somebody asks for them first.
+- Pictures and fonts are compressed already, and are sent as they are. So is a text for somebody who does not accept gzip; the proxy may still compress that, and then the count is too high, as before.
+- The proxy prefers zstd and Brotli, which can be a little smaller than gzip. A visitor now gets gzip.
 
 It can also be too low, and nobody can say by how much: the program knows nothing about packets that are sent twice, about connections that are opened without a request, and about what the proxy of Fly.io answers by itself. What a visitor *sends* from another part of the world is billed between the regions, from $0.006 for each GB, and is not in the count either.
 
@@ -41,6 +55,23 @@ It can also be too low, and nobody can say by how much: the program knows nothin
 
 - **The machine starts all the same.** The proxy of Fly.io does not know that the demo is closed, so a visitor starts a machine that has stopped, and it runs for some minutes. That is never more than the price of the machine in the table above.
 - **A refusal is an answer too.** Without a limit, a flood of them could cost more than the 100 GB. So at most 5 a second have the page, after 50 at once, and every other one is empty and comes after 4 seconds. With the 40 requests at a time that `fly.toml` allows, that is at most 15 refusals a second. If somebody keeps that up for a whole month, it is 20 GB, or 200 GB if each of them opens a new connection and Fly.io bills that: $0.40 to $4 in Europe and North America, and up to $34 in the most expensive regions. `fly scale count 0` ends it.
+
+### One address
+
+A crawler that reads the demo without end would use up the month for everybody. That was so in the first days: 2 to 3 requests a second, day and night, which counted as 8 GB a day. So one address may send 1,200 requests at once, and after that one more every 6 seconds, which is 600 an hour (`internal/web/demo/visitors.go`). Above that, it gets 429, "Your network has asked for very many pages of the demo", with `Retry-After: 60`, as slowly as the other refusals. A refusal does not count against the address, so whoever waits a minute gets ten more.
+
+- **A person does not meet it.** Somebody who opens a page of every kind in all five scenarios, one directly after the other in a browser, sends 386 requests, and 555 with every page of the list of screens after that. `TestNoPageHasAProblemOnLoad` makes such a visit through this limit.
+- **Everything counts**, also the 55 scripts, styles and fonts in those 555. A browser keeps them, and a program that does not could otherwise ask for the largest file without end. Only `/robots.txt` and `/healthz` do not count.
+- **Many people behind one address**, such as an office, share the 1,200. That is enough for some dozens of them who look at 20 to 30 pages each, and then for ten requests a minute.
+- **An IPv6 address counts by its first half** (/64), because one connection usually has all addresses with the same one.
+- **Only the memory has the addresses**: not the log, not the volume. An address is forgotten about a minute after it could send 1,200 requests at once again, at the latest when the machine stops. So everybody begins anew after a stop or a deploy.
+- **There is room for 50,000 addresses.** To fill it takes more than 8,000 requests a second, all the time. Then new addresses share what one address may send, until there is room again; those that are known keep their own limit. In a container with a quarter of a processor and 256 MB, a flood of 5,400 requests a second, each from another address, left the program at 21 MB.
+
+What the crawler above costs with it, by computation: about 14,400 answers a day and 200,000 refusals, which count as 1.2 GB a day, or 36 GB in a month. Most of that is the 5 KB for each refusal, of which about 0.3 KB are really sent. **A crawler with many addresses has this limit for each of them**, so only the limits for all answers slow it down.
+
+The address is in the header `Fly-Client-IP`, which `TAPESHELF_DEMO_ADDRESS_HEADER` in `fly.toml` names. The documentation of Fly.io calls it [the address of the client from the perspective of their proxy](https://docs.fly.io/networking/request-headers), but does not say what happens to one that a client sends. In their forum, answers say that it ["isn't forgeable"](https://community.fly.io/t/raw-http-and-fly/9911) and is ["safe to use"](https://community.fly.io/t/how-to-retreive-the-real-ip-address-of-an-http-request-with-v2-app-with-http-service-configuration/12095) behind their proxy (2023), because nobody reaches the program in another way. It was not tried here. If it could be forged, the limits for all answers would remain. `X-Forwarded-For` can be forged, so the program does not use it.
+
+**Elsewhere** the variable is not set, and there is no limit for one address: without a proxy that writes the header itself, everybody could write any address into it. Behind another proxy that does, name its header. If the header is missing in a request, has no address, or is there twice, all such requests share what one address may send. With another proxy in front of Fly.io, the header has the address of that proxy, so all visitors would share one limit.
 
 ### Where the count is
 
@@ -89,6 +120,8 @@ Try it at `fly.dev` first:
 ```bash
 curl -s "https://$FLY_APP.fly.dev/healthz"                                     # {"ok":true}
 curl -sI "https://$FLY_APP.fly.dev/demo/everyday/" | grep -i -E 'HTTP|robots'  # 200, noindex
+curl -s "https://$FLY_APP.fly.dev/robots.txt"                                  # Disallow: /
+curl -sI -H 'Accept-Encoding: gzip, br, zstd' "https://$FLY_APP.fly.dev/demo/everyday/" | grep -i content-encoding   # gzip, so the program has compressed it
 fly scale show                                                                 # one machine with 256 MB
 fly volumes list                                                               # one volume, attached to that machine
 fly logs --no-tail | grep 'counts its traffic'                                 # it can write the count
@@ -153,6 +186,7 @@ There is no sign-in, on purpose. Whoever opens the demo sees made-up data, and c
 | `/demo/<scenario>/dev/…` | 404. The pages for developers need `TAPESHELF_DEV`, which `fly.toml` does not set |
 | `/api/…` | 404, "The API is off" |
 | `/healthz` | `{"ok":true}`, under every name, for the check of Fly.io |
+| `/robots.txt` | asks all robots to stay away, under every name; see "Search engines" |
 
 | Attempt | What stops it |
 | --- | --- |
@@ -161,8 +195,9 @@ There is no sign-in, on purpose. Whoever opens the demo sees made-up data, and c
 | A very long address | more than 8 KB is refused with 414 |
 | Many requests at once | `hard_limit` in `fly.toml`: 40 at a time, the rest waits at Fly.io or gets 503. With 40 at a time and a quarter of a processor, the program used up to 113 MB of the 256 MB. So the demo becomes slow, but does not crash |
 | Many tabs or connections that stay open | No page keeps a request open, and Fly.io closes a quiet connection after 30 seconds (`idle_timeout`) |
-| Downloading without end | the limits for the traffic above, and in the end the demo is closed for the rest of the month |
-| Asking for `/healthz` without end | the same limit as for refusals. The check of Fly.io comes without the header `X-Forwarded-For`, which their proxy [adds to every request of a visitor](https://docs.fly.io/networking/request-headers), and always gets its answer |
+| Reading or downloading without end from one address | 429 after 1,200 requests, and then 600 an hour; see "One address" |
+| The same from many addresses | only the limits for the traffic above, and in the end the demo is closed for the rest of the month |
+| Asking for `/healthz` or `/robots.txt` without end | the same limit as for refusals. The check of Fly.io comes without the header `X-Forwarded-For`, which their proxy [adds to every request of a visitor](https://docs.fly.io/networking/request-headers), and always gets its answer |
 | Another name that points to the demo | refused with 401, because it is not in `TAPESHELF_HOSTS` |
 | `Remote-User`, `X-Forwarded-For` and similar | `TAPESHELF_TRUSTED_PROXY` is not set, so the program believes none of them. There are no users and no tokens |
 
@@ -174,4 +209,10 @@ Fly.io looks every few minutes whether the only machine of a region has any traf
 
 ## Search engines
 
-`fly.toml` adds the header `X-Robots-Tag: noindex, nofollow` to every answer, so that nobody finds made-up tapes in a search. Remove that line and deploy to let search engines in. There is no `robots.txt`: a search engine that may not read a page does not see this header either.
+`fly.toml` adds the header `X-Robots-Tag: noindex, nofollow` to every answer, so that nobody finds made-up tapes in a search.
+
+`/robots.txt` asks all robots not to read any page (`internal/web/demo/limit.go`). It answers under every host name, also while the demo is closed, and an address that has sent too many requests still gets it. It is only a request: a crawler can ignore it, and then the limits above are what remains.
+
+There was none until 2026-12-23, because a search engine that may not read a page does not see the header either. So it can list an address that another website links to, without its content. That is less harm than crawlers that keep the machine awake and use up the traffic of the month. The header stays, for those that read a page all the same.
+
+To let search engines in, remove the line from `fly.toml` and the answer to `/robots.txt` from `limit.go`, and deploy.

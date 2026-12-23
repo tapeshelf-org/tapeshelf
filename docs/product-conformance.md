@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 23, 2026: 1429 decisions; 1406 with a test, 23 not testable here; none waits for an issue.
+As of December 23, 2026: 1432 decisions; 1409 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -1470,6 +1470,9 @@ As of December 23, 2026: 1429 decisions; 1406 with a test, 23 not testable here;
 | Nothing real is touched: no catalog, drive, file or share; the data directory is neither read nor written. | `cmd/tapeshelf` `TestDemoModeTouchesNothing` |
 | Pressing the buttons and sending the forms, also with a large file, starts no program and leaves no file anywhere. | `cmd/tapeshelf` `TestDemoModeLeavesNoTrace`; `test/image` `TestDemoImage` |
 | Demo mode takes no large or slow form and no long address, and limits what it sends. | `internal/web/demo` `TestLimitedReadsNoLargeRequest`, `TestLimitedDoesNotWaitForASlowForm`, `TestLimitedStopsWhenTheTrafficIsUsedUp` |
+| One address may send 1,200 requests at once to the public demo and then 600 an hour, which is enough for a whole visit. | `internal/web/demo` `TestOneAddressMayNotAskWithoutEnd`, `TestWhatOneAddressIs`, `TestAFloodOfAddresses`; `cmd/tapeshelf` `TestTheConfigurationForFly`; `test/browser` `TestNoPageHasAProblemOnLoad` |
+| Demo mode compresses its texts and counts what a visitor gets, never less; a stream of events arrives at once. | `internal/web/demo` `TestTextsAreCompressed`, `TestTheCountIsWhatLeaves`, `TestAStreamArrivesAtOnce` |
+| `/robots.txt` of demo mode asks all robots to stay away, under every host name. | `internal/web/demo` `TestRobotsAreAskedToStayAway`; `cmd/tapeshelf` `TestTheConfigurationForFly` |
 | The public demo closes after 100 GB in a calendar month and says when it is back; the count survives a stop and a crash, and without a count it is closed. | `internal/web/demo` `TestTheDemoClosesUntilTheMonthEnds`, `TestTheCountSurvivesAStop`, `TestACrashLosesNothing`, `TestADamagedFileCountsAsUsedUp`, `TestTheDemoIsClosedWhileTheCountCannotBeWritten`; `test/image` `TestDemoImage` |
 | The pages of the demo have no event stream, except with `TAPESHELF_DEV`. | `internal/web/demo` `TestNoPageStaysConnected` |
 | `fly.toml` starts the public demo, which opens only under its own names. | `cmd/tapeshelf` `TestTheConfigurationForFly` |

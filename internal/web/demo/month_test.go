@@ -39,7 +39,7 @@ func (d *publicDemo) start() {
 			return
 		}
 		w.Write([]byte("a page"))
-	}), d.month)
+	}), d.month, "")
 }
 
 func (d *publicDemo) get(path string) *httptest.ResponseRecorder {

@@ -22,9 +22,17 @@ import (
 // at the width of a desktop. None may log a console error, throw an exception or have a
 // request that fails. TestEveryPageFitsAPhone does the same for the screens of `make
 // screenshots`, which are the states that the mockups show, on a phone.
+//
+// All of that comes from one address and goes through the limits of the public demo.
 func TestNoPageHasAProblemOnLoad(t *testing.T) {
 	t.Parallel()
-	server := serve(t, behindGate(t, demo.New(slog.New(slog.DiscardHandler), true)))
+	// As the public demo, for one address: its limit must leave room for a whole visit.
+	const address = "Fly-Client-IP"
+	public := demo.Limited(behindGate(t, demo.New(slog.New(slog.DiscardHandler), true)), nil, address)
+	server := serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Set(address, "192.0.2.1")
+		public.ServeHTTP(w, r)
+	}))
 	var pages []string
 	for _, s := range fixture.Scenarios {
 		pages = append(pages, onePerRoute(t, s)...)

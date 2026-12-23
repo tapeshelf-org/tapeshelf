@@ -24,7 +24,7 @@ import (
 func TestLimitedStopsWhenTheTrafficIsUsedUp(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		answer := make([]byte, trafficAtOnce/10)
-		h := Limited(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.Write(answer) }), nil)
+		h := Limited(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.Write(answer) }), nil, "")
 		// Thrown away, because a recorder would keep all of it.
 		status := func(path string) (int, string) {
 			w := &thrownAway{header: http.Header{}, status: http.StatusOK}
@@ -71,7 +71,7 @@ func TestLimitedRefusesSlowly(t *testing.T) {
 		month := OpenMonth(slog.New(slog.DiscardHandler), t.TempDir())
 		defer month.Close()
 		month.count(monthLimit)
-		h := Limited(New(slog.New(slog.DiscardHandler), false), month)
+		h := Limited(New(slog.New(slog.DiscardHandler), false), month, "")
 		for _, path := range []string{"/demo/everyday/", "/healthz"} {
 			time.Sleep(time.Minute) // until there may be all refusals again
 			started := time.Now()
@@ -125,7 +125,7 @@ func TestLimitedReadsNoLargeRequest(t *testing.T) {
 	h := Limited(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		got = len(body)
-	}), nil)
+	}), nil, "")
 	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", "/", bytes.NewReader(make([]byte, maxBody))))
 	if got != maxBody {
 		t.Errorf("of the largest form, %d bytes arrived, want %d", got, maxBody)
@@ -147,7 +147,7 @@ func TestLimitedReadsNoLargeRequest(t *testing.T) {
 func TestLimitedDoesNotWaitForASlowForm(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		client, conn := net.Pipe()
-		srv := &http.Server{Handler: Limited(accesstest.As(accesstest.Owner, New(slog.New(slog.DiscardHandler), false)), nil)}
+		srv := &http.Server{Handler: Limited(accesstest.As(accesstest.Owner, New(slog.New(slog.DiscardHandler), false)), nil, "")}
 		ln := &givenConns{conn: make(chan net.Conn, 1), closed: make(chan struct{})}
 		ln.conn <- conn
 		done := make(chan struct{})
@@ -189,7 +189,7 @@ func TestLimitedDoesNotDelayAStop(t *testing.T) {
 		ctx, stop := context.WithCancel(t.Context())
 		result := make(chan error, 1)
 		go func() {
-			result <- web.Serve(ctx, log, ln, Limited(accesstest.As(accesstest.Owner, New(log, false)), nil))
+			result <- web.Serve(ctx, log, ln, Limited(accesstest.As(accesstest.Owner, New(log, false)), nil, ""))
 		}()
 		go io.Copy(io.Discard, slow)
 		if _, err := io.WriteString(slow, "POST "+URL(fixture.Everyday, routes.CollectionPreview())+" HTTP/1.1\r\nHost: nas\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 1000\r\n\r\na"); err != nil {

@@ -146,6 +146,8 @@ func TestPhotosFilter(t *testing.T) {
 	if got := value[[]string](p, `[...document.querySelectorAll(".photogrid-month h2")].slice(0, 2).map((one) => one.textContent)`); got[0] != "November 2026" || got[1] != "October 2026" {
 		t.Errorf("the first months are %s", got)
 	}
+	// The months come with several answers, in any order.
+	p.waitUntil("the photos of the first month are there", `photosOf("November 2026").length > 0`)
 	p.run(`photosOf("November 2026")[0].click()`)
 	p.waitUntil("one on no tape is selected", `count() === "1 selected" && document.querySelector("[data-photogrid-rest]").textContent.startsWith("1 of them")`)
 	if value[bool](p, `document.querySelector("[data-photogrid-restore]").checkVisibility()`) {

@@ -43,6 +43,9 @@ type Config struct {
 	// DemoTrafficDir is for the public demo: with it, demo mode has a limit for the traffic of a
 	// month and keeps the count there. It is empty on somebody's own computer.
 	DemoTrafficDir Setting[string]
+	// DemoAddressHeader is for the public demo: the header in which its proxy names the address of
+	// a visitor. With it, demo mode has a limit for each address.
+	DemoAddressHeader Setting[string]
 	// DevDriveDir holds the simulated drive and its tapes. It is used only with Dev.
 	DevDriveDir Setting[string]
 	// DevDriveGeneration is the generation of the simulated drive, such as 9 for LTO-9.

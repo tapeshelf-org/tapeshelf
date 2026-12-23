@@ -25,6 +25,7 @@ func (c *Config) processFields() []field {
 		toggle("", "TAPESHELF_DEV", &c.Dev, false),
 		toggle("", "TAPESHELF_DEMO", &c.Demo, false),
 		text("", "TAPESHELF_DEMO_TRAFFIC_DIR", &c.DemoTrafficDir, "", optional(absolutePath)),
+		text("", "TAPESHELF_DEMO_ADDRESS_HEADER", &c.DemoAddressHeader, "", optional(headerName)),
 		secretFile("TAPESHELF_NTFY_TOKEN_FILE", &c.Secrets.NtfyToken),
 		secretFile("TAPESHELF_SMTP_PASSWORD_FILE", &c.Secrets.SMTPPassword),
 	}

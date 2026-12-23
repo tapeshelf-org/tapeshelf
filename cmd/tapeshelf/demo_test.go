@@ -286,6 +286,7 @@ func TestTheConfigurationForFly(t *testing.T) {
 				{"the name of the app", "/demo/everyday/", []string{"Host", app}, appStatus},
 				{"another name", "/demo/everyday/", []string{"Host", "example.org"}, 401},
 				{"a made-up user", "/demo/everyday/jobs", []string{"Host", public, "Remote-User", "mallory"}, 200},
+				{"the wish to stay away", "/robots.txt", []string{"Host", "example.org"}, 200},
 				{"a page for developers", "/demo/everyday/dev/ui", []string{"Host", public}, 404},
 			} {
 				code, body := answerOf(t, "GET", "http://"+addr+tt.path, tt.headers...)
@@ -315,6 +316,25 @@ func TestTheConfigurationForFly(t *testing.T) {
 	if after := saved(); after != before || strings.Contains(after, `"bytes":0}`) {
 		t.Errorf("the count was %s and is %s after a start and a stop", before, after)
 	}
+
+	// One address may not ask without end, and the program finds the address of each visitor.
+	runUntilSIGTERM(t, environ, func(addr string) {
+		get := func(address string) int {
+			code, _ := answerOf(t, "GET", "http://"+addr+"/demo/everyday/dev/ui", "Host", public, "Fly-Client-IP", address)
+			return code
+		}
+		asked := 0
+		for asked < 3000 && get("192.0.2.1") != 429 {
+			asked++
+		}
+		if asked < 1000 || asked == 3000 {
+			t.Errorf("one address was refused after %d requests", asked)
+		}
+		if code := get("192.0.2.2"); code != 404 {
+			t.Errorf("another address gets %d", code)
+		}
+	})
+
 	month := time.Now().UTC().Format("2006-01")
 	if err := os.WriteFile(filepath.Join(traffic, "month.json"), []byte(`{"month":"`+month+`","bytes":100000000000}`), 0o600); err != nil {
 		t.Fatal(err)

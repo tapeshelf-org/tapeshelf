@@ -22,6 +22,9 @@ kill_timeout = 10
   GOMEMLIMIT = "160MiB"
   # The demo closes for the rest of the month after 100 GB, and keeps the count here.
   TAPESHELF_DEMO_TRAFFIC_DIR = "/traffic"
+  # One address may ask only for some hundred pages an hour. The proxy of Fly.io writes this
+  # header; "One address" in docs/public-demo.md says how sure that is.
+  TAPESHELF_DEMO_ADDRESS_HEADER = "Fly-Client-IP"
 
 # One small file with the count. The root file system begins anew at each start, a volume does not.
 [mounts]
