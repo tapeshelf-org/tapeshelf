@@ -39,6 +39,9 @@ templ NewDrives(vm NewDrivesVM) {
 						</div>
 						<div class="row">
 							@ui.Btn(ui.BtnProps{Label: copy.OverviewNewDriveSee, Href: d.SeeURL, Kind: ui.BtnPrimary, Size: ui.Size40})
+							if d.Choose.Label != "" {
+								@ui.Btn(ui.BtnProps{Label: d.Choose.Label, Href: d.Choose.Href, Size: ui.Size40})
+							}
 							for _, a := range d.Actions {
 								@ui.ActionBtn(a)
 							}

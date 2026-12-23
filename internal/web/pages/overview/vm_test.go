@@ -130,17 +130,17 @@ func TestNewDrives(t *testing.T) {
 		{"the first drive", app.NewDrive{Drive: drive(5)}, "connected.", []string{"Use this drive", "Later"}},
 		{
 			"one that writes", app.NewDrive{Drive: drive(6), Others: []tape.Generation{5, 5}, Tapes: []app.DriveUse{{Generation: 5, Reads: true, Writes: true}}},
-			"connected next to your LTO-5 drives. It reads your LTO-5 tapes and can add to them.", []string{"It replaces the old drives", "Later"},
+			"connected next to your LTO-5 drives. It reads your LTO-5 tapes and can add to them.", []string{"Later"},
 		},
 		{
 			"one that reads some", app.NewDrive{Drive: drive(8), Others: []tape.Generation{5, 7}, Tapes: []app.DriveUse{{Generation: 5}, {Generation: 7, Reads: true, Writes: true}}},
 			"connected next to your LTO-5 and LTO-7 drives. It reads your LTO-7 tapes and can add to them. | It can't read your LTO-5 tapes, so keep a drive that does for as long as you need them.",
-			[]string{"It replaces the old drives", "Later"},
+			[]string{"Later"},
 		},
 		{
 			"one that only reads", app.NewDrive{Drive: drive(7), Others: []tape.Generation{5}, Tapes: []app.DriveUse{{Generation: 5, Reads: true}}, HasPlan: true},
 			"connected next to your LTO-5 drive. It reads all your LTO-5 tapes but can't add to them, so a few collections will change how they grow.",
-			[]string{"It replaces the old drive", "Later"},
+			[]string{"Later"},
 		},
 	} {
 		d := newNewDrives([]app.NewDrive{tt.drive}).Drives[0]
@@ -151,8 +151,13 @@ func TestNewDrives(t *testing.T) {
 		if d.Warn != "" {
 			d.Text += " | " + d.Warn
 		}
-		if see := map[bool]string{false: "/settings/drives", true: "/migration?generation=7"}[tt.drive.HasPlan]; d.SeeURL != see {
-			t.Errorf("%s: what changes is at %s, want %s", tt.name, d.SeeURL, see)
+		const card = "/settings/drives#settings-drives-list-CZ%201"
+		see, choose := card, "" // one of them always leads to the card
+		if tt.drive.HasPlan {
+			see, choose = "/migration?generation=7", card
+		}
+		if d.SeeURL != see || d.Choose.Href != choose {
+			t.Errorf("%s: what changes is at %s, and the choice at %q", tt.name, d.SeeURL, d.Choose.Href)
 		}
 		if d.Text != tt.text || !slices.Equal(buttons, tt.buttons) {
 			t.Errorf("%s: %q with %q", tt.name, d.Text, buttons)

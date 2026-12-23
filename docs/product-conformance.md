@@ -1381,7 +1381,7 @@ As of December 23, 2026: 1465 decisions; 1442 with a test, 23 not testable here;
 | A paused job follows the new roles when resumed; one at work when its step ends, unless it has begun to write. | `internal/job` `TestTheRoleOfAJobThatStays`; `internal/collection/copying` `TestTheDriveOfACopyMayOnlyRead` (cases "it is paused", "it is at work", "it has begun to write") |
 | If no role allows a job, or its only drive is not connected, Jobs says so next to the job and what would help. | `test/e2e` `TestARoleMovesACopy` (`Blocked` on `/jobs`); `internal/job` `TestAnotherDriveForACopy` ("HU1, which is not connected") |
 | A drive that is not connected changes nothing by itself; the job waits until a role or "Use this drive instead" changes. | `internal/job` `TestAnotherDriveForACopy` |
-| Overview has a banner for a new drive, linking to the plan of its generation or to Settings › Drives, with "It replaces the old drive" and "Later". | `internal/web/pages/overview` `TestNewDrives`; `internal/app` `TestNewDrives`; `test/e2e` `TestThePagesAboutANewDrive` |
+| Overview has a banner for a new drive, linking to the plan of its generation and to its card in Settings › Drives, with "Later". No drive is replaced there. | `internal/web/pages/overview` `TestNewDrives`; `internal/web` `TestADriveIsReplacedOnlyWhereItsTapesAreNamed`; `internal/app` `TestNewDrives`; `test/e2e` `TestThePagesAboutANewDrive` |
 | Settings › Drives offers both choices and says before the click which tapes the drive can write, only read, or not read. | `internal/web/pages/settings` `TestWhatAnotherDriveCanDo`; `internal/web/pages/settings` `TestDriveButtons` |
 | The role menu appears once a second drive has jobs, or when the only drive has a role other than all. | `internal/web/pages/settings` `TestRoles` |
 | Below the drives each role is explained, and each drive says which queued jobs it can run. | `internal/web/pages/settings` `TestRoles`; `internal/app` `TestDriveWork` |
@@ -1454,7 +1454,7 @@ As of December 23, 2026: 1465 decisions; 1442 with a test, 23 not testable here;
 
 | Decision | Proved by |
 | --- | --- |
-| Settings › Drives and the setup's Drive page offer "Use this drive instead", and Overview offers "It replaces the old drive", in the real program from the start. | `test/e2e` `TestAnotherDriveTakesOver`; `internal/web/pages/setup` `TestWhereToLookForADrive`; `internal/app` `TestNewDrives`; `internal/web/pages/overview` `TestNewDrives` |
+| Settings › Drives and the setup's Drive page offer "Use this drive instead", and Overview leads to it, in the real program from the start. | `test/e2e` `TestAnotherDriveTakesOver`; `internal/web/pages/setup` `TestWhereToLookForADrive`; `internal/app` `TestNewDrives`; `internal/web/pages/overview` `TestNewDrives` |
 | Before the click, the page says which tapes the new drive writes, only reads, cannot read, and which are closed. | `internal/web/pages/settings` `TestWhatAnotherDriveCanDo`; `internal/api` `TestAnotherDrive` (dry run) |
 | A click is always needed: a drive that is gone is not replaced by itself, and its jobs wait without loss. | `test/e2e` `TestAnotherDriveTakesOver` ("before anybody has chosen") |
 | A new instance gives the jobs to its first drive if it is the only one; with two from the start, none gets jobs. | `internal/tape/drives` `TestFirstDriveIsIdleAfterStartUp`, `TestTheFirstScanChoosesOnlyASingleDrive` |

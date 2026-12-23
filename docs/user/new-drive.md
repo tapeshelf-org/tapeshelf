@@ -31,8 +31,8 @@ Connect the drive to the NAS and switch it on, or [connect the computer that has
 
 ![Overview with the message that a new LTO-7 drive was found, next to the LTO-5 drive](screenshots/32-HomeDrive.png)
 
-- **See what changes** opens the plan, if the drive is of a newer generation than your tapes. [A newer generation](#a-newer-generation) goes through it.
-- **It replaces the old drive** gives all jobs to the new drive. See [A drive that breaks](#a-drive-that-breaks).
+- **See what changes** opens the plan, if the drive is of a newer generation than your tapes. [A newer generation](#a-newer-generation) goes through it. For any other drive, it opens the card of the drive in **Settings › Drives**.
+- **Decide in Settings** leads to the card of the new drive. There you keep both drives, or let the new one replace the old one. The card says first which tapes are closed for good. See [A drive that breaks](#a-drive-that-breaks).
 - **Later** hides the message. The drive waits in **Settings › Drives**, with **New**.
 
 For two drives of the same generation, open **Settings › Drives** and press **Keep both drives**.

@@ -48,7 +48,10 @@ type NewDriveVM struct {
 	Warn                    string // what it cannot do, or ""
 	ID, Title, Serial, Text string
 	SeeURL                  string
-	Actions                 []ui.Action
+	// Choose leads to the card of the drive in the settings, if SeeURL does not. Whether it replaces
+	// another one is only decided there, beside what that closes for good.
+	Choose  ui.Link
+	Actions []ui.Action
 }
 
 type TilesVM struct{ Tiles []ui.TileProps }
@@ -164,23 +167,20 @@ func newNewDrives(all []app.NewDrive) NewDrivesVM {
 		}
 		one := NewDriveVM{
 			ID: newDrivesID + "-" + d.Serial, Title: copy.OverviewNewDriveFound(strings.TrimSpace(d.Vendor+" "+d.Model), format.Generation(d.Generation)),
-			Serial: d.Serial, Text: strings.Join(text, " "), Warn: strings.Join(warn, " "), SeeURL: routes.SettingsDrives(),
+			Serial: d.Serial, Text: strings.Join(text, " "), Warn: strings.Join(warn, " "), SeeURL: routes.SettingsDrive(d.Serial),
+		}
+		switch {
+		case len(d.Others) == 0: // no drive gets jobs, so this closes no tape
+			one.Actions = []ui.Action{{
+				Label: copy.SettingsDriveUse, Of: d.Model, URL: routes.DriveAdopt(d.Serial), Name: "mode", Value: string(app.AdoptReplace),
+				Target: "#" + newDrivesID, Size: ui.Size40,
+			}}
+		case d.HasPlan:
+			one.Choose = ui.Link{Label: copy.OverviewNewDriveChoose, Href: one.SeeURL}
 		}
 		if d.HasPlan {
 			one.SeeURL = routes.MigrationTo(int(d.Generation))
 		}
-		use := ui.Action{
-			Label: copy.OverviewNewDriveSwap, Of: d.Model, URL: routes.DriveAdopt(d.Serial), Name: "mode", Value: string(app.AdoptReplace),
-			Target: "#" + newDrivesID, Size: ui.Size40,
-		}
-		switch len(d.Others) {
-		case 0:
-			use.Label = copy.SettingsDriveUse
-		case 1:
-		default:
-			use.Label = copy.OverviewNewDriveSwapAll
-		}
-		one.Actions = append(one.Actions, use)
 		one.Actions = append(one.Actions, ui.Action{Label: copy.OverviewNewDriveLater, Of: d.Model, URL: routes.DriveDismiss(d.Serial), Target: "#" + newDrivesID, Size: ui.Size40})
 		vm.Drives = append(vm.Drives, one)
 	}

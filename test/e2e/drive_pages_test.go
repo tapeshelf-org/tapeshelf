@@ -57,7 +57,7 @@ func TestThePagesAboutANewDrive(t *testing.T) {
 				s.press("POST", plan, changed, url.Values{"version": {s.planMove(object{"generation": fmt.Sprintf("lto%d", int(g))}).Version}}, 409, "")
 
 				next := s.connect("NEW", g)
-				s.wantPage("/", "New drive", name, "See what changes", "It replaces the old drive")
+				s.wantPage("/", "New drive", name, "See what changes", "Decide in Settings")
 				s.wantPage("/settings/drives", "Keep both drives", "Use this drive instead")
 				s.wantPage(look, "was found next to your LTO-5 drive", "Finish Vol. 1 on LTO-5, then Vol. 2 on "+name)
 				only := "An " + name + " drive cannot read T001."

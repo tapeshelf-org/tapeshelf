@@ -18,12 +18,11 @@ const (
 
 // The banner for a new drive.
 const (
-	OverviewNewDrive        = "New drive"
-	OverviewNewDriveSee     = "See what changes"
-	OverviewNewDriveSwap    = "It replaces the old drive"
-	OverviewNewDriveSwapAll = "It replaces the old drives"
-	OverviewNewDriveLater   = "Later"
-	OverviewNewDriveSerial  = "Serial"
+	OverviewNewDrive       = "New drive"
+	OverviewNewDriveSee    = "See what changes"
+	OverviewNewDriveChoose = "Decide in Settings"
+	OverviewNewDriveLater  = "Later"
+	OverviewNewDriveSerial = "Serial"
 )
 
 // OverviewNewDriveFound has the model with its maker, and the generation.

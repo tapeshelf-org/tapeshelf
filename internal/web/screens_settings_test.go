@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/access"
@@ -12,6 +13,7 @@ var settingsBuilders = map[string]builder{
 	"Settings": {"GET", routes.Settings(), "GET /settings"},
 
 	"SettingsDrives": {"GET", routes.SettingsDrives(), "GET /settings/drives"},
+	"SettingsDrive":  {"GET", strings.Split(routes.SettingsDrive("a b/c"), "#")[0], "GET /settings/drives"}, // a server never gets the rest
 
 	"SettingsBuffer": {"GET", routes.SettingsBuffer(), "GET /settings/buffer"},
 	"BufferCheck":    {"POST", routes.BufferCheck(), "POST /storage/buffer/check"},

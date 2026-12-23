@@ -8,6 +8,11 @@ func Settings() string { return "/settings" }
 
 func SettingsDrives() string { return "/settings/drives" }
 
+// SettingsDrive is the card of a drive on that page.
+func SettingsDrive(serial string) string {
+	return SettingsDrives() + "#settings-drives-list-" + url.PathEscape(serial)
+}
+
 // SettingsBuffer is the page about the buffer for slow folders.
 func SettingsBuffer() string { return "/settings/buffer" }
 
