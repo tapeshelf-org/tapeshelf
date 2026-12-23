@@ -55,6 +55,9 @@ services:
     secrets: [drive_token]
 
 # A token that can "Connect a tape drive", from Settings › Access & API of tapeshelf.
+# The file has to belong to root, because the agent may not read the files of others:
+#   sudo mkdir -p secrets
+#   sudo sh -c 'umask 077; cat > secrets/drive_token'
 secrets:
   drive_token:
     file: ./secrets/drive_token

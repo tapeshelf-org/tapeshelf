@@ -175,9 +175,13 @@ templ ConnectSteps() {
 		<li>{ copy.ElsewhereConnectToken }</li>
 		<li>
 			@askbuffer.Text(copy.ElsewhereConnectFile)
+			@Copyable(copy.ElsewhereTokenFile)
+		</li>
+		<li>
+			@askbuffer.Text(copy.ElsewhereConnectServe)
+			@Copyable(copy.ElsewhereCompose)
 		</li>
 	</ol>
-	@Copyable(copy.ElsewhereCompose)
 	<p class="hint">{ copy.ElsewhereConnectProxy }</p>
 	<div class="row">
 		@ui.Btn(ui.BtnProps{Label: copy.ElsewhereMakeToken, Href: routes.SettingsAccess(), Size: ui.Size40})

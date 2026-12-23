@@ -3516,6 +3516,7 @@ form:has(.trip-tape) + .trip-tapes { margin-top: calc(-1 * var(--space-6)); }
 	gap: var(--space-6);
 	padding-left: var(--space-20);
 }
+.settings-connect .settings-copy { margin-block: var(--space-8); }
 .settings-generation {
 	padding: var(--space-4) var(--space-10);
 	border: 1px solid var(--line-input);

@@ -31,7 +31,7 @@ The small program on that computer is called the drive agent. It is the same ima
 [Install](../install.md#a-drive-in-another-computer) has the files and the commands. You can do this before the [first setup](first-setup.md) has ended: its first page has a button that leads to the token. In short:
 
 1. Make a token for the computer. Open **Settings › Access & API**, press **New token**, type a name such as "Workshop drive", choose **Connect a tape drive**, and press **Create the token**. The text that begins with `ts_` is the token. Copy it now, because it is shown only this once, and press **I have copied it**. This token can do nothing else than connect a drive.
-2. On the computer with the drive, build the image from the same version as on the NAS. Put the token into `secrets/drive_token`, next to `compose.agent.yml`.
+2. On the computer with the drive, build the image from the same version as on the NAS. Put the token into `secrets/drive_token`, next to `compose.agent.yml`, with the commands that [Install](../install.md#1-make-a-token) and the page have: the file has to belong to root, or the agent cannot read it.
 3. In `compose.agent.yml`, set the address of tapeshelf, the name of the computer and the folder for the spool. The name is what the pages show later, so choose one that you know, such as `workshop`.
 4. Switch off automatic sleep on that computer, at least while jobs run. A computer that sleeps breaks the connection. <!-- hardware: whether the drive and LTFS survive sleep -->
 5. Start it. If you use a reverse proxy with nginx, it needs a few more lines, which [Install](../install.md#3-let-the-upgrade-through-the-proxy) has.
@@ -126,7 +126,8 @@ Afterwards, the pages say "Switched off by tapeshelf", with the time. That is no
 
 | What you see | What to do |
 | --- | --- |
-| "The API token is wrong or was revoked." | Make a new token, and put it into `secrets/drive_token`. Then restart the agent |
+| "The API token is wrong or was revoked." | Make a new token, and put it into `secrets/drive_token` with the same command as before. Then restart the agent |
+| nothing in tapeshelf, and "permission denied" in the log of the agent | The file with the token belongs to you and not to root. Run `sudo chown root:root secrets/drive_token`. The agent then starts by itself |
 | "install the same version on both" | One of the programs is older, and the text says which. Build its image from the version of the other one |
 | "the proxy has to pass on the headers Upgrade and Connection" | [Install](../install.md#3-let-the-upgrade-through-the-proxy) has the lines |
 | "A token is for one computer" | Two computers use the same token. Make another one for the second |

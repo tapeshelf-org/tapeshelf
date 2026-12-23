@@ -608,6 +608,59 @@ func TestSecretsAreReadFromFiles(t *testing.T) {
 	}
 }
 
+// TestSecretOfAnotherUser is the token of a drive agent that somebody has stored without sudo.
+func TestSecretOfAnotherUser(t *testing.T) {
+	for uid, want := range map[int]string{0: "has to belong to root", 1000: "the user with the number 1000"} {
+		if got := ownerOfSecret(uid); !strings.Contains(got, want) {
+			t.Errorf("for the user %d: %q, want %q in it", uid, got, want)
+		}
+	}
+	path := secretFileWith(t, "ts_hunter2")
+	if err := os.Chmod(path, 0); err != nil {
+		t.Fatal(err)
+	}
+	if file, err := os.Open(path); err == nil {
+		_ = file.Close()
+		t.Skip("this user may read every file")
+	}
+	_, err := LoadAgent([]string{"TAPESHELF_AGENT_SERVER=https://tapes.example.org", "TAPESHELF_AGENT_TOKEN_FILE=" + path})
+	if err == nil || !strings.Contains(err.Error(), "permission denied. "+ownerOfSecret(os.Geteuid())) || strings.Contains(err.Error(), path) {
+		t.Errorf("a token that cannot be read gives %v", err)
+	}
+}
+
+// TestSecretsBelongToRoot reads every command of the documents that stores a secret. The container of the
+// drive agent has no right to read the files of others, so the shell that writes the file has to run as
+// root. The tier "image" does what the documents say.
+func TestSecretsBelongToRoot(t *testing.T) {
+	stores := regexp.MustCompile(`mkdir .*\bsecrets\b|> ?secrets/`)
+	found := map[string]int{}
+	for _, pattern := range []string{"docs/*.md", "docs/user/*.md", "compose*.yml"} {
+		files, err := filepath.Glob(filepath.Join("..", "..", pattern))
+		if err != nil || files == nil {
+			t.Fatalf("%s: no files, %v", pattern, err)
+		}
+		for _, file := range files {
+			content, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for line := range strings.Lines(string(content)) {
+				if !stores.MatchString(line) {
+					continue
+				}
+				found[filepath.Base(file)]++
+				if !strings.HasPrefix(strings.TrimLeft(line, "# "), "sudo ") {
+					t.Errorf("%s stores a secret without sudo: %s", file, line)
+				}
+			}
+		}
+	}
+	if found["install.md"] != 4 || found["compose.agent.yml"] != 2 {
+		t.Errorf("found these commands: %v", found)
+	}
+}
+
 func TestServiceURLs(t *testing.T) {
 	list := "telegram://tok@telegram?chats=@a,@b, gotify://host/tok,\n\ngeneric+https://ha.lan/hook\n"
 	urls, services, err := serviceURLs(list)

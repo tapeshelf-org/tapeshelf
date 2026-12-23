@@ -328,22 +328,33 @@
             <ol class="small settings-connect">
               <li>In Settings › Access &amp; API, make a new token that can “Connect a tape drive”. It is for one computer, and can do nothing else.</li>
               <li>
-                Put it into&#32;
-                <code>secrets/drive_token</code>
-                &#32;next to&#32;
+                On that computer, in the folder with&#32;
                 <code>compose.agent.yml</code>
-                &#32;on that computer, with the address of tapeshelf:
+                , put it into a file that belongs to root. After the second line, paste the token, then press Enter and Ctrl+D:
+                <div class="settings-copy">
+                  <pre class="code">sudo mkdir -p secrets
+sudo sh -c &#39;umask 077; cat &gt; secrets/drive_token&#39;</pre>
+                  <div class="row">
+                    <button type="button" class="btn btn--32" data-copy data-copied="Copied." data-selected="Selected. Press Ctrl+C or ⌘C to copy it.">Copy</button>&#32;
+                    <span class="hint" role="status"></span>
+                  </div>
+                </div>
               </li>
-            </ol>
-            <div class="settings-copy">
-              <pre class="code">    environment:
+              <li>
+                In&#32;
+                <code>compose.agent.yml</code>
+                , set the address of tapeshelf:
+                <div class="settings-copy">
+                  <pre class="code">    environment:
       TAPESHELF_AGENT_SERVER: https://tapes.example.org
       TAPESHELF_AGENT_TOKEN_FILE: /run/secrets/drive_token</pre>
-              <div class="row">
-                <button type="button" class="btn btn--32" data-copy data-copied="Copied." data-selected="Selected. Press Ctrl+C or ⌘C to copy it.">Copy</button>&#32;
-                <span class="hint" role="status"></span>
-              </div>
-            </div>
+                  <div class="row">
+                    <button type="button" class="btn btn--32" data-copy data-copied="Copied." data-selected="Selected. Press Ctrl+C or ⌘C to copy it.">Copy</button>&#32;
+                    <span class="hint" role="status"></span>
+                  </div>
+                </div>
+              </li>
+            </ol>
             <p class="hint">A reverse proxy has to pass on the upgrade of the connection; nginx needs three lines. docs/install.md, “A drive in another computer”, has them, and the rest: the disk for the spool, stop_grace_period, and no automatic sleep.</p>
             <div class="row">
               <a class="btn btn--40" href="/settings/access">Make a token</a>

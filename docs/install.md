@@ -534,8 +534,11 @@ The tape drive does not have to be in the NAS. A computer that is on only for ba
 You can do this before the setup is finished: its first page, under "The drive is in another computer", has a button that leads to the tokens, and the page with the tokens has one that leads back. In Settings › Access & API, press "New token", choose "Connect a tape drive" and create it, one for each such computer. Whoever has this token can act as a drive and gets the files that jobs write to it, so keep it as safe as your files. It can do nothing else. A script makes one with the scope `drive`; [Scripts and the API](user/scripts.md#a-token-for-a-tape-drive) has the command. Put its secret into a file next to `compose.agent.yml` on that computer:
 
 ```bash
-mkdir -p secrets && (umask 077 && printf '%s' 'ts_…' > secrets/drive_token)
+sudo mkdir -p secrets
+sudo sh -c 'umask 077; cat > secrets/drive_token'   # paste the token, then Enter and Ctrl+D
 ```
+
+The file has to belong to root, and with these commands it does. The agent runs as root in its container, but without the right to read the files of other users: it needs no file of yours. With a token that belongs to you, it stops with "names a file that cannot be read: permission denied" and starts again for ever. `sudo chown root:root secrets/drive_token` puts that right.
 
 ### 2. Write compose.agent.yml
 

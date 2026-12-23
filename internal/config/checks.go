@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"net/mail"
 	"net/netip"
@@ -274,6 +275,9 @@ func readSecretFile(path string) (string, error) {
 		if errors.As(err, &pathError) {
 			err = pathError.Err
 		}
+		if errors.Is(err, fs.ErrPermission) {
+			return "", fmt.Errorf("names a file that cannot be read: %w. %s", err, ownerOfSecret(os.Geteuid()))
+		}
 		return "", fmt.Errorf("names a file that cannot be read: %w", err)
 	}
 	secret := strings.TrimSpace(string(content))
@@ -281,6 +285,15 @@ func readSecretFile(path string) (string, error) {
 		return "", errors.New("names an empty file")
 	}
 	return secret, nil
+}
+
+// ownerOfSecret says who has to own a file with a secret, for a program that runs as the user uid. Root
+// in a container can lack the right to read the files of others, as in compose.agent.yml.
+func ownerOfSecret(uid int) string {
+	if uid == 0 {
+		return `The file has to belong to root: use "sudo chown root:root" and "sudo chmod 600" on it, outside the container`
+	}
+	return fmt.Sprintf("This program runs as the user with the number %d, who has to be allowed to read the file", uid)
 }
 
 func singleLine(s string) (string, error) {

@@ -100,6 +100,13 @@ func TestComposeExamples(t *testing.T) {
 	}
 }
 
+// TestTokenOfAComputer compares how the pages store the token of a drive agent with docs/install.md.
+func TestTokenOfAComputer(t *testing.T) {
+	if !strings.Contains(readFile(t, "docs/install.md"), "\n```bash\n"+ElsewhereTokenFile+" ") {
+		t.Error("docs/install.md does not have ElsewhereTokenFile as it is on the page")
+	}
+}
+
 // within says what of part is missing in whole. A list may have more there.
 func within(part, whole any) error {
 	switch part := part.(type) {

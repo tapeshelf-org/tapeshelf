@@ -39,7 +39,8 @@ const (
 	ElsewhereConnect      = "Connect a computer with a drive"
 	ElsewhereConnectIs    = "A drive in another computer, such as one that is on only for backups, connects through the network. That computer runs the same image with the command `tapeshelf drive-agent`, and opens no port."
 	ElsewhereConnectToken = "In Settings › Access & API, make a new token that can “Connect a tape drive”. It is for one computer, and can do nothing else."
-	ElsewhereConnectFile  = "Put it into `secrets/drive_token` next to `compose.agent.yml` on that computer, with the address of tapeshelf:"
+	ElsewhereConnectFile  = "On that computer, in the folder with `compose.agent.yml`, put it into a file that belongs to root. After the second line, paste the token, then press Enter and Ctrl+D:"
+	ElsewhereConnectServe = "In `compose.agent.yml`, set the address of tapeshelf:"
 	ElsewhereConnectProxy = "A reverse proxy has to pass on the upgrade of the connection; nginx needs three lines. docs/install.md, “A drive in another computer”, has them, and the rest: the disk for the spool, stop_grace_period, and no automatic sleep."
 	ElsewhereMakeToken    = "Make a token"
 
@@ -62,6 +63,11 @@ const (
 	ElsewhereSpoolSet      = "The size is set on the computer with the drive: `TAPESHELF_AGENT_SPOOL_GB`."
 	ElsewhereSpoolStartSet = "When the tape starts is a setting of tapeshelf, in “Writing to a tape” below."
 )
+
+// ElsewhereTokenFile stores the token. The agent has no right to read the files of others, so the file
+// has to belong to root, as which it runs. docs/install.md has the same lines.
+const ElsewhereTokenFile = `sudo mkdir -p secrets
+sudo sh -c 'umask 077; cat > secrets/drive_token'`
 
 // ElsewhereCompose are the lines of compose.agent.yml that each computer needs, with a made-up
 // address. docs/install.md, "A drive in another computer", has the whole file.
