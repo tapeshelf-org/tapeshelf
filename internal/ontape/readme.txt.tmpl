@@ -64,7 +64,9 @@ What you see there then:
   pack-0001.tar and so on: tar files with many small files of the folder each
 {{- end}}
 {{- if .Versions}}
-  _tapeshelf/versions/2, 3 and so on: later versions of files that are there too
+  _tapeshelf/versions/2, 3 and so on: other versions of files that are there too. The
+                                list of step 2 says which version is the current one, and
+                                not the number
 {{- end}}
 {{end}}
   _tapeshelf/README.txt         this file
@@ -140,7 +142,7 @@ The columns that you need:
   length   how many bytes of it are the content
   size     how many bytes the whole file has
   sha256   the checksum of the whole file
-  outdated 1 if the tape has a newer version of the file too
+  outdated 1 if the tape has a newer version of the file too, 0 for the current one
   escaped  1 if the names on the line are written in another way; see step 7
   path     the name that the file had on the disk
 
@@ -151,6 +153,15 @@ And the kinds:
   part     one piece of a file that is larger than a tape; see step 3
   copy     it is not there itself, because another file has the same content
   unknown  something that does not belong to the archive
+{{- if .Outdated}}
+
+Some files are on this tape in more than one version. The column "outdated" decides which
+one is the current one, and not the number in a name such as _tapeshelf/versions/2: if a
+file was changed and later changed back, the current version is the one with the smaller
+number. The list is as old as the last job that wrote to this tape, which was on
+{{.WrittenAt.Format "2006-01-02"}}. If a file was changed back after that, the list does not know it, and the
+right version is one with a 1.
+{{- end}}
 
 {{- if .Page}}
 
@@ -300,9 +311,9 @@ Get a file that is missing or wrong there once more, as in step 3. That can happ
 without any damage, if a file was changed and later changed back.
 {{- if .Outdated}}
 
-Some files are on this tape in more than one version. The steps above leave you with
-the newest one. The lines with a 1 in the column "outdated" are the older ones; step 3
-gets them.
+Of a file with more than one version, you have the current one now, as the list of step 2
+has it. The lines with a 1 in the column "outdated" are the other versions; step 3 gets
+them.
 {{- end}}
 
 

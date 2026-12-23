@@ -562,7 +562,7 @@ The cartridge memory (MAM) gets the volume name, e.g. "Retro Games Vol. 1". The 
 
 - It is written right after the format and again at the end of every job that adds something. At every moment, the tape has a whole description, also after a power cut.
 - Files by tape says how large this folder is. The catalog has the number from the job that wrote the description, from a recovery, or from a check, which also gives it to a tape from before the catalog kept it.
-- The files of the user are in their folders, as on the NAS. A later version of a file goes to `/_tapeshelf/versions/2/` and so on, because nothing is overwritten.
+- The files of the user are in their folders, as on the NAS. A later version of a file goes to `/_tapeshelf/versions/2/` and so on, because nothing is overwritten. The manifest says which version is the current one, and not the number: a file that was changed and changed back is not written again, so its current version has the smaller number. The manifest knows that from the next job on that writes to the tape.
 - A folder `_tapeshelf` of the user at the top of the storage folder is archived too, in packs.
 - A file that has the same content as another one is not written, but it has its line in the manifest. A path that a file has left, and under which nothing was ever written, has none; see "Finding and restoring files".
 

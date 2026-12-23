@@ -64,7 +64,7 @@ You should see a line for each file that fits. This one is shortened:
 pack,b,61,…,"family/documents/pack-0001.tar","family/documents/receipt-118.txt",…
 ```
 
-The first word says how the file is on the tape. The first name in quotes is where it is on the tape, and the second one is the name that it had on the NAS. A spreadsheet opens the manifest too. If you see two lines with the same second name, the tape has two versions of the file.
+The first word says how the file is on the tape. The first name in quotes is where it is on the tape, and the second one is the name that it had on the NAS. A spreadsheet opens the manifest too. If you see two lines with the same second name, the tape has two versions of the file. The current one has a 0 in the column `outdated`, whatever the names on the tape are.
 
 ## 4. Get the file back
 

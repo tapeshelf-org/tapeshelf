@@ -28,7 +28,9 @@ import (
 // itself. If that is damaged, the files themselves say what they are:
 //
 //   - A file has its path, its time and its content. If the tape has several with one path, the numbers in
-//     their names say which is newer. If the catalog has the path already, what it has stays the newest,
+//     their names say which is newer. This is the only case in which they decide: otherwise the list does,
+//     because a file that was changed and changed back is not written again, and then the current version has
+//     the smaller number. Without the list nobody can know that. If the catalog has the path already, what it has stays the newest,
 //     because a file whose writing was interrupted looks like any other. Among other versions, such as those in
 //     packs or on other tapes, the time of the last change decides.
 //   - A pack has all of that for each file in it, and the owner and the extended attributes. It is in the

@@ -22,7 +22,9 @@ const maxName = 255
 // Names gives the files of one mounted volume their names. A file has the path that it has
 // below the storage folder, so the tree on the tape is that of the NAS. Nothing is ever
 // overwritten, so a path that is in use, by an older version of the file or by a folder,
-// gives a name in _tapeshelf/versions instead. A number that is larger is always newer.
+// gives a name in _tapeshelf/versions instead. A larger number was written for a newer version. But
+// a file that is again as it was before is not written again, so only the manifest says which version is
+// the current one.
 //
 // It is for one goroutine, which can be the one that pipeline.Write reads its list on.
 type Names struct {

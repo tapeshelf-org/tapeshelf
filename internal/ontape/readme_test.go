@@ -242,6 +242,73 @@ func TestReadme(t *testing.T) {
 	}
 }
 
+// A file that is again as it was before is not written again. So its current version has the smaller number,
+// and the README tells to believe the list, which knows it from the next job on that writes to the tape.
+func TestReadmeOfAFileThatWasChangedBack(t *testing.T) {
+	t.Parallel()
+	h := newHousehold(t)
+	const plain, packed, second = "a/plain.txt", "a/packed.txt", "_tapeshelf/versions/2/a/plain.txt"
+	outdated := func(w *written) map[string]bool {
+		is := map[string]bool{}
+		for _, l := range w.lines() {
+			is[l.Name] = l.Outdated
+		}
+		return is
+	}
+	w := h.newTape()
+	h.scan(map[string]string{plain: "A", packed: "packed A"})
+	w.add(plain)
+	w.pack(packed)
+	w.finish()
+	h.scan(map[string]string{plain: "B", packed: "packed B"})
+	w.add(plain)
+	w.pack(packed)
+	w.finish()
+	h.scan(map[string]string{plain: "A", packed: "packed A"})
+
+	// No job has written to the tape since then, and the README says that the list cannot know it.
+	if is := outdated(w); !is[plain] || is[second] {
+		t.Errorf("before the next job, outdated is %v", is)
+	}
+	out := t.TempDir()
+	follow(t, w, out)
+	if got := readTree(t, filepath.Join(out, "files"))[plain]; got != "B" {
+		t.Errorf("before the next job, step 4 gives %q, want what the list calls the current version", got)
+	}
+
+	h.scan(map[string]string{"b/other.txt": "other"})
+	w.add("b/other.txt")
+	w.finish()
+	if is := outdated(w); is[plain] || !is[second] {
+		t.Errorf("after the next job, outdated is %v", is)
+	}
+	out = t.TempDir()
+	steps, _ := try(t, w, out)
+	if got := readTree(t, filepath.Join(out, "files"))[plain]; got != "A" {
+		t.Errorf("after the next job, step 4 gives %q, want the current version", got)
+	}
+	// tar takes the packs in their order on the tape. Step 5 finds that, and step 3 gets the file again.
+	if steps["5"] != packed+": FAILED\n" {
+		t.Errorf("step 5 prints %q", steps["5"])
+	}
+	if got := readTree(t, filepath.Join(out, "one"))["packed"]; got != "packed A" {
+		t.Errorf("step 3 gives %q, want the current version", got)
+	}
+
+	text, err := w.tape.ReadFile("_tapeshelf/README.txt")
+	h.ok(err)
+	said := strings.Join(strings.Fields(string(text)), " ")
+	for _, want := range []string{
+		"The list of step 2 says which version is the current one, and not the number",
+		`The column "outdated" decides which one is the current one, and not the number in a name`,
+		"The list is as old as the last job that wrote to this tape",
+	} {
+		if !strings.Contains(said, want) {
+			t.Errorf("the README does not say %q", want)
+		}
+	}
+}
+
 // Step 5 prints nothing when all is well, so it must be seen to print something too.
 func TestReadmeFindsDamage(t *testing.T) {
 	t.Parallel()

@@ -21,7 +21,7 @@ Every tape has a file `_tapeshelf/README.txt` with commands that get everything 
 | --- | --- |
 | A file | Its path below the storage folder of the NAS, such as `games/ps5/Astro Bot/disc.bin` |
 | A pack | `pack-0001.tar` and so on, in the folder of its item. The numbers go through the whole tape and have more digits from 10000 on |
-| A file whose path is in use on the tape already | `_tapeshelf/versions/2/` and the path, then `3` and so on. The path is in use if an older version of the file is there, if it is a folder, or if a part of it is a file. Of two numbers with the same path, the larger one is newer |
+| A file whose path is in use on the tape already | `_tapeshelf/versions/2/` and the path, then `3` and so on. The path is in use if an older version of the file is there, if it is a folder, or if a part of it is a file. A larger number was written for a newer version, but it does not say which version is the current one; see "The current version of a file" |
 | A part of a file that is larger than a tape | The path with `.part-` and the 15 digits of the byte at which the part begins, such as `movie.mkv.part-001425000000000`. If that is longer than 255 bytes, the end of the name before `.part-` is cut. A tape has several parts of a file. Sorted by name, all parts from all tapes are in their order |
 
 Some files are always in a pack, whatever their size is, because a volume cannot have their name or tapeshelf needs it:
@@ -31,6 +31,16 @@ Some files are always in a pack, whatever their size is, because a volume cannot
 - everything in a folder `_tapeshelf` at the top of the storage folder, in capital or small letters.
 
 A pack is a tar file in the pax format. The names in it are the paths below the storage folder. The content of each file begins at a multiple of 512 bytes. A pack also has the owner, the permissions without setuid and setgid, and the extended attributes of its files, as the manifest has them. Without them, a file in it belongs to user 0 and has the mode 0644. GNU tar restores the attributes with `--xattrs`.
+
+### The current version of a file
+
+The manifest says which version of a file is the current one, and not the number in the name. It is the one whose lines have 0 in the column `outdated`. That is about this tape: a tape that was written later can have a newer version.
+
+The two differ if a file was changed and later changed back. The tape has the first content A at the path of the file and the second content B in `_tapeshelf/versions/2`. When the file is A again, nothing is written, because the tape has A already. So the current version is at the path, and the version with the larger number is the outdated one.
+
+The manifest is as old as the last job that wrote to the tape, and `written_at` in `tape.json` says when that was. If the file was changed back after that, the manifest still calls B the current version, and nothing on this tape can say otherwise. The next job that writes to the tape puts that right.
+
+The numbers say something only if there is no usable manifest. Then the largest one is the best guess.
 
 ## Files that are larger than a tape
 
@@ -171,7 +181,7 @@ A reader finds the columns by their names in the header. Later writers can add c
 | `written_at` | When it was written to this tape |
 | `verified_at` | When it was read back from this tape the first time. Nothing if it was not |
 | `version` | The number of the version of the file at `path`, from 1 on. The catalog has the same numbers. 0 for the kind `unknown` |
-| `outdated` | 1 if this tape has content of a newer version of `path` too, otherwise 0 |
+| `outdated` | 1 if this tape has content of a newer version of `path` too, otherwise 0. This column decides which version is the current one, and not the number in `file`; see "The current version of a file" |
 | `escaped` | 1 if the names of this line are escaped, otherwise 0 |
 | `file` | The name on the tape: of the file itself, of its part, or of the pack |
 | `path` | The path below the storage folder of the NAS |
