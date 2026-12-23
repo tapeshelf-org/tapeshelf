@@ -2,6 +2,7 @@ package copying
 
 import (
 	"testing"
+	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/job/jobtest"
@@ -51,11 +52,17 @@ func TestTheTapesInUseAroundEveryCall(t *testing.T) {
 		with(t, func(t *testing.T, r *rig) {
 			tp, number := r.original()
 			r.calls = &jobtest.InUse{}
-			id, err := r.queue(Request{Tape: number, Copy: 2})
+			// Planned for later, because a job in the queue can start before anybody looks at it.
+			spec := Request{Tape: number, Copy: 2}.Spec()
+			spec.ScheduledAt = new(time.Now().Add(time.Hour))
+			j, err := r.engine.Queue(t.Context(), spec)
 			r.must(err)
-			if j := r.get(id); len(j.TapesInUse()) != 2 {
-				t.Errorf("in the queue, the job names %q", j.TapesInUse())
+			if j.State != job.Scheduled || len(j.TapesInUse()) != 2 {
+				t.Errorf("before it starts, the job is %s and names %q", j.State, j.TapesInUse())
 			}
+			id := j.ID
+			_, err = r.engine.RunNow(t.Context(), id)
+			r.must(err)
 			r.waitsFor(id, number)
 			r.insert(tp)
 			r.waitsFor(id, "")
