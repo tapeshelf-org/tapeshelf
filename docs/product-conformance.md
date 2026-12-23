@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 23, 2026: 1470 decisions; 1447 with a test, 23 not testable here; none waits for an issue.
+As of December 23, 2026: 1471 decisions; 1448 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -390,6 +390,7 @@ As of December 23, 2026: 1470 decisions; 1447 with a test, 23 not testable here;
 | Blank tapes needed: promised, waiting and missing copies; to buy is what is missing plus one spare, nothing if none is needed. | `internal/app` `TestBuyingAdvice`; `internal/api` `TestOverviewAgrees` |
 | Uncounted blank tapes are not 0 and get no advice; blank tapes in drives are certain. | `internal/app` `TestBuyingAdvice` (cases "nobody has counted", "more than somebody has counted") |
 | Overview, Collections and What changed say the same about a collection, its volumes and its copies, and the first two have the same buttons. | `internal/web` `TestEveryPageSaysTheSameAboutACollection`, `TestEveryPageCountsTheSameCopies`; `internal/web/pages/jobs` `TestCollectionState`, `TestVolumeState`, `TestCopyNotes` |
+| The months of the page Photos that are on no tape say when they go on one, as What changed does. | `internal/web` `TestEveryPageSaysTheSameAboutACollection` (cases "fresh-install", "photos on the way") |
 | Copy 3 and a copy that was cancelled halfway have their reason on all three pages. | `internal/web` `TestEveryPageSaysTheSameAboutACollection` (cases "copy 3 is missing", "cancelled halfway"); `internal/web/pages/jobs` `TestVolumeState`, `TestCopyNotes` |
 | What changed leads to the card of the collection and to "Not queued yet". | `internal/web/pages/collections` `TestWhereARowLeads` |
 | "Next up" lists jobs that need a tape, with earliest times for one drive; no times with several drives or a waiting job. | `internal/app` `TestTapeChanges` |
@@ -1011,7 +1012,7 @@ As of December 23, 2026: 1470 decisions; 1447 with a test, 23 not testable here;
 | An unread photo sits in its file-time month without preview and moves when its date is known. | `internal/catalog` `TestWhichPhotosAreShown` (case "nobody has read it"); `test/browser` `TestPhotoGridChanges` |
 | Other files such as `.xmp` are neither shown nor counted. | `internal/catalog` `TestWhichPhotosAreShown` (case "what is no photo") |
 | Counts follow by themselves; the grid waits for a quiet second and keeps what is looked at or selected. | `internal/web/pages/photos` `TestFragments`; `test/browser` `TestPhotoGridChanges`; `test/browser` `TestPhotos` |
-| While previews are missing, the page says how many are made or what they wait for, for all Photos collections. | `internal/web/pages/photos` `TestProgress`; `internal/web/pages/photos` `TestWaitsFor` |
+| While previews are missing, the page says how many are made or what they wait for, for all Photos collections. | `internal/web/pages/photos` `TestProgress` |
 | The API has the same list of photos by month. | `internal/api` `TestPhotos`; `internal/web/pages/photos` `TestJSON` |
 | Click or Space selects one photo; "Select all" a month; "Select whole" a year or everything shown. | `test/browser` `TestPhotos`; `test/browser` `TestManyPhotos` (part "select and restore") |
 | A selected month is a range, not a list, so 50,000 photos cost nothing; only photos on a tape count. | `internal/collection` `TestSelectedPhotos`; `internal/web/pages/files` `TestPhotosOfMonths`; `test/browser` `TestPhotosFilter` |

@@ -45,8 +45,6 @@ func PhotosTapeName(tape, name string) string { return tape + " · " + name }
 const PhotosOnTape = "These previews are only on {tape}. Load them from there, and they stay here for at least 30 days."
 
 // What the photos that are on no tape wait for.
-func PhotosWaitFor(size string) string { return "waits for " + size }
-func PhotosGoTo(volume string) string  { return "goes to " + volume }
 
 // PhotosMaybeOnTape is there if nobody knows what the tape has.
 const PhotosMaybeOnTape = "Some of these photos are not on the NAS any more. {tape} may have their previews."

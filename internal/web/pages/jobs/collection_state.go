@@ -20,6 +20,9 @@ import (
 // are. Overview, Collections, What changed and the settings of a collection take their words, tones and
 // buttons from here, so that nobody reads two sentences about one fact. The layout is that of each page.
 
+// NotEnded are the states of the jobs in Known.
+var NotEnded = []job.State{job.Running, job.Pausing, job.Waiting, job.Paused, job.Stopped, job.Queued, job.Scheduled}
+
 // Known is what a page has loaded about its collections.
 type Known struct {
 	All    []collection.Collection

@@ -235,9 +235,6 @@ func TestNewPage(t *testing.T) {
 	if vm.Empty || vm.Intro != "5.0 MB · 1 photo or video · 2026 · find what you need by looking. Nothing is on tape yet." || len(vm.Filter.Tapes) != 1 || vm.Grid.Data.Root != "/storage/trips/" {
 		t.Errorf("one photo that waits: %+v", vm)
 	}
-	if vm.Grid.Data.Texts.Waits != "waits for 100 GB" {
-		t.Errorf("the photo says %q", vm.Grid.Data.Texts.Waits)
-	}
 
 	d.months = append(d.months, app.PhotoMonth{Month: "2012-02", Tape: "T002", Files: 9, Gone: 9, Previews: app.PreviewOnTape, PreviewsTape: "T102"}, app.PhotoMonth{Month: "2012-01", Tape: "T002", Files: 3, Gone: 2, Previews: app.PreviewOnTape, PreviewsTape: "T102"})
 	d.previews.Usage = []previewing.Usage{{Collection: "trips", Bytes: 2e6}}
@@ -289,31 +286,6 @@ func TestProgress(t *testing.T) {
 		var html strings.Builder
 		if err := Progress(vm).Render(t.Context(), &html); err != nil || strings.Contains(html.String(), "<p") != (tt.want != "") {
 			t.Errorf("%+v is %s, %v", tt.status, html.String(), err)
-		}
-	}
-}
-
-func TestWaitsFor(t *testing.T) {
-	full := library.Volume{Number: 1, State: library.VolumeClosed, Copies: []library.Copy{{Tape: "T004"}}}
-	open := library.Volume{Number: 2, State: library.VolumeOpen, Copies: []library.Copy{{Tape: "T005"}}}
-	suspect := open
-	suspect.Suspect = true
-	for _, tt := range []struct {
-		name    string
-		volumes []library.Volume
-		waiting int64
-		want    string
-	}{
-		{"too little", nil, 5e9, "waits for 100 GB"},
-		{"enough, and nothing planned", nil, 100e9, ""},
-		{"the last volume is full", []library.Volume{full}, 5e9, "waits for 100 GB"},
-		{"the last volume is suspect", []library.Volume{full, suspect}, 5e9, "waits for 100 GB"},
-		{"the last volume is open", []library.Volume{full, open}, 5e9, "goes to T005"},
-	} {
-		c := someData().collection
-		c.Volumes, c.Statistics.WaitingBytes = tt.volumes, tt.waiting
-		if got := waitsFor(c); got != tt.want {
-			t.Errorf("%s: %q, want %q", tt.name, got, tt.want)
 		}
 	}
 }

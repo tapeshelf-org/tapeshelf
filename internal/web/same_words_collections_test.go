@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +17,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/app/fixture"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection/copying"
+	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 )
@@ -147,6 +149,7 @@ func TestEveryPageSaysTheSameAboutACollection(t *testing.T) {
 		"copy 3 is missing": ps4(3, 3, collection.NotBlank, second, third),
 		"cancelled halfway": ps4(2, 2, collection.NotCancelled, begun),
 		"later":             in(collection.Later),
+		"photos on the way": changedApp{App: fixture.Open(fixture.Everyday), job: func(j *job.Job) { j.Collection = "photos" }},
 		"stopped":           in(collection.Stopped),
 	}
 	for _, s := range fixture.Scenarios {
@@ -234,6 +237,13 @@ func TestEveryPageSaysTheSameAboutACollection(t *testing.T) {
 				for _, link := range line.all("a") {
 					if link.attr("href") == routes.Collections()+"#"+card.attr("id") {
 						why = link.text()
+					}
+				}
+				if c.Kind == collection.Photos && why != "" { // the grid writes it next to a month that is on no tape
+					var grid struct{ Texts struct{ Waits string } }
+					page := pageAt(t, pages, routes.Photos(c.ID)).first("#photos-data")
+					if err := json.Unmarshal([]byte(page.FirstChild.Data), &grid); err != nil || grid.Texts.Waits != why {
+						t.Errorf("%s: What changed says %q, and the page with the photos %q, %v", c.Name, why, grid.Texts.Waits, err)
 					}
 				}
 				short, _, _ := strings.Cut(why, ", T") // the number of the tape

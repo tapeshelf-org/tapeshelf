@@ -108,7 +108,7 @@ type filledIn struct{}
 
 // What the fragments load.
 
-var notEnded = []job.State{job.Running, job.Pausing, job.Waiting, job.Paused, job.Stopped, job.Queued, job.Scheduled}
+var notEnded = jobspage.NotEnded
 
 func (h *Handler) list(ctx context.Context) (templ.Component, error) {
 	all, err := h.app.Collections(ctx)

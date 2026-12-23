@@ -29,6 +29,7 @@ type data struct {
 	tapes      []library.Tape
 	places     []library.Place
 	previews   app.PreviewsStatus
+	waits      string // when the photos that no tape has go on one; only for Page
 }
 
 // PageVM is the frame around the grid.
@@ -113,7 +114,7 @@ func newPage(d data, q url.Values, now time.Time) PageVM {
 		Previews: newPreviews(d),
 	}
 	vm.Grid.Data.Tapes = []GridTape{}
-	vm.Grid.Data.Texts = GridTexts{OnTape: copy.PhotosOnTape, Maybe: copy.PhotosMaybeOnTape, Waits: waitsFor(c)}
+	vm.Grid.Data.Texts = GridTexts{OnTape: copy.PhotosOnTape, Maybe: copy.PhotosMaybeOnTape, Waits: d.waits}
 	if len(c.Folders) == 1 {
 		vm.Grid.Data.Root = strings.TrimSuffix(c.Folders[0].Path, "/") + "/"
 	}
@@ -189,19 +190,6 @@ func years(months []app.PhotoMonth) string {
 		return last
 	}
 	return first + "–" + last
-}
-
-// waitsFor says what has to happen until the photos that no tape has are on one, or "".
-func waitsFor(c *collection.Collection) string {
-	for _, v := range slices.Backward(c.Volumes) {
-		if v.GetsMore() {
-			return copy.PhotosGoTo(v.Copies[0].Tape)
-		}
-	}
-	if a := c.Settings.Archive; a != nil && c.Statistics.WaitingBytes < a.StartVolumeAt {
-		return copy.PhotosWaitFor(format.Bytes(a.StartVolumeAt))
-	}
-	return ""
 }
 
 // ProgressVM says how far the previews are. Without a text there is nothing to say.

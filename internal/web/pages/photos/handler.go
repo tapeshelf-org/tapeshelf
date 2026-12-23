@@ -26,6 +26,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
 )
@@ -36,6 +37,8 @@ type App interface {
 	Tapes(ctx context.Context) ([]library.Tape, error)
 	Places(ctx context.Context) ([]library.Place, error)
 	Previews(ctx context.Context) (app.PreviewsStatus, error)
+	Jobs(ctx context.Context, states []job.State, page paging.Request) (paging.Page[job.Job], error)
+	NotQueued(ctx context.Context) ([]collection.NotQueued, error)
 
 	PhotoMonths(ctx context.Context, collection string, filter app.PhotoFilter, cursor string) (paging.Page[app.PhotoMonth], error)
 	Photos(ctx context.Context, collection string, filter app.PhotoFilter, page paging.Request) (paging.Page[app.Photo], error)
@@ -123,6 +126,9 @@ func (h *Handler) Page(w http.ResponseWriter, r *http.Request) { h.page(w, r, ni
 // page has a dialog over it, or nil.
 func (h *Handler) page(w http.ResponseWriter, r *http.Request, dialog *DeleteVM) {
 	d, err := h.load(r.Context(), r.PathValue("id"))
+	if err == nil {
+		d.waits, err = h.waits(r.Context(), *d.collection)
+	}
 	if err != nil {
 		h.live.Page(r).Fail(w, layout.Collections, err)
 		return
@@ -154,6 +160,16 @@ func (h *Handler) load(ctx context.Context, id string) (d data, err error) {
 	}
 	d.previews, err = h.app.Previews(ctx)
 	return d, err
+}
+
+// waits says what What changed says about the same collection.
+func (h *Handler) waits(ctx context.Context, c collection.Collection) (string, error) {
+	list, err := h.app.Jobs(ctx, jobs.NotEnded, paging.Request{Limit: paging.MaxLimit})
+	if err != nil {
+		return "", err
+	}
+	reasons, err := h.app.NotQueued(ctx)
+	return jobs.Known{Jobs: list.Items, Waits: reasons, Now: h.now()}.GoesOnTape(c), err
 }
 
 func filter(q url.Values) app.PhotoFilter {
