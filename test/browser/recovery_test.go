@@ -129,14 +129,14 @@ func TestRecoveryWithAnEmptyCatalog(t *testing.T) {
 	t.Parallel()
 	site := serve(t, behindGate(t, demo.New(slog.New(slog.NewTextHandler(t.Output(), nil)), false)))
 	p := openSized(t, site+demo.URL(fixture.Everyday, routes.Recovery()), 390, 844)
-	if value[bool](p, `document.querySelector("#recovery-finish-word").checkVisibility()`) {
+	if value[bool](p, `document.querySelector("#recovery-finish-fresh-word").checkVisibility()`) {
 		t.Error("the form for an empty catalog is open")
 	}
 	p.click(".recovery-fresh > summary")
-	p.waitUntil("the form is open", `document.querySelector("#recovery-finish-word").checkVisibility()`)
-	p.click("#recovery-finish-word")
+	p.waitUntil("the form is open", `document.querySelector("#recovery-finish-fresh-word").checkVisibility()`)
+	p.click("#recovery-finish-fresh-word")
 	p.press("no")
-	if value[bool](p, `document.querySelector("#recovery-finish-word-form").checkValidity()`) {
+	if value[bool](p, `document.querySelector("#recovery-finish-fresh").checkValidity()`) {
 		t.Error("another word than FRESH is enough")
 	}
 }
@@ -183,14 +183,14 @@ func TestTheWholeRecovery(t *testing.T) {
 	// The setup is open when the tape is inserted, and somebody types. The page says it at once
 	// and takes nothing away. Other pages lead to the recovery by themselves.
 	p := openSized(t, program(t, root, source, nil)+routes.SetupPlan(), 390, 844)
-	p.click(".setup-blank")
+	p.click("#setup-plan-blank-count")
 	p.press("12")
 	if err := drive.Insert(blank); err != nil {
 		t.Fatal(err)
 	}
 	const notice = "#setup-recovery a"
 	p.waitUntil("the setup leads to the recovery", shows(notice, "Rebuild catalog"))
-	if got := value[string](p, `location.pathname + " " + document.activeElement.className + " " + document.activeElement.value`); got != routes.SetupPlan()+" setup-blank 12" {
+	if got := value[string](p, `location.pathname + " " + document.activeElement.id + " " + document.activeElement.value`); got != routes.SetupPlan()+" setup-plan-blank-count 12" {
 		t.Errorf("after the tape was found, somebody who types is at %q", got)
 	}
 	p.press(kb.Backspace + kb.Backspace) // nothing is left to save

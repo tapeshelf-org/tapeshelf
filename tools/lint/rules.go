@@ -36,6 +36,7 @@ var rules = []rule{
 	{"styles", "Styles", checkStyles},
 	{"colours", "Styles", checkColours},
 	{"hx-attributes", "Forbidden", checkHXAttributes},
+	{"one-component", "User interface", checkOneComponent},
 	{"htmx2", "Forbidden", checkHTMX2},
 	{"fragment-names", "Conventions", checkFragmentNames},
 	{"dependencies", "Dependencies", checkDependencies},

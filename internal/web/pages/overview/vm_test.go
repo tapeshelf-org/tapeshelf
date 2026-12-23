@@ -444,7 +444,7 @@ func TestNext(t *testing.T) {
 			{Tape: library.Tape{ID: "T001", Name: "A Vol. 1", Copy: 1, FormattedAt: *day(time.January, 2)}},
 			{Tape: library.Tape{ID: "T101", Name: "A Vol. 1", Copy: 2, CheckedAt: day(time.March, 4)}, At: "Office"},
 			{Tape: library.Tape{ID: "T002", Name: "A Vol. 2", Copy: 1, Suspect: true}},
-		}}, "Check A Vol. 1 / T001 was not read back since it was formatted on Jan 2 / Add to queue\nCheck copy 2 of A Vol. 1 / T101 was last read back on Mar 4, and it is at Office / Add to queue\nCheck A Vol. 2 / something on T002 could not be written or read / Add to queue\n"},
+		}}, "Check A Vol. 1 / T001 was not read back since it was formatted on Jan 2 / Add a check to the queue\nCheck copy 2 of A Vol. 1 / T101 was last read back on Mar 4, and it is at Office / Add a check to the queue\nCheck A Vol. 2 / something on T002 could not be written or read / Add a check to the queue\n"},
 		{"a tape that no drive can check", app.Overview{ChecksDue: []app.CheckDue{{Tape: library.Tape{ID: "T003", Name: "A Vol. 3", Copy: 1, Suspect: true}, At: "Office", CannotRead: true}}},
 			"Check A Vol. 3 / something on T003 could not be written or read, and no drive here can read it\n"},
 	} {

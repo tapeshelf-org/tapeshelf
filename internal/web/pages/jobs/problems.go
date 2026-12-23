@@ -8,6 +8,7 @@ import (
 
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 )
 
 // ProblemsPage is the page with everything that waits for a decision.
@@ -49,7 +50,7 @@ func (h *Handler) problemNote(ctx context.Context) (templ.Component, error) {
 // Resolve answers a problem. The form that erases a tape sends the word that somebody has
 // typed, and app checks it.
 func (h *Handler) Resolve(w http.ResponseWriter, r *http.Request) {
-	_, err := h.app.ResolveProblem(r.Context(), jobID(r), r.FormValue("action"), r.FormValue("confirm"))
+	_, err := h.app.ResolveProblem(r.Context(), jobID(r), r.FormValue("action"), r.FormValue(ui.ConfirmField))
 	h.answer(w, r, problemsID, err)
 }
 

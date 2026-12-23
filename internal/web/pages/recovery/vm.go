@@ -138,7 +138,7 @@ func newUnread(d data, fragment string) (all []NoticeVM) {
 			n.Text += " " + copy.RebuildInUse(id, number(u.Job))
 			n.Links = []ui.Link{{Label: copy.RecoverySeeJob, Href: routes.Jobs()}}
 		} else {
-			n.Actions = []ui.Action{{Label: copy.TapeCheckNow, Of: id, URL: routes.TapeCheck(id), Target: "#" + sse.ID(fragment, d.plan.Tape.ID), Kind: ui.BtnOutline, Size: ui.Size40}}
+			n.Actions = []ui.Action{{Label: copy.TapeCheckAdd, Of: id, URL: routes.TapeCheck(id), Target: "#" + sse.ID(fragment, d.plan.Tape.ID), Kind: ui.BtnOutline, Size: ui.Size40}}
 		}
 		all = append(all, n)
 	}

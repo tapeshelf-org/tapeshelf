@@ -163,7 +163,7 @@ func newTapes(d data) TapesPageVM {
 	for _, t := range unlisted(p.Moves) {
 		f.Unread = append(f.Unread, UnreadVM{
 			Title: copy.UnlistedTitle(t.ID), Text: copy.UnlistedNote(t.ID) + " " + copy.UnlistedCheck,
-			Check: ui.Action{Label: copy.TapeCheckNow, Of: t.ID, URL: routes.TapeCheck(t.ID), Target: "#" + changedID, Size: ui.Size40},
+			Check: ui.Action{Label: copy.TapeCheckAdd, Of: t.ID, URL: routes.TapeCheck(t.ID), Target: "#" + changedID, Size: ui.Size40},
 		})
 	}
 	for _, u := range d.left {
@@ -236,7 +236,7 @@ func newUnread(u rebuilding.Unread) UnreadVM {
 		vm.See = ui.Link{Label: copy.TapeSeeJob, Href: routes.Jobs()}
 		return vm
 	}
-	vm.Check = ui.Action{Label: copy.TapeCheckNow, Of: id, URL: routes.TapeCheck(id), Target: "#" + changedID, Size: ui.Size40}
+	vm.Check = ui.Action{Label: copy.TapeCheckAdd, Of: id, URL: routes.TapeCheck(id), Target: "#" + changedID, Size: ui.Size40}
 	return vm
 }
 
@@ -249,7 +249,7 @@ func newLeft(u rebuilding.Unread) UnreadVM {
 		vm.See = ui.Link{Label: copy.TapeSeeJob, Href: routes.Jobs()}
 		return vm
 	}
-	vm.Check = ui.Action{Label: copy.TapeCheckNow, Of: id, URL: routes.TapeCheck(id), Target: "#" + changedID, Size: ui.Size40}
+	vm.Check = ui.Action{Label: copy.TapeCheckAdd, Of: id, URL: routes.TapeCheck(id), Target: "#" + changedID, Size: ui.Size40}
 	return vm
 }
 

@@ -19,7 +19,7 @@ const (
 	SetupMountsAgain  = "Check again"
 	SetupMountsBusy   = "Checking…"
 	SetupMountsNone   = "Nothing is mounted under /storage"
-	SetupMountsNoneIs = "So there is nothing to archive yet. Add a line for each folder to compose.yml, as in the example on this page, and start the container again."
+	SetupMountsNoneIs = "So there is nothing to archive yet. Add a line for each folder to compose.yml and start the container again."
 
 	SetupMountFolder = "Folder"
 	SetupMountType   = "Type"

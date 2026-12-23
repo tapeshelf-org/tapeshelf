@@ -1524,6 +1524,7 @@ Screens are composed from the functions in `internal/web/ui`. Run `make run` and
 | `LazySection` | stands in for a fragment that takes long to produce. It tries again every 5 seconds until the server answers |
 | `SortableList`, `SortableItem` | `Rows` in an order that the user can change. Every item needs an id that moves with it, and buttons to move it without a mouse |
 | `InstantForm` | A form that is sent after each change and has no button to save, such as the order of a plan with a checkbox per entry. An `ActionBtn` in it sends all its fields too. If the server refuses a change, the form shows its old values again, except after `FailField` |
+| `TypedWord` | the form of an action that cannot be taken back, such as erasing a tape: somebody types the `Word`. The handler reads it from the field `ConfirmField`, and `app` checks it. Nothing else has such a field |
 | `Dialog`, `DialogClose` | a window over the page, with a title and ×. An action in it that has worked closes it, and the focus goes back to what opened it |
 | `DialogBtn`, `DialogPlace` | the link that loads a dialog, and where the dialog goes: outside of every fragment, so that no update takes what somebody is choosing |
 | `Tree`, `TreeItem`, `TreeMore`, `TreeNote` | folders to choose one from, with the keys of a list of folders on a desktop. What is in a folder is loaded when somebody opens it. `TreeMore` loads the rest of a long list; `TreeNote` says why nothing is there |
@@ -1885,6 +1886,7 @@ The number of hardware comments is no failure yet. `make ci` prints it as its fi
 | `styles` | `style=`, a `<style>` element or a `css` block in a template; a style sheet besides `tokens.css`, `app.css` and the one of `summaryview` |
 | `colours` | a colour under `internal/web` outside `tokens.css`: in CSS, in an attribute such as `fill`, or as a string in Go and JavaScript |
 | `hx-attributes` | `hx-*` outside `ui/hx.templ`, `internal/web/layout`, `<hx-partial>` and fragment roots; `hx-sse:connect` outside `internal/web/layout`; attributes that htmx runs as JavaScript: `hx-on…`, a condition in `hx-trigger`, a value with `js:` |
+| `one-component` | the address `routes.BlankTapes()` under `internal/web` outside `jobs/blank.go` and `jobs/blank.templ`, `routes` and tests; a field `confirm` or `ui.ConfirmField` as a name in a template outside `ui.TypedWord` |
 | `htmx2` | `sse-swap`, `sse-connect`, `hx-disable` and camelCase event names such as `htmx:afterSwap` |
 | `fragment-names` | two components whose fragment roots have the same id |
 | `dependencies` | a module in a `go.mod`, a package in a `package.json` or a file of another project that is missing in `docs/dependencies.md`, has another version or content there, or is listed but gone |

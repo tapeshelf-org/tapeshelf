@@ -389,7 +389,7 @@ func TestWrongTapes(t *testing.T) {
 		}
 		erase := ""
 		if vm.Wrong.Erase != nil {
-			erase = vm.Wrong.Erase.URL
+			erase = vm.Wrong.Erase.Type.URL
 		}
 		if w := vm.Wrong; w.Title != tt.title || !strings.Contains(w.Text, tt.text) || (w.Eject.URL == "/drives/HU10427XJK/eject") != tt.eject || erase != tt.erase {
 			t.Errorf("%s: %+v, erased at %q", name, *w, erase)

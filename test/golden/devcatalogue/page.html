@@ -1442,6 +1442,20 @@
           </form>
           <p class="caption">The server has 1.&#32;</p>
         </section>
+        <form id="dev-typed" class="typed-word" hx-post="/dev/ui/57/refresh" hx-target="#dev-job" hx-swap="outerMorph" hx-sync="drop" hx-morph-skip>
+          <input type="hidden" name="action" value="erase">
+          <label class="field">
+            Type ERASE to erase T007
+            <input id="dev-typed-word" class="mono" name="confirm" required pattern="ERASE" autocomplete="off" autocapitalize="characters" spellcheck="false">
+            <span class="hint">Nobody can bring it back.</span>
+          </label>
+          <button class="btn" type="submit">Erase T007</button>
+        </form>
+        <p class="caption">
+          The request has the word in the field&#32;
+          <code>confirm</code>
+          .
+        </p>
         <section id="dev-lazy" class="lazy" aria-busy="true" hx-get="/frag/dev-lazy" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="outerMorph">Counting the files…</section>
         <div id="dev-lazy-error" class="error action-error" role="alert"></div>
       </section>

@@ -1070,7 +1070,7 @@ func newTapePanel(d panelData, now time.Time) TapePanelVM {
 		if d.cannotRead {
 			vm.CannotCheck = copy.TapeCannotCheck(t.ID)
 		} else {
-			vm.Check = ui.Action{Label: copy.TapeFilesCheck, Of: t.ID, URL: routes.TapeCheck(t.ID)}
+			vm.Check = ui.Action{Label: copy.TapeCheckAdd, Of: t.ID, URL: routes.TapeCheck(t.ID)}
 		}
 	case library.Lost:
 		vm.Out = copy.TapeFilesLost

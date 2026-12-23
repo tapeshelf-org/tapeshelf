@@ -12,7 +12,7 @@
     <script src="/static/VERSION/app.js" defer></script>
     <script src="/static/VERSION/htmax.min.js" defer></script>
   </head>&#32;
-  <body class="shell" hx-sse:connect="/events?show=settings-buffer-steps,settings-buffer-folder,settings-buffer-others,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
+  <body class="shell" hx-sse:connect="/events?show=settings-buffer-steps,settings-buffer-folder,settings-buffer-others,settings-buffer-mounts,shell-job-badge" hx-trigger="load, every 5s" hx-sync="drop" hx-swap="none">
     <nav class="sidebar" aria-label="Main">
       <div class="brand">
         <svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -146,6 +146,227 @@
           <div id="settings-buffer-others-error" class="error action-error" role="alert"></div>
         </aside>
       </div>
+      <section id="settings-buffer-mounts">
+        <p class="visually-hidden" role="status">The mounts have been checked.</p>
+        <div class="box box--flush">
+          <div class="box-part">
+            <div class="heading">
+              <div class="heading-text">
+                <h2>Mounts under /storage</h2>
+                <span class="caption">7 found · 4 network, 2 local, 1 cloud · the speed comes from a read test of up to 20 s each · a full bar is the 140 MB/s of the drive</span>
+              </div>
+              <button type="button" id="settings-buffer-mounts:post:/storage/mounts/check" class="btn" hx-action="/storage/mounts/check" hx-method="post" hx-target="#settings-buffer-mounts" hx-swap="outerMorph" hx-sync="drop">Check again</button>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table class="table table--compact" aria-label="Mounts under /storage">
+              <thead>
+                <tr>
+                  <th scope="col">Folder</th>
+                  <th scope="col">Type</th>
+                  <th scope="col">Comes from</th>
+                  <th scope="col">Access</th>
+                  <th scope="col">Read speed</th>
+                  <th scope="col">Frozen while writing</th>
+                </tr>
+              </thead>&#32;
+              <tbody>
+                <tr>
+                  <th scope="row">
+                    <code>/storage/games</code>
+                  </th>
+                  <td>
+                    <span class="row row--tight">
+                      <span class="pill pill--small pill--info">Network</span>
+                      <span class="caption">nfs4</span>
+                    </span>
+                  </td>
+                  <td class="setup-source">
+                    <code>192.168.1.20:/Games</code>
+                  </td>
+                  <td class="nowrap">
+                    <span class="text-ok" aria-hidden="true">✓</span>
+                    &#32;read-only
+                  </td>
+                  <td>
+                    <span class="setup-speed">
+                      <progress class="bar" max="100" value="77" aria-label="Read speed of /storage/games"></progress>
+                      <span>108 MB/s</span>
+                    </span>
+                  </td>
+                  <td>
+                    <span class="caption">No · checks for changes</span>
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">
+                    <code>/storage/photos</code>
+                  </th>
+                  <td>
+                    <span class="row row--tight">
+                      <span class="pill pill--small pill--info">Network</span>
+                      <span class="caption">nfs4</span>
+                    </span>
+                  </td>
+                  <td class="setup-source">
+                    <code>192.168.1.20:/Photos</code>
+                  </td>
+                  <td class="nowrap">
+                    <span class="text-ok" aria-hidden="true">✓</span>
+                    &#32;read-only
+                  </td>
+                  <td>
+                    <span class="setup-speed">
+                      <progress class="bar" max="100" value="77" aria-label="Read speed of /storage/photos"></progress>
+                      <span>108 MB/s</span>
+                    </span>
+                  </td>
+                  <td>
+                    <span class="caption">No · checks for changes</span>
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">
+                    <code>/storage/movies</code>
+                  </th>
+                  <td>
+                    <span class="row row--tight">
+                      <span class="pill pill--small pill--info">Network</span>
+                      <span class="caption">nfs4</span>
+                    </span>
+                  </td>
+                  <td class="setup-source">
+                    <code>192.168.1.20:/Multimedia</code>
+                  </td>
+                  <td class="nowrap">
+                    <span class="text-ok" aria-hidden="true">✓</span>
+                    &#32;read-only
+                  </td>
+                  <td>
+                    <span class="setup-speed">
+                      <progress class="bar" max="100" value="77" aria-label="Read speed of /storage/movies"></progress>
+                      <span>108 MB/s</span>
+                    </span>
+                  </td>
+                  <td>
+                    <span class="caption">No · checks for changes</span>
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">
+                    <code>/storage/home</code>
+                  </th>
+                  <td>
+                    <span class="row row--tight">
+                      <span class="pill pill--small pill--info">Network</span>
+                      <span class="caption">cifs</span>
+                    </span>
+                  </td>
+                  <td class="setup-source">
+                    <code>//192.168.1.20/homes</code>
+                  </td>
+                  <td class="nowrap">
+                    <span class="text-warn">! writable</span>
+                  </td>
+                  <td>
+                    <span class="setup-speed">
+                      <progress class="bar" max="100" value="68" aria-label="Read speed of /storage/home"></progress>
+                      <span>96 MB/s</span>
+                    </span>
+                  </td>
+                  <td>
+                    <span class="caption">No · checks for changes</span>
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">
+                    <code>/storage/projects</code>
+                  </th>
+                  <td>
+                    <span class="row row--tight">
+                      <span class="pill pill--small pill--ok">Local</span>
+                      <span class="caption">btrfs</span>
+                    </span>
+                  </td>
+                  <td class="setup-source">
+                    <code>/dev/nvme0n1p3 · subvol /projects</code>
+                  </td>
+                  <td class="nowrap">
+                    <span class="text-ok" aria-hidden="true">✓</span>
+                    &#32;read-only
+                  </td>
+                  <td>
+                    <span class="setup-speed">
+                      <progress class="bar fill--green" max="100" value="100" aria-label="Read speed of /storage/projects"></progress>
+                      <span>1850 MB/s</span>
+                    </span>
+                  </td>
+                  <td>
+                    <span class="text-ok" aria-hidden="true">✓</span>&#32;
+                    <span class="caption">btrfs snapshot</span>
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">
+                    <code>/storage/docs</code>
+                  </th>
+                  <td>
+                    <span class="row row--tight">
+                      <span class="pill pill--small pill--ok">Local</span>
+                      <span class="caption">btrfs</span>
+                    </span>
+                  </td>
+                  <td class="setup-source">
+                    <code>/dev/nvme0n1p3 · subvol /docs</code>
+                  </td>
+                  <td class="nowrap">
+                    <span class="text-ok" aria-hidden="true">✓</span>
+                    &#32;read-only
+                  </td>
+                  <td>
+                    <span class="setup-speed">
+                      <progress class="bar fill--green" max="100" value="100" aria-label="Read speed of /storage/docs"></progress>
+                      <span>1850 MB/s</span>
+                    </span>
+                  </td>
+                  <td>
+                    <span class="text-ok" aria-hidden="true">✓</span>&#32;
+                    <span class="caption">btrfs snapshot</span>
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">
+                    <code>/storage/cloud</code>
+                  </th>
+                  <td>
+                    <span class="row row--tight">
+                      <span class="pill pill--small pill--violet">Cloud</span>
+                      <span class="caption">fuse.rclone</span>
+                    </span>
+                  </td>
+                  <td class="setup-source">
+                    <code>gdrive:</code>
+                  </td>
+                  <td class="nowrap">
+                    <span class="text-ok" aria-hidden="true">✓</span>
+                    &#32;read-only
+                  </td>
+                  <td>
+                    <span class="setup-speed">
+                      <progress class="bar fill--red" max="100" value="12" aria-label="Read speed of /storage/cloud"></progress>
+                      <span>18 MB/s</span>
+                    </span>
+                  </td>
+                  <td>
+                    <span class="caption">No · copied to staging first</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+      <div id="settings-buffer-mounts-error" class="error action-error" role="alert"></div>
     </main>
     <p id="shell-connection" class="connection" role="alert" hidden>No connection to tapeshelf. This page may be out of date, and buttons do nothing. It continues by itself. If it does not, reload the page: you may have to sign in again.</p>
   </body>

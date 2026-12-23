@@ -696,7 +696,7 @@ const summarySide = () => document.querySelector("[data-summary-side]");
 const panelCovers = matchMedia("(width < 1100px)"); // as in app.css
 let openEntry = ""; // the path of the entry that is open
 // What somebody has done that no answer has counted yet: the entry that he has chosen, and what
-// he has changed in the selection, first "Clear", then "Select all" for an entry, then the ticks
+// he has changed in the selection, first "Select nothing", then "Select all" for an entry, then the ticks
 // by their values. Each question has all of it, so it can take the place of the one before it.
 let chosen = null, cleared = null, allOf = null;
 const ticks = new Map();
@@ -825,7 +825,7 @@ function showEntry(byUser) {
 	keepAddress(entry, { ...history.state, summaryEntry: Boolean(opens || entry && history.state?.summaryEntry) }, opens);
 	arrangeSide();
 	if (selected !== saidSelected) place.querySelector("[data-summary-selected]").textContent = saidSelected = selected;
-	// The button "Clear" goes with the box.
+	// The button "Select nothing" goes with the box.
 	if (hadFocus && !place.contains(document.activeElement)) {
 		const title = document.getElementById("summary-title");
 		if (title) title.focus(); else focusFrame();

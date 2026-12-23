@@ -1395,16 +1395,42 @@ a.small { color: var(--info); }
 	}
 }
 
+/* The number of blank tapes, with a button on each side. */
+.blank-tapes {
+	display: flex;
+	align-items: center;
+	gap: var(--space-10);
+	margin-block: var(--space-4);
+}
+.blank-tapes-count {
+	min-width: 24px;
+	padding-right: var(--space-8); /* for somebody without the buttons */
+	font-size: var(--text-16);
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	text-align: center;
+}
+.blank-tapes input {
+	width: 64px;
+	height: var(--control-36);
+	font-size: var(--text-16);
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	text-align: center;
+}
+
+/* A word that has to be typed. */
+.typed-word {
+	display: grid;
+	justify-items: start;
+	gap: var(--space-10);
+}
+.typed-word input { width: 160px; }
+
 /* What only one page has. Each area has its place here, so that a new block goes
    below the line of its area. */
 
 /* Setup. */
-.setup-blank,
-.blank-count { /* on the page Jobs */
-	width: 122px;
-	margin-block: var(--space-6) var(--space-4);
-	font-size: var(--text-18);
-}
 /* Each collection of the plan is a card, whose stripe is its left edge. */
 .setup-order .rows {
 	display: flex;
@@ -2182,20 +2208,7 @@ form:has([name="copies"] > [value="1"]:checked) .collection-second { display: no
 	border-radius: var(--radius-10);
 	background: var(--panel);
 }
-.tapes-count {
-	min-width: 24px;
-	padding-right: var(--space-8); /* for somebody without the buttons */
-	font-size: var(--text-16);
-	font-weight: 600;
-	font-variant-numeric: tabular-nums;
-	text-align: center;
-}
-input.tapes-count {
-	width: 64px;
-	height: var(--control-36);
-	padding-right: 0;
-}
-.tapes-blank-note { /* a line of its own that does not make the box wider */
+.tapes-blank .blank-tapes-notes { /* a line of its own that does not make the box wider */
 	flex-grow: 1;
 	width: 0;
 	min-width: 100%;
@@ -2400,13 +2413,9 @@ input.tapes-count {
 	gap: var(--space-4);
 }
 .insert-erase {
-	display: grid;
-	justify-items: start;
-	gap: var(--space-10);
 	padding-top: var(--space-12);
 	border-top: 1px solid var(--bad-line);
 }
-.insert-erase input { width: 160px; }
 .insert-kinds { margin: 0; }
 .insert-kinds > div {
 	display: flex;
@@ -2431,8 +2440,8 @@ input.tapes-count {
 	.insert-number { font-size: var(--text-24); }
 	.insert-tape p:not(.caption), .insert-kinds { font-size: var(--text-16); }
 	.insert-tape .caption { font-size: var(--text-14); }
-	.insert-buttons .btn, .insert-erase .btn, .problem-buttons .btn { font-size: var(--text-15); }
-	.insert-erase input {
+	.insert-buttons .btn, .typed-word .btn, .problem-buttons .btn { font-size: var(--text-15); }
+	.typed-word input {
 		width: 100%;
 		font-size: var(--text-16);
 	}
@@ -2442,12 +2451,12 @@ input.tapes-count {
 	}
 }
 @media (width < 600px) {
-	.insert-buttons, .insert-buttons .btn, .insert-erase .btn, .problem-buttons .btn {
+	.insert-buttons, .insert-buttons .btn, .typed-word .btn, .problem-buttons .btn {
 		flex: 1 1 100%;
 		width: 100%;
 	}
 	.insert-kinds dt { flex-basis: 100%; }
-	.insert-erase { justify-items: stretch; }
+	.typed-word { justify-items: stretch; }
 }
 
 /* Files and restore. */
@@ -3640,7 +3649,7 @@ details > .settings-token { margin-top: var(--space-12); }
 .recovery-buttons { margin-top: var(--space-12); }
 .recovery-path { overflow-wrap: anywhere; }
 .recovery-fresh { flex: 0 1 520px; }
-.recovery-fresh > form { margin-top: var(--space-14); }
+.recovery-fresh > div { margin-top: var(--space-14); }
 
 .recovery-job:empty { display: none; }
 .recovery-settings { margin-top: var(--space-8); }

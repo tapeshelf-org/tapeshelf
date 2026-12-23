@@ -14,6 +14,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/collection/copying"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 	"github.com/tapeshelf-org/tapeshelf/test/golden"
@@ -378,19 +379,10 @@ func TestSummary(t *testing.T) {
 	}
 }
 
+// Whoever comes here to count the tapes sees what they are for, as on the page Jobs.
 func TestBlank(t *testing.T) {
-	vm := newBlank(new(3))
-	if vm.Count != "3" || vm.Fewer.Value != "2" || vm.More.Value != "4" || vm.Fewer.Disabled || vm.More.Method != "PUT" {
-		t.Errorf("%+v", vm)
-	}
-	if vm := newBlank(new(0)); !vm.Fewer.Disabled || vm.Fewer.Value != "0" || vm.More.Disabled {
-		t.Errorf("without tapes: %+v", vm)
-	}
-	if vm := newBlank(nil); vm.Count != "" || !vm.Fewer.Disabled || vm.More.Value != "1" {
-		t.Errorf("nobody has counted them: %+v", vm)
-	}
-	golden.Check(t, "blank-uncounted", Blank(newBlank(nil)))
-	golden.Check(t, "blank", Blank(newBlank(new(0))))
+	golden.Check(t, "blank-uncounted", Blank(jobs.BlankOf(app.Overview{Totals: app.Totals{BlankTapes: app.BlankTapes{NotCounted: true}}}, blankID, blankID)))
+	golden.Check(t, "blank", Blank(jobs.BlankOf(app.Overview{Totals: app.Totals{BlankTapes: app.BlankTapes{Planned: 1, ToBuy: 2, Spare: 1}}}, blankID, blankID)))
 }
 
 func TestPanel(t *testing.T) {

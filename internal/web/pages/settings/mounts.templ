@@ -1,0 +1,83 @@
+package settings
+
+import (
+	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
+)
+
+// Mounts is the table with what is mounted under the storage folder, and how fast it is. The step
+// Storage of the setup shows it, and later the page about the buffer.
+templ Mounts(vm MountsVM) {
+	<section id={ vm.ID }>
+		<p class="visually-hidden" role="status">{ vm.Status }</p>
+		@ui.Box(ui.BoxProps{Flush: true}) {
+			@ui.BoxPart() {
+				@ui.H2(copy.SetupMounts, vm.Found) {
+					@ui.ActionBtn(vm.Check)
+				}
+				if len(vm.Rows) == 0 {
+					<p><b>{ copy.SetupMountsNone }.</b> { copy.SetupMountsNoneIs }</p>
+				}
+			}
+			if len(vm.Rows) > 0 {
+				@ui.Table(ui.TableProps{Label: copy.SetupMounts, Compact: true}) {
+					<thead>
+						<tr>
+							<th scope="col">{ copy.SetupMountFolder }</th>
+							<th scope="col">{ copy.SetupMountType }</th>
+							<th scope="col">{ copy.SetupMountFrom }</th>
+							<th scope="col">{ copy.SetupMountAccess }</th>
+							<th scope="col">{ copy.SetupMountSpeed }</th>
+							<th scope="col">{ copy.SetupMountFreeze }</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, m := range vm.Rows {
+							@mountRow(m)
+						}
+					</tbody>
+				}
+			}
+		}
+	</section>
+}
+
+templ mountRow(m MountVM) {
+	<tr>
+		<th scope="row"><code>{ m.Path }</code></th>
+		<td>
+			<span class="row row--tight">
+				@ui.PillSmall(m.Kind, m.KindTone)
+				<span class="caption">{ m.Filesystem }</span>
+			</span>
+		</td>
+		<td class="setup-source"><code>{ m.Source }</code></td>
+		<td class="nowrap">
+			switch  {
+				case m.Lost:
+					<span class="text-bad">! { copy.SetupMountNoAnswer }</span>
+				case m.Warn:
+					<span class="text-warn">! { copy.SetupMountWritable }</span>
+				case m.Writable:
+					{ copy.SetupMountWritable }
+				default:
+					<span class="text-ok" aria-hidden="true">✓</span>
+					{ copy.SetupMountReadOnly }
+			}
+		</td>
+		<td>
+			<span class="setup-speed">
+				if m.HasBar {
+					@ui.Bar(m.Pct, m.BarLabel, m.Fill)
+				}
+				<span>{ m.Speed }</span>
+			</span>
+		</td>
+		<td>
+			if m.Frozen {
+				<span class="text-ok" aria-hidden="true">✓</span>
+			}
+			<span class="caption">{ m.Freeze }</span>
+		</td>
+	</tr>
+}

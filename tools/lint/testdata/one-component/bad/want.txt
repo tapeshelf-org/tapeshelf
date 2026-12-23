@@ -1,0 +1,5 @@
+internal/web/pages/tapes/fragments.templ:5 only jobs.BlankTapes changes
+internal/web/pages/tapes/fragments.templ:12 only ui.TypedWord
+internal/web/pages/tapes/fragments.templ:13 only ui.TypedWord
+internal/web/pages/tapes/fragments.templ:14 only ui.TypedWord
+internal/web/pages/tapes/vm.go:3 only jobs.BlankTapes changes

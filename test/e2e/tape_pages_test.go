@@ -64,7 +64,7 @@ func TestThePagesAboutTapes(t *testing.T) {
 		const blank = "tapes-blank"
 		s.wantPage("/tapes", "Nothing is on tape yet", "Nobody has counted the blank tapes yet.")
 		s.wantPage("/trips", "There is only one place", "Nothing is on tape yet")
-		s.press("PUT", "/inventory/blank-tapes", blank, url.Values{"count": {"4"}}, 200, "Blank tapes on the shelf")
+		s.press("PUT", "/inventory/blank-tapes", blank, url.Values{"count": {"4"}}, 200, "Blank tapes you have")
 		s.wantPage("/tapes", "You have 4 blank tapes on the shelf.")
 		s.press("POST", "/places", "trips-places", url.Values{"name": {"Family house"}}, 200, "Family house")
 

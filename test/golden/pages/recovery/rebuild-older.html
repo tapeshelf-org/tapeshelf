@@ -17,7 +17,7 @@
         <p>T005 is an older copy of T007. 109 files are only on this tape. T005 can have files that the catalog does not know: the list of them was damaged, or nobody has read it. So nobody can say whether they exist somewhere else. A check reads these files and adds them to the catalog, also if the tape stays marked as damaged. But this tape is not rebuilt, so restore then what only it has. “Find and restore” asks before it reads a damaged tape. What the catalog does not know, you can only copy yourself. Mount the tape with LTFS on any computer and open /_tapeshelf/README.txt. The list of files is a CSV file that zstd has compressed, and small files are in ordinary tar files. A check says what it still has, and changes nothing on it.</p>
       </div>
       <div class="row">
-        <button type="button" id="recovery-rebuild-T005:post:/tapes/T005/check" class="btn btn--40" hx-action="/tapes/T005/check" hx-method="post" hx-target="#recovery-rebuild-T005" hx-swap="outerMorph" hx-sync="drop">Check the tape</button>
+        <button type="button" id="recovery-rebuild-T005:post:/tapes/T005/check" class="btn btn--40" hx-action="/tapes/T005/check" hx-method="post" hx-target="#recovery-rebuild-T005" hx-swap="outerMorph" hx-sync="drop">Add a check to the queue</button>
         <a class="btn" href="/tapes/T005/lost/files">See the 109 files</a>
         <a class="btn" href="/tapes?tape=T005">Show the tape</a>
       </div>

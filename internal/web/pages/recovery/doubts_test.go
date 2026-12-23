@@ -149,10 +149,10 @@ func TestRebuildSays(t *testing.T) {
 	}{
 		{"nobody knows all of it", of(t, fixture.Everyday, "T005", unlisted), nil, []string{"Check T005 first", "T005 can have files that the catalog does not know"}, []string{"Rebuild now"}},
 		{"damaged, and nobody knows all of it", of(t, fixture.Everyday, "T005", is(library.Damaged), unlisted), []string{"Rebuild now"}, []string{"T005 can have files that the catalog does not know", "So check the tape first", "Then rebuild it."}, nil},
-		{"damaged, and nobody knows any of it", of(t, fixture.Everyday, "T005", is(library.Damaged), unlisted, nothing), nil, []string{"Nobody knows everything that is on T005", "So check the tape first", "Check the tape</button>"}, []string{"Rebuild now"}},
-		{"damaged, and a check has learned nothing", of(t, fixture.Everyday, "T005", is(library.Damaged), unlisted, nothing, wasRead), nil, []string{"not all of them can be read", "Check the tape</button>"}, []string{"Rebuild now"}},
-		{"lost, and nobody knows any of it", of(t, fixture.Everyday, "T005", is(library.Lost), unlisted, nothing), nil, []string{"Nobody knows everything that is on T005"}, []string{"Rebuild now", "Check the tape"}},
-		{"nobody knows any of it, and too old", noDrive(of(t, fixture.Everyday, "T005", is(library.Damaged), unlisted, nothing)), nil, []string{"No drive here can read T005, so it cannot be checked."}, []string{"Check the tape</button>"}},
+		{"damaged, and nobody knows any of it", of(t, fixture.Everyday, "T005", is(library.Damaged), unlisted, nothing), nil, []string{"Nobody knows everything that is on T005", "So check the tape first", "Add a check to the queue</button>"}, []string{"Rebuild now"}},
+		{"damaged, and a check has learned nothing", of(t, fixture.Everyday, "T005", is(library.Damaged), unlisted, nothing, wasRead), nil, []string{"not all of them can be read", "Add a check to the queue</button>"}, []string{"Rebuild now"}},
+		{"lost, and nobody knows any of it", of(t, fixture.Everyday, "T005", is(library.Lost), unlisted, nothing), nil, []string{"Nobody knows everything that is on T005"}, []string{"Rebuild now", "Add a check to the queue"}},
+		{"nobody knows any of it, and too old", noDrive(of(t, fixture.Everyday, "T005", is(library.Damaged), unlisted, nothing)), nil, []string{"No drive here can read T005, so it cannot be checked."}, []string{"Add a check to the queue</button>"}},
 		{"damaged, and a check has learned a part", of(t, fixture.Everyday, "T005", is(library.Damaged), unlisted, wasRead), []string{"Rebuild now"}, []string{"not all of them can be read", "Clean the drive and check the tape again."}, []string{"So check the tape first"}},
 		{"lost, and nobody knows all of it", of(t, fixture.Everyday, "T005", is(library.Lost), unlisted), []string{"Rebuild now"}, []string{"T005 can have files that the catalog does not know"}, []string{"So check the tape first"}},
 		{"refused", of(t, fixture.Everyday, "T005", is(library.Lost), refused), nil, []string{"This cannot be done now", "The staging folder has no room"}, []string{"Rebuild now"}},
@@ -160,9 +160,9 @@ func TestRebuildSays(t *testing.T) {
 		{
 			"the tape itself is too old", noDrive(of(t, fixture.Everyday, "T005", is(library.Damaged))), []string{"Rebuild now"},
 			[]string{"No drive here can read T005, so it cannot be checked.", "so the job takes nothing from it. Nothing else has 109 files of it, so keep T005 safe."},
-			[]string{"Check the tape", "asks you to insert it"},
+			[]string{"Add a check to the queue", "asks you to insert it"},
 		},
-		{"too old and suspect", noDrive(of(t, fixture.Everyday, "T005", suspect)), nil, []string{"T005 has to be checked first", "No drive here can read T005, so it cannot be checked."}, []string{"Check the tape"}},
+		{"too old and suspect", noDrive(of(t, fixture.Everyday, "T005", suspect)), nil, []string{"T005 has to be checked first", "No drive here can read T005, so it cannot be checked."}, []string{"Add a check to the queue"}},
 		{"too old and read once", noDrive(of(t, fixture.Everyday, "T001")), []string{"Rebuild now", "Wait for T101"}, []string{"No drive here can read T001, so the job takes nothing from it."}, []string{"The job reads them once more"}},
 		{
 			"one away", of(t, fixture.Everyday, "T001", is(library.Lost)), []string{"Rebuild now", "Wait for T101"},

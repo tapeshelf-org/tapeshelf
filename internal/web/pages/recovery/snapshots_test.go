@@ -39,7 +39,7 @@ func TestSnapshotsInsteadOfARebuild(t *testing.T) {
 	refused := func(p *app.RecoveryPlan) { p.Again = &app.SnapshotAgain{Refused: "Projects & docs is stopped."} }
 	const (
 		take  = "Take a snapshot now"
-		check = "Check the tape"
+		check = "Add a check to the queue"
 		next  = "The next one is a full copy on a new tape, on Dec 30."
 		chain = "This chain goes on with a full copy on a new tape, on Dec 30."
 		only  = "Until then, only your NAS is sure to have your folders."

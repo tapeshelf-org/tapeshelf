@@ -1,0 +1,15 @@
+package tapes
+
+templ Blank() {
+	<div id="tapes-blank">
+		@ui.InstantForm(ui.InstantProps{ID: "tapes-blank-form", URL: routes.BlankTapes()}) {
+			<input type="number" name="count"/>
+		}
+	</div>
+}
+
+templ erase() {
+	<input name="confirm" pattern="ERASE"/>
+	<input name={ ui.ConfirmField } pattern="ERASE"/>
+	<input name={ "confirm" } pattern="ERASE"/>
+}

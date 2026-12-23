@@ -1,11 +1,10 @@
 package setup
 
 import (
-	"cmp"
-
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/collections"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/settings"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
@@ -38,8 +37,8 @@ templ Plan(vm PlanVM) {
 			for _, t := range vm.Tiles {
 				@ui.Tile(t)
 			}
-			@ui.Tile(ui.TileProps{Label: copy.PlanBlank}) {
-				@blankTapes(vm.Blank)
+			@ui.Tile(ui.TileProps{Label: copy.BlankTapes}) {
+				@jobs.BlankTapes(vm.Blank)
 			}
 		}
 		@ui.Two(ui.RatioSide) {
@@ -61,17 +60,6 @@ templ Plan(vm PlanVM) {
 			</aside>
 		}
 	</div>
-}
-
-templ blankTapes(vm BlankVM) {
-	@ui.InstantForm(ui.InstantProps{ID: "setup-plan-blank", URL: routes.BlankTapes(), Method: "PUT", Target: "#" + planID}) {
-		if ui.May(ctx, "PUT", routes.BlankTapes()) {
-			<input class="setup-blank" type="number" name="count" value={ vm.Count } min="0" max="9999" required aria-label={ copy.PlanBlank } aria-describedby="setup-plan-blank-note"/>
-		} else {
-			<div class="tile-value">{ cmp.Or(vm.Count, copy.PlanNotCounted) }</div>
-		}
-	}
-	<div id="setup-plan-blank-note" class={ "hint", templ.KV("text-warn", vm.Warn) }>{ vm.Note }</div>
 }
 
 // order sends the same fields however it was changed: "item" for each collection, in the
@@ -177,22 +165,19 @@ templ phone(vm PhoneVM) {
 			<div class="row row--tight">
 				{ copy.PlanNtfy }
 				<code>{ vm.Topic }</code>
-				if vm.Locked {
-					@ui.PillSmall(copy.PlanLocked, ui.Muted)
-				}
 			</div>
 		}
 		<p class="hint">
 			if vm.Topic == "" {
 				{ copy.PlanPhoneNone } <code>{ vm.EnvVar }</code>.
 			} else {
-				if vm.Locked {
-					{ copy.PlanPhoneFrom } <code>{ vm.EnvVar }</code>.
-				}
 				{ vm.Text }
 			}
 			<a href={ routes.SettingsNotify() }>{ copy.PlanPhoneChange }</a>
 		</p>
+		if vm.Locked {
+			@settings.Lock(settings.LockVM{EnvVar: vm.EnvVar})
+		}
 		if vm.Test.Button.URL != "" {
 			<div class="row">
 				@ui.ActionBtn(vm.Test.Button)

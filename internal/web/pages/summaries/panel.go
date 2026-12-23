@@ -129,7 +129,7 @@ type asked struct {
 	picks      changes
 }
 
-// changes is what is selected, and what somebody has done with it since the last answer: "Clear",
+// changes is what is selected, and what somebody has done with it since the last answer: "Select nothing",
 // "Select all" in the panel of an entry, and the ticks that he has set or taken away after that.
 type changes struct {
 	files.Picks

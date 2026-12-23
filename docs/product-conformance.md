@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 23, 2026: 1472 decisions; 1449 with a test, 23 not testable here; none waits for an issue.
+As of December 23, 2026: 1473 decisions; 1450 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -420,7 +420,7 @@ As of December 23, 2026: 1472 decisions; 1449 with a test, 23 not testable here;
 | The list shows file counts, snapshot counts and photo years per tape. | `internal/web/pages/tapes` `TestRows` |
 | A library of 200 tapes opens as quickly as a small one. | `test/scale` `TestPagesOfManyTapes` (make test-scale) |
 | A copy that a volume lacks is in the list with what happens to it. | `internal/web/pages/tapes` `TestMissingCopies` |
-| Blank tapes are counted at the top of Tapes; "–" means nobody has counted; other pages link there. | `internal/web/pages/tapes` `TestBlank`; `internal/web/pages/recovery` `TestRebuildSays` (case "nobody has counted") |
+| "Blank tapes you have" is one component on Tapes, Jobs and the plan of the setup, with − and +, what the tapes are for and what to buy; "–" means nobody has counted; other pages link to Tapes. | `internal/web/pages/jobs` `TestNumberOfBlankTapes`; `internal/web/pages/tapes` `TestBlank`; `tools/lint` `TestRulesOnFixtures` (rule `one-component`); `internal/web/pages/recovery` `TestRebuildSays` (case "nobody has counted") |
 | A copy page says the original is only read and which blank tape is used; a tape with data is never chosen. | `internal/web/pages/tapecopy` `TestPlan`; `internal/collection/copying` `TestWrongTapes` |
 | Blank tapes are one hand-kept number; formatting takes one off; at 0 it stays 0. | `internal/library` `TestBlankTapes` |
 | A drive test leaves its tape blank; an erased library tape counts as blank again; a foreign tape does not. | `internal/tape/selftest` `TestADriveThatWorks`; `internal/library` `TestErasedTapesAreBlankAgain` |
@@ -475,7 +475,7 @@ As of December 23, 2026: 1472 decisions; 1449 with a test, 23 not testable here;
 | The plan forgets a check after later damage, a lost tape found damaged, or write trouble. | `internal/library` `TestWhatADamagedTapeStillHas` (cases "damaged after a check", "damaged when it was found", "a write error after the check") |
 | A cancelled second check changes only what it has read; the older result still holds. | `internal/library/checking` `TestCancel` |
 | The plan trusts the last scan; the job compares sha256 and takes a secretly changed file from the next source. | `internal/collection/rebuilding` `TestChangedOnTheNAS` |
-| Before a rebuild or a move, the pages name a tape for which the job would not ask although only it has some files, count them, and offer "Check now" or lead to the job that needs the tape; nothing is shown if a source has the files. | `internal/collection/rebuilding` `TestUnreadForRebuild`, `TestUnreadForWhatIsMissing`, `TestUnreadForMove`, `TestUnreadWhileAJobNeedsIt`, `TestUnreadWhereThePlaceIsTaken`, `TestUnreadOnATapeNoDriveReads`; `internal/web/pages/recovery` `TestUnread`; `internal/web/pages/tapes` `TestUnread`; `internal/web/pages/migration` `TestUnread`, `TestUnreadUnderWay`; `test/e2e` `TestOnlyAKeptTapeIsLeft`, `TestMoveBringsWhatOnlyAKeptTapeHas` |
+| Before a rebuild or a move, the pages name a tape for which the job would not ask although only it has some files, count them, and offer "Add a check to the queue" or lead to the job that needs the tape; nothing is shown if a source has the files. | `internal/collection/rebuilding` `TestUnreadForRebuild`, `TestUnreadForWhatIsMissing`, `TestUnreadForMove`, `TestUnreadWhileAJobNeedsIt`, `TestUnreadWhereThePlaceIsTaken`, `TestUnreadOnATapeNoDriveReads`; `internal/web/pages/recovery` `TestUnread`; `internal/web/pages/tapes` `TestUnread`; `internal/web/pages/migration` `TestUnread`, `TestUnreadUnderWay`; `test/e2e` `TestOnlyAKeptTapeIsLeft`, `TestMoveBringsWhatOnlyAKeptTapeHas` |
 | The plan says number, time, blank tapes and what to buy, and what each button leaves out; a running job replaces the buttons. | `internal/web/pages/recovery` `TestRebuildSays`, `TestJobRebuilding` |
 | If no new tape can be made now, the plan says why and has no button. | `internal/web/pages/recovery` `TestRebuildSays` (case "refused") |
 | The old tape is kept until the new one was read back; nothing offers to erase it before. | `internal/library` `TestWhichTapesMayBeErased` |
@@ -650,7 +650,7 @@ As of December 23, 2026: 1472 decisions; 1449 with a test, 23 not testable here;
 | Times come from the median of the last five steps of at least a minute, per kind and step. | `internal/job` `TestRates` |
 | Without measurements, the best speed of the drive; with several drives, no times. | `internal/app` `TestJobTime` (cases "nothing measured", "two drives") |
 | A queued job says what it moves, when to insert which tapes, and how long, reading back included. | `internal/app` `TestTapeChanges` |
-| "Blank tapes" shows the counted number, what they are planned for and what to buy; typing corrects it; each format takes one. | `internal/web/pages/jobs` `TestBlank`; `internal/library` `TestBlankTapes` |
+| "Blank tapes you have" shows the counted number, what they are planned for and what to buy; typing corrects it; each format takes one. | `internal/web/pages/jobs` `TestBlank`; `internal/library` `TestBlankTapes` |
 | "Notifications" says what each channel tells and links to the settings. | `internal/web/pages/jobs` `TestPage` (golden `test/golden/pages/jobs/page.html`) |
 | The card of a job names the tape that it uses now: a copy, a rebuild and a move the one that they read, then the new one, or both with two drives; while it waits, only the tape to insert. | `internal/collection/copying` and `internal/collection/rebuilding` `TestTheTapesInUse`, `TestTheTapesInUseAroundEveryCall`; `internal/job` `TestPresenter`; `internal/web/pages/jobs` `TestNamesTheTapeToInsert` |
 | "Done" says verified, healthy or not healthy, not all readable for the check of a drive, finished late with the reason, and how far a cancelled job came. | `internal/web/pages/jobs` `TestDone`, `TestHowFarACancelledJobCame` |
@@ -1598,6 +1598,7 @@ As of December 23, 2026: 1472 decisions; 1449 with a test, 23 not testable here;
 | `/storage` itself is listed only if files lie directly in it or in a folder that is not a mount. | `internal/storage` `TestStorageFolderItself` |
 | Speed is measured with "Check again", but not while a job reads files of the user. | `internal/app` `TestStorage`; `internal/web/pages/setup` `TestCheckAgain` |
 | Speed is measured once when the server starts, unless a job waits or runs, and results are not kept over a restart. | `test/e2e` `TestStorageIsCheckedOncePerServerStart` |
+| After the setup, the table of the mounts is on the page about the buffer, from the same template. | `internal/web` `TestTheSameTableOfMounts` |
 | The test reads real files of 1 MB or more, at most 20 seconds or 4 GB per mount, one mount after another. | `internal/storage` `TestSpeedTest`, `TestSearchIsLimited`, `TestCheckMeasuresOneAfterTheOther` |
 | The speed test never writes and changes no file, name or time. | `internal/storage` `TestSpeedTestChangesNothing` |
 | On Linux the test first drops its own files from the page cache. | Not testable here: the effect on a measured speed is not observable in a test; `docs/hardware-runs.md` does not cover it |

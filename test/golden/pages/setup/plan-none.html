@@ -16,10 +16,17 @@
     </div>&#32;
     <div class="tile">
       <div class="caption">Blank tapes you have</div>
-      <form id="setup-plan-blank" class="stack" data-instant hx-action="/inventory/blank-tapes" hx-method="put" hx-trigger="change" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="#setup-plan:queue all">
-        <input class="setup-blank" type="number" name="count" value="6" min="0" max="9999" required aria-label="Blank tapes you have" aria-describedby="setup-plan-blank-note">
-      </form>
-      <div id="setup-plan-blank-note" class="hint">The plan needs none yet.</div>
+      <div class="blank-tapes">
+        <button type="button" id="setup-plan:put:/inventory/blank-tapes:fewer" class="btn btn--glyph" hx-action="/inventory/blank-tapes" hx-method="put" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="#setup-plan:queue all" data-repeats hx-vals="{&#34;count&#34;:&#34;5&#34;}" aria-label="One fewer">−</button>
+        <form id="setup-plan-blank-form" class="stack" data-instant hx-action="/inventory/blank-tapes" hx-method="put" hx-trigger="change" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="#setup-plan:queue all">
+          <input id="setup-plan-blank-count" type="number" name="count" value="6" min="0" max="9999" required autocomplete="off" placeholder="–" aria-label="Blank tapes you have" aria-describedby="setup-plan-blank-notes">
+        </form>
+        <button type="button" id="setup-plan:put:/inventory/blank-tapes:more" class="btn btn--glyph" hx-action="/inventory/blank-tapes" hx-method="put" hx-target="#setup-plan" hx-swap="outerMorph" hx-sync="#setup-plan:queue all" data-repeats hx-vals="{&#34;count&#34;:&#34;7&#34;}" aria-label="One more">+</button>
+      </div>
+      <div id="setup-plan-blank-notes" class="blank-tapes-notes">
+        <p class="small">The plan needs none yet.</p>
+        <p class="caption">tapeshelf takes off each one that it writes to.</p>
+      </div>
     </div>
   </section>
   <div class="two two--side">
@@ -60,15 +67,20 @@
           <b>Reminders go to your phone</b>&#32;
           <div class="row row--tight">
             ntfy&#32;
-            <code>ntfy.example.org/ts-7f3a</code>&#32;
-            <span class="pill pill--small">🔒 compose.yml</span>
+            <code>ntfy.example.org/ts-7f3a</code>
           </div>&#32;
           <p class="hint">
-            From&#32;
-            <code>TAPESHELF_NTFY_URL</code>
-            . Email and other services are in Settings.&#32;
+            Email and other services are in Settings.&#32;
             <a href="/settings/notifications">Open Settings</a>
           </p>
+          <p class="row hint">
+            <span class="pill pill--small">🔒 set in compose.yml</span>
+            <span>
+              from&#32;
+              <code>TAPESHELF_NTFY_URL</code>
+              . Remove it from compose.yml to change it here.
+            </span>
+          </p>&#32;
         </div>
       </div>
       <div class="box box--dashed">Want a second copy kept somewhere else? Once tapes are full you can copy them with one click, or set a collection to keep 2 copies and pick the place where copy 2 lives.</div>

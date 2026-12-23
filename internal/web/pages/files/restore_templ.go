@@ -1831,7 +1831,7 @@ func panel(vm RestoreVM) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = ui.Btn(ui.BtnProps{Label: copy.RestoreClear, Submit: true, Name: "clear", Value: "1"}).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = ui.Btn(ui.BtnProps{Label: copy.SelectNothing, Submit: true, Name: "clear", Value: "1"}).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

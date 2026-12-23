@@ -1,43 +1,17 @@
 package jobs
 
 import (
-	"cmp"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 )
 
-// Blank has the number of blank tapes, which somebody can correct right there.
+// Blank is the box with the blank tapes.
 templ Blank(vm BlankVM) {
-	<section id="jobs-blank-tapes" aria-label={ copy.JobsBlank }>
+	<section id="jobs-blank-tapes" aria-label={ copy.BlankTapes }>
 		@ui.Box(ui.BoxProps{Kind: ui.BoxRaised}) {
-			@ui.H2(copy.JobsBlank, "")
-			if ui.May(ctx, "PUT", routes.BlankTapes()) {
-				@ui.InstantForm(ui.InstantProps{ID: "jobs-blank-form", URL: routes.BlankTapes(), Method: "PUT", Target: "#" + blankID}) {
-					<input
-						id="jobs-blank-count"
-						class="blank-count"
-						type="number"
-						name="count"
-						value={ vm.Count }
-						min="0"
-						max="9999"
-						required
-						aria-label={ copy.JobsBlankChange }
-						aria-describedby="jobs-blank-notes"
-					/>
-				}
-			} else {
-				<div class="tile-value">{ cmp.Or(vm.Count, copy.JobsBlankNone) }</div>
-			}
-			<div id="jobs-blank-notes">
-				for _, note := range vm.Notes {
-					<p class={ "small", templ.KV("text-warn", vm.Warn && note == vm.Notes[len(vm.Notes)-1]) }>{ note }</p>
-				}
-			</div>
-			if ui.May(ctx, "PUT", routes.BlankTapes()) && vm.Count != "" {
-				<p class="caption">{ copy.JobsBlankHint }</p>
-			}
+			@ui.H2(copy.BlankTapes, "")
+			@BlankTapes(vm)
 		}
 	</section>
 }

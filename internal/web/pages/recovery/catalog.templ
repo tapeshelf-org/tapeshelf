@@ -234,10 +234,13 @@ templ Finish(vm FinishVM) {
 		@ui.Footer() {
 			if vm.Nothing {
 				@ui.Btn(ui.BtnProps{Label: copy.RecoveryToSetup, Href: routes.Setup(), Size: ui.Size44})
-			} else if ui.May(ctx, "POST", vm.FreshURL) {
+			} else if ui.May(ctx, "POST", vm.Fresh.URL) {
 				<details class="recovery-fresh">
 					<summary class="btn btn--44">{ copy.RecoveryFresh }</summary>
-					@fresh(vm)
+					<div class="stack stack--tight">
+						<p class="small">{ copy.RecoveryFreshNote }</p>
+						@ui.TypedWord(vm.Fresh)
+					</div>
 				</details>
 			} else {
 				<span></span>
@@ -252,33 +255,4 @@ templ Finish(vm FinishVM) {
 			}
 		}
 	</section>
-}
-
-// fresh begins with an empty catalog. It asks for a word, because the numbers of the new
-// tapes would be those of the old ones again. What is typed stays when the fragment changes.
-templ fresh(vm FinishVM) {
-	<form
-		class="stack stack--tight"
-		id={ vm.InputID + "-form" }
-		hx-post={ vm.FreshURL }
-		hx-target={ vm.Target }
-		hx-swap="outerMorph"
-		hx-sync="drop"
-		hx-morph-skip
-	>
-		<p class="small">{ copy.RecoveryFreshNote }</p>
-		@ui.Field(copy.RecoveryFreshLabel, copy.RecoveryFreshHint) {
-			<input
-				id={ vm.InputID }
-				class="mono"
-				name={ fieldConfirm }
-				required
-				pattern={ copy.RecoveryFreshWord }
-				autocomplete="off"
-				autocapitalize="characters"
-				spellcheck="false"
-			/>
-		}
-		@ui.Btn(ui.BtnProps{Label: copy.RecoveryFreshButton, Submit: true})
-	</form>
 }

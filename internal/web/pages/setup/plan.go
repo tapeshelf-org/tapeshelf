@@ -3,7 +3,6 @@ package setup
 import (
 	"path"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -16,6 +15,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/collections"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/settings"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
@@ -33,7 +33,7 @@ type PlanVM struct {
 	// only the places that have changed.
 	Status  []string
 	Tiles   []ui.TileProps
-	Blank   BlankVM
+	Blank   jobs.BlankVM
 	Guess   string
 	Reset   ui.Action // without a Label if there is no order to reset
 	Version string    // of the plan, which every change sends
@@ -45,12 +45,6 @@ type PlanVM struct {
 	Reminders []ReminderVM
 	Phone     PhoneVM
 	Unscanned collections.UnscannedVM
-}
-
-// BlankVM is the tile with the number of blank tapes, which the user counts.
-type BlankVM struct {
-	Count, Note string
-	Warn        bool
 }
 
 // PlanRowVM is a collection in the plan.
@@ -184,35 +178,34 @@ func writingTime(p app.FirstPlan) ui.TileProps {
 	return t
 }
 
-func newBlank(p app.FirstPlan) BlankVM {
-	vm := BlankVM{Count: strconv.Itoa(p.Blank)}
-	if p.NotCounted {
-		vm.Count = "" // a field with 0 would not be sent, if somebody has none
-	}
+func newBlank(p app.FirstPlan) jobs.BlankVM {
+	vm := jobs.NewBlank(p.Blank, !p.NotCounted, "setup-plan-blank", planID)
+	note := ""
 	switch {
 	case p.Generation == 0:
-		vm.Note = copy.PlanNoDrive
+		vm.Notes = []string{copy.PlanNoDrive}
 		return vm
 	case p.Needed() == 0:
-		vm.Note = copy.PlanNoneNeeded
+		vm.Notes = []string{copy.PlanNoneNeeded}
 		return vm
 	case p.ToBuy() == 0:
-		vm.Note = copy.PlanEnough + " " + copy.PlanLeftOver(format.Count(p.Have()-p.Needed()))
+		vm.Notes = []string{copy.PlanEnough + " " + copy.PlanLeftOver(format.Count(p.Have()-p.Needed()))}
 		return vm
 	}
 	var finish, spare string
 	if n := p.Missing(); n > 0 {
 		finish = format.Count(n)
 	} else {
-		vm.Note = copy.PlanEnough + " "
+		note = copy.PlanEnough + " "
 	}
 	if n := p.Spare(); n > 0 {
 		spare = format.Count(n)
 	}
 	if have := p.Have(); finish != "" && have > 0 {
-		vm.Note = copy.PlanEnoughFor(copy.PlanTapeRange("1", format.Count(have))) + " "
+		note = copy.PlanEnoughFor(copy.PlanTapeRange("1", format.Count(have))) + " "
 	}
-	vm.Note += copy.PlanBuy(format.Count(p.ToBuy()), finish, spare)
+	note += copy.PlanBuy(format.Count(p.ToBuy()), finish, spare)
+	vm.Notes = []string{note}
 	vm.Warn = finish != ""
 	return vm
 }

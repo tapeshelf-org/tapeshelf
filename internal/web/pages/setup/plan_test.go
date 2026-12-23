@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -99,7 +100,7 @@ func TestTiles(t *testing.T) {
 		if got := vm.Tiles[2].Value; got != tt.hours {
 			t.Errorf("%s: writing time %q, want %q", tt.name, got, tt.hours)
 		}
-		if vm.Blank.Note != tt.note || vm.Blank.Warn != tt.warn {
+		if strings.Join(vm.Blank.Notes, " ") != tt.note || vm.Blank.Warn != tt.warn {
 			t.Errorf("%s: blank tapes: %+v, want %q", tt.name, vm.Blank, tt.note)
 		}
 	}
@@ -112,7 +113,7 @@ func TestNobodyHasCounted(t *testing.T) {
 		want string
 	}{{true, ""}, {false, "0"}} {
 		p := app.FirstPlan{Order: []app.FirstPlanRow{{Collection: "ps5", Tapes: 2}}, Generation: 5, NotCounted: tt.not}
-		if vm := newPlan(p, []collection.Collection{{ID: "ps5", Name: "PS5"}}, config.Settings{}); vm.Blank.Count != tt.want || vm.Blank.Note != "Buy 3 more: 2 to finish, 1 spare" {
+		if vm := newPlan(p, []collection.Collection{{ID: "ps5", Name: "PS5"}}, config.Settings{}); vm.Blank.Count != tt.want || strings.Join(vm.Blank.Notes, " ") != "Buy 3 more: 2 to finish, 1 spare" {
 			t.Errorf("not counted %v: %+v", tt.not, vm.Blank)
 		}
 	}
@@ -126,10 +127,10 @@ func TestLaterIsNotCounted(t *testing.T) {
 	without := putOff(p, "ps5")
 	without.Later = nil
 	want := newPlan(without, all, s)
-	if !slices.Equal(later.Tiles, want.Tiles) || later.Blank != want.Blank || !slices.Equal(later.Reminders, want.Reminders) {
+	if !slices.Equal(later.Tiles, want.Tiles) || !reflect.DeepEqual(later.Blank, want.Blank) || !slices.Equal(later.Reminders, want.Reminders) {
 		t.Errorf("the numbers are %+v %+v, want %+v %+v", later.Tiles, later.Blank, want.Tiles, want.Blank)
 	}
-	if later.Tiles[0].Value != "8.80 TB" || later.Tiles[1].Value != "8 × LTO-5" || !strings.HasPrefix(later.Blank.Note, "Enough for tapes 1–6. Buy 3 more") {
+	if later.Tiles[0].Value != "8.80 TB" || later.Tiles[1].Value != "8 × LTO-5" || !strings.HasPrefix(later.Blank.Notes[0], "Enough for tapes 1–6. Buy 3 more") {
 		t.Errorf("without 4.10 TB on 3 tapes: %+v %+v", later.Tiles, later.Blank)
 	}
 	if n := len(later.Rows); n != 5 || len(later.Later) != 1 || later.Later[0].Tapes != "" || later.Later[0].Up.Label != "" {

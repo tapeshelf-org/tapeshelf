@@ -136,7 +136,7 @@ templ selectionBar(vm RestoreVM) {
 		<section class="restore-bar" aria-label={ copy.RestorePanel }>
 			@ui.Box(ui.BoxProps{Kind: ui.BoxStrong}) {
 				@ui.H2(vm.Heading, vm.Size) {
-					@ui.Btn(ui.BtnProps{Label: copy.RestoreClear, Size: ui.Size32, Submit: true, Name: "clear", Value: "1"})
+					@ui.Btn(ui.BtnProps{Label: copy.SelectNothing, Size: ui.Size32, Submit: true, Name: "clear", Value: "1"})
 				}
 				if vm.Bar != "" {
 					<p class="small">{ vm.Bar }</p>

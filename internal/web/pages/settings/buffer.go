@@ -26,6 +26,7 @@ type BufferApp interface {
 	CheckBuffer(ctx context.Context) (app.Buffer, error)
 	AnswerBuffer(ctx context.Context, source string, answer buffer.Answer) (app.Buffer, error)
 	Settings(ctx context.Context) (config.Settings, error)
+	Storage(ctx context.Context) (app.Storage, error)
 }
 
 // The fragments. They are the ids of their elements.
@@ -33,6 +34,7 @@ const (
 	bufferStepsID  = "settings-buffer-steps"
 	bufferFolderID = "settings-buffer-folder"
 	bufferOthersID = "settings-buffer-others"
+	bufferMountsID = "settings-buffer-mounts"
 )
 
 // The fields of the buttons that change a setting. The first two have the name of theirs; the
@@ -60,12 +62,13 @@ func NewBuffer(rd render.Renderer, live *sse.Live, a BufferApp, now func() time.
 	live.Add(bufferStepsID, access.Read, h.steps, on...)
 	live.Add(bufferFolderID, access.Read, h.folder, on...)
 	live.Add(bufferOthersID, access.Read, h.others, on...)
+	live.Add(bufferMountsID, access.Read, h.mounts, events.SetupUpdated{}, events.DriveUpdated{})
 	return h
 }
 
 func (h *BufferHandler) Page(w http.ResponseWriter, r *http.Request) {
 	live := h.live.Page(r)
-	vm := BufferPageVM{Steps: live.Fragment(bufferStepsID), Folder: live.Fragment(bufferFolderID), Others: live.Fragment(bufferOthersID)}
+	vm := BufferPageVM{Steps: live.Fragment(bufferStepsID), Folder: live.Fragment(bufferFolderID), Others: live.Fragment(bufferOthersID), Mounts: live.Fragment(bufferMountsID)}
 	vm.Shell = live.Shell(copy.BufferTitle, layout.Settings)
 	h.render.OK(w, r, BufferPage(vm))
 }
@@ -105,6 +108,14 @@ func (h *BufferHandler) others(ctx context.Context) (templ.Component, error) {
 		return nil, err
 	}
 	return BufferOthers(newBufferOthers(b.Sources, h.now())), nil
+}
+
+func (h *BufferHandler) mounts(ctx context.Context) (templ.Component, error) {
+	s, err := h.app.Storage(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return Mounts(NewMounts(s, bufferMountsID)), nil
 }
 
 // The buttons in the steps are a Form, because PATCH /settings is the only way to change a

@@ -163,7 +163,6 @@ const (
 	TapeFilesDate     = "Written"
 	TapeFilesCopies   = "Copies"
 	TapeFilesRestore  = "Restore from this tape"
-	TapeFilesCheck    = "Check now"
 	TapeFilesSame     = "Same list without tapeshelf"
 	TapeFilesSameFile = "/_tapeshelf/manifest.csv.zst"
 	TapeFilesSameText = "has one line per file with path, size, date, sha256, item, block or pack and offset."
@@ -212,7 +211,7 @@ const (
 	RestoreOpen        = "Open"
 	RestoreUp          = "Up"
 	RestoreEverywhere  = "Look everywhere"
-	RestoreClear       = "Select nothing"
+	SelectNothing      = "Select nothing" // also on Photos and in the summaries
 
 	RestoreSame         = "still on the NAS"
 	RestoreOnlyTape     = "deleted from the NAS"

@@ -28,6 +28,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/collections"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
@@ -39,6 +40,7 @@ type App interface {
 	Tape(ctx context.Context, id string) (library.Tape, error)
 	TapeContents(ctx context.Context) (map[string]app.TapeContents, error)
 	BlankShelf(ctx context.Context) (library.Blank, error)
+	Overview(ctx context.Context) (app.Overview, error)
 	CopiesNotQueued(ctx context.Context) ([]app.CopyDue, error)
 	ChainsNotQueued(ctx context.Context) ([]app.ChainDue, error)
 	SecondCopies(ctx context.Context, collection string) (app.SecondCopies, error)
@@ -80,7 +82,8 @@ type Handler struct {
 func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handler {
 	h := &Handler{render: rd, live: live, app: a, now: now}
 	live.Add(summaryID, access.Read, h.summary, events.TapeUpdated{}, events.CollectionUpdated{})
-	live.Add(blankID, access.Read, h.blank, events.BlankTapesChanged{})
+	live.Add(blankID, access.Read, h.blank, events.BlankTapesChanged{}, events.QueueChanged{}, events.JobUpdated{}, events.TapeUpdated{}, events.CollectionUpdated{},
+		events.DriveUpdated{})
 
 	// The state of the copies comes from the queue, and where a tape is from the trips
 	// and the drives.
@@ -176,11 +179,11 @@ func (h *Handler) summary(ctx context.Context) (templ.Component, error) {
 }
 
 func (h *Handler) blank(ctx context.Context) (templ.Component, error) {
-	b, err := h.app.BlankShelf(ctx)
+	o, err := h.app.Overview(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return Blank(newBlank(b.Count)), nil
+	return Blank(jobs.BlankOf(o, blankID, blankID)), nil
 }
 
 func (h *Handler) list(ctx context.Context, query string) (templ.Component, error) {

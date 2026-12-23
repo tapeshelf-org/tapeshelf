@@ -396,3 +396,32 @@ func TestEveryPageSaysTheSameAboutADrive(t *testing.T) {
 		})
 	}
 }
+
+// The table of the mounts is the same during the setup and after it, on the page about the buffer.
+func TestTheSameTableOfMounts(t *testing.T) {
+	t.Parallel()
+	pages := pagesOf(fixture.Open(fixture.Everyday))
+	during, after := pageAt(t, pages, routes.SetupStorage()).first("#setup-storage-mounts"), pageAt(t, pages, routes.SettingsBuffer()).first("#settings-buffer-mounts")
+	if got, want := after.text(), during.text(); got != want || !strings.Contains(got, "/storage/photos") || !strings.Contains(got, "MB/s") {
+		t.Errorf("after the setup, the table says %q, want %q", got, want)
+	}
+	if button := after.first("button"); button.attr("hx-target") != "#settings-buffer-mounts" {
+		t.Errorf("its button updates %q", button.attr("hx-target"))
+	}
+}
+
+// Tapes and Jobs say the same about the blank tapes, and what is said is about the queue.
+func TestTheSameNumberOfBlankTapes(t *testing.T) {
+	t.Parallel()
+	pages := pagesOf(fixture.Open(fixture.Everyday))
+	const want = "Blank tapes you have − + Planned for T010, T011 and T106. Buy 1 more for copy 2 of PS4 Vol. 2. tapeshelf takes off each one that it writes to."
+	for url, id := range map[string]string{routes.Tapes(): "#tapes-blank", routes.Jobs(): "#jobs-blank-tapes"} {
+		part := pageAt(t, pages, url).first(id)
+		if got := part.text(); got != want {
+			t.Errorf("%s says %q, want %q", url, got, want)
+		}
+		if got := part.first("input").attr("value"); got != "3" {
+			t.Errorf("%s has the number %q", url, got)
+		}
+	}
+}

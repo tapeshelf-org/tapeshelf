@@ -56,7 +56,6 @@ const (
 	PhotosSelection    = "Selection"
 	PhotosNoSelection  = "Nothing selected"
 	PhotosSelectHow    = "Click a photo, or go to it with the arrow keys and press Space. For a whole month or year, use the buttons above the photos. What you select stays selected while you look at other months and tapes."
-	PhotosClear        = "Clear"
 	PhotosRestore      = "Restore"
 	PhotosRestoreOrder = "Picks from different tapes are restored in one job, one tape after another."
 )

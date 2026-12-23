@@ -37,8 +37,7 @@ type CatalogApp interface {
 
 // The names of the fields in the forms.
 const (
-	fieldTape    = "tape"
-	fieldConfirm = "confirm"
+	fieldTape = "tape"
 )
 
 const (
@@ -117,7 +116,7 @@ func (h *CatalogHandler) SkipTape(w http.ResponseWriter, r *http.Request) {
 
 // StartFresh gives up and leads to the setup.
 func (h *CatalogHandler) StartFresh(w http.ResponseWriter, r *http.Request) {
-	if _, err := h.app.StartFresh(r.Context(), r.FormValue(fieldConfirm)); err != nil {
+	if _, err := h.app.StartFresh(r.Context(), r.FormValue(ui.ConfirmField)); err != nil {
 		h.live.Answer(w, r, finishID, err)
 		return
 	}
@@ -193,7 +192,8 @@ type FactVM struct {
 
 // FinishVM is the end of the page. Left says how many steps are missing, or is empty.
 type FinishVM struct {
-	ID, Left, FreshURL, Target, InputID string
+	ID, Left string
+	Fresh    ui.TypedWordProps // to begin with an empty catalog
 	// Nothing means that nothing was read and no tape is there, so there is nothing to give up.
 	Nothing bool
 	Finish  ui.Action
@@ -662,12 +662,15 @@ func newAdd(p progress, now time.Time) AddVM {
 }
 
 func newFinish(p progress) FinishVM {
-	vm := FinishVM{ID: finishID, FreshURL: routes.RecoveryStartFresh(), Target: "#" + finishID, InputID: finishID + "-word"}
+	vm := FinishVM{ID: finishID, Fresh: ui.TypedWordProps{
+		ID: finishID + "-fresh", URL: routes.RecoveryStartFresh(), Target: "#" + finishID,
+		Word: copy.RecoveryFreshWord, Label: copy.RecoveryFreshLabel, Hint: copy.RecoveryFreshHint, Button: copy.RecoveryFreshButton,
+	}}
 	vm.Nothing = !p.Needed
 	if !p.Ready {
 		vm.Left = copy.RecoveryStepsLeft(format.CountOf(4-min(p.done(), 2), "step", "steps"))
 		return vm
 	}
-	vm.Finish = ui.Action{Label: copy.RecoveryFinish, URL: routes.SetupComplete(), Target: vm.Target, Kind: ui.BtnPrimary, Size: ui.Size48}
+	vm.Finish = ui.Action{Label: copy.RecoveryFinish, URL: routes.SetupComplete(), Target: vm.Fresh.Target, Kind: ui.BtnPrimary, Size: ui.Size48}
 	return vm
 }

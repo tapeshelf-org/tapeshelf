@@ -27,7 +27,6 @@ const (
 	PlanTapes     = "Tapes needed"
 	PlanNoTape    = "None"
 	PlanTime      = "Writing time"
-	PlanBlank     = "Blank tapes you have"
 )
 
 func PlanInOrder(collections string) string { return collections + ", in the order below" }
@@ -57,7 +56,6 @@ func PlanEnoughFor(tapes string) string { return "Enough for " + tapes + "." }
 
 const (
 	PlanEnough     = "Enough for the whole plan."
-	PlanNotCounted = "–"
 	PlanNoneNeeded = "The plan needs none yet."
 )
 
@@ -159,8 +157,6 @@ const (
 	PlanPhoneNone    = "Reminders are on Overview. To get them on your phone too, type an ntfy topic in Settings, or set"
 	PlanPhoneRules   = "A topic is set, but the messages to your phone are turned off."
 	PlanNtfy         = "ntfy"
-	PlanLocked       = "🔒 compose.yml"
-	PlanPhoneFrom    = "From"
 	PlanPhoneOther   = "Email and other services are in Settings."
 	PlanPhoneChange  = "Open Settings"
 	PlanSecondCopies = "Want a second copy kept somewhere else? Once tapes are full you can copy them with one click, or set a collection to keep 2 copies and pick the place where copy 2 lives."

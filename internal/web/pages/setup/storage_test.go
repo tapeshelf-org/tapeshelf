@@ -83,7 +83,7 @@ func TestStorageStates(t *testing.T) {
 		},
 	} {
 		s := sampleStorage(t, change)
-		check(t, "storage-mounts-"+name, Mounts(newMounts(s)))
+		check(t, "storage-mounts-"+name, settings.Mounts(settings.NewMounts(s, mountsID)))
 		check(t, "storage-notes-"+name, StorageNotes(newStorageNotes(s, nil, settings.ComputerStates{})))
 	}
 }
@@ -135,7 +135,7 @@ func TestBarsComparedWithTheDrive(t *testing.T) {
 			s.Mounts[i].Speed.BytesPerSecond = speed * mb
 		}
 	})
-	vm := newMounts(s)
+	vm := settings.NewMounts(s, mountsID)
 	for i, want := range []int{80, 100, 100} {
 		if m := vm.Rows[i]; m.Pct != want || !m.HasBar {
 			t.Errorf("%s has a bar of %d %%, want %d", m.Speed, m.Pct, want)
@@ -145,7 +145,7 @@ func TestBarsComparedWithTheDrive(t *testing.T) {
 		t.Errorf("the page does not say what a full bar is: %q", vm.Found)
 	}
 	s.Limits.DriveBytesPerSecond = 0
-	vm = newMounts(s)
+	vm = settings.NewMounts(s, mountsID)
 	if m := vm.Rows[0]; m.HasBar || m.Speed != "113 MB/s" || strings.Contains(vm.Found, "bar") {
 		t.Errorf("without a drive: %+v, %q", m, vm.Found)
 	}
@@ -154,7 +154,7 @@ func TestBarsComparedWithTheDrive(t *testing.T) {
 // Without a staging folder, nothing can be copied there.
 func TestNoStaging(t *testing.T) {
 	s := sampleStorage(t, func(s *app.Storage) { s.Mounts, s.Own[1].State = s.Mounts[6:], storage.Missing })
-	if vm := newMounts(s).Rows[0]; vm.Freeze != copy.SetupMountChecked {
+	if vm := settings.NewMounts(s, mountsID).Rows[0]; vm.Freeze != copy.SetupMountChecked {
 		t.Errorf("the table says %q", vm.Freeze)
 	}
 	advice := newAdvice(s, nil)

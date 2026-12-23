@@ -264,15 +264,17 @@ zstdcat /mnt/_tapeshelf/manifest.csv.zst \
         <footer class="footer">
           <details class="recovery-fresh">
             <summary class="btn btn--44">Start fresh instead</summary>
-            <form class="stack stack--tight" id="recovery-finish-word-form" hx-post="/recovery/start-fresh" hx-target="#recovery-finish" hx-swap="outerMorph" hx-sync="drop" hx-morph-skip>
+            <div class="stack stack--tight">
               <p class="small">A new catalog knows none of your tapes. Nothing on them changes, but every file waits for a tape again, and the numbers begin again, so two tapes can have the same one. Do this only if no tape can be read.</p>
-              <label class="field">
-                Type FRESH to confirm
-                <input id="recovery-finish-word" class="mono" name="confirm" required pattern="FRESH" autocomplete="off" autocapitalize="characters" spellcheck="false">
-                <span class="hint">in capital letters</span>
-              </label>
-              <button class="btn" type="submit">Start with an empty catalog</button>
-            </form>
+              <form id="recovery-finish-fresh" class="typed-word" hx-post="/recovery/start-fresh" hx-target="#recovery-finish" hx-swap="outerMorph" hx-sync="drop" hx-morph-skip>
+                <label class="field">
+                  Type FRESH to confirm
+                  <input id="recovery-finish-fresh-word" class="mono" name="confirm" required pattern="FRESH" autocomplete="off" autocapitalize="characters" spellcheck="false">
+                  <span class="hint">in capital letters</span>
+                </label>
+                <button class="btn" type="submit">Start with an empty catalog</button>
+              </form>
+            </div>
           </details>&#32;
           <button class="btn btn--primary btn--48" type="button" disabled>Finish: 3 steps left</button>
         </footer>

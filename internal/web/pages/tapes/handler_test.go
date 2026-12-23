@@ -150,19 +150,19 @@ func TestEditATape(t *testing.T) {
 }
 
 // An event brings the list and the details of this page, with its filter and its tape.
-// Nothing touches the form, or the number that the user is counting.
+// Nothing touches the form. The number of blank tapes says what they are for, so it follows, too.
 func TestEventsUpdateThePage(t *testing.T) {
 	list, panel := listOf(routes.TapesView{Tape: "T007", Place: "home"}), sse.ID(panelID, "T007")
 	for _, tt := range []struct {
 		event events.Event
 		want  []string
 	}{
-		{events.TapeUpdated{Tape: "T001"}, []string{list, panel, summaryID}},
-		{events.CollectionUpdated{}, []string{list, panel, summaryID}},
+		{events.TapeUpdated{Tape: "T001"}, []string{blankID, list, panel, summaryID}},
+		{events.CollectionUpdated{}, []string{blankID, list, panel, summaryID}},
 		{events.TripUpdated{}, []string{list, panel}},
-		{events.DriveUpdated{Drive: "HU1"}, []string{list, panel}},
-		{events.QueueChanged{}, []string{list, panel}},
-		{events.JobUpdated{Job: 57}, []string{list, panel}},
+		{events.DriveUpdated{Drive: "HU1"}, []string{blankID, list, panel}},
+		{events.QueueChanged{}, []string{blankID, list, panel}},
+		{events.JobUpdated{Job: 57}, []string{blankID, list, panel}},
 	} {
 		a := newRecorder(fixture.Everyday)
 		got := updates(t, a, tt.event, summaryID, blankID, list, panel, sse.ID(editID, "T007"))

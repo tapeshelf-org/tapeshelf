@@ -138,6 +138,8 @@ func TestHTMXHelpers(t *testing.T) {
 	golden.Check(t, "action-btn-icon", ActionBtn(Action{Label: "Refresh", URL: "/x", Target: "#x", Icon: IconRefresh, Size: Size32}))
 	golden.Check(t, "action-btn-disabled", ActionBtn(Action{Label: "Pause", URL: "/x", Target: "#x", Disabled: true}))
 	golden.Check(t, "action-btn-busy", ActionBtn(Action{Label: "Pause", URL: "/x", Target: "#x", Busy: true}))
+	golden.Check(t, "typed-word", TypedWord(TypedWordProps{ID: "x-erase-6", URL: "/problems/6/resolve", Target: "#x", Action: "erase", Word: "ERASE", Label: "Type ERASE", Hint: "Nobody can bring it back.", Button: "Erase T007"}))
+	golden.Check(t, "typed-word-only", TypedWord(TypedWordProps{ID: "x-fresh", URL: "/x", Target: "#x", Word: "FRESH", Label: "Type FRESH", Button: "Start"}))
 	golden.Check(t, "action-error", ActionError("jobs-queue", "The job is finished."))
 	golden.Check(t, "lazy-section", with(LazySection(LazyProps{ID: "changes-list", URL: "/frag/changes-list"}), text("Counting the files…")))
 	golden.Check(t, "sortable-list", with(SortableList(SortableProps{Label: "Order", URL: "/plan", Method: "PUT", Target: "#setup-plan"}), with(SortableItem("setup-plan-57", "57"), text("PS5"))))

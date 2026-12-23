@@ -142,7 +142,7 @@ func TestSetupPlan(t *testing.T) {
 
 	p.run(`document.querySelector("#setup-plan [name=count]").select()`)
 	p.press("20" + kb.Enter)
-	p.waitUntil("there are enough", shows("#setup-plan-blank-note", "Enough for the whole plan. 9 to spare."))
+	p.waitUntil("there are enough", shows("#setup-plan-blank-notes", "Enough for the whole plan. 9 to spare."))
 	if n := len(app.all("PUT " + routes.Plan())); n != 6 {
 		t.Errorf("there were %d changes of the plan, want 6", n)
 	}

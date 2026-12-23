@@ -947,7 +947,7 @@ func selectionBar(vm RestoreVM) templ.Component {
 						}()
 					}
 					ctx = templ.InitializeContext(ctx)
-					templ_7745c5c3_Err = ui.Btn(ui.BtnProps{Label: copy.RestoreClear, Size: ui.Size32, Submit: true, Name: "clear", Value: "1"}).Render(ctx, templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = ui.Btn(ui.BtnProps{Label: copy.SelectNothing, Size: ui.Size32, Submit: true, Name: "clear", Value: "1"}).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}

@@ -51,7 +51,7 @@ func TestUnread(t *testing.T) {
 		hasNot []string
 	}{
 		{"unread", rebuilding.Unread{Files: 3, Without: "T001"}, nil, []string{
-			"Without T001, 3 files are left only on T101", "They could not be read there the last time, so the job does not ask for T101 because of them. Check T101 first: another try often succeeds, and then the job takes them from there.", button, "Check now",
+			"Without T001, 3 files are left only on T101", "They could not be read there the last time, so the job does not ask for T101 because of them. Check T101 first: another try often succeeds, and then the job takes them from there.", button, "Add a check to the queue",
 		}, []string{"needs T101 now"}},
 		{"unread, one file", rebuilding.Unread{Files: 1}, nil, []string{"1 file is left only on T101", "It could not be read there the last time", "because of it.", button}, []string{"Without T001, 1 file"}},
 		{"unread, in a job", rebuilding.Unread{Files: 3, Job: 58}, nil, []string{"Job #58 needs T101 now.", "See the job"}, []string{button}},

@@ -437,7 +437,7 @@ func TestATapeThatNothingRebuilds(t *testing.T) {
 		{"it is lost", of(t, fixture.Everyday, "T005", older, is(library.Lost)), []string{"mark it as found instead"}, []string{only}, unknown, []string{"T005 is not rebuilt"}, "Rebuild now"},
 		{
 			"it is damaged", of(t, fixture.Everyday, "T005", older, is(library.Damaged), unlisted), nil, nil, "",
-			[]string{"A restore asks before it reads it", "T005 is not rebuilt", "restore then what only it has", "Check the tape"}, "ebuild it",
+			[]string{"A restore asks before it reads it", "T005 is not rebuilt", "restore then what only it has", "Add a check to the queue"}, "ebuild it",
 		},
 		{"its check has failed, and all of it is known", of(t, fixture.Everyday, "T005", older, failed), []string{before}, []string{only}, unknown, []string{"Restore what you need of that now, while the tape still counts"}, "ebuild it"},
 		{"it is damaged, and all of it is known", of(t, fixture.Everyday, "T005", older, is(library.Damaged)), nil, nil, "", []string{"If not, restore what only it has", "asks before it reads a damaged tape."}, "ebuild it"},

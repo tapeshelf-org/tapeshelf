@@ -170,7 +170,7 @@ func offerCheck(d data, n *NoticeVM) {
 		return
 	}
 	n.Text += " " + copy.RebuildCheckNote
-	n.Actions = append(n.Actions, ui.Action{Label: copy.RebuildCheck, URL: routes.TapeCheck(id), Target: "#" + sse.ID(rebuildID, id), Kind: ui.BtnOutline, Size: ui.Size40})
+	n.Actions = append(n.Actions, ui.Action{Label: copy.TapeCheckAdd, URL: routes.TapeCheck(id), Target: "#" + sse.ID(rebuildID, id), Kind: ui.BtnOutline, Size: ui.Size40})
 }
 
 // newFailed is about a tape that a check has read, or a part of it.

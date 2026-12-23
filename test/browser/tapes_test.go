@@ -12,6 +12,7 @@ import (
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/kb"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/app/fixture"
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
 	"github.com/tapeshelf-org/tapeshelf/internal/eventstream"
@@ -43,6 +44,14 @@ func (a *changingTapes) BlankShelf(context.Context) (library.Blank, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return library.Blank{Count: new(a.blank)}, nil
+}
+
+func (a *changingTapes) Overview(ctx context.Context) (app.Overview, error) {
+	o, err := a.App.Overview(ctx)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	o.Blank = a.blank
+	return o, err
 }
 
 func (a *changingTapes) SetBlankTapes(_ context.Context, n int) (int, error) {

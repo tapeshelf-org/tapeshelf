@@ -42,7 +42,7 @@ A new LTO-9 tape is measured by the drive when it goes in for the first time. Th
 
 ## Blank tapes and their numbers
 
-Open **Tapes**. At the top is **Blank tapes on the shelf**. Type how many you have. tapeshelf takes off each one that it writes to, so you change the number only when you buy some. As long as nobody has counted them, tapeshelf cannot say how many to buy.
+Open **Tapes**. At the top is **Blank tapes you have**. Type the number, or press − and +. Below it is what they are planned for, and how many to buy. **Jobs** has the same box. tapeshelf takes off each one that it writes to, so you change the number only when you buy some. As long as nobody has counted them, tapeshelf cannot say how many to buy.
 
 ![The page Tapes with eleven tapes, their volumes, copies and places, and the details of T007 on the right](screenshots/12-TapesSimple.png)
 
@@ -141,8 +141,8 @@ If there is a sentence in place of the button, a job needs the tape, or the tape
 If the list on **Tapes** says **May have more files**, the catalog may not know everything that is on the tape. That can happen after you have [brought the catalog back from tapes](troubleshooting.md#without-a-backup): the list of files on the tape was damaged, or you went on without the tape.
 
 1. Choose the tape on **Tapes**. The page says what helps for this tape.
-2. If the tape counts, press **Check now** and insert it. The check reads the files that the catalog does not know, and adds them. If it is lost or was replaced, the page has a button that you press first.
-3. If the tape is marked as damaged, press **Check now** too. The check adds the files, and the tape stays damaged if something is wrong with it. Then [rebuild it](troubleshooting.md#rebuild-a-tape), so that the new tape gets these files too.
+2. If the tape counts, press **Add a check to the queue** and insert it. The check reads the files that the catalog does not know, and adds them. If it is lost or was replaced, the page has a button that you press first.
+3. If the tape is marked as damaged, press **Add a check to the queue** too. The check adds the files, and the tape stays damaged if something is wrong with it. Then [rebuild it](troubleshooting.md#rebuild-a-tape), so that the new tape gets these files too.
 
 Two kinds of tapes are never rebuilt: an older copy, which stays beside a newer tape, and a tape of a **Snapshot** collection. So bring back what only such a tape has before you mark it as damaged. As long as the tape counts, a restore does not ask, and the next move of the collection takes its files along:
 
@@ -181,7 +181,7 @@ The buffer is a folder on a fast disk, `/staging` in the container. tapeshelf co
 2. Follow them, and start tapeshelf again if the page says so. A job that runs goes on afterwards.
 3. Open the page again. **The buffer** should now show your folder, its disk and its size. **Check again** measures how fast it is.
 
-After the next job, the card says whether it has helped. If you do not want a buffer, press **Not now**, which is good for 30 days, or **Never ask about this folder**. You find the page later in **Settings › Drives**, with **Open the page about the buffer**.
+After the next job, the card says whether it has helped. If you do not want a buffer, press **Not now**, which is good for 30 days, or **Never ask about this folder**. You find the page later in **Settings › Drives**, with **Open the page about the buffer**. At its end is the table **Mounts under /storage** of the first setup, with the speed of each folder. **Check again** there measures them once more.
 
 ## The yearly check
 
@@ -189,7 +189,7 @@ A tape can go bad on the shelf, and you would notice it only when you need it. S
 
 A check never begins by itself, because you have to insert the tape, and the drive is busy for hours. <!-- hardware: how long the check of a full LTO-5 tape takes --> When one is due, the tape says **Check due** on **Tapes**, and it is on **Overview** and on **Jobs** under **Not queued yet**.
 
-1. Press **Add to queue** there. For any other tape, choose it on **Tapes** and press **Check now**.
+1. Press **Add a check to the queue** there. For any other tape, choose it on **Tapes** and press the same button.
 2. Insert the tape when the job asks for it.
 
 The job reads everything on the tape and compares it with the catalog. It writes nothing to the tape. You should see it under **Done** with ✓ healthy, and the new date next to **Last check** on **Tapes**. The next check is a whole interval later. A copy of a tape reads all of the original, and counts as its check, too.

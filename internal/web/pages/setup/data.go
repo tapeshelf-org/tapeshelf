@@ -21,6 +21,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/collections"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/settings"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
@@ -291,7 +292,7 @@ func newDataScan(s scan.Status, mounts []storage.Mount, now time.Time) DataScanV
 		when = s.FinishedAt
 	}
 	vm.Status = copy.DataScanned(format.DateTime(*when, now))
-	vm.Detail = mountKinds(mounts) + " · " + vm.Status + ", " + copy.DataScanOnly
+	vm.Detail = settings.MountKinds(mounts) + " · " + vm.Status + ", " + copy.DataScanOnly
 	if ended := copy.DataScanEnded(string(s.Result)); ended != "" {
 		vm.Notes = append(vm.Notes, ended)
 	}

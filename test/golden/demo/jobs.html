@@ -238,7 +238,7 @@
                     <div class="caption">read T001 back once a year · last read back on Dec 9, 2025 · about 3 h · insert T001&#32;</div>
                   </div>
                   <span class="pill pill--warn">due</span>
-                  <button type="button" id="jobs-not-queued:post:/tapes/T001/check" class="btn" hx-action="/demo/everyday/tapes/T001/check" hx-method="post" hx-target="#jobs-not-queued" hx-swap="outerMorph" hx-sync="drop" aria-label="Add to queue, T001">Add to queue</button>
+                  <button type="button" id="jobs-not-queued:post:/tapes/T001/check" class="btn" hx-action="/demo/everyday/tapes/T001/check" hx-method="post" hx-target="#jobs-not-queued" hx-swap="outerMorph" hx-sync="drop" aria-label="Add a check to the queue, T001">Add a check to the queue</button>
                 </li>
               </ul>
             </div>
@@ -342,21 +342,25 @@
             </div>
           </section>
           <div id="jobs-drives-error" class="error action-error" role="alert"></div>
-          <section id="jobs-blank-tapes" aria-label="Blank tapes">
+          <section id="jobs-blank-tapes" aria-label="Blank tapes you have">
             <div class="box box--raised">
               <div class="heading">
                 <div class="heading-text">
-                  <h2>Blank tapes</h2>
+                  <h2>Blank tapes you have</h2>
                 </div>
               </div>
-              <form id="jobs-blank-form" class="stack" data-instant hx-action="/demo/everyday/inventory/blank-tapes" hx-method="put" hx-trigger="change" hx-target="#jobs-blank-tapes" hx-swap="outerMorph" hx-sync="#jobs-blank-tapes:queue all">
-                <input id="jobs-blank-count" class="blank-count" type="number" name="count" value="3" min="0" max="9999" required aria-label="How many blank tapes you have" aria-describedby="jobs-blank-notes">
-              </form>&#32;
-              <div id="jobs-blank-notes">
+              <div class="blank-tapes">
+                <button type="button" id="jobs-blank-tapes:put:/inventory/blank-tapes:fewer" class="btn btn--glyph" hx-action="/demo/everyday/inventory/blank-tapes" hx-method="put" hx-target="#jobs-blank-tapes" hx-swap="outerMorph" hx-sync="#jobs-blank-tapes:queue all" data-repeats hx-vals="{&#34;count&#34;:&#34;2&#34;}" aria-label="One fewer">−</button>
+                <form id="jobs-blank-form" class="stack" data-instant hx-action="/demo/everyday/inventory/blank-tapes" hx-method="put" hx-trigger="change" hx-target="#jobs-blank-tapes" hx-swap="outerMorph" hx-sync="#jobs-blank-tapes:queue all">
+                  <input id="jobs-blank-count" type="number" name="count" value="3" min="0" max="9999" required autocomplete="off" placeholder="–" aria-label="Blank tapes you have" aria-describedby="jobs-blank-notes">
+                </form>
+                <button type="button" id="jobs-blank-tapes:put:/inventory/blank-tapes:more" class="btn btn--glyph" hx-action="/demo/everyday/inventory/blank-tapes" hx-method="put" hx-target="#jobs-blank-tapes" hx-swap="outerMorph" hx-sync="#jobs-blank-tapes:queue all" data-repeats hx-vals="{&#34;count&#34;:&#34;4&#34;}" aria-label="One more">+</button>
+              </div>
+              <div id="jobs-blank-notes" class="blank-tapes-notes">
                 <p class="small">Planned for T010, T011 and T106.</p>
                 <p class="small text-warn">Buy 1 more for copy 2 of PS4 Vol. 2.</p>
+                <p class="caption">tapeshelf takes off each one that it writes to.</p>
               </div>
-              <p class="caption">Type the number to correct it. tapeshelf takes off each one that it writes to.</p>
             </div>
           </section>
           <div id="jobs-blank-tapes-error" class="error action-error" role="alert"></div>

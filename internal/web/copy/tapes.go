@@ -26,15 +26,6 @@ func TapesNotFinished(copies string) string { return copies + " not finished" }
 // TapesNotCounted has the number of tapes that are lost, replaced and so on.
 func TapesNotCounted(tapes string) string { return tapes + " not in use any more" }
 
-// The blank tapes on the shelf.
-const (
-	TapesBlank     = "Blank tapes on the shelf"
-	TapesBlankMore = "One more"
-	TapesBlankLess = "One fewer"
-
-	TapesBlankUncounted = "Nobody has counted them yet. Type how many you have."
-)
-
 // The filter of the list.
 const (
 	TapesFilter         = "Filter the tapes" // read out by screen readers
@@ -149,7 +140,7 @@ const (
 	TapeBarcode     = "Barcode"
 	TapeNote        = "Note"
 	TapeBrowse      = "Browse files"
-	TapeCheckNow    = "Check now"
+	TapeCheckAdd    = "Add a check to the queue"
 	TapePrintLabel  = "Print label"
 	TapeMarkFound   = "Mark it as found"
 	TapeKeep        = "I still have this tape"

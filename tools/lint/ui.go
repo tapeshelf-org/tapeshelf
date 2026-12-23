@@ -200,6 +200,52 @@ func checkHXAttributes(t *tree, report reporter) {
 	}
 }
 
+// blankTapes are the files of the component for the number of blank tapes.
+var blankTapes = []string{"internal/web/pages/jobs/blank.go", "internal/web/pages/jobs/blank.templ"}
+
+// checkOneComponent is about two forms that were written more than once, and then differed.
+func checkOneComponent(t *tree, report reporter) {
+	for _, c := range t.webCode() {
+		if slices.Contains(blankTapes, c.path) {
+			continue
+		}
+		ast.Inspect(c.ast, func(n ast.Node) bool {
+			if isSelector(n, "routes", "BlankTapes") {
+				report(c.path, c.line(n.Pos()), "only jobs.BlankTapes changes the number of blank tapes. "+
+					"Show that component, with the view model of jobs.NewBlank or jobs.BlankOf.")
+			}
+			return true
+		})
+	}
+	for _, tmpl := range t.templates {
+		if under(tmpl.path, "internal/web/ui") {
+			continue
+		}
+		for _, e := range tmpl.elements {
+			for _, a := range e.attributes {
+				if a.key == "name" && (a.value == "confirm" || isSelector(a.expr, "ui", "ConfirmField") || isText(a.expr, "confirm")) {
+					report(tmpl.path, a.line, "only ui.TypedWord has a field for a word that has to be typed. "+
+						"Use it, so that a change of its checks is in one place.")
+				}
+			}
+		}
+	}
+}
+
+func isSelector(n ast.Node, pkg, name string) bool {
+	s, ok := n.(*ast.SelectorExpr)
+	if !ok || s.Sel.Name != name {
+		return false
+	}
+	x, ok := s.X.(*ast.Ident)
+	return ok && x.Name == pkg
+}
+
+func isText(n ast.Node, text string) bool {
+	l, ok := n.(*ast.BasicLit)
+	return ok && l.Value == `"`+text+`"`
+}
+
 // htmx 4 has names such as htmx:after:viewTransition, so only the first part
 // tells the versions apart.
 var htmx2Event = regexp.MustCompile(`htmx:[a-z]+[A-Z]\w*`)

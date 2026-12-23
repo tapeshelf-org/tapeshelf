@@ -29,15 +29,17 @@
         <dt>Folders</dt>
         <dd>2016, 2017, laptop</dd>
       </dl>&#32;
-      <form id="jobs-insert-erase-6" class="insert-erase" hx-post="/problems/6/resolve" hx-target="#jobs-insert-58" hx-swap="outerMorph" hx-sync="drop" hx-morph-skip>
-        <input type="hidden" name="action" value="erase">
-        <label class="field">
-          To erase the tape “Old backups” with the cartridge number “HP-S2619057714”, type ERASE
-          <input id="jobs-insert-erase-6-word" class="mono" name="confirm" required pattern="ERASE" autocomplete="off" autocapitalize="characters" spellcheck="false">
-          <span class="hint">Everything on the tape is gone then, and nobody can bring it back. If you are not sure, eject it and look at it first.</span>
-        </label>
-        <button class="btn" type="submit">Erase “Old backups” and use it</button>
-      </form>
+      <div class="insert-erase">
+        <form id="jobs-insert-erase-6" class="typed-word" hx-post="/problems/6/resolve" hx-target="#jobs-insert-58" hx-swap="outerMorph" hx-sync="drop" hx-morph-skip>
+          <input type="hidden" name="action" value="erase">
+          <label class="field">
+            To erase the tape “Old backups” with the cartridge number “HP-S2619057714”, type ERASE
+            <input id="jobs-insert-erase-6-word" class="mono" name="confirm" required pattern="ERASE" autocomplete="off" autocapitalize="characters" spellcheck="false">
+            <span class="hint">Everything on the tape is gone then, and nobody can bring it back. If you are not sure, eject it and look at it first.</span>
+          </label>
+          <button class="btn" type="submit">Erase “Old backups” and use it</button>
+        </form>
+      </div>
     </div>&#32;
     <div class="row insert-buttons">
       <button type="button" id="jobs-insert-58:post:/jobs/58/skip:wait" class="btn" hx-action="/jobs/58/skip" hx-method="post" hx-target="#jobs-insert-58" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;since&#34;:&#34;2026-12-18T20:23:00Z&#34;}" aria-label="Skip, run the next job, Family archive · Vol. 1 → new tape T010">Skip, run the next job</button>

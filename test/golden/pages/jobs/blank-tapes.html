@@ -1,0 +1,12 @@
+<div class="blank-tapes">
+  <button type="button" id="y:put:/inventory/blank-tapes:fewer" class="btn btn--glyph" hx-action="/inventory/blank-tapes" hx-method="put" hx-target="#y" hx-swap="outerMorph" hx-sync="#y:queue all" data-repeats hx-vals="{&#34;count&#34;:&#34;2&#34;}" aria-label="One fewer">−</button>
+  <form id="x-form" class="stack" data-instant hx-action="/inventory/blank-tapes" hx-method="put" hx-trigger="change" hx-target="#y" hx-swap="outerMorph" hx-sync="#y:queue all">
+    <input id="x-count" type="number" name="count" value="3" min="0" max="9999" required autocomplete="off" placeholder="–" aria-label="Blank tapes you have" aria-describedby="x-notes">
+  </form>
+  <button type="button" id="y:put:/inventory/blank-tapes:more" class="btn btn--glyph" hx-action="/inventory/blank-tapes" hx-method="put" hx-target="#y" hx-swap="outerMorph" hx-sync="#y:queue all" data-repeats hx-vals="{&#34;count&#34;:&#34;4&#34;}" aria-label="One more">+</button>
+</div>
+<div id="x-notes" class="blank-tapes-notes">
+  <p class="small">Planned for T010.</p>
+  <p class="small text-warn">Buy 1 more.</p>
+  <p class="caption">tapeshelf takes off each one that it writes to.</p>
+</div>

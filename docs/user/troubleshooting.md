@@ -106,7 +106,7 @@ Every file is compared with the catalog before it goes on the new tape, and the 
 
 If files are missing on the new tape because nothing had them, its page says how many, and has a list. They stay in the catalog. The day on which another tape has them, a job adds them by itself.
 
-If this page has no plan but says "Nobody knows everything that is on T001", the catalog knows no file of this tape, so there is nothing to rebuild yet. Press **Check the tape** there and insert it. The check reads its files and adds them to the catalog, also if the tape stays marked as damaged. After that, the page has the plan.
+If this page has no plan but says "Nobody knows everything that is on T001", the catalog knows no file of this tape, so there is nothing to rebuild yet. Press **Add a check to the queue** there and insert it. The check reads its files and adds them to the catalog, also if the tape stays marked as damaged. After that, the page has the plan.
 
 > [!NOTE]
 > A tape of a **Snapshot** collection is not rebuilt. This is on purpose: the next snapshot puts all of today's folders on a new tape. The page says which snapshots other tapes still have, and offers **Take a snapshot now**. [Snapshots](snapshots.md#if-a-tape-is-lost-or-damaged) says more.
@@ -139,7 +139,7 @@ Every tape has a copy of the whole catalog from the day on which it was written.
    ![The page Rebuild your catalog from tapes, with the four steps, the tapes in the catalog, and which ones may have something newer](screenshots/27-RebuildCatalog.png)
 
 3. Press **Read this tape**. Reading the copy is short, but winding the tape is not. <!-- hardware: how long it takes to read the catalog from a full tape -->
-4. The page now has a list of your tapes. If one of them may have something newer, it asks for it. Insert it and press the button that begins with "I inserted". If you do not have it here, press the one that begins with "Skip". On any later day, choose the tape on **Tapes** and press **Check now**.
+4. The page now has a list of your tapes. If one of them may have something newer, it asks for it. Insert it and press the button that begins with "I inserted". If you do not have it here, press the one that begins with "Skip". On any later day, choose the tape on **Tapes** and press **Add a check to the queue**.
 5. When no tape is asked for any more, tapeshelf starts again by itself, with your catalog. It then compares the catalog with the files on the NAS. You do not have to wait for that.
 6. Go through **Check the settings**. The addresses for messages, the commands before a snapshot and the API tokens are on no tape, because a tape can come into other hands. Set them again.
 7. Press **Finish**. Nothing is written to a tape by itself before that.

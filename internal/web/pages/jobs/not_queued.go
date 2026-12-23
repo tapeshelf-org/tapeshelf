@@ -193,7 +193,7 @@ func newCheckRow(c app.CheckDue, now time.Time) NotQueuedRowVM {
 	}
 	row := NotQueuedRowVM{
 		ID: notQueuedID + "-check-" + c.ID, Title: copy.OverviewCheck(volume), Pill: copy.NotQueuedDue, Tone: ui.Warn,
-		Actions: []ui.Action{{Label: copy.NotQueuedAdd, Of: c.ID, URL: routes.TapeCheck(c.ID), Target: "#" + notQueuedID}},
+		Actions: []ui.Action{{Label: copy.TapeCheckAdd, Of: c.ID, URL: routes.TapeCheck(c.ID), Target: "#" + notQueuedID}},
 	}
 	last, read := c.FormattedAt, false
 	if c.CheckedAt != nil {

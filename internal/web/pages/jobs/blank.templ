@@ -1,0 +1,45 @@
+package jobs
+
+import (
+	"cmp"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
+)
+
+// BlankTapes is the number of blank tapes, which only a person knows, with a button on each side and
+// what has to be known about it. Tapes, Jobs and the plan of the setup show it, each below
+// copy.BlankTapes.
+templ BlankTapes(vm BlankVM) {
+	<div class="blank-tapes">
+		@ui.ActionBtn(vm.Fewer)
+		if ui.May(ctx, "PUT", routes.BlankTapes()) {
+			@ui.InstantForm(ui.InstantProps{ID: vm.ID + "-form", URL: routes.BlankTapes(), Method: "PUT", Target: vm.Fewer.Target}) {
+				<input
+					id={ vm.ID + "-count" }
+					type="number"
+					name="count"
+					value={ vm.Count }
+					min="0"
+					max="9999"
+					required
+					autocomplete="off"
+					placeholder={ copy.BlankTapesNone }
+					aria-label={ copy.BlankTapes }
+					aria-describedby={ vm.ID + "-notes" }
+				/>
+			}
+		} else {
+			<span class="blank-tapes-count">{ cmp.Or(vm.Count, copy.BlankTapesNone) }</span>
+		}
+		@ui.ActionBtn(vm.More)
+	</div>
+	<div id={ vm.ID + "-notes" } class="blank-tapes-notes">
+		for _, note := range vm.Notes {
+			<p class={ "small", templ.KV("text-warn", vm.Warn && note == vm.Notes[len(vm.Notes)-1]) }>{ note }</p>
+		}
+		if ui.May(ctx, "PUT", routes.BlankTapes()) && vm.Count != "" {
+			<p class="caption">{ copy.BlankTapesHint }</p>
+		}
+	</div>
+}

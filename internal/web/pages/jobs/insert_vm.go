@@ -78,11 +78,10 @@ func boxOf(vm WrongVM) ui.BoxKind {
 
 // EraseVM is the only way to erase a tape with data: somebody types a word.
 type EraseVM struct {
-	FormID, URL, Target, InputID string
-	Name, Files, Folders         string // what is on the tape
-	Label, Button                string // both name the tape
-	Archive                      string // what the tape says about itself, if tapeshelf has written it
-	Only                         string // the files that exist nowhere else
+	Type                 ui.TypedWordProps // its label and its button name the tape
+	Name, Files, Folders string            // what is on the tape
+	Archive              string            // what the tape says about itself, if tapeshelf has written it
+	Only                 string            // the files that exist nowhere else
 	// What is said above it. Heading is the title of the whole page.
 	Heading, Title, Text string
 	Read                 ui.Link // to where the tape can be added to the catalog instead, or empty
@@ -360,10 +359,14 @@ func newErase(r app.TapeRequest) *EraseVM {
 	if l.Tape != "" && (q.Known == nil || q.Known.Tape != l.Tape) {
 		return nil // one of the library, which the question does not know
 	}
-	form := insertID + "-erase-" + strconv.FormatInt(w.Problem, 10)
 	vm := &EraseVM{
-		FormID: form, InputID: form + "-word", URL: routes.ProblemResolve(w.Problem), Target: "#" + requestID(r.Job.ID),
-		Name: q.Name, Files: copy.EraseUnreadable, Label: copy.EraseLabel(q.Name, q.Cartridge), Button: copy.EraseButton(q.Name),
+		// The ID has the number of the problem: what somebody has typed about one tape is never there
+		// for another one.
+		Type: ui.TypedWordProps{
+			ID: insertID + "-erase-" + strconv.FormatInt(w.Problem, 10), URL: routes.ProblemResolve(w.Problem), Target: "#" + requestID(r.Job.ID), Action: "erase",
+			Word: copy.EraseWord, Label: copy.EraseLabel(q.Name, q.Cartridge), Hint: copy.EraseHint, Button: copy.EraseButton(q.Name),
+		},
+		Name: q.Name, Files: copy.EraseUnreadable,
 		Heading: copy.InsertDecision, Title: copy.WrongForeign, Text: copy.EraseForeignNote,
 	}
 	if f := q.Found; f != nil {

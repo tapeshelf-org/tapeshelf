@@ -40,13 +40,20 @@
           <p id="tapes-summary">11 tapes · LTO-5 · 9 volumes and 2 copies. Blank tapes get their number when they are first written.</p>
           <div id="tapes-summary-error" class="error action-error" role="alert"></div>
         </div>
-        <div id="tapes-blank" class="tapes-blank" role="group" aria-label="Blank tapes on the shelf">
-          <span class="caption">Blank tapes on the shelf</span>
-          <button type="button" id="tapes-blank:put:/inventory/blank-tapes:fewer" class="btn btn--glyph" hx-action="/inventory/blank-tapes" hx-method="put" hx-target="#tapes-blank" hx-swap="outerMorph" hx-sync="#tapes-blank:queue all" data-repeats hx-vals="{&#34;count&#34;:&#34;2&#34;}" aria-label="One fewer">−</button>
-          <form id="tapes-blank-form" class="stack" data-instant hx-action="/inventory/blank-tapes" hx-method="put" hx-trigger="change" hx-target="#tapes-blank" hx-swap="outerMorph" hx-sync="#tapes-blank:queue all">
-            <input id="tapes-blank-count" class="tapes-count" type="number" name="count" value="3" min="0" max="9999" required autocomplete="off" placeholder="–" aria-label="How many blank tapes you have">
-          </form>
-          <button type="button" id="tapes-blank:put:/inventory/blank-tapes:more" class="btn btn--glyph" hx-action="/inventory/blank-tapes" hx-method="put" hx-target="#tapes-blank" hx-swap="outerMorph" hx-sync="#tapes-blank:queue all" data-repeats hx-vals="{&#34;count&#34;:&#34;4&#34;}" aria-label="One more">+</button>
+        <div id="tapes-blank" class="tapes-blank" role="group" aria-label="Blank tapes you have">
+          <span class="caption">Blank tapes you have</span>
+          <div class="blank-tapes">
+            <button type="button" id="tapes-blank:put:/inventory/blank-tapes:fewer" class="btn btn--glyph" hx-action="/inventory/blank-tapes" hx-method="put" hx-target="#tapes-blank" hx-swap="outerMorph" hx-sync="#tapes-blank:queue all" data-repeats hx-vals="{&#34;count&#34;:&#34;2&#34;}" aria-label="One fewer">−</button>
+            <form id="tapes-blank-form" class="stack" data-instant hx-action="/inventory/blank-tapes" hx-method="put" hx-trigger="change" hx-target="#tapes-blank" hx-swap="outerMorph" hx-sync="#tapes-blank:queue all">
+              <input id="tapes-blank-count" type="number" name="count" value="3" min="0" max="9999" required autocomplete="off" placeholder="–" aria-label="Blank tapes you have" aria-describedby="tapes-blank-notes">
+            </form>
+            <button type="button" id="tapes-blank:put:/inventory/blank-tapes:more" class="btn btn--glyph" hx-action="/inventory/blank-tapes" hx-method="put" hx-target="#tapes-blank" hx-swap="outerMorph" hx-sync="#tapes-blank:queue all" data-repeats hx-vals="{&#34;count&#34;:&#34;4&#34;}" aria-label="One more">+</button>
+          </div>
+          <div id="tapes-blank-notes" class="blank-tapes-notes">
+            <p class="small">Planned for T010, T011 and T106.</p>
+            <p class="small text-warn">Buy 1 more for copy 2 of PS4 Vol. 2.</p>
+            <p class="caption">tapeshelf takes off each one that it writes to.</p>
+          </div>
         </div>
         <div id="tapes-blank-error" class="error action-error" role="alert"></div>
       </header>
@@ -471,7 +478,7 @@
                 <div class="row">
                   <a class="btn btn--44" href="/tapes/T007/files">Browse files</a>
                   <a class="btn btn--44" href="/collections/retro-games/summary?tape=T007">Summary</a>
-                  <button type="button" id="tapes-panel-T007:post:/tapes/T007/check" class="btn btn--44" hx-action="/tapes/T007/check" hx-method="post" hx-target="#tapes-panel-T007" hx-swap="outerMorph" hx-sync="drop" aria-label="Check now, T007">Check now</button>
+                  <button type="button" id="tapes-panel-T007:post:/tapes/T007/check" class="btn btn--44" hx-action="/tapes/T007/check" hx-method="post" hx-target="#tapes-panel-T007" hx-swap="outerMorph" hx-sync="drop" aria-label="Add a check to the queue, T007">Add a check to the queue</button>
                   <a class="btn btn--44" href="/labels?select=tapes&amp;tapes=T007">Print label</a>
                 </div>&#32;
                 <a class="small" href="/tapes/T007/lost">Mark as lost or damaged…</a>&#32;

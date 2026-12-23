@@ -43,13 +43,6 @@ type PageVM struct {
 // SummaryVM is the line under the title.
 type SummaryVM struct{ Text string }
 
-// BlankVM is the number of blank tapes, with a button on each side. Count is "" if nobody has
-// counted them.
-type BlankVM struct {
-	Count       string
-	Fewer, More ui.Action
-}
-
 // FilterVM is the form above the list. It is not a fragment, because nothing may change
 // what the user is typing. Without any tape it is empty.
 type FilterVM struct {
@@ -491,20 +484,6 @@ func newSummary(d data) SummaryVM {
 	return SummaryVM{join(parts...) + ". " + copy.TapesNumberNote}
 }
 
-func newBlank(count *int) BlankVM {
-	have, shown := 0, ""
-	if count != nil {
-		have, shown = *count, strconv.Itoa(*count)
-	}
-	button := func(label, glyph, key string, to int) ui.Action {
-		return ui.Action{
-			Label: label, Glyph: glyph, URL: routes.BlankTapes(), Method: "PUT",
-			Name: "count", Value: strconv.Itoa(max(to, 0)), Key: key, Target: "#" + blankID, Size: ui.Size36, Disabled: to < 0, Repeats: true,
-		}
-	}
-	return BlankVM{Count: shown, Fewer: button(copy.TapesBlankLess, "−", "fewer", have-1), More: button(copy.TapesBlankMore, "+", "more", have+1)}
-}
-
 // The filter.
 
 // onTheWay is in the address in place of a place. No place can have this id.
@@ -752,7 +731,7 @@ func newPanel(d data, id string, now time.Time) PanelVM {
 		vm.SummaryURL = routes.CollectionSummaryOfTape(t.Collection, id)
 	}
 	if counts(t) {
-		vm.Check = ui.Action{Label: copy.TapeCheckNow, Of: id, URL: routes.TapeCheck(id), Target: "#" + vm.ID, Size: ui.Size44}
+		vm.Check = ui.Action{Label: copy.TapeCheckAdd, Of: id, URL: routes.TapeCheck(id), Target: "#" + vm.ID, Size: ui.Size44}
 		if d.cannotRead {
 			vm.Check, vm.CannotCheck = ui.Action{}, copy.TapeCannotCheck(id)
 		}
@@ -828,7 +807,7 @@ func newUnread(d data, t library.Tape) (all []NoticeVM) {
 			n.Text += " " + copy.RebuildInUse(id, number(u.Job))
 			n.Links = []ui.Link{{Label: copy.TapeSeeJob, Href: routes.Jobs()}}
 		case id != t.ID || !counts(t):
-			n.Action = ui.Action{Label: copy.TapeCheckNow, Of: id, URL: routes.TapeCheck(id), Target: "#" + sse.ID(panelID, t.ID), Size: ui.Size44}
+			n.Action = ui.Action{Label: copy.TapeCheckAdd, Of: id, URL: routes.TapeCheck(id), Target: "#" + sse.ID(panelID, t.ID), Size: ui.Size44}
 		}
 		all = append(all, n)
 	}
@@ -877,7 +856,7 @@ func newUnlisted(d data, t library.Tape, all []NoticeVM) []NoticeVM {
 	case t.Condition == library.Damaged && d.cannotRead:
 		n.Text += " " + copy.TapeCannotCheck(t.ID)
 	case t.Condition == library.Damaged && !slices.ContainsFunc(all, func(n NoticeVM) bool { return n.Action.URL == routes.TapeCheck(t.ID) }):
-		n.Action = ui.Action{Label: copy.TapeCheckNow, Of: t.ID, URL: routes.TapeCheck(t.ID), Target: "#" + sse.ID(panelID, t.ID), Size: ui.Size44}
+		n.Action = ui.Action{Label: copy.TapeCheckAdd, Of: t.ID, URL: routes.TapeCheck(t.ID), Target: "#" + sse.ID(panelID, t.ID), Size: ui.Size44}
 	}
 	return append(all, n)
 }

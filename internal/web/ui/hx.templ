@@ -285,3 +285,38 @@ templ SelectionBox(p SelectionProps) {
 		}
 	</section>
 }
+
+// TypedWord is the form of an action that cannot be taken back, such as erasing a tape: somebody
+// types a word for it, because a click can be a mistake. The server checks the word, too. What is typed
+// stays when the fragment around it changes, so what it is about has to be in the ID.
+// The form is not there for somebody who may not send it.
+templ TypedWord(p TypedWordProps) {
+	if May(ctx, "POST", p.URL) {
+		<form
+			id={ p.ID }
+			class="typed-word"
+			hx-post={ p.URL }
+			hx-target={ p.Target }
+			hx-swap="outerMorph"
+			hx-sync="drop"
+			hx-morph-skip
+		>
+			if p.Action != "" {
+				<input type="hidden" name="action" value={ p.Action }/>
+			}
+			@Field(p.Label, p.Hint) {
+				<input
+					id={ p.ID + "-word" }
+					class="mono"
+					name={ ConfirmField }
+					required
+					pattern={ p.Word }
+					autocomplete="off"
+					autocapitalize="characters"
+					spellcheck="false"
+				/>
+			}
+			@Btn(BtnProps{Label: p.Button, Submit: true})
+		</form>
+	}
+}

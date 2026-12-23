@@ -345,13 +345,13 @@ func TestErasingAfterAnExchange(t *testing.T) {
 	p.waitUntil("the page asks", `document.querySelector('`+word+`')`)
 	p.click(word)
 	p.press("ERASE")
-	form := value[string](p, `document.querySelector(".insert-erase").id`)
+	form := value[string](p, `document.querySelector(".insert-erase form").id`)
 	if wide := value[int](p, `document.documentElement.scrollWidth`); wide > 390 {
 		t.Errorf("the page is %d px wide", wide)
 	}
 	s.must(s.drive.PullOut())
 	second := s.insert()
-	p.waitUntil("the page asks about the second tape", `document.querySelector(".insert-erase") && document.querySelector(".insert-erase").id !== "`+form+`"`)
+	p.waitUntil("the page asks about the second tape", `document.querySelector(".insert-erase form") && document.querySelector(".insert-erase form").id !== "`+form+`"`)
 	if got := value[string](p, `document.querySelector('`+word+`').value`); got != "" {
 		t.Errorf("the field for the second tape has %q", got)
 	}

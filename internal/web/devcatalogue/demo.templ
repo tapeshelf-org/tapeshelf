@@ -11,6 +11,7 @@ templ demoSection(vm PageVM) {
 		@vm.Queue
 		@vm.Note
 		@vm.Instant
+		@demoTyped()
 		@ui.LazySection(vm.Lazy) {
 			Counting the files…
 		}
@@ -177,4 +178,13 @@ templ demoLazy() {
 			<p>48,210 files</p>
 		}
 	</section>
+}
+
+// demoTyped sends nothing that changes: the demo job only refreshes.
+templ demoTyped() {
+	@ui.TypedWord(ui.TypedWordProps{
+		ID: "dev-typed", URL: routes.DevUIAction("57", "refresh"), Target: "#" + jobID, Action: "erase",
+		Word: "ERASE", Label: "Type ERASE to erase T007", Hint: "Nobody can bring it back.", Button: "Erase T007",
+	})
+	<p class="caption">The request has the word in the field <code>{ ui.ConfirmField }</code>.</p>
 }

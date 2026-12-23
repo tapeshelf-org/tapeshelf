@@ -420,7 +420,7 @@ func TestBlank(t *testing.T) {
 		"many missing": {with(app.BlankTapes{ToBuy: 4, Spare: 1}, func(o *app.Overview) { o.MissingCopies = missing }), "0 | Buy 4 more for everything that waits."},
 		"to spare":     {with(app.BlankTapes{Blank: 1, Planned: 1, ToBuy: 1, Spare: 1}, func(o *app.Overview) {}), "1 | 1 is planned for the queue. | Buy 1 more to have one to spare."},
 	} {
-		vm := newBlank(tt.o)
+		vm := BlankOf(tt.o, "jobs-blank", blankID)
 		if got := strings.Join(append([]string{vm.Count}, vm.Notes...), " | "); got != tt.want {
 			t.Errorf("%s: %q, want %q", name, got, tt.want)
 		}
@@ -429,6 +429,21 @@ func TestBlank(t *testing.T) {
 		}
 	}
 	golden.Check(t, "notify-none", Notify(NotifyVM{}))
+}
+
+func TestNumberOfBlankTapes(t *testing.T) {
+	vm := NewBlank(3, true, "x", "y")
+	if vm.Count != "3" || vm.Fewer.Value != "2" || vm.More.Value != "4" || vm.Fewer.Disabled || vm.More.Method != "PUT" || vm.More.Target != "#y" {
+		t.Errorf("%+v", vm)
+	}
+	if vm := NewBlank(0, true, "x", "y"); vm.Count != "0" || !vm.Fewer.Disabled || vm.Fewer.Value != "0" || vm.More.Disabled {
+		t.Errorf("without tapes: %+v", vm)
+	}
+	if vm := NewBlank(0, false, "x", "y"); vm.Count != "" || !vm.Fewer.Disabled || vm.More.Value != "1" {
+		t.Errorf("nobody has counted them: %+v", vm)
+	}
+	vm.Notes, vm.Warn = []string{"Planned for T010.", "Buy 1 more."}, true
+	golden.Check(t, "blank-tapes", BlankTapes(vm))
 }
 
 func TestDrives(t *testing.T) {

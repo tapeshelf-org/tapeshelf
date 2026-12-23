@@ -155,40 +155,12 @@ templ wrongTape(vm WrongVM) {
 		if vm.Erase != nil && vm.Erase.Read.Href != "" {
 			<p><a class="insert-link" href={ vm.Erase.Read.Href }>{ vm.Erase.Read.Label }</a></p>
 		}
-		if vm.Erase != nil && ui.May(ctx, "POST", vm.Erase.URL) {
-			@eraseForm(*vm.Erase)
+		if vm.Erase != nil && ui.May(ctx, "POST", vm.Erase.Type.URL) {
+			<div class="insert-erase">
+				@ui.TypedWord(vm.Erase.Type)
+			</div>
 		}
 	}
-}
-
-// eraseForm erases a tape with data, so it wants a word and not a click. The id has the
-// number of the problem: what somebody has typed about one tape is never there for
-// another one, and an update of the page does not touch it.
-templ eraseForm(vm EraseVM) {
-	<form
-		id={ vm.FormID }
-		class="insert-erase"
-		hx-post={ vm.URL }
-		hx-target={ vm.Target }
-		hx-swap="outerMorph"
-		hx-sync="drop"
-		hx-morph-skip
-	>
-		<input type="hidden" name="action" value="erase"/>
-		@ui.Field(vm.Label, copy.EraseHint) {
-			<input
-				id={ vm.InputID }
-				class="mono"
-				name="confirm"
-				required
-				pattern={ copy.EraseWord }
-				autocomplete="off"
-				autocapitalize="characters"
-				spellcheck="false"
-			/>
-		}
-		@ui.Btn(ui.BtnProps{Label: vm.Button, Submit: true})
-	</form>
 }
 
 // Side has the notification that brought somebody here, and the drive.

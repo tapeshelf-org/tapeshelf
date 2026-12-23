@@ -556,7 +556,6 @@ const RebuildOnlyDescription = "Every file on it can be read, but not the folder
 
 // A tape about which nobody knows enough.
 const (
-	RebuildCheck      = "Check the tape"
 	RebuildCheckNote  = "A check says what it still has, and changes nothing on it."
 	RebuildUnsureNote = "Something went wrong with this tape, and no check has read it since. So nobody knows whether anything on it has to be rebuilt."
 )

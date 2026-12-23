@@ -365,7 +365,7 @@ func TestRebuildADamagedTapeWithoutAList(t *testing.T) {
 				unchanged := s.untouched(tapes[0])
 				// The catalog knows no file of the tape, so there is no plan, but the check that leads to one.
 				rebuildPage := routes.Fragment("recovery-rebuild-T001")
-				s.wantPage(rebuildPage, "Nobody knows everything that is on T001", "Check the tape")
+				s.wantPage(rebuildPage, "Nobody knows everything that is on T001", "Add a check to the queue")
 				s.press("POST", routes.TapeCheck("T001"), "recovery-rebuild-T001", nil, 200, "needs T001 now")
 				check := s.unfinished()[0].ID
 				s.insert(tapes[0])

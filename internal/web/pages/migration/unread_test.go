@@ -39,7 +39,7 @@ func TestUnread(t *testing.T) {
 	rec := httptest.NewRecorder()
 	accesstest.As(accesstest.Owner, http.HandlerFunc(h.Tapes)).ServeHTTP(rec, httptest.NewRequest("GET", routes.MigrationPlan()+"?chosen=1&generation=8&move=ps4", nil))
 	body := rec.Body.String()
-	for _, want := range []string{"1 file is left only on T0-ps4", "It could not be read there the last time", `hx-action="` + routes.TapeCheck("T0-ps4") + `"`, `hx-target="#migration-changed"`, "Check now"} {
+	for _, want := range []string{"1 file is left only on T0-ps4", "It could not be read there the last time", `hx-action="` + routes.TapeCheck("T0-ps4") + `"`, `hx-target="#migration-changed"`, "Add a check to the queue"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page does not have %q:\n%s", want, body)
 		}

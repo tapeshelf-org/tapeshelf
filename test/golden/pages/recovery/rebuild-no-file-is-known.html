@@ -17,7 +17,7 @@
         <p>T005 can have files that the catalog does not know: the list of them was damaged, or nobody has read it. So nobody can say whether they exist somewhere else. A rebuild copies only the files that the catalog knows. So check the tape first: the check reads the other files and adds them to the catalog, also if the tape stays marked as damaged. Then rebuild it. A check says what it still has, and changes nothing on it.</p>
       </div>
       <div class="row">
-        <button type="button" id="recovery-rebuild-T005:post:/tapes/T005/check" class="btn btn--40" hx-action="/tapes/T005/check" hx-method="post" hx-target="#recovery-rebuild-T005" hx-swap="outerMorph" hx-sync="drop">Check the tape</button>
+        <button type="button" id="recovery-rebuild-T005:post:/tapes/T005/check" class="btn btn--40" hx-action="/tapes/T005/check" hx-method="post" hx-target="#recovery-rebuild-T005" hx-swap="outerMorph" hx-sync="drop">Add a check to the queue</button>
         <a class="btn" href="/tapes?tape=T005">Show the tape</a>
       </div>
     </div>

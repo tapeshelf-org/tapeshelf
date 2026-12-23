@@ -25,6 +25,7 @@ import (
 type BufferPageVM struct {
 	Shell                 layout.ShellVM
 	Steps, Folder, Others templ.Component
+	Mounts                templ.Component
 }
 
 // BufferStepsVM is what happens, and what to do about it.

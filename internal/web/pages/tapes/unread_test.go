@@ -29,7 +29,7 @@ func TestUnread(t *testing.T) {
 		return &NoticeVM{}
 	}
 	d.unread = is("T101", 3, 0)
-	want := ui.Action{Label: "Check now", Of: "T101", URL: routes.TapeCheck("T101"), Target: "#tapes-panel-T001", Size: ui.Size44}
+	want := ui.Action{Label: "Add a check to the queue", Of: "T101", URL: routes.TapeCheck("T101"), Target: "#tapes-panel-T001", Size: ui.Size44}
 	if n := find("3 files are left only on T101"); !reflect.DeepEqual(n.Action, want) || n.Kind != ui.BoxWarn {
 		t.Errorf("it is %+v, want the button %+v", n, want)
 	}

@@ -370,18 +370,19 @@ func JobDriveOn(model, computer string) string { return model + " in " + compute
 // JobDriveComputerOff is a drive whose computer is not connected.
 const JobDriveComputerOff = "The computer is off. Its drive comes back when it is on."
 
-// The box with the blank tapes.
+// The number of blank tapes, on Tapes, Jobs and the plan of the setup.
 const (
-	JobsBlank          = "Blank tapes"
-	JobsBlankChange    = "How many blank tapes you have"
-	JobsBlankNone      = "–"
+	BlankTapes         = "Blank tapes you have"
+	BlankTapesNone     = "–"
+	BlankTapesMore     = "One more"
+	BlankTapesFewer    = "One fewer"
 	JobsBlankUncounted = "Nobody has counted them yet. Type how many you have."
-	JobsBlankHint      = "Type the number to correct it. tapeshelf takes off each one that it writes to."
+	BlankTapesHint     = "tapeshelf takes off each one that it writes to."
 	JobsBlankUnplanned = "None of them is planned."
 )
 
 // JobsBlankCount is the button next to what waits for a blank tape. It leads to the box.
-func JobsBlankCount(n string) string { return JobsBlank + ": " + n }
+func JobsBlankCount(n string) string { return "Blank tapes: " + n }
 
 // JobsBlankPlannedFor has the numbers that the tapes get.
 func JobsBlankPlannedFor(tapes []string) string { return "Planned for " + and(tapes) + "." }
