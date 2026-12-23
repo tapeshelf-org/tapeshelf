@@ -168,6 +168,67 @@ func TestMountpoint(t *testing.T) {
 	}
 }
 
+// Something else ends LTFS while it mounts the tape. That is no failure of the tape, unless LTFS has
+// said so before.
+func TestLTFSEndsDuringTheMount(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		script script
+		signal syscall.Signal
+		dead   bool // the kernel says that the program behind the mountpoint is gone
+		want   error
+		not    error
+	}{
+		{"killed", script{Output: "mount", Until: "11005I"}, syscall.SIGKILL, false, tape.ErrDriveGone, tape.ErrUnmounted},
+		{"asked to end", script{Output: "mount-cancelled", Exit: 1, Until: "11005I"}, syscall.SIGTERM, false, tape.ErrDriveGone, tape.ErrUnmounted},
+		{"killed when the tape was ready", mounted("mount"), syscall.SIGKILL, true, tape.ErrDriveGone, tape.ErrNoVolume},
+		{"asked to end when the tape was ready", mounted("mount"), syscall.SIGTERM, true, tape.ErrDriveGone, tape.ErrNoVolume},
+		{"killed after it found damage", script{Output: "mount-needsrepair", Exit: 1, Until: "11220E"}, syscall.SIGKILL, false, tape.ErrNeedsRepair, tape.ErrDriveGone},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			d, k := install(t, tt.script)
+			if tt.dead {
+				k.set(func() { k.err = syscall.ENOTCONN })
+			}
+			sent := make(chan struct{})
+			go func() { defer close(sent); k.waitForPid(); k.signal(tt.signal) }()
+			_, err := d.Mount(t.Context(), MountOptions{Dir: k.dir})
+			<-sent
+			if !errors.Is(err, tt.want) || errors.Is(err, tt.not) {
+				t.Errorf("Mount = %v, want %v and not %v", err, tt.want, tt.not)
+			}
+			if again, err := d.lock(); err != nil {
+				t.Errorf("the drive cannot be used: %v", err)
+			} else {
+				again.Close()
+			}
+		})
+	}
+}
+
+// A tape that makes LTFS crash would do it each time, so a job must not wait and try again.
+func TestFromOutside(t *testing.T) {
+	const exited = syscall.WaitStatus(1 << 8) // status 1
+	for _, tt := range []struct {
+		status  syscall.WaitStatus
+		message string
+		want    bool
+	}{
+		{syscall.WaitStatus(syscall.SIGKILL), "", true},
+		{syscall.WaitStatus(syscall.SIGTERM), "", true},
+		{exited, "LTFS17159I Process was interrupted by user.", true},
+		{syscall.WaitStatus(syscall.SIGSEGV), "", false},
+		{syscall.WaitStatus(syscall.SIGABRT), "", false},
+		{exited, "LTFS14013E Cannot mount the volume.", false},
+		{0, "", false},
+		{syscall.WaitStatus(syscall.SIGKILL), "LTFS12045E Cannot write block: backend call failed (-20400).", false},
+	} {
+		if got := fromOutside(tt.status, []Message{parseMessage(tt.message)}); got != tt.want {
+			t.Errorf("fromOutside(%#x, %q) = %t, want %t", tt.status, tt.message, got, tt.want)
+		}
+	}
+}
+
 // The attributes tell whether LTFS is really there.
 func TestMountWithoutLTFSBehindIt(t *testing.T) {
 	d, k := install(t, mounted("mount"))

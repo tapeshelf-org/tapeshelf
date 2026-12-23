@@ -286,6 +286,36 @@ func (p *process) failure(cause error) error {
 	return &Error{Program: p.program, Status: p.status(), Messages: worthReporting(messages), Err: cause}
 }
 
+// endedByOthers is failure(nil) for a program that works on the tape for a job, with the cause
+// tape.ErrDriveGone if something else has ended it: the job then waits, looks at the tape and goes
+// on. It does not do so for ever, because the engine counts how often that happens.
+//
+// Call it only when nobody here has ended the program.
+func (p *process) endedByOthers() error {
+	status, _ := p.cmd.ProcessState.Sys().(syscall.WaitStatus)
+	if !fromOutside(status, p.all()) {
+		return p.failure(nil)
+	}
+	return p.failure(fmt.Errorf("something else has ended the program: %w", tape.ErrDriveGone))
+}
+
+// fromOutside reports whether a program ended without a reason of its own. The kernel ends one when
+// the memory is full, and somebody can do it by hand. A crash is not that, because what is on the tape
+// may be its cause, and then it would come each time. Neither is the end of a program that has named
+// another cause before.
+func fromOutside(status syscall.WaitStatus, messages []Message) bool {
+	if classify(messages) != nil {
+		return false
+	}
+	if status.Signaled() {
+		switch status.Signal() {
+		case syscall.SIGKILL, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP:
+			return true
+		}
+	}
+	return has(messages, "17159I") // "Process was interrupted by user", after a signal that LTFS handles
+}
+
 // interrupted is the error of a program that ended because ctx did.
 func (p *process) interrupted(ctx context.Context) error {
 	return fmt.Errorf("%s was interrupted: %w", p.program, ctx.Err())

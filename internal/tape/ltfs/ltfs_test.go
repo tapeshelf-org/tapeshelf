@@ -323,6 +323,15 @@ func TestInterruption(t *testing.T) {
 	})
 }
 
+// Mounting a tape can begin with a repair, which something else can end, too.
+func TestRepairThatSomethingElseEnds(t *testing.T) {
+	d, k := install(t, script{Output: "repair-cancelled", Exit: 4, Until: "16014I"})
+	go func() { k.waitForPid(); k.signal(syscall.SIGTERM) }()
+	if _, err := d.Repair(t.Context(), RestoreIndex); !errors.Is(err, tape.ErrDriveGone) {
+		t.Errorf("Repair = %v, want ErrDriveGone", err)
+	}
+}
+
 // A program that does not react to SIGTERM is killed only while it cannot have
 // written to the tape.
 func TestProgramThatIgnoresSIGTERM(t *testing.T) {

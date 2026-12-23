@@ -108,7 +108,7 @@ func (d *Device) Repair(ctx context.Context, mode RepairMode) (repaired bool, er
 	if ctx.Err() != nil {
 		return false, p.interrupted(ctx)
 	}
-	return false, p.failure(nil)
+	return false, p.endedByOthers()
 }
 
 // wroteIndex reports whether LTFS repaired the volume: it copied the index to

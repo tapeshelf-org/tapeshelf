@@ -1,6 +1,7 @@
 package ltfs
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -84,6 +85,8 @@ type Volume struct {
 // reason: tape.ErrWriteProtected, tape.ErrNoSpace, tape.ErrMedia after an
 // earlier write error, or tape.ErrGeneration.
 //
+// If something else ends LTFS meanwhile, the error is tape.ErrDriveGone.
+//
 // An interruption does no harm.
 func (d *Device) Mount(ctx context.Context, opts MountOptions) (*Mount, error) {
 	args, err := d.mountArgs(opts)
@@ -128,7 +131,7 @@ func (m *Mount) begin(ctx context.Context) error {
 	}
 	if m.p.exited() {
 		// The exit status says nothing. It is 0 when the mountpoint is not empty.
-		return m.p.failure(nil)
+		return m.ended()
 	}
 	messages := m.p.all()
 	if reason := whyReadOnly(messages); reason != nil && !m.readOnly {
@@ -136,11 +139,31 @@ func (m *Mount) begin(ctx context.Context) error {
 	}
 	m.repaired = wroteIndex(messages)
 	uuid, err := attribute(ctx, m.d.kernel, m.dir, "volumeUUID")
+	if isDead(err) || errors.Is(err, syscall.ENODATA) {
+		// The process may need a moment to end after the mount is gone.
+		select {
+		case <-m.p.done:
+			return m.ended()
+		case <-time.After(time.Second):
+		case <-ctx.Done():
+		}
+	}
 	if err != nil {
 		return err
 	}
 	m.uuid = uuid
 	return nil
+}
+
+// ended returns why LTFS has ended before anybody could use the tape. Once it was ready, the tape is
+// good, and the error is the one that every later call gets; see mountedVolume.explain.
+func (m *Mount) ended() error {
+	select {
+	case <-m.p.ready:
+		return fmt.Errorf("%w: %w", tape.ErrDriveGone, cmp.Or(m.Err(), tape.ErrUnmounted))
+	default:
+		return m.p.endedByOthers()
+	}
 }
 
 // whyReadOnly returns why LTFS mounted the tape read-only although it was not

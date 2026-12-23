@@ -505,6 +505,24 @@ func TestMountChecksTheVolume(t *testing.T) {
 	}
 }
 
+// TestMountThatWasCutOff ends LTFS after it has written to a tape that was unmounted properly. The next
+// look must read the tape again, or a mount for reading would count on what was before.
+func TestMountThatWasCutOff(t *testing.T) {
+	r := newRig(t)
+	r.must(r.Format(t.Context(), options))
+	r.status()
+	r.ltfs.on(func(what string) error {
+		r.tape.set(r.tape.write)
+		return fmt.Errorf("killed: %w", tape.ErrDriveGone)
+	})
+	_, err := r.Mount(t.Context(), tape.ReadWrite)
+	r.want("Mount", err, tape.ErrDriveGone)
+	r.ltfs.on(nil)
+	_, err = r.Mount(t.Context(), tape.ReadOnly)
+	r.want("Mount for reading", err, tape.ErrNeedsRepair)
+	r.wantCalls("format", "mount") // LTFS would write to the tape, so it must not even start
+}
+
 // TestNoCommandsWhileMounted is the rule that nothing may disturb LTFS. The registry asks
 // for the status after every mount.
 func TestNoCommandsWhileMounted(t *testing.T) {

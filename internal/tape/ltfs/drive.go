@@ -944,11 +944,13 @@ func (d *Drive) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, er
 		}
 		d.log.Warn("the volume was not unmounted properly; going back to its last index", "volume", id.Volume.Name, "reason", err)
 		if _, err := d.programs.Repair(ctx, repair); err != nil {
+			d.forgetAfter(err)
 			return nil, fmt.Errorf("repair the volume: %w", err)
 		}
 		s, err = d.programs.mount(ctx, opts)
 	}
 	if err != nil {
+		d.forgetAfter(err)
 		return nil, err
 	}
 	if s.Repaired() {
@@ -967,6 +969,13 @@ func (d *Drive) Mount(ctx context.Context, mode tape.MountMode) (tape.Volume, er
 	d.volume = v
 	d.mu.Unlock()
 	return v, nil
+}
+
+// forgetAfter makes the next look read the tape again if LTFS was cut off: it may have written.
+func (d *Drive) forgetAfter(err error) {
+	if errors.Is(err, tape.ErrDriveGone) {
+		d.known = nil
+	}
 }
 
 // mountable returns why the tape cannot be mounted in this mode, or nil.
