@@ -322,3 +322,16 @@ func TestScopesOfCollections(t *testing.T) {
 		}
 	}
 }
+
+// A first copy that a recovery of the catalog has kept is an older copy with the number 1.
+func TestAnOlderCopyCanBeTheFirst(t *testing.T) {
+	t.Parallel()
+	spec := newClient(t, app.Versions{}).spec
+	for number, ok := range map[int]bool{0: false, 1: true, 3: true, 4: false} {
+		volume := fmt.Sprintf(`{"collection":"games","number":1,"first_volume":null,"state":"closed","used_bytes":1,"capacity_bytes":2,"planned_bytes":null,"missing_bytes":null,`+
+			`"copies":[],"older_copies":[{"number":%d,"tape":"T001","place":"home","state":"written"}]}`, number)
+		if err := spec.checkSchema("Volume", volume); (err == nil) != ok {
+			t.Errorf("an older copy with the number %d: %v", number, err)
+		}
+	}
+}

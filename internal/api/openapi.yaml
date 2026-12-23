@@ -6106,7 +6106,7 @@ components:
             type: object
             required: [number, tape, place, state]
             properties:
-              number: { type: integer, minimum: 2, maximum: 3 }
+              number: { type: integer, minimum: 1, maximum: 3 }
               tape: { type: string }
               place: { type: string }
               state: { type: string, enum: [written] }
