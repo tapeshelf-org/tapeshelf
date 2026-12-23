@@ -90,6 +90,7 @@ type RowVM struct {
 	Kind          string
 	KindTone      ui.Tone
 	Copy, About   string // "copy 2", and what stands next to it or to the kind
+	Unlisted      bool   // the catalog may lack files of it
 	Used          string
 	Copies        PillVM
 	Where         string
@@ -607,7 +608,7 @@ func newRow(d data, t library.Tape, v routes.TapesView, now time.Time) RowVM {
 	row := RowVM{
 		ID: rowID(t.ID), Tape: t.ID, URL: routes.TapesWith(v), Current: current,
 		Used: format.Bytes(t.Usage.Used()), Copies: PillVM{copy.TapesNothing, ui.Muted},
-		Where: d.where(t), Written: copy.TapesNothing, Status: status(t),
+		Where: d.where(t), Written: copy.TapesNothing, Status: status(t), Unlisted: unlisted(t),
 	}
 	row.Name, row.Volume = splitName(t)
 	if t.WrittenAt != nil {
@@ -759,7 +760,8 @@ func show(tape string) string { return routes.TapesWith(routes.TapesView{Tape: t
 func newNotices(d data, t library.Tape, now time.Time) (all []NoticeVM) {
 	if !counts(t) {
 		all = append(all, newGone(t, d.collection(t.Collection).Kind == collection.Snapshot))
-		return append(append(all, newUnread(d, t)...), newMarkNotice(d, t, now)...)
+		all = append(all, newUnread(d, t)...)
+		return append(newUnlisted(d, t, all), newMarkNotice(d, t, now)...)
 	}
 	defer func() { all = append(all, newMarkNotice(d, t, now)...) }()
 	if drive := d.drive(t.ID); drive != nil {
@@ -795,7 +797,7 @@ func newNotices(d data, t library.Tape, now time.Time) (all []NoticeVM) {
 			Links: []ui.Link{{Label: copy.TapeSeeNew, Href: show(t.PartOf)}},
 		})
 	}
-	all = append(all, newUnread(d, t)...)
+	all = newUnlisted(d, t, append(all, newUnread(d, t)...))
 	if !d.copies(t).unknown() {
 		all = append(all, newCopiesNotice(d, t))
 	}
@@ -821,6 +823,44 @@ func newUnread(d data, t library.Tape) (all []NoticeVM) {
 		all = append(all, n)
 	}
 	return all
+}
+
+// unlisted says whether the catalog may lack files of a tape. Nobody can do anything about one that is gone.
+func unlisted(t library.Tape) bool { return t.Unlisted && t.Condition != library.Destroyed }
+
+// unlistedHelp says how the files of such a tape can still come into the catalog.
+func unlistedHelp(t library.Tape) string {
+	switch t.Condition {
+	case library.OK:
+		return copy.UnlistedCheck
+	case library.Lost:
+		return copy.UnlistedLost
+	case library.Damaged:
+		return copy.UnlistedDamaged
+	case library.Replaced:
+		return copy.UnlistedReplaced
+	case library.Retired:
+		return copy.UnlistedRetired
+	}
+	return ""
+}
+
+// newUnlisted adds to the notices that nobody knows everything that is on the tape. The details of a tape that
+// counts have a button for a check already, and the notice before this one can have it too.
+func newUnlisted(d data, t library.Tape, all []NoticeVM) []NoticeVM {
+	if !unlisted(t) {
+		return all
+	}
+	n := NoticeVM{Kind: ui.BoxWarn, Title: copy.UnlistedTitle(t.ID), Text: strings.TrimSpace(copy.UnlistedNote(t.ID) + " " + unlistedHelp(t))}
+	switch {
+	case counts(t) && t.CheckFailedAt != nil:
+		n.Text = copy.UnlistedUnread
+	case t.Condition == library.Damaged && d.cannotRead:
+		n.Text += " " + copy.TapeCannotCheck(t.ID)
+	case t.Condition == library.Damaged && !slices.ContainsFunc(all, func(n NoticeVM) bool { return n.Action.URL == routes.TapeCheck(t.ID) }):
+		n.Action = ui.Action{Label: copy.TapeCheckNow, Of: t.ID, URL: routes.TapeCheck(t.ID), Target: "#" + sse.ID(panelID, t.ID), Size: ui.Size44}
+	}
+	return append(all, n)
 }
 
 // newMarkNotice says what the note on an old tape says, and whether it is there, if the tape has one.

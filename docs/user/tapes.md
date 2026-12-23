@@ -137,6 +137,15 @@ An old tape whose files are on a newer one has the button **Nobody needs it** on
 
 If there is a sentence in place of the button, a job needs the tape, or the tape may be the last one with its files.
 
+## A tape that may have more files
+
+If the list on **Tapes** says **May have more files**, the catalog may not know everything that is on the tape. That can happen after you have [brought the catalog back from tapes](troubleshooting.md#without-a-backup): the list of files on the tape was damaged, or you went on without the tape.
+
+1. Choose the tape on **Tapes**. The page says what helps for this tape.
+2. If the tape counts, press **Check now** and insert it. The check reads the files that the catalog does not know, and adds them. If it is lost or was replaced, the page has a button that you press first.
+
+You should see the mark go away when the check is done. Before that, do not give up or erase the tape: nobody can say whether its files exist somewhere else.
+
 ## A full tape
 
 You do not have to watch how full a tape gets. tapeshelf fills it with whole items, and closes it when less is free than **Keep a volume open while more than** says, in the settings of the collection. The list on **Tapes** then says **Full** in place of **Open**.
@@ -221,5 +230,6 @@ On 2026-12-22, these steps were followed in a browser on tapeshelf with `TAPESHE
 | --- | --- |
 | a real drive and real tapes | none was there. The sentences that depend on one have a mark in the source of this page |
 | a slow folder with a real buffer | the folder was small and fast |
+| a tape that may have more files | the tests of tapeshelf recover a catalog with a damaged list and then follow the page, with simulated tapes |
 | a power cut, a write error, and a tape that ends too early | the tests of tapeshelf do this with simulated tapes |
 | other generations than LTO-5 | the simulated drive was one of LTO-5. The table of the tapes comes from the description of the product |

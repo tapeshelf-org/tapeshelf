@@ -101,6 +101,7 @@ func TestSteps(t *testing.T) {
 			p.Job = &job.Job{ID: 1, State: job.Waiting, Steps: []job.Step{{Detail: "The tape is worn out."}}}
 		}), "current todo todo todo", "", "The tape is worn out.", "Finish: 4 steps left"},
 		{"problem", recovered(t, fixture.Migration, set("T009", app.RecoveredOlder), func(p *progress) { p.Match, p.Problem = app.MatchWaits, "The disk is full." }), "done done current todo", "", "The disk is full.", "Finish: 2 steps left"},
+		{"problem and read", recovered(t, fixture.Migration, set("T009", app.RecoveredOlder), found(app.FoundRead), func(p *progress) { p.Match, p.Problem = app.MatchWaits, "Read it again." }), "done done current todo", "Read this tape", "Read it again.", "Finish: 2 steps left"},
 		{"reads the next", recovered(t, fixture.Everyday, func(p *progress) { p.Job = &job.Job{ID: 1} }), "done current todo todo", "", "Reading the tape in the drive.", "Finish: 3 steps left"},
 		{"in another order", recovered(t, fixture.Everyday, found(app.FoundUnread)), "done current todo todo", "Read this tape, Skip, T008 is not here", "T004 is in the drive and was not read yet.", "Finish: 3 steps left"},
 		{"skipped", recovered(t, fixture.Everyday, set("T008", app.RecoveredSkipped)), "done current todo todo", "I inserted T009, Skip, T009 is not here", "You go on without T008, so the catalog does not have what was written to it after Dec 12.", "Finish: 3 steps left"},

@@ -193,3 +193,121 @@ func (s *scenario) sameOn(tp *fake.Tape, name string, content []byte) bool {
 	}
 	return false
 }
+
+// After a recovery, the page Tapes names each tape of which the catalog may not know everything. What it says about
+// a tape helps, whatever has become of the tape, and "Nobody needs it" does not say that everything is safe.
+func TestThePageTapesNamesTapesWithoutAList(t *testing.T) {
+	t.Parallel()
+	const (
+		only   = "games/Game 01 (Europe)/disc.iso"
+		title  = "Nobody knows everything that is on T001"
+		marked = "May have more files"
+	)
+	page, panel := routes.TapesWith(routes.TapesView{Tape: "T001"}), "tapes-panel-T001"
+	for name, tt := range map[string]struct {
+		// becomes says what happens to T001 after the recovery, and helps does what the page says then, up to a
+		// check that adds the files.
+		becomes, helps func(s *scenario, tapes []*fake.Tape)
+	}{
+		"it counts": {helps: func(s *scenario, _ []*fake.Tape) {
+			s.wantPage(page, title, "A check reads these files and adds them to the catalog.")
+		}},
+		"it is lost": {
+			becomes: func(s *scenario, _ []*fake.Tape) {
+				send[api.Tape](s, http.MethodPost, "/api/v1/tapes/T001/lost", object{"reason": "lost"})
+			},
+			helps: func(s *scenario, _ []*fake.Tape) {
+				s.wantPage(page, title, "If you find the tape, mark it as found, and then check it.", "Mark it as found")
+				s.press("POST", routes.TapeFound("T001"), "recovery-lost-T001", nil, 200, "")
+			},
+		},
+		"it is damaged": {
+			becomes: func(s *scenario, _ []*fake.Tape) {
+				send[api.Tape](s, http.MethodPost, "/api/v1/tapes/T001/lost", object{"reason": "damaged"})
+			},
+			helps: func(s *scenario, tapes []*fake.Tape) {
+				s.wantPage(page, title, "if nothing at all is wrong with it, it counts again, and the check after that adds the other files")
+				if content, err := tapes[0].ReadFile(only); err != nil || len(content) == 0 { // somebody without tapeshelf
+					s.t.Errorf("%s has %d bytes, %v", only, len(content), err)
+				}
+				s.must(tapes[0].ClearFaults()) // such as in another drive
+				s.press("POST", routes.TapeCheck("T001"), panel, nil, 200, "T001")
+				s.insert(tapes[0])
+				s.wait(s.unfinished()[0].ID, "done")
+				s.want("after the first check", s.states()[:1], "T001 lto5 full")
+				s.wantPage(page, title)
+				s.drive.eject()
+			},
+		},
+		"it was replaced": {
+			becomes: func(s *scenario, tapes []*fake.Tape) {
+				s.must(tapes[0].MakeUnreadable(only, 100_000))
+				s.insert(tapes[0])
+				s.wait(s.check(), "done")
+				s.wantPage(page, title, "not all of them can be read", "mark it as damaged and rebuild it")
+				s.drive.eject()
+				send[api.Tape](s, http.MethodPost, "/api/v1/tapes/T001/lost", object{"reason": "damaged"})
+				s.feed(send[api.Job](s, http.MethodPost, "/api/v1/tapes/T001/rebuild", nil).ID, tapes, s.blank())
+				s.want("after the rebuild", s.states(), "T001 lto5 replaced", "T002 lto5 full", "T003 lto5 full")
+				s.must(tapes[0].ClearFaults())
+				s.drive.eject()
+			},
+			helps: func(s *scenario, _ []*fake.Tape) {
+				s.wantPage(page, title, "choose “I still have this tape”", "Nobody needs it")
+				s.wantPage(routes.Fragment("tapes-question-T001"), title, "I still have this tape")
+				s.press("POST", routes.TapeKeep("T001"), "recovery-lost-T001", nil, 200, "")
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			play(t, setup{}, func(t *testing.T, s *scenario) {
+				s.nas.games("games", 1)
+				games := s.collectSmall("PS5", collection.Archive, "games")
+				s.change(games, object{"keep_open_above_bytes": tapeSize - 1_000_000}) // full after one job
+				var tapes []*fake.Tape
+				for i := range 2 {
+					s.nas.games("games", i+1)
+					s.scan()
+					tp := s.blank()
+					s.drive.insert2(tp)
+					s.wait(s.archive(games), "done")
+					tapes = append(tapes, tp)
+				}
+				old := tapes[0]
+				s.must(os.RemoveAll(s.nas.path("games/Game 01 (Europe)")))
+				s.scan()
+				for _, tp := range tapes {
+					s.must(tp.Corrupt("_tapeshelf/catalog.db.zst", 100))
+				}
+				s.must(old.Corrupt("_tapeshelf/manifest.csv.zst", 100))
+				s.loseData()
+				for _, tp := range tapes {
+					s.readCatalog(tp)
+				}
+				send[struct{}](s, http.MethodPost, completeURL, object{"start_first_tape": false})
+				s.scan()
+				s.drive.eject()
+				if tt.becomes != nil {
+					tt.becomes(s, tapes)
+				}
+				s.wantPage("/tapes", marked)
+				tt.helps(s, tapes)
+				s.press("POST", routes.TapeCheck("T001"), panel, nil, 200, "T001")
+				s.insert(old)
+				s.wait(s.unfinished()[0].ID, "done")
+				all := s.library()
+				row, err := all.Tape(t.Context(), "T001")
+				s.must(err)
+				files, err := catalog.New(s.process.store).FilesAt(t.Context(), games, []string{only})
+				s.must(err)
+				if row.Unlisted || len(files) != 1 || !slices.ContainsFunc(files[only].Locations, func(l catalog.Location) bool { return l.Tape == row.Row }) {
+					t.Errorf("after the check, T001 is %+v, and the catalog has of %s %+v", row, only, files[only])
+				}
+				list, err := s.process.request(http.MethodGet, page, nil)
+				if s.must(err); strings.Contains(words(string(list)), marked) || strings.Contains(words(string(list)), title) {
+					t.Error("the page still says that T001 may have more files")
+				}
+			})
+		})
+	}
+}

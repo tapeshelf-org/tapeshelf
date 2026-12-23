@@ -66,6 +66,12 @@ func TestQuestion(t *testing.T) {
 			g.Elsewhere = catalog.Elsewhere{}
 			g.Tape.Usage.Capacity, g.Tape.Usage.Free = 1000, 400
 		}, 1, ui.BoxBad, "Nobody knows what is on T003", "Nobody needs it", "although nobody knows", "0"},
+		"question-unlisted": {func(g *app.GivingUp) { g.Tape.Unlisted = true },
+			1, ui.BoxBad, "Nobody knows everything that is on T003", "Nobody needs it", "Give up T003, although nobody knows everything that is on it?", "0"},
+		"question-unlisted-loses": {func(g *app.GivingUp) {
+			g.Tape.Condition, g.Tape.PartOf, g.Tape.Unlisted = library.OK, "T005", true
+			g.Elsewhere.OnNAS, g.Elsewhere.Nowhere = amount(97), amount(3)
+		}, 1, ui.BoxBad, "3 of the 100 files on T003 exist nowhere else.", "Give up 3 files", "with it 3 files that nothing else has, although nobody knows everything", "3"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			g, c := oldTape(), photos

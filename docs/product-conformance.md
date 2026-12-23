@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 22, 2026: 1385 decisions; 1362 with a test, 23 not testable here; none waits for an issue.
+As of December 22, 2026: 1390 decisions; 1367 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -529,6 +529,7 @@ As of December 22, 2026: 1385 decisions; 1362 with a test, 23 not testable here;
 | The log says that paths of files with the same content are lost with the list. | `internal/library/checking` `TestACheckLearnsWhatIsOnATape` |
 | If some of these files cannot be read, the check adds the others and fails, the tape is suspect, and the next check tries again. | `internal/library/checking` `TestACheckCannotLearnEverything`, `TestADeadTapeWithoutAList` |
 | Until then such a tape is neither copied, moved nor rebuilt; marked as damaged, it is rebuilt, and the job says that there can have been more. | `internal/collection/copying` `TestNoCopyOfATapeWithoutAList`; `internal/collection/rebuilding` `TestMoveRefusesATapeWithoutAList`, `TestRebuildATapeWithoutAList`; `internal/library/checking` `TestOthersDoNotTakeATapeWithoutAList` |
+| Tapes names each such tape that is not destroyed, in the list and in the details, and what it says helps for one that counts, is lost, damaged or replaced; for others it says how to read it without tapeshelf. | `internal/web/pages/tapes` `TestUnlisted`; `test/browser` `TestNobodyNeedsATape`; `test/e2e` `TestThePageTapesNamesTapesWithoutAList` |
 
 ### What is on every tape
 
@@ -897,6 +898,8 @@ As of December 22, 2026: 1385 decisions; 1362 with a test, 23 not testable here;
 | A tape without a copy counts as this library unless its number or volume belongs to another tape. | `internal/recovery` `TestAnotherLibrary` |
 | Two tapes are of the same library if their copies share a name or one knows the other tape; after the setup, nothing else is accepted, and a tape without evidence is told which one to read first. | `internal/recovery` `TestWhetherTwoTapesBelongTogether`, `TestALibraryWithTwoNames`; `test/e2e` `TestTheCopiesCanBeReadLater` |
 | The recovered catalog is put in place in one step, survives a power cut anywhere, and a newer tape can repeat it. | `internal/recovery` `TestSettleAgain`, `TestGoesOnAfterAPowerCut`; `test/e2e` `TestRecoverTheCatalog` |
+| If it cannot be put in place, the page says to make room only if there is none, and otherwise to read a tape again, which then helps without a restart. | `internal/recovery` `TestSettleFails`, `TestAfterSettleHasFailed`; `internal/web/pages/recovery` `TestSteps` |
+| FRESH works after such a failure. | `internal/recovery` `TestStartFreshAfterSettleHasFailed` |
 | Jobs unfinished at the copy are cancelled, and their files wait again. | `internal/recovery` `TestUnfinishedJobsEnd` |
 | A scan compares the NAS by itself; known files are not opened; what is on tape is never queued again. | `internal/recovery` `TestComparesWithTheNAS`, `TestRecoverAMillionFiles` (make test-scale); `internal/scan` `TestTheNASIsThereAfterARecovery` |
 | A folder counts as not seen until a scan finds at least half its files with the same names and sizes. | `internal/scan` `TestTheNASIsNotThereAfterARecovery`, `TestTheNASIsThereAfterARecovery` |
@@ -1714,6 +1717,7 @@ As of December 22, 2026: 1385 decisions; 1362 with a test, 23 not testable here;
 | "Later" writes the note the next time the tape is inserted. | `internal/library` `TestDecideAboutAnOldTape`; `internal/tape/marking` `TestMarkLater` |
 | "Nobody needs it" retires the tape without erasing; refused while a job needs it or if its files are nowhere else, unless counted. | `internal/library` `TestDecideAboutAnOldTape`, `TestATapeThatAJobNeedsIsNotDiscarded` |
 | The button "Nobody needs it" is only on Tapes for a replaced tape and an older copy; it asks first and says what is gone and what happens. | `internal/library` `TestGiveUpAnOldTape`, `TestOnlyOldTapesAreGivenUp`; `internal/web/pages/tapes` `TestQuestion`, `TestDialogToGiveUpATape`; `test/browser` `TestNobodyNeedsATape`; `test/e2e` `TestNobodyNeedsAnOldTape` |
+| The question says that nobody knows everything that is on the tape, also if the catalog knows some files, and asks twice. | `internal/web/pages/tapes` `TestQuestion` (cases "question-unlisted"); `test/e2e` `TestThePageTapesNamesTapesWithoutAList` |
 | The number of files that exist nowhere else is counted again when the tape is retired; if it differs, nothing happens and the question has the new one. | `internal/library` `TestTheNumberOfFilesIsCountedAgain`; `internal/web/pages/tapes` `TestGiveUp`; `test/browser` `TestNobodyNeedsATape`; `test/e2e` `TestNobodyNeedsAnOldTape` |
 | In place of the button, the page says that a job needs the tape, that it may be all that is left of its volume, or that it has the only copy of a snapshot. | `internal/library` `TestATapeThatAJobNeedsIsNotGivenUp`, `TestTheLastTapeIsNotGivenUp`, `TestATapeWithTheOnlySnapshotIsNotGivenUp`; `internal/web/pages/tapes` `TestWhyNobodyCanGiveUpATape` |
 | A tape that a waiting job has left in the drive is looked at again after somebody has taken it out and inserted it. | `internal/job` `TestAWrongTapeOfTheCatalogStays`; `test/e2e` `TestNobodyNeedsAnOldTape` |

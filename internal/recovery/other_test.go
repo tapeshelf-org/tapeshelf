@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -495,5 +496,68 @@ func TestSettleFails(t *testing.T) {
 		r.must(os.WriteFile(prepared, good, 0o600))
 		r.restart()
 		r.has(true, "T001 source")
+	})
+}
+
+// What the page says when the recovered catalog could not be put in place is true for the reason, and what it says
+// helps, without a restart by hand.
+func TestAfterSettleHasFailed(t *testing.T) {
+	t.Parallel()
+	const room, again = "Make room", "Read any of the tapes again"
+	for name, tt := range map[string]struct {
+		err         error // in place of the one of Settle
+		says, never string
+	}{
+		"damaged, and read again":       {nil, again, room},
+		"no room for the database":      {fmt.Errorf("replace: %w", store.ErrNoRoom), room, again},
+		"no room for a file":            {&os.PathError{Op: "write", Path: "x", Err: syscall.ENOSPC}, room, again},
+		"no right to write to the file": {&os.PathError{Op: "write", Path: "x", Err: syscall.EACCES}, again, room},
+	} {
+		t.Run(name, func(t *testing.T) {
+			with(t, func(r *rig) {
+				tp := r.one()
+				r.lose()
+				r.recovery.Again = func() {}
+				r.read(tp)
+				r.close()
+				r.must(os.WriteFile(filepath.Join(r.data, Folder, prepareFolder, store.FileName), []byte("this is no database, whatever happened to it"), 0o600))
+				r.open(r.data)
+				if tt.err != nil {
+					r.recovery.Failed = tt.err
+				}
+				s, err := r.recovery.State(r.Context())
+				if r.must(err); !strings.Contains(s.Problem, tt.says) || strings.Contains(s.Problem, tt.never) {
+					r.Errorf("the problem is %q", s.Problem)
+				}
+				r.read(tp)
+				if s, err := r.recovery.State(r.Context()); err != nil || s.Problem != "" || !s.InUse || r.rounds != 1 {
+					r.Errorf("after reading the tape again, the state is %+v, %v, after %d rounds", s, err, r.rounds)
+				}
+			})
+		})
+	}
+}
+
+// The catalog of a first tape is in use, and the one with a second tape cannot take its place. Somebody can still
+// start with an empty one.
+func TestStartFreshAfterSettleHasFailed(t *testing.T) {
+	with(t, func(r *rig) {
+		games, docs, _ := r.three()
+		r.lose()
+		r.read(games)
+		r.has(true, "T001 source")
+		r.recovery.Again = func() {}
+		r.read(docs)
+		r.close()
+		r.must(os.WriteFile(filepath.Join(r.data, Folder, prepareFolder, store.FileName), []byte("this is no database, whatever happened to it"), 0o600))
+		r.open(r.data)
+		if s, err := r.recovery.State(r.Context()); err != nil || s.Problem == "" {
+			r.Errorf("the state is %+v, %v", s, err)
+		}
+		r.must(r.recovery.StartFresh(r.Context(), Word))
+		r.wait(time.Second)
+		if s, err := r.recovery.State(r.Context()); err != nil || s.Problem != "" || len(s.Tapes) > 0 || len(r.rows("SELECT * FROM tapes")) > 0 {
+			r.Errorf("afterwards the state is %+v, %v", s, err)
+		}
 	})
 }

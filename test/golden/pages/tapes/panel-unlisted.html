@@ -1,0 +1,69 @@
+<section id="tapes-panel-T001" aria-label="Details of the tape">
+  <div class="box box--strong">
+    <div>
+      <div class="tapes-head">
+        <h2>
+          <b>PS5</b>
+          &#32;Vol. 1
+        </h2>
+        <code>T001</code>
+      </div>
+      <p class="caption" role="status">Damaged · 1.46 TB · 96 items · Home</p>
+    </div>
+    <div class="box box--warn">
+      <h3>Does not count any more</h3>
+      <p class="small">This tape is marked as damaged, so its files do not count as archived.</p>
+      <div class="row">
+        <a class="btn btn--solid" href="/tapes/T001/rebuild">Rebuild it</a>
+      </div>
+    </div>
+    <div class="box box--warn">
+      <h3>Nobody knows everything that is on T001</h3>
+      <p class="small">T001 can have files that the catalog does not know: the list of them was damaged, or nobody has read it. So nobody can say whether they exist somewhere else. A rebuild copies only the files that the catalog knows. So check the tape first: if nothing at all is wrong with it, it counts again, and the check after that adds the other files. If something is wrong, you can still copy them yourself. Mount the tape with LTFS on any computer and open /_tapeshelf/README.txt. The list of files is a CSV file that zstd has compressed, and small files are in ordinary tar files.</p>
+      <div class="row">
+        <button type="button" id="tapes-panel-T001:post:/tapes/T001/check" class="btn btn--44" hx-action="/tapes/T001/check" hx-method="post" hx-target="#tapes-panel-T001" hx-swap="outerMorph" hx-sync="drop" aria-label="Check now, T001">Check now</button>
+      </div>
+    </div>&#32;
+    <dl class="kv">
+      <dt>Collection</dt>
+      <dd>
+        <a href="/collections/ps5/settings">PS5</a>&#32;
+      </dd>
+      <dt>Last check</dt>
+      <dd>&#32;Dec 9, 2025 · written and read back, 96 of 96 items OK</dd>
+      <dt>Barcode</dt>
+      <dd>
+        <code>T00001L5</code>
+        &#32;· 7 loads
+      </dd>
+    </dl>
+    <div class="box box--inset">
+      <div class="tapes-readable">
+        <h3>Readable without tapeshelf</h3>
+        <code>/_tapeshelf/</code>
+      </div>
+      <ul class="tapes-files">
+        <li>
+          <code>README.txt</code>
+          &#32;what this is, how to get files back
+        </li>
+        <li>
+          <code>manifest.csv.zst</code>
+          &#32;12,903 files in 96 items, with sha256
+        </li>
+        <li>
+          <code>catalog.db.zst</code>
+          &#32;1 tape, as of Dec 9, 2025
+        </li>
+      </ul>
+      <p class="hint">
+        Kept in the tape&#39;s small index area, so it reads in seconds. The cartridge chip also says&#32;
+        <span class="soft">PS5 Vol. 1</span>
+        .
+      </p>
+    </div>
+    <div class="row">
+      <a class="btn btn--44" href="/tapes/T001/files">Browse files</a>
+    </div>&#32;
+  </div>
+</section>

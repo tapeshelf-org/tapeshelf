@@ -136,7 +136,7 @@ Every tape has a copy of the whole catalog from the day on which it was written.
    ![The page Rebuild your catalog from tapes, with the four steps, the tapes in the catalog, and which ones may have something newer](screenshots/27-RebuildCatalog.png)
 
 3. Press **Read this tape**. Reading the copy is short, but winding the tape is not. <!-- hardware: how long it takes to read the catalog from a full tape -->
-4. The page now has a list of your tapes. If one of them may have something newer, it asks for it. Insert it and press the button that begins with "I inserted". If you do not have it here, press the one that begins with "Skip"; you can read it on any later day.
+4. The page now has a list of your tapes. If one of them may have something newer, it asks for it. Insert it and press the button that begins with "I inserted". If you do not have it here, press the one that begins with "Skip". On any later day, choose the tape on **Tapes** and press **Check now**.
 5. When no tape is asked for any more, tapeshelf starts again by itself, with your catalog. It then compares the catalog with the files on the NAS. You do not have to wait for that.
 6. Go through **Check the settings**. The addresses for messages, the commands before a snapshot and the API tokens are on no tape, because a tape can come into other hands. Set them again.
 7. Press **Finish**. Nothing is written to a tape by itself before that.

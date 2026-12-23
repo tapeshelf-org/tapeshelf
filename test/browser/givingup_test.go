@@ -32,6 +32,8 @@ type oldTapes struct {
 	mu   sync.Mutex
 	lost int64 // files that only T003 has
 	gone bool  // nobody needs T003
+	// unlisted means that the catalog may lack files of it.
+	unlisted bool
 }
 
 func (a *oldTapes) Tapes(ctx context.Context) ([]library.Tape, error) {
@@ -43,6 +45,7 @@ func (a *oldTapes) Tapes(ctx context.Context) ([]library.Tape, error) {
 			continue
 		}
 		all[i].Condition, all[i].State, all[i].ReplacedBy, all[i].NextCheckAt = library.Replaced, library.State(library.Replaced), "T005", nil
+		all[i].Unlisted = a.unlisted
 		if a.gone {
 			all[i].Condition, all[i].State = library.Retired, library.State(library.Retired)
 		}
@@ -148,4 +151,25 @@ func TestNobodyNeedsATape(t *testing.T) {
 	p.waitUntil("the page opens with the question", shows(dialog, "3 of the 24,204 files on T003 exist nowhere else."))
 	p.click(dialog + " .dialog-head [data-close]")
 	p.waitUntil("the address is that of the page", `location.pathname + location.search === "`+page+`"`)
+
+	// Nobody knows everything that is on it.
+	a.mu.Lock()
+	a.unlisted = true
+	a.mu.Unlock()
+	p = open(t, server+routes.Tapes())
+	p.waitUntil("the list says it", shows("#tapes-list-row-T003", "May have more files"))
+	p.widen(390)
+	if wide := value[string](p, tooWide); wide != "" {
+		t.Errorf("the list is too wide: %s", wide)
+	}
+	p = open(t, server+page)
+	p.waitUntil("the list and the details say it", shows("#tapes-list-row-T003", "May have more files")+" && "+shows(".tapes-one", "Nobody knows everything that is on T003"))
+	p.click(opener)
+	p.waitUntil("the question says it too", shows(dialog, "T003 can have files that the catalog does not know"))
+	for _, width := range []int{390, 1300} {
+		p.widen(width)
+		if wide := value[string](p, tooWide); wide != "" {
+			t.Errorf("at %d px, the page is too wide: %s", width, wide)
+		}
+	}
 }

@@ -112,6 +112,9 @@ templ listRow(row RowVM) {
 				} else {
 					@ui.PillSmall(row.Kind, row.KindTone)
 				}
+				if row.Unlisted {
+					@ui.PillSmall(copy.TapesUnlisted, ui.Warn)
+				}
 				if row.About != "" {
 					<span class="hint">{ row.About }</span>
 				}

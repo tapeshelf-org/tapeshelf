@@ -264,6 +264,9 @@ func newSteps(p progress, now time.Time) StepsVM {
 		}
 		if i == done && p.Problem != "" {
 			s.Texts = append(s.Texts, p.Problem)
+			if p.Job == nil && p.Found != nil && p.Found.Kind == app.FoundRead { // any other tape has the button in its step
+				s.Actions = append(s.Actions, read(copy.RecoveryReadButton, ""))
+			}
 		}
 	}
 	return vm

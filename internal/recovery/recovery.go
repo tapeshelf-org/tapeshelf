@@ -278,7 +278,10 @@ func (r *Recovery) State(ctx context.Context) (s State, err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.Failed != nil {
-		s.Problem = "The catalog was prepared, but could not be put in place: " + r.Failed.Error() + ". Make room in the data folder and restart tapeshelf."
+		s.Problem = "The catalog was prepared, but could not be put in place, and the log of tapeshelf says why. Read any of the tapes again: that prepares the catalog once more."
+		if errors.Is(r.Failed, errNoRoom) || store.OutOfRoom(r.Failed) {
+			s.Problem = "The catalog was prepared, but could not be put in place, because the data folder has no room for it. Make room there, and restart tapeshelf."
+		}
 	}
 	p, err := r.prepared()
 	if err != nil || p == nil {
@@ -481,6 +484,9 @@ func (r *Recovery) StartFresh(ctx context.Context, word string) error {
 	if err != nil {
 		return err
 	}
+	r.mu.Lock()
+	r.Failed = nil // that was another catalog
+	r.mu.Unlock()
 	r.Bus.Publish(events.SetupUpdated{})
 	r.look(ctx)
 	return nil

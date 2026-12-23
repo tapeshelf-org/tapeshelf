@@ -104,7 +104,10 @@ func (r *Recovery) prepare(ctx context.Context, say func(string)) error {
 	if err != nil {
 		return err
 	}
-	if last == nil || last.MadeOf != p.madeOf() {
+	r.mu.Lock()
+	failed := r.Failed != nil // maybe because of what was prepared
+	r.mu.Unlock()
+	if last == nil || failed || last.MadeOf != p.madeOf() {
 		say("Making the catalog from what the tapes say.")
 		if last, err = r.make(ctx, p); errors.Is(err, errDropped) {
 			return r.prepare(ctx, say) // without the tape that was not ours
@@ -118,7 +121,11 @@ func (r *Recovery) prepare(ctx context.Context, say func(string)) error {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return writeJSON(r.path(preparedFile), last)
+	if err := writeJSON(r.path(preparedFile), last); err != nil {
+		return err
+	}
+	r.Failed = nil
+	return nil
 }
 
 // hasOf says whether the catalog has everything on a tape.
