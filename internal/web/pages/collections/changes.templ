@@ -88,15 +88,28 @@ templ changesRow(row ChangesRowVM) {
 		</td>
 		<td class="changes-wide">
 			<span class={ "text-" + string(row.WaitsTone) }>{ row.Waits }</span>
+			if row.Why.Label != "" {
+				· <a href={ row.Why.Href } aria-label={ copy.CollectionOf(row.Why.Label, row.Name) }>{ row.Why.Label }</a>
+			}
 			if row.Later != "" {
 				<span class="muted">· <a href={ row.LaterURL }>{ row.Later }</a>, { row.LaterSize }</span>
 			}
 		</td>
 		<td class="changes-wide">
-			if row.CopyTone == ui.Muted {
-				<span class="muted">{ row.Copy }</span>
-			} else {
-				<span class={ "text-" + string(row.CopyTone) }>{ row.Copy }</span>
+			for i, note := range row.Copies {
+				if i > 0 {
+					{ " · " }
+				}
+				<span class={ changesTone(note.Tone) }>
+					if note.Volumes != "" {
+						{ note.Volumes }:
+					}
+					if note.URL != "" {
+						<a href={ note.URL }>{ note.Copy }</a>
+					} else {
+						{ note.Copy }
+					}
+				</span>
 			}
 		</td>
 	</tr>

@@ -14,7 +14,7 @@ const (
 	NotQueuedSoon       = "in a moment"
 	NotQueuedSoonNote   = "enough is waiting, so its job is about to be added"
 	NotQueuedStopped    = "stopped"
-	NotQueuedStopNote   = "nothing more of it is written until it is active again"
+	NotQueuedStopNote   = "nothing more is written until it is active again, and its tapes stay"
 	NotQueuedLater      = "later"
 	NotQueuedLaterNote  = "no tape is planned until you start it"
 	NotQueuedUnticked   = "nothing new is ticked, so nothing is written"

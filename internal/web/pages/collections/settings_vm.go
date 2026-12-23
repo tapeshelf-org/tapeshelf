@@ -1,7 +1,6 @@
 package collections
 
 import (
-	"cmp"
 	"maps"
 	"net/url"
 	"path"
@@ -14,11 +13,11 @@ import (
 
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
-	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
+	jobspage "github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
@@ -569,7 +568,7 @@ type SideVM struct {
 // TapeVM is a volume: its first tape, and how it is.
 type TapeVM struct{ Volume, Text, Tape string }
 
-func newSide(c collection.Collection, jobs []job.Job) SideVM {
+func newSide(c collection.Collection, k jobspage.Known) SideVM {
 	vm := SideVM{
 		ID: sse.ID(sideID, c.ID), Version: strconv.FormatInt(c.Version, 10), JobsURL: routes.Jobs(),
 		TapesURL: routes.TapesWith(routes.TapesView{Collection: c.ID}), Stopped: c.State == collection.Stopped,
@@ -580,10 +579,10 @@ func newSide(c collection.Collection, jobs []job.Job) SideVM {
 		vm.Older, volumes = copy.CollectionSideMore(format.Count(n), n == 1), volumes[n:]
 	}
 	for _, v := range volumes {
-		vm.Tapes = append(vm.Tapes, newTape(c, v))
+		vm.Tapes = append(vm.Tapes, newTape(c, v, k))
 	}
 	var numbers []string
-	for _, j := range jobs {
+	for _, j := range k.Jobs {
 		if j.Collection == c.ID {
 			numbers = append(numbers, "#"+strconv.FormatInt(j.ID, 10))
 		}
@@ -618,28 +617,21 @@ func deleteAction(c collection.Collection, target string) *ui.Action {
 	}
 }
 
-func newTape(c collection.Collection, v library.Volume) TapeVM {
-	vm := TapeVM{Volume: copy.CollectionVolumeName(v.Numbers())}
-	if len(v.Copies) > 0 {
-		vm.Tape = v.Copies[0].Tape
-	}
-	if v.OnlyOlder {
-		vm.Tape = v.Older[0].Tape
-	}
-	if v.State == library.VolumePlanned {
+func newTape(c collection.Collection, v library.Volume, k jobspage.Known) TapeVM {
+	s := k.Volume(c, v)
+	vm := TapeVM{Volume: s.Title, Tape: s.Tape, Text: s.Is}
+	switch {
+	case s.Planned:
 		vm.Text = copy.CollectionSideQueued
+		if len(v.Copies) > 0 {
+			vm.Tape = v.Copies[0].Tape
+		}
 		return vm
+	case s.Used != "":
+		vm.Text = copy.CollectionVolumeHas(s.Used, s.Is)
 	}
-	state := map[library.VolumeState]string{
-		library.VolumeOpen: copy.CollectionVolumeOpen, library.VolumeReplaced: copy.CollectionVolumeReplaced,
-	}[v.State]
-	if v.OnlyOlder {
-		state = copy.CollectionVolumeLeft
+	if v.State != library.VolumeReplaced && v.Empty() == nil {
+		vm.Text += " · " + copiesBadge(s)
 	}
-	parts := []string{format.Bytes(v.Usage.Used()), cmp.Or(state, copy.CollectionSideFull)}
-	if badge, _ := copiesBadge(c, v, nil); badge != "" {
-		parts = append(parts, badge)
-	}
-	vm.Text = strings.Join(parts, " · ")
 	return vm
 }

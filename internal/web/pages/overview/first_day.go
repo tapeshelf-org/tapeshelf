@@ -201,7 +201,7 @@ func inDays(n int) string {
 
 // newFirstCollections has them in the order of the plan, then those for later.
 func newFirstCollections(o app.Overview, d rowData) CollectionsVM {
-	p, jobs := o.FirstDay.Plan, ofCollections(d.jobs)
+	p, jobs := o.FirstDay.Plan, ofCollections(d.known.Jobs)
 	vm := CollectionsVM{Note: copy.FirstDayOrder, Link: ui.Link{Label: copy.FirstDayChange, Href: routes.Jobs()}}
 	if !slices.ContainsFunc(jobs, func(j job.Job) bool { return j.State == job.Queued }) {
 		vm.Link.Href = routes.SetupPlan() // the jobs come later, in the order of the plan
@@ -210,21 +210,21 @@ func newFirstCollections(o app.Overview, d rowData) CollectionsVM {
 		vm.Note, vm.Link = "", ui.Link{Label: copy.OverviewManage, Href: routes.Collections()}
 	}
 	find := func(id string) int {
-		return slices.IndexFunc(d.all, func(c collection.Collection) bool { return c.ID == id })
+		return slices.IndexFunc(d.known.All, func(c collection.Collection) bool { return c.ID == id })
 	}
-	numbers := firstNumbers(o, d.all)
+	numbers := firstNumbers(o, d.known.All)
 	for i, r := range p.Order {
 		at := find(r.Collection)
 		if at < 0 {
 			continue // it was deleted a moment ago
 		}
-		c := d.all[at]
+		c := d.known.All[at]
 		row := newRow(c, d)
 		row.Volumes = nil
 		next := false // it gets the next blank tape
 		for n := range r.Tapes {
 			if v := slices.IndexFunc(c.Volumes, func(v library.Volume) bool { return v.Number == n+1 && v.State != library.VolumePlanned }); v >= 0 {
-				row.Volumes = append(row.Volumes, newVolume(c.Volumes[v], c.Copies, d))
+				row.Volumes = append(row.Volumes, newVolume(c, c.Volumes[v], d))
 				continue
 			}
 			number := numbers[volumeOf{r.Collection, n + 1}]
@@ -232,7 +232,7 @@ func newFirstCollections(o app.Overview, d rowData) CollectionsVM {
 			if number.next {
 				note, next = join(note, copy.FirstDayNext), true
 			}
-			row.Volumes = append(row.Volumes, ui.VolumeProps{Title: copy.OverviewVolume(format.Count(n + 1)), State: ui.VolumePlanned, Note: note})
+			row.Volumes = append(row.Volumes, ui.VolumeProps{Title: copy.CollectionVolumeName(format.Count(n + 1)), State: ui.VolumePlanned, Note: note})
 		}
 		begun := slices.ContainsFunc(jobs, func(j job.Job) bool {
 			return j.Collection == c.ID && j.State != job.Queued && j.State != job.Scheduled
@@ -253,7 +253,7 @@ func newFirstCollections(o app.Overview, d rowData) CollectionsVM {
 	}
 	for _, r := range p.Later {
 		if at := find(r.Collection); at >= 0 {
-			vm.Rows = append(vm.Rows, newRow(d.all[at], d))
+			vm.Rows = append(vm.Rows, newRow(d.known.All[at], d))
 		}
 	}
 	return vm

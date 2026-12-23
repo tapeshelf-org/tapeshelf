@@ -303,23 +303,17 @@ func onlyForOneCopy(o app.Overview) (app.MissingCopy, bool) {
 
 // rowData is what the rows are made from.
 type rowData struct {
-	all      []collection.Collection
-	jobs     []job.Job // that have not ended
-	waits    []collection.NotQueued
+	known    jobs.Known
 	drives   []drives.Drive
 	previews *preview.Status // nil if this instance makes none
 	// snapshots are how many each tape has, by its number. They are only loaded if a collection
 	// of snapshots has a volume.
 	snapshots map[string]int
-	// copies are those that no job makes, with the reason. They are only loaded if a volume
-	// misses a copy.
-	copies []app.CopyDue
-	now    time.Time
 }
 
 func newCollections(d rowData) CollectionsVM {
 	vm := CollectionsVM{Note: copy.OverviewCollectionsNote, Link: ui.Link{Label: copy.OverviewManage, Href: routes.Collections()}}
-	for _, c := range d.all {
+	for _, c := range d.known.All {
 		vm.Rows = append(vm.Rows, newRow(c, d))
 	}
 	return vm
@@ -357,10 +351,11 @@ func newRow(c collection.Collection, d rowData) RowVM {
 		default:
 			written++
 		}
-		row.Volumes = append(row.Volumes, newVolume(v, c.Copies, d))
+		row.Volumes = append(row.Volumes, newVolume(c, v, d))
 	}
-	if next, ok := nextVolume(c); ok {
-		row.Volumes = append(row.Volumes, next)
+	// There is little room, so only a volume that needs more waiting is here.
+	if next, ok := d.known.NextVolume(c); ok && next.ByAmount {
+		row.Volumes = append(row.Volumes, ui.VolumeProps{Title: next.Title, State: ui.VolumePlanned, Note: next.Note})
 	}
 	if c.Kind != collection.Snapshot {
 		if written == 0 {
@@ -377,198 +372,54 @@ func newRow(c collection.Collection, d rowData) RowVM {
 	return row
 }
 
-// newVolume has how many copies there are. keeps is how many the collection keeps.
-func newVolume(v library.Volume, keeps int, d rowData) ui.VolumeProps {
-	connected := d.drives
-	p := ui.VolumeProps{Title: copy.OverviewVolume(v.Numbers())}
-	have, lost, making, queued := v.GoodCopies(), false, false, ""
-	for _, c := range v.Copies {
-		making = making || c.Number > 1 && c.Works
-		switch c.State {
-		case library.CopyWritten:
-			p.Code = cmp.Or(p.Code, c.Tape)
-			if slices.ContainsFunc(connected, func(d drives.Drive) bool { return d.Loaded != nil && d.Loaded.Tape == c.Tape }) {
-				p.State, p.Code, p.NoteStrong = ui.VolumeCurrent, c.Tape, copy.OverviewInDrive
-			}
-		case library.CopyLost:
-			lost = true
-		case library.CopyQueued:
-			if c.Queued() || c.Job != 0 { // else somebody has cancelled it halfway
-				queued = cmp.Or(queued, c.Tape)
-			}
-		}
-	}
-	if v.State == library.VolumePlanned {
-		p.State, p.Note = ui.VolumePlanned, copy.OverviewVolumeQueued(queued)
+// newVolume has how many copies there are, and in words what becomes of the others.
+func newVolume(c collection.Collection, v library.Volume, d rowData) ui.VolumeProps {
+	s := d.known.Volume(c, v)
+	p := ui.VolumeProps{Title: s.Title, Code: s.Tape, Note: join(s.Used, s.Is), Pct: s.Pct, Fill: s.Fill, BarLabel: copy.OverviewFull(strconv.Itoa(s.Pct))}
+	if s.Planned {
+		p.State, p.BarLabel = ui.VolumePlanned, ""
 		return p
 	}
-
-	want := len(v.Copies) + v.OlderSets
-	if v.Chains {
-		want = max(have, keeps)
+	if s.Used == "" {
+		p.BarLabel = s.Is
 	}
-	p.Badge = copy.OverviewCopiesShort(format.Count(have), format.Count(want))
-	p.BadgeMeaning = copy.OverviewCopiesOf(format.Count(have), countCopies(want))
-	closed := v.State == library.VolumeClosed
-	if empty := v.Empty(); empty != nil {
-		p.BarLabel, p.Note = copy.OverviewFull("0"), copy.OverviewIsEmpty
-		if empty.Works {
-			p.Note = copy.OverviewIsWritten
-		}
-		if p.NoteStrong != "" {
-			p.Note += " · "
-		}
-		return p
+	if i := slices.IndexFunc(v.Copies, func(one library.Copy) bool {
+		return one.State == library.CopyWritten && slices.ContainsFunc(d.drives, func(d drives.Drive) bool { return d.Loaded != nil && d.Loaded.Tape == one.Tape })
+	}); i >= 0 {
+		p.State, p.Code, p.NoteStrong = ui.VolumeCurrent, v.Copies[i].Tape, copy.OverviewInDrive
 	}
-	switch {
-	case have >= want:
-		if want > 1 {
-			p.BadgeTone = ui.Ok
-		}
-	case v.Chains && have > 0:
-		p.BadgeTone = ui.Muted // nothing is copied, and only the newest snapshot still goes on another tape
-		if queued != "" {
-			p.BadgeMeaning += ", " + copy.OverviewCopyQueued
-		}
-	case !lost && !closed:
-		p.BadgeMeaning += ", " + copy.OverviewCopyWhenFull
-	default:
-		p.BadgeTone = ui.Bad
-		if making {
-			p.BadgeMeaning += ", " + copy.OverviewCopyMaking
-		} else if queued != "" {
-			p.BadgeMeaning += ", " + copy.OverviewCopyQueued
-		}
+	p.Badge = copy.OverviewCopiesShort(format.Count(s.Have), format.Count(s.Want))
+	p.BadgeMeaning, p.BadgeTone, p.BadgeURL = copy.OverviewCopiesOf(format.Count(s.Have), countCopies(s.Want)), s.CopyTone(), s.CopyURL()
+	if lacks := s.CopyText(); lacks != "" {
+		p.BadgeMeaning += ", " + lacks
 	}
-
-	if v.OnlyOlder {
-		p.Code, p.Pct, p.Fill = v.Older[0].Tape, format.Percent(v.Usage.Used(), v.Usage.Capacity), ui.FillGrey
-		p.BarLabel, p.Note = copy.OverviewFull(strconv.Itoa(p.Pct)), join(format.Bytes(v.Usage.Used()), copy.OverviewIsLeft)
-		return p
-	}
-	if have == 0 {
-		p.Note, p.BarLabel, p.Fill = copy.OverviewIsLost, copy.OverviewIsLost, ui.FillRed
-		return p
-	}
-	p.Pct = format.Percent(v.Usage.Used(), v.Usage.Capacity)
-	p.BarLabel = copy.OverviewFull(strconv.Itoa(p.Pct))
-	state, snaps := copy.OverviewIsOpen, ""
 	if n := d.snapshots[p.Code]; v.Chains && n > 0 {
 		// The number of snapshots says more than "open", and the bar says how full it is.
-		state, snaps = "", format.CountOf(n, copy.OverviewSnap, copy.OverviewSnaps)
+		snaps := format.CountOf(n, copy.OverviewSnap, copy.OverviewSnaps)
+		if p.Note = join(s.Used, s.Is, snaps); v.State == library.VolumeOpen {
+			p.Note = join(s.Used, snaps)
+		}
 	}
-	if closed {
-		state, p.Fill = copy.OverviewIsFull, ui.FillGrey
-	}
-	p.Note = join(format.Bytes(v.Usage.Used()), state, snaps)
 	if p.NoteStrong != "" {
-		p.Note = format.Bytes(v.Usage.Used()) + " · "
+		p.Note = cmp.Or(s.Used, s.Is) + " · "
 	}
 	return p
 }
 
-// nextVolume is the volume that begins when enough is waiting.
-func nextVolume(c collection.Collection) (ui.VolumeProps, bool) {
-	a, last := c.Settings.Archive, 0
-	for _, v := range c.Volumes {
-		last = max(last, v.Number)
-		if v.GetsMore() || v.State == library.VolumePlanned {
-			return ui.VolumeProps{}, false
-		}
-	}
-	if a == nil || c.State != collection.Active || c.Statistics.WaitingBytes == 0 || c.Statistics.WaitingBytes >= a.StartVolumeAt {
-		return ui.VolumeProps{}, false
-	}
-	return ui.VolumeProps{
-		Title: copy.OverviewVolume(format.Count(last + 1)), State: ui.VolumePlanned, Note: copy.OverviewVolumeStartsAt(format.Bytes(a.StartVolumeAt)),
-	}, true
-}
-
-// copyJobs are the kinds of the jobs for copies 2 and 3. docs/api.md has them.
-var copyJobs = []string{"copy", "snapshot_copy"}
-
-// newState looks for the first of these: a job that has begun, the decision not to
-// write, a job in the queue, what waits.
+// newState adds to what every page says about a collection what only this row has: how far the
+// previews are, and the copies, because the chip of a volume has only their number.
 func newState(c collection.Collection, d rowData) StateVM {
-	var begun []job.Job // of any collection
-	var mine, queued, scheduled *job.Job
-	for i, j := range d.jobs {
-		own := j.Collection == c.ID
-		switch j.State {
-		case job.Queued:
-			if own && queued == nil && !slices.Contains(copyJobs, j.Kind) {
-				queued = &d.jobs[i]
-			}
-		case job.Scheduled:
-			if own && scheduled == nil {
-				scheduled = &d.jobs[i]
-			}
-		default:
-			begun = append(begun, j)
-			if own && (mine == nil || mine.State != job.Running && j.State == job.Running) {
-				mine = &d.jobs[i]
-			}
-		}
+	s := d.known.State(c, collectionsID)
+	vm := StateVM{State: s.State, Tone: s.Tone, Pill: s.Place, Link: s.Link, Action: s.Action}
+	previews := ""
+	if c.Kind == collection.Photos && c.State == collection.Active && c.Statistics.WaitingBytes > 0 && s.Link.Label == "" {
+		previews = previewsNote(c, d.previews)
 	}
-
-	waits, copies := c.Statistics.WaitingBytes, copiesNote(c, d.copies)
-	switch {
-	case mine != nil:
-		return stateOfJob(*mine, c.Name, copies)
-	case c.State == collection.Stopped:
-		return StateVM{State: copy.OverviewStopped, Note: copy.OverviewStoppedNote, Tone: ui.Muted}
-	case queued != nil:
-		vm := StateVM{State: copy.OverviewToAdd(format.Bytes(waits)), Tone: ui.Warn, Pill: copy.OverviewQueuedAs(format.Ordinal(queued.Position))}
-		if queued.Position <= 1 {
-			vm.Pill = copy.OverviewQueuedNext
-		}
-		vm.Note = join(whyQueued(c, d.all, *queued, begun), previewsNote(c, d.previews), copies)
-		return vm
-	case c.Kind == collection.Snapshot:
-		vm := StateVM{State: copy.OverviewChanged(format.Bytes(waits)), Note: copy.OverviewNoSnapshot}
-		if waits == 0 {
-			vm.State, vm.Tone = copy.OverviewNoChanges, ui.Ok
-		}
-		if len(c.Volumes) == 0 {
-			vm.Note = copy.OverviewFirstSnapshot
-		}
-		if c.State == collection.Later {
-			vm = StateVM{State: copy.OverviewLater, Note: copy.OverviewLaterSnapshot, Tone: ui.Muted}
-		}
-		if scheduled != nil && scheduled.ScheduledAt != nil {
-			vm.Note = copy.OverviewNextSnapshot(format.Date(*scheduled.ScheduledAt, d.now), format.RelDate(*scheduled.ScheduledAt, d.now))
-		}
-		vm.Note = join(vm.Note, copies)
-		vm.Action = ui.Action{Label: copy.OverviewSnapshotNow, Of: c.Name, URL: routes.CollectionSnapshot(c.ID), Target: "#" + collectionsID}
-		return vm
-	case waits == 0:
-		return StateVM{State: copy.OverviewNothingToAdd, Note: copies, Tone: ui.Ok}
+	notes := []string{s.Note, previews}
+	for _, note := range d.known.CopyNotes(c, true) {
+		notes = append(notes, copy.CollectionVolumesLack(note.Volumes, note.Copy))
 	}
-
-	// Why nothing is queued, and whether a button helps, is what Jobs and Collections say.
-	vm := StateVM{State: copy.OverviewToAdd(format.Bytes(waits))}
-	i := slices.IndexFunc(d.waits, func(n collection.NotQueued) bool { return n.Collection == c.ID })
-	if i < 0 { // a job for it has come or gone a moment ago
-		vm.Note = copies
-		return vm
-	}
-	n := d.waits[i]
-	why := jobs.WhyNot(n)
-	switch {
-	case c.State == collection.Later:
-		return StateVM{State: copy.OverviewLater, Note: why.Note, Tone: ui.Muted, Action: jobs.Archive(n, collectionsID)}
-	case n.Reason == collection.NotEnough:
-		vm.Note = copy.OverviewBelowThreshold(format.Bytes(n.Waiting+n.Missing), format.Bytes(n.Missing))
-	default:
-		vm.Note = why.Note
-		if why.Tone == ui.Bad || why.Tone == ui.Warn {
-			vm.Tone = why.Tone
-		}
-	}
-	vm.Note = join(vm.Note, previewsNote(c, d.previews), copies)
-	if n.CanForce() {
-		vm.Action = jobs.Archive(n, collectionsID)
-	}
+	vm.Note = join(notes...)
 	return vm
 }
 
@@ -591,53 +442,7 @@ func previewsNote(c collection.Collection, s *preview.Status) string {
 	return "" // what is left could not be read, which the page Photos explains
 }
 
-// stateOfJob is about the job of the collection with the name, which the row has already.
-func stateOfJob(j job.Job, name, copies string) StateVM {
-	state, tone := jobs.WorkDone(j)
-	return StateVM{State: state, Tone: tone, Note: join(jobs.TitleIn(j.Title, name), jobs.Left(j), copies), Link: jobs.LinkOf(j)}
-}
-
 func working(j job.Job) bool { return j.State == job.Running && !j.Cancelling }
-
-func whyQueued(c collection.Collection, all []collection.Collection, j job.Job, begun []job.Job) string {
-	if j.Position == 1 && len(begun) == 1 {
-		if i := slices.IndexFunc(all, func(other collection.Collection) bool { return other.ID == begun[0].Collection }); i >= 0 {
-			return copy.OverviewStartsAfter(all[i].Name)
-		}
-	}
-	if a := c.Settings.Archive; j.Automatic && a != nil && a.StartVolumeAt > 0 && c.Statistics.WaitingBytes >= a.StartVolumeAt {
-		return copy.OverviewOverThreshold(format.Bytes(a.StartVolumeAt))
-	}
-	return copy.OverviewInTurn
-}
-
-// copiesNote says what happens to the copies that a full volume should have. due are the
-// copies that no job makes, with the reason.
-func copiesNote(c collection.Collection, due []app.CopyDue) string {
-	var queued, blank, missing []string // each has the sentence for one
-	for _, v := range c.Volumes {
-		volume := copy.OverviewVolume(v.Numbers())
-		for _, one := range v.Copies {
-			if one.Queued() && v.State != library.VolumePlanned {
-				queued = append(queued, copy.OverviewOneCopyQueued(volume))
-			}
-		}
-		for _, one := range v.MissingCopies() {
-			if jobs.NeedsBlank(due, c.ID, v, one.Number) {
-				blank = append(blank, copy.OverviewOneCopyBlank(volume))
-			} else {
-				missing = append(missing, copy.OverviewOneCopyMissing(volume, format.Count(one.Number)))
-			}
-		}
-	}
-	note := func(sentences []string, several func(string) string) string {
-		if len(sentences) > 1 {
-			return several(countCopies(len(sentences)))
-		}
-		return strings.Join(sentences, "")
-	}
-	return join(note(queued, copy.OverviewCopiesQueued), note(blank, copy.OverviewCopiesBlank), note(missing, copy.OverviewCopiesMissing))
-}
 
 // namedFolders is how many folders are named.
 const namedFolders = 4

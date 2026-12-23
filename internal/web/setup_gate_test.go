@@ -83,14 +83,17 @@ func TestRoutesDuringTheSetup(t *testing.T) {
 
 // leadBack has the buttons outside of the setup that lead back to it, each with the reason.
 var leadBack = map[string]string{
-	"POST /collections/{id}/archive": "nothing is written before the setup ends, and only CompleteSetup begins the first tape",
-	"POST /tapes/{id}/check":         noTapes,
-	"POST /tapes/{id}/copy":          noTapes,
-	"PATCH /trips/{id}":              noTapes,
-	"POST /trips/{id}/pack":          noTapes,
-	"POST /trips/{id}/arrive":        noTapes,
-	"POST /jobs/{id}/replace":        noTapes,
+	"POST /collections/{id}/archive":  onlyAfterSetup,
+	"POST /collections/{id}/snapshot": onlyAfterSetup,
+	"POST /tapes/{id}/check":          noTapes,
+	"POST /tapes/{id}/copy":           noTapes,
+	"PATCH /trips/{id}":               noTapes,
+	"POST /trips/{id}/pack":           noTapes,
+	"POST /trips/{id}/arrive":         noTapes,
+	"POST /jobs/{id}/replace":         noTapes,
 }
+
+const onlyAfterSetup = "nothing is written before the setup ends, and only CompleteSetup begins the first tape"
 
 const noTapes = "it is about tapes, and there are none yet"
 

@@ -83,23 +83,31 @@ templ VolumeChip(p VolumeProps) {
 					<b class="text-info">{ p.NoteStrong }</b>
 				}
 			</span>
-			if p.Badge != "" {
-				<span
-					class={ classes("pill", modifier("pill", p.BadgeTone, Muted)) }
-					if p.BadgeMeaning != "" {
-						title={ p.BadgeMeaning }
-					}
-				>
-					if p.BadgeMeaning != "" {
-						<span aria-hidden="true">{ p.Badge }</span>
-						<span class="visually-hidden">{ p.BadgeMeaning }</span>
-					} else {
-						{ p.Badge }
-					}
-				</span>
+			if p.Badge != "" && p.BadgeURL != "" {
+				<a href={ p.BadgeURL }>
+					@volumeBadge(p)
+				</a>
+			} else if p.Badge != "" {
+				@volumeBadge(p)
 			}
 		</div>
 	</li>
+}
+
+templ volumeBadge(p VolumeProps) {
+	<span
+		class={ classes("pill", modifier("pill", p.BadgeTone, Muted)) }
+		if p.BadgeMeaning != "" {
+			title={ p.BadgeMeaning }
+		}
+	>
+		if p.BadgeMeaning != "" {
+			<span aria-hidden="true">{ p.Badge }</span>
+			<span class="visually-hidden">{ p.BadgeMeaning }</span>
+		} else {
+			{ p.Badge }
+		}
+	</span>
 }
 
 templ drawing(icon Icon) {

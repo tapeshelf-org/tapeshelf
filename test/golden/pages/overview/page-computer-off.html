@@ -138,9 +138,9 @@
                         <progress class="bar fill--grey" max="100" value="99" aria-label="99% full"></progress>
                         <div class="volume-foot">
                           <span>1.49 TB · full&#32;</span>&#32;
-                          <span class="pill pill--bad" title="1 of 2 copies, the next one is queued">
+                          <span class="pill pill--warn" title="1 of 2 copies, copy 2 queued · T106">
                             <span aria-hidden="true">1/2</span>&#32;
-                            <span class="visually-hidden">1 of 2 copies, the next one is queued</span>
+                            <span class="visually-hidden">1 of 2 copies, copy 2 queued · T106</span>
                           </span>
                         </div>
                       </li>
@@ -155,9 +155,9 @@
                             1.15 TB ·&#32;
                             <b class="text-info">in drive</b>
                           </span>&#32;
-                          <span class="pill" title="1 of 2 copies, the others are made from a full tape">
+                          <span class="pill" title="1 of 2 copies, copy 2 when full">
                             <span aria-hidden="true">1/2</span>&#32;
-                            <span class="visually-hidden">1 of 2 copies, the others are made from a full tape</span>
+                            <span class="visually-hidden">1 of 2 copies, copy 2 when full</span>
                           </span>
                         </div>
                       </li>
@@ -166,7 +166,7 @@
                   <div class="overview-state stack stack--tight">
                     <div>
                       <b class="text-warn">Waiting for the drive · 62%</b>&#32;
-                      <div class="hint">2 new items → Vol. 3 · Vol. 2 copy queued</div>
+                      <div class="hint">2 new items → Vol. 3 · Vol. 2: copy 2 queued</div>
                     </div>
                     <a class="btn" href="/jobs">Open job</a>
                   </div>
@@ -206,19 +206,21 @@
                         <progress class="bar fill--grey" max="100" value="96" aria-label="96% full"></progress>
                         <div class="volume-foot">
                           <span>1.45 TB · full&#32;</span>&#32;
-                          <span class="pill pill--bad" title="1 of 2 copies">
-                            <span aria-hidden="true">1/2</span>&#32;
-                            <span class="visually-hidden">1 of 2 copies</span>
-                          </span>
+                          <a href="/jobs#jobs-not-queued">
+                            <span class="pill pill--bad" title="1 of 2 copies, copy 2 needs a blank tape">
+                              <span aria-hidden="true">1/2</span>&#32;
+                              <span class="visually-hidden">1 of 2 copies, copy 2 needs a blank tape</span>
+                            </span>
+                          </a>
                         </div>
                       </li>
                     </ul>
                   </div>
                   <div class="overview-state stack stack--tight">
                     <div>
-                      <b class="text-ok">Nothing to add</b>&#32;
+                      <b class="text-ok">Nothing waiting</b>&#32;
                       <div class="hint">
-                        Vol. 2 copy waits for a blank tape ·&#32;
+                        Vol. 2: copy 2 needs a blank tape ·&#32;
                         <a href="/collections/ps4/items" aria-label="1 item for later, PS4">1 item for later</a>
                       </div>
                     </div>
@@ -263,8 +265,8 @@
                   </div>
                   <div class="overview-state stack stack--tight">
                     <div>
-                      <b class="text-warn">630 GB to add</b>&#32;
-                      <div class="hint">over the 200 GB threshold, so queued</div>
+                      <b class="text-warn">630 GB waiting</b>&#32;
+                      <div class="hint">more than 200 GB, so it&#39;s queued</div>
                     </div>
                     <span class="pill pill--info">Queued · 2nd</span>
                   </div>
@@ -322,7 +324,7 @@
                   </div>
                   <div class="overview-state stack stack--tight">
                     <div>
-                      <b class="">74 GB to add</b>&#32;
+                      <b class="">74 GB waiting</b>&#32;
                       <div class="hint">waits for 200 GB · 126 GB to go</div>
                     </div>
                     <button type="button" id="overview-collections:post:/collections/photos/archive:true" class="btn" hx-action="/collections/photos/archive" hx-method="post" hx-target="#overview-collections" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;force&#34;:&#34;true&#34;}" aria-label="Start now anyway, Photos">Start now anyway</button>
@@ -353,7 +355,7 @@
                   </div>
                   <div class="overview-state stack stack--tight">
                     <div>
-                      <b class="text-warn">474 GB to add</b>&#32;
+                      <b class="text-warn">474 GB waiting</b>&#32;
                       <div class="hint">starts when PS5 is done</div>
                     </div>
                     <span class="pill pill--info">Queued · next</span>

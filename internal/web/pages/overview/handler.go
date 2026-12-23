@@ -20,7 +20,6 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/events"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
-	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	"github.com/tapeshelf-org/tapeshelf/internal/preview"
 	"github.com/tapeshelf-org/tapeshelf/internal/scan"
@@ -29,6 +28,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/askbuffer"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/elsewhere"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
 )
@@ -44,7 +44,7 @@ type App interface {
 	Scan(ctx context.Context) (scan.Status, error)
 	PreviewProgress(ctx context.Context) (*preview.Status, error)
 	TapeContents(ctx context.Context) (map[string]app.TapeContents, error)
-	CopiesNotQueued(ctx context.Context) ([]app.CopyDue, error)
+	jobs.CopiesApp
 	HideChecklist(ctx context.Context) error
 	DismissDrive(ctx context.Context, serial string) (drives.Drive, error)
 	askbuffer.App
@@ -252,7 +252,7 @@ func (h *Handler) collections(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	jobs, err := h.jobs(ctx, notEnded)
+	queue, err := h.jobs(ctx, notEnded)
 	if err != nil {
 		return nil, err
 	}
@@ -264,11 +264,11 @@ func (h *Handler) collections(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := rowData{all: all, jobs: jobs, waits: waits, drives: h.app.Drives(), previews: previews, now: h.now()}
+	d := rowData{known: jobs.Known{All: all, Jobs: queue, Waits: waits, Now: h.now()}, drives: h.app.Drives(), previews: previews}
 	if d.snapshots, err = h.snapshots(ctx, all); err != nil {
 		return nil, err
 	}
-	if d.copies, err = h.copies(ctx, all); err != nil {
+	if err = d.known.WhyNoCopies(ctx, h.app); err != nil {
 		return nil, err
 	}
 	if o, is := h.onFirstDay(ctx); is {
@@ -289,16 +289,6 @@ func (h *Handler) snapshots(ctx context.Context, all []collection.Collection) (m
 		n[tape] = c.Snapshots
 	}
 	return n, err
-}
-
-// copies returns why copies are not made, but only if a volume misses one.
-func (h *Handler) copies(ctx context.Context, all []collection.Collection) ([]app.CopyDue, error) {
-	if !slices.ContainsFunc(all, func(c collection.Collection) bool {
-		return slices.ContainsFunc(c.Volumes, func(v library.Volume) bool { return len(v.MissingCopies()) > 0 })
-	}) {
-		return nil, nil
-	}
-	return h.app.CopiesNotQueued(ctx)
 }
 
 func (h *Handler) drives(ctx context.Context) (templ.Component, error) {

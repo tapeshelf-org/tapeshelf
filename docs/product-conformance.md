@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 23, 2026: 1461 decisions; 1438 with a test, 23 not testable here; none waits for an issue.
+As of December 23, 2026: 1463 decisions; 1440 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -207,7 +207,7 @@ As of December 23, 2026: 1461 decisions; 1438 with a test, 23 not testable here;
 | A job ended without its work returns only after Add, a change, or the threshold again. | `internal/collection/archiving` `TestAJobDoesNotComeBack`, `TestARemovedJobDoesNotComeBack`; `internal/collection` `TestNotQueued` |
 | By hand only a stopped collection, no writing drive or items too large are refused; Later becomes active. | `internal/collection/archiving` `TestDescribe`, `TestLaterAndStoppedCollections`; `internal/plan` `TestRules` (case "only a folder that is too large") |
 | Jobs follow the plan order; a plan change does not move jobs that have a number. | `internal/collection/archiving` `TestBlankTapesAndTheOrder`; `internal/collection` `TestThePlanKeepsNumbers`, `TestNotQueued` (order) |
-| Jobs lists what is not queued with its reason, as Collections and What changed say. | `internal/web/pages/jobs` `TestNewNotQueued`, `TestWhyChainsAreNotQueued`; `internal/web/pages/collections` `TestWaitsFor` |
+| Jobs lists what is not queued with its reason, as Overview, Collections and What changed say. | `internal/web/pages/jobs` `TestNewNotQueued`, `TestWhyChainsAreNotQueued`, `TestCollectionState`; `internal/web` `TestEveryPageSaysTheSameAboutACollection` |
 | A dry run is the job's calculation and refusals, and changes nothing. | `internal/collection/archiving` `TestDryRun` |
 | A file larger than a tape begins a new tape and goes on at once; other items follow its last part. | `internal/plan` `TestRules` (cases "a large file begins on a new tape, and others follow its last part", "the last part does not wait for the threshold") |
 | Its pieces limit a loss to the last piece; what was written is read back first. | `internal/collection/archiving` `TestTapeEndsInALargeFile`, `TestLargeFile`; `internal/plan` `TestRules` (case "what nobody has read back of a large file...") |
@@ -254,7 +254,7 @@ As of December 23, 2026: 1461 decisions; 1438 with a test, 23 not testable here;
 | A chain on a lost, damaged, suspect or away tape says so, without "more fit". | `internal/web/pages/snapshots` `TestTapeOfAChain` |
 | Above the chains stands why there is no next snapshot. | `internal/web/pages/snapshots` `TestStatus` |
 | The second chain has its own place with "copy 2" and its missing files. | `internal/web/pages/snapshots` `TestChains`, `TestOtherChains` |
-| "Take a snapshot now" rests while a snapshot job is queued, on Snapshots and on Overview. | `internal/web/pages/snapshots` `TestStatus`; `internal/web/pages/overview` `TestStateOfACollection` (case "a queued snapshot") |
+| "Take a snapshot now" rests while a snapshot job is queued, on Snapshots, Overview and Collections. | `internal/web/pages/snapshots` `TestStatus`; `internal/web/pages/jobs` `TestCollectionState` (case "a snapshot in the queue") |
 | An open page shows each new snapshot, and the restore form keeps its choice. | `test/browser` `TestSnapshots` |
 | Every number links to its files; a full copy is compared with the one before. | `internal/web/pages/snapshots` `TestNumbers` |
 
@@ -385,6 +385,8 @@ As of December 23, 2026: 1461 decisions; 1438 with a test, 23 not testable here;
 | "Only one copy" counts read-back copies; a volume with all tapes lost is in no number and its files wait; replaced volumes do not count. | `internal/api` `TestOverviewAgrees` (cases "both are gone", "replaced"); `internal/app` `TestReplacedVolumesDoNotCount` |
 | Blank tapes needed: promised, waiting and missing copies; to buy is what is missing plus one spare, nothing if none is needed. | `internal/app` `TestBuyingAdvice`; `internal/api` `TestOverviewAgrees` |
 | Uncounted blank tapes are not 0 and get no advice; blank tapes in drives are certain. | `internal/app` `TestBuyingAdvice` (cases "nobody has counted", "more than somebody has counted") |
+| Overview, Collections and What changed say the same about a collection, its volumes and its copies, and the first two have the same buttons. | `internal/web` `TestEveryPageSaysTheSameAboutACollection`, `TestEveryPageCountsTheSameCopies`; `internal/web/pages/jobs` `TestCollectionState`, `TestVolumeState`, `TestCopyNotes` |
+| What changed leads to the card of the collection and to "Not queued yet". | `internal/web/pages/collections` `TestWhereARowLeads` |
 | "Next up" lists jobs that need a tape, with earliest times for one drive; no times with several drives or a waiting job. | `internal/app` `TestTapeChanges` |
 | A Photos collection that waits shows how far its own previews are ("being made now, 31%", or "the rest after job #57"), and nothing once they are made or could not be read, or while its own job writes. | `internal/preview` `TestEachCollectionHasItsOwnProgress`; `internal/web/pages/overview` `TestPreviewsOfAWaitingCollection`, `TestFirstCollections`, `TestEventsUpdateThePage` (`PreviewsProgress`) |
 | The page follows jobs, scans and drives by itself. | `internal/web/pages/overview` `TestEventsUpdateThePage` |
@@ -1647,7 +1649,7 @@ As of December 23, 2026: 1461 decisions; 1438 with a test, 23 not testable here;
 | A share that did not answer or a suddenly empty folder deletes nothing; each collection shows when all its folders were last seen. | `internal/scan` `TestWhatChanged` (cases "a share that does not answer", "a folder that is suddenly empty"), `TestChangesSayWhatIsOutOfDate` |
 | For folders in no collection: a cloud number is missing until listed, a silent share keeps an old dated number, deep folders count above. | `internal/collection` `TestUnassigned` (cases "a share that was not there", "a mount that nobody has listed"), `TestUnassignedFarDown` |
 | After a confirmed deletion, files no tape has are "never written", or "an older version". | `internal/scan` `TestAnEmptiedFolderThatIsNotOnTape`; `internal/web/pages/collections` `TestChangedRow` |
-| A stopped collection still has its line. | `internal/web/pages/collections` `TestWaitsFor` (case "archiving is stopped") |
+| A stopped collection still has its line. | `internal/web/pages/jobs` `TestCollectionState` (case "stopped") |
 | A file that a pattern added since matches counts nowhere, also not as "not in a collection"; what a tape has of it is "left". | `internal/scan` `TestPatternsInAScan`; `internal/collection` `TestUnassigned` (case "a folder that a pattern leaves out") |
 | A file that a removed pattern matched counts as one that comes back. | `internal/scan` `TestPatternsInAScan` |
 
@@ -1762,7 +1764,7 @@ As of December 23, 2026: 1461 decisions; 1438 with a test, 23 not testable here;
 | A complete, error-free first copy becomes copy 2 or 3 if more copies are wanted; the request can switch this off. | `internal/library` `TestOldTapesAfterTheReplacement` (cases "merged", "merged, and not wanted", "a tape with errors") |
 | Every other old tape is replaced and waits for a decision; a destroyed one stays destroyed, a damaged one is replaced. | `internal/library` `TestOldTapesAfterTheReplacement` (cases "a first copy that is destroyed", "a tape that is damaged") |
 | An older copy counts for its files in restores, exposure and trips, but gets no files and is not copied or rebuilt. | `internal/library` `TestOlderCopiesAreSomewhereElse`, `TestOldTapesAfterTheReplacement` ("can still get files") |
-| What is left on old tapes without the new one is never called whole; a rebuild of the new tape and a move take the files from them. | `internal/library` `TestVolumesWithOnlyOldTapes`; `internal/web/pages/collections` `TestAVolumeWithOnlyAnOldTape`; `internal/web/pages/overview` `TestVolumes`; `internal/web/pages/tapes` `TestAnOlderCopy`; `test/e2e` `TestOnlyAKeptTapeIsLeft` |
+| What is left on old tapes without the new one is never called whole; a rebuild of the new tape and a move take the files from them. | `internal/library` `TestVolumesWithOnlyOldTapes`; `internal/web/pages/jobs` `TestVolumeState` (case "left on an old tape"); `internal/web/pages/collections` `TestAVolumeWithOnlyAnOldTape`; `internal/web/pages/tapes` `TestAnOlderCopy`; `test/e2e` `TestOnlyAKeptTapeIsLeft` |
 | Older copies with every volume of the new tape are a whole copy until it gets more files; then a copy is made when it is full. | `internal/library` `TestOlderCopiesAreNoWholeCopyForever` |
 | When that copy is complete, the older ones go on counting beside it. | `internal/collection/copying` `TestACopyBesideAnOlderOne` |
 | If the new tape has only the same volume and is full, the old one is an ordinary copy. | `internal/library` `TestOldTapesAfterTheReplacement` (case "the same volume on a full tape") |

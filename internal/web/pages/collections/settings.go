@@ -22,6 +22,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
+	jobspage "github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
@@ -45,6 +46,7 @@ type SettingsApp interface {
 	RemoveFolder(ctx context.Context, id string, folder int64) error
 	UpdateSummary(ctx context.Context, id string) (*describing.Summary, error)
 	TestExporter(ctx context.Context, id string, address *string) (*describing.Tested, error)
+	jobspage.CopiesApp
 }
 
 // The fragments of the page. The argument of each is the id of the collection. The folders
@@ -181,7 +183,11 @@ func (h *SettingsHandler) side(ctx context.Context, id string) (templ.Component,
 	if err != nil {
 		return nil, err
 	}
-	return Side(newSide(*c, jobs.Items)), nil
+	k := jobspage.Known{All: []collection.Collection{*c}, Jobs: jobs.Items, Now: h.now()}
+	if err := k.WhyNoCopies(ctx, h.app); err != nil {
+		return nil, err
+	}
+	return Side(newSide(*c, k)), nil
 }
 
 // The actions. Each has a twin in the API that calls the same method of app.

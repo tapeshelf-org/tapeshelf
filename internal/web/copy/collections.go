@@ -101,15 +101,19 @@ func CollectionKeep(keep string) string {
 
 // What a collection is waiting for, and why.
 const (
-	CollectionNothingNew    = "Nothing new"
-	CollectionNothingWaits  = "Nothing waiting"
-	CollectionUnscanned     = "Not scanned yet"
-	CollectionUnscannedNote = "the next scan counts its files"
-	CollectionStopped       = "Stopped"
-	CollectionStoppedNote   = "nothing more is written, and its tapes stay"
-	CollectionLater         = "Later"
-	CollectionLaterNote     = "starts when the other collections are done"
-	CollectionEnough        = "enough for a new volume"
+	CollectionNothingNew     = "Nothing new"
+	CollectionNothingWaits   = "Nothing waiting"
+	CollectionNothingChanged = "Nothing changed"
+	CollectionUnscanned      = "Not scanned yet"
+	CollectionUnscannedNote  = "the next scan counts its files"
+	CollectionStopped        = "Stopped"
+	CollectionLater          = "Later"
+	CollectionLaterSnapshot  = "no snapshot is taken until you start it"
+	CollectionNoSnapshot     = "no snapshot is scheduled"
+	// CollectionFirstSnapshot is for a collection without a tape, whose first one has no date.
+	CollectionFirstSnapshot = "there is no snapshot yet"
+	CollectionInTurn        = "waits for its turn"
+	CollectionSnapshotNow   = "Snapshot now"
 )
 
 // CollectionsUnscanned and CollectionsScanning say why numbers are missing. names are those of
@@ -136,8 +140,6 @@ func CollectionNewSince(size, date string) string { return size + ", new since "
 func CollectionWaiting(size string) string    { return size + " waiting" }
 func CollectionChanged(size string) string    { return size + " changed" }
 func CollectionNextSnap(date string) string   { return "next snapshot " + date }
-func CollectionGoesTo(volume string) string   { return "goes to " + volume }
-func CollectionStartsAt(size string) string   { return "a new volume starts at " + size }
 func CollectionOver(size string) string       { return "more than " + size + ", so it's queued" }
 func CollectionStartsAfter(job string) string { return "starts when " + job + " is done" }
 
@@ -155,37 +157,60 @@ func CollectionStatus(name, state string) string { return name + ": " + state + 
 
 // The volumes of a collection.
 const (
-	CollectionVolumeFull       = "full · closed"
-	CollectionVolumeOpen       = "open"
-	CollectionVolumeWritten    = "the first files are being written"
-	CollectionVolumeEmpty      = "nothing on it yet"
-	CollectionVolumeReplaced   = "replaced by another tape"
-	CollectionVolumeLeft       = "left on an old tape" // after its size: the newer tape does not count any more
-	CollectionVolumeQueued     = "queued"
-	CollectionVolumeEnough     = "enough is waiting"
-	CollectionVolumeNextItem   = "starts with the next new item"
-	CollectionVolumeNextTick   = "starts with the next item you tick"
-	CollectionVolumeAfterOther = "starts when the other collections are done"
+	CollectionVolumeFull     = "full"
+	CollectionVolumeClosed   = "full · closed"
+	CollectionVolumeOpen     = "open"
+	CollectionVolumeLost     = "lost"
+	CollectionVolumeBeing    = "being written"
+	CollectionVolumeWritten  = "the first files are being written"
+	CollectionVolumeEmpty    = "nothing on it yet"
+	CollectionVolumeReplaced = "replaced by another tape"
+	CollectionVolumeLeft     = "left on an old tape" // after its size: the newer tape does not count any more
+	CollectionVolumeQueued   = "queued"
+	CollectionVolumeEnough   = "enough is waiting"
+	CollectionVolumeNextItem = "starts with the next new item"
+	CollectionVolumeNextTick = "starts with the next item you tick"
 )
 
 func CollectionVolumes(collection string) string    { return "Volumes of " + collection }
 func CollectionVolumeName(number string) string     { return "Vol. " + number }
 func CollectionVolumeHas(size, state string) string { return size + " · " + state }
 func CollectionVolumeUsed(volume string) string     { return "Used on " + volume }
+func CollectionVolumeQueuedFor(tape string) string  { return "queued · " + tape }
 func CollectionVolumeQueuedOn(tape string) string   { return "queued · new tape " + tape }
 func CollectionVolumeAfter(volume string) string    { return "starts when " + volume + " is full" }
-func CollectionVolumeAt(size string) string         { return "starts at " + size + " waiting" }
-func CollectionVolumeCopyLost(copy string) string   { return "copy " + copy + " lost" }
-func CollectionVolumeCopyQueued(copy, tape string) string {
-	return "copy " + copy + " queued · " + tape
-}
+func CollectionVolumeAt(size string) string         { return "starts at " + size }
+
+// What becomes of a copy that a volume lacks. copy is its number.
+
+func CollectionVolumeCopyLost(copy string) string    { return "copy " + copy + " lost" }
+func CollectionVolumeCopyQueued(copy string) string  { return "copy " + copy + " queued" }
 func CollectionVolumeCopyMaking(copy string) string  { return "copy " + copy + " being made" }
 func CollectionVolumeCopyBegun(copy string) string   { return "copy " + copy + " not finished" }
 func CollectionVolumeCopyLater(copy string) string   { return "copy " + copy + " when full" }
 func CollectionVolumeCopyMissing(copy string) string { return "copy " + copy + " missing" }
-func CollectionVolumeCopyNeedsBlank(copy string) string {
-	return "copy " + copy + " needs a blank tape"
+func CollectionVolumeCopyRests(copy string) string {
+	return CollectionVolumeCopyWhy(CollectionVolumeCopyBegun(copy), "its job waits")
 }
+
+// CollectionVolumeCopyNextSnap is for a tape of snapshots.
+func CollectionVolumeCopyNextSnap(copy string) string {
+	return "copy " + copy + " comes with the next snapshot"
+}
+
+// CollectionVolumeCopy goes on with why no job makes a copy: "copy 2 needs a blank tape".
+func CollectionVolumeCopy(copy, why string) string { return "copy " + copy + " " + why }
+
+// CollectionVolumeCopyWhy adds that to one of the texts above: "copy 2 lost (needs a blank tape)".
+func CollectionVolumeCopyWhy(copy, why string) string { return copy + " (" + why + ")" }
+
+const (
+	CollectionVolumeCopySoon  = "queued in a moment"
+	CollectionVolumeCopyCheck = "waits for a check of the first one"
+)
+
+// CollectionVolumesLack is "Vol. 2: copy 2 queued", also for several volumes.
+func CollectionVolumesLack(volumes, what string) string { return volumes + ": " + what }
 
 // CollectionVolumeOfSnapshots marks the note of a tape of snapshots: "0.38 TB · open · snapshots".
 func CollectionVolumeOfSnapshots(note string) string { return note + " · snapshots" }

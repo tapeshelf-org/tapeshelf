@@ -22,6 +22,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/storage"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
+	jobspage "github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
@@ -41,7 +42,7 @@ type App interface {
 	Places(ctx context.Context) ([]library.Place, error)
 	Previews(ctx context.Context) (app.PreviewsStatus, error)
 	TapeContents(ctx context.Context) (map[string]app.TapeContents, error)
-	CopiesNotQueued(ctx context.Context) ([]app.CopyDue, error)
+	jobspage.CopiesApp
 
 	AddFolder(ctx context.Context, id string, folder collection.NewFolder) (*collection.Folder, error)
 	SetExclusions(ctx context.Context, change app.ExclusionsChange) (*app.Exclusions, error)
@@ -134,7 +135,11 @@ func (h *Handler) list(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	vm := newList(all, choices, jobs.Items, waits, last.Problems, f, h.now())
+	k := jobspage.Known{All: all, Jobs: jobs.Items, Waits: waits, Now: h.now()}
+	if err := k.WhyNoCopies(ctx, h.app); err != nil {
+		return nil, err
+	}
+	vm := newList(k, choices, last.Problems, f)
 	vm.Unscanned = NewUnscanned(all, last, listID)
 	return List(vm), nil
 }
@@ -160,8 +165,7 @@ func (h *Handler) job(ctx context.Context, id string) (templ.Component, error) {
 }
 
 // facts loads what the cards say besides the collections: where the copies are, how large the
-// previews are, how many snapshots a tape has and why a copy is not made. Each is only loaded if
-// a card needs it.
+// previews are and how many snapshots a tape has. Each is only loaded if a card needs it.
 func (h *Handler) facts(ctx context.Context, all []collection.Collection) (f listFacts, err error) {
 	some := func(is func(c collection.Collection) bool) bool { return slices.ContainsFunc(all, is) }
 	if some(func(c collection.Collection) bool { return len(c.CopyPlaces) > 0 }) {
@@ -194,12 +198,7 @@ func (h *Handler) facts(ctx context.Context, all []collection.Collection) (f lis
 			f.snapshots[tape] = c.Snapshots
 		}
 	}
-	if some(func(c collection.Collection) bool {
-		return slices.ContainsFunc(c.Volumes, func(v library.Volume) bool { return len(v.MissingCopies()) > 0 })
-	}) {
-		f.copies, err = h.app.CopiesNotQueued(ctx)
-	}
-	return f, err
+	return f, nil
 }
 
 func (h *Handler) undecided(ctx context.Context) (templ.Component, error) {

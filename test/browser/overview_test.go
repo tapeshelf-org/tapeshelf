@@ -89,7 +89,7 @@ func TestTheFirstTapeOnOverview(t *testing.T) {
 	drive.SlowWrites(1)
 	p.waitUntil("the everyday page is there", `!document.querySelector("#overview-first-day .box") && `+shows("#overview-tiles", "Only one copy")+" && "+
 		shows("#overview-tiles", "20 MB")+" && "+shows("#overview-status", "1 tape"))
-	p.waitUntil("the job has ended", shows(row, "Nothing to add")+" && "+shows(row, "T001")+" && "+shows("#overview-drives", "Idle"))
+	p.waitUntil("the job has ended", shows(row, "Nothing new")+" && "+shows(row, "T001")+" && "+shows("#overview-drives", "Idle"))
 	if got := value[string](p, `[window.before, document.activeElement === `+search+`, `+search+`.value].join()`); got != "true,true,holiday" {
 		t.Errorf("same page, focus and text: %s", got)
 	}

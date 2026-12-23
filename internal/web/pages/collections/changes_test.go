@@ -24,6 +24,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	"github.com/tapeshelf-org/tapeshelf/internal/scan"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
+	jobspage "github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
 	"github.com/tapeshelf-org/tapeshelf/test/golden"
@@ -93,15 +94,15 @@ func TestChangesFragments(t *testing.T) {
 func TestTheTapeThatAJobIsAt(t *testing.T) {
 	c := collection.Collection{ID: "photos"}
 	j := job.Job{ID: 7, Kind: collection.WriteJob, Collection: "photos", Tapes: []string{"T001", "T002"}, TapeIndex: 2, TapeCount: 3, State: job.Queued}
-	if got, want := waitsFor(c, []job.Job{j}, nil, now()), copy.ChangesQueuedFor("T002"); got != want {
+	if got, want := (jobspage.Known{Jobs: []job.Job{j}}).GoesOnTape(c), copy.ChangesQueuedFor("T002"); got != want {
 		t.Errorf("in the queue: %q, want %q", got, want)
 	}
 	j.State = job.Running
 	d := changesData{
-		collections: []collection.Collection{c}, jobs: []job.Job{j},
+		known: jobspage.Known{All: []collection.Collection{c}, Jobs: []job.Job{j}, Now: now()},
 		lists: []paging.Page[collection.ChangedFile]{{Items: []collection.ChangedFile{{Collection: "photos", Path: "/storage/photos/a"}}}},
 	}
-	if got, want := fmt.Sprintf("%+v", newChangedFiles(d, now())), copy.ChangesJobOn("Running now", "T002", "7"); !strings.Contains(got, want) {
+	if got, want := fmt.Sprintf("%+v", newChangedFiles(d)), copy.ChangesJobOn("Running now", "T002", "7"); !strings.Contains(got, want) {
 		t.Errorf("while it writes: %s, want %q", got, want)
 	}
 }
@@ -115,7 +116,7 @@ func TestPagesOfChanges(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return newChangedFiles(changesData{view: v, lists: []paging.Page[collection.ChangedFile]{list}}, now())
+		return newChangedFiles(changesData{view: v, known: jobspage.Known{Now: now()}, lists: []paging.Page[collection.ChangedFile]{list}})
 	}
 	v := routes.ChangesView{Change: "new_or_changed", Collection: "photos"} // 318 files
 	first := files(v)

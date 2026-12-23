@@ -35,22 +35,33 @@ const (
 	ChangesColumnMoved      = "Moved"
 	ChangesColumnDeleted    = "Deleted"
 	ChangesColumnWaits      = "Not on tape yet"
-	ChangesColumnCopy       = "Copy 2"
+	ChangesColumnCopy       = "Copies"
 
-	ChangesNoneWaits    = "none"
-	ChangesKeepsOne     = "keeps 1 copy"
-	ChangesAllCopied    = "every volume has it"
-	ChangesNoVolume     = "no volume yet"
-	ChangesQueued       = "queued"
-	ChangesStopped      = "archiving is stopped"
-	ChangesAfterOthers  = "starts after the other collections"
-	ChangesEnough       = "enough for a new volume"
-	ChangesNextSnapshot = "goes into the next snapshot"
-	ChangesProblems     = "See why"
-	ChangesNotScanned   = "Not all of its folders were scanned yet."
+	ChangesNoneWaits  = "none"
+	ChangesKeepsOne   = "keeps 1 copy"
+	ChangesNoVolume   = "no volume yet"
+	ChangesQueued     = "queued"
+	ChangesProblems   = "See why"
+	ChangesNotScanned = "Not all of its folders were scanned yet."
 )
 
 func ChangesScanned(when string) string { return "scanned " + when }
+
+// ChangesAllCopied has the number of copies. A collection of snapshots only copies the last one.
+func ChangesAllCopied(copies string, snapshots bool) string {
+	if snapshots {
+		return "the last snapshot has " + copies
+	}
+	return "every volume has " + copies
+}
+
+// ChangesNotYetBecause is about a file that is on no tape. how is "" if nobody can say when it will be.
+func ChangesNotYetBecause(how string) string {
+	if how == "" {
+		return "not yet"
+	}
+	return "not yet · " + how
+}
 
 // ChangesWhat says what the new files are, apart for archives and for snapshots. Each is ""
 // for none.
@@ -91,19 +102,10 @@ func ChangesLoose(files, storage string) string {
 
 func ChangesAndMore(count string) string { return "and " + count + " more" }
 
-func ChangesAmount(amount, size string) string    { return amount + " · " + size }
-func ChangesWaits(size, how string) string        { return size + " · " + how }
-func ChangesQueuedFor(tape string) string         { return "queued, " + tape }
-func ChangesSnapshotOn(date string) string        { return "snapshot " + date }
-func ChangesWaitsFor(size string) string          { return "waits for " + size }
-func ChangesGoesTo(volume string) string          { return "goes to " + volume }
-func ChangesUnsaved(count string) string          { return count + " of them on no tape in the last version" }
-func ChangesLastSeen(date string) string          { return "All its folders were last seen " + date + "." }
-func ChangesCopyMissing(volumes string) string    { return volumes + " not copied" }
-func ChangesCopyLost(volumes string) string       { return volumes + " lost its copy" }
-func ChangesCopyQueued(volumes string) string     { return volumes + " copy queued" }
-func ChangesCopyUnfinished(volumes string) string { return volumes + " copy not finished" }
-func ChangesCopyWhenFull(volumes string) string   { return volumes + " when full" }
+func ChangesAmount(amount, size string) string { return amount + " · " + size }
+func ChangesQueuedFor(tape string) string      { return "queued, " + tape }
+func ChangesUnsaved(count string) string       { return count + " of them on no tape in the last version" }
+func ChangesLastSeen(date string) string       { return "All its folders were last seen " + date + "." }
 
 // The list of files.
 const (
@@ -179,7 +181,6 @@ func ChangeMany(change, files string) string      { return change + " · " + fil
 // ChangesAtLeast is for the files or the size of a folder whose files go on on the next page.
 func ChangesAtLeast(amount string) string             { return amount + " or more" }
 func ChangesVersionsOn(versions, tapes string) string { return versions + " on " + tapes }
-func ChangesNotYetBecause(how string) string          { return "not yet · " + how }
 func ChangesMovedTo(path string) string               { return "now " + path }
 func ChangesAlreadyOn(tapes string) string            { return "already on " + tapes }
 func ChangesStillOn(tapes string) string              { return "still on " + tapes }

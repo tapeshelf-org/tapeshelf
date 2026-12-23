@@ -288,7 +288,8 @@ func check(t *testing.T, answers *answers, s fixture.Scenario, url string) (foun
 		case strings.Contains(url, "cursor=") && strings.Contains(address, "cursor="):
 			// The second page of a list stands for all that follow.
 		case strings.HasPrefix(address, URL(s, "/")):
-			found.links = append(found.links, address)
+			page, _, _ := strings.Cut(address, "#") // a browser does not send the place on the page
+			found.links = append(found.links, page)
 		case !strings.HasPrefix(address, root):
 			t.Errorf("%s: %s=%q leads out of demo mode. Add the attribute to withURL in rewrite.go", url, name, address)
 		default:

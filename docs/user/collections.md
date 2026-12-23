@@ -129,7 +129,7 @@ What is on tape cannot be taken off it here. A choice also never stops a job tha
 
 You start the first tape of all yourself, at the end of the [first setup](first-setup.md#6-the-first-tape) or with **Start now anyway** on a card. After that, tapeshelf adds the jobs by itself:
 
-- It waits until enough is there. Otherwise it would ask you for a tape for each new file. The setting is **Start a new volume when**, and it is 50 GB at first. The card says how much waits, and "a new volume starts at 50 GB". The same amount counts for adding to a tape that is still open.
+- It waits until enough is there. Otherwise it would ask you for a tape for each new file. The setting is **Start a new volume when**, and it is 50 GB at first. The card says how much waits and how much is missing, such as "waits for 50 GB · 12 GB to go". The same amount counts for adding to a tape that is still open.
 - It fills a tape before it begins the next one. If the next item does not fit, smaller ones of the same collection fill the gap.
 - It closes a tape when it is nearly full. The setting is **Keep a volume open while more than**, also 50 GB at first. A closed tape never gets files again, and can be copied.
 

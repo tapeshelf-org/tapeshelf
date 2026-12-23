@@ -366,7 +366,7 @@ templ volumes() {
 templ volumeRow(large bool) {
 	@ui.Volumes("Volumes") {
 		@ui.VolumeChip(ui.VolumeProps{Title: "Vol. 1", Code: "T001", Large: large, State: ui.VolumeWritten, Pct: 97, BarLabel: "97% full", Fill: ui.FillGrey, Note: "1.46 TB · full", Badge: "2/2", BadgeMeaning: "2 of 2 copies", BadgeTone: ui.Ok})
-		@ui.VolumeChip(ui.VolumeProps{Title: "Vol. 2", Code: "T006", Large: large, Pct: 99, BarLabel: "99% full", Fill: ui.FillGrey, Note: "1.49 TB · full", Badge: "1/2", BadgeMeaning: "1 of 2 copies", BadgeTone: ui.Bad})
+		@ui.VolumeChip(ui.VolumeProps{Title: "Vol. 2", Code: "T006", Large: large, Pct: 99, BarLabel: "99% full", Fill: ui.FillGrey, Note: "1.49 TB · full", Badge: "1/2", BadgeMeaning: "1 of 2 copies, copy 2 needs a blank tape", BadgeTone: ui.Bad, BadgeURL: "#"})
 		@ui.VolumeChip(ui.VolumeProps{Title: "Vol. 3", Code: "T008", Large: large, State: ui.VolumeCurrent, Pct: 77, BarLabel: "77% full", Note: "1.15 TB ·", NoteStrong: "in drive", Badge: "copy 2 when full"})
 		@ui.VolumeChip(ui.VolumeProps{Title: "Vol. 4", Large: large, State: ui.VolumePlanned, Note: "queued · T011"})
 	}

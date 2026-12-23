@@ -1851,7 +1851,7 @@ func volumeRow(large bool) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = ui.VolumeChip(ui.VolumeProps{Title: "Vol. 2", Code: "T006", Large: large, Pct: 99, BarLabel: "99% full", Fill: ui.FillGrey, Note: "1.49 TB · full", Badge: "1/2", BadgeMeaning: "1 of 2 copies", BadgeTone: ui.Bad}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = ui.VolumeChip(ui.VolumeProps{Title: "Vol. 2", Code: "T006", Large: large, Pct: 99, BarLabel: "99% full", Fill: ui.FillGrey, Note: "1.49 TB · full", Badge: "1/2", BadgeMeaning: "1 of 2 copies, copy 2 needs a blank tape", BadgeTone: ui.Bad, BadgeURL: "#"}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

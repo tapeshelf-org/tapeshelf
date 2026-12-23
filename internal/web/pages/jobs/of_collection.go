@@ -6,10 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/tapeshelf-org/tapeshelf/internal/app"
-	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
-	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
@@ -125,15 +122,6 @@ func Left(j job.Job) string {
 		left += copy.OverviewThenReadBack
 	}
 	return left
-}
-
-// NeedsBlank says whether a copy of a volume is not made because there is no blank tape for it.
-// due are the copies that no job makes, with the reason.
-func NeedsBlank(due []app.CopyDue, collectionID string, v library.Volume, number int) bool {
-	return slices.ContainsFunc(due, func(n app.CopyDue) bool {
-		return n.Collection == collectionID && n.Copy == number && n.Reason == collection.NotBlank &&
-			slices.ContainsFunc(v.Copies, func(c library.Copy) bool { return c.Tape != "" && c.Tape == n.From.ID })
-	})
 }
 
 func working(j job.Job) bool { return j.State == job.Running && !j.Cancelling }

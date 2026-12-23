@@ -14,6 +14,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/paging"
 	"github.com/tapeshelf-org/tapeshelf/internal/preview"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/test/golden"
 )
@@ -85,7 +86,7 @@ func (d firstDay) list() CollectionsVM {
 			waits = append(waits, collection.NotQueued{Collection: c.ID, Name: c.Name, Reason: collection.NotLater, Waiting: c.Statistics.WaitingBytes})
 		}
 	}
-	return newFirstCollections(d.o, rowData{all: d.collections, jobs: d.jobs, waits: waits, drives: d.drives, previews: d.previews, now: golden.Now})
+	return newFirstCollections(d.o, rowData{known: jobs.Known{All: d.collections, Jobs: d.jobs, Waits: waits, Now: golden.Now}, drives: d.drives, previews: d.previews})
 }
 
 // keepForLater takes the collections out of the plan.

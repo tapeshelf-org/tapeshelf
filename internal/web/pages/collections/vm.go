@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/a-h/templ"
 
@@ -82,12 +81,10 @@ func (vm JobVM) StateClass() string { return CardVM{Tone: vm.Tone}.StateClass() 
 // newJob is about the job of c that has begun, which is in jobs if there is one.
 func newJob(c collection.Collection, jobs []job.Job) JobVM {
 	vm := JobVM{ID: sse.ID(jobID, c.ID)}
-	j := jobOf(c.ID, jobs)
-	if j == nil || !begun(*j) {
-		return vm
+	if jobspage.Begun(c.ID, jobs) != nil {
+		s := jobspage.Known{Jobs: jobs}.State(c, listID)
+		vm.State, vm.Tone, vm.Note = s.State, s.Tone, s.Note
 	}
-	vm.State, vm.Tone = jobspage.WorkDone(*j)
-	vm.Note = strings.Join(slices.DeleteFunc([]string{jobspage.TitleIn(j.Title, c.Name), jobspage.Left(*j)}, func(s string) bool { return s == "" }), " · ")
 	return vm
 }
 
@@ -97,18 +94,16 @@ type listFacts struct {
 	places    map[string]string // the names of the places, by their ids
 	previews  map[string]int64  // the bytes of the previews kept here, by collection
 	snapshots map[string]int    // how many each tape has, by its number
-	copies    []app.CopyDue     // those that no job makes, with the reason
 }
 
-// newList gets all jobs that have not ended, in the order of the queue, what waits without
-// a job, and what the last scan could not judge.
-func newList(all []collection.Collection, choices map[string]app.ItemChoice, jobs []job.Job, waits []collection.NotQueued, problems []scan.Problem, f listFacts, now time.Time) ListVM {
+// newList gets what the last scan could not judge besides.
+func newList(k jobspage.Known, choices map[string]app.ItemChoice, problems []scan.Problem, f listFacts) ListVM {
 	var vm ListVM
 	var states []string
-	for _, c := range all {
-		card := newCard(c, all, choices[c.ID], jobs, waits, problems, f, now)
+	for _, c := range k.All {
+		card := newCard(c, k, choices[c.ID], problems, f)
 		vm.Cards = append(vm.Cards, card)
-		if j := jobOf(c.ID, jobs); j != nil && begun(*j) {
+		if j := jobspage.Begun(c.ID, k.Jobs); j != nil {
 			state, _ := jobspage.WorkNow(*j) // without the percentage, which is no news
 			states = append(states, copy.CollectionStatus(card.Name, state))
 		}
@@ -117,7 +112,7 @@ func newList(all []collection.Collection, choices map[string]app.ItemChoice, job
 	return vm
 }
 
-func newCard(c collection.Collection, all []collection.Collection, choice app.ItemChoice, jobs []job.Job, waits []collection.NotQueued, problems []scan.Problem, f listFacts, now time.Time) CardVM {
+func newCard(c collection.Collection, k jobspage.Known, choice app.ItemChoice, problems []scan.Problem, f listFacts) CardVM {
 	card := CardVM{
 		ID: listID + "-" + c.ID, Name: c.Name, Kind: copy.CollectionKind(string(c.Kind)), KindTone: kindTone(c.Kind),
 		Amounts: amounts(c), Settings: settings(c, f),
@@ -141,14 +136,14 @@ func newCard(c collection.Collection, all []collection.Collection, choice app.It
 	if n := len(c.Folders); n > 2 {
 		card.Folders, card.MoreFolders = card.Folders[:1], copy.CollectionMoreFolders(format.Count(n-1))
 	}
-	card.state(c, all, jobs, waits, now)
+	card.state(c, k)
 	if choice.Later > 0 {
 		card.Later, card.LaterAmount = laterItems(choice.Later), format.Bytes(choice.LaterBytes)
 		if choice.Since != nil {
-			card.LaterAmount = copy.CollectionNewSince(card.LaterAmount, format.Date(*choice.Since, now))
+			card.LaterAmount = copy.CollectionNewSince(card.LaterAmount, format.Date(*choice.Since, k.Now))
 		}
 	}
-	card.volumes(c, jobs, f)
+	card.volumes(c, k, f)
 	return card
 }
 
@@ -157,7 +152,7 @@ func laterItems(n int64) string {
 }
 
 func amounts(c collection.Collection) string {
-	if unscanned(c) {
+	if jobspage.NeverScanned(c) {
 		return ""
 	}
 	parts := []string{format.Bytes(c.Statistics.Bytes)}
@@ -168,11 +163,6 @@ func amounts(c collection.Collection) string {
 		parts = append(parts, format.CountOf(c.Statistics.Files, copy.CollectionFile, copy.CollectionFileMany))
 	}
 	return strings.Join(parts, " · ")
-}
-
-// unscanned says that no scan has gone through any folder of the collection.
-func unscanned(c collection.Collection) bool {
-	return c.Statistics.Files == 0 && slices.ContainsFunc(c.Folders, func(f collection.Folder) bool { return f.Size == nil })
 }
 
 // settings has those that tell one collection from another. f has where the copies are and how
@@ -211,78 +201,21 @@ func settings(c collection.Collection, f listFacts) string {
 	return strings.Join(append(parts, strings.Join(keeps, ", ")), " · ")
 }
 
-// jobOf returns the job that matters most for a collection: one that runs, or else one that has
-// begun, or else the first in the queue. Overview chooses in the same way.
-func jobOf(id string, jobs []job.Job) *job.Job {
-	var first *job.Job
-	for i, j := range jobs {
-		switch {
-		case j.Collection != id:
-		case j.State == job.Running:
-			return &jobs[i]
-		case first == nil || begun(j) && !begun(*first):
-			first = &jobs[i]
-		}
-	}
-	return first
-}
-
-func begun(j job.Job) bool { return j.State != job.Queued && j.State != job.Scheduled }
-
 // state says what happens with a collection now, or what it waits for.
-func (card *CardVM) state(c collection.Collection, all []collection.Collection, jobs []job.Job, waits []collection.NotQueued, now time.Time) {
-	switch c.Kind {
-	case collection.Photos:
+func (card *CardVM) state(c collection.Collection, k jobspage.Known) {
+	s := k.State(c, listID)
+	card.State, card.Tone, card.Note, card.Pill, card.Job = s.State, s.Tone, s.Note, s.Place, newJob(c, k.Jobs)
+	switch {
+	case s.Link.Label != "":
+		card.Links = []ui.Link{s.Link}
+	case c.Kind == collection.Photos:
 		card.Links = []ui.Link{{Label: copy.CollectionBrowse, Href: routes.Photos(c.ID)}}
-	case collection.Snapshot:
+	case c.Kind == collection.Snapshot:
 		card.Links = []ui.Link{{Label: copy.CollectionOpen, Href: routes.Snapshots(c.ID)}}
 	}
-	waiting := c.Statistics.WaitingBytes
-	card.State, card.Tone = copy.CollectionNothingNew, ui.Ok
-	if c.Statistics.LaterItems > 0 {
-		card.State = copy.CollectionNothingWaits // something is new, but nobody has ticked it
-	}
-	if waiting > 0 {
-		card.State, card.Tone = copy.CollectionWaiting(format.Bytes(waiting)), ui.Muted
-		if c.Kind == collection.Snapshot {
-			card.State = copy.CollectionChanged(format.Bytes(waiting))
-		}
-	}
-
-	j := jobOf(c.ID, jobs)
-	card.Job = newJob(c, jobs)
-	switch {
-	case j != nil && begun(*j):
-		card.State, card.Tone, card.Note = card.Job.State, card.Job.Tone, card.Job.Note
-		card.Links = []ui.Link{jobspage.LinkOf(*j)}
-	case c.State == collection.Stopped:
-		card.State, card.Tone, card.Note = copy.CollectionStopped, ui.Muted, copy.CollectionStoppedNote
-	case j != nil && j.State == job.Queued:
-		place := queuePlace(j.ID, jobs)
-		card.Pill = copy.CollectionQueued(copy.CollectionNext)
-		if place > 1 {
-			card.Pill = copy.CollectionQueued(format.Ordinal(place))
-		}
-		if waiting > 0 {
-			card.Tone = ui.Warn
-		}
-		card.Note = queueNote(c, *j, place, all, jobs)
-	case c.State == collection.Later:
-		card.State, card.Tone, card.Note = copy.CollectionLater, ui.Muted, copy.CollectionLaterNote
-	case unscanned(c):
-		card.State, card.Tone, card.Note = copy.CollectionUnscanned, ui.Muted, copy.CollectionUnscannedNote
-	case j != nil && j.ScheduledAt != nil:
-		if c.Kind == collection.Snapshot {
-			card.Note = copy.CollectionNextSnap(format.Date(*j.ScheduledAt, now))
-		}
-	case waiting > 0 && c.Settings.Archive != nil:
-		card.Note = waitingFor(c)
-		card.Note = cmp.Or(held(waits, c.ID).Note, card.Note)
-		if i := slices.IndexFunc(waits, func(n collection.NotQueued) bool { return n.Collection == c.ID }); i >= 0 && waits[i].CanForce() {
-			start := jobspage.Archive(waits[i], listID)
-			start.Size = ui.Size44
-			card.Actions = []ui.Action{start}
-		}
+	if s.Action.Label != "" {
+		s.Action.Size = ui.Size44
+		card.Actions = []ui.Action{s.Action}
 	}
 }
 
@@ -294,73 +227,13 @@ func (card CardVM) StateClass() string {
 	return "text-" + string(card.Tone)
 }
 
-// queuePlace returns the place of a job among those that wait for a drive, from 1.
-func queuePlace(id int64, jobs []job.Job) int {
-	place := 0
-	for _, j := range jobs {
-		if j.State == job.Queued {
-			place++
-		}
-		if j.ID == id {
-			break
-		}
-	}
-	return place
-}
-
-func queueNote(c collection.Collection, j job.Job, place int, all []collection.Collection, jobs []job.Job) string {
-	if c.Statistics.WaitingBytes == 0 || j.Kind == "copy" || j.Kind == collection.SnapshotCopyJob {
-		return j.Title
-	}
-	if a := c.Settings.Archive; j.Automatic && a != nil && a.StartVolumeAt > 0 && c.Statistics.WaitingBytes >= a.StartVolumeAt {
-		return copy.CollectionOver(format.Bytes(a.StartVolumeAt))
-	}
-	if i := slices.IndexFunc(jobs, begun); place == 1 && i >= 0 {
-		name := jobs[i].Title
-		if k := slices.IndexFunc(all, func(c collection.Collection) bool { return c.ID == jobs[i].Collection }); k >= 0 {
-			name = all[k].Name
-		}
-		return copy.CollectionStartsAfter(name)
-	}
-	return ""
-}
-
-// held says why what waits in a collection is not in the queue, although there is enough of
-// it. It is empty if there is not enough, or if the job is there in a moment.
-func held(waits []collection.NotQueued, id string) jobspage.Why {
-	i := slices.IndexFunc(waits, func(n collection.NotQueued) bool { return n.Collection == id })
-	if i < 0 || waits[i].Reason == collection.NotEnough || waits[i].Reason == collection.NotYet {
-		return jobspage.Why{}
-	}
-	return jobspage.WhyNot(waits[i])
-}
-
-// waitingFor says where what waits is going to be, for a collection without a job.
-func waitingFor(c collection.Collection) string {
-	if v := openVolume(c.Volumes); v != nil {
-		return copy.CollectionGoesTo(copy.CollectionVolumeName(v.Numbers()))
-	}
-	if at := c.Settings.Archive.StartVolumeAt; c.Statistics.WaitingBytes < at {
-		return copy.CollectionStartsAt(format.Bytes(at))
-	}
-	return copy.CollectionEnough
-}
-
-func openVolume(all []library.Volume) *library.Volume {
-	i := slices.IndexFunc(all, library.Volume.GetsMore)
-	if i < 0 {
-		return nil
-	}
-	return &all[i]
-}
-
 // shownVolumes is how many of the newest volumes a card always shows. With more, it folds
 // up the older ones for which nobody has to do anything.
 const shownVolumes = 8
 
-func (card *CardVM) volumes(c collection.Collection, jobs []job.Job, f listFacts) {
+func (card *CardVM) volumes(c collection.Collection, k jobspage.Known, f listFacts) {
 	for i, v := range c.Volumes {
-		chip := newVolume(c, v, jobs, f)
+		chip := newVolume(c, v, k, f)
 		complete := v.State == library.VolumeClosed || v.State == library.VolumeReplaced
 		if i < len(c.Volumes)-shownVolumes && complete && chip.BadgeTone != ui.Bad && chip.BadgeTone != ui.Warn {
 			card.Older = append(card.Older, chip)
@@ -371,143 +244,45 @@ func (card *CardVM) volumes(c collection.Collection, jobs []job.Job, f listFacts
 	if n := len(card.Older); n > 0 {
 		card.OlderLabel = copy.CollectionVolumesMore(format.Count(n), n == 1)
 	}
-	if next, ok := nextVolume(c); ok {
-		card.Volumes = append(card.Volumes, next)
+	if next, ok := k.NextVolume(c); ok {
+		card.Volumes = append(card.Volumes, ui.VolumeProps{Title: next.Title, State: ui.VolumePlanned, Large: true, Note: next.Note})
 	}
 }
 
-func newVolume(c collection.Collection, v library.Volume, jobs []job.Job, f listFacts) ui.VolumeProps {
-	name := copy.CollectionVolumeName(v.Numbers())
-	chip := ui.VolumeProps{Title: name, Large: true}
-	first := library.Copy{}
-	if len(v.Copies) > 0 {
-		first = v.Copies[0]
-	}
-	// The tape of the first copy that counts, whose Usage the volume has. A lost one is no copy.
-	if i := slices.IndexFunc(v.Copies, func(c library.Copy) bool { return c.State == library.CopyWritten }); i >= 0 && v.State != library.VolumePlanned {
-		first = v.Copies[i]
-	} else if v.OnlyOlder {
-		first = v.Older[0].Copy
-	}
-	if v.State == library.VolumePlanned {
-		chip.State, chip.Note = ui.VolumePlanned, copy.CollectionVolumeQueued
-		if first.Tape != "" {
-			chip.Note = copy.CollectionVolumeQueuedOn(first.Tape)
-		}
+func newVolume(c collection.Collection, v library.Volume, k jobspage.Known, f listFacts) ui.VolumeProps {
+	s := k.Volume(c, v)
+	chip := ui.VolumeProps{Title: s.Title, Large: true, Code: s.Tape, Pct: s.Pct, Fill: s.Fill, Note: s.Long}
+	if s.Planned {
+		chip.State = ui.VolumePlanned
 		return chip
 	}
-	chip.Code, chip.Fill, chip.BarLabel = first.Tape, ui.FillGrey, copy.CollectionVolumeUsed(name)
-	chip.Pct = format.Percent(v.Usage.Used(), v.Usage.Capacity)
-	state := copy.CollectionVolumeFull
-	switch v.State {
-	case library.VolumeOpen:
-		state, chip.Fill = copy.CollectionVolumeOpen, ui.FillAccent
-		if j := jobOf(c.ID, jobs); j != nil && begun(*j) && slices.Contains(j.Tapes, first.Tape) {
-			chip.State = ui.VolumeCurrent
-		}
-	case library.VolumeReplaced:
-		state = copy.CollectionVolumeReplaced
+	chip.BarLabel = copy.CollectionVolumeUsed(s.Title)
+	if j := jobspage.Begun(c.ID, k.Jobs); j != nil && v.State == library.VolumeOpen && slices.Contains(j.Tapes, s.Tape) {
+		chip.State = ui.VolumeCurrent
 	}
-	if v.OnlyOlder {
-		state = copy.CollectionVolumeLeft
+	if v.Empty() != nil {
+		return chip
 	}
-	chip.Note = copy.CollectionVolumeHas(format.Bytes(v.Usage.Used()), state)
+	if s.Used != "" {
+		chip.Note = copy.CollectionVolumeHas(s.Used, s.Long)
+	}
 	if v.Chains {
 		chip.Note = copy.CollectionVolumeOfSnapshots(chip.Note)
 	}
-	chip.Badge, chip.BadgeTone = copiesBadge(c, v, f.copies)
-	if n := f.snapshots[first.Tape]; v.Chains && n > 0 && (chip.BadgeTone == ui.Muted || chip.BadgeTone == ui.Ok) { // not after a problem
-		chip.Badge = copy.CollectionVolumeSnapshots(chip.Badge, format.Count(n), n == 1)
+	if v.State == library.VolumeReplaced {
+		return chip
 	}
-	if empty := v.Empty(); empty != nil {
-		chip.Note, chip.Badge = copy.CollectionVolumeEmpty, ""
-		if empty.Works {
-			chip.Note = copy.CollectionVolumeWritten
-		}
+	chip.Badge, chip.BadgeTone, chip.BadgeURL = copiesBadge(s), s.CopyTone(), s.CopyURL()
+	if n := f.snapshots[s.Tape]; v.Chains && n > 0 && (chip.BadgeTone == ui.Muted || chip.BadgeTone == ui.Ok) { // not after a problem
+		chip.Badge = copy.CollectionVolumeSnapshots(chip.Badge, format.Count(n), n == 1)
 	}
 	return chip
 }
 
-// copiesBadge says how many copies of a volume there are, or which one is missing. That
-// one is more important. due are the copies that no job makes, with the reason, or nil if
-// nobody has asked.
-func copiesBadge(c collection.Collection, v library.Volume, due []app.CopyDue) (string, ui.Tone) {
-	if v.State == library.VolumeReplaced {
-		return "", ""
-	}
-	written := v.GoodCopies()
-	var missing *library.Copy
-	for i, one := range v.Copies {
-		number := strconv.Itoa(one.Number)
-		switch one.State {
-		case library.CopyWritten:
-			if one.Incomplete && one.Number > 1 && missing == nil {
-				missing = &v.Copies[i]
-			}
-		case library.CopyLost:
-			if v.Chains && written > 0 {
-				continue // no copy replaces this tape; the next snapshot begins another one
-			}
-			return copy.CollectionVolumeCopyLost(number), ui.Bad
-		default: // library.CopyQueued, library.CopyPlanned
-			if missing == nil {
-				missing = &v.Copies[i]
-			}
-		}
-	}
-	if missing == nil || written >= c.Copies {
-		tone := ui.Muted
-		if written > 1 {
-			tone = ui.Ok
-		}
-		return copy.CollectionCopies(format.Count(written), written == 1), tone
-	}
-	number := strconv.Itoa(missing.Number)
-	switch {
-	case missing.Works:
-		return copy.CollectionVolumeCopyMaking(number), ui.Warn
-	case missing.Incomplete:
-		return copy.CollectionVolumeCopyBegun(number), ui.Warn
-	case missing.State == library.CopyQueued:
-		return copy.CollectionVolumeCopyQueued(number, missing.Tape), ui.Warn
-	case v.State == library.VolumeOpen:
-		return copy.CollectionVolumeCopyLater(number), ui.Muted
-	}
-	if jobspage.NeedsBlank(due, c.ID, v, missing.Number) {
-		return copy.CollectionVolumeCopyNeedsBlank(number), ui.Bad
-	}
-	return copy.CollectionVolumeCopyMissing(number), ui.Bad
-}
-
-// nextVolume describes the volume after the last one, if the settings say when it begins.
-func nextVolume(c collection.Collection) (ui.VolumeProps, bool) {
-	a := c.Settings.Archive
-	if a == nil || c.State == collection.Stopped || len(c.Folders) == 0 {
-		return ui.VolumeProps{}, false
-	}
-	number := 1
-	if n := len(c.Volumes); n > 0 {
-		if c.Volumes[n-1].State == library.VolumePlanned {
-			return ui.VolumeProps{}, false
-		}
-		number = c.Volumes[n-1].Number + 1
-	}
-	next := ui.VolumeProps{Title: copy.CollectionVolumeName(strconv.Itoa(number)), State: ui.VolumePlanned, Large: true}
-	switch open := openVolume(c.Volumes); {
-	case open != nil:
-		next.Note = copy.CollectionVolumeAfter(copy.CollectionVolumeName(open.Numbers()))
-	case c.State == collection.Later:
-		next.Note = copy.CollectionVolumeAfterOther
-	case c.Statistics.WaitingBytes == 0 && a.NewItems == collection.ItemsLater:
-		next.Note = copy.CollectionVolumeNextTick
-	case c.Statistics.WaitingBytes < a.StartVolumeAt:
-		next.Note = copy.CollectionVolumeAt(format.Bytes(a.StartVolumeAt))
-	case c.Statistics.WaitingBytes > 0:
-		next.Note = copy.CollectionVolumeEnough
-	default:
-		next.Note = copy.CollectionVolumeNextItem
-	}
-	return next, true
+// copiesBadge says which copies are missing, or how many there are. What is missing is more
+// important.
+func copiesBadge(s jobspage.VolumeState) string {
+	return cmp.Or(s.CopyText(), copy.CollectionCopies(format.Count(s.Have), s.Have == 1))
 }
 
 // UndecidedVM has the folders that belong to nobody, and those that are left out.

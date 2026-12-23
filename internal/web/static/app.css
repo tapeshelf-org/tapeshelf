@@ -1376,7 +1376,7 @@ a.small { color: var(--info); }
 		margin-block: calc(-1 * var(--space-16));
 		padding-block: var(--space-16);
 	}
-	.header-back, :is(h2, h3, dd) > a { position: relative; } /* above the text below it */
+	.header-back, :is(h2, h3, dd, .volume-foot) > a { position: relative; } /* above the text below it */
 	.tapes-back, .files-back {
 		margin-bottom: calc(-1 * var(--space-12));
 		padding-block: var(--space-12);

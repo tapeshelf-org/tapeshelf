@@ -67,8 +67,7 @@ type State string
 
 const (
 	Active State = "active"
-	// Later means that the first archive of the collection waits until the others
-	// are done.
+	// Later means that no tape is planned for the collection until somebody starts it.
 	Later State = "later"
 	// Stopped means that nothing more is written. What is on tape stays.
 	Stopped State = "stopped"

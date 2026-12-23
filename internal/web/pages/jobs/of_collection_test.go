@@ -3,11 +3,7 @@ package jobs
 import (
 	"testing"
 
-	"github.com/tapeshelf-org/tapeshelf/internal/app"
-	"github.com/tapeshelf-org/tapeshelf/internal/collection"
-	"github.com/tapeshelf-org/tapeshelf/internal/collection/copying"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
-	"github.com/tapeshelf-org/tapeshelf/internal/library"
 )
 
 func TestTitleIn(t *testing.T) {
@@ -50,30 +46,6 @@ func TestDoneAndLeft(t *testing.T) {
 		j := running(t, tt.change)
 		if done, left := DonePart(j), Left(j); done != tt.done || left != tt.left {
 			t.Errorf("%s: %q, %q, want %q, %q", tt.name, done, left, tt.done, tt.left)
-		}
-	}
-}
-
-func TestNeedsBlank(t *testing.T) {
-	v := library.Volume{Number: 2, Copies: []library.Copy{{Number: 1, State: library.CopyWritten, Tape: "T004"}, {Number: 2, State: library.CopyPlanned}}}
-	due := func(collectionID, tape string, number int, why collection.WhyNot) []app.CopyDue {
-		return []app.CopyDue{{NotQueued: copying.NotQueued{Collection: collectionID, From: library.Tape{ID: tape}, Copy: number, Reason: why}}}
-	}
-	for _, tt := range []struct {
-		name string
-		due  []app.CopyDue
-		want bool
-	}{
-		{"needs one", due("ps4", "T004", 2, collection.NotBlank), true},
-		{"another reason", due("ps4", "T004", 2, collection.NotYet), false},
-		{"no drive", due("ps4", "T004", 2, collection.NotDrivable), false},
-		{"another copy", due("ps4", "T004", 3, collection.NotBlank), false},
-		{"another tape", due("ps4", "T002", 2, collection.NotBlank), false},
-		{"another collection", due("ps5", "T004", 2, collection.NotBlank), false},
-		{"nobody asked", nil, false},
-	} {
-		if got := NeedsBlank(tt.due, "ps4", v, 2); got != tt.want {
-			t.Errorf("%s: %v", tt.name, got)
 		}
 	}
 }

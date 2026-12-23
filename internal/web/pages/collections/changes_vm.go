@@ -50,38 +50,38 @@ type ChangesRowVM struct {
 	Unsaved             string
 	Waits               string
 	WaitsTone           ui.Tone
-	Later, LaterURL     string // items that are kept for later
+	Why                 ui.Link // when it goes on tape; its label is "" if nobody can say
+	Later, LaterURL     string  // items that are kept for later
 	LaterSize           string
-	Copy                string
-	CopyTone            ui.Tone
+	Copies              []jobspage.CopyNote
 }
 
 // shownNames is how many folders a tile names.
 const shownNames = 4
 
-func newNumbers(n *collection.NASChanges, last scan.Status, jobs []job.Job, waits []collection.NotQueued, choices map[string]app.ItemChoice, now time.Time) NumbersVM {
+// newNumbers gets what is known about the collections of n, without All.
+func newNumbers(n *collection.NASChanges, last scan.Status, k jobspage.Known, choices map[string]app.ItemChoice) NumbersVM {
+	k.All = collectionsOf(n)
 	scanned := copy.ChangesNeverRead
 	if n.ScannedAt != nil {
-		scanned = copy.ChangesScanned(format.RelDate(*n.ScannedAt, now))
+		scanned = copy.ChangesScanned(format.RelDate(*n.ScannedAt, k.Now))
 	}
 	vm := NumbersVM{Intro: copy.ChangesIntro + " · " + scanned + ". " + copy.ChangesIntroEnd, BackURL: routes.Overview(), UndecidedURL: routes.Collections()}
 
 	var items, files int64
-	var all []collection.Collection
 	for _, c := range n.Collections {
-		all = append(all, *c.Collection)
 		if c.Collection.Kind == collection.Snapshot {
 			files += c.NewOrChanged.Files
 		} else {
 			items += c.Items
 		}
-		row := newChangesRow(n, c, jobs, waits, choices[c.Collection.ID], now)
+		row := newChangesRow(n, c, k, choices[c.Collection.ID])
 		if row.Seen != "" && len(last.Problems) > 0 {
 			row.ProblemsURL = routes.Problems()
 		}
 		vm.Rows = append(vm.Rows, row)
 	}
-	vm.Unscanned = NewUnscanned(all, last, changesNumbersID)
+	vm.Unscanned = NewUnscanned(k.All, last, changesNumbersID)
 	vm.New = ui.TileProps{Label: copy.ChangesNew, Value: format.Bytes(n.NewOrChanged.Bytes), Note: copy.ChangesNewNone}
 	switch {
 	case len(n.Collections) == 0:
@@ -108,6 +108,13 @@ func newNumbers(n *collection.NASChanges, last scan.Status, jobs []job.Job, wait
 	vm.Undecided = newUndecidedTile(n.NotInCollection)
 	vm.UndecidedNote, vm.Undecided.Note = vm.Undecided.Note, ""
 	return vm
+}
+
+func collectionsOf(n *collection.NASChanges) (all []collection.Collection) {
+	for _, c := range n.Collections {
+		all = append(all, *c.Collection)
+	}
+	return all
 }
 
 // some is a number with its unit, or "" for none.
@@ -151,7 +158,7 @@ func newUndecidedTile(u collection.Unassigned) ui.TileProps {
 	return tile
 }
 
-func newChangesRow(n *collection.NASChanges, c collection.CollectionChanges, jobs []job.Job, waits []collection.NotQueued, choice app.ItemChoice, now time.Time) ChangesRowVM {
+func newChangesRow(n *collection.NASChanges, c collection.CollectionChanges, k jobspage.Known, choice app.ItemChoice) ChangesRowVM {
 	col := *c.Collection
 	row := ChangesRowVM{Name: col.Name, URL: routes.ChangesWith(routes.ChangesView{Collection: col.ID}), New: format.Count(c.NewOrChanged.Files), Moved: format.Count(c.Moved.Files), Deleted: format.Count(c.Deleted.Files)}
 	switch {
@@ -159,7 +166,7 @@ func newChangesRow(n *collection.NASChanges, c collection.CollectionChanges, job
 	case c.ScannedAt == nil:
 		row.Seen = copy.ChangesNotScanned
 	case n.ScannedAt != nil && c.ScannedAt.Before(*n.ScannedAt):
-		row.Seen = copy.ChangesLastSeen(format.RelDate(*c.ScannedAt, now))
+		row.Seen = copy.ChangesLastSeen(format.RelDate(*c.ScannedAt, k.Now))
 	}
 	if c.NewOrChanged.Files > 0 {
 		amount := countFiles(c.NewOrChanged.Files)
@@ -179,115 +186,41 @@ func newChangesRow(n *collection.NASChanges, c collection.CollectionChanges, job
 	}
 	row.Waits, row.WaitsTone = copy.ChangesNoneWaits, ui.Ok
 	if c.NewOrChanged.Files > 0 {
-		row.Waits, row.WaitsTone = copy.ChangesWaits(format.Bytes(c.NewOrChanged.Bytes), waitsFor(col, jobs, waits, now)), ui.Warn
+		row.Waits, row.WaitsTone = format.Bytes(c.NewOrChanged.Bytes), ui.Warn
+		// The card on the page Collections has the whole reason, and the buttons.
+		row.Why = ui.Link{Label: k.GoesOnTape(col), Href: routes.Collections() + "#" + listID + "-" + col.ID}
 	}
 	if choice.Later > 0 {
 		row.Later = laterItems(choice.Later)
 		row.LaterURL, row.LaterSize = routes.CollectionItems(col.ID), format.Bytes(choice.LaterBytes)
 	}
-	row.Copy, row.CopyTone = secondCopies(col)
+	row.Copies = copiesOf(col, k)
 	return row
 }
 
-// waitsFor says when what waits in a collection goes on tape.
-func waitsFor(c collection.Collection, jobs []job.Job, waits []collection.NotQueued, now time.Time) string {
-	var writes []job.Job
-	for _, j := range jobs {
-		if j.Collection == c.ID && (j.Kind == collection.WriteJob || j.Kind == collection.SnapshotJob) {
-			writes = append(writes, j)
-		}
+// changesTone is the class of a text in the table.
+func changesTone(t ui.Tone) string {
+	if t == ui.Muted {
+		return "muted"
 	}
-	j := jobOf(c.ID, writes)
-	switch {
-	case j != nil && j.State == job.Queued:
-		if len(j.Tapes) == 0 {
-			return copy.ChangesQueued
-		}
-		return copy.ChangesQueuedFor(j.PresentTapes()[0])
-	case j != nil && j.State == job.Scheduled:
-		if j.ScheduledAt != nil && c.Kind == collection.Snapshot {
-			return copy.ChangesSnapshotOn(format.Date(*j.ScheduledAt, now))
-		}
-		return copy.ChangesQueued
-	case j != nil:
-		state, _ := jobspage.WorkNow(*j)
-		return copy.ChangesJob(state)
-	case c.State == collection.Stopped:
-		return copy.ChangesStopped
-	case c.State == collection.Later:
-		return copy.ChangesAfterOthers
-	case c.Kind == collection.Snapshot:
-		return copy.ChangesNextSnapshot
-	case c.Settings.Archive != nil && c.Statistics.WaitingBytes < c.Settings.Archive.StartVolumeAt:
-		return copy.ChangesWaitsFor(format.Bytes(c.Settings.Archive.StartVolumeAt))
-	}
-	if why := held(waits, c.ID); why.Short != "" {
-		return why.Short
-	}
-	if v := openVolume(c.Volumes); v != nil {
-		return copy.ChangesGoesTo(copy.CollectionVolumeName(v.Numbers()))
-	}
-	return copy.ChangesEnough
+	return "text-" + string(t)
 }
 
-// secondCopies says which volumes have no second copy yet.
-func secondCopies(c collection.Collection) (string, ui.Tone) {
-	if c.Copies == 1 {
-		return copy.ChangesKeepsOne, ui.Muted
+// copiesOf says which volumes lack a copy, or that none does.
+func copiesOf(c collection.Collection, k jobspage.Known) []jobspage.CopyNote {
+	if notes := k.CopyNotes(c, false); len(notes) > 0 {
+		return notes
 	}
-	var missing, lost, queued, unfinished, open []string
-	volumes := 0
-	for _, v := range c.Volumes {
-		if v.State == library.VolumePlanned || v.State == library.VolumeReplaced {
-			continue
-		}
-		volumes++
-		if v.Chains {
-			// Only the newest snapshot still goes on another tape, so older volumes stay as they are.
-			missing = nil
-			if v.GoodCopies() < c.Copies {
-				missing = []string{copy.CollectionVolumeName(v.Numbers())}
-			}
-			continue
-		}
-		i := slices.IndexFunc(v.Copies, func(one library.Copy) bool { return one.Number == 2 })
-		if i < 0 {
-			continue
-		}
-		name := copy.CollectionVolumeName(v.Numbers())
-		switch state := v.Copies[i].State; {
-		case v.Copies[i].Incomplete:
-			unfinished = append(unfinished, name)
-		case state == library.CopyLost:
-			lost = append(lost, name)
-		case state == library.CopyQueued:
-			queued = append(queued, name)
-		case state == library.CopyPlanned && v.State == library.VolumeOpen:
-			open = append(open, name)
-		case state == library.CopyPlanned:
-			missing = append(missing, name)
-		}
-	}
-	var parts []string
-	add := func(all []string, text func(string) string) {
-		if n := len(all); n > shownVolumeNames {
-			parts = append(parts, text(copy.CollectionSettingsVolumes(format.Count(n))))
-		} else if n > 0 {
-			parts = append(parts, text(strings.Join(all, ", ")))
-		}
-	}
-	add(lost, copy.ChangesCopyLost)
-	add(missing, copy.ChangesCopyMissing)
-	add(queued, copy.ChangesCopyQueued)
-	add(unfinished, copy.ChangesCopyUnfinished)
-	add(open, copy.ChangesCopyWhenFull)
+	begun := slices.ContainsFunc(c.Volumes, func(v library.Volume) bool {
+		return v.State != library.VolumePlanned && v.State != library.VolumeReplaced
+	})
 	switch {
-	case volumes == 0:
-		return copy.ChangesNoVolume, ui.Muted
-	case len(parts) == 0:
-		return copy.ChangesAllCopied, ui.Ok
+	case c.Copies == 1:
+		return []jobspage.CopyNote{{Copy: copy.ChangesKeepsOne, Tone: ui.Muted}}
+	case !begun:
+		return []jobspage.CopyNote{{Copy: copy.ChangesNoVolume, Tone: ui.Muted}}
 	}
-	return strings.Join(parts, " · "), ui.Warn
+	return []jobspage.CopyNote{{Copy: copy.ChangesAllCopied(copy.CollectionCopies(format.Count(c.Copies), false), c.Kind == collection.Snapshot), Tone: ui.Ok}}
 }
 
 // ChangedFilesVM is the list of files, with its filter and the folders they are in.
@@ -316,13 +249,11 @@ type ChangedRowVM struct {
 }
 
 type changesData struct {
-	view        routes.ChangesView
-	collections []collection.Collection
-	jobs        []job.Job
-	waits       []collection.NotQueued // what has no job
-	folders     collection.ChangedFolders
-	lists       []paging.Page[collection.ChangedFile] // see ChangesHandler.lists
-	wrong       string
+	view    routes.ChangesView
+	known   jobspage.Known
+	folders collection.ChangedFolders
+	lists   []paging.Page[collection.ChangedFile] // see ChangesHandler.lists
+	wrong   string
 	// snapshots has the time of the newest snapshot of each collection with snapshots of which
 	// the list has a deleted file.
 	snapshots map[string]time.Time
@@ -335,22 +266,7 @@ type waiting struct {
 	newest  string // the date of the newest snapshot, if the collection has snapshots
 }
 
-// writingNow returns the job that puts what waits in a collection on tape now, or nil.
-func writingNow(c collection.Collection, jobs []job.Job) *job.Job {
-	var writes []job.Job
-	for _, j := range jobs {
-		if j.Collection == c.ID && (j.Kind == collection.WriteJob || j.Kind == collection.SnapshotJob) {
-			writes = append(writes, j)
-		}
-	}
-	j := jobOf(c.ID, writes)
-	if j == nil || slices.Contains([]job.State{job.Queued, job.Scheduled, job.Waiting, job.Paused, job.Stopped}, j.State) {
-		return nil
-	}
-	return j
-}
-
-func newChangedFiles(d changesData, now time.Time) ChangedFilesVM {
+func newChangedFiles(d changesData) ChangedFilesVM {
 	v := d.view
 	vm := ChangedFilesVM{URL: routes.Changes(), Path: v.Path, Wrong: d.wrong, Filtered: v.Change != "" || v.Collection != "" || v.Path != ""}
 	for _, o := range []OptionVM{
@@ -363,9 +279,9 @@ func newChangedFiles(d changesData, now time.Time) ChangedFilesVM {
 	vm.Of = []OptionVM{{Label: copy.ChangesFilterAnyOf, Selected: v.Collection == ""}}
 	names := map[string]string{}
 	waits := map[string]waiting{}
-	for _, c := range d.collections {
-		w := waiting{text: waitsFor(c, d.jobs, d.waits, now)}
-		if j := writingNow(c, d.jobs); j != nil {
+	for _, c := range d.known.All {
+		w := waiting{text: d.known.GoesOnTape(c)}
+		if j := d.known.Writing(c); j != nil && !slices.Contains([]job.State{job.Waiting, job.Paused, job.Stopped}, j.State) {
 			tape := ""
 			if len(j.Tapes) > 0 {
 				tape = j.PresentTapes()[0]
@@ -374,7 +290,7 @@ func newChangedFiles(d changesData, now time.Time) ChangedFilesVM {
 			w = waiting{text: copy.ChangesJobOn(state, tape, format.Count(j.ID)), writing: true}
 		}
 		if at, ok := d.snapshots[c.ID]; ok {
-			w.newest = format.Date(at, now)
+			w.newest = format.Date(at, d.known.Now)
 		}
 		names[c.ID], waits[c.ID] = c.Name, w
 		vm.Of = append(vm.Of, OptionVM{c.ID, c.Name, c.ID == v.Collection})
@@ -616,6 +532,9 @@ func tapeText(f collection.ChangedFile, waits waiting, older string) string {
 	case saved:
 		return copy.ChangesAlreadyOn(on)
 	case f.TapeState == collection.OlderVersion:
+		if waits.text == "" {
+			return older
+		}
 		return older + " · " + waits.text
 	case f.TapeState == collection.Unverified:
 		return copy.ChangesUnverified

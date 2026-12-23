@@ -176,7 +176,9 @@
                     <progress class="bar fill--grey" max="100" value="96" aria-label="Used on Vol. 2"></progress>
                     <div class="volume-foot">
                       <span>1.45 TB · full · closed&#32;</span>&#32;
-                      <span class="pill pill--bad">copy 2 needs a blank tape</span>
+                      <a href="/jobs#jobs-not-queued">
+                        <span class="pill pill--bad">copy 2 needs a blank tape</span>
+                      </a>
                     </div>
                   </li>
                   <li class="volume volume--planned volume--large">
@@ -280,7 +282,7 @@
                     <div>
                       <div id="collections-job-photos" aria-label="Job"></div>
                       <div class="soft">74 GB waiting</div>
-                      <div class="caption">a new volume starts at 200 GB</div>
+                      <div class="caption">waits for 200 GB · 126 GB to go</div>
                     </div>
                     <a class="btn btn--44" href="/collections/photos/photos">Browse</a>
                     <button type="button" id="collections-list:post:/collections/photos/archive:true" class="btn btn--44" hx-action="/collections/photos/archive" hx-method="post" hx-target="#collections-list" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;force&#34;:&#34;true&#34;}" aria-label="Start now anyway, Photos">Start now anyway</button>
@@ -314,7 +316,7 @@
                       <b>Vol. 3</b>&#32;
                     </div>
                     <div class="volume-foot">
-                      <span>starts at 200 GB waiting&#32;</span>&#32;
+                      <span>starts at 200 GB&#32;</span>&#32;
                     </div>
                   </li>
                 </ul>
@@ -395,9 +397,10 @@
                     <div>
                       <div id="collections-job-_cHJvamVjdHMtZG9jcw" aria-label="Job"></div>
                       <div class="soft">31 GB changed</div>
-                      <div class="caption">next snapshot Dec 30</div>
+                      <div class="caption">next snapshot Dec 30, in 12 days</div>
                     </div>
                     <a class="btn btn--44" href="/collections/projects-docs/snapshots">Open</a>
+                    <button type="button" id="collections-list:post:/collections/projects-docs/snapshot" class="btn btn--44" hx-action="/collections/projects-docs/snapshot" hx-method="post" hx-target="#collections-list" hx-swap="outerMorph" hx-sync="drop" aria-label="Snapshot now, Projects &amp; docs">Snapshot now</button>
                   </div>
                 </div>&#32;
                 <ul class="volumes" aria-label="Volumes of Projects &amp; docs">

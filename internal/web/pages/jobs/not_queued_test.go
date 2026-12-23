@@ -22,7 +22,7 @@ func TestNewNotQueued(t *testing.T) {
 		want string // title, caption, pill, tone, link and buttons
 	}{
 		{collection.NotQueued{Reason: collection.NotYet, Waiting: 210e9}, "Films · 210 GB|enough is waiting, so its job is about to be added|in a moment|info||"},
-		{collection.NotQueued{Reason: collection.NotStopped, Waiting: 74e9}, "Films · 74 GB|nothing more of it is written until it is active again|stopped|muted||"},
+		{collection.NotQueued{Reason: collection.NotStopped, Waiting: 74e9}, "Films · 74 GB|nothing more is written until it is active again, and its tapes stay|stopped|muted||"},
 		{collection.NotQueued{Reason: collection.NotLater, Waiting: 74e9}, "Films · 74 GB|no tape is planned until you start it|later|muted||Add to queue"},
 		{collection.NotQueued{Reason: collection.NotLater, Later: later}, "Films|nothing new is ticked, so nothing is written|later|muted|1 item for later · 38 GB|"},
 		{collection.NotQueued{Reason: collection.NotEnough, Waiting: 74e9, Missing: 126e9, Later: later}, "Films · 74 GB|waits for 200 GB|126 GB to go|muted|1 item for later · 38 GB|Start now anyway"},

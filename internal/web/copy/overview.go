@@ -157,24 +157,13 @@ const (
 // A volume.
 const (
 	OverviewInDrive = "in drive"
-	OverviewIsFull  = "full"
-	OverviewIsOpen  = "open"
-	OverviewIsLost  = "lost"
-	OverviewIsLeft  = "left on an old tape" // after its size: the newer tape does not count any more
-
-	// Of a tape on which nothing counts yet.
-	OverviewIsWritten = "being written"
-	OverviewIsEmpty   = "nothing on it yet"
 
 	// How many snapshots a tape has, short, because a volume has little room.
 	OverviewSnap  = "snap"
 	OverviewSnaps = "snaps"
 )
 
-func OverviewVolume(number string) string          { return "Vol. " + number }
 func OverviewFull(percent string) string           { return percent + "% full" }
-func OverviewVolumeQueued(tape string) string      { return "queued · " + tape }
-func OverviewVolumeStartsAt(size string) string    { return "starts at " + size }
 func OverviewCopiesShort(have, want string) string { return have + "/" + want }
 
 // OverviewCopiesOf is "1 of 2 copies".
@@ -188,62 +177,13 @@ func OverviewPreviewsAfter(percent, job string) string {
 	return "previews are " + percent + "% made, the rest after job #" + job
 }
 
-const (
-	OverviewCopyWhenFull = "the others are made from a full tape"
-	OverviewCopyQueued   = "the next one is queued"
-	OverviewCopyMaking   = "the next one is being made"
-)
-
-// What a collection is doing.
-const (
-	OverviewThenReadBack = ", then read-back"
-	OverviewNothingToAdd = "Nothing to add"
-	OverviewNoChanges    = "Nothing changed"
-	OverviewQueuedNext   = "Queued · next"
-	OverviewInTurn       = "waits for its turn"
-	OverviewNoSnapshot   = "no snapshot is scheduled"
-	// OverviewFirstSnapshot is for a collection without a tape, whose first one has no date.
-	OverviewFirstSnapshot = "there is no snapshot yet"
-	OverviewLaterSnapshot = "no snapshot is taken until you start it"
-	OverviewStopped       = "Stopped"
-	OverviewStoppedNote   = "nothing more is written; the tapes stay"
-	OverviewLater         = "Later"
-)
-
-func OverviewToAdd(size string) string        { return size + " to add" }
-func OverviewChanged(size string) string      { return size + " changed" }
-func OverviewQueuedAs(position string) string { return "Queued · " + position }
-func OverviewStartsAfter(collection string) string {
-	return "starts when " + collection + " is done"
-}
-func OverviewOverThreshold(size string) string {
-	return "over the " + size + " threshold, so queued"
-}
-func OverviewBelowThreshold(size, missing string) string {
-	return "waits for " + size + " · " + missing + " to go"
-}
-func OverviewNextSnapshot(day, in string) string {
-	return "next snapshot " + day + ", " + in
-}
-
-// What is said about the copies of a collection. The names are of volumes.
-func OverviewOneCopyQueued(volume string) string { return volume + " copy queued" }
-func OverviewCopiesQueued(n string) string       { return n + " queued" }
-func OverviewOneCopyMissing(volume, copy string) string {
-	return volume + " still needs copy " + copy
-}
-func OverviewCopiesMissing(n string) string { return n + " still missing" }
-
-// Copies that no job makes because there is no blank tape for them.
-func OverviewOneCopyBlank(volume string) string { return volume + " copy waits for a blank tape" }
-func OverviewCopiesBlank(n string) string       { return n + " wait for blank tapes" }
+const OverviewThenReadBack = ", then read-back"
 
 // The buttons of a collection.
 const (
-	OverviewOpenJob     = "Open job"
-	OverviewInsertTape  = "Insert the tape"
-	OverviewAddToQueue  = "Add to queue"
-	OverviewSnapshotNow = "Snapshot now"
+	OverviewOpenJob    = "Open job"
+	OverviewInsertTape = "Insert the tape"
+	OverviewAddToQueue = "Add to queue"
 )
 
 // The folders that nobody has decided about.

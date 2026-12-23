@@ -30,6 +30,7 @@ type changedApp struct {
 	collections func([]collection.Collection)
 	tapes       func([]library.Tape)
 	job         func(*job.Job) // the one that has begun
+	due         []app.CopyDue  // why the copies are not made
 }
 
 func (a changedApp) Jobs(ctx context.Context, states []job.State, page paging.Request) (paging.Page[job.Job], error) {
@@ -62,6 +63,19 @@ func (a changedApp) Collection(ctx context.Context, id string) (*collection.Coll
 	return a.App.Collection(ctx, id)
 }
 
+func (a changedApp) Changes(ctx context.Context) (*collection.NASChanges, error) {
+	n, err := a.App.Changes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range n.Collections {
+		if n.Collections[i].Collection, err = a.Collection(ctx, n.Collections[i].Collection.ID); err != nil {
+			return nil, err
+		}
+	}
+	return n, nil
+}
+
 func (a changedApp) Tapes(ctx context.Context) ([]library.Tape, error) {
 	all, err := a.App.Tapes(ctx)
 	if a.tapes != nil {
@@ -70,7 +84,7 @@ func (a changedApp) Tapes(ctx context.Context) ([]library.Tape, error) {
 	return all, err
 }
 
-func (a changedApp) CopiesNotQueued(context.Context) ([]app.CopyDue, error) { return nil, nil }
+func (a changedApp) CopiesNotQueued(context.Context) ([]app.CopyDue, error) { return a.due, nil }
 
 var (
 	tag    = regexp.MustCompile(`<[^>]*>`)
@@ -123,18 +137,18 @@ func TestEveryPageCountsTheSameCopies(t *testing.T) {
 		settings string // "" if the volume has its copies or a job for them
 	}{
 		{"complete", second(library.CopyWritten, nil), nil, false, 2, "2 copies, as the collection asks", "2/2", "2 copies", "2 of 2 copies", ""},
-		{"queued", second(library.CopyQueued, nil), nil, false, 1, "Copy 2 is in the queue", "1/2 · queued", "copy 2 queued · T104", "1 of 2 copies, the next one is queued", ""},
+		{"queued", second(library.CopyQueued, nil), nil, false, 1, "Copy 2 is in the queue", "1/2 · queued", "copy 2 queued · T104", "1 of 2 copies, copy 2 queued · T104", ""},
 		{"being written", second(library.CopyWritten, func(c *library.Copy) { c.Incomplete, c.Job, c.Works = true, 57, true }), nil, false,
-			1, "Copy 2 is being made", "1/2 · being made", "copy 2 being made", "1 of 2 copies, the next one is being made", without},
+			1, "Copy 2 is being made", "1/2 · being made", "copy 2 being made", "1 of 2 copies, copy 2 being made", without},
 		{"its job is paused", second(library.CopyWritten, func(c *library.Copy) { c.Incomplete, c.Job = true, 57 }), nil, false,
-			1, "Copy 2 is not finished", "1/2 · job waits", "copy 2 not finished", "1 of 2 copies", without},
+			1, "Copy 2 is not finished", "1/2 · job waits", "copy 2 not finished (its job waits)", "1 of 2 copies, copy 2 not finished (its job waits)", without},
 		{"cancelled halfway", second(library.CopyWritten, func(c *library.Copy) { c.Incomplete = true }), nil, false,
-			1, "Copy 2 is not finished", "1/2 · not finished", "copy 2 not finished", "1 of 2 copies", without},
+			1, "Copy 2 is not finished", "1/2 · not finished", "copy 2 not finished", "1 of 2 copies, copy 2 not finished", without},
 		{"cancelled halfway in place of a lost one", second(library.CopyQueued, func(c *library.Copy) { c.Incomplete = true }), nil, false,
-			1, "Copy 2 is not finished", "1/2 · not finished", "copy 2 not finished", "1 of 2 copies", without},
-		{"lost", second(library.CopyLost, nil), nil, false, 1, "Copy 2 is missing", "1/2 · not queued", "copy 2 lost", "1 of 2 copies", without},
+			1, "Copy 2 is not finished", "1/2 · not finished", "copy 2 not finished", "1 of 2 copies, copy 2 not finished", without},
+		{"lost", second(library.CopyLost, nil), nil, false, 1, "Copy 2 is missing", "1/2 · not queued", "copy 2 lost", "1 of 2 copies, copy 2 lost", without},
 		{"only an older one", []library.Copy{{Number: 1, State: library.CopyLost, Tape: "T090"}}, []library.OlderCopy{{Copy: first, Name: "PS4 Vol. 2"}}, true,
-			0, "", "–", "", "0 of 1 copy", ""},
+			0, "", "–", "copy 1 lost", "0 of 1 copy, copy 1 lost", ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -173,12 +187,8 @@ func TestEveryPageCountsTheSameCopies(t *testing.T) {
 			}
 			has("Tapes, the list", textOf(t, pages, routes.Tapes(), `id="tapes-list-row-T004"`, "</tr>"), tt.list)
 			has("Collections", textOf(t, pages, routes.Collections(), `id="collections-list-ps4"`, "</article>"), tt.card)
-			// The words after the number are those about the next copy, or the size of the next volume.
 			_, volume, _ := strings.Cut(textOf(t, pages, routes.Overview(), `id="overview-collections-ps4"`, "</section>"), " Vol. 2 ")
 			has("Overview", volume, tt.overview)
-			if says, about := strings.Contains(tt.overview, "the next one"), strings.Contains(volume, "the next one"); says != about {
-				t.Errorf("Overview says something else about the next copy: %s", volume)
-			}
 			settings := textOf(t, pages, routes.CollectionSettings("ps4"), "<main", "</main>")
 			if tt.settings != "" {
 				has("the settings", settings, tt.settings)
@@ -277,7 +287,7 @@ func TestEveryPageHasTheSameWordsForAJob(t *testing.T) {
 			{routes.Overview(), `<div class="overview-state stack stack--tight">`, `</b>`, tt.now}, // PS5 is the first row
 			{routes.Collections(), `id="collections-job-ps5"`, `</div>`, tt.now},
 			{routes.SettingsDrives(), `<code>HU10427XJK</code></p>`, `</span>`, tt.want + " · T008, job #57"},
-			{routes.Changes(), `>PS5</a>`, `</span>`, lower},
+			{routes.Changes(), `>PS5</a>`, `</a>`, lower},
 		} {
 			// What stands before the words is of the row, such as the numbers of the collection.
 			got := strings.TrimSpace(textOf(t, pages, page.url, page.from, page.until))

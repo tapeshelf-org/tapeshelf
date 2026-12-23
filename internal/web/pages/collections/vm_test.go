@@ -12,7 +12,6 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/app/fixture"
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
-	"github.com/tapeshelf-org/tapeshelf/internal/collection/copying"
 	"github.com/tapeshelf-org/tapeshelf/internal/fault"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
@@ -20,6 +19,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/scan"
 	"github.com/tapeshelf-org/tapeshelf/internal/storage"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
+	jobspage "github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/test/golden"
 )
 
@@ -42,73 +42,23 @@ func sample(t *testing.T, id string, change func(c *collection.Collection)) (col
 	return *c, jobs.Items
 }
 
-func TestStates(t *testing.T) {
-	in := func(state job.State, kind string) func([]job.Job) []job.Job {
-		return func(jobs []job.Job) []job.Job {
-			jobs[0].State, jobs[0].Kind = state, kind
-			return jobs
-		}
-	}
-	none := func([]job.Job) []job.Job { return nil }
-	tests := []struct {
-		name, collection string
-		change           func(c *collection.Collection)
-		jobs             func([]job.Job) []job.Job
-		want             string // state, tone, note, pill, links and actions
+// The links of a kind are beside the button of what the collection waits for.
+func TestButtonsOfACard(t *testing.T) {
+	for _, tt := range []struct {
+		collection string
+		jobs       []job.Job
+		why        collection.WhyNot
+		want       string // links and actions
 	}{
-		{"writes", "ps5", nil, nil, "Writing now · 62%|info|2 new items → Vol. 3 · about 6 min left, then read-back||Open job"},
-		{"pausing", "ps5", nil, in(job.Pausing, "write"), "Pausing · 62%|info|2 new items → Vol. 3||Open job"},
-		{"copies", "ps5", nil, in(job.Running, "copy"), "Writing now · 62%|info|2 new items → Vol. 3 · about 6 min left, then read-back||Open job"},
-		{"checks", "ps5", nil, in(job.Running, "check"), "Writing now · 62%|info|2 new items → Vol. 3 · about 6 min left, then read-back||Open job"},
-		{"waits for the user", "ps5", nil, in(job.Waiting, "write"), "Waiting for your decision · 62%|warn|2 new items → Vol. 3||Open job"},
-		{"paused", "ps5", nil, in(job.Paused, "write"), "Paused · 62%||2 new items → Vol. 3||Open job"},
-		{"stopped by an error", "ps5", nil, in(job.Stopped, "write"), "Stopped with a problem · 62%|bad|2 new items → Vol. 3||Open job"},
-		{"only a copy in the queue", "ps5", func(c *collection.Collection) { c.Statistics.WaitingBytes = 0 }, func(jobs []job.Job) []job.Job { return jobs[1:] },
-			"Nothing new|ok|Copy 2 of PS5 Vol. 2 → new tape T106|Queued · 3rd|"},
-		{"nothing new", "ps4", func(c *collection.Collection) { c.Statistics.LaterItems = 0 }, nil, "Nothing new|ok|||"},
-		{"nothing is ticked", "ps4", nil, nil, "Nothing waiting|ok|||"},
-		{"queued by itself", "retro-games", nil, nil, "630 GB waiting|warn|more than 200 GB, so it's queued|Queued · 2nd|"},
-		{"next", "family-archive", nil, nil, "474 GB waiting|warn|starts when PS5 is done|Queued · next|"},
-		{"next, and nothing runs", "family-archive", nil, func(jobs []job.Job) []job.Job { return jobs[1:] }, "474 GB waiting|warn||Queued · next|"},
-		{"too little", "photos", nil, nil, "74 GB waiting|muted|a new volume starts at 200 GB||Browse, Start now anyway"},
-		{"enough", "photos", func(c *collection.Collection) { c.Statistics.WaitingBytes = 201e9 }, nil, "201 GB waiting|muted|enough for a new volume||Browse"},
-		{"enough, and no tape", "photos", func(c *collection.Collection) { c.Statistics.WaitingBytes = 201e9 }, nil,
-			"201 GB waiting|muted|waits until you have a blank tape that isn't planned||Browse, Add to queue"},
-		{"an open volume", "ps5", nil, none, "96 GB waiting|muted|goes to Vol. 3||Start now anyway"},
-		{"its job was cancelled", "ps5", nil, none, "96 GB waiting|muted|job #57 was cancelled, so it doesn't come back by itself until 50 GB more are waiting||Add to queue"},
-		{"no drive", "ps5", nil, none, "96 GB waiting|muted|no drive here can write a new tape for it||"},
-		{"scheduled", "projects-docs", nil, nil, "31 GB changed|muted|next snapshot Dec 30||Open"},
-		{"snapshot without a date", "projects-docs", nil, none, "31 GB changed|muted|||Open"},
-		{"not seen by a scan", "retro-games", func(c *collection.Collection) { c.Statistics, c.Folders[0].Size = catalog.Statistics{}, nil }, none,
-			"Not scanned yet|muted|the next scan counts its files||"},
-		{"an empty folder", "retro-games", func(c *collection.Collection) { c.Statistics = catalog.Statistics{} }, none, "Nothing new|ok|||"},
-		{"without a folder", "retro-games", func(c *collection.Collection) { c.Statistics, c.Folders = catalog.Statistics{}, nil }, none, "Nothing new|ok|||"},
-		{"stopped", "photos", func(c *collection.Collection) { c.State = collection.Stopped }, nil, "Stopped|muted|nothing more is written, and its tapes stay||Browse"},
-		{"later", "ps4", func(c *collection.Collection) { c.State = collection.Later }, nil, "Later|muted|starts when the other collections are done||"},
-	}
-	why := map[string]collection.NotQueued{
-		"too little":            {Reason: collection.NotEnough, Missing: 126e9},
-		"enough":                {Reason: collection.NotYet},
-		"enough, and no tape":   {Reason: collection.NotBlank},
-		"an open volume":        {Reason: collection.NotEnough, Missing: 1e9},
-		"its job was cancelled": {Reason: collection.NotCancelled, Job: 57, Missing: 50e9},
-		"no drive":              {Reason: collection.NotDrivable},
-	}
-	all, err := fixture.Open(fixture.Everyday).Collections(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, tt := range tests {
-		c, jobs := sample(t, tt.collection, tt.change)
-		if tt.jobs != nil {
-			jobs = tt.jobs(jobs)
-		}
-		var waits []collection.NotQueued
-		if n, ok := why[tt.name]; ok {
-			n.Collection, n.Name, n.Waiting = c.ID, c.Name, c.Statistics.WaitingBytes
-			waits = append(waits, n)
-		}
-		card := newCard(c, all, app.ItemChoice{}, jobs, waits, nil, listFacts{}, golden.Now)
+		{"photos", nil, collection.NotEnough, "Browse, Start now anyway"},
+		{"photos", []job.Job{{Collection: "photos", State: job.Running}}, collection.NotEnough, "Open job"},
+		{"projects-docs", nil, "", "Open, Snapshot now"},
+		{"retro-games", nil, collection.NotBlank, "Add to queue"},
+		{"ps4", nil, "", ""},
+	} {
+		c, _ := sample(t, tt.collection, nil)
+		k := jobspage.Known{Jobs: tt.jobs, Waits: []collection.NotQueued{{Collection: c.ID, Reason: tt.why, Waiting: 1}}}
+		card := newCard(c, k, app.ItemChoice{}, nil, listFacts{})
 		var buttons []string
 		for _, l := range card.Links {
 			buttons = append(buttons, l.Label)
@@ -116,8 +66,8 @@ func TestStates(t *testing.T) {
 		for _, a := range card.Actions {
 			buttons = append(buttons, a.Label)
 		}
-		if got := strings.Join([]string{card.State, string(card.Tone), card.Note, card.Pill, strings.Join(buttons, ", ")}, "|"); got != tt.want {
-			t.Errorf("%s:\n got %s\nwant %s", tt.name, got, tt.want)
+		if got := strings.Join(buttons, ", "); got != tt.want {
+			t.Errorf("%s: %q, want %q", tt.collection, got, tt.want)
 		}
 	}
 }
@@ -140,7 +90,7 @@ func TestSettingsLine(t *testing.T) {
 	}
 	for _, tt := range tests {
 		c, _ := sample(t, tt.collection, tt.change)
-		card := newCard(c, nil, app.ItemChoice{}, nil, nil, nil, listFacts{}, golden.Now)
+		card := newCard(c, jobspage.Known{Now: golden.Now}, app.ItemChoice{}, nil, listFacts{})
 		if card.Amounts != tt.amounts || card.Settings != tt.settings {
 			t.Errorf("%s: %q, %q\nwant %q, %q", tt.collection, card.Amounts, card.Settings, tt.amounts, tt.settings)
 		}
@@ -157,19 +107,19 @@ func TestCardWithLaterItems(t *testing.T) {
 		waiting          int64
 		want             string // the line, the settings, and the volume that comes next
 	}{
-		{"nothing is kept", "ps4", app.ItemChoice{}, "now", 0, "||items 1 level deep · keeps 2 copies|starts at 50 GB waiting"},
-		{"one item", "ps4", app.ItemChoice{Later: 1, LaterBytes: 38e9}, "now", 0, "1 item for later|38 GB|items 1 level deep · keeps 2 copies|starts at 50 GB waiting"},
+		{"nothing is kept", "ps4", app.ItemChoice{}, "now", 0, "||items 1 level deep · keeps 2 copies|starts at 50 GB"},
+		{"one item", "ps4", app.ItemChoice{Later: 1, LaterBytes: 38e9}, "now", 0, "1 item for later|38 GB|items 1 level deep · keeps 2 copies|starts at 50 GB"},
 		{"new ones wait for a tick", "ps4", app.ItemChoice{Later: 1200, LaterBytes: 5e12, Since: &since}, "later", 0,
 			"1,200 items for later|5.00 TB, new since Dec 2|items 1 level deep · new items wait until you tick them · keeps 2 copies|starts with the next item you tick"},
 		{"nothing to tick yet", "ps4", app.ItemChoice{}, "later", 0, "||items 1 level deep · new items wait until you tick them · keeps 2 copies|starts with the next item you tick"},
 		{"others are ticked", "ps4", app.ItemChoice{Later: 2, LaterBytes: 3e9}, "later", 5e9,
-			"2 items for later|3.0 GB|items 1 level deep · new items wait until you tick them · keeps 2 copies|starts at 50 GB waiting"},
+			"2 items for later|3.0 GB|items 1 level deep · new items wait until you tick them · keeps 2 copies|starts at 50 GB"},
 	} {
 		c, _ := sample(t, tt.collection, func(c *collection.Collection) {
 			c.Settings.Archive.NewItems, c.Statistics.WaitingBytes = tt.newItems, tt.waiting
 			c.Settings.Archive.StartVolumeAt = 50e9
 		})
-		card := newCard(c, nil, tt.choice, nil, nil, nil, listFacts{}, golden.Now)
+		card := newCard(c, jobspage.Known{Now: golden.Now}, tt.choice, nil, listFacts{})
 		next := card.Volumes[len(card.Volumes)-1].Note
 		if got := strings.Join([]string{card.Later, card.LaterAmount, card.Settings, next}, "|"); got != tt.want {
 			t.Errorf("%s:\n got %s\nwant %s", tt.name, got, tt.want)
@@ -182,10 +132,10 @@ func TestCardWithLaterItems(t *testing.T) {
 
 func TestProblemsOfFolders(t *testing.T) {
 	c, _ := sample(t, "family-archive", nil)
-	card := newCard(c, nil, app.ItemChoice{}, nil, nil, []scan.Problem{
+	card := newCard(c, jobspage.Known{Now: golden.Now}, app.ItemChoice{}, []scan.Problem{
 		{Path: "/storage/home/scans", Message: "the folder"}, {Path: "/storage/movies/family/2012", Message: "inside"},
 		{Path: "/storage/home/scans2", Message: "another"}, {Path: "/storage/games", Message: "not here"},
-	}, listFacts{}, golden.Now)
+	}, listFacts{})
 	if !slices.Equal(card.Problems, []string{"the folder", "inside"}) {
 		t.Errorf("the problems are %q", card.Problems)
 	}
@@ -206,60 +156,37 @@ func volume(number int, state library.VolumeState, copies ...library.CopyState) 
 	return v
 }
 
+// The chip has the size, the state with more room, and what becomes of each copy.
 func TestVolumes(t *testing.T) {
-	const written, queued, planned, lost = library.CopyWritten, library.CopyQueued, library.CopyPlanned, library.CopyLost
-	tests := []struct {
+	const written, queued, planned = library.CopyWritten, library.CopyQueued, library.CopyPlanned
+	for _, tt := range []struct {
 		copies int
 		volume library.Volume
 		want   string // note, badge, tone, state and fill
 	}{
 		{1, volume(1, library.VolumeClosed, written), "1.46 TB · full · closed|1 copy|muted||grey"},
 		{2, volume(1, library.VolumeClosed, written, written), "1.46 TB · full · closed|2 copies|ok||grey"},
-		{1, volume(1, library.VolumeClosed, written, written), "1.46 TB · full · closed|2 copies|ok||grey"}, // the user wants fewer now
 		{2, volume(1, library.VolumeClosed, written, queued), "1.46 TB · full · closed|copy 2 queued · T101|warn||grey"},
 		{2, volume(1, library.VolumeClosed, written, planned), "1.46 TB · full · closed|copy 2 missing|bad||grey"},
-		{3, volume(1, library.VolumeClosed, written, written, planned), "1.46 TB · full · closed|copy 3 missing|bad||grey"},
-		{2, volume(1, library.VolumeClosed, lost, written), "1.46 TB · full · closed|copy 1 lost|bad||grey"},
 		{2, volume(3, library.VolumeOpen, written, planned), "1.46 TB · open|copy 2 when full|muted||accent"},
 		{1, volume(1, library.VolumeReplaced, written), "1.46 TB · replaced by another tape||||grey"},
 		{1, volume(1, library.VolumePlanned, queued), "queued · new tape T001|||planned|"},
-		{1, volume(1, library.VolumePlanned, planned), "queued|||planned|"},
-		{1, library.Volume{Number: 1, State: library.VolumePlanned}, "queued|||planned|"},
-	}
-	// What a job has begun, and whether one goes on with it.
-	begun := func(v library.Volume, copy int, empty, works bool) library.Volume {
-		one := &v.Copies[copy-1]
-		one.Incomplete, one.Empty, one.Works = true, empty, works
-		return v
-	}
-	for _, more := range []struct {
-		volume library.Volume
-		want   string
-	}{
-		{begun(volume(1, library.VolumeOpen, written, planned), 1, true, true), "the first files are being written||muted||accent"},
-		{begun(volume(1, library.VolumeOpen, written, planned), 1, true, false), "nothing on it yet||muted||accent"},
-		{begun(volume(1, library.VolumeOpen, written, planned), 1, false, true), "1.46 TB · open|copy 2 when full|muted||accent"},
-		{begun(volume(1, library.VolumeClosed, written, written), 2, true, true), "1.46 TB · full · closed|copy 2 being made|warn||grey"},
-		{begun(volume(1, library.VolumeClosed, written, written), 2, false, false), "1.46 TB · full · closed|copy 2 not finished|warn||grey"},
 	} {
-		tests = append(tests, struct {
-			copies int
-			volume library.Volume
-			want   string
-		}{2, more.volume, more.want})
-	}
-	for _, tt := range tests {
-		v := newVolume(collection.Collection{Copies: tt.copies}, tt.volume, nil, listFacts{})
+		v := newVolume(collection.Collection{Copies: tt.copies}, tt.volume, jobspage.Known{}, listFacts{})
 		if got := strings.Join([]string{v.Note, v.Badge, string(v.BadgeTone), string(v.State), string(v.Fill)}, "|"); got != tt.want {
 			t.Errorf("%+v:\n got %s\nwant %s", tt.volume, got, tt.want)
 		}
 	}
+	empty := volume(1, library.VolumeOpen, written, planned)
+	empty.Copies[0].Incomplete, empty.Copies[0].Empty, empty.Copies[0].Works = true, true, true
+	if v := newVolume(collection.Collection{Copies: 2}, empty, jobspage.Known{}, listFacts{}); v.Note != "the first files are being written" || v.Badge != "" {
+		t.Errorf("a tape without a file: %+v", v)
+	}
 }
 
-// A tape of snapshots says how many it has, and a copy that waits for a blank tape says so.
+// A tape of snapshots says how many it has, unless a copy is missing.
 func TestVolumeFacts(t *testing.T) {
 	chains := func(v library.Volume) library.Volume { v.Chains = true; return v }
-	blank := []app.CopyDue{{NotQueued: copying.NotQueued{Collection: "c", From: library.Tape{ID: "T001"}, Copy: 2, Reason: collection.NotBlank}}}
 	for _, tt := range []struct {
 		name   string
 		copies int
@@ -272,10 +199,9 @@ func TestVolumeFacts(t *testing.T) {
 		{"two copies", 2, chains(volume(1, library.VolumeClosed, library.CopyWritten, library.CopyWritten)), listFacts{snapshots: map[string]int{"T001": 5}}, "2 copies · 5 snapshots|ok"},
 		{"nobody counted", 1, chains(volume(1, library.VolumeOpen, library.CopyWritten)), listFacts{}, "1 copy|muted"},
 		{"not snapshots", 1, volume(1, library.VolumeOpen, library.CopyWritten), listFacts{snapshots: map[string]int{"T001": 3}}, "1 copy|muted"},
-		{"a copy is missing", 2, chains(volume(1, library.VolumeClosed, library.CopyWritten, library.CopyPlanned)), listFacts{snapshots: map[string]int{"T001": 3}}, "copy 2 missing|bad"},
-		{"needs a blank tape", 2, volume(1, library.VolumeClosed, library.CopyWritten, library.CopyPlanned), listFacts{copies: blank}, "copy 2 needs a blank tape|bad"},
+		{"a copy is missing", 2, chains(volume(1, library.VolumeClosed, library.CopyWritten, library.CopyQueued)), listFacts{snapshots: map[string]int{"T001": 3}}, "copy 2 queued · T101|warn"},
 	} {
-		v := newVolume(collection.Collection{ID: "c", Copies: tt.copies}, tt.volume, nil, tt.f)
+		v := newVolume(collection.Collection{ID: "c", Copies: tt.copies}, tt.volume, jobspage.Known{}, tt.f)
 		if got := v.Badge + "|" + string(v.BadgeTone); got != tt.want {
 			t.Errorf("%s: %s, want %s", tt.name, got, tt.want)
 		}
@@ -291,11 +217,11 @@ func TestVolumeOfALostTape(t *testing.T) {
 	chains := volume(1, library.VolumeOpen, library.CopyLost, library.CopyWritten)
 	chains.Chains = true
 	f := listFacts{snapshots: map[string]int{"T001": 3, "T101": 5}}
-	if v := newVolume(collection.Collection{ID: "c", Copies: 2}, chains, nil, f); v.Code != "T101" || v.Badge != "1 copy · 5 snapshots" {
+	if v := newVolume(collection.Collection{ID: "c", Copies: 2}, chains, jobspage.Known{}, f); v.Code != "T101" || v.Badge != "copy 1 comes with the next snapshot · 5 snapshots" {
 		t.Errorf("a chain whose first tape is lost: %s, %q", v.Code, v.Badge)
 	}
 	archive := volume(1, library.VolumeClosed, library.CopyLost, library.CopyWritten)
-	if v := newVolume(collection.Collection{ID: "c", Copies: 2}, archive, nil, listFacts{}); v.Code != "T101" || v.Badge != "copy 1 lost" {
+	if v := newVolume(collection.Collection{ID: "c", Copies: 2}, archive, jobspage.Known{}, listFacts{}); v.Code != "T101" || v.Badge != "copy 1 lost" {
 		t.Errorf("a volume whose copy 1 is lost: %s, %q", v.Code, v.Badge)
 	}
 }
@@ -323,48 +249,15 @@ func TestSettingsFacts(t *testing.T) {
 	}
 }
 
-func TestNextVolume(t *testing.T) {
-	tests := []struct {
-		name    string
-		volumes []library.Volume
-		waiting int64
-		startAt int64
-		state   collection.State
-		want    string // "" for none
-	}{
-		{"the first", nil, 0, 50e9, collection.Active, "Vol. 1 starts at 50 GB waiting"},
-		{"after a full one", []library.Volume{volume(1, library.VolumeClosed)}, 49e9, 50e9, collection.Active, "Vol. 2 starts at 50 GB waiting"},
-		{"after an open one", []library.Volume{volume(1, library.VolumeClosed), volume(2, library.VolumeOpen)}, 60e9, 50e9, collection.Active, "Vol. 3 starts when Vol. 2 is full"},
-		{"after a suspect one", []library.Volume{{Number: 1, State: library.VolumeOpen, Suspect: true}}, 49e9, 50e9, collection.Active, "Vol. 2 starts at 50 GB waiting"},
-		{"in the queue", []library.Volume{volume(1, library.VolumePlanned)}, 60e9, 50e9, collection.Active, ""},
-		{"enough", nil, 50e9, 50e9, collection.Active, "Vol. 1 enough is waiting"},
-		{"any amount", nil, 0, 0, collection.Active, "Vol. 1 starts with the next new item"},
-		{"stopped", nil, 60e9, 50e9, collection.Stopped, ""},
-		{"later", nil, 60e9, 50e9, collection.Later, "Vol. 1 starts when the other collections are done"},
-	}
-	for _, tt := range tests {
-		c := collection.Collection{State: tt.state, Volumes: tt.volumes, Folders: make([]collection.Folder, 1)}
-		c.Settings.Archive = &collection.ArchiveSettings{StartVolumeAt: tt.startAt}
-		c.Statistics.WaitingBytes = tt.waiting
-		got, ok := nextVolume(c)
-		if text := strings.TrimSpace(got.Title + " " + got.Note); text != tt.want || ok != (tt.want != "") {
-			t.Errorf("%s: %q, want %q", tt.name, text, tt.want)
-		}
-	}
-	if _, ok := nextVolume(collection.Collection{Folders: make([]collection.Folder, 1)}); ok {
-		t.Error("a snapshot has a next volume, but no setting says when it begins")
-	}
-}
-
 // What is left of a volume is on an old tape. No page calls that a copy.
 func TestAVolumeWithOnlyAnOldTape(t *testing.T) {
 	v := library.Volume{Number: 1, State: library.VolumeClosed, Copies: []library.Copy{{Number: 1, State: library.CopyLost, Tape: "T005"}}, OnlyOlder: true,
 		Older: []library.OlderCopy{{Copy: library.Copy{Number: 1, State: library.CopyWritten, Tape: "T001"}}}, Usage: tape.Usage{Capacity: 1000e9, Free: 619e9}}
 	c := collection.Collection{Copies: 1, Volumes: []library.Volume{v}}
-	if p := newVolume(c, v, nil, listFacts{}); p.Code != "T001" || p.Note != "381 GB · left on an old tape" || p.Badge != "copy 1 lost" || p.BadgeTone != "bad" {
+	if p := newVolume(c, v, jobspage.Known{}, listFacts{}); p.Code != "T001" || p.Note != "381 GB · left on an old tape" || p.Badge != "copy 1 lost" || p.BadgeTone != "bad" {
 		t.Errorf("the card says %+v", p)
 	}
-	if got := newTape(c, v); got.Tape != "T001" || got.Text != "381 GB · left on an old tape · copy 1 lost" {
+	if got := newTape(c, v, jobspage.Known{}); got.Tape != "T001" || got.Text != "381 GB · left on an old tape · copy 1 lost" {
 		t.Errorf("the settings say %+v", got)
 	}
 }
@@ -383,7 +276,7 @@ func many(c *collection.Collection) {
 
 func TestManyVolumes(t *testing.T) {
 	c, _ := sample(t, "ps4", many)
-	card := newCard(c, nil, app.ItemChoice{}, nil, nil, nil, listFacts{}, golden.Now)
+	card := newCard(c, jobspage.Known{Now: golden.Now}, app.ItemChoice{}, nil, listFacts{})
 	var shown []string
 	for _, v := range card.Volumes {
 		shown = append(shown, strings.TrimPrefix(v.Title, "Vol. "))
@@ -399,10 +292,10 @@ func TestGoldenList(t *testing.T) {
 		many(c)
 	})
 	for name, vm := range map[string]ListVM{
-		"list-empty": newList(nil, nil, nil, nil, nil, listFacts{}, golden.Now),
-		"list-long": newList([]collection.Collection{longName}, nil, jobs, nil, []scan.Problem{{
+		"list-empty": newList(jobspage.Known{Now: golden.Now}, nil, nil, listFacts{}),
+		"list-long": newList(jobspage.Known{All: []collection.Collection{longName}, Jobs: jobs, Now: golden.Now}, nil, []scan.Problem{{
 			Path: "/storage/games/ps5", Message: "/storage/games/ps5 does not answer. Check the server or the disk from which it comes.",
-		}}, listFacts{}, golden.Now),
+		}}, listFacts{}),
 	} {
 		golden.Check(t, name, List(vm))
 	}
@@ -596,18 +489,9 @@ func TestPreviewNumbers(t *testing.T) {
 	}
 }
 
-// Of two jobs of a collection that have begun, the card shows the one that runs, as Overview does.
-func TestTheCardShowsTheJobThatRuns(t *testing.T) {
-	jobs := []job.Job{
-		{ID: 1, Collection: "ps5", State: job.Queued}, {ID: 2, Collection: "ps5", State: job.Paused},
-		{ID: 3, Collection: "ps5", State: job.Stopped}, {ID: 4, Collection: "ps5", State: job.Running},
-	}
-	for n, want := range []int64{1, 2, 2, 4} {
-		if got := jobOf("ps5", jobs[:n+1]); got.ID != want {
-			t.Errorf("of the first %d jobs it is #%d, want #%d", n+1, got.ID, want)
-		}
-	}
-	if got := newJob(collection.Collection{ID: "ps5"}, jobs[:2]).StateClass(); got != "soft" {
+func TestThePillOfAPausedJob(t *testing.T) {
+	jobs := []job.Job{{Collection: "ps5", State: job.Queued}, {Collection: "ps5", State: job.Paused}}
+	if got := newJob(collection.Collection{ID: "ps5"}, jobs).StateClass(); got != "soft" {
 		t.Errorf("a paused job has the class %q", got)
 	}
 }

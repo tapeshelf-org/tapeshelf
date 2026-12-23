@@ -176,6 +176,7 @@ type VolumeProps struct {
 	NoteStrong   string // after Note
 	Badge        string
 	BadgeMeaning string // in words, if Badge is an abbreviation
+	BadgeURL     string // where somebody can do something about it, or ""
 	BadgeTone    Tone
 }
 

@@ -174,7 +174,6 @@ const (
 	CollectionSideNoTape    = "Nothing is on tape yet."
 	CollectionSideOpenTapes = "Open in Tapes"
 
-	CollectionSideFull   = "full"
 	CollectionSideQueued = "queued · new tape"
 
 	CollectionSideStop        = "Stop archiving"

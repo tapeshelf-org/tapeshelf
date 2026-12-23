@@ -50,7 +50,7 @@ The other side of it: if that tape breaks, all its snapshots are gone. Your file
 ## When the next one is taken
 
 - By itself: every 1, 3 or 6 months, at 02:00, on the same day of the month as the last one. At first it is every 3 months. The page shows the date next to **Next**, and **Jobs** has the snapshot in its queue, as "scheduled".
-- With the button: **Take a snapshot now** here, or **Snapshot now** on **Overview**. Do that before you clean up a folder or change much in it. The next date then counts from this one.
+- With the button: **Take a snapshot now** here, or **Snapshot now** on **Overview** and on the card on **Collections**. Do that before you clean up a folder or change much in it. The next date then counts from this one.
 
 The snapshot needs the tape on which the last one is, as long as there is room. If that tape is in the drive, everything is done in the morning. If not, tapeshelf asks you for it, in the morning and not at night. <!-- hardware: that a snapshot at night begins with a tape that has been in a real drive for weeks -->
 

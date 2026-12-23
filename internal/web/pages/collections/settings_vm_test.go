@@ -10,6 +10,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
+	jobspage "github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/test/golden"
 )
 
@@ -189,7 +190,7 @@ func TestSide(t *testing.T) {
 	}
 	many[shownVolumes].State = library.VolumeReplaced
 	c, jobs := sample(t, "retro-games", func(c *collection.Collection) { c.Volumes, c.Copies = many, 1 })
-	vm := newSide(c, jobs)
+	vm := newSide(c, jobspage.Known{Jobs: jobs})
 	if vm.Older != "2 older volumes, and" || len(vm.Tapes) != shownVolumes || vm.Tapes[0].Volume != "Vol. 3" || vm.Tapes[0].Text != "1.00 TB · full · 1 copy" {
 		t.Errorf("%q and %+v", vm.Older, vm.Tapes)
 	}
@@ -203,7 +204,7 @@ func TestSide(t *testing.T) {
 	c, _ = sample(t, "retro-games", func(c *collection.Collection) {
 		c.Volumes = []library.Volume{{Number: 1, State: library.VolumePlanned}}
 	})
-	if vm := newSide(c, nil); vm.Delete == nil || vm.Delete.Confirm == "" || vm.Jobs != "" {
+	if vm := newSide(c, jobspage.Known{}); vm.Delete == nil || vm.Delete.Confirm == "" || vm.Jobs != "" {
 		t.Errorf("without a tape: %+v", vm)
 	}
 }
@@ -227,7 +228,7 @@ func TestSuggestsTwoCopies(t *testing.T) {
 		c, _ := sample(t, tt.collection, func(c *collection.Collection) { c.Copies = tt.copies })
 		settings := settingsOf(t, tt.collection, nil, func(c *collection.Collection) { c.Copies = tt.copies })
 		quick := NewQuick(c, quickContext(nil))
-		card := newCard(c, nil, app.ItemChoice{}, nil, nil, nil, listFacts{}, golden.Now) // on Collections
+		card := newCard(c, jobspage.Known{Now: golden.Now}, app.ItemChoice{}, nil, listFacts{}) // on Collections
 		if (settings.SuggestTwo != nil) != tt.suggests || (quick.SuggestTwo != nil) != tt.suggests || (card.SuggestTwo != nil) != tt.suggests {
 			t.Errorf("%s with %d copies: the settings suggest %+v, the card of the setup %+v, the card on Collections %+v, want %v", tt.collection, tt.copies, settings.SuggestTwo, quick.SuggestTwo, card.SuggestTwo, tt.suggests)
 		}

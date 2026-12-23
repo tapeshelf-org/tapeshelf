@@ -21,6 +21,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/scan"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
+	jobspage "github.com/tapeshelf-org/tapeshelf/internal/web/pages/jobs"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/sse"
@@ -37,6 +38,7 @@ type ChangesApp interface {
 	NotQueued(ctx context.Context) ([]collection.NotQueued, error)
 	Scan(ctx context.Context) (scan.Status, error)
 	SnapshotList(ctx context.Context, id string) ([]catalog.Snapshot, error)
+	jobspage.CopiesApp
 }
 
 const (
@@ -109,7 +111,11 @@ func (h *ChangesHandler) numbers(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return Numbers(newNumbers(changes, last, jobs.Items, waits, choices, h.now())), nil
+	k := jobspage.Known{All: collectionsOf(changes), Jobs: jobs.Items, Waits: waits, Now: h.now()}
+	if err := k.WhyNoCopies(ctx, h.app); err != nil {
+		return nil, err
+	}
+	return Numbers(newNumbers(changes, last, k, choices)), nil
 }
 
 func (h *ChangesHandler) files(ctx context.Context, query string) (templ.Component, error) {
@@ -127,7 +133,7 @@ func (h *ChangesHandler) files(ctx context.Context, query string) (templ.Compone
 	if err != nil {
 		return nil, err
 	}
-	d := changesData{view: v, collections: all, jobs: jobs.Items, waits: waits}
+	d := changesData{view: v, known: jobspage.Known{All: all, Jobs: jobs.Items, Waits: waits, Now: h.now()}}
 	filter := collection.ChangeFilter{Kind: catalog.ChangeKind(v.Change), Collection: v.Collection, Folder: v.Path}
 	if filter.Kind == "" || filter.Kind == catalog.NewOrChanged {
 		d.folders, err = h.app.ChangedFolders(ctx, filter)
@@ -146,7 +152,7 @@ func (h *ChangesHandler) files(ctx context.Context, query string) (templ.Compone
 		}
 		d.wrong = strings.Replace(f.Message, "path ", copy.CollectionNewFolderWord+" ", 1)
 	}
-	vm := newChangedFiles(d, h.now())
+	vm := newChangedFiles(d)
 	// The element has the name that was asked for, also if somebody has made it up.
 	vm.ID = sse.ID(changesFilesID, query)
 	return ChangedFiles(vm), nil
