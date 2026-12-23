@@ -62,7 +62,7 @@ You should see the table **Mounts under /storage**, with a line for each mount:
 | Type | network, local or cloud, and the file system |
 | Comes from | the share or the disk on the NAS |
 | Access | `read-only`, or `writable` |
-| Read speed | how fast tapeshelf could read files there |
+| Read speed | how fast tapeshelf could read files there. A full bar is the speed of your drive; without a drive there is no bar |
 | Frozen while writing | whether tapeshelf can freeze the folder during a job, with a snapshot of btrfs or ZFS. If not, it checks the files for changes before and after writing them |
 
 The speed comes from a short test that reads real files and writes nothing. **Check again** runs it once more, for example after you have changed a mount.
@@ -71,6 +71,8 @@ Below the table, **What this means** says what to do about each mount, if anythi
 
 - A folder that is too slow for the drive would stop the tape often, which wears tape and drive. Its files can go through a buffer on a fast disk, the folder `/staging`. **Show me how** says how. You do not have to do that before the first tape.
 - A folder that is `writable` should get `:ro` at the end of its line in `compose.yml`. tapeshelf never changes your files, but a read-only mount makes sure of it.
+
+- A folder that "has the backups of the catalog" is the one into which tapeshelf writes its nightly backup, seen a second time through a share that is mounted whole. **Leave out** keeps it off your tapes, and the backups go on as before. tapeshelf says this only when it is sure. It cannot tell if you have mounted the server once by its name and once by its address, or once by NFS and once by SMB. If your backups are in a share that you archive, look for the folder yourself.
 
 **tapeshelf's own folders** shows `/data` for the catalog, `/staging`, and the drive. If a folder is missing, **Missing a folder?** has a whole `compose.yml` as an example. Add the folder to the `volumes` there, run `docker compose up -d`, and open this page again: a mount that was added while tapeshelf ran shows up only after the restart.
 

@@ -2,9 +2,13 @@ package app
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -21,6 +25,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/setup/setuptest"
 	"github.com/tapeshelf-org/tapeshelf/internal/storage"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/storetest"
+	"github.com/tapeshelf-org/tapeshelf/internal/tape"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/drives"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/selftest"
 )
@@ -139,4 +144,65 @@ func TestStorage(t *testing.T) {
 		cancel()
 		synctest.Wait()
 	})
+}
+
+// A share that shows the folder for the backups by another path has an advice, until somebody
+// leaves that place out.
+func TestBackupsInAShare(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir()) // no path in the table of the mounts has a link
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, nas, elsewhere := base+"/storage", base+"/nas", base+"/elsewhere"
+	for _, folder := range []string{root, elsewhere} {
+		if err := os.Mkdir(folder, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(nas+"/media/tapeshelf", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// A link stands for a mount of the share, and the table says that it is one.
+	if err := os.Symlink(nas+"/media", root+"/media"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(nas+"/media/tapeshelf", elsewhere+"/backups"); err != nil {
+		t.Fatal(err)
+	}
+	const line = "%d 1 0:%d / %s rw - nfs4 nas:/%s rw\n"
+	info := "1 0 0:50 / / rw - overlay overlay rw\n" + fmt.Sprintf(line, 2, 59, root+"/media", "media") + fmt.Sprintf(line, 3, 60, elsewhere+"/backups", "media/tapeshelf")
+
+	log, st, bus := slog.New(slog.DiscardHandler), storetest.New(t), events.New()
+	registry, err := drives.Open(t.Context(), log, st, bus, func(context.Context) ([]tape.Drive, error) { return nil, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := New(log, st, registry, job.New(job.Config{Log: log, Store: st, Bus: bus, Drives: registry, Explain: Explain}), Versions{})
+	folders := storage.New(storage.Config{Root: root, Data: t.TempDir(), Log: log, Bus: bus, Mountinfo: func() (io.Reader, error) { return strings.NewReader(info), nil }})
+	a.UseCollections(collection.New(st, bus, folders))
+	a.UseStorage(folders, func(context.Context) (config.Settings, error) {
+		return config.Settings{Catalog: config.CatalogSettings{BackupDir: config.Setting[string]{Value: elsewhere + "/backups"}}}, nil
+	})
+	want := func(when, at string) {
+		t.Helper()
+		s, err := a.Storage(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(s.Mounts) != 1 || s.Mounts[0].BackupsAt != at || slices.Contains(s.Mounts[0].Advice, storage.HasBackups) != (at != "") {
+			t.Errorf("%s: %+v, want the backups at %q", when, s.Mounts, at)
+		}
+	}
+	want("at first", root+"/media/tapeshelf")
+	ctx := access.With(t.Context(), accesstest.Owner)
+	for _, paths := range [][]string{{root + "/media/films"}, {root + "/media/tapeshelf"}, {root + "/media"}, {}} {
+		if _, err := a.SetExclusions(ctx, ExclusionsChange{Paths: paths}); err != nil {
+			t.Fatal(err)
+		}
+		at := root + "/media/tapeshelf"
+		if len(paths) > 0 && paths[0] != root+"/media/films" {
+			at = ""
+		}
+		want(fmt.Sprint("with ", paths, " left out"), at)
+	}
 }

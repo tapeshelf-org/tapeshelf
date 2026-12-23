@@ -22,6 +22,7 @@ package storage
 import (
 	"context"
 	"errors"
+	"io"
 	"io/fs"
 	"log/slog"
 	"path"
@@ -54,10 +55,13 @@ type Mount struct {
 	// written, btrfs or zfs, or "" if nothing can.
 	Freeze string
 	// Disk is that of Place.
-	Disk   string
-	State  State
-	Speed  Speed
-	Advice []Advice // from Advise
+	Disk  string
+	State State
+	Speed Speed
+	// BackupsAt is where the mount shows the folder for the backups of the catalog, which has
+	// another path of its own, or "". From FindBackups.
+	BackupsAt string
+	Advice    []Advice // from Advise
 }
 
 // State says whether a mount or a folder can be used.
@@ -125,6 +129,9 @@ type Config struct {
 	// in the files of that container, but count as mounted from the host, as tapeshelf's own are
 	// in production.
 	NoContainer bool
+	// Mountinfo is for tests: it returns what is read in place of /proc/self/mountinfo, which
+	// it is when nil.
+	Mountinfo func() (io.Reader, error)
 }
 
 // Folders is the storage folder and tapeshelf's own folders. It is safe for
@@ -183,9 +190,19 @@ func New(c Config) *Folders {
 	if c.Free != nil {
 		free = c.Free
 	}
+	mounted := readTable
+	if c.Mountinfo != nil {
+		mounted = func() (table, error) {
+			r, err := c.Mountinfo()
+			if err != nil {
+				return nil, err
+			}
+			return parseMountinfo(r)
+		}
+	}
 	return &Folders{
 		Config: c,
-		system: system{table: readTable, resolve: filepath.EvalSymlinks, free: free, measure: defaultMeter.measure, trial: disk.measure},
+		system: system{table: mounted, resolve: filepath.EvalSymlinks, free: free, measure: defaultMeter.measure, trial: disk.measure},
 		wake:   make(chan struct{}, 1), lost: make(chan struct{}, 1), speeds: map[identity]Speed{}, problems: map[string]string{}, unreachable: map[string]bool{}, lostMounts: map[string]bool{},
 	}
 }

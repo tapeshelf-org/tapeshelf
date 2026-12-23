@@ -125,6 +125,9 @@ func (a *App) describeStorage(ctx context.Context, mounts []storage.Mount) (Stor
 		Mounts: mounts, Own: own, Drives: a.drives.List(),
 		Limits: storage.Limits{BackupDir: settings.Catalog.BackupDir.Value, RestoreDir: path.Join(a.storage.folders.Root, storage.RestoreFolder)},
 	}
+	if err := a.findBackups(ctx, s); err != nil {
+		return Storage{}, err
+	}
 	slowest := int64(0) // of the drive that needs the most
 	for _, d := range s.Drives {
 		if d.State != drives.StateGone {
@@ -140,6 +143,28 @@ func (a *App) describeStorage(ctx context.Context, mounts []storage.Mount) (Stor
 		s.Own[i].Advice = storage.AdviseOwn(o, s.Limits)
 	}
 	return s, nil
+}
+
+// findBackups notes which mounts show the folder for the backups by another path. A place that is
+// left out needs no advice any more.
+func (a *App) findBackups(ctx context.Context, s Storage) error {
+	a.storage.folders.FindBackups(ctx, s.Mounts, s.Limits.BackupDir)
+	if a.collections == nil || !slices.ContainsFunc(s.Mounts, func(m storage.Mount) bool { return m.BackupsAt != "" }) {
+		return nil
+	}
+	layout, err := a.collections.Layout(ctx)
+	if err != nil {
+		return err
+	}
+	for i, m := range s.Mounts {
+		if m.BackupsAt == "" {
+			continue
+		}
+		if folder, err := a.storage.folders.Relative(m.BackupsAt); err == nil && layout.LeftOut(folder) {
+			s.Mounts[i].BackupsAt = ""
+		}
+	}
+	return nil
 }
 
 // StorageTree returns the folders directly in a folder under the storage folder, or

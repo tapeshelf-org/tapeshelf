@@ -141,7 +141,7 @@ services:
 Change these lines:
 
 - **`/mnt/nas/photos` and `/mnt/nas/projects`** are examples of folders with files that you want to archive. Put your own on the left. Choose a name for each on the right, under `/storage`. Keep `:ro`, so that tapeshelf cannot change your files.
-- **`/srv/tapeshelf/data` and `/srv/tapeshelf/staging`** are folders of tapeshelf's own. Keep them apart from the folders under `/storage` and from each other: not one of them, not inside one, and none of those inside them. tapeshelf writes and deletes files in its own folders, and does not start otherwise; the log says which folders overlap. The folder for the backups of the catalog must be apart from these two in the same way.
+- **`/srv/tapeshelf/data` and `/srv/tapeshelf/staging`** are folders of tapeshelf's own. Keep them apart from the folders under `/storage` and from each other: not one of them, not inside one, and none of those inside them. tapeshelf writes and deletes files in its own folders, and does not start otherwise; the log says which folders overlap. The folder for the backups of the catalog must be apart from these two in the same way. If it is in a share that you also mount whole under `/storage`, the step Storage of the setup shows where, as far as it can tell, and has a button to leave it out.
 - **`TZ`** is your time zone, for the quiet hours, the nightly scan and the nightly backup. Without it, all times are UTC.
 - **`8420:8420`**: if the port is in use already, change the first number.
 

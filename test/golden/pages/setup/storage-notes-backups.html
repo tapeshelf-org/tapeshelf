@@ -1,0 +1,81 @@
+<div id="setup-storage-notes" class="stack">
+  <section class="setup-checks" aria-label="What this means">
+    <h2>What this means</h2>
+    <div class="box box--warn">
+      <div class="setup-advice">
+        <div>
+          <h3>/storage/movies/tapeshelf has the backups of the catalog</h3>
+          <p class="small">It is the same folder as /storage/backup/tapeshelf, by another path. tapeshelf writes a backup there every night, and a collection with this folder would put each of them on tape. If you leave the folder out, the backups go on as before.&#32;</p>
+          <button type="button" id="setup-storage-notes:put:/storage/exclusions:/storage/movies/tapeshelf" class="btn btn--32" hx-action="/storage/exclusions" hx-method="put" hx-target="#setup-storage-notes" hx-swap="outerMorph" hx-sync="drop" hx-vals="{&#34;leave_out&#34;:&#34;/storage/movies/tapeshelf&#34;}" aria-label="Leave out, /storage/movies/tapeshelf">Leave out</button>
+        </div>
+      </div>
+    </div>
+    <div class="box">
+      <div class="setup-advice">
+        <span class="dot">
+          <span class="dot-mark" aria-hidden="true"></span>&#32;
+          <span></span>
+        </span>
+        <div>
+          <h3>/storage/movies reads at 108 MB/s, the drive writes up to 140 MB/s</h3>
+          <p class="small">Fine: the drive slows down to match, as long as data comes at 47 MB/s or more. Below that it would stop and rewind over and over, which wears the tape. A full tape takes about 4 h then, and about 3 h at the speed of the drive.&#32;</p>
+        </div>
+      </div>
+    </div>
+    <div class="box">
+      <div class="setup-advice">
+        <span class="dot">
+          <span class="dot-mark fill--blue" aria-hidden="true"></span>&#32;
+          <span></span>
+        </span>
+        <div>
+          <h3>/storage/movies can&#39;t be frozen</h3>
+          <p class="small">tapeshelf notes each file&#39;s size and date before and after writing it. A file that changed in between is written again at the end of the tape. That&#39;s fine for collections that only grow; for Snapshot collections a local btrfs or ZFS snapshot is safer.&#32;</p>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="setup-checks" aria-label="tapeshelf&#39;s own folders">
+    <h2>tapeshelf&#39;s own folders</h2>
+    <div class="box">
+      <ul class="setup-own">
+        <li>
+          <span class="text-ok" aria-hidden="true">✓</span>
+          <div>
+            <p>
+              <b>
+                <code>/data</code>
+              </b>&#32;
+              <span class="muted">· catalog and settings</span>
+            </p>
+            <p class="small">Local disk, 210 GB free. Back it up with the rest of your NAS; a copy is also written to every tape.&#32;</p>
+          </div>
+        </li>
+        <li>
+          <span class="text-ok" aria-hidden="true">✓</span>
+          <div>
+            <p>
+              <b>
+                <code>/staging</code>
+              </b>&#32;
+              <span class="muted">· room to copy tapes and slow sources</span>
+            </p>
+            <p class="small">Local disk, 1.80 TB free. Enough for one full LTO-5 tape (1.50 TB).&#32;</p>
+          </div>
+        </li>
+        <li>
+          <span class="text-ok" aria-hidden="true">✓</span>
+          <div>
+            <p>
+              <b>
+                <code>/dev/nst0</code>
+              </b>&#32;
+              <span class="muted">· tape drive</span>
+            </p>
+            <p class="small">HP Ultrium 3000 passed into the container.&#32;</p>
+          </div>
+        </li>
+      </ul>
+    </div>
+  </section>
+</div>

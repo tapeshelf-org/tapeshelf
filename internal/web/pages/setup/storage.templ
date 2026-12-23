@@ -76,7 +76,7 @@ templ mountRow(m MountVM) {
 			</span>
 		</td>
 		<td class="setup-source"><code>{ m.Source }</code></td>
-		<td>
+		<td class="nowrap">
 			switch  {
 				case m.Lost:
 					<span class="text-bad">! { copy.SetupMountNoAnswer }</span>
@@ -128,6 +128,9 @@ templ StorageNotes(vm StorageNotesVM) {
 									<a href={ a.Link.Href }>{ a.Link.Label }</a>
 								}
 							</p>
+							if a.Action != nil && ui.May(ctx, a.Action.Method, a.Action.URL) {
+								@ui.ActionBtn(*a.Action)
+							}
 						</div>
 					</div>
 				}

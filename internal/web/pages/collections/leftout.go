@@ -88,3 +88,10 @@ func AddLeftOut(live *sse.Live, a LeftOutApp, now func() time.Time) {
 		return Patterns(NewPatterns(e, now())), nil
 	}, events.SetupUpdated{}, events.ScanDone{})
 }
+
+// LeaveOutBtn is the button that leaves out a folder on purpose, for a fragment of any page.
+func LeaveOutBtn(folder, target string) *ui.Action {
+	return &ui.Action{
+		Label: copy.CollectionUndecidedLeaveOut, Of: format.Path(folder), URL: routes.Exclusions(), Method: "PUT", Name: fieldLeaveOut, Value: folder, Target: "#" + target, Size: ui.Size32,
+	}
+}

@@ -68,6 +68,11 @@ func TestStorageStates(t *testing.T) {
 			s.Mounts[2].SourcePath = "/films"
 			s.Own[0].State, s.Own[1].State = storage.ReadOnly, storage.Missing
 		},
+		// The share of the films is mounted once more for the backups.
+		"backups": func(s *app.Storage) {
+			s.Mounts = s.Mounts[2:3]
+			s.Mounts[0].BackupsAt = "/storage/movies/tapeshelf"
+		},
 		"fine": func(s *app.Storage) {
 			s.Mounts = s.Mounts[4:5]
 			s.Own[1].FreeBytes = 900 * gb
@@ -114,6 +119,31 @@ func TestAdvice(t *testing.T) {
 		if got := titles(sampleStorage(t, tt.change)); !slices.Equal(got, tt.want) {
 			t.Errorf("%s: %q, want %q", name, got, tt.want)
 		}
+	}
+}
+
+// A full bar is the speed of the drive, so the bar of a network of one gigabit is not empty. Without
+// a drive there is nothing to compare a speed with.
+func TestBarsComparedWithTheDrive(t *testing.T) {
+	s := sampleStorage(t, func(s *app.Storage) {
+		s.Mounts = s.Mounts[:3]
+		for i, speed := range []int64{113, 140, 1850} {
+			s.Mounts[i].Speed.BytesPerSecond = speed * mb
+		}
+	})
+	vm := newMounts(s)
+	for i, want := range []int{80, 100, 100} {
+		if m := vm.Rows[i]; m.Pct != want || !m.HasBar {
+			t.Errorf("%s has a bar of %d %%, want %d", m.Speed, m.Pct, want)
+		}
+	}
+	if !strings.Contains(vm.Found, "a full bar is the 140 MB/s of the drive") {
+		t.Errorf("the page does not say what a full bar is: %q", vm.Found)
+	}
+	s.Limits.DriveBytesPerSecond = 0
+	vm = newMounts(s)
+	if m := vm.Rows[0]; m.HasBar || m.Speed != "113 MB/s" || strings.Contains(vm.Found, "bar") {
+		t.Errorf("without a drive: %+v, %q", m, vm.Found)
 	}
 }
 

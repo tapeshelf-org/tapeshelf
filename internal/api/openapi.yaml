@@ -5043,7 +5043,7 @@ components:
     Mount:
       type: object
       required:
-        [path, kind, filesystem, source, source_path, subvolume, read_only, freeze, state, speed, advice]
+        [path, kind, filesystem, source, source_path, subvolume, read_only, freeze, state, speed, backups_at, advice]
       properties:
         path: { type: string, examples: [/storage/games] }
         kind: { type: string, enum: [network, local, cloud], description: Where the files really come from. }
@@ -5063,6 +5063,7 @@ components:
           enum: [available, unreachable]
           description: "`unreachable` means that it does not answer, or only with an error."
         speed: { $ref: "#/components/schemas/MountSpeed" }
+        backups_at: { type: string, description: "Where the mount shows the folder for the backups of the catalog by another path than its own, as when a share is mounted as a source and a folder in it once more. Empty if it does not, if that place is left out, or if tapeshelf cannot tell.", examples: [/storage/media/tapeshelf] }
         advice:
           type: array
           description: |
@@ -5070,7 +5071,9 @@ components:
             which is fine. `through_staging`: it is so slow that its files are collected in
             the staging folder first. `cannot_freeze`: files can change while they are
             written. `writable`: tapeshelf needs only to read it, so it could be read-only.
-          items: { type: string, enum: [slower_than_drive, through_staging, cannot_freeze, writable] }
+            `has_backups`: it shows the folder for the backups of the catalog too, at
+            `backups_at`, so a collection with that place would archive every backup.
+          items: { type: string, enum: [slower_than_drive, through_staging, cannot_freeze, writable, has_backups] }
     Buffer:
       type: object
       required: [folder, size_bytes, stage_below_bytes_per_second, stage_always, sources]

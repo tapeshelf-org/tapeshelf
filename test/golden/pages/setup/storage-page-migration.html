@@ -52,7 +52,7 @@
             <div class="heading">
               <div class="heading-text">
                 <h2>Mounts under /storage</h2>
-                <span class="caption">7 found · 4 network, 2 local, 1 cloud · the speed comes from a read test of up to 20 s each</span>
+                <span class="caption">7 found · 4 network, 2 local, 1 cloud · the speed comes from a read test of up to 20 s each · a full bar is the 300 MB/s of the drive</span>
               </div>
               <button type="button" id="setup-storage-mounts:post:/storage/mounts/check" class="btn" hx-action="/storage/mounts/check" hx-method="post" hx-target="#setup-storage-mounts" hx-swap="outerMorph" hx-sync="drop">Check again</button>
             </div>
@@ -83,13 +83,13 @@
                   <td class="setup-source">
                     <code>192.168.1.20:/Games</code>
                   </td>
-                  <td>
+                  <td class="nowrap">
                     <span class="text-ok" aria-hidden="true">✓</span>
                     &#32;read-only
                   </td>
                   <td>
                     <span class="setup-speed">
-                      <progress class="bar" max="100" value="18" aria-label="Read speed of /storage/games"></progress>
+                      <progress class="bar" max="100" value="36" aria-label="Read speed of /storage/games"></progress>
                       <span>108 MB/s</span>
                     </span>
                   </td>
@@ -110,13 +110,13 @@
                   <td class="setup-source">
                     <code>192.168.1.20:/Photos</code>
                   </td>
-                  <td>
+                  <td class="nowrap">
                     <span class="text-ok" aria-hidden="true">✓</span>
                     &#32;read-only
                   </td>
                   <td>
                     <span class="setup-speed">
-                      <progress class="bar" max="100" value="18" aria-label="Read speed of /storage/photos"></progress>
+                      <progress class="bar" max="100" value="36" aria-label="Read speed of /storage/photos"></progress>
                       <span>108 MB/s</span>
                     </span>
                   </td>
@@ -137,13 +137,13 @@
                   <td class="setup-source">
                     <code>192.168.1.20:/Multimedia</code>
                   </td>
-                  <td>
+                  <td class="nowrap">
                     <span class="text-ok" aria-hidden="true">✓</span>
                     &#32;read-only
                   </td>
                   <td>
                     <span class="setup-speed">
-                      <progress class="bar" max="100" value="18" aria-label="Read speed of /storage/movies"></progress>
+                      <progress class="bar" max="100" value="36" aria-label="Read speed of /storage/movies"></progress>
                       <span>108 MB/s</span>
                     </span>
                   </td>
@@ -164,12 +164,12 @@
                   <td class="setup-source">
                     <code>//192.168.1.20/homes</code>
                   </td>
-                  <td>
+                  <td class="nowrap">
                     <span class="text-warn">! writable</span>
                   </td>
                   <td>
                     <span class="setup-speed">
-                      <progress class="bar fill--red" max="100" value="16" aria-label="Read speed of /storage/home"></progress>
+                      <progress class="bar fill--red" max="100" value="32" aria-label="Read speed of /storage/home"></progress>
                       <span>96 MB/s</span>
                     </span>
                   </td>
@@ -190,7 +190,7 @@
                   <td class="setup-source">
                     <code>/dev/nvme0n1p3 · subvol /projects</code>
                   </td>
-                  <td>
+                  <td class="nowrap">
                     <span class="text-ok" aria-hidden="true">✓</span>
                     &#32;read-only
                   </td>
@@ -218,7 +218,7 @@
                   <td class="setup-source">
                     <code>/dev/nvme0n1p3 · subvol /docs</code>
                   </td>
-                  <td>
+                  <td class="nowrap">
                     <span class="text-ok" aria-hidden="true">✓</span>
                     &#32;read-only
                   </td>
@@ -246,13 +246,13 @@
                   <td class="setup-source">
                     <code>gdrive:</code>
                   </td>
-                  <td>
+                  <td class="nowrap">
                     <span class="text-ok" aria-hidden="true">✓</span>
                     &#32;read-only
                   </td>
                   <td>
                     <span class="setup-speed">
-                      <progress class="bar fill--red" max="100" value="3" aria-label="Read speed of /storage/cloud"></progress>
+                      <progress class="bar fill--red" max="100" value="6" aria-label="Read speed of /storage/cloud"></progress>
                       <span>18 MB/s</span>
                     </span>
                   </td>

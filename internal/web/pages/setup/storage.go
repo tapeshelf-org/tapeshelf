@@ -20,6 +20,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/collections"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/settings"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/render"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
@@ -138,6 +139,7 @@ type AdviceVM struct {
 	Fill        ui.Fill
 	Title, Text string
 	Link        ui.Link
+	Action      *ui.Action // nil for none
 }
 
 type OwnVM struct {
@@ -148,21 +150,21 @@ type OwnVM struct {
 	Link       ui.Link
 }
 
-// fullBar is the speed at which the bar is full. Every current drive is slower.
-const fullBar = 600_000_000
-
 func newMounts(s app.Storage) MountsVM {
 	vm := MountsVM{Check: ui.Action{Label: copy.SetupMountsAgain, URL: routes.StorageCheck(), Target: "#" + mountsID}}
 	staging := stagingWorks(s)
 	if len(s.Mounts) > 0 {
 		vm.Found = copy.SetupMountsFound(format.Count(len(s.Mounts))) + " · " + mountKinds(s.Mounts) + " · " + copy.SetupMountsRead
+		if s.Limits.DriveBytesPerSecond > 0 {
+			vm.Found += " · " + copy.SetupMountsBar(format.Rate(s.Limits.DriveBytesPerSecond))
+		}
 		vm.Status = copy.SetupMountsChecked
 	}
 	if measuring(s.Mounts) {
 		vm.Check.Label, vm.Check.Busy, vm.Status = copy.SetupMountsBusy, true, copy.SetupMountsChecking
 	}
 	for _, m := range s.Mounts {
-		vm.Rows = append(vm.Rows, newMount(m, staging))
+		vm.Rows = append(vm.Rows, newMount(m, staging, s.Limits.DriveBytesPerSecond))
 	}
 	return vm
 }
@@ -190,7 +192,9 @@ func measuring(mounts []storage.Mount) bool {
 	})
 }
 
-func newMount(m storage.Mount, staging bool) MountVM {
+// newMount compares the speed with that of the drive, which is a full bar. Without a drive there is
+// nothing to compare it with, and no bar.
+func newMount(m storage.Mount, staging bool, drive int64) MountVM {
 	vm := MountVM{
 		Path: m.Path, Kind: copy.SetupMountKind(m.Kind), Filesystem: m.Filesystem, Source: m.Source,
 		Writable: !m.ReadOnly, Warn: slices.Contains(m.Advice, storage.Writable), Lost: m.State == storage.Unreachable,
@@ -213,8 +217,8 @@ func newMount(m storage.Mount, staging bool) MountVM {
 	throughStaging := slices.Contains(m.Advice, storage.ThroughStaging)
 	switch m.Speed.State {
 	case storage.Measured:
-		vm.Speed, vm.HasBar = format.Rate(m.Speed.BytesPerSecond), true
-		vm.Pct, vm.BarLabel = format.Percent(m.Speed.BytesPerSecond, fullBar), copy.SetupMountSpeedOf(m.Path)
+		vm.Speed, vm.HasBar = format.Rate(m.Speed.BytesPerSecond), drive > 0
+		vm.Pct, vm.BarLabel = format.Percent(m.Speed.BytesPerSecond, drive), copy.SetupMountSpeedOf(m.Path)
 		switch {
 		case throughStaging:
 			vm.Fill = ui.FillRed
@@ -291,6 +295,12 @@ func newAdvice(s app.Storage, sources []buffer.Source) []AdviceVM {
 	}
 	if broken := here(func(m storage.Mount) bool { return m.Speed.State == storage.Failed }); len(broken) > 0 {
 		all = append(all, AdviceVM{Box: ui.BoxBad, Title: nameFolders(broken) + " " + copy.SetupAdviceBroken, Text: copy.SetupAdviceBrokenH})
+	}
+	for _, m := range here(func(m storage.Mount) bool { return slices.Contains(m.Advice, storage.HasBackups) }) {
+		facts := factsOf(s)
+		facts.Folder, facts.Backups = m.BackupsAt, s.Limits.BackupDir
+		title, text := copy.StorageAdvice(storage.HasBackups, facts)
+		all = append(all, AdviceVM{Box: ui.BoxWarn, Title: title, Text: text, Action: collections.LeaveOutBtn(m.BackupsAt, notesID)})
 	}
 	for _, a := range []struct {
 		advice storage.Advice

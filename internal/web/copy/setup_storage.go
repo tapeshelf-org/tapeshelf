@@ -58,6 +58,9 @@ func SetupMountKind(kind storage.Kind) string {
 func SetupMountsOf(n string, kind storage.Kind) string { return n + " " + string(kind) }
 func SetupMountsFound(n string) string                 { return n + " found" }
 
+// SetupMountsBar says what the bars of the speeds mean.
+func SetupMountsBar(drive string) string { return "a full bar is the " + drive + " of the drive" }
+
 func SetupMountSubvolume(name string) string { return "subvol " + name }
 func SetupMountSnapshot(filesystem string) string {
 	return filesystem + " snapshot"

@@ -383,7 +383,8 @@ type Mount struct {
     State    string // "available" | "unreachable"
     // {state: not_measured|waiting|measuring|measured|too_little_data|failed, bytes_per_second, measured_at}
     Speed    MountSpeed
-    Advice   []string   // slower_than_drive|through_staging|cannot_freeze|writable
+    BackupsAt string    // where it shows the folder for the backups of the catalog by another path, or ""
+    Advice   []string   // slower_than_drive|through_staging|cannot_freeze|writable|has_backups
 }
 type TreeNode struct {
     Name, Path string

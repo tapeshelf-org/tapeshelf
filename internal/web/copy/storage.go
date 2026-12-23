@@ -13,6 +13,7 @@ type StorageFacts struct {
 	Staging string // the staging folder
 	Free    string // in the staging folder
 	Tape    string // the capacity of a tape
+	Backups string // the folder for the backups of the catalog
 }
 
 // StorageAdvice says what an advice means. Both are complete sentences or titles
@@ -44,6 +45,10 @@ func StorageAdvice(advice storage.Advice, f StorageFacts) (title, text string) {
 	case storage.Writable:
 		title = f.Folder + is + "writable"
 		text = Brand + " never changes your files, but a read-only mount makes sure of it. Add :ro to the end of its line in compose.yml."
+	case storage.HasBackups:
+		title = f.Folder + " has the backups of the catalog"
+		text = "It is the same folder as " + f.Backups + ", by another path. " + Brand + " writes a backup there every night, and a collection with this folder " +
+			"would put each of them on tape. If you leave the folder out, the backups go on as before."
 	case storage.TooSmallForTape:
 		title = "Only " + f.Free + " free in " + f.Staging
 		text = "A full tape has " + f.Tape + ". With one drive, a tape can be copied only if all of it fits there."

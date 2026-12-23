@@ -197,11 +197,12 @@ func TestMountInJSON(t *testing.T) {
 	got, err := json.Marshal(toMount(storage.Mount{
 		Path: "/storage/games", Kind: storage.Network, Filesystem: "nfs4", Source: "192.168.1.20:/Games", SourcePath: "/", ReadOnly: true,
 		State: storage.Available, Speed: storage.Speed{State: storage.Measured, BytesPerSecond: 108e6, MeasuredAt: at},
-		Advice: []storage.Advice{storage.SlowerThanDrive, storage.CannotFreeze},
+		BackupsAt: "/storage/games/tapeshelf",
+		Advice:    []storage.Advice{storage.SlowerThanDrive, storage.CannotFreeze, storage.HasBackups},
 	}))
 	want := `{"path":"/storage/games","kind":"network","filesystem":"nfs4","source":"192.168.1.20:/Games","source_path":"/","subvolume":"",` +
 		`"read_only":true,"freeze":"","state":"available","speed":{"state":"measured","bytes_per_second":108000000,"measured_at":"2026-12-18T20:05:00Z"},` +
-		`"advice":["slower_than_drive","cannot_freeze"]}`
+		`"backups_at":"/storage/games/tapeshelf","advice":["slower_than_drive","cannot_freeze","has_backups"]}`
 	if err != nil || string(got) != want {
 		t.Errorf("got  %s, %v\nwant %s", got, err, want)
 	}

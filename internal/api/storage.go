@@ -19,6 +19,7 @@ type Mount struct {
 	Freeze     string           `json:"freeze"`
 	State      storage.State    `json:"state"`
 	Speed      MountSpeed       `json:"speed"`
+	BackupsAt  string           `json:"backups_at"`
 	Advice     []storage.Advice `json:"advice"`
 }
 
@@ -32,7 +33,7 @@ type MountSpeed struct {
 func toMount(m storage.Mount) Mount {
 	result := Mount{
 		Path: m.Path, Kind: m.Kind, Filesystem: m.Filesystem, Source: m.Source, SourcePath: m.SourcePath,
-		Subvolume: m.Subvolume, ReadOnly: m.ReadOnly, Freeze: m.Freeze, State: m.State,
+		Subvolume: m.Subvolume, ReadOnly: m.ReadOnly, Freeze: m.Freeze, State: m.State, BackupsAt: m.BackupsAt,
 		Speed:  MountSpeed{State: m.Speed.State},
 		Advice: each(m.Advice, func(a storage.Advice) storage.Advice { return a }),
 	}

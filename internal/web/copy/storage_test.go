@@ -8,7 +8,7 @@ import (
 )
 
 func TestEveryAdviceHasWords(t *testing.T) {
-	facts := StorageFacts{Folder: "/storage/cloud", Speed: "18 MB/s", Drive: "140 MB/s", Least: "47 MB/s", Staging: "/staging", Free: "1.2 TB", Tape: "1.50 TB"}
+	facts := StorageFacts{Folder: "/storage/cloud", Speed: "18 MB/s", Drive: "140 MB/s", Least: "47 MB/s", Staging: "/staging", Free: "1.2 TB", Tape: "1.50 TB", Backups: "/storage/backup/tapeshelf"}
 	used := ""
 	for _, advice := range storage.AllAdvice {
 		title, text := StorageAdvice(advice, facts)
@@ -17,7 +17,7 @@ func TestEveryAdviceHasWords(t *testing.T) {
 		}
 		used += title + text
 	}
-	for _, value := range []string{facts.Folder, facts.Speed, facts.Drive, facts.Least, facts.Staging, facts.Free, facts.Tape} {
+	for _, value := range []string{facts.Folder, facts.Speed, facts.Drive, facts.Least, facts.Staging, facts.Free, facts.Tape, facts.Backups} {
 		if !strings.Contains(used, value) {
 			t.Errorf("no advice has the value %s", value)
 		}

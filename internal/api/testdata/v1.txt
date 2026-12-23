@@ -4020,9 +4020,12 @@ answer Mount.advice: always there
 answer Mount.advice: array
 answer Mount.advice[]: string
 answer Mount.advice[]: value cannot_freeze
+answer Mount.advice[]: value has_backups
 answer Mount.advice[]: value slower_than_drive
 answer Mount.advice[]: value through_staging
 answer Mount.advice[]: value writable
+answer Mount.backups_at: always there
+answer Mount.backups_at: string
 answer Mount.filesystem: always there
 answer Mount.filesystem: string
 answer Mount.freeze: always there

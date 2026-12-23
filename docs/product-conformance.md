@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 23, 2026: 1459 decisions; 1436 with a test, 23 not testable here; none waits for an issue.
+As of December 23, 2026: 1461 decisions; 1438 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -1593,6 +1593,8 @@ As of December 23, 2026: 1459 decisions; 1436 with a test, 23 not testable here;
 | The speed test never writes and changes no file, name or time. | `internal/storage` `TestSpeedTestChangesNothing` |
 | On Linux the test first drops its own files from the page cache. | Not testable here: the effect on a measured speed is not observable in a test; `docs/hardware-runs.md` does not cover it |
 | Advice: too slow goes through `/staging`; not freezable is checked before and after; the backup and restore mounts must be writable. | `internal/storage` `TestAdvise`, `TestNoWarningForTheMountOfTheBackups`; `internal/app` `TestStorage` |
+| The bar of a speed is full at the speed of the fastest drive, the page says so, and without a drive there is no bar. | `internal/web/pages/setup` `TestBarsComparedWithTheDrive` |
+| A mount that shows the folder for the backups by another path is named with a button to leave that place out, only when it is certain, and not after it is left out. | `internal/storage` `TestFindBackups`, `TestFindBackupsAtTheirOwnPath`; `internal/app` `TestBackupsInAShare`; `internal/web/pages/setup` `TestStorageStates` (golden `storage-notes-backups.html`); `test/browser` `TestStorageStep` |
 | A mount that would stop the tape too often is named first with a link, and does not block the first tape. | `internal/web/pages/setup` `TestNeedsBuffer` |
 | A share that does not answer is shown as unreachable and holds up nothing else. | `internal/storage` `TestDeadMountStopsNothingElse`, `TestTreeOfADeadMount` |
 | Symbolic links under `/storage` are neither listed nor followed. | `internal/storage` `TestTreeStaysInside`, `TestExchangedLinkNeverLeadsOutside`, `TestSpeedTestReadsOnlyItsOwnFiles` |

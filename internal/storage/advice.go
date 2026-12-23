@@ -16,6 +16,10 @@ const (
 	CannotFreeze Advice = "cannot_freeze"
 	// Writable means that the mount should be read-only.
 	Writable Advice = "writable"
+	// HasBackups means that the mount shows the folder for the backups of the catalog too, at
+	// Mount.BackupsAt, and that this place is not left out. A collection with it would archive
+	// every backup.
+	HasBackups Advice = "has_backups"
 
 	// TooSmallForTape means that a whole tape does not fit into the free space of the
 	// staging folder, so a tape cannot be copied with one drive.
@@ -23,7 +27,7 @@ const (
 )
 
 // AllAdvice has every Advice.
-var AllAdvice = []Advice{SlowerThanDrive, ThroughStaging, CannotFreeze, Writable, TooSmallForTape}
+var AllAdvice = []Advice{SlowerThanDrive, ThroughStaging, CannotFreeze, Writable, HasBackups, TooSmallForTape}
 
 // Limits are what the advice depends on besides the mounts.
 type Limits struct {
@@ -72,6 +76,9 @@ func advise(m Mount, l Limits, hasBackup bool) []Advice {
 	_, forRestores := within(l.RestoreDir, m.Path)
 	if !m.ReadOnly && !hasBackup && (l.RestoreDir == "" || !forRestores) {
 		list = append(list, Writable)
+	}
+	if m.BackupsAt != "" {
+		list = append(list, HasBackups)
 	}
 	return list
 }
