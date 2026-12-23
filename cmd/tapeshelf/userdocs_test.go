@@ -130,7 +130,8 @@ func TestTheExamplesForScripts(t *testing.T) {
 		}
 		waitForAnswer(t, address+"/api/v1/scan", `"state":"(done|idle)"`)
 		got := answers(blocks[2])
-		if len(got) != 2 || got[0]["error"] != nil || got[0]["id"] != nil || got[1]["kind"] != "write" || got[1]["added_by"] != "nas-cron" || got[1]["state"] != "queued" {
+		// The drive is free, so the job can begin before the answer is made.
+		if len(got) != 2 || got[0]["error"] != nil || got[0]["id"] != nil || got[1]["kind"] != "write" || got[1]["added_by"] != "nas-cron" || !slices.Contains([]any{"queued", "running", "waiting"}, got[1]["state"]) {
 			t.Fatalf("the example of a job answers %v", got)
 		}
 		// The key makes the second request harmless.

@@ -73,7 +73,7 @@ curl -H "Authorization: Bearer $TOKEN" -d '{"force": true}' "$NAS/api/v1/collect
 curl -H "Authorization: Bearer $TOKEN" -H "Idempotency-Key: films-2026-12-22" -d '{"force": true}' "$NAS/api/v1/collections/films/archive"
 ```
 
-You should see the job with its number in `id`, its tape in `tapes`, and `"state":"queued"`. On **Jobs**, it looks like any other, and you have to [insert its tape](tapes.md#insert-a-tape).
+You should see the job with its number in `id`, its tape in `tapes`, and `"state":"queued"`, or `running` or `waiting` if a drive is free. On **Jobs**, it looks like any other, and you have to [insert its tape](tapes.md#insert-a-tape).
 
 - If nothing waits, or a job for the collection is there already, the answer is an error with the code `conflict` and a sentence that says why.
 - `Idempotency-Key` is a text of your choice for this one action. If the connection breaks and the script sends the same request with the same key again, there is still only one job.
