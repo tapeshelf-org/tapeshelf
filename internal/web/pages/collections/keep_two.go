@@ -81,8 +81,13 @@ func whatFollows(name string, s app.SecondCopies, place string) string {
 		if s.Takes > 0 {
 			takes = format.About(s.Takes)
 		}
-		text = append(text, copy.KeepTwoFull(format.CountOf(s.Full, "full volume", "full volumes"), format.CountOf(s.Full, "blank tape", "blank tapes"), takes, s.Full == 1))
+		tapes := copy.KeepTwoNoTape
+		if s.Tapes() > 0 {
+			tapes = format.CountOf(s.Tapes(), "blank tape", "blank tapes")
+		}
+		text = append(text, copy.KeepTwoFull(format.CountOf(s.Full, "full volume", "full volumes"), tapes, takes, s.Full == 1))
 		switch buy := s.Blank.ToBuy - s.Blank.Spare; {
+		case s.Tapes() == 0:
 		case s.Blank.NotCounted:
 			text = append(text, copy.KeepTwoNotCounted)
 		case buy > 0:

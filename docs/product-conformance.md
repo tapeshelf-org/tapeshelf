@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 23, 2026: 1456 decisions; 1433 with a test, 23 not testable here; none waits for an issue.
+As of December 23, 2026: 1457 decisions; 1434 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -317,6 +317,7 @@ As of December 23, 2026: 1456 decisions; 1433 with a test, 23 not testable here;
 | If the copy's tape does not come back, marking it lost lets the job go on with a new blank; that tape is retired. | `internal/collection/copying` `TestLeavesItsTape` |
 | Once all is in `/staging` the original is not needed; before that the job fails; it fails if the new drive's tapes are too small. | `internal/collection/copying` `TestLosesTheOriginal`, `TestNewDriveWithSmallTapes` |
 | A cancelled or failed copy never counts; the next job for that copy goes on with its tape. | `internal/collection/copying` `TestCancel` |
+| Every page says the same about the copies of a volume, and none counts an unfinished one; Files by tape has the lines of Tapes; the API says `complete: false`, and lists it as missing if no job goes on with it. | `internal/web` `TestEveryPageCountsTheSameCopies`, `TestADueCheckIsOnBothPages`; `internal/web/pages/collections` `TestWorkOfCopies`; `internal/web/pages/tapes` `TestSummary`; `internal/app` `TestUnfinishedCopiesDoNotCount`; `internal/api` `TestOverviewAgrees`, `TestChanges` |
 | When a volume closes, each missing copy gets one job, lower number first; also lost copies and newly kept copies. | `internal/collection/copying` `TestAutomatic`, `TestAutomaticNeedsBlankTapes`, `TestHold` (keep 2 again) |
 | A lost first copy is a rebuild, not a copy; a copy of a tape that lacks files lacks the same. | `internal/collection/copying` `TestALostFirstCopy`; `internal/collection/rebuilding` `TestACopyLacksWhatItsOriginalLacks` |
 | Missing copies without a job are under "Not queued yet" with their reason (blank tape, drive, staging, too large, suspect). | `internal/collection/copying` `TestRefused`, `TestNoRoomInStaging`, `TestUnreadableOriginal`, `TestAutomaticNeedsBlankTapes`; `internal/web/pages/jobs` `TestNewMissingCopies` |

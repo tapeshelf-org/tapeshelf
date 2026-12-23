@@ -63,6 +63,7 @@ func realApp(t *testing.T) (a *app.App, files *catalog.Catalog, tapes *library.L
 	a.UseSetup(setuptest.Done(t, st, bus))
 	tapes, files = library.New(st, bus, current), catalog.New(st)
 	a.UseLibrary(tapes)
+	a.UseCatalog(files, nil)
 	folders := storage.New(storage.Config{Root: root, Log: log, Bus: bus})
 	a.UseStorage(folders, current.Get)
 	collections := collection.New(st, bus, folders)

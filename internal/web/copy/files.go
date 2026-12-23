@@ -162,8 +162,6 @@ const (
 	TapeFilesOpen     = "open"
 	TapeFilesDate     = "Written"
 	TapeFilesCopies   = "Copies"
-	TapeFilesChecked  = "Checked"
-	TapeFilesNever    = "not since it was written"
 	TapeFilesRestore  = "Restore from this tape"
 	TapeFilesCheck    = "Check now"
 	TapeFilesSame     = "Same list without tapeshelf"
@@ -183,9 +181,10 @@ func TapeFilesUnknown(id string) string {
 }
 func TapeFilesOlder(n string) string           { return "version " + n + ", not the last one" }
 func TapeFilesSince(first, last string) string { return first + " – " + last }
-func TapeFilesWanted(n string) string          { return "none, the collection keeps " + n }
-func TapeFilesAllOK(date string) string        { return date + ", all files OK" }
-func TapeFilesItemsOf(n, all string) string    { return n + " of " + all }
+
+// TapeFilesDetails leads to the tape on the page Tapes.
+func TapeFilesDetails(tape string) string   { return "More about " + tape + " and its copies" }
+func TapeFilesItemsOf(n, all string) string { return n + " of " + all }
 
 // Find and restore.
 const (

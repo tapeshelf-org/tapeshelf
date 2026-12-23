@@ -46,7 +46,7 @@ func TestTapes(t *testing.T) {
 			return err
 		}))
 		planned := `[{"collection":"ps5","number":1,"first_volume":null,"state":"planned","used_bytes":0,"capacity_bytes":0,"planned_bytes":0,"missing_bytes":0,"copies":[` +
-			`{"number":1,"tape":"T001","place":"home","state":"queued"},{"number":2,"tape":"","place":"","state":"planned"}],"older_copies":[]}]`
+			`{"number":1,"tape":"T001","place":"home","state":"queued","complete":false},{"number":2,"tape":"","place":"","state":"planned","complete":false}],"older_copies":[]}]`
 		w.want(200, planned, "GET", collection+"/volumes", "")
 		w.want(200, `[]`, "GET", tapesURL, "")
 		if body := w.call("GET", collection, "").Body.String(); !strings.Contains(body, `"volumes":0},"volumes":`+planned) {

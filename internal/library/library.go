@@ -267,6 +267,13 @@ type Copy struct {
 	Works bool
 }
 
+// Complete says whether the copy has everything that it should have, and all of it was read back.
+func (c Copy) Complete() bool { return c.State == CopyWritten && !c.Incomplete }
+
+// Queued says whether a job is going to make the copy and has not begun. The state alone is also
+// that of a copy that takes the place of a lost one and that somebody has cancelled halfway.
+func (c Copy) Queued() bool { return c.State == CopyQueued && !c.Incomplete }
+
 // Empty returns the copy that gets the first files of the volume, as long as nothing on a tape
 // of the volume counts yet. It is nil for any other volume, also for one without a tape.
 func (v Volume) Empty() *Copy {
@@ -286,30 +293,57 @@ func (v Volume) Empty() *Copy {
 	return empty
 }
 
-// GoodCopies returns how many copies protect the volume. A copy that is not complete protects
-// nothing, except that the only one is better than none. Without a tape that counts, it is 0, and
-// also while the first files are written. With Chains, it is the number of
-// Holders, if there are any. Older copies count if they have everything together.
-func (v Volume) GoodCopies() int {
+// Good returns the copies that protect the volume. A copy that is not complete protects nothing,
+// except that the only one is better than none. With Chains, these are the Holders, if there are any.
+// Older copies are never among them.
+func (v Volume) Good() []Copy {
 	if v.OnlyOlder {
-		return 0
+		return nil
 	}
 	if len(v.Holders) > 0 {
-		return len(v.Holders)
+		return v.Holders
 	}
-	good, written := 0, 0
+	var good, begun []Copy
 	for _, c := range v.Copies {
-		if c.State == CopyWritten && !c.Empty {
-			written = 1
-			if !c.Incomplete {
-				good++
-			}
+		switch {
+		case c.State != CopyWritten || c.Empty:
+		case c.Complete():
+			good = append(good, c)
+		case begun == nil:
+			begun = []Copy{c}
 		}
 	}
-	if good > 0 {
-		good += v.OlderSets
+	if len(good) == 0 {
+		return begun
 	}
-	return max(good, written)
+	return good
+}
+
+// GoodCopies returns how many copies protect the volume: those of Good, and the older ones if they
+// have everything together. Without a tape that counts, it is 0, and also while the first files are
+// written. No page and no answer of the API may count more.
+func (v Volume) GoodCopies() int {
+	good := v.Good()
+	if len(v.Holders) == 0 && len(good) > 0 && good[0].Complete() {
+		return len(good) + v.OlderSets
+	}
+	return len(good)
+}
+
+// Unfinished returns copy 2 and 3 of a full volume that a job has begun and that no job goes on
+// with. They count as little as the MissingCopies, but need no other tape: the next job goes on
+// with the one they have.
+func (v Volume) Unfinished() []Copy {
+	if v.Chains || v.State != VolumeClosed {
+		return nil
+	}
+	var begun []Copy
+	for _, c := range v.Copies {
+		if c.Number > 1 && c.Incomplete && c.Job == 0 {
+			begun = append(begun, c)
+		}
+	}
+	return begun
 }
 
 // Changes are what the user can change in a tape. A nil field stays as it is.

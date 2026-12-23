@@ -109,7 +109,7 @@ func TestReplaceTapesAndRetireThem(t *testing.T) {
 		}
 		var volumes []Volume
 		w.must(json.Unmarshal(w.call("GET", "/api/v1/collections/ps5/volumes", "").Body.Bytes(), &volumes))
-		if last := volumes[len(volumes)-1]; last.FirstVolume == nil || *last.FirstVolume != 1 || fmt.Sprint(last.OlderCopies) != "[{2 T001 home written}]" {
+		if last := volumes[len(volumes)-1]; last.FirstVolume == nil || *last.FirstVolume != 1 || fmt.Sprint(last.OlderCopies) != "[{2 T001 home written true}]" {
 			t.Errorf("the volumes are %+v", volumes)
 		}
 		// The sticker says which tape has the files now.

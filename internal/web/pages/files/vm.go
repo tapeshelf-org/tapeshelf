@@ -19,6 +19,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/web/copy"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/format"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/layout"
+	"github.com/tapeshelf-org/tapeshelf/internal/web/pages/tapes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/routes"
 	"github.com/tapeshelf-org/tapeshelf/internal/web/ui"
 )
@@ -985,6 +986,8 @@ type TapePanelVM struct {
 	RestoreURL string
 	SummaryURL string // "" if there is nothing to show
 	Check      ui.Action
+	// TapeURL leads to the page Tapes, which has everything else about the tape.
+	TapeURL, TapeLabel string
 	// CannotCheck says why there is no button for a check, or is "".
 	CannotCheck string
 }
@@ -992,10 +995,18 @@ type TapePanelVM struct {
 type panelData struct {
 	tape       library.Tape
 	collection collection.Collection
+	tapes      []library.Tape
 	places     []library.Place
 	trips      []library.Trip
-	summary    bool // the summary of the collection has an entry for the tape
-	cannotRead bool // no drive here can read the tape
+	contents   app.TapeContents
+	due        []app.CopyDue  // the copies that no job makes
+	chains     []app.ChainDue // the same for the newest snapshots
+	summary    bool           // the summary of the collection has an entry for the tape
+	cannotRead bool           // no drive here can read the tape
+}
+
+func (d panelData) known() tapes.Known {
+	return tapes.Known{Tape: d.tape, Collection: d.collection, Tapes: d.tapes, Places: d.places, Trips: d.trips, Contents: d.contents, Due: d.due, Chains: d.chains}
 }
 
 // Where is where for the other pages.
@@ -1048,33 +1059,11 @@ func newTapePanel(d panelData, now time.Time) TapePanelVM {
 	if t.WrittenAt != nil {
 		vm.Facts = append(vm.Facts, FactVM{Label: copy.TapeFilesDate, Text: copy.TapeFilesSince(format.Date(t.FormattedAt, now), format.Date(*t.WrittenAt, now))})
 	}
-	var others []string
-	for _, v := range c.Volumes {
-		if v.Number != t.Volume || v.State == library.VolumeReplaced {
-			continue
-		}
-		for _, one := range v.Copies {
-			if one.Tape != t.ID && one.State == library.CopyWritten {
-				others = append(others, one.Tape)
-			}
-		}
+	if copies := tapes.Copies(d.known()); copies != "" {
+		vm.Facts = append(vm.Facts, FactVM{Label: copy.TapeFilesCopies, Text: copies})
 	}
-	copies := FactVM{Label: copy.TapeFilesCopies, Text: strings.Join(others, ", ")}
-	if len(others) == 0 {
-		copies.Text = copy.TapeFilesWanted(strconv.Itoa(c.Copies))
-	}
-	checked := FactVM{Label: copy.TapeFilesChecked, Text: copy.TapeFilesNever}
-	if t.CheckedAt != nil {
-		checked.Text = format.Date(*t.CheckedAt, now)
-		// A check that cannot read a file makes the tape suspect.
-		if t.Condition == library.OK && !t.Suspect && t.CheckFailedAt == nil {
-			checked.Text = copy.TapeFilesAllOK(checked.Text)
-		}
-	}
-	if t.CheckFailedAt != nil {
-		checked.Text = copy.TapeCheckFailed(checked.Text, format.Date(*t.CheckFailedAt, now))
-	}
-	vm.Facts = append(vm.Facts, copies, checked)
+	vm.Facts = append(vm.Facts, FactVM{Label: copy.TapeLastCheck, Text: tapes.LastCheck(t, d.contents, now)})
+	vm.TapeURL, vm.TapeLabel = routes.TapesWith(routes.TapesView{Tape: t.ID}), copy.TapeFilesDetails(t.ID)
 	switch t.Condition {
 	case library.OK:
 		vm.RestoreURL = routes.RestoreWith(routes.RestoreView{Tape: t.ID})

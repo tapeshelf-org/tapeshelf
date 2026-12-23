@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/app"
 	"github.com/tapeshelf-org/tapeshelf/internal/catalog"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/library"
@@ -96,21 +97,35 @@ func TestTapePanel(t *testing.T) {
 	if in := facts(vm)[copy.FilesCollection]; in.Text != "Retro Games" || in.After != "Vol. 1" || in.Href == "" {
 		t.Errorf("the collection is %+v", in)
 	}
-	if got := facts(vm)[copy.TapeFilesChecked].Text; got != "Dec 12, all files OK" {
+	if got := facts(vm)[copy.TapeLastCheck].Text; got != "Dec 12 · read back" {
 		t.Errorf("a tape that passed its check says %q", got)
 	}
-	d.tape.Suspect = true
-	if got := facts(newTapePanel(d, now))[copy.TapeFilesChecked].Text; got != "Dec 12" {
+	d.contents = app.TapeContents{Items: 2046, Files: 9000}
+	if got := facts(newTapePanel(d, now))[copy.TapeLastCheck].Text; got != "Dec 12 · read back, 2,046 of 2,046 items OK" {
+		t.Errorf("a tape with counted items says %q", got)
+	}
+	d.tape.Suspect, d.tape.State, d.tape.NextCheckAt = true, library.StateCheckDue, &checked
+	if got := facts(newTapePanel(d, now))[copy.TapeLastCheck].Text; got != "Dec 12 · read back. The next one has been due since Dec 12." {
 		t.Errorf("a suspect tape says %q", got)
 	}
-	// A check that has failed after the last one that passed, as on the page Tapes.
+	d.tape.State = library.StateFull
+	// A check that has failed after the last one that passed.
 	failed := now.AddDate(0, 0, -2)
 	d.tape.CheckFailedAt = &failed
-	if got := facts(newTapePanel(d, now))[copy.TapeFilesChecked].Text; got != "Dec 12 · failed on Dec 16" {
+	if got := facts(newTapePanel(d, now))[copy.TapeLastCheck].Text; got != "Dec 12 · read back · failed on Dec 16" {
 		t.Errorf("a tape whose check has failed says %q", got)
 	}
 	d.tape.CheckedAt = nil
-	if got := facts(newTapePanel(d, now))[copy.TapeFilesChecked].Text; got != "not since it was written · failed on Dec 16" {
+	if got := facts(newTapePanel(d, now))[copy.TapeLastCheck].Text; got != "not read back yet · failed on Dec 16" {
 		t.Errorf("a tape whose only check has failed says %q", got)
+	}
+	// The other pages say how the copies are only for a tape that counts, and so does this one.
+	d.collection.Volumes = []library.Volume{{Number: 1, State: library.VolumeClosed, Copies: []library.Copy{{Number: 1, Tape: "T007", State: library.CopyWritten}}}}
+	if vm := newTapePanel(d, now); facts(vm)[copy.TapeFilesCopies].Text != "One copy, as the collection asks" || vm.TapeURL != "/tapes?tape=T007" {
+		t.Errorf("a tape with one copy: %+v", vm)
+	}
+	d.tape.Condition = library.Lost
+	if _, says := facts(newTapePanel(d, now))[copy.TapeFilesCopies]; says {
+		t.Error("a lost tape says how its copies are")
 	}
 }

@@ -383,17 +383,19 @@ func newVolume(v library.Volume, keeps int, d rowData) ui.VolumeProps {
 	p := ui.VolumeProps{Title: copy.OverviewVolume(v.Numbers())}
 	have, lost, making, queued := v.GoodCopies(), false, false, ""
 	for _, c := range v.Copies {
+		making = making || c.Number > 1 && c.Works
 		switch c.State {
 		case library.CopyWritten:
 			p.Code = cmp.Or(p.Code, c.Tape)
-			making = making || c.Number > 1 && c.Works
 			if slices.ContainsFunc(connected, func(d drives.Drive) bool { return d.Loaded != nil && d.Loaded.Tape == c.Tape }) {
 				p.State, p.Code, p.NoteStrong = ui.VolumeCurrent, c.Tape, copy.OverviewInDrive
 			}
 		case library.CopyLost:
 			lost = true
 		case library.CopyQueued:
-			queued = cmp.Or(queued, c.Tape)
+			if c.Queued() || c.Job != 0 { // else somebody has cancelled it halfway
+				queued = cmp.Or(queued, c.Tape)
+			}
 		}
 	}
 	if v.State == library.VolumePlanned {
@@ -661,7 +663,7 @@ func copiesNote(c collection.Collection, due []app.CopyDue) string {
 	for _, v := range c.Volumes {
 		volume := copy.OverviewVolume(v.Numbers())
 		for _, one := range v.Copies {
-			if one.State == library.CopyQueued && v.State != library.VolumePlanned {
+			if one.Queued() && v.State != library.VolumePlanned {
 				queued = append(queued, copy.OverviewOneCopyQueued(volume))
 			}
 		}

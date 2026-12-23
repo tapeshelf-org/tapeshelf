@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -164,6 +165,34 @@ func TestEmptyTapesDoNotCount(t *testing.T) {
 	}
 }
 
+// A copy of snapshots that is not finished is none, like any other. The other tape of the chain has them.
+func TestUnfinishedCopiesDoNotCount(t *testing.T) {
+	first := library.Copy{Number: 1, Tape: "T001", State: library.CopyWritten}
+	second := library.Copy{Number: 2, Tape: "T101", State: library.CopyWritten, Incomplete: true}
+	for _, chains := range []bool{false, true} {
+		v := library.Volume{Number: 1, State: library.VolumeClosed, Copies: []library.Copy{first, second}, Chains: chains}
+		if chains {
+			v.Holders = []library.Copy{first}
+		}
+		all := []collection.Collection{{State: collection.Active, Copies: 2, LabelName: "Docs", Volumes: []library.Volume{v}}}
+		if got := totalsOf(all); got.Volumes != 1 || got.Copies != 0 || got.OneCopy != 1 {
+			t.Errorf("with chains %t: %+v", chains, got)
+		}
+		// The next job goes on with T101, so nobody has to buy a tape for it.
+		want := []MissingCopy{{Name: "Docs Vol. 1", Copy: 2, From: "T001"}}
+		if chains {
+			want = nil // see ChainsNotQueued
+		}
+		if got := unfinishedCopies(all); !slices.Equal(got, want) || len(missingCopies(all)) != 0 {
+			t.Errorf("with chains %t, nobody finishes %+v, want %+v", chains, got, want)
+		}
+		all[0].Copies = 1
+		if got := unfinishedCopies(all); len(got) != 0 {
+			t.Errorf("a collection that keeps one copy lacks %+v", got)
+		}
+	}
+}
+
 // A second copy is for what was written and has none, also if the first tape is not the only one.
 func TestSecondCopiesOf(t *testing.T) {
 	first := library.Copy{Number: 1, Tape: "T001", State: library.CopyWritten}
@@ -175,11 +204,14 @@ func TestSecondCopiesOf(t *testing.T) {
 		volume(library.VolumeClosed, first), volume(library.VolumeClosed, first),
 		volume(library.VolumeClosed, first, library.Copy{Number: 2, Tape: "T103", State: library.CopyWritten}),
 		volume(library.VolumeClosed, first, library.Copy{Number: 2, Tape: "T104", State: library.CopyQueued}),
+		// Somebody has cancelled one halfway, and a job still works on the other one.
+		volume(library.VolumeClosed, first, library.Copy{Number: 2, Tape: "T105", State: library.CopyWritten, Incomplete: true}),
+		volume(library.VolumeClosed, first, library.Copy{Number: 2, Tape: "T106", State: library.CopyWritten, Incomplete: true, Job: 9}),
 		volume(library.VolumeReplaced, first), volume(library.VolumeOpen, first),
 		volume(library.VolumeClosed, library.Copy{Number: 1, State: library.CopyLost}),
 		volume(library.VolumePlanned, library.Copy{Number: 1, Tape: "T008", State: library.CopyQueued}),
 	}})
-	if got.Full != 2 || got.Open != 1 || got.Bytes != 14 {
+	if got.Full != 3 || got.Open != 1 || got.Bytes != 21 || got.GoesOn != 1 || got.Tapes() != 2 {
 		t.Errorf("%+v", got)
 	}
 }

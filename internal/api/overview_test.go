@@ -204,7 +204,8 @@ func TestOverviewAgrees(t *testing.T) {
 
 		t101 := add("media", 1, 2)
 		media(t101, false, 0)
-		check("copy 2 is not read back", 1*tb, 4*tb+120e9, 1, 1, 1, "", "0 jobs + 5 waiting + 0 copies, have 2, buy 4, spare 1")
+		// No job goes on with it, so it is missing, but it needs no other tape.
+		check("copy 2 is not read back", 1*tb, 4*tb+120e9, 1, 1, 1, "media Vol. 1 copy 2 from T001, ", "0 jobs + 5 waiting + 0 copies, have 2, buy 4, spare 1")
 		w.must(cat.Verified(t.Context(), []int64{2}, time.Now()))
 		w.change(func(t *library.Tx) error { return t.Fill(t101) })
 		if o := w.agrees("with copy 2"); o.OnTape.Copies != 1 || o.OneCopy.Volumes != 0 {

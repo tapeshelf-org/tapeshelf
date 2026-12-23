@@ -98,7 +98,7 @@ func (a *App) SecondCopies(ctx context.Context, id string) (app.SecondCopies, er
 	}
 	s := app.SecondCopiesOf(*c)
 	s.Takes, s.Blank = 3*reading(s.Bytes), a.Totals().BlankTapes
-	s.Blank.ForCopies += s.Full
+	s.Blank.ForCopies += s.Tapes()
 	s.Blank.ToBuy = app.TapesToBuy(s.Blank.Needed(), s.Blank.Blank, 0) // as in Totals
 	return s, nil
 }

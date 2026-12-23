@@ -364,6 +364,18 @@ func TestSummary(t *testing.T) {
 	if got := newSummary(d).Text; got != "6 tapes · LTO-5 and LTO-7 · 5 volumes and 1 copy · 5 not in use any more."+note {
 		t.Errorf("got %q", got)
 	}
+	// A job writes copy 2 on T102, or somebody has cancelled it.
+	d = everyday(t)
+	for _, c := range d.collections {
+		for _, v := range c.Volumes {
+			for i := range v.Copies {
+				v.Copies[i].Incomplete = v.Copies[i].Incomplete || v.Copies[i].Tape == "T102"
+			}
+		}
+	}
+	if got := newSummary(d).Text; got != "11 tapes · LTO-5 · 9 volumes and 1 copy · 1 copy not finished."+note {
+		t.Errorf("got %q", got)
+	}
 }
 
 func TestBlank(t *testing.T) {

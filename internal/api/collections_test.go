@@ -173,7 +173,7 @@ func TestCollectionOnTape(t *testing.T) {
 	c.wantError(409, "kind_immutable", "PATCH", one, `{"version":1,"kind":"photos"}`)
 	c.wantError(409, "conflict", "DELETE", one, "")
 	rec := c.call("GET", one, "")
-	if want := `"stats":{"on_tape_bytes":7,"waiting_bytes":0,"later_items":0,"later_bytes":0,"items":0,"files":1,"volumes":1},"volumes":[{"collection":"games","number":1,"first_volume":null,"state":"open","used_bytes":0,"capacity_bytes":0,"planned_bytes":0,"missing_bytes":0,"copies":[{"number":1,"tape":"T001","place":"home","state":"written"}],"older_copies":[]}],"too_large":[]}`; !strings.Contains(rec.Body.String(), want) {
+	if want := `"stats":{"on_tape_bytes":7,"waiting_bytes":0,"later_items":0,"later_bytes":0,"items":0,"files":1,"volumes":1},"volumes":[{"collection":"games","number":1,"first_volume":null,"state":"open","used_bytes":0,"capacity_bytes":0,"planned_bytes":0,"missing_bytes":0,"copies":[{"number":1,"tape":"T001","place":"home","state":"written","complete":false}],"older_copies":[]}],"too_large":[]}`; !strings.Contains(rec.Body.String(), want) {
 		t.Errorf("%s has not %s", rec.Body, want)
 	}
 }
@@ -245,7 +245,7 @@ func TestCollectionPreview(t *testing.T) {
 		// What waits does not fit one tape. The test does not know which item is the oldest.
 		volume := func(number int, planned, missing int64) string {
 			return fmt.Sprintf(`{"collection":"retro","number":%d,"first_volume":null,"state":"planned","used_bytes":0,"capacity_bytes":1425000000000,"planned_bytes":%d,"missing_bytes":%d,`+
-				`"copies":[{"number":1,"tape":"","place":"","state":"planned"}],"older_copies":[]}`, number, planned, missing)
+				`"copies":[{"number":1,"tape":"","place":"","state":"planned","complete":false}],"older_copies":[]}`, number, planned, missing)
 		}
 		var volumes [2]struct {
 			Planned int64 `json:"planned_bytes"`
@@ -329,7 +329,7 @@ func TestAnOlderCopyCanBeTheFirst(t *testing.T) {
 	spec := newClient(t, app.Versions{}).spec
 	for number, ok := range map[int]bool{0: false, 1: true, 3: true, 4: false} {
 		volume := fmt.Sprintf(`{"collection":"games","number":1,"first_volume":null,"state":"closed","used_bytes":1,"capacity_bytes":2,"planned_bytes":null,"missing_bytes":null,`+
-			`"copies":[],"older_copies":[{"number":%d,"tape":"T001","place":"home","state":"written"}]}`, number)
+			`"copies":[],"older_copies":[{"number":%d,"tape":"T001","place":"home","state":"written","complete":true}]}`, number)
 		if err := spec.checkSchema("Volume", volume); (err == nil) != ok {
 			t.Errorf("an older copy with the number %d: %v", number, err)
 		}

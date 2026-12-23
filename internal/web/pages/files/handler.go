@@ -45,6 +45,9 @@ type App interface {
 	Item(ctx context.Context, id int64) (collection.Item, error)
 	Search(ctx context.Context, search collection.Search, page paging.Request) (paging.Page[collection.File], error)
 	Selected(ctx context.Context, selection collection.Selection) (collection.Selected, error)
+	TapeContents(ctx context.Context) (map[string]app.TapeContents, error)
+	CopiesNotQueued(ctx context.Context) ([]app.CopyDue, error)
+	ChainsNotQueued(ctx context.Context) ([]app.ChainDue, error)
 	TapeHasSummary(ctx context.Context, t library.Tape) (bool, error)
 }
 
@@ -85,7 +88,8 @@ func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handl
 	live.AddFor(filesListID, access.Read, h.list, append(slices.Clone(changes), events.QueueChanged{}, events.JobUpdated{})...)
 	live.AddFor(filesOneID, access.Read, h.one, append(slices.Clone(changes), events.QueueChanged{}, events.JobUpdated{}, events.TripUpdated{})...)
 	live.AddFor(tapeListID, access.Read, h.tapeList, changes...)
-	live.AddFor(tapePanelID, access.Read, h.tapePanel, append(slices.Clone(changes), events.TripUpdated{}, events.SummaryUpdated{}, events.DriveUpdated{})...)
+	live.AddFor(tapePanelID, access.Read, h.tapePanel, append(slices.Clone(changes), events.TripUpdated{}, events.SummaryUpdated{}, events.DriveUpdated{},
+		events.PlacesChanged{}, events.QueueChanged{}, events.JobUpdated{}, events.BlankTapesChanged{})...)
 	return h
 }
 
@@ -429,6 +433,20 @@ func (h *Handler) tapePanel(ctx context.Context, id string) (templ.Component, er
 	}
 	if err == nil {
 		d.summary, err = h.app.TapeHasSummary(ctx, t)
+	}
+	if err == nil {
+		d.tapes, err = h.app.Tapes(ctx)
+	}
+	if err == nil {
+		var contents map[string]app.TapeContents
+		contents, err = h.app.TapeContents(ctx)
+		d.contents = contents[id]
+	}
+	if err == nil {
+		d.due, err = h.app.CopiesNotQueued(ctx)
+	}
+	if err == nil {
+		d.chains, err = h.app.ChainsNotQueued(ctx)
 	}
 	if err != nil {
 		return nil, err

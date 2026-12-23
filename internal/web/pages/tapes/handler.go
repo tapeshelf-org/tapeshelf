@@ -79,7 +79,7 @@ type Handler struct {
 // New registers the fragments of the page. now is time.Now, except in tests.
 func New(rd render.Renderer, live *sse.Live, a App, now func() time.Time) *Handler {
 	h := &Handler{render: rd, live: live, app: a, now: now}
-	live.Add(summaryID, access.Read, h.summary, events.TapeUpdated{})
+	live.Add(summaryID, access.Read, h.summary, events.TapeUpdated{}, events.CollectionUpdated{})
 	live.Add(blankID, access.Read, h.blank, events.BlankTapesChanged{})
 
 	// The state of the copies comes from the queue, and where a tape is from the trips
@@ -168,7 +168,11 @@ func (h *Handler) summary(ctx context.Context) (templ.Component, error) {
 	if err != nil {
 		return nil, err
 	}
-	return Summary(newSummary(data{tapes: tapes})), nil
+	all, err := h.app.Collections(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return Summary(newSummary(data{tapes: tapes, collections: all})), nil
 }
 
 func (h *Handler) blank(ctx context.Context) (templ.Component, error) {

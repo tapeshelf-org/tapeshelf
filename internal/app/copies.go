@@ -133,19 +133,25 @@ func (s speeds) copying(bytes int64) (sum time.Duration) {
 // SecondCopies is what follows if a collection that keeps one copy keeps two.
 type SecondCopies struct {
 	Full, Open int // volumes: those that are copied at once, and those that are when they are full
-	Bytes      int64
+	// GoesOn is how many of the full ones go on with a tape that a job has begun, so they need no
+	// blank one.
+	GoesOn int
+	Bytes  int64
 	// Takes is about how long the drive works for the full ones, and 0 if nobody can say.
 	Takes time.Duration
 	// Blank says whether there are enough tapes for these copies and everything else.
 	Blank BlankTapes
 }
 
+// Tapes returns how many blank tapes the full volumes need.
+func (s SecondCopies) Tapes() int { return s.Full - s.GoesOn }
+
 // SecondCopiesOf counts the volumes that would be copied.
 func SecondCopiesOf(c collection.Collection) (s SecondCopies) {
 	for _, v := range c.Volumes {
 		written := tapeWith(v) != ""
 		second := v.OlderSets > 0 || slices.ContainsFunc(v.Copies, func(one library.Copy) bool {
-			return one.Number > 1 && (one.State == library.CopyWritten || one.State == library.CopyQueued)
+			return one.Number > 1 && (one.Complete() || one.Queued() || one.Job != 0)
 		})
 		switch {
 		case !written || second || v.State == library.VolumeReplaced:
@@ -153,6 +159,9 @@ func SecondCopiesOf(c collection.Collection) (s SecondCopies) {
 			s.Open++
 		default:
 			s.Full++
+			if slices.ContainsFunc(v.Unfinished(), func(one library.Copy) bool { return one.Number == 2 }) {
+				s.GoesOn++
+			}
 			s.Bytes += v.Usage.Used()
 		}
 	}
@@ -174,7 +183,7 @@ func (a *App) SecondCopies(ctx context.Context, id string) (SecondCopies, error)
 	if err != nil {
 		return s, err
 	}
-	if s.Blank, err = a.blankTapes(ctx, len(missingCopies(all))+len(newChains(chains, all))+s.Full); err != nil {
+	if s.Blank, err = a.blankTapes(ctx, len(missingCopies(all))+len(newChains(chains, all))+s.Tapes()); err != nil {
 		return s, err
 	}
 	speed, err := a.speeds(ctx, a.drives.List())

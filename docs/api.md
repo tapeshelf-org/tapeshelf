@@ -193,7 +193,8 @@ type Volume struct {
     PlannedBytes, MissingBytes *int64 // see "Volumes"; null where nobody makes a plan
     Copies, OlderCopies []Copy // OlderCopies: old tapes that have a part of it and still count
 }
-type Copy struct { Number int; Tape string; Place string; State string } // planned|queued|written|lost
+// planned|queued|written|lost. Complete: everything on it was read back; only then does it protect the volume
+type Copy struct { Number int; Tape string; Place string; State string; Complete bool }
 type Tape struct {
     ID, Barcode, Generation string // "T007", "T00007L5", "lto5"
     Collection string; Volume, CopyNumber int
@@ -672,7 +673,7 @@ In `GET /storage/tree`, a path outside the storage folder is `bad_request`, one 
   - `on_tape` is `{bytes, volumes, copies}`; `copies` are those beyond the first of each volume. `waiting` is `{bytes, collections, volumes}`; `volumes` are the new ones in the queue. `later_bytes` stay off tape for now.
   - `one_copy` is `{volumes, too_few}`; `too_few` of them are in collections that want more copies. `one_place` is the sum of `GET /exposure`.
   - `blank_tapes` is `{count, for_jobs, for_waiting, for_copies, to_buy, spare}`. `spare` says how many of `to_buy` are only to have one left over. `count` and `to_buy` are `null` if nobody has counted the blank tapes.
-  - `missing_copies` are `{volume, copy, from}`, copies that no job makes yet, with the tape that has the files.
+  - `missing_copies` are `{volume, copy, from}`, copies that no job makes yet, with the tape that has the files. A copy that a job has begun and that no job finishes is one of them.
   - `tape_changes` are `{job, due, in_seconds, tape, blank, volume, copy, trip}`. `due: true` is a job that waits for the tape now. `in_seconds` is the earliest time for any other, or `null` if nobody can say. `tape` is the number that a blank one gets. `trip` is the date on which the tape leaves, or `null`.
   - `not_in_collection` is `{folders, files, bytes}`; the folders are in `GET /changes`. `first_day` is `true` until the first tape is complete.
 - **Scans.** Everything is as of the last scan. `scanned_at` at the top is the newest one that went to its end, and `scanned_at` of a collection the last one that saw all its folders. If that is older or `null`, `GET /scan` has the reason in `problems`, or the folder is new.
@@ -1337,10 +1338,10 @@ A request with a token is always let in, so a script can change everything. If n
   "volumes": [
     {"collection": "retro-games", "number": 1, "state": "closed", "used_bytes": 1470000000000,
      "planned_bytes": 0, "missing_bytes": 0,
-     "copies": [{"number": 1, "tape": "T007", "place": "home", "state": "written"}]},
+     "copies": [{"number": 1, "tape": "T007", "place": "home", "state": "written", "complete": true}]},
     {"collection": "retro-games", "number": 2, "state": "planned", "used_bytes": 0,
      "planned_bytes": 630000000000, "missing_bytes": 0,
-     "copies": [{"number": 1, "tape": "T011", "place": "home", "state": "queued"}]}
+     "copies": [{"number": 1, "tape": "T011", "place": "home", "state": "queued", "complete": false}]}
   ],
   "too_large": []
 }

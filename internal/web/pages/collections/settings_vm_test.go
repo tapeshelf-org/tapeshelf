@@ -59,6 +59,10 @@ func TestDepthExample(t *testing.T) {
 // What a second copy means for what is on tape already.
 func TestWorkOfCopies(t *testing.T) {
 	five := []library.Volume{closed(1, ""), closed(2, ""), closed(3, ""), closed(4, ""), closed(5, "")}
+	begun := closed(1, library.CopyWritten)
+	begun.Copies[1].Incomplete = true
+	replaced := closed(2, library.CopyQueued)
+	replaced.Copies[1].Incomplete = true
 	for _, tt := range []struct {
 		name, collection string
 		copies           int
@@ -72,6 +76,9 @@ func TestWorkOfCopies(t *testing.T) {
 		{"an open one waits until it is full", "retro-games", 1, []library.Volume{{Number: 1, State: library.VolumeOpen, Copies: five[0].Copies}}, "Only at Home.", ""},
 		{"two copies, one is missing", "ps4", 2, []library.Volume{closed(1, library.CopyWritten), closed(2, library.CopyPlanned)}, "The tapes are at Home, Family house.", "Still without a second copy: Vol. 2, 1.00 TB."},
 		{"a job makes it", "ps4", 2, []library.Volume{closed(1, library.CopyQueued)}, "Only at Home.", ""},
+		{"a copy is not finished", "ps4", 2, []library.Volume{begun}, "Only at Home.", "Still without a second copy: Vol. 1, 1.00 TB."},
+		{"one in place of a lost one is not finished", "ps4", 2, []library.Volume{replaced}, "Only at Home.", "Still without a second copy: Vol. 2, 1.00 TB."},
+		{"one copy, and another one is not finished", "ps4", 1, []library.Volume{begun}, "Only at Home.", "With 2 copies, the volume that is full already needs a second tape too: Vol. 1, 1.00 TB."},
 		{"a chain is written from the NAS", "projects-docs", 1, five[:1], "Only at Home.", ""},
 	} {
 		vm := settingsOf(t, tt.collection, nil, func(c *collection.Collection) { c.Copies, c.Volumes = tt.copies, tt.volumes })

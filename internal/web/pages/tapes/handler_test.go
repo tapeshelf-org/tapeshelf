@@ -158,7 +158,7 @@ func TestEventsUpdateThePage(t *testing.T) {
 		want  []string
 	}{
 		{events.TapeUpdated{Tape: "T001"}, []string{list, panel, summaryID}},
-		{events.CollectionUpdated{}, []string{list, panel}},
+		{events.CollectionUpdated{}, []string{list, panel, summaryID}},
 		{events.TripUpdated{}, []string{list, panel}},
 		{events.DriveUpdated{Drive: "HU1"}, []string{list, panel}},
 		{events.QueueChanged{}, []string{list, panel}},

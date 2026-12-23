@@ -402,23 +402,19 @@ func (vm *SettingsVM) copies(k known, v url.Values, wrong problem) {
 	var at, missing []string
 	var bytes int64
 	for _, volume := range c.Volumes {
-		written := volume.OlderSets
+		protects := volume.Good() // a copy that is not finished is nowhere yet
 		for _, one := range volume.Older {
+			if volume.OnlyOlder || one.Complete() {
+				protects = append(slices.Clip(protects), one.Copy)
+			}
+		}
+		for _, one := range protects {
 			if name := placeName(k.places, one.Place); !slices.Contains(at, name) {
 				at = append(at, name)
 			}
 		}
-		for _, one := range volume.Copies {
-			if one.State != library.CopyWritten {
-				continue
-			}
-			written++
-			if name := placeName(k.places, one.Place); !slices.Contains(at, name) {
-				at = append(at, name)
-			}
-		}
-		queued := slices.ContainsFunc(volume.Copies, func(one library.Copy) bool { return one.State == library.CopyQueued })
-		if volume.State == library.VolumeClosed && written == 1 && !queued {
+		queued := slices.ContainsFunc(volume.Copies, library.Copy.Queued)
+		if volume.State == library.VolumeClosed && volume.GoodCopies() == 1 && !queued {
 			missing = append(missing, copy.CollectionVolumeName(volume.Numbers()))
 			bytes += volume.Usage.Used()
 		}

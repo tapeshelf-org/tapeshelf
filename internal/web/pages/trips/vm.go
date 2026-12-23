@@ -176,11 +176,9 @@ func missingCopies(all []collection.Collection, tapes map[string]library.Tape) [
 			}
 			var original library.Tape
 			places := map[string]bool{}
-			for _, one := range v.Copies {
-				if one.State == library.CopyWritten {
-					original = cmp.Or(original, tapes[one.Tape])
-					places[one.Place] = true
-				}
+			for _, one := range v.Good() {
+				original = cmp.Or(original, tapes[one.Tape])
+				places[one.Place] = true
 			}
 			for _, one := range v.Copies {
 				if one.State != library.CopyPlanned && one.State != library.CopyLost || one.Number < 2 || original.ID == "" {

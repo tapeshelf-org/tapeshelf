@@ -65,6 +65,8 @@ type Copy struct {
 	Tape   string            `json:"tape"`
 	Place  string            `json:"place"`
 	State  library.CopyState `json:"state"`
+	// Complete is false for a copy that protects nothing yet, also if it is "written".
+	Complete bool `json:"complete"`
 }
 
 func toTape(t library.Tape) Tape {
@@ -88,7 +90,7 @@ func toTape(t library.Tape) Tape {
 }
 
 func toVolume(v library.Volume) Volume {
-	toCopy := func(c library.Copy) Copy { return Copy{c.Number, c.Tape, c.Place, c.State} }
+	toCopy := func(c library.Copy) Copy { return Copy{c.Number, c.Tape, c.Place, c.State, c.Complete()} }
 	result := Volume{
 		Collection: v.Collection, Number: v.Number, State: v.State, UsedBytes: v.Usage.Used(), CapacityBytes: v.Usage.Capacity,
 		Copies: each(v.Copies, toCopy), OlderCopies: each(v.Older, func(c library.OlderCopy) Copy { return toCopy(c.Copy) }),

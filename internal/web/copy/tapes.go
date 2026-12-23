@@ -20,6 +20,9 @@ func TapesVolumes(volumes, copies string) string {
 	return volumes + " and " + copies
 }
 
+// TapesNotFinished is about tapes that are a copy which does not count yet. copies is "1 copy".
+func TapesNotFinished(copies string) string { return copies + " not finished" }
+
 // TapesNotCounted has the number of tapes that are lost, replaced and so on.
 func TapesNotCounted(tapes string) string { return tapes + " not in use any more" }
 
@@ -226,6 +229,9 @@ func KeepTwoAsk(collection string) string { return "Keep 2 copies of " + collect
 func KeepTwoPlace(place string) string { return "Copy 2 goes to " + place + "." }
 
 const KeepTwoNoPlace = "There is no other place yet, so copy 2 stays with the first one until you add a place."
+
+// KeepTwoNoTape is for volumes whose copies a job has begun already.
+const KeepTwoNoTape = "no blank tape"
 
 // KeepTwoFull is about the volumes that are copied at once. takes is an estimate, or "".
 func KeepTwoFull(volumes, tapes, takes string, one bool) string {

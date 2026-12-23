@@ -30,6 +30,8 @@ func TestWhatFollowsFromTwoCopies(t *testing.T) {
 	few, uncounted := enough, enough
 	few.Full, few.Blank = 1, app.BlankTapes{Blank: 1, ToBuy: 3, Spare: 1}
 	uncounted.Takes, uncounted.Blank = 0, app.BlankTapes{NotCounted: true}
+	begun, half := few, enough
+	begun.GoesOn, half.GoesOn = 1, 1
 	kept := c
 	kept.CopyPlaces = []string{"parents"}
 	for name, tt := range map[string]struct {
@@ -43,6 +45,10 @@ func TestWhatFollowsFromTwoCopies(t *testing.T) {
 			"You have 4 blank tapes, which is enough. Every other volume is copied when it is full.", "was.copies=1 copies=2 was.copy_places= copy_places=office"},
 		"too few": {c, few, places, "Keep 2 copies of PS5? Copy 2 goes to Office. 1 full volume is copied next. That needs 1 blank tape and about 9 h of the drive. " +
 			"You have 1 blank tape. With everything else that waits, buy 2 more. Every other volume is copied when it is full.", "was.copies=1 copies=2 was.copy_places= copy_places=office"},
+		"a job has begun one copy": {c, half, places, "Keep 2 copies of PS5? Copy 2 goes to Office. 2 full volumes are copied next. That needs 1 blank tape and about 9 h of the drive. " +
+			"You have 4 blank tapes, which is enough. Every other volume is copied when it is full.", "was.copies=1 copies=2 was.copy_places= copy_places=office"},
+		"a job has begun the only one": {c, begun, places, "Keep 2 copies of PS5? Copy 2 goes to Office. 1 full volume is copied next. That needs no blank tape and about 9 h of the drive. " +
+			"Every other volume is copied when it is full.", "was.copies=1 copies=2 was.copy_places= copy_places=office"},
 		"nobody knows": {kept, uncounted, places, "Keep 2 copies of PS5? Copy 2 goes to Parents. 2 full volumes are copied next. That needs 2 blank tapes. " +
 			"Nobody has counted the blank tapes, so see whether you have enough. Every other volume is copied when it is full.", "was.copies=1 copies=2"},
 		"nothing is full": {c, app.SecondCopies{Open: 1}, []library.Place{home}, "Keep 2 copies of PS5? There is no other place yet, so copy 2 stays with the first one until you add a place. " +

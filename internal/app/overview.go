@@ -32,6 +32,9 @@ type Overview struct {
 	TapeChanges []TapeChange
 	// MissingCopies are those of active collections that no job makes yet.
 	MissingCopies []MissingCopy
+	// Unfinished are the copies that a job of theirs has begun and that no job goes on with. They do not
+	// count either, but need no blank tape, so they are not among MissingCopies.
+	Unfinished []MissingCopy
 	// ChecksDue are the tapes that have to be read back; see App.ChecksDue.
 	ChecksDue []CheckDue
 	// Undecided are the folders that belong to no collection and are not left out either.
@@ -209,6 +212,7 @@ func (a *App) Overview(ctx context.Context) (Overview, error) {
 		return Overview{}, err
 	}
 	o.MissingCopies = append(missingCopies(all), newChains(chains, all)...)
+	o.Unfinished = unfinishedCopies(all)
 	if o.BlankTapes, err = a.blankTapes(ctx, len(o.MissingCopies)); err != nil {
 		return Overview{}, err
 	}
@@ -312,6 +316,23 @@ func missingCopies(all []collection.Collection) (missing []MissingCopy) {
 	return missing
 }
 
+// unfinishedCopies returns those of the copies that active collections want.
+func unfinishedCopies(all []collection.Collection) (begun []MissingCopy) {
+	for _, c := range all {
+		if c.State != collection.Active {
+			continue
+		}
+		for _, v := range c.Volumes {
+			for _, one := range v.Unfinished() {
+				if one.Number <= c.Copies {
+					begun = append(begun, MissingCopy{Name: library.VolumeNameOf(c.LabelName, v), Copy: one.Number, From: tapeWith(v)})
+				}
+			}
+		}
+	}
+	return begun
+}
+
 // blankTapes says whether there are enough for everything that waits and for some copies that no
 // job makes yet.
 func (a *App) blankTapes(ctx context.Context, forCopies int) (b BlankTapes, err error) {
@@ -358,7 +379,7 @@ func totalsOf(all []collection.Collection) (t Totals) {
 					case one.State != library.CopyWritten:
 					case one.Number == 1:
 						t.Volumes++
-					default:
+					case one.Complete():
 						t.Copies++
 					}
 				}
@@ -394,7 +415,7 @@ func copyPlaces(all []collection.Collection, places []library.Place) (names []st
 	for _, c := range all {
 		for _, v := range c.Volumes {
 			for _, one := range v.Copies {
-				if one.Number > 1 && one.State == library.CopyWritten && !one.Incomplete {
+				if one.Number > 1 && one.Complete() {
 					has[one.Place] = true
 				}
 			}

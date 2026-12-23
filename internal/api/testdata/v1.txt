@@ -5702,6 +5702,8 @@ answer Volume.collection: always there
 answer Volume.collection: string
 answer Volume.copies: always there
 answer Volume.copies: array
+answer Volume.copies[].complete: always there
+answer Volume.copies[].complete: boolean
 answer Volume.copies[].number: always there
 answer Volume.copies[].number: integer
 answer Volume.copies[].place: always there
@@ -5726,6 +5728,8 @@ answer Volume.number: always there
 answer Volume.number: integer
 answer Volume.older_copies: always there
 answer Volume.older_copies: array
+answer Volume.older_copies[].complete: always there
+answer Volume.older_copies[].complete: boolean
 answer Volume.older_copies[].number: always there
 answer Volume.older_copies[].number: integer
 answer Volume.older_copies[].place: always there

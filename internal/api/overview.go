@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/app"
@@ -102,7 +103,7 @@ func toOverview(o app.Overview) Overview {
 		OneCopy:    OneCopy{o.OneCopy, o.ShouldHaveMore},
 		OnePlace:   OnePlace{o.OnlyAtHomeVolumes, o.OnlyAtHome},
 		BlankTapes: OverviewBlank{ForJobs: o.Planned, ForWaiting: o.ForWaiting, ForCopies: o.ForCopies, Spare: o.Spare},
-		MissingCopies: each(o.MissingCopies, func(c app.MissingCopy) MissingCopy {
+		MissingCopies: each(slices.Concat(o.MissingCopies, o.Unfinished), func(c app.MissingCopy) MissingCopy {
 			return MissingCopy{c.Name, c.Copy, c.From}
 		}),
 		TapeChanges: each(o.TapeChanges, toTapeChange),

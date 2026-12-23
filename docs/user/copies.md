@@ -53,7 +53,7 @@ A copy keeps the drive busy for most of a day, but you can choose when you chang
 
 With two drives that can both use the tapes, the job asks for both tapes at once and says which one belongs in which drive. The copy goes straight from one to the other. Nothing goes through `/staging`, and it takes about half of the time. <!-- hardware: a copy from drive to drive with two real drives, and its time -->
 
-You should see the job under **Done** with ✓ verified, the new tape on **Tapes** with "copy 2" next to it, and "2/2" for both. If something on the original cannot be read, there is no copy, because it would look like a whole one. **Problems** then says what to do, as after a [check that has failed](tapes.md#the-yearly-check).
+You should see the job under **Done** with ✓ verified, the new tape on **Tapes** with "copy 2" next to it, and "2/2" for both. Until everything on the copy was read back, each page says "1/2", or that copy 2 is not finished, also if you cancel the job halfway. If something on the original cannot be read, there is no copy, because it would look like a whole one. **Problems** then says what to do, as after a [check that has failed](tapes.md#the-yearly-check).
 
 Stick the label on the copy before you put it away. It says "copy 2 of" with the number of the original.
 

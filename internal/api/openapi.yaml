@@ -5365,7 +5365,7 @@ components:
             spare: { type: integer, description: "How many of `to_buy` are only to have one left over, so nothing has to wait for them." }
         missing_copies:
           type: array
-          description: Copies that an active collection wants and that no job makes.
+          description: "Copies that an active collection wants and that no job makes, also one that a job has begun and nobody finishes."
           items:
             type: object
             required: [volume, copy, from]
@@ -6168,7 +6168,7 @@ components:
           description: Every copy that the collection wants, and every one that exists.
           items:
             type: object
-            required: [number, tape, place, state]
+            required: [number, tape, place, state, complete]
             properties:
               number: { type: integer, minimum: 1, maximum: 3 }
               tape: { type: string, description: Empty for `planned`. }
@@ -6177,17 +6177,19 @@ components:
                 type: string
                 enum: [planned, queued, written, lost]
                 description: "`queued` has a job, also one that replaces a lost tape. `written` has a tape, also while a job writes the first files; `written_at` of the tape is `null` until they count. The tape of `lost` is lost, damaged or destroyed."
+              complete: { type: boolean, description: "Everything that this copy should have is on its tape and was read back. Only then does it protect the volume. It is false for a `written` copy that a job still writes or reads back, or that somebody has cancelled halfway." }
         older_copies:
           type: array
           description: "Tapes from before a move to new tapes that still count. Each has a part of this volume, and none is in `copies`. Their `older_copy_of` is the tape of this volume, or was until it was lost or damaged. If no tape in `copies` is `written`, these are all that is left of the volume."
           items:
             type: object
-            required: [number, tape, place, state]
+            required: [number, tape, place, state, complete]
             properties:
               number: { type: integer, minimum: 1, maximum: 3 }
               tape: { type: string }
               place: { type: string }
               state: { type: string, enum: [written] }
+              complete: { type: boolean, description: "Everything that was written to it was read back. It still has only a part of the volume." }
     Tape:
       type: object
       required:

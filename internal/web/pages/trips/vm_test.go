@@ -221,6 +221,8 @@ func TestMissingCopies(t *testing.T) {
 	}
 	first := library.Copy{Number: 1, Tape: "T001", Place: "home", State: library.CopyWritten}
 	away := library.Copy{Number: 2, Tape: "T101", Place: "office", State: library.CopyWritten}
+	begun := away
+	begun.Incomplete = true
 	for name, tt := range map[string]struct {
 		all  []collection.Collection
 		want string
@@ -230,6 +232,7 @@ func TestMissingCopies(t *testing.T) {
 		"queued":           {copies(library.VolumeClosed, first, library.Copy{Number: 2, State: library.CopyQueued}), ""},
 		"still grows":      {copies(library.VolumeOpen, first, library.Copy{Number: 2, State: library.CopyPlanned}), ""},
 		"a third one":      {copies(library.VolumeClosed, first, away, library.Copy{Number: 3, State: library.CopyPlanned}), "T001 3 "},
+		"copy 2 not done":  {copies(library.VolumeClosed, first, begun, library.Copy{Number: 3, State: library.CopyPlanned}), "T001 3 only"},
 		"nothing to copy":  {copies(library.VolumeClosed, library.Copy{Number: 1, State: library.CopyLost}, library.Copy{Number: 2, State: library.CopyPlanned}), ""},
 		"made from copy 2": {copies(library.VolumeClosed, library.Copy{Number: 1, State: library.CopyLost}, away, library.Copy{Number: 3, State: library.CopyPlanned}), "T101 3 only"},
 	} {

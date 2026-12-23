@@ -381,6 +381,7 @@ templ TapePanel(vm TapePanelVM) {
 			if vm.CannotCheck != "" {
 				<p class="small muted">{ vm.CannotCheck }</p>
 			}
+			<p class="small"><a href={ vm.TapeURL }>{ vm.TapeLabel }</a></p>
 		}
 	</section>
 }

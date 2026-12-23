@@ -935,8 +935,25 @@ func TestGoodCopies(t *testing.T) {
 	good("one full tape", 1)
 	second := s.write(ps5(1, 2))
 	good("while copy 2 is being written", 1)
-	s.do(func(tx *library.Tx) error { return errors.Join(tx.Written(second, empty), tx.Fill(second)) })
+	begun := func(when, want string) {
+		t.Helper()
+		all, err := s.Volumes(t.Context(), "ps5")
+		s.must(err)
+		var got []string
+		for _, one := range all[0].Unfinished() {
+			got = append(got, one.Tape)
+		}
+		if missing := all[0].MissingCopies(); strings.Join(got, " ") != want || len(missing) != 0 {
+			t.Errorf("%s: nobody finishes %q, want %q, and %+v are missing", when, got, want, missing)
+		}
+	}
+	begun("no job writes it", second)
+	s.do(func(tx *library.Tx) error { return tx.Written(second, empty) })
+	good("with a part of copy 2", 1)
+	begun("no job goes on with it", second)
+	s.do(func(tx *library.Tx) error { return tx.Fill(second) })
 	good("with both", 2)
+	begun("with both", "")
 	s.do(func(tx *library.Tx) error { return tx.Damage("T001") })
 	good("with a damaged one", 1)
 	s.do(func(tx *library.Tx) error { return tx.Lose(second) })

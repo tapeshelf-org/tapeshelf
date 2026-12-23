@@ -336,6 +336,7 @@ With 2 copies in the settings, each snapshot goes on two tapes, and each of them
 - **If the tape of the copy does not come back** while the job waits for it, mark it as lost or damaged on its page: the job goes on with the next blank tape. It does the same if another drive has the jobs by then that cannot write the tape it has begun. That tape is retired, because nobody ever completes it.
 - Once everything is in `/staging`, the job needs the original no more, also if it is lost meanwhile or the new drive cannot read it. Before that, the job fails and says why. It also fails if the tapes of the new drive are too small.
 - A copy that was cancelled or has failed stays unfinished and never counts. The next job for the same copy goes on with that tape.
+- **Every page says the same about the copies of a volume**, and none counts one that is not finished, also while a job writes it or reads it back. Files by tape has the line of the page Tapes about the copies and about the last check. In the API, such a copy has `complete: false`, whatever its `state` is, and is among the `missing_copies` if no job goes on with it.
 
 **Copies that are made by themselves**
 

@@ -232,6 +232,13 @@ func (d data) trip(t library.Tape) *library.Trip {
 
 func counts(t library.Tape) bool { return t.Condition == library.OK }
 
+// unfinished says whether a tape is a copy of its volume that does not count yet.
+func (d data) unfinished(t library.Tape) bool {
+	return slices.ContainsFunc(d.collection(t.Collection).Volumes, func(v library.Volume) bool {
+		return slices.ContainsFunc(v.Copies, func(c library.Copy) bool { return c.Tape == t.ID && c.Incomplete })
+	})
+}
+
 // original returns the number of the tape with the first copy, or "".
 func (d data) original(t library.Tape) string {
 	if d.collection(t.Collection).Kind == collection.Snapshot {
@@ -295,7 +302,7 @@ func (d data) copies(t library.Tape) copies {
 		if v.Number != t.Volume || v.State == library.VolumeReplaced {
 			continue
 		}
-		result.have = v.GoodCopies()
+		result.have, result.made = v.GoodCopies(), v.Good()
 		if empty := v.Empty(); empty != nil {
 			result.next = *empty
 			switch {
@@ -313,8 +320,7 @@ func (d data) copies(t library.Tape) copies {
 			continue
 		}
 		for _, one := range v.Copies {
-			if one.State == library.CopyWritten && (!one.Incomplete || one.Number == 1) {
-				result.made = append(result.made, one)
+			if slices.Contains(result.made, one) {
 				continue
 			}
 			if result.missing != nothing || one.Number > c.Copies && one.State != library.CopyQueued && one.State != library.CopyWritten {
@@ -322,7 +328,7 @@ func (d data) copies(t library.Tape) copies {
 			}
 			due := d.dueCopy(c.ID, v.Number, one.Number)
 			switch result.next = one; {
-			case one.State == library.CopyQueued && !one.Incomplete:
+			case one.Queued():
 				result.missing = queued
 			case one.Works:
 				result.missing = making
@@ -351,7 +357,6 @@ func (d data) copies(t library.Tape) copies {
 
 // chain is copies for a volume with snapshots. What counts is how many tapes have its newest one.
 func (d data) chain(v library.Volume, result *copies) {
-	result.made = v.Holders
 	if result.have == 0 || result.have >= result.wanted {
 		return
 	}
@@ -444,12 +449,14 @@ func splitName(t library.Tape) (name, volume string) {
 
 func newSummary(d data) SummaryVM {
 	var generations []tape.Generation
-	first, others, gone := 0, 0, 0
+	first, others, begun, gone := 0, 0, 0, 0
 	for _, t := range d.tapes {
 		switch {
 		case !counts(t):
 			gone++
 			continue
+		case t.Copy > 1 && d.unfinished(t):
+			begun++
 		case t.Copy > 1:
 			others++
 		default:
@@ -467,13 +474,16 @@ func newSummary(d data) SummaryVM {
 	for _, g := range generations {
 		names = append(names, format.Generation(g))
 	}
-	parts := []string{countTapes(first + others), strings.Join(names, " and ")}
-	if first+others > 0 {
+	parts := []string{countTapes(first + others + begun), strings.Join(names, " and ")}
+	if first+others+begun > 0 {
 		made := ""
 		if others > 0 {
 			made = countCopies(others)
 		}
 		parts = append(parts, copy.TapesVolumes(format.CountOf(first, "volume", "volumes"), made))
+	}
+	if begun > 0 {
+		parts = append(parts, copy.TapesNotFinished(countCopies(begun)))
 	}
 	if gone > 0 {
 		parts = append(parts, copy.TapesNotCounted(format.Count(gone)))
@@ -1034,29 +1044,7 @@ func newFacts(d data, t library.Tape, now time.Time) []FactVM {
 			in.Text = copy.TapeNext(volumeName(v.Number), v.Copies[0].Tape)
 		}
 	}
-	check := FactVM{Label: copy.TapeLastCheck, Text: copy.TapeNeverRead}
-	if t.CheckedAt == nil && t.WrittenAt != nil {
-		check.Text = copy.TapeReadOnce
-		if t.Suspect {
-			check.Text = copy.TapeNotWhole
-		}
-	} else if t.CheckedAt != nil {
-		items := ""
-		// Else more came after it, or something has gone wrong since.
-		whole := (t.WrittenAt == nil || !t.CheckedAt.Before(*t.WrittenAt)) && !t.Suspect && t.CheckFailedAt == nil
-		if n := contents.Items; n > 0 && whole {
-			items = copy.TapeItemsOfItems(format.Count(n), countItems(n))
-		} else if n := contents.Files; n > 0 && whole {
-			items = copy.TapeItemsOfItems(format.Count(n), countFiles(n))
-		}
-		check.Text = copy.TapeChecked(format.Date(*t.CheckedAt, now), items, t.WrittenAt != nil && t.CheckedAt.Equal(*t.WrittenAt))
-	}
-	if t.CheckFailedAt != nil {
-		check.Text = copy.TapeCheckFailed(check.Text, format.Date(*t.CheckFailedAt, now))
-	}
-	if t.State == library.StateCheckDue && t.NextCheckAt != nil {
-		check.Text += ". " + copy.TapeCheckDue(format.Date(*t.NextCheckAt, now))
-	}
+	check := FactVM{Label: copy.TapeLastCheck, Text: LastCheck(t, contents, now)}
 	code := FactVM{Label: copy.TapeBarcode, Code: t.Barcode}
 	if contents.Loads > 0 {
 		code.Text = format.CountOf(contents.Loads, "load", "loads")
