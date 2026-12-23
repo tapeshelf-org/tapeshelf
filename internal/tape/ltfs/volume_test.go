@@ -558,6 +558,25 @@ func TestFailedUnmount(t *testing.T) {
 	}
 }
 
+// TestVolumeThatSomebodyElseUnmounts is TestUnmountAfterSomebodyElse for the volume. The job must look
+// at the tape again, as after every error of the drive, and must not end.
+func TestVolumeThatSomebodyElseUnmounts(t *testing.T) {
+	r, v := mountedRig(t)
+	r.write(v, "a", "x")
+	r.ltfs.on(func(what string) error {
+		switch what {
+		case "unmount":
+			return syscall.EINVAL
+		case "stop":
+			r.ltfs.on(nil)
+			return errors.Join(tape.ErrUnmounted, r.ltfs.session.Stop(t.Context())) // LTFS has written the index
+		}
+		return nil
+	})
+	r.want("Unmount", v.Unmount(), tape.ErrDriveGone)
+	r.wantPaths(r.mountTape(tape.ReadWrite), "a")
+}
+
 // TestMountedTree uses real directories in place of a tape.
 func TestMountedTree(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "mnt")

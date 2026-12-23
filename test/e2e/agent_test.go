@@ -9,9 +9,11 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -19,6 +21,7 @@ import (
 	"github.com/tapeshelf-org/tapeshelf/internal/api"
 	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
+	"github.com/tapeshelf-org/tapeshelf/internal/job/jobtest"
 	"github.com/tapeshelf-org/tapeshelf/internal/problem"
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape"
@@ -53,6 +56,7 @@ type agentRun struct {
 	agent  *remote.Agent
 	cancel context.CancelFunc
 	ran    chan struct{}
+	dead   atomic.Bool // see silence
 }
 
 // computerWith connects a computer with a drive of the generation of the scenario. Its token is
@@ -108,7 +112,14 @@ func (c *computer) start() {
 	run := &agentRun{agent: agent, cancel: cancel, ran: make(chan struct{})}
 	server, err := url.Parse(address)
 	c.s.must(err)
-	reach := remote.Reach{Server: server, Token: c.token.Secret, Program: "tapeshelf/e2e", Dial: c.s.dial, Status: c.note}
+	dial := func(ctx context.Context, network, address string) (net.Conn, error) {
+		conn, err := c.s.dial(ctx, network, address)
+		if err != nil {
+			return nil, err
+		}
+		return cable{conn, &run.dead}, nil
+	}
+	reach := remote.Reach{Server: server, Token: c.token.Secret, Program: "tapeshelf/e2e", Dial: dial, Status: c.note}
 	go func() {
 		defer close(run.ran)
 		agent.Run(ctx, reach)
@@ -153,11 +164,38 @@ func (c *computer) end(ctx context.Context) {
 // stop is docker stop.
 func (c *computer) stop() { c.end(context.Background()) }
 
+// silence is the moment at which the agent dies. It cannot be killed as a process, so it goes on for a
+// moment, but nothing that it says from now on leaves the computer. Without this, the main program
+// hears from a dead agent that its volume fails, which no real one can say.
+func (c *computer) silence() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.run != nil {
+		c.run.dead.Store(true)
+	}
+}
+
+// cable is the network of one run of the agent.
+type cable struct {
+	net.Conn
+	dead *atomic.Bool
+}
+
+func (c cable) Write(p []byte) (int, error) {
+	if c.dead.Load() {
+		return len(p), nil
+	}
+	return c.Conn.Write(p)
+}
+
 // kill ends the agent as SIGKILL does: LTFS goes without an unmount, and the spool keeps on its disk
 // what it has. Docker starts it again.
 func (c *computer) kill() {
 	c.s.t.Helper()
+	c.silence()
 	c.drive.CrashApp()
+	// What is left of the agent has time to notice that, and to say it. Nobody may hear it.
+	jobtest.Settle()
 	c.end(ended())
 	c.start()
 }
@@ -165,6 +203,7 @@ func (c *computer) kill() {
 // cutPower switches the computer off for a minute, with its drive. The main program goes on.
 func (c *computer) cutPower() {
 	c.s.t.Helper()
+	c.silence()
 	c.drive.PowerOff()
 	c.end(ended())
 	c.s.pass(time.Minute)
@@ -313,6 +352,93 @@ func killDuringWrite(t *testing.T, s *scenario, victim string, at float64) {
 		t.Errorf("the open problems are %+v", open)
 	}
 	s.wantArchived(games)
+}
+
+// The same for the jobs that read a tape, and for those that write what they have read: each goes on by
+// itself and does all of its work.
+func TestAKillDuringOtherJobs(t *testing.T) {
+	t.Parallel()
+	for _, victim := range []string{"tapeshelf", "agent"} {
+		t.Run(victim, func(t *testing.T) {
+			play(t, setup{}, func(t *testing.T, s *scenario) {
+				garage := s.computerWith("GARAGE")
+				s.onlyThere(garage)
+				s.drive.breaks() // or a copy would read in it
+				original := s.full(garage.drive)
+
+				// interrupt kills the victim in the middle of a step.
+				interrupt := func(id int64, step string) {
+					t.Helper()
+					s.waitUntil(id, "the middle of "+step, func(j api.Job) bool {
+						return j.Progress != nil && j.Progress.DoneBytes > 0 && slices.ContainsFunc(j.Steps, func(at api.JobStep) bool {
+							return at.Name == step && at.State == job.StepRunning
+						})
+					})
+					if victim == "tapeshelf" {
+						s.restartAbruptly()
+						return
+					}
+					garage.kill()
+					jobtest.Settle()
+					if j := s.job(id); j.State != job.Waiting || j.Wait.Reason != job.ReasonDrive {
+						t.Errorf("after the kill, the job does not wait for the drive:\n%s", describeJob(j))
+					}
+				}
+				swap := func(tp *fake.Tape) {
+					t.Helper()
+					s.must(garage.drive.PullOut())
+					garage.drive.insert(tp)
+				}
+
+				check := s.check()
+				interrupt(check, "verify")
+				s.wait(check, "done")
+				if tp := get[api.Tape](s, "/api/v1/tapes/T001"); tp.LastCheckAt == nil || tp.Suspect {
+					t.Errorf("after the check, the tape is %+v", tp)
+				}
+
+				restore := s.queue("restore", object{"folders": []object{{"collection": "ps5", "path": s.nas.path("games")}}, "to": s.nas.path("back")})
+				interrupt(restore, "read")
+				s.wait(restore, "done")
+				before, after := s.nas.content("games"), s.nas.content("back/games")
+				for name, content := range before {
+					if after["back/"+name] != content {
+						t.Errorf("%s has not come back as it was", name)
+					}
+				}
+				if len(after) != len(before) {
+					t.Errorf("%d files are back, want %d", len(after), len(before))
+				}
+
+				copying := s.queue("copy", object{"tape": "T001", "copy": 2})
+				interrupt(copying, "read")
+				s.waitFor(copying, "blank_tape", "T101")
+				swap(s.blank())
+				interrupt(copying, "write")
+				s.wait(copying, "done")
+
+				// A rebuild needs a tape that fails its check.
+				damaged := s.written(original)[1] // disc.iso, which the NAS still has
+				s.must(original.MakeUnreadable(damaged, 0))
+				swap(original)
+				s.wait(s.check(), "done")
+				rebuild := send[api.Job](s, http.MethodPost, "/api/v1/tapes/T001/rebuild", nil).ID
+				interrupt(rebuild, "read")
+				s.waitFor(rebuild, "blank_tape", "T002")
+				made := s.blank()
+				swap(made)
+				interrupt(rebuild, "write")
+				s.wait(rebuild, "done")
+				if !slices.Contains(s.written(made), damaged) {
+					t.Errorf("%s is not on the new tape", damaged)
+				}
+				if len(s.problems()) > 0 {
+					t.Errorf("the open problems are %+v", s.problems())
+				}
+				s.wantDifferences(regexp.QuoteMeta(`T001: "` + damaged + `" cannot be read`))
+			})
+		})
+	}
 }
 
 // restartAbruptly kills the application, without a power cut: it loses everything that was not

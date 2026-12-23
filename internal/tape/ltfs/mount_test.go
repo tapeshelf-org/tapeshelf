@@ -213,6 +213,23 @@ func TestUnmountFromOutside(t *testing.T) {
 	}
 }
 
+// Unmount cannot sync such a tape. LTFS still writes the index, so umount has nothing to unmount, and
+// Stop is what the volume tries next.
+func TestUnmountAfterSomebodyElse(t *testing.T) {
+	d, k := install(t, mounted("mount"))
+	m := mountTape(t, d, k, MountOptions{})
+	k.set(func() { k.unmounted, k.unmountErr = true, syscall.EINVAL })
+	if err := m.Unmount(t.Context()); !errors.Is(err, syscall.EINVAL) {
+		t.Errorf("Unmount = %v, want EINVAL", err)
+	}
+	if err := m.Stop(t.Context()); !errors.Is(err, tape.ErrUnmounted) {
+		t.Errorf("Stop = %v, want ErrUnmounted", err)
+	}
+	if k.syncs != 0 {
+		t.Error("the sync went to the directory below the mountpoint")
+	}
+}
+
 func TestSyncErrors(t *testing.T) {
 	d, k := install(t, mounted("mount"))
 	m := mountTape(t, d, k, MountOptions{})

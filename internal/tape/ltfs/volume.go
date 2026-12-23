@@ -847,7 +847,9 @@ func (v *mountedVolume) endSession(ctx context.Context) error {
 		defer cancel()
 		v.s.Stop(last) // frees the mountpoint
 	}
-	if errors.Is(err, ErrExited) {
+	// Somebody else can have unmounted the tape first; see explain. To a job, tape.ErrUnmounted would
+	// be a mistake of its own.
+	if errors.Is(err, ErrExited) || errors.Is(err, tape.ErrUnmounted) {
 		err = fmt.Errorf("%w: %w", tape.ErrDriveGone, err)
 	}
 	return err

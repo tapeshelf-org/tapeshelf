@@ -172,6 +172,9 @@ func (d *Drive) PowerOn() {
 // CrashApp simulates that the application died without unmounting. Its volume
 // stops working, and the next application can mount the tape again. Call it
 // between two applications that use the same Drive.
+//
+// Nobody may hear what the dead application says after that: its volume fails with
+// tape.ErrUnmounted, and not with one of the three errors of a volume that is lost.
 func (d *Drive) CrashApp() {
 	d.shelf.mu.Lock()
 	defer d.shelf.mu.Unlock()
