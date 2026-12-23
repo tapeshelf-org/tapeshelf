@@ -80,9 +80,8 @@ templ power(p PowerVM) {
 		}
 		if ui.May(ctx, "PATCH", p.SaveURL) {
 			@powerChoice(p)
-			if p.Saved != "" {
-				<p class="text-ok small" role="status">{ p.Saved }</p>
-			}
+			// Always there, so that data-own can keep what it says when the event stream brings the card.
+			<p class="text-ok small" role="status" data-own>{ p.Saved }</p>
 		} else {
 			<p class="small">{ p.Value }</p>
 		}
