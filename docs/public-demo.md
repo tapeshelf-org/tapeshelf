@@ -2,7 +2,7 @@
 
 Demo mode on the internet, so that people can click through tapeshelf without installing anything: https://demo.tapeshelf.org, on [Fly.io](https://fly.io). "Demo mode" in [product.md](product.md#demo-mode) says what it shows. This page is for whoever runs it. It is not a way to run tapeshelf with real tapes.
 
-What it says about Fly.io is from their documentation, read on 2026-12-22. The demo is online there since that day, at https://tapeshelf-demo.fly.dev; `demo.tapeshelf.org` is not set up yet. What was seen there: the program could write to a new volume, the machine stopped 14 minutes after it had started, the count went on after that, and the first page after a stop took 2.3 seconds. What Fly.io bills was not compared with the count yet.
+What it says about Fly.io is from their documentation, read on 2026-12-22. The demo is online there since that day, at https://tapeshelf-demo.fly.dev; `demo.tapeshelf.org` leads there since 2026-12-23, with a `CNAME` record and a certificate that Fly.io got within minutes. What was seen there: the program could write to a new volume, the machine stopped 14 minutes after it had started, the count went on after that, and the first page after a stop took 2.3 seconds. What Fly.io bills was not compared with the count yet.
 
 ## What it costs
 
