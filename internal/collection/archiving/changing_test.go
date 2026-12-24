@@ -1,17 +1,22 @@
 package archiving
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/tapeshelf-org/tapeshelf/internal/collection"
 	"github.com/tapeshelf-org/tapeshelf/internal/job"
 	"github.com/tapeshelf-org/tapeshelf/internal/ontape"
 	"github.com/tapeshelf-org/tapeshelf/internal/ontape/ontapetest"
 	"github.com/tapeshelf-org/tapeshelf/internal/pipeline"
 	"github.com/tapeshelf-org/tapeshelf/internal/problem"
+	"github.com/tapeshelf-org/tapeshelf/internal/store"
+	"github.com/tapeshelf-org/tapeshelf/internal/store/storetest"
 	"github.com/tapeshelf-org/tapeshelf/internal/tape/fake"
 )
 
@@ -60,6 +65,25 @@ func (r *rig) says(copy int, were map[string]string, lacks ...string) {
 	r.t.Errorf("no tape has the snapshot in copy %d", copy)
 }
 
+// names compares which files the log of a job says to be missing, and why. Each has one line.
+func (r *rig) names(id int64, want map[string]string) {
+	r.t.Helper()
+	got := map[string]string{}
+	for line := range strings.Lines(r.lines(id)) {
+		name, says, ok := strings.Cut(strings.TrimPrefix(strings.TrimSpace(line), "“"), "” ")
+		if !ok || !strings.HasPrefix(says, "is not in the snapshot") && !strings.HasPrefix(says, "of the snapshot is not on") {
+			continue
+		}
+		if got[name] != "" {
+			r.t.Errorf("the log names %s twice", name)
+		}
+		got[name] = says
+	}
+	if !maps.Equal(got, want) {
+		r.t.Errorf("the log names %v, want %v", got, want)
+	}
+}
+
 // Whenever a file changes, a snapshot has it as it was, or says that it lacks it. docs/b/same has a duplicate, docs/a/same, that
 // stays. So the tape gets its old content too, also if a scan has seen the new one before, and it must
 // say so. The scan is what makes the difference: it forgets a content that no tape has.
@@ -78,6 +102,7 @@ func TestFilesThatChange(t *testing.T) {
 			r.answer(id, problem.Continue)
 			r.finish(id)
 			r.says(1, were, alone)
+			r.names(id, map[string]string{alone: "is not in the snapshot. It was changed before the job came to it."})
 		},
 		"while it is written": func(r *rig, change func()) {
 			r.insert(r.blank())
@@ -89,17 +114,20 @@ func TestFilesThatChange(t *testing.T) {
 				}
 				return real
 			}
-			r.finish(r.queueSnapshot())
+			id := r.queueSnapshot()
+			r.finish(id)
 			r.says(1, were, alone)
+			r.names(id, map[string]string{alone: "is not in the snapshot. It was changed while it was read."})
 		},
 		"between two copies": func(r *rig, change func()) {
 			r.keeps(2)
 			r.insert(r.blank())
 			were := r.takes()
 			change()
-			r.copies(r.blank())
+			id := r.copies(r.blank())
 			r.says(1, were)
 			r.says(2, were, alone)
+			r.names(id, map[string]string{alone: "of the snapshot is not on T101. It was changed before the job came to it."})
 		},
 		"while the job waits for the second tape": func(r *rig, change func()) {
 			tp := r.blank()
@@ -132,6 +160,104 @@ func TestFilesThatChange(t *testing.T) {
 					r.replace(twin, 71_000, false)
 					r.scan()
 				})
+			})
+		})
+	}
+}
+
+// Some files are gone when the job gets to them, and a scan has found before that others were deleted, moved or
+// changed. All of them share the lines that the log has room for, and also those that a scan has found later.
+func TestLogNamesWhatAScanHasFound(t *testing.T) {
+	t.Parallel()
+	for _, what := range []string{"few", "many", "power cut", "no room"} {
+		t.Run(what, func(t *testing.T) {
+			with(t, 20, func(t *testing.T, r *rig) {
+				r.put("docs/first", 400_000)
+				r.docs(collection.SnapshotChanges{})
+				tp := r.blank()
+				r.insert(tp)
+				if what == "no room" {
+					r.takes() // otherwise the tape is new, and another one would not help
+				}
+				r.wait(time.Hour)
+				for _, name := range []string{"changed", "deleted", "moved", "same", "tried"} {
+					r.put("docs/"+name, 1000)
+				}
+				r.write("docs/twin", must(os.ReadFile(r.path("docs/same"))))
+				want := map[string]string{
+					"docs/changed": "is not in the snapshot. It was changed before the job came to it.",
+					"docs/deleted": "is not in the snapshot. It is not there any more.",
+					"docs/moved":   "is not in the snapshot. It was moved before the job came to it.",
+					"docs/tried":   "is not in the snapshot. It is not there any more.",
+				}
+				more := 0
+				if what == "many" {
+					more = maxTold
+				}
+				for i := range more {
+					r.put(fmt.Sprintf("docs/more/%02d", i), 100)
+				}
+				r.scan()
+				r.wait(time.Minute)
+				id := r.queueSnapshot()
+				r.until(id, job.StepWrite)
+				must(r.engine.Pause(t.Context(), id))
+				r.until(id, "paused")
+				r.replace("docs/changed", 900, false)
+				r.must(os.Remove(r.path("docs/deleted")))
+				r.must(os.Remove(r.path("docs/same"))) // the twin gives its content
+				r.must(os.Rename(r.path("docs/moved"), r.path("docs/there")))
+				for i := range more {
+					r.must(os.Remove(r.path(fmt.Sprintf("docs/more/%02d", i))))
+				}
+				r.scan()
+				r.spoil(map[string]string{"docs/tried": "gone"})
+				must(r.engine.Resume(t.Context(), id))
+				r.until(id, job.StepVerify)
+				must(r.engine.Pause(t.Context(), id))
+				r.until(id, "paused")
+				r.scan() // now it knows the last one too
+				switch what {
+				case "power cut": // while the tape gets its description with the snapshot
+					var found *store.Store
+					off := make(chan struct{})
+					r.drive.OnPowerOff(func() { found = storetest.AfterCrash(t, r.store); close(off) })
+					r.drive.PowerOffAtSync(1, fake.BeforeIndex)
+					must(r.engine.Resume(t.Context(), id))
+					<-off
+					r.stop()
+					r.cuts++
+					r.drive.OnPowerOff(nil)
+					r.look(found)
+					r.drive.PowerOn()
+					r.start(found)
+					r.until(id, "stopped")
+					r.answer(id, problem.Continue)
+				case "no room": // for the description, so the job takes another tape and a newer state of the folders
+					r.must(tp.EndAt(1))
+					must(r.engine.Resume(t.Context(), id))
+				default:
+					must(r.engine.Resume(t.Context(), id))
+				}
+				r.finish(id)
+				if what == "no room" {
+					if s := r.snapshots()[1]; s.LeftOut != 0 || s.Volume != 2 {
+						t.Errorf("the snapshot is %+v", s)
+					}
+					r.names(id, map[string]string{"docs/tried": want["docs/tried"]}) // from the first tape
+					return
+				}
+				if s := r.snapshots()[0]; s.LeftOut != int64(len(want)+more) {
+					t.Errorf("the snapshot lacks %d files, want %d", s.LeftOut, len(want)+more)
+				}
+				if what != "many" {
+					r.names(id, want)
+					return
+				}
+				log := r.lines(id)
+				if n := strings.Count(log, "is not in the snapshot"); n != maxTold || strings.Count(log, "There are more such files.") != 1 || strings.Count(log, "“docs/tried”") != 1 {
+					t.Errorf("the log has %d such lines:\n%s", n, log)
+				}
 			})
 		})
 	}

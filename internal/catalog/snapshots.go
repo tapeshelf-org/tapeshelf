@@ -191,6 +191,21 @@ func (t Tx) WrittenForSnapshot(snapshot int64, written []Written) error {
 	return nil
 }
 
+// ChangedInSnapshot returns up to limit files of a snapshot that the chain of a tape lacks, because a scan has found since
+// the freeze that they are not on the NAS any more as they were. So no job has tried to read them. NAS says
+// what became of each. Ask before PutSnapshotOnTape, which leaves them out.
+func (c *Catalog) ChangedInSnapshot(ctx context.Context, snapshot, tape int64, limit int) (files []File, err error) {
+	err = c.store.ReadTx(ctx, func(q *gen.Queries) error {
+		ids, err := q.ListLackingAndChanged(ctx, gen.ListLackingAndChangedParams{Snapshot: snapshot, Tape: tape, Count: int64(limit)})
+		if err != nil || len(ids) == 0 {
+			return err
+		}
+		files, err = In(ctx, q).FilesByID(ids)
+		return err
+	})
+	return files, err
+}
+
 // PutSnapshotOnTape completes a snapshot: everything that it needs is on the chain of a tape and was
 // read back. Files that no tape of the chain has are left out of it. The tape has to be the last one of
 // its chain. bytes is what was written for the snapshot, and full means that this is everything. From

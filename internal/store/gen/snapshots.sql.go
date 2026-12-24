@@ -796,6 +796,49 @@ func (q *Queries) ListDirsAsOf(ctx context.Context, arg ListDirsAsOfParams) ([]L
 	return items, nil
 }
 
+const listLackingAndChanged = `-- name: ListLackingAndChanged :many
+SELECT f.id FROM snapshot_files s CROSS JOIN files f ON f.id = s.file_id
+WHERE s.snapshot_id = ?1 AND s.state = 0
+    AND (f.nas <> 0 OR iif(s.content_id IS NULL, f.size = s.size AND f.mtime = s.mtime, f.content_id = s.content_id) IS NOT 1)
+    AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = s.content_id AND t.readable = 1
+        AND +t.tape_id IN (SELECT tapes.id FROM tapes WHERE tapes.id = ?2 OR tapes.chain = (SELECT x.chain FROM tapes x WHERE x.id = ?2)))
+    AND NOT EXISTS (SELECT 1 FROM pack_members m CROSS JOIN tape_files t ON t.pack_id = m.pack_id
+        WHERE m.content_id = s.content_id AND t.readable = 1
+        AND +t.tape_id IN (SELECT tapes.id FROM tapes WHERE tapes.id = ?2 OR tapes.chain = (SELECT x.chain FROM tapes x WHERE x.id = ?2)))
+LIMIT ?3
+`
+
+type ListLackingAndChangedParams struct {
+	Snapshot int64
+	Tape     int64
+	Count    int64
+}
+
+// Some of the files that CountLacking counts: those that are not on the NAS any more as the snapshot has them, as far as the
+// last scan knows. It is the opposite of what ListSnapshotItems looks for.
+func (q *Queries) ListLackingAndChanged(ctx context.Context, arg ListLackingAndChangedParams) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listLackingAndChanged, arg.Snapshot, arg.Tape, arg.Count)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLastSnapshots = `-- name: ListLastSnapshots :many
 SELECT collection_id, CAST(max(taken_at) AS INTEGER) AS taken_at FROM snapshots
 WHERE job_id IS NULL AND taken_at <= ? GROUP BY collection_id

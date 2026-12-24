@@ -159,6 +159,19 @@ WHERE s.snapshot_id = @snapshot AND s.state = 0
         WHERE m.content_id = s.content_id AND t.readable = 1
         AND +t.tape_id IN (SELECT tapes.id FROM tapes WHERE tapes.id = @tape OR tapes.chain = (SELECT x.chain FROM tapes x WHERE x.id = @tape)));
 
+-- Some of the files that CountLacking counts: those that are not on the NAS any more as the snapshot has them, as far as the
+-- last scan knows. It is the opposite of what ListSnapshotItems looks for.
+-- name: ListLackingAndChanged :many
+SELECT f.id FROM snapshot_files s CROSS JOIN files f ON f.id = s.file_id
+WHERE s.snapshot_id = @snapshot AND s.state = 0
+    AND (f.nas <> 0 OR iif(s.content_id IS NULL, f.size = s.size AND f.mtime = s.mtime, f.content_id = s.content_id) IS NOT 1)
+    AND NOT EXISTS (SELECT 1 FROM tape_files t WHERE t.content_id = s.content_id AND t.readable = 1
+        AND +t.tape_id IN (SELECT tapes.id FROM tapes WHERE tapes.id = @tape OR tapes.chain = (SELECT x.chain FROM tapes x WHERE x.id = @tape)))
+    AND NOT EXISTS (SELECT 1 FROM pack_members m CROSS JOIN tape_files t ON t.pack_id = m.pack_id
+        WHERE m.content_id = s.content_id AND t.readable = 1
+        AND +t.tape_id IN (SELECT tapes.id FROM tapes WHERE tapes.id = @tape OR tapes.chain = (SELECT x.chain FROM tapes x WHERE x.id = @tape)))
+LIMIT @count;
+
 -- What the tapes of a chain have of a snapshot, by the numbers of their volumes. A file that several of
 -- them have counts for the newest one, so that a snapshot needs an old tape only if it has to.
 -- name: SumSnapshotOnChain :many

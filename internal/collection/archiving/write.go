@@ -747,11 +747,9 @@ func (t *writing) giveUpOn(f failed, reason string) error {
 	} else if n == maxTold {
 		reason += ". There are more such files"
 	}
-	if t.p.Copy > 1 {
-		return t.log("“%s” of the snapshot is not on %s. %s.", shown(f.Path), t.c.Tape, reason)
-	}
 	if t.p.snapshot {
-		return t.log("“%s” is not in the snapshot. %s.", shown(f.Path), reason)
+		t.c.Told = append(t.c.Told, f.ID)
+		return t.logLacking(lacking{f.Path, reason})
 	}
 	return t.log("“%s” was not written and goes on waiting. %s.", shown(f.Path), reason)
 }

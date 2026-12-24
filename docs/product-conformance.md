@@ -6,7 +6,7 @@ Where no test proves a decision, the line names the issue that adds the test, or
 
 When `docs/product.md` changes, change this file with it. When an issue named here is done, put its tests in its place.
 
-As of December 24, 2026: 1518 decisions; 1495 with a test, 23 not testable here; none waits for an issue.
+As of December 24, 2026: 1519 decisions; 1496 with a test, 23 not testable here; none waits for an issue.
 
 ## Who it is for
 
@@ -232,6 +232,7 @@ As of December 24, 2026: 1518 decisions; 1495 with a test, 23 not testable here;
 | It waits for a missing or emptied folder, retrying for 6 hours; "Finish without a snapshot" ends it. | `internal/collection/archiving` `TestSnapshotWithoutOneFolder`, `TestSnapshotOfAShareThatIsGone`, `TestShareGoesAwayDuringTheWrite` (6 hours) |
 | After a catalog recovery it waits until a scan found half of each folder's files. | `internal/collection/archiving` `TestSnapshotAfterARecovery` |
 | A file changed since the scan or unreadable is not in the snapshot; the next one has it. | `internal/collection/archiving` `TestFileChangesDuringSnapshot`, `TestFilesThatChange` |
+| The log names the first 20 files that are not in the snapshot, each once and with its reason, also those that a scan has found changed, moved or deleted before the job came to them. | `internal/collection/archiving` `TestLogNamesWhatAScanHasFound`, `TestFilesThatChange`; `internal/catalog` `TestVersionThatOnlyADuplicateHas` |
 | If a duplicate of a changed file is on the chain, the snapshot has the file as it was; the list of the tape, its README and the catalog agree, also after a recovery. | `internal/collection/archiving` `TestFilesThatChange`; `internal/catalog` `TestVersionThatOnlyADuplicateHas`; `internal/recovery` `TestRecoverAVersionThatOnlyADuplicateHas` |
 | If the file that is read for several with the same content fails, the job reads the next one; only when all fail are they left out, each with its reason in the log, also in copy 2. | `internal/collection/archiving` `TestAnotherFileStandsIn`, `TestInterruptedWhileAnotherFileStandsIn`, `TestTapeEndsWhileAnotherFileStandsIn`, `TestContentChangesUnseenAndAnotherFileStandsIn` |
 | A job that waits for its tape freezes what a later scan found. | `internal/collection/archiving` `TestSnapshotWaitsForATape` |
@@ -289,7 +290,7 @@ As of December 24, 2026: 1518 decisions; 1495 with a test, 23 not testable here;
 | The first chain decides: a snapshot counts once the first chain has it. | `internal/collection/archiving` `TestSecondWriteWaits`; `test/e2e` `TestTwoChainsOfSnapshots` |
 | The second chain gets the same frozen snapshot; the command does not run again and nothing is scanned. | `internal/collection/archiving` `TestCommandRunsOnceForBothChains`, `TestFilesChangeBetweenTheWrites` |
 | A file changed or deleted since the first write is missing on the second tape; page, API and tape count them. | `internal/collection/archiving` `TestFilesChangeBetweenTheWrites`, `TestFileChangesInSecondWrite`; `test/e2e` `TestTwoChainsOfSnapshots` |
-| The log names the first 20 missing files. | `internal/collection/archiving` `TestAMovedFolderIsLeftOut` (shared limit), `TestFilesChangeBetweenTheWrites` |
+| The log names the first 20 missing files. | `internal/collection/archiving` `TestAMovedFolderIsLeftOut` (shared limit), `TestFilesChangeBetweenTheWrites`, `TestFilesThatChange` (case "between two copies") |
 | A later snapshot that brings such content to the second tape ends it being missing. | `internal/collection/archiving` `TestFilesChangeBetweenTheWrites` |
 | The second job is added by itself and waits for its tape without holding up others; the first tape stays in. | `internal/collection/archiving` `TestSecondWriteWaits` |
 | With automatic ejecting, the first-chain tape comes out unless the next snapshot is within a day. | `test/e2e` `TestSecondChainAndATapeThatNoJobNeeds`; `internal/tape/ejecting` `TestJobsThatComeAndGo` |

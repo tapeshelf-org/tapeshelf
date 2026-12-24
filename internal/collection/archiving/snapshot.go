@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"path"
 	"slices"
 	"time"
@@ -367,9 +368,13 @@ func (t *writing) clear(ctx context.Context) error {
 }
 
 // putOnTape completes the snapshot. The description of the tape has it from now on.
-func (w *work) putOnTape() error {
+func (w *work) putOnTape(ctx context.Context) error {
 	tapes := w.tapesHere(nil)
-	err := w.save(func(ctx context.Context, q *gen.Queries) (func(), error) {
+	changed, err := w.changedBefore(ctx)
+	if err != nil {
+		return err
+	}
+	err = w.save(func(ctx context.Context, q *gen.Queries) (func(), error) {
 		tx := catalog.In(ctx, q)
 		if now, err := w.Collections.ChainNowIn(ctx, q, w.p.Collection, w.p.chain(), tapes); err != nil {
 			return nil, err
@@ -397,12 +402,60 @@ func (w *work) putOnTape() error {
 			taken, err = tx.PutSnapshotOnTape(w.c.Snapshot.ID, w.c.Row, w.writtenFor(), full)
 		}
 		w.c.Taken = &taken
+		if len(changed) > 0 { // a call that was interrupted after this has left them out already, and finds none
+			w.c.Changed = changed
+		}
 		return nil, err
 	})
 	if err != nil || w.c.End != chainEnded {
 		return err
 	}
 	return w.log("An earlier tape of the chain of %s does not count any more, so the snapshot would lack files there. The chain ends, and a full copy begins on a new tape.", w.c.Tape)
+}
+
+// lacking is a file that the snapshot lacks on its tape, with the reason as a sentence without its full stop.
+type lacking struct{ Path, Why string }
+
+func (w *work) logLacking(f lacking) error {
+	if w.p.Copy > 1 {
+		return w.log("“%s” of the snapshot is not on %s. %s.", shown(f.Path), w.c.Tape, f.Why)
+	}
+	return w.log("“%s” is not in the snapshot. %s.", shown(f.Path), f.Why)
+}
+
+// changedBefore returns the files that the job has not tried to read, because a scan after the freeze has found
+// that they are not there any more as they were. The log gets no more of them than it has room for besides
+// those that the job has tried.
+func (w *work) changedBefore(ctx context.Context) (all []lacking, err error) {
+	room := maxTold - len(w.c.Told)
+	if room <= 0 {
+		return nil, nil // the last one says that there are more
+	}
+	// A later scan can have found one that the log names already.
+	files, err := w.Catalog.ChangedInSnapshot(ctx, w.c.Snapshot.ID, w.c.Row, maxTold+1)
+	if err != nil {
+		return nil, storeError{err}
+	}
+	for _, f := range files {
+		if slices.Contains(w.c.Told, f.ID) {
+			continue
+		}
+		if len(all) == room {
+			all[room-1].Why += ". There are more such files"
+			break
+		}
+		why := "It was changed before the job came to it"
+		switch f.NAS {
+		case catalog.Deleted:
+			why, _ = reasonOf(fs.ErrNotExist)
+		case catalog.Moved:
+			why = "It was moved before the job came to it"
+		case catalog.Left:
+			why = "It does not belong to the collection any more"
+		}
+		all = append(all, lacking{f.Path, why})
+	}
+	return all, nil
 }
 
 // taken stores what came of the snapshot on the tape. The tape describes itself already.

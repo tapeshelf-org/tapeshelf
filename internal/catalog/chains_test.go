@@ -499,6 +499,21 @@ func TestVersionThatOnlyADuplicateHas(t *testing.T) {
 		slices.Sort(list)
 		return list
 	}
+	changed := func(when string, want ...string) {
+		t.Helper()
+		files, err := c.cat.ChangedInSnapshot(t.Context(), id, c.tape, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, f := range files {
+			got = append(got, f.Path)
+		}
+		if slices.Sort(got); !slices.Equal(got, want) {
+			t.Errorf("%s, the tape lacks %q because of a change, want %q", when, got, want)
+		}
+	}
+	changed("before the tape has anything", "a", "c")
 	s := c.put(id, true)
 	want := []string{"a version 1 of 2 in 1", "b version 1 of 1 in 1"}
 	if got := paths(); s.Files != 2 || s.LeftOut != 1 || !slices.Equal(got, want) {
