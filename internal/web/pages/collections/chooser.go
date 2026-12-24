@@ -224,8 +224,12 @@ func (h *Chooser) chosen(ctx context.Context, v url.Values, wrong problem) (vm C
 	if k.info, err = h.app.FoldersInfo(ctx, newFolders(folders, withSubfolders(v))); err != nil {
 		return vm, err
 	}
-	if k.guesses, err = h.app.Suggestions(ctx); err != nil {
-		return vm, err
+	if len(k.info.Folders) > 0 { // otherwise there is nothing to guess about
+		s, err := h.app.Suggestions(ctx)
+		if err != nil {
+			return vm, err
+		}
+		k.guesses = NewGuesses(s)
 	}
 	known, err := h.app.Storage(ctx)
 	if err != nil {

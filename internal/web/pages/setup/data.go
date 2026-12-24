@@ -346,8 +346,9 @@ func newDataCollections(with collections.QuickContext, s *collection.Suggestions
 	if bytes > 0 { // not before a scan has looked into the folders
 		vm.Summary += " · " + format.Bytes(bytes)
 	}
+	guesses := collections.NewGuesses(s)
 	for _, one := range s.New {
-		vm.Suggested = append(vm.Suggested, collections.NewSuggestion(one, s, collectionsID))
+		vm.Suggested = append(vm.Suggested, collections.NewSuggestion(one, guesses, collectionsID))
 	}
 	if n := len(vm.Suggested); n > 0 {
 		vm.SuggestedTitle, vm.SuggestedCount = copy.SuggestTitle, format.CountOf(n, copy.SuggestOne, copy.SuggestMany)
@@ -380,9 +381,10 @@ func newDataUndecided(changes *collection.NASChanges, all []collection.Collectio
 	if changes.ScannedAt == nil {
 		vm.None = copy.DataUnfinished
 	}
+	guesses := collections.NewGuesses(s)
 	for i := range vm.Rows {
 		row, f := &vm.Rows[i], changes.NotInCollection.Folders[i]
-		row.Guess = collections.Guess(f.Path, s, all)
+		row.Guess = guesses.Text(f.Path, all)
 		if f.Amount == nil && kindAt(mounts, f.Path) == storage.Cloud {
 			row.Guess = copy.DataCloud
 			row.Scan = &ui.Action{Label: copy.DataScanNow, Of: format.Path(f.Path), URL: routes.Scan(), Name: fieldCloud, Value: "true", Target: "#" + dataUndecidedID}

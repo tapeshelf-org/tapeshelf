@@ -194,6 +194,7 @@ func TestCatalogQueryPlans(t *testing.T) {
 		"SetScanResult":           {byID},
 		"ListScannedMounts":       {},
 		"DeleteScannedMount":      {"PRIMARY KEY (path=?)"},
+		"ListFolderSums":          {},
 		"ListFolderStats":         {},
 		"ListFolderStatsIn":       {"PRIMARY KEY (parent=?)"},
 		"DeleteFolderStats":       {"PRIMARY KEY (parent=? AND name=?)"},

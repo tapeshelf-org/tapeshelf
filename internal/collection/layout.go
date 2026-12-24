@@ -16,6 +16,34 @@ type Layout struct {
 	sources  []catalog.Source
 	excluded []string
 	patterns []pattern // of names; see patterns.go
+	// index is where a path is in the two lists, because both can have thousands and pages ask
+	// about each folder near the top. Whoever changes a list sets it to nil, and then at and
+	// isExcluded look through the lists.
+	index *layoutIndex
+}
+
+type layoutIndex struct {
+	sources  map[string]int
+	excluded map[string]bool
+}
+
+func newIndex(sources []catalog.Source, excluded []string) *layoutIndex {
+	index := &layoutIndex{make(map[string]int, len(sources)), make(map[string]bool, len(excluded))}
+	for i, s := range sources {
+		index.sources[s.Path] = i
+	}
+	for _, path := range excluded {
+		index.excluded[path] = true
+	}
+	return index
+}
+
+// isExcluded says whether exactly this folder is left out on purpose.
+func (l *Layout) isExcluded(path string) bool {
+	if l.index != nil {
+		return l.index.excluded[path]
+	}
+	return slices.Contains(l.excluded, path)
 }
 
 func layoutIn(tx catalog.Tx) (Layout, error) {
@@ -26,7 +54,7 @@ func layoutIn(tx catalog.Tx) (Layout, error) {
 	for i, text := range texts {
 		patterns[i] = patternOf(text)
 	}
-	return Layout{sources, excluded, patterns}, errors.Join(err, err2, err3)
+	return Layout{sources, excluded, patterns, newIndex(sources, excluded)}, errors.Join(err, err2, err3)
 }
 
 // Layout returns the folders of all collections, for work that takes long and goes
@@ -60,7 +88,7 @@ func (l *Layout) LeftOut(folder string) bool { return l.leftOutAt(folder) != "" 
 // "" if none does: then they are in a collection, in none, or left out on purpose by an
 // exclusion that is nearer.
 func (l *Layout) LeftOutBy(folder string) string {
-	if at := l.leftOutAt(folder); at != "" && !slices.Contains(l.excluded, at) {
+	if at := l.leftOutAt(folder); at != "" && !l.isExcluded(at) {
 		return l.folderPattern(at)
 	}
 	return ""
@@ -86,7 +114,7 @@ func (l *Layout) Excluded(folder string) bool {
 		if f := l.at(path); f != nil && (path == folder || f.IncludeSubfolders) {
 			return false
 		}
-		if slices.Contains(l.excluded, path) {
+		if l.isExcluded(path) {
 			return true
 		}
 	}
@@ -96,7 +124,7 @@ func (l *Layout) Excluded(folder string) bool {
 // leavesOut says whether a folder is left out on purpose, or by a pattern of names, unless
 // a collection has it.
 func (l *Layout) leavesOut(folder string) bool {
-	return slices.Contains(l.excluded, folder) || l.folderPattern(folder) != ""
+	return l.isExcluded(folder) || l.folderPattern(folder) != ""
 }
 
 // SameIn says whether a folder and everything inside it belong to the same
@@ -116,7 +144,7 @@ func (l *Layout) SameIn(folder string, other *Layout) bool {
 			}
 		}
 		for _, path := range a.excluded {
-			if (path == folder || below(path, folder)) && !slices.Contains(b.excluded, path) {
+			if (path == folder || below(path, folder)) && !b.isExcluded(path) {
 				return false
 			}
 		}

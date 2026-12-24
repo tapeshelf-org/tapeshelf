@@ -1,6 +1,7 @@
 package collection
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -32,10 +33,13 @@ func TestUnassigned(t *testing.T) {
 		{name: "empty folders", stats: "=0/0 a=0/0"},
 		{name: "above a collection", stats: "=10/100 a=10/100 a/b=3/30 a/c=5/50 a/c/d=5/50", sources: "a/b", want: "/storage/a/c=5/50 ~/storage/a=2/20"},
 		{name: "everything in a collection", stats: "=10/100 a=10/100 a/b=3/30", sources: "a"},
+		{name: "everything in a collection, with a pattern inside", stats: "=10/100 a=10/100 a/b=3/30 a/b/cache=1/10", sources: "a", patterns: "cache/"},
 		{name: "without its subfolders", stats: "=10/100 a=10/100 a/b=3/30", sources: "-a", want: "/storage/a/b=3/30"},
 		{name: "left out", stats: "=10/100 a=10/100 a/b=3/30", excluded: "a"},
 		{name: "left out inside a collection", stats: "=10/100 a=10/100 a/b=3/30", sources: "a", excluded: "a/b"},
 		{name: "in a collection inside what is left out", stats: "=10/100 a=10/100 a/b=3/30 a/b/c=1/1", sources: "-a/b", excluded: "a"},
+		{name: "a hole in what is left out", stats: "=10/100 a=10/100 a/b=3/30 a/b/c=1/1 a/d=2/2", sources: "a/b", excluded: "a a/b/c"},
+		{name: "a hole in a collection", stats: "=10/100 a=10/100 a/b=3/30 a/b/c=1/1", sources: "a -a/b"},
 		{name: "a share that was not there", stats: "=2/20 a=2/20 nas=9/90@old", want: "/storage/nas=9/90@old /storage/a=2/20"},
 		{name: "a mount that nobody has listed", stats: "=2/20 a=2/20", mounts: "a/cloud c", sources: "c/own", want: "/storage/a=2/20 /storage/a/cloud=? ~/storage/c=?"},
 		{name: "a folder that a pattern leaves out", stats: "=10/100 node_modules=4/40 a=6/60", patterns: "node_modules/", want: "/storage/a=6/60"},
@@ -135,6 +139,28 @@ func TestUnassignedFarDown(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A collection or an exclusion can have tens of thousands of folders in it, and nothing in them
+// can be free. So none of them is a question to the catalog.
+func TestUnassignedAsksNothingAboutFoldersOfOneOwner(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel() // from now on, every question to the catalog is an error
+	s := &state{storage: "/storage", ctx: ctx, tx: catalog.In(ctx, storetest.New(t).Read()), rows: []catalog.Collection{{ID: 1}}}
+	s.sources = []catalog.Source{{Collection: 1, Path: "music", IncludeSubfolders: true}}
+	s.excluded = []string{"old"}
+	var stats []catalog.FolderStats
+	for _, path := range strings.Fields("- free free/a free/a/b music music/artist music/artist/album old old/a old/a/b") {
+		stats = append(stats, catalog.FolderStats{Path: strings.TrimPrefix(path, "-"), Amount: catalog.Amount{Files: 1, Bytes: 1}})
+	}
+	stats[0].Files, stats[0].Bytes = 3, 3
+	got, err := s.unassigned(stats, nil)
+	if err != nil {
+		t.Fatalf("it asks the catalog: %v", err)
+	}
+	if text, want := describe(got, time.Time{}), "/storage/free=1/1"; text != want {
+		t.Errorf("%s, want %s", text, want)
 	}
 }
 

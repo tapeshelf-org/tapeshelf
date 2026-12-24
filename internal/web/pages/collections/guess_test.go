@@ -1,6 +1,7 @@
 package collections
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -78,7 +79,7 @@ func TestGuess(t *testing.T) {
 		"/s/i":    "so each of them is looked at on its own.",
 		"/s/none": "",
 	} {
-		if got := Guess(folder, s, all); !strings.HasSuffix(got, want) || want == "" && got != "" {
+		if got := NewGuesses(s).Text(folder, all); !strings.HasSuffix(got, want) || want == "" && got != "" {
 			t.Errorf("%s: %q, want %q", folder, got, want)
 		}
 	}
@@ -91,7 +92,7 @@ func TestSuggestionCard(t *testing.T) {
 	large, small := collection.Facts{Amount: catalog.Amount{Files: 100, Bytes: 900e9}}, collection.Facts{Amount: catalog.Amount{Files: 100, Bytes: 3e9}}
 	of := func(reason collection.Reason, facts collection.Facts, apart ...collection.Apart) SuggestionVM {
 		s := collection.Suggestion{ID: "11", Name: "Atelier", Kind: collection.Archive, Settings: collection.Settings{Archive: &collection.ArchiveSettings{}}, Folders: []string{"/s/\uf021atelier"}, Reason: reason, Facts: facts, Apart: apart}
-		return NewSuggestion(s, &collection.Suggestions{}, "list")
+		return NewSuggestion(s, Guesses{}, "list")
 	}
 	const guess, own = "Archive is only our guess", "still needs a tape of its own"
 	for _, tt := range []struct {
@@ -116,6 +117,13 @@ func TestSuggestionCard(t *testing.T) {
 	}
 	if len(vm.Apart) != 2 || vm.Apart[0].LeaveOut != nil || vm.Apart[0].Text != "It also gets /s/atelier/a (300 GB), unless you add that folder on its own as Photos." {
 		t.Fatalf("apart are %+v", vm.Apart)
+	}
+	many := collection.Suggestion{Kind: collection.Archive, Reason: collection.SmallFolders}
+	for i := range shownFolders + 7 {
+		many.Folders = append(many.Folders, fmt.Sprint("/s/", i))
+	}
+	if vm := NewSuggestion(many, Guesses{}, "list"); len(vm.Folders) != shownFolders || vm.More != "and 7 more" {
+		t.Errorf("of very many folders, it shows %d %q", len(vm.Folders), vm.More)
 	}
 	if out := vm.Apart[1]; !strings.HasPrefix(out.Text, "In /s/atelier/*in (250 GB)") || out.LeaveOut == nil || out.LeaveOut.Value != passing {
 		t.Errorf("to leave out is %+v", out)

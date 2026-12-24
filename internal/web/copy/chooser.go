@@ -84,7 +84,7 @@ func FoldersWhyOf(collection string) string {
 }
 func FoldersWhyIn(collection string) string { return "This folder is in " + collection + " already." }
 
-// FoldersNotShown is for a long list of chosen folders.
+// FoldersNotShown is for a long list of folders.
 func FoldersNotShown(count string) string { return "and " + count + " more" }
 
 // FoldersSum is such as "4 folders · 48 GB".

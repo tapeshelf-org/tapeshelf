@@ -68,6 +68,7 @@ type FoldersInfo struct {
 func (c *Collections) FoldersInfo(ctx context.Context, folders []NewFolder) (*FoldersInfo, error) {
 	var all []FolderInfo
 	var paths []string // as the catalog has them, of those that are there
+	seen := map[string]bool{}
 	var found []NewFolder
 	for _, folder := range folders {
 		path, err := c.find(ctx, []NewFolder{folder})
@@ -77,7 +78,8 @@ func (c *Collections) FoldersInfo(ctx context.Context, folders []NewFolder) (*Fo
 			all = append(all, FolderInfo{Path: folder.Path, Gone: f.Message, Refused: map[string]string{}})
 		case err != nil:
 			return nil, err
-		case !slices.Contains(paths, path[0]):
+		case !seen[path[0]]:
+			seen[path[0]] = true
 			paths, found = append(paths, path[0]), append(found, folder)
 		}
 	}
@@ -86,15 +88,21 @@ func (c *Collections) FoldersInfo(ctx context.Context, folders []NewFolder) (*Fo
 		return nil, err
 	}
 	var names []string
+	stats := map[string]*catalog.FolderStats{}
 	err = c.store.ReadTx(ctx, func(q *gen.Queries) error {
 		s, err := c.load(ctx, q)
 		if err != nil {
 			return err
 		}
 		names = s.names()
-		stats, err := s.tx.FolderStats()
-		if err != nil {
-			return err
+		if len(paths) > 0 {
+			known, err := s.tx.FolderStats()
+			if err != nil {
+				return err
+			}
+			for i := range known {
+				stats[known[i].Path] = &known[i]
+			}
 		}
 		for i, path := range paths {
 			info := FolderInfo{Path: s.absolute(path), MountKind: kinds[i], Refused: map[string]string{}}
@@ -117,8 +125,17 @@ func Together(all []FolderInfo, root string, taken []string) *FoldersInfo {
 	all = slices.Clone(all)
 	slices.SortFunc(all, func(a, b FolderInfo) int { return strings.Compare(a.Path, b.Path) })
 	info := &FoldersInfo{Refused: map[string]string{}}
+	chosen := map[string]FolderInfo{}
 	for _, f := range all {
-		if !slices.ContainsFunc(all, f.comesWith) {
+		chosen[f.Path] = f
+	}
+	for _, f := range all {
+		comes := false
+		for up := path.Dir(f.Path); below(up, root) && !comes; up = path.Dir(up) {
+			other, ok := chosen[up]
+			comes = ok && f.comesWith(other)
+		}
+		if !comes {
 			info.Folders = append(info.Folders, f)
 		}
 	}
@@ -154,7 +171,7 @@ func (f FolderInfo) comesWith(other FolderInfo) bool {
 }
 
 // inform fills in to whom a folder belongs, and who can have it.
-func (s *state) inform(info *FolderInfo, path string, includeSubfolders bool, stats []catalog.FolderStats) error {
+func (s *state) inform(info *FolderInfo, path string, includeSubfolders bool, stats map[string]*catalog.FolderStats) error {
 	info.TopOnly = !includeSubfolders
 	for _, row := range append(slices.Clone(s.rows), catalog.Collection{}) {
 		if reason := s.fits(row, path, includeSubfolders); reason != nil {
@@ -169,7 +186,10 @@ func (s *state) inform(info *FolderInfo, path string, includeSubfolders bool, st
 		info.LeftOut = s.absolute(at)
 	}
 	for _, f := range s.sources {
-		if slug := s.row(f.Collection).Slug; below(f.Path, path) && slug != info.Owner && !slices.Contains(info.Inside, slug) {
+		if !below(f.Path, path) {
+			continue
+		}
+		if slug := s.row(f.Collection).Slug; slug != info.Owner && !slices.Contains(info.Inside, slug) {
 			info.Inside = append(info.Inside, slug)
 		}
 	}
@@ -177,13 +197,11 @@ func (s *state) inform(info *FolderInfo, path string, includeSubfolders bool, st
 }
 
 // measure fills in what the scans know.
-func (s *state) measure(info *FolderInfo, path string, owner int64, stats []catalog.FolderStats) error {
+func (s *state) measure(info *FolderInfo, path string, owner int64, stats map[string]*catalog.FolderStats) error {
 	info.Deep = strings.Count(path, "/") >= catalog.StatsDepth && !s.Skipped(path)
-	for _, f := range stats {
-		if f.Path == path {
-			info.Amount, info.Details, info.ScannedAt = &f.Amount, &f.FolderDetails, &f.ScannedAt
-			return nil
-		}
+	if f := stats[path]; f != nil {
+		info.Amount, info.Details, info.ScannedAt = &f.Amount, &f.FolderDetails, &f.ScannedAt
+		return nil
 	}
 	amounts, err := s.tx.FolderAmounts(above(path), owner)
 	if err != nil {

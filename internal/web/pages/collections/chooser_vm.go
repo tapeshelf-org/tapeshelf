@@ -116,7 +116,7 @@ type FactVM struct{ Label, Value string }
 // knownFolders is what is known about the chosen folders.
 type knownFolders struct {
 	info      *collection.FoldersInfo
-	guesses   *collection.Suggestions
+	guesses   Guesses
 	all       []collection.Collection
 	tapeBytes int64
 	now       time.Time
@@ -134,11 +134,11 @@ func newChosen(v url.Values, k knownFolders, wrong problem) ChosenVM {
 	var guesses []*collection.FolderGuess
 	for _, f := range folders {
 		vm.Chosen = append(vm.Chosen, f.Path)
-		guesses = append(guesses, GuessFor(f.Path, k.guesses))
+		guesses = append(guesses, k.guesses.For(f.Path))
 	}
 	vm.sum(folders, k.now)
 	if len(folders) == 1 && guesses[0] != nil && guesses[0].Reason != collection.NotScanned { // which the line says already
-		vm.Guess = Guess(folders[0].Path, k.guesses, k.all)
+		vm.Guess = k.guesses.Text(folders[0].Path, k.all)
 	}
 	guess := alike(guesses)
 	to := vm.offer(v, k, guess)

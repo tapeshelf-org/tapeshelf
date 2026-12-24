@@ -211,7 +211,7 @@ func TestChainOfANewCollection(t *testing.T) {
 			info.Folders[i].Amount = nil
 		}
 	}
-	vm := newChosen(v, knownFolders{info: info, guesses: &collection.Suggestions{}}, problem{})
+	vm := newChosen(v, knownFolders{info: info}, problem{})
 	if err := chooser(a).chainOfNew(t.Context(), &vm, knownFolders{info: info}); err != nil || vm.Warning != nil || vm.New.Chain.Text == "" || vm.New.Chain.Rows != nil {
 		t.Errorf("with a folder that was not counted: %v, %+v", err, vm.New.Chain)
 	}

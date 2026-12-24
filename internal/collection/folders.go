@@ -109,7 +109,7 @@ func (c *Collections) RemoveFolder(ctx context.Context, id string, folder int64)
 		if err := s.tx.RemoveSource(folder); err != nil {
 			return err
 		}
-		s.sources = slices.Delete(s.sources, at, at+1)
+		s.sources, s.index = slices.Delete(s.sources, at, at+1), nil
 		// Another folder of the collection can be above this one, with the folder of
 		// another collection in between that is gone now. Then the files stay, and their
 		// items begin further up.
@@ -173,7 +173,7 @@ func (c *Collections) SetExclusions(ctx context.Context, folders []string) ([]st
 			}
 		}
 		before := s.excluded
-		s.excluded = paths
+		s.excluded, s.index = paths, nil
 		if err := s.tx.SetExclusions(paths); err != nil {
 			return err
 		}
@@ -203,7 +203,7 @@ func (s *state) add(row catalog.Collection, path string, includeSubfolders bool)
 	if err := s.fits(row, path, includeSubfolders); err != nil {
 		return added, err
 	}
-	s.sources = append(s.sources, added)
+	s.sources, s.index = append(s.sources, added), nil
 	var err error
 	if added.ID, err = s.tx.AddSource(row.ID, path, includeSubfolders); err != nil {
 		return added, err
@@ -220,7 +220,7 @@ func (s *state) fits(row catalog.Collection, path string, includeSubfolders bool
 		}
 		return fault.New(fault.Conflict, "%s belongs to %s. Remove it there first.", s.absolute(path), s.row(f.Collection).Name)
 	}
-	if slices.Contains(s.excluded, path) {
+	if s.isExcluded(path) {
 		return fault.New(fault.Conflict, "%s is left out on purpose. Take it off the list of those folders first.", s.absolute(path))
 	}
 	if f := s.nearest(path); f != nil && f.Collection == row.ID {
@@ -228,10 +228,14 @@ func (s *state) fits(row catalog.Collection, path string, includeSubfolders bool
 	}
 	// The same rule the other way round: the new folder must not cover one that the
 	// collection already has.
-	then := Layout{append(slices.Clone(s.sources), catalog.Source{Collection: row.ID, Path: path, IncludeSubfolders: includeSubfolders}), s.excluded, s.patterns}
+	var then *Layout // with the new folder, once there is a reason to look
 	for _, inside := range s.sources {
 		if inside.Collection != row.ID || !below(inside.Path, path) {
 			continue
+		}
+		if then == nil {
+			added := catalog.Source{Collection: row.ID, Path: path, IncludeSubfolders: includeSubfolders}
+			then = &Layout{sources: append(slices.Clone(s.sources), added), excluded: s.excluded, patterns: s.patterns}
 		}
 		if f := then.above(inside.Path); f != nil && f.Path == path {
 			return fault.New(fault.Conflict, "%s is already in %s. Remove it before you add the folder around it.", s.absolute(inside.Path), row.Name)
@@ -242,6 +246,12 @@ func (s *state) fits(row catalog.Collection, path string, includeSubfolders bool
 
 // at returns the folder of a collection with exactly this path, or nil.
 func (l *Layout) at(path string) *catalog.Source {
+	if l.index != nil {
+		if i, ok := l.index.sources[path]; ok {
+			return &l.sources[i]
+		}
+		return nil
+	}
 	for i := range l.sources {
 		if l.sources[i].Path == path {
 			return &l.sources[i]
@@ -388,6 +398,17 @@ func (c *Collections) Known(ctx context.Context, folder string, names []string) 
 		if err != nil {
 			return err
 		}
+		inside := map[string][]string{} // the collections with a folder in one of these, by its name
+		for _, f := range s.sources {
+			in, ok := f.Path, true
+			if folder != "" {
+				in, ok = strings.CutPrefix(f.Path, folder+"/")
+			}
+			name, _, deeper := strings.Cut(in, "/")
+			if slug := s.row(f.Collection).Slug; ok && deeper && !slices.Contains(inside[name], slug) {
+				inside[name] = append(inside[name], slug)
+			}
+		}
 		for _, name := range names {
 			path := strings.TrimPrefix(folder+"/"+name, "/")
 			var facts storage.Facts
@@ -397,9 +418,8 @@ func (c *Collections) Known(ctx context.Context, folder string, names []string) 
 			if f := s.nearest(path); f != nil {
 				facts.Collection = s.row(f.Collection).Slug
 			}
-			for _, f := range s.sources {
-				other := s.row(f.Collection).Slug
-				if below(f.Path, path) && other != facts.Collection && !slices.Contains(facts.CollectionsInside, other) {
+			for _, other := range inside[name] {
+				if other != facts.Collection {
 					facts.CollectionsInside = append(facts.CollectionsInside, other)
 				}
 			}

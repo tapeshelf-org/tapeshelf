@@ -574,6 +574,11 @@ DELETE FROM scanned_mounts WHERE path = ?;
 SELECT sqlc.embed(folder_stats), scans.started_at FROM folder_stats JOIN scans ON scans.id = folder_stats.scan_id
 ORDER BY folder_stats.parent, folder_stats.name;
 
+-- name: ListFolderSums :many
+SELECT folder_stats.parent, folder_stats.name, folder_stats.files, folder_stats.bytes, scans.started_at
+FROM folder_stats JOIN scans ON scans.id = folder_stats.scan_id
+ORDER BY folder_stats.parent, folder_stats.name;
+
 -- name: ListFolderStatsIn :many
 SELECT name, files, bytes FROM folder_stats WHERE parent = ? AND name <> '';
 

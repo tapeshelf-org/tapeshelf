@@ -1,7 +1,7 @@
 package collections
 
 import (
-	"slices"
+	"path"
 	"strings"
 	"time"
 
@@ -53,25 +53,42 @@ func Why(reason collection.Reason, f collection.Facts) string {
 	return copy.SuggestReason(string(reason), m)
 }
 
-// GuessFor returns the guess for a folder, or nil.
-func GuessFor(folder string, s *collection.Suggestions) *collection.FolderGuess {
-	i := slices.IndexFunc(s.Folders, func(f collection.FolderGuess) bool { return f.Path == folder })
-	if i < 0 {
-		return nil
-	}
-	return &s.Folders[i]
+// Guesses finds the guesses for folders, of which there can be tens of thousands.
+type Guesses struct {
+	of map[string]*collection.FolderGuess // by the path
+	// inside are those that say what to do with a folder of their own, by the paths of all
+	// folders around it.
+	inside map[string][]*collection.FolderGuess
 }
+
+func NewGuesses(s *collection.Suggestions) Guesses {
+	all := Guesses{map[string]*collection.FolderGuess{}, map[string][]*collection.FolderGuess{}}
+	for i := range s.Folders {
+		g := &s.Folders[i]
+		all.of[g.Path] = g
+		if g.Action == collection.GuessNothing || g.With != "" {
+			continue
+		}
+		for up := path.Dir(g.Path); up != path.Dir(up); up = path.Dir(up) {
+			all.inside[up] = append(all.inside[up], g)
+		}
+	}
+	return all
+}
+
+// For returns the guess for a folder, or nil.
+func (s Guesses) For(folder string) *collection.FolderGuess { return s.of[folder] }
 
 // shownInside is how many folders inside the guess for a folder names.
 const shownInside = 3
 
-// Guess says what a folder looks like, and what would follow. It is "" if nothing is known.
-func Guess(folder string, s *collection.Suggestions, all []collection.Collection) string {
-	g := GuessFor(folder, s)
+// Text says what a folder looks like, and what would follow. It is "" if nothing is known.
+func (s Guesses) Text(folder string, all []collection.Collection) string {
+	g := s.For(folder)
 	if g == nil {
 		return ""
 	}
-	text, inside := []string{Why(g.Reason, g.Facts)}, guessInside(folder, s, all)
+	text, inside := []string{Why(g.Reason, g.Facts)}, s.insideOf(folder, all)
 	switch {
 	case g.Reason == collection.NotScanned:
 		text = append(text, copy.GuessAfterScan)
@@ -97,17 +114,13 @@ func Guess(folder string, s *collection.Suggestions, all []collection.Collection
 	return strings.Join(text, " ")
 }
 
-// guessInside names the folders in a folder that have guesses of their own, or is "".
-func guessInside(folder string, s *collection.Suggestions, all []collection.Collection) string {
+// insideOf names the folders in a folder that have guesses of their own, or is "".
+func (s Guesses) insideOf(folder string, all []collection.Collection) string {
 	var parts []string
-	more := 0
-	for _, g := range s.Folders {
-		inside, ok := strings.CutPrefix(g.Path, folder+"/")
-		inside = format.Path(inside)
+	guesses := s.inside[folder]
+	for _, g := range guesses[:min(len(guesses), shownInside)] {
+		inside := format.Path(strings.TrimPrefix(g.Path, folder+"/"))
 		switch {
-		case !ok || g.Action == collection.GuessNothing || g.With != "":
-		case len(parts) == shownInside:
-			more++
 		case g.Action == collection.GuessAdd:
 			parts = append(parts, copy.GuessInsideAdd(inside, nameOf(g.To, all)))
 		case g.Action == collection.GuessLeaveOut:
@@ -116,7 +129,7 @@ func guessInside(folder string, s *collection.Suggestions, all []collection.Coll
 			parts = append(parts, copy.GuessInsideNew(inside, copy.CollectionKind(string(g.Kind))))
 		}
 	}
-	if more > 0 {
+	if more := len(guesses) - len(parts); more > 0 {
 		parts = append(parts, copy.GuessInsideMore(format.Count(more)))
 	}
 	return strings.Join(parts, ", ")
@@ -139,6 +152,7 @@ type SuggestionVM struct {
 	Name     string
 	Amount   string
 	Folders  []ValueVM // Name is the path, and Label the size
+	More     string    // folders that are not shown
 	Settings string
 	Why      string
 	Check    string // for a suggestion to think about first
@@ -153,8 +167,12 @@ type ApartVM struct {
 	LeaveOut *ui.Action
 }
 
+// shownFolders is how many folders of a suggestion have a name on the page. There can be
+// thousands of small ones.
+const shownFolders = 100
+
 // NewSuggestion describes a suggestion. target is the id of the fragment that has it.
-func NewSuggestion(s collection.Suggestion, all *collection.Suggestions, target string) SuggestionVM {
+func NewSuggestion(s collection.Suggestion, all Guesses, target string) SuggestionVM {
 	vm := SuggestionVM{
 		ID: target + "-" + s.ID, Kind: copy.CollectionKind(string(s.Kind)), KindTone: kindTone(s.Kind),
 		Name: s.Name, Amount: folderAmounts(s.Facts.Files, s.Facts.Bytes), Why: Why(s.Reason, s.Facts),
@@ -181,23 +199,26 @@ func NewSuggestion(s collection.Suggestion, all *collection.Suggestions, target 
 		vm.Why += " " + copy.SuggestOwnTape
 	}
 	for _, in := range s.Apart {
-		path, size := format.Path(in.Path), format.Bytes(in.Bytes)
+		shown, size := format.Path(in.Path), format.Bytes(in.Bytes)
 		if in.Kind != "" {
-			vm.Apart = append(vm.Apart, ApartVM{Text: copy.SuggestApart(path, size, copy.CollectionKind(string(in.Kind)))})
+			vm.Apart = append(vm.Apart, ApartVM{Text: copy.SuggestApart(shown, size, copy.CollectionKind(string(in.Kind)))})
 			continue
 		}
-		vm.Apart = append(vm.Apart, ApartVM{copy.SuggestPasses(path, size), &ui.Action{
-			Label: copy.CollectionUndecidedLeaveOut, Of: path, URL: routes.Exclusions(), Method: "PUT", Name: fieldLeaveOut, Value: in.Path, Target: "#" + target, Size: ui.Size32,
+		vm.Apart = append(vm.Apart, ApartVM{copy.SuggestPasses(shown, size), &ui.Action{
+			Label: copy.CollectionUndecidedLeaveOut, Of: shown, URL: routes.Exclusions(), Method: "PUT", Name: fieldLeaveOut, Value: in.Path, Target: "#" + target, Size: ui.Size32,
 		}})
 	}
-	for _, folder := range s.Folders {
+	for _, folder := range s.Folders[:min(len(s.Folders), shownFolders)] {
 		one := ValueVM{Name: format.Path(folder)}
 		if len(s.Folders) == 1 {
 			one.Label = format.Bytes(s.Facts.Bytes)
-		} else if g := GuessFor(folder, all); g != nil {
+		} else if g := all.For(folder); g != nil {
 			one.Label = format.Bytes(g.Facts.Bytes)
 		}
 		vm.Folders = append(vm.Folders, one)
+	}
+	if more := len(s.Folders) - len(vm.Folders); more > 0 {
+		vm.More = copy.FoldersNotShown(format.Count(more))
 	}
 	return vm
 }

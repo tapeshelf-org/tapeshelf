@@ -561,8 +561,19 @@ func (s *state) suggest(all *Suggestions, tree map[string]*measured, free []Unas
 		}
 	}
 
+	around := map[string]bool{} // the folders above those in about
+	guessed := func(rel string) {
+		for up := above(rel); up != "" && !around[up]; up = above(up) {
+			around[up] = true
+		}
+	}
+	for rel := range about {
+		guessed(rel)
+	}
+	listed := map[string]bool{} // those in free
 	for _, f := range free {
 		rel := strings.TrimPrefix(f.Path, s.storage+"/")
+		listed[rel] = true
 		if _, ok := about[rel]; ok {
 			continue // it comes below
 		}
@@ -570,8 +581,11 @@ func (s *state) suggest(all *Suggestions, tree map[string]*measured, free []Unas
 		case f.Amount == nil:
 			about[rel] = FolderGuess{Path: f.Path, Reason: NotScanned, Action: GuessNothing}
 		case m != nil:
-			about[rel] = s.part(guess(look(m)), rel, about)
+			about[rel] = part(guess(look(m)), rel, about, around[rel])
+		default:
+			continue
 		}
+		guessed(rel)
 	}
 	// First those of the list of folders, in its order, and then the ones inside them.
 	add := func(rel string) {
@@ -580,29 +594,34 @@ func (s *state) suggest(all *Suggestions, tree map[string]*measured, free []Unas
 			delete(about, rel)
 		}
 	}
+	sorted := slices.Sorted(maps.Keys(about))
 	for _, f := range free {
 		rel := strings.TrimPrefix(f.Path, s.storage+"/")
 		add(rel)
-		for _, in := range slices.Sorted(maps.Keys(about)) {
-			if below(in, rel) && !slices.ContainsFunc(free, func(o UnassignedFolder) bool { return o.Path == s.absolute(in) }) {
+		// All folders in one follow each other.
+		from, _ := slices.BinarySearch(sorted, rel+"/")
+		for _, in := range sorted[from:] {
+			if !below(in, rel) {
+				break
+			}
+			if !listed[in] {
 				add(in)
 			}
 		}
 	}
-	for _, rel := range slices.Sorted(maps.Keys(about)) {
+	for _, rel := range sorted {
 		add(rel)
 	}
 	return nil
 }
 
 // part is the guess for a folder that is none of the tops: it only wraps some of them, or it
-// is a part of one that belongs to somebody in part.
-func (s *state) part(g FolderGuess, rel string, about map[string]FolderGuess) FolderGuess {
-	for in := range about {
-		if below(in, rel) {
-			g.Reason, g.Action, g.Kind = Mixed, GuessNothing, ""
-			return g
-		}
+// is a part of one that belongs to somebody in part. wraps says that a folder in about lies
+// in it.
+func part(g FolderGuess, rel string, about map[string]FolderGuess, wraps bool) FolderGuess {
+	if wraps {
+		g.Reason, g.Action, g.Kind = Mixed, GuessNothing, ""
+		return g
 	}
 	if g.Action == GuessLeaveOut {
 		return g
@@ -737,6 +756,9 @@ func suggestedName(kind Kind, paths, taken []string) string {
 	name := folderName(paths[0])
 	if last := len(paths) - 1; last > 0 {
 		for _, p := range paths[1:last] {
+			if len(name) > maxFolderName {
+				break // the names do not count any more, and there can be thousands
+			}
 			name += ", " + lowerFirst(folderName(p))
 		}
 		name += " & " + lowerFirst(folderName(paths[last]))

@@ -106,7 +106,7 @@ func (c *Collections) Changes(ctx context.Context) (*NASChanges, error) {
 		for _, one := range all.Collections {
 			all.add(one.Amounts)
 		}
-		stats, err := s.tx.FolderStats()
+		stats, err := s.tx.FolderSums()
 		if err != nil {
 			return err
 		}
@@ -172,7 +172,7 @@ func (c *Collections) Unassigned(ctx context.Context) (Unassigned, error) {
 		if err != nil {
 			return err
 		}
-		stats, err := tx.FolderStats()
+		stats, err := tx.FolderSums()
 		if err != nil {
 			return err
 		}
@@ -298,11 +298,12 @@ func (s *state) lastScan(stats []catalog.FolderStats) (last *time.Time) {
 }
 
 // unassigned finds the topmost folders of which no collection has anything, and what
-// is left over in the folders above those of collections.
+// is left over in the folders above those of collections. stats need no details.
 func (s *state) unassigned(stats []catalog.FolderStats, places []storage.Place) (result Unassigned, err error) {
 	result.Storage = s.storage
 	known := map[string]*catalog.FolderStats{}
 	inside := map[string][]string{} // the folders directly in another one
+	around := s.around()
 	for i, f := range stats {
 		known[f.Path] = &stats[i]
 		if f.Path != "" {
@@ -318,10 +319,15 @@ func (s *state) unassigned(stats []catalog.FolderStats, places []storage.Place) 
 	}
 	var visit func(path string) error
 	visit = func(path string) error {
-		free, mixed := s.nearest(path) == nil && !s.LeftOut(path), s.hasInside(path)
+		free, mixed := s.nearest(path) == nil && !s.LeftOut(path), around[path]
 		if path != "" && free && !mixed {
 			add(path, true, known[path].Amount)
 			return nil
+		}
+		f := s.at(path)
+		alone := f != nil && !f.IncludeSubfolders // somebody has only the files directly in it
+		if !free && !alone && !mixed {
+			return nil // everything inside is in the same hands, however many folders there are
 		}
 		rest := known[path].Amount
 		for _, folder := range inside[path] {
@@ -334,7 +340,8 @@ func (s *state) unassigned(stats []catalog.FolderStats, places []storage.Place) 
 				return err
 			}
 		}
-		if strings.Count(path, "/") == catalog.StatsDepth-1 {
+		if (free || alone) && strings.Count(path, "/") == catalog.StatsDepth-1 {
+			free = true
 			// The folders below have no statistics. What collections have there is known.
 			for _, row := range s.rows {
 				totals, err := s.tx.FolderTotals(row.ID, path)
@@ -343,8 +350,6 @@ func (s *state) unassigned(stats []catalog.FolderStats, places []storage.Place) 
 				}
 				rest.Add(catalog.Amount{Files: -totals.Files, Bytes: -totals.Bytes})
 			}
-			f := s.at(path)
-			free = free || f != nil && !f.IncludeSubfolders
 		}
 		switch left := (catalog.Amount{Files: rest.Files, Bytes: max(rest.Bytes, 0)}); {
 		case path == "" && left.Files > 0:
@@ -361,7 +366,7 @@ func (s *state) unassigned(stats []catalog.FolderStats, places []storage.Place) 
 	}
 	for _, p := range places {
 		if p.Path != "" && known[p.Path] == nil && s.nearest(p.Path) == nil && !s.LeftOut(p.Path) {
-			all = append(all, UnassignedFolder{Path: s.absolute(p.Path), Whole: !s.hasInside(p.Path)})
+			all = append(all, UnassignedFolder{Path: s.absolute(p.Path), Whole: !around[p.Path]})
 		}
 	}
 
@@ -387,11 +392,23 @@ func (s *state) unassigned(stats []catalog.FolderStats, places []storage.Place) 
 
 func above(path string) string { return path[:max(strings.LastIndexByte(path, '/'), 0)] }
 
-// hasInside says whether a folder of a collection or one that is left out lies in a
-// folder.
-func (l *Layout) hasInside(folder string) bool {
-	in := func(path string) bool { return folder == "" || below(path, folder) }
-	return slices.ContainsFunc(l.sources, func(f catalog.Source) bool { return in(f.Path) }) || slices.ContainsFunc(l.excluded, in)
+// around returns every folder in which one of a collection or one that is left out lies, at
+// any depth. The storage folder is "".
+func (l *Layout) around() map[string]bool {
+	all := map[string]bool{}
+	add := func(path string) {
+		for path != "" && !all[above(path)] {
+			path = above(path)
+			all[path] = true
+		}
+	}
+	for _, f := range l.sources {
+		add(f.Path)
+	}
+	for _, path := range l.excluded {
+		add(path)
+	}
+	return all
 }
 
 // ChangeFilter selects files from the list of changes.

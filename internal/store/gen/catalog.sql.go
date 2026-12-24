@@ -2258,6 +2258,49 @@ func (q *Queries) ListFolderStatsIn(ctx context.Context, parent string) ([]ListF
 	return items, nil
 }
 
+const listFolderSums = `-- name: ListFolderSums :many
+SELECT folder_stats.parent, folder_stats.name, folder_stats.files, folder_stats.bytes, scans.started_at
+FROM folder_stats JOIN scans ON scans.id = folder_stats.scan_id
+ORDER BY folder_stats.parent, folder_stats.name
+`
+
+type ListFolderSumsRow struct {
+	Parent    string
+	Name      string
+	Files     int64
+	Bytes     int64
+	StartedAt int64
+}
+
+func (q *Queries) ListFolderSums(ctx context.Context) ([]ListFolderSumsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listFolderSums)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListFolderSumsRow
+	for rows.Next() {
+		var i ListFolderSumsRow
+		if err := rows.Scan(
+			&i.Parent,
+			&i.Name,
+			&i.Files,
+			&i.Bytes,
+			&i.StartedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listFolders = `-- name: ListFolders :many
 SELECT f.id, f.collection_id, f.path, f.include_subfolders, f.scan_id, f.unseen, s.started_at AS scanned_at
 FROM folders f LEFT JOIN scans s ON s.id = f.scan_id

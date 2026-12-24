@@ -24,6 +24,9 @@ templ Suggestion(vm SuggestionVM) {
 					for _, f := range vm.Folders {
 						@ui.Chip(ui.IconFolder, f.Name, f.Label)
 					}
+					if vm.More != "" {
+						<span class="caption">{ vm.More }</span>
+					}
 				</div>
 				<p class="caption">{ vm.Settings }</p>
 				<p class="caption"><b>{ copy.QuickWhy }</b> { vm.Why }</p>

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"slices"
+	"time"
 
 	"github.com/tapeshelf-org/tapeshelf/internal/store/gen"
 )
@@ -274,3 +275,16 @@ func (t Tx) PreviewFiles(folder int64, after string, limit int) ([]PreviewFile, 
 
 // FolderStats is Catalog.FolderStats in the transaction.
 func (t Tx) FolderStats() ([]FolderStats, error) { return folderStats(t.ctx, t.q) }
+
+// FolderSums is FolderStats without the details of each folder, which take most of its time.
+func (t Tx) FolderSums() ([]FolderStats, error) {
+	rows, err := t.q.ListFolderSums(t.ctx)
+	if err != nil {
+		return nil, err
+	}
+	all := make([]FolderStats, len(rows))
+	for i, r := range rows {
+		all[i] = FolderStats{Path: join(r.Parent, r.Name), ScannedAt: time.Unix(r.StartedAt, 0), Amount: Amount{r.Files, r.Bytes}}
+	}
+	return all, nil
+}
