@@ -191,6 +191,7 @@ As of December 24, 2026: 1507 decisions; 1484 with a test, 23 not testable here;
 | A volume stays open above the free threshold; below it is closed for good. | `internal/plan` `TestRules` (case "a volume without enough space is closed"); `test/e2e` `TestVolumeClosesAtTheThreshold` |
 | Smaller items fill a gap first, configurably. | `internal/plan` `TestRules` (cases "gaps are filled with the next items that fit", "gaps are not filled") |
 | Duplicates are skipped only inside a collection. | `internal/catalog` `TestADuplicateIsOnTapeOnlyInItsCollection` |
+| If the file that is read for several with the same content fails, the job reads another one. | `internal/collection/archiving` `TestAnotherFileStandsInForAnArchive`, `TestTapeOfAnArchiveEndsBeforeAnotherFileStandsIn` |
 | The oldest item comes first; a gap gets the next items that fit, not the largest. | `internal/plan` `TestRules` (case "gaps are filled with the next items that fit") |
 | An item that did not fit comes first next time, so it never waits for ever. | `internal/plan` `TestNothingWaitsForEver` |
 | The open volume with the smallest number fills first; the rest of an item there goes first. | `internal/plan` `TestRules` (cases "the oldest open volume is filled first", "an addition goes to the tape of its item") |
@@ -232,6 +233,7 @@ As of December 24, 2026: 1507 decisions; 1484 with a test, 23 not testable here;
 | After a catalog recovery it waits until a scan found half of each folder's files. | `internal/collection/archiving` `TestSnapshotAfterARecovery` |
 | A file changed since the scan or unreadable is not in the snapshot; the next one has it. | `internal/collection/archiving` `TestFileChangesDuringSnapshot`, `TestFilesThatChange` |
 | If a duplicate of a changed file is on the chain, the snapshot has the file as it was; the list of the tape, its README and the catalog agree, also after a recovery. | `internal/collection/archiving` `TestFilesThatChange`; `internal/catalog` `TestVersionThatOnlyADuplicateHas`; `internal/recovery` `TestRecoverAVersionThatOnlyADuplicateHas` |
+| If the file that is read for several with the same content fails, the job reads the next one; only when all fail are they left out, each with its reason in the log, also in copy 2. | `internal/collection/archiving` `TestAnotherFileStandsIn`, `TestInterruptedWhileAnotherFileStandsIn`, `TestTapeEndsWhileAnotherFileStandsIn`, `TestContentChangesUnseenAndAnotherFileStandsIn` |
 | A job that waits for its tape freezes what a later scan found. | `internal/collection/archiving` `TestSnapshotWaitsForATape` |
 | The first snapshot of a chain is full; later ones add only new content; with no change there is a snapshot all the same. | `internal/collection/archiving` `TestSnapshots` |
 | With "everything", each snapshot writes all files again. | `internal/collection/archiving` `TestFullSnapshots`; `test/e2e` `TestSnapshotsOfEverything` |

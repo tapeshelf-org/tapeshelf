@@ -652,3 +652,9 @@ FROM (SELECT x.item, sum(x.bytes) AS bytes FROM (
     LEFT JOIN summary_entries e ON e.id = iif(i.name = '',
         (SELECT a.id FROM summary_entries a WHERE a.dir_id = i.dir_id AND a.run = s.run),
         (SELECT a.id FROM summary_entries a WHERE a.file_id = f.id AND a.run = s.run));
+
+-- Whether the NAS has another file of the same collection with a content, as far as the last scan knows. The +
+-- keeps the query on the index of the contents.
+-- name: HasOtherFileWithContent :one
+SELECT CAST(EXISTS (SELECT 1 FROM files a CROSS JOIN dirs d ON d.id = a.dir_id CROSS JOIN contents c ON c.collection_id = d.collection_id AND c.sha256 = @sha256
+    CROSS JOIN files o ON o.content_id = c.id AND o.nas = 0 AND +o.id <> a.id WHERE a.id = @file) AS INTEGER) AS other;

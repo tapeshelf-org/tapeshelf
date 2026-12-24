@@ -186,6 +186,13 @@ func (c *Catalog) ItemFiles(ctx context.Context, item int64, page paging.Request
 	return files, err
 }
 
+// HasOther says whether the NAS has another file with a content in the collection of a file, as far as the last scan
+// knows.
+func (c *Catalog) HasOther(ctx context.Context, file int64, content SHA256) (bool, error) {
+	other, err := c.store.Read().HasOtherFileWithContent(ctx, gen.HasOtherFileWithContentParams{File: file, Sha256: content[:]})
+	return other != 0, err
+}
+
 func ignoreMissing(err error) error {
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil

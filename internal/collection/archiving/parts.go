@@ -98,7 +98,7 @@ func (t *writing) pieces(ctx context.Context) error {
 		t.list.upto = p.upTo(at)
 		t.list.pieces = append(t.list.pieces, &unit{
 			Source: s, piece: s, item: item, upto: t.list.upto, last: at == p.end(),
-			files: []waiting{{collection.ItemFile{ID: p.File, Path: p.Path, Size: p.Stamp.Size}, &p.SHA256, details{}}},
+			files: []waiting{{collection.ItemFile{ID: p.File, Path: p.Path, Size: p.Stamp.Size}, &p.SHA256, details{}, false}},
 		})
 	}
 	return nil

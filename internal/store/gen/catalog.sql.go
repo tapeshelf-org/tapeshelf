@@ -1149,6 +1149,25 @@ func (q *Queries) GetTapeFile(ctx context.Context, id int64) (TapeFile, error) {
 	return i, err
 }
 
+const hasOtherFileWithContent = `-- name: HasOtherFileWithContent :one
+SELECT CAST(EXISTS (SELECT 1 FROM files a CROSS JOIN dirs d ON d.id = a.dir_id CROSS JOIN contents c ON c.collection_id = d.collection_id AND c.sha256 = ?1
+    CROSS JOIN files o ON o.content_id = c.id AND o.nas = 0 AND +o.id <> a.id WHERE a.id = ?2) AS INTEGER) AS other
+`
+
+type HasOtherFileWithContentParams struct {
+	Sha256 []byte
+	File   int64
+}
+
+// Whether the NAS has another file of the same collection with a content, as far as the last scan knows. The +
+// keeps the query on the index of the contents.
+func (q *Queries) HasOtherFileWithContent(ctx context.Context, arg HasOtherFileWithContentParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, hasOtherFileWithContent, arg.Sha256, arg.File)
+	var other int64
+	err := row.Scan(&other)
+	return other, err
+}
+
 const listAcceptedSuggestions = `-- name: ListAcceptedSuggestions :many
 SELECT collection_id, suggestion, details FROM accepted_suggestions ORDER BY collection_id
 `

@@ -318,8 +318,13 @@ type writing struct {
 	// again are files that could not be written and that one more try may help. A file
 	// that changes all the time gets no more than that.
 	again []failed
-	retry bool         // this is the second try
-	left  []itemOnList // of the files that this call has given up
+	// coming are those of the next try, and lost the ones for which another file can stand in, see stand_in.go.
+	// held is the first of all.
+	coming []failed
+	lost   []lost
+	held   *failed
+	retry  bool         // the list is dealt with, and this is one more try
+	left   []itemOnList // of the files that this call has given up
 
 	completed int64 // what the pipeline counts as complete in its present call
 	written   int64 // by this call, and how long that took without the syncs
@@ -410,7 +415,7 @@ func (w *work) newWriting(ctx context.Context, v *mounted) (*writing, error) {
 	}
 	t.list = &walk{
 		w: w, from: from, to: w.c.Items, upto: w.c.Done, rules: c.Settings.Items(), folders: t.sources.folders, keep: filemeta.KeepOf(s.Catalog), names: names,
-		room: usage.Free - w.c.Keeps, seen: map[catalog.SHA256]bool{}, ahead: map[string]itemOnList{},
+		room: usage.Free - w.c.Keeps, seen: map[catalog.SHA256]bool{}, others: map[catalog.SHA256][]failed{}, ahead: map[string]itemOnList{},
 	}
 	if t.list.origin, err = w.origins(ctx, always); err != nil {
 		return nil, err
@@ -487,15 +492,12 @@ func (t *writing) all(ctx context.Context) (job.Outcome, error) {
 			t.c.Items = dropped - 1
 		}
 	}
-	if err == nil && len(t.again) > 0 && t.v.Spool != nil {
-		// After this, only a file of the second try can have no room on the tape.
+	if err == nil && t.held != nil && t.v.Spool != nil {
+		// After this, only a file of another try can have no room on the tape.
 		err = t.flush(ctx, false)
 	}
-	if err == nil && len(t.again) > 0 {
-		t.retry = true
-		if err = t.pipe(ctx, t.secondTry()); err == nil {
-			_, err = t.list.result()
-		}
+	if err == nil && t.held != nil {
+		err = t.tryAgain(ctx)
 	}
 	if err == nil {
 		err = t.flush(ctx, true)
@@ -593,10 +595,40 @@ func (t *writing) pipe(ctx context.Context, files iter.Seq[pipeline.File]) error
 	return write(ctx)
 }
 
-// secondTry returns units of the files that have failed.
-func (t *writing) secondTry() iter.Seq[pipeline.File] {
+// tryAgain reads the files that have failed a second time, and lets others stand in for those that fail for good.
+func (t *writing) tryAgain(ctx context.Context) error {
+	t.retry = true
+	for {
+		if err := t.standIn(); err != nil {
+			return err
+		}
+		if len(t.coming) == 0 {
+			break
+		}
+		files := t.coming
+		t.coming = nil
+		if err := t.pipe(ctx, t.unitsOf(files)); err != nil {
+			return err
+		}
+		if _, err := t.list.result(); err != nil {
+			return err
+		}
+	}
+	if t.stays {
+		return nil // the next tape tries all of it once more
+	}
+	for _, f := range t.missed() {
+		if err := t.giveUpOn(f.failed, f.reason); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// unitsOf returns units of files that are read apart from the list.
+func (t *writing) unitsOf(all []failed) iter.Seq[pipeline.File] {
 	byItem := map[int][]failed{}
-	for _, f := range t.again {
+	for _, f := range all {
 		byItem[f.item.n] = append(byItem[f.item.n], f)
 	}
 	l := t.list
@@ -635,12 +667,20 @@ func (t *writing) done(ctx context.Context, r pipeline.Result) error {
 		if err := t.look(ctx, u, 0, r.Err, r.Source); err != nil {
 			return err
 		}
+		if r.Err == nil {
+			if err := t.gave(u, 0, r.SHA256); err != nil {
+				return err
+			}
+		}
 	} else {
 		for i, m := range u.pack.Results(r) {
 			if err := t.look(ctx, u, i, m.Err, m.Source); err != nil {
 				return err
 			}
 			if m.Err == nil {
+				if err := t.gave(u, i, m.SHA256); err != nil {
+					return err
+				}
 				f.members, f.files = append(f.members, m), append(f.files, i)
 			}
 		}
@@ -683,14 +723,25 @@ func (t *writing) look(ctx context.Context, u *unit, i int, why error, source pi
 		return nil
 	}
 	reason, more := reasonOf(why)
-	if more && !t.retry {
+	if more && !f.tried {
 		if source.Size > 0 {
 			f.Size = source.Size
 		}
-		t.again = append(t.again, failed{f, u.item, u.before})
+		f.tried = true
+		again := failed{f, u.item, u.before}
+		t.again, t.coming = append(t.again, again), append(t.coming, again)
+		t.hold(again)
 		return nil
 	}
-	t.left = append(t.left, u.item)
+	if noted, err := t.lose(failed{f, u.item, u.before}, reason); noted || err != nil {
+		return err
+	}
+	return t.giveUpOn(failed{f, u.item, u.before}, reason)
+}
+
+// giveUpOn leaves a file out for good and says why.
+func (t *writing) giveUpOn(f failed, reason string) error {
+	t.left = append(t.left, f.item)
 	if n := len(t.left); n > maxTold {
 		return nil
 	} else if n == maxTold {
@@ -936,6 +987,20 @@ func (t *writing) logEnd(item itemOnList, begun bool, what string) error {
 				t.c.Left++
 			}
 		}
+	}
+	if !t.p.snapshot { // the next tape tries all of that once more
+		here := len(t.left)
+		for _, f := range t.missed() {
+			if begun && f.item.n >= item.n {
+				continue
+			}
+			if err := t.giveUpOn(f.failed, f.reason); err != nil {
+				return err
+			}
+			t.c.Left++
+			t.c.leave(f.item.id)
+		}
+		t.left = t.left[:here] // they are counted
 	}
 	if begun && t.isPart(item) {
 		text += fmt.Sprintf(" The rest of “%s” and everything after it waits for the next tape.", shown(item.path))

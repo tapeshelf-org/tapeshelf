@@ -199,7 +199,7 @@ Everything in a collection goes on tape. For an Archive or Photos collection, th
 - A new volume starts when a threshold has piled up (e.g. 200 GB waiting), or when the user presses "Start now anyway". Items that are kept for later do not count.
 - A volume stays open while it has more than a threshold free (default 50 GB); below that it is closed for good and can be copied.
 - If the next item doesn't fit, smaller items of the same collection fill the gap first (configurable).
-- Duplicates are skipped only inside a collection, so restoring one collection never needs another collection's tapes.
+- Duplicates are skipped only inside a collection, so restoring one collection never needs another collection's tapes. If the file that is read for several with the same content has changed or cannot be read, the job reads another one of them.
 
 **In which order**
 
@@ -253,7 +253,7 @@ A snapshot is the state of all folders of the collection at one moment. Each one
 - After the catalog came back from the tapes, it also waits until a scan has found at least half of the files in each folder. See "Recovering the catalog".
 - A file that has changed since the scan, or that cannot be read, is not in the snapshot: neither its old nor its new content would be right. The log names it, and the page Snapshots has the number. The next snapshot has it again.
 - **The old content of such a file can be on a tape of the chain all the same,** because another file has the same content. Then the snapshot has the file as it was, and the tape says so, also if a scan has found the new content before the tape was written.
-- Of several files with the same content, one is read for all of them. If that one has changed, the snapshot lacks the others too, although they are as they were. They are in the number, but not in the log. The next snapshot has them.
+- Of several files with the same content, one is read for all of them. If that one has changed or cannot be read, the job reads the next one instead, after all other files, until one has given the content. Then the snapshot has all of them as they were. Only if none can give it are they left out, and the log has the reason of each. The same holds for the second copy.
 - If the job waits for a tape and there is another scan meanwhile, it freezes what that one has found.
 
 **What is written**

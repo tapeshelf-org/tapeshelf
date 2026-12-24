@@ -197,6 +197,7 @@ func TestCatalogQueryPlans(t *testing.T) {
 		"ListFolderStats":         {},
 		"ListFolderStatsIn":       {"PRIMARY KEY (parent=?)"},
 		"DeleteFolderStats":       {"PRIMARY KEY (parent=? AND name=?)"},
+		"HasOtherFileWithContent": {"contents_by_sha256 (sha256=? AND collection_id=?)", "files_by_content (content_id=? AND nas=?)"},
 		"ListFilesWithContent":    {"files_by_content (content_id=? AND nas=? AND rowid>?)", "past_versions_by_content (content_id=? AND file_id>?)"},
 		"ListPastVersions":        {"PRIMARY KEY (file_id=?)"},
 		"GetNewestPastVersion":    {"PRIMARY KEY (file_id=?)"},

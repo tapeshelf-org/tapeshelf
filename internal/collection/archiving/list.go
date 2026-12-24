@@ -55,6 +55,7 @@ type waiting struct {
 	collection.ItemFile
 	sha256 *catalog.SHA256 // nil while nobody has read it
 	details
+	tried bool // once already, in vain
 }
 
 // walk reads the list of the job and the files of its items, one item after the other, and
@@ -71,10 +72,14 @@ type walk struct {
 	// origin is from work.origins.
 	origin func(file string) (from string, stage bool)
 
-	seen map[catalog.SHA256]bool // contents that are on the way
 	upto job.Amount
 
-	mu  sync.Mutex
+	mu sync.Mutex
+	// seen are the contents that are on the way, with true once a file has given them, and others the files
+	// that were passed over because of one that has not yet. See stand_in.go.
+	seen   map[catalog.SHA256]bool
+	others map[catalog.SHA256][]failed
+
 	err error // why the walk has ended early
 	// dropped is the first item that has no room any more, or 0.
 	dropped int
@@ -131,12 +136,9 @@ func (l *walk) item(ctx context.Context, n int, id int64, yield func(pipeline.Fi
 	item := itemOnList{n, id, path}
 	var left []waiting
 	for _, f := range files {
-		if f.held || f.sha256 != nil && l.seen[*f.sha256] {
+		if f.held || l.passOver(failed{f.waiting, item, before}) {
 			l.upto.Files, l.upto.Bytes = l.upto.Files+1, l.upto.Bytes+f.Size
 			continue
-		}
-		if f.sha256 != nil {
-			l.seen[*f.sha256] = true
 		}
 		left = append(left, f.waiting)
 	}
@@ -152,8 +154,12 @@ func (l *walk) item(ctx context.Context, n int, id int64, yield func(pipeline.Fi
 	// The plan has chosen the items for this very tape. This is for files that have grown
 	// since, so that the item stays whole.
 	if l.room -= size; l.room < 0 {
+		l.room += size
 		l.mu.Lock()
 		l.dropped = n
+		for content, all := range l.others { // the next tape gets the item as a whole
+			l.others[content] = slices.DeleteFunc(all, func(f failed) bool { return f.item.n == n })
+		}
 		l.mu.Unlock()
 		return false, nil
 	}
@@ -273,7 +279,7 @@ func (w *work) filesOf(ctx context.Context, folders []string, keep filemeta.Keep
 			}
 			d := detailsOf(f, keep)
 			files = append(files, fileOfItem{
-				waiting{collection.ItemFile{ID: f.ID, Path: f.Path, Size: f.Size, Extra: d.extra(f.Path)}, f.SHA256, d}, held,
+				waiting{collection.ItemFile{ID: f.ID, Path: f.Path, Size: f.Size, Extra: d.extra(f.Path)}, f.SHA256, d, false}, held,
 			})
 		}
 		if some.Next == "" {

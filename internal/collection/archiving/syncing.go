@@ -330,8 +330,8 @@ func (t *writing) place(all bool) (next int, done job.Amount) {
 	switch {
 	case all:
 		return t.c.Items, t.c.Total
-	case len(t.again) > 0:
-		return t.again[0].item.n - 1, t.again[0].before
+	case t.held != nil:
+		return t.held.item.n - 1, t.held.before
 	case t.at != nil && t.at.piece != nil:
 		return 0, t.at.upto // the catalog says how many pieces are there
 	case t.at != nil:
